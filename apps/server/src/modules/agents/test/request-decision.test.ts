@@ -54,7 +54,7 @@ describe('request_decision', () => {
   it('asks in the run’s conversation as the agent for the acting user and waits for the timeout', async () => {
     const s = setup(async () => ({ ...pending, status: 'expired' }));
     const before = Date.now();
-    const out = await s.call({ question: 'Puścić?', options: [{ label: 'Tak' }, { label: 'Nie', recommended: true }], timeout: '10m', addressee: '@bob', allow_free_text: true });
+    const out = await s.call({ question: 'Run it?', options: [{ label: 'Yes' }, { label: 'No', recommended: true }], timeout: '10m', addressee: '@bob', allow_free_text: true });
     expect(out).toEqual({ content: { status: 'timed_out', decision_id: 'd1', expires_at: pending.expiresAt } });
     const r = s.requests[0]!;
     expect(r).toMatchObject({ orgId: 'org', asker: { kind: 'agent', id: 'agent1', onBehalfOf: 'u1', runId: 'r1' }, channelId: 'c1', threadId: 't1', addressee: '@bob', allowFreeText: true });
@@ -65,11 +65,11 @@ describe('request_decision', () => {
   });
 
   it('returns the answer', async () => {
-    const s = setup(async () => ({ ...pending, status: 'answered', answer: { key: 'A', label: 'Tak', text: null, answeredBy: { id: 'u1', name: 'Ala' }, answeredAt: '2026-11-29T09:00:00.000Z' } }));
-    expect((await s.call({ question: 'Puścić?' })).content).toMatchObject({ status: 'answered', choice: 'Tak', key: 'A', answered_by: { id: 'u1', name: 'Ala' } });
+    const s = setup(async () => ({ ...pending, status: 'answered', answer: { key: 'A', label: 'Yes', text: null, answeredBy: { id: 'u1', name: 'Ala' }, answeredAt: '2026-11-29T09:00:00.000Z' } }));
+    expect((await s.call({ question: 'Run it?' })).content).toMatchObject({ status: 'answered', choice: 'Yes', key: 'A', answered_by: { id: 'u1', name: 'Ala' } });
     // default: 30 minutes, a DM when the run has no conversation
     const dm = setup(async () => ({ ...pending, status: 'expired' }), {});
-    await dm.call({ question: 'Puścić?' });
+    await dm.call({ question: 'Run it?' });
     expect(dm.requests[0]).toMatchObject({ channelId: null });
     expect(dm.waits[0]).toBe(30 * 60_000 + 1000);
   });
@@ -78,14 +78,14 @@ describe('request_decision', () => {
     const abort = new AbortController();
     const s = setup(async () => pending);
     abort.abort();
-    const out = await s.call({ question: 'Puścić?' }, abort.signal);
+    const out = await s.call({ question: 'Run it?' }, abort.signal);
     expect(out.isError).toBe(true);
     expect(s.cancelled).toEqual(['d1']);
   });
 
   it('refuses bad timeouts and a single option', async () => {
     const s = setup(async () => pending);
-    expect((await s.call({ question: 'X?', timeout: 'jutro' })).isError).toBe(true);
+    expect((await s.call({ question: 'X?', timeout: 'tomorrow' })).isError).toBe(true);
     expect((await s.call({ question: 'X?', timeout: '2d' })).isError).toBe(true);
     expect((await s.call({ question: 'X?', timeout: '5s' })).isError).toBe(true);
     expect(s.tool.inputSchema.safeParse({ question: 'X?', options: [{ label: 'A' }] }).success).toBe(false);

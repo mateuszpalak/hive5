@@ -57,8 +57,8 @@ beforeAll(async () => {
   ala = await t.login('ala@example.com', 'Ala Kowalska');
   bob = await t.login('bob@example.com', 'Bob Nowak');
   orgId = (await t.identity.listOrgs(ala.user.id))[0]!.id;
-  reviewer = await createAgent(ala.token, 'Recenzent');
-  helper = await createAgent(ala.token, 'Pomocnik');
+  reviewer = await createAgent(ala.token, 'Reviewer');
+  helper = await createAgent(ala.token, 'Helper');
 });
 
 afterAll(async () => {
@@ -78,35 +78,35 @@ describe('F11: agent status line (set_status)', () => {
     const events: unknown[] = [];
     const off = t.bus.on('agent.status_line.changed', (p) => void events.push(p.statusLine));
 
-    const run = await runAndWait(ala.token, reviewer.id, 'tool:set_status {"emoji":"🔍","text":"Przeglądam PR #42"}');
+    const run = await runAndWait(ala.token, reviewer.id, 'tool:set_status {"emoji":"🔍","text":"Reviewing PR #42"}');
     expect(run.status).toBe('succeeded');
     // set during the run, cleared when it ended
-    expect(events[0]).toMatchObject({ emoji: '🔍', text: 'Przeglądam PR #42', expiresAt: null, runId: run.id });
+    expect(events[0]).toMatchObject({ emoji: '🔍', text: 'Reviewing PR #42', expiresAt: null, runId: run.id });
     expect(events.at(-1)).toBeNull();
     let agent = (await api<{ agent: AgentDetails }>('GET', `/api/agents/${reviewer.id}`, ala.token)).body.agent;
     expect(agent.statusLine).toBeNull();
 
     // with an expiry it survives the end of the run
-    await runAndWait(ala.token, reviewer.id, 'tool:set_status {"emoji":"⏳","text":"Czekam na CI","expiresInMinutes":30}');
+    await runAndWait(ala.token, reviewer.id, 'tool:set_status {"emoji":"⏳","text":"Waiting for CI","expiresInMinutes":30}');
     agent = (await api<{ agent: AgentDetails }>('GET', `/api/agents/${reviewer.id}`, ala.token)).body.agent;
-    expect(agent.statusLine).toMatchObject({ emoji: '⏳', text: 'Czekam na CI' });
+    expect(agent.statusLine).toMatchObject({ emoji: '⏳', text: 'Waiting for CI' });
     expect(new Date(agent.statusLine!.expiresAt!).getTime()).toBeGreaterThan(Date.now() + 25 * 60_000);
     // the agent list and the chat directory carry it too
     const list = (await api<{ agents: AgentDetails[] }>('GET', '/api/agents', bob.token)).body.agents;
-    expect(list.find((a) => a.id === reviewer.id)?.statusLine?.text).toBe('Czekam na CI');
+    expect(list.find((a) => a.id === reviewer.id)?.statusLine?.text).toBe('Waiting for CI');
     const dir = (await api<{ agents: { id: string; statusLine?: { text: string } | null }[] }>('GET', '/api/chat/directory', bob.token)).body;
-    expect(dir.agents.find((a) => a.id === reviewer.id)?.statusLine?.text).toBe('Czekam na CI');
+    expect(dir.agents.find((a) => a.id === reviewer.id)?.statusLine?.text).toBe('Waiting for CI');
 
     // an expired line reads as none
     await t.db`UPDATE agents SET line_expires_at = now() - interval '1 minute' WHERE id = ${reviewer.id}`;
     agent = (await api<{ agent: AgentDetails }>('GET', `/api/agents/${reviewer.id}`, ala.token)).body.agent;
     expect(agent.statusLine).toBeNull();
 
-    // empty text and no emoji clears it; a non-emoji „emoji” is refused
+    // empty text and no emoji clears it; a non-emoji "emoji" is refused
     const bad = await runAndWait(ala.token, reviewer.id, 'tool:set_status {"emoji":"abc","text":"x"}');
     expect(bad).toMatchObject({ status: 'failed' });
     expect(bad.result).toContain('emoji');
-    await runAndWait(ala.token, reviewer.id, 'tool:set_status {"emoji":"🛠️","text":"Naprawiam","expiresInMinutes":10}');
+    await runAndWait(ala.token, reviewer.id, 'tool:set_status {"emoji":"🛠️","text":"Fixing","expiresInMinutes":10}');
     await runAndWait(ala.token, reviewer.id, 'tool:set_status {"text":""}');
     expect(events.at(-1)).toBeNull();
     agent = (await api<{ agent: AgentDetails }>('GET', `/api/agents/${reviewer.id}`, ala.token)).body.agent;
@@ -115,7 +115,7 @@ describe('F11: agent status line (set_status)', () => {
   });
 
   it('the run prompt suggests set_status', async () => {
-    await runAndWait(ala.token, helper.id, 'cześć');
+    await runAndWait(ala.token, helper.id, 'hi');
     const prompt = fakeState().sessions.at(-1)!.systemPrompt!;
     expect(prompt).toContain('`set_status`');
     expect(
@@ -156,19 +156,19 @@ describe('U5: questions other agents already asked a person', () => {
     const q1 = await message({
       channelId: general,
       author: { kind: 'agent', id: reviewer.id },
-      body: 'Gotowe. Czy mogę wdrożyć wersję 2.1 na produkcję?',
+      body: 'Done. May I deploy version 2.1 to production?',
       mentions: [{ kind: 'user', id: ala.user.id }],
       at: new Date(Date.now() - 3 * hour),
     });
-    await message({ channelId: general, author: { kind: 'user', id: ala.user.id }, body: 'Tak, ale po 16:00', at: new Date(Date.now() - 2 * hour) });
-    // Ala's DM with Pomocnik: an open choice card and an open approval
+    await message({ channelId: general, author: { kind: 'user', id: ala.user.id }, body: 'Yes, but after 16:00', at: new Date(Date.now() - 2 * hour) });
+    // Ala's DM with Helper: an open choice card and an open approval
     await message({
       channelId: alaDm,
       author: { kind: 'agent', id: helper.id },
-      body: 'Którą bazę wybieramy?',
+      body: 'Which database do we choose?',
       metadata: {
         choices: {
-          question: 'Którą bazę wybieramy?',
+          question: 'Which database do we choose?',
           options: [
             { key: 'A', label: 'SQLite' },
             { key: 'B', label: 'Postgres' },
@@ -187,55 +187,55 @@ describe('U5: questions other agents already asked a person', () => {
       VALUES (${helper.id}, ${orgId}, ${ala.user.id}, 'succeeded', 'x', ${t.db.json({ channelId: alaDm } as never)}, 'claude') RETURNING id`;
     await t.db`
       INSERT INTO agent_approvals (run_id, agent_id, org_id, acting_user_id, kind, title, status)
-      VALUES (${run!.id}, ${helper.id}, ${orgId}, ${ala.user.id}, 'request', 'Czy mogę usunąć gałąź release/1.9?', 'pending')`;
+      VALUES (${run!.id}, ${helper.id}, ${orgId}, ${ala.user.id}, 'request', 'May I delete the branch release/1.9?', 'pending')`;
     // Bob's DM: a question about Ala's budget — Ala's runs must never see it (and its text is not hers)
-    await message({ channelId: bobDm, author: { kind: 'agent', id: helper.id }, body: 'Ala pyta o budżet — czy mam jej podać kwotę?', metadata: { actingUserId: ala.user.id } });
+    await message({ channelId: bobDm, author: { kind: 'agent', id: helper.id }, body: 'Ala asks about the budget; should I give her the amount?', metadata: { actingUserId: ala.user.id } });
     // old (8 days) and not addressed to Ala: out
     await message({
       channelId: general,
       author: { kind: 'agent', id: reviewer.id },
-      body: 'Czy ktoś zna hasło do stagingu?',
+      body: 'Does anyone know the staging password?',
       mentions: [{ kind: 'user', id: ala.user.id }],
       at: new Date(Date.now() - 8 * 24 * hour),
     });
-    await message({ channelId: general, author: { kind: 'agent', id: reviewer.id }, body: 'Bob, czy przejrzysz PR?', mentions: [{ kind: 'user', id: bob.user.id }] });
+    await message({ channelId: general, author: { kind: 'agent', id: reviewer.id }, body: 'Bob, will you review the PR?', mentions: [{ kind: 'user', id: bob.user.id }] });
 
     // Ala herself, in her own DM with the agent: everything she can read
     const own = await listOpenQuestions(t, { orgId, personId: ala.user.id, viewerId: ala.user.id, runChannelId: alaDm });
     expect(own.map((q) => [q.kind, q.question, q.answered])).toEqual([
-      ['approval', 'Czy mogę usunąć gałąź release/1.9?', false],
-      ['choice', 'Którą bazę wybieramy?', false],
-      ['message', 'Czy mogę wdrożyć wersję 2.1 na produkcję?', true],
+      ['approval', 'May I delete the branch release/1.9?', false],
+      ['choice', 'Which database do we choose?', false],
+      ['message', 'May I deploy version 2.1 to production?', true],
     ]);
-    expect(own[2]).toMatchObject({ agentName: 'Recenzent', answer: 'Tak, ale po 16:00', where: '#ogólny', private: false });
-    expect(own[0]).toMatchObject({ agentName: 'Pomocnik', where: 'wiadomość prywatna', private: true });
-    expect(JSON.stringify(own)).not.toContain('budżet');
+    expect(own[2]).toMatchObject({ agentName: 'Reviewer', answer: 'Yes, but after 16:00', where: '#ogólny', private: false });
+    expect(own[0]).toMatchObject({ agentName: 'Helper', where: 'direct message', private: true });
+    expect(JSON.stringify(own)).not.toContain('budget');
 
     // Ala's run in a public channel: her private questions stay out (others read along)
     const inPublic = await listOpenQuestions(t, { orgId, personId: ala.user.id, viewerId: ala.user.id, runChannelId: general });
-    expect(inPublic.map((q) => q.question)).toEqual(['Czy mogę wdrożyć wersję 2.1 na produkcję?']);
+    expect(inPublic.map((q) => q.question)).toEqual(['May I deploy version 2.1 to production?']);
 
     // Bob's run asking about Ala: only what Bob can read (the public channel)
     const asBob = await listOpenQuestions(t, { orgId, personId: ala.user.id, viewerId: bob.user.id, runChannelId: bobDm });
-    expect(asBob.map((q) => q.question)).toEqual(['Czy mogę wdrożyć wersję 2.1 na produkcję?']);
+    expect(asBob.map((q) => q.question)).toEqual(['May I deploy version 2.1 to production?']);
 
     // an answered card shows the answer
     await t.db`UPDATE chat_messages SET metadata = jsonb_set(metadata, '{choices,answer}', ${t.db.json({ userId: ala.user.id, keys: ['B'], answeredAt: new Date().toISOString() } as never)})
       WHERE channel_id = ${alaDm} AND metadata ? 'choices'`;
     const after = await listOpenQuestions(t, { orgId, personId: ala.user.id, viewerId: ala.user.id, runChannelId: alaDm });
     expect(after.find((q) => q.kind === 'choice')).toMatchObject({ answered: true, answer: 'B. Postgres' });
-    expect(openQuestionsText(after, { selfAgentId: helper.id })).toContain('Pomocnik (Ty)');
+    expect(openQuestionsText(after, { selfAgentId: helper.id })).toContain('Helper (you)');
 
     // the run prompt of Ala's DM run carries the list; the tool answers on demand
     const lookup = await runAndWait(ala.token, helper.id, 'tool:list_open_questions {"person":"Bob Nowak"}');
     expect(lookup.status).toBe('succeeded');
     expect(lookup.result).toContain('Bob Nowak');
     // Bob was asked to review in public — Ala's run may see that
-    expect(lookup.result).toContain('Bob, czy przejrzysz PR?');
+    expect(lookup.result).toContain('Bob, will you review the PR?');
     const session = fakeState().sessions.at(-1)!;
-    expect(session.systemPrompt).toContain('O co agenci już pytali: Ala Kowalska');
-    expect(session.systemPrompt).toContain('Czy mogę usunąć gałąź release/1.9?');
-    expect(session.systemPrompt).not.toContain('budżet');
+    expect(session.systemPrompt).toContain('What agents already asked: Ala Kowalska');
+    expect(session.systemPrompt).toContain('May I delete the branch release/1.9?');
+    expect(session.systemPrompt).not.toContain('budget');
     expect(q1).toBeTruthy();
   });
 });

@@ -97,7 +97,7 @@ export function createWorkerBackend(opts: WorkerBackendOptions): EmbeddingBacken
       failAll(err);
     };
     w.on('error', (err) => onGone(new ModelUnavailableError(err instanceof Error ? err.message : String(err))));
-    w.on('exit', (code) => onGone(new ModelUnavailableError(`Proces modelu zakończył się (kod ${code})`)));
+    w.on('exit', (code) => onGone(new ModelUnavailableError(`The model process exited (code ${code})`)));
     return w;
   }
 
@@ -121,7 +121,7 @@ export function createWorkerBackend(opts: WorkerBackendOptions): EmbeddingBacken
         const timer = setTimeout(
           () => {
             w.off('message', onMessage);
-            reject(new Error('Przekroczono czas ładowania modelu'));
+            reject(new Error('Loading the model timed out'));
             void terminate();
           },
           opts.loadTimeoutMs ?? 15 * 60_000,
@@ -134,7 +134,7 @@ export function createWorkerBackend(opts: WorkerBackendOptions): EmbeddingBacken
             reject(new Error(msg.message));
             void terminate();
           } else if (msg.dimensions !== dimensions) {
-            reject(new Error(`Model ${opts.model} zwraca wektory o wymiarze ${msg.dimensions}, oczekiwano ${dimensions}`));
+            reject(new Error(`Model ${opts.model} returns vectors of dimension ${msg.dimensions}, expected ${dimensions}`));
             void terminate();
           } else {
             loaded = true;
@@ -145,7 +145,7 @@ export function createWorkerBackend(opts: WorkerBackendOptions): EmbeddingBacken
         w.once('exit', () => {
           clearTimeout(timer);
           loaded = false;
-          reject(new Error('Proces modelu zakończył się podczas ładowania'));
+          reject(new Error('The model process exited while loading'));
         });
         w.postMessage({ type: 'load' });
       });
@@ -156,12 +156,12 @@ export function createWorkerBackend(opts: WorkerBackendOptions): EmbeddingBacken
       if (texts.length === 0) return [];
       await this.load();
       const w = worker;
-      if (!w) throw new ModelUnavailableError('Model nie jest załadowany');
+      if (!w) throw new ModelUnavailableError('The model is not loaded');
       const id = nextId++;
       return new Promise<Float32Array[]>((resolve, reject) => {
         const timer = setTimeout(() => {
           pending.delete(id);
-          reject(new Error('Przekroczono czas obliczania wektorów'));
+          reject(new Error('Computing the vectors timed out'));
         }, opts.embedTimeoutMs ?? 120_000);
         pending.set(id, { resolve, reject, timer });
         w.postMessage({ type: 'embed', id, texts });
@@ -175,7 +175,7 @@ export function createWorkerBackend(opts: WorkerBackendOptions): EmbeddingBacken
         if (Date.now() > deadline) break;
         await new Promise((r) => setTimeout(r, 50));
       }
-      failAll(new ModelUnavailableError('Model został zamknięty'));
+      failAll(new ModelUnavailableError('The model was closed'));
       await terminate();
     },
   };
@@ -329,7 +329,7 @@ export class Embedder {
   /** Vectors of passages (background indexing). Waits for the model; rejects when it cannot load. */
   async embedPassages(texts: string[]): Promise<Float32Array[]> {
     if (texts.length === 0) return [];
-    if (!(await this.ensureLoaded())) throw new Error(this.lastErrorValue ?? 'Model niedostępny');
+    if (!(await this.ensureLoaded())) throw new Error(this.lastErrorValue ?? 'Model unavailable');
     const inputs = texts.map((t) => embeddingInput('passage', t));
     const out: Float32Array[] = [];
     for (let i = 0; i < inputs.length; i += this.opts.batchSize) {
@@ -339,7 +339,7 @@ export class Embedder {
   }
 
   private enqueue(texts: string[], priority: 0 | 1): Promise<Float32Array[]> {
-    if (this.stateValue === 'closed') return Promise.reject(new ModelUnavailableError('Model został zamknięty'));
+    if (this.stateValue === 'closed') return Promise.reject(new ModelUnavailableError('The model was closed'));
     return new Promise((resolve, reject) => {
       const job: Job = { texts, priority, resolve, reject };
       // queries (0) go before every waiting indexing batch (1), FIFO within a priority
@@ -357,7 +357,7 @@ export class Embedder {
       for (let job = this.queue.shift(); job; job = this.queue.shift()) {
         try {
           const vectors = await this.backend.embed(job.texts);
-          if (vectors.length !== job.texts.length) throw new Error('Model zwrócił niepełny wynik');
+          if (vectors.length !== job.texts.length) throw new Error('The model returned an incomplete result');
           job.resolve(vectors);
         } catch (err) {
           const e = err instanceof Error ? err : new Error(String(err));
@@ -373,7 +373,7 @@ export class Embedder {
 
   async close(): Promise<void> {
     this.stateValue = 'closed';
-    for (const job of this.queue.splice(0)) job.reject(new ModelUnavailableError('Model został zamknięty'));
+    for (const job of this.queue.splice(0)) job.reject(new ModelUnavailableError('The model was closed'));
     await this.backend.close();
   }
 }

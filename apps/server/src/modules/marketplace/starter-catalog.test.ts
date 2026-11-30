@@ -28,7 +28,7 @@ describe('starter catalog', async () => {
     expect(slugs('guideline')).toEqual(['git-pr', 'go', 'python', 'ruby', 'rust', 'typescript']);
     expect(slugs('workflow')).toEqual(['bugfix-sentry', 'code-review-pr', 'feature-delivery']);
     expect(slugs('automation')).toEqual(['daily-digest', 'pr-code-review', 'sentry-bugfix']);
-    // PLQ-427: the code plugin (plugins/codex) replaces the old „coming soon” listing
+    // PLQ-427: the code plugin (plugins/codex) replaces the old "coming soon" listing
     expect(index.latest('provider', 'codex')).toMatchObject({ version: '1.1.0', manifest: { provider: { status: 'experimental' } } });
     expect(index.latest('provider', 'codex')?.codeDir).toBeTruthy();
   });

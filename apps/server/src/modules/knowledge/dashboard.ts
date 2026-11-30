@@ -1,7 +1,7 @@
 import type { DashboardActivityItem, DashboardContributor, Id } from '@hive/contracts';
 import type { Queryable } from '../../sdk.ts';
 
-const TYPE_LABEL: Record<string, string> = { prd: 'Wymaganie (PRD)', adr: 'Decyzja (ADR)', acceptance_criteria: 'Kryteria akceptacji', note: 'Notatka', artifact: 'Artefakt' };
+const TYPE_LABEL: Record<string, string> = { prd: 'Requirement (PRD)', adr: 'Decision (ADR)', acceptance_criteria: 'Acceptance criteria', note: 'Note', artifact: 'Artifact' };
 
 /** Dashboard contribution of the knowledge module (PLAN §14): new / changed decisions, PRDs and artifacts (org + project scope). */
 export function knowledgeDashboard(db: Queryable): DashboardContributor {
@@ -17,7 +17,7 @@ export function knowledgeDashboard(db: Queryable): DashboardContributor {
       const activity: DashboardActivityItem[] = docs.map((d) => ({
         key: `doc:${d.id}:${d.version}`,
         kind: 'knowledge',
-        title: `${TYPE_LABEL[d.type] ?? 'Dokument'}${d.version > 1 ? ' (zmiana)' : ''}: ${d.title}`,
+        title: `${TYPE_LABEL[d.type] ?? 'Document'}${d.version > 1 ? ' (change)' : ''}: ${d.title}`,
         link: `/knowledge/doc/${d.id}`,
         at: d.updatedAt,
         status: 'info',

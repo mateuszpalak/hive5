@@ -46,7 +46,7 @@ export const ICONS: Record<AgentActivityVerb, typeof Wrench> = {
 
 /** „Edytował” + „src/pay.ts” + „+12 −3” */
 function RowLine({ row, nested = false }: { row: AgentActivityRow; nested?: boolean }) {
-  const Icon = row.object === 'lista zadań' ? ListChecks : (ICONS[row.verb] ?? Wrench);
+  const Icon = row.object === 'task list' ? ListChecks : (ICONS[row.verb] ?? Wrench);
   const error = row.status === 'error';
   const diff = row.detail && typeof row.detail.added === 'number' && (row.verb === 'edited' || row.verb === 'created');
   return (

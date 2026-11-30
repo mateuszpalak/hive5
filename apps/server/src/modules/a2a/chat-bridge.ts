@@ -32,20 +32,20 @@ export function promptFromMessage(body: string, slug: string): string {
 }
 
 export function replyBody(name: string, task: RemoteAgentTask): string {
-  const header = `**${name}** · zdalny agent A2A`;
+  const header = `**${name}** · remote A2A agent`;
   switch (task.state) {
     case 'completed':
-      return `${header}\n\n${task.output?.trim() || '_(pusta odpowiedź)_'}`;
+      return `${header}\n\n${task.output?.trim() || '_(empty reply)_'}`;
     case 'input-required':
-      return `${header} · czeka na odpowiedź\n\n${task.output?.trim() || 'Agent prosi o więcej informacji — odpowiedz w tym wątku, wspominając go ponownie.'}`;
+      return `${header} · waiting for an answer\n\n${task.output?.trim() || 'The agent asks for more information; answer in this thread and mention it again.'}`;
     case 'auth-required':
-      return `${header} · wymaga uwierzytelnienia\n\n${task.output?.trim() || 'Zdalny agent wymaga dodatkowego uwierzytelnienia.'}`;
+      return `${header} · needs authentication\n\n${task.output?.trim() || 'The remote agent needs more authentication.'}`;
     case 'canceled':
-      return `${header} · anulowano`;
+      return `${header} · cancelled`;
     case 'rejected':
-      return `${header} · odrzucił zadanie\n\n${task.error ?? task.output ?? ''}`.trim();
+      return `${header} · rejected the task\n\n${task.error ?? task.output ?? ''}`.trim();
     default:
-      return `${header} · błąd\n\n${task.error ?? 'Zdalny agent nie odpowiedział.'}`;
+      return `${header} · error\n\n${task.error ?? 'The remote agent did not answer.'}`;
   }
 }
 
@@ -82,7 +82,7 @@ export function registerChatBridge(ctx: ModuleContext, remote: RemoteAgents): { 
         orgId: agent.orgId,
         onBehalfOf: userId,
         author: { kind: 'system' },
-        body: `**${agent.name}** · zdalny agent A2A · błąd\n\n${(err as Error).message}`,
+        body: `**${agent.name}** · remote A2A agent · error\n\n${(err as Error).message}`,
         metadata: { a2a: { remoteAgentId: agent.id, remoteAgentSlug: agent.slug, state: 'failed' } },
       });
       return;

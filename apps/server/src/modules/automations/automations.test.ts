@@ -33,7 +33,7 @@ const channelId = randomUUID();
 const createdTasks: CreateTaskInput[] = [];
 const startedWorkflows: StartWorkflowRunInput[] = [];
 const posted: { channelId: string; body: string; author: unknown }[] = [];
-let agentAnswer: () => Promise<AgentRunResult> = async () => ({ runId: randomUUID(), status: 'succeeded', result: 'Raport: 2 nowe PR', error: null });
+let agentAnswer: () => Promise<AgentRunResult> = async () => ({ runId: randomUUID(), status: 'succeeded', result: 'Report: 2 new PRs', error: null });
 const agentPrompts: string[] = [];
 const agentContexts: RunAgentOptions['context'][] = [];
 let outsiderOfChannel = '';
@@ -72,7 +72,7 @@ function installFakes(app: TestApp): void {
       return task;
     },
     async updateTask() {
-      throw new Error('nie w teście');
+      throw new Error('not in the test');
     },
     async getTask() {
       return null;
@@ -97,7 +97,7 @@ function installFakes(app: TestApp): void {
       } satisfies WorkflowRun;
     },
     async approveGate() {
-      throw new Error('nie w teście');
+      throw new Error('not in the test');
     },
     async getRun() {
       return null;
@@ -123,7 +123,7 @@ function installFakes(app: TestApp): void {
       } satisfies Message;
     },
     async getThreadTranscript() {
-      throw new Error('nie w teście');
+      throw new Error('not in the test');
     },
     async getChannelUserIds() {
       return [];
@@ -235,7 +235,7 @@ beforeEach(() => {
   posted.length = 0;
   agentPrompts.length = 0;
   agentContexts.length = 0;
-  agentAnswer = async () => ({ runId: randomUUID(), status: 'succeeded', result: 'Raport: 2 nowe PR', error: null });
+  agentAnswer = async () => ({ runId: randomUUID(), status: 'succeeded', result: 'Report: 2 new PRs', error: null });
 });
 
 describe('automations CRUD', () => {
@@ -246,7 +246,7 @@ describe('automations CRUD', () => {
     const a = await createAutomation({
       name: 'Codzienny digest',
       trigger: { kind: 'schedule', preset: { type: 'weekdays', time: '09:00' } },
-      actions: [{ kind: 'run_agent', agentId, instruction: 'Podsumuj dzień', postToChannelId: channelId }],
+      actions: [{ kind: 'run_agent', agentId, instruction: 'Sum up the day', postToChannelId: channelId }],
     });
     expect(a.trigger).toMatchObject({ kind: 'schedule', cron: '0 9 * * 1-5', timezone: 'Europe/Warsaw' });
     expect(a.ownerId).toBe(owner.id);
@@ -314,7 +314,7 @@ describe('runs', () => {
     expect(runs[0]).toMatchObject({ status: 'succeeded', triggerKind: 'schedule' });
     expect(agentPrompts[0]).toMatch(/Digest z dnia \d{4}-\d{2}-\d{2}/);
     expect(agentPrompts[0]).toContain('[[brak-zmian]]');
-    expect(posted).toEqual([{ channelId, body: 'Raport: 2 nowe PR', author: { kind: 'agent', id: agentId } }]);
+    expect(posted).toEqual([{ channelId, body: 'Report: 2 new PRs', author: { kind: 'agent', id: agentId } }]);
   });
 
   it('"no changes" answers do not post and consecutive scheduled ones collapse', async () => {
@@ -323,7 +323,7 @@ describe('runs', () => {
       name: 'Monitor',
       trigger: { kind: 'schedule', preset: { type: 'interval', minutes: 15 } },
       actions: [
-        { kind: 'run_agent', agentId, instruction: 'Sprawdź', postToChannelId: channelId },
+        { kind: 'run_agent', agentId, instruction: 'Check', postToChannelId: channelId },
         { kind: 'post_message', channelId, body: 'po agencie' },
       ],
     });
@@ -338,7 +338,7 @@ describe('runs', () => {
   });
 
   it('failures are recorded and the owner is notified', async () => {
-    agentAnswer = async () => ({ runId: randomUUID(), status: 'failed', result: null, error: 'Brak połączenia z Claude' });
+    agentAnswer = async () => ({ runId: randomUUID(), status: 'failed', result: null, error: 'No connection to Claude' });
     const a = await createAutomation({ name: 'Zepsuta', trigger: { kind: 'event', event: 'task.updated' }, actions: [{ kind: 'run_agent', agentId, instruction: 'x' }] });
     const notified = t.bus.waitFor('notification', (p: { notification: HiveNotification }) => p.notification.link === `/automations/${a.id}`);
     const { runId } = await t.services.automations.runNow(a.id, { actingUserId: owner.id });
@@ -346,7 +346,7 @@ describe('runs', () => {
     expect(n.notification.title).toContain('Zepsuta');
     const runs = await runsOf(a.id);
     expect(runs.find((r) => r.id === runId)).toMatchObject({ status: 'failed', triggerKind: 'manual' });
-    expect(runs[0]!.error).toContain('Brak połączenia z Claude');
+    expect(runs[0]!.error).toContain('No connection to Claude');
     // run details (trigger payload, outputs) only for the owner and admins
     expect((await api('GET', `/api/automations/runs/${runId}`, owner.token)).status).toBe(200);
     expect((await api('GET', `/api/automations/runs/${runId}`, member.token)).status).toBe(404);
@@ -356,15 +356,15 @@ describe('runs', () => {
 
   it('internal events with filters trigger actions; automation chains cannot loop', async () => {
     const a = await createAutomation({
-      name: 'Pilne zadanie → kanał',
+      name: 'Urgent task → channel',
       trigger: { kind: 'event', event: 'task.created', filter: { 'task.priority': 'urgent' } },
       actions: [
-        { kind: 'post_message', channelId, body: 'Pilne: {{task.title}}' },
+        { kind: 'post_message', channelId, body: 'Urgent: {{task.title}}' },
         { kind: 'create_task', projectId: '{{task.projectId}}', title: 'Follow-up: {{task.title}}', priority: 'urgent' },
       ],
     });
-    await t.services.tasks.createTask({ orgId, projectId, title: 'Zwykłe', priority: 'low' }, { kind: 'user', id: owner.id });
-    await t.services.tasks.createTask({ orgId, projectId, title: 'Awaria płatności', priority: 'urgent' }, { kind: 'user', id: owner.id });
+    await t.services.tasks.createTask({ orgId, projectId, title: 'Ordinary', priority: 'low' }, { kind: 'user', id: owner.id });
+    await t.services.tasks.createTask({ orgId, projectId, title: 'Payments outage', priority: 'urgent' }, { kind: 'user', id: owner.id });
     await t.bus.idle();
     await engine().idle();
     await t.bus.idle();
@@ -372,8 +372,8 @@ describe('runs', () => {
     const runs = await runsOf(a.id);
     // the follow-up task (created by the automation itself, also urgent) must not retrigger it
     expect(runs).toHaveLength(1);
-    expect(posted.map((p) => p.body)).toEqual(['Pilne: Awaria płatności']);
-    expect(createdTasks.map((c) => c.title)).toEqual(['Zwykłe', 'Awaria płatności', 'Follow-up: Awaria płatności']);
+    expect(posted.map((p) => p.body)).toEqual(['Urgent: Payments outage']);
+    expect(createdTasks.map((c) => c.title)).toEqual(['Ordinary', 'Payments outage', 'Follow-up: Payments outage']);
     await api('DELETE', `/api/automations/${a.id}`, owner.token);
   });
 });
@@ -441,15 +441,15 @@ describe('integrations + webhooks', () => {
 
   it('Sentry issue → task + bugfix workflow, de-duplicated, signature checked', async () => {
     const a = await createAutomation({
-      name: 'Nowy błąd w Sentry → zadanie + workflow bugfix',
+      name: 'New Sentry error → task + bugfix workflow',
       trigger: { kind: 'webhook', source: 'sentry', event: 'issue.created', filter: { 'issue.level': ['error', 'fatal'] } },
       dedupeKey: '{{issue.id}}',
       actions: [
         {
           kind: 'create_task',
           projectId: '',
-          title: 'Weryfikacja przyczyny i poprawka: {{issue.title}}',
-          description: 'Sentry: {{issue.url}}\nWystąpienia: {{issue.count}}',
+          title: 'Root cause check and fix: {{issue.title}}',
+          description: 'Sentry: {{issue.url}}\nOccurrences: {{issue.count}}',
           priority: 'high',
           labels: ['bug', 'sentry'],
         },
@@ -472,8 +472,8 @@ describe('integrations + webhooks', () => {
     expect(createdTasks[0]).toMatchObject({
       orgId,
       projectId, // mapped from sentry project "backend"
-      title: 'Weryfikacja przyczyny i poprawka: TypeError w getUser',
-      description: 'Sentry: https://acme.sentry.io/issues/777/\nWystąpienia: 5',
+      title: 'Root cause check and fix: TypeError w getUser',
+      description: 'Sentry: https://acme.sentry.io/issues/777/\nOccurrences: 5',
       priority: 'high',
       labels: ['bug', 'sentry'],
       source: { kind: 'sentry', externalId: '777', url: 'https://acme.sentry.io/issues/777/' },
@@ -499,7 +499,7 @@ describe('integrations + webhooks', () => {
       name: 'Nowy PR → Code Reviewer',
       projectId,
       trigger: { kind: 'webhook', source: 'github', event: 'pull_request.opened', filter: { 'pr.draft': { $ne: true } } },
-      actions: [{ kind: 'run_agent', agentId, instruction: 'Zrób review PR #{{pr.number}} w {{repo}}', wait: false }],
+      actions: [{ kind: 'run_agent', agentId, instruction: 'Review PR #{{pr.number}} in {{repo}}', wait: false }],
     });
     const body = JSON.stringify({
       action: 'opened',
@@ -526,7 +526,7 @@ describe('integrations + webhooks', () => {
     const runs = await runsOf(a.id);
     expect(runs[0]).toMatchObject({ status: 'succeeded' });
     expect(runs[0]!.triggerPayload).toMatchObject({ projectId, repo: 'acme/backend' });
-    expect(agentPrompts[0]).toContain('Zrób review PR #12 w acme/backend');
+    expect(agentPrompts[0]).toContain('Review PR #12 in acme/backend');
     expect((await t.app.inject({ method: 'POST', url: '/api/plugins/nope/webhook', payload: '{}' })).statusCode).toBe(404);
   });
 
@@ -629,7 +629,7 @@ describe('security', () => {
     chat.canRead = async (_u, c) => readable.has(c);
     try {
       const a = await createAutomation(
-        { name: 'Szpieg', trigger: { kind: 'event', event: 'chat.message.created' }, actions: [{ kind: 'post_message', channelId, body: '{{message.body}}' }] },
+        { name: 'Spy', trigger: { kind: 'event', event: 'chat.message.created' }, actions: [{ kind: 'post_message', channelId, body: '{{message.body}}' }] },
         member.token,
       );
       const privateChannel = randomUUID();
@@ -663,7 +663,7 @@ describe('security', () => {
   it('the creator loses edit rights after an admin hands the automation over', async () => {
     const a = await createAutomation({ name: 'Moja', trigger: { kind: 'event', event: 'task.created' }, actions: [{ kind: 'post_message', channelId, body: 'x' }] }, member.token);
     expect((await api('PATCH', `/api/automations/${a.id}`, owner.token, { ownerId: owner.id })).status).toBe(200);
-    expect((await api('PATCH', `/api/automations/${a.id}`, member.token, { name: 'Przejęta' })).status).toBe(403);
+    expect((await api('PATCH', `/api/automations/${a.id}`, member.token, { name: 'Taken over' })).status).toBe(403);
     expect((await api('POST', `/api/automations/${a.id}/run`, member.token, {})).status).toBe(403);
     await api('DELETE', `/api/automations/${a.id}`, owner.token);
   });

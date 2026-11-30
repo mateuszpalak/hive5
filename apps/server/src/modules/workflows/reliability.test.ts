@@ -38,7 +38,7 @@ const engine = (): WorkflowEngine => workflowsInternals.get(t.services)!.engine;
 /** a new engine on the same database = the server process after a restart */
 const restarted = (): WorkflowEngine => new WorkflowEngine(workflowsInternals.get(t.services)!.ctx);
 
-async function createWorkflow(graph: WorkflowGraph, token = owner.token, name = 'Niezawodność'): Promise<Id> {
+async function createWorkflow(graph: WorkflowGraph, token = owner.token, name = 'Reliability'): Promise<Id> {
   const res = await t.app.inject({ method: 'POST', url: '/api/workflows', headers: t.bearer(token), payload: { name, graph } });
   expect(res.statusCode, res.body).toBe(201);
   return (res.json() as { workflow: { id: Id } }).workflow.id;
@@ -125,7 +125,7 @@ describe('idempotent workflow actions', () => {
     expect(marketplace.actions.length).toBe(calls);
     expect(marketplace.checkCalls.at(-1)).toEqual({ action: 'github.comment', key: `${r.id}:comment:1` });
     expect(latest(run, 'comment')).toMatchObject({ attempt: 1, status: 'succeeded', output: { commentId: 99, idempotent: true, recovered: true } });
-    expect(latest(run, 'comment').log).toContain('została wykonana przed restartem');
+    expect(latest(run, 'comment').log).toContain('was done before the restart');
     delete marketplace.checks['github.comment'];
   });
 
@@ -147,7 +147,7 @@ describe('idempotent workflow actions', () => {
     delete marketplace.checks['github.comment'];
   });
 
-  it('after a crash: an unverifiable action waits for a person („Sprawdź ręcznie”) → Retry', async () => {
+  it('after a crash: an unverifiable action waits for a person ("Review manually") → Retry', async () => {
     const id = await createWorkflow(actionGraph());
     const r = await crashDuringAction(id);
     events.length = 0;
@@ -156,7 +156,7 @@ describe('idempotent workflow actions', () => {
     let run = await waitFor(r.id, (x) => x.status === 'blocked', fresh);
     const step = latest(run, 'comment');
     expect(step.status).toBe('needs_review');
-    expect(step.review?.reason).toMatch(/nie potrafi sprawdzić/);
+    expect(step.review?.reason).toMatch(/cannot check/);
     expect(deriveRunStatus(new Map([['comment', { status: 'needs_review', attempt: 1 }]]))).toBe('blocked');
     const requested = events.find((ev) => ev.type === 'workflow.review.requested')?.payload as HiveEventMap['workflow.review.requested'];
     expect(requested).toMatchObject({ runId: r.id, nodeId: 'comment' });
@@ -171,18 +171,18 @@ describe('idempotent workflow actions', () => {
       method: 'POST',
       url: `/api/workflows/runs/${r.id}/steps/comment/review`,
       headers: t.bearer(owner.token),
-      payload: { decision: 'retry', comment: 'Sprawdziłam — brak komentarza' },
+      payload: { decision: 'retry', comment: 'Checked: no comment' },
     });
     expect(res.statusCode, res.body).toBe(200);
     run = await waitFor(r.id, (x) => x.status === 'succeeded');
     expect(marketplace.actions.length).toBe(before + 1);
     const steps = attempts(run, 'comment');
     expect(steps.map((s) => s.status)).toEqual(['failed', 'succeeded']);
-    expect(steps[0]!.review).toMatchObject({ decision: 'retry', decidedBy: owner.id, comment: 'Sprawdziłam — brak komentarza' });
+    expect(steps[0]!.review).toMatchObject({ decision: 'retry', decidedBy: owner.id, comment: 'Checked: no comment' });
     expect(steps[1]!.idempotencyKey).toBe(`${r.id}:comment:1`);
   });
 
-  it('„Oznacz jako wykonane” continues the run without calling the integration', async () => {
+  it('"Mark as done" continues the run without calling the integration', async () => {
     const id = await createWorkflow(actionGraph());
     const r = await crashDuringAction(id);
     const fresh = restarted();
@@ -195,7 +195,7 @@ describe('idempotent workflow actions', () => {
       method: 'POST',
       url: `/api/workflows/runs/${r.id}/steps/comment/review`,
       headers: t.bearer(owner.token),
-      payload: { decision: 'accept', comment: 'Komentarz jest na GitHubie' },
+      payload: { decision: 'accept', comment: 'The comment is on GitHub' },
     });
     expect(res.statusCode, res.body).toBe(200);
     const run = await waitFor(r.id, (x) => x.status === 'succeeded');
@@ -205,15 +205,15 @@ describe('idempotent workflow actions', () => {
     expect(again.statusCode).toBe(409);
   });
 
-  it('„Odrzuć” fails the step and the run', async () => {
+  it('"Reject" fails the step and the run', async () => {
     const id = await createWorkflow(actionGraph());
     const r = await crashDuringAction(id);
     const fresh = restarted();
     await fresh.recover();
     await waitFor(r.id, (x) => x.status === 'blocked', fresh);
-    await engine().reviewStep({ runId: r.id, nodeId: 'comment', decision: 'reject', comment: 'Komentarz był błędny', actingUserId: owner.id });
+    await engine().reviewStep({ runId: r.id, nodeId: 'comment', decision: 'reject', comment: 'The comment was wrong', actingUserId: owner.id });
     const run = await waitFor(r.id, (x) => x.status === 'failed');
-    expect(latest(run, 'comment').error).toBe('Odrzucono po sprawdzeniu: Komentarz był błędny');
+    expect(latest(run, 'comment').error).toBe('Rejected after review: The comment was wrong');
   });
 
   it('a retried action call looks for an effect of the failed try first', async () => {
@@ -260,9 +260,9 @@ describe('idempotent workflow actions', () => {
     await waitFor(r.id, (x) => attempts(x, 'work').length === 2, fresh);
     expect(agents.reattached).toContain(agentRunId);
     expect(agents.callsFor('survivor')).toHaveLength(1); // no second agent run
-    agents.finish(agentRunId, 'skończone na urządzeniu');
+    agents.finish(agentRunId, 'finished on the device');
     const run = await waitFor(r.id, (x) => x.status === 'succeeded', fresh);
-    expect(latest(run, 'work')).toMatchObject({ attempt: 2, status: 'succeeded', idempotencyKey: `${r.id}:work:1`, output: { result: 'skończone na urządzeniu' } });
+    expect(latest(run, 'work')).toMatchObject({ attempt: 2, status: 'succeeded', idempotencyKey: `${r.id}:work:1`, output: { result: 'finished on the device' } });
   });
 
   it('starting a run twice with the same idempotency key returns the same run', async () => {
@@ -278,15 +278,15 @@ describe('idempotent workflow actions', () => {
 
 describe('approval gates are protected', () => {
   const gated = (approvers: unknown = 'starter', criteria = 'Plan ma testy'): WorkflowGraph => ({
-    nodes: [n('start', 'start'), n('gate', 'approval', { approvers: approvers as never, criteria }, 'Akceptacja planu'), n('end', 'end')],
+    nodes: [n('start', 'start'), n('gate', 'approval', { approvers: approvers as never, criteria }, 'Plan approval'), n('end', 'end')],
     edges: [e('start', 'gate'), e('gate', 'end')],
   });
 
   it('detects removed and weakened gates', () => {
     expect(approvalChanges(gated(), gated())).toEqual([]);
-    expect(approvalChanges(gated(), { ...gated(), nodes: gated().nodes.map((x) => (x.id === 'gate' ? { ...x, label: 'Nowa nazwa', position: { x: 5, y: 5 } } : x)) })).toEqual([]);
+    expect(approvalChanges(gated(), { ...gated(), nodes: gated().nodes.map((x) => (x.id === 'gate' ? { ...x, label: 'New name', position: { x: 5, y: 5 } } : x)) })).toEqual([]);
     expect(approvalChanges(gated(['a', 'b']), gated(['b', 'a']))).toEqual([]);
-    expect(approvalChanges(gated(), gated('project_admins'))).toEqual([{ nodeId: 'gate', label: 'Akceptacja planu', change: 'changed', fields: ['approvers'] }]);
+    expect(approvalChanges(gated(), gated('project_admins'))).toEqual([{ nodeId: 'gate', label: 'Plan approval', change: 'changed', fields: ['approvers'] }]);
     expect(approvalChanges(gated(), gated('starter', 'Inne'))[0]!.fields).toEqual(['criteria']);
     expect(approvalChanges(gated(), { nodes: [n('start', 'start'), n('end', 'end')], edges: [e('start', 'end')] })[0]!.change).toBe('removed');
     const rerouted = gated();
@@ -301,8 +301,8 @@ describe('approval gates are protected', () => {
     const put = (token: string, graph: WorkflowGraph) => t.app.inject({ method: 'PUT', url: `/api/workflows/${id}`, headers: t.bearer(token), payload: { graph } });
     const approvers = await put(member.token, gated([member.id]));
     expect(approvers.statusCode).toBe(403);
-    expect(approvers.json().error.message).toContain('wymaga uprawnień administratora');
-    expect((await put(member.token, gated('starter', 'Bez kryteriów'))).statusCode).toBe(403);
+    expect(approvers.json().error.message).toContain('needs admin permissions');
+    expect((await put(member.token, gated('starter', 'No criteria'))).statusCode).toBe(403);
     expect((await put(member.token, { nodes: [n('start', 'start'), n('end', 'end')], edges: [e('start', 'end')] })).statusCode).toBe(403);
     // other changes stay possible for the author
     const withAgent = gated();

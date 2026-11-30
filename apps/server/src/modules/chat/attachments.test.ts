@@ -108,11 +108,11 @@ afterAll(async () => {
 
 describe('upload', () => {
   it('stores the file, sniffs the type and makes a thumbnail', async () => {
-    const res = await upload(ala.token, { name: '../../zrzut ekranu.txt', data: PNG, type: 'text/html' }, general);
+    const res = await upload(ala.token, { name: '../../screenshot.txt', data: PNG, type: 'text/html' }, general);
     expect(res.status).toBe(201);
     const a = res.body.attachment;
-    expect(a).toMatchObject({ name: 'zrzut ekranu.txt', mimeType: 'image/png', size: PNG.length, width: 2, height: 1 });
-    expect(a.url).toBe(`/api/chat/attachments/${a.id}/zrzut%20ekranu.txt`);
+    expect(a).toMatchObject({ name: 'screenshot.txt', mimeType: 'image/png', size: PNG.length, width: 2, height: 1 });
+    expect(a.url).toBe(`/api/chat/attachments/${a.id}/screenshot.txt`);
     expect(a.sha256).toMatch(/^[0-9a-f]{64}$/);
     expect(a.thumbnailUrl).toBe(`${a.url}?thumb=1`);
     const thumb = await api('GET', a.thumbnailUrl!, ala.token);
@@ -139,7 +139,7 @@ describe('upload', () => {
   });
 
   it('pending uploads are visible to the uploader only and can be discarded', async () => {
-    const { body } = await upload(ala.token, { name: 'szkic.txt', data: Buffer.from('szkic') });
+    const { body } = await upload(ala.token, { name: 'draft.txt', data: Buffer.from('draft') });
     const a = body.attachment;
     expect((await api('GET', a.url, ala.token)).status).toBe(200);
     expect((await api('GET', a.url, bob.token)).status).toBe(404);
@@ -152,18 +152,18 @@ describe('upload', () => {
 
 describe('posting and access', () => {
   it('posts a message with files only; channel readers can download', async () => {
-    const f1 = (await upload(ala.token, { name: 'notatki.md', data: Buffer.from('# Plan\n\nWdrożenie w piątek, zespół kangur') }, general)).body.attachment;
-    const f2 = (await upload(ala.token, { name: 'raport.pdf', data: Buffer.from('%PDF-1.4\n...') })).body.attachment;
+    const f1 = (await upload(ala.token, { name: 'notes.md', data: Buffer.from('# Plan\n\nRollout on Friday, team kangaroo') }, general)).body.attachment;
+    const f2 = (await upload(ala.token, { name: 'report.pdf', data: Buffer.from('%PDF-1.4\n...') })).body.attachment;
     const res = await post(ala.token, general, '', [f1.id, f2.id]);
     expect(res.status).toBe(201);
-    expect(res.body.message.attachments.map((a) => a.name)).toEqual(['notatki.md', 'raport.pdf']);
+    expect(res.body.message.attachments.map((a) => a.name)).toEqual(['notes.md', 'report.pdf']);
     const dl = await api('GET', f1.url, bob.token);
     expect(dl.status).toBe(200);
-    expect(dl.raw.body).toContain('Wdrożenie');
+    expect(dl.raw.body).toContain('Rollout');
     expect(dl.raw.headers['content-type']).toBe('text/markdown; charset=utf-8');
     expect(dl.raw.headers['x-content-type-options']).toBe('nosniff');
-    expect(dl.raw.headers['content-disposition']).toBe(contentDisposition('inline', 'notatki.md'));
-    expect((await api('GET', `${f1.url}?download=1`, bob.token)).raw.headers['content-disposition']).toBe(contentDisposition('attachment', 'notatki.md'));
+    expect(dl.raw.headers['content-disposition']).toBe(contentDisposition('inline', 'notes.md'));
+    expect((await api('GET', `${f1.url}?download=1`, bob.token)).raw.headers['content-disposition']).toBe(contentDisposition('attachment', 'notes.md'));
     const pdf = await api('GET', f2.url, eve.token);
     expect(pdf.raw.headers['content-disposition']).toMatch(/^inline;/);
     expect(pdf.raw.headers['content-security-policy']).toBeUndefined();
@@ -174,14 +174,14 @@ describe('posting and access', () => {
     expect((await post(ala.token, general, 'cudzy', [bobs.id])).status).toBe(400);
     // upload meant for another channel
     const forSecret = (await upload(ala.token, { name: 's.txt', data: Buffer.from('s') }, secret)).body.attachment;
-    expect((await post(ala.token, general, 'zły kanał', [forSecret.id])).status).toBe(400);
-    expect((await post(ala.token, secret, 'dobry kanał', [forSecret.id])).status).toBe(201);
+    expect((await post(ala.token, general, 'wrong channel', [forSecret.id])).status).toBe(400);
+    expect((await post(ala.token, secret, 'right channel', [forSecret.id])).status).toBe(201);
     // empty message without files is still rejected
     expect((await post(ala.token, general, '  ', [])).status).toBe(400);
   });
 
   it('private channel files: members only; removal revokes access', async () => {
-    const f = (await upload(ala.token, { name: 'plan.txt', data: Buffer.from('tajny plan') }, secret)).body.attachment;
+    const f = (await upload(ala.token, { name: 'plan.txt', data: Buffer.from('secret plan') }, secret)).body.attachment;
     const msg = (await post(ala.token, secret, 'plan', [f.id])).body.message;
     expect((await api('GET', f.url, bob.token)).status).toBe(200);
     expect((await api('GET', f.url, eve.token)).status).toBe(404);
@@ -195,7 +195,7 @@ describe('posting and access', () => {
 
   it('signed links work without a session and only for that file', async () => {
     const f = (await upload(ala.token, { name: 'zdj.png', data: PNG }, secret)).body.attachment;
-    await post(ala.token, secret, 'zdjęcie', [f.id]);
+    await post(ala.token, secret, 'photo', [f.id]);
     const link = await api<{ url: string; expiresAt: string }>('POST', `/attachments/${f.id}/link`, bob.token, { download: true });
     expect(link.status).toBe(200);
     const url = new URL(link.body.url);
@@ -204,7 +204,7 @@ describe('posting and access', () => {
     expect(anon.status).toBe(200);
     expect(anon.raw.headers['content-disposition']).toMatch(/^attachment;/);
     expect(anon.raw.rawPayload.equals(PNG)).toBe(true);
-    const other = (await upload(ala.token, { name: 'inny.txt', data: Buffer.from('x') }, secret)).body.attachment;
+    const other = (await upload(ala.token, { name: 'other.txt', data: Buffer.from('x') }, secret)).body.attachment;
     expect((await api('GET', `${other.url}${url.search}`, null)).status).toBe(401);
     url.searchParams.set('sig', 'AAAA');
     expect((await api('GET', `${url.pathname}${url.search}`, null)).status).toBe(401);
@@ -230,21 +230,21 @@ describe('posting and access', () => {
 
 describe('deleting', () => {
   it('deleting the message removes access and unreferenced bytes', async () => {
-    const data = Buffer.from(`unikalna treść ${crypto.randomUUID()}`);
+    const data = Buffer.from(`unique content ${crypto.randomUUID()}`);
     const f = (await upload(ala.token, { name: 'kasuj.txt', data }, general)).body.attachment;
-    const msg = (await post(ala.token, general, 'do usunięcia', [f.id])).body.message;
+    const msg = (await post(ala.token, general, 'to delete', [f.id])).body.message;
     const old = new Date(Date.now() - 120_000);
     await utimes(blobPath(f.sha256!), old, old);
     expect((await api('DELETE', `/messages/${msg.id}`, ala.token)).status).toBe(204);
     expect((await api('GET', f.url, ala.token)).status).toBe(404);
     expect((await api('GET', f.url, bob.token)).status).toBe(404);
     expect(await t.services.files.has('chat', f.sha256!)).toBe(false);
-    const list = await api<{ attachments: AttachmentListItem[] }>('GET', '/attachments?q=kasuj', ala.token);
+    const list = await api<{ attachments: AttachmentListItem[] }>('GET', '/attachments?q=delete', ala.token);
     expect(list.body.attachments).toEqual([]);
   });
 
   it('keeps bytes shared with another live attachment', async () => {
-    const data = Buffer.from('wspólna treść pliku');
+    const data = Buffer.from('shared file content');
     const a = (await upload(ala.token, { name: 'a.txt', data }, general)).body.attachment;
     const b = (await upload(bob.token, { name: 'b.txt', data }, general)).body.attachment;
     expect(a.sha256).toBe(b.sha256);
@@ -257,7 +257,7 @@ describe('deleting', () => {
   });
 
   it('gc drops expired pending uploads and stray blobs', async () => {
-    const f = (await upload(ala.token, { name: 'porzucony.txt', data: Buffer.from(`porzucony ${crypto.randomUUID()}`) })).body.attachment;
+    const f = (await upload(ala.token, { name: 'abandoned.txt', data: Buffer.from(`abandoned ${crypto.randomUUID()}`) })).body.attachment;
     await t.db`UPDATE chat_attachments SET created_at = now() - interval '2 days' WHERE id = ${f.id}`;
     const stray = await t.services.files.write(
       'chat',
@@ -282,14 +282,14 @@ describe('deleting', () => {
 
 describe('search, files browser, threads', () => {
   it('finds messages by attachment name and text content', async () => {
-    const f = (await upload(ala.token, { name: 'harmonogram-wdrożenia.txt', data: Buffer.from('Migracja bazy zaplanowana na czwartek, odpowiedzialny: pingwin') }, general)).body.attachment;
-    const m = (await post(ala.token, general, 'w załączniku', [f.id])).body.message;
-    const byName = await api<{ results: SearchHit[] }>('GET', `/search?q=${encodeURIComponent('harmonogram')}`, bob.token);
+    const f = (await upload(ala.token, { name: 'rollout-schedule.txt', data: Buffer.from('Database migration planned for Thursday, owner: penguin') }, general)).body.attachment;
+    const m = (await post(ala.token, general, 'in the attachment', [f.id])).body.message;
+    const byName = await api<{ results: SearchHit[] }>('GET', `/search?q=${encodeURIComponent('schedule')}`, bob.token);
     expect(byName.body.results.map((r) => r.message.id)).toContain(m.id);
-    const byContent = await api<{ results: SearchHit[] }>('GET', '/search?q=pingwin', bob.token);
+    const byContent = await api<{ results: SearchHit[] }>('GET', '/search?q=penguin', bob.token);
     const hit = byContent.body.results.find((r) => r.message.id === m.id);
     expect(hit?.matchedAttachmentIds).toEqual([f.id]);
-    expect(hit?.message.attachments[0]?.name).toBe('harmonogram-wdrożenia.txt');
+    expect(hit?.message.attachments[0]?.name).toBe('rollout-schedule.txt');
   });
 
   it('lists files of readable channels with filters', async () => {
@@ -301,8 +301,8 @@ describe('search, files browser, threads', () => {
     const images = await api<{ attachments: AttachmentListItem[] }>('GET', '/attachments?kind=image', bob.token);
     expect(images.body.attachments.length).toBeGreaterThan(0);
     expect(images.body.attachments.every((i) => i.kind === 'image')).toBe(true);
-    const q = await api<{ attachments: AttachmentListItem[] }>('GET', `/attachments?q=${encodeURIComponent('raport')}`, bob.token);
-    expect(q.body.attachments.map((i) => i.attachment.name)).toContain('raport.pdf');
+    const q = await api<{ attachments: AttachmentListItem[] }>('GET', `/attachments?q=${encodeURIComponent('report')}`, bob.token);
+    expect(q.body.attachments.map((i) => i.attachment.name)).toContain('report.pdf');
     const pct = await api<{ attachments: AttachmentListItem[] }>('GET', `/attachments?q=${encodeURIComponent('%')}`, bob.token);
     expect(pct.body.attachments).toEqual([]);
     const page = await api<{ attachments: AttachmentListItem[]; hasMore: boolean }>('GET', '/attachments?limit=1', bob.token);
@@ -312,8 +312,8 @@ describe('search, files browser, threads', () => {
   });
 
   it('thread replies carry attachments', async () => {
-    const root = (await post(ala.token, general, 'wątek', [])).body.message;
-    const f = (await upload(bob.token, { name: 'odp.txt', data: Buffer.from('odpowiedź') }, general)).body.attachment;
+    const root = (await post(ala.token, general, 'thread', [])).body.message;
+    const f = (await upload(bob.token, { name: 'odp.txt', data: Buffer.from('reply') }, general)).body.attachment;
     const reply = await post(bob.token, general, '', [f.id], root.id);
     expect(reply.status).toBe(201);
     const thread = await api<{ replies: Message[] }>('GET', `/messages/${root.id}/thread`, ala.token);
@@ -324,15 +324,15 @@ describe('search, files browser, threads', () => {
 describe('agents', () => {
   it('passes attachments to the agent run: text inlined, others as run attachments', async () => {
     const dm = (await api<{ channel: ChannelSummary }>('POST', '/dms', ala.token, { members: [{ kind: 'agent', id: AGENT_ID }] })).body.channel.id;
-    const txt = (await upload(ala.token, { name: 'błąd.log', data: Buffer.from('TypeError: x is undefined\n  at main.ts:12') }, dm)).body.attachment;
+    const txt = (await upload(ala.token, { name: 'error.log', data: Buffer.from('TypeError: x is undefined\n  at main.ts:12') }, dm)).body.attachment;
     const img = (await upload(ala.token, { name: 'ekran.png', data: PNG }, dm)).body.attachment;
     runs.length = 0;
-    await post(ala.token, dm, 'co tu jest nie tak?', [txt.id, img.id]);
+    await post(ala.token, dm, 'what is wrong here?', [txt.id, img.id]);
     await t.bus.idle();
     await expect.poll(() => runs.length).toBeGreaterThan(0);
     const run = runs[0]!;
     expect(run.prompt).toContain('TypeError: x is undefined');
-    expect(run.prompt).toContain('Pozostałe załączniki tej wiadomości: ekran.png.');
+    expect(run.prompt).toContain('Other attachments of this message: ekran.png.');
     expect(run.attachments?.map((a) => a.id)).toEqual([txt.id, img.id]);
     expect(run.context?.['inlinedAttachmentIds']).toEqual([txt.id]);
     // the agents module reads the bytes through the chat service
@@ -361,11 +361,11 @@ describe('helpers', () => {
     const att = (name: string) => ({ id: name, name, mimeType: 'text/plain', size: 1, url: '' });
     const md = renderTranscript(
       [
-        { ...base, id: '1', author: { kind: 'user', id: 'u' }, body: 'zobacz', attachments: [att('a.txt')] },
+        { ...base, id: '1', author: { kind: 'user', id: 'u' }, body: 'look', attachments: [att('a.txt')] },
         { ...base, id: '2', author: { kind: 'user', id: 'u' }, body: '', attachments: [att('b.png'), att('c.pdf')] },
       ],
       { nameOf: () => 'Ala', timeZone: 'UTC' },
     );
-    expect(md).toBe('**Ala** (2026-01-01 10:00): zobacz\n    📎 a.txt\n**Ala** (10:00): 📎 b.png, c.pdf');
+    expect(md).toBe('**Ala** (2026-01-01 10:00): look\n    📎 a.txt\n**Ala** (10:00): 📎 b.png, c.pdf');
   });
 });

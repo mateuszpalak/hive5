@@ -133,23 +133,23 @@ export function toChannel(r: ChannelRow): Channel {
   };
 }
 
-const TTL_RE_MSG = `Czas bezczynności musi wynosić od ${MIN_CHANNEL_TTL_DAYS} do ${MAX_CHANNEL_TTL_DAYS} dni`;
+const TTL_RE_MSG = `The inactivity time must be from ${MIN_CHANNEL_TTL_DAYS} to ${MAX_CHANNEL_TTL_DAYS} days`;
 
 function checkTtl(ttlDays: number | null | undefined): void {
   if (ttlDays === null || ttlDays === undefined) return;
   if (!Number.isInteger(ttlDays) || ttlDays < MIN_CHANNEL_TTL_DAYS || ttlDays > MAX_CHANNEL_TTL_DAYS) throw badRequest(TTL_RE_MSG);
 }
 
-/** „1 dniu”, „7 dniach” (po … bez aktywności) */
+/** "1 day", "7 days" (after … without activity) */
 export function daysAfterLabel(days: number): string {
-  return days === 1 ? '1 dniu' : `${days} dniach`;
+  return days === 1 ? '1 day' : `${days} days`;
 }
 
 export function dmKey(members: Mention[]): string {
   return [...new Set(members.map((m) => `${m.kind}:${m.id.toLowerCase()}`))].sort().join(',');
 }
 
-/** "Nowy Kanał!" → "nowy-kanał" (letters incl. Polish, digits, - and _). */
+/** "New Kanał!" → "new-kanał" (letters incl. Polish, digits, - and _). */
 export function normalizeChannelName(input: string): string {
   return input
     .trim()
@@ -187,7 +187,7 @@ export class Chat implements ChatService {
   readonly activity = new ActivityTracker();
   /** v3: notification levels and thread subscriptions */
   readonly prefs: ChatNotificationPrefs;
-  /** v3: „Przypomnij mi później” (also exposed to other modules as `chat.reminders`) */
+  /** v3: "Remind me later" (also exposed to other modules as `chat.reminders`) */
   readonly reminders: ChatReminders;
   /** PLQ-407: tabs of private conversations */
   readonly conversations: ChatConversations;
@@ -278,7 +278,7 @@ export class Chat implements ChatService {
 
   async access(userId: Id, channelId: Id): Promise<Access> {
     const channel = await this.getChannelRow(channelId);
-    if (!channel) throw notFound('Nie znaleziono kanału');
+    if (!channel) throw notFound('Channel not found');
     const [orgRole, member] = await Promise.all([this.#ctx.auth.getOrgRole(userId, channel.orgId), this.getMember(channel.id, 'user', userId)]);
     const inOrg = orgRole !== null;
     const canRead = inOrg && (channel.kind === 'public' || member !== null);
@@ -291,7 +291,7 @@ export class Chat implements ChatService {
   async requireRead(userId: Id, channelId: Id): Promise<Access> {
     const a = await this.access(userId, channelId);
     // don't leak the existence of private channels
-    if (!a.canRead) throw a.orgRole ? notFound('Nie znaleziono kanału') : forbidden('Brak dostępu do kanału');
+    if (!a.canRead) throw a.orgRole ? notFound('Channel not found') : forbidden('No access to the channel');
     return a;
   }
 
@@ -386,7 +386,7 @@ export class Chat implements ChatService {
     if (actors.some((a) => a.kind === 'agent')) for (const a of await this.listAgents(orgId)) agents.set(a.id, a.name);
     return (a) => {
       if (a.kind === 'system') return 'Hive5';
-      if (a.kind === 'user') return users.get(a.id!) ?? 'Użytkownik';
+      if (a.kind === 'user') return users.get(a.id!) ?? 'User';
       return agents.get(a.id!) ?? 'Agent';
     };
   }
@@ -408,7 +408,7 @@ export class Chat implements ChatService {
         else
           await tx`
             INSERT INTO chat_channels (org_id, kind, name, topic, is_default, created_by)
-            VALUES (${orgId}, 'public', ${DEFAULT_CHANNEL_NAME}, 'Ogólne rozmowy całego zespołu', true, ${userId})`;
+            VALUES (${orgId}, 'public', ${DEFAULT_CHANNEL_NAME}, 'General conversations of the whole team', true, ${userId})`;
       }
       await tx`
         INSERT INTO chat_channel_members (channel_id, member_kind, member_id, last_read_at)
@@ -431,11 +431,11 @@ export class Chat implements ChatService {
     templateSlug?: string | null;
   }): Promise<ChannelSummary> {
     const name = normalizeChannelName(input.name);
-    if (!CHANNEL_NAME_RE.test(name)) throw badRequest('Nazwa kanału może zawierać litery, cyfry, „-” i „_”');
+    if (!CHANNEL_NAME_RE.test(name)) throw badRequest('A channel name may contain letters, digits, "-" and "_"');
     checkTtl(input.ttlDays);
     if (input.projectId) {
       const project = await this.#ctx.identity.getProject(input.projectId);
-      if (!project || project.orgId !== input.orgId) throw badRequest('Nieznany projekt');
+      if (!project || project.orgId !== input.orgId) throw badRequest('Unknown project');
     }
     const extra = await this.validateMembers(input.orgId, input.members ?? []);
     let channel: ChannelRow;
@@ -459,7 +459,7 @@ export class Chat implements ChatService {
         return row!;
       });
     } catch (err) {
-      if (isUniqueViolation(err)) throw badRequest(`Kanał #${name} już istnieje`);
+      if (isUniqueViolation(err)) throw badRequest(`Channel #${name} already exists`);
       throw err;
     }
     await this.#ctx.audit({
@@ -479,7 +479,7 @@ export class Chat implements ChatService {
     patch: { name?: string; topic?: string; archived?: boolean; projectId?: Id | null; ttlDays?: number | null; agentRouter?: Partial<ChannelRouterSettings> },
   ): Promise<ChannelSummary> {
     const a = await this.requireRead(userId, channelId);
-    if (!a.canManage) throw forbidden('Nie możesz zarządzać tym kanałem');
+    if (!a.canManage) throw forbidden('You cannot manage this channel');
     const sets: Record<string, unknown> = {};
     let router: ChannelRouterSettings | null = null;
     if (patch.agentRouter !== undefined) {
@@ -498,19 +498,19 @@ export class Chat implements ChatService {
     let archiveChange: 'archived' | 'restored' | null = null;
     if (patch.ttlDays !== undefined && patch.ttlDays !== (a.channel.ttlDays ?? null)) {
       checkTtl(patch.ttlDays);
-      if (patch.ttlDays !== null && a.channel.isDefault) throw badRequest('Kanał domyślny nie może być tymczasowy');
+      if (patch.ttlDays !== null && a.channel.isDefault) throw badRequest('The default channel cannot be temporary');
       sets['ttlDays'] = patch.ttlDays;
       // the countdown starts again from now
       sets['lastActivityAt'] = patch.ttlDays === null ? null : this.now().toISOString();
     }
     if (patch.name !== undefined) {
       const name = normalizeChannelName(patch.name);
-      if (!CHANNEL_NAME_RE.test(name)) throw badRequest('Nazwa kanału może zawierać litery, cyfry, „-” i „_”');
+      if (!CHANNEL_NAME_RE.test(name)) throw badRequest('A channel name may contain letters, digits, "-" and "_"');
       sets['name'] = name;
     }
     if (patch.topic !== undefined) sets['topic'] = patch.topic.trim().slice(0, 250);
     if (patch.archived !== undefined && patch.archived !== (a.channel.archivedAt !== null)) {
-      if (patch.archived && a.channel.isDefault) throw badRequest('Nie można zarchiwizować kanału domyślnego');
+      if (patch.archived && a.channel.isDefault) throw badRequest('The default channel cannot be archived');
       sets['archivedAt'] = patch.archived ? this.now().toISOString() : null;
       sets['archiveReason'] = patch.archived ? 'manual' : null;
       // a restored temporary channel gets a fresh TTL (it would expire again right away)
@@ -520,7 +520,7 @@ export class Chat implements ChatService {
     if (patch.projectId !== undefined) {
       if (patch.projectId) {
         const p = await this.#ctx.identity.getProject(patch.projectId);
-        if (!p || p.orgId !== a.channel.orgId) throw badRequest('Nieznany projekt');
+        if (!p || p.orgId !== a.channel.orgId) throw badRequest('Unknown project');
       }
       sets['projectId'] = patch.projectId;
     }
@@ -533,7 +533,7 @@ export class Chat implements ChatService {
         const { agentRouter: _stored, ...columns } = sets;
         if (Object.keys(columns).length) await this.db`UPDATE chat_channels SET ${this.db(columns as Record<string, string>)} WHERE id = ${channelId}`;
       } catch (err) {
-        if (isUniqueViolation(err)) throw badRequest(`Kanał #${String(sets['name'])} już istnieje`);
+        if (isUniqueViolation(err)) throw badRequest(`Channel #${String(sets['name'])} already exists`);
         throw err;
       }
       const row = (await this.getChannelRow(channelId))!;
@@ -547,7 +547,7 @@ export class Chat implements ChatService {
       await this.#ctx.bus.emit('chat.channel.updated', { channel: toChannel(row) }, { audience: this.channelEventAudience(row) });
       if (archiveChange) {
         const who = (await this.nameResolver(row.orgId, [{ kind: 'user', id: userId }]))({ kind: 'user', id: userId });
-        await this.postNotice(row, archiveChange === 'archived' ? `${who} archiwizuje kanał. Można go nadal czytać i przeszukiwać.` : `${who} przywraca kanał z archiwum.`, {
+        await this.postNotice(row, archiveChange === 'archived' ? `${who} archived the channel. It can still be read and searched.` : `${who} restored the channel from the archive.`, {
           kind: archiveChange === 'archived' ? 'channel_archived' : 'channel_restored',
           reason: 'manual',
           by: userId,
@@ -565,10 +565,10 @@ export class Chat implements ChatService {
     const a = await this.requireRead(userId, channelId);
     if (runner?.startsWith('device:')) {
       const runners = this.#ctx.services.optional('runners');
-      if (!runners || !(await runners.resolveDevice(userId, a.channel.orgId, runner))) throw badRequest('Nie masz dostępu do wybranego urządzenia');
+      if (!runners || !(await runners.resolveDevice(userId, a.channel.orgId, runner))) throw badRequest('You have no access to the chosen device');
     }
     const res = await this.db`UPDATE chat_channel_members SET agent_runner = ${runner} WHERE channel_id = ${channelId} AND member_kind = 'user' AND member_id = ${userId}`;
-    if (!res.count) throw badRequest('Dołącz do rozmowy, aby wybrać, gdzie działają agenci');
+    if (!res.count) throw badRequest('Join the conversation to choose where agents run');
     return (await this.summaryFor(userId, channelId))!;
   }
 
@@ -577,16 +577,16 @@ export class Chat implements ChatService {
   // ------------------------------------------------------------------------------------------
 
   /**
-   * „Przedłuż” — restart the inactivity countdown (any member who may write). Changing the length
+   * "Extend": restart the inactivity countdown (any member who may write). Changing the length
    * (`ttlDays`) needs channel management rights.
    */
   async extendChannel(userId: Id, channelId: Id, ttlDays?: number): Promise<ChannelSummary> {
     const a = await this.requireRead(userId, channelId);
-    if (a.channel.archivedAt) throw badRequest('Kanał jest zarchiwizowany — przywrócić go może właściciel kanału albo administrator');
-    if (a.channel.ttlDays == null) throw badRequest('To nie jest kanał tymczasowy');
-    if (!a.canWrite || (!a.member && !a.canManage)) throw forbidden('Dołącz do kanału, aby go przedłużyć');
+    if (a.channel.archivedAt) throw badRequest('The channel is archived; the channel owner or an admin can restore it');
+    if (a.channel.ttlDays == null) throw badRequest('This is not a temporary channel');
+    if (!a.canWrite || (!a.member && !a.canManage)) throw forbidden('Join the channel to extend it');
     if (ttlDays !== undefined && ttlDays !== a.channel.ttlDays) {
-      if (!a.canManage) throw forbidden('Długość czasu bezczynności może zmienić właściciel kanału albo administrator');
+      if (!a.canManage) throw forbidden('The channel owner or an admin can change the inactivity time');
       checkTtl(ttlDays);
     }
     const days = ttlDays ?? a.channel.ttlDays;
@@ -622,7 +622,7 @@ export class Chat implements ChatService {
         await this.#ctx.bus.emit('chat.channel.expired', { channelId: row.id, orgId: row.orgId }, { audience: this.channelEventAudience(row) });
         await this.postNotice(
           row,
-          `Kanał został automatycznie zarchiwizowany po ${daysAfterLabel(row.ttlDays ?? 0)} bez aktywności. Można go nadal czytać i przeszukiwać, a przywrócić może właściciel kanału albo administrator.`,
+          `The channel was archived automatically after ${daysAfterLabel(row.ttlDays ?? 0)} without activity. It can still be read and searched, and the channel owner or an admin can restore it.`,
           { kind: 'channel_archived', reason: 'ttl', ttlDays: row.ttlDays ?? null },
         );
       } catch (err) {
@@ -724,10 +724,10 @@ export class Chat implements ChatService {
       if (seen.has(key) || !isUuid(m.id)) continue;
       seen.add(key);
       if (m.kind === 'user') {
-        if (!orgUsers.has(m.id)) throw badRequest('Użytkownik nie należy do organizacji');
+        if (!orgUsers.has(m.id)) throw badRequest('The user is not a member of the organization');
         out.push(m);
       } else {
-        if (!(await this.agentInOrg(m.id, orgId))) throw badRequest('Nieznany agent');
+        if (!(await this.agentInOrg(m.id, orgId))) throw badRequest('Unknown agent');
         out.push(m);
       }
     }
@@ -736,10 +736,10 @@ export class Chat implements ChatService {
 
   async addMembers(channelId: Id, members: Mention[], actor: Actor, opts: { validated?: boolean } = {}): Promise<void> {
     const channel = await this.getChannelRow(channelId);
-    if (!channel) throw notFound('Nie znaleziono kanału');
+    if (!channel) throw notFound('Channel not found');
     // the members of a private conversation are its identity (`dm_key`): adding someone would turn
     // the 1:1 into a group under the 1:1's key — a group DM is a separate conversation (ensureDirectChannel)
-    if (isDirectKind(channel.kind)) throw badRequest('Do rozmowy prywatnej nie można dodawać uczestników — utwórz rozmowę grupową');
+    if (isDirectKind(channel.kind)) throw badRequest('Participants cannot be added to a direct conversation; create a group conversation');
     const valid = opts.validated ? members : await this.validateMembers(channel.orgId, members);
     for (const m of valid) {
       const [row] = await this.db<MemberRow[]>`
@@ -760,19 +760,19 @@ export class Chat implements ChatService {
 
   async addMembersAs(userId: Id, channelId: Id, members: Mention[]): Promise<void> {
     const a = await this.requireRead(userId, channelId);
-    if (a.channel.kind === 'dm' || a.channel.kind === 'group_dm') throw badRequest('Do rozmowy prywatnej nie można dodawać osób — utwórz nową rozmowę');
-    if (a.channel.archivedAt) throw badRequest('Kanał jest zarchiwizowany');
+    if (a.channel.kind === 'dm' || a.channel.kind === 'group_dm') throw badRequest('People cannot be added to a direct conversation; create a new conversation');
+    if (a.channel.archivedAt) throw badRequest('The channel is archived');
     // any member may invite to a public channel; private channels: members too (chat-app-like), managers always
-    if (!a.member && !a.canManage) throw forbidden('Tylko członkowie kanału mogą zapraszać');
+    if (!a.member && !a.canManage) throw forbidden('Only channel members can invite');
     await this.addMembers(channelId, members, { kind: 'user', id: userId });
   }
 
   async removeMember(userId: Id, channelId: Id, target: Mention): Promise<void> {
     const a = await this.requireRead(userId, channelId);
     const self = target.kind === 'user' && target.id === userId;
-    if (a.channel.kind === 'dm') throw badRequest('Nie można opuścić rozmowy 1:1');
-    if (!self && !a.canManage) throw forbidden('Nie możesz usuwać członków tego kanału');
-    if (a.channel.isDefault && target.kind === 'user') throw badRequest('Kanału domyślnego nie można opuścić');
+    if (a.channel.kind === 'dm') throw badRequest('A 1:1 conversation cannot be left');
+    if (!self && !a.canManage) throw forbidden('You cannot remove members of this channel');
+    if (a.channel.isDefault && target.kind === 'user') throw badRequest('The default channel cannot be left');
     const res = await this.db`
       DELETE FROM chat_channel_members WHERE channel_id = ${channelId} AND member_kind = ${target.kind} AND member_id = ${target.id}`;
     if (res.count === 0) return;
@@ -794,8 +794,8 @@ export class Chat implements ChatService {
 
   async join(userId: Id, channelId: Id): Promise<ChannelSummary> {
     const a = await this.requireRead(userId, channelId);
-    if (a.channel.kind !== 'public') throw forbidden('Do kanału prywatnego trzeba zostać zaproszonym');
-    if (a.channel.archivedAt) throw badRequest('Kanał jest zarchiwizowany');
+    if (a.channel.kind !== 'public') throw forbidden('You have to be invited to a private channel');
+    if (a.channel.archivedAt) throw badRequest('The channel is archived');
     if (!a.member) await this.addMembers(channelId, [{ kind: 'user', id: userId }], { kind: 'user', id: userId }, { validated: true });
     return (await this.summaryFor(userId, channelId))!;
   }
@@ -819,7 +819,7 @@ export class Chat implements ChatService {
       return {
         kind: r.memberKind,
         id: r.memberId,
-        name: u?.name ?? ag?.name ?? (r.memberKind === 'agent' ? 'Agent' : 'Użytkownik'),
+        name: u?.name ?? ag?.name ?? (r.memberKind === 'agent' ? 'Agent' : 'User'),
         avatarUrl: u?.avatarUrl ?? ag?.avatar ?? null,
         role: r.role as ChannelMemberRole,
         joinedAt: r.joinedAt,
@@ -833,9 +833,9 @@ export class Chat implements ChatService {
 
   async ensureDirectChannel(input: { orgId: Id; members: Mention[]; createdBy?: Id }): Promise<{ channelId: Id }> {
     const members = dedupeMentions(input.members);
-    if (members.length < 2) throw badRequest('Rozmowa wymaga co najmniej dwóch uczestników');
-    if (members.length > 9) throw badRequest('Rozmowa grupowa może mieć najwyżej 9 uczestników');
-    if (!members.some((m) => m.kind === 'user')) throw badRequest('Rozmowa wymaga co najmniej jednej osoby');
+    if (members.length < 2) throw badRequest('A conversation needs at least two participants');
+    if (members.length > 9) throw badRequest('A group conversation can have at most 9 participants');
+    if (!members.some((m) => m.kind === 'user')) throw badRequest('A conversation needs at least one person');
     const key = dmKey(members);
     const [found] = await this.db<{ id: Id }[]>`SELECT id FROM chat_channels WHERE org_id = ${input.orgId} AND dm_key = ${key}`;
     if (found) return { channelId: found.id };
@@ -944,24 +944,24 @@ export class Chat implements ChatService {
    */
   async createMessage(input: PostMessageInput & { alsoSendToChannel?: boolean; deferAgentMembership?: boolean }): Promise<ChatMessage> {
     const channel = await this.getChannelRow(input.channelId);
-    if (!channel) throw notFound('Nie znaleziono kanału');
-    if (channel.archivedAt) throw badRequest('Kanał jest zarchiwizowany');
+    if (!channel) throw notFound('Channel not found');
+    if (channel.archivedAt) throw badRequest('The channel is archived');
     const rawBody = input.body ?? '';
     const isPlaceholder = input.metadata?.['streaming'] === true;
     const attachmentIds = input.attachmentIds ?? [];
-    if (!rawBody.trim() && !isPlaceholder && attachmentIds.length === 0) throw badRequest('Wiadomość nie może być pusta');
-    if (rawBody.length > MAX_BODY) throw badRequest(`Wiadomość jest za długa (max ${MAX_BODY} znaków)`);
+    if (!rawBody.trim() && !isPlaceholder && attachmentIds.length === 0) throw badRequest('The message cannot be empty');
+    if (rawBody.length > MAX_BODY) throw badRequest(`The message is too long (max ${MAX_BODY} characters)`);
 
     const author = input.author;
     // callers acting for an org/user never reach channels outside their reach
-    if (input.orgId && channel.orgId !== input.orgId) throw notFound('Nie znaleziono kanału');
+    if (input.orgId && channel.orgId !== input.orgId) throw notFound('Channel not found');
     if (input.onBehalfOf && author.kind !== 'user' && !(await this.canWrite(input.onBehalfOf, channel.id))) {
-      throw forbidden('Osoba, w imieniu której działa nadawca, nie może pisać w tym kanale');
+      throw forbidden('The person the sender acts for cannot write in this channel');
     }
     if (author.kind === 'user') {
       const member = await this.getMember(channel.id, 'user', author.id);
       if (!member) {
-        if (channel.kind !== 'public' || !(await this.#ctx.auth.getOrgRole(author.id, channel.orgId))) throw forbidden('Nie jesteś członkiem tego kanału');
+        if (channel.kind !== 'public' || !(await this.#ctx.auth.getOrgRole(author.id, channel.orgId))) throw forbidden('You are not a member of this channel');
         await this.addMembers(channel.id, [{ kind: 'user', id: author.id }], author, { validated: true });
       }
     } else if (author.kind === 'agent' && !input.deferAgentMembership) {
@@ -971,10 +971,10 @@ export class Chat implements ChatService {
           .optional('agents')
           ?.getAgent(author.id)
           .catch(() => null);
-        if (!agent || agent.orgId !== channel.orgId) throw forbidden('Agent nie należy do organizacji tego kanału');
+        if (!agent || agent.orgId !== channel.orgId) throw forbidden('The agent does not belong to the organization of this channel');
         // DMs: only agents that are part of the conversation; private channels: only for someone who may write there
-        if (channel.kind === 'dm' || channel.kind === 'group_dm') throw forbidden('Agent nie jest uczestnikiem tej rozmowy');
-        if (channel.kind === 'private' && !input.onBehalfOf) throw forbidden('Agent nie jest członkiem tego kanału prywatnego');
+        if (channel.kind === 'dm' || channel.kind === 'group_dm') throw forbidden('The agent is not a participant of this conversation');
+        if (channel.kind === 'private' && !input.onBehalfOf) throw forbidden('The agent is not a member of this private channel');
         await this.addMembers(channel.id, [{ kind: 'agent', id: author.id }], { kind: 'system' }, { validated: true });
       }
     }
@@ -983,7 +983,7 @@ export class Chat implements ChatService {
     let threadRoot: ChatMessage | null = null;
     if (input.threadId) {
       const parent = await this.getMessage(input.threadId);
-      if (!parent || parent.channelId !== channel.id) throw badRequest('Nieznany wątek');
+      if (!parent || parent.channelId !== channel.id) throw badRequest('Unknown thread');
       threadId = parent.threadId ?? parent.id;
       threadRoot = parent.threadId ? await this.getMessage(threadId) : parent;
     }
@@ -993,10 +993,10 @@ export class Chat implements ChatService {
     let conversationId: Id | null = threadRoot ? (threadRoot.conversationId ?? null) : (input.conversationId ?? null);
     if (conversationId && !threadRoot) {
       const conversation = await this.conversations.get(conversationId);
-      if (!conversation || conversation.channelId !== channel.id) throw badRequest('Nieznana rozmowa');
-      if (conversation.archivedAt && author.kind === 'user') throw badRequest('Rozmowa jest zarchiwizowana — otwórz ją ponownie, aby pisać');
+      if (!conversation || conversation.channelId !== channel.id) throw badRequest('Unknown conversation');
+      if (conversation.archivedAt && author.kind === 'user') throw badRequest('The conversation is archived; reopen it to write');
       if (conversation.import && !conversation.import.continuedAt && author.kind === 'user') {
-        throw badRequest('Ta rozmowa z Claude Code jest tylko do podglądu — kliknij „Kontynuuj w Hive5”, aby pisać dalej');
+        throw badRequest('This Claude Code conversation is read-only; click "Continue in Hive5" to keep writing');
       }
     }
     if (!isDirectKind(channel.kind)) conversationId = null;
@@ -1080,7 +1080,7 @@ export class Chat implements ChatService {
 
   /**
    * Notifications for a new (or finalized / edited) message — quiet by default (PLAN §15.1 p.6):
-   * real @mentions, DMs, replies in followed threads and channels set to „all”; `none` mutes
+   * real @mentions, DMs, replies in followed threads and channels set to "all"; `none` mutes
    * everything. `onlyMentions` (edits) notifies newly added mentions only. Every payload carries
    * `activeElsewhere` / `activeClientIds` so clients hold native popups back when the person is
    * active on another device.
@@ -1104,7 +1104,7 @@ export class Chat implements ChatService {
 
     const [levels, threadStates] = await Promise.all([this.prefs.levels(channel.id), message.threadId ? this.prefs.threadStates(message.threadId) : Promise.resolve(new Map<Id, never>())]);
     let name: string | null = null;
-    const where = direct ? 'wiadomości prywatnej' : `#${channel.name}`;
+    const where = direct ? 'a direct message' : `#${channel.name}`;
     const link = messageLink(message);
     const body = previewText(message.body);
 
@@ -1120,7 +1120,7 @@ export class Chat implements ChatService {
         const notification: HiveNotification & ChatNotificationHints = {
           id: crypto.randomUUID(),
           kind: 'approval',
-          title: `${name} czeka na Twoją decyzję${direct ? '' : ` w #${channel.name}`}`,
+          title: `${name} is waiting for your decision${direct ? '' : ` in #${channel.name}`}`,
           body: previewText(messageChoices(message.metadata)?.question ?? message.body),
           link,
           createdAt: message.createdAt,
@@ -1133,7 +1133,7 @@ export class Chat implements ChatService {
       const level = levels.get(uid);
       const threadState = message.threadId ? threadStates.get(uid) : undefined;
       const base = { channelKind: channel.kind, mentioned: isMention, isAuthor: uid === authorId, ...(level ? { level } : {}), ...(threadState ? { threadState } : {}) };
-      // a reply „also sent to the channel” reaches both the channel's and the thread's followers
+      // a reply "also sent to the channel" reaches both the channel's and the thread's followers
       const asThread = message.threadId !== null && shouldNotify({ ...base, isThreadReply: true });
       const asMessage = isThreadReply ? asThread : shouldNotify({ ...base, isThreadReply: false }) || asThread;
       if (!asMessage) continue;
@@ -1147,12 +1147,12 @@ export class Chat implements ChatService {
       name ??= (await this.nameResolver(channel.orgId, [message.author]))(message.author);
       const title =
         kind === 'mention'
-          ? `${name} wspomina o Tobie w ${where}`
+          ? `${name} mentioned you in ${where}`
           : kind === 'dm'
-            ? `${name} pisze do Ciebie`
+            ? `${name} wrote to you`
             : kind === 'thread'
-              ? `${name} odpowiada w wątku w ${where}`
-              : `${name} pisze na #${channel.name}`;
+              ? `${name} replied in a thread in ${where}`
+              : `${name} wrote in #${channel.name}`;
       const notification: HiveNotification & ChatNotificationHints = {
         id: crypto.randomUUID(),
         kind,
@@ -1232,12 +1232,12 @@ export class Chat implements ChatService {
 
   async editMessage(userId: Id, messageId: Id, body: string): Promise<ChatMessage> {
     const existing = await this.getMessage(messageId);
-    if (!existing || existing.deletedAt) throw notFound('Nie znaleziono wiadomości');
+    if (!existing || existing.deletedAt) throw notFound('Message not found');
     const a = await this.requireRead(userId, existing.channelId);
-    if (existing.author.kind !== 'user' || existing.author.id !== userId) throw forbidden('Możesz edytować tylko własne wiadomości');
-    if (a.channel.archivedAt) throw badRequest('Kanał jest zarchiwizowany');
-    if (!body.trim() && existing.attachments.length === 0) throw badRequest('Wiadomość nie może być pusta');
-    if (body.length > MAX_BODY) throw badRequest(`Wiadomość jest za długa (max ${MAX_BODY} znaków)`);
+    if (existing.author.kind !== 'user' || existing.author.id !== userId) throw forbidden('You can edit only your own messages');
+    if (a.channel.archivedAt) throw badRequest('The channel is archived');
+    if (!body.trim() && existing.attachments.length === 0) throw badRequest('The message cannot be empty');
+    if (body.length > MAX_BODY) throw badRequest(`The message is too long (max ${MAX_BODY} characters)`);
     const resolved = await this.resolveHandles(a.channel.orgId, body);
     const mentions = await this.filterMentions(a.channel.orgId, parseMentions(resolved));
     await this.db`
@@ -1253,11 +1253,11 @@ export class Chat implements ChatService {
 
   async deleteMessage(userId: Id, messageId: Id): Promise<void> {
     const existing = await this.getMessage(messageId);
-    if (!existing || existing.deletedAt) throw notFound('Nie znaleziono wiadomości');
+    if (!existing || existing.deletedAt) throw notFound('Message not found');
     const a = await this.requireRead(userId, existing.channelId);
     const own = existing.author.kind === 'user' && existing.author.id === userId;
     const moderator = roleAtLeast(a.orgRole!, 'admin') || (existing.author.kind !== 'user' && (a.canManage || a.member !== null));
-    if (!own && !moderator) throw forbidden('Nie możesz usunąć tej wiadomości');
+    if (!own && !moderator) throw forbidden('You cannot delete this message');
     const revoked = await this.db.begin(async (tx) => {
       await tx`UPDATE chat_messages SET deleted_at = now(), body = '', mentions = '[]'::jsonb, attachments = '[]'::jsonb WHERE id = ${messageId}`;
       const shas = await this.attachments.revokeForMessage(messageId, tx);
@@ -1279,15 +1279,15 @@ export class Chat implements ChatService {
 
   async toggleReaction(userId: Id, messageId: Id, emoji: string): Promise<Reaction[]> {
     const msg = await this.getMessage(messageId);
-    if (!msg || msg.deletedAt) throw notFound('Nie znaleziono wiadomości');
+    if (!msg || msg.deletedAt) throw notFound('Message not found');
     const a = await this.requireRead(userId, msg.channelId);
-    if (!a.canWrite) throw forbidden('Nie możesz reagować w tym kanale');
+    if (!a.canWrite) throw forbidden('You cannot react in this channel');
     const e = emoji.trim();
-    if (!e || e.length > 64 || /\s/.test(e)) throw badRequest('Nieprawidłowa reakcja');
+    if (!e || e.length > 64 || /\s/.test(e)) throw badRequest('Invalid reaction');
     const removed = await this.db`DELETE FROM chat_reactions WHERE message_id = ${messageId} AND user_id = ${userId} AND emoji = ${e}`;
     if (removed.count === 0) {
       const [stat] = await this.db<{ n: number }[]>`SELECT count(DISTINCT emoji)::int AS n FROM chat_reactions WHERE message_id = ${messageId}`;
-      if ((stat?.n ?? 0) >= 30) throw badRequest('Za dużo różnych reakcji');
+      if ((stat?.n ?? 0) >= 30) throw badRequest('Too many different reactions');
       await this.db`INSERT INTO chat_reactions (message_id, user_id, emoji) VALUES (${messageId}, ${userId}, ${e}) ON CONFLICT DO NOTHING`;
     }
     const reactions = (await this.getMessage(messageId))!.reactions;
@@ -1297,14 +1297,14 @@ export class Chat implements ChatService {
 
   /**
    * `conversationId`: mark a tab of a private conversation read (absent = the main tab / channel);
-   * `allTabs`: the main tab and every tab of the DM (Esc „oznacz jako przeczytane”).
+   * `allTabs`: the main tab and every tab of the DM (Esc "mark as read").
    */
   async markRead(userId: Id, channelId: Id, at?: string, conversationId?: Id | null, allTabs = false): Promise<{ unread: number; mentions: number; lastReadAt: string | null }> {
     const a = await this.requireRead(userId, channelId);
     if (!a.member) return { unread: 0, mentions: 0, lastReadAt: null };
     if (conversationId) {
       const conversation = await this.conversations.get(conversationId);
-      if (!conversation || conversation.channelId !== channelId) throw badRequest('Nieznana rozmowa');
+      if (!conversation || conversation.channelId !== channelId) throw badRequest('Unknown conversation');
       await this.conversations.markRead(userId, conversationId, at ?? null);
       const counts = await this.unreadFor(userId, channelId);
       await this.#ctx.bus.emit('chat.unread.changed', { channelId, ...counts }, { audience: { users: [userId] } });
@@ -1421,7 +1421,7 @@ export class Chat implements ChatService {
 
   async getThreadTranscript(input: { messageId: Id; includeThread?: boolean }): Promise<Transcript> {
     const message = await this.getMessage(input.messageId);
-    if (!message) throw notFound('Nie znaleziono wiadomości');
+    if (!message) throw notFound('Message not found');
     const channel = (await this.getChannelRow(message.channelId))!;
     let messages: Message[] = [message];
     let threadId: Id | null = message.threadId;
@@ -1436,7 +1436,7 @@ export class Chat implements ChatService {
       channel.orgId,
       messages.map((m) => m.author),
     );
-    const channelName = channel.kind === 'public' || channel.kind === 'private' ? `#${channel.name}` : 'wiadomości prywatnej';
+    const channelName = channel.kind === 'public' || channel.kind === 'private' ? `#${channel.name}` : 'a direct message';
     return { channelId: channel.id, threadId, messages, markdown: renderTranscript(messages, { nameOf, channelName }) };
   }
 
@@ -1555,7 +1555,7 @@ export function isUuid(v: string): boolean {
 }
 
 /**
- * Plain queries ("wdroz plan") become prefix queries (`wdroz:* & plan:*`) so partial words and
+ * Plain queries ("deplo plan") become prefix queries (`deplo:* & plan:*`) so partial words and
  * Polish inflections match; queries using web-search syntax (quotes, OR, -exclusion) return null
  * and go through websearch_to_tsquery.
  */

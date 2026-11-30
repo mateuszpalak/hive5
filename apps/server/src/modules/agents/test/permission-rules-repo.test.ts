@@ -8,7 +8,7 @@ import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 import type { AgentApproval, AgentDetails, AgentRunDetails } from '../types.ts';
 
-/** PLQ-458 (D36): file „Zawsze pozwalaj” rules belong to one repository of the project. */
+/** PLQ-458 (D36): file "Always allow" rules belong to one repository of the project. */
 
 const git = (args: string[], cwd: string) =>
   execFileSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } }).trim();
@@ -105,7 +105,7 @@ beforeAll(async () => {
   pluginsDir = await writeFakePlugins();
   t = await createTestApp({ modules: ['agents'], env: { HIVE_PLUGINS_DIR: pluginsDir } });
   ala = await t.login('ala@example.com', 'Ala');
-  projectId = (await api<{ project: { id: string } }>('POST', '/api/projects', { name: 'Sklep' })).body.project.id;
+  projectId = (await api<{ project: { id: string } }>('POST', '/api/projects', { name: 'Shop' })).body.project.id;
   for (const [slug, dir] of [
     ['web', web],
     ['payments', payments],

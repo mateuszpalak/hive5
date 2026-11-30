@@ -357,15 +357,15 @@ export function createMarketplaceService(ctx: ModuleContext): MarketplaceService
 
   async function appHandle(orgId: Id, slug: string): Promise<AppHandle> {
     const row = await getRow(orgId, 'app', slug);
-    if (!row) throw notFound(`Aplikacja „${slug}” nie jest zainstalowana`);
-    if (!row.enabled) throw new HttpError(409, 'disabled', `Aplikacja „${slug}” jest wyłączona`);
+    if (!row) throw notFound(`App "${slug}" is not installed`);
+    if (!row.enabled) throw new HttpError(409, 'disabled', `App "${slug}" is turned off`);
     const index = await orgIndex(orgId);
-    if (!index.get('app', slug, row.version)?.codeDir) throw new HttpError(503, 'plugin_unavailable', `Kod aplikacji „${slug}” ${row.version} nie jest dostępny na serwerze`);
+    if (!index.get('app', slug, row.version)?.codeDir) throw new HttpError(503, 'plugin_unavailable', `The code of the app "${slug}" ${row.version} is not available on the server`);
     const plugin = await ctx.plugins.getApp(slug, row.version);
     const raw = revealSettings(box, row.settings, (key, err) => log.warn({ err, slug, key }, 'cannot decrypt setting'));
     const parsed = plugin.settingsSchema.safeParse(raw);
     if (!parsed.success) {
-      throw new HttpError(409, 'settings_invalid', `Uzupełnij ustawienia aplikacji „${plugin.name}”: ${parsed.error.issues.map((i) => i.path.join('.') || i.message).join(', ')}`);
+      throw new HttpError(409, 'settings_invalid', `Complete the settings of the app "${plugin.name}": ${parsed.error.issues.map((i) => i.path.join('.') || i.message).join(', ')}`);
     }
     const pluginLog = log.child({ app: slug, orgId });
     const context: AppContext = {
@@ -454,7 +454,7 @@ export function createMarketplaceService(ctx: ModuleContext): MarketplaceService
 
     async planInstall({ orgId, kind, slug, version }) {
       const [index, rows] = await Promise.all([orgIndex(orgId), installedRows(orgId)]);
-      if (!index.has(kind, slug)) throw notFound(`Nie znaleziono elementu ${KIND_LABEL[kind]} „${slug}”`);
+      if (!index.has(kind, slug)) throw notFound(`Item not found: ${KIND_LABEL[kind]} "${slug}"`);
       try {
         return planInstall(index, installedMap(rows), { kind, slug, ...(version ? { version } : {}) }).map(stepView);
       } catch (err) {
@@ -466,7 +466,7 @@ export function createMarketplaceService(ctx: ModuleContext): MarketplaceService
       const result = await db.begin(async (tx) => {
         await lockOrg(tx, orgId);
         const index = await orgIndex(orgId, tx);
-        if (!index.has(kind, slug)) throw notFound(`Nie znaleziono elementu ${KIND_LABEL[kind]} „${slug}”`);
+        if (!index.has(kind, slug)) throw notFound(`Item not found: ${KIND_LABEL[kind]} "${slug}"`);
         const rows = await installedRows(orgId, tx);
         let steps: PlanStep[];
         try {
@@ -491,9 +491,9 @@ export function createMarketplaceService(ctx: ModuleContext): MarketplaceService
         const index = await orgIndex(orgId, tx);
         const rows = await installedRows(orgId, tx);
         const row = rows.find((r) => r.kind === kind && r.slug === slug);
-        if (!row) throw notFound(`Element ${KIND_LABEL[kind]} „${slug}” nie jest zainstalowany`);
+        if (!row) throw notFound(`The ${KIND_LABEL[kind]} "${slug}" is not installed`);
         const target = version ?? index.latest(kind, slug)?.version;
-        if (!target || !index.get(kind, slug, target)) throw notFound(`Brak wersji ${version ?? ''} dla „${slug}”`);
+        if (!target || !index.get(kind, slug, target)) throw notFound(`No version ${version ?? ''} of "${slug}"`);
         let steps: PlanStep[];
         try {
           steps = planInstall(index, installedMap(rows), { kind, slug, version: target });
@@ -513,10 +513,10 @@ export function createMarketplaceService(ctx: ModuleContext): MarketplaceService
         const index = await orgIndex(orgId, tx);
         const rows = await installedRows(orgId, tx);
         const target = rows.find((r) => r.kind === kind && r.slug === slug);
-        if (!target) throw notFound(`Element ${KIND_LABEL[kind]} „${slug}” nie jest zainstalowany`);
+        if (!target) throw notFound(`The ${KIND_LABEL[kind]} "${slug}" is not installed`);
         const dependents = dependentsOf(index, rows, target);
         if (dependents.length && !force) {
-          throw conflict(`Nie można odinstalować — używa go: ${dependents.map((d) => `${KIND_LABEL[d.kind]} „${index.latest(d.kind, d.slug)?.manifest.name ?? d.slug}”`).join(', ')}`, {
+          throw conflict(`Cannot uninstall; it is used by: ${dependents.map((d) => `${KIND_LABEL[d.kind]} "${index.latest(d.kind, d.slug)?.manifest.name ?? d.slug}"`).join(', ')}`, {
             dependents: dependents.map((d) => ({ kind: d.kind, slug: d.slug, version: d.version })),
           });
         }
@@ -569,7 +569,7 @@ export function createMarketplaceService(ctx: ModuleContext): MarketplaceService
     async setEnabled({ orgId, kind, slug, enabled, actingUserId }) {
       const [row] = await db<InstallationRow[]>`
         UPDATE installations SET enabled = ${enabled} WHERE org_id = ${orgId} AND kind = ${kind} AND slug = ${slug} RETURNING *`;
-      if (!row) throw notFound(`Element „${slug}” nie jest zainstalowany`);
+      if (!row) throw notFound(`Item "${slug}" is not installed`);
       const index = await orgIndex(orgId);
       const installation = view(row, index);
       await bus.emit('marketplace.settings.updated', { installation: asInstallation(installation) }, { audience: { org: orgId } });
@@ -584,55 +584,55 @@ export function createMarketplaceService(ctx: ModuleContext): MarketplaceService
 
     async updateSettings({ orgId, kind, slug, patch, actingUserId }) {
       const row = await getRow(orgId, kind, slug);
-      if (!row) throw notFound(`Element „${slug}” nie jest zainstalowany`);
+      if (!row) throw notFound(`Item "${slug}" is not installed`);
       const fields = await settingsFieldsFor(orgId, kind, slug, row.version);
       const byKey = new Map(fields.map((f) => [f.key, f]));
       const next: JsonObject = { ...row.settings };
       for (const [key, value] of Object.entries(patch)) {
         if (value === undefined) continue;
         const field = byKey.get(key);
-        if (!field) throw badRequest(`Nieznane ustawienie „${key}”`);
+        if (!field) throw badRequest(`Unknown setting "${key}"`);
         if (value === null || value === '') {
           delete next[key];
           continue;
         }
         switch (field.type) {
           case 'secret':
-            if (typeof value !== 'string') throw badRequest(`${field.label}: oczekiwano tekstu`);
+            if (typeof value !== 'string') throw badRequest(`${field.label}: expected text`);
             next[key] = box.encrypt(value);
             break;
           case 'number': {
             const n = typeof value === 'number' ? value : Number(value);
-            if (!Number.isFinite(n)) throw badRequest(`${field.label}: oczekiwano liczby`);
+            if (!Number.isFinite(n)) throw badRequest(`${field.label}: expected a number`);
             next[key] = n;
             break;
           }
           case 'boolean':
-            if (typeof value !== 'boolean') throw badRequest(`${field.label}: oczekiwano wartości tak/nie`);
+            if (typeof value !== 'boolean') throw badRequest(`${field.label}: expected a yes/no value`);
             next[key] = value;
             break;
           case 'select':
-            if (typeof value !== 'string' || (field.options && !field.options.some((o) => o.value === value))) throw badRequest(`${field.label}: niedozwolona wartość`);
+            if (typeof value !== 'string' || (field.options && !field.options.some((o) => o.value === value))) throw badRequest(`${field.label}: value not allowed`);
             next[key] = value;
             break;
           case 'url':
-            if (typeof value !== 'string' || !URL.canParse(value)) throw badRequest(`${field.label}: niepoprawny adres URL`);
+            if (typeof value !== 'string' || !URL.canParse(value)) throw badRequest(`${field.label}: invalid URL`);
             next[key] = value;
             break;
           case 'string':
-            if (typeof value !== 'string') throw badRequest(`${field.label}: oczekiwano tekstu`);
+            if (typeof value !== 'string') throw badRequest(`${field.label}: expected text`);
             next[key] = value;
             break;
           case 'project': {
             const project = typeof value === 'string' ? await ctx.identity.getProject(value).catch(() => null) : null;
-            if (!project || project.orgId !== orgId) throw badRequest(`${field.label}: wybierz projekt tej organizacji`);
+            if (!project || project.orgId !== orgId) throw badRequest(`${field.label}: choose a project of this organization`);
             next[key] = value;
             break;
           }
           case 'channel': {
             const chat = ctx.services.optional('chat');
             const channel = chat && typeof value === 'string' ? await chat.getChannel(value).catch(() => null) : null;
-            if (!channel || channel.orgId !== orgId || channel.kind === 'dm' || channel.kind === 'group_dm') throw badRequest(`${field.label}: wybierz kanał tej organizacji`);
+            if (!channel || channel.orgId !== orgId || channel.kind === 'dm' || channel.kind === 'group_dm') throw badRequest(`${field.label}: choose a channel of this organization`);
             next[key] = value;
             break;
           }
@@ -673,14 +673,14 @@ export function createMarketplaceService(ctx: ModuleContext): MarketplaceService
       const slug = action.split('.')[0] ?? '';
       const { plugin, context } = await appHandle(orgId, slug);
       const def = plugin.actions?.[action];
-      if (!def) throw notFound(`Aplikacja „${slug}” nie udostępnia akcji „${action}”`);
+      if (!def) throw notFound(`App "${slug}" has no action "${action}"`);
       return def.run(context, def.inputSchema.parse(input));
     },
 
     async testConnection({ orgId, slug }) {
       try {
         const { plugin, context } = await appHandle(orgId, slug);
-        if (!plugin.testConnection) return { ok: true, message: 'Aplikacja nie udostępnia testu połączenia' };
+        if (!plugin.testConnection) return { ok: true, message: 'The app has no connection test' };
         return await plugin.testConnection(context);
       } catch (err) {
         return { ok: false, message: (err as Error).message };

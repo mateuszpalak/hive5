@@ -65,25 +65,25 @@ describe('graph normalization & validation', () => {
     });
     const messages = issues.map((i) => i.message).join('\n');
     expect(hasErrors(issues)).toBe(true);
-    expect(messages).toMatch(/węzeł Start/);
-    expect(messages).toMatch(/Zduplikowany identyfikator węzła/);
-    expect(messages).toMatch(/nieistniejący węzeł/);
-    expect(messages).toMatch(/wybierz agenta/);
-    expect(messages).toMatch(/Warunek „c”/);
-    expect(messages).toMatch(/aplikacja\.akcja/);
-    expect(messages).toMatch(/Warunek krawędzi/);
+    expect(messages).toMatch(/a Start node/);
+    expect(messages).toMatch(/Duplicate node identifier/);
+    expect(messages).toMatch(/node that does not exist/);
+    expect(messages).toMatch(/choose an agent/);
+    expect(messages).toMatch(/Condition "c"/);
+    expect(messages).toMatch(/app\.action/);
+    expect(messages).toMatch(/Edge condition/);
   });
 
   it('warns about unreachable nodes and missing end', () => {
     const issues = validateGraph({ nodes: [n('s', 'start'), n('lonely', 'action', { action: 'hive.set' })], edges: [] });
     expect(hasErrors(issues)).toBe(false);
-    expect(issues.some((i) => i.nodeId === 'lonely' && /nieosiągalny/.test(i.message))).toBe(true);
-    expect(issues.some((i) => /Brak węzła Koniec/.test(i.message))).toBe(true);
+    expect(issues.some((i) => i.nodeId === 'lonely' && /cannot be reached/.test(i.message))).toBe(true);
+    expect(issues.some((i) => /No End node/.test(i.message))).toBe(true);
   });
 
   it('every built-in template is valid', () => {
     for (const t of TEMPLATES) {
-      const errors = validateGraph(t.graph).filter((i) => i.level === 'error' && !/wybierz agenta/.test(i.message));
+      const errors = validateGraph(t.graph).filter((i) => i.level === 'error' && !/choose an agent/.test(i.message));
       expect(errors, t.id).toEqual([]);
       expect(normalizeGraph(t.graph)).toEqual(t.graph);
     }

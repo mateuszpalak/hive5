@@ -129,16 +129,16 @@ describe('request_decision (hive tool)', () => {
     const dm = (await api<{ channel: ChannelSummary }>('POST', '/dms', ala.token, { members: [{ kind: 'agent', id: A_ID }] })).body.channel;
     let settled = false;
     const pending = agentTools(dm.id)({
-      question: 'Którą bazę wybieramy?',
+      question: 'Which database do we choose?',
       options: [{ label: 'SQLite' }, { label: 'Postgres', recommended: true }],
-      context: '**Postgres** potrzebuje kontenera.',
+      context: '**Postgres** needs a container.',
       timeout: '10m',
     }).then((r) => ((settled = true), r));
 
-    const card = await until(async () => (await messages(ala.token, dm.id)).find((m) => messageChoices(m.metadata)?.question === 'Którą bazę wybieramy?'));
+    const card = await until(async () => (await messages(ala.token, dm.id)).find((m) => messageChoices(m.metadata)?.question === 'Which database do we choose?'));
     const choices = messageChoices(card.metadata)!;
     // the 1:1 DM's person is the default addressee; the card renders like any choice card
-    expect(choices).toMatchObject({ agentId: A_ID, addressedTo: ala.id, multiple: false, allowOther: false, decision: { via: 'agent', context: '**Postgres** potrzebuje kontenera.' } });
+    expect(choices).toMatchObject({ agentId: A_ID, addressedTo: ala.id, multiple: false, allowOther: false, decision: { via: 'agent', context: '**Postgres** needs a container.' } });
     expect(choices.options).toEqual([
       { key: 'A', label: 'SQLite' },
       { key: 'B', label: 'Postgres', recommended: true },
@@ -146,7 +146,7 @@ describe('request_decision (hive tool)', () => {
     // the waiting sound: an `approval` notification for the addressee, even in a DM
     // (the notification follows the card's creation — wait for it)
     const heard = await until(async () => notifications.find((x) => x.to.includes(ala.id))?.n);
-    expect(heard).toMatchObject({ kind: 'approval', title: 'Asystent czeka na Twoją decyzję' });
+    expect(heard).toMatchObject({ kind: 'approval', title: 'Asystent is waiting for your decision' });
     expect(settled).toBe(false);
 
     // not a member of the DM → no access
@@ -178,25 +178,25 @@ describe('request_decision (hive tool)', () => {
       asker: { kind: 'agent', id: A_ID, onBehalfOf: ala.id, runId: null },
       channelId: dm.id,
       addressee: null,
-      question: 'Zdążysz?',
+      question: 'Will you make it?',
       options: [],
       allowFreeText: false,
       expiresAt: new Date(Date.now() + 400),
     });
-    expect(decision.options.map((o) => o.label)).toEqual(['Tak', 'Nie']);
+    expect(decision.options.map((o) => o.label)).toEqual(['Yes', 'No']);
     const done = await chat.decisions.wait(decision.id, { timeoutMs: 5000 });
     expect(done.status).toBe('expired');
     const card = await cardFor(ala.token, dm.id, decision.id);
     const late = await api<{ error: { message: string } }>('POST', `/messages/${card.id}/choice`, ala.token, { keys: ['A'] });
     expect(late.status).toBe(409);
-    expect(late.body.error.message).toBe('Czas na odpowiedź minął');
+    expect(late.body.error.message).toBe('The time to answer is over');
   });
 
   it('a stopped run withdraws its question', async () => {
     const abort = new AbortController();
     const dm = (await api<{ channel: ChannelSummary }>('POST', '/dms', ala.token, { members: [{ kind: 'agent', id: A_ID }] })).body.channel;
-    const pending = agentTools(dm.id, abort.signal)({ question: 'Kontynuować?' });
-    const card = await until(async () => (await messages(ala.token, dm.id)).find((m) => messageChoices(m.metadata)?.question === 'Kontynuować?'));
+    const pending = agentTools(dm.id, abort.signal)({ question: 'Continue?' });
+    const card = await until(async () => (await messages(ala.token, dm.id)).find((m) => messageChoices(m.metadata)?.question === 'Continue?'));
     abort.abort();
     expect((await pending).isError).toBe(true);
     const after = await until(async () => {
@@ -210,9 +210,9 @@ describe('request_decision (hive tool)', () => {
 
 describe('/api/chat/decisions (hive ask)', () => {
   it('asks with a decision token, long-polls the answer, keys make retries idempotent', async () => {
-    const channel = (await api<{ channel: ChannelSummary }>('POST', '/channels', ala.token, { name: 'wdrozenia', members: [{ kind: 'user', id: bob.id }] })).body.channel;
+    const channel = (await api<{ channel: ChannelSummary }>('POST', '/channels', ala.token, { name: 'rollouts', members: [{ kind: 'user', id: bob.id }] })).body.channel;
     const token = await newToken(ala.token);
-    const body = { question: 'Puścić migrację na prod?', channel: '#wdrozenia', to: '@bob', key: 'deploy-42', timeoutSeconds: 600 };
+    const body = { question: 'Run the migration on prod?', channel: '#rollouts', to: '@bob', key: 'deploy-42', timeoutSeconds: 600 };
     const created = await api<{ decision: Decision }>('POST', '/decisions', token, body);
     expect(created.status).toBe(201);
     expect(created.body.decision).toMatchObject({ status: 'pending', channelId: channel.id, addressedTo: { id: bob.id }, askedBy: { kind: 'user', id: ala.id }, via: 'token' });
@@ -227,7 +227,11 @@ describe('/api/chat/decisions (hive ask)', () => {
     // Pulpit / Skrzynka: an open decision for Bob, nothing for Ala
     const board = chatChoicesDashboard(t.db, chat);
     const forBob = await board.collect({ orgId, userId: bob.id, role: 'member', projectId: null } as never);
-    expect(forBob.decisions?.find((d) => d.ref['decisionId'] === id)).toMatchObject({ kind: 'choice', title: 'Ala Kowalska czeka na Twoją decyzję w #wdrozenia', detail: 'Puścić migrację na prod?' });
+    expect(forBob.decisions?.find((d) => d.ref['decisionId'] === id)).toMatchObject({
+      kind: 'choice',
+      title: 'Ala Kowalska is waiting for your decision in #rollouts',
+      detail: 'Run the migration on prod?',
+    });
     expect((await board.collect({ orgId, userId: ala.id, role: 'member', projectId: null } as never)).decisions?.some((d) => d.ref['decisionId'] === id)).toBe(false);
     const poll = api<{ decision: Decision }>('GET', `/decisions/${id}?wait=10`, token);
     const card = await cardFor(bob.token, channel.id, id);
@@ -238,7 +242,7 @@ describe('/api/chat/decisions (hive ask)', () => {
     expect((await api('POST', `/messages/${card.id}/choice`, bob.token, { keys: ['A'] })).status).toBe(201);
     const answered = await poll;
     expect(answered.status).toBe(200);
-    expect(answered.body.decision).toMatchObject({ status: 'answered', answer: { key: 'A', label: 'Tak', answeredBy: { id: bob.id, name: 'Bob Nowak' } } });
+    expect(answered.body.decision).toMatchObject({ status: 'answered', answer: { key: 'A', label: 'Yes', answeredBy: { id: bob.id, name: 'Bob Nowak' } } });
     // answered: it leaves Pulpit / Skrzynka
     expect((await board.collect({ orgId, userId: bob.id, role: 'member', projectId: null } as never)).decisions?.some((d) => d.ref['decisionId'] === id)).toBe(false);
     await t.bus.idle();
@@ -248,7 +252,7 @@ describe('/api/chat/decisions (hive ask)', () => {
   it('first answer wins when anyone on the channel may answer', async () => {
     const channel = (await api<{ channel: ChannelSummary }>('POST', '/channels', ala.token, { name: 'wybory', members: [{ kind: 'user', id: bob.id }] })).body.channel;
     const token = await newToken(ala.token, { channelId: channel.id });
-    const created = await api<{ decision: Decision }>('POST', '/decisions', token, { question: 'Kto prowadzi?', options: [{ label: 'Ala' }, { label: 'Bob' }] });
+    const created = await api<{ decision: Decision }>('POST', '/decisions', token, { question: 'Who leads?', options: [{ label: 'Ala' }, { label: 'Bob' }] });
     expect(created.body.decision).toMatchObject({ channelId: channel.id, addressedTo: null });
     const card = await cardFor(ala.token, channel.id, created.body.decision.id);
     const [x, y] = await Promise.all([api('POST', `/messages/${card.id}/choice`, ala.token, { keys: ['A'] }), api('POST', `/messages/${card.id}/choice`, bob.token, { keys: ['B'] })]);
@@ -259,27 +263,27 @@ describe('/api/chat/decisions (hive ask)', () => {
   });
 
   it('scopes: the token only asks — in its channel, as its owner — and dies when revoked', async () => {
-    const own = (await api<{ channel: ChannelSummary }>('POST', '/channels', ala.token, { name: 'tylko-tu' })).body.channel;
-    await api('POST', '/channels', ala.token, { name: 'gdzie-indziej' });
+    const own = (await api<{ channel: ChannelSummary }>('POST', '/channels', ala.token, { name: 'only-here' })).body.channel;
+    await api('POST', '/channels', ala.token, { name: 'elsewhere' });
     const token = await newToken(ala.token, { channelId: own.id });
     // a session token is not a decision token, and a decision token is not a session
     expect((await api('POST', '/decisions', ala.token, { question: 'X?' })).status).toBe(401);
     expect((await api('GET', '/channels', token)).status).toBe(401);
     expect((await api('POST', '/decisions', null, { question: 'X?' })).status).toBe(401);
     // bound to its channel
-    expect((await api('POST', '/decisions', token, { question: 'X?', channel: '#gdzie-indziej' })).status).toBe(403);
+    expect((await api('POST', '/decisions', token, { question: 'X?', channel: '#elsewhere' })).status).toBe(403);
     // someone else's decisions are invisible
     const bobToken = await newToken(bob.token);
-    const asked = await api<{ decision: Decision }>('POST', '/decisions', token, { question: 'Tylko moje?' });
+    const asked = await api<{ decision: Decision }>('POST', '/decisions', token, { question: 'Only mine?' });
     expect(asked.status).toBe(201);
     expect((await api('GET', `/decisions/${asked.body.decision.id}`, bobToken)).status).toBe(404);
     // validation: one option is not a choice
     expect((await api('POST', '/decisions', token, { question: 'X?', options: [{ label: 'A' }] })).status).toBe(400);
     // without a channel or a person there is nowhere to ask
-    expect((await api('POST', '/decisions', bobToken, { question: 'Gdzie?' })).status).toBe(400);
+    expect((await api('POST', '/decisions', bobToken, { question: 'Where?' })).status).toBe(400);
     // the list shows it, revoking kills it
     const list = await api<{ tokens: { id: string; channelName: string | null }[] }>('GET', '/decision-tokens', ala.token);
-    const mine = list.body.tokens.find((x) => x.channelName === 'tylko-tu')!;
+    const mine = list.body.tokens.find((x) => x.channelName === 'only-here')!;
     expect((await api('DELETE', `/decision-tokens/${mine.id}`, bob.token)).status).toBe(404);
     expect((await api('DELETE', `/decision-tokens/${mine.id}`, ala.token)).status).toBe(200);
     expect((await api('POST', '/decisions', token, { question: 'X?' })).status).toBe(401);
@@ -297,10 +301,10 @@ describe('/api/chat/decisions (hive ask)', () => {
       requestApproval: async () => ({ status: 'cancelled', approved: false, comment: null, decidedBy: null }),
     });
     const ask = tools.find((x) => x.name === 'ask_choices')!;
-    await ask.handler(ask.inputSchema.parse({ question: 'Która opcja?', options: [{ label: 'A' }, { label: 'B' }] }), { orgId, actingUserId: bob.id });
+    await ask.handler(ask.inputSchema.parse({ question: 'Which option?', options: [{ label: 'A' }, { label: 'B' }] }), { orgId, actingUserId: bob.id });
     await t.bus.idle();
     expect(notifications.filter((x) => x.to.includes(bob.id)).map((x) => x.n.kind)).toEqual(['approval']);
-    // Ala is a member at the default „mentions” level: she hears nothing
+    // Ala is a member at the default "mentions" level: she hears nothing
     expect(notifications.filter((x) => x.to.includes(ala.id))).toHaveLength(0);
   });
 });

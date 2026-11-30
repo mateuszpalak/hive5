@@ -49,7 +49,7 @@ export interface ReviewActor {
   client: 'web' | 'desktop' | 'mobile' | 'api';
 }
 
-/** The context entry a „Popraw” run carries (its version answers this feedback). */
+/** The context entry a "Revise" run carries (its version answers this feedback). */
 export interface RunReviewContext {
   reviewId: Id;
   version: number;
@@ -117,20 +117,20 @@ export function reviewContextOf(context: AgentRunContext | null | undefined): Ru
 /** a line comment as it goes into a prompt (PLQ-431) */
 export type PromptComment = Pick<DiffComment, 'path' | 'side' | 'start' | 'end' | 'quote' | 'body' | 'version' | 'outdated'>;
 
-/** The prompt of a „Popraw” turn: the person's words and line comments, framed as a revision of version N. */
+/** The prompt of a "Revise" turn: the person's words and line comments, framed as a revision of version N. */
 export function revisionPrompt(input: { version: number; feedback: string; by: string; comments?: readonly PromptComment[] }): string {
   return [
-    `Poprawka do wersji v${input.version} Twojego wyniku (przegląd zmian w repozytorium) od: ${input.by}.`,
+    `A revision of version v${input.version} of your result (review of the changes in the repository) from: ${input.by}.`,
     '',
     diffCommentsMessage(input.feedback, input.comments ?? []),
     '',
-    'Wprowadź poprawki w tym samym katalogu roboczym.',
+    'Make the fixes in the same working directory.',
   ].join('\n');
 }
 
 /** What a version records as the feedback it answers: the text and where the line comments were. */
 export function feedbackSummary(feedback: string, comments: readonly Pick<DiffComment, 'path' | 'start' | 'end'>[]): string {
-  const where = comments.length ? `Komentarze do linii: ${comments.map(commentLocation).join(', ')}` : '';
+  const where = comments.length ? `Line comments: ${comments.map(commentLocation).join(', ')}` : '';
   return [feedback.trim(), where].filter(Boolean).join('\n\n');
 }
 
@@ -157,7 +157,7 @@ export class ResultReviews {
     this.#access = createRunAccess(ctx);
   }
 
-  /** set by the module: starts the „Popraw” run through the run manager */
+  /** set by the module: starts the "Revise" run through the run manager */
   setRunStarter(start: (request: ReviseRequest) => Promise<{ runId: Id }>): void {
     this.#startRun = start;
   }
@@ -183,7 +183,7 @@ export class ResultReviews {
     if (run?.startCommit) return;
     try {
       const snap = await this.#git.snapshot(workspace.cwd);
-      const sha = await this.#git.commit(workspace.cwd, { tree: snap.tree, parent: snap.head, message: 'Hive5: stan przed turą agenta', ref: `refs/hive/runs/${runId}` });
+      const sha = await this.#git.commit(workspace.cwd, { tree: snap.tree, parent: snap.head, message: 'Hive5: state before the agent turn', ref: `refs/hive/runs/${runId}` });
       await this.#ctx.db`UPDATE agent_runs SET start_commit = ${sha} WHERE id = ${runId}`;
     } catch (err) {
       this.#ctx.log.warn({ err, runId }, 'result review: snapshot before the turn failed');
@@ -205,7 +205,7 @@ export class ResultReviews {
         if (this.#git.isRepository(cwd)) await this.#git.deleteRef(cwd, `refs/hive/runs/${runId}`).catch(() => {});
       }
     }
-    // a „Popraw” turn that changed nothing (or never started) hands the review back to the person
+    // a "Revise" turn that changed nothing (or never started) hands the review back to the person
     const released = await this.#ctx.db<{ id: Id }[]>`
       UPDATE agent_result_reviews SET status = 'pending', revision_run_id = NULL, updated_at = now()
       WHERE revision_run_id = ${runId} AND status = 'revising' RETURNING id`;
@@ -223,7 +223,7 @@ export class ResultReviews {
     if (end.tree === startTree || (latest && latest.treeSha === end.tree)) return;
     const review = open ?? (await this.#createReview(run, cwd, startCommit));
     const version = (latest?.version ?? 0) + 1;
-    const commitSha = await this.#git.commit(cwd, { tree: end.tree, parent: end.head, message: `Hive5: wynik agenta v${version}`, ref: resultRef(review.id, `v${version}`) });
+    const commitSha = await this.#git.commit(cwd, { tree: end.tree, parent: end.head, message: `Hive5: agent result v${version}`, ref: resultRef(review.id, `v${version}`) });
     const files = await this.#git.files(cwd, review.baseSha, commitSha);
     const additions = files.reduce((n, f) => n + f.additions, 0);
     const deletions = files.reduce((n, f) => n + f.deletions, 0);
@@ -256,7 +256,7 @@ export class ResultReviews {
     return (await this.#reviewRow(db, created!.id))!;
   }
 
-  /** A „Popraw” run ended before it could start (refused, failed to launch): back to the version. */
+  /** A "Revise" run ended before it could start (refused, failed to launch): back to the version. */
   async revisionFailed(reviewId: Id, runId: Id | null): Promise<void> {
     await this.#ctx.db`
       UPDATE agent_result_reviews SET status = 'pending', revision_run_id = NULL, updated_at = now()
@@ -412,11 +412,11 @@ export class ResultReviews {
 
   async diff(reviewId: Id, viewer: ReviewActor, orgId: Id, query: { version: number; against?: number | undefined }): Promise<ResultDiff> {
     const found = await this.#readable(reviewId, viewer.id, orgId);
-    if (!found) throw notFound('Nie znaleziono przeglądu wyniku');
+    if (!found) throw notFound('Result review not found');
     const to = found.versions.find((v) => v.version === query.version);
     const from = query.against === undefined ? null : found.versions.find((v) => v.version === query.against);
-    if (!to || from === undefined) throw notFound('Nie ma takiej wersji');
-    if (!this.#git.isRepository(found.row.workspace)) throw new HttpError(410, 'gone', 'Katalog roboczy tego zadania już nie istnieje — diff jest niedostępny');
+    if (!to || from === undefined) throw notFound('No such version');
+    if (!this.#git.isRepository(found.row.workspace)) throw new HttpError(410, 'gone', 'The working directory of this task no longer exists; the diff is unavailable');
     try {
       const result = await this.#git.diff(found.row.workspace, from ? from.commitSha : found.row.baseSha, to.commitSha);
       return { reviewId, from: from ? from.version : null, to: to.version, ...result };
@@ -429,24 +429,24 @@ export class ResultReviews {
   // ---- decisions -------------------------------------------------------------------------------
 
   #assertHuman(actor: ReviewActor): void {
-    if (actor.client === 'api') throw forbidden('Wersję przyjmuje i zatwierdza człowiek w aplikacji Hive5 — token API (skrypt, MCP, agent) nie może podjąć tej decyzji');
+    if (actor.client === 'api') throw forbidden('A version is accepted and approved by a person in the Hive5 app; an API token (script, MCP, agent) cannot make this decision');
   }
 
   async #decidable(reviewId: Id, actor: ReviewActor, orgId: Id, version: number): Promise<{ row: ReviewRow; latest: VersionRow; runs: AgentRunDetails[] }> {
     this.#assertHuman(actor);
     const found = await this.#readable(reviewId, actor.id, orgId);
-    if (!found) throw notFound('Nie znaleziono przeglądu wyniku');
+    if (!found) throw notFound('Result review not found');
     const latest = found.versions.at(-1);
-    if (!latest) throw notFound('Ten przegląd nie ma jeszcze wersji');
-    if (version !== latest.version) refuse(`Decyzja dotyczy wersji v${version}, a najnowsza jest v${latest.version} — odśwież przegląd`);
-    if (found.row.status === 'merged') refuse('Ta wersja jest już zapisana na gałęzi');
+    if (!latest) throw notFound('This review has no version yet');
+    if (version !== latest.version) refuse(`The decision is about version v${version}, but the latest is v${latest.version}; refresh the review`);
+    if (found.row.status === 'merged') refuse('This version is already saved on the branch');
     return { row: found.row, latest, runs: found.runs };
   }
 
   async accept(reviewId: Id, actor: ReviewActor, orgId: Id, version: number): Promise<ResultReview> {
     const { row, latest } = await this.#decidable(reviewId, actor, orgId, version);
-    if (row.status === 'revising') refuse('Agent poprawia tę wersję — poczekaj na nową wersję');
-    if (row.status === 'accepted') refuse(`Wersja v${version} jest już przyjęta`);
+    if (row.status === 'revising') refuse('The agent is revising this version; wait for the new version');
+    if (row.status === 'accepted') refuse(`Version v${version} is already accepted`);
     const { db } = this.#ctx;
     const updated = await db.begin(async (tx) => {
       const [r] = await tx<{ id: Id }[]>`
@@ -458,7 +458,7 @@ export class ResultReviews {
       await tx`UPDATE agent_result_versions SET status = 'accepted', decided_by = ${actor.id}, decided_at = now() WHERE id = ${latest.id}`;
       return true;
     });
-    if (!updated) refuse('Przegląd zmienił się w międzyczasie — odśwież go');
+    if (!updated) refuse('The review changed in the meantime; refresh it');
     await this.#ctx.audit({ orgId, actor: { kind: 'user', id: actor.id }, action: 'agent.result.accepted', target: reviewId, data: { version, runId: latest.runId } });
     await this.#emit(reviewId);
     return (await this.get(reviewId, actor, orgId))!;
@@ -471,14 +471,14 @@ export class ResultReviews {
     input: { version: number; feedback: string; requestId?: string | undefined; comments?: readonly PromptComment[] },
   ): Promise<{ review: ResultReview; runId: Id }> {
     const comments = input.comments ?? [];
-    if (!input.feedback.trim() && !comments.length) throw new HttpError(400, 'validation_failed', 'Napisz, co agent ma poprawić');
+    if (!input.feedback.trim() && !comments.length) throw new HttpError(400, 'validation_failed', 'Write what the agent should fix');
     const feedback = feedbackSummary(input.feedback, comments);
     const { row, latest, runs } = await this.#decidable(reviewId, actor, orgId, input.version);
-    if (row.status === 'revising') refuse('Agent już poprawia tę wersję');
+    if (row.status === 'revising') refuse('The agent is already revising this version');
     const source = runs.find((r) => r.id === latest.runId);
-    if (!source) throw notFound('Nie znaleziono przebiegu tej wersji');
-    if (!this.#startRun) throw new HttpError(503, 'unavailable', 'Uruchamianie agentów jest niedostępne');
-    // „Popraw” on an accepted version withdraws the acceptance: the next version needs a new one
+    if (!source) throw notFound('The run of this version was not found');
+    if (!this.#startRun) throw new HttpError(503, 'unavailable', 'Running agents is unavailable');
+    // "Revise" on an accepted version withdraws the acceptance: the next version needs a new one
     const claimed = await this.#ctx.db.begin(async (tx) => {
       const [r] = await tx<{ id: Id }[]>`
         UPDATE agent_result_reviews SET status = 'revising', revision_run_id = NULL, accepted_version = NULL, accepted_by = NULL, accepted_at = NULL, updated_at = now()
@@ -488,13 +488,13 @@ export class ResultReviews {
       if (r) await tx`UPDATE agent_result_versions SET status = 'pending', decided_by = NULL, decided_at = NULL WHERE id = ${latest.id} AND status = 'accepted'`;
       return Boolean(r);
     });
-    if (!claimed) refuse('Przegląd zmienił się w międzyczasie — odśwież go');
+    if (!claimed) refuse('The review changed in the meantime; refresh it');
     let runId: Id;
     try {
       ({ runId } = await this.#startRun({
         // the agent whose turn made the version (another agent may have worked in the same worktree)
         agentId: source.agentId,
-        // PLQ-414 „the caller pays”: the person who asks for the revision runs (and pays for) it
+        // PLQ-414 "the caller pays": the person who asks for the revision runs (and pays for) it
         actingUserId: actor.id,
         prompt: revisionPrompt({ version: input.version, feedback: input.feedback, by: actor.name, comments }),
         context: revisionContext(source, { reviewId, version: input.version, feedback }),
@@ -514,7 +514,7 @@ export class ResultReviews {
     return { review: (await this.get(reviewId, actor, orgId))!, runId };
   }
 
-  /** the „Popraw” run already ended (an idempotent replay) — make sure the review is not stuck */
+  /** the "Revise" run already ended (an idempotent replay); make sure the review is not stuck */
   async #afterRevisionRun(reviewId: Id, runId: Id): Promise<void> {
     const row = await this.#reviewRow(this.#ctx.db, reviewId);
     if (row?.status === 'revising' && row.revisionRunId === runId) await this.revisionFailed(reviewId, runId);
@@ -525,15 +525,15 @@ export class ResultReviews {
     const { row, latest } = await this.#decidable(reviewId, actor, orgId, version);
     const versionCount = latest.version;
     if (!canMergeResult({ status: row.status, acceptedVersion: row.acceptedVersion, latestVersion: versionCount }))
-      refuse('Najpierw przyjmij najnowszą wersję („Przyjmij tę wersję”) — dopiero przyjęty wynik można zapisać na gałęzi');
+      refuse('First accept the latest version ("Accept this version"); only an accepted result can be saved on the branch');
     const { db } = this.#ctx;
     const [active] = await db<{ id: Id }[]>`SELECT id FROM agent_runs WHERE cwd = ${row.workspace} AND status IN ${db(ACTIVE_RUN_STATUSES)} LIMIT 1`;
-    if (active) refuse('Agent pracuje teraz w tym katalogu roboczym — poczekaj, aż skończy');
-    if (!this.#git.isRepository(row.workspace)) throw new HttpError(410, 'gone', 'Katalog roboczy tego zadania już nie istnieje');
+    if (active) refuse('The agent is working in this working directory now; wait until it finishes');
+    if (!this.#git.isRepository(row.workspace)) throw new HttpError(410, 'gone', 'The working directory of this task no longer exists');
     const merged = await this.#locked(row.workspace, async () => {
       const now = await this.#git.snapshot(row.workspace);
-      if (now.tree !== latest.treeSha) refuse('Pliki w katalogu roboczym zmieniły się od przyjętej wersji — poproś agenta o nową wersję albo przywróć zmiany');
-      const message = `${row.agentName}: wynik v${version} (przyjęty przez ${actor.name})\n\nHive5 result review ${reviewId}`;
+      if (now.tree !== latest.treeSha) refuse('The files in the working directory changed since the accepted version; ask the agent for a new version or revert the changes');
+      const message = `${row.agentName}: result v${version} (accepted by ${actor.name})\n\nHive5 result review ${reviewId}`;
       const commit = await this.#git.commitToBranch(row.workspace, { tree: latest.treeSha, message });
       const origin = await this.#git.originUrl(row.workspace);
       let pushed = false;
@@ -549,7 +549,7 @@ export class ResultReviews {
           await this.#git.push(row.workspace, commit.branch, github?.token ? { HIVE_GIT_TOKEN: github.token } : {});
           pushed = true;
         } catch (err) {
-          pushError = `Nie udało się wypchnąć gałęzi: ${(err instanceof Error ? err.message : String(err)).replace(/https:\/\/[^@\s]+@/g, 'https://').slice(0, MAX_PUSH_ERROR)}`;
+          pushError = `Could not push the branch: ${(err instanceof Error ? err.message : String(err)).replace(/https:\/\/[^@\s]+@/g, 'https://').slice(0, MAX_PUSH_ERROR)}`;
         }
       }
       return { ...commit, pushed, pushError, url: pushed ? pullRequestUrl(origin, commit.branch) : null };
@@ -588,7 +588,7 @@ export class ResultReviews {
 const CARRIED_CONTEXT_KEYS = ['projectId', 'taskId', 'workspace', 'channelId', 'threadId', 'conversationId', 'conversationKey', 'workflowRunId', 'acceptanceCriteria'] as const;
 
 /**
- * The context of a „Popraw” run: the same task / conversation on the same runner (the worktree is
+ * The context of a "Revise" run: the same task / conversation on the same runner (the worktree is
  * there), resuming the version's provider session. Chat-trigger fields are not carried: the
  * revision is asked for on the review, not by a chat message.
  */

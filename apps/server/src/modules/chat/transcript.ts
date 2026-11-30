@@ -28,8 +28,8 @@ export interface TranscriptOptions {
 /**
  * Render messages as a compact markdown transcript readable by humans and agents:
  *
- *   **Ala** (12:01): treść
- *   **Code Reviewer** [agent] (12:02): odpowiedź
+ *   **Ala** (12:01): content
+ *   **Code Reviewer** [agent] (12:02): reply
  *
  * The date is included on the first message and whenever it changes. Deleted messages are
  * skipped; multi-line bodies are indented so the structure survives.
@@ -37,7 +37,7 @@ export interface TranscriptOptions {
 export function renderTranscript(messages: Message[], opts: TranscriptOptions): string {
   const tz = opts.timeZone ?? TRANSCRIPT_TIME_ZONE;
   const lines: string[] = [];
-  if (opts.channelName) lines.push(`Rozmowa w ${opts.channelName}`, '');
+  if (opts.channelName) lines.push(`Conversation in ${opts.channelName}`, '');
   let lastDate = '';
   for (const m of messages) {
     if (m.deletedAt) continue;
@@ -47,7 +47,7 @@ export function renderTranscript(messages: Message[], opts: TranscriptOptions): 
     const who = opts.nameOf(m.author);
     const tag = m.author.kind === 'agent' ? ' [agent]' : '';
     const files = (m.attachments ?? []).map((a) => a.name);
-    const body = stripMentionMarkup(m.body).trim() || (files.length ? '' : '(pusta wiadomość)');
+    const body = stripMentionMarkup(m.body).trim() || (files.length ? '' : '(empty message)');
     const [first, ...rest] = body.split('\n');
     lines.push(`**${who}**${tag} (${stamp}): ${first}`);
     for (const line of rest) lines.push(line ? `    ${line}` : '');
@@ -67,6 +67,6 @@ export function suggestTitle(body: string, max = 80): string {
       .split('\n')
       .map((l) => l.replace(/^[#>*\-\s]+/, '').trim())
       .find((l) => l.length > 0) ?? '';
-  if (!line) return 'Rozmowa z czatu';
+  if (!line) return 'Chat conversation';
   return line.length > max ? `${line.slice(0, max - 1)}…` : line;
 }

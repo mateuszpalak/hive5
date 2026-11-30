@@ -6,7 +6,7 @@ import type { A2AServiceImpl } from '../service.ts';
 import { createFakeAgents, createFakeChat, userMessage } from './fakes.ts';
 import { createLegacyPeer, createSdkPeer, injectFetch, routeFetch } from './fake-peer.ts';
 
-/** Remote A2A agents ("zdalni agenci"): registration, auth, streaming/polling, cancel, chat, tools. */
+/** Remote A2A agents ("remote agents"): registration, auth, streaming/polling, cancel, chat, tools. */
 let t: TestApp;
 let a2a: A2AServiceImpl & { testHooks: A2ATestHooks };
 let chat: ReturnType<typeof createFakeChat>;
@@ -71,7 +71,7 @@ describe('registration', () => {
     expect(denied.status).toBe(403);
     const bad = await api<{ error: { message: string } }>('POST', '/api/a2a/remote-agents', admin.token, { cardUrl: 'http://nikt.test' });
     expect(bad.status).toBe(400);
-    expect(bad.body.error.message).toMatch(/Nie można połączyć się/);
+    expect(bad.body.error.message).toMatch(/Cannot connect to/);
 
     const agent = await register('http://echo.test', { kind: 'bearer', token: 's3cret' });
     expect(agent).toMatchObject({
@@ -80,7 +80,7 @@ describe('registration', () => {
       cardUrl: 'http://echo.test/.well-known/agent-card.json',
       auth: { kind: 'bearer', configured: true },
       status: 'ok',
-      card: { version: '2.1.0', protocolVersion: '1.0', capabilities: { streaming: true }, skills: [{ id: 'echo', examples: ['cześć'] }], provider: { organization: 'Peer Inc' } },
+      card: { version: '2.1.0', protocolVersion: '1.0', capabilities: { streaming: true }, skills: [{ id: 'echo', examples: ['hi'] }], provider: { organization: 'Peer Inc' } },
     });
     expect(JSON.stringify(agent)).not.toContain('s3cret');
     const [row] = await t.db<{ auth: string }[]>`SELECT auth::text AS auth FROM a2a_remote_agents WHERE id = ${agent.id}`;
@@ -96,7 +96,7 @@ describe('registration', () => {
   it('refuses cards whose endpoints live on another origin', async () => {
     const res = await api<{ error: { message: string } }>('POST', '/api/a2a/remote-agents', admin.token, { cardUrl: 'http://sneaky.test', auth: { kind: 'bearer', token: 'tok' } });
     expect(res.status).toBe(400);
-    expect(res.body.error.message).toMatch(/innym hoście/);
+    expect(res.body.error.message).toMatch(/different host/);
   });
 
   it('finds v0.3 agents at the legacy agent.json path and api-key protected cards', async () => {
@@ -105,7 +105,7 @@ describe('registration', () => {
 
     const noKey = await api<{ error: { message: string } }>('POST', '/api/a2a/remote-agents', admin.token, { cardUrl: 'http://keyed.test' });
     expect(noKey.status).toBe(400);
-    expect(noKey.body.error.message).toMatch(/uwierzytelnienia/);
+    expect(noKey.body.error.message).toMatch(/authentication/);
     const withKey = await register('http://keyed.test', { kind: 'api_key', headerName: 'x-api-key', key: 'k-123' });
     expect(withKey.auth).toEqual({ kind: 'api_key', headerName: 'x-api-key', configured: true });
   });
@@ -116,8 +116,8 @@ describe('sending', () => {
     const agent = (await a2a.getRemoteAgentBySlug(orgId, 'echo-peer'))!;
     const updates: string[] = [];
     const seen = t.bus.waitFor('a2a.task.updated', ({ task }) => task.state === 'completed');
-    const task = await a2a.send({ remoteAgentId: agent.id, actingUserId: member.id, text: 'Cześć!', context: { source: 'test' }, onUpdate: (u) => updates.push(u.state) });
-    expect(task).toMatchObject({ state: 'completed', output: 'echo: Cześć!', artifacts: [{ name: 'Odpowiedź', mimeType: 'text/plain', text: 'echo: Cześć!' }], actingUserId: member.id, error: null });
+    const task = await a2a.send({ remoteAgentId: agent.id, actingUserId: member.id, text: 'Hi!', context: { source: 'test' }, onUpdate: (u) => updates.push(u.state) });
+    expect(task).toMatchObject({ state: 'completed', output: 'echo: Hi!', artifacts: [{ name: 'Answer', mimeType: 'text/plain', text: 'echo: Hi!' }], actingUserId: member.id, error: null });
     expect(task.taskId).toBeTruthy();
     expect(task.contextId).toBeTruthy();
     expect(updates).toContain('working');
@@ -127,34 +127,34 @@ describe('sending', () => {
     expect((await seen).task.id).toBe(task.id);
 
     // continue the same remote conversation
-    const next = await a2a.send({ remoteAgentId: agent.id, actingUserId: member.id, text: 'Jeszcze raz', contextId: task.contextId });
+    const next = await a2a.send({ remoteAgentId: agent.id, actingUserId: member.id, text: 'Once more', contextId: task.contextId });
     expect(next).toMatchObject({ state: 'completed', contextId: task.contextId });
   });
 
   it('uses blocking sends for non-streaming peers and polls v0.3 peers', async () => {
     const p = await register('http://plain.test');
-    const blocking = await a2a.send({ remoteAgentId: p.id, actingUserId: member.id, text: 'bez strumienia' });
-    expect(blocking).toMatchObject({ state: 'completed', output: 'echo: bez strumienia' });
+    const blocking = await a2a.send({ remoteAgentId: p.id, actingUserId: member.id, text: 'without a stream' });
+    expect(blocking).toMatchObject({ state: 'completed', output: 'echo: without a stream' });
     expect(plain.log.methods.at(-1)).toBe('SendMessage');
 
     const old = (await a2a.getRemoteAgentBySlug(orgId, 'stary'))!;
     const polled = await a2a.send({ remoteAgentId: old.id, actingUserId: member.id, text: 'stare api' });
-    expect(polled).toMatchObject({ state: 'completed', output: 'stara odpowiedź: stare api' });
+    expect(polled).toMatchObject({ state: 'completed', output: 'old answer: stare api' });
     expect(legacy.log.methods).toEqual(['message/send', 'tasks/get', 'tasks/get']);
   });
 
   it('answers input-required tasks on the same task id', async () => {
     const agent = (await a2a.getRemoteAgentBySlug(orgId, 'echo-peer'))!;
-    const asked = await a2a.send({ remoteAgentId: agent.id, actingUserId: member.id, text: 'mam pytanie' });
-    expect(asked).toMatchObject({ state: 'input-required', output: 'Podaj numer zamówienia' });
-    const answered = await a2a.send({ remoteAgentId: agent.id, actingUserId: member.id, text: 'zamówienie 42', taskId: asked.taskId, contextId: asked.contextId });
-    expect(answered).toMatchObject({ state: 'completed', taskId: asked.taskId, output: 'echo: zamówienie 42' });
+    const asked = await a2a.send({ remoteAgentId: agent.id, actingUserId: member.id, text: 'I have a question' });
+    expect(asked).toMatchObject({ state: 'input-required', output: 'Give the order number' });
+    const answered = await a2a.send({ remoteAgentId: agent.id, actingUserId: member.id, text: 'order 42', taskId: asked.taskId, contextId: asked.contextId });
+    expect(answered).toMatchObject({ state: 'completed', taskId: asked.taskId, output: 'echo: order 42' });
   });
 
   it('cancels a running task locally and at the peer', async () => {
     const agent = (await a2a.getRemoteAgentBySlug(orgId, 'echo-peer'))!;
-    const started = t.bus.waitFor('a2a.task.updated', ({ task }) => task.input === 'pracuj wolno' && task.state === 'working');
-    const sending = a2a.send({ remoteAgentId: agent.id, actingUserId: member.id, text: 'pracuj wolno' });
+    const started = t.bus.waitFor('a2a.task.updated', ({ task }) => task.input === 'work slowly' && task.state === 'working');
+    const sending = a2a.send({ remoteAgentId: agent.id, actingUserId: member.id, text: 'work slowly' });
     const { task: running } = await started;
     const denied = await api('POST', `/api/a2a/tasks/${running.id}/cancel`, (await t.login('celina@example.com')).token);
     expect(denied.status).toBe(403);
@@ -172,7 +172,7 @@ describe('sending', () => {
     a2a.testHooks.setFetch(routeFetch({ ...routes, 'http://localhost:3560': injectFetch(t.app) }));
     const failed = await a2a.send({ remoteAgentId: p.id, actingUserId: member.id, text: 'halo?' });
     expect(failed.state).toBe('failed');
-    expect(failed.error).toMatch(/nieosiągalny/);
+    expect(failed.error).toMatch(/unreachable/);
     expect((await a2a.getRemoteAgent(p.id))!.status).toBe('unreachable');
 
     const refreshed = await api<{ remoteAgent: RemoteAgent }>('POST', `/api/a2a/remote-agents/${p.id}/refresh`, member.token);
@@ -180,7 +180,7 @@ describe('sending', () => {
 
     const off = await api<{ remoteAgent: RemoteAgent }>('PATCH', `/api/a2a/remote-agents/${p.id}`, admin.token, { enabled: false });
     expect(off.body.remoteAgent.enabled).toBe(false);
-    await expect(a2a.send({ remoteAgentId: p.id, actingUserId: member.id, text: 'x' })).rejects.toThrow(/wyłączony/);
+    await expect(a2a.send({ remoteAgentId: p.id, actingUserId: member.id, text: 'x' })).rejects.toThrow(/turned off/);
     expect((await api('DELETE', `/api/a2a/remote-agents/${p.id}`, member.token)).status).toBe(403);
     expect((await api('DELETE', `/api/a2a/remote-agents/${p.id}`, admin.token)).status).toBe(204);
     expect(await a2a.getRemoteAgent(p.id)).toBeNull();
@@ -217,29 +217,29 @@ describe('sending', () => {
 describe('Hive5 ↔ Hive5', () => {
   it('talks to a Hive5 agent published by this server through the A2A client', async () => {
     const agents = t.services.agents as unknown as Awaited<ReturnType<typeof createFakeAgents>>;
-    const local = await agents.addAgent(orgId, { slug: 'planista', name: 'Planista', role: 'Planowanie' });
+    const local = await agents.addAgent(orgId, { slug: 'planista', name: 'Planner', role: 'Planning' });
     await api('PUT', `/api/a2a/exposures/${local.id}`, admin.token, { enabled: true });
     const tokenRes = await t.app.inject({ method: 'POST', url: '/api/me/tokens', headers: t.bearer(admin.token), payload: { name: 'loopback' } });
     const apiToken = (tokenRes.json() as { token: string }).token;
     const org = (await t.identity.listOrgs(admin.id))[0]!;
     const remote = await register(`http://localhost:3560/a2a/${org.slug}/planista`, { kind: 'bearer', token: apiToken }, { slug: 'planista-zdalny' });
-    expect(remote.card).toMatchObject({ name: 'Planista', protocolVersion: '1.0', capabilities: { streaming: true } });
-    const task = await a2a.send({ remoteAgentId: remote.id, actingUserId: member.id, text: 'Zaplanuj sprint' });
-    expect(task).toMatchObject({ state: 'completed', output: 'Odpowiedź na: Zaplanuj sprint' });
+    expect(remote.card).toMatchObject({ name: 'Planner', protocolVersion: '1.0', capabilities: { streaming: true } });
+    const task = await a2a.send({ remoteAgentId: remote.id, actingUserId: member.id, text: 'Plan the sprint' });
+    expect(task).toMatchObject({ state: 'completed', output: 'Answer to: Plan the sprint' });
     expect(agents.runs.at(-1)!.options.actingUserId).toBe(admin.id); // runs as the token owner
   });
 });
 
 describe('chat bridge and tools', () => {
   it('answers @slug mentions in the thread and continues the remote context', async () => {
-    const root = userMessage({ channelId, authorId: member.id, body: 'Hej @echo-peer, jak leci?' });
+    const root = userMessage({ channelId, authorId: member.id, body: 'Hey @echo-peer, how is it going?' });
     await t.bus.emit('chat.message.created', { message: root });
     await t.bus.idle();
     await a2a.testHooks.idle();
     const reply = chat.posted.at(-1)!;
     expect(reply).toMatchObject({ channelId, threadId: root.id, author: { kind: 'system' }, onBehalfOf: member.id, orgId, metadata: { a2a: { remoteAgentSlug: 'echo-peer', state: 'completed' } } });
-    expect(reply.body).toContain('**Echo Peer** · zdalny agent A2A');
-    expect(reply.body).toContain('echo: Hej jak leci?');
+    expect(reply.body).toContain('**Echo Peer** · remote A2A agent');
+    expect(reply.body).toContain('echo: Hey how is it going?');
     const first = await t.db<{ contextId: string }[]>`SELECT context_id FROM a2a_remote_tasks WHERE context ->> 'threadId' = ${root.id}`;
 
     const followUp = userMessage({ channelId, authorId: member.id, body: '@echo-peer a teraz?', threadId: root.id });
@@ -264,9 +264,9 @@ describe('chat bridge and tools', () => {
     const ctx = { orgId, actingUserId: member.id };
     const listed = await list!.handler({}, ctx);
     expect(JSON.stringify(listed.content)).toContain('echo-peer');
-    const result = await delegate!.handler({ agent: 'echo-peer', message: 'Zrób to' }, ctx);
-    expect(result).toMatchObject({ isError: false, content: { state: 'completed', output: 'echo: Zrób to' } });
-    const missing = await delegate!.handler({ agent: 'brak', message: 'x' }, ctx);
+    const result = await delegate!.handler({ agent: 'echo-peer', message: 'Do it' }, ctx);
+    expect(result).toMatchObject({ isError: false, content: { state: 'completed', output: 'echo: Do it' } });
+    const missing = await delegate!.handler({ agent: 'missing', message: 'x' }, ctx);
     expect(missing.isError).toBe(true);
   });
 });

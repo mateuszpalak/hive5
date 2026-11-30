@@ -46,7 +46,7 @@ export function registerDecisionRoutes(ctx: ModuleContext, chat: Chat, decisions
     const found = raw ? await tokens.resolve(raw) : null;
     if (!found) {
       reply.header('www-authenticate', 'Bearer realm="hive-decisions"');
-      throw unauthorized(raw ? 'Token decyzji jest nieprawidłowy, wygasł albo został unieważniony' : 'Wymagany token decyzji: Authorization: Bearer hive_dec_… (Ustawienia → Tokeny API)');
+      throw unauthorized(raw ? 'The decision token is invalid, expired or revoked' : 'A decision token is required: Authorization: Bearer hive_dec_… (Settings → API tokens)');
     }
     DecisionTokens.require(found, 'decisions:ask');
     return found;
@@ -59,7 +59,7 @@ export function registerDecisionRoutes(ctx: ModuleContext, chat: Chat, decisions
       SELECT id FROM chat_channels
       WHERE org_id = ${orgId} AND lower(name) = ${name} AND kind IN ('public', 'private') AND archived_at IS NULL
       LIMIT 1`;
-    if (!row) throw notFound(`Nie znaleziono kanału #${name}`);
+    if (!row) throw notFound(`Channel #${name} not found`);
     return row.id;
   };
 
@@ -90,7 +90,7 @@ export function registerDecisionRoutes(ctx: ModuleContext, chat: Chat, decisions
     const { wait } = waitQuery.parse(req.query);
     const found = await decisions.get(id);
     // only the decisions this token's owner asked as a person (never an agent's or someone else's)
-    if (!found || found.orgId !== who.orgId || found.askedBy.kind !== 'user' || found.askedBy.id !== who.userId) throw notFound('Nie znaleziono prośby o decyzję');
+    if (!found || found.orgId !== who.orgId || found.askedBy.kind !== 'user' || found.askedBy.id !== who.userId) throw notFound('Decision request not found');
     if (wait === 0 || found.status !== 'pending') return { decision: found };
     const abort = new AbortController();
     const onClose = () => abort.abort();

@@ -73,7 +73,7 @@ describe('server responses match the client contracts (PLQ-422)', () => {
     expectContract(chatChannelsResponseSchema, channels);
     expectContract(chatChannelsResponseSchema, await get('/api/chat/channels/browse'));
     const channelId = chatChannelsResponseSchema.parse(channels).channels[0]!.id;
-    await send('POST', `/api/chat/channels/${channelId}/messages`, { body: 'Cześć zespole' });
+    await send('POST', `/api/chat/channels/${channelId}/messages`, { body: 'Hi team' });
     const page = await get(`/api/chat/channels/${channelId}/messages`);
     expectContract(chatMessagesPageSchema, page);
     expect(chatMessagesPageSchema.parse(page).messages.length).toBeGreaterThan(0);
@@ -84,7 +84,7 @@ describe('server responses match the client contracts (PLQ-422)', () => {
     expectContract(agentResponseSchema, created);
     const agentId = agentResponseSchema.parse(created).agent.id;
     expectContract(agentsResponseSchema, await get('/api/agents'));
-    const started = await send('POST', `/api/agents/${agentId}/runs`, { prompt: 'cześć' });
+    const started = await send('POST', `/api/agents/${agentId}/runs`, { prompt: 'hi' });
     expectContract(agentRunResponseSchema, started);
     const runId = agentRunResponseSchema.parse(started).run.id;
     await t.bus.idle();

@@ -57,9 +57,9 @@ export class PluginRegistry {
           try {
             const { manifest, sha256 } = await readVerifiedManifest(dir);
             if (manifest.slug !== slugDir.name || manifest.version !== verDir.name) {
-              throw new Error(`manifest ${manifest.slug}@${manifest.version} nie pasuje do katalogu`);
+              throw new Error(`manifest ${manifest.slug}@${manifest.version} does not match its directory`);
             }
-            if (manifest.kind !== 'provider' && manifest.kind !== 'app') throw new Error(`plugin kodowy musi mieć kind provider/app`);
+            if (manifest.kind !== 'provider' && manifest.kind !== 'app') throw new Error(`a code plugin must have kind provider/app`);
             versions.push({ slug: manifest.slug, version: manifest.version, dir, manifest, sha256 });
           } catch (err) {
             this.#log.warn({ err, dir }, 'skipping invalid plugin version');
@@ -91,7 +91,7 @@ export class PluginRegistry {
     if (!this.#available.has(slug)) await this.scan();
     const ver = version ?? this.activeVersion(slug);
     const info = this.#available.get(slug)?.find((v) => v.version === ver);
-    if (!info) throw new Error(`Plugin ${slug}${ver ? `@${ver}` : ''} nie jest dostępny`);
+    if (!info) throw new Error(`Plugin ${slug}${ver ? `@${ver}` : ''} is not available`);
     const key = `${slug}@${info.version}`;
     const cached = this.#loaded.get(key);
     if (cached) return cached;
@@ -109,9 +109,9 @@ export class PluginRegistry {
     const mod = (await import(url.href)) as { default?: PluginModule };
     const def = mod.default;
     if (!def || (def.kind !== 'provider' && def.kind !== 'app') || typeof def.create !== 'function') {
-      throw new Error(`Plugin ${info.slug}@${info.version}: domyślny eksport musi pochodzić z defineProviderPlugin/defineAppPlugin`);
+      throw new Error(`Plugin ${info.slug}@${info.version}: the default export must come from defineProviderPlugin/defineAppPlugin`);
     }
-    if (def.kind !== info.manifest.kind) throw new Error(`Plugin ${info.slug}: kind w manifeście (${info.manifest.kind}) ≠ w kodzie (${def.kind})`);
+    if (def.kind !== info.manifest.kind) throw new Error(`Plugin ${info.slug}: kind in the manifest (${info.manifest.kind}) ≠ in the code (${def.kind})`);
     const dataDir = join(this.#dataDir, 'plugins', info.slug);
     await mkdir(dataDir, { recursive: true });
     const host: PluginHost = {
@@ -154,13 +154,13 @@ export class PluginRegistry {
 
   async getProvider(id: string): Promise<ProviderPlugin> {
     const p = await this.load(id);
-    if (p.kind !== 'provider') throw new Error(`Plugin ${id} nie jest providerem`);
+    if (p.kind !== 'provider') throw new Error(`Plugin ${id} is not a provider`);
     return p.instance;
   }
 
   async getApp(slug: string, version?: string): Promise<AppPlugin> {
     const p = await this.load(slug, version);
-    if (p.kind !== 'app') throw new Error(`Plugin ${slug} nie jest aplikacją`);
+    if (p.kind !== 'app') throw new Error(`Plugin ${slug} is not an app`);
     return p.instance;
   }
 

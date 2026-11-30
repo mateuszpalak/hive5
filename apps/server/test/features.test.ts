@@ -67,7 +67,7 @@ describe('preview features API', () => {
     expect(await t.services.features.isOrgEnabled('unknown', owner.orgId)).toBe(false);
   });
 
-  // Ustawienia → Eksperymentalne in the desktop app: the webview (tauri://localhost) calls the server
+  // Settings → Experimental in the desktop app: the webview (tauri://localhost) calls the server
   // cross-origin with a Bearer token, so every PUT needs a passing preflight and CORS headers on the answer.
   it('accepts the toggles cross-origin from the desktop app (preflight + request, both scopes)', async () => {
     const origin = 'tauri://localhost';

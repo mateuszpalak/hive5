@@ -1,22 +1,22 @@
 import type { Task, TaskLink } from '@hive/contracts';
 import type { TaskColumn, TaskComment } from './types.ts';
 
-const PRIORITY_PL: Record<Task['priority'], string> = {
-  none: 'brak',
-  low: 'niski',
-  medium: 'średni',
-  high: 'wysoki',
-  urgent: 'pilny',
+const PRIORITY_LABEL: Record<Task['priority'], string> = {
+  none: 'none',
+  low: 'low',
+  medium: 'medium',
+  high: 'high',
+  urgent: 'urgent',
 };
 
 export function describeLink(link: TaskLink): string {
   switch (link.kind) {
     case 'message':
-      return `wiadomość czatu ${link.messageId} (kanał ${link.channelId})`;
+      return `chat message ${link.messageId} (channel ${link.channelId})`;
     case 'workflow_run':
-      return `przebieg workflow ${link.runId}`;
+      return `workflow run ${link.runId}`;
     case 'knowledge':
-      return `dokument wiedzy ${link.docId}`;
+      return `knowledge document ${link.docId}`;
     case 'url':
       return link.title ? `${link.title} — ${link.url}` : link.url;
   }
@@ -30,32 +30,32 @@ export function buildAgentPrompt(input: { task: Task; key: string; columns: Task
   const { task, key, columns } = input;
   const column = columns.find((c) => c.key === task.status);
   const lines: string[] = [];
-  lines.push(`Przypisano Ci zadanie ${key}: ${task.title}`);
+  lines.push(`You were assigned the task ${key}: ${task.title}`);
   lines.push('');
   lines.push(`- Status: ${column?.name ?? task.status}`);
-  lines.push(`- Priorytet: ${PRIORITY_PL[task.priority]}`);
-  if (task.labels.length) lines.push(`- Etykiety: ${task.labels.join(', ')}`);
-  if (task.dueAt) lines.push(`- Termin: ${task.dueAt.slice(0, 10)}`);
-  if (task.source.kind !== 'hive') lines.push(`- Źródło: ${task.source.kind}${task.source.url ? ` (${task.source.url})` : ''}`);
-  lines.push(`- ID zadania w Hive5: ${task.id}`);
+  lines.push(`- Priority: ${PRIORITY_LABEL[task.priority]}`);
+  if (task.labels.length) lines.push(`- Labels: ${task.labels.join(', ')}`);
+  if (task.dueAt) lines.push(`- Due: ${task.dueAt.slice(0, 10)}`);
+  if (task.source.kind !== 'hive') lines.push(`- Source: ${task.source.kind}${task.source.url ? ` (${task.source.url})` : ''}`);
+  lines.push(`- Task ID in Hive5: ${task.id}`);
   if (task.description.trim()) {
-    lines.push('', '## Opis', task.description.trim());
+    lines.push('', '## Description', task.description.trim());
   }
   const transcript = task.context.conversation?.transcript;
   if (transcript?.trim()) {
-    lines.push('', '## Kontekst — rozmowa, z której powstało zadanie', transcript.trim());
+    lines.push('', '## Context: the conversation the task came from', transcript.trim());
   }
   if (task.links.length) {
-    lines.push('', '## Powiązane', ...task.links.map((l) => `- ${describeLink(l)}`));
+    lines.push('', '## Related', ...task.links.map((l) => `- ${describeLink(l)}`));
   }
   const comments = (input.comments ?? []).slice(-10);
   if (comments.length) {
-    lines.push('', '## Ostatnie komentarze');
+    lines.push('', '## Latest comments');
     for (const c of comments) lines.push(`- (${c.author.kind}) ${c.body.replace(/\s+/g, ' ').slice(0, 500)}`);
   }
   if (input.instruction?.trim()) {
-    lines.push('', '## Instrukcja', input.instruction.trim());
+    lines.push('', '## Instruction', input.instruction.trim());
   }
-  lines.push('', 'Wykonaj zadanie. Aktualizuj jego status narzędziem update_task, a na koniec podsumuj, co zostało zrobione i co wymaga uwagi człowieka.');
+  lines.push('', 'Do the task. Update its status with the update_task tool, and at the end sum up what was done and what needs a person attention.');
   return lines.join('\n');
 }

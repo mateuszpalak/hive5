@@ -76,8 +76,8 @@ describe('gate rules card (PLAN §15.1 p.12)', () => {
     expect(byId(card, 'approvers')!.state).toBe('pending');
     const rule = byId(card, 'no_agent_substitute')!;
     expect(rule.state).toBe('pending');
-    expect(rule.detail).toContain('Reviewer (w imieniu: Ala)');
-    expect(rule.detail).toContain('nie liczy się jako akceptacja człowieka');
+    expect(rule.detail).toContain('Reviewer (on behalf of: Ala)');
+    expect(rule.detail).toContain('does not count as human approval');
   });
 
   it('independent review excludes the run initiator and the task assignee — also via their agents', () => {
@@ -99,10 +99,10 @@ describe('gate rules card (PLAN §15.1 p.12)', () => {
     expect(own.countedApproverIds).toEqual([]);
     const rule = byId(own, 'independent_review')!;
     expect(rule).toMatchObject({ state: 'pending', source: 'org' });
-    expect(rule.detail).toContain('Ala (uruchomił(a) przebieg)');
-    expect(rule.detail).toContain('Bob (przez agenta Implementer)');
-    expect(rule.detail).toContain('pominięto akceptację: Ala');
-    expect(rule.detail).toContain('agent Reviewer działa w imieniu autora');
+    expect(rule.detail).toContain('Ala (started the run)');
+    expect(rule.detail).toContain('Bob (through the agent Implementer)');
+    expect(rule.detail).toContain('skipped approval: Ala');
+    expect(rule.detail).toContain('the agent Reviewer acts for the author');
     expect(excludedAuthors({ levels, authors })).toEqual(new Set([A, B]));
     const independent = evaluateGate(input({ approverIds: [A, B, O], levels, authors, decisions: [approve(A), approve(O)] }));
     expect(independent.satisfied).toBe(true);
@@ -111,7 +111,7 @@ describe('gate rules card (PLAN §15.1 p.12)', () => {
 
   it('explains when only authors are approvers', () => {
     const card = evaluateGate(input({ approverIds: [A], levels: { org: null, project: null, workflow: { independentReview: true } }, authors: [{ userId: A, reason: 'starter' }] }));
-    expect(byId(card, 'approvers')!.detail).toContain('autor pracy (Ala) nie może zatwierdzić — potrzebny administrator');
+    expect(byId(card, 'approvers')!.detail).toContain('the author of the work (Ala) cannot approve; an admin is needed');
     expect(byId(card, 'independent_review')!.source).toBe('workflow');
   });
 
@@ -139,26 +139,26 @@ describe('gate rules card (PLAN §15.1 p.12)', () => {
   it('min approvals, roles and required people', () => {
     const levels = { org: { minApprovals: 2, requiredRoles: ['admin' as OrgRole] }, project: { requiredUserIds: [B] }, workflow: {} };
     let card = evaluateGate(input({ approverIds: [A, B, C], levels, decisions: [approve(A)] }));
-    expect(byId(card, 'min_approvals')).toMatchObject({ state: 'pending', detail: '1 z 2 · Ala', label: 'Co najmniej 2 akceptacje ludzi' });
-    expect(byId(card, 'role:admin')).toMatchObject({ state: 'pending', source: 'org', label: 'Akceptacja administratora' });
-    expect(byId(card, `user:${B}`)).toMatchObject({ state: 'pending', source: 'project', label: 'Akceptacja: Bob', detail: 'Czeka na: Bob' });
-    expect(waitingFor(card)).toEqual(['Co najmniej 2 akceptacje ludzi', 'Akceptacja administratora', 'Akceptacja: Bob']);
+    expect(byId(card, 'min_approvals')).toMatchObject({ state: 'pending', detail: '1 of 2 · Ala', label: 'At least 2 human approvals' });
+    expect(byId(card, 'role:admin')).toMatchObject({ state: 'pending', source: 'org', label: 'Approval of an admin' });
+    expect(byId(card, `user:${B}`)).toMatchObject({ state: 'pending', source: 'project', label: 'Approval: Bob', detail: 'Waiting for: Bob' });
+    expect(waitingFor(card)).toEqual(['At least 2 human approvals', 'Approval of an admin', 'Approval: Bob']);
     card = evaluateGate(input({ approverIds: [A, B, C], levels, decisions: [approve(A), approve(B), approve(C)] }));
     expect(card.satisfied).toBe(true);
     expect(cardSummary(card)).toEqual({ met: card.requirements.length, total: card.requirements.length });
   });
 
   it('a later rejection by the same person withdraws the approval', () => {
-    const card = evaluateGate(input({ decisions: [approve(A, '2026-11-26T09:00:00.000Z'), { userId: A, decision: 'reject', comment: 'nie', at: '2026-11-26T09:10:00.000Z' }] }));
+    const card = evaluateGate(input({ decisions: [approve(A, '2026-11-26T09:00:00.000Z'), { userId: A, decision: 'reject', comment: 'no', at: '2026-11-26T09:10:00.000Z' }] }));
     expect(card.countedApproverIds).toEqual([]);
   });
 
   it("'all' mode and admin override", () => {
     const all = evaluateGate(input({ mode: 'all', decisions: [approve(A)] }));
-    expect(byId(all, 'approvers')).toMatchObject({ state: 'pending', label: 'Akceptacja wszystkich wyznaczonych osób (2)' });
-    expect(byId(all, 'approvers')!.detail).toMatch(/^1 z 2/);
+    expect(byId(all, 'approvers')).toMatchObject({ state: 'pending', label: 'Approval of all designated people (2)' });
+    expect(byId(all, 'approvers')!.detail).toMatch(/^1 of 2/);
     const override = evaluateGate(input({ mode: 'all', decisions: [approve(C)] }));
-    expect(byId(override, 'approvers')).toMatchObject({ state: 'met', detail: 'Zatwierdzone przez administratora: Cezary' });
+    expect(byId(override, 'approvers')).toMatchObject({ state: 'met', detail: 'Approved by an admin: Cezary' });
   });
 
   it('CI checks: states and when org rules apply', () => {
@@ -167,13 +167,13 @@ describe('gate rules card (PLAN §15.1 p.12)', () => {
     // without a trusted commit / PR an org-level check stays pending (it is not dropped)…
     expect(noTarget.requirements.filter((r) => r.kind === 'ci_check').map((r) => r.id)).toEqual(['ci:build', 'ci:e2e']);
     expect(byId(noTarget, 'ci:build')).toMatchObject({ state: 'pending', source: 'org' });
-    expect(byId(noTarget, 'ci:build')!.detail).toContain('Brak commita lub pull requesta');
-    expect(byId(noTarget, 'ci:e2e')).toMatchObject({ state: 'pending', detail: 'Sprawdzam stan CI…' });
+    expect(byId(noTarget, 'ci:build')!.detail).toContain('No commit or pull request');
+    expect(byId(noTarget, 'ci:e2e')).toMatchObject({ state: 'pending', detail: 'Checking the CI state…' });
     expect(noTarget.satisfied).toBe(false);
     // …until an admin's approval waives it
     const waived = evaluateGate(input({ levels, decisions: [approve(A), approve(C)] }));
     expect(byId(waived, 'ci:build')).toMatchObject({ state: 'met' });
-    expect(byId(waived, 'ci:build')!.detail).toContain('uchylił administrator: Cezary');
+    expect(byId(waived, 'ci:build')!.detail).toContain('waived by an admin: Cezary');
     const ci = {
       configured: true,
       repo: 'acme/app',
@@ -184,13 +184,13 @@ describe('gate rules card (PLAN §15.1 p.12)', () => {
       ],
     };
     const card = evaluateGate(input({ levels, decisions: [approve(A)], ci, hasCiTarget: true }));
-    expect(byId(card, 'ci:build')).toMatchObject({ state: 'met', source: 'org', detail: 'Zakończony sukcesem (acme/app@abcdef1)' });
+    expect(byId(card, 'ci:build')).toMatchObject({ state: 'met', source: 'org', detail: 'Succeeded (acme/app@abcdef1)' });
     expect(byId(card, 'ci:e2e')).toMatchObject({ state: 'failed', source: 'workflow' });
     expect(card.satisfied).toBe(false);
     const missing = evaluateGate(input({ levels, ci: { ...ci, checks: [] }, hasCiTarget: true }));
-    expect(byId(missing, 'ci:build')!.detail).toContain('nie został jeszcze zgłoszony');
+    expect(byId(missing, 'ci:build')!.detail).toContain('was not reported yet');
     const off = evaluateGate(input({ levels, ci: { configured: false, repo: null, ref: null, checks: [] }, hasCiTarget: true }));
-    expect(byId(off, 'ci:build')!.detail).toContain('Integracja GitHub nie jest skonfigurowana');
+    expect(byId(off, 'ci:build')!.detail).toContain('The GitHub integration is not configured');
   });
 
   it('PLQ-457: a check@repo rule applies only to gates of that repository', () => {
@@ -260,17 +260,17 @@ describe('gate rules card (PLAN §15.1 p.12)', () => {
   });
 
   it('criteria checklist and artifacts', () => {
-    const checklist = parseCriteriaChecklist('Sprawdź:\n- Testy przechodzą\n2. [x] Dokumentacja\n* [ ] Changelog\nzwykły tekst');
+    const checklist = parseCriteriaChecklist('Check:\n- Tests pass\n2. [x] Documentation\n* [ ] Changelog\nplain text');
     expect(checklist.map((c) => [c.id, c.label])).toEqual([
-      ['c1', 'Testy przechodzą'],
-      ['c2', 'Dokumentacja'],
+      ['c1', 'Tests pass'],
+      ['c2', 'Documentation'],
       ['c3', 'Changelog'],
     ]);
-    expect(parseCriteriaChecklist('Review i testy bez uwag.')).toEqual([]);
+    expect(parseCriteriaChecklist('Review and tests without notes.')).toEqual([]);
     const card = evaluateGate(
       input({ checklist: [{ ...checklist[0]!, checkedBy: A, checkedAt: 'x' }, checklist[1]!], requiredArtifacts: ['plan'], artifacts: new Set(['plan']), decisions: [approve(A)] }),
     );
-    expect(byId(card, 'criteria:c1')).toMatchObject({ state: 'met', detail: 'Potwierdził(a): Ala' });
+    expect(byId(card, 'criteria:c1')).toMatchObject({ state: 'met', detail: 'Confirmed by: Ala' });
     expect(byId(card, 'criteria:c2')!.state).toBe('pending');
     expect(byId(card, 'artifact:plan')!.state).toBe('met');
     expect(card.satisfied).toBe(false);
@@ -292,7 +292,7 @@ describe('gate rules card (PLAN §15.1 p.12)', () => {
       requiredUserIds: [A],
       independentReview: true,
     });
-    expect([1, 2, 4, 5, 12, 22, 25].map(approvalsWord)).toEqual(['akceptacja', 'akceptacje', 'akceptacje', 'akceptacji', 'akceptacji', 'akceptacje', 'akceptacji']);
+    expect([1, 2, 4, 5, 12, 22, 25].map(approvalsWord)).toEqual(['approval', 'approvals', 'approvals', 'approvals', 'approvals', 'approvals', 'approvals']);
   });
 
   it('resolves the CI target from config or a trusted target, never from free-form context', () => {

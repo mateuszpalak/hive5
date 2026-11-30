@@ -107,15 +107,15 @@ export type AskRepoOutcome = { kind: 'chosen'; repo: ProjectRepo; by: string } |
  */
 export async function askForRepo(ctx: ModuleContext, input: AskRepoInput): Promise<AskRepoOutcome> {
   const decisions = ctx.services.optional('chat')?.decisions;
-  if (!decisions) return { kind: 'unanswered', reason: 'nie można zapytać o repozytorium (brak modułu czatu)' };
+  if (!decisions) return { kind: 'unanswered', reason: 'cannot ask about the repository (no chat module)' };
   const { candidates } = input.plan.route;
   const { options, allowFreeText } = repoChoiceOptions(candidates);
-  const what = input.plan.task ? `zadania ${input.taskKey ?? `#${input.plan.task.number}`} „${input.plan.task.title.slice(0, 120)}”` : `przebiegu w projekcie ${input.plan.project.name}`;
+  const what = input.plan.task ? `task ${input.taskKey ?? `#${input.plan.task.number}`} "${input.plan.task.title.slice(0, 120)}"` : `the run in project ${input.plan.project.name}`;
   const context = [
-    `Projekt **${input.plan.project.name}** ma kilka repozytoriów, a ${input.plan.task ? 'zadanie i jego tablica nie wskazują' : 'przebieg nie wskazuje'} jednego. Agent nie zgaduje: utworzy worktree dopiero w wybranym repozytorium${input.plan.task ? ' i zapisze je w zadaniu' : ''}.`,
+    `Project **${input.plan.project.name}** has several repositories, and ${input.plan.task ? 'neither the task nor its board points to' : 'the run does not point to'} one. The agent does not guess: it creates the worktree only in the chosen repository${input.plan.task ? ' and saves it in the task' : ''}.`,
     '',
     ...candidates.map((r) => `- ${repoMapLine(r)}`),
-    ...(allowFreeText ? ['', 'Repozytorium spoza listy: wpisz jego identyfikator.'] : []),
+    ...(allowFreeText ? ['', 'A repository not on the list: type its identifier.'] : []),
   ]
     .join('\n')
     .slice(0, 4000);
@@ -131,7 +131,7 @@ export async function askForRepo(ctx: ModuleContext, input: AskRepoInput): Promi
       ...(channelId && typeof input.context.threadId === 'string' ? { threadId: input.context.threadId } : {}),
       ...(channelId && typeof conversationId === 'string' ? { conversationId } : {}),
       addressee: null,
-      question: `W którym repozytorium mam pracować nad ${what}?`.slice(0, 500),
+      question: `In which repository should I work on ${what}?`.slice(0, 500),
       options,
       allowFreeText,
       context,
@@ -139,18 +139,18 @@ export async function askForRepo(ctx: ModuleContext, input: AskRepoInput): Promi
       key: `repo-choice:${input.runId}`,
     });
   } catch (err) {
-    return { kind: 'unanswered', reason: `nie udało się zapytać o repozytorium (${err instanceof Error ? err.message : String(err)})` };
+    return { kind: 'unanswered', reason: `could not ask about the repository (${err instanceof Error ? err.message : String(err)})` };
   }
   await input.onAsked?.(requested);
   const final = await decisions.wait(requested.id, { timeoutMs: seconds * 1000 + 1000, ...(input.signal ? { signal: input.signal } : {}) });
   if (final.status === 'pending') {
     await decisions.cancel(final.id).catch(() => undefined);
-    return { kind: 'unanswered', reason: 'przebieg zatrzymano przed wyborem repozytorium' };
+    return { kind: 'unanswered', reason: 'the run was stopped before the repository was chosen' };
   }
   const repo = repoFromAnswer(candidates, final);
-  if (repo) return { kind: 'chosen', repo, by: final.answer?.answeredBy.name ?? 'osoba' };
-  if (final.status === 'answered') return { kind: 'unanswered', reason: 'odpowiedź nie wskazuje żadnego z repozytoriów projektu' };
-  return { kind: 'unanswered', reason: final.status === 'expired' ? 'nikt nie wybrał repozytorium w ciągu 30 minut' : 'pytanie o repozytorium anulowano' };
+  if (repo) return { kind: 'chosen', repo, by: final.answer?.answeredBy.name ?? 'someone' };
+  if (final.status === 'answered') return { kind: 'unanswered', reason: 'the answer does not point to any of the project repositories' };
+  return { kind: 'unanswered', reason: final.status === 'expired' ? 'nobody chose a repository within 30 minutes' : 'the repository question was cancelled' };
 }
 
 /** PLQ-455 (D36): the repository part of a device job (`RunnerJob.repo`); the device maps `id` to its local path. */

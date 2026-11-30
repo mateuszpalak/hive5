@@ -32,7 +32,7 @@ export interface SaveToKnowledgeInput {
   type?: 'note' | 'prd' | 'adr' | 'acceptance_criteria';
 }
 
-/** Message actions: „Utwórz zadanie z rozmowy” and „Zapisz do wiedzy”. */
+/** Message actions: "Create a task from the conversation" and "Save to knowledge". */
 export class ChatActions {
   readonly #ctx: ModuleContext;
   readonly #chat: Chat;
@@ -44,19 +44,19 @@ export class ChatActions {
 
   async #load(userId: Id, orgId: Id, messageId: Id) {
     const message = await this.#chat.getMessage(messageId);
-    if (!message || message.deletedAt) throw notFound('Nie znaleziono wiadomości');
+    if (!message || message.deletedAt) throw notFound('Message not found');
     const access = await this.#chat.requireRead(userId, message.channelId);
-    if (access.channel.orgId !== orgId) throw notFound('Nie znaleziono wiadomości');
+    if (access.channel.orgId !== orgId) throw notFound('Message not found');
     return { message, access };
   }
 
   async createTask(input: CreateTaskFromChatInput): Promise<Task> {
     const { message, access } = await this.#load(input.userId, input.orgId, input.messageId);
     const project = await this.#ctx.identity.getProject(input.projectId);
-    if (!project || project.orgId !== input.orgId) throw badRequest('Nieznany projekt');
-    if (project.archivedAt) throw badRequest('Projekt jest zarchiwizowany');
-    if (input.assignee?.kind === 'agent' && !(await this.#chat.agentInOrg(input.assignee.id, input.orgId))) throw badRequest('Nieznany agent');
-    if (input.assignee?.kind === 'user' && !(await this.#ctx.auth.getOrgRole(input.assignee.id, input.orgId))) throw badRequest('Użytkownik nie należy do organizacji');
+    if (!project || project.orgId !== input.orgId) throw badRequest('Unknown project');
+    if (project.archivedAt) throw badRequest('The project is archived');
+    if (input.assignee?.kind === 'agent' && !(await this.#chat.agentInOrg(input.assignee.id, input.orgId))) throw badRequest('Unknown agent');
+    if (input.assignee?.kind === 'user' && !(await this.#ctx.auth.getOrgRole(input.assignee.id, input.orgId))) throw badRequest('The user is not a member of the organization');
 
     const transcript = await this.#chat.getThreadTranscript({ messageId: message.id, includeThread: input.includeThread ?? true });
     const root = transcript.messages[0] ?? message;
@@ -88,7 +88,7 @@ export class ChatActions {
         channelId: message.channelId,
         threadId: transcript.threadId ?? message.id,
         author: { kind: 'system' },
-        body: `📋 ${await this.#userName(input.userId)} utworzył(a) zadanie [#${task.number} ${escapeMd(task.title)}](/tasks/${task.id})`,
+        body: `📋 ${await this.#userName(input.userId)} created the task [#${task.number} ${escapeMd(task.title)}](/tasks/${task.id})`,
         metadata: { kind: 'task_created', taskId: task.id, projectId: project.id, actorId: input.userId },
       })
       .catch((err) => this.#ctx.log.warn({ err }, 'could not post task confirmation'));
@@ -107,18 +107,18 @@ export class ChatActions {
     let scope: KnowledgeScope;
     if (input.scope === 'project') {
       const projectId = input.projectId ?? access.channel.projectId;
-      if (!projectId) throw badRequest('Wybierz projekt');
+      if (!projectId) throw badRequest('Choose a project');
       const project = await this.#ctx.identity.getProject(projectId);
-      if (!project || project.orgId !== input.orgId) throw badRequest('Nieznany projekt');
+      if (!project || project.orgId !== input.orgId) throw badRequest('Unknown project');
       scope = { kind: 'project', orgId: input.orgId, projectId };
     } else if (input.scope === 'user') scope = { kind: 'user', orgId: input.orgId, userId: input.userId };
     else scope = { kind: 'org', orgId: input.orgId };
     const transcript = await this.#chat.getThreadTranscript({ messageId: message.id, includeThread: input.includeThread ?? true });
     const root = transcript.messages[0] ?? message;
     const title = (input.title?.trim() || suggestTitle(root.body)).slice(0, 200);
-    const where = access.channel.kind === 'public' || access.channel.kind === 'private' ? `#${access.channel.name}` : 'wiadomość prywatna';
+    const where = access.channel.kind === 'public' || access.channel.kind === 'private' ? `#${access.channel.name}` : 'direct message';
     const link = `/chat/${message.channelId}?${transcript.threadId ? `thread=${transcript.threadId}&` : ''}message=${message.id}`;
-    const body = [input.note?.trim() ? `${input.note.trim()}\n` : '', '## Rozmowa', '', transcript.markdown, '', `_Źródło: [${where}](${link})_`].filter((x, i) => i > 0 || x).join('\n');
+    const body = [input.note?.trim() ? `${input.note.trim()}\n` : '', '## Conversation', '', transcript.markdown, '', `_Source: [${where}](${link})_`].filter((x, i) => i > 0 || x).join('\n');
     const tags = [...new Set(['czat', ...(input.tags ?? []).map((t) => t.trim().toLowerCase()).filter(Boolean)])].slice(0, 20);
 
     const doc = await this.#ctx.services.knowledge.write({
@@ -136,7 +136,7 @@ export class ChatActions {
           channelId: message.channelId,
           threadId: transcript.threadId ?? message.id,
           author: { kind: 'system' },
-          body: `📚 ${await this.#userName(input.userId)} zapisał(a) rozmowę do wiedzy: [${escapeMd(doc.title)}](/knowledge/doc/${doc.id})`,
+          body: `📚 ${await this.#userName(input.userId)} saved the conversation to knowledge: [${escapeMd(doc.title)}](/knowledge/doc/${doc.id})`,
           metadata: { kind: 'knowledge_saved', docId: doc.id, actorId: input.userId },
         })
         .catch((err) => this.#ctx.log.warn({ err }, 'could not post knowledge confirmation'));
@@ -145,11 +145,11 @@ export class ChatActions {
   }
 
   async #userName(userId: Id): Promise<string> {
-    return (await this.#ctx.identity.getUser(userId))?.name ?? 'Ktoś';
+    return (await this.#ctx.identity.getUser(userId))?.name ?? 'Someone';
   }
 
   /**
-   * PLQ-459 (D36): boards for „Utwórz zadanie z rozmowy”: the boards of `projectId` (when given)
+   * PLQ-459 (D36): boards for "Create a task from the conversation": the boards of `projectId` (when given)
    * and the channel's default board (when the user can read the channel).
    */
   async taskBoards(input: { userId: Id; orgId: Id; projectId?: Id; channelId?: Id }): Promise<{ boards: { id: Id; name: string; isDefault: boolean }[]; channelBoard: ChannelBoard | null }> {
@@ -157,13 +157,13 @@ export class ChatActions {
     let boards: { id: Id; name: string; isDefault: boolean }[] = [];
     if (input.projectId) {
       const project = await this.#ctx.identity.getProject(input.projectId);
-      if (!project || project.orgId !== input.orgId) throw badRequest('Nieznany projekt');
+      if (!project || project.orgId !== input.orgId) throw badRequest('Unknown project');
       boards = (await tasks.listBoards(project.id)).map((b) => ({ id: b.id, name: b.name, isDefault: b.isDefault }));
     }
     let channelBoard: ChannelBoard | null = null;
     if (input.channelId) {
       const access = await this.#chat.requireRead(input.userId, input.channelId);
-      if (access.channel.orgId !== input.orgId) throw notFound('Nie znaleziono kanału');
+      if (access.channel.orgId !== input.orgId) throw notFound('Channel not found');
       channelBoard = await tasks.getChannelBoard(input.channelId);
     }
     return { boards, channelBoard };

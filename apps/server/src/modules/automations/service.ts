@@ -48,18 +48,18 @@ export function createAutomationsService(deps: {
   ): Promise<void> {
     if (input.projectId) {
       const project = await ctx.identity.getProject(input.projectId);
-      if (!project || project.orgId !== orgId) throw badRequest('Projekt nie należy do tej organizacji');
+      if (!project || project.orgId !== orgId) throw badRequest('The project does not belong to this organization');
     }
-    if (input.ownerId && !(await ctx.identity.getOrgRole(input.ownerId, orgId))) throw badRequest('Właściciel musi być członkiem organizacji');
+    if (input.ownerId && !(await ctx.identity.getOrgRole(input.ownerId, orgId))) throw badRequest('The owner must be a member of the organization');
     const trigger = input.trigger;
     if (trigger?.kind === 'webhook' || trigger?.kind === 'poll') {
       const available = integrations.availableApps().some((a) => a.slug === trigger.source);
-      if (!available && !KNOWN_SOURCES.has(trigger.source)) throw badRequest(`Nieznane źródło ${trigger.kind === 'poll' ? 'odpytywania' : 'webhooka'}: ${trigger.source}`);
+      if (!available && !KNOWN_SOURCES.has(trigger.source)) throw badRequest(`Unknown ${trigger.kind === 'poll' ? 'polling' : 'webhook'} source: ${trigger.source}`);
     }
     for (const action of input.actions ?? []) {
       if (action.kind === 'create_task' && /^[0-9a-f-]{36}$/i.test(action.projectId)) {
         const project = await ctx.identity.getProject(action.projectId);
-        if (!project || project.orgId !== orgId) throw badRequest('Projekt zadania nie należy do tej organizacji');
+        if (!project || project.orgId !== orgId) throw badRequest('The task project does not belong to this organization');
       }
       const channelRef = action.kind === 'post_message' ? action.channelId : action.kind === 'run_agent' ? (action.postToChannelId ?? '') : '';
       if (/^[0-9a-f-]{36}$/i.test(channelRef)) {
@@ -67,17 +67,17 @@ export function createAutomationsService(deps: {
         const chat = ctx.services.optional('chat');
         const channel = chat ? await chat.getChannel(channelRef).catch(() => null) : null;
         if (!chat || !channel || channel.orgId !== orgId || !(await chat.canWrite(effectiveOwnerId, channelRef))) {
-          throw badRequest('Właściciel automatyzacji nie może pisać na wybranym kanale');
+          throw badRequest('The automation owner cannot write in the chosen channel');
         }
       }
       if (action.kind === 'run_agent' && action.agentId) {
         const agents = ctx.services.optional('agents');
         const agent = agents ? await agents.getAgent(action.agentId).catch(() => null) : undefined;
-        if (agent === null || (agent && agent.orgId !== orgId)) throw badRequest('Wybrany agent nie istnieje w tej organizacji');
+        if (agent === null || (agent && agent.orgId !== orgId)) throw badRequest('The chosen agent does not exist in this organization');
       }
     }
     if (!input.projectId && input.trigger?.kind === 'schedule' && input.actions?.some((a) => a.kind === 'create_task' && !a.projectId)) {
-      throw badRequest('Zadanie z harmonogramu wymaga projektu — wybierz projekt automatyzacji albo akcji');
+      throw badRequest('A scheduled task needs a project; choose the project of the automation or the action');
     }
   }
 
@@ -96,9 +96,9 @@ export function createAutomationsService(deps: {
 
     async createAutomation(orgId: Id, input: AutomationInput, actingUserId: Id): Promise<AutomationDef> {
       const actingRole = await role(actingUserId, orgId);
-      if (!actingRole) throw forbidden('Nie należysz do tej organizacji');
+      if (!actingRole) throw forbidden('You are not a member of this organization');
       const ownerId = input.ownerId ?? actingUserId;
-      if (ownerId !== actingUserId && !roleAtLeast(actingRole, 'admin')) throw forbidden('Tylko administrator może ustawić innego właściciela');
+      if (ownerId !== actingUserId && !roleAtLeast(actingRole, 'admin')) throw forbidden('Only an admin can set another owner');
       const trigger = normalizeTrigger(input.trigger);
       await validateRefs(orgId, { projectId: input.projectId, trigger, actions: input.actions, ownerId }, ownerId);
       const automation = await repo.insert({
@@ -122,11 +122,11 @@ export function createAutomationsService(deps: {
 
     async update(id, patch, actingUserId) {
       const current = await repo.get(id);
-      if (!current) throw notFound('Nie znaleziono automatyzacji');
+      if (!current) throw notFound('Automation not found');
       await service.assertCanEdit(current, actingUserId);
       if (patch.ownerId && patch.ownerId !== current.ownerId && patch.ownerId !== actingUserId) {
         const r = await role(actingUserId, current.orgId);
-        if (!r || !roleAtLeast(r, 'admin')) throw forbidden('Tylko administrator może ustawić innego właściciela');
+        if (!r || !roleAtLeast(r, 'admin')) throw forbidden('Only an admin can set another owner');
       }
       const trigger = patch.trigger ? normalizeTrigger(patch.trigger) : undefined;
       const merged = {
@@ -145,7 +145,7 @@ export function createAutomationsService(deps: {
         ...(patch.actions !== undefined ? { actions: patch.actions } : {}),
         ...(trigger ? { trigger } : {}),
       });
-      if (!updated) throw notFound('Nie znaleziono automatyzacji');
+      if (!updated) throw notFound('Automation not found');
       await sync(updated);
       await ctx.audit({ orgId: updated.orgId, actor: { kind: 'user', id: actingUserId }, action: 'automations.updated', target: id, data: { fields: Object.keys(patch) } });
       await ctx.bus.emit('automation.updated', { automation: updated }, { audience: { org: updated.orgId } });
@@ -154,7 +154,7 @@ export function createAutomationsService(deps: {
 
     async remove(id, actingUserId) {
       const current = await repo.get(id);
-      if (!current) throw notFound('Nie znaleziono automatyzacji');
+      if (!current) throw notFound('Automation not found');
       if (actingUserId) await service.assertCanEdit(current, actingUserId);
       await repo.delete(id);
       scheduler.remove(id);
@@ -165,11 +165,11 @@ export function createAutomationsService(deps: {
 
     async assertCanEdit(automation, userId) {
       const r = await role(userId, automation.orgId);
-      if (!r) throw forbidden('Nie należysz do tej organizacji');
+      if (!r) throw forbidden('You are not a member of this organization');
       // not the creator: after an admin hands the automation to someone else, it runs on *their*
       // account (agents, memories) — only the current owner or an admin may change or run it
       if (automation.ownerId === userId || roleAtLeast(r, 'admin')) return;
-      throw forbidden('Tylko właściciel automatyzacji lub administrator może ją zmieniać');
+      throw forbidden('Only the automation owner or an admin can change it');
     },
 
     async getAutomation(id) {
@@ -183,11 +183,11 @@ export function createAutomationsService(deps: {
 
     async runNow(id, input) {
       const automation = await repo.get(id);
-      if (!automation) throw notFound('Nie znaleziono automatyzacji');
+      if (!automation) throw notFound('Automation not found');
       await service.assertCanEdit(automation, input.actingUserId);
       const payload: JsonObject = { ...(input.payload ?? {}), manual: true, startedBy: input.actingUserId };
       const runId = await engine.start(automation, { triggerKind: 'manual', triggerEvent: null, payload, skipDedupe: true, actingUserId: input.actingUserId });
-      if (!runId) throw badRequest('Nie udało się uruchomić automatyzacji');
+      if (!runId) throw badRequest('Could not run the automation');
       return { runId };
     },
 
@@ -214,7 +214,7 @@ export function createAutomationsService(deps: {
       if (!repo && query.repoId) {
         const r = await ctx.identity.getProjectRepo(query.repoId);
         if (r && r.orgId === orgId && (!query.projectId || r.projectId === query.projectId)) repo = r.githubRepo;
-        if (!repo) return { configured: true, repo: null, ref: query.ref ?? null, checks: [], error: 'Repozytorium projektu nie ma nazwy na GitHubie' };
+        if (!repo) return { configured: true, repo: null, ref: query.ref ?? null, checks: [], error: 'The project repository has no name on GitHub' };
       }
       if (!repo && query.projectId) repo = (await service.githubAccess(orgId, query.projectId)).repo;
       if (!repo && typeof raw.settings['defaultRepo'] === 'string' && raw.settings['defaultRepo']) repo = raw.settings['defaultRepo'];

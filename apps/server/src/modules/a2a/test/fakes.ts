@@ -11,8 +11,8 @@ export interface FakeRun {
 
 /**
  * Agents service double: agents are real rows in `agents` (A2A tables reference them), runs are
- * simulated. Prompt containing "wolno" runs until cancelled, "zepsuj" fails, anything else
- * succeeds with `Odpowiedź na: <prompt>`.
+ * simulated. Prompt containing "slowly" runs until cancelled, "breakit" fails, anything else
+ * succeeds with `Answer to: <prompt>`.
  */
 export async function createFakeAgents(t: TestApp) {
   const agents = new Map<Id, Agent>();
@@ -67,14 +67,14 @@ export async function createFakeAgents(t: TestApp) {
       const done = new Promise<AgentRunResult>((r) => (finish = r));
       setTimeout(() => {
         emit({ type: 'status', status: 'running' });
-        if (options.prompt.includes('wolno')) return; // until cancel()
-        if (options.prompt.includes('zepsuj')) {
-          emit({ type: 'error', message: 'Brak połączonego konta Claude' });
-          finish({ runId, status: 'failed', result: null, error: 'Brak połączonego konta Claude' });
+        if (options.prompt.includes('slowly')) return; // until cancel()
+        if (options.prompt.includes('breakit')) {
+          emit({ type: 'error', message: 'No connected Claude account' });
+          finish({ runId, status: 'failed', result: null, error: 'No connected Claude account' });
           return;
         }
-        emit({ type: 'message', text: 'Myślę…' });
-        const result = `Odpowiedź na: ${options.prompt}`;
+        emit({ type: 'message', text: 'Thinking…' });
+        const result = `Answer to: ${options.prompt}`;
         emit({ type: 'done', result, status: 'succeeded' });
         finish({ runId, status: 'succeeded', result, error: null });
       }, 5);

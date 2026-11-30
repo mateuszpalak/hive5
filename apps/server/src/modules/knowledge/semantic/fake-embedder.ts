@@ -4,7 +4,7 @@ import type { EmbeddingBackend } from './embedder.ts';
 /**
  * Deterministic stand-in for the real model (tests, `HIVE_EMBEDDINGS=fake` in dev): a hashed
  * bag of words over unaccented, lower-cased tokens with a tiny "meaning" layer — words listed in
- * `synonyms` share a concept, so `samochód` and `auto` end up close while sharing no letters.
+ * `synonyms` share a concept, so `car` and `auto` end up close while sharing no letters.
  */
 export interface FakeBackendOptions {
   dimensions?: number;

@@ -3,11 +3,11 @@ import type { AgentActivityRow, AgentActivityStatus, AgentActivityVerb, AgentGua
 
 /**
  * PLAN §15.1 p.13 — readable agent activity. Run events (tool calls, results, approvals, errors,
- * guard interventions) are mapped to rows „czynność · obiekt · wynik”:
+ * guard interventions) are mapped to rows "action · object · outcome":
  *
- *   Edytował  src/pay.ts          +12 −3
- *   Uruchomił testy  npm test     2 błędy
- *   Przeczytał  src/a.ts          (consecutive reads / searches are folded by the UI)
+ *   Edited  src/pay.ts            +12 −3
+ *   Ran tests  npm test           2 errors
+ *   Read  src/a.ts               (consecutive reads / searches are folded by the UI)
  *
  * A row is identified by the tool_use id (or `<runId>:<seq>`), so the live view updates it in place
  * when the result arrives. The mapping is deterministic: replaying the persisted events yields the
@@ -32,9 +32,9 @@ const camel = (key: string): string => key.replace(/_([a-z])/g, (_m, c: string) 
 /** field of a tool input — persisted events come back from the database with camelCased keys */
 const f = (rec: Rec, key: string): unknown => (key in rec ? rec[key] : rec[camel(key)]);
 
-// ---- Polish plurals --------------------------------------------------------------------------
+// ---- plurals (one / few / many) ----------------------------------------------------------------------
 
-/** 1 plik · 2 pliki · 5 plików (forms: one, few, many) */
+/** Three plural forms (one, few, many) with the Polish rule: 1 plik · 2 pliki · 5 plików. English passes the same word as few and many. */
 export function plural(count: number, one: string, few: string, many: string): string {
   const abs = Math.abs(count);
   if (abs === 1) return one;
@@ -109,9 +109,9 @@ export function testCounts(output: string): { failed: number | null; passed: num
 }
 
 const GUARD_LABELS: Record<AgentGuardKind, string> = {
-  todo_continuation: 'niedokończone TODO',
-  reply_guard: 'brak odpowiedzi w czacie',
-  compact_reinject: 'kontekst po kompaktowaniu',
+  todo_continuation: 'unfinished TODO',
+  reply_guard: 'no reply in the chat',
+  compact_reinject: 'context after compaction',
 };
 
 // ---- the tracker -------------------------------------------------------------------------------
@@ -177,7 +177,7 @@ export class ActivityTracker {
         return this.#toolResult(seq, event, at);
       case 'approval_request': {
         // the request is about the tool call waiting for it (the latest one still running): the
-        // row goes right before that tool's row, so the run reads „asked → ran”
+        // row goes right before that tool's row, so the run reads "asked → ran"
         const tool = [...this.#pending.values()].at(-1)?.row ?? null;
         const row = this.#row(seq, at, 'asked', clip(approvalObject(event.title), 160), {
           status: 'blocked',
@@ -197,7 +197,7 @@ export class ActivityTracker {
       case 'approval_auto': {
         // PLQ-428: allowed by a permission rule — a settled row right before the tool it is about
         const tool = [...this.#pending.values()].at(-1)?.row ?? null;
-        // PLQ-430: or by the run's autonomy level („Rozstrzygnięte automatycznie: poziom autonomii Auto”)
+        // PLQ-430: or by the run's autonomy level ("Decided automatically: autonomy level Auto")
         const via = event.via === 'autonomy' && event.level ? { autonomy: event.level } : event.ruleId ? { ruleId: event.ruleId } : {};
         const object = event.via === 'autonomy' && event.source ? `${event.rule} (${event.source})` : event.rule;
         const row = this.#row(seq, at, 'allowed', clip(object, 160), {
@@ -239,7 +239,7 @@ export class ActivityTracker {
             ...p.row,
             status: (event.status === 'succeeded' ? 'ok' : 'error') as AgentActivityStatus,
             finishedAt: at,
-            outcome: p.row.outcome ?? (event.status === 'succeeded' ? null : 'przerwano'),
+            outcome: p.row.outcome ?? (event.status === 'succeeded' ? null : 'stopped'),
           };
           changed.push(this.#put(row));
         }
@@ -285,12 +285,12 @@ export class ActivityTracker {
         case 'Read':
         case 'NotebookRead':
           verb = 'read';
-          object = path ? shortPath(path, this.#cwd) : 'plik';
+          object = path ? shortPath(path, this.#cwd) : 'file';
           collapsedKind = 'read';
           break;
         case 'LS':
           verb = 'read';
-          object = path ? `${shortPath(path, this.#cwd)}/` : 'katalog';
+          object = path ? `${shortPath(path, this.#cwd)}/` : 'directory';
           collapsedKind = 'read';
           break;
         case 'Glob':
@@ -303,7 +303,7 @@ export class ActivityTracker {
         case 'MultiEdit':
         case 'NotebookEdit': {
           verb = 'edited';
-          object = path ? shortPath(path, this.#cwd) : 'plik';
+          object = path ? shortPath(path, this.#cwd) : 'file';
           const edits = name === 'MultiEdit' && Array.isArray(f(input, 'edits')) ? (f(input, 'edits') as unknown[]).filter(isRec) : [input];
           let added = 0;
           let removed = 0;
@@ -319,7 +319,7 @@ export class ActivityTracker {
         case 'Write': {
           const lines = countLines(s(f(input, 'content')));
           verb = path && this.#touched.has(path) ? 'edited' : 'created';
-          object = path ? shortPath(path, this.#cwd) : 'plik';
+          object = path ? shortPath(path, this.#cwd) : 'file';
           detail = { added: lines };
           outcome = `+${lines}`;
           break;
@@ -327,7 +327,7 @@ export class ActivityTracker {
         case 'Bash': {
           const command = s(f(input, 'command'));
           verb = isTestCommand(command) ? 'tested' : 'ran';
-          object = clip(command, 140) || 'polecenie';
+          object = clip(command, 140) || 'command';
           break;
         }
         case 'WebFetch':
@@ -342,19 +342,19 @@ export class ActivityTracker {
         case 'Task':
         case 'Agent':
           verb = 'delegated';
-          object = clip(s(f(input, 'description')) || s(f(input, 'subagent_type')) || 'podagent', 100);
+          object = clip(s(f(input, 'description')) || s(f(input, 'subagent_type')) || 'subagent', 100);
           break;
         case 'TodoWrite': {
           const todos = Array.isArray(f(input, 'todos')) ? (f(input, 'todos') as unknown[]).filter(isRec) : [];
           const done = todos.filter((t) => f(t, 'status') === 'completed').length;
-          object = 'lista zadań';
-          outcome = `${done} z ${todos.length} gotowe`;
+          object = 'task list';
+          outcome = `${done} of ${todos.length} done`;
           detail = { count: todos.length, passed: done };
           break;
         }
         case 'TaskCreate':
         case 'TaskUpdate':
-          object = `lista zadań: ${clip(s(f(input, 'subject')) || s(input['taskId']) || s(f(input, 'status')), 80)}`;
+          object = `task list: ${clip(s(f(input, 'subject')) || s(input['taskId']) || s(f(input, 'status')), 80)}`;
           break;
         case 'Skill':
           object = `skill: ${clip(s(f(input, 'skill')) || s(f(input, 'command')), 80)}`;
@@ -364,53 +364,53 @@ export class ActivityTracker {
       switch (name) {
         case 'post_message':
           verb = 'replied';
-          object = 'czat zespołu';
+          object = 'team chat';
           outcome = clip(s(f(input, 'body')), 100);
           break;
         case 'search_knowledge':
           verb = 'searched';
-          object = `wiedza: ${clip(s(f(input, 'query')), 80)}`;
+          object = `knowledge: ${clip(s(f(input, 'query')), 80)}`;
           collapsedKind = 'search';
           break;
         case 'search_code':
           verb = 'searched';
-          object = `kod: ${clip(s(f(input, 'query')), 80)}`;
+          object = `code: ${clip(s(f(input, 'query')), 80)}`;
           collapsedKind = 'search';
           break;
         case 'read_code':
           verb = 'read';
-          object = `plik ${clip(s(f(input, 'path')), 80)}`;
+          object = `file ${clip(s(f(input, 'path')), 80)}`;
           collapsedKind = 'read';
           break;
         case 'read_knowledge':
           verb = 'read';
-          object = 'dokument wiedzy';
+          object = 'knowledge document';
           collapsedKind = 'read';
           break;
         case 'write_knowledge':
           verb = s(f(input, 'id')) ? 'edited' : 'created';
-          object = `wiedza: ${clip(s(f(input, 'title')), 80)}`;
+          object = `knowledge: ${clip(s(f(input, 'title')), 80)}`;
           break;
         case 'create_task':
           verb = 'created';
-          object = `zadanie: ${clip(s(f(input, 'title')), 80)}`;
+          object = `task: ${clip(s(f(input, 'title')), 80)}`;
           break;
         case 'update_task':
           verb = 'edited';
-          object = 'zadanie';
+          object = 'task';
           break;
         case 'get_task':
           verb = 'read';
-          object = 'zadanie';
+          object = 'task';
           collapsedKind = 'read';
           break;
         case 'remember':
-          object = 'pamięć';
+          object = 'memory';
           outcome = clip(s(f(input, 'content')), 80);
           break;
         case 'recall':
           verb = 'read';
-          object = 'pamięć';
+          object = 'memory';
           collapsedKind = 'read';
           break;
         case 'ask_choices':
@@ -424,20 +424,20 @@ export class ActivityTracker {
           break;
         case 'canvas_get':
           verb = 'read';
-          object = 'dokument kanału';
+          object = 'channel document';
           collapsedKind = 'read';
           break;
         case 'canvas_set':
           verb = 'edited';
-          object = 'dokument kanału';
+          object = 'channel document';
           break;
         case 'delegate_to_remote_agent':
           verb = 'delegated';
-          object = clip(s(f(input, 'agent')) || s(input['agentId']) || 'zdalny agent', 80);
+          object = clip(s(f(input, 'agent')) || s(input['agentId']) || 'remote agent', 80);
           break;
         case 'list_remote_agents':
           verb = 'read';
-          object = 'zdalni agenci';
+          object = 'remote agents';
           collapsedKind = 'read';
           break;
       }
@@ -468,11 +468,11 @@ export class ActivityTracker {
     if (ev.isError) row.collapsedKind = null;
 
     if (!server && (name === 'Glob' || name === 'Grep' || name === 'WebSearch')) {
-      if (ev.isError) row.outcome = clip(out, 160) || 'błąd';
+      if (ev.isError) row.outcome = clip(out, 160) || 'error';
       else {
         const found = /Found (\d+)/i.exec(out);
         const count = found ? Number(found[1]) : /^No (?:files|matches) found/i.test(out.trim()) ? 0 : out.split('\n').filter((l) => l.trim()).length;
-        row.outcome = countOf(count, 'wynik', 'wyniki', 'wyników');
+        row.outcome = countOf(count, 'result', 'results', 'results');
         row.detail = { ...row.detail, count };
       }
     } else if (!server && name === 'Bash') {
@@ -484,23 +484,23 @@ export class ActivityTracker {
         row.detail = { ...row.detail, exitCode, ...(failed !== null ? { failed } : {}), ...(passed !== null ? { passed } : {}) };
         if (failedN && failedN > 0) {
           row.status = 'error';
-          row.outcome = countOf(failedN, 'błąd', 'błędy', 'błędów');
-        } else if (ev.isError) row.outcome = exitCode ? `nie przeszły (kod ${exitCode})` : 'nie przeszły';
-        else row.outcome = passed !== null ? `wszystkie przeszły (${passed})` : 'przeszły';
+          row.outcome = countOf(failedN, 'error', 'errors', 'errors');
+        } else if (ev.isError) row.outcome = exitCode ? `failed (code ${exitCode})` : 'failed';
+        else row.outcome = passed !== null ? `all passed (${passed})` : 'passed';
       } else {
         row.detail = { ...row.detail, exitCode };
-        row.outcome = ev.isError ? (exitCode ? `błąd (kod ${exitCode})` : 'błąd') : exitCode ? `kod ${exitCode}` : 'OK';
+        row.outcome = ev.isError ? (exitCode ? `error (code ${exitCode})` : 'error') : exitCode ? `code ${exitCode}` : 'OK';
       }
     } else if (ev.isError) {
-      row.outcome = clip(out, 160) || 'błąd';
+      row.outcome = clip(out, 160) || 'error';
     }
     return [this.#put(row)];
   }
 }
 
 /**
- * Object of a permission row: „Uruchomienie polecenia: echo smoke” → „uruchomienie polecenia
- * „echo smoke”” (shown after „Poprosił o zgodę:”).
+ * Object of a permission row: "Run command: echo smoke" → 'run command "echo smoke"'
+ * (shown after the "asked for permission" verb).
  */
 export function approvalObject(title: string): string {
   const t = title.trim();
@@ -508,7 +508,7 @@ export function approvalObject(title: string): string {
   const m = /^([^:\n]{1,80}):\s*([\s\S]+)$/.exec(t);
   if (!m) return lc(t);
   const what = m[2]!.trim().replace(/^[„"]|[”"]$/g, '');
-  return `${lc(m[1]!.trim())} „${what}”`;
+  return `${lc(m[1]!.trim())} "${what}"`;
 }
 
 /** Rows of a whole run from its persisted events. */

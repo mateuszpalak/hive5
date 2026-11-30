@@ -14,7 +14,7 @@ const skillSchema = z.object({
   id: z
     .string()
     .trim()
-    .regex(/^[a-z0-9][a-z0-9._-]{0,62}$/, 'Identyfikator: małe litery, cyfry, kropki, myślniki'),
+    .regex(/^[a-z0-9][a-z0-9._-]{0,62}$/, 'Identifier: lowercase letters, digits, dots, hyphens'),
   name: z.string().trim().min(1).max(120),
   description: z.string().trim().max(2000).default(''),
   tags: z.array(z.string().trim().min(1).max(40)).max(20).default([]),
@@ -49,7 +49,7 @@ export interface A2AServiceImpl extends A2AService {
 export function createA2AService(ctx: ModuleContext, remote: RemoteAgents): A2AServiceImpl {
   const orgOf = async (orgId: Id) => {
     const org = await repo.orgById(ctx.db, orgId);
-    if (!org) throw notFound('Nie znaleziono organizacji');
+    if (!org) throw notFound('Organization not found');
     return org;
   };
 
@@ -70,7 +70,7 @@ export function createA2AService(ctx: ModuleContext, remote: RemoteAgents): A2AS
 
   const loadAgent = async (agentId: Id): Promise<Agent> => {
     const agent = await ctx.services.agents.getAgent(agentId);
-    if (!agent || (agent as Agent & { archivedAt?: string | null }).archivedAt) throw notFound('Nie znaleziono agenta');
+    if (!agent || (agent as Agent & { archivedAt?: string | null }).archivedAt) throw notFound('Agent not found');
     return agent;
   };
 

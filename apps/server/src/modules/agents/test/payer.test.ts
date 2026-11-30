@@ -17,7 +17,7 @@ import {
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 
-/** PLQ-414 — „shared agent, the caller pays”: who pays for a run, and no silent fallback. */
+/** PLQ-414 "shared agent, the caller pays": who pays for a run, and no silent fallback. */
 
 process.env['HIVE_TEAM_BACKGROUND'] = '0';
 
@@ -36,10 +36,11 @@ describe('payer rules (pure)', () => {
   });
 
   it('recognises a payer without account or limit', () => {
+    // Polish errors stored by older server versions still count
     expect(payerBlockReason('Wyczerpano limit użycia konta Claude — poczekaj na reset limitu.')).toBe('limit');
-    expect(payerBlockReason('Twój limit Claude jest wyczerpany (5 godzin, odnowienie 12:00).')).toBe('limit');
-    expect(payerBlockReason('Osoba uruchamiająca agenta nie ma połączonego konta Claude — połącz je w Ustawieniach → Konta AI.')).toBe('no_account');
-    expect(payerBlockReason('Nie znaleziono pliku')).toBeNull();
+    expect(payerBlockReason('Your limit for Claude is used up (5 hours, resets 12:00).')).toBe('limit');
+    expect(payerBlockReason('The person starting the agent has no connected Claude account; connect it in Settings → AI accounts.')).toBe('no_account');
+    expect(payerBlockReason('File not found')).toBeNull();
     expect(payerBlockReason(null)).toBeNull();
   });
 
@@ -79,7 +80,7 @@ const fakeChat = {
   },
   canWrite: async (userId: string, id: string) => fakeChat.canRead(userId, id),
   postMessage: async (input: { channelId: string; threadId?: string | null; conversationId?: string | null; body: string; metadata?: Record<string, unknown> }) => {
-    if (input.conversationId && !tabs.has(input.conversationId)) throw new Error('Nieznana rozmowa');
+    if (input.conversationId && !tabs.has(input.conversationId)) throw new Error('Unknown conversation');
     posted.push({ channelId: input.channelId, threadId: input.threadId ?? null, conversationId: input.conversationId ?? null, body: input.body, metadata: input.metadata ?? {} });
     return { id: crypto.randomUUID(), channelId: input.channelId, threadId: input.threadId ?? null };
   },
@@ -165,7 +166,7 @@ beforeAll(async () => {
   bartek = await t.login('bartek@payer.test', 'Bartek');
   cezary = await t.login('cezary@payer.test', 'Cezary');
   orgId = (await t.identity.listOrgs(ala.user.id))[0]!.id;
-  const res = await api<{ agent: { id: Id } }>('POST', '/api/agents', ala.token, { name: 'Wspólny', permissions: 'full' });
+  const res = await api<{ agent: { id: Id } }>('POST', '/api/agents', ala.token, { name: 'Shared', permissions: 'full' });
   agentId = res.body.agent.id;
 });
 
@@ -176,7 +177,7 @@ afterAll(async () => {
 
 const limitsAt = (usedPercent: number) => ({
   provider: 'claude',
-  windows: [{ id: 'five_hour', label: '5 godzin', usedPercent, resetsAt: new Date(Date.now() + 3_600_000).toISOString() }],
+  windows: [{ id: 'five_hour', label: '5 hours', usedPercent, resetsAt: new Date(Date.now() + 3_600_000).toISOString() }],
   fetchedAt: new Date().toISOString(),
   stale: false,
 });
@@ -218,23 +219,23 @@ describe('shared agent, the caller pays (server)', () => {
     const resetsAt = new Date(Date.now() + 3_600_000).toISOString();
     await t.services
       .get('providers')
-      .recordLimits(bartek.user.id, 'claude', { provider: 'claude', windows: [{ id: 'five_hour', label: '5 godzin', usedPercent: 100, resetsAt }], fetchedAt: new Date().toISOString(), stale: false });
+      .recordLimits(bartek.user.id, 'claude', { provider: 'claude', windows: [{ id: 'five_hour', label: '5 hours', usedPercent: 100, resetsAt }], fetchedAt: new Date().toISOString(), stale: false });
 
-    const blocked = await chatTurn(ch, bartek.user.id, 'Zrób przegląd', crypto.randomUUID());
+    const blocked = await chatTurn(ch, bartek.user.id, 'Do a review', crypto.randomUUID());
     const done = await blocked.done;
     expect(done.status).toBe('failed');
     expect(payerBlockReason(done.error)).toBe('limit');
-    expect(done.error).toContain('Zleć wykonanie');
+    expect(done.error).toContain('Hand off');
     // nothing ran — on nobody's account
     expect(fakeState().sessions).toHaveLength(0);
     const run = await runOf(blocked.runId);
     expect(run.payer).toMatchObject({ userId: bartek.user.id, rule: 'caller' });
 
     // others in the same channel are not affected: each caller pays with their own limit
-    const byCezary = await chatTurn(ch, cezary.user.id, 'hej');
+    const byCezary = await chatTurn(ch, cezary.user.id, 'hey');
     expect((await byCezary.done).status).toBe('succeeded');
 
-    // Bartek hands the failed turn to Ala („Zleć wykonanie…”), she accepts → runs on her account
+    // Bartek hands the failed turn to Ala ("Hand off…"), she accepts → runs on her account
     await api('PUT', '/api/team/settings', ala.token, { acceptsRequests: true });
     const req = await api<{ handoff: Handoff }>('POST', '/api/team/handoffs', bartek.token, { executorId: ala.user.id, source: { kind: 'run', id: blocked.runId } });
     expect(req.status).toBe(201);
@@ -252,17 +253,17 @@ describe('shared agent, the caller pays (server)', () => {
   it('a caller without a connected account gets a handoff offer, not someone else’s account', async () => {
     fakeState().connected = false;
     const ch = channel('public', [cezary.user.id]);
-    const h = await chatTurn(ch, cezary.user.id, 'hej');
+    const h = await chatTurn(ch, cezary.user.id, 'hey');
     const done = await h.done;
     expect(done.status).toBe('failed');
     expect(payerBlockReason(done.error)).toBe('no_account');
   });
 
   it('the up-front limit check also blocks a run on the payer’s own device (no fallback to the server)', async () => {
-    const reg = await api<{ device: { id: string } }>('POST', '/api/runners/devices', bartek.token, { name: 'Laptop Bartka', os: 'linux' });
+    const reg = await api<{ device: { id: string } }>('POST', '/api/runners/devices', bartek.token, { name: 'Bartek laptop', os: 'linux' });
     expect(reg.status).toBe(201);
     await t.services.get('providers').recordLimits(bartek.user.id, 'claude', limitsAt(100));
-    const h = await agents().runAgent(agentId, { prompt: 'hej', actingUserId: bartek.user.id, runnerTarget: 'my-device' });
+    const h = await agents().runAgent(agentId, { prompt: 'hey', actingUserId: bartek.user.id, runnerTarget: 'my-device' });
     const done = await h.done;
     // blocked at once — not left waiting for the device, not moved to the server
     expect(done.status).toBe('failed');
@@ -281,10 +282,10 @@ describe('handoffs from DM tabs (PLQ-414 × PLQ-407)', () => {
     const tab = crypto.randomUUID();
     tabs.add(tab);
     await t.services.get('providers').recordLimits(bartek.user.id, 'claude', limitsAt(100));
-    const blocked = await chatTurn(dm, bartek.user.id, 'Zrób przegląd', null, tab);
+    const blocked = await chatTurn(dm, bartek.user.id, 'Do a review', null, tab);
     expect(payerBlockReason((await blocked.done).error)).toBe('limit');
 
-    // the payer-blocked turn („Zleć wykonanie…” on the message) → back into the same tab
+    // the payer-blocked turn ("Hand off…" on the message) → back into the same tab
     const req = await api<{ handoff: Handoff }>('POST', '/api/team/handoffs', bartek.token, { executorId: ala.user.id, source: { kind: 'run', id: blocked.runId } });
     expect(req.status).toBe(201);
     expect(req.body.handoff.source).toMatchObject({ kind: 'chat', channelId: dm.id, conversationId: tab, link: `/chat/${dm.id}?c=${tab}` });
@@ -293,12 +294,12 @@ describe('handoffs from DM tabs (PLQ-414 × PLQ-407)', () => {
     const answer = await waitFor(async () => posted.find((p) => p.metadata['handoffId'] === req.body.handoff.id));
     expect(answer).toMatchObject({ channelId: dm.id, conversationId: tab });
 
-    // the conversation menu of a DM tab („Zleć wykonanie…”): the tab travels with the request
+    // the conversation menu of a DM tab ("Hand off…"): the tab travels with the request
     const gone = crypto.randomUUID();
     const fromMenu = await api<{ handoff: Handoff }>('POST', '/api/team/handoffs', bartek.token, {
       executorId: ala.user.id,
       agentId,
-      prompt: 'hej',
+      prompt: 'hey',
       source: { kind: 'chat', channelId: dm.id, threadId: null, conversationId: gone },
     });
     expect(fromMenu.status).toBe(201);
@@ -335,7 +336,7 @@ describe('admins and private conversations (PLQ-414)', () => {
 
     // channel runs stay readable for admins, also of a private channel she is not in
     const priv = channel('private', [bartek.user.id]);
-    const inChannel = await chatTurn(priv, bartek.user.id, 'hej');
+    const inChannel = await chatTurn(priv, bartek.user.id, 'hey');
     await inChannel.done;
     expect((await api('GET', `/api/agents/runs/${inChannel.runId}`, ala.token)).status).toBe(200);
   });
@@ -344,7 +345,7 @@ describe('admins and private conversations (PLQ-414)', () => {
     const dm = channel('dm', [bartek.user.id]);
     const inDm = await chatTurn(dm, bartek.user.id, 'activity');
     const pub = channel('public', [bartek.user.id]);
-    const inChannel = await chatTurn(pub, bartek.user.id, 'hej');
+    const inChannel = await chatTurn(pub, bartek.user.id, 'hey');
     await Promise.all([inDm.done, inChannel.done]);
     await t.bus.idle();
     type Res = { summaries: AgentRunWorkSummary[] };
@@ -364,6 +365,6 @@ describe('admins and private conversations (PLQ-414)', () => {
       const other = await api<Res>('GET', `/api/agents/runs/summaries?ids=${ids}`, token);
       expect(other.body.summaries.map((s) => s.runId)).toEqual([inChannel.runId]);
     }
-    expect((await api('GET', '/api/agents/runs/summaries?ids=nie-uuid', bartek.token)).status).toBe(400);
+    expect((await api('GET', '/api/agents/runs/summaries?ids=not-uuid', bartek.token)).status).toBe(400);
   });
 });

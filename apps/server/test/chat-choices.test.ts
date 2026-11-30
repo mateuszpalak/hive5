@@ -85,7 +85,7 @@ async function answer(token: string, card: Message, payload: unknown, expectRun 
 
 const cardIn = async (token: string, channelId: string, conversation?: string) => (await messages(token, channelId, conversation)).filter((m) => messageChoices(m.metadata)).at(-1)!;
 
-const ASK = { question: 'Którą bazę wybieramy?', options: [{ label: 'SQLite', description: 'jeden plik' }, { label: 'Postgres' }, { label: 'Bez bazy' }] };
+const ASK = { question: 'Which database do we choose?', options: [{ label: 'SQLite', description: 'one file' }, { label: 'Postgres' }, { label: 'No database' }] };
 
 beforeAll(async () => {
   t = await createTestApp({ modules: ['chat'] });
@@ -143,7 +143,7 @@ beforeAll(async () => {
         expect(out.isError).toBeFalsy();
         return fakeHandle(agentId, { runId, status: 'succeeded', result: '', error: null }, []);
       }
-      return fakeHandle(agentId, { runId, status: 'succeeded', result: 'Dzięki, zapisane.', error: null }, [{ type: 'message', text: 'Dzięki, zapisane.' }]);
+      return fakeHandle(agentId, { runId, status: 'succeeded', result: 'Thanks, saved.', error: null }, [{ type: 'message', text: 'Thanks, saved.' }]);
     },
   };
   t.services.provide('agents', agents as AgentsService);
@@ -159,12 +159,12 @@ afterAll(() => t.close());
 describe('choice cards', () => {
   it('pure helpers: answer text and the addressed agent', () => {
     const options = [
-      { key: 'A' as const, label: 'Tak' },
-      { key: 'B' as const, label: 'Nie' },
+      { key: 'A' as const, label: 'Yes' },
+      { key: 'B' as const, label: 'No' },
     ];
-    expect(choiceAnswerText({ options }, ['B'])).toBe('B. Nie');
-    expect(choiceAnswerText({ options }, ['A', 'B'])).toBe('- A. Tak\n- B. Nie');
-    expect(choiceAnswerText({ options }, [], 'Może jutro')).toBe('Może jutro');
+    expect(choiceAnswerText({ options }, ['B'])).toBe('B. No');
+    expect(choiceAnswerText({ options }, ['A', 'B'])).toBe('- A. Yes\n- B. No');
+    expect(choiceAnswerText({ options }, [], 'Maybe tomorrow')).toBe('Maybe tomorrow');
     expect(choiceAnswerAgent({ author: { kind: 'user', id: 'u' }, metadata: { choiceAnswer: { agentId: 'x' } } })).toBe('x');
     // only people answer cards
     expect(choiceAnswerAgent({ author: { kind: 'agent', id: 'a' }, metadata: { choiceAnswer: { agentId: 'x' } } })).toBeNull();
@@ -173,7 +173,7 @@ describe('choice cards', () => {
   it('DM: the card replaces an empty reply, the answer is the person’s reply and starts the next turn', async () => {
     const dm = (await api<{ channel: ChannelSummary }>('POST', '/dms', ala.token, { members: [{ kind: 'agent', id: A_ID }] })).body.channel;
     nextAsk = ASK;
-    await post(ala.token, dm.id, 'Zaplanuj nam bazę');
+    await post(ala.token, dm.id, 'Plan a database for us');
 
     const list = await messages(ala.token, dm.id);
     // the empty placeholder of the turn is gone — the card is the agent's answer
@@ -181,7 +181,7 @@ describe('choice cards', () => {
     const card = list[1]!;
     const choices = messageChoices(card.metadata)!;
     expect(choices).toMatchObject({ question: ASK.question, allowOther: true, multiple: false, agentId: A_ID, addressedTo: ala.id, expiresAt: null });
-    expect(choices.options.map((o) => `${o.key}:${o.label}`)).toEqual(['A:SQLite', 'B:Postgres', 'C:Bez bazy']);
+    expect(choices.options.map((o) => `${o.key}:${o.label}`)).toEqual(['A:SQLite', 'B:Postgres', 'C:No database']);
     // readable without the card UI (transcripts, notifications)
     expect(card.body).toContain('**B.** Postgres');
 
@@ -215,19 +215,19 @@ describe('choice cards', () => {
     const at = mentionMarkup('agent', A_ID, 'Asystent');
 
     nextAsk = { ...ASK, allowOther: false };
-    await post(ala.token, channel.id, `${at} jaka baza?`);
+    await post(ala.token, channel.id, `${at} which database?`);
     const card = await cardIn(ala.token, channel.id);
     expect(messageChoices(card.metadata)!.addressedTo).toBe(ala.id);
     expect((await answer(bob.token, card, { keys: ['A'] }, false)).status).toBe(403);
     expect((await answer(ala.token, card, { other: 'MySQL' }, false)).status).toBe(400);
 
     nextAsk = { ...ASK, answerBy: 'anyone', multiple: true };
-    await post(ala.token, channel.id, `${at} a co jeszcze?`);
+    await post(ala.token, channel.id, `${at} what else?`);
     const open = await cardIn(ala.token, channel.id);
     expect(messageChoices(open.metadata)).toMatchObject({ addressedTo: null, multiple: true });
     const res = await answer(bob.token, open, { keys: ['C', 'A'], other: 'Redis' });
     expect(res.status).toBe(201);
-    expect(res.body.reply.body).toBe('- A. SQLite\n- C. Bez bazy\n- Inna odpowiedź: Redis');
+    expect(res.body.reply.body).toBe('- A. SQLite\n- C. No database\n- Other answer: Redis');
     // the person who answered pays for the next turn, even without mentioning the agent
     expect(runs.at(-1)).toMatchObject({ agentId: A_ID, options: { actingUserId: bob.id } });
   });
@@ -236,7 +236,7 @@ describe('choice cards', () => {
     const dm = (await api<{ channel: ChannelSummary }>('POST', '/dms', bob.token, { members: [{ kind: 'agent', id: A_ID }] })).body.channel;
     const tab = (await api<{ conversation: ChatConversationSummary }>('POST', `/channels/${dm.id}/conversations`, bob.token, { title: 'Baza' })).body.conversation;
     nextAsk = ASK;
-    await post(bob.token, dm.id, 'pytanie w karcie', { conversationId: tab.id });
+    await post(bob.token, dm.id, 'question in a tab', { conversationId: tab.id });
     const card = await cardIn(bob.token, dm.id, tab.id);
     expect(card.conversationId).toBe(tab.id);
     expect(await messages(bob.token, dm.id)).toHaveLength(0);
@@ -245,10 +245,10 @@ describe('choice cards', () => {
     expect(runs.at(-1)!.options.context).toMatchObject({ conversationId: tab.id });
 
     // in a thread: the card and the answer stay in the thread
-    const root = (await api<{ message: Message }>('POST', `/channels/${dm.id}/messages`, bob.token, { body: 'wątek' })).body.message;
+    const root = (await api<{ message: Message }>('POST', `/channels/${dm.id}/messages`, bob.token, { body: 'thread' })).body.message;
     await t.bus.idle();
     nextAsk = { ...ASK, expiresInMinutes: 1 };
-    await post(bob.token, dm.id, 'w wątku', { threadId: root.id });
+    await post(bob.token, dm.id, 'in the thread', { threadId: root.id });
     const thread = (await api<{ replies: Message[] }>('GET', `/messages/${root.id}/thread`, bob.token)).body.replies;
     const threadCard = thread.find((m) => messageChoices(m.metadata))!;
     expect(threadCard.threadId).toBe(root.id);

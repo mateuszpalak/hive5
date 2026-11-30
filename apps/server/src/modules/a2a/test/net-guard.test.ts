@@ -12,11 +12,11 @@ describe('A2A outbound guard', () => {
 
   it('refuses private targets unless allowlisted', async () => {
     await expect(assertPublicUrl('http://public.test/x', { lookup })).resolves.toBeInstanceOf(URL);
-    await expect(assertPublicUrl('http://evil.test/x', { lookup })).rejects.toThrow(/sieć prywatną/);
-    await expect(assertPublicUrl('http://ts.test/x', { lookup })).rejects.toThrow(/sieć prywatną/);
-    await expect(assertPublicUrl('http://v6.test/x', { lookup })).rejects.toThrow(/sieć prywatną/);
-    await expect(assertPublicUrl('http://127.0.0.1:3560/api', { lookup })).rejects.toThrow(/sieć prywatną/);
-    await expect(assertPublicUrl('http://[::1]/', { lookup })).rejects.toThrow(/sieć prywatną/);
+    await expect(assertPublicUrl('http://evil.test/x', { lookup })).rejects.toThrow(/private or local network/);
+    await expect(assertPublicUrl('http://ts.test/x', { lookup })).rejects.toThrow(/private or local network/);
+    await expect(assertPublicUrl('http://v6.test/x', { lookup })).rejects.toThrow(/private or local network/);
+    await expect(assertPublicUrl('http://127.0.0.1:3560/api', { lookup })).rejects.toThrow(/private or local network/);
+    await expect(assertPublicUrl('http://[::1]/', { lookup })).rejects.toThrow(/private or local network/);
     await expect(assertPublicUrl('file:///etc/passwd', { lookup })).rejects.toThrow(/http/);
     await expect(assertPublicUrl('http://ts.test/x', { lookup, allowedPrivateHosts: ['ts.test'] })).resolves.toBeInstanceOf(URL);
   });
@@ -35,8 +35,8 @@ describe('A2A outbound guard', () => {
     const f = guardedFetch(base, { lookup, maxResponseBytes: 50 });
     expect(await (await f('http://public.test/a')).text()).toBe('ok');
     expect(calls).toEqual(['http://public.test/a', 'http://public.test/b']);
-    await expect(f('http://public.test/out')).rejects.toThrow(/inny host/);
-    await expect((await f('http://public.test/big')).text()).rejects.toThrow(/przekracza/);
-    await expect(f('http://evil.test/')).rejects.toThrow(/sieć prywatną/);
+    await expect(f('http://public.test/out')).rejects.toThrow(/another host/);
+    await expect((await f('http://public.test/big')).text()).rejects.toThrow(/exceeds/);
+    await expect(f('http://evil.test/')).rejects.toThrow(/private or local network/);
   });
 });

@@ -55,10 +55,10 @@ export function createWorkflowsModule(ctx: ModuleContext): WorkflowsModule {
     },
     async handoffStep(input) {
       const run = await store.getRunRow(ctx.db, input.runId);
-      if (!run) throw notFound('Nie znaleziono przebiegu');
+      if (!run) throw notFound('Run not found');
       const def = await store.getDefinition(ctx.db, run.workflowId);
       const node = def?.graph.nodes.find((n) => n.id === input.nodeId);
-      if (!node || node.kind !== 'agent') throw badRequest('Przekazać można tylko krok agenta');
+      if (!node || node.kind !== 'agent') throw badRequest('Only an agent step can be handed off');
       // engine reads `context.stepExecutors[nodeId]` when it starts the step's agent run
       const executors = { ...((run.context['stepExecutors'] as JsonObject | undefined) ?? {}) };
       executors[input.nodeId] = { executorUserId: input.executorUserId, ...(input.runnerTarget ? { runnerTarget: input.runnerTarget } : {}), ...(input.maxTurns ? { maxTurns: input.maxTurns } : {}) };
@@ -86,7 +86,7 @@ export function createWorkflowsModule(ctx: ModuleContext): WorkflowsModule {
       if (input.graph !== undefined) graph = normalizeGraph(input.graph);
       else if (input.templateId) {
         const t = getTemplate(input.templateId);
-        if (!t) throw notFound('Nie znaleziono szablonu');
+        if (!t) throw notFound('Template not found');
         graph = structuredClone(t.graph);
       } else graph = emptyGraph();
       const def = await ctx.db.begin((tx) =>
@@ -127,7 +127,7 @@ export function createWorkflowsModule(ctx: ModuleContext): WorkflowsModule {
 
     async archiveDefinition(id, userId) {
       const def = await store.setArchived(ctx.db, id, true);
-      if (!def) throw notFound('Nie znaleziono workflow');
+      if (!def) throw notFound('Workflow not found');
       await ctx.audit({ orgId: def.orgId, actor: { kind: 'user', id: userId }, action: 'workflow.archived', target: id });
       await emitDefinition(def, 'deleted');
       return def;
@@ -158,7 +158,7 @@ export function createWorkflowsModule(ctx: ModuleContext): WorkflowsModule {
         if (existing.sourceRef === ref && !existing.archivedAt) return existing;
         const def = await ctx.db.begin(async (tx) => {
           if (existing.archivedAt) await store.setArchived(tx, existing.id, false);
-          return store.updateDefinition(tx, existing.id, { graph, name, description, sourceRef: ref, note: `Aktualizacja z marketplace: ${ref}` }, item.installation.installedBy);
+          return store.updateDefinition(tx, existing.id, { graph, name, description, sourceRef: ref, note: `Update from the marketplace: ${ref}` }, item.installation.installedBy);
         });
         await emitDefinition(def, 'updated');
         return def;

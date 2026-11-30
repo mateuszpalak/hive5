@@ -34,7 +34,7 @@ describe('sidebar layouts (idea U8)', () => {
     const res = await patch(ala.token, {
       groups: [
         { id: 'proj', name: '  Projekty ', items: [A, B] },
-        { id: 'team', name: 'Zespół', items: [B, C] },
+        { id: 'team', name: 'Team', items: [B, C] },
         { id: 'proj', name: 'duplikat', items: [] },
       ],
     });
@@ -43,7 +43,7 @@ describe('sidebar layouts (idea U8)', () => {
     expect(layout.source).toBe('personal');
     expect(layout.groups).toEqual([
       { id: 'proj', name: 'Projekty', items: [A, B] },
-      { id: 'team', name: 'Zespół', items: [C] },
+      { id: 'team', name: 'Team', items: [C] },
     ]);
     await t.bus.idle();
     off();

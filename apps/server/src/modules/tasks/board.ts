@@ -11,16 +11,16 @@ export interface ColumnSpec {
 
 export const DEFAULT_COLUMNS: readonly ColumnSpec[] = [
   { key: 'backlog', name: 'Backlog', color: '#9ca3af', isDone: false },
-  { key: 'todo', name: 'Do zrobienia', color: '#2563eb', isDone: false },
-  { key: 'in_progress', name: 'W toku', color: '#f59e0b', isDone: false },
-  { key: 'in_review', name: 'W przeglądzie', color: '#8b5cf6', isDone: false },
-  { key: 'done', name: 'Gotowe', color: '#16a34a', isDone: true },
+  { key: 'todo', name: 'To do', color: '#2563eb', isDone: false },
+  { key: 'in_progress', name: 'In progress', color: '#f59e0b', isDone: false },
+  { key: 'in_review', name: 'In review', color: '#8b5cf6', isDone: false },
+  { key: 'done', name: 'Done', color: '#16a34a', isDone: true },
 ];
 
 export const COLUMN_KEY_RE = /^[a-z0-9][a-z0-9_]{0,39}$/;
 export const MAX_COLUMNS = 20;
 
-/** "W przeglądzie QA" → "w_przegladzie_qa" (stable key for a new column). */
+/** "Zażółć QA" → "zazolc_qa" (stable key for a new column). */
 export function columnKeyFromName(name: string): string {
   const k = name
     .normalize('NFKD')
@@ -38,17 +38,17 @@ export function columnKeyFromName(name: string): string {
  * Throws an Error with a Polish message when the list is invalid.
  */
 export function normalizeColumns(input: { key?: string | null; name: string; color?: string | null; isDone?: boolean }[]): ColumnSpec[] {
-  if (input.length === 0) throw new Error('Tablica musi mieć co najmniej jedną kolumnę');
-  if (input.length > MAX_COLUMNS) throw new Error(`Maksymalnie ${MAX_COLUMNS} kolumn`);
+  if (input.length === 0) throw new Error('A board must have at least one column');
+  if (input.length > MAX_COLUMNS) throw new Error(`At most ${MAX_COLUMNS} columns`);
   const used = new Set<string>();
   const out: ColumnSpec[] = [];
   for (const col of input) {
     const name = col.name.trim();
-    if (!name) throw new Error('Nazwa kolumny nie może być pusta');
+    if (!name) throw new Error('The column name cannot be empty');
     let key = col.key?.trim() || columnKeyFromName(name);
-    if (!COLUMN_KEY_RE.test(key)) throw new Error(`Niepoprawny klucz kolumny: ${key}`);
+    if (!COLUMN_KEY_RE.test(key)) throw new Error(`Invalid column key: ${key}`);
     if (used.has(key)) {
-      if (col.key) throw new Error(`Zduplikowany klucz kolumny: ${key}`);
+      if (col.key) throw new Error(`Duplicate column key: ${key}`);
       let i = 2;
       while (used.has(`${key}_${i}`)) i++;
       key = `${key}_${i}`.slice(0, 40);
@@ -92,7 +92,7 @@ export function taskKeyPrefix(projectSlug: string): string {
 export const BOARD_SLUG_RE = /^[a-z0-9][a-z0-9-]{0,62}$/;
 export const MAX_BOARDS = 50;
 
-/** „Zespół Płatności” → "zespol-platnosci" (stable board slug, unique within the project). */
+/** "Zespół Płatności" → "zespol-platnosci" (stable board slug, unique within the project). */
 export function boardSlugFromName(name: string, taken: Iterable<string> = []): string {
   const base =
     name
@@ -102,7 +102,7 @@ export function boardSlugFromName(name: string, taken: Iterable<string> = []): s
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-+|-+$/g, '')
-      .slice(0, 50) || 'tablica';
+      .slice(0, 50) || 'board';
   const used = new Set(taken);
   if (!used.has(base)) return base;
   let i = 2;

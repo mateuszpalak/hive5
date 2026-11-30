@@ -251,7 +251,7 @@ export function publicSettings(settings: JsonObject, secretKeys: readonly string
 }
 
 /**
- * Replace every secret setting value (and its URL-encoded form) in a message with „***” — poll
+ * Replace every secret setting value (and its URL-encoded form) in a message with "***"; poll
  * errors are stored and broadcast to the whole org.
  */
 export function scrubSecrets(message: string, settings: JsonObject, secretKeys: readonly string[]): string {
@@ -331,10 +331,10 @@ export class PollManager {
     return out;
   }
 
-  /** Poll one job now ("Sprawdź teraz"). */
+  /** Poll one job now ("Check now"). */
   async pollNow(id: Id): Promise<PollOutcome> {
     const row = await this.#repo.claim(id);
-    if (!row) return { ok: false, fired: 0, skipped: 0, error: 'Nie znaleziono zadania odpytywania', state: null };
+    if (!row) return { ok: false, fired: 0, skipped: 0, error: 'Polling job not found', state: null };
     return this.#pollRow(row);
   }
 
@@ -357,7 +357,7 @@ export class PollManager {
   }
 
   async #pollRow(row: PollerRow): Promise<PollOutcome> {
-    if (this.#running.has(row.id)) return { ok: false, fired: 0, skipped: 0, error: 'Odpytywanie już trwa', state: null };
+    if (this.#running.has(row.id)) return { ok: false, fired: 0, skipped: 0, error: 'Polling is already running', state: null };
     this.#running.add(row.id);
     try {
       return await this.#poll(row);
@@ -375,18 +375,18 @@ export class PollManager {
     let automation: AutomationDef | null = null;
     if (row.scope === 'automation') {
       automation = row.automationId ? await this.#automations.get(row.automationId) : null;
-      if (!automation || automation.trigger.kind !== 'poll' || !automation.enabled) return fail('Automatyzacja jest wyłączona albo nie odpytuje już integracji');
+      if (!automation || automation.trigger.kind !== 'poll' || !automation.enabled) return fail('The automation is turned off or no longer polls the integration');
     }
     const loaded = await this.#integrations.load(row.orgId, row.source);
-    if (!loaded) return fail(`Integracja „${row.source}” nie jest skonfigurowana lub jest wyłączona`);
+    if (!loaded) return fail(`Integration "${row.source}" is not configured or is turned off`);
     const found = row.scope === 'integration' ? (pollersOf(loaded.plugin)[row.poller] ? { id: row.poller, def: pollersOf(loaded.plugin)[row.poller]! } : null) : pollerFor(loaded.plugin, row.poller);
-    if (!found) return fail(`Zainstalowana wersja aplikacji „${row.source}” nie obsługuje odpytywania (${row.poller}) — zaktualizuj ją w Marketplace`);
+    if (!found) return fail(`The installed version of the app "${row.source}" does not support polling (${row.poller}); update it in the Marketplace`);
     // templates see only non-secret settings (a member must never read the org token through params)
     const params = (renderDeep(row.params ?? {}, { settings: publicSettings(loaded.ctx.settings as JsonObject, loaded.secretKeys) }) ?? {}) as Record<string, unknown>;
     const scrub = (message: string) => scrubSecrets(message, loaded.ctx.settings as JsonObject, loaded.secretKeys);
     if (found.def.paramsSchema) {
       const checked = found.def.paramsSchema.safeParse(params);
-      if (!checked.success) return fail(scrub(`Niepoprawne parametry odpytywania: ${checked.error.issues.map((i) => `${i.path.join('.') || 'params'}: ${i.message}`).join('; ')}`));
+      if (!checked.success) return fail(scrub(`Invalid polling parameters: ${checked.error.issues.map((i) => `${i.path.join('.') || 'params'}: ${i.message}`).join('; ')}`));
     }
 
     let result: { events: WebhookEvent[]; cursor: string | null };
@@ -440,7 +440,7 @@ export class PollManager {
   async stop(): Promise<void> {
     if (this.#timer) clearInterval(this.#timer);
     this.#timer = null;
-    this.#abort.abort(new Error('Serwer jest zamykany'));
+    this.#abort.abort(new Error('The server is shutting down'));
     await Promise.race([this.idle(), new Promise((r) => setTimeout(r, 3000).unref())]);
   }
 }

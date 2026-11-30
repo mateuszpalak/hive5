@@ -51,8 +51,9 @@ export function resolveRunPayer(run: { actingUserId: Id; executorUserId?: Id | n
 /** Why the payer could not pay: no connected AI account, or the limit is used up. */
 export type PayerBlockReason = 'no_account' | 'limit';
 
-const LIMIT_RE = /limit użycia|rate.?limit|usage limit|wyczerpan|hit your limit|limit reached/i;
-const NO_ACCOUNT_RE = /nie ma połączonego konta|not logged in|niezalogowan/i;
+// the Polish alternatives match errors stored by older server versions
+const LIMIT_RE = /limit użycia|rate.?limit|usage limit|used up|wyczerpan|hit your limit|limit reached/i;
+const NO_ACCOUNT_RE = /has no connected .*account|nie ma połączonego konta|not logged in|niezalogowan/i;
 
 /** Classify a run error: was it the payer's account / limit (→ offer a handoff)? */
 export function payerBlockReason(error: string | null | undefined): PayerBlockReason | null {

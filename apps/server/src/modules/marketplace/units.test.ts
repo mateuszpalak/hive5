@@ -59,7 +59,7 @@ describe('resolver', () => {
     expect(keep[0]).toMatchObject({ slug: 'a', action: 'keep', version: '1.0.0' });
     const tooNew = () => planInstall(index, new Map([['skill:a', { version: '2.0.0', explicit: true }]]), { kind: 'skill', slug: 'b' });
     expect(tooNew).toThrow(ResolveError);
-    expect(tooNew).toThrow(/starszej wersji/);
+    expect(tooNew).toThrow(/older version/);
   });
 
   it('plans an explicit root version as an update', () => {
@@ -70,7 +70,7 @@ describe('resolver', () => {
 
   it('tolerates cycles and reports missing/unavailable dependencies', () => {
     expect(planInstall(index, new Map(), { kind: 'agent', slug: 'cyc1' }).map((s) => s.slug)).toEqual(['cyc2', 'cyc1']);
-    expect(() => planInstall(index, new Map(), { kind: 'agent', slug: 'bad' })).toThrow(/missing.*wymagany przez agent „bad”/);
+    expect(() => planInstall(index, new Map(), { kind: 'agent', slug: 'bad' })).toThrow(/missing.*required by agent "bad"/);
     try {
       planInstall(index, new Map(), { kind: 'agent', slug: 'soon' });
       expect.unreachable();
@@ -124,7 +124,7 @@ describe('formats', () => {
     nodes: [
       { id: 's', type: 'start', position: { x: 0, y: 0 }, data: { label: 'Start' } },
       { id: 'a', type: 'agent', position: { x: 0, y: 1 }, data: { label: 'Plan', agentSlug: 'tech-planner', instruction: 'Zaplanuj {{task.title}}' } },
-      { id: 'g', type: 'approval', position: { x: 0, y: 2 }, data: { label: 'Akceptacja', approvers: 'project_admins', criteria: 'OK' } },
+      { id: 'g', type: 'approval', position: { x: 0, y: 2 }, data: { label: 'Approval', approvers: 'project_admins', criteria: 'OK' } },
       { id: 'e', type: 'end', position: { x: 0, y: 3 }, data: { label: 'Koniec' } },
     ],
     edges: [
@@ -160,7 +160,7 @@ describe('formats', () => {
   it('validates automations and their settings references', () => {
     const ok = {
       trigger: { kind: 'webhook', source: 'sentry', event: 'issue.created' },
-      actions: [{ kind: 'create_task', projectId: '{{settings.projectId}}', title: 'Błąd' }],
+      actions: [{ kind: 'create_task', projectId: '{{settings.projectId}}', title: 'Error' }],
       settings: [{ key: 'projectId', label: 'Projekt', type: 'project', required: true }],
     };
     expect(automationFileSchema.safeParse(ok).success).toBe(true);

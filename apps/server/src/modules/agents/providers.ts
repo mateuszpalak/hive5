@@ -11,7 +11,7 @@ export const COMING_SOON_PROVIDERS: ProviderInfo[] = [
   {
     id: 'codex',
     name: 'Codex',
-    description: 'Agenci na koncie ChatGPT/OpenAI (Codex CLI). Plugin Codex nie jest zainstalowany na tym serwerze.',
+    description: 'Agents on a ChatGPT/OpenAI account (Codex CLI). The Codex plugin is not installed on this server.',
     version: '',
     latestVersion: '',
     versions: [],
@@ -40,9 +40,9 @@ export interface ProvidersServiceImpl extends ProvidersService {
 export function providerError(err: unknown, status = 400): HttpError {
   if (err instanceof HttpError) return err;
   const e = err as { name?: string; message?: string; code?: string };
-  if (e?.name === 'LimitsUnavailableError') return new HttpError(503, 'limits_unavailable', e.message ?? 'Limity są chwilowo niedostępne');
-  if (e?.name === 'ClaudeCliMissingError' || e?.name === 'CodexCliMissingError') return new HttpError(503, 'provider_cli_missing', e.message ?? 'Brak CLI providera');
-  return new HttpError(status, providerErrorCode(e?.code), e?.message || 'Błąd providera');
+  if (e?.name === 'LimitsUnavailableError') return new HttpError(503, 'limits_unavailable', e.message ?? 'Limits are temporarily unavailable');
+  if (e?.name === 'ClaudeCliMissingError' || e?.name === 'CodexCliMissingError') return new HttpError(503, 'provider_cli_missing', e.message ?? 'The provider CLI is missing');
+  return new HttpError(status, providerErrorCode(e?.code), e?.message || 'Provider error');
 }
 
 /** A plugin's own error code (e.g. LoginError `bad_code`) becomes `provider_<code>` when the wire knows it. */
@@ -74,21 +74,21 @@ export function createProvidersService(ctx: ModuleContext): ProvidersServiceImpl
   const isKnownSoon = (id: string) => COMING_SOON_PROVIDERS.some((p) => p.id === id) && ctx.plugins.available(id).length === 0;
 
   async function plugin(provider: string): Promise<ProviderPlugin> {
-    if (!SLUG_RE.test(provider)) throw notFound('Nieznany provider');
-    if (isKnownSoon(provider)) throw new HttpError(400, 'provider_coming_soon', 'Ten provider będzie dostępny wkrótce');
+    if (!SLUG_RE.test(provider)) throw notFound('Unknown provider');
+    if (isKnownSoon(provider)) throw new HttpError(400, 'provider_coming_soon', 'This provider will be available soon');
     if (ctx.plugins.available(provider).length === 0) await ctx.plugins.scan();
     const versions = ctx.plugins.available(provider);
-    if (versions.length === 0 || versions[0]!.manifest.kind !== 'provider') throw notFound(`Provider „${provider}” nie jest zainstalowany`);
+    if (versions.length === 0 || versions[0]!.manifest.kind !== 'provider') throw notFound(`Provider "${provider}" is not installed`);
     try {
       return await ctx.plugins.getProvider(provider);
     } catch (err) {
       ctx.log.error({ err, provider }, 'loading provider plugin failed');
-      throw new HttpError(503, 'provider_unavailable', `Nie udało się załadować pluginu „${provider}”`);
+      throw new HttpError(503, 'provider_unavailable', `Could not load the plugin "${provider}"`);
     }
   }
 
   function configDir(userId: Id, provider: string): string {
-    if (!UUID_RE.test(userId) || !SLUG_RE.test(provider)) throw new Error('Niepoprawny użytkownik lub provider');
+    if (!UUID_RE.test(userId) || !SLUG_RE.test(provider)) throw new Error('Invalid user or provider');
     return join(ctx.config.dataDir, 'users', userId, provider);
   }
 
@@ -161,7 +161,7 @@ export function createProvidersService(ctx: ModuleContext): ProvidersServiceImpl
     userContext,
     configDir,
     async status(userId, provider) {
-      if (isKnownSoon(provider)) return { provider, connected: false, error: 'Wkrótce', checkedAt: new Date().toISOString() };
+      if (isKnownSoon(provider)) return { provider, connected: false, error: 'Soon', checkedAt: new Date().toISOString() };
       const p = await plugin(provider);
       try {
         return await p.status(userContext(userId, provider));
@@ -242,12 +242,12 @@ export function createProvidersService(ctx: ModuleContext): ProvidersServiceImpl
         .map((v) => v.version)
         .sort(semver.rcompare);
       const latest = versions[0];
-      if (!latest) throw notFound(`Provider „${provider}” nie jest zainstalowany`);
+      if (!latest) throw notFound(`Provider "${provider}" is not installed`);
       try {
         await ctx.plugins.activate(provider, latest);
       } catch (err) {
         ctx.log.error({ err, provider, latest }, 'activating provider version failed');
-        throw new HttpError(500, 'provider_update_failed', `Nie udało się aktywować wersji ${latest}`);
+        throw new HttpError(500, 'provider_update_failed', `Could not activate version ${latest}`);
       }
       // keep the marketplace installation record in sync when that module is present
       const marketplace = ctx.services.optional('marketplace');

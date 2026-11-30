@@ -78,7 +78,7 @@ beforeAll(async () => {
   await post(ala.token, secret, 'zetka tajny raport https://tajne.example.com');
   await post(ala.token, dm, 'zetka prywatna wiadomość do Boba');
 
-  // a task confirmation in the thread of a message (what „Utwórz zadanie” posts)
+  // a task confirmation in the thread of a message (what "Create a task" posts)
   const tasky = await post(ala.token, general, 'zetka trzeba to naprawić');
   await t.db`
     INSERT INTO chat_messages (org_id, channel_id, thread_id, author_kind, body, metadata)

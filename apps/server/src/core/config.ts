@@ -67,22 +67,22 @@ const envSchema = z.object({
    */
   HIVE_DESKTOP_UPDATE_MANIFEST_URL: z.string().default(''),
   /**
-   * PLQ-436: manifest of the preview channel („Kanał aktualizacji: podgląd”); empty = `latest-preview.json`
+   * PLQ-436: manifest of the preview channel ("Update channel: preview"); empty = `latest-preview.json`
    * next to HIVE_DESKTOP_UPDATE_MANIFEST_URL (and <HIVE_DATA_DIR>/desktop/latest-preview.json).
    */
   HIVE_DESKTOP_UPDATE_PREVIEW_MANIFEST_URL: z.string().default(''),
-  /** PLQ-466: where people get help (http/https), shown on the „Support” page; empty = no link */
+  /** PLQ-466: where people get help (http/https), shown on the "Support" page; empty = no link */
   HIVE_SUPPORT_URL: z
     .string()
     .trim()
     .default('')
-    .refine((v) => v === '' || (/^https?:\/\//i.test(v) && URL.canParse(v) && v.length <= 500), 'oczekiwano adresu http(s)://'),
-  /** PLQ-466: support e-mail shown on the „Support” page; empty = no e-mail */
+    .refine((v) => v === '' || (/^https?:\/\//i.test(v) && URL.canParse(v) && v.length <= 500), 'expected an http(s):// address'),
+  /** PLQ-466: support e-mail shown on the "Support" page; empty = no e-mail */
   HIVE_SUPPORT_EMAIL: z
     .string()
     .trim()
     .default('')
-    .refine((v) => v === '' || z.email().max(254).safeParse(v).success, 'oczekiwano adresu e-mail'),
+    .refine((v) => v === '' || z.email().max(254).safeParse(v).success, 'expected an e-mail address'),
 });
 
 /** Variables that may come from HIVE_SECRETS_FILE (and are removed from process.env after loading). */
@@ -149,7 +149,7 @@ export function withSecretsFile(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
     parsed = parseEnv(readFileSync(path, 'utf8')) as Record<string, string>;
   } catch (err) {
     // eslint-disable-next-line preserve-caught-error -- the cause may quote the secrets file; the message keeps only its reason
-    throw new Error(`Nie można odczytać HIVE_SECRETS_FILE (${path}): ${err instanceof Error ? err.message : String(err)}`);
+    throw new Error(`Cannot read HIVE_SECRETS_FILE (${path}): ${err instanceof Error ? err.message : String(err)}`);
   }
   const out: NodeJS.ProcessEnv = { ...env };
   for (const key of SECRET_ENV_KEYS) {
@@ -170,11 +170,11 @@ export function resolveDatabaseUrl(e: { NODE_ENV: string; DATABASE_URL: string; 
   const prod = e.NODE_ENV === 'production';
   let url = e.DATABASE_URL.trim();
   if (!url && e.HIVE_DATABASE_HOST.trim()) {
-    if (!e.POSTGRES_PASSWORD) throw new Error('POSTGRES_PASSWORD jest wymagany (HIVE_DATABASE_HOST bez hasła) — uruchom docker/rotate-postgres-password.sh');
+    if (!e.POSTGRES_PASSWORD) throw new Error('POSTGRES_PASSWORD is required (HIVE_DATABASE_HOST without a password); run docker/rotate-postgres-password.sh');
     url = `postgres://${encodeURIComponent(e.POSTGRES_USER)}:${encodeURIComponent(e.POSTGRES_PASSWORD)}@${e.HIVE_DATABASE_HOST.trim()}/${encodeURIComponent(e.POSTGRES_DB)}`;
   }
   if (!url) {
-    if (prod) throw new Error('DATABASE_URL (albo HIVE_DATABASE_HOST + POSTGRES_PASSWORD) jest wymagany w produkcji');
+    if (prod) throw new Error('DATABASE_URL (or HIVE_DATABASE_HOST + POSTGRES_PASSWORD) is required in production');
     return DEV_DATABASE_URL;
   }
   if (prod) {
@@ -182,10 +182,10 @@ export function resolveDatabaseUrl(e: { NODE_ENV: string; DATABASE_URL: string; 
     try {
       password = decodeURIComponent(new URL(url).password);
     } catch {
-      throw new Error('DATABASE_URL jest niepoprawny');
+      throw new Error('DATABASE_URL is invalid');
     }
     if (!password || password === 'hive' || password.length < 16) {
-      throw new Error('Hasło bazy danych jest domyślne albo za krótkie — w produkcji uruchom docker/rotate-postgres-password.sh');
+      throw new Error('The database password is the default one or too short; in production run docker/rotate-postgres-password.sh');
     }
   }
   return url;
@@ -204,16 +204,16 @@ export function loadConfig(rawEnv: NodeJS.ProcessEnv = process.env): HiveConfig 
   const parsed = envSchema.safeParse(env);
   if (!parsed.success) {
     const issues = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
-    throw new Error(`Niepoprawna konfiguracja (.env): ${issues}`);
+    throw new Error(`Invalid configuration (.env): ${issues}`);
   }
   const e = parsed.data;
   let sessionSecret = e.SESSION_SECRET;
   if (!sessionSecret) {
-    if (e.NODE_ENV === 'production') throw new Error('SESSION_SECRET jest wymagany w produkcji');
+    if (e.NODE_ENV === 'production') throw new Error('SESSION_SECRET is required in production');
     sessionSecret = 'dev-insecure-session-secret-change-me';
   }
   if (e.NODE_ENV === 'production' && sessionSecret.length < 32) {
-    throw new Error('SESSION_SECRET musi mieć co najmniej 32 znaki');
+    throw new Error('SESSION_SECRET must have at least 32 characters');
   }
   const baseUrl = e.HIVE_BASE_URL.replace(/\/+$/, '');
   return {

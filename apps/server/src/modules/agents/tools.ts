@@ -50,8 +50,8 @@ export interface HiveToolsContext {
   listOpenQuestions?(person: string | null): Promise<{ person: { id: Id; name: string } | null; questions: OpenQuestion[] }>;
 }
 
-const NO_AGENT_MEMORY = 'Ten przebieg nie ma dostępu do pamięci agenta ani jego prywatnej wiedzy — uruchomił go webhook, zdarzenie albo inna osoba niż właściciel agenta.';
-const NO_PERSONAL_MEMORY = 'Ten przebieg nie ma dostępu do osobistej pamięci ani prywatnej wiedzy osoby, na której koncie działa — uruchomił go webhook, zdarzenie albo ktoś inny.';
+const NO_AGENT_MEMORY = 'This run has no access to the agent memory or its private knowledge; it was started by a webhook, an event or someone other than the agent owner.';
+const NO_PERSONAL_MEMORY = 'This run has no access to the personal memory or private knowledge of the person whose account it runs on; it was started by a webhook, an event or someone else.';
 
 /** knowledge implementations may expose an access-checked read (duck-typed) */
 type KnowledgeWithRead = KnowledgeService & { readDoc?: (i: { docId: Id; viewer: Actor; actingUserId?: Id }) => Promise<KnowledgeDoc | null> };
@@ -65,7 +65,7 @@ const ok = (value: unknown): ToolResult => ({ content: JSON.parse(JSON.stringify
 const fail = (message: string): ToolResult => ({ content: message, isError: true });
 
 function unavailable(name: string): ToolResult {
-  return fail(`Moduł „${name}” nie jest dostępny na tym serwerze Hive5.`);
+  return fail(`The module "${name}" is not available on this Hive5 server.`);
 }
 
 function docSummary(doc: KnowledgeDoc) {
@@ -99,7 +99,7 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
         return { kind: 'org', orgId: c.orgId };
       case 'project': {
         const pid = projectId ?? defaultProjectId;
-        return pid ? { kind: 'project', orgId: c.orgId, projectId: pid } : 'Brak projektu — podaj projectId albo wybierz zakres org.';
+        return pid ? { kind: 'project', orgId: c.orgId, projectId: pid } : 'No project; give projectId or choose the org scope.';
       }
       case 'user':
         return { kind: 'user', orgId: c.orgId, userId: c.actingUserId };
@@ -112,15 +112,15 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
     defineTool({
       name: 'search_knowledge',
       description:
-        'Szukaj w bazie wiedzy organizacji (notatki, PRD, ADR, kryteria akceptacji, zasady). Domyślnie wyszukiwanie hybrydowe: słowa kluczowe + znaczenie (gdy organizacja ma włączone wyszukiwanie semantyczne). Zwraca tytuły, fragmenty, id dokumentów i trafność.',
+        'Search the organization knowledge base (notes, PRDs, ADRs, acceptance criteria, rules). Hybrid search by default: keywords + meaning (when the organization has semantic search turned on). Returns titles, snippets, document ids and relevance.',
       readOnly: true,
       inputSchema: z.object({
-        query: z.string().min(1).describe('zapytanie — słowa kluczowe albo opis tego, czego szukasz, własnymi słowami'),
-        mode: z.enum(['hybrid', 'fulltext', 'semantic']).optional().describe('tryb: hybrid (domyślny), fulltext = tylko słowa kluczowe, semantic = tylko znaczenie'),
+        query: z.string().min(1).describe('the query: keywords or a description of what you look for, in your own words'),
+        mode: z.enum(['hybrid', 'fulltext', 'semantic']).optional().describe('mode: hybrid (default), fulltext = keywords only, semantic = meaning only'),
         scopes: z
           .array(z.enum(['org', 'project', 'user', 'agent']))
           .optional()
-          .describe('zakresy wiedzy (domyślnie wszystkie dostępne)'),
+          .describe('knowledge scopes (by default all available ones)'),
         projectId: z.string().uuid().optional(),
         types: z.array(z.enum(KNOWLEDGE_TYPES)).optional(),
         limit: z.number().int().min(1).max(20).default(8),
@@ -156,33 +156,29 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
     }),
     defineTool({
       name: 'read_knowledge',
-      description: 'Przeczytaj pełną treść dokumentu wiedzy po id (z search_knowledge).',
+      description: 'Read the full content of a knowledge document by id (from search_knowledge).',
       readOnly: true,
       inputSchema: z.object({ id: z.string().uuid() }),
       handler: async ({ id }) => {
         const k = c.services.optional('knowledge') as KnowledgeWithRead | undefined;
         if (!k) return unavailable('knowledge');
         const doc = k.readDoc ? await k.readDoc({ docId: id, viewer: agentActor, actingUserId: c.actingUserId }) : await k.get(id);
-        if (!doc || !canAgentRead(doc, c.orgId, c.agent.id, c.actingUserId)) return fail('Nie znaleziono dokumentu albo brak dostępu.');
-        if (!docAllowed(doc)) return fail(scopeRefusal(doc.scope.kind as 'org') ?? 'Brak dostępu.');
+        if (!doc || !canAgentRead(doc, c.orgId, c.agent.id, c.actingUserId)) return fail('Document not found or no access.');
+        if (!docAllowed(doc)) return fail(scopeRefusal(doc.scope.kind as 'org') ?? 'No access.');
         return ok({ ...docSummary(doc), body: doc.body, links: doc.links });
       },
     }),
     defineTool({
       name: 'search_code',
       description:
-        'Szukaj w kodzie repozytoriów projektu (tylko repozytoria z włączonym indeksowaniem kodu w Wiedza → Kod; projekt może mieć kilka repozytoriów). Dopasowuje identyfikatory (także części camelCase/snake_case), ścieżki i komentarze; tryb hybrydowy dodaje dopasowanie znaczenia. Zwraca ścieżkę, zakres linii, symbol i fragment; więcej linii daje read_code.',
+        'Search the code of the project repositories (only repositories with code indexing turned on in Knowledge → Code; a project can have several repositories). Matches identifiers (also camelCase/snake_case parts), paths and comments; the hybrid mode adds meaning matching. Returns the path, line range, symbol and snippet; read_code gives more lines.',
       readOnly: true,
       inputSchema: z.object({
-        query: z.string().min(1).describe('identyfikator, fraza albo pytanie o kod'),
-        projectId: z.string().uuid().optional().describe('domyślnie projekt bieżącego zadania/agenta'),
-        repo: z
-          .string()
-          .max(200)
-          .optional()
-          .describe('tylko to repozytorium projektu: slug z mapy repozytoriów, owner/nazwa z GitHuba albo id; domyślnie wszystkie zaindeksowane repozytoria projektu'),
+        query: z.string().min(1).describe('an identifier, a phrase or a question about the code'),
+        projectId: z.string().uuid().optional().describe('by default the project of the current task/agent'),
+        repo: z.string().max(200).optional().describe('only this project repository: slug from the repository map, owner/name from GitHub or id; by default all indexed repositories of the project'),
         language: z.string().max(40).optional().describe('np. ts, tsx, python, go, rust, markdown, sql'),
-        path: z.string().max(300).optional().describe('tylko pliki pod tą ścieżką, np. "apps/server/"'),
+        path: z.string().max(300).optional().describe('only files under this path, e.g. "apps/server/"'),
         mode: z.enum(['hybrid', 'fulltext', 'semantic']).optional(),
         limit: z.number().int().min(1).max(20).default(8),
       }),
@@ -206,7 +202,7 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
             ...(input.mode ? { mode: input.mode } : {}),
           });
         } catch (err) {
-          return fail(err instanceof Error ? err.message : 'Nie udało się przeszukać kodu.');
+          return fail(err instanceof Error ? err.message : 'Could not search the code.');
         }
         return ok({
           results: res.hits.map((h) => ({
@@ -220,18 +216,18 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
             ...(typeof h.score === 'number' ? { score: Math.round(h.score * 1000) / 1000 } : {}),
             ...(h.url ? { url: h.url } : {}),
           })),
-          ...(res.hits.length === 0 ? { note: 'Brak wyników — kod tego projektu może nie być zaindeksowany (Wiedza → Kod).' } : {}),
+          ...(res.hits.length === 0 ? { note: 'No results; the code of this project may not be indexed (Knowledge → Code).' } : {}),
         });
       },
     }),
     defineTool({
       name: 'read_code',
       description:
-        'Przeczytaj linie zaindeksowanego pliku z repozytorium projektu (stan z zaindeksowanego commita; maks. 400 linii). projectId, repo i path weź z search_code. Bez repo najpierw szukane jest w głównym repozytorium projektu.',
+        'Read lines of an indexed file from a project repository (the state of the indexed commit; max 400 lines). Take projectId, repo and path from search_code. Without repo the main project repository is searched first.',
       readOnly: true,
       inputSchema: z.object({
-        projectId: z.string().uuid().optional().describe('domyślnie projekt bieżącego zadania/agenta'),
-        repo: z.string().max(200).optional().describe('slug repozytorium z search_code, owner/nazwa z GitHuba albo id'),
+        projectId: z.string().uuid().optional().describe('by default the project of the current task/agent'),
+        repo: z.string().max(200).optional().describe('repository slug from search_code, owner/name from GitHub or id'),
         path: z.string().min(1).max(1000),
         startLine: z.number().int().min(1).optional(),
         endLine: z.number().int().min(1).optional(),
@@ -240,7 +236,7 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
         const knowledge = c.services.optional('knowledge');
         if (!knowledge?.readCode) return unavailable('knowledge');
         const projectId = input.projectId ?? (input.repo && UUID_REF.test(input.repo) ? undefined : defaultProjectId);
-        if (!projectId && !input.repo) return fail('Podaj projectId albo repo pliku (z search_code).');
+        if (!projectId && !input.repo) return fail('Give projectId or the file repo (from search_code).');
         let file;
         try {
           file = await knowledge.readCode({
@@ -254,19 +250,19 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
             ...(input.endLine ? { endLine: input.endLine } : {}),
           });
         } catch (err) {
-          return fail(err instanceof Error ? err.message : 'Nie udało się przeczytać pliku.');
+          return fail(err instanceof Error ? err.message : 'Could not read the file.');
         }
-        if (!file) return fail('Pliku nie ma w indeksie kodu tego projektu.');
+        if (!file) return fail('The file is not in the code index of this project.');
         return ok(file);
       },
     }),
     defineTool({
       name: 'write_knowledge',
-      description: 'Zapisz lub zaktualizuj dokument w bazie wiedzy (podaj id, aby zaktualizować). Używaj do decyzji, wymagań, ustaleń i artefaktów pracy.',
+      description: 'Save or update a document in the knowledge base (give id to update). Use it for decisions, requirements, agreements and work artifacts.',
       inputSchema: z.object({
         id: z.string().uuid().optional(),
         title: z.string().min(1).max(300),
-        body: z.string().min(1).max(200_000).describe('treść w markdown'),
+        body: z.string().min(1).max(200_000).describe('content in markdown'),
         type: z.enum(KNOWLEDGE_TYPES).default('note'),
         scope: z.enum(['org', 'project', 'user', 'agent']).default('project'),
         projectId: z.string().uuid().optional(),
@@ -299,7 +295,7 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
     defineTool({
       name: 'remember',
       description:
-        'Zapamiętaj trwały fakt: o użytkowniku, w imieniu którego działasz (about=user, np. preferencje), albo własny wniosek na przyszłość (about=agent — wspólna pamięć agenta, widoczna dla całego zespołu, który z Tobą rozmawia; nie zapisuj tam prywatnych spraw z rozmowy prywatnej).',
+        'Remember a lasting fact: about the user you act for (about=user, e.g. preferences), or your own conclusion for the future (about=agent: the shared agent memory, visible to the whole team that talks to you; do not save private matters from a private conversation there).',
       // internal memory only — no external side effects, so it never needs an approval
       readOnly: true,
       inputSchema: z.object({
@@ -319,7 +315,7 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
     }),
     defineTool({
       name: 'recall',
-      description: 'Przypomnij sobie zapamiętane fakty o użytkowniku i/lub własne wnioski (opcjonalnie filtrowane zapytaniem).',
+      description: 'Recall remembered facts about the user and/or your own conclusions (optionally filtered by a query).',
       readOnly: true,
       inputSchema: z.object({
         query: z.string().max(500).optional(),
@@ -347,34 +343,34 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
     }),
     defineTool({
       name: 'get_task',
-      description: 'Pobierz zadanie z tablicy (tytuł, opis, status, przypisanie, kontekst).',
+      description: 'Get a task from the board (title, description, status, assignee, context).',
       readOnly: true,
       inputSchema: z.object({ taskId: z.string().uuid() }),
       handler: async ({ taskId }) => {
         const tasks = c.services.optional('tasks');
         if (!tasks) return unavailable('tasks');
         const task = await tasks.getTask(taskId);
-        if (!task || task.orgId !== c.orgId) return fail('Nie znaleziono zadania.');
+        if (!task || task.orgId !== c.orgId) return fail('Task not found.');
         return ok({ task });
       },
     }),
     defineTool({
       name: 'create_task',
-      description: 'Utwórz zadanie na tablicy kanban projektu.',
+      description: 'Create a task on the project kanban board.',
       inputSchema: z.object({
         title: z.string().min(1).max(300),
         description: z.string().max(50_000).default(''),
-        projectId: z.string().uuid().optional().describe('domyślnie projekt bieżącego zlecenia'),
+        projectId: z.string().uuid().optional().describe('by default the project of the current request'),
         status: z.string().max(40).optional(),
         priority: z.enum(PRIORITIES).default('none'),
         labels: z.array(z.string().max(40)).max(20).default([]),
-        assignToMe: z.boolean().default(false).describe('przypisz zadanie do siebie (agenta)'),
+        assignToMe: z.boolean().default(false).describe('assign the task to yourself (the agent)'),
       }),
       handler: async (input) => {
         const tasks = c.services.optional('tasks');
         if (!tasks) return unavailable('tasks');
         const projectId = input.projectId ?? defaultProjectId;
-        if (!projectId) return fail('Brak projektu — podaj projectId.');
+        if (!projectId) return fail('No project; give projectId.');
         const task = await tasks.createTask(
           {
             orgId: c.orgId,
@@ -396,23 +392,23 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
     }),
     defineTool({
       name: 'update_task',
-      description: 'Zaktualizuj zadanie: status (np. in_progress, in_review, done), tytuł, opis, priorytet, etykiety albo przypisanie.',
+      description: 'Update a task: status (e.g. in_progress, in_review, done), title, description, priority, labels or assignee.',
       inputSchema: z.object({
-        taskId: z.string().uuid().optional().describe('domyślnie zadanie bieżącego zlecenia'),
+        taskId: z.string().uuid().optional().describe('by default the task of the current request'),
         title: z.string().min(1).max(300).optional(),
         description: z.string().max(50_000).optional(),
         status: z.string().max(40).optional(),
         priority: z.enum(PRIORITIES).optional(),
         labels: z.array(z.string().max(40)).max(20).optional(),
-        assignee: z.enum(['me', 'acting_user', 'nobody']).optional().describe('me = ten agent, acting_user = osoba, w imieniu której działasz'),
+        assignee: z.enum(['me', 'acting_user', 'nobody']).optional().describe('me = this agent, acting_user = the person you act for'),
       }),
       handler: async (input) => {
         const tasks = c.services.optional('tasks');
         if (!tasks) return unavailable('tasks');
         const taskId = input.taskId ?? c.context.taskId;
-        if (!taskId) return fail('Podaj taskId.');
+        if (!taskId) return fail('Give taskId.');
         const existing = await tasks.getTask(taskId);
-        if (!existing || existing.orgId !== c.orgId) return fail('Nie znaleziono zadania.');
+        if (!existing || existing.orgId !== c.orgId) return fail('Task not found.');
         const patch: UpdateTaskInput = {};
         if (input.title !== undefined) patch.title = input.title;
         if (input.description !== undefined) patch.description = input.description;
@@ -420,29 +416,29 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
         if (input.priority !== undefined) patch.priority = input.priority;
         if (input.labels !== undefined) patch.labels = input.labels;
         if (input.assignee) patch.assignee = input.assignee === 'me' ? agentActor : input.assignee === 'acting_user' ? { kind: 'user', id: c.actingUserId } : null;
-        if (Object.keys(patch).length === 0) return fail('Nic do zmiany.');
+        if (Object.keys(patch).length === 0) return fail('Nothing to change.');
         const task = await tasks.updateTask(taskId, patch, agentActor);
         return ok({ task: { id: task.id, number: task.number, title: task.title, status: task.status, priority: task.priority } });
       },
     }),
     defineTool({
       name: 'post_message',
-      description: 'Wyślij wiadomość na czacie zespołu (domyślnie do rozmowy, z której pochodzi zlecenie). Markdown, @wzmianki.',
+      description: 'Send a message in the team chat (by default to the conversation the request comes from). Markdown, @mentions.',
       inputSchema: z.object({
         body: z.string().min(1).max(40_000),
         channelId: z.string().uuid().optional(),
-        threadId: z.string().uuid().optional().describe('id wiadomości-korzenia wątku'),
+        threadId: z.string().uuid().optional().describe('id of the thread root message'),
       }),
       handler: async (input) => {
         const chat = c.services.optional('chat');
         if (!chat) return unavailable('chat');
         const channelId = input.channelId ?? c.context.channelId;
-        if (!channelId) return fail('Brak kanału — podaj channelId.');
+        if (!channelId) return fail('No channel; give channelId.');
         // PLAN §15.1 p.3b: without the owner's authority only this conversation and public channels
         if (!caps.postAnywhere && channelId !== c.context.channelId) {
           const channel = await chat.getChannel(channelId).catch(() => null);
           if (!channel || channel.kind !== 'public' || channel.orgId !== c.orgId) {
-            return fail('Ten przebieg może pisać tylko w rozmowie, z której pochodzi zlecenie, i na kanałach publicznych — uruchomił go webhook, zdarzenie albo ktoś inny niż właściciel.');
+            return fail('This run can write only in the conversation the request comes from and in public channels; it was started by a webhook, an event or someone other than the owner.');
           }
         }
         const threadId = input.threadId ?? (input.channelId ? undefined : c.context.threadId);
@@ -464,28 +460,28 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
     }),
     defineTool({
       name: 'request_approval',
-      description: 'Poproś człowieka (osobę, w imieniu której działasz) o akceptację, decyzję lub informację i poczekaj na odpowiedź. Używaj przed ryzykownymi krokami albo gdy potrzebujesz decyzji.',
+      description: 'Ask a person (the person you act for) for approval, a decision or information and wait for the answer. Use it before risky steps or when you need a decision.',
       // asking is not a side effect; it must never itself require an approval
       readOnly: true,
       inputSchema: z.object({
-        title: z.string().min(1).max(300).describe('krótkie pytanie / co ma zostać zatwierdzone'),
-        detail: z.string().max(20_000).default('').describe('szczegóły, plan, kryteria (markdown)'),
+        title: z.string().min(1).max(300).describe('a short question / what should be approved'),
+        detail: z.string().max(20_000).default('').describe('details, plan, criteria (markdown)'),
       }),
       handler: async (input) => {
         const outcome = await c.requestApproval({ title: input.title, detail: input.detail });
-        if (outcome.status === 'cancelled') return fail('Prośba o akceptację została anulowana.');
+        if (outcome.status === 'cancelled') return fail('The approval request was cancelled.');
         return ok({ decision: outcome.approved ? 'approved' : 'rejected', comment: outcome.comment ?? '' });
       },
     }),
     defineTool({
       name: 'propose_instructions_change',
       description:
-        'Zaproponuj zmianę własnych instrukcji (np. po korekcie od człowieka albo gdy widzisz regułę, której brakuje). Podaj PEŁNY nowy tekst instrukcji i krótkie uzasadnienie. Nic się nie zmienia od razu: właściciel agenta zobaczy różnice i zaakceptuje, poprawi albo odrzuci propozycję. Nowa propozycja zastępuje wcześniejszą, jeszcze nierozstrzygniętą.',
+        'Propose a change to your own instructions (e.g. after a correction from a person or when you see a missing rule). Give the FULL new text of the instructions and a short rationale. Nothing changes right away: the agent owner sees the differences and accepts, edits or rejects the proposal. A new proposal replaces an earlier one that is not decided yet.',
       // only a proposal — a person decides; never needs a tool approval itself
       readOnly: true,
       inputSchema: z.object({
-        instructions: z.string().min(1).max(50_000).describe('pełny nowy tekst instrukcji (markdown) — zachowaj to, co ma zostać bez zmian'),
-        rationale: z.string().min(1).max(4000).describe('dlaczego ta zmiana: co poszło nie tak albo czego brakuje (1–3 zdania)'),
+        instructions: z.string().min(1).max(50_000).describe('the full new text of the instructions (markdown); keep what should stay unchanged'),
+        rationale: z.string().min(1).max(4000).describe('why this change: what went wrong or what is missing (1-3 sentences)'),
       }),
       handler: async (input) => {
         const agents = c.services.optional('agents');
@@ -495,7 +491,7 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
           return ok({
             proposalId: r.proposalId,
             status: 'pending',
-            note: `Propozycja czeka na decyzję ${r.ownerName ? `właściciela (${r.ownerName})` : 'właściciela agenta'}. Do tego czasu obowiązują dotychczasowe instrukcje.`,
+            note: `The proposal is waiting for the decision of ${r.ownerName ? `the owner (${r.ownerName})` : 'the agent owner'}. Until then the current instructions apply.`,
           });
         } catch (err) {
           return fail(err instanceof Error ? err.message : String(err));
@@ -505,26 +501,26 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
     defineTool({
       name: 'ask_choices',
       description:
-        'Zadaj osobie w tej rozmowie pytanie z gotowymi odpowiedziami (karta wyboru A–F, maks. 6 opcji, opcjonalnie „Inna odpowiedź…”). Używaj, gdy potrzebujesz decyzji spośród kilku jasnych wariantów — zamiast numerowanej listy w tekście. Po wywołaniu zakończ turę i nie powtarzaj opcji w odpowiedzi: wybór przyjdzie jako zwykła wiadomość tej osoby i uruchomi Cię ponownie.',
+        'Ask the person in this conversation a question with ready answers (a choice card A-F, max 6 options, optionally "Other answer…"). Use it when you need a decision between a few clear options, instead of a numbered list in the text. After the call end the turn and do not repeat the options in the reply: the choice comes as an ordinary message from that person and starts you again.',
       // asking is not a side effect; it must never itself require an approval
       readOnly: true,
       inputSchema: z.object({
-        question: z.string().min(1).max(500).describe('pytanie, krótko'),
+        question: z.string().min(1).max(500).describe('the question, briefly'),
         options: z
-          .array(z.object({ label: z.string().min(1).max(120).describe('krótka etykieta'), description: z.string().max(300).optional().describe('jedno zdanie wyjaśnienia') }))
+          .array(z.object({ label: z.string().min(1).max(120).describe('a short label'), description: z.string().max(300).optional().describe('one sentence of explanation') }))
           .min(2)
           .max(MAX_CHOICE_OPTIONS)
-          .describe('2–6 opcji; dostaną litery A–F w tej kolejności'),
-        allowOther: z.boolean().default(true).describe('pozwól odpowiedzieć własnymi słowami'),
-        multiple: z.boolean().default(false).describe('można wybrać kilka opcji'),
-        answerBy: z.enum(['requester', 'anyone']).default('requester').describe('requester: odpowiada osoba, dla której pracujesz; anyone: każdy, kto może pisać w rozmowie'),
-        expiresInMinutes: z.number().int().min(1).max(MAX_CHOICE_EXPIRY_MINUTES).optional().describe('po tym czasie karta przestaje przyjmować odpowiedzi'),
+          .describe('2-6 options; they get the letters A-F in this order'),
+        allowOther: z.boolean().default(true).describe('allow answering in your own words'),
+        multiple: z.boolean().default(false).describe('several options can be chosen'),
+        answerBy: z.enum(['requester', 'anyone']).default('requester').describe('requester: the person you work for answers; anyone: anyone who can write in the conversation'),
+        expiresInMinutes: z.number().int().min(1).max(MAX_CHOICE_EXPIRY_MINUTES).optional().describe('after this time the card stops accepting answers'),
       }),
       handler: async (input) => {
         const chat = c.services.optional('chat');
         if (!chat) return unavailable('chat');
         const channelId = c.context.channelId;
-        if (!channelId) return fail('Karta wyboru działa tylko w rozmowie na czacie — ten przebieg nie pochodzi z rozmowy. Zadaj pytanie w odpowiedzi.');
+        if (!channelId) return fail('A choice card works only in a chat conversation, and this run does not come from a conversation. Ask the question in your reply.');
         const choices: MessageChoices = {
           question: input.question,
           options: input.options.map((o, i) => ({ key: CHOICE_KEYS[i]!, label: o.label, ...(o.description ? { description: o.description } : {}) })),
@@ -547,29 +543,34 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
         });
         return ok({
           posted: { id: message.id, keys: choices.options.map((o) => o.key) },
-          note: 'Karta wyboru wysłana. Zakończ teraz turę bez powtarzania opcji — odpowiedź przyjdzie jako nowa wiadomość.',
+          note: 'Choice card sent. End the turn now without repeating the options; the answer comes as a new message.',
         });
       },
     }),
     defineTool({
       name: 'request_decision',
       description:
-        'Poproś osobę o decyzję i CZEKAJ na odpowiedź (to wywołanie blokuje się do odpowiedzi albo do upływu czasu). Pytanie trafia jako karta wyboru do tej rozmowy (bez rozmowy: do wiadomości prywatnej z osobą, dla której pracujesz), na Wyspę powiadomień i do Skrzynki — z dźwiękiem oczekiwania. Zwraca {status: "answered", choice, key, text, answered_by, answered_at} albo {status: "timed_out"} / {status: "cancelled"}. Bez opcji pytanie jest typu Tak / Nie. Używaj, gdy bez tej decyzji nie możesz iść dalej; gdy możesz zakończyć turę i poczekać na wiadomość — użyj ask_choices. Decyzja osoby nie zastępuje wymaganej akceptacji (bramki, zgody na narzędzia).',
+        'Ask a person for a decision and WAIT for the answer (this call blocks until the answer or until the time runs out). The question goes as a choice card to this conversation (without a conversation: to a direct message with the person you work for), to the Notice Island and to the Inbox, with a waiting sound. Returns {status: "answered", choice, key, text, answered_by, answered_at} or {status: "timed_out"} / {status: "cancelled"}. Without options the question is Yes / No. Use it when you cannot go on without this decision; when you can end the turn and wait for a message, use ask_choices. A person decision does not replace a required approval (gates, tool permissions).',
       // asking is not a side effect; it must never itself require an approval
       readOnly: true,
       inputSchema: z.object({
-        question: z.string().trim().min(1).max(500).describe('pytanie, krótko'),
+        question: z.string().trim().min(1).max(500).describe('the question, briefly'),
         options: z
           .array(decisionOptionInputSchema)
           .max(MAX_CHOICE_OPTIONS)
           .default([])
-          .refine((o) => o.length !== 1, 'podaj co najmniej dwie opcje albo żadnej (Tak / Nie)')
-          .describe('0 albo 2–6 opcji {label, description?, recommended?}; dostaną litery A–F'),
-        allow_free_text: z.boolean().default(false).describe('pozwól odpowiedzieć własnymi słowami'),
-        addressee: z.string().trim().max(200).optional().describe('kto odpowiada: @uchwyt, e-mail albo imię; domyślnie „channel” — każdy, kto może pisać w rozmowie (w rozmowie 1:1: ta osoba)'),
-        timeout: z.string().trim().max(20).optional().describe('jak długo czekać, np. „10m”, „2h” (domyślnie 30m, maks. 24h)'),
-        expires_at: z.iso.datetime({ offset: true }).optional().describe('albo dokładny termin odpowiedzi (ISO 8601), maks. 24 h od teraz'),
-        context: z.string().max(MAX_DECISION_CONTEXT).optional().describe('kontekst w markdown pod pytaniem: co się stanie po każdej odpowiedzi'),
+          .refine((o) => o.length !== 1, 'give at least two options or none (Yes / No)')
+          .describe('0 or 2-6 options {label, description?, recommended?}; they get the letters A-F'),
+        allow_free_text: z.boolean().default(false).describe('allow answering in your own words'),
+        addressee: z
+          .string()
+          .trim()
+          .max(200)
+          .optional()
+          .describe('who answers: @handle, e-mail or name; by default "channel": anyone who can write in the conversation (in a 1:1 conversation: that person)'),
+        timeout: z.string().trim().max(20).optional().describe('how long to wait, e.g. "10m", "2h" (default 30m, max 24h)'),
+        expires_at: z.iso.datetime({ offset: true }).optional().describe('or the exact answer deadline (ISO 8601), max 24 h from now'),
+        context: z.string().max(MAX_DECISION_CONTEXT).optional().describe('markdown context under the question: what happens after each answer'),
       }),
       handler: async (input, call) => {
         const decisions = c.services.optional('chat')?.decisions;
@@ -579,10 +580,10 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
         if (input.expires_at) seconds = Math.ceil((new Date(input.expires_at).getTime() - now) / 1000);
         else if (input.timeout) {
           const parsed = parseDurationSeconds(input.timeout);
-          if (parsed === null) return fail('Pole timeout przyjmuje czas typu „30s”, „10m”, „2h”.');
+          if (parsed === null) return fail('The timeout field takes a time like "30s", "10m", "2h".');
           seconds = parsed;
         }
-        if (seconds < MIN_DECISION_TIMEOUT_SECONDS || seconds > MAX_AGENT_DECISION_TIMEOUT_SECONDS) return fail('Na decyzję możesz czekać od 10 sekund do 24 godzin.');
+        if (seconds < MIN_DECISION_TIMEOUT_SECONDS || seconds > MAX_AGENT_DECISION_TIMEOUT_SECONDS) return fail('You can wait for a decision from 10 seconds to 24 hours.');
         const conversationId = c.context['conversationId'];
         let requested: Decision;
         try {
@@ -606,7 +607,7 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
         if (final.status === 'pending') {
           // the run is going away (cancelled / stopped): the card stops taking answers
           await decisions.cancel(final.id).catch(() => undefined);
-          return fail('Czekanie na decyzję przerwano — przebieg został zatrzymany.');
+          return fail('Waiting for the decision was stopped; the run was stopped.');
         }
         return ok(decisionOutcome(final));
       },
@@ -614,12 +615,12 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
     defineTool({
       name: 'workflow_gate_decide',
       description:
-        'Zapisz swoją opinię (zatwierdź / odrzuć) na bramce akceptacji workflow. To tylko opinia zapisana w imieniu Twojego właściciela: nie jest głosem i NIGDY nie zastępuje wymaganej akceptacji człowieka — bramka i tak czeka na ludzi.',
+        'Record your opinion (approve / reject) on a workflow approval gate. It is only an opinion recorded on behalf of your owner: it is not a vote and NEVER replaces the required human approval; the gate still waits for people.',
       inputSchema: z.object({
-        runId: z.string().uuid().optional().describe('przebieg workflow (domyślnie ten, w którym działasz)'),
-        nodeId: z.string().min(1).max(200).describe('id węzła bramki (approval)'),
+        runId: z.string().uuid().optional().describe('workflow run (by default the one you work in)'),
+        nodeId: z.string().min(1).max(200).describe('id of the gate node (approval)'),
         decision: z.enum(['approve', 'reject']),
-        comment: z.string().max(4000).optional().describe('uzasadnienie (markdown)'),
+        comment: z.string().max(4000).optional().describe('rationale (markdown)'),
       }),
       handler: async (input) => {
         const workflows = c.services.optional('workflows');
@@ -627,11 +628,11 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
         const fromContext = c.context['workflowRunId'];
         const ownRun = typeof fromContext === 'string' ? fromContext : undefined;
         const runId = input.runId ?? ownRun;
-        if (!runId) return fail('Brak przebiegu workflow — podaj runId.');
+        if (!runId) return fail('No workflow run; give runId.');
         // only the gate of the workflow run the agent works in — other gates need the owner's authority
-        if (runId !== ownRun && !caps.ownerAuthority) return fail('Opinię możesz zapisać tylko na bramce przebiegu workflow, w którym działasz.');
+        if (runId !== ownRun && !caps.ownerAuthority) return fail('You can record an opinion only on a gate of the workflow run you work in.');
         const run = await workflows.getRun(runId).catch(() => null);
-        if (!run || run.orgId !== c.orgId) return fail('Nie znaleziono przebiegu workflow.');
+        if (!run || run.orgId !== c.orgId) return fail('Workflow run not found.');
         try {
           await workflows.decideGateAsAgent({
             runId,
@@ -644,7 +645,7 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
         } catch (err) {
           return fail(err instanceof Error ? err.message : String(err));
         }
-        return ok({ recorded: true, counted: false, note: 'Opinia agenta zapisana — nie liczy się jako akceptacja człowieka.' });
+        return ok({ recorded: true, counted: false, note: 'Agent opinion recorded; it does not count as human approval.' });
       },
     }),
   ];
@@ -654,24 +655,24 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
       defineTool({
         name: 'set_status',
         description:
-          'Ustaw swój krótki status widoczny dla całego zespołu obok Twojego imienia (np. emoji „🔍” i tekst „Przeglądam PR #42”). Bez expiresInMinutes status znika sam, gdy skończysz ten przebieg; z expiresInMinutes zostaje do tego czasu. Pusty tekst i brak emoji czyści status. Nie wpisuj w status prywatnych szczegółów z rozmowy — widzi go cała organizacja.',
+          'Set your short status visible to the whole team next to your name (e.g. the emoji "🔍" and the text "Reviewing PR #42"). Without expiresInMinutes the status disappears by itself when you finish this run; with expiresInMinutes it stays until then. Empty text and no emoji clear the status. Do not put private details from the conversation in the status; the whole organization sees it.',
         // only the agent's own status — no external side effects
         readOnly: true,
         inputSchema: z.object({
-          text: z.string().trim().max(MAX_AGENT_STATUS_TEXT).describe(`co robisz, krótko (maks. ${MAX_AGENT_STATUS_TEXT} znaków); pusty = wyczyść status`),
-          emoji: z.string().trim().max(16).optional().describe('jedno emoji na początek statusu, np. 🔍, 🛠️, ⏳'),
-          expiresInMinutes: z.number().int().min(1).max(MAX_AGENT_STATUS_EXPIRY_MINUTES).optional().describe('status zostaje do tego czasu, także po końcu przebiegu'),
+          text: z.string().trim().max(MAX_AGENT_STATUS_TEXT).describe(`what you are doing, briefly (max ${MAX_AGENT_STATUS_TEXT} characters); empty = clear the status`),
+          emoji: z.string().trim().max(16).optional().describe('one emoji at the start of the status, e.g. 🔍, 🛠️, ⏳'),
+          expiresInMinutes: z.number().int().min(1).max(MAX_AGENT_STATUS_EXPIRY_MINUTES).optional().describe('the status stays until then, also after the run ends'),
         }),
         handler: async (input) => {
           const emoji = input.emoji && /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(input.emoji) && !/[\s<>"'`]/.test(input.emoji) ? input.emoji : null;
-          if (input.emoji && !emoji) return fail('Pole emoji przyjmuje tylko jedno emoji.');
+          if (input.emoji && !emoji) return fail('The emoji field takes only one emoji.');
           const text = input.text.replace(/\s+/g, ' ').trim();
           const expiresAt = input.expiresInMinutes && (text || emoji) ? new Date(Date.now() + input.expiresInMinutes * 60_000).toISOString() : null;
           const line = await setStatusLine({ emoji, text, expiresAt });
           if (!line) return ok({ cleared: true });
           return ok({
             status: { emoji: line.emoji, text: line.text, expiresAt: line.expiresAt },
-            note: line.expiresAt ? 'Status zostanie do podanego czasu.' : 'Status zniknie, gdy skończysz ten przebieg.',
+            note: line.expiresAt ? 'The status stays until the given time.' : 'The status disappears when you finish this run.',
           });
         },
       }),
@@ -683,14 +684,14 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
       defineTool({
         name: 'list_open_questions',
         description:
-          'Sprawdź, o co inni agenci (i Ty) pytali już daną osobę w ostatnich 7 dniach: karty wyboru, prośby o akceptację i pytania na czacie — z informacją, czy i jak odpowiedziała. Użyj, zanim o coś zapytasz, żeby nie dublować pytań. Widzisz tylko pytania z rozmów, które może czytać osoba, w imieniu której działasz.',
+          'Check what other agents (and you) already asked a person in the last 7 days: choice cards, approval requests and chat questions, with whether and how they answered. Use it before you ask something, so you do not duplicate questions. You see only questions from conversations the person you act for can read.',
         readOnly: true,
         inputSchema: z.object({
-          person: z.string().trim().max(200).optional().describe('id, e-mail albo imię osoby; domyślnie osoba, dla której pracujesz'),
+          person: z.string().trim().max(200).optional().describe('id, e-mail or name of the person; by default the person you work for'),
         }),
         handler: async (input) => {
           const res = await listOpenQuestions(input.person || null);
-          if (!res.person) return fail('Nie znaleziono takiej osoby w organizacji.');
+          if (!res.person) return fail('No such person in the organization.');
           return ok({
             person: res.person,
             questions: res.questions.map((q) => ({
@@ -703,7 +704,7 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
               answer: q.answer,
               answeredAt: q.answeredAt,
             })),
-            ...(res.questions.length === 0 ? { note: 'Brak otwartych ani niedawno rozstrzygniętych pytań do tej osoby.' } : {}),
+            ...(res.questions.length === 0 ? { note: 'No open or recently answered questions to this person.' } : {}),
           });
         },
       }),

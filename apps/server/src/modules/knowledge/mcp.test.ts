@@ -18,7 +18,7 @@ const fakeTask = (projectId: string, n: number, status: string): Task => ({
   repoId: null,
   projectId,
   number: n,
-  title: `Zadanie ${n}`,
+  title: `Task ${n}`,
   description: '',
   status,
   priority: 'none',
@@ -103,7 +103,7 @@ describe('MCP /mcp', () => {
     const client = await connect(apiToken);
     const created = await client.callTool({
       name: 'write_doc',
-      arguments: { scope: 'project', projectId: project.id, type: 'adr', title: 'Wybór bazy danych', body: 'Wybieramy PostgreSQL 17.', tags: ['db'] },
+      arguments: { scope: 'project', projectId: project.id, type: 'adr', title: 'Choosing a database', body: 'We choose PostgreSQL 17.', tags: ['db'] },
     });
     expect(created.isError).toBeFalsy();
     const { id, version } = JSON.parse(text(created)) as { id: string; version: number };
@@ -113,7 +113,7 @@ describe('MCP /mcp', () => {
     expect(JSON.parse(text(updated)).version).toBe(2);
     const conflict = await client.callTool({ name: 'write_doc', arguments: { id, body: 'stale', expectedVersion: 1 } });
     expect(conflict.isError).toBe(true);
-    expect(text(conflict)).toContain('zmieniony');
+    expect(text(conflict)).toContain('changed in the meantime');
 
     const search = await client.callTool({ name: 'search_knowledge', arguments: { query: 'pgvector' } });
     const hits = JSON.parse(text(search)) as { id: string; scope: string; url: string }[];
@@ -121,16 +121,16 @@ describe('MCP /mcp', () => {
     expect(hits[0]!.url).toContain(`/knowledge/doc/${id}`);
 
     const read = await client.callTool({ name: 'read_doc', arguments: { id } });
-    expect(text(read)).toContain('# Wybór bazy danych');
+    expect(text(read)).toContain('# Choosing a database');
     expect(text(read)).toContain('version: 2');
     expect(text(read)).toContain('z pgvector');
 
-    const priv = await client.callTool({ name: 'write_doc', arguments: { scope: 'user', title: 'Prywatne', body: 'tajne hasło do niczego' } });
+    const priv = await client.callTool({ name: 'write_doc', arguments: { scope: 'user', title: 'Private', body: 'secret password to nothing' } });
     const privId = JSON.parse(text(priv)).id as string;
     const bobClient = await connect(otherToken);
     const bobRead = await bobClient.callTool({ name: 'read_doc', arguments: { id: privId } });
     expect(bobRead.isError).toBe(true);
-    expect(text(await bobClient.callTool({ name: 'search_knowledge', arguments: { query: 'tajne' } }))).toBe('Brak wyników.');
+    expect(text(await bobClient.callTool({ name: 'search_knowledge', arguments: { query: 'secret' } }))).toBe('No results.');
     await bobClient.close();
 
     const missingScope = await client.callTool({ name: 'write_doc', arguments: { title: 'x' } });
@@ -144,9 +144,9 @@ describe('MCP /mcp', () => {
 
   it('remember / recall', async () => {
     const client = await connect(apiToken);
-    await client.callTool({ name: 'remember', arguments: { content: 'Deploy robimy w piątki tylko do 12:00', tags: ['deploy'] } });
-    const recall = await client.callTool({ name: 'recall', arguments: { query: 'piątki' } });
-    expect(JSON.parse(text(recall))[0].content).toContain('piątki');
+    await client.callTool({ name: 'remember', arguments: { content: 'We deploy on Fridays only until 12:00', tags: ['deploy'] } });
+    const recall = await client.callTool({ name: 'recall', arguments: { query: 'Fridays' } });
+    expect(JSON.parse(text(recall))[0].content).toContain('Fridays');
     const memories = await t.services.knowledge.recall({ orgId: project.orgId, owner: { kind: 'user', id: userId } });
     expect(memories).toHaveLength(1);
     await client.close();
@@ -161,7 +161,7 @@ describe('MCP /mcp', () => {
     const unknown = await client.callTool({ name: 'list_tasks', arguments: { projectId: crypto.randomUUID() } });
     expect(unknown.isError).toBe(true);
     const guidelines = await client.callTool({ name: 'get_guidelines', arguments: { projectId: project.id } });
-    expect(text(guidelines)).toBe('Brak zasad.');
+    expect(text(guidelines)).toBe('No guidelines.');
     await client.close();
   });
 });

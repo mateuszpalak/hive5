@@ -14,7 +14,7 @@ describe('template', () => {
     expect(getPath(vars, 'issue.title.length')).toBeUndefined();
   });
   it('renders values, JSON and defaults', () => {
-    expect(renderTemplate('Błąd: {{ issue.title }} ({{issue.count}}x)', vars)).toBe('Błąd: Boom (3x)');
+    expect(renderTemplate('Error: {{ issue.title }} ({{issue.count}}x)', vars)).toBe('Error: Boom (3x)');
     expect(renderTemplate('{{issue.tags}}', vars)).toBe('["a","b"]');
     expect(renderTemplate('{{nope}}|{{ empty | brak }}|{{nope|domyślnie}}', vars)).toBe('|brak|domyślnie');
     expect(hasTemplate('a {{b}}')).toBe(true);
@@ -77,7 +77,7 @@ describe('schedule', () => {
     expect(validateSchedule({ kind: 'schedule', cron: '0 9 * * 1-5' })).toBeNull();
     expect(validateSchedule({ kind: 'schedule', cron: 'nonsense' })).toMatch(/cron/);
     expect(validateSchedule({ kind: 'schedule', cron: '' })).toMatch(/cron/);
-    expect(validateSchedule({ kind: 'schedule', cron: '0 9 * * *', timezone: 'Mars/Olympus' })).toMatch(/strefa/);
+    expect(validateSchedule({ kind: 'schedule', cron: '0 9 * * *', timezone: 'Mars/Olympus' })).toMatch(/time zone/);
   });
   it('computes next runs', () => {
     const from = new Date('2026-11-26T07:00:00Z'); // 08:00 in Warsaw (CET)
@@ -115,9 +115,9 @@ describe('no-changes detection', () => {
     expect(isNoChangesResult(null)).toBe(true);
     expect(isNoChangesResult('[[brak-zmian]]')).toBe(true);
     expect(isNoChangesResult('  [[NO_UPDATE]]  ')).toBe(true);
-    expect(isNoChangesResult('Sprawdziłem wszystko. [[brak zmian]]')).toBe(true);
-    expect(isNoChangesResult('Digest: 3 nowe PR, 2 błędy w Sentry. Szczegóły poniżej…')).toBe(false);
-    expect(isNoChangesResult(`${'Długi raport. '.repeat(20)} [[brak-zmian]]`)).toBe(false);
+    expect(isNoChangesResult('I checked everything. [[brak zmian]]')).toBe(true);
+    expect(isNoChangesResult('Digest: 3 new PRs, 2 errors in Sentry. Details below…')).toBe(false);
+    expect(isNoChangesResult(`${'Long report. '.repeat(20)} [[brak-zmian]]`)).toBe(false);
   });
 });
 

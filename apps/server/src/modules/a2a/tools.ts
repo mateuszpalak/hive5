@@ -12,7 +12,7 @@ import type { ModuleContext } from '../../sdk.ts';
 export function remoteAgentTools(ctx: ModuleContext, remote: RemoteAgents, orgId: Id): ToolDefinition[] {
   const list = defineTool({
     name: 'list_remote_agents',
-    description: 'Lista zdalnych agentów A2A organizacji (slug, nazwa, opis, umiejętności), do których można delegować zadania.',
+    description: 'List of the organization remote A2A agents (slug, name, description, skills) that tasks can be delegated to.',
     inputSchema: z.object({}),
     readOnly: true,
     async handler() {
@@ -32,16 +32,16 @@ export function remoteAgentTools(ctx: ModuleContext, remote: RemoteAgents, orgId
   const delegate = defineTool({
     name: 'delegate_to_remote_agent',
     description:
-      'Wysyła wiadomość do zdalnego agenta A2A i czeka na wynik. Podaj `contextId` z poprzedniej odpowiedzi, aby kontynuować tę samą rozmowę, a `taskId`, gdy agent prosi o dodatkowe informacje (input-required).',
+      'Sends a message to a remote A2A agent and waits for the result. Give `contextId` from the previous answer to continue the same conversation, and `taskId` when the agent asks for more information (input-required).',
     inputSchema: z.object({
-      agent: z.string().min(1).describe('slug zdalnego agenta'),
+      agent: z.string().min(1).describe('slug of the remote agent'),
       message: z.string().min(1).max(100_000),
       contextId: z.string().optional(),
       taskId: z.string().optional(),
     }),
     async handler(input, call) {
       const agent = await repo.getRemoteAgentBySlug(ctx.db, call.orgId, input.agent);
-      if (!agent || agent.orgId !== orgId) return { content: `Nie znaleziono zdalnego agenta @${input.agent}`, isError: true };
+      if (!agent || agent.orgId !== orgId) return { content: `Remote agent @${input.agent} not found`, isError: true };
       try {
         const task = await remote.send({
           remoteAgentId: agent.id,

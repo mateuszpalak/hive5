@@ -6,7 +6,7 @@ import { createManifestSource, newerUpdate, pickUpdate, previewManifestUrl, type
 
 const manifest: StaticManifest = {
   version: 'v0.2.0',
-  notes: 'Nowości',
+  notes: 'What is new',
   pub_date: '2026-11-20T10:00:00Z',
   platforms: {
     'darwin-aarch64': { url: 'https://example.com/Hive_aarch64.app.tar.gz', signature: 'sig-mac' },
@@ -18,7 +18,7 @@ describe('pickUpdate', () => {
   it('returns the platform entry only for newer versions', () => {
     expect(pickUpdate(manifest, 'darwin', 'aarch64', '0.1.0')).toEqual({
       version: '0.2.0',
-      notes: 'Nowości',
+      notes: 'What is new',
       pub_date: '2026-11-20T10:00:00Z',
       url: 'https://example.com/Hive_aarch64.app.tar.gz',
       signature: 'sig-mac',

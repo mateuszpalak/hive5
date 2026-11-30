@@ -112,24 +112,24 @@ import type { ResultReviews } from './reviews.ts';
 const KEEP_FINISHED_MS = 10 * 60_000;
 /** F7: how often (at step boundaries) a run re-reads its payer's stored limits */
 const LIMIT_CHECK_MS = 20_000;
-/** F7: a due „Wznów po odnowieniu” whose limits still read as used up is retried after this */
+/** F7: a due "Resume after reset" whose limits still read as used up is retried after this */
 const RESUME_RETRY_MS = 10 * 60_000;
 
 /** F7: the turn a paused run continues with (its provider session is resumed) */
 export const LIMIT_RESUME_PROMPT =
-  'Twoja praca została wstrzymana, bo limit Claude osoby, na której koncie działasz, doszedł do 95%. Teraz możesz kontynuować: dokończ zadanie od miejsca, w którym przerwano (sprawdź stan katalogu roboczego i to, co już zrobiono).';
+  'Your work was paused because the Claude limit of the person whose account you run on reached 95%. Now you can continue: finish the task from where it stopped (check the state of the working directory and what was already done).';
 
 /** F7: a paused run without a session to resume starts over with the original prompt and this note */
 function limitRestartPrompt(prompt: string): string {
-  return `${prompt}\n\n(Uwaga: poprzednia próba tej pracy została wstrzymana przy 95% limitu Claude. Sprawdź, co już zostało zrobione w katalogu roboczym, i dokończ zadanie.)`;
+  return `${prompt}\n\n(Note: the previous attempt at this work was paused at 95% of the Claude limit. Check what was already done in the working directory and finish the task.)`;
 }
 
-/** PLQ-436: „Kontynuuj” of a run a restart interrupted (its provider session is resumed) */
+/** PLQ-436: "Continue" of a run a restart interrupted (its provider session is resumed) */
 export const RESTART_RESUME_PROMPT =
-  'Twoja praca została przerwana przez restart Hive5 (serwera albo Hive5 Core). Osoba, dla której pracujesz, prosi o kontynuację: sprawdź stan katalogu roboczego i to, co już zrobiono, i dokończ zadanie.';
+  'Your work was interrupted by a Hive5 restart (of the server or Hive5 Core). The person you work for asks you to continue: check the state of the working directory and what was already done, and finish the task.';
 
 function restartRestartPrompt(prompt: string): string {
-  return `${prompt}\n\n(Uwaga: poprzednia próba tej pracy została przerwana przez restart Hive5. Sprawdź, co już zostało zrobione w katalogu roboczym, i dokończ zadanie.)`;
+  return `${prompt}\n\n(Note: the previous attempt at this work was interrupted by a Hive5 restart. Check what was already done in the working directory and finish the task.)`;
 }
 
 /** In-memory live run: buffers events for late subscribers and exposes the AgentRunHandle API. */
@@ -161,7 +161,7 @@ export class LiveRun implements AgentRunHandle {
   limitPausing: LimitPauseWindow | null = null;
   /** F7: the run waits (no session) for a decision on its pause */
   parked = false;
-  /** F7: „Kontynuuj teraz” — the person accepted spending the rest of the window */
+  /** F7: "Continue now": the person accepted spending the rest of the window */
   limitOverride = false;
   limitCheckedAt = 0;
   /** F7: provider session a continued run resumes, and the key of its new execution */
@@ -230,7 +230,7 @@ export class LiveRun implements AgentRunHandle {
 
   async cancel(reason?: string): Promise<void> {
     if (this.#finished) return;
-    this.cancelReason = reason ?? 'Anulowano';
+    this.cancelReason = reason ?? 'Cancelled';
     this.abort.abort();
     await this.session?.interrupt().catch(() => {});
     await this.execution?.interrupt(this.cancelReason).catch(() => {});
@@ -298,9 +298,9 @@ export class ServerRunner implements Runner {
           sink.event(event);
         }
         const status: RunStatus = signal.aborted ? 'cancelled' : (final?.status ?? (lastError ? 'failed' : 'succeeded'));
-        sink.done({ status, result: final?.result ?? null, error: status === 'failed' ? (lastError ?? 'Uruchomienie agenta nie powiodło się') : null, providerSessionId: session.id });
+        sink.done({ status, result: final?.result ?? null, error: status === 'failed' ? (lastError ?? 'Starting the agent failed') : null, providerSessionId: session.id });
       } catch (err) {
-        if (signal.aborted) sink.done({ status: 'cancelled', result: null, error: 'Anulowano' });
+        if (signal.aborted) sink.done({ status: 'cancelled', result: null, error: 'Cancelled' });
         else {
           const message = err instanceof Error ? err.message : String(err);
           sink.event({ type: 'error', message });
@@ -310,7 +310,7 @@ export class ServerRunner implements Runner {
     })();
     return {
       steer: async () => {
-        throw new HttpError(409, 'not_steerable', 'Przebieg na serwerze nie obsługuje korekty w trakcie tury');
+        throw new HttpError(409, 'not_steerable', 'The run on the server does not support steering during a turn');
       },
       interrupt: async () => {
         await session.interrupt().catch(() => {});
@@ -341,7 +341,7 @@ export interface RunManagerDeps {
   tokens?: RunTokens | null;
   /** PLQ-428: permission rules checked before a tool approval is asked */
   rules?: PermissionRules | null;
-  /** PLQ-434: stop rules checked before anything may allow a tool call („pełny dostęp” included) */
+  /** PLQ-434: stop rules checked before anything may allow a tool call ("full access" included) */
   stopRules?: StopRules | null;
   /** PLQ-429: versions of task worktree results */
   reviews?: ResultReviews | null;
@@ -382,7 +382,7 @@ interface ChatTrigger {
   parentRunId: Id | null;
 }
 
-/** Name of a provider in Polish messages („konta Codex”, „Limit … Claude”). */
+/** Name of a provider in messages ("Codex account", "Claude limit"). */
 export function providerLabel(provider: string | null | undefined): string {
   return provider === 'codex' ? 'Codex' : !provider || provider === 'claude' ? 'Claude' : provider;
 }
@@ -439,11 +439,11 @@ export class RunManager {
 
   async start(agentId: Id, options: RunAgentOptions): Promise<LiveRun> {
     const { ctx } = this.#d;
-    if (this.#closing) throw new HttpError(503, 'shutting_down', 'Serwer jest zamykany');
+    if (this.#closing) throw new HttpError(503, 'shutting_down', 'The server is shutting down');
     const agent = await repo.getAgent(ctx.db, agentId);
-    if (!agent || agent.archivedAt) throw notFound('Nie znaleziono agenta');
+    if (!agent || agent.archivedAt) throw notFound('Agent not found');
     const callerRole = await ctx.auth.assertOrgRole(options.actingUserId, agent.orgId);
-    // PLQ-414 „shared agent, the caller pays”: the payer is the human behind the trigger (the
+    // PLQ-414 "shared agent, the caller pays": the payer is the human behind the trigger (the
     // acting user) — or, after an accepted handoff (PLAN §5a), the executor. Never anyone else.
     const executorId = resolveRunPayer({ actingUserId: options.actingUserId, executorUserId: options.executorUserId ?? null, context: options.context ?? null }).userId;
     if (executorId !== options.actingUserId) await ctx.auth.assertOrgRole(executorId, agent.orgId);
@@ -454,7 +454,7 @@ export class RunManager {
       const existing = await this.#existingRun(agentId, earlyKey);
       if (existing) return existing;
     }
-    // PLAN §15.1 p.3: owner chat commands, „kto może mnie wołać”, provenance of the run
+    // PLAN §15.1 p.3: owner chat commands, "who can call me", provenance of the run
     const chatTrigger = await this.#chatTrigger(context);
     if (chatTrigger?.authorKind === 'user') {
       const command = parseOwnerCommand(chatTrigger.body);
@@ -473,19 +473,17 @@ export class RunManager {
     const fromContext = typeof context['runnerTarget'] === 'string' && context['runnerTarget'] ? context['runnerTarget'] : null;
     const requested = options.runnerTarget?.trim() || fromContext || agent.runnerTarget || RUNNER_SERVER;
     const target = parseRunnerTarget(requested);
-    if (!target) throw badRequest('Niepoprawny runner — dozwolone: server, my-device, device:<id>');
+    if (!target) throw badRequest('Invalid runner; allowed: server, my-device, device:<id>');
     if (options.runnerTarget) context['runnerTarget'] = requested;
     if (options.maxTurns) context['maxTurns'] = options.maxTurns;
     let runner = RUNNER_SERVER;
     if (target.kind !== 'server') {
       const runners = ctx.services.optional('runners');
-      if (!runners) throw badRequest('Uruchamianie na urządzeniach jest niedostępne na tym serwerze — ustaw runner „Serwer”.');
+      if (!runners) throw badRequest('Running on devices is unavailable on this server; set the runner to "Server".');
       const resolved = await runners.resolveDevice(executorId, agent.orgId, requested);
       if (!resolved) {
         throw badRequest(
-          target.kind === 'my-device'
-            ? 'Nie masz zarejestrowanego urządzenia — dodaj je w Ustawienia → Urządzenia albo ustaw runner „Serwer”.'
-            : 'Nie masz dostępu do tego urządzenia (albo zostało usunięte).',
+          target.kind === 'my-device' ? 'You have no registered device; add one in Settings → Devices or set the runner to "Server".' : 'You have no access to this device (or it was removed).',
         );
       }
       runner = `device:${resolved.deviceId}`;
@@ -493,35 +491,35 @@ export class RunManager {
     }
     // PLQ-436: an imported Claude Code conversation exists only on the device it came from
     const claudeImport = claudeImportOf(context);
-    if (claudeImport && runner !== `device:${claudeImport.deviceId}`) throw badRequest('Rozmowę z Claude Code można kontynuować tylko na urządzeniu, z którego ją zaimportowano');
-    if (claudeImport && agent.provider !== 'claude') throw badRequest('Rozmowę z Claude Code może kontynuować tylko agent korzystający z Claude');
+    if (claudeImport && runner !== `device:${claudeImport.deviceId}`) throw badRequest('A Claude Code conversation can be continued only on the device it was imported from');
+    if (claudeImport && agent.provider !== 'claude') throw badRequest('Only an agent that uses Claude can continue a Claude Code conversation');
     if (context.projectId) {
       const project = await ctx.identity.getProject(context.projectId);
-      if (!project || project.orgId !== agent.orgId) throw badRequest('Projekt nie należy do organizacji agenta');
+      if (!project || project.orgId !== agent.orgId) throw badRequest('The project does not belong to the agent organization');
     }
     // PLQ-453 (D36): the run's repository belongs to the run's project (and to its task's project)
     if (context.repoId !== undefined) {
       const chosen = isUuid(context.repoId) ? await ctx.identity.getProjectRepo(context.repoId) : null;
-      if (!chosen || chosen.orgId !== agent.orgId) throw badRequest('Nie znaleziono repozytorium w organizacji agenta');
-      if (context.projectId && context.projectId !== chosen.projectId) throw badRequest('Repozytorium nie należy do projektu przebiegu');
+      if (!chosen || chosen.orgId !== agent.orgId) throw badRequest('Repository not found in the agent organization');
+      if (context.projectId && context.projectId !== chosen.projectId) throw badRequest('The repository does not belong to the run project');
       if (context.taskId) {
         const task = await ctx.services
           .optional('tasks')
           ?.getTask(context.taskId)
           .catch(() => null);
-        if (task && task.projectId !== chosen.projectId) throw badRequest('Repozytorium nie należy do projektu zadania');
+        if (task && task.projectId !== chosen.projectId) throw badRequest('The repository does not belong to the task project');
       }
       context.projectId ??= chosen.projectId;
     }
     const prompt = options.prompt.trim();
-    if (!prompt) throw badRequest('Puste polecenie');
+    if (!prompt) throw badRequest('Empty instruction');
     const idempotencyKey = options.idempotencyKey?.trim().slice(0, 300) || null;
     if (idempotencyKey) {
       const existing = await this.#existingRun(agentId, idempotencyKey);
       if (existing) return existing;
     }
 
-    // PLQ-433 „Najpierw plan”: the run's option, the conversation's default or the agent's default
+    // PLQ-433 "Plan first": the run's option, the conversation's default or the agent's default
     const planFirst = await this.#planFirstFor(agent, context);
     if (planFirst) context.planFirst = true;
     else delete context.planFirst;
@@ -552,8 +550,8 @@ export class RunManager {
     live.planPhase = planFirst ? 'planning' : null;
     this.#live.set(run.id, live);
     if (options.signal) {
-      if (options.signal.aborted) void live.cancel('Anulowano');
-      else options.signal.addEventListener('abort', () => void live.cancel('Anulowano'), { once: true });
+      if (options.signal.aborted) void live.cancel('Cancelled');
+      else options.signal.addEventListener('abort', () => void live.cancel('Cancelled'), { once: true });
     }
     await ctx.bus.emit(
       'agent.run.started',
@@ -582,7 +580,7 @@ export class RunManager {
     return h.live;
   }
 
-  // ---- PLQ-433 „Najpierw plan” (D35) -------------------------------------------------------------
+  // ---- PLQ-433 "Plan first" (D35) -------------------------------------------------------------
 
   /**
    * Does this run plan first? Only `true` counts (a run can't switch a default off). A provider
@@ -595,7 +593,7 @@ export class RunManager {
     if (!resolved.planFirst) return false;
     const support = planFirstSupport((await this.#d.providers.info()).find((p) => p.id === agent.provider));
     if (support.status === 'unsupported') {
-      const where = resolved.from === 'channel' ? ' Ta rozmowa wymaga planu przed pracą agentów — wyłącz „Najpierw plan” w rozmowie albo wybierz innego agenta.' : '';
+      const where = resolved.from === 'channel' ? ' This conversation needs a plan before agents work; turn off "Plan first" in the conversation or choose another agent.' : '';
       throw new HttpError(400, 'plan_first_unsupported', `${support.reason}${where}`);
     }
     return true;
@@ -615,12 +613,12 @@ export class RunManager {
 
   /** The agent handed its plan over: store the next version; the run parks when the turn ends. */
   async #submitPlan(live: LiveRun, agent: AgentDetails, io: RunIO, raw: unknown, source: RunPlanSource): Promise<{ ok: boolean; message: string }> {
-    if (live.planPhase !== 'planning') return { ok: false, message: 'Plan tego przebiegu jest już zatwierdzony — wykonaj go.' };
+    if (live.planPhase !== 'planning') return { ok: false, message: 'The plan of this run is already approved; carry it out.' };
     const markdown = normalizePlan(raw);
-    if (!markdown) return { ok: false, message: 'Plan jest pusty — przekaż pełny plan w markdown.' };
+    if (!markdown) return { ok: false, message: 'The plan is empty; hand over the full plan in markdown.' };
     const plan = await createPlan(this.#d.ctx.db, { runId: live.runId, orgId: agent.orgId, agentId: agent.id, actingUserId: live.actingUserId, markdown, source });
     live.planSubmitted = plan;
-    io.emit({ type: 'thinking', text: `Plan (wersja ${plan.version}) czeka na akceptację człowieka.` });
+    io.emit({ type: 'thinking', text: `The plan (version ${plan.version}) is waiting for a person to approve it.` });
     return { ok: true, message: PLAN_SUBMITTED_MESSAGE };
   }
 
@@ -641,24 +639,25 @@ export class RunManager {
     await this.emitPlan(plan);
     await this.#notify(live.actingUserId, {
       kind: 'approval',
-      title: `${agent.name}: plan czeka na akceptację`,
-      body: `Wersja ${plan.version} · ${plan.title}`,
+      title: `${agent.name}: the plan is waiting for approval`,
+      body: `Version ${plan.version} · ${plan.title}`,
       link: planNoticeLink(plan),
     });
   }
 
   /**
-   * „Zatwierdź plan” (`approved`: normal permissions from now on) or „Popraw plan” (`planning`:
+   * "Approve the plan" (`approved`: normal permissions from now on) or "Revise the plan" (`planning`:
    * the agent revises, still read-only). The same run and provider session go on.
    */
   async continuePlan(runId: Id, input: { phase: RunPlanPhase; prompt: string }): Promise<void> {
     const h = await this.#rehydrate(runId);
-    if (!h || h.live.finished || h.run.status !== 'blocked' || h.live.session || h.live.execution) throw new HttpError(409, 'plan_not_waiting', 'Ten przebieg nie czeka na decyzję o planie');
+    if (!h || h.live.finished || h.run.status !== 'blocked' || h.live.session || h.live.execution)
+      throw new HttpError(409, 'plan_not_waiting', 'This run is not waiting for a decision about the plan');
     const exhausted = await this.#payerExhausted(h.live, h.agent);
     if (exhausted) throw new HttpError(409, 'limit_exhausted', exhausted);
     h.live.planPhase = input.phase;
     await repo.updateRun(this.#d.ctx.db, runId, { planPhase: input.phase });
-    await this.#resumeParked(h, input.prompt, input.phase === 'approved' ? 'Plan zatwierdzony — agent pracuje dalej ze zwykłymi uprawnieniami.' : 'Agent poprawia plan (nadal tylko do odczytu).');
+    await this.#resumeParked(h, input.prompt, input.phase === 'approved' ? 'Plan approved; the agent goes on with normal permissions.' : 'The agent is revising the plan (still read-only).');
   }
 
   // ---- safeguards (PLAN §15.1 p.3) ---------------------------------------------------------------
@@ -682,7 +681,7 @@ export class RunManager {
     };
   }
 
-  /** „Kto może mnie wołać” and `!off` — refused runs never start (the chat shows the reason). */
+  /** "Who can call me" and `!off`; refused runs never start (the chat shows the reason). */
   async #assertInvocation(agent: AgentDetails, callerId: Id, role: OrgRole, context: AgentRunContext, trigger: ChatTrigger | null): Promise<void> {
     const { ctx } = this.#d;
     const via = uuidOrNull(context['chatMessageId']) && context.channelId ? 'chat' : 'other';
@@ -725,10 +724,10 @@ export class RunManager {
     const { ctx } = this.#d;
     const callerId = options.actingUserId;
     if (!canUseOwnerCommands({ callerId, ownerId: agentOwnerId(agent), callerIsAdmin: roleAtLeast(role, 'admin') })) {
-      throw new HttpError(403, 'owner_command_denied', `Komendę \`!${command}\` może wydać tylko właściciel agenta albo administrator (agent ${agent.name}).`);
+      throw new HttpError(403, 'owner_command_denied', `Only the agent owner or an admin can give the \`!${command}\` command (agent ${agent.name}).`);
     }
     const user = await ctx.identity.getUser(callerId).catch(() => null);
-    const who = user ? user.name || user.email : 'właściciel';
+    const who = user ? user.name || user.email : 'the owner';
     let reply: string;
     switch (command) {
       case 'stop': {
@@ -736,32 +735,32 @@ export class RunManager {
         const here = active.filter((r) => r.channelId === (options.context.channelId ?? null));
         const targets = here.length ? here : active;
         let stopped = 0;
-        for (const r of targets) if (await this.cancel(r.id, `Zatrzymane komendą !stop (${who})`).catch(() => false)) stopped++;
-        reply = stopped ? `Zatrzymano ${stopped === 1 ? 'bieżący przebieg' : `przebiegi (${stopped})`} agenta ${agent.name}.` : `Agent ${agent.name} nie ma teraz żadnego przebiegu do zatrzymania.`;
+        for (const r of targets) if (await this.cancel(r.id, `Stopped with the !stop command (${who})`).catch(() => false)) stopped++;
+        reply = stopped ? `Stopped ${stopped === 1 ? 'the current run' : `the runs (${stopped})`} of the agent ${agent.name}.` : `Agent ${agent.name} has no run to stop now.`;
         break;
       }
       case 'reset':
         await repo.updateAgentRow(ctx.db, agent.id, { sessionResetAt: new Date().toISOString() });
-        reply = `Zaczynam od nowa: kolejne rozmowy z agentem ${agent.name} nie będą kontynuować poprzednich sesji.`;
+        reply = `Starting over: the next conversations with the agent ${agent.name} will not continue the previous sessions.`;
         break;
       case 'off': {
         if (agent.disabledAt) {
-          reply = `Agent ${agent.name} jest już wyłączony. Włączysz go komendą \`!on\` albo na stronie agenta.`;
+          reply = `Agent ${agent.name} is already turned off. Turn it on with the \`!on\` command or on the agent page.`;
           break;
         }
         const updated = await repo.updateAgentRow(ctx.db, agent.id, { disabledAt: new Date().toISOString(), disabledBy: callerId });
         if (updated) await ctx.bus.emit('agent.updated', { agent: updated }, { audience: { org: agent.orgId } });
-        reply = `Wyłączono agenta ${agent.name}. Nie odpowie na wzmianki i nie uruchomi się w workflow ani automatyzacjach, dopóki go nie włączysz (\`!on\` albo na stronie agenta).`;
+        reply = `Turned off the agent ${agent.name}. It will not answer mentions or run in workflows or automations until you turn it on (\`!on\` or on the agent page).`;
         break;
       }
       case 'on': {
         if (!agent.disabledAt) {
-          reply = `Agent ${agent.name} jest włączony. ${OWNER_COMMAND_HELP}`;
+          reply = `Agent ${agent.name} is turned on. ${OWNER_COMMAND_HELP}`;
           break;
         }
         const updated = await repo.updateAgentRow(ctx.db, agent.id, { disabledAt: null, disabledBy: null });
         if (updated) await ctx.bus.emit('agent.updated', { agent: updated }, { audience: { org: agent.orgId } });
-        reply = `Włączono agenta ${agent.name} — znowu odpowiada na wzmianki i działa w workflow.`;
+        reply = `Turned on the agent ${agent.name}; it answers mentions and runs in workflows again.`;
         break;
       }
     }
@@ -887,7 +886,7 @@ export class RunManager {
       const pause = await openPauseOf(this.#d.ctx.db, runId);
       const settled = pause ? await settlePause(this.#d.ctx.db, pause.id, 'cancelled', { by: null }) : null;
       if (settled) await this.emitPause(settled);
-      await this.endPaused(runId, reason ?? 'Anulowano');
+      await this.endPaused(runId, reason ?? 'Cancelled');
       return true;
     }
     let live = this.#live.get(runId);
@@ -895,7 +894,7 @@ export class RunManager {
       // a waiting run has nothing executing: finish it right away (also after a restart)
       const h = await this.#rehydrate(runId);
       if (h && h.run.status === 'waiting_for_runner' && !h.live.finished) {
-        h.live.cancelReason = reason ?? 'Anulowano';
+        h.live.cancelReason = reason ?? 'Cancelled';
         await this.#finalize(h.live, h.agent, h.io, { status: 'cancelled', result: null, error: h.live.cancelReason, usage: null }, { actingUserId: h.run.actingUserId, context: h.run.context });
         return true;
       }
@@ -918,7 +917,7 @@ export class RunManager {
               execLive,
               agent,
               io,
-              { status: 'cancelled', result: null, error: execLive.cancelReason ?? 'Anulowano', usage: null },
+              { status: 'cancelled', result: null, error: execLive.cancelReason ?? 'Cancelled', usage: null },
               { actingUserId: run.actingUserId, context: run.context },
             );
           }
@@ -942,7 +941,7 @@ export class RunManager {
     for (const r of onDevice) this.#d.approvals.detachRun(r.runId);
     // F7: a paused run has nothing executing — it waits in the database for its decision
     const rest = active.filter((r) => !this.#coreRuns.has(r.runId) && !this.#deviceRuns.has(r.runId) && !r.parked);
-    await Promise.all(rest.map((r) => this.cancel(r.runId, 'Serwer jest zamykany')));
+    await Promise.all(rest.map((r) => this.cancel(r.runId, 'The server is shutting down')));
     await Promise.race([Promise.all(rest.map((r) => r.done)), new Promise((r) => setTimeout(r, 10_000))]);
   }
 
@@ -1034,7 +1033,7 @@ export class RunManager {
     const io = this.#io(live, agent);
     this.#ios.set(live.runId, io);
     // PLQ-414: the payer's limit is known to be used up — fail fast (the chat / run page / workflow
-    // step offer „Zleć wykonanie…”) instead of falling back to anybody else's account. Same rule on
+    // step offer "Hand off…") instead of falling back to anybody else's account. Same rule on
     // the server (Agent SDK, Hive5 Core) and on the payer's own device (runner).
     const exhausted = await this.#payerExhausted(live, agent);
     if (exhausted) {
@@ -1063,7 +1062,7 @@ export class RunManager {
     if (live.planSubmitted && !live.abort.signal.aborted) return this.#parkForPlan(live, agent, io, out);
     // F7: the run was stopped at a step boundary near the payer's limit — it waits instead of ending
     if (live.limitPausing && !live.abort.signal.aborted && out.status !== 'succeeded') return this.#park(live, agent, io, out);
-    // PLQ-436: a Hive5 Core / device restart interrupted the turn — it waits for „Kontynuuj”
+    // PLQ-436: a Hive5 Core / device restart interrupted the turn; it waits for "Continue"
     if (out.interrupted === 'restart' && !live.abort.signal.aborted && out.status !== 'succeeded') return this.#park(live, agent, io, out, 'restart');
     live.limitPausing = null;
     const { status, result, error, usage } = out;
@@ -1114,7 +1113,7 @@ export class RunManager {
     const background = Date.now() - live.startedAt >= BACKGROUND_RUN_MS;
     const fromChat = (Boolean(options.context.channelId) && !background) || Boolean(options.context.workflowRunId);
     if (status === 'failed') {
-      await this.#notify(options.actingUserId, { kind: 'agent', title: `${agent.name}: błąd`, body: error ?? '', link: `/agents/runs/${runId}` });
+      await this.#notify(options.actingUserId, { kind: 'agent', title: `${agent.name}: error`, body: error ?? '', link: `/agents/runs/${runId}` });
     } else if (status === 'succeeded' && !fromChat) {
       const link =
         background && channelId
@@ -1123,7 +1122,7 @@ export class RunManager {
               chat: { channelId, threadId: null, triggerMessageId: null, conversationId: typeof options.context['conversationId'] === 'string' ? options.context['conversationId'] : null },
             })
           : `/agents/runs/${runId}`;
-      await this.#notify(options.actingUserId, { kind: 'agent', title: `${agent.name} skończył pracę${background ? ' w tle' : ''}`, body: (result ?? '').slice(0, 200), link });
+      await this.#notify(options.actingUserId, { kind: 'agent', title: `${agent.name} finished the work${background ? ' in the background' : ''}`, body: (result ?? '').slice(0, 200), link });
     }
     setTimeout(() => {
       if (this.#live.get(runId) === live) {
@@ -1144,7 +1143,7 @@ export class RunManager {
       if (client && !coreSupportsProvider(client.hello.features, agent.provider)) return this.#executeOnSdk(live, agent, options, io);
       if (client) return this.#executeOnCore(live, agent, options, io, client);
       if (mode === 'core') {
-        const error = 'Hive5 Core (runtime agentów na serwerze) jest niedostępny — spróbuj ponownie za chwilę.';
+        const error = 'Hive5 Core (the agent runtime on the server) is unavailable; try again in a moment.';
         io.emit({ type: 'error', message: error });
         await this.#finalize(live, agent, io, { status: 'failed', result: null, error, usage: null }, options);
         return;
@@ -1161,9 +1160,9 @@ export class RunManager {
     const window = exhaustedLimitWindow(limits);
     if (!window) return null;
     const user = await ctx.identity.getUser(live.executorUserId).catch(() => null);
-    const who = live.executorUserId === live.actingUserId ? 'Twój limit' : `Limit wykonawcy (${user?.name || user?.email || 'inna osoba'})`;
-    const at = new Date(window.resetsAt).toLocaleString('pl-PL', { timeZone: 'Europe/Warsaw', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-    return `${who} ${providerLabel(provider)} jest wyczerpany (${window.label}, odnowienie ${at}). Agent działa na limicie osoby, która go wywołała — zleć wykonanie komuś z wolnym limitem („Zleć wykonanie…”) albo poczekaj na odnowienie.`;
+    const who = live.executorUserId === live.actingUserId ? 'Your limit' : `The executor limit (${user?.name || user?.email || 'another person'})`;
+    const at = new Date(window.resetsAt).toLocaleString('en-GB', { timeZone: 'Europe/Warsaw', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    return `${who} for ${providerLabel(provider)} is used up (${window.label}, resets ${at}). The agent runs on the limit of the person who called it; hand it off to someone with free limit ("Hand off…") or wait for the reset.`;
   }
 
   // ---- F7: pause at 95 % of the payer's limit (packages/contracts/src/limit-guard.ts) ---------------
@@ -1192,9 +1191,9 @@ export class RunManager {
     if (!hit || idle()) return;
     live.limitPausing = hit;
     live.limitHit = null;
-    this.#ios.get(live.runId)?.emit({ type: 'thinking', text: `Limit Claude (${hit.label}) doszedł do ${Math.round(hit.usedPercent)}% — wstrzymuję pracę po zakończonym kroku.` });
+    this.#ios.get(live.runId)?.emit({ type: 'thinking', text: `The Claude limit (${hit.label}) reached ${Math.round(hit.usedPercent)}%; pausing the work after the finished step.` });
     await live.session?.interrupt().catch(() => {});
-    await live.execution?.interrupt(`Wstrzymano przy ${LIMIT_PAUSE_PERCENT}% limitu`).catch(() => {});
+    await live.execution?.interrupt(`Paused at ${LIMIT_PAUSE_PERCENT}% of the limit`).catch(() => {});
   }
 
   /** The stopped run waits for a person: no session, status `blocked`, a pause card. */
@@ -1207,21 +1206,21 @@ export class RunManager {
     const pause = await createPause(ctx.db, { runId, orgId: agent.orgId, agentId: agent.id, payerId: live.executorUserId, actingUserId: live.actingUserId, window: hit, reason });
     await io.setStatus('blocked');
     if (reason === 'restart') {
-      io.emit({ type: 'thinking', text: 'Przerwane przez restart Hive5. Praca czeka, aż ją wznowisz („Kontynuuj”) albo anulujesz.' });
+      io.emit({ type: 'thinking', text: 'Interrupted by a Hive5 restart. The work waits until you resume it ("Continue") or cancel it.' });
       await io.flush();
       await this.emitPause(pause);
       await this.#notify(live.actingUserId, { kind: 'approval', title: pauseTitle(pause), body: pause.title, link: pauseNoticeLink(pause) });
       return;
     }
-    io.emit({ type: 'thinking', text: `Wstrzymano przy ${pause.usedPercent}% limitu (${hit.label}). Praca czeka na decyzję: kontynuować teraz, zlecić wykonanie albo wznowić po odnowieniu limitu.` });
+    io.emit({ type: 'thinking', text: `Paused at ${pause.usedPercent}% of the limit (${hit.label}). The work waits for a decision: continue now, hand it off or resume after the limit resets.` });
     await io.flush();
     await this.emitPause(pause);
-    const payer = live.executorUserId === live.actingUserId ? 'Twój limit' : `Limit ${pause.payerName ?? 'wykonawcy'}`;
+    const payer = live.executorUserId === live.actingUserId ? 'Your limit' : `The limit of ${pause.payerName ?? 'the executor'}`;
     for (const userId of new Set([live.actingUserId, live.executorUserId])) {
       await this.#notify(userId, {
         kind: 'approval',
-        title: `${agent.name}: wstrzymano przy ${pause.usedPercent}% limitu`,
-        body: `${payer} Claude (${hit.label}) jest prawie wyczerpany. ${pause.title}`,
+        title: `${agent.name}: paused at ${pause.usedPercent}% of the limit`,
+        body: `${payer} for Claude (${hit.label}) is almost used up. ${pause.title}`,
         link: pauseNoticeLink(pause),
       });
     }
@@ -1273,7 +1272,7 @@ export class RunManager {
     if (settled) await this.emitPlan(settled);
   }
 
-  /** PLQ-436: runs a server restart interrupted wait for „Kontynuuj” — tell their people. */
+  /** PLQ-436: runs a server restart interrupted wait for "Continue"; tell their people. */
   async announceRestartPauses(pauseIds: readonly Id[]): Promise<void> {
     for (const id of pauseIds) {
       const pause = await getPause(this.#d.ctx.db, id);
@@ -1297,13 +1296,13 @@ export class RunManager {
   }
 
   /**
-   * Continue a paused run: „Kontynuuj teraz” (`now`: the rest of the window may be used) or the
+   * Continue a paused run: "Continue now" (`now`: the rest of the window may be used) or the
    * window reset (`reset`). The provider session is resumed; the same run goes on (same chat reply).
    */
   async continuePaused(runId: Id, mode: 'now' | 'reset', reason: LimitPauseReason = 'limit'): Promise<void> {
     const { ctx } = this.#d;
     const h = await this.#rehydrate(runId);
-    if (!h || h.live.finished || h.run.status !== 'blocked' || h.live.session || h.live.execution) throw new HttpError(409, 'not_paused', 'Ten przebieg nie jest wstrzymany');
+    if (!h || h.live.finished || h.run.status !== 'blocked' || h.live.session || h.live.execution) throw new HttpError(409, 'not_paused', 'This run is not paused');
     const { live, agent, run } = h;
     const exhausted = await this.#payerExhausted(live, agent);
     if (exhausted) throw new HttpError(409, 'limit_exhausted', exhausted);
@@ -1314,7 +1313,11 @@ export class RunManager {
     live.limitCheckedAt = Date.now();
     const restart = reason === 'restart';
     const prompt = row?.providerSessionId ? (restart ? RESTART_RESUME_PROMPT : LIMIT_RESUME_PROMPT) : restart ? restartRestartPrompt(run.prompt) : limitRestartPrompt(run.prompt);
-    await this.#resumeParked(h, prompt, restart ? 'Kontynuuję pracę przerwaną przez restart.' : mode === 'now' ? 'Kontynuuję pracę na pozostałym limicie.' : 'Limit się odnowił — wznawiam pracę.');
+    await this.#resumeParked(
+      h,
+      prompt,
+      restart ? 'Continuing the work interrupted by a restart.' : mode === 'now' ? 'Continuing the work on the remaining limit.' : 'The limit reset; resuming the work.',
+    );
   }
 
   /** End a paused run without continuing it (cancelled, or handed off to someone else). */
@@ -1326,7 +1329,7 @@ export class RunManager {
     await this.#finalize(h.live, h.agent, h.io, { status: 'cancelled', result: null, error: reason, usage: null }, { actingUserId: h.run.actingUserId, context: h.run.context });
   }
 
-  /** „Wznów po odnowieniu”: continue the pauses whose window has reset (minute sweeper). */
+  /** "Resume after reset": continue the pauses whose window has reset (minute sweeper). */
   async resumeDuePauses(): Promise<number> {
     const { ctx } = this.#d;
     let resumed = 0;
@@ -1339,7 +1342,7 @@ export class RunManager {
         resumed++;
       } catch (err) {
         if (err instanceof HttpError && err.code === 'limit_exhausted') {
-          // the stored limits still say „used up” (no fresh reading yet): try again a bit later
+          // the stored limits still say "used up" (no fresh reading yet): try again a bit later
           const again = await settlePause(ctx.db, due.id, 'scheduled', { by: null, resumeAt: new Date(Date.now() + RESUME_RETRY_MS).toISOString(), from: ['resumed'] });
           if (again) await this.emitPause(again);
         } else {
@@ -1364,7 +1367,7 @@ export class RunManager {
       const stop = await this.#stopCheck(live, agent, input);
       // PLQ-433: before the plan is approved nothing else with side effects runs — not by a rule, a level or full access
       if (planning && !stop.stopRule) return this.#refuseWhilePlanning(io, input);
-      // „pełny dostęp”: the executor asks for every call (executorPermissionMode); only stop rules wait for a person
+      // "full access": the executor asks for every call (executorPermissionMode); only stop rules wait for a person
       if (!stop.stopRule && stop.fullAccess) return { approved: true, status: 'approved', comment: null, decidedBy: null };
       if (!stop.stopRule) {
         const auto = await this.#autoAllow(live, agent, io, actingUserId, input);
@@ -1391,7 +1394,7 @@ export class RunManager {
             onCreated: async (approval) => {
               io.emit({ type: 'approval_request', requestId: approval.id, title: approval.title, ...(approval.detail ? { detail: approval.detail } : {}) });
               if (live.blocked === 1) await io.setStatus('blocked');
-              await this.#notify(actingUserId, { kind: 'approval', title: `${agent.name} czeka na Twoją decyzję`, body: approval.title, link: `/agents/runs/${runId}` });
+              await this.#notify(actingUserId, { kind: 'approval', title: `${agent.name} is waiting for your decision`, body: approval.title, link: `/agents/runs/${runId}` });
             },
           },
         );
@@ -1408,17 +1411,17 @@ export class RunManager {
    */
   async #exitPlanMode(live: LiveRun, agent: AgentDetails, io: RunIO, toolInput: unknown): Promise<ApprovalOutcome> {
     const text = exitPlanModeText(toolInput);
-    const r = text ? await this.#submitPlan(live, agent, io, text, 'exit_plan_mode') : { ok: false, message: 'Podaj pełny plan (markdown) w argumencie `plan` albo użyj narzędzia submit_plan.' };
+    const r = text ? await this.#submitPlan(live, agent, io, text, 'exit_plan_mode') : { ok: false, message: 'Give the full plan (markdown) in the `plan` argument or use the submit_plan tool.' };
     return { approved: false, status: 'rejected', comment: r.message, decidedBy: null };
   }
 
   #refuseWhilePlanning(io: RunIO, input: { title: string }): ApprovalOutcome {
-    io.emit({ type: 'thinking', text: `Najpierw plan: zablokowano „${input.title.slice(0, 200)}” — do akceptacji planu agent pracuje tylko do odczytu.` });
+    io.emit({ type: 'thinking', text: `Plan first: blocked "${input.title.slice(0, 200)}"; until the plan is approved the agent works read-only.` });
     return { approved: false, status: 'rejected', comment: PLAN_READ_ONLY_REFUSAL, decidedBy: null };
   }
 
   /**
-   * PLQ-434: the stop rule a tool call hits, and whether the run has „pełny dostęp” in effect.
+   * PLQ-434: the stop rule a tool call hits, and whether the run has "full access" in effect.
    * Fails closed: when the check itself fails, the call goes to a person.
    */
   async #stopCheck(
@@ -1438,10 +1441,10 @@ export class RunManager {
 
   /**
    * PLQ-428: a tool call covered by a permission rule is allowed without asking, recorded as an
-   * approval decided by the rule and shown as „Dozwolone regułą …” in the run. Rules never cover
+   * approval decided by the rule and shown as "Allowed by rule …" in the run. Rules never cover
    * `request_approval`, high-risk calls or runs the person did not start themselves (permission-rules.ts).
    * PLQ-430: the same check applies the run's autonomy level (Auto / Full) after the rules — shown
-   * as „Rozstrzygnięte automatycznie: poziom autonomii …”; stops still always ask (autonomy.ts).
+   * as "Decided automatically: autonomy level …"; stops still always ask (autonomy.ts).
    */
   async #autoAllow(
     live: LiveRun,
@@ -1472,7 +1475,7 @@ export class RunManager {
     if (allowed.via === 'rule') {
       io.emit({ type: 'approval_auto', requestId: allowed.approval.id, title: allowed.approval.title, ruleId: allowed.rule.id, rule: allowed.rule.label ?? allowed.rule.pattern, via: 'rule' });
     } else {
-      // PLQ-430: „Rozstrzygnięte automatycznie: poziom autonomii Auto” (+ where the level came from)
+      // PLQ-430: "Decided automatically: autonomy level Auto" (+ where the level came from)
       io.emit({
         type: 'approval_auto',
         requestId: allowed.approval.id,
@@ -1503,9 +1506,9 @@ export class RunManager {
       const account = await providers.status(live.executorUserId, agent.provider);
       if (!account.connected) {
         throw new RunError(
-          account.error && account.error !== 'Wkrótce'
+          account.error && account.error !== 'Soon'
             ? `${account.error}`
-            : `${live.executorUserId === options.actingUserId ? 'Osoba uruchamiająca agenta' : 'Wykonawca zlecenia'} nie ma połączonego konta ${providerLabel(agent.provider)} — połącz je w Ustawieniach → Konta AI.`,
+            : `${live.executorUserId === options.actingUserId ? 'The person starting the agent' : 'The executor'} has no connected ${providerLabel(agent.provider)} account; connect it in Settings → AI accounts.`,
         );
       }
 
@@ -1519,7 +1522,7 @@ export class RunManager {
 
       const { found, missing } = await resolveSkills(agent.skills, { orgId: agent.orgId, marketplace: ctx.services.optional('marketplace'), catalogDir: ctx.config.catalogDir });
       const skills = await materializeSkills(workspace.cwd, found);
-      if (missing.length) emit({ type: 'thinking', text: `Niedostępne skille: ${missing.join(', ')}` });
+      if (missing.length) emit({ type: 'thinking', text: `Unavailable skills: ${missing.join(', ')}` });
 
       const requestApproval = this.#approvalRequester(live, agent, io, live.executorUserId);
 
@@ -1536,7 +1539,7 @@ export class RunManager {
         requestApproval: (r) => requestApproval({ kind: 'request', title: r.title, detail: r.detail }),
       });
       const apps = await loadAppTools(ctx, { orgId: agent.orgId, apps: agent.apps });
-      for (const u of apps.unavailable) emit({ type: 'thinking', text: `Aplikacja ${u.slug} niedostępna: ${u.reason}` });
+      for (const u of apps.unavailable) emit({ type: 'thinking', text: `App ${u.slug} unavailable: ${u.reason}` });
       const tools = this.#planTools(live, agent, io, [...hiveTools, ...this.#remoteAgentTools(agent.orgId), ...this.#canvasTools(agent, options, caps), ...apps.tools]);
       // the Agent SDK session takes text only: images are saved into the workspace (Claude reads them with Read)
       const input = await this.#attachmentInput(runId, options, workspace.cwd, false, emit);
@@ -1564,7 +1567,7 @@ export class RunManager {
         guards,
       });
       live.session = session;
-      if (live.abort.signal.aborted) throw new RunError(live.cancelReason ?? 'Anulowano');
+      if (live.abort.signal.aborted) throw new RunError(live.cancelReason ?? 'Cancelled');
 
       // the server runner implements the same Runner contract as device runners
       const outcome = await new Promise<{ status: RunStatus; result: string | null; error: string | null }>((resolve, reject) => {
@@ -1580,12 +1583,12 @@ export class RunManager {
       });
       result = outcome.result;
       status = live.abort.signal.aborted ? 'cancelled' : outcome.status;
-      error = status === 'cancelled' ? (live.cancelReason ?? 'Anulowano') : outcome.error;
+      error = status === 'cancelled' ? (live.cancelReason ?? 'Cancelled') : outcome.error;
       await repo.updateRun(ctx.db, runId, { providerSessionId: session.id });
     } catch (err) {
       if (live.abort.signal.aborted) {
         status = 'cancelled';
-        error = live.cancelReason ?? 'Anulowano';
+        error = live.cancelReason ?? 'Cancelled';
       } else {
         status = 'failed';
         error = err instanceof Error ? err.message : String(err);
@@ -1705,11 +1708,11 @@ export class RunManager {
     if (!attachments.length) return null;
     const files = this.#d.ctx.services.optional('files');
     if (!files) {
-      emit({ type: 'thinking', text: `Załączniki niedostępne (brak modułu plików): ${attachments.map((a) => a.name).join(', ')}` });
+      emit({ type: 'thinking', text: `Attachments unavailable (no files module): ${attachments.map((a) => a.name).join(', ')}` });
       return null;
     }
     const input = await files.prepareRunInput({ attachments, runId, workspaceDir, supportsImages, skipIds: inlinedIds(options) });
-    for (const sk of input.skipped) emit({ type: 'thinking', text: `Załącznik ${sk.name} jest niedostępny (${sk.reason === 'not_found' ? 'usunięty' : 'brak katalogu roboczego'})` });
+    for (const sk of input.skipped) emit({ type: 'thinking', text: `Attachment ${sk.name} is unavailable (${sk.reason === 'not_found' ? 'deleted' : 'no working directory'})` });
     return input;
   }
 
@@ -1744,13 +1747,13 @@ export class RunManager {
       await io.setStatus('running');
       await repo.updateRun(ctx.db, runId, { runtime: 'core' });
       const codex = agent.provider === 'codex';
-      if (agent.provider !== 'claude' && !codex) throw new RunError(`Hive5 Core nie obsługuje providera „${agent.provider}”.`);
+      if (agent.provider !== 'claude' && !codex) throw new RunError(`Hive5 Core does not support the provider "${agent.provider}".`);
       const account = await providers.status(live.executorUserId, agent.provider);
       if (!account.connected) {
         throw new RunError(
-          account.error && account.error !== 'Wkrótce'
+          account.error && account.error !== 'Soon'
             ? account.error
-            : `${live.executorUserId === options.actingUserId ? 'Osoba uruchamiająca agenta' : 'Wykonawca zlecenia'} nie ma połączonego konta ${providerLabel(agent.provider)} — połącz je w Ustawieniach → Konta AI.`,
+            : `${live.executorUserId === options.actingUserId ? 'The person starting the agent' : 'The executor'} has no connected ${providerLabel(agent.provider)} account; connect it in Settings → AI accounts.`,
         );
       }
 
@@ -1762,14 +1765,14 @@ export class RunManager {
       await this.#d.reviews?.beginRun(runId, workspace);
       // repository-provided Claude Code settings (hooks, permission rules, env) never run
       const stripped = await this.#d.workspaces.neutralizeClaudeSettings(workspace.cwd);
-      if (stripped.length) io.emit({ type: 'thinking', text: `Pominięto ustawienia Claude Code z repozytorium: ${stripped.join(', ')}` });
+      if (stripped.length) io.emit({ type: 'thinking', text: `Skipped the Claude Code settings from the repository: ${stripped.join(', ')}` });
 
       const { found, missing } = await resolveSkills(agent.skills, { orgId: agent.orgId, marketplace: ctx.services.optional('marketplace'), catalogDir: ctx.config.catalogDir });
       const skills = await materializeSkills(workspace.cwd, found);
-      if (missing.length) io.emit({ type: 'thinking', text: `Niedostępne skille: ${missing.join(', ')}` });
+      if (missing.length) io.emit({ type: 'thinking', text: `Unavailable skills: ${missing.join(', ')}` });
 
       const set = await this.#buildRunTools(live, agent, io, { actingUserId: options.actingUserId, context: options.context });
-      for (const u of set.unavailable) io.emit({ type: 'thinking', text: `Aplikacja ${u.slug} niedostępna: ${u.reason}` });
+      for (const u of set.unavailable) io.emit({ type: 'thinking', text: `App ${u.slug} unavailable: ${u.reason}` });
       this.#runTools.set(runId, Promise.resolve({ tools: set.tools, context: set.context }));
 
       const skillsPlugin = await prepareSkillsPlugin(workspace.cwd).catch((err: unknown) => {
@@ -1777,7 +1780,7 @@ export class RunManager {
         return null;
       });
       const input = await this.#attachmentInput(runId, options, workspace.cwd, true, io.emit);
-      const skillHints = skills.map((sk, i) => ({ name: sk.name, description: `${sk.description} (instrukcje: .claude/skills/${found[i]?.slug ?? sk.name}/SKILL.md)` }));
+      const skillHints = skills.map((sk, i) => ({ name: sk.name, description: `${sk.description} (instructions: .claude/skills/${found[i]?.slug ?? sk.name}/SKILL.md)` }));
       const systemPrompt = buildSystemPrompt(await this.#promptInput(agent, options, workspace, skillHints, set.tools));
       const resumeSessionId = live.resumeSessionId ?? (await this.#resumeSession(agent, options));
       const guards = await this.#guards(agent, options);
@@ -1796,7 +1799,7 @@ export class RunManager {
       live.execution = {
         steer: async (text) => {
           const sid = this.#coreRuns.get(runId)?.sessionId;
-          if (!sid) throw new HttpError(409, 'not_steerable', 'Sesja agenta jeszcze się nie uruchomiła');
+          if (!sid) throw new HttpError(409, 'not_steerable', 'The agent session has not started yet');
           await client.send({ sessionId: sid, text, mode: 'steer' });
         },
         interrupt: async (reason) => {
@@ -1833,7 +1836,7 @@ export class RunManager {
           maxTurns: options.maxTurns ?? 60,
           ...(codex ? {} : { claudeConfigDir: configDir }),
           idleTimeoutSec: 0,
-          // PLQ-436: no recovery prompt — a turn a daemon restart interrupts waits for „Kontynuuj”
+          // PLQ-436: no recovery prompt; a turn a daemon restart interrupts waits for "Continue"
           // no settings files at all (repository hooks / permission rules / env never apply);
           // the agent's Hive5 skills come as a local plugin
           settingSources: [],
@@ -1848,13 +1851,13 @@ export class RunManager {
       await repo.updateRun(ctx.db, runId, { coreSessionId: session.id });
       // isolation is run metadata, not part of the agent's transcript
       if (session.isolation.uid === null) ctx.log.info({ runId, sessionId: session.id }, 'hive5-core session runs without a separate system user (isolation unavailable)');
-      if (live.abort.signal.aborted) await client.interrupt(session.id, live.cancelReason ?? 'Anulowano').catch(() => {});
+      if (live.abort.signal.aborted) await client.interrupt(session.id, live.cancelReason ?? 'Cancelled').catch(() => {});
     } catch (err) {
       this.#coreRuns.delete(runId);
       core.unbind(runId);
       live.execution = null;
       const cancelled = live.abort.signal.aborted;
-      const error = cancelled ? (live.cancelReason ?? 'Anulowano') : err instanceof Error ? err.message : String(err);
+      const error = cancelled ? (live.cancelReason ?? 'Cancelled') : err instanceof Error ? err.message : String(err);
       if (!cancelled) {
         if (!(err instanceof RunError) && !(err instanceof HttpError)) ctx.log.error({ err, runId }, 'hive5-core run failed to start');
         io.emit({ type: 'error', message: error });
@@ -1882,7 +1885,7 @@ export class RunManager {
           sessionId,
           requestId,
           decision: outcome.approved ? 'allow' : 'deny',
-          ...(outcome.approved ? {} : { message: outcome.comment ? `Użytkownik odmówił: ${outcome.comment}` : 'Użytkownik nie zgodził się na tę operację. Zaproponuj inne rozwiązanie albo zakończ.' }),
+          ...(outcome.approved ? {} : { message: outcome.comment ? `The user refused: ${outcome.comment}` : 'The user did not allow this operation. Propose another solution or finish.' }),
           ...(outcome.decidedBy ? { decidedBy: `user:${outcome.decidedBy}` } : {}),
         })
         .catch((err: unknown) => ctx.log.warn({ err, runId, requestId }, 'sending approval decision to hive5-core failed'));
@@ -1945,7 +1948,7 @@ export class RunManager {
             {
               status,
               result: outcome.result,
-              error: status === 'cancelled' ? (live.cancelReason ?? outcome.error ?? 'Anulowano') : status === 'failed' ? (outcome.error ?? 'Uruchomienie agenta nie powiodło się') : null,
+              error: status === 'cancelled' ? (live.cancelReason ?? outcome.error ?? 'Cancelled') : status === 'failed' ? (outcome.error ?? 'Starting the agent failed') : null,
               usage: outcome.usage ?? usage,
               ...(outcome.claudeSessionId ? { providerSessionId: outcome.claudeSessionId } : {}),
               ...(outcome.interrupted ? { interrupted: outcome.interrupted } : {}),
@@ -2001,7 +2004,7 @@ export class RunManager {
     live.execution = {
       steer: async (text) => {
         const sid = this.#coreRuns.get(row.id)?.sessionId;
-        if (!sid) throw new HttpError(409, 'not_steerable', 'Sesja agenta nie jest dostępna');
+        if (!sid) throw new HttpError(409, 'not_steerable', 'The agent session is not available');
         await client.send({ sessionId: sid, text, mode: 'steer' });
       },
       interrupt: async (reason) => {
@@ -2046,15 +2049,15 @@ export class RunManager {
       // PLQ-455 (D36): the repository is routed here, never picked by the device
       const route = await this.#deviceRoute(agent, options, live, io);
       if (live.abort.signal.aborted || live.finished) {
-        await this.#finalize(live, agent, io, { status: 'cancelled', result: null, error: live.cancelReason ?? 'Anulowano', usage: null }, options);
+        await this.#finalize(live, agent, io, { status: 'cancelled', result: null, error: live.cancelReason ?? 'Cancelled', usage: null }, options);
         return;
       }
       if (route.note) io.emit({ type: 'thinking', text: route.note });
       const workspace: WorkspaceInfo = route.repo
-        ? { cwd: `lokalne repozytorium ${route.repo.name} (${route.repo.slug}) na urządzeniu`, kind: 'custom', branch: null, repoId: route.repo.id }
+        ? { cwd: `local repository ${route.repo.name} (${route.repo.slug}) on the device`, kind: 'custom', branch: null, repoId: route.repo.id }
         : route.project
-          ? { cwd: 'lokalne repozytorium projektu na urządzeniu', kind: 'custom', branch: null }
-          : { cwd: 'katalog roboczy agenta na urządzeniu', kind: 'scratch', branch: null, ...(route.note ? { note: route.note } : {}) };
+          ? { cwd: 'local project repository on the device', kind: 'custom', branch: null }
+          : { cwd: 'agent working directory on the device', kind: 'scratch', branch: null, ...(route.note ? { note: route.note } : {}) };
       // the device reaches these through /mcp/run (#buildRunTools); here they only describe the run
       const systemPrompt = buildSystemPrompt(await this.#promptInput(agent, options, workspace, [], this.#planTools(live, agent, io, tools)));
       const claudeImport = claudeImportOf(options.context);
@@ -2072,7 +2075,7 @@ export class RunManager {
         systemPrompt,
         provider: agent.provider,
         model: options.model ?? agent.model,
-        // „full” becomes ask_first at dispatch, for devices that relay approvals (#dispatch); read-only while planning (PLQ-433)
+        // "full" becomes ask_first at dispatch, for devices that relay approvals (#dispatch); read-only while planning (PLQ-433)
         permissionMode: this.#permissionMode(live, effectivePermissionMode(agent.permissions, this.#caps(options))),
         projectId,
         taskId: options.context.taskId ?? null,
@@ -2121,11 +2124,11 @@ export class RunManager {
     if (!runner || !runner.isAvailable()) {
       if (live.status !== 'waiting_for_runner') {
         await io.setStatus('waiting_for_runner');
-        io.emit({ type: 'thinking', text: 'Urządzenie jest offline — przebieg wystartuje, gdy wróci online (albo przenieś go na serwer).' });
+        io.emit({ type: 'thinking', text: 'The device is offline; the run starts when it is back online (or move it to the server).' });
         await this.#notify(live.executorUserId, {
           kind: 'agent',
-          title: `${agent.name} czeka na Twoje urządzenie`,
-          body: 'Włącz aplikację Hive5 na urządzeniu albo przenieś przebieg na serwer.',
+          title: `${agent.name} is waiting for your device`,
+          body: 'Start the Hive5 app on the device or move the run to the server.',
           link: `/agents/runs/${live.runId}`,
         });
       }
@@ -2133,14 +2136,14 @@ export class RunManager {
     }
     // PLQ-455: an older device would run a non-primary repository's job in the primary repository's path
     if (deviceCannotRunRepo(job, ctx.services.optional('runners')?.supportsFeature(deviceId!, 'repo_paths') ?? false)) {
-      const error = `Urządzenie ma starszą wersję Hive5 Core, która nie zna ścieżek repozytoriów, a ten przebieg pracuje w repozytorium ${job.repo!.name}. Zaktualizuj aplikację Hive5 na urządzeniu albo przenieś przebieg na serwer.`;
+      const error = `The device has an older Hive5 Core version that does not know repository paths, and this run works in the repository ${job.repo!.name}. Update the Hive5 app on the device or move the run to the server.`;
       io.emit({ type: 'error', message: error });
       await this.#finalize(live, agent, io, { status: 'failed', result: null, error, usage: null }, options);
       return false;
     }
     await io.setStatus('running');
     const sink = this.#deviceSink(live, agent, io, options);
-    // PLQ-434: a protocol v2 device relays approvals, so „full” runs there as ask_first and the
+    // PLQ-434: a protocol v2 device relays approvals, so "full" runs there as ask_first and the
     // server allows everything but the stop rules; a v1 device decides locally (known gap)
     const relays = (ctx.services.optional('runners')?.protocolOf(deviceId!) ?? 1) >= 2;
     const sent: RunnerJob =
@@ -2168,13 +2171,7 @@ export class RunManager {
         const outcome = await requestApproval({ kind: 'tool', title: req.title, detail: req.detail ?? '', tool: req.tool, toolInput: req.input, externalId: req.requestId });
         return {
           decision: outcome.approved ? 'allow' : 'deny',
-          message: outcome.approved
-            ? null
-            : outcome.comment
-              ? `Użytkownik odmówił: ${outcome.comment}`
-              : outcome.status === 'cancelled'
-                ? 'Przebieg przerwany'
-                : 'Użytkownik nie zgodził się na tę operację.',
+          message: outcome.approved ? null : outcome.comment ? `The user refused: ${outcome.comment}` : outcome.status === 'cancelled' ? 'Run interrupted' : 'The user did not allow this operation.',
         };
       },
       // the last stored seq survives a server restart (resume without duplicates)
@@ -2204,7 +2201,7 @@ export class RunManager {
             {
               status,
               result: r.result,
-              error: status === 'cancelled' ? (live.cancelReason ?? r.error ?? 'Anulowano') : r.error,
+              error: status === 'cancelled' ? (live.cancelReason ?? r.error ?? 'Cancelled') : r.error,
               usage: (r as { usage?: TokenUsage | null }).usage ?? usage,
               ...(r.providerSessionId !== undefined ? { providerSessionId: r.providerSessionId } : {}),
               ...(r.interrupted ? { interrupted: r.interrupted } : {}),
@@ -2236,9 +2233,7 @@ export class RunManager {
     setTimeout(() => {
       for (const id of [...this.#orphanDeviceRuns]) {
         this.#orphanDeviceRuns.delete(id);
-        void this.#failOrphan(id, 'Urządzenie nie wznowiło przebiegu po restarcie serwera — uruchom go ponownie.').catch((err: unknown) =>
-          ctx.log.warn({ err, runId: id }, 'failing device run failed'),
-        );
+        void this.#failOrphan(id, 'The device did not resume the run after the server restart; start it again.').catch((err: unknown) => ctx.log.warn({ err, runId: id }, 'failing device run failed'));
       }
     }, graceMs).unref?.();
     return rows.map((r) => r.id);
@@ -2269,7 +2264,7 @@ export class RunManager {
     // approvals asked before the restart lost their waiter: ask again (new requests, same device ids)
     const pending = await pendingExternalApprovals(this.#d.ctx.db, input.runId);
     await cancelPendingApprovals(this.#d.ctx, input.runId);
-    h.io.emit({ type: 'thinking', text: 'Serwer Hive5 został zrestartowany — urządzenie wznowiło przebieg.' });
+    h.io.emit({ type: 'thinking', text: 'The Hive5 server was restarted; the device resumed the run.' });
     return {
       sink: this.#deviceSink(h.live, h.agent, h.io, options),
       lastSeq: Number(row?.coreLastSeq ?? 0),
@@ -2308,9 +2303,9 @@ export class RunManager {
   async resume(runId: Id): Promise<boolean> {
     const { ctx } = this.#d;
     const h = await this.#rehydrate(runId);
-    if (!h || h.run.status !== 'waiting_for_runner') throw new HttpError(409, 'not_waiting', 'Ten przebieg nie czeka na urządzenie');
+    if (!h || h.run.status !== 'waiting_for_runner') throw new HttpError(409, 'not_waiting', 'This run is not waiting for a device');
     const job = await repo.getRunnerJob(ctx.db, runId);
-    if (!job) throw new HttpError(409, 'no_job', 'Brak danych zlecenia — przenieś przebieg na serwer');
+    if (!job) throw new HttpError(409, 'no_job', 'No job data; move the run to the server');
     let target = h.run.runner;
     if (h.run.context['requestedRunner'] === 'my-device') {
       const online = await ctx.services.optional('runners')?.onlineDeviceOf(h.live.executorUserId, h.run.orgId);
@@ -2335,9 +2330,9 @@ export class RunManager {
   async moveToServer(runId: Id): Promise<void> {
     const { ctx } = this.#d;
     const h = await this.#rehydrate(runId);
-    if (!h || h.run.status !== 'waiting_for_runner') throw new HttpError(409, 'not_waiting', 'Ten przebieg nie czeka na urządzenie');
+    if (!h || h.run.status !== 'waiting_for_runner') throw new HttpError(409, 'not_waiting', 'This run is not waiting for a device');
     await repo.updateRun(ctx.db, runId, { runner: RUNNER_SERVER });
-    h.io.emit({ type: 'thinking', text: 'Przeniesiono na serwer.' });
+    h.io.emit({ type: 'thinking', text: 'Moved to the server.' });
     const options = {
       prompt: h.run.prompt,
       actingUserId: h.run.actingUserId,
@@ -2367,11 +2362,11 @@ export class RunManager {
     const live = this.#live.get(runId);
     // F7: a run paused (or pausing) near the payer's limit takes no corrections — the chat queues them for the next turn
     if ((live && (live.parked || live.limitPausing)) || (!live && (await this.isParked(runId)))) {
-      // PLQ-433: a run waiting on its plan takes the person's word through „Popraw plan”
-      if (await pendingPlanOf(this.#d.ctx.db, runId)) throw new HttpError(409, 'run_paused', 'Ten przebieg czeka na decyzję o planie — wiadomość trafi do następnej tury');
-      throw new HttpError(409, 'run_paused', 'Ten przebieg jest wstrzymany przy limicie — wiadomość trafi do następnej tury');
+      // PLQ-433: a run waiting on its plan takes the person's word through "Revise the plan"
+      if (await pendingPlanOf(this.#d.ctx.db, runId)) throw new HttpError(409, 'run_paused', 'This run is waiting for a decision about the plan; the message goes to the next turn');
+      throw new HttpError(409, 'run_paused', 'This run is paused at the limit; the message goes to the next turn');
     }
-    if (!live?.execution) throw new HttpError(409, 'not_steerable', 'Tego przebiegu nie można korygować w trakcie (zakończył się albo działa w trybie bez korekt)');
+    if (!live?.execution) throw new HttpError(409, 'not_steerable', 'This run cannot be steered during a turn (it ended or runs in a mode without steering)');
     // the human correction is part of the run's history (transcript + audit), recorded first
     const io = this.#ios.get(runId);
     io?.emit({ type: 'user_message', text, mode: 'steer', ...(author ? { authorId: author.id, authorName: author.name } : {}) });
@@ -2395,7 +2390,7 @@ export class RunManager {
   }
 
   /**
-   * Provider session to continue: the conversation's (`conversationKey`), else — PLQ-429 „Popraw”
+   * Provider session to continue: the conversation's (`conversationKey`), else (PLQ-429 "Revise")
    * — the session of the run being revised (`context.resumeRunId`) when it ran on the same account.
    */
   async #resumeSession(agent: AgentDetails, options: RunAgentOptions & { context: AgentRunContext }): Promise<string | null> {
@@ -2423,7 +2418,7 @@ export class RunManager {
   ): Promise<{ kind: 'repo'; repo: ProjectRepo | null } | { kind: 'unanswered'; reason: string }> {
     const { ctx } = this.#d;
     if (plan.route.kind !== 'ambiguous') return { kind: 'repo', repo: plan.route.kind === 'resolved' ? plan.route.repo : null };
-    if (!live) return { kind: 'unanswered', reason: 'projekt ma kilka repozytoriów i nie wybrano żadnego. Używam katalogu roboczego agenta.' };
+    if (!live) return { kind: 'unanswered', reason: 'the project has several repositories and none was chosen. Using the agent working directory.' };
     const outcome = await askForRepo(ctx, {
       agent,
       actingUserId: options.actingUserId,
@@ -2433,14 +2428,14 @@ export class RunManager {
       taskKey: null,
       signal: live.abort.signal,
       onAsked: async () => {
-        io?.emit({ type: 'thinking', text: 'Projekt ma kilka repozytoriów: czekam, aż osoba wybierze, w którym pracować.' });
+        io?.emit({ type: 'thinking', text: 'The project has several repositories: waiting for a person to choose where to work.' });
         await io?.setStatus('blocked');
       },
     });
     if (!live.abort.signal.aborted && !live.finished) await io?.setStatus('running');
-    if (outcome.kind === 'unanswered') return { kind: 'unanswered', reason: `${outcome.reason}. Używam katalogu roboczego agenta (bez repozytorium).` };
+    if (outcome.kind === 'unanswered') return { kind: 'unanswered', reason: `${outcome.reason}. Using the agent working directory (without a repository).` };
     const repo = outcome.repo;
-    io?.emit({ type: 'thinking', text: `Repozytorium: ${repo.name} (wybrała osoba: ${outcome.by})` });
+    io?.emit({ type: 'thinking', text: `Repository: ${repo.name} (chosen by: ${outcome.by})` });
     // later runs of the task use the same repository without asking again
     const task = plan.task;
     if (task && !task.repoId) {
@@ -2484,7 +2479,7 @@ export class RunManager {
     const repos = await ctx.identity.listProjectRepos(project.id).catch(() => [] as ProjectRepo[]);
     const route = resolveRepoRoute({ repos });
     if (route.kind === 'resolved') return { project, repo: route.repo, note: null };
-    if (route.kind === 'ambiguous') return { project: null, repo: null, note: 'projekt ma kilka repozytoriów, a przebieg nie wskazuje żadnego. Używam katalogu roboczego agenta na urządzeniu.' };
+    if (route.kind === 'ambiguous') return { project: null, repo: null, note: 'the project has several repositories, and the run points to none. Using the agent working directory on the device.' };
     return { project, repo: null, note: null };
   }
 
@@ -2524,7 +2519,7 @@ export class RunManager {
           : await workspaces.scratch(agent.id, owner);
       return repo ? { ...info, repoId: repo.id } : info;
     } catch (err) {
-      return fallback(`nie udało się przygotować git worktree (${err instanceof Error ? err.message : String(err)}). Używam katalogu roboczego agenta.`);
+      return fallback(`could not prepare a git worktree (${err instanceof Error ? err.message : String(err)}). Using the agent working directory.`);
     }
   }
 
@@ -2566,7 +2561,7 @@ export class RunManager {
             return items.filter((m) => !isPendingSuggestion(m)).slice(0, 20);
           }, [] as MemoryItem[])
         : Promise.resolve([] as MemoryItem[]),
-      // F10: „Prosto / Technicznie” of the person behind the run
+      // F10: "Simple / Technical" of the person behind the run
       stylePerson ? safe(async () => agentReplyStyleOf(await ctx.identity.getSettings(stylePerson)), null) : Promise.resolve(null),
     ]);
     // U5: what agents already asked the person this run works for (only what the acting user may read)
@@ -2602,7 +2597,7 @@ export class RunManager {
       tools: tools.map((t) => ({ name: t.name, description: t.description })),
       workspace,
       replyStyle,
-      openQuestions: openQuestions.length ? { personName: person?.name || 'ta osoba', text: openQuestionsText(openQuestions, { selfAgentId: agent.id }) } : null,
+      openQuestions: openQuestions.length ? { personName: person?.name || 'this person', text: openQuestionsText(openQuestions, { selfAgentId: agent.id }) } : null,
     };
   }
 }

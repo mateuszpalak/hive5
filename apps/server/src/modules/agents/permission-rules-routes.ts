@@ -6,15 +6,15 @@ import { listRulesQuerySchema, type PermissionRules } from './permission-rules.t
 import { listStopRulesQuerySchema, stopRuleBodySchema, type StopRules } from './stop-rules.ts';
 import * as repo from './repo.ts';
 
-const idParam = (key: string) => z.object({ [key]: z.string().uuid('Niepoprawny identyfikator') });
+const idParam = (key: string) => z.object({ [key]: z.string().uuid('Invalid identifier') });
 
 /**
  * PLQ-428 routes (mounted at /api/agents). Rules are created only through
  * `POST /approvals/:id {decision: 'approve', rule}` (routes.ts) by a signed-in person; there is no
  * route or tool that lets an agent create one.
  *
- * - `GET /approvals/:approvalId/rule-options` — what the card's „Zawsze pozwalaj na…” may offer
- * - `GET /permission-rules?agentId=&projectId=` — „Reguły zgód” (agent page, Settings)
+ * - `GET /approvals/:approvalId/rule-options` : what the card's "Always allow…" may offer
+ * - `GET /permission-rules?agentId=&projectId=` : "Permission rules" (agent page, Settings)
  * - `DELETE /permission-rules/:ruleId` — revoke
  */
 export function registerPermissionRuleRoutes(ctx: ModuleContext, rules: PermissionRules): void {
@@ -26,9 +26,9 @@ export function registerPermissionRuleRoutes(ctx: ModuleContext, rules: Permissi
     const { approvalId } = idParam('approvalId').parse(req.params) as { approvalId: Id };
     const user = auth.user(req);
     const approval = await repo.getApproval(db, approvalId);
-    if (!approval) throw notFound('Nie znaleziono prośby o akceptację');
+    if (!approval) throw notFound('Approval request not found');
     const role = await auth.getOrgRole(user.id, approval.orgId);
-    if (!role) throw notFound('Nie znaleziono prośby o akceptację');
+    if (!role) throw notFound('Approval request not found');
     return { options: await rules.options(approval, { userId: user.id, isAdmin: roleAtLeast(role, 'admin') }) };
   });
 
@@ -48,11 +48,11 @@ export function registerPermissionRuleRoutes(ctx: ModuleContext, rules: Permissi
 }
 
 /**
- * PLQ-434 „Reguły zatrzymania” (mounted at /api/agents). Everyone sees the rules (the built-in
+ * PLQ-434 "Stop rules" (mounted at /api/agents). Everyone sees the rules (the built-in
  * ones and the organisation's own); only admins add or remove their own. Built-in rules can't be
  * switched off — there is no route for it.
  *
- * - `GET /stop-rules?projectId=` — the list (Settings › Reguły zatrzymania)
+ * - `GET /stop-rules?projectId=`: the list (Settings › Stop rules)
  * - `POST /stop-rules` — add (admins)
  * - `DELETE /stop-rules/:ruleId` — remove (admins)
  */

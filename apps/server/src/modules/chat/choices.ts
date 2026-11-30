@@ -20,14 +20,14 @@ export class ChatChoices {
 
   async answer(userId: Id, messageId: Id, input: { keys: ChoiceKey[]; other?: string | undefined }): Promise<{ card: ChatMessage; reply: ChatMessage | null }> {
     const card = await this.#chat.getMessage(messageId);
-    if (!card || card.deletedAt) throw notFound('Nie znaleziono wiadomości');
+    if (!card || card.deletedAt) throw notFound('Message not found');
     const access = await this.#chat.requireRead(userId, card.channelId);
-    if (!access.canWrite) throw forbidden(access.channel.archivedAt ? 'Kanał jest zarchiwizowany' : 'Nie możesz pisać w tej rozmowie');
+    if (!access.canWrite) throw forbidden(access.channel.archivedAt ? 'The channel is archived' : 'You cannot write in this conversation');
     const choices = messageChoices(card.metadata);
     // PLQ-432: a decision request may be asked by a person's script (user author); the server set both
     const decisionCard = Boolean(choices?.decision) && card.metadata['decisionId'] === choices?.decision?.id;
-    if (!choices || (card.author.kind !== 'agent' && !decisionCard)) throw badRequest('Ta wiadomość nie jest kartą wyboru');
-    if (choices.addressedTo && choices.addressedTo !== userId) throw forbidden('To pytanie jest skierowane do innej osoby');
+    if (!choices || (card.author.kind !== 'agent' && !decisionCard)) throw badRequest('This message is not a choice card');
+    if (choices.addressedTo && choices.addressedTo !== userId) throw forbidden('This question is addressed to another person');
 
     const keys = [...new Set(input.keys)].sort((a, b) => CHOICE_KEYS.indexOf(a) - CHOICE_KEYS.indexOf(b));
     const other = input.other?.trim() || undefined;
@@ -36,8 +36,8 @@ export class ChatChoices {
       validateAnswer(choices, keys, other);
       return { card: await this.#chat.decisions.answerCard(userId, card, choices, keys, other), reply: null };
     }
-    if (choices.answer) throw conflict('Na to pytanie już odpowiedziano');
-    if (choicesExpired(choices)) throw conflict('Czas na odpowiedź minął');
+    if (choices.answer) throw conflict('This question was already answered');
+    if (choicesExpired(choices)) throw conflict('The time to answer is over');
     validateAnswer(choices, keys, other);
 
     const answer: ChoiceAnswer = { userId, keys, ...(other ? { other } : {}), answeredAt: new Date().toISOString() };
@@ -46,7 +46,7 @@ export class ChatChoices {
       UPDATE chat_messages SET metadata = jsonb_set(metadata, '{choices,answer}', ${this.#chat.db.json(answer as never)})
       WHERE id = ${messageId} AND deleted_at IS NULL AND NOT (metadata->'choices' ? 'answer')
       RETURNING id`;
-    if (claimed.length === 0) throw conflict('Na to pytanie już odpowiedziano');
+    if (claimed.length === 0) throw conflict('This question was already answered');
 
     let reply: ChatMessage;
     try {
@@ -83,8 +83,8 @@ export class ChatChoices {
 
 function validateAnswer(choices: MessageChoices, keys: ChoiceKey[], other: string | undefined): void {
   const known = new Set(choices.options.map((o) => o.key));
-  if (keys.some((k) => !known.has(k))) throw badRequest('Nieznana opcja');
-  if (other && !choices.allowOther) throw badRequest('To pytanie nie przyjmuje własnej odpowiedzi');
-  if (keys.length === 0 && !other) throw badRequest('Wybierz odpowiedź');
-  if (!choices.multiple && keys.length + (other ? 1 : 0) > 1) throw badRequest('Wybierz jedną odpowiedź');
+  if (keys.some((k) => !known.has(k))) throw badRequest('Unknown option');
+  if (other && !choices.allowOther) throw badRequest('This question does not accept a custom answer');
+  if (keys.length === 0 && !other) throw badRequest('Choose an answer');
+  if (!choices.multiple && keys.length + (other ? 1 : 0) > 1) throw badRequest('Choose one answer');
 }

@@ -18,7 +18,7 @@ import { createFakeBackend } from './fake-embedder.ts';
  *
  * In NODE_ENV=test embeddings are off unless a test installs a backend factory
  * (setEmbeddingBackendFactory) or sets HIVE_EMBEDDINGS=fake.
- * Per organization, admins can switch semantic search off (Wiedza → Wyszukiwanie).
+ * Per organization, admins can switch semantic search off (Knowledge → Search).
  */
 export interface SemanticConfig {
   enabled: boolean;
@@ -63,9 +63,9 @@ export function semanticConfig(config: Pick<HiveConfig, 'env' | 'dataDir'>, env:
     })(),
     minSimilarity: Number.isFinite(minRaw) && minRaw >= 0 && minRaw <= 1 && env['HIVE_EMBEDDING_MIN_SIMILARITY'] ? minRaw : null,
   };
-  if (['off', '0', 'false', 'no', 'disabled'].includes(mode)) return { ...base, enabled: false, reason: 'Wyłączone przez administratora serwera (HIVE_EMBEDDINGS=off)' };
+  if (['off', '0', 'false', 'no', 'disabled'].includes(mode)) return { ...base, enabled: false, reason: 'Turned off by the server admin (HIVE_EMBEDDINGS=off)' };
   if (config.env === 'test' && !embeddingBackendFactory() && mode !== 'fake') {
-    return { ...base, enabled: false, reason: 'Wyłączone w testach' };
+    return { ...base, enabled: false, reason: 'Turned off in tests' };
   }
   return { ...base, enabled: true, reason: '' };
 }

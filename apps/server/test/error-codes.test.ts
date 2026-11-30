@@ -27,12 +27,12 @@ describe('API error codes (PLQ-425)', () => {
   });
 
   it('answers 404 not_found for unknown routes and missing entities', async () => {
-    expectError(await t.app.inject({ url: '/api/nie-ma-takiej-trasy' }), 404, 'not_found');
+    expectError(await t.app.inject({ url: '/api/no-such-route' }), 404, 'not_found');
     expectError(await t.app.inject({ url: '/api/projects/00000000-0000-4000-8000-000000000000', headers: t.bearer(owner) }), 404, 'not_found');
   });
 
   it('answers 403 forbidden for a role that is too low', async () => {
-    expectError(await t.app.inject({ method: 'POST', url: '/api/projects', headers: t.bearer(member), payload: { name: 'Nie wolno' } }), 403, 'forbidden');
+    expectError(await t.app.inject({ method: 'POST', url: '/api/projects', headers: t.bearer(member), payload: { name: 'Not allowed' } }), 403, 'forbidden');
   });
 
   it('answers 409 conflict for a duplicate', async () => {
@@ -48,7 +48,7 @@ describe('API error codes (PLQ-425)', () => {
   it('maps Fastify body-parse failures to 400 validation_failed with a Polish message', async () => {
     const res = await t.app.inject({ method: 'POST', url: '/api/projects', headers: { ...t.bearer(owner), 'content-type': 'application/json' }, payload: '{"name":' });
     const body = expectError(res, 400, 'validation_failed');
-    expect(body.error.message).toBe('Niepoprawne dane żądania');
+    expect(body.error.message).toBe('Invalid request data');
   });
 });
 
@@ -87,9 +87,9 @@ describe('toApiError', () => {
   });
 
   it('hides internal messages in production and flags them for logging', () => {
-    expect(toApiError(new Error('db password leaked'), prod)).toEqual({ status: 500, body: { error: { code: 'internal', message: 'Błąd serwera' } }, unexpected: true });
+    expect(toApiError(new Error('db password leaked'), prod)).toEqual({ status: 500, body: { error: { code: 'internal', message: 'Server error' } }, unexpected: true });
     expect(toApiError(new Error('boom'), dev).body.error.message).toBe('boom');
     expect(toApiError(framework(503), prod)).toMatchObject({ status: 500, unexpected: true });
-    expect(toApiError('not an error', dev).body.error).toEqual({ code: 'internal', message: 'Błąd serwera' });
+    expect(toApiError('not an error', dev).body.error).toEqual({ code: 'internal', message: 'Server error' });
   });
 });

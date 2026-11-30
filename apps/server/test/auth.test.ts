@@ -335,7 +335,7 @@ describe('Google OAuth flow', () => {
     const a = await start('');
     const denied = await t.app.inject({ url: `/auth/google/callback?code=code-evil&state=${a.state}` });
     expect(denied.statusCode).toBe(403);
-    expect(denied.body).toContain('nie ma dostępu');
+    expect(denied.body).toContain('has no access');
     const b = await start(`client=desktop&redirect=${encodeURIComponent('hive5://auth')}&challenge=${'a'.repeat(43)}`);
     const unverified = await t.app.inject({ url: `/auth/google/callback?code=code-unverified&state=${b.state}` });
     expect(unverified.body).toContain('hive5://auth?error=unverified');

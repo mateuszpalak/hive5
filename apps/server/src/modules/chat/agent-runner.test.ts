@@ -4,14 +4,14 @@ import { buildAgentPrompt, isOwnerCommand, ReplyAccumulator } from './agent-runn
 describe('ReplyAccumulator', () => {
   it('joins streamed deltas and ignores the duplicate full message', () => {
     const acc = new ReplyAccumulator();
-    acc.push({ type: 'text_delta', text: 'Cześć' });
-    acc.push({ type: 'text_delta', text: ', już patrzę.' });
-    expect(acc.text).toBe('Cześć, już patrzę.');
-    acc.push({ type: 'message', text: 'Cześć, już patrzę.' });
+    acc.push({ type: 'text_delta', text: 'Hi' });
+    acc.push({ type: 'text_delta', text: ', looking now.' });
+    expect(acc.text).toBe('Hi, looking now.');
+    acc.push({ type: 'message', text: 'Hi, looking now.' });
     acc.push({ type: 'tool_use', id: '1', name: 'search_knowledge', input: {} });
-    acc.push({ type: 'text_delta', text: 'Gotowe.' });
-    acc.push({ type: 'message', text: 'Gotowe.' });
-    expect(acc.text).toBe('Cześć, już patrzę.\n\nGotowe.');
+    acc.push({ type: 'text_delta', text: 'Done.' });
+    acc.push({ type: 'message', text: 'Done.' });
+    expect(acc.text).toBe('Hi, looking now.\n\nDone.');
   });
 
   it('uses full messages when the provider does not stream', () => {
@@ -34,14 +34,14 @@ describe('buildAgentPrompt', () => {
   it('includes transcript and trigger without mention markup', () => {
     const p = buildAgentPrompt({
       agentName: 'Reviewer',
-      where: 'kanał #dev',
-      transcript: '**Ala** (12:00): hej',
-      trigger: { authorName: 'Ala', body: '@[Reviewer](agent:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa) pomóż' },
+      where: 'channel #dev',
+      transcript: '**Ala** (12:00): hey',
+      trigger: { authorName: 'Ala', body: '@[Reviewer](agent:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa) help' },
       inThread: true,
     });
-    expect(p).toContain('<transcript>\n**Ala** (12:00): hej\n</transcript>');
-    expect(p).toContain('@Reviewer pomóż');
-    expect(p).toContain('(w wątku)');
+    expect(p).toContain('<transcript>\n**Ala** (12:00): hey\n</transcript>');
+    expect(p).toContain('@Reviewer help');
+    expect(p).toContain('(in a thread)');
   });
 });
 
@@ -50,7 +50,7 @@ describe('isOwnerCommand', () => {
     expect(isOwnerCommand('@[Code Reviewer](agent:3f2b1c9a-1111-4111-8111-111111111111) !stop')).toBe(true);
     expect(isOwnerCommand('@reviewer !on')).toBe(true);
     expect(isOwnerCommand('!RESET.')).toBe(true);
-    expect(isOwnerCommand('@reviewer !stop i zrób coś innego')).toBe(false);
-    expect(isOwnerCommand('@reviewer zrób to!')).toBe(false);
+    expect(isOwnerCommand('@reviewer !stop and do something else')).toBe(false);
+    expect(isOwnerCommand('@reviewer do it!')).toBe(false);
   });
 });

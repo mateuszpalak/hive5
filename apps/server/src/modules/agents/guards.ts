@@ -29,7 +29,7 @@ export function isChatInvoked(context: AgentRunContext): boolean {
 
 const CRITERIA_HEADING = /^#{1,6}\s*(kryteria akceptacji|acceptance criteria|definition of done|definicja ukończenia)\b.*$/im;
 
-/** The „Kryteria akceptacji” section of a markdown text (until the next heading of the same or higher level). */
+/** The "Acceptance criteria" section of a markdown text (until the next heading of the same or higher level). */
 export function extractAcceptanceCriteria(markdown: string): string | null {
   const m = CRITERIA_HEADING.exec(markdown);
   if (!m) return null;
@@ -44,14 +44,14 @@ const clip = (text: string, max: number): string => (text.length > max ? `${text
 
 /** Text re-injected after compaction: what the run is about and how it will be judged. */
 export function reinjectContext(input: { prompt: string; task?: { number: number; title: string; description: string; status?: string } | null; criteria?: string | null }): string {
-  const parts: string[] = ['## Polecenie', clip(input.prompt.trim(), 4000)];
+  const parts: string[] = ['## Instruction', clip(input.prompt.trim(), 4000)];
   if (input.task) {
-    parts.push('', `## Zadanie #${input.task.number}: ${input.task.title}`);
+    parts.push('', `## Task #${input.task.number}: ${input.task.title}`);
     if (input.task.status) parts.push(`Status: ${input.task.status}`);
     if (input.task.description.trim()) parts.push('', clip(input.task.description.trim(), 4000));
   }
   const criteria = input.criteria ?? (input.task ? extractAcceptanceCriteria(input.task.description) : null) ?? extractAcceptanceCriteria(input.prompt);
-  if (criteria) parts.push('', '## Kryteria akceptacji', clip(criteria, 3000));
+  if (criteria) parts.push('', '## Acceptance criteria', clip(criteria, 3000));
   return parts.join('\n');
 }
 

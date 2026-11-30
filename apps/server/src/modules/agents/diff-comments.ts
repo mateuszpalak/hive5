@@ -25,7 +25,7 @@ import type { AgentRunDetails } from './types.ts';
  * Comments are written on a result version of a review or on the live changes of a run's
  * worktree. The quoted lines come from the server's own diff (never from the client), so a
  * comment always names lines that really were in the change. A draft belongs to its author;
- * the composer sends drafts: through „Popraw” on a review (`ResultReviews.revise`), as a steer of
+ * the composer sends drafts: through "Revise" on a review (`ResultReviews.revise`), as a steer of
  * the run in progress, as the run's next turn, or — from the chat composer — as a chat message.
  */
 
@@ -113,14 +113,14 @@ export class DiffComments {
   }
 
   #assertHuman(actor: ReviewActor): void {
-    if (actor.client === 'api') throw forbidden('Komentarze do zmian pisze i wysyła człowiek w aplikacji Hive5 — token API (skrypt, MCP, agent) nie może tego zrobić');
+    if (actor.client === 'api') throw forbidden('Comments on changes are written and sent by a person in the Hive5 app; an API token (script, MCP, agent) cannot do it');
   }
 
   // ---- reading ---------------------------------------------------------------------------------
 
   async #readableRun(runId: Id, viewer: ReviewActor, orgId: Id): Promise<AgentRunDetails> {
     const run = await repo.getRun(this.#ctx.db, runId);
-    if (!run || run.orgId !== orgId || !(await this.#access.canRead(viewer.id, run))) throw notFound('Nie znaleziono przebiegu');
+    if (!run || run.orgId !== orgId || !(await this.#access.canRead(viewer.id, run))) throw notFound('Run not found');
     return run;
   }
 
@@ -143,14 +143,14 @@ export class DiffComments {
     return { base: snap.head, kind: 'head', reviewId: null, latestVersion: null };
   }
 
-  /** The live changes of a run's worktree (the „Zmiany w plikach” panel). */
+  /** The live changes of a run's worktree (the "File changes" panel). */
   async worktree(runId: Id, viewer: ReviewActor, orgId: Id): Promise<RunWorktree> {
     const run = await this.#readableRun(runId, viewer, orgId);
     const checkedAt = new Date().toISOString();
     const empty = { runId, base: null, reviewId: null, latestVersion: null, files: [], truncated: false, checkedAt };
-    if (run.runner.startsWith('device:')) return { ...empty, available: false, reason: 'Agent pracuje w repozytorium na urządzeniu — zmiany widać tam, nie na serwerze.' };
+    if (run.runner.startsWith('device:')) return { ...empty, available: false, reason: 'The agent works in a repository on a device; the changes are visible there, not on the server.' };
     const cwd = this.#localCwd(run);
-    if (!cwd) return { ...empty, available: false, reason: 'Ten przebieg nie pracuje w repozytorium git na serwerze — nie ma zmian w plikach do pokazania.' };
+    if (!cwd) return { ...empty, available: false, reason: 'This run does not work in a git repository on the server; there are no file changes to show.' };
     try {
       const live = await this.#liveBase(run, cwd);
       const snap = await this.#git.snapshot(cwd);
@@ -176,7 +176,7 @@ export class DiffComments {
   /** Comments of a review (every version); drafts only the viewer's own. */
   async listForReview(reviewId: Id, viewer: ReviewActor, orgId: Id): Promise<DiffComment[]> {
     const review = await this.#reviews.access(reviewId, viewer.id, orgId);
-    if (!review) throw notFound('Nie znaleziono przeglądu wyniku');
+    if (!review) throw notFound('Result review not found');
     const latest = review.versions.at(-1);
     const rows = await this.#rows({ reviewId }, viewer.id);
     return this.#toWire(rows, review.workspace, latest ? { tree: latest.commitSha, version: latest.version } : null);
@@ -267,20 +267,20 @@ export class DiffComments {
 
   async #quote(cwd: string, base: string, snapshot: string, anchor: Anchor): Promise<string> {
     const h = await this.#git.pathHunks(cwd, base, snapshot, anchor.path).catch((err: unknown) => {
-      throw new HttpError(410, 'gone', err instanceof Error ? `Nie udało się odczytać zmian: ${err.message.slice(0, 200)}` : 'Nie udało się odczytać zmian');
+      throw new HttpError(410, 'gone', err instanceof Error ? `Could not read the changes: ${err.message.slice(0, 200)}` : 'Could not read the changes');
     });
     const quote = h ? quoteOf(h, anchor) : null;
-    if (quote === null) throw new HttpError(400, 'validation_failed', 'Tych linii nie ma w zmianach — odśwież widok i zaznacz je jeszcze raz');
+    if (quote === null) throw new HttpError(400, 'validation_failed', 'These lines are not in the changes; refresh the view and select them again');
     return quote;
   }
 
   async createOnVersion(reviewId: Id, actor: ReviewActor, orgId: Id, input: Anchor & { version: number; body: string }): Promise<DiffComment> {
     this.#assertHuman(actor);
     const review = await this.#reviews.access(reviewId, actor.id, orgId);
-    if (!review) throw notFound('Nie znaleziono przeglądu wyniku');
+    if (!review) throw notFound('Result review not found');
     const version = review.versions.find((v) => v.version === input.version);
-    if (!version) throw notFound('Nie ma takiej wersji');
-    if (!this.#git.isRepository(review.workspace)) throw new HttpError(410, 'gone', 'Katalog roboczy tego zadania już nie istnieje');
+    if (!version) throw notFound('No such version');
+    if (!this.#git.isRepository(review.workspace)) throw new HttpError(410, 'gone', 'The working directory of this task no longer exists');
     const quote = await this.#quote(review.workspace, review.baseSha, version.commitSha, input);
     const id = await this.#insert({
       orgId,
@@ -302,7 +302,7 @@ export class DiffComments {
     this.#assertHuman(actor);
     const run = await this.#readableRun(runId, actor, orgId);
     const cwd = this.#localCwd(run);
-    if (!cwd) throw new HttpError(410, 'gone', 'Ten przebieg nie ma katalogu roboczego z repozytorium na serwerze');
+    if (!cwd) throw new HttpError(410, 'gone', 'This run has no working directory with a repository on the server');
     const live = await this.#liveBase(run, cwd);
     const snap = await this.#git.snapshot(cwd);
     const quote = await this.#quote(cwd, live.base, snap.tree, input);
@@ -314,8 +314,8 @@ export class DiffComments {
     this.#assertHuman(actor);
     const { db } = this.#ctx;
     const [row] = await db<CommentRow[]>`SELECT ${db.unsafe(COLS)} FROM agent_diff_comments WHERE id = ${id} AND org_id = ${orgId}`;
-    if (!row || row.authorId !== actor.id) throw notFound('Nie znaleziono komentarza');
-    if (row.state !== 'draft') throw new HttpError(409, 'conflict', 'Komentarz został już wysłany agentowi — nie można go zmienić');
+    if (!row || row.authorId !== actor.id) throw notFound('Comment not found');
+    if (row.state !== 'draft') throw new HttpError(409, 'conflict', 'The comment was already sent to the agent; it cannot be changed');
     return row;
   }
 
@@ -343,8 +343,8 @@ export class DiffComments {
     const rows = await db<CommentRow[]>`SELECT ${db.unsafe(COLS)} FROM agent_diff_comments WHERE id = ANY(${[...ids]}::uuid[]) AND org_id = ${orgId} AND author_id = ${actor.id}`;
     const inScope = (r: CommentRow) => ('reviewId' in scope ? r.reviewId === scope.reviewId || (r.version === null && r.workspace === scope.workspace) : r.runId === scope.runId && r.version === null);
     const found = new Map(rows.filter(inScope).map((r) => [r.id, r]));
-    if (found.size !== new Set(ids).size) throw notFound('Nie znaleziono któregoś z komentarzy — odśwież widok');
-    if ([...found.values()].some((r) => r.state !== 'draft')) throw new HttpError(409, 'conflict', 'Któryś z komentarzy został już wysłany — odśwież widok');
+    if (found.size !== new Set(ids).size) throw notFound('One of the comments was not found; refresh the view');
+    if ([...found.values()].some((r) => r.state !== 'draft')) throw new HttpError(409, 'conflict', 'One of the comments was already sent; refresh the view');
     const lists = new Map<string, Promise<DiffComment[]>>();
     const listOf = (r: CommentRow) => {
       const key = r.reviewId ? `review:${r.reviewId}` : `run:${r.runId}`;
@@ -367,7 +367,7 @@ export class DiffComments {
 
   /**
    * The worktree panel's composer: while the run works, a steer (if the run takes steers); after
-   * it, the next turn — through „Popraw” when the worktree has a review with a version (same
+   * it, the next turn; through "Revise" when the worktree has a review with a version (same
    * session, caller pays, acceptance withdrawn), else a resumed turn of the same run.
    */
   async sendForRun(
@@ -377,7 +377,7 @@ export class DiffComments {
     input: { commentIds: Id[]; text: string; requestId?: string | undefined },
   ): Promise<{ mode: 'turn' | 'steer'; runId: Id; comments: DiffComment[] }> {
     this.#assertHuman(actor);
-    if (!this.#deps) throw new HttpError(503, 'unavailable', 'Uruchamianie agentów jest niedostępne');
+    if (!this.#deps) throw new HttpError(503, 'unavailable', 'Running agents is unavailable');
     const run = await this.#readableRun(runId, actor, orgId);
     const cwd = this.#localCwd(run);
     const open = cwd ? await this.#reviews.openFor(orgId, cwd) : null;
@@ -390,12 +390,12 @@ export class DiffComments {
     };
 
     if ((ACTIVE_RUN as readonly string[]).includes(run.status)) {
-      if (run.actingUserId !== actor.id) throw forbidden('Agent pracuje teraz na zlecenie innej osoby — tylko ona może go korygować w trakcie. Wyślij komentarze, gdy skończy.');
+      if (run.actingUserId !== actor.id) throw forbidden('The agent is working for another person now; only they can steer it during the turn. Send the comments when it finishes.');
       try {
         await this.#deps.steer(run.id, diffCommentsMessage(input.text, comments), { id: actor.id, name: actor.name });
       } catch (err) {
         if (err instanceof HttpError && err.code === 'not_steerable')
-          throw new HttpError(409, 'not_steerable', 'Ten przebieg nie przyjmuje korekt w trakcie — komentarze czekają w wiadomości, wyślij je, gdy agent skończy');
+          throw new HttpError(409, 'not_steerable', 'This run does not accept steering during a turn; the comments wait in the message, send them when the agent finishes');
         throw err;
       }
       return done('steer', run.id);
@@ -423,7 +423,7 @@ export class DiffComments {
     this.#assertHuman(actor);
     const chat = this.#ctx.services.optional('chat');
     const message = chat ? await chat.getMessage(input.chatMessageId).catch(() => null) : null;
-    if (!message || message.author.kind !== 'user' || message.author.id !== actor.id) throw notFound('Nie znaleziono wiadomości');
+    if (!message || message.author.kind !== 'user' || message.author.id !== actor.id) throw notFound('Message not found');
     const { db } = this.#ctx;
     const rows = await db<{ id: Id }[]>`SELECT id FROM agent_diff_comments WHERE id = ANY(${input.commentIds}::uuid[]) AND org_id = ${orgId} AND author_id = ${actor.id} AND state = 'draft'`;
     await this.markSent(

@@ -52,7 +52,7 @@ export function parseOwnerCommand(body: string): OwnerCommand | null {
   return m ? (m[1]!.toLowerCase() as OwnerCommand) : null;
 }
 
-export const OWNER_COMMAND_HELP = 'Komendy właściciela: `!stop` przerywa bieżący przebieg, `!reset` zaczyna nową sesję, `!off` wyłącza agenta, `!on` włącza go ponownie.';
+export const OWNER_COMMAND_HELP = 'Owner commands: `!stop` stops the current run, `!reset` starts a new session, `!off` turns the agent off, `!on` turns it on again.';
 
 // ---- invocation (p.3c) -------------------------------------------------------------------------
 
@@ -101,13 +101,13 @@ export function decideInvocation(input: InvocationInput): InvocationDecision {
 
 /** Polish refusal shown in the chat (the chat renders it as the agent's failed reply). */
 export function refusalMessage(input: { agentName: string; reason: 'disabled' | 'policy'; policy: AgentInvocationPolicy; ownerName: string | null; via: InvocationVia }): string {
-  const owner = input.ownerName ? `właściciel agenta (${input.ownerName})` : 'właściciel agenta';
+  const owner = input.ownerName ? `the agent owner (${input.ownerName})` : 'the agent owner';
   if (input.reason === 'disabled') {
-    return `Agent ${input.agentName} jest wyłączony (komenda \`!off\`). Włączyć go może ${owner} albo administrator — komendą \`!on\` albo na stronie agenta.`;
+    return `Agent ${input.agentName} is turned off (command \`!off\`). ${owner[0]!.toUpperCase()}${owner.slice(1)} or an admin can turn it on, with the \`!on\` command or on the agent page.`;
   }
   const who = AGENT_INVOCATION_MODE_LABELS[input.policy.mode].toLowerCase();
-  const where = input.via === 'chat' ? 'wołać tego agenta' : 'uruchamiać tego agenta w workflow, automatyzacjach i zadaniach';
-  return `Nie możesz ${where}. Ustawienie „Kto może mnie wołać”: ${who}. Poproś o dostęp ${input.ownerName ?? 'właściciela agenta'}.`;
+  const where = input.via === 'chat' ? 'call this agent' : 'run this agent in workflows, automations and tasks';
+  return `You cannot ${where}. The "Who can call me" setting: ${who}. Ask ${input.ownerName ?? 'the agent owner'} for access.`;
 }
 
 // ---- provenance (p.3b) -------------------------------------------------------------------------
@@ -196,7 +196,7 @@ export function deriveProvenance(input: ProvenanceInput): RunProvenance {
  * What a run may use. Owner-only capabilities need `onBehalfOfOwner`; runs triggered by a webhook,
  * an internal event or another person never get them:
  *
- * - `agentMemory` — the agent's memory shared with the team (PLQ-414 „shared agent”): every
+ * - `agentMemory`: the agent's memory shared with the team (PLQ-414 "shared agent"): every
  *   person who calls the agent themselves (chat, task, manual run, their own workflow) reads the
  *   memories marked `team` and adds new ones (always `team`). Untrusted triggers (webhook, event,
  *   agent chain without the owner's authority, someone else's automation) get none: not injected
@@ -211,9 +211,9 @@ export function deriveProvenance(input: ProvenanceInput): RunProvenance {
  *   the run's own conversation and public channels (never private channels or DMs of the owner the
  *   triggerer cannot see).
  * - `resume` — continuing an earlier provider session of the acting user (`conversationKey`).
- * - `autoApproveTools` — an agent set to „full” runs its tools without asking. Only for runs with
+ * - `autoApproveTools`: an agent set to "full" runs its tools without asking. Only for runs with
  *   the owner's authority or started by the acting person themselves; a webhook / event /
- *   untrusted agent chain / someone else's workflow or automation gets „ask_first” instead (a
+ *   untrusted agent chain / someone else's workflow or automation gets "ask_first" instead (a
  *   prompt injection in a trigger payload must not get unattended Bash, Write or app tools) —
  *   approvals go to the acting user.
  *
@@ -244,14 +244,14 @@ export function capabilitiesFor(provenance: RunProvenance | null | undefined, ac
   return { ownerAuthority, agentMemory: personal, agentPrivateMemory: ownerAuthority, personalMemory: personal, postAnywhere: personal, resume: personal, autoApproveTools: personal };
 }
 
-/** Permission mode the run really gets: „full” needs `autoApproveTools`, else „ask_first”. */
+/** Permission mode the run really gets: "full" needs `autoApproveTools`, else "ask_first". */
 export function effectivePermissionMode(mode: AgentPermissionMode, caps: Pick<RunCapabilities, 'autoApproveTools'>): AgentPermissionMode {
   return mode === 'full' && !caps.autoApproveTools ? 'ask_first' : mode;
 }
 
 /**
  * The mode handed to the executor (Agent SDK session, Hive5 Core, device). PLQ-434: with stop
- * rules on the server a „full” run runs as `ask_first`, so every non-read-only call reaches the
+ * rules on the server a "full" run runs as `ask_first`, so every non-read-only call reaches the
  * server, which allows it at once unless it hits a stop rule (`RunManager.#approvalRequester`).
  * Codex keeps `full` (network on) and asks by itself in that mode (`untrusted`, plugin 1.1.0 and
  * Hive5 Core's codex session), so it is not downgraded.
@@ -267,11 +267,11 @@ const PROVIDERS_ASKING_IN_FULL = new Set(['codex']);
 /** Human-readable list for the run page / docs. */
 export function describeRestrictions(c: RunCapabilities): string[] {
   const out: string[] = [];
-  if (!c.agentMemory) out.push('bez pamięci agenta i jego prywatnej wiedzy');
-  else if (!c.agentPrivateMemory) out.push('tylko pamięć agenta udostępniona zespołowi (bez prywatnych wpisów właściciela)');
-  if (!c.personalMemory) out.push('bez osobistej pamięci i prywatnej wiedzy właściciela konta');
-  if (!c.postAnywhere) out.push('wiadomości tylko w tej rozmowie i na kanałach publicznych');
-  if (!c.resume) out.push('bez wznawiania wcześniejszych rozmów');
-  if (!c.autoApproveTools) out.push('narzędzia wymagają zgody (zamiast trybu „pełny dostęp”)');
+  if (!c.agentMemory) out.push('without the agent memory and its private knowledge');
+  else if (!c.agentPrivateMemory) out.push('only the agent memory shared with the team (without the owner private entries)');
+  if (!c.personalMemory) out.push('without the personal memory and private knowledge of the account owner');
+  if (!c.postAnywhere) out.push('messages only in this conversation and in public channels');
+  if (!c.resume) out.push('without resuming earlier conversations');
+  if (!c.autoApproveTools) out.push('tools need permission (instead of the "full access" mode)');
   return out;
 }

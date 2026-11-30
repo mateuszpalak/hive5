@@ -3,7 +3,7 @@ import type { Logger, Queryable } from '../../sdk.ts';
 import type { UsageReportShim } from './shims.ts';
 
 /**
- * „Koszt agentów” widget (PLAN §15.1 p.8): token use and cost today and over the last 7 days, per
+ * "Agent cost" widget (PLAN §15.1 p.8): token use and cost today and over the last 7 days, per
  * agent. Uses the agents usage report when the agents module offers one; otherwise reads per-turn
  * rows (`agent_turn_usage`) or, for older data, the per-run `agent_runs.usage`.
  */

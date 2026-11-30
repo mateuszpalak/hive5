@@ -88,7 +88,7 @@ function toText(result: ToolResult): string {
 
 /** MCP server exposing one run's tools (exported for tests). */
 export function buildRunMcpServer(set: RunToolSet, signal: AbortSignal): McpServer {
-  const server = new McpServer({ name: 'hive', version: '1.0.0' }, { instructions: 'Narzędzia Hive5: wiedza organizacji, pamięć, zadania, czat zespołu i akceptacje.' });
+  const server = new McpServer({ name: 'hive', version: '1.0.0' }, { instructions: 'Hive5 tools: organization knowledge, memory, tasks, team chat and approvals.' });
   for (const def of set.tools) {
     const isObject = def.inputSchema instanceof z.ZodObject;
     const schema = isObject ? (def.inputSchema as z.ZodObject) : z.object({ input: def.inputSchema });
@@ -97,13 +97,13 @@ export function buildRunMcpServer(set: RunToolSet, signal: AbortSignal): McpServ
       const parsed = def.inputSchema.safeParse(raw);
       if (!parsed.success) {
         const issues = parsed.error.issues.map((i) => `${i.path.join('.') || 'input'}: ${i.message}`).join('; ');
-        return { content: [{ type: 'text', text: `Niepoprawne argumenty narzędzia ${def.name}: ${issues}` }], isError: true };
+        return { content: [{ type: 'text', text: `Invalid arguments of the tool ${def.name}: ${issues}` }], isError: true };
       }
       try {
         const out = await def.handler(parsed.data, { ...set.context, signal });
         return { content: [{ type: 'text', text: toText(out) }], ...(out.isError ? { isError: true } : {}) };
       } catch (err) {
-        return { content: [{ type: 'text', text: `Błąd narzędzia ${def.name}: ${err instanceof Error ? err.message : String(err)}` }], isError: true };
+        return { content: [{ type: 'text', text: `Error of the tool ${def.name}: ${err instanceof Error ? err.message : String(err)}` }], isError: true };
       }
     }) as never);
   }
@@ -124,11 +124,11 @@ function rpcError(reply: FastifyReply, status: number, message: string, code = -
 export function registerRunMcp(ctx: ModuleContext, deps: { tokens: RunTokens; toolsFor: (runId: Id) => Promise<RunToolSet | null> }): void {
   ctx.rootApp.post(RUN_MCP_PATH, { config: { rateLimit: { max: 1200, timeWindow: '1 minute' } } }, async (req, reply) => {
     const token = bearer(req);
-    if (!token) return rpcError(reply, 401, 'Brak tokenu przebiegu');
+    if (!token) return rpcError(reply, 401, 'Missing run token');
     const runId = await deps.tokens.resolve(token);
-    if (!runId) return rpcError(reply, 401, 'Token przebiegu jest nieprawidłowy albo wygasł');
+    if (!runId) return rpcError(reply, 401, 'The run token is invalid or expired');
     const set = await deps.toolsFor(runId);
-    if (!set) return rpcError(reply, 410, 'Ten przebieg już się zakończył', -32002);
+    if (!set) return rpcError(reply, 410, 'This run has already ended', -32002);
 
     const abort = new AbortController();
     const server = buildRunMcpServer(set, abort.signal);
@@ -156,13 +156,13 @@ export function registerRunMcp(ctx: ModuleContext, deps: { tokens: RunTokens; to
       ctx.log.error({ err, runId }, 'run MCP request failed');
       if (!reply.raw.headersSent) {
         reply.raw.writeHead(500, { 'content-type': 'application/json' });
-        reply.raw.end(JSON.stringify({ jsonrpc: '2.0', error: { code: -32603, message: 'Błąd serwera' }, id: null }));
+        reply.raw.end(JSON.stringify({ jsonrpc: '2.0', error: { code: -32603, message: 'Server error' }, id: null }));
       }
     }
   });
   const notAllowed = async (_req: FastifyRequest, reply: FastifyReply) => {
     reply.header('allow', 'POST');
-    return rpcError(reply, 405, 'Metoda niedozwolona — MCP przebiegu działa bezstanowo (tylko POST)', -32000);
+    return rpcError(reply, 405, 'Method not allowed; the run MCP is stateless (POST only)', -32000);
   };
   ctx.rootApp.get(RUN_MCP_PATH, notAllowed);
   ctx.rootApp.delete(RUN_MCP_PATH, notAllowed);

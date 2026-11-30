@@ -214,7 +214,7 @@ describe('schedule catch-up (pure)', () => {
     const params = renderDeep({ repo: '{{settings.token}}/x', org: '{{settings.owner}}' }, { settings: publicSettings(settings, ['token']) });
     expect(JSON.stringify(params)).not.toContain('ghp_SECRET123');
     expect(params).toMatchObject({ org: 'acme' });
-    expect(scrubSecrets('Brak dostępu do repozytorium ghp_SECRET123/x', settings, ['token'])).toBe('Brak dostępu do repozytorium ***/x');
+    expect(scrubSecrets('No access to the repository ghp_SECRET123/x', settings, ['token'])).toBe('No access to the repository ***/x');
     expect(scrubSecrets('a%2Fb ghp_SECRET123', { token: 'ghp_SECRET123' }, [])).toContain('ghp_SECRET123');
   });
 });
@@ -222,7 +222,7 @@ describe('schedule catch-up (pure)', () => {
 describe('schedule catch-up', () => {
   async function scheduled(catchUp?: 'skip' | 'once' | 'all'): Promise<AutomationDef> {
     const a = await createAutomation({
-      name: `Digest ${catchUp ?? 'domyślny'}`,
+      name: `Digest ${catchUp ?? 'default'}`,
       trigger: { kind: 'schedule', preset: { type: 'daily', time: '09:00' }, timezone: 'UTC', ...(catchUp ? { catchUp } : {}) },
       actions: [{ kind: 'post_message', channelId, body: 'Digest {{scheduledAt}} {{catchUp.index}}/{{catchUp.of}}' }],
     });
@@ -290,7 +290,7 @@ describe('create_task reuses an open task', () => {
       projectId,
       trigger: { kind: 'webhook', source: 'sentry', event: 'issue.*' },
       actions: [
-        { id: 'task', kind: 'create_task', projectId, title: 'Błąd: {{issue.title}}', dedupeKey: 'sentry:{{issue.id}}' },
+        { id: 'task', kind: 'create_task', projectId, title: 'Error: {{issue.title}}', dedupeKey: 'sentry:{{issue.id}}' },
         { kind: 'run_workflow', workflowId: randomUUID() },
       ],
     });
@@ -308,20 +308,20 @@ describe('create_task reuses an open task', () => {
     expect(runs.map((r) => r.status)).toEqual(['no_changes', 'succeeded']);
     expect(runs[0]!.steps.map((s) => s.status)).toEqual(['no_changes', 'skipped']);
     expect(runs[0]!.steps[0]!.output).toMatchObject({ reused: true, reason: 'open_task_reused' });
-    expect([...tasks.values()].filter((x) => x.title === 'Błąd: NPE')).toHaveLength(1);
+    expect([...tasks.values()].filter((x) => x.title === 'Error: NPE')).toHaveLength(1);
     expect(startedWorkflows).toHaveLength(1);
     expect(startedWorkflows[0]!.idempotencyKey).toMatch(/^automation:/);
     expect(comments).toHaveLength(1);
-    expect(comments[0]!.body).toContain('Zdarzenie wystąpiło ponownie');
+    expect(comments[0]!.body).toContain('The event happened again');
     expect(comments[0]!.body).toContain('https://sentry.io/i/42');
 
     // the task got done, the error comes back → a new task
-    const first = [...tasks.values()].find((x) => x.title === 'Błąd: NPE')!;
+    const first = [...tasks.values()].find((x) => x.title === 'Error: NPE')!;
     tasks.set(first.id, { ...first, status: 'done' });
     await fire('regressed');
     runs = await runsOf(a.id);
     expect(runs[0]!.status).toBe('succeeded');
-    expect([...tasks.values()].filter((x) => x.title === 'Błąd: NPE')).toHaveLength(2);
+    expect([...tasks.values()].filter((x) => x.title === 'Error: NPE')).toHaveLength(2);
   });
 });
 
@@ -353,7 +353,7 @@ describe('polling without a public webhook URL', () => {
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     internals().integrations.fetchImpl = (async () => new Response(JSON.stringify(pulls), { status: 200, headers: { 'content-type': 'application/json' } })) as typeof fetch;
     reviewer = await createAutomation({
-      name: 'Nowy PR → wiadomość',
+      name: 'New PR → message',
       trigger: { kind: 'webhook', source: 'github', event: 'pull_request.opened' },
       actions: [{ kind: 'post_message', channelId, body: 'Nowy PR #{{pr.number}} ({{via}})' }],
     });

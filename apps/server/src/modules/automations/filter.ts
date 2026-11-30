@@ -118,21 +118,21 @@ export function validateFilter(filter: JsonObject | undefined): string[] {
   if (!filter) return errors;
   for (const [key, value] of Object.entries(filter)) {
     if (key === '$or') {
-      if (!Array.isArray(value)) errors.push('$or musi być listą filtrów');
+      if (!Array.isArray(value)) errors.push('$or must be a list of filters');
       else for (const sub of value) if (sub && typeof sub === 'object' && !Array.isArray(sub)) errors.push(...validateFilter(sub));
       continue;
     }
     if (key.startsWith('$')) {
-      errors.push(`Nieznany operator na najwyższym poziomie: ${key}`);
+      errors.push(`Unknown top-level operator: ${key}`);
       continue;
     }
     if (value && typeof value === 'object' && !Array.isArray(value)) {
       for (const [op, arg] of Object.entries(value)) {
         if (!op.startsWith('$')) continue; // plain object equality
-        if (!OPERATOR_SET.has(op)) errors.push(`Nieznany operator ${op} dla „${key}”`);
+        if (!OPERATOR_SET.has(op)) errors.push(`Unknown operator ${op} for "${key}"`);
         if (op === '$regex') {
           const problem = checkPattern(String(arg));
-          if (problem) errors.push(`${problem} („${key}”)`);
+          if (problem) errors.push(`${problem} ("${key}")`);
         }
       }
     }

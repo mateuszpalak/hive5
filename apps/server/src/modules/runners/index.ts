@@ -174,7 +174,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
 
   async function loadDevice(orgId: Id, id: Id): Promise<DeviceRecord> {
     const d = await repo.get(id);
-    if (!d || d.orgId !== orgId || d.revokedAt) throw notFound('Nie znaleziono urządzenia');
+    if (!d || d.orgId !== orgId || d.revokedAt) throw notFound('Device not found');
     return d;
   }
 
@@ -202,7 +202,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
     const user = ctx.auth.user(req);
     const { id } = idParams.parse(req.params);
     const d = await loadDevice(org.id, id);
-    if (d.ownerId !== user.id) throw forbidden('Ustawienia urządzenia zmienia jego właściciel');
+    if (d.ownerId !== user.id) throw forbidden('The device settings are changed by its owner');
     const body = updateDeviceBodySchema.parse(req.body);
     if (body.name) await repo.rename(id, body.name);
     if (body.herdr) {
@@ -233,9 +233,9 @@ export async function register(ctx: ModuleContext): Promise<void> {
     const { id } = idParams.parse(req.params);
     const { sessionId, lines } = z.object({ sessionId: z.string().min(1).max(200), lines: z.coerce.number().int().min(1).max(400).optional() }).parse(req.query);
     const d = await loadDevice(org.id, id);
-    if (d.ownerId !== user.id) throw forbidden('Sesje lokalne widzi tylko właściciel urządzenia');
-    if (!d.herdr?.import) throw badRequest('Pokazywanie sesji z herdr jest wyłączone dla tego urządzenia');
-    if (!hub.localSessions(id)?.sessions.some((s) => s.id === sessionId)) throw notFound('Nie ma takiej sesji (mogła się zakończyć)');
+    if (d.ownerId !== user.id) throw forbidden('Only the device owner sees local sessions');
+    if (!d.herdr?.import) throw badRequest('Showing herdr sessions is turned off for this device');
+    if (!hub.localSessions(id)?.sessions.some((s) => s.id === sessionId)) throw notFound('No such session (it may have ended)');
     try {
       return { text: await hub.readLocal(id, sessionId, lines) };
     } catch (err) {
@@ -244,15 +244,15 @@ export async function register(ctx: ModuleContext): Promise<void> {
   });
 
   // PLQ-470 (D38): live view of a herdr session and the person's typing, relayed to the device.
-  // Only the device owner, only with „Pokaż sesje z herdr” on, only sessions the device reported.
+  // Only the device owner, only with "Show herdr sessions" on, only sessions the device reported.
   const liveParams = z.object({ id: z.string().uuid(), attachId: z.string().min(1).max(100) });
 
   async function ownLiveDevice(req: FastifyRequest, id: Id): Promise<{ device: DeviceRecord; userId: Id; orgId: Id }> {
     const org = ctx.auth.org(req);
     const user = ctx.auth.user(req);
     const device = await loadDevice(org.id, id);
-    if (device.ownerId !== user.id) throw forbidden('Sesje lokalne widzi tylko właściciel urządzenia');
-    if (!device.herdr?.import) throw badRequest('Pokazywanie sesji z herdr jest wyłączone dla tego urządzenia');
+    if (device.ownerId !== user.id) throw forbidden('Only the device owner sees local sessions');
+    if (!device.herdr?.import) throw badRequest('Showing herdr sessions is turned off for this device');
     return { device, userId: user.id, orgId: org.id };
   }
 
@@ -260,10 +260,10 @@ export async function register(ctx: ModuleContext): Promise<void> {
     const { id } = idParams.parse(req.params);
     const body = localLiveAttachRequestSchema.parse(req.body ?? {});
     const { userId, orgId } = await ownLiveDevice(req, id);
-    if (!hub.isOnline(id)) throw badRequest('Urządzenie jest offline — włącz na nim aplikację Hive5');
-    if (!hub.supportsLiveSessions(id)) throw badRequest('Urządzenie ma starszą wersję hive5-core — zaktualizuj aplikację Hive5, żeby pracować z sesją na żywo');
+    if (!hub.isOnline(id)) throw badRequest('The device is offline; start the Hive5 app on it');
+    if (!hub.supportsLiveSessions(id)) throw badRequest('The device has an older hive5-core version; update the Hive5 app to work with a live session');
     const session = hub.localSessions(id)?.sessions.find((s) => s.id === body.sessionId);
-    if (!session) throw notFound('Nie ma takiej sesji (mogła się zakończyć)');
+    if (!session) throw notFound('No such session (it may have ended)');
     return live.open({ userId, orgId, deviceId: id, sessionId: session.id, agent: session.agent, mode: body.mode, cols: body.cols, rows: body.rows, keepSize: body.keepSize });
   });
 
@@ -306,9 +306,9 @@ export async function register(ctx: ModuleContext): Promise<void> {
     const user = ctx.auth.user(req);
     const { id } = idParams.parse(req.params);
     const device = await loadDevice(org.id, id);
-    if (device.ownerId !== user.id) throw forbidden('Rozmowy Claude Code z urządzenia widzi tylko jego właściciel');
-    if (!hub.isOnline(id)) throw badRequest('Urządzenie jest offline — włącz na nim aplikację Hive5');
-    if (!hub.supportsClaudeSessions(id)) throw badRequest('Urządzenie ma starszą wersję hive5-core — zaktualizuj aplikację Hive5');
+    if (device.ownerId !== user.id) throw forbidden('Only the device owner sees the Claude Code conversations of the device');
+    if (!hub.isOnline(id)) throw badRequest('The device is offline; start the Hive5 app on it');
+    if (!hub.supportsClaudeSessions(id)) throw badRequest('The device has an older hive5-core version; update the Hive5 app');
     return { device, userId: user.id, orgId: org.id };
   }
 
@@ -326,7 +326,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
     { ...member, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } },
     async (req, reply): Promise<ImportClaudeSessionResponse> => {
       const { device, userId, orgId } = await ownOnlineDevice(req);
-      const { sessionId } = z.object({ sessionId: z.string().regex(CLAUDE_SESSION_ID_RE, 'Niepoprawny identyfikator rozmowy') }).parse(req.params);
+      const { sessionId } = z.object({ sessionId: z.string().regex(CLAUDE_SESSION_ID_RE, 'Invalid conversation identifier') }).parse(req.params);
       const { agentId } = importClaudeSessionBodySchema.parse(req.body ?? {});
       let transcript: ClaudeCliTranscript;
       try {
@@ -334,7 +334,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
       } catch (err) {
         throw badRequest((err as Error).message);
       }
-      if (!transcript.messages.length) throw badRequest('Ta rozmowa Claude Code nie ma wiadomości do zaimportowania');
+      if (!transcript.messages.length) throw badRequest('This Claude Code conversation has no messages to import');
       const out = await ctx.services.chat.importClaudeConversation({ orgId, userId, agentId, deviceId: device.id, transcript });
       reply.code(201);
       return { ...out, truncated: transcript.truncated };
@@ -346,10 +346,10 @@ export async function register(ctx: ModuleContext): Promise<void> {
     const user = ctx.auth.user(req);
     const { id } = idParams.parse(req.params);
     const d = await loadDevice(org.id, id);
-    if (d.ownerId !== user.id) throw forbidden('Udostępniać może właściciel urządzenia');
+    if (d.ownerId !== user.id) throw forbidden('Only the device owner can share it');
     const { userId } = shareDeviceBodySchema.parse(req.body);
-    if (userId === user.id) throw badRequest('To Twoje urządzenie');
-    if (!(await ctx.identity.getOrgRole(userId, org.id))) throw badRequest('Ta osoba nie należy do organizacji');
+    if (userId === user.id) throw badRequest('This is your device');
+    if (!(await ctx.identity.getOrgRole(userId, org.id))) throw badRequest('This person is not a member of the organization');
     await repo.share(id, userId, user.id);
     await ctx.audit({ orgId: org.id, actor: { kind: 'user', id: user.id }, action: 'runner.device.shared', target: id, data: { userId } });
     await announce(id);
@@ -361,7 +361,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
     const user = ctx.auth.user(req);
     const { id, userId } = z.object({ id: z.string().uuid(), userId: z.string().uuid() }).parse(req.params);
     const d = await loadDevice(org.id, id);
-    if (d.ownerId !== user.id && userId !== user.id) throw forbidden('Udostępnienie usuwa właściciel urządzenia');
+    if (d.ownerId !== user.id && userId !== user.id) throw forbidden('A share is removed by the device owner');
     await repo.unshare(id, userId);
     await announce(id);
     return { device: view((await repo.get(id))!) };
@@ -372,7 +372,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
     const user = ctx.auth.user(req);
     const { id } = idParams.parse(req.params);
     const d = await loadDevice(org.id, id);
-    if (d.ownerId !== user.id && !roleAtLeast(org.role, 'admin')) throw forbidden('Urządzenie usuwa właściciel albo administrator');
+    if (d.ownerId !== user.id && !roleAtLeast(org.role, 'admin')) throw forbidden('A device is removed by its owner or an admin');
     await repo.revoke(id);
     hub.disconnect(id);
     await ctx.audit({ orgId: org.id, actor: { kind: 'user', id: user.id }, action: 'runner.device.revoked', target: id, data: { name: d.name } });
@@ -386,7 +386,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
   const pairings = new PairingsRepo(ctx.db);
   const box = new TokenBox(ctx.config.sessionSecret);
   const pollHash = (token: string) => hmac(ctx.config.sessionSecret, `pairing:${token}`);
-  const codeParams = z.object({ userCode: z.string().trim().toUpperCase().regex(PAIRING_USER_CODE_RE, 'Niepoprawny kod parowania') });
+  const codeParams = z.object({ userCode: z.string().trim().toUpperCase().regex(PAIRING_USER_CODE_RE, 'Invalid pairing code') });
   // where the request came from: the confirmation screen shows it next to a new-device warning
   const pairingView = (p: PairingRow) => ({
     id: p.id,
@@ -438,7 +438,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
   ctx.app.get('/pairings/:userCode', member, async (req) => {
     const { userCode } = codeParams.parse(req.params);
     const p = await pairings.byCode(userCode);
-    if (!p) throw notFound('Nie znaleziono prośby o sparowanie — sprawdź kod');
+    if (!p) throw notFound('Pairing request not found; check the code');
     return { pairing: pairingView(p) };
   });
 
@@ -447,8 +447,8 @@ export async function register(ctx: ModuleContext): Promise<void> {
     const user = ctx.auth.user(req);
     const body = pairingApproveBodySchema.parse(req.body);
     const p = await pairings.byCode(body.userCode);
-    if (!p) throw notFound('Nie znaleziono prośby o sparowanie — sprawdź kod');
-    if (p.status !== 'pending') throw badRequest(p.status === 'expired' ? 'Kod parowania wygasł — uruchom parowanie ponownie' : 'Ta prośba o sparowanie została już rozstrzygnięta');
+    if (!p) throw notFound('Pairing request not found; check the code');
+    if (p.status !== 'pending') throw badRequest(p.status === 'expired' ? 'The pairing code expired; start pairing again' : 'This pairing request is already decided');
     const token = randomToken(32, DEVICE_TOKEN_PREFIX);
     const created = await ctx.db.begin(async (tx) => {
       const txRepo = new DevicesRepo(tx);
@@ -456,7 +456,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
       const d = await txRepo.insert({ orgId: org.id, ownerId: user.id, name: body.name ?? p.name, os: p.os, tokenHash: hashToken(token), myDevice: body.useAsMyDevice === true });
       if (p.runnerVersion) await txRepo.touchVersion(d.id, p.runnerVersion);
       const ok = await new PairingsRepo(tx).approve(p.id, { userId: user.id, orgId: org.id, deviceId: d.id, tokenEnc: box.seal(token) });
-      if (!ok) throw badRequest('Ta prośba o sparowanie została już rozstrzygnięta');
+      if (!ok) throw badRequest('This pairing request is already decided');
       return d;
     });
     const device = (await repo.get(created.id)) ?? created;
@@ -478,8 +478,8 @@ export async function register(ctx: ModuleContext): Promise<void> {
     const org = ctx.auth.org(req);
     const { userCode } = codeParams.parse(req.body);
     const p = await pairings.byCode(userCode);
-    if (!p) throw notFound('Nie znaleziono prośby o sparowanie — sprawdź kod');
-    if (!(await pairings.deny(p.id, user.id))) throw badRequest('Ta prośba o sparowanie została już rozstrzygnięta');
+    if (!p) throw notFound('Pairing request not found; check the code');
+    if (!(await pairings.deny(p.id, user.id))) throw badRequest('This pairing request is already decided');
     await ctx.audit({ orgId: org.id, actor: { kind: 'user', id: user.id }, action: 'runner.pairing.denied', target: p.id, data: { name: p.name, requesterIp: p.requesterIp } });
     await ctx.bus.emit('runner.pairing.decided', { pairingId: p.id, status: 'denied', device: null }, { audience: { users: [user.id] } });
     return { ok: true };
@@ -489,7 +489,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
     const { pairingId } = z.object({ pairingId: z.string().uuid() }).parse(req.params);
     const { pollToken } = pairingPollBodySchema.parse(req.body);
     const p = await pairings.get(pairingId);
-    if (!p || p.pollTokenHash !== pollHash(pollToken)) throw notFound('Nie znaleziono parowania');
+    if (!p || p.pollTokenHash !== pollHash(pollToken)) throw notFound('Pairing not found');
     switch (p.status) {
       case 'pending':
         return { status: 'pending', expiresAt: p.expiresAt };

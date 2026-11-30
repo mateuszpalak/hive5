@@ -39,7 +39,7 @@ describe('prefixTsQuery', () => {
 
 describe('excerpt', () => {
   it('strips markdown', () => {
-    expect(excerpt('# Tytuł\n\n**Ważne**: zobacz [link](http://x) i `kod`\n```\nignored\n```')).toBe('Tytuł Ważne: zobacz link i kod');
+    expect(excerpt('# Title\n\n**Important**: see [link](http://x) and `code`\n```\nignored\n```')).toBe('Title Important: see link and code');
   });
   it('truncates', () => {
     expect(excerpt('a'.repeat(300), 10)).toBe(`${'a'.repeat(9)}…`);
@@ -50,13 +50,13 @@ describe('renderGuidelines', () => {
   it('renders org then project rules with demoted headings', () => {
     const text = renderGuidelines({
       org: [{ title: 'TypeScript', body: '# TS\n- strict\n```\n# not a heading\n```' }],
-      project: [{ title: 'Repo', body: 'Używaj pnpm' }],
+      project: [{ title: 'Repo', body: 'Use pnpm' }],
       projectName: 'Sklep',
     });
-    expect(text).toContain('# Zasady organizacji\n\n## TypeScript\n\n### TS');
+    expect(text).toContain('# Organization guidelines\n\n## TypeScript\n\n### TS');
     expect(text).toContain('```\n# not a heading\n```');
-    expect(text).toContain('# Zasady projektu „Sklep”\n\n## Repo\n\nUżywaj pnpm');
-    expect(text).toContain('pierwszeństwo');
+    expect(text).toContain('# Guidelines of the project "Sklep"\n\n## Repo\n\nUse pnpm');
+    expect(text).toContain('take precedence');
   });
   it('is empty without guidelines', () => {
     expect(renderGuidelines({ org: [], project: [] })).toBe('');
@@ -77,7 +77,7 @@ describe('resolveEntry', () => {
 describe('snippets', () => {
   it('cleanSnippet strips markdown and keeps only hit markers', async () => {
     const { cleanSnippet, markdownToText } = await import('./text.ts');
-    expect(cleanSnippet('## Decyzja\n\nUżywamy **Postgres** z `SKIP LOCKED`')).toBe('Decyzja Używamy **Postgres** z SKIP LOCKED');
+    expect(cleanSnippet('## Decision\n\nWe use **Postgres** with `SKIP LOCKED`')).toBe('Decision We use **Postgres** with SKIP LOCKED');
     expect(markdownToText('| A | B |\n|---|:---:|\n| 1 | 2 |')).toBe('A B 1 2');
   });
 });

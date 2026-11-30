@@ -135,7 +135,7 @@ async function waitFor<T>(fn: () => Promise<T | null | undefined | false>, ms = 
 const runOf = async (runId: string) => (await api<{ run: AgentRunDetails }>('GET', `/api/agents/runs/${runId}`, ala.token)).body.run;
 const limitsAt = (usedPercent: number, resetsInMs = 3_600_000) => ({
   provider: 'claude',
-  windows: [{ id: 'five_hour', label: 'Sesja (5 godzin)', usedPercent, resetsAt: new Date(Date.now() + resetsInMs).toISOString() }],
+  windows: [{ id: 'five_hour', label: 'Session (5 hours)', usedPercent, resetsAt: new Date(Date.now() + resetsInMs).toISOString() }],
   fetchedAt: new Date().toISOString(),
   stale: false,
 });
@@ -150,8 +150,8 @@ beforeAll(async () => {
   ala = await t.login('ala@limits.test', 'Ala');
   bartek = await t.login('bartek@limits.test', 'Bartek');
   orgId = (await t.identity.listOrgs(ala.user.id))[0]!.id;
-  agentId = (await api<{ agent: { id: Id } }>('POST', '/api/agents', ala.token, { name: 'Pracuś', permissions: 'full' })).body.agent.id;
-  helperId = (await api<{ agent: { id: Id } }>('POST', '/api/agents', ala.token, { name: 'Pomocnik', permissions: 'full' })).body.agent.id;
+  agentId = (await api<{ agent: { id: Id } }>('POST', '/api/agents', ala.token, { name: 'Worker', permissions: 'full' })).body.agent.id;
+  helperId = (await api<{ agent: { id: Id } }>('POST', '/api/agents', ala.token, { name: 'Helper', permissions: 'full' })).body.agent.id;
 });
 
 afterAll(async () => {
@@ -170,7 +170,7 @@ beforeEach(async () => {
 });
 
 describe('F7: a long run pauses at 95 % of the payer limit', () => {
-  it('stops between steps, waits blocked with a card, and „Kontynuuj teraz” resumes the same session', async () => {
+  it('stops between steps, waits blocked with a card, and "Continue now" resumes the same session', async () => {
     const ch = channel([ala.user.id, bartek.user.id]);
     await setLimits(ala.user.id, 96);
     const run = await chatTurn(ch, ala.user.id, 'long');
@@ -178,14 +178,14 @@ describe('F7: a long run pauses at 95 % of the payer limit', () => {
       const p = await pausesIn(ch);
       return p.length ? p : null;
     });
-    expect(pause).toMatchObject({ runId: run.runId, status: 'pending', usedPercent: 96, windowId: 'five_hour', payerId: ala.user.id, agentName: 'Pracuś' });
+    expect(pause).toMatchObject({ runId: run.runId, status: 'pending', usedPercent: 96, windowId: 'five_hour', payerId: ala.user.id, agentName: 'Worker' });
     expect(pause!.chat).toMatchObject({ channelId: ch.id });
     expect((await runOf(run.runId)).status).toBe('blocked');
     const firstSession = fakeState().sessions.length;
     expect(firstSession).toBe(1);
     // nothing is steered into a paused run (the chat queues it for the next turn)
     await expect(
-      (t.services.agents as unknown as { steerRun(id: string, text: string, a: { id: string; name: string }): Promise<void> }).steerRun(run.runId, 'i jeszcze to', { id: ala.user.id, name: 'Ala' }),
+      (t.services.agents as unknown as { steerRun(id: string, text: string, a: { id: string; name: string }): Promise<void> }).steerRun(run.runId, 'and this too', { id: ala.user.id, name: 'Ala' }),
     ).rejects.toMatchObject({ code: 'run_paused' });
     // the decision notification points at the card (Notice Island: `limitPause=<id>`)
     expect(notices.some((n) => n.kind === 'approval' && n.link === `/chat/${ch.id}?limitPause=${pause!.id}`)).toBe(true);
@@ -202,11 +202,11 @@ describe('F7: a long run pauses at 95 % of the payer limit', () => {
     expect(fakeState().sessions).toHaveLength(2);
     expect(fakeState().sessions[1]!.resumeSessionId).toMatch(/^fake-session-/);
     expect(fakeState().prompts.at(-1)).toBe(LIMIT_RESUME_PROMPT);
-    // „Kontynuuj teraz” accepted the rest of the window: no second pause at 96 %
+    // "Continue now" accepted the rest of the window: no second pause at 96 %
     expect((await pausesIn(ch)).filter((p) => p.status === 'pending')).toHaveLength(0);
   });
 
-  it('„Wznów po odnowieniu” schedules the continuation for the window reset', async () => {
+  it('"Resume after reset" schedules the continuation for the window reset', async () => {
     const ch = channel([ala.user.id]);
     await setLimits(ala.user.id, 97, 2_000);
     const run = await chatTurn(ch, ala.user.id, 'long');
@@ -221,7 +221,7 @@ describe('F7: a long run pauses at 95 % of the payer limit', () => {
     expect((await pausesIn(ch))[0]!.status).toBe('resumed');
   });
 
-  it('„Anuluj” ends the paused run; a used-up limit refuses „Kontynuuj teraz”', async () => {
+  it('"Cancel" ends the paused run; a used-up limit refuses "Continue now"', async () => {
     const ch = channel([ala.user.id]);
     await setLimits(ala.user.id, 98);
     const run = await chatTurn(ch, ala.user.id, 'long');
@@ -247,12 +247,12 @@ describe('F7: a long run pauses at 95 % of the payer limit', () => {
 describe('F12: autonomy brake of agent ↔ agent chains', () => {
   /** a run in the chain the way chat starts it after an agent's reply (provenance: agent) */
   const agentStep = async (ch: Channel, chainId: Id, by: Id = agentId, target: Id = helperId) => {
-    const h = await chatTurn(ch, ala.user.id, 'krok', { agentId: target, chainId, provenance: { kind: 'agent', actorId: by } });
+    const h = await chatTurn(ch, ala.user.id, 'step', { agentId: target, chainId, provenance: { kind: 'agent', actorId: by } });
     await h.done;
     return h;
   };
 
-  it('stops after N agent runs with a card, „Kontynuuj (+N)” grants N more and restarts the waiting runs', async () => {
+  it('stops after N agent runs with a card, "Continue (+N)" grants N more and restarts the waiting runs', async () => {
     const ch = channel([ala.user.id, bartek.user.id]);
     expect((await api('PUT', '/api/agents/chain-settings', bartek.token, { org: { maxRuns: 2, maxFiveHourPercent: 50 } })).status).toBe(403);
     const saved = await api<{ settings: AgentChainSettings }>('PUT', '/api/agents/chain-settings', ala.token, { org: { maxRuns: 2, maxFiveHourPercent: 50 } });
@@ -271,8 +271,8 @@ describe('F12: autonomy brake of agent ↔ agent chains', () => {
     // a third agent-triggered run would exceed maxRuns = 2
     expect((await check()).allowed).toBe(false);
     const [brake] = (await api<{ brakes: ChainBrake[] }>('GET', `/api/agents/chain-brakes/channel/${ch.id}`, ala.token)).body.brakes;
-    expect(brake).toMatchObject({ status: 'pending', reason: 'runs', runCount: 2, allowedRuns: 2, grant: 2, pendingAgentIds: [helperId], pendingAgentNames: ['Pomocnik'], payerId: ala.user.id });
-    expect(brake!.steps.map((s) => `${s.calledBy.name}→${s.agentName}`)).toEqual(['Pracuś→Pomocnik', 'Pomocnik→Pracuś']);
+    expect(brake).toMatchObject({ status: 'pending', reason: 'runs', runCount: 2, allowedRuns: 2, grant: 2, pendingAgentIds: [helperId], pendingAgentNames: ['Helper'], payerId: ala.user.id });
+    expect(brake!.steps.map((s) => `${s.calledBy.name}→${s.agentName}`)).toEqual(['Worker→Helper', 'Helper→Worker']);
 
     // the payer (or an admin) decides — Bartek is neither
     expect((await api('POST', `/api/agents/chain-brakes/${brake!.id}/decide`, bartek.token, { action: 'continue' })).status).toBe(403);
@@ -285,7 +285,7 @@ describe('F12: autonomy brake of agent ↔ agent chains', () => {
     expect((await check()).allowed).toBe(false);
   });
 
-  it('stops when the chain used X % of the payer 5-hour window; „Zatrzymaj łańcuch” ends it', async () => {
+  it('stops when the chain used X % of the payer 5-hour window; "Stop the chain" ends it', async () => {
     const ch = channel([ala.user.id]);
     await api('PUT', '/api/agents/chain-settings', ala.token, { org: { maxRuns: 6, maxFiveHourPercent: 15 } });
     const chainId = crypto.randomUUID();
@@ -304,10 +304,10 @@ describe('F12: autonomy brake of agent ↔ agent chains', () => {
   });
 
   it('a channel override beats the org default; only runs paid by the same payer count', async () => {
-    const ch = channel([ala.user.id, bartek.user.id], 'pilne');
+    const ch = channel([ala.user.id, bartek.user.id], 'urgent');
     await api('PUT', '/api/agents/chain-settings', ala.token, { org: { maxRuns: 6, maxFiveHourPercent: 15 }, channels: [{ channelId: ch.id, limits: { maxRuns: 1, maxFiveHourPercent: 90 } }] });
     const got = await api<{ settings: AgentChainSettings; effective: { maxRuns: number } }>('GET', `/api/agents/chain-settings?channelId=${ch.id}`, ala.token);
-    expect(got.body.settings.channels).toEqual([{ channelId: ch.id, channelName: 'pilne', limits: { maxRuns: 1, maxFiveHourPercent: 90 } }]);
+    expect(got.body.settings.channels).toEqual([{ channelId: ch.id, channelName: 'urgent', limits: { maxRuns: 1, maxFiveHourPercent: 90 } }]);
     expect(got.body.effective.maxRuns).toBe(1);
 
     const chainId = crypto.randomUUID();

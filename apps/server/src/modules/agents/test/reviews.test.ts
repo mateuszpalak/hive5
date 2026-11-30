@@ -52,7 +52,7 @@ async function finish(runId: string): Promise<void> {
 }
 
 function newTask(n: number): Task {
-  const task = { id: crypto.randomUUID(), number: n, title: `Zadanie ${n}`, description: '', status: 'todo', orgId, projectId } as unknown as Task;
+  const task = { id: crypto.randomUUID(), number: n, title: `Task ${n}`, description: '', status: 'todo', orgId, projectId } as unknown as Task;
   tasks.set(task.id, task);
   return task;
 }
@@ -75,9 +75,9 @@ beforeAll(async () => {
   pluginsDir = await writeFakePlugins();
   t = await createTestApp({ modules: ['agents'], env: { HIVE_PLUGINS_DIR: pluginsDir } });
   t.services.provide('tasks', fakeTasks);
-  owner = await t.login('owner@example.com', 'Ola Właścicielka');
-  member = await t.login('jan@example.com', 'Jan Recenzent');
-  const project = await api<{ project: { id: string; orgId: string } }>('POST', '/api/projects', owner.token, { name: 'Sklep', settings: { repoPath: repo, defaultBranch: 'main' } });
+  owner = await t.login('owner@example.com', 'Ola Owner');
+  member = await t.login('jan@example.com', 'Jan Reviewer');
+  const project = await api<{ project: { id: string; orgId: string } }>('POST', '/api/projects', owner.token, { name: 'Shop', settings: { repoPath: repo, defaultBranch: 'main' } });
   projectId = project.body.project.id;
   orgId = project.body.project.orgId;
 });
@@ -107,7 +107,7 @@ describe('result review: versions, accept gate, revise, commit', () => {
     const task = newTask(7);
 
     // a turn without file changes makes no version
-    const idle = await runOnTask(agent, task, 'cześć');
+    const idle = await runOnTask(agent, task, 'hi');
     expect((await api<{ review: ResultReview | null }>('GET', `/api/agents/runs/${idle}/review`, owner.token)).body.review).toBeNull();
 
     const run1 = await runOnTask(agent, task, [write('src/pay.ts', 'export const a = 1;\nexport const b = 3;\n'), write('src/new.ts', 'export {};\n')].join('\n'));
@@ -140,10 +140,10 @@ describe('result review: versions, accept gate, revise, commit', () => {
     const early = await api<{ code: string }>('POST', `/api/agents/reviews/${review.id}/merge`, owner.token, { version: 1 });
     expect(early.status).toBe(409);
 
-    // „Popraw” by another person: their run (the caller pays), the same worktree, feedback in the prompt
+    // "Revise" by another person: their run (the caller pays), the same worktree, feedback in the prompt
     const revise = await api<{ review: ResultReview; runId: string }>('POST', `/api/agents/reviews/${review.id}/revise`, member.token, {
       version: 1,
-      feedback: `Przywróć b = 2 i dodaj c.\n${write('src/pay.ts', 'export const a = 1;\nexport const b = 2;\nexport const c = 4;\n')}`,
+      feedback: `Restore b = 2 and add c.\n${write('src/pay.ts', 'export const a = 1;\nexport const b = 2;\nexport const c = 4;\n')}`,
     });
     expect(revise.status).toBe(201);
     expect(revise.body.review.status).toBe('revising');
@@ -152,7 +152,7 @@ describe('result review: versions, accept gate, revise, commit', () => {
     // a second decision while the agent revises is refused
     expect((await api('POST', `/api/agents/reviews/${review.id}/accept`, owner.token, { version: 1 })).status).toBe(409);
     await finish(revise.body.runId);
-    expect(fakeState().prompts.at(-1)).toContain('Poprawka do wersji v1');
+    expect(fakeState().prompts.at(-1)).toContain('A revision of version v1');
     // another account: the provider session of v1 (the owner's) is not resumed
     expect(fakeState().sessions.at(-1)!.resumeSessionId).toBeUndefined();
 
@@ -162,8 +162,8 @@ describe('result review: versions, accept gate, revise, commit', () => {
       [1, 'superseded'],
       [2, 'pending'],
     ]);
-    expect(second.versions[1]).toMatchObject({ runId: revise.body.runId, feedbackBy: { id: member.user.id, name: 'Jan Recenzent' } });
-    expect(second.versions[1]!.feedback).toContain('Przywróć b = 2');
+    expect(second.versions[1]).toMatchObject({ runId: revise.body.runId, feedbackBy: { id: member.user.id, name: 'Jan Reviewer' } });
+    expect(second.versions[1]!.feedback).toContain('Restore b = 2');
 
     // vN vs vN-1
     const delta = await api<{ diff: ResultDiff }>('GET', `/api/agents/reviews/${review.id}/diff?version=2&against=1`, owner.token);
@@ -177,13 +177,13 @@ describe('result review: versions, accept gate, revise, commit', () => {
 
     // a decision on an older version is refused; a personal API token never decides
     expect((await api('POST', `/api/agents/reviews/${review.id}/accept`, owner.token, { version: 1 })).status).toBe(409);
-    const apiToken = await t.auth.createApiToken(owner.user.id, 'skrypt');
+    const apiToken = await t.auth.createApiToken(owner.user.id, 'script');
     expect((await api('POST', `/api/agents/reviews/${review.id}/accept`, apiToken.token, { version: 2 })).status).toBe(403);
     expect((await api<{ review: ResultReview }>('GET', `/api/agents/reviews/${review.id}`, apiToken.token)).body.review.canDecide).toBe(false);
 
     const accepted = await api<{ review: ResultReview }>('POST', `/api/agents/reviews/${review.id}/accept`, owner.token, { version: 2 });
     expect(accepted.status).toBe(200);
-    expect(accepted.body.review).toMatchObject({ status: 'accepted', acceptedVersion: 2, acceptedBy: { id: owner.user.id, name: 'Ola Właścicielka' } });
+    expect(accepted.body.review).toMatchObject({ status: 'accepted', acceptedVersion: 2, acceptedBy: { id: owner.user.id, name: 'Ola Owner' } });
     expect(accepted.body.review.acceptedAt).toBeTruthy();
     expect(accepted.body.review.versions[1]).toMatchObject({ status: 'accepted', decidedBy: { id: owner.user.id } });
     // PLQ-422: what the server sends is what the web client's schemas accept
@@ -192,7 +192,7 @@ describe('result review: versions, accept gate, revise, commit', () => {
     expect(reviewsByRunsResponseSchema.safeParse(batch.body).success).toBe(true);
 
     // files changed after acceptance: the commit is refused
-    await writeFile(join(cwd, 'README.md'), 'zmienione ręcznie\n');
+    await writeFile(join(cwd, 'README.md'), 'changed by hand\n');
     expect((await api('POST', `/api/agents/reviews/${review.id}/merge`, owner.token, { version: 2 })).status).toBe(409);
     await writeFile(join(cwd, 'README.md'), 'hello\n');
 
@@ -200,7 +200,7 @@ describe('result review: versions, accept gate, revise, commit', () => {
     expect(merged.status).toBe(200);
     expect(merged.body.review).toMatchObject({ status: 'merged', canDecide: false, merge: { branch: 'hive/task-7', pushed: false, pullRequestUrl: null, by: { id: owner.user.id } } });
     expect(git(['rev-parse', 'hive/task-7'], repo)).toBe(merged.body.review.merge!.commitSha);
-    expect(git(['log', '-1', '--format=%s', 'hive/task-7'], repo)).toContain('wynik v2 (przyjęty przez Ola Właścicielka)');
+    expect(git(['log', '-1', '--format=%s', 'hive/task-7'], repo)).toContain('result v2 (accepted by Ola Owner)');
     expect(git(['status', '--porcelain'], cwd)).toBe('');
     expect(await readFile(join(cwd, 'src', 'pay.ts'), 'utf8')).toContain('export const c = 4;');
 
@@ -214,16 +214,16 @@ describe('result review: versions, accept gate, revise, commit', () => {
   it('hands the review back when the revision changes nothing and resumes the session of the same account', async () => {
     const agent = await createAgent();
     const task = newTask(8);
-    const run1 = await runOnTask(agent, task, write('src/pay.ts', 'zmiana\n'));
+    const run1 = await runOnTask(agent, task, write('src/pay.ts', 'change\n'));
     const review = (await api<{ review: ResultReview }>('GET', `/api/agents/runs/${run1}/review`, owner.token)).body.review;
     await api('POST', `/api/agents/reviews/${review.id}/accept`, owner.token, { version: 1 });
     const requestId = crypto.randomUUID();
-    const revise = await api<{ runId: string }>('POST', `/api/agents/reviews/${review.id}/revise`, owner.token, { version: 1, feedback: 'Opisz tylko, co zrobiłeś', requestId });
+    const revise = await api<{ runId: string }>('POST', `/api/agents/reviews/${review.id}/revise`, owner.token, { version: 1, feedback: 'Only describe what you did', requestId });
     expect(revise.status).toBe(201);
     await finish(revise.body.runId);
     expect(fakeState().sessions.at(-1)!.resumeSessionId).toMatch(/^fake-session-/);
     const after = (await api<{ review: ResultReview }>('GET', `/api/agents/reviews/${review.id}`, owner.token)).body.review;
-    // „Popraw” withdrew the acceptance; nothing changed, so v1 waits for a person again
+    // "Revise" withdrew the acceptance; nothing changed, so v1 waits for a person again
     expect(after).toMatchObject({ status: 'pending', latestVersion: 1, acceptedVersion: null, revisionRunId: null });
     expect(after.versions[0]).toMatchObject({ status: 'pending', decidedBy: null });
   });
@@ -309,7 +309,7 @@ describe('review git plumbing', () => {
       review: { reviewId: 'rv', version: 2, feedback: 'f' },
       resumeRunId: 'r1',
     });
-    expect(revisionPrompt({ version: 2, feedback: 'Popraw testy', by: 'Ala' })).toContain('Popraw testy');
+    expect(revisionPrompt({ version: 2, feedback: 'Fix the tests', by: 'Ala' })).toContain('Fix the tests');
     expect(pullRequestUrl('https://github.com/acme/shop.git', 'hive/task-7')).toBe('https://github.com/acme/shop/pull/new/hive/task-7');
     expect(pullRequestUrl('git@github.com:acme/shop.git', 'hive/task-7')).toBe('https://github.com/acme/shop/pull/new/hive/task-7');
     expect(pullRequestUrl('/srv/repo', 'hive/task-7')).toBeNull();

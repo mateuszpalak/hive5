@@ -24,7 +24,7 @@ import type { StopRules } from './stop-rules.ts';
 import type { AgentApproval, RuleChoice } from './types.ts';
 
 /**
- * PLQ-428 „Zawsze pozwalaj na…” on the server: storing, listing and revoking permission rules, and
+ * PLQ-428 "Always allow…" on the server: storing, listing and revoking permission rules, and
  * the auto-allow check every tool approval of a run goes through first (RunManager's approval
  * requester — SDK runs via the Claude plugin's permission callback, hive5-core sessions and device
  * runs all land there). Matching itself is the pure `decideToolPermission` from contracts.
@@ -257,10 +257,10 @@ export function createPermissionRules(ctx: ModuleContext, stopRules: StopRules |
       return { approval: approval!, via: 'rule', rule: toRule(rule) };
     },
 
-    /** What „Zawsze pozwalaj na…” may offer for this approval (the card asks when opened). */
+    /** What "Always allow…" may offer for this approval (the card asks when opened). */
     async options(approval: AgentApproval, viewer: Viewer): Promise<PermissionRuleOptions> {
-      if (!canDecide(approval, viewer)) throw forbidden('Decyzję podejmuje osoba, w imieniu której działa agent, albo administrator');
-      if (approval.status !== 'pending') return { eligible: false, reason: 'Ta prośba została już rozstrzygnięta.' };
+      if (!canDecide(approval, viewer)) throw forbidden('The decision belongs to the person the agent acts for, or an admin');
+      if (approval.status !== 'pending') return { eligible: false, reason: 'This request is already decided.' };
       const run = await loadRun(approval.runId);
       const repo = await runRepo(run);
       const proposed = proposePermissionRules(callOf(approval), envOf(run, repo), await stopsFor(approval.orgId, run));
@@ -279,19 +279,19 @@ export function createPermissionRules(ctx: ModuleContext, stopRules: StopRules |
      * approval pending), then `create` after it was approved.
      */
     async prepare(approval: AgentApproval, viewer: Viewer, choice: RuleChoice): Promise<RuleSpec> {
-      if (!canDecide(approval, viewer)) throw forbidden('Decyzję podejmuje osoba, w imieniu której działa agent, albo administrator');
-      if (approval.kind !== 'tool') throw badRequest('Reguły dotyczą tylko zgód na narzędzia');
+      if (!canDecide(approval, viewer)) throw forbidden('The decision belongs to the person the agent acts for, or an admin');
+      if (approval.kind !== 'tool') throw badRequest('Rules apply only to tool permissions');
       const run = await loadRun(approval.runId);
       const proposed = proposePermissionRules(callOf(approval), envOf(run), await stopsFor(approval.orgId, run));
       if (!proposed.ok) throw badRequest(proposed.reason);
       const chosen = proposed.proposals.find((p) => p.key === choice.key);
-      if (!chosen) throw badRequest('Tej reguły nie da się utworzyć z tej prośby');
+      if (!chosen) throw badRequest('This rule cannot be created from this request');
       const projectId = run ? projectOf(run) : null;
-      if (choice.scope === 'project' && !projectId) throw badRequest('Przebieg nie należy do projektu — reguła może dotyczyć tylko tego agenta');
-      if (choice.forEveryone && !viewer.isAdmin) throw forbidden('Regułę dla wszystkich osób tworzy tylko administrator');
+      if (choice.scope === 'project' && !projectId) throw badRequest('The run does not belong to a project; the rule can apply only to this agent');
+      if (choice.forEveryone && !viewer.isAdmin) throw forbidden('Only an admin creates a rule for everyone');
       // PLQ-458 (D36): a file rule belongs to the run's repository; a run outside a project has none
       const repo = projectId && isRepoScopedRuleKind(chosen.kind) ? await runRepo(run) : null;
-      if (projectId && isRepoScopedRuleKind(chosen.kind) && run?.repoId && !repo) throw badRequest('Repozytorium tego przebiegu już nie istnieje. Ta zgoda może być tylko jednorazowa.');
+      if (projectId && isRepoScopedRuleKind(chosen.kind) && run?.repoId && !repo) throw badRequest('The repository of this run no longer exists. This permission can only be one-off.');
       return {
         orgId: approval.orgId,
         agentId: choice.scope === 'agent' ? approval.agentId : null,
@@ -306,7 +306,7 @@ export function createPermissionRules(ctx: ModuleContext, stopRules: StopRules |
     },
 
     async create(spec: RuleSpec): Promise<AgentPermissionRule> {
-      if (!KINDS.has(spec.kind)) throw badRequest('Nieznany rodzaj reguły');
+      if (!KINDS.has(spec.kind)) throw badRequest('Unknown rule kind');
       const [inserted] = await db<RuleRow[]>`
         INSERT INTO agent_permission_rules (org_id, project_id, repo_id, agent_id, applies_to_user_id, kind, pattern, created_by, source_approval_id)
         VALUES (${spec.orgId}, ${spec.projectId}, ${spec.repoId}, ${spec.agentId}, ${spec.appliesToUserId}, ${spec.kind}, ${spec.pattern}, ${spec.createdBy}, ${spec.sourceApprovalId})
@@ -321,7 +321,7 @@ export function createPermissionRules(ctx: ModuleContext, stopRules: StopRules |
               AND repo_id IS NOT DISTINCT FROM ${spec.repoId}
               AND applies_to_user_id IS NOT DISTINCT FROM ${spec.appliesToUserId}`
         )[0];
-      if (!row) throw badRequest('Nie udało się zapisać reguły');
+      if (!row) throw badRequest('Could not save the rule');
       if (inserted) {
         await ctx.audit({
           orgId: spec.orgId,
@@ -371,13 +371,13 @@ export function createPermissionRules(ctx: ModuleContext, stopRules: StopRules |
     /** Revoke (narrowing authority is always allowed to the people it concerns). */
     async revoke(ruleId: Id, orgId: Id, viewer: Viewer): Promise<AgentPermissionRule> {
       const rule = await getRule(ruleId);
-      if (!rule || rule.orgId !== orgId) throw notFound('Nie znaleziono reguły');
+      if (!rule || rule.orgId !== orgId) throw notFound('Rule not found');
       const concerned = viewer.isAdmin || rule.createdBy === viewer.userId || rule.appliesToUserId === viewer.userId || (rule.agentOwnerId !== null && rule.agentOwnerId === viewer.userId);
-      if (!concerned) throw forbidden('Regułę usuwa jej autor, osoba, której dotyczy, właściciel agenta albo administrator');
+      if (!concerned) throw forbidden('A rule is removed by its author, the person it applies to, the agent owner or an admin');
       const [row] = await db<RuleRow[]>`
         UPDATE agent_permission_rules SET revoked_at = now(), revoked_by = ${viewer.userId}
         WHERE id = ${ruleId} AND revoked_at IS NULL RETURNING *`;
-      if (!row) throw notFound('Ta reguła została już usunięta');
+      if (!row) throw notFound('This rule was already removed');
       await ctx.audit({
         orgId,
         actor: { kind: 'user', id: viewer.userId },

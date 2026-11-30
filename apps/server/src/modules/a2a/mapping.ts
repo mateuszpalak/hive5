@@ -132,10 +132,10 @@ export function partsToText(parts: readonly Part[] | undefined): string {
         out.push('```json\n' + JSON.stringify(c.value ?? null, null, 2) + '\n```');
         break;
       case 'url':
-        out.push(`[plik${p.filename ? ` ${p.filename}` : ''}${p.mediaType ? ` (${p.mediaType})` : ''}](${c.value})`);
+        out.push(`[file${p.filename ? ` ${p.filename}` : ''}${p.mediaType ? ` (${p.mediaType})` : ''}](${c.value})`);
         break;
       case 'raw':
-        out.push(`[plik${p.filename ? ` ${p.filename}` : ''}${p.mediaType ? ` (${p.mediaType})` : ''}, ${c.value.length} B — treść binarna pominięta]`);
+        out.push(`[file${p.filename ? ` ${p.filename}` : ''}${p.mediaType ? ` (${p.mediaType})` : ''}, ${c.value.length} B, binary content skipped]`);
         break;
     }
   }

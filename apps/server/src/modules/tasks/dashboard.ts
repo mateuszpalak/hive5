@@ -1,7 +1,7 @@
 import type { DashboardActivityItem, DashboardContributor, Id } from '@hive/contracts';
 import type { Queryable } from '../../sdk.ts';
 
-const DEFAULT_LABELS: Record<string, string> = { backlog: 'Backlog', todo: 'Do zrobienia', in_progress: 'W toku', in_review: 'Do przeglądu', done: 'Gotowe' };
+const DEFAULT_LABELS: Record<string, string> = { backlog: 'Backlog', todo: 'To do', in_progress: 'In progress', in_review: 'In review', done: 'Done' };
 
 /** a task counts as an error to fix when it came from Sentry (source, dedupe key or label) */
 const SENTRY = `(t.source_kind = 'sentry' OR t.dedupe_key LIKE 'sentry:%' OR 'sentry' = ANY(t.labels))`;
@@ -64,7 +64,7 @@ export function tasksDashboard(db: Queryable): DashboardContributor {
       const activity: DashboardActivityItem[] = done.map((t) => ({
         key: `task_done:${t.id}`,
         kind: 'task_done',
-        title: `Zadanie #${t.number} gotowe`,
+        title: `Task #${t.number} done`,
         detail: t.title,
         link: `/tasks/${t.id}`,
         at: t.updatedAt,

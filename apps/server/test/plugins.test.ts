@@ -63,6 +63,6 @@ describe('PluginRegistry', () => {
   });
 
   it('throws for unknown plugins', async () => {
-    await expect(registry.load('nope')).rejects.toThrow(/nie jest dostępny/);
+    await expect(registry.load('nope')).rejects.toThrow(/is not available/);
   });
 });

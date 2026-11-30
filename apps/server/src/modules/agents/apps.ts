@@ -42,7 +42,7 @@ export async function loadAppTools(ctx: ModuleContext, input: { orgId: Id; apps:
       if (marketplace) {
         const item = await marketplace.getInstalledItem({ orgId: input.orgId, kind: 'app', slug });
         if (!item || item.installation.enabled === false) {
-          unavailable.push({ slug, reason: 'aplikacja nie jest zainstalowana lub jest wyłączona' });
+          unavailable.push({ slug, reason: 'the app is not installed or is turned off' });
           continue;
         }
         // automations' integration loader merges the project ↔ repo / Sentry project mapping into the
@@ -50,7 +50,7 @@ export async function loadAppTools(ctx: ModuleContext, input: { orgId: Id; apps:
         const automations = ctx.services.optional('automations');
         const mapped = automations ? await automations.appTools(input.orgId, [slug]).catch(() => []) : [];
         const list = mapped.length > 0 ? mapped : await marketplace.getAppTools({ orgId: input.orgId, slug });
-        if (list.length === 0) unavailable.push({ slug, reason: 'brak narzędzi — sprawdź ustawienia aplikacji' });
+        if (list.length === 0) unavailable.push({ slug, reason: 'no tools; check the app settings' });
         add(slug, list);
         continue;
       }
@@ -69,7 +69,7 @@ export async function loadAppTools(ctx: ModuleContext, input: { orgId: Id; apps:
       add(slug, app.tools(appCtx));
     } catch (err) {
       ctx.log.warn({ err, slug }, 'app tools unavailable');
-      unavailable.push({ slug, reason: err instanceof Error ? err.message : 'błąd ładowania' });
+      unavailable.push({ slug, reason: err instanceof Error ? err.message : 'loading error' });
     }
   }
   return { tools, unavailable };

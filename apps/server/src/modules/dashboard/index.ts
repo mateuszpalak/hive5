@@ -7,12 +7,12 @@ import { registerInbox } from './inbox-routes.ts';
 
 /**
  * Dashboard (PLAN §14): the start page — what needs the signed-in person's decision, counters,
- * their Claude limits (+ shortcut to „Limity zespołu”) and recent activity. Modules contribute
+ * their Claude limits (+ shortcut to "Team limits") and recent activity. Modules contribute
  * through the `dashboard` service (`register` in their onReady); this module only merges.
  *
  *   GET /api/dashboard?projectId=<id>
  *
- * v3: Skrzynka (inbox, preview feature) and the „Przypomnienia” / „Koszt agentów” widgets — see
+ * v3: Inbox (preview feature) and the "Reminders" / "Agent cost" widgets; see
  * inbox-routes.ts.
  */
 export async function register(ctx: ModuleContext): Promise<void> {
@@ -41,7 +41,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
     const q = z.object({ projectId: z.string().uuid().optional() }).parse(req.query);
     if (q.projectId) {
       const p = await ctx.identity.getProject(q.projectId);
-      if (!p || p.orgId !== org.id) throw badRequest('Nieznany projekt');
+      if (!p || p.orgId !== org.id) throw badRequest('Unknown project');
     }
     const query = { orgId: org.id, userId: user.id, role: org.role, projectId: q.projectId ?? null };
     const [merged, limits, team] = await Promise.all([

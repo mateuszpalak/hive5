@@ -8,8 +8,8 @@ import { getPause, latestPauseOf, listChannelPauses, settlePause } from './limit
 import * as repo from './repo.ts';
 import type { RunManager } from './runner.ts';
 
-const uuid = z.string().uuid('Niepoprawny identyfikator');
-/** „Wznów po odnowieniu” starts a minute after the window resets (the next limits reading is fresh) */
+const uuid = z.string().uuid('Invalid identifier');
+/** "Resume after reset" starts a minute after the window resets (the next limits reading is fresh) */
 const AFTER_RESET_MS = 60_000;
 /** a pause whose reset time is unknown is retried after this */
 const UNKNOWN_RESET_MS = 60 * 60_000;
@@ -30,7 +30,7 @@ export function registerLimitRoutes(ctx: ModuleContext, deps: { runs: RunManager
 
   async function readableChannel(userId: Id, channelId: Id): Promise<void> {
     const chat = ctx.services.optional('chat');
-    if (!chat || !(await chat.canRead(userId, channelId))) throw notFound('Nie znaleziono kanału');
+    if (!chat || !(await chat.canRead(userId, channelId))) throw notFound('Channel not found');
   }
 
   app.get('/limit-pauses/channel/:channelId', member, async (req) => {
@@ -46,7 +46,7 @@ export function registerLimitRoutes(ctx: ModuleContext, deps: { runs: RunManager
     const user = auth.user(req);
     const pause = await getPause(db, id);
     const run = pause && pause.orgId === org.id ? await repo.getRun(db, pause.runId) : null;
-    if (!pause || !run || !(await access.canRead(user.id, run))) throw notFound('Nie znaleziono wstrzymanej pracy');
+    if (!pause || !run || !(await access.canRead(user.id, run))) throw notFound('Paused work not found');
     return { pause };
   });
 
@@ -54,7 +54,7 @@ export function registerLimitRoutes(ctx: ModuleContext, deps: { runs: RunManager
     const { runId } = z.object({ runId: uuid }).parse(req.params);
     const user = auth.user(req);
     const run = await repo.getRun(db, runId);
-    if (!run || !(await access.canRead(user.id, run))) throw notFound('Nie znaleziono przebiegu');
+    if (!run || !(await access.canRead(user.id, run))) throw notFound('Run not found');
     return { pause: await latestPauseOf(db, runId) };
   });
 
@@ -64,18 +64,18 @@ export function registerLimitRoutes(ctx: ModuleContext, deps: { runs: RunManager
     const user = auth.user(req);
     const org = auth.org(req);
     const pause = await getPause(db, id);
-    if (!pause || pause.orgId !== org.id) throw notFound('Nie znaleziono wstrzymanej pracy');
+    if (!pause || pause.orgId !== org.id) throw notFound('Paused work not found');
     // the person behind the run, the payer (their limit), or an admin
     if (pause.actingUserId !== user.id && pause.payerId !== user.id && !roleAtLeast(org.role, 'admin'))
-      throw forbidden('Decyduje osoba, która uruchomiła agenta, osoba płacąca limitem albo administrator');
-    if (pause.status !== 'pending' && !(pause.status === 'scheduled' && body.action !== 'after_reset')) throw conflict('Ta decyzja została już podjęta');
+      throw forbidden('The decision belongs to the person who started the agent, the person paying with their limit, or an admin');
+    if (pause.status !== 'pending' && !(pause.status === 'scheduled' && body.action !== 'after_reset')) throw conflict('This decision was already made');
     // PLQ-436: a restart pause is continued or cancelled (no limit window to wait for)
-    if (pause.reason === 'restart' && (body.action === 'after_reset' || body.action === 'handed_off')) throw badRequest('Pracę przerwaną przez restart można tylko kontynuować albo anulować');
+    if (pause.reason === 'restart' && (body.action === 'after_reset' || body.action === 'handed_off')) throw badRequest('Work interrupted by a restart can only be continued or cancelled');
     let settled: LimitPause | null = null;
     switch (body.action) {
       case 'continue': {
         settled = await settlePause(db, id, 'continued', { by: user.id });
-        if (!settled) throw conflict('Ta decyzja została już podjęta');
+        if (!settled) throw conflict('This decision was already made');
         try {
           await runs.continuePaused(pause.runId, 'now', pause.reason);
         } catch (err) {
@@ -92,16 +92,16 @@ export function registerLimitRoutes(ctx: ModuleContext, deps: { runs: RunManager
       }
       case 'handed_off': {
         settled = await settlePause(db, id, 'handed_off', { by: user.id, handoffId: body.handoffId ?? null });
-        if (settled) await runs.endPaused(pause.runId, 'Przekazano do wykonania innej osobie („Zleć wykonanie…”)');
+        if (settled) await runs.endPaused(pause.runId, 'Handed off to another person ("Hand off…")');
         break;
       }
       case 'cancel': {
         settled = await settlePause(db, id, 'cancelled', { by: user.id });
-        if (settled) await runs.endPaused(pause.runId, pause.reason === 'restart' ? 'Anulowano (praca była przerwana przez restart)' : 'Anulowano (praca była wstrzymana przy limicie)');
+        if (settled) await runs.endPaused(pause.runId, pause.reason === 'restart' ? 'Cancelled (the work was interrupted by a restart)' : 'Cancelled (the work was paused at the limit)');
         break;
       }
     }
-    if (!settled) throw conflict('Ta decyzja została już podjęta');
+    if (!settled) throw conflict('This decision was already made');
     await ctx.audit({ orgId: org.id, actor: { kind: 'user', id: user.id }, action: `agent.limit_pause.${body.action}`, target: pause.runId, data: { pauseId: id } });
     const fresh = (await getPause(db, id))!;
     await runs.emitPause(fresh);
@@ -119,7 +119,7 @@ export function registerLimitRoutes(ctx: ModuleContext, deps: { runs: RunManager
     const { id } = z.object({ id: uuid }).parse(req.params);
     const org = auth.org(req);
     const brake = await chains.get(id);
-    if (!brake || brake.orgId !== org.id) throw notFound('Nie znaleziono');
+    if (!brake || brake.orgId !== org.id) throw notFound('Not found');
     await readableChannel(auth.user(req).id, brake.channelId);
     return { brake };
   });
@@ -129,7 +129,7 @@ export function registerLimitRoutes(ctx: ModuleContext, deps: { runs: RunManager
     const body = chainBrakeDecisionSchema.parse(req.body);
     const org = auth.org(req);
     const brake = await chains.get(id);
-    if (!brake || brake.orgId !== org.id) throw notFound('Nie znaleziono');
+    if (!brake || brake.orgId !== org.id) throw notFound('Not found');
     return { brake: await chains.decide(id, auth.user(req).id, org.role, body.action) };
   });
 
@@ -145,7 +145,7 @@ export function registerLimitRoutes(ctx: ModuleContext, deps: { runs: RunManager
     try {
       await chains.saveSettings(org.id, auth.user(req).id, req.body);
     } catch (err) {
-      if (err instanceof z.ZodError) throw new HttpError(400, 'invalid_settings', 'Niepoprawne ustawienia: liczba przebiegów 1–100, udział okna 5 h 1–100%');
+      if (err instanceof z.ZodError) throw new HttpError(400, 'invalid_settings', 'Invalid settings: number of runs 1-100, share of the 5 h window 1-100%');
       throw err;
     }
     return { settings: await chains.settings(org.id) };

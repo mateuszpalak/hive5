@@ -16,8 +16,7 @@ export const NO_CHANGES_MARKER = '[[brak-zmian]]';
 const NO_CHANGES_RE = /\[\[\s*(brak[\s_-]*zmian|no[\s_-]*updates?|no[\s_-]*changes|silent)\s*\]\]/gi;
 
 export const NO_CHANGES_HINT =
-  `\n\n---\nTo zadanie uruchomiła automatyzacja Hive5. Jeśli nie ma nic nowego ani wartego zgłoszenia, ` +
-  `odpowiedz wyłącznie znacznikiem ${NO_CHANGES_MARKER} — wtedy nikt nie dostanie powiadomienia.`;
+  `\n\n---\nThis task was started by a Hive5 automation. If there is nothing new or worth reporting, ` + `reply with only the marker ${NO_CHANGES_MARKER}; then nobody gets a notification.`;
 
 /** True when an agent answer means "nothing to report". */
 export function isNoChangesResult(result: string | null | undefined, customMarker?: string): boolean {
@@ -111,8 +110,8 @@ function recurrenceComment(automation: AutomationDef, vars: JsonObject): string 
   const event = getPath(vars, 'trigger.event');
   const url = getPath(vars, 'payload.external.url');
   return [
-    `Zdarzenie wystąpiło ponownie (automatyzacja „${automation.name}”${typeof event === 'string' && event ? `, ${event}` : ''}) — dołączono do tego zadania zamiast tworzyć nowe.`,
-    typeof url === 'string' && url ? `Źródło: ${url}` : '',
+    `The event happened again (automation "${automation.name}"${typeof event === 'string' && event ? `, ${event}` : ''}); added to this task instead of creating a new one.`,
+    typeof url === 'string' && url ? `Source: ${url}` : '',
   ]
     .filter(Boolean)
     .join('\n\n');
@@ -382,7 +381,7 @@ export class AutomationEngine {
     const role = await this.#ctx.identity.getOrgRole(automation.ownerId, automation.orgId);
     if (!role) {
       status = 'failed';
-      error = 'Właściciel automatyzacji nie należy już do organizacji — wybierz nowego właściciela';
+      error = 'The automation owner is no longer a member of the organization; choose a new owner';
     }
 
     for (const [index, action] of automation.actions.entries()) {
@@ -406,7 +405,7 @@ export class AutomationEngine {
           const message = (err as Error)?.message || String(err);
           steps.push({ index, kind: action.kind, status: 'failed', output: null, error: message, startedAt, finishedAt });
           status = 'failed';
-          error = `Akcja ${index + 1} (${action.kind}): ${message}`;
+          error = `Action ${index + 1} (${action.kind}): ${message}`;
         }
       }
     }
@@ -439,8 +438,8 @@ export class AutomationEngine {
           notification: {
             id: run.id,
             kind: 'system',
-            title: `Automatyzacja „${automation.name}” nie powiodła się`,
-            body: truncate(run.error ?? 'Nieznany błąd', 300),
+            title: `Automation "${automation.name}" failed`,
+            body: truncate(run.error ?? 'Unknown error', 300),
             link: `/automations/${automation.id}`,
             createdAt: new Date().toISOString(),
           },
@@ -464,14 +463,14 @@ export class AutomationEngine {
         let agentId = action.agentId;
         if (!agentId && action.agentSlug) {
           const agent = await agents.getAgentBySlug(automation.orgId, action.agentSlug);
-          if (!agent) throw new Error(`Nie znaleziono agenta „${action.agentSlug}” — zainstaluj go z Marketplace`);
+          if (!agent) throw new Error(`Agent "${action.agentSlug}" not found; install it from the Marketplace`);
           agentId = agent.id;
         }
         const agent = await agents.getAgent(agentId);
-        if (!agent || agent.orgId !== automation.orgId) throw new Error('Agent nie istnieje w tej organizacji');
+        if (!agent || agent.orgId !== automation.orgId) throw new Error('The agent does not exist in this organization');
         const instruction = renderTemplate(action.instruction, vars);
         const payloadText = truncate(JSON.stringify(vars['payload'] ?? {}, null, 2), 8000);
-        const prompt = `${instruction}\n\n<dane_wyzwalacza>\n${payloadText}\n</dane_wyzwalacza>` + NO_CHANGES_HINT;
+        const prompt = `${instruction}\n\n<trigger_data>\n${payloadText}\n</trigger_data>` + NO_CHANGES_HINT;
         const projectId = typeof vars['projectId'] === 'string' && vars['projectId'] ? vars['projectId'] : undefined;
         const taskId = typeof getPath(vars, 'task.id') === 'string' ? (getPath(vars, 'task.id') as string) : undefined;
         // least privilege for webhook / event / third-person runs: server runner, no owner authority
@@ -496,7 +495,7 @@ export class AutomationEngine {
         });
         if (action.wait === false) return { agentRunId: handle.runId, agentId, status: 'started' };
         const done = await handle.done;
-        if (done.status !== 'succeeded') throw new Error(done.error ?? `Agent zakończył ze statusem ${done.status}`);
+        if (done.status !== 'succeeded') throw new Error(done.error ?? `The agent ended with the status ${done.status}`);
         const result = done.result ?? '';
         const base: JsonObject = { agentRunId: done.runId, agentId, agentName: agent.name, status: done.status, result: truncate(result) };
         if (isNoChangesResult(result, action.noChangesMarker)) throw new StepNoChanges({ ...base, noChanges: true });
@@ -520,7 +519,7 @@ export class AutomationEngine {
         let workflowId = action.workflowId;
         if (!workflowId && action.workflowSlug) {
           const wf = await workflows.getDefinitionBySlug(automation.orgId, action.workflowSlug);
-          if (!wf) throw new Error(`Nie znaleziono workflow „${action.workflowSlug}” — zainstaluj go z Marketplace`);
+          if (!wf) throw new Error(`Workflow "${action.workflowSlug}" not found; install it from the Marketplace`);
           workflowId = wf.id;
         }
         const renderedTask = action.taskId ? renderTemplate(action.taskId, vars).trim() : '';
@@ -549,9 +548,9 @@ export class AutomationEngine {
 
       case 'create_task': {
         const projectId = renderTemplate(action.projectId || '', vars).trim() || (typeof vars['projectId'] === 'string' ? vars['projectId'] : '');
-        if (!isUuid(projectId)) throw new Error('Brak projektu dla zadania — wybierz projekt w automatyzacji albo zmapuj integrację na projekt');
+        if (!isUuid(projectId)) throw new Error('No project for the task; choose a project in the automation or map the integration to a project');
         const project = await this.#ctx.identity.getProject(projectId);
-        if (!project || project.orgId !== automation.orgId) throw new Error('Projekt nie istnieje w tej organizacji');
+        if (!project || project.orgId !== automation.orgId) throw new Error('The project does not exist in this organization');
         const title = truncate(renderTemplate(action.title, vars).trim(), 500) || automation.name;
         const description = action.description ? renderTemplate(action.description, vars) : '';
         const assignee = action.assignee ? await this.#resolveAssignee(automation.orgId, action.assignee, vars) : null;
@@ -571,7 +570,7 @@ export class AutomationEngine {
           ...(action.labels?.length ? { labels: action.labels.map((l) => renderTemplate(l, vars)).filter(Boolean) } : {}),
           source: { kind: sourceKind, ...(external?.id ? { externalId: String(external.id) } : {}), ...(external?.url ? { url: external.url } : {}) },
           context: { automation: { id: automation.id, name: automation.name, runId: run.id }, trigger: (vars['payload'] ?? {}) as Json },
-          ...(external?.url ? { links: [{ kind: 'url', url: external.url, title: external.kind === 'sentry' ? 'Sentry' : external.kind === 'github' ? 'GitHub' : 'Źródło' }] } : {}),
+          ...(external?.url ? { links: [{ kind: 'url', url: external.url, title: external.kind === 'sentry' ? 'Sentry' : external.kind === 'github' ? 'GitHub' : 'Source' }] } : {}),
           ...(action.startWorkflowId ? { startWorkflowId: action.startWorkflowId, startWorkflowProvenance: actionProvenance(automation.id, run) } : {}),
         };
         let task: Task;
@@ -596,7 +595,7 @@ export class AutomationEngine {
         const body = renderTemplate(action.body, vars).trim();
         if (!body) throw new StepNoChanges({ reason: 'empty_message' });
         const channelId = renderTemplate(action.channelId, vars).trim();
-        if (!isUuid(channelId)) throw new Error('Nie wybrano kanału dla wiadomości');
+        if (!isUuid(channelId)) throw new Error('No channel chosen for the message');
         const message = await services.chat.postMessage({
           channelId,
           author: { kind: 'system' },
@@ -769,7 +768,7 @@ export class AutomationEngine {
 
   async close(): Promise<void> {
     this.#closed = true;
-    this.#abort.abort(new Error('Serwer jest zamykany'));
+    this.#abort.abort(new Error('The server is shutting down'));
     await Promise.race([this.idle(), new Promise((r) => setTimeout(r, 5000).unref())]);
   }
 }

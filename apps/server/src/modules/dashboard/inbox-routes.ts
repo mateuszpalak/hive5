@@ -26,7 +26,7 @@ import { remindersService, usageService } from './shims.ts';
 import { dashboardUsage, type DashboardUsageResponse } from './usage.ts';
 
 /**
- * Skrzynka (PLAN §15.1 p.9, preview feature `inbox`) + the „Przypomnienia” and „Koszt agentów”
+ * Inbox (PLAN §15.1 p.9, preview feature `inbox`) + the "Reminders" and "Agent cost"
  * dashboard widgets. All routes live under /api/dashboard:
  *
  *   GET  /inbox?filter=&projectId=&before=&limit=     items + unread counts per filter
@@ -81,7 +81,7 @@ const stateBody = z
     done: z.boolean().optional(),
     snoozedUntil: z.string().datetime({ offset: true }).nullable().optional(),
   })
-  .refine((b) => b.read !== undefined || b.done !== undefined || b.snoozedUntil !== undefined, { message: 'Brak zmiany stanu' });
+  .refine((b) => b.read !== undefined || b.done !== undefined || b.snoozedUntil !== undefined, { message: 'No state change' });
 
 const listQuery = z.object({
   filter: z.enum(INBOX_FILTERS).default('all'),
@@ -152,7 +152,7 @@ export function registerInbox(ctx: ModuleContext, dashboardContributors: () => D
     ) {
       // the org flag wins over the person's toggle: tell the two cases apart
       const orgOn = await features.isOrgEnabled(PREVIEW_FEATURE_IDS.inbox, org.id).catch(() => true);
-      throw notFound(orgOn ? 'Skrzynka jest wyłączona. Włączysz ją w Ustawienia → Eksperymentalne.' : 'Administrator wyłączył Skrzynkę w tej organizacji.');
+      throw notFound(orgOn ? 'The Inbox is turned off. Turn it on in Settings → Experimental.' : 'An admin turned off the Inbox in this organization.');
     }
     return { orgId: org.id, userId: user.id, role: org.role };
   }
@@ -160,7 +160,7 @@ export function registerInbox(ctx: ModuleContext, dashboardContributors: () => D
   async function checkProject(orgId: Id, projectId: Id | undefined): Promise<void> {
     if (!projectId) return;
     const p = await ctx.identity.getProject(projectId);
-    if (!p || p.orgId !== orgId) throw badRequest('Nieznany projekt');
+    if (!p || p.orgId !== orgId) throw badRequest('Unknown project');
   }
 
   const changed = (userId: Id, conversationId?: string) =>
@@ -181,10 +181,10 @@ export function registerInbox(ctx: ModuleContext, dashboardContributors: () => D
       SELECT c.id, c.org_id, c.name, c.kind, c.project_id, c.archived_at,
              EXISTS (SELECT 1 FROM chat_channel_members cm WHERE cm.channel_id = c.id AND cm.member_kind = 'user' AND cm.member_id = ${userId}) AS member
       FROM chat_channels c WHERE c.id = ${channelId}`;
-    if (!c || c.orgId !== orgId) throw notFound('Nie znaleziono rozmowy');
+    if (!c || c.orgId !== orgId) throw notFound('Conversation not found');
     const chat = ctx.services.optional('chat');
     const canRead = chat ? await chat.canRead(userId, channelId) : c.kind === 'public' || c.member;
-    if (!canRead) throw notFound('Nie znaleziono rozmowy');
+    if (!canRead) throw notFound('Conversation not found');
     const canWrite = chat ? await chat.canWrite(userId, channelId) : !c.archivedAt && (c.member || c.kind === 'public');
     return {
       channel: { id: c.id, name: c.name, kind: c.kind, projectId: c.projectId },
@@ -197,7 +197,7 @@ export function registerInbox(ctx: ModuleContext, dashboardContributors: () => D
   ctx.app.get('/inbox', member, async (req): Promise<InboxResponse> => {
     const who = await requireInbox(req);
     const q = listQuery.parse(req.query);
-    if (q.filter === 'project' && !q.projectId) throw badRequest('Wybierz projekt');
+    if (q.filter === 'project' && !q.projectId) throw badRequest('Choose a project');
     await checkProject(who.orgId, q.projectId);
     const { items, unavailable } = await collect({
       ...who,
@@ -215,7 +215,7 @@ export function registerInbox(ctx: ModuleContext, dashboardContributors: () => D
   ctx.app.post('/inbox/state', member, async (req) => {
     const who = await requireInbox(req);
     const body = stateBody.parse(req.body);
-    if (body.snoozedUntil && Date.parse(body.snoozedUntil) <= Date.now()) throw badRequest('Termin odłożenia musi być w przyszłości');
+    if (body.snoozedUntil && Date.parse(body.snoozedUntil) <= Date.now()) throw badRequest('The snooze time must be in the future');
     await repo.patch(who.orgId, who.userId, body.items, {
       ...(body.read !== undefined ? { read: body.read } : {}),
       ...(body.done !== undefined ? { done: body.done } : {}),
@@ -272,7 +272,7 @@ export function registerInbox(ctx: ModuleContext, dashboardContributors: () => D
             FROM chat_messages m LEFT JOIN users u ON m.author_kind = 'user' AND u.id = m.author_id LEFT JOIN agents a ON m.author_kind = 'agent' AND a.id = m.author_id
             WHERE m.channel_id = ${q.channelId} AND m.thread_id IS NULL AND m.deleted_at IS NULL
             ORDER BY m.created_at DESC LIMIT 30) x ORDER BY created_at`;
-    if (q.threadId && !rows.some((r) => r.id === q.threadId)) throw notFound('Nie znaleziono wątku');
+    if (q.threadId && !rows.some((r) => r.id === q.threadId)) throw notFound('Thread not found');
     const draft = await repo.draft(who.orgId, who.userId, q.channelId, q.threadId ?? null);
     return {
       ...access,
@@ -284,9 +284,9 @@ export function registerInbox(ctx: ModuleContext, dashboardContributors: () => D
         author: {
           kind: r.authorKind,
           id: r.authorId,
-          name: r.authorName ?? (r.authorKind === 'system' ? 'Hive5' : 'Nieznany autor'),
+          name: r.authorName ?? (r.authorKind === 'system' ? 'Hive5' : 'Unknown author'),
         },
-        body: r.deletedAt ? '_Wiadomość została usunięta_' : r.body.replace(MENTION_MARKUP_RE, (_m, name: string) => `@${name}`),
+        body: r.deletedAt ? '_The message was deleted_' : r.body.replace(MENTION_MARKUP_RE, (_m, name: string) => `@${name}`),
         createdAt: r.createdAt,
         replyCount: r.replyCount,
       })),
@@ -321,7 +321,7 @@ export function registerInbox(ctx: ModuleContext, dashboardContributors: () => D
   async function ownReminder(orgId: Id, userId: Id, id: Id): Promise<Reminder> {
     const svc = remindersService(ctx);
     const r = svc ? await svc.get({ id, userId }) : (await listReminders(null, repo, orgId, userId)).reminders.find((x) => x.id === id);
-    if (!r || r.userId !== userId || r.orgId !== orgId) throw notFound('Nie znaleziono przypomnienia');
+    if (!r || r.userId !== userId || r.orgId !== orgId) throw notFound('Reminder not found');
     return r;
   }
 
@@ -330,7 +330,7 @@ export function registerInbox(ctx: ModuleContext, dashboardContributors: () => D
     const user = ctx.auth.user(req);
     const { id } = z.object({ id: uuid }).parse(req.params);
     const { remindAt } = snoozeReminderBodySchema.parse(req.body);
-    if (Date.parse(remindAt) <= Date.now()) throw badRequest('Termin przypomnienia musi być w przyszłości');
+    if (Date.parse(remindAt) <= Date.now()) throw badRequest('The reminder time must be in the future');
     const current = await ownReminder(org.id, user.id, id);
     const svc = remindersService(ctx);
     const reminder = svc

@@ -103,7 +103,7 @@ describe('work summary (contracts)', () => {
       { key: 'tests', label: 'Testy', count: 1 },
     ]);
     expect(activityTool({ verb: 'called', object: 'github: create_issue' })).toEqual({ key: 'tool:github', label: 'github' });
-    expect(activityTool({ verb: 'searched', object: 'wiedza: zwroty' })).toEqual({ key: 'knowledge', label: 'Wiedza' });
+    expect(activityTool({ verb: 'searched', object: 'knowledge: refunds' })).toEqual({ key: 'knowledge', label: 'Wiedza' });
     expect(activityTool({ verb: 'thought', object: null })).toBeNull();
     // a pending approval is the current step even when a tool is still running
     const live = summarizeActivity([row({ verb: 'ran', status: 'running' }), row({ verb: 'asked', object: 'uruchomienie', status: 'blocked' })], {

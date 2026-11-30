@@ -41,10 +41,10 @@ const h = (token: string) => ({ authorization: `Bearer ${token}` });
 
 beforeAll(async () => {
   fx = await createFixture();
-  await fx.item('skill', 'review-checklist', '1.0.0', { description: 'Lista kontrolna review', tags: ['review'] });
+  await fx.item('skill', 'review-checklist', '1.0.0', { description: 'Review checklist', tags: ['review'] });
   await fx.item('skill', 'security-review', '1.0.0');
   await fx.item('skill', 'perf-review', '1.0.0');
-  await fx.item('app', 'gh-listing', '0.1.0', { kind: 'app', app: {}, description: 'Tylko listing' });
+  await fx.item('app', 'gh-listing', '0.1.0', { kind: 'app', app: {}, description: 'Listing only' });
   await fx.item('app', 'codex', '0.1.0', { kind: 'provider', provider: { status: 'coming_soon' } });
   await fx.plugin(
     'gh',
@@ -54,7 +54,7 @@ beforeAll(async () => {
       app: {
         settings: [
           { key: 'token', label: 'Token', type: 'secret', required: true },
-          { key: 'owner', label: 'Właściciel', type: 'string' },
+          { key: 'owner', label: 'Owner', type: 'string' },
         ],
       },
     },
@@ -62,9 +62,9 @@ beforeAll(async () => {
   );
   await fx.item('agent', 'code-reviewer', '1.0.0', {
     name: 'Code Reviewer',
-    description: 'Recenzje kodu',
+    description: 'Code reviews',
     agent: { role: 'Reviewer', instructionsFile: 'AGENT.md', skills: ['review-checklist', 'security-review'], apps: ['gh'] },
-    changelog: [{ version: '1.0.0', notes: 'Pierwsza wersja' }],
+    changelog: [{ version: '1.0.0', notes: 'First version' }],
   });
   await fx.item('agent', 'needs-codex', '1.0.0', { dependencies: { apps: ['codex'] } });
 
@@ -98,7 +98,7 @@ describe('catalog', () => {
     expect(items.find((i) => i.slug === 'gh-listing')?.codeAvailable).toBe(false);
     expect(items.find((i) => i.slug === 'codex')?.installable).toBe(false);
 
-    const search = await t.app.inject({ method: 'GET', url: '/api/marketplace/items?q=lista%20kontrolna', headers: h(member.token) });
+    const search = await t.app.inject({ method: 'GET', url: '/api/marketplace/items?q=review%20checklist', headers: h(member.token) });
     expect((search.json() as { items: CatalogItemView[] }).items.map((i) => i.slug)).toEqual(['review-checklist']);
 
     const skills = await t.app.inject({ method: 'GET', url: '/api/marketplace/items?kind=skill', headers: h(member.token) });
@@ -113,8 +113,8 @@ describe('catalog', () => {
     expect(item.content).toContain('code-reviewer');
     expect(item.sha256).toMatch(/^[a-f0-9]{64}$/);
     expect(item.dependencies.map((d) => `${d.kind}:${d.slug}`).sort()).toEqual(['app:gh', 'skill:review-checklist', 'skill:security-review']);
-    expect(item.changelog[0]?.notes).toBe('Pierwsza wersja');
-    expect((item.manifest as { agent: { instructions?: string } }).agent.instructions).toContain('Jesteś agentem');
+    expect(item.changelog[0]?.notes).toBe('First version');
+    expect((item.manifest as { agent: { instructions?: string } }).agent.instructions).toContain('You are the agent');
 
     const missing = await t.app.inject({ method: 'GET', url: '/api/marketplace/items/agent/nope', headers: h(member.token) });
     expect(missing.statusCode).toBe(404);
@@ -232,8 +232,8 @@ describe('installations', () => {
       name: 'Code Reviewer',
       agent: { role: 'Reviewer', instructionsFile: 'AGENT.md', skills: ['review-checklist', 'security-review', 'perf-review'], apps: ['gh'] },
       changelog: [
-        { version: '1.1.0', notes: 'Recenzja wydajności' },
-        { version: '1.0.0', notes: 'Pierwsza wersja' },
+        { version: '1.1.0', notes: 'Performance review' },
+        { version: '1.0.0', notes: 'First version' },
       ],
     });
     const reload = await t.app.inject({ method: 'POST', url: '/api/marketplace/catalog/reload', headers: h(owner.token) });
@@ -276,7 +276,7 @@ describe('org items', () => {
   });
 
   it('validates content and slug collisions', async () => {
-    const noDesc = await t.app.inject({ method: 'POST', url: '/api/marketplace/org-items', headers: h(member.token), payload: { kind: 'skill', name: 'Bez opisu', content: 'x' } });
+    const noDesc = await t.app.inject({ method: 'POST', url: '/api/marketplace/org-items', headers: h(member.token), payload: { kind: 'skill', name: 'No description', content: 'x' } });
     expect(noDesc.statusCode).toBe(400);
     const builtin = await t.app.inject({
       method: 'POST',
@@ -289,7 +289,7 @@ describe('org items', () => {
       method: 'POST',
       url: '/api/marketplace/org-items',
       headers: h(member.token),
-      payload: { kind: 'workflow', name: 'Zły', content: JSON.stringify({ nodes: [], edges: [] }) },
+      payload: { kind: 'workflow', name: 'Bad', content: JSON.stringify({ nodes: [], edges: [] }) },
     });
     expect(badWorkflow.statusCode).toBe(400);
   });
