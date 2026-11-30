@@ -2,13 +2,13 @@ import { useMemo } from 'react';
 import { AlarmClock, Forward, ListTodo, Sparkles, Square } from 'lucide-react';
 import type { Attachment, Id } from '@hive/contracts';
 import { toast } from '@/ui';
-import { chatMessages } from './messages';
-
-const { t } = chatMessages;
 import type { NameLookup } from './format';
+import { chatMessages } from './messages';
 import { openReminderDialog } from './reminders/hooks';
 import type { SlashCommand } from './slash';
 import type { ChannelSummary, ChatMessage, Directory } from './types';
+
+const { t } = chatMessages;
 
 /** Agent replies still streaming that I may stop: the ones started by my turn (moderators: all). */
 export function stoppableRuns(messages: ChatMessage[], me: Id, moderator: boolean): ChatMessage[] {
