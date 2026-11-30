@@ -1,62 +1,62 @@
-# catalog/automations — format `automation.json`
+# catalog/automations: the `automation.json` format
 
-Automatyzacja = wyzwalacz + lista akcji (PLAN §9). Odwołania do agentów i workflow są **slugami**
-(katalog jest wspólny dla organizacji); identyfikatory projektów i kanałów podaje użytkownik przy
-włączaniu automatyzacji (`settings`).
+Automation = a trigger + a list of actions (PLAN §9). References to agents and workflows are **slugs**
+(the catalog is shared by organizations); project and channel identifiers are given by the user when
+turning the automation on (`settings`).
 
 ```jsonc
 {
   "schemaVersion": 1,
   "trigger": { "kind": "webhook", "source": "sentry", "event": "issue.created", "filter": { "issue.level": ["error", "fatal"] } },
   "settings": [
-    { "key": "projectId", "label": "Projekt", "type": "project", "required": true }
+    { "key": "projectId", "label": "Project", "type": "project", "required": true }
   ],
   "actions": [
-    { "id": "task", "kind": "create_task", "projectId": "{{settings.projectId}}", "title": "Błąd: {{trigger.payload.issue.title}}", "dedupeKey": "sentry:{{trigger.payload.issue.id}}" },
+    { "id": "task", "kind": "create_task", "projectId": "{{settings.projectId}}", "title": "Error: {{trigger.payload.issue.title}}", "dedupeKey": "sentry:{{trigger.payload.issue.id}}" },
     { "kind": "run_workflow", "workflowSlug": "bugfix-sentry", "context": { "taskId": "{{actions.task.task.id}}" } }
   ]
 }
 ```
 
-Walidacja: `automationFileSchema` w `apps/server/src/modules/marketplace/formats.ts`.
+Validation: `automationFileSchema` in `apps/server/src/modules/marketplace/formats.ts`.
 
-## Wyzwalacze (`trigger.kind`)
+## Triggers (`trigger.kind`)
 
-| kind | pola | przykład |
+| kind | fields | example |
 |---|---|---|
-| `schedule` | `cron` (składnia croner, 5 pól), `timezone` (domyślnie `Europe/Warsaw`) | `"0 9 * * *"` — codziennie 9:00; `"0 9 * * 1-5"` — dni robocze |
-| `webhook` | `source` (slug aplikacji), `event` (np. `pull_request.opened`, `issue.created`), `filter?` | zdarzenia z `POST /api/plugins/<app>/webhook?org=<orgId>` (alias `POST /webhooks/<app>/<orgId>`) |
-| `event` | `event` (wewnętrzny, np. `task.created`, `chat.message.created`), `filter?` | eventy z `HiveEventMap` |
+| `schedule` | `cron` (croner syntax, 5 fields), `timezone` (default `Europe/Warsaw`) | `"0 9 * * *"`: every day at 9:00; `"0 9 * * 1-5"`: weekdays |
+| `webhook` | `source` (app slug), `event` (e.g. `pull_request.opened`, `issue.created`), `filter?` | events from `POST /api/plugins/<app>/webhook?org=<orgId>` (alias `POST /webhooks/<app>/<orgId>`) |
+| `event` | `event` (internal, e.g. `task.created`, `chat.message.created`), `filter?` | events from `HiveEventMap` |
 
-`filter`: obiekt `ścieżka w payloadzie → wartość` (równość) albo `→ [wartości]` (dowolna z listy);
-wszystkie warunki muszą być spełnione. Payload webhooka to znormalizowany payload pluginu
-(np. GitHub: `{ repo, pr: { number, title, url, author, draft, … }, projectId? }`,
+`filter`: an object `path in the payload → value` (equality) or `→ [values]` (any of the list);
+all conditions must hold. The webhook payload is the plugin's normalized payload
+(e.g. GitHub: `{ repo, pr: { number, title, url, author, draft, … }, projectId? }`,
 Sentry: `{ issue: { id, shortId, title, url, level, culprit, count, userCount, firstSeen, … }, projectId? }`).
 
-## Akcje (`actions[].kind`)
+## Actions (`actions[].kind`)
 
-| kind | pola |
+| kind | fields |
 |---|---|
-| `run_agent` | `agentSlug`, `instruction`, `replyTo?: { channelId }` (gdzie opublikować odpowiedź; puste = nigdzie), `noChangesMarker?` (odpowiedź zaczynająca się od niego = „brak zmian”, nic nie jest publikowane) |
-| `run_workflow` | `workflowSlug`, `context?` (m.in. `taskId`, `projectId`, `inputs`) |
-| `create_task` | `projectId`, `title`, `description?`, `priority?`, `labels?`, `assignee?: { kind: user\|agent, slugOrId }`, `dedupeKey?` (otwarte zadanie z tym kluczem jest użyte ponownie zamiast tworzenia duplikatu) |
+| `run_agent` | `agentSlug`, `instruction`, `replyTo?: { channelId }` (where to post the reply; empty = nowhere), `noChangesMarker?` (a reply starting with it = "no changes", nothing is posted) |
+| `run_workflow` | `workflowSlug`, `context?` (among others `taskId`, `projectId`, `inputs`) |
+| `create_task` | `projectId`, `title`, `description?`, `priority?`, `labels?`, `assignee?: { kind: user\|agent, slugOrId }`, `dedupeKey?` (an open task with this key is reused instead of creating a duplicate) |
 | `post_message` | `channelId`, `body` |
 
-Każda akcja może mieć `id`; jej wynik jest dostępny w kolejnych akcjach jako `{{actions.<id>.…}}`
+Every action can have an `id`; its result is available in later actions as `{{actions.<id>.…}}`
 (`create_task` → `actions.<id>.task`, `run_agent` → `actions.<id>.result`, `run_workflow` → `actions.<id>.run`).
 
-## Zmienne
+## Variables
 
 `{{trigger.payload.*}}`, `{{trigger.event}}`, `{{settings.<key>}}`, `{{actions.<id>.*}}`, `{{now}}` (ISO).
-Każde `{{settings.x}}` musi być zadeklarowane w `settings` (sprawdza walidator).
+Every `{{settings.x}}` must be declared in `settings` (the validator checks it).
 
 ## `settings`
 
-`{ key, label, type: project | channel | string | number | boolean, required?, help?, default? }` —
-formularz pokazywany przy włączaniu automatyzacji.
+`{ key, label, type: project | channel | string | number | boolean, required?, help?, default? }`:
+the form shown when turning the automation on.
 
-## Automatyzacje w katalogu
+## Automations in the catalog
 
-- **sentry-bugfix** — Sentry `issue.created` → zadanie „Weryfikacja przyczyny i poprawka: …” (dedupe po id problemu) → workflow `bugfix-sentry`.
-- **pr-code-review** — GitHub `pull_request.opened` (bez draftów) → agent `code-reviewer` publikuje review w PR (+ podsumowanie na kanale, jeśli ustawiony).
-- **daily-digest** — codziennie 9:00 Europe/Warsaw → agent `team-digest` publikuje digest na kanale; `BRAK_ZMIAN` = nic nie wysyła.
+- **sentry-bugfix**: Sentry `issue.created` → task "Verify the cause and fix: …" (dedupe by issue id) → workflow `bugfix-sentry`.
+- **pr-code-review**: GitHub `pull_request.opened` (no drafts) → the agent `code-reviewer` posts a review on the PR (+ a summary in the channel, if set).
+- **daily-digest**: every day at 9:00 Europe/Warsaw → the agent `team-digest` posts the digest in the channel; `BRAK_ZMIAN` (the "no changes" marker) = sends nothing.

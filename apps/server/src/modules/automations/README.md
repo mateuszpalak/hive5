@@ -5,7 +5,7 @@
 read-only for module agents — see `docs/ARCHITECTURE.md`.
 
 ## Scope
-Automatyzacje/rutyny (PLAN §9): wyzwalacze cron (croner) / webhook / event wewnętrzny (subskrypcja `ctx.bus.onAny`), akcje: agent, workflow, zadanie, wiadomość; historia przebiegów, „brak zmian” bez spamu; pętla Sentry → zadanie → workflow bugfix.
+Automations/routines (PLAN §9): cron (croner) / webhook / internal event triggers (subscription `ctx.bus.onAny`), actions: agent, workflow, task, message; run history, "no changes" without spam; the Sentry → task → bugfix workflow loop.
 
 ## Contract
 - Entry: `index.ts` exporting `register(ctx: ModuleContext)` (types from `../../sdk.ts`).
@@ -15,12 +15,12 @@ Automatyzacje/rutyny (PLAN §9): wyzwalacze cron (croner) / webhook / event wewn
 - Services: provides `automations` (AutomationsService) — interfaces in `packages/contracts/src/services.ts`.
 - Events: `automation.*` from `HiveEventMap` (`packages/contracts/src/events.ts`); add new ones with
   `declare module '@hive/contracts'` inside this module.
-- Web: /automations; nav Automatyzacje (40).
+- Web: /automations; nav Automations (40).
 - Tests: `*.test.ts` next to the code, using `createTestApp({ modules: ['automations'] })` from
   `apps/server/test/helpers.ts`.
 
 ## Implementation notes
-- Files: `engine.ts` (matching, dedupe, action pipeline, "brak zmian"), `schedule.ts` (croner, presets, slot claim),
+- Files: `engine.ts` (matching, dedupe, action pipeline, "no changes"), `schedule.ts` (croner, presets, slot claim),
   `filter.ts` / `template.ts` (`{{path | default}}`), `integrations.ts` (app runtime; settings via the marketplace
   when loaded, else sealed in `automation_integrations`), `webhooks.ts` (`POST /api/plugins/:slug/webhook?org=`),
   `catalog-bridge.ts` (installed `catalog/automations/*` → automations), `routes.ts`, `service.ts`.
@@ -43,7 +43,7 @@ Automatyzacje/rutyny (PLAN §9): wyzwalacze cron (croner) / webhook / event wewn
   claimed too.
 - **Polling** (`polling.ts`, table `automation_pollers`): integrations without a public webhook URL.
   Integration-wide (`PUT /integrations/:slug/polling {enabled, intervalSeconds}`, admin;
-  `POST /integrations/:slug/poll` = „Sprawdź teraz”) — polled events feed every webhook automation
+  `POST /integrations/:slug/poll` = "Check now"): polled events feed every webhook automation
   of the app with webhook-identical names/payloads (`payload.via = 'poll'`), or per automation with a
   `poll` trigger (`{ kind:'poll', source, event, intervalSeconds, params?, dedupeKey?, filter? }`,
   runs with `triggerKind: 'poll'`; `GET /:id` → `poll` state, `POST /:id/poll`). Plugins (≥ 1.1.0)
@@ -56,14 +56,14 @@ Automatyzacje/rutyny (PLAN §9): wyzwalacze cron (croner) / webhook / event wewn
   first starts nothing. `automation_integration_activity` records the last webhook delivery.
 - **Integration status**: `IntegrationSummary.delivery = { mode: webhook | polling | webhook+polling |
   none, webhook: { configured, lastAt, … }, polling: { supported, enabled, intervalSeconds, pollers[] } }`.
-- **Integration list** (`GET /integrations`, Ustawienia → Integracje): only apps installed in the org
+- **Integration list** (`GET /integrations`, Settings → Integrations): only apps installed in the org
   (marketplace installations, plus legacy `automation_integrations` rows with sealed secrets, or every
   row when the marketplace module is absent). Apps merely present in `plugins/` are installed from the
-  Marketplace „Aplikacje” tab. An installed app whose plugin is missing stays listed with
+  Marketplace "Apps" tab. An installed app whose plugin is missing stays listed with
   `available: false` (state taken from the installation) so its settings are not silently hidden.
 - **create_task reuse**: a create_task `dedupeKey` is task-level now (no longer the run dedupe key):
-  `tasks.createTaskDeduped` returns the open task with that key → a comment „Zdarzenie wystąpiło
-  ponownie…” is added, the step and run end as `no_changes` (later actions are skipped, so no second
+  `tasks.createTaskDeduped` returns the open task with that key → a comment "The event occurred
+  again…" is added, the step and run end as `no_changes` (later actions are skipped, so no second
   workflow); once the task is done, the next event creates a new task.
 - `run_workflow` starts runs idempotently (`idempotencyKey: automation:<runId>:<action>:<workflowId>`).
 - `checkAppAction(orgId, action, input, key)` — plugin `actionChecks` for workflow crash recovery.
@@ -76,7 +76,7 @@ Migration `603_automations_reliability.sql`. Tests: `reliability.test.ts`.
   `automation_runs.provenance`): manual → `user` (owner authority only when the owner runs it; an
   admin running someone else's automation is a third person), schedule → `schedule` (trusted),
   webhook / poll → `webhook` (`sourceId = <source>:<event>`), event → `event`. Shown in the run
-  history (Przyczyna, „bez uprawnień właściciela”).
+  history (Cause, "without owner authority").
 - **Least privilege:** a run without the owner's authority passes `context.provenance` with
   `onBehalfOfOwner: false` to `run_agent` (and forces the `server` runner — never the owner's device)
   and `StartWorkflowRunInput.provenance` to `run_workflow` (the workflow's agent steps inherit the

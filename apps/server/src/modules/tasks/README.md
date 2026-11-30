@@ -1,8 +1,8 @@
 # Server module: `tasks`
 
-Zadania i kanban (PLAN §7): tablice projektu (D36, co najmniej jedna, każda z własnymi konfigurowalnymi kolumnami), drag&drop, przypisanie do
-osoby/agenta, etykiety, priorytet, terminy, komentarze, aktywność, kontekst (transkrypt rozmowy, linki do
-wiadomości / przebiegów workflow / wiedzy / URL), źródło zewnętrzne (Linear) i synchronizacja z Linear.
+Tasks and kanban (PLAN §7): project boards (D36, at least one, each with its own configurable columns), drag&drop, assignment to a
+person/agent, labels, priority, due dates, comments, activity, context (conversation transcript, links to
+messages / workflow runs / knowledge / URLs), external source (Linear) and sync with Linear.
 
 ## Files
 
@@ -15,7 +15,7 @@ wiadomości / przebiegów workflow / wiedzy / URL), źródło zewnętrzne (Linea
 | `board.ts`, `prompt.ts`, `repo.ts` | pure helpers (columns, positions, agent prompt, row mapping) |
 | `types.ts` | local types + `declare module '@hive/contracts'` (service methods, events) |
 | `migrations/400_tasks_init.sql` | `task_columns`, `task_counters`, `tasks`, `task_comments`, `task_activity`, `task_source_tombstones` |
-| `migrations/405_tasks_boards.sql` | D36: `task_boards`, `board_id` on columns and tasks; every project gets the default board „Główna” |
+| `migrations/405_tasks_boards.sql` | D36: `task_boards`, `board_id` on columns and tasks; every project gets the default board "Main" |
 | `migrations/406_tasks_repos.sql` | PLQ-453 (D36): `tasks.repo_id` (FK `project_repos`, set null on delete), `task_boards.default_repo_ids` |
 | `migrations/408_tasks_linear_boards.sql` | PLQ-456 (D36): `task_boards.linear_team` (unique per project); a project's `settings.linearTeamId` moves to its default board |
 | `migrations/410_tasks_channel_boards.sql` | PLQ-459 (D36): `task_channel_boards`, a team channel's default board (cascade with the channel and the board) |
@@ -77,7 +77,7 @@ The `linear` app plugin (`plugins/linear/<ver>`) exposes a `taskSync` extension 
 decrypted settings come from the marketplace service (`getInstalledItem` + `getAppSettings`).
 - Pull: every minute the scheduler checks orgs whose `syncIntervalMinutes` elapsed (watermark in `plugin_kv`).
 - D36 (PLQ-456): a Linear team = a Hive5 board (`task_boards.linear_team`, a team key such as `ENG` or the team id,
-  set in Zadania → Tablice; unique inside a project, the same team may link boards of several projects), a Linear
+  set in Tasks → Boards; unique inside a project, the same team may link boards of several projects), a Linear
   project = a Hive5 project. Where a new issue lands (`routeIssue` in `linear-routing.ts`):
   1. the plugin's `projectMapping`, in the order Linear project, label (`etykieta:Nazwa` / `label:Nazwa`, plugin
      1.3.0), team; the target is `slug` or `slug/board` (board slug, id or name);
@@ -91,7 +91,7 @@ decrypted settings come from the marketplace service (`getInstalledItem` + `getA
   1.3.0 send one reference list; the bridge splits off `*` and `defaultProject` using the settings.
 - When an issue moves to another Linear team, its task moves to that team's board in the same project (a
   `board_changed` activity); with no such board it stays. A task never moves to another project.
-- Repository (plugin 1.3.0 `repoMapping`, „etykieta => repozytorium”): fills an empty `repoId` when the issue's labels
+- Repository (plugin 1.3.0 `repoMapping`, "label => repository"): fills an empty `repoId` when the issue's labels
   name exactly one repository of the project (slug, id, name or GitHub owner/name); a repository a person set is
   never replaced, and several candidates leave it empty so the agent asks (D36).
 - Status: Linear state → a column of the task's board (`backlog/todo/in_progress/in_review/done`, custom columns

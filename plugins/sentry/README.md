@@ -1,6 +1,6 @@
 # plugins/sentry
 
-App plugin **Sentry** (PLAN §9, §11): auth token, webhook issue → zdarzenie `issue.created` (automatyzacja „Nowy błąd w Sentry → zadanie + workflow bugfix”), narzędzia do pobierania szczegółów błędu. Owner: marketplace module agent.
+App plugin **Sentry** (PLAN §9, §11): auth token, issue webhook → `issue.created` event (automation "New Sentry error → task + bugfix workflow"), tools for fetching error details. Owner: marketplace module agent.
 
 Layout (immutable versions, hot-swapped by `PluginRegistry` without restarting the server):
 

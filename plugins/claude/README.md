@@ -1,6 +1,6 @@
 # plugins/claude
 
-Provider plugin **Claude** (PLAN §5): `defineProviderPlugin` → login przez `claude auth login --claudeai` z osobnym `CLAUDE_CONFIG_DIR` (`ProviderUserContext.configDir`), status, wylogowanie, limity (okno 5h / 7 dni / opus / sonnet, cache 4 min + backoff), `createSession` na `@anthropic-ai/claude-agent-sdk` z narzędziami jako in-process MCP. Owner: agents module agent.
+Provider plugin **Claude** (PLAN §5): `defineProviderPlugin` → login through `claude auth login --claudeai` with a separate `CLAUDE_CONFIG_DIR` (`ProviderUserContext.configDir`), status, logout, limits (5h window / 7 days / opus / sonnet, cache 4 min + backoff), `createSession` on `@anthropic-ai/claude-agent-sdk` with tools as in-process MCP. Owner: agents module agent.
 
 Layout (immutable versions, hot-swapped by `PluginRegistry` without restarting the server):
 

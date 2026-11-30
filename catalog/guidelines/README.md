@@ -1,5 +1,5 @@
 # catalog/guidelines
 
-Zasady (`kind: guideline`, `GUIDELINE.md`) wstrzykiwane do instrukcji agentów (PLAN §4) i widoczne
-dla ludzi. `guideline.appliesTo` mówi, czego dotyczą (`typescript`, `python`, `go`, `ruby`, `rust`,
-`git`, `all`). Startowe: TypeScript, Python, Go, Ruby, Rust, Git i pull requesty.
+Rules (`kind: guideline`, `GUIDELINE.md`) injected into agent instructions (PLAN §4) and visible
+to people. `guideline.appliesTo` says what they apply to (`typescript`, `python`, `go`, `ruby`, `rust`,
+`git`, `all`). Starter ones: TypeScript, Python, Go, Ruby, Rust, Git and pull requests.

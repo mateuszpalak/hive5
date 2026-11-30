@@ -1,14 +1,14 @@
-# web: canvas — dokument kanału (PLAN §15.1 p.11)
+# web: canvas, the channel document (PLAN §15.1 p.11)
 
-Funkcja w podglądzie `channel-canvas` (`useFeature`). Serwer: `apps/server/src/modules/canvas`.
+Preview feature `channel-canvas` (`useFeature`). Server: `apps/server/src/modules/canvas`.
 
-- `ChannelCanvas.tsx` — podgląd markdown, edytor z podglądem na żywo (Edytor / Podgląd / Obok siebie,
-  Ctrl+S, Esc), zapis z `expectedRevision`, baner „w międzyczasie zapisano wersję N” (pokaż zmiany,
-  połącz teraz), okno konfliktu (`ConflictDialog.tsx`: Zachowaj moją / Weź ich wersję / Połącz
-  ręcznie — łączenie trójstronne ze znacznikami `<<<<<<<`), historia (`HistoryView.tsx`: różnice
-  z poprzednią wersją, podgląd, przywracanie), „Opublikuj do wiedzy” (`PublishDialog.tsx`).
-- `ChannelCanvasDock.tsx` — `ChannelCanvasButton` (przycisk w nagłówku kanału) i `ChannelCanvasDock`
-  (panel boczny, na telefonie pełny ekran), strona `/canvas/$channelId`. Eksport w `index.ts`.
-- `merge.ts` — różnice linii (`diff`, BSD-3-Clause) i łączenie trójstronne; `Realtime.tsx` —
-  `canvas.updated` aktualizuje wczytane dokumenty.
-- Testy: `canvas.test.tsx`.
+- `ChannelCanvas.tsx`: markdown preview, an editor with a live preview (Editor / Preview / Side by side,
+  Ctrl+S, Esc), saving with `expectedRevision`, the banner "version N was saved in the meantime" (show changes,
+  merge now), the conflict dialog (`ConflictDialog.tsx`: Keep mine / Take theirs / Merge
+  manually: a three-way merge with `<<<<<<<` markers), history (`HistoryView.tsx`: diffs
+  against the previous version, preview, restore), "Publish to knowledge" (`PublishDialog.tsx`).
+- `ChannelCanvasDock.tsx`: `ChannelCanvasButton` (a button in the channel header) and `ChannelCanvasDock`
+  (a side panel, full screen on a phone), the page `/canvas/$channelId`. Exports in `index.ts`.
+- `merge.ts`: line diffs (`diff`, BSD-3-Clause) and three-way merging; `Realtime.tsx`:
+  `canvas.updated` updates loaded documents.
+- Tests: `canvas.test.tsx`.

@@ -39,17 +39,17 @@ follows in code and product), **links**.
 | [D22](#d22) | 2026-11-29 | Agent governance: AGENTS.md, CLAUDE.md and this register |
 | [D23](#d23) | 2026-11-29 | Desktop updates are served through the Hive5 server proxy |
 | [D24](#d24) | 2026-11-29 | Closed error codes on the wire (HTTP API and Hive5 Core) |
-| [D25](#d25) | 2026-11-29 | „Zawsze pozwalaj na…”: permission rules from a tool approval |
+| [D25](#d25) | 2026-11-29 | "Always allow…": permission rules from a tool approval |
 | [D26](#d26) | 2026-11-29 | Hive5 Core frames are validated against a Rust-generated schema |
 | [D27](#d27) | 2026-11-29 | Typed Tauri commands; no generic daemon passthrough from the webview |
 | [D28](#d28) | 2026-11-29 | Agent results are reviewed by version; commit only after acceptance |
 | [D29](#d29) | 2026-11-29 | Codex is the second agent provider, driven by `codex app-server` |
 | [D30](#d30) | 2026-11-29 | Decision requests and scoped decision tokens |
-| [D31](#d31) | 2026-11-29 | Restarts wait for „Kontynuuj”; Claude Code CLI conversations are imported read-only |
+| [D31](#d31) | 2026-11-29 | Restarts wait for "Continue"; Claude Code CLI conversations are imported read-only |
 | [D32](#d32) | 2026-11-29 | Autonomy levels Ask / Auto / Full with scoped overrides; stops always win |
 | [D33](#d33) | 2026-11-29 | Stop rules: dangerous commands always wait for a person |
 | [D34](#d34) | 2026-11-29 | Line comments reach the agent through the composer |
-| [D35](#d35) | 2026-11-29 | „Najpierw plan”: read-only until a person approves the plan |
+| [D35](#d35) | 2026-11-29 | "Plan first": read-only until a person approves the plan |
 | [D36](#d36) | 2026-11-29 | Project model: project = product, boards = streams of work, 0..N repositories |
 | [D37](#d37) | 2026-11-29 | Hive5 Core is `hive5-core` everywhere, no backward compatibility |
 | [D38](#d38) | 2026-11-29 | herdr sessions are interactive in Hive5: live view and the owner's typing |
@@ -151,9 +151,9 @@ follows in code and product), **links**.
 - **Context:** the design review found that approving from lists bypassed gate rules and that a
   partial approval looked like an opened gate.
 - **Decision:** a gate is decided **only on its run page**, through one shared `GateDecision`
-  component. The "Do zatwierdzenia" list, the dashboard, Skrzynka and chat show a summary plus
-  „Otwórz i zdecyduj” (`?gate=`). Feedback says what really happened („Bramka przepuszczona” vs
-  „Twój głos zapisany — czeka jeszcze na N osób”).
+  component. The "To approve" list, the dashboard, Inbox and chat show a summary plus
+  "Open and decide" (`?gate=`). Feedback says what really happened ("Gate passed" vs
+  "Your vote is recorded, still waiting for N people").
 - **Consequences:** no approve buttons for gates anywhere else; workflow-gate messages in chat
   (PR #40) get a summary card only.
 - **Links:** PR #4, PR #40.
@@ -162,7 +162,7 @@ follows in code and product), **links**.
 ## D8 (2026-11-27) CORS allows every method the desktop app uses
 
 - **Context:** the Tauri webview (`tauri://localhost`) is cross-origin; `@fastify/cors` defaults to
-  `GET,HEAD,POST`, so every PUT/PATCH/DELETE from the desktop app failed as "Brak połączenia".
+  `GET,HEAD,POST`, so every PUT/PATCH/DELETE from the desktop app failed as "No connection".
 - **Decision:** server CORS allows `GET, HEAD, POST, PUT, PATCH, DELETE` explicitly. When `fetch`
   rejects but `/api/health` answers, the client reports a blocked request, not an outage.
 - **Consequences:** a new HTTP method needs a CORS change and a preflight test
@@ -173,7 +173,7 @@ follows in code and product), **links**.
 <a id="d9"></a>
 ## D9 (2026-11-27) Shared agent, the caller pays; no silent fallback
 
-- **Context:** PLQ-414 "współpraca w teamie": who talks to which agent and whose Claude limit pays.
+- **Context:** PLQ-414 "team collaboration": who talks to which agent and whose Claude limit pays.
   Before, the payer rule was implicit and scheduled workflows could fall back to the org owner.
 - **Decision:**
   - One agent = one identity, role and settings for the team; nobody gets a copy.
@@ -184,10 +184,10 @@ follows in code and product), **links**.
     the org owner**; the automation owner for automation actions.
   - **No silent fallback.** The payer's last limit snapshot is checked before every run (server
     and device). An exhausted window, a missing account or a CLI limit error blocks the run; chat
-    offers „Zleć wykonanie…”, workflow steps wait (`blocked`) instead of retrying on the same
+    offers "Hand off…", workflow steps wait (`blocked`) instead of retrying on the same
     account.
   - An unattended workflow start whose author did not set up the trigger gets no owner authority.
-  - Whose limit paid is visible („na limicie: <osoba>”, run page, usage reports).
+  - Whose limit paid is visible ("on the limit of: <person>", run page, usage reports).
 - **Consequences:** the payer depends only on the triggering message, not on the conversation
   structure (DM tabs, threads). Later features (router D18, batching PR #45, chains D19, guests
   D14) all key on the author.
@@ -200,8 +200,8 @@ follows in code and product), **links**.
 - **Context:** with a shared agent (D9), its memory must be useful to everyone without leaking
   what the owner stored before.
 - **Decision:** agent memories written from PLQ-414 on are `team`; existing ones were migrated to
-  `owner` (migration 703). Only the agent's owner can share an `owner` entry („Udostępnij
-  zespołowi”). Non-owner runs read `team` memories plus the caller's personal memory; the owner's
+  `owner` (migration 703). Only the agent's owner can share an `owner` entry ("Share with
+  team"). Non-owner runs read `team` memories plus the caller's personal memory; the owner's
   runs read all. The agent's `agent` knowledge scope stays owner-only. Webhooks, events and other
   people's automations get no agent memory. Admins cannot read, edit or delete owner-only entries.
 - **Consequences:** `knowledge_memories.visibility`; `recall({ sharedOnly })`; owner-only WS events
@@ -219,7 +219,7 @@ follows in code and product), **links**.
   readable for admins.
 - **Consequences:** `access.ts` checks membership; `agent.run.finished` for DM runs goes only to the
   acting user and the executor. Every new view of run content (work block PR #39, approvals PR #40,
-  search PR #41) applies the same filter. The README line "Bezpieczeństwo agentów" that still says
+  search PR #41) applies the same filter. The README line "Agent security" that still says
   admins see private runs is outdated.
 - **Links:** PR #20, PR #53 (cross-PR review).
 
@@ -245,7 +245,7 @@ follows in code and product), **links**.
   herdr core (`hc`) with a different socket, JSON-RPC 2.0 protocol and OSC 7501 state reports.
 - **Decision:** discovery prefers herdr core and keeps the TUI as a fallback. Integration is tested
   against a real `hc` on an isolated scratch session, never the user's own.
-- **Consequences:** `docs/HIVE5-CORE.md` §17.7; diagnostics in Ustawienia → Urządzenia say what was
+- **Consequences:** `docs/HIVE5-CORE.md` §17.7; diagnostics in Settings → Devices say what was
   found or searched; test daemons never see a developer's real herdr.
 - **Links:** PR #31.
 
@@ -256,7 +256,7 @@ follows in code and product), **links**.
   1:1 into a 3-way conversation and making a real 1:1 impossible to reopen.
 - **Decision:** a DM is identified by its member set (`dm_key`). A mentioned non-member agent (also
   in group DMs and in DMs between people) answers **that one message as a guest**; members, kind
-  and key stay the same. A lasting 3-way talk is an explicit „Utwórz rozmowę grupową z @Agent”.
+  and key stay the same. A lasting 3-way talk is an explicit "Create a group conversation with @Agent".
   Channels keep "join on mention".
 - **Consequences:** `ChatService.addMembers` refuses DMs and group DMs; guest replies carry
   `metadata.guest` and `invitedBy`; the guest's run is paid by the sender (D9) and is a private DM
@@ -303,15 +303,15 @@ follows in code and product), **links**.
   (two-click confirm under reduced motion). Risk chips (`approval-risk.ts`) are a hint for the
   person deciding, **not a permission check**. Approvals don't expire on the server; they stay
   pending until decided or until the run ends.
-- **Consequences:** one shared `ApprovalCard` across chat, run page, agent page, Pulpit and
-  Skrzynka; the chat module reaches it only through the `chat.message.after` slot.
+- **Consequences:** one shared `ApprovalCard` across chat, run page, agent page, Dashboard and
+  Inbox; the chat module reaches it only through the `chat.message.after` slot.
 - **Links:** PR #40.
 
 <a id="d18"></a>
 ## D18 (2026-11-28) Channel router without @mention is opt-in, off by default
 
 - **Context:** idea F3: let agents answer channel messages that mention nobody.
-- **Decision:** a per-channel setting „Agenci mogą odpowiadać bez @wzmianki”, **off by default**,
+- **Decision:** a per-channel setting "Agents may reply without an @mention", **off by default**,
   changeable only by channel owners and org admins. Candidates are picked by code (max 3, no
   signals → nobody); one cheap scoring call on the **message author's** account; no account or
   limit → skipped silently, never another account. Best candidate ≥ 0.6 answers and may pass with
@@ -328,14 +328,14 @@ follows in code and product), **links**.
   away.
 - **Decision:**
   - At **95 %** of the payer's 5-hour or weekly window a run is interrupted after the current tool
-    result / turn and **parks** (`blocked`), with „Kontynuuj teraz”, „Zleć wykonanie…”, „Wznów po
-    odnowieniu” and „Anuluj”. Paused runs survive restarts.
+    result / turn and **parks** (`blocked`), with "Continue now", "Hand off…", "Resume after
+    renewal" and "Cancel". Paused runs survive restarts.
   - An agent ↔ agent chain (the human message it started from + the payer) stops at the **autonomy
     brake**: default **6 runs or 15 %** of the payer's 5-hour window, org default plus per-channel
-    overrides (admins). The payer or an admin decides „Kontynuuj (+N)” or „Zatrzymaj łańcuch”.
+    overrides (admins). The payer or an admin decides "Continue (+N)" or "Stop the chain".
     Runs are reserved atomically. `MAX_AGENT_DEPTH` = 24 is the hard ceiling behind the brake.
 - **Consequences:** migration 215; both cards use a neutral surface with the amber `waiting` chip
-  (D15); both are decisions on Pulpit / Skrzynka and play the decision sound.
+  (D15); both are decisions on Dashboard / Inbox and play the decision sound.
 - **Links:** PR #52.
 
 <a id="d20"></a>
@@ -351,7 +351,7 @@ follows in code and product), **links**.
   D6.
 - **Consequences:** `THIRD_PARTY_NOTICES.md` is created with the first reused an MIT project code.
 - **Links:** PR #40, PR #44, PR #45, PR #46, PR #52; analysis `analizy/an MIT project/ARCHITEKTURA-HIVE5.md`
-  ("Uwagi o licencji").
+  (section "Uwagi o licencji", the licence notes).
 
 <a id="d21"></a>
 ## D21 (2026-11-27) Post-merge verification PR after merges without CI
@@ -413,7 +413,7 @@ follows in code and product), **links**.
 - **Links:** PLQ-425.
 
 <a id="d25"></a>
-## D25 (2026-11-29) „Zawsze pozwalaj na…”: permission rules from a tool approval
+## D25 (2026-11-29) "Always allow…": permission rules from a tool approval
 
 - **Context:** every ask-first tool call needed a click, even `npm test` for the hundredth time
   (PLQ-428). Autonomy levels (PLQ-430) and stop rules (PLQ-434) build on the same check.
@@ -436,8 +436,8 @@ follows in code and product), **links**.
     files outside the workspace or with secrets, local / IP URLs): no proposal, and an existing
     rule never matches them. `request_approval` is never rule material.
   - Every auto-allowed call is an `agent_approvals` row decided by the rule (`rule_id`, no
-    `decided_by`) and an `approval_auto` run event shown as „Dozwolone regułą …”. Rules are listed
-    and revocable on the agent page and in Settings › Reguły zgód (creator, the person concerned,
+    `decided_by`) and an `approval_auto` run event shown as "Allowed by rule …". Rules are listed
+    and revocable on the agent page and in Settings › Approval rules (creator, the person concerned,
     the agent's owner or an admin revoke); creation and revocation are audited.
 - **Consequences:** migration 219; `decideToolPermission` (contracts) is the single decision point
   — PLQ-430 adds a level, PLQ-434 adds `stops`, and a stop always wins. D17 still holds: the risk
@@ -457,8 +457,8 @@ follows in code and product), **links**.
   carries `contractRevision` + `capabilities` with the same rules as the server contract (PLQ-421):
   bump the revision only for incompatible changes, add capabilities for additive ones. The client
   accepts every revision from `CORE_MIN_CONTRACT_REVISION` (0, i.e. daemons built before this change)
-  up to its own; outside that range it refuses with „Hive5 Core wymaga aktualizacji” / „Aplikacja
-  Hive5 wymaga aktualizacji”. hive-core reads the server's revision from the runner hello and only
+  up to its own; outside that range it refuses with "Hive5 Core needs an update" / "The Hive5
+  app needs an update". hive-core reads the server's revision from the runner hello and only
   logs a mismatch.
 - **Consequences:** a frame change regenerates the schema and the samples and updates `schema.ts`;
   raising `CORE_MIN_CONTRACT_REVISION` is how the client starts requiring a newer daemon.
@@ -490,11 +490,11 @@ follows in code and product), **links**.
 - **Decision:** every finished turn that changed a task worktree adds an immutable version
   (v1, v2, …) to the worktree's open review: a snapshot commit on a hidden ref
   (`refs/hive/results/<review>/v<n>`), diffed against the worktree as it was before the first
-  versioned turn. Decisions name the version and apply only to the latest one. „Przyjmij tę
-  wersję” is a human decision: agents have no tool for it and personal API tokens (scripts, MCP,
-  agents) are refused. „Popraw” sends the person's feedback to the same agent session as the
+  versioned turn. Decisions name the version and apply only to the latest one. "Accept this
+  version" is a human decision: agents have no tool for it and personal API tokens (scripts, MCP,
+  agents) are refused. "Revise" sends the person's feedback to the same agent session as the
   next turn (same task, conversation and runner) and runs on the limit of the person who asks
-  (D9). „Utwórz commit i PR” — commit of the accepted tree to the task branch, pushed when the
+  (D9). "Create commit and PR": commit of the accepted tree to the task branch, pushed when the
   repository has a remote — is available only when the latest version is accepted and the files
   have not changed since. Anyone who may read every run of the review may decide (DM reviews:
   only the conversation's members, D11).
@@ -522,7 +522,7 @@ follows in code and product), **links**.
   safe); every Codex approval request becomes a Hive5 approval card and is answered `accept` /
   `decline` only (never "for the session"). Each Hive5 user has their own `CODEX_HOME` on the
   server (login stored there, not in a shared keyring); devices use the user's own `~/.codex`.
-  Unknown limit windows are shown as „nieznane”, never as 0 %. The plugin is `experimental`.
+  Unknown limit windows are shown as "unknown", never as 0 %. The plugin is `experimental`.
 - **Consequences:** the payer check and the 95 % limit pause work on Codex's windows; the chain
   brake's 15 % rule still reads the payer's Claude window only (follow-up); Codex sessions have no
   guard hooks; the server image needs the `codex`
@@ -541,11 +541,11 @@ follows in code and product), **links**.
   `timed_out`) and by `hive ask` / `POST /api/chat/decisions`. The first answer wins (conditional
   update), later answers get 409 with who answered; the answer posts no reply and starts no agent
   turn. Scripts authenticate only with **decision tokens** (`hive_dec_…`, scope `decisions:ask`,
-  optionally bound to one channel, stored as HMAC, shown once, created / revoked in Ustawienia →
-  Tokeny API) — they never work as a session and read only their owner's decisions. Without
+  optionally bound to one channel, stored as HMAC, shown once, created / revoked in Settings →
+  API tokens): they never work as a session and read only their owner's decisions. Without
   `to`, anyone who may write in the conversation answers (in a 1:1 DM: its person); an agent asks
   someone other than the person it works for only in a channel. An open card / decision addressed
-  to a person always notifies them as an `approval` (the waiting sound, Notice Island, Skrzynka),
+  to a person always notifies them as an `approval` (the waiting sound, Notice Island, Inbox),
   whatever the channel's notification level. A person's decision never replaces a required
   approval (D5).
 - **Consequences:** `/mcp/run` answers calls of tools that wait for a person (`request_decision`,
@@ -554,20 +554,20 @@ follows in code and product), **links**.
 - **Links:** PLQ-432.
 
 <a id="d31"></a>
-## D31 (2026-11-29) Restarts wait for „Kontynuuj”; Claude Code CLI conversations are imported read-only
+## D31 (2026-11-29) Restarts wait for "Continue"; Claude Code CLI conversations are imported read-only
 
-### Part 1 — a run a restart interrupted waits for „Kontynuuj” (no automatic resume)
+### Part 1: a run a restart interrupted waits for "Continue" (no automatic resume)
 
 - **Context:** a hive-server restart failed the runs it interrupted, while a Hive5 Core or device
   restart resumed them by itself with a recovery prompt — work (and the payer's limit) went on
-  without anybody deciding, or was lost. The owner decided in PLQ-436 that „Kontynuuj” replaces
+  without anybody deciding, or was lost. The owner decided in PLQ-436 that "Continue" replaces
   the automatic resume.
 - **Decision:** runs interrupted by any restart (hive-server: in-process runs that were `running` /
   `blocked`; Hive5 Core and device runners: a turn that ended `interrupted`) **park** in `blocked`
-  with a pause of reason `restart` („Przerwane przez restart”), the same mechanism as the 95 %
-  pause (D19). The person behind the run (or the payer / an admin, as for D19) picks „Kontynuuj”
+  with a pause of reason `restart` ("Interrupted by a restart"), the same mechanism as the 95 %
+  pause (D19). The person behind the run (or the payer / an admin, as for D19) picks "Continue"
   (the provider session is resumed with a continuation prompt; the limit guard keeps watching) or
-  „Anuluj”. Hive5 no longer sends a recovery prompt to Hive5 Core or devices. Queued runs and
+  "Cancel". Hive5 no longer sends a recovery prompt to Hive5 Core or devices. Queued runs and
   workflow steps (which have their own retry) fail as before.
 - **Consequences:** migration 218 (`agent_run_pauses.reason`); `run.done {reason: 'restart'}` in
   the runner protocol; runners released before PLQ-436 still resume by themselves with their own
@@ -582,7 +582,7 @@ follows in code and product), **links**.
   transcript when they import it); a device shared with someone does not share its owner's
   history. An import creates a **new tab in the importer's DM with the chosen agent** holding a
   bounded copy of the user / assistant text; the tab is **read-only** until the importer clicks
-  „Kontynuuj w Hive5”. From then on the agent continues the same Claude session (`--resume`) on
+  "Continue in Hive5". From then on the agent continues the same Claude session (`--resume`) on
   that device, in the folder the conversation was started in (read by the device, never sent by
   the server), on the importer's account (caller pays, D9). DM privacy applies (D11).
 - **Consequences:** runner feature `claude_sessions`, local RPC `claude.sessions` / `claude.read`,
@@ -592,7 +592,7 @@ follows in code and product), **links**.
 <a id="d32"></a>
 ## D32 (2026-11-29) Autonomy levels Ask / Auto / Full with scoped overrides; stops always win
 
-- **Context:** after „Zawsze pozwalaj na…” (D25) people still clicked through every low-risk call
+- **Context:** after "Always allow…" (D25) people still clicked through every low-risk call
   of a new kind; the owner wanted one autonomy setting with overrides and a visible log of what
   Hive5 decided on their behalf (PLQ-430).
 - **Decision:**
@@ -614,18 +614,18 @@ follows in code and product), **links**.
     set a level for that automation.
   - Every call a level allowed is recorded like a rule decision (an approved `agent_approvals` row
     without `decided_by`, with the level and where it came from) and shown in the run as
-    „Rozstrzygnięte automatycznie: poziom autonomii Auto”, in „Co Hive5 zdecydował za Ciebie” and
-    in the counter „Hive5 zdecydował dziś za Ciebie N razy” (today in the person's time zone).
+    "Decided automatically: autonomy level Auto", in "What Hive5 decided for you" and
+    in the counter "Hive5 decided for you N times today" (today in the person's time zone).
   - Full is switched on with press-and-hold and shown as a `warning` chip while it applies (amber
-    stays reserved for „waiting for a person”, D15).
+    stays reserved for "waiting for a person", D15).
 - **Consequences:** migration 231; `decideToolPermission` takes `autonomy`; the agent permission
-  mode „Pełne uprawnienia” stays a separate setting (PLQ-434 enforces the stops for it).
+  mode "Full permissions" stays a separate setting (PLQ-434 enforces the stops for it).
 - **Links:** PLQ-430; `packages/contracts/src/autonomy.ts`, `apps/server/src/modules/agents/autonomy.ts`.
 
 <a id="d33"></a>
 ## D33 (2026-11-29) Stop rules: dangerous commands always wait for a person
 
-- **Context:** „Zawsze pozwalaj” rules (D25) and the agent's „pełny dostęp” mode let calls run
+- **Context:** "Always allow" rules (D25) and the agent's "full access" mode let calls run
   without asking; before `git push --force`, `git reset --hard`, `rm -rf` or a production
   migration a person must always be asked, whatever else allows it (PLQ-434). Autonomy levels
   (PLQ-430) need the same guarantee.
@@ -633,14 +633,14 @@ follows in code and product), **links**.
   - A registry of built-in stop rules (`STOP_RULES`, `packages/contracts/src/stop-rules.ts`) is
     part of every permission decision; built-ins **can't be switched off or downgraded** by
     anyone. Admins add their own patterns for the organisation or one project (program + words
-    in order); members see all rules in Settings › Reguły zatrzymania.
+    in order); members see all rules in Settings › Stop rules.
   - Detection works on the commands a shell would really run (wrappers, `sudo`, env prefixes,
     `bash -c`, `eval`, chains, pipelines, substitutions, aliases set in the call). One matching
     command stops the whole call; input too complex to read stops too. When in doubt, stop.
-  - A stop always wins: no „Zawsze pozwalaj” rule matches it and none is proposed; „pełny
-    dostęp” and future autonomy levels never allow it. The approval stores the rule and the card
-    shows „Reguła zatrzymania: …” with press-and-hold.
-  - „Pełny dostęp” is enforced by the server: executors (Agent SDK, Hive5 Core, protocol v2
+  - A stop always wins: no "Always allow" rule matches it and none is proposed; "full
+    access" and future autonomy levels never allow it. The approval stores the rule and the card
+    shows "Stop rule: …" with press-and-hold.
+  - "Full access" is enforced by the server: executors (Agent SDK, Hive5 Core, protocol v2
     devices) run such agents as `ask_first` and the server allows every call that hits no stop
     rule without recording an approval. If the check fails, a person is asked. Codex keeps its
     `full` sandbox (network on) but asks in it (approval `untrusted`), reaching the same check.
@@ -653,13 +653,13 @@ follows in code and product), **links**.
 <a id="d34"></a>
 ## D34 (2026-11-29) Line comments reach the agent through the composer
 
-- **Context:** D28 left line comments on the result diff for PLQ-431; the owner asked that „Wyślij
-  agentowi” puts the comment into the composer as a token, from which the person sends it (with
+- **Context:** D28 left line comments on the result diff for PLQ-431; the owner asked that "Send
+  to agent" puts the comment into the composer as a token, from which the person sends it (with
   their own words) to the agent.
 - **Decision:** a line comment (file + line range + side, on a result version or on the live
-  worktree changes) is a draft that only its author sees until it is sent; „Wyślij agentowi” turns
+  worktree changes) is a draft that only its author sees until it is sent; "Send to agent" turns
   it into a token (chip) of the composer that continues the work with that agent. On a review the
-  composer is „Popraw”: one next turn with the text and every token, same session, on the sender's
+  composer is "Revise": one next turn with the text and every token, same session, on the sender's
   limit, acceptance withdrawn (D28, D9). On the live worktree panel the composer steers the run in
   progress when the run takes steers (its acting user only), else sends the next turn the same way.
   For a run that answered a chat message the tokens go to the chat composer of that conversation.
@@ -671,13 +671,13 @@ follows in code and product), **links**.
 - **Links:** PLQ-431.
 
 <a id="d35"></a>
-## D35 (2026-11-29) „Najpierw plan”: read-only until a person approves the plan
+## D35 (2026-11-29) "Plan first": read-only until a person approves the plan
 
 - **Context:** for bigger changes a person wants to see what the agent intends before it touches
   anything (PLQ-433). Claude has its own plan mode (`ExitPlanMode`); other providers (Codex,
   PLQ-427) do not, and Hive5 runs agents on three runtimes (Agent SDK, Hive5 Core, devices).
 - **Decision:**
-  - A run plans first when the run asks for it (`context.planFirst`, „Najpierw plan” on the
+  - A run plans first when the run asks for it (`context.planFirst`, "Plan first" on the
     manual run), when its conversation's default is on (`agent_plan_first_channels`, the header
     toggle; anyone who may write there sets it) or when the agent's default is on
     (`agents.plan_first`). Only `true` counts: a run cannot switch a default off.
@@ -685,18 +685,18 @@ follows in code and product), **links**.
     (Claude via the Agent SDK additionally runs in its own `permissionMode: 'plan'`), and every
     non-read-only Hive5 / app tool refuses in its handler. In the single decision path
     (`decideToolPermission`, D25 / D32 / D33) planning sits right after the stops: **stops →
-    planning → „Zawsze pozwalaj” rules → autonomy level**. A call hitting a stop rule still waits
+    planning → "Always allow" rules → autonomy level**. A call hitting a stop rule still waits
     for a person (D33); any other call that reaches the approval path is refused — no rule, no
-    autonomy level, no „pełny dostęp” and no click lets it through before the plan is approved.
+    autonomy level, no "full access" and no click lets it through before the plan is approved.
   - The agent hands the plan over with Claude's `ExitPlanMode` (intercepted, never executed) or
     the Hive5 tool `submit_plan`. The plan is agent output: bounded (40 000 chars), stored as a
     version (`agent_run_plans`), never instructions. The run then parks (`blocked`, provider
     session kept) and the plan card waits for a person: amber `waiting` chip, Notice Island with
     the decision sound, card under the reply / on the run page.
-  - „Zatwierdź plan” continues **the same run and provider session** with the agent's normal
-    permissions (its autonomy level and „Zawsze pozwalaj” rules, D25); „Popraw plan” sends the
+  - "Approve plan" continues **the same run and provider session** with the agent's normal
+    permissions (its autonomy level and "Always allow" rules, D25); "Revise plan" sends the
     feedback to the same session, still read-only, and the next version replaces the card;
-    „Odrzuć” ends the run. Decisions name the version and apply only to the latest one.
+    "Reject" ends the run. Decisions name the version and apply only to the latest one.
   - Only the person behind the run or an admin who may read the run decides, in an app session:
     personal API tokens (scripts, MCP, agents) are refused — an agent never approves its own plan
     (D5). Who, when and which version is stored on the plan and audited (`agent.plan.*`).
@@ -705,7 +705,7 @@ follows in code and product), **links**.
     run that would plan first (also from a conversation default) is refused with
     `plan_first_unsupported` instead of working unplanned.
 - **Consequences:** migration 235; Claude provider plugin 1.5.0; a parked run survives a server
-  restart like a limit pause (D19). Pulpit / Skrzynka do not list plan cards yet (follow-up).
+  restart like a limit pause (D19). Dashboard / Inbox do not list plan cards yet (follow-up).
 - **Links:** PLQ-433; `packages/contracts/src/plan-first.ts`, `apps/server/src/modules/agents/plans.ts`.
 
 <a id="d36"></a>
@@ -714,12 +714,12 @@ follows in code and product), **links**.
 - **Context:** today a project is exactly one repository and one task board. The owner also runs
   a large microservices product with several teams, each with its own board, and many
   repositories in one project. `docs/proposals/project-model.md` compared three variants; on
-  2026-11-29 the owner accepted all of its recommendations ("akceptuję rekomendacje"): variant A,
+  2026-11-29 the owner accepted all of its recommendations ("I accept the recommendations"): variant A,
   sections 4–9.
 - **Decision:**
   - **Project = product** (the unit of rules, knowledge and stop rules, as today). A **board** is
     a stream of work, usually one team, ≥ 1 per project. A board does not have to be a team (e.g.
-    „Bugi”, „Release”); the team is an optional board attribute. A **repository** is where an
+    "Bugs", "Release"); the team is an optional board attribute. A **repository** is where an
     agent works, 0..N per project, with a role and a description.
   - **The team is a label** (filters, notifications, default assignment). It does not restrict
     visibility in v1: every member of the organization sees every board.
@@ -730,24 +730,24 @@ follows in code and product), **links**.
   - **Repository routing — an agent never guesses the repository.** Resolution order: the run's
     repository (`context.repoId`) → the task's repository (`tasks.repo_id`) → the board's default
     repository → the project's only repository. When it is still ambiguous, the UI requires a
-    choice before start („Zleć zadanie” shows the field when there is more than one candidate);
+    choice before start ("Assign task" shows the field when there is more than one candidate);
     for starts without a UI (webhooks, automations, channels, agent ↔ agent) the agent asks with
     `request_decision` (D30) and creates the worktree only after a person chose. The agent gets a
     map of the project's repositories in its prompt — data, not authority.
-  - **The top bar selects only the project.** The board is chosen on the Zadania screen (with
-    „Wszystkie tablice”) and remembered per person and project; the other screens do not split by
+  - **The top bar selects only the project.** The board is chosen on the Tasks screen (with
+    "All boards") and remembered per person and project; the other screens do not split by
     board.
   - **Linear:** a Linear team = a Hive5 board, a Linear project = a Hive5 project. A mapping
     setting lets one Linear team serve several Hive5 projects; then the Linear project or a label
     decides which one.
-  - **Scopes:** the only per-repository scope in v1 is file-based „Zawsze pozwalaj” rules (D25)
+  - **Scopes:** the only per-repository scope in v1 is file-based "Always allow" rules (D25)
     carrying `repo_id`, so `src/**` approved in one repository does not apply in another.
     Autonomy levels (D32) and stop rules (D33) stay per project; "payments always asks" is a
     per-path custom stop rule.
   - **The code index is opt-in per repository**, on by default for the project's main
     repository.
   - **A team channel may have a default board** for tasks created from its messages.
-- **Consequences:** migration: every existing project gets one board „Główna” and 0..1 repository
+- **Consequences:** migration: every existing project gets one board "Main" and 0..1 repository
   from its current settings (`repoPath` / `repoUrl` / `githubRepo`); existing task keys, columns
   and settings stay, and nothing changes for the user until a second board or repository is
   added. `projects.settings` repository fields stay readable for backward compatibility. The
@@ -755,10 +755,10 @@ follows in code and product), **links**.
   at once (`AGENTS.md` §3) with a new capability and a fallback from the old project key.
   `UserSettings.dashboard.projectId` goes away.
 - **Links:** PLQ-449; proposal `docs/proposals/project-model.md` (PR #86). Implementation:
-  PLQ-451 repozytoria projektu, PLQ-452 tablice w Zadaniach, PLQ-453 repo w zadaniu i wybór repo
-  przez agenta, PLQ-454 indeks kodu per repo, PLQ-455 Hive5 Core ścieżka per repo, PLQ-456 Linear
-  zespół→tablica, PLQ-457 webhooki i checki CI per repo, PLQ-458 reguły plikowe per repo, PLQ-459
-  domyślna tablica kanału, PLQ-460 sprzątanie kontekstu.
+  PLQ-451 project repositories, PLQ-452 boards in Tasks, PLQ-453 repo in the task and repo choice
+  by the agent, PLQ-454 code index per repo, PLQ-455 Hive5 Core path per repo, PLQ-456 Linear
+  team→board, PLQ-457 webhooks and CI checks per repo, PLQ-458 file rules per repo, PLQ-459
+  a channel's default board, PLQ-460 context cleanup.
 
 <a id="d37"></a>
 ## D37 (2026-11-29) Hive5 Core is `hive5-core` everywhere, no backward compatibility
@@ -788,15 +788,15 @@ follows in code and product), **links**.
   memory only — stays).
   - Opening an imported session shows it **live** in Hive5's terminal view (herdr core: its byte
     stream; herdr TUI: the visible screen polled every 250 ms).
-  - The view starts as **„Tylko podgląd”**; **„Przejmij sterowanie”** sends what the person types
+  - The view starts as **"View only"**; **"Take over control"** sends what the person types
     (and quick keys: Enter, Esc, Ctrl-C, arrows, Tab) to the pane. Only the device owner, only with
-    „Pokaż sesje z herdr” on, only sessions the device reported, only from the owner's
+    "Show sessions from herdr" on, only sessions the device reported, only from the owner's
     authenticated session.
   - **Hive5 never types or approves on its own (D5):** every byte comes from a person's keyboard;
     nothing herdr sends is executed or interpreted. Input is size- and rate-limited; take-over
     sessions are audited with counts, never the typed text.
   - herdr state is shown as a chip; `blocked` is amber (waiting on a person, D15) and gets a Notice
-    Island entry „herdr: <agent> czeka” that opens the live view.
+    Island entry "herdr: <agent> is waiting" that opens the live view.
   - New runner feature `local_sessions_live`, server capability `herdr-live` and hive5-core
     capability `herdr-live`; older servers / runners keep the preview.
 - **Consequences:** `docs/HIVE5-CORE.md` §17.8; `herdr.attach|input|resize|detach` (RPC),
@@ -808,7 +808,7 @@ follows in code and product), **links**.
     gives the terminal back the size it had before the take-over.
   - **Phone** (coarse pointer or narrower than `md`): the pane is never resized by default
     (`keepSize`); the view scales so the full herdr width fits the screen, without horizontal
-    scroll, in view-only and control mode. „Dopasuj terminal do ekranu” (off by default,
+    scroll, in view-only and control mode. "Fit terminal to screen" (off by default,
     remembered on the device) opts into resizing like the desktop.
-  - The view still opens as „Tylko podgląd”.
+  - The view still opens as "View only".
 - **Links:** PLQ-470.

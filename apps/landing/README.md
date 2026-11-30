@@ -1,10 +1,10 @@
-# Hive5 — landing page
+# Hive5: landing page
 
-Statyczna strona produktu (PL/EN) z przyciskami pobierania (na razie „wkrótce”) i linkiem do repozytorium, hostowana jako Cloudflare Worker ze statycznymi plikami (https://hive5.run, www.hive5.run).
+A static product page (PL/EN) with download buttons ("coming soon" for now) and a link to the repository, hosted as a Cloudflare Worker with static files (https://hive5.run, www.hive5.run).
 
-- `src/page.html` — treść i style (polski w HTML, angielski w słowniku `EN` w skrypcie na dole).
-- `build.ts` — składa `dist/index.html` (logo integracji z apps/web/src/modules/marketplace/logos, ikony, pszczoła).
-- Język: automatycznie z przeglądarki, przełącznik PL/EN, albo `?lang=en`.
+- `src/page.html`: content and styles (Polish in the HTML, English in the `EN` dictionary in the script at the bottom).
+- `build.ts`: assembles `dist/index.html` (integration logos from apps/web/src/modules/marketplace/logos, icons, the bee).
+- Language: automatically from the browser, a PL/EN switch, or `?lang=en`.
 - `src/worker.ts` + `src/range.ts` — a tiny Worker that runs only for `/video/*` (`run_worker_first`) and answers `Range` with `206` (Workers Static Assets ignore `Range`, and Safari plays mp4 only with byte ranges; PLQ-482). Tests: `npx vitest run --project packages apps/landing`.
 - `src/hero-video.{html,css,js}` — the hero backdrop: a 10 s seamless loop (`public/video/`), poster `<picture>` (AVIF/WebP; a 720x1280 cut for portrait screens), playback only on screen, in a visible tab and without `prefers-reduced-motion`.
 
@@ -27,14 +27,14 @@ node apps/landing/video/render.mjs --frames 6   # stills only, into video/frames
 It needs `ffmpeg` (libvpx-vp9, libx264) and ImageMagick with AVIF. The layer art was generated with
 Codex `gpt-image` for Hive5 (our own art, no third-party assets).
 
-## Wdrożenie
+## Deployment
 
-Domeny są przypięte w `wrangler.toml` (`routes`, `custom_domain = true`); strefa hive5.run jest w Cloudflare.
+The domains are pinned in `wrangler.toml` (`routes`, `custom_domain = true`); the hive5.run zone is in Cloudflare.
 
-## Każde wdrożenie
+## Every deployment
 
 ```bash
 npm run landing:deploy      # build + wrangler deploy
 ```
 
-Wymaga zalogowanego Wranglera (`npx wrangler login`) albo `CLOUDFLARE_API_TOKEN`.
+Needs a logged-in Wrangler (`npx wrangler login`) or `CLOUDFLARE_API_TOKEN`.
