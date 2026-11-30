@@ -168,7 +168,18 @@ export function BoardsDialog({ open, onClose, projectId, boards, counts }: { ope
                           aria-pressed={on}
                           icon={on ? <Check className="size-3.5" /> : undefined}
                           disabled={m.update.isPending}
-                          onClick={() => m.update.mutate({ boardId: b.id, patch: { defaultRepoIds: toggleRepo(b.defaultRepoIds, r.id) } })}
+                          onClick={() =>
+                            m.update.mutate({
+                              boardId: b.id,
+                              // ids of deleted repositories are dropped, never sent back
+                              patch: {
+                                defaultRepoIds: toggleRepo(
+                                  b.defaultRepoIds.filter((id) => repos.some((x) => x.id === id)),
+                                  r.id,
+                                ),
+                              },
+                            })
+                          }
                         >
                           {r.name}
                         </Button>
