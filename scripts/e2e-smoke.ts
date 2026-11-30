@@ -7,9 +7,13 @@
  *
  * Requirements: the server runs with ALLOW_DEV_LOGIN=1 and the first dev user of the script
  * (SMOKE_ADMIN, default ala@smoke.test) is an owner/admin of the org — i.e. run it against a
- * fresh database. Agent steps run without a connected Claude account, so they are expected to
- * fail *cleanly* (step failed with a message, run not crashed); the workflow part then completes
- * the agent step by hand and approves the first gate.
+ * fresh database. Agent steps run without a connected Claude account: since PLQ-414 (D9) a
+ * workflow agent step then waits as `blocked` with `payerBlocked: no_account` (no fallback to
+ * another account); the workflow part completes the step by hand and approves the first gate,
+ * after which the next agent step waits on the payer the same way.
+ *
+ * Parts that cannot run against the server are printed as „– … pominięto (reason)” and counted
+ * as skipped, never as passed.
  *
  * v2 parts (each can be skipped, see the env below):
  * - chat attachments: upload (text + PNG), post, download with channel permission, outsider
@@ -19,13 +23,18 @@
  * - A2A: a fake v0.3 peer served by this script (127.0.0.1, random port) registered as a remote
  *   agent (test message, chat @mention answered in the thread), a Hive5 agent published with its
  *   Agent Card fetched over HTTP with a personal API token. The server blocks private targets of
- *   remote agents (SSRF guard): start the test server with HIVE_A2A_ALLOWED_PRIVATE_HOSTS=127.0.0.1;
+ *   remote agents (SSRF guard): start the test server with HIVE_A2A_ALLOWED_PRIVATE_HOSTS=127.0.0.1
+ *   (or set SMOKE_PEER_HOST to a public address of this machine); otherwise the remote agent
+ *   checks are skipped with that hint and only the published agent card is checked;
  * - dashboard (PLAN §14) and a team handoff request (PLAN §5a) between two users;
  * - device runner: `hive5-core pair` (device code approved through the API), `hive5-core runner`
  *   with that token, one agent turn and one ask-first tool approval round trip on the device.
  *   SMOKE_HIVE5_CORE_BIN (default crates/hive5-core/target/{release,debug}/hive5-core; skipped when
  *   missing), SMOKE_CLAUDE = path of the Claude CLI for the device (default: the crate's fake
  *   CLI, tests/fake_claude.py; `claude` = the real local Claude Code login — uses 2 real turns).
+ *   With the fake CLI the device also checks the permission decisions on real tool calls: a
+ *   „Zawsze pozwalaj” rule created from an approval (D25), autonomy Auto (D32), a stop rule that
+ *   waits for a person even with Full (D33) and a read-only plan-first run (D35).
  *
  * v3 parts (PLAN §15.1):
  * - reminders: create → fired (due) with a `reminder` notification — start the server with
@@ -36,6 +45,11 @@
  * - thread follow + „Wyślij też na kanał”, agent invocation policy refusal, `!stop`, gate rules
  *   card (blocked until met, an agent opinion never counts), channel from a template with its
  *   canvas, canvas conflict (409), inbox items (preview features switched on for the users).
+ *
+ * Agent governance (API level, no Claude account needed): consent rules (Reguły zgód, D25), stop
+ * rules (Reguły zatrzymania, D33: built-ins, admin-only custom rules), autonomy levels (D32: own
+ * level, no org-wide Full, „for everyone” only by admins), plan-first (D35: conversation and agent
+ * defaults) and decision requests (D30: decision token, first answer wins, the token is no session).
  *
  * Exit code 0 = all checks passed. Every check prints one line.
  */
@@ -68,6 +82,7 @@ type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-ex
 
 let failures = 0;
 let passed = 0;
+let skipped = 0;
 
 function ok(name: string, detail = ''): void {
   passed++;
@@ -77,6 +92,12 @@ function ok(name: string, detail = ''): void {
 function fail(name: string, err: unknown): void {
   failures++;
   console.log(`  ✗ ${name}: ${err instanceof Error ? err.message : String(err)}`);
+}
+
+/** A part that cannot run against this server: printed with the reason, counted apart from passes. */
+function skip(name: string, reason: string): void {
+  skipped++;
+  console.log(`  – ${name}: pominięto (${reason})`);
 }
 
 function assert(cond: unknown, message: string): asserts cond {
@@ -359,7 +380,7 @@ async function main(): Promise<void> {
   });
 
   // ---- workflow with an approval gate -----------------------------------------------------
-  await check('Feature delivery: agent fails cleanly, gate reached and approved', async () => {
+  await check('Feature delivery: agent step waits on the payer (D9), gate reached and approved', async () => {
     await ala.post('/api/marketplace/installations', { kind: 'workflow', slug: 'feature-delivery' }, 201);
     const def = await waitUntil('feature-delivery definition', async () => {
       const { workflows } = await ala.get('/api/workflows');
@@ -368,15 +389,21 @@ async function main(): Promise<void> {
     const runTask = task ?? (await ala.post('/api/tasks', { projectId: project['id'], title: `Workflow ${RUN}` }, 201))['task'];
     const { run } = await ala.post(`/api/workflows/${def['id']}/runs`, { taskId: runTask['id'], projectId: project['id'] }, 201);
     pages.push(['workflow-run', `/workflows/runs/${run.id}`], ['workflow-editor', `/workflows/${def['id']}`], ['task', `/tasks/${runTask['id']}`]);
-    // 1) the first agent step needs a Claude account → must fail cleanly (not crash)
-    const failed = await waitUntil('requirements step failed', async () => {
+    const stepOf = (d: Json, nodeId: string) => (d['run']['steps'] as Json[]).find((s) => s['nodeId'] === nodeId);
+    /** PLQ-414 / D9: without a Claude account the agent step does not fail and does not fall back to
+     * another account; it waits (`blocked`, `payerBlocked: no_account`) for „Zleć wykonanie…” */
+    const payerBlocked = (step: Json | undefined) => (step?.['status'] === 'blocked' ? ((step['output'] ?? {}) as Json) : null);
+    // 1) the first agent step: the payer (Ala) has no Claude account
+    const waiting = await waitUntil('requirements step waiting on the payer', async () => {
       const d = await ala.get(`/api/workflows/runs/${run.id}`);
-      const step = (d['run']['steps'] as Json[]).find((s) => s['nodeId'] === 'requirements');
-      return step && step['status'] === 'failed' ? d : null;
+      const step = stepOf(d, 'requirements');
+      if (step?.['status'] === 'failed') throw new Error(`step failed instead of waiting on the payer: ${String(step['error']).slice(0, 200)}`);
+      return payerBlocked(step) && d['run']['status'] === 'blocked' ? d : null;
     });
-    const step = (failed['run']['steps'] as Json[]).find((s) => s['nodeId'] === 'requirements')!;
-    assert(typeof step['error'] === 'string' && step['error'].length > 0, 'failed step has no error message');
-    ok('  agent step failed cleanly', String(step['error']).slice(0, 90));
+    const info = payerBlocked(stepOf(waiting, 'requirements'))!;
+    assert(info['payerBlocked'] === 'no_account', `payerBlocked ${JSON.stringify(info['payerBlocked'])} (expected no_account)`);
+    assert(info['payerId'] === ala.user['id'], `the payer should be the run's author (is ${info['payerId']})`);
+    ok('  agent step waits on the payer', `payerBlocked: ${info['payerBlocked']}, ${String(info['error'] ?? '').slice(0, 70)}`);
     // 2) a human completes the step by hand → the run continues to the first gate
     await ala.post(`/api/workflows/runs/${run.id}/steps/requirements/complete`, {
       output: `# PRD\n\nLogowanie przez Google w desktopie (${RUN}).\n\n- MUST: przekierowanie hive5://auth działa (Given/When/Then)`,
@@ -384,7 +411,7 @@ async function main(): Promise<void> {
     });
     const gated = await waitUntil('gate_requirements blocked', async () => {
       const d = await ala.get(`/api/workflows/runs/${run.id}`);
-      const gate = (d['run']['steps'] as Json[]).find((s) => s['nodeId'] === 'gate_requirements');
+      const gate = stepOf(d, 'gate_requirements');
       return gate && gate['status'] === 'blocked' && d['run']['status'] === 'blocked' ? d : null;
     });
     assert(
@@ -396,16 +423,15 @@ async function main(): Promise<void> {
       pending.some((a) => a['runId'] === run.id),
       'gate not in my pending approvals',
     );
-    // 3) approve → next step (plan agent) starts (and fails without Claude)
+    // 3) approve → the next agent step (plan) starts and waits on the payer the same way
     await ala.post(`/api/workflows/runs/${run.id}/approvals/gate_requirements`, { decision: 'approve', comment: 'OK' });
-    const after = await waitUntil('plan step started', async () => {
+    const after = await waitUntil('plan step waiting on the payer', async () => {
       const d = await ala.get(`/api/workflows/runs/${run.id}`);
-      const gate = (d['run']['steps'] as Json[]).find((s) => s['nodeId'] === 'gate_requirements');
-      const plan = (d['run']['steps'] as Json[]).find((s) => s['nodeId'] === 'plan');
-      // without a Claude account the plan agent fails too → the run ends as failed (retry possible)
-      return gate?.['status'] === 'succeeded' && plan?.['status'] === 'failed' && d['run']['status'] === 'failed' ? d : null;
+      const plan = stepOf(d, 'plan');
+      if (plan?.['status'] === 'failed') throw new Error(`plan step failed instead of waiting: ${String(plan['error']).slice(0, 200)}`);
+      return stepOf(d, 'gate_requirements')?.['status'] === 'succeeded' && payerBlocked(plan)?.['payerBlocked'] === 'no_account' && d['run']['status'] === 'blocked' ? d : null;
     });
-    return `run ${after['run']['status']}, ${after['artifacts']?.length ?? 0} artefakt(y)`;
+    return `run ${after['run']['status']} (plan: payerBlocked no_account), ${after['artifacts']?.length ?? 0} artefakt(y)`;
   });
 
   // ---- knowledge + MCP --------------------------------------------------------------------
@@ -478,13 +504,15 @@ async function main(): Promise<void> {
   await devicePart(ala);
   // ---- v3 (PLAN §15.1) ----------------------------------------------------------------------
   await v3Part(ala, bartek, project);
+  // ---- agent governance: consent rules, stop rules, autonomy, plan-first, decisions ----------
+  await governancePart(ala, bartek, cezary, project);
 
   ala.close();
   bartek.close();
 
   if (SHOTS_DIR) await screenshots(SHOTS_DIR, ala.email, project);
 
-  console.log(`\n${passed} ok, ${failures} failed`);
+  console.log(`\n${passed} ok, ${skipped} skipped, ${failures} failed`);
   process.exit(failures ? 1 : 0);
 }
 
@@ -542,7 +570,7 @@ async function v3Part(ala: Client, bartek: Client, project: Json): Promise<void>
   // ---- p.5 temporary channel --------------------------------------------------------------
   const dbUrl = env('SMOKE_DATABASE_URL');
   if (!dbUrl) {
-    ok('v3 temporary channel archive — skipped (no SMOKE_DATABASE_URL)');
+    skip('v3 temporary channel archive', 'brak SMOKE_DATABASE_URL bazy instancji testowej');
   } else {
     await check('v3 temporary channel: TTL archive (time-shifted), read-only', async () => {
       const { channel } = await ala.post('/api/chat/channels', { name: `tmp-${RUN}`, kind: 'public', ttlDays: 1 }, 201);
@@ -746,6 +774,117 @@ async function v3Part(ala: Client, bartek: Client, project: Json): Promise<void>
 }
 
 // ---------------------------------------------------------------------------------------------
+// agent governance (API level, no Claude account needed): „Reguły zgód” (D25), „Reguły
+// zatrzymania” (D33), autonomy levels (D32), „Najpierw plan” (D35), decision requests (D30).
+// The device part exercises the same decisions on real tool calls.
+// ---------------------------------------------------------------------------------------------
+
+async function governancePart(ala: Client, bartek: Client, cezary: Client, project: Json): Promise<void> {
+  await check('consent rules (D25): listed, created only from a pending approval of the person', async () => {
+    const { rules } = await ala.get('/api/agents/permission-rules');
+    assert(Array.isArray(rules), 'rules list missing');
+    // there is no route that creates a rule without an approval; an unknown approval is 404
+    await ala.post('/api/agents/permission-rules', { key: 'bash_exact:echo x', scope: 'agent' }, 404);
+    await ala.get('/api/agents/approvals/00000000-0000-4000-8000-000000000000/rule-options', 404);
+    await ala.post('/api/agents/approvals/00000000-0000-4000-8000-000000000000', { decision: 'approve', rule: { key: 'bash_exact:echo x', scope: 'agent' } }, 404);
+    pages.push(['permission-rules', '/settings?tab=agents-permission-rules']);
+    return `${(rules as Json[]).length} reguł`;
+  });
+
+  await check('stop rules (D33): built-ins listed, only admins add their own, bad patterns refused', async () => {
+    const listing = await bartek.get('/api/agents/stop-rules');
+    const builtin = (listing['builtin'] as Json[]).map((r) => r['id']);
+    for (const id of ['git_force_push', 'git_reset_hard']) assert(builtin.includes(id), `built-in stop rule ${id} missing`);
+    assert(listing['canManage'] === false, 'a member may manage stop rules');
+    assert((await ala.get('/api/agents/stop-rules'))['canManage'] === true, 'an admin may not manage stop rules');
+    await bartek.post('/api/agents/stop-rules', { label: 'Nie', pattern: 'docker system prune' }, 403);
+    await ala.post('/api/agents/stop-rules', { label: 'Łańcuch', pattern: 'rm -rf; ls' }, 400);
+    const label = `Sprzątanie Dockera ${RUN}`;
+    const { rule } = await ala.post('/api/agents/stop-rules', { label, pattern: `docker system prune ${RUN}`, projectId: project['id'] });
+    assert(rule['label'] === label && rule['projectId'] === project['id'], `rule ${JSON.stringify(rule).slice(0, 200)}`);
+    await ala.post('/api/agents/stop-rules', { label, pattern: `docker system prune ${RUN}`, projectId: project['id'] }, 409);
+    const forProject = await bartek.get(`/api/agents/stop-rules?projectId=${project['id']}`);
+    assert(
+      (forProject['custom'] as Json[]).some((r) => r['id'] === rule['id']),
+      'custom rule not listed for the project',
+    );
+    await bartek.del(`/api/agents/stop-rules/${rule['id']}`, 403);
+    await ala.del(`/api/agents/stop-rules/${rule['id']}`);
+    const after = await ala.get('/api/agents/stop-rules');
+    assert(!(after['custom'] as Json[]).some((r) => r['id'] === rule['id']), 'removed rule still listed');
+    pages.push(['stop-rules', '/settings?tab=agents-stop-rules'], ['auto-decisions', '/agents/decided']);
+    return `${builtin.length} wbudowanych, własna dodana i usunięta`;
+  });
+
+  await check('autonomy (D32): own level for a project, no org-wide Full, levels for everyone only by admins', async () => {
+    const q = `?projectId=${project['id']}`;
+    const before = await bartek.get(`/api/agents/autonomy${q}`);
+    assert(before['effective']?.level === 'ask', `default level ${JSON.stringify(before['effective'])}`);
+    await ala.put('/api/agents/autonomy', { scope: 'org', scopeId: ala.orgId, level: 'full', forEveryone: true }, 400);
+    await bartek.put('/api/agents/autonomy', { scope: 'project', scopeId: project['id'], level: 'auto', forEveryone: true }, 403);
+    const { view } = await ala.put('/api/agents/autonomy', { scope: 'project', scopeId: project['id'], level: 'auto' });
+    assert(view['effective']?.level === 'auto' && view['effective']?.reason === 'set', `Ala's view ${JSON.stringify(view['effective'])}`);
+    // Ala's own value covers only her runs
+    const other = await bartek.get(`/api/agents/autonomy${q}`);
+    assert(other['effective']?.level === 'ask', `Bartek got Ala's level: ${JSON.stringify(other['effective'])}`);
+    const { view: reset } = await ala.put('/api/agents/autonomy', { scope: 'project', scopeId: project['id'], level: null });
+    assert(reset['effective']?.level === 'ask', `level not removed: ${JSON.stringify(reset['effective'])}`);
+    const decisions = await ala.get('/api/agents/autonomy/decisions?today=1&tz=Europe/Warsaw');
+    assert(Array.isArray(decisions['entries']) && typeof decisions['today']?.count === 'number', `decisions ${JSON.stringify(decisions).slice(0, 200)}`);
+    return `${view['label']}; dziś za Ciebie: ${decisions['today'].count}`;
+  });
+
+  await check('plan-first (D35): conversation default set by a writer, hidden from outsiders, agent default stored', async () => {
+    const { channel } = await ala.post('/api/chat/channels', { name: `plan-${RUN}`, kind: 'private', members: [{ kind: 'user', id: bartek.user['id'] }] }, 201);
+    const { setting } = await bartek.put(`/api/agents/plan-first/channels/${channel.id}`, { planFirst: true });
+    assert(setting['planFirst'] === true, `setting ${JSON.stringify(setting)}`);
+    const read = await ala.get(`/api/agents/plan-first/channels/${channel.id}`);
+    assert(read['setting']?.planFirst === true, 'plan-first default not stored');
+    await cezary.put(`/api/agents/plan-first/channels/${channel.id}`, { planFirst: false }, 404);
+    await cezary.get(`/api/agents/plan-first/channels/${channel.id}`, 404);
+    const { plans } = await ala.get(`/api/agents/plans/channel/${channel.id}`);
+    assert(Array.isArray(plans) && plans.length === 0, 'unexpected plan cards');
+    const { agent } = await ala.post('/api/agents', { name: `Planista ${RUN}`, permissions: 'ask_first', planFirst: true }, 201);
+    assert(agent['planFirst'] === true, 'agent plan-first default not stored');
+    await bartek.put(`/api/agents/plan-first/channels/${channel.id}`, { planFirst: false });
+    return `kanał #${channel.name}, agent ${agent['name']}`;
+  });
+
+  await check('decisions (D30): scoped token asks, first answer wins, token is no session', async () => {
+    const { channel } = await ala.post('/api/chat/channels', { name: `decyzje-${RUN}`, kind: 'public' }, 201);
+    await bartek.post(`/api/chat/channels/${channel.id}/join`);
+    const { token, info } = await ala.post('/api/chat/decision-tokens', { name: `CI ${RUN}`, channelId: channel.id, expiresInDays: 1 }, 201);
+    assert(String(token).startsWith('hive_dec_') && info['channelId'] === channel.id, `token info ${JSON.stringify(info)}`);
+    const asDecider = (method: string, path: string, body?: unknown, bearer: string = token) =>
+      fetch(`${BASE}${path}`, { method, headers: { authorization: `Bearer ${bearer}`, ...(body ? { 'content-type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
+    // a decision token never works as a session, a session token never asks
+    assert((await asDecider('GET', '/api/me')).status === 401, 'decision token accepted as a session');
+    assert((await asDecider('POST', '/api/chat/decisions', { question: 'x?' }, ala.token)).status === 401, 'session token accepted by /api/chat/decisions');
+    const created = await asDecider('POST', '/api/chat/decisions', {
+      question: `Wdrożyć wydanie ${RUN}?`,
+      options: [{ label: 'Wdrażaj', recommended: true }, { label: 'Wstrzymaj' }],
+      context: 'Smoke test',
+      timeoutSeconds: 600,
+      key: `smoke-${RUN}`,
+    });
+    const createdText = await created.text();
+    assert(created.status === 201, `POST /api/chat/decisions → ${created.status}: ${createdText.slice(0, 300)}`);
+    const decision = (JSON.parse(createdText) as Json)['decision'] as Json;
+    assert(decision['status'] === 'pending' && decision['channelId'] === channel.id && decision['messageId'], `decision ${JSON.stringify(decision).slice(0, 300)}`);
+    await bartek.waitEvent('chat.message.created', (p) => p['message']?.id === decision['messageId']);
+    const answered = await bartek.post(`/api/chat/messages/${decision['messageId']}/choice`, { keys: ['B'] }, 201);
+    assert(answered['reply'] === null, 'a decision answer must not post a reply / start an agent turn');
+    await ala.post(`/api/chat/messages/${decision['messageId']}/choice`, { keys: ['A'] }, 409);
+    const got = await asDecider('GET', `/api/chat/decisions/${decision['id']}`);
+    const final = ((await got.json()) as Json)['decision'] as Json;
+    assert(final['status'] === 'answered' && final['answer']?.key === 'B' && final['answer']?.answeredBy?.id === bartek.user['id'], `final ${JSON.stringify(final).slice(0, 300)}`);
+    await ala.del(`/api/chat/decision-tokens/${info['id']}`);
+    assert((await asDecider('GET', `/api/chat/decisions/${decision['id']}`)).status === 401, 'revoked token still works');
+    return `${final['answer']['label']} (${final['answer']['answeredBy']['name']})`;
+  });
+}
+
+// ---------------------------------------------------------------------------------------------
 // PLAN §14 dashboard + §5a team limits / handoffs
 // ---------------------------------------------------------------------------------------------
 
@@ -942,23 +1081,47 @@ async function startFakePeer(): Promise<{ url: string; texts: string[]; close():
   return { url: origin, texts, close: () => new Promise((r) => server.close(() => r())) };
 }
 
+/** The server refused the fake peer's address with its SSRF guard (private / local network). */
+const SSRF_BLOCKED_RE = /sieć prywatną lub lokalną|połączenie zablokowane/;
+
 async function a2aPart(ala: Client, bartek: Client): Promise<void> {
-  if (env('SMOKE_A2A') === '0') return;
+  if (env('SMOKE_A2A') === '0') {
+    skip('A2A', 'SMOKE_A2A=0');
+    return;
+  }
   const peer = await startFakePeer();
   try {
     const slug = `echo-${RUN}`.toLowerCase();
-    const remote = await check('A2A: register a remote agent (fake v0.3 peer) and send a message', async () => {
-      const { remoteAgent } = await ala.post('/api/a2a/remote-agents', { cardUrl: `${peer.url}/.well-known/agent-card.json`, slug, auth: { kind: 'none' } }, 201);
-      assert(remoteAgent['status'] === 'ok', `remote agent status ${remoteAgent['status']}: ${remoteAgent['statusMessage']}`);
-      const { task } = await ala.post(`/api/a2a/remote-agents/${remoteAgent.id}/test`, { text: `Ping ${RUN}` });
-      assert(task?.['state'] === 'completed' && String(task['output']).includes(`Echo: Ping ${RUN}`), `test message: ${JSON.stringify(task).slice(0, 300)}`);
-      const { remoteAgents } = await bartek.get('/api/a2a/mentionables');
-      assert(
-        (remoteAgents as Json[]).some((r) => r['slug'] === slug),
-        'remote agent missing in mentionables',
-      );
-      return `${remoteAgent['card']?.name} (${remoteAgent['card']?.protocolVersion})`;
+    // the fake peer listens on 127.0.0.1 (SMOKE_PEER_HOST): a server without
+    // HIVE_A2A_ALLOWED_PRIVATE_HOSTS refuses it, which is the right production behaviour → skip
+    const registered = await fetch(`${BASE}/api/a2a/remote-agents`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${ala.token}`, 'x-hive-org': ala.orgId, 'content-type': 'application/json' },
+      body: JSON.stringify({ cardUrl: `${peer.url}/.well-known/agent-card.json`, slug, auth: { kind: 'none' } }),
     });
+    const registeredText = await registered.text();
+    const peerHost = new URL(peer.url).hostname;
+    let remote: string | undefined;
+    if (registered.status === 400 && SSRF_BLOCKED_RE.test(registeredText)) {
+      skip(
+        'A2A: remote agent (test message, @mention in chat)',
+        `serwer blokuje prywatny adres ${peerHost} fałszywego agenta (SSRF guard); uruchom serwer testowy z HIVE_A2A_ALLOWED_PRIVATE_HOSTS=${peerHost} albo ustaw SMOKE_PEER_HOST na publiczny adres tej maszyny`,
+      );
+    } else {
+      remote = await check('A2A: register a remote agent (fake v0.3 peer) and send a message', async () => {
+        assert(registered.status === 201, `POST /api/a2a/remote-agents → ${registered.status}: ${registeredText.slice(0, 300)}`);
+        const { remoteAgent } = JSON.parse(registeredText) as Json;
+        assert(remoteAgent['status'] === 'ok', `remote agent status ${remoteAgent['status']}: ${remoteAgent['statusMessage']}`);
+        const { task } = await ala.post(`/api/a2a/remote-agents/${remoteAgent.id}/test`, { text: `Ping ${RUN}` });
+        assert(task?.['state'] === 'completed' && String(task['output']).includes(`Echo: Ping ${RUN}`), `test message: ${JSON.stringify(task).slice(0, 300)}`);
+        const { remoteAgents } = await bartek.get('/api/a2a/mentionables');
+        assert(
+          (remoteAgents as Json[]).some((r) => r['slug'] === slug),
+          'remote agent missing in mentionables',
+        );
+        return `${remoteAgent['card']?.name} (${remoteAgent['card']?.protocolVersion})`;
+      });
+    }
     if (remote) {
       await check('A2A: @mention in chat answered in the thread', async () => {
         const { channel } = await bartek.post('/api/chat/channels', { name: `a2a-${RUN}`, kind: 'public' }, 201);
@@ -1006,7 +1169,7 @@ function hive5CoreBin(): string | null {
 async function devicePart(ala: Client): Promise<void> {
   const bin = hive5CoreBin();
   if (!bin || env('SMOKE_DEVICE') === '0') {
-    console.log('  – device runner: pominięto (brak binarki hive5-core — cargo build -p hive5-core / SMOKE_HIVE5_CORE_BIN)');
+    skip('device runner', bin ? 'SMOKE_DEVICE=0' : 'brak binarki hive5-core: cargo build --manifest-path crates/hive5-core/Cargo.toml albo SMOKE_HIVE5_CORE_BIN');
     return;
   }
   const claude = env('SMOKE_CLAUDE') ?? join(REPO, 'crates/hive5-core/tests/fake_claude.py');
@@ -1097,6 +1260,11 @@ async function devicePart(ala: Client): Promise<void> {
       assert(types.includes('approval_request') || types.includes('tool_use'), `no approval/tool in the transcript: ${types.join(',')}`);
       return `${approval['title'] ?? approval['tool'] ?? 'narzędzie'} → zatwierdzone`;
     });
+    if (real) {
+      skip('device: consent rule, autonomy Auto, stop rule over Full, plan-first', 'wymagają fałszywego CLI (SMOKE_CLAUDE wskazuje prawdziwy Claude Code)');
+    } else {
+      await deviceGovernance(ala, agent as Json, runOf);
+    }
   } finally {
     const r = runner as ChildProcess | null;
     if (r && r.exitCode === null) {
@@ -1106,6 +1274,114 @@ async function devicePart(ala: Client): Promise<void> {
     if (deviceId) await ala.del(`/api/runners/devices/${deviceId}`).catch(() => {});
     await rm(state, { recursive: true, force: true }).catch(() => {});
   }
+}
+
+/**
+ * The permission decisions on real tool calls of the device (fake CLI: `tool:Bash:<command>` asks
+ * the permission tool, the protocol v2 runner asks the server). Order of the single decision path
+ * (D25 / D32 / D33 / D35): stops → planning → „Zawsze pozwalaj” rules → autonomy level.
+ */
+async function deviceGovernance(ala: Client, agent: Json, runOf: (runId: string) => Promise<Json>): Promise<void> {
+  // no projectId: the device has no local folder for the smoke project (Urządzenie → Projekty)
+  const start = async (prompt: string, extra: Json = {}) => (await ala.post(`/api/agents/${agent['id']}/runs`, { prompt, ...extra }, 201))['run'] as Json;
+  const finished = (runId: string) =>
+    waitUntil(
+      'device run finished',
+      async () => {
+        const d = await runOf(runId);
+        return d['run']['finishedAt'] ? d : null;
+      },
+      180_000,
+    );
+  const pendingApproval = (runId: string) =>
+    waitUntil(
+      'approval requested',
+      async () => {
+        const d = await runOf(runId);
+        if (d['run']['finishedAt']) throw new Error(`run finished without asking: ${d['run']['status']} ${d['run']['result'] ?? d['run']['error'] ?? ''}`);
+        return (d['approvals'] as Json[]).find((a) => a['status'] === 'pending');
+      },
+      180_000,
+    );
+  /** run events carry their fields under `data` */
+  const eventsOf = (d: Json, type: string) => (d['events'] as Json[]).filter((e) => e['type'] === type).map((e) => (e['data'] ?? e) as Json);
+  const autoEvents = (d: Json) => eventsOf(d, 'approval_auto');
+
+  await check('device: consent rule from an approval (D25), the same call then passes without asking', async () => {
+    const prompt = `tool:Bash:echo regula-${RUN}`;
+    const first = await start(prompt);
+    const approval = await pendingApproval(first['id']);
+    const options = (await ala.get(`/api/agents/approvals/${approval['id']}/rule-options`))['options'] as Json;
+    assert(options['eligible'] === true && (options['proposals'] as Json[]).length > 0, `rule options ${JSON.stringify(options).slice(0, 300)}`);
+    const proposal = (options['proposals'] as Json[])[0]!;
+    const decided = await ala.post(`/api/agents/approvals/${approval['id']}`, { decision: 'approve', rule: { key: proposal['key'], scope: 'agent' } });
+    const rule = decided['rule'] as Json;
+    assert(rule?.['id'], 'approval did not create a rule');
+    const d1 = await finished(first['id']);
+    assert(d1['run']['status'] === 'succeeded', `first run ${d1['run']['status']}: ${d1['run']['error'] ?? ''}`);
+    const second = await start(prompt);
+    const d2 = await finished(second['id']);
+    assert(d2['run']['status'] === 'succeeded' && String(d2['run']['result']).includes('allowed'), `second run ${d2['run']['status']}: ${d2['run']['result'] ?? d2['run']['error'] ?? ''}`);
+    assert(!(d2['approvals'] as Json[]).some((a) => a['status'] === 'pending'), 'second run asked again');
+    const auto = autoEvents(d2);
+    assert(
+      auto.some((e) => e['ruleId'] === rule['id']),
+      `no approval_auto by the rule: ${JSON.stringify(auto).slice(0, 300)}`,
+    );
+    const { rules } = await ala.get(`/api/agents/permission-rules?agentId=${agent['id']}`);
+    const listed = (rules as Json[]).find((r) => r['id'] === rule['id']);
+    assert(listed && Number(listed['useCount']) >= 1, `rule not listed / not used: ${JSON.stringify(listed).slice(0, 200)}`);
+    await ala.del(`/api/agents/permission-rules/${rule['id']}`);
+    return `„${proposal['label']}” użyta ${listed['useCount']}×, potem odwołana`;
+  });
+
+  await check('device: autonomy Auto (D32) allows a low-risk call and records it', async () => {
+    const run = await start(`tool:Bash:ls`, { autonomyLevel: 'auto' });
+    const d = await finished(run['id']);
+    assert(d['run']['status'] === 'succeeded' && String(d['run']['result']).includes('allowed'), `run ${d['run']['status']}: ${d['run']['result'] ?? d['run']['error'] ?? ''}`);
+    const auto = autoEvents(d);
+    assert(
+      auto.some((e) => e['via'] === 'autonomy' && e['level'] === 'auto'),
+      `no approval_auto by the level: ${JSON.stringify(d['events']).slice(0, 300)}`,
+    );
+    const { entries } = await ala.get('/api/agents/autonomy/decisions?limit=50');
+    assert(
+      (entries as Json[]).some((e) => e['runId'] === run['id'] && e['via'] === 'autonomy'),
+      'call missing in „Co Hive5 zdecydował za Ciebie”',
+    );
+    return String(auto[0]?.['rule'] ?? 'poziom Auto');
+  });
+
+  await check('device: a stop rule (D33) waits for a person even with autonomy Full', async () => {
+    const run = await start('tool:Bash:git push --force origin main', { autonomyLevel: 'full' });
+    const approval = await pendingApproval(run['id']);
+    assert(approval['stopRule']?.id === 'git_force_push', `approval without the stop rule: ${JSON.stringify(approval['stopRule'])}`);
+    const options = (await ala.get(`/api/agents/approvals/${approval['id']}/rule-options`))['options'] as Json;
+    assert(options['eligible'] === false, 'a stop rule call offered a „Zawsze pozwalaj” rule');
+    await ala.post(`/api/agents/approvals/${approval['id']}`, { decision: 'reject', comment: 'Bez force push (smoke)', lesson: false });
+    const d = await finished(run['id']);
+    assert(String(d['run']['result'] ?? '').includes('denied'), `the call was not denied: ${d['run']['result'] ?? d['run']['error'] ?? ''}`);
+    return `${approval['stopRule'].label} → odrzucone`;
+  });
+
+  await check('device: plan-first run (D35) is read-only, a tool call is refused without asking', async () => {
+    const run = await start('tool:Bash:echo plan', { planFirst: true });
+    const d = await waitUntil(
+      'planning turn ended',
+      async () => {
+        const x = await runOf(run['id']);
+        if ((x['approvals'] as Json[]).some((a) => a['status'] === 'pending')) throw new Error('a planning run asked for an approval');
+        return x['run']['finishedAt'] || x['run']['status'] === 'blocked' ? x : null;
+      },
+      180_000,
+    );
+    const result = String(d['run']['result'] ?? '');
+    assert(result.includes('denied') && !result.includes('allowed'), `tool call not refused: ${result.slice(0, 200)} (${d['run']['status']})`);
+    assert(!autoEvents(d).length, 'a planning run auto-allowed a call');
+    if (!d['run']['finishedAt']) await ala.post(`/api/agents/runs/${run['id']}/cancel`, {}).catch(() => {});
+    const refusal = eventsOf(d, 'thinking').find((e) => String(e['text'] ?? '').startsWith('Najpierw plan'));
+    return `przebieg ${d['run']['status']}, ${refusal ? 'odmowa serwera' : 'odmowa runnera (tylko do odczytu)'}`;
+  });
 }
 
 // ---------------------------------------------------------------------------------------------
