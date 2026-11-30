@@ -6,10 +6,10 @@ import type { Id, IsoDate } from './domain.ts';
  * PLQ-432 — decision requests: any agent (hive tool `request_decision`) or script (`hive ask`) asks
  * a person a structured question and waits for the answer. A decision is a row of
  * `chat_decisions` plus a choice card (`metadata.choices` with `decision`) in a conversation, so
- * it is answered where choice cards are answered: the chat, the Notice Island, Skrzynka. The first
+ * it is answered where choice cards are answered: the chat, the Notice Island, Inbox. The first
  * answer wins (one conditional update); later answers get 409 with who answered.
  *
- * Scripts authenticate with a decision token (`hive_dec_…`, Ustawienia → Tokeny API): its only
+ * Scripts authenticate with a decision token (`hive_dec_…`, Settings → API tokens): its only
  * scope is `decisions:ask` (create decisions and read the ones it created), optionally bound to one
  * channel. It never works as a session or a personal API token.
  */
@@ -62,8 +62,8 @@ export const createDecisionBodySchema = z
     /** idempotency key: the same key from the same person returns the existing decision */
     key: z.string().trim().min(1).max(120).optional(),
   })
-  .refine((b) => !(b.timeoutSeconds && b.expiresAt), { message: 'Podaj albo timeoutSeconds, albo expiresAt' })
-  .refine((b) => b.options.length !== 1, { message: 'Podaj co najmniej dwie opcje albo żadnej (wtedy: Tak / Nie)' });
+  .refine((b) => !(b.timeoutSeconds && b.expiresAt), { message: 'Give either timeoutSeconds or expiresAt' })
+  .refine((b) => b.options.length !== 1, { message: 'Give at least two options or none (then: Yes / No)' });
 export type CreateDecisionBody = z.input<typeof createDecisionBodySchema>;
 
 export const decisionPersonSchema = z.object({ id: z.string(), name: z.string() });
@@ -145,7 +145,7 @@ export function parseDurationSeconds(value: string): number | null {
   return Number.isSafeInteger(seconds) && seconds > 0 ? seconds : null;
 }
 
-// ---- decision tokens (Ustawienia → Tokeny API) ----------------------------------------------------
+// ---- decision tokens (Settings → API tokens) -------------------------------------------------------
 
 export const createDecisionTokenBodySchema = z.object({
   name: z.string().trim().min(1).max(80),

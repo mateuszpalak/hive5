@@ -1,7 +1,7 @@
 import type { Id, IsoDate, OrgRole } from './domain.ts';
 
 /**
- * PLAN §15.1 p.9 — Skrzynka (inbox): a dashboard tab with filters. Every item has a STABLE
+ * PLAN §15.1 p.9: Inbox: a dashboard tab with filters. Every item has a STABLE
  * `conversationId` (several events of one thread collapse into one item) and is answered in place
  * from the details panel. Modules contribute items like they do for the dashboard.
  */
@@ -14,14 +14,14 @@ export type InboxFilter = 'all' | 'mentions' | 'threads' | 'needs_action' | 'age
 export const INBOX_FILTERS = ['all', 'mentions', 'threads', 'needs_action', 'agent_activity', 'reminders', 'drafts', 'project'] as const satisfies readonly InboxFilter[];
 
 export const INBOX_FILTER_LABELS: Record<InboxFilter, string> = {
-  all: 'Wszystko',
-  mentions: 'Wzmianki',
-  threads: 'Wątki',
-  needs_action: 'Wymaga decyzji',
-  agent_activity: 'Aktywność agentów',
-  reminders: 'Przypomnienia',
-  drafts: 'Szkice',
-  project: 'Projekt',
+  all: 'All',
+  mentions: 'Mentions',
+  threads: 'Threads',
+  needs_action: 'Needs a decision',
+  agent_activity: 'Agent activity',
+  reminders: 'Reminders',
+  drafts: 'Drafts',
+  project: 'Project',
 };
 
 /** Filter tags an item of a kind carries by default (`needs_action` is added from the flag). */

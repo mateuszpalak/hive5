@@ -7,25 +7,21 @@ use serde_json::{Map, Value};
 use crate::types::{AgentEvent, ProviderLimitWindow, ProviderLimits, TokenUsage};
 use crate::util::{iso_from_epoch_secs, now_iso};
 
-pub const LIMIT_WINDOWS: &[(&str, &str)] = &[
-    ("five_hour", "Sesja (5 godzin)"),
-    ("seven_day", "Tydzień (wszystkie modele)"),
-    ("seven_day_opus", "Tydzień — Opus"),
-    ("seven_day_sonnet", "Tydzień — Sonnet"),
-];
+pub const LIMIT_WINDOWS: &[(&str, &str)] =
+    &[("five_hour", "Session (5 hours)"), ("seven_day", "Week (all models)"), ("seven_day_opus", "Week: Opus"), ("seven_day_sonnet", "Week: Sonnet")];
 
 fn assistant_error(code: &str) -> Option<&'static str> {
     Some(match code {
-        "authentication_failed" => "Konto Claude nie jest zalogowane lub logowanie wygasło — połącz je w Ustawieniach → Konta AI.",
-        "oauth_org_not_allowed" => "Organizacja konta Claude nie pozwala na użycie Claude Code.",
-        "account_on_hold" => "Konto Claude jest zawieszone.",
-        "verification_required" => "Konto Claude wymaga weryfikacji.",
-        "billing_error" => "Problem z płatnościami konta Claude.",
-        "rate_limit" => "Wyczerpano limit użycia konta Claude — poczekaj na reset limitu.",
-        "overloaded" => "Claude jest chwilowo przeciążony — spróbuj ponownie za chwilę.",
-        "model_not_found" => "Wybrany model nie jest dostępny dla tego konta.",
-        "server_error" => "Błąd po stronie Claude — spróbuj ponownie.",
-        "max_output_tokens" => "Odpowiedź przekroczyła maksymalną długość.",
+        "authentication_failed" => "The Claude account is not logged in or the login has expired: connect it in Settings → AI accounts.",
+        "oauth_org_not_allowed" => "The organization of the Claude account does not allow using Claude Code.",
+        "account_on_hold" => "The Claude account is suspended.",
+        "verification_required" => "The Claude account needs verification.",
+        "billing_error" => "A billing problem with the Claude account.",
+        "rate_limit" => "The Claude account usage limit is used up: wait for the limit to reset.",
+        "overloaded" => "Claude is temporarily overloaded: try again in a moment.",
+        "model_not_found" => "The selected model is not available for this account.",
+        "server_error" => "An error on the Claude side: try again.",
+        "max_output_tokens" => "The reply exceeded the maximum length.",
         _ => return None,
     })
 }
@@ -186,7 +182,7 @@ impl Mapper {
         }
         let text = texts.join("");
         if let Some(err) = m.get("error").and_then(Value::as_str).filter(|e| *e != "unknown") {
-            let msg = assistant_error(err).map(str::to_string).unwrap_or_else(|| if text.is_empty() { format!("Błąd Claude: {err}") } else { text.clone() });
+            let msg = assistant_error(err).map(str::to_string).unwrap_or_else(|| if text.is_empty() { format!("Claude error: {err}") } else { text.clone() });
             self.last_error = Some(msg.clone());
             self.error_emitted = true;
             out.events.extend(rest);
@@ -239,14 +235,14 @@ impl Mapper {
             let errors: Vec<String> =
                 m.get("errors").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect()).unwrap_or_default();
             let reason = match subtype.as_str() {
-                "error_max_turns" => "Agent przekroczył maksymalną liczbę kroków.".to_string(),
-                "error_max_budget_usd" => "Agent przekroczył budżet.".to_string(),
+                "error_max_turns" => "The agent exceeded the maximum number of steps.".to_string(),
+                "error_max_budget_usd" => "The agent exceeded its budget.".to_string(),
                 _ => self
                     .last_error
                     .clone()
                     .or_else(|| (!errors.is_empty()).then(|| errors.join("; ")))
                     .or_else(|| result_text.clone().filter(|r| !r.is_empty()))
-                    .unwrap_or_else(|| "Uruchomienie agenta nie powiodło się.".to_string()),
+                    .unwrap_or_else(|| "Running the agent failed.".to_string()),
             };
             if !self.error_emitted && !self.interrupting {
                 out.events.push(AgentEvent::Error { message: reason.clone() });
@@ -345,15 +341,15 @@ mod tests {
     fn maps_errors() {
         let mut m = Mapper::new(Some("x".into()));
         let r = m.map(&json!({"type":"assistant","error":"rate_limit","message":{"content":[{"type":"text","text":"limit"}]}}));
-        assert!(matches!(&r.events[0], AgentEvent::Error { message } if message.starts_with("Wyczerpano limit")));
+        assert!(matches!(&r.events[0], AgentEvent::Error { message } if message.starts_with("The Claude account usage limit")));
         let r = m.map(&json!({"type":"result","subtype":"error_during_execution","is_error":true}));
         let res = r.result.unwrap();
         assert!(!res.ok);
-        assert!(res.error.unwrap().starts_with("Wyczerpano limit"));
+        assert!(res.error.unwrap().starts_with("The Claude account usage limit"));
         assert!(!r.events.iter().any(|e| matches!(e, AgentEvent::Error { .. })), "error not emitted twice");
         m.reset_turn();
         let r = m.map(&json!({"type":"result","subtype":"error_max_turns"}));
-        assert_eq!(r.result.unwrap().error.as_deref(), Some("Agent przekroczył maksymalną liczbę kroków."));
+        assert_eq!(r.result.unwrap().error.as_deref(), Some("The agent exceeded the maximum number of steps."));
         assert!(r.events.iter().any(|e| matches!(e, AgentEvent::Error { .. })));
     }
 

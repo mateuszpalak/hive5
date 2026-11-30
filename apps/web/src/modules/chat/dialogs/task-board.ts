@@ -7,9 +7,9 @@ export interface TaskBoardOption {
 }
 
 /**
- * PLQ-459 (D36): the board „Utwórz zadanie z rozmowy” starts with: the channel's default board
+ * PLQ-459 (D36): the board "Create a task from the conversation" starts with: the channel's default board
  * (when it is in the chosen project), else the last board the person opened in that project
- * (never „Wszystkie tablice”), else the project's default board.
+ * (never "All boards"), else the project's default board.
  */
 export function defaultTaskBoard(input: { projectId: Id; boards: TaskBoardOption[]; channelBoard: ChannelBoard | null | undefined; lastBoard: Id | 'all' | undefined }): Id | null {
   const { projectId, boards, channelBoard, lastBoard } = input;

@@ -14,7 +14,7 @@ import { useMentionCandidates } from '../hooks';
 import type { ChannelSummary } from '../types';
 import { AppearanceSection, kindSentence, MemberRow, NotificationLevelField, RunnerField } from './fields';
 
-/** name, topic, project and „Kanał tymczasowy” — channel owners and admins */
+/** name, topic, project and "Temporary channel": channel owners and admins */
 function ChannelSettingsForm({ channel }: { channel: ChannelSummary }) {
   const { org, projects } = useSession();
   const qc = useQueryClient();
@@ -82,8 +82,8 @@ function ChannelSettingsForm({ channel }: { channel: ChannelSummary }) {
 }
 
 /**
- * The channel's options in the right sidebar (PLQ-464) — what used to hide under the header's „⋯”
- * menu and the „Szczegóły kanału” dialog: notifications, members, the channel's settings, how its
+ * The channel's options in the right sidebar (PLQ-464): what used to hide under the header's "⋯"
+ * menu and the "Channel details" dialog: notifications, members, the channel's settings, how its
  * agents work (answers without an @mention, autonomy, runner), the person's chat look, and leaving
  * or archiving (both confirmed).
  */

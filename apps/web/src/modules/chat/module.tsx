@@ -38,10 +38,10 @@ export default defineWebModule({
     createRoute({ getParentRoute: () => parent, path: '/chat/reminders', component: RemindersPage }),
     createRoute({ getParentRoute: () => parent, path: '/chat/$channelId', component: ChannelPage, validateSearch: validateChatSearch }),
   ],
-  // desktop: the Czat section sidebar holds Nieprzeczytane / Kanały / Wiadomości (+ the filter switch)
+  // desktop: the Chat section sidebar holds Unread / Channels / Messages (+ the filter switch)
   navItems: [{ to: '/chat', label: 'Czat', icon: MessageSquare, order: 10, useBadge: useChatBadge, match: ['/channels', '/canvas'] }],
   sidebarSections: [
-    // the sidebar filter switch: „Nieprzeczytane” narrows to each filter itself (and is the whole list under Nieprzeczytane / Wzmianki)
+    // the sidebar filter switch: "Unread" narrows to each filter itself (and is the whole list under Unread / Mentions)
     { id: 'chat.unread', nav: '/chat', order: 5, component: UnreadSection, filters: ['all', 'unread', 'mentions', 'dm', 'agents'] },
     { id: 'chat.channels', nav: '/chat', order: 10, component: ChannelsSection },
     { id: 'chat.dms', nav: '/chat', order: 20, component: DirectMessagesSection, filters: ['all', 'dm', 'agents'] },
@@ -49,9 +49,9 @@ export default defineWebModule({
   useSidebarCounts: useChatSidebarCounts,
   settingsCards: [
     { id: 'chat.notifications', slot: 'notifications', order: 10, component: NotificationSettingsCard },
-    // W5: layout, text size, density and wallpaper of the chat (Ustawienia → Wygląd)
+    // W5: layout, text size, density and wallpaper of the chat (Settings → Appearance)
     { id: 'chat.appearance', slot: 'appearance', order: 10, component: ChatAppearanceCard },
-    // PLQ-432: tokens for `hive ask` (Ustawienia → Tokeny API)
+    // PLQ-432: tokens for `hive ask` (Settings → API tokens)
     { id: 'chat.decision-tokens', slot: 'tokens', order: 10, component: DecisionTokensCard },
   ],
   paletteCommands: [
@@ -63,7 +63,7 @@ export default defineWebModule({
   slots: {
     'notice.avatar': [{ id: 'chat.author', order: 10, component: ChatNoticeAvatar }],
     'notice.actions': [{ id: 'chat.reply', order: 10, component: ChatNoticeActions }],
-    // PLQ-432: choice cards and decision requests answered in Skrzynka / on Pulpit
+    // PLQ-432: choice cards and decision requests answered in the Inbox / on the Dashboard
     'dashboard.decision': [{ id: 'chat.choice', order: 10, component: ChoiceDecisionSlot }],
   },
   Background: ChatBackground,

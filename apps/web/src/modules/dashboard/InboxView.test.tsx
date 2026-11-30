@@ -95,7 +95,7 @@ describe('InboxView', () => {
   it('lists items with filter counts and opens the thread with its draft', async () => {
     renderInbox();
     const first = await row('Pozycja thread:c1:m1');
-    expect(screen.getByRole('tab', { name: /Wymaga decyzji/ }).textContent).toContain('1');
+    expect(screen.getByRole('tab', { name: /Needs a decision/ }).textContent).toContain('1');
     fireEvent.click(first);
     // opening an unread item marks it read
     await waitFor(() => expect(post).toHaveBeenCalledWith('/api/dashboard/inbox/state', { items: [{ id: 'thread:c1:m1', conversationId: 'thread:c1:m1' }], read: true }));
@@ -127,7 +127,7 @@ describe('InboxView', () => {
       renderInbox();
       fireEvent.click(await row('Pozycja thread:c1:m1'));
       expect(await screen.findByText('Plan wdrożenia')).toBeTruthy();
-      for (const tab of [/Wzmianki/, /Wątki/, /Wymaga decyzji/, /Przypomnienia/, /Wszystko/]) {
+      for (const tab of [/Mentions/, /Threads/, /Needs a decision/, /Reminders/, /All/]) {
         fireEvent.click(await screen.findByRole('tab', { name: tab }));
         expect(await screen.findByRole('tablist')).toBeTruthy();
       }
@@ -164,7 +164,7 @@ describe('InboxView', () => {
 
   it('reminders get „Gotowe” and „Przypomnij później”', async () => {
     renderInbox();
-    fireEvent.click(await screen.findByRole('tab', { name: /Przypomnienia/ }));
+    fireEvent.click(await screen.findByRole('tab', { name: /Reminders/ }));
     fireEvent.click(await row('Wyślij raport'));
     fireEvent.click(await screen.findByRole('button', { name: 'Gotowe' }));
     await waitFor(() => expect(post).toHaveBeenCalledWith('/api/dashboard/inbox/reminders/rem1/done'));
@@ -187,7 +187,7 @@ describe('InboxView', () => {
     await waitFor(() => expect(get).toHaveBeenCalledWith('/api/dashboard/inbox', { query: { filter: 'project', projectId: 'p1', before: null, limit: 50 } }));
     expect(screen.queryByRole('combobox')).toBeNull();
   });
-  it('falls back to „Wszystko” when the top bar switches to all projects while „Projekt” is open', async () => {
+  it('falls back to „All” when the top bar switches to all projects while „Projekt” is open', async () => {
     currentProject = PROJECT;
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const { rerender } = render(
@@ -206,6 +206,6 @@ describe('InboxView', () => {
     );
     await waitFor(() => expect(get).toHaveBeenCalledWith('/api/dashboard/inbox', { query: { filter: 'all', projectId: null, before: null, limit: 50 } }));
     expect(screen.queryByRole('tab', { name: /^Projekt/ })).toBeNull();
-    expect(screen.getByRole('tab', { name: /Wszystko/, selected: true })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: /All/, selected: true })).toBeTruthy();
   });
 });

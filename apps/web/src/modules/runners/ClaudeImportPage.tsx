@@ -16,7 +16,7 @@ const STEPS: readonly (readonly [Intl.RelativeTimeFormatUnit, number])[] = [
   ['year', 12],
 ];
 
-/** „5 minut temu”, „wczoraj”, „3 tygodnie temu” */
+/** "5 minutes ago", "yesterday", "3 weeks ago" */
 export function lastActivity(iso: string | null, now = Date.now()): string {
   const t = iso ? Date.parse(iso) : Number.NaN;
   if (!Number.isFinite(t)) return 'nieznana data';
@@ -44,7 +44,7 @@ export function matchesSession(s: ClaudeCliSession, query: string): boolean {
 /**
  * /import/claude-code (PLQ-436): conversations of Claude Code CLI on one of my devices. The list is
  * read on the device while this page is open; importing copies one conversation into a new DM tab
- * with the chosen agent (read-only until „Kontynuuj w Hive5”).
+ * with the chosen agent (read-only until "Continue in Hive5").
  */
 export function ClaudeImportPage() {
   const { user } = useSession();

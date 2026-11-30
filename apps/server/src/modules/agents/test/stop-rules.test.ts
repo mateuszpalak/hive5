@@ -86,13 +86,13 @@ describe('Stop rules (PLQ-434)', { timeout: 30_000 }, () => {
     const runId = await start(ala.token, agent.id, [bash('npm test'), bash('sudo git push --force origin main'), bash('ls -la')]);
     const approval = await asked(runId);
     expect(approval.title).toContain('git push --force');
-    expect(approval.stopRule).toMatchObject({ id: 'git_force_push', builtin: true, label: 'Wymuszone wypchnięcie (git push --force)' });
+    expect(approval.stopRule).toMatchObject({ id: 'git_force_push', builtin: true, label: 'Forced push (git push --force)' });
     // the executor got ask_first, so the server sees every call
     expect(fakeState().sessions[0]!.permissionMode).toBe('ask_first');
     // no "Always allow" for a stopped call
     const opts = await api<{ options: PermissionRuleOptions }>('GET', `/api/agents/approvals/${approval.id}/rule-options`, ala.token);
     expect(opts.body.options).toMatchObject({ eligible: false });
-    expect(opts.body.options.eligible === false && opts.body.options.reason).toContain('Reguła zatrzymania');
+    expect(opts.body.options.eligible === false && opts.body.options.reason).toContain('Stop rule');
     expect((await decide(ala.token, approval.id, { decision: 'approve', rule: { key: 'bash_exact:sudo git push --force origin main', scope: 'agent' } })).status).toBe(400);
     // the API returns the stop rule on the approval
     const listed = await api<{ approvals: AgentApproval[] }>('GET', '/api/agents/approvals', ala.token);

@@ -2,13 +2,13 @@ import type { ReactNode } from 'react';
 import type { PickedMention } from './mentions';
 
 /**
- * „/” commands of the composer: actions that open an existing dialog (task, handoff, reminder …)
+ * "/" commands of the composer: actions that open an existing dialog (task, handoff, reminder …)
  * and skills of the agents in the conversation, which insert a request the agent understands.
  */
 export interface SlashCommand {
   /** what is typed after the slash (`zadanie`) */
   name: string;
-  /** extra spellings that match (`zlec` for `zleć`) */
+  /** extra spellings that match (`zlec` for `zleć`, "hand off") */
   aliases?: string[];
   title: string;
   description: string;
@@ -72,7 +72,7 @@ export function filterCommands(commands: SlashCommand[], query: string): SlashCo
 
 const groupRank = (c: SlashCommand) => (c.group === 'actions' ? 0 : 1);
 
-/** `/zadanie Zrobić raport` → the command and the text after it (only known action commands). */
+/** `/zadanie Zrobić raport` (/task Write the report) → the command and the text after it (only known action commands). */
 export function parseSlash(text: string, commands: SlashCommand[]): { command: SlashCommand; rest: string } | null {
   const m = /^\/(\S+)(?:\s+([\s\S]*))?$/.exec(text.trim());
   if (!m) return null;

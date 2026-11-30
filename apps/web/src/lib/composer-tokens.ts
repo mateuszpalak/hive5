@@ -3,7 +3,7 @@ import type { Id } from '@hive/contracts';
 
 /**
  * PLQ-431: tokens another module puts into a chat composer (e.g. line comments on an agent's
- * diff, „Wyślij agentowi”). The composer of that conversation shows them as removable chips above
+ * diff, "Send to the agent"). The composer of that conversation shows them as removable chips above
  * its text and, on send, appends each token's `text` to the message body — the person can add
  * words, remove a chip or send it as it is. `onSent` gets the id of the posted message.
  * Tokens live in memory for the session (the module that made them keeps its own durable copy).

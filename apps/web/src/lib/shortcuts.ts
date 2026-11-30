@@ -16,7 +16,7 @@ export const SHELL_SHORTCUTS = [
   { id: 'new-message', keys: 'mod+shift+k', label: 'Nowa wiadomość', group: 'Czat' },
   { id: 'prev-unread', keys: 'alt+arrowup', label: 'Poprzedni nieprzeczytany kanał', group: 'Nawigacja' },
   { id: 'next-unread', keys: 'alt+arrowdown', label: 'Następny nieprzeczytany kanał', group: 'Nawigacja' },
-  // ⌘J / Ctrl+J (Chrome's downloads on Windows/Linux, Safari's „jump to selection”) — taken over in the app
+  // ⌘J / Ctrl+J (Chrome's downloads on Windows/Linux, Safari's "jump to selection"): taken over in the app
   { id: 'next-waiting', keys: 'mod+j', label: 'Następna rzecz czekająca na mnie (zgoda, wybór, decyzja) — po kolei, w kółko', group: 'Nawigacja' },
   { id: 'mark-read', keys: 'escape', label: 'Oznacz bieżący kanał jako przeczytany', group: 'Czat' },
   // ⌘B stays free for bold in text fields (and is Firefox's bookmarks sidebar)
@@ -36,13 +36,13 @@ export const OTHER_SHORTCUTS: readonly ShortcutDef[] = [
   { id: 'submit', keys: 'mod+enter', label: 'Wyślij komentarz lub formularz', group: 'Ogólne' },
   { id: 'choice', keys: 'a', label: 'Odpowiedz na kartę wyboru agenta (A–F, gdy karta jest zaznaczona albo ostatnia w rozmowie)', group: 'Czat' },
   { id: 'close', keys: 'escape', label: 'Zamknij okno lub panel', group: 'Ogólne' },
-  // plain „/” (outside text fields) — ⌘⇧A is taken by browsers' tab search
+  // plain "/" (outside text fields): ⌘⇧A is taken by browsers' tab search
   { id: 'ask-agent', keys: '/', label: 'Pulpit: poproś agenta (kursor w polu na górze)', group: 'Ogólne' },
   // PLQ-407: tabs of private conversations (⌘T / ⌘W / ⌘1–9 belong to the browser)
   { id: 'tab-new', keys: 'mod+alt+t', label: 'Nowa rozmowa w wiadomości prywatnej (karta)', group: 'Czat' },
   { id: 'tab-close', keys: 'mod+alt+w', label: 'Zamknij kartę rozmowy', group: 'Czat' },
   { id: 'tab-switch', keys: 'mod+alt+1', label: 'Przejdź do karty rozmowy 1–9 (1 = Główna)', group: 'Czat' },
-  // idea U4: the Notice Island at the top of the window (⌥N types „˜” on macOS: matched by the key)
+  // idea U4: the Notice Island at the top of the window (⌥N types "˜" on macOS: matched by the key)
   { id: 'notice-island', keys: 'mod+alt+n', label: 'Powiadomienie na górze okna: rozwiń i odpowiedz (Esc zwija, ←/→ kolejka)', group: 'Ogólne' },
 ];
 

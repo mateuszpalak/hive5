@@ -2,7 +2,7 @@ import { Fragment, useEffect, useRef } from 'react';
 import { cn } from '@/ui';
 import { SLASH_GROUP_LABEL, type SlashCommand } from '../slash';
 
-/** List of „/” commands above the composer (keyboard handled by the composer). */
+/** List of "/" commands above the composer (keyboard handled by the composer). */
 export function SlashMenu({ options, activeIdx, onHover, onChoose }: { options: SlashCommand[]; activeIdx: number; onHover: (i: number) => void; onChoose: (c: SlashCommand) => void }) {
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => {

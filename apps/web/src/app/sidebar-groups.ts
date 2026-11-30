@@ -8,12 +8,12 @@ import { toast } from '@/ui';
 import { useSession } from './session';
 
 /**
- * Idea U8 — channel categories (Czat) and agent groups (Agenci). Pure helpers over the group list
+ * Idea U8: channel categories (Chat) and agent groups (Agents). Pure helpers over the group list
  * plus `useSidebarGroups(scope)`: the person's layout from the server, saved optimistically and kept in
  * sync across devices (`sidebar.layout.changed`).
  */
 
-/** pseudo-group of everything not in a group („Kanały” / „Pozostali agenci”); its collapsed state is stored like any group's */
+/** pseudo-group of everything not in a group ("Channels" / "Other agents"); its collapsed state is stored like any group's */
 export const REST_GROUP = '__rest';
 
 export interface Arranged<T> {

@@ -9,7 +9,7 @@ import { memberLimitState, memberWindows } from './limits';
 
 const when = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' }) : '—');
 
-/** „Limity zespołu” (PLAN §5a): limits people share with me, requests to me and my requests. */
+/** "Team limits" (PLAN §5a): limits people share with me, requests to me and my requests. */
 export function TeamPage() {
   const limits = useTeamLimits();
   const incoming = useHandoffs('incoming');

@@ -9,7 +9,7 @@ import './mascot-mood.css';
 type Size = 'xs' | 'sm' | 'md' | 'lg' | 'xl';
 const sizes: Record<Size, string> = { xs: 'size-5 text-[11px]', sm: 'size-7 text-xs', md: 'size-9 text-sm', lg: 'size-12 text-base', xl: 'size-16 text-xl' };
 const EMOJI: Record<Size, string> = { xs: 'text-[11px]', sm: 'text-[15px]', md: 'text-lg', lg: 'text-2xl', xl: 'text-[2rem]' };
-/** the role emoji riding along with the placeholder bee („prop” badge) */
+/** the role emoji riding along with the placeholder bee ("prop" badge) */
 const PROP: Record<Size, string | null> = { xs: null, sm: null, md: 'size-[18px] text-[11px]', lg: 'size-6 text-[13px]', xl: 'size-7 text-base' };
 /** brand-harmonious tones defined in styles.css (.avatar-tone-N sets --av-bg/--av-fg for light and dark) */
 const TONES = 8;

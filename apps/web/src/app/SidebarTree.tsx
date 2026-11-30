@@ -227,10 +227,10 @@ export interface SidebarTreeGroupProps {
   onCollapsedChange: (collapsed: boolean) => void;
   /** shown next to the name while collapsed (e.g. unread channels in the category) */
   badge?: number;
-  /** screen-reader text of the badge, e.g. „2 nieprzeczytane” */
+  /** screen-reader text of the badge, e.g. "2 unread" */
   badgeLabel?: string;
   menu?: MenuItem[];
-  /** extra header button (e.g. „+” of the rest group) */
+  /** extra header button (e.g. "+" of the rest group) */
   action?: ReactNode;
   renaming?: boolean;
   onRename?: (name: string | null) => void;
@@ -504,7 +504,7 @@ export function SidebarTreeOverlay({ icon, label, heading }: { icon?: ReactNode;
   );
 }
 
-/** „+N więcej” / „Pokaż mniej” as a tree row (so the arrows reach it). */
+/** "+N more" / "Show less" as a tree row (so the arrows reach it). */
 export function SidebarTreeMore({ hidden, expanded, onToggle }: { hidden: number; expanded: boolean; onToggle: () => void }) {
   if (!expanded && hidden <= 0) return null;
   const toggle = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -533,21 +533,21 @@ export function SidebarTreeMore({ hidden, expanded, onToggle }: { hidden: number
 // ---- menus -------------------------------------------------------------------------------------
 
 export interface GroupCopy {
-  /** „Przenieś do kategorii” */
+  /** "Move to category" */
   moveTo: string;
-  /** „Bez kategorii” */
+  /** "No category" */
   none: string;
-  /** „Nowa kategoria” */
+  /** "New category" */
   create: string;
-  /** „Usuń kategorię” */
+  /** "Delete category" */
   remove: string;
-  /** toast after deleting, e.g. „Usunięto kategorię „Projekty”” */
+  /** toast after deleting, e.g. "Category "Projects" deleted" */
   removed: (name: string) => string;
-  /** „Przywróć domyślne kategorie” */
+  /** "Restore default categories" */
   reset: string;
-  /** „Ustaw moje kategorie jako domyślne” */
+  /** "Set my categories as the default" */
   publish: string;
-  /** „Usuń domyślne kategorie organizacji” */
+  /** "Remove the organization's default categories" */
   unpublish: string;
   /** toast after publishing */
   published: string;
@@ -596,7 +596,7 @@ export function itemMoveMenu(opts: {
 
 /**
  * Create / rename / delete / reorder groups and the layout menu (org default), shared by the Czat
- * and Agenci sidebars.
+ * and Agents sidebars.
  */
 export function useGroupActions(sg: SidebarGroupsApi, copy: GroupCopy) {
   const [renaming, setRenaming] = useState<string | null>(null);

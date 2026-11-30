@@ -24,7 +24,7 @@ export function repoOptionLabel(repo: Pick<ProjectRepo, 'name' | 'slug' | 'prima
   return `${repo.name}${repo.name !== repo.slug ? ` (${repo.slug})` : ''}${repo.primary ? ' · główne' : ''}`;
 }
 
-/** A select of the project's repositories; `emptyLabel` is the „none” option (omit it for a required choice). */
+/** A select of the project's repositories; `emptyLabel` is the "none" option (omit it for a required choice). */
 export function RepoSelect({
   repos,
   value,

@@ -3,7 +3,7 @@ import { countOf } from './format';
 
 /**
  * PLAN §15.1 p.13 — readable activity: consecutive reads / searches are folded into one line
- * („Przeczytał 6 plików”), failures are never folded, rows update in place by id.
+ * ("Read 6 files"), failures are never folded, rows update in place by id.
  */
 
 export type ActivityItem =
@@ -11,7 +11,7 @@ export type ActivityItem =
 
 export function groupSummary(kind: 'read' | 'search', rows: readonly AgentActivityRow[]): string {
   if (kind === 'search') return `Szukał ${countOf(rows.length, 'raz', 'razy', 'razy')}`;
-  const files = rows.every((r) => r.object && !r.object.endsWith('/') && !/^(dokument|zadanie|pamięć|zdalni)/.test(r.object));
+  const files = rows.every((r) => r.object && !r.object.endsWith('/') && !/^(dokument|zadanie|pamięć|zdalni|(knowledge document|task|memory|channel document|remote agents)(?=$|[: ]))/.test(r.object));
   return files ? `Przeczytał ${countOf(rows.length, 'plik', 'pliki', 'plików')}` : `Przeczytał ${countOf(rows.length, 'element', 'elementy', 'elementów')}`;
 }
 

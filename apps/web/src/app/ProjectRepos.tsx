@@ -24,9 +24,9 @@ import { useServerCapability } from '@/lib/server-contract';
 type Editing = { mode: 'new' } | { mode: 'edit'; repo: ProjectRepo } | null;
 
 /**
- * PLQ-451 (D36): Ustawienia → Projekty → projekt → „Repozytoria”. A project has 0..N repositories;
+ * PLQ-451 (D36): Settings → Projects → project → "Repositories". A project has 0..N repositories;
  * one is the primary repository (agents work in it until per-task repository choice arrives).
- * Changes are saved right away, apart from the dialog's „Zapisz”.
+ * Changes are saved right away, apart from the dialog's "Save".
  */
 export function ProjectReposSection({ project }: { project: Project }) {
   const { org } = useSession();

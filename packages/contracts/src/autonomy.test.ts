@@ -36,9 +36,11 @@ describe('resolveAutonomy', () => {
   });
   it('labels say where the level comes from', () => {
     expect(autonomyLabel(resolveAutonomy([{ ...setting({ scope: 'project', scopeId: 'p', level: 'auto' }), scopeName: 'Hive5' }], { userId: 'u', place, trusted: true }))).toBe(
-      'Auto · z projektu Hive5',
+      'Auto · from project Hive5',
     );
-    expect(autonomyLabel(resolveAutonomy([{ ...setting({ scope: 'channel', scopeId: 'c', level: 'full' }), scopeName: 'ops' }], { userId: 'u', place, trusted: true }))).toBe('Full · z kanału #ops');
+    expect(autonomyLabel(resolveAutonomy([{ ...setting({ scope: 'channel', scopeId: 'c', level: 'full' }), scopeName: 'ops' }], { userId: 'u', place, trusted: true }))).toBe(
+      'Full · from channel #ops',
+    );
   });
 });
 
@@ -87,7 +89,7 @@ describe('decideToolPermission with a level', () => {
     expect(decideToolPermission(bash('npm test'), [], env)).toEqual({ action: 'ask', reason: 'no_rule' });
   });
   it('extra stops (PLQ-434) beat every level', () => {
-    const noNpm: PermissionStopCheck = (call) => (call.tool === 'Bash' ? 'zablokowane' : null);
-    expect(decideToolPermission(bash('npm test'), [], env, { autonomy: 'full', stops: [noNpm] })).toEqual({ action: 'ask', reason: 'stop', stop: 'zablokowane' });
+    const noNpm: PermissionStopCheck = (call) => (call.tool === 'Bash' ? 'blocked' : null);
+    expect(decideToolPermission(bash('npm test'), [], env, { autonomy: 'full', stops: [noNpm] })).toEqual({ action: 'ask', reason: 'stop', stop: 'blocked' });
   });
 });

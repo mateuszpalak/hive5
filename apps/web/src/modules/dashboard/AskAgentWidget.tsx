@@ -18,10 +18,10 @@ const STATUS_TEXT: Record<AskProgress['status'], string> = {
 };
 
 /**
- * „Poproś agenta”: one calm composer on top of the dashboard. Sending opens the agent's DM in a new
+ * "Ask an agent": one calm composer on top of the dashboard. Sending opens the agent's DM in a new
  * conversation tab (titled by the server from the request's first line) and posts the request there as
- * me, so the run goes on my Claude limit. Then it either goes to that tab or — „Zostań na Pulpicie” —
- * follows the run here. The project is the app's context from the top bar (none = „Wszystkie projekty”);
+ * me, so the run goes on my Claude limit. Then it either goes to that tab or ("Stay on the Dashboard")
+ * follows the run here. The project is the app's context from the top bar (none = "All projects");
  * the composer has no project picker of its own.
  */
 export function AskAgentWidget({ settings, onSave, inputRef }: { settings: DashboardSettings; onSave: (patch: Partial<DashboardSettings>) => void; inputRef?: Ref<HTMLTextAreaElement> }) {
@@ -156,7 +156,7 @@ export function AskAgentWidget({ settings, onSave, inputRef }: { settings: Dashb
               <Kbd>/</Kbd> aby zacząć · na Twoim limicie
               {project && <span className="max-w-48 truncate">· w projekcie {project.name}</span>}
             </span>
-            {/* the switch and „Wyślij” stay together on the right when the row wraps on a phone */}
+            {/* the switch and "Send" stay together on the right when the row wraps on a phone */}
             <span className="ml-auto inline-flex items-center gap-1.5">
               <label className="inline-flex cursor-pointer items-center gap-2 pl-1 text-xs text-muted">
                 <Switch checked={stay} onChange={(v) => onSave({ askStay: v })} label="Zostań na Pulpicie" />

@@ -8,7 +8,7 @@ import { SnoozeMenu } from './InboxView';
 import { dueLabel, formatCost, formatTokens, turnsLabel } from './inbox-logic';
 import type { DashboardUsageResponse, RemindersWidgetResponse } from './types';
 
-/** „Przypomnienia” (PLAN §15.1 p.2) and „Koszt agentów” (p.8) dashboard widgets. */
+/** "Reminders" (PLAN §15.1 p.2) and "Agent cost" (p.8) dashboard widgets. */
 
 function reminderTitle(r: Reminder): string {
   if (r.target.kind === 'note') return r.note.split('\n')[0] || 'Przypomnienie';

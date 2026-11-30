@@ -14,9 +14,9 @@ import type { DiffMode } from './ResultDiffView';
 /**
  * PLQ-429 — the review of an agent's result on the run page: versions (v1, v2 …), the diff of the
  * chosen version against the base or against the previous version, and the person's decision on
- * the latest version: „Przyjmij tę wersję”, „Popraw” (feedback → the agent's next turn on the
- * caller's limit) and, only after acceptance, „Utwórz commit i PR”. PLQ-431: line comments in the
- * diff become tokens of the „Popraw” composer and go to the agent with its text.
+ * the latest version: "Accept this version", "Revise" (feedback → the agent's next turn on the
+ * caller's limit) and, only after acceptance, "Create commit and PR". PLQ-431: line comments in the
+ * diff become tokens of the "Revise" composer and go to the agent with its text.
  */
 
 export const REVIEW_STATUS_TONE = {
@@ -63,7 +63,7 @@ export function ResultReviewPanel({ review, className }: { review: ResultReview;
   const comments = useDiffComments(scope).data ?? [];
   const drafts = comments.filter((c) => c.state === 'draft' && c.author.id === user.id);
 
-  // a new version arrives (the agent finished a „Popraw” turn): show it
+  // a new version arrives (the agent finished a "Revise" turn): show it
   useEffect(() => setSelected(review.latestVersion), [review.latestVersion]);
 
   const version = review.versions.find((v) => v.version === selected) ?? review.versions.at(-1);

@@ -11,7 +11,7 @@ function useMembers() {
   return useQuery({ queryKey: ['team', 'members', org.id], queryFn: () => api.get<OrgMembersResponse>(`/api/orgs/${org.id}/members`), staleTime: 60_000 });
 }
 
-/** Ustawienia → Limity zespołu: who sees my Claude limits, do I accept requests, auto-accept rules. */
+/** Settings → Team limits: who sees my Claude limits, do I accept requests, auto-accept rules. */
 export function TeamSettingsPanel() {
   const { user } = useSession();
   const settings = useTeamSettings();

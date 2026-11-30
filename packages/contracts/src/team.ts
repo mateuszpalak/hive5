@@ -7,7 +7,7 @@ import type { Id, IsoDate, ProviderLimits } from './domain.ts';
  *  - every member decides who sees their limits (nobody / selected people / the whole org) and
  *    whether they accept handoff requests (optionally auto-accepting from chosen people while
  *    enough of their 5-hour window is free);
- *  - "Zleć wykonanie…" asks another member to execute an agent turn on THEIR Claude account (and
+ *  - "Hand off…" asks another member to execute an agent turn on THEIR Claude account (and
  *    optionally their device): the run keeps `actingUserId` = requester and gets
  *    `executorUserId` = executor.
  */
@@ -43,7 +43,7 @@ export const DEFAULT_TEAM_SETTINGS: TeamSettings = {
 const runnerTarget = z
   .string()
   .trim()
-  .regex(/^(server|my-device|device:[A-Za-z0-9_-]{1,80})$/, 'runner: server, my-device albo device:<id>');
+  .regex(/^(server|my-device|device:[A-Za-z0-9_-]{1,80})$/, 'runner: server, my-device or device:<id>');
 
 export const teamSettingsBodySchema = z.object({
   visibility: z.enum(['nobody', 'selected', 'org']).optional(),
@@ -62,7 +62,7 @@ export interface TeamMemberDevice {
   online: boolean;
 }
 
-/** One row of „Limity zespołu”. */
+/** One row of "Team limits". */
 export interface TeamMemberLimits {
   userId: Id;
   name: string;
@@ -120,7 +120,7 @@ export interface Handoff {
   agentName: string | null;
   prompt: string;
   source: HandoffSource;
-  /** shown to the executor: what the work roughly is (e.g. "ok. 10 tur, przegląd PR") */
+  /** shown to the executor: what the work roughly is (e.g. "about 10 turns, PR review") */
   estimate: string;
   maxTurns: number | null;
   maxMinutes: number | null;
@@ -177,7 +177,7 @@ export type DecideHandoffBody = z.input<typeof decideHandoffBodySchema>;
 export interface TeamService {
   /** may `viewerId` see `userId`'s limits? */
   canSeeLimits(orgId: Id, viewerId: Id, userId: Id): Promise<boolean>;
-  /** „Limity zespołu” as the viewer sees it */
+  /** "Team limits" as the viewer sees it */
   limits(orgId: Id, viewerId: Id): Promise<TeamLimitsResponse>;
   /** pending handoff requests addressed to the user (dashboard) */
   pendingFor(orgId: Id, userId: Id): Promise<Handoff[]>;

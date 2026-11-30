@@ -9,7 +9,7 @@ import { startSetups } from './agent-setup';
 import type { AgentDetails, AgentFormValues } from './types';
 
 /**
- * The one creation path of the „Nowy agent” dialog (U6), for one agent or a whole team (U7):
+ * The one creation path of the "New agent" dialog (U6), for one agent or a whole team (U7):
  * create the agents, give each a setup checklist, open the first one's DM.
  */
 export function useCreateAgents() {

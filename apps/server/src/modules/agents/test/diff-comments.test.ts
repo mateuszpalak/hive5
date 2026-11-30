@@ -257,6 +257,6 @@ describe('helpers', () => {
 
   it('formats comments for the agent with a fence longer than any backticks in the quote', () => {
     const text = diffCommentsMessage('See:', [{ path: 'a.md', side: 'new', start: 3, end: 3, quote: '```js', body: 'no block', version: null, outdated: false }]);
-    expect(text).toBe(['See:', '', 'Komentarz do linii kodu:', '', '`a.md:3`', '````', '```js', '````', 'no block'].join('\n'));
+    expect(text).toBe(['See:', '', 'Comment on a line of code:', '', '`a.md:3`', '````', '```js', '````', 'no block'].join('\n'));
   });
 });

@@ -33,7 +33,7 @@ function IntegrationMark({ integration }: { integration: IntegrationSummary }) {
   );
 }
 
-/** link to the Marketplace „Aplikacje” category, where integrations are installed */
+/** link to the Marketplace "Apps" category, where integrations are installed */
 function MarketplaceAppsLink({ className }: { className?: string }) {
   return (
     <Link to="/marketplace" search={{ tab: 'app' } as never} className={cn('inline-flex shrink-0 items-center gap-1 text-sm font-medium text-link hover:text-link-hover hover:underline', className)}>
@@ -44,8 +44,8 @@ function MarketplaceAppsLink({ className }: { className?: string }) {
 }
 
 /**
- * Ustawienia → Integracje: apps installed in this org (the server lists only installed ones).
- * Installed apps whose plugin is missing stay listed with a „Niedostępna” state, so their
+ * Settings → Integrations: apps installed in this org (the server lists only installed ones).
+ * Installed apps whose plugin is missing stay listed with an "Unavailable" state, so their
  * settings are not hidden; everything else is installed from the Marketplace.
  */
 export function IntegrationsPanel() {
@@ -420,7 +420,7 @@ function SettingField({
 
 /**
  * PLQ-451 (D36): GitHub maps repositories, not projects. The list comes from each project's
- * „Repozytoria” (Ustawienia → Projekty); webhooks from a repository go to its project.
+ * "Repositories" (Settings → Projects); webhooks from a repository go to its project.
  */
 function GithubReposList() {
   const { projects } = useSession();

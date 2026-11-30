@@ -4,7 +4,7 @@ import type { DashboardData, ProviderLimits } from '@hive/contracts';
 import { Button, Card, CardHeader, EmptyState, LimitMeter } from '@/ui';
 import { relativeTime } from './inbox-logic';
 
-/** „1 osoba udostępnia”, „3 osoby udostępniają”, „5 osób udostępnia” */
+/** Polish plural of "person shares": "1 osoba udostępnia", "3 osoby udostępniają", "5 osób udostępnia" */
 function sharers(n: number): string {
   if (n === 1) return 'osoba udostępnia';
   const d = n % 10;
@@ -13,7 +13,7 @@ function sharers(n: number): string {
 }
 
 /**
- * „Moje limity Claude”: each usage window (5 h session, weekly …) as a bar of what is still left,
+ * "My Claude limits": each usage window (5 h session, weekly …) as a bar of what is still left,
  * coloured by `limitLevel` (> 50 % green, 20–50 % amber, < 20 % red) with text + icon alongside.
  */
 export function LimitsWidget({ limits, team, now }: { limits: ProviderLimits | null; team: DashboardData['teamLimits']; now?: number }) {

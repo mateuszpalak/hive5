@@ -321,10 +321,10 @@ impl Actor {
                     use base64::Engine;
                     let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(data) else { continue };
                     let dir = cwd.join(".hive/attachments").join(turn.to_string());
-                    std::fs::create_dir_all(&dir).map_err(|e| RpcError::internal(format!("Nie można zapisać załącznika: {e}")))?;
+                    std::fs::create_dir_all(&dir).map_err(|e| RpcError::internal(format!("Cannot save the attachment: {e}")))?;
                     let ext = mime.rsplit('/').next().unwrap_or("png");
                     let path = dir.join(format!("obraz-{}.{ext}", out.len()));
-                    std::fs::write(&path, bytes).map_err(|e| RpcError::internal(format!("Nie można zapisać załącznika: {e}")))?;
+                    std::fs::write(&path, bytes).map_err(|e| RpcError::internal(format!("Cannot save the attachment: {e}")))?;
                     out.push(json!({"type": "localImage", "path": path}));
                 }
                 _ => {}
@@ -335,10 +335,10 @@ impl Actor {
 
     async fn on_send(&mut self, text: String, mode: SendMode, attachments: Vec<AttachmentInput>) -> RpcResult<(Option<u32>, bool)> {
         if self.stopping == Stopping::Kill || self.s.lock().info.lifecycle == Lifecycle::Exited {
-            return Err(RpcError::invalid_state(ErrorReason::SessionExited, "Sesja zakończyła działanie"));
+            return Err(RpcError::invalid_state(ErrorReason::SessionExited, "The session has exited"));
         }
         if self.stopping == Stopping::Shutdown {
-            return Err(RpcError::invalid_state(ErrorReason::ShuttingDown, "Hive5 Core kończy działanie"));
+            return Err(RpcError::invalid_state(ErrorReason::ShuttingDown, "Hive5 Core is shutting down"));
         }
         let Some(turn) = self.turn.as_ref().map(|t| t.number) else {
             let n = self.start_turn(text, mode.as_str(), attachments).await?;
@@ -374,7 +374,7 @@ impl Actor {
     fn enqueue(&mut self, q: QueuedSend, front: bool) -> RpcResult<()> {
         let mut st = self.s.lock();
         if st.private.queue.len() >= MAX_QUEUE {
-            return Err(RpcError::limit(ErrorReason::QueueFull, "Kolejka wiadomości jest pełna (maks. 32)"));
+            return Err(RpcError::limit(ErrorReason::QueueFull, "The message queue is full (max. 32)"));
         }
         if front {
             st.private.queue.push_front(q);
@@ -457,13 +457,13 @@ impl Actor {
         t.interrupt_at = Some(Instant::now());
         {
             let mut st = self.s.lock();
-            self.d.cancel_approvals(&self.s, &mut st, "Tura przerwana");
+            self.d.cancel_approvals(&self.s, &mut st, "Turn interrupted");
             self.s.persist_locked(&st);
         }
         match (self.proc.is_some(), self.thread_id.clone(), self.mapper.turn_id.clone()) {
             (true, Some(thread), Some(turn)) => self.request("turn/interrupt", json!({"threadId": thread, "turnId": turn}), Pending::Other).await,
             (true, _, _) => {} // not started yet: the deadline kills the process
-            (false, _, _) => self.finish_turn("cancelled", None, Some("Przerwano".into())),
+            (false, _, _) => self.finish_turn("cancelled", None, Some("Cancelled".into())),
         }
     }
 
@@ -475,14 +475,14 @@ impl Actor {
         self.idle_at = None;
         {
             let mut st = self.s.lock();
-            self.d.cancel_approvals(&self.s, &mut st, "Sesja zakończona");
+            self.d.cancel_approvals(&self.s, &mut st, "Session ended");
             st.private.queue.clear();
             if let Some(a) = st.info.agent.as_mut() {
                 a.queued = 0;
             }
         }
         if self.turn.is_some() {
-            self.finish_turn("cancelled", None, Some("Sesja zakończona".into()));
+            self.finish_turn("cancelled", None, Some("Session ended".into()));
         }
         {
             let mut st = self.s.lock();
@@ -545,7 +545,7 @@ impl Actor {
             Pending::Thread => {
                 let id = result.pointer("/thread/id").and_then(Value::as_str).map(str::to_string);
                 let Some(id) = id else {
-                    self.fail_startup("Codex nie zwrócił identyfikatora wątku".into());
+                    self.fail_startup("Codex returned no thread id".into());
                     return;
                 };
                 self.ready = true;
@@ -621,7 +621,7 @@ impl Actor {
     }
 
     async fn on_error_response(&mut self, kind: Pending, err: &Value) {
-        let message = err.get("message").and_then(Value::as_str).unwrap_or("błąd").to_string();
+        let message = err.get("message").and_then(Value::as_str).unwrap_or("error").to_string();
         if kind == Pending::Thread && self.resuming {
             // the thread is gone (another device, cleaned up): continue in a new one
             tracing::info!(session = %self.s.id, %message, "codex thread/resume failed — starting a new thread");
@@ -630,8 +630,8 @@ impl Actor {
             return;
         }
         match kind {
-            Pending::Initialize | Pending::Thread => self.fail_startup(format!("Codex nie uruchomił wątku: {message}")),
-            Pending::TurnStart => self.finish_turn("failed", None, Some(format!("Codex nie rozpoczął tury: {message}"))),
+            Pending::Initialize | Pending::Thread => self.fail_startup(format!("Codex did not start a thread: {message}")),
+            Pending::TurnStart => self.finish_turn("failed", None, Some(format!("Codex did not start the turn: {message}"))),
             Pending::Other => tracing::debug!(session = %self.s.id, %message, "codex request failed"),
         }
     }
@@ -659,7 +659,7 @@ impl Actor {
         }
         if let Some(end) = mapped.end {
             let interrupted = self.turn.as_ref().is_some_and(|t| t.interrupt_at.is_some());
-            let (status, error) = if interrupted && end.status != "succeeded" { ("cancelled", Some("Przerwano".to_string())) } else { (end.status, end.error) };
+            let (status, error) = if interrupted && end.status != "succeeded" { ("cancelled", Some("Cancelled".to_string())) } else { (end.status, end.error) };
             let result = if status == "succeeded" { self.mapper.result.clone() } else { None };
             self.finish_turn(status, result, error);
         }
@@ -728,8 +728,9 @@ impl Actor {
         };
         let Some((tool, input, accept, decline, tool_use_id)) = ask else {
             // unknown request: an error, so Codex does not wait forever
-            let _ =
-                self.tx.send(Msg::Write(self.gen, json!({"id": id, "error": {"code": -32601, "message": format!("Hive5 nie obsługuje żądania {method}")}})));
+            let _ = self
+                .tx
+                .send(Msg::Write(self.gen, json!({"id": id, "error": {"code": -32601, "message": format!("Hive5 does not support the request {method}")}})));
             return;
         };
         let d = self.d.clone();
@@ -780,7 +781,7 @@ impl Actor {
         let code_s = code.map(|c| c.to_string()).or(signal.clone()).unwrap_or_else(|| "?".into());
         if self.turn.is_some() {
             if interrupted {
-                self.finish_turn("cancelled", None, Some("Przerwano".into()));
+                self.finish_turn("cancelled", None, Some("Cancelled".into()));
             } else {
                 let tail = {
                     let ring = self.stderr.lock().unwrap_or_else(|e| e.into_inner());
@@ -788,7 +789,7 @@ impl Actor {
                     tail_utf8(&bytes, 2000)
                 };
                 let last: Vec<&str> = tail.lines().rev().take(5).collect::<Vec<_>>().into_iter().rev().collect();
-                let mut msg = format!("Proces Codex zakończył się nieoczekiwanie (kod {code_s})");
+                let mut msg = format!("The Codex process exited unexpectedly (code {code_s})");
                 if !last.is_empty() {
                     msg.push_str(": ");
                     msg.push_str(&last.join("\n"));
@@ -797,7 +798,7 @@ impl Actor {
             }
         } else if code.is_some_and(|c| c != 0) || signal.is_some() {
             let mut st = self.s.lock();
-            self.d.set_status(&self.s, &mut st, SessionStatus::Error, Some(format!("Proces Codex zakończył się nieoczekiwanie (kod {code_s})")));
+            self.d.set_status(&self.s, &mut st, SessionStatus::Error, Some(format!("The Codex process exited unexpectedly (code {code_s})")));
             self.s.persist_locked(&st);
         }
     }
@@ -807,7 +808,7 @@ impl Actor {
         let usage = self.mapper.usage.clone();
         let next = {
             let mut st = self.s.lock();
-            self.d.cancel_approvals(&self.s, &mut st, "Tura przerwana");
+            self.d.cancel_approvals(&self.s, &mut st, "Turn interrupted");
             if let Some(a) = st.info.agent.as_mut() {
                 a.turn_in_progress = false;
                 a.last_result = result.clone();
@@ -855,17 +856,13 @@ impl Actor {
     fn spawn(&mut self, emit_lifecycle: bool) -> RpcResult<()> {
         let (spec, env, plan, cwd) = {
             let st = self.s.lock();
-            let spec = st.private.agent_spec.clone().ok_or_else(|| RpcError::internal("brak specyfikacji agenta"))?;
+            let spec = st.private.agent_spec.clone().ok_or_else(|| RpcError::internal("missing agent spec"))?;
             (spec, st.private.env.clone(), st.private.plan.clone(), PathBuf::from(&st.info.cwd))
         };
         isolation::require_dropped_uid(&self.d.caps, &plan, SessionKind::Agent)?;
         let program = self.d.cfg.codex_program();
-        let not_found = || {
-            RpcError::spawn_failed(
-                ErrorReason::CodexNotFound,
-                "Nie znaleziono Codex CLI (codex) — zainstaluj go (npm i -g @openai/codex) i zaloguj się (codex login)",
-            )
-        };
+        let not_found =
+            || RpcError::spawn_failed(ErrorReason::CodexNotFound, "Codex CLI (codex) not found: install it (npm i -g @openai/codex) and sign in (codex login)");
         let resolved = isolation::resolve_program(&program, self.d.daemon_env.get("PATH").map(String::as_str)).ok_or_else(not_found)?;
         let dir = self.d.exchange_dir(&self.s);
         let mut argv = vec![resolved.to_string_lossy().into_owned()];
@@ -890,7 +887,7 @@ impl Actor {
             if e.kind() == std::io::ErrorKind::NotFound {
                 not_found()
             } else {
-                RpcError::spawn_failed(ErrorReason::SpawnError, format!("Nie można uruchomić codex: {e}"))
+                RpcError::spawn_failed(ErrorReason::SpawnError, format!("Cannot start codex: {e}"))
             }
         })?;
         self.gen += 1;

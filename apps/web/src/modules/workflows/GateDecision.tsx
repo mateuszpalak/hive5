@@ -15,7 +15,7 @@ const IS_MAC = detectMac();
 /** Gate decision shortcuts (shown on the card; bare letters never fire while typing). */
 export const GATE_SHORTCUTS = { approve: 'mod+enter', reject: 'r', back: 'escape' } as const;
 
-/** „Co to jest bramka?” — one short explanation, opened on demand where gates first appear. */
+/** "What is a gate?": one short explanation, opened on demand where gates first appear. */
 export function GateHelp({ className }: { className?: string }) {
   return (
     <details className={cn('group text-sm', className)}>

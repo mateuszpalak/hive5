@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { Id, IsoDate, JsonObject } from './domain.ts';
 
 /**
- * A2A — Agent2Agent protocol (v2, PLAN §10 "A2A — kolejna iteracja"). Two directions:
+ * A2A: Agent2Agent protocol (v2, PLAN §10 "A2A, the next iteration"). Two directions:
  *
  *  1. Remote agents: an org registers an external A2A agent by its Agent Card URL. It shows up in
  *     the agents list (provider `a2a`), can be mentioned in chat, used in workflow agent steps and
@@ -66,7 +66,7 @@ export interface RemoteAgent {
 const slugSchema = z
   .string()
   .trim()
-  .regex(/^[a-z0-9][a-z0-9-]{0,62}$/, 'Dozwolone: małe litery, cyfry i myślniki');
+  .regex(/^[a-z0-9][a-z0-9-]{0,62}$/, 'Allowed: lowercase letters, digits and hyphens');
 
 const remoteAgentAuthInputSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('none') }),
@@ -82,7 +82,7 @@ const remoteAgentAuthInputSchema = z.discriminatedUnion('kind', [
 ]);
 
 export const createRemoteAgentBodySchema = z.object({
-  cardUrl: z.string().trim().url('Podaj adres URL karty agenta').max(2000),
+  cardUrl: z.string().trim().url('Enter the URL of the agent card').max(2000),
   name: z.string().trim().min(1).max(80).optional(),
   slug: slugSchema.optional(),
   auth: remoteAgentAuthInputSchema.default({ kind: 'none' }),
@@ -149,7 +149,7 @@ export interface AdvertisedSkill {
 }
 
 /**
- * A Hive5 agent as shown in Ustawienia → Agenci A2A. `published` = an enabled exposure; URLs are
+ * A Hive5 agent as shown in Settings → A2A agents. `published` = an enabled exposure; URLs are
  * always computed so the UI can show them up front.
  */
 export interface ExposedAgentView {

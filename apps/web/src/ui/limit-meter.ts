@@ -6,7 +6,7 @@
  * - `plenty`   > 50 %        green, nothing to plan around
  * - `low`      20 – 50 %     amber, plan bigger jobs around the reset
  * - `critical` < 20 %        red, the window is almost gone
- * - `unknown`  no reading    neutral track, „nieznane” — never shown as 0 % (unknown ≠ zero)
+ * - `unknown`  no reading    neutral track, "unknown": never shown as 0 % (unknown ≠ zero)
  */
 export type LimitLevel = 'plenty' | 'low' | 'critical' | 'unknown';
 
@@ -36,7 +36,7 @@ const MIN = 60_000;
 const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
 
-/** „odnowi się za 3 h 15 min” / „odnowi się za 2 dni 4 h”; empty when the reset time is unknown. */
+/** "resets in 3 h 15 min" / "resets in 2 days 4 h"; empty when the reset time is unknown. */
 export function formatRenewsIn(iso: string | null | undefined, now = Date.now()): string {
   if (!iso) return '';
   const t = Date.parse(iso);
@@ -58,7 +58,7 @@ export function formatRenewsIn(iso: string | null | undefined, now = Date.now())
   return h ? `odnowi się za ${days} ${h} h` : `odnowi się za ${days}`;
 }
 
-/** Absolute reset time: „dziś 17:30”, „pt 09:00”, „04.12 09:00” (more than 6 days away). */
+/** Absolute reset time: "today 17:30", "Fri 09:00", "04.12 09:00" (more than 6 days away). */
 export function formatRenewsAt(iso: string | null | undefined, now = Date.now()): string {
   if (!iso) return '';
   const d = new Date(iso);

@@ -95,16 +95,16 @@ describe('Hive5CoreClient + FakeCore', () => {
     const c = await client(core);
     const col = collector();
     await c.subscribe({ onEvent: col.onEvent });
-    const { session, created } = await c.startSession({ kind: 'agent', cwd: '/work/repo', labels: { 'hive.runId': 'r1' }, agent: { prompt: 'cześć', permissionMode: 'full' } });
+    const { session, created } = await c.startSession({ kind: 'agent', cwd: '/work/repo', labels: { 'hive.runId': 'r1' }, agent: { prompt: 'hello', permissionMode: 'full' } });
     expect(created).toBe(true);
     const done = (await col.until(turnFinished)) as CoreEvent<'agent.turn.finished'>;
-    expect(done.data).toMatchObject({ status: 'succeeded', result: 'Echo: cześć', turn: 1 });
+    expect(done.data).toMatchObject({ status: 'succeeded', result: 'Echo: hello', turn: 1 });
     await col.until(isStatus('done'));
     const seqs = col.events.map((e) => e.seq);
     expect(seqs).toEqual([...seqs].sort((a, b) => a - b));
     expect(new Set(seqs).size).toBe(seqs.length);
     const messages = col.events.filter((e) => e.type === 'agent.event').map((e) => (e.data as CoreEventMap['agent.event']).event);
-    expect(messages).toContainEqual({ type: 'message', text: 'Echo: cześć' });
+    expect(messages).toContainEqual({ type: 'message', text: 'Echo: hello' });
     expect(statusOf(col.events, session.id)).toEqual(['working', 'done']);
     const acked = await c.ack(session.id);
     expect(acked.status).toBe('idle');
@@ -113,28 +113,28 @@ describe('Hive5CoreClient + FakeCore', () => {
     expect((await c.listSessions({ labels: { 'hive.runId': 'other' } })).length).toBe(0);
     const transcript = await c.read({ sessionId: session.id, format: 'transcript' });
     expect(transcript).toMatchObject({ format: 'transcript' });
-    expect(transcript.format === 'transcript' && transcript.text).toContain('Echo: cześć');
+    expect(transcript.format === 'transcript' && transcript.text).toContain('Echo: hello');
   });
 
   it('blocks on ask-first approvals until session.approve', async () => {
     const script: FakeAgentScript = async (t) => {
       const r = await t.requestApproval({ tool: 'Bash', input: { command: 'rm -rf build' }, title: 'Bash: rm -rf build' });
-      return { result: r.decision === 'allow' ? 'usunięto' : `odmowa: ${r.message}` };
+      return { result: r.decision === 'allow' ? 'deleted' : `denied: ${r.message}` };
     };
     const core = fake({ agentScript: script });
     const c = await client(core);
     const col = collector();
     await c.subscribe({ onEvent: col.onEvent });
-    const { session } = await c.startSession({ kind: 'agent', cwd: '/w', agent: { prompt: 'sprzątnij', permissionMode: 'ask_first' } });
+    const { session } = await c.startSession({ kind: 'agent', cwd: '/w', agent: { prompt: 'clean up', permissionMode: 'ask_first' } });
     const req = (await col.until((e) => e.type === 'approval.requested')) as CoreEvent<'approval.requested'>;
     expect(req.data.approval).toMatchObject({ tool: 'Bash', title: 'Bash: rm -rf build', sessionId: session.id });
     const blocked = await c.getSession(session.id);
     expect(blocked.status).toBe('blocked');
     expect(blocked.pendingApprovals).toHaveLength(1);
 
-    await c.approve({ sessionId: session.id, requestId: req.data.approval.requestId, decision: 'deny', message: 'Nie teraz', decidedBy: 'user:ala' });
+    await c.approve({ sessionId: session.id, requestId: req.data.approval.requestId, decision: 'deny', message: 'Not now', decidedBy: 'user:ala' });
     const done = (await col.until(turnFinished)) as CoreEvent<'agent.turn.finished'>;
-    expect(done.data.result).toBe('odmowa: Nie teraz');
+    expect(done.data.result).toBe('denied: Not now');
     await col.until(isStatus('done'));
     expect(statusOf(col.events, session.id)).toEqual(['working', 'blocked', 'working', 'done']);
     const resolved = col.events.find((e) => e.type === 'approval.resolved') as CoreEvent<'approval.resolved'>;
@@ -147,13 +147,13 @@ describe('Hive5CoreClient + FakeCore', () => {
 
   it('steers a running turn, queues follow-ups and interrupts', async () => {
     const script: FakeAgentScript = async (t) => {
-      if (t.input === 'czekaj') {
+      if (t.input === 'wait') {
         const steer = await t.nextSteer();
         return { result: `steer: ${steer}` };
       }
-      if (t.input === 'długo') {
+      if (t.input === 'long') {
         await t.sleep(10_000);
-        return { result: 'nie powinno' };
+        return { result: 'should not happen' };
       }
       return { result: `ok: ${t.input}` };
     };
@@ -161,17 +161,17 @@ describe('Hive5CoreClient + FakeCore', () => {
     const c = await client(core);
     const col = collector();
     await c.subscribe({ onEvent: col.onEvent });
-    const { session } = await c.startSession({ kind: 'agent', cwd: '/w', agent: { prompt: 'czekaj', permissionMode: 'full' } });
+    const { session } = await c.startSession({ kind: 'agent', cwd: '/w', agent: { prompt: 'wait', permissionMode: 'full' } });
     await col.until((e) => e.type === 'agent.turn.started');
-    const queued = await c.send({ sessionId: session.id, text: 'potem', mode: 'queue' });
+    const queued = await c.send({ sessionId: session.id, text: 'later', mode: 'queue' });
     expect(queued.queued).toBe(true);
-    await c.steer(session.id, 'w lewo');
+    await c.steer(session.id, 'go left');
     await col.until((e) => turnFinished(e) && e.data.turn === 2);
     const finished = col.events.filter(turnFinished).map((e) => e.data.result);
-    expect(finished).toEqual(['steer: w lewo', 'ok: potem']);
+    expect(finished).toEqual(['steer: go left', 'ok: later']);
 
-    await c.send({ sessionId: session.id, text: 'długo' });
-    await col.until((e) => e.type === 'agent.turn.started' && (e.data as CoreEventMap['agent.turn.started']).input === 'długo');
+    await c.send({ sessionId: session.id, text: 'long' });
+    await col.until((e) => e.type === 'agent.turn.started' && (e.data as CoreEventMap['agent.turn.started']).input === 'long');
     await c.interrupt(session.id, 'stop');
     const cancelled = (await col.until((e) => turnFinished(e) && e.data.status === 'cancelled')) as CoreEvent<'agent.turn.finished'>;
     expect(cancelled.data.turn).toBe(3);
@@ -186,7 +186,7 @@ describe('Hive5CoreClient + FakeCore', () => {
     const c1 = await connect();
     const col1 = collector();
     const sub = await c1.subscribe({ onEvent: col1.onEvent });
-    const { session } = await c1.startSession({ kind: 'agent', cwd: '/w', agent: { prompt: 'jeden', permissionMode: 'full' } });
+    const { session } = await c1.startSession({ kind: 'agent', cwd: '/w', agent: { prompt: 'one', permissionMode: 'full' } });
     await col1.until(turnFinished);
     const cursor = sub.lastSeq;
     await c1.close();
@@ -238,7 +238,7 @@ describe('Hive5CoreClient + FakeCore', () => {
 
   it('marks turns interrupted by a daemon restart and resumes them with recoveryPrompt', async () => {
     const script: FakeAgentScript = async (t) => {
-      if (t.mode === 'recovery') return { result: 'wznowiono' };
+      if (t.mode === 'recovery') return { result: 'resumed' };
       await t.sleep(10_000);
       return {};
     };
@@ -246,7 +246,7 @@ describe('Hive5CoreClient + FakeCore', () => {
     const c = await client(core, { reconnect: { initialDelayMs: 10 } });
     const col = collector();
     await c.subscribe({ onEvent: col.onEvent });
-    const { session } = await c.startSession({ kind: 'agent', cwd: '/w', agent: { prompt: 'pracuj', permissionMode: 'full', recoveryPrompt: 'Kontynuuj przerwaną pracę.' } });
+    const { session } = await c.startSession({ kind: 'agent', cwd: '/w', agent: { prompt: 'work', permissionMode: 'full', recoveryPrompt: 'Continue the interrupted work.' } });
     await col.until((e) => e.type === 'agent.turn.started');
     const reconnected = new Promise((r) => c.once('reconnect', r));
     await core.restart();

@@ -190,7 +190,7 @@ export interface CatalogAction {
   params: { type?: string; properties?: Record<string, { type?: string; description?: string }>; required?: string[] } | null;
 }
 
-/** remote A2A agent (Ustawienia → Agenci A2A) usable in agent steps */
+/** remote A2A agent (Settings → A2A agents) usable in agent steps */
 export interface CatalogRemoteAgent {
   id: Id;
   slug: string;

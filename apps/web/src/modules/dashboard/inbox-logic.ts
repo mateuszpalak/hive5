@@ -109,13 +109,13 @@ const compact = new Intl.NumberFormat('pl-PL', {
   maximumFractionDigits: 1,
 });
 
-/** Cost with a „≥” when some turns had no cost data (the sum is a lower bound). */
+/** Cost with a "≥" when some turns had no cost data (the sum is a lower bound). */
 export function formatCost(costUsd: number, partial = false): string {
   const s = costUsd > 0 && costUsd < 0.1 ? usdSmall.format(costUsd) : usd.format(costUsd);
   return partial ? `≥ ${s}` : s;
 }
 
-/** Polish plural: 1 tura, 2–4 tury, 5+ tur (12–14 → tur, 22–24 → tury). */
+/** Polish plural of "turn": 1 tura, 2–4 tury, 5+ tur (12–14 → tur, 22–24 → tury). */
 export function pluralPl(n: number, one: string, few: string, many: string): string {
   const abs = Math.abs(n);
   if (abs === 1) return one;
@@ -130,7 +130,7 @@ export function formatTokens(n: number): string {
   return compact.format(n);
 }
 
-/** Relative time in Polish ("przed chwilą", "5 min temu", "3 h temu", "12 lis"). */
+/** Relative time in Polish ("przed chwilą", "5 min temu", "3 h temu", "12 lis"; just now, ago, a date). */
 export function relativeTime(iso: string, now: number = Date.now()): string {
   const d = new Date(iso);
   const mins = Math.round((now - d.getTime()) / 60_000);
@@ -140,7 +140,7 @@ export function relativeTime(iso: string, now: number = Date.now()): string {
   return d.toLocaleDateString('pl-PL', { day: 'numeric', month: 'short' });
 }
 
-/** Future time for reminders ("dziś 15:00", "jutro 9:00", "pon., 1 gru, 9:00"). */
+/** Future time for reminders in Polish ("dziś 15:00", "jutro 9:00", "pon., 1 gru, 9:00"). */
 export function dueLabel(iso: string, now: Date = new Date()): string {
   const d = new Date(iso);
   const time = d.toLocaleTimeString('pl-PL', {

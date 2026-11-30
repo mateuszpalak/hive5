@@ -11,7 +11,7 @@ import './hive-alive.css';
 /** readable warning text on the honey tint (≥ 4.5:1 in both themes) */
 const WARN_TEXT = 'text-[color-mix(in_oklab,var(--color-warning)_80%,var(--color-fg))]';
 
-/** „Agenci pracujący teraz”: the hive comes alive while agents work — a felt bee drifts over the list. */
+/** "Agents working now": the hive comes alive while agents work: a felt bee drifts over the list. */
 export function AgentsWidget({ data }: { data: DashboardData }) {
   const { org } = useSession();
   const items = data.counters.agents?.items ?? [];

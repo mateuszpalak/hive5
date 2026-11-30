@@ -1,5 +1,5 @@
 /**
- * Recently opened places for the ⌘K palette („ostatnie na górze"). Kept per organization in
+ * Recently opened places for the ⌘K palette ("most recent on top"). Kept per organization in
  * localStorage on this device. Entries are keyed by their in-app path (`/chat/<id>`, `/tasks/<id>`).
  *
  * - `recordRecent(org, { to, label, kind })` — the palette opened something (label known)

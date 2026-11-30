@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import type { CatalogItemDetail, CatalogItemView } from '@hive/contracts';
 
-/** PLQ-413 — „Nowy agent”: first step „Z szablonu” / „Od zera”; since U6 the full form behind the dialog. */
+/** PLQ-413: "New agent": first step "From a template" / "From scratch"; since U6 the full form behind the dialog. */
 
 const view = (over: Partial<CatalogItemView> = {}): CatalogItemView => ({
   kind: 'agent',
@@ -106,7 +106,7 @@ vi.mock('@/shell', async () => ({
 
   useSession: () => ({ org: { id: 'o1' }, user: { id: 'u1' }, projects: [], project: null, hasRole: () => admin }),
   coreKeys: { members: (id: string) => ['core', 'members', id] },
-  // PLQ-433: the „Najpierw plan” switch asks the server contract
+  // PLQ-433: the "Plan first" switch asks the server contract
   useServerCapability: () => true,
   api: { get: (url: string) => get(url), post: (...args: unknown[]) => post(...args) },
 }));

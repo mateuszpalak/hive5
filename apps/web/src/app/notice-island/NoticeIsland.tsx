@@ -196,7 +196,7 @@ export function NoticeIsland() {
 
   const onKeyDown = (e: ReactKeyboardEvent<HTMLElement>) => {
     if (e.key === 'Escape') {
-      // Esc belongs to the island here (not the global „mark as read”)
+      // Esc belongs to the island here (not the global "mark as read")
       e.stopPropagation();
       e.nativeEvent.stopImmediatePropagation();
       if (open) collapse(true);

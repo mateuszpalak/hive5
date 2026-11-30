@@ -67,7 +67,7 @@ const SECTION_HINT: Record<string, string> = {
   tokens: 'Dostęp dla Claude Code i własnych skryptów',
 };
 
-/** light / dark / follow the system — only in Wygląd (the overview shows the current choice and links here) */
+/** light / dark / follow the system: only in Appearance (the overview shows the current choice and links here) */
 function ThemePicker() {
   const { updateSettings } = useSession();
   const [theme, setTheme] = useTheme();
@@ -102,7 +102,7 @@ function ThemePicker() {
   );
 }
 
-/** Wygląd: the app theme here, the chat look from the chat module (`appearance` slot) */
+/** Appearance: the app theme here, the chat look from the chat module (`appearance` slot) */
 function AppearancePanel() {
   return (
     <Card>
@@ -513,7 +513,7 @@ function useSettingsTab() {
   return { panels, current, setTab };
 }
 
-/** The Ustawienia section sidebar (PLQ-445): the settings tabs, grouped (Twoje konto, Zespół …). */
+/** The Settings section sidebar (PLQ-445): the settings tabs, grouped (Your account, Team …). */
 export function SettingsSectionNav() {
   const { panels, current } = useSettingsTab();
   return (
@@ -537,7 +537,7 @@ export function SettingsSectionNav() {
 }
 
 /**
- * /settings — core panels + panels contributed by modules (Konta AI, Integracje …). Tab in `?tab=`.
+ * /settings: core panels + panels contributed by modules (AI accounts, Integrations …). Tab in `?tab=`.
  * Desktop: the tabs live in the section sidebar (`SettingsSectionNav`); phones and a hidden sidebar
  * get them as horizontal tabs above the panel.
  */

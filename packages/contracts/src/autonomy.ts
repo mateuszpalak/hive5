@@ -4,7 +4,7 @@ import { workspaceRelativePath, type PermissionEnv, type PermissionToolCall } fr
 
 /**
  * PLQ-430 autonomy levels: how much an agent may decide on its own when a tool call would ask a
- * person (agent permission mode „Pytaj najpierw”).
+ * person (agent permission mode "Ask first").
  *
  * - **Ask** — every call without a rule asks (the default, the behaviour before PLQ-430);
  * - **Auto** — low-risk calls inside the run's workspace are allowed; medium / high risk, deleting,
@@ -16,7 +16,7 @@ import { workspaceRelativePath, type PermissionEnv, type PermissionToolCall } fr
  * value wins. At each scope a person's own value beats the value an admin set for everyone. There
  * is no org-wide Full. Runs the person did not start themselves (webhook, event, untrusted agent
  * chain, someone else's automation) stay on Ask unless an admin set a level for that automation.
- * Everything here is pure; see agents/README.md „Poziomy autonomii” and D32.
+ * Everything here is pure; see agents/README.md "Autonomy levels" and D32.
  */
 
 export type AutonomyLevel = 'ask' | 'auto' | 'full';
@@ -33,27 +33,28 @@ export function autonomyLevelsFor(scope: AutonomyScope): readonly AutonomyLevel[
 }
 
 export const AUTONOMY_LEVEL_LABEL = {
-  ask: { label: 'Ask', title: 'Pytaj o wszystko', description: 'Agent pyta o każdą operację, na którą nie ma reguły „Zawsze pozwalaj”.' },
+  ask: { label: 'Ask', title: 'Ask about everything', description: 'The agent asks about every operation that has no "Always allow" rule.' },
   auto: {
     label: 'Auto',
-    title: 'Sam decyduje o drobnych sprawach',
-    description: 'Operacje niskiego ryzyka w katalogu roboczym przechodzą bez pytania. Usuwanie, sieć, średnie i wysokie ryzyko — pyta.',
+    title: 'Decides small things on its own',
+    description: 'Low-risk operations in the working directory go through without asking. Deletion, network, medium and high risk: it asks.',
   },
   full: {
     label: 'Full',
-    title: 'Pełna autonomia',
-    description: 'Agent nie pyta o nic poza blokadami: wysokie ryzyko, uprawnienia administratora, sekrety z siecią, pliki poza katalogiem roboczym i prośby o decyzję zawsze czekają na człowieka.',
+    title: 'Full autonomy',
+    description:
+      'The agent asks about nothing except the blocks: high risk, administrator privileges, secrets with network access, files outside the working directory and requests for a decision always wait for a person.',
   },
 } as const satisfies Record<AutonomyLevel, { label: string; title: string; description: string }>;
 
-/** „z projektu Hive5”, „z kanału #ops” … (the source of the effective level) */
+/** "from project Hive5", "from channel #ops" … (the source of the effective level) */
 export const AUTONOMY_SCOPE_FROM = {
-  org: 'z organizacji',
-  project: 'z projektu',
-  agent: 'z ustawień agenta',
-  channel: 'z kanału',
-  automation: 'z automatyzacji',
-  run: 'z tego przebiegu',
+  org: 'from the organization',
+  project: 'from project',
+  agent: 'from the settings of agent',
+  channel: 'from channel',
+  automation: 'from automation',
+  run: 'from this run',
 } as const satisfies Record<AutonomyScope, string>;
 
 /** One stored value. `userId` null: an admin's value for everyone at that scope. */
@@ -115,20 +116,20 @@ export function resolveAutonomy(
   return input.trusted ? { level: 'ask', reason: 'default', source: null } : { level: 'ask', reason: 'untrusted', source: null };
 }
 
-/** „Auto · z projektu Hive5” */
+/** "Auto · from project Hive5" */
 export function autonomyLabel(effective: EffectiveAutonomy): string {
   const level = AUTONOMY_LEVEL_LABEL[effective.level].label;
-  if (effective.reason === 'untrusted') return `${level} · przebieg nie uruchomiony przez Ciebie`;
-  if (!effective.source) return `${level} · domyślnie`;
+  if (effective.reason === 'untrusted') return `${level} · run not started by you`;
+  if (!effective.source) return `${level} · default`;
   const from = AUTONOMY_SCOPE_FROM[effective.source.scope];
   const name = effective.source.scopeName;
   if (!name) return `${level} · ${from}`;
   return `${level} · ${from} ${effective.source.scope === 'channel' ? `#${name}` : name}`;
 }
 
-/** reason recorded on every call a level allowed („poziom autonomii Auto”) */
+/** reason recorded on every call a level allowed ("autonomy level Auto") */
 export function autonomyReason(level: Exclude<AutonomyLevel, 'ask'>): string {
-  return `poziom autonomii ${AUTONOMY_LEVEL_LABEL[level].label}`;
+  return `autonomy level ${AUTONOMY_LEVEL_LABEL[level].label}`;
 }
 
 // ---- what Auto allows ---------------------------------------------------------------------------
@@ -202,7 +203,7 @@ export function autonomyAllows(level: AutonomyLevel, call: PermissionToolCall, e
 /** GET /api/agents/autonomy?agentId&projectId&channelId&runId&automationId */
 export interface AutonomyView {
   effective: EffectiveAutonomy;
-  /** „Auto · z projektu Hive5” */
+  /** "Auto · from project Hive5" */
   label: string;
   /** the values that concern the viewer at each scope of this place (own and for everyone) */
   settings: AutonomySetting[];
@@ -219,7 +220,7 @@ export interface AutonomyUpdate {
   forEveryone?: boolean;
 }
 
-/** One row of „Co Hive5 zdecydował za Ciebie”: a tool call allowed without asking. */
+/** One row of "What Hive5 decided for you": a tool call allowed without asking. */
 export interface AutoDecisionEntry {
   approvalId: Id;
   runId: Id;
@@ -228,12 +229,12 @@ export interface AutoDecisionEntry {
   title: string;
   tool: string | null;
   decidedAt: IsoDate;
-  /** `rule`: a „Zawsze pozwalaj” rule · `autonomy`: a level */
+  /** `rule`: an "Always allow" rule · `autonomy`: a level */
   via: 'rule' | 'autonomy';
-  /** „npm test …” or „poziom autonomii Auto” */
+  /** "npm test …" or "autonomy level Auto" */
   reason: string;
   level: Exclude<AutonomyLevel, 'ask'> | null;
-  /** where the level came from („z projektu Hive5”) */
+  /** where the level came from ("from project Hive5") */
   source: string | null;
   ruleId: Id | null;
   projectId: Id | null;

@@ -42,7 +42,7 @@ pub async fn connect(endpoint: &Path) -> io::Result<(BoxRead, BoxWrite)> {
     #[cfg(not(any(unix, windows)))]
     {
         let _ = endpoint;
-        Err(io::Error::new(io::ErrorKind::Unsupported, "brak lokalnego transportu na tej platformie"))
+        Err(io::Error::new(io::ErrorKind::Unsupported, "no local transport on this platform"))
     }
 }
 
@@ -64,7 +64,7 @@ pub mod windows {
                 Err(e) => return Err(e),
             }
         }
-        Err(io::Error::new(io::ErrorKind::TimedOut, "potok Hive5 Core jest zajęty"))
+        Err(io::Error::new(io::ErrorKind::TimedOut, "the Hive5 Core pipe is busy"))
     }
 
     /// Owner-only security descriptor (SDDL: protected DACL, generic-all for OWNER RIGHTS and SYSTEM).

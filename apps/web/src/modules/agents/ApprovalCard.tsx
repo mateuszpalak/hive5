@@ -87,7 +87,7 @@ export function ApprovalCard({
   const [keepLesson, setKeepLesson] = useState(true);
   const reasonId = useId();
   const risk = riskOf(approval);
-  // PLQ-434: a stop rule always waits for a person — press-and-hold, never „Zawsze pozwalaj”
+  // PLQ-434: a stop rule always waits for a person: press-and-hold, never "Always allow"
   const stop = approval.stopRule ?? null;
   const high = risk.level === 'high' || stop !== null;
   const isOwner = Boolean(agent && (agent.ownerId ?? agent.authorId) === user.id);

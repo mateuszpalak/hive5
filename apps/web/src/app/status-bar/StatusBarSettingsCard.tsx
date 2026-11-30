@@ -3,7 +3,7 @@ import { Card, CardHeader, cn, Switch, toast } from '@/ui';
 import { useSession } from '../session';
 import { availableItems, readStatusBar, resolveStatusBar, withItem, withVisible, type StatusBarSettings } from './settings';
 
-/** Ustawienia → Aplikacja → „Pasek stanu”: the bar itself and each of its items. */
+/** Settings → App → "Status bar": the bar itself and each of its items. */
 export function StatusBarSettingsCard() {
   const { settings, updateSettings } = useSession();
   const prefs = readStatusBar(settings);

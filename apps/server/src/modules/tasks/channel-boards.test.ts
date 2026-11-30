@@ -85,7 +85,7 @@ describe('channel default board', () => {
       boards: { id: string; name: string; isDefault: boolean }[];
       channelBoard: ChannelBoard | null;
     };
-    expect(options.boards.map((b) => b.name)).toEqual(['Główna', 'Płatności']);
+    expect(options.boards.map((b) => b.name)).toEqual(['Main', 'Płatności']);
     expect(options.channelBoard).toEqual(expected);
 
     const cleared = await setBoard(ch, null);

@@ -9,10 +9,10 @@ import { formatCost, relativeTime } from './format';
 import { OrgAutonomyCard } from './autonomy';
 
 /**
- * F7 — the pause card („Wstrzymano przy 95% limitu”) and F12 — the chain brake card („Agenci
- * rozmawiają ze sobą od N kroków”). Both wait for a person: a neutral card with the amber
+ * F7: the pause card ("Paused at 95% of the limit") and F12: the chain brake card ("Agents
+ * have been talking to each other for N steps"). Both wait for a person: a neutral card with the amber
  * `waiting` chip (docs/DESIGN.md), shown under the agent's reply in the conversation, on the run
- * page and as decisions on Pulpit. Settings: Ustawienia → Agenci → „Autonomia agentów” (admins).
+ * page and as decisions on the Dashboard. Settings: Settings → Agents → "Agent autonomy" (admins).
  */
 
 export const limitKeys = {
@@ -121,7 +121,7 @@ function useMinute(): number {
   return now;
 }
 
-/** „zostało 4% · odnowi się dziś 17:30 (za 2 h 10 min)” */
+/** "4% left · resets today 17:30 (in 2 h 10 min)" */
 export function pauseLimitLine(pause: Pick<LimitPause, 'usedPercent' | 'resetsAt' | 'windowLabel'>, now = Date.now()): string {
   const left = Math.max(0, 100 - pause.usedPercent);
   const at = formatRenewsAt(pause.resetsAt, now);
@@ -234,7 +234,7 @@ export function LimitPauseCard({ pause, inChat = false, onDecided }: { pause: Li
 
 // ---- F12: the chain brake card ------------------------------------------------------------------------
 
-/** PLQ-436: „Przerwane przez restart” — the run waits for „Kontynuuj” instead of resuming by itself */
+/** PLQ-436: "Interrupted by a restart": the run waits for "Continue" instead of resuming by itself */
 function RestartPause({
   pause,
   inChat,
@@ -291,7 +291,7 @@ function useDecideBrake() {
   });
 }
 
-/** how many steps of the chain are listed before „i N wcześniejszych” */
+/** how many steps of the chain are listed before "and N earlier" */
 const CHAIN_VISIBLE = 6;
 
 export function chainCostLine(brake: Pick<ChainBrake, 'costUsd' | 'percentUsed' | 'allowedPercent' | 'runCount' | 'allowedRuns' | 'payerFiveHourPercent'>): string {
@@ -520,7 +520,7 @@ export function RunLimitPause({ runId, blocked, className }: { runId: Id; blocke
   );
 }
 
-// ---- Ustawienia → Agenci → Autonomia agentów (admins) ---------------------------------------------------
+// ---- Settings → Agents → Agent autonomy (admins) ---------------------------------------------------
 
 function useChainSettings() {
   const { org } = useSession();

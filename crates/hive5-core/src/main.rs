@@ -14,7 +14,7 @@ use hive5_core::process::{exit, run_daemon, DaemonArgs};
 use hive5_core::types::{PROTOCOL_VERSION, VERSION};
 
 #[derive(Parser)]
-#[command(name = "hive5-core", about = "Hive5 Core — sesje agentów Claude Code i terminali", disable_version_flag = true)]
+#[command(name = "hive5-core", about = "Hive5 Core: Claude Code agent and terminal sessions", disable_version_flag = true)]
 struct Cli {
     /// print the version
     #[arg(long = "version", short = 'V')]
@@ -259,7 +259,7 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
     let Some(cmd) = root.cmd else {
-        eprintln!("hive5-core: podaj polecenie (hive5-core --help)");
+        eprintln!("hive5-core: give a command (hive5-core --help)");
         return ExitCode::from(exit::USAGE as u8);
     };
     let code = match cmd {
@@ -292,7 +292,7 @@ fn main() -> ExitCode {
                 let _ = rustls::crypto::ring::default_provider().install_default();
                 match hive5_core::runner::pairing::pair(&paths, &server, &name).await {
                     Ok(id) => {
-                        println!("Urządzenie sparowane{}. Uruchom: hive5-core runner", if id.is_empty() { String::new() } else { format!(" ({id})") });
+                        println!("Device paired{}. Run: hive5-core runner", if id.is_empty() { String::new() } else { format!(" ({id})") });
                         exit::OK
                     }
                     Err(e) => {
@@ -325,7 +325,7 @@ fn hostname() -> String {
     let name = nix::unistd::gethostname().ok().and_then(|h| h.into_string().ok());
     #[cfg(not(unix))]
     let name = std::env::var("COMPUTERNAME").ok().filter(|h| !h.is_empty());
-    name.unwrap_or_else(|| "urządzenie".into())
+    name.unwrap_or_else(|| "device".into())
 }
 
 fn daemon(loc: &Loc, o: DaemonOpts) -> i32 {
@@ -364,7 +364,7 @@ fn runner(
         (None, Some(f)) => match std::fs::read_to_string(&f) {
             Ok(t) => Some(t.trim().to_string()),
             Err(e) => {
-                eprintln!("hive5-core: nie można odczytać {}: {e}", f.display());
+                eprintln!("hive5-core: cannot read {}: {e}", f.display());
                 return exit::USAGE;
             }
         },
@@ -389,20 +389,20 @@ fn runner(
     }
     for p in mappings.projects {
         let Some((id, path)) = p.split_once('=') else {
-            eprintln!("hive5-core: --project oczekuje id=/ścieżka");
+            eprintln!("hive5-core: --project expects id=/path");
             return exit::USAGE;
         };
         cfg.projects.insert(id.to_string(), path.to_string());
     }
     for p in mappings.repos {
         let Some((id, path)) = p.split_once('=') else {
-            eprintln!("hive5-core: --repo oczekuje id=/ścieżka");
+            eprintln!("hive5-core: --repo expects id=/path");
             return exit::USAGE;
         };
         cfg.repos.insert(id.to_string(), path.to_string());
     }
     if cfg.server.is_none() || hive5_core::runner::read_token(&paths).is_none() {
-        eprintln!("hive5-core: brak serwera lub tokenu — użyj --server i --device-token albo hive5-core pair");
+        eprintln!("hive5-core: no server or token: use --server and --device-token, or hive5-core pair");
         return exit::USAGE;
     }
     cfg.enabled = true;
@@ -447,7 +447,7 @@ async fn client_command(paths: Paths, cmd: Cmd) -> i32 {
     let r = match cmd {
         Cmd::Status | Cmd::Server(ServerCmd::Status) => c.call("server.status", json!({})).await.map(|v| print_json(&v)),
         Cmd::Server(ServerCmd::Stop { drain, timeout }) => {
-            c.call("server.stop", json!({"drain": drain, "timeoutSec": timeout})).await.map(|_| println!("Zatrzymywanie hive5-core…"))
+            c.call("server.stop", json!({"drain": drain, "timeoutSec": timeout})).await.map(|_| println!("Stopping hive5-core…"))
         }
         Cmd::Ls { all, json } => c.call("session.list", json!({"includeExited": all})).await.map(|v| {
             if json {
@@ -456,7 +456,7 @@ async fn client_command(paths: Paths, cmd: Cmd) -> i32 {
             }
             let sessions = v["sessions"].as_array().cloned().unwrap_or_default();
             if sessions.is_empty() {
-                println!("Brak sesji.");
+                println!("No sessions.");
             }
             for s in sessions {
                 let name = s["name"].as_str().or_else(|| s["labels"]["hive.runId"].as_str()).unwrap_or("");
@@ -486,9 +486,9 @@ async fn client_command(paths: Paths, cmd: Cmd) -> i32 {
         }
         Cmd::Send { id, mode, text } => c.call("session.send", json!({"sessionId": id, "text": text.join(" "), "mode": mode, "enter": true})).await.map(|v| {
             if v["queued"].as_bool() == Some(true) {
-                println!("W kolejce.");
+                println!("Queued.");
             } else if let Some(t) = v["turn"].as_u64() {
-                println!("Tura {t}.");
+                println!("Turn {t}.");
             }
         }),
         Cmd::Read { id, format, json } => c.call("session.read", json!({"sessionId": id, "format": format, "limit": 5000})).await.map(|v| {
@@ -528,7 +528,7 @@ async fn bridge(paths: &Paths) -> i32 {
     let (mut r, mut w) = match hive5_core::transport::connect(&paths.socket).await {
         Ok(s) => s,
         Err(e) => {
-            eprintln!("hive5-core: Hive5 Core nie odpowiada na {}: {e}", paths.socket.display());
+            eprintln!("hive5-core: Hive5 Core does not respond on {}: {e}", paths.socket.display());
             return exit::UNREACHABLE;
         }
     };
@@ -565,15 +565,15 @@ fn print_agent_event(ev: &Value, streamed: &mut bool) {
                 }
                 "tool_use" => eprintln!("▸ {} {}", e["name"].as_str().unwrap_or(""), hive5_core::util::truncate_chars(&e["input"].to_string(), 200)),
                 "tool_result" if e["isError"].as_bool() == Some(true) => eprintln!("  ✗ {}", hive5_core::util::truncate_chars(&e["output"].to_string(), 200)),
-                "error" => eprintln!("Błąd: {}", e["message"].as_str().unwrap_or("")),
+                "error" => eprintln!("Error: {}", e["message"].as_str().unwrap_or("")),
                 _ => {}
             }
         }
         "approval.requested" => {
             let a = &data["approval"];
-            eprintln!("⏸ Prośba o zgodę [{}]: {}", a["requestId"].as_str().unwrap_or(""), a["title"].as_str().unwrap_or(""));
+            eprintln!("⏸ Approval request [{}]: {}", a["requestId"].as_str().unwrap_or(""), a["title"].as_str().unwrap_or(""));
         }
-        "approval.resolved" => eprintln!("  decyzja: {}", data["decision"].as_str().unwrap_or("")),
+        "approval.resolved" => eprintln!("  decision: {}", data["decision"].as_str().unwrap_or("")),
         _ => {}
     }
 }
@@ -592,7 +592,7 @@ struct RunOpts {
 async fn run_agent(c: &mut Client, o: RunOpts, prompt: String) -> i32 {
     let RunOpts { cwd, mode, model, name, labels, detach, interactive, sandbox } = o;
     if prompt.trim().is_empty() {
-        eprintln!("hive5-core: podaj treść polecenia");
+        eprintln!("hive5-core: give the command text");
         return exit::USAGE;
     }
     let cwd = cwd.or_else(|| std::env::current_dir().ok()).unwrap_or_default();
@@ -626,7 +626,7 @@ async fn run_agent(c: &mut Client, o: RunOpts, prompt: String) -> i32 {
         println!("{sid}");
         return exit::OK;
     }
-    eprintln!("Sesja {sid}");
+    eprintln!("Session {sid}");
     let mut streamed = false;
     loop {
         let n = match c.next_notification().await {
@@ -643,7 +643,7 @@ async fn run_agent(c: &mut Client, o: RunOpts, prompt: String) -> i32 {
         print_agent_event(ev, &mut streamed);
         if interactive && ev["type"] == "approval.requested" {
             let rid = ev["data"]["approval"]["requestId"].as_str().unwrap_or("").to_string();
-            eprint!("Zezwolić? [t/N] ");
+            eprint!("Allow? [y/N] ");
             let answer = tokio::task::spawn_blocking(|| {
                 let mut s = String::new();
                 let _ = std::io::stdin().read_line(&mut s);
@@ -662,7 +662,7 @@ async fn run_agent(c: &mut Client, o: RunOpts, prompt: String) -> i32 {
                 println!();
             }
             if let Some(err) = ev["data"]["error"].as_str() {
-                eprintln!("Tura zakończona ({status}): {err}");
+                eprintln!("Turn finished ({status}): {err}");
             }
             return if status == "succeeded" { exit::OK } else { exit::RUNTIME };
         }
@@ -771,7 +771,7 @@ async fn attach(c: &mut Client, id: &str, control: bool, force: bool) -> i32 {
         // someone else controls the terminal (e.g. the web UI): watch instead of failing the pane
         Err(ClientError::Rpc(e)) if control && !force && e.reason == ErrorReason::NotController => match c.call("session.attach", mode(false)).await {
             Ok(v) => {
-                eprintln!("[podgląd — terminal kontroluje inny klient; hive5-core attach {id} --control --force przejmie go]");
+                eprintln!("[view only: another client controls the terminal; hive5-core attach {id} --control --force takes it over]");
                 (v, false)
             }
             Err(e) => return fail(e),
@@ -825,16 +825,16 @@ async fn attach(c: &mut Client, id: &str, control: bool, force: bool) -> i32 {
         let _ = out.flush();
     } else {
         let name = session_name.as_deref().unwrap_or("");
-        eprintln!("Sesja Hive5 {id}{}", if name.is_empty() { String::new() } else { format!(" · {name}") });
+        eprintln!("Hive5 session {id}{}", if name.is_empty() { String::new() } else { format!(" · {name}") });
         let transcript = c.call("session.read", json!({"sessionId": id, "format": "transcript"})).await.ok();
         if let Some(t) = transcript.as_ref().and_then(|t| t["text"].as_str()).filter(|t| !t.trim().is_empty()) {
             println!("{}", t.trim_end());
         }
         if control {
-            eprintln!("Napisz wiadomość i Enter, aby wysłać ją agentowi · /t zezwól · /n odmów · /stop przerwij turę · Ctrl-D odłącz");
+            eprintln!("Type a message and press Enter to send it to the agent · /y allow · /n deny · /stop interrupt the turn · Ctrl-D detach");
         }
         for (rid, title) in &tracked.approvals {
-            eprintln!("⏸ Prośba o zgodę [{rid}]: {title}");
+            eprintln!("⏸ Approval request [{rid}]: {title}");
         }
     }
     #[cfg(unix)]
@@ -919,7 +919,7 @@ async fn attach(c: &mut Client, id: &str, control: bool, force: bool) -> i32 {
     if let Some(Reporter::Pane(rep)) = &reporter {
         rep.run_blocking(rep.release_args(hive5_core::herdr::next_seq()));
     }
-    eprintln!("\r\n[odłączono]");
+    eprintln!("\r\n[detached]");
     exit::OK
 }
 
@@ -928,19 +928,21 @@ async fn agent_input(c: &mut Client, id: &str, t: &Tracked, line: &str) -> Resul
     let decide = |decision: &str| t.approvals.first().map(|(rid, _)| json!({"sessionId": id, "requestId": rid, "decision": decision, "decidedBy": "herdr"}));
     match line {
         "" => {}
-        "/t" | "/tak" | "/n" | "/nie" => match decide(if line.starts_with("/t") { "allow" } else { "deny" }) {
-            Some(p) => {
-                c.call("session.approve", p).await?;
+        "/y" | "/yes" | "/t" | "/tak" | "/n" | "/no" | "/nie" => {
+            match decide(if line.starts_with("/y") || line.starts_with("/t") { "allow" } else { "deny" }) {
+                Some(p) => {
+                    c.call("session.approve", p).await?;
+                }
+                None => eprintln!("No approval requests."),
             }
-            None => eprintln!("Brak próśb o zgodę."),
-        },
+        }
         "/stop" => {
-            c.call("session.interrupt", json!({"sessionId": id, "reason": "przerwano w terminalu"})).await?;
+            c.call("session.interrupt", json!({"sessionId": id, "reason": "interrupted in the terminal"})).await?;
         }
         text => {
             let r = c.call("session.send", json!({"sessionId": id, "text": text, "mode": "steer"})).await?;
             if r["queued"].as_bool() == Some(true) {
-                eprintln!("W kolejce.");
+                eprintln!("Queued.");
             }
         }
     }
@@ -949,15 +951,15 @@ async fn agent_input(c: &mut Client, id: &str, t: &Tracked, line: &str) -> Resul
 
 /// `hive5-core herdr status` for people
 fn herdr_status_text(h: &Value) -> String {
-    let onoff = |b: &Value| if b.as_bool() == Some(true) { "wł." } else { "wył." };
-    let mut out = format!("Pokaż sesje w herdr: {} · Pokaż sesje z herdr: {}\n", onoff(&h["settings"]["export"]), onoff(&h["settings"]["import"]));
+    let onoff = |b: &Value| if b.as_bool() == Some(true) { "on" } else { "off" };
+    let mut out = format!("Show sessions in herdr: {} · Show sessions from herdr: {}\n", onoff(&h["settings"]["export"]), onoff(&h["settings"]["import"]));
     let probes = h["probes"].as_array().cloned().unwrap_or_default();
     if h["settings"]["export"] != true && h["settings"]["import"] != true {
-        out.push_str("Integracja wyłączona — włącz ją w Ustawienia → Urządzenia (albo: hive5-core herdr set --export on --import on).\n");
+        out.push_str("Integration turned off: turn it on in Settings → Devices (or: hive5-core herdr set --export on --import on).\n");
     } else if probes.is_empty() {
-        out.push_str("herdr: nie znaleziono\n");
+        out.push_str("herdr: not found\n");
         for p in h["searched"].as_array().into_iter().flatten() {
-            out.push_str(&format!("  szukano: {}\n", p.as_str().unwrap_or("")));
+            out.push_str(&format!("  looked in: {}\n", p.as_str().unwrap_or("")));
         }
     }
     for p in probes {
@@ -965,13 +967,13 @@ fn herdr_status_text(h: &Value) -> String {
             Some("core") => format!("herdr core (hc){}", p["version"].as_str().map(|v| format!(" {v}")).unwrap_or_default()),
             _ => "herdr (TUI)".to_string(),
         };
-        let state = if p["ok"] == true { "odpowiada".to_string() } else { format!("nie odpowiada — {}", p["error"].as_str().unwrap_or("?")) };
-        let target = if h["exportTarget"] == p["name"] { " · tu trafiają sesje Hive5" } else { "" };
+        let state = if p["ok"] == true { "responds".to_string() } else { format!("does not respond: {}", p["error"].as_str().unwrap_or("?")) };
+        let target = if h["exportTarget"] == p["name"] { " · Hive5 sessions go here" } else { "" };
         out.push_str(&format!("herdr: {what}, {state}{target}\n  socket: {}\n", p["socket"].as_str().unwrap_or("")));
     }
-    out.push_str(&format!("W herdr: {} · z herdr: {}\n", h["exported"].as_u64().unwrap_or(0), h["imported"].as_u64().unwrap_or(0)));
+    out.push_str(&format!("In herdr: {} · from herdr: {}\n", h["exported"].as_u64().unwrap_or(0), h["imported"].as_u64().unwrap_or(0)));
     if let Some(e) = h["lastError"].as_str() {
-        out.push_str(&format!("Ostatni błąd: {e}\n"));
+        out.push_str(&format!("Last error: {e}\n"));
     }
     out
 }
@@ -996,9 +998,9 @@ async fn herdr_command(c: &mut Client, cmd: HerdrCmd) -> Result<(), ClientError>
             let sessions = v["sessions"].as_array().cloned().unwrap_or_default();
             if sessions.is_empty() {
                 let why = if v["available"] == true {
-                    "Brak sesji agentów w herdr."
+                    "No agent sessions in herdr."
                 } else {
-                    "herdr nie działa albo import jest wyłączony (hive5-core herdr set --import on)."
+                    "herdr is not running or the import is turned off (hive5-core herdr set --import on)."
                 };
                 println!("{why}");
             }

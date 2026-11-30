@@ -4,11 +4,11 @@ import type { Id, IsoDate } from './domain.ts';
 /**
  * F11 — text statuses.
  *
- * People: `User.statusEmoji / statusText / statusExpiresAt` (Ustawienia → profil). A status with an
+ * People: `User.statusEmoji / statusText / statusExpiresAt` (Settings → profile). A status with an
  * expiry disappears by itself: the server masks expired statuses when reading users, clients hide
  * them with `activeStatus` (no sweep needed).
  *
- * Agents: the hive tool `set_status` gives an agent a one-line status („🔍 Przeglądam PR #42”)
+ * Agents: the hive tool `set_status` gives an agent a one-line status ("🔍 Reviewing PR #42")
  * shown next to it everywhere. Without an expiry it lasts only while the run that set it runs —
  * the run's end clears it. With an expiry it stays until then (or until replaced).
  */
@@ -66,7 +66,7 @@ export const statusExpiresAtSchema = z
   .refine((s) => {
     const t = new Date(s).getTime();
     return t > Date.now() - 60_000 && t < Date.now() + MAX_STATUS_EXPIRY_MS;
-  }, 'Wybierz czas w przyszłości (najwyżej rok od dziś)')
+  }, 'Pick a time in the future (at most a year from today)')
   .nullable();
 
 // ---- U5: what other agents already asked a person ------------------------------------------------
@@ -84,7 +84,7 @@ export interface OpenQuestion {
   /** short summary of the answer / decision (null while unanswered) */
   answer: string | null;
   answeredAt: IsoDate | null;
-  /** where it was asked: channel name („#produkt”, „wiadomość prywatna”) — never another DM's content */
+  /** where it was asked: channel name ("#product", "direct message"), never another DM's content */
   where: string | null;
   channelId: Id | null;
   /** asked in a DM or a private channel (null = no conversation, e.g. a manual run's approval) */

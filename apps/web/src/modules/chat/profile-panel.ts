@@ -3,12 +3,12 @@ import type { ProfileTarget } from '@/shell';
 
 /**
  * PLQ-463: the profile the chat's right sidebar shows on top of the conversation's own content.
- * A name, avatar or @mention in chat selects it (`ChatProfileLink`); „Wróć”, Esc inside the panel, a
+ * A name, avatar or @mention in chat selects it (`ChatProfileLink`); "Back", Esc inside the panel, a
  * channel change or closing the sidebar clears it.
  */
 export interface ChatProfileState {
   target: ProfileTarget;
-  /** what opened it: focus goes back there on „Wróć” / Esc */
+  /** what opened it: focus goes back there on "Back" / Esc */
   opener: HTMLElement | null;
 }
 
@@ -41,7 +41,7 @@ export function useChatProfile(): ChatProfileState | null {
   );
 }
 
-/** the full profile page of a person or an agent (Cmd/Ctrl-click, middle click, „Otwórz pełny profil”) */
+/** the full profile page of a person or an agent (Cmd/Ctrl-click, middle click, "Open the full profile") */
 export function profileHref(target: ProfileTarget): string {
   return target.kind === 'agent' ? `/agents/${encodeURIComponent(target.id)}` : `/people/${encodeURIComponent(target.id)}`;
 }

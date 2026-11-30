@@ -82,16 +82,16 @@ describe('readable activity', () => {
         ]}
       />,
     );
-    expect(screen.getByText('Edytował')).toBeTruthy();
+    expect(screen.getByText('Edited')).toBeTruthy();
     expect(screen.getByText('+12')).toBeTruthy();
     expect(screen.getByText('−3')).toBeTruthy();
-    expect(screen.getByText('Uruchomił testy')).toBeTruthy();
+    expect(screen.getByText('Ran tests')).toBeTruthy();
     expect(screen.getByText('2 błędy')).toBeTruthy();
     expect(screen.getByText('Jeden krok zakończył się błędem')).toBeTruthy();
     const group = screen.getByRole('button', { name: /Przeczytał 2 pliki/ });
     expect(group.getAttribute('aria-expanded')).toBe('false');
     fireEvent.click(group);
-    expect(screen.getAllByText('Przeczytał')).toHaveLength(2);
+    expect(screen.getAllByText('Read')).toHaveLength(2);
   });
 });
 

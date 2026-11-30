@@ -18,7 +18,7 @@ export function useMinuteClock(): Date {
   return now;
 }
 
-/** „● Dostępny · 14:05 czasu lokalnego” */
+/** "● Available · 14:05 local time" */
 export function PresenceLine({ userId, timezone, className }: { userId: Id; timezone?: string | null | undefined; className?: string }) {
   const presence: PresenceStatus = usePresence(userId);
   const now = useMinuteClock();
@@ -56,7 +56,7 @@ export function InfoRow({ icon, label, children }: { icon: ReactNode; label: str
   );
 }
 
-/** skill / app slugs as badges, the rest folded into „+3” */
+/** skill / app slugs as badges, the rest folded into "+3" */
 export function SlugBadges({ slugs, max = 6 }: { slugs: string[]; max?: number }) {
   const shown = slugs.slice(0, max);
   const rest = slugs.length - shown.length;
@@ -73,12 +73,12 @@ export function SlugBadges({ slugs, max = 6 }: { slugs: string[]; max?: number }
 export interface ActionOptions {
   /** called before navigating away (close the card) */
   onAction?: () => void;
-  /** the full profile page is already open: no „Otwórz profil” */
+  /** the full profile page is already open: no "Open profile" */
   onProfilePage?: boolean;
   size?: 'sm' | 'md';
   /** buttons share the row evenly (profile card) */
   stretch?: boolean;
-  /** label of the full-profile button (default „Otwórz profil”) */
+  /** label of the full-profile button (default "Open profile") */
   profileLabel?: string;
 }
 

@@ -64,11 +64,11 @@ def run_turn(turn, text):
         decision = (state["waiting"].pop(sid)["result"] or {}).get("decision")
         ok = decision == "accept"
         notify("item/completed", {"threadId": THREAD, "turnId": turn, "item": {**item, "status": "completed" if ok else "declined", "aggregatedOutput": "removed" if ok else None, "exitCode": 0 if ok else None}})
-        message(turn, "Zrobione." if ok else "Nie dostałem zgody.")
+        message(turn, "Done." if ok else "I did not get approval.")
         usage(turn, 100, 10)
         done(turn, "completed")
     elif text.startswith("interrupt"):
-        message(turn, "Pracuję…")
+        message(turn, "Working…")
         state["interrupt"] = turn
     elif text.startswith("crash"):
         sys.stderr.write("panic: fake codex crashed\n")

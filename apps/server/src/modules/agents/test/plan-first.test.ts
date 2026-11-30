@@ -149,7 +149,7 @@ describe('plan-first runs', () => {
 
     // the first turn ran read-only in the provider's plan mode, with the instructions appended
     expect(fakeState().sessions[0]).toMatchObject({ permissionMode: 'read_only', planMode: true });
-    expect(fakeState().prompts[0]).toContain('Tryb „Najpierw plan”');
+    expect(fakeState().prompts[0]).toContain('"Plan first" mode');
     // nothing with side effects ran: Bash was refused without asking anybody, post_message refused itself
     expect(fakeState().tried).toEqual(['bash:false,post:refused']);
     expect(posted).toEqual([]);
@@ -284,7 +284,7 @@ describe('plan-first runs', () => {
     const refused = await api<{ error: { code: string; message: string } }>('POST', '/api/agents', ala.token, { name: 'No plan', provider: 'nope', model: 'sonnet', planFirst: true });
     expect(refused.status).toBe(400);
     expect(refused.body.error).toMatchObject({ code: 'plan_first_unsupported' });
-    expect(refused.body.error.message).toContain('nie ma trybu planowania');
+    expect(refused.body.error.message).toContain('has no planning mode');
     const other = (await api<{ agent: { id: Id } }>('POST', '/api/agents', ala.token, { name: 'No plan', provider: 'nope', model: 'sonnet' })).body.agent;
     expect((await api('PATCH', `/api/agents/${other.id}`, ala.token, { planFirst: true })).status).toBe(400);
     const run = await api<{ error: { code: string } }>('POST', `/api/agents/${other.id}/runs`, ala.token, { prompt: 'x', planFirst: true });

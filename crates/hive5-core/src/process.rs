@@ -108,7 +108,7 @@ impl std::io::Write for LockedFile<'_> {
 /// Entry point of `hive5-core daemon`. Returns the process exit code.
 pub fn run_daemon(args: DaemonArgs) -> i32 {
     if let Err(e) = store::ensure_private_dir(&args.paths.state) {
-        eprintln!("hive5-core: nie można utworzyć katalogu stanu {}: {e}", args.paths.state.display());
+        eprintln!("hive5-core: cannot create the state directory {}: {e}", args.paths.state.display());
         return exit::RUNTIME;
     }
     #[cfg(unix)]
@@ -198,7 +198,7 @@ fn take_over(paths: &Paths, lock: &File) -> TakeOver {
     match running {
         Some((_, version)) if version_ge(&version, VERSION) => TakeOver::AlreadyRunning(socket.display().to_string()),
         Some((mut c, version)) => {
-            eprintln!("hive5-core: zastępuję działającą wersję {version} wersją {VERSION}");
+            eprintln!("hive5-core: replacing the running version {version} with version {VERSION}");
             let _ = rt.block_on(c.call("server.stop", json!({"drain": true, "timeoutSec": 60})));
             for _ in 0..(75 * 5) {
                 if try_lock(lock) {
@@ -206,7 +206,7 @@ fn take_over(paths: &Paths, lock: &File) -> TakeOver {
                 }
                 std::thread::sleep(Duration::from_millis(200));
             }
-            TakeOver::Failed("poprzednia instancja nie zakończyła działania".into())
+            TakeOver::Failed("the previous instance did not exit".into())
         }
         None => {
             // locked but not answering: starting up or hung — wait a little
@@ -216,7 +216,7 @@ fn take_over(paths: &Paths, lock: &File) -> TakeOver {
                 }
                 std::thread::sleep(Duration::from_millis(100));
             }
-            TakeOver::Failed(format!("inna instancja trzyma blokadę {} ale nie odpowiada na {}", paths.lock_file().display(), socket.display()))
+            TakeOver::Failed(format!("another instance holds the lock {} but does not respond on {}", paths.lock_file().display(), socket.display()))
         }
     }
 }
@@ -241,7 +241,7 @@ fn daemonize(paths: &Paths) -> Result<Option<std::os::fd::OwnedFd>, i32> {
                 println!("{}", paths.socket.display());
                 std::process::exit(exit::OK);
             }
-            eprintln!("hive5-core: demon nie wystartował — zobacz {}", paths.logs().join("daemon.log").display());
+            eprintln!("hive5-core: the daemon did not start; see {}", paths.logs().join("daemon.log").display());
             std::process::exit(exit::RUNTIME);
         }
         Ok(ForkResult::Child) => {
@@ -296,7 +296,7 @@ fn spawn_detached(paths: &Paths) -> i32 {
         }
     }
     if let Err(e) = cmd.spawn() {
-        eprintln!("hive5-core: nie można uruchomić demona: {e}");
+        eprintln!("hive5-core: cannot start the daemon: {e}");
         return exit::RUNTIME;
     }
     let rt = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
@@ -317,14 +317,14 @@ fn spawn_detached(paths: &Paths) -> i32 {
         println!("{}", paths.socket.display());
         exit::OK
     } else {
-        eprintln!("hive5-core: demon nie wystartował — zobacz {}", paths.logs().join("daemon.log").display());
+        eprintln!("hive5-core: the daemon did not start; see {}", paths.logs().join("daemon.log").display());
         exit::RUNTIME
     }
 }
 
 #[cfg(not(any(unix, windows)))]
 fn spawn_detached(_paths: &Paths) -> i32 {
-    eprintln!("hive5-core: uruchom z --foreground na tej platformie");
+    eprintln!("hive5-core: run with --foreground on this platform");
     exit::USAGE
 }
 
@@ -343,7 +343,7 @@ async fn serve_daemon(args: DaemonArgs, cfg: Config, ready: Option<Ready>) -> i3
         Ok(l) => l,
         Err(e) => {
             tracing::error!(error = %e, socket = %args.paths.socket.display(), "cannot bind socket");
-            eprintln!("hive5-core: nie można utworzyć gniazda {}: {e}", args.paths.socket.display());
+            eprintln!("hive5-core: cannot create the socket {}: {e}", args.paths.socket.display());
             return exit::RUNTIME;
         }
     };

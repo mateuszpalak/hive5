@@ -4,7 +4,7 @@
 //!
 //! - On start the app reuses a running daemon (socket answers `server.hello` with a version ≥
 //!   the bundled one) or spawns `hive5-core daemon --runner` (it daemonizes and keeps running after
-//!   the app quits unless "Działaj w tle po zamknięciu aplikacji" is off → `server.stop {drain}`).
+//!   the app quits unless "Keep running in the background after closing the app" is off → `server.stop {drain}`).
 //! - One JSON-RPC connection (NDJSON over the unix socket / named pipe) with a subscription to
 //!   all events; events reach the web UI as `core://event`, terminal bytes as
 //!   `core://terminal-output`, connection changes as `core://state`.
@@ -38,7 +38,7 @@ const CLIENT_NAME: &str = "hive-desktop";
 const TOKEN_KEY: &str = "runner.deviceToken";
 const SETTINGS_FILE: &str = "core-settings.json";
 const MAX_LINE: usize = 8 * 1024 * 1024;
-const CONNECTION_LOST: &str = "Połączenie z Hive5 Core zostało zerwane";
+const CONNECTION_LOST: &str = "The connection to Hive5 Core was lost";
 
 /// Bounds on what the webview may pass through to the daemon.
 const MAX_ID_LEN: usize = 128;
@@ -249,7 +249,7 @@ pub fn load_settings(app: &AppHandle) -> CoreSettings {
 }
 
 pub fn save_settings(app: &AppHandle, s: &CoreSettings) -> CommandResult<()> {
-    let path = settings_path(app).ok_or_else(|| CommandError::io("brak katalogu konfiguracji aplikacji"))?;
+    let path = settings_path(app).ok_or_else(|| CommandError::io("no app config directory"))?;
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
@@ -296,7 +296,7 @@ impl Conn {
             Ok(Err(_)) => Err(CommandError::core_unavailable(CONNECTION_LOST)),
             Err(_) => {
                 self.pending.lock().await.remove(&id);
-                Err(CommandError::timeout(format!("{name}: przekroczono czas oczekiwania")))
+                Err(CommandError::timeout(format!("{name}: timed out")))
             }
         }
     }
@@ -388,7 +388,7 @@ async fn connect(app: &AppHandle, socket: &Path) -> Result<Conn, String> {
         .await
         .map_err(|e| e.message().to_string())?;
     if hello.get("protocol").and_then(Value::as_u64) != Some(PROTOCOL) {
-        return Err("Niezgodna wersja protokołu Hive5 Core".into());
+        return Err("Incompatible Hive5 Core protocol version".into());
     }
     let conn = Conn { hello, ..conn };
     // live events for the UI (devices panel, local sessions, approvals)
@@ -417,7 +417,7 @@ fn forward_notification(app: &AppHandle, msg: &Value) {
 /// Decode a daemon reply into the type the UI expects; a mismatch is a protocol error, not a
 /// silently half-filled object.
 fn decode<T: DeserializeOwned>(method: Method, value: Value) -> CommandResult<T> {
-    serde_json::from_value(value).map_err(|e| CommandError::protocol(format!("Nieoczekiwana odpowiedź Hive5 Core na {}: {e}", method.as_str())))
+    serde_json::from_value(value).map_err(|e| CommandError::protocol(format!("Unexpected Hive5 Core response to {}: {e}", method.as_str())))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -477,7 +477,7 @@ impl CoreManager {
                     _ => return Ok(conn),
                 }
             }
-            let bin = bundled.clone().ok_or("Brak programu hive5-core w aplikacji — zainstaluj aktualną wersję Hive5")?;
+            let bin = bundled.clone().ok_or("The app has no hive5-core program: install the current version of Hive5")?;
             spawn_daemon(&bin)?;
             let mut last = String::new();
             for _ in 0..50 {
@@ -487,7 +487,7 @@ impl CoreManager {
                     Err(e) => last = e,
                 }
             }
-            Err(format!("Hive5 Core nie uruchomił się ({last})"))
+            Err(format!("Hive5 Core did not start ({last})"))
         }
         .await;
         match result {
@@ -548,7 +548,7 @@ fn spawn_daemon(bin: &Path) -> Result<(), String> {
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         cmd.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW);
     }
-    let mut child = cmd.spawn().map_err(|e| format!("Nie udało się uruchomić hive5-core: {e}"))?;
+    let mut child = cmd.spawn().map_err(|e| format!("Could not start hive5-core: {e}"))?;
     // unix: the parent exits right after daemonizing — reap it
     std::thread::spawn(move || {
         let _ = child.wait();
@@ -561,7 +561,7 @@ fn spawn_daemon(bin: &Path) -> Result<(), String> {
 // ---------------------------------------------------------------------------------------------
 
 pub fn parse_claude_status(raw: &str) -> Result<LocalClaudeStatus, String> {
-    let v: Value = serde_json::from_str(raw.trim()).map_err(|e| format!("Nieoczekiwana odpowiedź claude auth status: {e}"))?;
+    let v: Value = serde_json::from_str(raw.trim()).map_err(|e| format!("Unexpected response of claude auth status: {e}"))?;
     let s = |k: &str| v.get(k).and_then(Value::as_str).filter(|s| !s.is_empty()).map(String::from);
     Ok(LocalClaudeStatus {
         installed: true,
@@ -577,7 +577,7 @@ pub fn parse_claude_status(raw: &str) -> Result<LocalClaudeStatus, String> {
 pub async fn claude_status() -> LocalClaudeStatus {
     let Some(bin) = claude_path() else {
         return LocalClaudeStatus {
-            error: Some("Nie znaleziono Claude Code CLI (claude) — zainstaluj go: npm install -g @anthropic-ai/claude-code".into()),
+            error: Some("Claude Code CLI (claude) not found: install it with npm install -g @anthropic-ai/claude-code".into()),
             ..Default::default()
         };
     };
@@ -600,7 +600,9 @@ pub async fn claude_status() -> LocalClaudeStatus {
             Err(e) => LocalClaudeStatus { installed: true, path, version, error: Some(e), ..Default::default() },
         },
         Ok(Err(e)) => LocalClaudeStatus { installed: true, path, version, error: Some(e.to_string()), ..Default::default() },
-        Err(_) => LocalClaudeStatus { installed: true, path, version, error: Some("claude auth status nie odpowiedział w 20 s".into()), ..Default::default() },
+        Err(_) => {
+            LocalClaudeStatus { installed: true, path, version, error: Some("claude auth status did not answer within 20 s".into()), ..Default::default() }
+        }
     }
 }
 
@@ -611,7 +613,7 @@ pub async fn claude_status() -> LocalClaudeStatus {
 /// A session / attachment id from the webview: non-empty, short, no control characters.
 fn checked_id<'a>(what: &str, id: &'a str) -> CommandResult<&'a str> {
     if id.is_empty() || id.len() > MAX_ID_LEN || id.chars().any(char::is_control) {
-        return Err(CommandError::invalid(format!("Niepoprawny identyfikator ({what})")));
+        return Err(CommandError::invalid(format!("Invalid id ({what})")));
     }
     Ok(id)
 }
@@ -665,26 +667,26 @@ pub async fn list_sessions(app: &AppHandle, mgr: &CoreManager, include_exited: b
 
 /// Transcript (markdown) of an agent session, or the screen text of a terminal.
 pub async fn read_transcript(app: &AppHandle, mgr: &CoreManager, session_id: &str) -> CommandResult<String> {
-    let params = json!({"sessionId": checked_id("sesja", session_id)?, "format": "transcript"});
+    let params = json!({"sessionId": checked_id("session", session_id)?, "format": "transcript"});
     let reply: TextReply = decode(Method::SessionRead, mgr.call(app, Method::SessionRead, params).await?)?;
     Ok(reply.text)
 }
 
 pub async fn attach(app: &AppHandle, mgr: &CoreManager, session_id: &str, mode: AttachMode, force: bool) -> CommandResult<CoreAttachment> {
-    let params = json!({"sessionId": checked_id("sesja", session_id)?, "mode": mode, "force": force});
+    let params = json!({"sessionId": checked_id("session", session_id)?, "mode": mode, "force": force});
     decode(Method::SessionAttach, mgr.call(app, Method::SessionAttach, params).await?)
 }
 
 pub async fn detach(app: &AppHandle, mgr: &CoreManager, attachment_id: &str) -> CommandResult<()> {
-    mgr.call(app, Method::SessionDetach, json!({"attachmentId": checked_id("podłączenie", attachment_id)?})).await?;
+    mgr.call(app, Method::SessionDetach, json!({"attachmentId": checked_id("attachment", attachment_id)?})).await?;
     Ok(())
 }
 
 /// A person's answer to a tool approval of a local session (`decidedBy: desktop`).
 pub async fn approve(app: &AppHandle, mgr: &CoreManager, session_id: &str, request_id: &str, decision: ApprovalDecision) -> CommandResult<LocalCoreSession> {
     let params = json!({
-        "sessionId": checked_id("sesja", session_id)?,
-        "requestId": checked_id("prośba o zgodę", request_id)?,
+        "sessionId": checked_id("session", session_id)?,
+        "requestId": checked_id("approval request", request_id)?,
         "decision": decision,
         "decidedBy": "desktop",
     });
@@ -695,14 +697,14 @@ pub async fn approve(app: &AppHandle, mgr: &CoreManager, session_id: &str, reque
 /// Keystrokes for a terminal this app controls (the daemon checks the controller).
 pub async fn terminal_input(app: &AppHandle, mgr: &CoreManager, session_id: &str, data: &str) -> CommandResult<()> {
     if data.len() > MAX_TERMINAL_INPUT {
-        return Err(CommandError::invalid("Za dużo znaków naraz"));
+        return Err(CommandError::invalid("Too many characters at once"));
     }
-    mgr.call(app, Method::TerminalInput, json!({"sessionId": checked_id("sesja", session_id)?, "data": data})).await?;
+    mgr.call(app, Method::TerminalInput, json!({"sessionId": checked_id("session", session_id)?, "data": data})).await?;
     Ok(())
 }
 
 pub async fn terminal_resize(app: &AppHandle, mgr: &CoreManager, session_id: &str, cols: u16, rows: u16) -> CommandResult<()> {
-    let params = json!({"sessionId": checked_id("sesja", session_id)?, "cols": cols.clamp(20, 400), "rows": rows.clamp(5, 200)});
+    let params = json!({"sessionId": checked_id("session", session_id)?, "cols": cols.clamp(20, 400), "rows": rows.clamp(5, 200)});
     mgr.call(app, Method::TerminalResize, params).await?;
     Ok(())
 }
@@ -714,20 +716,20 @@ pub async fn terminal_resize(app: &AppHandle, mgr: &CoreManager, session_id: &st
 pub fn validate_repo_path(path: &str) -> CommandResult<()> {
     let p = Path::new(path);
     if !p.is_absolute() {
-        return Err(CommandError::invalid(format!("Ścieżka {path} nie jest bezwzględna")));
+        return Err(CommandError::invalid(format!("The path {path} is not absolute")));
     }
     if !p.is_dir() {
-        return Err(CommandError::invalid(format!("Katalog {path} nie istnieje")));
+        return Err(CommandError::invalid(format!("The directory {path} does not exist")));
     }
     if !p.join(".git").exists() {
-        return Err(CommandError::invalid(format!("{path} nie jest repozytorium git (brak .git)")));
+        return Err(CommandError::invalid(format!("{path} is not a git repository (no .git)")));
     }
     Ok(())
 }
 
 pub async fn configure_runner(app: &AppHandle, mgr: &CoreManager, input: RunnerConfigureInput) -> CommandResult<CoreRunnerInfo> {
     if !(input.server.starts_with("https://") || input.server.starts_with("http://")) {
-        return Err(CommandError::invalid("Niepoprawny adres serwera"));
+        return Err(CommandError::invalid("Invalid server address"));
     }
     for path in input.projects.iter().chain(input.repos.iter()).flat_map(|m| m.values().flatten()) {
         validate_repo_path(path)?;
@@ -735,12 +737,12 @@ pub async fn configure_runner(app: &AppHandle, mgr: &CoreManager, input: RunnerC
     let token = match input.device_token.filter(|t| !t.is_empty()) {
         Some(t) => {
             if !t.starts_with("hive_dev_") {
-                return Err(CommandError::invalid("Niepoprawny token urządzenia"));
+                return Err(CommandError::invalid("Invalid device token"));
             }
             store_token(&t)?;
             t
         }
-        None => load_token()?.ok_or_else(|| CommandError::invalid("To urządzenie nie jest sparowane — sparuj je w Ustawienia → Urządzenia"))?,
+        None => load_token()?.ok_or_else(|| CommandError::invalid("This device is not paired: pair it in Settings → Devices"))?,
     };
     let enable = input.enable.unwrap_or(true);
     let mut params = json!({"server": input.server, "deviceToken": token, "enable": enable});
@@ -792,11 +794,11 @@ pub async fn disable_runner(app: &AppHandle, mgr: &CoreManager, forget: bool) ->
 }
 
 fn store_token(token: &str) -> CommandResult<()> {
-    crate::secure::set(TOKEN_KEY, token).map_err(|e| CommandError::io(format!("Nie udało się zapisać tokenu urządzenia w pęku kluczy: {}", e.message())))
+    crate::secure::set(TOKEN_KEY, token).map_err(|e| CommandError::io(format!("Could not save the device token in the keychain: {}", e.message())))
 }
 
 fn load_token() -> CommandResult<Option<String>> {
-    crate::secure::get(TOKEN_KEY).map_err(|e| CommandError::io(format!("Nie udało się odczytać tokenu urządzenia z pęku kluczy: {}", e.message())))
+    crate::secure::get(TOKEN_KEY).map_err(|e| CommandError::io(format!("Could not read the device token from the keychain: {}", e.message())))
 }
 
 fn delete_token() -> CommandResult<()> {
@@ -914,10 +916,10 @@ mod tests {
 
     #[test]
     fn checks_ids_from_the_webview() {
-        assert!(checked_id("sesja", "s_01HXYZ").is_ok());
-        assert!(checked_id("sesja", "").is_err());
-        assert!(checked_id("sesja", &"x".repeat(MAX_ID_LEN + 1)).is_err());
-        assert!(checked_id("sesja", "a\nb").is_err());
+        assert!(checked_id("session", "s_01HXYZ").is_ok());
+        assert!(checked_id("session", "").is_err());
+        assert!(checked_id("session", &"x".repeat(MAX_ID_LEN + 1)).is_err());
+        assert!(checked_id("session", "a\nb").is_err());
     }
 
     #[test]

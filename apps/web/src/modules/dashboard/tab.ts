@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
 /**
- * Pulpit's view (Przegląd / Skrzynka), shared by the page and its section sidebar (PLQ-445).
+ * The Dashboard's view (Overview / Inbox), shared by the page and its section sidebar (PLQ-445).
  * Remembered in this browser; `?tab=inbox|overview` (links from reminders / notifications) wins.
  */
 export type DashboardTab = 'overview' | 'inbox';

@@ -288,7 +288,7 @@ function ApprovalForm({ config, set, catalog, nodeIds, locked }: FormProps) {
 
 /**
  * v3 (PLAN §15.1 p.12): workflow-level rules of the gate. Org and project defaults (Ustawienia →
- * Reguły bramek) add to these; the gate passes only when the whole rules card is green.
+ * Gate rules) add to these; the gate passes only when the whole rules card is green.
  */
 function GateRulesSection({ config, set, catalog }: Pick<FormProps, 'config' | 'set' | 'catalog'>) {
   const list = (key: string) =>

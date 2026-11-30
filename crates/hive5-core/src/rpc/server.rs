@@ -160,7 +160,7 @@ where
             Ok(Some(l)) => l,
             Ok(None) => break,
             Err(FrameError::TooLong(_)) => {
-                conn.respond_error(&Value::Null, &RpcError::invalid_request(ErrorReason::LineTooLong, "Wiadomość jest za długa (maks. 8 MiB)"));
+                conn.respond_error(&Value::Null, &RpcError::invalid_request(ErrorReason::LineTooLong, "The message is too long (max. 8 MiB)"));
                 break;
             }
             Err(FrameError::Io(_)) => break,

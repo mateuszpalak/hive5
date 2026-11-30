@@ -43,8 +43,8 @@ describe('private feedback on agent replies', () => {
     expect(screen.getByText('Widzisz to tylko Ty')).toBeTruthy();
     const send = screen.getByRole('button', { name: 'Wyślij' }) as HTMLButtonElement;
     expect(send.disabled).toBe(true);
-    fireEvent.click(screen.getByRole('button', { name: 'Za długo' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Zły ton' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Too long' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Wrong tone' }));
     fireEvent.change(screen.getByLabelText('Twoja uwaga dla agenta'), { target: { value: '  Skracaj  ' } });
     fireEvent.click(send);
     await waitFor(() => expect(put).toHaveBeenCalledWith('/api/agents/feedback', { messageId: 'msg-1', rating: 'down', reasons: ['too_long', 'tone'], comment: 'Skracaj' }));

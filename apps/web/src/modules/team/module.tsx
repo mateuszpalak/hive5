@@ -15,11 +15,11 @@ function TeamRealtime() {
   return null;
 }
 
-/** Team (PLAN §5a): „Limity zespołu”, handoff requests, sharing settings. */
+/** Team (PLAN §5a): "Team limits", handoff requests, sharing settings. */
 export default defineWebModule({
   id: 'team',
   routes: (parent) => [createRoute({ getParentRoute: () => parent, path: '/team', component: lazyRouteComponent(() => import('./TeamPage'), 'TeamPage') })],
-  // „Limity zespołu” has no rail item: it lives under Pulpit (whose limits widget links to it)
+  // "Team limits" has no rail item: it lives under the Dashboard (whose limits widget links to it)
   sectionRoutes: [{ path: '/team', nav: '/dashboard' }],
   sidebarSections: [{ id: 'team.link', nav: '/dashboard', order: 20, component: TeamSidebarLink }],
   settingsPanels: [{ id: 'team', label: 'Limity zespołu', icon: Users, order: 12, component: TeamSettingsPanel }],

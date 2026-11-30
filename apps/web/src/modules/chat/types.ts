@@ -64,7 +64,7 @@ export type ChatMessage = Message & { lastReplyAt?: IsoDate | null; pending?: bo
 
 /** PLQ-407: GET /channels/:id/conversations */
 export interface ConversationList {
-  /** the main tab („Główna”): messages without a conversation */
+  /** the main tab ("Main"): messages without a conversation */
   main: { unread: number; mentions: number; lastMessageAt: IsoDate | null; lastReadAt: IsoDate | null };
   /** every tab, also closed (hidden) and archived ones, oldest first */
   conversations: ChatConversationSummary[];

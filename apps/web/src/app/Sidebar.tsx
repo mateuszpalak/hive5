@@ -112,7 +112,7 @@ export function SearchButton({ variant }: { variant: 'bar' | 'panel' }) {
 
 // ---- section content -------------------------------------------------------------------------------
 
-/** true while the element scrolls and its end is out of view — drives the „more below” fade */
+/** true while the element scrolls and its end is out of view; drives the "more below" fade */
 function useMoreBelow<T extends HTMLElement>() {
   const ref = useRef<T>(null);
   const [more, setMore] = useState(false);

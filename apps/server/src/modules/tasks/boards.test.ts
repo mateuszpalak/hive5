@@ -126,7 +126,7 @@ describe('boards API', () => {
   it('creates the default board for a new project and keeps old clients on it', async () => {
     const v = await view();
     expect(v.boards).toHaveLength(1);
-    expect(v.board).toMatchObject({ name: 'Główna', slug: 'glowna', isDefault: true });
+    expect(v.board).toMatchObject({ name: 'Main', slug: 'glowna', isDefault: true });
     expect(v.columns.map((c) => c.key)).toEqual(['backlog', 'todo', 'in_progress', 'in_review', 'done']);
     expect(v.columns.every((c) => c.boardId === v.board!.id)).toBe(true);
     const task = await create({ title: 'Bez tablicy' });
@@ -167,7 +167,7 @@ describe('boards API', () => {
 
     const order = await api('PUT', `/projects/${projectId}/boards/order`, { boardIds: [pay.id, bugs.id, main.id] });
     expect(order.statusCode, order.body).toBe(200);
-    expect((order.json() as { boards: TaskBoard[] }).boards.map((x) => x.name)).toEqual(['Zespół Płatności', 'Bugi', 'Główna']);
+    expect((order.json() as { boards: TaskBoard[] }).boards.map((x) => x.name)).toEqual(['Zespół Płatności', 'Bugi', 'Main']);
     expect((await api('PUT', `/projects/${projectId}/boards/order`, { boardIds: [pay.id] })).statusCode).toBe(400);
 
     const renamed = await api('PATCH', `/projects/${projectId}/boards/${bugs.id}`, { name: 'Błędy', isDefault: true });
@@ -207,7 +207,7 @@ describe('boards API', () => {
     expect(detail.key).toBe(keyBefore);
     expect(detail.columns.map((c) => c.key)).toEqual(['todo', 'qa', 'done']);
     expect(detail.boards).toHaveLength(3);
-    expect(detail.activity.find((a) => a.kind === 'board_changed')!.data).toMatchObject({ from: main.id, to: pay.id, fromName: 'Główna', toName: 'Zespół Płatności' });
+    expect(detail.activity.find((a) => a.kind === 'board_changed')!.data).toMatchObject({ from: main.id, to: pay.id, fromName: 'Main', toName: 'Zespół Płatności' });
     // explicit status on the target board
     const back = await api('PATCH', `/${task.id}`, { boardId: main.id, status: 'in_review' });
     expect((back.json() as { task: Task }).task).toMatchObject({ boardId: main.id, status: 'in_review' });

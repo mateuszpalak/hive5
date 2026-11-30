@@ -2,7 +2,7 @@ import type { DashboardActivityItem, DashboardData, DashboardDecision } from '@h
 import { MESSAGE_KINDS } from './logic';
 
 /**
- * „Od ostatniej wizyty”: what changed since the person last marked the recap as seen, assembled from the
+ * "Since your last visit": what changed since the person last marked the recap as seen, assembled from the
  * dashboard feed already on screen (decisions + activity) — no extra request, no model call.
  */
 
@@ -43,7 +43,7 @@ export const RECAP_GROUPS: { id: RecapGroupId; label: string; tone: RecapTone }[
 export const RECAP_DEFAULT_HOURS = 24;
 export const RECAP_MAX_DAYS = 7;
 
-/** The moment the recap counts from: the last „Oznacz jako przejrzane”, else the last 24 h (never older than 7 days). */
+/** The moment the recap counts from: the last "Mark as seen", else the last 24 h (never older than 7 days). */
 export function recapSince(seenAt: string | undefined, now: Date = new Date()): { since: string; marked: boolean } {
   const floor = now.getTime() - RECAP_MAX_DAYS * 86_400_000;
   const seen = seenAt ? Date.parse(seenAt) : NaN;
@@ -51,7 +51,7 @@ export function recapSince(seenAt: string | undefined, now: Date = new Date()): 
   return { since: new Date(now.getTime() - RECAP_DEFAULT_HOURS * 3_600_000).toISOString(), marked: false };
 }
 
-// „Agent X: zakończył pracę” → „Agent X” (the thing that ran, so its runs collapse into one row)
+// "Agent X: zakończył pracę" (finished work) → "Agent X" (the thing that ran, so its runs collapse into one row)
 const subject = (title: string) => title.replace(/:\s*[^:]*$/, '').trim() || title;
 
 function activityGroup(a: DashboardActivityItem): RecapGroupId | null {
@@ -68,7 +68,7 @@ function activityGroup(a: DashboardActivityItem): RecapGroupId | null {
   }
 }
 
-/** rows of one kind that are „the same thing” collapse; everything else stays one row per event */
+/** rows of one kind that are "the same thing" collapse; everything else stays one row per event */
 function activityCollapseKey(a: DashboardActivityItem, group: RecapGroupId): string {
   if ((group === 'done' || group === 'failed') && (a.kind === 'agent_finished' || a.kind === 'workflow_finished' || a.kind === 'deploy')) return `${group}:${a.kind}:${subject(a.title)}`;
   // the same news twice (e.g. one artifact reported by two steps) is one row
@@ -81,7 +81,7 @@ function decisionGroup(d: DashboardDecision): RecapGroupId {
 }
 
 function decisionCollapseKey(d: DashboardDecision): string {
-  // several new messages in one conversation are one row („+2”)
+  // several new messages in one conversation are one row ("+2")
   if (MESSAGE_KINDS.includes(d.kind) && d.ref['channelId']) return `messages:${d.ref['channelId']}`;
   return d.key;
 }

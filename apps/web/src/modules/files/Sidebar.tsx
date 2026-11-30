@@ -20,7 +20,7 @@ export function validateFilesSearch(search: Record<string, unknown>): { kind?: F
   return kind && kind !== 'all' ? { kind } : {};
 }
 
-/** The Pliki section sidebar (PLQ-445): file types, which used to be pills on the page. */
+/** The Files section sidebar (PLQ-445): file types, which used to be pills on the page. */
 export function FileKindsSection() {
   const kind = useRouterState({ select: (s) => (s.location.pathname === '/files' ? ((s.location.search as { kind?: FilesTab }).kind ?? 'all') : null) });
   return (

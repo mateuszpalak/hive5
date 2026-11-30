@@ -33,7 +33,7 @@ const stopped: AgentApproval = {
   comment: null,
   createdAt: new Date().toISOString(),
   decidedAt: null,
-  stopRule: { id: 'git_force_push', label: 'Wymuszone wypchnięcie (git push --force)', description: 'Nadpisuje historię gałęzi na serwerze.', builtin: true },
+  stopRule: { id: 'git_force_push', label: 'Forced push (git push --force)', description: 'Nadpisuje historię gałęzi na serwerze.', builtin: true },
 };
 
 const custom: AgentStopRule = {
@@ -76,7 +76,7 @@ afterEach(() => {
 describe('approval card of a stopped call', () => {
   it('names the stop rule, asks for press-and-hold and never offers „Zawsze pozwalaj”', () => {
     wrap(<ApprovalCard approval={stopped} />);
-    expect(screen.getByText(/Reguła zatrzymania: Wymuszone wypchnięcie/)).toBeTruthy();
+    expect(screen.getByText(/Reguła zatrzymania: Forced push/)).toBeTruthy();
     expect(screen.getByText(/zawsze czeka na człowieka/)).toBeTruthy();
     expect(screen.getByRole('button', { name: /Przytrzymaj, aby zatwierdzić|Reguła zatrzymania/ })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Zatwierdź' })).toBeNull();
@@ -95,11 +95,11 @@ describe('approval card of a stopped call', () => {
   });
 });
 
-describe('Settings › Reguły zatrzymania', () => {
+describe('Settings › Stop rules', () => {
   it('lists built-in rules as locked and custom ones read-only for members', async () => {
     wrap(<StopRulesPanel />);
     const builtin = await screen.findByRole('list', { name: 'Wbudowane reguły zatrzymania' });
-    expect(within(builtin).getByText('Wymuszone wypchnięcie (git push --force)')).toBeTruthy();
+    expect(within(builtin).getByText('Forced push (git push --force)')).toBeTruthy();
     expect(within(builtin).getAllByText('Wbudowana').length).toBe(listing.builtin.length);
     expect(within(builtin).queryByRole('button')).toBeNull();
     expect(screen.getByText('docker system prune')).toBeTruthy();
@@ -116,7 +116,7 @@ describe('Settings › Reguły zatrzymania', () => {
     fireEvent.change(within(form).getByLabelText('Polecenie'), { target: { value: 'docker prune && ls' } });
     fireEvent.change(within(form).getByLabelText('Nazwa'), { target: { value: 'Docker' } });
     fireEvent.click(within(form).getByRole('button', { name: 'Dodaj regułę' }));
-    expect(await within(form).findByText(/bez ;, &&, \|/)).toBeTruthy();
+    expect(await within(form).findByText(/without ;, &&, \|/)).toBeTruthy();
     expect(post).not.toHaveBeenCalled();
 
     fireEvent.change(within(form).getByLabelText('Polecenie'), { target: { value: 'gh repo delete' } });

@@ -9,7 +9,7 @@ import { cn } from './cn';
  * - **accent** (`accent`) — the one thing worth noticing: yours / new / featured. Use sparingly.
  * - **status** (`success` | `warning` | `danger` | `info` | `waiting`) — a state that carries meaning. A
  *   neutral chip whose leading icon carries the colour (✓ success, ⚠ warning, ! danger, a dot for
- *   „in progress”), so the state reads without colour too.
+ *   "in progress"), so the state reads without colour too.
  *
  * Amber belongs to exactly one state: `waiting` — something waits for a human (a decision, an approval,
  * an agent blocked on you). It is the only chip with a tinted fill. Cards and rows never take a state tint.

@@ -109,7 +109,7 @@ function readExpanded(id: string): boolean {
   }
 }
 
-/** Per-section „show all” switch, remembered in this browser. */
+/** Per-section "show all" switch, remembered in this browser. */
 export function useSidebarExpanded(id: string): [boolean, () => void] {
   const [open, setOpen] = useState(() => readExpanded(id));
   const toggle = () => {
@@ -146,7 +146,7 @@ export function useSidebarExpandedSet(prefix: string): [(key: string) => boolean
   return [isExpanded, toggle];
 }
 
-/** „+6 więcej” / „Pokaż mniej” row under a collapsed list. */
+/** "+6 more" / "Show less" row under a collapsed list. */
 export function SidebarMore({ hidden, expanded, onToggle }: { hidden: number; expanded: boolean; onToggle: () => void }) {
   if (!expanded && hidden <= 0) return null;
   return (

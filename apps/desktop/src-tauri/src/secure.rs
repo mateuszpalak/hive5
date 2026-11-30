@@ -9,7 +9,7 @@ use crate::error::{CommandError, CommandResult};
 const SERVICE: &str = "app.hive5.desktop";
 
 fn keychain_error(e: &keyring::Error) -> CommandError {
-    CommandError::io(format!("pęk kluczy: {e}"))
+    CommandError::io(format!("keychain: {e}"))
 }
 
 fn entry(key: &str) -> CommandResult<Entry> {

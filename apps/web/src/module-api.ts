@@ -26,7 +26,7 @@ export interface NavItem {
   /** shorter label for the phone bottom bar (default: label) */
   shortLabel?: string;
   icon: LucideIcon;
-  /** ordering in the rail (Pulpit 1, Czat 10, Agenci 15, Zadania 20, Workflow 30, Automatyzacje 40, Wiedza 50, Pliki 55, Marketplace 60 — in the rail footer) */
+  /** ordering in the rail (Dashboard 1, Chat 10, Agents 15, Tasks 20, Workflow 30, Automations 40, Knowledge 50, Files 55, Marketplace 60, in the rail footer) */
   order: number;
   /** optional hook returning a badge count (e.g. unread) — must be a React hook-safe function */
   useBadge?: () => number;
@@ -66,7 +66,7 @@ export interface PaletteCommand {
   /** unique, namespaced by module: `tasks.new`, `chat.mark-read` */
   id: string;
   label: string;
-  /** group heading in the palette (default „Polecenia”) */
+  /** group heading in the palette (default "Commands") */
   group?: string;
   /** secondary text on the right / below */
   hint?: string;
@@ -81,28 +81,28 @@ export interface PaletteCommand {
   minRole?: OrgRole;
 }
 
-/** The switch above the chat sidebar's conversation lists: Wszystkie / Nieprzeczytane / Wzmianki / DM / Agenci. */
+/** The switch above the chat sidebar's conversation lists: All / Unread / Mentions / DM / Agents. */
 export type SidebarFilter = 'all' | 'unread' | 'mentions' | 'dm' | 'agents';
 
 /**
  * A block of the section sidebar — the panel next to the icon rail that shows only the active
- * section's lists and navigation (Czat: Nieprzeczytane / Kanały / Wiadomości; Agenci: views and the
- * agents; Workflow: Definicje / Przebiegi / Do zatwierdzenia …). Every rail section registers at
+ * section's lists and navigation (Chat: Unread / Channels / Messages; Agents: views and the
+ * agents; Workflow: Definitions / Runs / To approve …). Every rail section registers at
  * least one block (PLQ-445). Navigation that moved here stays reachable in the page while the
  * sidebar is hidden: pages show their in-page tabs only when `useSectionSidebarOpen()` is false.
- * Modules may add blocks to another module's section (`nav`), e.g. team's „Limity zespołu” on Pulpit.
+ * Modules may add blocks to another module's section (`nav`), e.g. team's "Team limits" on the Dashboard.
  */
 export interface SidebarSection {
   id: string;
   /** the rail section (`NavItem.to`) the block belongs to, e.g. `'/chat'`, `'/agents'` */
   nav: string;
-  /** order inside the section sidebar (Nieprzeczytane 5, Kanały 10, Wiadomości 20 …) */
+  /** order inside the section sidebar (Unread 5, Channels 10, Messages 20 …) */
   order: number;
   component: ComponentType;
   /**
-   * Filters of the switch the block stays visible under (default: only „Wszystkie”). The block
-   * narrows its own rows to the filter (`useSidebarFilter()`) and shows every match — no „+N
-   * więcej”. A section sidebar shows the switch only when one of its blocks declares filters.
+   * Filters of the switch the block stays visible under (default: only "All"). The block
+   * narrows its own rows to the filter (`useSidebarFilter()`) and shows every match, no "+N
+   * more". A section sidebar shows the switch only when one of its blocks declares filters.
    */
   filters?: readonly SidebarFilter[];
 }
@@ -222,7 +222,7 @@ export interface AgentDmSlotProps {
 /**
  * Props of `profile.agent`: an agent's profile shown in place of a navigation — the chat's right
  * sidebar when a person clicks an agent's name (PLQ-463). The agents module renders its agent page's
- * „Profil agenta” block; render only the first entry and keep a fallback.
+ * "Agent profile" block; render only the first entry and keep a fallback.
  */
 export interface AgentProfileSlotProps {
   agentId: Id;
@@ -242,7 +242,7 @@ export interface AgentProfileSlotProps {
  * - `notice.avatar` / `notice.actions` — the face and in-place actions of a Notice Island notice
  * - `chat.dm.top`    — pinned above the messages of a DM with an agent (new agent's setup checklist)
  * - `profile.agent`  — an agent's profile outside the agent page (chat's right sidebar, PLQ-463)
- * - `catalog.icon`   — the marketplace's logo of an app/provider (Settings → Konta AI, Integracje); render
+ * - `catalog.icon`   : the marketplace's logo of an app/provider (Settings → AI accounts, Integrations); render
  *   only the first entry (`slotEntries('catalog.icon')[0]`) and keep a fallback
  */
 /** Props of `dashboard.decision`: extra content of a decision in the Skrzynka details panel. */
@@ -265,7 +265,7 @@ export interface IslandNotice {
   kind: NoticeKind;
   title: string;
   body: string;
-  /** in-app path of the source („Otwórz”); also decides whether it is already on screen */
+  /** in-app path of the source ("Open"); also decides whether it is already on screen */
   link: string | null;
   createdAt: string;
   /** waits for my decision: never auto-dismissed */
@@ -308,7 +308,7 @@ export interface ModuleSlotEntry<K extends ModuleSlotName> {
 /** Menus other modules can add entries to (`WebModule.menuItems`). */
 export type ModuleMenuName = 'channel.create';
 
-/** An entry in another module's menu — navigates to `to` (e.g. „Nowy kanał z szablonu”). */
+/** An entry in another module's menu: navigates to `to` (e.g. "New channel from a template"). */
 export interface ModuleMenuItem {
   id: string;
   label: string;
@@ -334,13 +334,13 @@ export interface WebModule {
   /** hook: how many items need attention under each sidebar filter (summed across modules, shown on the switch) */
   useSidebarCounts?: () => Partial<Record<SidebarFilter, number>>;
   settingsPanels?: SettingsPanel[];
-  /** cards placed in core settings tabs (e.g. notification preferences in „Powiadomienia”) */
+  /** cards placed in core settings tabs (e.g. notification preferences in "Notifications") */
   settingsCards?: SettingsCard[];
   /** ⌘K palette commands not tied to a nav item */
   paletteCommands?: PaletteCommand[];
   /** components placed into other modules' extension points (see `ModuleSlotProps`) */
   slots?: { [K in ModuleSlotName]?: ModuleSlotEntry<K>[] };
-  /** entries for other modules' menus, e.g. `'channel.create'` in the sidebar „Kanały” menu */
+  /** entries for other modules' menus, e.g. `'channel.create'` in the sidebar "Channels" menu */
   menuItems?: { [K in ModuleMenuName]?: ModuleMenuItem[] };
   /** context provider wrapped around the whole authenticated app */
   Provider?: ComponentType<{ children: ReactNode }>;

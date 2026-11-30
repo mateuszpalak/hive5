@@ -25,17 +25,17 @@ export type ChannelTemplateType = 'incident' | 'feature' | 'sprint' | 'project' 
 export const CHANNEL_TEMPLATE_TYPES = ['incident', 'feature', 'sprint', 'project', 'custom'] as const satisfies readonly ChannelTemplateType[];
 
 export const CHANNEL_TEMPLATE_TYPE_LABELS: Record<ChannelTemplateType, string> = {
-  incident: 'Incydent',
-  feature: 'Nowa funkcja',
+  incident: 'Incident',
+  feature: 'New feature',
   sprint: 'Sprint',
-  project: 'Projekt',
-  custom: 'Własny',
+  project: 'Project',
+  custom: 'Custom',
 };
 
 /** Built-in templates (catalog/channel-templates/<slug>) */
 export const BUILTIN_CHANNEL_TEMPLATES = ['incident', 'feature', 'sprint', 'project-home'] as const;
 
-const varKey = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/, 'zmienna: litery, cyfry i _');
+const varKey = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/, 'variable: letters, digits and _');
 const slugRef = z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/);
 
 export const channelTemplateVariableSchema = z.object({

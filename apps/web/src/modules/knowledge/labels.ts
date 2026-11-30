@@ -50,7 +50,7 @@ const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
   ['minute', 60],
 ];
 
-/** "5 minut temu", "wczoraj" … */
+/** "5 minutes ago", "yesterday" … */
 export function timeAgo(iso: string, now = Date.now()): string {
   const diff = (Date.parse(iso) - now) / 1000;
   for (const [unit, sec] of UNITS) {

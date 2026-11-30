@@ -5,7 +5,7 @@ import { findOrgItem, publishToOrgMarketplace, type PublishPayload, type Version
 import { Button, Dialog, Field, Select, Spinner, Textarea, toast } from '@/ui';
 
 /**
- * "Opublikuj w marketplace organizacji" — for agents, workflows and automations created in their
+ * "Publish in the organization marketplace": for agents, workflows and automations created in their
  * own modules. `build` serializes the definition when the user confirms (it may need lookups).
  */
 export function PublishButton({

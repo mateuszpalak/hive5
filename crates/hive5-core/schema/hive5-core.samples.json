@@ -95,7 +95,7 @@
           "session": {
             "id": "s_agent",
             "kind": "agent",
-            "name": "Przegląd",
+            "name": "Review",
             "labels": {
               "hive.source": "server"
             },
@@ -163,7 +163,7 @@
             {
               "id": "s_agent",
               "kind": "agent",
-              "name": "Przegląd",
+              "name": "Review",
               "labels": {
                 "hive.source": "server"
               },
@@ -219,7 +219,7 @@
             {
               "id": "s_term",
               "kind": "terminal",
-              "name": "Przegląd",
+              "name": "Review",
               "labels": {
                 "hive.source": "server"
               },
@@ -267,7 +267,7 @@
           "session": {
             "id": "s_term",
             "kind": "terminal",
-            "name": "Przegląd",
+            "name": "Review",
             "labels": {
               "hive.source": "server"
             },
@@ -314,7 +314,7 @@
           "session": {
             "id": "s_agent",
             "kind": "agent",
-            "name": "Przegląd",
+            "name": "Review",
             "labels": {
               "hive.source": "server"
             },
@@ -401,7 +401,7 @@
                 "session": {
                   "id": "s_agent",
                   "kind": "agent",
-                  "name": "Przegląd",
+                  "name": "Review",
                   "labels": {
                     "hive.source": "server"
                   },
@@ -465,7 +465,7 @@
                 "session": {
                   "id": "s_agent",
                   "kind": "agent",
-                  "name": "Przegląd",
+                  "name": "Review",
                   "labels": {
                     "hive.source": "server"
                   },
@@ -546,7 +546,7 @@
         "id": 10,
         "result": {
           "format": "transcript",
-          "text": "## Użytkownik\n\nCześć"
+          "text": "## User\n\nHi"
         }
       }
     },
@@ -587,7 +587,7 @@
           "session": {
             "id": "s_term",
             "kind": "terminal",
-            "name": "Przegląd",
+            "name": "Review",
             "labels": {
               "hive.source": "server"
             },
@@ -744,7 +744,7 @@
         "id": 100,
         "error": {
           "code": -32006,
-          "message": "Zdarzenia po tym numerze nie są już dostępne",
+          "message": "Events after this number are no longer available",
           "data": {
             "reason": "replay_gap",
             "oldestSeq": 42
@@ -759,7 +759,7 @@
         "id": 101,
         "error": {
           "code": -32003,
-          "message": "Nieobsługiwana wersja protokołu 9",
+          "message": "Unsupported protocol version 9",
           "data": {
             "reason": "protocol_mismatch",
             "supported": [
@@ -776,7 +776,7 @@
         "id": 102,
         "error": {
           "code": -32001,
-          "message": "Nie ma sesji s_x",
+          "message": "No session s_x",
           "data": {
             "reason": "session_not_found"
           }
@@ -813,7 +813,7 @@
               "session": {
                 "id": "s_agent",
                 "kind": "agent",
-                "name": "Przegląd",
+                "name": "Review",
                 "labels": {
                   "hive.source": "server"
                 },
@@ -887,7 +887,7 @@
               "session": {
                 "id": "s_agent",
                 "kind": "agent",
-                "name": "Przegląd",
+                "name": "Review",
                 "labels": {
                   "hive.source": "server"
                 },
@@ -981,7 +981,7 @@
             "type": "agent.turn.started",
             "data": {
               "turn": 1,
-              "input": "Cześć",
+              "input": "Hi",
               "mode": "start"
             }
           }
@@ -1135,7 +1135,7 @@
                   "windows": [
                     {
                       "id": "five_hour",
-                      "label": "5 godzin",
+                      "label": "5 hours",
                       "usedPercent": 42.0,
                       "resetsAt": null
                     }

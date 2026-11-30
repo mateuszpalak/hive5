@@ -5,7 +5,7 @@ import type { Id, IsoDate } from './domain.ts';
  * Idea U8 — channel categories (Czat) and agent groups (Agenci) in the section sidebar.
  *
  * Scope: every person arranges their own sidebar (per org). An org admin can publish an arrangement
- * as the org default: whoever has not arranged their own sidebar sees it, and „Przywróć domyślne”
+ * as the org default: whoever has not arranged their own sidebar sees it, and "Restore defaults"
  * goes back to it. The first edit of the groups copies the default into the person's own layout;
  * collapsing a group never does (the collapsed list is always personal).
  *
@@ -55,7 +55,7 @@ export const updateSidebarLayoutBodySchema = z
     collapsed: z.array(groupIdSchema).max(SIDEBAR_GROUP_LIMITS.collapsed).optional(),
   })
   .strict()
-  .refine((b) => b.groups !== undefined || b.collapsed !== undefined, { message: 'Brak zmian' });
+  .refine((b) => b.groups !== undefined || b.collapsed !== undefined, { message: 'No changes' });
 export type UpdateSidebarLayoutBody = z.infer<typeof updateSidebarLayoutBodySchema>;
 
 /** PUT /api/sidebar-layouts/:scope/org-default (admin) — `groups: null` removes the org default */

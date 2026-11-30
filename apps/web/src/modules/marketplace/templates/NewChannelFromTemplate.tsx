@@ -7,7 +7,7 @@ import { Badge, Button, Dialog, EmptyState, Field, Input, Markdown, Select, Spin
 import { isEmojiIcon } from '../lib';
 import { useChannelTemplates, useCreateFromTemplate, useTemplatePreview, type ChannelTemplateView, type CreateFromTemplateInput } from './api';
 
-/** „Tymczasowy · 7 dni” / „Stały” */
+/** "Temporary · 7 days" / "Permanent" */
 export function ttlLabel(ttlDays: number | null): string {
   if (ttlDays === null) return 'Stały';
   return `Tymczasowy · ${ttlDays} ${ttlDays === 1 ? 'dzień' : 'dni'}`;
@@ -18,12 +18,12 @@ export function localToday(now = new Date()): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 }
 
-/** A variable default as the person sees it: „{{date}}” is today. */
+/** A variable default as the person sees it: "{{date}}" is today. */
 export function resolvedDefault(v: { default?: string | undefined }, now = new Date()): string {
   return (v.default ?? '').replace(/\{\{\s*date\s*\}\}/g, localToday(now));
 }
 
-/** Help text under a field: the template's hint, else the default („Domyślnie: dziś”). */
+/** Help text under a field: the template's hint, else the default ("Default: today"). */
 export function variableHelp(v: { help?: string | undefined; default?: string | undefined }): string | undefined {
   if (v.help) return v.help;
   if (!v.default) return undefined;
@@ -49,7 +49,7 @@ export function missingRequired(t: ChannelTemplateView, values: Record<string, s
 }
 
 /**
- * „Nowy kanał z szablonu” (PLAN §15.1 p.10): pick a template → fill in its variables → preview →
+ * "New channel from a template" (PLAN §15.1 p.10): pick a template → fill in its variables → preview →
  * create. Creates the channel with its canvas, agents, pinned workflows and TTL.
  */
 export function NewChannelFromTemplate({ initialSlug, onDone, onCancel }: { initialSlug?: string | undefined; onDone?: (channelId: Id) => void; onCancel?: () => void }) {
@@ -91,7 +91,7 @@ function TemplatePicker({ templates, onPick, onCancel }: { templates: ChannelTem
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-semibold">{t.name}</span>
-                    {/* the kind only when it says something the name does not („Incydent / Incydent”) */}
+                    {/* the kind only when it says something the name does not ("Incident / Incident") */}
                     {CHANNEL_TEMPLATE_TYPE_LABELS[t.type].toLowerCase() !== t.name.trim().toLowerCase() && <span className="block text-xs text-muted">{CHANNEL_TEMPLATE_TYPE_LABELS[t.type]}</span>}
                   </span>
                 </span>
@@ -297,7 +297,7 @@ function TemplateForm({ template: t, onBack, onDone }: { template: ChannelTempla
   );
 }
 
-/** Dialog version (chat sidebar „+” menu, marketplace). */
+/** Dialog version (chat sidebar "+" menu, marketplace). */
 export function NewChannelFromTemplateDialog({ open, onClose, initialSlug }: { open: boolean; onClose: () => void; initialSlug?: string }) {
   const navigate = useNavigate();
   return (

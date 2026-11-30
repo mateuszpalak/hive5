@@ -3,7 +3,7 @@ import type { Id, IsoDate, UserSettings } from './domain.ts';
 
 /**
  * Agents learn from people:
- *  - reply style per person („Prosto / Technicznie”, `UserSettings.agentReplyStyle`), added to the
+ *  - reply style per person ("Simple / Technical", `UserSettings.agentReplyStyle`), added to the
  *    system prompt of every run that person triggers;
  *  - private 👍 / 👎 on an agent reply; a 👎 with reasons or a comment becomes a lesson in the
  *    agent's memory (owner → shared at once, anyone else → a suggestion the owner accepts);
@@ -21,17 +21,17 @@ export const AGENT_REPLY_STYLE_LABELS: Record<AgentReplyStyle, string> = {
 };
 
 export const AGENT_REPLY_STYLE_HINTS: Record<AgentReplyStyle, string> = {
-  simple: 'Krótko i zwykłym językiem, bez żargonu, ścieżek plików i nazw narzędzi.',
-  technical: 'Ze szczegółami: nazwy plików, polecenia, kod i powody decyzji.',
+  simple: 'Short and in plain language, without jargon, file paths or tool names.',
+  technical: 'With details: file names, commands, code and the reasons for decisions.',
 };
 
 /** the line added to the system prompt of runs triggered by the person */
 export const AGENT_REPLY_STYLE_PROMPT: Record<AgentReplyStyle, string> = {
-  simple: 'Odpowiadaj prosto, bez żargonu: zwykłym językiem, krótko, z wnioskiem na początku. Nie wymieniaj nazw narzędzi, ścieżek plików ani poleceń, chyba że ta osoba o nie poprosi.',
-  technical: 'Odpowiadaj technicznie, ze szczegółami: podawaj nazwy plików, polecenia, fragmenty kodu, użyte narzędzia i powody decyzji.',
+  simple: 'Reply simply, without jargon: in plain language, briefly, with the conclusion first. Do not mention tool names, file paths or commands unless this person asks for them.',
+  technical: 'Reply technically, with details: give file names, commands, code snippets, the tools used and the reasons for decisions.',
 };
 
-/** the person's reply style; anything else stored in settings counts as „not set” */
+/** the person's reply style; anything else stored in settings counts as "not set" */
 export function agentReplyStyleOf(settings: Pick<UserSettings, 'agentReplyStyle'> | null | undefined): AgentReplyStyle | null {
   const v = settings?.agentReplyStyle;
   return v === 'simple' || v === 'technical' ? v : null;
@@ -45,25 +45,25 @@ export type AgentFeedbackReason = 'too_long' | 'wrong' | 'off_topic' | 'tone' | 
 export const AGENT_FEEDBACK_REASONS = ['too_long', 'wrong', 'off_topic', 'tone', 'too_shallow'] as const satisfies readonly AgentFeedbackReason[];
 
 export const AGENT_FEEDBACK_REASON_LABELS: Record<AgentFeedbackReason, string> = {
-  too_long: 'Za długo',
-  wrong: 'Nieprawda',
-  off_topic: 'Nie na temat',
-  tone: 'Zły ton',
-  too_shallow: 'Za mało konkretów',
+  too_long: 'Too long',
+  wrong: 'Not true',
+  off_topic: 'Off topic',
+  tone: 'Wrong tone',
+  too_shallow: 'Not specific enough',
 };
 
 /** how a reason reads inside the lesson the agent gets */
 export const AGENT_FEEDBACK_REASON_LESSONS: Record<AgentFeedbackReason, string> = {
-  too_long: 'odpowiedź była za długa — pisz krócej',
-  wrong: 'w odpowiedzi była nieprawda — sprawdzaj fakty, zanim odpowiesz',
-  off_topic: 'odpowiedź nie trzymała się pytania',
-  tone: 'ton odpowiedzi nie pasował',
-  too_shallow: 'zabrakło konkretów',
+  too_long: 'the reply was too long: write shorter',
+  wrong: 'the reply contained something untrue: check the facts before you reply',
+  off_topic: 'the reply did not stick to the question',
+  tone: 'the tone of the reply did not fit',
+  too_shallow: 'the reply lacked specifics',
 };
 
 /** tags of lessons in the agent's memory */
 export const LESSON_TAG = 'lekcja';
-/** a lesson from someone other than the owner, waiting for the owner („Udostępnij zespołowi” accepts it) */
+/** a lesson from someone other than the owner, waiting for the owner ("Share with the team" accepts it) */
 export const LESSON_SUGGESTION_TAG = 'sugestia';
 
 /** PUT /api/agents/feedback */
@@ -114,10 +114,10 @@ export function lessonFromFeedback(input: { reasons: readonly AgentFeedbackReaso
   const reasons = [...new Set(input.reasons)].map((r) => AGENT_FEEDBACK_REASON_LESSONS[r]);
   const comment = input.comment.replace(/\s+/g, ' ').trim();
   if (!reasons.length && !comment) return null;
-  const parts = ['Lekcja z oceny odpowiedzi'];
+  const parts = ['Lesson from a reply rating'];
   if (reasons.length) parts.push(`: ${reasons.join('; ')}.`);
   else parts.push('.');
-  if (comment) parts.push(` Co poprawić: ${comment}`);
+  if (comment) parts.push(` What to improve: ${comment}`);
   return parts.join('');
 }
 

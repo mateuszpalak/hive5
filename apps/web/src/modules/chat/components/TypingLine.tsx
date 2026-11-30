@@ -2,7 +2,7 @@ import { Hourglass } from 'lucide-react';
 import type { Id } from '@hive/contracts';
 import type { NameLookup } from '../format';
 
-/** "Ala pisze…" / "Ala i Bob piszą…" / "Kilka osób pisze…" — always reserves its height. */
+/** "Ala is typing…" / "Ala and Bob are typing…" / "Several people are typing…": always reserves its height. */
 export function typingText(names: string[]): string {
   if (names.length === 0) return '';
   if (names.length === 1) return `${names[0]} pisze…`;

@@ -54,15 +54,15 @@ export const SERVER_CAPABILITIES = [
   'chat-appearance',
   /** text statuses for people and agents */
   'text-statuses',
-  /** PLQ-428: „Zawsze pozwalaj na…” permission rules (`/api/agents/permission-rules`, `rule` on approval decisions) */
+  /** PLQ-428: "Always allow…" permission rules (`/api/agents/permission-rules`, `rule` on approval decisions) */
   'permission-rules',
-  /** PLQ-430: autonomy levels Ask / Auto / Full (`/api/agents/autonomy`) and the „Co Hive5 zdecydował za Ciebie” log */
+  /** PLQ-430: autonomy levels Ask / Auto / Full (`/api/agents/autonomy`) and the "What Hive5 decided for you" log */
   'autonomy-levels',
-  /** PLQ-434: stop rules (`/api/agents/stop-rules`, `stopRule` on approvals; „pełny dostęp” still stops on them) */
+  /** PLQ-434: stop rules (`/api/agents/stop-rules`, `stopRule` on approvals; "full access" still stops on them) */
   'stop-rules',
   /** PLQ-432: decision requests (`request_decision`, `hive ask`, `/api/chat/decisions`, decision tokens) */
   'decisions',
-  /** PLQ-433: „Najpierw plan” — read-only planning, plan cards (`/api/agents/plans`), `planFirst` on agents, runs and channels */
+  /** PLQ-433: "Plan first": read-only planning, plan cards (`/api/agents/plans`), `planFirst` on agents, runs and channels */
   'plan-first',
   /** PLQ-436: Claude Code CLI conversations imported from a device (`/api/runners/devices/:id/claude-sessions`) */
   'claude-code-import',
@@ -70,7 +70,7 @@ export const SERVER_CAPABILITIES = [
   'herdr-live',
   /** PLQ-451 (D36): 0..N repositories per project (`/api/projects/:id/repos`, `/api/repos`) */
   'project-repos',
-  /** PLQ-452 (D36): boards in Zadania (`/api/tasks/projects/:id/boards`, `boardId` on tasks and columns) */
+  /** PLQ-452 (D36): boards in Tasks (`/api/tasks/projects/:id/boards`, `boardId` on tasks and columns) */
   'task-boards',
   /** PLQ-453 (D36): repository of a task (`repoId`), board default repositories, `repoId` on agent runs */
   'task-repos',
@@ -82,9 +82,9 @@ export const SERVER_CAPABILITIES = [
   'linear-boards',
   /** PLQ-457 (D36): webhooks map to a project repository (`repoId` in GitHub / Sentry payloads, `sentryProject` on repositories); gate CI checks per repository (`check@repo`) */
   'repo-webhooks',
-  /** PLQ-458 (D36): file „Zawsze pozwalaj” rules belong to one repository (`repoId` on rules and on rule options) */
+  /** PLQ-458 (D36): file "Always allow" rules belong to one repository (`repoId` on rules and on rule options) */
   'permission-rules-repo',
-  /** PLQ-459 (D36): a channel's default board (`/api/tasks/channels/:id/board`, `boardId` on „Utwórz zadanie z rozmowy”) */
+  /** PLQ-459 (D36): a channel's default board (`/api/tasks/channels/:id/board`, `boardId` on "Create a task from the conversation") */
   'channel-boards',
 ] as const;
 

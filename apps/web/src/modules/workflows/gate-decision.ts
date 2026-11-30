@@ -5,7 +5,7 @@ import type { Approval, GateAccess, RunDetail } from './types';
 /**
  * One source of truth for deciding on a gate (PLAN §15.1 p.12): who may decide, why approving is
  * blocked, what the gate still waits for and what a recorded vote actually did. Used by the gate
- * card on the run page and by the summaries in „Do zatwierdzenia” — so no surface can approve
+ * card on the run page and by the summaries in "To approve", so no surface can approve
  * past the rules card, the checklist or missing artifacts.
  */
 
@@ -17,7 +17,7 @@ export interface DecisionViewer {
 export interface GateDecisionState {
   /** the viewer may vote on this gate now */
   mayDecide: boolean;
-  /** why „Zatwierdź” is disabled (null = enabled) */
+  /** why "Approve" is disabled (null = enabled) */
   blockReason: string | null;
   missingArtifacts: string[];
 }
@@ -75,7 +75,7 @@ function otherOpenRequirements(approval: Approval): number {
   return (approval.card?.requirements ?? []).filter((r) => r.state !== 'met' && r.id !== 'approvers').length;
 }
 
-/** One-line summary for lists: „2 z 6 wymagań spełnionych · czeka na: Bartka, Cezarego”. */
+/** One-line summary for lists: "2 of 6 requirements met · waiting for: Bartek, Cezary". */
 export function gateSummary(approval: Approval, memberName: (id: string) => string, viewerId?: string): { progress: string | null; waiting: string | null } {
   const progress = approval.card
     ? (() => {
@@ -102,7 +102,7 @@ export interface VoteFeedback {
 
 /**
  * What the vote really did, read from the gate after the server recorded it. Never says
- * „Zatwierdzono” when the gate still waits for other people or requirements.
+ * "Approved" when the gate still waits for other people or requirements.
  */
 export function voteFeedback(decision: 'approve' | 'reject', after: Approval | undefined, memberName: (id: string) => string = () => 'osoba'): VoteFeedback {
   const title = after?.title ?? 'Bramka';
@@ -129,7 +129,7 @@ export function celebrationSnapshot(detail: Pick<RunDetail, 'run' | 'approvals'>
 }
 
 /**
- * The moment worth a bee between two observed states of a run: the run reached „Zakończony”, or a
+ * The moment worth a bee between two observed states of a run: the run reached "Finished", or a
  * gate that was open actually passed. Nothing on first load, nothing for a vote that only counted.
  */
 export function celebrationFor(prev: CelebrationSnapshot | null, next: CelebrationSnapshot): CelebrationKind | null {

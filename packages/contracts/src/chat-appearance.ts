@@ -1,7 +1,7 @@
 import type { UserSettings } from './domain.ts';
 
 /**
- * W5 — how the chat looks for one person (Ustawienia → Wygląd, and „Wygląd rozmowy” in the
+ * W5: how the chat looks for one person (Settings → Appearance, and "Conversation appearance" in the
  * conversation menu). Stored in `UserSettings.chatAppearance`, so it follows the person to every
  * device; it never changes what others see.
  */
@@ -25,12 +25,12 @@ export const CHAT_WALLPAPERS = ['none', 'honeycomb', 'meadow'] as const satisfie
 /** what everyone sees until they change it: today's flat rows */
 export const CHAT_APPEARANCE_DEFAULTS: ChatAppearance = { layout: 'flat', textSize: 'm', density: 'comfortable', wallpaper: 'none' };
 
-export const CHAT_LAYOUT_LABELS: Record<ChatLayout, string> = { flat: 'Płasko', bubbles: 'Dymki' };
+export const CHAT_LAYOUT_LABELS: Record<ChatLayout, string> = { flat: 'Flat', bubbles: 'Bubbles' };
 export const CHAT_TEXT_SIZE_LABELS: Record<ChatTextSize, string> = { s: 'S', m: 'M', l: 'L' };
 /** spoken names for the S / M / L buttons */
-export const CHAT_TEXT_SIZE_NAMES: Record<ChatTextSize, string> = { s: 'Mały tekst', m: 'Średni tekst', l: 'Duży tekst' };
-export const CHAT_DENSITY_LABELS: Record<ChatDensity, string> = { comfortable: 'Komfortowo', compact: 'Kompaktowo' };
-export const CHAT_WALLPAPER_LABELS: Record<ChatWallpaper, string> = { none: 'Brak', honeycomb: 'Plaster miodu', meadow: 'Łąka' };
+export const CHAT_TEXT_SIZE_NAMES: Record<ChatTextSize, string> = { s: 'Small text', m: 'Medium text', l: 'Large text' };
+export const CHAT_DENSITY_LABELS: Record<ChatDensity, string> = { comfortable: 'Comfortable', compact: 'Compact' };
+export const CHAT_WALLPAPER_LABELS: Record<ChatWallpaper, string> = { none: 'None', honeycomb: 'Honeycomb', meadow: 'Meadow' };
 
 const pick = <T extends string>(allowed: readonly T[], v: unknown, fallback: T): T => (allowed.includes(v as T) ? (v as T) : fallback);
 

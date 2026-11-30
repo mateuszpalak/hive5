@@ -42,7 +42,7 @@ export const PALETTE: WorkflowNodeKind[] = ['agent', 'approval', 'condition', 'a
 
 /**
  * Step states in the live diagram. Each has its own icon (shape) as well as a colour, so states
- * stay apart without colour vision: „Czeka na człowieka” is an amber hand, „Do przeglądu” a violet
+ * stay apart without colour vision: "Waiting for a person" is an amber hand, "To review" a violet
  * magnifier on a dashed border.
  */
 export const STEP_STATUS_META: Record<WorkflowStepStatus, { label: string; tone: BadgeTone; ring: string; dot: string; icon: LucideIcon; text: string }> = {

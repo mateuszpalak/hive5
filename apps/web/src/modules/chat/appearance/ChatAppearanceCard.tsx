@@ -3,7 +3,7 @@ import { AppearanceControls } from './AppearanceControls';
 import { AppearancePreview } from './AppearancePreview';
 import { useChatAppearance } from './appearance';
 
-/** Ustawienia → Wygląd: how the chat looks for me, with a live preview next to the choices. */
+/** Settings → Appearance: how the chat looks for me, with a live preview next to the choices. */
 export function ChatAppearanceCard() {
   const [appearance, set] = useChatAppearance();
   return (

@@ -20,7 +20,7 @@ fn n(v: &Value, k: &str) -> f64 {
 
 fn clip(text: &str) -> String {
     if text.chars().count() > MAX_OUTPUT {
-        format!("{}\n… (obcięto)", truncate_chars(text, MAX_OUTPUT))
+        format!("{}\n… (truncated)", truncate_chars(text, MAX_OUTPUT))
     } else {
         text.to_string()
     }
@@ -76,9 +76,9 @@ fn tool_result(item: &Value) -> Option<(Value, bool)> {
             let declined = status == "declined";
             let out = s(item, "aggregatedOutput");
             let text = if declined {
-                "Polecenie odrzucone.".to_string()
+                "Command declined.".to_string()
             } else if out.is_empty() {
-                exit.map(|c| format!("(kod wyjścia {c})")).unwrap_or_default()
+                exit.map(|c| format!("(exit code {c})")).unwrap_or_default()
             } else {
                 clip(out)
             };
@@ -96,7 +96,7 @@ fn tool_result(item: &Value) -> Option<(Value, bool)> {
                     format!("{sign} {p}")
                 })
                 .collect();
-            let text = if status == "declined" { "Zmiana odrzucona.".to_string() } else { lines.join("\n") };
+            let text = if status == "declined" { "Change declined.".to_string() } else { lines.join("\n") };
             Some((Value::String(text), status != "completed"))
         }
         "mcpToolCall" => {
@@ -112,7 +112,7 @@ fn tool_result(item: &Value) -> Option<(Value, bool)> {
     }
 }
 
-const WINDOWS: &[(f64, &str, &str)] = &[(300.0, "five_hour", "Sesja (5 godzin)"), (10080.0, "seven_day", "Tydzień")];
+const WINDOWS: &[(f64, &str, &str)] = &[(300.0, "five_hour", "Session (5 hours)"), (10080.0, "seven_day", "Week")];
 
 /// Codex rate-limit snapshot → Hive5 windows; a window Codex does not report stays unknown.
 pub fn normalize_rate_limits(snapshot: &Value, prev: Option<&ProviderLimits>) -> ProviderLimits {
@@ -130,7 +130,7 @@ pub fn normalize_rate_limits(snapshot: &Value, prev: Option<&ProviderLimits>) ->
             .iter()
             .find(|(m, _, _)| (*m - minutes).abs() < 0.5)
             .map(|(_, id, label)| ((*id).to_string(), (*label).to_string()))
-            .unwrap_or_else(|| (format!("window_{}", minutes as u64), format!("Okno {} h", (minutes / 60.0).round() as u64)));
+            .unwrap_or_else(|| (format!("window_{}", minutes as u64), format!("Window {} h", (minutes / 60.0).round() as u64)));
         let resets_at = w.get("resetsAt").and_then(Value::as_f64).and_then(iso_from_epoch_secs);
         let win = ProviderLimitWindow { id: id.clone(), label, used_percent: Some(used.clamp(0.0, 100.0)), resets_at };
         match windows.iter_mut().find(|x| x.id == id) {
@@ -163,11 +163,11 @@ pub fn turn_error(e: &Value) -> String {
     };
     let base = truncate_chars(s(e, "message"), 800);
     match kind.as_str() {
-        "usageLimitExceeded" => format!("Limit planu Codex został wyczerpany{}.", if base.is_empty() { String::new() } else { format!(" ({base})") }),
-        "unauthorized" => "Codex: logowanie wygasło — zaloguj się ponownie (codex login).".into(),
-        "contextWindowExceeded" => "Codex: rozmowa przekroczyła okno kontekstu modelu.".into(),
-        _ if base.is_empty() => "Codex zakończył turę błędem.".into(),
-        _ => format!("Błąd Codex: {base}"),
+        "usageLimitExceeded" => format!("The Codex plan limit is used up{}.", if base.is_empty() { String::new() } else { format!(" ({base})") }),
+        "unauthorized" => "Codex: the login has expired; sign in again (codex login).".into(),
+        "contextWindowExceeded" => "Codex: the conversation exceeded the model's context window.".into(),
+        _ if base.is_empty() => "Codex ended the turn with an error.".into(),
+        _ => format!("Codex error: {base}"),
     }
 }
 
@@ -290,7 +290,7 @@ impl CodexMapper {
             "error" if self.ours(p) => {
                 let msg = turn_error(p.get("error").unwrap_or(&Value::Null));
                 if p.get("willRetry") == Some(&Value::Bool(true)) {
-                    events.push(AgentEvent::Thinking { text: format!("{msg} Codex ponawia próbę…") });
+                    events.push(AgentEvent::Thinking { text: format!("{msg} Codex is retrying…") });
                 } else {
                     self.error = Some(msg);
                 }
@@ -303,14 +303,14 @@ impl CodexMapper {
                 }
                 let (status, error) = match s(&turn, "status") {
                     "completed" => ("succeeded", None),
-                    "interrupted" => ("cancelled", Some("Przerwano".to_string())),
+                    "interrupted" => ("cancelled", Some("Cancelled".to_string())),
                     _ => {
                         let e = turn
                             .get("error")
                             .filter(|e| e.is_object())
                             .map(turn_error)
                             .or_else(|| self.error.clone())
-                            .unwrap_or_else(|| "Codex zakończył turę błędem.".into());
+                            .unwrap_or_else(|| "Codex ended the turn with an error.".into());
                         ("failed", Some(e))
                     }
                 };
@@ -365,7 +365,7 @@ mod tests {
         let r =
             m.map("turn/completed", &json!({"turn": {"id": "t", "status": "failed", "error": {"message": "limit", "codexErrorInfo": "usageLimitExceeded"}}}));
         assert_eq!(r.end.unwrap().status, "failed");
-        assert!(matches!(&r.events[0], AgentEvent::Error { message } if message.starts_with("Limit planu Codex")));
+        assert!(matches!(&r.events[0], AgentEvent::Error { message } if message.starts_with("The Codex plan limit")));
         let r =
             m.map("account/rateLimits/updated", &json!({"rateLimits": {"primary": {"usedPercent": 12, "windowDurationMins": 300, "resetsAt": 1800000000}}}));
         let AgentEvent::RateLimit { limits } = &r.events[0] else { panic!("rate limit") };

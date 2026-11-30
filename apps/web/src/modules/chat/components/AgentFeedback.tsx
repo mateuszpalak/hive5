@@ -8,7 +8,7 @@ import type { ChatMessage } from '../types';
 
 /**
  * Private feedback on an agent reply: 👍 / 👎 that only the rater sees (never a public count in the
- * channel). A 👎 opens „Co poprawić?” right under the reply; what the person writes becomes a lesson
+ * channel). A 👎 opens "What should improve?" right under the reply; what the person writes becomes a lesson
  * in the agent's memory (the owner's at once, anyone else's after the owner accepts it).
  */
 
@@ -108,7 +108,7 @@ export function MyRatingMark({ rating }: { rating: AgentFeedbackRating }) {
   );
 }
 
-/** „Co poprawić?” — inline under the reply, only the rater sees it */
+/** "What should improve?": inline under the reply, only the rater sees it */
 export function FeedbackPanel({ m, agentName, onClose }: { m: Pick<ChatMessage, 'id' | 'channelId'>; agentName: string; onClose: () => void }) {
   const [reasons, setReasons] = useState<AgentFeedbackReason[]>([]);
   const [comment, setComment] = useState('');

@@ -253,7 +253,7 @@ export function usePaletteItems(open: boolean, query: string, extraCommands: Pal
       out.push({ key: `workflow:${w.id}`, kind: 'workflow', label: w.name, hint: w.description || undefined, keywords: [w.slug], group: GROUP.workflows, to: `/workflows/${w.id}`, icon: Workflow });
     }
     for (const n of allNavItems) out.push({ key: `page:${n.to}`, kind: 'page', label: n.label, group: GROUP.pages, to: n.to, icon: n.icon, ...(n.shortLabel ? { keywords: [n.shortLabel] } : {}) });
-    // PLQ-467: my own profile page (the one others see, with „Edytuj profil”)
+    // PLQ-467: my own profile page (the one others see, with "Edit profile")
     out.push({ key: 'page:me', kind: 'page', label: 'Mój profil', hint: user.name, keywords: ['profil', 'konto', 'ja', user.email], group: GROUP.pages, to: `/people/${user.id}`, icon: CircleUser });
     for (const s of SETTINGS_PAGES) out.push({ key: `page:settings:${s.tab}`, kind: 'page', label: s.label, keywords: s.keywords, group: GROUP.pages, to: `/settings?tab=${s.tab}`, icon: s.icon });
 

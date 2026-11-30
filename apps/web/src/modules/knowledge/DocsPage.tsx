@@ -76,7 +76,7 @@ export function DocsPage() {
                 />
               </div>
               <SearchModeSelect value={filters.mode} onChange={(mode) => setFilters({ ...filters, mode }, true)} className="hidden sm:block" />
-              {/* desktop: the tree lives in the Wiedza section sidebar — this button stands in while it's hidden */}
+              {/* desktop: the tree lives in the Knowledge section sidebar: this button stands in while it's hidden */}
               <Button variant="outline" className={cn(treeInSidebar && 'md:hidden')} icon={<ListFilter className="size-4" />} onClick={() => setTreeOpen(true)} aria-label="Filtry" />
             </div>
             <ActiveFilters filters={filters} onChange={setFilters} />

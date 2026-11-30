@@ -4,7 +4,7 @@ import type { ModuleMenuItem, ModuleMenuName, ModuleSlotEntry, ModuleSlotName, M
 /**
  * Extension points that one web module renders and other modules fill (PLAN §15.1 p.10–12):
  * the chat channel header and side dock (canvas, pinned workflows) and the task page (gate rules
- * card); plus menu entries such as „Nowy kanał z szablonu” in the channel create menu.
+ * card); plus menu entries such as "New channel from a template" in the channel create menu.
  *
  * Modules never import each other — they declare `WebModule.slots` and the host renders
  * `<ModuleSlot name="…" props={…} />` from '@/shell'. The registry is filled once by

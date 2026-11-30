@@ -12,7 +12,7 @@
  * another account); the workflow part completes the step by hand and approves the first gate,
  * after which the next agent step waits on the payer the same way.
  *
- * Parts that cannot run against the server are printed as „– … pominięto (reason)” and counted
+ * Parts that cannot run against the server are printed as "– … skipped (reason)" and counted
  * as skipped, never as passed.
  *
  * v2 parts (each can be skipped, see the env below):
@@ -33,7 +33,7 @@
  *   missing), SMOKE_CLAUDE = path of the Claude CLI for the device (default: the crate's fake
  *   CLI, tests/fake_claude.py; `claude` = the real local Claude Code login — uses 2 real turns).
  *   With the fake CLI the device also checks the permission decisions on real tool calls: a
- *   „Zawsze pozwalaj” rule created from an approval (D25), autonomy Auto (D32), a stop rule that
+ *   "Always allow" rule created from an approval (D25), autonomy Auto (D32), a stop rule that
  *   waits for a person even with Full (D33) and a read-only plan-first run (D35).
  *
  * v3 parts (PLAN §15.1):
@@ -42,13 +42,13 @@
  * - temporary channel archived after its TTL: needs SMOKE_DATABASE_URL (the dev instance's
  *   database — never production) to shift the channel's last activity 2 days back, and
  *   HIVE_CHAT_TTL_SWEEP_MS=1000 (skipped without SMOKE_DATABASE_URL);
- * - thread follow + „Wyślij też na kanał”, agent invocation policy refusal, `!stop`, gate rules
+ * - thread follow + "Also send to the channel", agent invocation policy refusal, `!stop`, gate rules
  *   card (blocked until met, an agent opinion never counts), channel from a template with its
  *   canvas, canvas conflict (409), inbox items (preview features switched on for the users).
  *
- * Agent governance (API level, no Claude account needed): consent rules (Reguły zgód, D25), stop
- * rules (Reguły zatrzymania, D33: built-ins, admin-only custom rules), autonomy levels (D32: own
- * level, no org-wide Full, „for everyone” only by admins), plan-first (D35: conversation and agent
+ * Agent governance (API level, no Claude account needed): consent rules (Permission rules, D25), stop
+ * rules (Stop rules, D33: built-ins, admin-only custom rules), autonomy levels (D32: own
+ * level, no org-wide Full, "for everyone" only by admins), plan-first (D35: conversation and agent
  * defaults) and decision requests (D30: decision token, first answer wins, the token is no session).
  *
  * Exit code 0 = all checks passed. Every check prints one line.
@@ -97,7 +97,7 @@ function fail(name: string, err: unknown): void {
 /** A part that cannot run against this server: printed with the reason, counted apart from passes. */
 function skip(name: string, reason: string): void {
   skipped++;
-  console.log(`  – ${name}: pominięto (${reason})`);
+  console.log(`  – ${name}: skipped (${reason})`);
 }
 
 function assert(cond: unknown, message: string): asserts cond {
@@ -154,7 +154,7 @@ class Client {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ email: this.email, name: this.name, client: 'desktop' }),
     });
-    assert(res.ok, `dev-login ${this.email}: HTTP ${res.status} (czy serwer ma ALLOW_DEV_LOGIN=1?)`);
+    assert(res.ok, `dev-login ${this.email}: HTTP ${res.status} (does the server have ALLOW_DEV_LOGIN=1?)`);
     const body = (await res.json()) as Json;
     this.token = body['token'];
     this.user = body['user'];
@@ -288,7 +288,7 @@ async function main(): Promise<void> {
   await bartek.connect();
   ok('websocket connected (2 users)');
 
-  const project = (await ala.post('/api/projects', { name: `Smoke ${RUN}`, slug: `smoke-${RUN}`, description: 'Projekt testu e2e' }, 201))['project'] as Json;
+  const project = (await ala.post('/api/projects', { name: `Smoke ${RUN}`, slug: `smoke-${RUN}`, description: 'e2e test project' }, 201))['project'] as Json;
   ok('create project', project['slug']);
 
   // ---- chat: public channel ---------------------------------------------------------------
@@ -296,11 +296,11 @@ async function main(): Promise<void> {
   const pub = await check('public channel + realtime messages + thread', async () => {
     const { channel } = await ala.post('/api/chat/channels', { name: `smoke-${RUN}`, kind: 'public', projectId: project['id'] }, 201);
     await bartek.post(`/api/chat/channels/${channel.id}/join`);
-    const body = `Logowanie Google nie działa w desktopie (${RUN})`;
+    const body = `Google sign-in does not work in the desktop app (${RUN})`;
     const { message } = await ala.post(`/api/chat/channels/${channel.id}/messages`, { body }, 201);
     rootId = message.id;
     await bartek.waitEvent('chat.message.created', (p) => p['message']?.id === message.id);
-    const { message: reply } = await bartek.post(`/api/chat/channels/${channel.id}/messages`, { body: 'Potwierdzam — błąd 500 po przekierowaniu', threadId: message.id }, 201);
+    const { message: reply } = await bartek.post(`/api/chat/channels/${channel.id}/messages`, { body: 'Confirmed: error 500 after the redirect', threadId: message.id }, 201);
     await ala.waitEvent('chat.message.created', (p) => p['message']?.id === reply.id);
     bartek.send({ t: 'typing', channelId: channel.id, threadId: null });
     const thread = await ala.get(`/api/chat/messages/${message.id}/thread`);
@@ -311,7 +311,7 @@ async function main(): Promise<void> {
   // ---- chat: private channel --------------------------------------------------------------
   await check('private channel (member sees, outsider does not)', async () => {
     const { channel } = await ala.post('/api/chat/channels', { name: `tajny-${RUN}`, kind: 'private', members: [{ kind: 'user', id: bartek.user['id'] }] }, 201);
-    const { message } = await ala.post(`/api/chat/channels/${channel.id}/messages`, { body: 'Tylko dla nas' }, 201);
+    const { message } = await ala.post(`/api/chat/channels/${channel.id}/messages`, { body: 'Just for us' }, 201);
     await bartek.waitEvent('chat.message.created', (p) => p['message']?.id === message.id);
     await cezary.get(`/api/chat/channels/${channel.id}/messages`, 404);
     const browse = await cezary.get('/api/chat/channels/browse');
@@ -322,7 +322,7 @@ async function main(): Promise<void> {
   // ---- chat: DM ---------------------------------------------------------------------------
   await check('direct message realtime', async () => {
     const { channel } = await ala.post('/api/chat/dms', { members: [{ kind: 'user', id: bartek.user['id'] }] }, 201);
-    const { message } = await ala.post(`/api/chat/channels/${channel.id}/messages`, { body: `Cześć Bartek (${RUN})` }, 201);
+    const { message } = await ala.post(`/api/chat/channels/${channel.id}/messages`, { body: `Hi Bartek (${RUN})` }, 201);
     await bartek.waitEvent('chat.message.created', (p) => p['message']?.id === message.id);
     const again = await ala.post('/api/chat/dms', { members: [{ kind: 'user', id: bartek.user['id'] }] }, 201);
     assert(again['channel'].id === channel.id, 'DM should be unique per member set');
@@ -335,7 +335,7 @@ async function main(): Promise<void> {
     task = await check('task from thread keeps the transcript', async () => {
       const { task: t } = await bartek.post(`/api/chat/messages/${rootId}/task`, { projectId: project['id'], includeThread: true }, 201);
       const transcript = String(t.context?.conversation?.transcript ?? '');
-      assert(transcript.includes('Logowanie Google') && transcript.includes('błąd 500'), `transcript missing messages: ${transcript.slice(0, 200)}`);
+      assert(transcript.includes('Google sign-in') && transcript.includes('error 500'), `transcript missing messages: ${transcript.slice(0, 200)}`);
       assert(
         t.links?.some((l: Json) => l['kind'] === 'message'),
         'task should link back to the message',
@@ -376,7 +376,7 @@ async function main(): Promise<void> {
     }
     // the agent itself is created by the agents module from the marketplace.installed event
     await waitUntil('agent code-reviewer created', async () => ((await ala.get('/api/agents'))['agents'] as Json[]).some((a) => a['slug'] === 'code-reviewer'));
-    return `${res['steps'].length} kroków planu (${(plan['steps'] ?? plan['plan'] ?? []).length} w podglądzie)`;
+    return `${res['steps'].length} plan steps (${(plan['steps'] ?? plan['plan'] ?? []).length} in the preview)`;
   });
 
   // ---- workflow with an approval gate -----------------------------------------------------
@@ -391,7 +391,7 @@ async function main(): Promise<void> {
     pages.push(['workflow-run', `/workflows/runs/${run.id}`], ['workflow-editor', `/workflows/${def['id']}`], ['task', `/tasks/${runTask['id']}`]);
     const stepOf = (d: Json, nodeId: string) => (d['run']['steps'] as Json[]).find((s) => s['nodeId'] === nodeId);
     /** PLQ-414 / D9: without a Claude account the agent step does not fail and does not fall back to
-     * another account; it waits (`blocked`, `payerBlocked: no_account`) for „Zleć wykonanie…” */
+     * another account; it waits (`blocked`, `payerBlocked: no_account`) for "Hand off…" */
     const payerBlocked = (step: Json | undefined) => (step?.['status'] === 'blocked' ? ((step['output'] ?? {}) as Json) : null);
     // 1) the first agent step: the payer (Ala) has no Claude account
     const waiting = await waitUntil('requirements step waiting on the payer', async () => {
@@ -406,8 +406,8 @@ async function main(): Promise<void> {
     ok('  agent step waits on the payer', `payerBlocked: ${info['payerBlocked']}, ${String(info['error'] ?? '').slice(0, 70)}`);
     // 2) a human completes the step by hand → the run continues to the first gate
     await ala.post(`/api/workflows/runs/${run.id}/steps/requirements/complete`, {
-      output: `# PRD\n\nLogowanie przez Google w desktopie (${RUN}).\n\n- MUST: przekierowanie hive5://auth działa (Given/When/Then)`,
-      comment: 'Uzupełnione ręcznie (smoke test)',
+      output: `# PRD\n\nGoogle sign-in in the desktop app (${RUN}).\n\n- MUST: the hive5://auth redirect works (Given/When/Then)`,
+      comment: 'Filled in by hand (smoke test)',
     });
     const gated = await waitUntil('gate_requirements blocked', async () => {
       const d = await ala.get(`/api/workflows/runs/${run.id}`);
@@ -431,15 +431,15 @@ async function main(): Promise<void> {
       if (plan?.['status'] === 'failed') throw new Error(`plan step failed instead of waiting: ${String(plan['error']).slice(0, 200)}`);
       return stepOf(d, 'gate_requirements')?.['status'] === 'succeeded' && payerBlocked(plan)?.['payerBlocked'] === 'no_account' && d['run']['status'] === 'blocked' ? d : null;
     });
-    return `run ${after['run']['status']} (plan: payerBlocked no_account), ${after['artifacts']?.length ?? 0} artefakt(y)`;
+    return `run ${after['run']['status']} (plan: payerBlocked no_account), ${after['artifacts']?.length ?? 0} artifact(s)`;
   });
 
   // ---- knowledge + MCP --------------------------------------------------------------------
   await check('knowledge doc: create, full-text search, MCP', async () => {
-    const word = `kolibrowy${RUN}`;
+    const word = `hummingbird${RUN}`;
     const { doc } = await ala.post(
       '/api/knowledge/docs',
-      { scope: { kind: 'org' }, type: 'adr', title: `ADR: logowanie desktop ${RUN}`, body: `Decyzja: deep link hive5://auth. Słowo kluczowe ${word}.`, tags: ['auth'] },
+      { scope: { kind: 'org' }, type: 'adr', title: `ADR: desktop sign-in ${RUN}`, body: `Decision: deep link hive5://auth. Keyword ${word}.`, tags: ['auth'] },
       201,
     );
     const search = await bartek.get(`/api/knowledge/search?q=${encodeURIComponent(word)}`);
@@ -464,7 +464,7 @@ async function main(): Promise<void> {
     // the MCP endpoint never accepts the browser cookie / anonymous calls
     const anon = await fetch(`${BASE}/mcp`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
     assert(anon.status === 401, `anonymous /mcp should be 401 (is ${anon.status})`);
-    return `${hits.length} trafień, MCP ${init['serverInfo']['name']}`;
+    return `${hits.length} hits, MCP ${init['serverInfo']['name']}`;
   });
 
   // ---- automation -------------------------------------------------------------------------
@@ -473,11 +473,11 @@ async function main(): Promise<void> {
     const { automation } = await ala.post(
       '/api/automations',
       {
-        name: `Powitanie ${RUN}`,
+        name: `Greeting ${RUN}`,
         projectId: project['id'],
         enabled: true,
         trigger: { kind: 'schedule', cron: '0 9 * * 1-5', timezone: 'Europe/Warsaw', preset: { type: 'weekdays', time: '09:00' } },
-        actions: [{ kind: 'post_message', channelId: channel.id, body: 'Dzień dobry! Automatyzacja {{now}}' }],
+        actions: [{ kind: 'post_message', channelId: channel.id, body: 'Good morning! Automation {{now}}' }],
       },
       201,
     );
@@ -490,10 +490,10 @@ async function main(): Promise<void> {
     assert(run['status'] === 'succeeded', `automation run ${run['status']}: ${run['error'] ?? ''}`);
     const { messages } = await ala.get(`/api/chat/channels/${channel.id}/messages`);
     assert(
-      (messages as Json[]).some((m) => String(m['body']).startsWith('Dzień dobry!')),
+      (messages as Json[]).some((m) => String(m['body']).startsWith('Good morning!')),
       'automation message not posted',
     );
-    return `następne uruchomienie ${automation['nextRunAt']}`;
+    return `next run ${automation['nextRunAt']}`;
   });
 
   // ---- v2 ---------------------------------------------------------------------------------
@@ -537,7 +537,7 @@ async function agentReply(client: Client, channelId: string, agentId: string, si
 }
 
 async function v3Part(ala: Client, bartek: Client, project: Json): Promise<void> {
-  // preview features for both people (Skrzynka, Dokument kanału)
+  // preview features for both people (Inbox, Channel document)
   for (const c of [ala, bartek]) {
     await c.put('/api/me/features/inbox', { enabled: true });
     await c.put('/api/me/features/channel-canvas', { enabled: true });
@@ -545,10 +545,10 @@ async function v3Part(ala: Client, bartek: Client, project: Json): Promise<void>
 
   // ---- p.2 reminders ----------------------------------------------------------------------
   await check('v3 reminder: create → fired (due) + notification', async () => {
-    const { channel } = await ala.post('/api/chat/channels', { name: `przyp-${RUN}`, kind: 'public' }, 201);
-    const { message } = await ala.post(`/api/chat/channels/${channel.id}/messages`, { body: `Sprawdzić deploy (${RUN})` }, 201);
+    const { channel } = await ala.post('/api/chat/channels', { name: `remind-${RUN}`, kind: 'public' }, 201);
+    const { message } = await ala.post(`/api/chat/channels/${channel.id}/messages`, { body: `Check the deploy (${RUN})` }, 201);
     const remindAt = new Date(Date.now() + 2500).toISOString();
-    const { reminder } = await ala.post('/api/chat/reminders', { target: { kind: 'message', channelId: channel.id, messageId: message.id, threadId: null }, note: 'po deployu', remindAt }, 201);
+    const { reminder } = await ala.post('/api/chat/reminders', { target: { kind: 'message', channelId: channel.id, messageId: message.id, threadId: null }, note: 'after the deploy', remindAt }, 201);
     assert(reminder.status === 'pending', `new reminder is ${reminder.status}`);
     const fired = await waitUntil(
       'reminder fired',
@@ -570,12 +570,12 @@ async function v3Part(ala: Client, bartek: Client, project: Json): Promise<void>
   // ---- p.5 temporary channel --------------------------------------------------------------
   const dbUrl = env('SMOKE_DATABASE_URL');
   if (!dbUrl) {
-    skip('v3 temporary channel archive', 'brak SMOKE_DATABASE_URL bazy instancji testowej');
+    skip('v3 temporary channel archive', 'no SMOKE_DATABASE_URL of the test instance database');
   } else {
     await check('v3 temporary channel: TTL archive (time-shifted), read-only', async () => {
       const { channel } = await ala.post('/api/chat/channels', { name: `tmp-${RUN}`, kind: 'public', ttlDays: 1 }, 201);
       assert(channel.ttlDays === 1 && channel.expiresAt, 'channel has no TTL / expiresAt');
-      await ala.post(`/api/chat/channels/${channel.id}/messages`, { body: 'Ostatnia wiadomość przed ciszą' }, 201);
+      await ala.post(`/api/chat/channels/${channel.id}/messages`, { body: 'Last message before the silence' }, 201);
       const { default: postgres } = await import('postgres');
       const sql = postgres(dbUrl, { max: 1, onnotice: () => {} });
       try {
@@ -595,8 +595,8 @@ async function v3Part(ala: Client, bartek: Client, project: Json): Promise<void>
         30_000,
       );
       assert(archived['archiveReason'] === 'ttl', `archive reason ${archived['archiveReason']}`);
-      await ala.post(`/api/chat/channels/${channel.id}/messages`, { body: 'nie powinno przejść' }, 403);
-      return `archiwum (${archived['archiveReason']})`;
+      await ala.post(`/api/chat/channels/${channel.id}/messages`, { body: 'should not go through' }, 403);
+      return `archive (${archived['archiveReason']})`;
     });
   }
 
@@ -604,36 +604,36 @@ async function v3Part(ala: Client, bartek: Client, project: Json): Promise<void>
   await check('v3 thread: follow, reply also sent to the channel, follower notified', async () => {
     const { channel } = await ala.post('/api/chat/channels', { name: `watki-${RUN}`, kind: 'public' }, 201);
     await bartek.post(`/api/chat/channels/${channel.id}/join`);
-    const { message: root } = await ala.post(`/api/chat/channels/${channel.id}/messages`, { body: 'Plan wydania 3.0' }, 201);
+    const { message: root } = await ala.post(`/api/chat/channels/${channel.id}/messages`, { body: 'Release plan 3.0' }, 201);
     const sub = await bartek.put(`/api/chat/messages/${root.id}/subscription`, { state: 'following' });
     assert((sub['subscription']?.state ?? sub['state']) === 'following', `subscription: ${JSON.stringify(sub).slice(0, 200)}`);
     const before = bartek.events.length;
-    const { message: reply } = await ala.post(`/api/chat/channels/${channel.id}/messages`, { body: 'Zamrażamy gałąź w piątek', threadId: root.id, alsoSendToChannel: true }, 201);
+    const { message: reply } = await ala.post(`/api/chat/channels/${channel.id}/messages`, { body: 'We freeze the branch on Friday', threadId: root.id, alsoSendToChannel: true }, 201);
     const { messages } = await bartek.get(`/api/chat/channels/${channel.id}/messages?limit=20`);
     assert(
       (messages as Json[]).some((m) => m['id'] === reply.id),
-      'reply with „Wyślij też na kanał” is not in the channel',
+      'reply with "Also send to the channel" is not in the channel',
     );
     await waitUntil('thread notification for the follower', async () => bartek.events.slice(before).find((e) => e.type === 'notification' && e.payload['notification']?.kind === 'thread'));
-    return 'obserwowany wątek + kanał';
+    return 'followed thread + channel';
   });
 
   // ---- p.3c / p.3d agent safeguards in chat ----------------------------------------------------
   let agent: Json | undefined;
   let agentChannel: Json | undefined;
   await check('v3 agent invocation policy: a non-owner is refused, the agent stays out of the channel', async () => {
-    agent = (await ala.post('/api/agents', { name: `Strażnik ${RUN}`, permissions: 'read_only', invocationPolicy: { mode: 'owner', allowlist: [] } }, 201))['agent'] as Json;
+    agent = (await ala.post('/api/agents', { name: `Guard ${RUN}`, permissions: 'read_only', invocationPolicy: { mode: 'owner', allowlist: [] } }, 201))['agent'] as Json;
     assert(agent['invocationPolicy']?.mode === 'owner', 'policy not stored');
     agentChannel = (await ala.post('/api/chat/channels', { name: `agent-${RUN}`, kind: 'public' }, 201))['channel'] as Json;
     await bartek.post(`/api/chat/channels/${agentChannel['id']}/join`);
     const since = new Date().toISOString();
-    await bartek.post(`/api/chat/channels/${agentChannel['id']}/messages`, { body: `${mentionOf('agent', agent['id'], agent['name'])} pomóż` }, 201);
+    await bartek.post(`/api/chat/channels/${agentChannel['id']}/messages`, { body: `${mentionOf('agent', agent['id'], agent['name'])} help` }, 201);
     const reply = await agentReply(bartek, agentChannel['id'], agent['id'], since);
-    assert(String(reply['body']).includes('Nie możesz wołać tego agenta'), `unexpected reply: ${String(reply['body']).slice(0, 200)}`);
+    assert(String(reply['body']).includes('You cannot call this agent'), `unexpected reply: ${String(reply['body']).slice(0, 200)}`);
     const { members } = await ala.get(`/api/chat/channels/${agentChannel['id']}/members`);
     assert(!(members as Json[]).some((m) => m['kind'] === 'agent'), 'refused agent was added to the channel');
     pages.push(['agent', `/agents/${agent['id']}`]);
-    return 'odmowa z polskim komunikatem';
+    return 'refused with a readable message';
   });
 
   if (agent && agentChannel) {
@@ -641,14 +641,14 @@ async function v3Part(ala: Client, bartek: Client, project: Json): Promise<void>
       const since = new Date().toISOString();
       await ala.post(`/api/chat/channels/${agentChannel!['id']}/messages`, { body: `${mentionOf('agent', agent!['id'], agent!['name'])} !stop` }, 201);
       const reply = await agentReply(ala, agentChannel!['id'], agent!['id'], since);
-      assert(/nie ma teraz żadnego przebiegu do zatrzymania|Zatrzymano/.test(String(reply['body'])), `unexpected !stop reply: ${String(reply['body']).slice(0, 200)}`);
+      assert(/has no run to stop now|Stopped/.test(String(reply['body'])), `unexpected !stop reply: ${String(reply['body']).slice(0, 200)}`);
       const since2 = new Date().toISOString();
       await bartek.post(`/api/chat/channels/${agentChannel!['id']}/messages`, { body: `${mentionOf('agent', agent!['id'], agent!['name'])} !stop` }, 201);
       const refused = await agentReply(bartek, agentChannel!['id'], agent!['id'], since2);
-      assert(refused['id'] !== reply['id'] && /właściciel|administrator|Nie możesz/i.test(String(refused['body'])), `non-owner !stop: ${String(refused['body']).slice(0, 200)}`);
+      assert(refused['id'] !== reply['id'] && /owner|admin|You cannot/i.test(String(refused['body'])), `non-owner !stop: ${String(refused['body']).slice(0, 200)}`);
       const { runs } = await ala.get(`/api/agents/${agent!['id']}/runs?limit=10`);
       const last = (runs as Json[])[0];
-      return last ? `przebieg ${last['status']}, przyczyna ${last['provenance']?.kind ?? '?'}` : 'ok';
+      return last ? `run ${last['status']}, cause ${last['provenance']?.kind ?? '?'}` : 'ok';
     });
   }
 
@@ -660,9 +660,9 @@ async function v3Part(ala: Client, bartek: Client, project: Json): Promise<void>
         {
           id: 'gate',
           kind: 'approval',
-          label: 'Akceptacja wydania',
+          label: 'Release approval',
           position: { x: 0, y: 100 },
-          config: { approvers: [ala.user['id'], bartek.user['id']], mode: 'all', criteria: '- Testy przechodzą\n- Changelog uzupełniony' },
+          config: { approvers: [ala.user['id'], bartek.user['id']], mode: 'all', criteria: '- Tests pass\n- Changelog updated' },
         },
         { id: 'end', kind: 'end', label: 'Koniec', position: { x: 0, y: 200 }, config: {} },
       ],
@@ -671,7 +671,7 @@ async function v3Part(ala: Client, bartek: Client, project: Json): Promise<void>
         { id: 'e2', source: 'gate', target: 'end' },
       ],
     };
-    const { workflow } = await ala.post('/api/workflows', { name: `Bramka ${RUN}`, graph }, 201);
+    const { workflow } = await ala.post('/api/workflows', { name: `Gate ${RUN}`, graph }, 201);
     const { run } = await ala.post(`/api/workflows/${workflow.id}/runs`, {}, 201);
     const gateState = async () => {
       const d = await ala.get(`/api/workflows/runs/${run.id}`);
@@ -682,7 +682,7 @@ async function v3Part(ala: Client, bartek: Client, project: Json): Promise<void>
     pages.push(['gate', `/workflows/runs/${run.id}`]);
     // an agent "approves": recorded as an opinion of its owner, never a human approval
     if (agent) {
-      await ala.post(`/api/workflows/runs/${run.id}/approvals/gate/agent`, { agentId: agent['id'], decision: 'approve', comment: 'Agent: wygląda dobrze' });
+      await ala.post(`/api/workflows/runs/${run.id}/approvals/gate/agent`, { agentId: agent['id'], decision: 'approve', comment: 'Agent: looks good' });
       const s = await gateState();
       assert(s.d['run']['status'] === 'blocked', 'agent approval passed the gate');
       assert(
@@ -705,7 +705,7 @@ async function v3Part(ala: Client, bartek: Client, project: Json): Promise<void>
     });
     s = done;
     assert(s.approval['card']?.satisfied === true, 'card not green after all approvals');
-    return `${met}/${(s.approval['card'].requirements as Json[]).length} przed drugą akceptacją, potem zielona`;
+    return `${met}/${(s.approval['card'].requirements as Json[]).length} before the second approval, then green`;
   });
 
   // ---- p.10 / p.11 channel template + canvas -----------------------------------------------------
@@ -714,17 +714,17 @@ async function v3Part(ala: Client, bartek: Client, project: Json): Promise<void>
     const { templates } = await ala.get('/api/marketplace/channel-templates');
     assert(
       (templates as Json[]).some((t) => t['slug'] === 'incident'),
-      'built-in template „incident” missing',
+      'built-in template "incident" missing',
     );
-    const res = await ala.post('/api/marketplace/channels/from-template', { slug: 'incident', projectId: project['id'], variables: { name: `Płatności ${RUN}`, severity: 'SEV-1' } }, 201);
+    const res = await ala.post('/api/marketplace/channels/from-template', { slug: 'incident', projectId: project['id'], variables: { name: `Payments ${RUN}`, severity: 'SEV-1' } }, 201);
     tplChannel = res['channel'] as Json;
     assert(res['ttlDays'] === 7, `ttlDays ${res['ttlDays']}`);
     const { canvas } = await ala.get(`/api/canvas/channels/${tplChannel['id']}`);
     assert(canvas.revision >= 1 && String(canvas.body).includes('Oś czasu'), `canvas: rev ${canvas.revision} ${String(canvas.body).slice(0, 80)}`);
-    assert(String(canvas.title).includes(`Płatności ${RUN}`), `canvas title ${canvas.title}`);
+    assert(String(canvas.title).includes(`Payments ${RUN}`), `canvas title ${canvas.title}`);
     const { pins } = await ala.get(`/api/marketplace/channels/${tplChannel['id']}/pins`);
     pages.push(['template-channel', `/chat/${tplChannel['id']}`], ['templates', '/channels/new']);
-    return `#${tplChannel['name']} · canvas v${canvas.revision} · ${(pins as Json[]).length} przypięte · ${(res['warnings'] as string[]).length} ostrzeżeń`;
+    return `#${tplChannel['name']} · canvas v${canvas.revision} · ${(pins as Json[]).length} pinned · ${(res['warnings'] as string[]).length} warnings`;
   });
 
   if (tplChannel) {
@@ -747,15 +747,15 @@ async function v3Part(ala: Client, bartek: Client, project: Json): Promise<void>
       );
       assert(JSON.stringify(conflict).includes('canvas_conflict'), `409 without canvas_conflict: ${JSON.stringify(conflict).slice(0, 200)}`);
       const { revisions } = await ala.get(`/api/canvas/channels/${tplChannel!['id']}/revisions`);
-      return `${(revisions as Json[]).length} wersji`;
+      return `${(revisions as Json[]).length} revisions`;
     });
   }
 
   // ---- p.9 inbox ----------------------------------------------------------------------------------
   await check('v3 inbox: mention and reminder items with stable conversation ids', async () => {
-    const { channel } = await bartek.post('/api/chat/channels', { name: `skrzynka-${RUN}`, kind: 'public' }, 201);
+    const { channel } = await bartek.post('/api/chat/channels', { name: `inbox-${RUN}`, kind: 'public' }, 201);
     await ala.post(`/api/chat/channels/${channel.id}/join`);
-    const { message } = await bartek.post(`/api/chat/channels/${channel.id}/messages`, { body: `${mentionOf('user', ala.user['id'], ala.name)} zerkniesz na raport? (${RUN})` }, 201);
+    const { message } = await bartek.post(`/api/chat/channels/${channel.id}/messages`, { body: `${mentionOf('user', ala.user['id'], ala.name)} can you take a look at the report? (${RUN})` }, 201);
     const inbox = await waitUntil('mention in the inbox', async () => {
       const r = await ala.get('/api/dashboard/inbox?filter=all');
       return (r['items'] as Json[]).some((i) => i['messageId'] === message.id || String(i['preview'] ?? '').includes(RUN)) ? r : null;
@@ -767,15 +767,15 @@ async function v3Part(ala: Client, bartek: Client, project: Json): Promise<void>
     assert((reminders['items'] as Json[]).length >= 1, 'no reminder item in the inbox');
     await ala.post('/api/dashboard/inbox/state', { items: [{ id: mention['id'], conversationId: mention['conversationId'] }], done: true });
     const after = await ala.get('/api/dashboard/inbox?filter=all');
-    assert(!(after['items'] as Json[]).some((i) => i['id'] === mention['id']), 'item still listed after „Gotowe”');
+    assert(!(after['items'] as Json[]).some((i) => i['id'] === mention['id']), 'item still listed after "Done"');
     pages.push(['inbox', '/dashboard?tab=inbox']);
-    return `${items.length} pozycji, ${(reminders['items'] as Json[]).length} przypomnień, nieprzeczytane: ${JSON.stringify(inbox['counts'])}`;
+    return `${items.length} items, ${(reminders['items'] as Json[]).length} reminders, unread: ${JSON.stringify(inbox['counts'])}`;
   });
 }
 
 // ---------------------------------------------------------------------------------------------
-// agent governance (API level, no Claude account needed): „Reguły zgód” (D25), „Reguły
-// zatrzymania” (D33), autonomy levels (D32), „Najpierw plan” (D35), decision requests (D30).
+// agent governance (API level, no Claude account needed): "Permission rules" (D25), "Stop
+// rules" (D33), autonomy levels (D32), "Plan first" (D35), decision requests (D30).
 // The device part exercises the same decisions on real tool calls.
 // ---------------------------------------------------------------------------------------------
 
@@ -788,7 +788,7 @@ async function governancePart(ala: Client, bartek: Client, cezary: Client, proje
     await ala.get('/api/agents/approvals/00000000-0000-4000-8000-000000000000/rule-options', 404);
     await ala.post('/api/agents/approvals/00000000-0000-4000-8000-000000000000', { decision: 'approve', rule: { key: 'bash_exact:echo x', scope: 'agent' } }, 404);
     pages.push(['permission-rules', '/settings?tab=agents-permission-rules']);
-    return `${(rules as Json[]).length} reguł`;
+    return `${(rules as Json[]).length} rules`;
   });
 
   await check('stop rules (D33): built-ins listed, only admins add their own, bad patterns refused', async () => {
@@ -797,9 +797,9 @@ async function governancePart(ala: Client, bartek: Client, cezary: Client, proje
     for (const id of ['git_force_push', 'git_reset_hard']) assert(builtin.includes(id), `built-in stop rule ${id} missing`);
     assert(listing['canManage'] === false, 'a member may manage stop rules');
     assert((await ala.get('/api/agents/stop-rules'))['canManage'] === true, 'an admin may not manage stop rules');
-    await bartek.post('/api/agents/stop-rules', { label: 'Nie', pattern: 'docker system prune' }, 403);
-    await ala.post('/api/agents/stop-rules', { label: 'Łańcuch', pattern: 'rm -rf; ls' }, 400);
-    const label = `Sprzątanie Dockera ${RUN}`;
+    await bartek.post('/api/agents/stop-rules', { label: 'No', pattern: 'docker system prune' }, 403);
+    await ala.post('/api/agents/stop-rules', { label: 'Chain', pattern: 'rm -rf; ls' }, 400);
+    const label = `Docker cleanup ${RUN}`;
     const { rule } = await ala.post('/api/agents/stop-rules', { label, pattern: `docker system prune ${RUN}`, projectId: project['id'] });
     assert(rule['label'] === label && rule['projectId'] === project['id'], `rule ${JSON.stringify(rule).slice(0, 200)}`);
     await ala.post('/api/agents/stop-rules', { label, pattern: `docker system prune ${RUN}`, projectId: project['id'] }, 409);
@@ -813,7 +813,7 @@ async function governancePart(ala: Client, bartek: Client, cezary: Client, proje
     const after = await ala.get('/api/agents/stop-rules');
     assert(!(after['custom'] as Json[]).some((r) => r['id'] === rule['id']), 'removed rule still listed');
     pages.push(['stop-rules', '/settings?tab=agents-stop-rules'], ['auto-decisions', '/agents/decided']);
-    return `${builtin.length} wbudowanych, własna dodana i usunięta`;
+    return `${builtin.length} built in, a custom one added and removed`;
   });
 
   await check('autonomy (D32): own level for a project, no org-wide Full, levels for everyone only by admins', async () => {
@@ -831,7 +831,7 @@ async function governancePart(ala: Client, bartek: Client, cezary: Client, proje
     assert(reset['effective']?.level === 'ask', `level not removed: ${JSON.stringify(reset['effective'])}`);
     const decisions = await ala.get('/api/agents/autonomy/decisions?today=1&tz=Europe/Warsaw');
     assert(Array.isArray(decisions['entries']) && typeof decisions['today']?.count === 'number', `decisions ${JSON.stringify(decisions).slice(0, 200)}`);
-    return `${view['label']}; dziś za Ciebie: ${decisions['today'].count}`;
+    return `${view['label']}; decided for you today: ${decisions['today'].count}`;
   });
 
   await check('plan-first (D35): conversation default set by a writer, hidden from outsiders, agent default stored', async () => {
@@ -847,11 +847,11 @@ async function governancePart(ala: Client, bartek: Client, cezary: Client, proje
     const { agent } = await ala.post('/api/agents', { name: `Planista ${RUN}`, permissions: 'ask_first', planFirst: true }, 201);
     assert(agent['planFirst'] === true, 'agent plan-first default not stored');
     await bartek.put(`/api/agents/plan-first/channels/${channel.id}`, { planFirst: false });
-    return `kanał #${channel.name}, agent ${agent['name']}`;
+    return `channel #${channel.name}, agent ${agent['name']}`;
   });
 
   await check('decisions (D30): scoped token asks, first answer wins, token is no session', async () => {
-    const { channel } = await ala.post('/api/chat/channels', { name: `decyzje-${RUN}`, kind: 'public' }, 201);
+    const { channel } = await ala.post('/api/chat/channels', { name: `decisions-${RUN}`, kind: 'public' }, 201);
     await bartek.post(`/api/chat/channels/${channel.id}/join`);
     const { token, info } = await ala.post('/api/chat/decision-tokens', { name: `CI ${RUN}`, channelId: channel.id, expiresInDays: 1 }, 201);
     assert(String(token).startsWith('hive_dec_') && info['channelId'] === channel.id, `token info ${JSON.stringify(info)}`);
@@ -861,8 +861,8 @@ async function governancePart(ala: Client, bartek: Client, cezary: Client, proje
     assert((await asDecider('GET', '/api/me')).status === 401, 'decision token accepted as a session');
     assert((await asDecider('POST', '/api/chat/decisions', { question: 'x?' }, ala.token)).status === 401, 'session token accepted by /api/chat/decisions');
     const created = await asDecider('POST', '/api/chat/decisions', {
-      question: `Wdrożyć wydanie ${RUN}?`,
-      options: [{ label: 'Wdrażaj', recommended: true }, { label: 'Wstrzymaj' }],
+      question: `Deploy release ${RUN}?`,
+      options: [{ label: 'Deploy', recommended: true }, { label: 'Hold' }],
       context: 'Smoke test',
       timeoutSeconds: 600,
       key: `smoke-${RUN}`,
@@ -895,7 +895,7 @@ async function dashboardAndTeamPart(ala: Client, bartek: Client): Promise<void> 
     assert(d['counters'] && 'workflows' in d['counters'] && 'tasks' in d['counters'], 'counters missing');
     assert(Array.isArray(d['unavailable']) && d['unavailable'].length === 0, `contributors failed: ${JSON.stringify(d['unavailable'])}`);
     pages.push(['dashboard', '/dashboard'], ['team', '/team']);
-    return `${(d['decisions'] as Json[]).length} decyzji, ${(d['activity'] as Json[]).length} zdarzeń`;
+    return `${(d['decisions'] as Json[]).length} decisions, ${(d['activity'] as Json[]).length} events`;
   });
 
   await check('team: shared limits, handoff request reaches the executor dashboard, rejected', async () => {
@@ -910,7 +910,7 @@ async function dashboardAndTeamPart(ala: Client, bartek: Client): Promise<void> 
     agent ??= (await ala.post('/api/agents', { name: `Smoke ${RUN}`, permissions: 'read_only' }, 201))['agent'];
     const { handoff } = await ala.post(
       '/api/team/handoffs',
-      { executorId: bartek.user['id'], agentId: agent!['id'], prompt: 'Sprawdź coś (smoke)', source: { kind: 'manual', title: `Smoke ${RUN}` }, estimate: '1 tura' },
+      { executorId: bartek.user['id'], agentId: agent!['id'], prompt: 'Check something (smoke)', source: { kind: 'manual', title: `Smoke ${RUN}` }, estimate: '1 turn' },
       201,
     );
     assert(handoff['status'] === 'pending', `status ${handoff['status']}`);
@@ -934,13 +934,13 @@ const PNG_1PX = Uint8Array.from(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAY
 
 async function attachmentsPart(ala: Client, bartek: Client, cezary: Client, project: Json): Promise<void> {
   await check('attachments: upload, post, permissions, signed link, search', async () => {
-    const { channel } = await ala.post('/api/chat/channels', { name: `pliki-${RUN}`, kind: 'private', projectId: project['id'], members: [{ kind: 'user', id: bartek.user['id'] }] }, 201);
-    const word = `zalacznikowy${RUN}`;
-    const { attachment: txt } = await ala.upload('/api/chat/attachments', { name: 'notatka.txt', type: 'text/plain', data: `Raport: ${word}\nWszystko działa.` }, { channelId: channel.id });
+    const { channel } = await ala.post('/api/chat/channels', { name: `files-${RUN}`, kind: 'private', projectId: project['id'], members: [{ kind: 'user', id: bartek.user['id'] }] }, 201);
+    const word = `attachmentword${RUN}`;
+    const { attachment: txt } = await ala.upload('/api/chat/attachments', { name: 'note.txt', type: 'text/plain', data: `Report: ${word}\nEverything works.` }, { channelId: channel.id });
     const { attachment: png } = await ala.upload('/api/chat/attachments', { name: 'zrzut.png', type: 'application/octet-stream', data: PNG_1PX }, { channelId: channel.id });
     assert(txt['mimeType'].startsWith('text/plain'), `text file sniffed as ${txt['mimeType']}`);
     assert(png['mimeType'] === 'image/png', `PNG sniffed as ${png['mimeType']} (declared type must be ignored)`);
-    const { message } = await ala.post(`/api/chat/channels/${channel.id}/messages`, { body: 'Raport w załączniku', attachmentIds: [txt['id'], png['id']] }, 201);
+    const { message } = await ala.post(`/api/chat/channels/${channel.id}/messages`, { body: 'Report attached', attachmentIds: [txt['id'], png['id']] }, 201);
     assert(message.attachments?.length === 2, 'message should carry 2 attachments');
     await bartek.waitEvent('chat.message.created', (p) => p['message']?.id === message.id);
     const a = (message.attachments as Json[]).find((x) => x['id'] === txt['id'])!;
@@ -967,7 +967,7 @@ async function attachmentsPart(ala: Client, bartek: Client, cezary: Client, proj
 }
 
 // ---------------------------------------------------------------------------------------------
-// v2: semantic knowledge search
+// v2: semantic knowledge search (the document and the query are Polish on purpose: they check the multilingual model)
 // ---------------------------------------------------------------------------------------------
 
 async function semanticPart(ala: Client, bartek: Client): Promise<void> {
@@ -987,7 +987,7 @@ async function semanticPart(ala: Client, bartek: Client): Promise<void> {
     if (!status['available']) {
       const res = await bartek.get(`/api/knowledge/search?q=${encodeURIComponent('urlop')}&mode=semantic`);
       assert(res['fallback'] || res['mode'] === 'fulltext', 'semantic search without a model must fall back to full-text');
-      return `model wyłączony na serwerze (${status['unavailableReason']}) → full-text`;
+      return `model turned off on the server (${status['unavailableReason']}) → full-text`;
     }
     const waitMs = Number(env('SMOKE_SEMANTIC_WAIT_MS') ?? 120_000);
     const ready = await waitUntil(
@@ -1002,7 +1002,7 @@ async function semanticPart(ala: Client, bartek: Client): Promise<void> {
     if (ready instanceof Error) {
       const res = await bartek.get(`/api/knowledge/search?q=${encodeURIComponent('dni wolne')}&mode=semantic`);
       assert(res['fallback'] || res['mode'] === 'fulltext', 'not ready but no full-text fallback reported');
-      return `model niegotowy (${ready.message}) → full-text`;
+      return `model not ready (${ready.message}) → full-text`;
     }
     // no shared word with the document: only the vector retriever can find it
     const query = 'ile przysługuje dni odpoczynku zatrudnionym';
@@ -1013,7 +1013,7 @@ async function semanticPart(ala: Client, bartek: Client): Promise<void> {
     assert((hit['matchedBy'] as string[]).includes('semantic'), 'hit not marked as semantic');
     const hybrid = await bartek.get(`/api/knowledge/search?q=${encodeURIComponent(`Polityka urlopowa ${RUN}`)}`);
     assert(hybrid['mode'] === 'hybrid', `default mode should be hybrid (is ${hybrid['mode']})`);
-    return `${ready['model']}: ${ready['indexed']}/${ready['total']}, trafność ${Number(hit['score']).toFixed(2)}`;
+    return `${ready['model']}: ${ready['indexed']}/${ready['total']}, relevance ${Number(hit['score']).toFixed(2)}`;
   });
 }
 
@@ -1035,14 +1035,14 @@ async function startFakePeer(): Promise<{ url: string; texts: string[]; close():
       return send(200, {
         protocolVersion: '0.3.0',
         name: 'Echo (smoke)',
-        description: 'Testowy agent A2A testu e2e — odpowiada echem',
+        description: 'Test A2A agent of the e2e test: answers with an echo',
         url: `${origin}/rpc`,
         preferredTransport: 'JSONRPC',
         version: '1.0.0',
         capabilities: { streaming: false, pushNotifications: false },
         defaultInputModes: ['text/plain'],
         defaultOutputModes: ['text/plain'],
-        skills: [{ id: 'echo', name: 'Echo', description: 'Powtarza wiadomość', tags: ['test'] }],
+        skills: [{ id: 'echo', name: 'Echo', description: 'Repeats the message', tags: ['test'] }],
       });
     }
     if (req.method !== 'POST' || req.url !== '/rpc') return send(404, { error: 'not found' });
@@ -1058,7 +1058,7 @@ async function startFakePeer(): Promise<{ url: string; texts: string[]; close():
         timestamp: new Date().toISOString(),
         message: { kind: 'message', role: 'agent', messageId: `${t['id']}-m`, parts: [{ kind: 'text', text: `Echo: ${t['text']}` }] },
       },
-      artifacts: [{ artifactId: 'answer', name: 'Odpowiedź', parts: [{ kind: 'text', text: `Echo: ${t['text']}` }] }],
+      artifacts: [{ artifactId: 'answer', name: 'Answer', parts: [{ kind: 'text', text: `Echo: ${t['text']}` }] }],
     });
     if (body.method === 'message/send') {
       const message = body.params['message'] as { parts: { kind: string; text?: string }[]; contextId?: string };
@@ -1082,7 +1082,7 @@ async function startFakePeer(): Promise<{ url: string; texts: string[]; close():
 }
 
 /** The server refused the fake peer's address with its SSRF guard (private / local network). */
-const SSRF_BLOCKED_RE = /sieć prywatną lub lokalną|połączenie zablokowane/;
+const SSRF_BLOCKED_RE = /private or local network|connection is blocked/;
 
 async function a2aPart(ala: Client, bartek: Client): Promise<void> {
   if (env('SMOKE_A2A') === '0') {
@@ -1105,7 +1105,7 @@ async function a2aPart(ala: Client, bartek: Client): Promise<void> {
     if (registered.status === 400 && SSRF_BLOCKED_RE.test(registeredText)) {
       skip(
         'A2A: remote agent (test message, @mention in chat)',
-        `serwer blokuje prywatny adres ${peerHost} fałszywego agenta (SSRF guard); uruchom serwer testowy z HIVE_A2A_ALLOWED_PRIVATE_HOSTS=${peerHost} albo ustaw SMOKE_PEER_HOST na publiczny adres tej maszyny`,
+        `the server blocks the private address ${peerHost} of the fake agent (SSRF guard); start the test server with HIVE_A2A_ALLOWED_PRIVATE_HOSTS=${peerHost} or set SMOKE_PEER_HOST to a public address of this machine`,
       );
     } else {
       remote = await check('A2A: register a remote agent (fake v0.3 peer) and send a message', async () => {
@@ -1125,17 +1125,17 @@ async function a2aPart(ala: Client, bartek: Client): Promise<void> {
     if (remote) {
       await check('A2A: @mention in chat answered in the thread', async () => {
         const { channel } = await bartek.post('/api/chat/channels', { name: `a2a-${RUN}`, kind: 'public' }, 201);
-        const { message } = await bartek.post(`/api/chat/channels/${channel.id}/messages`, { body: `@${slug} Jak się masz?` }, 201);
+        const { message } = await bartek.post(`/api/chat/channels/${channel.id}/messages`, { body: `@${slug} How are you?` }, 201);
         const reply = await waitUntil('remote agent reply', async () => {
           const { replies } = await bartek.get(`/api/chat/messages/${message.id}/thread`);
           return (replies as Json[]).find((m) => m['metadata']?.a2a?.state === 'completed');
         });
-        assert(String(reply['body']).includes('Echo: Jak się masz?'), `unexpected reply: ${String(reply['body']).slice(0, 200)}`);
-        return 'odpowiedź w wątku';
+        assert(String(reply['body']).includes('Echo: How are you?'), `unexpected reply: ${String(reply['body']).slice(0, 200)}`);
+        return 'reply in the thread';
       });
     }
     await check('A2A: publish a Hive5 agent and fetch its Agent Card', async () => {
-      const { agent } = await ala.post('/api/agents', { name: `Publiczny ${RUN}`, role: 'Agent udostępniony przez A2A', permissions: 'read_only' }, 201);
+      const { agent } = await ala.post('/api/agents', { name: `Public ${RUN}`, role: 'Agent shared over A2A', permissions: 'read_only' }, 201);
       const { agent: view } = await ala.put(`/api/a2a/exposures/${agent.id}`, { enabled: true });
       assert(view['published'], 'exposure not published');
       const { token } = await bartek.post('/api/me/tokens', { name: `a2a ${RUN}` });
@@ -1144,7 +1144,7 @@ async function a2aPart(ala: Client, bartek: Client): Promise<void> {
       assert(res.ok, `card fetch ${res.status}`);
       const card = (await res.json()) as Json;
       assert(card['name'] === agent.name, `card name ${card['name']}`);
-      const spa = await fetch(`${BASE}/a2a/nie-ma/nic/.well-known/agent-card.json`);
+      const spa = await fetch(`${BASE}/a2a/does-not/exist/.well-known/agent-card.json`);
       assert(!String(spa.headers.get('content-type')).includes('text/html'), 'unknown /a2a/ path must not fall back to the web app');
       return path;
     });
@@ -1169,7 +1169,7 @@ function hive5CoreBin(): string | null {
 async function devicePart(ala: Client): Promise<void> {
   const bin = hive5CoreBin();
   if (!bin || env('SMOKE_DEVICE') === '0') {
-    skip('device runner', bin ? 'SMOKE_DEVICE=0' : 'brak binarki hive5-core: cargo build --manifest-path crates/hive5-core/Cargo.toml albo SMOKE_HIVE5_CORE_BIN');
+    skip('device runner', bin ? 'SMOKE_DEVICE=0' : 'no hive5-core binary: cargo build --manifest-path crates/hive5-core/Cargo.toml or SMOKE_HIVE5_CORE_BIN');
     return;
   }
   const claude = env('SMOKE_CLAUDE') ?? join(REPO, 'crates/hive5-core/tests/fake_claude.py');
@@ -1208,10 +1208,10 @@ async function devicePart(ala: Client): Promise<void> {
       return real ? `Claude Code: ${claude}` : 'fake Claude CLI';
     });
     if (!online) return;
-    const { agent } = await ala.post('/api/agents', { name: `Urządzenie ${RUN}`, role: 'Agent testu e2e na urządzeniu', permissions: 'ask_first', runnerTarget: `device:${deviceId}` }, 201);
+    const { agent } = await ala.post('/api/agents', { name: `Device ${RUN}`, role: 'e2e test agent on the device', permissions: 'ask_first', runnerTarget: `device:${deviceId}` }, 201);
     const runOf = async (runId: string) => ala.get(`/api/agents/runs/${runId}`);
     await check('device: agent turn on the device', async () => {
-      const prompt = real ? 'Odpowiedz dokładnie jednym słowem: OK' : 'cześć z testu e2e';
+      const prompt = real ? 'Reply with exactly one word: OK' : 'hi from the e2e test';
       const { run } = await ala.post(`/api/agents/${agent.id}/runs`, { prompt }, 201);
       const done = await waitUntil(
         'device run finished',
@@ -1228,10 +1228,10 @@ async function devicePart(ala: Client): Promise<void> {
       const types = (done['events'] as Json[]).map((e) => e['type']);
       assert(types.includes('message') && types.at(-1) === 'done', `transcript: ${types.join(',')}`);
       pages.push(['device-run', `/agents/runs/${run.id}`]);
-      return `„${result.trim().slice(0, 40)}”, ${types.length} zdarzeń`;
+      return `"${result.trim().slice(0, 40)}", ${types.length} events`;
     });
     await check('device: ask-first tool approval round trip', async () => {
-      const prompt = real ? 'Użyj narzędzia Write, aby utworzyć plik hive-smoke.txt z treścią OK. Potem odpowiedz jednym słowem: Zapisane' : 'tool:Bash:echo smoke';
+      const prompt = real ? 'Use the Write tool to create the file hive-smoke.txt with the content OK. Then reply with one word: Saved' : 'tool:Bash:echo smoke';
       const { run } = await ala.post(`/api/agents/${agent.id}/runs`, { prompt }, 201);
       const blocked = await waitUntil(
         'approval requested',
@@ -1258,10 +1258,10 @@ async function devicePart(ala: Client): Promise<void> {
       assert(!(done['approvals'] as Json[]).some((a) => a['id'] === approval['id'] && a['status'] === 'pending'), 'approval still pending');
       const types = (done['events'] as Json[]).map((e) => e['type']);
       assert(types.includes('approval_request') || types.includes('tool_use'), `no approval/tool in the transcript: ${types.join(',')}`);
-      return `${approval['title'] ?? approval['tool'] ?? 'narzędzie'} → zatwierdzone`;
+      return `${approval['title'] ?? approval['tool'] ?? 'tool'} → approved`;
     });
     if (real) {
-      skip('device: consent rule, autonomy Auto, stop rule over Full, plan-first', 'wymagają fałszywego CLI (SMOKE_CLAUDE wskazuje prawdziwy Claude Code)');
+      skip('device: consent rule, autonomy Auto, stop rule over Full, plan-first', 'they need the fake CLI (SMOKE_CLAUDE points to the real Claude Code)');
     } else {
       await deviceGovernance(ala, agent as Json, runOf);
     }
@@ -1279,10 +1279,10 @@ async function devicePart(ala: Client): Promise<void> {
 /**
  * The permission decisions on real tool calls of the device (fake CLI: `tool:Bash:<command>` asks
  * the permission tool, the protocol v2 runner asks the server). Order of the single decision path
- * (D25 / D32 / D33 / D35): stops → planning → „Zawsze pozwalaj” rules → autonomy level.
+ * (D25 / D32 / D33 / D35): stops → planning → "Always allow" rules → autonomy level.
  */
 async function deviceGovernance(ala: Client, agent: Json, runOf: (runId: string) => Promise<Json>): Promise<void> {
-  // no projectId: the device has no local folder for the smoke project (Urządzenie → Projekty)
+  // no projectId: the device has no local folder for the smoke project (Device → Projects)
   const start = async (prompt: string, extra: Json = {}) => (await ala.post(`/api/agents/${agent['id']}/runs`, { prompt, ...extra }, 201))['run'] as Json;
   const finished = (runId: string) =>
     waitUntil(
@@ -1308,7 +1308,7 @@ async function deviceGovernance(ala: Client, agent: Json, runOf: (runId: string)
   const autoEvents = (d: Json) => eventsOf(d, 'approval_auto');
 
   await check('device: consent rule from an approval (D25), the same call then passes without asking', async () => {
-    const prompt = `tool:Bash:echo regula-${RUN}`;
+    const prompt = `tool:Bash:echo rule-${RUN}`;
     const first = await start(prompt);
     const approval = await pendingApproval(first['id']);
     const options = (await ala.get(`/api/agents/approvals/${approval['id']}/rule-options`))['options'] as Json;
@@ -1332,7 +1332,7 @@ async function deviceGovernance(ala: Client, agent: Json, runOf: (runId: string)
     const listed = (rules as Json[]).find((r) => r['id'] === rule['id']);
     assert(listed && Number(listed['useCount']) >= 1, `rule not listed / not used: ${JSON.stringify(listed).slice(0, 200)}`);
     await ala.del(`/api/agents/permission-rules/${rule['id']}`);
-    return `„${proposal['label']}” użyta ${listed['useCount']}×, potem odwołana`;
+    return `"${proposal['label']}" used ${listed['useCount']}×, then revoked`;
   });
 
   await check('device: autonomy Auto (D32) allows a low-risk call and records it', async () => {
@@ -1347,9 +1347,9 @@ async function deviceGovernance(ala: Client, agent: Json, runOf: (runId: string)
     const { entries } = await ala.get('/api/agents/autonomy/decisions?limit=50');
     assert(
       (entries as Json[]).some((e) => e['runId'] === run['id'] && e['via'] === 'autonomy'),
-      'call missing in „Co Hive5 zdecydował za Ciebie”',
+      'call missing in "What Hive5 decided for you"',
     );
-    return String(auto[0]?.['rule'] ?? 'poziom Auto');
+    return String(auto[0]?.['rule'] ?? 'level Auto');
   });
 
   await check('device: a stop rule (D33) waits for a person even with autonomy Full', async () => {
@@ -1357,11 +1357,11 @@ async function deviceGovernance(ala: Client, agent: Json, runOf: (runId: string)
     const approval = await pendingApproval(run['id']);
     assert(approval['stopRule']?.id === 'git_force_push', `approval without the stop rule: ${JSON.stringify(approval['stopRule'])}`);
     const options = (await ala.get(`/api/agents/approvals/${approval['id']}/rule-options`))['options'] as Json;
-    assert(options['eligible'] === false, 'a stop rule call offered a „Zawsze pozwalaj” rule');
+    assert(options['eligible'] === false, 'a stop rule call offered an "Always allow" rule');
     await ala.post(`/api/agents/approvals/${approval['id']}`, { decision: 'reject', comment: 'Bez force push (smoke)', lesson: false });
     const d = await finished(run['id']);
     assert(String(d['run']['result'] ?? '').includes('denied'), `the call was not denied: ${d['run']['result'] ?? d['run']['error'] ?? ''}`);
-    return `${approval['stopRule'].label} → odrzucone`;
+    return `${approval['stopRule'].label} → denied`;
   });
 
   await check('device: plan-first run (D35) is read-only, a tool call is refused without asking', async () => {
@@ -1379,8 +1379,8 @@ async function deviceGovernance(ala: Client, agent: Json, runOf: (runId: string)
     assert(result.includes('denied') && !result.includes('allowed'), `tool call not refused: ${result.slice(0, 200)} (${d['run']['status']})`);
     assert(!autoEvents(d).length, 'a planning run auto-allowed a call');
     if (!d['run']['finishedAt']) await ala.post(`/api/agents/runs/${run['id']}/cancel`, {}).catch(() => {});
-    const refusal = eventsOf(d, 'thinking').find((e) => String(e['text'] ?? '').startsWith('Najpierw plan'));
-    return `przebieg ${d['run']['status']}, ${refusal ? 'odmowa serwera' : 'odmowa runnera (tylko do odczytu)'}`;
+    const refusal = eventsOf(d, 'thinking').find((e) => String(e['text'] ?? '').startsWith('"Plan first"'));
+    return `run ${d['run']['status']}, ${refusal ? 'refused by the server' : 'refused by the runner (read-only)'}`;
   });
 }
 
@@ -1430,20 +1430,20 @@ async function screenshots(dir: string, email: string, project: Json): Promise<v
           if (overflow) errors.push(`${name} ${scheme}/${viewport.tag}: horizontal overflow`);
           await page.screenshot({ path: `${dir}/${name}-${viewport.tag}-${scheme}.png` });
         }
-        // Skrzynka: open an item (its conversation scrolls into view) and click every filter tab —
+        // Inbox: open an item (its conversation scrolls into view) and click every filter tab:
         // Chromium's scrollIntoView returns a Promise, which once crashed the view on a re-render
         if (pages.some(([n]) => n === 'inbox')) {
           await page.goto(`${BASE}/dashboard?tab=inbox`, { waitUntil: 'networkidle' });
           const first = page.locator('[role="listbox"] [role="option"] button').first();
           if (await first.count()) await first.click();
           await page.waitForTimeout(300);
-          for (const label of ['Wzmianki', 'Wątki', 'Wymaga decyzji', 'Aktywność agentów', 'Przypomnienia', 'Szkice', 'Projekt', 'Wszystko']) {
+          for (const label of ['Mentions', 'Threads', 'Needs a decision', 'Agent activity', 'Reminders', 'Drafts', 'Projekt', 'All']) {
             const tab = page.getByRole('tab', { name: new RegExp(`^${label}`) }).first();
             if (!(await tab.count())) continue;
             await tab.click();
             await page.waitForTimeout(250);
             if (await page.getByText('Something went wrong').count()) {
-              errors.push(`inbox tab „${label}” ${scheme}/${viewport.tag}: error screen`);
+              errors.push(`inbox tab "${label}" ${scheme}/${viewport.tag}: error screen`);
               break;
             }
           }
