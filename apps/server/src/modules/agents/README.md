@@ -297,6 +297,15 @@ Migration `215_agents_limit_pause_chain_brake.sql`; contracts in `packages/contr
   project, agent rules only), `agent_id` (NULL = every agent of the project),
   `applies_to_user_id` (NULL = everyone, admin-only), `kind`, `pattern`, `created_by`,
   `source_approval_id`, `revoked_at/by`, `use_count`, `last_used_at`; one active rule per shape.
+- **Per repository (PLQ-458, D36):** file rules (`edit_path` / `write_path`) also carry `repo_id`
+  (migration 237), the repository of the run's workspace when the rule was made
+  (`agent_runs.repo_id`, written by the runner with `cwd`; device runs: the routed repository).
+  `activeRules` loads file rules only of the run's repository and `matchesPermissionRule` checks
+  `rule.repoId` against `PermissionEnv.repoId` again, so `src/**` allowed in `web` never applies
+  in `payments`. NULL = runs without a repository. Deleting the repository deletes its rules.
+  Command, MCP and domain rules stay per project. The migration assigns existing file rules once:
+  the source run's `context.repoId`, else its task's repository, else the project's primary
+  repository (rules made in `workspaces/agents/…` keep NULL).
 - **Extension point:** PLQ-430 (autonomy levels) and PLQ-434 (stop rules) plug into
   `decideToolPermission(call, rules, env, { stops })`; a stop always wins over rules and levels.
 - **Known gaps:** a prefix rule allows any arguments of that command (e.g. `git log --output=…`);
