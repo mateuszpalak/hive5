@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
-import { Check, ExternalLink, FileCode2, FolderKanban, Minus, X } from 'lucide-react';
+import { Check, ExternalLink, FileCode2, FolderGit2, FolderKanban, Minus, X } from 'lucide-react';
 import { Badge, cn, type BadgeTone } from '@/ui';
 import { MatchBadges } from './semantic';
 import type { CodeIndexOverview, CodeRepoInfo, CodeRepoStatus, CodeSearchHit } from './types';
@@ -61,14 +61,14 @@ export function embeddedProgress(r: Pick<CodeRepoInfo, 'chunks' | 'embedded'>): 
   return Math.max(0, Math.min(100, Math.round((r.embedded / r.chunks) * 100)));
 }
 
-/** Short answer to "is my code in Wiedza?" for one project. */
+/** Short answer to "is my code in Wiedza?" for one repository (one project on older servers). */
 export function repoSentence(r: CodeRepoInfo): string {
-  if (!r.source) return 'Projekt nie ma podłączonego repozytorium — ustaw je w Ustawienia → Projekty.';
+  if (!r.source) return r.repoId ? 'Źródło repozytorium jest niepoprawne. Popraw je w Ustawienia → Projekty.' : 'Projekt nie ma podłączonego repozytorium — ustaw je w Ustawienia → Projekty.';
   switch (r.status) {
     case 'off':
       return 'Repozytorium jest podłączone, ale jego kod nie jest indeksowany — Wiedza go nie przeszukuje.';
     case 'no-repo':
-      return 'Indeksowanie włączone, ale projekt nie ma repozytorium.';
+      return r.repoId ? 'Indeksowanie włączone, ale źródła repozytorium nie da się odczytać.' : 'Indeksowanie włączone, ale projekt nie ma repozytorium.';
     case 'queued':
       return 'Czeka na synchronizację.';
     case 'syncing':
@@ -117,13 +117,17 @@ export function CoverageList({ overview, className }: { overview: CodeIndexOverv
   const withRepo = overview?.repos.filter((r) => r.source) ?? [];
   const indexed = withRepo.filter((r) => r.enabled && (r.status === 'ready' || r.files > 0));
   const codeState: 'yes' | 'partial' | 'no' = indexed.length === 0 ? 'no' : indexed.length === withRepo.length ? 'yes' : 'partial';
+  // PLQ-454: rows are repositories; an older server sends one row per project
+  const perRepo = withRepo.some((r) => r.repoId);
   const codeDetail = !overview
     ? 'Sprawdzanie…'
     : !overview.available
       ? `Wyłączone na tym serwerze${overview.unavailableReason ? ` (${overview.unavailableReason})` : ''}.`
       : withRepo.length === 0
         ? 'Żaden projekt nie ma podłączonego repozytorium (Ustawienia → Projekty).'
-        : `Indeksowane w ${indexed.length} z ${withRepo.length} ${plural(withRepo.length, 'projektu', 'projektów', 'projektów')} z repozytorium. Administrator włącza to dla każdego projektu osobno — samo podłączenie repozytorium niczego nie indeksuje.`;
+        : perRepo
+          ? `Indeksowane: ${indexed.length} z ${withRepo.length} ${plural(withRepo.length, 'repozytorium', 'repozytoriów', 'repozytoriów')}. Indeksowanie włącza się osobno dla każdego repozytorium; nowe główne repozytorium projektu jest indeksowane od razu.`
+          : `Indeksowane w ${indexed.length} z ${withRepo.length} ${plural(withRepo.length, 'projektu', 'projektów', 'projektów')} z repozytorium. Administrator włącza to dla każdego projektu osobno — samo podłączenie repozytorium niczego nie indeksuje.`;
   return (
     <ul className={cn('divide-y divide-border', className)} aria-label="Co obejmuje wyszukiwanie w Wiedzy">
       <CoverageRow state="yes" title="Dokumenty i pamięć" detail="Notatki, PRD, ADR, zasady i wpisy pamięci — słowa kluczowe oraz znaczenie, gdy wyszukiwanie znaczeniowe jest włączone." />
@@ -191,7 +195,11 @@ export function CodeHitRow({ hit, query, onOpen, compact = false }: { hit: CodeS
             </span>
           </button>
         ) : (
-          <Link to="/knowledge/code" search={{ q: query, projectId: hit.projectId } as never} className="min-w-0 font-mono text-[13px] font-medium break-all hover:underline">
+          <Link
+            to="/knowledge/code"
+            search={{ q: query, projectId: hit.projectId, ...(hit.repoId ? { repoId: hit.repoId } : {}) } as never}
+            className="min-w-0 font-mono text-[13px] font-medium break-all hover:underline"
+          >
             {hit.path}
             <span className="text-subtle">
               :{hit.startLine}–{hit.endLine}
@@ -202,6 +210,11 @@ export function CodeHitRow({ hit, query, onOpen, compact = false }: { hit: CodeS
         <Badge>
           <FolderKanban className="size-3" /> {hit.projectName}
         </Badge>
+        {hit.repoName && (
+          <Badge>
+            <FolderGit2 className="size-3" /> {hit.repoName}
+          </Badge>
+        )}
         <Badge>{hit.language}</Badge>
         <MatchBadges matchedBy={hit.matchedBy} score={hit.score} />
         {hit.url && (

@@ -121,22 +121,32 @@ apps/server/src/modules/knowledge/semantic/real-model.test.ts` (cache: `HIVE_EMB
 
 ## Code index (`code/`)
 
-Answers "is the code of a connected repository in Wiedza?" — only when an admin switched it on for
-the project (Wiedza → Kod). Connecting a repository in Ustawienia → Projekty alone indexes nothing.
+Answers "is the code of a project repository in Wiedza?". PLQ-454 (D36): indexing is switched on
+per repository (`project_repos`, Wiedza → Kod). A new primary repository of a project starts
+switched on, every other repository starts off; repositories that existed before migration 705 keep
+the project's old switch on the primary repository and start off otherwise.
 
 | file | |
 |---|---|
-| `git.ts` | repository source (same precedence as `agents/workspace.ts`: repoPath → repoUrl → githubRepo → GitHub mapping), `CodeMirror`: shallow (depth 1, no tags) bare mirror `<HIVE_DATA_DIR>/code-index/<projectId>.git`, `ls-remote` head check, `ls-tree`, streamed `cat-file --batch`, single-file read. Org GitHub token only via `GIT_CONFIG_*` env. |
+| `git.ts` | repository source from a `ProjectRepo` (`github` / `url` / `path`; same source keys as the per-project index, so moved indexes are kept), `CodeMirror`: shallow (depth 1, no tags) bare mirror `<HIVE_DATA_DIR>/code-index/<repoId>.git` (a pre-PLQ-454 `<projectId>.git` mirror is adopted by the primary repository on start; mirrors of repositories no longer indexed are pruned), `ls-remote` head check, `ls-tree`, streamed `cat-file --batch`, single-file read. Org GitHub token only via `GIT_CONFIG_*` env. |
 | `files.ts` | language detection, skip rules (deps/build dirs, lock files, minified/maps, unsupported extensions, size), binary + minified content checks |
 | `chunker.ts` | parser-free language-aware chunking: cuts at top-level declarations (keeps leading comments/decorators), packs small neighbours, descends into members of large units (class line kept as `context`), markdown by headings; ≤ 60 lines / 1800 chars, ≤ 200 chunks per file; `CODE_CHUNKER_VERSION` is part of the stored source key |
 | `index.ts` | `createCodeIndex`: settings, sync loop (manual queue first, then due repos), incremental store by blob SHA, `embedPending` (registered on the semantic index via `addIndexer` — runs only when docs and memories are up to date), search (full-text / semantic / hybrid RRF, ≤ 2 chunks per file), read, status events `knowledge.code.status` |
 | `config.ts` | `HIVE_CODE_INDEX`, `HIVE_CODE_INDEX_MAX_FILE_KB`, `_MAX_FILES`, `_MAX_TOTAL_MB`, `_INTERVAL_MIN` |
 
 - **Access**: the code of a project is as visible as its documents — every org member and every agent
-  of the org (core has no project ACL). Opt-in is admin only (audited: `knowledge.code.settings`).
+  of the org (core has no project ACL). Switching is admin only (audited: `knowledge.code.settings`,
+  target = repository). Routes: `PUT /code/repos/:repoId`, `POST /code/repos/:repoId/sync`; the
+  older `PUT /code/:projectId` and `POST /code/:projectId/sync` act on the project's primary repository.
+- **Repository filter**: `search` / `read` (REST `repoId` / `repo`, tools `search_code` / `read_code`
+  with `repo`) take a repository id, slug (in the project, or unique in the org) or GitHub name;
+  unknown or ambiguous references are refused. `read` with only a project tries the primary
+  repository first, then the others.
 - **Freshness**: scheduled check every `HIVE_CODE_INDEX_INTERVAL_MIN` (cheap `ls-remote`; fetch only
-  when the head moved), `project.updated` (repo/branch change → re-sync, a different source wipes the
-  index), GitHub `pull_request.closed` with `merged` (`integration.event`) and the "Synchronizuj" button.
+  when the head moved), `project.repos.updated` (rows for new repositories, re-sync of the enabled
+  ones, a different source wipes the index, mirrors of deleted repositories are removed), GitHub
+  `pull_request.closed` with `merged` (`integration.event`, matched on `project_repos.github_repo`)
+  and the "Synchronizuj" button.
 - **Vectors**: same model / index key as documents; chunks start with `embedding = NULL` and are
   embedded in the background; a model change nulls stale vectors on start. Orgs with semantic search
   off keep code full-text only.
@@ -153,6 +163,10 @@ the project (Wiedza → Kod). Connecting a repository in Ustawienia → Projekty
 (path, language, blob SHA), `knowledge_code_chunks` (line range, symbol, context, generated tsvector
 with identifier splitting via `knowledge_code_words`, nullable vector(384) + HNSW, partial index of the
 embedding backlog).
+`705_knowledge_code_per_repo.sql` — PLQ-454: `knowledge_code_repos` keyed by `repo_id` (FK to
+`project_repos`), `repo_id` on files and chunks; a project's row moves to its primary repository with
+its files and vectors, rows of projects without a repository are dropped, every other existing
+repository gets a row that is off.
 
 ## Next iteration
 

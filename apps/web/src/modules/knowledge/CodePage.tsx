@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { AlertTriangle, Code2, ExternalLink, GitBranch, RefreshCw, Search, Settings } from 'lucide-react';
-import { Button, Card, Dialog, EmptyState, Input, Select, Spinner, Switch, toast } from '@/ui';
-import { useCodeFile, useCodeIndex, useCodeMutations, useCodeSearch } from './api';
+import { AlertTriangle, Code2, ExternalLink, FolderKanban, GitBranch, RefreshCw, Search, Settings, Star } from 'lucide-react';
+import { Badge, Button, Card, Dialog, EmptyState, Input, Select, Spinner, Switch, toast } from '@/ui';
+import { codeRepoKey, useCodeFile, useCodeIndex, useCodeMutations, useCodeSearch } from './api';
 import { CodeHitRow, CodeLines, CodeStatusBadge, CoverageList, embeddedProgress, formatBytes, plural, repoSentence, skippedSummary } from './code';
 import { KnowledgeHeader, SectionTitle, useSearchParams } from './components';
 import { timeAgo } from './labels';
@@ -12,6 +12,8 @@ import type { CodeIndexOverview, CodeRepoInfo, CodeSearchHit, SearchMode } from 
 interface CodeParams {
   q?: string | undefined;
   projectId?: string | undefined;
+  /** PLQ-454: only this repository */
+  repoId?: string | undefined;
   mode?: SearchMode | undefined;
 }
 
@@ -20,7 +22,7 @@ const clean = (p: CodeParams) => Object.fromEntries(Object.entries(p).filter(([,
 /** /knowledge/code — search the indexed code of project repositories + index status per repository. */
 export function CodePage() {
   const params = useSearchParams();
-  const filters = useMemo<CodeParams>(() => ({ q: params['q'], projectId: params['projectId'], mode: parseMode(params['mode']) }), [params]);
+  const filters = useMemo<CodeParams>(() => ({ q: params['q'], projectId: params['projectId'], repoId: params['repoId'], mode: parseMode(params['mode']) }), [params]);
   const navigate = useNavigate();
   const [query, setQuery] = useState(filters.q ?? '');
   const [open, setOpen] = useState<CodeSearchHit | null>(null);
@@ -38,6 +40,10 @@ export function CodePage() {
   const searching = !!filters.q?.trim();
   const search = useCodeSearch(filters, searching);
   const indexedRepos = overview.data?.repos.filter((r) => r.enabled && r.files > 0) ?? [];
+  // one entry per project in the project filter (several repositories of a project are one project)
+  const indexedProjects = [...new Map(indexedRepos.map((r) => [r.projectId, r.projectName])).entries()];
+  // the repository filter: only when the shown projects have more than one indexed repository
+  const repoChoices = indexedRepos.filter((r) => r.repoId && (!filters.projectId || r.projectId === filters.projectId));
 
   return (
     <div className="flex h-full flex-col">
@@ -59,17 +65,32 @@ export function CodePage() {
             </div>
             <Select
               value={filters.projectId ?? ''}
-              onChange={(e) => setFilters({ ...filters, projectId: e.target.value || undefined }, true)}
+              onChange={(e) => setFilters({ ...filters, projectId: e.target.value || undefined, repoId: undefined }, true)}
               aria-label="Projekt"
               className="w-auto max-w-48 shrink-0"
             >
               <option value="">Wszystkie projekty</option>
-              {indexedRepos.map((r) => (
-                <option key={r.projectId} value={r.projectId}>
-                  {r.projectName}
+              {indexedProjects.map(([id, name]) => (
+                <option key={id} value={id}>
+                  {name}
                 </option>
               ))}
             </Select>
+            {(repoChoices.length > 1 || filters.repoId) && (
+              <Select
+                value={filters.repoId ?? ''}
+                onChange={(e) => setFilters({ ...filters, repoId: e.target.value || undefined }, true)}
+                aria-label="Repozytorium"
+                className="w-auto max-w-56 shrink-0"
+              >
+                <option value="">Wszystkie repozytoria</option>
+                {repoChoices.map((r) => (
+                  <option key={r.repoId} value={r.repoId}>
+                    {filters.projectId ? r.repoName : `${r.projectName} / ${r.repoName}`}
+                  </option>
+                ))}
+              </Select>
+            )}
             <SearchModeSelect value={filters.mode} onChange={(mode) => setFilters({ ...filters, mode }, true)} />
           </div>
         </div>
@@ -105,14 +126,23 @@ function NothingIndexed({ overview }: { overview: CodeIndexOverview }) {
     : withRepo === 0
       ? 'Żaden projekt nie ma podłączonego repozytorium. Podłącz je w Ustawienia → Projekty, a potem włącz tu indeksowanie.'
       : overview.canManage
-        ? 'Podłączenie repozytorium do projektu nie wystarcza — włącz indeksowanie kodu przy wybranym projekcie poniżej.'
+        ? 'Włącz indeksowanie kodu przy wybranym repozytorium poniżej.'
         : 'Podłączone repozytoria nie są jeszcze indeksowane. Indeksowanie włącza administrator organizacji.';
   return <EmptyState icon={<Code2 />} title="Kod nie jest jeszcze przeszukiwany" description={description} />;
 }
 
 function Repositories({ overview }: { overview: CodeIndexOverview }) {
-  if (overview.repos.length === 0) return null;
-  const sorted = [...overview.repos].sort((a, b) => Number(!!b.source) - Number(!!a.source) || a.projectName.localeCompare(b.projectName, 'pl'));
+  // PLQ-454: rows are repositories, grouped by project; older servers send one row per project
+  const groups = new Map<string, { name: string; repos: CodeRepoInfo[] }>();
+  for (const p of overview.projects ?? []) groups.set(p.id, { name: p.name, repos: [] });
+  for (const r of overview.repos) {
+    const g = groups.get(r.projectId) ?? { name: r.projectName, repos: [] };
+    g.repos.push(r);
+    groups.set(r.projectId, g);
+  }
+  if (groups.size === 0) return null;
+  const sorted = [...groups.entries()].sort(([, a], [, b]) => Number(b.repos.some((r) => r.source)) - Number(a.repos.some((r) => r.source)) || a.name.localeCompare(b.name, 'pl'));
+  const perRepo = overview.repos.some((r) => r.repoId) || !!overview.projects;
   return (
     <section>
       <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
@@ -123,24 +153,55 @@ function Repositories({ overview }: { overview: CodeIndexOverview }) {
           </Link>
         )}
       </div>
-      <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface">
-        {sorted.map((r) => (
-          <li key={r.projectId}>
-            <RepoRow repo={r} overview={overview} />
-          </li>
-        ))}
-      </ul>
+      {perRepo ? (
+        <div className="space-y-3">
+          {sorted.map(([projectId, g]) => (
+            <div key={projectId} className="overflow-hidden rounded-xl border border-border bg-surface">
+              <p className="flex flex-wrap items-center gap-1.5 border-b border-border px-4 py-2 text-xs font-medium text-muted">
+                <FolderKanban className="size-3.5" aria-hidden /> {g.name}
+                {g.repos.length > 1 && (
+                  <span className="font-normal text-subtle">
+                    · {g.repos.length} {plural(g.repos.length, 'repozytorium', 'repozytoria', 'repozytoriów')}
+                  </span>
+                )}
+              </p>
+              {g.repos.length === 0 ? (
+                <p className="px-4 py-3 text-sm text-muted">Projekt nie ma repozytorium. Dodaj je w Ustawienia → Projekty.</p>
+              ) : (
+                <ul className="divide-y divide-border">
+                  {g.repos.map((r) => (
+                    <li key={codeRepoKey(r)}>
+                      <RepoRow repo={r} overview={overview} />
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          ))}
+        </div>
+      ) : (
+        <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface">
+          {sorted.flatMap(([, g]) =>
+            g.repos.map((r) => (
+              <li key={codeRepoKey(r)}>
+                <RepoRow repo={r} overview={overview} />
+              </li>
+            )),
+          )}
+        </ul>
+      )}
     </section>
   );
 }
 
 function RepoRow({ repo: r, overview }: { repo: CodeRepoInfo; overview: CodeIndexOverview }) {
   const { setEnabled, sync } = useCodeMutations();
+  const label = r.repoName ?? r.projectName;
   const toggle = (enabled: boolean) =>
     setEnabled.mutate(
-      { projectId: r.projectId, enabled },
+      { repo: r, enabled },
       {
-        onSuccess: () => toast.success(enabled ? `Włączono indeksowanie kodu: ${r.projectName}` : `Wyłączono indeksowanie i usunięto kod z indeksu: ${r.projectName}`),
+        onSuccess: () => toast.success(enabled ? `Włączono indeksowanie kodu: ${label}` : `Wyłączono indeksowanie i usunięto kod z indeksu: ${label}`),
         onError: (e) => toast.error(e instanceof Error ? e.message : 'Nie udało się zapisać'),
       },
     );
@@ -151,7 +212,13 @@ function RepoRow({ repo: r, overview }: { repo: CodeRepoInfo; overview: CodeInde
     <div className="flex flex-col gap-2 px-4 py-3.5 sm:flex-row sm:items-start sm:gap-4">
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="font-medium">{r.projectName}</span>
+          <span className="font-medium">{label}</span>
+          {r.repoSlug && r.repoSlug !== label && <code className="text-xs text-subtle">{r.repoSlug}</code>}
+          {r.primary && (
+            <Badge tone="accent">
+              <Star className="size-3" aria-hidden /> Główne
+            </Badge>
+          )}
           <CodeStatusBadge status={r.source ? r.status : 'no-repo'} quiet={!r.enabled} />
           {busy && <Spinner className="size-3.5" />}
         </div>
@@ -189,16 +256,21 @@ function RepoRow({ repo: r, overview }: { repo: CodeRepoInfo; overview: CodeInde
               size="sm"
               variant="outline"
               icon={<RefreshCw className="size-4" />}
-              loading={sync.isPending && sync.variables === r.projectId}
+              loading={sync.isPending && !!sync.variables && codeRepoKey(sync.variables) === codeRepoKey(r)}
               disabled={busy}
-              onClick={() => sync.mutate(r.projectId)}
+              onClick={() => sync.mutate(r)}
             >
               Synchronizuj
             </Button>
           )}
           <label className="flex items-center gap-2 text-sm">
             <span className="text-muted">Indeksuj kod</span>
-            <Switch checked={r.enabled} disabled={setEnabled.isPending} label={`Indeksuj kod projektu ${r.projectName}`} onChange={toggle} />
+            <Switch
+              checked={r.enabled}
+              disabled={setEnabled.isPending}
+              label={r.repoName ? `Indeksuj kod repozytorium ${r.repoName} (${r.projectName})` : `Indeksuj kod projektu ${r.projectName}`}
+              onChange={toggle}
+            />
           </label>
         </div>
       )}
@@ -237,7 +309,7 @@ function CodeResults({ loading, result, query, onOpen }: { loading: boolean; res
         <EmptyState
           icon={<Search />}
           title="Nic nie znaleziono w kodzie"
-          description="Spróbuj nazwy funkcji, fragmentu ścieżki albo innych słów. Przeszukiwane są tylko projekty z włączonym indeksowaniem kodu."
+          description="Spróbuj nazwy funkcji, fragmentu ścieżki albo innych słów. Przeszukiwane są tylko repozytoria z włączonym indeksowaniem kodu."
         />
       </>
     );
@@ -260,7 +332,7 @@ function CodeResults({ loading, result, query, onOpen }: { loading: boolean; res
 }
 
 function FileDialog({ hit, onClose }: { hit: CodeSearchHit | null; onClose: () => void }) {
-  const file = useCodeFile(hit?.projectId ?? null, hit?.path ?? null);
+  const file = useCodeFile(hit?.projectId ?? null, hit?.path ?? null, hit?.repoId ?? null);
   const [box, setBox] = useState<HTMLDivElement | null>(null);
   // open at the matching lines
   useEffect(() => {
@@ -275,7 +347,8 @@ function FileDialog({ hit, onClose }: { hit: CodeSearchHit | null; onClose: () =
         <div className="space-y-2" ref={setBox}>
           <p className="flex flex-wrap items-center gap-x-3 text-xs text-muted">
             <span>
-              {hit?.projectName} · linie {file.data.startLine}–{file.data.endLine} z {file.data.totalLines} · commit <span className="font-mono">{file.data.commit.slice(0, 7)}</span>
+              {hit?.repoName ? `${hit.projectName} / ${hit.repoName}` : hit?.projectName} · linie {file.data.startLine}–{file.data.endLine} z {file.data.totalLines} · commit{' '}
+              <span className="font-mono">{file.data.commit.slice(0, 7)}</span>
             </span>
             {file.data.url && (
               <a href={file.data.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 hover:text-fg">
