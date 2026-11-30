@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { Id, IsoDate } from './domain.ts';
 
 /**
- * Idea U8: channel categories (Czat) and agent groups (Agenci) in the section sidebar.
+ * Idea U8: channel categories (Chat) and agent groups (Agents) in the section sidebar.
  *
  * Scope: every person arranges their own sidebar (per org). An org admin can publish an arrangement
  * as the org default: whoever has not arranged their own sidebar sees it, and "Restore defaults"

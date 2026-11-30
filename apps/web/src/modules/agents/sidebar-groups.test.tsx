@@ -56,7 +56,7 @@ describe('agent groups (U8)', () => {
     groups = [{ id: 'eng', name: 'Inżynieria', items: ['a2', 'a3'] }];
     render(<AgentsSection />);
     const heads = screen.getAllByRole('treeitem').filter((el) => el.getAttribute('aria-level') === '1');
-    expect(heads.map((h) => h.getAttribute('aria-label'))).toEqual(['Pracują teraz', 'Inżynieria', 'Pozostali agenci']);
+    expect(heads.map((h) => h.getAttribute('aria-label'))).toEqual(['Pracują teraz', 'Inżynieria', 'Pozostałe agenty']);
     expect(labels(heads[0]!)).toEqual(['Kodzik']);
     expect(labels(heads[1]!)).toEqual(['Tester']);
     expect(labels(heads[2]!)).toEqual(['Pisarka', 'Planista']);
@@ -71,7 +71,7 @@ describe('agent groups (U8)', () => {
     groups = [{ id: 'prod', name: 'Produkt', items: ['a1', 'a2'] }];
     collapsed = ['prod'];
     render(<AgentsSection />);
-    expect(screen.getByRole('treeitem', { name: 'Produkt, 2 agentów czeka na Ciebie' })).toBeTruthy();
+    expect(screen.getByRole('treeitem', { name: 'Produkt, 2 agenty czekają na Ciebie' })).toBeTruthy();
     expect(screen.queryByText('Tester')).toBeNull();
   });
 });

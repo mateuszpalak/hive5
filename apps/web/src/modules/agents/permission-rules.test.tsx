@@ -134,7 +134,7 @@ describe('„Zawsze pozwalaj na…” on the approval card', () => {
     expect(get).toHaveBeenCalledWith('/api/agents/approvals/ap1/rule-options');
 
     fireEvent.click(screen.getByRole('radio', { name: /npm test …/ }));
-    fireEvent.click(screen.getByRole('radio', { name: /Wszyscy agenci w tym projekcie/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /Wszystkie agenty w tym projekcie/ }));
     expect(screen.queryByText(/Także w przebiegach innych osób/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Zatwierdź i zapamiętaj/ }));
     await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents/approvals/ap1', { decision: 'approve', rule: { key: 'bash_prefix:npm test', scope: 'project' } }));
@@ -146,7 +146,7 @@ describe('„Zawsze pozwalaj na…” on the approval card', () => {
     options = { ...eligible, scopes: ['agent'], canApplyToEveryone: true };
     wrap(<ApprovalCard approval={base} />);
     fireEvent.click(screen.getByRole('button', { name: /Zawsze pozwalaj na/ }));
-    const project = await screen.findByRole('radio', { name: /Wszyscy agenci w tym projekcie/ });
+    const project = await screen.findByRole('radio', { name: /Wszystkie agenty w tym projekcie/ });
     expect(project).toHaveProperty('disabled', true);
     fireEvent.click(screen.getByRole('checkbox', { name: /Także w przebiegach innych osób/ }));
     fireEvent.click(screen.getByRole('button', { name: /Zatwierdź i zapamiętaj/ }));
@@ -193,7 +193,7 @@ describe('„Reguły zgód” lists', () => {
     expect(screen.getByText('linear/get_issue')).toBeTruthy();
     expect(screen.getByText('dla: Ala')).toBeTruthy();
     expect(screen.getByText('dla wszystkich osób')).toBeTruthy();
-    expect(screen.getByText(/wszyscy agenci · w projekcie Sklep/)).toBeTruthy();
+    expect(screen.getByText(/wszystkie agenty · w projekcie Sklep/)).toBeTruthy();
     expect(screen.getByText(/użyta 3×/)).toBeTruthy();
     expect(screen.getByText(/jeszcze nie użyta/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Usuń regułę npm test …' }));

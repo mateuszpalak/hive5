@@ -11,7 +11,7 @@ import { DashboardCustomizePanel } from './CustomizePanel';
 
 const START: ResolvedWidget[] = [
   { id: 'decisions', label: 'Decyzje', visible: true },
-  { id: 'agents', label: 'Agenci', visible: true },
+  { id: 'agents', label: 'Agenty', visible: true },
   { id: 'limits', label: 'Limity', visible: false },
   { id: 'activity', label: 'Aktywność', visible: true },
 ];
