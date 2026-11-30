@@ -160,6 +160,11 @@ describe('worktree cleanup after a merged PR', () => {
     const kept = await api<{ cleanup: WorktreeCleanup }>('POST', `/api/agents/worktree-cleanups/${pending.id}/keep`, owner.token);
     expect(kept.body.cleanup.status).toBe('kept');
     expect(existsSync(cwd)).toBe(true);
+    // the same webhook delivered again does not ask about a kept worktree again
+    notifications.length = 0;
+    await merged(branch, sha);
+    expect((await listing()).cleanups.filter((c) => c.branch === branch).map((c) => c.status)).toEqual(['kept']);
+    expect(notifications).toHaveLength(0);
   });
 
   it('auto removes clean worktrees right away and asks when something could be lost', async () => {
