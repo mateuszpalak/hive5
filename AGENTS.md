@@ -153,8 +153,10 @@ These are decided (see `docs/decisions.md`). Code that touches them keeps them t
   dark themes both work; every page works at phone width; respect `prefers-reduced-motion`.
 - Things that need me while I'm elsewhere go to the Notice Island, not to a toast.
 
-## 8. Licensing of borrowed ideas and code (D6, D20)
+## 8. Licensing of borrowed ideas and code (D6, D20, D39)
 
+- Hive5 itself is **Apache-2.0** (`LICENSE`, `NOTICE`; D39). New `package.json` / `Cargo.toml`
+  files say `"license": "Apache-2.0"`.
 - **an AGPL chat app (AGPL)**: ideas only. No code, CSS, tokens, icons, assets or copy. PRs that take
   an idea say "Idea inspired by an AGPL chat app, own implementation".
 - **a noncommercial project (PolyForm Noncommercial)**: ideas only.

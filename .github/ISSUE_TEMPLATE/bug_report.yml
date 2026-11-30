@@ -1,0 +1,64 @@
+name: Bug report
+description: Something in Hive5 does not work as expected.
+labels: ['bug']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Security issues go through [private reporting](https://github.com/mateuszpalak/hive5/security/advisories/new), not here.
+        Never paste tokens, passwords, `.env` contents or other people's messages.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you saw, including the exact error text if there is one.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open ...
+        2. Click ...
+        3. See ...
+    validations:
+      required: true
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      multiple: true
+      options:
+        - Web UI (browser)
+        - Desktop app
+        - Server
+        - Hive5 Core / device runner
+        - Plugin or integration
+        - Documentation
+        - Not sure
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      placeholder: e.g. 0.1.0 or a1b2c3d
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Operating system, browser, how the server runs (Docker, dev).
+      placeholder: e.g. macOS 26, Chrome 150, server in Docker
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Relevant log lines with secrets removed.
+      render: text
