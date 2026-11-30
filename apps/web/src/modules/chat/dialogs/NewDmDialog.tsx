@@ -1,10 +1,7 @@
 import { useState } from 'react';
-import { useNavigate } from '@tanstack/react-router';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { Mention } from '@hive/contracts';
-import { useSession } from '@/shell';
-import { Button, Dialog, toast } from '@/ui';
-import { chatApi, chatKeys } from '../api';
+import { Button, Dialog } from '@/ui';
+import { useOpenDm } from '../dm';
 import { useMentionCandidates } from '../hooks';
 import { MemberPicker } from './MemberPicker';
 import { chatDialogMessages } from './messages';
@@ -12,20 +9,13 @@ import { chatDialogMessages } from './messages';
 const { t: tr } = chatDialogMessages;
 
 export function NewDmDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { org } = useSession();
-  const qc = useQueryClient();
-  const navigate = useNavigate();
   const candidates = useMentionCandidates();
   const [members, setMembers] = useState<Mention[]>([]);
-  const start = useMutation({
-    mutationFn: () => chatApi.openDm(members),
-    onSuccess: (channel) => {
-      void qc.invalidateQueries({ queryKey: chatKeys.channels(org.id) });
+  const start = useOpenDm({
+    onOpened: () => {
       setMembers([]);
       onClose();
-      void navigate({ to: '/chat/$channelId', params: { channelId: channel.id } });
     },
-    onError: (err) => toast.error(tr('dm.failed'), { description: (err as Error).message }),
   });
   return (
     <Dialog
@@ -38,7 +28,7 @@ export function NewDmDialog({ open, onClose }: { open: boolean; onClose: () => v
           <Button variant="ghost" onClick={onClose}>
             {tr('cancel')}
           </Button>
-          <Button variant="primary" disabled={members.length === 0} loading={start.isPending} onClick={() => start.mutate()}>
+          <Button variant="primary" disabled={members.length === 0} loading={start.isPending} onClick={() => start.mutate(members)}>
             {members.length > 1 ? tr('dm.startGroup') : tr('dm.start')}
           </Button>
         </>
