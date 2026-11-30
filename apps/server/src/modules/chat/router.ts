@@ -117,7 +117,7 @@ export const JUDGE_SYSTEM = [
   'You only judge whether the person is writing to one of the listed agents, that is whether that agent should answer although nobody mentioned it.',
   'A high score only when the message is a request or a question within the agent scope. People talking to each other, thanks and small talk: a low score for everyone.',
   'Return only JSON without comments: {"scores":[{"id":"a1","score":0.0,"reason":"..."}]}.',
-  'score: a number 0..1. reason: in Polish, at most 12 words, why this agent (or why not).',
+  'score: a number 0..1. reason: in the language of the message, at most 12 words, why this agent (or why not).',
 ].join('\n');
 
 export function buildJudgePrompt(input: {

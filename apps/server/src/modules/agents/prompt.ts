@@ -1,4 +1,27 @@
-import { AGENT_REPLY_STYLE_PROMPT, repoMapLine, type AgentPermissionMode, type AgentReplyStyle, type AgentRunContext, type Id, type MemoryItem, type ProjectRepo } from '@hive/contracts';
+import {
+  AGENT_REPLY_STYLE_PROMPT,
+  repoMapLine,
+  type AgentPermissionMode,
+  type AgentReplyStyle,
+  type AgentRunContext,
+  type Id,
+  type MemoryItem,
+  type ProjectRepo,
+  type UserSettings,
+} from '@hive/contracts';
+
+/** PLQ-486 (D42): the language an agent replies in, from the requesting person's app language */
+export type AgentReplyLanguage = 'en' | 'pl';
+
+const REPLY_LANGUAGE_NAME: Record<AgentReplyLanguage, string> = { en: 'English', pl: 'Polish' };
+
+/**
+ * The reply language of a person: `UserSettings.locale` 'pl' is Polish; 'en', 'system' (the
+ * browser language, unknown on the server) and not set are English, the default (D42).
+ */
+export function replyLanguageOf(settings: Pick<UserSettings, 'locale'> | null | undefined): AgentReplyLanguage {
+  return settings?.locale === 'pl' ? 'pl' : 'en';
+}
 
 /** Everything the system prompt is built from (gathered by the runner, pure here for testing). */
 export interface PromptInput {
@@ -27,6 +50,8 @@ export interface PromptInput {
   workspace: { cwd: string; kind: 'worktree' | 'scratch' | 'custom'; branch?: string | null; repoId?: Id };
   /** "Simple / Technical" of the person who triggered the run (Settings → profile); null = not set */
   replyStyle?: AgentReplyStyle | null;
+  /** PLQ-486: the app language of the person who triggered the run; null / absent (no person, e.g. a webhook) = English */
+  replyLanguage?: AgentReplyLanguage | null;
   /** U5: questions agents already asked the person behind the run (compact list), null = none */
   openQuestions?: { personName: string; text: string } | null;
   now?: Date;
@@ -147,7 +172,7 @@ export function buildSystemPrompt(input: PromptInput): string {
     section(
       'Style',
       [
-        'Reply in Polish (unless the user writes in another language), concretely and in markdown. At the end briefly sum up what you did.',
+        `Reply in ${REPLY_LANGUAGE_NAME[input.replyLanguage ?? 'en']}, unless the person writes to you in another language: then reply in that language. Be concrete and use markdown. At the end briefly sum up what you did.`,
         input.replyStyle ? `This person chose the reply style: ${AGENT_REPLY_STYLE_PROMPT[input.replyStyle]}` : '',
       ]
         .filter(Boolean)
