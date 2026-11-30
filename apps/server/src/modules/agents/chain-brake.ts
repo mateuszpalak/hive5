@@ -30,6 +30,10 @@ import { conflict, forbidden, notFound } from '../../sdk.ts';
  * N more runs (and as much of the window again) and the chat starts the waiting runs
  * (`agent.chain.continued`); "Stop the chain" ends it. Only runs paid by the same payer in the
  * same chain count (PLQ-414 `resolveRunPayer`: chat runs are paid by the human of the chain).
+ *
+ * PLQ-440: the window is the one of the provider of the agent that runs the turn (Claude or Codex,
+ * D29). Each provider gets its own baseline the first time the chain starts one of its agents, and
+ * its own share; a provider without a reading has an unknown share (never 0 %).
  */
 
 interface ChainRow {
@@ -40,9 +44,10 @@ interface ChainRow {
   payerId: Id;
   usedRuns: number;
   extraRuns: number;
-  extraPercent: string | number;
-  startUsedPercent: string | number | null;
-  startResetsAt: string | null;
+  /** per provider: the payer's 5-hour window when the chain first started one of its agents */
+  startWindows: Record<string, FiveHourReading> | null;
+  /** per provider: "Continue (+N)" raised the allowed share by this much */
+  extraPercents: Record<string, number> | null;
   status: 'active' | 'paused' | 'stopped';
 }
 
@@ -54,6 +59,7 @@ interface BrakeRow {
   triggerMessageId: Id;
   pendingAgentIds: Id[];
   reason: 'runs' | 'percent';
+  provider: string;
   runCount: number;
   allowedRuns: number;
   percentUsed: string | number | null;
@@ -67,7 +73,12 @@ interface BrakeRow {
   payerId: Id;
 }
 
-const PROVIDER = 'claude';
+interface FiveHourReading {
+  usedPercent: number;
+  resetsAt: string | null;
+}
+
+const DEFAULT_PROVIDER = 'claude';
 const num = (v: string | number | null): number | null => (v === null || v === undefined ? null : Number(v));
 
 export function createChainBrakes(ctx: ModuleContext, deps: { providers: ProvidersService }) {
@@ -82,20 +93,35 @@ export function createChainBrakes(ctx: ModuleContext, deps: { providers: Provide
   }
 
   /**
-   * The payer's 5-hour window: the stored reading, or — when there is none (or it is stale) — a
-   * fresh one from the provider (cached by the plugin), so a chain gets its baseline at the start.
+   * The payer's 5-hour window of `provider`: the stored reading, or (when there is none, or it is
+   * stale) a fresh one from the provider (cached by the plugin), so a chain gets its baseline at
+   * the start. Null: unknown.
    */
-  async function fiveHour(payerId: Id, opts: { fetch?: boolean } = {}): Promise<{ usedPercent: number; resetsAt: string | null } | null> {
+  async function fiveHour(payerId: Id, provider: string, opts: { fetch?: boolean } = {}): Promise<FiveHourReading | null> {
     const pick = (l: ProviderLimits | null | undefined) => {
       const w = l?.windows.find((x) => x.id === 'five_hour' && typeof x.usedPercent === 'number');
       return w ? { usedPercent: w.usedPercent!, resetsAt: w.resetsAt } : null;
     };
-    const stored = (await deps.providers.latestLimits([payerId], PROVIDER).catch(() => null))?.get(payerId);
+    const stored = (await deps.providers.latestLimits([payerId], provider).catch(() => null))?.get(payerId);
     const reading = pick(stored);
     if (reading && !stored?.stale) return reading;
     if (opts.fetch === false) return reading;
-    const fresh = await deps.providers.limits(payerId, PROVIDER).catch(() => null);
+    const fresh = await deps.providers.limits(payerId, provider).catch(() => null);
     return pick(fresh) ?? reading;
+  }
+
+  /** the providers of the agents about to run (first-seen order; an unknown agent counts as Claude) */
+  async function providersOf(agentIds: Id[]): Promise<string[]> {
+    const rows = await db<{ id: Id; provider: string | null }[]>`SELECT id, provider FROM agents WHERE id = ANY(${agentIds}::uuid[])`;
+    const byId = new Map(rows.map((r) => [r.id, r.provider || DEFAULT_PROVIDER]));
+    return [...new Set(agentIds.map((id) => byId.get(id) ?? DEFAULT_PROVIDER))];
+  }
+
+  /** the chain's share of `provider`'s window since its baseline (null: unknown) and the allowed share */
+  function share(chain: Pick<ChainRow, 'startWindows' | 'extraPercents'>, provider: string, now: FiveHourReading | null, limits: AgentChainLimits) {
+    const start = chain.startWindows?.[provider];
+    const used = now && start && typeof start.usedPercent === 'number' ? windowShareUsed({ usedPercent: Number(start.usedPercent), resetsAt: start.resetsAt ?? null }, now) : null;
+    return { provider, used, allowed: limits.maxFiveHourPercent + Number(chain.extraPercents?.[provider] ?? 0) };
   }
 
   async function names(table: 'agents' | 'users', ids: Id[]): Promise<Map<Id, string>> {
@@ -139,7 +165,7 @@ export function createChainBrakes(ctx: ModuleContext, deps: { providers: Provide
         ?.getChannel(row.channelId)
         .catch(() => null) ?? Promise.resolve(null),
       // the stored reading only: listing cards never calls the provider
-      fiveHour(row.payerId, { fetch: false }),
+      fiveHour(row.payerId, row.provider || DEFAULT_PROVIDER, { fetch: false }),
     ]);
     return {
       id: row.id,
@@ -151,6 +177,7 @@ export function createChainBrakes(ctx: ModuleContext, deps: { providers: Provide
       payerName: payer.get(row.payerId) ?? null,
       status: row.status,
       reason: row.reason,
+      provider: row.provider || DEFAULT_PROVIDER,
       runCount: row.runCount,
       allowedRuns: row.allowedRuns,
       percentUsed: num(row.percentUsed),
@@ -198,23 +225,30 @@ export function createChainBrakes(ctx: ModuleContext, deps: { providers: Provide
     async check(input: { orgId: Id; channelId: Id; chainId: Id; payerId: Id; triggerMessageId: Id; agentIds: Id[] }): Promise<{ allowed: boolean; brake?: ChainBrake }> {
       if (!input.agentIds.length) return { allowed: true };
       const limits = await limitsFor(input.orgId, input.channelId);
-      const now = await fiveHour(input.payerId);
-      // the chain's row is created when the agents start calling each other (its 5-hour baseline)
+      // the window of the provider of each agent that would run the turn (PLQ-440)
+      const providers = await providersOf(input.agentIds);
+      const readings = new Map(await Promise.all(providers.map(async (p) => [p, await fiveHour(input.payerId, p)] as const)));
+      const baselines: Record<string, FiveHourReading> = {};
+      for (const [p, r] of readings) if (r) baselines[p] = { usedPercent: r.usedPercent, resetsAt: r.resetsAt };
+      // the chain's row is created when the agents start calling each other; each provider's 5-hour
+      // baseline is its first reading in the chain (`EXCLUDED || existing`: existing baselines win)
       const [chain] = await db<ChainRow[]>`
-        INSERT INTO agent_chains (org_id, channel_id, chain_id, payer_id, start_used_percent, start_resets_at)
-        VALUES (${input.orgId}, ${input.channelId}, ${input.chainId}, ${input.payerId}, ${now?.usedPercent ?? null}, ${now?.resetsAt ?? null})
+        INSERT INTO agent_chains (org_id, channel_id, chain_id, payer_id, start_windows)
+        VALUES (${input.orgId}, ${input.channelId}, ${input.chainId}, ${input.payerId}, ${db.json(baselines as never)})
         ON CONFLICT (chain_id, payer_id) DO UPDATE SET
-          start_used_percent = coalesce(agent_chains.start_used_percent, EXCLUDED.start_used_percent),
-          start_resets_at = coalesce(agent_chains.start_resets_at, EXCLUDED.start_resets_at),
+          start_windows = EXCLUDED.start_windows || agent_chains.start_windows,
           updated_at = now()
         RETURNING *`;
       if (!chain) return { allowed: true };
       if (chain.status === 'stopped') return { allowed: false };
       const allowedRuns = limits.maxRuns + chain.extraRuns;
-      const start = num(chain.startUsedPercent);
-      const percentUsed = now && start !== null ? windowShareUsed({ usedPercent: start, resetsAt: chain.startResetsAt }, now) : null;
-      const allowedPercent = limits.maxFiveHourPercent + Number(chain.extraPercent);
-      const overPercent = percentUsed !== null && percentUsed >= allowedPercent;
+      const shares = providers.map((p) => share(chain, p, readings.get(p) ?? null, limits));
+      // the provider furthest over its allowance brakes; otherwise the card reports the first one
+      const over = shares.filter((x) => x.used !== null && x.used >= x.allowed).sort((a, b) => b.used! - b.allowed - (a.used! - a.allowed))[0];
+      const shown = over ?? shares[0]!;
+      const percentUsed = shown.used;
+      const allowedPercent = shown.allowed;
+      const overPercent = Boolean(over);
       const n = input.agentIds.length;
       if (!overPercent) {
         // reserve the runs atomically: parallel branches of the chain cannot overshoot together
@@ -229,8 +263,8 @@ export function createChainBrakes(ctx: ModuleContext, deps: { providers: Provide
 
       // another branch of the chain already waits, or the allowance is used up: this one waits too
       const [row] = await db<{ id: Id }[]>`
-        INSERT INTO agent_chain_brakes (chain_row_id, org_id, channel_id, trigger_message_id, pending_agent_ids, reason, run_count, allowed_runs, percent_used, allowed_percent, grant_runs)
-        VALUES (${chain.id}, ${input.orgId}, ${input.channelId}, ${input.triggerMessageId}, ${input.agentIds}::uuid[], ${overPercent && !overRuns ? 'percent' : 'runs'},
+        INSERT INTO agent_chain_brakes (chain_row_id, org_id, channel_id, trigger_message_id, pending_agent_ids, reason, provider, run_count, allowed_runs, percent_used, allowed_percent, grant_runs)
+        VALUES (${chain.id}, ${input.orgId}, ${input.channelId}, ${input.triggerMessageId}, ${input.agentIds}::uuid[], ${overPercent && !overRuns ? 'percent' : 'runs'}, ${shown.provider},
                 ${runCount}, ${allowedRuns}, ${percentUsed}, ${allowedPercent}, ${limits.maxRuns})
         RETURNING id`;
       await db`UPDATE agent_chains SET status = 'paused', updated_at = now() WHERE id = ${chain.id} AND status = 'active'`;
@@ -244,7 +278,7 @@ export function createChainBrakes(ctx: ModuleContext, deps: { providers: Provide
         // `chainBrake=<id>`: the Notice Island shows the card from the link
         link: `/chat/${input.channelId}?chainBrake=${brake.id}`,
       });
-      ctx.log.info({ chainId: input.chainId, runCount, allowedRuns, percentUsed, allowedPercent }, 'agent chain braked');
+      ctx.log.info({ chainId: input.chainId, runCount, allowedRuns, provider: shown.provider, percentUsed, allowedPercent }, 'agent chain braked');
       return { allowed: false, brake };
     },
 
@@ -258,19 +292,21 @@ export function createChainBrakes(ctx: ModuleContext, deps: { providers: Provide
         WHERE chain_row_id = ${row.chainRowId} AND status = 'pending' RETURNING id, trigger_message_id, pending_agent_ids`;
       if (!pending.length) throw conflict('This decision was already made');
       if (action === 'continue') {
-        // N more agent runs from here, and as much of the 5-hour window again
+        // N more agent runs from here, and as much of each provider's 5-hour window again
         const limits = await limitsFor(row.orgId, row.channelId);
         const [chain] = await db<ChainRow[]>`SELECT * FROM agent_chains WHERE id = ${row.chainRowId}`;
         const runCount = chain?.usedRuns ?? row.runCount;
         // the runs that waited start now and take their share of the grant
         const waiting = pending.reduce((sum, p) => sum + p.pendingAgentIds.length, 0);
-        const now = await fiveHour(row.payerId);
-        const start = num(chain?.startUsedPercent ?? null);
-        const used = now && start !== null ? windowShareUsed({ usedPercent: start, resetsAt: chain?.startResetsAt ?? null }, now) : null;
+        const extras: Record<string, number> = { ...(chain?.extraPercents ?? {}) };
+        for (const p of Object.keys(chain?.startWindows ?? {})) {
+          const { used } = share(chain!, p, await fiveHour(row.payerId, p), limits);
+          if (used !== null) extras[p] = Math.max(Number(extras[p] ?? 0), used);
+        }
         await db`
           UPDATE agent_chains SET status = 'active', updated_at = now(), used_runs = used_runs + ${waiting},
             extra_runs = greatest(extra_runs, ${runCount + row.grantRuns - limits.maxRuns}),
-            extra_percent = greatest(extra_percent, ${used ?? 0})
+            extra_percents = ${db.json(extras as never)}
           WHERE id = ${row.chainRowId}`;
       } else {
         await db`UPDATE agent_chains SET status = 'stopped', updated_at = now() WHERE id = ${row.chainRowId}`;

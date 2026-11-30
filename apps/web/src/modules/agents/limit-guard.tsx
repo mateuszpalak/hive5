@@ -294,11 +294,19 @@ function useDecideBrake() {
 /** how many steps of the chain are listed before "and N earlier" */
 const CHAIN_VISIBLE = 6;
 
-export function chainCostLine(brake: Pick<ChainBrake, 'costUsd' | 'percentUsed' | 'allowedPercent' | 'runCount' | 'allowedRuns' | 'payerFiveHourPercent'>): string {
+/** the provider whose window the brake reports (PLQ-440) */
+function chainProviderLabel(provider: string): string {
+  if (!provider || provider === 'claude') return 'Claude';
+  if (provider === 'codex') return 'Codex';
+  return provider;
+}
+
+export function chainCostLine(brake: Pick<ChainBrake, 'costUsd' | 'percentUsed' | 'allowedPercent' | 'runCount' | 'allowedRuns' | 'payerFiveHourPercent' | 'provider'>): string {
   const parts = [`koszt dotąd ${formatCost(brake.costUsd)}`];
-  if (brake.percentUsed !== null) parts.push(`${brake.percentUsed}% okna 5 h (próg ${brake.allowedPercent}%)`);
-  else if (brake.payerFiveHourPercent != null) parts.push(`okno 5 h: ${brake.payerFiveHourPercent}% użyte (udziału łańcucha nie zmierzono)`);
-  else parts.push('limit: nieznane');
+  const label = chainProviderLabel(brake.provider);
+  if (brake.percentUsed !== null) parts.push(`${brake.percentUsed}% okna 5 h ${label} (próg ${brake.allowedPercent}%)`);
+  else if (brake.payerFiveHourPercent != null) parts.push(`okno 5 h ${label}: ${brake.payerFiveHourPercent}% użyte (udziału łańcucha nie zmierzono)`);
+  else parts.push(`limit ${label}: nieznane`);
   parts.push(`${brake.runCount} z ${brake.allowedRuns} przebiegów`);
   return parts.join(' · ');
 }
@@ -550,7 +558,7 @@ function LimitsFields({ value, onChange, idPrefix }: { value: { runs: string; pe
       <Field label="Przebiegi bez człowieka" help="1–100. Potem łańcuch pyta, czy kontynuować.">
         {(p) => <Input {...p} id={`${idPrefix}-runs`} type="number" inputMode="numeric" min={1} max={100} value={value.runs} onChange={(e) => onChange({ ...value, runs: e.target.value })} />}
       </Field>
-      <Field label="Udział okna 5 h (%)" help="1–100. Liczony od pierwszego wywołania agent → agent.">
+      <Field label="Udział okna 5 h (%)" help="1–100. Liczony od pierwszego wywołania agent → agent, osobno dla okna Claude i Codex (dostawcy agenta, który pracuje).">
         {(p) => <Input {...p} id={`${idPrefix}-pct`} type="number" inputMode="numeric" min={1} max={100} value={value.percent} onChange={(e) => onChange({ ...value, percent: e.target.value })} />}
       </Field>
     </div>

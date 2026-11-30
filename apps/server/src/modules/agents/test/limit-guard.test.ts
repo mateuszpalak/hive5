@@ -59,6 +59,7 @@ let bartek: AuthTokenResponse;
 let orgId = '';
 let agentId: Id;
 let helperId: Id;
+let codexAgentId: Id;
 
 const channels = new Map<string, Channel & { members: string[] }>();
 const messages = new Map<string, Message>();
@@ -140,10 +141,12 @@ const limitsAt = (usedPercent: number, resetsInMs = 3_600_000) => ({
   stale: false,
 });
 const setLimits = (userId: Id, usedPercent: number, resetsInMs?: number) => t.services.get('providers').recordLimits(userId, 'claude', limitsAt(usedPercent, resetsInMs));
+const setCodexLimits = (userId: Id, usedPercent: number) => t.services.get('providers').recordLimits(userId, 'codex', { ...limitsAt(usedPercent), provider: 'codex' });
 const pausesIn = async (ch: Channel) => (await api<{ pauses: LimitPause[] }>('GET', `/api/agents/limit-pauses/channel/${ch.id}`, ala.token)).body.pauses;
 
 beforeAll(async () => {
-  pluginsDir = await writeFakePlugins();
+  // a Codex-like provider with the fake's code (PLQ-440: the chain brake reads its windows)
+  pluginsDir = await writeFakePlugins({ withoutPlanMode: ['codex'] });
   t = await createTestApp({ modules: ['agents'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'sdk', HIVE_LIMIT_PAUSE_SWEEP_MS: '150' } });
   t.services.provide('chat', fakeChat);
   t.bus.on('notification', ({ notification }) => void notices.push(notification));
@@ -152,6 +155,7 @@ beforeAll(async () => {
   orgId = (await t.identity.listOrgs(ala.user.id))[0]!.id;
   agentId = (await api<{ agent: { id: Id } }>('POST', '/api/agents', ala.token, { name: 'Worker', permissions: 'full' })).body.agent.id;
   helperId = (await api<{ agent: { id: Id } }>('POST', '/api/agents', ala.token, { name: 'Helper', permissions: 'full' })).body.agent.id;
+  codexAgentId = (await api<{ agent: { id: Id } }>('POST', '/api/agents', ala.token, { name: 'Coder', permissions: 'full', provider: 'codex', model: 'sonnet' })).body.agent.id;
 });
 
 afterAll(async () => {
@@ -301,6 +305,37 @@ describe('F12: autonomy brake of agent ↔ agent chains', () => {
     // a stopped chain starts nothing more (and asks nobody again)
     expect((await check()).allowed).toBe(false);
     expect((await api<{ brakes: ChainBrake[] }>('GET', `/api/agents/chain-brakes/channel/${ch.id}`, ala.token)).body.brakes).toHaveLength(1);
+  });
+
+  it('PLQ-440: a Codex agent turn counts the payer Codex 5-hour window, each provider from its own baseline', async () => {
+    const ch = channel([ala.user.id]);
+    await api('PUT', '/api/agents/chain-settings', ala.token, { org: { maxRuns: 6, maxFiveHourPercent: 15 } });
+    const chainId = crypto.randomUUID();
+    const check = (agentIds: Id[]) => agentsSvc().checkChain({ orgId, channelId: ch.id, chainId, payerId: ala.user.id, triggerMessageId: crypto.randomUUID(), agentIds });
+    await setLimits(ala.user.id, 10);
+    await setCodexLimits(ala.user.id, 50);
+    expect((await check([codexAgentId])).allowed).toBe(true); // Codex baseline 50 %
+    // the Claude window filling up does not brake a Codex agent's turn (Codex used 10 % < 15 %)
+    await setLimits(ala.user.id, 60);
+    await setCodexLimits(ala.user.id, 60);
+    expect((await check([codexAgentId])).allowed).toBe(true);
+    // the first Claude agent of the chain gets its own baseline now (60 %), not the chain start
+    expect((await check([helperId])).allowed).toBe(true);
+    // Codex reached 16 % of its window since the chain's first Codex turn: the chain brakes
+    await setCodexLimits(ala.user.id, 66);
+    expect((await check([helperId, codexAgentId])).allowed).toBe(false);
+    const [brake] = (await api<{ brakes: ChainBrake[] }>('GET', `/api/agents/chain-brakes/channel/${ch.id}`, ala.token)).body.brakes;
+    expect(brake).toMatchObject({ reason: 'percent', provider: 'codex', percentUsed: 16, allowedPercent: 15, payerFiveHourPercent: 66 });
+    // "Continue" grants as much of the Codex window again
+    const decided = await api<{ brake: ChainBrake }>('POST', `/api/agents/chain-brakes/${brake!.id}/decide`, ala.token, { action: 'continue' });
+    expect(decided.status).toBe(200);
+    await setCodexLimits(ala.user.id, 75);
+    expect((await check([codexAgentId])).allowed).toBe(true); // 25 % < 15 + 16 %
+    // Claude still counts from its own baseline: 60 → 76 % is over 15 %
+    await setLimits(ala.user.id, 76);
+    expect((await check([helperId])).allowed).toBe(false);
+    const brakes = (await api<{ brakes: ChainBrake[] }>('GET', `/api/agents/chain-brakes/channel/${ch.id}`, ala.token)).body.brakes;
+    expect(brakes[0]).toMatchObject({ status: 'pending', reason: 'percent', provider: 'claude', percentUsed: 16, allowedPercent: 15 });
   });
 
   it('a channel override beats the org default; only runs paid by the same payer count', async () => {
