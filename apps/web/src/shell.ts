@@ -12,6 +12,7 @@ export { useSectionSidebarOpen } from './app/shell-layout';
 export { TopBarSlot, TopBarButton, type TopBarSlotName } from './app/top-bar-slots';
 export { RightPanel, useRightPanel, useRightSidebarOpen, type RightPanelProps, type RightPanelState } from './app/right-panel';
 export { CreateProjectDialog } from './app/CreateProjectDialog';
+export { PickProjectState } from './app/PickProjectState';
 export { useProjectRepos } from './app/use-project-repos';
 export { ComingSoon } from './app/ComingSoon';
 export {

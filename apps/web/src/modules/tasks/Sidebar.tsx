@@ -1,41 +1,45 @@
-import { useState } from 'react';
+import { useEffect } from 'react';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
-import { FolderKanban, Plus } from 'lucide-react';
-import { CreateProjectDialog, SidebarAddButton, SidebarHeading, SidebarItem, useSession } from '@/shell';
+import { KanbanSquare, Layers } from 'lucide-react';
+import { ApiError, SidebarItem, SidebarNavGroup, useSession } from '@/shell';
+import { useBoard } from './api';
+import { pickView } from './logic';
+import { useRememberedBoard } from './view';
 
-/** The Zadania section sidebar: the org's projects — picking one opens its board (and makes it the session project). */
-export function ProjectsSection() {
-  const { project, projects, setProject, hasRole } = useSession();
+/**
+ * The Zadania section sidebar: the boards of the top bar's project („Wszystkie tablice” with two or
+ * more). D36 / PLQ-460: the project is chosen only in the top bar, so this lists no projects.
+ */
+export function BoardsSection() {
+  const { project } = useSession();
+  const projectId = project?.id ?? null;
   const navigate = useNavigate();
   const onBoard = useRouterState({ select: (s) => s.location.pathname === '/tasks' || s.location.pathname.startsWith('/tasks/') });
-  const [creating, setCreating] = useState(false);
-  const canCreate = hasRole('admin');
-  // the board falls back to the first project while none is picked (TasksPage)
-  const current = project?.id ?? projects[0]?.id ?? null;
+  const { remembered, setView } = useRememberedBoard(projectId);
+  // the same query (and cache entry) as the board on the page
+  const board = useBoard(projectId, remembered ?? null);
+  const boards = board.data?.boards;
+  // the remembered board was deleted: forget it, the default board is shown again
+  const stale = remembered !== undefined && board.error instanceof ApiError && board.error.status === 404;
+  useEffect(() => {
+    if (stale) setView(null);
+  }, [stale, setView]);
+
+  if (!projectId) return <p className="px-2 py-1 text-sm text-sidebar-muted">Wybierz projekt w górnym pasku, żeby zobaczyć jego tablice.</p>;
+  if (!boards || boards.length === 0) return null;
+
+  const view = pickView(boards, remembered);
+  const shown = board.data?.board === null ? 'all' : (board.data?.board?.id ?? view ?? boards.find((b) => b.isDefault)?.id);
+  const open = (next: string) => {
+    setView(next);
+    if (!onBoard) void navigate({ to: '/tasks' });
+  };
   return (
-    <div>
-      <SidebarHeading action={canCreate ? <SidebarAddButton label="Nowy projekt" onClick={() => setCreating(true)} /> : undefined}>Projekty</SidebarHeading>
-      <div className="space-y-px">
-        {projects.length === 0 &&
-          (canCreate ? (
-            <SidebarItem icon={<Plus />} label="Utwórz pierwszy projekt" muted onClick={() => setCreating(true)} />
-          ) : (
-            <p className="px-2 py-1 text-sm text-sidebar-muted">Brak projektów</p>
-          ))}
-        {projects.map((p) => (
-          <SidebarItem
-            key={p.id}
-            active={onBoard && p.id === current}
-            icon={<FolderKanban />}
-            label={p.name}
-            onClick={() => {
-              setProject(p.id);
-              void navigate({ to: '/tasks' });
-            }}
-          />
-        ))}
-      </div>
-      {canCreate && <CreateProjectDialog open={creating} onClose={() => setCreating(false)} />}
-    </div>
+    <SidebarNavGroup label="Tablice">
+      {boards.map((b) => (
+        <SidebarItem key={b.id} active={onBoard && shown === b.id} icon={<KanbanSquare />} label={b.name} onClick={() => open(b.id)} />
+      ))}
+      {boards.length > 1 && <SidebarItem active={onBoard && shown === 'all'} icon={<Layers />} label="Wszystkie tablice" onClick={() => open('all')} />}
+    </SidebarNavGroup>
   );
 }

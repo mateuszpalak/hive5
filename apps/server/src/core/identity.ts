@@ -166,12 +166,16 @@ export class Identity {
     return row?.settings ?? {};
   }
 
-  /** Shallow-merge settings; keys set to null are removed. */
+  /**
+   * Shallow-merge settings; keys set to null are removed. Retired keys are dropped from every write
+   * (PLQ-460: `dashboard.projectId`, the dashboard's old project filter; the top bar is the only
+   * project context, D36), so an older client cannot store them again.
+   */
   async updateSettings(userId: Id, patch: Record<string, unknown>): Promise<UserSettings> {
     const [row] = await this.#db<{ settings: UserSettings }[]>`
-      INSERT INTO user_settings (user_id, settings) VALUES (${userId}, jsonb_strip_nulls(${this.#db.json(patch as never)}::jsonb))
+      INSERT INTO user_settings (user_id, settings) VALUES (${userId}, jsonb_strip_nulls(${this.#db.json(patch as never)}::jsonb) #- '{dashboard,projectId}')
       ON CONFLICT (user_id) DO UPDATE SET
-        settings = jsonb_strip_nulls(user_settings.settings || EXCLUDED.settings || ${this.#db.json(patch as never)}::jsonb),
+        settings = jsonb_strip_nulls(user_settings.settings || EXCLUDED.settings || ${this.#db.json(patch as never)}::jsonb) #- '{dashboard,projectId}',
         updated_at = now()
       RETURNING settings`;
     return row!.settings;
