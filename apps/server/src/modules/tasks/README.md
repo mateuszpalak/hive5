@@ -17,6 +17,8 @@ wiadomości / przebiegów workflow / wiedzy / URL), źródło zewnętrzne (Linea
 | `migrations/400_tasks_init.sql` | `task_columns`, `task_counters`, `tasks`, `task_comments`, `task_activity`, `task_source_tombstones` |
 | `migrations/405_tasks_boards.sql` | D36: `task_boards`, `board_id` on columns and tasks; every project gets the default board „Główna” |
 | `migrations/406_tasks_repos.sql` | PLQ-453 (D36): `tasks.repo_id` (FK `project_repos`, set null on delete), `task_boards.default_repo_ids` |
+| `migrations/408_tasks_linear_boards.sql` | PLQ-456 (D36): `task_boards.linear_team` (unique per project); a project's `settings.linearTeamId` moves to its default board |
+| `linear-routing.ts` | PLQ-456 (D36): pure routing of a Linear issue to a project and board, and of label references to a repository |
 
 ## REST (`/api/tasks`, guard: org member unless noted)
 
@@ -68,11 +70,29 @@ delivered to the marketplace endpoint `/webhooks/linear/<orgId>`).
 The `linear` app plugin (`plugins/linear/<ver>`) exposes a `taskSync` extension (`version: 1`). Installation and
 decrypted settings come from the marketplace service (`getInstalledItem` + `getAppSettings`).
 - Pull: every minute the scheduler checks orgs whose `syncIntervalMinutes` elapsed (watermark in `plugin_kv`).
-- Projects: plugin `projectMapping` / `defaultProject`, then Hive5 project settings `linearProjectId` / `linearTeamId`,
-  then the only project of the org.
-- Status: Linear state → column (`backlog/todo/in_progress/in_review/done`, custom columns matched by name).
-  Hive5 status changes are pushed back (`pushStatus`); a pull only changes the Hive5 status when the Linear state
-  changed, so Hive-only columns are not reverted.
+- D36 (PLQ-456): a Linear team = a Hive5 board (`task_boards.linear_team`, a team key such as `ENG` or the team id,
+  set in Zadania → Tablice; unique inside a project, the same team may link boards of several projects), a Linear
+  project = a Hive5 project. Where a new issue lands (`routeIssue` in `linear-routing.ts`):
+  1. the plugin's `projectMapping`, in the order Linear project, label (`etykieta:Nazwa` / `label:Nazwa`, plugin
+     1.3.0), team; the target is `slug` or `slug/board` (board slug, id or name);
+  2. a project whose settings name the issue's Linear project (`linearProjectId`);
+  3. the boards linked to the issue's team, when they all belong to one project;
+  4. a project whose settings name the team (`linearTeamId`, before D36), only while no board links the team;
+  5. the `*` mapping and `defaultProject`;
+  6. the org's only project.
+  A team linked in several projects with nothing else deciding is skipped, never guessed. Inside the chosen project
+  the task goes to the named board, else the board of its team, else the default board. Plugin versions before
+  1.3.0 send one reference list; the bridge splits off `*` and `defaultProject` using the settings.
+- When an issue moves to another Linear team, its task moves to that team's board in the same project (a
+  `board_changed` activity); with no such board it stays. A task never moves to another project.
+- Repository (plugin 1.3.0 `repoMapping`, „etykieta => repozytorium”): fills an empty `repoId` when the issue's labels
+  name exactly one repository of the project (slug, id, name or GitHub owner/name); a repository a person set is
+  never replaced, and several candidates leave it empty so the agent asks (D36).
+- Status: Linear state → a column of the task's board (`backlog/todo/in_progress/in_review/done`, custom columns
+  matched by name). Hive5 status changes are pushed back (`pushStatus`) with the column name of the task's board, to
+  the workflow states of the issue's own team; moving a task to another board does not move the issue to another
+  Linear team. A pull only changes the Hive5 status when the Linear state changed (or the task changed boards), so
+  Hive-only columns are not reverted.
 - Linear comments are mirrored as system comments; deleted Linear issues are marked (`context.linear.removed`);
   tasks deleted in Hive5 are tombstoned and never re-imported.
 - `HIVE_TASKS_LINEAR_SCHEDULER=0` disables the periodic pull.

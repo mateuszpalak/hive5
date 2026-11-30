@@ -395,6 +395,16 @@ without `index.ts` is ignored. A throwing `register` aborts server start (fail f
   `ctx.services.tasks.listBoards(projectId)` and columns with `listColumns(projectId, boardId?)`
   (default board when absent). Events carry `boardId`; `task.boards.updated` (project audience)
   follows every board change.
+- **Linear teams on boards (PLQ-456, D36):** a board may name a Linear team
+  (`task_boards.linear_team`, key or id, unique per project; migration `408_tasks_linear_boards.sql`
+  moves a project's `settings.linearTeamId` to its default board). The Linear bridge
+  (`tasks/linear-bridge.ts`, routing in `tasks/linear-routing.ts`) sends a new issue to a project
+  by the plugin's mapping (Linear project, label, team), then `linearProjectId`, then the boards
+  linked to its team (one project only), then the legacy `linearTeamId`, then `*` /
+  `defaultProject`; inside the project to the named board, the team's board or the default board.
+  Statuses map to the task board's columns and are pushed to the issue team's states. The plugin
+  `repoMapping` (1.3.0) fills an empty task repository from labels when it names exactly one.
+  Capability: `linear-boards`.
 - **Repository routing (PLQ-453, D36):** a task may name its repository (`tasks.repo_id`, FK to
   `project_repos`, cleared when the repository is deleted) and a board its default repositories
   (`task_boards.default_repo_ids`; migration `406_tasks_repos.sql`). A run may name one too
