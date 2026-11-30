@@ -24,7 +24,7 @@ const stopped: AgentApproval = {
   orgId: 'o1',
   actingUserId: 'u1',
   kind: 'tool',
-  title: 'Uruchomienie polecenia: git push --force origin main',
+  title: 'Run command: git push --force origin main',
   detail: '',
   tool: 'Bash',
   input: { command: 'git push --force origin main' },

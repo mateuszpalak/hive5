@@ -169,15 +169,15 @@ describe('formats', () => {
   });
 
   it('parses and composes SKILL.md frontmatter', () => {
-    const md = buildSkillMd('my-skill', 'Opis: z dwukropkiem', '# Tytuł\n\nTreść', [['allowed-tools', 'Read, Grep']]);
-    expect(md).toBe('---\nname: my-skill\ndescription: "Opis: z dwukropkiem"\nallowed-tools: Read, Grep\n---\n\n# Tytuł\n\nTreść');
+    const md = buildSkillMd('my-skill', 'Description: with a colon', '# Title\n\nBody', [['allowed-tools', 'Read, Grep']]);
+    expect(md).toBe('---\nname: my-skill\ndescription: "Description: with a colon"\nallowed-tools: Read, Grep\n---\n\n# Title\n\nBody');
     const doc = parseFrontmatterDoc(md);
     expect(doc.frontmatter).toEqual([
       ['name', 'my-skill'],
-      ['description', 'Opis: z dwukropkiem'],
+      ['description', 'Description: with a colon'],
       ['allowed-tools', 'Read, Grep'],
     ]);
-    expect(doc.body).toBe('# Tytuł\n\nTreść');
+    expect(doc.body).toBe('# Title\n\nBody');
     expect(validateSkillMd(md, 'my-skill').ok).toBe(true);
     expect(validateSkillMd(md, 'other').ok).toBe(false);
     expect(validateSkillMd('# bez frontmatter', 'my-skill').ok).toBe(false);

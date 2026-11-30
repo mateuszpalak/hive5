@@ -54,7 +54,7 @@ export const RESTART_PAUSE_WINDOW: LimitPauseWindow = { id: 'restart', label: 'R
 
 export type LimitPauseStatus = 'pending' | 'scheduled' | 'continued' | 'handed_off' | 'cancelled' | 'resumed';
 
-/** A run paused at 95 % of its payer's limit — the card in the conversation / on Pulpit. */
+/** A run paused at 95 % of its payer's limit: the card in the conversation / on the dashboard. */
 export interface LimitPause {
   id: Id;
   /**
@@ -144,7 +144,7 @@ export interface ChainStep {
   costUsd: number;
 }
 
-/** An agent ↔ agent chain that waits for a person — the card in the conversation / on Pulpit. */
+/** An agent ↔ agent chain that waits for a person: the card in the conversation / on the dashboard. */
 export interface ChainBrake {
   id: Id;
   orgId: Id;

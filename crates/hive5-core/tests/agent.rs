@@ -166,12 +166,12 @@ async fn ask_first_approvals() {
     let sid = start_agent(&mut c, &d, json!({"prompt": "tool:Bash:npm test", "permissionMode": "ask_first"})).await;
     let req = wait_event(&mut c, T, |e| is(e, "approval.requested", &sid)).await;
     let a = &req["data"]["approval"];
-    assert_eq!(a["title"], "Uruchomienie polecenia: npm test");
+    assert_eq!(a["title"], "Run command: npm test");
     assert_eq!(a["tool"], "Bash");
     assert_eq!(a["input"]["command"], "npm test");
     assert!(a["toolUseId"].as_str().unwrap().starts_with("toolu_"));
     let blocked = wait_event(&mut c, T, |e| is(e, "session.status", &sid) && e["data"]["status"] == "blocked").await;
-    assert_eq!(blocked["data"]["reason"], "Uruchomienie polecenia: npm test");
+    assert_eq!(blocked["data"]["reason"], "Run command: npm test");
     let s = c.call("session.get", json!({"sessionId": sid})).await.unwrap();
     assert_eq!(s["session"]["pendingApprovals"].as_array().unwrap().len(), 1);
     let rid = a["requestId"].as_str().unwrap().to_string();

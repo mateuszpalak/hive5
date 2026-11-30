@@ -25,7 +25,7 @@ const base: AgentApproval = {
   orgId: 'o1',
   actingUserId: 'u1',
   kind: 'tool',
-  title: 'Uruchomienie polecenia: ls',
+  title: 'Run command: ls',
   detail: '',
   tool: 'Bash',
   input: { command: 'ls' },
@@ -35,7 +35,7 @@ const base: AgentApproval = {
   createdAt: new Date().toISOString(),
   decidedAt: null,
 };
-const risky: AgentApproval = { ...base, id: 'ap2', title: 'Uruchomienie polecenia: git push --force', input: { command: 'git push --force origin main' } };
+const risky: AgentApproval = { ...base, id: 'ap2', title: 'Run command: git push --force', input: { command: 'git push --force origin main' } };
 
 const agents = [{ id: 'ag1', name: 'Recenzent', slug: 'recenzent', ownerId: null, authorId: 'u1', avatar: null }];
 const wrap = (ui: React.ReactNode) => {
@@ -160,7 +160,7 @@ describe('chat approvals', () => {
   it('renders the cards under the agent reply in the conversation', async () => {
     get.mockImplementation(async (url: string) => (url === '/api/agents' ? { agents } : { approvals: [inChannel(risky, 'm1')] }));
     wrap(<ChatApprovals messageId="reply" channelId="c1" threadId={null} author={msg.author} metadata={msg.metadata} streaming />);
-    expect(await screen.findByText('Uruchomienie polecenia: git push --force')).toBeTruthy();
+    expect(await screen.findByText('Run command: git push --force')).toBeTruthy();
     expect(get).toHaveBeenCalledWith('/api/agents/approvals/channel/c1', agentApprovalsResponseSchema);
   });
 

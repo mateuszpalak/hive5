@@ -720,7 +720,7 @@ async function v3Part(ala: Client, bartek: Client, project: Json): Promise<void>
     tplChannel = res['channel'] as Json;
     assert(res['ttlDays'] === 7, `ttlDays ${res['ttlDays']}`);
     const { canvas } = await ala.get(`/api/canvas/channels/${tplChannel['id']}`);
-    assert(canvas.revision >= 1 && String(canvas.body).includes('Oś czasu'), `canvas: rev ${canvas.revision} ${String(canvas.body).slice(0, 80)}`);
+    assert(canvas.revision >= 1 && String(canvas.body).includes('Timeline'), `canvas: rev ${canvas.revision} ${String(canvas.body).slice(0, 80)}`);
     assert(String(canvas.title).includes(`Payments ${RUN}`), `canvas title ${canvas.title}`);
     const { pins } = await ala.get(`/api/marketplace/channels/${tplChannel['id']}/pins`);
     pages.push(['template-channel', `/chat/${tplChannel['id']}`], ['templates', '/channels/new']);

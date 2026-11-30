@@ -224,7 +224,7 @@ describe('/api/chat/decisions (hive ask)', () => {
     expect(notifications.filter((x) => x.to.includes(bob.id)).map((x) => x.n.kind)).toEqual(['approval']);
 
     const id = created.body.decision.id;
-    // Pulpit / Skrzynka: an open decision for Bob, nothing for Ala
+    // Dashboard / Inbox: an open decision for Bob, nothing for Ala
     const board = chatChoicesDashboard(t.db, chat);
     const forBob = await board.collect({ orgId, userId: bob.id, role: 'member', projectId: null } as never);
     expect(forBob.decisions?.find((d) => d.ref['decisionId'] === id)).toMatchObject({
@@ -243,7 +243,7 @@ describe('/api/chat/decisions (hive ask)', () => {
     const answered = await poll;
     expect(answered.status).toBe(200);
     expect(answered.body.decision).toMatchObject({ status: 'answered', answer: { key: 'A', label: 'Yes', answeredBy: { id: bob.id, name: 'Bob Nowak' } } });
-    // answered: it leaves Pulpit / Skrzynka
+    // answered: it leaves Dashboard / Inbox
     expect((await board.collect({ orgId, userId: bob.id, role: 'member', projectId: null } as never)).decisions?.some((d) => d.ref['decisionId'] === id)).toBe(false);
     await t.bus.idle();
     expect(runs).toBe(0);

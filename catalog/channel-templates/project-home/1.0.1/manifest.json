@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 1,
+  "kind": "channel-template",
+  "slug": "project-home",
+  "name": "Project",
+  "version": "1.0.1",
+  "description": "The permanent home channel of a project: a channel document with the goal, people and agents, links and the team's working rules.",
+  "author": "Hive5",
+  "icon": "🏠",
+  "category": "general",
+  "tags": [
+    "project",
+    "home",
+    "working rules",
+    "onboarding"
+  ],
+  "license": "Apache-2.0",
+  "changelog": [
+    {
+      "version": "1.0.1",
+      "date": "2026-11-30",
+      "notes": "Content translated into English (the repository language); behaviour unchanged."
+    },
+    {
+      "version": "1.0.0",
+      "date": "2026-11-26",
+      "notes": "First version."
+    }
+  ],
+  "channelTemplate": {
+    "type": "project",
+    "visibility": "public",
+    "namePattern": "{{name}}",
+    "topic": "Project channel {{name}}: {{mission}}",
+    "variables": [
+      {
+        "key": "name",
+        "label": "Project name",
+        "required": true
+      },
+      {
+        "key": "mission",
+        "label": "What is this project for?",
+        "required": true,
+        "help": "One sentence that a new team member will understand."
+      }
+    ],
+    "canvas": {
+      "title": "Project {{name}}",
+      "entry": "CANVAS.md"
+    },
+    "agents": [],
+    "workflows": [],
+    "automations": [],
+    "ttlDays": null
+  }
+}

@@ -115,7 +115,7 @@ export default defineProviderPlugin((host) => ({
           // "plan-exit" as an ExitPlanMode tool approval (hive5-core / device path)
           const tried = [];
           const command = state().planBash ?? 'npm test';
-          const bash = await options.requestApproval({ tool: 'Bash', input: { command }, title: 'Uruchomienie polecenia: ' + command });
+          const bash = await options.requestApproval({ tool: 'Bash', input: { command }, title: 'Run command: ' + command });
           tried.push('bash:' + bash);
           const post = options.tools.find((t) => t.name === 'post_message');
           if (post) {
@@ -144,7 +144,7 @@ export default defineProviderPlugin((host) => ({
           return;
         }
         if (prompt === 'approve') {
-          const ok = await options.requestApproval({ tool: 'Bash', input: { command: 'ls' }, title: 'Uruchomienie polecenia: ls' });
+          const ok = await options.requestApproval({ tool: 'Bash', input: { command: 'ls' }, title: 'Run command: ls' });
           yield { type: 'message', text: ok ? 'approved' : 'rejected' };
           yield { type: 'done', result: ok ? 'approved' : 'rejected', status: 'succeeded' };
           return;

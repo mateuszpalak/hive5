@@ -1,0 +1,85 @@
+{
+  "schemaVersion": 1,
+  "kind": "app",
+  "slug": "sentry",
+  "name": "Sentry",
+  "version": "1.3.0",
+  "description": "Error monitoring: the new-error webhook triggers an automation (task + bugfix workflow), agents fetch the details and the stack trace.",
+  "author": "Hive5",
+  "icon": "bug",
+  "category": "monitoring",
+  "tags": [
+    "errors",
+    "monitoring",
+    "bugfix"
+  ],
+  "license": "Apache-2.0",
+  "changelog": [
+    {
+      "version": "1.3.0",
+      "date": "2026-11-30",
+      "notes": "Messages, labels and tool descriptions translated into English (the repository language); behaviour unchanged."
+    },
+    {
+      "version": "1.2.0",
+      "date": "2026-11-29",
+      "notes": "Messages shown to users and agents use the new product name: Hive5."
+    },
+    {
+      "version": "1.1.0",
+      "date": "2026-11-26",
+      "notes": "Reliability: an idempotency key in actions (a hive:… marker in the note) and a check after a crash (sentry.comment, sentry.resolve), polling new errors without a public webhook URL (issue.created), a dedupeKey shared with webhooks."
+    },
+    {
+      "version": "1.0.0",
+      "date": "2026-11-26",
+      "notes": "First version: the issue/event_alert webhook with signature verification, the sentry_get_issue and sentry_get_latest_event tools, the sentry.resolve / sentry.comment actions."
+    }
+  ],
+  "app": {
+    "entry": "index.ts",
+    "settings": [
+      {
+        "key": "authToken",
+        "label": "Auth token",
+        "type": "secret",
+        "required": true
+      },
+      {
+        "key": "org",
+        "label": "Organization (slug)",
+        "type": "string",
+        "required": true
+      },
+      {
+        "key": "webhookSecret",
+        "label": "Integration Client Secret",
+        "type": "secret",
+        "required": false
+      },
+      {
+        "key": "baseUrl",
+        "label": "Sentry URL",
+        "type": "url",
+        "required": false,
+        "placeholder": "https://sentry.io"
+      }
+    ],
+    "webhooks": [
+      "issue.created",
+      "issue.unresolved",
+      "issue.resolved",
+      "issue.assigned",
+      "event_alert.triggered"
+    ],
+    "tools": [
+      "sentry_get_issue",
+      "sentry_get_latest_event"
+    ],
+    "actions": [
+      "sentry.resolve",
+      "sentry.comment"
+    ]
+  },
+  "sha256": "643811b7eec7faf03c4ba7d02c55476d13c78cee9cb525abf7d3351d8eb4e249"
+}

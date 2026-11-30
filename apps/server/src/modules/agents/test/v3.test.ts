@@ -173,7 +173,7 @@ describe('readable activity (pure)', () => {
       collapsedKind: null,
       outcome: 'ENOENT',
     });
-    t.push(8, { type: 'approval_request', requestId: 'a1', title: 'Uruchomienie polecenia: rm -rf build' });
+    t.push(8, { type: 'approval_request', requestId: 'a1', title: 'Run command: rm -rf build' });
     expect(t.push(9, { type: 'status', status: 'running' })[0]).toMatchObject({ verb: 'asked', status: 'ok' });
     t.push(10, { type: 'message', text: 'Done, I fixed the refunds.' });
     const finished = t.push(11, { type: 'done', result: 'Done', status: 'succeeded' });
@@ -184,14 +184,14 @@ describe('readable activity (pure)', () => {
   it('puts a permission request before its tool row and shows a command outcome', () => {
     const t = new ActivityTracker('run2', { cwd: '/ws' });
     t.push(0, { type: 'tool_use', id: 'b1', name: 'Bash', input: { command: 'echo smoke' } });
-    const [asked] = t.push(1, { type: 'approval_request', requestId: 'a1', title: 'Uruchomienie polecenia: echo smoke' });
-    expect(asked).toMatchObject({ verb: 'asked', object: 'uruchomienie polecenia "echo smoke"', detail: { forRowId: 'b1' } });
+    const [asked] = t.push(1, { type: 'approval_request', requestId: 'a1', title: 'Run command: echo smoke' });
+    expect(asked).toMatchObject({ verb: 'asked', object: 'run command "echo smoke"', detail: { forRowId: 'b1' } });
     t.push(2, { type: 'status', status: 'running' });
     expect(t.push(3, { type: 'tool_result', id: 'b1', output: 'smoke', isError: false })[0]).toMatchObject({ verb: 'ran', outcome: 'OK', detail: { exitCode: 0 } });
     t.push(4, { type: 'tool_use', id: 'b2', name: 'Bash', input: { command: 'false' } });
     expect(t.push(5, { type: 'tool_result', id: 'b2', output: 'Exit code 1', isError: true })[0]).toMatchObject({ outcome: 'error (code 1)', status: 'error' });
     expect(t.rows().map((r) => [r.verb, r.object])).toEqual([
-      ['asked', 'uruchomienie polecenia "echo smoke"'],
+      ['asked', 'run command "echo smoke"'],
       ['ran', 'echo smoke'],
       ['ran', 'false'],
     ]);

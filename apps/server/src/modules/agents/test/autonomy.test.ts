@@ -74,7 +74,7 @@ async function setLevel(token: string, body: Record<string, unknown>) {
   return api<{ view: AutonomyView }>('PUT', '/api/agents/autonomy', token, body);
 }
 
-const bash = (command: string): Call => ({ tool: 'Bash', input: { command }, title: `Uruchomienie polecenia: ${command}` });
+const bash = (command: string): Call => ({ tool: 'Bash', input: { command }, title: `Run command: ${command}` });
 
 async function newAgent(token: string, name: string): Promise<AgentDetails> {
   const res = await api<{ agent: AgentDetails }>('POST', '/api/agents', token, { name, permissions: 'ask_first' });

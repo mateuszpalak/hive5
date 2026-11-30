@@ -237,7 +237,7 @@ describe('hive5-core server runtime', () => {
 
   it('relays ask-first approvals to the run requester and answers the daemon', async () => {
     script = async (t) => {
-      const res = await t.requestApproval({ tool: 'Bash', input: { command: 'npm test' }, title: 'Uruchomienie polecenia: npm test' });
+      const res = await t.requestApproval({ tool: 'Bash', input: { command: 'npm test' }, title: 'Run command: npm test' });
       return { result: res.decision };
     };
     const agent = await createAgent();
@@ -247,7 +247,7 @@ describe('hive5-core server runtime', () => {
       return r.run.status === 'blocked' && r.approvals.length ? r : null;
     });
     const approval = blocked.approvals[0]!;
-    expect(approval).toMatchObject({ kind: 'tool', tool: 'Bash', title: 'Uruchomienie polecenia: npm test' });
+    expect(approval).toMatchObject({ kind: 'tool', tool: 'Bash', title: 'Run command: npm test' });
     expect(blocked.events.some((e) => e.type === 'approval_request')).toBe(true);
     const session = core.sessions().find((s) => s.labels['hive.runId'] === runId)!;
     expect(session.status).toBe('blocked' satisfies CoreSessionStatus);

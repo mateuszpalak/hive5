@@ -103,7 +103,7 @@ describe('autonomy levels UI (PLQ-430)', () => {
           runId: 'r1',
           agentId: 'a1',
           agentName: 'Budowniczy',
-          title: 'Uruchomienie polecenia: npm test',
+          title: 'Run command: npm test',
           tool: 'Bash',
           decidedAt: new Date().toISOString(),
           via: 'autonomy',
@@ -118,7 +118,7 @@ describe('autonomy levels UI (PLQ-430)', () => {
     };
     get.mockImplementation(async () => log);
     wrap(<AutoDecisionsPage />);
-    expect(await screen.findByText('Uruchomienie polecenia: npm test')).toBeTruthy();
+    expect(await screen.findByText('Run command: npm test')).toBeTruthy();
     expect(screen.getByText('poziom autonomii Auto')).toBeTruthy();
     expect(screen.getByText(/Hive5 zdecydował dziś za Ciebie/).textContent).toContain('3 razy');
     expect(get.mock.calls[0]![1]).toMatchObject({ query: { today: '1', limit: '50' } });

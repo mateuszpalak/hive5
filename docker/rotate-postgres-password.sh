@@ -25,26 +25,26 @@ docker_cmd() {
 }
 
 [ -f "$ENV_FILE" ] || { echo "Brak pliku $ENV_FILE (skopiuj .env.example)" >&2; exit 1; }
-[[ "$PG_USER" =~ ^[a-z_][a-z0-9_]*$ ]] || { echo "Niepoprawny POSTGRES_USER" >&2; exit 1; }
+[[ "$PG_USER" =~ ^[a-z_][a-z0-9_]*$ ]] || { echo "Invalid POSTGRES_USER" >&2; exit 1; }
 
 current=$(sed -n 's/^POSTGRES_PASSWORD=//p' "$ENV_FILE" | tail -n 1)
 if [ -n "$current" ] && [ "${1:-}" != "--rotate" ]; then
   password=$current
-  echo "POSTGRES_PASSWORD jest już w $ENV_FILE — stosuję go w bazie."
+  echo "POSTGRES_PASSWORD is already in $ENV_FILE; applying it to the database."
 else
   # hex: safe inside URLs and SQL literals without escaping
   password=$(od -An -tx1 -N24 /dev/urandom | tr -d ' \n')
 fi
-[[ "$password" =~ ^[A-Za-z0-9._~-]{16,}$ ]] || { echo "POSTGRES_PASSWORD w $ENV_FILE musi mieć ≥ 16 znaków [A-Za-z0-9._~-]" >&2; exit 1; }
+[[ "$password" =~ ^[A-Za-z0-9._~-]{16,}$ ]] || { echo "POSTGRES_PASSWORD in $ENV_FILE must have ≥ 16 characters [A-Za-z0-9._~-]" >&2; exit 1; }
 
 # ---- 2. apply to the running database (stdin only) ------------------------------------------
 if ! docker_cmd inspect -f '{{.State.Running}}' "$CONTAINER" 2>/dev/null | grep -q true; then
-  echo "Kontener $CONTAINER nie działa — uruchom go: sg docker -c 'docker compose up -d hive-postgres'" >&2
+  echo "The container $CONTAINER is not running; start it: sg docker -c 'docker compose up -d hive-postgres'" >&2
   exit 1
 fi
 printf "ALTER USER %s WITH PASSWORD '%s';\n" "$PG_USER" "$password" \
   | docker_cmd exec -i "$CONTAINER" psql -q -v ON_ERROR_STOP=1 -U "$PG_USER" -d postgres >/dev/null
-echo "Hasło użytkownika $PG_USER w $CONTAINER zostało zmienione."
+echo "The password of the user $PG_USER in $CONTAINER was changed."
 
 # ---- 3. update .env atomically (keeps mode 0600) ---------------------------------------------
 umask 077

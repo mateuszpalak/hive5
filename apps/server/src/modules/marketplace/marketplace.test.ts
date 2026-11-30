@@ -264,15 +264,15 @@ describe('org items', () => {
       method: 'POST',
       url: '/api/marketplace/org-items',
       headers: h(member.token),
-      payload: { kind: 'skill', name: 'Nasze code review', description: 'Jak robimy review w zespole', content: '# Zasady\n\nMałe PR-y.', tags: ['review'] },
+      payload: { kind: 'skill', name: 'Our code review', description: 'How we review in the team', content: '# Rules\n\nSmall PRs.', tags: ['review'] },
     });
     expect(res.statusCode).toBe(201);
     draft = (res.json() as { item: OrgItemEditable }).item;
-    expect(draft).toMatchObject({ slug: 'nasze-code-review', version: '0.1.0', status: 'draft', content: '# Zasady\n\nMałe PR-y.' });
-    expect(draft.files['SKILL.md']).toMatch(/^---\nname: nasze-code-review\ndescription: Jak robimy review w zespole\n---/);
+    expect(draft).toMatchObject({ slug: 'our-code-review', version: '0.1.0', status: 'draft', content: '# Rules\n\nSmall PRs.' });
+    expect(draft.files['SKILL.md']).toMatch(/^---\nname: our-code-review\ndescription: How we review in the team\n---/);
 
     const list = await t.app.inject({ method: 'GET', url: '/api/marketplace/items?kind=skill', headers: h(member.token) });
-    expect((list.json() as { items: CatalogItemView[] }).items.some((i) => i.slug === 'nasze-code-review')).toBe(false);
+    expect((list.json() as { items: CatalogItemView[] }).items.some((i) => i.slug === 'our-code-review')).toBe(false);
   });
 
   it('validates content and slug collisions', async () => {
@@ -299,10 +299,10 @@ describe('org items', () => {
     const forbidden = await t.app.inject({ method: 'PATCH', url: `/api/marketplace/org-items/${draft.id}`, headers: h(other.token), payload: { content: 'x' } });
     expect(forbidden.statusCode).toBe(403);
 
-    const edit = await t.app.inject({ method: 'PATCH', url: `/api/marketplace/org-items/${draft.id}`, headers: h(member.token), payload: { content: '# Zasady\n\nMałe PR-y, szybkie review.' } });
+    const edit = await t.app.inject({ method: 'PATCH', url: `/api/marketplace/org-items/${draft.id}`, headers: h(member.token), payload: { content: '# Rules\n\nSmall PRs, quick reviews.' } });
     expect(edit.statusCode).toBe(200);
 
-    const published = t.bus.waitFor('marketplace.item.published', (p) => p.slug === 'nasze-code-review');
+    const published = t.bus.waitFor('marketplace.item.published', (p) => p.slug === 'our-code-review');
     const pub = await t.app.inject({ method: 'POST', url: `/api/marketplace/org-items/${draft.id}/publish`, headers: h(member.token), payload: { notes: 'Start' } });
     expect(pub.statusCode).toBe(200);
     expect((pub.json() as { item: OrgItemEditable }).item.status).toBe('published');
@@ -311,36 +311,36 @@ describe('org items', () => {
     const again = await t.app.inject({ method: 'PATCH', url: `/api/marketplace/org-items/${draft.id}`, headers: h(member.token), payload: { content: 'x' } });
     expect(again.statusCode).toBe(409);
 
-    const list = await t.app.inject({ method: 'GET', url: '/api/marketplace/items?kind=skill&q=zespole', headers: h(member.token) });
+    const list = await t.app.inject({ method: 'GET', url: '/api/marketplace/items?kind=skill&q=team', headers: h(member.token) });
     const items = (list.json() as { items: CatalogItemView[] }).items;
     expect(items).toHaveLength(1);
-    expect(items[0]).toMatchObject({ slug: 'nasze-code-review', source: 'org', latestVersion: '0.1.0' });
+    expect(items[0]).toMatchObject({ slug: 'our-code-review', source: 'org', latestVersion: '0.1.0' });
 
-    const inst = await t.app.inject({ method: 'POST', url: '/api/marketplace/installations', headers: h(owner.token), payload: { kind: 'skill', slug: 'nasze-code-review' } });
+    const inst = await t.app.inject({ method: 'POST', url: '/api/marketplace/installations', headers: h(owner.token), payload: { kind: 'skill', slug: 'our-code-review' } });
     expect(inst.statusCode).toBe(201);
     expect((inst.json() as InstallResult).installation.source).toBe('org');
-    const item = await t.services.marketplace.getInstalledItem({ orgId, kind: 'skill', slug: 'nasze-code-review' });
-    expect(await readFile(join(item!.dir, 'SKILL.md'), 'utf8')).toContain('szybkie review');
+    const item = await t.services.marketplace.getInstalledItem({ orgId, kind: 'skill', slug: 'our-code-review' });
+    expect(await readFile(join(item!.dir, 'SKILL.md'), 'utf8')).toContain('quick reviews');
   });
 
   it('creates a new version and offers it as an update', async () => {
-    const res = await t.app.inject({ method: 'POST', url: '/api/marketplace/org-items/skill/nasze-code-review/versions', headers: h(member.token), payload: { bump: 'minor' } });
+    const res = await t.app.inject({ method: 'POST', url: '/api/marketplace/org-items/skill/our-code-review/versions', headers: h(member.token), payload: { bump: 'minor' } });
     expect(res.statusCode).toBe(201);
     const next = (res.json() as { item: OrgItemEditable }).item;
     expect(next).toMatchObject({ version: '0.2.0', status: 'draft' });
     await t.app.inject({ method: 'PATCH', url: `/api/marketplace/org-items/${next.id}`, headers: h(member.token), payload: { content: '# v2' } });
-    await t.app.inject({ method: 'POST', url: `/api/marketplace/org-items/${next.id}/publish`, headers: h(member.token), payload: { notes: 'Druga' } });
+    await t.app.inject({ method: 'POST', url: `/api/marketplace/org-items/${next.id}/publish`, headers: h(member.token), payload: { notes: 'Second' } });
 
-    const detail = await t.app.inject({ method: 'GET', url: '/api/marketplace/items/skill/nasze-code-review', headers: h(member.token) });
+    const detail = await t.app.inject({ method: 'GET', url: '/api/marketplace/items/skill/our-code-review', headers: h(member.token) });
     const { item } = detail.json() as { item: CatalogItemDetail };
     expect(item.updateAvailable).toBe(true);
-    expect(item.changelog.map((c) => c.notes)).toEqual(['Druga', 'Start']);
+    expect(item.changelog.map((c) => c.notes)).toEqual(['Second', 'Start']);
 
     const summary = await t.app.inject({ method: 'GET', url: '/api/marketplace/org-items', headers: h(member.token) });
     const [s] = (summary.json() as { items: OrgItemSummary[] }).items;
-    expect(s).toMatchObject({ slug: 'nasze-code-review', latestPublished: '0.2.0', draft: null, installedVersion: '0.1.0' });
+    expect(s).toMatchObject({ slug: 'our-code-review', latestPublished: '0.2.0', draft: null, installedVersion: '0.1.0' });
 
-    const del = await t.app.inject({ method: 'DELETE', url: '/api/marketplace/org-items/skill/nasze-code-review', headers: h(member.token) });
+    const del = await t.app.inject({ method: 'DELETE', url: '/api/marketplace/org-items/skill/our-code-review', headers: h(member.token) });
     expect(del.statusCode).toBe(409);
   });
 });

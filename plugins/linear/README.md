@@ -20,6 +20,8 @@ plugins/linear/tests/                # vitest (outside the version dir, so it is
   fields split them into `mappedProjectRefs` and `fallbackProjectRefs` (`*` and `defaultProject`; `projectRefs`
   keeps both for older servers). New `repoMapping` (`"backend => api"`) gives `repoRefs` from the issue's labels.
   Without a mapping the tasks module sends an issue to the board linked to its Linear team (Tasks → Boards).
+- **1.4.0 (PLQ-474)**: settings labels, help texts, tool descriptions and errors are in English; behaviour is
+  unchanged (`etykieta:` is still accepted next to `label:`).
 - **Webhook**: `POST /api/plugins/linear/webhook?org=<orgId>` (canonical, tasks module) or the alias `POST /webhooks/linear/<orgId>` (marketplace)
   (tasks module). Linear → Settings → API → Webhooks, resource types *Issues* and *Comments*.
 - **Agent tools**: `linear_get_issue`, `linear_search_issues`, `linear_update_issue`, `linear_comment`.

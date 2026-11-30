@@ -11,3 +11,5 @@ plugins/sentry/<semver>/index.ts        # export default defineAppPlugin((host) 
 
 Import only from `@hive/plugin-sdk` / `@hive/contracts` (+ npm deps installed at the root).
 Compute `sha256` with `hashPluginDir()` from `@hive/plugin-sdk/node`.
+
+**1.3.0 (PLQ-474)**: all texts for people and agents (settings, tool descriptions, errors, prompts, model labels, changelog) are in English; behaviour is unchanged. Older versions stay as published.

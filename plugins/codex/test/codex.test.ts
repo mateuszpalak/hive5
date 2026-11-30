@@ -5,10 +5,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import type { AgentRunEvent } from '@hive/contracts';
 import { defineTool, type PluginHost, type ProviderSessionOptions, type ProviderUserContext } from '@hive/plugin-sdk';
-import { appServerArgs, codexEnv } from '../1.1.0/cli.ts';
-import { CodexTurnMapper, normalizeRateLimits, unknownLimits } from '../1.1.0/events.ts';
-import { createCodexProvider } from '../1.1.0/index.ts';
-import { approvalTitle, codexModel, forbiddenPaths, permissionPolicy } from '../1.1.0/session.ts';
+import { appServerArgs, codexEnv } from '../1.2.0/cli.ts';
+import { CodexTurnMapper, normalizeRateLimits, unknownLimits } from '../1.2.0/events.ts';
+import { createCodexProvider } from '../1.2.0/index.ts';
+import { approvalTitle, codexModel, forbiddenPaths, permissionPolicy } from '../1.2.0/session.ts';
 
 const FAKE = join(import.meta.dirname, 'fake-codex.mjs');
 const log = { debug() {}, info() {}, warn() {}, error() {} };
@@ -58,15 +58,15 @@ async function collect(it: AsyncIterable<AgentRunEvent>): Promise<AgentRunEvent[
 }
 
 function sessionOptions(over: Partial<ProviderSessionOptions> = {}): ProviderSessionOptions {
-  return { cwd: dir, systemPrompt: 'Jesteś agentem Hive5.', tools: [], toolContext: { orgId: 'o', actingUserId: 'u1' }, permissionMode: 'ask_first', ...over };
+  return { cwd: dir, systemPrompt: 'You are a Hive5 agent.', tools: [], toolContext: { orgId: 'o', actingUserId: 'u1' }, permissionMode: 'ask_first', ...over };
 }
 
 describe('mapping (unit)', () => {
   it('normalizes rate limits by window length; unknown windows stay null', () => {
     const l = normalizeRateLimits({ primary: { usedPercent: 12.5, windowDurationMins: 300, resetsAt: 1_800_000_000 }, secondary: null });
     expect(l.windows).toEqual([
-      { id: 'five_hour', label: 'Sesja (5 godzin)', usedPercent: 12.5, resetsAt: new Date(1_800_000_000_000).toISOString() },
-      { id: 'seven_day', label: 'Tydzień', usedPercent: null, resetsAt: null },
+      { id: 'five_hour', label: 'Session (5 hours)', usedPercent: 12.5, resetsAt: new Date(1_800_000_000_000).toISOString() },
+      { id: 'seven_day', label: 'Week', usedPercent: null, resetsAt: null },
     ]);
     // a sparse update keeps what the previous snapshot knew
     const next = normalizeRateLimits({ secondary: { usedPercent: 40, windowDurationMins: 10080, resetsAt: null } }, l);
@@ -104,7 +104,7 @@ describe('mapping (unit)', () => {
     expect(codexModel('sonnet')).toBeNull();
     expect(codexModel('default')).toBeNull();
     expect(codexModel('gpt-6.2-sol')).toBe('gpt-6.2-sol');
-    expect(approvalTitle('Edit', { files: ['a', 'b'] })).toBe('Edycja plików: a, b');
+    expect(approvalTitle('Edit', { files: ['a', 'b'] })).toBe('Edit files: a, b');
     expect(forbiddenPaths(['src/a.ts', '../x', '/data/secret'], { allowedRoots: [dir], deniedPaths: [] }, dir)).toEqual(['../x', '/data/secret']);
   });
 
@@ -149,13 +149,13 @@ describe('Codex provider with a fake app-server', () => {
   it('runs a turn: text, thinking, usage, rate limits and the thread id', async () => {
     const p = provider();
     const s = await p.createSession(ctx, sessionOptions({ env: scenario('text'), model: 'sonnet' }));
-    const events = await collect(s.run('Cześć'));
+    const events = await collect(s.run('Hello'));
     expect(events.map((e) => e.type)).toEqual(['status', 'thinking', ...Array(3).fill('text_delta'), 'message', 'rate_limit', 'usage', 'done']);
-    expect(events.at(-1)).toEqual({ type: 'done', result: 'Codex mówi: Cześć', status: 'succeeded' });
+    expect(events.at(-1)).toEqual({ type: 'done', result: 'Codex says: Hello', status: 'succeeded' });
     expect(events.find((e) => e.type === 'usage')).toEqual({ type: 'usage', usage: { inputTokens: 1200, outputTokens: 75, cacheReadTokens: 300, cacheWriteTokens: 0 } });
     expect(s.id).toBe('thr_fake_1');
     const start = received().find((m) => m.method === 'thread/start')!;
-    expect(start.params).toMatchObject({ approvalPolicy: 'untrusted', sandbox: 'workspace-write', developerInstructions: 'Jesteś agentem Hive5.', cwd: dir });
+    expect(start.params).toMatchObject({ approvalPolicy: 'untrusted', sandbox: 'workspace-write', developerInstructions: 'You are a Hive5 agent.', cwd: dir });
     expect(start.params).not.toHaveProperty('model');
     await s.close();
   });
@@ -173,9 +173,9 @@ describe('Codex provider with a fake app-server', () => {
         },
       }),
     );
-    const events = await collect(s.run('Posprzątaj'));
-    expect(asked).toEqual([{ tool: 'Bash', input: { command: 'rm -rf build', cwd: '/w' }, title: 'Uruchomienie polecenia: rm -rf build' }]);
-    expect(events.find((e) => e.type === 'tool_result')).toMatchObject({ isError: true, output: 'Polecenie odrzucone.' });
+    const events = await collect(s.run('Clean up'));
+    expect(asked).toEqual([{ tool: 'Bash', input: { command: 'rm -rf build', cwd: '/w' }, title: 'Run command: rm -rf build' }]);
+    expect(events.find((e) => e.type === 'tool_result')).toMatchObject({ isError: true, output: 'Command declined.' });
     const answer = received().find((m) => m.method === undefined && (m as { result?: { decision?: string } }).result?.decision);
     expect((answer as unknown as { result: { decision: string } }).result.decision).toBe('decline');
     await s.close();
@@ -194,9 +194,9 @@ describe('Codex provider with a fake app-server', () => {
         },
       }),
     );
-    const events = await collect(s.run('Popraw plik'));
-    expect(asked).toEqual(['Edycja pliku src/a.ts']);
-    expect(events.at(-1)).toMatchObject({ status: 'succeeded', result: 'Zrobione.' });
+    const events = await collect(s.run('Fix the file'));
+    expect(asked).toEqual(['Edit file src/a.ts']);
+    expect(events.at(-1)).toMatchObject({ status: 'succeeded', result: 'Done.' });
     await s.close();
   });
 
@@ -216,7 +216,7 @@ describe('Codex provider with a fake app-server', () => {
     );
     const events = await collect(s.run('x'));
     expect(asked).toBe(0);
-    expect(events.at(-1)).toMatchObject({ result: 'Nie dostałem zgody.' });
+    expect(events.at(-1)).toMatchObject({ result: 'I did not get permission.' });
     await s.close();
   });
 
@@ -225,11 +225,11 @@ describe('Codex provider with a fake app-server', () => {
     const calls: unknown[] = [];
     const tool = defineTool({
       name: 'post_note',
-      description: 'Zapisuje notatkę',
+      description: 'Saves a note',
       inputSchema: z.object({ text: z.string() }),
       handler: async (input) => {
         calls.push(input);
-        return { content: 'zapisano' };
+        return { content: 'saved' };
       },
     });
     const asked: string[] = [];
@@ -244,20 +244,20 @@ describe('Codex provider with a fake app-server', () => {
         },
       }),
     );
-    const events = await collect(s.run('Zanotuj'));
+    const events = await collect(s.run('Take a note'));
     expect(asked).toEqual(['mcp__hive__post_note']);
-    expect(calls).toEqual([{ text: 'hej' }]);
+    expect(calls).toEqual([{ text: 'hi' }]);
     expect(events.find((e) => e.type === 'tool_use')).toMatchObject({ name: 'mcp__hive__post_note' });
-    expect(events.at(-1)).toMatchObject({ result: 'Narzędzie: zapisano' });
+    expect(events.at(-1)).toMatchObject({ result: 'Tool: saved' });
     const start = received().find((m) => m.method === 'thread/start')!;
     expect(JSON.stringify(start.params?.['dynamicTools'])).toContain('post_note');
     await s.close();
   });
 
-  it('reports a failed turn with a Polish message', async () => {
+  it('reports a failed turn with a readable message', async () => {
     const s = await provider().createSession(ctx, sessionOptions({ env: scenario('fail') }));
     const events = await collect(s.run('x'));
-    expect(events.find((e) => e.type === 'error')).toMatchObject({ message: expect.stringMatching(/Limit planu Codex/) });
+    expect(events.find((e) => e.type === 'error')).toMatchObject({ message: expect.stringMatching(/The Codex plan limit is used up/) });
     expect(events.at(-1)).toMatchObject({ status: 'failed' });
     await s.close();
   });
@@ -265,7 +265,7 @@ describe('Codex provider with a fake app-server', () => {
   it('fails the turn when the process dies', async () => {
     const s = await provider().createSession(ctx, sessionOptions({ env: scenario('crash') }));
     const events = await collect(s.run('x'));
-    expect(events.find((e) => e.type === 'error')).toMatchObject({ message: expect.stringMatching(/Proces Codex zakończył się \(kod 3\)/) });
+    expect(events.find((e) => e.type === 'error')).toMatchObject({ message: expect.stringMatching(/The Codex process exited \(code 3\)/) });
     expect(events.at(-1)).toMatchObject({ status: 'failed' });
   });
 

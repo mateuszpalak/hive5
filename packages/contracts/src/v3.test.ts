@@ -207,7 +207,7 @@ describe('inbox', () => {
 });
 
 describe('preview features', () => {
-  const d = { id: 'inbox', name: 'Skrzynka', description: '', platforms: ['web' as const, 'desktop' as const], default: false };
+  const d = { id: 'inbox', name: 'Inbox', description: '', platforms: ['web' as const, 'desktop' as const], default: false };
   it('resolves org flag, user toggle and platform', () => {
     expect(resolveFeature(d, {}).enabled).toBe(false);
     expect(resolveFeature(d, { userEnabled: true }).enabled).toBe(true);
