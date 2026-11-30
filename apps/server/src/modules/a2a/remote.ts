@@ -13,7 +13,7 @@ import {
   type SendToRemoteAgentInput,
 } from '@hive/contracts';
 import type { z } from 'zod';
-import { badRequest, conflict, forbidden, notFound, slugify, type ModuleContext } from '../../sdk.ts';
+import { badRequest, conflict, forbidden, notFound, slugify, type ModuleContext, sm } from '../../sdk.ts';
 import { CardFetchError, cardToJson, fetchRemoteCard, normalizeCardUrl, summarizeCard } from './card.ts';
 import { authHeaders, createRemoteClient, withHeaders } from './client.ts';
 import { BlockedRequestError } from './net-guard.ts';
@@ -168,7 +168,7 @@ export function createRemoteAgents(ctx: ModuleContext, opts: RemoteAgentsOptions
     try {
       headers = authHeaders(auth, opts.box);
     } catch {
-      throw badRequest('Cannot read the saved secret of the remote agent; enter it again');
+      throw badRequest(sm('cannotReadSavedSecretRemoteAgent'));
     }
     // credentials go only to the origin of the card URL the admin registered
     const origin = new URL(cardUrl).origin;
@@ -222,7 +222,7 @@ export function createRemoteAgents(ctx: ModuleContext, opts: RemoteAgentsOptions
       const summary = summarizeCard(fetched.card);
       let slug: string;
       if (body.slug) {
-        if (await repo.slugTaken(ctx.db, orgId, body.slug)) throw conflict(`Remote agent @${body.slug} already exists`);
+        if (await repo.slugTaken(ctx.db, orgId, body.slug)) throw conflict(sm('remoteAgentAlreadyExists', { slug: body.slug }));
         slug = body.slug;
       } else slug = await uniqueSlug(orgId, body.name ?? summary.name);
       const agent = await repo.insertRemoteAgent(ctx.db, {
@@ -242,7 +242,7 @@ export function createRemoteAgents(ctx: ModuleContext, opts: RemoteAgentsOptions
 
     async update(id: Id, actingUserId: Id, rawBody: unknown): Promise<RemoteAgent> {
       const existing = await repo.getRemoteAgent(ctx.db, id);
-      if (!existing) throw notFound('Remote agent not found');
+      if (!existing) throw notFound(sm('remoteAgentNotFound'));
       await assertAdmin(actingUserId, existing.orgId);
       const body = updateRemoteAgentBodySchema.parse(rawBody);
       const patch: repo.RemoteAgentPatch = {};
@@ -250,7 +250,7 @@ export function createRemoteAgents(ctx: ModuleContext, opts: RemoteAgentsOptions
       if (body.enabled !== undefined) patch.enabled = body.enabled;
       if (body.auth) patch.auth = storeAuth(body.auth, existing.storedAuth);
       const updated = await repo.updateRemoteAgent(ctx.db, id, patch);
-      if (!updated) throw notFound('Remote agent not found');
+      if (!updated) throw notFound(sm('remoteAgentNotFound'));
       await emitAgent(updated, 'updated');
       await ctx.audit({ orgId: updated.orgId, actor: { kind: 'user', id: actingUserId }, action: 'a2a.remote_agent.updated', target: id, data: { fields: Object.keys(body) } });
       // new credentials → check them right away
@@ -259,7 +259,7 @@ export function createRemoteAgents(ctx: ModuleContext, opts: RemoteAgentsOptions
 
     async remove(id: Id, actingUserId: Id): Promise<void> {
       const existing = await repo.getRemoteAgent(ctx.db, id);
-      if (!existing) throw notFound('Remote agent not found');
+      if (!existing) throw notFound(sm('remoteAgentNotFound'));
       await assertAdmin(actingUserId, existing.orgId);
       for (const [taskId, ctl] of running) {
         const t = await repo.getRemoteTask(ctx.db, taskId);
@@ -273,7 +273,7 @@ export function createRemoteAgents(ctx: ModuleContext, opts: RemoteAgentsOptions
     /** Re-fetch the card; stores the new card or the failure status. Any org member may check. */
     async refresh(id: Id, actingUserId: Id): Promise<RemoteAgent> {
       const existing = await repo.getRemoteAgent(ctx.db, id);
-      if (!existing) throw notFound('Remote agent not found');
+      if (!existing) throw notFound(sm('remoteAgentNotFound'));
       await ctx.auth.assertOrgRole(actingUserId, existing.orgId);
       let updated: repo.StoredRemoteAgent | null;
       try {
@@ -290,19 +290,19 @@ export function createRemoteAgents(ctx: ModuleContext, opts: RemoteAgentsOptions
         const { status, message } = classifyError(err);
         updated = await repo.updateRemoteAgent(ctx.db, id, { status: status ?? 'unreachable', statusMessage: message, checked: true });
       }
-      if (!updated) throw notFound('Remote agent not found');
+      if (!updated) throw notFound(sm('remoteAgentNotFound'));
       await emitAgent(updated, 'updated');
       return repo.toPublic(updated);
     },
 
     async send(input: SendToRemoteAgentInput): Promise<RemoteAgentTask> {
       const agent = await repo.getRemoteAgent(ctx.db, input.remoteAgentId);
-      if (!agent) throw notFound('Remote agent not found');
+      if (!agent) throw notFound(sm('remoteAgentNotFound'));
       await ctx.auth.assertOrgRole(input.actingUserId, agent.orgId);
-      if (!agent.enabled) throw badRequest(`Remote agent "${agent.name}" is turned off`);
-      if (!agent.cardRaw) throw badRequest(`Remote agent "${agent.name}" has no fetched card; refresh it in the settings`);
+      if (!agent.enabled) throw badRequest(sm('remoteAgentTurnedOff', { name: agent.name }));
+      if (!agent.cardRaw) throw badRequest(sm('remoteAgentNoFetchedCardRefresh', { name: agent.name }));
       const text = input.text.trim();
-      if (!text) throw badRequest('Empty message');
+      if (!text) throw badRequest(sm('emptyMessage'));
 
       let row = await repo.insertRemoteTask(ctx.db, {
         remoteAgentId: agent.id,
@@ -447,10 +447,10 @@ export function createRemoteAgents(ctx: ModuleContext, opts: RemoteAgentsOptions
     /** Cancel a running remote task (acting user or org admin). */
     async cancel(taskId: Id, actingUserId: Id): Promise<RemoteAgentTask> {
       const task = await repo.getRemoteTask(ctx.db, taskId);
-      if (!task) throw notFound('Remote agent task not found');
+      if (!task) throw notFound(sm('remoteAgentTaskNotFound'));
       if (task.actingUserId !== actingUserId) {
         const role = await ctx.auth.getOrgRole(actingUserId, task.orgId);
-        if (role !== 'admin' && role !== 'owner') throw forbidden('You can cancel only your own tasks');
+        if (role !== 'admin' && role !== 'owner') throw forbidden(sm('cancelOnlyOwnTasks'));
       }
       const ctl = running.get(taskId);
       if (ctl) {

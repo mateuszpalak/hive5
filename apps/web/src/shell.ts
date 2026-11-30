@@ -73,6 +73,8 @@ export { chipAriaLabel, chipKey, hasSearchInput, OPERATOR_HELP, type ChipContext
 export { filterMenuItems, SearchChipPill, SuggestionContent, useSearchChips } from './lib/search-chips-ui';
 export { noteAgentStatus, noteRunEvent, useAgentMood } from './lib/agent-mood';
 export { catalogKeys } from './lib/catalog-keys';
+/** PLQ-485 (D42): server message keys (API errors, system chat messages) in the active language */
+export { serverMessageText, systemMessageBody } from './lib/server.messages';
 export { useCatalogItem, useCatalogItems } from './lib/catalog';
 export { runnerStateLabel, PlatformCommandError } from './platform';
 /**

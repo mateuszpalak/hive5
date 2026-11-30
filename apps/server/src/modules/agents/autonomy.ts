@@ -23,7 +23,7 @@ import {
 } from '@hive/contracts';
 import { z } from 'zod';
 import type { ModuleContext } from '../../sdk.ts';
-import { badRequest, forbidden, notFound } from '../../sdk.ts';
+import { badRequest, forbidden, notFound, sm } from '../../sdk.ts';
 import { capabilitiesFor } from './policy.ts';
 
 /**
@@ -184,42 +184,42 @@ export function createAutonomy(ctx: ModuleContext) {
 
   async function assertScope(orgId: Id, viewer: Viewer, update: z.infer<typeof autonomyUpdateSchema>): Promise<{ userId: Id | null }> {
     const { scope, scopeId } = update;
-    if (update.level && !autonomyLevelsFor(scope).includes(update.level)) throw badRequest('The Full level cannot be set for the whole organization');
+    if (update.level && !autonomyLevelsFor(scope).includes(update.level)) throw badRequest(sm('fullLevelCannotSetWholeOrganization'));
     const everyone = Boolean(update.forEveryone);
-    if (everyone && !viewer.isAdmin) throw forbidden('Only an admin sets the level for everyone');
+    if (everyone && !viewer.isAdmin) throw forbidden(sm('onlyAdminSetsLevelEveryone'));
     switch (scope) {
       case 'org':
-        if (scopeId !== orgId) throw badRequest('Invalid organization');
+        if (scopeId !== orgId) throw badRequest(sm('invalidOrganization'));
         return { userId: everyone ? null : viewer.userId };
       case 'project': {
         const [p] = await db<{ id: Id }[]>`SELECT id FROM projects WHERE id = ${scopeId} AND org_id = ${orgId}`;
-        if (!p) throw notFound('Project not found');
+        if (!p) throw notFound(sm('projectNotFound'));
         return { userId: everyone ? null : viewer.userId };
       }
       case 'agent': {
         const [a] = await db<{ id: Id }[]>`SELECT id FROM agents WHERE id = ${scopeId} AND org_id = ${orgId}`;
-        if (!a) throw notFound('Agent not found');
+        if (!a) throw notFound(sm('agentNotFound'));
         return { userId: everyone ? null : viewer.userId };
       }
       case 'channel': {
         const chat = ctx.services.optional('chat');
         const channel = await chat?.getChannel(scopeId);
-        if (!chat || !channel || channel.orgId !== orgId || !(await chat.canRead(viewer.userId, scopeId))) throw notFound('Channel not found');
+        if (!chat || !channel || channel.orgId !== orgId || !(await chat.canRead(viewer.userId, scopeId))) throw notFound(sm('channelNotFound'));
         return { userId: everyone ? null : viewer.userId };
       }
       case 'automation':
         // runs of automations are not started by a person: only an admin decides for them (D25)
-        if (!viewer.isAdmin) throw forbidden('Only an admin sets the autonomy level of an automation');
+        if (!viewer.isAdmin) throw forbidden(sm('onlyAdminSetsAutonomyLevelAutomation'));
         return { userId: null };
       case 'run': {
         const [r] = await db<{ orgId: Id; actingUserId: Id }[]>`SELECT org_id, acting_user_id FROM agent_runs WHERE id = ${scopeId}`;
-        if (!r || r.orgId !== orgId) throw notFound('Run not found');
-        if (r.actingUserId !== viewer.userId && !viewer.isAdmin) throw forbidden('The run level is set by the person the agent acts for, or an admin');
+        if (!r || r.orgId !== orgId) throw notFound(sm('runNotFound'));
+        if (r.actingUserId !== viewer.userId && !viewer.isAdmin) throw forbidden(sm('runLevelSetPersonAgentActs'));
         return { userId: null };
       }
       default: {
         const unknown: never = scope;
-        throw badRequest(`Unknown scope: ${String(unknown)}`);
+        throw badRequest(sm('unknownScope', { scope: String(unknown) }));
       }
     }
   }
@@ -263,8 +263,8 @@ export function createAutonomy(ctx: ModuleContext) {
       let run: AutonomyRun | null = null;
       if (query.runId) {
         const [r] = await db<AutonomyRun[]>`SELECT id, org_id, agent_id, acting_user_id, context FROM agent_runs WHERE id = ${query.runId}`;
-        if (!r || r.orgId !== orgId) throw notFound('Run not found');
-        if (r.actingUserId !== viewer.userId && !viewer.isAdmin) throw notFound('Run not found');
+        if (!r || r.orgId !== orgId) throw notFound(sm('runNotFound'));
+        if (r.actingUserId !== viewer.userId && !viewer.isAdmin) throw notFound(sm('runNotFound'));
         run = r;
         place = runPlace(r);
         trusted = runIsTrusted(r);

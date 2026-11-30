@@ -8,10 +8,12 @@ import {
   type MemoryItem,
   type ProjectRepo,
   type UserSettings,
+  serverLocaleOf,
+  type ServerLocale,
 } from '@hive/contracts';
 
 /** PLQ-486 (D42): the language an agent replies in, from the requesting person's app language */
-export type AgentReplyLanguage = 'en' | 'pl';
+export type AgentReplyLanguage = ServerLocale;
 
 const REPLY_LANGUAGE_NAME: Record<AgentReplyLanguage, string> = { en: 'English', pl: 'Polish' };
 
@@ -20,7 +22,8 @@ const REPLY_LANGUAGE_NAME: Record<AgentReplyLanguage, string> = { en: 'English',
  * browser language, unknown on the server) and not set are English, the default (D42).
  */
 export function replyLanguageOf(settings: Pick<UserSettings, 'locale'> | null | undefined): AgentReplyLanguage {
-  return settings?.locale === 'pl' ? 'pl' : 'en';
+  // PLQ-485: the same resolution as every other text the server writes for a person
+  return serverLocaleOf(settings);
 }
 
 /** Everything the system prompt is built from (gathered by the runner, pure here for testing). */

@@ -18,7 +18,7 @@ import {
   type OrgRole,
 } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import { badRequest, forbidden, HttpError, notFound } from '../../sdk.ts';
+import { badRequest, forbidden, HttpError, notFound, sm } from '../../sdk.ts';
 import { channelTemplateManifestSchema, type ChannelTemplateManifest } from './channel-template.ts';
 import type { MarketplaceServiceImpl } from './service.ts';
 
@@ -257,10 +257,10 @@ export function createTemplateChannels(ctx: ModuleContext, marketplace: Marketpl
 
   async function channelFor(userId: Id, orgId: Id, channelId: Id, write: boolean): Promise<Channel> {
     const chat = ctx.services.optional('chat');
-    if (!chat) throw new HttpError(503, 'chat_unavailable', 'The chat module is not available');
+    if (!chat) throw new HttpError(503, 'chat_unavailable', sm('chatModuleNotAvailable'));
     const channel = await chat.getChannel(channelId).catch(() => null);
-    if (!channel || channel.orgId !== orgId || !(await chat.canRead(userId, channelId))) throw notFound('The channel does not exist');
-    if (write && !(await chat.canWrite(userId, channelId))) throw forbidden('You cannot change this channel');
+    if (!channel || channel.orgId !== orgId || !(await chat.canRead(userId, channelId))) throw notFound(sm('channelDoesNotExist'));
+    if (write && !(await chat.canWrite(userId, channelId))) throw forbidden(sm('cannotChangeChannel'));
     return channel;
   }
 
@@ -303,7 +303,7 @@ export function createTemplateChannels(ctx: ModuleContext, marketplace: Marketpl
     async preview(orgId: Id, user: { name: string }, body: unknown): Promise<RenderedTemplate> {
       const input = createChannelFromTemplateBodySchema.parse(body);
       const entry = await templateEntry(orgId, input.slug);
-      if (!entry) throw notFound(`Template "${input.slug}" not found`);
+      if (!entry) throw notFound(sm('templateNotFound', { slug: input.slug }));
       const project = input.projectId ? await ctx.identity.getProject(input.projectId).catch(() => null) : null;
       return renderTemplate(entry.manifest.channelTemplate, await canvasTextOf(entry.manifest, entry.dir), {
         variables: input.variables,
@@ -317,30 +317,30 @@ export function createTemplateChannels(ctx: ModuleContext, marketplace: Marketpl
     async create(orgId: Id, user: { id: Id; name: string; role: OrgRole }, body: unknown): Promise<CreateFromTemplateResult> {
       const input = createChannelFromTemplateBodySchema.parse(body);
       const chat = ctx.services.optional('chat');
-      if (!chat?.createChannel) throw new HttpError(503, 'chat_unavailable', 'The chat module is not available');
+      if (!chat?.createChannel) throw new HttpError(503, 'chat_unavailable', sm('chatModuleNotAvailable'));
       const warnings: string[] = [];
 
       // 1. the template must be installed (admins install it on the fly, with its dependencies)
       let installed = await marketplace.getInstalledItem({ orgId, kind: CHANNEL_TEMPLATE_KIND, slug: input.slug });
       let justInstalled = false;
       if (!installed) {
-        if (!roleAtLeast(user.role, 'admin')) throw forbidden('This template is not installed in the organization; ask an admin to install it');
-        if (!(await marketplace.orgIndex(orgId)).has(CHANNEL_TEMPLATE_KIND, input.slug)) throw notFound(`Template "${input.slug}" not found`);
+        if (!roleAtLeast(user.role, 'admin')) throw forbidden(sm('templateNotInstalledOrganizationAskAdmin'));
+        if (!(await marketplace.orgIndex(orgId)).has(CHANNEL_TEMPLATE_KIND, input.slug)) throw notFound(sm('templateNotFound', { slug: input.slug }));
         await marketplace.installWithPlan({ orgId, kind: CHANNEL_TEMPLATE_KIND, slug: input.slug, actingUserId: user.id, ...(input.version ? { version: input.version } : {}) });
         installed = await marketplace.getInstalledItem({ orgId, kind: CHANNEL_TEMPLATE_KIND, slug: input.slug });
         justInstalled = true;
       }
-      if (!installed) throw notFound(`Template "${input.slug}" not found`);
-      if (!installed.installation.enabled) throw new HttpError(409, 'disabled', 'This template is turned off in the organization');
+      if (!installed) throw notFound(sm('templateNotFound', { slug: input.slug }));
+      if (!installed.installation.enabled) throw new HttpError(409, 'disabled', sm('templateTurnedOffOrganization'));
       if (input.version && input.version !== installed.installation.version) {
-        throw badRequest(`Version ${installed.installation.version} of the template is installed; update it in the marketplace to use version ${input.version}`);
+        throw badRequest(sm('templateVersionInstalled', { installed: installed.installation.version, version: input.version }));
       }
       const manifest = channelTemplateManifestSchema.parse(installed.manifest);
       const spec = manifest.channelTemplate;
 
       // 2. render
       const project = input.projectId ? await ctx.identity.getProject(input.projectId).catch(() => null) : null;
-      if (input.projectId && project?.orgId !== orgId) throw badRequest('Unknown project');
+      if (input.projectId && project?.orgId !== orgId) throw badRequest(sm('unknownProject'));
       const canvasText = await canvasTextOf(manifest, installed.dir);
       const tz = input.timeZone ? { timeZone: input.timeZone } : {};
       const rendered = renderTemplate(spec, canvasText, { variables: input.variables, creator: user.name, project: project?.name ?? null, ...tz, ...(input.name ? { nameOverride: input.name } : {}) });
@@ -348,7 +348,7 @@ export function createTemplateChannels(ctx: ModuleContext, marketplace: Marketpl
         const labels = formVariables(spec, canvasText)
           .filter((v) => rendered.missing.includes(v.key))
           .map((v) => v.label);
-        throw badRequest(`Fill in: ${labels.join(', ')}`, { missing: rendered.missing });
+        throw badRequest(sm('fillIn', { fields: labels.join(', ') }), { missing: rendered.missing });
       }
       // 3. agents (members of the new channel)
       const agents: { slug: string; id: Id | null }[] = [];
@@ -468,7 +468,7 @@ export function createTemplateChannels(ctx: ModuleContext, marketplace: Marketpl
     async unpin(userId: Id, orgId: Id, channelId: Id, pinId: Id): Promise<ChannelPinView[]> {
       await channelFor(userId, orgId, channelId, true);
       const removed = await db`DELETE FROM channel_pins WHERE id = ${pinId} AND channel_id = ${channelId} RETURNING id`;
-      if (!removed.length) throw notFound('Pin not found');
+      if (!removed.length) throw notFound(sm('pinNotFound'));
       const pins = await pinsOf(channelId);
       await bus.emit('marketplace.channel.pins.changed', { channelId, pins }, { audience: [{ channel: channelId }, { topic: `channel:${channelId}` }] });
       return pins;

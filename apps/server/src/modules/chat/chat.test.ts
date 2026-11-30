@@ -539,7 +539,7 @@ describe('message actions', () => {
     const w = knowledgeWrites.at(-1)!;
     expect(w.scope).toEqual({ kind: 'org', orgId });
     expect(w.title).toBe('We choose Postgres over Mongo');
-    expect(w.tags).toEqual(['czat', 'adr']);
+    expect(w.tags).toEqual(['chat', 'adr']);
     expect(w.body).toContain('Team agreement');
     expect(w.body).toContain('We choose Postgres over Mongo');
     expect(w.body).toContain(`/chat/${ch.id}`);

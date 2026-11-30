@@ -1,4 +1,17 @@
-import type { Id, Me, Org, OrgMember, OrgRole, OrgWithRole, Project, ProjectRepo, User, UserSettings } from '@hive/contracts';
+import {
+  serverLocaleOf,
+  type Id,
+  type Me,
+  type Org,
+  type OrgMember,
+  type OrgRole,
+  type OrgWithRole,
+  type Project,
+  type ProjectRepo,
+  type ServerLocale,
+  type User,
+  type UserSettings,
+} from '@hive/contracts';
 import type { Db, Queryable } from './db.ts';
 import { listOrgRepos, listProjectRepos, REPO_COLS } from './project-repos.ts';
 
@@ -215,6 +228,19 @@ export class Identity {
   async getSettings(userId: Id): Promise<UserSettings> {
     const [row] = await this.#db<{ settings: UserSettings }[]>`SELECT settings FROM user_settings WHERE user_id = ${userId}`;
     return row?.settings ?? {};
+  }
+
+  /**
+   * PLQ-485 (D42): the language the server writes to this person in (notifications, seeded names):
+   * `UserSettings.locale` through `serverLocaleOf`; English without a person or when unreadable.
+   */
+  async localeOf(userId: Id | null | undefined): Promise<ServerLocale> {
+    if (!userId) return 'en';
+    try {
+      return serverLocaleOf(await this.getSettings(userId));
+    } catch {
+      return 'en';
+    }
   }
 
   /**

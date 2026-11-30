@@ -18,8 +18,8 @@ import {
   type WorktreeMergeCleanup,
   worktreeCleanupSettingsBodySchema,
 } from '@hive/contracts';
-import type { ModuleContext } from '../../sdk.ts';
-import { conflict, forbidden, notFound } from '../../sdk.ts';
+import type { ModuleContext, Localizable } from '../../sdk.ts';
+import { conflict, forbidden, notFound, sm, renderLocalizable } from '../../sdk.ts';
 import { defaultGit, type GitRunner, type WorkspaceManager } from './workspace.ts';
 
 /**
@@ -199,13 +199,20 @@ export function createWorktreeCleanups(ctx: ModuleContext, deps: { workspaces: W
     return rows.map((r) => r.userId);
   }
 
-  async function notify(userIds: Id[], n: Pick<HiveNotification, 'title' | 'body' | 'link'>): Promise<void> {
-    if (!userIds.length) return;
-    await ctx.bus.emit(
-      'notification',
-      { notification: { id: randomUUID(), kind: 'agent', title: n.title, body: n.body, link: n.link, createdAt: new Date().toISOString() } },
-      { audience: { users: userIds } },
-    );
+  /** PLQ-485 (D42): each person gets the notification in their own language */
+  async function notify(userIds: Id[], n: { title: Localizable; body: Localizable; link: string }): Promise<void> {
+    for (const userId of new Set(userIds)) {
+      const locale = await ctx.identity.localeOf(userId);
+      const notification: HiveNotification = {
+        id: randomUUID(),
+        kind: 'agent',
+        title: renderLocalizable(locale, n.title),
+        body: renderLocalizable(locale, n.body),
+        link: n.link,
+        createdAt: new Date().toISOString(),
+      };
+      await ctx.bus.emit('notification', { notification }, { audience: { users: [userId] } });
+    }
   }
 
   async function remove(row: CleanupRow): Promise<{ ok: true } | { ok: false; error: string }> {
@@ -321,8 +328,8 @@ export function createWorktreeCleanups(ctx: ModuleContext, deps: { workspaces: W
           ctx.log.info({ orgId: ev.orgId, branch, repo, pull: pull.number, ok: result.ok }, 'worktree of a merged PR removed');
           if (!result.ok) {
             await notify(notifyUserIds, {
-              title: `Could not remove worktree ${branch}`,
-              body: `PR #${pull.number} in ${parsed.data.repo} was merged, but the worktree is still on the server: ${result.error}`,
+              title: sm('notify.worktreeRemoveFailed', { branch }),
+              body: sm('notify.worktreeRemoveFailedBody', { number: pull.number, repo: parsed.data.repo, error: result.error }),
               link: '/settings?tab=agents-worktrees',
             });
           }
@@ -330,10 +337,8 @@ export function createWorktreeCleanups(ctx: ModuleContext, deps: { workspaces: W
         }
         if ((row as CleanupRow & { inserted?: boolean }).inserted) {
           await notify(notifyUserIds, {
-            title: `PR #${pull.number} merged: remove worktree ${branch}?`,
-            body: blockers.length
-              ? 'The worktree is still on the server because something could be lost. Check it and decide in Settings → Agent worktrees.'
-              : 'The branch stays. Decide in Settings → Agent worktrees.',
+            title: sm('notify.worktreeMerged', { number: pull.number, branch }),
+            body: blockers.length ? sm('notify.worktreeMergedBlocked') : sm('notify.worktreeMergedBody'),
             link: '/settings?tab=agents-worktrees',
           });
         }
@@ -360,23 +365,23 @@ export function createWorktreeCleanups(ctx: ModuleContext, deps: { workspaces: W
     /** "Remove worktree" / "Keep" by a person who ran agents there, or an admin */
     async decide(orgId: Id, id: Id, viewer: { userId: Id; role: OrgRole | null }, action: 'remove' | 'keep'): Promise<WorktreeCleanup> {
       const [row] = await SELECT(db`WHERE c.id = ${id} AND c.org_id = ${orgId}`);
-      if (!row || !viewer.role || (!roleAtLeast(viewer.role, 'admin') && !row.notifyUserIds.includes(viewer.userId))) throw notFound('Worktree cleanup not found');
-      if (row.status !== 'pending') throw conflict('This worktree was already decided');
-      if (!canDecide(row, viewer)) throw forbidden('Only a person who ran an agent there, or an admin, decides');
+      if (!row || !viewer.role || (!roleAtLeast(viewer.role, 'admin') && !row.notifyUserIds.includes(viewer.userId))) throw notFound(sm('worktreeCleanupNotFound'));
+      if (row.status !== 'pending') throw conflict(sm('worktreeAlreadyDecided'));
+      if (!canDecide(row, viewer)) throw forbidden(sm('onlyPersonWhoRanAgentThere'));
       const status: WorktreeCleanupStatus = action === 'remove' ? 'removed' : 'kept';
       if (action === 'remove') {
-        if (await activeRun(row.workspace)) throw conflict('An agent is working in this worktree now. Try again after the run ends.');
+        if (await activeRun(row.workspace)) throw conflict(sm('agentWorkingWorktreeNowTryAgain'));
         const result = await remove(row);
         if (!result.ok) {
           // stays pending with the reason: the person can fix it and try again, or keep it
           await db`UPDATE agent_worktree_cleanups SET error = ${result.error} WHERE id = ${id} AND status = 'pending'`;
-          throw conflict(`Could not remove the worktree: ${result.error}`);
+          throw conflict(sm('couldNotRemoveWorktree', { error: result.error }));
         }
       }
       const [updated] = await db<{ id: Id }[]>`
         UPDATE agent_worktree_cleanups SET status = ${status}, error = NULL, decided_by = ${viewer.userId}, decided_at = now()
         WHERE id = ${id} AND status = 'pending' RETURNING id`;
-      if (!updated) throw conflict('This worktree was already decided');
+      if (!updated) throw conflict(sm('worktreeAlreadyDecided'));
       await ctx.audit({
         orgId,
         actor: { kind: 'user', id: viewer.userId },

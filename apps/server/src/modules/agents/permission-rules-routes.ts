@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { roleAtLeast, type Id } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import { notFound } from '../../sdk.ts';
+import { notFound, sm } from '../../sdk.ts';
 import { listRulesQuerySchema, type PermissionRules } from './permission-rules.ts';
 import { listStopRulesQuerySchema, stopRuleBodySchema, type StopRules } from './stop-rules.ts';
 import * as repo from './repo.ts';
@@ -26,9 +26,9 @@ export function registerPermissionRuleRoutes(ctx: ModuleContext, rules: Permissi
     const { approvalId } = idParam('approvalId').parse(req.params) as { approvalId: Id };
     const user = auth.user(req);
     const approval = await repo.getApproval(db, approvalId);
-    if (!approval) throw notFound('Approval request not found');
+    if (!approval) throw notFound(sm('approvalRequestNotFound'));
     const role = await auth.getOrgRole(user.id, approval.orgId);
-    if (!role) throw notFound('Approval request not found');
+    if (!role) throw notFound(sm('approvalRequestNotFound'));
     return { options: await rules.options(approval, { userId: user.id, isAdmin: roleAtLeast(role, 'admin') }) };
   });
 

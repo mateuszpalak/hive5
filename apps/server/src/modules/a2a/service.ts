@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { A2AService, Agent, ExposedAgentView, Id, RemoteAgent, RemoteAgentTask, SendToRemoteAgentInput } from '@hive/contracts';
 import type { ToolDefinition } from '@hive/plugin-sdk';
-import { notFound, type ModuleContext } from '../../sdk.ts';
+import { notFound, type ModuleContext, sm } from '../../sdk.ts';
 import { cardToJson } from './card.ts';
 import type { RemoteAgents } from './remote.ts';
 import * as repo from './repo.ts';
@@ -49,7 +49,7 @@ export interface A2AServiceImpl extends A2AService {
 export function createA2AService(ctx: ModuleContext, remote: RemoteAgents): A2AServiceImpl {
   const orgOf = async (orgId: Id) => {
     const org = await repo.orgById(ctx.db, orgId);
-    if (!org) throw notFound('Organization not found');
+    if (!org) throw notFound(sm('organizationNotFound'));
     return org;
   };
 
@@ -70,7 +70,7 @@ export function createA2AService(ctx: ModuleContext, remote: RemoteAgents): A2AS
 
   const loadAgent = async (agentId: Id): Promise<Agent> => {
     const agent = await ctx.services.agents.getAgent(agentId);
-    if (!agent || (agent as Agent & { archivedAt?: string | null }).archivedAt) throw notFound('Agent not found');
+    if (!agent || (agent as Agent & { archivedAt?: string | null }).archivedAt) throw notFound(sm('agentNotFound'));
     return agent;
   };
 

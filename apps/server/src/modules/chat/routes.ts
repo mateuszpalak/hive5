@@ -10,7 +10,7 @@ import {
   threadReplyOptionsSchema,
 } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import { badRequest, forbidden, notFound } from '../../sdk.ts';
+import { badRequest, forbidden, notFound, sm } from '../../sdk.ts';
 import type { ChatActions } from './actions.ts';
 import type { AgentRunner } from './agent-runner.ts';
 import type { ChatChoices } from './choices.ts';
@@ -97,14 +97,14 @@ export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunn
   /** Messages are addressed by id; make sure they belong to the current org and are readable. */
   const loadMessage = async (userId: string, orgId: string, messageId: string) => {
     const message = await chat.getMessage(messageId);
-    if (!message) throw notFound('Message not found');
+    if (!message) throw notFound(sm('messageNotFound'));
     const access = await chat.requireRead(userId, message.channelId);
-    if (access.channel.orgId !== orgId) throw notFound('Message not found');
+    if (access.channel.orgId !== orgId) throw notFound(sm('messageNotFound'));
     return { message, access };
   };
   const loadChannel = async (userId: string, orgId: string, channelId: string) => {
     const access = await chat.requireRead(userId, channelId);
-    if (access.channel.orgId !== orgId) throw notFound('Channel not found');
+    if (access.channel.orgId !== orgId) throw notFound(sm('channelNotFound'));
     return access;
   };
 
@@ -165,7 +165,7 @@ export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunn
     const user = auth.user(req);
     const { id } = idParam.parse(req.params);
     const access = await loadChannel(user.id, org.id, id);
-    if (!access.canManage) throw forbidden('The router log is visible to channel owners and admins');
+    if (!access.canManage) throw forbidden(sm('routerLogVisibleChannelOwnersAdmins'));
     return { decisions: router ? await router.decisions(id) : [] };
   });
 
@@ -248,7 +248,7 @@ export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunn
     const user = auth.user(req);
     const { members } = z.object({ members: z.array(mention).min(1).max(8) }).parse(req.body);
     const others = members.filter((m) => !(m.kind === 'user' && m.id === user.id));
-    if (others.length === 0) throw badRequest('Choose at least one person or agent');
+    if (others.length === 0) throw badRequest(sm('chooseLeastOnePersonAgent'));
     const valid = await chat.validateMembers(org.id, others);
     const { channelId } = await chat.ensureDirectChannel({ orgId: org.id, members: [{ kind: 'user', id: user.id }, ...valid], createdBy: user.id });
     reply.code(201);
@@ -281,7 +281,7 @@ export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunn
     const user = auth.user(req);
     const { id } = idParam.parse(req.params);
     const existing = await chat.conversations.get(id);
-    if (!existing) throw notFound('Conversation not found');
+    if (!existing) throw notFound(sm('conversationNotFound'));
     await loadChannel(user.id, org.id, existing.channelId);
     const patch = z.object({ title: conversationTitle.optional(), archived: z.boolean().optional(), hidden: z.boolean().optional() }).parse(req.body ?? {});
     return { conversation: await chat.conversations.update(user.id, id, stripUndefined(patch)) };
@@ -293,7 +293,7 @@ export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunn
     const user = auth.user(req);
     const { id } = idParam.parse(req.params);
     const existing = await chat.conversations.get(id);
-    if (!existing) throw notFound('Conversation not found');
+    if (!existing) throw notFound(sm('conversationNotFound'));
     await loadChannel(user.id, org.id, existing.channelId);
     return { conversation: await chat.conversations.continueImport(user.id, id) };
   });
@@ -308,7 +308,7 @@ export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunn
     const { conversation, ...q } = listQuery.parse(req.query);
     if (conversation) {
       const c = await chat.conversations.get(conversation);
-      if (!c || c.channelId !== id) throw notFound('Conversation not found');
+      if (!c || c.channelId !== id) throw notFound(sm('conversationNotFound'));
     }
     return (await chat.listMessages(id, { ...q, conversationId: conversation ?? null })) satisfies ChatMessagesPage;
   });
@@ -318,7 +318,7 @@ export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunn
     const user = auth.user(req);
     const { id } = idParam.parse(req.params);
     const access = await loadChannel(user.id, org.id, id);
-    if (!access.canWrite) throw forbidden(access.channel.archivedAt ? 'The channel is archived' : 'You cannot write in this channel');
+    if (!access.canWrite) throw forbidden(access.channel.archivedAt ? sm('channelArchived') : sm('cannotWriteChannel'));
     const body = postMessageBody.parse(req.body);
     const message = await chat.createMessage({
       channelId: id,
@@ -348,7 +348,7 @@ export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunn
     const { id } = idParam.parse(req.params);
     await loadMessage(user.id, org.id, id);
     const thread = await chat.getThread(id);
-    if (!thread) throw notFound('Thread not found');
+    if (!thread) throw notFound(sm('threadNotFound'));
     return { ...thread, subscription: await chat.prefs.getThread(user.id, thread.root.id) };
   });
 
@@ -394,7 +394,7 @@ export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunn
     const user = auth.user(req);
     const { id } = idParam.parse(req.params);
     const { access } = await loadMessage(user.id, org.id, id);
-    if (!access.canWrite) throw forbidden('You cannot stop this reply');
+    if (!access.canWrite) throw forbidden(sm('cannotStopReply'));
     return { cancelled: await runner.cancel(id) };
   });
 

@@ -1,6 +1,6 @@
 import type { Id, Json, JsonObject, MarketplaceService } from '@hive/contracts';
 import type { AppContext, AppPlugin, AppManifest, SettingsField, ToolDefinition, WebhookEvent, WebhookRequest } from '@hive/plugin-sdk';
-import { badRequest, createPluginKv, notFound, type ModuleContext } from '../../sdk.ts';
+import { badRequest, createPluginKv, notFound, type ModuleContext, sm } from '../../sdk.ts';
 import { SecretBox } from './crypto.ts';
 import { clampInterval, DEFAULT_POLL_INTERVAL_SECONDS, pollersOf, toPollerStatus, type PollersRepo, type SeenEvents } from './polling.ts';
 import type { ActionCheckResult, IntegrationDelivery, IntegrationSummary } from './types.ts';
@@ -273,13 +273,13 @@ export class Integrations {
 
   /** Turn integration-wide polling on/off (every poller of the app) and set its interval. */
   async setPolling(orgId: Id, slug: string, input: { enabled: boolean; intervalSeconds?: number | undefined }, userId: Id): Promise<IntegrationSummary> {
-    if (!this.#pollers) throw badRequest('Polling is unavailable');
+    if (!this.#pollers) throw badRequest(sm('pollingUnavailable'));
     const raw = await this.rawSettings(orgId, slug);
     const plugin = await this.#plugin(slug, raw?.version ?? undefined);
-    if (!plugin) throw notFound(`Integration "${slug}" is not available`);
+    if (!plugin) throw notFound(sm('integrationNotAvailable', { slug }));
     const pollers = pollersOf(plugin);
     if (input.enabled && Object.keys(pollers).length === 0) {
-      throw badRequest(`The installed version of the app "${plugin.name}" does not support polling; update it in the Marketplace`);
+      throw badRequest(sm('installedVersionAppDoesNotSupport', { name: plugin.name }));
     }
     const current = await this.#pollers.listForIntegration(orgId, slug);
     for (const [id, def] of Object.entries(pollers)) {
@@ -340,7 +340,7 @@ export class Integrations {
    */
   async save(orgId: Id, slug: string, input: { enabled?: boolean | undefined; settings?: Record<string, unknown> | undefined }, userId: Id): Promise<IntegrationSummary> {
     const plugin = await this.#plugin(slug);
-    if (!plugin) throw notFound(`Integration "${slug}" is not available`);
+    if (!plugin) throw notFound(sm('integrationNotAvailable', { slug }));
     const fields = plugin.settingsFields;
     const fieldKeys = new Set(fields.map((f) => f.key));
     const secretKeys = new Set(fields.filter((f) => f.type === 'secret').map((f) => f.key));
@@ -353,7 +353,7 @@ export class Integrations {
     const extras: Record<string, unknown> = { ...(row?.settings ?? {}) };
     for (const [key, value] of Object.entries(input.settings ?? {})) {
       if (value === undefined) continue;
-      if (secretKeys.has(key) && value !== null && typeof value !== 'string') throw badRequest(`The field "${key}" must be text`);
+      if (secretKeys.has(key) && value !== null && typeof value !== 'string') throw badRequest(sm('fieldMustText', { key }));
       const clean = typeof value === 'string' ? value.trim() : value;
       if (clean === null || clean === '') delete next[key];
       else next[key] = clean;
@@ -363,7 +363,7 @@ export class Integrations {
     }
     const enabled = input.enabled ?? (await this.rawSettings(orgId, slug))?.enabled ?? true;
     const parsed = plugin.settingsSchema.safeParse(await this.#withMapping(orgId, slug, next as JsonObject));
-    if (!parsed.success && enabled) throw badRequest('Invalid integration settings', zodIssues(parsed.error));
+    if (!parsed.success && enabled) throw badRequest(sm('invalidIntegrationSettings'), zodIssues(parsed.error));
 
     const marketplace = this.#marketplace();
     const db = this.#ctx.db;
@@ -373,7 +373,7 @@ export class Integrations {
         try {
           await marketplace.install({ orgId, kind: 'app', slug, actingUserId: userId });
         } catch (err) {
-          throw badRequest(`Could not install the app "${plugin.name}": ${(err as Error).message}`);
+          throw badRequest(sm('couldNotInstallApp', { name: plugin.name, error: (err as Error).message }));
         }
       }
       if (Object.keys(fieldPatch).length) await marketplace.updateSettings({ orgId, kind: 'app', slug, patch: fieldPatch, actingUserId: userId });
@@ -445,7 +445,7 @@ export class Integrations {
   /** Test the connection with the stored settings, or with unsaved `draft` values merged on top. */
   async test(orgId: Id, slug: string, draft?: Record<string, unknown>): Promise<{ ok: boolean; message: string }> {
     const plugin = await this.#plugin(slug);
-    if (!plugin) throw notFound(`Integration "${slug}" is not available`);
+    if (!plugin) throw notFound(sm('integrationNotAvailable', { slug }));
     const merged: Record<string, unknown> = { ...((await this.rawSettings(orgId, slug))?.settings ?? {}) };
     for (const [k, v] of Object.entries(draft ?? {})) if (isSet(v)) merged[k] = typeof v === 'string' ? v.trim() : v;
     const parsed = plugin.settingsSchema.safeParse(await this.#withMapping(orgId, slug, merged as JsonObject));
@@ -518,11 +518,11 @@ export class Integrations {
   async runAction(orgId: Id, action: string, input: JsonObject): Promise<JsonObject> {
     const slug = action.split('.')[0] ?? '';
     const loaded = await this.load(orgId, slug);
-    if (!loaded) throw badRequest(`Integration "${slug}" is not configured`);
+    if (!loaded) throw badRequest(sm('integrationNotConfigured', { slug }));
     const def = loaded.plugin.actions?.[action];
-    if (!def) throw notFound(`Unknown action "${action}"`);
+    if (!def) throw notFound(sm('unknownAction', { action }));
     const parsed = def.inputSchema.safeParse(input);
-    if (!parsed.success) throw badRequest(`Invalid parameters of the action ${action}`, zodIssues(parsed.error));
+    if (!parsed.success) throw badRequest(sm('invalidParametersAction', { action }), zodIssues(parsed.error));
     return def.run(loaded.ctx, parsed.data);
   }
 

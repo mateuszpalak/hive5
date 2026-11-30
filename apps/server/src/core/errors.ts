@@ -1,47 +1,58 @@
 import { ZodError } from 'zod';
-import { apiErrorBody, type ApiErrorBody, type ApiErrorCode } from '@hive/contracts';
+import { apiErrorBody, renderServerMessage, sm, type ApiErrorBody, type ApiErrorCode, type Localizable, type ServerMessage } from '@hive/contracts';
 
-/** Throw from route handlers; converted to `{ error: { code, message, details } }` with the status. */
+/**
+ * Throw from route handlers; converted to `{ error: { code, message, details, key, params } }` with
+ * the status. PLQ-485 (D42): pass a message key (`sm('runNotFound')`) so the web shows the error in
+ * the person's language; `message` is its English text. A plain string (an upstream error, text
+ * the server does not own) is sent as it is.
+ */
 export class HttpError extends Error {
   override name = 'HttpError';
   readonly status: number;
   readonly code: ApiErrorCode;
   readonly details?: unknown;
-  constructor(status: number, code: ApiErrorCode, message: string, details?: unknown) {
-    super(message);
+  /** the message key and params, when the message is one of ours */
+  readonly ref: ServerMessage | null;
+  constructor(status: number, code: ApiErrorCode, message: Localizable, details?: unknown) {
+    super(typeof message === 'string' ? message : renderServerMessage('en', message));
     this.status = status;
     this.code = code;
     this.details = details;
+    this.ref = typeof message === 'string' ? null : message;
   }
 }
 
-export const badRequest = (message = 'Bad request', details?: unknown) => new HttpError(400, 'bad_request', message, details);
-export const unauthorized = (message = 'Login required') => new HttpError(401, 'unauthorized', message);
-export const forbidden = (message = 'Permission denied') => new HttpError(403, 'forbidden', message);
-export const notFound = (message = 'Not found') => new HttpError(404, 'not_found', message);
-export const conflict = (message = 'Konflikt', details?: unknown) => new HttpError(409, 'conflict', message, details);
+export const badRequest = (message: Localizable = sm('badRequest'), details?: unknown) => new HttpError(400, 'bad_request', message, details);
+export const unauthorized = (message: Localizable = sm('loginRequired')) => new HttpError(401, 'unauthorized', message);
+export const forbidden = (message: Localizable = sm('permissionDenied')) => new HttpError(403, 'forbidden', message);
+export const notFound = (message: Localizable = sm('notFound')) => new HttpError(404, 'not_found', message);
+export const conflict = (message: Localizable = sm('conflictGeneric'), details?: unknown) => new HttpError(409, 'conflict', message, details);
 
 export class ServiceUnavailableError extends Error {
   override name = 'ServiceUnavailableError';
   readonly service: string;
   constructor(service: string) {
-    super(`Service "${service}" is not available (the module was not loaded)`);
+    super(renderServerMessage('en', sm('serviceNotAvailable', { service })));
     this.service = service;
   }
 }
 
-/** Codes and Polish messages for client errors raised by Fastify itself (body parsing, rate limit, …), by status. */
-const FRAMEWORK_ERRORS: Readonly<Record<number, { code: ApiErrorCode; message: string }>> = {
-  400: { code: 'validation_failed', message: 'Invalid request data' },
-  401: { code: 'unauthorized', message: 'Login required' },
-  403: { code: 'forbidden', message: 'Permission denied' },
-  404: { code: 'not_found', message: 'Not found' },
-  413: { code: 'payload_too_large', message: 'The request is too large' },
-  415: { code: 'unsupported_media_type', message: 'Unsupported request content type' },
-  429: { code: 'rate_limited', message: 'Too many requests; try again in a moment' },
+/** Codes and messages for client errors raised by Fastify itself (body parsing, rate limit, …), by status. */
+const FRAMEWORK_ERRORS: Readonly<Record<number, { code: ApiErrorCode; message: ServerMessage }>> = {
+  400: { code: 'validation_failed', message: sm('invalidRequestData') },
+  401: { code: 'unauthorized', message: sm('loginRequired') },
+  403: { code: 'forbidden', message: sm('permissionDenied') },
+  404: { code: 'not_found', message: sm('notFound') },
+  413: { code: 'payload_too_large', message: sm('requestTooLarge') },
+  415: { code: 'unsupported_media_type', message: sm('unsupportedContentType') },
+  429: { code: 'rate_limited', message: sm('tooManyRequests') },
 };
 
-const GENERIC_CLIENT_ERROR = { code: 'bad_request', message: 'Bad request' } as const satisfies { code: ApiErrorCode; message: string };
+const GENERIC_CLIENT_ERROR: { code: ApiErrorCode; message: ServerMessage } = { code: 'bad_request', message: sm('badRequest') };
+
+/** The wire body of an error whose message is one of ours (English text plus its key). */
+const keyedBody = (code: ApiErrorCode, message: ServerMessage, details?: unknown): ApiErrorBody => apiErrorBody(code, renderServerMessage('en', message), details, message);
 
 export interface SerializedApiError {
   status: number;
@@ -57,16 +68,16 @@ const clientStatus = (err: Error): number | null => {
 
 /** The one mapping from a thrown value to the wire error (status + `ApiErrorBody`). */
 export function toApiError(err: unknown, opts: { exposeInternal: boolean }): SerializedApiError {
-  if (err instanceof HttpError) return { status: err.status, body: apiErrorBody(err.code, err.message, err.details), unexpected: false };
-  if (err instanceof ZodError) return { status: 400, body: apiErrorBody('validation_failed', 'Invalid data', err.issues), unexpected: false };
-  if (err instanceof ServiceUnavailableError) return { status: 503, body: apiErrorBody('service_unavailable', err.message), unexpected: false };
+  if (err instanceof HttpError) return { status: err.status, body: apiErrorBody(err.code, err.message, err.details, err.ref ?? undefined), unexpected: false };
+  if (err instanceof ZodError) return { status: 400, body: keyedBody('validation_failed', sm('invalidData'), err.issues), unexpected: false };
+  if (err instanceof ServiceUnavailableError) return { status: 503, body: keyedBody('service_unavailable', sm('serviceNotAvailable', { service: err.service })), unexpected: false };
   if (err instanceof Error) {
     const status = clientStatus(err);
     if (status !== null) {
       const known = FRAMEWORK_ERRORS[status] ?? GENERIC_CLIENT_ERROR;
-      return { status, body: apiErrorBody(known.code, known.message), unexpected: false };
+      return { status, body: keyedBody(known.code, known.message), unexpected: false };
     }
   }
-  const message = opts.exposeInternal && err instanceof Error && err.message ? err.message : 'Server error';
-  return { status: 500, body: apiErrorBody('internal', message), unexpected: true };
+  if (opts.exposeInternal && err instanceof Error && err.message) return { status: 500, body: apiErrorBody('internal', err.message), unexpected: true };
+  return { status: 500, body: keyedBody('internal', sm('serverError')), unexpected: true };
 }

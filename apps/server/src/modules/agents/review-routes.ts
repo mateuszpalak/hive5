@@ -12,7 +12,7 @@ import {
 } from '@hive/contracts';
 import type { FastifyRequest } from 'fastify';
 import type { ModuleContext } from '../../sdk.ts';
-import { notFound } from '../../sdk.ts';
+import { notFound, sm } from '../../sdk.ts';
 import { createRunAccess } from './access.ts';
 import * as repo from './repo.ts';
 import { promptOf, type DiffComments } from './diff-comments.ts';
@@ -54,7 +54,7 @@ export function registerReviewRoutes(ctx: ModuleContext, reviews: ResultReviews,
     const { runId } = z.object({ runId: uuid }).parse(req.params);
     const actor = actorOf(req);
     const run = await repo.getRun(db, runId);
-    if (!run || run.orgId !== auth.org(req).id || !(await access.canRead(actor.id, run))) throw notFound('Run not found');
+    if (!run || run.orgId !== auth.org(req).id || !(await access.canRead(actor.id, run))) throw notFound(sm('runNotFound'));
     return { review: await reviews.forRun(runId, actor) };
   });
 
@@ -67,7 +67,7 @@ export function registerReviewRoutes(ctx: ModuleContext, reviews: ResultReviews,
   app.get('/reviews/:id', member, async (req) => {
     const { id } = idParams.parse(req.params);
     const review = await reviews.get(id, actorOf(req), auth.org(req).id);
-    if (!review) throw notFound('Result review not found');
+    if (!review) throw notFound(sm('resultReviewNotFound'));
     return { review };
   });
 

@@ -1,3 +1,4 @@
+import { renderServerMessage, sm, type ServerLocale, type ServerMessage } from '../../sdk.ts';
 /**
  * Pure board logic (no I/O): default columns, column validation, positions.
  */
@@ -16,6 +17,22 @@ export const DEFAULT_COLUMNS: readonly ColumnSpec[] = [
   { key: 'in_review', name: 'In review', color: '#8b5cf6', isDone: false },
   { key: 'done', name: 'Done', color: '#16a34a', isDone: true },
 ];
+
+/** PLQ-485 (D42): the seeded column names in the creating person's language (keys and colors stay). */
+const DEFAULT_COLUMN_NAMES: Readonly<Record<string, ServerMessage>> = {
+  backlog: sm('seed.column.backlog'),
+  todo: sm('seed.column.todo'),
+  in_progress: sm('seed.column.inProgress'),
+  in_review: sm('seed.column.inReview'),
+  done: sm('seed.column.done'),
+};
+
+export function defaultColumns(locale: ServerLocale): ColumnSpec[] {
+  return DEFAULT_COLUMNS.map((c) => {
+    const name = DEFAULT_COLUMN_NAMES[c.key];
+    return { ...c, name: name ? renderServerMessage(locale, name) : c.name };
+  });
+}
 
 export const COLUMN_KEY_RE = /^[a-z0-9][a-z0-9_]{0,39}$/;
 export const MAX_COLUMNS = 20;

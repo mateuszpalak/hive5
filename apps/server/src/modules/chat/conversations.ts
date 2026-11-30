@@ -1,6 +1,6 @@
 import type { ChatConversation, ChatConversationImport, ChatConversationSummary, ClaudeCliTranscript, Id, IsoDate } from '@hive/contracts';
 import type { ModuleContext, Queryable } from '../../sdk.ts';
-import { badRequest, forbidden, notFound } from '../../sdk.ts';
+import { badRequest, forbidden, notFound, sm } from '../../sdk.ts';
 import { MENTION_RE } from './mentions.ts';
 import type { Access, Chat } from './service.ts';
 
@@ -123,7 +123,7 @@ export class ChatConversations {
   /** A DM / group DM the user may read (tabs exist only there). */
   async #requireDirect(userId: Id, channelId: Id): Promise<Access> {
     const a = await this.#chat.requireRead(userId, channelId);
-    if (!isDirectKind(a.channel.kind)) throw badRequest('Conversation tabs are available only in direct messages');
+    if (!isDirectKind(a.channel.kind)) throw badRequest(sm('conversationTabsAvailableOnlyDirectMessages'));
     return a;
   }
 
@@ -155,7 +155,7 @@ export class ChatConversations {
 
   async summary(userId: Id, conversationId: Id): Promise<ChatConversationSummary> {
     const conversation = await this.get(conversationId);
-    if (!conversation) throw notFound('Conversation not found');
+    if (!conversation) throw notFound(sm('conversationNotFound'));
     const { conversations } = await this.list(userId, conversation.channelId);
     return conversations.find((c) => c.id === conversationId)!;
   }
@@ -163,12 +163,12 @@ export class ChatConversations {
   /** "+": a new, empty tab. The title comes from the first message unless one is given. */
   async create(userId: Id, channelId: Id, input: { title?: string } = {}): Promise<ChatConversationSummary> {
     const a = await this.#requireDirect(userId, channelId);
-    if (!a.member || !a.canWrite) throw forbidden(a.channel.archivedAt ? 'The conversation is archived' : 'You are not a participant of this conversation');
+    if (!a.member || !a.canWrite) throw forbidden(a.channel.archivedAt ? sm('conversationArchived') : sm('notParticipantConversation'));
     const title = cleanTitle(input.title ?? '');
     const row = await this.#db.begin(async (tx) => {
       await tx`SELECT pg_advisory_xact_lock(hashtext(${`chat-conversations:${channelId}`}))`;
       const [count] = await tx<{ n: number }[]>`SELECT count(*)::int AS n FROM chat_conversations WHERE channel_id = ${channelId}`;
-      if ((count?.n ?? 0) >= MAX_CONVERSATIONS_PER_CHANNEL) throw badRequest(`This conversation already has ${MAX_CONVERSATIONS_PER_CHANNEL} tabs; archived ones count too`);
+      if ((count?.n ?? 0) >= MAX_CONVERSATIONS_PER_CHANNEL) throw badRequest(sm('conversationAlreadyTabsArchivedOnesCount', { MAX_CONVERSATIONS_PER_CHANNEL }));
       const [created] = await tx.unsafe<ConversationRow[]>(
         `INSERT INTO chat_conversations (org_id, channel_id, title, title_source, created_by) VALUES ($1, $2, $3, $4, $5)
          RETURNING id, channel_id, title, title_source, created_by, created_at, last_message_at, archived_at, import_meta`,
@@ -188,11 +188,11 @@ export class ChatConversations {
    */
   async update(userId: Id, conversationId: Id, patch: { title?: string; archived?: boolean; hidden?: boolean }): Promise<ChatConversationSummary> {
     const conversation = await this.get(conversationId);
-    if (!conversation) throw notFound('Conversation not found');
+    if (!conversation) throw notFound(sm('conversationNotFound'));
     const a = await this.#requireDirect(userId, conversation.channelId);
-    if (!a.member) throw forbidden('You are not a participant of this conversation');
+    if (!a.member) throw forbidden(sm('notParticipantConversation'));
     const shared = patch.title !== undefined || patch.archived !== undefined;
-    if (shared && !a.canWrite) throw forbidden('The conversation is archived');
+    if (shared && !a.canWrite) throw forbidden(sm('conversationArchived'));
     const sets: Record<string, unknown> = {};
     if (patch.title !== undefined) {
       const title = cleanTitle(patch.title);
@@ -237,7 +237,7 @@ export class ChatConversations {
       .optional('agents')
       ?.getAgent(input.agentId)
       .catch(() => null);
-    if (!agent || agent.orgId !== input.orgId) throw notFound('Agent not found');
+    if (!agent || agent.orgId !== input.orgId) throw notFound(sm('agentNotFound'));
     const { channelId } = await this.#chat.ensureDirectChannel({
       orgId: input.orgId,
       members: [
@@ -247,7 +247,7 @@ export class ChatConversations {
       createdBy: input.userId,
     });
     const a = await this.#requireDirect(input.userId, channelId);
-    if (!a.member || !a.canWrite) throw forbidden('You are not a participant of this conversation');
+    if (!a.member || !a.canWrite) throw forbidden(sm('notParticipantConversation'));
     const { session, messages, truncated } = input.transcript;
     const meta: ChatConversationImport = {
       source: 'claude_code',
@@ -268,7 +268,7 @@ export class ChatConversations {
     const row = await this.#db.begin(async (tx) => {
       await tx`SELECT pg_advisory_xact_lock(hashtext(${`chat-conversations:${channelId}`}))`;
       const [count] = await tx<{ n: number }[]>`SELECT count(*)::int AS n FROM chat_conversations WHERE channel_id = ${channelId}`;
-      if ((count?.n ?? 0) >= MAX_CONVERSATIONS_PER_CHANNEL) throw badRequest(`This conversation already has ${MAX_CONVERSATIONS_PER_CHANNEL} tabs; archived ones count too`);
+      if ((count?.n ?? 0) >= MAX_CONVERSATIONS_PER_CHANNEL) throw badRequest(sm('conversationAlreadyTabsArchivedOnesCount', { MAX_CONVERSATIONS_PER_CHANNEL }));
       const [created] = await tx.unsafe<ConversationRow[]>(
         `INSERT INTO chat_conversations (org_id, channel_id, title, title_source, created_by, last_message_at, import_meta) VALUES ($1, $2, $3, 'manual', $4, $5, $6)
          RETURNING id, channel_id, title, title_source, created_by, created_at, last_message_at, archived_at, import_meta`,
@@ -300,11 +300,11 @@ export class ChatConversations {
   /** "Continue in Hive5": the importer lets new messages of an imported tab resume the Claude session. */
   async continueImport(userId: Id, conversationId: Id): Promise<ChatConversationSummary> {
     const conversation = await this.get(conversationId);
-    if (!conversation) throw notFound('Conversation not found');
+    if (!conversation) throw notFound(sm('conversationNotFound'));
     const a = await this.#requireDirect(userId, conversation.channelId);
-    if (!conversation.import) throw badRequest('This conversation was not imported');
-    if (conversation.import.importedBy !== userId || !a.member) throw forbidden('Only the person who imported the conversation can continue it');
-    if (!a.canWrite || conversation.archivedAt) throw forbidden('The conversation is archived');
+    if (!conversation.import) throw badRequest(sm('conversationNotImported'));
+    if (conversation.import.importedBy !== userId || !a.member) throw forbidden(sm('onlyPersonWhoImportedConversationContinue'));
+    if (!a.canWrite || conversation.archivedAt) throw forbidden(sm('conversationArchived'));
     if (!conversation.import.continuedAt) {
       await this.#db`
         UPDATE chat_conversations SET import_meta = jsonb_set(import_meta, '{continuedAt}', to_jsonb(${new Date().toISOString()}::text))

@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 /**
  * Closed list of `error.code` values the server answers with (PLQ-425). Adding a code means adding
- * it here; the web client maps every code to a Polish message (`apps/web/src/lib/api-errors.ts`) and
+ * it here; the web client maps every code to a message (`apps/web/src/lib/api-errors.ts`) and
  * the compiler points at every place that must learn it. Codes are part of the wire contract:
  * never rename one, add a new code instead. A client must treat a code it does not know as a
  * generic error (a newer server may send it).
@@ -95,6 +95,9 @@ export const apiErrorBodySchema = z.object({
     code: z.string().max(100),
     message: z.string(),
     details: z.unknown().optional(),
+    /** PLQ-485: stable message key (`SERVER_MESSAGES_EN`) the client translates; `message` is its English text */
+    key: z.string().max(200).optional(),
+    params: z.record(z.string(), z.union([z.string(), z.number()])).optional(),
   }),
 });
 
@@ -104,12 +107,25 @@ export const apiErrorBodyStrictSchema = z.strictObject({
     code: apiErrorCodeSchema,
     message: z.string().min(1),
     details: z.unknown().optional(),
+    key: z.string().max(200).optional(),
+    params: z.record(z.string(), z.union([z.string(), z.number()])).optional(),
   }),
 });
 
 /** Error body returned by every failing API call. */
 export type ApiErrorBody = z.infer<typeof apiErrorBodyStrictSchema>;
 
-export const apiErrorBody = (code: ApiErrorCode, message: string, details?: unknown): ApiErrorBody => ({
-  error: { code, message, ...(details !== undefined ? { details } : {}) },
+/** PLQ-485: the message key and params of an error, next to its English text */
+export interface ApiErrorMessageRef {
+  key: string;
+  params?: Readonly<Record<string, string | number>>;
+}
+
+export const apiErrorBody = (code: ApiErrorCode, message: string, details?: unknown, ref?: ApiErrorMessageRef): ApiErrorBody => ({
+  error: {
+    code,
+    message,
+    ...(details !== undefined ? { details } : {}),
+    ...(ref ? { key: ref.key, ...(ref.params && Object.keys(ref.params).length ? { params: { ...ref.params } } : {}) } : {}),
+  },
 });

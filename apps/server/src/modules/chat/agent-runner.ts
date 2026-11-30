@@ -12,7 +12,8 @@ import {
   type PayerBlockReason,
 } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import type { Chat, ChatMessage } from './service.ts';
+import { systemI18n, type Chat, type ChatMessage } from './service.ts';
+import { renderServerMessage, sm } from '../../sdk.ts';
 import { renderTranscript } from './transcript.ts';
 import { MENTION_RE, stripMentionMarkup } from './mentions.ts';
 import { isDirectKind } from './conversations.ts';
@@ -578,8 +579,8 @@ export class AgentRunner {
         channelId: channel.id,
         threadId: trigger.threadId,
         author: { kind: 'system' },
-        body: 'The agents module is unavailable; the agent cannot reply now.',
-        metadata: { kind: 'agent_unavailable', agentId },
+        body: renderServerMessage('en', sm('notice.agentUnavailable')),
+        metadata: { kind: 'agent_unavailable', agentId, i18n: systemI18n(sm('notice.agentUnavailable')) },
         conversationId: trigger.conversationId ?? null,
       });
       return null;

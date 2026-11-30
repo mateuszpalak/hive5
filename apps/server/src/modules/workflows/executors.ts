@@ -1,7 +1,8 @@
 import type { Actor, AgentRunEvent, CreateTaskInput, Id, JsonObject, KnowledgeDocType, MarketplaceService, RunProvenance, Task, TasksService, WorkflowNode } from '@hive/contracts';
 import { describeProvenance, payerBlockReason, provenanceHasOwnerAuthority } from '@hive/contracts';
 import type { AppContext, AppPlugin } from '@hive/plugin-sdk';
-import type { ModuleContext } from '../../sdk.ts';
+import type { ModuleContext, ServerMessage } from '../../sdk.ts';
+import { renderServerMessage, sm } from '../../sdk.ts';
 import { evaluate, toStr, truthy } from './expression.ts';
 import { classifyEdge, type GraphIndex } from './graph.ts';
 import { renderDeep } from './template.ts';
@@ -743,38 +744,44 @@ export const approvalExecutor: Executor = async (ec) => {
     { runId: ec.run.id, nodeId: ec.node.id, approverIds: notifyIds, title, criteria },
     { audience: [{ users: notifyIds }, { topic: `workflow.run:${ec.run.id}` }] },
   );
-  await ec.ctx.bus.emit(
-    'notification',
-    {
-      notification: {
-        id: crypto.randomUUID(),
-        kind: 'approval',
-        title: `To approve: ${title}`,
-        body: `${ec.workflowName}${criteria ? `: ${criteria.slice(0, 140)}` : ''}`,
-        link,
-        createdAt: new Date().toISOString(),
+  // PLQ-485 (D42): each approver gets the notification and the DM in their own language
+  for (const userId of notifyIds) {
+    const locale = await ec.ctx.identity.localeOf(userId);
+    await ec.ctx.bus.emit(
+      'notification',
+      {
+        notification: {
+          id: crypto.randomUUID(),
+          kind: 'approval',
+          title: renderServerMessage(locale, sm('notify.workflowApprove', { title })),
+          body: `${ec.workflowName}${criteria ? `: ${criteria.slice(0, 140)}` : ''}`,
+          link,
+          createdAt: new Date().toISOString(),
+        },
       },
-    },
-    { audience: { users: notifyIds } },
-  );
+      { audience: { users: [userId] } },
+    );
+  }
 
   // chat DM to every approver (best effort)
   const chat = ec.ctx.services.optional('chat');
   if (chat) {
     const url = `${ec.ctx.config.baseUrl.replace(/\/$/, '')}${link}`;
-    const body = [
-      `**Approval request:** ${title}`,
-      `Workflow: ${ec.workflowName}`,
-      criteria ? `\n**Acceptance criteria:**\n${criteria}` : '',
-      required.length ? `\n**Required artifacts:** ${required.join(', ')}` : '',
-      `\n[Open the run](${url})`,
-    ]
-      .filter(Boolean)
-      .join('\n');
     for (const userId of notifyIds) {
       const peer = dmPeer(ec, userId);
       if (!peer) continue;
       try {
+        const locale = await ec.ctx.identity.localeOf(userId);
+        const text = (m: ServerMessage) => renderServerMessage(locale, m);
+        const body = [
+          text(sm('notice.workflowApprovalRequest', { title })),
+          text(sm('notice.workflowApprovalWorkflow', { name: ec.workflowName })),
+          criteria ? `\n${text(sm('notice.workflowApprovalCriteria'))}\n${criteria}` : '',
+          required.length ? `\n${text(sm('notice.workflowApprovalArtifacts', { artifacts: required.join(', ') }))}` : '',
+          `\n${text(sm('notice.workflowApprovalOpen', { url }))}`,
+        ]
+          .filter(Boolean)
+          .join('\n');
         const { channelId } = await chat.ensureDirectChannel({ orgId: ec.run.orgId, members: [{ kind: 'user', id: userId }, peer] });
         await chat.postMessage({
           channelId,
@@ -826,13 +833,15 @@ export const humanTaskExecutor: Executor = async (ec): Promise<StepOutcome> => {
   await ec.setMeta({ taskId: task.id });
   ec.log(`Created the task #${task.number}: ${task.title}`);
   if (assignee?.kind === 'user') {
+    // PLQ-485 (D42): in the assignee's language
+    const locale = await ec.ctx.identity.localeOf(assignee.id);
     await ec.ctx.bus.emit(
       'notification',
       {
         notification: {
           id: crypto.randomUUID(),
           kind: 'task',
-          title: `New task: ${title}`,
+          title: renderServerMessage(locale, sm('notify.workflowNewTask', { title })),
           body: ec.workflowName,
           link: `/workflows/runs/${ec.run.id}`,
           createdAt: new Date().toISOString(),
