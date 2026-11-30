@@ -164,6 +164,13 @@ See the [guide](docs/GUIDE.md#quick-start-dev) and [`AGENTS.md`](AGENTS.md) for 
 Contributions are welcome: read [`CONTRIBUTING.md`](CONTRIBUTING.md) first. Please report
 vulnerabilities privately as described in [`SECURITY.md`](SECURITY.md), not in public issues.
 
+## Acknowledgements
+
+Hive5 builds on ideas from [an Apache-2.0 project](https://github.com/an Apache-2.0 project) (Apache-2.0) and
+[herdr](https://github.com/herdrdev) (Apache-2.0); the herdr-core wire-format client in
+`crates/hive5-core` follows herdr-core's code. Details and licences:
+[`NOTICE`](NOTICE).
+
 ## License
 
 [Apache License 2.0](LICENSE).

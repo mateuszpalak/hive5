@@ -59,7 +59,7 @@ passed to `psql` through stdin. Fresh installations: put any long random value i
 `POSTGRES_PASSWORD=` before the first `docker compose up` (or run the script after starting
 `hive-postgres` with a temporary value).
 
-## Deploy (minipc)
+## Deploy (production host)
 
 ```bash
 chmod 600 .env

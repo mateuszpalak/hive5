@@ -44,7 +44,7 @@ describe('herdr live view helpers (PLQ-470)', () => {
   it('keeps the attach command for answering outside Hive5', () => {
     expect(attachCommand(pane({ herdrSession: 'default', paneId: 'w1:p1' }))).toBe('herdr agent attach w1:p1');
     expect(attachCommand(pane({ herdrSession: 'praca', paneId: 'w2:p3' }))).toBe('herdr --session praca agent attach w2:p3');
-    expect(attachCommand(pane({ herdrSession: 'hc', paneId: 'minipc/t10' }))).toBe('hc attach minipc/t10');
+    expect(attachCommand(pane({ herdrSession: 'hc', paneId: 'laptop/t10' }))).toBe('hc attach laptop/t10');
     expect(attachCommand(pane({ herdrSession: 'hc-work', paneId: 't3' }))).toBe('HC_SESSION=work hc attach t3');
   });
 

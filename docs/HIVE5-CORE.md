@@ -10,10 +10,12 @@ clients over **JSON-RPC 2.0 on a per-user unix socket**. The same binary is
 - the **server runtime** (a second process inside the `hive-server` container, started by
   `docker/hive-entrypoint.sh`, so runs survive hive-server restarts — §11.1).
 
-It borrows ideas — not code — from `~/refs/herdr-core` (Apache-2.0): persistent terminals, an
-NDJSON JSON-RPC socket, an OpenRPC schema, seq-numbered events, status model. hive5-core does not
+It borrows ideas from herdr-core (Apache-2.0): persistent terminals, an
+NDJSON JSON-RPC socket, an OpenRPC schema, seq-numbered events, status model. The only code that
+follows herdr-core is the client for its framed wire format in `herdr_live.rs` (attributed in
+`NOTICE`). hive5-core does not
 depend on herdr; the **optional, opt-in herdr integration** (§17) shows Hive5 sessions in the
-user's herdr and herdr's agent sessions in Hive5. `~/refs/a noncommercial project` is PolyForm Noncommercial: ideas only.
+user's herdr and herdr's agent sessions in Hive5. a noncommercial project is PolyForm Noncommercial: ideas only.
 
 This document is normative. The TypeScript mirror of the protocol is
 `packages/hive5-core-client/src/protocol.ts`; the machine-readable schema is
@@ -33,7 +35,7 @@ events · §5 methods · §6 agent sessions · §7 terminal sessions · §8 pers
 ## 1. Components
 
 ```
-                     ┌──────────────────────── minipc (docker compose "hive") ───────────────────────┐
+                     ┌──────────────────────── server (docker compose "hive") ───────────────────────┐
  browser / desktop ──┤ hive-server (Node)                       hive5-core (Rust, own container)        │
    (web UI)          │  agents module ── CoreRunner ──unix sock──▶ daemon ── claude (stream-json) ×N  │
                      │  runners module ── /ws/runner ◀─┐         │   └─ hive5-core mcp-permission      │
@@ -885,7 +887,7 @@ URL (`http://hive-server:3560/mcp/run`).
   `swatinem/rust-cache` workspaces with `crates/hive5-core -> target`; pass
   `--config src-tauri/tauri.sidecar.conf.json` in `args`. A separate job (or the same matrix)
   uploads `hive5-core-<triple>` archives to the release for headless installs. **Do not build
-  Linux desktop bundles on minipc** — CI only.
+  Linux desktop bundles on the production server**: CI only.
 - Runtime (Rust side of the desktop, `src-tauri/src/core.rs`): on start resolve the sidecar path
   next to the main executable; if the socket answers `server.hello` with a version ≥ the bundled
   one, reuse it, else spawn `hive5-core daemon --runner` detached (it keeps running after the app

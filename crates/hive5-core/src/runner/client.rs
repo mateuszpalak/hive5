@@ -1385,18 +1385,18 @@ mod tests {
 
     #[test]
     fn attachment_urls_stay_on_the_server() {
-        let server = "https://host.example.ts.net:10000";
+        let server = "https://hive.example.com:10000";
         let (u, token) = attachment_url(server, "/api/chat/attachments/a1/x.pdf?exp=1&sig=abc").unwrap();
-        assert_eq!(u.as_str(), "https://host.example.ts.net:10000/api/chat/attachments/a1/x.pdf?exp=1&sig=abc");
+        assert_eq!(u.as_str(), "https://hive.example.com:10000/api/chat/attachments/a1/x.pdf?exp=1&sig=abc");
         assert!(!token, "signed links never carry the device token");
         let (_, token) = attachment_url(server, "/api/files/x").unwrap();
         assert!(token);
-        assert!(attachment_url(server, "https://host.example.ts.net:10000/api/chat/attachments/a/b?sig=1").is_ok());
+        assert!(attachment_url(server, "https://hive.example.com:10000/api/chat/attachments/a/b?sig=1").is_ok());
         for bad in [
-            "https://host.example.ts.net:10000.evil.example/x",
+            "https://hive.example.com:10000.evil.example/x",
             "https://evil.example/api/chat/attachments/a?sig=1",
-            "http://host.example.ts.net:10000/x",
-            "https://host.example.ts.net:10001/x",
+            "http://hive.example.com:10000/x",
+            "https://hive.example.com:10001/x",
             "//evil.example/x",
             "file:///etc/passwd",
         ] {

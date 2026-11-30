@@ -5,7 +5,7 @@ through `apps/web/src/platform` (see docs/ARCHITECTURE.md).
 
 | Feature | Implementation |
 |---|---|
-| Server URL | asked on first run (default `https://host.example.ts.net:10000`), checked from Rust (`probe_server`), stored with `tauri-plugin-store` (`hive.json`); the app reloads after a change |
+| Server URL | asked on first run (pre-filled from `VITE_HIVE_DEFAULT_SERVER_URL` at build time, e.g. `https://<host>.<tailnet>.ts.net:10000`; empty when not set), checked from Rust (`probe_server`), stored with `tauri-plugin-store` (`hive.json`); the app reloads after a change |
 | Webview security | `src-tauri/src/webview_guard.rs`: the main window is built in Rust (`create: false` in the config). CSP = fail-closed base from `tauri.conf.json` + the configured server's exact origin (http(s) and ws(s)) added to `connect-src` / `img-src` / `media-src` on every HTML load. Navigation outside the app is cancelled; allowed URLs (`https:`, `mailto:`, `http:` only for loopback or the configured server) go to the system browser; no new windows. The webview has no opener permissions: links leave through the `open_external` command |
 | Google login | system browser (`open_external`) → server → loopback `http://127.0.0.1:<port>/auth/callback` (Rust `start_auth_listener`) or deep link `hive5://auth` → `POST /auth/exchange` with PKCE verifier |
 | Session token | OS keychain via `keyring` (`secure_get/secure_set/secure_delete`), fallback: plugin-store |
@@ -49,7 +49,7 @@ through `apps/web/src/platform` (see docs/ARCHITECTURE.md).
 ## Requirements
 
 * Rust stable (mise), Node 26.
-* **Linux system libraries** (not installed on minipc yet — needs sudo):
+* **Linux system libraries** (needs sudo to install):
 
   ```bash
   sudo apt install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev \
@@ -62,13 +62,13 @@ through `apps/web/src/platform` (see docs/ARCHITECTURE.md).
 ## Run
 
 ```bash
-npm run dev:server        # API on :3560 (or point the app at the minipc server)
+npm run dev:server        # API on :3560 (or point the app at a running Hive5 server)
 npm run desktop:dev       # starts Vite (:5173) and the Tauri window
 npm run desktop:build     # .deb/.AppImage/.rpm on Linux, .dmg/.app on macOS, .msi/.exe on Windows (with the hive5-core sidecar)
 ```
 
 In `desktop:dev` the first-run screen asks for the server: use `http://127.0.0.1:3560` for a local
-server (CORS allows the Vite dev origin in non-production servers) or the minipc URL (needs
+server (CORS allows the Vite dev origin in non-production servers) or a production server URL (needs
 `HIVE_CORS_ORIGINS`, see below).
 macOS builds must be made on a Mac (`npm ci && npm run desktop:build`).
 
