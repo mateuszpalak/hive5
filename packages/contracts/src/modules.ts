@@ -161,6 +161,12 @@ export interface TaskBoard {
    * a person chooses from.
    */
   defaultRepoIds: Id[];
+  /**
+   * PLQ-456 (D36): the Linear team (key such as `ENG`, or the team id) whose issues land on this
+   * board; status changes are pushed to that team's workflow states. Unique inside a project; one
+   * Linear team may link boards of several projects. Absent on servers before PLQ-456.
+   */
+  linearTeam?: string | null;
   createdAt: IsoDate;
   updatedAt: IsoDate;
 }

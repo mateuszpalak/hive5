@@ -85,7 +85,7 @@ export function rowToColumn(r: ColumnRow): TaskColumn {
 }
 
 /** Columns selected for a board. */
-export const BOARD_COLS = 'id, org_id, project_id, name, slug, description, team, position, is_default, default_repo_ids, created_at, updated_at';
+export const BOARD_COLS = 'id, org_id, project_id, name, slug, description, team, position, is_default, default_repo_ids, linear_team, created_at, updated_at';
 
 /** Columns selected for a kanban column. */
 export const COLUMN_COLS = 'id, project_id, board_id, key, name, color, position, is_done';
@@ -101,6 +101,7 @@ export interface BoardRow {
   position: number;
   isDefault: boolean;
   defaultRepoIds: Id[] | null;
+  linearTeam: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -117,6 +118,7 @@ export function rowToBoard(r: BoardRow): TaskBoard {
     position: r.position,
     isDefault: r.isDefault,
     defaultRepoIds: r.defaultRepoIds ?? [],
+    linearTeam: r.linearTeam ?? null,
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,
   };

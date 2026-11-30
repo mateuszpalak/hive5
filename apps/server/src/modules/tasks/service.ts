@@ -64,7 +64,12 @@ export interface BoardInput {
   team?: string | null;
   /** PLQ-453 (D36): repositories of the project this board's work usually goes to */
   defaultRepoIds?: Id[];
+  /** PLQ-456 (D36): Linear team key (ENG) or id whose issues land on this board; null unlinks */
+  linearTeam?: string | null;
 }
+
+/** PLQ-456: a Linear team key or id as stored on a board */
+export const LINEAR_TEAM_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
 /** PLQ-453: at most this many default repositories per board */
 export const MAX_BOARD_REPOS = 20;
@@ -690,8 +695,8 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
     return boards;
   }
 
-  function cleanBoardInput(input: BoardInput): { name?: string; slug?: string; description?: string; team?: string | null } {
-    const out: { name?: string; slug?: string; description?: string; team?: string | null } = {};
+  function cleanBoardInput(input: BoardInput): { name?: string; slug?: string; description?: string; team?: string | null; linear_team?: string | null } {
+    const out: { name?: string; slug?: string; description?: string; team?: string | null; linear_team?: string | null } = {};
     if (input.name !== undefined) {
       const name = input.name.trim().slice(0, 80);
       if (!name) throw badRequest('Nazwa tablicy nie może być pusta');
@@ -704,12 +709,19 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
     }
     if (input.description !== undefined) out.description = input.description.trim().slice(0, 2000);
     if (input.team !== undefined) out.team = input.team?.trim().slice(0, 80) || null;
+    if (input.linearTeam !== undefined) {
+      const team = input.linearTeam?.trim() || null;
+      if (team && !LINEAR_TEAM_RE.test(team)) throw badRequest('Niepoprawny zespół Linear (klucz, np. ENG, albo ID zespołu)');
+      out.linear_team = team;
+    }
     return out;
   }
 
   /** a unique violation on (project_id, slug) becomes a readable 409 */
   function slugConflict(err: unknown): never {
-    if ((err as { code?: string }).code === '23505') throw new HttpError(409, 'conflict', 'Tablica o tym identyfikatorze już istnieje w projekcie');
+    const e = err as { code?: string; constraint_name?: string };
+    if (e.code === '23505' && e.constraint_name === 'task_boards_linear_team') throw new HttpError(409, 'conflict', 'Ten zespół Linear jest już przypisany do innej tablicy w projekcie');
+    if (e.code === '23505') throw new HttpError(409, 'conflict', 'Tablica o tym identyfikatorze już istnieje w projekcie');
     throw err;
   }
 
@@ -731,9 +743,9 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
           );
         const position = Math.max(-1, ...boards.map((b) => b.position)) + 1;
         const rows = await tx.unsafe<BoardRow[]>(
-          `INSERT INTO task_boards (org_id, project_id, name, slug, description, team, position, is_default, default_repo_ids)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, false, $8::uuid[]) RETURNING ${BOARD_COLS}`,
-          [project.orgId, project.id, clean.name!, slug, clean.description ?? '', clean.team ?? null, position, defaultRepoIds] as never[],
+          `INSERT INTO task_boards (org_id, project_id, name, slug, description, team, position, is_default, default_repo_ids, linear_team)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, false, $8::uuid[], $9) RETURNING ${BOARD_COLS}`,
+          [project.orgId, project.id, clean.name!, slug, clean.description ?? '', clean.team ?? null, position, defaultRepoIds, clean.linear_team ?? null] as never[],
         );
         const created = rowToBoard(rows[0]!);
         let specs: { key: string; name: string; color: string | null; isDone: boolean }[] = [...DEFAULT_COLUMNS];
