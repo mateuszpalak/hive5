@@ -215,3 +215,64 @@ describe('„Reguły zgód” lists', () => {
     expect(container.textContent).toBe('');
   });
 });
+
+describe('file rules per repository (PLQ-458)', () => {
+  const editApproval: AgentApproval = { ...base, title: 'Edycja pliku src/a.ts', tool: 'Edit', input: { file_path: '/w/src/a.ts' } };
+  const fileOptions = (repo: { id: string; name: string; slug: string } | null): PermissionRuleOptions => ({
+    eligible: true,
+    proposals: [{ key: 'edit_path:src/a.ts', kind: 'edit_path', pattern: 'src/a.ts', label: 'src/a.ts', allows: 'Agent będzie mógł bez pytania edytować plik src/a.ts.' }],
+    scopes: ['agent', 'project'],
+    canApplyToEveryone: false,
+    repo,
+  });
+
+  it('says on the card that a file rule works only in the run repository', async () => {
+    options = fileOptions({ id: 'r-web', name: 'web', slug: 'web' });
+    wrap(<ApprovalCard approval={editApproval} onDecided={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: /Zawsze pozwalaj na/ }));
+    expect(await screen.findByText(/działa tylko w repozytorium web/)).toBeTruthy();
+  });
+
+  it('says so for a run without a repository, and nothing for command rules or old servers', async () => {
+    options = fileOptions(null);
+    const { unmount } = wrap(<ApprovalCard approval={editApproval} onDecided={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: /Zawsze pozwalaj na/ }));
+    expect(await screen.findByText(/pracuje bez repozytorium/)).toBeTruthy();
+    unmount();
+    options = eligible;
+    wrap(<ApprovalCard approval={base} onDecided={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: /Zawsze pozwalaj na/ }));
+    await screen.findByRole('radio', { name: /npm test -- --watch=false/ });
+    expect(screen.queryByText(/repozytorium/)).toBeNull();
+  });
+
+  it('shows the repository of file rules in Settings and filters by it', async () => {
+    rules = [
+      rule(),
+      rule({ id: 'f-web', kind: 'edit_path', pattern: 'src/**', label: 'src/**', repoId: 'r-web', repoName: 'web', repoSlug: 'web' }),
+      rule({ id: 'f-pay', kind: 'write_path', pattern: 'lib/**', label: 'lib/**', repoId: 'r-pay', repoName: 'payments', repoSlug: 'payments' }),
+      rule({ id: 'f-none', kind: 'edit_path', pattern: 'notes/**', label: 'notes/**', repoId: null }),
+    ];
+    wrap(<PermissionRulesPanel />);
+    expect(await screen.findByText('repozytorium: web')).toBeTruthy();
+    expect(screen.getByText('repozytorium: payments')).toBeTruthy();
+    expect(screen.getByText('bez repozytorium')).toBeTruthy();
+    const filter = screen.getByRole('combobox', { name: /Filtruj reguły na pliki/ });
+    expect([...(filter as HTMLSelectElement).options].map((o) => o.textContent)).toEqual(['Wszystkie reguły', 'Sklep / payments', 'Sklep / web', 'Pliki bez repozytorium']);
+    fireEvent.change(filter, { target: { value: 'repo:r-pay' } });
+    expect(screen.getByText('lib/**')).toBeTruthy();
+    expect(screen.queryByText('src/**')).toBeNull();
+    expect(screen.queryByText('npm test …')).toBeNull();
+    fireEvent.change(filter, { target: { value: 'none' } });
+    expect(screen.getByText('notes/**')).toBeTruthy();
+    expect(screen.queryByText('lib/**')).toBeNull();
+  });
+
+  it('has no filter while no rule names a repository (older servers)', async () => {
+    rules = [rule({ id: 'f-old', kind: 'edit_path', pattern: 'src/**', label: 'src/**' })];
+    wrap(<PermissionRulesPanel />);
+    expect(await screen.findByText('src/**')).toBeTruthy();
+    expect(screen.queryByRole('combobox')).toBeNull();
+    expect(screen.queryByText(/repozytorium/)).toBeNull();
+  });
+});

@@ -50,6 +50,7 @@ export const CAPABILITY_LABEL: Record<ServerCapability, string> = {
   'device-repo-paths': 'ścieżki lokalne osobno dla każdego repozytorium na urządzeniu',
   'linear-boards': 'zespół Linear przypisany do tablicy',
   'repo-webhooks': 'webhooki i checki CI osobno dla każdego repozytorium',
+  'permission-rules-repo': 'reguły zgód na pliki osobno dla każdego repozytorium',
 };
 
 let current: ServerContract | null = null;

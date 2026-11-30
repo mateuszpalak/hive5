@@ -23,6 +23,19 @@ export type PermissionRuleScope = 'agent' | 'project';
 export interface PermissionRuleSpec {
   kind: PermissionRuleKind;
   pattern: string;
+  /**
+   * PLQ-458 (D36): the project repository a file rule (`edit_path` / `write_path`) belongs to; null
+   * = runs without a repository (the agent's own directory). Absent: not known (older servers),
+   * the rule is then matched without a repository check. Other kinds never carry one.
+   */
+  repoId?: Id | null;
+}
+
+/** PLQ-458 (D36): rule kinds that are bound to one repository (paths are relative to its worktree) */
+export const REPO_SCOPED_RULE_KINDS = ['edit_path', 'write_path'] as const satisfies readonly PermissionRuleKind[];
+
+export function isRepoScopedRuleKind(kind: PermissionRuleKind): kind is (typeof REPO_SCOPED_RULE_KINDS)[number] {
+  return kind === 'edit_path' || kind === 'write_path';
 }
 
 export interface AgentPermissionRule extends PermissionRuleSpec {
@@ -38,6 +51,8 @@ export interface AgentPermissionRule extends PermissionRuleSpec {
   createdBy: Id | null;
   createdAt: IsoDate;
   sourceApprovalId: Id | null;
+  /** PLQ-458: file rules only, see `PermissionRuleSpec.repoId` (null on other kinds) */
+  repoId?: Id | null;
   useCount: number;
   lastUsedAt: IsoDate | null;
   /** filled by the API for lists */
@@ -46,6 +61,9 @@ export interface AgentPermissionRule extends PermissionRuleSpec {
   projectName?: string | null;
   createdByName?: string | null;
   appliesToName?: string | null;
+  /** PLQ-458: the repository of a file rule (name and slug), filled by the API for lists */
+  repoName?: string | null;
+  repoSlug?: string | null;
 }
 
 export interface PermissionRuleProposal extends PermissionRuleSpec {
@@ -67,6 +85,11 @@ export type PermissionRuleOptions =
       scopes: PermissionRuleScope[];
       /** an admin may make the rule apply to everyone's runs */
       canApplyToEveryone: boolean;
+      /**
+       * PLQ-458 (D36): the repository the run works in; a file rule made here applies only there.
+       * null: the run works without a repository. Absent on servers before PLQ-458.
+       */
+      repo?: { id: Id; name: string; slug: string } | null;
     }
   | { eligible: false; reason: string };
 
@@ -82,6 +105,14 @@ export interface PermissionToolCall {
 /** Where the call runs: the workspace root of the run (absolute), when known. */
 export interface PermissionEnv {
   cwd: string | null;
+  /**
+   * PLQ-458 (D36): the project repository the workspace is a checkout of (null = no repository).
+   * Absent: not known; file rules are then matched on the path only (callers that load rules per
+   * repository, like the server, pass it so a rule of another repository never matches).
+   */
+  repoId?: Id | null;
+  /** PLQ-458: the repository's name, used in the proposals' text */
+  repoName?: string | null;
 }
 
 export const MAX_RULE_PATTERN = 2000;
@@ -586,6 +617,8 @@ export function matchesPermissionRule(rule: PermissionRuleSpec, call: Permission
     case 'edit_path':
     case 'write_path': {
       if (!PATH_RULE_TOOLS[rule.kind].includes(call.tool) || !PATH_PATTERN.test(rule.pattern)) return false;
+      // PLQ-458 (D36): a file rule applies only in the worktree of its own repository
+      if ((rule.repoId !== undefined || env.repoId !== undefined) && (rule.repoId ?? null) !== (env.repoId ?? null)) return false;
       const rel = workspaceRelativePath(callPath(call), env);
       return rel !== null && pathMatches(rule.pattern, rel);
     }
@@ -675,9 +708,13 @@ export function proposePermissionRules(
     const kind = writeKind(tool)!;
     const rel = workspaceRelativePath(callPath(call), env)!;
     if (rel.length > MAX_RULE_PATTERN || !PATH_PATTERN.test(rel)) return { ok: false, reason: 'Tej ścieżki nie da się zapisać jako reguły.' };
-    out.push(proposal(kind, rel, rel, `Agent będzie mógł bez pytania ${PATH_VERB[kind]} plik ${rel} w katalogu roboczym.`));
+    // PLQ-458 (D36): a file rule is bound to the run's repository
+    const where = env.repoName ? `w repozytorium ${env.repoName}` : 'w katalogu roboczym';
+    const only = env.repoName ? ` Tylko w repozytorium ${env.repoName}.` : '';
+    out.push(proposal(kind, rel, rel, `Agent będzie mógł bez pytania ${PATH_VERB[kind]} plik ${rel} ${where}.`));
     const dir = rel.split('/').slice(0, -1).join('/');
-    if (dir) out.push(proposal(kind, `${dir}/**`, `${dir}/**`, `Agent będzie mógł bez pytania ${PATH_VERB[kind]} każdy plik w katalogu ${dir}/ (także w podkatalogach), poza plikami z sekretami.`));
+    if (dir)
+      out.push(proposal(kind, `${dir}/**`, `${dir}/**`, `Agent będzie mógł bez pytania ${PATH_VERB[kind]} każdy plik w katalogu ${dir}/ (także w podkatalogach), poza plikami z sekretami.${only}`));
   } else if (tool === 'WebFetch') {
     const host = webHost(str(input['url']))!;
     out.push(proposal('web_domain', host, host, `Agent pobierze bez pytania strony z ${host} (tylko ta domena).`));

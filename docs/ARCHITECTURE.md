@@ -452,6 +452,16 @@ without `index.ts` is ignored. A throwing `register` aborts server start (fail f
   (`parseCiCheckRef` in `packages/contracts/src/gates.ts`): it applies only when the gate checks
   that repository (the CI target's, else the task's); unknown repository = it applies. Saving org
   or project rules refuses an unknown repository (400). Capability: `repo-webhooks`.
+- **File permission rules per repository (PLQ-458, D36):** the only per-repository scope of v1.
+  A run records the repository it works in (`agent_runs.repo_id`, plain uuid, set when the
+  workspace or the device route is chosen; NULL = no repository). A file „Zawsze pozwalaj” rule
+  (`edit_path` / `write_path`) stores that repository (`agent_permission_rules.repo_id`, FK to
+  `project_repos`, deleted with the repository; agents migration
+  `237_agents_permission_rules_repo.sql`) and matches only runs with the same `repo_id` (NULL
+  matches only runs without a repository). Command, MCP and domain rules, autonomy levels (D32) and
+  stop rules (D33) stay per project. `GET /api/agents/permission-rules` takes `repoId` and returns
+  `repoId` / `repoName` / `repoSlug`; rule options return the run's `repo`. Settings › Reguły zgód
+  shows the repository of each file rule and filters by it. Capability: `permission-rules-repo`.
 
 ### Migrations
 
