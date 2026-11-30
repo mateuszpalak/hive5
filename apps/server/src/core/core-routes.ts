@@ -180,6 +180,8 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: CoreRoutesD
     }
     const removed = await identity.removeMember(org.id, userId, actor.id);
     if (!removed) throw notFound('The user is not a member of the organization');
+    // open WebSocket connections of that person stop receiving this org's events right away
+    await hub.refreshUser(userId);
     await writeAudit(db, { orgId: org.id, actor: { kind: 'user', id: actor.id }, action: 'org.member.removed', target: userId, data: { role: current }, ip: req.ip });
     await bus.emit('org.member.removed', { orgId: org.id, userId }, { audience: [{ org: org.id }, { users: [userId] }] });
     if (removed.remainingOrgs === 0) await sessions.revokeAllForUser(userId);

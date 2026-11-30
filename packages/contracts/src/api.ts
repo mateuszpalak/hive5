@@ -194,7 +194,7 @@ export type InviteRole = (typeof INVITE_ROLES)[number];
 
 /** POST /api/orgs/:orgId/invites */
 export const createOrgInviteBodySchema = z.object({
-  email: z.string().trim().toLowerCase().max(254).email('Podaj poprawny adres e-mail'),
+  email: z.string().trim().toLowerCase().max(254).email('Enter a valid e-mail address'),
   role: z.enum(INVITE_ROLES).default('member'),
 });
 export type CreateOrgInviteBody = z.input<typeof createOrgInviteBodySchema>;

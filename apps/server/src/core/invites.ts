@@ -81,14 +81,19 @@ export class OrgInvites {
 
   /**
    * true when `email` may sign in without an allowlist entry: it has an invite that can still be
-   * accepted, or it already belongs to an org (it joined through an invite earlier)
+   * accepted, or it still belongs to an org it joined through an accepted invite. A membership
+   * that came only from the allowlist does not count, so removing an address from the allowlist
+   * keeps locking that person out.
    */
   async admitsWithoutAllowlist(email: string): Promise<boolean> {
     const e = email.trim().toLowerCase();
     const [row] = await this.#db`
       SELECT 1 FROM org_invites WHERE email = ${e} AND status = 'pending' AND expires_at > now()
       UNION ALL
-      SELECT 1 FROM org_members m JOIN users u ON u.id = m.user_id WHERE lower(u.email) = ${e} AND u.disabled_at IS NULL
+      SELECT 1 FROM org_invites i
+        JOIN users u ON u.id = i.accepted_by
+        JOIN org_members m ON m.org_id = i.org_id AND m.user_id = u.id
+      WHERE i.status = 'accepted' AND lower(u.email) = ${e} AND u.disabled_at IS NULL
       LIMIT 1`;
     return Boolean(row);
   }
