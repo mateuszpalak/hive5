@@ -16,7 +16,7 @@ import { openNewAgent } from './team-templates';
 import { AgentSetupDmSlot } from './AgentSetupSlot';
 import { AgentProfileSlot } from './AgentProfileSlot';
 import { PermissionRulesPanel } from './permission-rules';
-import { ChannelPlanFirstToggle, ChatPlanCards, PlanNoticeActions, PlanRealtime } from './plan-first';
+import { ChannelPlanFirstToggle, ChatPlanCards, PlanDecisionSlot, PlanNoticeActions, PlanRealtime } from './plan-first';
 import { ChannelAutonomyOptions, ChannelAutonomySlot, ProjectAutonomySlot } from './autonomy';
 import { StopRulesPanel } from './stop-rules';
 import './types';
@@ -83,7 +83,11 @@ export default defineWebModule({
     'channel.options': [{ id: 'agents.autonomy', order: 10, component: ChannelAutonomyOptions }],
     'project.settings': [{ id: 'agents.autonomy', order: 10, component: ProjectAutonomySlot }],
     // F8: the diff of an agent's instruction proposal in Skrzynka
-    'dashboard.decision': [{ id: 'agents.instructions-proposal', order: 10, component: ProposalDecisionSlot }],
+    // PLQ-438: a "Plan first" plan, decided in place (approve / revise / reject)
+    'dashboard.decision': [
+      { id: 'agents.instructions-proposal', order: 10, component: ProposalDecisionSlot },
+      { id: 'agents.plan', order: 20, component: PlanDecisionSlot },
+    ],
     // idea U4: approve / reject an agent's request right in the Notice Island
     'notice.avatar': [{ id: 'agents.approval', order: 20, component: ApprovalNoticeAvatar }],
     'notice.actions': [

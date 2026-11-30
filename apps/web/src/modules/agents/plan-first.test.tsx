@@ -14,7 +14,7 @@ vi.mock('@/shell', () => ({
   useWsEvent: () => {},
 }));
 
-import { PlanCard, PlanFirstSwitch, planNoticeRef, planOutcome, plansOfRun, providerPlanSupport } from './plan-first';
+import { PlanCard, PlanDecisionSlot, PlanFirstSwitch, planNoticeRef, planOutcome, plansOfRun, providerPlanSupport } from './plan-first';
 
 const plan: RunPlan = {
   id: '11111111-1111-4111-8111-111111111111',
@@ -138,5 +138,26 @@ describe('PlanFirstSwitch', () => {
     capability = false;
     wrap(<PlanFirstSwitch checked={false} onChange={onChange} support={{ status: 'supported' }} />);
     expect(screen.getByText(/nie obsługuje jeszcze trybu „Najpierw plan”/)).toBeTruthy();
+  });
+});
+
+describe('PlanDecisionSlot (Dashboard / Inbox, PLQ-438)', () => {
+  it('shows the waiting plan card of a `plan` decision and decides it in place', async () => {
+    get.mockImplementation(async () => ({ plan }));
+    const onDecided = vi.fn();
+    wrap(<PlanDecisionSlot decision={{ kind: 'plan', ref: { planId: plan.id, runId: 'r1', version: '2' } }} onDecided={onDecided} />);
+    expect(await screen.findByText('Plan do akceptacji — wersja 2')).toBeTruthy();
+    expect(get).toHaveBeenCalledWith(`/api/agents/plans/${plan.id}`);
+    fireEvent.click(screen.getByRole('button', { name: 'Popraw plan…' }));
+    fireEvent.change(screen.getByLabelText('Co poprawić w planie'), { target: { value: 'Najpierw testy' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Wyślij uwagi' }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith(`/api/agents/plans/${plan.id}/decide`, { action: 'revise', feedback: 'Najpierw testy', version: 2 }));
+    await waitFor(() => expect(onDecided).toHaveBeenCalled());
+  });
+
+  it('ignores other decision kinds', () => {
+    const { container } = wrap(<PlanDecisionSlot decision={{ kind: 'choice', ref: { planId: plan.id } }} onDecided={() => {}} />);
+    expect(container.innerHTML).toBe('');
+    expect(get).not.toHaveBeenCalled();
   });
 });

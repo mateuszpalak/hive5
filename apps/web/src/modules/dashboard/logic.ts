@@ -143,8 +143,17 @@ export function decisionActions(d: Pick<DashboardDecision, 'kind'> & { ref?: Das
   }
 }
 
-/** decisions a module's `dashboard.decision` slot shows and answers in full (PLQ-432 choice cards) */
-export const DECIDED_IN_SLOT: ReadonlySet<DashboardDecision['kind']> = new Set(['choice']);
+/**
+ * decisions a module's `dashboard.decision` slot shows and answers in full (PLQ-432 choice cards,
+ * PLQ-438 plan cards: approve / revise / reject next to the plan itself)
+ */
+export const DECIDED_IN_SLOT: ReadonlySet<DashboardDecision['kind']> = new Set(['choice', 'plan']);
+
+/** Dashboard: the button that unfolds such a decision's card right under its row */
+export function inlineDecisionLabel(kind: DashboardDecision['kind']): string | null {
+  if (!DECIDED_IN_SLOT.has(kind)) return null;
+  return kind === 'plan' ? 'Przejrzyj plan' : 'Odpowiedz';
+}
 
 /** where a gate is decided: its run page, opened on that gate's decision card */
 export function gateDecisionLink(d: Pick<DashboardDecision, 'kind' | 'ref'>): string | null {
@@ -194,6 +203,7 @@ export const DECISION_LABEL: Record<DashboardDecision['kind'], string> = {
   limit_pause: 'Wstrzymano przy limicie',
   chain_brake: 'Łańcuch agentów',
   choice: 'Pytanie do Ciebie',
+  plan: 'Plan do akceptacji',
 };
 
 /** WS events that change what the dashboard shows */
@@ -203,6 +213,7 @@ export const DASHBOARD_EVENTS = [
   'agent.proposal.changed',
   'agent.limit_pause.changed',
   'agent.chain_brake.changed',
+  'agent.plan.changed',
   'agent.status.changed',
   'agent.run.finished',
   'workflow.run.updated',

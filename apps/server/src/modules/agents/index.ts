@@ -9,7 +9,7 @@ import { createLearning, registerLearningRoutes } from './learning.ts';
 import { pauseDecisions, pausedRunIds } from './limit-pause.ts';
 import { registerLimitRoutes } from './limit-routes.ts';
 import { registerPlanRoutes } from './plan-routes.ts';
-import { planWaitingRunIds } from './plans.ts';
+import { planDecisions, planWaitingRunIds } from './plans.ts';
 import { createAutonomy } from './autonomy.ts';
 import { registerAutonomyRoutes } from './autonomy-routes.ts';
 import { createPermissionRules } from './permission-rules.ts';
@@ -120,6 +120,8 @@ export async function register(ctx: ModuleContext): Promise<void> {
         // F7 / F12: paused runs and braked agent chains wait for the person
         limitPauses: (orgId, userId) => pauseDecisions(ctx.db, orgId, userId),
         chainBrakes: (orgId, userId) => chains.decisionsFor(orgId, userId),
+        // PLQ-438: plans of "Plan first" runs wait for the person behind the run
+        plans: (orgId, userId) => planDecisions(ctx.db, orgId, userId),
         // PLQ-430: "Hive5 decided for you N times today"
         autoDecided: (orgId, userId) => autonomy.today(orgId, userId),
       }),
