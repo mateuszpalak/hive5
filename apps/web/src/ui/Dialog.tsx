@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { cn } from './cn';
@@ -24,16 +24,32 @@ export function Dialog({ open, onClose, title, description, children, footer, si
   const panel = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const descId = useId();
+  // Callers pass inline `onClose` callbacks, so they change on every render. The focus effect
+  // below must run only when the dialog opens: re-running it on each keystroke moved focus out
+  // of the field being typed in (PLQ-497). The handlers read the latest values from this ref.
+  const latest = useRef({ onClose, persistent });
+  useLayoutEffect(() => {
+    latest.current = { onClose, persistent };
+  });
+  // the element to give focus back to: read while rendering the open dialog, before a field in it
+  // takes focus with `autoFocus` (an effect would already see that field)
+  const opener = useRef<HTMLElement | null>(null);
+  if (!open) opener.current = null;
+  else if (!opener.current) opener.current = document.activeElement as HTMLElement | null;
 
   useEffect(() => {
     if (!open) return;
-    const previous = document.activeElement as HTMLElement | null;
+    const panelEl = panel.current;
+    const previous = opener.current;
     const focusables = () => [...(panel.current?.querySelectorAll<HTMLElement>('a[href],button:not([disabled]),textarea,input,select,[tabindex]:not([tabindex="-1"])') ?? [])];
-    (focusables().find((el) => el.dataset['autofocus'] !== undefined) ?? focusables()[0] ?? panel.current)?.focus();
+    // keep a field the content focused itself (`autoFocus`), else `data-autofocus`, else the first control
+    if (!panel.current?.contains(document.activeElement)) {
+      (focusables().find((el) => el.dataset['autofocus'] !== undefined) ?? focusables()[0] ?? panel.current)?.focus();
+    }
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !persistent) {
+      if (e.key === 'Escape' && !latest.current.persistent) {
         e.stopPropagation();
-        onClose();
+        latest.current.onClose();
       }
       if (e.key === 'Tab') {
         const els = focusables();
@@ -55,9 +71,10 @@ export function Dialog({ open, onClose, title, description, children, footer, si
     return () => {
       document.removeEventListener('keydown', onKey, true);
       document.body.style.overflow = overflow;
-      previous?.focus?.();
+      // only when the dialog really closed (StrictMode re-runs the effect with the panel still open)
+      if (!panelEl?.isConnected) previous?.focus?.();
     };
-  }, [open, onClose, persistent]);
+  }, [open]);
 
   if (!open) return null;
   return createPortal(

@@ -52,6 +52,16 @@ describe('AttachmentList', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('keeps focus on the control in use while paging through images (PLQ-497)', () => {
+    render(<AttachmentList attachments={[img('i1', 'a.png'), img('i2', 'b.png')]} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Podgląd obrazu a.png' }));
+    const next = screen.getByRole('button', { name: 'Następny obraz' });
+    next.focus();
+    fireEvent.click(next);
+    expect(screen.getByRole('dialog', { name: 'Podgląd: b.png' })).toBeTruthy();
+    expect(document.activeElement).toBe(next);
+  });
+
   it('marks attachments matched by search', () => {
     render(<AttachmentList attachments={[{ id: 'f1', name: 'x.zip', mimeType: 'application/zip', size: 1, url: '/x' }]} highlightIds={['f1']} />);
     expect(screen.getByText('x.zip').closest('div.flex')?.className).toContain('ring-accent');
