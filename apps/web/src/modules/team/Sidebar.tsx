@@ -4,7 +4,7 @@ import { SidebarLink, SidebarNavGroup } from '@/shell';
 import { useHandoffs } from './api';
 import { teamMessages } from './messages';
 
-/** The Dashboard's sidebar: "Team limits" (/team has no rail item), with the requests waiting for me. */
+/** The Dashboard's sidebar: "Team limits" (/team has no nav item of its own), with the requests waiting for me. */
 export function TeamSidebarLink() {
   const { t } = teamMessages.useT();
   const active = useRouterState({ select: (s) => s.location.pathname === '/team' });

@@ -10,7 +10,7 @@ import { TopBarButton } from './top-bar-slots';
 import { shellMessages } from './messages';
 
 /**
- * The right sidebar (PLQ-444): on every screen, the mirror of the left section sidebar. It shows the
+ * The right sidebar (PLQ-444): on every screen, the mirror of the left sidebar. It shows the
  * screen's `<RightPanel>` content and the section's `rightSidebarSections` blocks for this path, or
  * a neutral empty state. Desktop: docked (own column on xl+, overlay below); phones: a sheet.
  */
