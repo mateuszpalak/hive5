@@ -126,17 +126,67 @@ export function formatShortcut(keys: string, isMac: boolean): string {
   return shortcutKeys(keys, isMac).join(isMac ? '' : '+');
 }
 
-/** Is focus inside something that types text (input, textarea, contenteditable)? */
+/**
+ * Is focus inside something that types text: an input that takes text, a textarea, a select, a
+ * contenteditable region or an ARIA text box (`role="textbox"` / `"searchbox"`)? Single-key
+ * shortcuts must leave such events alone.
+ */
 export function isEditableTarget(target: EventTarget | null): boolean {
   if (!target || !(target instanceof HTMLElement)) return false;
   if (target.isContentEditable) return true;
+  // `isContentEditable` also covers descendants of an editing host; the attribute check is the
+  // fallback for environments without it (jsdom)
+  const host = target.closest('[contenteditable]');
+  if (host && host.getAttribute('contenteditable') !== 'false') return true;
+  if (target.closest('[role="textbox"], [role="searchbox"]')) return true;
   const tag = target.tagName;
   if (tag === 'TEXTAREA' || tag === 'SELECT') return true;
   if (tag === 'INPUT') {
     const type = (target as HTMLInputElement).type;
-    return !['checkbox', 'radio', 'button', 'submit', 'reset', 'range', 'color', 'file'].includes(type);
+    return !['checkbox', 'radio', 'button', 'submit', 'reset', 'range', 'color', 'file', 'image', 'hidden'].includes(type);
   }
   return false;
+}
+
+/**
+ * Is the key press part of an IME composition (Japanese, Chinese, dead keys and so on)? WebKit
+ * sends the keydown that starts a composition with `keyCode` 229 before `isComposing` turns true.
+ */
+export function isComposingEvent(e: Pick<KeyboardEvent, 'isComposing' | 'keyCode'>): boolean {
+  return e.isComposing || e.keyCode === 229;
+}
+
+/** Typing text (in a field or through an IME)? Shortcuts without a modifier must not act then. */
+export function isTypingEvent(e: Pick<KeyboardEvent, 'isComposing' | 'keyCode' | 'target'>): boolean {
+  return isComposingEvent(e) || isEditableTarget(e.target);
+}
+
+/** A field where Backspace really deletes text: editable, not read-only, not disabled. */
+function deletesText(target: EventTarget | null): boolean {
+  if (!isEditableTarget(target)) return false;
+  if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return !target.readOnly && !target.disabled;
+  return true;
+}
+
+/**
+ * PLQ-496: WebKit (Safari and WKWebView, the macOS desktop app's webview) still has the legacy
+ * default action "Backspace = Back" (and Shift+Backspace = Forward) whenever the key does not land
+ * in a text field. In the single-page app that moves through the router history, i.e. switches the
+ * view. In Hive5 Backspace only ever deletes text, so its default action is cancelled everywhere
+ * else (buttons, links, sidebar rows, the page itself, a read-only field). Keydown handlers still
+ * receive the event (e.g. the workflow editor deletes the selected node on Backspace).
+ */
+export function shouldCancelBackspace(e: Pick<KeyboardEvent, 'key' | 'target' | 'defaultPrevented'>): boolean {
+  return e.key === 'Backspace' && !e.defaultPrevented && !deletesText(e.target);
+}
+
+/** Install the Backspace guard (capture phase: a handler that stops propagation can't skip it). */
+export function installBackspaceGuard(win: Window = window): () => void {
+  const onKey = (e: KeyboardEvent) => {
+    if (shouldCancelBackspace(e)) e.preventDefault();
+  };
+  win.addEventListener('keydown', onKey, true);
+  return () => win.removeEventListener('keydown', onKey, true);
 }
 
 /** Does the editable element hold text (Esc then belongs to it, not to "mark as read")? */

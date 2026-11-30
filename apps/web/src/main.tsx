@@ -6,12 +6,15 @@ import { platform } from '@/platform';
 import { queryClient } from '@/lib/query';
 import { announceAppReady } from '@/lib/boot';
 import { applyTheme } from '@/lib/theme';
+import { installBackspaceGuard } from '@/lib/shortcuts';
 import { LocaleRoot } from '@/lib/i18n/LocaleRoot';
 import { Toaster } from '@/ui';
 import { router } from '@/app/router';
 import './styles.css';
 
 applyTheme();
+// PLQ-496: Backspace deletes text and never navigates (WebKit's legacy "Backspace = Back")
+installBackspaceGuard();
 
 await platform.init();
 
