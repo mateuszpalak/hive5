@@ -35,10 +35,10 @@ describe('renderTranscript', () => {
         msg({ body: 'deleted', deletedAt: '2026-11-26T11:03:00.000Z' }),
         msg({ body: 'tomorrow', createdAt: '2026-11-27T08:00:00.000Z' }),
       ],
-      { nameOf, channelName: '#ogólny' },
+      { nameOf, channelName: '#general' },
     );
     expect(md).toBe(
-      ['Conversation in #ogólny', '', '**Ala** (2026-11-26 12:01): Hey @Reviewer look', '    second line', '**Reviewer** [agent] (12:02): OK', '**Ala** (2026-11-27 09:00): tomorrow'].join('\n'),
+      ['Conversation in #general', '', '**Ala** (2026-11-26 12:01): Hey @Reviewer look', '    second line', '**Reviewer** [agent] (12:02): OK', '**Ala** (2026-11-27 09:00): tomorrow'].join('\n'),
     );
   });
 });
