@@ -9,3 +9,9 @@
 # src/worker.ts, which run_worker_first routes /video/* to (static assets alone ignore Range, PLQ-482).
 /video/*
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
+# One-command desktop install (PLQ-501): `curl -fsSL https://hive5.run/install.sh | sh`. Plain text, so
+# a browser shows the script instead of downloading it; a short cache, so a fix reaches users fast.
+/install.sh
+  Content-Type: text/plain; charset=utf-8
+  Cache-Control: public, max-age=300
