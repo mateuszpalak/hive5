@@ -91,7 +91,8 @@ dynamic tools, approvals through `requestApproval`). Devices run Codex with the 
 `~/.codex`. Codex events use Claude's tool names (`Bash`, `Edit`, `Write`, `mcp__…`), so approval
 cards, risk chips, the work block and `agent_turn_usage` (provider `codex`) work unchanged; rate
 limits arrive as `rate_limit` with provider `codex` (unknown windows `usedPercent: null` →
-"unknown"). Known gap: the chain brake's percent rule reads Claude's window only.
+"unknown"). The chain brake's percent rule reads the window of the provider of the agent that runs
+the turn (PLQ-440, D40).
 
 Routes added: `GET /api/agents/runtime` → `{ server: 'core' | 'sdk' | 'unavailable' }`. The run
 detail includes `run.runtime`. Migration `202_agents_core_runtime.sql`. The experimental herdr runtime
@@ -255,9 +256,11 @@ Migration `215_agents_limit_pause_chain_brake.sql`; contracts in `packages/contr
 - **Chain brake** (`chain-brake.ts`): the chat asks `agents.checkChain` before runs triggered by an agent's reply.
   A chain = the human message it started from (`context.chainId`) + the payer; agent-triggered runs are reserved
   atomically (`agent_chains.used_runs`). Over `maxRuns` (default 6) or `maxFiveHourPercent` (default 15 % of the
-  payer's 5-hour window since the first agent → agent call) the runs wait on an `agent_chain_brakes` card
+  payer's 5-hour window of the provider of the agent that would run, measured from that provider's first reading
+  in the chain: `agent_chains.start_windows` / `extra_percents` per provider, migration 238, PLQ-440; no reading =
+  unknown share, never 0 %) the runs wait on an `agent_chain_brakes` card (`provider` = whose window it reports)
   (`agent.chain_brake.changed`, `chain_brake` decision on Dashboard). `POST /chain-brakes/:id/decide {continue|stop}`
-  (payer or admin): continue grants `maxRuns` more runs (and the same share of the window again) and emits
+  (payer or admin): continue grants `maxRuns` more runs (and the same share of each provider's window again) and emits
   `agent.chain.continued` — the chat starts the waiting runs; stop ends the chain. Settings: `GET/PUT
   /api/agents/chain-settings` (org default + per-channel overrides; PUT for admins): Settings → Agents →
   "Agent autonomy".
