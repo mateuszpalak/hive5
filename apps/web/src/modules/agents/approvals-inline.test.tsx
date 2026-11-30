@@ -105,9 +105,9 @@ describe('ApprovalCard', () => {
   it('shows risk chips and asks for press-and-hold on high risk', () => {
     wrap(<ApprovalCard approval={risky} inChat />);
     const chips = screen.getByRole('list', { name: 'Wysokie ryzyko' });
-    expect(chips.textContent).toContain('production');
-    expect(chips.textContent).toContain('irreversible');
-    expect(chips.textContent).toContain('leaves the company');
+    expect(chips.textContent).toContain('produkcja');
+    expect(chips.textContent).toContain('nieodwracalne');
+    expect(chips.textContent).toContain('wychodzi poza firmę');
     expect(screen.queryByRole('button', { name: 'Zatwierdź' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Przytrzymaj, aby zatwierdzić/ }));
     expect(post).not.toHaveBeenCalled();

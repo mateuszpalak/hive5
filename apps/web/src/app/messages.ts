@@ -213,7 +213,6 @@ export const shellMessages = defineMessages(
     'tree.publishedBody': 'People who have not arranged their own yet will see them.',
     'tree.publishFailed': 'Could not save the defaults',
     'tree.unpublishFailed': 'Could not remove the defaults',
-    // @@EN
   },
   {
     retry: 'Spróbuj ponownie',
@@ -425,6 +424,5 @@ export const shellMessages = defineMessages(
     'tree.publishedBody': 'Zobaczą je osoby, które nie ułożyły jeszcze własnych.',
     'tree.publishFailed': 'Nie udało się zapisać domyślnych',
     'tree.unpublishFailed': 'Nie udało się usunąć domyślnych',
-    // @@PL
   },
 );

@@ -217,7 +217,7 @@ function MemberRow({ m, canEdit, isOwner, canRemove }: { m: OrgMembersResponse['
       setRemoving(false);
       void qc.invalidateQueries({ queryKey: coreKeys.members(org.id) });
     },
-    onError: (err) => toast.error('Nie udało się usunąć osoby z organizacji', { description: (err as Error).message }),
+    onError: (err) => toast.error(settingsMessages.t('member.removeFailed'), { description: (err as Error).message }),
   });
   const change = useMutation({
     mutationFn: (role: OrgRole) => api.patch(`/api/orgs/${org.id}/members/${m.userId}`, { role }),
@@ -246,7 +246,13 @@ function MemberRow({ m, canEdit, isOwner, canRemove }: { m: OrgMembersResponse['
         <Badge tone={m.role === 'owner' ? 'accent' : 'neutral'}>{ROLE_LABEL[m.role]}</Badge>
       )}
       {canRemove && (
-        <Button variant="ghost" size="icon-sm" aria-label={`Usuń ${m.user.name} z organizacji`} title="Usuń z organizacji" onClick={() => setRemoving(true)}>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={settingsMessages.t('member.removeLabel', { name: m.user.name })}
+          title={settingsMessages.t('member.removeHint')}
+          onClick={() => setRemoving(true)}
+        >
           <UserMinus className="size-4" />
         </Button>
       )}
@@ -256,9 +262,9 @@ function MemberRow({ m, canEdit, isOwner, canRemove }: { m: OrgMembersResponse['
         onConfirm={() => remove.mutate()}
         loading={remove.isPending}
         danger
-        title={`Usunąć ${m.user.name} z organizacji?`}
-        description="Ta osoba straci dostęp do rozmów, agentów i projektów zespołu. Wróci tylko po nowym zaproszeniu."
-        confirmLabel="Usuń"
+        title={settingsMessages.t('member.removeTitle', { name: m.user.name })}
+        description={settingsMessages.t('member.removeDescription')}
+        confirmLabel={settingsMessages.t('member.remove')}
       />
     </li>
   );

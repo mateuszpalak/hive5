@@ -4,41 +4,43 @@ import { Copy, Mail, RotateCw, X } from 'lucide-react';
 import { inviteJoinLink, type InviteRole, type OrgInvite, type OrgInviteResponse, type OrgInvitesResponse } from '@hive/contracts';
 import { api } from '@/lib/api';
 import { coreKeys } from '@/lib/query';
+import { formatDate, lazyRecord } from '@/lib/i18n';
 import { Badge, Button, ConfirmDialog, Dialog, Field, Input, Select, toast } from '@/ui';
+import { settingsMessages } from './settings.messages';
+
+const { t } = settingsMessages;
 
 /**
- * PLQ-477: inviting people from Settings → Członkowie. An invite lets one e-mail sign in with
+ * PLQ-477: inviting people from Settings → Members. An invite lets one e-mail sign in with
  * Google even without the server allowlist; the person joins with the invited role.
  */
 
-export const INVITE_ROLE_LABEL: Record<InviteRole, string> = { member: 'Członek', admin: 'Administrator' };
+export const INVITE_ROLE_LABEL: Readonly<Record<InviteRole, string>> = lazyRecord(['member', 'admin'], (r) => t(`invite.role.${r}`));
 
-const fmtDate = (iso: string) => new Date(iso).toLocaleDateString('pl-PL', { day: 'numeric', month: 'long', year: 'numeric' });
+const fmtDate = (iso: string) => formatDate(iso, { day: 'numeric', month: 'long', year: 'numeric' });
 
 /** the text an admin sends to the invited person (any messenger): steps, server address, deep link */
 export function inviteMessage(opts: { orgName: string; email: string; serverUrl: string; expiresAt: string }): string {
   return [
-    `Zapraszam Cię do zespołu „${opts.orgName}” w Hive5.`,
+    t('invite.msg.intro', { org: opts.orgName }),
     '',
-    `1. Pobierz aplikację Hive5 na komputer albo otwórz ${opts.serverUrl} w przeglądarce.`,
-    `2. Przy pierwszym uruchomieniu aplikacji wpisz adres serwera: ${opts.serverUrl}`,
-    `   (albo otwórz ten link, a aplikacja uzupełni go sama: ${inviteJoinLink(opts.serverUrl)})`,
-    `3. Zaloguj się przez Google kontem ${opts.email}.`,
+    t('invite.msg.step1', { url: opts.serverUrl }),
+    t('invite.msg.step2', { url: opts.serverUrl }),
+    t('invite.msg.step2link', { link: inviteJoinLink(opts.serverUrl) }),
+    t('invite.msg.step3', { email: opts.email }),
     '',
-    `Zaproszenie jest ważne do ${fmtDate(opts.expiresAt)}.`,
+    t('invite.msg.valid', { date: fmtDate(opts.expiresAt) }),
   ].join('\n');
 }
 
 function copy(text: string) {
   void navigator.clipboard
     ?.writeText(text)
-    .then(() => toast.success('Skopiowano zaproszenie'))
-    .catch(() => toast.error('Nie udało się skopiować'));
+    .then(() => toast.success(t('invite.copied')))
+    .catch(() => toast.error(t('invite.copyFailed')));
 }
 
-const GOOGLE_TEST_MODE_HINT = 'Jeśli aplikacja Google OAuth tego serwera jest w trybie testowym, administrator serwera musi też dodać ten adres jako użytkownika testowego w Google Cloud Console.';
-
-/** „Zaproś” dialog: e-mail and role, then the invite text to copy */
+/** "Invite" dialog: e-mail and role, then the invite text to copy */
 export function InviteDialog({ open, onClose, orgId, orgName }: { open: boolean; onClose: () => void; orgId: string; orgName: string }) {
   const qc = useQueryClient();
   const [email, setEmail] = useState('');
@@ -67,21 +69,21 @@ export function InviteDialog({ open, onClose, orgId, orgName }: { open: boolean;
       <Dialog
         open={open}
         onClose={close}
-        title="Zaproszenie utworzone"
-        description={`Wyślij ten tekst osobie ${created.invite.email}. Po zalogowaniu przez Google dołączy jako ${INVITE_ROLE_LABEL[created.invite.role].toLowerCase()}.`}
+        title={t('invite.created.title')}
+        description={t('invite.created.description', { email: created.invite.email, role: INVITE_ROLE_LABEL[created.invite.role].toLowerCase() })}
         footer={
           <>
             <Button variant="ghost" onClick={close}>
-              Zamknij
+              {t('invite.close')}
             </Button>
             <Button variant="primary" icon={<Copy className="size-4" />} onClick={() => copy(text)} data-autofocus>
-              Kopiuj zaproszenie
+              {t('invite.copy')}
             </Button>
           </>
         }
       >
         <pre className="whitespace-pre-wrap break-words rounded-lg border border-border bg-surface-2 p-3 text-xs">{text}</pre>
-        <p className="mt-3 text-xs text-muted">{GOOGLE_TEST_MODE_HINT}</p>
+        <p className="mt-3 text-xs text-muted">{t('invite.googleTestHint')}</p>
       </Dialog>
     );
   }
@@ -90,15 +92,15 @@ export function InviteDialog({ open, onClose, orgId, orgName }: { open: boolean;
     <Dialog
       open={open}
       onClose={close}
-      title="Zaproś do zespołu"
-      description="Zaproszona osoba może zalogować się przez Google, nawet jeśli jej adresu nie ma na liście dozwolonych serwera."
+      title={t('invite.title')}
+      description={t('invite.description')}
       footer={
         <>
           <Button variant="ghost" onClick={close}>
-            Anuluj
+            {t('invite.cancel')}
           </Button>
           <Button type="submit" form="org-invite-form" variant="primary" icon={<Mail className="size-4" />} loading={create.isPending} disabled={!email.trim()}>
-            Zaproś
+            {t('invite.submit')}
           </Button>
         </>
       }
@@ -112,10 +114,10 @@ export function InviteDialog({ open, onClose, orgId, orgName }: { open: boolean;
           create.mutate();
         }}
       >
-        <Field label="Adres e-mail (konto Google)" error={error} help={GOOGLE_TEST_MODE_HINT}>
-          {(p) => <Input {...p} type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="ala@firma.example" autoFocus autoCapitalize="off" autoCorrect="off" />}
+        <Field label={t('invite.email')} error={error} help={t('invite.googleTestHint')}>
+          {(p) => <Input {...p} type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t('invite.emailPlaceholder')} autoFocus autoCapitalize="off" autoCorrect="off" />}
         </Field>
-        <Field label="Rola">
+        <Field label={t('invite.role')}>
           {(p) => (
             <Select {...p} value={role} onChange={(e) => setRole(e.target.value as InviteRole)}>
               <option value="member">{INVITE_ROLE_LABEL.member}</option>
@@ -140,7 +142,7 @@ export function PendingInvites({ orgId, orgName }: { orgId: string; orgName: str
       refresh();
       copy(inviteMessage({ orgName, email: res.invite.email, serverUrl: res.serverUrl, expiresAt: res.invite.expiresAt }));
     },
-    onError: (err) => toast.error('Nie udało się odnowić zaproszenia', { description: (err as Error).message }),
+    onError: (err) => toast.error(t('invite.resendFailed'), { description: (err as Error).message }),
   });
   const revoke = useMutation({
     mutationFn: (id: string) => api.delete(`/api/orgs/${orgId}/invites/${id}`),
@@ -148,14 +150,14 @@ export function PendingInvites({ orgId, orgName }: { orgId: string; orgName: str
       setRevoking(null);
       refresh();
     },
-    onError: (err) => toast.error('Nie udało się anulować zaproszenia', { description: (err as Error).message }),
+    onError: (err) => toast.error(t('invite.revokeFailed'), { description: (err as Error).message }),
   });
   const list = invites.data?.invites ?? [];
   if (list.length === 0) return null;
   const serverUrl = invites.data?.serverUrl ?? '';
   return (
     <section className="border-t border-border">
-      <h3 className="px-4 pt-3 pb-1 text-xs font-semibold tracking-wide text-muted uppercase">Oczekujące zaproszenia</h3>
+      <h3 className="px-4 pt-3 pb-1 text-xs font-semibold tracking-wide text-muted uppercase">{t('invite.pending')}</h3>
       <ul className="divide-y divide-border">
         {list.map((inv) => (
           <li key={inv.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5">
@@ -164,10 +166,15 @@ export function PendingInvites({ orgId, orgName }: { orgId: string; orgName: str
               <p className="flex min-w-0 flex-wrap items-center gap-1.5 text-sm font-medium">
                 <span className="min-w-0 truncate">{inv.email}</span>
                 <Badge>{INVITE_ROLE_LABEL[inv.role]}</Badge>
-                {inv.expired && <Badge tone="warning">Wygasło</Badge>}
+                {inv.expired && <Badge tone="warning">{t('invite.expired')}</Badge>}
               </p>
               <p className="truncate text-xs text-muted">
-                {[inv.invitedBy ? `zaprasza ${inv.invitedBy.name}` : null, inv.expired ? `wygasło ${fmtDate(inv.expiresAt)}` : `ważne do ${fmtDate(inv.expiresAt)}`].filter(Boolean).join(' · ')}
+                {[
+                  inv.invitedBy ? t('invite.invitedBy', { name: inv.invitedBy.name }) : null,
+                  inv.expired ? t('invite.expiredOn', { date: fmtDate(inv.expiresAt) }) : t('invite.validUntil', { date: fmtDate(inv.expiresAt) }),
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
               </p>
             </div>
             <div className="flex items-center gap-1">
@@ -175,8 +182,8 @@ export function PendingInvites({ orgId, orgName }: { orgId: string; orgName: str
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  aria-label="Kopiuj zaproszenie"
-                  title="Kopiuj zaproszenie"
+                  aria-label={t('invite.copy')}
+                  title={t('invite.copy')}
                   onClick={() => copy(inviteMessage({ orgName, email: inv.email, serverUrl, expiresAt: inv.expiresAt }))}
                 >
                   <Copy className="size-4" />
@@ -185,13 +192,13 @@ export function PendingInvites({ orgId, orgName }: { orgId: string; orgName: str
               <Button
                 variant="ghost"
                 size="icon-sm"
-                aria-label="Wyślij ponownie"
-                title="Wyślij ponownie (odnawia ważność i kopiuje zaproszenie)"
+                aria-label={t('invite.resend')}
+                title={t('invite.resendHint')}
                 loading={resend.isPending && resend.variables === inv.id}
                 icon={<RotateCw className="size-4" />}
                 onClick={() => resend.mutate(inv.id)}
               />
-              <Button variant="ghost" size="icon-sm" aria-label="Anuluj zaproszenie" title="Anuluj zaproszenie" onClick={() => setRevoking(inv)}>
+              <Button variant="ghost" size="icon-sm" aria-label={t('invite.revoke')} title={t('invite.revoke')} onClick={() => setRevoking(inv)}>
                 <X className="size-4" />
               </Button>
             </div>
@@ -204,9 +211,9 @@ export function PendingInvites({ orgId, orgName }: { orgId: string; orgName: str
         onConfirm={() => revoking && revoke.mutate(revoking.id)}
         loading={revoke.isPending}
         danger
-        title="Anulować zaproszenie?"
-        description={`Adres ${revoking?.email ?? ''} nie zaloguje się już dzięki temu zaproszeniu.`}
-        confirmLabel="Anuluj zaproszenie"
+        title={t('invite.revokeTitle')}
+        description={t('invite.revokeDescription', { email: revoking?.email ?? '' })}
+        confirmLabel={t('invite.revoke')}
       />
     </section>
   );
