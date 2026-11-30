@@ -686,7 +686,8 @@ Mock the network with `vi.stubGlobal('fetch', …)`. Example: `src/lib/ws.test.t
 `scripts/e2e-smoke.ts` (`npm run smoke`, needs `ALLOW_DEV_LOGIN=1` and a fresh database) drives a
 running server over HTTP + WebSocket: dev logins, public/private channels + DM with realtime
 delivery, thread → task (transcript kept), kanban move, marketplace install with dependencies,
-Feature delivery up to and through the first approval gate, knowledge search + `/mcp`, an
+Feature delivery up to and through the first approval gate (without a Claude account an agent step
+waits as `blocked` with `payerBlocked: no_account`, D9), knowledge search + `/mcp`, an
 automation run, and the v2 parts: chat attachments, semantic knowledge search (or the full-text
 fallback), A2A against a fake v0.3 peer served by the script (+ a published Hive5 agent card), and a
 device runner (`hive5-core pair` + `hive5-core runner`, fake or — `SMOKE_CLAUDE=$(which claude)` —
@@ -695,11 +696,16 @@ plus v3 (PLAN §15.1): przypomnienie → wywołanie, archiwizacja kanału tymcza
 czasu przez `SMOKE_DATABASE_URL` bazy instancji testowej), obserwowany wątek + „Wyślij też na kanał”,
 odmowa polityki wołania agenta, `!stop`, karta reguł bramki z opinią agenta, kanał z szablonu z
 dokumentem, konflikt dokumentu (409) i Skrzynka. Na instancji testowej ustaw
-`HIVE_CHAT_REMINDER_TICK_MS=1000 HIVE_CHAT_TTL_SWEEP_MS=1000`.
+`HIVE_CHAT_REMINDER_TICK_MS=1000 HIVE_CHAT_TTL_SWEEP_MS=1000`. Agent governance (PLQ-439): consent
+rules (D25), stop rules (D33), autonomy levels (D32), plan-first (D35) and decision requests with a
+decision token (D30) over the API; with the fake device CLI also on real tool calls (a rule created
+from an approval, autonomy Auto, a stop rule that waits even with Full, a read-only plan-first run).
+Parts that cannot run are printed as skipped (`N ok, M skipped, K failed`), never as passed.
 `--screenshots <dir>` adds Playwright screenshots (system Chrome, light/dark, desktop/phone) and
 fails on page errors or horizontal overflow. The A2A part registers a peer on 127.0.0.1, which the
 outbound SSRF guard blocks unless the server runs with `HIVE_A2A_ALLOWED_PRIVATE_HOSTS=127.0.0.1`
-(only for such a throwaway test server).
+(only for such a throwaway test server); without it the remote agent checks are skipped with that
+hint.
 
 ## Desktop / mobile
 
