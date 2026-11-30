@@ -12,6 +12,7 @@ import {
   type RunStatus,
   type RunTriggerKind,
 } from './domain.ts';
+import type { ServerMessage } from './server-messages.ts';
 
 /**
  * Agent additions of v3: run provenance and safeguards (PLAN §15.1 p.3), guard hooks (p.4),
@@ -295,6 +296,13 @@ export interface AgentActivityRow {
   object: string | null;
   /** short result: "+12 −3", "2 errors", "14 results" */
   outcome: string | null;
+  /**
+   * PLQ-490 (D42): `object` / `outcome` as a message key when the server wrote the words (not a path,
+   * command or agent text). `object` / `outcome` stay English (logic, older clients); the web shows
+   * the key in the reader's language.
+   */
+  objectI18n?: ServerMessage;
+  outcomeI18n?: ServerMessage;
   status: AgentActivityStatus;
   collapsedKind: AgentActivityCollapsedKind;
   /** pointer to the raw events (the "raw log" toggle) */

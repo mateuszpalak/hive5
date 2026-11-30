@@ -22,13 +22,13 @@ import {
   Wrench,
   type LucideIcon,
 } from 'lucide-react';
-import { activityVerbLabel, BACKGROUND_RUN_MS, summarizeActivity, type AgentActivityRow, type AgentActivityVerb, type AgentRunWorkSummary, type AgentWorkTool, type RunStatus } from '@hive/contracts';
+import { BACKGROUND_RUN_MS, summarizeActivity, type AgentActivityRow, type AgentActivityVerb, type AgentRunWorkSummary, type AgentWorkTool, type RunStatus } from '@hive/contracts';
 import { lazyRecord, useWsEvent, useWsTopic, type AgentReplySlotProps } from '@/shell';
 import { cn, Spinner } from '@/ui';
 import { foldActivity, mergeActivity, type ActivityItem } from './activity';
 import { ICONS } from './ActivityView';
 import { agentKeys, useRun, useRunActivity, useWorkSummary } from './api';
-import { ACTIVITY_VERB_LABEL, clockTime, pretty, shortDuration, spanMs } from './format';
+import { ACTIVITY_VERB_LABEL, activityObject, activityOutcome, activityVerbText, clockTime, pretty, shortDuration, spanMs, workToolLabel } from './format';
 import { buildTranscript } from './transcript';
 import { runMessages } from './run.messages';
 
@@ -189,7 +189,7 @@ function SummaryLine({ summary: s, active, open, now, panelId, onToggle }: { sum
 
   // the step itself when there is one to name: "Editing src/pay.ts" live, "Edited src/pay.ts" for a single step
   const step = active && !blocked ? s.current : single || null;
-  const lead = step ? { verb: active ? NOW[step.verb] : ACTIVITY_VERB_LABEL[step.verb], object: step.object } : null;
+  const lead = step ? { verb: active ? NOW[step.verb] : ACTIVITY_VERB_LABEL[step.verb], object: activityObject(step) } : null;
   const headline = active ? (blocked ? tr('work.waiting') : tr('work.working')) : stepCount(s.steps);
 
   return (
@@ -219,7 +219,7 @@ function SummaryLine({ summary: s, active, open, now, panelId, onToggle }: { sum
           <span title={tr('work.backgroundHint')}>{tr('work.background')}</span>
         </Sep>
       )}
-      {single && single.outcome && <Sep className={cn('max-w-40 truncate', single.status === 'error' && 'text-danger')}>{single.outcome}</Sep>}
+      {single && single.outcome && <Sep className={cn('max-w-40 truncate', single.status === 'error' && 'text-danger')}>{activityOutcome(single)}</Sep>}
       {tools.length > 0 && <ToolList tools={tools} />}
       {s.errors > 0 && !single && !failed && <Sep className="text-danger">{tr('errors', { count: s.errors })}</Sep>}
       {failed && <Sep className="text-danger">{tr('work.failed')}</Sep>}
@@ -266,10 +266,10 @@ function ToolList({ tools }: { tools: AgentWorkTool[] }) {
       {shown.map((t, i) => {
         const Icon = TOOL_ICONS[t.key] ?? Wrench;
         return (
-          <span key={t.key} className="inline-flex items-center gap-1" title={`${t.label}: ${stepCount(t.count)}`}>
+          <span key={t.key} className="inline-flex items-center gap-1" title={`${workToolLabel(t)}: ${stepCount(t.count)}`}>
             <Icon className="size-3.5 shrink-0" aria-hidden />
             <span className="sr-only sm:not-sr-only">
-              {t.label}
+              {workToolLabel(t)}
               {i < shown.length - 1 || rest > 0 ? ',' : ''}
             </span>
           </span>
@@ -279,7 +279,7 @@ function ToolList({ tools }: { tools: AgentWorkTool[] }) {
         <span
           title={tools
             .slice(3)
-            .map((t) => t.label)
+            .map((t) => workToolLabel(t))
             .join(', ')}
         >
           +{rest}
@@ -359,8 +359,8 @@ function StepText({ row }: { row: AgentActivityRow }) {
   const diff = row.detail && typeof row.detail.added === 'number' && (row.verb === 'edited' || row.verb === 'created');
   return (
     <span className={cn('min-w-0 flex-1 text-[13px] leading-5', row.verb === 'thought' && 'line-clamp-2')}>
-      <span className={cn('font-medium', error ? 'text-danger' : 'text-fg')}>{activityVerbLabel(row)}</span>
-      {row.object && <span className={cn('[overflow-wrap:anywhere]', prose ? 'text-fg' : 'font-mono text-xs')}> {row.object}</span>}
+      <span className={cn('font-medium', error ? 'text-danger' : 'text-fg')}>{activityVerbText(row)}</span>
+      {row.object && <span className={cn('[overflow-wrap:anywhere]', prose ? 'text-fg' : 'font-mono text-xs')}> {activityObject(row)}</span>}
       {row.outcome &&
         (diff ? (
           <span className="font-mono text-xs whitespace-nowrap">
@@ -371,7 +371,7 @@ function StepText({ row }: { row: AgentActivityRow }) {
         ) : (
           <span className={error ? 'text-danger' : 'text-muted'}>
             {row.object ? ' · ' : ': '}
-            {row.outcome}
+            {activityOutcome(row)}
           </span>
         ))}
       {row.status === 'blocked' && <span className="text-warning">{tr('work.waitsShort')}</span>}
@@ -441,7 +441,7 @@ function Group({ item, runId, now }: { item: Extract<ActivityItem, { kind: 'grou
               {' · '}
               {item.rows
                 .slice(0, 3)
-                .map((r) => r.object)
+                .map((r) => activityObject(r))
                 .filter(Boolean)
                 .join(', ')}
               {item.rows.length > 3 ? ', …' : ''}

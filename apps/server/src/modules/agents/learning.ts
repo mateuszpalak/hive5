@@ -18,7 +18,7 @@ import {
   type OrgRole,
   type RunProvenance,
 } from '@hive/contracts';
-import type { ModuleContext } from '../../sdk.ts';
+import type { ModuleContext, ServerLocale } from '../../sdk.ts';
 import { badRequest, conflict, forbidden, notFound, renderServerMessage, sm } from '../../sdk.ts';
 import { isPendingSuggestion, saveLesson } from './lessons.ts';
 import { agentOwnerId } from './policy.ts';
@@ -362,7 +362,7 @@ export function createLearning(ctx: ModuleContext, deps: { service: Pick<AgentsS
     },
 
     /** Dashboard / Inbox: pending proposals of the viewer's agents (owner = ownerId ?? authorId) */
-    async decisionsFor(orgId: Id, userId: Id): Promise<DashboardDecision[]> {
+    async decisionsFor(orgId: Id, userId: Id, locale: ServerLocale = 'en'): Promise<DashboardDecision[]> {
       const rows = await db<{ id: Id; agentId: Id; agentName: string; rationale: string; createdAt: string }[]>`
         SELECT p.id, p.agent_id, a.name AS agent_name, p.rationale, p.created_at
         FROM agent_instruction_proposals p JOIN agents a ON a.id = p.agent_id
@@ -371,7 +371,7 @@ export function createLearning(ctx: ModuleContext, deps: { service: Pick<AgentsS
       return rows.map((r) => ({
         key: `instructions_proposal:${r.id}`,
         kind: 'instructions_proposal',
-        title: `${r.agentName} proposes a change to its instructions`,
+        title: renderServerMessage(locale, sm('notify.instructionsProposal', { agent: r.agentName })),
         ...(r.rationale ? { detail: r.rationale.slice(0, 300) } : {}),
         link: `/agents/${r.agentId}?proposal=${r.id}`,
         createdAt: r.createdAt,

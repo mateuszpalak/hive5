@@ -74,7 +74,7 @@ export { filterMenuItems, SearchChipPill, SuggestionContent, useSearchChips } fr
 export { noteAgentStatus, noteRunEvent, useAgentMood } from './lib/agent-mood';
 export { catalogKeys } from './lib/catalog-keys';
 /** PLQ-485 (D42): server message keys (API errors, system chat messages) in the active language */
-export { serverMessageText, systemMessageBody } from './lib/server.messages';
+export { serverMessageText, serverText, systemMessageBody } from './lib/server.messages';
 export { useCatalogItem, useCatalogItems } from './lib/catalog';
 export { runnerStateLabel, PlatformCommandError } from './platform';
 /**

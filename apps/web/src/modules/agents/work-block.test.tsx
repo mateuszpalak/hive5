@@ -11,6 +11,7 @@ const handlers = new Map<string, (p: unknown) => void>();
 const topics: (string | null | undefined)[] = [];
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
+  ...(await vi.importActual<object>('@/lib/server.messages')),
   api: { get: (...args: unknown[]) => get(...args) },
   useSession: () => ({ user: { id: 'u1' }, org: { id: 'o1' }, hasRole: () => false }),
   useWsEvent: (name: string, fn: (p: unknown) => void) => void handlers.set(name, fn),
@@ -131,8 +132,9 @@ describe('AgentWorkBlock', () => {
     const line = await screen.findByRole('button', { name: /3 kroki/ });
     expect(get).toHaveBeenCalledTimes(1);
     expect(get.mock.calls[0]![1]).toEqual({ query: { ids: 'run1,run2' } });
-    expect(line.textContent).toContain('Files');
-    expect(line.textContent).toContain('Tests');
+    // PLQ-490: tool families in the active language (the server sends English labels)
+    expect(line.textContent).toContain('Pliki');
+    expect(line.textContent).toContain('Testy');
     expect(line.textContent).toContain('12 s');
     expect(line.getAttribute('aria-expanded')).toBe('false');
     expect(screen.getByRole('button', { name: /2 kroki/ }).textContent).toContain('Internet');
@@ -148,13 +150,13 @@ describe('AgentWorkBlock', () => {
     expect(line.getAttribute('aria-expanded')).toBe('true');
     const list = await screen.findByRole('list', { name: 'Kroki agenta' });
     expect(line.getAttribute('aria-controls')).toBe(list.parentElement!.id);
-    expect(list.textContent).toContain('Edited');
+    expect(list.textContent).toContain('Edytował');
     expect(list.textContent).toContain('+12');
-    expect(list.textContent).not.toContain('Replied');
+    expect(list.textContent).not.toContain('Odpowiedział');
     expect(list.textContent).toContain('9 s');
     expect(screen.getByRole('link', { name: /Pełny przebieg/ }).getAttribute('href')).toBe('/agents/runs/run1');
 
-    fireEvent.click(screen.getByRole('button', { name: /Ran tests/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Uruchomił testy/ }));
     expect(await screen.findByText('Wejście')).toBeTruthy();
     expect(screen.getByText(/"command": "npm test"/)).toBeTruthy();
     const more = screen.getByRole('button', { name: /Pokaż całość \(905 znaków\)/ });

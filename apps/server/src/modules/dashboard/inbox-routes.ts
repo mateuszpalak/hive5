@@ -14,16 +14,20 @@ import {
   type InboxService,
   type OrgRole,
   type Reminder,
+  systemMessageI18n,
+  type ServerLocale,
+  type ServerMessage,
 } from '@hive/contracts';
 import type { FastifyRequest } from 'fastify';
 import type { ModuleContext } from '../../sdk.ts';
-import { badRequest, notFound, sm } from '../../sdk.ts';
+import { badRequest, notFound, renderServerMessage, sm } from '../../sdk.ts';
 import { CONTRIBUTOR_TIMEOUT_MS, withTimeout } from './aggregate.ts';
 import { applyState, buildResponse, collapseItems } from './inbox.ts';
 import { createInboxRepo, type InboxDraft } from './inbox-repo.ts';
 import { agentActivitySource, decisionsSource, draftsSource, listReminders, remindersSource, threadsSource } from './inbox-sources.ts';
 import { remindersService, usageService } from './shims.ts';
 import { dashboardUsage, type DashboardUsageResponse } from './usage.ts';
+import { viewerLocale } from './locale.ts';
 
 /**
  * Inbox (PLAN §15.1 p.9, preview feature `inbox`) + the "Reminders" and "Agent cost"
@@ -139,7 +143,7 @@ export function registerInbox(ctx: ModuleContext, dashboardContributors: () => D
     };
   }
 
-  async function requireInbox(req: FastifyRequest): Promise<{ orgId: Id; userId: Id; role: OrgRole }> {
+  async function requireInbox(req: FastifyRequest): Promise<{ orgId: Id; userId: Id; role: OrgRole; locale: ServerLocale }> {
     const org = ctx.auth.org(req);
     const user = ctx.auth.user(req);
     const features = ctx.services.optional('features');
@@ -154,7 +158,7 @@ export function registerInbox(ctx: ModuleContext, dashboardContributors: () => D
       const orgOn = await features.isOrgEnabled(PREVIEW_FEATURE_IDS.inbox, org.id).catch(() => true);
       throw notFound(orgOn ? sm('inboxTurnedOff') : sm('inboxTurnedOffByAdmin'));
     }
-    return { orgId: org.id, userId: user.id, role: org.role };
+    return { orgId: org.id, userId: user.id, role: org.role, locale: await viewerLocale(ctx, req, user.id) };
   }
 
   async function checkProject(orgId: Id, projectId: Id | undefined): Promise<void> {
@@ -262,18 +266,24 @@ export function registerInbox(ctx: ModuleContext, dashboardContributors: () => D
     const rows = q.threadId
       ? await ctx.db<MessageRow[]>`
           SELECT * FROM (
-            SELECT m.id, m.thread_id, m.author_kind, m.author_id, m.body, m.created_at, m.reply_count, m.deleted_at, coalesce(u.name, a.name) AS author_name
+            SELECT m.id, m.thread_id, m.author_kind, m.author_id, m.body, m.metadata, m.created_at, m.reply_count, m.deleted_at, coalesce(u.name, a.name) AS author_name
             FROM chat_messages m LEFT JOIN users u ON m.author_kind = 'user' AND u.id = m.author_id LEFT JOIN agents a ON m.author_kind = 'agent' AND a.id = m.author_id
             WHERE m.channel_id = ${q.channelId} AND (m.id = ${q.threadId} OR m.thread_id = ${q.threadId}) AND (m.deleted_at IS NULL OR m.id = ${q.threadId})
             ORDER BY m.created_at DESC LIMIT 60) x ORDER BY created_at`
       : await ctx.db<MessageRow[]>`
           SELECT * FROM (
-            SELECT m.id, m.thread_id, m.author_kind, m.author_id, m.body, m.created_at, m.reply_count, m.deleted_at, coalesce(u.name, a.name) AS author_name
+            SELECT m.id, m.thread_id, m.author_kind, m.author_id, m.body, m.metadata, m.created_at, m.reply_count, m.deleted_at, coalesce(u.name, a.name) AS author_name
             FROM chat_messages m LEFT JOIN users u ON m.author_kind = 'user' AND u.id = m.author_id LEFT JOIN agents a ON m.author_kind = 'agent' AND a.id = m.author_id
             WHERE m.channel_id = ${q.channelId} AND m.thread_id IS NULL AND m.deleted_at IS NULL
             ORDER BY m.created_at DESC LIMIT 30) x ORDER BY created_at`;
     if (q.threadId && !rows.some((r) => r.id === q.threadId)) throw notFound(sm('threadNotFound'));
     const draft = await repo.draft(who.orgId, who.userId, q.channelId, q.threadId ?? null);
+    const t = (m: ServerMessage) => renderServerMessage(who.locale, m);
+    // a system message (archive notice, …) in the viewer's language (PLQ-485 `metadata.i18n`)
+    const systemBody = (r: MessageRow) => {
+      const i18n = r.authorKind === 'system' ? systemMessageI18n(r.metadata) : null;
+      return i18n ? t(i18n) : r.body;
+    };
     return {
       ...access,
       threadId: q.threadId ?? null,
@@ -284,9 +294,9 @@ export function registerInbox(ctx: ModuleContext, dashboardContributors: () => D
         author: {
           kind: r.authorKind,
           id: r.authorId,
-          name: r.authorName ?? (r.authorKind === 'system' ? 'Hive5' : 'Unknown author'),
+          name: r.authorName ?? (r.authorKind === 'system' ? 'Hive5' : t(sm('card.unknownAuthor'))),
         },
-        body: r.deletedAt ? '_The message was deleted_' : r.body.replace(MENTION_MARKUP_RE, (_m, name: string) => `@${name}`),
+        body: r.deletedAt ? t(sm('card.messageDeleted')) : systemBody(r).replace(MENTION_MARKUP_RE, (_m, name: string) => `@${name}`),
         createdAt: r.createdAt,
         replyCount: r.replyCount,
       })),
@@ -433,6 +443,7 @@ interface MessageRow {
   authorId: Id | null;
   authorName: string | null;
   body: string;
+  metadata: unknown;
   createdAt: string;
   replyCount: number;
   deletedAt: string | null;

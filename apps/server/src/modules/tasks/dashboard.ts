@@ -1,7 +1,14 @@
 import type { DashboardActivityItem, DashboardContributor, Id } from '@hive/contracts';
-import type { Queryable } from '../../sdk.ts';
+import { renderServerMessage, sm, type Queryable, type ServerMessage } from '../../sdk.ts';
 
-const DEFAULT_LABELS: Record<string, string> = { backlog: 'Backlog', todo: 'To do', in_progress: 'In progress', in_review: 'In review', done: 'Done' };
+/** names of the default columns, for a status without a column (PLQ-490: in the viewer's language) */
+const DEFAULT_LABELS: Record<string, ServerMessage> = {
+  backlog: sm('seed.column.backlog'),
+  todo: sm('seed.column.todo'),
+  in_progress: sm('seed.column.inProgress'),
+  in_review: sm('seed.column.inReview'),
+  done: sm('seed.column.done'),
+};
 
 /** a task counts as an error to fix when it came from Sentry (source, dedupe key or label) */
 const SENTRY = `(t.source_kind = 'sentry' OR t.dedupe_key LIKE 'sentry:%' OR 'sentry' = ANY(t.labels))`;
@@ -16,6 +23,7 @@ export function tasksDashboard(db: Queryable): DashboardContributor {
     id: 'tasks',
     async collect(q) {
       const pid = q.projectId;
+      const t = (m: ServerMessage) => renderServerMessage(q.locale ?? 'en', m);
       const byStatus = await db.unsafe<{ status: string; mine: number; team: number }[]>(
         `SELECT t.status, count(*) FILTER (WHERE t.assignee_kind = 'user' AND t.assignee_id = $2)::int AS mine, count(*)::int AS team
          FROM tasks t WHERE t.org_id = $1 AND ($3::uuid IS NULL OR t.project_id = $3) GROUP BY t.status`,
@@ -61,21 +69,21 @@ export function tasksDashboard(db: Queryable): DashboardContributor {
          ORDER BY t.updated_at DESC LIMIT 15`,
         [q.orgId, pid] as never[],
       );
-      const activity: DashboardActivityItem[] = done.map((t) => ({
-        key: `task_done:${t.id}`,
+      const activity: DashboardActivityItem[] = done.map((task) => ({
+        key: `task_done:${task.id}`,
         kind: 'task_done',
-        title: `Task #${t.number} done`,
-        detail: t.title,
-        link: `/tasks/${t.id}`,
-        at: t.updatedAt,
+        title: t(sm('card.taskDone', { number: task.number })),
+        detail: task.title,
+        link: `/tasks/${task.id}`,
+        at: task.updatedAt,
         status: 'succeeded',
-        projectId: t.projectId,
+        projectId: task.projectId,
       }));
 
       return {
         activity,
         counters: {
-          tasks: { columns: keys.map((k) => ({ key: k, label: columns.find((c) => c.key === k)?.name ?? DEFAULT_LABELS[k] ?? k })), mine, team },
+          tasks: { columns: keys.map((k) => ({ key: k, label: columns.find((c) => c.key === k)?.name ?? (DEFAULT_LABELS[k] ? t(DEFAULT_LABELS[k]) : k) })), mine, team },
           errors: { open: errors?.open ?? 0, perDay },
           reviews: { pullRequests: 0, tasksInReview: review?.n ?? 0 },
         },
