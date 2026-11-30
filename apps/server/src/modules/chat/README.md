@@ -175,10 +175,11 @@ bez członkostwa).
 | GET/PATCH/DELETE | `/messages/:id` | |
 | GET | `/messages/:id/thread`, `/messages/:id/transcript?thread=0|1` | |
 | POST | `/messages/:id/reactions` | `{emoji}` (przełącza) |
-| POST | `/messages/:id/task` | `{projectId, title?, description?, includeThread, priority?, assignee?, startWorkflowId?}` → `tasks.createTask` |
+| POST | `/messages/:id/task` | `{projectId, boardId?, title?, description?, includeThread, priority?, assignee?, startWorkflowId?}` → `tasks.createTask` (with `channelId`: without `boardId` the channel's default board, PLQ-459) |
 | POST | `/messages/:id/knowledge` | `{scope: org|project|user, projectId?, title?, note?, tags?, includeThread}` → `knowledge.write` |
 | POST | `/messages/:id/choice` | odpowiedź na kartę wyboru `{keys?, other?}` → `201 {message (karta), reply}`; 403 gdy pytanie jest do innej osoby, 409 gdy już odpowiedziano / wygasło |
 | GET | `/task-options` | agenci + workflow (jeśli serwis workflows udostępnia listę) |
+| GET | `/task-boards?projectId=&channelId=` | PLQ-459 (D36): `{ boards, channelBoard }` for the „Tablica” field of „Utwórz zadanie z rozmowy” |
 | GET | `/search?q=&channelId=` | full-text (prefiksy dla zwykłych zapytań, składnia websearch dla `"…"`, `-`, `OR`), także nazwy/treść załączników |
 | GET | `/attachments/config` | `{maxBytes, perMessage}` |
 | POST | `/attachments` | multipart: pole `file` (+ `channelId` jako pole przed plikiem lub `?channelId=`) → `201 {attachment}`; 413 `file_too_large`, 429 za dużo niewysłanych |

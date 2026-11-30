@@ -158,6 +158,8 @@ export interface ChannelSlotProps {
   /** the viewer may post (member or public, not archived) */
   canWrite: boolean;
   archived: boolean;
+  /** PLQ-459: the project the channel belongs to (absent on callers that do not know it) */
+  projectId?: Id | null;
 }
 
 /** Props of `project.settings`: sections of a project's settings dialog (Settings → Projekty), e.g. the autonomy level. */

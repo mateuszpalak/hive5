@@ -379,6 +379,8 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
           {
             orgId: c.orgId,
             projectId,
+            // PLQ-459 (D36): a task an agent creates while answering in a channel lands on the channel's default board
+            ...(c.context.channelId ? { channelId: c.context.channelId } : {}),
             title: input.title,
             description: input.description,
             priority: input.priority,
