@@ -22,7 +22,7 @@ const actionsRef = registerTopBarSlot('actions');
  * Screens fill the slots with `<TopBarSlot name="center | actions">` from '@/shell'.
  */
 export function TopBar({ section, collapsed, onToggleSidebar }: { section: NavItem; collapsed: boolean; onToggleSidebar: () => void }) {
-  const label = collapsed ? shellMessages.t('sidebar.show') : shellMessages.t('sidebar.hide');
+  const label = collapsed ? shellMessages.t('sidebar.expand') : shellMessages.t('sidebar.collapse');
   return (
     <header className="titlebar-pad hidden h-10 shrink-0 items-center gap-3 pr-2 pl-3.5 md:flex">
       <div className="flex min-w-0 shrink items-center gap-2">
