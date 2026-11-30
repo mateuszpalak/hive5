@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { KnowledgeDoc } from '@hive/contracts';
 import type { ServiceRegistry } from '../../../sdk.ts';
-import { buildSystemPrompt, type PromptInput } from '../prompt.ts';
+import { buildSystemPrompt, replyLanguageOf, type PromptInput } from '../prompt.ts';
 import { transcriptInPrompt } from '../runner.ts';
 import { ensureSkillFrontmatter, materializeSkills, parseFrontmatter, resolveSkills } from '../skills.ts';
 import { aggregateStatus, viewerStatus } from '../status.ts';
@@ -77,6 +77,26 @@ describe('system prompt', () => {
     expect(p).not.toContain('Organization and project rules');
     expect(p).not.toContain('## Skills');
     expect(p).not.toContain('The conversation the request comes from');
+  });
+
+  it('replies in the language of the requesting person, English by default (PLQ-486)', () => {
+    const style = (p: string) => p.slice(p.indexOf('## Style'));
+    expect(style(buildSystemPrompt(basePrompt({ replyLanguage: 'en' })))).toContain('Reply in English, unless the person writes to you in another language: then reply in that language.');
+    expect(style(buildSystemPrompt(basePrompt({ replyLanguage: 'pl' })))).toContain('Reply in Polish, unless the person writes to you in another language: then reply in that language.');
+    // no person behind the run (webhook, event) or not threaded: English
+    for (const p of [buildSystemPrompt(basePrompt()), buildSystemPrompt(basePrompt({ replyLanguage: null, user: null }))]) {
+      expect(style(p)).toContain('Reply in English, unless');
+      expect(p).not.toContain('Polish');
+    }
+  });
+
+  it('maps the app language setting to the reply language (D42)', () => {
+    expect(replyLanguageOf({ locale: 'pl' })).toBe('pl');
+    expect(replyLanguageOf({ locale: 'en' })).toBe('en');
+    expect(replyLanguageOf({ locale: 'system' })).toBe('en');
+    expect(replyLanguageOf({})).toBe('en');
+    expect(replyLanguageOf(null)).toBe('en');
+    expect(replyLanguageOf(undefined)).toBe('en');
   });
 
   it('drops a transcript that is already in the prompt', () => {

@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "kind": "agent",
+  "slug": "team-digest",
+  "name": "Chronicler",
+  "version": "1.0.2",
+  "description": "Every morning publishes a short team digest: gates waiting for approval, new errors, blockers and progress; no spam when nothing changed.",
+  "author": "Hive5",
+  "icon": "☀️",
+  "category": "team",
+  "tags": [
+    "digest",
+    "report"
+  ],
+  "license": "Apache-2.0",
+  "changelog": [
+    {
+      "version": "1.0.2",
+      "date": "2026-11-30",
+      "notes": "Replies in the language of the person the agent works for (their app language, English by default) instead of always in Polish."
+    },
+    {
+      "version": "1.0.1",
+      "date": "2026-11-30",
+      "notes": "Content translated into English (the repository language); behaviour unchanged."
+    },
+    {
+      "version": "1.0.0",
+      "date": "2026-11-26",
+      "notes": "First version."
+    }
+  ],
+  "dependencies": {
+    "skills": [
+      "daily-digest@^1.0.0"
+    ],
+    "apps": [],
+    "agents": [],
+    "guidelines": []
+  },
+  "agent": {
+    "role": "Team chronicler",
+    "persona": "Concise and matter-of-fact, writes only about what matters.",
+    "instructionsFile": "AGENT.md",
+    "model": "haiku",
+    "provider": "claude",
+    "permissions": "read_only",
+    "skills": [
+      "daily-digest"
+    ],
+    "apps": [],
+    "avatar": "☀️"
+  }
+}
