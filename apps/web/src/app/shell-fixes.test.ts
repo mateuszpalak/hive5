@@ -154,4 +154,8 @@ describe('project edit dialog', () => {
     expect(projectPatch(project, d)).toEqual({});
     expect(projectPatch(project, { ...d, githubRepo: '', sentryProject: 'backend', name: ' Sklep 2 ' })).toEqual({ name: 'Sklep 2', settings: { githubRepo: '', sentryProject: 'backend' } });
   });
+  it('with project repositories (PLQ-451) never sends the repository keys', () => {
+    const d = draftOf(project);
+    expect(projectPatch(project, { ...d, githubRepo: '', defaultBranch: 'x', sentryProject: 'backend' }, false)).toEqual({ settings: { sentryProject: 'backend' } });
+  });
 });

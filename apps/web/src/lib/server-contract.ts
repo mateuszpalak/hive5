@@ -43,6 +43,7 @@ export const CAPABILITY_LABEL: Record<ServerCapability, string> = {
   'plan-first': 'tryb „Najpierw plan” agentów',
   'claude-code-import': 'import rozmów z Claude Code',
   'herdr-live': 'praca z sesjami herdr na żywo',
+  'project-repos': 'wiele repozytoriów w projekcie',
 };
 
 let current: ServerContract | null = null;
