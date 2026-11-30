@@ -110,7 +110,7 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
       store.getDefinition(ctx.db, view.workflowId),
       store.getRunRow(ctx.db, runId),
     ]);
-    // v3: why the viewer may (not) decide on each open gate — the UI explains it
+    // v3: why the viewer may (not) decide on each open gate: the UI explains it
     const gateAccess: Record<Id, { canDecide: boolean; canApprove: boolean; reason: string | null }> = {};
     if (viewerId && row) {
       for (const a of approvals) if (a.status === 'pending') gateAccess[a.id] = await mod.engine.gateAccess(a, row, viewerId);
@@ -301,7 +301,7 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
     if (ids.some((id) => !members.has(id))) throw badRequest('Required people must be members of the organization');
   }
 
-  /** v3: rules cards of open gates — of runs linked to a task (task context) or to a pull request. */
+  /** v3: rules cards of open gates: of runs linked to a task (task context) or to a pull request. */
   app.get('/gates', member, async (req) => {
     const org = auth.org(req);
     const q = z.object({ taskId: uuid.optional(), repo: z.string().max(200).optional(), number: z.coerce.number().int().min(1).optional() }).parse(req.query);
@@ -369,7 +369,7 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
   });
 
   /**
-   * v3 (PLAN §15.1 p.3a): record an agent's opinion on a gate — e.g. the owner relays the review
+   * v3 (PLAN §15.1 p.3a): record an agent's opinion on a gate: e.g. the owner relays the review
    * an agent wrote elsewhere. Only the agent's owner or an admin; the opinion never counts toward
    * a human approval (same path as the agents' `workflow_gate_decide` tool).
    */

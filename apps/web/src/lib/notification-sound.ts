@@ -3,7 +3,7 @@ import { isLinkOnScreen } from './links';
 import { playSound, type SoundEvent } from './sounds';
 
 /**
- * PLQ-411 / W6 — when an event sound plays: important events only (a mention of me, a message in my
+ * PLQ-411 / W6. When an event sound plays: important events only (a mention of me, a message in my
  * DM, a decision waiting for me, the outcome of work I started), never for the thing I'm looking at,
  * at most once per MIN_GAP_MS across all tabs of this browser. The "sent" tick answers my own action
  * in this window, so it has its own short gap and never holds the others back.

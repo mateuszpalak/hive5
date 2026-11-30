@@ -16,7 +16,7 @@ import type {
 } from '@hive/contracts';
 
 /**
- * Hive5 Core JSON-RPC protocol (docs/HIVE5-CORE.md §3–§6) — the TypeScript mirror of
+ * Hive5 Core JSON-RPC protocol (docs/HIVE5-CORE.md §3–§6): the TypeScript mirror of
  * `crates/hive5-core/schema/hive5-core.openrpc.json`. Both must change together. The frames the
  * daemon sends are also described by `crates/hive5-core/schema/hive5-core.schema.json` (generated
  * from the Rust types) and checked at runtime by the zod schemas in `schema.ts` (PLQ-424).
@@ -74,7 +74,7 @@ export const CORE_ERROR = {
   limit: -32004,
   /** process could not be spawned (claude missing, isolation required but unavailable …) */
   spawnFailed: -32005,
-  /** events.subscribe fromSeq is older than the journal keeps — resync with session.list */
+  /** events.subscribe fromSeq is older than the journal keeps; resync with session.list */
   replayGap: -32006,
   /** feature not supported on this platform / build */
   unsupported: -32007,
@@ -179,7 +179,7 @@ export interface CoreIsolationOptions {
   required?: boolean;
   /** extra read-write paths inside the sandbox (must be under workspace roots or the claude config dir) */
   writablePaths?: string[];
-  /** network inside bwrap (default true — Claude needs the API) */
+  /** network inside bwrap (default true, Claude needs the API) */
   network?: boolean;
   limits?: { memoryMb?: number; maxProcesses?: number; openFiles?: number };
 }
@@ -236,7 +236,7 @@ export interface AgentSessionSpec {
   /** local Claude Code plugin dirs (`--plugin-dir`, e.g. the agent's Hive5 skills); inside the workspace roots */
   pluginDirs?: string[];
   /**
-   * v3 (PLAN §15.1 p.4): guard hooks — the daemon writes a settings file whose hooks call
+   * v3 (PLAN §15.1 p.4): guard hooks: the daemon writes a settings file whose hooks call
    * `hive5-core hook` and passes it with `--settings` (older daemons ignore it)
    */
   guards?: RunGuardSpec;
@@ -293,7 +293,7 @@ export interface SessionReadParams {
   /**
    * 'events' (default): persisted events of the session after `fromSeq`
    * 'transcript': user/assistant messages and tool calls as markdown-ish text
-   * 'screen': terminal only — current screen (+ `scrollbackLines` of history)
+   * 'screen': terminal only: current screen (+ `scrollbackLines` of history)
    */
   format?: 'events' | 'transcript' | 'screen';
   fromSeq?: number;
@@ -373,7 +373,7 @@ export interface CoreEventMap {
   'session.status': { status: CoreSessionStatus; previous: CoreSessionStatus; reason: string | null; lifecycle: CoreSessionLifecycle };
   'session.exited': { exitCode: number | null; signal: string | null; reason: string | null };
   'session.removed': Record<string, never>;
-  /** agent: normalized Claude stream item (no `status` / `done` — see agent.turn.*) */
+  /** agent: normalized Claude stream item (no `status` / `done`; see agent.turn.*) */
   'agent.event': { turn: number; event: Exclude<AgentRunEvent, { type: 'status' } | { type: 'done' }> };
   'agent.turn.started': { turn: number; input: string; mode: SessionSendMode | 'start' | 'recovery' };
   'agent.turn.finished': {
@@ -426,7 +426,7 @@ export interface EventsSubscribeResult {
 export interface CoreNotificationMap {
   /** event for a subscription */
   event: { subscriptionId: string; event: CoreEvent };
-  /** subscription dropped because the client was too slow — resubscribe with fromSeq = lastSeq */
+  /** subscription dropped because the client was too slow; resubscribe with fromSeq = lastSeq */
   'events.overflow': { subscriptionId: string; lastSeq: number };
   /** live terminal bytes for an attachment (not persisted in the journal) */
   'terminal.output': { attachmentId: string; sessionId: CoreSessionId; outputSeq: number; dataBase64: string };

@@ -4,13 +4,13 @@ import type { DiffLineRange, ResultFileDiff, ResultPerson } from './result-revie
 import { conforms, idSchema, isoDateSchema, tolerantEnum } from './wire-schema.ts';
 
 /**
- * PLQ-431 — line comments on an agent's changes, sent to the agent from the composer.
+ * PLQ-431: line comments on an agent's changes, sent to the agent from the composer.
  *
  * A person selects lines in a diff (a result version of a review, or the live changes of a run's
  * worktree) and writes a comment. "Send to the agent" puts it into the composer as a token (a
  * **draft**, visible only to its author); the composer sends every token in it together with the
  * person's text as one message to the agent: the next turn on a review ("Revise": same session,
- * paid by the sender, acceptance withdrawn — D28), a steer of a run in progress when that run takes
+ * paid by the sender, acceptance withdrawn, D28), a steer of a run in progress when that run takes
  * steers, or a chat message in the agent's conversation. Sent comments stay on the version (or
  * run) they were written on and become **outdated** when the lines changed afterwards.
  */
@@ -53,7 +53,7 @@ export interface DiffComment extends DiffLineRange {
 /** The live changes of a run's worktree against the base of its review (or the start of its turn). */
 export interface RunWorktree {
   runId: Id;
-  /** false: nothing to show — `reason` says why */
+  /** false: nothing to show; `reason` says why */
   available: boolean;
   reason: string | null;
   /** what the changes are compared with */

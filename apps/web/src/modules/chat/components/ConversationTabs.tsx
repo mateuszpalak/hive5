@@ -20,11 +20,11 @@ export interface ConversationTabsProps {
   canWrite: boolean;
   creating?: boolean;
   /**
-   * `strip` (default) — a compact bar above the messages (phones);
-   * `bar` — browser-style tabs in the desktop window's title bar (the top bar's center slot).
+   * `strip` (default): a compact bar above the messages (phones);
+   * `bar`: browser-style tabs in the desktop window's title bar (the top bar's center slot).
    */
   variant?: 'strip' | 'bar';
-  /** `bar`: who the conversation is with — the avatar on each tab, the name on the active one */
+  /** `bar`: who the conversation is with: the avatar on each tab, the name on the active one */
   peer?: { name: string; avatar: ReactNode };
   className?: string;
   onSelect(id: Id | null): void;
@@ -36,7 +36,7 @@ export interface ConversationTabsProps {
   onReopen(conversation: ChatConversationSummary): void;
 }
 
-/** Tabs that are on the bar: not closed by me, not archived — plus the one on screen. */
+/** Tabs that are on the bar: not closed by me, not archived; plus the one on screen. */
 export function openTabs(list: ConversationList | undefined, activeId: Id | null): ChatConversationSummary[] {
   return (list?.conversations ?? []).filter((c) => (!c.hidden && !c.archivedAt) || c.id === activeId);
 }

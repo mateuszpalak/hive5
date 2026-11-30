@@ -43,7 +43,7 @@ export interface ResolvedAvatar {
 
 /**
  * How an agent avatar renders. A URL wins; a catalog agent (matched by slug when its avatar is empty,
- * or by its catalog emoji — many lists carry no slug) gets its mascot; 🐝 is the plush bee itself;
+ * or by its catalog emoji; many lists carry no slug) gets its mascot; 🐝 is the plush bee itself;
  * anything else stays an emoji.
  */
 export function resolveAgentAvatar(avatar: string | null | undefined, slug?: string | null): ResolvedAvatar {
@@ -56,11 +56,11 @@ export function resolveAgentAvatar(avatar: string | null | undefined, slug?: str
   return { image: DEFAULT_MASCOT, emoji: src ?? CATALOG_MASCOTS[mascot] ?? null, mascot };
 }
 
-/** W2 — what an agent's plush bee is doing (see lib/agent-mood.ts for how it follows the agent) */
+/** W2: what an agent's plush bee is doing (see lib/agent-mood.ts for how it follows the agent) */
 export type AgentMood = 'idle' | 'thinking' | 'working' | 'typing' | 'waiting' | 'done';
 
 /**
- * W2 — where each mascot's eyes and back wing sit, as % of the square image: [cx, cy, rx, ry] per eye
+ * W2. Where each mascot's eyes and back wing sit, as % of the square image: [cx, cy, rx, ry] per eye
  * (an eyelid overlay blinks over it) and [x, y] of the wing root (a small organza wing flutters there,
  * behind the body). Measured on the 256 px art; an image without a rig only gets the body motion.
  */

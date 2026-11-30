@@ -232,7 +232,7 @@ export class RunsRepo {
   }
 
   /**
-   * Insert a running run unless an equivalent one (same dedupe key) is running or succeeded —
+   * Insert a running run unless an equivalent one (same dedupe key) is running or succeeded:
    * atomic thanks to the partial unique index (concurrent webhook retries cannot both win).
    * A duplicate is recorded as a finished "no_changes" run.
    */

@@ -278,7 +278,7 @@ describe('F12: autonomy brake of agent ↔ agent chains', () => {
     expect(brake).toMatchObject({ status: 'pending', reason: 'runs', runCount: 2, allowedRuns: 2, grant: 2, pendingAgentIds: [helperId], pendingAgentNames: ['Helper'], payerId: ala.user.id });
     expect(brake!.steps.map((s) => `${s.calledBy.name}→${s.agentName}`)).toEqual(['Worker→Helper', 'Helper→Worker']);
 
-    // the payer (or an admin) decides — Bartek is neither
+    // the payer (or an admin) decides: Bartek is neither
     expect((await api('POST', `/api/agents/chain-brakes/${brake!.id}/decide`, bartek.token, { action: 'continue' })).status).toBe(403);
     const decided = await api<{ brake: ChainBrake }>('POST', `/api/agents/chain-brakes/${brake!.id}/decide`, ala.token, { action: 'continue' });
     expect(decided.body.brake.status).toBe('continued');

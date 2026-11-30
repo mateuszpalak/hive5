@@ -5,7 +5,7 @@ import { defineTool, type ToolDefinition, type ToolResult } from '@hive/plugin-s
 /**
  * PLQ-433 "Plan first" (D35): what a plan-first run gets on top of its tools, on every runtime
  * (in-process Agent SDK, Hive5 Core and devices reach the same tools through `/mcp/run`):
- * - `submit_plan` — hands the finished plan over (Claude's `ExitPlanMode` ends up in the same place);
+ * - `submit_plan`: hands the finished plan over (Claude's `ExitPlanMode` ends up in the same place);
  * - every Hive5 / app tool that is not read-only refuses to run while the run is still planning,
  *   whatever the provider or runtime let through.
  */

@@ -56,7 +56,7 @@ function definition(schema: Json): Json {
   return def;
 }
 
-/** `anyValue`: properties of any JSON value (`true` / description only) — zod's `unknown()` also accepts a missing key */
+/** `anyValue`: properties of any JSON value (`true` / description only); zod's `unknown()` also accepts a missing key */
 function jsonShape(schema: Json): { keys: string[]; required: Set<string>; anyValue: Set<string> } {
   const def = definition(schema);
   const props = (def['properties'] as Record<string, unknown> | undefined) ?? {};

@@ -220,7 +220,7 @@ export async function dashboardUsage(
         source: 'service',
       });
     } catch (err) {
-      deps.log.warn({ err }, 'agents usage report failed — falling back to local query');
+      deps.log.warn({ err }, 'agents usage report failed: falling back to local query');
     }
   }
   if (await hasTurnTable(deps.db).catch(() => false)) {
@@ -228,7 +228,7 @@ export async function dashboardUsage(
       const [turns, legacy] = await Promise.all([turnBuckets(deps.db, o), runBuckets(deps.db, o, true)]);
       return buildUsageResponse([...turns, ...legacy], { now, tzOffsetMin: q.tzOffsetMin, scope, source: 'turns' });
     } catch (err) {
-      deps.log.warn({ err }, 'agent_turn_usage query failed — falling back to agent_runs.usage');
+      deps.log.warn({ err }, 'agent_turn_usage query failed: falling back to agent_runs.usage');
     }
   }
   return buildUsageResponse(await runBuckets(deps.db, o), {

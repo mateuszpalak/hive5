@@ -156,7 +156,7 @@ describe('„Zawsze pozwalaj na…” on the approval card', () => {
   });
 
   it('explains why no rule is possible and goes back to the normal decision', async () => {
-    options = { eligible: false, reason: 'Plik jest poza katalogiem roboczym przebiegu — zawsze wymaga zgody.' };
+    options = { eligible: false, reason: 'Plik jest poza katalogiem roboczym przebiegu, więc zawsze wymaga zgody.' };
     wrap(<ApprovalCard approval={{ ...base, tool: 'Edit', input: { file_path: '/etc/hosts' } }} />);
     fireEvent.click(screen.getByRole('button', { name: /Zawsze pozwalaj na/ }));
     expect(await screen.findByText(/poza katalogiem roboczym/)).toBeTruthy();

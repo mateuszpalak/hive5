@@ -11,7 +11,7 @@ import { profileMessages } from './profile.messages';
 
 const { t: tr } = profileMessages;
 
-/** PLAN §15.1 p.8 — token use and cost: per agent (per day, per run) and per run (per turn). */
+/** PLAN §15.1 p.8. Token use and cost: per agent (per day, per run) and per run (per turn). */
 
 const triggerLabel = (k: string | null | undefined): string | null => (k && k in RUN_TRIGGER_LABEL ? RUN_TRIGGER_LABEL[k as RunTriggerKind] : null);
 
@@ -46,7 +46,7 @@ function Stat({ label, value }: { label: string; value: string }) {
 }
 
 /**
- * PLQ-414: the agent is shared, the caller pays — whose Claude limit the turns used, per person
+ * PLQ-414: the agent is shared, the caller pays: whose Claude limit the turns used, per person
  * (owner and admins; everyone else sees only their own usage).
  */
 export function PerPersonUsage({ people }: { people: { userId: string; name: string; totals: UsageTotals }[] }) {
@@ -74,7 +74,7 @@ export function PerPersonUsage({ people }: { people: { userId: string; name: str
   );
 }
 
-/** Agent page: usage of the last N days (owner and admins — `agent.usage30d` is null for others). */
+/** Agent page: usage of the last N days (owner and admins; `agent.usage30d` is null for others). */
 export function AgentUsageCard({ agent }: { agent: AgentDetails }) {
   const navigate = useNavigate();
   const [days, setDays] = useState(30);
@@ -178,7 +178,7 @@ export function RunUsageSummary({ runId }: { runId: string }) {
                   <td className="px-3 py-1.5 text-right">
                     {formatTokens(u.cacheReadTokens)} / {formatTokens(u.cacheWriteTokens)}
                   </td>
-                  <td className="px-3 py-1.5 text-right">{u.costUsd === null ? '—' : formatCost(u.costUsd)}</td>
+                  <td className="px-3 py-1.5 text-right">{u.costUsd === null ? '–' : formatCost(u.costUsd)}</td>
                 </tr>
               ))}
             </tbody>

@@ -9,7 +9,7 @@ import { createFakeBackend } from './fake-embedder.ts';
  *
  * - `HIVE_EMBEDDINGS`            `on` (default) | `off` (no model, full-text only) | `fake` (dev/test)
  * - `HIVE_EMBEDDING_MODEL`       Hugging Face model id (default `Xenova/multilingual-e5-small`; must
- *                                produce 384-dim vectors — the column is vector(384))
+ *                                produce 384-dim vectors; the column is vector(384))
  * - `HIVE_EMBEDDING_DTYPE`       ONNX weights: `q8` (default, ~120 MB) | `fp32` | `fp16` | `q4`
  * - `HIVE_EMBEDDINGS_OFFLINE=1`  never download; use only files already in `<HIVE_DATA_DIR>/models`
  * - `HIVE_EMBEDDING_MIN_SIMILARITY` default similarity floor of semantic hits (0..1)

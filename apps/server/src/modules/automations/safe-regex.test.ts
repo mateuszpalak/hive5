@@ -35,7 +35,7 @@ describe('RegexSandbox', () => {
   });
 
   it('times out on catastrophic backtracking without blocking the event loop for long', () => {
-    // polynomial blow-up passes the static check (no groups) — the time budget protects the server
+    // polynomial blow-up passes the static check (no groups); the time budget protects the server
     const evil = new RegexSandbox({ budgetMs: 150 });
     let timedOut = '';
     evil.onTimeout = (p) => (timedOut = p);

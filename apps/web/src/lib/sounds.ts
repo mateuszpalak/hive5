@@ -7,7 +7,7 @@
  * peak ceiling), cached as an AudioBuffer and then played through a gain node for the volume.
  *
  * Autoplay policy: an AudioContext is created / resumed only from a user gesture (`installAudioUnlock`
- * listens for the first pointer/key input). Before that `playBeeBuzz()` quietly returns false —
+ * listens for the first pointer/key input). Before that `playBeeBuzz()` quietly returns false:
  * no console errors, no "AudioContext was not allowed to start" warnings.
  */
 
@@ -419,7 +419,7 @@ function prepareBuffer(ctx: AudioContext, event: SoundEvent): Promise<AudioBuffe
   return b;
 }
 
-/** Create / resume the AudioContext — only call from a user gesture. */
+/** Create / resume the AudioContext; only call from a user gesture. */
 async function unlock(): Promise<AudioContext | null> {
   const Ctor = audioContextCtor();
   if (!Ctor) return null;

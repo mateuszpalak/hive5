@@ -15,7 +15,7 @@ const variants: Record<ButtonVariant, string> = {
 };
 
 /**
- * W4 — three control heights (styles.css `--control-sm|md|lg` = 32 / 40 / 48 px). `sm` and `icon-sm`
+ * W4: three control heights (styles.css `--control-sm|md|lg` = 32 / 40 / 48 px). `sm` and `icon-sm`
  * grow to 40 on touch screens so every tap target stays ≥ 40 px; `lg` is for the screen's main action.
  */
 const sizes: Record<ButtonSize, string> = {

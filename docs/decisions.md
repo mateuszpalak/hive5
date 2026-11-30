@@ -346,7 +346,7 @@ follows in code and product), **links**.
 - **Context:** a batch of features (F2–F12, U1–U9, W1–W6) came from an analysis of an AGPL chat app,
   which is AGPL; the next round of architecture work (PLQ-417–426) comes from an analysis of
   an MIT project, which is MIT.
-- **Decision:** from **an AGPL chat app**: ideas only — no code, CSS, tokens, icons, assets or copy;
+- **Decision:** from **an AGPL chat app**: ideas only: no code, CSS, tokens, icons, assets or copy;
   each such PR says "Idea inspired by an AGPL chat app, own implementation". From **an MIT project**
   (MIT, © 2026 its author): patterns freely; code may be reused **with attribution**, by adding
   the MIT notice and copyright to `THIRD_PARTY_NOTICES.md` and naming the source in the PR. Extends
@@ -422,7 +422,7 @@ follows in code and product), **links**.
 - **Decision:**
   - A person creates a rule **only from a pending tool approval they may decide** (D17: the acting
     user or an admin), through the decide route; the server recomputes the proposals from that
-    approval (exact binding) — no route or tool lets an agent create, widen or approve a rule.
+    approval (exact binding); no route or tool lets an agent create, widen or approve a rule.
   - Rule shapes: exact Bash command; Bash command prefix (argv tokens, never a bare `*`; no prefix
     for interpreters, wrappers, `sudo`, network and destructive programs, or install / publish /
     push / config subcommands); Edit or Write of a file / `dir/**` inside the run's workspace
@@ -442,7 +442,7 @@ follows in code and product), **links**.
     and revocable on the agent page and in Settings › Approval rules (creator, the person concerned,
     the agent's owner or an admin revoke); creation and revocation are audited.
 - **Consequences:** migration 219; `decideToolPermission` (contracts) is the single decision point
-  — PLQ-430 adds a level, PLQ-434 adds `stops`, and a stop always wins. D17 still holds: the risk
+  (PLQ-430 adds a level, PLQ-434 adds `stops`, and a stop always wins). D17 still holds: the risk
   chips stay a hint for the person; the stops are the permission check.
 - **Links:** PLQ-428; `packages/contracts/src/permission-rules.ts`, `apps/server/src/modules/agents/permission-rules.ts`.
 
@@ -497,7 +497,7 @@ follows in code and product), **links**.
   agents) are refused. "Revise" sends the person's feedback to the same agent session as the
   next turn (same task, conversation and runner) and runs on the limit of the person who asks
   (D9). "Create commit and PR": commit of the accepted tree to the task branch, pushed when the
-  repository has a remote — is available only when the latest version is accepted and the files
+  repository has a remote. It is available only when the latest version is accepted and the files
   have not changed since. Anyone who may read every run of the review may decide (DM reviews:
   only the conversation's members, D11).
 - **Consequences:** device runs (repository on the person's machine) have no versions yet; an
@@ -516,7 +516,7 @@ follows in code and product), **links**.
 - **Decision:** Codex runs through `codex app-server`, never through a terminal UI. hive-core
   spawns it per session (`agent.provider = "codex"`, feature `codex`, docs/HIVE5-CORE.md §6.7) on
   the server and on devices; the provider plugin `plugins/codex` runs the same protocol in
-  process when the daemon does not announce `codex`, and serves login (ChatGPT device code — the
+  process when the daemon does not announce `codex`, and serves login (ChatGPT device code; the
   user signs in, Hive5 never does it for them), account status and limits. Codex events map onto
   the existing run event model with Claude's tool names, so approvals (risk chips), the work block
   and usage need no Codex special case. Permission modes map to Codex policies that are never
@@ -561,7 +561,7 @@ follows in code and product), **links**.
 ### Part 1: a run a restart interrupted waits for "Continue" (no automatic resume)
 
 - **Context:** a hive-server restart failed the runs it interrupted, while a Hive5 Core or device
-  restart resumed them by itself with a recovery prompt — work (and the payer's limit) went on
+  restart resumed them by itself with a recovery prompt: work (and the payer's limit) went on
   without anybody deciding, or was lost. The owner decided in PLQ-436 that "Continue" replaces
   the automatic resume.
 - **Decision:** runs interrupted by any restart (hive-server: in-process runs that were `running` /
@@ -576,7 +576,7 @@ follows in code and product), **links**.
   default prompt.
 - **Links:** PLQ-436.
 
-### Part 2 — Claude Code CLI conversations: read-only import into a DM tab, continued on the same device
+### Part 2: Claude Code CLI conversations: read-only import into a DM tab, continued on the same device
 
 - **Context:** people start work in Claude Code CLI and want to continue it with a Hive5 agent.
 - **Decision:** the device (Hive5 Core) lists and reads `~/.claude/projects/**/<session>.jsonl`
@@ -598,7 +598,7 @@ follows in code and product), **links**.
   of a new kind; the owner wanted one autonomy setting with overrides and a visible log of what
   Hive5 decided on their behalf (PLQ-430).
 - **Decision:**
-  - Three levels for tool approvals: **Ask** (default — every call without a rule asks), **Auto**
+  - Three levels for tool approvals: **Ask** (default: every call without a rule asks), **Auto**
     (low-risk calls inside the run's workspace are allowed; deleting, moving, history rewrites,
     hidden code, network, paths outside the workspace, medium and high risk ask), **Full**
     (everything is allowed except the stops). The stops (high risk, privilege escalation, network
@@ -668,7 +668,7 @@ follows in code and product), **links**.
   The quoted code comes from the server's diff, never from the client. Sent comments stay on the
   version they were written on and are marked outdated when their lines changed later. Reading
   follows D28 / D11; personal API tokens cannot write or send comments.
-- **Consequences:** a turn-based (SDK) run takes no comments while it works — they wait as tokens;
+- **Consequences:** a turn-based (SDK) run takes no comments while it works; they wait as tokens;
   comments on a device run's repository are not possible (the server cannot read it).
 - **Links:** PLQ-431.
 
@@ -688,7 +688,7 @@ follows in code and product), **links**.
     non-read-only Hive5 / app tool refuses in its handler. In the single decision path
     (`decideToolPermission`, D25 / D32 / D33) planning sits right after the stops: **stops →
     planning → "Always allow" rules → autonomy level**. A call hitting a stop rule still waits
-    for a person (D33); any other call that reaches the approval path is refused — no rule, no
+    for a person (D33); any other call that reaches the approval path is refused: no rule, no
     autonomy level, no "full access" and no click lets it through before the plan is approved.
   - The agent hands the plan over with Claude's `ExitPlanMode` (intercepted, never executed) or
     the Hive5 tool `submit_plan`. The plan is agent output: bounded (40 000 chars), stored as a
@@ -700,7 +700,7 @@ follows in code and product), **links**.
     feedback to the same session, still read-only, and the next version replaces the card;
     "Reject" ends the run. Decisions name the version and apply only to the latest one.
   - Only the person behind the run or an admin who may read the run decides, in an app session:
-    personal API tokens (scripts, MCP, agents) are refused — an agent never approves its own plan
+    personal API tokens (scripts, MCP, agents) are refused; an agent never approves its own plan
     (D5). Who, when and which version is stored on the plan and audited (`agent.plan.*`).
   - A provider declares the capability in its manifest (`provider.planMode`, Claude ≥ 1.5.0).
     Without it the option is disabled with the reason, saving an agent with it is refused and a
@@ -729,13 +729,13 @@ follows in code and product), **links**.
     between boards.
   - **Work across several repositories = sub-tasks**, one repository each (own worktree, own PR,
     own review, D28). A single task spanning several repositories is v2, only on request.
-  - **Repository routing — an agent never guesses the repository.** Resolution order: the run's
+  - **Repository routing: an agent never guesses the repository.** Resolution order: the run's
     repository (`context.repoId`) → the task's repository (`tasks.repo_id`) → the board's default
     repository → the project's only repository. When it is still ambiguous, the UI requires a
     choice before start ("Assign task" shows the field when there is more than one candidate);
     for starts without a UI (webhooks, automations, channels, agent ↔ agent) the agent asks with
     `request_decision` (D30) and creates the worktree only after a person chose. The agent gets a
-    map of the project's repositories in its prompt — data, not authority.
+    map of the project's repositories in its prompt: data, not authority.
   - **The top bar selects only the project.** The board is chosen on the Tasks screen (with
     "All boards") and remembered per person and project; the other screens do not split by
     board.
@@ -786,8 +786,8 @@ follows in code and product), **links**.
   `herdr agent attach` hint (D12: "read-only"), so the owner could not answer an agent's question or
   its own permission prompt from Hive5. herdr core (the Herdr app) streams a terminal and takes keys
   on a framed `terminal.attach`; the herdr TUI takes raw input (`pane.send_text`) and can be read.
-- **Decision:** supersedes the read-only part of D12 (the rest — opt-in per device, owner only,
-  memory only — stays).
+- **Decision:** supersedes the read-only part of D12 (the rest, opt-in per device, owner only,
+  memory only, stays).
   - Opening an imported session shows it **live** in Hive5's terminal view (herdr core: its byte
     stream; herdr TUI: the visible screen polled every 250 ms).
   - The view starts as **"View only"**; **"Take over control"** sends what the person types

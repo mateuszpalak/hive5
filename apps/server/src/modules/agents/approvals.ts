@@ -56,7 +56,7 @@ export class ApprovalCenter {
 
   /**
    * Wait again for an approval that is still pending in the database (asked before a server
-   * restart by a run that survived it — hive5-core session / device). No events are emitted.
+   * restart by a run that survived it, hive5-core session / device). No events are emitted.
    */
   adopt(approval: AgentApproval, hooks: { signal?: AbortSignal } = {}): Promise<ApprovalOutcome> {
     const existing = this.#waiters.get(approval.id);
@@ -77,7 +77,7 @@ export class ApprovalCenter {
   }
 
   /**
-   * Forget the in-memory waiters of a run without deciding (the run outlives this process — its
+   * Forget the in-memory waiters of a run without deciding (the run outlives this process; its
    * approvals stay pending in the database and are adopted again after the restart).
    */
   detachRun(runId: Id): void {
@@ -103,7 +103,7 @@ export class ApprovalCenter {
       this.#settle(row);
       await this.#bus.emit('agent.approval.decided', { approval: row }, { audience: { org: row.orgId } });
     } else {
-      // already decided elsewhere, or the row vanished — release the waiter anyway
+      // already decided elsewhere, or the row vanished: release the waiter anyway
       const w = this.#waiters.get(id);
       if (w) this.#settle({ ...w.approval, status: 'cancelled' });
     }

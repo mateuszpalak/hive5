@@ -156,7 +156,7 @@
   }
 
   // reveal the (hidden / invisible) desktop window only once the meadow is decoded, in the DOM and
-  // painted, so its first visible frame is the splash — never the bare window, a blank webview or
+  // painted, so its first visible frame is the splash, not the bare window, a blank webview or
   // the app underneath
   var bgSrc = dark ? root.dataset.bgDark : root.dataset.bgLight;
   var bgReady = new Promise(function (resolve) {

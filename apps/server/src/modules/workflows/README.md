@@ -1,7 +1,7 @@
 # Server module: `workflows`
 
 **Owner:** the `workflows` module agent. Work only inside `apps/server/src/modules/workflows/` (and
-`apps/web/src/modules/workflows/` for the UI). Shared files are read-only — see `docs/ARCHITECTURE.md`.
+`apps/web/src/modules/workflows/` for the UI). Shared files are read-only. See `docs/ARCHITECTURE.md`.
 
 Workflows with approval gates (PLAN §8): versioned graph definitions, a durable engine (state in
 Postgres, resumed after restart), nodes `start | end | agent | approval | condition | action | human_task`,
@@ -54,7 +54,7 @@ step that led here), `artifacts.<name>` (content) + `artifactDocs.<name>.{title,
   moves it to `done` (`doneStatuses` configurable) or manually (`POST …/steps/:nodeId/complete`).
 - Artifacts: `artifact` config on agent/action nodes, `hive.save_artifact`, or `POST …/artifacts` →
   `knowledge.write({ type: 'artifact' })` (inline fallback when knowledge is down) + link on the task.
-- Recovery (`onReady`, `#recoveryPlan`): steps left `running` by a dead process —
+- Recovery (`onReady`, `#recoveryPlan`): steps left `running` by a dead process:
   agent: its agent run succeeded → result taken; still alive (device / Hive5 Core) → re-attach
   (new attempt, same idempotency key → `runAgent({ idempotencyKey })` returns the live run); else re-run.
   approval with an opened gate → stays open. action that reached its integration (`meta.actionStartedAt`)
@@ -134,7 +134,7 @@ Migrations `503_workflows_gate_rules.sql` (table `workflow_gate_rules`; on `work
 `GET /gate-rules`, `PUT /gate-rules/org`, `PUT|DELETE /gate-rules/projects/:projectId`, web:
 Settings → Gate rules) plus the approval node (`requiredRoles`, `requiredUsers`,
 `requiredChecks`, `independentReview`, `ciRepo`/`ciRef`/`ciPullNumber`; protected like the other
-gate fields — a member cannot change them on a saved workflow). Levels only add requirements: the
+gate fields; a member cannot change them on a saved workflow). Levels only add requirements: the
 highest `minApprovals` wins, lists are unions, independent review is on if any level enables it; a
 requirement's `source` is the most general level that imposes it. A gate snapshots the levels when
 it opens (`rule_levels`), so a running gate keeps its rules.
@@ -150,10 +150,10 @@ any eligible person's rejection closes it (reject path or failure, as before).
 **Decisions.** Deciders = node approvers ∪ required people ∪ holders of required roles ∪ admins
 (`decider_ids` stores the extra people; they get the request too). Every human decision is recorded;
 when the card is not green yet the gate stays blocked (`Approval (1/2), waiting for: …`) and
-passes later when the missing piece arrives (criteria ticked — `POST /runs/:runId/approvals/:nodeId/criteria
-{itemId, checked}`, CI green — `POST …/rules/refresh` or the 60 s re-check `pollCiGates`
+passes later when the missing piece arrives (criteria ticked: `POST /runs/:runId/approvals/:nodeId/criteria
+{itemId, checked}`, CI green: `POST …/rules/refresh` or the 60 s re-check `pollCiGates`
 (`HIVE_WORKFLOW_GATE_POLL_MS`, 0 = off), artifact saved). The approve body may carry
-`checkedCriteria` (omitted = approving confirms every criterion — older clients, dashboard).
+`checkedCriteria` (omitted = approving confirms every criterion: older clients, dashboard).
 `GET /runs/:runId` returns `gateAccess[approvalId] = { canDecide, canApprove, reason }` so the UI
 explains why the viewer cannot approve.
 
@@ -163,11 +163,11 @@ without the owner's authority (`onBehalfOfOwner: false`) it is the agent's alone
 The agent tool `workflow_gate_decide` only reaches the gate of the run the agent works in, other
 gates need the owner's authority. It never
 counts toward any human requirement, so it never passes or rejects a gate. With independent review
-the work's authors — the run initiator and the task assignee (for an agent initiator / assignee: its
-owner) — cannot approve (403 with an explanation) and their earlier approvals do not count.
+the work's authors, the run initiator and the task assignee (for an agent initiator / assignee: its
+owner), cannot approve (403 with an explanation) and their earlier approvals do not count.
 
 **CI checks.** Target from trusted sources only: node `ciRepo`/`ciRef`/`ciPullNumber` (the workflow
-author's config), else the target the engine stored at start in `context.ciTarget` — a verified
+author's config), else the target the engine stored at start in `context.ciTarget`; a verified
 webhook payload (`provenance.kind = webhook`, passed by automations: `trigger.pr.headSha`,
 `trigger.pull_request.head.sha`, `repo`, `sha`, `number` …) or the GitHub pull request the task is
 linked to (`task.source.url` = `https://github.com/<owner>/<repo>/pull/<n>`). Free-form start
@@ -206,5 +206,5 @@ run neither. Shown in the run header and the runs list.
 **The least-privilege rule.** A run whose provenance has `onBehalfOfOwner: false` still executes on
 the acting user's account, but: every agent step gets `context.provenance = { kind: 'workflow',
 sourceId: runId, onBehalfOfOwner: false }` (the agents module must then drop owner-private knowledge,
-memories, personal integrations and auto-approved tools), and runs on the **server** runner —
+memories, personal integrations and auto-approved tools), and runs on the **server** runner,
 never on the owner's device, whatever the node or a handoff asks for. The step log says so.

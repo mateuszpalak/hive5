@@ -77,7 +77,7 @@ export function coreIsolation(userId: Id, config: CoreIsolationConfig, writableP
     ...(writablePaths.length ? { writablePaths } : {}),
     network: true,
     // no RLIMIT_AS (Node/V8 reserves huge virtual memory) and no RLIMIT_NPROC (it counts every
-    // process of the uid — with a shared uid it would break the whole account)
+    // process of the uid; with a shared uid it would break the whole account)
     limits: { openFiles: 4096 },
   };
 }

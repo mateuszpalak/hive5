@@ -61,6 +61,6 @@ describe('linear 1.3.0 (PLQ-456, D36)', () => {
   it('settings name the product Hive5 and use no em dash', () => {
     const text = linearSettingsFields.map((f) => `${f.label} ${f.help ?? ''} ${f.placeholder ?? ''}`).join('\n');
     expect(text).not.toMatch(/\bHive\b(?!5)/);
-    expect(text).not.toContain('—');
+    expect(text).not.toContain('\u2014');
   });
 });

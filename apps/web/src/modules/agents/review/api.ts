@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tansta
 import { reviewDiffResponseSchema, reviewResponseSchema, reviewsByRunsResponseSchema, runReviewResponseSchema, type Id, type ResultReview } from '@hive/contracts';
 import { api, useWsEvent } from '@/shell';
 
-/** PLQ-429 result review queries — every key starts with 'agents' like the rest of the module. */
+/** PLQ-429 result review queries: every key starts with 'agents' like the rest of the module. */
 export const reviewKeys = {
   all: ['agents', 'review'] as const,
   ofRun: (runId: Id) => ['agents', 'review', 'run', runId] as const,

@@ -26,7 +26,7 @@ import type { AgentRunDetails } from './types.ts';
  * worktree. The quoted lines come from the server's own diff (never from the client), so a
  * comment always names lines that really were in the change. A draft belongs to its author;
  * the composer sends drafts: through "Revise" on a review (`ResultReviews.revise`), as a steer of
- * the run in progress, as the run's next turn, or — from the chat composer — as a chat message.
+ * the run in progress, as the run's next turn, or (from the chat composer) as a chat message.
  */
 
 interface CommentRow {
@@ -66,7 +66,7 @@ export interface DiffCommentsDeps {
   start(request: ReviseRequest): Promise<{ runId: Id }>;
 }
 
-/** Lines `start..end` of one side of a file in its hunks — the quote of a comment (null: not in the diff). */
+/** Lines `start..end` of one side of a file in its hunks: the quote of a comment (null: not in the diff). */
 export function quoteOf(hunks: readonly DiffHunk[], anchor: Pick<Anchor, 'side' | 'start' | 'end'>): string | null {
   const lines: string[] = [];
   for (const hunk of hunks)
@@ -335,7 +335,7 @@ export class DiffComments {
 
   /**
    * The sender's drafts among `ids` that belong to `scope` (a review: its versions and the live
-   * comments of its worktree; a run: its live comments), with `outdated` — in the order given.
+   * comments of its worktree; a run: its live comments), with `outdated`, in the order given.
    */
   async drafts(ids: readonly Id[], actor: ReviewActor, orgId: Id, scope: { reviewId: Id; workspace: string } | { runId: Id }): Promise<DiffComment[]> {
     if (!ids.length) return [];

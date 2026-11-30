@@ -21,8 +21,8 @@ use crate::types::{MAX_LINE_BYTES, VERSION};
 
 pub const MCP_PROTOCOL: &str = "2025-06-18";
 
-/// Socket path of a session: `<session dir>/permission.sock`, or — when that would not fit
-/// into `sun_path` — a short name in the first candidate directory that fits: next to the
+/// Socket path of a session: `<session dir>/permission.sock`, or (when that would not fit
+/// into `sun_path`) a short name in the first candidate directory that fits: next to the
 /// daemon socket, `$XDG_RUNTIME_DIR/hive5-core`, `/tmp/hive5-core-<uid>` (all created 0700).
 pub fn socket_path(d: &Daemon, s: &Session) -> PathBuf {
     let p = d.exchange_dir(s).join("permission.sock");

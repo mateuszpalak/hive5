@@ -525,7 +525,7 @@ const MCP_TOOL = /^mcp__([A-Za-z0-9_.-]+?)__([A-Za-z0-9_.-]+)$/;
  * A reason why a call always needs a person, whatever rules or autonomy level exist. Built-in stops
  * come first; the stop rules of PLQ-434 (`STOP_RULES`, stop-rules.ts) are part of them, an
  * organisation's own stop rules are added with `permissionStopsWith`, and PLQ-430 (autonomy levels)
- * passes the same list — no level ever passes a stop. A check returns a reason, or a hit that also
+ * passes the same list: no level ever passes a stop. A check returns a reason, or a hit that also
  * names the stop rule (shown on the card).
  */
 export interface PermissionStopHit {
@@ -638,7 +638,7 @@ export function matchesPermissionRule(rule: PermissionRuleSpec, call: Permission
  * What to do with a tool call that would ask a person. A stop always wins (the built-in stops plus
  * the stop rules of PLQ-434, passed as `stops`); then a permission rule (PLQ-428); then the run's
  * autonomy level (PLQ-430: Auto allows low-risk calls inside the workspace, Full everything that
- * passed the stops — `autonomy.ts`).
+ * passed the stops, `autonomy.ts`).
  */
 export type ToolPermissionDecision<R extends PermissionRuleSpec = PermissionRuleSpec> =
   | { action: 'allow'; via: 'rule'; rule: R }

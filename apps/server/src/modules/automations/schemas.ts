@@ -85,7 +85,7 @@ export const triggerSchema: z.ZodType<AutomationTriggerDef> = z
     }),
     z.object({
       kind: z.literal('event'),
-      // only the documented internal events (exact names, no wildcards) — see engine TRIGGERABLE_EVENTS
+      // only the documented internal events (exact names, no wildcards); see engine TRIGGERABLE_EVENTS
       event: z
         .string()
         .trim()

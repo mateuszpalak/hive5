@@ -12,7 +12,7 @@ import { reviewMessages } from './messages';
 const { t, rich } = reviewMessages;
 
 /**
- * PLQ-431 — line comments in a diff and the composer that sends them.
+ * PLQ-431: line comments in a diff and the composer that sends them.
  *
  * Select lines (click, Shift+click, drag over the line numbers, ↑/↓ with Shift), write a comment,
  * "Send to the agent": the comment becomes a token (a chip) in the composer: the agent composer on
@@ -31,7 +31,7 @@ export function chatToken(c: DiffComment, onRemove?: () => void): ComposerToken 
   return {
     id: `diff-comment:${c.id}`,
     label: chipLabel(c),
-    title: `${commentLocation(c)} — ${c.body}`,
+    title: `${commentLocation(c)}: ${c.body}`,
     text: diffCommentsMessage('', [c]),
     onSent: (messageId) => markSentInChat([c.id], messageId).catch(() => undefined),
     ...(onRemove ? { onRemove } : {}),
@@ -298,7 +298,7 @@ export function EarlierComments({ comments, scope }: { comments: readonly DiffCo
 // ---- the composer ----------------------------------------------------------------------------------
 
 export interface AgentComposerProps {
-  /** my drafts — the composer's tokens */
+  /** my drafts: the composer's tokens */
   drafts: readonly DiffComment[];
   scope: CommentScope;
   label: string;
@@ -358,7 +358,7 @@ export function AgentComposer({ drafts, scope, label, placeholder, hint, blocked
               <button
                 type="button"
                 className="flex min-h-control-sm min-w-0 items-center gap-1.5 rounded-l-md py-0.5 pl-2 pr-1 hover:bg-surface pointer-coarse:min-h-control-md"
-                title={`${commentLocation(d)} — ${d.body}`}
+                title={`${commentLocation(d)}: ${d.body}`}
                 onClick={() => document.getElementById(commentDomId(d.id))?.scrollIntoView({ block: 'center', behavior: 'smooth' })}
               >
                 <MessageSquareCode className="size-3.5 shrink-0 text-muted" aria-hidden />

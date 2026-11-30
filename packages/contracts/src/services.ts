@@ -107,7 +107,7 @@ export interface ChatService {
   postMessage(input: PostMessageInput): Promise<Message>;
   /** Transcript of a single message, or of the whole thread when the message is (or belongs to) a thread. */
   getThreadTranscript(input: { messageId: Id; includeThread?: boolean }): Promise<Transcript>;
-  /** user ids (not agents) that are members of the channel — used for WS audiences */
+  /** user ids (not agents) that are members of the channel; used for WS audiences */
   getChannelUserIds(channelId: Id): Promise<Id[]>;
   /** find or create a DM between a user and an agent/user */
   ensureDirectChannel(input: { orgId: Id; members: { kind: 'user' | 'agent'; id: Id }[]; createdBy?: Id }): Promise<{ channelId: Id }>;
@@ -123,7 +123,7 @@ export interface ChatService {
   canManage?(userId: Id, channelId: Id): Promise<boolean>;
   /** public and private (non-DM) channels of the org, for pickers */
   listChannels(orgId: Id): Promise<ChannelSummary[]>;
-  /** v2: stored attachment (metadata) — null when unknown */
+  /** v2: stored attachment (metadata); null when unknown */
   getAttachment(attachmentId: Id): Promise<StoredAttachment | null>;
   /** v2: read an attachment's bytes (agents: inline images / workspace files; device downloads) */
   readAttachment(attachmentId: Id): Promise<{ attachment: StoredAttachment; data: Uint8Array } | null>;
@@ -135,7 +135,7 @@ export interface ChatService {
   decisions?: ChatDecisionsService;
   /**
    * U5: choice cards and "?" messages agents addressed to `personId` since `since` (answered ones only
-   * when answered after `answeredSince`), newest first — only from conversations `viewerId` can read.
+   * when answered after `answeredSince`), newest first; only from conversations `viewerId` can read.
    */
   agentQuestionsFor?(input: {
     orgId: Id;
@@ -146,7 +146,7 @@ export interface ChatService {
     limit: number;
   }): Promise<(Omit<OpenQuestion, 'agentName' | 'kind'> & { kind: 'choice' | 'message' })[]>;
   /**
-   * v3: create a public/private channel as `userId` (owner) — e.g. from a channel template
+   * v3: create a public/private channel as `userId` (owner), e.g. from a channel template
    * (PLAN §15.1 p.10) with an inactivity TTL (p.5). Same validation as POST /api/chat/channels.
    */
   createChannel?(input: {
@@ -162,7 +162,7 @@ export interface ChatService {
   }): Promise<Channel>;
   /**
    * PLQ-436: a new tab in the DM of `userId` with `agentId` holding a Claude Code CLI conversation
-   * imported from the user's device — a read-only copy (no agent run starts) until the user
+   * imported from the user's device: a read-only copy (no agent run starts) until the user
    * continues it.
    */
   importClaudeConversation(input: { orgId: Id; userId: Id; agentId: Id; deviceId: Id; transcript: ClaudeCliTranscript }): Promise<{ channelId: Id; conversationId: Id; imported: number }>;
@@ -187,7 +187,7 @@ export interface RunAgentOptions {
   /** v2: a second runAgent with the same key (same agent) returns the existing run */
   idempotencyKey?: string;
   /**
-   * v2 (PLAN §4a): where this run executes — `server` | `my-device` | `device:<id>`; overrides the
+   * v2 (PLAN §4a): where this run executes: `server` | `my-device` | `device:<id>`; overrides the
    * agent's default runner (workflow step, conversation, task, manual run). Device access is checked.
    */
   runnerTarget?: string;
@@ -235,11 +235,11 @@ export interface AgentsService {
   cancelRun?(runId: Id, reason?: string): Promise<void>;
   /**
    * idea F4: deliver a message to a run in progress (the agent sees it at its next step). Throws
-   * (HTTP 409 `not_steerable`) when the run cannot take it — finished, not started yet, or an
+   * (HTTP 409 `not_steerable`) when the run cannot take it: finished, not started yet, or an
    * in-process SDK run (turn based); the caller then queues the message for the next turn.
    */
   steerRun?(runId: Id, text: string, author: { id: Id; name: string }): Promise<void>;
-  /** v3 (PLAN §15.1 p.8): per-turn token use and cost — dashboard and other modules */
+  /** v3 (PLAN §15.1 p.8): per-turn token use and cost: dashboard and other modules */
   usage?: AgentsUsageService;
   /** the agent proposes new instructions for itself (hive tool `propose_instructions_change`); the owner decides */
   /**
@@ -250,14 +250,14 @@ export interface AgentsService {
   proposeInstructionsChange?(input: { agentId: Id; runId: Id | null; actingUserId: Id; instructions: string; rationale: string }): Promise<{ proposalId: Id; ownerName: string | null }>;
   /**
    * F12: may these agents run now in this agent ↔ agent chain (agents mentioned by an agent reply)?
-   * `allowed: false` — the chain used its allowance and waits for the payer (a brake card was posted);
+   * `allowed: false`: the chain used its allowance and waits for the payer (a brake card was posted);
    * "Continue" emits `agent.chain.continued` with the runs to start.
    */
   checkChain?(input: { orgId: Id; channelId: Id; chainId: Id; payerId: Id; triggerMessageId: Id; agentIds: Id[] }): Promise<{ allowed: boolean }>;
 }
 
 // ---------------------------------------------------------------------------------------------
-// providers (Claude, later Codex) — implemented by the agents module on top of provider plugins
+// providers (Claude, later Codex): implemented by the agents module on top of provider plugins
 // ---------------------------------------------------------------------------------------------
 
 export interface ProvidersService {
@@ -269,9 +269,9 @@ export interface ProvidersService {
   limits(userId: Id, provider: string, options?: { force?: boolean }): Promise<ProviderLimits>;
   /** per-user config dir for the provider CLI (e.g. data/users/<id>/claude) */
   configDir(userId: Id, provider: string): string;
-  /** v2: limits pushed by a run (rate_limit events) — merged into the user's latest limits and persisted */
+  /** v2: limits pushed by a run (rate_limit events); merged into the user's latest limits and persisted */
   recordLimits(userId: Id, provider: string, limits: ProviderLimits): Promise<void>;
-  /** v2: last known limits of these users (pulled or pushed; no CLI call) — team limits view */
+  /** v2: last known limits of these users (pulled or pushed; no CLI call): team limits view */
   latestLimits(userIds: Id[], provider: string): Promise<Map<Id, ProviderLimits>>;
 }
 
@@ -321,7 +321,7 @@ export interface TasksService {
   assignToAgent(taskId: Id, input: AssignAgentInput, actor: Actor): Promise<{ task: Task; runId: Id | null }>;
   /** start a workflow run for the task */
   runWorkflow(taskId: Id, workflowId: Id, actor: Actor, opts?: { provenance?: RunProvenance }): Promise<{ task: Task; runId: Id }>;
-  /** v2: create a task, or return the open task with the same `dedupeKey` (`reused: true`) — race free */
+  /** v2: create a task, or return the open task with the same `dedupeKey` (`reused: true`); race free */
   createTaskDeduped(input: CreateTaskInput & { dedupeKey: string }, actor: Actor): Promise<{ task: Task; reused: boolean }>;
   /** v2: latest task created with the key; `openOnly` skips tasks in a done column */
   findTaskByDedupeKey(orgId: Id, key: string, opts?: { openOnly?: boolean }): Promise<Task | null>;
@@ -367,7 +367,7 @@ export interface WorkflowsService {
   handoffStep?(input: { runId: Id; nodeId: string; executorUserId: Id; runnerTarget?: string | null; maxTurns?: number | null; actingUserId: Id }): Promise<WorkflowRun>;
   /**
    * v3 (PLAN §15.1 p.3a): an agent's decision on a gate. Recorded as an opinion attributed to the
-   * agent's owner — it never counts toward a required human approval, so it never passes the gate.
+   * agent's owner; it never counts toward a required human approval, so it never passes the gate.
    */
   decideGateAsAgent?(input: {
     runId: Id;
@@ -375,7 +375,7 @@ export interface WorkflowsService {
     agentId: Id;
     decision: 'approve' | 'reject';
     comment?: string;
-    /** false: the opinion comes from a run without the owner's authority — not attributed to the owner (default true) */
+    /** false: the opinion comes from a run without the owner's authority; not attributed to the owner (default true) */
     onBehalfOfOwner?: boolean;
   }): Promise<WorkflowRun>;
   /** v3 (p.12): rules cards of the open gates of runs linked to a task (task / PR context) */
@@ -394,7 +394,7 @@ export interface EmitTriggerInput {
   /** webhook: e.g. pull_request.opened / issue.created; event: e.g. task.created */
   event: string;
   payload: JsonObject;
-  /** v2: delivery id (webhook header) or poll item key — duplicates are ignored */
+  /** v2: delivery id (webhook header) or poll item key; duplicates are ignored */
   idempotencyKey?: string;
 }
 
@@ -420,7 +420,7 @@ export interface AutomationsService {
 export interface KnowledgeSearchInput {
   orgId: Id;
   query: string;
-  /** who is searching — results are filtered to scopes they may read */
+  /** who is searching; results are filtered to scopes they may read */
   viewer: Actor;
   scopes?: KnowledgeScope['kind'][];
   projectId?: Id;
@@ -433,7 +433,7 @@ export interface KnowledgeSearchInput {
    * org has semantic search on and the model is ready, otherwise 'fulltext'.
    */
   mode?: SearchMode;
-  /** v2: semantic/hybrid — minimum similarity 0..1 */
+  /** v2: semantic/hybrid: minimum similarity 0..1 */
   minScore?: number;
 }
 
@@ -542,12 +542,12 @@ export interface RunnersService {
   supportsFeature(deviceId: Id, feature: RunnerFeature): boolean;
   /** v2: a user's own devices in the org (team limits: who is online) */
   devicesOf?(userId: Id, orgId: Id): Promise<{ id: Id; name: string; online: boolean; myDevice: boolean }[]>;
-  /** v2: devices visible to the user (own + shared; admins: all) — dashboard counters */
+  /** v2: devices visible to the user (own + shared; admins: all): dashboard counters */
   visibleDevices?(userId: Id, orgId: Id): Promise<{ id: Id; name: string; online: boolean; ownerId: Id }[]>;
 }
 
 // ---------------------------------------------------------------------------------------------
-// a2a (v2) — remote A2A agents of an org
+// a2a (v2): remote A2A agents of an org
 // ---------------------------------------------------------------------------------------------
 
 export interface A2AService {
@@ -571,29 +571,29 @@ export interface HiveServices {
   automations: AutomationsService;
   knowledge: KnowledgeService;
   runners: RunnersService;
-  /** v2 — optional: use ctx.services.optional('a2a') */
+  /** v2, optional: use ctx.services.optional('a2a') */
   a2a: A2AService;
-  /** v2 — files module (uploads, signed links, agent run input); optional: ctx.services.optional('files') */
+  /** v2: files module (uploads, signed links, agent run input); optional: ctx.services.optional('files') */
   files: FilesService;
-  /** v2 — PLAN §5a team limits & handoffs; optional */
+  /** v2: PLAN §5a team limits & handoffs; optional */
   team: TeamService;
-  /** v2 — PLAN §14 dashboard: modules register what they contribute; optional */
+  /** v2, PLAN §14 dashboard: modules register what they contribute; optional */
   dashboard: DashboardService;
-  /** v3 — PLAN §15.1 p.9 inbox (provided by the dashboard module); optional */
+  /** v3: PLAN §15.1 p.9 inbox (provided by the dashboard module); optional */
   inbox: InboxService;
-  /** v3 — PLAN §15.1 p.7 preview features (provided by core, always present) */
+  /** v3: PLAN §15.1 p.7 preview features (provided by core, always present) */
   features: FeaturesService;
-  /** v3 — PLAN §15.1 p.11 channel canvas (canvas module); optional */
+  /** v3: PLAN §15.1 p.11 channel canvas (canvas module); optional */
   canvas: CanvasService;
 }
 
-/** v3 — channel document used by other modules (chat templates, agent MCP tools). */
+/** v3: channel document used by other modules (chat templates, agent MCP tools). */
 export interface CanvasService {
   /** the channel's canvas (an empty revision-0 document when never written) */
   get(channelId: Id): Promise<CanvasDocument>;
   /** write with optimistic concurrency; a stale `expectedRevision` returns `{ ok: false, conflict }` */
   set(channelId: Id, input: { body: string; title?: string; expectedRevision: number }, actor: Actor): Promise<CanvasWriteResult>;
-  /** append markdown at the end (or at the end of a section heading) — atomic, no revision needed */
+  /** append markdown at the end (or at the end of a section heading); atomic, no revision needed */
   append?(channelId: Id, input: { text: string; section?: string | null }, actor: Actor): Promise<CanvasDocument>;
   /** write an older revision again as a new revision */
   restore?(channelId: Id, input: { revision: number; expectedRevision: number }, actor: Actor): Promise<CanvasWriteResult>;

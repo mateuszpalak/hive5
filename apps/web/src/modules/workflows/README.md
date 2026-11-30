@@ -1,16 +1,16 @@
 # Web module: `workflows`
 
 Routes: `/workflows` (tabs Definitions / Runs / To approve, `?tab=runs|approvals`),
-`/workflows/$workflowId` (visual editor, `?launch=1&taskId=<id>` opens the run launcher — use it to
+`/workflows/$workflowId` (visual editor, `?launch=1&taskId=<id>` opens the run launcher; use it to
 start a workflow from a task), `/workflows/runs/$runId` (live run diagram). Editor and run view are
 lazy chunks (React Flow). Nav badge = pending approvals for me.
 
-- `api.ts` — TanStack Query hooks (`['workflows', …]` keys), `useRunDetail` patches the cache from
+- `api.ts`: TanStack Query hooks (`['workflows', …]` keys), `useRunDetail` patches the cache from
   WS topic `workflow.run:<id>`; `useWorkflowsRealtime` (Background) refreshes lists.
-- `graph-utils.ts` — graph ↔ React Flow conversion, run statuses/edge visuals (unit tested).
-- `WorkflowEditor.tsx` + `ConfigPanel.tsx` — palette, connect handles, per-kind side panel (bottom
+- `graph-utils.ts`: graph ↔ React Flow conversion, run statuses/edge visuals (unit tested).
+- `WorkflowEditor.tsx` + `ConfigPanel.tsx`: palette, connect handles, per-kind side panel (bottom
   sheet on phones), live server validation, versions restore, Ctrl+S.
-- `RunPage.tsx` — coloured node states (pending/running/blocked/succeeded/failed/skipped), animated
+- `RunPage.tsx`: coloured node states (pending/running/blocked/succeeded/failed/skipped), animated
   edges into running steps, step log/output/input, attempts, Approve/Reject with comment, human task
   completion, artifacts, cancel/retry.
 

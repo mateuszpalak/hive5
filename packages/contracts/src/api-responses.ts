@@ -31,12 +31,12 @@ import type { Handoff, HandoffSource, HandoffStatus, TeamLimitsResponse, TeamMem
 import { conforms, droppable, idSchema, isoDateSchema, knownKindArray, tolerantEnum, unvalidatedObject } from './wire-schema.ts';
 
 /**
- * PLQ-422 — response schemas of the high-value endpoints. `@hive/contracts` is the single source:
+ * PLQ-422. Response schemas of the high-value endpoints. `@hive/contracts` is the single source:
  * the web client parses with these (`api.get(path, schema)`), the server builds the same types
  * (`satisfies`), and `conforms<T>()` ties each schema to its interface at compile time.
  *
  * Tolerance (see wire-schema.ts): loose objects; unknown enum values fall back to the value in the
- * comment next to the field — always the one that offers the fewest actions.
+ * comment next to the field: always the one that offers the fewest actions.
  */
 
 /** a value list that names every member of `U` (`exhaustive<U>()([...] as const)` fails tsc when one is missing) */
@@ -160,7 +160,7 @@ export interface ChatChannelView extends Channel {
   memberCount: number;
   /** v2: where agents run for me in this conversation (null = each agent's default runner) */
   agentRunner?: string | null;
-  /** all members — only for dm / group_dm (used to render the conversation name) */
+  /** all members, only for dm / group_dm (used to render the conversation name) */
   members?: Mention[];
   /** v3 (PLAN §15.1 p.6): my effective notification level (explicit or the default for the kind) */
   notificationLevel?: 'all' | 'mentions' | 'none';
@@ -411,7 +411,7 @@ export interface AgentRunDetailResponse {
   live: boolean;
   /** v3 (PLAN §15.1 p.3b): owner-only capabilities this run did not get (absent from older servers) */
   restrictions?: string[];
-  /** PLQ-431: the run works in a git worktree on the server — its live changes can be shown */
+  /** PLQ-431: the run works in a git worktree on the server: its live changes can be shown */
   worktree?: boolean;
 }
 export const agentRunDetailResponseSchema = conforms<AgentRunDetailResponse>()(

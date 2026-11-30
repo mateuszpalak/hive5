@@ -6,7 +6,7 @@ import type { ModuleMenuItem, ModuleMenuName, ModuleSlotEntry, ModuleSlotName, M
  * the chat channel header and side dock (canvas, pinned workflows) and the task page (gate rules
  * card); plus menu entries such as "New channel from a template" in the channel create menu.
  *
- * Modules never import each other — they declare `WebModule.slots` and the host renders
+ * Modules never import each other; they declare `WebModule.slots` and the host renders
  * `<ModuleSlot name="…" props={…} />` from '@/shell'. The registry is filled once by
  * src/app/modules.ts (this file must not import it: import cycle with the globbed modules).
  */
@@ -49,7 +49,7 @@ export function registerModuleSlots(modules: readonly WebModule[]): void {
   menus = nextMenus;
 }
 
-/** Entries other modules added to a menu (static — read during render). */
+/** Entries other modules added to a menu (static, read during render). */
 export function moduleMenuItems(name: ModuleMenuName): readonly ModuleMenuItem[] {
   return menus[name];
 }

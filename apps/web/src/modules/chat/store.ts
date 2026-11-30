@@ -22,7 +22,7 @@ function createStore<T>(initial: T) {
 /** Channel currently on screen (unread counters are not bumped for it while the window is focused). */
 export const activeChannel = createStore<Id | null>(null);
 
-/** PLQ-407: tab of the channel on screen (null = the main tab) — read marks go to that tab only. */
+/** PLQ-407: tab of the channel on screen (null = the main tab); read marks go to that tab only. */
 export const activeConversation = createStore<Id | null>(null);
 
 /** What a streaming agent is doing (tool name) per placeholder message id. */

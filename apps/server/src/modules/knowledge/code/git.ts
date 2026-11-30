@@ -36,7 +36,7 @@ export function repoSourceOf(repo: Pick<ProjectRepo, 'sourceKind' | 'source'>): 
   return GITHUB_REPO_RE.test(source) ? { kind: 'url', url: `https://github.com/${source}.git`, github: source } : null;
 }
 
-/** Stable description of what is indexed — a different key wipes the index of the project. */
+/** Stable description of what is indexed; a different key wipes the index of the project. */
 export function sourceKey(src: RepoSource, branch: string | null): string {
   const base = src.kind === 'path' ? `path:${src.path}` : src.github ? `github:${src.github}` : `url:${src.url.replace(/\/\/[^@/]+@/, '//')}`;
   return branch ? `${base}@${branch}` : base;

@@ -8,7 +8,7 @@ import type { ChannelSummary } from './types.ts';
 
 /**
  * Idea F4: a burst of messages to an agent is answered by one turn (after a short quiet window),
- * and a message written while the agent's turn runs is steered into it — or, when that run cannot
+ * and a message written while the agent's turn runs is steered into it, or, when that run cannot
  * take it (in-process SDK runs), queued for the next turn with a visible marker.
  */
 

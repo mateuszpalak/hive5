@@ -47,7 +47,7 @@ const failedRun: DashboardActivityItem = {
   key: 'workflow_run:r1',
   kind: 'workflow_finished',
   title: 'Feature delivery: błąd',
-  detail: 'Osoba uruchamiająca agenta nie ma połączonego konta Claude — połącz je w Ustawieniach → Konta AI.',
+  detail: 'Osoba uruchamiająca agenta nie ma połączonego konta Claude. Połącz je w Ustawieniach → Konta AI.',
   link: '/workflows/runs/r1',
   at: now,
   status: 'failed',

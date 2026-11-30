@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { MAX_PLAN_CHARS, normalizePlan, planFirstSupport, resolvePlanFirst, runPlanDecisionSchema } from './plan-first.ts';
 
 describe('plan-first (PLQ-433)', () => {
-  it('turns plan-first on from the run, the conversation or the agent — never off by a run', () => {
+  it('turns plan-first on from the run, the conversation or the agent, never off by a run', () => {
     expect(resolvePlanFirst({ requested: true })).toEqual({ planFirst: true, from: 'run' });
     expect(resolvePlanFirst({ requested: false, channelDefault: true })).toEqual({ planFirst: true, from: 'channel' });
     expect(resolvePlanFirst({ requested: 'yes', agentDefault: true })).toEqual({ planFirst: true, from: 'agent' });

@@ -47,9 +47,9 @@ messages / workflow runs / knowledge / URLs), external source (Linear) and sync 
 - `GET /:taskId/activity`
 - `POST /:taskId/assign-agent` `{ agentId, instruction?, run = true, runnerTarget?, repoId? }` → `{ task, runId }` (`repoId`: chosen
   before the start, saved on the task and passed as the run's `context.repoId`); runs `agents.runAgent` with a prompt built from the task (description, conversation transcript, links, last comments) on behalf of the caller
-- `POST /:taskId/run-workflow` `{ workflowId }` → `{ task, runId }` — `workflows.startRun` with the task as context
+- `POST /:taskId/run-workflow` `{ workflowId }` → `{ task, runId }`: `workflows.startRun` with the task as context
 - `GET /assignees` → `{ users, agents, agentsAvailable }` · `GET /workflows?projectId=` → `{ available, listable, workflows }`
-- `GET /linear/status` · `POST /linear/sync` (admin) — manual pull
+- `GET /linear/status` · `POST /linear/sync` (admin): manual pull
 - `POST /api/plugins/linear/webhook?org=<orgId>` (no session; Linear signature verified)
 
 ## Service (`ctx.services.tasks`)

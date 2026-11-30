@@ -5,7 +5,7 @@ import { HIVE_EDGE, labelPosition, loopBackPath, type HiveFlowEdge } from './gra
 
 /**
  * Bezier edge whose label sits at a pre-computed spot on the curve (`data.labelPlacement`, see
- * layoutEdgeLabels) — so labels of sibling edges and labels near nodes do not overlap.
+ * layoutEdgeLabels), so labels of sibling edges and labels near nodes do not overlap.
  */
 export const FlowEdge = memo(function FlowEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, label, style, markerEnd, data, selected }: EdgeProps<HiveFlowEdge>) {
   const loop = loopBackPath({ x: sourceX, y: sourceY }, { x: targetX, y: targetY });

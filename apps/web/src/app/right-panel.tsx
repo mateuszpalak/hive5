@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useSession } from './session';
 
 /**
- * The right sidebar's state and the page side of it (PLQ-444) — the mirror of the left section
+ * The right sidebar's state and the page side of it (PLQ-444): the mirror of the left section
  * sidebar. The column itself is drawn by the shell (`RightSidebar`) on every screen:
  *
  *  - desktop (md+): docked at the right edge of the content; on wide windows (xl+) it takes its own
@@ -17,7 +17,7 @@ import { useSession } from './session';
  * route-derived: the agent's profile, a document's links …). Nothing for a screen → a neutral empty
  * state. Pages keep an in-page stand-in while `useRightSidebarOpen()` is false.
  *
- * NOTE: no import of './modules' here — '@/shell' re-exports it.
+ * NOTE: no import of './modules' here: '@/shell' re-exports it.
  */
 
 export const RIGHT_PANEL_SHORTCUT = 'mod+alt+\\';
@@ -60,7 +60,7 @@ export function setRightSidebarOpen(userId: string, open: boolean): void {
   notify();
 }
 
-/** ⌥⌘\ — shows / hides the right sidebar (every screen has one). */
+/** ⌥⌘\: shows / hides the right sidebar (every screen has one). */
 export function toggleRightSidebar(userId: string): void {
   setRightSidebarOpen(userId, !readOpen(userId));
 }
@@ -100,7 +100,7 @@ function subscribeMedia(listener: () => void) {
 const isDesktopNow = () => typeof window === 'undefined' || !window.matchMedia || window.matchMedia(DESKTOP_QUERY).matches;
 
 export interface RightPanelState {
-  /** shown — docked on desktop, as a sheet on phones */
+  /** shown: docked on desktop, as a sheet on phones */
   open: boolean;
   setOpen: (open: boolean) => void;
   toggle: () => void;
@@ -130,7 +130,7 @@ export function useRightPanel(): RightPanelState {
 
 /**
  * Is the right sidebar docked open on desktop? Pages show their in-page stand-in (the details,
- * definition, inspector they moved into the sidebar) only while this is false — phones always.
+ * definition, inspector they moved into the sidebar) only while this is false (phones always).
  */
 export function useRightSidebarOpen(): boolean {
   const { open, desktop } = useRightPanel();
@@ -144,7 +144,7 @@ export interface RightPanelProps {
 }
 
 /**
- * A screen's content for the right sidebar — render it anywhere in the page. The children mount
+ * A screen's content for the right sidebar. Render it anywhere in the page. The children mount
  * only while the sidebar is open (docked or as the phone sheet), so a page can show the same
  * component in place as a stand-in while it's closed without mounting it twice.
  */

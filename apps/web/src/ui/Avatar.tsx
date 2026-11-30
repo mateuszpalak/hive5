@@ -47,7 +47,7 @@ export interface AvatarProps {
   name: string;
   /** user: photo URL; agent: emoji or image URL */
   src?: string | null;
-  /** agent slug — lets catalog agents resolve to their plush mascot */
+  /** agent slug; lets catalog agents resolve to their plush mascot */
   slug?: string | null;
   size?: Size;
   /** agents get a plush rounded-square tile */
@@ -107,7 +107,7 @@ export function Avatar({ name, src, slug, size = 'md', kind = 'user', status, mo
     ) : (
       monogram(name, size)
     );
-    const label = name ? (live ? `${name} — ${MOOD_LABEL[live]}` : name) : '';
+    const label = name ? (live ? `${name} (${MOOD_LABEL[live]})` : name) : '';
     return (
       <span
         className={cn('relative inline-flex shrink-0', className)}

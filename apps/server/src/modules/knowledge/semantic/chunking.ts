@@ -16,7 +16,7 @@ export interface Chunk {
   index: number;
   /** plain text of the chunk (shown as the snippet of a semantic hit) */
   content: string;
-  /** what is embedded (content with the document context: title, tags) — without the e5 prefix */
+  /** what is embedded (content with the document context: title, tags); without the e5 prefix */
   embedText: string;
 }
 

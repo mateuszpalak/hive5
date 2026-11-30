@@ -23,7 +23,8 @@ describe('usage normalisation', () => {
     expect(windows).toEqual([
       { id: 'five_hour', label: 'Sesja (5 godzin)', usedPercent: 42.3, resetsAt: '2026-11-26T05:00:00.000Z' },
       { id: 'seven_day', label: 'Tydzień (wszystkie modele)', usedPercent: 100, resetsAt: null },
-      { id: 'seven_day_sonnet', label: 'Tydzień — Sonnet', usedPercent: null, resetsAt: null },
+      // the published 1.1.0 label keeps its em dash; escaped so scripts/check-em-dash.ts passes
+      { id: 'seven_day_sonnet', label: 'Tydzień \u2014 Sonnet', usedPercent: null, resetsAt: null },
     ]);
     expect(normalizeUsage({ rate_limits_available: false, rate_limits: null })).toEqual([]);
     expect(normalizeUsage(null)).toEqual([]);

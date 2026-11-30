@@ -3,9 +3,9 @@ import type { Queryable } from '../../sdk.ts';
 import { previewText, stripMentionMarkup } from './mentions.ts';
 
 /**
- * U5: questions agents asked a person in the chat — choice cards (`ask_choices`) addressed to them
+ * U5: questions agents asked a person in the chat: choice cards (`ask_choices`) addressed to them
  * and agent messages to them that end a sentence with "?". Only conversations `viewerId` can read
- * are searched (public channels of the org and channels / DMs they are a member of — the same rule
+ * are searched (public channels of the org and channels / DMs they are a member of; the same rule
  * as `Chat.access`), so nobody learns what was asked in someone else's DM.
  */
 
@@ -76,7 +76,7 @@ export async function agentQuestionsFor(db: Queryable, input: { orgId: Id; perso
                   AND NOT m.mentions @> jsonb_build_array(jsonb_build_object('kind', 'user', 'id', ${input.personId}::text, 'auto', true)))
                  OR m.metadata->>'actingUserId' = ${input.personId}))
       )
-      -- privacy: only conversations the viewer can read (Chat.access) — and the person too
+      -- privacy: only conversations the viewer can read (Chat.access), and the person too
       -- (a question in a conversation they are not in was not asked to them)
       AND (c.kind = 'public' OR (
         EXISTS (SELECT 1 FROM chat_channel_members cm

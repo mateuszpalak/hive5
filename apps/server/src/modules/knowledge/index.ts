@@ -16,7 +16,7 @@ function packageVersion(): string {
   }
 }
 
-/** Knowledge module — PLAN §10 ("second brain"): docs, versions, links, memories, guidelines, MCP, semantic search, code index. */
+/** Knowledge module, PLAN §10 ("second brain"): docs, versions, links, memories, guidelines, MCP, semantic search, code index. */
 export async function register(ctx: ModuleContext): Promise<void> {
   const semantic = createSemanticIndex(ctx);
   const knowledge = createKnowledgeService(ctx, semantic);

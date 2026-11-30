@@ -23,7 +23,7 @@ interface CodeParams {
 
 const clean = (p: CodeParams) => Object.fromEntries(Object.entries(p).filter(([, v]) => v !== undefined && v !== '')) as Record<string, string>;
 
-/** /knowledge/code — search the indexed code of project repositories + index status per repository. */
+/** /knowledge/code: search the indexed code of project repositories + index status per repository. */
 export function CodePage() {
   const params = useSearchParams();
   const filters = useMemo<CodeParams>(() => ({ q: params['q'], projectId: params['projectId'], repoId: params['repoId'], mode: parseMode(params['mode']) }), [params]);

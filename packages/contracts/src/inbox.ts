@@ -35,7 +35,7 @@ export const INBOX_KIND_TAGS: Record<InboxItemKind, InboxFilter[]> = {
   draft: ['drafts'],
 };
 
-/** Stable conversation ids — the same thing always maps to the same id. */
+/** Stable conversation ids: the same thing always maps to the same id. */
 export const inboxConversationId = {
   channel: (channelId: Id) => `channel:${channelId}`,
   thread: (channelId: Id, threadId: Id) => `thread:${channelId}:${threadId}`,

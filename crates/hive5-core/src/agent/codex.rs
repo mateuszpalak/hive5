@@ -624,7 +624,7 @@ impl Actor {
         let message = err.get("message").and_then(Value::as_str).unwrap_or("error").to_string();
         if kind == Pending::Thread && self.resuming {
             // the thread is gone (another device, cleaned up): continue in a new one
-            tracing::info!(session = %self.s.id, %message, "codex thread/resume failed — starting a new thread");
+            tracing::info!(session = %self.s.id, %message, "codex thread/resume failed, starting a new thread");
             self.thread_id = None;
             self.start_thread().await;
             return;
@@ -925,7 +925,7 @@ impl Actor {
                         }
                     }
                     Ok(None) => return,
-                    Err(FrameError::TooLong(_)) => tracing::warn!("codex stdout line too long — skipped"),
+                    Err(FrameError::TooLong(_)) => tracing::warn!("codex stdout line too long, skipped"),
                     Err(FrameError::Io(_)) => return,
                 }
             }

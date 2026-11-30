@@ -82,7 +82,7 @@ services:
       HIVE5_CORE_SOCKET: /run/hive5-core/hive5-core.sock
       # each Hive5 user's agent sessions run as their own unprivileged uid (1 = on)
       HIVE5_CORE_RUN_AS: ${HIVE5_CORE_RUN_AS:-1}
-      # bubblewrap needs unprivileged user namespaces (usually unavailable in docker) — opt in with auto|bwrap
+      # bubblewrap needs unprivileged user namespaces (usually unavailable in docker); opt in with auto|bwrap
       HIVE5_CORE_SANDBOX: ${HIVE5_CORE_SANDBOX:-none}
       HIVE_DATA_DIR: /data
       HIVE_WEB_DIST: /app/apps/web/dist

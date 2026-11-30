@@ -1,5 +1,5 @@
 /**
- * `platform.core` — the local Hive5 Core daemon of the desktop app (docs/HIVE5-CORE.md §12).
+ * `platform.core`: the local Hive5 Core daemon of the desktop app (docs/HIVE5-CORE.md §12).
  *
  * Only the Tauri desktop app has it (typed Rust commands in apps/desktop/src-tauri/src/commands.rs,
  * PLQ-423); in the browser and on mobile `available` is false and every call rejects with
@@ -148,7 +148,7 @@ export class PlatformCore {
   }
 
   /**
-   * Live attachment: `observe` only watches, `control` may type (one controller at a time —
+   * Live attachment: `observe` only watches, `control` may type (one controller at a time:
    * `force` takes control over from whoever has it; they get `session.detached`). Someone else
    * controlling it rejects with `kind: 'Core'`, `reason: 'not_controller'`.
    */

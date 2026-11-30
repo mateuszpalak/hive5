@@ -24,7 +24,7 @@ export function createAgentsService(
 
   /**
    * A fixed device runner must be usable by the person saving the agent (own device or shared with
-   * them) — otherwise every run would fail later. Sharing a device with a person covers the agents
+   * them); otherwise every run would fail later. Sharing a device with a person covers the agents
    * they run: runs always execute as some person, never as the agent itself.
    */
   async function validateRunner(orgId: Id, runnerTarget: string | undefined, actingUserId: Id | null): Promise<void> {
@@ -82,7 +82,7 @@ export function createAgentsService(
       return run !== null && (await access.canRead(userId, run));
     },
     getHandle: (runId: Id) => runs.get(runId),
-    /** PLAN §15.1 p.8 — `ctx.services.agents.usage` */
+    /** PLAN §15.1 p.8: `ctx.services.agents.usage` */
     usage: createUsageService(ctx.db),
     async cancelRun(runId: Id, reason?: string) {
       await runs.cancel(runId, reason);

@@ -32,7 +32,7 @@ export const FlowNode = memo(function FlowNode({ data, selected }: NodeProps<Hiv
         selected && 'shadow-pop outline-2 outline-offset-2 outline-accent',
         !status && errors.length > 0 && 'border-danger',
       )}
-      title={data.issues?.length ? data.issues.map((i) => i.message).join('\n') : `${label} — ${subtitle}${status ? ` · ${status.label}` : ''}`}
+      title={data.issues?.length ? data.issues.map((i) => i.message).join('\n') : `${label}: ${subtitle}${status ? ` · ${status.label}` : ''}`}
       data-status={data.status}
     >
       {beeAtWork && (

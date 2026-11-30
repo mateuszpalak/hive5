@@ -290,7 +290,7 @@ export function createCodeIndex(
         status = CASE WHEN EXCLUDED.enabled AND NOT knowledge_code_repos.enabled THEN 'queued' ELSE knowledge_code_repos.status END,
         updated_at = now()`;
     if (!enabled) {
-      // switching off removes the indexed code (and the mirror) — nothing stays searchable
+      // switching off removes the indexed code (and the mirror): nothing stays searchable
       await wipe(repo.id);
       await db`UPDATE knowledge_code_repos SET source = '', indexed_commit = NULL, files = 0, bytes = 0, skipped = '{}', truncated = false,
         last_error = NULL, last_synced_at = NULL, status = 'queued' WHERE repo_id = ${repo.id}`;
@@ -641,7 +641,7 @@ export function createCodeIndex(
       WHERE ${repoId ? db`f.repo_id = ${repoId}` : db`f.project_id = ${input.projectId!}`} AND f.path = ${path} AND r.enabled AND f.org_id = ${input.orgId}
       ORDER BY pr.is_primary DESC, pr.position, pr.created_at
       LIMIT 1`;
-    // only files that are in the index can be read (skipped files — secrets, binaries — stay out)
+    // only files that are in the index can be read (skipped files such as secrets and binaries stay out)
     if (!file?.commit) return null;
     const repo = await ctx.identity.getProjectRepo(file.repoId);
     if (!repo) return null;

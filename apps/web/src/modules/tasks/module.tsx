@@ -5,7 +5,7 @@ import { ChannelBoardOptions } from './channel-board';
 import { tasksMessages } from './messages';
 import { BoardsSection } from './Sidebar';
 
-// The board (dnd-kit) is heavy — load it on first visit.
+// The board (dnd-kit) is heavy; load it on first visit.
 const TasksPage = lazyRouteComponent(() => import('./TasksPage'), 'TasksPage');
 
 export default defineWebModule({

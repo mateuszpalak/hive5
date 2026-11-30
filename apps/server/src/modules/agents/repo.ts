@@ -230,7 +230,7 @@ export async function setStatusLine(db: Queryable, agentId: Id, input: { emoji: 
   return row ? statusLineOf(row) : null;
 }
 
-/** F11: the run ended — drop the status line it set unless that line has its own expiry. true = cleared. */
+/** F11: the run ended: drop the status line it set unless that line has its own expiry. true = cleared. */
 export async function clearRunStatusLine(db: Queryable, agentId: Id, runId: Id): Promise<boolean> {
   const rows = await db`
     UPDATE agents SET line_emoji = NULL, line_text = NULL, line_expires_at = NULL, line_set_at = NULL, line_run_id = NULL
@@ -485,7 +485,7 @@ export async function listRunEvents(db: Queryable, runId: Id, afterSeq = -1): Pr
 
 /**
  * Runs left active by a previous server process: mark failed, cancel approvals, reset agents.
- * `keep` = runs that survive the restart (executed by hive5-core / a device that may resume) —
+ * `keep` = runs that survive the restart (executed by hive5-core / a device that may resume);
  * their approvals stay pending and their agents keep their status.
  */
 export async function recoverInterruptedRuns(db: Db, keep: Id[] = []): Promise<number> {
@@ -494,7 +494,7 @@ export async function recoverInterruptedRuns(db: Db, keep: Id[] = []): Promise<n
 
 /**
  * PLQ-436: runs a server restart interrupted while they worked (`running` / `blocked`, not part of
- * a workflow — workflow steps have their own retry) wait in `blocked` with a `restart` pause for
+ * a workflow; workflow steps have their own retry) wait in `blocked` with a `restart` pause for
  * "Continue" instead of failing; queued runs and workflow steps fail as before. Returns the ids of
  * the new pauses (announced by the caller) and how many runs failed.
  */

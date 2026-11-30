@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Hive5 Core protocol",
-  "description": "Frames the hive5-core daemon sends (one JSON-RPC 2.0 message per NDJSON line, docs/HIVE5-CORE.md). Generated from crates/hive5-core/src/protocol.rs — run `HIVE5_CORE_UPDATE_SCHEMA=1 cargo test committed_json_schema_is_current` after changing it. x-results: result schema per method; x-notifications: params per notification method; x-events: data per event type; x-requests: params of the typed requests.",
+  "description": "Frames the hive5-core daemon sends (one JSON-RPC 2.0 message per NDJSON line, docs/HIVE5-CORE.md). Generated from crates/hive5-core/src/protocol.rs; run `HIVE5_CORE_UPDATE_SCHEMA=1 cargo test committed_json_schema_is_current` after changing it. x-results: result schema per method; x-notifications: params per notification method; x-events: data per event type; x-requests: params of the typed requests.",
   "x-protocol": 1,
   "x-contractRevision": 1,
   "x-capabilities": [
@@ -529,7 +529,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Claude Code setting sources to load (`user`, `project`, `local`); default `[\"user\"]` —\na repository's `.claude/settings*.json` (hooks, permission rules, env) is never loaded\nunless asked for. `[]` = no settings files at all."
+            "description": "Claude Code setting sources to load (`user`, `project`, `local`); default `[\"user\"]`:\na repository's `.claude/settings*.json` (hooks, permission rules, env) is never loaded\nunless asked for. `[]` = no settings files at all."
           },
           "pluginDirs": {
             "type": [

@@ -77,12 +77,12 @@ export interface HiveEventMap {
   'user.settings.changed': { userId: Id; settings: UserSettings };
   /** name, title, status, time zone or avatar changed (audience: the person's orgs) */
   'user.profile.changed': { user: User };
-  /** idea U8: sidebar groups changed — the person's own (`userId`, sent to them) or the org default (`userId: null`, the org) */
+  /** idea U8: sidebar groups changed: the person's own (`userId`, sent to them) or the org default (`userId: null`, the org) */
   'sidebar.layout.changed': { orgId: Id; scope: 'channels' | 'agents'; userId: Id | null };
   notification: { notification: HiveNotification };
   /**
    * A notification held back from popups and toasts (e.g. an agent replying in a DM while the person
-   * is online — the unread badge is enough). Clients may only play the notification sound for it.
+   * is online; the unread badge is enough). Clients may only play the notification sound for it.
    */
   'notification.quiet': { notification: HiveNotification };
 
@@ -100,8 +100,8 @@ export interface HiveEventMap {
   'chat.unread.changed': { channelId: Id; unread: number; mentions: number };
   /** streaming agent reply (partial text) attached to a placeholder message */
   'chat.message.streaming': { channelId: Id; messageId: Id; text: string; done: boolean };
-  /** what a streaming agent is doing right now (tool use) — null clears the indicator */
-  /** `runId`: the run behind the reply, sent once it started (idea W1 — the work block streams live) */
+  /** what a streaming agent is doing right now (tool use); null clears the indicator */
+  /** `runId`: the run behind the reply, sent once it started (idea W1: the work block streams live) */
   'chat.agent.activity': { channelId: Id; messageId: Id; agentId: Id; activity: string | null; runId?: Id };
   /**
    * idea F4: the agent waits a moment for the rest of a burst of messages before it answers them in
@@ -116,19 +116,19 @@ export interface HiveEventMap {
   'agent.deleted': { agentId: Id; orgId: Id };
   'agent.approval.requested': { approval: AgentApproval };
   'agent.approval.decided': { approval: AgentApproval };
-  /** a user's provider account changed (login / logout) — sent to that user only */
+  /** a user's provider account changed (login / logout): sent to that user only */
   'agent.provider.changed': { userId: Id; provider: string; status: ProviderAccountStatus };
   'agent.created': { agent: Agent };
   'agent.updated': { agent: Agent };
-  /** an agent proposed new instructions for itself, or the proposal was decided — owner + admins */
+  /** an agent proposed new instructions for itself, or the proposal was decided: owner + admins */
   'agent.proposal.changed': { proposalId: Id; agentId: Id; orgId: Id; status: 'pending' | 'accepted' | 'rejected' | 'superseded' };
-  /** someone rated an agent reply (👍 / 👎) — the agent's owner + admins (stats), and the rater */
+  /** someone rated an agent reply (👍 / 👎): the agent's owner + admins (stats), and the rater */
   'agent.feedback.changed': { agentId: Id; orgId: Id; messageId: Id; userId: Id };
-  /** F11: the agent's status line (`set_status`) was set, replaced or cleared — org */
+  /** F11: the agent's status line (`set_status`) was set, replaced or cleared: org */
   'agent.status_line.changed': { agentId: Id; orgId: Id; statusLine: AgentStatusLine | null };
   'agent.status.changed': { agentId: Id; orgId: Id; status: AgentStatus; runId?: Id; reason?: string };
   'agent.run.started': { runId: Id; agentId: Id; orgId: Id; actingUserId: Id; executorUserId?: Id };
-  /** v2: new Claude limits of a user (pulled or pushed by a run) — sent to that user */
+  /** v2: new Claude limits of a user (pulled or pushed by a run): sent to that user */
   'agent.provider.limits': { userId: Id; provider: string; limits: ProviderLimits };
   'agent.run.event': { runId: Id; agentId: Id; event: AgentRunEvent };
   'agent.run.finished': { runId: Id; agentId: Id; status: RunStatus; result: string | null; error: string | null };
@@ -211,7 +211,7 @@ export interface HiveEventMap {
   /** code index status of one project changed (Wiedza → Kod) */
   'knowledge.code.status': { orgId: Id; repo: CodeRepoInfo };
 
-  // team (v2, PLAN §5a) — handoffs go to requester + executor, settings to the user
+  // team (v2, PLAN §5a): handoffs go to requester + executor, settings to the user
   'team.handoff.changed': { handoff: Handoff };
   'team.settings.changed': { userId: Id; orgId: Id; settings: TeamSettings };
 
@@ -235,7 +235,7 @@ export interface HiveEventMap {
   'canvas.updated': { canvas: CanvasDocument };
   /** the rules card of a gate was re-evaluated */
   'workflow.gate.rules.changed': { runId: Id; nodeId: string; card: GateRulesCard };
-  /** something in the person's inbox changed — refetch (sent to that user) */
+  /** something in the person's inbox changed: refetch (sent to that user) */
   'inbox.changed': { userId: Id; conversationId?: string };
   /** an org server flag of a preview feature changed */
   'features.changed': { orgId: Id; featureId: string; enabled: boolean };

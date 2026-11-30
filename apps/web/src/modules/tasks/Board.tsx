@@ -255,7 +255,7 @@ function BoardColumn(props: {
           })}
         </SortableContext>
         {ids.length === 0 && props.quiet && (
-          // whole board empty: the header button and the column "+" already offer "add" — keep the lanes passive
+          // whole board empty: the header button and the column "+" already offer "add"; keep the lanes passive
           <div className="flex flex-1 items-center justify-center rounded-xl border border-dashed border-border px-3 py-5 text-center text-xs text-subtle">
             {column.isDone && tr('finishedTasksLandHere')}
           </div>

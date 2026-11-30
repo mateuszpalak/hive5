@@ -96,9 +96,9 @@ function addDays(year: number, month: number, day: number, days: number): { year
 
 /**
  * When a preset fires for someone in `timeZone`:
- * - 20m / 1h / 3h — relative to now
- * - tomorrow      — tomorrow 9:00 local time
- * - next_week     — next Monday 9:00 local time (a week ahead when today is Monday)
+ * - 20m / 1h / 3h:  relative to now
+ * - tomorrow:       tomorrow 9:00 local time
+ * - next_week:      next Monday 9:00 local time (a week ahead when today is Monday)
  * Returns null for `custom`.
  */
 export function resolveReminderPreset(preset: ReminderPreset, now: Date = new Date(), timeZone: string = DEFAULT_REMINDER_TIME_ZONE): Date | null {

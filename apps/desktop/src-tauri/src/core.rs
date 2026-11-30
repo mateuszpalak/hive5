@@ -1,6 +1,6 @@
 //! Hive5 Core sidecar (docs/HIVE5-CORE.md §12): the bundled `hive5-core` daemon runs the user's
-//! agent sessions locally (own Claude login and limits, local repositories) and — when the user
-//! shares this device — executes Hive5 runs as a device runner.
+//! agent sessions locally (own Claude login and limits, local repositories) and (when the user
+//! shares this device) executes Hive5 runs as a device runner.
 //!
 //! - On start the app reuses a running daemon (socket answers `server.hello` with a version ≥
 //!   the bundled one) or spawns `hive5-core daemon --runner` (it daemonizes and keeps running after
@@ -11,7 +11,7 @@
 //! - The device token lives in the OS keychain (`runner.deviceToken`) and is handed to the daemon
 //!   with `runner.configure`.
 //! - The webview never names a daemon method (PLQ-423): each method it needs has its own typed
-//!   Tauri command (`commands.rs`), and the connection only sends [`Method`]s — the allow-list of
+//!   Tauri command (`commands.rs`), and the connection only sends [`Method`]s, the allow-list of
 //!   everything this app ever asks the daemon.
 
 use std::collections::HashMap;
@@ -44,7 +44,7 @@ const CONNECTION_LOST: &str = "The connection to Hive5 Core was lost";
 const MAX_ID_LEN: usize = 128;
 const MAX_TERMINAL_INPUT: usize = 64 * 1024;
 
-/// Every daemon method this app sends — the allow-list (HIVE5-CORE.md §12). The webview reaches
+/// Every daemon method this app sends: the allow-list (HIVE5-CORE.md §12). The webview reaches
 /// only the ones a command in `commands.rs` wraps; `runner.configure` (device token from the
 /// keychain), `session.start` (terminal only, the webview never picks the command) and
 /// `server.stop` are sent by Rust code with parameters Rust builds itself.
@@ -311,7 +311,7 @@ async fn open_stream(socket: &Path) -> std::io::Result<(Box<dyn tokio::io::Async
 
 #[cfg(windows)]
 async fn open_stream(socket: &Path) -> std::io::Result<(Box<dyn tokio::io::AsyncRead + Send + Unpin>, Box<dyn tokio::io::AsyncWrite + Send + Unpin>)> {
-    // ERROR_PIPE_BUSY (231): every pipe instance is taken right now — retry briefly
+    // ERROR_PIPE_BUSY (231): every pipe instance is taken right now; retry briefly
     let mut attempt = 0;
     let c = loop {
         match tokio::net::windows::named_pipe::ClientOptions::new().open(socket) {
@@ -470,7 +470,7 @@ impl CoreManager {
                 match (running, bundled_version) {
                     (Some(r), Some(b)) if r < b => {
                         // older daemon (app was updated): drain it and start the bundled one
-                        log::info!("hive5-core {r:?} is older than the bundled {b:?} — upgrading");
+                        log::info!("hive5-core {r:?} is older than the bundled {b:?}, upgrading");
                         let _ = conn.call(Method::ServerStop, json!({"drain": true, "timeoutSec": 60})).await;
                         tokio::time::sleep(Duration::from_millis(500)).await;
                     }
@@ -529,7 +529,7 @@ fn binary_version(bin: &Path) -> Option<(u64, u64, u64)> {
     parse_version(&String::from_utf8_lossy(&out.stdout))
 }
 
-/// `hive5-core daemon --runner` — it detaches itself and outlives the app.
+/// `hive5-core daemon --runner`: it detaches itself and outlives the app.
 fn spawn_daemon(bin: &Path) -> Result<(), String> {
     let mut cmd = std::process::Command::new(bin);
     cmd.args(["daemon", "--runner"])
@@ -549,7 +549,7 @@ fn spawn_daemon(bin: &Path) -> Result<(), String> {
         cmd.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW);
     }
     let mut child = cmd.spawn().map_err(|e| format!("Could not start hive5-core: {e}"))?;
-    // unix: the parent exits right after daemonizing — reap it
+    // unix: the parent exits right after daemonizing; reap it
     std::thread::spawn(move || {
         let _ = child.wait();
     });

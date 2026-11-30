@@ -36,7 +36,7 @@ export const runnerTargetSchema = z
   .trim()
   .regex(/^(server|my-device|device:[A-Za-z0-9_-]{1,80})$/, 'runner: server, my-device or device:<id>');
 
-/** Agent fields without defaults — shared by create (defaults applied) and PATCH (no defaults). */
+/** Agent fields without defaults: shared by create (defaults applied) and PATCH (no defaults). */
 const agentFields = {
   name: trimmed(80).min(1, 'Give the agent a name'),
   avatar: z.string().trim().max(2000).nullable(),
@@ -79,7 +79,7 @@ export type AgentInput = z.input<typeof agentInputSchema>;
 export type AgentInputParsed = z.output<typeof agentInputSchema>;
 
 /**
- * PATCH body: built from the fields WITHOUT defaults — in Zod 4 `.default()` inside `.partial()`
+ * PATCH body: built from the fields WITHOUT defaults: in Zod 4 `.default()` inside `.partial()`
  * still fills the default, so `agentInputSchema.partial()` would reset every omitted field.
  */
 export const agentPatchSchema = z
@@ -87,7 +87,7 @@ export const agentPatchSchema = z
   .partial()
   .extend({
     version: z.string().trim().max(40).optional(),
-    // v3 (PLAN §15.1 p.3, p.4) — owner / admin only (checked by the route)
+    // v3 (PLAN §15.1 p.3, p.4): owner / admin only (checked by the route)
     ownerId: z.string().uuid().optional(),
     invocationPolicy: agentInvocationPolicySchema.optional(),
     guards: agentGuardSettingsSchema.optional(),

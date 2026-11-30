@@ -32,13 +32,13 @@ export function useChannelDetails(channelId: Id) {
   return useQuery({ queryKey: chatKeys.channel(channelId), queryFn: () => chatApi.channel(channelId) });
 }
 
-/** Unread badge (mentions + direct messages) — used by the nav item and the platform badge. */
+/** Unread badge (mentions + direct messages): used by the nav item and the platform badge. */
 export function useChatBadge(): number {
   const { data } = useChannels();
   return useMemo(() => badgeTotal(data ?? []), [data]);
 }
 
-/** Messages of a channel — of one tab for DMs (PLQ-407; null = the main tab). */
+/** Messages of a channel; of one tab for DMs (PLQ-407; null = the main tab). */
 export function useMessages(channelId: Id, conversationId: Id | null = null) {
   return useInfiniteQuery({
     queryKey: chatKeys.messages(channelId, conversationId),

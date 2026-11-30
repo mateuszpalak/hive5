@@ -178,7 +178,7 @@ describe('gate rules card (p.12)', () => {
     let d = await detail(run.id);
     expect(req(d, 'min_approvals')).toMatchObject({ source: 'org', state: 'pending' });
     expect(req(d, 'independent_review')).toMatchObject({ source: 'org', state: 'pending' });
-    // the run initiator cannot approve their own work — and the UI is told why
+    // the run initiator cannot approve their own work, and the UI is told why
     const gateId = d.approvals[0]!.id;
     expect(d.gateAccess[gateId]).toMatchObject({ canDecide: true, canApprove: false });
     expect(d.gateAccess[gateId]!.reason).toContain('You cannot approve your own work');

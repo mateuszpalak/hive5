@@ -5,7 +5,7 @@ import type { ModuleContext } from '../../sdk.ts';
  * Who may see an agent run (prompt, transcript, tool results, result)?
  *
  * - the acting user (it ran on their account, with their private memories) and the executor;
- * - runs started from a private conversation (DM / group DM, PLQ-414): only its members — org
+ * - runs started from a private conversation (DM / group DM, PLQ-414): only its members: org
  *   admins do NOT see the content (prompt, transcript, tool output) of other people's private
  *   conversations; they keep usage and cost (`/runs/:id/usage`, usage reports);
  * - runs started from a channel: people who can read that channel, and org admins;
@@ -15,7 +15,7 @@ import type { ModuleContext } from '../../sdk.ts';
 export interface RunAccessTarget {
   orgId: Id;
   actingUserId: Id;
-  /** executor of a handed-off run — sees what happens on their account (PLAN §5a) */
+  /** executor of a handed-off run: sees what happens on their account (PLAN §5a) */
   executorUserId?: Id | null;
   context: AgentRunContext;
 }
@@ -41,7 +41,7 @@ export async function canReadRunWith(run: RunAccessTarget, viewer: { userId: Id;
   const channelId = runChannelId(run);
   if (channelId) {
     const ch = await checkChannel(viewer.userId, channelId).catch(() => ({ canRead: false, direct: true }));
-    // PLQ-414: someone else's private conversation stays private — admins included
+    // PLQ-414: someone else's private conversation stays private: admins included
     if (ch.direct) return ch.canRead;
     return admin || ch.canRead;
   }

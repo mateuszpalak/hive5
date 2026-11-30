@@ -30,7 +30,7 @@ import type { WorkspaceInfo } from './workspace.ts';
  * before the turn, kept in `agent_runs.start_commit`) and `completeRun` when the run ends: a turn
  * that changed the worktree adds the next version to the worktree's open review (or opens one with
  * the start snapshot as its base). People accept the latest version, ask for a revision (the
- * agent's next turn in the same session, paid by the person who asks — PLQ-414) or, after
+ * agent's next turn in the same session, paid by the person who asks, PLQ-414) or, after
  * acceptance, commit it to the task branch (and push it for a pull request).
  */
 
@@ -42,7 +42,7 @@ export interface ReviseRequest {
   idempotencyKey: string;
 }
 
-/** who decides — `client: 'api'` (personal API tokens: scripts, MCP, agents) may read but never decide */
+/** who decides: `client: 'api'` (personal API tokens: scripts, MCP, agents) may read but never decide */
 export interface ReviewActor {
   id: Id;
   name: string;

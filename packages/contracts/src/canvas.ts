@@ -3,7 +3,7 @@ import type { Actor, Id, IsoDate } from './domain.ts';
 import type { ApiErrorCode } from './api-errors.ts';
 
 /**
- * PLAN §15.1 p.11 — channel document (canvas): one markdown document per channel with a version
+ * PLAN §15.1 p.11. Channel document (canvas): one markdown document per channel with a version
  * history and restore. Every write carries `expectedRevision`; a stale one is a conflict (HTTP 409
  * with the current document), so concurrent edits by people and agents never overwrite silently.
  * Agents use the MCP tools `canvas_get` / `canvas_set`.
@@ -99,10 +99,10 @@ export interface CanvasAgentToolsInput {
   agentId: Id;
   /** user whose channel access applies (the run's acting user) */
   actingUserId: Id;
-  /** default channel of the run (chat turn) — tools accept an explicit channelId too */
+  /** default channel of the run (chat turn); tools accept an explicit channelId too */
   channelId?: Id | null;
   /**
-   * PLAN §15.1 p.3b: the run has no owner authority (webhook, event, someone else) — other
+   * PLAN §15.1 p.3b: the run has no owner authority (webhook, event, someone else): other
    * channels than `channelId` are allowed only when public
    */
   onlyRunChannelOrPublic?: boolean;

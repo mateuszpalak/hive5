@@ -37,7 +37,7 @@ describe('payer rules (pure)', () => {
 
   it('recognises a payer without account or limit', () => {
     // Polish errors stored by older server versions still count
-    expect(payerBlockReason('Wyczerpano limit użycia konta Claude — poczekaj na reset limitu.')).toBe('limit');
+    expect(payerBlockReason('Wyczerpano limit użycia konta Claude. Poczekaj na reset limitu.')).toBe('limit');
     expect(payerBlockReason('Your limit for Claude is used up (5 hours, resets 12:00).')).toBe('limit');
     expect(payerBlockReason('The person starting the agent has no connected Claude account; connect it in Settings → AI accounts.')).toBe('no_account');
     expect(payerBlockReason('File not found')).toBeNull();
@@ -214,7 +214,7 @@ describe('shared agent, the caller pays (server)', () => {
     expect(mine.perUser.map((u) => u.userId)).toEqual([bartek.user.id]);
   });
 
-  it('an exhausted limit fails fast on the caller — no fallback to another account — and the run can be handed off into the conversation', async () => {
+  it('an exhausted limit fails fast on the caller (no fallback to another account) and the run can be handed off into the conversation', async () => {
     const ch = channel('public', [ala.user.id, bartek.user.id, cezary.user.id]);
     const resetsAt = new Date(Date.now() + 3_600_000).toISOString();
     await t.services
@@ -226,7 +226,7 @@ describe('shared agent, the caller pays (server)', () => {
     expect(done.status).toBe('failed');
     expect(payerBlockReason(done.error)).toBe('limit');
     expect(done.error).toContain('Hand off');
-    // nothing ran — on nobody's account
+    // nothing ran: on nobody's account
     expect(fakeState().sessions).toHaveLength(0);
     const run = await runOf(blocked.runId);
     expect(run.payer).toMatchObject({ userId: bartek.user.id, rule: 'caller' });
@@ -265,7 +265,7 @@ describe('shared agent, the caller pays (server)', () => {
     await t.services.get('providers').recordLimits(bartek.user.id, 'claude', limitsAt(100));
     const h = await agents().runAgent(agentId, { prompt: 'hey', actingUserId: bartek.user.id, runnerTarget: 'my-device' });
     const done = await h.done;
-    // blocked at once — not left waiting for the device, not moved to the server
+    // blocked at once, not left waiting for the device, not moved to the server
     expect(done.status).toBe('failed');
     expect(payerBlockReason(done.error)).toBe('limit');
     expect(fakeState().sessions).toHaveLength(0);
@@ -305,7 +305,7 @@ describe('handoffs from DM tabs (PLQ-414 × PLQ-407)', () => {
     expect(fromMenu.status).toBe(201);
     expect(fromMenu.body.handoff.source).toMatchObject({ conversationId: gone });
     await api('POST', `/api/team/handoffs/${fromMenu.body.handoff.id}/decide`, ala.token, { decision: 'accept', runnerTarget: 'server' });
-    // that tab does not exist (any more) — the answer is not lost, it goes to the main tab
+    // that tab does not exist (any more): the answer is not lost, it goes to the main tab
     const fallback = await waitFor(async () => posted.find((p) => p.metadata['handoffId'] === fromMenu.body.handoff.id));
     expect(fallback).toMatchObject({ channelId: dm.id, conversationId: null });
   });
@@ -353,7 +353,7 @@ describe('admins and private conversations (PLQ-414)', () => {
     const mine = await api<Res>('GET', `/api/agents/runs/summaries?ids=${ids}`, bartek.token);
     expect(mine.status).toBe(200);
     const dmSummary = mine.body.summaries.find((s) => s.runId === inDm.runId)!;
-    // Read ×2, Edit, npm test, guard — the final reply is not a step
+    // Read ×2, Edit, npm test, guard: the final reply is not a step
     expect(dmSummary).toMatchObject({ status: 'succeeded', steps: 5, errors: 2, current: null, single: null });
     expect(dmSummary.tools.map((x) => [x.key, x.count])).toEqual([
       ['files', 3],

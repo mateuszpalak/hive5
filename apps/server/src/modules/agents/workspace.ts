@@ -9,11 +9,11 @@ const execFileAsync = promisify(execFile);
 
 /**
  * Agent workspaces under <HIVE_DATA_DIR>/workspaces:
- * - scratch:  workspaces/agents/<agentId>   — default for non-coding runs
- * - worktree: workspaces/<taskId>           — git worktree of the project repo on branch hive/task-<n>
+ * - scratch:  workspaces/agents/<agentId>   - default for non-coding runs
+ * - worktree: workspaces/<taskId>           - git worktree of the project repo on branch hive/task-<n>
  * Isolated (hive5-core, per-user uid) runs get private copies instead:
  * - scratch:  workspaces/agents/<agentId>/users/<userId>
- * - clone:    workspaces/users/<userId>/<taskId> — standalone clone (objects copied, no link to the
+ * - clone:    workspaces/users/<userId>/<taskId> - standalone clone (objects copied, no link to the
  *   shared base repo, which the session's uid cannot access) with `origin` = the upstream URL
  *
  * - run:      workspaces/runs/<runId>      : PLQ-453, worktree of a run with a repository but no task,
@@ -64,7 +64,7 @@ export interface GitHubAccess {
 
 const GITHUB_REPO_RE = /^[\w.-]+\/[\w.-]+$/;
 
-/** Per-command git config (env only — nothing persisted) authenticating https://github.com. */
+/** Per-command git config (env only, nothing persisted) authenticating https://github.com. */
 export function githubAuthEnv(token: string | null | undefined): Record<string, string> {
   if (!token) return {};
   const basic = Buffer.from(`x-access-token:${token}`).toString('base64');

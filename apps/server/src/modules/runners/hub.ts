@@ -126,7 +126,7 @@ interface DeviceRun {
   cancelled: boolean;
 }
 
-/** A run the hub does not know (server restarted) — the agents module may adopt it. */
+/** A run the hub does not know (server restarted): the agents module may adopt it. */
 export type OrphanHandler = RunnerOrphanHandler;
 
 /**

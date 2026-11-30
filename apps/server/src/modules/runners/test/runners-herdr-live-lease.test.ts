@@ -4,7 +4,7 @@ import type { AuthTokenResponse, LocalLiveAttachResponse, LocalSession, Register
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 
 /**
- * PLQ-470 (D38): a live view the page stops renewing ends on the server and on the device — the
+ * PLQ-470 (D38): a live view the page stops renewing ends on the server and on the device: the
  * device then gives a herdr core pane its own size back (tested in crates/hive5-core). A phone's
  * `keepSize` reaches the device.
  */

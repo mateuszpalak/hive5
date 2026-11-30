@@ -309,7 +309,7 @@ describe('temporary channels', () => {
     const hits = (await api<{ results: { message: Message }[] }>('GET', '/search?q=uniquearchivephrase', bob.token)).body.results;
     expect(hits.some((h) => h.message.channelId === c.id)).toBe(true);
 
-    // Bob is a plain member: cannot restore; Ala (owner) can — with a fresh countdown
+    // Bob is a plain member: cannot restore; Ala (owner) can, with a fresh countdown
     expect((await api('PATCH', `/channels/${c.id}`, bob.token, { archived: false })).status).toBe(403);
     const restored = await api<{ channel: ChannelSummary }>('PATCH', `/channels/${c.id}`, ala.token, { archived: false });
     expect(restored.body.channel).toMatchObject({ archivedAt: null, archiveReason: null, ttlDays: 1 });

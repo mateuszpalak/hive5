@@ -133,12 +133,12 @@ export function localizeLog(log: string, baseIso: string | null | undefined): st
 }
 
 export function formatDateTime(iso: string | null | undefined): string {
-  if (!iso) return '—';
+  if (!iso) return '–';
   return formatDateParts(iso, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 }
 
 export function formatDuration(from: string | null | undefined, to: string | null | undefined): string {
-  if (!from) return '—';
+  if (!from) return '–';
   const ms = (to ? new Date(to).getTime() : Date.now()) - new Date(from).getTime();
   if (ms < 1000) return '<1 s';
   const s = Math.round(ms / 1000);
@@ -150,7 +150,7 @@ export function formatDuration(from: string | null | undefined, to: string | nul
 }
 
 export function relativeTime(iso: string | null | undefined): string {
-  if (!iso) return '—';
+  if (!iso) return '–';
   const diff = Date.now() - new Date(iso).getTime();
   const m = Math.round(diff / 60_000);
   if (m < 1) return t('justNow');

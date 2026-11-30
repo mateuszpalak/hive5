@@ -15,7 +15,7 @@ import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 
 /**
  * PLAN §4b / docs/HIVE5-CORE.md §11: server runs executed by the hive5-core daemon (FakeCore on a
- * unix socket) — session spec (isolation, clean env, run MCP), events, approvals, steer, the run
+ * unix socket): session spec (isolation, clean env, run MCP), events, approvals, steer, the run
  * MCP endpoint, and re-attaching after a hive-server restart.
  */
 

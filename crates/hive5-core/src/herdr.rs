@@ -150,7 +150,7 @@ impl HerdrEnv {
         })
     }
 
-    /// Where the default sockets would be — for "not found" messages.
+    /// Where the default sockets would be, for "not found" messages.
     pub fn searched(&self) -> Vec<String> {
         let mut out = Vec::new();
         if let Some(p) = &self.hc_socket {
@@ -365,7 +365,7 @@ pub(crate) fn error_text(method: &str, e: &Value) -> String {
     });
     let msg = e.get("message").and_then(Value::as_str).unwrap_or("");
     let code = code.unwrap_or_else(|| "error".into());
-    format!("herdr {method}: {code}{}", if msg.is_empty() || msg == code { String::new() } else { format!(" — {msg}") })
+    format!("herdr {method}: {code}{}", if msg.is_empty() || msg == code { String::new() } else { format!(" ({msg})") })
 }
 
 #[cfg(unix)]
@@ -519,7 +519,7 @@ pub fn map_agents(session: &str, result: &Value) -> Vec<LocalSession> {
 }
 
 /// hc `terminal.list` result → local sessions: live terminals whose program reports a status
-/// (hc's agents — Claude Code, Codex …; plain shells report none). Our own exports are left out.
+/// (hc's agents: Claude Code, Codex …; plain shells report none). Our own exports are left out.
 pub fn map_terminals(session: &str, result: &Value) -> Vec<LocalSession> {
     let terminals = result.get("terminals").and_then(Value::as_array).cloned().unwrap_or_default();
     let mut out = Vec::new();
@@ -831,7 +831,7 @@ pub fn osc_report(status: &str, title: Option<&str>, message: Option<&str>) -> V
     p.into_bytes()
 }
 
-/// Window title (OSC 2) — what herdr shows for a terminal without its own title.
+/// Window title (OSC 2): what herdr shows for a terminal without its own title.
 pub fn osc_title(title: &str) -> Vec<u8> {
     format!("\x1b]2;{}\x07", sanitize_message(title)).into_bytes()
 }
@@ -1332,7 +1332,7 @@ mod tests {
         assert_eq!(discover(&ov).len(), 2);
     }
 
-    /// The Herdr app's core lives in `~/.local/state/herdr-core/<session>/<session>.sock` — not in
+    /// The Herdr app's core lives in `~/.local/state/herdr-core/<session>/<session>.sock`, not in
     /// `~/.config/herdr`, where PR #25 looked (and found nothing on a machine running the app).
     #[test]
     fn discovery_finds_herdr_core_like_the_herdr_app_installs_it() {
@@ -1491,7 +1491,7 @@ mod tests {
         let hc = Fake::new(|m, _| match m {
             "terminal.list" => Ok(hc_list()),
             // what a herdr-core answers to the herdr TUI's method (PR #25 sent only this)
-            _ => Err("herdr agent.list: unknown_method — unknown method \"agent.list\"".into()),
+            _ => Err("herdr agent.list: unknown_method (unknown method \"agent.list\")".into()),
         });
         let snap = import_all(&[(ep("hc", Flavor::Core), hc)]).await;
         assert!(snap.available, "{snap:?}");
@@ -1509,7 +1509,7 @@ mod tests {
         let p = probe(&ep("hc", Flavor::Core), &ok).await;
         assert!(p.ok);
         assert_eq!(p.version.as_deref(), Some("0.1.22"));
-        let newer = Fake::new(|_, _| Err("herdr hello: unsupported_generation — protocol generation 1 not supported".into()));
+        let newer = Fake::new(|_, _| Err("herdr hello: unsupported_generation (protocol generation 1 not supported)".into()));
         let p = probe(&ep("hc", Flavor::Core), &newer).await;
         assert!(!p.ok);
         assert!(p.error.unwrap().contains("protocol generation"));
@@ -1601,7 +1601,7 @@ mod tests {
         let fake = Fake::new(|m, _| match m {
             "agent.list" => Ok(json!({"agents": []})),
             "workspace.list" => Ok(json!({"workspaces": [{"workspace_id": "w3", "label": "Hive5"}]})),
-            "layout.apply" => Err("herdr layout.apply: not_found — workspace w3 not found".into()),
+            "layout.apply" => Err("herdr layout.apply: not_found (workspace w3 not found)".into()),
             _ => Err("unexpected".into()),
         });
         let mut ex = Exporter::default();

@@ -242,7 +242,7 @@ export function createCanvasService(ctx: ModuleContext): CanvasServiceImpl {
       const usable = existing && existing.scope.orgId === channel.orgId ? existing : null;
 
       const kind = input.scope ?? (usable ? (usable.scope.kind === 'project' ? 'project' : 'org') : channel.projectId ? 'project' : 'org');
-      // a private channel's document becomes readable for the whole org (or project) — only the
+      // a private channel's document becomes readable for the whole org (or project); only the
       // channel owner or an admin decides that
       if (
         channel.kind === 'private' &&

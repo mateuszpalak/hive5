@@ -70,7 +70,7 @@ describe('Board', () => {
     const onAdd = vi.fn();
     render(<Board columns={columns} tasks={[]} allTasks={[]} keyPrefix="WEB" onOpen={vi.fn()} onMove={vi.fn()} onAdd={onAdd} />);
     // the page header owns "Nowe zadanie"; lanes only keep their small column "+"
-    expect(screen.queryByRole('button', { name: /^(Dodaj zadanie|Pusto — dodaj zadanie)$/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^(Dodaj zadanie|Pusto, dodaj zadanie)$/ })).toBeNull();
     expect(screen.getByText('Tu wylądują skończone zadania')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Dodaj zadanie do „Do zrobienia”' }));
     expect(onAdd).toHaveBeenCalledWith('todo');

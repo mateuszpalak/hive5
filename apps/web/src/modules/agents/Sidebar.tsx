@@ -67,7 +67,7 @@ export function useAgentsWaiting(): number {
 
 const ORDER: Record<AgentDetails['status'], number> = { blocked: 0, working: 1, done: 2, idle: 3 };
 
-/** idea U8: agent groups — the copy of the shared group tree */
+/** idea U8: agent groups: the copy of the shared group tree */
 const GROUP_COPY: GroupCopy = {
   get moveTo() {
     return t('group.moveTo');

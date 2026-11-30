@@ -127,7 +127,7 @@ export interface ProviderPlugin {
   logout(ctx: ProviderUserContext): Promise<void>;
   /** usage limits (5h / 7d windows…). Implementations should cache (~4 min) and back off. */
   limits(ctx: ProviderUserContext, options?: { force?: boolean }): Promise<ProviderLimits>;
-  /** v2: limits pushed by a run executed outside the plugin (hive5-core, device) — refresh caches */
+  /** v2: limits pushed by a run executed outside the plugin (hive5-core, device); refresh caches */
   pushLimits?(ctx: ProviderUserContext, limits: ProviderLimits): void;
   createSession(ctx: ProviderUserContext, options: ProviderSessionOptions): Promise<ProviderSession>;
   dispose?(): Promise<void>;
@@ -185,7 +185,7 @@ export interface SyncJob<S = JsonObject> {
 /**
  * Result of an action check after a crash: did the action attempt with this idempotency key
  * already reach the integration? `found` (with the action's output), `not_found` (provably not
- * executed — or safe to repeat) or `unknown` (a person has to check: step → needs_review).
+ * executed, or safe to repeat) or `unknown` (a person has to check: step → needs_review).
  */
 export type ActionCheckResult = { status: 'found'; output: JsonObject } | { status: 'not_found' } | { status: 'unknown'; reason: string };
 
@@ -235,7 +235,7 @@ export interface AppPlugin<S = JsonObject> {
     handle(ctx: AppContext<S>, req: WebhookRequest): Promise<WebhookEvent[]>;
   };
   syncJobs?: SyncJob<S>[];
-  /** v2: per action — did an attempt with this idempotency key already happen? (crash recovery) */
+  /** v2: per action: did an attempt with this idempotency key already happen? (crash recovery) */
   actionChecks?: Record<string, ActionCheck<S>>;
   /** v2: pollers feeding automations without webhooks, keyed by poller id */
   pollers?: Record<string, AppPoller<S>>;
@@ -266,7 +266,7 @@ export function defineAppPlugin<S>(create: (host: PluginHost) => AppPlugin<S> | 
 
 /**
  * How an agent turn is executed: `sdk` = Claude Agent SDK session (default, ProviderSession);
- * `terminal` = an interactive CLI in a durable terminal (herdr-core `hc`) — experimental, off
+ * `terminal` = an interactive CLI in a durable terminal (herdr-core `hc`): experimental, off
  * by default, for tasks that need a real TTY.
  */
 export type AgentRuntimeKind = 'sdk' | 'terminal';

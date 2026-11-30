@@ -80,7 +80,7 @@ describe('gate rules card (PLAN §15.1 p.12)', () => {
     expect(rule.detail).toContain('does not count as human approval');
   });
 
-  it('independent review excludes the run initiator and the task assignee — also via their agents', () => {
+  it('independent review excludes the run initiator and the task assignee, also via their agents', () => {
     const levels = { org: { independentReview: true }, project: null, workflow: {} };
     const authors = [
       { userId: A, reason: 'starter' as const },

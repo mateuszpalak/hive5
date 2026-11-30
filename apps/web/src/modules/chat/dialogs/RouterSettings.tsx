@@ -35,7 +35,7 @@ const parseTopics = (text: string) =>
  * admins. Everyone sees whether it is on; managers also see the decision log.
  */
 export function RouterSettings(props: { channel: ChannelSummary; canManage: boolean; members: ChannelMemberInfo[] | undefined }) {
-  // PLQ-421: a server without the router keeps answering @mentions only — say so instead of a switch that fails
+  // PLQ-421: a server without the router keeps answering @mentions only; say so instead of a switch that fails
   if (useServerCapability('channel-router') === false) return <ServerLacksRouter />;
   return <RouterSettingsForm {...props} />;
 }

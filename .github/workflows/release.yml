@@ -1,7 +1,7 @@
 # Desktop release: builds the Tauri app for macOS (Apple Silicon + Intel), Windows and Linux when a
 # tag `v*` is pushed and attaches the bundles to a *draft* GitHub Release (publish it by hand).
 # Every bundle contains the Hive5 Core sidecar (crates/hive5-core, built per target first and passed
-# as `bundle.externalBin` through src-tauri/tauri.sidecar.conf.json — docs/HIVE5-CORE.md §12); the
+# as `bundle.externalBin` through src-tauri/tauri.sidecar.conf.json, docs/HIVE5-CORE.md §12); the
 # plain hive5-core binaries are attached too (headless runners: `hive5-core pair --server …`).
 # Windows: hive5-core talks over a per-user named pipe (owner-only DACL, remote clients rejected)
 # and runs terminals through ConPTY, so the Windows app ships the sidecar too.
@@ -14,8 +14,8 @@
 # updater artifacts and latest.json (tauri.release.conf.json).
 # Optional secrets:
 #   APPLE_CERTIFICATE, APPLE_CERTIFICATE_PASSWORD, APPLE_SIGNING_IDENTITY,
-#   APPLE_ID, APPLE_PASSWORD, APPLE_TEAM_ID                         — macOS signing + notarization
-# Optional repository variable: HIVE_UPDATER_ENDPOINT — an updater manifest URL baked into the app
+#   APPLE_ID, APPLE_PASSWORD, APPLE_TEAM_ID                         - macOS signing + notarization
+# Optional repository variable: HIVE_UPDATER_ENDPOINT: an updater manifest URL baked into the app
 # (https only; Tauri placeholders {{target}}, {{arch}}, {{current_version}} allowed). Without it the
 # app asks the Hive5 server the user configured, /api/desktop/updates/… (D23); GitHub Releases'
 # latest.json is an option once the repository or its releases are public.
@@ -69,7 +69,7 @@ jobs:
             exit 0
           fi
           if [[ "$REF_NAME" != "v$pkg" ]]; then
-            echo "::error::tag $REF_NAME does not match the app version v$pkg — bump the version or retag"
+            echo "::error::tag $REF_NAME does not match the app version v$pkg; bump the version or retag"
             exit 1
           fi
           echo "tag $REF_NAME == v$pkg"

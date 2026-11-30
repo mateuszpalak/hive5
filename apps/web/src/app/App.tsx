@@ -19,7 +19,7 @@ function ModuleProviders({ children }: { children: ReactNode }) {
 }
 
 /**
- * PLQ-422: /api/me answered with data this app does not understand — a server and app of different
+ * PLQ-422: /api/me answered with data this app does not understand: a server and app of different
  * versions. Say so (and what to do) instead of failing later somewhere in the shell.
  */
 export function ContractErrorPage({ error, onRetry }: { error: ContractError; onRetry: () => void }) {

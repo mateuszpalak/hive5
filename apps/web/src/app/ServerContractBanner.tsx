@@ -88,7 +88,7 @@ export function ServerContractBanner() {
 }
 
 /**
- * PLQ-422: the revisions agree (or are unknown), yet a response did not match its contract — e.g. a
+ * PLQ-422: the revisions agree (or are unknown), yet a response did not match its contract (e.g. a
  * server built from a different commit. The view that asked shows the error; this strip says why.
  */
 function ContractMismatchStrip({ endpoint }: { endpoint: string }) {

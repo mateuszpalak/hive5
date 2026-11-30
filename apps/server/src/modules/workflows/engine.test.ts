@@ -478,7 +478,7 @@ describe('engine', () => {
       edges: [e('start', 'work'), e('work', 'end')],
     });
     const r = await start(id);
-    // PLQ-414: no fallback and no retries on the same exhausted account — the step waits
+    // PLQ-414: no fallback and no retries on the same exhausted account: the step waits
     let run = await waitFor(r.id, (x) => x.status === 'blocked');
     expect(current(run)['work']).toMatchObject({ status: 'blocked', output: expect.objectContaining({ payerBlocked: 'limit', payerId: owner.id }) });
     expect(agents.callsFor('limited')).toHaveLength(1);

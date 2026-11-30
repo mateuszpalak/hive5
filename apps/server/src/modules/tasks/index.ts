@@ -16,7 +16,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
   const linear = createLinearBridge(ctx, service);
   registerRoutes(ctx, service, linear);
 
-  // Linear webhook: no session auth — the signature (webhook secret) is verified by the plugin.
+  // Linear webhook: no session auth; the signature (webhook secret) is verified by the plugin.
   // The raw body is captured in preParsing because the HMAC covers the exact bytes.
   if (!ctx.rootApp.hasRoute({ method: 'POST', url: LINEAR_WEBHOOK_PATH })) {
     ctx.rootApp.post(

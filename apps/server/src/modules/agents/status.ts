@@ -19,7 +19,7 @@ export function viewerStatus(raw: AgentStatus, turn: number, seenTurn: number | 
 
 /** Raw agent status from the statuses of its runs that are still active. */
 export function aggregateStatus(activeRunStatuses: RunStatus[], finishedAny: boolean): AgentStatus {
-  // waiting for a human decision or for the user's device to come online — both need the person
+  // waiting for a human decision or for the user's device to come online: both need the person
   if (activeRunStatuses.includes('blocked') || activeRunStatuses.includes('waiting_for_runner')) return 'blocked';
   if (activeRunStatuses.some((s) => s === 'running' || s === 'queued')) return 'working';
   return finishedAny ? 'done' : 'idle';

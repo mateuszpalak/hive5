@@ -9,7 +9,7 @@ import { setLocalePreference } from '@/lib/i18n';
 import { formatCost, formatTotals } from './format';
 import { DailyBars } from './UsagePanel';
 
-/** PLAN §15.1 p.3c, p.4, p.8, p.13 — web side. */
+/** PLAN §15.1 p.3c, p.4, p.8, p.13: web side. */
 
 let n = 0;
 const row = (extra: Partial<AgentActivityRow>): AgentActivityRow => ({

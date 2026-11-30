@@ -4,7 +4,7 @@ import type { JsonObject } from '@hive/contracts';
  * CI status of a commit on GitHub (PLAN §15.1 p.12: "required CI checks" on workflow gates).
  *
  * Read-only and server-side: uses the org's GitHub integration token (never sent to the client)
- * and merges the two GitHub mechanisms — check runs (GitHub Actions, apps) and commit statuses
+ * and merges the two GitHub mechanisms: check runs (GitHub Actions, apps) and commit statuses
  * (older CI integrations). A check name matches the check run `name` or the status `context`.
  */
 

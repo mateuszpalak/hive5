@@ -35,7 +35,7 @@ async function scanCatalog(catalogDir: string, kind: 'skill' | 'app'): Promise<P
         version: latest,
       });
     } catch {
-      /* invalid manifest — skip */
+      /* invalid manifest: skip */
     }
   }
   return out;

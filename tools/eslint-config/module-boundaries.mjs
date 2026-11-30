@@ -9,7 +9,7 @@ import path from 'node:path';
  * (tests) any other path inside srcRoot is allowed, but another module still is not.
  *
  * Relative specifiers and the configured aliases (`@/` → srcRoot) are resolved against the file, so
- * `../../agents/types.ts` and `@/modules/agents/types` are both caught — a glob on the specifier
+ * `../../agents/types.ts` and `@/modules/agents/types` are both caught; a glob on the specifier
  * string cannot tell "own module" from "other module".
  */
 

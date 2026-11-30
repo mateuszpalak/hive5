@@ -280,7 +280,7 @@ describe('"Always allow…" (PLQ-428)', { timeout: 30_000 }, () => {
     const agent = await newAgent(ala.token, 'Repeat');
     const first = await createRule(ala.token, agent.id, bash('make lint'), (o) => o.proposals[0]!.key);
     const runId = await start(ala.token, agent.id, [bash('make lint')]);
-    // matched by the first rule — no second approval to turn into a rule
+    // matched by the first rule: no second approval to turn into a rule
     expect(await finished(runId)).toEqual([true]);
     const rows = await t.db<{ n: number }[]>`SELECT count(*)::int AS n FROM agent_permission_rules WHERE agent_id = ${agent.id} AND revoked_at IS NULL`;
     expect(rows[0]!.n).toBe(1);

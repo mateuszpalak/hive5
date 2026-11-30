@@ -2,14 +2,14 @@ import { z } from 'zod';
 import type { Id, IsoDate } from './domain.ts';
 
 /**
- * F11 — text statuses.
+ * F11: text statuses.
  *
  * People: `User.statusEmoji / statusText / statusExpiresAt` (Settings → profile). A status with an
  * expiry disappears by itself: the server masks expired statuses when reading users, clients hide
  * them with `activeStatus` (no sweep needed).
  *
  * Agents: the hive tool `set_status` gives an agent a one-line status ("🔍 Reviewing PR #42")
- * shown next to it everywhere. Without an expiry it lasts only while the run that set it runs —
+ * shown next to it everywhere. Without an expiry it lasts only while the run that set it runs;
  * the run's end clears it. With an expiry it stays until then (or until replaced).
  */
 
@@ -43,7 +43,7 @@ export function statusExpired(expiresAt: IsoDate | null | undefined, now: Date =
   return Number.isFinite(t) && t <= now.getTime();
 }
 
-/** The status still in force — null when there is none or it expired. */
+/** The status still in force: null when there is none or it expired. */
 export function activeStatus(s: StatusParts | null | undefined, now: Date = new Date()): { emoji: string | null; text: string; expiresAt: IsoDate | null } | null {
   if (!s) return null;
   const emoji = s.statusEmoji || null;

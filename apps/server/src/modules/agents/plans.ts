@@ -108,7 +108,7 @@ export async function reopenPlan(db: Queryable, id: Id): Promise<void> {
   await db`UPDATE agent_run_plans SET status = 'pending', decided_by = NULL, decided_at = NULL, feedback = NULL WHERE id = ${id}`;
 }
 
-/** Run ids waiting on a plan — kept alive across a restart (they have no session to lose). */
+/** Run ids waiting on a plan: kept alive across a restart (they have no session to lose). */
 export async function planWaitingRunIds(db: Queryable): Promise<Id[]> {
   const rows = await db<{ runId: Id }[]>`SELECT run_id FROM agent_run_plans WHERE status = 'pending'`;
   return rows.map((r) => r.runId);

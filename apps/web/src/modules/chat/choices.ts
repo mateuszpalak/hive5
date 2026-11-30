@@ -5,7 +5,7 @@ import { chatMessages } from './messages';
 export type ChoiceLock = 'answered' | 'cancelled' | 'expired' | 'not_addressed' | 'no_write' | null;
 
 /**
- * The card of a message: an agent's `ask_choices`, or a decision request (PLQ-432 — also asked by a
+ * The card of a message: an agent's `ask_choices`, or a decision request (PLQ-432; also asked by a
  * person's script, so its author may be a user; the server sets both `decisionId` and the card).
  */
 export function cardChoices(m: Pick<Message, 'author' | 'metadata'>): MessageChoices | null {

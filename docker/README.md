@@ -1,4 +1,4 @@
-# docker/ — deployment of the `hive` compose project
+# docker/: deployment of the `hive` compose project
 
 | file | what |
 |---|---|
@@ -23,17 +23,17 @@ tini ── hive-entrypoint (root)
   the events it missed from the persisted cursor (`agent_core_cursor`, `agent_runs.core_last_seq`).
   Pending tool approvals stay pending. A container restart / image update restarts the daemon too:
   running turns end `interrupted` and are resumed by the daemon with the recovery prompt (`--resume`).
-- `HIVE_AGENT_RUNTIME`: `auto` (default — hive5-core when its socket answers, else the in-process Agent
+- `HIVE_AGENT_RUNTIME`: `auto` (default: hive5-core when its socket answers, else the in-process Agent
   SDK of `plugins/claude`), `core` (fail runs when the daemon is down), `sdk` (never use the daemon).
 - `HIVE5_CORE_RUN_AS=0` turns off the per-user uids (the daemon then runs as `node`, sessions with the
-  clean env as `node` — weaker isolation, for debugging), `HIVE5_CORE_REQUIRE_ISOLATION=1` makes runs fail instead of running
+  clean env as `node`; weaker isolation, for debugging), `HIVE5_CORE_REQUIRE_ISOLATION=1` makes runs fail instead of running
   without a separate uid, `HIVE5_CORE_SANDBOX=none|bwrap|auto`.
 - Repository Claude Code settings (`.claude/settings*.json` hooks, permission rules, env) are
   neutralised in the workspace before a session starts (`WorkspaceManager.neutralizeClaudeSettings`).
 - `/data` is `0711`: session uids can reach their own workspace (`/data/workspaces/...`, owned by the
   session uid, group `node`, `2770`) and the user's Claude login dir, but cannot list `/data` or read
   other module data. `.env` is mounted as `/run/secrets/hive-env`; keep it `chmod 600` on the host
-  (owner = uid 1000 = `node`) so session uids cannot read it — the entrypoint warns otherwise.
+  (owner = uid 1000 = `node`) so session uids cannot read it; the entrypoint warns otherwise.
 - Without the `hive5-core` binary in the image (or `HIVE5_CORE_ENABLED=0`) only hive-server runs.
 
 ## Postgres password

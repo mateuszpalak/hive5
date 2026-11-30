@@ -17,7 +17,7 @@ import {
 } from '@hive/contracts';
 
 /**
- * PLQ-432 — `hive ask`: ask a person a question from a script or CI and (with `--wait`) block until
+ * `hive ask` (PLQ-432): ask a person a question from a script or CI and (with `--wait`) block until
  * they answer. Talks to `/api/chat/decisions` with a decision token (Settings → API tokens →
  * Decision tokens), read from HIVE_TOKEN; never from argv, where other users could see it.
  *

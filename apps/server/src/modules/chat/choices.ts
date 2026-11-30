@@ -6,7 +6,7 @@ import type { Chat, ChatMessage } from './service.ts';
 /**
  * Choice cards (hive tool `ask_choices`): the card is `metadata.choices` of the agent's message.
  * Answering claims the card atomically (first answer wins), then posts the person's reply as a
- * normal message with `metadata.choiceAnswer` — the chat agent runner treats it as addressed to
+ * normal message with `metadata.choiceAnswer`; the chat agent runner treats it as addressed to
  * the asking agent, so its next turn runs on the answering person's limit (PLQ-414 `caller`).
  */
 export class ChatChoices {
@@ -41,7 +41,7 @@ export class ChatChoices {
     validateAnswer(choices, keys, other);
 
     const answer: ChoiceAnswer = { userId, keys, ...(other ? { other } : {}), answeredAt: new Date().toISOString() };
-    // first answer wins — the claim is a single conditional update
+    // first answer wins: the claim is a single conditional update
     const claimed = await this.#chat.db<{ id: Id }[]>`
       UPDATE chat_messages SET metadata = jsonb_set(metadata, '{choices,answer}', ${this.#chat.db.json(answer as never)})
       WHERE id = ${messageId} AND deleted_at IS NULL AND NOT (metadata->'choices' ? 'answer')
@@ -60,7 +60,7 @@ export class ChatChoices {
         metadata: { choiceAnswer: ref as never },
       });
     } catch (err) {
-      // the reply could not be posted (e.g. the tab was archived) — the card stays open
+      // the reply could not be posted (e.g. the tab was archived): the card stays open
       await this.#chat.db`UPDATE chat_messages SET metadata = metadata #- '{choices,answer}' WHERE id = ${messageId}`;
       throw err;
     }
