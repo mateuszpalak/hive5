@@ -7,7 +7,7 @@ describe('preview-features.json', () => {
   it('is valid and contains the v3 previews', () => {
     const ids = loadPreviewFeatures().map((f) => f.id);
     expect(ids).toEqual(expect.arrayContaining(['inbox', 'channel-canvas', 'herdr']));
-    // D45: the herdr integration is experimental and off until a person turns it on
+    // D46: the herdr integration is experimental and off until a person turns it on
     expect(loadPreviewFeatures().find((f) => f.id === 'herdr')?.default).toBe(false);
   });
 });

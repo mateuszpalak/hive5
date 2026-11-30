@@ -111,7 +111,7 @@ describe('Settings → Experimental', () => {
     await screen.findByText(/Udostępnisz ją przełącznikiem poniżej/);
   });
 
-  it('lists the herdr integration (D45) off by default, in the app language', async () => {
+  it('lists the herdr integration (D46) off by default, in the app language', async () => {
     h.features = [feature('herdr', 'herdr integration')];
     renderPanel();
     await screen.findByText('Integracja z herdr');

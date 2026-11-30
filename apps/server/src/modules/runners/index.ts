@@ -107,7 +107,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
     audit: ({ orgId, userId, action, target, data }) => ctx.audit({ orgId, actor: { kind: 'user', id: userId }, action, target, data }),
   });
 
-  // PLQ-494 (D45): herdr is an experimental feature, off by default (`preview-features.json`).
+  // PLQ-494 (D46): herdr is an experimental feature, off by default (`preview-features.json`).
   // While it is off for a device's owner the device gets herdr switched off (no discovery, no
   // socket), the stored switches stay for when it comes back on, and no herdr route answers.
   const HERDR_OFF: DeviceHerdrSettings = { export: false, import: false };
@@ -572,7 +572,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
         .touch(device.id, { runnerVersion: hello.runnerVersion, os: hello.os })
         .then(async () => {
           // the opt-ins live on the server; the device applies what it gets after every hello
-          // (all off while the experimental herdr feature is off for the owner, D45)
+          // (all off while the experimental herdr feature is off for the owner, D46)
           const fresh = await repo.get(device.id);
           if (fresh) await pushHerdr(fresh, true);
           await announce(device.id);

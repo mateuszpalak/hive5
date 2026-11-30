@@ -37,7 +37,7 @@ export function HerdrLivePage() {
   const sessionId = raw.includes('%') ? safeDecode(raw) : raw;
   const devices = useLocalSessions();
   const serverLive = useServerCapability('herdr-live') !== false;
-  // D45: herdr is an experimental feature, off by default
+  // D46: herdr is an experimental feature, off by default
   const features = useFeatures();
   if (features.isLoading || devices.isLoading) return <FullPageSpinner />;
   if (!isFeatureOn(features.features, PREVIEW_FEATURE_IDS.herdr)) return <HerdrOff />;
