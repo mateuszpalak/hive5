@@ -1,11 +1,13 @@
 # Hive5: landing page
 
-A static product page (PL/EN) with download buttons ("coming soon" for now) and a link to the repository, hosted as a Cloudflare Worker with static files (https://hive5.run, www.hive5.run).
+A static product page (PL/EN) with download buttons (Linux: the one-line installer; macOS and Windows "coming soon") and a link to the repository, hosted as a Cloudflare Worker with static files (https://hive5.run, www.hive5.run).
 
 - `src/page.html`: content and styles (Polish in the HTML, English in the `EN` dictionary in the script at the bottom).
 - `build.ts`: assembles `dist/index.html` (integration logos from apps/web/src/modules/marketplace/logos, icons, the bee).
 - Language: automatically from the browser, a PL/EN switch, or `?lang=en`.
-- `src/worker.ts` + `src/range.ts`: a tiny Worker that runs only for `/video/*` (`run_worker_first`) and answers `Range` with `206` (Workers Static Assets ignore `Range`, and Safari plays mp4 only with byte ranges; PLQ-482). Tests: `npx vitest run --project packages apps/landing`.
+- `src/worker.ts` + `src/range.ts`: a tiny Worker that runs only for `/video/*` and `/download/*` (`run_worker_first`). For `/video/*` it answers `Range` with `206` (Workers Static Assets ignore `Range`, and Safari plays mp4 only with byte ranges; PLQ-482). Tests: `npx vitest run --project packages apps/landing`.
+- `src/downloads.ts`: `/download/<key>` from the R2 bucket `hive5-downloads` (binding `DOWNLOADS`), see "Downloads" below.
+- `public/install.sh`: the desktop installer, served at `https://hive5.run/install.sh` as `text/plain` (`public/_headers`).
 - `src/hero-video.{html,css,js}`: the hero backdrop: a 10 s seamless loop (`public/video/`), poster `<picture>` (AVIF/WebP; a 720x1280 cut for portrait screens), playback only on screen, in a visible tab and without `prefers-reduced-motion`.
 
 ## Hero loop (`video/`)
@@ -26,6 +28,78 @@ node apps/landing/video/render.mjs --frames 6   # stills only, into video/frames
 
 It needs `ffmpeg` (libvpx-vp9, libx264) and ImageMagick with AVIF. The layer art was generated with
 Codex `gpt-image` for Hive5 (our own art, no third-party assets).
+
+## Downloads
+
+One-command install of the desktop app (PLQ-501; Arch Linux and Omarchy for now):
+
+```bash
+curl -fsSL https://hive5.run/install.sh | sh
+```
+
+`install.sh` (POSIX sh, everything inside `main()` on the last line, so a cut-off download runs
+nothing) checks `/etc/os-release` (`ID=arch` or `arch` in `ID_LIKE`) and x86_64, reads
+`/download/arch/LATEST`, validates the name (`hive5-<ver>-<rel>-x86_64.pkg.tar.zst`), downloads the
+package and its `.sha256` into a temporary directory, runs `sha256sum -c`, then `sudo pacman -U
+--needed` (plain `pacman` as root). Any other distribution gets a clear message and exit code 1.
+`HIVE5_BASE_URL` points it at another server (tests).
+
+Bucket layout (`hive5-downloads`, served at `https://hive5.run/download/<key>` by `src/downloads.ts`):
+
+| key | content type | cache |
+|---|---|---|
+| `arch/LATEST` | `text/plain` | `public, max-age=60` |
+| `arch/hive5-<ver>-<rel>-x86_64.pkg.tar.zst` | `application/zstd` | `public, max-age=31536000, immutable` |
+| `arch/hive5-<ver>-<rel>-x86_64.pkg.tar.zst.sha256` | `text/plain` | `public, max-age=31536000, immutable` |
+
+The Worker answers GET and HEAD with one byte range (206 / 416), ETag and Last-Modified (304 on
+`If-None-Match` / `If-Modified-Since`), 404 for a missing key and for anything that is not
+`<dir>/<file>` with plain characters (no listing, no `..`, no percent-encoding). A released package
+is immutable: a new build gets a new `pkgver` or `pkgrel` (`packaging/arch/PKGBUILD`); only `LATEST`
+moves.
+
+### Releasing a new Arch package
+
+`packaging/arch/release.sh` builds the .deb with `--remap-path-prefix` for the cargo home, the
+rustup home, the repository and `$HOME` (no host paths or user name in the binaries; the script
+checks that with `strings`), runs `packaging/arch/build.sh` + `test.sh`, and writes the package to
+`~/plq/hive-dist/` (`HIVE5_DIST`). With `--upload` it then puts the package and its `.sha256` into
+R2 and moves `arch/LATEST` last.
+
+One-time setup and every release (needs a logged-in Wrangler, `npx wrangler login`, or
+`CLOUDFLARE_API_TOKEN` with Workers and R2 edit rights; Docker; on a host where your user is not in
+the `docker` group wrap the release in `sg docker -c '...'`):
+
+```bash
+# once: the bucket and the Worker with the DOWNLOADS binding and /download/* route
+cd apps/landing && npx wrangler r2 bucket create hive5-downloads && cd ../..
+npm run landing:deploy
+
+# every release (bump pkgrel in packaging/arch/PKGBUILD or the app version first)
+sg docker -c 'packaging/arch/release.sh --upload'
+# or publish an already built package from ~/plq/hive-dist:
+packaging/arch/release.sh --upload-only
+
+# check
+curl -sI https://hive5.run/download/arch/LATEST
+curl -fsSL https://hive5.run/download/arch/LATEST
+curl -fsSL https://hive5.run/install.sh | head -n 3
+```
+
+Manual upload (what `--upload-only` runs, from `apps/landing`, for `F=hive5-<ver>-<rel>-x86_64.pkg.tar.zst`):
+
+```bash
+D=~/plq/hive-dist
+npx wrangler r2 object put "hive5-downloads/arch/$F" --remote --file "$D/$F" --content-type application/zstd --cache-control 'public, max-age=31536000, immutable'
+npx wrangler r2 object put "hive5-downloads/arch/$F.sha256" --remote --file "$D/$F.sha256" --content-type 'text/plain; charset=utf-8' --cache-control 'public, max-age=31536000, immutable'
+printf '%s\n' "$F" > "$D/LATEST"
+npx wrangler r2 object put hive5-downloads/arch/LATEST --remote --file "$D/LATEST" --content-type 'text/plain; charset=utf-8' --cache-control 'public, max-age=60'
+```
+
+Local test of the Worker without a Cloudflare account: `npm run landing:build`, then in
+`apps/landing` put the files with `npx wrangler r2 object put hive5-downloads/arch/<file> --local
+--file ...` and run `npx wrangler dev --local`; `HIVE5_BASE_URL=http://127.0.0.1:8787 sh
+public/install.sh` (on Arch) installs from it.
 
 ## Deployment
 
