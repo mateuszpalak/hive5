@@ -1406,7 +1406,7 @@ mod tests {
         let id = local_id("default", "w1:p2");
         assert_eq!(id, "herdr:default:w1:p2");
         assert_eq!(parse_local_id(&id), Some(("default", "w1:p2")));
-        assert_eq!(parse_local_id("herdr:hc:minipc/t10"), Some(("hc", "minipc/t10")));
+        assert_eq!(parse_local_id("herdr:hc:laptop/t10"), Some(("hc", "laptop/t10")));
         assert_eq!(parse_local_id("herdr:../x:p"), None);
         assert_eq!(parse_local_id("other:a:b"), None);
     }
@@ -1434,14 +1434,14 @@ mod tests {
 
     /// `terminal.list` as herdr-core 0.1.22 answers it (trimmed from a real answer).
     fn hc_list() -> Value {
-        json!({"hidden_finished": 0, "machines": [{"name": "minipc", "state": "connected"}], "terminals": [
+        json!({"hidden_finished": 0, "machines": [{"name": "laptop", "state": "connected"}], "terminals": [
             {"address": "t5s", "argv": ["/bin/zsh", "-l"], "cwd": "/Users/ala", "state": "live", "status": null,
              "labels": {"herdr.space": "sp9ae4", "herdr.tab": "tbbf9e", "where": "hive / 1"}, "title": "ala@mac:~"},
             {"address": "t5t", "cwd": "/Users/ala", "state": "live", "foreground": {"argv": ["claude"], "cwd": "/Users/ala/repo", "name": "2.1.332", "pid": 8140},
              "labels": {"herdr.space": "sp9ae4", "herdr.tab": "tb8acc", "where": "hive / Claude Code"},
              "records": {"a1": {"app": "claude-code", "state": "working", "title": "P5"}},
              "reported": true, "status": {"app": "claude-code", "state": "working"}, "title": "macOS package", "turn": 29},
-            {"address": "minipc/t10", "cwd": "/home/ala", "name": "claude-session-test", "state": "live", "status": {"app": "claude-code", "state": "idle", "title": "Test session"},
+            {"address": "laptop/t10", "cwd": "/home/ala", "name": "claude-session-test", "state": "live", "status": {"app": "claude-code", "state": "idle", "title": "Test session"},
              "labels": {"herdr.space": "sp845c", "herdr.tab": "tb5ad4", "where": "agent / 1"}},
             {"address": "t7", "cwd": "/repo", "state": "live", "status": {"app": "hive5", "state": "blocked"},
              "labels": {"hive5": "1", "hive5.session": "s_1", "herdr.space": hc_space_id()}},
@@ -1455,7 +1455,7 @@ mod tests {
         let s = map_terminals("hc", &hc_list());
         assert_eq!(
             s.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(),
-            vec!["herdr:hc:t5t", "herdr:hc:minipc/t10", "herdr:hc:t9"],
+            vec!["herdr:hc:t5t", "herdr:hc:laptop/t10", "herdr:hc:t9"],
             "shells, our own exports and finished ones are left out"
         );
         assert_eq!(s[0].agent.as_deref(), Some("claude-code"));

@@ -4,20 +4,20 @@ Hive5 is a multi-user web application for a team of people and AI agents. It cov
 discovery → product requirements → planning → implementation → code review → tests → deploy → monitoring → automatic bug handling.
 
 Inspirations (ideas/patterns only: **we do not copy a noncommercial project code**, it is licensed PolyForm Noncommercial; herdr is Apache-2.0):
-- `~/refs/a noncommercial project`: Claude login through the CLI (`claude auth login --claudeai`, a separate `CLAUDE_CONFIG_DIR` per account), reading limits (Agent SDK `usage_EXPERIMENTAL...` → `rate_limits.five_hour/seven_day...` + `rate_limit_event`), plugin manifests, skills (Agent Skills `SKILL.md`), channels with a leader and delegation, memory with FTS5, routines, a workflow graph with approval nodes. Documents: `~/refs/a noncommercial project/docs/architecture/*.md`, `docs/plugin-distribution.md`.
-- `~/refs/herdr-core`: a runtime of persistent terminals for agents (JSON-RPC over a unix socket, `schema/hc.openrpc.json`), working/blocked/done statuses. Only an inspiration for our own Hive5 Core (§4b), no integration.
-- `~/refs/herdr-app`: UI patterns: an agent sidebar with status (Working / Blocked = needs you / Done / Idle), "peek", marking as "seen".
+- a noncommercial project: Claude login through the CLI (`claude auth login --claudeai`, a separate `CLAUDE_CONFIG_DIR` per account), reading limits (Agent SDK `usage_EXPERIMENTAL...` → `rate_limits.five_hour/seven_day...` + `rate_limit_event`), plugin manifests, skills (Agent Skills `SKILL.md`), channels with a leader and delegation, memory with FTS5, routines, a workflow graph with approval nodes. Documents: `~/refs/a noncommercial project/docs/architecture/*.md`, `docs/plugin-distribution.md`.
+- herdr-core: a runtime of persistent terminals for agents (JSON-RPC over a unix socket, `schema/hc.openrpc.json`), working/blocked/done statuses. Only an inspiration for our own Hive5 Core (§4b), no integration.
+- herdr-app: UI patterns: an agent sidebar with status (Working / Blocked = needs you / Done / Idle), "peek", marking as "seen".
 
 ## 1. Technology stack
 
 | Layer | Choice | Why |
 |---|---|---|
-| Architecture | **central server** (Docker on the minipc) + **Tauri 2 desktop client** (macOS/Windows/Linux; later iOS/Android from the same UI code) | a shared team chat needs a server; Tauri 2 = one UI codebase for desktop and mobile |
-| Runtime | Node 26 (mise), TypeScript, npm workspaces | already on the minipc; Node 26 runs TS natively (type stripping) |
+| Architecture | **central server** (Docker on the team server) + **Tauri 2 desktop client** (macOS/Windows/Linux; later iOS/Android from the same UI code) | a shared team chat needs a server; Tauri 2 = one UI codebase for desktop and mobile |
+| Runtime | Node 26 (mise), TypeScript, npm workspaces | already on the server; Node 26 runs TS natively (type stripping) |
 | Backend | Fastify 5 + `@fastify/websocket`, zod | fast, simple, WS for realtime |
 | DB | **PostgreSQL 17** (Docker) + `postgres` (porsager) + own SQL migrations per module; full-text `tsvector` (`simple` configuration + unaccent, PL/EN content); `pgvector` prepared for semantic search | many concurrent users, LISTEN/NOTIFY, scaling |
 | Client | React 19 + Vite + Tailwind 4, TanStack Router + Query, wrapped in **Tauri 2** (`apps/desktop`, Rust). The UI in `apps/web` must also work in a browser (dev, e2e tests) and in a mobile view (responsive layout) | |
-| Desktop login | the "Sign in with Google" button opens the system browser → the server does OAuth → redirect to the deep link `hive5://auth?code=…` (plugin `tauri-plugin-deep-link`) or a loopback fallback `http://127.0.0.1:<port>` → the client exchanges the one-time code for a session token (Bearer, stored in `tauri-plugin-store`/keyring). The first launch asks for the server address (default `https://minipc.example.ts.net:10000`) | Google does not allow OAuth in a webview |
+| Desktop login | the "Sign in with Google" button opens the system browser → the server does OAuth → redirect to the deep link `hive5://auth?code=…` (plugin `tauri-plugin-deep-link`) or a loopback fallback `http://127.0.0.1:<port>` → the client exchanges the one-time code for a session token (Bearer, stored in `tauri-plugin-store`/keyring). The first launch asks for the server address (pre-filled from `VITE_HIVE_DEFAULT_SERVER_URL` at build time, e.g. `https://<host>.<tailnet>.ts.net:10000`) | Google does not allow OAuth in a webview |
 | Native features | system notifications (`tauri-plugin-notification`) for mentions, DMs and approval gates, unread badge, tray, optional autostart, app auto-update (`tauri-plugin-updater`) | |
 | Diagrams | `@xyflow/react` (React Flow) | workflow editor and live view |
 | Kanban | `@dnd-kit` | |
@@ -131,10 +131,10 @@ The `ctx` context provides: `db`, `bus` (internal events + WS broadcast to autho
 - No integration with herdr-core; our own **Hive5 Core** instead (§4b).
 
 ## 12. Deployment
-- `docker compose` (project `hive`): `hive-postgres` (volume, no port exposed on the host or only 127.0.0.1:5442) + `hive-server` (127.0.0.1:3560, volume `hive-data` for plugin data/CLAUDE_CONFIG_DIR/workspaces; the image contains the `claude` CLI and git). On the minipc Docker is reached through `sg docker -c '…'` (the session does not have the group yet). Do not touch the existing `gator-*` containers.
-- `tailscale serve --bg --https=10000 http://127.0.0.1:3560` → `https://minipc.example.ts.net:10000`.
+- `docker compose` (project `hive`): `hive-postgres` (volume, no port exposed on the host or only 127.0.0.1:5442) + `hive-server` (127.0.0.1:3560, volume `hive-data` for plugin data/CLAUDE_CONFIG_DIR/workspaces; the image contains the `claude` CLI and git). On a host where the session lacks the `docker` group, Docker is reached through `sg docker -c '…'`. Do not touch containers, volumes or ports that are not Hive5's.
+- `tailscale serve --bg --https=10000 http://127.0.0.1:3560` → `https://<host>.<tailnet>.ts.net:10000`.
 - Desktop: `npm run desktop:dev`, `npm run desktop:build` → packages (.deb/.AppImage on Linux; on macOS built on the user's Mac, instructions in `docs/GUIDE.md`). Building Tauri on Linux needs `libwebkit2gtk-4.1-dev` etc. (the user installs them with sudo).
-- Google OAuth redirect: `https://minipc.example.ts.net:10000/auth/google/callback`.
+- Google OAuth redirect: `https://<host>.<tailnet>.ts.net:10000/auth/google/callback`.
 - `.env`: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `HIVE_BASE_URL`, `HIVE_ALLOWED_EMAILS`, `SESSION_SECRET`, `HIVE_DATA_DIR`.
 
 ## 13. Quality

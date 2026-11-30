@@ -76,7 +76,7 @@ follows in code and product), **links**.
 
 - **Context:** a shared team chat with agents needs one server; people also want a native app and,
   later, mobile.
-- **Decision:** a **central server** (Fastify + PostgreSQL in Docker on the minipc, exposed through
+- **Decision:** a **central server** (Fastify + PostgreSQL in Docker on the team server, exposed through
   Tailscale) and a **Tauri 2 desktop client** (Rust shell) that loads the same React UI as the
   browser. Not Electron: Tauri 2 gives one UI codebase for desktop and future iOS/Android, a small
   Rust shell and native capabilities behind an allowlist. Google OAuth runs in the system browser
