@@ -80,12 +80,13 @@ export function CreateTaskDialog({ message, channel, onClose }: { message: ChatM
   useEffect(() => {
     if (!open || projectTouched || !linked || channel?.projectId) return;
     if (projects.some((p) => p.id === linked.projectId)) setProjectId(linked.projectId);
-  }, [open, linked?.boardId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open, projectTouched, linked?.boardId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!open || boardTouched) return;
     setBoardId(defaultTaskBoard({ projectId, boards: boardOptions, channelBoard: linked, lastBoard: settings.tasks?.lastBoard?.[projectId] }) ?? '');
-  }, [open, projectId, boards.data, linked?.boardId]); // eslint-disable-line react-hooks/exhaustive-deps
+    // boardTouched is a dependency: reopening resets it after this effect already ran with the old value
+  }, [open, boardTouched, projectId, boards.data, linked?.boardId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const options = useQuery({ queryKey: chatKeys.taskOptions(org.id), queryFn: chatApi.taskOptions, enabled: open, staleTime: 60_000 });
   const transcript = useQuery({
