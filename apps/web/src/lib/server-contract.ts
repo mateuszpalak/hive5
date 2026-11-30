@@ -53,6 +53,7 @@ export const CAPABILITY_LABEL: Record<ServerCapability, string> = {
   'permission-rules-repo': 'reguły zgód na pliki osobno dla każdego repozytorium',
   'channel-boards': 'domyślna tablica kanału',
   'org-invites': 'zapraszanie osób do zespołu',
+  'worktree-cleanup': 'sprzątanie worktree po scaleniu PR',
 };
 
 let current: ServerContract | null = null;
