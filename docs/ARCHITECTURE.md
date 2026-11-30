@@ -377,7 +377,15 @@ without `index.ts` is ignored. A throwing `register` aborts server start (fail f
   + GIN index; query with `websearch_to_tsquery('hive', $q)`, rank with `ts_rank`, snippets with `ts_headline('hive', …)`.
   Trigram search on names: `gin (hive_unaccent(name) gin_trgm_ops)`. `vector` (pgvector) is available.
 - Core tables you may reference (FK) and read: `users`, `orgs`, `org_members`, `projects`,
-  `sessions` (don't touch), `user_settings`, `audit_log`, `plugin_kv`.
+  `project_repos`, `sessions` (don't touch), `user_settings`, `audit_log`, `plugin_kv`.
+- **Project repositories (PLQ-451, D36):** `project_repos` holds a project's 0..N repositories
+  (slug, role, description, source `github` / `url` / `path`, GitHub name, default branch,
+  exactly one `is_primary` when there are any). Read them with `ctx.identity.listProjectRepos(projectId)`,
+  `listOrgRepos(orgId)` or `findRepoByGithub(orgId, 'owner/name')`; write only through
+  `/api/projects/:id/repos`. The primary repository is mirrored into the legacy
+  `projects.settings` keys (`githubRepo`, `repoPath`, `repoUrl`, `defaultBranch`) until every
+  reader uses `project_repos`; a client that still PATCHes those keys updates the primary
+  repository. Event: `project.repos.updated` (org audience).
 
 ### Migrations
 

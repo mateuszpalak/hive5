@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { JsonObject } from '@hive/contracts';
-import { api, useSession } from '@/shell';
+import type { JsonObject, ProjectReposResponse } from '@hive/contracts';
+import { api, useSession, useWsEvent } from '@/shell';
 import type { AutomationDef, AutomationInput, AutomationOptions, AutomationRunRecord, IntegrationSummary, PollState, SchedulePreset } from './types';
 
 export const automationKeys = {
@@ -10,6 +10,7 @@ export const automationKeys = {
   runs: (orgId: string, id: string) => ['automations', orgId, 'runs', id] as const,
   options: (orgId: string) => ['automations', orgId, 'options'] as const,
   integrations: (orgId: string) => ['automations', orgId, 'integrations'] as const,
+  repos: (orgId: string) => ['automations', orgId, 'repos'] as const,
 };
 
 export function useAutomations() {
@@ -83,6 +84,18 @@ export function useRunNow() {
   return useMutation({
     mutationFn: ({ id, payload }: { id: string; payload?: JsonObject }) => api.post<{ runId: string }>(`/api/automations/${id}/run`, payload ? { payload } : {}),
     onSuccess: () => void invalidate(),
+  });
+}
+
+/** PLQ-451: every repository of the org's projects (GET /api/repos), refreshed on changes */
+export function useOrgRepos(enabled = true) {
+  const { org } = useSession();
+  const qc = useQueryClient();
+  useWsEvent('project.repos.updated', () => void qc.invalidateQueries({ queryKey: automationKeys.repos(org.id) }), enabled);
+  return useQuery({
+    queryKey: automationKeys.repos(org.id),
+    queryFn: async () => (await api.get<ProjectReposResponse>('/api/repos')).repos,
+    enabled,
   });
 }
 

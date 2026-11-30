@@ -6,6 +6,8 @@ import { api } from '@/lib/api';
 import { coreKeys } from '@/lib/query';
 import { Button, ConfirmDialog, Dialog, Field, Input, Textarea, toast } from '@/ui';
 import { ModuleSlot } from '@/lib/slots';
+import { useServerCapability } from '@/lib/server-contract';
+import { ProjectReposSection } from './ProjectRepos';
 import { useSession } from './session';
 
 const GITHUB_REPO_RE = /^[\w.-]+\/[\w.-]+$/;
@@ -35,14 +37,19 @@ export function draftOf(project: Project): Draft {
   };
 }
 
-/** PATCH body with only the changed fields ("" clears a setting). */
-export function projectPatch(project: Project, d: Draft): UpdateProjectBody {
+/**
+ * PATCH body with only the changed fields ("" clears a setting). With project repositories
+ * (PLQ-451) the repository and its branch are edited in „Repozytoria”, so `legacyRepo` is false and
+ * those keys are never sent.
+ */
+export function projectPatch(project: Project, d: Draft, legacyRepo = true): UpdateProjectBody {
   const before = draftOf(project);
   const body: UpdateProjectBody = {};
   if (d.name.trim() !== before.name) body.name = d.name.trim();
   if (d.description !== before.description) body.description = d.description;
   const settings: Record<string, string> = {};
-  for (const key of ['githubRepo', 'defaultBranch', 'linearTeamId', 'linearProjectId', 'sentryProject'] as const) {
+  const keys = legacyRepo ? (['githubRepo', 'defaultBranch', 'linearTeamId', 'linearProjectId', 'sentryProject'] as const) : (['linearTeamId', 'linearProjectId', 'sentryProject'] as const);
+  for (const key of keys) {
     if (d[key].trim() !== before[key]) settings[key] = d[key].trim();
   }
   if (Object.keys(settings).length) body.settings = settings;
@@ -55,6 +62,8 @@ export function EditProjectDialog({ project, onClose }: { project: Project | nul
   const qc = useQueryClient();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [confirmArchive, setConfirmArchive] = useState(false);
+  // a server from before PLQ-451 (or still unknown) keeps the single „Repozytorium GitHub” field
+  const reposSupported = useServerCapability('project-repos') === true;
   useEffect(() => setDraft(project ? draftOf(project) : null), [project]);
 
   const save = useMutation({
@@ -70,8 +79,8 @@ export function EditProjectDialog({ project, onClose }: { project: Project | nul
 
   if (!project || !draft) return null;
   const set = (key: keyof Draft) => (e: { target: { value: string } }) => setDraft({ ...draft, [key]: e.target.value });
-  const patch = projectPatch(project, draft);
-  const repoInvalid = draft.githubRepo.trim() !== '' && !GITHUB_REPO_RE.test(draft.githubRepo.trim());
+  const patch = projectPatch(project, draft, !reposSupported);
+  const repoInvalid = !reposSupported && draft.githubRepo.trim() !== '' && !GITHUB_REPO_RE.test(draft.githubRepo.trim());
   const archived = project.archivedAt !== null;
 
   return (
@@ -80,7 +89,11 @@ export function EditProjectDialog({ project, onClose }: { project: Project | nul
         open
         onClose={onClose}
         title={`Projekt ${project.name}`}
-        description="Repozytorium i mapowania integracji używane przez agentów (git worktree zadań), automatyzacje i synchronizację zadań."
+        description={
+          reposSupported
+            ? 'Repozytoria i mapowania integracji używane przez agentów (git worktree zadań), automatyzacje i synchronizację zadań.'
+            : 'Repozytorium i mapowania integracji używane przez agentów (git worktree zadań), automatyzacje i synchronizację zadań.'
+        }
         footer={
           <>
             <Button
@@ -103,13 +116,18 @@ export function EditProjectDialog({ project, onClose }: { project: Project | nul
         <div className="space-y-4">
           <Field label="Nazwa">{(p) => <Input {...p} value={draft.name} onChange={set('name')} />}</Field>
           <Field label="Opis">{(p) => <Textarea {...p} value={draft.description} onChange={set('description')} rows={3} />}</Field>
+          {reposSupported && <ProjectReposSection project={project} />}
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Repozytorium GitHub" help="owner/nazwa — agenci pracują w git worktree tego repozytorium" error={repoInvalid ? 'Format: owner/nazwa' : undefined}>
-              {(p) => <Input {...p} value={draft.githubRepo} onChange={set('githubRepo')} placeholder="acme/sklep" autoComplete="off" />}
-            </Field>
-            <Field label="Domyślna gałąź" help="Puste = gałąź domyślna repozytorium">
-              {(p) => <Input {...p} value={draft.defaultBranch} onChange={set('defaultBranch')} placeholder="main" autoComplete="off" />}
-            </Field>
+            {!reposSupported && (
+              <>
+                <Field label="Repozytorium GitHub" help="owner/nazwa — agenci pracują w git worktree tego repozytorium" error={repoInvalid ? 'Format: owner/nazwa' : undefined}>
+                  {(p) => <Input {...p} value={draft.githubRepo} onChange={set('githubRepo')} placeholder="acme/sklep" autoComplete="off" />}
+                </Field>
+                <Field label="Domyślna gałąź" help="Puste = gałąź domyślna repozytorium">
+                  {(p) => <Input {...p} value={draft.defaultBranch} onChange={set('defaultBranch')} placeholder="main" autoComplete="off" />}
+                </Field>
+              </>
+            )}
             <Field label="Linear — zespół (ID)">{(p) => <Input {...p} value={draft.linearTeamId} onChange={set('linearTeamId')} autoComplete="off" />}</Field>
             <Field label="Linear — projekt (ID)">{(p) => <Input {...p} value={draft.linearProjectId} onChange={set('linearProjectId')} autoComplete="off" />}</Field>
             <Field label="Sentry — projekt (slug)" help="Błędy z tego projektu Sentry trafiają do tego projektu Hive5">
