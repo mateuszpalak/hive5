@@ -7,7 +7,8 @@ import type { DashboardUsageResponse, RemindersWidgetResponse } from './types';
 const get = vi.fn();
 const post = vi.fn();
 const push = vi.fn();
-vi.mock('@/shell', () => ({
+vi.mock('@/shell', async () => ({
+  ...(await vi.importActual<object>('@/lib/i18n')),
   api: { get: (...a: unknown[]) => get(...a), post: (...a: unknown[]) => post(...a), put: vi.fn() },
   useSession: () => ({ org: { id: 'org-1' }, projects: [] }),
   useWsEvent: vi.fn(),
@@ -59,7 +60,7 @@ describe('UsageWidget', () => {
     expect(get).toHaveBeenCalledWith('/api/dashboard/usage', { query: { tzOffset: new Date().getTimezoneOffset() } });
     expect(screen.getByText('Pisarz')).toBeTruthy();
     // Pisarz did not work today
-    expect(screen.getByText('Pisarz').closest('tr')!.textContent).toContain('—');
+    expect(screen.getByText('Pisarz').closest('tr')!.textContent).toContain('–');
     expect(screen.getByText(/dolnym oszacowaniem/)).toBeTruthy();
   });
 });

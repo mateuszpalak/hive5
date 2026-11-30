@@ -5,6 +5,7 @@ import { Button, Card, CardHeader, Field, Input, Select, Spinner, Switch, toast 
 import { useQuery } from '@tanstack/react-query';
 import type { OrgMembersResponse } from '@hive/contracts';
 import { useSaveTeamSettings, useTeamSettings } from './api';
+import { teamMessages } from './messages';
 
 function useMembers() {
   const { org } = useSession();
@@ -13,6 +14,7 @@ function useMembers() {
 
 /** Settings → Team limits: who sees my Claude limits, do I accept requests, auto-accept rules. */
 export function TeamSettingsPanel() {
+  const { t } = teamMessages.useT();
   const { user } = useSession();
   const settings = useTeamSettings();
   const save = useSaveTeamSettings();
@@ -27,20 +29,20 @@ export function TeamSettingsPanel() {
   const toggle = (k: 'selectedUserIds' | 'autoAcceptFrom', id: string) => set(k, draft[k].includes(id) ? draft[k].filter((x) => x !== id) : [...draft[k], id]);
   const submit = () =>
     save.mutate(draft, {
-      onSuccess: () => toast.success('Zapisano'),
-      onError: (err) => toast.error('Nie udało się zapisać', { description: (err as Error).message }),
+      onSuccess: () => toast.success(t('saved')),
+      onError: (err) => toast.error(t('saveFailed'), { description: (err as Error).message }),
     });
   return (
     <div className="space-y-4">
       <Card>
-        <CardHeader title="Udostępnianie limitów Claude" description="Kto widzi Twoje okna 5 h / 7 dni w „Limity zespołu”. Domyślnie nikt." />
+        <CardHeader title={t('share.title')} description={t('share.description')} />
         <div className="space-y-3 p-4">
-          <Field label="Pokazuj moje limity">
+          <Field label={t('share.field')}>
             {(p) => (
               <Select {...p} value={draft.visibility} onChange={(e) => set('visibility', e.target.value as LimitVisibility)}>
-                <option value="nobody">Nikomu</option>
-                <option value="selected">Wybranym osobom</option>
-                <option value="org">Całej organizacji</option>
+                <option value="nobody">{t('share.nobody')}</option>
+                <option value="selected">{t('share.selected')}</option>
+                <option value="org">{t('share.org')}</option>
               </Select>
             )}
           </Field>
@@ -59,15 +61,15 @@ export function TeamSettingsPanel() {
         </div>
       </Card>
       <Card>
-        <CardHeader title="Zlecenia od zespołu" description="Przyjęta praca wykonuje się na Twoim koncie Claude (i opcjonalnie urządzeniu); widzisz ją i możesz przerwać w każdej chwili." />
+        <CardHeader title={t('requests.title')} description={t('requests.description')} />
         <div className="space-y-3 p-4">
           <label className="flex items-center gap-3 text-sm">
-            <Switch checked={draft.acceptsRequests} onChange={(v) => set('acceptsRequests', v)} label="Przyjmuję zlecenia" />
-            Przyjmuję prośby o wykonanie pracy
+            <Switch checked={draft.acceptsRequests} onChange={(v) => set('acceptsRequests', v)} label={t('requests.switch')} />
+            {t('requests.accepts')}
           </label>
-          <Field label="Domyślnie wykonuj na">{(p) => <RunnerSelect {...p} value={draft.defaultRunner} onChange={(v) => set('defaultRunner', v ?? 'server')} />}</Field>
+          <Field label={t('requests.defaultRunner')}>{(p) => <RunnerSelect {...p} value={draft.defaultRunner} onChange={(v) => set('defaultRunner', v ?? 'server')} />}</Field>
           <div>
-            <p className="text-sm font-medium">Automatycznie przyjmuj zlecenia od…</p>
+            <p className="text-sm font-medium">{t('requests.autoFrom')}</p>
             <ul className="mt-1 grid gap-1 sm:grid-cols-2">
               {others.map((m) => (
                 <li key={m.userId}>
@@ -80,7 +82,7 @@ export function TeamSettingsPanel() {
             </ul>
           </div>
           <div className="grid grid-cols-2 gap-2">
-            <Field label="…gdy mam wolne co najmniej (% okna 5 h)">
+            <Field label={t('requests.minFree')}>
               {(p) => (
                 <Input
                   {...p}
@@ -89,11 +91,11 @@ export function TeamSettingsPanel() {
                   max={100}
                   value={draft.autoAcceptMinFree5h ?? ''}
                   onChange={(e) => set('autoAcceptMinFree5h', e.target.value === '' ? null : Number(e.target.value))}
-                  placeholder="zawsze"
+                  placeholder={t('requests.always')}
                 />
               )}
             </Field>
-            <Field label="Maks. tur automatycznie przyjętej pracy">
+            <Field label={t('requests.maxTurns')}>
               {(p) => (
                 <Input
                   {...p}
@@ -102,7 +104,7 @@ export function TeamSettingsPanel() {
                   max={200}
                   value={draft.autoAcceptMaxTurns ?? ''}
                   onChange={(e) => set('autoAcceptMaxTurns', e.target.value === '' ? null : Number(e.target.value))}
-                  placeholder="domyślnie"
+                  placeholder={t('byDefault')}
                 />
               )}
             </Field>
@@ -111,10 +113,10 @@ export function TeamSettingsPanel() {
       </Card>
       <div className="flex justify-end gap-2">
         <a href="/team">
-          <Button variant="ghost">Limity zespołu</Button>
+          <Button variant="ghost">{t('teamLimits')}</Button>
         </a>
         <Button variant="primary" loading={save.isPending} onClick={submit}>
-          Zapisz
+          {t('save')}
         </Button>
       </div>
     </div>

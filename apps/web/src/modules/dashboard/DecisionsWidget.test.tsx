@@ -6,7 +6,8 @@ import type { DashboardActivityItem, DashboardCounters, DashboardData, Dashboard
 const post = vi.fn();
 const push = vi.fn();
 const slot = vi.fn();
-vi.mock('@/shell', () => ({
+vi.mock('@/shell', async () => ({
+  ...(await vi.importActual<object>('@/lib/i18n')),
   api: { post: (...a: unknown[]) => post(...a) },
   ModuleSlot: ({ name, props }: { name: string; props: { decision: DashboardDecision; onDecided: () => void } }) => {
     slot(name, props.decision.key);

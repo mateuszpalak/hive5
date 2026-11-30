@@ -15,7 +15,8 @@ const members: ChannelMemberInfo[] = [
 ];
 
 vi.mock('@tanstack/react-router', () => ({ useNavigate: () => navigate, useRouter: () => ({ history: { push: vi.fn() } }) }));
-vi.mock('@/shell', () => ({
+vi.mock('@/shell', async () => ({
+  ...(await vi.importActual<object>('@/lib/i18n')),
   useSession: () => ({ user: { id: 'u-me' }, org: { id: 'o1' }, projects: [], settings: {}, updateSettings }),
   useServerCapability: () => true,
   usePresence: () => null,

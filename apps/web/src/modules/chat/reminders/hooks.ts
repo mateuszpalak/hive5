@@ -6,6 +6,9 @@ import { toast } from '@/ui';
 import { chatApi, chatKeys, type ReminderWhen } from '../api';
 import type { ChatMessage, ReminderListStatus } from '../types';
 import { formatRemindAt } from './time';
+import { chatReminderMessages } from './messages';
+
+const { t: tr } = chatReminderMessages;
 
 export function useReminders(status: ReminderListStatus) {
   const { org } = useSession();
@@ -32,24 +35,24 @@ export function useReminderActions() {
     mutationFn: ({ id, when }: { id: Id; when: ReminderWhen }) => chatApi.snoozeReminder(id, when),
     onSuccess: (r) => {
       invalidate();
-      toast.success(`Przypomnę ${formatRemindAt(r.remindAt)}`);
+      toast.success(tr('willRemind', { when: formatRemindAt(r.remindAt) }));
     },
-    onError: onError('Nie udało się odłożyć przypomnienia'),
+    onError: onError(tr('snoozeFailed')),
   });
   const complete = useMutation({
     mutationFn: (id: Id) => chatApi.completeReminder(id),
     onSuccess: invalidate,
-    onError: onError('Nie udało się oznaczyć jako zrobione'),
+    onError: onError(tr('completeFailed')),
   });
   const reopen = useMutation({
     mutationFn: ({ id, when }: { id: Id; when: ReminderWhen }) => chatApi.snoozeReminder(id, when),
     onSuccess: invalidate,
-    onError: onError('Nie udało się przywrócić przypomnienia'),
+    onError: onError(tr('reopenFailed')),
   });
   const remove = useMutation({
     mutationFn: (id: Id) => chatApi.deleteReminder(id),
     onSuccess: invalidate,
-    onError: onError('Nie udało się usunąć przypomnienia'),
+    onError: onError(tr('deleteFailed')),
   });
   return { snooze, complete, reopen, remove };
 }

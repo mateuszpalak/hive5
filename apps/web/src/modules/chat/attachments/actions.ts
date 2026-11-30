@@ -2,6 +2,9 @@ import type { Attachment } from '@hive/contracts';
 import { apiUrl, platform } from '@/shell';
 import { toast } from '@/ui';
 import { chatApi } from '../api';
+import { chatAttachmentMessages } from './messages';
+
+const { t: tr } = chatAttachmentMessages;
 
 /** Save a file: browser download (cookie) or the system browser with a signed link (desktop). */
 export async function downloadAttachment(a: Attachment): Promise<void> {
@@ -19,7 +22,7 @@ export async function downloadAttachment(a: Attachment): Promise<void> {
     link.click();
     link.remove();
   } catch (err) {
-    toast.error('Nie udało się pobrać pliku', { description: (err as Error).message });
+    toast.error(tr('downloadFailed'), { description: (err as Error).message });
   }
 }
 
@@ -33,6 +36,6 @@ export async function openAttachment(a: Attachment): Promise<void> {
     }
     window.open(apiUrl(a.url), '_blank', 'noopener,noreferrer');
   } catch (err) {
-    toast.error('Nie udało się otworzyć pliku', { description: (err as Error).message });
+    toast.error(tr('openFailed'), { description: (err as Error).message });
   }
 }

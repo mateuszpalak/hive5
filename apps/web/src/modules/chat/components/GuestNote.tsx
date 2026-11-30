@@ -8,6 +8,9 @@ import { chatApi, chatKeys } from '../api';
 import { isDirect, type NameLookup } from '../format';
 import { useChannelSummary } from '../hooks';
 import type { ChatMessage } from '../types';
+import { chatComponentMessages } from './messages';
+
+const { t: tr } = chatComponentMessages;
 
 /**
  * An agent @mentioned in a private conversation it is not part of answers that one message as a
@@ -33,11 +36,8 @@ export function groupWithGuest(members: Mention[] | undefined, guestId: Id, me: 
 
 export function GuestBadge() {
   return (
-    <span
-      className="rounded border border-border px-1 text-[10px] font-semibold tracking-wide text-muted uppercase"
-      title="Zaproszony @wzmianką — odpowiada tylko na tę wiadomość i nie jest uczestnikiem rozmowy"
-    >
-      gość
+    <span className="rounded border border-border px-1 text-[10px] font-semibold tracking-wide text-muted uppercase" title={tr('guest.title')}>
+      {tr('guest.badge')}
     </span>
   );
 }
@@ -50,7 +50,7 @@ export function GuestNote({ m, lookup }: { m: ChatMessage; lookup: NameLookup })
   const guestId = m.author.id!;
   const guestName = lookup.agentName(guestId);
   const invitedBy = typeof m.metadata?.['invitedBy'] === 'string' ? (m.metadata['invitedBy'] as Id) : null;
-  const who = invitedBy === user.id ? 'Ciebie' : invitedBy ? lookup.userName(invitedBy) : null;
+  const who = invitedBy === user.id ? tr('guest.you') : invitedBy ? lookup.userName(invitedBy) : null;
   const target = channel && isDirect(channel) ? groupWithGuest(channel.members, guestId, user.id) : null;
   const start = useMutation({
     mutationFn: () => chatApi.openDm(target!),
@@ -58,22 +58,22 @@ export function GuestNote({ m, lookup }: { m: ChatMessage; lookup: NameLookup })
       void qc.invalidateQueries({ queryKey: chatKeys.channels(org.id) });
       void navigate({ to: '/chat/$channelId', params: { channelId: c.id } });
     },
-    onError: (err) => toast.error('Nie udało się utworzyć rozmowy grupowej', { description: (err as Error).message }),
+    onError: (err) => toast.error(tr('guest.createFailed'), { description: (err as Error).message }),
   });
   return (
     <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
-      <span className="min-w-0">{who ? `Gość zaproszony @wzmianką przez ${who}` : 'Gość zaproszony @wzmianką'} tylko do tej wiadomości — nie dołączył do rozmowy.</span>
+      <span className="min-w-0">{who ? tr('guest.invitedBy', { name: who }) : tr('guest.invited')}</span>
       {target && target.length > 0 && target.length <= 8 && (
         <Button
           variant="ghost"
           size="sm"
           className="max-w-full min-w-0 px-2 text-xs text-fg"
-          title="Osobna rozmowa grupowa — ta rozmowa zostaje bez zmian"
+          title={tr('guest.groupTitle')}
           icon={<UserPlus className="size-3.5" aria-hidden />}
           loading={start.isPending}
           onClick={() => start.mutate()}
         >
-          <span className="truncate">Utwórz rozmowę grupową z @{guestName}</span>
+          <span className="truncate">{tr('guest.group', { name: guestName })}</span>
         </Button>
       )}
     </div>

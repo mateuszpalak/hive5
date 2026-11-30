@@ -2,6 +2,9 @@ import { useMemo } from 'react';
 import { AlarmClock, Forward, ListTodo, Sparkles, Square } from 'lucide-react';
 import type { Attachment, Id } from '@hive/contracts';
 import { toast } from '@/ui';
+import { chatMessages } from './messages';
+
+const { t } = chatMessages;
 import type { NameLookup } from './format';
 import { openReminderDialog } from './reminders/hooks';
 import type { SlashCommand } from './slash';
@@ -14,12 +17,12 @@ export function stoppableRuns(messages: ChatMessage[], me: Id, moderator: boolea
 
 export function stopTitle(runs: ChatMessage[], lookup: NameLookup): string {
   const names = [...new Set(runs.map((m) => lookup.actorName(m.author)))];
-  return `Zatrzymaj odpowiedź: ${names.join(', ')} (Esc)`;
+  return t('stopTitle', { names: names.join(', ') });
 }
 
 /** The skill request inserted by the "/" menu: the agent sees its skills by name in its instructions. */
 export function skillRequest(slug: string): string {
-  return `użyj skilla „${slug}”: `;
+  return t('skillRequest', { slug });
 }
 
 interface Options {
@@ -45,9 +48,10 @@ export function useComposerCommands(o: Options): SlashCommand[] {
     if (!channel) return [];
     const actions: SlashCommand[] = [
       {
-        name: 'zadanie',
-        title: 'Utwórz zadanie',
-        description: 'Wyśle tekst i zrobi z niego zadanie; bez tekstu: z ostatniej wiadomości',
+        name: t('cmd.task.name'),
+        aliases: ['task', 'zadanie'],
+        title: t('cmd.task.title'),
+        description: t('cmd.task.description'),
         group: 'actions',
         icon: <ListTodo />,
         run: async ({ body }) => {
@@ -59,17 +63,17 @@ export function useComposerCommands(o: Options): SlashCommand[] {
           }
           const last = [...messages].reverse().find((m) => m.author.kind !== 'system' && !m.deletedAt && !m.pending && m.metadata?.['streaming'] !== true);
           if (!last) {
-            toast.info('Napisz, czego ma dotyczyć zadanie', { description: 'Np. /zadanie Przygotować raport za listopad' });
+            toast.info(t('cmd.task.empty'), { description: t('cmd.task.emptyHint') });
             return false;
           }
           openTask(last);
         },
       },
       {
-        name: 'zleć',
-        aliases: ['zlec'],
-        title: 'Zleć wykonanie…',
-        description: 'Poproś osobę z wolnym limitem, by agent zrobił to na jej koncie',
+        name: t('cmd.handoff.name'),
+        aliases: ['handoff', 'zleć', 'zlec'],
+        title: t('cmd.handoff.title'),
+        description: t('cmd.handoff.description'),
         group: 'actions',
         icon: <Forward />,
         run: ({ text, mentions }) => {
@@ -78,9 +82,10 @@ export function useComposerCommands(o: Options): SlashCommand[] {
         },
       },
       {
-        name: 'przypomnij',
-        title: 'Przypomnij mi',
-        description: 'Przypomnienie z tym tekstem, tylko dla Ciebie',
+        name: t('cmd.remind.name'),
+        aliases: ['remind', 'przypomnij'],
+        title: t('cmd.remind.title'),
+        description: t('cmd.remind.description'),
         group: 'actions',
         icon: <AlarmClock />,
         run: ({ text }) => openReminderDialog({ mode: 'note', note: text }),
@@ -90,8 +95,8 @@ export function useComposerCommands(o: Options): SlashCommand[] {
             {
               name: 'stop',
               aliases: ['zatrzymaj'],
-              title: 'Zatrzymaj agenta',
-              description: 'Przerywa odpowiedź, nad którą agent teraz pracuje (też Esc)',
+              title: t('cmd.stop.title'),
+              description: t('cmd.stop.description'),
               group: 'actions',
               icon: <Square />,
               instant: true,
@@ -107,12 +112,14 @@ export function useComposerCommands(o: Options): SlashCommand[] {
       return (agent.skills ?? []).map((slug) => ({
         name: slug,
         title: agent.name,
-        description: `${agent.name} użyje skilla ${slug}`,
+        description: t('cmd.skill.description', { agent: agent.name, slug }),
         group: 'skills' as const,
         icon: <Sparkles />,
         // a 1:1 agent answers every message; elsewhere the request is addressed with a mention
         insert:
-          id === dmAgentId ? { text: skillRequest(slug).replace(/^u/, 'U') } : { text: `@${agent.name} ${skillRequest(slug)}`, mention: { kind: 'agent' as const, id: agent.id, name: agent.name } },
+          id === dmAgentId
+            ? { text: skillRequest(slug).replace(/^./, (c) => c.toUpperCase()) }
+            : { text: `@${agent.name} ${skillRequest(slug)}`, mention: { kind: 'agent' as const, id: agent.id, name: agent.name } },
       }));
     });
     return [...actions, ...skills];

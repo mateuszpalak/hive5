@@ -1,5 +1,9 @@
 import type { Actor, Id } from '@hive/contracts';
+import { compareText, formatDateParts } from '@/shell';
+import { chatMessages } from './messages';
 import type { ChannelSummary, ChatMessage, Directory } from './types';
+
+const { t } = chatMessages;
 
 export interface NameLookup {
   userName(id: Id): string;
@@ -10,8 +14,8 @@ export interface NameLookup {
 export function makeLookup(dir: Directory | undefined): NameLookup {
   const users = new Map((dir?.users ?? []).map((u) => [u.id, u]));
   const agents = new Map((dir?.agents ?? []).map((a) => [a.id, a]));
-  const userName = (id: Id) => users.get(id)?.name ?? 'Nieznany użytkownik';
-  const agentName = (id: Id) => agents.get(id)?.name ?? 'Agent';
+  const userName = (id: Id) => users.get(id)?.name ?? t('unknownUser');
+  const agentName = (id: Id) => agents.get(id)?.name ?? t('agent');
   return {
     userName,
     agentName,
@@ -23,11 +27,11 @@ export function isDirect(c: Pick<ChannelSummary, 'kind'>): boolean {
   return c.kind === 'dm' || c.kind === 'group_dm';
 }
 
-/** "#nazwa" for channels; other participants' names for DMs ("Ty" when talking to yourself). */
+/** "#name" for channels; other participants' names for DMs ("You" when talking to yourself). */
 export function channelTitle(c: ChannelSummary, me: Id, lookup: NameLookup): string {
   if (!isDirect(c)) return c.name;
   const others = (c.members ?? []).filter((m) => !(m.kind === 'user' && m.id === me));
-  if (!others.length) return 'Ty';
+  if (!others.length) return t('you');
   return others.map((m) => (m.kind === 'user' ? lookup.userName(m.id) : lookup.agentName(m.id))).join(', ');
 }
 
@@ -52,11 +56,11 @@ export function dayKey(iso: string): string {
 export function dayLabel(iso: string, now: Date = new Date()): string {
   const d = new Date(iso);
   const key = dayKey(iso);
-  if (key === dayKey(now.toISOString())) return 'Dzisiaj';
+  if (key === dayKey(now.toISOString())) return t('today');
   const y = new Date(now);
   y.setDate(now.getDate() - 1);
-  if (key === dayKey(y.toISOString())) return 'Wczoraj';
-  return d.toLocaleDateString('pl-PL', {
+  if (key === dayKey(y.toISOString())) return t('yesterday');
+  return formatDateParts(d, {
     weekday: 'long',
     day: 'numeric',
     month: 'long',
@@ -65,18 +69,11 @@ export function dayLabel(iso: string, now: Date = new Date()): string {
 }
 
 export function fullDateLabel(iso: string): string {
-  return new Date(iso).toLocaleString('pl-PL', { dateStyle: 'full', timeStyle: 'short' });
-}
-
-export function plural(n: number, one: string, few: string, many: string): string {
-  if (n === 1) return one;
-  const d = n % 10;
-  const t = n % 100;
-  return d >= 2 && d <= 4 && (t < 12 || t > 14) ? few : many;
+  return formatDateParts(iso, { dateStyle: 'full', timeStyle: 'short' });
 }
 
 export function replyLabel(n: number): string {
-  return `${n} ${plural(n, 'odpowiedź', 'odpowiedzi', 'odpowiedzi')}`;
+  return t('replies', { count: n });
 }
 
 const GROUP_MS = 5 * 60 * 1000;
@@ -122,7 +119,7 @@ export function buildRows(messages: ChatMessage[], opts: { unreadFromId?: Id | n
 }
 
 export function sortChannels(list: ChannelSummary[]): ChannelSummary[] {
-  return [...list].sort((a, b) => (a.isDefault === b.isDefault ? a.name.localeCompare(b.name, 'pl') : a.isDefault ? -1 : 1));
+  return [...list].sort((a, b) => (a.isDefault === b.isDefault ? compareText(a.name, b.name) : a.isDefault ? -1 : 1));
 }
 
 export function sortDirect(list: ChannelSummary[]): ChannelSummary[] {

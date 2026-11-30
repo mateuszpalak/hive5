@@ -3,6 +3,7 @@ import { chatAppearanceOf, type ChatAppearance } from '@hive/contracts';
 import { useSession } from '@/shell';
 import { toast } from '@/ui';
 import './appearance.css';
+import { chatAppearanceMessages } from './messages';
 
 /**
  * W5: the person's chat look (Settings → Appearance). Changes apply at once (the session updates
@@ -15,7 +16,7 @@ export function useChatAppearance(): [ChatAppearance, (patch: Partial<ChatAppear
     (patch: Partial<ChatAppearance>) => {
       // a nested object is replaced as a whole on the server, so send every field
       void updateSettings({ chatAppearance: { ...chatAppearanceOf(settings), ...patch } }).catch((err: unknown) =>
-        toast.error('Nie udało się zapisać wyglądu rozmowy', { description: err instanceof Error ? err.message : String(err) }),
+        toast.error(chatAppearanceMessages.t('saveFailed'), { description: err instanceof Error ? err.message : String(err) }),
       );
     },
     [settings, updateSettings],

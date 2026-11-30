@@ -24,7 +24,8 @@ import { riskFromRef, type DashboardActivityItem, type DashboardDecision } from 
 import { api, ModuleSlot } from '@/shell';
 import { Badge, Button, cn, HoldButton, RiskChips, toast } from '@/ui';
 import { relativeTime } from './inbox-logic';
-import { actionRequest, DECISION_LABEL, decisionActions, failedRuns, gateDecisionLink, inlineDecisionLabel, plural, splitDecisions, type DecisionAction, type FailedRun } from './logic';
+import { actionRequest, DECISION_LABEL, decisionActions, failedRuns, gateDecisionLink, inlineDecisionLabel, splitDecisions, type DecisionAction, type FailedRun } from './logic';
+import { dashboardMessages } from './messages';
 
 const DECISION_ICON: Record<DashboardDecision['kind'], ReactNode> = {
   workflow_gate: <ShieldCheck />,
@@ -64,6 +65,7 @@ export function DecisionsWidget({ decisions, activity, onOpenInbox }: { decision
 }
 
 function DecisionHero({ decide, failed }: { decide: DashboardDecision[]; failed: FailedRun[] }) {
+  const { t } = dashboardMessages.useT();
   const n = decide.length;
   const f = failed.length;
   if (n === 0 && f === 0) {
@@ -74,14 +76,14 @@ function DecisionHero({ decide, failed }: { decide: DashboardDecision[]; failed:
         </span>
         <div className="min-w-0">
           <h2 id="dash-decisions" className="text-base font-semibold sm:text-lg">
-            Nic na Ciebie nie czeka
+            {t('decisions.nothingTitle')}
           </h2>
-          <p className="text-sm text-muted">Brak bramek, zgód i próśb do decyzji. Damy znać, gdy coś się pojawi.</p>
+          <p className="text-sm text-muted">{t('decisions.nothingHint')}</p>
         </div>
       </section>
     );
   }
-  const failNote = `${f} ${plural(f, 'nieudany przebieg', 'nieudane przebiegi', 'nieudanych przebiegów')} do naprawy`;
+  const failNote = t('decisions.failNote', { count: f });
   return (
     <section
       aria-labelledby="dash-decisions"
@@ -102,17 +104,18 @@ function DecisionHero({ decide, failed }: { decide: DashboardDecision[]; failed:
         </span>
         <div className="min-w-0">
           <h2 id="dash-decisions" className="text-lg leading-tight font-semibold text-balance sm:text-xl">
-            {n > 0 ? 'Wymaga Twojej decyzji' : 'Coś wymaga naprawy'}
+            {n > 0 ? t('decisions.needsYou') : t('decisions.needsFix')}
             <span className="sr-only"> ({n > 0 ? n : f})</span>
           </h2>
           <p className="mt-0.5 text-sm text-muted">
             {n > 0 ? (
               <>
-                {n} {plural(n, 'sprawa czeka', 'sprawy czekają', 'spraw czeka')} na Ciebie<span className="hidden sm:inline"> — bramki, zgody dla agentów i prośby</span>
+                {t('decisions.waiting', { count: n })}
+                <span className="hidden sm:inline">{t('decisions.waitingKinds')}</span>
                 {f > 0 ? <> · {failNote}</> : '.'}
               </>
             ) : (
-              <>Żadna decyzja na Ciebie nie czeka, ale {f === 1 ? 'przebieg się nie udał' : 'przebiegi się nie udały'}.</>
+              t('decisions.noneButFailed', { count: f })
             )}
           </p>
         </div>
@@ -132,19 +135,20 @@ function DecisionHero({ decide, failed }: { decide: DashboardDecision[]; failed:
 const URGENT_KINDS: DashboardDecision['kind'][] = ['handoff', 'tool_approval', 'workflow_gate', 'limit_pause', 'chain_brake', 'plan'];
 
 function DecisionRow({ d }: { d: DashboardDecision }) {
+  const { t } = dashboardMessages.useT();
   const qc = useQueryClient();
   const router = useRouter();
   const act = useMutation({
     mutationFn: async (action: DecisionAction['id']) => {
       const req = actionRequest(d, action);
-      if (!req) throw new Error('Tej decyzji nie można podjąć z pulpitu');
+      if (!req) throw new Error(t('decisions.notFromDashboard'));
       return api.post(req.path, req.body);
     },
     onSuccess: (_r, action) => {
-      toast.success(action === 'reject' || action === 'decline' ? 'Odrzucono' : action === 'stop' ? 'Zatrzymano łańcuch' : 'Zapisano decyzję');
+      toast.success(action === 'reject' || action === 'decline' ? t('rejected') : action === 'stop' ? t('decisions.stopped') : t('decisionSaved'));
       void qc.invalidateQueries({ queryKey: ['dashboard'] });
     },
-    onError: (err) => toast.error('Nie udało się', { description: (err as Error).message }),
+    onError: (err) => toast.error(t('failed'), { description: (err as Error).message }),
   });
   const urgent = URGENT_KINDS.includes(d.kind);
   const actions = decisionActions(d);
@@ -164,8 +168,8 @@ function DecisionRow({ d }: { d: DashboardDecision }) {
         <p className="flex min-w-0 items-center gap-2">
           <span className="truncate text-[15px] font-medium">{d.title}</span>
           {d.kind === 'workflow_gate' && d.ref['rulesTotal'] && (
-            <Badge className="shrink-0" tone={d.ref['rulesSatisfied'] === 'true' ? 'success' : 'neutral'} title="Reguły bramki spełnione">
-              Reguły {d.ref['rulesMet']}/{d.ref['rulesTotal']}
+            <Badge className="shrink-0" tone={d.ref['rulesSatisfied'] === 'true' ? 'success' : 'neutral'} title={t('decisions.gateRules')}>
+              {t('decisions.rules', { met: d.ref['rulesMet'] ?? '', total: d.ref['rulesTotal'] })}
             </Badge>
           )}
         </p>
@@ -184,11 +188,11 @@ function DecisionRow({ d }: { d: DashboardDecision }) {
               key={a.id}
               loading={act.isPending && act.variables === a.id}
               disabled={act.isPending}
-              hint="Wysokie ryzyko: przytrzymaj, aby zatwierdzić"
-              confirmLabel="Na pewno zatwierdź"
+              hint={t('decisions.holdHint')}
+              confirmLabel={t('decisions.holdConfirm')}
               onConfirm={() => act.mutate(a.id)}
             >
-              Przytrzymaj, aby zatwierdzić
+              {t('decisions.hold')}
             </HoldButton>
           ) : (
             <Button
@@ -212,11 +216,11 @@ function DecisionRow({ d }: { d: DashboardDecision }) {
             icon={<ChevronDown className={cn('size-4 transition-transform motion-reduce:transition-none', open && 'rotate-180')} />}
             onClick={() => setOpen((v) => !v)}
           >
-            {open ? 'Zwiń' : inline}
+            {open ? t('decision.collapse') : inline}
           </Button>
         )}
         <Button size="sm" variant={actions.length || inline ? 'outline' : 'primary'} icon={<ArrowRight className="size-4" />} onClick={() => router.history.push(gateLink ?? d.link)}>
-          {gateLink ? 'Otwórz i zdecyduj' : 'Otwórz'}
+          {gateLink ? t('openAndDecide') : t('open')}
         </Button>
       </div>
       {inline && open && (
@@ -230,15 +234,16 @@ function DecisionRow({ d }: { d: DashboardDecision }) {
 
 /** A failed run with its next step: connect the missing Claude account, or run it again. */
 function FailedRunRow({ r }: { r: FailedRun }) {
+  const { t } = dashboardMessages.useT();
   const qc = useQueryClient();
   const router = useRouter();
   const retry = useMutation({
     mutationFn: () => api.post(`/api/workflows/runs/${r.runId}/retry`, {}),
     onSuccess: () => {
-      toast.success('Uruchomiono ponownie');
+      toast.success(t('decisions.retried'));
       void qc.invalidateQueries({ queryKey: ['dashboard'] });
     },
-    onError: (err) => toast.error('Nie udało się uruchomić ponownie', { description: (err as Error).message }),
+    onError: (err) => toast.error(t('decisions.retryFailed'), { description: (err as Error).message }),
   });
   const connect = r.next === 'connect-claude';
   return (
@@ -249,7 +254,7 @@ function FailedRunRow({ r }: { r: FailedRun }) {
       <div className="min-w-0 flex-1 basis-48">
         <p className="truncate text-[15px] font-medium">{r.workflow}</p>
         <p className="mt-0.5 truncate text-xs text-muted" title={r.error ?? undefined}>
-          <span className="font-medium text-danger">Nieudany przebieg</span>
+          <span className="font-medium text-danger">{t('decisions.failedRun')}</span>
           {[r.error, relativeTime(r.at)].filter(Boolean).map((part, i) => (
             <span key={i}> · {part}</span>
           ))}
@@ -258,22 +263,23 @@ function FailedRunRow({ r }: { r: FailedRun }) {
       <div className="flex w-full flex-wrap justify-end gap-1.5 sm:w-auto">
         {connect && (
           <Button size="sm" variant="primary" onClick={() => router.history.push('/settings?tab=ai-accounts')}>
-            Połącz konto Claude
+            {t('connectClaude')}
           </Button>
         )}
         <Button size="sm" variant={connect ? 'ghost' : 'primary'} icon={<RotateCcw className="size-4" />} loading={retry.isPending} onClick={() => retry.mutate()}>
-          Uruchom ponownie
+          {t('decisions.runAgain')}
         </Button>
         <Button size="sm" variant="outline" icon={<ArrowRight className="size-4" />} onClick={() => router.history.push(r.link)}>
-          Otwórz
+          {t('open')}
         </Button>
       </div>
     </li>
   );
 }
 
-/** Mentions and DMs: a quiet list — worth reading, not a decision. */
+/** Mentions and DMs: a quiet list, worth reading, not a decision. */
 function ToRead({ items, onOpenInbox }: { items: DashboardDecision[]; onOpenInbox: (() => void) | undefined }) {
+  const { t } = dashboardMessages.useT();
   const router = useRouter();
   const shown = items.slice(0, 4);
   const rest = items.length - shown.length;
@@ -281,7 +287,7 @@ function ToRead({ items, onOpenInbox }: { items: DashboardDecision[]; onOpenInbo
     <section aria-labelledby="dash-read" className="px-1">
       <div className="mb-1 flex items-baseline gap-2 px-2">
         <h2 id="dash-read" className="text-sm font-semibold">
-          Do przeczytania
+          {t('decisions.toRead')}
         </h2>
         <span className="text-xs text-muted tabular-nums">{items.length}</span>
         <button
@@ -289,7 +295,7 @@ function ToRead({ items, onOpenInbox }: { items: DashboardDecision[]; onOpenInbo
           onClick={() => (onOpenInbox ? onOpenInbox() : router.history.push('/chat'))}
           className="ml-auto rounded text-xs font-medium text-muted underline-offset-4 hover:text-fg hover:underline"
         >
-          {rest > 0 ? `Jeszcze ${rest} w ${onOpenInbox ? 'Skrzynce' : 'czacie'}` : onOpenInbox ? 'Otwórz Skrzynkę' : 'Otwórz czat'}
+          {rest > 0 ? t(onOpenInbox ? 'decisions.moreInInbox' : 'decisions.moreInChat', { count: rest }) : onOpenInbox ? t('decisions.openInbox') : t('decisions.openChat')}
         </button>
       </div>
       <ul>
@@ -305,7 +311,7 @@ function ToRead({ items, onOpenInbox }: { items: DashboardDecision[]; onOpenInbo
               </span>
               <span className="min-w-0 flex-1 truncate">
                 <span>{d.title}</span>
-                {d.detail && <span className="text-muted"> — {d.detail}</span>}
+                {d.detail && <span className="text-muted">: {d.detail}</span>}
               </span>
               <span className="shrink-0 text-xs text-muted">{relativeTime(d.createdAt)}</span>
             </button>

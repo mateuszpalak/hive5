@@ -34,6 +34,9 @@ import { useChannels, useDirectory, useLookup } from './hooks';
 import { useReminderSummary } from './reminders/hooks';
 import { openChatDialog } from './store';
 import type { ChannelSummary } from './types';
+import { chatSidebarMessages } from './sidebar.messages';
+
+const { t } = chatSidebarMessages;
 
 function useActiveChannelId(): string | null {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
@@ -89,9 +92,9 @@ export function useChatSidebarCounts(): Partial<Record<SidebarFilter, number>> {
   }, [channels, dms, active, user.id]);
 }
 
-const EMPTY: Partial<Record<SidebarFilter, string>> = {
-  unread: 'Brak nieprzeczytanych — wszystko przeczytane',
-  mentions: 'Brak wzmianek — nikt Cię nie oznaczył',
+const EMPTY: Partial<Record<SidebarFilter, () => string>> = {
+  unread: () => t('empty.unread'),
+  mentions: () => t('empty.mentions'),
 };
 
 function EmptyFilter({ filter }: { filter: SidebarFilter }) {
@@ -99,9 +102,9 @@ function EmptyFilter({ filter }: { filter: SidebarFilter }) {
   return (
     <div className="flex flex-col items-center gap-2 px-3 pt-4 pb-2 text-center">
       <img src={DEFAULT_MASCOT} alt="" draggable={false} className="h-10 w-auto select-none" />
-      <p className="text-sm text-balance text-sidebar-fg">{EMPTY[filter]}</p>
+      <p className="text-sm text-balance text-sidebar-fg">{EMPTY[filter]?.()}</p>
       <button type="button" onClick={() => setFilter('all')} className="rounded-md px-2 py-0.5 text-sm text-sidebar-muted underline underline-offset-2 hover:text-white">
-        Pokaż wszystkie rozmowy
+        {t('showAll')}
       </button>
     </div>
   );
@@ -133,7 +136,7 @@ export function UnreadSection() {
   if (items.length === 0) return standalone ? <EmptyFilter filter={filter} /> : null;
   return (
     <div>
-      <SidebarHeading>{filter === 'mentions' ? 'Wzmianki' : 'Nieprzeczytane'}</SidebarHeading>
+      <SidebarHeading>{filter === 'mentions' ? t('mentions') : t('unread')}</SidebarHeading>
       <div className="space-y-px">
         {items.map((c) => {
           const direct = isDirect(c);
@@ -164,13 +167,13 @@ function AddChannelMenu() {
     <Menu
       align="end"
       items={[
-        { label: 'Utwórz kanał', icon: <Hash />, onSelect: () => openChatDialog('create-channel') },
+        { label: t('createChannel'), icon: <Hash />, onSelect: () => openChatDialog('create-channel') },
         ...moduleMenuItems('channel.create').map((it) => ({ label: it.label, icon: it.icon ? <it.icon /> : undefined, onSelect: () => void navigate({ to: it.to }) })),
-        { label: 'Przeglądaj kanały', icon: <Search />, onSelect: () => openChatDialog('browse-channels') },
-        { label: 'Przypomnienia', icon: <BellRing />, onSelect: () => void navigate({ to: '/chat/reminders' }) },
+        { label: t('browseChannels'), icon: <Search />, onSelect: () => openChatDialog('browse-channels') },
+        { label: t('reminders'), icon: <BellRing />, onSelect: () => void navigate({ to: '/chat/reminders' }) },
       ]}
       trigger={(p) => (
-        <Button {...p} tabIndex={-1} variant="ghost" size="icon-sm" aria-label="Dodaj kanał" title="Dodaj kanał" className="size-6 text-sidebar-muted hover:bg-sidebar-hover hover:text-white">
+        <Button {...p} tabIndex={-1} variant="ghost" size="icon-sm" aria-label={t('addChannel')} title={t('addChannel')} className="size-6 text-sidebar-muted hover:bg-sidebar-hover hover:text-white">
           <Plus className="size-3.5" />
         </Button>
       )}
@@ -178,26 +181,41 @@ function AddChannelMenu() {
   );
 }
 
-/** idea U8: channel categories — the copy of the shared group tree */
+/** idea U8: channel categories: the copy of the shared group tree */
 const CATEGORY_COPY: GroupCopy = {
-  moveTo: 'Przenieś do kategorii',
-  none: 'Bez kategorii',
-  create: 'Nowa kategoria',
-  remove: 'Usuń kategorię',
-  removed: (name) => `Usunięto kategorię „${name}”`,
-  reset: 'Przywróć domyślne kategorie',
-  publish: 'Ustaw moje kategorie jako domyślne',
-  unpublish: 'Usuń domyślne kategorie',
-  published: 'Twoje kategorie są teraz domyślne w organizacji',
-  emptyHint: 'Przeciągnij tu kanał',
+  get moveTo() {
+    return t('category.moveTo');
+  },
+  get none() {
+    return t('category.none');
+  },
+  get create() {
+    return t('category.create');
+  },
+  get remove() {
+    return t('category.remove');
+  },
+  removed: (name) => t('category.removed', { name }),
+  get reset() {
+    return t('category.reset');
+  },
+  get publish() {
+    return t('category.publish');
+  },
+  get unpublish() {
+    return t('category.unpublish');
+  },
+  get published() {
+    return t('category.published');
+  },
+  get emptyHint() {
+    return t('category.emptyHint');
+  },
 };
 
 /** "2 unread" (screen readers: the badge of a collapsed category) */
 export function unreadChannelsLabel(n: number): string {
-  if (n === 1) return '1 nieprzeczytany kanał';
-  const tens = n % 100;
-  const few = n % 10 >= 2 && n % 10 <= 4 && (tens < 12 || tens > 14);
-  return `${n} ${few ? 'nieprzeczytane kanały' : 'nieprzeczytanych kanałów'}`;
+  return t('unreadChannels', { count: n });
 }
 
 /**
@@ -245,7 +263,7 @@ export function ChannelsSection() {
       label={<Label text={c.name} unread={false} />}
       muted={c.id !== active}
       onOpen={() => open(c.id)}
-      menu={actions.itemMenu(c.id, [{ label: 'Otwórz', icon: <Hash />, onSelect: () => open(c.id) }])}
+      menu={actions.itemMenu(c.id, [{ label: t('open'), icon: <Hash />, onSelect: () => open(c.id) }])}
       {...(kind === 'custom' ? { onMove: (delta: -1 | 1) => sg.setGroups((cur) => nudgeItem(cur, c.id, delta)) } : {})}
     />
   );
@@ -253,7 +271,7 @@ export function ChannelsSection() {
   return (
     <div>
       <SidebarTree
-        label="Kanały"
+        label={t('channels')}
         groups={sg.groups}
         onGroupsChange={(next) => sg.setGroups(next)}
         containers={containers}
@@ -275,7 +293,7 @@ export function ChannelsSection() {
                 key={b.id}
                 id={b.id}
                 kind={b.kind}
-                name={isRest ? 'Kanały' : b.group!.name}
+                name={isRest ? t('channels') : b.group!.name}
                 collapsed={b.collapsed}
                 onCollapsedChange={(v) => sg.setCollapsed(b.id, v)}
                 badge={b.unread}
@@ -293,7 +311,7 @@ export function ChannelsSection() {
                       onMove: actions.move(b.id),
                     })}
               >
-                {isRest && isLoading && <p className="px-2 py-1 text-sm text-sidebar-muted">Wczytywanie…</p>}
+                {isRest && isLoading && <p className="px-2 py-1 text-sm text-sidebar-muted">{t('loading')}</p>}
                 {items.map((c) => row(c, b.id, b.kind))}
                 {!dragging && <SidebarTreeMore hidden={b.hidden} expanded={b.expanded} onToggle={b.toggle} />}
               </SidebarTreeGroup>
@@ -302,12 +320,12 @@ export function ChannelsSection() {
         }
       </SidebarTree>
       <div className="mt-px space-y-px">
-        {(rest.collapsed || rest.hidden === 0 || rest.expanded) && <SidebarItem icon={<Search />} label="Przeglądaj kanały" muted onClick={() => openChatDialog('browse-channels')} />}
+        {(rest.collapsed || rest.hidden === 0 || rest.expanded) && <SidebarItem icon={<Search />} label={t('browseChannels')} muted onClick={() => openChatDialog('browse-channels')} />}
         {showReminders && (
           <SidebarItem
             active={onReminders}
             icon={<BellRing />}
-            label={<Label text="Przypomnienia" unread={(reminders?.due ?? 0) > 0 && !onReminders} />}
+            label={<Label text={t('reminders')} unread={(reminders?.due ?? 0) > 0 && !onReminders} />}
             muted={!reminders?.due && !onReminders}
             trailing={!onReminders ? <CountBadge count={reminders?.due ?? 0} /> : undefined}
             onClick={() => void navigate({ to: '/chat/reminders' })}
@@ -325,7 +343,7 @@ function DmIcon({ channel, me }: { channel: ChannelSummary; me: string }) {
   if (!peer) return <Users />;
   if (peer.kind === 'agent') {
     const a = data?.agents.find((x) => x.id === peer.id);
-    return <Avatar name={a?.name ?? 'Agent'} src={a?.avatar ?? null} slug={a?.slug ?? null} kind="agent" size="xs" />;
+    return <Avatar name={a?.name ?? t('agent')} src={a?.avatar ?? null} slug={a?.slug ?? null} kind="agent" size="xs" />;
   }
   const u = data?.users.find((x) => x.id === peer.id);
   return <Avatar name={u?.name ?? '?'} src={u?.avatarUrl ?? null} size="xs" status={presence} />;
@@ -369,11 +387,11 @@ export function DirectMessagesSection() {
   const { shown, hidden } = expanded ? { shown: dms, hidden: 0 } : collapseList(dms, LIST_LIMIT, (c) => c.id === active);
   return (
     <div>
-      <SidebarHeading action={<SidebarAddButton label="Nowa wiadomość" onClick={() => openChatDialog('new-dm')} />}>Wiadomości</SidebarHeading>
+      <SidebarHeading action={<SidebarAddButton label={t('newMessage')} onClick={() => openChatDialog('new-dm')} />}>{t('messages')}</SidebarHeading>
       <div className="space-y-px">
         {all.length === 0 && (
           <button type="button" onClick={() => openChatDialog('new-dm')} className="px-2 py-1 text-left text-sm text-sidebar-muted hover:text-sidebar-fg">
-            {filter === 'agents' ? 'Napisz do agenta…' : 'Napisz do kogoś lub do agenta…'}
+            {filter === 'agents' ? t('writeToAgent') : t('writeToAnyone')}
           </button>
         )}
         {shown.map((c) => (
@@ -386,7 +404,7 @@ export function DirectMessagesSection() {
             onClick={() => void navigate({ to: '/chat/$channelId', params: { channelId: c.id } })}
           />
         ))}
-        {all.length > 0 && dms.length === 0 && <p className="px-2 py-[3px] text-sm text-sidebar-muted">Nowe rozmowy są wyżej</p>}
+        {all.length > 0 && dms.length === 0 && <p className="px-2 py-[3px] text-sm text-sidebar-muted">{t('newAbove')}</p>}
         {filter === 'all' && <SidebarMore hidden={hidden} expanded={expanded} onToggle={toggle} />}
       </div>
     </div>

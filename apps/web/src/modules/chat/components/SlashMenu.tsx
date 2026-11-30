@@ -1,6 +1,9 @@
 import { Fragment, useEffect, useRef } from 'react';
 import { cn } from '@/ui';
 import { SLASH_GROUP_LABEL, type SlashCommand } from '../slash';
+import { chatComponentMessages } from './messages';
+
+const { t: tr } = chatComponentMessages;
 
 /** List of "/" commands above the composer (keyboard handled by the composer). */
 export function SlashMenu({ options, activeIdx, onHover, onChoose }: { options: SlashCommand[]; activeIdx: number; onHover: (i: number) => void; onChoose: (c: SlashCommand) => void }) {
@@ -14,7 +17,7 @@ export function SlashMenu({ options, activeIdx, onHover, onChoose }: { options: 
       ref={list}
       role="listbox"
       id="composer-slash-menu"
-      aria-label="Polecenia"
+      aria-label={tr('slash.label')}
       className="absolute bottom-full left-0 z-20 mb-2 max-h-80 w-full max-w-md animate-pop-in overflow-y-auto rounded-xl border border-border bg-surface p-1 shadow-pop scrollbar-thin"
     >
       {options.map((c, i) => (

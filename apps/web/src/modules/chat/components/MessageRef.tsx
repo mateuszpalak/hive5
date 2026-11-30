@@ -11,6 +11,9 @@ import { conversationLabel } from '../conversations';
 import { stripMarkup } from '../mentions';
 import type { ChatPermalink } from '../permalink';
 import type { ChannelSummary } from '../types';
+import { chatComponentMessages } from './messages';
+
+const { t: tr } = chatComponentMessages;
 
 const pill = 'inline-flex max-w-full items-center gap-1.5 rounded-md border border-border bg-surface-2 px-1.5 py-px align-middle text-[13px] leading-5 no-underline';
 
@@ -77,25 +80,25 @@ function MessagePill({ link }: { link: ChatPermalink }) {
   });
   const channel = listed ?? details.data?.channel;
 
-  if (message.isError) return <Unavailable label="Wiadomość niedostępna" />;
+  if (message.isError) return <Unavailable label={tr('ref.unavailable')} />;
   if (!message.data) {
     return (
       <span className={cn(pill, 'text-subtle')} aria-busy>
         <MessageCircle className="size-3.5 shrink-0" aria-hidden />
-        Wiadomość…
+        {tr('ref.loading')}
       </span>
     );
   }
   const m = message.data;
-  if (m.channelId !== link.channelId) return <Unavailable label="Wiadomość niedostępna" />;
-  if (m.deletedAt) return <Unavailable label="Wiadomość usunięta" />;
+  if (m.channelId !== link.channelId) return <Unavailable label={tr('ref.unavailable')} />;
+  if (m.deletedAt) return <Unavailable label={tr('ref.deleted')} />;
   const author = lookup.actorName(m.author);
   const agent = m.author.kind === 'agent' ? directory?.agents.find((a) => a.id === m.author.id) : undefined;
   const avatar = m.author.kind === 'user' ? (directory?.users.find((u) => u.id === m.author.id)?.avatarUrl ?? null) : (agent?.avatar ?? null);
   const where = channel ? placeLabel(channel, user.id, lookup) : null;
-  const snippet = snippetOf(m.body) || (m.attachments.length ? `Załączniki: ${m.attachments.length}` : '');
+  const snippet = snippetOf(m.body) || (m.attachments.length ? tr('ref.attachments', { count: m.attachments.length }) : '');
   return (
-    <PillLink link={link} label={`Wiadomość od ${author}${where ? ` w ${where}` : ''}${snippet ? `: ${snippet}` : ''}`}>
+    <PillLink link={link} label={tr('ref.label', { author, where: where ? tr('ref.in', { place: where }) : '', snippet: snippet ? `: ${snippet}` : '' })}>
       <Avatar name={author} src={avatar} slug={agent?.slug ?? null} kind={m.author.kind === 'agent' ? 'agent' : 'user'} size="xs" className="size-4 text-[9px]" />
       <span className="shrink-0 font-medium">{author}</span>
       {snippet && <span className="min-w-0 max-w-[32ch] truncate text-muted">{snippet}</span>}
@@ -116,13 +119,13 @@ function ConversationPill({ link }: { link: ChatPermalink }) {
   const channel = useChannelSummary(link.channelId);
   const dmTabs = useServerCapability('dm-tabs') !== false;
   const tabs = useConversations(link.channelId, Boolean(dmTabs && channel && isDirect(channel) && channel.isMember));
-  if (!channel || !isDirect(channel) || !channel.isMember) return <Unavailable label="Rozmowa niedostępna" />;
+  if (!channel || !isDirect(channel) || !channel.isMember) return <Unavailable label={tr('ref.conversationUnavailable')} />;
   const tab = tabs.data?.conversations.find((c) => c.id === link.conversationId);
-  if (tabs.isSuccess && !tab) return <Unavailable label="Rozmowa niedostępna" />;
+  if (tabs.isSuccess && !tab) return <Unavailable label={tr('ref.conversationUnavailable')} />;
   const where = placeLabel(channel, user.id, lookup);
-  const title = tab ? conversationLabel(tab) : 'Rozmowa';
+  const title = tab ? conversationLabel(tab) : tr('ref.conversation');
   return (
-    <PillLink link={link} label={`Rozmowa „${title}” z ${where}`}>
+    <PillLink link={link} label={tr('ref.conversationLabel', { title, place: where })}>
       <MessagesSquare className="size-3.5 shrink-0 text-subtle" aria-hidden />
       <span className="max-w-[28ch] truncate font-medium">{title}</span>
       <span className="max-w-[18ch] truncate text-xs text-subtle">{where}</span>

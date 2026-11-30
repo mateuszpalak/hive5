@@ -11,6 +11,7 @@ import { cardChoices, choiceLock } from './choices';
 import { ChoiceCard } from './components/ChoiceCard';
 import { useChannelSummary, useDirectory, useLookup } from './hooks';
 import { parsePermalink, type ChatPermalink } from './permalink';
+import { chatMessages } from './messages';
 
 /**
  * Idea U4 — chat's part of the Notice Island: the author's face, a quick reply that posts into
@@ -104,7 +105,8 @@ function QuickReply({ target, who, onSent }: { target: ChatPermalink; who: strin
   const ref = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
-  const where = target.threadId ? 'w wątku' : target.conversationId ? 'w tej karcie rozmowy' : 'w rozmowie';
+  const { t } = chatMessages.useT();
+  const where = target.threadId ? t('notice.inThread') : target.conversationId ? t('notice.inTab') : t('notice.inConversation');
 
   useEffect(() => {
     const el = ref.current;
@@ -125,10 +127,10 @@ function QuickReply({ target, who, onSent }: { target: ChatPermalink; who: strin
       });
       applyMessage(qc, message);
       setText('');
-      toast.success(who ? `Wysłano odpowiedź do: ${who}` : 'Wysłano odpowiedź');
+      toast.success(who ? t('notice.sentTo', { name: who }) : t('notice.sent'));
       onSent();
     } catch (err) {
-      toast.error('Nie udało się wysłać odpowiedzi', { description: (err as Error).message });
+      toast.error(t('notice.sendFailed'), { description: (err as Error).message });
     } finally {
       setSending(false);
     }
@@ -143,7 +145,7 @@ function QuickReply({ target, who, onSent }: { target: ChatPermalink; who: strin
       }}
     >
       <label htmlFor={id} className="sr-only">
-        {who ? `Odpowiedz: ${who} (${where})` : `Odpowiedz ${where}`}
+        {who ? t('notice.replyTo', { name: who, where }) : t('notice.reply', { where })}
       </label>
       <textarea
         id={id}
@@ -160,11 +162,11 @@ function QuickReply({ target, who, onSent }: { target: ChatPermalink; who: strin
             void send();
           }
         }}
-        placeholder={who ? `Odpowiedz ${where}…` : 'Odpowiedz…'}
+        placeholder={who ? t('notice.replyPlaceholder', { where }) : t('notice.replyPlaceholderShort')}
         className="min-h-control-md min-w-0 flex-1 resize-none rounded-lg border border-border bg-surface px-3 py-2 text-sm leading-5 text-fg placeholder:text-subtle focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none disabled:opacity-60"
       />
-      <Button type="submit" size="md" variant="primary" disabled={!text.trim()} loading={sending} icon={<SendHorizontal className="size-4" />} aria-label="Wyślij odpowiedź">
-        Wyślij
+      <Button type="submit" size="md" variant="primary" disabled={!text.trim()} loading={sending} icon={<SendHorizontal className="size-4" />} aria-label={t('notice.sendReply')}>
+        {t('notice.send')}
       </Button>
     </form>
   );
@@ -189,7 +191,9 @@ export function ChoiceNoticeWatcher() {
       key: `chat:${message.id}`,
       kind: 'choice',
       sticky: true,
-      title: choices.decision ? `${lookup.actorName(message.author)} czeka na Twoją decyzję` : `${lookup.actorName(message.author)} pyta o Twój wybór`,
+      title: choices.decision
+        ? chatMessages.t('notice.waitsForDecision', { name: lookup.actorName(message.author) })
+        : chatMessages.t('notice.asksForChoice', { name: lookup.actorName(message.author) }),
       body: choices.question,
       link,
       createdAt: message.createdAt,

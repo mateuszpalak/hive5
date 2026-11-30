@@ -6,16 +6,15 @@ import { Badge, Button, ConfirmDialog, EmptyState, FullPageSpinner, Menu, PageHe
 import type { ReminderListStatus } from '../types';
 import { openReminderDialog, useReminderActions, useReminders, useReminderSummary } from './hooks';
 import { formatRemindAt, presetLabel, presetWhen, QUICK_PRESETS, relativeTime } from './time';
+import { chatReminderMessages } from './messages';
+
+const { t: tr } = chatReminderMessages;
 
 type Tab = Extract<ReminderListStatus, 'due' | 'pending' | 'done'>;
 
-const EMPTY: Record<Tab, { title: string; description: string }> = {
-  due: { title: 'Nic na teraz', description: 'Gdy nadejdzie czas przypomnienia, pojawi się tutaj i zostanie, dopóki go nie załatwisz.' },
-  pending: { title: 'Brak zaplanowanych przypomnień', description: 'Na wiadomości wybierz „Przypomnij mi później” albo dodaj zwykłą notatkę.' },
-  done: { title: 'Brak zakończonych przypomnień', description: 'Tu trafiają przypomnienia oznaczone jako zrobione.' },
-};
+const empty = (tab: Tab) => ({ title: tr(`empty.${tab}`), description: tr(`empty.${tab}Hint`) });
 
-/** /chat/reminders — the person's reminders (PLAN §15.1 p.2): due, scheduled, done. */
+/** /chat/reminders: the person's reminders (PLAN §15.1 p.2): due, scheduled, done. */
 export function RemindersPage() {
   const summary = useReminderSummary().data;
   const [tab, setTab] = useState<Tab | null>(null);
@@ -28,11 +27,11 @@ export function RemindersPage() {
     <div className="flex h-full min-h-0 flex-col bg-surface">
       <PageHeader
         icon={<BellRing />}
-        title="Przypomnienia"
-        description={summary?.next ? `Następne: ${formatRemindAt(summary.next)}` : 'Widzisz je tylko Ty.'}
+        title={tr('page.title')}
+        description={summary?.next ? tr('page.next', { when: formatRemindAt(summary.next) }) : tr('page.private')}
         actions={
           <Button variant="primary" size="sm" icon={<Plus className="size-4" />} onClick={() => openReminderDialog({ mode: 'note' })}>
-            Nowe przypomnienie
+            {tr('page.new')}
           </Button>
         }
       />
@@ -41,9 +40,9 @@ export function RemindersPage() {
           value={current}
           onChange={setTab}
           items={[
-            { id: 'due', label: 'Do załatwienia', ...(summary?.due ? { badge: <Badge tone="danger">{summary.due}</Badge> } : {}) },
-            { id: 'pending', label: 'Zaplanowane' },
-            { id: 'done', label: 'Zakończone' },
+            { id: 'due', label: tr('tab.due'), ...(summary?.due ? { badge: <Badge tone="danger">{summary.due}</Badge> } : {}) },
+            { id: 'pending', label: tr('tab.pending') },
+            { id: 'done', label: tr('tab.done') },
           ]}
         />
       </div>
@@ -51,9 +50,9 @@ export function RemindersPage() {
         {list.isLoading ? (
           <FullPageSpinner />
         ) : list.isError ? (
-          <EmptyState icon={<AlarmClock />} title="Nie udało się wczytać przypomnień" description={(list.error as Error).message} />
+          <EmptyState icon={<AlarmClock />} title={tr('page.loadFailed')} description={(list.error as Error).message} />
         ) : !list.data?.reminders.length ? (
-          <EmptyState icon={<AlarmClock />} {...EMPTY[current]} />
+          <EmptyState icon={<AlarmClock />} {...empty(current)} />
         ) : (
           <ul className="mx-auto max-w-3xl divide-y divide-border rounded-xl border border-border">
             {list.data.reminders.map((r) => (
@@ -70,9 +69,9 @@ export function RemindersPage() {
         }}
         loading={actions.remove.isPending}
         danger
-        title="Usunąć przypomnienie?"
-        description="Tej operacji nie można cofnąć."
-        confirmLabel="Usuń"
+        title={tr('page.deleteTitle')}
+        description={tr('page.deleteHint')}
+        confirmLabel={tr('page.delete')}
       />
     </div>
   );
@@ -80,12 +79,12 @@ export function RemindersPage() {
 
 function snoozeItems(reminder: Reminder, snooze: (when: ReturnType<typeof presetWhen>) => void): MenuItem[] {
   return [
-    { type: 'label', label: reminder.status === 'done' ? 'Przypomnij ponownie' : 'Odłóż' },
+    { type: 'label', label: reminder.status === 'done' ? tr('row.remindAgain') : tr('row.snooze') },
     ...QUICK_PRESETS.map((p): MenuItem => {
       const { label, hint } = presetLabel(p);
       return { label, hint, icon: <Clock />, onSelect: () => snooze(presetWhen(p)) };
     }),
-    { label: 'Własna data…', icon: <AlarmClock />, onSelect: () => openReminderDialog({ mode: 'snooze', reminder }) },
+    { label: tr('row.customDate'), icon: <AlarmClock />, onSelect: () => openReminderDialog({ mode: 'snooze', reminder }) },
   ];
 }
 
@@ -97,11 +96,11 @@ function ReminderRow({ reminder: r, actions, onDelete }: { reminder: Reminder; a
   const p = r.preview;
   const isMessage = r.target.kind === 'message';
   const when = done
-    ? `Zakończone ${formatRemindAt(r.completedAt ?? r.updatedAt)}`
+    ? tr('row.finished', { when: formatRemindAt(r.completedAt ?? r.updatedAt) })
     : cancelled
-      ? 'Wiadomość została usunięta'
+      ? tr('row.messageDeleted')
       : due
-        ? `Przypomnienie ${relativeTime(r.firedAt ?? r.remindAt)} · ${formatRemindAt(r.remindAt)}`
+        ? tr('row.fired', { ago: relativeTime(r.firedAt ?? r.remindAt), when: formatRemindAt(r.remindAt) })
         : `${formatRemindAt(r.remindAt)} · ${relativeTime(r.remindAt)}`;
   const open = p ? () => void navigate({ to: p.link }) : undefined;
   const snooze = (when: ReturnType<typeof presetWhen>) => (done ? actions.reopen : actions.snooze).mutate({ id: r.id, when });
@@ -120,16 +119,16 @@ function ReminderRow({ reminder: r, actions, onDelete }: { reminder: Reminder; a
               <span className="line-clamp-2 text-sm text-muted">{p.excerpt}</span>
             </button>
           ) : (
-            <p className="text-sm text-subtle italic">Wiadomość nie jest już dostępna</p>
+            <p className="text-sm text-subtle italic">{tr('row.unavailable')}</p>
           ))}
         <p className={due ? 'mt-1 text-xs font-medium text-danger' : 'mt-1 text-xs text-subtle'}>
           {when}
-          {r.snoozeCount > 0 && !done && ` · odłożone ${r.snoozeCount}×`}
+          {r.snoozeCount > 0 && !done && tr('row.snoozedCount', { count: r.snoozeCount })}
         </p>
       </div>
       <div className="flex shrink-0 items-center gap-0.5">
         {p && (
-          <Button variant="ghost" size="icon-sm" aria-label="Otwórz wiadomość" title="Otwórz wiadomość" onClick={open}>
+          <Button variant="ghost" size="icon-sm" aria-label={tr('row.openMessage')} title={tr('row.openMessage')} onClick={open}>
             <ExternalLink className="size-4" />
           </Button>
         )}
@@ -137,8 +136,8 @@ function ReminderRow({ reminder: r, actions, onDelete }: { reminder: Reminder; a
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label="Oznacz jako zrobione"
-            title="Zrobione"
+            aria-label={tr('row.markDone')}
+            title={tr('row.done')}
             loading={actions.complete.isPending && actions.complete.variables === r.id}
             onClick={() => actions.complete.mutate(r.id)}
           >
@@ -150,11 +149,11 @@ function ReminderRow({ reminder: r, actions, onDelete }: { reminder: Reminder; a
           items={[
             ...(!cancelled ? snoozeItems(r, snooze) : []),
             ...(!cancelled ? [{ type: 'separator' as const }] : []),
-            ...(done ? [{ label: 'Przywróć na jutro', icon: <RotateCcw />, onSelect: () => snooze(presetWhen('tomorrow')) }] : []),
-            { label: 'Usuń', icon: <Trash2 />, danger: true, onSelect: onDelete },
+            ...(done ? [{ label: tr('row.restoreTomorrow'), icon: <RotateCcw />, onSelect: () => snooze(presetWhen('tomorrow')) }] : []),
+            { label: tr('page.delete'), icon: <Trash2 />, danger: true, onSelect: onDelete },
           ]}
           trigger={(props) => (
-            <Button {...props} variant="ghost" size="icon-sm" aria-label={done ? 'Więcej akcji' : 'Odłóż i więcej'} title={done ? 'Więcej' : 'Odłóż'}>
+            <Button {...props} variant="ghost" size="icon-sm" aria-label={done ? tr('row.moreActions') : tr('row.snoozeMore')} title={done ? tr('row.more') : tr('row.snooze')}>
               {done || cancelled ? <MoreHorizontal className="size-4" /> : <AlarmClock className="size-4" />}
             </Button>
           )}

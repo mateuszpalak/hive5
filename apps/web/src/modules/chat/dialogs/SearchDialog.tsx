@@ -23,6 +23,9 @@ import { formatBytes } from '../attachments/files';
 import { chatApi, chatKeys } from '../api';
 import { dayLabel, snippetParts, timeLabel } from '../format';
 import { useChannels, useDirectory, useLookup } from '../hooks';
+import { chatDialogMessages } from './messages';
+
+const { t: tr } = chatDialogMessages;
 
 function useDebounced<T>(value: T, ms: number): T {
   const [v, setV] = useState(value);
@@ -34,7 +37,7 @@ function useDebounced<T>(value: T, ms: number): T {
 }
 
 function resultsLabel(n: number): string {
-  return n === 1 ? '1 wiadomość' : `${n} wiadomości`;
+  return tr('search.results', { count: n });
 }
 
 /**
@@ -79,7 +82,7 @@ export function SearchDialog({ open, onClose, channelId, channelLabel }: { open:
   }, [open]);
 
   const here = channels.data?.find((c) => c.id === channelId);
-  const hereChip: SearchChip | null = channelId ? { op: 'in', channelId, label: channelLabel ?? 'ta rozmowa', channelKind: here?.kind ?? 'public' } : null;
+  const hereChip: SearchChip | null = channelId ? { op: 'in', channelId, label: channelLabel ?? tr('search.thisConversationChip'), channelKind: here?.kind ?? 'public' } : null;
   const onlyHere = !!hereChip && s.chips.some((c) => chipKey(c) === chipKey(hereChip));
 
   const query = useDebounced(s.query, 250);
@@ -114,10 +117,10 @@ export function SearchDialog({ open, onClose, channelId, channelLabel }: { open:
   };
 
   const filtersActive = s.chips.length > 0;
-  const placeholder = filtersActive ? 'Dodaj słowa albo kolejny filtr…' : 'Szukaj… np. wdrożenie from:@ala has:link';
+  const placeholder = filtersActive ? tr('search.placeholderMore') : tr('search.placeholder');
 
   return (
-    <Dialog open={open} onClose={onClose} size="lg" title="Szukaj w wiadomościach">
+    <Dialog open={open} onClose={onClose} size="lg" title={tr('search.title')}>
       <div className="space-y-3">
         <div className="relative">
           <div
@@ -148,7 +151,7 @@ export function SearchDialog({ open, onClose, channelId, channelLabel }: { open:
               onFocus={() => setFocused(true)}
               onBlur={() => setFocused(false)}
               placeholder={placeholder}
-              aria-label="Szukaj w wiadomościach"
+              aria-label={tr('search.title')}
               role="combobox"
               aria-autocomplete="list"
               aria-expanded={showSuggestions}
@@ -166,7 +169,7 @@ export function SearchDialog({ open, onClose, channelId, channelLabel }: { open:
                   s.clear();
                   inputRef.current?.focus();
                 }}
-                aria-label="Wyczyść wyszukiwanie"
+                aria-label={tr('search.clear')}
                 className="ml-auto grid size-control-sm shrink-0 place-items-center rounded-lg text-subtle hover:bg-surface-2 hover:text-fg"
               >
                 <X className="size-4" />
@@ -174,7 +177,7 @@ export function SearchDialog({ open, onClose, channelId, channelLabel }: { open:
             )}
           </div>
           {showSuggestions && (
-            <ul id={listId} role="listbox" aria-label="Podpowiedzi filtrów" className="mt-1 max-h-72 overflow-y-auto rounded-xl border border-border bg-surface p-1 shadow-pop scrollbar-thin">
+            <ul id={listId} role="listbox" aria-label={tr('search.suggestions')} className="mt-1 max-h-72 overflow-y-auto rounded-xl border border-border bg-surface p-1 shadow-pop scrollbar-thin">
               {s.suggestions.map((sg, i) => (
                 <li
                   key={sg.key}
@@ -208,28 +211,28 @@ export function SearchDialog({ open, onClose, channelId, channelLabel }: { open:
             trigger={(p) => (
               <Button {...p} variant="outline" size="sm">
                 <SlidersHorizontal className="size-4" />
-                Filtry
+                {tr('search.filters')}
                 <ChevronDown className="size-3.5 text-muted" />
               </Button>
             )}
           />
           {hereChip && (
             <label className="flex items-center gap-2 text-sm text-muted">
-              <Switch checked={onlyHere} onChange={(on) => (on ? s.add(hereChip) : s.remove(chipKey(hereChip)))} label="Tylko w tej rozmowie" />
-              Tylko w {channelLabel ?? 'tej rozmowie'}
+              <Switch checked={onlyHere} onChange={(on) => (on ? s.add(hereChip) : s.remove(chipKey(hereChip)))} label={tr('search.onlyHere')} />
+              {tr('search.onlyIn', { place: channelLabel ?? tr('search.thisConversation') })}
             </label>
           )}
         </div>
 
         {s.unresolved.length > 0 && (
           <p className="text-xs text-muted" role="status">
-            Nie rozpoznano:{' '}
+            {tr('search.unresolved')}{' '}
             {s.unresolved.map((t) => (
               <code key={t.start} className="mx-0.5 rounded bg-surface-2 px-1 py-px font-mono text-[11px] text-fg">
                 {t.raw}
               </code>
-            ))}{' '}
-            — wybierz z podpowiedzi albo popraw. Ten fragment nie zawęża wyników.
+            ))}
+            {tr('search.unresolvedHint')}
           </p>
         )}
 
@@ -242,8 +245,8 @@ export function SearchDialog({ open, onClose, channelId, channelLabel }: { open:
         ) : !results.data?.length ? (
           <EmptyState
             icon={<Search />}
-            title="Nic nie znaleziono"
-            description={filtersActive ? 'Filtry mogą być zbyt wąskie. Usuń któryś z nich:' : 'Spróbuj innych słów albo krótszej frazy.'}
+            title={tr('search.noResults')}
+            description={filtersActive ? tr('search.tooNarrow') : tr('search.tryOther')}
             action={
               filtersActive ? (
                 <div className="flex max-w-md flex-wrap items-center justify-center gap-1.5">
@@ -252,7 +255,7 @@ export function SearchDialog({ open, onClose, channelId, channelLabel }: { open:
                   ))}
                   {s.chips.length > 1 && (
                     <Button variant="ghost" size="sm" onClick={() => s.clear()}>
-                      Wyczyść filtry
+                      {tr('search.clearFilters')}
                     </Button>
                   )}
                 </div>
@@ -266,7 +269,7 @@ export function SearchDialog({ open, onClose, channelId, channelLabel }: { open:
               {filtersActive && (
                 <>
                   <span aria-hidden>·</span>
-                  <span>filtry: {s.chips.map((c) => chipAriaLabel(c)).join(', ')}</span>
+                  <span>{tr('search.activeFilters', { list: s.chips.map((c) => chipAriaLabel(c)).join(', ') })}</span>
                 </>
               )}
               {results.isFetching && <Spinner className="ml-1 size-3" />}
@@ -294,7 +297,7 @@ export function SearchDialog({ open, onClose, channelId, channelLabel }: { open:
                         <span className="flex items-center gap-1.5 text-xs text-muted">
                           <span className="font-semibold text-fg">{lookup.actorName(m.author)}</span>
                           <Icon className="size-3" />
-                          <span className="truncate">{hit.channel.kind === 'public' || hit.channel.kind === 'private' ? hit.channel.name : 'wiadomość prywatna'}</span>
+                          <span className="truncate">{hit.channel.kind === 'public' || hit.channel.kind === 'private' ? hit.channel.name : tr('search.directMessage')}</span>
                           <span className="ml-auto shrink-0">
                             {dayLabel(m.createdAt)} {timeLabel(m.createdAt)}
                           </span>
@@ -311,7 +314,7 @@ export function SearchDialog({ open, onClose, channelId, channelLabel }: { open:
                           )}
                         </span>
                         {m.attachments.length > 0 && (
-                          <span className="mt-1 flex flex-wrap gap-1" aria-label="Załączniki">
+                          <span className="mt-1 flex flex-wrap gap-1" aria-label={tr('search.attachments')}>
                             {m.attachments.map((a) => {
                               const matched = hit.matchedAttachmentIds?.includes(a.id) ?? false;
                               return (
@@ -343,11 +346,11 @@ export function SearchDialog({ open, onClose, channelId, channelLabel }: { open:
   );
 }
 
-/** Empty field: what can be typed — each row types its operator into the field. */
+/** Empty field: what can be typed; each row types its operator into the field. */
 function OperatorHelp({ onPick }: { onPick: (stub: string) => void }) {
   return (
     <div className="py-2">
-      <p className="px-1 pb-2 text-sm text-muted">Wpisz frazę — szukamy we wszystkich kanałach i rozmowach, do których masz dostęp. Zawęź wyniki filtrami:</p>
+      <p className="px-1 pb-2 text-sm text-muted">{tr('search.help')}</p>
       <ul className="grid gap-0.5 sm:grid-cols-2">
         {OPERATOR_HELP.map((o) => (
           <li key={o.op}>
@@ -363,14 +366,14 @@ function OperatorHelp({ onPick }: { onPick: (stub: string) => void }) {
         ))}
         <li>
           <span className="flex items-baseline gap-2 px-2 py-1.5">
-            <code className="shrink-0 font-mono text-[13px] font-medium text-fg">"dokładna fraza"</code>
-            <span className="truncate text-xs text-muted">Cała fraza w tej kolejności</span>
+            <code className="shrink-0 font-mono text-[13px] font-medium text-fg">{tr('search.exact')}</code>
+            <span className="truncate text-xs text-muted">{tr('search.exactHint')}</span>
           </span>
         </li>
         <li>
           <span className="flex items-baseline gap-2 px-2 py-1.5">
-            <code className="shrink-0 font-mono text-[13px] font-medium text-fg">-słowo</code>
-            <span className="truncate text-xs text-muted">Bez wiadomości z tym słowem</span>
+            <code className="shrink-0 font-mono text-[13px] font-medium text-fg">{tr('search.exclude')}</code>
+            <span className="truncate text-xs text-muted">{tr('search.excludeHint')}</span>
           </span>
         </li>
       </ul>

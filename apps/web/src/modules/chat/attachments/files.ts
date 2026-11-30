@@ -1,4 +1,7 @@
 import { ATTACHMENT_MAX_BYTES, ATTACHMENTS_PER_MESSAGE_MAX, type Attachment } from '@hive/contracts';
+import { formatNumber } from '@/shell';
+import { chatAttachmentMessages } from './messages';
+const { t: tr } = chatAttachmentMessages;
 
 /** Attachment helpers shared by the composer, messages, lightbox and search (no React). */
 
@@ -8,8 +11,9 @@ export function formatBytes(n: number): string {
   if (!Number.isFinite(n) || n < 0) return '';
   if (n < 1024) return `${n} B`;
   if (n < 1024 * 1024) return `${Math.max(1, Math.round(n / 1024))} KB`;
-  if (n < 1024 * 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1).replace('.0', '').replace('.', ',')} MB`;
-  return `${(n / (1024 * 1024 * 1024)).toFixed(1).replace('.', ',')} GB`;
+  const oneDecimal = (v: number) => formatNumber(Math.round(v * 10) / 10, { maximumFractionDigits: 1 });
+  if (n < 1024 * 1024 * 1024) return `${oneDecimal(n / (1024 * 1024))} MB`;
+  return `${formatNumber(n / (1024 * 1024 * 1024), { minimumFractionDigits: 1, maximumFractionDigits: 1 })} GB`;
 }
 
 export function fileKind(mimeType: string, name = ''): FileKind {
@@ -25,28 +29,28 @@ export function fileKind(mimeType: string, name = ''): FileKind {
   return 'other';
 }
 
-/** Short Polish label of the type ("Obraz PNG", "Dokument PDF" …). */
+/** Short label of the type ("PNG image", "PDF document" …) in the active language. */
 export function kindLabel(a: Pick<Attachment, 'mimeType' | 'name'>): string {
   const ext = (a.name.includes('.') ? a.name.split('.').pop() : '')?.toUpperCase() ?? '';
   switch (fileKind(a.mimeType, a.name)) {
     case 'image':
-      return `Obraz${ext ? ` ${ext}` : ''}`;
+      return ext ? tr('kind.imageExt', { ext }) : tr('kind.image');
     case 'video':
-      return 'Wideo';
+      return tr('kind.video');
     case 'audio':
-      return 'Dźwięk';
+      return tr('kind.audio');
     case 'pdf':
-      return 'Dokument PDF';
+      return tr('kind.pdf');
     case 'sheet':
-      return `Arkusz${ext ? ` ${ext}` : ''}`;
+      return ext ? tr('kind.sheetExt', { ext }) : tr('kind.sheet');
     case 'doc':
-      return `Dokument${ext ? ` ${ext}` : ''}`;
+      return ext ? tr('kind.docExt', { ext }) : tr('kind.doc');
     case 'archive':
-      return `Archiwum${ext ? ` ${ext}` : ''}`;
+      return ext ? tr('kind.archiveExt', { ext }) : tr('kind.archive');
     case 'text':
-      return ext ? `Plik ${ext}` : 'Plik tekstowy';
+      return ext ? tr('kind.fileExt', { ext }) : tr('kind.text');
     default:
-      return ext ? `Plik ${ext}` : 'Plik';
+      return ext ? tr('kind.fileExt', { ext }) : tr('kind.file');
   }
 }
 
@@ -79,7 +83,7 @@ export function filesFromDataTransfer(dt: DataTransfer | null, now = new Date())
         ?.replace('jpeg', 'jpg')
         .replace(/[^a-z0-9]/g, '') || 'png';
     const stamp = now.toISOString().slice(0, 19).replace('T', ' ').replace(/:/g, '.');
-    out.push(new File([f], `Wklejony obraz ${stamp}${out.length ? ` (${out.length + 1})` : ''}.${ext}`, { type: f.type, lastModified: f.lastModified }));
+    out.push(new File([f], `${tr('pasted', { stamp })}${out.length ? ` (${out.length + 1})` : ''}.${ext}`, { type: f.type, lastModified: f.lastModified }));
   }
   return out;
 }
@@ -100,8 +104,8 @@ export function checkFiles(files: File[], limits: UploadLimits, alreadyAttached:
   const accepted: File[] = [];
   const rejected: { name: string; reason: string }[] = [];
   for (const f of files) {
-    if (f.size > limits.maxBytes) rejected.push({ name: f.name, reason: `za duży (maks. ${formatBytes(limits.maxBytes)})` });
-    else if (alreadyAttached + accepted.length >= limits.perMessage) rejected.push({ name: f.name, reason: `maksymalnie ${limits.perMessage} plików w wiadomości` });
+    if (f.size > limits.maxBytes) rejected.push({ name: f.name, reason: tr('tooBig', { size: formatBytes(limits.maxBytes) }) });
+    else if (alreadyAttached + accepted.length >= limits.perMessage) rejected.push({ name: f.name, reason: tr('tooMany', { count: limits.perMessage }) });
     else accepted.push(f);
   }
   return { accepted, rejected };

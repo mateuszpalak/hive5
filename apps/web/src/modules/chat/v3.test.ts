@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { QueryClient } from '@tanstack/react-query';
 
-vi.mock('@/shell', () => ({ api: {} }));
+vi.mock('@/shell', async () => ({ ...(await vi.importActual<object>('@/lib/i18n')), api: {} }));
 
 import { chatKeys } from './api';
 import { applyMessage, removeMessage, type MessagesData } from './cache';
@@ -57,8 +57,8 @@ describe('reminder time helpers', () => {
   });
 
   it('labels presets with the resolved local time', () => {
-    expect(presetLabel('20m', now)).toEqual({ label: 'In 20 minutes', hint: '10:20' });
-    expect(presetLabel('tomorrow', now).label).toBe('Tomorrow at 9:00');
+    expect(presetLabel('20m', now)).toEqual({ label: 'Za 20 minut', hint: '10:20' });
+    expect(presetLabel('tomorrow', now).label).toBe('Jutro o 9:00');
     expect(presetLabel('next_week', now).hint).toMatch(/30 lis/);
   });
 

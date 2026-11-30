@@ -53,11 +53,11 @@ describe('inbox logic', () => {
     expect(relativeTime(new Date(now - 20_000).toISOString(), now)).toBe('przed chwilą');
     expect(relativeTime(new Date(now - 5 * 60_000).toISOString(), now)).toBe('5 min temu');
     expect(dueLabel(new Date('2026-11-27T09:00:00').toISOString(), new Date(now))).toBe('jutro 09:00');
-    expect(tabLabel('needs_action')).toBe('Needs a decision');
+    expect(tabLabel('needs_action')).toBe('Wymaga decyzji');
   });
 
   it('adds the v3 widgets to the dashboard list', () => {
-    expect(WIDGETS.map((w) => w.label)).toEqual(expect.arrayContaining(['Reminders', 'Agent cost']));
+    expect(WIDGETS.map((w) => w.label)).toEqual(expect.arrayContaining(['Przypomnienia', 'Koszt agentów']));
   });
 });
 

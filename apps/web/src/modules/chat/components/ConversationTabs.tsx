@@ -3,8 +3,11 @@ import { Archive, ArchiveRestore, Check, ChevronDown, MoreHorizontal, Pencil, Pl
 import type { ChatConversationSummary, Id } from '@hive/contracts';
 import { TopBarButton, detectMac, formatShortcut } from '@/shell';
 import { Button, cn, CountBadge, Menu, Spinner, type MenuItem } from '@/ui';
-import { conversationLabel, MAIN_TAB_LABEL } from '../conversations';
+import { conversationLabel, mainTabLabel } from '../conversations';
 import type { ConversationList } from '../types';
+import { chatComponentMessages } from './messages';
+
+const { t: tr } = chatComponentMessages;
 
 const IS_MAC = detectMac();
 export const NEW_TAB_KEYS = 'mod+alt+t';
@@ -73,19 +76,19 @@ export function ConversationTabs(props: ConversationTabsProps) {
   const menu: MenuItem[] = [
     ...(active && canWrite
       ? ([
-          { label: 'Zmień nazwę', icon: <Pencil />, onSelect: () => setRenaming(active.id) },
-          { label: 'Zamknij kartę', icon: <X />, hint: formatShortcut(CLOSE_TAB_KEYS, IS_MAC), onSelect: () => onClose(active) },
-          { label: 'Archiwizuj rozmowę', icon: <Archive />, onSelect: () => onArchive(active) },
+          { label: tr('tabs.rename'), icon: <Pencil />, onSelect: () => setRenaming(active.id) },
+          { label: tr('tabs.close'), icon: <X />, hint: formatShortcut(CLOSE_TAB_KEYS, IS_MAC), onSelect: () => onClose(active) },
+          { label: tr('tabs.archive'), icon: <Archive />, onSelect: () => onArchive(active) },
         ] satisfies MenuItem[])
       : []),
-    ...(active && !canWrite ? ([{ label: 'Zamknij kartę', icon: <X />, onSelect: () => onClose(active) }] satisfies MenuItem[]) : []),
+    ...(active && !canWrite ? ([{ label: tr('tabs.close'), icon: <X />, onSelect: () => onClose(active) }] satisfies MenuItem[]) : []),
     // the title bar has no room for a scrollbar: every open tab is one click away here
     ...(bar && tabs.length
       ? ([
           ...(active ? [{ type: 'separator' } as const] : []),
-          { type: 'label', label: 'Otwarte karty' },
+          { type: 'label', label: tr('tabs.open') },
           ...[null, ...tabs].map((c, i) => ({
-            label: c ? conversationLabel(c) : MAIN_TAB_LABEL,
+            label: c ? conversationLabel(c) : mainTabLabel(),
             icon: (c?.id ?? null) === activeId ? <Check /> : <span aria-hidden className="block size-4" />,
             hint: i < 9 ? formatShortcut(`mod+alt+${i + 1}`, IS_MAC) : undefined,
             onSelect: () => onSelect(c?.id ?? null),
@@ -93,15 +96,15 @@ export function ConversationTabs(props: ConversationTabsProps) {
         ] satisfies MenuItem[])
       : []),
     ...((active || (bar && tabs.length)) && (closed.length || archived.length) ? [{ type: 'separator' } as const] : []),
-    ...(closed.length ? [{ type: 'label', label: 'Zamknięte karty' } as const, ...reopenItems(closed, <RotateCcw />)] : []),
-    ...(archived.length ? [{ type: 'label', label: 'Archiwalne' } as const, ...reopenItems(archived, <ArchiveRestore />)] : []),
-    ...(!active && !closed.length && !archived.length && !(bar && tabs.length) ? [{ label: 'Brak zamkniętych i archiwalnych rozmów', onSelect: () => {}, disabled: true }] : []),
+    ...(closed.length ? [{ type: 'label', label: tr('tabs.closed') } as const, ...reopenItems(closed, <RotateCcw />)] : []),
+    ...(archived.length ? [{ type: 'label', label: tr('tabs.archived') } as const, ...reopenItems(archived, <ArchiveRestore />)] : []),
+    ...(!active && !closed.length && !archived.length && !(bar && tabs.length) ? [{ label: tr('tabs.none'), onSelect: () => {}, disabled: true }] : []),
   ];
 
   const tabProps = (c: ChatConversationSummary | null, index: number) => ({
     bar,
     peer,
-    label: c ? conversationLabel(c) : MAIN_TAB_LABEL,
+    label: c ? conversationLabel(c) : mainTabLabel(),
     selected: (c?.id ?? null) === activeId,
     unread: c ? c.unread : (list?.main.unread ?? 0),
     mentions: c ? c.mentions : (list?.main.mentions ?? 0),
@@ -131,14 +134,14 @@ export function ConversationTabs(props: ConversationTabsProps) {
     ),
   ];
 
-  const menuLabel = 'Karty rozmowy: opcje, zamknięte i archiwalne';
+  const menuLabel = tr('tabs.menu');
   if (bar) {
     return (
       <div className={cn('flex h-full min-w-0 items-center gap-0.5', className)}>
         <div
           ref={scroller}
           role="tablist"
-          aria-label="Rozmowy"
+          aria-label={tr('tabs.list')}
           onScroll={fades.update}
           // a mouse wheel scrolls the tabs sideways
           onWheel={(e) => {
@@ -150,7 +153,7 @@ export function ConversationTabs(props: ConversationTabsProps) {
           {tabEls}
         </div>
         {canWrite && (
-          <TopBarButton aria-label="Nowa rozmowa" title={`Nowa rozmowa (${formatShortcut(NEW_TAB_KEYS, IS_MAC)})`} onClick={onNew} disabled={creating} aria-busy={creating || undefined}>
+          <TopBarButton aria-label={tr('tabs.new')} title={tr('tabs.newTitle', { keys: formatShortcut(NEW_TAB_KEYS, IS_MAC) })} onClick={onNew} disabled={creating} aria-busy={creating || undefined}>
             {creating ? <Spinner className="size-3.5" /> : <Plus />}
           </TopBarButton>
         )}
@@ -158,7 +161,7 @@ export function ConversationTabs(props: ConversationTabsProps) {
           align="start"
           items={menu}
           trigger={(p) => (
-            <TopBarButton {...p} aria-label={menuLabel} title="Wszystkie karty, zamknięte i archiwalne">
+            <TopBarButton {...p} aria-label={menuLabel} title={tr('tabs.allTitle')}>
               <ChevronDown />
             </TopBarButton>
           )}
@@ -169,11 +172,11 @@ export function ConversationTabs(props: ConversationTabsProps) {
 
   return (
     <div className={cn('flex h-10 shrink-0 items-center gap-1 border-b border-border pr-2 pl-2 md:pl-3', className)}>
-      <div ref={scroller} role="tablist" aria-label="Rozmowy" className="flex min-w-0 [scrollbar-width:none] flex-1 items-center gap-0.5 overflow-x-auto">
+      <div ref={scroller} role="tablist" aria-label={tr('tabs.list')} className="flex min-w-0 [scrollbar-width:none] flex-1 items-center gap-0.5 overflow-x-auto">
         {tabEls}
       </div>
       {canWrite && (
-        <Button variant="ghost" size="icon-sm" aria-label="Nowa rozmowa" title={`Nowa rozmowa (${formatShortcut(NEW_TAB_KEYS, IS_MAC)})`} onClick={onNew} loading={creating}>
+        <Button variant="ghost" size="icon-sm" aria-label={tr('tabs.new')} title={tr('tabs.newTitle', { keys: formatShortcut(NEW_TAB_KEYS, IS_MAC) })} onClick={onNew} loading={creating}>
           <Plus className="size-4" />
         </Button>
       )}
@@ -181,7 +184,7 @@ export function ConversationTabs(props: ConversationTabsProps) {
         align="end"
         items={menu}
         trigger={(p) => (
-          <Button {...p} variant="ghost" size="icon-sm" aria-label={menuLabel} title="Opcje kart, zamknięte i archiwalne">
+          <Button {...p} variant="ghost" size="icon-sm" aria-label={menuLabel} title={tr('tabs.optionsTitle')}>
             <MoreHorizontal className="size-4" />
           </Button>
         )}
@@ -294,8 +297,8 @@ function Tab(props: {
         {onClose && (
           <button
             type="button"
-            aria-label={`Zamknij kartę „${label}”`}
-            title={`Zamknij kartę (${formatShortcut(CLOSE_TAB_KEYS, IS_MAC)})`}
+            aria-label={tr('tabs.closeTab', { name: label })}
+            title={tr('tabs.closeTitle', { keys: formatShortcut(CLOSE_TAB_KEYS, IS_MAC) })}
             onClick={onClose}
             tabIndex={selected ? 0 : -1}
             className={cn(
@@ -335,8 +338,8 @@ function Tab(props: {
       {onClose && (
         <button
           type="button"
-          aria-label={`Zamknij kartę „${label}”`}
-          title="Zamknij kartę"
+          aria-label={tr('tabs.closeTab', { name: label })}
+          title={tr('tabs.close')}
           onClick={onClose}
           tabIndex={selected ? 0 : -1}
           className={cn(
@@ -362,8 +365,8 @@ function RenameInput({ initial, bar, onDone }: { initial: string; bar: boolean; 
   return (
     <input
       autoFocus
-      aria-label="Nazwa rozmowy"
-      placeholder="Nazwa rozmowy"
+      aria-label={tr('tabs.name')}
+      placeholder={tr('tabs.name')}
       maxLength={80}
       value={value}
       onFocus={(e) => e.currentTarget.select()}

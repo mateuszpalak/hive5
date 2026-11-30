@@ -32,16 +32,19 @@ import { afterDaysLabel } from './ttl';
 import type { ChannelSummary, ChatMessage, ConversationList } from './types';
 import { useChatActions, usePostMessage, useSendMessage } from './useChatActions';
 import { stoppableRuns, stopTitle, useComposerCommands } from './composer-commands';
+import { chatViewMessages } from './view.messages';
 
-/** /chat — open the last visited (or default) conversation. */
+const { t, rich } = chatViewMessages;
+
+/** /chat: open the last visited (or default) conversation. */
 export function ChatIndexPage() {
   const { org } = useSession();
   const { data, isLoading, isError } = useChannels();
   if (isLoading) return <FullPageSpinner />;
-  if (isError || !data) return <EmptyState className="h-full" icon={<MessageCircle />} title="Nie udało się wczytać czatu" description="Sprawdź połączenie z serwerem." />;
+  if (isError || !data) return <EmptyState className="h-full" icon={<MessageCircle />} title={t('loadFailed')} description={t('loadFailedHint')} />;
   const last = lastChannel(org.id);
   const target = data.find((c) => c.id === last) ?? data.find((c) => c.isDefault) ?? data[0];
-  if (!target) return <EmptyState className="h-full" icon={<MessageCircle />} title="Brak rozmów" description="Utwórz kanał albo napisz do kogoś." />;
+  if (!target) return <EmptyState className="h-full" icon={<MessageCircle />} title={t('noConversations')} description={t('noConversationsHint')} />;
   return <Navigate to="/chat/$channelId" params={{ channelId: target.id }} replace />;
 }
 
@@ -66,7 +69,7 @@ function ChannelIcon({ channel, me, size = 'sm' }: { channel: ChannelSummary; me
   if (!peer) return <Users className={icon} />;
   if (peer.kind === 'agent') {
     const a = data?.agents.find((x) => x.id === peer.id);
-    return <Avatar name={a?.name ?? 'Agent'} src={a?.avatar ?? null} slug={a?.slug ?? null} kind="agent" size={size} />;
+    return <Avatar name={a?.name ?? t('agent')} src={a?.avatar ?? null} slug={a?.slug ?? null} kind="agent" size={size} />;
   }
   const u = data?.users.find((x) => x.id === peer.id);
   return <Avatar name={u?.name ?? '?'} src={u?.avatarUrl ?? null} size={size} />;
@@ -188,7 +191,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
       selectTab(c.id);
       requestAnimationFrame(() => composerRef.current?.focus());
     },
-    onError: (err) => toast.error('Nie udało się otworzyć nowej rozmowy', { description: (err as Error).message }),
+    onError: (err) => toast.error(t('newTabFailed'), { description: (err as Error).message }),
   });
   const updateTab = useMutation({
     mutationFn: (v: { conversation: ChatConversationSummary; patch: { title?: string; archived?: boolean; hidden?: boolean } }) => chatApi.updateConversation(v.conversation.id, v.patch),
@@ -206,7 +209,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
       qc.setQueryData<ConversationList>(chatKeys.conversations(channelId), (d) => (d ? { ...d, conversations: d.conversations.map((x) => (x.id === c.id ? c : x)) } : d));
       refreshTabs();
     },
-    onError: (err) => toast.error('Nie udało się zmienić rozmowy', { description: (err as Error).message }),
+    onError: (err) => toast.error(t('tabChangeFailed'), { description: (err as Error).message }),
   });
   // PLQ-436: "Continue in Hive5" on a tab imported from Claude Code
   const continueImport = useMutation({
@@ -216,7 +219,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
       refreshTabs();
       requestAnimationFrame(() => composerRef.current?.focus());
     },
-    onError: (err) => toast.error('Nie udało się kontynuować rozmowy', { description: (err as Error).message }),
+    onError: (err) => toast.error(t('continueFailed'), { description: (err as Error).message }),
   });
   const closeTab = useCallback(
     (c: ChatConversationSummary) => {
@@ -230,8 +233,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
     updateTab.mutate(
       { conversation: c, patch: { archived: true } },
       {
-        onSuccess: () =>
-          toast.success(`Zarchiwizowano „${conversationLabel(c)}”`, { description: 'Znajdziesz ją w menu kart, w sekcji Archiwalne.', action: { label: 'Cofnij', onClick: () => reopenTab(c) } }),
+        onSuccess: () => toast.success(t('tabArchived', { name: conversationLabel(c) }), { description: t('tabArchivedHint'), action: { label: t('undo'), onClick: () => reopenTab(c) } }),
       },
     );
   };
@@ -315,9 +317,9 @@ function ChannelView({ channelId }: { channelId: Id }) {
     onSuccess: (c) => {
       void qc.invalidateQueries({ queryKey: chatKeys.channels(org.id) });
       void qc.invalidateQueries({ queryKey: chatKeys.channel(channelId) });
-      toast.success(`Przywrócono #${c.name}`);
+      toast.success(t('restored', { name: c.name }));
     },
-    onError: (err) => toast.error('Nie udało się przywrócić kanału', { description: (err as Error).message }),
+    onError: (err) => toast.error(t('restoreFailed'), { description: (err as Error).message }),
   });
 
   const join = useMutation({
@@ -326,7 +328,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
       void qc.invalidateQueries({ queryKey: chatKeys.channels(org.id) });
       void qc.invalidateQueries({ queryKey: chatKeys.channel(channelId) });
     },
-    onError: (err) => toast.error('Nie udało się dołączyć', { description: (err as Error).message }),
+    onError: (err) => toast.error(t('joinFailed'), { description: (err as Error).message }),
   });
 
   const flat = useMemo(() => [...(messages.data?.pages ?? [])].reverse().flatMap((p) => p.messages), [messages.data]);
@@ -355,9 +357,9 @@ function ChannelView({ channelId }: { channelId: Id }) {
       <EmptyState
         className="h-full"
         icon={<MessageCircle />}
-        title={notFound ? 'Nie znaleziono rozmowy' : 'Nie udało się wczytać rozmowy'}
-        description={notFound ? 'Kanał nie istnieje albo nie masz do niego dostępu.' : (details.error as Error).message}
-        action={<Button onClick={() => void navigate({ to: '/chat' })}>Wróć do czatu</Button>}
+        title={notFound ? t('notFound') : t('conversationLoadFailed')}
+        description={notFound ? t('notFoundHint') : (details.error as Error).message}
+        action={<Button onClick={() => void navigate({ to: '/chat' })}>{t('backToChat')}</Button>}
       />
     );
   }
@@ -419,18 +421,24 @@ function ChannelView({ channelId }: { channelId: Id }) {
       <PlushArt src={agentArt?.startsWith('/mascots/') ? agentArt : ILLUSTRATIONS.bee} className="mb-1" />
       <div className="space-y-1">
         <h2 className="text-base font-semibold text-balance">
-          {conversationId ? `Nowa rozmowa z ${title}` : agentPeer ? `Cześć, tu ${agentPeer.name}!` : direct ? `To początek rozmowy z ${title}` : `Cisza w #${channel.name}`}
+          {conversationId
+            ? t('welcome.newTab', { name: title })
+            : agentPeer
+              ? t('welcome.agent', { name: agentPeer.name })
+              : direct
+                ? t('welcome.dm', { name: title })
+                : t('welcome.channel', { name: channel.name })}
         </h2>
         <p className="mx-auto max-w-sm text-sm text-pretty text-muted">
           {conversationId
             ? agentPeer
-              ? `Osobny wątek: ${agentPeer.name} zaczyna tu od zera i nie widzi innych kart. Pamięć agenta zostaje wspólna.`
-              : 'Osobny wątek tej rozmowy — wiadomości z innych kart tu nie trafiają.'
+              ? t('welcome.newTabAgent', { name: agentPeer.name })
+              : t('welcome.newTabHint')
             : agentPeer
-              ? `${agentPeer.role ? `${agentPeer.role.replace(/[.!?]?$/, '.')} ` : ''}Napisz, czego potrzebujesz — odpowiem na każdą wiadomość.`
+              ? t('welcome.agentHint', { role: agentPeer.role ? `${agentPeer.role.replace(/[.!?]?$/, '.')} ` : '' })
               : direct
-                ? 'Przywitaj się — dobra współpraca zaczyna się od „cześć”.'
-                : `${channel.topic ? `${channel.topic.replace(/[.!?]?$/, '.')} ` : ''}Napisz pierwszą wiadomość albo zawołaj @agenta — chętnie pomoże.`}
+                ? t('welcome.dmHint')
+                : t('welcome.channelHint', { topic: channel.topic ? `${channel.topic.replace(/[.!?]?$/, '.')} ` : '' })}
         </p>
       </div>
     </div>
@@ -443,12 +451,12 @@ function ChannelView({ channelId }: { channelId: Id }) {
       <h2 className="text-xl font-bold">{currentTab ? conversationLabel(currentTab) : direct ? title : `#${channel.name}`}</h2>
       <p className="mt-1 text-sm text-muted">
         {currentTab
-          ? `Osobna rozmowa z ${title}${agentPeer ? ' — z własnym kontekstem agenta' : ''}. Pozostałe karty znajdziesz na pasku kart u góry.`
+          ? t('intro.tab', { name: title, agent: agentPeer ? t('intro.tabAgent') : '' })
           : agentPeer
-            ? `To początek rozmowy z agentem ${agentPeer.name}${agentPeer.role ? ` (${agentPeer.role})` : ''}. Agent odpowie na każdą Twoją wiadomość.`
+            ? t('intro.agent', { name: agentPeer.name, role: agentPeer.role ? ` (${agentPeer.role})` : '' })
             : direct
-              ? `To początek Waszej rozmowy.`
-              : `To początek kanału #${channel.name}.${channel.topic ? ` ${channel.topic.replace(/[.!?]?$/, '.')}` : ''} Wspomnij @agenta, aby poprosić go o pomoc.`}
+              ? t('intro.dm')
+              : t('intro.channel', { name: channel.name, topic: channel.topic ? ` ${channel.topic.replace(/[.!?]?$/, '.')}` : '' })}
       </p>
     </div>
   );
@@ -459,8 +467,8 @@ function ChannelView({ channelId }: { channelId: Id }) {
         {dropping && (
           <div className="pointer-events-none absolute inset-2 z-30 grid place-items-center rounded-2xl border-2 border-dashed border-accent bg-surface/85 text-center backdrop-blur-sm">
             <div>
-              <p className="text-base font-semibold text-fg">Upuść pliki</p>
-              <p className="text-sm text-muted">Zostaną dołączone do wiadomości {direct ? `do ${title}` : `na #${channel.name}`}</p>
+              <p className="text-base font-semibold text-fg">{t('drop.title')}</p>
+              <p className="text-sm text-muted">{direct ? t('drop.toDm', { name: title }) : t('drop.toChannel', { name: channel.name })}</p>
             </div>
           </div>
         )}
@@ -479,7 +487,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
             className="min-w-24 flex-1 text-left"
             // opens the right sidebar with the conversation's options (PLQ-464 / PLQ-465)
             onClick={() => rightPanel.setOpen(true)}
-            title={direct ? 'Szczegóły rozmowy' : 'Szczegóły kanału'}
+            title={direct ? t('dmDetails') : t('channelDetails')}
             aria-controls="right-sidebar"
           >
             <h1 className="truncate text-[15px] font-semibold">{title}</h1>
@@ -499,7 +507,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
               />
             )}
             {isMember && <NotificationMenu channel={channel} />}
-            <Button variant="ghost" size="icon-sm" aria-label="Szukaj w wiadomościach" title="Szukaj w wiadomościach" onClick={() => setSearching(true)}>
+            <Button variant="ghost" size="icon-sm" aria-label={t('search')} title={t('search')} onClick={() => setSearching(true)}>
               <Search className="size-4" />
             </Button>
           </div>
@@ -543,13 +551,11 @@ function ChannelView({ channelId }: { channelId: Id }) {
             <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-border bg-surface-2 px-4 py-3 text-center text-sm text-muted sm:flex-row">
               <span className="flex items-center gap-2">
                 <Archive className="size-4 shrink-0" />
-                {channel.archiveReason === 'ttl' && channel.ttlDays
-                  ? `Kanał został automatycznie zarchiwizowany ${afterDaysLabel(channel.ttlDays)} bez aktywności — można go tylko czytać.`
-                  : 'Kanał jest zarchiwizowany — można go tylko czytać.'}
+                {channel.archiveReason === 'ttl' && channel.ttlDays ? t('archived.ttl', { after: afterDaysLabel(channel.ttlDays) }) : t('archived.channel')}
               </span>
               {canManage && !channel.isDefault && (
                 <Button variant="outline" size="sm" loading={restore.isPending} onClick={() => restore.mutate()}>
-                  Przywróć kanał
+                  {t('restoreChannel')}
                 </Button>
               )}
             </div>
@@ -557,12 +563,12 @@ function ChannelView({ channelId }: { channelId: Id }) {
             <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-border bg-surface-2 px-4 py-3 text-center text-sm text-muted sm:flex-row">
               <span className="flex items-center gap-2">
                 <Archive className="size-4 shrink-0" />
-                Ta rozmowa jest zarchiwizowana — można ją tylko czytać.
+                {t('archived.tab')}
               </span>
               {canWrite && (
                 <Button variant="outline" size="sm" loading={updateTab.isPending} onClick={() => reopenTab(currentTab)}>
                   <ArchiveRestore className="size-4" />
-                  Otwórz ponownie
+                  {t('reopen')}
                 </Button>
               )}
             </div>
@@ -570,11 +576,9 @@ function ChannelView({ channelId }: { channelId: Id }) {
             <ImportedConversationBar meta={tabImport} mine={tabImport.importedBy === user.id} busy={continueImport.isPending} onContinue={() => continueImport.mutate(currentTab.id)} />
           ) : !isMember && channel.kind === 'public' ? (
             <div className="flex flex-col items-center justify-between gap-2 rounded-xl border border-border bg-surface-2 px-4 py-3 text-sm sm:flex-row">
-              <span className="text-muted">
-                Przeglądasz <span className="font-medium text-fg">#{channel.name}</span>
-              </span>
+              <span className="text-muted">{rich('browsing', { name: <span className="font-medium text-fg">#{channel.name}</span> })}</span>
               <Button variant="primary" size="sm" loading={join.isPending} onClick={() => join.mutate()}>
-                Dołącz do kanału
+                {t('join')}
               </Button>
             </div>
           ) : (
@@ -610,7 +614,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
           canModerate={canModerate}
           highlightId={search.message ?? null}
           onClose={closeThread}
-          alsoSendLabel={channel.archivedAt ? null : direct ? 'Wyślij też do rozmowy' : `Wyślij też na #${channel.name}`}
+          alsoSendLabel={channel.archivedAt ? null : direct ? t('alsoSendDm') : t('alsoSendChannel', { name: channel.name })}
           conversationId={conversationId}
         />
       )}
@@ -621,7 +625,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
         options={
           direct
             ? {
-                title: 'Szczegóły rozmowy',
+                title: t('dmDetails'),
                 content: (
                   <DmOptions
                     channel={channel}
@@ -652,7 +656,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
                   />
                 ),
               }
-            : { title: 'Szczegóły kanału', content: <ChannelOptions channel={channel} canManage={canManage} showRunner={showRunner} canWrite={canWrite && isMember} /> }
+            : { title: t('channelDetails'), content: <ChannelOptions channel={channel} canManage={canManage} showRunner={showRunner} canWrite={canWrite && isMember} /> }
         }
       />
 
@@ -665,14 +669,14 @@ function ChannelView({ channelId }: { channelId: Id }) {
 
       {handoff && (
         <HandoffDialog
-          target={{ kind: 'chat', channelId: channel.id, threadId: null, conversationId, title: direct ? `Rozmowa z ${agentPeer?.name ?? title}` : `#${channel.name}` }}
+          target={{ kind: 'chat', channelId: channel.id, threadId: null, conversationId, title: direct ? t('handoffTitle', { name: agentPeer?.name ?? title }) : `#${channel.name}` }}
           {...(handoff.agentId ? { agentId: handoff.agentId } : {})}
           prompt={handoff.prompt}
           needsPrompt
           onClose={() => setHandoff(null)}
         />
       )}
-      <SearchDialog open={searching} onClose={() => setSearching(false)} channelId={channelId} channelLabel={direct ? 'tej rozmowie' : `#${channel.name}`} />
+      <SearchDialog open={searching} onClose={() => setSearching(false)} channelId={channelId} {...(direct ? {} : { channelLabel: `#${channel.name}` })} />
       <CreateTaskDialog message={dialogs.taskFor} channel={channel} onClose={() => dialogs.setTaskFor(null)} />
       <SaveKnowledgeDialog message={dialogs.knowledgeFor} channel={channel} onClose={() => dialogs.setKnowledgeFor(null)} />
       <ConfirmDialog
@@ -681,9 +685,9 @@ function ChannelView({ channelId }: { channelId: Id }) {
         onConfirm={() => void dialogs.confirmDelete()}
         loading={dialogs.deleting}
         danger
-        title="Usunąć wiadomość?"
-        description="Tej operacji nie można cofnąć."
-        confirmLabel="Usuń"
+        title={t('deleteTitle')}
+        description={t('deleteHint')}
+        confirmLabel={t('delete')}
       />
     </div>
   );

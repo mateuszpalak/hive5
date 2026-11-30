@@ -7,6 +7,8 @@ import { api, useFeature, useRightPanel, useSectionSidebarOpen, useSession, ws, 
 import { Button, Card, CardHeader, EmptyState, PageHeader, Spinner, Tabs, cn, toast } from '@/ui';
 import { InboxView } from './InboxView';
 import { relativeTime } from './inbox-logic';
+import { dashboardMessages } from './messages';
+
 import { CountersWidget } from './CountersWidget';
 import { DASHBOARD_EVENTS, failedRuns, resolveWidgets, splitDecisions, WORKFLOW_DECISION_KINDS, type WidgetId } from './logic';
 import { DashboardGrid } from './DashboardGrid';
@@ -28,7 +30,7 @@ function useDashboard(projectId: string | null) {
   const qc = useQueryClient();
   const key = useMemo(() => ['dashboard', org.id, projectId ?? ''] as const, [org.id, projectId]);
   const query = useQuery({ queryKey: key, queryFn: () => api.get<DashboardData>('/api/dashboard', { query: projectId ? { projectId } : {} }), refetchInterval: 120_000 });
-  // live: any relevant WS event refreshes the dashboard (debounced — events come in bursts)
+  // live: any relevant WS event refreshes the dashboard (debounced: events come in bursts)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     const refresh = () => {
@@ -50,6 +52,7 @@ function useDashboard(projectId: string | null) {
 
 /** Start page (PLAN §14): what needs me now, counters, my limits, recent activity. */
 export function DashboardPage() {
+  const { t, rich } = dashboardMessages.useT();
   const { user, settings, updateSettings, project } = useSession();
   const dash = (settings['dashboard'] ?? {}) as DashboardSettings;
   // the dashboard follows the app's project context (top bar); null = all projects, org-wide view
@@ -62,7 +65,7 @@ export function DashboardPage() {
   const panel = useRightPanel();
   const openCustomize = () => panel.setOpen(true);
   const inboxOn = useFeature(PREVIEW_FEATURE_IDS.inbox);
-  // the view is shared with the Pulpit section sidebar, where its switch lives on desktop (PLQ-445)
+  // the view is shared with the Dashboard section sidebar, where its switch lives on desktop (PLQ-445)
   const tabChoice = useDashboardTab();
   useEffect(() => syncDashboardTabFromUrl(), []);
   const tab: DashboardTab = inboxOn ? tabChoice : 'overview';
@@ -77,7 +80,7 @@ export function DashboardPage() {
   );
 
   const saveDash = (patch: Partial<DashboardSettings>) =>
-    void updateSettings({ dashboard: { ...dash, ...patch } }).catch((err: unknown) => toast.error('Nie udało się zapisać', { description: (err as Error).message }));
+    void updateSettings({ dashboard: { ...dash, ...patch } }).catch((err: unknown) => toast.error(t('saveFailed'), { description: (err as Error).message }));
 
   // "/" on the dashboard puts the cursor in "Ask an agent" (outside text fields and dialogs)
   const askInput = useRef<HTMLTextAreaElement | null>(null);
@@ -120,7 +123,7 @@ export function DashboardPage() {
 
   return (
     <div className="flex h-full flex-col">
-      <PageHeader icon={<LayoutDashboard />} title={`Co teraz ważne, ${user.name.split(' ')[0] || user.email}`} description="Decyzje, które na Ciebie czekają, stan pracy zespołu i agentów." />
+      <PageHeader icon={<LayoutDashboard />} title={t('page.title', { name: user.name.split(' ')[0] || user.email })} description={t('page.description')} />
       <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
         <OnboardingBar />
         {inboxOn && (
@@ -129,8 +132,8 @@ export function DashboardPage() {
             value={tab}
             onChange={chooseTab}
             items={[
-              { id: 'overview', label: 'Pulpit', icon: <LayoutDashboard /> },
-              { id: 'inbox', label: 'Skrzynka', icon: <Inbox /> },
+              { id: 'overview', label: t('nav'), icon: <LayoutDashboard /> },
+              { id: 'inbox', label: t('view.inbox'), icon: <Inbox /> },
             ]}
           />
         )}
@@ -143,12 +146,7 @@ export function DashboardPage() {
                 <Spinner />
               </div>
             ) : q.error ? (
-              <EmptyState
-                icon={<AlertTriangle />}
-                title="Nie udało się wczytać pulpitu"
-                description={(q.error as Error).message}
-                action={<Button onClick={() => void q.refetch()}>Spróbuj ponownie</Button>}
-              />
+              <EmptyState icon={<AlertTriangle />} title={t('page.loadFailed')} description={(q.error as Error).message} action={<Button onClick={() => void q.refetch()}>{t('retry')}</Button>} />
             ) : (
               <DashboardGrid
                 widgets={widgets}
@@ -157,14 +155,16 @@ export function DashboardPage() {
                   <>
                     {!widgets.some((w) => w.visible) && (
                       <p className="text-sm text-muted lg:col-span-2">
-                        Wszystkie widżety są ukryte.{' '}
-                        <button type="button" className="text-link underline underline-offset-2 hover:text-link-hover" onClick={openCustomize}>
-                          Dostosuj pulpit
-                        </button>
-                        , aby je pokazać.
+                        {rich('page.allHidden', {
+                          link: (
+                            <button type="button" className="text-link underline underline-offset-2 hover:text-link-hover" onClick={openCustomize}>
+                              {t('customize')}
+                            </button>
+                          ),
+                        })}
                       </p>
                     )}
-                    {data && data.unavailable.length > 0 && <p className="text-xs text-muted lg:col-span-2">Część danych jest chwilowo niedostępna ({data.unavailable.join(', ')}).</p>}
+                    {data && data.unavailable.length > 0 && <p className="text-xs text-muted lg:col-span-2">{t('page.unavailable', { list: data.unavailable.join(', ') })}</p>}
                   </>
                 }
               />
@@ -189,13 +189,14 @@ const ACTIVITY_ICON: Record<DashboardActivityItem['kind'], ReactNode> = {
 };
 
 function ActivityWidget({ items }: { items: DashboardActivityItem[] }) {
+  const { t } = dashboardMessages.useT();
   const router = useRouter();
   return (
     <Card>
-      <CardHeader title="Ostatnia aktywność" />
+      <CardHeader title={t('widget.activity')} />
       {items.length === 0 ? (
         <p className="flex items-center gap-2 p-4 text-sm text-muted">
-          <Activity className="size-4" /> Brak aktywności w ostatnich dniach.
+          <Activity className="size-4" /> {t('activity.empty')}
         </p>
       ) : (
         <ol className="space-y-0 p-2">

@@ -1,12 +1,12 @@
 import type { ChatConversation, Id } from '@hive/contracts';
+import { chatMessages } from './messages';
 import type { ConversationList } from './types';
 
 /** PLQ-407: the existing history of a DM is the first tab. */
-export const MAIN_TAB_LABEL = 'Główna';
-export const UNTITLED_TAB_LABEL = 'Nowa rozmowa';
+export const mainTabLabel = (): string => chatMessages.t('mainTab');
 
 export function conversationLabel(c: Pick<ChatConversation, 'title'>): string {
-  return c.title.trim() || UNTITLED_TAB_LABEL;
+  return c.title.trim() || chatMessages.t('untitledTab');
 }
 
 /** Unread of the tab on screen (null = the main tab). */

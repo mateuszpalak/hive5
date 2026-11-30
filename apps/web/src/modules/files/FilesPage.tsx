@@ -7,11 +7,10 @@ import { apiUrl, platform, useSectionSidebarOpen, useSession, useWsEvent } from 
 import { Button, cn, Dialog, EmptyState, Input, PageHeader, Spinner, Tabs, toast } from '@/ui';
 import { filesApi, filesKeys, type FilesFilter } from './api';
 import { formatBytes, isImage, messageSearch, placeLabel, postedLabel } from './format';
+import { filesMessages } from './messages';
 import { FILE_TABS, type FilesTab } from './Sidebar';
 import type { FileItem } from './types';
 import { useFileSrc } from './useFileSrc';
-
-const TABS = FILE_TABS.map(({ id, label }) => ({ id, label }));
 
 function useDebounced<T>(value: T, ms: number): T {
   const [v, setV] = useState(value);
@@ -36,7 +35,7 @@ async function download(a: Attachment) {
     link.click();
     link.remove();
   } catch (err) {
-    toast.error('Nie udało się pobrać pliku', { description: (err as Error).message });
+    toast.error(filesMessages.t('downloadFailed'), { description: (err as Error).message });
   }
 }
 
@@ -45,7 +44,7 @@ async function openOriginal(a: Attachment) {
     if (platform.isNative) await platform.openExternal((await filesApi.link(a.id, {})).url);
     else window.open(apiUrl(a.url), '_blank', 'noopener,noreferrer');
   } catch (err) {
-    toast.error('Nie udało się otworzyć pliku', { description: (err as Error).message });
+    toast.error(filesMessages.t('openFailed'), { description: (err as Error).message });
   }
 }
 
@@ -71,6 +70,7 @@ function KindIcon({ a, className }: { a: Attachment; className?: string }) {
 
 /** /files — every file shared in conversations the user can read (search, type filter, preview). */
 export function FilesPage() {
+  const { t } = filesMessages.useT();
   const { org } = useSession();
   const qc = useQueryClient();
   const [text, setText] = useState('');
@@ -78,7 +78,7 @@ export function FilesPage() {
   const search = useSearch({ strict: false }) as { kind?: FilesTab };
   const tab: FilesTab = search.kind ?? 'all';
   const navigate = useNavigate();
-  const setTab = (t: FilesTab) => void navigate({ to: '/files', search: (t === 'all' ? {} : { kind: t }) as never, replace: true });
+  const setTab = (next: FilesTab) => void navigate({ to: '/files', search: (next === 'all' ? {} : { kind: next }) as never, replace: true });
   const sidebarOpen = useSectionSidebarOpen();
   const [preview, setPreview] = useState<FileItem | null>(null);
   const q = useDebounced(text.trim(), 250);
@@ -95,8 +95,9 @@ export function FilesPage() {
   const nameOf = useMemo(() => {
     const users = new Map(directory.data?.users.map((u) => [u.id, u.name]));
     const agents = new Map(directory.data?.agents.map((a) => [a.id, a.name]));
-    return (item: FileItem) => (item.author.kind === 'user' ? (users.get(item.author.id) ?? 'Użytkownik') : item.author.kind === 'agent' ? (agents.get(item.author.id) ?? 'Agent') : 'System');
-  }, [directory.data]);
+    return (item: FileItem) =>
+      item.author.kind === 'user' ? (users.get(item.author.id) ?? t('author.user')) : item.author.kind === 'agent' ? (agents.get(item.author.id) ?? t('author.agent')) : t('author.system');
+  }, [directory.data, t]);
 
   // new / deleted messages change the list
   const refresh = () => void qc.invalidateQueries({ queryKey: ['files', 'list', org.id] });
@@ -107,14 +108,14 @@ export function FilesPage() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <PageHeader icon={<Paperclip />} title="Pliki" description="Załączniki z kanałów i rozmów, do których masz dostęp" />
+      <PageHeader icon={<Paperclip />} title={t('nav')} description={t('page.description')} />
       <div className="space-y-3 border-b border-border bg-surface px-4 py-3 sm:px-6">
         <div className="relative max-w-xl">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-subtle" />
-          <Input value={text} onChange={(e) => setText(e.target.value)} placeholder="Szukaj po nazwie lub treści pliku…" className="pl-9" aria-label="Szukaj plików" />
+          <Input value={text} onChange={(e) => setText(e.target.value)} placeholder={t('search.placeholder')} className="pl-9" aria-label={t('search.label')} />
         </div>
         <div className={cn('-mx-1 overflow-x-auto', sidebarOpen && 'md:hidden')}>
-          <Tabs items={TABS} value={tab} onChange={setTab} variant="pill" />
+          <Tabs items={FILE_TABS.map(({ id, label }) => ({ id, label }))} value={tab} onChange={setTab} variant="pill" />
         </div>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
@@ -123,21 +124,12 @@ export function FilesPage() {
             <Spinner />
           </div>
         ) : list.isError ? (
-          <EmptyState
-            icon={<Paperclip />}
-            title="Nie udało się wczytać plików"
-            description={(list.error as Error).message}
-            action={<Button onClick={() => void list.refetch()}>Spróbuj ponownie</Button>}
-          />
+          <EmptyState icon={<Paperclip />} title={t('loadFailed')} description={(list.error as Error).message} action={<Button onClick={() => void list.refetch()}>{t('retry')}</Button>} />
         ) : items.length === 0 ? (
-          <EmptyState
-            icon={<Paperclip />}
-            title={q || tab !== 'all' ? 'Nic nie znaleziono' : 'Brak plików'}
-            description={q || tab !== 'all' ? 'Zmień wyszukiwanie lub filtr.' : 'Pliki dodane do wiadomości w czacie pojawią się tutaj.'}
-          />
+          <EmptyState icon={<Paperclip />} title={q || tab !== 'all' ? t('noResults') : t('empty')} description={q || tab !== 'all' ? t('noResultsHint') : t('emptyHint')} />
         ) : (
           <>
-            <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] gap-3" aria-label="Pliki">
+            <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] gap-3" aria-label={t('list.label')}>
               {items.map((item) => (
                 <FileTile key={item.attachment.id} item={item} author={nameOf(item)} onPreview={() => setPreview(item)} />
               ))}
@@ -145,7 +137,7 @@ export function FilesPage() {
             {list.hasNextPage && (
               <div className="mt-4 flex justify-center">
                 <Button variant="outline" loading={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>
-                  Pokaż więcej
+                  {t('showMore')}
                 </Button>
               </div>
             )}
@@ -158,6 +150,7 @@ export function FilesPage() {
 }
 
 function FileTile({ item, author, onPreview }: { item: FileItem; author: string; onPreview: () => void }) {
+  const { t } = filesMessages.useT();
   const a = item.attachment;
   const image = isImage(a);
   const thumb = useFileSrc(image ? (a.thumbnailUrl ?? a.url) : null);
@@ -166,7 +159,7 @@ function FileTile({ item, author, onPreview }: { item: FileItem; author: string;
       <button
         type="button"
         onClick={image ? onPreview : () => void openOriginal(a)}
-        aria-label={image ? `Podgląd ${a.name}` : `Otwórz ${a.name}`}
+        aria-label={image ? t('preview', { name: a.name }) : t('open', { name: a.name })}
         className="relative grid h-36 w-full shrink-0 place-items-center overflow-hidden bg-surface-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
       >
         {image && thumb ? <img src={thumb} alt={a.name} loading="lazy" className="absolute inset-0 size-full object-cover" /> : <KindIcon a={a} className="size-10 text-muted" />}
@@ -178,7 +171,7 @@ function FileTile({ item, author, onPreview }: { item: FileItem; author: string;
         <span className="truncate text-xs text-subtle">
           {formatBytes(a.size)} · {postedLabel(item.postedAt)}
         </span>
-        <span className="truncate text-xs text-muted" title={`${author} w ${placeLabel(item)}`}>
+        <span className="truncate text-xs text-muted" title={t('authorIn', { author, place: placeLabel(item) })}>
           {author} · {placeLabel(item)}
         </span>
         <div className="mt-2 flex items-center gap-1">
@@ -188,9 +181,9 @@ function FileTile({ item, author, onPreview }: { item: FileItem; author: string;
             search={messageSearch(item) as never}
             className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-info hover:bg-info-soft"
           >
-            <MessageSquare className="size-3.5" /> Pokaż w rozmowie
+            <MessageSquare className="size-3.5" /> {t('showInConversation')}
           </Link>
-          <Button variant="ghost" size="icon-sm" className="ml-auto" aria-label={`Pobierz ${a.name}`} title="Pobierz" onClick={() => void download(a)}>
+          <Button variant="ghost" size="icon-sm" className="ml-auto" aria-label={t('downloadName', { name: a.name })} title={t('download')} onClick={() => void download(a)}>
             <Download className="size-4" />
           </Button>
         </div>
@@ -200,6 +193,7 @@ function FileTile({ item, author, onPreview }: { item: FileItem; author: string;
 }
 
 function PreviewDialog({ item, author, onClose }: { item: FileItem | null; author: string; onClose: () => void }) {
+  const { t } = filesMessages.useT();
   const src = useFileSrc(item ? item.attachment.url : null);
   const a = item?.attachment;
   return (
@@ -213,10 +207,10 @@ function PreviewDialog({ item, author, onClose }: { item: FileItem | null; autho
         a && (
           <div className="flex w-full flex-wrap justify-end gap-2">
             <Button variant="ghost" icon={<ExternalLink className="size-4" />} onClick={() => void openOriginal(a)}>
-              Otwórz oryginał
+              {t('openOriginal')}
             </Button>
             <Button variant="primary" icon={<Download className="size-4" />} onClick={() => void download(a)}>
-              Pobierz
+              {t('download')}
             </Button>
           </div>
         )

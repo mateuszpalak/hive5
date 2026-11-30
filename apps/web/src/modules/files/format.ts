@@ -1,24 +1,23 @@
 import type { Attachment } from '@hive/contracts';
+import { formatDateParts, formatNumber, formatTime } from '@/shell';
+import { filesMessages } from './messages';
 import type { FileItem } from './types';
 
 export function formatBytes(n: number): string {
   if (!Number.isFinite(n) || n < 0) return '';
   if (n < 1024) return `${n} B`;
   if (n < 1024 * 1024) return `${Math.max(1, Math.round(n / 1024))} KB`;
-  return `${(n / (1024 * 1024)).toFixed(1).replace('.0', '').replace('.', ',')} MB`;
+  return `${formatNumber(Math.round((n / (1024 * 1024)) * 10) / 10, { maximumFractionDigits: 1 })} MB`;
 }
-
-const dateFmt = new Intl.DateTimeFormat('pl-PL', { day: 'numeric', month: 'short', year: 'numeric' });
-const timeFmt = new Intl.DateTimeFormat('pl-PL', { hour: '2-digit', minute: '2-digit' });
 
 export function postedLabel(iso: string, now = new Date()): string {
   const d = new Date(iso);
   const sameDay = d.toDateString() === now.toDateString();
-  return sameDay ? `dziś, ${timeFmt.format(d)}` : dateFmt.format(d);
+  return sameDay ? filesMessages.t('today', { time: formatTime(d) }) : formatDateParts(d, { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
 export function placeLabel(item: Pick<FileItem, 'channel'>): string {
-  return item.channel.kind === 'public' || item.channel.kind === 'private' ? `#${item.channel.name}` : 'wiadomość prywatna';
+  return item.channel.kind === 'public' || item.channel.kind === 'private' ? `#${item.channel.name}` : filesMessages.t('directMessage');
 }
 
 export function isImage(a: Pick<Attachment, 'mimeType' | 'thumbnailUrl'>): boolean {

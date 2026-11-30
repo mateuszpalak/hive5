@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { badgeTotal, buildRows, firstUnreadId, channelTitle, dayLabel, makeLookup, plural, replyLabel, snippetParts } from './format';
+import { setLocalePreference } from '@/lib/i18n';
+import { badgeTotal, buildRows, firstUnreadId, channelTitle, dayLabel, makeLookup, replyLabel, snippetParts } from './format';
 import type { ChannelSummary, ChatMessage } from './types';
 
 const ME = 'me';
@@ -79,9 +80,17 @@ describe('helpers', () => {
   it('Polish plurals', () => {
     expect(replyLabel(1)).toBe('1 odpowiedź');
     expect(replyLabel(3)).toBe('3 odpowiedzi');
-    expect(plural(5, 'członek', 'członków', 'członków')).toBe('członków');
-    expect(plural(22, 'a', 'b', 'c')).toBe('b');
-    expect(plural(12, 'a', 'b', 'c')).toBe('c');
+    expect(replyLabel(5)).toBe('5 odpowiedzi');
+  });
+
+  it('English plurals', () => {
+    setLocalePreference('en');
+    try {
+      expect(replyLabel(1)).toBe('1 reply');
+      expect(replyLabel(3)).toBe('3 replies');
+    } finally {
+      setLocalePreference('pl');
+    }
   });
 
   it('day labels', () => {
