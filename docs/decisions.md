@@ -55,6 +55,9 @@ follows in code and product), **links**.
 | [D38](#d38) | 2026-11-29 | herdr sessions are interactive in Hive5: live view and the owner's typing |
 | [D39](#d39) | 2026-11-29 | Hive5 is licensed under Apache-2.0 |
 | [D40](#d40) | 2026-11-29 | The chain brake's 15 % rule counts the window of the agent's provider |
+| [D41](#d41) | 2026-11-30 | Org invites from Settings; removed members stay out |
+| [D42](#d42) | 2026-11-30 | The app speaks English and Polish; English is the base and default |
+| [D43](#d43) | 2026-11-30 | Going public: copyright holder, conduct reports, squashed history, third-party SDK |
 
 ---
 
@@ -901,3 +904,37 @@ follows in code and product), **links**.
   through a catalog with both languages and no em dash. Server messages, seeded content, the native
   desktop menu, system notifications and marketplace content are translated later (PLQ-485).
 - **Links:** PLQ-478, PLQ-474, PLQ-475, PLQ-485.
+
+<a id="d43"></a>
+## D43 (2026-11-30) Going public: copyright holder, conduct reports, squashed history, third-party SDK
+
+- **Context:** PLQ-488, the owner's answers of 2026-11-30 to the open questions before the
+  repository goes public (D39, PLQ-472), plus three product questions raised in PLQ-486, PLQ-487
+  and PLQ-489.
+- **Decision:**
+  - **Copyright holder:** `NOTICE` says "Copyright 2026 Mateusz Palak", a person, not
+    "The Hive5 Authors".
+  - **Code of Conduct reports** go only through GitHub's private report
+    (`CODE_OF_CONDUCT.md`, `SECURITY.md`). No e-mail address is published.
+  - **Squashed history:** the public repository starts from a single squashed commit. The private
+    history (tailnet and host names, the private author e-mail; see PLQ-472) is not published. The
+    commit author is the GitHub noreply address.
+  - **`HIVE_DEFAULT_SERVER_URL` stays empty** for published desktop builds: the first launch asks
+    for the server address.
+  - **After going public** the repository turns on secret scanning with push protection,
+    Dependabot alerts, private vulnerability reporting and branch protection on `main`.
+  - **Claude Agent SDK and Claude Code CLI** are proprietary Anthropic software under Anthropic's
+    terms (https://code.claude.com/docs/en/legal-and-compliance). They are not part of this
+    repository; npm downloads them for whoever builds the Docker image. The project publishes no
+    prebuilt Docker image: users build it locally. `NOTICE` and `README.md` say so.
+  - **The Slack bot is postponed** (PLQ-484).
+  - **Agent language:** agents reply in the language of the person who writes to them; English is
+    the default (PLQ-486).
+  - **Default channel:** a new org gets `#general`; existing orgs keep their current channel
+    (PLQ-487).
+  - **Flaky reliability test:** it is fixed, not listed as known-flaky (PLQ-489).
+- **Consequences:** `NOTICE` holder and third-party note, README "License" section note; no file
+  header or package manifest names "The Hive5 Authors". Publishing a prebuilt image would need a
+  new decision first, because it would redistribute the SDK. The repository settings above are a
+  checklist for the day the repo goes public.
+- **Links:** PLQ-488, PLQ-472, PLQ-476, PLQ-484, PLQ-486, PLQ-487, PLQ-489, D39.

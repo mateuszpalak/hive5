@@ -1,5 +1,5 @@
 Hive5
-Copyright 2026 The Hive5 Authors
+Copyright 2026 Mateusz Palak
 
 This product is licensed under the Apache License, Version 2.0 (see LICENSE).
 
@@ -53,3 +53,10 @@ licences, recorded in package-lock.json, the Cargo.lock files and their
 package metadata. Rust dependency licences are checked against deny.toml.
 Marketplace content in catalog/ and code plugins in plugins/ state their
 licence in each manifest.json.
+
+The Claude Agent SDK (@anthropic-ai/claude-agent-sdk) and the Claude Code CLI
+are proprietary software of Anthropic, used under Anthropic's terms
+(https://code.claude.com/docs/en/legal-and-compliance). They are not part of
+this repository and are not covered by its licence. npm downloads them for
+whoever builds the Docker image; that person accepts Anthropic's terms. The
+Hive5 project publishes no prebuilt Docker image.
