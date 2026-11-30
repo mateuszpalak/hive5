@@ -133,7 +133,7 @@ The `ctx` context provides: `db`, `bus` (internal events + WS broadcast to autho
 ## 12. Deployment
 - `docker compose` (project `hive`): `hive-postgres` (volume, no port exposed on the host or only 127.0.0.1:5442) + `hive-server` (127.0.0.1:3560, volume `hive-data` for plugin data/CLAUDE_CONFIG_DIR/workspaces; the image contains the `claude` CLI and git). On the minipc Docker is reached through `sg docker -c '…'` (the session does not have the group yet). Do not touch the existing `gator-*` containers.
 - `tailscale serve --bg --https=10000 http://127.0.0.1:3560` → `https://minipc.example.ts.net:10000`.
-- Desktop: `npm run desktop:dev`, `npm run desktop:build` → packages (.deb/.AppImage on Linux; on macOS built on the user's Mac, instructions in the README). Building Tauri on Linux needs `libwebkit2gtk-4.1-dev` etc. (the user installs them with sudo).
+- Desktop: `npm run desktop:dev`, `npm run desktop:build` → packages (.deb/.AppImage on Linux; on macOS built on the user's Mac, instructions in `docs/GUIDE.md`). Building Tauri on Linux needs `libwebkit2gtk-4.1-dev` etc. (the user installs them with sudo).
 - Google OAuth redirect: `https://minipc.example.ts.net:10000/auth/google/callback`.
 - `.env`: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `HIVE_BASE_URL`, `HIVE_ALLOWED_EMAILS`, `SESSION_SECRET`, `HIVE_DATA_DIR`.
 
