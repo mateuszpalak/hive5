@@ -11,7 +11,7 @@ describe('platform adapter (browser)', () => {
   });
 
   it('normalizes server URLs', () => {
-    expect(normalizeServerUrl('host.example.ts.net:10000')).toBe('https://host.example.ts.net:10000');
+    expect(normalizeServerUrl('hive.example.com:10000')).toBe('https://hive.example.com:10000');
     expect(normalizeServerUrl('http://localhost:3560/')).toBe('http://localhost:3560');
     expect(normalizeServerUrl('  https://hive.example.com/base/  ')).toBe('https://hive.example.com/base');
     expect(normalizeServerUrl('')).toBe('');

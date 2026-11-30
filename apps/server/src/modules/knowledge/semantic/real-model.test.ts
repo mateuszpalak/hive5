@@ -55,7 +55,7 @@ describe.runIf(enabled)('real embedding model', () => {
 
   it('indexes documents and ranks them by meaning', async () => {
     const docs = [
-      { title: 'Wdrożenie na produkcję', body: 'Aplikację publikujemy poleceniem docker compose up -d na serwerze minipc, po akceptacji w workflow.' },
+      { title: 'Wdrożenie na produkcję', body: 'Aplikację publikujemy poleceniem docker compose up -d na serwerze produkcyjnym, po akceptacji w workflow.' },
       { title: 'Urlopy', body: 'Wniosek urlopowy składasz w systemie kadrowym co najmniej tydzień wcześniej.' },
       { title: 'Database backups', body: 'Postgres is dumped every night with pg_dump and the files are kept for 30 days.' },
     ];

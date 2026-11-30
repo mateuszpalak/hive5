@@ -44,8 +44,19 @@ export function FirstRunPage({ onDone, initial }: { onDone: () => void; initial?
             <p className="text-sm text-muted">Połącz aplikację z serwerem Twojego zespołu.</p>
           </div>
         </div>
-        <Field label="Adres serwera" error={error} help="Np. https://host.example.ts.net:10000">
-          {(p) => <Input {...p} value={url} onChange={(e) => setUrl(e.target.value)} placeholder={DEFAULT_SERVER_URL} autoFocus inputMode="url" autoCapitalize="off" autoCorrect="off" />}
+        <Field label="Adres serwera" error={error} help="Np. https://hive.twoja-firma.example albo adres serwera w Tailscale">
+          {(p) => (
+            <Input
+              {...p}
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              placeholder={DEFAULT_SERVER_URL || 'https://hive.twoja-firma.example'}
+              autoFocus
+              inputMode="url"
+              autoCapitalize="off"
+              autoCorrect="off"
+            />
+          )}
         </Field>
         <Button type="submit" variant="primary" size="lg" className="w-full" loading={busy} icon={<Server className="size-4" />}>
           Połącz
