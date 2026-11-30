@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams, useRouterState } from '@tanstack/react-router';
 import { Bot, ChevronRight, Laptop, Pencil, Play, Plug, Power, PowerOff, Server, ShieldCheck, Sparkles, UserCheck } from 'lucide-react';
 import { AGENT_INVOCATION_MODE_LABELS, DEFAULT_AGENT_INVOCATION_POLICY, RUN_TRIGGER_LABELS } from '@hive/contracts';
-import { PublishButton, RightPanel, RunnerSelect, runnerLabel, useRunnerDeviceList, useServerCapability, useSession } from '@/shell';
+import { PublishButton, RightPanel, RunnerSelect, runnerLabel, useProjectRepos, useRunnerDeviceList, useServerCapability, useSession } from '@/shell';
 import { Badge, Button, Card, CardHeader, cn, EmptyState, HoldButton, Kbd, Markdown, Select, Spinner, StatusText, Textarea, agentStatus, toast } from '@/ui';
 import { useAgent, useAgentOptions, useAgentRuns, useApprovals, useMarkSeen, useSetAgentDisabled, useStartRun } from './api';
 import { providerPlanSupport } from './plan-first';
@@ -96,6 +96,11 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; /** bumped 
   const [prompt, setPrompt] = useState('');
   const [projectId, setProjectId] = useState<string>(project?.id ?? '');
   const [runner, setRunner] = useState<string | null>(null);
+  // PLQ-453 (D36): the repository the run works in (a git worktree); empty = the agent's own directory
+  const repoServer = useServerCapability('task-repos') === true;
+  const { repos } = useProjectRepos(repoServer && projectId ? projectId : null);
+  const [repoId, setRepoId] = useState('');
+  const repoValue = repos.some((r) => r.id === repoId) ? repoId : '';
   // PLQ-433: „Najpierw plan” for this run (an agent that always plans first cannot be switched off here)
   const [planFirst, setPlanFirst] = useState(false);
   const providers = useAgentOptions().data?.providers;
@@ -120,6 +125,7 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; /** bumped 
       {
         prompt: prompt.trim(),
         ...(projectId ? { projectId } : {}),
+        ...(projectId && repoValue ? { repoId: repoValue } : {}),
         ...(runner ? { runnerTarget: runner } : {}),
         ...(autonomy ? { autonomyLevel: autonomy } : {}),
         ...(planFirst && !agent.planFirst ? { planFirst: true } : {}),
@@ -174,6 +180,23 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; /** bumped 
               </option>
             ))}
           </Select>
+          {repos.length > 0 && (
+            <Select
+              value={repoValue}
+              onChange={(e) => setRepoId(e.target.value)}
+              className="w-auto max-w-full min-w-40 flex-1 sm:flex-none"
+              aria-label="Repozytorium"
+              title="W którym repozytorium agent pracuje (git worktree). Bez repozytorium agent pracuje w swoim katalogu."
+            >
+              <option value="">Bez repozytorium</option>
+              {repos.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name}
+                  {r.primary && repos.length > 1 ? ' · główne' : ''}
+                </option>
+              ))}
+            </Select>
+          )}
           <RunnerSelect
             value={runner}
             onChange={setRunner}

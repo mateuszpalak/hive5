@@ -35,6 +35,7 @@ import {
   type RunPlanSource,
   type RunInput,
   type MemoryItem,
+  type ProjectRepo,
   type RunAgentOptions,
   type Runner,
   type RunnerExecution,
@@ -91,6 +92,7 @@ import { RUNNER_SERVER, type AgentDetails } from './types.ts';
 import { channelPlanFirst, createPlan, pendingPlanOf, planNoticeLink, settlePlan } from './plans.ts';
 import { exitPlanModeText, guardToolsWhilePlanning, PLAN_READ_ONLY_REFUSAL, PLAN_SUBMITTED_MESSAGE, submitPlanTool } from './plan-tools.ts';
 import type { WorkspaceInfo, WorkspaceManager } from './workspace.ts';
+import { askForRepo, isUuid, planRunRepo, type RunRepoPlan } from './repo-routing.ts';
 import type { ResultReviews } from './reviews.ts';
 
 /**
@@ -494,6 +496,20 @@ export class RunManager {
     if (context.projectId) {
       const project = await ctx.identity.getProject(context.projectId);
       if (!project || project.orgId !== agent.orgId) throw badRequest('Projekt nie należy do organizacji agenta');
+    }
+    // PLQ-453 (D36): the run's repository belongs to the run's project (and to its task's project)
+    if (context.repoId !== undefined) {
+      const chosen = isUuid(context.repoId) ? await ctx.identity.getProjectRepo(context.repoId) : null;
+      if (!chosen || chosen.orgId !== agent.orgId) throw badRequest('Nie znaleziono repozytorium w organizacji agenta');
+      if (context.projectId && context.projectId !== chosen.projectId) throw badRequest('Repozytorium nie należy do projektu przebiegu');
+      if (context.taskId) {
+        const task = await ctx.services
+          .optional('tasks')
+          ?.getTask(context.taskId)
+          .catch(() => null);
+        if (task && task.projectId !== chosen.projectId) throw badRequest('Repozytorium nie należy do projektu zadania');
+      }
+      context.projectId ??= chosen.projectId;
     }
     const prompt = options.prompt.trim();
     if (!prompt) throw badRequest('Puste polecenie');
@@ -1491,7 +1507,7 @@ export class RunManager {
         );
       }
 
-      const workspace = await this.#workspace(agent, options);
+      const workspace = await this.#workspace(agent, options, { live, io });
       if (workspace.note) emit({ type: 'thinking', text: `Workspace: ${workspace.note}` });
       await repo.updateRun(ctx.db, runId, { cwd: workspace.cwd });
       this.#activity.get(runId)?.tracker.setCwd(workspace.cwd);
@@ -1735,7 +1751,7 @@ export class RunManager {
         );
       }
 
-      const workspace = await this.#workspace(agent, options, { perUser: true });
+      const workspace = await this.#workspace(agent, options, { perUser: true, live, io });
       if (workspace.note) io.emit({ type: 'thinking', text: `Workspace: ${workspace.note}` });
       await repo.updateRun(ctx.db, runId, { cwd: workspace.cwd });
       this.#activity.get(runId)?.tracker.setCwd(workspace.cwd);
@@ -2375,35 +2391,65 @@ export class RunManager {
    * dir and the task checkout are private to the acting user — a standalone clone instead of a
    * worktree, so the session never needs access to the shared base repository.
    */
-  async #workspace(agent: AgentDetails, options: RunAgentOptions & { context: AgentRunContext }, opts: { perUser?: boolean } = {}): Promise<WorkspaceInfo> {
+  async #workspace(agent: AgentDetails, options: RunAgentOptions & { context: AgentRunContext }, opts: { perUser?: boolean; live?: LiveRun; io?: RunIO } = {}): Promise<WorkspaceInfo> {
     const { ctx, workspaces } = this.#d;
     // per-user workspaces belong to the session's uid: the executor's
     const owner = opts.perUser ? (options.executorUserId ?? options.actingUserId) : undefined;
     if (options.cwd) return { cwd: options.cwd, kind: 'custom', branch: null };
-    const taskId = options.context.taskId;
     // workflows mark non-coding steps (PRD, triage …) with workspace 'none'
-    if (taskId && options.context.workspace !== 'none') {
-      const task = await ctx.services
-        .optional('tasks')
-        ?.getTask(taskId)
-        .catch(() => null);
-      if (task && task.orgId === agent.orgId) {
-        const project = await ctx.identity.getProject(task.projectId);
-        if (project) {
-          try {
-            const github = await ctx.services
-              .optional('automations')
-              ?.githubAccess(agent.orgId, project.id)
-              .catch(() => null);
-            return await workspaces.forTask({ task: { id: task.id, number: task.number }, project, ...(github ? { github } : {}), ...(owner ? { owner } : {}) });
-          } catch (err) {
-            const scratch = await workspaces.scratch(agent.id, owner);
-            return { ...scratch, note: `nie udało się przygotować git worktree (${err instanceof Error ? err.message : String(err)}) — używam katalogu roboczego agenta.` };
-          }
+    const plan = await planRunRepo(ctx, agent.orgId, options.context).catch((err: unknown) => {
+      ctx.log.warn({ err }, 'agents: repository routing unavailable');
+      return null;
+    });
+    if (!plan) return workspaces.scratch(agent.id, owner);
+    const { project, task } = plan;
+    const fallback = async (reason: string): Promise<WorkspaceInfo> => ({ ...(await workspaces.scratch(agent.id, owner)), note: reason });
+    try {
+      // PLQ-453 (D36): repository routing; never a silent guess
+      let repo: ProjectRepo | null = plan.route.kind === 'resolved' ? plan.route.repo : null;
+      if (plan.route.kind === 'ambiguous') {
+        if (!opts.live) return await fallback('projekt ma kilka repozytoriów i nie wybrano żadnego. Używam katalogu roboczego agenta.');
+        const live = opts.live;
+        const outcome = await askForRepo(ctx, {
+          agent,
+          actingUserId: options.actingUserId,
+          runId: live.runId,
+          context: options.context,
+          plan: plan as RunRepoPlan & { route: { kind: 'ambiguous' } },
+          taskKey: null,
+          signal: live.abort.signal,
+          onAsked: async () => {
+            opts.io?.emit({ type: 'thinking', text: 'Projekt ma kilka repozytoriów: czekam, aż osoba wybierze, w którym pracować.' });
+            await opts.io?.setStatus('blocked');
+          },
+        });
+        if (!live.abort.signal.aborted && !live.finished) await opts.io?.setStatus('running');
+        if (outcome.kind === 'unanswered') return await fallback(`${outcome.reason}. Używam katalogu roboczego agenta (bez repozytorium).`);
+        repo = outcome.repo;
+        opts.io?.emit({ type: 'thinking', text: `Repozytorium: ${repo.name} (wybrała osoba: ${outcome.by})` });
+        // later runs of the task use the same repository without asking again
+        if (task && !task.repoId) {
+          await ctx.services
+            .optional('tasks')
+            ?.updateTask(task.id, { repoId: repo.id }, { kind: 'agent', id: agent.id })
+            .catch((err: unknown) => ctx.log.warn({ err, taskId: task.id }, 'agents: could not save the chosen repository on the task'));
         }
       }
+      const github = await ctx.services
+        .optional('automations')
+        ?.githubAccess(agent.orgId, project.id)
+        .catch(() => null);
+      // the org token always; the legacy mapped repo only when the checkout comes from the legacy settings
+      const access = github ? (repo ? { token: github.token } : github) : undefined;
+      const info = task
+        ? await workspaces.forTask({ task: { id: task.id, number: task.number }, project, repo, ...(access ? { github: access } : {}), ...(owner ? { owner } : {}) })
+        : repo
+          ? await workspaces.forRun({ runId: opts.live?.runId ?? randomUUID(), project, repo, ...(access ? { github: access } : {}), ...(owner ? { owner } : {}) })
+          : await workspaces.scratch(agent.id, owner);
+      return repo ? { ...info, repoId: repo.id } : info;
+    } catch (err) {
+      return fallback(`nie udało się przygotować git worktree (${err instanceof Error ? err.message : String(err)}). Używam katalogu roboczego agenta.`);
     }
-    return workspaces.scratch(agent.id, owner);
   }
 
   async #promptInput(
@@ -2461,12 +2507,15 @@ export class RunManager {
           [],
         )
       : [];
+    // PLQ-453 (D36): the repository map of the run's project
+    const repos = project && project.orgId === agent.orgId ? await safe(() => ctx.identity.listProjectRepos(project.id), [] as ProjectRepo[]) : [];
     const person = openQuestions.length ? (stylePerson === options.actingUserId ? user : await safe(() => ctx.identity.getUser(stylePerson!), null)) : null;
     return {
       agent,
       user: user ? { name: user.name || user.email, email: user.email } : null,
       org: orgs.find((o) => o.id === agent.orgId) ?? null,
       project: project && project.orgId === agent.orgId ? { name: project.name, description: project.description, githubRepo: project.settings.githubRepo ?? null } : null,
+      repos,
       task: task && task.orgId === agent.orgId ? { number: task.number, title: task.title, description: task.description, status: task.status } : null,
       guidelines,
       userMemories,

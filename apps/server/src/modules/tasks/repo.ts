@@ -3,13 +3,14 @@ import type { TaskActivity, TaskActivityKind, TaskBoard, TaskColumn, TaskComment
 
 /** Columns selected for a task (everything except the generated search vector). */
 export const TASK_COLS =
-  'id, org_id, project_id, board_id, number, title, description, status, priority, assignee_kind, assignee_id, labels, source_kind, source_external_id, source_url, context, links, position, created_by_kind, created_by_id, due_at, created_at, updated_at';
+  'id, org_id, project_id, board_id, repo_id, number, title, description, status, priority, assignee_kind, assignee_id, labels, source_kind, source_external_id, source_url, context, links, position, created_by_kind, created_by_id, due_at, created_at, updated_at';
 
 export interface TaskRow {
   id: Id;
   orgId: Id;
   projectId: Id;
   boardId: Id;
+  repoId: Id | null;
   number: number;
   title: string;
   description: string;
@@ -49,6 +50,7 @@ export function rowToTask(r: TaskRow): Task {
     orgId: r.orgId,
     projectId: r.projectId,
     boardId: r.boardId,
+    repoId: r.repoId ?? null,
     number: r.number,
     title: r.title,
     description: r.description,
@@ -83,7 +85,7 @@ export function rowToColumn(r: ColumnRow): TaskColumn {
 }
 
 /** Columns selected for a board. */
-export const BOARD_COLS = 'id, org_id, project_id, name, slug, description, team, position, is_default, created_at, updated_at';
+export const BOARD_COLS = 'id, org_id, project_id, name, slug, description, team, position, is_default, default_repo_ids, created_at, updated_at';
 
 /** Columns selected for a kanban column. */
 export const COLUMN_COLS = 'id, project_id, board_id, key, name, color, position, is_done';
@@ -98,6 +100,7 @@ export interface BoardRow {
   team: string | null;
   position: number;
   isDefault: boolean;
+  defaultRepoIds: Id[] | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -113,6 +116,7 @@ export function rowToBoard(r: BoardRow): TaskBoard {
     team: r.team,
     position: r.position,
     isDefault: r.isDefault,
+    defaultRepoIds: r.defaultRepoIds ?? [],
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,
   };

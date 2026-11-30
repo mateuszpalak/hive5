@@ -9,6 +9,7 @@ import { activityText, dateFromInput, dateInputValue, linkView, relativeTime, RU
 import { ActorAvatar, SourceBadge, actorDisplayName, useActorLookup } from './parts';
 import { DueDateField } from './DueDateField';
 import { AssigneeSelect, LabelsInput, PrioritySelect, StatusSelect } from './pickers';
+import { RepoSelect, useTaskRepos } from './repos';
 import type { TaskAgentRun, TaskComment, TaskDetailResponse } from './types';
 
 /**
@@ -69,6 +70,9 @@ function DrawerContent({ detail, onClose, labelSuggestions, embedded }: { detail
   const agentRuns = ((task.context['agentRuns'] as TaskAgentRun[] | undefined) ?? []).slice().reverse();
   const conversation = task.context.conversation;
   const linearIdentifier = (task.context['linear'] as { identifier?: string } | undefined)?.identifier;
+  // PLQ-453 (D36): shown when the project has several repositories (or the task already names one)
+  const repos = useTaskRepos(task.projectId);
+  const board = detail.boards?.find((b) => b.id === task.boardId) ?? null;
 
   const copyLink = async () => {
     try {
@@ -127,6 +131,18 @@ function DrawerContent({ detail, onClose, labelSuggestions, embedded }: { detail
                     </option>
                   ))}
                 </Select>
+              </Prop>
+            )}
+            {(repos.length > 1 || (task.repoId && repos.length > 0)) && (
+              <Prop label="Repozytorium">
+                <RepoSelect
+                  repos={repos}
+                  value={task.repoId}
+                  onChange={(repoId) => update.mutate({ repoId })}
+                  emptyLabel={board && board.defaultRepoIds.length === 1 ? 'Domyślne repozytorium tablicy' : 'Nie wybrano'}
+                  controlSize="sm"
+                  aria-label="Repozytorium"
+                />
               </Prop>
             )}
             <Prop label="Status">
@@ -243,7 +259,7 @@ function DrawerContent({ detail, onClose, labelSuggestions, embedded }: { detail
         </div>
       </div>
 
-      <AssignAgentDialog open={agentOpen} onClose={() => setAgentOpen(false)} task={task} />
+      <AssignAgentDialog open={agentOpen} onClose={() => setAgentOpen(false)} task={task} board={board} />
       <RunWorkflowDialog open={workflowOpen} onClose={() => setWorkflowOpen(false)} task={task} />
       <ConfirmDialog
         open={confirmDelete}

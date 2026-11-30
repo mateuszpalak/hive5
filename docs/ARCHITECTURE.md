@@ -395,6 +395,20 @@ without `index.ts` is ignored. A throwing `register` aborts server start (fail f
   `ctx.services.tasks.listBoards(projectId)` and columns with `listColumns(projectId, boardId?)`
   (default board when absent). Events carry `boardId`; `task.boards.updated` (project audience)
   follows every board change.
+- **Repository routing (PLQ-453, D36):** a task may name its repository (`tasks.repo_id`, FK to
+  `project_repos`, cleared when the repository is deleted) and a board its default repositories
+  (`task_boards.default_repo_ids`; migration `406_tasks_repos.sql`). A run may name one too
+  (`AgentRunContext.repoId`, checked against the run's project and task). The agents module picks
+  the repository with `resolveRepoRoute` (`packages/contracts/src/repo-routing.ts`): the run's →
+  the task's → the board's single default → the project's only repository. It never falls back to
+  the primary repository. When it is still ambiguous, the UI asks before the start („Przypisz
+  agentowi”, „Zleć zadanie”); a start without a UI waits for a person's answer on a decision card
+  (D30) asked in the agent's name before the worktree exists, and the answer is saved on the task.
+  No answer = the agent's own directory. `WorkspaceManager` clones per repository
+  (`repos/<repoId>`; the pre-D36 `repos/<projectId>` clone is reused for its own origin) and a run
+  with a repository but no task gets `workspaces/runs/<runId>`. The system prompt carries the
+  project's repository map (data, not authority). Device runs still use the project mapping until
+  PLQ-455. Capability: `task-repos`.
 
 ### Migrations
 

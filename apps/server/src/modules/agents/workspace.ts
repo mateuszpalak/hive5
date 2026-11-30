@@ -1,9 +1,9 @@
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { appendFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { isAbsolute, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
-import type { Id, Project } from '@hive/contracts';
+import type { Id, Project, ProjectRepo } from '@hive/contracts';
 
 const execFileAsync = promisify(execFile);
 
@@ -16,9 +16,16 @@ const execFileAsync = promisify(execFile);
  * - clone:    workspaces/users/<userId>/<taskId> — standalone clone (objects copied, no link to the
  *   shared base repo, which the session's uid cannot access) with `origin` = the upstream URL
  *
- * The project repo comes from `project.settings.repoPath` (existing local clone) or is cloned once
- * from `settings.repoUrl` / `https://github.com/<settings.githubRepo>.git` (or the repo mapped to the
- * project in Integracje → GitHub) into <HIVE_DATA_DIR>/repos/<projectId>.
+ * - run:      workspaces/runs/<runId>      : PLQ-453, worktree of a run with a repository but no task,
+ *   on branch hive/run-<runId prefix> (isolated runs: workspaces/users/<userId>/runs/<runId>)
+ *
+ * PLQ-453 (D36): the repository is one of the project's repositories (`project_repos`), chosen by
+ * the runner's repository routing. A `path` repository is used in place; others are cloned once
+ * into <HIVE_DATA_DIR>/repos/<repoId>. The clone made before D36 (<HIVE_DATA_DIR>/repos/<projectId>)
+ * is reused for a repository whose URL is that clone's `origin`.
+ * Without a repository (legacy callers, projects without `project_repos` rows) the source comes from
+ * `project.settings.repoPath` / `repoUrl` / `githubRepo` (or the repo mapped in Integracje → GitHub)
+ * and is cloned into <HIVE_DATA_DIR>/repos/<projectId>, as before.
  *
  * Private GitHub repos: the org's GitHub token is passed to git only through the environment
  * (GIT_CONFIG_* → an `http.extraheader` for clone/fetch; HIVE_GIT_TOKEN for the credential helper
@@ -33,6 +40,8 @@ export interface WorkspaceInfo {
   note?: string;
   /** extra environment for the agent process (HIVE_GIT_TOKEN for pushing to GitHub) */
   env?: Record<string, string>;
+  /** PLQ-453 (D36): the project repository the checkout is of (absent: legacy project settings or no checkout) */
+  repoId?: Id;
 }
 
 export type GitRunner = (args: string[], cwd: string, env?: Record<string, string>) => Promise<string>;
@@ -81,6 +90,27 @@ export function repoSource(project: Pick<Project, 'settings'>, github: GitHubAcc
   return null;
 }
 
+/** Source of one of the project's repositories (D36); null when its source is unusable. */
+export function projectRepoSource(repo: Pick<ProjectRepo, 'sourceKind' | 'source'>): { kind: 'path'; path: string } | { kind: 'url'; url: string } | null {
+  if (repo.sourceKind === 'path') return isAbsolute(repo.source) ? { kind: 'path', path: repo.source } : null;
+  if (repo.sourceKind === 'url') return /^(https:\/\/|git@|ssh:\/\/|file:\/\/)/.test(repo.source) ? { kind: 'url', url: repo.source } : null;
+  return GITHUB_REPO_RE.test(repo.source) ? { kind: 'url', url: `https://github.com/${repo.source}.git` } : null;
+}
+
+export function runBranchName(runId: Id): string {
+  return `hive/run-${runId.slice(0, 8)}`;
+}
+
+type RepoSource = { kind: 'path'; path: string } | { kind: 'url'; url: string };
+
+/** What a checkout is made from: the repository (D36) or the project's legacy settings. */
+interface CheckoutInput {
+  project: Pick<Project, 'id' | 'settings'>;
+  repo?: Pick<ProjectRepo, 'id' | 'sourceKind' | 'source' | 'defaultBranch'> | null;
+  github?: GitHubAccess;
+  owner?: Id;
+}
+
 export class WorkspaceManager {
   readonly root: string;
   readonly reposRoot: string;
@@ -116,14 +146,34 @@ export class WorkspaceManager {
   /** Base repository for a project (clone on first use, fetch afterwards). */
   async repoFor(project: Pick<Project, 'id' | 'settings'>, github: GitHubAccess = {}): Promise<string> {
     const src = repoSource(project, github);
-    if (!src) throw new Error('Projekt nie ma skonfigurowanego repozytorium — ustaw repozytorium GitHub w Ustawienia → Projekty albo w Integracje → GitHub');
+    if (!src) throw new Error('Projekt nie ma skonfigurowanego repozytorium. Dodaj je w Ustawienia → Projekty → Repozytoria');
+    if (!SAFE_ID.test(project.id)) throw new Error('Niepoprawny identyfikator projektu');
+    return this.#base(src, join(this.reposRoot, project.id), github);
+  }
+
+  /**
+   * PLQ-453 (D36): base clone of one of the project's repositories, in repos/<repoId>; the
+   * pre-D36 clone repos/<projectId> is reused when its origin is this repository.
+   */
+  async repoForRepo(repo: Pick<ProjectRepo, 'id' | 'projectId' | 'sourceKind' | 'source'>, github: GitHubAccess = {}): Promise<string> {
+    const src = projectRepoSource(repo);
+    if (!src) throw new Error(`Repozytorium ${repo.source} ma niepoprawne źródło`);
+    if (!SAFE_ID.test(repo.id) || !SAFE_ID.test(repo.projectId)) throw new Error('Niepoprawny identyfikator repozytorium');
+    let dir = join(this.reposRoot, repo.id);
+    const legacy = join(this.reposRoot, repo.projectId);
+    if (src.kind === 'url' && !existsSync(join(dir, '.git')) && existsSync(join(legacy, '.git'))) {
+      const origin = await this.#git(['remote', 'get-url', 'origin'], legacy).catch(() => '');
+      if (origin === src.url) dir = legacy;
+    }
+    return this.#base(src, dir, github);
+  }
+
+  async #base(src: RepoSource, dir: string, github: GitHubAccess): Promise<string> {
     const auth = src.kind === 'url' && src.url.startsWith('https://github.com/') ? githubAuthEnv(github.token) : {};
     if (src.kind === 'path') {
       if (!existsSync(src.path)) throw new Error(`Repozytorium ${src.path} nie istnieje`);
       return src.path;
     }
-    if (!SAFE_ID.test(project.id)) throw new Error('Niepoprawny identyfikator projektu');
-    const dir = join(this.reposRoot, project.id);
     return this.#locked(dir, async () => {
       if (existsSync(join(dir, '.git'))) {
         await this.#git(['fetch', '--prune', 'origin'], dir, auth).catch(() => '');
@@ -143,21 +193,51 @@ export class WorkspaceManager {
    * git worktree for a task (reused when it already exists). With `owner` (isolated runs): a
    * standalone clone private to that user instead.
    */
-  async forTask(input: { task: { id: Id; number?: number | null }; project: Pick<Project, 'id' | 'settings'>; github?: GitHubAccess; owner?: Id }): Promise<WorkspaceInfo> {
+  async forTask(input: CheckoutInput & { task: { id: Id; number?: number | null } }): Promise<WorkspaceInfo> {
     if (!SAFE_ID.test(input.task.id)) throw new Error('Niepoprawny identyfikator zadania');
-    if (input.owner !== undefined) return this.#cloneForTask({ ...input, owner: input.owner });
-    const cwd = join(this.root, input.task.id);
     const branch = taskBranchName(input.task);
+    if (input.owner !== undefined) return this.#clone({ ...input, owner: input.owner }, join(this.root, 'users', input.owner, input.task.id), branch);
+    return this.#worktree(input, join(this.root, input.task.id), branch);
+  }
+
+  /** PLQ-453 (D36): git worktree for a run that has a repository but no task. */
+  async forRun(input: CheckoutInput & { runId: Id; repo: NonNullable<CheckoutInput['repo']> }): Promise<WorkspaceInfo> {
+    if (!SAFE_ID.test(input.runId)) throw new Error('Niepoprawny identyfikator przebiegu');
+    const branch = runBranchName(input.runId);
+    if (input.owner !== undefined) return this.#clone({ ...input, owner: input.owner }, join(this.root, 'users', input.owner, 'runs', input.runId), branch);
+    return this.#worktree(input, join(this.root, 'runs', input.runId), branch);
+  }
+
+  async #baseFor(input: CheckoutInput): Promise<{ repo: string; src: RepoSource | null; defaultBranch: string | undefined }> {
     const github = input.github ?? {};
+    if (input.repo) {
+      const repo = await this.repoForRepo({ ...input.repo, projectId: input.project.id }, github);
+      return { repo, src: projectRepoSource(input.repo), defaultBranch: input.repo.defaultBranch ?? undefined };
+    }
     const repo = await this.repoFor(input.project, github);
+    return { repo, src: repoSource(input.project, github), defaultBranch: input.project.settings?.defaultBranch };
+  }
+
+  /** The directory's git common dir (absolute), or null when it is not a git checkout. */
+  async #commonDir(dir: string): Promise<string | null> {
+    const out = await this.#git(['rev-parse', '--git-common-dir'], dir).catch(() => null);
+    return out ? resolve(dir, out) : null;
+  }
+
+  async #worktree(input: CheckoutInput, cwd: string, branch: string): Promise<WorkspaceInfo> {
+    const github = input.github ?? {};
+    const { repo, defaultBranch } = await this.#baseFor(input);
     const env = github.token ? { HIVE_GIT_TOKEN: github.token } : undefined;
     return this.#locked(repo, async () => {
       if (existsSync(join(cwd, '.git'))) {
+        // D36: the task's repository may have changed since its worktree was made
+        const [mine, theirs] = await Promise.all([this.#commonDir(cwd), this.#commonDir(repo)]);
+        if (mine && theirs && mine !== theirs) throw new Error('worktree zadania należy do innego repozytorium niż wybrane');
         const current = (await this.#git(['rev-parse', '--abbrev-ref', 'HEAD'], cwd).catch(() => branch)) || branch;
         return { cwd, kind: 'worktree', branch: current, ...(env ? { env } : {}) };
       }
-      await mkdir(this.root, { recursive: true });
-      const base = await this.#baseRef(repo, input.project.settings?.defaultBranch);
+      await mkdir(dirname(cwd), { recursive: true });
+      const base = await this.#baseRef(repo, defaultBranch);
       const branchExists = await this.#git(['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`], repo).then(
         () => true,
         () => false,
@@ -168,24 +248,26 @@ export class WorkspaceManager {
     });
   }
 
-  async #cloneForTask(input: { task: { id: Id; number?: number | null }; project: Pick<Project, 'id' | 'settings'>; github?: GitHubAccess; owner: Id }): Promise<WorkspaceInfo> {
+  async #clone(input: CheckoutInput & { owner: Id }, cwd: string, branch: string): Promise<WorkspaceInfo> {
     if (!SAFE_ID.test(input.owner)) throw new Error('Niepoprawny identyfikator użytkownika');
-    const cwd = join(this.root, 'users', input.owner, input.task.id);
-    const branch = taskBranchName(input.task);
     const github = input.github ?? {};
-    const src = repoSource(input.project, github);
-    const repo = await this.repoFor(input.project, github);
+    const { repo, src, defaultBranch } = await this.#baseFor(input);
     const env = github.token ? { HIVE_GIT_TOKEN: github.token } : undefined;
+    const upstream = src?.kind === 'url' ? src.url : null;
     return this.#locked(repo, async () => {
       if (existsSync(join(cwd, '.git'))) {
+        // D36: the task's repository may have changed since its clone was made
+        if (upstream) {
+          const origin = await this.#git(['remote', 'get-url', 'origin'], cwd).catch(() => null);
+          if (origin !== null && origin !== upstream) throw new Error('kopia zadania należy do innego repozytorium niż wybrane');
+        }
         const current = (await this.#git(['rev-parse', '--abbrev-ref', 'HEAD'], cwd).catch(() => branch)) || branch;
         return { cwd, kind: 'worktree', branch: current, ...(env ? { env } : {}) };
       }
-      await mkdir(join(this.root, 'users', input.owner), { recursive: true });
-      const base = await this.#baseRef(repo, input.project.settings?.defaultBranch);
+      await mkdir(dirname(cwd), { recursive: true });
+      const base = await this.#baseRef(repo, defaultBranch);
       // --no-local copies the objects: the clone never points back at the shared base repo
       await this.#git(['clone', '--no-local', '--no-tags', '--no-checkout', repo, cwd], this.root);
-      const upstream = src?.kind === 'url' ? src.url : null;
       if (upstream) await this.#git(['remote', 'set-url', 'origin', upstream], cwd);
       else await this.#git(['remote', 'remove', 'origin'], cwd).catch(() => '');
       if (github.token && upstream?.startsWith('https://github.com/')) {

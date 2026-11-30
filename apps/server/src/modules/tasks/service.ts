@@ -62,7 +62,12 @@ export interface BoardInput {
   slug?: string;
   description?: string;
   team?: string | null;
+  /** PLQ-453 (D36): repositories of the project this board's work usually goes to */
+  defaultRepoIds?: Id[];
 }
+
+/** PLQ-453: at most this many default repositories per board */
+export const MAX_BOARD_REPOS = 20;
 
 export type AfterUpdateHook = (event: { task: Task; previous: Task; changes: (keyof Task)[]; actor: Actor; origin: UpdateOrigin }) => Promise<void>;
 
@@ -210,7 +215,32 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
     return rows[0] ? rowToBoard(rows[0]) : null;
   }
 
+  /** PLQ-453 (D36): a repository must be one of the task's project's repositories. */
+  async function validateRepo(projectId: Id, repoId: Id | null | undefined): Promise<{ name: string } | null> {
+    if (!repoId) return null;
+    const repo = await ctx.identity.getProjectRepo(repoId);
+    if (!repo || repo.projectId !== projectId) throw badRequest('Repozytorium nie należy do projektu zadania');
+    return repo;
+  }
+
+  /**
+   * Default repositories of a board: deduplicated, every one a repository of the project. Ids the
+   * board already had whose repository was deleted since are dropped instead of refused, so a
+   * client echoing the stored list back can still edit it.
+   */
+  async function cleanBoardRepos(projectId: Id, ids: Id[], current: readonly Id[] = []): Promise<Id[]> {
+    let unique = [...new Set(ids)];
+    if (!unique.length) return [];
+    const known = new Set((await ctx.identity.listProjectRepos(projectId)).map((r) => r.id));
+    const stale = new Set(current.filter((id) => !known.has(id)));
+    unique = unique.filter((id) => !stale.has(id));
+    if (unique.some((id) => !known.has(id))) throw badRequest('Repozytorium nie należy do projektu tablicy');
+    if (unique.length > MAX_BOARD_REPOS) throw badRequest(`Tablica może mieć najwyżej ${MAX_BOARD_REPOS} domyślnych repozytoriów`);
+    return unique;
+  }
+
   /** Validate an assignee belongs to the org (users: member; agents: same org when the agents service is up). */
+
   async function validateAssignee(orgId: Id, assignee: Actor | null | undefined): Promise<void> {
     if (!assignee) return;
     if (assignee.kind === 'system') throw badRequest('Zadanie można przypisać tylko osobie lub agentowi');
@@ -284,6 +314,7 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
     const priority = input.priority ?? 'none';
     if (!PRIORITIES.has(priority)) throw badRequest('Niepoprawny priorytet');
     await validateAssignee(project.orgId, input.assignee);
+    await validateRepo(project.id, input.repoId);
 
     const dedupeKey = input.dedupeKey?.trim().slice(0, 500) || null;
     let reused: Task | null = null;
@@ -311,8 +342,8 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
       const source = input.source ?? { kind: 'hive' as const };
       const rows = await tx.unsafe<TaskRow[]>(
         `INSERT INTO tasks (org_id, project_id, number, title, description, status, priority, assignee_kind, assignee_id, labels,
-           source_kind, source_external_id, source_url, context, links, position, created_by_kind, created_by_id, due_at, board_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::text[], $11, $12, $13, $14::jsonb, $15::jsonb, $16, $17, $18, $19, $20)
+           source_kind, source_external_id, source_url, context, links, position, created_by_kind, created_by_id, due_at, board_id, repo_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::text[], $11, $12, $13, $14::jsonb, $15::jsonb, $16, $17, $18, $19, $20, $21::uuid)
          RETURNING ${TASK_COLS}`,
         [
           project.orgId,
@@ -335,6 +366,7 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
           createdBy.id,
           input.dueAt ?? null,
           board.id,
+          input.repoId ?? null,
         ] as never[],
       );
       if (dedupeKey) await tx`UPDATE tasks SET dedupe_key = ${dedupeKey} WHERE id = ${rows[0]!.id}`;
@@ -423,6 +455,13 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
         }
         if (patch.position === undefined && (status !== previous.status || boardChanged)) sets['position'] = await appendPosition(tx, boardId, status);
       }
+      if (patch.repoId !== undefined && (patch.repoId ?? null) !== previous.repoId) {
+        const to = await validateRepo(previous.projectId, patch.repoId);
+        const from = previous.repoId ? await ctx.identity.getProjectRepo(previous.repoId).catch(() => null) : null;
+        sets['repo_id'] = patch.repoId ?? null;
+        changes.push('repoId');
+        activities.push({ kind: 'repo_changed', data: { from: previous.repoId, to: patch.repoId ?? null, fromName: from?.name ?? null, toName: to?.name ?? null } });
+      }
       if (patch.priority !== undefined && patch.priority !== previous.priority) {
         if (!PRIORITIES.has(patch.priority)) throw badRequest('Niepoprawny priorytet');
         sets['priority'] = patch.priority;
@@ -474,7 +513,7 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
       if (Object.keys(sets).length === 0) return { task: previous, previous, changes };
 
       const keys = Object.keys(sets);
-      const casts: Record<string, string> = { links: '::jsonb', context: '::jsonb', labels: '::text[]', due_at: '::timestamptz', assignee_id: '::uuid', board_id: '::uuid' };
+      const casts: Record<string, string> = { links: '::jsonb', context: '::jsonb', labels: '::text[]', due_at: '::timestamptz', assignee_id: '::uuid', board_id: '::uuid', repo_id: '::uuid' };
       const assignments = keys.map((k, i) => `${k} = $${i + 2}${casts[k] ?? ''}`).join(', ');
       const rows = await tx.unsafe<TaskRow[]>(`UPDATE tasks SET ${assignments} WHERE id = $1 RETURNING ${TASK_COLS}`, [taskId, ...keys.map((k) => sets[k])] as never[]);
       const task = rowToTask(rows[0]!);
@@ -678,6 +717,7 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
     const project = await requireProject(projectId);
     if (project.archivedAt) throw badRequest('Projekt jest zarchiwizowany');
     const clean = cleanBoardInput(input);
+    const defaultRepoIds = input.defaultRepoIds ? await cleanBoardRepos(project.id, input.defaultRepoIds) : [];
     const board = await db
       .begin(async (tx) => {
         await tx`SELECT pg_advisory_xact_lock(hashtext(${`task_boards:${project.id}`}))`;
@@ -691,9 +731,9 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
           );
         const position = Math.max(-1, ...boards.map((b) => b.position)) + 1;
         const rows = await tx.unsafe<BoardRow[]>(
-          `INSERT INTO task_boards (org_id, project_id, name, slug, description, team, position, is_default)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, false) RETURNING ${BOARD_COLS}`,
-          [project.orgId, project.id, clean.name!, slug, clean.description ?? '', clean.team ?? null, position] as never[],
+          `INSERT INTO task_boards (org_id, project_id, name, slug, description, team, position, is_default, default_repo_ids)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, false, $8::uuid[]) RETURNING ${BOARD_COLS}`,
+          [project.orgId, project.id, clean.name!, slug, clean.description ?? '', clean.team ?? null, position, defaultRepoIds] as never[],
         );
         const created = rowToBoard(rows[0]!);
         let specs: { key: string; name: string; color: string | null; isDone: boolean }[] = [...DEFAULT_COLUMNS];
@@ -714,7 +754,11 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
   async function updateBoard(boardId: Id, patch: BoardInput & { isDefault?: true }, actor: Actor): Promise<TaskBoard> {
     const current = await getBoard(boardId);
     if (!current) throw notFound('Nie znaleziono tablicy');
-    const clean = cleanBoardInput(patch);
+    const clean: Record<string, unknown> = cleanBoardInput(patch);
+    if (patch.defaultRepoIds !== undefined) {
+      const ids = await cleanBoardRepos(current.projectId, patch.defaultRepoIds, current.defaultRepoIds);
+      if (ids.length !== current.defaultRepoIds.length || ids.some((id, i) => id !== current.defaultRepoIds[i])) clean['default_repo_ids'] = ids;
+    }
     const board = await db
       .begin(async (tx) => {
         await tx`SELECT pg_advisory_xact_lock(hashtext(${`task_boards:${current.projectId}`}))`;
@@ -726,7 +770,10 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
         for (const [k, v] of Object.entries(clean)) if (v !== (current as unknown as Record<string, unknown>)[k]) sets[k] = v;
         if (Object.keys(sets).length) {
           const keys = Object.keys(sets);
-          await tx.unsafe(`UPDATE task_boards SET ${keys.map((k, i) => `${k} = $${i + 2}`).join(', ')} WHERE id = $1`, [boardId, ...keys.map((k) => sets[k])] as never[]);
+          await tx.unsafe(`UPDATE task_boards SET ${keys.map((k, i) => `${k} = $${i + 2}${k === 'default_repo_ids' ? '::uuid[]' : ''}`).join(', ')} WHERE id = $1`, [
+            boardId,
+            ...keys.map((k) => sets[k]),
+          ] as never[]);
         }
         const rows = await tx.unsafe<BoardRow[]>(`SELECT ${BOARD_COLS} FROM task_boards WHERE id = $1`, [boardId]);
         return rowToBoard(rows[0]!);
@@ -930,7 +977,8 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
     const agent = await agents.getAgent(input.agentId);
     if (!agent || agent.orgId !== current.orgId) throw badRequest('Nie znaleziono agenta w tej organizacji');
 
-    let task = await updateTask(taskId, { assignee: { kind: 'agent', id: agent.id } }, actor);
+    // PLQ-453 (D36): a repository chosen before the start becomes the task's repository
+    let task = await updateTask(taskId, { assignee: { kind: 'agent', id: agent.id }, ...(input.repoId ? { repoId: input.repoId } : {}) }, actor);
     if (input.run === false) return { task, runId: null };
 
     const columns = await columnsOf(task.projectId, task.boardId);
@@ -950,6 +998,7 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
         context: {
           projectId: task.projectId,
           taskId: task.id,
+          ...(input.repoId ? { repoId: input.repoId } : {}),
           ...(task.context.conversation ? { transcript: task.context.conversation.transcript, channelId: task.context.conversation.channelId } : {}),
         },
       });

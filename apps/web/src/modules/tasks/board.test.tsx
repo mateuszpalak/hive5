@@ -19,6 +19,7 @@ const mk = (n: number, over: Partial<Task> = {}): Task => ({
   id: `t${n}`,
   orgId: 'o',
   boardId: 'b',
+  repoId: null,
   projectId: 'p',
   number: n,
   title: `Zadanie ${n}`,
