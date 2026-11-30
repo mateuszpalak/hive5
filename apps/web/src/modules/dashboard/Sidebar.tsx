@@ -4,7 +4,7 @@ import { PREVIEW_FEATURE_IDS } from '@hive/contracts';
 import { SidebarLink, SidebarNavGroup, useFeature } from '@/shell';
 import { setDashboardTab, useDashboardTab } from './tab';
 
-/** The Pulpit section sidebar (PLQ-445): its views — Przegląd and (preview) Skrzynka. */
+/** The Dashboard section sidebar (PLQ-445): its views: Overview and (preview) Inbox. */
 export function DashboardViewsSection() {
   const onDashboard = useRouterState({ select: (s) => s.location.pathname === '/dashboard' });
   const inboxOn = useFeature(PREVIEW_FEATURE_IDS.inbox);

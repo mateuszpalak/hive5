@@ -7,7 +7,7 @@ import { pickView } from './logic';
 import { useRememberedBoard } from './view';
 
 /**
- * The Zadania section sidebar: the boards of the top bar's project („Wszystkie tablice” with two or
+ * The Tasks section sidebar: the boards of the top bar's project ("All boards" with two or
  * more). D36 / PLQ-460: the project is chosen only in the top bar, so this lists no projects.
  */
 export function BoardsSection() {

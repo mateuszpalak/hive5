@@ -29,7 +29,7 @@ export interface MessageActions {
   onCreateTask: (m: ChatMessage) => void;
   onSaveKnowledge: (m: ChatMessage) => void;
   onCopyLink: (m: ChatMessage) => void;
-  /** v3: „Przypomnij mi później” */
+  /** v3: "Remind me later" */
   onRemind?: (m: ChatMessage) => void;
   onCancelAgent: (m: ChatMessage) => void;
   onRetry?: (m: ChatMessage) => void;

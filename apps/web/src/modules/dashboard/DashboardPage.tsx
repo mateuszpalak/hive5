@@ -57,7 +57,7 @@ export function DashboardPage() {
   const saved = resolveWidgets(dash);
   const q = useDashboard(projectId);
   const widgets = saved;
-  // customisation lives only in the right sidebar („Dostosuj pulpit”, PLQ-443; no header opener since PLQ-461);
+  // customisation lives only in the right sidebar ("Customize the dashboard", PLQ-443; no header opener since PLQ-461);
   // the all-hidden empty state still opens it there (desktop) or as the sheet (phones)
   const panel = useRightPanel();
   const openCustomize = () => panel.setOpen(true);
@@ -79,7 +79,7 @@ export function DashboardPage() {
   const saveDash = (patch: Partial<DashboardSettings>) =>
     void updateSettings({ dashboard: { ...dash, ...patch } }).catch((err: unknown) => toast.error('Nie udało się zapisać', { description: (err as Error).message }));
 
-  // „/” on the dashboard puts the cursor in „Poproś agenta” (outside text fields and dialogs)
+  // "/" on the dashboard puts the cursor in "Ask an agent" (outside text fields and dialogs)
   const askInput = useRef<HTMLTextAreaElement | null>(null);
   const askOn = tab === 'overview' && widgets.some((w) => w.id === 'ask' && w.visible);
   useEffect(() => {

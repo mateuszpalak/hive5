@@ -25,7 +25,7 @@ export function isImage(a: Pick<Attachment, 'mimeType' | 'thumbnailUrl'>): boole
   return !!a.thumbnailUrl || /^image\/(png|jpeg|gif|webp|avif|bmp)$/.test(a.mimeType);
 }
 
-/** "/chat/<channel>?thread=…&message=…" target of „Pokaż w rozmowie”. */
+/** "/chat/<channel>?thread=…&message=…" target of "Show in the conversation". */
 export function messageSearch(item: Pick<FileItem, 'messageId' | 'threadId'>): { message: string; thread?: string } {
   return { message: item.messageId, ...(item.threadId ? { thread: item.threadId } : {}) };
 }

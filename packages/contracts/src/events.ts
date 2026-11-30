@@ -132,13 +132,13 @@ export interface HiveEventMap {
   'agent.limit_pause.changed': { pause: LimitPause };
   /** PLQ-433: a plan was handed over or decided (the conversation + the people of the run) */
   'agent.plan.changed': { plan: RunPlan };
-  /** PLQ-433: a conversation's „Najpierw plan” default changed */
+  /** PLQ-433: a conversation's "Plan first" default changed */
   'agent.plan_first.channel_changed': { orgId: Id; setting: PlanFirstChannelSetting };
   /** F12: an agent ↔ agent chain waits for a person, or it was decided */
   'agent.chain_brake.changed': { brake: ChainBrake };
   /** PLQ-429: a result review got a new version or a decision (same audience as the run) */
   'agent.review.changed': { reviewId: Id; orgId: Id; runIds: Id[]; status: ResultReviewStatus; latestVersion: number };
-  /** F12 (server only): „Kontynuuj (+N)” — the chat starts the runs the chain was stopped at */
+  /** F12 (server only): "Continue (+N)": the chat starts the runs the chain was stopped at */
   'agent.chain.continued': { brakeId: Id; orgId: Id; channelId: Id; triggerMessageId: Id; agentIds: Id[] };
   /** a device runner connected / disconnected / was registered, renamed, shared or revoked */
   'runner.device.changed': { device: Device };

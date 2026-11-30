@@ -22,7 +22,7 @@ export function TasksPage() {
   const inSidebar = useRightSidebarOpen();
   const detail = useTaskDetail(taskId ?? null);
   // D36: the top bar is the only project context (no project select here). A deep link to a task
-  // shows its project and selects it in the top bar; „Wszystkie projekty” asks to pick one.
+  // shows its project and selects it in the top bar; "All projects" asks to pick one.
   const linkedProjectId = taskId ? detail.data?.task.projectId : undefined;
   const projectId: Id | null = linkedProjectId ?? project?.id ?? null;
   useEffect(() => {
@@ -78,7 +78,7 @@ export function TasksPage() {
     return c;
   }, [allTasks]);
 
-  // new task: on the shown board; in „Wszystkie tablice” on the default board
+  // new task: on the shown board; in "All boards" on the default board
   const createBoardId = shownBoard?.id ?? boards?.find((b) => b.isDefault)?.id ?? null;
   const createColumns = (createBoardId && boardColumns?.[createBoardId]) || board.data?.columns || [];
 

@@ -108,7 +108,7 @@ export default defineProviderPlugin((host) => ({
           yield { type: 'done', result: JSON.stringify(results), status: 'succeeded' };
           return;
         }
-        if (prompt.startsWith('plan') || prompt.includes('poprawienie planu') || prompt.includes('został zatwierdzony')) {
+        if (prompt.startsWith('plan') || prompt.includes('revision of the plan') || prompt.includes('has been approved by a person')) {
           // PLQ-433: a plan-first turn tries side effects (Bash through the approval path, a
           // non-read-only Hive5 tool), then hands the plan over: "plan" through the provider's
           // submitPlan (Claude ExitPlanMode), "plan-tool" through the Hive5 tool submit_plan,
@@ -123,12 +123,12 @@ export default defineProviderPlugin((host) => ({
             tried.push('post:' + (out.isError ? 'refused' : 'ok'));
           }
           state().tried = [...(state().tried ?? []), tried.join(',')];
-          if (prompt.includes('został zatwierdzony')) {
+          if (prompt.includes('has been approved by a person')) {
             yield { type: 'message', text: 'Wykonano plan: ' + tried.join(',') };
             yield { type: 'done', result: 'Wykonano plan: ' + tried.join(','), status: 'succeeded' };
             return;
           }
-          const version = prompt.includes('poprawienie planu') ? 2 : 1;
+          const version = prompt.includes('revision of the plan') ? 2 : 1;
           const plan = '# Plan v' + version + '\\n\\n1. Read the code\\n2. Fix the validation';
           const via = (state().planVia ?? (prompt.startsWith('plan-tool') ? 'tool' : prompt.startsWith('plan-exit') ? 'exit' : 'callback'));
           if (via === 'tool') {

@@ -27,7 +27,7 @@ describe('dashboard widgets', () => {
     });
     expect(w.map((x) => x.id)).toEqual(['ask', 'activity', 'reminders', 'usage', 'decisions', 'counters', 'recap', 'agents', 'limits']);
     expect(w.find((x) => x.id === 'activity')!.visible).toBe(false);
-    // a layout saved before „Poproś agenta” / „Od ostatniej wizyty”: the first goes on top, the second after the counters
+    // a layout saved before "Ask an agent" / "Since your last visit": the first goes on top, the second after the counters
     const before = ['decisions', 'counters', 'agents', 'limits', 'activity', 'reminders', 'usage'].map((id) => ({ id: id as never, visible: true }));
     expect(resolveWidgets({ widgets: before }).map((x) => x.id)).toEqual(['ask', 'decisions', 'counters', 'recap', 'agents', 'limits', 'activity', 'reminders', 'usage']);
     expect(resolveWidgets(undefined).map((x) => x.id)).toEqual(['ask', 'decisions', 'counters', 'recap', 'agents', 'limits', 'activity', 'reminders', 'usage']);

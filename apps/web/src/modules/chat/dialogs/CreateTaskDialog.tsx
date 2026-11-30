@@ -28,7 +28,7 @@ export function defaultTitle(body: string): string {
   return line.length > 80 ? `${line.slice(0, 79)}…` : line;
 }
 
-/** „Utwórz zadanie z rozmowy” — the task gets the message/thread transcript as context. */
+/** "Create a task from the conversation": the task gets the message/thread transcript as context. */
 export function CreateTaskDialog({ message, channel, onClose }: { message: ChatMessage | null; channel: ChannelSummary | undefined; onClose: () => void }) {
   const { org, projects, project, settings } = useSession();
   const boardsSupported = useServerCapability('task-boards') === true;

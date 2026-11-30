@@ -46,7 +46,7 @@ export function RunnerSelect({
 }: {
   value: string | null | undefined;
   onChange: (value: string | null) => void;
-  /** offer an empty option (e.g. „Domyślny runner agenta”) */
+  /** offer an empty option (e.g. "The agent's default runner") */
   defaultLabel?: string;
   id?: string;
   className?: string;

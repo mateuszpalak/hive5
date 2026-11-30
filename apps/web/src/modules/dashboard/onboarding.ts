@@ -1,7 +1,7 @@
 import type { Id, OnboardingState, Project, UserSettings } from '@hive/contracts';
 
 /**
- * U7 — „Pierwsze kroki”: a slim bar on Pulpit with the plush bee walking a new person through the five
+ * U7: "First steps": a slim bar on the Dashboard with the plush bee walking a new person through the five
  * things that make Hive5 useful. Every step ticks itself from real state; nothing is ticked by hand.
  */
 export const ONBOARDING_STEPS = ['claude', 'agent', 'dm', 'team', 'repo'] as const;

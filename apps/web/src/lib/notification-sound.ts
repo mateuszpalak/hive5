@@ -5,7 +5,7 @@ import { playSound, type SoundEvent } from './sounds';
 /**
  * PLQ-411 / W6 — when an event sound plays: important events only (a mention of me, a message in my
  * DM, a decision waiting for me, the outcome of work I started), never for the thing I'm looking at,
- * at most once per MIN_GAP_MS across all tabs of this browser. The „sent” tick answers my own action
+ * at most once per MIN_GAP_MS across all tabs of this browser. The "sent" tick answers my own action
  * in this window, so it has its own short gap and never holds the others back.
  */
 
@@ -13,7 +13,7 @@ export const MIN_GAP_MS = 3_000;
 export const SENT_GAP_MS = 800;
 const LAST_KEY = 'hive.notificationSound.lastAt';
 
-/** a per-event switch in Ustawienia → Powiadomienia → Dźwięki */
+/** a per-event switch in Settings → Notifications → Sounds */
 export type SoundToggle = Exclude<keyof NotificationSoundSettings, 'enabled' | 'volume'>;
 /** PR #21 categories (the three notification kinds that buzz) */
 export type SoundCategory = 'mentions' | 'dms' | 'decisions';
@@ -49,7 +49,7 @@ export function soundPrefs(settings: UserSettings): SoundPrefs {
   };
 }
 
-/** mention → wzmianki, dm → wiadomości prywatne, approval (gates, tool approvals, handoffs, reviews) → decyzje */
+/** mention → mentions, dm → direct messages, approval (gates, tool approvals, handoffs, reviews) → decisions */
 export function soundCategory(kind: HiveNotification['kind']): SoundCategory | null {
   if (kind === 'mention') return 'mentions';
   if (kind === 'dm') return 'dms';

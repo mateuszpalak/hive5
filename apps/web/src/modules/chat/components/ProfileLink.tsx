@@ -5,7 +5,7 @@ import { isPlainClick, profileHref, showChatProfile, useChatProfile } from '../p
 
 export interface ChatProfileLinkProps {
   target: ProfileTarget;
-  /** whose profile it is — read out as „Profil: <name>” */
+  /** whose profile it is: read out as "Profile: <name>" */
   name: string;
   children: ReactNode;
   className?: string;

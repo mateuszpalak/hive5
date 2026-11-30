@@ -31,7 +31,7 @@ export function CreateTaskDialog({
   /** columns of `initialBoardId` (or of the only board) */
   columns: TaskColumn[];
   initialStatus?: string | undefined;
-  /** D36: the project's boards; the „Tablica” field shows when there is more than one */
+  /** D36: the project's boards; the "Board" field shows when there is more than one */
   boards?: TaskBoard[];
   boardColumns?: Record<Id, TaskColumn[]> | undefined;
   initialBoardId?: Id | null | undefined;

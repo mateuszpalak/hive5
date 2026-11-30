@@ -89,7 +89,7 @@ export function chipKey(c: SearchChip): string {
   }
 }
 
-/** „Autor” + „Ala Smoke”, „Zawiera” + „link” … */
+/** "Author" + "Ala Smoke", "Contains" + "link" … */
 export function chipText(c: SearchChip): { prefix: string; value: string } {
   const prefix = CHIP_PREFIX[c.op];
   switch (c.op) {
@@ -254,7 +254,7 @@ export function resolveToken(token: Pick<ChatSearchToken, 'op' | 'value'>, ctx: 
 
 /**
  * Moves every operator of `text` that resolves into chips; what does not resolve stays as typed
- * (shown as „nierozpoznany filtr”). `keepActive` leaves the piece under the caret alone while typing.
+ * (shown as "unrecognized filter"). `keepActive` leaves the piece under the caret alone while typing.
  */
 export function absorbOperators(
   text: string,

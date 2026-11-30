@@ -303,7 +303,7 @@ export const agentRunDetailsSchema = conforms<AgentRunDetails>()(
     startedAt: isoDateSchema,
     finishedAt: nullableDate,
     provenance: droppable(unvalidatedObject<RunProvenance>().nullable()),
-    /** a payer with an unknown rule is dropped: the UI hides „na limicie” rather than mislabel it (D9) */
+    /** a payer with an unknown rule is dropped: the UI hides "on the limit of" rather than mislabel it (D9) */
     payer: droppable(payerSchema),
     provider: z.string().max(200),
     model: z.string().max(200).nullable(),

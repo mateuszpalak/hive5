@@ -158,7 +158,7 @@ describe('repository map in the system prompt', () => {
     const p = buildSystemPrompt(base({ repos: [gw, pay], workspace: { cwd: '/w', kind: 'worktree', branch: 'hive/task-1', repoId: pay.id } }));
     expect(p).toContain('Project: **Platform**\n');
     expect(p).toContain('`gateway` (service) Gateway, GitHub acme/gateway: API for customers');
-    expect(p).toContain('`payments` (service) Payments, gałąź develop **(you work here)**');
+    expect(p).toContain('`payments` (service) Payments, branch develop **(you work here)**');
     expect(p).toContain('git worktree of the **Payments** (`payments`) repository');
     expect(p).toContain('One task = one repository');
   });

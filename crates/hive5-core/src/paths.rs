@@ -142,7 +142,7 @@ pub const MAX_SOCKET_PATH: usize = if cfg!(target_os = "linux") { 107 } else { 1
 pub fn check_socket_path(path: &Path) -> Result<(), String> {
     let len = path.as_os_str().len();
     if len > MAX_SOCKET_PATH {
-        return Err(format!("Ścieżka gniazda jest za długa ({len} > {MAX_SOCKET_PATH} bajtów): {} — użyj --socket z krótszą ścieżką", path.display()));
+        return Err(format!("The socket path is too long ({len} > {MAX_SOCKET_PATH} bytes): {}; use --socket with a shorter path", path.display()));
     }
     Ok(())
 }

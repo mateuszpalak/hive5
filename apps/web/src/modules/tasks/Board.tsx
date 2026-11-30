@@ -33,7 +33,7 @@ export interface BoardProps {
   onOpen: (task: Task) => void;
   onMove: (input: { taskId: Id; status: string; index: number }) => void;
   onAdd: (status: string) => void;
-  /** „Wszystkie tablice”: the columns of the task's own board (card menu) and its board's name */
+  /** "All boards": the columns of the task's own board (card menu) and its board's name */
   columnsFor?: ((task: Task) => TaskColumn[]) | undefined;
   boardNameFor?: ((task: Task) => string | undefined) | undefined;
 }

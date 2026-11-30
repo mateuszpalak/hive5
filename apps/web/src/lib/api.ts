@@ -60,7 +60,7 @@ function contractErrorMessage(endpoint: string, serverRevision: number | null, s
 
 function contractError(status: number, method: string, path: string, issues: ContractIssue[]): ContractError {
   const err = new ContractError({ status, endpoint: `${method} ${path.split('?')[0]}`, issues, serverRevision: serverContract.get()?.revision ?? null, serverVersion: serverContract.version() });
-  console.warn(`[hive5] ${err.endpoint}: odpowiedź niezgodna z kontraktem`, err.issues);
+  console.warn(`[hive5] ${err.endpoint}: response does not match the contract`, err.issues);
   reportContractMismatch({ endpoint: err.endpoint, message: err.message });
   return err;
 }

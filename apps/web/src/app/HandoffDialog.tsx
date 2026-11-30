@@ -41,7 +41,7 @@ export function availableLabel(m: Pick<TeamMemberLimits, 'available' | 'fiveHour
 }
 
 /**
- * „Zleć wykonanie…” (PLAN §5a): pick a teammate with free Claude limits (sorted, best candidate
+ * "Hand off…" (PLAN §5a): pick a teammate with free Claude limits (sorted, best candidate
  * suggested) and send them a request; after they accept, the work runs on their account.
  */
 export function HandoffDialog({
@@ -54,7 +54,7 @@ export function HandoffDialog({
   onClose,
 }: {
   target: HandoffTarget;
-  /** preselect the executor (Limity zespołu → „Zleć…” at a person) */
+  /** preselect the executor (Team limits → "Hand off…" at a person) */
   executorId?: Id;
   /** agent of the work (run sources carry their own) */
   agentId?: Id | null;
@@ -236,7 +236,7 @@ function LimitBar({ value }: { value: number | null }) {
   );
 }
 
-/** „Zleć wykonanie…” button (task, run, workflow step, chat). */
+/** "Hand off…" button (task, run, workflow step, chat). */
 export function HandoffButton({
   target,
   agentId,

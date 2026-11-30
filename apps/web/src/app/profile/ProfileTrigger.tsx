@@ -4,7 +4,7 @@ import { openProfileCard, useProfileCard, type ProfileTarget } from './store';
 
 export interface ProfileTriggerProps {
   target: ProfileTarget;
-  /** whose profile it is — read out as „Profil: <name>” */
+  /** whose profile it is: read out as "Profile: <name>" */
   name: string;
   children: ReactNode;
   className?: string;

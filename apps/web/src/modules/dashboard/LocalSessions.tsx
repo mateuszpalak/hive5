@@ -18,7 +18,7 @@ const STATUS_TONE: Record<LocalSession['status'], BadgeTone> = { working: 'info'
 
 export const localSessionsKey = (orgId: string) => ['runners', 'local-sessions', orgId] as const;
 
-/** herdr sessions of the user's own devices (only devices with „Pokaż sesje z herdr" on) */
+/** herdr sessions of the user's own devices (only devices with "Show sessions from herdr" on) */
 export function useLocalSessions() {
   const { org } = useSession();
   const qc = useQueryClient();
@@ -47,7 +47,7 @@ export function deviceHint(d: DeviceLocalSessions): string | null {
 }
 
 /**
- * „W herdr": agents started in herdr on the user's computers. Each one opens its live view
+ * "In herdr": agents started in herdr on the user's computers. Each one opens its live view
  * (PLQ-470, the runners module's `/herdr/<device>/<session>`): watch, or take control and answer
  * the agent in its own TUI. Devices or servers without the live relay keep the read-only preview.
  * Hidden entirely until a device has the import switched on.

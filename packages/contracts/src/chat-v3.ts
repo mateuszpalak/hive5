@@ -56,9 +56,9 @@ export type ExtendChannelBody = z.infer<typeof extendChannelBodySchema>;
 // ---------------------------------------------------------------------------------------------
 
 export const CHANNEL_NOTIFICATION_LEVEL_LABELS: Record<ChannelNotificationLevel, string> = {
-  all: 'Wszystkie wiadomości',
-  mentions: 'Tylko wzmianki',
-  none: 'Wyciszony',
+  all: 'All messages',
+  mentions: 'Mentions only',
+  none: 'Muted',
 };
 
 /** DMs notify about everything by default, channels only about mentions. */
@@ -90,7 +90,7 @@ export const threadSubscriptionBodySchema = z.object({ state: z.enum(['following
 
 /** Extra options of a message post (chat send body). */
 export const threadReplyOptionsSchema = z.object({
-  /** thread reply that also appears in the channel („Wyślij też na kanał”) */
+  /** thread reply that also appears in the channel ("Also send to the channel") */
   alsoSendToChannel: z.boolean().default(false),
 });
 export type ThreadReplyOptions = z.input<typeof threadReplyOptionsSchema>;
@@ -110,8 +110,8 @@ export interface NotifyInput {
 }
 
 /**
- * PLAN §15.1 p.6 — should a message notify this recipient? Quiet by default: mentions, DMs,
- * replies in followed threads and channels set to „all”. `none` mutes everything.
+ * PLAN §15.1 p.6: should a message notify this recipient? Quiet by default: mentions, DMs,
+ * replies in followed threads and channels set to "all". `none` mutes everything.
  */
 export function shouldNotify(input: NotifyInput): boolean {
   if (input.isAuthor) return false;
@@ -148,9 +148,9 @@ export type OwnerChatCommand = 'stop' | 'reset' | 'off';
 export const OWNER_CHAT_COMMANDS = ['stop', 'reset', 'off'] as const satisfies readonly OwnerChatCommand[];
 
 export const OWNER_CHAT_COMMAND_LABELS: Record<OwnerChatCommand, string> = {
-  stop: 'Przerwij bieżący przebieg',
-  reset: 'Zacznij nową sesję',
-  off: 'Wyłącz agenta',
+  stop: 'Stop the current run',
+  reset: 'Start a new session',
+  off: 'Turn the agent off',
 };
 
 /**

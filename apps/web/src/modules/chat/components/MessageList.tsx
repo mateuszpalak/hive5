@@ -16,7 +16,7 @@ export interface MessageListProps {
   actions: MessageActions;
   canWrite: boolean;
   canModerate: boolean;
-  /** "Nowe" divider position */
+  /** "New" divider position */
   lastReadAt?: string | null;
   hasMore?: boolean;
   loadingMore?: boolean;
@@ -56,7 +56,7 @@ export function MessageList(props: MessageListProps) {
   const followReply = useRef<Id | null>(null);
   // a smooth jump to the bottom is under way (its scroll events must not bring the button back)
   const jumping = useRef(0);
-  // the "Nowe" divider is fixed when the conversation opens (messages arriving later are not "new")
+  // the "New" divider is fixed when the conversation opens (messages arriving later are not "new")
   const anchor = useRef<{ key: string; id: string | null } | null>(null);
   if (anchor.current?.key !== resetKey) anchor.current = { key: resetKey, id: firstUnreadId(messages, user.id, lastReadAt) };
   const unreadFromId = anchor.current.id;

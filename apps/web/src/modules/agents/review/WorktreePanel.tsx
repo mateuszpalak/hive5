@@ -10,7 +10,7 @@ import { AgentComposer, ChatComposerBridge, CommentableDiff, DiffFileList } from
 import type { DiffMode } from './ResultDiffView';
 
 /**
- * PLQ-431 — „Zmiany w plikach” on the run page: the live, uncommitted changes of the run's
+ * PLQ-431: "File changes" on the run page: the live, uncommitted changes of the run's
  * worktree (against the base of its review, or the start of the turn), refreshed while the agent
  * works, with the same line comments as the review. The composer steers the run in progress
  * (when it takes steers) or sends the next turn; a chat turn's comments go to the chat composer.

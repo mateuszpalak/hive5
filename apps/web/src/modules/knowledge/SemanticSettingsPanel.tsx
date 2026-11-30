@@ -10,7 +10,7 @@ import type { EmbedderPhase } from './types';
 
 const PHASE_TONE: Record<EmbedderPhase, BadgeTone> = { disabled: 'neutral', idle: 'neutral', loading: 'info', ready: 'success', error: 'danger' };
 
-/** Ustawienia → Wiedza: semantic search (local embeddings) — status for everyone, switches for admins. */
+/** Settings → Knowledge: semantic search (local embeddings): status for everyone, switches for admins. */
 export function SemanticSettingsPanel() {
   const semantic = useSemantic();
   const code = useCodeIndex();

@@ -61,7 +61,7 @@ export function useSidebarCollapsed(): [boolean, () => void] {
 /**
  * Is the section sidebar showing on desktop (every section has one; false while collapsed with ⌘\)?
  * Pages use it to avoid doubling what the sidebar shows: in-page tabs / filters that moved into the
- * sidebar render with `md:hidden` while it is open (Wiedza's tree, Workflow's tabs, Ustawienia …).
+ * sidebar render with `md:hidden` while it is open (Knowledge's tree, Workflow's tabs, Settings …).
  * Phones never show it docked — pair it with `md:` classes.
  */
 export const SectionSidebarContext = createContext(false);

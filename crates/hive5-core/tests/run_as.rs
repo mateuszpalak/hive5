@@ -43,7 +43,7 @@ async fn run_as_session_reaches_its_files_and_approvals() {
     let mut c = d.client().await;
     subscribe(&mut c, json!({})).await;
     let cfg_dir = users.join("u1/claude");
-    let long_prompt = "Instrukcja systemowa. ".repeat(4000);
+    let long_prompt = "System instruction. ".repeat(4000);
     let r = c
         .call(
             "session.start",
@@ -86,7 +86,7 @@ async fn run_as_session_reaches_its_files_and_approvals() {
     std::fs::write(&cred, "{}").unwrap();
     std::fs::set_permissions(&cred, std::fs::Permissions::from_mode(0o600)).unwrap();
     nix::unistd::chown(&cred, Some(nix::unistd::Uid::from_raw(uid)), None).unwrap();
-    c.call("session.send", json!({"sessionId": sid, "text": "druga"})).await.unwrap();
+    c.call("session.send", json!({"sessionId": sid, "text": "second"})).await.unwrap();
     wait_event(&mut c, T, |e| is(e, "agent.turn.finished", &sid)).await;
     assert_eq!(std::fs::metadata(&cred).unwrap().mode() & 0o777, 0o660);
 }
@@ -132,7 +132,7 @@ async fn tampered_session_state_is_not_trusted_after_restart() {
         .call(
             "session.start",
             json!({"kind": "agent", "cwd": d.workspace, "isolation": {"runAsKey": "user:u1"},
-                   "agent": {"prompt": "Cześć", "permissionMode": "full", "claudeConfigDir": users.join("u1/claude")}}),
+                   "agent": {"prompt": "Hi", "permissionMode": "full", "claudeConfigDir": users.join("u1/claude")}}),
         )
         .await
         .unwrap();
@@ -151,7 +151,7 @@ async fn tampered_session_state_is_not_trusted_after_restart() {
     let mut c = d.client().await;
     subscribe(&mut c, json!({})).await;
     // the plan is recomputed from the run-as key: the next turn still runs as the uid
-    c.call("session.send", json!({"sessionId": sid, "text": "druga"})).await.unwrap();
+    c.call("session.send", json!({"sessionId": sid, "text": "second"})).await.unwrap();
     let fin = wait_event(&mut c, T, |e| is(e, "agent.turn.finished", &sid)).await;
     assert_eq!(fin["data"]["status"], "succeeded", "{}", d.log());
     let inv = d.fake_invocations();

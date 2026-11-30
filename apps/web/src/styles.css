@@ -80,11 +80,11 @@
   --color-danger-soft: #fbe4e1;
   --color-success: #15803d;
   --color-success-soft: #e0f2e4;
-  /* warning ink: ≥4.5:1 on surface, surface-2/3 and accent-soft (the „Wymaga uwagi” chip) */
+  /* warning ink: ≥4.5:1 on surface, surface-2/3 and accent-soft (the "Needs attention" chip) */
   --color-warning: #a24f06;
   --color-info: #1d5fd1;
   --color-info-soft: #e3ecfb;
-  /* in-text links: one warm ink for every link (Markdown, toasts, inline „Pokaż”), AA on all surfaces */
+  /* in-text links: one warm ink for every link (Markdown, toasts, inline "Show"), AA on all surfaces */
   --color-link: #8f4507;
   --color-link-hover: #6f3504;
   --color-overlay: rgb(28 22 10 / 0.42);
@@ -101,7 +101,7 @@
   --color-status-done: #16a34a;
   --color-status-idle: #a8a196;
   /*
-   * W3 — „waiting for a human” is the only state that may carry amber outside the brand accent
+   * W3: "waiting for a human" is the only state that may carry amber outside the brand accent
    * (decisions, approvals, an agent blocked on me). Fill for the chip, an ink that stays ≥4.5:1 on
    * it and on every neutral surface. Everything else is a neutral surface + a chip with an icon.
    */
@@ -220,7 +220,7 @@
 }
 
 /*
- * Page atmosphere behind routed pages („the hive comes alive”): large, soft felt-like honeycomb cells
+ * Page atmosphere behind routed pages ("the hive comes alive"): large, soft felt-like honeycomb cells
  * (a faint warm fill per cell + a soft seam), strongest at the edges and in empty space, veiled to
  * almost nothing in the reading area so text contrast never depends on it. Plus two warm glows.
  */
@@ -702,7 +702,7 @@
 }
 
 /*
- * W5 — chat wallpapers (Ustawienia → Wygląd, rules in modules/chat/appearance/appearance.css).
+ * W5: chat wallpapers (Settings → Appearance, rules in modules/chat/appearance/appearance.css).
  * Faint enough that every text token the chat uses (fg, muted, subtle, link, info, danger) stays
  * ≥4.5:1 on their darkest pixel in both themes: the comb is the page comb under a surface veil, the
  * meadow is the splash scene (sky → sunrise haze → grass) reduced to a whisper.

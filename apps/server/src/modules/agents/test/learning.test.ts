@@ -27,8 +27,8 @@ const A = '11111111-1111-4111-8111-111111111111';
 describe('learning (pure)', () => {
   it('builds a lesson only when there is something to learn', () => {
     expect(lessonFromFeedback({ reasons: [], comment: '  ' })).toBeNull();
-    expect(lessonFromFeedback({ reasons: ['too_long', 'tone'], comment: '' })).toBe('Lekcja z oceny odpowiedzi: odpowiedź była za długa — pisz krócej; ton odpowiedzi nie pasował.');
-    expect(lessonFromFeedback({ reasons: [], comment: 'Give\nlinks to the PR' })).toBe('Lekcja z oceny odpowiedzi. Co poprawić: Give links to the PR');
+    expect(lessonFromFeedback({ reasons: ['too_long', 'tone'], comment: '' })).toBe('Lesson from a reply rating: the reply was too long: write shorter; the tone of the reply did not fit.');
+    expect(lessonFromFeedback({ reasons: [], comment: 'Give\nlinks to the PR' })).toBe('Lesson from a reply rating. What to improve: Give links to the PR');
   });
 
   it('a suggestion of someone else stays out of runs until the owner shares it', () => {
@@ -79,8 +79,8 @@ describe('learning (pure)', () => {
       workspace: { cwd: '/tmp/x', kind: 'scratch' as const },
     };
     expect(buildSystemPrompt(base)).not.toContain('This person chose the reply style');
-    expect(buildSystemPrompt({ ...base, replyStyle: 'simple' })).toContain('Odpowiadaj prosto, bez żargonu');
-    expect(buildSystemPrompt({ ...base, replyStyle: 'technical' })).toContain('Odpowiadaj technicznie, ze szczegółami');
+    expect(buildSystemPrompt({ ...base, replyStyle: 'simple' })).toContain('Reply simply, without jargon');
+    expect(buildSystemPrompt({ ...base, replyStyle: 'technical' })).toContain('Reply technically, with details');
   });
 });
 
@@ -268,8 +268,8 @@ describe('reply style per person (F10)', () => {
     const [b, c, a] = fakeState()
       .sessions.slice(-3)
       .map((s) => s.systemPrompt ?? '');
-    expect(b).toContain('Odpowiadaj prosto, bez żargonu');
-    expect(c).toContain('Odpowiadaj technicznie, ze szczegółami');
+    expect(b).toContain('Reply simply, without jargon');
+    expect(c).toContain('Reply technically, with details');
     expect(a).not.toContain('This person chose the reply style');
   });
 });

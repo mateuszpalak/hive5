@@ -33,13 +33,13 @@ async fn codex_turn_streams_text_usage_and_limits() {
     let sid = start_agent(
         &mut c,
         &d,
-        json!({"provider": "codex", "prompt": "Cześć", "permissionMode": "ask_first", "model": "sonnet", "systemPrompt": "Jesteś agentem Hive5."}),
+        json!({"provider": "codex", "prompt": "Hi", "permissionMode": "ask_first", "model": "sonnet", "systemPrompt": "You are a Hive5 agent."}),
     )
     .await;
     let events = collect_until(&mut c, T, finished(&sid)).await;
     let evs = agent_events(&events, &sid);
     assert!(evs.iter().any(|e| e["type"] == "text_delta"));
-    assert!(evs.iter().any(|e| e["type"] == "message" && e["text"] == "Codex: Cześć"));
+    assert!(evs.iter().any(|e| e["type"] == "message" && e["text"] == "Codex: Hi"));
     assert!(evs.iter().any(|e| e["type"] == "usage" && e["usage"]["inputTokens"] == 1200.0));
     let rl = evs.iter().find(|e| e["type"] == "rate_limit").expect("rate limit");
     assert_eq!(rl["limits"]["provider"], "codex");
@@ -47,7 +47,7 @@ async fn codex_turn_streams_text_usage_and_limits() {
     assert!(rl["limits"]["windows"][1]["usedPercent"].is_null(), "unknown stays unknown");
     let fin = events.last().unwrap();
     assert_eq!(fin["data"]["status"], "succeeded");
-    assert_eq!(fin["data"]["result"], "Codex: Cześć");
+    assert_eq!(fin["data"]["result"], "Codex: Hi");
     assert_eq!(fin["data"]["claudeSessionId"], "thr_fake", "the Codex thread is the provider session id");
     let got = c.call("session.get", json!({"sessionId": sid})).await.unwrap();
     assert_eq!(got["session"]["agent"]["provider"], "codex");
@@ -63,15 +63,15 @@ async fn codex_turn_streams_text_usage_and_limits() {
     let start = recv.iter().find(|m| m["method"] == "thread/start").unwrap();
     assert_eq!(start["params"]["approvalPolicy"], "untrusted");
     assert_eq!(start["params"]["sandbox"], "workspace-write");
-    assert_eq!(start["params"]["developerInstructions"], "Jesteś agentem Hive5.");
+    assert_eq!(start["params"]["developerInstructions"], "You are a Hive5 agent.");
     assert!(start["params"].get("model").is_none(), "a Claude model id is not passed to Codex");
     let turn = recv.iter().find(|m| m["method"] == "turn/start").unwrap();
     assert_eq!(turn["params"]["sandboxPolicy"]["networkAccess"], false);
 
     // the next turn reuses the process and the thread
-    c.call("session.send", json!({"sessionId": sid, "text": "druga"})).await.unwrap();
+    c.call("session.send", json!({"sessionId": sid, "text": "second"})).await.unwrap();
     let fin = wait_event(&mut c, T, finished(&sid)).await;
-    assert_eq!(fin["data"]["result"], "Codex: druga");
+    assert_eq!(fin["data"]["result"], "Codex: second");
     assert_eq!(d.fake_invocations().iter().filter(|e| e.get("argv").is_some()).count(), 1);
 }
 
@@ -87,9 +87,9 @@ async fn codex_command_waits_for_a_human_approval() {
     assert_eq!(approval["title"], "Uruchomienie polecenia: rm -rf build");
     let s = c.call("session.get", json!({"sessionId": sid})).await.unwrap();
     assert_eq!(s["session"]["status"], "blocked");
-    c.call("session.approve", json!({"sessionId": sid, "requestId": approval["requestId"], "decision": "deny", "message": "nie"})).await.unwrap();
+    c.call("session.approve", json!({"sessionId": sid, "requestId": approval["requestId"], "decision": "deny", "message": "no"})).await.unwrap();
     let fin = wait_event(&mut c, T, finished(&sid)).await;
-    assert_eq!(fin["data"]["result"], "Nie dostałem zgody.");
+    assert_eq!(fin["data"]["result"], "I did not get approval.");
     let answer = d
         .fake_invocations()
         .into_iter()
@@ -103,7 +103,7 @@ async fn codex_command_waits_for_a_human_approval() {
     let req = wait_event(&mut c, T, |e| is(e, "approval.requested", &sid)).await;
     c.call("session.approve", json!({"sessionId": sid, "requestId": req["data"]["approval"]["requestId"], "decision": "allow"})).await.unwrap();
     let fin = wait_event(&mut c, T, finished(&sid)).await;
-    assert_eq!(fin["data"]["result"], "Zrobione.");
+    assert_eq!(fin["data"]["result"], "Done.");
 }
 
 #[tokio::test]
@@ -114,7 +114,7 @@ async fn codex_read_only_denies_without_asking() {
     let sid = start_agent(&mut c, &d, json!({"provider": "codex", "prompt": "approve x", "permissionMode": "read_only"})).await;
     let events = collect_until(&mut c, T, finished(&sid)).await;
     assert!(!events.iter().any(|e| e["type"] == "approval.requested"));
-    assert_eq!(events.last().unwrap()["data"]["result"], "Nie dostałem zgody.");
+    assert_eq!(events.last().unwrap()["data"]["result"], "I did not get approval.");
 }
 
 #[tokio::test]
@@ -131,18 +131,18 @@ async fn codex_interrupt_failure_and_crash() {
     c.call("session.send", json!({"sessionId": sid, "text": "fail now"})).await.unwrap();
     let fin = wait_event(&mut c, T, finished(&sid)).await;
     assert_eq!(fin["data"]["status"], "failed");
-    assert!(fin["data"]["error"].as_str().unwrap().starts_with("Limit planu Codex"));
+    assert!(fin["data"]["error"].as_str().unwrap().starts_with("The Codex plan limit"));
 
     c.call("session.send", json!({"sessionId": sid, "text": "crash now"})).await.unwrap();
     let fin = wait_event(&mut c, T, finished(&sid)).await;
     assert_eq!(fin["data"]["status"], "failed");
     let err = fin["data"]["error"].as_str().unwrap();
-    assert!(err.contains("Proces Codex zakończył się nieoczekiwanie (kod 3)") && err.contains("fake codex crashed"), "{err}");
+    assert!(err.contains("The Codex process exited unexpectedly (code 3)") && err.contains("fake codex crashed"), "{err}");
 
     // the next message respawns app-server and resumes the thread
-    c.call("session.send", json!({"sessionId": sid, "text": "po awarii"})).await.unwrap();
+    c.call("session.send", json!({"sessionId": sid, "text": "after the crash"})).await.unwrap();
     let fin = wait_event(&mut c, T, finished(&sid)).await;
-    assert_eq!(fin["data"]["result"], "Codex: po awarii");
+    assert_eq!(fin["data"]["result"], "Codex: after the crash");
     let recv: Vec<Value> = d.fake_invocations().into_iter().filter_map(|e| e.get("recv").cloned()).collect();
     assert!(recv.iter().any(|m| m["method"] == "thread/resume" && m["params"]["threadId"] == "thr_fake"));
 }

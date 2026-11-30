@@ -4,7 +4,7 @@ import { Select, Switch } from '@/ui';
 import { afterDaysLabel, daysLabel, TTL_CHOICES } from '../ttl';
 
 /**
- * „Kanał tymczasowy” (PLAN §15.1 p.5): on/off + inactivity TTL in days. `value` null = permanent.
+ * "Temporary channel" (PLAN §15.1 p.5): on/off + inactivity TTL in days. `value` null = permanent.
  */
 export function TtlField({ value, onChange, disabled }: { value: number | null; onChange: (v: number | null) => void; disabled?: boolean }) {
   const id = useId();

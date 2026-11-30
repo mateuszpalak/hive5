@@ -8,11 +8,11 @@ import { Badge, Button, Card, CardHeader, cn, Dialog, Disclosure, HoldButton, Pa
 import { relativeTime } from './format';
 
 /**
- * PLQ-430 autonomy levels in the UI: the effective level with where it comes from („Auto · z
+ * PLQ-430 autonomy levels in the UI: the effective level with where it comes from ("Auto · from
  * projektu Hive5”), the picker (agent page, project settings, channel header, run page, the org
- * default in Settings), the level of a single run when starting it, and the „Co Hive5 zdecydował za
+ * default in Settings), the level of a single run when starting it, and the "What Hive5 decided for
  * Ciebie” log. Full needs press-and-hold and shows a warning chip while active (DESIGN.md: amber is
- * only for „waiting for a person”, so this is `tone="warning"`).
+ * only for "waiting for a person", so this is `tone="warning"`).
  */
 
 export interface AutonomyPlaceQuery {
@@ -64,7 +64,7 @@ const browserTimeZone = (): string | undefined => {
 
 // ---- chip --------------------------------------------------------------------------------------
 
-/** „Auto · z projektu Hive5” — Full is a warning chip (an agent acts without asking). */
+/** "Auto · from project Hive5": Full is a warning chip (an agent acts without asking). */
 export function AutonomyChip({ view, className }: { view: Pick<AutonomyView, 'effective' | 'label'>; className?: string }) {
   const full = view.effective.level === 'full';
   return (
@@ -95,7 +95,7 @@ function heldValue(view: AutonomyView, forEveryone: boolean, userId: Id): Autono
 
 /**
  * The level picker of one place: the effective level, then Ask / Auto / Full (Full only after
- * press-and-hold) and „Dziedzicz” to remove the value. Admins may also set the value for everyone.
+ * press-and-hold) and "Inherit" to remove the value. Admins may also set the value for everyone.
  */
 export function AutonomyPicker({ place, className }: { place: AutonomyPlaceQuery; className?: string }) {
   const { user } = useSession();
@@ -209,7 +209,7 @@ export function AutonomyPicker({ place, className }: { place: AutonomyPlaceQuery
   );
 }
 
-/** A card with the picker (agent page, project settings, Settings › Autonomia agentów). */
+/** A card with the picker (agent page, project settings, Settings › Agent autonomy). */
 export function AutonomyCard({ place, title = 'Poziom autonomii', description }: { place: AutonomyPlaceQuery; title?: string; description?: string }) {
   if (!useAutonomySupported()) return null;
   return (
@@ -244,7 +244,7 @@ export function AutonomyButton({ place, title }: { place: AutonomyPlaceQuery; ti
   );
 }
 
-/** Settings › Autonomia agentów: the org default (admins; Ask or Auto). */
+/** Settings › Agent autonomy: the org default (admins; Ask or Auto). */
 export function OrgAutonomyCard() {
   const { org } = useSession();
   if (!useAutonomySupported()) return null;
@@ -271,7 +271,7 @@ export function RunAutonomySelect({ value, onChange, place }: { value: RunAutono
   );
 }
 
-// ---- „Co Hive5 zdecydował za Ciebie” ------------------------------------------------------------
+// ---- "What Hive5 decided for you" ------------------------------------------------------------
 
 const PAGE = 50;
 
@@ -292,7 +292,7 @@ export function useAutoDecisions(today: boolean) {
   });
 }
 
-/** „1 raz”, „3 razy”, „12 razy” */
+/** Polish plural of "time": "1 raz", "3 razy", "12 razy" */
 export function timesLabel(n: number): string {
   return n === 1 ? 'raz' : 'razy';
 }

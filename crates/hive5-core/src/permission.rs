@@ -171,11 +171,11 @@ pub async fn ask_daemon(socket: &Path, tool: &str, input: &Value, tool_use_id: O
     let deny = |m: &str| json!({"behavior": "deny", "message": m});
     {
         let Ok((r, mut w)) = crate::transport::connect(socket).await else {
-            return deny("Hive5 Core jest niedostępny — odmowa");
+            return deny("Hive5 Core is unavailable: denied");
         };
         let req = json!({"jsonrpc": "2.0", "id": 1, "method": "permission.request", "params": {"toolName": tool, "input": input, "toolUseId": tool_use_id}});
         if w.write_all(encode_line(&req).as_bytes()).await.is_err() {
-            return deny("Hive5 Core jest niedostępny — odmowa");
+            return deny("Hive5 Core is unavailable: denied");
         }
         let mut lines = LineReader::new(BufReader::new(r), MAX_LINE_BYTES);
         match lines.next_line().await {
@@ -183,10 +183,10 @@ pub async fn ask_daemon(socket: &Path, tool: &str, input: &Value, tool_use_id: O
                 let v: Value = serde_json::from_slice(&line).unwrap_or(Value::Null);
                 match v.get("result") {
                     Some(r) if r.get("behavior").is_some() => r.clone(),
-                    _ => deny("Hive5 Core odrzucił prośbę"),
+                    _ => deny("Hive5 Core rejected the request"),
                 }
             }
-            _ => deny("Hive5 Core przerwał prośbę o zgodę"),
+            _ => deny("Hive5 Core interrupted the approval request"),
         }
     }
 }

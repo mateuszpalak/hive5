@@ -7,7 +7,7 @@ import type { Device, PairingPollResponse, PairingStartResponse } from '@hive/co
  *   3. the app collects the device token   POST /api/runners/pairings/:id/poll (once)
  *   4. the token goes to the OS keychain and the local daemon (runner.configure)
  * The same approve endpoint serves headless runners (`hive5-core pair`), whose code the user opens
- * from the link or types in Ustawienia → Urządzenia.
+ * from the link or types in Settings → Devices.
  */
 
 export interface PairingApi {

@@ -31,7 +31,7 @@ const KINDS: { id: keyof NotificationPrefs; label: string; description: string }
   { id: 'approvals', label: 'Akceptacje', description: 'Bramki workflow i prośby agentów, które czekają na Twoją decyzję.' },
 ];
 
-/** Ustawienia → Powiadomienia: what notifies me (server-side) and native notifications on this device. */
+/** Settings → Notifications: what notifies me (server-side) and native notifications on this device. */
 export function NotificationKindsCard() {
   const { settings, updateSettings } = useSession();
   const prefs = settings.notifications ?? {};
@@ -74,7 +74,7 @@ const SOUND_ROWS: { event: SoundEvent; label: string; sound: string; description
 
 const VOLUME_SAVE_DELAY_MS = 400;
 
-/** Ustawienia → Powiadomienia → Dźwięki (PLQ-411, W6): eight synthesized event sounds, per user (server settings). */
+/** Settings → Notifications → Sounds (PLQ-411, W6): eight synthesized event sounds, per user (server settings). */
 export function NotificationSoundCard() {
   const { settings, updateSettings } = useSession();
   const prefs = soundPrefs(settings);

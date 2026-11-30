@@ -21,7 +21,7 @@ export function sortAgentMemories(memories: MemoryItem[]): MemoryItem[] {
 /**
  * PLQ-414: the agent's long-term memory. New memories are shared with the team (everyone who calls
  * the agent); memories from before that change stay private to the owner until the owner shares
- * them („Udostępnij zespołowi”). Others see only the shared ones.
+ * them ("Share with the team"). Others see only the shared ones.
  */
 export function AgentMemoryCard({ agentId }: { agentId: Id }) {
   const qc = useQueryClient();

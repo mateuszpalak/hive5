@@ -3,7 +3,7 @@ import type { IntegrationSummary } from './types';
 
 /**
  * Project ↔ external resource mappings stored as extra integration settings. GitHub has none since
- * PLQ-451 (D36): its repositories come from the projects' „Repozytoria” (see `githubRepoRows`).
+ * PLQ-451 (D36): its repositories come from the projects' "Repositories" (see `githubRepoRows`).
  */
 export const MAPPINGS: Record<string, { key: string; valueKey: string; title: string; help: string; placeholder: string; valueLabel: string }> = {
   sentry: {

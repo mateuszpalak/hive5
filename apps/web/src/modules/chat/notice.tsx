@@ -91,7 +91,7 @@ function ChatActions({ notice, target, onResolved }: { notice: IslandNotice; tar
       </div>
     );
   }
-  // nobody to answer: a Hive5 system post (e.g. „Prośba o wykonanie” mirrored into the DM)
+  // nobody to answer: a Hive5 system post (e.g. "Request to execute" mirrored into the DM)
   if (!canWrite || m?.author.kind === 'system') return null;
   const who = m ? lookup.actorName(m.author) : null;
   return <QuickReply target={target} who={who} onSent={onResolved} />;
@@ -199,7 +199,7 @@ export function ChoiceNoticeWatcher() {
 }
 
 /**
- * PLQ-432 — a choice card / decision request in Skrzynka and on Pulpit (`dashboard.decision`, kind
+ * PLQ-432: a choice card / decision request in the Inbox and on the Dashboard (`dashboard.decision`, kind
  * `choice`): the same card, answered in place.
  */
 export function ChoiceDecisionSlot({ decision, onDecided }: DecisionSlotProps) {

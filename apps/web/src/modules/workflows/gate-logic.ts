@@ -27,7 +27,7 @@ export function cardProgress(card: Pick<GateCard, 'requirements'>): { met: numbe
   };
 }
 
-/** Headline of the card: „Bramka zablokowana: 2 z 5 wymagań spełnione”. */
+/** Headline of the card: "Gate blocked: 2 of 5 requirements met". */
 export function cardHeadline(card: Pick<GateCard, 'requirements' | 'satisfied'>, status: Approval['status']): string {
   if (status === 'approved') return 'Bramka zatwierdzona — wszystkie wymagania spełnione';
   if (status === 'rejected') return 'Bramka odrzucona';
@@ -41,7 +41,7 @@ export function hasCiRequirement(card: Pick<GateCard, 'requirements'> | null | u
 }
 
 /**
- * Why the „Zatwierdź” button is disabled for the viewer (null = enabled). Uses the server's
+ * Why the "Approve" button is disabled for the viewer (null = enabled). Uses the server's
  * explanation when there is one (independent review, not an approver, already decided).
  */
 export function approveBlockReason(input: { access: { canApprove: boolean; reason: string | null } | undefined; missingArtifacts: string[] }): string | null {
@@ -60,7 +60,7 @@ export interface ProvenanceView {
   trusted: boolean;
 }
 
-/** „Webhook · github:pull_request.opened” + whether the run acts with the owner's authority. */
+/** "Webhook · github:pull_request.opened" + whether the run acts with the owner's authority. */
 export function provenanceView(p: RunProvenance | null | undefined, names: { actor?: string | undefined } = {}): ProvenanceView {
   if (!p) return { label: 'Nieznana przyczyna (przebieg sprzed v3)', detail: null, trusted: true };
   const label = RUN_TRIGGER_LABELS[p.kind];
@@ -76,7 +76,7 @@ export const AUTHORITY_TEXT = {
 } as const;
 
 // ---------------------------------------------------------------------------------------------
-// rule set form (Ustawienia → Reguły bramek)
+// rule set form (Settings → Gate rules)
 // ---------------------------------------------------------------------------------------------
 
 export interface RuleForm {
@@ -126,7 +126,7 @@ export function rulesFromForm(form: RuleForm): { rules: GateRuleSet; error: stri
   return { rules, error };
 }
 
-/** One line per rule for summaries („Min. 2 akceptacje · Checki CI: build”). */
+/** One line per rule for summaries ("Min. 2 approvals · CI checks: build"). */
 export function rulesSummary(rules: GateRuleSet | null | undefined, memberName: (id: string) => string = (id) => id): string[] {
   if (!rules) return [];
   const out: string[] = [];

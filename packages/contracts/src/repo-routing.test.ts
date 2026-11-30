@@ -47,6 +47,6 @@ describe('resolveRepoRoute (D36)', () => {
   });
 
   it('describes a repository in one line', () => {
-    expect(repoMapLine(repo('payments', { description: 'Płatności\n kartą', defaultBranch: 'develop' }))).toBe('`payments` (service) payments, GitHub acme/payments, gałąź develop: Płatności kartą');
+    expect(repoMapLine(repo('payments', { description: 'Card\n payments', defaultBranch: 'develop' }))).toBe('`payments` (service) payments, GitHub acme/payments, branch develop: Card payments');
   });
 });

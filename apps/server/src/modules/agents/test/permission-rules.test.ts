@@ -206,7 +206,7 @@ describe('"Always allow…" (PLQ-428)', { timeout: 30_000 }, () => {
 
     const outside = await start(ala.token, agent.id, [{ tool: 'Edit', input: { file_path: '/etc/hosts' } }]);
     const oa = await asked(outside);
-    expect((await options(ala.token, oa.id)).body.options).toMatchObject({ eligible: false, reason: expect.stringMatching(/poza katalogiem/) });
+    expect((await options(ala.token, oa.id)).body.options).toMatchObject({ eligible: false, reason: expect.stringMatching(/outside the run's working directory/) });
     await decide(ala.token, oa.id, { decision: 'reject' });
     await finished(outside);
   });

@@ -96,7 +96,7 @@ function UserMenu() {
     <Menu
       items={[
         {
-          // PLQ-467: the header is the way to my own profile (the page others see, with „Edytuj profil”)
+          // PLQ-467: the header is the way to my own profile (the page others see, with "Edit profile")
           label: (
             <span className="block min-w-0">
               <span className="block max-w-56 truncate font-medium">{user.name}</span>
@@ -109,7 +109,7 @@ function UserMenu() {
         },
         { type: 'separator' },
         {
-          // U7: brings back the onboarding bar on Pulpit (hidden, finished or for an older account)
+          // U7: brings back the onboarding bar on the Dashboard (hidden, finished or for an older account)
           label: 'Pierwsze kroki',
           icon: <ListChecks />,
           onSelect: () => {

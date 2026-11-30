@@ -15,10 +15,10 @@ const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), 
 const LONG = new Intl.DateTimeFormat('pl-PL', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' });
 const MONTH = new Intl.DateTimeFormat('pl-PL', { month: 'long', year: 'numeric' });
 const DAY_NAME = new Intl.DateTimeFormat('pl-PL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-// Monday first, the two-letter Polish calendar headings (Intl gives uneven „czw”, „niedz”)
+// Monday first, the two-letter Polish calendar headings (Intl gives uneven "czw", "niedz")
 const WEEKDAYS = ['pn', 'wt', 'śr', 'cz', 'pt', 'sb', 'nd'];
 
-/** „pt., 12 grudnia 2026” — the due date as the field shows it */
+/** "pt., 12 grudnia 2026" (Fri, 12 December 2026): the due date as the field shows it */
 export function dueDateLabel(v: string): string {
   const d = parseYmd(v);
   return d ? LONG.format(d) : '';
@@ -32,7 +32,7 @@ function monthGrid(month: Date): Date[] {
 }
 
 /**
- * Due date picker in Polish: the field shows „pt., 12 grudnia 2026”, the popover has quick picks
+ * Due date picker in Polish: the field shows "pt., 12 grudnia 2026", the popover has quick picks
  * and a month calendar (Monday first). Value is "YYYY-MM-DD" or "" (no due date).
  */
 export function DueDateField({

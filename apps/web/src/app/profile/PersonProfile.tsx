@@ -26,7 +26,7 @@ export interface PersonProfileCardProps {
   titleId?: string;
   /** called before an action navigates away (closes the popover) */
   onAction?: () => void;
-  /** label of the full-profile button (default „Otwórz profil”) */
+  /** label of the full-profile button (default "Open profile") */
   fullProfileLabel?: string;
   /** the name's heading level (default h2: the popover's title; h3 under the sidebar's own heading) */
   heading?: 'h2' | 'h3';
@@ -34,7 +34,7 @@ export interface PersonProfileCardProps {
 
 /**
  * A person's compact profile: avatar, name, title, presence and local time, status, e-mail, org
- * role, „Napisz wiadomość” and the full profile. The body of the profile popover and of the chat's
+ * role, "Write a message" and the full profile. The body of the profile popover and of the chat's
  * right-sidebar profile (PLQ-463); draws no surface of its own.
  */
 export function PersonProfileCard({ userId, titleId, onAction, fullProfileLabel, heading: Heading = 'h2' }: PersonProfileCardProps) {

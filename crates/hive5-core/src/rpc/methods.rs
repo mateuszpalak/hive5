@@ -20,7 +20,7 @@ use crate::types::*;
 
 fn parse<T: DeserializeOwned>(params: Value) -> RpcResult<T> {
     let v = if params.is_null() { json!({}) } else { params };
-    serde_json::from_value(v).map_err(|e| RpcError::invalid_params(format!("Niepoprawne parametry: {e}")))
+    serde_json::from_value(v).map_err(|e| RpcError::invalid_params(format!("Invalid parameters: {e}")))
 }
 
 #[derive(Deserialize)]
@@ -34,7 +34,7 @@ pub fn hello(d: &Daemon, conn: &ConnHandle, params: &Value) -> RpcResult<Value> 
     if protocol != Some(PROTOCOL_VERSION as u64) {
         return Err(RpcError::unauthorized(
             ErrorReason::ProtocolMismatch,
-            format!("Nieobsługiwana wersja protokołu {}", protocol.map(|p| p.to_string()).unwrap_or_else(|| "?".into())),
+            format!("Unsupported protocol version {}", protocol.map(|p| p.to_string()).unwrap_or_else(|| "?".into())),
         )
         .with("supported", json!([PROTOCOL_VERSION])));
     }
@@ -140,7 +140,7 @@ pub async fn dispatch(d: &Arc<Daemon>, conn: &Arc<ConnHandle>, method: &str, par
             let mode = match p.mode.as_deref() {
                 None | Some("observe") => AttachMode::Observe,
                 Some("control") => AttachMode::Control,
-                Some(other) => return Err(RpcError::invalid_params(format!("Nieznany tryb {other}"))),
+                Some(other) => return Err(RpcError::invalid_params(format!("Unknown mode {other}"))),
             };
             d.attach(conn, &p.session_id, mode, p.force.unwrap_or(false))?
         }
@@ -157,7 +157,7 @@ pub async fn dispatch(d: &Arc<Daemon>, conn: &Arc<ConnHandle>, method: &str, par
         "session.approve" => {
             let p: ApproveParams = parse(params)?;
             if p.decision != "allow" && p.decision != "deny" {
-                return Err(RpcError::invalid_params("decision musi być allow albo deny"));
+                return Err(RpcError::invalid_params("decision must be allow or deny"));
             }
             json!({"session": d.approve(p)?})
         }
@@ -172,7 +172,7 @@ pub async fn dispatch(d: &Arc<Daemon>, conn: &Arc<ConnHandle>, method: &str, par
                 None => None,
                 Some(Value::Null) => Some(None),
                 Some(Value::String(s)) => Some(Some(s.clone())),
-                Some(_) => return Err(RpcError::invalid_params("name musi być tekstem albo null")),
+                Some(_) => return Err(RpcError::invalid_params("name must be text or null")),
             };
             let labels: Option<BTreeMap<String, Option<String>>> = match raw.get("labels") {
                 None | Some(Value::Null) => None,
@@ -219,7 +219,7 @@ pub async fn dispatch(d: &Arc<Daemon>, conn: &Arc<ConnHandle>, method: &str, par
             }
             let p: P = parse(params)?;
             if !d.bus.unsubscribe(&p.subscription_id, Some(&conn.id)) {
-                return Err(RpcError::not_found(ErrorReason::SubscriptionNotFound, "Nie ma takiej subskrypcji"));
+                return Err(RpcError::not_found(ErrorReason::SubscriptionNotFound, "No such subscription"));
             }
             json!({"ok": true})
         }
@@ -338,7 +338,7 @@ pub async fn dispatch(d: &Arc<Daemon>, conn: &Arc<ConnHandle>, method: &str, par
             }
             let p: P = parse(params)?;
             let root = crate::claude_history::projects_dir(&d.daemon_env)
-                .ok_or_else(|| RpcError::invalid_state(ErrorReason::ClaudeUnavailable, "Nie znaleziono katalogu Claude Code (~/.claude)"))?;
+                .ok_or_else(|| RpcError::invalid_state(ErrorReason::ClaudeUnavailable, "The Claude Code directory (~/.claude) was not found"))?;
             let list = method == "claude.sessions";
             let out = tokio::task::spawn_blocking(move || {
                 if list {
@@ -366,10 +366,10 @@ fn input_bytes(data: Option<String>, data_base64: Option<String>, keys: Option<V
         bytes.extend(s.into_bytes());
     }
     if let Some(b) = data_base64 {
-        bytes.extend(base64::engine::general_purpose::STANDARD.decode(b.trim()).map_err(|_| RpcError::invalid_params("Niepoprawne dataBase64"))?);
+        bytes.extend(base64::engine::general_purpose::STANDARD.decode(b.trim()).map_err(|_| RpcError::invalid_params("Invalid dataBase64"))?);
     }
     for k in keys.unwrap_or_default() {
-        let b = key_bytes(&k).ok_or_else(|| RpcError::invalid_params(format!("Nieznany klawisz {k}")))?;
+        let b = key_bytes(&k).ok_or_else(|| RpcError::invalid_params(format!("Unknown key {k}")))?;
         bytes.extend_from_slice(b);
     }
     Ok(bytes)

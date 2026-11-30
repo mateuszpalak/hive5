@@ -1,7 +1,7 @@
 import type { Project, ProjectRepo } from '@hive/contracts';
 
 /**
- * PLQ-455 (D36): which local paths „To urządzenie” asks for. A device maps a path per project
+ * PLQ-455 (D36): which local paths "This device" asks for. A device maps a path per project
  * repository (`runner.json` `repos`); the old per-project path stays as the fallback of the
  * project's primary repository. A project without repositories, a server without
  * `device-repo-paths` or a daemon before PLQ-455 (no `repos` in its runner info) keep the old
@@ -71,7 +71,7 @@ export function pathPatch(row: Pick<DevicePathRow, 'kind' | 'id'>, path: string 
   return row.kind === 'repo' ? { repos: { [row.id]: path } } : { projects: { [row.id]: path } };
 }
 
-/** Mapped local directories for „Nowy terminal”: every stored path once, named after its project / repository. */
+/** Mapped local directories for "New terminal": every stored path once, named after its project / repository. */
 export function mappedDirectories(projects: readonly Project[], repos: readonly ProjectRepo[], mapping: DeviceMapping): { label: string; path: string }[] {
   const projectName = (id: string) => projects.find((p) => p.id === id)?.name ?? id;
   const out: { label: string; path: string }[] = [];

@@ -29,7 +29,7 @@ interface Draft {
   statusText: string;
   /** F11: when the status ends ('keep' = the saved expiry; absent = never) */
   statusExpiry?: StatusExpiryChoice;
-  /** `datetime-local` value for „Własny czas…” */
+  /** `datetime-local` value for "Custom time…" */
   statusCustom?: string;
   /** the saved expiry (kept by 'keep') */
   statusKeepAt?: string | null;
@@ -104,7 +104,7 @@ function EmojiGrid({ label, options, value, onPick }: { label: string; options: 
   );
 }
 
-/** Settings → „Przegląd i profil”: what the team sees on the profile card. */
+/** Settings → "Overview and profile": what the team sees on the profile card. */
 export function OwnProfileCard() {
   const { user, org } = useSession();
   const RoleIcon = ROLE_ICON[org.role];
@@ -297,7 +297,7 @@ export function OwnProfileCard() {
                   onChange={(e) => {
                     const v = e.target.value as StatusExpiryChoice;
                     set('statusExpiry', v);
-                    // „Własny czas…” starts an hour from now, rounded to the quarter
+                    // "Custom time…" starts an hour from now, rounded to the quarter
                     if (v === 'custom' && !draft.statusCustom) {
                       const d = new Date(Date.now() + 60 * 60_000);
                       d.setMinutes(Math.ceil(d.getMinutes() / 15) * 15, 0, 0);

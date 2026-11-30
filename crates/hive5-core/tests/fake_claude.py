@@ -241,7 +241,7 @@ def run_turn(msg):
     run_hooks("UserPromptSubmit", {"prompt": text})
     if text.startswith("todo:"):
         mode = text.split(":", 1)[1]
-        tool_use("TodoWrite", {"todos": [{"content": "Krok 1", "status": "completed"}, {"content": "Krok 2", "status": "pending"}]})
+        tool_use("TodoWrite", {"todos": [{"content": "Step 1", "status": "completed"}, {"content": "Step 2", "status": "pending"}]})
         objections = 0
         while True:
             say("Koniec")
@@ -251,10 +251,10 @@ def run_turn(msg):
             objections += 1
             if objections > 10:
                 break
-            say("Wracam do pracy: " + reason.splitlines()[0])
+            say("Back to work: " + reason.splitlines()[0])
             if mode == "fix":
-                tool_use("TodoWrite", {"todos": [{"content": "Krok 1", "status": "completed"}, {"content": "Krok 2", "status": "completed"}]})
-        reply = "Koniec (sprzeciwy: {})".format(objections)
+                tool_use("TodoWrite", {"todos": [{"content": "Step 1", "status": "completed"}, {"content": "Step 2", "status": "completed"}]})
+        reply = "Done (objections: {})".format(objections)
         say(reply)
         result(reply)
         return
@@ -268,7 +268,7 @@ def run_turn(msg):
             objections += 1
             if objections > 10:
                 break
-            last = "Odpowiedź po upomnieniu ({})".format(objections)
+            last = "Reply after a reminder ({})".format(objections)
             say(last)
         result(last)
         return
@@ -276,13 +276,13 @@ def run_turn(msg):
         ctx = []
         for o in run_hooks("SessionStart", {"source": "compact"}, match="compact"):
             ctx.append(o.get("hookSpecificOutput", {}).get("additionalContext", ""))
-        reply = "Kontekst: " + " | ".join(ctx)
+        reply = "Context: " + " | ".join(ctx)
         say(reply)
         result(reply)
         return
     if text.startswith("slow:"):
         secs = float(text.split(":", 1)[1] or "1")
-        say("Pracuję…")
+        say("Working…")
         steered = []
         deadline = time.time() + secs
         while time.time() < deadline:
@@ -299,7 +299,7 @@ def run_turn(msg):
             if m.get("type") == "user":
                 ack(m)
                 steered.append(text_of(m))
-        reply = "Skończyłem" + (" (steered: " + "; ".join(steered) + ")" if steered else "")
+        reply = "Finished" + (" (steered: " + "; ".join(steered) + ")" if steered else "")
         say(reply)
         result(reply)
         return
@@ -326,7 +326,7 @@ def run_turn(msg):
         result(subtype="error_during_execution", errors=["boom"])
         return
     if text == "crash":
-        say("zaraz")
+        say("in a moment")
         sys.stderr.write("fatal: crashed on purpose\n")
         sys.stderr.flush()
         os._exit(3)
@@ -357,7 +357,7 @@ def run_turn(msg):
         return
     reply = "Echo: " + text
     if RESUME:
-        reply += " (wznowiono po {} turach)".format(TURNS)
+        reply += " (resumed after {} turns)".format(TURNS)
     say(reply)
     result(reply)
 

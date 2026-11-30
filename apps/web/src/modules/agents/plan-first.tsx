@@ -7,11 +7,11 @@ import { Badge, Button, cn, Markdown, Switch, Textarea, toast } from '@/ui';
 import { relativeTime } from './format';
 
 /**
- * PLQ-433 „Najpierw plan” (D35): the plan card. A plan-first agent works read-only until a person
+ * PLQ-433 "Plan first" (D35): the plan card. A plan-first agent works read-only until a person
  * approves its plan; the card waits for that person (amber `waiting` chip on a neutral card,
  * docs/DESIGN.md) under the agent's reply in the conversation, on the run page and in the
- * Notice Island. „Zatwierdź plan” continues the same run with the agent's normal permissions,
- * „Popraw plan” sends feedback back (still read-only), „Odrzuć” ends the run.
+ * Notice Island. "Approve plan" continues the same run with the agent's normal permissions,
+ * "Revise plan" sends feedback back (still read-only), "Reject" ends the run.
  */
 
 export const planKeys = {
@@ -326,7 +326,7 @@ export function providerPlanSupport(providers: readonly Pick<ProviderInfo, 'id' 
   return planFirstSupport(providers?.find((p) => p.id === providerId) ?? { id: providerId });
 }
 
-/** „Najpierw plan” row for the agent form and the run dialog. */
+/** "Plan first" row for the agent form and the run dialog. */
 export function PlanFirstSwitch({
   checked,
   onChange,

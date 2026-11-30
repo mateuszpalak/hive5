@@ -10,9 +10,9 @@ import { moveWidget, reorderWidget, resolveWidgets, type ResolvedWidget } from '
 const key = (list: ResolvedWidget[]) => list.map((w) => `${w.id}:${w.visible ? 1 : 0}`).join(',');
 
 /**
- * „Dostosuj pulpit” (PLQ-443): the dashboard's customisation in the right sidebar — which widgets
+ * "Customize the dashboard" (PLQ-443): the dashboard's customisation in the right sidebar: which widgets
  * show and in what order. Every change applies to the dashboard at once and is saved to
- * `UserSettings.dashboard`; „Domyślny układ” brings back the default. Reorder: drag the handle,
+ * `UserSettings.dashboard`; "Default layout" brings back the default. Reorder: drag the handle,
  * ↑ / ↓ on it, or the arrow buttons.
  */
 export function DashboardCustomizePanel() {

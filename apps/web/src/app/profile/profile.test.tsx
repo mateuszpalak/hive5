@@ -122,7 +122,7 @@ describe('profile card', () => {
     const dialog = await screen.findByRole('dialog', { name: /Recenzent/ });
     expect(dialog.textContent).toContain('Przegląda pull requesty');
     expect(dialog.textContent).toContain('claude · sonnet');
-    expect(dialog.textContent).toContain('Pytaj najpierw');
+    expect(dialog.textContent).toContain('Ask first');
     expect(dialog.textContent).toContain('code-review');
     expect(await screen.findByRole('button', { name: /Właściciel: Ala Kowalska/ })).toBeTruthy();
 
@@ -224,7 +224,7 @@ describe('F11: statuses with an expiry', () => {
     // editing the text keeps the saved expiry
     const saved = { ...base, statusText: 'Na spotkaniu', statusExpiry: 'keep' as const, statusKeepAt: '2025-11-27T15:00:00.000Z' };
     expect(profilePatch(saved, { ...saved, statusText: 'Na spotkaniu z klientem' }, now)).toEqual({ statusText: 'Na spotkaniu z klientem', statusExpiresAt: '2025-11-27T15:00:00.000Z' });
-    // „Nie usuwaj” drops the saved expiry
+    // "Do not clear" drops the saved expiry
     expect(profilePatch(saved, { ...saved, statusExpiry: 'never' }, now)).toEqual({ statusExpiresAt: null });
     // clearing the status sends no expiry
     expect(profilePatch(saved, { ...saved, statusText: '' }, now)).toEqual({ statusText: '' });

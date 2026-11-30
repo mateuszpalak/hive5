@@ -74,7 +74,7 @@ describe('<SupportPage> (PLQ-466)', () => {
     const copied = (writeText.mock.calls[0] as unknown as [string])[0];
     expect(copied).toContain('Hive5 — zgłoszenie problemu');
     expect(copied).toContain('Nie wysyła się wiadomość.');
-    // „Zacznij od nowa” brings back the generated text
+    // "Start over" brings back the generated text
     fireEvent.click(screen.getByRole('button', { name: 'Zacznij od nowa' }));
     expect(field.value).not.toContain('Nie wysyła się wiadomość.');
   });

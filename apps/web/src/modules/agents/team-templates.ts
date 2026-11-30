@@ -45,7 +45,7 @@ let request: NewAgentRequest | null = null;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 
-/** Open „Nowy agent” anywhere: at the gallery, at one template or team, or at a blank agent. */
+/** Open "New agent" anywhere: at the gallery, at one template or team, or at a blank agent. */
 export function openNewAgent(req: NewAgentRequest = {}): void {
   request = { ...req };
   emit();

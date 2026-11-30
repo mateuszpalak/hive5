@@ -8,7 +8,7 @@ import { allNavItems, SUPPORT_NAV_ITEM } from './TopNav';
 
 /**
  * Section sidebar blocks of the app itself (PLQ-445): Ustawienia's tabs, Support's shortcuts (PLQ-466), and a fallback for the few
- * pages outside every rail section (/home, „Nie ma takiej strony”) so no screen goes without one.
+ * pages outside every rail section (/home, "No such page") so no screen goes without one.
  */
 
 /** the pseudo section of pages outside every rail section (never in the rail or the bottom bar) */

@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
 /**
- * „Kanał aktualizacji” of the desktop app (PLQ-436), a per-device preference: `stable` gets
+ * "Update channel" of the desktop app (PLQ-436), a per-device preference: `stable` gets
  * releases, `preview` also gets preview builds (`latest-preview.json` on the server's updater
  * proxy, the newer of the two wins).
  */

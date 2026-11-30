@@ -375,7 +375,7 @@ export class FakeCore {
         if (s.agent) {
           s.agent.queue = [];
           s.agent.abort?.abort(new Error('killed'));
-          for (const pa of s.agent.approvals.values()) pa.resolve({ decision: 'deny', message: 'Sesja zakończona' });
+          for (const pa of s.agent.approvals.values()) pa.resolve({ decision: 'deny', message: 'Session ended' });
         }
         if (s.terminal && !s.terminal.exited) this.#exitTerminal(s, null, 'killed');
         if (s.session.lifecycle !== 'exited') {
@@ -397,7 +397,7 @@ export class FakeCore {
         const mode = (p['mode'] as 'observe' | 'control' | undefined) ?? 'observe';
         if (mode === 'control' && s.terminal) {
           const current = s.session.terminal!.controller;
-          if (current && current !== conn.id && p['force'] !== true) throw new RpcFailure(CORE_ERROR.invalidState, 'not_controller', 'Inny klient kontroluje terminal (użyj force)');
+          if (current && current !== conn.id && p['force'] !== true) throw new RpcFailure(CORE_ERROR.invalidState, 'not_controller', 'Another client controls the terminal (use force)');
           if (current && current !== conn.id) this.#takeOver(s, current);
           s.session.terminal!.controller = conn.id;
           this.#event(s, 'terminal.control', { controller: conn.id });
@@ -408,7 +408,7 @@ export class FakeCore {
       }
       case 'session.detach': {
         const attachmentId = String(p['attachmentId'] ?? '');
-        if (!conn.attachments.has(attachmentId)) throw new RpcFailure(CORE_ERROR.notFound, 'attachment_not_found', 'Nie ma takiego podłączenia');
+        if (!conn.attachments.has(attachmentId)) throw new RpcFailure(CORE_ERROR.notFound, 'attachment_not_found', 'No such attachment');
         this.#releaseControl(conn.attachments.get(attachmentId)!.sessionId, conn, attachmentId);
         conn.attachments.delete(attachmentId);
         return r('session.detach', { ok: true });
@@ -420,8 +420,8 @@ export class FakeCore {
         if (!pa) {
           const decided = this.#journal.some((e) => e.type === 'approval.resolved' && e.sessionId === s.session.id && (e.data as CoreEventMap['approval.resolved']).requestId === requestId);
           throw decided
-            ? new RpcFailure(CORE_ERROR.invalidState, 'already_decided', 'Ta prośba została już rozstrzygnięta')
-            : new RpcFailure(CORE_ERROR.notFound, 'approval_not_found', 'Nie ma takiej prośby o zgodę');
+            ? new RpcFailure(CORE_ERROR.invalidState, 'already_decided', 'This request has already been decided')
+            : new RpcFailure(CORE_ERROR.notFound, 'approval_not_found', 'No such approval request');
         }
         const decision = p['decision'] === 'allow' ? 'allow' : 'deny';
         const message = typeof p['message'] === 'string' ? p['message'] : null;
@@ -447,10 +447,10 @@ export class FakeCore {
 
       case 'terminal.input': {
         const s = this.#get(p);
-        if (!s.terminal) throw new RpcFailure(CORE_ERROR.invalidState, 'not_terminal', 'To nie jest sesja terminala');
-        if (s.terminal.exited) throw new RpcFailure(CORE_ERROR.invalidState, 'session_exited', 'Terminal zakończył działanie');
+        if (!s.terminal) throw new RpcFailure(CORE_ERROR.invalidState, 'not_terminal', 'This is not a terminal session');
+        if (s.terminal.exited) throw new RpcFailure(CORE_ERROR.invalidState, 'session_exited', 'The terminal has exited');
         const controller = s.session.terminal!.controller;
-        if (controller && controller !== conn.id) throw new RpcFailure(CORE_ERROR.invalidState, 'not_controller', 'Inny klient kontroluje terminal');
+        if (controller && controller !== conn.id) throw new RpcFailure(CORE_ERROR.invalidState, 'not_controller', 'Another client controls the terminal');
         let data = typeof p['data'] === 'string' ? p['data'] : typeof p['dataBase64'] === 'string' ? Buffer.from(p['dataBase64'], 'base64').toString('utf8') : '';
         for (const key of (p['keys'] ?? []) as string[]) data += KEYS[key] ?? '';
         this.#termInput(s, data);
@@ -458,7 +458,7 @@ export class FakeCore {
       }
       case 'terminal.resize': {
         const s = this.#get(p);
-        if (!s.terminal) throw new RpcFailure(CORE_ERROR.invalidState, 'not_terminal', 'To nie jest sesja terminala');
+        if (!s.terminal) throw new RpcFailure(CORE_ERROR.invalidState, 'not_terminal', 'This is not a terminal session');
         s.session.terminal!.cols = Number(p['cols']);
         s.session.terminal!.rows = Number(p['rows']);
         return r('terminal.resize', { ok: true });
@@ -471,7 +471,7 @@ export class FakeCore {
         let replay: CoreEvent[] = [];
         if (fromSeq !== undefined) {
           const oldest = this.#journal[0]?.seq ?? this.#seq + 1;
-          if (fromSeq < oldest - 1) throw new RpcFailure(CORE_ERROR.replayGap, 'replay_gap', 'Zdarzenia po tym numerze nie są już dostępne', { oldestSeq: oldest });
+          if (fromSeq < oldest - 1) throw new RpcFailure(CORE_ERROR.replayGap, 'replay_gap', 'Events after this number are no longer available', { oldestSeq: oldest });
           replay = this.#journal.filter((e) => e.seq > fromSeq && this.#matches(params, e));
         }
         const filter: EventsSubscribeParams = { ...params };
@@ -483,7 +483,7 @@ export class FakeCore {
       }
       case 'events.unsubscribe': {
         const id = String(p['subscriptionId'] ?? '');
-        if (!conn.subscriptions.delete(id)) throw new RpcFailure(CORE_ERROR.notFound, 'subscription_not_found', 'Nie ma takiej subskrypcji');
+        if (!conn.subscriptions.delete(id)) throw new RpcFailure(CORE_ERROR.notFound, 'subscription_not_found', 'No such subscription');
         return r('events.unsubscribe', { ok: true });
       }
 
@@ -536,7 +536,7 @@ export class FakeCore {
   #get(p: Record<string, unknown>): SessionState {
     const id = String(p['sessionId'] ?? '');
     const s = this.#sessions.get(id);
-    if (!s) throw new RpcFailure(CORE_ERROR.notFound, 'session_not_found', `Nie ma sesji ${id}`);
+    if (!s) throw new RpcFailure(CORE_ERROR.notFound, 'session_not_found', `No session ${id}`);
     return s;
   }
 
@@ -545,14 +545,14 @@ export class FakeCore {
       const existing = [...this.#sessions.values()].find((s) => s.idempotencyKey === p.idempotencyKey);
       if (existing) return { result: { session: clone(existing.session), created: false } };
     }
-    if (typeof p.cwd !== 'string' || !p.cwd.startsWith('/')) throw new RpcFailure(CORE_ERROR.invalidParams, 'invalid_cwd', 'cwd musi być ścieżką bezwzględną');
+    if (typeof p.cwd !== 'string' || !p.cwd.startsWith('/')) throw new RpcFailure(CORE_ERROR.invalidParams, 'invalid_cwd', 'cwd must be an absolute path');
     if (this.#opts.workspaceRoots.length && !this.#opts.workspaceRoots.some((root) => p.cwd === root || p.cwd.startsWith(`${root.replace(/\/$/, '')}/`)))
-      throw new RpcFailure(CORE_ERROR.forbiddenPath, 'cwd_forbidden', 'Katalog roboczy jest poza dozwolonymi katalogami');
+      throw new RpcFailure(CORE_ERROR.forbiddenPath, 'cwd_forbidden', 'The working directory is outside the allowed directories');
     for (const key of Object.keys(p.env ?? {}))
-      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key) || DENIED_ENV.has(key)) throw new RpcFailure(CORE_ERROR.invalidParams, 'invalid_env', `Zmienna środowiska niedozwolona: ${key}`);
+      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key) || DENIED_ENV.has(key)) throw new RpcFailure(CORE_ERROR.invalidParams, 'invalid_env', `Environment variable not allowed: ${key}`);
     const alive = [...this.#sessions.values()].filter((s) => s.session.lifecycle !== 'exited').length;
-    if (alive >= this.#opts.maxSessions) throw new RpcFailure(CORE_ERROR.limit, 'max_sessions', 'Osiągnięto limit sesji');
-    if (p.kind !== 'agent' && p.kind !== 'terminal') throw new RpcFailure(CORE_ERROR.invalidParams, 'invalid_kind', 'kind musi być agent albo terminal');
+    if (alive >= this.#opts.maxSessions) throw new RpcFailure(CORE_ERROR.limit, 'max_sessions', 'Session limit reached');
+    if (p.kind !== 'agent' && p.kind !== 'terminal') throw new RpcFailure(CORE_ERROR.invalidParams, 'invalid_kind', 'kind must be agent or terminal');
 
     const ts = now();
     const session: CoreSession = {
@@ -607,7 +607,7 @@ export class FakeCore {
   #send(p: Record<string, unknown>): { result: CoreMethods['session.send']['result']; after?: () => void } {
     const s = this.#get(p);
     const text = String(p['text'] ?? '');
-    if (s.session.lifecycle === 'exited') throw new RpcFailure(CORE_ERROR.invalidState, 'session_exited', 'Sesja zakończyła działanie');
+    if (s.session.lifecycle === 'exited') throw new RpcFailure(CORE_ERROR.invalidState, 'session_exited', 'The session has exited');
     if (s.terminal) {
       this.#termInput(s, text + (p['enter'] === true ? '\r' : ''));
       return { result: { session: clone(s.session), turn: null, queued: false } };
@@ -640,18 +640,18 @@ export class FakeCore {
     const s = this.#get(p);
     const format = (p['format'] as string | undefined) ?? 'events';
     if (format === 'screen') {
-      if (!s.terminal) throw new RpcFailure(CORE_ERROR.invalidState, 'not_terminal', 'Ekran mają tylko sesje terminala');
+      if (!s.terminal) throw new RpcFailure(CORE_ERROR.invalidState, 'not_terminal', 'Only terminal sessions have a screen');
       return { result: { format: 'screen', screen: this.#screen(s, Number(p['scrollbackLines'] ?? 0)) } };
     }
     const events = this.#journal.filter((e) => e.sessionId === s.session.id);
     if (format === 'transcript') {
       const parts: string[] = [];
       for (const e of events) {
-        if (e.type === 'agent.turn.started') parts.push(`## Użytkownik\n\n${(e.data as CoreEventMap['agent.turn.started']).input}`);
+        if (e.type === 'agent.turn.started') parts.push(`## User\n\n${(e.data as CoreEventMap['agent.turn.started']).input}`);
         if (e.type === 'agent.event') {
           const ev = (e.data as CoreEventMap['agent.event']).event;
           if (ev.type === 'message') parts.push(`## Claude\n\n${ev.text}`);
-          if (ev.type === 'tool_use') parts.push(`> narzędzie ${ev.name}: ${JSON.stringify(ev.input)}`);
+          if (ev.type === 'tool_use') parts.push(`> tool ${ev.name}: ${JSON.stringify(ev.input)}`);
         }
       }
       return { result: { format: 'transcript', text: parts.join('\n\n') } };
@@ -724,7 +724,7 @@ export class FakeCore {
       } catch (err) {
         failure = err instanceof Error ? err.message : String(err);
       }
-      for (const pa of a.approvals.values()) this.#resolveApproval(s, pa, 'deny', 'Tura przerwana', null, 'cancelled');
+      for (const pa of a.approvals.values()) this.#resolveApproval(s, pa, 'deny', 'Turn interrupted', null, 'cancelled');
       const aborted = signal.aborted;
       const reason = aborted ? String((signal.reason as Error | undefined)?.message ?? 'interrupted') : null;
       const status: CoreEventMap['agent.turn.finished']['status'] = aborted
@@ -736,7 +736,7 @@ export class FakeCore {
           : 'succeeded';
       const result = status === 'succeeded' ? (outcome?.result ?? null) : null;
       const error =
-        status === 'failed' ? (failure ?? outcome?.error ?? 'Tura nie powiodła się') : status === 'cancelled' ? 'Przerwano' : status === 'interrupted' ? 'Przerwane przez restart hive5-core' : null;
+        status === 'failed' ? (failure ?? outcome?.error ?? 'The turn failed') : status === 'cancelled' ? 'Cancelled' : status === 'interrupted' ? 'Interrupted by a hive5-core restart' : null;
       const usage = outcome?.usage ?? null;
       info.turnInProgress = false;
       info.lastResult = result;
@@ -759,7 +759,7 @@ export class FakeCore {
   }
 
   #requestApproval(s: SessionState, req: { tool: string; input?: unknown; title?: string; detail?: string }, signal: AbortSignal): Promise<{ decision: 'allow' | 'deny'; message: string | null }> {
-    if (signal.aborted) return Promise.resolve({ decision: 'deny', message: 'Tura przerwana' });
+    if (signal.aborted) return Promise.resolve({ decision: 'deny', message: 'Turn interrupted' });
     const approval: CoreApproval = {
       requestId: `ap_${randomUUID().slice(0, 12)}`,
       sessionId: s.session.id,

@@ -52,7 +52,7 @@ function mapThread(data: ThreadData | undefined, fn: (m: ChatMessage) => ChatMes
 export function applyMessage(qc: QueryClient, message: ChatMessage): void {
   if (message.threadId) {
     qc.setQueryData<ThreadData>(chatKeys.thread(message.threadId), (d) => (d ? { ...d, replies: upsertInList(d.replies, message) } : d));
-    // v3 „Wyślij też na kanał”: the reply is also part of the channel timeline
+    // v3 "Also send to the channel": the reply is also part of the channel timeline
     if (message.alsoSentToChannel) qc.setQueryData<MessagesData>(chatKeys.messages(message.channelId, message.conversationId), (d) => upsertInPages(d, message));
   } else {
     // PLQ-407: only the timeline of the message's tab

@@ -160,9 +160,9 @@ fn open_in_system<R: Runtime>(app: &AppHandle<R>, url: &Url) {
 
 /// Open a URL outside the app (system browser / mail client) if the policy allows it.
 pub fn open_external<R: Runtime>(app: &AppHandle<R>, raw: &str) -> CommandResult<()> {
-    let url = Url::parse(raw.trim()).map_err(|_| CommandError::invalid("To nie jest poprawny adres URL"))?;
+    let url = Url::parse(raw.trim()).map_err(|_| CommandError::invalid("This is not a valid URL"))?;
     if !external_open_allowed(&url, configured_server(app).as_ref()) {
-        return Err(CommandError::not_allowed(format!("Adresu {}:… nie można otworzyć z aplikacji (dozwolone: https, mailto)", url.scheme())));
+        return Err(CommandError::not_allowed(format!("{}:… addresses cannot be opened from the app (allowed: https, mailto)", url.scheme())));
     }
     use tauri_plugin_opener::OpenerExt;
     app.opener().open_url(url.as_str(), None::<&str>).map_err(|e| CommandError::io(e.to_string()))
@@ -230,11 +230,11 @@ pub async fn probe_server(raw: &str) -> CommandResult<()> {
     use std::time::Duration;
     const MAX_BODY: usize = 64 * 1024;
     let network =
-        |e: reqwest::Error| if e.is_timeout() { CommandError::timeout("Serwer nie odpowiedział w 8 s") } else { CommandError::network(e.to_string()) };
+        |e: reqwest::Error| if e.is_timeout() { CommandError::timeout("The server did not answer within 8 s") } else { CommandError::network(e.to_string()) };
 
     let base = raw.trim().trim_end_matches('/');
     if ServerOrigin::parse(base).is_none() {
-        return Err(CommandError::invalid("To nie wygląda na poprawny adres serwera"));
+        return Err(CommandError::invalid("This does not look like a valid server address"));
     }
     let url = Url::parse(&format!("{base}/auth/config")).map_err(|e| CommandError::invalid(e.to_string()))?;
 
@@ -251,12 +251,12 @@ pub async fn probe_server(raw: &str) -> CommandResult<()> {
     while let Some(chunk) = res.chunk().await.map_err(network)? {
         body.extend_from_slice(&chunk);
         if body.len() > MAX_BODY {
-            return Err(CommandError::network("odpowiedź serwera jest zbyt duża"));
+            return Err(CommandError::network("the server response is too large"));
         }
     }
     match serde_json::from_slice::<serde_json::Value>(&body) {
         Ok(serde_json::Value::Object(_)) => Ok(()),
-        _ => Err(CommandError::network("to nie jest serwer Hive5 (brak /auth/config)")),
+        _ => Err(CommandError::network("this is not a Hive5 server (no /auth/config)")),
     }
 }
 

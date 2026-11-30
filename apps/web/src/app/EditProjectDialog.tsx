@@ -39,7 +39,7 @@ export function draftOf(project: Project): Draft {
 
 /**
  * PATCH body with only the changed fields ("" clears a setting). With project repositories
- * (PLQ-451) the repository and its branch are edited in „Repozytoria”, so `legacyRepo` is false and
+ * (PLQ-451) the repository and its branch are edited in "Repositories", so `legacyRepo` is false and
  * those keys are never sent.
  */
 export function projectPatch(project: Project, d: Draft, legacyRepo = true): UpdateProjectBody {
@@ -62,10 +62,10 @@ export function EditProjectDialog({ project, onClose }: { project: Project | nul
   const qc = useQueryClient();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [confirmArchive, setConfirmArchive] = useState(false);
-  // a server from before PLQ-451 (or still unknown) keeps the single „Repozytorium GitHub” field
+  // a server from before PLQ-451 (or still unknown) keeps the single "GitHub repository" field
   const reposSupported = useServerCapability('project-repos') === true;
   const repoWebhooks = useServerCapability('repo-webhooks') === true;
-  // PLQ-456 (D36): the Linear team is set per board (Zadania → Tablice); the project field stays
+  // PLQ-456 (D36): the Linear team is set per board (Tasks → Boards); the project field stays
   // only while it still holds a value from before, so it can be cleared
   const linearBoards = useServerCapability('linear-boards') === true;
   useEffect(() => setDraft(project ? draftOf(project) : null), [project]);
@@ -154,7 +154,7 @@ export function EditProjectDialog({ project, onClose }: { project: Project | nul
           </div>
           {linearBoards && <p className="text-xs text-muted">Zespół Linear przypisujesz do tablicy w Zadania → Tablice: zgłoszenia tego zespołu trafiają na tę tablicę.</p>}
           <p className="text-xs text-muted">Token GitHub (dla prywatnych repozytoriów i wypychania gałęzi) ustawisz w Integracje → GitHub.</p>
-          {/* module sections (agents: the project's autonomy level, PLQ-430) — saved on their own, not with „Zapisz” */}
+          {/* module sections (agents: the project's autonomy level, PLQ-430): saved on their own, not with "Save" */}
           <ModuleSlot name="project.settings" props={{ projectId: project.id, projectName: project.name }} />
         </div>
       </Dialog>

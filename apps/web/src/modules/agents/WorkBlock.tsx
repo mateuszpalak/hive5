@@ -43,7 +43,7 @@ import { buildTranscript } from './transcript';
 
 /**
  * Idea W1 — under an agent's reply in chat: the run behind it in one collapsed line
- * („5 kroków · Pliki, Terminal · 12 s”), live while the agent works. The disclosure opens the
+ * ("5 steps · Files, Terminal · 12 s"), live while the agent works. The disclosure opens the
  * steps (the activity rows of the run page) with times and the tool inputs / outputs, and links
  * to the full run. Visibility is the server's: a run the viewer may not read has no summary and
  * the block is not shown.
@@ -145,7 +145,7 @@ function WorkBlock({ runId, streaming }: { runId: string; streaming: boolean }) 
   const now = useNow(active);
   if (!base) return null;
   const summary: AgentRunWorkSummary = activityQ.data || liveRows.size ? summarizeActivity(rows, { id: runId, status, startedAt: base.startedAt, finishedAt: base.finishedAt }) : { ...base, status };
-  // a plain answer without any step needs no block; while the agent works the reply shows „Pisze…”
+  // a plain answer without any step needs no block; while the agent works the reply shows "Writing…"
   if (summary.steps === 0) return null;
 
   return (
@@ -211,7 +211,7 @@ function SummaryLine({ summary: s, active, open, now, panelId, onToggle }: { sum
   const single = !active && s.single;
   const tools = single ? [] : s.tools;
 
-  // the step itself when there is one to name: „Edytuje src/pay.ts” live, „Edytował src/pay.ts” for a single step
+  // the step itself when there is one to name: "Editing src/pay.ts" live, "Edited src/pay.ts" for a single step
   const step = active && !blocked ? s.current : single || null;
   const lead = step ? { verb: active ? NOW[step.verb] : AGENT_ACTIVITY_VERB_LABELS[step.verb], object: step.object } : null;
   const headline = active ? (blocked ? 'Czeka na decyzję' : 'Pracuje') : stepCount(s.steps);
@@ -278,7 +278,7 @@ function StateIcon({ active, blocked, failed, cancelled, errors }: { active: boo
   return <Check className={cn('size-3.5 shrink-0', errors ? 'text-subtle' : 'text-success')} aria-hidden />;
 }
 
-/** up to three tools with their names (icons only on phones), then „+2” */
+/** up to three tools with their names (icons only on phones), then "+2" */
 function ToolList({ tools }: { tools: AgentWorkTool[] }) {
   const shown = tools.slice(0, 3);
   const rest = tools.length - shown.length;
@@ -515,7 +515,7 @@ function ToolIO({ runId, toolUseId }: { runId: string; toolUseId: string }) {
   );
 }
 
-/** a long input / output is cut; „Pokaż całość” shows the rest */
+/** a long input / output is cut; "Show all" shows the rest */
 function Clipped({ label, text, error = false }: { label: string; text: string; error?: boolean }) {
   const [full, setFull] = useState(false);
   const long = text.length > CLIP;

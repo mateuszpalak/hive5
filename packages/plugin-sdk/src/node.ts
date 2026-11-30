@@ -44,7 +44,7 @@ export class IntegrityError extends Error {
   readonly expected: string;
   readonly actual: string;
   constructor(dir: string, expected: string, actual: string) {
-    super(`Niezgodna suma SHA-256 dla ${dir}: oczekiwano ${expected}, jest ${actual}`);
+    super(`SHA-256 mismatch for ${dir}: expected ${expected}, got ${actual}`);
     this.name = 'IntegrityError';
     this.dir = dir;
     this.expected = expected;

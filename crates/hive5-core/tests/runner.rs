@@ -83,9 +83,9 @@ async fn recv_until(ws: &mut Ws, mut pred: impl FnMut(&Value) -> bool) -> Vec<Va
 
 fn job(run_id: &str, prompt: &str, project: Option<&str>, mode: &str, port: u16) -> Value {
     json!({
-        "runId": run_id, "agentId": "a1", "orgId": "o1", "actingUserId": "u1", "prompt": prompt, "systemPrompt": "Jesteś testem",
+        "runId": run_id, "agentId": "a1", "orgId": "o1", "actingUserId": "u1", "prompt": prompt, "systemPrompt": "You are a test",
         "provider": "claude", "model": null, "permissionMode": mode, "projectId": project, "taskId": null, "resumeSessionId": null,
-        "project": project.map(|p| json!({"id": p, "name": "Repozytorium", "slug": "repo", "githubRepo": null, "defaultBranch": "main"})),
+        "project": project.map(|p| json!({"id": p, "name": "Repository", "slug": "repo", "githubRepo": null, "defaultBranch": "main"})),
         "workspace": if project.is_some() { "task_worktree" } else { "none" },
         "mcp": {"url": format!("http://127.0.0.1:{port}/mcp/run"), "token": "hive_run_abc", "expiresAt": "2030-01-01T00:00:00.000Z"},
         "idempotencyKey": format!("key-{run_id}"),
@@ -132,7 +132,7 @@ async fn job_guards_install_hooks_on_the_device() {
     let msgs = recv_until(&mut ws, |m| m["t"] == "run.done").await;
     let done = msgs.last().unwrap();
     assert_eq!(done["status"], "succeeded");
-    assert_eq!(done["result"], "Koniec (sprzeciwy: 2)");
+    assert_eq!(done["result"], "Done (objections: 2)");
 }
 
 #[tokio::test]
@@ -256,7 +256,7 @@ async fn repository_paths_with_project_fallback() {
     let m = recv_until(&mut ws, |m| m["t"] == "run.rejected").await;
     let m = m.last().unwrap();
     assert_eq!(m["code"], "no_project_mapping");
-    assert!(m["message"].as_str().unwrap().contains("Brak lokalnej ścieżki dla repozytorium Repo r3"), "{m}");
+    assert!(m["message"].as_str().unwrap().contains("No local path for repository Repo r3"), "{m}");
 
     // a null path removes the mapping
     let r = c.call("runner.configure", json!({"server": server.url(), "deviceToken": "hive_dev_test", "repos": {"r2": null}, "enable": false})).await.unwrap();
@@ -277,7 +277,7 @@ async fn rejections_steer_and_interrupt() {
     let m = recv(&mut ws).await;
     assert_eq!(m["t"], "run.rejected");
     assert_eq!(m["code"], "no_project_mapping");
-    assert!(m["message"].as_str().unwrap().contains("Brak lokalnej ścieżki dla projektu Repozytorium"));
+    assert!(m["message"].as_str().unwrap().contains("No local path for project Repository"));
 
     let mut j = job(&uuid(), "x", Some("p1"), "full", server.port);
     j["provider"] = json!("gemini");
@@ -296,15 +296,15 @@ async fn rejections_steer_and_interrupt() {
     // duplicate while alive → accepted again
     send(&mut ws, json!({"t": "run.start", "job": job(&slow, "slow:2", None, "full", server.port)})).await;
     recv_until(&mut ws, |m| m["t"] == "run.accepted").await;
-    send(&mut ws, json!({"t": "run.steer", "runId": slow, "text": "pospiesz się"})).await;
+    send(&mut ws, json!({"t": "run.steer", "runId": slow, "text": "hurry up"})).await;
     let msgs = recv_until(&mut ws, |m| m["t"] == "run.done").await;
-    assert_eq!(msgs.last().unwrap()["result"], "Skończyłem (steered: pospiesz się)");
+    assert_eq!(msgs.last().unwrap()["result"], "Finished (steered: hurry up)");
     assert!(d.state.join("scratch/a1").is_dir());
 
     let int = uuid();
     send(&mut ws, json!({"t": "run.start", "job": job(&int, "slow:30", None, "full", server.port)})).await;
     recv_until(&mut ws, |m| m["t"] == "run.event" && m["runId"] == int.as_str()).await;
-    send(&mut ws, json!({"t": "run.interrupt", "runId": int, "reason": "użytkownik"})).await;
+    send(&mut ws, json!({"t": "run.interrupt", "runId": int, "reason": "user"})).await;
     let msgs = recv_until(&mut ws, |m| m["t"] == "run.done" && m["runId"] == int.as_str()).await;
     assert_eq!(msgs.last().unwrap()["status"], "cancelled");
 }
@@ -373,7 +373,7 @@ async fn v1_server_fallback() {
     let msgs = recv_until(&mut ws, |m| m["t"] == "run.done").await;
     assert!(msgs.iter().all(|m| m.get("seq").is_none()), "no seq in v1");
     assert!(!msgs.iter().any(|m| m["t"] == "run.approval.request"));
-    assert_eq!(msgs.last().unwrap()["result"], "denied: Serwer nie obsługuje zgód z urządzenia");
+    assert_eq!(msgs.last().unwrap()["result"], "denied: The server does not support approvals from the device");
 }
 
 #[tokio::test]
@@ -414,7 +414,7 @@ async fn local_sessions_and_device_settings() {
     let r = recv(&mut ws).await;
     assert_eq!(r["t"], "local.read.result");
     assert_eq!(r["requestId"], "rq1");
-    assert!(r["error"].as_str().unwrap().contains("wyłączone"));
+    assert!(r["error"].as_str().unwrap().contains("turned off"));
 
     send(&mut ws, json!({"t": "device.settings", "herdr": {"export": true, "import": true}})).await;
     let mut st = Value::Null;
@@ -449,7 +449,7 @@ async fn claude_sessions_are_listed_read_and_resumed_in_their_folder() {
     std::fs::create_dir_all(&project).unwrap();
     let cwd = folder.to_string_lossy().into_owned();
     let lines = [
-        json!({"type": "user", "cwd": cwd, "entrypoint": "cli", "gitBranch": "main", "timestamp": "2026-11-01T10:00:01.000Z", "message": {"role": "user", "content": "Napraw testy"}}),
+        json!({"type": "user", "cwd": cwd, "entrypoint": "cli", "gitBranch": "main", "timestamp": "2026-11-01T10:00:01.000Z", "message": {"role": "user", "content": "Fix the tests"}}),
         json!({"type": "assistant", "cwd": cwd, "timestamp": "2026-11-01T10:00:02.000Z", "message": {"role": "assistant", "content": [{"type": "text", "text": "Gotowe."}]}}),
     ];
     let file = project.join(format!("{id}.jsonl"));
@@ -461,7 +461,7 @@ async fn claude_sessions_are_listed_read_and_resumed_in_their_folder() {
     // locally, without the server
     let local = c.call("claude.sessions", json!({})).await.unwrap();
     assert_eq!(local["sessions"][0]["id"], id);
-    assert_eq!(local["sessions"][0]["title"], "Napraw testy");
+    assert_eq!(local["sessions"][0]["title"], "Fix the tests");
 
     let (mut ws, _) = server.accept().await;
     send(&mut ws, json!({"t": "hello", "deviceId": "dev-1", "protocol": 2, "features": ["seq", "resume", "approvals", "claude_sessions"]})).await;
@@ -478,10 +478,10 @@ async fn claude_sessions_are_listed_read_and_resumed_in_their_folder() {
     assert_eq!(read["transcript"]["messages"][1], json!({"role": "assistant", "text": "Gotowe.", "at": "2026-11-01T10:00:02.000Z"}));
     send(&mut ws, json!({"t": "claude.read", "requestId": "cr2", "sessionId": "../../etc/passwd"})).await;
     let bad = recv_until(&mut ws, |m| m["t"] == "claude.read.result").await.pop().unwrap();
-    assert!(bad["error"].as_str().unwrap().contains("Nie znaleziono"));
+    assert!(bad["error"].as_str().unwrap().contains("not found"));
 
     let run = uuid();
-    let mut j = job(&run, "Dokończ", Some("p1"), "full", server.port);
+    let mut j = job(&run, "Finish", Some("p1"), "full", server.port);
     j["resumeSessionId"] = json!(id);
     j["cwdSource"] = json!("claude_session");
     send(&mut ws, json!({"t": "run.start", "job": j})).await;
@@ -495,7 +495,7 @@ async fn claude_sessions_are_listed_read_and_resumed_in_their_folder() {
 
     // a conversation the device does not have is refused, not run somewhere else
     let run2 = uuid();
-    let mut j2 = job(&run2, "Dokończ", None, "full", server.port);
+    let mut j2 = job(&run2, "Finish", None, "full", server.port);
     j2["resumeSessionId"] = json!("1b5a6a51-6f0e-4a4e-9d2b-3c1f2f6b7a10");
     j2["cwdSource"] = json!("claude_session");
     send(&mut ws, json!({"t": "run.start", "job": j2})).await;
@@ -544,12 +544,12 @@ async fn live_herdr_view_and_typing_through_the_server() {
                     let typed = sent.lock().unwrap().concat();
                     let result = match req["method"].as_str().unwrap_or("") {
                         "agent.list" => {
-                            json!({"agents": [{"pane_id": "w1:p1", "workspace_id": "w1", "tab_id": "w1:t1", "agent": "claude", "agent_status": "blocked", "title": "Zgoda?"}]})
+                            json!({"agents": [{"pane_id": "w1:p1", "workspace_id": "w1", "tab_id": "w1:t1", "agent": "claude", "agent_status": "blocked", "title": "Approve?"}]})
                         }
                         "workspace.list" => json!({"workspaces": []}),
                         "pane.read" => {
                             assert_eq!(req["params"]["format"], "ansi");
-                            json!({"read": {"pane_id": "w1:p1", "text": format!("Pozwolić? {typed}"), "revision": typed.len()}})
+                            json!({"read": {"pane_id": "w1:p1", "text": format!("Allow? {typed}"), "revision": typed.len()}})
                         }
                         "pane.send_text" => {
                             sent.lock().unwrap().push(req["params"]["text"].as_str().unwrap().to_string());
@@ -586,10 +586,10 @@ async fn live_herdr_view_and_typing_through_the_server() {
     };
     let first = recv_until(&mut ws, |m| m["t"] == "local.output").await.pop().unwrap();
     assert_eq!(first["seq"], 1);
-    assert!(decode(&first).contains("Pozwolić?"));
+    assert!(decode(&first).contains("Allow?"));
     send(&mut ws, json!({"t": "local.input", "attachId": "la_1", "data": "t\r"})).await;
     let echo = recv_until(&mut ws, |m| m["t"] == "local.output").await.pop().unwrap();
-    assert!(decode(&echo).contains("Pozwolić? t"), "{}", decode(&echo));
+    assert!(decode(&echo).contains("Allow? t"), "{}", decode(&echo));
     assert_eq!(sent.lock().unwrap().as_slice(), ["t\r"]);
 
     // an id the device did not report is refused; input for an unknown view says it is gone

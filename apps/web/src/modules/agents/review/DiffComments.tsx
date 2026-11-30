@@ -12,7 +12,7 @@ import { ResultDiffView, type DiffLineAt, type DiffMode, type SelectVia } from '
  * PLQ-431 — line comments in a diff and the composer that sends them.
  *
  * Select lines (click, Shift+click, drag over the line numbers, ↑/↓ with Shift), write a comment,
- * „Wyślij agentowi”: the comment becomes a token (a chip) in the composer — the agent composer on
+ * "Send to the agent": the comment becomes a token (a chip) in the composer: the agent composer on
  * the run page or, for a chat turn, the chat composer of that conversation. The composer sends all
  * its tokens together with the person's text as one message.
  */
@@ -310,7 +310,7 @@ export interface AgentComposerProps {
   sending: boolean;
   /** `text` may be empty when there are tokens */
   onSend: (text: string, commentIds: Id[]) => Promise<unknown>;
-  /** start with the text area open (the „Popraw” button) */
+  /** start with the text area open (the "Revise" button) */
   autoFocus?: boolean;
   onCancel?: () => void;
   className?: string;
@@ -406,7 +406,7 @@ export function AgentComposer({ drafts, scope, label, placeholder, hint, blocked
   );
 }
 
-/** „1 komentarz czeka”, „3 komentarze czekają”, „5 komentarzy czeka” */
+/** Polish plural of "comment waiting": "1 komentarz czeka", "3 komentarze czekają", "5 komentarzy czeka" */
 export function waitingLabel(n: number): string {
   if (n === 1) return '1 komentarz czeka';
   const last = n % 10;

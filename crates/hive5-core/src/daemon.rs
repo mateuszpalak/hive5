@@ -250,16 +250,16 @@ impl Daemon {
             }
         }
         if self.is_shutting_down() {
-            return Err(RpcError::invalid_state(ErrorReason::ShuttingDown, "Hive5 Core kończy działanie"));
+            return Err(RpcError::invalid_state(ErrorReason::ShuttingDown, "Hive5 Core is shutting down"));
         }
         let kind = match p.kind.as_str() {
             "agent" => SessionKind::Agent,
             "terminal" => SessionKind::Terminal,
-            _ => return Err(RpcError::invalid_params_reason(ErrorReason::InvalidKind, "kind musi być agent albo terminal")),
+            _ => return Err(RpcError::invalid_params_reason(ErrorReason::InvalidKind, "kind must be agent or terminal")),
         };
         let alive = self.all_sessions().iter().filter(|s| s.lock().info.lifecycle != Lifecycle::Exited).count();
         if alive >= self.cfg.max_sessions {
-            return Err(RpcError::limit(ErrorReason::MaxSessions, "Osiągnięto limit sesji"));
+            return Err(RpcError::limit(ErrorReason::MaxSessions, "Session limit reached"));
         }
         let roots = self.workspace_roots();
         let cwd = isolation::confine(&roots, &p.cwd)?;
@@ -276,7 +276,7 @@ impl Daemon {
         let mut private = PrivateState { idempotency_key: p.idempotency_key.clone(), plan: plan.clone(), isolation: p.isolation.clone(), ..Default::default() };
         let (agent_info, terminal_info) = match kind {
             SessionKind::Agent => {
-                let mut spec = p.agent.clone().ok_or_else(|| RpcError::invalid_params("agent: brak specyfikacji sesji agenta"))?;
+                let mut spec = p.agent.clone().ok_or_else(|| RpcError::invalid_params("agent: missing agent session spec"))?;
                 validate_mcp_servers(spec.mcp_servers.as_ref())?;
                 match spec.provider.as_deref() {
                     None | Some("claude") => spec.provider = None,
@@ -284,13 +284,13 @@ impl Daemon {
                     Some(other) => {
                         return Err(RpcError::invalid_params_reason(
                             ErrorReason::InvalidProvider,
-                            format!("agent.provider: nieobsługiwany dostawca „{other}” (claude, codex)"),
+                            format!("agent.provider: unsupported provider \"{other}\" (claude, codex)"),
                         ))
                     }
                 }
                 if let Some(home) = spec.codex_home.clone() {
                     if !Path::new(&home).is_absolute() {
-                        return Err(RpcError::invalid_params("codexHome musi być ścieżką bezwzględną"));
+                        return Err(RpcError::invalid_params("codexHome must be an absolute path"));
                     }
                     if plan.uid.is_some() {
                         let canon = isolation::confine_config_dir(&self.cfg, &roots, &self.paths.state, &home)?;
@@ -300,7 +300,7 @@ impl Daemon {
                 }
                 for src in spec.setting_sources.iter().flatten() {
                     if !matches!(src.as_str(), "user" | "project" | "local") {
-                        return Err(RpcError::invalid_params(format!("settingSources: nieznane źródło ustawień „{src}”")));
+                        return Err(RpcError::invalid_params(format!("settingSources: unknown settings source \"{src}\"")));
                     }
                 }
                 if let Some(dirs) = spec.plugin_dirs.take() {
@@ -312,7 +312,7 @@ impl Daemon {
                 }
                 if let Some(dir) = spec.claude_config_dir.clone() {
                     if !Path::new(&dir).is_absolute() {
-                        return Err(RpcError::invalid_params("claudeConfigDir musi być ścieżką bezwzględną"));
+                        return Err(RpcError::invalid_params("claudeConfigDir must be an absolute path"));
                     }
                     if plan.uid.is_some() {
                         // the dir is handed over to the session uid: it must be a dedicated
@@ -384,13 +384,13 @@ impl Daemon {
             agent: agent_info,
             terminal: terminal_info,
         };
-        store::ensure_private_dir(&dir).map_err(|e| RpcError::internal(format!("Nie można utworzyć katalogu sesji: {e}")))?;
+        store::ensure_private_dir(&dir).map_err(|e| RpcError::internal(format!("Cannot create the session directory: {e}")))?;
         #[cfg(unix)]
         if let Some(uid) = plan.uid {
             // the session dir (session.json, journal) stays daemon-only; what the session uid
             // needs lives in its exchange dir (root-owned, readable by the uid's group only)
             self.prepare_exchange_dir(&id, uid)
-                .map_err(|e| RpcError::spawn_failed(ErrorReason::IsolationUnavailable, format!("Nie można przygotować katalogu wymiany sesji: {e}")))?;
+                .map_err(|e| RpcError::spawn_failed(ErrorReason::IsolationUnavailable, format!("Cannot prepare the session exchange directory: {e}")))?;
             let home = self.paths.homes().join(uid.to_string());
             let mut dirs: Vec<&Path> = vec![&home, &cwd];
             let cfgdir = private.agent_spec.as_ref().and_then(|s| s.claude_config_dir.clone()).map(PathBuf::from);
@@ -402,7 +402,7 @@ impl Daemon {
                 dirs.push(c);
             }
             isolation::prepare_dirs_for_uid(&dirs, uid, self.cfg.isolation.run_as.shared_gid, &self.cfg.allow_uids)
-                .map_err(|e| RpcError::spawn_failed(ErrorReason::IsolationUnavailable, format!("Nie można przygotować katalogów dla uid {uid}: {e}")))?;
+                .map_err(|e| RpcError::spawn_failed(ErrorReason::IsolationUnavailable, format!("Cannot prepare the directories for uid {uid}: {e}")))?;
         }
         let session = Session::new(id.clone(), dir.clone(), info, private);
 
@@ -424,7 +424,7 @@ impl Daemon {
                                     &session,
                                     &mut st,
                                     "agent.event",
-                                    json!({"turn": 0, "event": AgentEvent::Thinking { text: "Sandbox niedostępny — sesja działa bez bwrap.".into() }}),
+                                    json!({"turn": 0, "event": AgentEvent::Thinking { text: "Sandbox unavailable: the session runs without bwrap.".into() }}),
                                 );
                             }
                             session.persist_locked(&st);
@@ -507,7 +507,7 @@ impl Daemon {
         }
         let meta = std::fs::symlink_metadata(&dir)?;
         if !meta.file_type().is_dir() || meta.uid() != nix::unistd::geteuid().as_raw() {
-            return Err(std::io::Error::other(format!("{} nie jest katalogiem demona", dir.display())));
+            return Err(std::io::Error::other(format!("{} is not a daemon directory", dir.display())));
         }
         nix::unistd::chown(&dir, None, Some(nix::unistd::Gid::from_raw(uid))).map_err(std::io::Error::from)?;
         store::set_mode(&dir, 0o750)?;
@@ -571,11 +571,11 @@ impl Daemon {
             (st.info.kind, st.info.lifecycle)
         };
         if lifecycle == Lifecycle::Exited {
-            return Err(RpcError::invalid_state(ErrorReason::SessionExited, "Sesja zakończyła działanie"));
+            return Err(RpcError::invalid_state(ErrorReason::SessionExited, "The session has exited"));
         }
         match kind {
             SessionKind::Terminal => {
-                let t = self.terminal(&s.id).ok_or_else(|| RpcError::invalid_state(ErrorReason::SessionExited, "Terminal zakończył działanie"))?;
+                let t = self.terminal(&s.id).ok_or_else(|| RpcError::invalid_state(ErrorReason::SessionExited, "The terminal has exited"))?;
                 let mut data = p.text.clone().into_bytes();
                 if p.enter == Some(true) {
                     data.push(b'\r');
@@ -584,7 +584,7 @@ impl Daemon {
                 Ok((s.snapshot(), None, false))
             }
             SessionKind::Agent => {
-                let h = self.agent_handle(&s.id).ok_or_else(|| RpcError::invalid_state(ErrorReason::SessionExited, "Sesja zakończyła działanie"))?;
+                let h = self.agent_handle(&s.id).ok_or_else(|| RpcError::invalid_state(ErrorReason::SessionExited, "The session has exited"))?;
                 let (turn, queued) = h.send(p.text, p.mode.unwrap_or_default(), p.attachments.unwrap_or_default()).await?;
                 Ok((s.snapshot(), turn, queued))
             }
@@ -606,7 +606,7 @@ impl Daemon {
         let sig = match signal.as_deref() {
             None | Some("TERM") => "TERM",
             Some("KILL") => "KILL",
-            Some(other) => return Err(RpcError::invalid_params(format!("Nieznany sygnał {other}"))),
+            Some(other) => return Err(RpcError::invalid_params(format!("Unknown signal {other}"))),
         };
         if let Some(h) = self.agent_handle(id) {
             h.kill(sig).await;
@@ -617,7 +617,7 @@ impl Daemon {
             // sessions loaded after a restart have no runtime; mark them exited directly
             let mut st = s.lock();
             if st.info.lifecycle != Lifecycle::Exited {
-                self.cancel_approvals(&s, &mut st, "Sesja zakończona");
+                self.cancel_approvals(&s, &mut st, "Session ended");
                 self.set_lifecycle(&s, &mut st, Lifecycle::Exited);
                 st.info.ended_at = Some(now_iso());
                 self.emit(&s, &mut st, "session.exited", json!({"exitCode": null, "signal": sig, "reason": "killed"}));
@@ -656,15 +656,13 @@ impl Daemon {
         let mut st = s.lock();
         let Some(pending) = st.pending.remove(&p.request_id) else {
             if st.private.decided.contains(&p.request_id) {
-                return Err(RpcError::invalid_state(ErrorReason::AlreadyDecided, "Ta prośba została już rozstrzygnięta"));
+                return Err(RpcError::invalid_state(ErrorReason::AlreadyDecided, "This request has already been decided"));
             }
-            return Err(RpcError::not_found(ErrorReason::ApprovalNotFound, "Nie ma takiej prośby o zgodę"));
+            return Err(RpcError::not_found(ErrorReason::ApprovalNotFound, "No such approval request"));
         };
         let (decision, answer) = match p.decision.as_str() {
             "allow" => ("allow", ApprovalAnswer::Allow { updated_input: p.updated_input.clone() }),
-            _ => {
-                ("deny", ApprovalAnswer::Deny { message: p.message.clone().filter(|m| !m.is_empty()).unwrap_or_else(|| "Odrzucono przez użytkownika".into()) })
-            }
+            _ => ("deny", ApprovalAnswer::Deny { message: p.message.clone().filter(|m| !m.is_empty()).unwrap_or_else(|| "Denied by the user".into()) }),
         };
         self.emit(&s, &mut st, "approval.resolved", json!({"requestId": p.request_id, "decision": decision, "message": p.message, "decidedBy": p.decided_by}));
         remember_decided(&mut st.private, &p.request_id);
@@ -684,22 +682,22 @@ impl Daemon {
     /// in `ask_first`.
     pub async fn permission_request(&self, session_id: &str, tool: String, input: Value, tool_use_id: Option<String>) -> ApprovalAnswer {
         let Ok(s) = self.get(session_id) else {
-            return ApprovalAnswer::Deny { message: "Sesja nie istnieje".into() };
+            return ApprovalAnswer::Deny { message: "The session does not exist".into() };
         };
         let rx = {
             let mut st = s.lock();
             let (mode, extra) = match (&st.info.agent, &st.private.agent_spec) {
                 (Some(a), Some(spec)) => (a.permission_mode, spec.allowed_tools.clone().unwrap_or_default()),
-                _ => return ApprovalAnswer::Deny { message: "To nie jest sesja agenta".into() },
+                _ => return ApprovalAnswer::Deny { message: "This is not an agent session".into() },
             };
             match policy::decide(mode, &tool, &extra) {
                 Decision::Allow => return ApprovalAnswer::Allow { updated_input: None },
-                Decision::Deny if mode == PermissionMode::ReadOnly => return ApprovalAnswer::Deny { message: "Tryb tylko do odczytu".into() },
-                Decision::Deny => return ApprovalAnswer::Deny { message: "Narzędzie niedostępne w Hive5".into() },
+                Decision::Deny if mode == PermissionMode::ReadOnly => return ApprovalAnswer::Deny { message: "Read-only mode".into() },
+                Decision::Deny => return ApprovalAnswer::Deny { message: "Tool not available in Hive5".into() },
                 Decision::Ask => {}
             }
             if !st.info.agent.as_ref().is_some_and(|a| a.turn_in_progress) {
-                return ApprovalAnswer::Deny { message: "Tura przerwana".into() };
+                return ApprovalAnswer::Deny { message: "Turn interrupted".into() };
             }
             let approval = CoreApproval {
                 request_id: short_id("ap_"),
@@ -719,7 +717,7 @@ impl Daemon {
             s.persist_locked(&st);
             rx
         };
-        rx.await.unwrap_or(ApprovalAnswer::Deny { message: "Tura przerwana".into() })
+        rx.await.unwrap_or(ApprovalAnswer::Deny { message: "Turn interrupted".into() })
     }
 
     pub fn read(&self, p: ReadParams) -> RpcResult<Value> {
@@ -733,7 +731,7 @@ impl Daemon {
                     None => {
                         let st = s.lock();
                         let Some(ti) = &st.info.terminal else {
-                            return Err(RpcError::invalid_state(ErrorReason::NotTerminal, "Ekran mają tylko sesje terminala"));
+                            return Err(RpcError::invalid_state(ErrorReason::NotTerminal, "Only terminal sessions have a screen"));
                         };
                         terminal::saved_screen(&s.dir, ti)
                     }
@@ -751,7 +749,7 @@ impl Daemon {
                 let next = events.last().map(|e| e.seq).unwrap_or(from);
                 Ok(json!({"format": "events", "events": events, "nextSeq": next, "more": more}))
             }
-            other => Err(RpcError::invalid_params(format!("Nieznany format {other}"))),
+            other => Err(RpcError::invalid_params(format!("Unknown format {other}"))),
         }
     }
 
@@ -765,7 +763,7 @@ impl Daemon {
                 let current = st.info.terminal.as_ref().and_then(|t| t.controller.clone());
                 if let Some(cur) = current.as_deref().filter(|c| *c != conn.id) {
                     if !force {
-                        return Err(RpcError::invalid_state(ErrorReason::NotController, "Inny klient kontroluje terminal (użyj force)"));
+                        return Err(RpcError::invalid_state(ErrorReason::NotController, "Another client controls the terminal (use force)"));
                     }
                     let cur = cur.to_string();
                     drop(st);
@@ -808,7 +806,7 @@ impl Daemon {
     pub fn detach(&self, conn: &ConnHandle, attachment_id: &str) -> RpcResult<()> {
         let info = conn.attachments.lock().unwrap_or_else(|e| e.into_inner()).remove(attachment_id);
         let Some(info) = info else {
-            return Err(RpcError::not_found(ErrorReason::AttachmentNotFound, "Nie ma takiego podłączenia"));
+            return Err(RpcError::not_found(ErrorReason::AttachmentNotFound, "No such attachment"));
         };
         if let Ok(s) = self.get(&info.session_id) {
             s.remove_attachment(attachment_id);
@@ -848,14 +846,14 @@ impl Daemon {
     fn check_controller(&self, s: &Session, conn_id: Option<&str>) -> RpcResult<()> {
         let st = s.lock();
         let Some(t) = &st.info.terminal else {
-            return Err(RpcError::invalid_state(ErrorReason::NotTerminal, "To nie jest sesja terminala"));
+            return Err(RpcError::invalid_state(ErrorReason::NotTerminal, "This is not a terminal session"));
         };
         if st.info.lifecycle == Lifecycle::Exited {
-            return Err(RpcError::invalid_state(ErrorReason::SessionExited, "Terminal zakończył działanie"));
+            return Err(RpcError::invalid_state(ErrorReason::SessionExited, "The terminal has exited"));
         }
         if let (Some(ctrl), Some(me)) = (t.controller.as_deref(), conn_id) {
             if ctrl != me {
-                return Err(RpcError::invalid_state(ErrorReason::NotController, "Inny klient kontroluje terminal"));
+                return Err(RpcError::invalid_state(ErrorReason::NotController, "Another client controls the terminal"));
             }
         }
         Ok(())
@@ -864,7 +862,7 @@ impl Daemon {
     pub fn terminal_input(&self, conn_id: Option<&str>, id: &str, data: Vec<u8>) -> RpcResult<()> {
         let s = self.get(id)?;
         self.check_controller(&s, conn_id)?;
-        let t = self.terminal(id).ok_or_else(|| RpcError::invalid_state(ErrorReason::SessionExited, "Terminal zakończył działanie"))?;
+        let t = self.terminal(id).ok_or_else(|| RpcError::invalid_state(ErrorReason::SessionExited, "The terminal has exited"))?;
         t.write(&data)
     }
 
@@ -872,9 +870,9 @@ impl Daemon {
         let s = self.get(id)?;
         self.check_controller(&s, conn_id)?;
         if !(2..=1000).contains(&cols) || !(2..=500).contains(&rows) {
-            return Err(RpcError::invalid_params("Niepoprawny rozmiar terminala"));
+            return Err(RpcError::invalid_params("Invalid terminal size"));
         }
-        let t = self.terminal(id).ok_or_else(|| RpcError::invalid_state(ErrorReason::SessionExited, "Terminal zakończył działanie"))?;
+        let t = self.terminal(id).ok_or_else(|| RpcError::invalid_state(ErrorReason::SessionExited, "The terminal has exited"))?;
         t.resize(cols, rows)?;
         let mut st = s.lock();
         if let Some(ti) = st.info.terminal.as_mut() {
@@ -1012,14 +1010,14 @@ impl Daemon {
                             // approvals of the lost process are gone
                             let stale: Vec<CoreApproval> = std::mem::take(&mut st.info.pending_approvals);
                             for a in stale {
-                                self.emit(&s, &mut st, "approval.resolved", json!({"requestId": a.request_id, "decision": "cancelled", "message": "Przerwane przez restart hive5-core", "decidedBy": null}));
+                                self.emit(&s, &mut st, "approval.resolved", json!({"requestId": a.request_id, "decision": "cancelled", "message": "Interrupted by a hive5-core restart", "decidedBy": null}));
                                 remember_decided(&mut st.private, &a.request_id);
                             }
                             let in_progress = st.info.agent.as_ref().is_some_and(|a| a.turn_in_progress);
                             let mut recovery = None;
                             if in_progress {
                                 let (turn, csid) = st.info.agent.as_ref().map(|a| (a.turns, a.claude_session_id.clone())).unwrap_or((0, None));
-                                let msg = "Przerwane przez restart hive5-core";
+                                let msg = "Interrupted by a hive5-core restart";
                                 if let Some(a) = st.info.agent.as_mut() {
                                     a.turn_in_progress = false;
                                     a.last_error = Some(msg.into());
@@ -1144,10 +1142,10 @@ fn remember_decided(p: &mut PrivateState, id: &str) {
 fn validate_mcp_servers(servers: Option<&BTreeMap<String, Value>>) -> RpcResult<()> {
     for (name, cfg) in servers.into_iter().flatten() {
         if name == policy::PERMISSION_SERVER {
-            return Err(RpcError::invalid_params(format!("Nazwa serwera MCP {name} jest zarezerwowana")));
+            return Err(RpcError::invalid_params(format!("The MCP server name {name} is reserved")));
         }
         if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
-            return Err(RpcError::invalid_params(format!("Niepoprawna nazwa serwera MCP: {name}")));
+            return Err(RpcError::invalid_params(format!("Invalid MCP server name: {name}")));
         }
         let t = cfg.get("type").and_then(Value::as_str).unwrap_or("");
         let ok = match t {
@@ -1156,7 +1154,7 @@ fn validate_mcp_servers(servers: Option<&BTreeMap<String, Value>>) -> RpcResult<
             _ => false,
         };
         if !ok {
-            return Err(RpcError::invalid_params(format!("Niepoprawna konfiguracja serwera MCP {name}")));
+            return Err(RpcError::invalid_params(format!("Invalid configuration of MCP server {name}")));
         }
     }
     Ok(())
@@ -1207,27 +1205,27 @@ pub fn transcript(events: &[CoreEvent]) -> String {
     let mut parts: Vec<String> = Vec::new();
     for e in events {
         match e.kind.as_str() {
-            "agent.turn.started" => parts.push(format!("## Użytkownik\n\n{}", e.data["input"].as_str().unwrap_or(""))),
+            "agent.turn.started" => parts.push(format!("## User\n\n{}", e.data["input"].as_str().unwrap_or(""))),
             "agent.event" => {
                 let ev = &e.data["event"];
                 match ev["type"].as_str() {
                     Some("message") => parts.push(format!("## Claude\n\n{}", ev["text"].as_str().unwrap_or(""))),
-                    Some("tool_use") => parts.push(format!("> narzędzie {}: {}", ev["name"].as_str().unwrap_or(""), ev["input"])),
+                    Some("tool_use") => parts.push(format!("> tool {}: {}", ev["name"].as_str().unwrap_or(""), ev["input"])),
                     Some("tool_result") => {
                         let out = match &ev["output"] {
                             Value::String(s) => s.clone(),
                             other => other.to_string(),
                         };
                         let short = crate::util::truncate_chars(&out, 2000);
-                        let label = if ev["isError"].as_bool() == Some(true) { "błąd narzędzia" } else { "wynik" };
+                        let label = if ev["isError"].as_bool() == Some(true) { "tool error" } else { "result" };
                         parts.push(format!("> {label}: {short}"));
                     }
-                    Some("error") => parts.push(format!("> błąd: {}", ev["message"].as_str().unwrap_or(""))),
+                    Some("error") => parts.push(format!("> error: {}", ev["message"].as_str().unwrap_or(""))),
                     _ => {}
                 }
             }
-            "approval.requested" => parts.push(format!("> prośba o zgodę: {}", e.data["approval"]["title"].as_str().unwrap_or(""))),
-            "approval.resolved" => parts.push(format!("> decyzja: {}", e.data["decision"].as_str().unwrap_or(""))),
+            "approval.requested" => parts.push(format!("> approval request: {}", e.data["approval"]["title"].as_str().unwrap_or(""))),
+            "approval.resolved" => parts.push(format!("> decision: {}", e.data["decision"].as_str().unwrap_or(""))),
             _ => {}
         }
     }
@@ -1299,13 +1297,13 @@ mod tests {
     fn transcript_rendering() {
         let ev = |seq, kind: &str, data: Value| CoreEvent { seq, ts: "t".into(), session_id: Some("s".into()), kind: kind.into(), data };
         let t = transcript(&[
-            ev(1, "agent.turn.started", json!({"turn":1,"input":"Cześć","mode":"start"})),
+            ev(1, "agent.turn.started", json!({"turn":1,"input":"Hi","mode":"start"})),
             ev(2, "agent.event", json!({"turn":1,"event":{"type":"text_delta","text":"x"}})),
             ev(3, "agent.event", json!({"turn":1,"event":{"type":"tool_use","id":"t","name":"Bash","input":{"command":"ls"}}})),
             ev(4, "agent.event", json!({"turn":1,"event":{"type":"tool_result","id":"t","output":"a.txt","isError":false}})),
-            ev(5, "agent.event", json!({"turn":1,"event":{"type":"message","text":"Gotowe"}})),
+            ev(5, "agent.event", json!({"turn":1,"event":{"type":"message","text":"Done"}})),
         ]);
-        assert_eq!(t, "## Użytkownik\n\nCześć\n\n> narzędzie Bash: {\"command\":\"ls\"}\n\n> wynik: a.txt\n\n## Claude\n\nGotowe");
+        assert_eq!(t, "## User\n\nHi\n\n> tool Bash: {\"command\":\"ls\"}\n\n> result: a.txt\n\n## Claude\n\nDone");
     }
 
     #[test]

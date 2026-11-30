@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { Id, IsoDate } from './domain.ts';
 
 /**
- * PLAN §15.1 p.2 — „Przypomnij mi później”. A reminder belongs to one person and nobody else sees
+ * PLAN §15.1 p.2: "Remind me later". A reminder belongs to one person and nobody else sees
  * it. It points at a chat message or is a plain note. When it fires it shows up in the inbox and on
  * the dashboard (and as a notification of kind `reminder`); it can be snoozed or marked done.
  */
@@ -12,8 +12,8 @@ export type ReminderTarget = { kind: 'message'; channelId: Id; messageId: Id; th
 /**
  * - pending   — waiting for `remindAt`
  * - fired     — time has come; shown in the inbox until done / snoozed
- * - done      — dismissed by the owner
- * - cancelled — deleted (or the message disappeared)
+ * - done      : dismissed by the owner
+ * - cancelled : deleted (or the message disappeared)
  */
 export type ReminderStatus = 'pending' | 'fired' | 'done' | 'cancelled';
 export const REMINDER_STATUSES = ['pending', 'fired', 'done', 'cancelled'] as const satisfies readonly ReminderStatus[];
@@ -51,12 +51,12 @@ export type ReminderPreset = '20m' | '1h' | '3h' | 'tomorrow' | 'next_week' | 'c
 export const REMINDER_PRESETS = ['20m', '1h', '3h', 'tomorrow', 'next_week', 'custom'] as const satisfies readonly ReminderPreset[];
 
 export const REMINDER_PRESET_LABELS: Record<ReminderPreset, string> = {
-  '20m': 'Za 20 minut',
-  '1h': 'Za godzinę',
-  '3h': 'Za 3 godziny',
-  tomorrow: 'Jutro o 9:00',
-  next_week: 'W przyszłym tygodniu',
-  custom: 'Wybierz datę i godzinę…',
+  '20m': 'In 20 minutes',
+  '1h': 'In an hour',
+  '3h': 'In 3 hours',
+  tomorrow: 'Tomorrow at 9:00',
+  next_week: 'Next week',
+  custom: 'Pick a date and time…',
 };
 
 /** Hour (local time) used by `tomorrow` and `next_week`. */
@@ -106,7 +106,7 @@ export const createReminderBodySchema = z
     note: z.string().trim().max(2000).default(''),
     remindAt: isoDate,
   })
-  .refine((v) => v.target.kind !== 'note' || v.note.length > 0, { message: 'Notatka nie może być pusta', path: ['note'] });
+  .refine((v) => v.target.kind !== 'note' || v.note.length > 0, { message: 'The note cannot be empty', path: ['note'] });
 export type CreateReminderBody = z.input<typeof createReminderBodySchema>;
 
 /** POST /api/<owner module>/reminders/:id/snooze */

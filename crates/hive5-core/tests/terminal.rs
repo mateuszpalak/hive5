@@ -61,9 +61,9 @@ async fn terminal_lifecycle() {
 
     // title (OSC 2) → terminal.title event
     subscribe(&mut c, json!({"sessionIds": [sid]})).await;
-    c.call("session.send", json!({"sessionId": sid, "text": "printf '\\033]2;Tytuł\\007'", "enter": true})).await.unwrap();
+    c.call("session.send", json!({"sessionId": sid, "text": "printf '\\033]2;Title\\007'", "enter": true})).await.unwrap();
     let t = wait_event(&mut c, T, |e| e["type"] == "terminal.title").await;
-    assert_eq!(t["data"]["title"], "Tytuł");
+    assert_eq!(t["data"]["title"], "Title");
 
     // a second client cannot type / take control without force
     let mut c2 = d.client().await;
@@ -130,7 +130,7 @@ async fn terminal_exit_code_kill_and_restart() {
         assert_eq!(g["session"]["status"], "error");
         assert_eq!(g["session"]["terminal"]["exitCode"], 7);
 
-        let r = c.call("session.start", json!({"kind": "terminal", "cwd": d.workspace, "name": "długi"})).await.unwrap();
+        let r = c.call("session.start", json!({"kind": "terminal", "cwd": d.workspace, "name": "long"})).await.unwrap();
         let alive = r["session"]["id"].as_str().unwrap().to_string();
         let r = c.call("session.start", json!({"kind": "terminal", "cwd": d.workspace, "terminal": {"command": ["sleep", "60"]}})).await.unwrap();
         let killed = r["session"]["id"].as_str().unwrap().to_string();

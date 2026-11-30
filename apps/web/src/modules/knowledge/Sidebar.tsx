@@ -5,7 +5,7 @@ import { useTree } from './api';
 import { SECTIONS, useSearchParams } from './components';
 import { clean, DocTree, parseFilters } from './tree';
 
-/** The Wiedza section sidebar's pages (PLQ-445): Dokumenty, Kod, Moja pamięć, Zasady projektu, MCP. */
+/** The Knowledge section sidebar's pages (PLQ-445): Documents, Code, My memory, Project guidelines, MCP. */
 export function KnowledgePagesSection() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   // documents (list, a doc, the editor) are under /knowledge itself

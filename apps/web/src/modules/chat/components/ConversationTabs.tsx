@@ -39,7 +39,7 @@ export function openTabs(list: ConversationList | undefined, activeId: Id | null
 }
 
 /**
- * PLQ-407: tabs of a private conversation — „Główna” (the existing history) and separate
+ * PLQ-407: tabs of a private conversation: "Main" (the existing history) and separate
  * conversations. Scroll sideways when they don't fit; the menu next to them holds the tab actions,
  * every open tab (to reach the ones scrolled away) and the closed / archived tabs.
  */

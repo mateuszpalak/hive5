@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 /**
- * Search operators of the chat message search (dialog „Szukaj w wiadomościach” and the message
+ * Search operators of the chat message search (dialog "Search messages" and the message
  * results of ⌘K). The text a person types is split into operator tokens and free text:
  *
  *   from:@ala in:#ogólny has:link before:wczoraj "baza danych" -test
@@ -11,8 +11,11 @@ import { z } from 'zod';
  * - `has:link|plik|obraz|wzmianka|zadanie`, `is:nieprzeczytane|wątek`
  * - `before:` / `after:` / `on:` with a Polish date: `12.03.2026`, `12.03`, `2026-03-12`,
  *   `12-marca`, `marzec`, `03.2026`, `2026`, or relative `dziś`, `wczoraj`, `przedwczoraj`,
- *   `7d`, `2t` (tygodnie), `3m` (miesiące), `1r` (lata)
+ *   `7d`, `2t` (weeks), `3m` (months), `1r` (years)
  * - free text: words (prefix match), `"quoted phrases"` and `-exclusions`
+ *
+ * The operator values, aliases and labels are Polish search syntax on purpose; English aliases
+ * are accepted as well.
  */
 
 export const CHAT_SEARCH_OPERATORS = ['from', 'in', 'has', 'is', 'before', 'after', 'on'] as const;

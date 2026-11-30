@@ -11,7 +11,7 @@ import { ThisDeviceCard } from './ThisDevice';
 
 const ago = (iso: string | null) => (iso ? new Date(iso).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' }) : 'nigdy');
 
-/** Ustawienia → Urządzenia: devices that can run agents locally (PLAN §4a, §4b). */
+/** Settings → Devices: devices that can run agents locally (PLAN §4a, §4b). */
 export function DevicesPanel() {
   const { user } = useSession();
   const devices = useDevices();

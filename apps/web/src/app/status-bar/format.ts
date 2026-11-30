@@ -16,7 +16,7 @@ export function plural(n: number, one: string, few: string, many: string): strin
 
 export interface BarLimit {
   id: string;
-  /** short label on the bar: „5 h”, „Tydzień” */
+  /** short label on the bar: "5 h", "Week" */
   short: string;
   label: string;
   left: number | null;
@@ -94,7 +94,7 @@ export function batteryTone(b: NonNullable<HostMetrics['battery']>): LoadTone {
 
 const GB = 1024 ** 3;
 
-/** „12,4 GB” */
+/** "12,4 GB" */
 export function formatGb(bytes: number): string {
   return `${(bytes / GB).toLocaleString('pl-PL', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} GB`;
 }

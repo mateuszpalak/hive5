@@ -2,25 +2,25 @@ import { z } from 'zod';
 import type { Id, IsoDate, ProviderLimits } from './domain.ts';
 
 /**
- * Two brakes that protect the payer's Claude limit (PLQ-414 „the caller pays”).
+ * Two brakes that protect the payer's Claude limit (PLQ-414 "the caller pays").
  *
  * F7 — **pause at 95 % of the limit.** While a run works, the payer's 5-hour and weekly windows are
  * watched (limits pushed by the run, the stored snapshot). When one reaches `LIMIT_PAUSE_PERCENT`,
  * the run stops at the next step boundary (after a tool result or a finished turn), keeps its
  * provider session and waits in `blocked` for the person: continue now (spend the rest), hand the
- * work off („Zleć wykonanie…”), resume automatically when the window resets, or cancel.
+ * work off ("Hand off…"), resume automatically when the window resets, or cancel.
  *
  * F12 — **autonomy brake for agent ↔ agent chains.** Agents that call each other in a conversation
  * without a human message in between may do at most `maxRuns` runs, or use `maxFiveHourPercent`
- * of the payer's 5-hour window, before the chain waits for a person („Kontynuuj (+N)” /
- * „Zatrzymaj łańcuch”). Only runs paid by the same payer in the same chain count. Defaults per org
- * (Ustawienia → Agenci, admins) with per-channel overrides.
+ * of the payer's 5-hour window, before the chain waits for a person ("Continue (+N)" /
+ * "Stop the chain"). Only runs paid by the same payer in the same chain count. Defaults per org
+ * (Settings → Agents, admins) with per-channel overrides.
  */
 
 export const LIMIT_PAUSE_PERCENT = 95;
 
 /**
- * Work longer than this „pracuje w tle”: it keeps running on the server / device when the person
+ * Work longer than this "works in the background": it keeps running on the server / device when the person
  * closes the app, and they are notified when it ends (also for chat replies).
  */
 export const BACKGROUND_RUN_MS = 60_000;
@@ -59,7 +59,7 @@ export interface LimitPause {
   id: Id;
   /**
    * PLQ-436: `limit` = stopped at 95 % of the payer's window; `restart` = a server / Hive5 Core
-   * restart interrupted the run („Przerwane przez restart”) — it waits for „Kontynuuj” instead of
+   * restart interrupted the run ("Interrupted by a restart"); it waits for "Continue" instead of
    * resuming by itself (the window fields are then `restart` / 0 and mean nothing).
    */
   reason: LimitPauseReason;
@@ -77,7 +77,7 @@ export interface LimitPause {
   usedPercent: number;
   resetsAt: IsoDate | null;
   status: LimitPauseStatus;
-  /** „Wznów po odnowieniu”: when the run continues by itself */
+  /** "Resume after the reset": when the run continues by itself */
   resumeAt: IsoDate | null;
   decidedBy: Id | null;
   decidedAt: IsoDate | null;
@@ -93,7 +93,7 @@ export type LimitPauseAction = (typeof LIMIT_PAUSE_ACTIONS)[number];
 
 export const limitPauseDecisionSchema = z.object({
   action: z.enum(LIMIT_PAUSE_ACTIONS),
-  /** handed_off: the „Zleć wykonanie…” request that took the work over */
+  /** handed_off: the "Hand off…" request that took the work over */
   handoffId: z.string().uuid().optional(),
 });
 export type LimitPauseDecision = z.input<typeof limitPauseDecisionSchema>;
@@ -114,7 +114,7 @@ export const agentChainLimitsSchema = z.object({
   maxFiveHourPercent: z.number().int().min(1).max(100),
 });
 
-/** Ustawienia → Agenci: the org default and per-channel overrides */
+/** Settings → Agents: the org default and per-channel overrides */
 export interface AgentChainSettings {
   org: AgentChainLimits;
   /** true when the org never saved its own values (the defaults apply) */
@@ -171,7 +171,7 @@ export interface ChainBrake {
   triggerMessageId: Id;
   pendingAgentIds: Id[];
   pendingAgentNames: string[];
-  /** „Kontynuuj (+N)” adds this many runs (the configured maxRuns) */
+  /** "Continue (+N)" adds this many runs (the configured maxRuns) */
   grant: number;
   decidedBy: Id | null;
   decidedAt: IsoDate | null;

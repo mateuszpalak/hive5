@@ -7,9 +7,9 @@ import { conforms, idSchema, isoDateSchema, tolerantEnum } from './wire-schema.t
  * PLQ-431 — line comments on an agent's changes, sent to the agent from the composer.
  *
  * A person selects lines in a diff (a result version of a review, or the live changes of a run's
- * worktree) and writes a comment. „Wyślij agentowi” puts it into the composer as a token (a
+ * worktree) and writes a comment. "Send to the agent" puts it into the composer as a token (a
  * **draft**, visible only to its author); the composer sends every token in it together with the
- * person's text as one message to the agent: the next turn on a review („Popraw”: same session,
+ * person's text as one message to the agent: the next turn on a review ("Revise": same session,
  * paid by the sender, acceptance withdrawn — D28), a steer of a run in progress when that run takes
  * steers, or a chat message in the agent's conversation. Sent comments stay on the version (or
  * run) they were written on and become **outdated** when the lines changed afterwards.
@@ -23,9 +23,9 @@ export const DIFF_COMMENT_SENT_VIA = ['turn', 'steer', 'chat'] as const;
 export type DiffCommentSentVia = (typeof DIFF_COMMENT_SENT_VIA)[number];
 
 export const DIFF_COMMENT_SENT_LABELS = {
-  turn: 'wysłany jako kolejna tura',
-  steer: 'wysłany w trakcie pracy',
-  chat: 'wysłany w czacie',
+  turn: 'sent as the next turn',
+  steer: 'sent while working',
+  chat: 'sent in the chat',
 } as const satisfies Record<DiffCommentSentVia, string>;
 
 export interface DiffComment extends DiffLineRange {
@@ -79,17 +79,17 @@ const anchorFields = {
   start: lineNo,
   end: lineNo,
 };
-const bodyField = z.string().trim().min(1, 'Napisz komentarz').max(MAX_COMMENT_BODY);
+const bodyField = z.string().trim().min(1, 'Write a comment').max(MAX_COMMENT_BODY);
 const endAfterStart = (v: { start: number; end: number }) => v.end >= v.start;
 
-export const createReviewCommentSchema = z.object({ version: z.number().int().min(1).max(10_000), ...anchorFields, body: bodyField }).refine(endAfterStart, 'Zakres linii jest odwrócony');
-export const createRunCommentSchema = z.object({ ...anchorFields, body: bodyField }).refine(endAfterStart, 'Zakres linii jest odwrócony');
+export const createReviewCommentSchema = z.object({ version: z.number().int().min(1).max(10_000), ...anchorFields, body: bodyField }).refine(endAfterStart, 'The line range is reversed');
+export const createRunCommentSchema = z.object({ ...anchorFields, body: bodyField }).refine(endAfterStart, 'The line range is reversed');
 export const updateDiffCommentSchema = z.object({ body: bodyField });
 const commentIds = z.array(z.string().uuid()).max(MAX_COMMENTS_PER_SEND);
 /** the worktree panel's composer: the run's next turn, or a steer while it works */
 export const sendRunCommentsSchema = z
   .object({ commentIds, text: z.string().trim().max(20_000).default(''), requestId: z.string().uuid().optional() })
-  .refine((v) => v.commentIds.length > 0 || v.text.length > 0, 'Dodaj komentarz albo napisz wiadomość');
+  .refine((v) => v.commentIds.length > 0 || v.text.length > 0, 'Add a comment or write a message');
 /** the chat composer sent the tokens itself: record the comments as sent */
 export const markCommentsSentSchema = z.object({ commentIds: commentIds.min(1), chatMessageId: z.string().uuid() });
 
@@ -107,7 +107,7 @@ export function boundQuote(lines: readonly string[]): string {
     text = text.slice(0, MAX_QUOTE_CHARS);
     cut = true;
   }
-  return cut ? `${text}\n… (obcięto)` : text;
+  return cut ? `${text}\n… (truncated)` : text;
 }
 
 function fence(code: string): string {
@@ -119,7 +119,7 @@ type PromptComment = Pick<DiffComment, 'path' | 'side' | 'start' | 'end' | 'quot
 
 /** One comment as the agent reads it: location, the quoted code, the comment. */
 export function formatDiffComment(c: PromptComment, n?: number): string {
-  const where = `\`${commentLocation(c)}\`${c.side === 'old' ? ' (usunięte linie, stan sprzed zmian)' : ''}${c.version !== null ? ` · v${c.version}` : ''}${c.outdated ? ' · te linie zmieniły się od tego czasu' : ''}`;
+  const where = `\`${commentLocation(c)}\`${c.side === 'old' ? ' (removed lines, state before the change)' : ''}${c.version !== null ? ` · v${c.version}` : ''}${c.outdated ? ' · these lines have changed since' : ''}`;
   const f = fence(c.quote);
   return [`${n !== undefined ? `${n}. ` : ''}${where}`, f, c.quote, f, c.body].join('\n');
 }
@@ -134,7 +134,7 @@ export function diffCommentsMessage(text: string, comments: readonly PromptComme
   if (comments.length)
     parts.push(
       [
-        comments.length === 1 ? 'Komentarz do linii kodu:' : `Komentarze do linii kodu (${comments.length}):`,
+        comments.length === 1 ? 'Comment on a line of code:' : `Comments on lines of code (${comments.length}):`,
         '',
         comments.map((c, i) => formatDiffComment(c, comments.length > 1 ? i + 1 : undefined)).join('\n\n'),
       ].join('\n'),

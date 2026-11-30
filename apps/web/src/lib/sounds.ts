@@ -1,5 +1,5 @@
 /**
- * PLQ-411 — the notification sound: a short, soft bee „bzz”, synthesized with WebAudio (no audio
+ * PLQ-411: the notification sound: a short, soft bee "bzz", synthesized with WebAudio (no audio
  * file, nothing downloaded). Independent of the startup-splash sounds. W6 grows it into a family of
  * eight event sounds (`SOUNDS`), all synthesized here the same way.
  *
@@ -68,7 +68,7 @@ export function buildBeeBuzz(ctx: BaseAudioContext, out: AudioNode, t0 = 0): voi
   vibratoDepth.connect(saw.frequency);
   vibratoDepth.connect(tri.frequency);
 
-  // wing beat: AM at ~230 Hz (a little off the pitch → the rough „zz”), plus a slow flutter
+  // wing beat: AM at ~230 Hz (a little off the pitch → the rough "zz"), plus a slow flutter
   const wings = ctx.createGain();
   wings.gain.value = 0.72;
   const wingBeat = ctx.createOscillator();
@@ -286,7 +286,7 @@ function soften(ctx: BaseAudioContext, out: AudioNode, cutoff: number): AudioNod
 }
 
 export const SOUNDS: Readonly<Record<SoundEvent, SoundSpec>> = {
-  /** „tick” — my message went out: a tiny wooden tap, barely there */
+  /** "tick": my message went out: a tiny wooden tap, barely there */
   sent: {
     duration: 0.12,
     level: 0.45,
@@ -296,7 +296,7 @@ export const SOUNDS: Readonly<Record<SoundEvent, SoundSpec>> = {
       note(ctx, o, { type: 'triangle', freq: 3800, at: t0, attack: 0.001, decay: 0.018, gain: 0.25 });
     },
   },
-  /** „bzz-ping” — someone mentioned me: a quick buzz that lands on a small bell */
+  /** "bzz-ping": someone mentioned me: a quick buzz that lands on a small bell */
   mention: {
     duration: 0.75,
     level: 0.9,
@@ -305,13 +305,13 @@ export const SOUNDS: Readonly<Record<SoundEvent, SoundSpec>> = {
       bell(ctx, soften(ctx, out, 4500), 1318.5, t0 + 0.15, 0.55, 0.9);
     },
   },
-  /** „soft bzz” — a DM: the felt bee flying past (PR #21's buzz) */
+  /** "soft bzz": a DM: the felt bee flying past (PR #21's buzz) */
   dm: {
     duration: BUZZ_DURATION_S + 0.05,
     level: 0.9,
     build: buildBeeBuzz,
   },
-  /** „double bzz” — a decision waits for me: two short buzzes, the second a step higher */
+  /** "double bzz": a decision waits for me: two short buzzes, the second a step higher */
   decision: {
     duration: 0.5,
     level: 1,
@@ -320,7 +320,7 @@ export const SOUNDS: Readonly<Record<SoundEvent, SoundSpec>> = {
       buzzBurst(ctx, out, t0 + 0.25, 0.19, 247);
     },
   },
-  /** „bright chime” — an approval was granted: two bells a fifth apart */
+  /** "bright chime": an approval was granted: two bells a fifth apart */
   approved: {
     duration: 1,
     level: 0.75,
@@ -330,7 +330,7 @@ export const SOUNDS: Readonly<Record<SoundEvent, SoundSpec>> = {
       bell(ctx, o, 1568, t0 + 0.09, 0.8, 0.75);
     },
   },
-  /** „honey drop” — a run I started finished: a round rising drop and a smaller echo */
+  /** "honey drop": a run I started finished: a round rising drop and a smaller echo */
   runDone: {
     duration: 0.5,
     level: 0.75,
@@ -340,7 +340,7 @@ export const SOUNDS: Readonly<Record<SoundEvent, SoundSpec>> = {
       note(ctx, o, { freq: 690, glideTo: 1240, glide: 0.06, at: t0 + 0.17, attack: 0.006, decay: 0.16, gain: 0.42 });
     },
   },
-  /** „low buzz” — a run I started failed: a dull, falling buzz, low and short */
+  /** "low buzz": a run I started failed: a dull, falling buzz, low and short */
   error: {
     duration: 0.45,
     level: 0.8,
@@ -348,7 +348,7 @@ export const SOUNDS: Readonly<Record<SoundEvent, SoundSpec>> = {
       buzzBurst(ctx, out, t0, 0.4, 150, { cutoff: 650, drop: 0.8 });
     },
   },
-  /** „two-note” — someone took over my handoff: a soft rising fourth */
+  /** "two-note": someone took over my handoff: a soft rising fourth */
   handoff: {
     duration: 0.55,
     level: 0.75,
@@ -478,7 +478,7 @@ export function playSound(event: SoundEvent, volume: number): boolean {
   return true;
 }
 
-/** „Odsłuchaj” — called from a click, so it may create/resume the context itself. */
+/** "Listen": called from a click, so it may create/resume the context itself. */
 export async function previewSound(event: SoundEvent, volume: number): Promise<boolean> {
   const ctx = await unlock();
   if (!ctx) return false;

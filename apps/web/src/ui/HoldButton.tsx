@@ -12,7 +12,7 @@ function prefersReducedMotion(): boolean {
 export interface HoldButtonProps {
   onConfirm: () => void;
   children: ReactNode;
-  /** idle hint for assistive tech and the tooltip, e.g. „Przytrzymaj, aby zatwierdzić” */
+  /** idle hint for assistive tech and the tooltip, e.g. "Hold to approve" */
   hint?: string;
   /** label of the second step under reduced motion (no hold animation) */
   confirmLabel?: string;

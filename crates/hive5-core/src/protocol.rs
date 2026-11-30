@@ -767,7 +767,7 @@ fn sample_session(kind: SessionKind) -> CoreSession {
     CoreSession {
         id: if kind == SessionKind::Agent { "s_agent".into() } else { "s_term".into() },
         kind,
-        name: Some("Przegląd".into()),
+        name: Some("Review".into()),
         labels,
         status: SessionStatus::Blocked,
         status_reason: None,
@@ -867,7 +867,7 @@ pub fn sample_frames() -> Vec<Value> {
                 lifecycle: Lifecycle::Running,
             }),
         ),
-        sample_event(4, Some("s_agent"), EventBody::AgentTurnStarted(AgentTurnStartedData { turn: 1, input: "Cześć".into(), mode: TurnMode::Start })),
+        sample_event(4, Some("s_agent"), EventBody::AgentTurnStarted(AgentTurnStartedData { turn: 1, input: "Hi".into(), mode: TurnMode::Start })),
         sample_event(5, Some("s_agent"), EventBody::AgentEvent(AgentEventData { turn: 1, event: AgentEvent::TextDelta { text: "Hej".into() } })),
         sample_event(
             6,
@@ -908,7 +908,7 @@ pub fn sample_frames() -> Vec<Value> {
                 event: AgentEvent::RateLimit {
                     limits: ProviderLimits {
                         provider: "claude".into(),
-                        windows: vec![ProviderLimitWindow { id: "five_hour".into(), label: "5 godzin".into(), used_percent: Some(42.0), resets_at: None }],
+                        windows: vec![ProviderLimitWindow { id: "five_hour".into(), label: "5 hours".into(), used_percent: Some(42.0), resets_at: None }],
                         fetched_at: "2026-11-29T10:00:00.000Z".into(),
                         stale: false,
                     },
@@ -959,7 +959,7 @@ pub fn sample_frames() -> Vec<Value> {
             "session.read",
             to(&SessionReadResult::Events { events: serde_json::from_value(Value::Array(events[..3].to_vec())).unwrap_or_default(), next_seq: 3, more: false }),
         ),
-        ("session.read", to(&SessionReadResult::Transcript { text: "## Użytkownik\n\nCześć".into() })),
+        ("session.read", to(&SessionReadResult::Transcript { text: "## User\n\nHi".into() })),
         ("session.read", to(&SessionReadResult::Screen { screen: screen.clone() })),
         ("session.attach", to(&SessionAttachResult { attachment_id: "a_1".into(), session: term.clone(), screen: Some(screen) })),
         ("session.detach", to(&OkResult { ok: true })),
@@ -986,7 +986,7 @@ pub fn sample_frames() -> Vec<Value> {
     out.push(json!({"name": "result with a string id", "method": "session.detach", "frame": {"jsonrpc": "2.0", "id": "x-1", "result": {"ok": true}}}));
     let errors = [
         crate::error::RpcError::replay_gap(42),
-        crate::error::RpcError::unauthorized(ErrorReason::ProtocolMismatch, "Nieobsługiwana wersja protokołu 9").with("supported", json!([PROTOCOL_VERSION])),
+        crate::error::RpcError::unauthorized(ErrorReason::ProtocolMismatch, "Unsupported protocol version 9").with("supported", json!([PROTOCOL_VERSION])),
         crate::error::RpcError::session_not_found("s_x"),
     ];
     for (i, e) in errors.iter().enumerate() {

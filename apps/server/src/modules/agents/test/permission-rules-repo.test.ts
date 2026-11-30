@@ -133,7 +133,7 @@ describe('file rules per repository (PLQ-458)', { timeout: 60_000 }, () => {
   it('binds a file rule to the run repository and matches it only there', async () => {
     const { rule, options } = await createRule(edit('src/a.ts'), { repoId: repo('web').id }, (o) => o.proposals.find((p) => p.pattern === 'src/**')!.key);
     expect(options).toMatchObject({ eligible: true, repo: { id: repo('web').id, name: 'web', slug: 'web' } });
-    expect((options as Extract<PermissionRuleOptions, { eligible: true }>).proposals[1]!.allows).toContain('Tylko w repozytorium web.');
+    expect((options as Extract<PermissionRuleOptions, { eligible: true }>).proposals[1]!.allows).toContain('Only in repository web.');
     expect(rule).toMatchObject({ kind: 'edit_path', pattern: 'src/**', projectId, repoId: repo('web').id, repoName: 'web', repoSlug: 'web' });
     const [runRow] = await t.db<{ repoId: string | null }[]>`SELECT repo_id FROM agent_runs WHERE id = (SELECT run_id FROM agent_approvals WHERE id = ${rule.sourceApprovalId})`;
     expect(runRow?.repoId).toBe(repo('web').id);

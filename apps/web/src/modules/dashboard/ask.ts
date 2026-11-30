@@ -1,6 +1,6 @@
 import type { Id, Message } from '@hive/contracts';
 
-/** „Poproś agenta”: who to ask by default, what to send, and how far the request got. */
+/** "Ask an agent": who to ask by default, what to send, and how far the request got. */
 
 export interface AskAgent {
   id: Id;

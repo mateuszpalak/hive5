@@ -109,23 +109,28 @@ describe('autonomy levels Ask / Auto / Full (PLQ-430)', { timeout: 60_000 }, () 
     const initial = await api<AutonomyView>('GET', `/api/agents/autonomy?agentId=${agent.id}`, ala.token);
     expect(initial.body).toMatchObject({
       effective: { level: 'ask', reason: 'default' },
-      label: 'Ask · domyślnie',
+      label: 'Ask · default',
       editable: { scope: 'agent', scopeId: agent.id, personal: true, canSetForEveryone: false },
     });
     await expectAsks(ala.token, agent.id, bash('npm test'));
 
     const set = await setLevel(ala.token, { scope: 'agent', scopeId: agent.id, level: 'auto' });
     expect(set.status).toBe(200);
-    expect(set.body.view).toMatchObject({ effective: { level: 'auto', reason: 'set', source: { scope: 'agent', forEveryone: false } }, label: 'Auto · z ustawień agenta Builder' });
+    expect(set.body.view).toMatchObject({ effective: { level: 'auto', reason: 'set', source: { scope: 'agent', forEveryone: false } }, label: 'Auto · from the settings of agent Builder' });
 
     const runId = await expectAllowed(ala.token, agent.id, bash('npm test -- --watch=false'));
     const [row] = await t.db<{ status: string; ruleId: string | null; decidedBy: string | null; autonomyLevel: string | null; autonomySource: string | null }[]>`
       SELECT status, rule_id, decided_by, autonomy_level, autonomy_source FROM agent_approvals WHERE run_id = ${runId}`;
-    expect(row).toEqual({ status: 'approved', ruleId: null, decidedBy: null, autonomyLevel: 'auto', autonomySource: 'z ustawień agenta Builder' });
+    expect(row).toEqual({ status: 'approved', ruleId: null, decidedBy: null, autonomyLevel: 'auto', autonomySource: 'from the settings of agent Builder' });
     const detail = await api<{ events: PersistedRunEvent[] }>('GET', `/api/agents/runs/${runId}`, ala.token);
-    expect(detail.body.events.find((e) => e.type === 'approval_auto')?.data).toMatchObject({ via: 'autonomy', level: 'auto', rule: 'poziom autonomii Auto', source: 'z ustawień agenta Builder' });
+    expect(detail.body.events.find((e) => e.type === 'approval_auto')?.data).toMatchObject({
+      via: 'autonomy',
+      level: 'auto',
+      rule: 'autonomy level Auto',
+      source: 'from the settings of agent Builder',
+    });
     const activity = await api<{ rows: AgentActivityRow[] }>('GET', `/api/agents/runs/${runId}/activity`, ala.token);
-    expect(activity.body.rows.find((r) => r.verb === 'allowed')).toMatchObject({ object: 'poziom autonomii Auto (z ustawień agenta Builder)', detail: { autonomy: 'auto' } });
+    expect(activity.body.rows.find((r) => r.verb === 'allowed')).toMatchObject({ object: 'autonomy level Auto (from the settings of agent Builder)', detail: { autonomy: 'auto' } });
 
     // Auto still asks: deleting, network, hidden code, paths outside the workspace, medium / high risk, stops
     for (const call of [
@@ -165,7 +170,7 @@ describe('autonomy levels Ask / Auto / Full (PLQ-430)', { timeout: 60_000 }, () 
     // removing the agent value inherits the project's Full again
     expect((await setLevel(jan.token, { scope: 'agent', scopeId: agent.id, level: null })).status).toBe(200);
     const view = await api<AutonomyView>('GET', `/api/agents/autonomy?agentId=${agent.id}&projectId=${projectId}`, jan.token);
-    expect(view.body.label).toBe('Full · z projektu Hive5');
+    expect(view.body.label).toBe('Full · from project Hive5');
     await setLevel(admin.token, { scope: 'project', scopeId: projectId, level: null, forEveryone: true });
   });
 
@@ -194,7 +199,7 @@ describe('autonomy levels Ask / Auto / Full (PLQ-430)', { timeout: 60_000 }, () 
     expect((await api('GET', `/api/agents/autonomy?runId=${runId}`, jan.token)).status).toBe(404);
     // raising the level on the run page applies to the next call
     const first = await asked(runId);
-    expect((await setLevel(ala.token, { scope: 'run', scopeId: runId, level: 'auto' })).body.view.label).toBe('Auto · z tego przebiegu');
+    expect((await setLevel(ala.token, { scope: 'run', scopeId: runId, level: 'auto' })).body.view.label).toBe('Auto · from this run');
     await api('POST', `/api/agents/approvals/${first.id}`, ala.token, { decision: 'approve' });
     await finished(runId);
     // the org default (admin, Auto) applies to everyone without a narrower value
@@ -236,7 +241,7 @@ describe('autonomy levels Ask / Auto / Full (PLQ-430)', { timeout: 60_000 }, () 
     expect(log.status).toBe(200);
     expect(log.body.today.count).toBe(before.body.today.count + 1);
     expect(log.body.today.timeZone).toBe('Europe/Warsaw');
-    expect(log.body.entries[0]).toMatchObject({ agentName: 'Counter', via: 'autonomy', reason: 'autonomy level Auto', level: 'auto', source: 'z ustawień agenta Counter', tool: 'Bash' });
+    expect(log.body.entries[0]).toMatchObject({ agentName: 'Counter', via: 'autonomy', reason: 'autonomy level Auto', level: 'auto', source: 'from the settings of agent Counter', tool: 'Bash' });
     // nobody else sees Ala's decisions
     const janLog = await api<AutoDecisionsResponse>('GET', '/api/agents/autonomy/decisions', jan.token);
     expect(janLog.body.entries.some((e) => e.agentName === 'Counter')).toBe(false);

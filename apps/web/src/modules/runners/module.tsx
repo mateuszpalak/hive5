@@ -4,7 +4,7 @@ import { defineWebModule } from '@/shell';
 import { DevicesPanel } from './DevicesPanel';
 import { HerdrNoticeWatcher } from './HerdrNotices';
 
-/** Runners (PLAN §4a): Ustawienia → Urządzenia; PLQ-436: „Importuj z Claude Code”; PLQ-470: herdr na żywo. */
+/** Runners (PLAN §4a): Settings → Devices; PLQ-436: "Import from Claude Code"; PLQ-470: herdr live. */
 export default defineWebModule({
   id: 'runners',
   routes: (parent) => [
@@ -16,7 +16,7 @@ export default defineWebModule({
     { path: '/import', nav: '/chat' },
     { path: '/herdr', nav: '/dashboard' },
   ],
-  // „herdr: <agent> czeka” on the Notice Island
+  // "herdr: <agent> is waiting" on the Notice Island
   Background: HerdrNoticeWatcher,
   settingsPanels: [{ id: 'devices', label: 'Urządzenia', icon: Laptop, order: 15, component: DevicesPanel }],
   paletteCommands: [

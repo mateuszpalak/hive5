@@ -90,7 +90,7 @@ impl CommandError {
     /// A JSON-RPC error object from the daemon (`{code, message, data: {reason}}`).
     pub fn from_rpc(error: &serde_json::Value) -> Self {
         let code = error.get("code").and_then(serde_json::Value::as_i64).and_then(|c| i32::try_from(c).ok()).unwrap_or(RPC_INTERNAL);
-        let message = error.get("message").and_then(serde_json::Value::as_str).unwrap_or("błąd Hive5 Core").to_string();
+        let message = error.get("message").and_then(serde_json::Value::as_str).unwrap_or("Hive5 Core error").to_string();
         let reason = error.get("data").and_then(|d| d.get("reason")).and_then(serde_json::Value::as_str).map(String::from);
         Self::Core { code, reason, message }
     }
@@ -126,20 +126,17 @@ mod tests {
 
     #[test]
     fn serializes_as_a_tagged_object() {
-        assert_eq!(serde_json::to_value(CommandError::timeout("za długo")).unwrap(), json!({"kind": "Timeout", "message": "za długo"}));
-        let core = CommandError::Core { code: -32001, reason: Some("session_not_found".into()), message: "Nie ma takiej sesji".into() };
-        assert_eq!(
-            serde_json::to_value(core).unwrap(),
-            json!({"kind": "Core", "code": -32001, "reason": "session_not_found", "message": "Nie ma takiej sesji"})
-        );
+        assert_eq!(serde_json::to_value(CommandError::timeout("too long")).unwrap(), json!({"kind": "Timeout", "message": "too long"}));
+        let core = CommandError::Core { code: -32001, reason: Some("session_not_found".into()), message: "No such session".into() };
+        assert_eq!(serde_json::to_value(core).unwrap(), json!({"kind": "Core", "code": -32001, "reason": "session_not_found", "message": "No such session"}));
     }
 
     #[test]
     fn maps_daemon_rpc_errors() {
-        let e = CommandError::from_rpc(&json!({"code": -32002, "message": "Nie jesteś kontrolerem", "data": {"reason": "not_controller"}}));
-        assert_eq!(e, CommandError::Core { code: -32002, reason: Some("not_controller".into()), message: "Nie jesteś kontrolerem".into() });
+        let e = CommandError::from_rpc(&json!({"code": -32002, "message": "You are not the controller", "data": {"reason": "not_controller"}}));
+        assert_eq!(e, CommandError::Core { code: -32002, reason: Some("not_controller".into()), message: "You are not the controller".into() });
         let odd = CommandError::from_rpc(&json!({"code": 99_999_999_999_i64}));
-        assert_eq!(odd, CommandError::Core { code: RPC_INTERNAL, reason: None, message: "błąd Hive5 Core".into() });
-        assert_eq!(odd.message(), "błąd Hive5 Core");
+        assert_eq!(odd, CommandError::Core { code: RPC_INTERNAL, reason: None, message: "Hive5 Core error".into() });
+        assert_eq!(odd.message(), "Hive5 Core error");
     }
 }

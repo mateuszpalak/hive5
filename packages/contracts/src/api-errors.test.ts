@@ -17,18 +17,18 @@ describe('ApiErrorCode', () => {
 
 describe('error body schemas', () => {
   it('builds bodies without an empty details key', () => {
-    expect(apiErrorBody('not_found', 'Nie znaleziono')).toEqual({ error: { code: 'not_found', message: 'Nie znaleziono' } });
-    expect(apiErrorBody('conflict', 'Konflikt', { current: 1 })).toEqual({ error: { code: 'conflict', message: 'Konflikt', details: { current: 1 } } });
+    expect(apiErrorBody('not_found', 'Not found')).toEqual({ error: { code: 'not_found', message: 'Not found' } });
+    expect(apiErrorBody('conflict', 'Conflict', { current: 1 })).toEqual({ error: { code: 'conflict', message: 'Conflict', details: { current: 1 } } });
   });
 
   it('the strict schema accepts only known codes', () => {
-    expect(apiErrorBodyStrictSchema.safeParse(apiErrorBody('rate_limited', 'Za dużo żądań')).success).toBe(true);
+    expect(apiErrorBodyStrictSchema.safeParse(apiErrorBody('rate_limited', 'Too many requests')).success).toBe(true);
     expect(apiErrorBodyStrictSchema.safeParse({ error: { code: 'something_new', message: 'x' } }).success).toBe(false);
     expect(apiErrorBodyStrictSchema.safeParse({ error: { code: 'not_found', message: 'x', extra: 1 } }).success).toBe(false);
   });
 
   it('the client schema accepts codes from a newer server', () => {
-    expect(apiErrorBodySchema.safeParse({ error: { code: 'something_new', message: 'Nowy błąd', details: [1] } }).success).toBe(true);
+    expect(apiErrorBodySchema.safeParse({ error: { code: 'something_new', message: 'New error', details: [1] } }).success).toBe(true);
     expect(apiErrorBodySchema.safeParse({ error: 'string' }).success).toBe(false);
     expect(apiErrorBodySchema.safeParse({ error: { code: 1, message: 'x' } }).success).toBe(false);
   });
