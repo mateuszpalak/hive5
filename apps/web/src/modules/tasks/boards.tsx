@@ -239,7 +239,7 @@ export function BoardsDialog({ open, onClose, projectId, boards, counts }: { ope
               <Field
                 label="Zespół Linear"
                 className="sm:col-span-2"
-                help="Klucz (np. ENG) albo ID zespołu Linear. Jego zgłoszenia trafiają na tę tablicę, a zmiany statusu wracają do stanów tego zespołu."
+                help="Klucz (np. ENG) albo ID zespołu Linear. Jego zgłoszenia trafiają na tę tablicę, a zmiany statusu wracają do stanów tego zespołu. Zespół musi być też wpisany w ustawieniach aplikacji Linear (pole Zespół)."
                 error={invalidLinear(newLinear) ? 'Tylko litery, cyfry, „-” i „_”' : undefined}
               >
                 {(p) => <Input {...p} value={newLinear} onChange={(e) => setNewLinear(e.target.value)} maxLength={64} placeholder="Opcjonalnie, np. ENG" autoComplete="off" />}
