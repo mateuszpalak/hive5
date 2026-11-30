@@ -25,10 +25,11 @@ describe('project repositories migration (020 core, 608 automations)', () => {
     const all = await collectMigrations({ coreDir: join(SERVER_SRC, 'core/migrations'), modulesDir: join(SERVER_SRC, 'modules') });
     const isNew = (id: string) => id === '020_core_project_repos' || id === '608_automations_github_repos';
     expect(all.filter((m) => isNew(m.id))).toHaveLength(2);
-    // the database as it was before this change
+    // the database as it was before this change (406_tasks_repos references project_repos)
+    const later = (id: string) => isNew(id) || id === '406_tasks_repos';
     await runMigrations(
       db,
-      all.filter((m) => !isNew(m.id)),
+      all.filter((m) => !later(m.id)),
     );
     const [org] = await db<{ id: string }[]>`INSERT INTO orgs (name, slug) VALUES ('Acme', 'acme') RETURNING id`;
     const orgId = org!.id;
@@ -55,7 +56,7 @@ describe('project repositories migration (020 core, 608 automations)', () => {
       } as never)})`;
 
     const res = await runMigrations(db, all);
-    expect(res.applied).toEqual(['020_core_project_repos', '608_automations_github_repos']);
+    expect(res.applied).toEqual(['020_core_project_repos', '406_tasks_repos', '608_automations_github_repos']);
 
     const rows = await db<(ProjectRepo & { projectSlug: string })[]>`
       SELECT p.slug AS project_slug, r.slug, r.name, r.source_kind, r.source, r.github_repo, r.default_branch, r.is_primary AS primary

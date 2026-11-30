@@ -24,7 +24,12 @@ Agenci (PLAN §4) i konta AI użytkowników (PLAN §5): definicje agentów, stat
 - **Services**: `agents` (base `AgentsService` + module extras in `AgentsServiceImpl`: `getAgentDetails`, `createAgent`, `updateAgent`,
   `installFromManifest`, `cancelRun`, `getHandle`) and `providers` (+ `info`, `update`, `userContext`, `plugin`).
 - **runAgent context**: `projectId`, `taskId` (→ git worktree `<HIVE_DATA_DIR>/workspaces/<taskId>` on branch
-  `hive/task-<n>` from `project.settings.repoPath | repoUrl | githubRepo`), `channelId/threadId` (default target of
+  `hive/task-<n>`), `repoId` (PLQ-453, D36: the run's repository; without a task →
+  `workspaces/runs/<runId>` on `hive/run-<id>`). The repository comes from `repo-routing.ts`: run → task → the board's
+  single default → the project's only repository; ambiguous → a decision card in the agent's name before the worktree
+  exists, the answer is saved on the task, no answer = the agent's directory. Base clones: `repos/<repoId>` (the
+  pre-D36 `repos/<projectId>` is reused for its own origin); projects without `project_repos` rows still use
+  `project.settings.repoPath | repoUrl | githubRepo`. `channelId/threadId` (default target of
   `post_message`), `transcript` (added to the system prompt unless already in the prompt), `conversationKey`
   (resume the provider session of the previous run with the same key, agent and user), `runnerTarget` (`server` | `my-device` | `device:<id>`).
 - **Accounts**: `CLAUDE_CONFIG_DIR = <HIVE_DATA_DIR>/users/<userId>/claude`; runs fail fast when the acting user has no connected account.

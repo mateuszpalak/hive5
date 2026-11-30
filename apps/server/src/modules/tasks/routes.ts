@@ -25,6 +25,7 @@ const dueAt = z.string().datetime({ offset: true }).nullable();
 const createBody = z.object({
   projectId: uuid,
   boardId: uuid.optional(),
+  repoId: uuid.nullable().optional(),
   title: z.string().trim().min(1).max(500),
   description: z.string().max(100_000).default(''),
   status: status.optional(),
@@ -47,6 +48,7 @@ const updateBody = z
     links: z.array(linkSchema).max(50),
     dueAt,
     boardId: uuid,
+    repoId: uuid.nullable(),
   })
   .partial();
 
@@ -58,8 +60,9 @@ const boardFields = {
     .regex(/^[a-z0-9][a-z0-9-]{0,62}$/),
   description: z.string().max(2000),
   team: z.string().trim().max(80).nullable(),
+  defaultRepoIds: z.array(uuid).max(20),
 };
-const boardCreateBody = z.object({ ...boardFields, copyColumnsFrom: uuid.nullable() }).partial({ slug: true, description: true, team: true, copyColumnsFrom: true });
+const boardCreateBody = z.object({ ...boardFields, copyColumnsFrom: uuid.nullable() }).partial({ slug: true, description: true, team: true, defaultRepoIds: true, copyColumnsFrom: true });
 const boardUpdateBody = z.object({ ...boardFields, isDefault: z.literal(true) }).partial();
 /** `board`: a board id, or 'all' (every board of the project); absent = the default board */
 const boardQuery = z.object({ board: z.union([uuid, z.literal('all')]).optional() });
@@ -385,6 +388,7 @@ export function registerRoutes(ctx: ModuleContext, service: TasksServiceImpl, li
           .trim()
           .regex(/^(server|my-device|device:[A-Za-z0-9_-]{1,80})$/, 'runner: server, my-device albo device:<id>')
           .optional(),
+        repoId: uuid.optional(),
       })
       .parse(req.body);
     const user = auth.user(req);

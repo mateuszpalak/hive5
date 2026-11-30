@@ -72,6 +72,8 @@ export const SERVER_CAPABILITIES = [
   'project-repos',
   /** PLQ-452 (D36): boards in Zadania (`/api/tasks/projects/:id/boards`, `boardId` on tasks and columns) */
   'task-boards',
+  /** PLQ-453 (D36): repository of a task (`repoId`), board default repositories, `repoId` on agent runs */
+  'task-repos',
 ] as const;
 
 export const serverCapabilitySchema = z.enum(SERVER_CAPABILITIES);

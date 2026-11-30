@@ -111,6 +111,8 @@ export const startRunBodySchema = z.object({
   planFirst: z.boolean().optional(),
   /** PLQ-430: the autonomy level of this one run (the person starting it sets it for themselves) */
   autonomyLevel: z.enum(AUTONOMY_LEVELS).optional(),
+  /** PLQ-453 (D36): the repository the run works in (a repository of the run's project) */
+  repoId: z.string().uuid().optional(),
 });
 
 /** PLQ-428 „Zawsze pozwalaj na…”: the proposal picked on the card (recomputed and checked by the server) */

@@ -31,6 +31,7 @@ function newTask(input: CreateTaskInput): Task {
     orgId: input.orgId,
     projectId: input.projectId,
     boardId: input.boardId ?? 'b',
+    repoId: input.repoId ?? null,
     number: tasks.size + 1,
     title: input.title,
     description: input.description ?? '',
