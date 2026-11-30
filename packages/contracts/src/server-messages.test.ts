@@ -52,7 +52,7 @@ describe('server messages (PLQ-485, D42)', () => {
     expect(ttl(7, 'en')).toContain('after 7 days without');
     expect(ttl(1, 'pl')).toContain('po 1 dniu bez');
     expect(ttl(7, 'pl')).toContain('po 7 dniach bez');
-    expect(renderServerMessage('pl', sm('notify.chainSteps', { count: 3 }))).toBe('Agenci rozmawiają ze sobą od 3 kroków');
+    expect(renderServerMessage('pl', sm('notify.chainSteps', { count: 3 }))).toBe('Agenty rozmawiają ze sobą od 3 kroków');
   });
 
   it('seeded names: English by default, Polish for a Polish person', () => {
@@ -63,10 +63,10 @@ describe('server messages (PLQ-485, D42)', () => {
   it('names a catalog kind param in the reader language and renders card titles (PLQ-490)', () => {
     const msg = sm('resolveNotFoundBy', { itemKind: 'skill', slug: 'review', byKind: 'channel-template', bySlug: 'incident' });
     expect(renderServerMessage('en', msg)).toBe('Not found in the catalog: skill "review" (required by channel template "incident")');
-    expect(renderServerMessage('pl', msg)).toBe('Nie ma w katalogu: umiejętność „review” (wymaga tego: szablon kanału „incident”)');
+    expect(renderServerMessage('pl', msg)).toBe('Nie ma w katalogu: skill „review” (wymaga tego: szablon kanału „incident”)');
     // only `…Kind` params with a known kind are translated
     expect(renderServerMessage('pl', sm('catalogItemNotFound', { itemKind: 'gadget', slug: 'x' }))).toBe('Nie znaleziono elementu: gadget „x”');
-    expect(renderServerMessage('pl', sm('card.chainBrake', { count: 6 }))).toBe('Agenci rozmawiają ze sobą od 6 kroków. Kontynuować?');
+    expect(renderServerMessage('pl', sm('card.chainBrake', { count: 6 }))).toBe('Agenty rozmawiają ze sobą od 6 kroków. Kontynuować?');
     expect(renderServerMessage('en', sm('card.chainBrake', { count: 1 }))).toBe('Agents have been talking to each other for 1 step. Continue?');
     expect(renderServerMessage('pl', sm('activity.outcome.errors', { count: 2 }))).toBe('2 błędy');
   });

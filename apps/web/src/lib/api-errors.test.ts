@@ -106,7 +106,7 @@ describe('systemMessageBody (PLQ-485)', () => {
 describe('server text with a message key (PLQ-490)', () => {
   it('shows a catalog kind param with its label in the reader language', () => {
     setLocalePreference('pl');
-    expect(serverMessageText('catalogItemNotInstalled', { itemKind: 'skill', slug: 'review' }, 'x')).toBe('Nie zainstalowano: umiejętność „review”');
+    expect(serverMessageText('catalogItemNotInstalled', { itemKind: 'skill', slug: 'review' }, 'x')).toBe('Nie zainstalowano: skill „review”');
     setLocalePreference('en');
     expect(serverMessageText('catalogItemNotInstalled', { itemKind: 'skill', slug: 'review' }, 'x')).toBe('Not installed: skill "review"');
     // a value that is not a catalog kind stays as it is

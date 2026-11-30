@@ -213,7 +213,7 @@ describe('A2APanel', () => {
     await screen.findByText('Pogoda');
     expect(screen.queryByRole('button', { name: /Dodaj agenta/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Usuń' })).toBeNull();
-    expect(screen.getByText(/Publikować agentów mogą administratorzy/)).toBeTruthy();
+    expect(screen.getByText(/Publikować agenty mogą administratorzy/)).toBeTruthy();
     expect(screen.getByRole('button', { name: /Testuj/ })).toBeTruthy();
   });
 });
