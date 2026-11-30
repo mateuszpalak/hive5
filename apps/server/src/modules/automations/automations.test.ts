@@ -42,6 +42,7 @@ function fakeTask(input: CreateTaskInput): Task {
     id: randomUUID(),
     orgId: input.orgId,
     projectId: input.projectId,
+    boardId: input.boardId ?? 'b',
     number: createdTasks.length,
     title: input.title,
     description: input.description ?? '',

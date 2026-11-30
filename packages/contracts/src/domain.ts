@@ -156,6 +156,8 @@ export interface UserSettings {
   agentSetup?: Record<Id, AgentSetupState>;
   /** W5: how the chat looks for this person (layout, text size, density, wallpaper); read it with chatAppearanceOf() */
   chatAppearance?: Partial<ChatAppearance>;
+  /** D36: Zadania screen; `lastBoard` = the last board this person opened per project (board id or 'all' for „Wszystkie tablice”) */
+  tasks?: { lastBoard?: Record<Id, Id | 'all'> };
   [key: string]: unknown;
 }
 
@@ -701,6 +703,8 @@ export interface Task {
   id: Id;
   orgId: Id;
   projectId: Id;
+  /** D36: the board (stream of work) the task is on; numbering stays per project */
+  boardId: Id;
   /** per-project sequential number (HIVE-12) */
   number: number;
   title: string;
@@ -722,6 +726,8 @@ export interface Task {
 export interface CreateTaskInput {
   orgId: Id;
   projectId: Id;
+  /** D36: target board of the project; absent = the project's default board */
+  boardId?: Id;
   title: string;
   description?: string;
   status?: TaskStatus;
@@ -746,7 +752,8 @@ export interface CreateTaskInput {
   dedupeKey?: string;
 }
 
-export type UpdateTaskInput = Partial<Pick<Task, 'title' | 'description' | 'status' | 'priority' | 'assignee' | 'labels' | 'links' | 'position' | 'dueAt' | 'context'>>;
+/** `boardId` moves the task to another board of the same project (it keeps its number and key) */
+export type UpdateTaskInput = Partial<Pick<Task, 'title' | 'description' | 'status' | 'priority' | 'assignee' | 'labels' | 'links' | 'position' | 'dueAt' | 'context' | 'boardId'>>;
 
 // ---------------------------------------------------------------------------------------------
 // Workflows

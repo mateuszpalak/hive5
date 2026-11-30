@@ -44,6 +44,7 @@ export const CAPABILITY_LABEL: Record<ServerCapability, string> = {
   'claude-code-import': 'import rozmów z Claude Code',
   'herdr-live': 'praca z sesjami herdr na żywo',
   'project-repos': 'wiele repozytoriów w projekcie',
+  'task-boards': 'tablice w Zadaniach',
 };
 
 let current: ServerContract | null = null;

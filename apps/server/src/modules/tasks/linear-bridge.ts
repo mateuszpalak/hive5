@@ -260,7 +260,7 @@ export function createLinearBridge(ctx: ModuleContext, service: TasksServiceImpl
       // Only follow Linear's state when it actually changed there — a Hive-only column without a
       // Linear counterpart must not be reverted by every pull.
       if (!prev || prev.stateId !== lin.stateId) {
-        const columns = await service.listColumns(existing.projectId);
+        const columns = await service.listColumns(existing.projectId, existing.boardId);
         patch.status = resolveStatus(columns, fields);
       }
       if (!prev || prev.assigneeEmail !== fields.assigneeEmail) {
@@ -473,7 +473,7 @@ export function createLinearBridge(ctx: ModuleContext, service: TasksServiceImpl
     if (origin !== 'hive' || task.source.kind !== 'linear' || !task.source.externalId || !changes.includes('status')) return;
     const r = await resolve(task.orgId);
     if (!r || !r.ok || !r.settings.pushStatus) return;
-    const columns = await service.listColumns(task.projectId);
+    const columns = await service.listColumns(task.projectId, task.boardId);
     const column = columns.find((c) => c.key === task.status);
     const lin = (task.context['linear'] ?? null) as LinearTaskContext | null;
     if (lin?.removed) return;

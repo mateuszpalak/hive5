@@ -1,5 +1,5 @@
 import { forwardRef, type HTMLAttributes } from 'react';
-import { Bot, CalendarDays, MessageSquareText, MoreHorizontal, Workflow } from 'lucide-react';
+import { Bot, CalendarDays, MessageSquareText, MoreHorizontal, SquareKanban, Workflow } from 'lucide-react';
 import type { Task } from '@hive/contracts';
 import { Button, cn, Menu, type MenuItem } from '@/ui';
 import { formatDate, isOverdue } from './format';
@@ -12,12 +12,14 @@ export interface TaskCardProps extends HTMLAttributes<HTMLDivElement> {
   columns: TaskColumn[];
   onOpen: () => void;
   onMove?: (status: string) => void;
+  /** „Wszystkie tablice”: the board this task is on */
+  boardName?: string | undefined;
   dragging?: boolean;
   overlay?: boolean;
 }
 
 /** Kanban card. The whole card is the drag handle; click/Enter opens the task. */
-export const TaskCard = forwardRef<HTMLDivElement, TaskCardProps>(function TaskCard({ task, taskKey, columns, onOpen, onMove, dragging, overlay, className, ...rest }, ref) {
+export const TaskCard = forwardRef<HTMLDivElement, TaskCardProps>(function TaskCard({ task, taskKey, columns, onOpen, onMove, boardName, dragging, overlay, className, ...rest }, ref) {
   const lookup = useActorLookup();
   const runs = (task.context['agentRuns'] as TaskAgentRun[] | undefined) ?? [];
   const agentWorking = runs.some((r) => r.status === 'running' || r.status === 'queued');
@@ -87,8 +89,14 @@ export const TaskCard = forwardRef<HTMLDivElement, TaskCardProps>(function TaskC
       )}
 
       <div className="mt-2.5 flex items-center gap-2 text-xs text-subtle">
-        <span className="font-mono text-[11px]">{taskKey}</span>
+        <span className="shrink-0 font-mono text-[11px] whitespace-nowrap">{taskKey}</span>
         <SourceBadge kind={task.source.kind} className="px-1 py-0 text-[10px]" />
+        {boardName && (
+          <span className="inline-flex min-w-0 items-center gap-1 truncate" title={`Tablica: ${boardName}`}>
+            <SquareKanban className="size-3.5 shrink-0" aria-hidden />
+            <span className="truncate">{boardName}</span>
+          </span>
+        )}
         {hasConversation && <MessageSquareText className="size-3.5" aria-label="Z rozmowy" />}
         {workflowRuns > 0 && <Workflow className="size-3.5" aria-label="Workflow" />}
         {agentWorking && (
