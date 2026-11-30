@@ -580,8 +580,8 @@ claude mcp add --transport http hive https://host.example.ts.net:10000/mcp \
 `scripts/e2e-smoke.ts` sprawdza działający serwer przez HTTP + WebSocket: logowanie dwóch (trzech)
 użytkowników, kanał publiczny i prywatny z wiadomościami w czasie rzeczywistym, wątek, DM, zadanie z
 wątku (z transkryptem), przeniesienie na kanbanie, instalację Code Reviewera z zależnościami,
-workflow *Feature delivery* (krok agenta bez konta Claude kończy się czytelnym błędem → uzupełnienie
-ręczne → bramka akceptacji → zatwierdzenie), dokument wiedzy (wyszukiwanie + `/mcp`), automatyzację,
+workflow *Feature delivery* (krok agenta bez konta Claude czeka jako `blocked` z
+`payerBlocked: no_account`, D9 → uzupełnienie ręczne → bramka akceptacji → zatwierdzenie), dokument wiedzy (wyszukiwanie + `/mcp`), automatyzację,
 **załączniki** (upload, uprawnienia, podpisany link, wyszukiwanie po treści), **wyszukiwanie
 semantyczne** (dokument znaleziony po znaczeniu albo poprawny powrót do pełnotekstowego), **A2A**
 (fałszywy agent v0.3 uruchamiany przez skrypt: test, wzmianka w czacie, publikacja karty agenta
@@ -591,6 +591,13 @@ powiadomienie), archiwizację kanału tymczasowego po TTL (z przesunięciem czas
 testowej), obserwowanie wątku z „Wyślij też na kanał”, odmowę „Kto może mnie wołać”, `!stop`,
 kartę reguł bramki (zablokowana, dopóki wymagania nie są spełnione; opinia agenta się nie liczy),
 kanał z szablonu „Incydent” z dokumentem, konflikt zapisu dokumentu (409) i pozycje Skrzynki.
+Część **nadzoru agentów** sprawdza przez API reguły zgód, reguły zatrzymania, poziomy autonomii,
+„Najpierw plan” i prośby o decyzję (token decyzji), a z fałszywym CLI na urządzeniu także prawdziwe
+wywołania narzędzi: regułę „Zawsze pozwalaj” z akceptacji, poziom Auto, regułę zatrzymania, która
+czeka na człowieka nawet przy Full, i przebieg „Najpierw plan” tylko do odczytu. Części, których nie
+da się uruchomić na danym serwerze, są wypisywane jako pominięte (`N ok, M skipped, K failed`).
+Bez `HIVE_A2A_ALLOWED_PRIVATE_HOSTS=127.0.0.1` na serwerze testowym testy zdalnego agenta A2A są
+pomijane z tą podpowiedzią.
 
 ```bash
 # serwer z ALLOW_DEV_LOGIN=1 na ŚWIEŻEJ bazie (pierwszy użytkownik skryptu musi być właścicielem)
