@@ -61,7 +61,6 @@ export const supportMessages = defineMessages(
     'nav.shortcuts': 'Keyboard shortcuts',
     'nav.palette': 'Quick switcher',
     'nav.report': 'Report a problem',
-    // @@EN
   },
   {
     'kind.web': 'przeglądarka',
@@ -121,6 +120,5 @@ export const supportMessages = defineMessages(
     'nav.shortcuts': 'Skróty klawiaturowe',
     'nav.palette': 'Szybki przełącznik',
     'nav.report': 'Zgłoś problem',
-    // @@PL
   },
 );

@@ -92,7 +92,6 @@ export const projectMessages = defineMessages(
     'repos.purposeHelp': 'A short description, e.g. “payments and billing”. It helps pick the right repository.',
     'repos.saveRepo': 'Save repository',
     'repos.addRepo': 'Add repository',
-    // @@EN
   },
   {
     'create.done': 'Utworzono projekt {name}',
@@ -183,6 +182,5 @@ export const projectMessages = defineMessages(
     'repos.purposeHelp': 'Krótki opis, np. „płatności i rozliczenia”. Pomoże wybrać właściwe repozytorium.',
     'repos.saveRepo': 'Zapisz repozytorium',
     'repos.addRepo': 'Dodaj repozytorium',
-    // @@PL
   },
 );

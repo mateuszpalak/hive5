@@ -344,7 +344,9 @@ export const OPERATOR_HELP: readonly OperatorHelp[] = [
   {
     op: 'on',
     insert: 'on:',
-    label: 'on:wczoraj',
+    get label() {
+      return lt('search.op.on.example');
+    },
     get hint() {
       return lt('search.op.on.hint');
     },

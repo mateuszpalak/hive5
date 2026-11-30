@@ -26,7 +26,6 @@ export const noticeMessages = defineMessages(
     later: 'Later',
     hide: 'Hide',
     escCollapses: 'Esc collapses',
-    // @@EN
   },
   {
     'kind.mention': 'Wzmianka',
@@ -51,6 +50,5 @@ export const noticeMessages = defineMessages(
     later: 'Później',
     hide: 'Ukryj',
     escCollapses: 'Esc zwija',
-    // @@PL
   },
 );

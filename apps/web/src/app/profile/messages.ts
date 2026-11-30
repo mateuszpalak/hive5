@@ -96,7 +96,6 @@ export const profileMessages = defineMessages(
     'own.unsaved': 'You have unsaved changes.',
     'own.undo': 'Undo changes',
     'own.save': 'Save profile',
-    // @@EN
   },
   {
     'role.owner': 'Właściciel',
@@ -191,6 +190,5 @@ export const profileMessages = defineMessages(
     'own.unsaved': 'Masz niezapisane zmiany.',
     'own.undo': 'Cofnij zmiany',
     'own.save': 'Zapisz profil',
-    // @@PL
   },
 );

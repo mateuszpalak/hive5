@@ -82,7 +82,6 @@ export const statusBarMessages = defineMessages(
     'menu.hiddenBody': 'Turn it back on in Settings → App.',
     'menu.hide': 'Hide the status bar',
     'menu.settings': 'Status bar settings…',
-    // @@EN
   },
   {
     'item.limits': 'Limity Claude',
@@ -173,6 +172,5 @@ export const statusBarMessages = defineMessages(
     'menu.hiddenBody': 'Włączysz go w Ustawienia → Aplikacja.',
     'menu.hide': 'Ukryj pasek stanu',
     'menu.settings': 'Ustawienia paska stanu…',
-    // @@PL
   },
 );
