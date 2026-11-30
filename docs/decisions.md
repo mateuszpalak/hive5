@@ -57,7 +57,7 @@ follows in code and product), **links**.
 | [D40](#d40) | 2026-11-29 | The chain brake's 15 % rule counts the window of the agent's provider |
 | [D41](#d41) | 2026-11-30 | Org invites from Settings; removed members stay out |
 | [D42](#d42) | 2026-11-30 | The app speaks English and Polish; English is the base and default |
-| [D43](#d43) | 2026-11-30 | Going public: copyright holder, conduct reports, squashed history, third-party SDK |
+| [D43](#d43) | 2026-11-30 | Going public: copyright holder, conduct reports, squashed history, third-party SDK (publishing on hold) |
 
 ---
 
@@ -937,4 +937,8 @@ follows in code and product), **links**.
   header or package manifest names "The Hive5 Authors". Publishing a prebuilt image would need a
   new decision first, because it would redistribute the SDK. The repository settings above are a
   checklist for the day the repo goes public.
-- **Links:** PLQ-488, PLQ-472, PLQ-476, PLQ-484, PLQ-486, PLQ-487, PLQ-489, D39.
+- **Update (2026-11-30): publishing is on hold.** The owner decided to stay with the original
+  private repository `mateuszpalak/hive5` and its full history. A squashed public copy was created
+  and then withdrawn the same day. The repository stays private until the owner decides again; the
+  squashed-history plan and the settings checklist above apply only if that happens.
+- **Links:** PLQ-488, PLQ-472, PLQ-476, PLQ-484, PLQ-486, PLQ-487, PLQ-489, PLQ-471, D39.
