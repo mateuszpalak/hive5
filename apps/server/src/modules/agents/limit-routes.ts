@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { chainBrakeDecisionSchema, limitPauseDecisionSchema, roleAtLeast, type Id, type LimitPause } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import { badRequest, conflict, forbidden, HttpError, notFound } from '../../sdk.ts';
+import { badRequest, conflict, forbidden, HttpError, notFound, sm } from '../../sdk.ts';
 import { createRunAccess } from './access.ts';
 import type { ChainBrakes } from './chain-brake.ts';
 import { getPause, latestPauseOf, listChannelPauses, settlePause } from './limit-pause.ts';
@@ -30,7 +30,7 @@ export function registerLimitRoutes(ctx: ModuleContext, deps: { runs: RunManager
 
   async function readableChannel(userId: Id, channelId: Id): Promise<void> {
     const chat = ctx.services.optional('chat');
-    if (!chat || !(await chat.canRead(userId, channelId))) throw notFound('Channel not found');
+    if (!chat || !(await chat.canRead(userId, channelId))) throw notFound(sm('channelNotFound'));
   }
 
   app.get('/limit-pauses/channel/:channelId', member, async (req) => {
@@ -46,7 +46,7 @@ export function registerLimitRoutes(ctx: ModuleContext, deps: { runs: RunManager
     const user = auth.user(req);
     const pause = await getPause(db, id);
     const run = pause && pause.orgId === org.id ? await repo.getRun(db, pause.runId) : null;
-    if (!pause || !run || !(await access.canRead(user.id, run))) throw notFound('Paused work not found');
+    if (!pause || !run || !(await access.canRead(user.id, run))) throw notFound(sm('pausedWorkNotFound'));
     return { pause };
   });
 
@@ -54,7 +54,7 @@ export function registerLimitRoutes(ctx: ModuleContext, deps: { runs: RunManager
     const { runId } = z.object({ runId: uuid }).parse(req.params);
     const user = auth.user(req);
     const run = await repo.getRun(db, runId);
-    if (!run || !(await access.canRead(user.id, run))) throw notFound('Run not found');
+    if (!run || !(await access.canRead(user.id, run))) throw notFound(sm('runNotFound'));
     return { pause: await latestPauseOf(db, runId) };
   });
 
@@ -64,18 +64,17 @@ export function registerLimitRoutes(ctx: ModuleContext, deps: { runs: RunManager
     const user = auth.user(req);
     const org = auth.org(req);
     const pause = await getPause(db, id);
-    if (!pause || pause.orgId !== org.id) throw notFound('Paused work not found');
+    if (!pause || pause.orgId !== org.id) throw notFound(sm('pausedWorkNotFound'));
     // the person behind the run, the payer (their limit), or an admin
-    if (pause.actingUserId !== user.id && pause.payerId !== user.id && !roleAtLeast(org.role, 'admin'))
-      throw forbidden('The decision belongs to the person who started the agent, the person paying with their limit, or an admin');
-    if (pause.status !== 'pending' && !(pause.status === 'scheduled' && body.action !== 'after_reset')) throw conflict('This decision was already made');
+    if (pause.actingUserId !== user.id && pause.payerId !== user.id && !roleAtLeast(org.role, 'admin')) throw forbidden(sm('decisionBelongsPersonWhoStartedAgent'));
+    if (pause.status !== 'pending' && !(pause.status === 'scheduled' && body.action !== 'after_reset')) throw conflict(sm('decisionAlreadyMade'));
     // PLQ-436: a restart pause is continued or cancelled (no limit window to wait for)
-    if (pause.reason === 'restart' && (body.action === 'after_reset' || body.action === 'handed_off')) throw badRequest('Work interrupted by a restart can only be continued or cancelled');
+    if (pause.reason === 'restart' && (body.action === 'after_reset' || body.action === 'handed_off')) throw badRequest(sm('workInterruptedRestartOnlyContinuedCancelled'));
     let settled: LimitPause | null = null;
     switch (body.action) {
       case 'continue': {
         settled = await settlePause(db, id, 'continued', { by: user.id });
-        if (!settled) throw conflict('This decision was already made');
+        if (!settled) throw conflict(sm('decisionAlreadyMade'));
         try {
           await runs.continuePaused(pause.runId, 'now', pause.reason);
         } catch (err) {
@@ -101,7 +100,7 @@ export function registerLimitRoutes(ctx: ModuleContext, deps: { runs: RunManager
         break;
       }
     }
-    if (!settled) throw conflict('This decision was already made');
+    if (!settled) throw conflict(sm('decisionAlreadyMade'));
     await ctx.audit({ orgId: org.id, actor: { kind: 'user', id: user.id }, action: `agent.limit_pause.${body.action}`, target: pause.runId, data: { pauseId: id } });
     const fresh = (await getPause(db, id))!;
     await runs.emitPause(fresh);
@@ -119,7 +118,7 @@ export function registerLimitRoutes(ctx: ModuleContext, deps: { runs: RunManager
     const { id } = z.object({ id: uuid }).parse(req.params);
     const org = auth.org(req);
     const brake = await chains.get(id);
-    if (!brake || brake.orgId !== org.id) throw notFound('Not found');
+    if (!brake || brake.orgId !== org.id) throw notFound(sm('notFound'));
     await readableChannel(auth.user(req).id, brake.channelId);
     return { brake };
   });
@@ -129,7 +128,7 @@ export function registerLimitRoutes(ctx: ModuleContext, deps: { runs: RunManager
     const body = chainBrakeDecisionSchema.parse(req.body);
     const org = auth.org(req);
     const brake = await chains.get(id);
-    if (!brake || brake.orgId !== org.id) throw notFound('Not found');
+    if (!brake || brake.orgId !== org.id) throw notFound(sm('notFound'));
     return { brake: await chains.decide(id, auth.user(req).id, org.role, body.action) };
   });
 
@@ -145,7 +144,7 @@ export function registerLimitRoutes(ctx: ModuleContext, deps: { runs: RunManager
     try {
       await chains.saveSettings(org.id, auth.user(req).id, req.body);
     } catch (err) {
-      if (err instanceof z.ZodError) throw new HttpError(400, 'invalid_settings', 'Invalid settings: number of runs 1-100, share of the 5 h window 1-100%');
+      if (err instanceof z.ZodError) throw new HttpError(400, 'invalid_settings', sm('invalidAutonomySettings'));
       throw err;
     }
     return { settings: await chains.settings(org.id) };

@@ -19,7 +19,7 @@ import {
   type RunProvenance,
 } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import { badRequest, conflict, forbidden, notFound } from '../../sdk.ts';
+import { badRequest, conflict, forbidden, notFound, sm } from '../../sdk.ts';
 import { isPendingSuggestion, saveLesson } from './lessons.ts';
 import { agentOwnerId } from './policy.ts';
 import * as repo from './repo.ts';
@@ -100,15 +100,15 @@ export function createLearning(ctx: ModuleContext, deps: { service: Pick<AgentsS
   /** the agent message the person rates: readable by them, finished, from an agent of their org */
   async function ratedMessage(userId: Id, messageId: Id) {
     const chat = ctx.services.optional('chat');
-    if (!chat) throw notFound('The chat is unavailable');
+    if (!chat) throw notFound(sm('chatUnavailable'));
     const message = await chat.getMessage(messageId);
-    if (!message || message.deletedAt || message.author.kind !== 'agent' || !message.author.id) throw notFound('Agent reply not found');
-    if (!(await chat.canRead(userId, message.channelId))) throw notFound('Agent reply not found');
-    if (message.metadata['streaming'] === true) throw badRequest('The agent is still replying; rate it when it finishes.');
+    if (!message || message.deletedAt || message.author.kind !== 'agent' || !message.author.id) throw notFound(sm('agentReplyNotFound'));
+    if (!(await chat.canRead(userId, message.channelId))) throw notFound(sm('agentReplyNotFound'));
+    if (message.metadata['streaming'] === true) throw badRequest(sm('agentStillReplyingRateWhenFinishes'));
     const agent = await repo.getAgent(db, message.author.id);
-    if (!agent) throw notFound('Agent not found');
+    if (!agent) throw notFound(sm('agentNotFound'));
     const role = await ctx.auth.getOrgRole(userId, agent.orgId);
-    if (!role) throw notFound('Agent reply not found');
+    if (!role) throw notFound(sm('agentReplyNotFound'));
     const runId = typeof message.metadata['runId'] === 'string' && /^[0-9a-f-]{36}$/i.test(message.metadata['runId']) ? message.metadata['runId'] : null;
     return { message, agent, runId };
   }
@@ -247,11 +247,11 @@ export function createLearning(ctx: ModuleContext, deps: { service: Pick<AgentsS
   const proposals = {
     async create(input: { agentId: Id; runId: Id | null; actingUserId: Id; instructions: string; rationale: string }): Promise<{ proposalId: Id; ownerName: string | null }> {
       const agent = await repo.getAgent(db, input.agentId);
-      if (!agent || agent.archivedAt) throw notFound('Agent not found');
+      if (!agent || agent.archivedAt) throw notFound(sm('agentNotFound'));
       const proposed = input.instructions.replace(/\r\n/g, '\n');
-      if (!proposed.trim()) throw badRequest('Give the full new text of the instructions.');
-      if (proposed.length > MAX_PROPOSED_INSTRUCTIONS) throw badRequest(`Instructions can have at most ${MAX_PROPOSED_INSTRUCTIONS} characters.`);
-      if (proposed.trim() === agent.instructions.trim()) throw badRequest('The proposal does not change the instructions.');
+      if (!proposed.trim()) throw badRequest(sm('giveFullNewTextInstructions'));
+      if (proposed.length > MAX_PROPOSED_INSTRUCTIONS) throw badRequest(sm('instructionsMostCharacters', { MAX_PROPOSED_INSTRUCTIONS }));
+      if (proposed.trim() === agent.instructions.trim()) throw badRequest(sm('proposalDoesNotChangeInstructions'));
       const rationale = input.rationale.trim().slice(0, 4000);
       const id = await db.begin(async (tx) => {
         // one open proposal per agent: a newer one replaces the older
@@ -303,13 +303,13 @@ export function createLearning(ctx: ModuleContext, deps: { service: Pick<AgentsS
     async decide(proposalId: Id, userId: Id, raw: unknown): Promise<AgentInstructionProposal> {
       const body = decideInstructionProposalBodySchema.parse(raw);
       const p = await getProposal(proposalId);
-      if (!p) throw notFound('Proposal not found');
+      if (!p) throw notFound(sm('proposalNotFound'));
       const agent = await repo.getAgent(db, p.agentId);
-      if (!agent || agent.archivedAt) throw notFound('Agent not found');
+      if (!agent || agent.archivedAt) throw notFound(sm('agentNotFound'));
       const role = await ctx.auth.getOrgRole(userId, agent.orgId);
-      if (!role) throw notFound('Proposal not found');
-      if (!canManage(agent, userId, role)) throw forbidden('The agent owner or an admin decides on the instructions change');
-      if (p.status !== 'pending') throw conflict(p.status === 'superseded' ? 'The agent replaced this proposal with a newer one.' : 'This proposal is already decided.');
+      if (!role) throw notFound(sm('proposalNotFound'));
+      if (!canManage(agent, userId, role)) throw forbidden(sm('agentOwnerAdminDecidesInstructionsChange'));
+      if (p.status !== 'pending') throw conflict(p.status === 'superseded' ? sm('proposalSuperseded') : sm('proposalAlreadyDecided'));
 
       if (body.decision === 'accept') {
         const text = (body.instructions ?? p.proposedInstructions).replace(/\r\n/g, '\n');
@@ -317,7 +317,7 @@ export function createLearning(ctx: ModuleContext, deps: { service: Pick<AgentsS
         const [claimed] = await db<{ id: Id }[]>`
           UPDATE agent_instruction_proposals SET status = 'accepted', decided_by = ${userId}, decided_at = now(), applied_instructions = ${text}
           WHERE id = ${p.id} AND status = 'pending' RETURNING id`;
-        if (!claimed) throw conflict('This proposal is already decided.');
+        if (!claimed) throw conflict(sm('proposalAlreadyDecided'));
         try {
           await deps.service.updateAgent(agent.id, { instructions: text }, userId);
         } catch (err) {
@@ -336,7 +336,7 @@ export function createLearning(ctx: ModuleContext, deps: { service: Pick<AgentsS
         const [claimed] = await db<{ id: Id }[]>`
           UPDATE agent_instruction_proposals SET status = 'rejected', decided_by = ${userId}, decided_at = now(), decision_note = ${reason}
           WHERE id = ${p.id} AND status = 'pending' RETURNING id`;
-        if (!claimed) throw conflict('This proposal is already decided.');
+        if (!claimed) throw conflict(sm('proposalAlreadyDecided'));
         if (reason) {
           // same rule as every lesson (lessons.ts): the owner's reason is shared, an admin's waits for the owner
           await saveLesson(ctx.services.optional('knowledge'), {
@@ -395,10 +395,10 @@ export function registerLearningRoutes(ctx: ModuleContext, learning: Learning): 
     const { agentId } = z.object({ agentId: uuid }).parse(req.params);
     const user = auth.user(req);
     const agent = await repo.getAgent(db, agentId);
-    if (!agent || agent.archivedAt) throw notFound('Agent not found');
+    if (!agent || agent.archivedAt) throw notFound(sm('agentNotFound'));
     const role = await auth.getOrgRole(user.id, agent.orgId);
-    if (!role) throw notFound('Agent not found');
-    if (!learning.canManage(agent, user.id, role)) throw forbidden('Only the agent owner and admins see this');
+    if (!role) throw notFound(sm('agentNotFound'));
+    if (!learning.canManage(agent, user.id, role)) throw forbidden(sm('onlyAgentOwnerAdminsSee'));
     return agent;
   }
 
@@ -436,10 +436,10 @@ export function registerLearningRoutes(ctx: ModuleContext, learning: Learning): 
     const { proposalId } = z.object({ proposalId: uuid }).parse(req.params);
     const user = auth.user(req);
     const p = await learning.proposals.get(proposalId);
-    if (!p) throw notFound('Proposal not found');
+    if (!p) throw notFound(sm('proposalNotFound'));
     const agent = await repo.getAgent(db, p.agentId);
     const role = agent ? await auth.getOrgRole(user.id, agent.orgId) : null;
-    if (!agent || !role || !learning.canManage(agent, user.id, role)) throw notFound('Proposal not found');
+    if (!agent || !role || !learning.canManage(agent, user.id, role)) throw notFound(sm('proposalNotFound'));
     return { proposal: p };
   });
 

@@ -4,7 +4,7 @@ import { join, resolve, sep } from 'node:path';
 import { agentManifestSchema } from '@hive/plugin-sdk';
 import { planFirstSupport, type AgentRunHandle, type Id } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import { badRequest, HttpError, notFound } from '../../sdk.ts';
+import { badRequest, HttpError, notFound, sm } from '../../sdk.ts';
 import { createRunAccess } from './access.ts';
 import type { ProvidersServiceImpl } from './providers.ts';
 import * as repo from './repo.ts';
@@ -30,23 +30,23 @@ export function createAgentsService(
   async function validateRunner(orgId: Id, runnerTarget: string | undefined, actingUserId: Id | null): Promise<void> {
     if (!runnerTarget || !runnerTarget.startsWith('device:') || !actingUserId) return;
     const runners = ctx.services.optional('runners');
-    if (!runners) throw badRequest('Running on devices is unavailable on this server; set the runner to "Server".');
+    if (!runners) throw badRequest(sm('runningDevicesUnavailableServerSetRunner'));
     const resolved = await runners.resolveDevice(actingUserId, orgId, runnerTarget);
-    if (!resolved) throw badRequest('You have no access to the chosen device (or it was removed); choose your own device, "My device" or the server.');
+    if (!resolved) throw badRequest(sm('noAccessChosenDeviceRemovedChoose'));
   }
 
   async function validate(orgId: Id, input: Partial<AgentInputParsed>): Promise<void> {
     if (input.provider) {
       const info = (await providers.info()).find((p) => p.id === input.provider);
-      if (!info) throw badRequest(`Unknown provider "${input.provider}"`);
-      if (!info.available) throw badRequest(`Provider "${info.name}" will be available soon`);
+      if (!info) throw badRequest(sm('unknownProviderNamed', { provider: input.provider }));
+      if (!info.available) throw badRequest(sm('providerNamedComingSoon', { name: info.name }));
       if (input.model && info.models.length && !info.models.some((m) => m.id === input.model) && !/^claude-[a-z0-9.-]+$/.test(input.model)) {
-        throw badRequest(`Model "${input.model}" is not available in the provider ${info.name}`);
+        throw badRequest(sm('modelNotAvailableProvider', { model: input.model, name: info.name }));
       }
     }
     if (input.knowledgeScope?.kind === 'project') {
       const project = await ctx.identity.getProject(input.knowledgeScope.projectId);
-      if (!project || project.orgId !== orgId) throw badRequest('The project of the knowledge scope does not belong to the organization');
+      if (!project || project.orgId !== orgId) throw badRequest(sm('projectKnowledgeScopeDoesNotBelong'));
     }
   }
 
@@ -60,7 +60,7 @@ export function createAgentsService(
   /** v3: owner / allowlist must be members of the org */
   async function validateMembers(orgId: Id, ids: Id[], what: string): Promise<void> {
     for (const id of new Set(ids)) {
-      if (!(await ctx.auth.getOrgRole(id, orgId))) throw badRequest(`${what}: a person outside the organization`);
+      if (!(await ctx.auth.getOrgRole(id, orgId))) throw badRequest(sm('personOutsideOrganization', { what }));
     }
   }
 
@@ -112,7 +112,7 @@ export function createAgentsService(
     async updateAgent(agentId: Id, rawPatch: AgentPatch, actingUserId: Id | null = null) {
       const patch = agentPatchSchema.parse(rawPatch);
       const existing = await repo.getAgent(ctx.db, agentId);
-      if (!existing || existing.archivedAt) throw notFound('Agent not found');
+      if (!existing || existing.archivedAt) throw notFound(sm('agentNotFound'));
       await validate(existing.orgId, { ...patch, provider: patch.provider ?? existing.provider, model: patch.model ?? (patch.provider ? undefined : existing.model) });
       if (patch.runnerTarget !== undefined && patch.runnerTarget !== existing.runnerTarget) await validateRunner(existing.orgId, patch.runnerTarget, actingUserId);
       if (patch.planFirst !== undefined || patch.provider !== undefined) await validatePlanFirst(patch.provider ?? existing.provider, patch.planFirst ?? existing.planFirst);
@@ -123,7 +123,7 @@ export function createAgentsService(
       if (disabled === true && !existing.disabledAt) Object.assign(rowPatch, { disabledAt: new Date().toISOString(), disabledBy: actingUserId });
       if (disabled === false && existing.disabledAt) Object.assign(rowPatch, { disabledAt: null, disabledBy: null });
       const updated = await repo.updateAgentRow(ctx.db, agentId, rowPatch);
-      if (!updated) throw notFound('Agent not found');
+      if (!updated) throw notFound(sm('agentNotFound'));
       await emitAgent('agent.updated', updated);
       const safeguards = (['ownerId', 'invocationPolicy', 'guards'] as const).filter((k) => patch[k] !== undefined);
       if (safeguards.length || disabled !== undefined) {
@@ -140,7 +140,7 @@ export function createAgentsService(
 
     async archiveAgent(agentId: Id) {
       const existing = await repo.getAgent(ctx.db, agentId);
-      if (!existing || existing.archivedAt) throw notFound('Agent not found');
+      if (!existing || existing.archivedAt) throw notFound(sm('agentNotFound'));
       for (const run of await repo.listRuns(ctx.db, { agentId, limit: 200, includeOwnerCommands: true })) if (run.finishedAt === null) await runs.cancel(run.id, 'The agent was deleted');
       await ctx.db`UPDATE agents SET archived_at = now(), slug = left(slug, 40) || '-deleted-' || substr(id::text, 1, 8) WHERE id = ${agentId}`;
       await ctx.bus.emit('agent.deleted', { agentId, orgId: existing.orgId }, { audience: { org: existing.orgId } });
@@ -157,7 +157,7 @@ export function createAgentsService(
       let instructions = m.agent.instructions ?? '';
       if (!instructions && m.agent.instructionsFile && input.dir) {
         const file = resolve(input.dir, m.agent.instructionsFile);
-        if (!file.startsWith(resolve(input.dir) + sep)) throw badRequest('instructionsFile outside the item directory');
+        if (!file.startsWith(resolve(input.dir) + sep)) throw badRequest(sm('instructionsfileOutsideItemDirectory'));
         instructions = existsSync(file) ? await readFile(file, 'utf8') : '';
       } else if (!instructions && input.dir && existsSync(join(input.dir, 'AGENT.md'))) {
         instructions = await readFile(join(input.dir, 'AGENT.md'), 'utf8');

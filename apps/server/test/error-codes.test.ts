@@ -87,9 +87,9 @@ describe('toApiError', () => {
   });
 
   it('hides internal messages in production and flags them for logging', () => {
-    expect(toApiError(new Error('db password leaked'), prod)).toEqual({ status: 500, body: { error: { code: 'internal', message: 'Server error' } }, unexpected: true });
+    expect(toApiError(new Error('db password leaked'), prod)).toEqual({ status: 500, body: { error: { code: 'internal', message: 'Server error', key: 'serverError' } }, unexpected: true });
     expect(toApiError(new Error('boom'), dev).body.error.message).toBe('boom');
     expect(toApiError(framework(503), prod)).toMatchObject({ status: 500, unexpected: true });
-    expect(toApiError('not an error', dev).body.error).toEqual({ code: 'internal', message: 'Server error' });
+    expect(toApiError('not an error', dev).body.error).toEqual({ code: 'internal', message: 'Server error', key: 'serverError' });
   });
 });

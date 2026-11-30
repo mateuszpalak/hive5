@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { API_ERROR_CODES } from '@hive/contracts';
 import { api, ApiError } from './api';
 import { genericErrorMessage, errorCodeMessage, parseApiError } from './api-errors';
+import { setLocalePreference } from './i18n';
+import { systemMessageBody } from './server.messages';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -18,6 +20,22 @@ describe('parseApiError', () => {
   it('turns a code from a newer server into unknown, keeping its raw value and message', () => {
     expect(parseApiError(409, { error: { code: 'brand_new_code', message: 'Nowy powód' } })).toMatchObject({ code: 'unknown', rawCode: 'brand_new_code', message: 'Nowy powód' });
     expect(parseApiError(409, { error: { code: 'brand_new_code', message: ' ' } }).message).toBe(genericErrorMessage());
+  });
+
+  // PLQ-485 (D42): the server sends English text with a message key; the client shows the active language
+  it('translates a known message key with its params, in Polish and in English', () => {
+    const body = { error: { code: 'conflict', message: 'Channel #ops already exists', key: 'channelAlreadyExists', params: { name: 'ops' } } };
+    setLocalePreference('pl');
+    expect(parseApiError(409, body).message).toBe('Kanał #ops już istnieje');
+    setLocalePreference('en');
+    expect(parseApiError(409, body).message).toBe('Channel #ops already exists');
+    setLocalePreference('pl');
+  });
+
+  it('keeps the server text for a key this client does not know, or without a key', () => {
+    setLocalePreference('pl');
+    expect(parseApiError(404, { error: { code: 'not_found', message: 'Gone fishing', key: 'brandNewKey' } }).message).toBe('Gone fishing');
+    expect(parseApiError(400, { error: { code: 'bad_request', message: 'upstream said no' } }).message).toBe('upstream said no');
   });
 
   it('falls back to the status for missing or malformed bodies', () => {
@@ -54,5 +72,22 @@ describe('ApiError from responses', () => {
       vi.fn(async () => new Response('', { status: 503 })),
     );
     await expect(api.get('/api/x')).rejects.toMatchObject({ code: 'service_unavailable', message: errorCodeMessage('service_unavailable') });
+  });
+});
+
+describe('systemMessageBody (PLQ-485)', () => {
+  const notice = { body: 'Ala archived the channel. It can still be read and searched.', metadata: { kind: 'channel_archived', i18n: { key: 'notice.channelArchived', params: { name: 'Ala' } } } };
+
+  it('shows a system message in the reader language from metadata.i18n', () => {
+    setLocalePreference('pl');
+    expect(systemMessageBody(notice)).toBe('Kanał zarchiwizowany przez Ala. Nadal można go czytać i przeszukiwać.');
+    setLocalePreference('en');
+    expect(systemMessageBody(notice)).toBe(notice.body);
+    setLocalePreference('pl');
+  });
+
+  it('keeps the stored body of an older message or an unknown key', () => {
+    expect(systemMessageBody({ body: 'old notice', metadata: { kind: 'channel_archived' } })).toBe('old notice');
+    expect(systemMessageBody({ body: 'newer', metadata: { i18n: { key: 'notice.fromTheFuture' } } })).toBe('newer');
   });
 });

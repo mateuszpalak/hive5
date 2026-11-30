@@ -18,6 +18,9 @@ export type { Logger } from './core/logger.ts';
 export type { AuditInput } from './core/audit.ts';
 export type { Identity } from './core/identity.ts';
 export { HttpError, badRequest, unauthorized, forbidden, notFound, conflict, ServiceUnavailableError } from './core/errors.ts';
+// PLQ-485 (D42): message keys for API errors, notifications, system messages and seeded content
+export { sm, renderServerMessage, renderLocalizable, serverLocaleOf } from '@hive/contracts';
+export type { ServerMessage, ServerLocale, Localizable } from '@hive/contracts';
 export { createPluginKv } from './core/plugin-kv.ts';
 export { slugify } from './core/identity.ts';
 export { randomToken, hmac } from './core/auth/tokens.ts';

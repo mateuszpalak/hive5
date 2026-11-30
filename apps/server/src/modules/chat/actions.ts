@@ -1,7 +1,7 @@
 import type { Actor, ChannelBoard, Id, KnowledgeDoc, KnowledgeScope, Task, TaskPriority } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import { badRequest, notFound } from '../../sdk.ts';
-import type { Chat } from './service.ts';
+import { badRequest, notFound, renderServerMessage, sm } from '../../sdk.ts';
+import { systemI18n, type Chat } from './service.ts';
 import { suggestTitle } from './transcript.ts';
 
 export interface CreateTaskFromChatInput {
@@ -44,19 +44,19 @@ export class ChatActions {
 
   async #load(userId: Id, orgId: Id, messageId: Id) {
     const message = await this.#chat.getMessage(messageId);
-    if (!message || message.deletedAt) throw notFound('Message not found');
+    if (!message || message.deletedAt) throw notFound(sm('messageNotFound'));
     const access = await this.#chat.requireRead(userId, message.channelId);
-    if (access.channel.orgId !== orgId) throw notFound('Message not found');
+    if (access.channel.orgId !== orgId) throw notFound(sm('messageNotFound'));
     return { message, access };
   }
 
   async createTask(input: CreateTaskFromChatInput): Promise<Task> {
     const { message, access } = await this.#load(input.userId, input.orgId, input.messageId);
     const project = await this.#ctx.identity.getProject(input.projectId);
-    if (!project || project.orgId !== input.orgId) throw badRequest('Unknown project');
-    if (project.archivedAt) throw badRequest('The project is archived');
-    if (input.assignee?.kind === 'agent' && !(await this.#chat.agentInOrg(input.assignee.id, input.orgId))) throw badRequest('Unknown agent');
-    if (input.assignee?.kind === 'user' && !(await this.#ctx.auth.getOrgRole(input.assignee.id, input.orgId))) throw badRequest('The user is not a member of the organization');
+    if (!project || project.orgId !== input.orgId) throw badRequest(sm('unknownProject'));
+    if (project.archivedAt) throw badRequest(sm('projectArchived'));
+    if (input.assignee?.kind === 'agent' && !(await this.#chat.agentInOrg(input.assignee.id, input.orgId))) throw badRequest(sm('unknownAgent'));
+    if (input.assignee?.kind === 'user' && !(await this.#ctx.auth.getOrgRole(input.assignee.id, input.orgId))) throw badRequest(sm('userNotMemberOrganization'));
 
     const transcript = await this.#chat.getThreadTranscript({ messageId: message.id, includeThread: input.includeThread ?? true });
     const root = transcript.messages[0] ?? message;
@@ -83,13 +83,15 @@ export class ChatActions {
       { kind: 'user', id: input.userId },
     );
 
+    // PLQ-485 (D42): English body, `metadata.i18n` for every reader's language
+    const created = sm('notice.taskCreated', { name: await this.#userName(input.userId), number: task.number, title: escapeMd(task.title), taskId: task.id });
     await this.#chat
       .createMessage({
         channelId: message.channelId,
         threadId: transcript.threadId ?? message.id,
         author: { kind: 'system' },
-        body: `📋 ${await this.#userName(input.userId)} created the task [#${task.number} ${escapeMd(task.title)}](/tasks/${task.id})`,
-        metadata: { kind: 'task_created', taskId: task.id, projectId: project.id, actorId: input.userId },
+        body: renderServerMessage('en', created),
+        metadata: { kind: 'task_created', taskId: task.id, projectId: project.id, actorId: input.userId, i18n: systemI18n(created) },
       })
       .catch((err) => this.#ctx.log.warn({ err }, 'could not post task confirmation'));
     await this.#ctx.audit({
@@ -107,9 +109,9 @@ export class ChatActions {
     let scope: KnowledgeScope;
     if (input.scope === 'project') {
       const projectId = input.projectId ?? access.channel.projectId;
-      if (!projectId) throw badRequest('Choose a project');
+      if (!projectId) throw badRequest(sm('chooseProject'));
       const project = await this.#ctx.identity.getProject(projectId);
-      if (!project || project.orgId !== input.orgId) throw badRequest('Unknown project');
+      if (!project || project.orgId !== input.orgId) throw badRequest(sm('unknownProject'));
       scope = { kind: 'project', orgId: input.orgId, projectId };
     } else if (input.scope === 'user') scope = { kind: 'user', orgId: input.orgId, userId: input.userId };
     else scope = { kind: 'org', orgId: input.orgId };
@@ -119,7 +121,7 @@ export class ChatActions {
     const where = access.channel.kind === 'public' || access.channel.kind === 'private' ? `#${access.channel.name}` : 'direct message';
     const link = `/chat/${message.channelId}?${transcript.threadId ? `thread=${transcript.threadId}&` : ''}message=${message.id}`;
     const body = [input.note?.trim() ? `${input.note.trim()}\n` : '', '## Conversation', '', transcript.markdown, '', `_Source: [${where}](${link})_`].filter((x, i) => i > 0 || x).join('\n');
-    const tags = [...new Set(['czat', ...(input.tags ?? []).map((t) => t.trim().toLowerCase()).filter(Boolean)])].slice(0, 20);
+    const tags = [...new Set(['chat', ...(input.tags ?? []).map((t) => t.trim().toLowerCase()).filter(Boolean)])].slice(0, 20);
 
     const doc = await this.#ctx.services.knowledge.write({
       scope,
@@ -131,13 +133,14 @@ export class ChatActions {
     });
 
     if (scope.kind !== 'user') {
+      const saved = sm('notice.knowledgeSaved', { name: await this.#userName(input.userId), title: escapeMd(doc.title), docId: doc.id });
       await this.#chat
         .createMessage({
           channelId: message.channelId,
           threadId: transcript.threadId ?? message.id,
           author: { kind: 'system' },
-          body: `📚 ${await this.#userName(input.userId)} saved the conversation to knowledge: [${escapeMd(doc.title)}](/knowledge/doc/${doc.id})`,
-          metadata: { kind: 'knowledge_saved', docId: doc.id, actorId: input.userId },
+          body: renderServerMessage('en', saved),
+          metadata: { kind: 'knowledge_saved', docId: doc.id, actorId: input.userId, i18n: systemI18n(saved) },
         })
         .catch((err) => this.#ctx.log.warn({ err }, 'could not post knowledge confirmation'));
     }
@@ -157,13 +160,13 @@ export class ChatActions {
     let boards: { id: Id; name: string; isDefault: boolean }[] = [];
     if (input.projectId) {
       const project = await this.#ctx.identity.getProject(input.projectId);
-      if (!project || project.orgId !== input.orgId) throw badRequest('Unknown project');
+      if (!project || project.orgId !== input.orgId) throw badRequest(sm('unknownProject'));
       boards = (await tasks.listBoards(project.id)).map((b) => ({ id: b.id, name: b.name, isDefault: b.isDefault }));
     }
     let channelBoard: ChannelBoard | null = null;
     if (input.channelId) {
       const access = await this.#chat.requireRead(input.userId, input.channelId);
-      if (access.channel.orgId !== input.orgId) throw notFound('Channel not found');
+      if (access.channel.orgId !== input.orgId) throw notFound(sm('channelNotFound'));
       channelBoard = await tasks.getChannelBoard(input.channelId);
     }
     return { boards, channelBoard };

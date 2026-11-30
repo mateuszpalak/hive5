@@ -1,3 +1,4 @@
+import { renderServerMessage, sm } from '../../sdk.ts';
 import { actionProvenance, automationRunProvenance } from './provenance.ts';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { Actor, CreateTaskInput, EmitTriggerInput, HiveEventType, Id, Json, JsonObject, Task, TaskSourceKind } from '@hive/contracts';
@@ -432,14 +433,16 @@ export class AutomationEngine {
     await this.#ctx.bus.emit('automation.run.finished', { run: redactRun(run) }, { audience: { org: automation.orgId } });
     if (updated) await this.#ctx.bus.emit('automation.updated', { automation: updated }, { audience: { org: automation.orgId } });
     if (run.status === 'failed') {
+      // PLQ-485 (D42): in the owner's language
+      const locale = await this.#ctx.identity.localeOf(automation.ownerId);
       await this.#ctx.bus.emit(
         'notification',
         {
           notification: {
             id: run.id,
             kind: 'system',
-            title: `Automation "${automation.name}" failed`,
-            body: truncate(run.error ?? 'Unknown error', 300),
+            title: renderServerMessage(locale, sm('notify.automationFailed', { name: automation.name })),
+            body: truncate(run.error ?? renderServerMessage(locale, sm('notify.unknownError')), 300),
             link: `/automations/${automation.id}`,
             createdAt: new Date().toISOString(),
           },

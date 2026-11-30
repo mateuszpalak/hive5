@@ -1,6 +1,6 @@
 import { CHOICE_KEYS, choiceAnswerText, choicesExpired, messageChoices, type ChoiceAnswer, type ChoiceAnswerRef, type ChoiceKey, type Id, type MessageChoices } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import { badRequest, conflict, forbidden, notFound } from '../../sdk.ts';
+import { badRequest, conflict, forbidden, notFound, sm } from '../../sdk.ts';
 import type { Chat, ChatMessage } from './service.ts';
 
 /**
@@ -20,14 +20,14 @@ export class ChatChoices {
 
   async answer(userId: Id, messageId: Id, input: { keys: ChoiceKey[]; other?: string | undefined }): Promise<{ card: ChatMessage; reply: ChatMessage | null }> {
     const card = await this.#chat.getMessage(messageId);
-    if (!card || card.deletedAt) throw notFound('Message not found');
+    if (!card || card.deletedAt) throw notFound(sm('messageNotFound'));
     const access = await this.#chat.requireRead(userId, card.channelId);
-    if (!access.canWrite) throw forbidden(access.channel.archivedAt ? 'The channel is archived' : 'You cannot write in this conversation');
+    if (!access.canWrite) throw forbidden(access.channel.archivedAt ? sm('channelArchived') : sm('cannotWriteConversation'));
     const choices = messageChoices(card.metadata);
     // PLQ-432: a decision request may be asked by a person's script (user author); the server set both
     const decisionCard = Boolean(choices?.decision) && card.metadata['decisionId'] === choices?.decision?.id;
-    if (!choices || (card.author.kind !== 'agent' && !decisionCard)) throw badRequest('This message is not a choice card');
-    if (choices.addressedTo && choices.addressedTo !== userId) throw forbidden('This question is addressed to another person');
+    if (!choices || (card.author.kind !== 'agent' && !decisionCard)) throw badRequest(sm('messageNotChoiceCard'));
+    if (choices.addressedTo && choices.addressedTo !== userId) throw forbidden(sm('questionAddressedAnotherPerson'));
 
     const keys = [...new Set(input.keys)].sort((a, b) => CHOICE_KEYS.indexOf(a) - CHOICE_KEYS.indexOf(b));
     const other = input.other?.trim() || undefined;
@@ -36,8 +36,8 @@ export class ChatChoices {
       validateAnswer(choices, keys, other);
       return { card: await this.#chat.decisions.answerCard(userId, card, choices, keys, other), reply: null };
     }
-    if (choices.answer) throw conflict('This question was already answered');
-    if (choicesExpired(choices)) throw conflict('The time to answer is over');
+    if (choices.answer) throw conflict(sm('questionAlreadyAnswered'));
+    if (choicesExpired(choices)) throw conflict(sm('timeAnswerOver'));
     validateAnswer(choices, keys, other);
 
     const answer: ChoiceAnswer = { userId, keys, ...(other ? { other } : {}), answeredAt: new Date().toISOString() };
@@ -46,7 +46,7 @@ export class ChatChoices {
       UPDATE chat_messages SET metadata = jsonb_set(metadata, '{choices,answer}', ${this.#chat.db.json(answer as never)})
       WHERE id = ${messageId} AND deleted_at IS NULL AND NOT (metadata->'choices' ? 'answer')
       RETURNING id`;
-    if (claimed.length === 0) throw conflict('This question was already answered');
+    if (claimed.length === 0) throw conflict(sm('questionAlreadyAnswered'));
 
     let reply: ChatMessage;
     try {
@@ -83,8 +83,8 @@ export class ChatChoices {
 
 function validateAnswer(choices: MessageChoices, keys: ChoiceKey[], other: string | undefined): void {
   const known = new Set(choices.options.map((o) => o.key));
-  if (keys.some((k) => !known.has(k))) throw badRequest('Unknown option');
-  if (other && !choices.allowOther) throw badRequest('This question does not accept a custom answer');
-  if (keys.length === 0 && !other) throw badRequest('Choose an answer');
-  if (!choices.multiple && keys.length + (other ? 1 : 0) > 1) throw badRequest('Choose one answer');
+  if (keys.some((k) => !known.has(k))) throw badRequest(sm('unknownOption'));
+  if (other && !choices.allowOther) throw badRequest(sm('questionDoesNotAcceptCustomAnswer'));
+  if (keys.length === 0 && !other) throw badRequest(sm('chooseAnswer'));
+  if (!choices.multiple && keys.length + (other ? 1 : 0) > 1) throw badRequest(sm('chooseOneAnswer'));
 }

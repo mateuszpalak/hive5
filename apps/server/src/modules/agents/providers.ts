@@ -3,7 +3,7 @@ import semver from 'semver';
 import { isApiErrorCode, type ApiErrorCode, type Id, type ProviderAccountStatus, type ProviderLimits, type ProvidersService } from '@hive/contracts';
 import type { ProviderManifest, ProviderPlugin, ProviderUserContext } from '@hive/plugin-sdk';
 import type { ModuleContext } from '../../sdk.ts';
-import { HttpError, notFound } from '../../sdk.ts';
+import { HttpError, notFound, sm } from '../../sdk.ts';
 import { SLUG_RE, type ProviderInfo } from './types.ts';
 
 /** Providers announced in the UI while their plugin is not on this server (plugins/codex since PLQ-427). */
@@ -74,16 +74,16 @@ export function createProvidersService(ctx: ModuleContext): ProvidersServiceImpl
   const isKnownSoon = (id: string) => COMING_SOON_PROVIDERS.some((p) => p.id === id) && ctx.plugins.available(id).length === 0;
 
   async function plugin(provider: string): Promise<ProviderPlugin> {
-    if (!SLUG_RE.test(provider)) throw notFound('Unknown provider');
-    if (isKnownSoon(provider)) throw new HttpError(400, 'provider_coming_soon', 'This provider will be available soon');
+    if (!SLUG_RE.test(provider)) throw notFound(sm('unknownProvider'));
+    if (isKnownSoon(provider)) throw new HttpError(400, 'provider_coming_soon', sm('providerWillAvailableSoon'));
     if (ctx.plugins.available(provider).length === 0) await ctx.plugins.scan();
     const versions = ctx.plugins.available(provider);
-    if (versions.length === 0 || versions[0]!.manifest.kind !== 'provider') throw notFound(`Provider "${provider}" is not installed`);
+    if (versions.length === 0 || versions[0]!.manifest.kind !== 'provider') throw notFound(sm('providerNotInstalled', { provider }));
     try {
       return await ctx.plugins.getProvider(provider);
     } catch (err) {
       ctx.log.error({ err, provider }, 'loading provider plugin failed');
-      throw new HttpError(503, 'provider_unavailable', `Could not load the plugin "${provider}"`);
+      throw new HttpError(503, 'provider_unavailable', sm('couldNotLoadPlugin', { provider }));
     }
   }
 
@@ -242,12 +242,12 @@ export function createProvidersService(ctx: ModuleContext): ProvidersServiceImpl
         .map((v) => v.version)
         .sort(semver.rcompare);
       const latest = versions[0];
-      if (!latest) throw notFound(`Provider "${provider}" is not installed`);
+      if (!latest) throw notFound(sm('providerNotInstalled', { provider }));
       try {
         await ctx.plugins.activate(provider, latest);
       } catch (err) {
         ctx.log.error({ err, provider, latest }, 'activating provider version failed');
-        throw new HttpError(500, 'provider_update_failed', `Could not activate version ${latest}`);
+        throw new HttpError(500, 'provider_update_failed', sm('couldNotActivateVersion', { latest }));
       }
       // keep the marketplace installation record in sync when that module is present
       const marketplace = ctx.services.optional('marketplace');

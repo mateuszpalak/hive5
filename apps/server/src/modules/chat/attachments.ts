@@ -1,6 +1,6 @@
 import { ATTACHMENT_ORPHAN_TTL_MS, ATTACHMENTS_PER_MESSAGE_MAX, sanitizeAttachmentName, type Attachment, type ChannelKind, type Id, type StoredAttachment } from '@hive/contracts';
 import type { ModuleContext, Queryable } from '../../sdk.ts';
-import { badRequest, forbidden, HttpError, notFound } from '../../sdk.ts';
+import { badRequest, forbidden, HttpError, notFound, sm } from '../../sdk.ts';
 import type { Chat } from './service.ts';
 import type { AttachmentKind, AttachmentListItem } from './types.ts';
 
@@ -112,13 +112,13 @@ export class ChatAttachments {
   async assertCanUpload(userId: Id, orgId: Id, channelId: Id | null): Promise<void> {
     if (channelId) {
       const access = await this.#chat.requireRead(userId, channelId);
-      if (access.channel.orgId !== orgId) throw notFound('Channel not found');
-      if (!access.canWrite) throw forbidden(access.channel.archivedAt ? 'The channel is archived' : 'You cannot write in this channel');
+      if (access.channel.orgId !== orgId) throw notFound(sm('channelNotFound'));
+      if (!access.canWrite) throw forbidden(access.channel.archivedAt ? sm('channelArchived') : sm('cannotWriteChannel'));
     }
     const [row] = await this.#chat.db<{ n: number }[]>`
       SELECT count(*)::int AS n FROM chat_attachments
       WHERE uploaded_by = ${userId} AND message_id IS NULL AND deleted_at IS NULL`;
-    if ((row?.n ?? 0) >= MAX_PENDING_UPLOADS) throw new HttpError(429, 'too_many_uploads', 'Too many unsent files; send or remove the earlier ones');
+    if ((row?.n ?? 0) >= MAX_PENDING_UPLOADS) throw new HttpError(429, 'too_many_uploads', sm('tooManyUnsentFilesSendRemove'));
   }
 
   /** Stream one uploaded file into storage and record it as a pending upload of `userId`. */
@@ -140,7 +140,7 @@ export class ChatAttachments {
       UPDATE chat_attachments SET deleted_at = now()
       WHERE id = ${id} AND uploaded_by = ${userId} AND message_id IS NULL AND deleted_at IS NULL
       RETURNING sha256`;
-    if (!row) throw notFound('File not found');
+    if (!row) throw notFound(sm('fileNotFound'));
     await this.#removeUnreferenced([row.sha256]);
   }
 
@@ -153,14 +153,14 @@ export class ChatAttachments {
   async claim(tx: Queryable, input: { ids: Id[]; orgId: Id; channelId: Id; messageId: Id; uploaderId: Id | null }): Promise<Attachment[]> {
     const ids = [...new Set(input.ids)];
     if (ids.length === 0) return [];
-    if (ids.length > ATTACHMENTS_PER_MESSAGE_MAX) throw badRequest(`At most ${ATTACHMENTS_PER_MESSAGE_MAX} files in one message`);
-    if (!input.uploaderId) throw forbidden('Only the person who uploaded the attachments can add them');
+    if (ids.length > ATTACHMENTS_PER_MESSAGE_MAX) throw badRequest(sm('mostFilesOneMessage', { ATTACHMENTS_PER_MESSAGE_MAX }));
+    if (!input.uploaderId) throw forbidden(sm('onlyPersonWhoUploadedAttachmentsAdd'));
     const rows = await tx.unsafe<AttachmentRow[]>(`SELECT ${ATTACHMENT_COLS} FROM chat_attachments a WHERE a.id = ANY($1::uuid[]) FOR UPDATE`, [ids]);
     const byId = new Map(rows.map((r) => [r.id, r]));
     for (const id of ids) {
       const r = byId.get(id);
       const ok = r && r.orgId === input.orgId && r.uploadedBy === input.uploaderId && r.messageId === null && r.deletedAt === null && (r.channelId === null || r.channelId === input.channelId);
-      if (!ok) throw badRequest('Invalid or already sent attachment');
+      if (!ok) throw badRequest(sm('invalidAlreadySentAttachment'));
     }
     await tx`
       UPDATE chat_attachments a SET message_id = ${input.messageId}, channel_id = ${input.channelId}, posted_at = clock_timestamp(),
@@ -232,13 +232,13 @@ export class ChatAttachments {
    */
   async forDownload(id: Id, userId: Id | null): Promise<AttachmentRow> {
     const row = await this.getRow(id);
-    if (!row || row.deletedAt || row.messageDeletedAt) throw notFound('File not found');
+    if (!row || row.deletedAt || row.messageDeletedAt) throw notFound(sm('fileNotFound'));
     if (userId === null) return row;
     if (row.messageId === null) {
-      if (row.uploadedBy !== userId) throw notFound('File not found');
+      if (row.uploadedBy !== userId) throw notFound(sm('fileNotFound'));
       return row;
     }
-    if (!row.channelId || !(await this.#chat.canRead(userId, row.channelId))) throw notFound('File not found');
+    if (!row.channelId || !(await this.#chat.canRead(userId, row.channelId))) throw notFound(sm('fileNotFound'));
     return row;
   }
 

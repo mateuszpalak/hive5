@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Id, JsonObject, WorkflowDefinition, WorkflowGraph, WorkflowRun, WorkflowsService } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import { badRequest, notFound } from '../../sdk.ts';
+import { badRequest, notFound, sm } from '../../sdk.ts';
 import { WorkflowEngine } from './engine.ts';
 import { emptyGraph, normalizeGraph } from './graph.ts';
 import * as store from './store.ts';
@@ -55,10 +55,10 @@ export function createWorkflowsModule(ctx: ModuleContext): WorkflowsModule {
     },
     async handoffStep(input) {
       const run = await store.getRunRow(ctx.db, input.runId);
-      if (!run) throw notFound('Run not found');
+      if (!run) throw notFound(sm('runNotFound'));
       const def = await store.getDefinition(ctx.db, run.workflowId);
       const node = def?.graph.nodes.find((n) => n.id === input.nodeId);
-      if (!node || node.kind !== 'agent') throw badRequest('Only an agent step can be handed off');
+      if (!node || node.kind !== 'agent') throw badRequest(sm('onlyAgentStepHandedOff'));
       // engine reads `context.stepExecutors[nodeId]` when it starts the step's agent run
       const executors = { ...((run.context['stepExecutors'] as JsonObject | undefined) ?? {}) };
       executors[input.nodeId] = { executorUserId: input.executorUserId, ...(input.runnerTarget ? { runnerTarget: input.runnerTarget } : {}), ...(input.maxTurns ? { maxTurns: input.maxTurns } : {}) };
@@ -86,7 +86,7 @@ export function createWorkflowsModule(ctx: ModuleContext): WorkflowsModule {
       if (input.graph !== undefined) graph = normalizeGraph(input.graph);
       else if (input.templateId) {
         const t = getTemplate(input.templateId);
-        if (!t) throw notFound('Template not found');
+        if (!t) throw notFound(sm('templateNotFoundPlain'));
         graph = structuredClone(t.graph);
       } else graph = emptyGraph();
       const def = await ctx.db.begin((tx) =>
@@ -127,7 +127,7 @@ export function createWorkflowsModule(ctx: ModuleContext): WorkflowsModule {
 
     async archiveDefinition(id, userId) {
       const def = await store.setArchived(ctx.db, id, true);
-      if (!def) throw notFound('Workflow not found');
+      if (!def) throw notFound(sm('workflowNotFound'));
       await ctx.audit({ orgId: def.orgId, actor: { kind: 'user', id: userId }, action: 'workflow.archived', target: id });
       await emitDefinition(def, 'deleted');
       return def;

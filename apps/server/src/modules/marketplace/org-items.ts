@@ -6,7 +6,7 @@ import { channelTemplateSpecSchema } from '@hive/contracts';
 import { dependencyRefSchema, semverSchema, slugSchema } from '@hive/plugin-sdk';
 import { safeParseCatalogManifest, type CatalogManifest } from './channel-template.ts';
 import type { ModuleContext } from '../../sdk.ts';
-import { badRequest, conflict, forbidden, notFound, slugify } from '../../sdk.ts';
+import { badRequest, conflict, forbidden, notFound, slugify, sm } from '../../sdk.ts';
 import { validateContent } from './catalog.ts';
 import { automationFileSchema, automationRefs, buildSkillMd, parseFrontmatterDoc, workflowAgentSlugs, workflowAppSlugs, workflowFileSchema } from './formats.ts';
 import { ORG_ITEM_KINDS, type OrgItemKind } from './kinds.ts';
@@ -119,7 +119,7 @@ export async function buildOrgVersion(input: BuildInput): Promise<{ manifest: Ca
   const kindSection: JsonObject = {};
   switch (input.kind) {
     case 'skill': {
-      if (!input.description.trim()) throw badRequest('A skill needs a description; the agent uses it to decide when to use the skill');
+      if (!input.description.trim()) throw badRequest(sm('skillNeedsDescriptionAgentUsesDecide'));
       // users edit the body; pasted frontmatter is accepted (extra keys such as allowed-tools are kept)
       const doc = parseFrontmatterDoc(input.content);
       files[entry] = buildSkillMd(input.slug, input.description, doc.body, doc.frontmatter);
@@ -131,7 +131,7 @@ export async function buildOrgVersion(input: BuildInput): Promise<{ manifest: Ca
       kindSection['guideline'] = { entry, appliesTo: input.appliesTo };
       break;
     case 'agent': {
-      if (!input.agent) throw badRequest('An agent needs a role (agent.role)');
+      if (!input.agent) throw badRequest(sm('agentNeedsRoleAgentRole'));
       files[entry] = input.content;
       kindSection['agent'] = { ...input.agent, instructionsFile: entry };
       break;
@@ -141,10 +141,10 @@ export async function buildOrgVersion(input: BuildInput): Promise<{ manifest: Ca
       try {
         parsed = JSON.parse(input.content);
       } catch {
-        throw badRequest('workflow.json: invalid JSON');
+        throw badRequest(sm('workflowJsonInvalidJson'));
       }
       const wf = workflowFileSchema.safeParse(parsed);
-      if (!wf.success) throw badRequest(`workflow.json: ${wf.error.issues.map((i) => i.message).join('; ')}`);
+      if (!wf.success) throw badRequest(sm('workflowJsonIssues', { issues: wf.error.issues.map((i) => i.message).join('; ') }));
       d.agents = uniq([...d.agents, ...workflowAgentSlugs(wf.data)]);
       d.apps = uniq([...d.apps, ...workflowAppSlugs(wf.data)]);
       files[entry] = `${JSON.stringify(parsed, null, 2)}\n`;
@@ -156,7 +156,7 @@ export async function buildOrgVersion(input: BuildInput): Promise<{ manifest: Ca
       try {
         parsed = JSON.parse(input.content);
       } catch {
-        throw badRequest('automation.json: invalid JSON');
+        throw badRequest(sm('automationJsonInvalidJson'));
       }
       const au = automationFileSchema.safeParse(parsed);
       if (!au.success) throw badRequest(`automation.json: ${au.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`);
@@ -169,7 +169,7 @@ export async function buildOrgVersion(input: BuildInput): Promise<{ manifest: Ca
       break;
     }
     case 'channel-template': {
-      if (!input.channelTemplate) throw badRequest('A channel template needs settings (channelTemplate)');
+      if (!input.channelTemplate) throw badRequest(sm('channelTemplateNeedsSettingsChanneltemplate'));
       const { canvasTitle, ...spec } = input.channelTemplate;
       const hasCanvas = input.content.trim() !== '';
       if (hasCanvas) files[entry] = input.content.replace(/\r\n?/g, '\n');
@@ -230,12 +230,12 @@ export function createOrgItems(ctx: ModuleContext, marketplace: MarketplaceServi
 
   async function getRow(orgId: Id, id: Id): Promise<OrgItemRow> {
     const [row] = await db<OrgItemRow[]>`SELECT * FROM marketplace_org_items WHERE id = ${id} AND org_id = ${orgId}`;
-    if (!row) throw notFound('Organization item not found');
+    if (!row) throw notFound(sm('organizationItemNotFound'));
     return row;
   }
 
   function assertCanEdit(row: { createdBy: Id | null }, actor: Actor) {
-    if (row.createdBy !== actor.id && !roleAtLeast(actor.role, 'admin')) throw forbidden('Only the author or an admin can edit this item');
+    if (row.createdBy !== actor.id && !roleAtLeast(actor.role, 'admin')) throw forbidden(sm('onlyAuthorAdminEditItem'));
   }
 
   function inputFromRow(row: OrgItemRow): Omit<BuildInput, 'version' | 'changelog' | 'author'> {
@@ -307,11 +307,11 @@ export function createOrgItems(ctx: ModuleContext, marketplace: MarketplaceServi
     async create(orgId: Id, actor: Actor, body: unknown): Promise<OrgItemEditable> {
       const input = createOrgItemSchema.parse(body);
       const slug = input.slug ?? slugify(input.name);
-      if (!slugSchema.safeParse(slug).success) throw badRequest('Could not make a slug from the name; give the slug by hand');
+      if (!slugSchema.safeParse(slug).success) throw badRequest(sm('couldNotMakeSlugNameGive'));
       const index = (await marketplace.catalog()).index;
-      if (index.has(input.kind, slug)) throw conflict(`Item "${slug}" already exists in the Hive5 catalog; choose another slug`);
+      if (index.has(input.kind, slug)) throw conflict(sm('itemAlreadyExistsHive5CatalogChoose', { slug }));
       const [exists] = await db`SELECT 1 FROM marketplace_org_items WHERE org_id = ${orgId} AND kind = ${input.kind} AND slug = ${slug} LIMIT 1`;
-      if (exists) throw conflict(`Item "${slug}" already exists in the organization marketplace`);
+      if (exists) throw conflict(sm('itemAlreadyExistsOrganizationMarketplace', { slug }));
       const built = await buildOrgVersion({
         kind: input.kind,
         slug,
@@ -342,7 +342,7 @@ export function createOrgItems(ctx: ModuleContext, marketplace: MarketplaceServi
       const patch = updateOrgItemSchema.parse(body);
       const row = await getRow(orgId, id);
       assertCanEdit(row, actor);
-      if (row.status !== 'draft') throw conflict('A published version cannot change; create a new version');
+      if (row.status !== 'draft') throw conflict(sm('publishedVersionCannotChangeCreateNew'));
       const base = inputFromRow(row);
       const m = row.manifest as { changelog?: BuildInput['changelog']; author?: string };
       const built = await buildOrgVersion({
@@ -373,16 +373,16 @@ export function createOrgItems(ctx: ModuleContext, marketplace: MarketplaceServi
     async publish(orgId: Id, actor: Actor, id: Id, notes: string): Promise<OrgItemEditable> {
       const row = await getRow(orgId, id);
       assertCanEdit(row, actor);
-      if (row.status !== 'draft') throw conflict('This version is already published');
+      if (row.status !== 'draft') throw conflict(sm('versionAlreadyPublished'));
       const prev = await lastPublished(orgId, row.kind, row.slug);
-      if (prev && !semver.gt(row.version, prev.version)) throw conflict(`Version ${row.version} must be higher than ${prev.version}`);
+      if (prev && !semver.gt(row.version, prev.version)) throw conflict(sm('versionMustBeHigher', { version: row.version, previous: prev.version }));
       const prevLog = ((prev?.manifest as { changelog?: BuildInput['changelog'] } | undefined)?.changelog ?? []).filter((c) => c.version !== row.version);
       const entry = { version: row.version, date: new Date().toISOString().slice(0, 10), notes: notes.trim() || (prev ? 'New version' : 'First version') };
       const manifest = { ...(row.manifest as JsonObject), changelog: [entry, ...prevLog] };
       const [published] = await db<OrgItemRow[]>`
         UPDATE marketplace_org_items SET status = 'published', published_at = now(), manifest = ${db.json(manifest)}
         WHERE id = ${id} AND status = 'draft' RETURNING *`;
-      if (!published) throw conflict('This version is already published');
+      if (!published) throw conflict(sm('versionAlreadyPublished'));
       await marketplace.materializeOrgVersion(orgId, published);
       await ctx.bus.emit(
         'marketplace.item.published',
@@ -399,7 +399,7 @@ export function createOrgItems(ctx: ModuleContext, marketplace: MarketplaceServi
         SELECT * FROM marketplace_org_items WHERE org_id = ${orgId} AND kind = ${kind} AND slug = ${slug} AND status = 'draft'`;
       if (draft) return toEditable(draft);
       const prev = await lastPublished(orgId, kind, slug);
-      if (!prev) throw notFound('Published version not found');
+      if (!prev) throw notFound(sm('publishedVersionNotFound'));
       assertCanEdit(prev, actor);
       const version = semver.inc(prev.version, bump)!;
       const [row] = await db<OrgItemRow[]>`
@@ -413,17 +413,17 @@ export function createOrgItems(ctx: ModuleContext, marketplace: MarketplaceServi
     async deleteDraft(orgId: Id, actor: Actor, id: Id): Promise<void> {
       const row = await getRow(orgId, id);
       assertCanEdit(row, actor);
-      if (row.status !== 'draft') throw conflict('A published version cannot be deleted; delete the whole item');
+      if (row.status !== 'draft') throw conflict(sm('publishedVersionCannotDeletedDeleteWhole'));
       await db`DELETE FROM marketplace_org_items WHERE id = ${id}`;
     },
 
     /** Delete an org item with all its versions (only when it is not installed). */
     async deleteItem(orgId: Id, actor: Actor, kind: OrgItemKind, slug: string): Promise<void> {
       const rows = await db<OrgItemRow[]>`SELECT * FROM marketplace_org_items WHERE org_id = ${orgId} AND kind = ${kind} AND slug = ${slug}`;
-      if (rows.length === 0) throw notFound('Organization item not found');
+      if (rows.length === 0) throw notFound(sm('organizationItemNotFound'));
       for (const r of rows) assertCanEdit(r, actor);
       const [installed] = await db`SELECT 1 FROM installations WHERE org_id = ${orgId} AND kind = ${kind} AND slug = ${slug}`;
-      if (installed) throw conflict('The item is installed; uninstall it first');
+      if (installed) throw conflict(sm('itemInstalledUninstallFirst'));
       await db`DELETE FROM marketplace_org_items WHERE org_id = ${orgId} AND kind = ${kind} AND slug = ${slug}`;
       await ctx.audit({ orgId, actor: { kind: 'user', id: actor.id }, action: 'marketplace.org_item.delete', target: `${kind}:${slug}` });
     },

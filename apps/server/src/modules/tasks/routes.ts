@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { Actor, Id, Task } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import { forbidden, notFound } from '../../sdk.ts';
+import { forbidden, notFound, sm } from '../../sdk.ts';
 import type { LinearBridge } from './linear-bridge.ts';
 import type { TasksServiceImpl } from './service.ts';
 import type { AssigneeOption, TaskColumn } from './types.ts';
@@ -119,7 +119,7 @@ export function registerRoutes(ctx: ModuleContext, service: TasksServiceImpl, li
   async function taskFor(req: Parameters<typeof auth.user>[0], taskId: string): Promise<Task> {
     const id = uuid.parse(taskId);
     const task = await service.getTask(id);
-    if (!task) throw notFound('Task not found');
+    if (!task) throw notFound(sm('taskNotFound'));
     await auth.assertOrgRole(auth.user(req).id, task.orgId);
     return task;
   }
@@ -127,7 +127,7 @@ export function registerRoutes(ctx: ModuleContext, service: TasksServiceImpl, li
   async function projectFor(req: Parameters<typeof auth.user>[0], projectId: string) {
     const id = uuid.parse(projectId);
     const project = await ctx.identity.getProject(id);
-    if (!project) throw notFound('Project not found');
+    if (!project) throw notFound(sm('projectNotFound'));
     await auth.assertOrgRole(auth.user(req).id, project.orgId);
     return project;
   }
@@ -136,7 +136,7 @@ export function registerRoutes(ctx: ModuleContext, service: TasksServiceImpl, li
 
   async function boardFor(projectId: Id, boardId: string) {
     const board = await service.getBoard(uuid.parse(boardId));
-    if (!board || board.projectId !== projectId) throw notFound('Board not found');
+    if (!board || board.projectId !== projectId) throw notFound(sm('boardNotFound'));
     return board;
   }
 
@@ -151,7 +151,7 @@ export function registerRoutes(ctx: ModuleContext, service: TasksServiceImpl, li
     const boards = await service.listBoards(project.id);
     const all = q.board === 'all';
     const board = all ? null : q.board ? boards.find((b) => b.id === q.board) : (boards.find((b) => b.isDefault) ?? boards[0]);
-    if (!all && !board) throw notFound('Board not found');
+    if (!all && !board) throw notFound(sm('boardNotFound'));
     const lists = await Promise.all(boards.map((b) => service.listColumns(project.id, b.id)));
     const boardColumns = Object.fromEntries(boards.map((b, i) => [b.id, lists[i]!]));
     const columns = board ? boardColumns[board.id]! : unionColumns(lists);
@@ -207,7 +207,7 @@ export function registerRoutes(ctx: ModuleContext, service: TasksServiceImpl, li
     const chat = ctx.services.chat;
     const channel = await chat.getChannel(id);
     const userId = auth.user(req).id;
-    if (!channel || !(await chat.canRead(userId, id))) throw notFound('Channel not found');
+    if (!channel || !(await chat.canRead(userId, id))) throw notFound(sm('channelNotFound'));
     await auth.assertOrgRole(userId, channel.orgId);
     const canManage = channel.kind !== 'dm' && channel.kind !== 'group_dm' && !channel.archivedAt && ((await chat.canManage?.(userId, id)) ?? false);
     return { channel, canManage };
@@ -220,7 +220,7 @@ export function registerRoutes(ctx: ModuleContext, service: TasksServiceImpl, li
 
   app.put('/channels/:channelId/board', member, async (req) => {
     const { channel, canManage } = await channelFor(req, (req.params as { channelId: string }).channelId);
-    if (!canManage) throw forbidden('The default board of a channel is changed by its owner or an admin');
+    if (!canManage) throw forbidden(sm('defaultBoardChannelChangedOwnerAdmin'));
     const body = z.object({ boardId: uuid.nullable() }).parse(req.body);
     return { channelBoard: await service.setChannelBoard(channel.id, body.boardId, userActor(req)), canManage };
   });
@@ -387,7 +387,7 @@ export function registerRoutes(ctx: ModuleContext, service: TasksServiceImpl, li
     const params = req.params as { taskId: string; commentId: string };
     const task = await taskFor(req, params.taskId);
     const existing = await service.getComment(uuid.parse(params.commentId));
-    if (!existing || existing.taskId !== task.id) throw notFound('Comment not found');
+    if (!existing || existing.taskId !== task.id) throw notFound(sm('commentNotFound'));
     const body = z.object({ body: z.string().trim().min(1).max(50_000) }).parse(req.body);
     return { comment: await service.updateComment(existing.id, body.body, userActor(req)) };
   });
@@ -396,7 +396,7 @@ export function registerRoutes(ctx: ModuleContext, service: TasksServiceImpl, li
     const params = req.params as { taskId: string; commentId: string };
     const task = await taskFor(req, params.taskId);
     const existing = await service.getComment(uuid.parse(params.commentId));
-    if (!existing || existing.taskId !== task.id) throw notFound('Comment not found');
+    if (!existing || existing.taskId !== task.id) throw notFound(sm('commentNotFound'));
     await service.deleteComment(existing.id, userActor(req));
     return reply.status(204).send();
   });

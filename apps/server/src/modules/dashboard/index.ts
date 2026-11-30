@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { DashboardContributor, DashboardData, DashboardService, Id, ProviderLimits } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import { badRequest } from '../../sdk.ts';
+import { badRequest, sm } from '../../sdk.ts';
 import { aggregate } from './aggregate.ts';
 import { registerInbox } from './inbox-routes.ts';
 
@@ -41,7 +41,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
     const q = z.object({ projectId: z.string().uuid().optional() }).parse(req.query);
     if (q.projectId) {
       const p = await ctx.identity.getProject(q.projectId);
-      if (!p || p.orgId !== org.id) throw badRequest('Unknown project');
+      if (!p || p.orgId !== org.id) throw badRequest(sm('unknownProject'));
     }
     const query = { orgId: org.id, userId: user.id, role: org.role, projectId: q.projectId ?? null };
     const [merged, limits, team] = await Promise.all([

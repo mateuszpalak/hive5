@@ -16,7 +16,7 @@ import {
 } from '@hive/contracts';
 import { z } from 'zod';
 import type { ModuleContext } from '../../sdk.ts';
-import { badRequest, forbidden, notFound } from '../../sdk.ts';
+import { badRequest, forbidden, notFound, sm } from '../../sdk.ts';
 import { autonomySourceText, type Autonomy } from './autonomy.ts';
 import { capabilitiesFor } from './policy.ts';
 import { decideApprovalRow, insertApproval } from './repo.ts';
@@ -259,7 +259,7 @@ export function createPermissionRules(ctx: ModuleContext, stopRules: StopRules |
 
     /** What "Always allow…" may offer for this approval (the card asks when opened). */
     async options(approval: AgentApproval, viewer: Viewer): Promise<PermissionRuleOptions> {
-      if (!canDecide(approval, viewer)) throw forbidden('The decision belongs to the person the agent acts for, or an admin');
+      if (!canDecide(approval, viewer)) throw forbidden(sm('decisionBelongsPersonAgentActsAdmin'));
       if (approval.status !== 'pending') return { eligible: false, reason: 'This request is already decided.' };
       const run = await loadRun(approval.runId);
       const repo = await runRepo(run);
@@ -279,19 +279,19 @@ export function createPermissionRules(ctx: ModuleContext, stopRules: StopRules |
      * approval pending), then `create` after it was approved.
      */
     async prepare(approval: AgentApproval, viewer: Viewer, choice: RuleChoice): Promise<RuleSpec> {
-      if (!canDecide(approval, viewer)) throw forbidden('The decision belongs to the person the agent acts for, or an admin');
-      if (approval.kind !== 'tool') throw badRequest('Rules apply only to tool permissions');
+      if (!canDecide(approval, viewer)) throw forbidden(sm('decisionBelongsPersonAgentActsAdmin'));
+      if (approval.kind !== 'tool') throw badRequest(sm('rulesApplyOnlyToolPermissions'));
       const run = await loadRun(approval.runId);
       const proposed = proposePermissionRules(callOf(approval), envOf(run), await stopsFor(approval.orgId, run));
       if (!proposed.ok) throw badRequest(proposed.reason);
       const chosen = proposed.proposals.find((p) => p.key === choice.key);
-      if (!chosen) throw badRequest('This rule cannot be created from this request');
+      if (!chosen) throw badRequest(sm('ruleCannotCreatedRequest'));
       const projectId = run ? projectOf(run) : null;
-      if (choice.scope === 'project' && !projectId) throw badRequest('The run does not belong to a project; the rule can apply only to this agent');
-      if (choice.forEveryone && !viewer.isAdmin) throw forbidden('Only an admin creates a rule for everyone');
+      if (choice.scope === 'project' && !projectId) throw badRequest(sm('runDoesNotBelongProjectRule'));
+      if (choice.forEveryone && !viewer.isAdmin) throw forbidden(sm('onlyAdminCreatesRuleEveryone'));
       // PLQ-458 (D36): a file rule belongs to the run's repository; a run outside a project has none
       const repo = projectId && isRepoScopedRuleKind(chosen.kind) ? await runRepo(run) : null;
-      if (projectId && isRepoScopedRuleKind(chosen.kind) && run?.repoId && !repo) throw badRequest('The repository of this run no longer exists. This permission can only be one-off.');
+      if (projectId && isRepoScopedRuleKind(chosen.kind) && run?.repoId && !repo) throw badRequest(sm('repositoryRunNoLongerExistsPermission'));
       return {
         orgId: approval.orgId,
         agentId: choice.scope === 'agent' ? approval.agentId : null,
@@ -306,7 +306,7 @@ export function createPermissionRules(ctx: ModuleContext, stopRules: StopRules |
     },
 
     async create(spec: RuleSpec): Promise<AgentPermissionRule> {
-      if (!KINDS.has(spec.kind)) throw badRequest('Unknown rule kind');
+      if (!KINDS.has(spec.kind)) throw badRequest(sm('unknownRuleKind'));
       const [inserted] = await db<RuleRow[]>`
         INSERT INTO agent_permission_rules (org_id, project_id, repo_id, agent_id, applies_to_user_id, kind, pattern, created_by, source_approval_id)
         VALUES (${spec.orgId}, ${spec.projectId}, ${spec.repoId}, ${spec.agentId}, ${spec.appliesToUserId}, ${spec.kind}, ${spec.pattern}, ${spec.createdBy}, ${spec.sourceApprovalId})
@@ -321,7 +321,7 @@ export function createPermissionRules(ctx: ModuleContext, stopRules: StopRules |
               AND repo_id IS NOT DISTINCT FROM ${spec.repoId}
               AND applies_to_user_id IS NOT DISTINCT FROM ${spec.appliesToUserId}`
         )[0];
-      if (!row) throw badRequest('Could not save the rule');
+      if (!row) throw badRequest(sm('couldNotSaveRule'));
       if (inserted) {
         await ctx.audit({
           orgId: spec.orgId,
@@ -371,13 +371,13 @@ export function createPermissionRules(ctx: ModuleContext, stopRules: StopRules |
     /** Revoke (narrowing authority is always allowed to the people it concerns). */
     async revoke(ruleId: Id, orgId: Id, viewer: Viewer): Promise<AgentPermissionRule> {
       const rule = await getRule(ruleId);
-      if (!rule || rule.orgId !== orgId) throw notFound('Rule not found');
+      if (!rule || rule.orgId !== orgId) throw notFound(sm('ruleNotFound'));
       const concerned = viewer.isAdmin || rule.createdBy === viewer.userId || rule.appliesToUserId === viewer.userId || (rule.agentOwnerId !== null && rule.agentOwnerId === viewer.userId);
-      if (!concerned) throw forbidden('A rule is removed by its author, the person it applies to, the agent owner or an admin');
+      if (!concerned) throw forbidden(sm('ruleRemovedAuthorPersonAppliesAgent'));
       const [row] = await db<RuleRow[]>`
         UPDATE agent_permission_rules SET revoked_at = now(), revoked_by = ${viewer.userId}
         WHERE id = ${ruleId} AND revoked_at IS NULL RETURNING *`;
-      if (!row) throw notFound('This rule was already removed');
+      if (!row) throw notFound(sm('ruleAlreadyRemoved'));
       await ctx.audit({
         orgId,
         actor: { kind: 'user', id: viewer.userId },
