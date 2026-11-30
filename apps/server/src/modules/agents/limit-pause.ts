@@ -1,5 +1,6 @@
 import type { DashboardDecision, Id, LimitPause, LimitPauseReason, LimitPauseStatus, LimitPauseWindow } from '@hive/contracts';
-import type { Queryable } from '../../sdk.ts';
+import type { Queryable, ServerMessage } from '../../sdk.ts';
+import { renderServerMessage, sm } from '../../sdk.ts';
 
 /**
  * F7: runs paused at 95 % of their payer's Claude limit (`agent_run_pauses`). The run manager
@@ -172,5 +173,10 @@ export async function pauseDecisions(db: Queryable, orgId: Id, userId: Id): Prom
 
 /** title of the pause card / notification / Dashboard row */
 export function pauseTitle(p: Pick<LimitPause, 'agentName' | 'reason' | 'usedPercent'>): string {
-  return p.reason === 'restart' ? `${p.agentName}: interrupted by a restart` : `${p.agentName}: paused at ${p.usedPercent}% of the limit`;
+  return renderServerMessage('en', pauseTitleMessage(p));
+}
+
+/** PLQ-485: the pause title as a message key, for a notification in the recipient's language */
+export function pauseTitleMessage(p: Pick<LimitPause, 'agentName' | 'reason' | 'usedPercent'>): ServerMessage {
+  return p.reason === 'restart' ? sm('notify.interruptedByRestart', { agent: p.agentName }) : sm('notify.pausedAtLimit', { agent: p.agentName, percent: p.usedPercent });
 }

@@ -70,7 +70,8 @@ export interface HiveEventMap {
   'org.member.removed': { orgId: Id; userId: Id };
   /** PLQ-477: invites changed (created, resent, revoked, accepted); audience: the org */
   'org.invites.changed': { orgId: Id };
-  'project.created': { project: Project };
+  /** `createdBy`: PLQ-485, the person who created it (seeded names follow their language) */
+  'project.created': { project: Project; createdBy?: Id };
   'project.updated': { project: Project };
   /** PLQ-451: a project's repositories changed (audience: the org); `repos` is the full new list */
   'project.repos.updated': { orgId: Id; projectId: Id; repos: ProjectRepo[] };

@@ -4,7 +4,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { z } from 'zod';
 import { CANVAS_MCP_TOOLS, ORG_HEADER, PREVIEW_FEATURE_IDS, SEARCH_MODES, type Actor, type CanvasDocument, type Id, type KnowledgeScope, type Project } from '@hive/contracts';
 import type { AuthUser, ModuleContext } from '../../sdk.ts';
-import { HttpError, ServiceUnavailableError, badRequest, forbidden, notFound } from '../../sdk.ts';
+import { HttpError, ServiceUnavailableError, badRequest, forbidden, notFound, sm } from '../../sdk.ts';
 import type { Knowledge } from './service.ts';
 import { ALL_DOC_TYPES, SCOPE_KINDS } from './types.ts';
 
@@ -61,7 +61,7 @@ function scopeLabel(scope: KnowledgeScope, projects: Map<Id, string>): string {
 
 async function assertProject(t: McpToolContext, projectId: Id): Promise<Project> {
   const project = await t.ctx.identity.getProject(projectId);
-  if (!project || project.orgId !== t.orgId) throw notFound('The project does not exist');
+  if (!project || project.orgId !== t.orgId) throw notFound(sm('projectDoesNotExist'));
   return project;
 }
 
@@ -76,10 +76,10 @@ async function canvasAccess(t: McpToolContext, channelId: Id, mode: 'read' | 'wr
   const chat = t.ctx.services.optional('chat');
   if (!canvas || !chat) throw new ServiceUnavailableError('canvas');
   const features = t.ctx.services.optional('features');
-  if (features && !(await features.isOrgEnabled(PREVIEW_FEATURE_IDS.canvas, t.orgId))) throw forbidden('The channel document is turned off in this organization.');
+  if (features && !(await features.isOrgEnabled(PREVIEW_FEATURE_IDS.canvas, t.orgId))) throw forbidden(sm('canvasTurnedOffOrganization'));
   const channel = await chat.getChannel(channelId);
-  if (!channel || channel.orgId !== t.orgId || channel.kind === 'dm' || !(await chat.canRead(t.user.id, channelId))) throw notFound('The channel does not exist');
-  if (mode === 'write' && !(await chat.canWrite(t.user.id, channelId))) throw forbidden('You cannot edit the document of this channel (the channel is archived or you have no access).');
+  if (!channel || channel.orgId !== t.orgId || channel.kind === 'dm' || !(await chat.canRead(t.user.id, channelId))) throw notFound(sm('channelDoesNotExist'));
+  if (mode === 'write' && !(await chat.canWrite(t.user.id, channelId))) throw forbidden(sm('cannotEditDocumentChannelChannelArchived'));
   return canvas;
 }
 
@@ -261,7 +261,7 @@ export const MCP_TOOLS = [
         ...(args.startLine ? { startLine: args.startLine } : {}),
         ...(args.endLine ? { endLine: args.endLine } : {}),
       });
-      if (!f) throw notFound('The file is not in the code index of this project');
+      if (!f) throw notFound(sm('fileNotCodeIndexProject'));
       return `${f.path} (lines ${f.startLine}-${f.endLine} of ${f.totalLines}, commit ${f.commit.slice(0, 12)})${f.url ? `\n${f.url}` : ''}\n\n${f.content}`;
     },
   }),
@@ -288,13 +288,13 @@ export const MCP_TOOLS = [
       const toScope = (kind: z.output<typeof writableScope>): KnowledgeScope => {
         if (kind === 'org') return { kind: 'org', orgId: t.orgId };
         if (kind === 'user') return { kind: 'user', orgId: t.orgId, userId: t.user.id };
-        if (!args.projectId) throw badRequest('The "project" scope needs projectId');
+        if (!args.projectId) throw badRequest(sm('projectScopeNeedsProjectid'));
         return { kind: 'project', orgId: t.orgId, projectId: args.projectId };
       };
       let doc;
       if (args.id) {
         const existing = await t.k.readDoc({ docId: args.id, viewer: t.actor });
-        if (!existing) throw notFound('The document does not exist');
+        if (!existing) throw notFound(sm('documentDoesNotExist'));
         doc = await t.k.write({
           id: existing.id,
           scope: args.scope ? toScope(args.scope) : existing.scope,
@@ -308,8 +308,8 @@ export const MCP_TOOLS = [
           ...(args.message ? { message: args.message } : {}),
         });
       } else {
-        if (!args.scope) throw badRequest('Give the document scope (scope)');
-        if (!args.title) throw badRequest('Give the document title (title)');
+        if (!args.scope) throw badRequest(sm('giveDocumentScopeScope'));
+        if (!args.title) throw badRequest(sm('giveDocumentTitleTitle'));
         doc = await t.k.write({
           scope: toScope(args.scope),
           type: args.type ?? 'note',

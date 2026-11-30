@@ -11,7 +11,7 @@ import {
   type ReminderStatus,
 } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import { badRequest, notFound } from '../../sdk.ts';
+import { badRequest, notFound, sm } from '../../sdk.ts';
 import { isValidTimeZone, resolveReminderPreset } from './presets.ts';
 import type { Chat } from './service.ts';
 
@@ -35,7 +35,7 @@ const whenSchema = z.object({
 function resolveWhen(when: z.infer<typeof whenSchema>, now: Date): Date {
   if (when.preset && when.preset !== 'custom') return resolveReminderPreset(when.preset as ReminderPreset, now, when.timeZone)!;
   if (when.remindAt) return new Date(when.remindAt);
-  throw badRequest('Give a reminder time');
+  throw badRequest(sm('giveReminderTime'));
 }
 
 const createReminderBody = whenSchema.extend({
@@ -69,7 +69,7 @@ export function registerV3Routes(ctx: ModuleContext, chat: Chat): void {
 
   const loadChannel = async (userId: string, orgId: string, channelId: string) => {
     const access = await chat.requireRead(userId, channelId);
-    if (access.channel.orgId !== orgId) throw notFound('Channel not found');
+    if (access.channel.orgId !== orgId) throw notFound(sm('channelNotFound'));
     return access;
   };
 
@@ -92,7 +92,7 @@ export function registerV3Routes(ctx: ModuleContext, chat: Chat): void {
     const org = auth.org(req);
     const user = auth.user(req);
     const body = createReminderBody.parse(req.body);
-    if (body.target.kind === 'note' && !body.note) throw badRequest('The note cannot be empty');
+    if (body.target.kind === 'note' && !body.note) throw badRequest(sm('noteCannotEmpty'));
     const reminder = await chat.reminders.create({
       userId: user.id,
       orgId: org.id,
@@ -108,13 +108,13 @@ export function registerV3Routes(ctx: ModuleContext, chat: Chat): void {
   app.get('/reminders/:id', member, async (req) => {
     const { id } = idParam.parse(req.params);
     const reminder = await chat.reminders.get(auth.user(req).id, id);
-    if (!reminder || reminder.orgId !== auth.org(req).id) throw notFound('Reminder not found');
+    if (!reminder || reminder.orgId !== auth.org(req).id) throw notFound(sm('reminderNotFound'));
     return { reminder };
   });
 
   const own = async (req: Parameters<typeof auth.user>[0], id: string) => {
     const reminder = await chat.reminders.get(auth.user(req).id, id);
-    if (!reminder || reminder.orgId !== auth.org(req).id) throw notFound('Reminder not found');
+    if (!reminder || reminder.orgId !== auth.org(req).id) throw notFound(sm('reminderNotFound'));
     return reminder;
   };
 
@@ -166,7 +166,7 @@ export function registerV3Routes(ctx: ModuleContext, chat: Chat): void {
 
   const threadOf = async (userId: string, orgId: string, messageId: string) => {
     const message = await chat.getMessage(messageId);
-    if (!message) throw notFound('Thread not found');
+    if (!message) throw notFound(sm('threadNotFound'));
     const access = await loadChannel(userId, orgId, message.channelId);
     const rootId = message.threadId ?? message.id;
     return { access, rootId, channelId: message.channelId };

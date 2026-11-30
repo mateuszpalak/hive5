@@ -1,6 +1,6 @@
 import { inboxConversationId, type DashboardContributor, type Id, type InboxContributor, type InboxItem, type IsoDate, type Reminder, type ReminderStatus, type ReminderTarget } from '@hive/contracts';
 import type { ModuleContext, Queryable } from '../../sdk.ts';
-import { badRequest, notFound } from '../../sdk.ts';
+import { badRequest, notFound, renderServerMessage, sm } from '../../sdk.ts';
 import { previewText } from './mentions.ts';
 import { isValidTimeZone } from './presets.ts';
 import type { Chat } from './service.ts';
@@ -97,7 +97,7 @@ export type ChatReminder = ReturnType<typeof toReminder>;
 
 function toDate(v: IsoDate | Date): Date {
   const d = v instanceof Date ? v : new Date(v);
-  if (Number.isNaN(d.getTime())) throw badRequest('Invalid reminder date');
+  if (Number.isNaN(d.getTime())) throw badRequest(sm('invalidReminderDate'));
   return d;
 }
 
@@ -129,8 +129,8 @@ export class ChatReminders implements ChatRemindersService {
 
   #checkTime(at: Date): void {
     const now = this.now().getTime();
-    if (at.getTime() < now - PAST_TOLERANCE_MS) throw badRequest('Choose a time in the future');
-    if (at.getTime() > now + MAX_REMINDER_AHEAD_MS) throw badRequest('A reminder can be set at most two years ahead');
+    if (at.getTime() < now - PAST_TOLERANCE_MS) throw badRequest(sm('chooseTimeFuture'));
+    if (at.getTime() > now + MAX_REMINDER_AHEAD_MS) throw badRequest(sm('reminderSetMostTwoYearsAhead'));
   }
 
   async get(userId: Id, reminderId: Id): Promise<ChatReminder | null> {
@@ -140,7 +140,7 @@ export class ChatReminders implements ChatRemindersService {
 
   async #own(userId: Id, reminderId: Id): Promise<ChatReminder> {
     const r = await this.get(userId, reminderId);
-    if (!r) throw notFound('Reminder not found');
+    if (!r) throw notFound(sm('reminderNotFound'));
     return r;
   }
 
@@ -183,19 +183,19 @@ export class ChatReminders implements ChatRemindersService {
     let threadId: Id | null = null;
     if (input.target.kind === 'message') {
       const message = await this.#chat.getMessage(input.target.messageId);
-      if (!message || message.deletedAt || message.channelId !== input.target.channelId) throw notFound('Message not found');
+      if (!message || message.deletedAt || message.channelId !== input.target.channelId) throw notFound(sm('messageNotFound'));
       const access = await this.#chat.requireRead(input.userId, message.channelId);
-      if (access.channel.orgId !== input.orgId) throw notFound('Message not found');
+      if (access.channel.orgId !== input.orgId) throw notFound(sm('messageNotFound'));
       channelId = message.channelId;
       messageId = message.id;
       threadId = message.threadId;
-    } else if (!note) throw badRequest('The note cannot be empty');
+    } else if (!note) throw badRequest(sm('noteCannotEmpty'));
 
     const id = await this.#db.begin(async (tx) => {
       await tx`SELECT pg_advisory_xact_lock(hashtext(${`chat-reminders:${input.userId}`}))`;
       const [count] = await tx<{ n: number }[]>`
         SELECT count(*)::int AS n FROM chat_reminders WHERE user_id = ${input.userId} AND status IN ('pending', 'fired')`;
-      if ((count?.n ?? 0) >= MAX_ACTIVE_REMINDERS) throw badRequest(`You already have ${MAX_ACTIVE_REMINDERS} active reminders; finish or remove some`);
+      if ((count?.n ?? 0) >= MAX_ACTIVE_REMINDERS) throw badRequest(sm('alreadyActiveRemindersFinishRemoveSome', { MAX_ACTIVE_REMINDERS }));
       const [row] = await tx<{ id: Id }[]>`
         INSERT INTO chat_reminders (org_id, user_id, target_kind, channel_id, message_id, thread_id, note, remind_at, time_zone)
         VALUES (${input.orgId}, ${input.userId}, ${input.target.kind}, ${channelId}, ${messageId}, ${threadId}, ${note}, ${at.toISOString()}, ${tz})
@@ -211,11 +211,11 @@ export class ChatReminders implements ChatRemindersService {
 
   async update(userId: Id, reminderId: Id, patch: { note?: string; remindAt?: IsoDate; status?: 'pending' | 'done' }): Promise<ChatReminder> {
     const existing = await this.#own(userId, reminderId);
-    if (existing.status === 'cancelled') throw badRequest('The reminder was cancelled');
+    if (existing.status === 'cancelled') throw badRequest(sm('reminderCancelled'));
     const sets: Record<string, unknown> = {};
     if (patch.note !== undefined) {
       const note = patch.note.trim().slice(0, 2000);
-      if (!note && existing.target.kind === 'note') throw badRequest('The note cannot be empty');
+      if (!note && existing.target.kind === 'note') throw badRequest(sm('noteCannotEmpty'));
       sets['note'] = note;
     }
     if (patch.remindAt !== undefined) {
@@ -226,7 +226,7 @@ export class ChatReminders implements ChatRemindersService {
     }
     if (patch.status === 'done') Object.assign(sets, { status: 'done', completedAt: this.now().toISOString() });
     else if (patch.status === 'pending' && patch.remindAt === undefined) {
-      if (new Date(existing.remindAt).getTime() <= this.now().getTime()) throw badRequest('Give a new reminder time');
+      if (new Date(existing.remindAt).getTime() <= this.now().getTime()) throw badRequest(sm('giveNewReminderTime'));
       Object.assign(sets, { status: 'pending', firedAt: null, completedAt: null });
     }
     if (!Object.keys(sets).length) return existing;
@@ -238,7 +238,7 @@ export class ChatReminders implements ChatRemindersService {
 
   async snooze(userId: Id, reminderId: Id, remindAt: IsoDate | Date): Promise<ChatReminder> {
     const existing = await this.#own(userId, reminderId);
-    if (existing.status === 'cancelled') throw badRequest('The reminder was cancelled');
+    if (existing.status === 'cancelled') throw badRequest(sm('reminderCancelled'));
     const at = toDate(remindAt);
     this.#checkTime(at);
     await this.#db`
@@ -308,14 +308,16 @@ export class ChatReminders implements ChatRemindersService {
     await this.#ctx.bus.emit('reminder.fired', { reminder }, { audience });
     await this.#emit(reminder, 'updated');
     const p = reminder.preview;
-    const body = reminder.note ? previewText(reminder.note) : p ? `${p.authorName} (${p.channelName}): ${p.excerpt}` : 'The message is no longer available';
+    // PLQ-485 (D42): in the person's language
+    const locale = await this.#ctx.identity.localeOf(reminder.userId);
+    const body = reminder.note ? previewText(reminder.note) : p ? `${p.authorName} (${p.channelName}): ${p.excerpt}` : renderServerMessage(locale, sm('notify.reminderMessageGone'));
     await this.#ctx.bus.emit(
       'notification',
       {
         notification: {
           id: crypto.randomUUID(),
           kind: 'reminder',
-          title: p ? `Reminder: message from ${p.authorName}` : 'Reminder',
+          title: renderServerMessage(locale, p ? sm('notify.reminderFrom', { name: p.authorName }) : sm('notify.reminder')),
           body,
           link: p?.link ?? REMINDERS_PAGE,
           createdAt: reminder.firedAt ?? this.now().toISOString(),

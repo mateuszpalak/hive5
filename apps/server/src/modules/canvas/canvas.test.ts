@@ -132,7 +132,7 @@ describe('canvas REST', () => {
     expect(first.body.canvas.publishedDocId).toBe(first.body.doc.id);
     expect(first.body.canvas.publishedAt).toBeTruthy();
     const doc = await t.services.knowledge.get(first.body.doc.id);
-    expect(doc).toMatchObject({ body: '# Incident\n\nDescription\n', tags: expect.arrayContaining(['canvas', 'kanał-incident-42']) });
+    expect(doc).toMatchObject({ body: '# Incident\n\nDescription\n', tags: expect.arrayContaining(['canvas', 'channel-incident-42']) });
 
     await api('POST', canvasUrl(channelId, '/append'), ala.token, { text: '## Lessons\n\nMore tests.' });
     const second = await api<CanvasPublishResult>('POST', canvasUrl(channelId, '/publish'), ala.token, { title: 'Post mortem: incident 42' });

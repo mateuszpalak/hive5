@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { LOCAL_LIVE_LEASE_MS, type HiveEventMap, type Id, type JsonObject, type LocalLiveAttachResponse, type LocalLiveEndReason, type LocalLiveMode } from '@hive/contracts';
-import { HttpError, notFound } from '../../sdk.ts';
+import { HttpError, notFound, sm } from '../../sdk.ts';
 import type { LiveEvent, RunnerHub } from './hub.ts';
 
 /** open views per person (every tab and device together) */
@@ -33,7 +33,7 @@ interface View {
   ended: boolean;
 }
 
-const rateLimited = () => new HttpError(429, 'rate_limited', 'Too fast; slow down the typing');
+const rateLimited = () => new HttpError(429, 'rate_limited', sm('tooFastSlowDownTyping'));
 
 /**
  * Live views of herdr sessions relayed through the device (PLQ-470, D38): who opened which one,
@@ -63,7 +63,7 @@ export class LiveViews {
     keepSize?: boolean;
   }): Promise<LocalLiveAttachResponse> {
     const mine = [...this.#views.values()].filter((v) => v.userId === input.userId);
-    if (mine.length >= MAX_VIEWS_PER_USER) throw new HttpError(429, 'rate_limited', 'You have too many herdr session views open; close one');
+    if (mine.length >= MAX_VIEWS_PER_USER) throw new HttpError(429, 'rate_limited', sm('tooManyHerdrSessionViewsOpen'));
     const attachId = `lv_${randomUUID()}`;
     const view: View = {
       attachId,
@@ -106,14 +106,14 @@ export class LiveViews {
 
   #own(userId: Id, deviceId: Id, attachId: string): View {
     const v = this.#views.get(attachId);
-    if (!v || v.userId !== userId || v.deviceId !== deviceId || v.ended) throw notFound('This herdr session view has already ended; open it again');
+    if (!v || v.userId !== userId || v.deviceId !== deviceId || v.ended) throw notFound(sm('herdrSessionViewAlreadyEndedOpen'));
     return v;
   }
 
   /** what the person typed (control views only) */
   input(userId: Id, deviceId: Id, attachId: string, data: string): void {
     const v = this.#own(userId, deviceId, attachId);
-    if (v.mode !== 'control') throw new HttpError(409, 'conflict', 'This view is watch-only; take control to type');
+    if (v.mode !== 'control') throw new HttpError(409, 'conflict', sm('viewWatchOnlyTakeControlType'));
     const n = Buffer.byteLength(data, 'utf8');
     const now = Date.now();
     if (now - v.window.start >= 1000) v.window = { start: now, bytes: 0 };
@@ -121,7 +121,7 @@ export class LiveViews {
     v.window.bytes += n;
     if (!this.#deps.hub.sendLive(attachId, { t: 'local.input', data })) {
       void this.#end(v, 'offline', true);
-      throw notFound('The device no longer has this view; open it again');
+      throw notFound(sm('deviceNoLongerViewOpenAgain'));
     }
     v.inputs += 1;
     v.bytes += n;

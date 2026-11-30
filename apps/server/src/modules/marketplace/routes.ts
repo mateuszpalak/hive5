@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { Json } from '@hive/contracts';
 import { semverSchema, slugSchema } from '@hive/plugin-sdk';
 import type { ModuleContext } from '../../sdk.ts';
-import { badRequest, notFound } from '../../sdk.ts';
+import { badRequest, notFound, sm } from '../../sdk.ts';
 import { CATALOG_KINDS, ORG_ITEM_KINDS } from './kinds.ts';
 import type { OrgItems } from './org-items.ts';
 import type { TemplateChannels } from './template-channels.ts';
@@ -35,7 +35,7 @@ export function registerRoutes(ctx: ModuleContext, service: MarketplaceServiceIm
     const { kind, slug } = itemParams.parse(req.params);
     const { version } = z.object({ version: semverSchema.optional() }).parse(req.query);
     const item = await service.getItem({ orgId: auth.org(req).id, kind, slug, ...(version ? { version } : {}) });
-    if (!item) throw notFound('Marketplace item not found');
+    if (!item) throw notFound(sm('marketplaceItemNotFound'));
     return { item };
   });
 
@@ -79,7 +79,7 @@ export function registerRoutes(ctx: ModuleContext, service: MarketplaceServiceIm
     const body = z.object({ enabled: z.boolean().optional(), settings: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])).optional() }).parse(req.body);
     const orgId = auth.org(req).id;
     const actingUserId = auth.user(req).id;
-    if (body.enabled === undefined && !body.settings) throw badRequest('Nothing to change');
+    if (body.enabled === undefined && !body.settings) throw badRequest(sm('nothingChange'));
     let installation = body.settings ? await service.updateSettings({ orgId, kind, slug, patch: body.settings as Record<string, Json>, actingUserId }) : null;
     if (body.enabled !== undefined) installation = await service.setEnabled({ orgId, kind, slug, enabled: body.enabled, actingUserId });
     return { installation };
@@ -89,7 +89,7 @@ export function registerRoutes(ctx: ModuleContext, service: MarketplaceServiceIm
     const { kind, slug } = itemParams.parse(req.params);
     const orgId = auth.org(req).id;
     const item = await service.getInstalledItem({ orgId, kind, slug });
-    if (!item) throw notFound(`Item "${slug}" is not installed`);
+    if (!item) throw notFound(sm('itemNotInstalled', { slug }));
     const fields = await service.settingsFields({ orgId, kind, slug });
     const installation = item.installation as InstallationView; // secrets already stripped
     return { fields, settings: installation.settings, secretsSet: installation.secretsSet, webhookUrl: `${ctx.config.baseUrl}/api/plugins/${slug}/webhook?org=${orgId}` };
@@ -162,7 +162,7 @@ export function registerRoutes(ctx: ModuleContext, service: MarketplaceServiceIm
   app.get('/channel-templates/:slug', member, async (req) => {
     const { slug } = z.object({ slug: slugSchema }).parse(req.params);
     const template = await templates.get(auth.org(req).id, slug);
-    if (!template) throw notFound('Channel template not found');
+    if (!template) throw notFound(sm('channelTemplateNotFound'));
     return { template };
   });
 

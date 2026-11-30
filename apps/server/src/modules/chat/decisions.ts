@@ -14,7 +14,7 @@ import {
   type RequestDecisionInput,
 } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import { badRequest, conflict, forbidden, notFound } from '../../sdk.ts';
+import { badRequest, conflict, forbidden, notFound, sm } from '../../sdk.ts';
 import { MAX_BODY, messageLink, type Chat, type ChatMessage } from './service.ts';
 import type { ChannelRow } from './types.ts';
 
@@ -86,24 +86,24 @@ export class ChatDecisions implements ChatDecisionsService {
     }
     const now = Date.now();
     const expiresMs = input.expiresAt.getTime();
-    if (!Number.isFinite(expiresMs) || expiresMs <= now) throw badRequest('The answer deadline must be in the future');
-    if (expiresMs > now + MAX_DECISION_TIMEOUT_SECONDS * 1000 + 60_000) throw badRequest('A decision can be awaited for at most 7 days');
+    if (!Number.isFinite(expiresMs) || expiresMs <= now) throw badRequest(sm('answerDeadlineMustFuture'));
+    if (expiresMs > now + MAX_DECISION_TIMEOUT_SECONDS * 1000 + 60_000) throw badRequest(sm('decisionAwaitedMost7Days'));
     const options = decisionChoiceOptions(input.options);
 
     const wanted = input.addressee?.trim().replace(/^@/, '') ?? '';
     let addressee = NO_ADDRESSEE.has(wanted.toLowerCase()) ? null : await this.#findPerson(input.orgId, wanted);
-    if (wanted && !NO_ADDRESSEE.has(wanted.toLowerCase()) && !addressee) throw badRequest(`Person "${wanted}" not found in the organization`);
+    if (wanted && !NO_ADDRESSEE.has(wanted.toLowerCase()) && !addressee) throw badRequest(sm('personNotFoundOrganization', { wanted }));
 
     let channelId = input.channelId ?? (asker.kind === 'user' ? (asker.tokenChannelId ?? null) : null);
     if (!channelId) channelId = await this.#directChannel(input, addressee?.id ?? null);
     const channel = await this.#chat.getChannelRow(channelId);
-    if (!channel || channel.orgId !== input.orgId) throw notFound('Channel not found');
+    if (!channel || channel.orgId !== input.orgId) throw notFound(sm('channelNotFound'));
     if (asker.kind === 'user') {
-      if (asker.tokenChannelId && asker.tokenChannelId !== channel.id) throw forbidden('This token can only ask on its own channel');
-      if (!(await this.#chat.canWrite(asker.id, channel.id))) throw forbidden('You cannot write in this conversation');
+      if (asker.tokenChannelId && asker.tokenChannelId !== channel.id) throw forbidden(sm('tokenOnlyAskOwnChannel'));
+      if (!(await this.#chat.canWrite(asker.id, channel.id))) throw forbidden(sm('cannotWriteConversation'));
     }
     addressee ??= await this.#dmPerson(channel, askerUserId, asker.kind);
-    if (addressee && !(await this.#chat.canRead(addressee.id, channel.id))) throw badRequest(`${addressee.name} has no access to this conversation`);
+    if (addressee && !(await this.#chat.canRead(addressee.id, channel.id))) throw badRequest(sm('noAccessConversation', { name: addressee.name }));
 
     const [created] = await this.#chat.db<{ id: Id }[]>`
       INSERT INTO chat_decisions (org_id, channel_id, asked_by_kind, asked_by_id, on_behalf_of, run_id, token_id, client_key,
@@ -116,7 +116,7 @@ export class ChatDecisions implements ChatDecisionsService {
     if (!created) {
       const raced = input.key ? await this.#byKey(input.orgId, asker.kind, asker.id, input.key) : null;
       if (raced) return raced;
-      throw conflict('Could not save the decision request');
+      throw conflict(sm('couldNotSaveDecisionRequest'));
     }
     const tokenName = asker.kind === 'user' && asker.tokenId ? await this.#tokenName(asker.tokenId) : null;
     const context = input.context?.trim() || null;
@@ -167,7 +167,7 @@ export class ChatDecisions implements ChatDecisionsService {
     const deadline = Date.now() + Math.max(0, opts.timeoutMs);
     for (;;) {
       let row = await this.#row(decisionId);
-      if (!row) throw notFound('Decision request not found');
+      if (!row) throw notFound(sm('decisionRequestNotFound'));
       if (row.status === 'pending' && new Date(row.expiresAt).getTime() <= Date.now()) row = (await this.#expire(decisionId)) ?? (await this.#row(decisionId))!;
       const left = Math.min(deadline, new Date(row.expiresAt).getTime() + 50) - Date.now();
       if (row.status !== 'pending' || left <= 0 || opts.signal?.aborted) return this.#toDecision(row);
@@ -193,8 +193,8 @@ export class ChatDecisions implements ChatDecisionsService {
   async answerCard(userId: Id, card: ChatMessage, choices: MessageChoices, keys: ChoiceKey[], other: string | undefined): Promise<ChatMessage> {
     const decisionId = choices.decision!.id;
     const row = await this.#row(decisionId);
-    if (!row || row.messageId !== card.id) throw notFound('Decision request not found');
-    if (keys.length > 1) throw badRequest('Choose one answer');
+    if (!row || row.messageId !== card.id) throw notFound(sm('decisionRequestNotFound'));
+    if (keys.length > 1) throw badRequest(sm('chooseOneAnswer'));
     const key = keys[0] ?? null;
     const answeredAt = new Date().toISOString();
     const answer: ChoiceAnswer = { userId, keys, ...(other ? { other } : {}), answeredAt };
@@ -229,13 +229,13 @@ export class ChatDecisions implements ChatDecisionsService {
   async #refusal(decisionId: Id): Promise<Error> {
     let row = await this.#row(decisionId);
     if (row?.status === 'pending') row = (await this.#expire(decisionId)) ?? row;
-    if (!row) return notFound('Decision request not found');
+    if (!row) return notFound(sm('decisionRequestNotFound'));
     if (row.status === 'answered' && row.answeredBy) {
       const name = (await this.#chat.nameResolver(row.orgId, [{ kind: 'user', id: row.answeredBy }]))({ kind: 'user', id: row.answeredBy });
-      return conflict(`This question was already answered: ${name}`, { answeredBy: { id: row.answeredBy, name }, answeredAt: row.answeredAt });
+      return conflict(sm('questionAlreadyAnsweredWith', { name }), { answeredBy: { id: row.answeredBy, name }, answeredAt: row.answeredAt });
     }
-    if (row.status === 'cancelled') return conflict('The question was withdrawn');
-    return conflict('The time to answer is over');
+    if (row.status === 'cancelled') return conflict(sm('questionWithdrawn'));
+    return conflict(sm('timeAnswerOver'));
   }
 
   async #expire(decisionId: Id): Promise<DecisionRow | null> {
@@ -319,7 +319,7 @@ export class ChatDecisions implements ChatDecisionsService {
   async #directChannel(input: RequestDecisionInput, addresseeId: Id | null): Promise<Id> {
     const { asker } = input;
     if (asker.kind === 'agent') {
-      if (addresseeId && addresseeId !== asker.onBehalfOf) throw badRequest('Ask a question for someone other than the person you work for in a channel conversation');
+      if (addresseeId && addresseeId !== asker.onBehalfOf) throw badRequest(sm('askQuestionSomeoneOtherThanPerson'));
       const dm = await this.#chat.ensureDirectChannel({
         orgId: input.orgId,
         members: [
@@ -330,7 +330,7 @@ export class ChatDecisions implements ChatDecisionsService {
       });
       return dm.channelId;
     }
-    if (!addresseeId || addresseeId === asker.id) throw badRequest('Give a channel (--channel) or a person (--to) the question should go to, or bind the token to a channel');
+    if (!addresseeId || addresseeId === asker.id) throw badRequest(sm('giveChannelChannelPersonQuestionShould'));
     const dm = await this.#chat.ensureDirectChannel({
       orgId: input.orgId,
       members: [

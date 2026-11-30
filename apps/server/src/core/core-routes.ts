@@ -23,6 +23,7 @@ import {
   type ProjectsResponse,
   type ServerHealth,
   type SupportContact,
+  sm,
 } from '@hive/contracts';
 import type { AuthApi } from './auth/guards.ts';
 import type { SessionStore } from './auth/sessions.ts';
@@ -90,7 +91,7 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: CoreRoutesD
   app.patch('/api/me/profile', { preHandler: auth.requireUser }, async (req) => {
     const actor = auth.user(req);
     const patch = updateProfileBodySchema.parse(req.body);
-    if (Object.keys(patch).length === 0) throw badRequest('No changes');
+    if (Object.keys(patch).length === 0) throw badRequest(sm('noChanges'));
     const user = await identity.updateProfile(actor.id, patch);
     if (!user) throw notFound();
     const orgs = await identity.listOrgs(actor.id);
@@ -138,7 +139,7 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: CoreRoutesD
   app.get('/api/orgs/:orgId/members/:userId', { preHandler: auth.requireOrgRole('member') }, async (req): Promise<OrgMemberResponse> => {
     const userId = uuid.parse((req.params as { userId: string }).userId);
     const [member] = await identity.listMembers(auth.org(req).id, userId);
-    if (!member) throw notFound('This person is not a member of the organization');
+    if (!member) throw notFound(sm('personNotMemberOrganization'));
     return { member: { ...member, online: hub.isOnline(member.userId) } };
   });
 
@@ -148,12 +149,12 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: CoreRoutesD
     const userId = uuid.parse((req.params as { userId: string }).userId);
     const { role } = updateMemberRoleBodySchema.parse(req.body);
     const current = await identity.getOrgRole(userId, org.id);
-    if (!current) throw notFound('The user is not a member of the organization');
-    if ((role === 'owner' || current === 'owner') && org.role !== 'owner') throw forbidden('Only an owner can change the owner role');
+    if (!current) throw notFound(sm('userNotMemberOrganization'));
+    if ((role === 'owner' || current === 'owner') && org.role !== 'owner') throw forbidden(sm('onlyOwnerChangeOwnerRole'));
     if (current === 'owner' && role !== 'owner') {
       const [{ count } = { count: 0 }] = await db<{ count: number }[]>`
         SELECT count(*)::int AS count FROM org_members WHERE org_id = ${org.id} AND role = 'owner'`;
-      if (count <= 1) throw conflict('The organization must have at least one owner');
+      if (count <= 1) throw conflict(sm('organizationMustLeastOneOwner'));
     }
     const [member] = await db`
       UPDATE org_members SET role = ${role} WHERE org_id = ${org.id} AND user_id = ${userId}
@@ -169,17 +170,17 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: CoreRoutesD
     const org = auth.org(req);
     const actor = auth.user(req);
     const userId = uuid.parse((req.params as { userId: string }).userId);
-    if (userId === actor.id) throw badRequest('You cannot remove yourself from the organization');
+    if (userId === actor.id) throw badRequest(sm('cannotRemoveYourselfOrganization'));
     const current = await identity.getOrgRole(userId, org.id);
-    if (!current) throw notFound('The user is not a member of the organization');
+    if (!current) throw notFound(sm('userNotMemberOrganization'));
     if (current === 'owner') {
-      if (org.role !== 'owner') throw forbidden('Only an owner can remove an owner');
+      if (org.role !== 'owner') throw forbidden(sm('onlyOwnerRemoveOwner'));
       const [{ count } = { count: 0 }] = await db<{ count: number }[]>`
         SELECT count(*)::int AS count FROM org_members WHERE org_id = ${org.id} AND role = 'owner'`;
-      if (count <= 1) throw conflict('The organization must have at least one owner');
+      if (count <= 1) throw conflict(sm('organizationMustLeastOneOwner'));
     }
     const removed = await identity.removeMember(org.id, userId, actor.id);
-    if (!removed) throw notFound('The user is not a member of the organization');
+    if (!removed) throw notFound(sm('userNotMemberOrganization'));
     // open WebSocket connections of that person stop receiving this org's events right away
     await hub.refreshUser(userId);
     await writeAudit(db, { orgId: org.id, actor: { kind: 'user', id: actor.id }, action: 'org.member.removed', target: userId, data: { role: current }, ip: req.ip });
@@ -204,7 +205,7 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: CoreRoutesD
     const { email, role } = createOrgInviteBodySchema.parse(req.body);
     const result = await invites.create(org.id, email, role, actor.id);
     if ('error' in result) {
-      throw conflict(result.error === 'member' ? 'This person is already a member of the organization' : 'This person already has a pending invite. You can resend it.');
+      throw conflict(result.error === 'member' ? sm('alreadyOrgMember') : sm('invitePending'));
     }
     await writeAudit(db, { orgId: org.id, actor: { kind: 'user', id: actor.id }, action: 'org.invite.created', target: result.invite.id, data: { email, role }, ip: req.ip });
     await invitesChanged(org.id);
@@ -215,7 +216,7 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: CoreRoutesD
   app.post('/api/orgs/:orgId/invites/:id/resend', { preHandler: auth.requireOrgRole('admin') }, async (req): Promise<OrgInviteResponse> => {
     const org = auth.org(req);
     const invite = await invites.resend(org.id, inviteId(req));
-    if (!invite) throw notFound('No such pending invite');
+    if (!invite) throw notFound(sm('noSuchPendingInvite'));
     await writeAudit(db, { orgId: org.id, actor: { kind: 'user', id: auth.user(req).id }, action: 'org.invite.resent', target: invite.id, data: { email: invite.email }, ip: req.ip });
     await invitesChanged(org.id);
     return { invite, serverUrl };
@@ -225,7 +226,7 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: CoreRoutesD
     const org = auth.org(req);
     const actor = auth.user(req);
     const invite = await invites.revoke(org.id, inviteId(req), actor.id);
-    if (!invite) throw notFound('No such pending invite');
+    if (!invite) throw notFound(sm('noSuchPendingInvite'));
     await writeAudit(db, { orgId: org.id, actor: { kind: 'user', id: actor.id }, action: 'org.invite.revoked', target: invite.id, data: { email: invite.email }, ip: req.ip });
     await invitesChanged(org.id);
     return { ok: true };
@@ -257,10 +258,10 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: CoreRoutesD
       const change = await projectRepos.syncFromSettings(tx, inserted, body.settings);
       return { project: change?.project ?? inserted, change };
     });
-    if (!created) throw conflict(`A project with the identifier "${slug}" already exists`);
+    if (!created) throw conflict(sm('projectIdentifierAlreadyExists', { slug }));
     const { project } = created;
     await writeAudit(db, { orgId: org.id, actor: { kind: 'user', id: user.id }, action: 'project.created', target: project.id, ip: req.ip });
-    await bus.emit('project.created', { project }, { audience: { org: org.id } });
+    await bus.emit('project.created', { project, createdBy: user.id }, { audience: { org: org.id } });
     if (created.change) await bus.emit('project.repos.updated', { orgId: org.id, projectId: project.id, repos: created.change.repos }, { audience: { org: org.id } });
     return reply.status(201).send({ project });
   });
@@ -280,7 +281,7 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: CoreRoutesD
     if (!existing) throw notFound();
     const user = auth.user(req);
     await auth.assertOrgRole(user.id, existing.orgId, 'admin');
-    if (Object.keys(body).length === 0) throw badRequest('No changes');
+    if (Object.keys(body).length === 0) throw badRequest(sm('noChanges'));
     const settings = body.settings ? { ...existing.settings, ...body.settings } : existing.settings;
     const { project, change } = await db.begin(async (tx) => {
       const [row] = await tx<Project[]>`

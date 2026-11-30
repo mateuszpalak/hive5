@@ -49,8 +49,8 @@ import {
 } from '@hive/contracts';
 import type { CoreApproval, Hive5CoreClient } from '@hive/hive5-core-client';
 import type { ProviderSession, ToolCallContext, ToolDefinition } from '@hive/plugin-sdk';
-import type { ModuleContext } from '../../sdk.ts';
-import { badRequest, HttpError, notFound, REPO_ROOT } from '../../sdk.ts';
+import type { Localizable, ModuleContext } from '../../sdk.ts';
+import { badRequest, HttpError, notFound, REPO_ROOT, sm, renderLocalizable } from '../../sdk.ts';
 import { ActivityTracker, type ActivityEvent } from './activity.ts';
 import type { ApprovalCenter, ApprovalOutcome } from './approvals.ts';
 import type { PermissionRules } from './permission-rules.ts';
@@ -89,7 +89,7 @@ import { aggregateStatus } from './status.ts';
 import { buildHiveTools, type HiveToolsContext } from './tools.ts';
 import { listOpenQuestions, MAX_OPEN_QUESTIONS, openQuestionsText } from './open-questions.ts';
 import { isPendingSuggestion, replyStylePerson } from './learning.ts';
-import { createPause, duePauses, getPause, openPauseOf, pauseLink, pauseNoticeLink, pauseTitle, settlePause } from './limit-pause.ts';
+import { createPause, duePauses, getPause, openPauseOf, pauseLink, pauseNoticeLink, pauseTitleMessage, settlePause } from './limit-pause.ts';
 import { RUNNER_SERVER, type AgentDetails } from './types.ts';
 import { channelPlanFirst, createPlan, pendingPlanOf, planNoticeLink, settlePlan } from './plans.ts';
 import { exitPlanModeText, guardToolsWhilePlanning, PLAN_READ_ONLY_REFUSAL, PLAN_SUBMITTED_MESSAGE, submitPlanTool } from './plan-tools.ts';
@@ -310,7 +310,7 @@ export class ServerRunner implements Runner {
     })();
     return {
       steer: async () => {
-        throw new HttpError(409, 'not_steerable', 'The run on the server does not support steering during a turn');
+        throw new HttpError(409, 'not_steerable', sm('runServerDoesNotSupportSteering'));
       },
       interrupt: async () => {
         await session.interrupt().catch(() => {});
@@ -439,9 +439,9 @@ export class RunManager {
 
   async start(agentId: Id, options: RunAgentOptions): Promise<LiveRun> {
     const { ctx } = this.#d;
-    if (this.#closing) throw new HttpError(503, 'shutting_down', 'The server is shutting down');
+    if (this.#closing) throw new HttpError(503, 'shutting_down', sm('serverShuttingDown'));
     const agent = await repo.getAgent(ctx.db, agentId);
-    if (!agent || agent.archivedAt) throw notFound('Agent not found');
+    if (!agent || agent.archivedAt) throw notFound(sm('agentNotFound'));
     const callerRole = await ctx.auth.assertOrgRole(options.actingUserId, agent.orgId);
     // PLQ-414 "shared agent, the caller pays": the payer is the human behind the trigger (the
     // acting user) or, after an accepted handoff (PLAN §5a), the executor. Never anyone else.
@@ -473,46 +473,44 @@ export class RunManager {
     const fromContext = typeof context['runnerTarget'] === 'string' && context['runnerTarget'] ? context['runnerTarget'] : null;
     const requested = options.runnerTarget?.trim() || fromContext || agent.runnerTarget || RUNNER_SERVER;
     const target = parseRunnerTarget(requested);
-    if (!target) throw badRequest('Invalid runner; allowed: server, my-device, device:<id>');
+    if (!target) throw badRequest(sm('invalidRunnerAllowedServerMyDevice'));
     if (options.runnerTarget) context['runnerTarget'] = requested;
     if (options.maxTurns) context['maxTurns'] = options.maxTurns;
     let runner = RUNNER_SERVER;
     if (target.kind !== 'server') {
       const runners = ctx.services.optional('runners');
-      if (!runners) throw badRequest('Running on devices is unavailable on this server; set the runner to "Server".');
+      if (!runners) throw badRequest(sm('runningDevicesUnavailableServerSetRunner'));
       const resolved = await runners.resolveDevice(executorId, agent.orgId, requested);
       if (!resolved) {
-        throw badRequest(
-          target.kind === 'my-device' ? 'You have no registered device; add one in Settings → Devices or set the runner to "Server".' : 'You have no access to this device (or it was removed).',
-        );
+        throw badRequest(target.kind === 'my-device' ? sm('noRegisteredDevice') : sm('noAccessDeviceRemoved'));
       }
       runner = `device:${resolved.deviceId}`;
       if (target.kind === 'my-device') context['requestedRunner'] = 'my-device';
     }
     // PLQ-436: an imported Claude Code conversation exists only on the device it came from
     const claudeImport = claudeImportOf(context);
-    if (claudeImport && runner !== `device:${claudeImport.deviceId}`) throw badRequest('A Claude Code conversation can be continued only on the device it was imported from');
-    if (claudeImport && agent.provider !== 'claude') throw badRequest('Only an agent that uses Claude can continue a Claude Code conversation');
+    if (claudeImport && runner !== `device:${claudeImport.deviceId}`) throw badRequest(sm('claudeCodeConversationContinuedOnlyDevice'));
+    if (claudeImport && agent.provider !== 'claude') throw badRequest(sm('onlyAgentUsesClaudeContinueClaude'));
     if (context.projectId) {
       const project = await ctx.identity.getProject(context.projectId);
-      if (!project || project.orgId !== agent.orgId) throw badRequest('The project does not belong to the agent organization');
+      if (!project || project.orgId !== agent.orgId) throw badRequest(sm('projectDoesNotBelongAgentOrganization'));
     }
     // PLQ-453 (D36): the run's repository belongs to the run's project (and to its task's project)
     if (context.repoId !== undefined) {
       const chosen = isUuid(context.repoId) ? await ctx.identity.getProjectRepo(context.repoId) : null;
-      if (!chosen || chosen.orgId !== agent.orgId) throw badRequest('Repository not found in the agent organization');
-      if (context.projectId && context.projectId !== chosen.projectId) throw badRequest('The repository does not belong to the run project');
+      if (!chosen || chosen.orgId !== agent.orgId) throw badRequest(sm('repositoryNotFoundAgentOrganization'));
+      if (context.projectId && context.projectId !== chosen.projectId) throw badRequest(sm('repositoryDoesNotBelongRunProject'));
       if (context.taskId) {
         const task = await ctx.services
           .optional('tasks')
           ?.getTask(context.taskId)
           .catch(() => null);
-        if (task && task.projectId !== chosen.projectId) throw badRequest('The repository does not belong to the task project');
+        if (task && task.projectId !== chosen.projectId) throw badRequest(sm('repositoryDoesNotBelongTaskProject'));
       }
       context.projectId ??= chosen.projectId;
     }
     const prompt = options.prompt.trim();
-    if (!prompt) throw badRequest('Empty instruction');
+    if (!prompt) throw badRequest(sm('emptyInstruction'));
     const idempotencyKey = options.idempotencyKey?.trim().slice(0, 300) || null;
     if (idempotencyKey) {
       const existing = await this.#existingRun(agentId, idempotencyKey);
@@ -639,8 +637,8 @@ export class RunManager {
     await this.emitPlan(plan);
     await this.#notify(live.actingUserId, {
       kind: 'approval',
-      title: `${agent.name}: the plan is waiting for approval`,
-      body: `Version ${plan.version} · ${plan.title}`,
+      title: sm('notify.planWaiting', { agent: agent.name }),
+      body: sm('notify.planVersion', { version: plan.version, title: plan.title }),
       link: planNoticeLink(plan),
     });
   }
@@ -651,8 +649,7 @@ export class RunManager {
    */
   async continuePlan(runId: Id, input: { phase: RunPlanPhase; prompt: string }): Promise<void> {
     const h = await this.#rehydrate(runId);
-    if (!h || h.live.finished || h.run.status !== 'blocked' || h.live.session || h.live.execution)
-      throw new HttpError(409, 'plan_not_waiting', 'This run is not waiting for a decision about the plan');
+    if (!h || h.live.finished || h.run.status !== 'blocked' || h.live.session || h.live.execution) throw new HttpError(409, 'plan_not_waiting', sm('runNotWaitingDecisionAboutPlan'));
     const exhausted = await this.#payerExhausted(h.live, h.agent);
     if (exhausted) throw new HttpError(409, 'limit_exhausted', exhausted);
     h.live.planPhase = input.phase;
@@ -724,7 +721,7 @@ export class RunManager {
     const { ctx } = this.#d;
     const callerId = options.actingUserId;
     if (!canUseOwnerCommands({ callerId, ownerId: agentOwnerId(agent), callerIsAdmin: roleAtLeast(role, 'admin') })) {
-      throw new HttpError(403, 'owner_command_denied', `Only the agent owner or an admin can give the \`!${command}\` command (agent ${agent.name}).`);
+      throw new HttpError(403, 'owner_command_denied', sm('onlyAgentOwnerAdminGiveCommand', { command, name: agent.name }));
     }
     const user = await ctx.identity.getUser(callerId).catch(() => null);
     const who = user ? user.name || user.email : 'the owner';
@@ -1113,7 +1110,7 @@ export class RunManager {
     const background = Date.now() - live.startedAt >= BACKGROUND_RUN_MS;
     const fromChat = (Boolean(options.context.channelId) && !background) || Boolean(options.context.workflowRunId);
     if (status === 'failed') {
-      await this.#notify(options.actingUserId, { kind: 'agent', title: `${agent.name}: error`, body: error ?? '', link: `/agents/runs/${runId}` });
+      await this.#notify(options.actingUserId, { kind: 'agent', title: sm('notify.agentError', { agent: agent.name }), body: error ?? '', link: `/agents/runs/${runId}` });
     } else if (status === 'succeeded' && !fromChat) {
       const link =
         background && channelId
@@ -1122,7 +1119,12 @@ export class RunManager {
               chat: { channelId, threadId: null, triggerMessageId: null, conversationId: typeof options.context['conversationId'] === 'string' ? options.context['conversationId'] : null },
             })
           : `/agents/runs/${runId}`;
-      await this.#notify(options.actingUserId, { kind: 'agent', title: `${agent.name} finished the work${background ? ' in the background' : ''}`, body: (result ?? '').slice(0, 200), link });
+      await this.#notify(options.actingUserId, {
+        kind: 'agent',
+        title: background ? sm('notify.agentFinishedBackground', { agent: agent.name }) : sm('notify.agentFinished', { agent: agent.name }),
+        body: (result ?? '').slice(0, 200),
+        link,
+      });
     }
     setTimeout(() => {
       if (this.#live.get(runId) === live) {
@@ -1209,18 +1211,22 @@ export class RunManager {
       io.emit({ type: 'thinking', text: 'Interrupted by a Hive5 restart. The work waits until you resume it ("Continue") or cancel it.' });
       await io.flush();
       await this.emitPause(pause);
-      await this.#notify(live.actingUserId, { kind: 'approval', title: pauseTitle(pause), body: pause.title, link: pauseNoticeLink(pause) });
+      await this.#notify(live.actingUserId, { kind: 'approval', title: pauseTitleMessage(pause), body: pause.title, link: pauseNoticeLink(pause) });
       return;
     }
     io.emit({ type: 'thinking', text: `Paused at ${pause.usedPercent}% of the limit (${hit.label}). The work waits for a decision: continue now, hand it off or resume after the limit resets.` });
     await io.flush();
     await this.emitPause(pause);
-    const payer = live.executorUserId === live.actingUserId ? 'Your limit' : `The limit of ${pause.payerName ?? 'the executor'}`;
+    const own = live.executorUserId === live.actingUserId;
     for (const userId of new Set([live.actingUserId, live.executorUserId])) {
       await this.#notify(userId, {
         kind: 'approval',
-        title: `${agent.name}: paused at ${pause.usedPercent}% of the limit`,
-        body: `${payer} for Claude (${hit.label}) is almost used up. ${pause.title}`,
+        title: sm('notify.pausedAtLimit', { agent: agent.name, percent: pause.usedPercent }),
+        body: own
+          ? sm('notify.pausedAtLimitOwn', { window: hit.label, title: pause.title })
+          : pause.payerName
+            ? sm('notify.pausedAtLimitOf', { payer: pause.payerName, window: hit.label, title: pause.title })
+            : sm('notify.pausedAtLimitExecutor', { window: hit.label, title: pause.title }),
         link: pauseNoticeLink(pause),
       });
     }
@@ -1278,7 +1284,7 @@ export class RunManager {
       const pause = await getPause(this.#d.ctx.db, id);
       if (!pause) continue;
       await this.emitPause(pause);
-      await this.#notify(pause.actingUserId, { kind: 'approval', title: pauseTitle(pause), body: pause.title, link: pauseNoticeLink(pause) });
+      await this.#notify(pause.actingUserId, { kind: 'approval', title: pauseTitleMessage(pause), body: pause.title, link: pauseNoticeLink(pause) });
     }
   }
 
@@ -1302,7 +1308,7 @@ export class RunManager {
   async continuePaused(runId: Id, mode: 'now' | 'reset', reason: LimitPauseReason = 'limit'): Promise<void> {
     const { ctx } = this.#d;
     const h = await this.#rehydrate(runId);
-    if (!h || h.live.finished || h.run.status !== 'blocked' || h.live.session || h.live.execution) throw new HttpError(409, 'not_paused', 'This run is not paused');
+    if (!h || h.live.finished || h.run.status !== 'blocked' || h.live.session || h.live.execution) throw new HttpError(409, 'not_paused', sm('runNotPaused'));
     const { live, agent, run } = h;
     const exhausted = await this.#payerExhausted(live, agent);
     if (exhausted) throw new HttpError(409, 'limit_exhausted', exhausted);
@@ -1394,7 +1400,7 @@ export class RunManager {
             onCreated: async (approval) => {
               io.emit({ type: 'approval_request', requestId: approval.id, title: approval.title, ...(approval.detail ? { detail: approval.detail } : {}) });
               if (live.blocked === 1) await io.setStatus('blocked');
-              await this.#notify(actingUserId, { kind: 'approval', title: `${agent.name} is waiting for your decision`, body: approval.title, link: `/agents/runs/${runId}` });
+              await this.#notify(actingUserId, { kind: 'approval', title: sm('notify.waitingDecision', { name: agent.name }), body: approval.title, link: `/agents/runs/${runId}` });
             },
           },
         );
@@ -1799,7 +1805,7 @@ export class RunManager {
       live.execution = {
         steer: async (text) => {
           const sid = this.#coreRuns.get(runId)?.sessionId;
-          if (!sid) throw new HttpError(409, 'not_steerable', 'The agent session has not started yet');
+          if (!sid) throw new HttpError(409, 'not_steerable', sm('agentSessionNotStartedYet'));
           await client.send({ sessionId: sid, text, mode: 'steer' });
         },
         interrupt: async (reason) => {
@@ -2004,7 +2010,7 @@ export class RunManager {
     live.execution = {
       steer: async (text) => {
         const sid = this.#coreRuns.get(row.id)?.sessionId;
-        if (!sid) throw new HttpError(409, 'not_steerable', 'The agent session is not available');
+        if (!sid) throw new HttpError(409, 'not_steerable', sm('agentSessionNotAvailable'));
         await client.send({ sessionId: sid, text, mode: 'steer' });
       },
       interrupt: async (reason) => {
@@ -2127,8 +2133,8 @@ export class RunManager {
         io.emit({ type: 'thinking', text: 'The device is offline; the run starts when it is back online (or move it to the server).' });
         await this.#notify(live.executorUserId, {
           kind: 'agent',
-          title: `${agent.name} is waiting for your device`,
-          body: 'Start the Hive5 app on the device or move the run to the server.',
+          title: sm('notify.waitingDevice', { agent: agent.name }),
+          body: sm('notify.waitingDeviceBody'),
           link: `/agents/runs/${live.runId}`,
         });
       }
@@ -2303,9 +2309,9 @@ export class RunManager {
   async resume(runId: Id): Promise<boolean> {
     const { ctx } = this.#d;
     const h = await this.#rehydrate(runId);
-    if (!h || h.run.status !== 'waiting_for_runner') throw new HttpError(409, 'not_waiting', 'This run is not waiting for a device');
+    if (!h || h.run.status !== 'waiting_for_runner') throw new HttpError(409, 'not_waiting', sm('runNotWaitingDevice'));
     const job = await repo.getRunnerJob(ctx.db, runId);
-    if (!job) throw new HttpError(409, 'no_job', 'No job data; move the run to the server');
+    if (!job) throw new HttpError(409, 'no_job', sm('noJobDataMoveRunServer'));
     let target = h.run.runner;
     if (h.run.context['requestedRunner'] === 'my-device') {
       const online = await ctx.services.optional('runners')?.onlineDeviceOf(h.live.executorUserId, h.run.orgId);
@@ -2330,7 +2336,7 @@ export class RunManager {
   async moveToServer(runId: Id): Promise<void> {
     const { ctx } = this.#d;
     const h = await this.#rehydrate(runId);
-    if (!h || h.run.status !== 'waiting_for_runner') throw new HttpError(409, 'not_waiting', 'This run is not waiting for a device');
+    if (!h || h.run.status !== 'waiting_for_runner') throw new HttpError(409, 'not_waiting', sm('runNotWaitingDevice'));
     await repo.updateRun(ctx.db, runId, { runner: RUNNER_SERVER });
     h.io.emit({ type: 'thinking', text: 'Moved to the server.' });
     const options = {
@@ -2363,10 +2369,10 @@ export class RunManager {
     // F7: a run paused (or pausing) near the payer's limit takes no corrections: the chat queues them for the next turn
     if ((live && (live.parked || live.limitPausing)) || (!live && (await this.isParked(runId)))) {
       // PLQ-433: a run waiting on its plan takes the person's word through "Revise the plan"
-      if (await pendingPlanOf(this.#d.ctx.db, runId)) throw new HttpError(409, 'run_paused', 'This run is waiting for a decision about the plan; the message goes to the next turn');
-      throw new HttpError(409, 'run_paused', 'This run is paused at the limit; the message goes to the next turn');
+      if (await pendingPlanOf(this.#d.ctx.db, runId)) throw new HttpError(409, 'run_paused', sm('runWaitingDecisionAboutPlanMessage'));
+      throw new HttpError(409, 'run_paused', sm('runPausedLimitMessageGoesNext'));
     }
-    if (!live?.execution) throw new HttpError(409, 'not_steerable', 'This run cannot be steered during a turn (it ended or runs in a mode without steering)');
+    if (!live?.execution) throw new HttpError(409, 'not_steerable', sm('runCannotSteeredDuringTurnEnded'));
     // the human correction is part of the run's history (transcript + audit), recorded first
     const io = this.#ios.get(runId);
     io?.emit({ type: 'user_message', text, mode: 'steer', ...(author ? { authorId: author.id, authorName: author.name } : {}) });
@@ -2381,10 +2387,21 @@ export class RunManager {
     await live.execution.steer(text);
   }
 
-  async #notify(userId: Id, n: { kind: 'approval' | 'agent'; title: string; body: string; link: string }): Promise<void> {
+  /** PLQ-485 (D42): title and body in the recipient's language */
+  async #notify(userId: Id, n: { kind: 'approval' | 'agent'; title: Localizable; body: Localizable; link: string }): Promise<void> {
+    const locale = await this.#d.ctx.identity.localeOf(userId);
     await this.#d.ctx.bus.emit(
       'notification',
-      { notification: { id: randomUUID(), kind: n.kind, title: n.title, body: n.body, link: n.link, createdAt: new Date().toISOString() } },
+      {
+        notification: {
+          id: randomUUID(),
+          kind: n.kind,
+          title: renderLocalizable(locale, n.title),
+          body: renderLocalizable(locale, n.body),
+          link: n.link,
+          createdAt: new Date().toISOString(),
+        },
+      },
       { audience: { users: [userId] } },
     );
   }

@@ -1,7 +1,7 @@
 import type { Actor, CanvasDocument, CanvasRevision, CanvasRevisionSummary, CanvasService, CanvasWriteResult, Channel, Id, KnowledgeScope } from '@hive/contracts';
 import { PREVIEW_FEATURE_IDS } from '@hive/contracts';
 import type { ModuleContext, Queryable } from '../../sdk.ts';
-import { badRequest, forbidden, HttpError, notFound } from '../../sdk.ts';
+import { badRequest, forbidden, HttpError, notFound, sm } from '../../sdk.ts';
 import { appendToSection, exceedsLimit, lineStats, normalizeBody } from './text.ts';
 import { buildCanvasTools } from './tools.ts';
 import type { CanvasPublishResult, CanvasRow, RevisionRow } from './types.ts';
@@ -63,7 +63,7 @@ export function createCanvasService(ctx: ModuleContext): CanvasServiceImpl {
 
   const chat = () => {
     const c = ctx.services.optional('chat');
-    if (!c) throw new HttpError(503, 'chat_unavailable', 'The chat module is not available');
+    if (!c) throw new HttpError(503, 'chat_unavailable', sm('chatModuleNotAvailable'));
     return c;
   };
 
@@ -71,21 +71,21 @@ export function createCanvasService(ctx: ModuleContext): CanvasServiceImpl {
     const channel = await chat()
       .getChannel(channelId)
       .catch(() => null);
-    if (!channel || (orgId && channel.orgId !== orgId)) throw notFound('The channel does not exist');
-    if (channel.kind === 'dm' || channel.kind === 'group_dm') throw badRequest('The document is available only in channels (not in direct messages)');
+    if (!channel || (orgId && channel.orgId !== orgId)) throw notFound(sm('channelDoesNotExist'));
+    if (channel.kind === 'dm' || channel.kind === 'group_dm') throw badRequest(sm('documentAvailableOnlyChannelsNotDirect'));
     return channel;
   }
 
   async function assertRead(userId: Id, channelId: Id, orgId?: Id): Promise<Channel> {
     const channel = await channelOf(channelId, orgId);
-    if (!(await chat().canRead(userId, channelId))) throw notFound('The channel does not exist');
+    if (!(await chat().canRead(userId, channelId))) throw notFound(sm('channelDoesNotExist'));
     return channel;
   }
 
   async function assertWrite(userId: Id, channelId: Id, orgId?: Id): Promise<Channel> {
     const channel = await assertRead(userId, channelId, orgId);
-    if (channel.archivedAt) throw forbidden('The channel is archived; the document is read-only');
-    if (!(await chat().canWrite(userId, channelId))) throw forbidden('You cannot edit the document of this channel');
+    if (channel.archivedAt) throw forbidden(sm('channelArchivedDocumentReadOnly'));
+    if (!(await chat().canWrite(userId, channelId))) throw forbidden(sm('cannotEditDocumentChannel'));
     return channel;
   }
 
@@ -124,7 +124,7 @@ export function createCanvasService(ctx: ModuleContext): CanvasServiceImpl {
       }
       const next = compute(current!);
       if (!next || (next.body === current!.body && next.title === current!.title)) return { ok: true as const, row: current!, before: current!, changed: false };
-      if (exceedsLimit(next.body, next.title)) throw new HttpError(413, 'canvas_too_large', 'The document is too large (limit 256 KB)');
+      if (exceedsLimit(next.body, next.title)) throw new HttpError(413, 'canvas_too_large', sm('documentTooLargeLimit256Kb'));
       const revision = current!.revision + 1;
       const who = actorCols(actor);
       const [row] = await tx<CanvasRow[]>`
@@ -190,7 +190,7 @@ export function createCanvasService(ctx: ModuleContext): CanvasServiceImpl {
 
     async append(channelId, input, actor) {
       const channel = await channelOf(channelId);
-      if (!input.text.trim()) throw badRequest('Empty text to append');
+      if (!input.text.trim()) throw badRequest(sm('emptyTextAppend'));
       const res = await write(channel, actor, { expectedRevision: null, action: 'canvas.append' }, (current) => ({
         body: appendToSection(current.body, input.text, input.section ?? null),
         title: current.title,
@@ -202,7 +202,7 @@ export function createCanvasService(ctx: ModuleContext): CanvasServiceImpl {
     async restore(channelId, input, actor) {
       const channel = await channelOf(channelId);
       const old = await service.getRevision(channelId, input.revision);
-      if (!old) throw notFound(`Version ${input.revision} does not exist (or was removed from the history)`);
+      if (!old) throw notFound(sm('versionDoesNotExistRemovedHistory', { revision: input.revision }));
       return write(channel, actor, { expectedRevision: input.expectedRevision, restoredFrom: input.revision, action: 'canvas.restore' }, () => ({ body: old.body, title: old.title }));
     },
 
@@ -233,11 +233,11 @@ export function createCanvasService(ctx: ModuleContext): CanvasServiceImpl {
 
     async publish(channelId, input, user) {
       const knowledge = ctx.services.optional('knowledge');
-      if (!knowledge) throw new HttpError(503, 'knowledge_unavailable', 'The knowledge base is not available on this server');
+      if (!knowledge) throw new HttpError(503, 'knowledge_unavailable', sm('knowledgeBaseNotAvailableServer'));
       // publishing writes into the knowledge base: at least the right to edit the document (not archived)
       const channel = await assertWrite(user.id, channelId);
       const canvas = await service.get(channelId);
-      if (!canvas.body.trim()) throw badRequest('The document is empty; there is nothing to publish');
+      if (!canvas.body.trim()) throw badRequest(sm('documentEmptyThereNothingPublish'));
       const existing = canvas.publishedDocId ? await knowledge.get(canvas.publishedDocId).catch(() => null) : null;
       const usable = existing && existing.scope.orgId === channel.orgId ? existing : null;
 
@@ -250,19 +250,19 @@ export function createCanvasService(ctx: ModuleContext): CanvasServiceImpl {
           .canManage?.(user.id, channelId)
           .catch(() => false))
       ) {
-        throw forbidden('The document of a private channel can be published by the channel owner or an admin');
+        throw forbidden(sm('documentPrivateChannelPublishedChannelOwner'));
       }
       // republishing overwrites the published document: `knowledge.write` (author = the caller)
       // re-checks that the caller may edit it and refuses otherwise
       let scope: KnowledgeScope;
       if (kind === 'project') {
         const projectId = usable?.scope.kind === 'project' ? usable.scope.projectId : channel.projectId;
-        if (!projectId) throw badRequest('The channel is not assigned to a project; choose the "organization" scope');
+        if (!projectId) throw badRequest(sm('channelNotAssignedProjectChooseOrganization'));
         scope = { kind: 'project', orgId: channel.orgId, projectId };
       } else scope = { kind: 'org', orgId: channel.orgId };
 
       const title = input.title?.trim() || canvas.title.trim() || `Channel document #${channel.name}`;
-      const tags = [...new Set([...(usable?.tags ?? []), 'canvas', `kanał-${channel.name}`.slice(0, 60)])];
+      const tags = [...new Set([...(usable?.tags ?? []), 'canvas', `channel-${channel.name}`.slice(0, 60)])];
       const doc = await knowledge.write({
         ...(usable ? { id: usable.id } : {}),
         scope,
