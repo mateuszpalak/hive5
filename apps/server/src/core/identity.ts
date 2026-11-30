@@ -218,4 +218,28 @@ export class Identity {
     );
     return r ?? null;
   }
+
+  /**
+   * PLQ-457: the repositories with this GitHub name (case-insensitive) in the org's active
+   * projects, primary repositories first, then the oldest project. Usually one; a GitHub
+   * repository may be listed in several projects.
+   */
+  async findReposByGithub(orgId: Id, githubRepo: string): Promise<ProjectRepo[]> {
+    return this.#db.unsafe<ProjectRepo[]>(
+      `SELECT r.${REPO_COLS.split(', ').join(', r.')} FROM project_repos r JOIN projects p ON p.id = r.project_id
+       WHERE r.org_id = $1 AND lower(r.github_repo) = lower($2) AND p.archived_at IS NULL
+       ORDER BY r.is_primary DESC, p.created_at, r.position LIMIT 20`,
+      [orgId, githubRepo],
+    );
+  }
+
+  /** PLQ-457: the repositories with this Sentry project slug (case-insensitive), same order. */
+  async findReposBySentry(orgId: Id, sentryProject: string): Promise<ProjectRepo[]> {
+    return this.#db.unsafe<ProjectRepo[]>(
+      `SELECT r.${REPO_COLS.split(', ').join(', r.')} FROM project_repos r JOIN projects p ON p.id = r.project_id
+       WHERE r.org_id = $1 AND lower(r.sentry_project) = lower($2) AND p.archived_at IS NULL
+       ORDER BY r.is_primary DESC, p.created_at, r.position LIMIT 20`,
+      [orgId, sentryProject],
+    );
+  }
 }

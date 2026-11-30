@@ -49,6 +49,7 @@ export const CAPABILITY_LABEL: Record<ServerCapability, string> = {
   'code-index-repos': 'indeks kodu osobno dla każdego repozytorium',
   'device-repo-paths': 'ścieżki lokalne osobno dla każdego repozytorium na urządzeniu',
   'linear-boards': 'zespół Linear przypisany do tablicy',
+  'repo-webhooks': 'webhooki i checki CI osobno dla każdego repozytorium',
 };
 
 let current: ServerContract | null = null;

@@ -1,4 +1,4 @@
-import type { Actor, GateRuleSet, Id, JsonObject, OrgRole, RunProvenance, StartWorkflowRunInput, Task } from '@hive/contracts';
+import type { Actor, GateCiRepo, GateRuleSet, Id, JsonObject, OrgRole, ProjectRepo, RunProvenance, StartWorkflowRunInput, Task } from '@hive/contracts';
 import { makeProvenance, roleAtLeast, runProvenanceSchema } from '@hive/contracts';
 import type { ModuleContext, Queryable } from '../../sdk.ts';
 import {
@@ -171,19 +171,67 @@ export function resolveCiTarget(input: Record<string, unknown>, context: JsonObj
     const repo = str(pick(['repo'], ['repository', 'full_name'], ['pr', 'repo']));
     const ref = str(pick(['pr', 'headSha'], ['pull_request', 'head', 'sha'], ['headSha'], ['sha'], ['after'], ['commit']));
     const pullNumber = int(pick(['pr', 'number'], ['pull_request', 'number'], ['number'], ['pullNumber']));
-    return ref || pullNumber ? { repo, ref, pullNumber } : null;
+    // PLQ-457: `repoId` is set by the automations module from core data (a plugin's own is dropped)
+    const repoId = str(pick(['repoId']));
+    return ref || pullNumber ? { repo, ref, pullNumber, ...(repoId ? { repoId } : {}) } : null;
   }
   const stored = context[TRUSTED_CI_KEY];
   const trusted = stored && typeof stored === 'object' && !Array.isArray(stored) ? (stored as Record<string, unknown>) : null;
   const cfgRepo = str(input['ciRepo']);
   const cfgRef = str(input['ciRef']);
   const cfgPull = int(input['ciPullNumber']);
-  if (cfgRef || cfgPull) return { repo: cfgRepo ?? str(trusted?.['repo']), ref: cfgRef, pullNumber: cfgPull };
+  const trustedRepoId = str(trusted?.['repoId']);
+  if (cfgRef || cfgPull) return { repo: cfgRepo ?? str(trusted?.['repo']), ref: cfgRef, pullNumber: cfgPull, ...(!cfgRepo && trustedRepoId ? { repoId: trustedRepoId } : {}) };
   if (!trusted) return null;
   const ref = str(trusted['ref']);
   const pullNumber = int(trusted['pullNumber']);
   if (!ref && !pullNumber) return null;
-  return { repo: cfgRepo ?? str(trusted['repo']), ref, pullNumber };
+  return { repo: cfgRepo ?? str(trusted['repo']), ref, pullNumber, ...(!cfgRepo && trustedRepoId ? { repoId: trustedRepoId } : {}) };
+}
+
+/**
+ * PLQ-457 (D36): a node's `ciRepo` may name a repository of the run's project by its slug
+ * (`payments`) instead of owner/name. The slug becomes the repository's GitHub name and id; an
+ * unknown slug stays as written (the card then shows that the repository is invalid).
+ */
+export async function resolveCiTargetRepo(ctx: ModuleContext, run: Pick<RunRow, 'projectId'>, target: CiTarget | null): Promise<CiTarget | null> {
+  if (!target?.repo || target.repo.includes('/') || !run.projectId) return target;
+  const slug = target.repo.toLowerCase();
+  const repo = (await ctx.identity.listProjectRepos(run.projectId)).find((r) => r.slug === slug);
+  return repo?.githubRepo ? { ...target, repo: repo.githubRepo, repoId: repo.id } : target;
+}
+
+/**
+ * PLQ-457 (D36): the repository a gate checks, for `check@repo` rules. From the CI target (its
+ * GitHub name or project repository), else the run's task repository. Repositories of the run's
+ * project win over same-named ones elsewhere in the org. null = unknown (every rule applies).
+ */
+export async function gateCiRepo(ctx: ModuleContext, run: Pick<RunRow, 'orgId' | 'projectId' | 'taskId'>, target: CiTarget | null, ci: CiStatus | null): Promise<GateCiRepo | null> {
+  const github = target?.repo ?? ci?.repo ?? null;
+  let repoId = target?.repoId ?? null;
+  if (!target && !repoId && run.taskId) {
+    const task = await ctx.services
+      .optional('tasks')
+      ?.getTask(run.taskId)
+      .catch(() => null);
+    repoId = task?.repoId ?? null;
+  }
+  if (!github && !repoId) return null;
+  const repos: ProjectRepo[] = await ctx.identity.listOrgRepos(run.orgId).catch(() => []);
+  const byId = repoId ? repos.find((r) => r.id === repoId) : undefined;
+  const gh = (github ?? byId?.githubRepo ?? '').toLowerCase();
+  const same = repos.filter((r) => r.id === byId?.id || (gh && (r.githubRepo ?? '').toLowerCase() === gh));
+  const inProject = run.projectId ? same.filter((r) => r.projectId === run.projectId) : [];
+  const matched = inProject.length ? inProject : same;
+  const aliases = new Set<string>();
+  if (gh) aliases.add(gh);
+  for (const r of matched) {
+    aliases.add(r.slug.toLowerCase());
+    aliases.add(r.id.toLowerCase());
+    if (r.githubRepo) aliases.add(r.githubRepo.toLowerCase());
+  }
+  if (!aliases.size) return null;
+  return { name: matched[0]?.name ?? github ?? '', aliases: [...aliases] };
 }
 
 const PR_URL_RE = /^https?:\/\/(?:www\.)?github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)(?:[/?#].*)?$/i;
@@ -223,7 +271,7 @@ export class CiStatusCache {
 
   async get(orgId: Id, projectId: Id | null, target: CiTarget | null, opts: { fresh?: boolean } = {}): Promise<CiStatus> {
     if (!target) return { configured: true, repo: null, ref: null, checks: [] };
-    const key = `${orgId}:${target.repo ?? ''}:${target.ref ?? ''}:${target.pullNumber ?? ''}`;
+    const key = `${orgId}:${target.repo ?? ''}:${target.repoId ?? ''}:${target.ref ?? ''}:${target.pullNumber ?? ''}`;
     const hit = this.#cache.get(key);
     if (hit && !opts.fresh && Date.now() - hit.at < CI_CACHE_MS) return hit.value;
     const automations = this.#ctx.services.optional('automations');
@@ -235,6 +283,7 @@ export class CiStatusCache {
           ...(target.repo ? { repo: target.repo } : {}),
           ...(target.ref ? { ref: target.ref } : {}),
           ...(target.pullNumber ? { pullNumber: target.pullNumber } : {}),
+          ...(target.repoId ? { repoId: target.repoId } : {}),
           ...(projectId ? { projectId } : {}),
         });
       } catch (err) {
@@ -266,6 +315,10 @@ export interface GateEnv {
   authors: GateAuthor[];
   artifacts: Set<string>;
   ci: CiStatus | null;
+  /** PLQ-457: the repository the gate checks (null = unknown) */
+  repo: GateCiRepo | null;
+  /** slugs and GitHub names of the org's repositories (null = no `check@repo` rule) */
+  knownRepos: string[] | null;
 }
 
 export async function gateEnv(ctx: ModuleContext, db: Queryable, run: RunRow, approval: WorkflowApproval, ci: CiStatusCache, opts: { freshCi?: boolean } = {}): Promise<GateEnv> {
@@ -275,7 +328,12 @@ export async function gateEnv(ctx: ModuleContext, db: Queryable, run: RunRow, ap
     store.listArtifacts(db, run.id),
     needsCi(approval) ? ci.get(run.orgId, run.projectId, approval.ciTarget, { fresh: opts.freshCi ?? false }) : Promise.resolve(null),
   ]);
-  return { members, authors, artifacts: new Set(artifacts.map((a) => a.name)), ci: status };
+  const scoped = mergeRuleLevels(levelsOf(approval)).checks.some((c) => c.value.includes('@'));
+  const repo = scoped ? await gateCiRepo(ctx, run, approval.ciTarget, status) : null;
+  const knownRepos = scoped
+    ? (await ctx.identity.listOrgRepos(run.orgId).catch(() => [] as ProjectRepo[])).flatMap((r) => [r.slug.toLowerCase(), ...(r.githubRepo ? [r.githubRepo.toLowerCase()] : [])])
+    : null;
+  return { members, authors, artifacts: new Set(artifacts.map((a) => a.name)), ci: status, repo, knownRepos };
 }
 
 export function evalInput(approval: WorkflowApproval, env: GateEnv, patch: Partial<Pick<GateEvalInput, 'decisions' | 'checklist' | 'agentOpinions'>> = {}): GateEvalInput {
@@ -294,6 +352,8 @@ export function evalInput(approval: WorkflowApproval, env: GateEnv, patch: Parti
     artifacts: env.artifacts,
     ci: env.ci,
     hasCiTarget: approval.ciTarget !== null,
+    ciRepo: env.repo ?? null,
+    knownCiRepos: env.knownRepos ?? null,
   };
 }
 

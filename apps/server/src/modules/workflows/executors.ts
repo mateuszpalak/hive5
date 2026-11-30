@@ -8,7 +8,7 @@ import { renderDeep } from './template.ts';
 import type { ActionCheckResult, RunRow, StepOutcome, StepRow, WorkflowArtifact } from './types.ts';
 import * as store from './store.ts';
 import { parseCriteriaChecklist } from './gate-rules.ts';
-import { extraDeciders, loadRuleLevels, memberMaps, resolveCiTarget } from './gates.ts';
+import { extraDeciders, loadRuleLevels, memberMaps, resolveCiTarget, resolveCiTargetRepo } from './gates.ts';
 
 /** Everything an executor gets for one step attempt. */
 export interface ExecContext {
@@ -724,7 +724,7 @@ export const approvalExecutor: Executor = async (ec) => {
     requiredArtifacts: required,
     ruleLevels,
     checklist: parseCriteriaChecklist(criteria),
-    ciTarget: resolveCiTarget(ec.input, ec.run.context),
+    ciTarget: await resolveCiTargetRepo(ec.ctx, ec.run, resolveCiTarget(ec.input, ec.run.context)),
     deciderIds,
   });
   await ec.setMeta({ approvalId: approval.id, approverIds });

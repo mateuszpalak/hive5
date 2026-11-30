@@ -19,6 +19,7 @@ import {
   type RepoDraft,
 } from './project-repos';
 import { useSession } from './session';
+import { useServerCapability } from '@/lib/server-contract';
 
 type Editing = { mode: 'new' } | { mode: 'edit'; repo: ProjectRepo } | null;
 
@@ -150,6 +151,8 @@ export function ProjectReposSection({ project }: { project: Project }) {
 function RepoForm({ project, repo, onDone, onCancel }: { project: Project; repo?: ProjectRepo; onDone: (repos: ProjectRepo[]) => void; onCancel: () => void }) {
   const [draft, setDraft] = useState<RepoDraft>(() => (repo ? repoDraftOf(repo) : EMPTY_REPO_DRAFT));
   const [touched, setTouched] = useState(false);
+  // PLQ-457: the Sentry project per repository needs a server that stores it
+  const sentry = useServerCapability('repo-webhooks') === true;
   const errors = repoDraftErrors(draft);
   const valid = Object.keys(errors).length === 0;
   const patch = repo ? updateRepoBody(repo, draft) : null;
@@ -225,6 +228,11 @@ function RepoForm({ project, repo, onDone, onCancel }: { project: Project; repo?
         {draft.sourceKind !== 'github' && (
           <Field label="Nazwa na GitHubie" help="owner/nazwa, dla webhooków i pull requestów (opcjonalnie)" error={show('githubRepo')}>
             {(p) => <Input {...p} value={draft.githubRepo} onChange={set('githubRepo')} placeholder="acme/payments" autoComplete="off" className="font-mono text-sm" />}
+          </Field>
+        )}
+        {sentry && (
+          <Field label="Projekt Sentry" help="Slug projektu w Sentry; zgłoszenia z niego trafią do tego repozytorium (opcjonalnie)" error={show('sentryProject')}>
+            {(p) => <Input {...p} value={draft.sentryProject} onChange={set('sentryProject')} placeholder="payments-api" autoComplete="off" className="font-mono text-sm" />}
           </Field>
         )}
       </div>

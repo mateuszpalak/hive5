@@ -70,4 +70,18 @@ describe('project repositories form (PLQ-451)', () => {
     expect(repoSummary(repo({ sourceKind: 'path', source: '/srv/p', githubRepo: 'acme/p', defaultBranch: 'dev' }))).toBe('/srv/p · GitHub: acme/p · gałąź dev');
     expect(repoSummary(repo({ sourceKind: 'url', source: 'https://github.com/acme/p.git', githubRepo: 'acme/p' }))).toBe('https://github.com/acme/p.git');
   });
+
+  it('PLQ-457: the Sentry project of a repository (optional, validated, "" clears it)', () => {
+    // a server from before PLQ-457 sends no sentryProject
+    const old = repo();
+    delete (old as Partial<ProjectRepo>).sentryProject;
+    expect(repoDraftOf(old).sentryProject).toBe('');
+    expect(repoDraftErrors({ ...EMPTY_REPO_DRAFT, name: 'a', source: 'acme/a', sentryProject: 'bad slug' })).toHaveProperty('sentryProject');
+    expect(createRepoBody({ ...EMPTY_REPO_DRAFT, name: 'a', source: 'acme/a', sentryProject: ' payments-api ' })).toMatchObject({ sentryProject: 'payments-api' });
+    expect(createRepoBody({ ...EMPTY_REPO_DRAFT, name: 'a', source: 'acme/a' })).not.toHaveProperty('sentryProject');
+    const r = repo({ sentryProject: 'payments-api' });
+    expect(updateRepoBody(r, repoDraftOf(r))).toEqual({});
+    expect(updateRepoBody(r, { ...repoDraftOf(r), sentryProject: '' })).toEqual({ sentryProject: '' });
+    expect(repoSummary(r)).toBe('GitHub: acme/payments · Sentry: payments-api');
+  });
 });

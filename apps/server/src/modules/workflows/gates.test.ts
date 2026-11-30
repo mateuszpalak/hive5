@@ -21,7 +21,7 @@ const agents = new FakeAgents();
 const chat = new FakeChat();
 let tasks: FakeTasks;
 let reviewerId: Id;
-const ci = { state: 'pending' as 'success' | 'failure' | 'pending', calls: 0 };
+const ci = { state: 'pending' as 'success' | 'failure' | 'pending', calls: 0, queries: [] as { repo?: string; repoId?: string; ref?: string; pullNumber?: number }[] };
 
 const n = (id: string, kind: WorkflowNodeKind, config: WorkflowNode['config'] = {}, label = id): WorkflowNode => ({ id, kind, label, position: { x: 0, y: 0 }, config });
 const e = (source: string, target: string, condition?: string): WorkflowEdge => ({ id: `${source}->${target}`, source, target, ...(condition ? { condition } : {}) });
@@ -88,8 +88,9 @@ beforeAll(async () => {
   t.services.provide('tasks', tasks as unknown as TasksService);
   // the automations module reads GitHub CI; a fake with the same method
   t.services.provide('automations', {
-    async ciChecks(_orgId: Id, q: { repo?: string; ref?: string; pullNumber?: number }) {
+    async ciChecks(_orgId: Id, q: { repo?: string; repoId?: string; ref?: string; pullNumber?: number }) {
       ci.calls++;
+      ci.queries.push(q);
       // like the GitHub integration: a PR resolves to its head commit
       return { configured: true, repo: q.repo ?? null, ref: q.ref ?? (q.pullNumber ? `pr${q.pullNumber}head000` : null), checks: [{ name: 'build', state: ci.state }] };
     },
@@ -306,6 +307,51 @@ describe('gate rules card (p.12)', () => {
     expect(cards.gates).toMatchObject([{ runId: prRun.id, pullRequest: { repo: 'acme/app', number: 21 } }]);
     await engine().cancelRun({ runId: prRun.id, actingUserId: owner.id });
     await t.app.inject({ method: 'PUT', url: '/api/workflows/gate-rules/org', headers: t.bearer(owner.token), payload: { rules: {} } });
+  });
+
+  it('PLQ-457: CI check rules name a repository; a node may point ciRepo at a repository slug', async () => {
+    const addRepo = async (name: string, source: string) => {
+      const res = await t.app.inject({ method: 'POST', url: `/api/projects/${projectId}/repos`, headers: t.bearer(owner.token), payload: { name, source } });
+      expect(res.statusCode, res.body).toBe(201);
+      return (res.json() as { repo: { id: Id } }).repo.id;
+    };
+    const paymentsId = await addRepo('payments', 'acme/payments');
+    const webId = await addRepo('web', 'acme/web');
+    const putRules = (rules: unknown) => t.app.inject({ method: 'PUT', url: `/api/workflows/gate-rules/projects/${projectId}`, headers: t.bearer(owner.token), payload: { rules } });
+    const bad = await putRules({ requiredChecks: ['build@nope'] });
+    expect(bad.statusCode).toBe(400);
+    expect(bad.body).toContain('build@nope');
+    expect((await putRules({ requiredChecks: ['build@payments', 'lint@acme/web'] })).statusCode).toBe(200);
+    // org rules accept any repository of the org
+    expect((await t.app.inject({ method: 'PUT', url: '/api/workflows/gate-rules/org', headers: t.bearer(owner.token), payload: { rules: { requiredChecks: ['x@zzz'] } } })).statusCode).toBe(400);
+
+    ci.state = 'success';
+    ci.queries.length = 0;
+    const id = await createWorkflow(gate({ approvers: [bob.id], ciRepo: 'payments', ciRef: 'abc1234def' }), projectId);
+    const run = await waitFor((await start(id)).id, blocked);
+    let d = await detail(run.id);
+    expect(d.approvals[0]!.ciTarget).toEqual({ repo: 'acme/payments', ref: 'abc1234def', pullNumber: null, repoId: paymentsId });
+    expect(ci.queries.at(-1)).toMatchObject({ repo: 'acme/payments', repoId: paymentsId });
+    const checks = (x: Detail) => x.approvals.at(-1)!.card!.requirements.filter((r) => r.kind === 'ci_check');
+    expect(checks(d).map((r) => [r.id, r.label, r.state])).toEqual([['ci:build@payments', 'Check CI: build (payments)', 'met']]);
+    await engine().cancelRun({ runId: run.id, actingUserId: owner.id });
+
+    // a verified webhook from acme/web: only the web repository's check applies
+    const hook = await t.services.workflows.startRun({
+      workflowId: await createWorkflow(gate({ approvers: [bob.id] }), projectId),
+      orgId,
+      projectId,
+      startedBy: { kind: 'user', id: owner.id },
+      provenance: { kind: 'webhook', sourceId: 'github:pull_request.opened', onBehalfOfOwner: false },
+      context: { trigger: { repo: 'acme/web', repoId: webId, pr: { number: 8, headSha: 'fed4321abc' } } },
+    });
+    const webRun = await waitFor(hook.id, blocked);
+    d = await detail(webRun.id);
+    expect(d.approvals[0]!.ciTarget).toEqual({ repo: 'acme/web', ref: 'fed4321abc', pullNumber: 8, repoId: webId });
+    expect(checks(d).map((r) => [r.id, r.state])).toEqual([['ci:lint@acme/web', 'pending']]);
+    expect(checks(d)[0]!.detail).toContain('nie został jeszcze zgłoszony');
+    await engine().cancelRun({ runId: webRun.id, actingUserId: owner.id });
+    await t.app.inject({ method: 'DELETE', url: `/api/workflows/gate-rules/projects/${projectId}`, headers: t.bearer(owner.token) });
   });
 
   it('the run project is the task’s / the workflow’s project (project rules cannot be dodged)', async () => {

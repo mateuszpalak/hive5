@@ -127,6 +127,11 @@ export interface ProjectRepo {
   githubRepo: string | null;
   /** null = the repository's own default branch */
   defaultBranch: string | null;
+  /**
+   * PLQ-457: the Sentry project slug of this repository (Sentry webhooks map to it). Optional for
+   * servers from before PLQ-457 (capability `repo-webhooks`).
+   */
+  sentryProject?: string | null;
   primary: boolean;
   position: number;
   createdAt: IsoDate;
