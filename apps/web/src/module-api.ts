@@ -13,11 +13,11 @@ import type { Id, OrgRole } from '@hive/contracts';
  *     sidebarSections: [{ id: 'tasks.boards', nav: '/tasks', order: 10, component: BoardsSection }],
  *   });
  *
- * Desktop shell: every nav item is a section of the icon rail; the section sidebar next to the rail
- * shows only the `sidebarSections` of the active section (`SidebarSection.nav`). Every section has a
- * sidebar (PLQ-445): its sub-pages, views and categories live there, so every screen has the same
- * frame and content width. A module whose routes have no rail item of their own attaches them to a
- * section with `sectionRoutes`.
+ * Desktop shell (PLQ-493, D44): one sidebar lists every nav item as a labeled section; the active
+ * section's `sidebarSections` (`SidebarSection.nav`) are its sub-items, nested right below its row.
+ * Every section has sub-items (PLQ-445): its sub-pages, views and categories live there. Collapsed
+ * (⌘\), the sidebar shows icons only. A module whose routes have no nav item of their own attaches
+ * them to a section with `sectionRoutes`.
  *
  * PLQ-478: user-facing strings in these static definitions (nav labels, settings panel labels,
  * palette commands, slot titles) must follow the app language. Read them from the module's catalog
@@ -32,22 +32,21 @@ export interface NavItem {
   /** shorter label for the phone bottom bar (default: label) */
   shortLabel?: string;
   icon: LucideIcon;
-  /** ordering in the rail (Dashboard 1, Chat 10, Agents 15, Tasks 20, Workflow 30, Automations 40, Knowledge 50, Files 55, Marketplace 60, in the rail footer) */
+  /** ordering in the sidebar (Dashboard 1, Chat 10, Agents 15, Tasks 20, Workflow 30, Automations 40, Knowledge 50, Files 55, Marketplace 60, at the bottom) */
   order: number;
   /** optional hook returning a badge count (e.g. unread); must be a React hook-safe function */
   useBadge?: () => number;
   /**
-   * extra path prefixes that belong to this section besides `to`: the rail highlights the item and
-   * the section sidebar stays open there (chat: `['/channels', '/canvas']`)
+   * extra path prefixes that belong to this section besides `to`: the sidebar highlights the item and
+   * keeps its sub-items open there (chat: `['/channels', '/canvas']`)
    */
   match?: readonly string[];
   /**
-   * Where the item sits in the desktop icon rail. Default: the section stack at the top.
-   * `'footer'` puts it at the bottom of the rail, right above the user menu (Marketplace, PLQ-446);
-   * `false` keeps it out of the rail's item lists (settings: the rail renders it itself).
-   * Either way it still appears in the phone bottom bar, the ⌘K palette and the home page.
+   * Where the item sits in the desktop sidebar. Default: the sections at the top.
+   * `'footer'` puts it at the bottom, right above the user menu (Marketplace, PLQ-446; Support;
+   * Settings). It still appears in the phone bottom bar, the ⌘K palette and the home page.
    */
-  rail?: false | 'footer';
+  placement?: 'footer';
   /**
    * extra ⌘K palette commands of this section (PLAN §15.1 p.1), e.g.
    * `{ id: 'tasks.new', label: 'Nowe zadanie', to: '/tasks?new=1' }`
@@ -91,31 +90,31 @@ export interface PaletteCommand {
 export type SidebarFilter = 'all' | 'unread' | 'mentions' | 'dm' | 'agents';
 
 /**
- * A block of the section sidebar: the panel next to the icon rail that shows only the active
- * section's lists and navigation (Chat: Unread / Channels / Messages; Agents: views and the
- * agents; Workflow: Definitions / Runs / To approve …). Every rail section registers at
- * least one block (PLQ-445). Navigation that moved here stays reachable in the page while the
- * sidebar is hidden: pages show their in-page tabs only when `useSectionSidebarOpen()` is false.
+ * A block of a section's sub-items: the lists and navigation the sidebar nests below the active
+ * section's row (Chat: Unread / Channels / Messages; Agents: views and the agents; Workflow:
+ * Definitions / Runs / To approve …). Every section registers at least one block (PLQ-445).
+ * Navigation that moved here stays reachable in the page while the sidebar is collapsed to icons:
+ * pages show their in-page tabs only when `useSectionSidebarOpen()` is false.
  * Modules may add blocks to another module's section (`nav`), e.g. team's "Team limits" on the Dashboard.
  */
 export interface SidebarSection {
   id: string;
-  /** the rail section (`NavItem.to`) the block belongs to, e.g. `'/chat'`, `'/agents'` */
+  /** the section (`NavItem.to`) the block belongs to, e.g. `'/chat'`, `'/agents'` */
   nav: string;
-  /** order inside the section sidebar (Unread 5, Channels 10, Messages 20 …) */
+  /** order among the section's sub-items (Unread 5, Channels 10, Messages 20 …) */
   order: number;
   component: ComponentType;
   /**
    * Filters of the switch the block stays visible under (default: only "All"). The block
    * narrows its own rows to the filter (`useSidebarFilter()`) and shows every match, no "+N
-   * more". A section sidebar shows the switch only when one of its blocks declares filters.
+   * more". A section shows the switch only when one of its blocks declares filters.
    */
   filters?: readonly SidebarFilter[];
 }
 
 /**
  * A block of the right sidebar (PLQ-444): the hideable panel on the right of every screen, for the
- * screen's more advanced functions, details and editing. Registered per rail section like the left
+ * screen's more advanced functions, details and editing. Registered per section like the left
  * sidebar's blocks; `match` narrows it to some paths of the section (an agent's page, a document).
  * Blocks derive what they show from the route (`useRouterState`); content that needs the page's own
  * state comes from the page itself through `<RightPanel title>` from '@/shell'. A screen with neither
@@ -123,7 +122,7 @@ export interface SidebarSection {
  */
 export interface RightSidebarSection {
   id: string;
-  /** the rail section (`NavItem.to`) the block belongs to */
+  /** the section (`NavItem.to`) the block belongs to */
   nav: string;
   /** order inside the right sidebar */
   order: number;
@@ -331,8 +330,8 @@ export interface WebModule {
   navItems?: NavItem[];
   sidebarSections?: SidebarSection[];
   /**
-   * routes without a rail item of their own that belong to a rail section (its sidebar shows, its
-   * rail item is highlighted): `{ path: '/team', nav: '/dashboard' }` (prefix match like `NavItem.match`)
+   * routes without a nav item of their own that belong to a section (its sub-items show, its
+   * row is highlighted): `{ path: '/team', nav: '/dashboard' }` (prefix match like `NavItem.match`)
    */
   sectionRoutes?: { path: string; nav: string }[];
   /** blocks of the right sidebar (advanced functions, details, editing) of a section */

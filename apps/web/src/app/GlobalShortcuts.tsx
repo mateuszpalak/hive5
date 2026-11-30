@@ -23,7 +23,7 @@ const IS_MAC = detectMac();
 /**
  * Global keyboard shortcuts of the shell (PLAN §15.1 p.1):
  * ⌘K palette · ⇧⌘K new message · Alt+↑/↓ previous/next unread conversation · Esc mark the open
- * conversation as read · ⌘J next item waiting for me (cycling) · ⌘\ show / hide the section sidebar · ⌥⌘\ show / hide the screen's right panel · ⌘/ shortcuts help. On Windows/Linux ⌘ is Ctrl.
+ * conversation as read · ⌘J next item waiting for me (cycling) · ⌘\ expand / collapse the sidebar · ⌥⌘\ show / hide the screen's right panel · ⌘/ shortcuts help. On Windows/Linux ⌘ is Ctrl.
  */
 export function GlobalShortcuts() {
   const { org, project, user } = useSession();

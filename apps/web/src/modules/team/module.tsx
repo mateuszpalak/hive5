@@ -20,7 +20,7 @@ function TeamRealtime() {
 export default defineWebModule({
   id: 'team',
   routes: (parent) => [createRoute({ getParentRoute: () => parent, path: '/team', component: lazyRouteComponent(() => import('./TeamPage'), 'TeamPage') })],
-  // "Team limits" has no rail item: it lives under the Dashboard (whose limits widget links to it)
+  // "Team limits" has no nav item of its own: it lives under the Dashboard (whose limits widget links to it)
   sectionRoutes: [{ path: '/team', nav: '/dashboard' }],
   sidebarSections: [{ id: 'team.link', nav: '/dashboard', order: 20, component: TeamSidebarLink }],
   settingsPanels: [
