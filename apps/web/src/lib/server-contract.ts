@@ -52,6 +52,7 @@ export const CAPABILITY_LABEL: Record<ServerCapability, string> = {
   'repo-webhooks': 'webhooki i checki CI osobno dla każdego repozytorium',
   'permission-rules-repo': 'reguły zgód na pliki osobno dla każdego repozytorium',
   'channel-boards': 'domyślna tablica kanału',
+  'org-invites': 'zapraszanie osób do zespołu',
 };
 
 let current: ServerContract | null = null;

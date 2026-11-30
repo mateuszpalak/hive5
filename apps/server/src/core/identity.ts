@@ -17,6 +17,16 @@ export function slugify(input: string): string {
   return s || 'x';
 }
 
+export interface EnsuredMembership {
+  /** the user's first org and their role in it */
+  org: Org;
+  role: OrgRole;
+  /** true when this call created the org (first user of the server) */
+  created: boolean;
+  /** memberships this call created (accepted invites, allowlist join) */
+  joined: OrgMember[];
+}
+
 export interface UpsertUserInput {
   email: string;
   name?: string;
@@ -82,29 +92,70 @@ export class Identity {
   }
 
   /**
-   * Make sure the user belongs to an org. The very first user creates the org and becomes its
-   * owner; later users join the oldest org as members.
+   * Make sure the user belongs to an org (PLQ-477). Valid pending invites for the user's e-mail are
+   * accepted first: the user joins each inviting org with the invited role. Without an invite and
+   * without a membership, `allowFallback` (the e-mail is on the server allowlist, or dev login)
+   * decides: the very first user creates the org and becomes its owner, later users join the
+   * oldest org as members, unless an admin removed them from it. Returns null when the user may
+   * not join any org. `joined` lists the memberships this call created.
    */
-  async ensureMembership(userId: Id): Promise<{ org: Org; role: OrgRole; created: boolean }> {
+  async ensureMembership(userId: Id, opts: { allowFallback: boolean }): Promise<EnsuredMembership | null> {
     return this.#db.begin(async (tx) => {
       await tx`SELECT pg_advisory_xact_lock(${FIRST_USER_LOCK})`;
+      const joined: OrgMember[] = [];
+      const invites = await tx<{ id: Id; orgId: Id; role: OrgRole }[]>`
+        SELECT i.id, i.org_id, i.role FROM org_invites i JOIN users u ON lower(u.email) = i.email
+        WHERE u.id = ${userId} AND i.status = 'pending' AND i.expires_at > now()
+        ORDER BY i.sent_at FOR UPDATE OF i`;
+      for (const inv of invites) {
+        const [member] = await tx<OrgMember[]>`
+          INSERT INTO org_members (org_id, user_id, role) VALUES (${inv.orgId}, ${userId}, ${inv.role})
+          ON CONFLICT (org_id, user_id) DO NOTHING
+          RETURNING org_id, user_id, role, joined_at`;
+        if (member) joined.push(member);
+        await tx`UPDATE org_invites SET status = 'accepted', accepted_at = now(), accepted_by = ${userId} WHERE id = ${inv.id}`;
+        await tx`DELETE FROM org_member_removals WHERE org_id = ${inv.orgId} AND user_id = ${userId}`;
+      }
       const [mine] = await tx<(Org & { role: OrgRole })[]>`
         SELECT o.id, o.name, o.slug, o.created_at, m.role FROM org_members m JOIN orgs o ON o.id = m.org_id
         WHERE m.user_id = ${userId} ORDER BY m.joined_at LIMIT 1`;
       if (mine) {
         const { role, ...org } = mine;
-        return { org, role, created: false };
+        return { org, role, created: false, joined };
       }
+      if (!opts.allowFallback) return null;
       const [oldest] = await tx<Org[]>`SELECT id, name, slug, created_at FROM orgs ORDER BY created_at LIMIT 1`;
       if (oldest) {
-        await tx`INSERT INTO org_members (org_id, user_id, role) VALUES (${oldest.id}, ${userId}, 'member')`;
-        return { org: oldest, role: 'member' as OrgRole, created: false };
+        const [removed] = await tx`SELECT 1 FROM org_member_removals WHERE org_id = ${oldest.id} AND user_id = ${userId}`;
+        if (removed) return null;
+        const [member] = await tx<OrgMember[]>`
+          INSERT INTO org_members (org_id, user_id, role) VALUES (${oldest.id}, ${userId}, 'member')
+          RETURNING org_id, user_id, role, joined_at`;
+        return { org: oldest, role: 'member' as OrgRole, created: false, joined: [member!] };
       }
       const [org] = await tx<Org[]>`
         INSERT INTO orgs (name, slug) VALUES (${this.#orgName}, ${slugify(this.#orgName)})
         RETURNING id, name, slug, created_at`;
-      await tx`INSERT INTO org_members (org_id, user_id, role) VALUES (${org!.id}, ${userId}, 'owner')`;
-      return { org: org!, role: 'owner' as OrgRole, created: true };
+      const [member] = await tx<OrgMember[]>`
+        INSERT INTO org_members (org_id, user_id, role) VALUES (${org!.id}, ${userId}, 'owner')
+        RETURNING org_id, user_id, role, joined_at`;
+      return { org: org!, role: 'owner' as OrgRole, created: true, joined: [member!] };
+    });
+  }
+
+  /**
+   * PLQ-477: remove a person from an org and remember it (the allowlist fallback does not add them
+   * back). Returns the number of orgs they still belong to, or null when they were not a member.
+   */
+  async removeMember(orgId: Id, userId: Id, removedBy: Id): Promise<{ remainingOrgs: number } | null> {
+    return this.#db.begin(async (tx) => {
+      const rows = await tx`DELETE FROM org_members WHERE org_id = ${orgId} AND user_id = ${userId} RETURNING user_id`;
+      if (rows.length === 0) return null;
+      await tx`
+        INSERT INTO org_member_removals (org_id, user_id, removed_by) VALUES (${orgId}, ${userId}, ${removedBy})
+        ON CONFLICT (org_id, user_id) DO UPDATE SET removed_by = EXCLUDED.removed_by, removed_at = now()`;
+      const [{ count } = { count: 0 }] = await tx<{ count: number }[]>`SELECT count(*)::int AS count FROM org_members WHERE user_id = ${userId}`;
+      return { remainingOrgs: count };
     });
   }
 

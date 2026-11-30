@@ -66,6 +66,10 @@ export interface HiveEventMap {
   'presence.changed': { userId: Id; status: PresenceStatus };
   'org.member.added': { member: OrgMember };
   'org.member.updated': { member: OrgMember };
+  /** PLQ-477: an admin removed a person from the org (audience: the org and that person) */
+  'org.member.removed': { orgId: Id; userId: Id };
+  /** PLQ-477: invites changed (created, resent, revoked, accepted); audience: the org */
+  'org.invites.changed': { orgId: Id };
   'project.created': { project: Project };
   'project.updated': { project: Project };
   /** PLQ-451: a project's repositories changed (audience: the org); `repos` is the full new list */

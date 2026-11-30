@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import {
   createApiTokenBodySchema,
+  createOrgInviteBodySchema,
   createProjectBodySchema,
   createProjectRepoBodySchema,
   updateMemberRoleBodySchema,
@@ -12,6 +13,8 @@ import {
   updateSettingsBodySchema,
   serverContractInfo,
   type ApiTokenInfo,
+  type OrgInviteResponse,
+  type OrgInvitesResponse,
   type OrgMemberResponse,
   type OrgMembersResponse,
   type OrgWithRole,
@@ -27,6 +30,7 @@ import type { EventBus } from './bus.ts';
 import type { Db } from './db.ts';
 import { badRequest, conflict, forbidden, notFound } from './errors.ts';
 import { slugify, type Identity } from './identity.ts';
+import type { OrgInvites } from './invites.ts';
 import { writeAudit } from './audit.ts';
 import { ProjectRepos, type RepoChange } from './project-repos.ts';
 import type { WsHub } from './ws.ts';
@@ -38,17 +42,21 @@ export interface CoreRoutesDeps {
   db: Db;
   auth: AuthApi;
   identity: Identity;
+  /** PLQ-477: org invites */
+  invites: OrgInvites;
   sessions: SessionStore;
   bus: EventBus;
   hub: WsHub;
   version: string;
+  /** HIVE_BASE_URL: the address invited people connect to */
+  serverUrl: string;
   /** PLQ-466: public support contact from HIVE_SUPPORT_URL / HIVE_SUPPORT_EMAIL (empty = none) */
   support?: SupportContact;
 }
 
-/** Core REST API: /api/health, /api/me, /api/orgs, /api/projects, /api/audit. */
+/** Core REST API: /api/health, /api/me, /api/orgs (members, invites), /api/projects, /api/audit. */
 export async function registerCoreRoutes(app: FastifyInstance, deps: CoreRoutesDeps): Promise<void> {
-  const { db, auth, identity, sessions, bus, hub } = deps;
+  const { db, auth, identity, invites, sessions, bus, hub, serverUrl } = deps;
   const projectRepos = new ProjectRepos(db);
   /** a repository change also changes the project (legacy settings mirror) */
   const announceRepos = async (change: RepoChange) => {
@@ -153,6 +161,74 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: CoreRoutesD
     await writeAudit(db, { orgId: org.id, actor: { kind: 'user', id: actor.id }, action: 'org.member.role', target: userId, data: { role }, ip: req.ip });
     await bus.emit('org.member.updated', { member: member as never }, { audience: { org: org.id } });
     return { member };
+  });
+
+  // PLQ-477: remove a person from the org. Admins remove members and admins; an owner only by an
+  // owner, never the last one. Nobody removes themselves here. Without another org their sessions end.
+  app.delete('/api/orgs/:orgId/members/:userId', { preHandler: auth.requireOrgRole('admin') }, async (req) => {
+    const org = auth.org(req);
+    const actor = auth.user(req);
+    const userId = uuid.parse((req.params as { userId: string }).userId);
+    if (userId === actor.id) throw badRequest('You cannot remove yourself from the organization');
+    const current = await identity.getOrgRole(userId, org.id);
+    if (!current) throw notFound('The user is not a member of the organization');
+    if (current === 'owner') {
+      if (org.role !== 'owner') throw forbidden('Only an owner can remove an owner');
+      const [{ count } = { count: 0 }] = await db<{ count: number }[]>`
+        SELECT count(*)::int AS count FROM org_members WHERE org_id = ${org.id} AND role = 'owner'`;
+      if (count <= 1) throw conflict('The organization must have at least one owner');
+    }
+    const removed = await identity.removeMember(org.id, userId, actor.id);
+    if (!removed) throw notFound('The user is not a member of the organization');
+    // open WebSocket connections of that person stop receiving this org's events right away
+    await hub.refreshUser(userId);
+    await writeAudit(db, { orgId: org.id, actor: { kind: 'user', id: actor.id }, action: 'org.member.removed', target: userId, data: { role: current }, ip: req.ip });
+    await bus.emit('org.member.removed', { orgId: org.id, userId }, { audience: [{ org: org.id }, { users: [userId] }] });
+    if (removed.remainingOrgs === 0) await sessions.revokeAllForUser(userId);
+    return { ok: true };
+  });
+
+  // ---- invites (PLQ-477) -----------------------------------------------------------------------
+
+  const inviteId = (req: { params: unknown }) => uuid.parse((req.params as { id: string }).id);
+  const invitesChanged = (orgId: string) => bus.emit('org.invites.changed', { orgId }, { audience: { org: orgId } });
+
+  app.get('/api/orgs/:orgId/invites', { preHandler: auth.requireOrgRole('admin') }, async (req): Promise<OrgInvitesResponse> => ({
+    invites: await invites.listPending(auth.org(req).id),
+    serverUrl,
+  }));
+
+  app.post('/api/orgs/:orgId/invites', { preHandler: auth.requireOrgRole('admin') }, async (req, reply): Promise<OrgInviteResponse> => {
+    const org = auth.org(req);
+    const actor = auth.user(req);
+    const { email, role } = createOrgInviteBodySchema.parse(req.body);
+    const result = await invites.create(org.id, email, role, actor.id);
+    if ('error' in result) {
+      throw conflict(result.error === 'member' ? 'This person is already a member of the organization' : 'This person already has a pending invite. You can resend it.');
+    }
+    await writeAudit(db, { orgId: org.id, actor: { kind: 'user', id: actor.id }, action: 'org.invite.created', target: result.invite.id, data: { email, role }, ip: req.ip });
+    await invitesChanged(org.id);
+    reply.status(201);
+    return { invite: result.invite, serverUrl };
+  });
+
+  app.post('/api/orgs/:orgId/invites/:id/resend', { preHandler: auth.requireOrgRole('admin') }, async (req): Promise<OrgInviteResponse> => {
+    const org = auth.org(req);
+    const invite = await invites.resend(org.id, inviteId(req));
+    if (!invite) throw notFound('No such pending invite');
+    await writeAudit(db, { orgId: org.id, actor: { kind: 'user', id: auth.user(req).id }, action: 'org.invite.resent', target: invite.id, data: { email: invite.email }, ip: req.ip });
+    await invitesChanged(org.id);
+    return { invite, serverUrl };
+  });
+
+  app.delete('/api/orgs/:orgId/invites/:id', { preHandler: auth.requireOrgRole('admin') }, async (req) => {
+    const org = auth.org(req);
+    const actor = auth.user(req);
+    const invite = await invites.revoke(org.id, inviteId(req), actor.id);
+    if (!invite) throw notFound('No such pending invite');
+    await writeAudit(db, { orgId: org.id, actor: { kind: 'user', id: actor.id }, action: 'org.invite.revoked', target: invite.id, data: { email: invite.email }, ip: req.ip });
+    await invitesChanged(org.id);
+    return { ok: true };
   });
 
   // ---- projects --------------------------------------------------------------------------------

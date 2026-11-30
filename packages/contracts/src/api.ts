@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { PROJECT_REPO_ROLES, PROJECT_REPO_SOURCE_KINDS, type Me, type OrgMember, type Project, type ProjectRepo, type ProjectRepoSourceKind, type User } from './domain.ts';
+import { PROJECT_REPO_ROLES, PROJECT_REPO_SOURCE_KINDS, type Id, type IsoDate, type Me, type OrgMember, type Project, type ProjectRepo, type ProjectRepoSourceKind, type User } from './domain.ts';
 import { statusExpiresAtSchema } from './statuses.ts';
 
 export const sessionClientSchema = z.enum(['web', 'desktop', 'mobile', 'api']);
@@ -187,6 +187,47 @@ export type UpdateProfileBody = z.input<typeof updateProfileBodySchema>;
 export const updateSettingsBodySchema = z.record(z.string(), z.unknown());
 
 export const updateMemberRoleBodySchema = z.object({ role: z.enum(['member', 'admin', 'owner']) });
+
+/** PLQ-477: roles an invite can grant (ownership is handed over by changing a member's role) */
+export const INVITE_ROLES = ['member', 'admin'] as const;
+export type InviteRole = (typeof INVITE_ROLES)[number];
+
+/** POST /api/orgs/:orgId/invites */
+export const createOrgInviteBodySchema = z.object({
+  email: z.string().trim().toLowerCase().max(254).email('Enter a valid e-mail address'),
+  role: z.enum(INVITE_ROLES).default('member'),
+});
+export type CreateOrgInviteBody = z.input<typeof createOrgInviteBodySchema>;
+
+/** a pending invite (`expired` once `expiresAt` has passed; resending renews it) */
+export interface OrgInvite {
+  id: Id;
+  orgId: Id;
+  email: string;
+  role: InviteRole;
+  invitedBy: { id: Id; name: string } | null;
+  createdAt: IsoDate;
+  sentAt: IsoDate;
+  expiresAt: IsoDate;
+  expired: boolean;
+}
+
+/** GET /api/orgs/:orgId/invites; `serverUrl` is the address invited people connect to */
+export interface OrgInvitesResponse {
+  invites: OrgInvite[];
+  serverUrl: string;
+}
+
+/** POST /api/orgs/:orgId/invites and …/:id/resend */
+export interface OrgInviteResponse {
+  invite: OrgInvite;
+  serverUrl: string;
+}
+
+/** deep link that opens the desktop app on the server's address (`hive5://join?server=…`) */
+export function inviteJoinLink(serverUrl: string): string {
+  return `hive5://join?server=${encodeURIComponent(serverUrl)}`;
+}
 
 export const createApiTokenBodySchema = z.object({ name: z.string().trim().min(1).max(80) });
 export interface ApiTokenInfo {

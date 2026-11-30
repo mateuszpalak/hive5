@@ -86,6 +86,8 @@ export const SERVER_CAPABILITIES = [
   'permission-rules-repo',
   /** PLQ-459 (D36): a channel's default board (`/api/tasks/channels/:id/board`, `boardId` on "Create a task from the conversation") */
   'channel-boards',
+  /** PLQ-477: org invites and member removal (`/api/orgs/:orgId/invites`, `DELETE /api/orgs/:orgId/members/:userId`) */
+  'org-invites',
 ] as const;
 
 export const serverCapabilitySchema = z.enum(SERVER_CAPABILITIES);

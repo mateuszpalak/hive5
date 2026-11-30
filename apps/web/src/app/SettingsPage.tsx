@@ -18,6 +18,8 @@ import {
   Sun,
   Trash2,
   User as UserIcon,
+  UserMinus,
+  UserPlus,
   type LucideIcon,
 } from 'lucide-react';
 import type { ApiTokenInfo, OrgMembersResponse, OrgRole, Project, ProjectsResponse, ThemePreference } from '@hive/contracts';
@@ -27,6 +29,7 @@ import { coreKeys } from '@/lib/query';
 import { useSplashSound } from '@/lib/splash-sound';
 import { useTheme } from '@/lib/theme';
 import { parseUpdateChannel, UPDATE_CHANNEL_LABEL, UPDATE_CHANNELS, useUpdateChannel } from '@/lib/update-channel';
+import { useServerCapability } from '@/lib/server-contract';
 import { platform } from '@/platform';
 import type { SettingsCardSlot } from '@/module-api';
 import { Avatar, Badge, Button, Card, CardHeader, ConfirmDialog, Dialog, Input, PageHeader, Select, StatusMark, Switch, Tabs, cn, personStatus, toast, type TabItem } from '@/ui';
@@ -38,6 +41,7 @@ import { useSectionSidebarOpen } from './shell-layout';
 import { SidebarHeading, SidebarLink } from './sidebar-parts';
 import { CreateProjectDialog } from './CreateProjectDialog';
 import { EditProjectDialog } from './EditProjectDialog';
+import { InviteDialog, PendingInvites } from './OrgInvites';
 import { FirstRunPage } from './FirstRunPage';
 import { ExperimentalPanel } from './ExperimentalPanel';
 import { OwnProfileCard } from './profile/OwnProfileCard';
@@ -151,10 +155,20 @@ function ProfilePanel() {
   );
 }
 
-function MemberRow({ m, canEdit, isOwner }: { m: OrgMembersResponse['members'][number]; canEdit: boolean; isOwner: boolean }) {
+function MemberRow({ m, canEdit, isOwner, canRemove }: { m: OrgMembersResponse['members'][number]; canEdit: boolean; isOwner: boolean; canRemove: boolean }) {
   const presence = usePresence(m.userId);
   const { org } = useSession();
   const qc = useQueryClient();
+  const [removing, setRemoving] = useState(false);
+  // PLQ-477: remove a person from the org (their sessions end when it was their only org)
+  const remove = useMutation({
+    mutationFn: () => api.delete(`/api/orgs/${org.id}/members/${m.userId}`),
+    onSuccess: () => {
+      setRemoving(false);
+      void qc.invalidateQueries({ queryKey: coreKeys.members(org.id) });
+    },
+    onError: (err) => toast.error('Nie udało się usunąć osoby z organizacji', { description: (err as Error).message }),
+  });
   const change = useMutation({
     mutationFn: (role: OrgRole) => api.patch(`/api/orgs/${org.id}/members/${m.userId}`, { role }),
     onSuccess: () => void qc.invalidateQueries({ queryKey: coreKeys.members(org.id) }),
@@ -181,21 +195,58 @@ function MemberRow({ m, canEdit, isOwner }: { m: OrgMembersResponse['members'][n
       ) : (
         <Badge tone={m.role === 'owner' ? 'accent' : 'neutral'}>{ROLE_LABEL[m.role]}</Badge>
       )}
+      {canRemove && (
+        <Button variant="ghost" size="icon-sm" aria-label={`Usuń ${m.user.name} z organizacji`} title="Usuń z organizacji" onClick={() => setRemoving(true)}>
+          <UserMinus className="size-4" />
+        </Button>
+      )}
+      <ConfirmDialog
+        open={removing}
+        onClose={() => setRemoving(false)}
+        onConfirm={() => remove.mutate()}
+        loading={remove.isPending}
+        danger
+        title={`Usunąć ${m.user.name} z organizacji?`}
+        description="Ta osoba straci dostęp do rozmów, agentów i projektów zespołu. Wróci tylko po nowym zaproszeniu."
+        confirmLabel="Usuń"
+      />
     </li>
   );
 }
 
 function OrgPanel() {
-  const { org, hasRole } = useSession();
+  const { org, user, hasRole } = useSession();
+  const isAdmin = hasRole('admin');
+  const isOwner = hasRole('owner');
+  // an older server has no invites: keep the button hidden only when it says so
+  const invitesSupported = useServerCapability('org-invites') !== false;
+  const [inviting, setInviting] = useState(false);
   const members = useQuery({ queryKey: coreKeys.members(org.id), queryFn: () => api.get<OrgMembersResponse>(`/api/orgs/${org.id}/members`) });
   return (
     <Card>
-      <CardHeader title={org.name} description="Członkowie organizacji. Nowe osoby dołączają po pierwszym zalogowaniu (lista dozwolonych na serwerze)." />
+      <CardHeader
+        title={org.name}
+        description={
+          isAdmin && invitesSupported
+            ? 'Członkowie organizacji. Zaproś nowe osoby przyciskiem „Zaproś”. Administrator serwera może też wpuścić adresy z listy dozwolonych (HIVE_ALLOWED_EMAILS / HIVE_ALLOWED_DOMAINS).'
+            : 'Członkowie organizacji. Nowe osoby dołączają z zaproszenia albo z listy dozwolonych na serwerze.'
+        }
+        actions={
+          isAdmin &&
+          invitesSupported && (
+            <Button size="sm" variant="primary" icon={<UserPlus className="size-4" />} onClick={() => setInviting(true)}>
+              Zaproś
+            </Button>
+          )
+        }
+      />
       <ul className="divide-y divide-border">
         {members.data?.members.map((m) => (
-          <MemberRow key={m.userId} m={m} canEdit={hasRole('admin')} isOwner={hasRole('owner')} />
+          <MemberRow key={m.userId} m={m} canEdit={isAdmin} isOwner={isOwner} canRemove={isAdmin && invitesSupported && m.userId !== user.id && (isOwner || m.role !== 'owner')} />
         ))}
       </ul>
+      {isAdmin && invitesSupported && <PendingInvites orgId={org.id} orgName={org.name} />}
+      {isAdmin && invitesSupported && <InviteDialog open={inviting} onClose={() => setInviting(false)} orgId={org.id} orgName={org.name} />}
     </Card>
   );
 }
