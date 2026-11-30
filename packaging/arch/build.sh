@@ -7,7 +7,7 @@
 #
 #   packaging/arch/build.sh [path/to/Hive5_<version>_amd64.deb] [--no-test]
 #
-# Steps: stage PKGBUILD + launcher + .install + .deb in a temp dir, set pkgver / _debver from the
+# Steps: stage PKGBUILD + launcher + .install + NOTICE + .deb in a temp dir, set pkgver / _debver from the
 # .deb name, install the runtime depends (so namcap can check them), refresh the checksums
 # (updpkgsums), run makepkg as the non-root user `builder`, run namcap on the PKGBUILD and the
 # package, then copy hive5-<ver>-<rel>-x86_64.pkg.tar.zst and its .sha256 to the output dir and run
@@ -54,7 +54,7 @@ echo "[arch] $debname -> pkgver $pkgver"
 
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
-cp "$here/PKGBUILD" "$here/hive-desktop.sh" "$here/hive5.install" "$stage/"
+cp "$here/PKGBUILD" "$here/hive-desktop.sh" "$here/hive5.install" "$repo/NOTICE" "$stage/"
 cp "$deb" "$stage/$debname"
 sed -i -e "s/^pkgver=.*/pkgver=$pkgver/" -e "s/^_debver=.*/_debver=$debver/" "$stage/PKGBUILD"
 chmod -R a+rwX "$stage"

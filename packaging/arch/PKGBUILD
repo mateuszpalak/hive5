@@ -13,6 +13,7 @@
 #   /usr/lib/hive5/hive-desktop  the Tauri app
 #   /usr/lib/hive5/hive5-core    the sidecar; the app looks for it next to its own executable
 #   /usr/bin/hive5-core          symlink, for headless use (`hive5-core pair --server ...`)
+#   /usr/share/licenses/hive5/NOTICE
 
 pkgname=hive5
 pkgver=0.1.0
@@ -42,14 +43,18 @@ depends=(
 )
 optdepends=(
   'org.freedesktop.secrets: keep the session token in the keychain (gnome-keyring, kwallet, keepassxc)'
+  'gst-plugins-good: audio and video playback in the webview (autoaudiosink)'
   'waybar: a StatusNotifier tray host for the tray icon on Hyprland / Omarchy'
 )
 install=hive5.install
 options=('!strip' '!debug')
+# NOTICE: the repository's NOTICE file (Apache-2.0 section 4d), staged by build.sh
 source=("Hive5_${_debver}_amd64.deb"
-        'hive-desktop.sh')
+        'hive-desktop.sh'
+        'NOTICE')
 noextract=("Hive5_${_debver}_amd64.deb")
 sha256sums=('SKIP'
+            'SKIP'
             'SKIP')
 
 prepare() {
@@ -73,6 +78,9 @@ package() {
   sed -i 's|^Exec=hive-desktop$|Exec=hive-desktop %u|' "$pkgdir/usr/share/applications/Hive5.desktop"
   grep -qx 'Exec=hive-desktop %u' "$pkgdir/usr/share/applications/Hive5.desktop"
   grep -qx 'MimeType=x-scheme-handler/hive5' "$pkgdir/usr/share/applications/Hive5.desktop"
+
+  # Apache-2.0 itself is in /usr/share/licenses/spdx (package `licenses`); NOTICE must ship
+  install -Dm644 "$srcdir/NOTICE" "$pkgdir/usr/share/licenses/$pkgname/NOTICE"
 
   local icon
   for icon in usr/share/icons/hicolor/*/apps/hive-desktop.png; do

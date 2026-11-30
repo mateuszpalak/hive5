@@ -27,10 +27,16 @@ pkgname=$(basename "$pkg")
   step "file list"
   pacman -Ql hive5
   for f in /usr/bin/hive-desktop /usr/bin/hive5-core /usr/lib/hive5/hive-desktop /usr/lib/hive5/hive5-core \
-           /usr/share/applications/Hive5.desktop /usr/share/icons/hicolor/128x128/apps/hive-desktop.png; do
+           /usr/share/applications/Hive5.desktop /usr/share/icons/hicolor/128x128/apps/hive-desktop.png \
+           /usr/share/licenses/hive5/NOTICE; do
     test -e "$f" || { echo "missing $f"; exit 1; }
   done
   test "$(readlink /usr/bin/hive5-core)" = /usr/lib/hive5/hive5-core
+  test -x /usr/lib/hive5/hive5-core && test -x /usr/lib/hive5/hive-desktop && test -x /usr/bin/hive-desktop
+  grep -qx "Exec=hive-desktop %u" /usr/share/applications/Hive5.desktop
+  grep -qx "MimeType=x-scheme-handler/hive5" /usr/share/applications/Hive5.desktop
+  # nothing outside /usr
+  if pacman -Qlq hive5 | grep -v "^/usr/"; then echo "files outside /usr"; exit 1; fi
   pacman -Qkk hive5
 
   step "ldd"
