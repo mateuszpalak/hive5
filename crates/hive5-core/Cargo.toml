@@ -8,7 +8,7 @@ version = "0.2.0"
 edition = "2021"
 rust-version = "1.89"
 description = "Hive5 Core: runtime daemon for Claude Code agent sessions and terminals (JSON-RPC over a unix socket)"
-license = "UNLICENSED"
+license = "Apache-2.0"
 publish = false
 
 [[bin]]

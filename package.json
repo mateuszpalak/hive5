@@ -2,6 +2,7 @@
   "name": "hive",
   "private": true,
   "version": "0.1.0",
+  "license": "Apache-2.0",
   "type": "module",
   "description": "Hive5: a multi-user app for a team of people and AI agents",
   "packageManager": "npm@11.20.0",

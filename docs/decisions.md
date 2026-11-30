@@ -53,6 +53,7 @@ follows in code and product), **links**.
 | [D36](#d36) | 2026-11-29 | Project model: project = product, boards = streams of work, 0..N repositories |
 | [D37](#d37) | 2026-11-29 | Hive5 Core is `hive5-core` everywhere, no backward compatibility |
 | [D38](#d38) | 2026-11-29 | herdr sessions are interactive in Hive5: live view and the owner's typing |
+| [D39](#d39) | 2026-11-29 | Hive5 is licensed under Apache-2.0 |
 
 ---
 
@@ -812,3 +813,20 @@ follows in code and product), **links**.
     remembered on the device) opts into resizing like the desktop.
   - The view still opens as "View only".
 - **Links:** PLQ-470.
+
+<a id="d39"></a>
+## D39 (2026-11-29) Hive5 is licensed under Apache-2.0
+
+- **Context:** PLQ-476, preparing the repository to go public. The repo had no `LICENSE`; the
+  crates said `UNLICENSED`. Options were MIT, Apache-2.0 or AGPL-3.0 for the server.
+- **Decision:** the whole repository (server, web, desktop, Hive5 Core, packages) is
+  **Apache-2.0**. `LICENSE` holds the full licence text, `NOTICE` the copyright line and the
+  attributions; every `package.json` and `Cargo.toml` says `Apache-2.0`. Contributions are accepted
+  under the same licence (section 5 of the licence, no separate CLA). Marketplace content and code
+  plugins keep the licence stated in their own `manifest.json`.
+- **Consequences:** copied Apache-2.0 code from an Apache-2.0 project or herdr keeps its header and is listed
+  in `NOTICE` (D6). `deny.toml` also checks our own crates. New dependencies must be compatible with
+  Apache-2.0 distribution: permissive licences and MPL-2.0 as allowed by `deny.toml`; anything else
+  is reviewed first. Community files: `CONTRIBUTING.md`, `SECURITY.md` (private vulnerability
+  reporting on GitHub), `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1), issue and PR templates.
+- **Links:** PLQ-476.
