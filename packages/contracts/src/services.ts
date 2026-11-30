@@ -48,7 +48,7 @@ import type { ChatDecisionsService } from './decisions.ts';
 import type { AgentsUsageService } from './agents-v3.ts';
 import type { RunProvenance } from './domain.ts';
 import type { CiChecksQuery, CiChecksResult, GateRulesCard } from './gates.ts';
-import type { AssignAgentInput, ChannelSummary, CreateFromConversationInput, MoveTaskInput, TaskActivity, TaskColumn, TaskComment, TaskFilter, WorkflowSummary } from './modules.ts';
+import type { AssignAgentInput, ChannelSummary, CreateFromConversationInput, MoveTaskInput, TaskActivity, TaskBoard, TaskColumn, TaskComment, TaskFilter, WorkflowSummary } from './modules.ts';
 
 /**
  * Cross-module service interfaces. A module provides its implementation during register():
@@ -294,7 +294,10 @@ export interface TasksService {
   listTasks(filter: TaskFilter): Promise<Task[]>;
   deleteTask(taskId: Id, actor: Actor): Promise<void>;
   moveTask(taskId: Id, input: MoveTaskInput, actor: Actor): Promise<Task>;
-  listColumns(projectId: Id): Promise<TaskColumn[]>;
+  /** columns of a board; without `boardId` the project's default board (D36) */
+  listColumns(projectId: Id, boardId?: Id): Promise<TaskColumn[]>;
+  /** D36: the project's boards in order (creates the default board on first access) */
+  listBoards(projectId: Id): Promise<TaskBoard[]>;
   addComment(taskId: Id, body: string, author: Actor, metadata?: JsonObject): Promise<TaskComment>;
   listComments(taskId: Id): Promise<TaskComment[]>;
   listActivity(taskId: Id): Promise<TaskActivity[]>;

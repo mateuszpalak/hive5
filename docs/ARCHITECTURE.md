@@ -386,6 +386,15 @@ without `index.ts` is ignored. A throwing `register` aborts server start (fail f
   `projects.settings` keys (`githubRepo`, `repoPath`, `repoUrl`, `defaultBranch`) until every
   reader uses `project_repos`; a client that still PATCHes those keys updates the primary
   repository. Event: `project.repos.updated` (org audience).
+- **Task boards (PLQ-452, D36):** a project has 1..N boards (`task_boards`, tasks module, migration
+  `405_tasks_boards.sql`): a stream of work, usually one team, with its own columns
+  (`task_columns.board_id`, unique `(board_id, key)`). Every task has a `board_id`; numbering stays
+  per project (`task_counters`), so a task keeps its key when it moves between boards. Exactly one
+  board per project `is_default`: it takes tasks created without a board (API, Linear,
+  automations, agents, chat). The optional `team` is a label only. Read boards with
+  `ctx.services.tasks.listBoards(projectId)` and columns with `listColumns(projectId, boardId?)`
+  (default board when absent). Events carry `boardId`; `task.boards.updated` (project audience)
+  follows every board change.
 
 ### Migrations
 

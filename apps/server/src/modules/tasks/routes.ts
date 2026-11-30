@@ -4,7 +4,7 @@ import type { ModuleContext } from '../../sdk.ts';
 import { notFound } from '../../sdk.ts';
 import type { LinearBridge } from './linear-bridge.ts';
 import type { TasksServiceImpl } from './service.ts';
-import type { AssigneeOption } from './types.ts';
+import type { AssigneeOption, TaskColumn } from './types.ts';
 
 const uuid = z.string().uuid();
 const priority = z.enum(['none', 'low', 'medium', 'high', 'urgent']);
@@ -24,6 +24,7 @@ const dueAt = z.string().datetime({ offset: true }).nullable();
 
 const createBody = z.object({
   projectId: uuid,
+  boardId: uuid.optional(),
   title: z.string().trim().min(1).max(500),
   description: z.string().max(100_000).default(''),
   status: status.optional(),
@@ -45,10 +46,27 @@ const updateBody = z
     labels,
     links: z.array(linkSchema).max(50),
     dueAt,
+    boardId: uuid,
   })
   .partial();
 
+const boardFields = {
+  name: z.string().trim().min(1).max(80),
+  slug: z
+    .string()
+    .trim()
+    .regex(/^[a-z0-9][a-z0-9-]{0,62}$/),
+  description: z.string().max(2000),
+  team: z.string().trim().max(80).nullable(),
+};
+const boardCreateBody = z.object({ ...boardFields, copyColumnsFrom: uuid.nullable() }).partial({ slug: true, description: true, team: true, copyColumnsFrom: true });
+const boardUpdateBody = z.object({ ...boardFields, isDefault: z.literal(true) }).partial();
+/** `board`: a board id, or 'all' (every board of the project); absent = the default board */
+const boardQuery = z.object({ board: z.union([uuid, z.literal('all')]).optional() });
+const columnsQuery = z.object({ boardId: uuid.optional() });
+
 const listQuery = z.object({
+  boardId: uuid.optional(),
   status: z.string().optional(),
   assignee: z.string().optional(),
   label: z.string().optional(),
@@ -68,6 +86,19 @@ const csv = (v: string | undefined) =>
 
 function defined<T extends Record<string, unknown>>(obj: T): { [K in keyof T]: Exclude<T[K], undefined> } {
   return Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined)) as never;
+}
+
+/** Columns of several boards merged by key: first board's order, then keys only later boards have. */
+export function unionColumns(lists: TaskColumn[][]): TaskColumn[] {
+  const seen = new Set<string>();
+  const out: TaskColumn[] = [];
+  for (const list of lists)
+    for (const c of list) {
+      if (seen.has(c.key)) continue;
+      seen.add(c.key);
+      out.push(c);
+    }
+  return out;
 }
 
 export function registerRoutes(ctx: ModuleContext, service: TasksServiceImpl, linear: LinearBridge): void {
@@ -96,10 +127,69 @@ export function registerRoutes(ctx: ModuleContext, service: TasksServiceImpl, li
 
   // ---- board ---------------------------------------------------------------------------------
 
+  async function boardFor(projectId: Id, boardId: string) {
+    const board = await service.getBoard(uuid.parse(boardId));
+    if (!board || board.projectId !== projectId) throw notFound('Nie znaleziono tablicy');
+    return board;
+  }
+
+  /**
+   * One board (default when `board` is absent, so older clients keep working) or every board
+   * (`board=all`: `columns` are the union of the boards' columns by key, in board order).
+   * `boardColumns` always carries the columns of every board (create dialog, moving between boards).
+   */
   app.get('/projects/:projectId/board', member, async (req) => {
     const project = await projectFor(req, (req.params as { projectId: string }).projectId);
-    const [columns, tasks] = await Promise.all([service.listColumns(project.id), service.listTasks({ projectId: project.id, limit: 5000 })]);
-    return { project: { id: project.id, name: project.name, slug: project.slug }, columns, tasks };
+    const q = boardQuery.parse(req.query);
+    const boards = await service.listBoards(project.id);
+    const all = q.board === 'all';
+    const board = all ? null : q.board ? boards.find((b) => b.id === q.board) : (boards.find((b) => b.isDefault) ?? boards[0]);
+    if (!all && !board) throw notFound('Nie znaleziono tablicy');
+    const lists = await Promise.all(boards.map((b) => service.listColumns(project.id, b.id)));
+    const boardColumns = Object.fromEntries(boards.map((b, i) => [b.id, lists[i]!]));
+    const columns = board ? boardColumns[board.id]! : unionColumns(lists);
+    const tasks = await service.listTasks({ projectId: project.id, ...(board ? { boardId: board.id } : {}), limit: 5000 });
+    const counts = await ctx.db<{ boardId: Id; n: number }[]>`SELECT board_id, count(*)::int AS n FROM tasks WHERE project_id = ${project.id} GROUP BY board_id`;
+    const boardCounts = Object.fromEntries(boards.map((b) => [b.id, counts.find((c) => c.boardId === b.id)?.n ?? 0]));
+    return { project: { id: project.id, name: project.name, slug: project.slug }, board: board ?? null, boards, columns, boardColumns, boardCounts, tasks };
+  });
+
+  // ---- boards (D36) --------------------------------------------------------------------------
+
+  app.get('/projects/:projectId/boards', member, async (req) => {
+    const project = await projectFor(req, (req.params as { projectId: string }).projectId);
+    return { boards: await service.listBoards(project.id) };
+  });
+
+  app.post('/projects/:projectId/boards', member, async (req, reply) => {
+    const project = await projectFor(req, (req.params as { projectId: string }).projectId);
+    const body = boardCreateBody.parse(req.body);
+    const board = await service.createBoard(project.id, defined(body), userActor(req));
+    return reply.status(201).send({ board, boards: await service.listBoards(project.id) });
+  });
+
+  app.put('/projects/:projectId/boards/order', member, async (req) => {
+    const project = await projectFor(req, (req.params as { projectId: string }).projectId);
+    const body = z.object({ boardIds: z.array(uuid).min(1).max(50) }).parse(req.body);
+    return { boards: await service.reorderBoards(project.id, body.boardIds, userActor(req)) };
+  });
+
+  app.patch('/projects/:projectId/boards/:boardId', member, async (req) => {
+    const params = req.params as { projectId: string; boardId: string };
+    const project = await projectFor(req, params.projectId);
+    const current = await boardFor(project.id, params.boardId);
+    const board = await service.updateBoard(current.id, defined(boardUpdateBody.parse(req.body)), userActor(req));
+    return { board, boards: await service.listBoards(project.id) };
+  });
+
+  // deleting moves the board's tasks (they keep their numbers), so it is an admin action
+  app.delete('/projects/:projectId/boards/:boardId', admin, async (req) => {
+    const params = req.params as { projectId: string; boardId: string };
+    const project = await projectFor(req, params.projectId);
+    const current = await boardFor(project.id, params.boardId);
+    const q = z.object({ moveTo: uuid.optional() }).parse(req.query);
+    const result = await service.deleteBoard(current.id, defined(q), userActor(req));
+    return { ...result, boards: await service.listBoards(project.id) };
   });
 
   app.get('/projects/:projectId/tasks', member, async (req) => {
@@ -108,14 +198,15 @@ export function registerRoutes(ctx: ModuleContext, service: TasksServiceImpl, li
     const me = auth.user(req).id;
     const assignee = csv(q.assignee)?.map((a) => (a === 'me' ? `user:${me}` : a));
     const tasks = await service.listTasks(
-      defined({ projectId: project.id, status: csv(q.status), assignee, labels: csv(q.label), source: csv(q.source), priority: csv(q.priority), q: q.q, limit: q.limit }),
+      defined({ projectId: project.id, boardId: q.boardId, status: csv(q.status), assignee, labels: csv(q.label), source: csv(q.source), priority: csv(q.priority), q: q.q, limit: q.limit }),
     );
     return { tasks };
   });
 
   app.get('/projects/:projectId/columns', member, async (req) => {
     const project = await projectFor(req, (req.params as { projectId: string }).projectId);
-    return { columns: await service.listColumns(project.id) };
+    const q = columnsQuery.parse(req.query);
+    return { columns: await service.listColumns(project.id, q.boardId) };
   });
 
   app.put('/projects/:projectId/columns', member, async (req) => {
@@ -138,9 +229,11 @@ export function registerRoutes(ctx: ModuleContext, service: TasksServiceImpl, li
           .min(1)
           .max(20),
         moveTo: z.string().trim().max(40).optional(),
+        boardId: uuid.optional(),
       })
       .parse(req.body);
-    const columns = await service.setColumns(project.id, body.columns, userActor(req), body.moveTo ? { moveTo: body.moveTo } : {});
+    const boardId = body.boardId ?? columnsQuery.parse(req.query).boardId;
+    const columns = await service.setColumns(project.id, body.columns, userActor(req), defined({ moveTo: body.moveTo, boardId }));
     return { columns };
   });
 
@@ -198,6 +291,7 @@ export function registerRoutes(ctx: ModuleContext, service: TasksServiceImpl, li
     const body = z
       .object({
         projectId: uuid,
+        boardId: uuid.optional(),
         messageId: uuid,
         includeThread: z.boolean().default(true),
         title: z.string().trim().max(500).optional(),
@@ -215,8 +309,13 @@ export function registerRoutes(ctx: ModuleContext, service: TasksServiceImpl, li
 
   app.get('/:taskId', member, async (req) => {
     const task = await taskFor(req, (req.params as { taskId: string }).taskId);
-    const [comments, activity, columns] = await Promise.all([service.listComments(task.id), service.listActivity(task.id), service.listColumns(task.projectId)]);
-    return { task, comments, activity, columns, key: await service.taskKey(task) };
+    const [comments, activity, columns, boards] = await Promise.all([
+      service.listComments(task.id),
+      service.listActivity(task.id),
+      service.listColumns(task.projectId, task.boardId),
+      service.listBoards(task.projectId),
+    ]);
+    return { task, comments, activity, columns, boards, key: await service.taskKey(task) };
   });
 
   app.patch('/:taskId', member, async (req) => {

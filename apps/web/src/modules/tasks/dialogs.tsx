@@ -7,7 +7,8 @@ import { Button, Dialog, EmptyState, Field, Input, Select, Spinner, Switch, Text
 import { useAssignAgent, useAssignees, useCreateTask, useRunWorkflow, useSetColumns, useWorkflowOptions } from './api';
 import { dateFromInput } from './format';
 import { AssigneeSelect, LabelsInput, PrioritySelect, StatusSelect } from './pickers';
-import type { TaskColumn } from './types';
+import { statusFor } from './logic';
+import type { TaskBoard, TaskColumn } from './types';
 
 // ---- create task -----------------------------------------------------------------------------
 
@@ -19,19 +20,29 @@ export function CreateTaskDialog({
   initialStatus,
   labelSuggestions,
   onCreated,
+  boards = [],
+  boardColumns,
+  initialBoardId,
 }: {
   open: boolean;
   onClose: () => void;
   projectId: Id;
+  /** columns of `initialBoardId` (or of the only board) */
   columns: TaskColumn[];
   initialStatus?: string | undefined;
+  /** D36: the project's boards; the „Tablica” field shows when there is more than one */
+  boards?: TaskBoard[];
+  boardColumns?: Record<Id, TaskColumn[]> | undefined;
+  initialBoardId?: Id | null | undefined;
   labelSuggestions: string[];
   onCreated?: (task: Task) => void;
 }) {
   const create = useCreateTask();
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [status, setStatus] = useState(initialStatus ?? columns[0]?.key ?? 'backlog');
+  const [boardId, setBoardId] = useState<Id | null>(initialBoardId ?? null);
+  const boardCols = (boardId && boardColumns?.[boardId]) || columns;
+  const [status, setStatus] = useState(statusFor(boardCols, initialStatus));
   const [priority, setPriority] = useState<TaskPriority>('none');
   const [assignee, setAssignee] = useState<Actor | null>(null);
   const [labels, setLabels] = useState<string[]>([]);
@@ -41,8 +52,17 @@ export function CreateTaskDialog({
   const workflows = useWorkflowOptions(projectId, open);
 
   useEffect(() => {
-    if (open) setStatus(initialStatus ?? columns[0]?.key ?? 'backlog');
-  }, [open, initialStatus, columns]);
+    if (!open) return;
+    const board = initialBoardId ?? null;
+    setBoardId(board);
+    setStatus(statusFor((board && boardColumns?.[board]) || columns, initialStatus));
+  }, [open, initialStatus, columns, initialBoardId, boardColumns]);
+
+  const pickBoard = (id: Id) => {
+    setBoardId(id);
+    // keep the column when the other board has it too (the default columns share keys)
+    setStatus((s) => statusFor(boardColumns?.[id] ?? columns, s));
+  };
 
   const reset = () => {
     setTitle('');
@@ -60,6 +80,7 @@ export function CreateTaskDialog({
     create.mutate(
       {
         projectId,
+        ...(boardId ? { boardId } : {}),
         title: title.trim(),
         description,
         status,
@@ -106,7 +127,20 @@ export function CreateTaskDialog({
           {(p) => <Textarea {...p} value={description} onChange={(e) => setDescription(e.target.value)} rows={5} placeholder="Kontekst, kryteria akceptacji, linki…" />}
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Kolumna">{(p) => <StatusSelect {...p} value={status} onChange={setStatus} columns={columns} />}</Field>
+          {boards.length > 1 && (
+            <Field label="Tablica" className="sm:col-span-2">
+              {(p) => (
+                <Select {...p} value={boardId ?? boards.find((b) => b.isDefault)?.id ?? ''} onChange={(e) => pickBoard(e.target.value)}>
+                  {boards.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+          )}
+          <Field label="Kolumna">{(p) => <StatusSelect {...p} value={status} onChange={setStatus} columns={boardCols} />}</Field>
           <Field label="Priorytet">{(p) => <PrioritySelect {...p} value={priority} onChange={setPriority} />}</Field>
           <Field label="Przypisanie">{(p) => <AssigneeSelect {...p} value={assignee} onChange={setAssignee} />}</Field>
           <Field label="Termin">{(p) => <DueDateField {...p} className="h-control-md" value={due} onChange={setDue} />}</Field>
@@ -143,8 +177,25 @@ interface DraftColumn {
 
 const COLORS = ['#9ca3af', '#2563eb', '#f59e0b', '#8b5cf6', '#16a34a', '#dc2626', '#0d9488', '#db2777'];
 
-export function ColumnsDialog({ open, onClose, projectId, columns, counts }: { open: boolean; onClose: () => void; projectId: Id; columns: TaskColumn[]; counts: Record<string, number> }) {
-  const save = useSetColumns(projectId);
+export function ColumnsDialog({
+  open,
+  onClose,
+  projectId,
+  boardId = null,
+  boardName,
+  columns,
+  counts,
+}: {
+  open: boolean;
+  onClose: () => void;
+  projectId: Id;
+  /** D36: the board whose columns these are (null: the default board) */
+  boardId?: Id | null;
+  boardName?: string | undefined;
+  columns: TaskColumn[];
+  counts: Record<string, number>;
+}) {
+  const save = useSetColumns(projectId, boardId);
   const [draft, setDraft] = useState<DraftColumn[]>([]);
   const [moveTo, setMoveTo] = useState('');
 
@@ -184,7 +235,7 @@ export function ColumnsDialog({ open, onClose, projectId, columns, counts }: { o
     <Dialog
       open={open}
       onClose={onClose}
-      title="Kolumny tablicy"
+      title={boardName ? `Kolumny tablicy „${boardName}”` : 'Kolumny tablicy'}
       description="Zmień nazwy, kolejność i kolory kolumn. Kolumny „zakończone” oznaczają gotowe zadania."
       size="lg"
       footer={

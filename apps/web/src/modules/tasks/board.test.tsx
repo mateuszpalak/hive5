@@ -11,13 +11,14 @@ vi.mock('./api', () => ({
 afterEach(cleanup);
 
 const columns: TaskColumn[] = [
-  { id: '1', projectId: 'p', key: 'todo', name: 'Do zrobienia', color: '#2563eb', position: 0, isDone: false },
-  { id: '2', projectId: 'p', key: 'done', name: 'Gotowe', color: '#16a34a', position: 1, isDone: true },
+  { id: '1', projectId: 'p', boardId: 'b', key: 'todo', name: 'Do zrobienia', color: '#2563eb', position: 0, isDone: false },
+  { id: '2', projectId: 'p', boardId: 'b', key: 'done', name: 'Gotowe', color: '#16a34a', position: 1, isDone: true },
 ];
 
 const mk = (n: number, over: Partial<Task> = {}): Task => ({
   id: `t${n}`,
   orgId: 'o',
+  boardId: 'b',
   projectId: 'p',
   number: n,
   title: `Zadanie ${n}`,
