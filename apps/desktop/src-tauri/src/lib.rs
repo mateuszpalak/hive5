@@ -1,6 +1,6 @@
 //! Hive5 desktop shell. The UI is the `apps/web` build; this crate only adds native glue:
 //! deep links (`hive5://`), loopback login listener, OS keychain for the session token,
-//! notifications, tray with unread badge, single instance, auto-update through the server (`updates.rs`), and the Hive5 Core sidecar
+//! notifications, tray with unread badge, native strings in the app language (`i18n.rs`), single instance, auto-update through the server (`updates.rs`), and the Hive5 Core sidecar
 //! (local agent runtime + device runner, see `core.rs`). The webview reaches Rust only through the
 //! typed commands in `commands.rs` (PLQ-423).
 
@@ -14,6 +14,7 @@ mod core;
 mod error;
 #[cfg(desktop)]
 mod host_metrics;
+mod i18n;
 mod ipc;
 #[cfg(desktop)]
 mod secure;
@@ -42,7 +43,14 @@ pub fn show_main_window(app: &AppHandle) {
 #[allow(clippy::expect_used)] // without a built app there is no window and no runtime: aborting is the only option
 pub fn run() {
     startup::mark_process_start();
-    let mut builder = tauri::Builder::default().manage(startup::StartupState::default());
+    let mut builder = tauri::Builder::default().manage(startup::StartupState::default()).manage(i18n::ShellLocale::default());
+
+    // macOS: Tauri's default app menu, but with labels from the shell's string table (English until
+    // the web app reports its language, then rebuilt by `tray::apply_locale`)
+    #[cfg(target_os = "macos")]
+    {
+        builder = builder.menu(|app| tray::app_menu(app, i18n::AppLocale::default().strings()));
+    }
 
     #[cfg(desktop)]
     {

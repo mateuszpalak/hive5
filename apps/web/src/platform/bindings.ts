@@ -29,6 +29,12 @@ export const commands = {
 	/**  Unread counter → tray tooltip/title (the dock/taskbar badge is set from JS). */
 	setUnread: (count: number, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("set_unread", { count }, options)),
 	/**
+	 *  The app language the web app resolved (`UserSettings.locale`, 'system' already resolved):
+	 *  rebuilds the tray menu, the unread tooltip and the macOS app menu in it (`i18n.rs`, PLQ-485).
+	 *  Sent when the web app loads and whenever the language changes; English until then.
+	 */
+	setLocale: (locale: AppLocale, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("set_locale", { locale }, options)),
+	/**
 	 *  The web side has painted the startup splash (or, without a splash, the app): show the main
 	 *  window, which was kept hidden / invisible until its first frame was ready (`startup.rs`,
 	 *  PLQ-469). Idempotent: later calls only log.
@@ -96,6 +102,9 @@ export const commands = {
 };
 
 /* Types */
+/**  The app language the web app resolved (`'system'` is already resolved on the web side). */
+export type AppLocale = "en" | "pl";
+
 /**  An app update found by `app_update_check`. */
 export type AppUpdateInfo = {
 	version: string,

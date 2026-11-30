@@ -7,6 +7,7 @@
  */
 import type { UnlistenFn } from '@tauri-apps/api/event';
 import type { HostMetrics_Serialize, SecureKey } from './bindings';
+import { getLocale, subscribeLocale, type Locale } from '@/lib/i18n';
 import { desktopCommands, run } from './commands';
 import { PlatformCore } from './core';
 import { installMacWindowChrome, isMacUserAgent } from './macos';
@@ -73,6 +74,26 @@ function nativeStore(): Promise<StoreLike> {
 
 /** the typed desktop commands (bindings.ts, generated from src-tauri) */
 const native = desktopCommands;
+
+/**
+ * PLQ-485: hand the effective app language (D42: `UserSettings.locale`, 'system' resolved from the
+ * OS / browser) to the native shell now and on every change, so the tray menu, the unread tooltip
+ * and the macOS app menu follow it. Sends only real changes; a failed send is retried on the next
+ * change. Returns the unsubscribe function.
+ */
+export function followAppLocale(send: (locale: Locale) => Promise<unknown>): () => void {
+  let sent: Locale | null = null;
+  const push = () => {
+    const locale = getLocale();
+    if (locale === sent) return;
+    sent = locale;
+    send(locale).catch(() => {
+      if (sent === locale) sent = null;
+    });
+  };
+  push();
+  return subscribeLocale(push);
+}
 
 /** Normalise user input like "hive-server:10000" → "https://hive-server:10000". */
 export function normalizeServerUrl(input: string): string {
@@ -169,6 +190,7 @@ class Platform {
     this.#ready ??= (async () => {
       if (!this.isNative) return;
       if (this.kind === 'desktop' && isMacUserAgent()) installMacWindowChrome();
+      if (this.kind === 'desktop') followAppLocale(async (locale) => run((await native()).setLocale(locale)));
       const store = await nativeStore();
       this.#serverUrl = (await store.get<string>('serverUrl')) ?? null;
       this.#token = await this.#secureGet();
