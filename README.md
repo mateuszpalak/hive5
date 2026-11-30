@@ -169,7 +169,7 @@ vulnerabilities privately as described in [`SECURITY.md`](SECURITY.md), not in p
 Hive5 builds on ideas from [an Apache-2.0 project](https://github.com/an Apache-2.0 project) (Apache-2.0) and
 [herdr](https://github.com/herdrdev) (Apache-2.0); the herdr-core wire-format client in
 `crates/hive5-core` follows herdr-core's code. Details and licences:
-[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+[`NOTICE`](NOTICE).
 
 ## License
 

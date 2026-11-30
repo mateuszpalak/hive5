@@ -13,7 +13,7 @@ clients over **JSON-RPC 2.0 on a per-user unix socket**. The same binary is
 It borrows ideas from herdr-core (Apache-2.0): persistent terminals, an
 NDJSON JSON-RPC socket, an OpenRPC schema, seq-numbered events, status model. The only code that
 follows herdr-core is the client for its framed wire format in `herdr_live.rs` (attributed in
-`THIRD_PARTY_NOTICES.md`). hive5-core does not
+`NOTICE`). hive5-core does not
 depend on herdr; the **optional, opt-in herdr integration** (§17) shows Hive5 sessions in the
 user's herdr and herdr's agent sessions in Hive5. a noncommercial project is PolyForm Noncommercial: ideas only.
 
