@@ -41,7 +41,8 @@ curl -fsSL https://hive5.run/install.sh | sh
 nothing) checks `/etc/os-release` (`ID=arch` or `arch` in `ID_LIKE`) and x86_64, reads
 `/download/arch/LATEST`, validates the name (`hive5-<ver>-<rel>-x86_64.pkg.tar.zst`), downloads the
 package and its `.sha256` into a temporary directory, runs `sha256sum -c`, then `sudo pacman -U
---needed` (plain `pacman` as root). Any other distribution gets a clear message and exit code 1.
+--needed` (plain `pacman` as root; when pacman has no sync databases or cannot get a dependency it
+stops with a hint to run `sudo pacman -Syu` first). Any other distribution gets a clear message and exit code 1.
 `HIVE5_BASE_URL` points it at another server (tests).
 
 Bucket layout (`hive5-downloads`, served at `https://hive5.run/download/<key>` by `src/downloads.ts`):
@@ -61,10 +62,13 @@ moves.
 ### Releasing a new Arch package
 
 `packaging/arch/release.sh` builds the .deb with `--remap-path-prefix` for the cargo home, the
-rustup home, the repository and `$HOME` (no host paths or user name in the binaries; the script
-checks that with `strings`), runs `packaging/arch/build.sh` + `test.sh`, and writes the package to
-`~/plq/hive-dist/` (`HIVE5_DIST`). With `--upload` it then puts the package and its `.sha256` into
-R2 and moves `arch/LATEST` last.
+rustup home, the repository and `$HOME`, and with `VITE_HIVE_DEFAULT_SERVER_URL` unset (a public
+package asks for the server address on first run), runs `packaging/arch/build.sh` + `test.sh`, and
+writes the package to `~/plq/hive-dist/` (`HIVE5_DIST`). It then checks that `strings` on both
+binaries and the embedded web build (`apps/web/dist`, stored compressed in `hive-desktop`) show no
+`/home/`, user name, host name or `ts.net`. With `--upload` (or `--upload-only`, which runs the same
+binary check) it puts the package and its `.sha256` into R2 and moves `arch/LATEST` last; a package
+name already published with a different checksum is refused (bump `pkgrel`).
 
 One-time setup and every release (needs a logged-in Wrangler, `npx wrangler login`, or
 `CLOUDFLARE_API_TOKEN` with Workers and R2 edit rights; Docker; on a host where your user is not in

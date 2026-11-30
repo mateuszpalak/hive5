@@ -33,11 +33,11 @@ main() {
     # shellcheck disable=SC1091
     os_like=$(. /etc/os-release && printf '%s' "${ID_LIKE:-}")
   fi
+  # word match without unquoted expansion (no globbing of whatever os-release contains)
   is_arch=0
-  [ "$os_id" = arch ] && is_arch=1
-  for like in $os_like; do
-    [ "$like" = arch ] && is_arch=1
-  done
+  case " $os_id $os_like " in
+    *" arch "*) is_arch=1 ;;
+  esac
   if [ "$is_arch" != 1 ]; then
     say "Hive5: this installer supports Arch Linux and Arch-based systems (such as Omarchy) for now."
     say "Detected: ${os_id:-unknown}${os_like:+ (like $os_like)}."
@@ -59,6 +59,9 @@ main() {
   fi
   as_root() {
     if [ -n "$sudo" ]; then sudo "$@"; else "$@"; fi
+  }
+  pacman_failed() {
+    fail "pacman did not install $latest (see above). If a dependency could not be found or downloaded, update the system first ('sudo pacman -Syu') and run this installer again."
   }
 
   # --- download -----------------------------------------------------------------------------
@@ -97,12 +100,15 @@ main() {
   say "Hive5: checksum OK"
 
   # --- install ------------------------------------------------------------------------------
+  # pacman resolves the dependencies from the sync databases, which a fresh system may not have yet
+  [ -n "$(ls /var/lib/pacman/sync/*.db 2>/dev/null)" ] \
+    || fail "pacman has no package databases yet; run 'sudo pacman -Syu' first, then this installer again"
   say "Hive5: installing with ${sudo:+sudo }pacman -U (pacman resolves the dependencies) ..."
   # pacman asks for confirmation on the terminal even when this script comes from a pipe
   if [ -r /dev/tty ] && [ -w /dev/tty ] && (: </dev/tty) 2>/dev/null; then
-    as_root pacman -U --needed "$tmp/$latest" </dev/tty
+    as_root pacman -U --needed "$tmp/$latest" </dev/tty || pacman_failed
   else
-    as_root pacman -U --needed --noconfirm "$tmp/$latest"
+    as_root pacman -U --needed --noconfirm "$tmp/$latest" || pacman_failed
   fi
 
   say ""
