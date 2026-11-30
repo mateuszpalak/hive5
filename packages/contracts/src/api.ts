@@ -240,4 +240,10 @@ export interface ApiTokenInfo {
 
 /** Header used by clients to select the current org (defaults to the user's first org). */
 export const ORG_HEADER = 'x-hive-org';
+/**
+ * PLQ-490 (D42): the language the client shows right now (`'en'` | `'pl'`, `'system'` already
+ * resolved). Text the server writes for one viewer per request (Dashboard and Inbox cards) follows
+ * it; without it the server uses the person's saved language (`serverLocaleOf`).
+ */
+export const LOCALE_HEADER = 'x-hive-locale';
 export const SESSION_COOKIE = 'hive_session';

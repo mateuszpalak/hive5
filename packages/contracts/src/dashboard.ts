@@ -1,5 +1,6 @@
 import type { Id, IsoDate, OrgRole, ProviderLimits } from './domain.ts';
 import type { UsageTotals } from './agents-v3.ts';
+import type { ServerLocale } from './server-messages.ts';
 
 /**
  * PLAN §14: the dashboard ("what matters now"). Every module contributes what it knows (pending
@@ -92,6 +93,11 @@ export interface DashboardQuery {
   role: OrgRole;
   /** filter to one project (null = everything) */
   projectId: Id | null;
+  /**
+   * PLQ-490 (D42): the viewer's language. Card titles and details the server writes are rendered
+   * in it (absent = English).
+   */
+  locale?: ServerLocale;
 }
 
 export interface DashboardContribution {

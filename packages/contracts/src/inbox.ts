@@ -1,4 +1,5 @@
 import type { Id, IsoDate, OrgRole } from './domain.ts';
+import type { ServerLocale } from './server-messages.ts';
 
 /**
  * PLAN §15.1 p.9: Inbox: a dashboard tab with filters. Every item has a STABLE
@@ -83,6 +84,8 @@ export interface InboxQuery {
   /** only items older than this (pagination) */
   before?: IsoDate | null;
   limit: number;
+  /** PLQ-490 (D42): the viewer's language for the titles the server writes (absent = English) */
+  locale?: ServerLocale;
 }
 
 export interface InboxContributor {

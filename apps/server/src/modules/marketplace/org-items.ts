@@ -159,7 +159,7 @@ export async function buildOrgVersion(input: BuildInput): Promise<{ manifest: Ca
         throw badRequest(sm('automationJsonInvalidJson'));
       }
       const au = automationFileSchema.safeParse(parsed);
-      if (!au.success) throw badRequest(`automation.json: ${au.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`);
+      if (!au.success) throw badRequest(sm('marketplaceAutomationJsonInvalid', { issues: au.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ') }));
       const refs = automationRefs(au.data);
       d.agents = uniq([...d.agents, ...refs.agents]);
       d.apps = uniq([...d.apps, ...refs.apps]);
@@ -193,7 +193,7 @@ export async function buildOrgVersion(input: BuildInput): Promise<{ manifest: Ca
     ...kindSection,
   };
   const parsed = safeParseCatalogManifest(raw);
-  if (!parsed.success) throw badRequest(`Invalid manifest: ${parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`);
+  if (!parsed.success) throw badRequest(sm('marketplaceManifestInvalid', { issues: parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ') }));
   try {
     await validateContent(parsed.data, async (p) => files[p] ?? null);
   } catch (err) {

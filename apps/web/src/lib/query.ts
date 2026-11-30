@@ -1,5 +1,6 @@
 import { QueryClient } from '@tanstack/react-query';
 import { ApiError, ContractError } from './api';
+import { subscribeLocale } from './i18n';
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -12,6 +13,12 @@ export const queryClient = new QueryClient({
     mutations: { retry: false },
   },
 });
+
+/**
+ * PLQ-490 (D42): Dashboard and Inbox cards (`['dashboard', …]`, also the status bar) are written by
+ * the server in the language of the request; a language switch fetches them again.
+ */
+subscribeLocale(() => void queryClient.invalidateQueries({ queryKey: ['dashboard'] }));
 
 /** Shared query keys for core data. Modules use their own prefix: ['chat', …], ['tasks', …]. */
 export const coreKeys = {

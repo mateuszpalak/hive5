@@ -1,5 +1,5 @@
 import type { DashboardContributor, DashboardDecision, Id } from '@hive/contracts';
-import type { Queryable } from '../../sdk.ts';
+import { renderServerMessage, sm, type Queryable, type ServerMessage } from '../../sdk.ts';
 
 /**
  * Dashboard contribution of the chat module (PLAN §14): mentions of the person and direct
@@ -38,6 +38,8 @@ export function chatDashboard(db: Queryable): DashboardContributor {
       );
       // one entry per DM conversation (its latest message), every mention separately
       const seenDm = new Set<Id>();
+      // PLQ-490 (D42): in the viewer's language
+      const t = (m: ServerMessage) => renderServerMessage(q.locale ?? 'en', m);
       const decisions: DashboardDecision[] = [];
       for (const r of rows) {
         const dm = r.kind === 'dm' || r.kind === 'group_dm';
@@ -48,7 +50,13 @@ export function chatDashboard(db: Queryable): DashboardContributor {
         decisions.push({
           key: `${r.mention ? 'mention' : 'dm'}:${r.id}`,
           kind: r.mention ? 'mention' : 'dm',
-          title: r.mention ? `${r.authorName ?? 'Someone'} mentioned you${dm ? '' : ` in #${r.channelName}`}` : `Message from ${r.authorName ?? 'someone'}`,
+          title: t(
+            r.mention
+              ? dm
+                ? sm('card.mentionedYou', { name: r.authorName ?? t(sm('card.someone')) })
+                : sm('card.mentionedYouIn', { name: r.authorName ?? t(sm('card.someone')), channel: r.channelName })
+              : sm('card.messageFrom', { name: r.authorName ?? t(sm('card.someone')) }),
+          ),
           detail: r.body,
           link: `/chat/${r.channelId}?message=${r.threadId ?? r.id}`,
           createdAt: r.createdAt,

@@ -5,7 +5,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { AgentRunDetails, AuthTokenResponse, DashboardData, Handoff, Id, TeamLimitsResponse, TeamSettings } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../test/helpers.ts';
 import { fakeState, writeFakePlugins } from '../../../test/fake-provider.ts';
-import { autoAccepts, availableOf, limitsVisible } from './service.ts';
+import { renderServerMessage } from '../../sdk.ts';
+import { autoAccepts, availableOf, handoffRequestMessage, limitsVisible } from './service.ts';
 
 process.env['HIVE_TEAM_BACKGROUND'] = '0';
 
@@ -112,6 +113,13 @@ describe('handoffs', () => {
     // the executor sees it on the dashboard; the requester cannot decide
     const dash = (await api<DashboardData>('GET', '/api/dashboard', bartek.token)).body;
     expect(dash.decisions).toEqual(expect.arrayContaining([expect.objectContaining({ kind: 'handoff', ref: { handoffId: h.id }, from: 'Ala' })]));
+    // PLQ-490 (D42): the card in the viewer's language (the language the client shows)
+    const card = async (locale: string) => {
+      const res = await t.app.inject({ method: 'GET', url: '/api/dashboard', headers: { ...t.bearer(bartek.token), 'x-hive-locale': locale } });
+      return (res.json() as DashboardData).decisions.find((d) => d.kind === 'handoff' && d.ref['handoffId'] === h.id);
+    };
+    expect(await card('en')).toMatchObject({ title: 'Handoff request: Weekly report', detail: 'agent Pomocnik · ok. 5 tur' });
+    expect(await card('pl')).toMatchObject({ title: 'Prośba o przekazanie pracy: Weekly report', detail: 'agent Pomocnik · ok. 5 tur' });
     expect((await api('POST', `/api/team/handoffs/${h.id}/decide`, ala.token, { decision: 'accept' })).status).toBe(403);
     expect((await api('GET', `/api/team/handoffs/${h.id}`, celina.token)).status).toBe(404);
 
@@ -178,5 +186,17 @@ describe('dashboard', () => {
     expect(res.body.limits?.windows[0]).toMatchObject({ id: 'five_hour' });
     expect(res.body.teamLimits).toMatchObject({ visible: 2 });
     expect((await api('GET', '/api/dashboard?projectId=00000000-0000-4000-8000-000000000000', ala.token)).status).toBe(400);
+  });
+});
+
+describe('handoff request DM (PLQ-490)', () => {
+  it('is one message key, rendered in each reader language', () => {
+    const full = handoffRequestMessage({ title: 'Weekly report', agent: 'Pomocnik', scope: '5 turns', url: '/team?handoff=1' });
+    expect(full.key).toBe('notice.handoffRequestAgentScope');
+    expect(renderServerMessage('en', full)).toBe('**Handoff request** (Team limits): Weekly report, agent Pomocnik\nScope: 5 turns\n[Accept or reject](/team?handoff=1)');
+    expect(renderServerMessage('pl', full)).toBe('**Prośba o przekazanie pracy** (Limity zespołu): Weekly report, agent Pomocnik\nZakres: 5 turns\n[Przyjmij lub odrzuć](/team?handoff=1)');
+    expect(handoffRequestMessage({ title: 'X', agent: null, scope: null, url: '/u' }).key).toBe('notice.handoffRequest');
+    expect(handoffRequestMessage({ title: 'X', agent: 'A', scope: null, url: '/u' }).key).toBe('notice.handoffRequestAgent');
+    expect(handoffRequestMessage({ title: 'X', agent: null, scope: 's', url: '/u' }).key).toBe('notice.handoffRequestScope');
   });
 });

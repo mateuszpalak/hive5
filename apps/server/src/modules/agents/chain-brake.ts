@@ -15,8 +15,8 @@ import {
   type ProvidersService,
 } from '@hive/contracts';
 import { randomUUID } from 'node:crypto';
-import type { ModuleContext, Queryable, Localizable } from '../../sdk.ts';
-import { conflict, forbidden, notFound, sm, renderLocalizable } from '../../sdk.ts';
+import type { ModuleContext, Queryable, Localizable, ServerLocale } from '../../sdk.ts';
+import { conflict, forbidden, notFound, sm, renderLocalizable, renderServerMessage } from '../../sdk.ts';
 
 /**
  * F12: the autonomy brake of agent ↔ agent chains (packages/contracts/src/limit-guard.ts).
@@ -337,7 +337,7 @@ export function createChainBrakes(ctx: ModuleContext, deps: { providers: Provide
       return Promise.all(rows.map(view));
     },
 
-    async decisionsFor(orgId: Id, userId: Id): Promise<DashboardDecision[]> {
+    async decisionsFor(orgId: Id, userId: Id, locale: ServerLocale = 'en'): Promise<DashboardDecision[]> {
       const rows = await db<BrakeRow[]>`${SELECT()} WHERE b.org_id = ${orgId} AND b.status = 'pending' AND c.payer_id = ${userId} ORDER BY b.created_at DESC LIMIT 20`;
       const out: DashboardDecision[] = [];
       for (const r of rows) {
@@ -345,7 +345,7 @@ export function createChainBrakes(ctx: ModuleContext, deps: { providers: Provide
         out.push({
           key: `chain_brake:${b.id}`,
           kind: 'chain_brake',
-          title: `Agents have been talking to each other for ${b.runCount} steps. Continue?`,
+          title: renderServerMessage(locale, sm('card.chainBrake', { count: b.runCount })),
           detail: `${b.steps.map((s) => s.agentName).join(' → ')}${b.pendingAgentNames.length ? ` → ${b.pendingAgentNames.join(', ')}` : ''}`,
           link: `/chat/${b.channelId}`,
           createdAt: b.createdAt,

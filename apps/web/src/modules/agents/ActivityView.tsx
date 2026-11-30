@@ -19,9 +19,10 @@ import {
   Users,
   Wrench,
 } from 'lucide-react';
-import { activityVerbLabel, type AgentActivityRow, type AgentActivityVerb } from '@hive/contracts';
+import type { AgentActivityRow, AgentActivityVerb } from '@hive/contracts';
 import { cn, Spinner } from '@/ui';
 import { foldActivity, type ActivityItem } from './activity';
+import { activityObject, activityOutcome, activityVerbText } from './format';
 import { agentsMessages } from './messages';
 
 const { t } = agentsMessages;
@@ -51,6 +52,8 @@ export const ICONS: Record<AgentActivityVerb, typeof Wrench> = {
 function RowLine({ row, nested = false }: { row: AgentActivityRow; nested?: boolean }) {
   const Icon = row.object === 'task list' ? ListChecks : (ICONS[row.verb] ?? Wrench);
   const error = row.status === 'error';
+  const object = activityObject(row);
+  const outcome = activityOutcome(row);
   const diff = row.detail && typeof row.detail.added === 'number' && (row.verb === 'edited' || row.verb === 'created');
   return (
     <div
@@ -65,16 +68,16 @@ function RowLine({ row, nested = false }: { row: AgentActivityRow; nested?: bool
       </span>
       <span className={cn('min-w-0 flex-1', (row.verb === 'thought' || row.verb === 'replied') && 'line-clamp-2')}>
         <span className={cn('font-medium', error ? 'text-danger' : 'text-fg')}>
-          {activityVerbLabel(row)}
+          {activityVerbText(row)}
           {(row.verb === 'asked' || row.verb === 'allowed') && row.object ? ':' : ''}
         </span>
         {row.object && (
           <>
             {' '}
-            <span className={cn('break-all', row.verb === 'thought' || row.verb === 'replied' || row.verb === 'asked' || row.verb === 'guarded' ? '' : 'font-mono text-[13px]')}>{row.object}</span>
+            <span className={cn('break-all', row.verb === 'thought' || row.verb === 'replied' || row.verb === 'asked' || row.verb === 'guarded' ? '' : 'font-mono text-[13px]')}>{object}</span>
           </>
         )}
-        {row.outcome && (
+        {outcome && (
           <>
             {/* "Ran echo smoke · OK"; without an object: "Replied: text" */}
             {row.object ? <span className="text-subtle"> · </span> : <span className="text-subtle">: </span>}
@@ -84,7 +87,7 @@ function RowLine({ row, nested = false }: { row: AgentActivityRow; nested?: bool
                 {typeof row.detail!.removed === 'number' && <span className="text-danger"> −{row.detail!.removed}</span>}
               </span>
             ) : (
-              <span className={cn(error ? 'font-medium' : 'text-muted')}>{row.outcome}</span>
+              <span className={cn(error ? 'font-medium' : 'text-muted')}>{outcome}</span>
             )}
           </>
         )}
@@ -107,7 +110,7 @@ function Group({ item }: { item: Extract<ActivityItem, { kind: 'group' }> }) {
               {' · '}
               {item.rows
                 .slice(0, 3)
-                .map((r) => r.object)
+                .map((r) => activityObject(r))
                 .filter(Boolean)
                 .join(', ')}
               {item.rows.length > 3 ? ', …' : ''}

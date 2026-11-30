@@ -29,6 +29,12 @@ export function serverLocaleOf(settings: Pick<UserSettings, 'locale'> | null | u
   return settings?.locale === 'pl' ? 'pl' : 'en';
 }
 
+/** A language a client asked for (`LOCALE_HEADER`), or null when it is missing or not one the server writes. */
+export function parseServerLocale(value: unknown): ServerLocale | null {
+  const v = Array.isArray(value) ? value[0] : value;
+  return v === 'en' || v === 'pl' ? v : null;
+}
+
 export interface ServerPluralForms {
   one: string;
   other: string;
@@ -85,9 +91,29 @@ function pick(locale: ServerLocale, forms: ServerPluralForms | ServerPolishPlura
   return (forms as unknown as Partial<Record<string, string>>)[category] ?? forms.other;
 }
 
+/**
+ * PLQ-490: a param whose name ends in `Kind` (`itemKind`, `byKind`) and whose value is a marketplace
+ * catalog kind (`skill`, `app`, …) is shown with its label in the reader's language
+ * (`catalogKind.<kind>`), so a message about a catalog item reads naturally in Polish too. Any other
+ * value stays as it is. `label` renders a key in the reader's language.
+ */
+export function localizeKindParams(params: ServerMessageParams | undefined, label: (key: ServerMessageKey) => string): ServerMessageParams | undefined {
+  if (!params) return params;
+  let out: Record<string, ServerMessageParamValue> | null = null;
+  for (const [name, value] of Object.entries(params)) {
+    if (!name.endsWith('Kind') || typeof value !== 'string') continue;
+    const key = `catalogKind.${value}`;
+    if (!isServerMessageKey(key)) continue;
+    out ??= { ...params };
+    out[name] = label(key);
+  }
+  return out ?? params;
+}
+
 /** The text of a message in `locale` (Polish falls back to English, an unknown key to itself). */
 export function renderServerMessage(locale: ServerLocale, message: ServerMessage): string {
-  const { key, params } = message;
+  const { key } = message;
+  const params = localizeKindParams(message.params, (k) => renderServerMessage(locale, { key: k }));
   const pl = SERVER_MESSAGES_PL as unknown as Partial<Record<string, ServerMessageTemplate>>;
   const en = SERVER_MESSAGES_EN as unknown as Partial<Record<string, ServerMessageTemplate>>;
   const msg = (locale === 'pl' ? pl[key] : undefined) ?? en[key];

@@ -17,8 +17,8 @@ import {
   type TeamService,
   type TeamSettings,
 } from '@hive/contracts';
-import type { ModuleContext, Localizable } from '../../sdk.ts';
-import { badRequest, conflict, forbidden, notFound, sm, renderLocalizable } from '../../sdk.ts';
+import type { ModuleContext, Localizable, ServerMessage } from '../../sdk.ts';
+import { badRequest, conflict, forbidden, notFound, sm, renderLocalizable, renderServerMessage } from '../../sdk.ts';
 import * as repo from './repo.ts';
 
 /** link of a chat handoff: the conversation, on its DM tab when there is one (PLQ-407) */
@@ -69,6 +69,15 @@ export interface TeamServiceImpl extends TeamService {
   sweep(): Promise<void>;
 }
 
+/** PLQ-490: the handoff request DM to the executor (the agent and the scope only when known). */
+export function handoffRequestMessage(h: { title: string; agent: string | null; scope: string | null; url: string }): ServerMessage {
+  const { title, url } = h;
+  if (h.agent && h.scope) return sm('notice.handoffRequestAgentScope', { title, agent: h.agent, scope: h.scope, url });
+  if (h.agent) return sm('notice.handoffRequestAgent', { title, agent: h.agent, url });
+  if (h.scope) return sm('notice.handoffRequestScope', { title, scope: h.scope, url });
+  return sm('notice.handoffRequest', { title, url });
+}
+
 export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
   const { db } = ctx;
 
@@ -101,7 +110,8 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
   }
 
   /** a DM between the two people with the request (best effort: chat is optional) */
-  async function dm(orgId: Id, from: Id, to: Id, body: string): Promise<void> {
+  /** PLQ-490: an English body plus `metadata.i18n`, so both people read it in their own language */
+  async function dm(orgId: Id, from: Id, to: Id, message: ServerMessage): Promise<void> {
     const chat = ctx.services.optional('chat');
     if (!chat) return;
     try {
@@ -113,7 +123,8 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
         ],
         createdBy: from,
       });
-      await chat.postMessage({ channelId, author: { kind: 'system' }, body, orgId, onBehalfOf: from, metadata: { team: 'handoff' } });
+      const i18n: JsonObject = message.params ? { key: message.key, params: { ...message.params } } : { key: message.key };
+      await chat.postMessage({ channelId, author: { kind: 'system' }, body: renderServerMessage('en', message), orgId, onBehalfOf: from, metadata: { team: 'handoff', i18n } });
     } catch (err) {
       ctx.log.warn({ err }, 'handoff DM failed');
     }
@@ -195,7 +206,7 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
           agentId: null,
           prompt: body.prompt?.trim() ?? '',
           context: {},
-          source: { kind: 'workflow_step', id: run.id, nodeId: src.nodeId, title: src.title || `Krok ${src.nodeId}`, link: `/workflows/runs/${run.id}` },
+          source: { kind: 'workflow_step', id: run.id, nodeId: src.nodeId, title: src.title || `Step ${src.nodeId}`, link: `/workflows/runs/${run.id}` },
         };
       }
       case 'chat': {
@@ -231,7 +242,7 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
       }
       case 'manual': {
         if (!body.agentId || !body.prompt?.trim()) throw badRequest(sm('chooseAgentWriteInstruction'));
-        return { agentId: body.agentId, prompt: body.prompt.trim(), context: { trigger: 'handoff' }, source: { kind: 'manual', title: src.title || 'Zlecenie', link: '/team' } };
+        return { agentId: body.agentId, prompt: body.prompt.trim(), context: { trigger: 'handoff' }, source: { kind: 'manual', title: src.title || 'Request', link: '/team' } };
       }
     }
   }
@@ -424,12 +435,7 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
         body: [h.source.title, h.estimate].filter(Boolean).join(' · '),
         link: `/team?handoff=${h.id}`,
       });
-      await dm(
-        orgId,
-        requesterId,
-        body.executorId,
-        `**Handoff request** (Team limits): ${h.source.title}${h.agentName ? `, agent ${h.agentName}` : ''}${h.estimate ? `\nScope: ${h.estimate}` : ''}\n[Accept or reject](/team?handoff=${h.id})`,
-      );
+      await dm(orgId, requesterId, body.executorId, handoffRequestMessage({ title: h.source.title, agent: h.agentName, scope: h.estimate, url: `/team?handoff=${h.id}` }));
       return h;
     },
 

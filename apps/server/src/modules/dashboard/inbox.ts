@@ -11,7 +11,9 @@ import {
   type InboxResponse,
   type IsoDate,
   type Reminder,
+  type ServerLocale,
 } from '@hive/contracts';
+import { renderServerMessage, sm } from '../../sdk.ts';
 import { plainText, stripMentionMarkup } from './text.ts';
 
 /**
@@ -115,7 +117,8 @@ export function decisionToItem(d: DashboardDecision, dmChannels: ReadonlySet<Id>
 }
 
 /** A fired reminder as an inbox item (answered in the thread of the message it points at). */
-export function reminderToItem(r: Reminder, projectId: Id | null = null): InboxItem {
+export function reminderToItem(r: Reminder, projectId: Id | null = null, locale: ServerLocale = 'en'): InboxItem {
+  const reminder = renderServerMessage(locale, sm('notify.reminder'));
   const conversationId = inboxConversationId.reminder(r.id);
   const base = {
     id: conversationId,
@@ -131,7 +134,11 @@ export function reminderToItem(r: Reminder, projectId: Id | null = null): InboxI
   if (r.target.kind === 'message') {
     const t = r.target;
     const thread = t.threadId ?? t.messageId;
-    const title = r.preview ? `Reminder: message from ${r.preview.authorName}${r.preview.channelName ? ` (${r.preview.channelName})` : ''}` : 'Message reminder';
+    const p = r.preview;
+    const title = renderServerMessage(
+      locale,
+      p ? (p.channelName ? sm('card.reminderFromIn', { name: p.authorName, channel: p.channelName }) : sm('notify.reminderFrom', { name: p.authorName })) : sm('card.reminderMessage'),
+    );
     return {
       ...base,
       title,
@@ -140,16 +147,16 @@ export function reminderToItem(r: Reminder, projectId: Id | null = null): InboxI
       channelId: t.channelId,
       threadId: thread,
       messageId: t.messageId,
-      from: { kind: 'system', name: 'Reminder' },
+      from: { kind: 'system', name: reminder },
       reply: { kind: 'message', channelId: t.channelId, threadId: thread },
     };
   }
   return {
     ...base,
-    title: r.note.split('\n')[0]!.slice(0, 140) || 'Reminder',
+    title: r.note.split('\n')[0]!.slice(0, 140) || reminder,
     preview: r.note,
     link: `/dashboard?tab=inbox&item=${encodeURIComponent(conversationId)}`,
-    from: { kind: 'system', name: 'Reminder' },
+    from: { kind: 'system', name: reminder },
     reply: { kind: 'none' },
   };
 }
