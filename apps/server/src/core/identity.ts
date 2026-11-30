@@ -169,13 +169,16 @@ export class Identity {
   /**
    * Shallow-merge settings; keys set to null are removed. Retired keys are dropped from every write
    * (PLQ-460: `dashboard.projectId`, the dashboard's old project filter; the top bar is the only
-   * project context, D36), so an older client cannot store them again.
+   * project context, D36), so an older client cannot store them again. The merge is shallow, so
+   * dropping the key from the patch is enough (migration 025 removed it from stored settings). It is
+   * done here and not with jsonb `#-`, which fails when `dashboard` is an array.
    */
-  async updateSettings(userId: Id, patch: Record<string, unknown>): Promise<UserSettings> {
+  async updateSettings(userId: Id, rawPatch: Record<string, unknown>): Promise<UserSettings> {
+    const patch = dropRetiredSettings(rawPatch);
     const [row] = await this.#db<{ settings: UserSettings }[]>`
-      INSERT INTO user_settings (user_id, settings) VALUES (${userId}, jsonb_strip_nulls(${this.#db.json(patch as never)}::jsonb) #- '{dashboard,projectId}')
+      INSERT INTO user_settings (user_id, settings) VALUES (${userId}, jsonb_strip_nulls(${this.#db.json(patch as never)}::jsonb))
       ON CONFLICT (user_id) DO UPDATE SET
-        settings = jsonb_strip_nulls(user_settings.settings || EXCLUDED.settings || ${this.#db.json(patch as never)}::jsonb) #- '{dashboard,projectId}',
+        settings = jsonb_strip_nulls(user_settings.settings || EXCLUDED.settings || ${this.#db.json(patch as never)}::jsonb),
         updated_at = now()
       RETURNING settings`;
     return row!.settings;
@@ -246,4 +249,13 @@ export class Identity {
       [orgId, sentryProject],
     );
   }
+}
+
+/** PLQ-460: `dashboard.projectId` is retired; drop it from a settings patch, keep everything else. */
+function dropRetiredSettings(patch: Record<string, unknown>): Record<string, unknown> {
+  const dashboard = patch.dashboard;
+  if (!dashboard || typeof dashboard !== 'object' || Array.isArray(dashboard) || !('projectId' in dashboard)) return patch;
+  const rest: Record<string, unknown> = { ...(dashboard as Record<string, unknown>) };
+  delete rest.projectId;
+  return { ...patch, dashboard: rest };
 }

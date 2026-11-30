@@ -11,7 +11,7 @@ import { useRememberedBoard } from './view';
  * more). D36 / PLQ-460: the project is chosen only in the top bar, so this lists no projects.
  */
 export function BoardsSection() {
-  const { project } = useSession();
+  const { project, projects } = useSession();
   const projectId = project?.id ?? null;
   const navigate = useNavigate();
   const onBoard = useRouterState({ select: (s) => s.location.pathname === '/tasks' || s.location.pathname.startsWith('/tasks/') });
@@ -25,6 +25,7 @@ export function BoardsSection() {
     if (stale) setView(null);
   }, [stale, setView]);
 
+  if (!projectId && projects.length === 0) return <p className="px-2 py-1 text-sm text-sidebar-muted">Brak projektów</p>;
   if (!projectId) return <p className="px-2 py-1 text-sm text-sidebar-muted">Wybierz projekt w górnym pasku, żeby zobaczyć jego tablice.</p>;
   if (!boards || boards.length === 0) return null;
 
