@@ -1,4 +1,4 @@
-import type { Actor, Id, KnowledgeDoc, KnowledgeScope, Task, TaskPriority } from '@hive/contracts';
+import type { Actor, ChannelBoard, Id, KnowledgeDoc, KnowledgeScope, Task, TaskPriority } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, notFound } from '../../sdk.ts';
 import type { Chat } from './service.ts';
@@ -9,6 +9,8 @@ export interface CreateTaskFromChatInput {
   orgId: Id;
   messageId: Id;
   projectId: Id;
+  /** PLQ-459 (D36): a board of the project; absent = the channel's default board, else the project's default board */
+  boardId?: Id;
   title?: string;
   description?: string;
   includeThread?: boolean;
@@ -65,6 +67,8 @@ export class ChatActions {
       {
         orgId: input.orgId,
         projectId: project.id,
+        ...(input.boardId ? { boardId: input.boardId } : {}),
+        channelId: message.channelId,
         title,
         description,
         ...(input.priority ? { priority: input.priority } : {}),
@@ -142,6 +146,27 @@ export class ChatActions {
 
   async #userName(userId: Id): Promise<string> {
     return (await this.#ctx.identity.getUser(userId))?.name ?? 'Ktoś';
+  }
+
+  /**
+   * PLQ-459 (D36): boards for „Utwórz zadanie z rozmowy”: the boards of `projectId` (when given)
+   * and the channel's default board (when the user can read the channel).
+   */
+  async taskBoards(input: { userId: Id; orgId: Id; projectId?: Id; channelId?: Id }): Promise<{ boards: { id: Id; name: string; isDefault: boolean }[]; channelBoard: ChannelBoard | null }> {
+    const tasks = this.#ctx.services.tasks;
+    let boards: { id: Id; name: string; isDefault: boolean }[] = [];
+    if (input.projectId) {
+      const project = await this.#ctx.identity.getProject(input.projectId);
+      if (!project || project.orgId !== input.orgId) throw badRequest('Nieznany projekt');
+      boards = (await tasks.listBoards(project.id)).map((b) => ({ id: b.id, name: b.name, isDefault: b.isDefault }));
+    }
+    let channelBoard: ChannelBoard | null = null;
+    if (input.channelId) {
+      const access = await this.#chat.requireRead(input.userId, input.channelId);
+      if (access.channel.orgId !== input.orgId) throw notFound('Nie znaleziono kanału');
+      channelBoard = await tasks.getChannelBoard(input.channelId);
+    }
+    return { boards, channelBoard };
   }
 
   /** Agents and workflows that a new task can be handed to (best effort — modules may be missing). */

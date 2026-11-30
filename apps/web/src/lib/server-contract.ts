@@ -51,6 +51,7 @@ export const CAPABILITY_LABEL: Record<ServerCapability, string> = {
   'linear-boards': 'zespół Linear przypisany do tablicy',
   'repo-webhooks': 'webhooki i checki CI osobno dla każdego repozytorium',
   'permission-rules-repo': 'reguły zgód na pliki osobno dla każdego repozytorium',
+  'channel-boards': 'domyślna tablica kanału',
 };
 
 let current: ServerContract | null = null;

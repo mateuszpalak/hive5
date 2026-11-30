@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { Actor, Id, Task } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import { notFound } from '../../sdk.ts';
+import { forbidden, notFound } from '../../sdk.ts';
 import type { LinearBridge } from './linear-bridge.ts';
 import type { TasksServiceImpl } from './service.ts';
 import type { AssigneeOption, TaskColumn } from './types.ts';
@@ -197,6 +197,32 @@ export function registerRoutes(ctx: ModuleContext, service: TasksServiceImpl, li
     const q = z.object({ moveTo: uuid.optional() }).parse(req.query);
     const result = await service.deleteBoard(current.id, defined(q), userActor(req));
     return { ...result, boards: await service.listBoards(project.id) };
+  });
+
+  // ---- PLQ-459 (D36): a channel's default board -----------------------------------------------
+
+  /** A channel the current user can read; `canManage` = channel owner or org admin. */
+  async function channelFor(req: Parameters<typeof auth.user>[0], channelId: string) {
+    const id = uuid.parse(channelId);
+    const chat = ctx.services.chat;
+    const channel = await chat.getChannel(id);
+    const userId = auth.user(req).id;
+    if (!channel || !(await chat.canRead(userId, id))) throw notFound('Nie znaleziono kanału');
+    await auth.assertOrgRole(userId, channel.orgId);
+    const canManage = channel.kind !== 'dm' && channel.kind !== 'group_dm' && !channel.archivedAt && ((await chat.canManage?.(userId, id)) ?? false);
+    return { channel, canManage };
+  }
+
+  app.get('/channels/:channelId/board', member, async (req) => {
+    const { channel, canManage } = await channelFor(req, (req.params as { channelId: string }).channelId);
+    return { channelBoard: await service.getChannelBoard(channel.id), canManage };
+  });
+
+  app.put('/channels/:channelId/board', member, async (req) => {
+    const { channel, canManage } = await channelFor(req, (req.params as { channelId: string }).channelId);
+    if (!canManage) throw forbidden('Domyślną tablicę kanału zmienia jego właściciel albo administrator');
+    const body = z.object({ boardId: uuid.nullable() }).parse(req.body);
+    return { channelBoard: await service.setChannelBoard(channel.id, body.boardId, userActor(req)), canManage };
   });
 
   app.get('/projects/:projectId/tasks', member, async (req) => {

@@ -492,7 +492,12 @@ function ChannelView({ channelId }: { channelId: Id }) {
             )}
           </button>
           <div className="flex shrink-0 items-center gap-1">
-            {!direct && <ModuleSlot name="channel.header" props={{ channelId: channel.id, channelName: channel.name, canWrite: canWrite && isMember, archived: Boolean(channel.archivedAt) }} />}
+            {!direct && (
+              <ModuleSlot
+                name="channel.header"
+                props={{ channelId: channel.id, channelName: channel.name, canWrite: canWrite && isMember, archived: Boolean(channel.archivedAt), projectId: channel.projectId }}
+              />
+            )}
             {isMember && <NotificationMenu channel={channel} />}
             <Button variant="ghost" size="icon-sm" aria-label="Szukaj w wiadomościach" title="Szukaj w wiadomościach" onClick={() => setSearching(true)}>
               <Search className="size-4" />
@@ -651,7 +656,12 @@ function ChannelView({ channelId }: { channelId: Id }) {
         }
       />
 
-      {!direct && <ModuleSlot name="channel.panel" props={{ channelId: channel.id, channelName: channel.name, canWrite: canWrite && isMember, archived: Boolean(channel.archivedAt) }} />}
+      {!direct && (
+        <ModuleSlot
+          name="channel.panel"
+          props={{ channelId: channel.id, channelName: channel.name, canWrite: canWrite && isMember, archived: Boolean(channel.archivedAt), projectId: channel.projectId }}
+        />
+      )}
 
       {handoff && (
         <HandoffDialog

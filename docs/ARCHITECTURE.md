@@ -395,6 +395,19 @@ without `index.ts` is ignored. A throwing `register` aborts server start (fail f
   `ctx.services.tasks.listBoards(projectId)` and columns with `listColumns(projectId, boardId?)`
   (default board when absent). Events carry `boardId`; `task.boards.updated` (project audience)
   follows every board change.
+- **Channel default board (PLQ-459, D36):** a team channel (public / private, never a DM) may
+  have a default board (`task_channel_boards`, tasks module, migration
+  `410_tasks_channel_boards.sql`: one row per channel, FK to `chat_channels` and `task_boards`,
+  both cascade). `CreateTaskInput.channelId` names the channel a task comes from; without
+  `boardId` the task lands on the channel's board when that board is in the task's project, else on
+  the project's default board. The chat message action, `POST /api/tasks/from-conversation` and
+  the agents' `create_task` tool (run in a channel) pass it. A channel of a project may only point
+  at a board of that project; when the channel moves to another project the row is dropped. Read it
+  with `ctx.services.tasks.getChannelBoard(channelId)`; set it with
+  `PUT /api/tasks/channels/:channelId/board` (channel owner or org admin). Event
+  `task.channel_board.updated` (channel audience), audit `task.channel_board.set|cleared`,
+  capability `channel-boards`. „Utwórz zadanie z rozmowy” gets a „Tablica” field (channel board,
+  else the person's last board, else the default board) through `GET /api/chat/task-boards`.
 - **Linear teams on boards (PLQ-456, D36):** a board may name a Linear team
   (`task_boards.linear_team`, key or id, unique per project; migration `408_tasks_linear_boards.sql`
   moves a project's `settings.linearTeamId` to its default board). The Linear bridge

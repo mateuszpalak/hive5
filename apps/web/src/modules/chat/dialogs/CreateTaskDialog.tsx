@@ -3,11 +3,12 @@ import { useNavigate } from '@tanstack/react-router';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { ListTodo } from 'lucide-react';
 import type { Actor, TaskPriority } from '@hive/contracts';
-import { useSession } from '@/shell';
+import { useServerCapability, useSession } from '@/shell';
 import { Button, Dialog, EmptyState, Field, Input, Select, Switch, Textarea, toast } from '@/ui';
 import { chatApi, chatKeys } from '../api';
 import { stripMarkup } from '../mentions';
 import type { ChannelSummary, ChatMessage } from '../types';
+import { defaultTaskBoard, defaultTaskProject } from './task-board';
 import { TranscriptPreview } from './TranscriptPreview';
 
 const PRIORITIES: { id: TaskPriority; label: string }[] = [
@@ -29,7 +30,9 @@ export function defaultTitle(body: string): string {
 
 /** „Utwórz zadanie z rozmowy” — the task gets the message/thread transcript as context. */
 export function CreateTaskDialog({ message, channel, onClose }: { message: ChatMessage | null; channel: ChannelSummary | undefined; onClose: () => void }) {
-  const { org, projects, project } = useSession();
+  const { org, projects, project, settings } = useSession();
+  const boardsSupported = useServerCapability('task-boards') === true;
+  const channelBoardsSupported = useServerCapability('channel-boards') === true;
   const navigate = useNavigate();
   const open = message !== null;
   const hasThread = !!message && (message.threadId !== null || message.replyCount > 0);
@@ -39,6 +42,26 @@ export function CreateTaskDialog({ message, channel, onClose }: { message: ChatM
   const [projectId, setProjectId] = useState('');
   const [priority, setPriority] = useState<TaskPriority>('none');
   const [handoff, setHandoff] = useState('');
+  // PLQ-459 (D36): '' = not chosen yet (filled with the channel's board, the last board or the default board)
+  const [boardId, setBoardId] = useState('');
+  const [projectTouched, setProjectTouched] = useState(false);
+  const [boardTouched, setBoardTouched] = useState(false);
+
+  const channelId = channel?.id ?? message?.channelId ?? '';
+  const channelBoard = useQuery({
+    queryKey: chatKeys.channelBoard(org.id, channelId),
+    queryFn: () => chatApi.taskBoards({ channelId }),
+    enabled: open && channelBoardsSupported && Boolean(channelId),
+    staleTime: 30_000,
+  });
+  const boards = useQuery({
+    queryKey: chatKeys.taskBoards(org.id, projectId),
+    queryFn: () => chatApi.taskBoards({ projectId }),
+    enabled: open && boardsSupported && channelBoardsSupported && Boolean(projectId),
+    staleTime: 30_000,
+  });
+  const boardOptions = boards.data?.boards ?? [];
+  const linked = channelBoard.data?.channelBoard ?? null;
 
   useEffect(() => {
     if (!message) return;
@@ -47,8 +70,22 @@ export function CreateTaskDialog({ message, channel, onClose }: { message: ChatM
     setDescription('');
     setPriority('none');
     setHandoff('');
-    setProjectId(channel?.projectId ?? project?.id ?? projects[0]?.id ?? '');
+    setBoardId('');
+    setProjectTouched(false);
+    setBoardTouched(false);
+    setProjectId(defaultTaskProject({ channelProjectId: channel?.projectId, channelBoard: linked, currentProjectId: project?.id, projectIds: projects.map((p) => p.id) }));
   }, [message?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // the channel's board arrived after the dialog opened: start in its project (channels without a project)
+  useEffect(() => {
+    if (!open || projectTouched || !linked || channel?.projectId) return;
+    if (projects.some((p) => p.id === linked.projectId)) setProjectId(linked.projectId);
+  }, [open, linked?.boardId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!open || boardTouched) return;
+    setBoardId(defaultTaskBoard({ projectId, boards: boardOptions, channelBoard: linked, lastBoard: settings.tasks?.lastBoard?.[projectId] }) ?? '');
+  }, [open, projectId, boards.data, linked?.boardId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const options = useQuery({ queryKey: chatKeys.taskOptions(org.id), queryFn: chatApi.taskOptions, enabled: open, staleTime: 60_000 });
   const transcript = useQuery({
@@ -61,8 +98,10 @@ export function CreateTaskDialog({ message, channel, onClose }: { message: ChatM
     mutationFn: () => {
       const [kind, id] = handoff.split(':') as ['agent' | 'workflow' | '', string];
       const assignee: Actor | null = kind === 'agent' && id ? { kind: 'agent', id } : null;
+      const board = boardOptions.some((b) => b.id === boardId) ? boardId : '';
       return chatApi.createTask(message!.id, {
         projectId,
+        ...(board ? { boardId: board } : {}),
         title: title.trim(),
         ...(description.trim() ? { description: description.trim() } : {}),
         includeThread: includeThread && hasThread,
@@ -111,7 +150,15 @@ export function CreateTaskDialog({ message, channel, onClose }: { message: ChatM
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Projekt">
               {(p) => (
-                <Select {...p} value={projectId} onChange={(e) => setProjectId(e.target.value)}>
+                <Select
+                  {...p}
+                  value={projectId}
+                  onChange={(e) => {
+                    setProjectId(e.target.value);
+                    setProjectTouched(true);
+                    setBoardTouched(false);
+                  }}
+                >
                   {projects.map((pr) => (
                     <option key={pr.id} value={pr.id}>
                       {pr.name}
@@ -132,6 +179,26 @@ export function CreateTaskDialog({ message, channel, onClose }: { message: ChatM
               )}
             </Field>
           </div>
+          {boardOptions.length > 1 && (
+            <Field label="Tablica" help={linked && linked.projectId === projectId && boardId === linked.boardId ? 'Domyślna tablica tego kanału.' : undefined}>
+              {(p) => (
+                <Select
+                  {...p}
+                  value={boardId}
+                  onChange={(e) => {
+                    setBoardId(e.target.value);
+                    setBoardTouched(true);
+                  }}
+                >
+                  {boardOptions.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+          )}
           <Field
             label="Przekaż od razu (opcjonalnie)"
             help={agents.length + workflows.length === 0 ? 'Brak zainstalowanych agentów i workflow.' : 'Agent zajmie się zadaniem albo zostanie uruchomiony workflow.'}

@@ -144,7 +144,7 @@ export function ChannelOptions({ channel, canManage, showRunner, canWrite }: { c
   const canArchive = canManage && !channel.isDefault;
   const router = channelRouterSettings(channel.agentRouter);
   const project = channel.projectId ? projects.find((p) => p.id === channel.projectId) : undefined;
-  const slotProps = { channelId: channel.id, channelName: channel.name, canWrite, archived };
+  const slotProps = { channelId: channel.id, channelName: channel.name, canWrite, archived, projectId: channel.projectId };
 
   return (
     <div className="space-y-4">

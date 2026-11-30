@@ -47,6 +47,10 @@ export async function register(ctx: ModuleContext): Promise<void> {
   ctx.bus.on('agent.run.finished', async ({ runId, status, result, error }) => {
     await service.finishAgentRun(runId, { status, result, error });
   });
+  // PLQ-459 (D36): a channel that moved to another project loses its default board of the old one
+  ctx.bus.on('chat.channel.updated', async ({ channel }) => {
+    await service.onChannelUpdated(channel);
+  });
   ctx.bus.on('workflow.run.updated', async ({ run }) => {
     await service.onWorkflowRunUpdated(run);
   });

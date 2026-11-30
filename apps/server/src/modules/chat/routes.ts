@@ -68,6 +68,7 @@ const conversationTitle = z.string().max(200);
 
 const taskBody = z.object({
   projectId: uuid,
+  boardId: uuid.optional(),
   title: z.string().trim().max(200).optional(),
   description: z.string().max(20_000).optional(),
   includeThread: z.boolean().default(true),
@@ -413,6 +414,12 @@ export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunn
 
   app.get('/task-options', member, async (req) => actions.taskOptions(auth.org(req).id));
 
+  // PLQ-459 (D36): boards of a project and the channel's default board for „Utwórz zadanie z rozmowy”
+  app.get('/task-boards', member, async (req) => {
+    const q = z.object({ projectId: uuid.optional(), channelId: uuid.optional() }).parse(req.query);
+    return actions.taskBoards({ userId: auth.user(req).id, orgId: auth.org(req).id, ...(q.projectId ? { projectId: q.projectId } : {}), ...(q.channelId ? { channelId: q.channelId } : {}) });
+  });
+
   app.post('/messages/:id/task', member, async (req, reply) => {
     const org = auth.org(req);
     const user = auth.user(req);
@@ -423,6 +430,7 @@ export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunn
       orgId: org.id,
       messageId: id,
       projectId: body.projectId,
+      ...(body.boardId ? { boardId: body.boardId } : {}),
       includeThread: body.includeThread,
       ...(body.title ? { title: body.title } : {}),
       ...(body.description ? { description: body.description } : {}),

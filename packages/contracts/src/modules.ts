@@ -171,6 +171,18 @@ export interface TaskBoard {
   updatedAt: IsoDate;
 }
 
+/**
+ * PLQ-459 (D36): the default board of a team channel. Tasks created from the channel's messages
+ * land on it unless a board is chosen. A channel of a project points only at a board of that
+ * project; a channel without a project may point at any board of its organization.
+ */
+export interface ChannelBoard {
+  channelId: Id;
+  boardId: Id;
+  projectId: Id;
+  boardName: string;
+}
+
 /** Name of the board every project gets first (migration 405 and new projects). */
 export const DEFAULT_TASK_BOARD_NAME = 'Główna';
 
@@ -261,7 +273,7 @@ export interface MoveTaskInput {
 export interface CreateFromConversationInput {
   orgId: Id;
   projectId: Id;
-  /** D36: absent = the project's default board */
+  /** D36: absent = the channel's default board (PLQ-459) when it is in this project, else the project's default board */
   boardId?: Id;
   messageId: Id;
   includeThread?: boolean;
