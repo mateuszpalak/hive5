@@ -124,14 +124,16 @@ describe('file selection', () => {
 });
 
 describe('repository source', () => {
-  it('follows the same precedence as agent workspaces', () => {
-    expect(repoSourceOf({ repoPath: '/srv/repo', githubRepo: 'a/b' }, null)).toEqual({ kind: 'path', path: '/srv/repo' });
-    expect(repoSourceOf({ repoPath: 'relative' }, null)).toBeNull();
-    expect(repoSourceOf({ repoUrl: 'file:///tmp/r' }, null)).toEqual({ kind: 'url', url: 'file:///tmp/r' });
-    expect(repoSourceOf({ githubRepo: 'acme/shop' }, null)).toEqual({ kind: 'url', url: 'https://github.com/acme/shop.git', github: 'acme/shop' });
-    expect(repoSourceOf({}, 'acme/api')).toEqual({ kind: 'url', url: 'https://github.com/acme/api.git', github: 'acme/api' });
-    expect(repoSourceOf({ githubRepo: 'not a repo' }, null)).toBeNull();
+  it('reads the source of a project repository (PLQ-454), with the keys of the per-project index', () => {
+    expect(repoSourceOf({ sourceKind: 'path', source: '/srv/repo' })).toEqual({ kind: 'path', path: '/srv/repo' });
+    expect(repoSourceOf({ sourceKind: 'path', source: 'relative' })).toBeNull();
+    expect(repoSourceOf({ sourceKind: 'path', source: '/srv/../etc' })).toBeNull();
+    expect(repoSourceOf({ sourceKind: 'url', source: 'file:///tmp/r' })).toEqual({ kind: 'url', url: 'file:///tmp/r' });
+    expect(repoSourceOf({ sourceKind: 'url', source: 'ftp://x/y' })).toBeNull();
+    expect(repoSourceOf({ sourceKind: 'github', source: 'acme/shop' })).toEqual({ kind: 'url', url: 'https://github.com/acme/shop.git', github: 'acme/shop' });
+    expect(repoSourceOf({ sourceKind: 'github', source: 'not a repo' })).toBeNull();
     expect(sourceKey({ kind: 'url', url: 'https://github.com/acme/shop.git', github: 'acme/shop' }, 'main')).toBe('github:acme/shop@main');
+    expect(sourceKey(repoSourceOf({ sourceKind: 'url', source: 'file:///tmp/r' })!, null)).toBe('url:file:///tmp/r');
   });
   it('parses ls-tree -r -l -z output', () => {
     const out = ['100644 blob aaa      12\tsrc/a.ts', '120000 blob bbb      5\tlink', '160000 commit ccc       -\tsub', '100755 blob ddd    100\tbin/run.sh', ''].join('\0');

@@ -409,6 +409,16 @@ without `index.ts` is ignored. A throwing `register` aborts server start (fail f
   with a repository but no task gets `workspaces/runs/<runId>`. The system prompt carries the
   project's repository map (data, not authority). Device runs still use the project mapping until
   PLQ-455. Capability: `task-repos`.
+- **Code index per repository (PLQ-454, D36):** `knowledge_code_repos` (knowledge module, migration
+  `705_knowledge_code_per_repo.sql`) is keyed by `repo_id` (FK to `project_repos`, cascades with the
+  repository; files and chunks cascade with it) and keeps `project_id` for filters. Indexing is
+  opt-in per repository; a repository that appears later gets its row on `project.repos.updated`
+  (or on the next `GET /api/knowledge/code`) switched on when it is the primary repository and off
+  otherwise. The source comes from the repository (`source_kind` / `source` / `default_branch`),
+  not from `projects.settings`; mirrors live in `code-index/<repoId>.git`. Search and read take
+  `repoId` or `repo` (id, slug or GitHub name; unknown or ambiguous = error), hits carry the
+  repository. Routes: `PUT /api/knowledge/code/repos/:repoId`, `POST …/repos/:repoId/sync`; the
+  per-project routes act on the primary repository. Capability: `code-index-repos`.
 
 ### Migrations
 

@@ -311,38 +311,62 @@ export function registerRoutes(ctx: ModuleContext, k: Knowledge, semantic: Seman
     if (!project || project.orgId !== orgId) throw notFound('Projekt nie istnieje');
     return project;
   };
+  const orgRepo = async (orgId: string, repoId: string) => {
+    const repo = await k.code.loadRepo(repoId);
+    if (!repo || repo.orgId !== orgId) throw notFound('Repozytorium nie istnieje');
+    return repo;
+  };
+  /** legacy routes (before PLQ-454) name a project: they act on its primary repository */
+  const primaryRepo = async (orgId: string, projectId: string) => {
+    const project = await orgProject(orgId, projectId);
+    const primary = (await ctx.identity.listProjectRepos(project.id)).find((r) => r.primary);
+    if (!primary) throw badRequest('Projekt nie ma repozytorium. Dodaj je w Ustawienia → Projekty');
+    return orgRepo(orgId, primary.id);
+  };
   const projectParam = (req: { params: unknown }) => z.object({ projectId: uuid }).parse(req.params).projectId;
+  const repoParam = (req: { params: unknown }) => z.object({ repoId: uuid }).parse(req.params).repoId;
 
   app.get('/code', member, async (req) => {
     const org = auth.org(req);
     return k.code.overview(org.id, isAdmin(org.role));
   });
 
-  app.put('/code/:projectId', admin, async (req) => {
+  const setRepoEnabled = async (req: Parameters<typeof auth.org>[0], repo: Awaited<ReturnType<typeof orgRepo>>) => {
     const org = auth.org(req);
     const user = auth.user(req);
     const body = z.object({ enabled: z.boolean() }).parse(req.body);
     if (body.enabled && !k.code.config.enabled) throw badRequest(k.code.config.reason || 'Indeksowanie kodu jest wyłączone na serwerze');
-    const project = await orgProject(org.id, projectParam(req));
-    await k.code.setEnabled(project, body.enabled, user.id);
-    await ctx.audit({ orgId: org.id, actor: { kind: 'user', id: user.id }, action: 'knowledge.code.settings', target: project.id, data: { enabled: body.enabled } });
-    return { repo: await k.code.info(project, await k.code.loadRow(project.id)) };
-  });
+    await k.code.setEnabled(repo, body.enabled, user.id);
+    await ctx.audit({
+      orgId: org.id,
+      actor: { kind: 'user', id: user.id },
+      action: 'knowledge.code.settings',
+      target: repo.id,
+      data: { enabled: body.enabled, projectId: repo.projectId, repo: repo.slug },
+    });
+    return { repo: (await k.code.repoInfo(repo.id))! };
+  };
+  const syncRepo = async (repo: Awaited<ReturnType<typeof orgRepo>>) => {
+    const row = await k.code.loadRow(repo.id);
+    if (!row?.enabled) throw badRequest('Indeksowanie kodu nie jest włączone dla tego repozytorium');
+    k.code.requestSync(repo.id);
+    return { repo: (await k.code.repoInfo(repo.id))! };
+  };
 
-  app.post('/code/:projectId/sync', admin, async (req) => {
-    const org = auth.org(req);
-    const project = await orgProject(org.id, projectParam(req));
-    const row = await k.code.loadRow(project.id);
-    if (!row?.enabled) throw badRequest('Indeksowanie kodu nie jest włączone dla tego projektu');
-    k.code.requestSync(project.id);
-    return { repo: await k.code.info(project, row) };
-  });
+  // PLQ-454 (D36): per repository
+  app.put('/code/repos/:repoId', admin, async (req) => setRepoEnabled(req, await orgRepo(auth.org(req).id, repoParam(req))));
+  app.post('/code/repos/:repoId/sync', admin, async (req) => syncRepo(await orgRepo(auth.org(req).id, repoParam(req))));
+  // before PLQ-454: per project = its primary repository
+  app.put('/code/:projectId', admin, async (req) => setRepoEnabled(req, await primaryRepo(auth.org(req).id, projectParam(req))));
+  app.post('/code/:projectId/sync', admin, async (req) => syncRepo(await primaryRepo(auth.org(req).id, projectParam(req))));
 
   app.get('/code/search', member, async (req) => {
     const q = z
       .object({
         q: z.string().max(300).default(''),
         projectId: uuid.optional(),
+        repoId: uuid.optional(),
+        repo: z.string().trim().max(200).optional(),
         language: z.string().max(40).optional(),
         path: z.string().max(300).optional(),
         limit: z.coerce.number().int().min(1).max(50).optional(),
@@ -354,6 +378,8 @@ export function registerRoutes(ctx: ModuleContext, k: Knowledge, semantic: Seman
       viewer: me(req),
       query: q.q,
       ...(q.projectId ? { projectId: q.projectId } : {}),
+      ...(q.repoId ? { repoId: q.repoId } : {}),
+      ...(q.repo ? { repo: q.repo } : {}),
       ...(q.language ? { language: q.language } : {}),
       ...(q.path ? { pathPrefix: q.path } : {}),
       ...(q.limit ? { limit: q.limit } : {}),
@@ -364,7 +390,9 @@ export function registerRoutes(ctx: ModuleContext, k: Knowledge, semantic: Seman
   app.get('/code/file', member, async (req) => {
     const q = z
       .object({
-        projectId: uuid,
+        projectId: uuid.optional(),
+        repoId: uuid.optional(),
+        repo: z.string().trim().max(200).optional(),
         path: z.string().min(1).max(1000),
         start: z.coerce.number().int().min(1).optional(),
         end: z.coerce.number().int().min(1).optional(),
@@ -373,7 +401,9 @@ export function registerRoutes(ctx: ModuleContext, k: Knowledge, semantic: Seman
     const file = await k.code.read({
       orgId: auth.org(req).id,
       viewer: me(req),
-      projectId: q.projectId,
+      ...(q.projectId ? { projectId: q.projectId } : {}),
+      ...(q.repoId ? { repoId: q.repoId } : {}),
+      ...(q.repo ? { repo: q.repo } : {}),
       path: q.path,
       ...(q.start ? { startLine: q.start } : {}),
       ...(q.end ? { endLine: q.end } : {}),

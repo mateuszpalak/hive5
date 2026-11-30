@@ -74,6 +74,8 @@ export const SERVER_CAPABILITIES = [
   'task-boards',
   /** PLQ-453 (D36): repository of a task (`repoId`), board default repositories, `repoId` on agent runs */
   'task-repos',
+  /** PLQ-454 (D36): the code index per repository (`/api/knowledge/code/repos/:repoId`, `repoId`/`repo` in code search and read) */
+  'code-index-repos',
 ] as const;
 
 export const serverCapabilitySchema = z.enum(SERVER_CAPABILITIES);

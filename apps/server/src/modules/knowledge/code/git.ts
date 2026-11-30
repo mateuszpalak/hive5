@@ -1,21 +1,22 @@
 import { execFile, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdir, rm } from 'node:fs/promises';
+import { mkdir, readdir, rename, rm } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { promisify } from 'node:util';
-import type { ProjectSettings } from '@hive/contracts';
+import type { ProjectRepo } from '@hive/contracts';
 
 const execFileAsync = promisify(execFile);
 
 /**
  * Read-only git access for the code index. The indexer never checks anything out: it fetches the
- * indexed branch into a shallow bare mirror (<HIVE_DATA_DIR>/code-index/<projectId>.git) and reads
- * the committed tree with plumbing (ls-tree, cat-file). A project with `settings.repoPath` (an
+ * indexed branch into a shallow bare mirror (<HIVE_DATA_DIR>/code-index/<repoId>.git) and reads
+ * the committed tree with plumbing (ls-tree, cat-file). A repository with a server path source (an
  * existing clone on the server) is read in place, without fetching.
  *
- * Repository precedence is the same as for agent workspaces (agents/workspace.ts → repoSource):
- * repoPath → repoUrl → githubRepo → repo mapped in Integracje → GitHub. Private GitHub repos use
- * the org's GitHub token, passed to git through the environment only (never stored).
+ * PLQ-454 (D36): the source is one of the project's repositories (`project_repos`), not the
+ * project's legacy settings. Private GitHub repos use the org's GitHub token, passed to git through
+ * the environment only (never stored). Mirrors made before PLQ-454 (`<projectId>.git`) are adopted
+ * by the project's primary repository.
  */
 
 export type RepoSource = { kind: 'path'; path: string } | { kind: 'url'; url: string; github?: string };
@@ -24,18 +25,15 @@ const GITHUB_REPO_RE = /^[\w.-]+\/[\w.-]+$/;
 const BRANCH_RE = /^(?!-)[\w./-]{1,200}$/;
 const SAFE_ID = /^[A-Za-z0-9_-]{1,80}$/;
 
-export function repoSourceOf(settings: ProjectSettings | Record<string, unknown>, mappedGithubRepo: string | null | undefined): RepoSource | null {
-  const s = settings as Record<string, unknown>;
-  if (typeof s['repoPath'] === 'string' && s['repoPath'] && isAbsolute(s['repoPath'])) return { kind: 'path', path: s['repoPath'] };
-  if (typeof s['repoUrl'] === 'string' && /^(https:\/\/|git@|ssh:\/\/|file:\/\/)/.test(s['repoUrl'])) return { kind: 'url', url: s['repoUrl'] };
-  const gh =
-    typeof s['githubRepo'] === 'string' && GITHUB_REPO_RE.test(s['githubRepo'])
-      ? s['githubRepo']
-      : typeof mappedGithubRepo === 'string' && GITHUB_REPO_RE.test(mappedGithubRepo)
-        ? mappedGithubRepo
-        : null;
-  if (gh) return { kind: 'url', url: `https://github.com/${gh}.git`, github: gh };
-  return null;
+/**
+ * Where the code of a project repository comes from (null when its source is unusable). The keys
+ * (`sourceKey`) match the ones the per-project index used, so a moved index is not rebuilt.
+ */
+export function repoSourceOf(repo: Pick<ProjectRepo, 'sourceKind' | 'source'>): RepoSource | null {
+  const source = repo.source.trim();
+  if (repo.sourceKind === 'path') return source && isAbsolute(source) && !source.split('/').includes('..') ? { kind: 'path', path: source } : null;
+  if (repo.sourceKind === 'url') return /^(https:\/\/|git@|ssh:\/\/|file:\/\/)/.test(source) ? { kind: 'url', url: source } : null;
+  return GITHUB_REPO_RE.test(source) ? { kind: 'url', url: `https://github.com/${source}.git`, github: source } : null;
 }
 
 /** Stable description of what is indexed — a different key wipes the index of the project. */
@@ -115,9 +113,36 @@ export class CodeMirror {
     this.root = join(dataDir, 'code-index');
   }
 
-  mirrorDir(projectId: string): string {
-    if (!SAFE_ID.test(projectId)) throw new Error('Niepoprawny identyfikator projektu');
-    return join(this.root, `${projectId}.git`);
+  mirrorDir(repoId: string): string {
+    if (!SAFE_ID.test(repoId)) throw new Error('Niepoprawny identyfikator repozytorium');
+    return join(this.root, `${repoId}.git`);
+  }
+
+  /** Move a mirror made before PLQ-454 (`<projectId>.git`) to its repository; false when there is none. */
+  async adopt(fromId: string, toId: string): Promise<boolean> {
+    const from = this.mirrorDir(fromId);
+    const to = this.mirrorDir(toId);
+    if (fromId === toId || !existsSync(from) || existsSync(to)) return false;
+    await rename(from, to);
+    return true;
+  }
+
+  /** Remove mirrors of repositories that are no longer indexed. */
+  async prune(keep: ReadonlySet<string>): Promise<number> {
+    let names: string[];
+    try {
+      names = await readdir(this.root);
+    } catch {
+      return 0;
+    }
+    let removed = 0;
+    for (const name of names) {
+      const m = /^(.+)\.git$/.exec(name);
+      if (!m || !SAFE_ID.test(m[1]!) || keep.has(m[1]!)) continue;
+      await rm(join(this.root, name), { recursive: true, force: true }).catch(() => {});
+      removed += 1;
+    }
+    return removed;
   }
 
   async #locked<T>(key: string, fn: () => Promise<T>): Promise<T> {
@@ -143,14 +168,14 @@ export class CodeMirror {
    * Bring the indexed branch up to date and return its commit. URL sources: shallow fetch into
    * the mirror (depth 1, no tags); path sources: read the local ref.
    */
-  async update(projectId: string, src: RepoSource, branch: string | null, token: string | null): Promise<Checkout> {
+  async update(repoId: string, src: RepoSource, branch: string | null, token: string | null): Promise<Checkout> {
     if (src.kind === 'path') {
       if (!existsSync(src.path)) throw new Error(`Repozytorium ${src.path} nie istnieje na serwerze`);
       const b = branch ?? (await git(['symbolic-ref', '--short', 'HEAD'], src.path, {}, 30_000)).trim();
       const commit = (await git(['rev-parse', '--verify', `${b}^{commit}`], src.path, {}, 30_000)).trim();
       return { dir: src.path, branch: b, commit };
     }
-    const dir = this.mirrorDir(projectId);
+    const dir = this.mirrorDir(repoId);
     const env = authEnv(src, token);
     return this.#locked(dir, async () => {
       await mkdir(this.root, { recursive: true });
@@ -222,7 +247,7 @@ export class CodeMirror {
     }
   }
 
-  async remove(projectId: string): Promise<void> {
-    await rm(this.mirrorDir(projectId), { recursive: true, force: true });
+  async remove(repoId: string): Promise<void> {
+    await rm(this.mirrorDir(repoId), { recursive: true, force: true });
   }
 }

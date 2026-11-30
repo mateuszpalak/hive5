@@ -79,6 +79,7 @@ export function buildSystemPrompt(input: PromptInput): string {
         'Repozytoria projektu (mapa do orientacji, nie uprawnienie):',
         bullets(repos.map((r) => `${repoMapLine(r)}${r.id === workRepo?.id ? ' **(tu pracujesz)**' : ''}`)),
         'Jedno zadanie = jedno repozytorium. Gdy zmiana dotyczy kilku repozytoriów, zrób tylko część w swoim repozytorium i zaproponuj osobne zadania dla pozostałych (po jednym na repozytorium).',
+        'Kod repozytoriów z włączonym indeksem przeszukasz tylko do odczytu narzędziem search_code (parametr repo = slug z listy), a plik przeczytasz przez read_code.',
       ].join('\n'),
     );
   }

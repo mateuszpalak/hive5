@@ -76,6 +76,16 @@ export interface SemanticStatus extends EmbeddingIndexStatus {
 export type CodeRepoStatus = 'off' | 'no-repo' | 'queued' | 'syncing' | 'ready' | 'error';
 
 export interface CodeRepoInfo {
+  /**
+   * PLQ-454 (D36): the repository (`project_repos.id`) this row describes. Absent on servers
+   * before PLQ-454 (capability `code-index-repos`), where a row is a project.
+   */
+  repoId?: Id;
+  /** name and slug of the repository (absent before PLQ-454) */
+  repoName?: string;
+  repoSlug?: string;
+  /** the project's primary repository („Główne”); absent before PLQ-454 */
+  primary?: boolean;
   projectId: Id;
   projectName: string;
   /** owner/name, URL or server path of the connected repository (null = none configured) */
@@ -109,7 +119,10 @@ export interface CodeIndexOverview {
   intervalMinutes: number;
   limits: { maxFileKb: number; maxFiles: number; maxTotalMb: number };
   canManage: boolean;
+  /** one row per repository of the org's active projects (PLQ-454; before: one per project) */
   repos: CodeRepoInfo[];
+  /** PLQ-454: the org's active projects, with or without repositories (absent before PLQ-454) */
+  projects?: { id: Id; name: string }[];
 }
 
 export interface CodeSearchHit {
@@ -117,6 +130,10 @@ export interface CodeSearchHit {
   id: string;
   projectId: Id;
   projectName: string;
+  /** PLQ-454: the repository of the file (absent before PLQ-454) */
+  repoId?: Id;
+  repoName?: string;
+  repoSlug?: string;
   path: string;
   language: string;
   /** 1-based, inclusive line range of the matching chunk */
@@ -142,6 +159,8 @@ export interface CodeSearchResult {
 
 export interface CodeFileContent {
   projectId: Id;
+  /** PLQ-454: the repository the file was read from (absent before PLQ-454) */
+  repoId?: Id;
   path: string;
   language: string;
   commit: string;

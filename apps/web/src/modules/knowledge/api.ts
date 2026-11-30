@@ -40,7 +40,7 @@ export const kKeys = {
   semantic: (orgId: string) => ['knowledge', orgId, 'semantic'] as const,
   code: (orgId: string) => ['knowledge', orgId, 'code'] as const,
   codeSearch: (orgId: string, f: CodeFilters) => ['knowledge', orgId, 'code', 'search', f] as const,
-  codeFile: (orgId: string, projectId: string, path: string) => ['knowledge', orgId, 'code', 'file', projectId, path] as const,
+  codeFile: (orgId: string, projectId: string, repoId: string, path: string) => ['knowledge', orgId, 'code', 'file', projectId, repoId, path] as const,
 };
 
 export function useDocs(filters: DocFilters, enabled = true) {
@@ -231,6 +231,8 @@ export function useSemanticMutations() {
 export interface CodeFilters {
   q?: string | undefined;
   projectId?: string | undefined;
+  /** PLQ-454: only this repository */
+  repoId?: string | undefined;
   language?: string | undefined;
   mode?: SearchMode | undefined;
   limit?: number | undefined;
@@ -254,38 +256,48 @@ export function useCodeSearch(filters: CodeFilters, enabled = true) {
     queryFn: ({ signal }) =>
       api.get<CodeSearchResult>(`${BASE}/code/search`, {
         signal,
-        query: { q: filters.q ?? '', projectId: filters.projectId, language: filters.language, mode: filters.mode, limit: filters.limit ?? 30 },
+        query: { q: filters.q ?? '', projectId: filters.projectId, repoId: filters.repoId, language: filters.language, mode: filters.mode, limit: filters.limit ?? 30 },
       }),
     enabled: enabled && !!filters.q?.trim(),
     placeholderData: keepPreviousData,
   });
 }
 
-export function useCodeFile(projectId: string | null, path: string | null) {
+export function useCodeFile(projectId: string | null, path: string | null, repoId?: string | null) {
   const { org } = useSession();
   return useQuery({
-    queryKey: kKeys.codeFile(org.id, projectId ?? '', path ?? ''),
-    queryFn: () => api.get<{ file: CodeFileContent }>(`${BASE}/code/file`, { query: { projectId: projectId!, path: path! } }),
+    queryKey: kKeys.codeFile(org.id, projectId ?? '', repoId ?? '', path ?? ''),
+    queryFn: () => api.get<{ file: CodeFileContent }>(`${BASE}/code/file`, { query: { projectId: projectId!, repoId: repoId ?? undefined, path: path! } }),
     select: (d) => d.file,
     enabled: !!projectId && !!path,
   });
 }
 
+/** Key of a row of the code index: the repository (PLQ-454), or the project on older servers. */
+export const codeRepoKey = (r: Pick<CodeRepoInfo, 'repoId' | 'projectId'>): string => r.repoId ?? r.projectId;
+
+/** Replace one row of the overview (matched by repository, or by project on older servers). */
+export function withCodeRepo(prev: CodeIndexOverview | undefined, repo: CodeRepoInfo): CodeIndexOverview | undefined {
+  return prev ? { ...prev, repos: prev.repos.map((r) => (codeRepoKey(r) === codeRepoKey(repo) ? repo : r)) } : prev;
+}
+
+/** Path of a row's settings: per repository (PLQ-454), per project on older servers. */
+const codeRepoPath = (r: Pick<CodeRepoInfo, 'repoId' | 'projectId'>) => (r.repoId ? `${BASE}/code/repos/${r.repoId}` : `${BASE}/code/${r.projectId}`);
+
 export function useCodeMutations() {
   const qc = useQueryClient();
   const { org } = useSession();
-  const store = (repo: CodeRepoInfo) =>
-    qc.setQueryData<CodeIndexOverview>(kKeys.code(org.id), (prev) => (prev ? { ...prev, repos: prev.repos.map((r) => (r.projectId === repo.projectId ? repo : r)) } : prev));
+  const store = (repo: CodeRepoInfo) => qc.setQueryData<CodeIndexOverview>(kKeys.code(org.id), (prev) => withCodeRepo(prev, repo));
   return {
     setEnabled: useMutation({
-      mutationFn: ({ projectId, enabled }: { projectId: string; enabled: boolean }) => api.put<{ repo: CodeRepoInfo }>(`${BASE}/code/${projectId}`, { enabled }),
+      mutationFn: ({ repo, enabled }: { repo: Pick<CodeRepoInfo, 'repoId' | 'projectId'>; enabled: boolean }) => api.put<{ repo: CodeRepoInfo }>(codeRepoPath(repo), { enabled }),
       onSuccess: (r) => {
         store(r.repo);
         void qc.invalidateQueries({ queryKey: [...kKeys.code(org.id), 'search'] });
       },
     }),
     sync: useMutation({
-      mutationFn: (projectId: string) => api.post<{ repo: CodeRepoInfo }>(`${BASE}/code/${projectId}/sync`),
+      mutationFn: (repo: Pick<CodeRepoInfo, 'repoId' | 'projectId'>) => api.post<{ repo: CodeRepoInfo }>(`${codeRepoPath(repo)}/sync`),
       onSuccess: (r) => store({ ...r.repo, status: 'queued' }),
     }),
   };
