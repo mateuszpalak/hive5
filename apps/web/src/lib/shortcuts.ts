@@ -17,7 +17,7 @@ export const SHELL_SHORTCUTS = [
   { id: 'prev-unread', keys: 'alt+arrowup', label: 'Poprzedni nieprzeczytany kanał', group: 'Nawigacja' },
   { id: 'next-unread', keys: 'alt+arrowdown', label: 'Następny nieprzeczytany kanał', group: 'Nawigacja' },
   // ⌘J / Ctrl+J (Chrome's downloads on Windows/Linux, Safari's "jump to selection"): taken over in the app
-  { id: 'next-waiting', keys: 'mod+j', label: 'Następna rzecz czekająca na mnie (zgoda, wybór, decyzja) — po kolei, w kółko', group: 'Nawigacja' },
+  { id: 'next-waiting', keys: 'mod+j', label: 'Następna rzecz czekająca na mnie (zgoda, wybór, plan, decyzja), po kolei, w kółko', group: 'Nawigacja' },
   { id: 'mark-read', keys: 'escape', label: 'Oznacz bieżący kanał jako przeczytany', group: 'Czat' },
   // ⌘B stays free for bold in text fields (and is Firefox's bookmarks sidebar)
   { id: 'toggle-sidebar', keys: 'mod+\\', label: 'Pokaż / ukryj panel boczny', group: 'Nawigacja' },

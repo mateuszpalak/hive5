@@ -1,12 +1,30 @@
-import type { ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
-import { ArrowRight, AtSign, CheckCircle2, ClipboardCheck, Eye, FileDiff, Handshake, KeyRound, ListChecks, MessageSquare, PauseCircle, RotateCcw, ShieldCheck, Waypoints, XCircle } from 'lucide-react';
+import {
+  ArrowRight,
+  AtSign,
+  CheckCircle2,
+  ChevronDown,
+  ClipboardCheck,
+  ClipboardList,
+  Eye,
+  FileDiff,
+  Handshake,
+  KeyRound,
+  ListChecks,
+  MessageSquare,
+  PauseCircle,
+  RotateCcw,
+  ShieldCheck,
+  Waypoints,
+  XCircle,
+} from 'lucide-react';
 import { riskFromRef, type DashboardActivityItem, type DashboardDecision } from '@hive/contracts';
-import { api } from '@/shell';
+import { api, ModuleSlot } from '@/shell';
 import { Badge, Button, cn, HoldButton, RiskChips, toast } from '@/ui';
 import { relativeTime } from './inbox-logic';
-import { actionRequest, DECISION_LABEL, decisionActions, failedRuns, gateDecisionLink, plural, splitDecisions, type DecisionAction, type FailedRun } from './logic';
+import { actionRequest, DECISION_LABEL, decisionActions, failedRuns, gateDecisionLink, inlineDecisionLabel, plural, splitDecisions, type DecisionAction, type FailedRun } from './logic';
 
 const DECISION_ICON: Record<DashboardDecision['kind'], ReactNode> = {
   workflow_gate: <ShieldCheck />,
@@ -20,6 +38,7 @@ const DECISION_ICON: Record<DashboardDecision['kind'], ReactNode> = {
   limit_pause: <PauseCircle />,
   chain_brake: <Waypoints />,
   choice: <ListChecks />,
+  plan: <ClipboardList />,
 };
 
 /** W3: amber marks only what waits for this person; everything else is a neutral surface */
@@ -110,7 +129,7 @@ function DecisionHero({ decide, failed }: { decide: DashboardDecision[]; failed:
   );
 }
 
-const URGENT_KINDS: DashboardDecision['kind'][] = ['handoff', 'tool_approval', 'workflow_gate', 'limit_pause', 'chain_brake'];
+const URGENT_KINDS: DashboardDecision['kind'][] = ['handoff', 'tool_approval', 'workflow_gate', 'limit_pause', 'chain_brake', 'plan'];
 
 function DecisionRow({ d }: { d: DashboardDecision }) {
   const qc = useQueryClient();
@@ -130,6 +149,10 @@ function DecisionRow({ d }: { d: DashboardDecision }) {
   const urgent = URGENT_KINDS.includes(d.kind);
   const actions = decisionActions(d);
   const gateLink = gateDecisionLink(d);
+  // choice and plan cards are answered in full by their module's card (`dashboard.decision`), unfolded under the row
+  const inline = inlineDecisionLabel(d.kind);
+  const [open, setOpen] = useState(false);
+  const panelId = useId();
   // agent tool approvals: the same risk chips and hold-to-confirm as the chat card (idea F2)
   const risk = d.kind === 'tool_approval' ? riskFromRef(d.ref) : null;
   return (
@@ -180,10 +203,27 @@ function DecisionRow({ d }: { d: DashboardDecision }) {
             </Button>
           ),
         )}
-        <Button size="sm" variant={actions.length ? 'outline' : 'primary'} icon={<ArrowRight className="size-4" />} onClick={() => router.history.push(gateLink ?? d.link)}>
+        {inline && (
+          <Button
+            size="sm"
+            variant="primary"
+            aria-expanded={open}
+            aria-controls={panelId}
+            icon={<ChevronDown className={cn('size-4 transition-transform motion-reduce:transition-none', open && 'rotate-180')} />}
+            onClick={() => setOpen((v) => !v)}
+          >
+            {open ? 'Zwiń' : inline}
+          </Button>
+        )}
+        <Button size="sm" variant={actions.length || inline ? 'outline' : 'primary'} icon={<ArrowRight className="size-4" />} onClick={() => router.history.push(gateLink ?? d.link)}>
           {gateLink ? 'Otwórz i zdecyduj' : 'Otwórz'}
         </Button>
       </div>
+      {inline && open && (
+        <div id={panelId} className="w-full min-w-0">
+          <ModuleSlot name="dashboard.decision" props={{ decision: d, onDecided: () => void qc.invalidateQueries({ queryKey: ['dashboard'] }) }} />
+        </div>
+      )}
     </li>
   );
 }

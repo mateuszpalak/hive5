@@ -3,9 +3,13 @@ import type { DashboardActivityItem, DashboardDecision } from '@hive/contracts';
 import {
   actionRequest,
   countersHealth,
+  DASHBOARD_EVENTS,
+  DECIDED_IN_SLOT,
+  DECISION_LABEL,
   decisionActions,
   failedRuns,
   gateDecisionLink,
+  inlineDecisionLabel,
   moveVisibleWidget,
   moveWidget,
   plural,
@@ -74,6 +78,17 @@ describe('dashboard widgets', () => {
     expect(actionRequest({ kind: 'handoff', ref: { handoffId: 'h' } }, 'decline')).toEqual({ path: '/api/team/handoffs/h/decide', body: { decision: 'reject' } });
     expect(actionRequest({ kind: 'human_task', ref: { runId: 'r', nodeId: 'n' } }, 'complete')?.path).toBe('/api/workflows/runs/r/steps/n/complete');
     expect(actionRequest({ kind: 'dm', ref: {} }, 'approve')).toBeNull();
+  });
+
+  it('decides plans with the plan card itself, unfolded on the Dashboard and in the Inbox (PLQ-438)', () => {
+    expect(DECIDED_IN_SLOT.has('plan')).toBe(true);
+    expect(decisionActions({ kind: 'plan' })).toEqual([]);
+    expect(actionRequest({ kind: 'plan', ref: { planId: 'p' } }, 'approve')).toBeNull();
+    expect(inlineDecisionLabel('plan')).toBe('Przejrzyj plan');
+    expect(inlineDecisionLabel('choice')).toBe('Odpowiedz');
+    expect(inlineDecisionLabel('tool_approval')).toBeNull();
+    expect(DECISION_LABEL.plan).toBe('Plan do akceptacji');
+    expect(DASHBOARD_EVENTS).toContain('agent.plan.changed');
   });
 
   it('pluralizes in Polish', () => {

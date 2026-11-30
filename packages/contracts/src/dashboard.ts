@@ -8,7 +8,7 @@ import type { UsageTotals } from './agents-v3.ts';
  */
 
 export type DashboardDecisionKind =
-  'workflow_gate' | 'workflow_review' | 'human_task' | 'tool_approval' | 'handoff' | 'mention' | 'dm' | 'instructions_proposal' | 'limit_pause' | 'chain_brake' | 'choice';
+  'workflow_gate' | 'workflow_review' | 'human_task' | 'tool_approval' | 'handoff' | 'mention' | 'dm' | 'instructions_proposal' | 'limit_pause' | 'chain_brake' | 'choice' | 'plan';
 
 /** Something waiting for the viewer, with actions available right on the dashboard. */
 export interface DashboardDecision {
@@ -26,7 +26,8 @@ export interface DashboardDecision {
    *  workflow_gate: runId, nodeId · workflow_review: runId, nodeId · tool_approval: approvalId ·
    *  handoff: handoffId · human_task: runId, nodeId, taskId · mention / dm: channelId, messageId ·
    *  instructions_proposal: proposalId, agentId · limit_pause: pauseId, runId · chain_brake: brakeId, channelId ·
-   *  choice: channelId, messageId (+ decisionId for a decision request)
+   *  choice: channelId, messageId (+ decisionId for a decision request) ·
+   *  plan: planId, runId, agentId, version (PLQ-438, "Plan first")
    */
   ref: Record<string, string>;
   /** who asks (agent / person name) */

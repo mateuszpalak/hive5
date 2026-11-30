@@ -2,8 +2,8 @@ import { useId, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, ChevronRight, CircleSlash, ListChecks, PencilLine, X } from 'lucide-react';
 import { MAX_PLAN_FEEDBACK_CHARS, planFirstSupport, type Id, type PlanFirstChannelSetting, type PlanFirstSupport, type ProviderInfo, type RunPlan, type RunPlanAction } from '@hive/contracts';
-import { api, useServerCapability, useSession, useWsEvent, type ChannelSlotProps, type ChatMessageSlotProps, type NoticeSlotProps } from '@/shell';
-import { Badge, Button, cn, Markdown, Switch, Textarea, toast } from '@/ui';
+import { api, useServerCapability, useSession, useWsEvent, type ChannelSlotProps, type ChatMessageSlotProps, type DecisionSlotProps, type NoticeSlotProps } from '@/shell';
+import { Badge, Button, cn, Markdown, Spinner, Switch, Textarea, toast } from '@/ui';
 import { relativeTime } from './format';
 
 /**
@@ -301,6 +301,25 @@ function NoticePlan({ id, onResolved }: { id: Id; onResolved: () => void }) {
       <PlanCard plan={q.data} inChat bare onDecided={onResolved} />
     </div>
   );
+}
+
+// ---- Dashboard / Inbox (slot `dashboard.decision`, kind `plan`) ------------------------------------------
+
+/**
+ * PLQ-438: a plan waiting for me on the Dashboard and in the Inbox: the same card, decided in place
+ * (approve / revise / reject), so mod+J reaches it too.
+ */
+export function PlanDecisionSlot({ decision, onDecided }: DecisionSlotProps) {
+  const id = decision.kind === 'plan' ? (decision.ref['planId'] ?? null) : null;
+  const q = useQuery({
+    queryKey: planKeys.one(id ?? ''),
+    enabled: Boolean(id),
+    queryFn: async () => (await api.get<{ plan: RunPlan }>(`/api/agents/plans/${id}`)).plan,
+  });
+  if (!id) return null;
+  if (q.isLoading) return <Spinner />;
+  if (q.error || !q.data) return <p className="text-sm text-muted">Nie udało się wczytać planu.</p>;
+  return <PlanCard plan={q.data} onDecided={onDecided} />;
 }
 
 // ---- run page -------------------------------------------------------------------------------------------
