@@ -27,7 +27,7 @@ const pull = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-describe('github 1.1.0 — idempotent actions', () => {
+describe('github 1.1.0: idempotent actions', () => {
   it('appends a hidden marker once', () => {
     expect(withMarker('Hej', KEY)).toBe(`Hej\n\n${hiddenMarker(KEY)}`);
     expect(withMarker(withMarker('Hej', KEY), KEY)).toBe(`Hej\n\n${hiddenMarker(KEY)}`);
@@ -80,7 +80,7 @@ describe('github 1.1.0 — idempotent actions', () => {
   });
 });
 
-describe('github 1.1.0 — polling', () => {
+describe('github 1.1.0: polling', () => {
   it('derives events from timestamps and head changes', () => {
     const since = '2026-11-20T09:00:00Z';
     expect(pullEvents(pull() as never, since, undefined)).toEqual(['opened']);

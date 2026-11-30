@@ -39,6 +39,8 @@ jobs:
         run: npm run lint
       - name: Prettier
         run: npm run format:check
+      - name: No em dash (PLQ-475)
+        run: npm run check:em-dash
 
   node:
     name: typecheck, build, npm test

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Scripted stand-in for `codex app-server` (JSON-RPC over stdio, no "jsonrpc" member — as the
+// Scripted stand-in for `codex app-server` (JSON-RPC over stdio, no "jsonrpc" member, as in the
 // real one). Scenario from FAKE_CODEX_SCENARIO; every message received is appended to
 // FAKE_CODEX_LOG (one JSON per line) together with the CODEX_HOME it ran with.
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';

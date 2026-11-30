@@ -44,6 +44,11 @@ Where the details live:
   Polish exists only as a translation (the `pl` translation files). Applied migrations and published
   plugin / catalog versions stay as they are (immutable). Discuss with the owner in the language
   they use.
+- No em dash (U+2014) anywhere: code, comments, docs, UI strings, catalog and plugin content,
+  commits and PR text. Use a colon, comma, period and a new sentence, parentheses, or a plain
+  hyphen in ranges. `npm run check:em-dash` (part of `npm run check` and CI) fails on one outside
+  applied migrations and published (non-latest) plugin / catalog versions; a new plugin or catalog
+  version must be clean.
 - UI language (D42): every UI string goes through an i18n catalog (`defineMessages` from `@/shell`
   / `@/lib/i18n`) with both `en` and `pl` entries, no em dash; dates and numbers through the locale
   helpers in `@/lib/i18n`, never a hard-coded `'pl-PL'`.
@@ -206,7 +211,7 @@ Run what your change can break; don't re-run unchanged broad suites for a docs-o
 | Rust dependencies | `cargo deny --manifest-path <crate>/Cargo.toml --config deny.toml --locked check` (policy: `deny.toml`) |
 | end to end | `npm run smoke` against a fresh DB with `ALLOW_DEV_LOGIN=1` (see `docs/ARCHITECTURE.md`) |
 
-- `npm run check` = typecheck + lint + format check + `npm run test:unit` (the web and packages
+- `npm run check` = em dash check + typecheck + lint + format check + `npm run test:unit` (the web and packages
   vitest projects; server tests need Postgres and are not in it). `npm run format` / `npm run lint:fix`
   fix what they can. Prettier skips Markdown, HTML, Rust and the integrity-hashed `plugins/*/<version>/`
   and `catalog/` (`.prettierignore`).
@@ -216,7 +221,7 @@ Run what your change can break; don't re-run unchanged broad suites for a docs-o
   `src/sdk.ts` (tests may use `app.ts`/`core`, never another module; shared fixtures live in
   `apps/server/test/`); `@hive/contracts` imports only `zod`. Need something from the app in a web
   module? Export it from `apps/web/src/shell.ts`.
-- CI (`.github/workflows/ci.yml`) runs lint + format check, typecheck, build, `npm test` on pgvector
+- CI (`.github/workflows/ci.yml`) runs lint + format check + em dash check, typecheck, build, `npm test` on pgvector
   Postgres, `cargo test`, cargo fmt + clippy for both Rust crates, cargo deny, root run-as tests and
   Windows checks.
 - Tests use no network: inject fakes (provider plugin, `FakeCore`, fetch). Server tests clone a
