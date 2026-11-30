@@ -8,6 +8,7 @@ import type { EventBus } from '../bus.ts';
 import type { EnsuredMembership, Identity } from '../identity.ts';
 import type { OrgInvites } from '../invites.ts';
 import type { Logger } from '../logger.ts';
+import type { WsHub } from '../ws.ts';
 import { writeAudit } from '../audit.ts';
 import type { GoogleOAuth } from './google.ts';
 import type { SessionStore } from './sessions.ts';
@@ -92,6 +93,8 @@ export interface AuthRoutesDeps {
   /** PLQ-477: a valid invite (or a membership from one) lets an e-mail in without an allowlist entry */
   invites: OrgInvites;
   bus: EventBus;
+  /** refreshes the org ids cached on a user's open WebSocket connections after they join an org */
+  hub: Pick<WsHub, 'refreshUser'>;
   google: GoogleOAuth | null;
   log: Logger;
   version: string;
@@ -108,7 +111,7 @@ export function setSessionCookie(reply: FastifyReply, config: HiveConfig, token:
 }
 
 export async function registerAuthRoutes(app: FastifyInstance, deps: AuthRoutesDeps): Promise<void> {
-  const { config, db, sessions, identity, invites, bus, google, log } = deps;
+  const { config, db, sessions, identity, invites, bus, hub, google, log } = deps;
   const redirectUri = `${config.baseUrl}/auth/google/callback`;
   // brute-force protection for login endpoints (off in tests, which log in many users quickly)
   const strictLimit = config.env === 'test' ? {} : { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } };
@@ -117,6 +120,7 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: AuthRoutesD
 
   /** new memberships (accepted invites, allowlist join) reach the org like any other new member */
   const announceJoined = async (membership: EnsuredMembership) => {
+    if (membership.joined.length > 0) await hub.refreshUser(membership.joined[0]!.userId);
     for (const member of membership.joined) {
       await bus.emit('org.member.added', { member }, { audience: { org: member.orgId } });
       await bus.emit('org.invites.changed', { orgId: member.orgId }, { audience: { org: member.orgId } });

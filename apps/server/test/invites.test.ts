@@ -25,7 +25,7 @@ describe('org invites (Google login, allowlist firma.example only)', () => {
   let t: TestApp;
   let owner: AuthTokenResponse;
   let orgId: string;
-  const emails = ['owner@firma.example', 'gosc@mail.example', 'admin2@mail.example', 'stary@mail.example', 'odwolany@mail.example', 'czlonek@firma.example', 'obcy@mail.example'];
+  const emails = ['owner@firma.example', 'gosc@mail.example', 'admin2@mail.example', 'stary@mail.example', 'odwolany@mail.example', 'czlonek@firma.example', 'obcy@mail.example', 'dawny@mail.example'];
 
   beforeAll(async () => {
     const google = fakeGoogle(Object.fromEntries(emails.map((e) => [`code-${e}`, identity(e)])));
@@ -146,6 +146,13 @@ describe('org invites (Google login, allowlist firma.example only)', () => {
     expect(res.statusCode).toBe(403);
     const users = await t.db`SELECT 1 FROM users WHERE email = 'odwolany@mail.example'`;
     expect(users).toHaveLength(0);
+  });
+
+  it('a membership that came only from the allowlist does not admit an address that is off the allowlist', async () => {
+    // e.g. joined while the address was allowlisted, and the server admin removed it from .env since
+    const [legacy] = await t.db<{ id: string }[]>`INSERT INTO users (email, name) VALUES ('dawny@mail.example', 'dawny') RETURNING id`;
+    await t.db`INSERT INTO org_members (org_id, user_id, role) VALUES (${orgId}, ${legacy!.id}, 'member')`;
+    expect((await googleLogin('dawny@mail.example')).statusCode).toBe(403);
   });
 
   it('removes a member: sessions end and the allowlist does not add them back', async () => {

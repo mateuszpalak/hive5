@@ -147,7 +147,7 @@ export async function buildApp(opts: BuildOptions): Promise<HiveApp> {
 
   // ---- core routes -----------------------------------------------------------------------------
   const invites = new OrgInvites(db);
-  await registerAuthRoutes(app, { config, db, sessions, identity, invites, bus, google, log, version: VERSION });
+  await registerAuthRoutes(app, { config, db, sessions, identity, invites, bus, hub, google, log, version: VERSION });
   await registerCoreRoutes(app, { db, auth, identity, invites, sessions, bus, hub, version: VERSION, serverUrl: config.baseUrl, support: config.support });
   await registerFeatureRoutes(app, { db, auth, identity, bus, service: features });
   await registerSidebarLayoutRoutes(app, { db, auth, bus });
