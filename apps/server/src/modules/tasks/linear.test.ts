@@ -5,7 +5,7 @@ import { createTestApp, type TestApp } from '../../../test/helpers.ts';
 import type { ModuleContext } from '../../sdk.ts';
 import { createLinearBridge, resolveStatus } from './linear-bridge.ts';
 import type { TasksServiceImpl } from './service.ts';
-import type { TaskActivity, TaskColumn, TaskComment } from './types.ts';
+import type { TaskActivity, TaskBoard, TaskColumn, TaskComment } from './types.ts';
 
 const TEAM_ID = '9d2f0a54-2222-4c1c-9a7e-1234567890ab';
 const SECRET = 'whsec_linear_test';
@@ -95,6 +95,7 @@ let webId: string;
 let apiId: string;
 let ownerEmail: string;
 let installed = true;
+let pluginVersion = '1.0.0';
 let settings: Record<string, unknown> = {};
 
 const api = (method: 'GET' | 'POST' | 'PATCH' | 'DELETE', url: string, payload?: unknown) =>
@@ -142,7 +143,7 @@ beforeAll(async () => {
     getInstalledItem: async ({ slug, orgId: o }: { slug: string; orgId: string }): Promise<InstalledItem | null> =>
       slug === 'linear' && installed && o === orgId
         ? {
-            installation: { id: randomUUID(), orgId, kind: 'app', slug: 'linear', version: '1.0.0', enabled: true, settings: {}, installedBy: login.user.id, installedAt: '', updatedAt: '' },
+            installation: { id: randomUUID(), orgId, kind: 'app', slug: 'linear', version: pluginVersion, enabled: true, settings: {}, installedBy: login.user.id, installedAt: '', updatedAt: '' },
             manifest: {},
             dir: '',
           }
@@ -304,5 +305,99 @@ describe('linear sync', () => {
     await t.db`UPDATE plugin_kv SET value = jsonb_set(value, '{lastSyncAt}', '"2020-01-01T00:00:00.000Z"') WHERE plugin = 'linear' AND key = 'tasks.syncStatus'`;
     await bridge.tick();
     expect(pulls()).toBe(before + 1);
+  });
+});
+
+describe('Linear team → board (PLQ-456, D36)', () => {
+  const PAY_TEAM = { id: randomUUID(), key: 'PAY', name: 'Payments' };
+  const QA_TEAM = { id: randomUUID(), key: 'QA', name: 'Quality' };
+  let payBoard: TaskBoard;
+  const taskOf = async (externalId: string) => {
+    const res = (await api('GET', `/projects/${webId}/tasks?limit=500`)).json() as { tasks: Task[] };
+    return res.tasks.find((x) => x.source.externalId === externalId);
+  };
+
+  it('stores a Linear team per board, unique inside the project', async () => {
+    const created = await api('POST', `/projects/${webId}/boards`, { name: 'Płatności', linearTeam: 'PAY' });
+    expect(created.statusCode, created.body).toBe(201);
+    payBoard = (created.json() as { board: TaskBoard }).board;
+    expect(payBoard.linearTeam).toBe('PAY');
+    const dup = await api('POST', `/projects/${webId}/boards`, { name: 'Inna', linearTeam: 'pay' });
+    expect(dup.statusCode).toBe(409);
+    expect(dup.json()).toMatchObject({ error: { message: expect.stringContaining('zespół Linear') } });
+    expect((await api('POST', `/projects/${webId}/boards`, { name: 'Zła', linearTeam: 'a b' })).statusCode).toBe(400);
+    // the same team may link a board in another project (one team serving several projects)
+    const other = await api('POST', `/projects/${apiId}/boards`, { name: 'Płatności API', linearTeam: 'QA' });
+    expect(other.statusCode, other.body).toBe(201);
+    const unlinked = await api('PATCH', `/projects/${apiId}/boards/${(other.json() as { board: TaskBoard }).board.id}`, { linearTeam: null });
+    expect((unlinked.json() as { board: TaskBoard }).board.linearTeam).toBeNull();
+  });
+
+  it('pulls an issue onto the board of its team, before defaultProject', async () => {
+    const issue = makeIssue(5, { team: PAY_TEAM, state: STATES[2]!, updatedAt: '2027-01-01T00:00:00.000Z' });
+    issues.set(issue.id, issue);
+    const res = (await api('POST', '/linear/sync')).json() as { result: { created: number } };
+    expect(res.result.created).toBeGreaterThanOrEqual(1);
+    const task = await taskOf(issue.id);
+    expect(task).toMatchObject({ projectId: webId, boardId: payBoard.id, status: 'in_progress' });
+  });
+
+  it('moves the task when the issue moves to another team linked in the same project', async () => {
+    const qa = await api('POST', `/projects/${webId}/boards`, { name: 'QA', linearTeam: QA_TEAM.key });
+    const qaBoard = (qa.json() as { board: TaskBoard }).board;
+    const issue = [...issues.values()].find((i) => i.identifier === 'ENG-5')!;
+    issues.set(issue.id, { ...issue, team: QA_TEAM, updatedAt: '2027-01-02T00:00:00.000Z' });
+    await api('POST', '/linear/sync');
+    const task = (await taskOf(issue.id))!;
+    expect(task.boardId).toBe(qaBoard.id);
+    expect(task.status).toBe('in_progress');
+    const detail = (await api('GET', `/${task.id}`)).json() as { activity: TaskActivity[] };
+    expect(detail.activity.map((a) => a.kind)).toContain('board_changed');
+  });
+
+  it('pushes status from the task board columns to the issue team', async () => {
+    const issue = [...issues.values()].find((i) => i.identifier === 'ENG-5')!;
+    const task = (await taskOf(issue.id))!;
+    const before = updates.length;
+    expect((await api('POST', `/${task.id}/move`, { status: 'done', index: 0 })).statusCode).toBe(200);
+    await (t.services.tasks as TasksServiceImpl).idle();
+    // (the scheduler test above registered a second bridge, so the push may be recorded twice)
+    const pushed = updates.slice(before);
+    expect(pushed.length).toBeGreaterThan(0);
+    expect(pushed.every((u) => u.id === issue.id && u.input['stateId'] === 's-done')).toBe(true);
+  });
+
+  it('plugin 1.3.0: a label decides the project and board, and a label maps to a repository', async () => {
+    pluginVersion = '1.3.0';
+    const prev = settings;
+    settings = { ...settings, projectMapping: 'Website => web, etykieta:Płatności => web/platnosci', repoMapping: 'backend => api-svc' };
+    try {
+      const repo = await t.app.inject({
+        method: 'POST',
+        url: `/api/projects/${webId}/repos`,
+        headers: t.bearer(token),
+        payload: { name: 'API', slug: 'api-svc', role: 'service', sourceKind: 'github', source: 'acme/api-svc' },
+      });
+      expect(repo.statusCode, repo.body).toBe(201);
+      const repoId = (repo.json() as { repo: { id: string } }).repo.id;
+      // team OPS would go to the Api project (settings before D36); the label wins
+      const issue = makeIssue(6, {
+        team: { id: randomUUID(), key: 'OPS', name: 'Ops' },
+        labels: {
+          nodes: [
+            { id: 'l1', name: 'Płatności' },
+            { id: 'l2', name: 'backend' },
+          ],
+        },
+        updatedAt: '2027-01-03T00:00:00.000Z',
+      });
+      issues.set(issue.id, issue);
+      await api('POST', '/linear/sync');
+      const task = await taskOf(issue.id);
+      expect(task).toMatchObject({ projectId: webId, boardId: payBoard.id, repoId });
+    } finally {
+      settings = prev;
+      pluginVersion = '1.0.0';
+    }
   });
 });

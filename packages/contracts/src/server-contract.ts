@@ -78,6 +78,8 @@ export const SERVER_CAPABILITIES = [
   'code-index-repos',
   /** PLQ-455 (D36): device runs get the routed repository (`RunnerJob.repo`); devices map a local path per repository */
   'device-repo-paths',
+  /** PLQ-456 (D36): a Linear team links to a board (`linearTeam` on boards); Linear issues land on the board of their team */
+  'linear-boards',
 ] as const;
 
 export const serverCapabilitySchema = z.enum(SERVER_CAPABILITIES);

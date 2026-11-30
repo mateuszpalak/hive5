@@ -4,6 +4,7 @@ import type { ModuleContext } from '../../sdk.ts';
 import { createPluginKv } from '../../sdk.ts';
 import type { TasksServiceImpl } from './service.ts';
 import type { IntegrationEventPayload, TaskColumn } from './types.ts';
+import { repoForRefs, routeIssue, teamMatches, type IssueTarget, type RoutingBoard } from './linear-routing.ts';
 
 /**
  * Bridge between the `linear` app plugin and the task board:
@@ -49,6 +50,11 @@ interface LinearTaskFieldsLike {
   dueAt: string | null;
   assigneeEmail: string | null;
   projectRefs: string[];
+  /** plugin ≥ 1.3.0 (PLQ-456): mapped references only, then the fallback ones */
+  mappedProjectRefs?: string[];
+  fallbackProjectRefs?: string[];
+  /** plugin ≥ 1.3.0 (PLQ-456): repositories from the label mapping */
+  repoRefs?: string[];
   teamId: string | null;
   teamKey: string | null;
   linearProjectId: string | null;
@@ -199,23 +205,29 @@ export function createLinearBridge(ctx: ModuleContext, service: TasksServiceImpl
       SELECT id, slug, settings FROM projects WHERE org_id = ${orgId} AND archived_at IS NULL ORDER BY created_at`;
   }
 
-  async function resolveProject(orgId: Id, fields: LinearTaskFieldsLike): Promise<Id | null> {
-    const projects = await orgProjects(orgId);
-    for (const ref of fields.projectRefs) {
-      const p = projects.find((x) => x.id === ref || x.slug === ref.toLowerCase());
-      if (p) return p.id;
-    }
-    if (fields.linearProjectId) {
-      const p = projects.find((x) => x.settings?.linearProjectId === fields.linearProjectId);
-      if (p) return p.id;
-    }
-    const team = [fields.teamId, fields.teamKey?.toUpperCase()].filter(Boolean);
-    const byTeam = projects.find((x) => {
-      const t = x.settings?.linearTeamId;
-      return typeof t === 'string' && (team.includes(t) || team.includes(t.toUpperCase()));
-    });
-    if (byTeam) return byTeam.id;
-    return projects.length === 1 ? projects[0]!.id : null;
+  async function orgBoards(orgId: Id): Promise<RoutingBoard[]> {
+    return db<RoutingBoard[]>`
+      SELECT id, project_id, slug, name, linear_team FROM task_boards WHERE org_id = ${orgId} ORDER BY position, created_at`;
+  }
+
+  /** PLQ-456 (D36): project and board of a new task (see `routeIssue` for the order). */
+  async function resolveTarget(r: Extract<Resolved, { ok: true }>, fields: LinearTaskFieldsLike): Promise<IssueTarget | null> {
+    const orgId = r.appCtx.orgId;
+    const target = routeIssue(fields, r.settings, await orgProjects(orgId), await orgBoards(orgId));
+    if (!target) log.debug({ orgId, issue: fields.identifier, team: fields.teamKey }, 'tasks/linear: no project decides for this issue, skipped');
+    return target;
+  }
+
+  /** PLQ-456: the board of `projectId` linked to the issue's Linear team, if any. */
+  async function teamBoard(projectId: Id, fields: Pick<LinearTaskFieldsLike, 'teamId' | 'teamKey'>): Promise<Id | null> {
+    const boards = await service.listBoards(projectId);
+    return boards.find((b) => teamMatches(b.linearTeam ?? null, fields))?.id ?? null;
+  }
+
+  /** PLQ-456: repository from the label mapping, when it names exactly one repository of the project. */
+  async function mappedRepo(projectId: Id, fields: LinearTaskFieldsLike): Promise<Id | null> {
+    if (!fields.repoRefs?.length) return null;
+    return repoForRefs(fields.repoRefs, await ctx.identity.listProjectRepos(projectId));
   }
 
   async function userIdByEmail(orgId: Id, email: string | null): Promise<Id | null> {
@@ -257,11 +269,27 @@ export function createLinearBridge(ctx: ModuleContext, service: TasksServiceImpl
         dueAt: fields.dueAt,
         context: { ...existing.context, linear: { ...lin } as unknown as JsonObject },
       };
+      // PLQ-456 (D36): the issue moved to another Linear team → the task follows to the board of
+      // that team in the same project (when there is one); otherwise it stays where it is.
+      let boardId = existing.boardId;
+      if (prev && (prev.teamId ?? null) !== (lin.teamId ?? null) && (lin.teamId || lin.teamKey)) {
+        const target = await teamBoard(existing.projectId, fields);
+        if (target && target !== existing.boardId) {
+          patch.boardId = target;
+          boardId = target;
+        }
+      }
       // Only follow Linear's state when it actually changed there — a Hive-only column without a
-      // Linear counterpart must not be reverted by every pull.
-      if (!prev || prev.stateId !== lin.stateId) {
-        const columns = await service.listColumns(existing.projectId, existing.boardId);
+      // Linear counterpart must not be reverted by every pull. Columns are the task's board's
+      // (states per board).
+      if (!prev || prev.stateId !== lin.stateId || boardId !== existing.boardId) {
+        const columns = await service.listColumns(existing.projectId, boardId);
         patch.status = resolveStatus(columns, fields);
+      }
+      // PLQ-456: a label mapped to a repository fills an empty task repository, never replaces one
+      if (!existing.repoId) {
+        const repoId = await mappedRepo(existing.projectId, fields);
+        if (repoId) patch.repoId = repoId;
       }
       if (!prev || prev.assigneeEmail !== fields.assigneeEmail) {
         const uid = await userIdByEmail(orgId, fields.assigneeEmail);
@@ -273,14 +301,19 @@ export function createLinearBridge(ctx: ModuleContext, service: TasksServiceImpl
     }
 
     if (fields.archived) return 'skipped';
-    const projectId = await resolveProject(orgId, fields);
-    if (!projectId) return 'skipped';
-    const columns = await service.listColumns(projectId);
+    const target = await resolveTarget(r, fields);
+    if (!target) return 'skipped';
+    const { projectId } = target;
+    const boardId = target.boardId ?? undefined;
+    const columns = await service.listColumns(projectId, boardId);
     const uid = await userIdByEmail(orgId, fields.assigneeEmail);
+    const repoId = await mappedRepo(projectId, fields);
     const task = await service.createTask(
       {
         orgId,
         projectId,
+        ...(boardId ? { boardId } : {}),
+        ...(repoId ? { repoId } : {}),
         title: fields.title,
         description: fields.description,
         status: resolveStatus(columns, fields),

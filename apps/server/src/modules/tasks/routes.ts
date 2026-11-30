@@ -61,8 +61,12 @@ const boardFields = {
   description: z.string().max(2000),
   team: z.string().trim().max(80).nullable(),
   defaultRepoIds: z.array(uuid).max(20),
+  /** PLQ-456: Linear team key (ENG) or id; null or "" unlinks */
+  linearTeam: z.string().trim().max(64).nullable(),
 };
-const boardCreateBody = z.object({ ...boardFields, copyColumnsFrom: uuid.nullable() }).partial({ slug: true, description: true, team: true, defaultRepoIds: true, copyColumnsFrom: true });
+const boardCreateBody = z
+  .object({ ...boardFields, copyColumnsFrom: uuid.nullable() })
+  .partial({ slug: true, description: true, team: true, defaultRepoIds: true, linearTeam: true, copyColumnsFrom: true });
 const boardUpdateBody = z.object({ ...boardFields, isDefault: z.literal(true) }).partial();
 /** `board`: a board id, or 'all' (every board of the project); absent = the default board */
 const boardQuery = z.object({ board: z.union([uuid, z.literal('all')]).optional() });

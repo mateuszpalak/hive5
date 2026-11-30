@@ -40,6 +40,8 @@ export interface BoardBody {
   team?: string | null;
   /** PLQ-453 (D36): the board's default repositories */
   defaultRepoIds?: Id[];
+  /** PLQ-456 (D36): Linear team key (ENG) or id whose issues land on the board; null unlinks */
+  linearTeam?: string | null;
 }
 
 const errorToast = (title: string) => (err: unknown) => toast.error(title, { description: err instanceof Error ? err.message : String(err) });
