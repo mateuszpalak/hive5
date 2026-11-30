@@ -1,5 +1,7 @@
 import type { ShownStatus } from '@/ui';
 import type { Mention } from '@hive/contracts';
+import { compareText, lazyRecord } from '@/shell';
+import { chatMessages } from './messages';
 
 /**
  * Mention markup shared with the server (apps/server/src/modules/chat/mentions.ts):
@@ -82,9 +84,9 @@ export interface MentionCandidate {
 
 /** people first, then the team's agents, then remote (A2A) agents — also the display groups */
 const KIND_ORDER: Record<MentionCandidate['kind'], number> = { user: 0, agent: 1, remote: 2 };
-export const MENTION_GROUP_LABEL: Record<MentionCandidate['kind'], string> = { user: 'Osoby', agent: 'Agenci', remote: 'Agenci A2A' };
+export const MENTION_GROUP_LABEL = lazyRecord(['user', 'agent', 'remote'] as const satisfies readonly MentionCandidate['kind'][], (k) => chatMessages.t(`mention.${k}`));
 
-const byGroup = (a: MentionCandidate, b: MentionCandidate) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || a.name.localeCompare(b.name, 'pl');
+const byGroup = (a: MentionCandidate, b: MentionCandidate) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || compareText(a.name, b.name);
 
 /**
  * Candidates for "@query", grouped people → agents → remote agents (the composer shows a heading

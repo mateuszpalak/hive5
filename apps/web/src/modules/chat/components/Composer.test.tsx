@@ -6,6 +6,7 @@ import type { Attachment } from '@hive/contracts';
 
 const discard = vi.fn(async (_id: string) => {});
 vi.mock('@/shell', async () => ({
+  ...(await vi.importActual<object>('@/lib/i18n')),
   ...(await vi.importActual<object>('@/lib/composer-tokens')),
   ws: { sendTyping: vi.fn() },
   useSession: () => ({ org: { id: 'org-1' } }),

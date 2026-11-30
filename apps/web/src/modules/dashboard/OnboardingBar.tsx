@@ -13,18 +13,12 @@ import { useChannels } from '../chat/hooks';
 /* eslint-enable hive/module-boundaries */
 import { currentStep, onboardingPatch, onboardingStateOf, onboardingSteps, repoProjects, shouldShowOnboarding, wroteToAgent, type OnboardingStep, type OnboardingStepId } from './onboarding';
 import './onboarding.css';
+import { dashboardMessages } from './messages';
 
 const PRODUCT_TEAM = teamTemplate('product');
 
 /** What the bee says at each step. */
-const SAYS: Record<OnboardingStepId | 'done', string> = {
-  claude: 'Cześć, poprowadzę Cię. Najpierw połącz konto Claude: agenci pracują na Twoim limicie.',
-  agent: 'Teraz zespół. Zespół produktowy to pięciu agentów, od rozpoznania problemu po recenzję kodu. Możesz też zacząć od jednego.',
-  dm: 'Napisz do agenta w jego rozmowie. Na górze znajdziesz listę rzeczy, które warto mu jeszcze ustawić.',
-  team: 'Hive5 działa najlepiej z ludźmi. Wyślij zespołowi link: dołączą przy pierwszym logowaniu.',
-  repo: 'Ostatni krok: projekt z repozytorium GitHub daje agentom kontekst Twojego kodu.',
-  done: 'Wszystko gotowe, ul pracuje. Przewodnik wróci, gdy wybierzesz „Pierwsze kroki” w menu konta.',
-};
+const says = (step: OnboardingStepId | 'done') => dashboardMessages.t(`onboarding.says.${step}`);
 
 function useOnboardingFacts() {
   const { org, projects } = useSession();
@@ -49,6 +43,7 @@ function useOnboardingFacts() {
 
 /** U7: the "First steps" bar at the top of the Dashboard. */
 export function OnboardingBar() {
+  const { t } = dashboardMessages.useT();
   const { org, user, settings, updateSettings } = useSession();
   const state = onboardingStateOf(settings, org.id);
   const { loading, steps, agents } = useOnboardingFacts();
@@ -61,12 +56,12 @@ export function OnboardingBar() {
   if (!visible) return null;
 
   const hide = () => {
-    void updateSettings(onboardingPatch(settings, org.id, { dismissed: true })).catch((err: unknown) => toast.error('Nie udało się ukryć', { description: (err as Error).message }));
-    if (current) toast('Ukryto pierwsze kroki', { description: 'Wrócisz do nich z menu konta → Pierwsze kroki.' });
+    void updateSettings(onboardingPatch(settings, org.id, { dismissed: true })).catch((err: unknown) => toast.error(t('onboarding.hideFailed'), { description: (err as Error).message }));
+    if (current) toast(t('onboarding.hidden'), { description: t('onboarding.hiddenHint') });
   };
 
   return (
-    <section aria-label="Pierwsze kroki w Hive5" className="relative mx-auto mb-4 max-w-6xl rounded-2xl border border-border bg-surface shadow-raised">
+    <section aria-label={t('onboarding.label')} className="relative mx-auto mb-4 max-w-6xl rounded-2xl border border-border bg-surface shadow-raised">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5 py-3 pr-12 pl-3 sm:flex-nowrap sm:gap-x-4 sm:pl-4">
         <img
           key={hop}
@@ -77,21 +72,21 @@ export function OnboardingBar() {
         />
         <div className="min-w-0 flex-1">
           <h2 className="text-sm font-semibold">
-            {current ? 'Pierwsze kroki' : 'Gotowe!'}{' '}
-            <span className="font-normal text-muted tabular-nums">
-              · {doneCount} z {steps.length}
-            </span>
+            {current ? t('onboarding.title') : t('onboarding.allDone')}{' '}
+            <span className="font-normal text-muted tabular-nums">{t('onboarding.progress', { done: doneCount, total: steps.length })}</span>
           </h2>
           <p className="text-sm text-pretty text-muted" aria-live="polite">
-            {SAYS[current?.id ?? 'done']}
+            {says(current?.id ?? 'done')}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2 max-sm:basis-full max-sm:pl-14">{current ? <StepActions step={current.id} target={target} /> : <Button onClick={hide}>Zamknij</Button>}</div>
-        <Button variant="ghost" size="icon-sm" className="absolute top-2 right-2" aria-label="Ukryj pierwsze kroki" title="Ukryj (wrócisz z menu konta)" onClick={hide}>
+        <div className="flex flex-wrap items-center gap-2 max-sm:basis-full max-sm:pl-14">
+          {current ? <StepActions step={current.id} target={target} /> : <Button onClick={hide}>{t('onboarding.close')}</Button>}
+        </div>
+        <Button variant="ghost" size="icon-sm" className="absolute top-2 right-2" aria-label={t('onboarding.hide')} title={t('onboarding.hideTitle')} onClick={hide}>
           <X className="size-4" />
         </Button>
       </div>
-      <ol aria-label="Kroki" className="flex items-stretch gap-1 overflow-x-auto border-t border-border px-2 py-1.5 scrollbar-thin">
+      <ol aria-label={t('onboarding.steps')} className="flex items-stretch gap-1 overflow-x-auto border-t border-border px-2 py-1.5 scrollbar-thin">
         {steps.map((s, i) => (
           <StepItem key={s.id} step={s} index={i} current={s.id === current?.id} firstAgent={target} />
         ))}
@@ -125,7 +120,7 @@ function useOpenDm() {
       const { channel } = await api.post<{ channel: { id: Id } }>('/api/chat/dms', { members: [{ kind: 'agent', id: agentId }] });
       go(`/chat/${channel.id}`);
     } catch (err) {
-      toast.error('Nie udało się otworzyć rozmowy', { description: (err as Error).message });
+      toast.error(dashboardMessages.t('onboarding.openFailed'), { description: (err as Error).message });
     }
   };
 }
@@ -137,6 +132,7 @@ const STEP_LINK: Partial<Record<OnboardingStepId, string>> = {
 };
 
 function StepItem({ step, index, current, firstAgent }: { step: OnboardingStep; index: number; current: boolean; firstAgent: { id: Id } | null }) {
+  const { t } = dashboardMessages.useT();
   const go = useGo();
   const openDm = useOpenDm();
   const open = () => {
@@ -165,13 +161,14 @@ function StepItem({ step, index, current, firstAgent }: { step: OnboardingStep; 
           {step.done ? <Check className="size-3" strokeWidth={3} /> : index + 1}
         </span>
         <span className={cn('truncate', !current && 'max-sm:sr-only')}>{step.label}</span>
-        <span className="sr-only">{step.done ? ' (zrobione)' : current ? ' (teraz)' : ''}</span>
+        <span className="sr-only">{step.done ? t('onboarding.stepDone') : current ? t('onboarding.stepNow') : ''}</span>
       </button>
     </li>
   );
 }
 
 function StepActions({ step, target }: { step: OnboardingStepId; target: { id: Id; name: string } | null }): ReactNode {
+  const { t } = dashboardMessages.useT();
   const go = useGo();
   const openDm = useOpenDm();
   const [opening, setOpening] = useState(false);
@@ -179,14 +176,14 @@ function StepActions({ step, target }: { step: OnboardingStepId; target: { id: I
     case 'claude':
       return (
         <Button variant="primary" icon={<Sparkles className="size-4" />} onClick={() => go(STEP_LINK.claude!)}>
-          Połącz konto Claude
+          {t('connectClaude')}
         </Button>
       );
     case 'agent':
       return (
         <>
           <Button variant="outline" onClick={() => openNewAgent()}>
-            Jeden agent
+            {t('onboarding.oneAgent')}
           </Button>
           {PRODUCT_TEAM && (
             <Button variant="primary" icon={<Users className="size-4" />} onClick={() => openNewAgent({ team: PRODUCT_TEAM.id })}>
@@ -205,7 +202,7 @@ function StepActions({ step, target }: { step: OnboardingStepId; target: { id: I
       };
       return (
         <Button variant="primary" icon={<MessageSquare className="size-4" />} loading={opening} onClick={() => void write()}>
-          Napisz do: {first.name}
+          {t('onboarding.writeTo', { name: first.name })}
         </Button>
       );
     }
@@ -213,7 +210,7 @@ function StepActions({ step, target }: { step: OnboardingStepId; target: { id: I
       return (
         <>
           <Button variant="outline" icon={<UserPlus className="size-4" />} onClick={() => go(STEP_LINK.team!)}>
-            Członkowie
+            {t('onboarding.members')}
           </Button>
           <Button
             variant="primary"
@@ -221,18 +218,18 @@ function StepActions({ step, target }: { step: OnboardingStepId; target: { id: I
             onClick={() =>
               void navigator.clipboard
                 ?.writeText(window.location.origin)
-                .then(() => toast.success('Skopiowano link do Hive5', { description: 'Wyślij go zespołowi. Nowe osoby dołączają przy pierwszym logowaniu.' }))
-                .catch(() => toast.error('Nie udało się skopiować linku', { description: window.location.origin }))
+                .then(() => toast.success(t('onboarding.copied'), { description: t('onboarding.copiedHint') }))
+                .catch(() => toast.error(t('onboarding.copyFailed'), { description: window.location.origin }))
             }
           >
-            Skopiuj link
+            {t('onboarding.copyLink')}
           </Button>
         </>
       );
     case 'repo':
       return (
         <Button variant="primary" icon={<Plug className="size-4" />} onClick={() => go(STEP_LINK.repo!)}>
-          Podłącz repozytorium
+          {t('onboarding.connectRepo')}
         </Button>
       );
   }

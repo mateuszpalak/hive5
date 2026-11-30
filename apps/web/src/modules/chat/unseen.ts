@@ -1,6 +1,7 @@
 import type { Id } from '@hive/contracts';
 import type { NameLookup } from './format';
 import type { ChatMessage } from './types';
+import { chatMessages } from './messages';
 
 export interface UnseenSummary {
   count: number;
@@ -22,18 +23,15 @@ export function summarizeUnseen(messages: ChatMessage[], ids: readonly Id[], me:
   return { count: list.length, mentionsMe: list.some((m) => m.mentions.some((x) => x.kind === 'user' && x.id === me && !x.auto)), authors };
 }
 
-/** Polish plural of "new message": 1 nowa wiadomość · 3 nowe wiadomości · 5 nowych wiadomości */
+/** "1 new message" / „1 nowa wiadomość · 3 nowe wiadomości · 5 nowych wiadomości” */
 export function newMessagesLabel(n: number): string {
-  const tens = n % 100;
-  const ones = n % 10;
-  if (n === 1) return '1 nowa wiadomość';
-  if (ones >= 2 && ones <= 4 && (tens < 12 || tens > 14)) return `${n} nowe wiadomości`;
-  return `${n} nowych wiadomości`;
+  return chatMessages.t('newMessages', { count: n });
 }
 
 /** Accessible name of the "To the newest" button: how many, from whom, a mention of me. */
 export function jumpLabel(s: UnseenSummary): string {
-  if (!s.count) return 'Do najnowszych wiadomości';
-  const from = s.authors.length ? ` od: ${s.authors.slice(0, 3).join(', ')}${s.authors.length > 3 ? ` i ${s.authors.length - 3} innych` : ''}` : '';
-  return `Do najnowszych: ${newMessagesLabel(s.count)}${from}${s.mentionsMe ? ', w tym wzmianka o Tobie' : ''}`;
+  const { t } = chatMessages;
+  if (!s.count) return t('jump.none');
+  const from = s.authors.length ? t('jump.from', { names: `${s.authors.slice(0, 3).join(', ')}${s.authors.length > 3 ? t('jump.others', { count: s.authors.length - 3 }) : ''}` }) : '';
+  return t('jump.count', { count: newMessagesLabel(s.count), from, mention: s.mentionsMe ? t('jump.mention') : '' });
 }

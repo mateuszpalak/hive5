@@ -1,5 +1,6 @@
 import type { ProviderLimitWindow, TeamMemberLimits } from '@hive/contracts';
 import { limitLevel, remainingPercent, type BadgeTone } from '@/ui';
+import { teamMessages } from './messages';
 
 const ORDER = ['five_hour', 'seven_day'];
 
@@ -12,8 +13,8 @@ export function memberWindows(m: Pick<TeamMemberLimits, 'limits' | 'fiveHour' | 
   const read = m.limits?.windows ?? [];
   if (read.length) return [...read].sort((a, b) => rank(a.id) - rank(b.id));
   return [
-    { id: 'five_hour', label: 'Sesja (5 godzin)', usedPercent: m.fiveHour?.usedPercent ?? null, resetsAt: m.fiveHour?.resetsAt ?? null },
-    { id: 'seven_day', label: 'Tydzień (wszystkie modele)', usedPercent: m.sevenDay?.usedPercent ?? null, resetsAt: m.sevenDay?.resetsAt ?? null },
+    { id: 'five_hour', label: teamMessages.t('window.fiveHour'), usedPercent: m.fiveHour?.usedPercent ?? null, resetsAt: m.fiveHour?.resetsAt ?? null },
+    { id: 'seven_day', label: teamMessages.t('window.sevenDay'), usedPercent: m.sevenDay?.usedPercent ?? null, resetsAt: m.sevenDay?.resetsAt ?? null },
   ];
 }
 
@@ -30,8 +31,8 @@ export interface LimitState {
 /** One chip for the member's worst window: exhausted / almost exhausted (`warning`), or no reading at all. */
 export function memberLimitState(windows: ProviderLimitWindow[]): LimitState | null {
   const left = windows.map((w) => remainingPercent(w.usedPercent));
-  if (left.some((l) => l === 0)) return { label: 'Limit wyczerpany', tone: 'warning' };
-  if (left.some((l) => limitLevel(l) === 'critical')) return { label: 'Limit prawie wyczerpany', tone: 'warning' };
-  if (left.every((l) => l === null)) return { label: 'Limity nieznane', tone: 'neutral' };
+  if (left.some((l) => l === 0)) return { label: teamMessages.t('limit.exhausted'), tone: 'warning' };
+  if (left.some((l) => limitLevel(l) === 'critical')) return { label: teamMessages.t('limit.almost'), tone: 'warning' };
+  if (left.every((l) => l === null)) return { label: teamMessages.t('limit.unknown'), tone: 'neutral' };
   return null;
 }

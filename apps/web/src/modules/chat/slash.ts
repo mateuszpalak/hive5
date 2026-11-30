@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
+import { lazyRecord } from '@/shell';
 import type { PickedMention } from './mentions';
+import { chatMessages } from './messages';
 
 /**
  * "/" commands of the composer: actions that open an existing dialog (task, handoff, reminder …)
@@ -22,7 +24,7 @@ export interface SlashCommand {
   insert?: { text: string; mention?: PickedMention };
 }
 
-export const SLASH_GROUP_LABEL: Record<SlashCommand['group'], string> = { actions: 'Polecenia', skills: 'Skille agentów' };
+export const SLASH_GROUP_LABEL = lazyRecord(['actions', 'skills'] as const satisfies readonly SlashCommand['group'][], (g) => chatMessages.t(`slash.${g}`));
 
 /** lowercase without Polish diacritics (`zleć` → `zlec`) */
 export function fold(s: string): string {

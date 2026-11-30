@@ -2,26 +2,20 @@ import { useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Archive, ArchiveRestore, Forward, LogOut, Play, Plus, RotateCcw, ShieldCheck, SquareTerminal, X } from 'lucide-react';
-import {
-  AGENT_REPLY_STYLE_LABELS,
-  AGENT_REPLY_STYLES,
-  CHANNEL_NOTIFICATION_LEVEL_LABELS,
-  agentReplyStyleOf,
-  type AgentReplyStyle,
-  type ChatConversationImport,
-  type ChatConversationSummary,
-  type Id,
-} from '@hive/contracts';
+import { AGENT_REPLY_STYLES, agentReplyStyleOf, type AgentReplyStyle, type ChatConversationImport, type ChatConversationSummary, type Id } from '@hive/contracts';
 import { useSession } from '@/shell';
 import { Badge, Button, ConfirmDialog, Disclosure, Field, Select, Spinner, toast } from '@/ui';
 import { chatApi, chatKeys } from '../api';
 import { importDetails } from '../components/ImportedConversationBar';
-import { effectiveLevel } from '../components/NotificationMenu';
-import { conversationLabel, MAIN_TAB_LABEL } from '../conversations';
+import { effectiveLevel, LEVEL_LABELS } from '../components/NotificationMenu';
+import { conversationLabel, mainTabLabel } from '../conversations';
 import { fullDateLabel } from '../format';
 import { useLookup } from '../hooks';
 import type { ChannelSummary, ConversationList } from '../types';
 import { AppearanceSection, kindSentence, MemberRow, NotificationLevelField, RunnerField } from './fields';
+import { chatPanelMessages } from './messages';
+
+const { t: tr, rich } = chatPanelMessages;
 
 /** the DM's tabs (PLQ-407) as the panel needs them; null: the conversation has no tabs */
 export interface DmTabsOptions {
@@ -51,17 +45,17 @@ function ReplyStyleField() {
   const value = agentReplyStyleOf(settings);
   const set = (s: AgentReplyStyle | null) =>
     void updateSettings({ agentReplyStyle: s } as Record<string, unknown>).then(
-      () => toast.success(s ? `Agenci odpowiedzą Ci: ${AGENT_REPLY_STYLE_LABELS[s].toLowerCase()}` : 'Agenci odpowiedzą Ci swoim stylem'),
-      (err: unknown) => toast.error('Nie udało się zapisać stylu odpowiedzi', { description: err instanceof Error ? err.message : String(err) }),
+      () => toast.success(s ? tr('dm.replyStyleSaved', { style: tr(`dm.style.${s}`).toLowerCase() }) : tr('dm.replyStyleDefault')),
+      (err: unknown) => toast.error(tr('dm.replyStyleFailed'), { description: err instanceof Error ? err.message : String(err) }),
     );
   return (
-    <Field label="Styl odpowiedzi" help="Twoje ustawienie dla wszystkich agentów, nie tylko w tej rozmowie.">
+    <Field label={tr('dm.replyStyle')} help={tr('dm.replyStyleHint')}>
       {(p) => (
         <Select {...p} value={value ?? ''} onChange={(e) => set((e.target.value || null) as AgentReplyStyle | null)}>
-          <option value="">Jak agent uzna</option>
+          <option value="">{tr('dm.replyStyleAuto')}</option>
           {AGENT_REPLY_STYLES.map((s) => (
             <option key={s} value={s}>
-              {AGENT_REPLY_STYLE_LABELS[s]}
+              {tr(`dm.style.${s}`)}
             </option>
           ))}
         </Select>
@@ -79,25 +73,19 @@ function ImportSection({ meta, mine, busy, onContinue }: DmImportOptions) {
         <SquareTerminal className="mt-0.5 size-4 shrink-0 text-muted" aria-hidden />
         <div className="min-w-0 flex-1 space-y-1">
           <h3 id="dm-import-title" className="font-medium">
-            Zaimportowana z Claude Code
+            {tr('dm.imported')}
           </h3>
           <p className="text-xs break-words text-muted">{importDetails(meta)}</p>
           <p className="text-xs text-subtle">
-            {mine ? 'Zaimportowano przez Ciebie' : `Zaimportował(a) ${lookup.userName(meta.importedBy)}`} · {fullDateLabel(meta.importedAt)}
+            {mine ? tr('dm.importedByMe') : tr('dm.importedBy', { name: lookup.userName(meta.importedBy) })} · {fullDateLabel(meta.importedAt)}
           </p>
         </div>
-        <Badge tone={continued ? 'success' : 'neutral'}>{continued ? 'Kontynuowana' : 'Tylko podgląd'}</Badge>
+        <Badge tone={continued ? 'success' : 'neutral'}>{continued ? tr('dm.continued') : tr('dm.previewOnly')}</Badge>
       </div>
-      <p className="text-xs text-muted">
-        {continued
-          ? 'Agent kontynuuje tę sesję Claude Code na urządzeniu osoby, która ją zaimportowała, w tym samym folderze i na jej limicie Claude.'
-          : mine
-            ? 'Historia jest kopią do odczytu. „Kontynuuj w Hive5” wznowi sesję na Twoim urządzeniu, w tym samym folderze, na Twoim limicie Claude.'
-            : 'Historia jest kopią do odczytu. Kontynuować może osoba, która zaimportowała rozmowę.'}
-      </p>
+      <p className="text-xs text-muted">{continued ? tr('dm.continuedHint') : mine ? tr('dm.mineHint') : tr('dm.otherHint')}</p>
       {mine && !continued && (
         <Button variant="primary" size="sm" icon={<Play className="size-4" />} loading={busy} onClick={onContinue}>
-          Kontynuuj w Hive5
+          {tr('dm.continue')}
         </Button>
       )}
     </section>
@@ -120,37 +108,35 @@ function TabsSection({ list, current, canWrite, creating, onNew, onSelect, onClo
   return (
     <div className="space-y-3 text-sm">
       <div className="space-y-2">
-        <p className="text-xs text-muted">
-          Na ekranie: <span className="font-medium text-fg">{current ? conversationLabel(current) : MAIN_TAB_LABEL}</span>
-        </p>
+        <p className="text-xs text-muted">{rich('dm.onScreen', { name: <span className="font-medium text-fg">{current ? conversationLabel(current) : mainTabLabel()}</span> })}</p>
         <div className="flex flex-wrap gap-2">
           {canWrite && (
             <Button variant="outline" size="sm" icon={<Plus className="size-4" />} loading={creating} onClick={onNew}>
-              Nowa karta
+              {tr('dm.newTab')}
             </Button>
           )}
           {current && (
-            <Button variant="outline" size="sm" icon={<X className="size-4" />} onClick={() => onClose(current)} title="Tylko u Ciebie — karta zostaje w menu kart">
-              Zamknij kartę
+            <Button variant="outline" size="sm" icon={<X className="size-4" />} onClick={() => onClose(current)} title={tr('dm.closeTabTitle')}>
+              {tr('dm.closeTab')}
             </Button>
           )}
           {current && canWrite && !current.archivedAt && (
             <Button variant="outline" size="sm" icon={<Archive className="size-4" />} onClick={() => onArchive(current)}>
-              Archiwizuj
+              {tr('dm.archive')}
             </Button>
           )}
         </div>
       </div>
       {closed.length > 0 && (
         <div className="space-y-1">
-          <h4 className="text-xs font-medium text-muted">Zamknięte karty</h4>
+          <h4 className="text-xs font-medium text-muted">{tr('dm.closedTabs')}</h4>
           <ul className="divide-y divide-border rounded-xl border border-border bg-surface">
             {closed.map((c) => (
               <TabRow
                 key={c.id}
                 label={conversationLabel(c)}
                 action={
-                  <Button variant="ghost" size="icon-sm" aria-label={`Otwórz ponownie „${conversationLabel(c)}”`} title="Otwórz ponownie" onClick={() => onReopen(c)}>
+                  <Button variant="ghost" size="icon-sm" aria-label={tr('dm.reopen', { name: conversationLabel(c) })} title={tr('dm.reopenTitle')} onClick={() => onReopen(c)}>
                     <RotateCcw className="size-4" />
                   </Button>
                 }
@@ -161,7 +147,7 @@ function TabsSection({ list, current, canWrite, creating, onNew, onSelect, onClo
       )}
       {archived.length > 0 && (
         <div className="space-y-1">
-          <h4 className="text-xs font-medium text-muted">Archiwalne</h4>
+          <h4 className="text-xs font-medium text-muted">{tr('dm.archived')}</h4>
           <ul className="divide-y divide-border rounded-xl border border-border bg-surface">
             {archived.map((c) => (
               <TabRow
@@ -169,12 +155,12 @@ function TabsSection({ list, current, canWrite, creating, onNew, onSelect, onClo
                 label={conversationLabel(c)}
                 action={
                   canWrite ? (
-                    <Button variant="ghost" size="icon-sm" aria-label={`Przywróć „${conversationLabel(c)}”`} title="Przywróć" onClick={() => onReopen(c)}>
+                    <Button variant="ghost" size="icon-sm" aria-label={tr('dm.restore', { name: conversationLabel(c) })} title={tr('dm.restoreTitle')} onClick={() => onReopen(c)}>
                       <ArchiveRestore className="size-4" />
                     </Button>
                   ) : (
                     <Button variant="ghost" size="sm" onClick={() => onSelect(c.id)}>
-                      Czytaj
+                      {tr('dm.read')}
                     </Button>
                   )
                 }
@@ -183,7 +169,7 @@ function TabsSection({ list, current, canWrite, creating, onNew, onSelect, onClo
           </ul>
         </div>
       )}
-      <p className="text-xs text-subtle">Nazwy i archiwum kart widzą wszyscy w rozmowie; zamknięcie karty dotyczy tylko Ciebie.</p>
+      <p className="text-xs text-subtle">{tr('dm.tabsHint')}</p>
     </div>
   );
 }
@@ -225,10 +211,10 @@ export function DmOptions({
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: chatKeys.channels(org.id) });
       setConfirmLeave(false);
-      toast.success('Opuszczono rozmowę');
+      toast.success(tr('dm.left'));
       void navigate({ to: '/chat' });
     },
-    onError: (err) => toast.error('Nie udało się opuścić', { description: (err as Error).message }),
+    onError: (err) => toast.error(tr('leaveFailed'), { description: (err as Error).message }),
   });
   const openTabs = (tabs?.list?.conversations ?? []).filter((c) => !c.hidden && !c.archivedAt).length;
 
@@ -241,7 +227,7 @@ export function DmOptions({
 
       {onHandoff && (
         <Button variant="outline" size="sm" icon={<Forward className="size-4" />} onClick={onHandoff}>
-          Zleć wykonanie…
+          {tr('dm.handoff')}
         </Button>
       )}
 
@@ -249,19 +235,19 @@ export function DmOptions({
 
       <div className="divide-y divide-border border-y border-border">
         {channel.isMember && (
-          <Disclosure title="Powiadomienia" trailing={CHANNEL_NOTIFICATION_LEVEL_LABELS[effectiveLevel(channel)]} defaultOpen storageKey="chat.dm-options.notifications">
-            <NotificationLevelField channel={channel} label="Powiadamiaj mnie o" />
+          <Disclosure title={tr('notifications')} trailing={LEVEL_LABELS[effectiveLevel(channel)]} defaultOpen storageKey="chat.dm-options.notifications">
+            <NotificationLevelField channel={channel} label={tr('notifyMe')} />
           </Disclosure>
         )}
 
-        <Disclosure title="Członkowie" trailing={<span className="tabular-nums">{channel.memberCount}</span>} defaultOpen={group} storageKey={`chat.dm-options.members.${channel.kind}`}>
+        <Disclosure title={tr('members')} trailing={<span className="tabular-nums">{channel.memberCount}</span>} defaultOpen={group} storageKey={`chat.dm-options.members.${channel.kind}`}>
           <div className="space-y-3">
             {members.isLoading ? (
               <div className="grid place-items-center py-6">
                 <Spinner />
               </div>
             ) : members.isError ? (
-              <p className="text-xs text-danger">Nie udało się wczytać członków. {(members.error as Error).message}</p>
+              <p className="text-xs text-danger">{tr('membersFailed', { error: (members.error as Error).message })}</p>
             ) : (
               <ul className="divide-y divide-border rounded-xl border border-border bg-surface">
                 {(members.data ?? []).map((m) => (
@@ -271,43 +257,43 @@ export function DmOptions({
             )}
             {/* D14: membership of a DM is its identity — guests answer one message, nobody joins */}
             <p className="text-xs text-muted">
-              Skład rozmowy prywatnej się nie zmienia. Agent wspomniany przez @ odpowiada tu jako gość — tylko na tę jedną wiadomość — i nie zostaje członkiem.
-              {group ? ' Żeby rozmawiać w innym składzie, zacznij nową rozmowę.' : ''}
+              {tr('dm.membership')}
+              {group ? tr('dm.membershipGroup') : ''}
             </p>
             {/* D11: the content stays with the members */}
             <p className="flex gap-2 text-xs text-muted">
               <ShieldCheck className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-              Treść rozmowy i pracy agentów w niej widzą tylko członkowie. Administratorzy widzą wyłącznie użycie i koszt.
+              {tr('dm.privacy')}
             </p>
           </div>
         </Disclosure>
 
         {tabs && (
-          <Disclosure title="Karty rozmowy" trailing={<span className="tabular-nums">{openTabs + 1}</span>} storageKey="chat.dm-options.tabs">
+          <Disclosure title={tr('dm.tabs')} trailing={<span className="tabular-nums">{openTabs + 1}</span>} storageKey="chat.dm-options.tabs">
             <TabsSection {...tabs} />
           </Disclosure>
         )}
 
         {agentId && (
-          <Disclosure title="Jak agent ma Ci odpowiadać" storageKey="chat.dm-options.reply-style">
+          <Disclosure title={tr('dm.howReply')} storageKey="chat.dm-options.reply-style">
             <ReplyStyleField />
           </Disclosure>
         )}
 
         {showRunner && (
-          <Disclosure title="Gdzie pracuje agent" trailing={channel.agentRunner ? 'Wybrany komputer' : 'Domyślnie'} storageKey="chat.dm-options.runner">
-            <RunnerField channel={channel} label="Komputer" />
+          <Disclosure title={tr('whereAgentWorks')} trailing={channel.agentRunner ? tr('pickedComputer') : tr('byDefault')} storageKey="chat.dm-options.runner">
+            <RunnerField channel={channel} label={tr('computer')} />
           </Disclosure>
         )}
 
-        <Disclosure title="Wygląd rozmowy" storageKey="chat.options.appearance">
+        <Disclosure title={tr('appearance')} storageKey="chat.options.appearance">
           <AppearanceSection />
         </Disclosure>
       </div>
 
       {group && channel.isMember && (
         <Button variant="outline" size="sm" icon={<LogOut className="size-4" />} onClick={() => setConfirmLeave(true)}>
-          Opuść rozmowę
+          {tr('dm.leave')}
         </Button>
       )}
 
@@ -317,9 +303,9 @@ export function DmOptions({
         onConfirm={() => leave.mutate()}
         loading={leave.isPending}
         danger
-        title="Opuścić rozmowę?"
-        description="Aby wrócić, ktoś będzie musiał zacząć z Tobą nową rozmowę. Pozostali nadal zobaczą Twoje wiadomości."
-        confirmLabel="Opuść"
+        title={tr('dm.leaveTitle')}
+        description={tr('dm.leaveHint')}
+        confirmLabel={tr('leave')}
       />
     </div>
   );

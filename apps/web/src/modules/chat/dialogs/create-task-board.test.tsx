@@ -23,7 +23,8 @@ const taskBoards = vi.fn(async (q: { projectId?: string; channelId?: string }) =
 });
 
 vi.mock('@tanstack/react-router', () => ({ useNavigate: () => vi.fn() }));
-vi.mock('@/shell', () => ({
+vi.mock('@/shell', async () => ({
+  ...(await vi.importActual<object>('@/lib/i18n')),
   useSession: () => ({
     org: { id: 'o1' },
     project: { id: 'p2' },

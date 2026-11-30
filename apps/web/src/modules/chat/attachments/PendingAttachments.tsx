@@ -3,12 +3,15 @@ import { cn } from '@/ui';
 import { FileIcon } from './FileIcon';
 import { formatBytes } from './files';
 import type { PendingUpload } from './usePendingUploads';
+import { chatAttachmentMessages } from './messages';
+
+const { t: tr } = chatAttachmentMessages;
 
 /** Chips of files attached in the composer (preview, progress, error, remove). */
 export function PendingAttachments({ items, onRemove }: { items: PendingUpload[]; onRemove: (key: string) => void }) {
   if (!items.length) return null;
   return (
-    <ul className="flex flex-wrap gap-2 px-1 pt-1 pb-1.5" aria-label="Załączniki do wysłania">
+    <ul className="flex flex-wrap gap-2 px-1 pt-1 pb-1.5" aria-label={tr('pending.list')}>
       {items.map((i) => (
         <li
           key={i.key}
@@ -29,10 +32,10 @@ export function PendingAttachments({ items, onRemove }: { items: PendingUpload[]
               {i.status === 'error' ? (
                 <>
                   <AlertCircle className="size-3 shrink-0" />
-                  <span className="truncate">{i.error ?? 'Błąd wysyłania'}</span>
+                  <span className="truncate">{i.error ?? tr('pending.error')}</span>
                 </>
               ) : i.status === 'uploading' ? (
-                `Wysyłanie… ${Math.round(i.progress * 100)}%`
+                tr('pending.uploading', { percent: Math.round(i.progress * 100) })
               ) : (
                 formatBytes(i.size)
               )}
@@ -45,7 +48,7 @@ export function PendingAttachments({ items, onRemove }: { items: PendingUpload[]
           )}
           <button
             type="button"
-            aria-label={`Usuń ${i.name}`}
+            aria-label={tr('pending.remove', { name: i.name })}
             onClick={() => onRemove(i.key)}
             className="absolute top-1 right-1 grid size-6 place-items-center rounded-md text-muted hover:bg-surface-3 hover:text-fg"
           >

@@ -2,6 +2,9 @@ import { CornerDownRight, ListEnd } from 'lucide-react';
 import type { Id } from '@hive/contracts';
 import type { NameLookup } from '../format';
 import type { ChatMessage } from '../types';
+import { chatComponentMessages } from './messages';
+
+const { t: tr } = chatComponentMessages;
 
 export interface SteerMarkData {
   agentId: Id;
@@ -10,7 +13,7 @@ export interface SteerMarkData {
 }
 
 /**
- * idea F4: a person's message written while the agent was answering — `steered` went into the
+ * idea F4: a person's message written while the agent was answering: `steered` went into the
  * reply in progress, `queued` waits for the agent's next turn (`metadata.agentSteer`, set by the
  * server; null once the queued turn started).
  */
@@ -28,16 +31,9 @@ export function SteerMark({ mark, lookup }: { mark: SteerMarkData; lookup: NameL
   const agent = lookup.agentName(mark.agentId);
   const steered = mark.state === 'steered';
   return (
-    <span
-      className="mt-0.5 flex w-fit max-w-full items-center gap-1 text-[11px] text-subtle"
-      title={
-        steered
-          ? `${agent} dostał tę wiadomość w trakcie pracy i uwzględnia ją w odpowiedzi, którą właśnie pisze`
-          : `${agent} nie może przyjąć tej wiadomości w trakcie bieżącej odpowiedzi — odpowie na nią zaraz po niej`
-      }
-    >
+    <span className="mt-0.5 flex w-fit max-w-full items-center gap-1 text-[11px] text-subtle" title={steered ? tr('steer.steeredTitle', { agent }) : tr('steer.queuedTitle', { agent })}>
       {steered ? <CornerDownRight className="size-3 shrink-0" aria-hidden /> : <ListEnd className="size-3 shrink-0" aria-hidden />}
-      <span className="truncate">{steered ? 'dołączono do trwającej odpowiedzi' : 'w kolejce — odpowiedź po bieżącej'}</span>
+      <span className="truncate">{steered ? tr('steer.steered') : tr('steer.queued')}</span>
     </span>
   );
 }

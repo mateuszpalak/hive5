@@ -1,7 +1,7 @@
 import { useRouter } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { UserMinus } from 'lucide-react';
-import { CHANNEL_NOTIFICATION_LEVEL_LABELS, CHANNEL_NOTIFICATION_LEVELS, defaultNotificationLevel, type ChannelNotificationLevel } from '@hive/contracts';
+import { CHANNEL_NOTIFICATION_LEVELS, defaultNotificationLevel, type ChannelNotificationLevel } from '@hive/contracts';
 import { RunnerSelect, usePresence, useSession } from '@/shell';
 import { Avatar, Badge, Button, Field, Select, StatusText, agentStatus, personStatus, toast } from '@/ui';
 import { chatApi } from '../api';
@@ -9,11 +9,14 @@ import { AppearanceControls } from '../appearance/AppearanceControls';
 import { useChatAppearance } from '../appearance/appearance';
 import { ChatProfileLink } from '../components/ProfileLink';
 import { patchChannel } from '../cache';
-import { effectiveLevel, LEVEL_HINTS, useSetNotificationLevel } from '../components/NotificationMenu';
+import { effectiveLevel, LEVEL_HINTS, useSetNotificationLevel, LEVEL_LABELS } from '../components/NotificationMenu';
 import { isDirect } from '../format';
 import { useDirectory } from '../hooks';
 import { afterDaysLabel } from '../ttl';
 import type { ChannelMemberInfo, ChannelSummary } from '../types';
+import { chatPanelMessages } from './messages';
+
+const { t: tr } = chatPanelMessages;
 
 /** One member of a conversation: opens their profile in the right sidebar (PLQ-463); managers can remove them. */
 export function MemberRow({
@@ -45,10 +48,10 @@ export function MemberRow({
         <Avatar name={m.name} src={m.avatarUrl} size="sm" kind={m.kind} {...(m.kind === 'user' ? { status: presence } : {})} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-medium">
-            {m.name} {isMe && <span className="font-normal text-subtle">(Ty)</span>}
+            {m.name} {isMe && <span className="font-normal text-subtle">{tr('member.you')}</span>}
           </span>
           <span className="flex min-w-0 gap-1 text-xs text-subtle">
-            <span className="shrink-0">{m.kind === 'agent' ? 'Agent' : m.role === 'owner' ? 'Właściciel kanału' : 'Członek'}</span>
+            <span className="shrink-0">{m.kind === 'agent' ? tr('member.agent') : m.role === 'owner' ? tr('member.owner') : tr('member.member')}</span>
             {status && (
               <>
                 <span aria-hidden>·</span>
@@ -58,9 +61,9 @@ export function MemberRow({
           </span>
         </span>
       </ChatProfileLink>
-      {m.kind === 'agent' && <Badge>agent</Badge>}
+      {m.kind === 'agent' && <Badge>{tr('member.badge')}</Badge>}
       {canRemove && (
-        <Button variant="ghost" size="icon-sm" onClick={onRemove} aria-label={`Usuń ${m.name}`} title="Usuń z kanału">
+        <Button variant="ghost" size="icon-sm" onClick={onRemove} aria-label={tr('member.remove', { name: m.name })} title={tr('member.removeTitle')}>
           <UserMinus className="size-4" />
         </Button>
       )}
@@ -69,7 +72,7 @@ export function MemberRow({
 }
 
 /** "My notifications": what notifies me in this conversation (members only). */
-export function NotificationLevelField({ channel, label = 'Moje powiadomienia' }: { channel: ChannelSummary; label?: string }) {
+export function NotificationLevelField({ channel, label = tr('myNotifications') }: { channel: ChannelSummary; label?: string }) {
   const setLevel = useSetNotificationLevel(channel);
   const current = effectiveLevel(channel);
   const def = defaultNotificationLevel(channel.kind);
@@ -86,8 +89,8 @@ export function NotificationLevelField({ channel, label = 'Moje powiadomienia' }
         >
           {CHANNEL_NOTIFICATION_LEVELS.map((l) => (
             <option key={l} value={l}>
-              {CHANNEL_NOTIFICATION_LEVEL_LABELS[l]}
-              {l === def ? ' (domyślnie)' : ''}
+              {LEVEL_LABELS[l]}
+              {l === def ? tr('defaultSuffix') : ''}
             </option>
           ))}
         </Select>
@@ -97,33 +100,26 @@ export function NotificationLevelField({ channel, label = 'Moje powiadomienia' }
 }
 
 /** "Where the agents work": the computer the conversation's agents run on (saved at once). */
-export function RunnerField({ channel, autoFocus, label = 'Gdzie pracują agenci' }: { channel: ChannelSummary; autoFocus?: boolean; label?: string }) {
+export function RunnerField({ channel, autoFocus, label = tr('whereAgentsWork') }: { channel: ChannelSummary; autoFocus?: boolean; label?: string }) {
   const { org } = useSession();
   const qc = useQueryClient();
   const direct = isDirect(channel);
   return (
-    <Field
-      label={label}
-      help={
-        direct
-          ? 'Komputer, na którym agent wykonuje pracę z tej rozmowy. Wybierz swoje urządzenie, gdy agent potrzebuje Twoich plików lub narzędzi.'
-          : 'Komputer, na którym agenci wykonują pracę z tego kanału. Wybierz swoje urządzenie, gdy agenci potrzebują Twoich plików lub narzędzi.'
-      }
-    >
+    <Field label={label} help={direct ? tr('runner.dmHint') : tr('runner.channelHint')}>
       {(p) => (
         <RunnerSelect
           {...p}
           autoFocus={autoFocus}
           value={channel.agentRunner ?? null}
-          defaultLabel="Tak jak ustawiono w każdym agencie"
+          defaultLabel={tr('runner.default')}
           onChange={(runner) =>
             void chatApi
               .setAgentRunner(channel.id, runner)
               .then((c) => {
                 patchChannel(qc, org.id, channel.id, (x) => ({ ...x, agentRunner: c.agentRunner ?? null }));
-                toast.success('Zapisano, gdzie pracują agenci');
+                toast.success(tr('runner.saved'));
               })
-              .catch((err: Error) => toast.error('Nie udało się zapisać', { description: err.message }))
+              .catch((err: Error) => toast.error(tr('saveFailed'), { description: err.message }))
           }
         />
       )}
@@ -133,17 +129,9 @@ export function RunnerField({ channel, autoFocus, label = 'Gdzie pracują agenci
 
 /** what kind of conversation this is, in one sentence */
 export function kindSentence(channel: ChannelSummary): string {
-  const parts = [
-    channel.kind === 'public'
-      ? 'Kanał publiczny — każdy w organizacji może go znaleźć i dołączyć.'
-      : channel.kind === 'private'
-        ? 'Kanał prywatny — widoczny tylko dla członków.'
-        : channel.kind === 'dm'
-          ? 'Rozmowa prywatna 1:1.'
-          : 'Prywatna rozmowa grupowa.',
-  ];
-  if (channel.isDefault) parts.push('Do tego kanału należą wszyscy członkowie organizacji.');
-  if (channel.archivedAt) parts.push(channel.archiveReason === 'ttl' && channel.ttlDays ? `Zarchiwizowany automatycznie ${afterDaysLabel(channel.ttlDays)} bez aktywności.` : 'Zarchiwizowany.');
+  const parts = [channel.kind === 'public' ? tr('kind.public') : channel.kind === 'private' ? tr('kind.private') : channel.kind === 'dm' ? tr('kind.dm') : tr('kind.group')];
+  if (channel.isDefault) parts.push(tr('kind.default'));
+  if (channel.archivedAt) parts.push(channel.archiveReason === 'ttl' && channel.ttlDays ? tr('kind.archivedTtl', { after: afterDaysLabel(channel.ttlDays) }) : tr('kind.archived'));
   return parts.join(' ');
 }
 
@@ -153,10 +141,10 @@ export function AppearanceSection() {
   const router = useRouter();
   return (
     <div className="space-y-3">
-      <p className="text-xs text-muted">Tylko dla Ciebie, we wszystkich rozmowach i na każdym urządzeniu. Zmiany widać od razu.</p>
+      <p className="text-xs text-muted">{tr('appearance.hint')}</p>
       <AppearanceControls value={appearance} onChange={set} />
       <Button variant="ghost" size="sm" className="-ml-2.5" onClick={() => router.history.push('/settings?tab=appearance')}>
-        Otwórz w Ustawieniach
+        {tr('appearance.openSettings')}
       </Button>
     </div>
   );

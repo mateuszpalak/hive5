@@ -9,7 +9,11 @@ const CH = '11111111-1111-4111-8111-111111111111';
 const AGENT = '22222222-2222-4222-8222-222222222222';
 const updateChannel = vi.fn(async () => ({}));
 
-vi.mock('@/shell', async () => ({ useSession: () => ({ user: { id: 'u-me' }, org: { id: 'o1' } }), useServerCapability: (await import('@/lib/server-contract')).useServerCapability }));
+vi.mock('@/shell', async () => ({
+  ...(await vi.importActual<object>('@/lib/i18n')),
+  useSession: () => ({ user: { id: 'u-me' }, org: { id: 'o1' } }),
+  useServerCapability: (await import('@/lib/server-contract')).useServerCapability,
+}));
 vi.mock('./api', () => ({
   chatKeys: { channel: (id: string) => ['chat', 'channel', id], channels: (id: string) => ['chat', 'channels', id], routerLog: (id: string) => ['chat', 'router-log', id] },
   chatApi: {
@@ -57,7 +61,7 @@ describe('RouterSettings', () => {
     const sw = screen.getByRole('switch', { name: 'Agenci mogą odpowiadać bez @wzmianki' });
     expect(sw.getAttribute('aria-checked')).toBe('false');
     expect(screen.getByText('Płaci osoba, która napisała wiadomość.')).toBeTruthy();
-    expect(await screen.findByText('passed')).toBeTruthy();
+    expect(await screen.findByText('pominął')).toBeTruthy();
     fireEvent.click(sw);
     fireEvent.change(screen.getByLabelText('Tester'), { target: { value: 'testy, release' } });
     fireEvent.click(screen.getByRole('button', { name: 'Zapisz' }));

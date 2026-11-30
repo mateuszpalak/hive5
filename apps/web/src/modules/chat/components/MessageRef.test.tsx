@@ -8,6 +8,7 @@ const OK = '22222222-2222-4222-8222-222222222222';
 const SECRET = '44444444-4444-4444-8444-444444444444';
 
 vi.mock('@/shell', async () => ({
+  ...(await vi.importActual<object>('@/lib/i18n')),
   ...(await vi.importActual<typeof import('@/lib/plain-text')>('@/lib/plain-text')),
   useSession: () => ({ user: { id: 'u-me' }, org: { id: 'o1' } }),
   platform: { isNative: false },

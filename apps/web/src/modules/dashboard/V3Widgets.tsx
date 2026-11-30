@@ -7,13 +7,14 @@ import { Button, Card, CardHeader, Spinner, toast } from '@/ui';
 import { SnoozeMenu } from './InboxView';
 import { dueLabel, formatCost, formatTokens, turnsLabel } from './inbox-logic';
 import type { DashboardUsageResponse, RemindersWidgetResponse } from './types';
+import { dashboardMessages } from './messages';
 
 /** "Reminders" (PLAN §15.1 p.2) and "Agent cost" (p.8) dashboard widgets. */
 
 function reminderTitle(r: Reminder): string {
-  if (r.target.kind === 'note') return r.note.split('\n')[0] || 'Przypomnienie';
+  if (r.target.kind === 'note') return r.note.split('\n')[0] || dashboardMessages.t('reminders.reminder');
   if (r.preview) return `${r.preview.authorName}${r.preview.channelName ? ` (${r.preview.channelName})` : ''}: ${r.preview.excerpt}`;
-  return r.note || 'Wiadomość z czatu';
+  return r.note || dashboardMessages.t('reminders.chatMessage');
 }
 
 function reminderLink(r: Reminder): string | null {
@@ -22,6 +23,7 @@ function reminderLink(r: Reminder): string | null {
 }
 
 export function RemindersWidget() {
+  const { t } = dashboardMessages.useT();
   const { org } = useSession();
   const qc = useQueryClient();
   const router = useRouter();
@@ -42,26 +44,26 @@ export function RemindersWidget() {
             remindAt: a.remindAt,
           }),
     onSuccess: (_r, a) => {
-      toast.success(a.kind === 'done' ? 'Przypomnienie załatwione' : 'Przypomnienie odłożone');
+      toast.success(a.kind === 'done' ? t('reminders.done') : t('reminders.snoozed'));
       void qc.invalidateQueries({ queryKey: ['dashboard', org.id] });
     },
-    onError: (err) => toast.error('Nie udało się', { description: (err as Error).message }),
+    onError: (err) => toast.error(t('failed'), { description: (err as Error).message }),
   });
 
   const due = q.data?.due ?? [];
   const upcoming = q.data?.upcoming ?? [];
   return (
     <Card>
-      <CardHeader title={`Przypomnienia${due.length ? ` (${due.length})` : ''}`} description="Widzisz je tylko Ty." />
+      <CardHeader title={due.length ? t('reminders.titleCount', { count: due.length }) : t('reminders.title')} description={t('reminders.private')} />
       {q.isLoading ? (
         <div className="flex justify-center p-4">
           <Spinner />
         </div>
       ) : q.error ? (
-        <p className="p-4 text-sm text-muted">Nie udało się wczytać przypomnień.</p>
+        <p className="p-4 text-sm text-muted">{t('reminders.loadFailed')}</p>
       ) : due.length + upcoming.length === 0 ? (
         <p className="flex items-center gap-2 p-4 text-sm text-muted">
-          <AlarmClock className="size-4" /> Brak przypomnień. Ustawisz je przy wiadomości („Przypomnij mi później”).
+          <AlarmClock className="size-4" /> {t('reminders.empty')}
         </p>
       ) : (
         <ul className="divide-y divide-border">
@@ -72,11 +74,11 @@ export function RemindersWidget() {
                 <span className="text-warning [&>svg]:size-4">{r.target.kind === 'note' ? <StickyNote /> : <AlarmClock />}</span>
                 <button type="button" disabled={!link} onClick={() => link && router.history.push(link)} className="min-w-0 flex-1 text-left text-sm disabled:cursor-default">
                   <span className="block truncate font-medium">{reminderTitle(r)}</span>
-                  <span className="block text-xs text-muted">Teraz · ustawione na {dueLabel(r.remindAt)}</span>
+                  <span className="block text-xs text-muted">{t('reminders.dueNow', { when: dueLabel(r.remindAt) })}</span>
                 </button>
                 <div className="flex gap-1">
                   <Button size="sm" variant="ghost" icon={<CheckCircle2 className="size-4" />} disabled={act.isPending} onClick={() => act.mutate({ id: r.id, kind: 'done' })}>
-                    Gotowe
+                    {t('done')}
                   </Button>
                   <SnoozeMenu onSnooze={(remindAt) => act.mutate({ id: r.id, kind: 'snooze', remindAt })} />
                 </div>
@@ -97,6 +99,7 @@ export function RemindersWidget() {
 }
 
 export function UsageWidget() {
+  const { t } = dashboardMessages.useT();
   const { org } = useSession();
   const qc = useQueryClient();
   const key = ['dashboard', org.id, 'usage'] as const;
@@ -114,35 +117,36 @@ export function UsageWidget() {
   const maxDay = Math.max(0.000001, ...(d?.last7Days.perDay ?? []).map((x) => x.totals.costUsd));
   return (
     <Card>
-      <CardHeader title="Koszt agentów" description={d ? (d.scope === 'org' ? 'Cała organizacja' : 'Przebiegi na Twoim koncie') : undefined} />
+      <CardHeader title={t('usage.title')} description={d ? (d.scope === 'org' ? t('usage.org') : t('usage.mine')) : undefined} />
       {q.isLoading ? (
         <div className="flex justify-center p-4">
           <Spinner />
         </div>
       ) : !d ? (
-        <p className="p-4 text-sm text-muted">Nie udało się wczytać kosztów.</p>
+        <p className="p-4 text-sm text-muted">{t('usage.loadFailed')}</p>
       ) : (
         <div className="space-y-3 p-4 text-sm">
           <div className="grid grid-cols-2 divide-x divide-border">
             {(
               [
-                ['Dziś', d.today.totals],
-                ['7 dni', d.last7Days.totals],
+                ['today', t('usage.today'), d.today.totals],
+                ['week', t('usage.week'), d.last7Days.totals],
               ] as const
-            ).map(([label, t]) => (
-              <div key={label} className="min-w-0 pr-3 [&+div]:pl-4">
+            ).map(([id, label, totals]) => (
+              <div key={id} className="min-w-0 pr-3 [&+div]:pl-4">
                 <p className="flex items-center gap-1.5 text-xs text-muted">
                   <Coins className="size-3.5" /> {label}
                 </p>
-                <p className="mt-1 text-xl font-semibold">{formatCost(t.costUsd, t.costPartial)}</p>
+                <p className="mt-1 text-xl font-semibold">{formatCost(totals.costUsd, totals.costPartial)}</p>
                 <p className="text-xs text-muted">
-                  wejście / wyjście {formatTokens(t.inputTokens)} / {formatTokens(t.outputTokens)}
-                  {t.cacheReadTokens + t.cacheWriteTokens > 0 ? ` · pamięć podręczna ${formatTokens(t.cacheReadTokens + t.cacheWriteTokens)}` : ''} · {turnsLabel(t.turns)}
+                  {t('usage.tokens', { input: formatTokens(totals.inputTokens), output: formatTokens(totals.outputTokens) })}
+                  {totals.cacheReadTokens + totals.cacheWriteTokens > 0 ? t('usage.cache', { tokens: formatTokens(totals.cacheReadTokens + totals.cacheWriteTokens) }) : ''} ·{' '}
+                  {turnsLabel(totals.turns)}
                 </p>
               </div>
             ))}
           </div>
-          <div className="flex h-10 items-end gap-1" aria-label="Koszt w ostatnich 7 dniach">
+          <div className="flex h-10 items-end gap-1" aria-label={t('usage.chart')}>
             {d.last7Days.perDay.map((x) => (
               <span
                 key={x.day}
@@ -156,19 +160,19 @@ export function UsageWidget() {
             ))}
           </div>
           {d.last7Days.perAgent.length === 0 ? (
-            <p className="text-muted">Agenci nie pracowali w ostatnich 7 dniach.</p>
+            <p className="text-muted">{t('usage.noRuns')}</p>
           ) : (
             <table className="w-full text-left text-xs">
               <thead className="text-muted">
                 <tr>
-                  <th className="py-1 font-medium">Agent</th>
-                  <th className="py-1 text-right font-medium">Dziś</th>
-                  <th className="py-1 text-right font-medium">7 dni</th>
+                  <th className="py-1 font-medium">{t('usage.agent')}</th>
+                  <th className="py-1 text-right font-medium">{t('usage.today')}</th>
+                  <th className="py-1 text-right font-medium">{t('usage.week')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
                 {d.last7Days.perAgent.slice(0, 8).map((a) => {
-                  const t = today.get(a.agentId);
+                  const day = today.get(a.agentId);
                   return (
                     <tr key={a.agentId}>
                       <td className="py-1.5">
@@ -176,7 +180,7 @@ export function UsageWidget() {
                           <Bot className="size-3.5 text-muted" /> {a.name}
                         </span>
                       </td>
-                      <td className="py-1.5 text-right">{t ? formatCost(t.costUsd, t.costPartial) : '—'}</td>
+                      <td className="py-1.5 text-right">{day ? formatCost(day.costUsd, day.costPartial) : '–'}</td>
                       <td className="py-1.5 text-right">{formatCost(a.totals.costUsd, a.totals.costPartial)}</td>
                     </tr>
                   );
@@ -184,7 +188,7 @@ export function UsageWidget() {
               </tbody>
             </table>
           )}
-          {d.last7Days.totals.costPartial && <p className="text-xs text-muted">„≥” — część tur nie podała kosztu (np. subskrypcja), więc suma jest dolnym oszacowaniem.</p>}
+          {d.last7Days.totals.costPartial && <p className="text-xs text-muted">{t('usage.partial')}</p>}
         </div>
       )}
     </Card>

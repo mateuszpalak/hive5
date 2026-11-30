@@ -1,17 +1,20 @@
 import { computeChannelExpiry, MAX_CHANNEL_TTL_DAYS, MIN_CHANNEL_TTL_DAYS } from '@hive/contracts';
+import { chatMessages } from './messages';
 import type { ChannelSummary } from './types';
 
-/** Temporary channels (PLAN §15.1 p.5) — countdown labels and local bookkeeping. */
+const { t } = chatMessages;
+
+/** Temporary channels (PLAN §15.1 p.5): countdown labels and local bookkeeping. */
 
 export const TTL_CHOICES = [1, 3, 7, 14, 30] as const;
 
 export function daysLabel(days: number): string {
-  return days === 1 ? '1 dzień' : `${days} dni`;
+  return t('days', { count: days });
 }
 
 /** "after 7 days without activity" */
 export function afterDaysLabel(days: number): string {
-  return days === 1 ? 'po 1 dniu' : `po ${days} dniach`;
+  return t('afterDays', { count: days });
 }
 
 export function clampTtl(v: number): number {
@@ -30,11 +33,11 @@ export interface TtlCountdown {
 export function ttlCountdown(channel: Pick<ChannelSummary, 'expiresAt' | 'archivedAt' | 'ttlDays'>, now: Date = new Date()): TtlCountdown | null {
   if (channel.archivedAt || channel.ttlDays == null || !channel.expiresAt) return null;
   const ms = new Date(channel.expiresAt).getTime() - now.getTime();
-  if (ms <= 60_000) return { label: 'Archiwizacja za chwilę', urgent: true };
+  if (ms <= 60_000) return { label: t('ttl.soon'), urgent: true };
   const hours = ms / 3_600_000;
-  if (hours < 1) return { label: `Archiwizacja za ${Math.max(1, Math.round(ms / 60_000))} min`, urgent: true };
-  if (hours < 24) return { label: `Archiwizacja za ${Math.round(hours)} godz.`, urgent: true };
-  return { label: `Archiwizacja za ${daysLabel(Math.ceil(hours / 24 - 0.01))}`, urgent: false };
+  if (hours < 1) return { label: t('ttl.minutes', { count: Math.max(1, Math.round(ms / 60_000)) }), urgent: true };
+  if (hours < 24) return { label: t('ttl.hours', { count: Math.round(hours) }), urgent: true };
+  return { label: t('ttl.days', { days: daysLabel(Math.ceil(hours / 24 - 0.01)) }), urgent: false };
 }
 
 /** A message landed in a temporary channel: the countdown starts again (mirrors the server). */

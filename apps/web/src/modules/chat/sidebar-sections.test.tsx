@@ -28,6 +28,7 @@ vi.mock('@/shell', async () => {
   const tree = await import('@/app/SidebarTree');
   const logic = await import('@/app/sidebar-groups');
   return {
+    ...(await vi.importActual<object>('@/lib/i18n')),
     ...parts,
     ...tree,
     ...logic,

@@ -3,7 +3,15 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import type { ProviderLimitWindow, TeamMemberLimits } from '@hive/contracts';
 
 vi.mock('@tanstack/react-router', () => ({ Link: () => null, useRouter: () => ({ history: { push: vi.fn() } }) }));
-vi.mock('@/shell', () => ({ HandoffDialog: () => null, RunnerSelect: () => null, useSession: () => ({ user: { id: 'me' } }), useTeamLimits: () => ({}), api: {}, useOrg: () => ({}) }));
+vi.mock('@/shell', async () => ({
+  ...(await vi.importActual<object>('@/lib/i18n')),
+  HandoffDialog: () => null,
+  RunnerSelect: () => null,
+  useSession: () => ({ user: { id: 'me' } }),
+  useTeamLimits: () => ({}),
+  api: {},
+  useOrg: () => ({}),
+}));
 vi.mock('./api', () => ({ HANDOFF_STATUS: {} }));
 
 const { MemberRow } = await import('./TeamPage');

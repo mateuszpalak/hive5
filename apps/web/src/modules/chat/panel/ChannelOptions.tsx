@@ -2,17 +2,20 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Archive, ArchiveRestore, LogOut, UserPlus } from 'lucide-react';
-import { CHANNEL_NOTIFICATION_LEVEL_LABELS, channelRouterSettings, type Mention } from '@hive/contracts';
+import { channelRouterSettings, type Mention } from '@hive/contracts';
 import { ModuleSlot, slotEntries, useSession } from '@/shell';
 import { Badge, Button, ConfirmDialog, Disclosure, Field, Input, Select, Spinner, Textarea, toast } from '@/ui';
 import { chatApi, chatKeys } from '../api';
-import { effectiveLevel } from '../components/NotificationMenu';
+import { effectiveLevel, LEVEL_LABELS } from '../components/NotificationMenu';
 import { MemberPicker } from '../dialogs/MemberPicker';
 import { RouterSettings } from '../dialogs/RouterSettings';
 import { TtlField } from '../dialogs/TtlField';
 import { useMentionCandidates } from '../hooks';
 import type { ChannelSummary } from '../types';
 import { AppearanceSection, kindSentence, MemberRow, NotificationLevelField, RunnerField } from './fields';
+import { chatPanelMessages } from './messages';
+
+const { t: tr } = chatPanelMessages;
 
 /** name, topic, project and "Temporary channel": channel owners and admins */
 function ChannelSettingsForm({ channel }: { channel: ChannelSummary }) {
@@ -42,9 +45,9 @@ function ChannelSettingsForm({ channel }: { channel: ChannelSummary }) {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: chatKeys.channels(org.id) });
       void qc.invalidateQueries({ queryKey: chatKeys.channel(channel.id) });
-      toast.success('Zapisano ustawienia kanału');
+      toast.success(tr('channel.saved'));
     },
-    onError: (err) => toast.error('Nie udało się zapisać', { description: (err as Error).message }),
+    onError: (err) => toast.error(tr('saveFailed'), { description: (err as Error).message }),
   });
 
   return (
@@ -55,13 +58,13 @@ function ChannelSettingsForm({ channel }: { channel: ChannelSummary }) {
         if (dirty) save.mutate();
       }}
     >
-      <Field label="Nazwa">{(p) => <Input {...p} value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />}</Field>
-      <Field label="Temat">{(p) => <Textarea {...p} value={topic} maxLength={250} rows={2} onChange={(e) => setTopic(e.target.value)} />}</Field>
+      <Field label={tr('channel.name')}>{(p) => <Input {...p} value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />}</Field>
+      <Field label={tr('channel.topic')}>{(p) => <Textarea {...p} value={topic} maxLength={250} rows={2} onChange={(e) => setTopic(e.target.value)} />}</Field>
       {projects.length > 0 && (
-        <Field label="Projekt">
+        <Field label={tr('channel.project')}>
           {(p) => (
             <Select {...p} value={projectId} onChange={(e) => setProjectId(e.target.value)}>
-              <option value="">— cała organizacja —</option>
+              <option value="">{tr('channel.wholeOrg')}</option>
               {projects.map((pr) => (
                 <option key={pr.id} value={pr.id}>
                   {pr.name}
@@ -74,7 +77,7 @@ function ChannelSettingsForm({ channel }: { channel: ChannelSummary }) {
       {!channel.isDefault && <TtlField value={ttlDays} onChange={setTtlDays} disabled={!!channel.archivedAt} />}
       <div className="flex justify-end">
         <Button type="submit" variant="primary" disabled={!dirty} loading={save.isPending}>
-          Zapisz zmiany
+          {tr('channel.save')}
         </Button>
       </div>
     </form>
@@ -109,9 +112,9 @@ export function ChannelOptions({ channel, canManage, showRunner, canWrite }: { c
     onSuccess: (c) => {
       invalidate();
       setConfirm(null);
-      toast.success(c.archivedAt ? `Zarchiwizowano #${c.name}` : `Przywrócono #${c.name}`);
+      toast.success(c.archivedAt ? tr('channel.archived', { name: c.name }) : tr('channel.restored', { name: c.name }));
     },
-    onError: (err) => toast.error('Nie udało się', { description: (err as Error).message }),
+    onError: (err) => toast.error(tr('failed'), { description: (err as Error).message }),
   });
   const add = useMutation({
     mutationFn: () => chatApi.addMembers(channel.id, adding),
@@ -119,24 +122,24 @@ export function ChannelOptions({ channel, canManage, showRunner, canWrite }: { c
       invalidate();
       setAdding([]);
       setShowAdd(false);
-      toast.success('Dodano do kanału');
+      toast.success(tr('channel.added'));
     },
-    onError: (err) => toast.error('Nie udało się dodać', { description: (err as Error).message }),
+    onError: (err) => toast.error(tr('channel.addFailed'), { description: (err as Error).message }),
   });
   const remove = useMutation({
     mutationFn: (m: Mention) => chatApi.removeMember(channel.id, m),
     onSuccess: invalidate,
-    onError: (err) => toast.error('Nie udało się usunąć', { description: (err as Error).message }),
+    onError: (err) => toast.error(tr('channel.removeFailed'), { description: (err as Error).message }),
   });
   const leave = useMutation({
     mutationFn: () => chatApi.leave(channel.id),
     onSuccess: () => {
       invalidate();
       setConfirm(null);
-      toast.success(`Opuszczono #${channel.name}`);
+      toast.success(tr('channel.left', { name: channel.name }));
       void navigate({ to: '/chat' });
     },
-    onError: (err) => toast.error('Nie udało się opuścić', { description: (err as Error).message }),
+    onError: (err) => toast.error(tr('leaveFailed'), { description: (err as Error).message }),
   });
 
   const canInvite = !archived && (channel.isMember || canManage);
@@ -153,18 +156,18 @@ export function ChannelOptions({ channel, canManage, showRunner, canWrite }: { c
         {channel.topic && <p className="text-sm text-pretty text-muted">{channel.topic}</p>}
         <p className="text-xs text-subtle">
           {kindSentence(channel)}
-          {project && ` Projekt: ${project.name}.`}
+          {project && tr('channel.projectLine', { name: project.name })}
         </p>
       </div>
 
       <div className="divide-y divide-border border-y border-border">
         {channel.isMember && (
-          <Disclosure title="Powiadomienia" trailing={CHANNEL_NOTIFICATION_LEVEL_LABELS[effectiveLevel(channel)]} defaultOpen storageKey="chat.options.notifications">
-            <NotificationLevelField channel={channel} label="Powiadamiaj mnie o" />
+          <Disclosure title={tr('notifications')} trailing={LEVEL_LABELS[effectiveLevel(channel)]} defaultOpen storageKey="chat.options.notifications">
+            <NotificationLevelField channel={channel} label={tr('notifyMe')} />
           </Disclosure>
         )}
 
-        <Disclosure title="Członkowie" trailing={<span className="tabular-nums">{channel.memberCount}</span>} defaultOpen storageKey="chat.options.members">
+        <Disclosure title={tr('members')} trailing={<span className="tabular-nums">{channel.memberCount}</span>} defaultOpen storageKey="chat.options.members">
           <div className="space-y-3">
             {canInvite &&
               (showAdd ? (
@@ -172,16 +175,16 @@ export function ChannelOptions({ channel, canManage, showRunner, canWrite }: { c
                   <MemberPicker candidates={candidates} value={adding} onChange={setAdding} exclude={(members.data ?? []).map((m) => ({ kind: m.kind, id: m.id }))} autoFocus />
                   <div className="flex justify-end gap-2">
                     <Button variant="ghost" size="sm" onClick={() => setShowAdd(false)}>
-                      Anuluj
+                      {tr('cancel')}
                     </Button>
                     <Button variant="primary" size="sm" disabled={!adding.length} loading={add.isPending} onClick={() => add.mutate()}>
-                      Dodaj {adding.length > 0 && `(${adding.length})`}
+                      {adding.length > 0 ? tr('channel.addCount', { count: adding.length }) : tr('channel.add')}
                     </Button>
                   </div>
                 </div>
               ) : (
                 <Button variant="outline" size="sm" icon={<UserPlus className="size-4" />} onClick={() => setShowAdd(true)}>
-                  Dodaj osoby lub agentów
+                  {tr('channel.addMembers')}
                 </Button>
               ))}
             {members.isLoading ? (
@@ -189,7 +192,7 @@ export function ChannelOptions({ channel, canManage, showRunner, canWrite }: { c
                 <Spinner />
               </div>
             ) : members.isError ? (
-              <p className="text-xs text-danger">Nie udało się wczytać członków. {(members.error as Error).message}</p>
+              <p className="text-xs text-danger">{tr('membersFailed', { error: (members.error as Error).message })}</p>
             ) : (
               <ul className="divide-y divide-border rounded-xl border border-border bg-surface">
                 {(members.data ?? []).map((m) => (
@@ -207,15 +210,15 @@ export function ChannelOptions({ channel, canManage, showRunner, canWrite }: { c
         </Disclosure>
 
         {canManage && (
-          <Disclosure title="Ustawienia kanału" storageKey="chat.options.settings">
+          <Disclosure title={tr('channel.settings')} storageKey="chat.options.settings">
             <ChannelSettingsForm channel={channel} />
           </Disclosure>
         )}
 
         {/* idea F3: opt-in answers without an @mention */}
         <Disclosure
-          title="Odpowiedzi bez @wzmianki"
-          trailing={<Badge tone={router.enabled ? 'success' : 'neutral'}>{router.enabled ? 'Włączone' : 'Wyłączone'}</Badge>}
+          title={tr('channel.router')}
+          trailing={<Badge tone={router.enabled ? 'success' : 'neutral'}>{router.enabled ? tr('channel.on') : tr('channel.off')}</Badge>}
           storageKey="chat.options.router"
         >
           <RouterSettings channel={channel} canManage={canManage} members={members.data} />
@@ -225,12 +228,12 @@ export function ChannelOptions({ channel, canManage, showRunner, canWrite }: { c
         {slotEntries('channel.options').length > 0 && <ModuleSlot name="channel.options" props={slotProps} />}
 
         {showRunner && (
-          <Disclosure title="Gdzie pracują agenci" trailing={channel.agentRunner ? 'Wybrany komputer' : 'Domyślnie'} storageKey="chat.options.runner">
-            <RunnerField channel={channel} label="Komputer" />
+          <Disclosure title={tr('whereAgentsWork')} trailing={channel.agentRunner ? tr('pickedComputer') : tr('byDefault')} storageKey="chat.options.runner">
+            <RunnerField channel={channel} label={tr('computer')} />
           </Disclosure>
         )}
 
-        <Disclosure title="Wygląd rozmowy" storageKey="chat.options.appearance">
+        <Disclosure title={tr('appearance')} storageKey="chat.options.appearance">
           <AppearanceSection />
         </Disclosure>
       </div>
@@ -239,17 +242,17 @@ export function ChannelOptions({ channel, canManage, showRunner, canWrite }: { c
         <div className="flex flex-wrap gap-2">
           {canLeave && (
             <Button variant="outline" size="sm" icon={<LogOut className="size-4" />} onClick={() => setConfirm('leave')}>
-              Opuść kanał
+              {tr('channel.leave')}
             </Button>
           )}
           {canArchive &&
             (archived ? (
               <Button variant="outline" size="sm" icon={<ArchiveRestore className="size-4" />} loading={archive.isPending} onClick={() => archive.mutate(false)}>
-                Przywróć kanał
+                {tr('channel.restore')}
               </Button>
             ) : (
               <Button variant="outline" size="sm" icon={<Archive className="size-4" />} onClick={() => setConfirm('archive')}>
-                Zarchiwizuj kanał
+                {tr('channel.archive')}
               </Button>
             ))}
         </div>
@@ -261,9 +264,9 @@ export function ChannelOptions({ channel, canManage, showRunner, canWrite }: { c
         onConfirm={() => leave.mutate()}
         loading={leave.isPending}
         danger
-        title={`Opuścić #${channel.name}?`}
-        description={channel.kind === 'private' ? 'Aby wrócić, ktoś będzie musiał Cię ponownie zaprosić.' : 'Możesz wrócić w każdej chwili.'}
-        confirmLabel="Opuść"
+        title={tr('channel.leaveTitle', { name: channel.name })}
+        description={channel.kind === 'private' ? tr('channel.leavePrivate') : tr('channel.leavePublic')}
+        confirmLabel={tr('leave')}
       />
       <ConfirmDialog
         open={confirm === 'archive'}
@@ -271,9 +274,9 @@ export function ChannelOptions({ channel, canManage, showRunner, canWrite }: { c
         onConfirm={() => archive.mutate(true)}
         loading={archive.isPending}
         danger
-        title={`Zarchiwizować #${channel.name}?`}
-        description="Kanał będzie tylko do odczytu dla wszystkich. Właściciel kanału albo administrator może go później przywrócić."
-        confirmLabel="Zarchiwizuj"
+        title={tr('channel.archiveTitle', { name: channel.name })}
+        description={tr('channel.archiveHint')}
+        confirmLabel={tr('channel.archiveConfirm')}
       />
     </div>
   );

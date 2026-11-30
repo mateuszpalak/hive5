@@ -6,6 +6,9 @@ import { Button, Spinner } from '@/ui';
 import { downloadAttachment, openAttachment } from './actions';
 import { formatBytes } from './files';
 import { useAttachmentSrc } from './useAttachmentSrc';
+import { chatAttachmentMessages } from './messages';
+
+const { t: tr } = chatAttachmentMessages;
 
 export interface LightboxProps {
   images: Attachment[];
@@ -47,7 +50,7 @@ export function Lightbox({ images, index, onIndex, onClose }: LightboxProps) {
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={`Podgląd: ${current.name}`}
+      aria-label={tr('lightbox.label', { name: current.name })}
       className="fixed inset-0 z-[60] flex flex-col bg-black/90 text-white animate-pop-in"
       onClick={(e) => e.target === e.currentTarget && onClose()}
       onTouchStart={(e) => {
@@ -67,18 +70,25 @@ export function Lightbox({ images, index, onIndex, onClose }: LightboxProps) {
         <div className="min-w-0 flex-1">
           <div className="truncate text-sm font-medium">{current.name}</div>
           <div className="text-xs text-white/60">
-            {count > 1 ? `${index + 1} z ${count} · ` : ''}
+            {count > 1 ? tr('lightbox.position', { index: index + 1, count }) : ''}
             {current.width && current.height ? `${current.width}×${current.height} · ` : ''}
             {formatBytes(current.size)}
           </div>
         </div>
-        <Button variant="ghost" size="icon-sm" className="text-white hover:bg-white/10" aria-label="Otwórz oryginał" title="Otwórz oryginał" onClick={() => void openAttachment(current)}>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="text-white hover:bg-white/10"
+          aria-label={tr('lightbox.original')}
+          title={tr('lightbox.original')}
+          onClick={() => void openAttachment(current)}
+        >
           <ExternalLink className="size-4" />
         </Button>
-        <Button variant="ghost" size="icon-sm" className="text-white hover:bg-white/10" aria-label="Pobierz" title="Pobierz" onClick={() => void downloadAttachment(current)}>
+        <Button variant="ghost" size="icon-sm" className="text-white hover:bg-white/10" aria-label={tr('download')} title={tr('download')} onClick={() => void downloadAttachment(current)}>
           <Download className="size-4" />
         </Button>
-        <Button ref={closeRef} variant="ghost" size="icon-sm" className="text-white hover:bg-white/10" aria-label="Zamknij podgląd" title="Zamknij (Esc)" onClick={onClose}>
+        <Button ref={closeRef} variant="ghost" size="icon-sm" className="text-white hover:bg-white/10" aria-label={tr('lightbox.close')} title={tr('lightbox.closeTitle')} onClick={onClose}>
           <X className="size-5" />
         </Button>
       </div>
@@ -88,7 +98,7 @@ export function Lightbox({ images, index, onIndex, onClose }: LightboxProps) {
           <>
             <button
               type="button"
-              aria-label="Poprzedni obraz"
+              aria-label={tr('lightbox.prev')}
               onClick={() => go(-1)}
               className="absolute top-1/2 left-2 grid size-11 -translate-y-1/2 place-items-center rounded-full bg-black/50 hover:bg-black/70"
             >
@@ -96,7 +106,7 @@ export function Lightbox({ images, index, onIndex, onClose }: LightboxProps) {
             </button>
             <button
               type="button"
-              aria-label="Następny obraz"
+              aria-label={tr('lightbox.next')}
               onClick={() => go(1)}
               className="absolute top-1/2 right-2 grid size-11 -translate-y-1/2 place-items-center rounded-full bg-black/50 hover:bg-black/70"
             >
@@ -115,7 +125,7 @@ function LightboxImage({ attachment }: { attachment: Attachment }) {
   const thumb = useAttachmentSrc(attachment.thumbnailUrl ?? null);
   const full = useAttachmentSrc(attachment.url);
   const [loaded, setLoaded] = useState(false);
-  if (full.error) return <p className="text-sm text-white/70">Nie udało się wczytać obrazu.</p>;
+  if (full.error) return <p className="text-sm text-white/70">{tr('lightbox.loadFailed')}</p>;
   return (
     <div className="relative grid max-h-full max-w-full place-items-center">
       {!loaded && thumb.src && <img src={thumb.src} alt="" aria-hidden className="max-h-[calc(100dvh-7rem)] max-w-full object-contain blur-[1px]" />}

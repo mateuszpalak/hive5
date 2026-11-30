@@ -2,22 +2,25 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy, Hash, KeyRound, Trash2 } from 'lucide-react';
 import { DEFAULT_DECISION_TOKEN_DAYS, type DecisionTokenInfo } from '@hive/contracts';
-import { useServerCapability, useSession } from '@/shell';
+import { formatDate, formatDateTime, useServerCapability, useSession } from '@/shell';
 import { Badge, Button, Card, CardHeader, ConfirmDialog, Dialog, Field, Input, Select, toast } from '@/ui';
 import { chatApi } from '../api';
 import { useChannels } from '../hooks';
+import { chatDecisionMessages } from './messages';
+
+const { t: tr } = chatDecisionMessages;
 
 const EXPIRY_CHOICES = [
-  { days: 30, label: '30 dni' },
-  { days: DEFAULT_DECISION_TOKEN_DAYS, label: '90 dni' },
-  { days: 365, label: 'rok' },
+  { days: 30, label: () => tr('days30') },
+  { days: DEFAULT_DECISION_TOKEN_DAYS, label: () => tr('days90') },
+  { days: 365, label: () => tr('year') },
 ] as const;
 
 export const decisionTokensKey = (orgId: string) => ['chat', 'decision-tokens', orgId] as const;
 
 /** The shell lines shown once with a new token (the token never appears again). */
 export function decisionTokenSnippet(origin: string, token: string): string {
-  return [`export HIVE_URL=${origin}`, `export HIVE_TOKEN=${token}`, 'hive ask "Puścić migrację na prod?" --wait'].join('\n');
+  return [`export HIVE_URL=${origin}`, `export HIVE_TOKEN=${token}`, `hive ask "${tr('example')}" --wait`].join('\n');
 }
 
 /**
@@ -28,7 +31,7 @@ export function decisionTokenSnippet(origin: string, token: string): string {
 export function DecisionTokensCard() {
   const { org } = useSession();
   const qc = useQueryClient();
-  // PLQ-421: a server older than PLQ-432 has no decision tokens — the card stays away
+  // PLQ-421: a server older than PLQ-432 has no decision tokens: the card stays away
   const supported = useServerCapability('decisions') !== false;
   const tokens = useQuery({ queryKey: decisionTokensKey(org.id), queryFn: chatApi.decisionTokens, enabled: supported });
   const { data: channels } = useChannels();
@@ -47,7 +50,7 @@ export function DecisionTokensCard() {
       setName('');
       refresh();
     },
-    onError: (err) => toast.error('Nie udało się utworzyć tokenu', { description: (err as Error).message }),
+    onError: (err) => toast.error(tr('createFailed'), { description: (err as Error).message }),
   });
   const revoke = useMutation({
     mutationFn: (id: string) => chatApi.revokeDecisionToken(id),
@@ -55,7 +58,7 @@ export function DecisionTokensCard() {
       setRevoking(null);
       refresh();
     },
-    onError: (err) => toast.error('Nie udało się unieważnić tokenu', { description: (err as Error).message }),
+    onError: (err) => toast.error(tr('revokeFailed'), { description: (err as Error).message }),
   });
 
   const snippet = created ? decisionTokenSnippet(window.location.origin, created) : '';
@@ -63,7 +66,7 @@ export function DecisionTokensCard() {
 
   return (
     <Card>
-      <CardHeader title="Tokeny decyzji" description="Dla skryptów i CI: hive ask zadaje pytanie i czeka na odpowiedź. Token może tylko pytać w Twoim imieniu — nie daje dostępu do niczego innego." />
+      <CardHeader title={tr('title')} description={tr('description')} />
       <form
         className="grid gap-3 border-b border-border p-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,14rem)_minmax(0,8rem)_auto] sm:items-end"
         onSubmit={(e) => {
@@ -71,11 +74,11 @@ export function DecisionTokensCard() {
           if (name.trim()) create.mutate();
         }}
       >
-        <Field label="Nazwa">{(p) => <Input {...p} value={name} onChange={(e) => setName(e.target.value)} placeholder="np. CI – wdrożenia" maxLength={80} />}</Field>
-        <Field label="Kanał">
+        <Field label={tr('name')}>{(p) => <Input {...p} value={name} onChange={(e) => setName(e.target.value)} placeholder={tr('namePlaceholder')} maxLength={80} />}</Field>
+        <Field label={tr('channel')}>
           {(p) => (
             <Select {...p} value={channelId} onChange={(e) => setChannelId(e.target.value)}>
-              <option value="">Dowolny kanał</option>
+              <option value="">{tr('anyChannel')}</option>
               {pickable.map((c) => (
                 <option key={c.id} value={c.id}>
                   #{c.name}
@@ -84,19 +87,19 @@ export function DecisionTokensCard() {
             </Select>
           )}
         </Field>
-        <Field label="Ważny">
+        <Field label={tr('valid')}>
           {(p) => (
             <Select {...p} value={String(days)} onChange={(e) => setDays(Number(e.target.value))}>
               {EXPIRY_CHOICES.map((o) => (
                 <option key={o.days} value={o.days}>
-                  {o.label}
+                  {o.label()}
                 </option>
               ))}
             </Select>
           )}
         </Field>
         <Button type="submit" variant="primary" disabled={!name.trim()} loading={create.isPending}>
-          Utwórz token
+          {tr('create')}
         </Button>
       </form>
       <ul className="divide-y divide-border">
@@ -106,33 +109,33 @@ export function DecisionTokensCard() {
             <div className="min-w-0 flex-1">
               <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
                 <span className="truncate">{t.name}</span>
-                <Badge>{t.channelName ? `#${t.channelName}` : 'dowolny kanał'}</Badge>
+                <Badge>{t.channelName ? `#${t.channelName}` : tr('anyChannelBadge')}</Badge>
               </p>
               <p className="text-xs text-muted">
-                Ważny do {new Date(t.expiresAt).toLocaleDateString('pl-PL')} · {t.lastUsedAt ? `ostatnio ${new Date(t.lastUsedAt).toLocaleString('pl-PL')}` : 'nieużywany'}
+                {tr('validUntil', { date: formatDate(t.expiresAt) })} · {t.lastUsedAt ? tr('lastUsed', { when: formatDateTime(t.lastUsedAt) }) : tr('unused')}
               </p>
             </div>
-            <Button variant="ghost" size="icon-sm" aria-label={`Unieważnij token ${t.name}`} onClick={() => setRevoking(t)}>
+            <Button variant="ghost" size="icon-sm" aria-label={tr('revoke', { name: t.name })} onClick={() => setRevoking(t)}>
               <Trash2 className="size-4" />
             </Button>
           </li>
         ))}
         {tokens.data?.length === 0 && (
           <li className="flex items-center gap-2 p-4 text-sm text-muted">
-            <Hash className="size-4" aria-hidden /> Brak tokenów decyzji.
+            <Hash className="size-4" aria-hidden /> {tr('empty')}
           </li>
         )}
-        {tokens.isError && <li className="p-4 text-sm text-muted">Nie udało się wczytać tokenów decyzji.</li>}
+        {tokens.isError && <li className="p-4 text-sm text-muted">{tr('loadFailed')}</li>}
       </ul>
-      <Dialog open={created !== null} onClose={() => setCreated(null)} title="Nowy token decyzji" description="Skopiuj go teraz — nie będzie można go zobaczyć ponownie.">
+      <Dialog open={created !== null} onClose={() => setCreated(null)} title={tr('newTitle')} description={tr('newHint')}>
         <div className="space-y-3">
           <pre className="overflow-x-auto rounded-lg border border-border bg-surface-2 p-3 font-mono text-xs leading-5 whitespace-pre text-fg">{snippet}</pre>
           <div className="flex flex-wrap justify-end gap-2">
-            <Button icon={<Copy className="size-4" />} onClick={() => void navigator.clipboard.writeText(created ?? '').then(() => toast.success('Skopiowano token'))}>
-              Kopiuj token
+            <Button icon={<Copy className="size-4" />} onClick={() => void navigator.clipboard.writeText(created ?? '').then(() => toast.success(tr('tokenCopied')))}>
+              {tr('copyToken')}
             </Button>
-            <Button variant="primary" icon={<Copy className="size-4" />} onClick={() => void navigator.clipboard.writeText(snippet).then(() => toast.success('Skopiowano polecenia'))}>
-              Kopiuj polecenia
+            <Button variant="primary" icon={<Copy className="size-4" />} onClick={() => void navigator.clipboard.writeText(snippet).then(() => toast.success(tr('commandsCopied')))}>
+              {tr('copyCommands')}
             </Button>
           </div>
         </div>
@@ -143,9 +146,9 @@ export function DecisionTokensCard() {
         onConfirm={() => revoking && revoke.mutate(revoking.id)}
         loading={revoke.isPending}
         danger
-        title="Unieważnić token decyzji?"
-        description={`Skrypty używające tokenu „${revoking?.name}” nie będą mogły zadawać pytań.`}
-        confirmLabel="Unieważnij"
+        title={tr('revokeTitle')}
+        description={tr('revokeHint', { name: revoking?.name ?? '' })}
+        confirmLabel={tr('revokeConfirm')}
       />
     </Card>
   );

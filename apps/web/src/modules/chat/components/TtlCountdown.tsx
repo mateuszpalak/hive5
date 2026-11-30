@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Hourglass } from 'lucide-react';
-import { useSession } from '@/shell';
+import { formatDateParts, useSession } from '@/shell';
 import { Button, cn, toast } from '@/ui';
 import { chatApi, chatKeys } from '../api';
 import { patchChannel } from '../cache';
 import { daysLabel, ttlCountdown } from '../ttl';
 import type { ChannelSummary } from '../types';
+import { chatComponentMessages } from './messages';
+
+const { t: tr } = chatComponentMessages;
 
 function useNow(everyMs = 60_000): Date {
   const [now, setNow] = useState(() => new Date());
@@ -31,12 +34,12 @@ export function TtlCountdown({ channel, canExtend, className }: { channel: Chann
     onSuccess: (c) => {
       patchChannel(qc, org.id, channel.id, (x) => ({ ...x, lastActivityAt: c.lastActivityAt ?? null, expiresAt: c.expiresAt ?? null, ttlDays: c.ttlDays ?? null }));
       void qc.invalidateQueries({ queryKey: chatKeys.channel(channel.id) });
-      toast.success(`Przedłużono #${c.name} o ${daysLabel(c.ttlDays ?? 0)}`);
+      toast.success(tr('ttl.extended', { name: c.name, days: daysLabel(c.ttlDays ?? 0) }));
     },
-    onError: (err) => toast.error('Nie udało się przedłużyć kanału', { description: (err as Error).message }),
+    onError: (err) => toast.error(tr('ttl.extendFailed'), { description: (err as Error).message }),
   });
   if (!countdown) return null;
-  const title = `Kanał tymczasowy: zostanie zarchiwizowany po ${daysLabel(channel.ttlDays ?? 0)} bez aktywności${channel.expiresAt ? ` (${new Date(channel.expiresAt).toLocaleString('pl-PL', { dateStyle: 'medium', timeStyle: 'short' })})` : ''}`;
+  const title = tr('ttl.title', { days: daysLabel(channel.ttlDays ?? 0), when: channel.expiresAt ? ` (${formatDateParts(channel.expiresAt, { dateStyle: 'medium', timeStyle: 'short' })})` : '' });
   return (
     <div
       className={cn(
@@ -50,7 +53,7 @@ export function TtlCountdown({ channel, canExtend, className }: { channel: Chann
       <span className="whitespace-nowrap">{countdown.label}</span>
       {canExtend && (
         <Button variant="ghost" size="sm" className="h-6 px-1.5 text-xs" loading={extend.isPending} onClick={() => extend.mutate()}>
-          Przedłuż
+          {tr('ttl.extend')}
         </Button>
       )}
     </div>

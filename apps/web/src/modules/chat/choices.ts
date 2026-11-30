@@ -1,4 +1,5 @@
 import { CHOICE_KEYS, choicesExpired, messageChoices, type ChoiceKey, type Id, type Message, type MessageChoices } from '@hive/contracts';
+import { chatMessages } from './messages';
 
 /** Why a choice card does not take answers from this person (null = it does). */
 export type ChoiceLock = 'answered' | 'cancelled' | 'expired' | 'not_addressed' | 'no_write' | null;
@@ -51,8 +52,9 @@ export function isLastInTimeline(row: Element | null): boolean {
 /** "in 40 min" / "in 3 h" / "in 2 days": time left on a card with an expiry. */
 export function expiresInLabel(expiresAt: string, now: Date = new Date()): string {
   const min = Math.max(1, Math.ceil((new Date(expiresAt).getTime() - now.getTime()) / 60_000));
-  if (min < 60) return `za ${min} min`;
+  const { t } = chatMessages;
+  if (min < 60) return t('expires.minutes', { count: min });
   const h = Math.round(min / 60);
-  if (h < 48) return `za ${h} godz.`;
-  return `za ${Math.round(h / 24)} dni`;
+  if (h < 48) return t('expires.hours', { count: h });
+  return t('expires.days', { count: Math.round(h / 24) });
 }
