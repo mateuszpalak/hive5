@@ -1,0 +1,81 @@
+# Maintainer: Hive5 <https://github.com/mateuszpalak/hive5>
+#
+# Hive5 desktop app for Arch Linux (and Omarchy), PLQ-499.
+#
+# Repackages the Linux .deb that `npm run desktop:build` produces (Tauri app + the hive5-core
+# sidecar); nothing is compiled here. Build it with packaging/arch/build.sh, which stages this file,
+# the launcher and the .deb in an archlinux container, sets pkgver / _debver from the .deb name,
+# refreshes the checksums (updpkgsums) and runs makepkg as a non-root user plus namcap.
+#
+# Layout:
+#   /usr/bin/hive-desktop        launcher (hive-desktop.sh): WEBKIT_DISABLE_DMABUF_RENDERER=1
+#                                unless the user set it, then exec the real binary
+#   /usr/lib/hive5/hive-desktop  the Tauri app
+#   /usr/lib/hive5/hive5-core    the sidecar; the app looks for it next to its own executable
+#   /usr/bin/hive5-core          symlink, for headless use (`hive5-core pair --server ...`)
+
+pkgname=hive5
+pkgver=0.1.0
+_debver=0.1.0
+pkgrel=1
+pkgdesc='Desktop app for a team of people and AI agents (shared chat, tasks, workflows)'
+arch=('x86_64')
+url='https://github.com/mateuszpalak/hive5'
+license=('Apache-2.0')
+depends=(
+  'cairo'
+  'dbus'
+  'gdk-pixbuf2'
+  'glib2'
+  'glibc'
+  'gtk3'
+  'hicolor-icon-theme'
+  # the tray icon; Tauri loads it at runtime (dlopen), so ldd does not show it
+  'libayatana-appindicator'
+  'libgcc'
+  'libsoup3'
+  # the launcher is a POSIX shell script
+  'sh'
+  'webkit2gtk-4.1'
+  # xdg-mime: the app registers its hive5:// deep-link handler on start; xdg-open: links
+  'xdg-utils'
+)
+optdepends=(
+  'org.freedesktop.secrets: keep the session token in the keychain (gnome-keyring, kwallet, keepassxc)'
+  'waybar: a StatusNotifier tray host for the tray icon on Hyprland / Omarchy'
+)
+install=hive5.install
+options=('!strip' '!debug')
+source=("Hive5_${_debver}_amd64.deb"
+        'hive-desktop.sh')
+noextract=("Hive5_${_debver}_amd64.deb")
+sha256sums=('SKIP'
+            'SKIP')
+
+prepare() {
+  mkdir -p deb
+  bsdtar -xf "Hive5_${_debver}_amd64.deb" -C deb
+  mkdir -p root
+  bsdtar -xf deb/data.tar.* -C root
+}
+
+package() {
+  cd root
+
+  install -Dm755 usr/bin/hive-desktop "$pkgdir/usr/lib/hive5/hive-desktop"
+  install -Dm755 usr/bin/hive5-core "$pkgdir/usr/lib/hive5/hive5-core"
+  install -d "$pkgdir/usr/bin"
+  ln -s /usr/lib/hive5/hive5-core "$pkgdir/usr/bin/hive5-core"
+  install -Dm755 "$srcdir/hive-desktop.sh" "$pkgdir/usr/bin/hive-desktop"
+
+  # %u: a hive5:// link that starts the app arrives as an argument (deep-link plugin)
+  install -Dm644 usr/share/applications/Hive5.desktop "$pkgdir/usr/share/applications/Hive5.desktop"
+  sed -i 's|^Exec=hive-desktop$|Exec=hive-desktop %u|' "$pkgdir/usr/share/applications/Hive5.desktop"
+  grep -qx 'Exec=hive-desktop %u' "$pkgdir/usr/share/applications/Hive5.desktop"
+  grep -qx 'MimeType=x-scheme-handler/hive5' "$pkgdir/usr/share/applications/Hive5.desktop"
+
+  local icon
+  for icon in usr/share/icons/hicolor/*/apps/hive-desktop.png; do
+    install -Dm644 "$icon" "$pkgdir/$icon"
+  done
+}
