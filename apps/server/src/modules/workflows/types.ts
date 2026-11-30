@@ -49,6 +49,11 @@ export interface CiTarget {
   repo: string | null;
   ref: string | null;
   pullNumber: number | null;
+  /**
+   * PLQ-457 (D36): the project repository of the target (server-derived: a webhook payload's
+   * `repoId`, or a node's `ciRepo` given as a repository slug). Absent on gates opened before.
+   */
+  repoId?: Id | null;
 }
 
 export type EdgeStateMap = Record<string, 'taken' | 'skipped'>;

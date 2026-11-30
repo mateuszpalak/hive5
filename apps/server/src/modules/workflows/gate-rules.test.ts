@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Id, OrgRole } from '@hive/contracts';
+import { ciCheckApplies, parseCiCheckRef, type Id, type OrgRole } from '@hive/contracts';
 import {
   approvalsWord,
   cardSummary,
@@ -193,6 +193,72 @@ describe('gate rules card (PLAN §15.1 p.12)', () => {
     expect(byId(off, 'ci:build')!.detail).toContain('Integracja GitHub nie jest skonfigurowana');
   });
 
+  it('PLQ-457: a check@repo rule applies only to gates of that repository', () => {
+    expect(parseCiCheckRef('build')).toEqual({ name: 'build', repo: null });
+    expect(parseCiCheckRef(' test@payments ')).toEqual({ name: 'test', repo: 'payments' });
+    expect(parseCiCheckRef('CI / e2e@acme/web')).toEqual({ name: 'CI / e2e', repo: 'acme/web' });
+    // not a repository reference after the last @: the whole text is the check name
+    expect(parseCiCheckRef('deploy@')).toEqual({ name: 'deploy@', repo: null });
+    expect(parseCiCheckRef('@payments')).toEqual({ name: '@payments', repo: null });
+    expect(parseCiCheckRef('lint@Not Repo')).toEqual({ name: 'lint@Not Repo', repo: null });
+    expect(ciCheckApplies({ name: 'x', repo: 'payments' }, null)).toBe(true);
+
+    const levels = { org: { requiredChecks: ['build'] }, project: { requiredChecks: ['test@payments', 'e2e@acme/web'] }, workflow: {} };
+    const ci = {
+      configured: true,
+      repo: 'acme/payments',
+      ref: 'abcdef123',
+      checks: [
+        { name: 'build', state: 'success' as const },
+        { name: 'test', state: 'failure' as const },
+      ],
+    };
+    const payments = { name: 'payments', aliases: ['acme/payments', 'payments', 'r-pay'] };
+    const card = evaluateGate(input({ levels, ci, hasCiTarget: true, ciRepo: payments }));
+    expect(card.requirements.filter((r) => r.kind === 'ci_check').map((r) => r.id)).toEqual(['ci:build', 'ci:test@payments']);
+    expect(byId(card, 'ci:test@payments')).toMatchObject({ label: 'Check CI: test (payments)', state: 'failed', source: 'project' });
+    // the same rules on a gate of acme/web: only the web check and the general one
+    const web = evaluateGate(
+      input({
+        levels,
+        ci: {
+          ...ci,
+          repo: 'acme/web',
+          checks: [
+            { name: 'e2e', state: 'success' },
+            { name: 'build', state: 'success' },
+          ],
+        },
+        hasCiTarget: true,
+        ciRepo: { name: 'web', aliases: ['acme/web', 'web'] },
+      }),
+    );
+    expect(web.requirements.filter((r) => r.kind === 'ci_check').map((r) => [r.id, r.state])).toEqual([
+      ['ci:build', 'met'],
+      ['ci:e2e@acme/web', 'met'],
+    ]);
+    // the repository is unknown: no rule is dropped
+    const unknown = evaluateGate(input({ levels }));
+    expect(unknown.requirements.filter((r) => r.kind === 'ci_check')).toHaveLength(3);
+    // no CI target but the task's repository is known: other repositories' rules are left out
+    const noTarget = evaluateGate(input({ levels, ciRepo: payments }));
+    expect(noTarget.requirements.filter((r) => r.kind === 'ci_check').map((r) => [r.id, r.state])).toEqual([
+      ['ci:build', 'pending'],
+      ['ci:test@payments', 'pending'],
+    ]);
+    // a check named `node@20` from before PLQ-457 (no repository "20") stays a plain check name
+    const legacy = evaluateGate(
+      input({
+        levels: { org: { requiredChecks: ['node@20', 'test@payments'] }, project: {}, workflow: {} },
+        ci: { ...ci, checks: [{ name: 'node@20', state: 'success' }] },
+        hasCiTarget: true,
+        ciRepo: { name: 'web', aliases: ['acme/web', 'web'] },
+        knownCiRepos: ['payments', 'acme/payments', 'web', 'acme/web'],
+      }),
+    );
+    expect(legacy.requirements.filter((r) => r.kind === 'ci_check').map((r) => [r.id, r.label, r.state])).toEqual([['ci:node@20', 'Check CI: node@20', 'met']]);
+  });
+
   it('criteria checklist and artifacts', () => {
     const checklist = parseCriteriaChecklist('Sprawdź:\n- Testy przechodzą\n2. [x] Dokumentacja\n* [ ] Changelog\nzwykły tekst');
     expect(checklist.map((c) => [c.id, c.label])).toEqual([
@@ -242,6 +308,16 @@ describe('gate rules card (PLAN §15.1 p.12)', () => {
     expect(resolveCiTarget({}, { repo: 'acme/app', sha: 'green', trigger: { pr: { number: 9, headSha: 'green' } }, inputs: { sha: 'green' } })).toBeNull();
     // the target the engine stored at start is used
     expect(resolveCiTarget({}, { ciTarget: { repo: 'acme/app', ref: null, pullNumber: 4 } })).toEqual({ repo: 'acme/app', ref: null, pullNumber: 4 });
+    // PLQ-457: the project repository of a webhook payload / stored target is kept
+    expect(resolveCiTarget({}, { trigger: { repo: 'acme/app', repoId: 'r1', pr: { number: 7, headSha: 'abc' } } }, { triggerOnly: true })).toEqual({
+      repo: 'acme/app',
+      ref: 'abc',
+      pullNumber: 7,
+      repoId: 'r1',
+    });
+    expect(resolveCiTarget({}, { ciTarget: { repo: 'acme/app', ref: 'abc', pullNumber: null, repoId: 'r1' } })).toEqual({ repo: 'acme/app', ref: 'abc', pullNumber: null, repoId: 'r1' });
+    // a node's own ciRepo replaces the stored repository, and its repoId with it
+    expect(resolveCiTarget({ ciRepo: 'x/y' }, { ciTarget: { repo: 'acme/app', ref: 'abc', pullNumber: null, repoId: 'r1' } })).toEqual({ repo: 'x/y', ref: 'abc', pullNumber: null });
     expect(pullRequestOfTask({ source: { kind: 'github', url: 'https://github.com/acme/app/pull/12' } as never })).toEqual({
       repo: 'acme/app',
       number: 12,

@@ -81,7 +81,14 @@ Migration `603_automations_reliability.sql`. Tests: `reliability.test.ts`.
   `onBehalfOfOwner: false` to `run_agent` (and forces the `server` runner — never the owner's device)
   and `StartWorkflowRunInput.provenance` to `run_workflow` (the workflow's agent steps inherit the
   restriction). The agents module gives such runs the least-privileged identity.
-- **`ciChecks(orgId, { repo?, ref?, pullNumber?, projectId? })`** (`ci-checks.ts`): GitHub check
+- **`ciChecks(orgId, { repo?, ref?, pullNumber?, projectId?, repoId? })`** (`ci-checks.ts`): GitHub check
   runs + commit statuses of a commit (or a PR's head) with the org's GitHub token, merged by name;
   `configured: false` without an enabled GitHub integration. Used by workflow gates with required CI
-  checks.
+  checks. Without `repo`, a project repository `repoId` (PLQ-457; it must be in the org and, with
+  `projectId`, in that project) names the GitHub repository, then the project's primary one.
+- **Webhook → project repository (PLQ-457, D36):** `Integrations.withProject` sets `projectId` and
+  `repoId` from the payload's GitHub `repo` or Sentry `sentryProject` (`project_repos.github_repo` /
+  `sentry_project`, primary repositories first). A plugin-given `projectId` is kept (only a
+  repository of that project fills `repoId`); a plugin-given `repoId` is always dropped. Sentry
+  projects no repository names fall back to `projects.settings.sentryProject` (project only).
+  `run_agent` and `create_task` use the payload's `repoId` when it belongs to their project.

@@ -334,7 +334,10 @@ function GateRulesSection({ config, set, catalog }: Pick<FormProps, 'config' | '
           ))}
         </div>
       </details>
-      <Field label="Wymagane checki CI" help="Nazwy checków GitHub (np. build, test), które muszą przejść na commicie lub pull requeście przebiegu.">
+      <Field
+        label="Wymagane checki CI"
+        help="Nazwy checków GitHub (np. build, test), które muszą przejść na commicie lub pull requeście przebiegu. Check tylko dla jednego repozytorium: nazwa@repozytorium, np. test@payments."
+      >
         {(p) => (
           <Input
             {...p}

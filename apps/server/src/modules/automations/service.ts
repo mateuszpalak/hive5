@@ -209,6 +209,13 @@ export function createAutomationsService(deps: {
       const raw = await integrations.rawSettings(orgId, 'github').catch(() => null);
       if (!raw || !raw.enabled) return { configured: false, repo: query.repo ?? null, ref: query.ref ?? null, checks: [] };
       let repo = query.repo ?? null;
+      // PLQ-457 (D36): a project repository names the GitHub repository (never a repository of
+      // another org or, with a project, of another project)
+      if (!repo && query.repoId) {
+        const r = await ctx.identity.getProjectRepo(query.repoId);
+        if (r && r.orgId === orgId && (!query.projectId || r.projectId === query.projectId)) repo = r.githubRepo;
+        if (!repo) return { configured: true, repo: null, ref: query.ref ?? null, checks: [], error: 'Repozytorium projektu nie ma nazwy na GitHubie' };
+      }
       if (!repo && query.projectId) repo = (await service.githubAccess(orgId, query.projectId)).repo;
       if (!repo && typeof raw.settings['defaultRepo'] === 'string' && raw.settings['defaultRepo']) repo = raw.settings['defaultRepo'];
       return fetchCiChecks(raw.settings, { ...query, repo });

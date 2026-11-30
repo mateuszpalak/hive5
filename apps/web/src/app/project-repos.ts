@@ -3,6 +3,7 @@ import {
   GITHUB_REPO_RE,
   projectRepoSourceError,
   PROJECT_REPO_SLUG_RE,
+  SENTRY_PROJECT_RE,
   type CreateProjectRepoBody,
   type ProjectRepo,
   type ProjectRepoRole,
@@ -41,9 +42,11 @@ export interface RepoDraft {
   source: string;
   githubRepo: string;
   defaultBranch: string;
+  /** PLQ-457: Sentry project slug ("" = none) */
+  sentryProject: string;
 }
 
-export const EMPTY_REPO_DRAFT: RepoDraft = { name: '', slug: '', role: 'other', description: '', sourceKind: 'github', source: '', githubRepo: '', defaultBranch: '' };
+export const EMPTY_REPO_DRAFT: RepoDraft = { name: '', slug: '', role: 'other', description: '', sourceKind: 'github', source: '', githubRepo: '', defaultBranch: '', sentryProject: '' };
 
 export function repoDraftOf(repo: ProjectRepo): RepoDraft {
   return {
@@ -56,6 +59,7 @@ export function repoDraftOf(repo: ProjectRepo): RepoDraft {
     // for github sources the GitHub name is the source itself
     githubRepo: repo.sourceKind === 'github' ? '' : (repo.githubRepo ?? ''),
     defaultBranch: repo.defaultBranch ?? '',
+    sentryProject: repo.sentryProject ?? '',
   };
 }
 
@@ -73,6 +77,7 @@ export function repoDraftErrors(d: RepoDraft): Partial<Record<keyof RepoDraft, s
   if (!d.source.trim()) errors.source = 'Podaj źródło repozytorium';
   else if (source) errors.source = source;
   if (d.sourceKind !== 'github' && d.githubRepo.trim() && !GITHUB_REPO_RE.test(d.githubRepo.trim())) errors.githubRepo = 'Format: owner/nazwa';
+  if (d.sentryProject.trim() && !SENTRY_PROJECT_RE.test(d.sentryProject.trim())) errors.sentryProject = 'Litery, cyfry, myślniki i podkreślenia';
   return errors;
 }
 
@@ -86,6 +91,7 @@ export function createRepoBody(d: RepoDraft): CreateProjectRepoBody {
     source: d.source.trim(),
     ...(d.sourceKind !== 'github' && d.githubRepo.trim() ? { githubRepo: d.githubRepo.trim() } : {}),
     ...(d.defaultBranch.trim() ? { defaultBranch: d.defaultBranch.trim() } : {}),
+    ...(d.sentryProject.trim() ? { sentryProject: d.sentryProject.trim() } : {}),
   };
 }
 
@@ -101,6 +107,7 @@ export function updateRepoBody(repo: ProjectRepo, d: RepoDraft): UpdateProjectRe
   if (d.source.trim() !== before.source) body.source = d.source.trim();
   if (d.sourceKind !== 'github' && d.githubRepo.trim() !== before.githubRepo) body.githubRepo = d.githubRepo.trim();
   if (d.defaultBranch.trim() !== before.defaultBranch) body.defaultBranch = d.defaultBranch.trim();
+  if (d.sentryProject.trim() !== before.sentryProject) body.sentryProject = d.sentryProject.trim();
   return body;
 }
 
@@ -109,5 +116,6 @@ export function repoSummary(repo: ProjectRepo): string {
   const parts = [repo.sourceKind === 'github' ? `GitHub: ${repo.source}` : repo.source];
   if (repo.sourceKind !== 'github' && repo.githubRepo && githubRepoOfUrl(repo.source) !== repo.githubRepo) parts.push(`GitHub: ${repo.githubRepo}`);
   if (repo.defaultBranch) parts.push(`gałąź ${repo.defaultBranch}`);
+  if (repo.sentryProject) parts.push(`Sentry: ${repo.sentryProject}`);
   return parts.join(' · ');
 }

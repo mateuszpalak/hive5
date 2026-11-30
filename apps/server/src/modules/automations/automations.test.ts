@@ -35,6 +35,7 @@ const startedWorkflows: StartWorkflowRunInput[] = [];
 const posted: { channelId: string; body: string; author: unknown }[] = [];
 let agentAnswer: () => Promise<AgentRunResult> = async () => ({ runId: randomUUID(), status: 'succeeded', result: 'Raport: 2 nowe PR', error: null });
 const agentPrompts: string[] = [];
+const agentContexts: RunAgentOptions['context'][] = [];
 let outsiderOfChannel = '';
 
 function fakeTask(input: CreateTaskInput): Task {
@@ -166,6 +167,7 @@ function installFakes(app: TestApp): void {
   const agents = {
     async runAgent(id: string, opts: RunAgentOptions) {
       agentPrompts.push(opts.prompt);
+      agentContexts.push(opts.context);
       const done = agentAnswer();
       return { runId: randomUUID(), agentId: id, events: (async function* () {})(), onEvent: () => () => {}, done, cancel: async () => {} };
     },
@@ -232,6 +234,7 @@ beforeEach(() => {
   startedWorkflows.length = 0;
   posted.length = 0;
   agentPrompts.length = 0;
+  agentContexts.length = 0;
   agentAnswer = async () => ({ runId: randomUUID(), status: 'succeeded', result: 'Raport: 2 nowe PR', error: null });
 });
 
@@ -525,6 +528,89 @@ describe('integrations + webhooks', () => {
     expect(runs[0]!.triggerPayload).toMatchObject({ projectId, repo: 'acme/backend' });
     expect(agentPrompts[0]).toContain('Zrób review PR #12 w acme/backend');
     expect((await t.app.inject({ method: 'POST', url: '/api/plugins/nope/webhook', payload: '{}' })).statusCode).toBe(404);
+  });
+
+  it('PLQ-457: GitHub and Sentry webhooks land on the project repository they name', async () => {
+    const repoRes = await api<{ repo: { id: string; sentryProject: string | null } }>('POST', `/api/projects/${projectId}/repos`, owner.token, {
+      name: 'payments',
+      sourceKind: 'github',
+      source: 'acme/payments',
+      sentryProject: 'payments-api',
+    });
+    expect(repoRes.status).toBe(201);
+    const paymentsId = repoRes.body.repo.id;
+    expect(repoRes.body.repo.sentryProject).toBe('payments-api');
+    const primary = (await t.identity.listProjectRepos(projectId)).find((r) => r.primary)!;
+    expect(primary.githubRepo).toBe('acme/backend');
+
+    const integrations = automationsInternals(t.services.automations)!.integrations;
+    // GitHub: the repository decides the project and the repository
+    expect(await integrations.withProject(orgId, 'github', { repo: 'acme/payments' })).toEqual({ repo: 'acme/payments', projectId, repoId: paymentsId });
+    expect(await integrations.withProject(orgId, 'github', { repo: 'ACME/Backend' })).toMatchObject({ projectId, repoId: primary.id });
+    // a repoId sent by the plugin is never trusted, an unknown repository gets none
+    expect(await integrations.withProject(orgId, 'github', { repo: 'acme/other', repoId: paymentsId })).toEqual({ repo: 'acme/other' });
+    // a plugin-given project is kept; a repository of another project does not override it
+    const other = randomUUID();
+    expect(await integrations.withProject(orgId, 'github', { repo: 'acme/payments', projectId: other })).toEqual({ repo: 'acme/payments', projectId: other });
+    // Sentry: the repository with that Sentry project wins; the project-level setting stays the fallback
+    expect(await integrations.withProject(orgId, 'sentry', { sentryProject: 'payments-api' })).toEqual({ sentryProject: 'payments-api', projectId, repoId: paymentsId });
+    expect(await integrations.withProject(orgId, 'sentry', { sentryProject: 'nothing' })).toEqual({ sentryProject: 'nothing' });
+    // a plugin without a core mapping cannot pick a repository either
+    expect(await integrations.withProject(orgId, 'linear', { projectId, repoId: paymentsId })).toEqual({ projectId });
+
+    // end to end: a PR in acme/payments starts the agent in the payments repository
+    const a = await createAutomation({
+      name: 'PR w payments → review',
+      projectId,
+      trigger: { kind: 'webhook', source: 'github', event: 'pull_request.opened', filter: { repo: 'acme/payments' } },
+      actions: [{ kind: 'run_agent', agentId, instruction: 'Review {{repo}}', wait: false }],
+    });
+    const body = JSON.stringify({
+      action: 'opened',
+      repository: { full_name: 'acme/payments' },
+      pull_request: {
+        number: 3,
+        title: 'fix',
+        body: '',
+        html_url: 'https://github.com/acme/payments/pull/3',
+        state: 'open',
+        draft: false,
+        user: { login: 'ala' },
+        head: { ref: 'f', sha: 's3' },
+        base: { ref: 'main' },
+      },
+    });
+    const res = await t.app.inject({
+      method: 'POST',
+      url: '/api/plugins/github/webhook',
+      headers: { 'content-type': 'application/json', 'x-github-event': 'pull_request', 'x-hub-signature-256': `sha256=${createHmac('sha256', 'gh-secret').update(body).digest('hex')}` },
+      payload: body,
+    });
+    expect(res.statusCode).toBe(202);
+    const runs = await runsOf(a.id);
+    expect(runs[0]).toMatchObject({ status: 'succeeded' });
+    expect(runs[0]!.triggerPayload).toMatchObject({ projectId, repoId: paymentsId, repo: 'acme/payments' });
+    expect(agentContexts.at(-1)).toMatchObject({ projectId, repoId: paymentsId });
+
+    // a Sentry issue of the payments-api project becomes a task in the payments repository
+    const issue = { id: '9001', shortId: 'PAY-1', title: 'Timeout', level: 'error', web_url: 'https://acme.sentry.io/issues/9001/', count: '1', project: { slug: 'payments-api' } };
+    const raw = JSON.stringify({ action: 'created', data: { issue } });
+    const sres = await t.app.inject({
+      method: 'POST',
+      url: `/api/plugins/sentry/webhook?org=${orgId}`,
+      headers: { 'content-type': 'application/json', 'sentry-hook-resource': 'issue', 'sentry-hook-signature': sign(raw) },
+      payload: raw,
+    });
+    expect(sres.statusCode).toBe(202);
+    await engine().idle();
+    await t.bus.idle();
+    expect(createdTasks.find((c) => c.title.includes('Timeout'))).toMatchObject({ projectId, repoId: paymentsId });
+
+    // the Sentry project of a repository is validated and can be cleared
+    expect((await api('PATCH', `/api/projects/${projectId}/repos/${paymentsId}`, owner.token, { sentryProject: 'not valid!' })).status).toBe(400);
+    const cleared = await api<{ repo: { sentryProject: string | null } }>('PATCH', `/api/projects/${projectId}/repos/${paymentsId}`, owner.token, { sentryProject: '' });
+    expect(cleared.body.repo.sentryProject).toBeNull();
+    expect(await integrations.withProject(orgId, 'sentry', { sentryProject: 'payments-api' })).toEqual({ sentryProject: 'payments-api' });
   });
 });
 

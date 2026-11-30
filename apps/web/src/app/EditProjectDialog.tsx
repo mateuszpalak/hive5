@@ -64,6 +64,7 @@ export function EditProjectDialog({ project, onClose }: { project: Project | nul
   const [confirmArchive, setConfirmArchive] = useState(false);
   // a server from before PLQ-451 (or still unknown) keeps the single „Repozytorium GitHub” field
   const reposSupported = useServerCapability('project-repos') === true;
+  const repoWebhooks = useServerCapability('repo-webhooks') === true;
   // PLQ-456 (D36): the Linear team is set per board (Zadania → Tablice); the project field stays
   // only while it still holds a value from before, so it can be cleared
   const linearBoards = useServerCapability('linear-boards') === true;
@@ -140,7 +141,14 @@ export function EditProjectDialog({ project, onClose }: { project: Project | nul
               </Field>
             )}
             <Field label="Linear — projekt (ID)">{(p) => <Input {...p} value={draft.linearProjectId} onChange={set('linearProjectId')} autoComplete="off" />}</Field>
-            <Field label="Sentry — projekt (slug)" help="Błędy z tego projektu Sentry trafiają do tego projektu Hive5">
+            <Field
+              label="Sentry — projekt (slug)"
+              help={
+                repoWebhooks
+                  ? 'Dla całego projektu. Projekt Sentry jednego repozytorium ustawisz w sekcji Repozytoria; ma on pierwszeństwo.'
+                  : 'Błędy z tego projektu Sentry trafiają do tego projektu Hive5'
+              }
+            >
               {(p) => <Input {...p} value={draft.sentryProject} onChange={set('sentryProject')} placeholder="backend" autoComplete="off" />}
             </Field>
           </div>
