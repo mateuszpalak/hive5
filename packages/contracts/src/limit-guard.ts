@@ -12,9 +12,10 @@ import type { Id, IsoDate, ProviderLimits } from './domain.ts';
  *
  * F12 — **autonomy brake for agent ↔ agent chains.** Agents that call each other in a conversation
  * without a human message in between may do at most `maxRuns` runs, or use `maxFiveHourPercent`
- * of the payer's 5-hour window, before the chain waits for a person ("Continue (+N)" /
- * "Stop the chain"). Only runs paid by the same payer in the same chain count. Defaults per org
- * (Settings → Agents, admins) with per-channel overrides.
+ * of the payer's 5-hour window of the provider that runs the turn (Claude or Codex, PLQ-440),
+ * before the chain waits for a person ("Continue (+N)" / "Stop the chain"). Only runs paid by the
+ * same payer in the same chain count. Defaults per org (Settings → Agents, admins) with
+ * per-channel overrides.
  */
 
 export const LIMIT_PAUSE_PERCENT = 95;
@@ -157,10 +158,15 @@ export interface ChainBrake {
   status: ChainBrakeStatus;
   /** what stopped the chain */
   reason: 'runs' | 'percent';
+  /**
+   * PLQ-440: whose 5-hour window `percentUsed` / `payerFiveHourPercent` are (`claude`, `codex`):
+   * the provider that braked, or the provider of the first waiting agent when the run count did
+   */
+  provider: string;
   /** agent-triggered runs so far / allowed (before the decision) */
   runCount: number;
   allowedRuns: number;
-  /** share of the 5-hour window the chain used (null: unknown) / allowed */
+  /** share of the provider's 5-hour window the chain used (null: unknown) / allowed */
   percentUsed: number | null;
   allowedPercent: number;
   /** the payer's 5-hour window used now (null: no reading) — shown when the chain's share is unknown */
