@@ -19,7 +19,7 @@ import {
   type RunProvenance,
 } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import { badRequest, conflict, forbidden, notFound, sm } from '../../sdk.ts';
+import { badRequest, conflict, forbidden, notFound, renderServerMessage, sm } from '../../sdk.ts';
 import { isPendingSuggestion, saveLesson } from './lessons.ts';
 import { agentOwnerId } from './policy.ts';
 import * as repo from './repo.ts';
@@ -48,14 +48,16 @@ export function lessonNotifier(ctx: ModuleContext, agent: Pick<AgentDetails, 'id
   return async (ownerId: Id, content: string): Promise<void> => {
     if (ownerId === giverId) return;
     const giver = await ctx.identity.getUser(giverId).catch(() => null);
+    // PLQ-485 (D42): in the owner's language
+    const locale = await ctx.identity.localeOf(ownerId);
     await ctx.bus.emit(
       'notification',
       {
         notification: {
           id: crypto.randomUUID(),
           kind: 'agent',
-          title: `${agent.name}: new lesson suggestion`,
-          body: `${giver ? giver.name || giver.email : 'Someone from the team'}: ${content}`.slice(0, 300),
+          title: renderServerMessage(locale, sm('notify.lessonSuggestion', { agent: agent.name })),
+          body: `${giver ? giver.name || giver.email : renderServerMessage(locale, sm('notify.someoneFromTeam'))}: ${content}`.slice(0, 300),
           link: `/agents/${agent.id}`,
           createdAt: new Date().toISOString(),
         },
@@ -278,7 +280,7 @@ export function createLearning(ctx: ModuleContext, deps: { service: Pick<AgentsS
             notification: {
               id: crypto.randomUUID(),
               kind: 'approval',
-              title: `${agent.name} proposes a change to its instructions`,
+              title: renderServerMessage(await ctx.identity.localeOf(owner), sm('notify.instructionsProposal', { agent: agent.name })),
               body: rationale.slice(0, 200),
               link: `/agents/${agent.id}?proposal=${id}`,
               createdAt: new Date().toISOString(),

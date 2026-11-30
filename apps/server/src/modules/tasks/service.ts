@@ -172,9 +172,9 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
     return rows.map(rowToBoard);
   }
 
-  /** The project's boards; a project without one (created after migration 405) gets the default board. */
   /**
-   * Boards of a project; the default one is created on first access. PLQ-485 (D42): its name is in
+   * Boards of a project; a project without one (created after migration 405) gets the default board
+   * on first access. PLQ-485 (D42): its name is in
    * `locale` (the project creator's language when seeded on `project.created`, else English). The
    * slug stays `glowna` (the stable slug of every default board since migration 405).
    */
@@ -300,7 +300,7 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
     return next;
   }
 
-  /** A channel moved to another project: its default board of the old project no longer applies. */
+  /** PLQ-485 (D42): the default board and columns of a new project, named in its creator's language. */
   async function seedProject(projectId: Id, createdBy: Id | null): Promise<void> {
     const project = await ctx.identity.getProject(projectId);
     if (!project) return;
@@ -313,6 +313,7 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
     });
   }
 
+  /** A channel moved to another project: its default board of the old project no longer applies. */
   async function onChannelUpdated(channel: Pick<Channel, 'id' | 'orgId' | 'projectId'>): Promise<void> {
     if (!channel.projectId) return;
     const current = await getChannelBoard(channel.id);
