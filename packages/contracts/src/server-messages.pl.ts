@@ -364,6 +364,7 @@ export const SERVER_MESSAGES_PL: ServerTranslation<typeof SERVER_MESSAGES_EN> = 
   deviceNotFound: 'Nie znaleziono urządzenia',
   deviceSettingsChangedOwner: 'Ustawienia urządzenia zmienia jego właściciel',
   onlyDeviceOwnerSeesLocalSessions: 'Lokalne sesje widzi tylko właściciel urządzenia',
+  herdrIntegrationOff: 'Integracja z herdr jest wyłączona. Włącz ją w Ustawienia → Eksperymentalne',
   showingHerdrSessionsTurnedOffDevice: 'Pokazywanie sesji herdr jest wyłączone dla tego urządzenia',
   noSuchSessionMayEnded: 'Nie ma takiej sesji (mogła się zakończyć)',
   deviceOfflineStartHive5App: 'Urządzenie jest offline; uruchom na nim aplikację Hive5',

@@ -60,6 +60,7 @@ follows in code and product), **links**.
 | [D43](#d43) | 2026-11-30 | Going public: copyright holder, conduct reports, squashed history, third-party SDK (publishing on hold) |
 | [D44](#d44) | 2026-11-30 | One left sidebar: named sections with the active section's sub-items nested below, collapsible to icons |
 | [D45](#d45) | 2026-11-30 | Polish: an agent is not a person, the plural is "agenty" |
+| [D46](#d46) | 2026-11-30 | The herdr integration is experimental: opt-in in Settings → Experimental, off by default |
 
 ---
 
@@ -244,6 +245,7 @@ follows in code and product), **links**.
   `docs/HIVE5-CORE.md` §17. With both switches off nothing is discovered and no socket is opened.
 - **Links:** PR #25 (PLQ-415).
 - Superseded in part by D38 (imported sessions are no longer read-only).
+- Superseded in part by D46 (the whole integration is an experimental feature, off by default).
 
 <a id="d13"></a>
 ## D13 (2026-11-28) herdr core (`hc`, the Herdr app) is the primary herdr target
@@ -975,3 +977,24 @@ follows in code and product), **links**.
   `apps/web/src/lib/i18n/README.md` records it with the rest of the Polish terminology. Published
   plugin and catalog versions keep their text until their next version.
 - **Links:** PLQ-495, D42.
+
+<a id="d46"></a>
+## D46 (2026-11-30) The herdr integration is experimental: opt-in in Settings → Experimental, off by default
+
+- **Context:** PLQ-494, owner request. The herdr integration (D12, D13, D38; live view PLQ-470)
+  is shown to everyone: the "In herdr" dashboard list, the live view, Notice Island entries and
+  the per-device switches in Settings → Devices.
+- **Decision:** herdr is an **experimental** feature, the preview feature `herdr` in
+  `preview-features.json` (Settings → Experimental, "herdr integration"), **off by default**. It is
+  a per-person setting (`UserSettings.previewFeatures`, no migration); an org admin can also switch
+  it off for the whole org, like every preview feature. While it is off for a device's owner:
+  - no herdr UI anywhere: no dashboard list, live view, Notice Island entries or device switches;
+  - the server sends the owner's devices herdr off (`device.settings`, after every hello and as
+    soon as the toggle or the org flag changes), so Hive5 Core neither discovers nor connects to
+    herdr; live views end;
+  - the herdr routes refuse (`herdrIntegrationOff`) and the local-sessions list is empty.
+  When it is on, everything works as before, including the per-device switches of D12, which are
+  kept while the feature is off.
+- **Consequences:** D12's two per-device switches stay, now behind this one switch. A daemon run
+  without a server keeps its own CLI opt-in (`hive5-core herdr set`), which is outside Hive5's UI.
+- **Links:** PLQ-494, D12, D13, D38, PLQ-470.

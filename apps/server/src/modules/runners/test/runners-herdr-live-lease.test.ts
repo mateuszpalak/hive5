@@ -53,6 +53,8 @@ beforeAll(async () => {
   const addr = t.app.server.address();
   base = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 0}`;
   owner = await t.login('ewa-lease@example.com', 'Ewa');
+  // herdr is an experimental feature, off by default (D46)
+  await t.app.inject({ method: 'PUT', url: '/api/me/features/herdr', headers: t.bearer(owner.token), payload: { enabled: true } });
   t.bus.on('runner.local_live.detached', (p) => void detached.push(p));
 });
 
