@@ -452,8 +452,8 @@ export interface KnowledgeService {
   /** org + project guidelines merged into one markdown block for agent instructions */
   guidelinesFor(projectId: Id | null, orgId: Id): Promise<{ docs: KnowledgeDoc[]; text: string }>;
   /**
-   * Code index (Wiedza → Kod): search the indexed files of the repositories connected to the
-   * org's projects (only projects where an admin switched code indexing on).
+   * Code index (Wiedza → Kod): search the indexed files of the org's project repositories (only
+   * repositories with code indexing switched on; PLQ-454: per repository).
    */
   searchCode?(input: CodeSearchInput): Promise<CodeSearchResult>;
   /** Lines of an indexed file at the indexed commit (null when the file is not in the index). */
@@ -466,6 +466,13 @@ export interface CodeSearchInput {
   viewer: Actor;
   actingUserId?: Id;
   projectId?: Id;
+  /** PLQ-454: only this repository (`project_repos.id`) */
+  repoId?: Id;
+  /**
+   * PLQ-454: only this repository, by reference: its id, its slug (unique in `projectId`, or in
+   * the org when no project is given) or its GitHub name (owner/name). Unknown or ambiguous → error.
+   */
+  repo?: string;
   /** language id as shown in the index (ts, python, go, rust, …) */
   language?: string;
   /** only files under this path (e.g. "apps/server/") */
@@ -478,7 +485,16 @@ export interface CodeReadInput {
   orgId: Id;
   viewer: Actor;
   actingUserId?: Id;
-  projectId: Id;
+  /**
+   * The file's project. PLQ-454: with only a project, the file is read from the project's primary
+   * repository first, then from its other indexed repositories. At least one of `projectId`,
+   * `repoId`, `repo` is required.
+   */
+  projectId?: Id;
+  /** PLQ-454: the file's repository (`project_repos.id`) */
+  repoId?: Id;
+  /** PLQ-454: the file's repository by id, slug or GitHub name (see `CodeSearchInput.repo`) */
+  repo?: string;
   path: string;
   /** 1-based, inclusive; default: the whole file (at most 400 lines are returned) */
   startLine?: number;

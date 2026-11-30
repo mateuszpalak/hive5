@@ -58,6 +58,8 @@ type KnowledgeWithRead = KnowledgeService & { readDoc?: (i: { docId: Id; viewer:
 
 const KNOWLEDGE_TYPES = ['note', 'prd', 'adr', 'acceptance_criteria', 'guideline', 'artifact'] as const;
 const PRIORITIES = ['none', 'low', 'medium', 'high', 'urgent'] as const satisfies readonly TaskPriority[];
+/** a repository reference that is an id (PLQ-454): it names its own project */
+const UUID_REF = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const ok = (value: unknown): ToolResult => ({ content: JSON.parse(JSON.stringify(value ?? null)) as never });
 const fail = (message: string): ToolResult => ({ content: message, isError: true });
@@ -169,11 +171,16 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
     defineTool({
       name: 'search_code',
       description:
-        'Szukaj w kodzie repozytoriów podłączonych do projektów (tylko projekty z włączonym indeksowaniem kodu w Wiedza → Kod). Dopasowuje identyfikatory (także części camelCase/snake_case), ścieżki i komentarze; tryb hybrydowy dodaje dopasowanie znaczenia. Zwraca ścieżkę, zakres linii, symbol i fragment — więcej linii daje read_code.',
+        'Szukaj w kodzie repozytoriów projektu (tylko repozytoria z włączonym indeksowaniem kodu w Wiedza → Kod; projekt może mieć kilka repozytoriów). Dopasowuje identyfikatory (także części camelCase/snake_case), ścieżki i komentarze; tryb hybrydowy dodaje dopasowanie znaczenia. Zwraca ścieżkę, zakres linii, symbol i fragment; więcej linii daje read_code.',
       readOnly: true,
       inputSchema: z.object({
         query: z.string().min(1).describe('identyfikator, fraza albo pytanie o kod'),
         projectId: z.string().uuid().optional().describe('domyślnie projekt bieżącego zadania/agenta'),
+        repo: z
+          .string()
+          .max(200)
+          .optional()
+          .describe('tylko to repozytorium projektu: slug z mapy repozytoriów, owner/nazwa z GitHuba albo id; domyślnie wszystkie zaindeksowane repozytoria projektu'),
         language: z.string().max(40).optional().describe('np. ts, tsx, python, go, rust, markdown, sql'),
         path: z.string().max(300).optional().describe('tylko pliki pod tą ścieżką, np. "apps/server/"'),
         mode: z.enum(['hybrid', 'fulltext', 'semantic']).optional(),
@@ -182,21 +189,29 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
       handler: async (input) => {
         const knowledge = c.services.optional('knowledge');
         if (!knowledge?.searchCode) return unavailable('knowledge');
-        const projectId = input.projectId ?? defaultProjectId;
-        const res = await knowledge.searchCode({
-          orgId: c.orgId,
-          query: input.query,
-          viewer: agentActor,
-          actingUserId: c.actingUserId,
-          limit: input.limit,
-          ...(projectId ? { projectId } : {}),
-          ...(input.language ? { language: input.language } : {}),
-          ...(input.path ? { pathPrefix: input.path } : {}),
-          ...(input.mode ? { mode: input.mode } : {}),
-        });
+        // a repository id names its project itself; slugs and GitHub names are read in the current project
+        const projectId = input.projectId ?? (input.repo && UUID_REF.test(input.repo) ? undefined : defaultProjectId);
+        let res;
+        try {
+          res = await knowledge.searchCode({
+            orgId: c.orgId,
+            query: input.query,
+            viewer: agentActor,
+            actingUserId: c.actingUserId,
+            limit: input.limit,
+            ...(projectId ? { projectId } : {}),
+            ...(input.repo ? { repo: input.repo } : {}),
+            ...(input.language ? { language: input.language } : {}),
+            ...(input.path ? { pathPrefix: input.path } : {}),
+            ...(input.mode ? { mode: input.mode } : {}),
+          });
+        } catch (err) {
+          return fail(err instanceof Error ? err.message : 'Nie udało się przeszukać kodu.');
+        }
         return ok({
           results: res.hits.map((h) => ({
             projectId: h.projectId,
+            ...(h.repoSlug ? { repo: h.repoSlug } : {}),
             path: h.path,
             lines: `${h.startLine}-${h.endLine}`,
             symbol: h.symbol,
@@ -211,10 +226,12 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
     }),
     defineTool({
       name: 'read_code',
-      description: 'Przeczytaj linie zaindeksowanego pliku z repozytorium projektu (stan z zaindeksowanego commita; maks. 400 linii) — projectId i path z search_code.',
+      description:
+        'Przeczytaj linie zaindeksowanego pliku z repozytorium projektu (stan z zaindeksowanego commita; maks. 400 linii). projectId, repo i path weź z search_code. Bez repo najpierw szukane jest w głównym repozytorium projektu.',
       readOnly: true,
       inputSchema: z.object({
-        projectId: z.string().uuid(),
+        projectId: z.string().uuid().optional().describe('domyślnie projekt bieżącego zadania/agenta'),
+        repo: z.string().max(200).optional().describe('slug repozytorium z search_code, owner/nazwa z GitHuba albo id'),
         path: z.string().min(1).max(1000),
         startLine: z.number().int().min(1).optional(),
         endLine: z.number().int().min(1).optional(),
@@ -222,15 +239,23 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
       handler: async (input) => {
         const knowledge = c.services.optional('knowledge');
         if (!knowledge?.readCode) return unavailable('knowledge');
-        const file = await knowledge.readCode({
-          orgId: c.orgId,
-          viewer: agentActor,
-          actingUserId: c.actingUserId,
-          projectId: input.projectId,
-          path: input.path,
-          ...(input.startLine ? { startLine: input.startLine } : {}),
-          ...(input.endLine ? { endLine: input.endLine } : {}),
-        });
+        const projectId = input.projectId ?? (input.repo && UUID_REF.test(input.repo) ? undefined : defaultProjectId);
+        if (!projectId && !input.repo) return fail('Podaj projectId albo repo pliku (z search_code).');
+        let file;
+        try {
+          file = await knowledge.readCode({
+            orgId: c.orgId,
+            viewer: agentActor,
+            actingUserId: c.actingUserId,
+            ...(projectId ? { projectId } : {}),
+            ...(input.repo ? { repo: input.repo } : {}),
+            path: input.path,
+            ...(input.startLine ? { startLine: input.startLine } : {}),
+            ...(input.endLine ? { endLine: input.endLine } : {}),
+          });
+        } catch (err) {
+          return fail(err instanceof Error ? err.message : 'Nie udało się przeczytać pliku.');
+        }
         if (!file) return fail('Pliku nie ma w indeksie kodu tego projektu.');
         return ok(file);
       },

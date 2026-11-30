@@ -243,7 +243,26 @@ describe('hive tools', () => {
         : name === 'tasks'
           ? { createTask: record('createTask'), updateTask: record('updateTask'), getTask: record('getTask') }
           : name === 'knowledge'
-            ? { search: async () => [], write: record('write'), remember: record('remember'), recall: record('recall'), get: async () => null }
+            ? {
+                search: async () => [],
+                write: record('write'),
+                remember: record('remember'),
+                recall: record('recall'),
+                get: async () => null,
+                searchCode: async (input: { repo?: string }) => {
+                  (calls['searchCode'] ??= []).push([input]);
+                  if (input.repo === 'nope') throw new Error('Nie ma repozytorium „nope” w tym projekcie');
+                  return {
+                    hits: [{ projectId: 'p1', repoId: 'rp', repoSlug: 'payments', path: 'a.ts', startLine: 1, endLine: 2, symbol: null, language: 'ts', snippet: 'x' }],
+                    mode: 'fulltext',
+                    fallback: null,
+                  };
+                },
+                readCode: async (input: unknown) => {
+                  (calls['readCode'] ??= []).push([input]);
+                  return null;
+                },
+              }
             : undefined,
   } as unknown as ServiceRegistry;
   const tools = buildHiveTools({
@@ -290,6 +309,18 @@ describe('hive tools', () => {
     await run('update_task', { status: 'in_review', assignee: 'acting_user' });
     expect(calls['updateTask']![0]).toEqual(['t1', { status: 'in_review', assignee: { kind: 'user', id: 'u1' } }, { kind: 'agent', id: 'agent1' }]);
     expect(await run('update_task', {})).toMatchObject({ isError: true });
+  });
+
+  it('search_code / read_code take a repository (PLQ-454) and default to the agent project', async () => {
+    const res = (await run('search_code', { query: 'charge', repo: 'payments' })) as { content: { results: { repo?: string }[] } };
+    expect(calls['searchCode']![0]).toEqual([expect.objectContaining({ projectId: 'p1', repo: 'payments', query: 'charge' })]);
+    expect(res.content.results[0]!.repo).toBe('payments');
+    // an id names its own project
+    await run('search_code', { query: 'charge', repo: '11111111-2222-4333-8444-555555555555' });
+    expect((calls['searchCode']![1] as unknown[])[0]).not.toHaveProperty('projectId');
+    expect(await run('search_code', { query: 'charge', repo: 'nope' })).toMatchObject({ isError: true });
+    expect(await run('read_code', { path: 'a.ts', repo: 'payments' })).toMatchObject({ isError: true });
+    expect(calls['readCode']![0]).toEqual([expect.objectContaining({ projectId: 'p1', repo: 'payments', path: 'a.ts' })]);
   });
 
   it('remembers about the user by default and writes knowledge with the agent as author', async () => {

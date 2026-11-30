@@ -10,11 +10,11 @@ import type {
   CodeSearchResult,
   Id,
   IsoDate,
-  Project,
+  ProjectRepo,
   SearchMode,
 } from '@hive/contracts';
 import type { ModuleContext, Queryable } from '../../../sdk.ts';
-import { forbidden } from '../../../sdk.ts';
+import { badRequest, forbidden, notFound } from '../../../sdk.ts';
 import { canRead, type Viewer } from '../access.ts';
 import { prefixTsQuery } from '../text.ts';
 import type { SemanticIndex } from '../semantic/index.ts';
@@ -36,6 +36,7 @@ export interface CodeIndexOptions {
 type ResolveViewer = (actor: Actor, orgId: Id, actingUserId?: Id) => Promise<Viewer>;
 
 interface RepoRow {
+  repoId: Id;
   projectId: Id;
   orgId: Id;
   enabled: boolean;
@@ -55,6 +56,9 @@ interface ChunkRow {
   id: string;
   projectId: Id;
   projectName: string;
+  repoId: Id;
+  repoName: string;
+  repoSlug: string;
   path: string;
   language: string;
   startLine: number;
@@ -65,6 +69,10 @@ interface ChunkRow {
   source: string;
 }
 
+/** a repository with the name of its project (what the index shows and syncs) */
+type IndexedRepo = ProjectRepo & { projectName: string };
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_READ_LINES = 400;
 const FAILED_RETRY_MS = 30 * 60_000;
 /** chunk rows per INSERT */
@@ -95,8 +103,8 @@ export function codeSnippet(content: string, startLine: number, query: string, m
 }
 
 /**
- * Code index of the knowledge module (Wiedza → Kod): per project opt-in, server-side shallow
- * mirror of the connected repository, language-aware chunks in `knowledge_code_chunks` with
+ * Code index of the knowledge module (Wiedza → Kod): per repository opt-in (PLQ-454, D36: on by
+ * default for a new primary repository), server-side shallow mirror of each repository, language-aware chunks in `knowledge_code_chunks` with
  * full-text (always) and vectors (filled by the semantic indexer after documents and memories).
  */
 export function createCodeIndex(
@@ -124,45 +132,96 @@ export function createCodeIndex(
 
   // ---- repository resolution ---------------------------------------------------------------------
 
-  async function githubAccess(orgId: Id, projectId: Id): Promise<{ repo: string | null; token: string | null }> {
+  async function githubToken(orgId: Id, projectId: Id): Promise<string | null> {
     const automations = ctx.services.optional('automations');
-    if (!automations) return { repo: null, token: null };
+    if (!automations) return null;
     try {
-      return await automations.githubAccess(orgId, projectId);
+      return (await automations.githubAccess(orgId, projectId)).token;
     } catch (err) {
       log.debug({ err, projectId }, 'github access lookup failed');
-      return { repo: null, token: null };
+      return null;
     }
   }
 
-  async function resolve(project: Pick<Project, 'id' | 'orgId' | 'settings'>): Promise<{ src: RepoSource | null; branch: string | null; token: string | null }> {
-    const access = await githubAccess(project.orgId, project.id);
-    return { src: repoSourceOf(project.settings ?? {}, access.repo), branch: validBranch(project.settings?.defaultBranch), token: access.token };
+  function resolve(repo: Pick<ProjectRepo, 'sourceKind' | 'source' | 'defaultBranch'>): { src: RepoSource | null; branch: string | null } {
+    return { src: repoSourceOf(repo), branch: validBranch(repo.defaultBranch) };
+  }
+
+  async function loadRepo(repoId: Id): Promise<IndexedRepo | null> {
+    const repo = await ctx.identity.getProjectRepo(repoId);
+    if (!repo) return null;
+    const project = await ctx.identity.getProject(repo.projectId);
+    return project ? { ...repo, projectName: project.name } : null;
+  }
+
+  /**
+   * A repository reference from a person or an agent: its id, its slug (in `projectId`, or unique
+   * in the org) or its GitHub name. Unknown or ambiguous references are refused, never guessed.
+   */
+  async function resolveRepoRef(orgId: Id, ref: string, projectId?: Id): Promise<ProjectRepo> {
+    const r = ref.trim();
+    const all = projectId ? await ctx.identity.listProjectRepos(projectId) : await ctx.identity.listOrgRepos(orgId);
+    const repos = all.filter((x) => x.orgId === orgId);
+    const lower = r.toLowerCase();
+    const matches = UUID_RE.test(r) ? repos.filter((x) => x.id === lower) : r.includes('/') ? repos.filter((x) => x.githubRepo?.toLowerCase() === lower) : repos.filter((x) => x.slug === lower);
+    if (matches.length === 1) return matches[0]!;
+    if (matches.length === 0) throw notFound(`Nie ma repozytorium „${r.slice(0, 120)}”${projectId ? ' w tym projekcie' : ''}`);
+    throw badRequest(`Repozytorium „${r.slice(0, 120)}” jest w kilku projektach; podaj projekt (projectId)`);
+  }
+
+  /** `repoId` / `repo` of a search or read input → one repository id (undefined = no repository filter). */
+  async function repoFilter(input: { orgId: Id; projectId?: Id; repoId?: Id; repo?: string }): Promise<Id | undefined> {
+    if (input.repoId) {
+      const repo = await ctx.identity.getProjectRepo(input.repoId);
+      if (!repo || repo.orgId !== input.orgId || (input.projectId && repo.projectId !== input.projectId)) throw notFound('Nie ma takiego repozytorium');
+      return repo.id;
+    }
+    if (input.repo?.trim()) return (await resolveRepoRef(input.orgId, input.repo, input.projectId)).id;
+    return undefined;
   }
 
   // ---- status ------------------------------------------------------------------------------------
 
-  async function loadRow(projectId: Id): Promise<RepoRow | null> {
-    const [row] = await db<RepoRow[]>`SELECT * FROM knowledge_code_repos WHERE project_id = ${projectId}`;
+  async function loadRow(repoId: Id): Promise<RepoRow | null> {
+    const [row] = await db<RepoRow[]>`SELECT * FROM knowledge_code_repos WHERE repo_id = ${repoId}`;
     return row ?? null;
   }
 
-  async function info(project: { id: Id; name: string; orgId: Id; settings: Project['settings'] }, row: RepoRow | null, counts?: { chunks: number; embedded: number }): Promise<CodeRepoInfo> {
-    const { src, branch } = await resolve(project);
+  /**
+   * Rows for repositories that have none yet (a repository added since): D36 switches indexing on
+   * by default for a primary repository only. Returns the ids that were switched on.
+   */
+  async function ensureRows(where: { projectId: Id } | { orgId: Id }): Promise<Id[]> {
+    const rows = await db<{ repoId: Id; enabled: boolean }[]>`
+      INSERT INTO knowledge_code_repos (repo_id, project_id, org_id, enabled, status)
+      SELECT r.id, r.project_id, r.org_id, r.is_primary, 'queued' FROM project_repos r
+      WHERE ${'projectId' in where ? db`r.project_id = ${where.projectId}` : db`r.org_id = ${where.orgId}`}
+        AND NOT EXISTS (SELECT 1 FROM knowledge_code_repos k WHERE k.repo_id = r.id)
+      ON CONFLICT (repo_id) DO NOTHING
+      RETURNING repo_id, enabled`;
+    return rows.filter((r) => r.enabled).map((r) => r.repoId);
+  }
+
+  async function info(repo: IndexedRepo, row: RepoRow | null, counts?: { chunks: number; embedded: number }): Promise<CodeRepoInfo> {
+    const { src, branch } = resolve(repo);
     const c =
       counts ??
       (
         await db<{ chunks: number; embedded: number }[]>`
-          SELECT count(*)::int AS chunks, count(embedding)::int AS embedded FROM knowledge_code_chunks WHERE project_id = ${project.id}`
+          SELECT count(*)::int AS chunks, count(embedding)::int AS embedded FROM knowledge_code_chunks WHERE repo_id = ${repo.id}`
       )[0]!;
     const enabled = !!row?.enabled && config.enabled;
     return {
-      projectId: project.id,
-      projectName: project.name,
+      repoId: repo.id,
+      repoName: repo.name,
+      repoSlug: repo.slug,
+      primary: repo.primary,
+      projectId: repo.projectId,
+      projectName: repo.projectName,
       source: src ? sourceLabel(src) : null,
       branch: row?.branch ?? branch,
       enabled,
-      status: enabled ? (current === project.id ? 'syncing' : row!.status) : 'off',
+      status: enabled ? (current === repo.id ? 'syncing' : row!.status) : 'off',
       indexedCommit: row?.indexedCommit ?? null,
       files: row?.files ?? 0,
       bytes: row?.bytes ?? 0,
@@ -175,26 +234,35 @@ export function createCodeIndex(
     };
   }
 
-  async function emitStatus(projectId: Id): Promise<void> {
+  async function repoInfo(repoId: Id): Promise<CodeRepoInfo | null> {
+    const repo = await loadRepo(repoId);
+    return repo ? info(repo, await loadRow(repoId)) : null;
+  }
+
+  async function emitStatus(repoId: Id): Promise<void> {
     try {
-      const project = await ctx.identity.getProject(projectId);
-      if (!project) return;
-      const repo = await info(project, await loadRow(projectId));
-      await ctx.bus.emit('knowledge.code.status', { orgId: project.orgId, repo }, { audience: { org: project.orgId } });
+      const repo = await repoInfo(repoId);
+      if (!repo) return;
+      const orgId = (await ctx.identity.getProjectRepo(repoId))?.orgId;
+      if (!orgId) return;
+      await ctx.bus.emit('knowledge.code.status', { orgId, repo }, { audience: { org: orgId } });
     } catch (err) {
-      log.debug({ err, projectId }, 'code index status event failed');
+      log.debug({ err, repoId }, 'code index status event failed');
     }
   }
 
   async function overview(orgId: Id, canManage: boolean): Promise<CodeIndexOverview> {
-    const projects = await db<{ id: Id; name: string; orgId: Id; settings: Project['settings'] }[]>`
-      SELECT id, name, org_id, settings FROM projects WHERE org_id = ${orgId} AND archived_at IS NULL ORDER BY name`;
+    for (const id of await ensureRows({ orgId })) requestSync(id);
+    const projects = await db<{ id: Id; name: string }[]>`SELECT id, name FROM projects WHERE org_id = ${orgId} AND archived_at IS NULL ORDER BY name`;
+    const names = new Map(projects.map((p) => [p.id, p.name]));
+    const all = (await ctx.identity.listOrgRepos(orgId)).filter((r) => names.has(r.projectId));
     const rows = await db<RepoRow[]>`SELECT * FROM knowledge_code_repos WHERE org_id = ${orgId}`;
-    const counts = await db<{ projectId: Id; chunks: number; embedded: number }[]>`
-      SELECT project_id, count(*)::int AS chunks, count(embedding)::int AS embedded FROM knowledge_code_chunks WHERE org_id = ${orgId} GROUP BY project_id`;
-    const byProject = new Map(rows.map((r) => [r.projectId, r]));
-    const countBy = new Map(counts.map((c) => [c.projectId, c]));
-    const repos = await Promise.all(projects.map((p) => info(p, byProject.get(p.id) ?? null, countBy.get(p.id) ?? { chunks: 0, embedded: 0 })));
+    const counts = await db<{ repoId: Id; chunks: number; embedded: number }[]>`
+      SELECT repo_id, count(*)::int AS chunks, count(embedding)::int AS embedded FROM knowledge_code_chunks WHERE org_id = ${orgId} GROUP BY repo_id`;
+    const byRepo = new Map(rows.map((r) => [r.repoId, r]));
+    const countBy = new Map(counts.map((c) => [c.repoId, c]));
+    const repos = await Promise.all(all.map((r) => info({ ...r, projectName: names.get(r.projectId)! }, byRepo.get(r.id) ?? null, countBy.get(r.id) ?? { chunks: 0, embedded: 0 })));
+    repos.sort((a, b) => a.projectName.localeCompare(b.projectName, 'pl') || Number(!!b.primary) - Number(!!a.primary) || (a.repoName ?? '').localeCompare(b.repoName ?? '', 'pl'));
     return {
       available: config.enabled,
       unavailableReason: config.reason,
@@ -203,86 +271,105 @@ export function createCodeIndex(
       limits: { maxFileKb: Math.round(config.maxFileBytes / 1024), maxFiles: config.maxFiles, maxTotalMb: Math.round(config.maxTotalBytes / 1024 / 1024) },
       canManage,
       repos,
+      projects,
     };
   }
 
   // ---- settings ----------------------------------------------------------------------------------
 
-  async function wipe(projectId: Id): Promise<void> {
-    await db`DELETE FROM knowledge_code_files WHERE project_id = ${projectId}`;
-    await mirror.remove(projectId).catch(() => {});
+  async function wipe(repoId: Id): Promise<void> {
+    await db`DELETE FROM knowledge_code_files WHERE repo_id = ${repoId}`;
+    await mirror.remove(repoId).catch(() => {});
   }
 
-  async function setEnabled(project: Pick<Project, 'id' | 'orgId'>, enabled: boolean, userId: Id | null): Promise<void> {
+  async function setEnabled(repo: Pick<ProjectRepo, 'id' | 'orgId' | 'projectId'>, enabled: boolean, userId: Id | null): Promise<void> {
     await db`
-      INSERT INTO knowledge_code_repos (project_id, org_id, enabled, status, enabled_by)
-      VALUES (${project.id}, ${project.orgId}, ${enabled}, 'queued', ${userId})
-      ON CONFLICT (project_id) DO UPDATE SET enabled = EXCLUDED.enabled, enabled_by = EXCLUDED.enabled_by,
+      INSERT INTO knowledge_code_repos (repo_id, project_id, org_id, enabled, status, enabled_by)
+      VALUES (${repo.id}, ${repo.projectId}, ${repo.orgId}, ${enabled}, 'queued', ${userId})
+      ON CONFLICT (repo_id) DO UPDATE SET enabled = EXCLUDED.enabled, enabled_by = EXCLUDED.enabled_by,
         status = CASE WHEN EXCLUDED.enabled AND NOT knowledge_code_repos.enabled THEN 'queued' ELSE knowledge_code_repos.status END,
         updated_at = now()`;
     if (!enabled) {
       // switching off removes the indexed code (and the mirror) — nothing stays searchable
-      await wipe(project.id);
+      await wipe(repo.id);
       await db`UPDATE knowledge_code_repos SET source = '', indexed_commit = NULL, files = 0, bytes = 0, skipped = '{}', truncated = false,
-        last_error = NULL, last_synced_at = NULL, status = 'queued' WHERE project_id = ${project.id}`;
-    } else requestSync(project.id);
-    await emitStatus(project.id);
+        last_error = NULL, last_synced_at = NULL, status = 'queued' WHERE repo_id = ${repo.id}`;
+    } else requestSync(repo.id);
+    await emitStatus(repo.id);
   }
 
-  function requestSync(projectId: Id): void {
-    if (!queue.includes(projectId)) queue.push(projectId);
+  function requestSync(repoId: Id): void {
+    if (!queue.includes(repoId)) queue.push(repoId);
     wake();
+  }
+
+  /**
+   * The project's repositories changed (added, edited, removed, primary moved): new repositories
+   * get their row (the primary one switched on), enabled ones re-check their source, and mirrors
+   * of removed repositories are deleted.
+   */
+  async function onProjectReposChanged(projectId: Id): Promise<void> {
+    await ensureRows({ projectId });
+    const rows = await db<{ repoId: Id }[]>`SELECT repo_id FROM knowledge_code_repos WHERE project_id = ${projectId} AND enabled`;
+    for (const r of rows) requestSync(r.repoId);
+    await pruneMirrors();
+  }
+
+  async function pruneMirrors(): Promise<void> {
+    const keep = await db<{ repoId: Id }[]>`SELECT repo_id FROM knowledge_code_repos WHERE enabled`;
+    await mirror.prune(new Set(keep.map((k) => k.repoId))).catch((err) => log.debug({ err }, 'code index mirror cleanup failed'));
   }
 
   // ---- sync --------------------------------------------------------------------------------------
 
-  async function setStatus(projectId: Id, fields: Partial<Pick<RepoRow, 'status' | 'lastError'>> & { touch?: boolean }): Promise<void> {
+  async function setStatus(repoId: Id, fields: Partial<Pick<RepoRow, 'status' | 'lastError'>> & { touch?: boolean }): Promise<void> {
     await db`
       UPDATE knowledge_code_repos SET
         status = coalesce(${fields.status ?? null}::text, status),
         last_error = ${fields.lastError === undefined ? db`last_error` : fields.lastError},
         last_synced_at = ${fields.touch ? db`now()` : db`last_synced_at`},
         updated_at = now()
-      WHERE project_id = ${projectId}`;
+      WHERE repo_id = ${repoId}`;
   }
 
   /**
-   * Bring the index of one project to the head of its branch. Incremental: files whose blob did
-   * not change are kept (with their vectors); a different repository/branch wipes the index.
+   * Bring the index of one repository to the head of its branch. Incremental: files whose blob did
+   * not change are kept (with their vectors); a different source/branch wipes the index.
    * `scheduled` runs first compare the remote head with the indexed commit (no fetch when equal).
    */
-  async function sync(projectId: Id, scheduled = false): Promise<void> {
-    const row = await loadRow(projectId);
+  async function sync(repoId: Id, scheduled = false): Promise<void> {
+    const row = await loadRow(repoId);
     if (!row?.enabled || !config.enabled) return;
-    const project = await ctx.identity.getProject(projectId);
-    if (!project) return;
-    const { src, branch, token } = await resolve(project);
+    const repo = await loadRepo(repoId);
+    if (!repo) return;
+    const { src, branch } = resolve(repo);
     if (!src) {
-      if (row.source) await wipe(projectId);
+      if (row.source) await wipe(repoId);
       await db`UPDATE knowledge_code_repos SET status = 'no-repo', source = '', indexed_commit = NULL, files = 0, bytes = 0, skipped = '{}',
-        last_error = NULL, last_synced_at = now(), updated_at = now() WHERE project_id = ${projectId}`;
-      await emitStatus(projectId);
+        last_error = NULL, last_synced_at = now(), updated_at = now() WHERE repo_id = ${repoId}`;
+      await emitStatus(repoId);
       return;
     }
+    const token = src.kind === 'url' && src.url.startsWith('https://github.com/') ? await githubToken(repo.orgId, repo.projectId) : null;
     const key = sourceKey(src, branch) + sourceVersion;
     const sameSource = row.source === key;
     if (scheduled && sameSource && row.status === 'ready' && row.indexedCommit && row.branch) {
       const head = await mirror.remoteHead(src, row.branch, token);
       if (head && head === row.indexedCommit) {
-        await setStatus(projectId, { touch: true });
+        await setStatus(repoId, { touch: true });
         return;
       }
     }
 
-    current = projectId;
-    await setStatus(projectId, { status: 'syncing' });
-    await emitStatus(projectId);
+    current = repoId;
+    await setStatus(repoId, { status: 'syncing' });
+    await emitStatus(repoId);
     const t0 = Date.now();
     try {
-      if (!sameSource && row.source) await wipe(projectId);
-      const checkout = await mirror.update(projectId, src, branch, token);
+      if (!sameSource && row.source) await wipe(repoId);
+      const checkout = await mirror.update(repoId, src, branch, token);
       if (sameSource && checkout.commit === row.indexedCommit && row.status !== 'error') {
-        await db`UPDATE knowledge_code_repos SET status = 'ready', last_error = NULL, last_synced_at = now(), updated_at = now() WHERE project_id = ${projectId}`;
+        await db`UPDATE knowledge_code_repos SET status = 'ready', last_error = NULL, last_synced_at = now(), updated_at = now() WHERE repo_id = ${repoId}`;
         return;
       }
       const entries = (await mirror.listTree(checkout.dir, checkout.commit)).sort((a, b) => a.path.localeCompare(b.path));
@@ -306,7 +393,7 @@ export function createCodeIndex(
         selected.push({ path: e.path, sha: e.sha, size: e.size, language: c.language.id, family: c.language });
       }
 
-      const existing = await db<{ id: string; path: string; blobSha: string }[]>`SELECT id, path, blob_sha FROM knowledge_code_files WHERE project_id = ${projectId}`;
+      const existing = await db<{ id: string; path: string; blobSha: string }[]>`SELECT id, path, blob_sha FROM knowledge_code_files WHERE repo_id = ${repoId}`;
       const have = new Map(existing.map((f) => [f.path, f]));
       const want = new Map(selected.map((s) => [s.path, s]));
       const stale = existing.filter((f) => want.get(f.path)?.sha !== f.blobSha).map((f) => f.id);
@@ -333,31 +420,31 @@ export function createCodeIndex(
           continue;
         }
         for (const f of files) {
-          await storeFile(project, f, text);
+          await storeFile(repo, f, text);
           added += 1;
         }
       }
       const [stats] = await db<{ files: number; bytes: number }[]>`
-        SELECT count(*)::int AS files, coalesce(sum(size), 0)::int AS bytes FROM knowledge_code_files WHERE project_id = ${projectId}`;
+        SELECT count(*)::int AS files, coalesce(sum(size), 0)::int AS bytes FROM knowledge_code_files WHERE repo_id = ${repoId}`;
       await db`
         UPDATE knowledge_code_repos SET status = 'ready', source = ${key}, branch = ${checkout.branch}, indexed_commit = ${checkout.commit},
           files = ${stats!.files}, bytes = ${stats!.bytes}, skipped = ${db.json(skipped)}, truncated = ${truncated},
           last_error = NULL, last_synced_at = now(), updated_at = now()
-        WHERE project_id = ${projectId}`;
-      log.info({ projectId, commit: checkout.commit, added, removed: stale.length, skippedBinary: removedLater, ms: Date.now() - t0 }, 'code index synced');
+        WHERE repo_id = ${repoId}`;
+      log.info({ repoId, projectId: repo.projectId, commit: checkout.commit, added, removed: stale.length, skippedBinary: removedLater, ms: Date.now() - t0 }, 'code index synced');
       semantic?.wake();
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      log.warn({ err, projectId }, 'code index sync failed');
-      await setStatus(projectId, { status: 'error', lastError: message.slice(0, 500), touch: true });
+      log.warn({ err, repoId }, 'code index sync failed');
+      await setStatus(repoId, { status: 'error', lastError: message.slice(0, 500), touch: true });
     } finally {
       current = null;
-      await emitStatus(projectId);
+      await emitStatus(repoId);
     }
   }
 
   async function storeFile(
-    project: Pick<Project, 'id' | 'orgId'>,
+    repo: Pick<ProjectRepo, 'id' | 'orgId' | 'projectId'>,
     f: { path: string; sha: string; size: number; language: string; family: ReturnType<typeof languageOf> },
     text: string,
   ): Promise<void> {
@@ -365,16 +452,17 @@ export function createCodeIndex(
     const lines = text.length === 0 ? 0 : text.split('\n').length - (text.endsWith('\n') ? 1 : 0);
     await db.begin(async (tx) => {
       const [file] = await tx<{ id: string }[]>`
-        INSERT INTO knowledge_code_files (project_id, org_id, path, language, blob_sha, size, lines)
-        VALUES (${project.id}, ${project.orgId}, ${f.path}, ${f.language}, ${f.sha}, ${f.size}, ${lines})
-        ON CONFLICT (project_id, path) DO UPDATE SET language = EXCLUDED.language, blob_sha = EXCLUDED.blob_sha, size = EXCLUDED.size, lines = EXCLUDED.lines
+        INSERT INTO knowledge_code_files (repo_id, project_id, org_id, path, language, blob_sha, size, lines)
+        VALUES (${repo.id}, ${repo.projectId}, ${repo.orgId}, ${f.path}, ${f.language}, ${f.sha}, ${f.size}, ${lines})
+        ON CONFLICT (repo_id, path) DO UPDATE SET language = EXCLUDED.language, blob_sha = EXCLUDED.blob_sha, size = EXCLUDED.size, lines = EXCLUDED.lines
         RETURNING id`;
       await tx`DELETE FROM knowledge_code_chunks WHERE file_id = ${file!.id}`;
       for (let i = 0; i < chunks.length; i += INSERT_BATCH) {
         const rows = chunks.slice(i, i + INSERT_BATCH).map((c) => ({
           file_id: file!.id,
-          project_id: project.id,
-          org_id: project.orgId,
+          repo_id: repo.id,
+          project_id: repo.projectId,
+          org_id: repo.orgId,
           path: f.path,
           language: f.language,
           chunk_index: c.index,
@@ -398,7 +486,7 @@ export function createCodeIndex(
     const rows = await db<{ id: string; path: string; symbol: string | null; context: string | null; content: string }[]>`
       SELECT c.id, c.path, c.symbol, c.context, c.content
       FROM knowledge_code_chunks c
-      JOIN knowledge_code_repos r ON r.project_id = c.project_id AND r.enabled
+      JOIN knowledge_code_repos r ON r.repo_id = c.repo_id AND r.enabled
       LEFT JOIN knowledge_settings ks ON ks.org_id = c.org_id
       WHERE c.embedding IS NULL AND coalesce(ks.semantic_enabled, true)
         AND NOT (c.id = ANY(${skip}::bigint[]))
@@ -452,14 +540,16 @@ export function createCodeIndex(
     }
     const mode: SearchMode = vector ? requested : 'fulltext';
     const pool = vector ? Math.min(100, Math.max(limit * 2, 30)) : limit * 2;
+    const repoId = await repoFilter(input);
     const prefix = input.pathPrefix?.replace(/^\/+/, '').replace(/[\\%_]/g, (m) => `\\${m}`);
     const filters = (sql: Queryable) => sql`
       c.org_id = ${input.orgId} AND r.enabled
       ${input.projectId ? sql`AND c.project_id = ${input.projectId}` : sql``}
+      ${repoId ? sql`AND c.repo_id = ${repoId}` : sql``}
       ${input.language ? sql`AND c.language = ${input.language}` : sql``}
       ${prefix ? sql`AND c.path LIKE ${prefix + '%'}` : sql``}`;
     const cols = (sql: Queryable) =>
-      sql`c.id::text AS id, c.project_id, p.name AS project_name, c.path, c.language, c.start_line, c.end_line, c.symbol, c.content, r.indexed_commit AS commit, r.source`;
+      sql`c.id::text AS id, c.project_id, p.name AS project_name, c.repo_id, pr.name AS repo_name, pr.slug AS repo_slug, c.path, c.language, c.start_line, c.end_line, c.symbol, c.content, r.indexed_commit AS commit, r.source`;
 
     // a query that is one identifier ranks its declaration first (not just its uses)
     const declBoost = /^[A-Za-z_$][\w$]{1,100}$/.test(query)
@@ -470,7 +560,7 @@ export function createCodeIndex(
       return db<(ChunkRow & { rank: number })[]>`
         WITH q AS (SELECT websearch_to_tsquery('simple', knowledge_code_words(${words})) AS web, to_tsquery('simple', ${prefixTsQuery(words) ?? ''}) AS pre)
         SELECT ${cols(db)}, (ts_rank_cd(c.search, q.web) * 2 + ts_rank(c.search, q.pre) + ${declBoost})::float8 AS rank
-        FROM knowledge_code_chunks c JOIN knowledge_code_repos r ON r.project_id = c.project_id JOIN projects p ON p.id = c.project_id, q
+        FROM knowledge_code_chunks c JOIN knowledge_code_repos r ON r.repo_id = c.repo_id JOIN project_repos pr ON pr.id = c.repo_id JOIN projects p ON p.id = c.project_id, q
         WHERE ${filters(db)} AND (c.search @@ q.web OR (numnode(q.pre) > 0 AND c.search @@ q.pre))
         ORDER BY rank DESC, c.path, c.start_line
         LIMIT ${pool}`;
@@ -481,7 +571,7 @@ export function createCodeIndex(
         return tx<(ChunkRow & { similarity: number })[]>`
           SELECT * FROM (
             SELECT ${cols(tx)}, (1 - (c.embedding <=> ${vec}::vector))::float8 AS similarity
-            FROM knowledge_code_chunks c JOIN knowledge_code_repos r ON r.project_id = c.project_id JOIN projects p ON p.id = c.project_id
+            FROM knowledge_code_chunks c JOIN knowledge_code_repos r ON r.repo_id = c.repo_id JOIN project_repos pr ON pr.id = c.repo_id JOIN projects p ON p.id = c.project_id
             WHERE ${filters(tx)} AND c.embedding IS NOT NULL
             ORDER BY c.embedding <=> ${vec}::vector
             LIMIT ${pool}
@@ -494,6 +584,9 @@ export function createCodeIndex(
         id: r.id,
         projectId: r.projectId,
         projectName: r.projectName,
+        repoId: r.repoId,
+        repoName: r.repoName,
+        repoSlug: r.repoSlug,
         path: r.path,
         language: r.language,
         startLine: r.startLine,
@@ -507,10 +600,10 @@ export function createCodeIndex(
       };
     };
     /** at most 2 chunks per file, so one big file does not take every slot */
-    const perFile = <T extends { path: string; projectId: Id }>(rows: T[]): T[] => {
+    const perFile = <T extends { path: string; repoId: Id }>(rows: T[]): T[] => {
       const seen = new Map<string, number>();
       return rows.filter((r) => {
-        const k = `${r.projectId}:${r.path}`;
+        const k = `${r.repoId}:${r.path}`;
         const n = (seen.get(k) ?? 0) + 1;
         seen.set(k, n);
         return n <= 2;
@@ -539,17 +632,22 @@ export function createCodeIndex(
   async function read(input: CodeReadInput): Promise<CodeFileContent | null> {
     await assertAccess(input.viewer, input.orgId, input.actingUserId);
     const path = input.path.replace(/^\/+/, '');
-    const [file] = await db<{ language: string; commit: string | null; source: string; orgId: Id }[]>`
-      SELECT f.language, r.indexed_commit AS commit, r.source, f.org_id
-      FROM knowledge_code_files f JOIN knowledge_code_repos r ON r.project_id = f.project_id
-      WHERE f.project_id = ${input.projectId} AND f.path = ${path} AND r.enabled AND f.org_id = ${input.orgId}`;
+    const repoId = await repoFilter(input);
+    if (!repoId && !input.projectId) throw badRequest('Podaj projekt albo repozytorium pliku');
+    // with only a project: its primary repository first, then the others (by position)
+    const [file] = await db<{ repoId: Id; projectId: Id; language: string; commit: string | null; source: string }[]>`
+      SELECT f.repo_id, f.project_id, f.language, r.indexed_commit AS commit, r.source
+      FROM knowledge_code_files f JOIN knowledge_code_repos r ON r.repo_id = f.repo_id JOIN project_repos pr ON pr.id = f.repo_id
+      WHERE ${repoId ? db`f.repo_id = ${repoId}` : db`f.project_id = ${input.projectId!}`} AND f.path = ${path} AND r.enabled AND f.org_id = ${input.orgId}
+      ORDER BY pr.is_primary DESC, pr.position, pr.created_at
+      LIMIT 1`;
     // only files that are in the index can be read (skipped files — secrets, binaries — stay out)
     if (!file?.commit) return null;
-    const project = await ctx.identity.getProject(input.projectId);
-    if (!project) return null;
-    const { src } = await resolve(project);
+    const repo = await ctx.identity.getProjectRepo(file.repoId);
+    if (!repo) return null;
+    const { src } = resolve(repo);
     if (!src) return null;
-    const dir = src.kind === 'path' ? src.path : mirror.mirrorDir(input.projectId);
+    const dir = src.kind === 'path' ? src.path : mirror.mirrorDir(file.repoId);
     const buf = await mirror.readFile(dir, file.commit, path);
     if (!buf) return null;
     const all = buf.toString('utf8').replace(/\r\n?/g, '\n').split('\n');
@@ -557,7 +655,8 @@ export function createCodeIndex(
     const start = Math.max(1, Math.floor(input.startLine ?? 1));
     const end = Math.min(all.length, Math.floor(input.endLine ?? all.length), start + MAX_READ_LINES - 1);
     return {
-      projectId: input.projectId,
+      projectId: file.projectId,
+      repoId: file.repoId,
       path,
       language: file.language,
       commit: file.commit,
@@ -573,14 +672,14 @@ export function createCodeIndex(
 
   async function nextDue(): Promise<Id | null> {
     if (config.intervalMs <= 0) {
-      const [first] = await db<{ projectId: Id }[]>`SELECT project_id FROM knowledge_code_repos WHERE enabled AND last_synced_at IS NULL LIMIT 1`;
-      return first?.projectId ?? null;
+      const [first] = await db<{ repoId: Id }[]>`SELECT repo_id FROM knowledge_code_repos WHERE enabled AND last_synced_at IS NULL LIMIT 1`;
+      return first?.repoId ?? null;
     }
-    const [row] = await db<{ projectId: Id }[]>`
-      SELECT project_id FROM knowledge_code_repos
+    const [row] = await db<{ repoId: Id }[]>`
+      SELECT repo_id FROM knowledge_code_repos
       WHERE enabled AND (last_synced_at IS NULL OR last_synced_at < now() - make_interval(secs => ${config.intervalMs / 1000}))
       ORDER BY last_synced_at NULLS FIRST LIMIT 1`;
-    return row?.projectId ?? null;
+    return row?.repoId ?? null;
   }
 
   async function runLoop(): Promise<void> {
@@ -624,6 +723,7 @@ export function createCodeIndex(
     if (indexKey) await db`UPDATE knowledge_code_chunks SET embedding = NULL, index_key = NULL WHERE embedding IS NOT NULL AND index_key IS DISTINCT FROM ${indexKey}`.catch(() => {});
     // a sync interrupted by a restart is retried
     await db`UPDATE knowledge_code_repos SET status = 'queued' WHERE status = 'syncing'`.catch(() => {});
+    await adoptLegacyMirrors().catch((err) => log.warn({ err }, 'code index: moving pre-PLQ-454 mirrors failed'));
     loop = runLoop().catch((err) => log.error({ err }, 'code indexer stopped'));
   }
 
@@ -642,16 +742,46 @@ export function createCodeIndex(
     }
   }
 
-  /** Merged pull request on GitHub → re-sync the enabled projects indexing that repository. */
+  /**
+   * PLQ-454: a mirror made per project (`<projectId>.git`) belongs to the repository its index moved
+   * to (migration 705: the project's primary repository). Mirrors nobody indexes are removed.
+   */
+  async function adoptLegacyMirrors(): Promise<void> {
+    const rows = await db<{ repoId: Id; projectId: Id }[]>`SELECT repo_id, project_id FROM knowledge_code_repos WHERE enabled AND source <> ''`;
+    for (const r of rows) if (await mirror.adopt(r.projectId, r.repoId)) log.info({ repoId: r.repoId, projectId: r.projectId }, 'code index mirror moved to its repository');
+    await pruneMirrors();
+  }
+
+  /** Merged pull request on GitHub → re-sync the enabled repositories with that GitHub name. */
   async function refreshForGithubRepo(orgId: Id, repo: string | null): Promise<void> {
     if (!repo || !config.enabled) return;
-    const rows = await db<{ projectId: Id }[]>`
-      SELECT project_id FROM knowledge_code_repos
-      WHERE org_id = ${orgId} AND enabled AND lower(regexp_replace(source, '[@#].*$', '')) = lower(${`github:${repo}`})`;
-    for (const r of rows) requestSync(r.projectId);
+    const rows = await db<{ repoId: Id }[]>`
+      SELECT k.repo_id FROM knowledge_code_repos k JOIN project_repos pr ON pr.id = k.repo_id
+      WHERE k.org_id = ${orgId} AND k.enabled AND lower(pr.github_repo) = lower(${repo})`;
+    for (const r of rows) requestSync(r.repoId);
   }
 
   if (semantic && config.enabled) semantic.addIndexer(embedPending);
 
-  return { config, overview, setEnabled, requestSync, refreshForGithubRepo, sync, drainSync, embedPending, search, read, start, stop, wake, info, loadRow };
+  return {
+    config,
+    overview,
+    setEnabled,
+    requestSync,
+    refreshForGithubRepo,
+    onProjectReposChanged,
+    ensureRows,
+    resolveRepoRef,
+    sync,
+    drainSync,
+    embedPending,
+    search,
+    read,
+    start,
+    stop,
+    wake,
+    repoInfo,
+    loadRepo,
+    loadRow,
+  };
 }

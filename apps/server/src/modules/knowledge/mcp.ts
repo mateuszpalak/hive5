@@ -195,13 +195,14 @@ export const MCP_TOOLS = [
   defineTool({
     name: 'search_code',
     description:
-      'Search the source code of repositories connected to Hive5 projects (only projects where an admin switched on code indexing in Wiedza → Kod). ' +
+      'Search the source code of Hive5 project repositories (only repositories with code indexing switched on in Wiedza → Kod; a project may have several). ' +
       'Keywords match identifiers (camelCase / snake_case parts too), paths and comments; hybrid mode adds meaning-based matches. ' +
       'Returns file path, line range, symbol and a snippet; use read_code to read more lines.',
     readOnly: true,
     input: z.object({
       query: z.string().min(1).max(300).describe('identifier, phrase or a question about the code'),
       projectId: uuid.optional().describe('only this project (see list_projects)'),
+      repo: z.string().max(200).optional().describe('only this repository: its slug (with projectId, or unique in the org), GitHub owner/name or id'),
       language: z.string().max(40).optional().describe('language id: ts, tsx, js, python, go, rust, java, markdown, sql, …'),
       path: z.string().max(300).optional().describe('only files under this path prefix, e.g. "apps/server/"'),
       limit: z.number().int().min(1).max(30).optional(),
@@ -213,6 +214,7 @@ export const MCP_TOOLS = [
         viewer: t.actor,
         query: args.query,
         ...(args.projectId ? { projectId: args.projectId } : {}),
+        ...(args.repo ? { repo: args.repo } : {}),
         ...(args.language ? { language: args.language } : {}),
         ...(args.path ? { pathPrefix: args.path } : {}),
         ...(args.mode ? { mode: args.mode } : {}),
@@ -223,6 +225,7 @@ export const MCP_TOOLS = [
         res.hits.map((h) => ({
           project: h.projectName,
           projectId: h.projectId,
+          ...(h.repoSlug ? { repo: h.repoSlug, repoName: h.repoName } : {}),
           path: h.path,
           lines: `${h.startLine}-${h.endLine}`,
           symbol: h.symbol,
@@ -237,10 +240,13 @@ export const MCP_TOOLS = [
   }),
   defineTool({
     name: 'read_code',
-    description: 'Read lines of an indexed source file (as of the indexed commit) — use the projectId and path from search_code. At most 400 lines per call.',
+    description:
+      'Read lines of an indexed source file (as of the indexed commit). Use the projectId, repo and path from search_code. ' +
+      'Without repo the project primary repository is tried first. At most 400 lines per call.',
     readOnly: true,
     input: z.object({
-      projectId: uuid,
+      projectId: uuid.optional(),
+      repo: z.string().max(200).optional().describe('repository slug (with projectId), GitHub owner/name or id'),
       path: z.string().min(1).max(1000),
       startLine: z.number().int().min(1).optional(),
       endLine: z.number().int().min(1).optional(),
@@ -249,7 +255,8 @@ export const MCP_TOOLS = [
       const f = await t.k.code.read({
         orgId: t.orgId,
         viewer: t.actor,
-        projectId: args.projectId,
+        ...(args.projectId ? { projectId: args.projectId } : {}),
+        ...(args.repo ? { repo: args.repo } : {}),
         path: args.path,
         ...(args.startLine ? { startLine: args.startLine } : {}),
         ...(args.endLine ? { endLine: args.endLine } : {}),

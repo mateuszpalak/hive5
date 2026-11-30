@@ -38,13 +38,12 @@ export async function register(ctx: ModuleContext): Promise<void> {
   ctx.bus.on('knowledge.doc.changed', () => semantic.wake());
   ctx.bus.on('knowledge.memory.changed', () => semantic.wake());
   ctx.onReady(() => semantic.start());
-  // Code index: per-project opt-in sync of the connected repository (schedule + on demand).
+  // Code index: per-repository opt-in sync (PLQ-454, D36), on a schedule and on demand.
   ctx.onReady(() => knowledge.code.start());
-  ctx.bus.on('project.updated', ({ project }) => {
-    // repository / branch may have changed — the sync compares sources and re-indexes if needed
-    void knowledge.code.loadRow(project.id).then((row) => row?.enabled && knowledge.code.requestSync(project.id));
-  });
-  // A merged pull request moves the default branch: refresh the projects of that repository.
+  // repositories added / edited / removed: new rows (primary on by default), re-check the source,
+  // remove mirrors of deleted repositories
+  ctx.bus.on('project.repos.updated', ({ projectId }) => knowledge.code.onProjectReposChanged(projectId));
+  // A merged pull request moves the default branch: refresh the repositories with that GitHub name.
   ctx.bus.on('integration.event', async ({ orgId, app, event, payload }) => {
     const pr = payload['pull_request'] as { merged?: unknown } | undefined;
     if (app !== 'github' || event !== 'pull_request.closed' || !pr?.merged) return;
