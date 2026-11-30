@@ -117,23 +117,38 @@ export class Integrations {
     return this.#box.open<Record<string, string>>(row.secrets) ?? {};
   }
 
-  /** Project mapping derived from core project settings (githubRepo / sentryProject). */
+  /**
+   * Project mapping derived from core data. GitHub (PLQ-451, D36): every repository of the org's
+   * projects with a GitHub name, primary repositories first (so a project resolves to its primary
+   * one). Sentry: `projects.settings.sentryProject`.
+   */
   async #coreMapping(orgId: Id, slug: string): Promise<JsonObject[]> {
     const m = CORE_PROJECT_KEYS[slug];
     if (!m) return [];
+    if (slug === 'github') {
+      const repos = await this.#ctx.identity.listOrgRepos(orgId);
+      return repos
+        .filter((r) => r.githubRepo)
+        .sort((a, b) => Number(b.primary) - Number(a.primary))
+        .map((r) => ({ projectId: r.projectId, repoId: r.id, [m.valueKey]: r.githubRepo! }));
+    }
     const rows = await this.#ctx.db<{ id: Id; value: string }[]>`
       SELECT id, settings ->> ${m.settingsKey} AS value FROM projects
       WHERE org_id = ${orgId} AND archived_at IS NULL AND coalesce(settings ->> ${m.settingsKey}, '') <> ''`;
     return rows.map((r) => ({ projectId: r.id, [m.valueKey]: r.value.trim() }));
   }
 
-  /** Merge explicit mapping entries with the ones derived from project settings (explicit wins). */
+  /**
+   * Merge explicit mapping entries with the ones derived from core data (explicit wins). An
+   * explicit entry hides the derived ones of its project (Sentry) or of its repository (GitHub).
+   */
   async #withMapping(orgId: Id, slug: string, settings: JsonObject): Promise<JsonObject> {
     const m = CORE_PROJECT_KEYS[slug];
     if (!m) return settings;
     const explicit = Array.isArray(settings[m.mappingKey]) ? (settings[m.mappingKey] as JsonObject[]) : [];
-    const known = new Set(explicit.map((e) => e['projectId']));
-    const derived = (await this.#coreMapping(orgId, slug)).filter((d) => !known.has(d['projectId']));
+    const keyOf = (e: JsonObject) => (slug === 'github' ? String(e[m.valueKey] ?? '').toLowerCase() : e['projectId']);
+    const known = new Set(explicit.map(keyOf));
+    const derived = (await this.#coreMapping(orgId, slug)).filter((d) => !known.has(keyOf(d)));
     return { ...settings, [m.mappingKey]: [...explicit, ...derived] };
   }
 
@@ -535,12 +550,19 @@ export class Integrations {
     return 'unauthorized';
   }
 
-  /** Fill `projectId` from core project settings (githubRepo / sentryProject) when the plugin did not. */
+  /**
+   * Fill `projectId` from core data when the plugin did not: GitHub through the project
+   * repositories (PLQ-451, also sets `repoId`), Sentry through `projects.settings.sentryProject`.
+   */
   async withProject(orgId: Id, slug: string, payload: JsonObject): Promise<JsonObject> {
     if (typeof payload['projectId'] === 'string' && payload['projectId']) return payload;
     const mapping = CORE_PROJECT_KEYS[slug];
     const value = mapping ? payload[mapping.payloadKey] : undefined;
     if (!mapping || typeof value !== 'string' || !value) return payload;
+    if (slug === 'github') {
+      const repo = await this.#ctx.identity.findRepoByGithub(orgId, value);
+      return repo ? { ...payload, projectId: repo.projectId, repoId: repo.id } : payload;
+    }
     const [row] = await this.#ctx.db<{ id: Id }[]>`
       SELECT id FROM projects WHERE org_id = ${orgId} AND archived_at IS NULL AND lower(settings ->> ${mapping.settingsKey}) = lower(${value})
       ORDER BY created_at LIMIT 1`;

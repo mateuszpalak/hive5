@@ -5,8 +5,8 @@ import type { Json, JsonObject } from '@hive/contracts';
 import { slotEntries, useSession } from '@/shell';
 import { DeliveryBadge, DeliveryPanel } from './DeliveryPanel';
 import { Badge, Button, Card, ConfirmDialog, EmptyState, Field, Input, Select, Spinner, Switch, cn, toast } from '@/ui';
-import { useIntegrations, useRemoveIntegration, useSaveIntegration, useTestIntegration } from './api';
-import { buildSettingsPatch, MAPPINGS, mappingRows, type MappingRow } from './integration-logic';
+import { useIntegrations, useOrgRepos, useRemoveIntegration, useSaveIntegration, useTestIntegration } from './api';
+import { buildSettingsPatch, githubRepoRows, MAPPINGS, mappingRows, type MappingRow } from './integration-logic';
 import type { IntegrationField, IntegrationSummary } from './types';
 
 const SETUP: Record<string, string[]> = {
@@ -245,6 +245,8 @@ function IntegrationCard({ integration: i, canEdit }: { integration: Integration
             </div>
           )}
 
+          {i.slug === 'github' && <GithubReposList />}
+
           {i.webhookUrl && i.webhookEvents.length > 0 && (
             <div className="space-y-2 rounded-lg bg-surface-2/60 p-3">
               <p className="text-sm font-medium">Webhook</p>
@@ -413,5 +415,43 @@ function SettingField({
         />
       )}
     </Field>
+  );
+}
+
+/**
+ * PLQ-451 (D36): GitHub maps repositories, not projects. The list comes from each project's
+ * „Repozytoria” (Ustawienia → Projekty); webhooks from a repository go to its project.
+ */
+function GithubReposList() {
+  const { projects } = useSession();
+  const repos = useOrgRepos();
+  const rows = githubRepoRows(repos.data ?? [], projects);
+  return (
+    <div className="space-y-2 rounded-lg border border-border p-3">
+      <div>
+        <p className="text-sm font-medium">Repozytoria projektów</p>
+        <p className="text-xs text-muted">
+          Webhooki z repozytorium trafiają do jego projektu, a narzędzia agentów domyślnie używają głównego repozytorium projektu. Repozytoria dodasz w ustawieniach projektu.
+        </p>
+      </div>
+      {repos.isLoading ? (
+        <Spinner className="size-4" />
+      ) : rows.length === 0 ? (
+        <p className="text-sm text-muted">Żaden projekt nie ma jeszcze repozytorium na GitHubie.</p>
+      ) : (
+        <ul className="divide-y divide-border">
+          {rows.map((r) => (
+            <li key={`${r.projectId}:${r.repo}`} className="flex flex-wrap items-center gap-2 py-1.5 text-sm">
+              <code className="font-mono text-xs">{r.repo}</code>
+              <span className="text-muted">{r.projectName}</span>
+              {r.primary && <Badge tone="accent">Główne</Badge>}
+            </li>
+          ))}
+        </ul>
+      )}
+      <Link to="/settings" search={{ tab: 'projects' } as never} className="inline-flex items-center gap-1 text-sm font-medium text-link hover:text-link-hover hover:underline">
+        Ustawienia projektów <ArrowUpRight className="size-3.5" aria-hidden />
+      </Link>
+    </div>
   );
 }

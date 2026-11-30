@@ -94,6 +94,45 @@ export interface Project {
   archivedAt: IsoDate | null;
 }
 
+/** PLQ-451 (D36): what a repository does in its project, shown to people and (later) to agents */
+export const PROJECT_REPO_ROLES = ['service', 'frontend', 'library', 'infra', 'docs', 'other'] as const;
+export type ProjectRepoRole = (typeof PROJECT_REPO_ROLES)[number];
+
+/**
+ * Where the repository comes from: `github` = `source` is owner/name; `url` = a git URL;
+ * `path` = an existing local clone on the server (absolute path, set by admins only).
+ */
+export const PROJECT_REPO_SOURCE_KINDS = ['github', 'url', 'path'] as const;
+export type ProjectRepoSourceKind = (typeof PROJECT_REPO_SOURCE_KINDS)[number];
+
+/**
+ * PLQ-451 (D36): one of the project's 0..N repositories (core table `project_repos`). A project
+ * with repositories has exactly one `primary` repository; its fields are mirrored into the legacy
+ * `projects.settings` keys (`githubRepo`, `repoPath`, `repoUrl`, `defaultBranch`) so readers that
+ * still use one repository per project keep working.
+ */
+export interface ProjectRepo {
+  id: Id;
+  orgId: Id;
+  projectId: Id;
+  /** short name, unique in the project (e.g. `payments`) */
+  slug: string;
+  name: string;
+  role: ProjectRepoRole;
+  /** what the repository is responsible for */
+  description: string;
+  sourceKind: ProjectRepoSourceKind;
+  source: string;
+  /** owner/name on GitHub (webhooks, pull requests, CI); always set for `github` sources */
+  githubRepo: string | null;
+  /** null = the repository's own default branch */
+  defaultBranch: string | null;
+  primary: boolean;
+  position: number;
+  createdAt: IsoDate;
+  updatedAt: IsoDate;
+}
+
 export type SessionClient = 'web' | 'desktop' | 'mobile' | 'api';
 
 export type ThemePreference = 'light' | 'dark' | 'system';
