@@ -1,5 +1,5 @@
 import { approvalRisk, riskToRef, roleAtLeast, type DashboardActivityItem, type DashboardContributor, type DashboardDecision, type Id } from '@hive/contracts';
-import type { Queryable } from '../../sdk.ts';
+import { renderServerMessage, sm, type Queryable, type ServerLocale } from '../../sdk.ts';
 import { createUsageService } from './usage.ts';
 
 /**
@@ -8,7 +8,8 @@ import { createUsageService } from './usage.ts';
  * the person may see (their own / executed for them / org-level runs), and (v3, PLAN §15.1 p.8)
  * the token use and cost of agent turns: the viewer's own, or the whole org for admins.
  */
-type DecisionSource = (orgId: Id, userId: Id) => Promise<DashboardDecision[]>;
+/** decisions waiting for the viewer, written in their language (PLQ-490) */
+type DecisionSource = (orgId: Id, userId: Id, locale: ServerLocale) => Promise<DashboardDecision[]>;
 
 export function agentsDashboard(
   db: Queryable,
@@ -44,12 +45,13 @@ export function agentsDashboard(
         from: a.agentName,
       }));
       // the agent proposes new instructions for itself: its owner decides (learning.ts)
-      if (extra.proposals) decisions.push(...(await extra.proposals(q.orgId, q.userId)));
+      const locale = q.locale ?? 'en';
+      if (extra.proposals) decisions.push(...(await extra.proposals(q.orgId, q.userId, locale)));
       // F7: runs paused at 95 % of the person's limit · F12: agent chains waiting for them
-      if (extra.limitPauses) decisions.push(...(await extra.limitPauses(q.orgId, q.userId)));
-      if (extra.chainBrakes) decisions.push(...(await extra.chainBrakes(q.orgId, q.userId)));
+      if (extra.limitPauses) decisions.push(...(await extra.limitPauses(q.orgId, q.userId, locale)));
+      if (extra.chainBrakes) decisions.push(...(await extra.chainBrakes(q.orgId, q.userId, locale)));
       // PLQ-438: "Plan first" plans waiting for the person behind the run (D35)
-      if (extra.plans) decisions.push(...(await extra.plans(q.orgId, q.userId)));
+      if (extra.plans) decisions.push(...(await extra.plans(q.orgId, q.userId, locale)));
 
       const busy = await db<{ id: Id; name: string; status: 'working' | 'blocked'; statusRunId: Id | null }[]>`
         SELECT id, name, status, status_run_id FROM agents
@@ -67,7 +69,14 @@ export function agentsDashboard(
       const activity: DashboardActivityItem[] = finished.map((r) => ({
         key: `agent_run:${r.id}`,
         kind: 'agent_finished',
-        title: `${r.agentName}: ${r.status === 'succeeded' ? 'finished the work' : r.status === 'cancelled' ? 'stopped' : 'error'}`,
+        title: renderServerMessage(
+          locale,
+          r.status === 'succeeded'
+            ? sm('card.agentFinished', { agent: r.agentName })
+            : r.status === 'cancelled'
+              ? sm('card.agentStopped', { agent: r.agentName })
+              : sm('card.agentError', { agent: r.agentName }),
+        ),
         ...((r.status === 'succeeded' ? r.result : r.error) ? { detail: (r.status === 'succeeded' ? r.result : r.error)! } : {}),
         link: `/agents/runs/${r.id}`,
         at: r.finishedAt,

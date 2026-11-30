@@ -161,7 +161,13 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
     return rows[0] ?? null;
   }
 
+  /** new projects whose default board is being seeded right now (PLQ-490) */
+  const seedingProjects = new Map<Id, Promise<void>>();
+
   async function requireProject(projectId: Id, orgId?: Id): Promise<Project> {
+    // PLQ-490: a new project's default board is being seeded in its creator's language right now:
+    // wait for it, so a first access that comes in meanwhile does not create it in English
+    await seedingProjects.get(projectId)?.catch(() => {});
     const project = await ctx.identity.getProject(projectId);
     if (!project || (orgId && project.orgId !== orgId)) throw notFound(sm('projectNotFound'));
     return project;
@@ -300,8 +306,21 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
     return next;
   }
 
-  /** PLQ-485 (D42): the default board and columns of a new project, named in its creator's language. */
-  async function seedProject(projectId: Id, createdBy: Id | null): Promise<void> {
+  /**
+   * PLQ-485 (D42): the default board and columns of a new project, named in its creator's language.
+   * PLQ-490: registered synchronously when `project.created` is handled (before the creating
+   * request has answered), so a first access to the project's boards waits for it instead of
+   * racing it with an English board.
+   */
+  function seedProject(projectId: Id, createdBy: Id | null): Promise<void> {
+    const running = seedingProjects.get(projectId);
+    if (running) return running;
+    const seeding = seedProjectNow(projectId, createdBy).finally(() => seedingProjects.delete(projectId));
+    seedingProjects.set(projectId, seeding);
+    return seeding;
+  }
+
+  async function seedProjectNow(projectId: Id, createdBy: Id | null): Promise<void> {
     const project = await ctx.identity.getProject(projectId);
     if (!project) return;
     const locale = await ctx.identity.localeOf(createdBy);

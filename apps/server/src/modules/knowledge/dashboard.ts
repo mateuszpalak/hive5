@@ -1,7 +1,13 @@
 import type { DashboardActivityItem, DashboardContributor, Id } from '@hive/contracts';
-import type { Queryable } from '../../sdk.ts';
+import { renderServerMessage, sm, type Queryable, type ServerMessage } from '../../sdk.ts';
 
-const TYPE_LABEL: Record<string, string> = { prd: 'Requirement (PRD)', adr: 'Decision (ADR)', acceptance_criteria: 'Acceptance criteria', note: 'Note', artifact: 'Artifact' };
+const TYPE_LABEL: Record<string, ServerMessage> = {
+  prd: sm('card.knowledge.prd'),
+  adr: sm('card.knowledge.adr'),
+  acceptance_criteria: sm('card.knowledge.acceptance_criteria'),
+  note: sm('card.knowledge.note'),
+  artifact: sm('card.knowledge.artifact'),
+};
 
 /** Dashboard contribution of the knowledge module (PLAN §14): new / changed decisions, PRDs and artifacts (org + project scope). */
 export function knowledgeDashboard(db: Queryable): DashboardContributor {
@@ -14,10 +20,11 @@ export function knowledgeDashboard(db: Queryable): DashboardContributor {
           AND source = 'hive' AND updated_at > now() - interval '7 days'
           ${q.projectId ? db`AND project_id = ${q.projectId}` : db``}
         ORDER BY updated_at DESC LIMIT 15`;
+      const t = (m: ServerMessage) => renderServerMessage(q.locale ?? 'en', m);
       const activity: DashboardActivityItem[] = docs.map((d) => ({
         key: `doc:${d.id}:${d.version}`,
         kind: 'knowledge',
-        title: `${TYPE_LABEL[d.type] ?? 'Document'}${d.version > 1 ? ' (change)' : ''}: ${d.title}`,
+        title: t(sm(d.version > 1 ? 'card.knowledgeDocChanged' : 'card.knowledgeDoc', { type: t(TYPE_LABEL[d.type] ?? sm('card.knowledge.document')), title: d.title })),
         link: `/knowledge/doc/${d.id}`,
         at: d.updatedAt,
         status: 'info',

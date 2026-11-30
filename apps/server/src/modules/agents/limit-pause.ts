@@ -1,5 +1,5 @@
 import type { DashboardDecision, Id, LimitPause, LimitPauseReason, LimitPauseStatus, LimitPauseWindow } from '@hive/contracts';
-import type { Queryable, ServerMessage } from '../../sdk.ts';
+import type { Queryable, ServerLocale, ServerMessage } from '../../sdk.ts';
 import { renderServerMessage, sm } from '../../sdk.ts';
 
 /**
@@ -151,7 +151,7 @@ export function pauseNoticeLink(p: Pick<LimitPause, 'chat' | 'runId' | 'id'>): s
 }
 
 /** Dashboard / Inbox: open pauses of runs the person started or pays for. */
-export async function pauseDecisions(db: Queryable, orgId: Id, userId: Id): Promise<DashboardDecision[]> {
+export async function pauseDecisions(db: Queryable, orgId: Id, userId: Id, locale: ServerLocale = 'en'): Promise<DashboardDecision[]> {
   const rows = await db<PauseRow[]>`
     ${SELECT(db)} WHERE p.org_id = ${orgId} AND p.status = 'pending' AND (p.acting_user_id = ${userId} OR p.payer_id = ${userId})
     ORDER BY p.created_at DESC LIMIT 20`;
@@ -160,7 +160,7 @@ export async function pauseDecisions(db: Queryable, orgId: Id, userId: Id): Prom
     return {
       key: `limit_pause:${p.id}`,
       kind: 'limit_pause' as const,
-      title: pauseTitle(p),
+      title: renderServerMessage(locale, pauseTitleMessage(p)),
       detail: p.title,
       link: pauseLink(p),
       createdAt: p.createdAt,
@@ -171,12 +171,7 @@ export async function pauseDecisions(db: Queryable, orgId: Id, userId: Id): Prom
   });
 }
 
-/** title of the pause card / notification / Dashboard row */
-export function pauseTitle(p: Pick<LimitPause, 'agentName' | 'reason' | 'usedPercent'>): string {
-  return renderServerMessage('en', pauseTitleMessage(p));
-}
-
-/** PLQ-485: the pause title as a message key, for a notification in the recipient's language */
+/** PLQ-485 / PLQ-490: the title of the pause card, notification and Dashboard row, rendered in the reader's language */
 export function pauseTitleMessage(p: Pick<LimitPause, 'agentName' | 'reason' | 'usedPercent'>): ServerMessage {
   return p.reason === 'restart' ? sm('notify.interruptedByRestart', { agent: p.agentName }) : sm('notify.pausedAtLimit', { agent: p.agentName, percent: p.usedPercent });
 }

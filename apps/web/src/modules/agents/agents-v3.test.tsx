@@ -83,16 +83,44 @@ describe('readable activity', () => {
         ]}
       />,
     );
-    expect(screen.getByText('Edited')).toBeTruthy();
+    // PLQ-490: verbs in the active language (tests run in Polish)
+    expect(screen.getByText('Edytował')).toBeTruthy();
     expect(screen.getByText('+12')).toBeTruthy();
     expect(screen.getByText('−3')).toBeTruthy();
-    expect(screen.getByText('Ran tests')).toBeTruthy();
+    expect(screen.getByText('Uruchomił testy')).toBeTruthy();
     expect(screen.getByText('2 błędy')).toBeTruthy();
     expect(screen.getByText('Jeden krok zakończył się błędem')).toBeTruthy();
     const group = screen.getByRole('button', { name: /Przeczytał 2 pliki/ });
     expect(group.getAttribute('aria-expanded')).toBe('false');
     fireEvent.click(group);
-    expect(screen.getAllByText('Read')).toHaveLength(2);
+    expect(screen.getAllByText('Przeczytał')).toHaveLength(2);
+  });
+
+  it('shows the words the server wrote in the reader language (PLQ-490)', () => {
+    const rows = [
+      row({
+        verb: 'called',
+        object: 'task list',
+        objectI18n: { key: 'activity.object.taskList' },
+        outcome: '2 of 3 done',
+        outcomeI18n: { key: 'activity.outcome.todos', params: { done: 2, total: 3 } },
+      }),
+      row({ verb: 'allowed', object: 'Bash(npm test)', detail: { autonomy: 'auto' } }),
+    ];
+    const { unmount } = render(<ActivityView rows={rows} />);
+    expect(screen.getByText('lista zadań')).toBeTruthy();
+    expect(screen.getByText('2 z 3 gotowe')).toBeTruthy();
+    expect(screen.getByText(/Zdecydowano automatycznie/)).toBeTruthy();
+    unmount();
+    setLocalePreference('en');
+    try {
+      render(<ActivityView rows={rows} />);
+      expect(screen.getByText('task list')).toBeTruthy();
+      expect(screen.getByText('2 of 3 done')).toBeTruthy();
+      expect(screen.getByText(/Decided automatically/)).toBeTruthy();
+    } finally {
+      setLocalePreference('pl');
+    }
   });
 });
 

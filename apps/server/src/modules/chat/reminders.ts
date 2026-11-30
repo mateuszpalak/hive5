@@ -1,4 +1,15 @@
-import { inboxConversationId, type DashboardContributor, type Id, type InboxContributor, type InboxItem, type IsoDate, type Reminder, type ReminderStatus, type ReminderTarget } from '@hive/contracts';
+import {
+  inboxConversationId,
+  type DashboardContributor,
+  type Id,
+  type InboxContributor,
+  type InboxItem,
+  type IsoDate,
+  type Reminder,
+  type ReminderStatus,
+  type ReminderTarget,
+  type ServerLocale,
+} from '@hive/contracts';
 import type { ModuleContext, Queryable } from '../../sdk.ts';
 import { badRequest, notFound, renderServerMessage, sm } from '../../sdk.ts';
 import { previewText } from './mentions.ts';
@@ -347,13 +358,13 @@ export class ChatReminders implements ChatRemindersService {
         // due ones everywhere; upcoming ones only in the "Reminders" tab
         const status: ReminderStatus[] = q.filter === 'reminders' ? ['fired', 'pending'] : ['fired'];
         const list = await this.list({ userId: q.userId, orgId: q.orgId, status, limit: q.limit, before: q.before ?? null });
-        return list.filter((r) => q.projectId === null || r.projectId === null || r.projectId === q.projectId).map(toInboxItem);
+        return list.filter((r) => q.projectId === null || r.projectId === null || r.projectId === q.projectId).map((r) => toInboxItem(r, q.locale ?? 'en'));
       },
     };
   }
 }
 
-export function toInboxItem(r: ChatReminder): InboxItem {
+export function toInboxItem(r: ChatReminder, locale: ServerLocale = 'en'): InboxItem {
   const p = r.preview;
   const target = r.target;
   const due = r.status === 'fired';
@@ -362,7 +373,8 @@ export function toInboxItem(r: ChatReminder): InboxItem {
     conversationId: inboxConversationId.reminder(r.id),
     kind: 'reminder',
     tags: ['reminders'],
-    title: p ? `Reminder: message from ${p.authorName} (${p.channelName})` : 'Reminder',
+    // PLQ-490 (D42): in the viewer's language
+    title: renderServerMessage(locale, p ? sm('card.reminderFromIn', { name: p.authorName, channel: p.channelName }) : sm('notify.reminder')),
     preview: r.note || p?.excerpt || '',
     link: p?.link ?? REMINDERS_PAGE,
     at: due ? (r.firedAt ?? r.remindAt) : r.remindAt,

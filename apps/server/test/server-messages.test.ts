@@ -25,8 +25,8 @@ describe('API error messages have keys (PLQ-485)', () => {
   it('no error helper gets a hand-written message: new messages go into the catalog (sm)', () => {
     // a literal first argument: '…' or `…` (templates made of other values only, listed below, are allowed)
     const literal = /\b(?:badRequest|unauthorized|forbidden|notFound|conflict)\(\s*(['`])((?:(?!\1)[^\\]|\\.)*)\1|new HttpError\([^,]+,[^,]+,\s*(['`])((?:(?!\3)[^\\]|\\.)*)\3/g;
-    // built from marketplace kind labels or validation issues (English data, not our sentences)
-    const allowed = [/^Item not found: \$\{KIND_LABEL/, /^The \$\{KIND_LABEL/, /^Cannot uninstall; it is used by/, /^automation\.json: \$\{/, /^Invalid manifest: \$\{/, /^\$\{support\.reason\}/];
+    // a provider plugin's own reason (not our sentence)
+    const allowed = [/^\$\{support\.reason\}/];
     const found: string[] = [];
     for (const file of sourceFiles(SRC)) {
       const src = readFileSync(file, 'utf8');
@@ -111,7 +111,7 @@ describe('server messages in the person language (PLQ-485)', () => {
       const toAla = await inject<{ task: Task }>('POST', '/api/tasks', jan.token, { projectId: project.id, title: 'Fix logout', assignee: { kind: 'user', id: ala.id } });
       expect(toAla.status, toAla.raw).toBe(201);
       await expect.poll(() => heard.length).toBeGreaterThanOrEqual(2);
-      expect(heard.find((n) => n.link === `/tasks/${toJan.body.task.id}`)?.title).toBe('Przypisano ci zadanie');
+      expect(heard.find((n) => n.link === `/tasks/${toJan.body.task.id}`)?.title).toBe('Przypisano Ci zadanie');
       // 'system' is English on the server (the browser language is unknown there)
       expect(heard.find((n) => n.link === `/tasks/${toAla.body.task.id}`)?.title).toBe('You were assigned a task');
     } finally {

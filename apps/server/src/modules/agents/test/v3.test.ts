@@ -2,6 +2,7 @@ import { rm } from 'node:fs/promises';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { AgentActivityRow, AgentTurnUsage, AuthTokenResponse, Channel, ChatService, KnowledgeService, Message, UsageReport, UsageTotals } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
+import { renderServerMessage } from '../../../sdk.ts';
 import { activityFromEvents, ActivityTracker, approvalObject, countOf, isTestCommand, lineDiff, testCounts } from '../activity.ts';
 import { agentsDashboard } from '../dashboard.ts';
 import { buildGuardSpec, extractAcceptanceCriteria, guardSettingsOf, reinjectContext } from '../guards.ts';
@@ -213,6 +214,32 @@ describe('readable activity (pure)', () => {
       ['guarded', 'no reply in the chat', 'No reply', 'error'],
       ['failed', null, 'Limit used up', 'error'],
     ]);
+  });
+
+  it('sends the words the server writes as message keys next to the English text (PLQ-490)', () => {
+    const t = new ActivityTracker('run3', { cwd: '/ws' });
+    const [todo] = t.push(0, { type: 'tool_use', id: 'td', name: 'TodoWrite', input: { todos: [{ status: 'completed' }, { status: 'pending' }] } });
+    expect(todo).toMatchObject({
+      object: 'task list',
+      objectI18n: { key: 'activity.object.taskList' },
+      outcome: '1 of 2 done',
+      outcomeI18n: { key: 'activity.outcome.todos', params: { done: 1, total: 2 } },
+    });
+    // tool output replaces a key the server wrote earlier
+    expect(t.push(1, { type: 'tool_result', id: 'td', output: 'boom', isError: true })[0]).toMatchObject({ outcome: 'boom' });
+    expect(t.rows()[0]!.outcomeI18n).toBeUndefined();
+    t.push(2, { type: 'tool_use', id: 'g', name: 'Grep', input: { pattern: 'x' } });
+    const [grep] = t.push(3, { type: 'tool_result', id: 'g', output: 'Found 3 files', isError: false });
+    expect(grep).toMatchObject({ object: 'x', outcome: '3 results', outcomeI18n: { key: 'activity.outcome.results', params: { count: 3 } } });
+    expect(grep!.objectI18n).toBeUndefined();
+    expect(renderServerMessage('pl', grep!.outcomeI18n!)).toBe('3 wyniki');
+    t.push(4, { type: 'tool_use', id: 'k', name: 'mcp__hive__search_knowledge', input: { query: 'refunds' } });
+    expect(t.rows().at(-1)).toMatchObject({ object: 'knowledge: refunds', objectI18n: { key: 'activity.object.knowledgeQuery', params: { text: 'refunds' } } });
+    expect(renderServerMessage('pl', t.rows().at(-1)!.objectI18n!)).toBe('wiedza: refunds');
+    const [guard] = t.push(5, { type: 'guard', guard: 'todo_continuation', message: 'Finish the list' });
+    expect(guard).toMatchObject({ object: 'unfinished TODO', objectI18n: { key: 'activity.guard.todo_continuation' }, outcome: 'Finish the list' });
+    const stopped = t.push(6, { type: 'done', result: '', status: 'cancelled' });
+    expect(stopped.find((r) => r.id === 'k')).toMatchObject({ outcome: 'stopped', outcomeI18n: { key: 'activity.outcome.stopped' } });
   });
 
   it('helpers: Polish plurals, test commands and counts, line diffs', () => {

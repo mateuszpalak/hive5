@@ -1,5 +1,16 @@
 import { diffLines } from 'diff';
-import type { AgentActivityRow, AgentActivityStatus, AgentActivityVerb, AgentGuardKind, AgentRunEvent, Id, IsoDate } from '@hive/contracts';
+import {
+  renderServerMessage,
+  sm,
+  type AgentActivityRow,
+  type AgentActivityStatus,
+  type AgentActivityVerb,
+  type AgentGuardKind,
+  type AgentRunEvent,
+  type Id,
+  type IsoDate,
+  type ServerMessage,
+} from '@hive/contracts';
 
 /**
  * PLAN §15.1 p.13: readable agent activity. Run events (tool calls, results, approvals, errors,
@@ -108,11 +119,26 @@ export function testCounts(output: string): { failed: number | null; passed: num
   return { failed, passed };
 }
 
-const GUARD_LABELS: Record<AgentGuardKind, string> = {
-  todo_continuation: 'unfinished TODO',
-  reply_guard: 'no reply in the chat',
-  compact_reinject: 'context after compaction',
+const GUARD_LABELS: Record<AgentGuardKind, ServerMessage> = {
+  todo_continuation: sm('activity.guard.todo_continuation'),
+  reply_guard: sm('activity.guard.reply_guard'),
+  compact_reinject: sm('activity.guard.compact_reinject'),
 };
+
+/**
+ * PLQ-490 (D42): words the server writes into a row (not a path, command or agent text) go out as
+ * a message key next to the English text, so every reader sees them in their language.
+ */
+const said = (m: ServerMessage): { text: string; i18n: ServerMessage } => ({ text: renderServerMessage('en', m), i18n: m });
+const outcomeOf = (m: ServerMessage): Pick<AgentActivityRow, 'outcome' | 'outcomeI18n'> => ({ outcome: renderServerMessage('en', m), outcomeI18n: m });
+
+/** Set the outcome of a row: text the server did not write (tool output) drops an earlier key. */
+function setOutcome(row: AgentActivityRow, outcome: string | ServerMessage): void {
+  if (typeof outcome === 'string') {
+    row.outcome = outcome;
+    delete row.outcomeI18n;
+  } else Object.assign(row, outcomeOf(outcome));
+}
 
 // ---- the tracker -------------------------------------------------------------------------------
 
@@ -228,18 +254,22 @@ export class ActivityTracker {
       }
       case 'guard': {
         const row = this.#put(
-          this.#row(seq, at, 'guarded', GUARD_LABELS[event.guard] ?? event.guard, { outcome: clip(event.message, 200), status: event.guard === 'compact_reinject' ? 'ok' : 'error' }),
+          this.#row(seq, at, 'guarded', GUARD_LABELS[event.guard] ? renderServerMessage('en', GUARD_LABELS[event.guard]) : event.guard, {
+            ...(GUARD_LABELS[event.guard] ? { objectI18n: GUARD_LABELS[event.guard] } : {}),
+            outcome: clip(event.message, 200),
+            status: event.guard === 'compact_reinject' ? 'ok' : 'error',
+          }),
         );
         return [row];
       }
       case 'done': {
         const changed: AgentActivityRow[] = [...this.#settleApprovals(seq, at)];
         for (const p of this.#pending.values()) {
-          const row = {
+          const row: AgentActivityRow = {
             ...p.row,
             status: (event.status === 'succeeded' ? 'ok' : 'error') as AgentActivityStatus,
             finishedAt: at,
-            outcome: p.row.outcome ?? (event.status === 'succeeded' ? null : 'stopped'),
+            ...(p.row.outcome === null && event.status !== 'succeeded' ? outcomeOf(sm('activity.outcome.stopped')) : {}),
           };
           changed.push(this.#put(row));
         }
@@ -276,21 +306,35 @@ export class ActivityTracker {
     const base = { id, status: 'running' as AgentActivityStatus, finishedAt: null, rawRef: { fromSeq: seq, toSeq: null, toolUseId: ev.id } };
     let verb: AgentActivityVerb = 'called';
     let object: string | null = server ? `${server}: ${name}` : name;
+    let objectI18n: ServerMessage | undefined;
     let collapsedKind: AgentActivityRow['collapsedKind'] = null;
     let outcome: string | null = null;
+    let outcomeI18n: ServerMessage | undefined;
     let detail: AgentActivityRow['detail'];
+    /** an object the server words (PLQ-490) */
+    const named = (m: ServerMessage): string => {
+      const { text, i18n } = said(m);
+      objectI18n = i18n;
+      return text;
+    };
+    /** an outcome the server words */
+    const told = (m: ServerMessage): string => {
+      const { text, i18n } = said(m);
+      outcomeI18n = i18n;
+      return text;
+    };
 
     if (!server) {
       switch (name) {
         case 'Read':
         case 'NotebookRead':
           verb = 'read';
-          object = path ? shortPath(path, this.#cwd) : 'file';
+          object = path ? shortPath(path, this.#cwd) : named(sm('activity.object.file'));
           collapsedKind = 'read';
           break;
         case 'LS':
           verb = 'read';
-          object = path ? `${shortPath(path, this.#cwd)}/` : 'directory';
+          object = path ? `${shortPath(path, this.#cwd)}/` : named(sm('activity.object.directory'));
           collapsedKind = 'read';
           break;
         case 'Glob':
@@ -303,7 +347,7 @@ export class ActivityTracker {
         case 'MultiEdit':
         case 'NotebookEdit': {
           verb = 'edited';
-          object = path ? shortPath(path, this.#cwd) : 'file';
+          object = path ? shortPath(path, this.#cwd) : named(sm('activity.object.file'));
           const edits = name === 'MultiEdit' && Array.isArray(f(input, 'edits')) ? (f(input, 'edits') as unknown[]).filter(isRec) : [input];
           let added = 0;
           let removed = 0;
@@ -319,7 +363,7 @@ export class ActivityTracker {
         case 'Write': {
           const lines = countLines(s(f(input, 'content')));
           verb = path && this.#touched.has(path) ? 'edited' : 'created';
-          object = path ? shortPath(path, this.#cwd) : 'file';
+          object = path ? shortPath(path, this.#cwd) : named(sm('activity.object.file'));
           detail = { added: lines };
           outcome = `+${lines}`;
           break;
@@ -327,7 +371,7 @@ export class ActivityTracker {
         case 'Bash': {
           const command = s(f(input, 'command'));
           verb = isTestCommand(command) ? 'tested' : 'ran';
-          object = clip(command, 140) || 'command';
+          object = clip(command, 140) || named(sm('activity.object.command'));
           break;
         }
         case 'WebFetch':
@@ -342,75 +386,75 @@ export class ActivityTracker {
         case 'Task':
         case 'Agent':
           verb = 'delegated';
-          object = clip(s(f(input, 'description')) || s(f(input, 'subagent_type')) || 'subagent', 100);
+          object = clip(s(f(input, 'description')) || s(f(input, 'subagent_type')), 100) || named(sm('activity.object.subagent'));
           break;
         case 'TodoWrite': {
           const todos = Array.isArray(f(input, 'todos')) ? (f(input, 'todos') as unknown[]).filter(isRec) : [];
           const done = todos.filter((t) => f(t, 'status') === 'completed').length;
-          object = 'task list';
-          outcome = `${done} of ${todos.length} done`;
+          object = named(sm('activity.object.taskList'));
+          outcome = told(sm('activity.outcome.todos', { done, total: todos.length }));
           detail = { count: todos.length, passed: done };
           break;
         }
         case 'TaskCreate':
         case 'TaskUpdate':
-          object = `task list: ${clip(s(f(input, 'subject')) || s(input['taskId']) || s(f(input, 'status')), 80)}`;
+          object = named(sm('activity.object.taskListItem', { item: clip(s(f(input, 'subject')) || s(input['taskId']) || s(f(input, 'status')), 80) }));
           break;
         case 'Skill':
-          object = `skill: ${clip(s(f(input, 'skill')) || s(f(input, 'command')), 80)}`;
+          object = named(sm('activity.object.skill', { name: clip(s(f(input, 'skill')) || s(f(input, 'command')), 80) }));
           break;
       }
     } else if (server === 'hive') {
       switch (name) {
         case 'post_message':
           verb = 'replied';
-          object = 'team chat';
+          object = named(sm('activity.object.teamChat'));
           outcome = clip(s(f(input, 'body')), 100);
           break;
         case 'search_knowledge':
           verb = 'searched';
-          object = `knowledge: ${clip(s(f(input, 'query')), 80)}`;
+          object = named(sm('activity.object.knowledgeQuery', { text: clip(s(f(input, 'query')), 80) }));
           collapsedKind = 'search';
           break;
         case 'search_code':
           verb = 'searched';
-          object = `code: ${clip(s(f(input, 'query')), 80)}`;
+          object = named(sm('activity.object.codeQuery', { text: clip(s(f(input, 'query')), 80) }));
           collapsedKind = 'search';
           break;
         case 'read_code':
           verb = 'read';
-          object = `file ${clip(s(f(input, 'path')), 80)}`;
+          object = named(sm('activity.object.codeFile', { path: clip(s(f(input, 'path')), 80) }));
           collapsedKind = 'read';
           break;
         case 'read_knowledge':
           verb = 'read';
-          object = 'knowledge document';
+          object = named(sm('activity.object.knowledgeDocument'));
           collapsedKind = 'read';
           break;
         case 'write_knowledge':
           verb = s(f(input, 'id')) ? 'edited' : 'created';
-          object = `knowledge: ${clip(s(f(input, 'title')), 80)}`;
+          object = named(sm('activity.object.knowledgeTitle', { title: clip(s(f(input, 'title')), 80) }));
           break;
         case 'create_task':
           verb = 'created';
-          object = `task: ${clip(s(f(input, 'title')), 80)}`;
+          object = named(sm('activity.object.taskTitle', { title: clip(s(f(input, 'title')), 80) }));
           break;
         case 'update_task':
           verb = 'edited';
-          object = 'task';
+          object = named(sm('activity.object.task'));
           break;
         case 'get_task':
           verb = 'read';
-          object = 'task';
+          object = named(sm('activity.object.task'));
           collapsedKind = 'read';
           break;
         case 'remember':
-          object = 'memory';
+          object = named(sm('activity.object.memory'));
           outcome = clip(s(f(input, 'content')), 80);
           break;
         case 'recall':
           verb = 'read';
-          object = 'memory';
+          object = named(sm('activity.object.memory'));
           collapsedKind = 'read';
           break;
         case 'ask_choices':
@@ -424,20 +468,20 @@ export class ActivityTracker {
           break;
         case 'canvas_get':
           verb = 'read';
-          object = 'channel document';
+          object = named(sm('activity.object.channelDocument'));
           collapsedKind = 'read';
           break;
         case 'canvas_set':
           verb = 'edited';
-          object = 'channel document';
+          object = named(sm('activity.object.channelDocument'));
           break;
         case 'delegate_to_remote_agent':
           verb = 'delegated';
-          object = clip(s(f(input, 'agent')) || s(input['agentId']) || 'remote agent', 80);
+          object = clip(s(f(input, 'agent')) || s(input['agentId']), 80) || named(sm('activity.object.remoteAgent'));
           break;
         case 'list_remote_agents':
           verb = 'read';
-          object = 'remote agents';
+          object = named(sm('activity.object.remoteAgents'));
           collapsedKind = 'read';
           break;
       }
@@ -448,6 +492,8 @@ export class ActivityTracker {
       verb,
       object,
       outcome,
+      ...(objectI18n ? { objectI18n } : {}),
+      ...(outcomeI18n ? { outcomeI18n } : {}),
       collapsedKind,
       startedAt: at,
       ...base,
@@ -468,11 +514,11 @@ export class ActivityTracker {
     if (ev.isError) row.collapsedKind = null;
 
     if (!server && (name === 'Glob' || name === 'Grep' || name === 'WebSearch')) {
-      if (ev.isError) row.outcome = clip(out, 160) || 'error';
+      if (ev.isError) setOutcome(row, clip(out, 160) || sm('activity.outcome.error'));
       else {
         const found = /Found (\d+)/i.exec(out);
         const count = found ? Number(found[1]) : /^No (?:files|matches) found/i.test(out.trim()) ? 0 : out.split('\n').filter((l) => l.trim()).length;
-        row.outcome = countOf(count, 'result', 'results', 'results');
+        setOutcome(row, sm('activity.outcome.results', { count }));
         row.detail = { ...row.detail, count };
       }
     } else if (!server && name === 'Bash') {
@@ -484,15 +530,26 @@ export class ActivityTracker {
         row.detail = { ...row.detail, exitCode, ...(failed !== null ? { failed } : {}), ...(passed !== null ? { passed } : {}) };
         if (failedN && failedN > 0) {
           row.status = 'error';
-          row.outcome = countOf(failedN, 'error', 'errors', 'errors');
-        } else if (ev.isError) row.outcome = exitCode ? `failed (code ${exitCode})` : 'failed';
-        else row.outcome = passed !== null ? `all passed (${passed})` : 'passed';
+          setOutcome(row, sm('activity.outcome.errors', { count: failedN }));
+        } else if (ev.isError) setOutcome(row, exitCode ? sm('activity.outcome.testsFailedCode', { code: exitCode }) : sm('activity.outcome.testsFailed'));
+        else setOutcome(row, passed !== null ? sm('activity.outcome.allPassed', { count: passed }) : sm('activity.outcome.passed'));
       } else {
         row.detail = { ...row.detail, exitCode };
-        row.outcome = ev.isError ? (exitCode ? `error (code ${exitCode})` : 'error') : exitCode ? `code ${exitCode}` : 'OK';
+        Object.assign(
+          row,
+          outcomeOf(
+            ev.isError
+              ? exitCode
+                ? sm('activity.outcome.errorCode', { code: exitCode })
+                : sm('activity.outcome.error')
+              : exitCode
+                ? sm('activity.outcome.code', { code: exitCode })
+                : sm('activity.outcome.ok'),
+          ),
+        );
       }
     } else if (ev.isError) {
-      row.outcome = clip(out, 160) || 'error';
+      setOutcome(row, clip(out, 160) || sm('activity.outcome.error'));
     }
     return [this.#put(row)];
   }

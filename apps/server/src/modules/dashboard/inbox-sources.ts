@@ -1,5 +1,5 @@
-import { INBOX_KIND_TAGS, inboxConversationId, type DashboardContributor, type Id, type InboxContributor, type InboxItem, type InboxQuery, type Reminder } from '@hive/contracts';
-import type { Queryable } from '../../sdk.ts';
+import { INBOX_KIND_TAGS, inboxConversationId, type DashboardContributor, type Id, type InboxContributor, type InboxItem, type InboxQuery, type Reminder, type ServerMessage } from '@hive/contracts';
+import { renderServerMessage, sm, type Queryable } from '../../sdk.ts';
 import { aggregate } from './aggregate.ts';
 import { decisionToItem, messageLink, reminderToItem } from './inbox.ts';
 import type { InboxRepo } from './inbox-repo.ts';
@@ -36,6 +36,7 @@ export function decisionsSource(db: Queryable, contributors: () => DashboardCont
           userId: q.userId,
           role: q.role,
           projectId: q.projectId,
+          ...(q.locale ? { locale: q.locale } : {}),
         },
         onError,
       );
@@ -105,16 +106,18 @@ export function threadsSource(db: Queryable): InboxContributor {
           ${q.projectId ? db`AND (c.project_id IS NULL OR c.project_id = ${q.projectId})` : db``}
         ORDER BY last.created_at DESC
         LIMIT 100`;
+      const t = (m: ServerMessage) => renderServerMessage(q.locale ?? 'en', m);
       return rows.map((r): InboxItem => {
         const conversationId = inboxConversationId.thread(r.channelId, r.rootId);
         const dm = r.channelKind === 'dm' || r.channelKind === 'group_dm';
-        const who = r.lastAuthorName ?? (r.lastAuthorKind === 'system' ? 'Hive5' : 'Someone');
+        const who = r.lastAuthorName ?? (r.lastAuthorKind === 'system' ? 'Hive5' : t(sm('card.someone')));
+        const text = plainText(r.rootBody, 80) || t(sm('card.attachment'));
         return {
           id: conversationId,
           conversationId,
           kind: 'thread_reply',
           tags: [...INBOX_KIND_TAGS.thread_reply],
-          title: `${dm ? 'Thread in a direct message' : `Thread in #${r.channelName}`}: ${plainText(r.rootBody, 80) || 'attachment'}`,
+          title: t(dm ? sm('card.threadInDm', { text }) : sm('card.threadIn', { channel: r.channelName, text })),
           preview: `${who}: ${plainText(r.lastBody)}`,
           link: messageLink(r.channelId, r.lastId, r.rootId),
           at: r.lastAt,
@@ -145,15 +148,27 @@ export function threadsSource(db: Queryable): InboxContributor {
   };
 }
 
-const RUN_TITLE: Record<string, string> = {
-  succeeded: 'finished the work',
-  failed: 'ended with an error',
-  cancelled: 'the work was stopped',
-  blocked: 'is waiting for your decision',
-  running: 'is working',
-  queued: 'is waiting in the queue',
-  waiting_for_runner: 'is waiting for a device',
-};
+/** "<agent> finished the work", … (PLQ-490: in the viewer's language) */
+function runTitle(agent: string, status: string): ServerMessage {
+  switch (status) {
+    case 'succeeded':
+      return sm('card.run.succeeded', { agent });
+    case 'failed':
+      return sm('card.run.failed', { agent });
+    case 'cancelled':
+      return sm('card.run.cancelled', { agent });
+    case 'blocked':
+      return sm('card.run.blocked', { agent });
+    case 'running':
+      return sm('card.run.running', { agent });
+    case 'queued':
+      return sm('card.run.queued', { agent });
+    case 'waiting_for_runner':
+      return sm('card.run.waitingForRunner', { agent });
+    default:
+      return sm('card.run.other', { agent, status });
+  }
+}
 
 /** Runs on the person's account (or executed by them): finished in the last 7 days, or blocked. */
 export function agentActivitySource(db: Queryable): InboxContributor {
@@ -196,7 +211,7 @@ export function agentActivitySource(db: Queryable): InboxContributor {
           conversationId,
           kind: 'agent_activity',
           tags: [...INBOX_KIND_TAGS.agent_activity],
-          title: `${r.agentName} ${RUN_TITLE[r.status] ?? r.status}`,
+          title: renderServerMessage(q.locale ?? 'en', runTitle(r.agentName, r.status)),
           preview: plainText(detail || r.prompt),
           link: `/agents/runs/${r.id}`,
           at: r.at,
@@ -229,14 +244,15 @@ export function draftsSource(db: Queryable, repo: InboxRepo): InboxContributor {
         if (!c) return [];
         if (q.projectId && c.projectId && c.projectId !== q.projectId) return [];
         const conversationId = inboxConversationId.draft(d.channelId, d.threadId);
-        const place = c.kind === 'dm' || c.kind === 'group_dm' ? 'a direct message' : `#${c.name}`;
+        const dm = c.kind === 'dm' || c.kind === 'group_dm';
+        const title = d.threadId ? (dm ? sm('card.draftThreadDm') : sm('card.draftThreadChannel', { channel: c.name })) : dm ? sm('card.draftDm') : sm('card.draftChannel', { channel: c.name });
         return [
           {
             id: conversationId,
             conversationId,
             kind: 'draft',
             tags: [...INBOX_KIND_TAGS.draft],
-            title: d.threadId ? `Draft reply in a thread (${place})` : `Draft in ${place}`,
+            title: renderServerMessage(q.locale ?? 'en', title),
             preview: plainText(d.body),
             link: d.threadId ? messageLink(d.channelId, d.threadId, d.threadId) : `/chat/${d.channelId}`,
             at: d.updatedAt,
@@ -294,7 +310,7 @@ export function remindersSource(db: Queryable, reminders: () => RemindersService
       const projects = channelIds.length
         ? new Map((await db<{ id: Id; projectId: Id | null }[]>`SELECT id, project_id FROM chat_channels WHERE id = ANY(${channelIds}::uuid[])`).map((c) => [c.id, c.projectId]))
         : new Map<Id, Id | null>();
-      return due.map((r) => reminderToItem(r, r.target.kind === 'message' ? (projects.get(r.target.channelId) ?? null) : null));
+      return due.map((r) => reminderToItem(r, r.target.kind === 'message' ? (projects.get(r.target.channelId) ?? null) : null, q.locale ?? 'en'));
     },
   };
 }

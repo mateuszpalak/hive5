@@ -1,7 +1,8 @@
 import { ZodType, type output } from 'zod';
-import { API_CONTRACT_REVISION, contractIssues, ORG_HEADER, type ContractIssue } from '@hive/contracts';
+import { API_CONTRACT_REVISION, contractIssues, LOCALE_HEADER, ORG_HEADER, type ContractIssue } from '@hive/contracts';
 import { platform } from '@/platform';
 import { contractErrorMessage as contractErrorText, errorCodeMessage, parseApiError, type ErrorCode } from './api-errors';
+import { getLocale } from './i18n';
 import { libMessages } from './messages';
 import { reportContractMismatch, serverContract, serverSupports } from './server-contract';
 
@@ -107,6 +108,8 @@ async function request(method: string, path: string, body: unknown, opts: Reques
   const token = platform.token();
   if (token) headers['authorization'] = `Bearer ${token}`;
   if (currentOrgId && !opts.noOrg) headers[ORG_HEADER] = currentOrgId;
+  // PLQ-490 (D42): cards the server writes per request (Dashboard, Inbox) follow the language shown now
+  headers[LOCALE_HEADER] = getLocale();
   let payload: BodyInit | undefined;
   if (body instanceof FormData) payload = body;
   else if (body !== undefined) {
