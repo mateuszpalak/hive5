@@ -246,8 +246,10 @@ export type CoreRunnerInfo_Deserialize = {
 	lastError?: string | null,
 	connectedAt?: string | null,
 	activeRuns: number,
-	/**  project id → local repository path (runner config) */
+	/**  project id → local repository path (runner config; the primary repository's fallback since PLQ-455) */
 	projects?: { [key in string]: string },
+	/**  project repository id → local repository path (runner config, PLQ-455) */
+	repos?: { [key in string]: string },
 };
 
 /**  `CoreRunnerInfo` in `@hive/contracts`. */
@@ -258,8 +260,10 @@ export type CoreRunnerInfo_Serialize = {
 	lastError: string | null,
 	connectedAt: string | null,
 	activeRuns: number,
-	/**  project id → local repository path (runner config) */
+	/**  project id → local repository path (runner config; the primary repository's fallback since PLQ-455) */
 	projects: { [key in string]: string },
+	/**  project repository id → local repository path (runner config, PLQ-455) */
+	repos: { [key in string]: string },
 };
 
 /**  `CoreRunnerState` in `@hive/contracts`. */
@@ -537,6 +541,8 @@ export type RunnerConfigureInput_Deserialize = {
 	deviceToken?: string | null,
 	/**  project id → local repository path (null removes the mapping) */
 	projects?: { [key in string]: string | null } | null,
+	/**  project repository id → local repository path (null removes the mapping; PLQ-455) */
+	repos?: { [key in string]: string | null } | null,
 	enable?: boolean | null,
 	maxConcurrentRuns?: number | null,
 };
@@ -547,6 +553,8 @@ export type RunnerConfigureInput_Serialize = {
 	deviceToken?: string | null,
 	/**  project id → local repository path (null removes the mapping) */
 	projects?: { [key in string]: string | null } | null,
+	/**  project repository id → local repository path (null removes the mapping; PLQ-455) */
+	repos?: { [key in string]: string | null } | null,
 	enable?: boolean | null,
 	maxConcurrentRuns?: number | null,
 };

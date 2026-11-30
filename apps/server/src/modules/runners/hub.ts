@@ -35,7 +35,7 @@ const ACK_AFTER_MS = 1000;
 const MAX_QUEUED = 200;
 
 /** Features this server implements for protocol v2. */
-export const SERVER_RUNNER_FEATURES: RunnerFeature[] = ['seq', 'resume', 'approvals', 'steer', 'attachments', 'mcp', 'local_sessions', 'claude_sessions', 'local_sessions_live'];
+export const SERVER_RUNNER_FEATURES: RunnerFeature[] = ['seq', 'resume', 'approvals', 'steer', 'attachments', 'mcp', 'local_sessions', 'claude_sessions', 'local_sessions_live', 'repo_paths'];
 
 /** how long a `local.read` waits for the device */
 const LOCAL_READ_TIMEOUT_MS = 8000;
@@ -338,6 +338,11 @@ export class RunnerHub {
     const answer = await this.#askClaude(deviceId, { kind: 'read', sessionId });
     if (answer.kind !== 'read' || answer.transcript.session.id !== sessionId) throw new Error('Urządzenie zwróciło inną rozmowę');
     return answer.transcript;
+  }
+
+  /** PLQ-455: a feature the connected device announced in its hello */
+  supportsFeature(deviceId: Id, feature: string): boolean {
+    return this.#connections.get(deviceId)?.features.has(feature) ?? false;
   }
 
   supportsClaudeSessions(deviceId: Id): boolean {

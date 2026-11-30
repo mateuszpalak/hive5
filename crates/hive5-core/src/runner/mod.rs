@@ -29,7 +29,11 @@ pub struct RunnerConfig {
     pub server: Option<String>,
     pub device_id: Option<String>,
     pub name: Option<String>,
+    /// project id → local path: before PLQ-455 the only mapping, now the fallback for the
+    /// project's primary repository (D36)
     pub projects: BTreeMap<String, String>,
+    /// PLQ-455 (D36): project repository id → local path
+    pub repos: BTreeMap<String, String>,
     pub max_concurrent_runs: Option<u32>,
     pub enabled: bool,
     /// herdr opt-in of this device, as last sent by the server (`device.settings`, §17)
@@ -123,12 +127,12 @@ impl RunnerHandle {
     /// Runner info when no runner task is running.
     pub fn info_from_disk(paths: &Paths) -> CoreRunnerInfo {
         let cfg = RunnerConfig::load(paths);
-        CoreRunnerInfo { server: cfg.server, device_id: cfg.device_id, projects: cfg.projects, ..CoreRunnerInfo::disabled() }
+        CoreRunnerInfo { server: cfg.server, device_id: cfg.device_id, projects: cfg.projects, repos: cfg.repos, ..CoreRunnerInfo::disabled() }
     }
 }
 
 fn project_roots(cfg: &RunnerConfig) -> Vec<PathBuf> {
-    cfg.projects.values().map(PathBuf::from).collect()
+    cfg.projects.values().chain(cfg.repos.values()).map(PathBuf::from).collect()
 }
 
 /// Start the runner task (replacing a running one).
@@ -146,6 +150,7 @@ pub fn start(d: &Arc<Daemon>) -> RpcResult<CoreRunnerInfo> {
         server: Some(server.clone()),
         device_id: cfg.device_id.clone(),
         projects: cfg.projects.clone(),
+        repos: cfg.repos.clone(),
         ..CoreRunnerInfo::disabled()
     };
     let shared = Arc::new(RunnerShared { info: Mutex::new(info.clone()) });
@@ -173,10 +178,36 @@ pub struct ConfigureParams {
     pub server: String,
     pub device_token: String,
     pub projects: Option<BTreeMap<String, Option<String>>>,
+    /// PLQ-455: repository id → path (null removes), merged like `projects`
+    pub repos: Option<BTreeMap<String, Option<String>>>,
     pub enable: Option<bool>,
     pub max_concurrent_runs: Option<u32>,
     pub device_id: Option<String>,
     pub name: Option<String>,
+}
+
+/// Merge `id → path | null` into a mapping: paths must be existing absolute directories (stored
+/// canonical), null removes the entry. `what` names the mapping in the error ("projektu").
+fn merge_paths(map: &mut BTreeMap<String, String>, patch: BTreeMap<String, Option<String>>, what: &str) -> RpcResult<()> {
+    for (id, path) in patch {
+        if id.trim().is_empty() || id.len() > 100 {
+            return Err(RpcError::invalid_params(format!("Niepoprawny identyfikator {what}")));
+        }
+        match path {
+            Some(path) => {
+                let pb = PathBuf::from(&path);
+                if !pb.is_absolute() || !pb.is_dir() {
+                    return Err(RpcError::invalid_params(format!("Ścieżka {what} nie istnieje: {path}")));
+                }
+                let canon = std::fs::canonicalize(&pb).unwrap_or(pb);
+                map.insert(id, canon.to_string_lossy().into_owned());
+            }
+            None => {
+                map.remove(&id);
+            }
+        }
+    }
+    Ok(())
 }
 
 pub async fn configure(d: &Arc<Daemon>, p: ConfigureParams) -> RpcResult<CoreRunnerInfo> {
@@ -186,21 +217,8 @@ pub async fn configure(d: &Arc<Daemon>, p: ConfigureParams) -> RpcResult<CoreRun
     }
     let mut cfg = RunnerConfig::load(&d.paths);
     cfg.server = Some(p.server.trim().trim_end_matches('/').to_string());
-    for (id, path) in p.projects.unwrap_or_default() {
-        match path {
-            Some(path) => {
-                let pb = PathBuf::from(&path);
-                if !pb.is_absolute() || !pb.is_dir() {
-                    return Err(RpcError::invalid_params(format!("Ścieżka projektu nie istnieje: {path}")));
-                }
-                let canon = std::fs::canonicalize(&pb).unwrap_or(pb);
-                cfg.projects.insert(id, canon.to_string_lossy().into_owned());
-            }
-            None => {
-                cfg.projects.remove(&id);
-            }
-        }
-    }
+    merge_paths(&mut cfg.projects, p.projects.unwrap_or_default(), "projektu")?;
+    merge_paths(&mut cfg.repos, p.repos.unwrap_or_default(), "repozytorium")?;
     if let Some(n) = p.max_concurrent_runs {
         cfg.max_concurrent_runs = Some(n.clamp(1, 64));
     }
@@ -258,6 +276,7 @@ mod tests {
         let paths = Paths { state: dir.path().to_path_buf(), socket: dir.path().join("s.sock") };
         let mut c = RunnerConfig { server: Some("https://h".into()), enabled: true, ..Default::default() };
         c.projects.insert("p1".into(), "/repo".into());
+        c.repos.insert("r1".into(), "/repo-r1".into());
         c.save(&paths).unwrap();
         assert_eq!(RunnerConfig::load(&paths), c);
         write_token(&paths, "hive_dev_x").unwrap();

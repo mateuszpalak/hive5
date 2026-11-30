@@ -70,8 +70,10 @@ export interface CoreRunnerInfo {
   lastError: string | null;
   connectedAt: IsoDate | null;
   activeRuns: number;
-  /** project id → local repository path (runner config) */
+  /** project id → local repository path (runner config; since PLQ-455 the fallback for a project's primary repository) */
   projects: Record<Id, string>;
+  /** PLQ-455 (D36): project repository id → local path (runner config); absent on a daemon before PLQ-455 */
+  repos?: Record<Id, string>;
 }
 
 /** Labels hive5-core sessions created for Hive5 runs carry (filters, recovery). */

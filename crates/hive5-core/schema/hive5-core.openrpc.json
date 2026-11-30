@@ -1184,7 +1184,7 @@
     },
     {
       "name": "runner.configure",
-      "summary": "Store the server + device token (+ project mapping) and start the runner.",
+      "summary": "Store the server + device token (+ project and repository mapping) and start the runner.",
       "paramStructure": "by-name",
       "params": [
         {
@@ -1203,6 +1203,19 @@
         },
         {
           "name": "projects",
+          "schema": {
+            "type": "object",
+            "additionalProperties": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": false
+        },
+        {
+          "name": "repos",
           "schema": {
             "type": "object",
             "additionalProperties": {
@@ -2533,6 +2546,12 @@
             "additionalProperties": {
               "type": "string"
             }
+          },
+          "repos": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
           }
         },
         "required": [
@@ -2542,7 +2561,8 @@
           "lastError",
           "connectedAt",
           "activeRuns",
-          "projects"
+          "projects",
+          "repos"
         ]
       },
       "HerdrSettings": {

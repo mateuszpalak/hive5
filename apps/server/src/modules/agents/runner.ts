@@ -16,6 +16,7 @@ import {
   planFirstSupport,
   resolvePlanFirst,
   RESTART_PAUSE_WINDOW,
+  resolveRepoRoute,
   resolveRunPayer,
   roleAtLeast,
   type OrgRole,
@@ -35,6 +36,7 @@ import {
   type RunPlanSource,
   type RunInput,
   type MemoryItem,
+  type Project,
   type ProjectRepo,
   type RunAgentOptions,
   type Runner,
@@ -92,7 +94,7 @@ import { RUNNER_SERVER, type AgentDetails } from './types.ts';
 import { channelPlanFirst, createPlan, pendingPlanOf, planNoticeLink, settlePlan } from './plans.ts';
 import { exitPlanModeText, guardToolsWhilePlanning, PLAN_READ_ONLY_REFUSAL, PLAN_SUBMITTED_MESSAGE, submitPlanTool } from './plan-tools.ts';
 import type { WorkspaceInfo, WorkspaceManager } from './workspace.ts';
-import { askForRepo, isUuid, planRunRepo, type RunRepoPlan } from './repo-routing.ts';
+import { askForRepo, deviceCannotRunRepo, isUuid, planRunRepo, runnerJobRepo, type RunRepoPlan } from './repo-routing.ts';
 import type { ResultReviews } from './reviews.ts';
 
 /**
@@ -2039,13 +2041,24 @@ export class RunManager {
         ...this.#statusAndQuestionTools(agent, options, live.runId),
         requestApproval: async () => ({ status: 'cancelled', approved: false, comment: null, decidedBy: null }),
       });
-      const workspace: WorkspaceInfo = { cwd: 'lokalne repozytorium projektu na urządzeniu', kind: 'custom', branch: null };
+      // PLQ-455 (D36): the repository is routed here, never picked by the device
+      const route = await this.#deviceRoute(agent, options, live, io);
+      if (live.abort.signal.aborted || live.finished) {
+        await this.#finalize(live, agent, io, { status: 'cancelled', result: null, error: live.cancelReason ?? 'Anulowano', usage: null }, options);
+        return;
+      }
+      if (route.note) io.emit({ type: 'thinking', text: route.note });
+      const workspace: WorkspaceInfo = route.repo
+        ? { cwd: `lokalne repozytorium ${route.repo.name} (${route.repo.slug}) na urządzeniu`, kind: 'custom', branch: null, repoId: route.repo.id }
+        : route.project
+          ? { cwd: 'lokalne repozytorium projektu na urządzeniu', kind: 'custom', branch: null }
+          : { cwd: 'katalog roboczy agenta na urządzeniu', kind: 'scratch', branch: null, ...(route.note ? { note: route.note } : {}) };
       // the device reaches these through /mcp/run (#buildRunTools); here they only describe the run
       const systemPrompt = buildSystemPrompt(await this.#promptInput(agent, options, workspace, [], this.#planTools(live, agent, io, tools)));
       const claudeImport = claudeImportOf(options.context);
       const resumeSessionId = live.resumeSessionId ?? (await this.#resumeSession(agent, options)) ?? claudeImport?.sessionId ?? null;
-      const projectId = options.context.projectId ?? null;
-      const project = projectId ? await ctx.identity.getProject(projectId).catch(() => null) : null;
+      const project = route.project;
+      const projectId = route.note ? null : (options.context.projectId ?? project?.id ?? null);
       // the device reaches Hive5 tools through the run-scoped remote MCP
       const token = this.#d.tokens ? await this.#d.tokens.issue(live.runId) : null;
       const job: RunnerJob = {
@@ -2062,16 +2075,16 @@ export class RunManager {
         projectId,
         taskId: options.context.taskId ?? null,
         resumeSessionId,
-        project:
-          project && project.orgId === agent.orgId
-            ? {
-                id: project.id,
-                name: project.name,
-                slug: project.slug,
-                githubRepo: project.settings.githubRepo ?? null,
-                defaultBranch: typeof project.settings.defaultBranch === 'string' ? project.settings.defaultBranch : null,
-              }
-            : null,
+        project: project
+          ? {
+              id: project.id,
+              name: project.name,
+              slug: project.slug,
+              githubRepo: project.settings.githubRepo ?? null,
+              defaultBranch: typeof project.settings.defaultBranch === 'string' ? project.settings.defaultBranch : null,
+            }
+          : null,
+        ...(route.repo ? { repo: runnerJobRepo(route.repo) } : {}),
         workspace: options.context.workspace === 'none' || !project ? 'none' : 'task_worktree',
         mcp: token ? { url: runMcpUrls(ctx).public, token: token.token, expiresAt: token.expiresAt } : null,
         attachments: this.#runAttachments(pendingAttachments(options)),
@@ -2114,6 +2127,13 @@ export class RunManager {
           link: `/agents/runs/${live.runId}`,
         });
       }
+      return false;
+    }
+    // PLQ-455: an older device would run a non-primary repository's job in the primary repository's path
+    if (deviceCannotRunRepo(job, ctx.services.optional('runners')?.supportsFeature(deviceId!, 'repo_paths') ?? false)) {
+      const error = `Urządzenie ma starszą wersję Hive5 Core, która nie zna ścieżek repozytoriów, a ten przebieg pracuje w repozytorium ${job.repo!.name}. Zaktualizuj aplikację Hive5 na urządzeniu albo przenieś przebieg na serwer.`;
+      io.emit({ type: 'error', message: error });
+      await this.#finalize(live, agent, io, { status: 'failed', result: null, error, usage: null }, options);
       return false;
     }
     await io.setStatus('running');
@@ -2387,6 +2407,86 @@ export class RunManager {
   }
 
   /**
+   * PLQ-453 / PLQ-455 (D36): the repository of a run with a repository plan, for server and device
+   * runs alike. A resolved route is used as is; an ambiguous one asks a person (decision card, the
+   * run shows as blocked meanwhile) and saves the answer on the task. Without a live run, or
+   * without an answer, there is no repository: `unanswered` with the reason for the agent's note.
+   */
+  async #routeRepo(
+    agent: AgentDetails,
+    options: RunAgentOptions & { context: AgentRunContext },
+    plan: RunRepoPlan,
+    live: LiveRun | undefined,
+    io: RunIO | undefined,
+  ): Promise<{ kind: 'repo'; repo: ProjectRepo | null } | { kind: 'unanswered'; reason: string }> {
+    const { ctx } = this.#d;
+    if (plan.route.kind !== 'ambiguous') return { kind: 'repo', repo: plan.route.kind === 'resolved' ? plan.route.repo : null };
+    if (!live) return { kind: 'unanswered', reason: 'projekt ma kilka repozytoriów i nie wybrano żadnego. Używam katalogu roboczego agenta.' };
+    const outcome = await askForRepo(ctx, {
+      agent,
+      actingUserId: options.actingUserId,
+      runId: live.runId,
+      context: options.context,
+      plan: plan as RunRepoPlan & { route: { kind: 'ambiguous' } },
+      taskKey: null,
+      signal: live.abort.signal,
+      onAsked: async () => {
+        io?.emit({ type: 'thinking', text: 'Projekt ma kilka repozytoriów: czekam, aż osoba wybierze, w którym pracować.' });
+        await io?.setStatus('blocked');
+      },
+    });
+    if (!live.abort.signal.aborted && !live.finished) await io?.setStatus('running');
+    if (outcome.kind === 'unanswered') return { kind: 'unanswered', reason: `${outcome.reason}. Używam katalogu roboczego agenta (bez repozytorium).` };
+    const repo = outcome.repo;
+    io?.emit({ type: 'thinking', text: `Repozytorium: ${repo.name} (wybrała osoba: ${outcome.by})` });
+    // later runs of the task use the same repository without asking again
+    const task = plan.task;
+    if (task && !task.repoId) {
+      await ctx.services
+        .optional('tasks')
+        ?.updateTask(task.id, { repoId: repo.id }, { kind: 'agent', id: agent.id })
+        .catch((err: unknown) => ctx.log.warn({ err, taskId: task.id }, 'agents: could not save the chosen repository on the task'));
+    }
+    return { kind: 'repo', repo };
+  }
+
+  /**
+   * PLQ-455 (D36): where a device run works. With a task or `context.repoId` the same routing as
+   * a server run (asking a person when ambiguous). A run with only a project gets the project's
+   * only repository; with several it works in the agent's own directory on the device, as a
+   * server run does, instead of the old per-project path. `project: null` = no repository at all
+   * (also for devices before PLQ-455, which then use their scratch directory).
+   */
+  async #deviceRoute(
+    agent: AgentDetails,
+    options: RunAgentOptions & { context: AgentRunContext },
+    live: LiveRun,
+    io: RunIO,
+  ): Promise<{ project: Project | null; repo: ProjectRepo | null; note: string | null }> {
+    const { ctx } = this.#d;
+    const projectId = options.context.projectId ?? null;
+    const contextProject = projectId ? await ctx.identity.getProject(projectId).catch(() => null) : null;
+    const project = contextProject && contextProject.orgId === agent.orgId ? contextProject : null;
+    // workflows mark non-coding steps with workspace 'none'; an imported Claude Code conversation has its own folder
+    if (options.context.workspace === 'none' || claudeImportOf(options.context)) return { project, repo: null, note: null };
+    const plan = await planRunRepo(ctx, agent.orgId, options.context).catch((err: unknown) => {
+      ctx.log.warn({ err }, 'agents: repository routing unavailable');
+      return null;
+    });
+    if (plan) {
+      const routed = await this.#routeRepo(agent, options, plan, live, io);
+      if (routed.kind === 'unanswered') return { project: null, repo: null, note: routed.reason };
+      return { project: plan.project, repo: routed.repo, note: null };
+    }
+    if (!project) return { project: null, repo: null, note: null };
+    const repos = await ctx.identity.listProjectRepos(project.id).catch(() => [] as ProjectRepo[]);
+    const route = resolveRepoRoute({ repos });
+    if (route.kind === 'resolved') return { project, repo: route.repo, note: null };
+    if (route.kind === 'ambiguous') return { project: null, repo: null, note: 'projekt ma kilka repozytoriów, a przebieg nie wskazuje żadnego. Używam katalogu roboczego agenta na urządzeniu.' };
+    return { project, repo: null, note: null };
+  }
+
+  /**
    * Workspace of a server run. `perUser` (hive5-core sessions run as a per-user uid): the scratch
    * dir and the task checkout are private to the acting user — a standalone clone instead of a
    * worktree, so the session never needs access to the shared base repository.
@@ -2406,35 +2506,9 @@ export class RunManager {
     const fallback = async (reason: string): Promise<WorkspaceInfo> => ({ ...(await workspaces.scratch(agent.id, owner)), note: reason });
     try {
       // PLQ-453 (D36): repository routing; never a silent guess
-      let repo: ProjectRepo | null = plan.route.kind === 'resolved' ? plan.route.repo : null;
-      if (plan.route.kind === 'ambiguous') {
-        if (!opts.live) return await fallback('projekt ma kilka repozytoriów i nie wybrano żadnego. Używam katalogu roboczego agenta.');
-        const live = opts.live;
-        const outcome = await askForRepo(ctx, {
-          agent,
-          actingUserId: options.actingUserId,
-          runId: live.runId,
-          context: options.context,
-          plan: plan as RunRepoPlan & { route: { kind: 'ambiguous' } },
-          taskKey: null,
-          signal: live.abort.signal,
-          onAsked: async () => {
-            opts.io?.emit({ type: 'thinking', text: 'Projekt ma kilka repozytoriów: czekam, aż osoba wybierze, w którym pracować.' });
-            await opts.io?.setStatus('blocked');
-          },
-        });
-        if (!live.abort.signal.aborted && !live.finished) await opts.io?.setStatus('running');
-        if (outcome.kind === 'unanswered') return await fallback(`${outcome.reason}. Używam katalogu roboczego agenta (bez repozytorium).`);
-        repo = outcome.repo;
-        opts.io?.emit({ type: 'thinking', text: `Repozytorium: ${repo.name} (wybrała osoba: ${outcome.by})` });
-        // later runs of the task use the same repository without asking again
-        if (task && !task.repoId) {
-          await ctx.services
-            .optional('tasks')
-            ?.updateTask(task.id, { repoId: repo.id }, { kind: 'agent', id: agent.id })
-            .catch((err: unknown) => ctx.log.warn({ err, taskId: task.id }, 'agents: could not save the chosen repository on the task'));
-        }
-      }
+      const routed = await this.#routeRepo(agent, options, plan, opts.live, opts.io);
+      if (routed.kind === 'unanswered') return await fallback(routed.reason);
+      const repo = routed.repo;
       const github = await ctx.services
         .optional('automations')
         ?.githubAccess(agent.orgId, project.id)

@@ -407,8 +407,17 @@ without `index.ts` is ignored. A throwing `register` aborts server start (fail f
   No answer = the agent's own directory. `WorkspaceManager` clones per repository
   (`repos/<repoId>`; the pre-D36 `repos/<projectId>` clone is reused for its own origin) and a run
   with a repository but no task gets `workspaces/runs/<runId>`. The system prompt carries the
-  project's repository map (data, not authority). Device runs still use the project mapping until
-  PLQ-455. Capability: `task-repos`.
+  project's repository map (data, not authority). Capability: `task-repos`.
+- **Device repository paths (PLQ-455, D36):** device runs are routed the same way (a run with
+  only a project gets the project's only repository; with several, the agent's own directory on
+  the device). The routed repository travels as `RunnerJob.repo {id, projectId, slug, name,
+  githubRepo, defaultBranch, primary}`. Hive5 Core maps it through `runner.json` `repos
+  {<repoId>: path}` (`runner.configure {repos}`, runner feature `repo_paths`); the old `projects
+  {<projectId>: path}` key is the fallback for the primary repository only. A device without
+  `repo_paths` gets no job for a non-primary repository: the run fails with „Zaktualizuj
+  aplikację”. Ustawienia → Urządzenia → To urządzenie asks for one path per repository (per
+  project for projects without repositories, older servers and older daemons). Capability:
+  `device-repo-paths`. Protocol: `docs/HIVE5-CORE.md` §10.1.
 - **Code index per repository (PLQ-454, D36):** `knowledge_code_repos` (knowledge module, migration
   `705_knowledge_code_per_repo.sql`) is keyed by `repo_id` (FK to `project_repos`, cascades with the
   repository; files and chunks cascade with it) and keeps `project_id` for filters. Indexing is

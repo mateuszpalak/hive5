@@ -62,6 +62,9 @@
             "activeRuns": 1,
             "projects": {
               "p_1": "/home/ala/repo"
+            },
+            "repos": {
+              "r_1": "/home/ala/payments"
             }
           },
           "isolation": {
@@ -676,6 +679,9 @@
             "activeRuns": 1,
             "projects": {
               "p_1": "/home/ala/repo"
+            },
+            "repos": {
+              "r_1": "/home/ala/payments"
             }
           }
         }

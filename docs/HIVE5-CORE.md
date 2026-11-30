@@ -706,16 +706,30 @@ and the core runner then uses only v1 messages (no seq/ack, no resume, approvals
 ### 10.1 Configuration
 
 `<state>/runner.json`: `{ server, deviceId, name, projects: { <projectId>: "/abs/repo/path" },
-maxConcurrentRuns (default 2), enabled }`; the device token lives in `runner.token` (0600) —
+repos: { <repoId>: "/abs/repo/path" }, maxConcurrentRuns (default 2), enabled }`; the device token lives in `runner.token` (0600) —
 desktop: written through `runner.configure` (the Tauri side may additionally keep it in the OS
 keychain and pass it on start). `runner.status` returns `CoreRunnerInfo` (state
-`disabled|connecting|online|offline|unauthorized|revoked`, lastError, activeRuns, projects).
+`disabled|connecting|online|offline|unauthorized|revoked`, lastError, activeRuns, projects, repos).
+
+**Repository paths (PLQ-455, D36).** A project has 0..N repositories (`project_repos`), so the
+device maps a local path per **repository**: `repos { <repoId>: path }`, set with
+`runner.configure {repos}` (merged like `projects`; `null` removes one; paths must be existing
+absolute directories and are stored canonical) or `hive5-core runner --repo <repoId>=<path>`.
+`projects { <projectId>: path }` stays as the fallback for the project's **primary** repository
+(the one repository a project had before D36), so existing mappings keep working. The primary
+repository can change later, so the fallback is refused (`no_project_mapping`) when the project
+path's `origin` (read from `.git/config`) is a GitHub repository other than `job.repo.githubRepo`. The runner
+announces feature `repo_paths`; the server routes the repository (run → task → board default →
+the project's only repository, never a guess) and puts it into `job.repo {id, projectId, slug,
+name, githubRepo, defaultBranch, primary}`. It refuses to send a job for a non-primary repository
+to a device without `repo_paths` (that device would use the project path, i.e. the primary
+repository's working copy).
 
 ### 10.2 Pairing
 
 - **Desktop (one click)**: the logged-in web UI calls `POST /api/runners/devices {name, os}`
   (existing), receives `{device, token}` and hands the token to the local daemon
-  (`platform.core.configureRunner({server, deviceToken, projects})` → Tauri command →
+  (`platform.core.configureRunner({server, deviceToken, projects, repos})` → Tauri command →
   `runner.configure`). Nothing to type.
 - **Headless** (`hive5-core pair --server URL`): device-code flow, schemas in contracts:
   1. `POST /api/runners/pairings {name, os, runnerVersion}` (no auth, rate limited) →
@@ -732,7 +746,7 @@ keychain and pass it on start). `runner.status` returns `CoreRunnerInfo` (state
 | server → device | runner action |
 |---|---|
 | `hello {deviceId, protocol, features, contractRevision?, capabilities?}` | negotiate `min(2, protocol)`; then (v2) send own hello. `contractRevision` (PLQ-421) is compared with `SERVER_CONTRACT_REVISION` (1): another value is logged as a warning, a missing one as info — never a reason to disconnect |
-| `run.start {job}` | validate; resolve cwd: `job.cwdSource === 'claude_session'` (feature `claude_sessions`, §18) → the folder the Claude Code conversation `job.resumeSessionId` was started in, read from its own session file (`run.rejected {invalid_job}` when it is gone; `busy` when another run works there; never a worktree), else `job.project.id` → `projects[...]` (git repo, must exist), else if `job.workspace === 'none'` → `<state>/scratch/<agentId>`, else `run.rejected {no_project_mapping, „Brak lokalnej ścieżki dla projektu <name> — ustaw ją w aplikacji Hive5 (Urządzenie → Projekty)"}`. Busy (≥ maxConcurrentRuns) → `run.rejected {busy}`. Duplicate `idempotencyKey`/runId → `run.rejected {duplicate}` (or resume if alive). Download `job.attachments` (`GET <server><url>` with `Authorization: Bearer <device token>`, verify `sha256`) into `<state>/downloads/<runId>/`. Then `session.start {kind:'agent', cwd, labels {hive.runId, hive.agentId, hive.orgId, hive.userId, hive.source:'runner'}, idempotencyKey: runId, agent: {prompt, attachments, systemPrompt, systemPromptMode, model, permissionMode, resume: job.resumeSessionId, maxTurns, mcpServers: {hive: {type:'http', url: job.mcp.url, headers: {Authorization: 'Bearer ' + job.mcp.token}}}, recoveryPrompt (only when the job has one)}}` and send `run.accepted` |
+| `run.start {job}` | validate; resolve cwd: `job.cwdSource === 'claude_session'` (feature `claude_sessions`, §18) → the folder the Claude Code conversation `job.resumeSessionId` was started in, read from its own session file (`run.rejected {invalid_job}` when it is gone; `busy` when another run works there; never a worktree), else `job.repo` (feature `repo_paths`, PLQ-455) → `repos[job.repo.id]`, for the primary repository (`job.repo.primary`) falling back to `projects[job.project.id]` unless that path's GitHub `origin` is another repository than `job.repo.githubRepo`, else `run.rejected {no_project_mapping, „Brak lokalnej ścieżki dla repozytorium <name>. Ustaw ją w aplikacji Hive5 (Urządzenie → Projekty)"}` (a non-primary repository never borrows the project path), else (no `job.repo`) `job.project.id` → `projects[...]` (git repo, must exist), else if `job.workspace === 'none'` → `<state>/scratch/<agentId>`, else `run.rejected {no_project_mapping, „Brak lokalnej ścieżki dla projektu <name> — ustaw ją w aplikacji Hive5 (Urządzenie → Projekty)"}`. Busy (≥ maxConcurrentRuns) → `run.rejected {busy}`. Duplicate `idempotencyKey`/runId → `run.rejected {duplicate}` (or resume if alive). Download `job.attachments` (`GET <server><url>` with `Authorization: Bearer <device token>`, verify `sha256`) into `<state>/downloads/<runId>/`. Then `session.start {kind:'agent', cwd, labels {hive.runId, hive.agentId, hive.orgId, hive.userId, hive.source:'runner'}, idempotencyKey: runId, agent: {prompt, attachments, systemPrompt, systemPromptMode, model, permissionMode, resume: job.resumeSessionId, maxTurns, mcpServers: {hive: {type:'http', url: job.mcp.url, headers: {Authorization: 'Bearer ' + job.mcp.token}}}, recoveryPrompt (only when the job has one)}}` and send `run.accepted` |
 | `run.steer {runId, text}` | `session.send {mode:'steer'}` |
 | `run.interrupt {runId, reason}` | `session.interrupt` (turn ends `cancelled` → `run.done {cancelled}`) |
 | `run.approval.decision {runId, requestId, decision, message}` | `session.approve {decidedBy:'hive-server'}` |

@@ -729,10 +729,8 @@ pub async fn configure_runner(app: &AppHandle, mgr: &CoreManager, input: RunnerC
     if !(input.server.starts_with("https://") || input.server.starts_with("http://")) {
         return Err(CommandError::invalid("Niepoprawny adres serwera"));
     }
-    if let Some(projects) = &input.projects {
-        for path in projects.values().flatten() {
-            validate_repo_path(path)?;
-        }
+    for path in input.projects.iter().chain(input.repos.iter()).flat_map(|m| m.values().flatten()) {
+        validate_repo_path(path)?;
     }
     let token = match input.device_token.filter(|t| !t.is_empty()) {
         Some(t) => {
@@ -748,6 +746,9 @@ pub async fn configure_runner(app: &AppHandle, mgr: &CoreManager, input: RunnerC
     let mut params = json!({"server": input.server, "deviceToken": token, "enable": enable});
     if let Some(p) = input.projects {
         params["projects"] = json!(p);
+    }
+    if let Some(r) = input.repos {
+        params["repos"] = json!(r);
     }
     if let Some(n) = input.max_concurrent_runs {
         params["maxConcurrentRuns"] = json!(n);
@@ -822,7 +823,7 @@ pub async fn on_app_start(app: AppHandle) {
     let s = load_settings(&app);
     if let (true, Some(server)) = (s.share_device, s.server.clone()) {
         if has_token() {
-            let input = RunnerConfigureInput { server, device_token: None, projects: None, enable: Some(true), max_concurrent_runs: None };
+            let input = RunnerConfigureInput { server, device_token: None, projects: None, repos: None, enable: Some(true), max_concurrent_runs: None };
             if let Err(e) = configure_runner(&app, &mgr, input).await {
                 log::warn!("starting the device runner failed: {e}");
             }
