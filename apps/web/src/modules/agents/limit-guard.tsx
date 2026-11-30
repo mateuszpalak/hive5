@@ -383,7 +383,7 @@ export function ChainBrakeCard({ brake, inChat = false, superseded = false, onDe
       { id: brake.id, action },
       {
         onSuccess: () => {
-          toast.success(action === 'continue' ? t('chain.continuedToast', { grant: brake.grant }) : t('chain.stoppedToast'));
+          toast.success(action === 'continue' ? t('chain.continuedToast', { count: brake.grant }) : t('chain.stoppedToast'));
           onDecided?.();
         },
         onError: (err) => toast.error(t('decisionFailed'), { description: (err as Error).message }),

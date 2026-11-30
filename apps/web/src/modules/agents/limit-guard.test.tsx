@@ -171,7 +171,7 @@ describe('LimitPauseCard', () => {
 describe('ChainBrakeCard', () => {
   it('shows who called whom, the cost, and continues with +N', async () => {
     wrap(<ChainBrakeCard brake={brake} inChat />);
-    expect(screen.getByText('Agenci rozmawiają ze sobą od 6 kroków: kontynuować?')).toBeTruthy();
+    expect(screen.getByText('Agenty rozmawiają ze sobą od 6 kroków: kontynuować?')).toBeTruthy();
     const chain = screen.getByRole('list', { name: 'Kto kogo wywołał' });
     expect(chain.textContent).toContain('AlaPracuś');
     expect(chain.textContent).toContain('PracuśPomocnik');

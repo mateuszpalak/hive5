@@ -6,7 +6,7 @@ import { compatibilityTitle, missingLabels, type ContractState } from '@/lib/ser
 import { formatNumber, lazyRecord } from '@/lib/i18n';
 import { statusBarMessages } from './messages';
 
-/** Polish plural: 1 agent · 2–4 agenci · 5+ (and 12–14) agentów. */
+/** Polish plural: 1 agent · 2–4 agenty · 5+ (and 12–14) agentów. */
 export function plural(n: number, one: string, few: string, many: string): string {
   if (n === 1) return one;
   const d = n % 10;

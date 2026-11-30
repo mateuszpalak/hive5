@@ -434,7 +434,7 @@ export const chatComponentMessages = defineMessages(
     'typing.many': 'Kilka osób pisze…',
     'batching.one': '{name} czeka na resztę…',
     'batching.two': '{a} i {b} czekają na resztę…',
-    'batching.many': 'Agenci czekają na resztę…',
+    'batching.many': 'Agenty czekają na resztę…',
     'batching.title': 'Agent odpowie na wszystkie wiadomości naraz, gdy na chwilę przestaniesz pisać',
     'tabs.unread': { one: '{count} nieprzeczytana', few: '{count} nieprzeczytane', many: '{count} nieprzeczytanych', other: '{count} nieprzeczytanej' },
     profileOf: 'Profil: {name}',
