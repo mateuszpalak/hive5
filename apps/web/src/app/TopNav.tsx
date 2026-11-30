@@ -9,7 +9,7 @@ import { RightSidebarPhoneButton } from './RightSidebar';
 import { useSession } from './session';
 import { shellMessages } from './messages';
 
-/** desktop: in the rail footer below Marketplace and Support, above the user menu; phones: the bottom bar's "More" */
+/** desktop: at the bottom of the sidebar below Marketplace and Support, above the user menu; phones: the bottom bar's "More" */
 export const SETTINGS_NAV_ITEM: NavItem = {
   to: '/settings',
   get label() {
@@ -17,10 +17,10 @@ export const SETTINGS_NAV_ITEM: NavItem = {
   },
   icon: Settings,
   order: 1020,
-  rail: 'footer',
+  placement: 'footer',
 };
 
-/** PLQ-466: in the rail footer right below Marketplace (above the user menu); phones: "More" */
+/** PLQ-466: at the bottom of the sidebar right below Marketplace (above Settings); phones: "More" */
 export const SUPPORT_NAV_ITEM: NavItem = {
   to: '/support',
   get label() {
@@ -28,10 +28,10 @@ export const SUPPORT_NAV_ITEM: NavItem = {
   },
   icon: LifeBuoy,
   order: 1010,
-  rail: 'footer',
+  placement: 'footer',
 };
 
-/** core routes without a rail item: a person's profile opens next to the conversations */
+/** core routes without a nav item of their own: a person's profile opens next to the conversations */
 const CORE_SECTION_ROUTES: { path: string; nav: string }[] = [{ path: '/people', nav: '/chat' }];
 
 /** Adds `sectionRoutes` (`{ path, nav }`) to the `match` prefixes of the section they belong to. */
@@ -44,14 +44,14 @@ export function withSectionRoutes(items: readonly NavItem[], routes: readonly { 
 
 export const allNavItems: NavItem[] = withSectionRoutes([...navItems, SETTINGS_NAV_ITEM, SUPPORT_NAV_ITEM], [...sectionRoutes, ...CORE_SECTION_ROUTES]);
 
-/** the icon rail's section stack (`rail: 'footer'` items sit in the rail footer) */
-export function railNavItems(items: NavItem[] = allNavItems): NavItem[] {
-  return items.filter((item) => item.rail === undefined);
+/** the desktop sidebar's main sections (`placement: 'footer'` items sit at its bottom) */
+export function mainNavItems(items: NavItem[] = allNavItems): NavItem[] {
+  return items.filter((item) => item.placement === undefined);
 }
 
-/** items at the bottom of the icon rail, right above the user menu, by `order` (Marketplace, Support, then Ustawienia) */
-export function railFooterNavItems(items: NavItem[] = allNavItems): NavItem[] {
-  return items.filter((item) => item.rail === 'footer').sort((a, b) => a.order - b.order);
+/** items at the bottom of the desktop sidebar, right above the user menu, by `order` (Marketplace, Support, then Settings) */
+export function footerNavItems(items: NavItem[] = allNavItems): NavItem[] {
+  return items.filter((item) => item.placement === 'footer').sort((a, b) => a.order - b.order);
 }
 
 function useActive(to: string): boolean {
@@ -64,7 +64,7 @@ function Badge({ item }: { item: NavItem }) {
   return <CountBadge count={count} className="h-[18px] min-w-[18px] px-1" />;
 }
 
-/** Phone-only header with the drawer button (desktop: the rail, the section sidebar and the top bar). */
+/** Phone-only header with the drawer button (desktop: the sidebar and the top bar). */
 export function TopNav({ onOpenSidebar }: { onOpenSidebar: () => void }) {
   return (
     <header className="titlebar-pad flex h-12 shrink-0 items-center gap-1 border-b border-border bg-surface px-2 safe-area-pad md:hidden">

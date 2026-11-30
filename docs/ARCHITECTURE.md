@@ -683,7 +683,7 @@ export default defineWebModule({
     createRoute({ getParentRoute: () => parent, path: '/tasks/$taskId', component: TaskPage }),
   ],
   navItems: [{ to: '/tasks', label: 'Tasks', icon: KanbanSquare, order: 20 }],
-  sidebarSections: [],      // { id, nav: '/tasks', order, component, filters? }: section sidebar next to the rail
+  sidebarSections: [],      // { id, nav: '/tasks', order, component, filters? }: the section's sub-items in the sidebar
   settingsPanels: [],       // { id, label, icon, order, minRole?, component }: tabs in /settings
   Provider: undefined,      // context provider around the authenticated app
   Background: undefined,    // mounted once (global listeners, badge sync …)
@@ -694,12 +694,13 @@ export default defineWebModule({
   For heavy pages (React Flow, kanban) lazy-load components: `component: lazyRouteComponent(() => import('./WorkflowEditor'))`.
 - Route params: `const { taskId } = useParams({ strict: false }) as { taskId: string }`.
   Links: `<Link to="/tasks/$taskId" params={{ taskId }}>`.
-- Desktop shell: icon rail (every nav item; badges from `useBadge`; Settings, Claude limit rings and the
-  user menu in its footer) + section sidebar (only the `sidebarSections` whose `nav` is the active rail
-  item; none → the page takes the full width; collapsible with ⌘\, remembered per user/device) + a top
-  bar (sidebar toggle, org / project switcher, search, and `<TopBarSlot name="center|actions|panel">` for
-  screens). `NavItem.match` adds path prefixes to a section; `useSectionSidebarOpen()` tells a page the
-  sidebar is showing.
+- Desktop shell (PLQ-493, D44): one sidebar lists every nav item by name (badges from `useBadge`); the
+  active section's sub-items (the `sidebarSections` whose `nav` is the active item) are nested right
+  below its row; `placement: 'footer'` items (Marketplace, Support, Settings) and the user menu sit at
+  the bottom. ⌘\ collapses it to icons with tooltips (remembered per user/device). A top bar holds the
+  sidebar toggle, org / project switcher, search, and `<TopBarSlot name="center|actions|panel">` for
+  screens. `NavItem.match` adds path prefixes to a section; `useSectionSidebarOpen()` tells a page the
+  sidebar shows its section's sub-items.
 - Nav order: Dashboard 1, Chat 10, Agents 15, Tasks 20, Workflows 30, Automations 40, Knowledge 50, Files 55, Marketplace 60
   (Settings is core). Chat sidebar order: Unread 5, Channels 10, Messages 20.
 - **Import only from `@/shell`, `@/ui`, `@hive/contracts` and your own module.** `@/shell` exports:

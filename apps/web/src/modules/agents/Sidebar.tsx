@@ -54,7 +54,7 @@ export function WorkingBee({ status }: { status?: string | null }) {
   );
 }
 
-/** The Agenci rail badge: agents waiting for you (an approval, or blocked). */
+/** The Agents sidebar badge: agents waiting for you (an approval, or blocked). */
 export function useAgentsWaiting(): number {
   const { data: agents } = useAgents();
   const { data: approvals } = useApprovals();

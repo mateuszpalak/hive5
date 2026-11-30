@@ -639,7 +639,7 @@
 }
 
 /*
- * Page components placed on the dark window chrome (the section sidebar next to the rail, e.g. the
+ * Page components placed on the dark window chrome (a section's sub-items in the sidebar, e.g. the
  * Wiedza tree): the page tokens they use map to the sidebar palette, in both themes.
  */
 .on-chrome {
