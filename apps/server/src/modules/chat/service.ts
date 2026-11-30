@@ -45,7 +45,13 @@ import { agentQuestionsFor, type ChatQuestion } from './questions.ts';
 import type { ChatNotificationHints, ChannelMemberInfo, ChannelMemberRole, ChannelRow, ChannelSummary, DirectoryAgent, DirectoryUser, MemberRow, SearchHit } from './types.ts';
 
 export const MAX_BODY = 20_000;
-export const DEFAULT_CHANNEL_NAME = 'ogólny';
+/** Name of the default channel created for a new org. Existing orgs keep theirs (found by `is_default`). */
+export const DEFAULT_CHANNEL_NAME = 'general';
+/**
+ * Names adopted as the default channel when an org has no `is_default` channel yet. `ogólny` is the
+ * name used before PLQ-487, kept so a legacy channel is reused instead of creating a second one.
+ */
+const DEFAULT_CHANNEL_NAMES = [DEFAULT_CHANNEL_NAME, 'ogólny'];
 const CHANNEL_NAME_RE = /^[\p{L}\p{N}][\p{L}\p{N}_-]{0,79}$/u;
 
 const CHANNEL_COLS =
@@ -403,7 +409,10 @@ export class Chat implements ChatService {
         SELECT id FROM chat_channels WHERE org_id = ${orgId} AND is_default AND archived_at IS NULL LIMIT 1`;
       if (!existing) {
         const [byName] = await tx<{ id: Id }[]>`
-          SELECT id FROM chat_channels WHERE org_id = ${orgId} AND kind IN ('public','private') AND lower(name) = ${DEFAULT_CHANNEL_NAME} AND archived_at IS NULL`;
+          SELECT id FROM chat_channels
+          WHERE org_id = ${orgId} AND kind IN ('public','private') AND lower(name) = ANY(${DEFAULT_CHANNEL_NAMES}::text[]) AND archived_at IS NULL
+          ORDER BY lower(name) = ${DEFAULT_CHANNEL_NAME} DESC, created_at
+          LIMIT 1`;
         if (byName) await tx`UPDATE chat_channels SET is_default = true, kind = 'public' WHERE id = ${byName.id}`;
         else
           await tx`

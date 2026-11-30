@@ -125,10 +125,23 @@ describe('channels', () => {
   it('creates the default channel and lists it for every member', async () => {
     const a = await api<{ channels: ChannelSummary[] }>('GET', '/channels', ala.token);
     expect(a.status).toBe(200);
-    expect(a.body.channels.map((c) => c.name)).toEqual(['ogólny']);
+    expect(a.body.channels.map((c) => c.name)).toEqual(['general']);
     expect(a.body.channels[0]!.isDefault).toBe(true);
     const b = await api<{ channels: ChannelSummary[] }>('GET', '/channels', bob.token);
     expect(b.body.channels.map((c) => c.id)).toEqual(a.body.channels.map((c) => c.id));
+  });
+
+  it('keeps a legacy #ogólny channel as the default instead of creating #general', async () => {
+    const [def] = await t.db<{ id: string }[]>`SELECT id FROM chat_channels WHERE org_id = ${orgId} AND is_default`;
+    // An org from before PLQ-487: the default channel is still called ogólny.
+    await t.db`UPDATE chat_channels SET name = 'ogólny' WHERE id = ${def!.id}`;
+    const renamed = await api<{ channels: ChannelSummary[] }>('GET', '/channels', ala.token);
+    expect(renamed.body.channels.map((c) => [c.id, c.name, c.isDefault])).toEqual([[def!.id, 'ogólny', true]]);
+    // Same org that also lost its is_default flag: the legacy channel is adopted by name.
+    await t.db`UPDATE chat_channels SET is_default = false WHERE id = ${def!.id}`;
+    const adopted = await api<{ channels: ChannelSummary[] }>('GET', '/channels', ala.token);
+    expect(adopted.body.channels.map((c) => [c.id, c.name, c.isDefault])).toEqual([[def!.id, 'ogólny', true]]);
+    await t.db`UPDATE chat_channels SET name = 'general' WHERE id = ${def!.id}`;
   });
 
   it('creates public channels, normalizes names and rejects duplicates', async () => {
