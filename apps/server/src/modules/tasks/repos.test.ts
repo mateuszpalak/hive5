@@ -141,6 +141,15 @@ describe('task repositories API', () => {
     expect((created.json() as { board: TaskBoard }).board.defaultRepoIds).toEqual([gateway.id, payments.id]);
     const cleared = await api('PATCH', `/projects/${projectId}/boards/${main.id}`, { defaultRepoIds: [] });
     expect((cleared.json() as { board: TaskBoard }).board.defaultRepoIds).toEqual([]);
+
+    // a deleted repository stays in the stored list; echoing it back still lets a person edit the list
+    const gone = await addRepo(projectId, 'gone');
+    expect((await api('PATCH', `/projects/${projectId}/boards/${main.id}`, { defaultRepoIds: [gone.id] })).statusCode).toBe(200);
+    const del = await t.app.inject({ method: 'DELETE', url: `/api/projects/${projectId}/repos/${gone.id}`, headers: t.bearer(owner.token) });
+    expect(del.statusCode, del.body).toBeLessThan(300);
+    const edited = await api('PATCH', `/projects/${projectId}/boards/${main.id}`, { defaultRepoIds: [gone.id, gateway.id] });
+    expect(edited.statusCode, edited.body).toBe(200);
+    expect((edited.json() as { board: TaskBoard }).board.defaultRepoIds).toEqual([gateway.id]);
   });
 
   it('saves the repository chosen in „Przypisz agentowi” and passes it to the run', async () => {

@@ -215,7 +215,6 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
     return rows[0] ? rowToBoard(rows[0]) : null;
   }
 
-  /** Validate an assignee belongs to the org (users: member; agents: same org when the agents service is up). */
   /** PLQ-453 (D36): a repository must be one of the task's project's repositories. */
   async function validateRepo(projectId: Id, repoId: Id | null | undefined): Promise<{ name: string } | null> {
     if (!repoId) return null;
@@ -224,15 +223,23 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
     return repo;
   }
 
-  /** Default repositories of a board: deduplicated, every one a repository of the project. */
-  async function cleanBoardRepos(projectId: Id, ids: Id[]): Promise<Id[]> {
-    const unique = [...new Set(ids)];
-    if (unique.length > MAX_BOARD_REPOS) throw badRequest(`Tablica może mieć najwyżej ${MAX_BOARD_REPOS} domyślnych repozytoriów`);
+  /**
+   * Default repositories of a board: deduplicated, every one a repository of the project. Ids the
+   * board already had whose repository was deleted since are dropped instead of refused, so a
+   * client echoing the stored list back can still edit it.
+   */
+  async function cleanBoardRepos(projectId: Id, ids: Id[], current: readonly Id[] = []): Promise<Id[]> {
+    let unique = [...new Set(ids)];
     if (!unique.length) return [];
     const known = new Set((await ctx.identity.listProjectRepos(projectId)).map((r) => r.id));
+    const stale = new Set(current.filter((id) => !known.has(id)));
+    unique = unique.filter((id) => !stale.has(id));
     if (unique.some((id) => !known.has(id))) throw badRequest('Repozytorium nie należy do projektu tablicy');
+    if (unique.length > MAX_BOARD_REPOS) throw badRequest(`Tablica może mieć najwyżej ${MAX_BOARD_REPOS} domyślnych repozytoriów`);
     return unique;
   }
+
+  /** Validate an assignee belongs to the org (users: member; agents: same org when the agents service is up). */
 
   async function validateAssignee(orgId: Id, assignee: Actor | null | undefined): Promise<void> {
     if (!assignee) return;
@@ -749,7 +756,7 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
     if (!current) throw notFound('Nie znaleziono tablicy');
     const clean: Record<string, unknown> = cleanBoardInput(patch);
     if (patch.defaultRepoIds !== undefined) {
-      const ids = await cleanBoardRepos(current.projectId, patch.defaultRepoIds);
+      const ids = await cleanBoardRepos(current.projectId, patch.defaultRepoIds, current.defaultRepoIds);
       if (ids.length !== current.defaultRepoIds.length || ids.some((id, i) => id !== current.defaultRepoIds[i])) clean['default_repo_ids'] = ids;
     }
     const board = await db
