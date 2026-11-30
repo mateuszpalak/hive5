@@ -130,13 +130,11 @@ pub fn set_unread(app: AppHandle, count: u32) -> CommandResult<()> {
 #[tauri::command]
 #[specta::specta]
 pub fn set_locale(app: AppHandle, locale: crate::i18n::AppLocale) -> CommandResult<()> {
-    let changed = app.state::<crate::i18n::ShellLocale>().set(locale);
+    app.state::<crate::i18n::ShellLocale>().set(locale);
+    // Always rebuilt, not only on a change: the web app sends only real changes, and when a
+    // rebuild fails it resends the same language, which must retry the rebuild.
     #[cfg(desktop)]
-    if changed {
-        crate::tray::apply_locale(&app).map_err(|e| CommandError::io(e.to_string()))?;
-    }
-    #[cfg(mobile)]
-    let _ = changed;
+    crate::tray::apply_locale(&app).map_err(|e| CommandError::io(e.to_string()))?;
     Ok(())
 }
 
