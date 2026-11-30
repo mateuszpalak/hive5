@@ -94,7 +94,7 @@ describe('section sub-items', () => {
   });
 
   it('gives every section sub-items (PLQ-445), Settings and Support included', () => {
-    expect(sectionBlocks('/chat').map((b) => b.id)).toEqual(['chat.unread', 'chat.channels', 'chat.dms']);
+    expect(sectionBlocks('/chat').map((b) => b.id)).toEqual(['chat.people', 'chat.unread', 'chat.channels', 'chat.dms']);
     expect(sectionBlocks('/agents').map((b) => b.id)).toEqual(['agents.views', 'agents.list']);
     expect(sectionBlocks('/knowledge').map((b) => b.id)).toEqual(['knowledge.pages', 'knowledge.tree']);
     expect(sectionBlocks('/dashboard').map((b) => b.id)).toEqual(['dashboard.views', 'team.link']);

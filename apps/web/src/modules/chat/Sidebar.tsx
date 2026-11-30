@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
-import { BellRing, Hash, Lock, Plus, Search, Users } from 'lucide-react';
+import { BellRing, Contact, Hash, Lock, Plus, Search, Users } from 'lucide-react';
 import {
   arrangeGroups,
   collapseList,
@@ -10,6 +10,7 @@ import {
   SidebarAddButton,
   SidebarHeading,
   SidebarItem,
+  SidebarLink,
   SidebarMore,
   SidebarTree,
   SidebarTreeGroup,
@@ -156,6 +157,16 @@ export function UnreadSection() {
           );
         })}
       </div>
+    </div>
+  );
+}
+
+/** PLQ-498: "People": everyone in the org, people and agents, with a "Message" button each */
+export function PeopleSection() {
+  const active = useRouterState({ select: (s) => s.location.pathname === '/chat/people' });
+  return (
+    <div className="space-y-px">
+      <SidebarLink to="/chat/people" active={active} icon={<Contact />} label={t('people')} />
     </div>
   );
 }
