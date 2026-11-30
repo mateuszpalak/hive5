@@ -483,3 +483,32 @@ Migration `235_agents_plan_first.sql`; contracts in `packages/contracts/src/plan
 - **Known gaps:** Dashboard / Inbox do not list plan cards; hive5-core and device runs get no
   Claude plan mode of their own (they plan read-only and hand over with `submit_plan`).
 
+
+## Worktree cleanup after a merged PR (PLQ-437)
+
+`worktree-cleanup.ts`, migration `241_agents_worktree_cleanup.sql`, capability `worktree-cleanup`.
+
+- **Trigger:** `integration.event` from the GitHub app, `pull_request.closed` with
+  `pull_request.merged = true` (a webhook verified with the org's secret). The payload is data:
+  it only selects candidates.
+- **Matching:** server task workspaces of the same org (`agent_runs.cwd` of runs with
+  `context.taskId`, accepted only under `workspaces/<taskId>` or `workspaces/users/<u>/<taskId>`,
+  `WorkspaceManager.isTaskWorkspace`) whose checked-out branch is the PR's head branch and whose
+  project repository (`githubRepo`, `repoUrl`, the GitHub mapping, else the worktree's `origin`)
+  is the PR's repository.
+- **Setting** „Usuwaj worktree po scaleniu” (`agent_worktree_settings.on_merge`, admins):
+  `auto` removes the worktree right away when nothing would be lost, `ask` (default) asks,
+  `never` does nothing. Blockers that always turn `auto` into a question: changed or untracked
+  files (`dirty`), a HEAD that is not the PR's head commit or its ancestor (`unmerged_commits`),
+  a queued or active run in the worktree (`active_run`; also refuses a manual removal).
+- **Who decides:** the people who ran agents in the worktree (they get an `agent` notification
+  linking `/settings?tab=agents-worktrees`) and admins. `POST /worktree-cleanups/:id/remove|keep`.
+  A failed manual removal stays pending with its error.
+- **The branch stays:** `git worktree remove --force` keeps it in the base repository; a
+  standalone clone (isolated runs) first fetches its branch into the base repository
+  (fast-forward only, otherwise nothing is removed). An open result review of the worktree then
+  answers its diff with `410 gone`, as before for a missing workspace.
+- **Devices:** not tracked. Device runs work in the person's checkout; the detached worktrees
+  hive5-core creates for parallel runs are removed when the run ends.
+- **Known gaps:** PR events that arrive only through polling (no webhook) do not trigger the
+  cleanup (the poller does not emit `integration.event`); no realtime refresh of the settings list.

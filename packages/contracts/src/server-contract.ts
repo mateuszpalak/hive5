@@ -88,6 +88,8 @@ export const SERVER_CAPABILITIES = [
   'channel-boards',
   /** PLQ-477: org invites and member removal (`/api/orgs/:orgId/invites`, `DELETE /api/orgs/:orgId/members/:userId`) */
   'org-invites',
+  /** PLQ-437: worktrees of merged PRs are removed or offered for removal (`/api/agents/worktree-cleanups`) */
+  'worktree-cleanup',
 ] as const;
 
 export const serverCapabilitySchema = z.enum(SERVER_CAPABILITIES);
