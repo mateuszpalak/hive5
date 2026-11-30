@@ -317,6 +317,8 @@ export interface GateEnv {
   ci: CiStatus | null;
   /** PLQ-457: the repository the gate checks (null = unknown) */
   repo: GateCiRepo | null;
+  /** slugs and GitHub names of the org's repositories (null = no `check@repo` rule) */
+  knownRepos: string[] | null;
 }
 
 export async function gateEnv(ctx: ModuleContext, db: Queryable, run: RunRow, approval: WorkflowApproval, ci: CiStatusCache, opts: { freshCi?: boolean } = {}): Promise<GateEnv> {
@@ -326,8 +328,12 @@ export async function gateEnv(ctx: ModuleContext, db: Queryable, run: RunRow, ap
     store.listArtifacts(db, run.id),
     needsCi(approval) ? ci.get(run.orgId, run.projectId, approval.ciTarget, { fresh: opts.freshCi ?? false }) : Promise.resolve(null),
   ]);
-  const repo = mergeRuleLevels(levelsOf(approval)).checks.some((c) => c.value.includes('@')) ? await gateCiRepo(ctx, run, approval.ciTarget, status) : null;
-  return { members, authors, artifacts: new Set(artifacts.map((a) => a.name)), ci: status, repo };
+  const scoped = mergeRuleLevels(levelsOf(approval)).checks.some((c) => c.value.includes('@'));
+  const repo = scoped ? await gateCiRepo(ctx, run, approval.ciTarget, status) : null;
+  const knownRepos = scoped
+    ? (await ctx.identity.listOrgRepos(run.orgId).catch(() => [] as ProjectRepo[])).flatMap((r) => [r.slug.toLowerCase(), ...(r.githubRepo ? [r.githubRepo.toLowerCase()] : [])])
+    : null;
+  return { members, authors, artifacts: new Set(artifacts.map((a) => a.name)), ci: status, repo, knownRepos };
 }
 
 export function evalInput(approval: WorkflowApproval, env: GateEnv, patch: Partial<Pick<GateEvalInput, 'decisions' | 'checklist' | 'agentOpinions'>> = {}): GateEvalInput {
@@ -347,6 +353,7 @@ export function evalInput(approval: WorkflowApproval, env: GateEnv, patch: Parti
     ci: env.ci,
     hasCiTarget: approval.ciTarget !== null,
     ciRepo: env.repo ?? null,
+    knownCiRepos: env.knownRepos ?? null,
   };
 }
 

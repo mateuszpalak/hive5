@@ -117,6 +117,12 @@ export interface GateEvalInput {
    * `check@repo` rule applies only to that repository; unknown (null / absent) = every rule applies.
    */
   ciRepo?: GateCiRepo | null;
+  /**
+   * Lowercased slugs and GitHub owner/names of the org's repositories. When given, a check whose
+   * part after `@` names none of them is a plain check name (`node@20` from before PLQ-457 stays
+   * the check "node@20" and is never dropped).
+   */
+  knownCiRepos?: readonly string[] | null;
   now?: IsoDate;
 }
 
@@ -439,7 +445,8 @@ export function evaluateGate(input: GateEvalInput): GateCard {
   const adminWaiver = counted.find((id) => isAdminRole(input.roles.get(id)));
   for (const c of rules.checks) {
     // PLQ-457: `build@payments` is required only on gates that check the payments repository
-    const ref = parseCiCheckRef(c.value);
+    const parsed = parseCiCheckRef(c.value);
+    const ref = parsed.repo && input.knownCiRepos && !input.knownCiRepos.includes(parsed.repo.toLowerCase()) ? { name: c.value.trim(), repo: null } : parsed;
     if (!ciCheckApplies(ref, input.ciRepo)) continue;
     const label = ref.repo ? `Check CI: ${ref.name} (${ref.repo})` : `Check CI: ${c.value}`;
     if (c.source !== 'workflow' && !input.hasCiTarget) {
