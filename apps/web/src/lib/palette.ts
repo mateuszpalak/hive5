@@ -1,7 +1,9 @@
 import type { LucideIcon } from 'lucide-react';
 import type { Id } from '@hive/contracts';
 import type { PaletteCommandContext } from '@/module-api';
+import { compareText, lazyRecord } from '@/lib/i18n';
 import { fuzzyScoreAny } from './fuzzy';
+import { libMessages } from './messages';
 import { normalizePath, recencyBoost, type RecentEntry, type RecentKind } from './recents';
 
 /**
@@ -35,36 +37,13 @@ export interface PaletteGroup {
   items: PaletteItem[];
 }
 
-export const GROUP = {
-  recent: 'Ostatnie',
-  unread: 'Nieprzeczytane',
-  channels: 'Kanały',
-  dms: 'Wiadomości prywatne',
-  people: 'Osoby',
-  agents: 'Agenci',
-  tasks: 'Zadania',
-  workflows: 'Workflow',
-  docs: 'Wiedza',
-  messages: 'Wiadomości',
-  pages: 'Strony',
-  commands: 'Polecenia',
-} as const;
+const GROUP_IDS = ['recent', 'unread', 'channels', 'dms', 'people', 'agents', 'tasks', 'workflows', 'docs', 'messages', 'pages', 'commands'] as const;
 
-const KIND_LABEL: Record<PaletteItemKind, string> = {
-  channel: 'Kanał',
-  dm: 'Wiadomość prywatna',
-  person: 'Osoba',
-  agent: 'Agent',
-  task: 'Zadanie',
-  workflow: 'Workflow',
-  doc: 'Dokument',
-  page: 'Strona',
-  command: 'Polecenie',
-  message: 'Wiadomość',
-};
+/** group headings (translated when read) */
+export const GROUP: Readonly<Record<(typeof GROUP_IDS)[number], string>> = lazyRecord(GROUP_IDS, (g) => libMessages.t(`palette.group.${g}`));
 
 export function kindLabel(kind: PaletteItemKind): string {
-  return KIND_LABEL[kind];
+  return libMessages.t(`palette.kind.${kind}`);
 }
 
 export interface RankOptions {
@@ -106,7 +85,7 @@ export function rankPalette(query: string, items: readonly PaletteItem[], recent
     byGroup.set(s.item.group, list);
   }
   const groups = [...byGroup.entries()].map(([heading, list]) => {
-    const sorted = dedupe(list.sort((a, b) => b.score - a.score || a.item.label.localeCompare(b.item.label, 'pl'))).slice(0, perGroup);
+    const sorted = dedupe(list.sort((a, b) => b.score - a.score || compareText(a.item.label, b.item.label))).slice(0, perGroup);
     return { heading, items: sorted.map((s) => s.item), best: sorted[0]?.score ?? 0 };
   });
   return groups
@@ -184,7 +163,7 @@ export const isDirectKind = (kind: string): boolean => kind === 'dm' || kind ===
 export function sidebarOrder<T extends UnreadChannelLike>(list: readonly T[], projectId: Id | null = null): T[] {
   const channels = list
     .filter((c) => !isDirectKind(c.kind) && (!projectId || !c.projectId || c.projectId === projectId))
-    .sort((a, b) => (Boolean(a.isDefault) === Boolean(b.isDefault) ? a.name.localeCompare(b.name, 'pl') : a.isDefault ? -1 : 1));
+    .sort((a, b) => (Boolean(a.isDefault) === Boolean(b.isDefault) ? compareText(a.name, b.name) : a.isDefault ? -1 : 1));
   const dms = list.filter((c) => isDirectKind(c.kind)).sort((a, b) => (b.lastMessageAt ?? b.createdAt).localeCompare(a.lastMessageAt ?? a.createdAt));
   return [...channels, ...dms];
 }

@@ -6,6 +6,7 @@ import type { CreateHandoffBody, Handoff, HandoffSourceKind, Id, TeamMemberLimit
 import { api } from '@/lib/api';
 import { Avatar, Badge, Button, Dialog, Field, Input, Select, Spinner, Textarea, limitLevel, toast, type ButtonProps, type LimitLevel } from '@/ui';
 import { useSession } from './session';
+import { shellMessages } from './messages';
 
 export const teamKeys = {
   limits: (orgId: string) => ['team', 'limits', orgId] as const,
@@ -36,8 +37,8 @@ export interface HandoffTarget {
 
 /** The free share of the 5-hour window as a short label. */
 export function availableLabel(m: Pick<TeamMemberLimits, 'available' | 'fiveHour'>): string {
-  if (m.available === null) return 'limit: nieznane';
-  return `${m.available}% wolnego (5 h)`;
+  if (m.available === null) return shellMessages.t('handoff.limitUnknown');
+  return shellMessages.t('handoff.free', { percent: m.available });
 }
 
 /**
@@ -65,6 +66,7 @@ export function HandoffDialog({
   onSent?: (handoff: Handoff) => void;
   onClose: () => void;
 }) {
+  const { t } = shellMessages.useT();
   const { org } = useSession();
   const qc = useQueryClient();
   const limits = useTeamLimits();
@@ -87,11 +89,11 @@ export function HandoffDialog({
     mutationFn: (body: CreateHandoffBody) => api.post('/api/team/handoffs', body, handoffResponseSchema),
     onSuccess: ({ handoff }) => {
       void qc.invalidateQueries({ queryKey: ['team'] });
-      toast.success(handoff.status === 'pending' ? `Wysłano prośbę do ${handoff.executorName}` : `${handoff.executorName} przyjął(a) zlecenie automatycznie`);
+      toast.success(handoff.status === 'pending' ? t('handoff.sent', { name: handoff.executorName }) : t('handoff.autoAccepted', { name: handoff.executorName }));
       onSent?.(handoff);
       onClose();
     },
-    onError: (err) => toast.error('Nie udało się zlecić wykonania', { description: (err as Error).message }),
+    onError: (err) => toast.error(t('handoff.failed'), { description: (err as Error).message }),
   });
 
   const submit = () => {
@@ -121,15 +123,15 @@ export function HandoffDialog({
     <Dialog
       open
       onClose={onClose}
-      title="Zleć wykonanie…"
-      description={`${target.title} — wykona to osoba z wolnym limitem Claude, na swoim koncie.`}
+      title={t('handoff.title')}
+      description={t('handoff.description', { title: target.title })}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Anuluj
+            {t('cancel')}
           </Button>
           <Button variant="primary" icon={<Forward className="size-4" />} disabled={!canSend} loading={send.isPending} onClick={submit}>
-            Wyślij prośbę
+            {t('handoff.send')}
           </Button>
         </>
       }
@@ -139,14 +141,14 @@ export function HandoffDialog({
           <Spinner />
         ) : candidates.length === 0 ? (
           <p className="text-muted">
-            Nikt w zespole nie udostępnia Ci swoich limitów. Poproś współpracowników o włączenie w{' '}
+            {t('handoff.nobody')}{' '}
             <a href="/settings?tab=team" className="text-accent underline">
-              Ustawienia → Limity zespołu
+              {t('handoff.settingsLink')}
             </a>
             .
           </p>
         ) : (
-          <ul className="divide-y divide-border rounded-lg border border-border" role="radiogroup" aria-label="Wykonawca">
+          <ul className="divide-y divide-border rounded-lg border border-border" role="radiogroup" aria-label={t('handoff.executor')}>
             {candidates.map((m) => {
               const selected = chosen === m.userId;
               const suggested = limits.data?.suggestedUserId === m.userId;
@@ -166,18 +168,18 @@ export function HandoffDialog({
                         {m.name}
                         {suggested && (
                           <Badge tone="accent">
-                            <Sparkles className="mr-0.5 inline size-3" /> sugerowany
+                            <Sparkles className="mr-0.5 inline size-3" /> {t('handoff.suggested')}
                           </Badge>
                         )}
-                        {m.autoAcceptsViewer && <Badge tone="success">przyjmie automatycznie</Badge>}
-                        {!m.acceptsRequests && <Badge tone="neutral">nie przyjmuje zleceń</Badge>}
+                        {m.autoAcceptsViewer && <Badge tone="success">{t('handoff.autoAccepts')}</Badge>}
+                        {!m.acceptsRequests && <Badge tone="neutral">{t('handoff.noRequests')}</Badge>}
                       </span>
                       <span className="flex flex-wrap gap-x-2 text-xs text-muted">
                         <span>{availableLabel(m)}</span>
-                        {m.sevenDay?.usedPercent != null && <span>7 dni: {Math.round(m.sevenDay.usedPercent)}% użyte</span>}
+                        {m.sevenDay?.usedPercent != null && <span>{t('handoff.sevenDays', { percent: Math.round(m.sevenDay.usedPercent) })}</span>}
                         {m.devices.some((d) => d.online) && (
                           <span className="inline-flex items-center gap-1">
-                            <Laptop className="size-3" /> urządzenie online
+                            <Laptop className="size-3" /> {t('handoff.deviceOnline')}
                           </span>
                         )}
                       </span>
@@ -190,10 +192,10 @@ export function HandoffDialog({
           </ul>
         )}
         {needsAgent && (
-          <Field label="Agent">
+          <Field label={t('handoff.agent')}>
             {(p) => (
               <Select {...p} value={agentId} onChange={(e) => setAgentId(e.target.value)}>
-                <option value="">— wybierz agenta —</option>
+                <option value="">{t('handoff.pickAgent')}</option>
                 {(agents.data ?? []).map((a) => (
                   <option key={a.id} value={a.id}>
                     {a.name}
@@ -204,19 +206,20 @@ export function HandoffDialog({
           </Field>
         )}
         {(needsPrompt || target.kind === 'task' || target.kind === 'run') && (
-          <Field
-            label={needsPrompt ? 'Polecenie dla agenta' : 'Dodatkowa instrukcja (opcjonalnie)'}
-            help={target.kind === 'run' ? 'Domyślnie agent dostanie to samo polecenie co w przebiegu.' : undefined}
-          >
+          <Field label={needsPrompt ? t('handoff.prompt') : t('handoff.extra')} help={target.kind === 'run' ? t('handoff.extraHelp') : undefined}>
             {(p) => <Textarea {...p} rows={3} value={prompt} onChange={(e) => setPrompt(e.target.value)} />}
           </Field>
         )}
-        <Field label="Szacowany zakres" help="Widzi go wykonawca, np. „ok. 10 tur, przegląd PR”.">
+        <Field label={t('handoff.estimate')} help={t('handoff.estimateHelp')}>
           {(p) => <Input {...p} value={estimate} onChange={(e) => setEstimate(e.target.value)} maxLength={500} />}
         </Field>
         <div className="grid grid-cols-2 gap-2">
-          <Field label="Maks. tur">{(p) => <Input {...p} type="number" min={1} max={200} value={maxTurns} onChange={(e) => setMaxTurns(e.target.value)} placeholder="domyślnie" />}</Field>
-          <Field label="Maks. czas (min)">{(p) => <Input {...p} type="number" min={1} max={1440} value={maxMinutes} onChange={(e) => setMaxMinutes(e.target.value)} placeholder="bez limitu" />}</Field>
+          <Field label={t('handoff.maxTurns')}>
+            {(p) => <Input {...p} type="number" min={1} max={200} value={maxTurns} onChange={(e) => setMaxTurns(e.target.value)} placeholder={t('handoff.default')} />}
+          </Field>
+          <Field label={t('handoff.maxMinutes')}>
+            {(p) => <Input {...p} type="number" min={1} max={1440} value={maxMinutes} onChange={(e) => setMaxMinutes(e.target.value)} placeholder={t('handoff.noLimit')} />}
+          </Field>
         </div>
       </div>
     </Dialog>
@@ -242,14 +245,14 @@ export function HandoffButton({
   agentId,
   prompt,
   needsPrompt,
-  label = 'Zleć wykonanie…',
+  label,
   ...rest
 }: { target: HandoffTarget; agentId?: Id | null; prompt?: string; needsPrompt?: boolean; label?: string } & Omit<ButtonProps, 'onClick' | 'children'>) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <Button size="sm" variant="ghost" icon={<Forward className="size-4" />} {...rest} onClick={() => setOpen(true)}>
-        {label}
+        {label ?? shellMessages.t('handoff.title')}
       </Button>
       {open && (
         <HandoffDialog

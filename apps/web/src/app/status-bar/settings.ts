@@ -3,6 +3,7 @@
  * every device). Absent = everything on.
  */
 import type { UserSettings } from '@hive/contracts';
+import { statusBarMessages } from './messages';
 
 export type StatusBarItemId = 'limits' | 'host' | 'agents' | 'connection';
 
@@ -15,12 +16,18 @@ export interface StatusBarItemDef {
 }
 
 /** in the order they appear on the bar */
-export const STATUS_BAR_ITEMS: StatusBarItemDef[] = [
-  { id: 'limits', label: 'Limity Claude', hint: 'Ile zostało z limitu 5-godzinnego i tygodniowego' },
-  { id: 'agents', label: 'Agenci i przebiegi', hint: 'Ilu agentów pracuje i ile decyzji czeka na Ciebie' },
-  { id: 'host', label: 'Obciążenie komputera', hint: 'Procesor, pamięć i bateria tego komputera', desktopOnly: true },
-  { id: 'connection', label: 'Połączenie i synchronizacja', hint: 'Połączenie z serwerem, urządzenia, wersja i indeksowanie kodu' },
-];
+const item = (id: StatusBarItemId, desktopOnly?: true): StatusBarItemDef => ({
+  id,
+  get label() {
+    return statusBarMessages.t(`item.${id}`);
+  },
+  get hint() {
+    return statusBarMessages.t(`item.${id}.hint`);
+  },
+  ...(desktopOnly ? { desktopOnly } : {}),
+});
+
+export const STATUS_BAR_ITEMS: StatusBarItemDef[] = [item('limits'), item('agents'), item('host', true), item('connection')];
 
 export interface StatusBarSettings {
   /** the whole bar is hidden */

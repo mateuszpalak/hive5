@@ -1,3 +1,4 @@
+import { libMessages } from './messages';
 import { apiErrorBodySchema, isApiErrorCode, type ApiErrorCode } from '@hive/contracts';
 
 /**
@@ -7,52 +8,58 @@ import { apiErrorBodySchema, isApiErrorCode, type ApiErrorCode } from '@hive/con
 export type ClientErrorCode = 'network' | 'blocked' | 'unknown' | 'contract_mismatch';
 export type ErrorCode = ApiErrorCode | ClientErrorCode;
 
-export const GENERIC_ERROR_MESSAGE = 'Coś poszło nie tak. Spróbuj ponownie.';
+/** generic fallback text (in the active language) */
+export function genericErrorMessage(): string {
+  return libMessages.t('error.generic');
+}
 
-export const CONTRACT_ERROR_MESSAGE = 'Serwer zwrócił nieoczekiwane dane — zaktualizuj serwer lub aplikację.';
+export function contractErrorMessage(): string {
+  return libMessages.t('error.contract');
+}
 
-/** Polish fallback text per code, used when the server sent no message of its own. */
+/** Fallback text per code (active language), used when the server sent no message of its own. */
 export function errorCodeMessage(code: ErrorCode): string {
+  const { t } = libMessages;
   switch (code) {
     case 'network':
-      return 'Brak połączenia z serwerem Hive5';
+      return t('error.network');
     case 'blocked':
-      return 'Serwer Hive5 zablokował to żądanie. Sprawdź, czy serwer jest zaktualizowany.';
+      return t('error.blocked');
     case 'contract_mismatch':
-      return CONTRACT_ERROR_MESSAGE;
+      return contractErrorMessage();
     case 'unknown':
     case 'internal':
-      return GENERIC_ERROR_MESSAGE;
+      return genericErrorMessage();
     case 'bad_request':
-      return 'Niepoprawne żądanie';
+      return t('error.badRequest');
     case 'validation_failed':
     case 'invalid_settings':
     case 'settings_invalid':
-      return 'Niepoprawne dane — popraw formularz i spróbuj ponownie.';
+      return t('error.validation');
     case 'unauthorized':
-      return 'Wymagane logowanie';
+      return t('error.unauthorized');
     case 'forbidden':
     case 'owner_command_denied':
     case 'agent_invocation_denied':
-      return 'Brak uprawnień do tej operacji';
+      return t('error.forbidden');
     case 'not_found':
-      return 'Nie znaleziono';
+      return t('error.notFound');
     case 'gone':
-      return 'To już nie jest dostępne';
+      return t('error.gone');
     case 'conflict':
     case 'canvas_conflict':
-      return 'Dane zmieniły się w międzyczasie. Odśwież i spróbuj ponownie.';
+      return t('error.conflict');
     case 'payload_too_large':
     case 'file_too_large':
     case 'canvas_too_large':
-      return 'Za duże dane do wysłania';
+      return t('error.tooLarge');
     case 'unsupported_media_type':
-      return 'Nieobsługiwany typ danych';
+      return t('error.unsupportedMedia');
     case 'range_not_satisfiable':
-      return 'Nieprawidłowy zakres pliku';
+      return t('error.range');
     case 'rate_limited':
     case 'too_many_uploads':
-      return 'Za dużo prób naraz — odczekaj chwilę i spróbuj ponownie.';
+      return t('error.rateLimited');
     case 'service_unavailable':
     case 'unavailable':
     case 'chat_unavailable':
@@ -60,64 +67,64 @@ export function errorCodeMessage(code: ErrorCode): string {
     case 'plugin_unavailable':
     case 'provider_unavailable':
     case 'limits_unavailable':
-      return 'Ta funkcja jest chwilowo niedostępna na serwerze';
+      return t('error.unavailable');
     case 'shutting_down':
-      return 'Serwer jest właśnie zamykany. Spróbuj ponownie za chwilę.';
+      return t('error.shuttingDown');
     case 'google_disabled':
-      return 'Logowanie Google nie jest skonfigurowane na tym serwerze';
+      return t('error.googleDisabled');
     case 'invalid_signature':
-      return 'Niepoprawny podpis webhooka';
+      return t('error.invalidSignature');
     case 'misconfigured':
-      return 'Integracja jest źle skonfigurowana';
+      return t('error.misconfigured');
     case 'feature_disabled':
     case 'disabled':
-      return 'Ta funkcja jest wyłączona w organizacji';
+      return t('error.featureDisabled');
     case 'dependency_missing':
-      return 'Brakuje wymaganej zależności';
+      return t('error.dependencyMissing');
     case 'dependency_conflict':
-      return 'Zależności się wykluczają';
+      return t('error.dependencyConflict');
     case 'provider_error':
     case 'provider_update_failed':
-      return 'Błąd providera AI';
+      return t('error.providerError');
     case 'provider_coming_soon':
-      return 'Ten provider będzie dostępny wkrótce';
+      return t('error.providerComingSoon');
     case 'provider_cli_missing':
-      return 'Brak CLI providera na serwerze';
+      return t('error.providerCliMissing');
     case 'provider_no_link':
     case 'provider_not_waiting':
     case 'provider_expired':
     case 'provider_no_login':
-      return 'Logowanie wygasło — zacznij od nowa.';
+      return t('error.providerExpired');
     case 'provider_start_failed':
-      return 'Nie udało się rozpocząć logowania';
+      return t('error.providerStartFailed');
     case 'provider_not_confirmed':
-      return 'Logowanie nie zostało jeszcze potwierdzone — dokończ je w przeglądarce.';
+      return t('error.providerNotConfirmed');
     case 'provider_failed':
-      return 'Logowanie nie powiodło się';
+      return t('error.providerFailed');
     case 'provider_bad_code':
-      return 'Niepoprawny kod logowania';
+      return t('error.providerBadCode');
     case 'provider_refused':
-      return 'Provider odrzucił logowanie';
+      return t('error.providerRefused');
     case 'provider_not_saved':
-      return 'Nie udało się zapisać logowania';
+      return t('error.providerNotSaved');
     case 'limit_exhausted':
-      return 'Limit konta AI jest wyczerpany';
+      return t('error.limitExhausted');
     case 'agent_disabled':
-      return 'Ten agent jest wyłączony';
+      return t('error.agentDisabled');
     case 'not_steerable':
-      return 'Tego przebiegu nie można teraz korygować';
+      return t('error.notSteerable');
     case 'not_paused':
-      return 'Ten przebieg nie jest wstrzymany';
+      return t('error.notPaused');
     case 'run_paused':
-      return 'Ten przebieg jest wstrzymany przy limicie';
+      return t('error.runPaused');
     case 'not_waiting':
-      return 'Ten przebieg nie czeka na urządzenie';
+      return t('error.notWaiting');
     case 'no_job':
-      return 'Brak danych zlecenia — przenieś przebieg na serwer';
+      return t('error.noJob');
     case 'plan_first_unsupported':
-      return 'Ten provider nie obsługuje trybu „Najpierw plan”';
+      return t('error.planFirstUnsupported');
     case 'plan_not_waiting':
-      return 'Ten plan nie czeka już na decyzję';
+      return t('error.planNotWaiting');
     default: {
       const exhaustive: never = code;
       return exhaustive;

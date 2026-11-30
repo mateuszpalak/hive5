@@ -20,6 +20,7 @@ import {
 } from './project-repos';
 import { useSession } from './session';
 import { useServerCapability } from '@/lib/server-contract';
+import { projectMessages } from './project.messages';
 
 type Editing = { mode: 'new' } | { mode: 'edit'; repo: ProjectRepo } | null;
 
@@ -30,6 +31,7 @@ type Editing = { mode: 'new' } | { mode: 'edit'; repo: ProjectRepo } | null;
  */
 export function ProjectReposSection({ project }: { project: Project }) {
   const { org } = useSession();
+  const { t } = projectMessages.useT();
   const qc = useQueryClient();
   const key = projectRepoKeys.project(org.id, project.id);
   const repos = useQuery({ queryKey: key, queryFn: () => api.get<ProjectReposResponse>(`/api/projects/${project.id}/repos`) });
@@ -47,18 +49,18 @@ export function ProjectReposSection({ project }: { project: Project }) {
     mutationFn: (repo: ProjectRepo) => api.patch<ProjectReposResponse>(`/api/projects/${project.id}/repos/${repo.id}`, { primary: true }),
     onSuccess: ({ repos: list }, repo) => {
       done(list);
-      toast.success(`Główne repozytorium: ${repo.name}`);
+      toast.success(t('repos.primarySet', { name: repo.name }));
     },
-    onError: (err) => toast.error('Nie udało się zmienić głównego repozytorium', { description: (err as Error).message }),
+    onError: (err) => toast.error(t('repos.primaryFailed'), { description: (err as Error).message }),
   });
   const remove = useMutation({
     mutationFn: (repo: ProjectRepo) => api.delete<ProjectReposResponse>(`/api/projects/${project.id}/repos/${repo.id}`),
     onSuccess: ({ repos: list }, repo) => {
       done(list);
       setRemoving(null);
-      toast.success(`Usunięto repozytorium ${repo.name}`);
+      toast.success(t('repos.removed', { name: repo.name }));
     },
-    onError: (err) => toast.error('Nie udało się usunąć repozytorium', { description: (err as Error).message }),
+    onError: (err) => toast.error(t('repos.removeFailed'), { description: (err as Error).message }),
   });
 
   const list = repos.data?.repos ?? [];
@@ -67,13 +69,13 @@ export function ProjectReposSection({ project }: { project: Project }) {
       <div className="flex items-start justify-between gap-3">
         <div>
           <p id={`repos-${project.id}`} className="text-sm font-medium">
-            Repozytoria
+            {t('repos.title')}
           </p>
-          <p className="text-xs text-muted">Gdzie pracują agenci. Projekt może mieć kilka repozytoriów; w głównym agenci tworzą worktree zadań.</p>
+          <p className="text-xs text-muted">{t('repos.intro')}</p>
         </div>
         {editing === null && (
           <Button size="sm" variant="outline" icon={<Plus className="size-4" />} onClick={() => setEditing({ mode: 'new' })}>
-            Dodaj
+            {t('repos.add')}
           </Button>
         )}
       </div>
@@ -81,9 +83,9 @@ export function ProjectReposSection({ project }: { project: Project }) {
       {repos.isLoading ? (
         <Spinner className="size-4" />
       ) : repos.isError ? (
-        <p className="text-sm text-danger">Nie udało się wczytać repozytoriów.</p>
+        <p className="text-sm text-danger">{t('repos.loadFailed')}</p>
       ) : list.length === 0 && editing === null ? (
-        <p className="text-sm text-muted">Brak repozytoriów. Agenci pracują wtedy w katalogu roboczym bez gita.</p>
+        <p className="text-sm text-muted">{t('repos.empty')}</p>
       ) : (
         <ul className="divide-y divide-border">
           {list.map((repo) =>
@@ -102,7 +104,7 @@ export function ProjectReposSection({ project }: { project: Project }) {
                     {repo.primary && (
                       <Badge tone="accent">
                         <Star className="size-3" aria-hidden />
-                        Główne
+                        {t('repos.primary')}
                       </Badge>
                     )}
                   </p>
@@ -112,13 +114,13 @@ export function ProjectReposSection({ project }: { project: Project }) {
                 <div className="flex w-full items-center justify-end gap-1 sm:w-auto">
                   {!repo.primary && (
                     <Button size="sm" variant="ghost" loading={makePrimary.isPending && makePrimary.variables?.id === repo.id} onClick={() => makePrimary.mutate(repo)}>
-                      Ustaw jako główne
+                      {t('repos.makePrimary')}
                     </Button>
                   )}
-                  <Button size="icon-sm" variant="ghost" aria-label={`Edytuj ${repo.name}`} onClick={() => setEditing({ mode: 'edit', repo })}>
+                  <Button size="icon-sm" variant="ghost" aria-label={t('repos.edit', { name: repo.name })} onClick={() => setEditing({ mode: 'edit', repo })}>
                     <Pencil className="size-4" />
                   </Button>
-                  <Button size="icon-sm" variant="ghost" aria-label={`Usuń ${repo.name}`} onClick={() => setRemoving(repo)}>
+                  <Button size="icon-sm" variant="ghost" aria-label={t('repos.remove', { name: repo.name })} onClick={() => setRemoving(repo)}>
                     <Trash2 className="size-4" />
                   </Button>
                 </div>
@@ -136,19 +138,16 @@ export function ProjectReposSection({ project }: { project: Project }) {
         onConfirm={() => removing && remove.mutate(removing)}
         loading={remove.isPending}
         danger
-        title={`Usunąć repozytorium „${removing?.name ?? ''}”?`}
-        description={
-          removing?.primary && list.length > 1
-            ? 'To główne repozytorium. Główne stanie się następne na liście. Pliki w repozytorium i na GitHubie zostają.'
-            : 'Repozytorium zniknie z projektu. Pliki w repozytorium i na GitHubie zostają.'
-        }
-        confirmLabel="Usuń"
+        title={t('repos.removeConfirm', { name: removing?.name ?? '' })}
+        description={removing?.primary && list.length > 1 ? t('repos.removePrimaryBody') : t('repos.removeBody')}
+        confirmLabel={t('repos.removeLabel')}
       />
     </section>
   );
 }
 
 function RepoForm({ project, repo, onDone, onCancel }: { project: Project; repo?: ProjectRepo; onDone: (repos: ProjectRepo[]) => void; onCancel: () => void }) {
+  const { t } = projectMessages.useT();
   const [draft, setDraft] = useState<RepoDraft>(() => (repo ? repoDraftOf(repo) : EMPTY_REPO_DRAFT));
   const [touched, setTouched] = useState(false);
   // PLQ-457: the Sentry project per repository needs a server that stores it
@@ -160,16 +159,16 @@ function RepoForm({ project, repo, onDone, onCancel }: { project: Project; repo?
     mutationFn: () =>
       repo ? api.patch<ProjectReposResponse>(`/api/projects/${project.id}/repos/${repo.id}`, patch) : api.post<ProjectReposResponse>(`/api/projects/${project.id}/repos`, createRepoBody(draft)),
     onSuccess: ({ repos }) => {
-      toast.success(repo ? 'Zapisano repozytorium' : 'Dodano repozytorium');
+      toast.success(repo ? t('repos.saved') : t('repos.added'));
       onDone(repos);
     },
-    onError: (err) => toast.error('Nie udało się zapisać repozytorium', { description: (err as Error).message }),
+    onError: (err) => toast.error(t('repos.saveFailed'), { description: (err as Error).message }),
   });
   const set = (k: keyof RepoDraft) => (e: { target: { value: string } }) => setDraft((d) => ({ ...d, [k]: e.target.value }));
   const show = (k: keyof RepoDraft) => (touched ? errors[k] : undefined);
   // a local server path is kept for repositories that already use one, never offered for new ones
   const kinds: ProjectRepoSourceKind[] = repo?.sourceKind === 'path' ? ['github', 'url', 'path'] : ['github', 'url'];
-  const sourceHelp = draft.sourceKind === 'github' ? 'owner/nazwa' : draft.sourceKind === 'url' ? 'https://…, git@… albo ssh://…' : 'Bezwzględna ścieżka do klonu na serwerze';
+  const sourceHelp = t(`repos.help.${draft.sourceKind}`);
 
   return (
     <form
@@ -181,7 +180,7 @@ function RepoForm({ project, repo, onDone, onCancel }: { project: Project; repo?
       }}
     >
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Źródło">
+        <Field label={t('repos.source')}>
           {(p) => (
             <Select {...p} value={draft.sourceKind} onChange={(e) => setDraft((d) => ({ ...d, sourceKind: e.target.value as ProjectRepoSourceKind }))}>
               {kinds.map((k) => (
@@ -192,7 +191,7 @@ function RepoForm({ project, repo, onDone, onCancel }: { project: Project; repo?
             </Select>
           )}
         </Field>
-        <Field label={draft.sourceKind === 'github' ? 'Repozytorium GitHub' : draft.sourceKind === 'url' ? 'Adres repozytorium' : 'Ścieżka'} help={sourceHelp} error={show('source')}>
+        <Field label={t(`repos.label.${draft.sourceKind}`)} help={sourceHelp} error={show('source')}>
           {(p) => (
             <Input
               {...p}
@@ -205,13 +204,13 @@ function RepoForm({ project, repo, onDone, onCancel }: { project: Project; repo?
             />
           )}
         </Field>
-        <Field label="Nazwa" error={show('name')}>
+        <Field label={t('name')} error={show('name')}>
           {(p) => <Input {...p} value={draft.name} onChange={set('name')} placeholder="payments" autoComplete="off" />}
         </Field>
-        <Field label="Identyfikator" help="Krótka nazwa w projekcie; puste = z nazwy" error={show('slug')}>
+        <Field label={t('repos.slug')} help={t('repos.slugHelp')} error={show('slug')}>
           {(p) => <Input {...p} value={draft.slug} onChange={set('slug')} placeholder="payments" autoComplete="off" className="font-mono text-sm" />}
         </Field>
-        <Field label="Rola">
+        <Field label={t('repos.role')}>
           {(p) => (
             <Select {...p} value={draft.role} onChange={(e) => setDraft((d) => ({ ...d, role: e.target.value as RepoDraft['role'] }))}>
               {PROJECT_REPO_ROLES.map((r) => (
@@ -222,29 +221,29 @@ function RepoForm({ project, repo, onDone, onCancel }: { project: Project; repo?
             </Select>
           )}
         </Field>
-        <Field label="Gałąź domyślna" help="Puste = gałąź domyślna repozytorium">
+        <Field label={t('repos.branch')} help={t('edit.defaultBranchHelp')}>
           {(p) => <Input {...p} value={draft.defaultBranch} onChange={set('defaultBranch')} placeholder="main" autoComplete="off" />}
         </Field>
         {draft.sourceKind !== 'github' && (
-          <Field label="Nazwa na GitHubie" help="owner/nazwa, dla webhooków i pull requestów (opcjonalnie)" error={show('githubRepo')}>
+          <Field label={t('repos.githubName')} help={t('repos.githubNameHelp')} error={show('githubRepo')}>
             {(p) => <Input {...p} value={draft.githubRepo} onChange={set('githubRepo')} placeholder="acme/payments" autoComplete="off" className="font-mono text-sm" />}
           </Field>
         )}
         {sentry && (
-          <Field label="Projekt Sentry" help="Slug projektu w Sentry; zgłoszenia z niego trafią do tego repozytorium (opcjonalnie)" error={show('sentryProject')}>
+          <Field label={t('repos.sentry')} help={t('repos.sentryHelp')} error={show('sentryProject')}>
             {(p) => <Input {...p} value={draft.sentryProject} onChange={set('sentryProject')} placeholder="payments-api" autoComplete="off" className="font-mono text-sm" />}
           </Field>
         )}
       </div>
-      <Field label="Za co odpowiada" help="Krótki opis, np. „płatności i rozliczenia”. Pomoże wybrać właściwe repozytorium.">
+      <Field label={t('repos.purpose')} help={t('repos.purposeHelp')}>
         {(p) => <Textarea {...p} value={draft.description} onChange={set('description')} rows={2} />}
       </Field>
       <div className="flex justify-end gap-2">
         <Button variant="ghost" onClick={onCancel}>
-          Anuluj
+          {t('cancel')}
         </Button>
         <Button type="submit" variant="primary" loading={save.isPending} disabled={(touched && !valid) || (patch !== null && Object.keys(patch).length === 0)}>
-          {repo ? 'Zapisz repozytorium' : 'Dodaj repozytorium'}
+          {repo ? t('repos.saveRepo') : t('repos.addRepo')}
         </Button>
       </div>
     </form>

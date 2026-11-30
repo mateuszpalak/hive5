@@ -18,6 +18,12 @@ import type { Id, OrgRole } from '@hive/contracts';
  * sidebar (PLQ-445): its sub-pages, views and categories live there, so every screen has the same
  * frame and content width. A module whose routes have no rail item of their own attaches them to a
  * section with `sectionRoutes`.
+ *
+ * PLQ-478: user-facing strings in these static definitions (nav labels, settings panel labels,
+ * palette commands, slot titles) must follow the app language. Read them from the module's catalog
+ * with a getter so they are translated when the shell renders them, never once at import:
+ *
+ *   navItems: [{ to: '/tasks', get label() { return tasksMessages.t('nav'); }, icon: KanbanSquare, order: 20 }],
  */
 export interface NavItem {
   /** path the item links to; also used for the active state (prefix match) */

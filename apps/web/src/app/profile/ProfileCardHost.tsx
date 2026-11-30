@@ -9,6 +9,7 @@ import { useAgentProfile, useOrgMembers } from './api';
 import { AgentActions, InfoRow, SlugBadges } from './parts';
 import { CardState, PersonProfileCard } from './PersonProfile';
 import { closeProfileCard, openProfileCard, useProfileCard } from './store';
+import { profileMessages } from './messages';
 
 const GAP = 8;
 const MARGIN = 12;
@@ -148,7 +149,7 @@ function ProfileCardPopover({ anchor, kind, id }: { anchor: HTMLElement; kind: '
 }
 
 function AgentStatusLine({ agent }: { agent: AgentDetails }) {
-  if (agent.disabledAt) return <Badge tone="danger">Wyłączony</Badge>;
+  if (agent.disabledAt) return <Badge tone="danger">{profileMessages.t('disabled')}</Badge>;
   return (
     <span className="inline-flex items-center gap-1.5 text-xs text-muted">
       <StatusDot status={agent.status} className="size-2" />
@@ -188,31 +189,31 @@ function AgentCard({ agentId, titleId, anchor }: { agentId: Id; titleId: string;
       )}
       {agent.description && <p className="mx-4 mb-3 line-clamp-3 text-sm text-muted">{agent.description}</p>}
       <dl className="space-y-2.5 border-t border-border px-4 py-3">
-        <InfoRow icon={<Sparkles />} label="Model">
+        <InfoRow icon={<Sparkles />} label={profileMessages.t('model')}>
           {agent.provider} · {agent.model}
         </InfoRow>
-        <InfoRow icon={<ShieldCheck />} label="Uprawnienia">
+        <InfoRow icon={<ShieldCheck />} label={profileMessages.t('permissions')}>
           <span title={permission.description}>{permission.label}</span>
         </InfoRow>
         {ownerId && (
-          <InfoRow icon={<UserCheck />} label="Właściciel">
+          <InfoRow icon={<UserCheck />} label={profileMessages.t('owner')}>
             {owner ? (
               <button
                 type="button"
                 className="inline-flex items-center gap-1.5 rounded-md text-left hover:underline"
                 onClick={() => openProfileCard({ kind: 'user', id: owner.userId }, anchor)}
-                aria-label={`Właściciel: ${owner.user.name} — pokaż profil`}
+                aria-label={profileMessages.t('ownerShow', { name: owner.user.name })}
               >
                 <Avatar name={owner.user.name} src={owner.user.avatarUrl} size="xs" />
                 {owner.user.name}
               </button>
             ) : (
-              <span className="text-muted">{members.isLoading ? '…' : 'Osoba spoza organizacji'}</span>
+              <span className="text-muted">{members.isLoading ? '…' : profileMessages.t('outsider')}</span>
             )}
           </InfoRow>
         )}
         {agent.skills.length > 0 && (
-          <InfoRow icon={<Wrench />} label="Umiejętności">
+          <InfoRow icon={<Wrench />} label={profileMessages.t('skills')}>
             <SlugBadges slugs={agent.skills} />
           </InfoRow>
         )}

@@ -6,6 +6,7 @@ import { previewSound, type SoundEvent } from '@/lib/sounds';
 import { platform } from '@/platform';
 import { Badge, Button, Card, CardHeader, cn, Switch, toast } from '@/ui';
 import { useSession } from './session';
+import { settingsMessages } from './settings.messages';
 
 type Permission = 'granted' | 'denied' | 'default' | 'unsupported' | 'native';
 
@@ -15,44 +16,36 @@ function browserPermission(): Permission {
   return Notification.permission;
 }
 
-const PERMISSION_BADGE: Record<Permission, { label: string; tone: 'success' | 'warning' | 'danger' | 'neutral' }> = {
-  granted: { label: 'Włączone', tone: 'success' },
-  default: { label: 'Nie zapytano', tone: 'warning' },
-  denied: { label: 'Zablokowane', tone: 'danger' },
-  unsupported: { label: 'Niedostępne', tone: 'neutral' },
-  native: { label: 'Aplikacja', tone: 'success' },
+const PERMISSION_TONE: Record<Permission, 'success' | 'warning' | 'danger' | 'neutral'> = {
+  granted: 'success',
+  default: 'warning',
+  denied: 'danger',
+  unsupported: 'neutral',
+  native: 'success',
 };
 
 type NotificationPrefs = NonNullable<UserSettings['notifications']>;
 
-const KINDS: { id: keyof NotificationPrefs; label: string; description: string }[] = [
-  { id: 'mentions', label: 'Wzmianki', description: 'Ktoś oznaczył Cię w kanale lub wątku (@Ty).' },
-  { id: 'dms', label: 'Wiadomości prywatne', description: 'Nowe wiadomości w rozmowach z osobami i agentami.' },
-  { id: 'approvals', label: 'Akceptacje', description: 'Bramki workflow i prośby agentów, które czekają na Twoją decyzję.' },
-];
+const KINDS: (keyof NotificationPrefs)[] = ['mentions', 'dms', 'approvals'];
 
 /** Settings → Notifications: what notifies me (server-side) and native notifications on this device. */
 export function NotificationKindsCard() {
   const { settings, updateSettings } = useSession();
+  const { t } = settingsMessages.useT();
   const prefs = settings.notifications ?? {};
   const set = (id: keyof NotificationPrefs, on: boolean) =>
-    void updateSettings({ notifications: { ...prefs, [id]: on } }).catch((err: unknown) =>
-      toast.error('Nie udało się zapisać ustawienia', { description: err instanceof Error ? err.message : String(err) }),
-    );
+    void updateSettings({ notifications: { ...prefs, [id]: on } }).catch((err: unknown) => toast.error(t('saveFailed'), { description: err instanceof Error ? err.message : String(err) }));
   return (
     <Card>
-      <CardHeader
-        title="Co ma mnie powiadamiać"
-        description="Hive5 domyślnie jest cichy: powiadamia o wzmiankach, wiadomościach prywatnych, odpowiedziach w obserwowanych wątkach i kanałach ustawionych na „Wszystkie wiadomości”."
-      />
+      <CardHeader title={t('notif.kinds.title')} description={t('notif.kinds.description')} />
       <ul className="divide-y divide-border">
         {KINDS.map((k) => (
-          <li key={k.id} className="flex items-start gap-3 px-4 py-3">
+          <li key={k} className="flex items-start gap-3 px-4 py-3">
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium">{k.label}</p>
-              <p className="text-sm text-muted">{k.description}</p>
+              <p className="text-sm font-medium">{t(`notif.kind.${k}`)}</p>
+              <p className="text-sm text-muted">{t(`notif.kind.${k}.description`)}</p>
             </div>
-            <Switch checked={prefs[k.id] !== false} label={`${k.label}: ${prefs[k.id] !== false ? 'wyłącz' : 'włącz'}`} onChange={(on) => set(k.id, on)} />
+            <Switch checked={prefs[k] !== false} label={t('notif.toggle', { label: t(`notif.kind.${k}`), action: prefs[k] !== false ? t('turnOff') : t('turnOn') })} onChange={(on) => set(k, on)} />
           </li>
         ))}
       </ul>
@@ -61,22 +54,14 @@ export function NotificationKindsCard() {
 }
 
 /** W6: one row per event sound, in the order they matter (what waits for me first, my own tick last) */
-const SOUND_ROWS: { event: SoundEvent; label: string; sound: string; description: string }[] = [
-  { event: 'mention', label: 'Wzmianki', sound: 'bzz z dzwoneczkiem', description: 'Ktoś oznaczył Cię (@Ty) w kanale lub wątku.' },
-  { event: 'dm', label: 'Wiadomości prywatne', sound: 'miękkie bzz', description: 'Ktoś pisze do Ciebie albo agent odpowiada w Twojej rozmowie.' },
-  { event: 'decision', label: 'Decyzje', sound: 'podwójne bzz', description: 'Bramka workflow, zgoda na narzędzie agenta, prośba o przejęcie pracy.' },
-  { event: 'approved', label: 'Zgoda udzielona', sound: 'jasny dzwonek', description: 'Prośba Twojego agenta została zatwierdzona.' },
-  { event: 'runDone', label: 'Agent skończył', sound: 'kropla miodu', description: 'Przebieg, który uruchomiłeś, zakończył się powodzeniem.' },
-  { event: 'error', label: 'Błąd agenta', sound: 'niskie bzz', description: 'Przebieg, który uruchomiłeś, się nie udał.' },
-  { event: 'handoff', label: 'Przejęcie pracy', sound: 'dwa tony', description: 'Ktoś przyjął pracę, którą mu zleciłeś.' },
-  { event: 'sent', label: 'Wysłana wiadomość', sound: 'tyk', description: 'Ciche tyknięcie po wysłaniu wiadomości, tylko w tym oknie.' },
-];
+const SOUND_ROWS = ['mention', 'dm', 'decision', 'approved', 'runDone', 'error', 'handoff', 'sent'] as const satisfies readonly SoundEvent[];
 
 const VOLUME_SAVE_DELAY_MS = 400;
 
 /** Settings → Notifications → Sounds (PLQ-411, W6): eight synthesized event sounds, per user (server settings). */
 export function NotificationSoundCard() {
   const { settings, updateSettings } = useSession();
+  const { t } = settingsMessages.useT();
   const prefs = soundPrefs(settings);
   const [volume, setVolume] = useState(prefs.volume);
   const [playing, setPlaying] = useState<SoundEvent | null>(null);
@@ -90,7 +75,7 @@ export function NotificationSoundCard() {
 
   const save = (patch: NotificationSoundSettings) =>
     void updateSettings({ notificationSound: { ...latest.current, ...patch } }).catch((err: unknown) =>
-      toast.error('Nie udało się zapisać ustawienia', { description: err instanceof Error ? err.message : String(err) }),
+      toast.error(t('saveFailed'), { description: err instanceof Error ? err.message : String(err) }),
     );
   const changeVolume = (v: number) => {
     setVolume(v);
@@ -112,13 +97,13 @@ export function NotificationSoundCard() {
   return (
     <Card>
       <CardHeader
-        title="Dźwięki"
-        description={`Krótkie, ciche dźwięki ula przy ważnych sprawach. Milczą, gdy masz daną rzecz przed oczami, i grają najwyżej raz na ${MIN_GAP_MS / 1000} sekundy.`}
-        actions={<Switch checked={prefs.enabled} label={prefs.enabled ? 'Wyłącz dźwięki' : 'Włącz dźwięki'} onChange={(on) => save({ enabled: on })} />}
+        title={t('sound.title')}
+        description={t('sound.description', { seconds: MIN_GAP_MS / 1000 })}
+        actions={<Switch checked={prefs.enabled} label={prefs.enabled ? t('sound.disable') : t('sound.enable')} onChange={(on) => save({ enabled: on })} />}
       />
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3 border-b border-border px-4 py-3">
         <label htmlFor="notification-volume" className="text-sm font-medium">
-          Głośność
+          {t('sound.volume')}
         </label>
         <div className="flex min-w-[12rem] flex-1 items-center gap-3">
           <VolumeIcon aria-hidden className="size-4 shrink-0 text-muted" />
@@ -137,21 +122,22 @@ export function NotificationSoundCard() {
           />
           <span className="w-10 text-right text-sm tabular-nums text-muted">{percent}%</span>
         </div>
-        {blocked && <p className="basis-full text-sm text-muted">Ta przeglądarka nie odtwarza dźwięku — sprawdź, czy karta Hive5 nie jest wyciszona.</p>}
+        {blocked && <p className="basis-full text-sm text-muted">{t('sound.blocked')}</p>}
       </div>
-      <ul className="divide-y divide-border" aria-label="Kiedy gra dźwięk">
-        {SOUND_ROWS.map((row) => {
-          const key = SOUND_TOGGLE[row.event];
+      <ul className="divide-y divide-border" aria-label={t('sound.when')}>
+        {SOUND_ROWS.map((event) => {
+          const key = SOUND_TOGGLE[event];
+          const row = { label: t(`sound.${event}.label`), sound: t(`sound.${event}.sound`), description: t(`sound.${event}.description`) };
           return (
-            <li key={row.event} className={cn('flex items-center gap-3 px-4 py-3', off && 'opacity-60')}>
+            <li key={event} className={cn('flex items-center gap-3 px-4 py-3', off && 'opacity-60')}>
               <Button
                 variant="ghost"
                 size="icon-sm"
-                aria-label={`Odsłuchaj: ${row.label} (${row.sound})`}
-                title={`Odsłuchaj: ${row.sound}`}
+                aria-label={t('sound.previewLabel', { label: row.label, sound: row.sound })}
+                title={t('sound.previewTitle', { sound: row.sound })}
                 disabled={volume === 0}
-                loading={playing === row.event}
-                onClick={() => void preview(row.event)}
+                loading={playing === event}
+                onClick={() => void preview(event)}
               >
                 <Play className="size-3.5" />
               </Button>
@@ -161,7 +147,7 @@ export function NotificationSoundCard() {
                 </p>
                 <p className="text-sm text-muted">{row.description}</p>
               </div>
-              <Switch checked={prefs[key]} disabled={off} label={`Dźwięk — ${row.label}: ${prefs[key] ? 'wyłącz' : 'włącz'}`} onChange={(on) => save({ [key]: on })} />
+              <Switch checked={prefs[key]} disabled={off} label={t('sound.toggle', { label: row.label, action: prefs[key] ? t('turnOff') : t('turnOn') })} onChange={(on) => save({ [key]: on })} />
             </li>
           );
         })}
@@ -173,12 +159,12 @@ export function NotificationSoundCard() {
 export function DeviceNotificationsCard() {
   const [permission, setPermission] = useState<Permission>(browserPermission);
   const [testing, setTesting] = useState(false);
+  const { t } = settingsMessages.useT();
   useEffect(() => {
     const refresh = () => setPermission(browserPermission());
     window.addEventListener('focus', refresh);
     return () => window.removeEventListener('focus', refresh);
   }, []);
-  const badge = PERMISSION_BADGE[permission];
 
   const request = async () => {
     if (typeof Notification === 'undefined') return;
@@ -187,7 +173,7 @@ export function DeviceNotificationsCard() {
   const test = async () => {
     setTesting(true);
     try {
-      await platform.notify({ title: 'Hive5', body: 'Tak będą wyglądać powiadomienia na tym urządzeniu.' });
+      await platform.notify({ title: 'Hive5', body: t('device.testBody') });
       setPermission(browserPermission());
     } finally {
       setTesting(false);
@@ -196,31 +182,25 @@ export function DeviceNotificationsCard() {
 
   return (
     <Card>
-      <CardHeader title="Na tym urządzeniu" description="Powiadomienia systemowe pojawiają się, gdy okno Hive5 nie jest aktywne." actions={<Badge tone={badge.tone}>{badge.label}</Badge>} />
+      <CardHeader title={t('device.title')} description={t('device.description')} actions={<Badge tone={PERMISSION_TONE[permission]}>{t(`notif.perm.${permission}`)}</Badge>} />
       <div className="space-y-4 p-4">
-        {permission === 'denied' && (
-          <p className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
-            Przeglądarka blokuje powiadomienia dla Hive5. Zmień to w ustawieniach witryny (ikona kłódki obok adresu), a potem wróć tutaj.
-          </p>
-        )}
-        {permission === 'unsupported' && <p className="text-sm text-muted">Ta przeglądarka nie obsługuje powiadomień systemowych.</p>}
+        {permission === 'denied' && <p className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">{t('device.denied')}</p>}
+        {permission === 'unsupported' && <p className="text-sm text-muted">{t('device.unsupported')}</p>}
         <div className="flex flex-wrap gap-2">
           {permission === 'default' && (
             <Button variant="primary" icon={<BellRing className="size-4" />} onClick={() => void request()}>
-              Zezwól na powiadomienia
+              {t('device.allow')}
             </Button>
           )}
           {(permission === 'granted' || permission === 'native') && (
             <Button variant="outline" icon={<BellRing className="size-4" />} loading={testing} onClick={() => void test()}>
-              Wyślij powiadomienie testowe
+              {t('device.test')}
             </Button>
           )}
         </div>
         <div className="flex items-start gap-3 rounded-lg bg-surface-2 px-3 py-2.5">
           <MonitorSmartphone className="mt-0.5 size-4 shrink-0 text-muted" />
-          <p className="text-sm text-muted">
-            Gdy korzystasz z Hive5 na innym urządzeniu, powiadomienia systemowe na pozostałych są wstrzymane, żeby nie dzwoniło wszystko naraz. Dymki w aplikacji nadal się pojawiają.
-          </p>
+          <p className="text-sm text-muted">{t('device.otherDevice')}</p>
         </div>
       </div>
     </Card>

@@ -12,6 +12,7 @@ import { ws } from '@/lib/ws';
 import { Avatar, cn, Menu } from '@/ui';
 import { useSession } from './session';
 import { railFooterNavItems, railNavItems } from './TopNav';
+import { shellMessages } from './messages';
 
 // ---- tooltip ---------------------------------------------------------------------------------------
 
@@ -91,6 +92,7 @@ function UserMenu() {
   const [theme, setTheme] = useTheme();
   const qc = useQueryClient();
   const navigate = useNavigate();
+  const { t } = shellMessages;
   // the Claude limits live in the status bar only (no limit rings in the rail, no user menu item)
   return (
     <Menu
@@ -104,13 +106,13 @@ function UserMenu() {
             </span>
           ),
           icon: <Avatar name={user.name} src={user.avatarUrl} size="sm" />,
-          hint: 'Mój profil',
+          hint: t('nav.myProfile'),
           onSelect: () => void navigate({ to: '/people/$userId', params: { userId: user.id } } as never),
         },
         { type: 'separator' },
         {
           // U7: brings back the onboarding bar on the Dashboard (hidden, finished or for an older account)
-          label: 'Pierwsze kroki',
+          label: t('rail.firstSteps'),
           icon: <ListChecks />,
           onSelect: () => {
             void updateSettings({ onboarding: { ...(settings.onboarding ?? {}), [org.id]: { resumed: true } } });
@@ -118,12 +120,12 @@ function UserMenu() {
           },
         },
         { type: 'separator' },
-        { label: 'Jasny motyw', icon: theme === 'light' ? <Check /> : <Sun />, onSelect: () => setTheme('light') },
-        { label: 'Ciemny motyw', icon: theme === 'dark' ? <Check /> : <Moon />, onSelect: () => setTheme('dark') },
-        { label: 'Systemowy', icon: theme === 'system' ? <Check /> : <Monitor />, onSelect: () => setTheme('system') },
+        { label: t('rail.themeLight'), icon: theme === 'light' ? <Check /> : <Sun />, onSelect: () => setTheme('light') },
+        { label: t('rail.themeDark'), icon: theme === 'dark' ? <Check /> : <Moon />, onSelect: () => setTheme('dark') },
+        { label: t('rail.themeSystem'), icon: theme === 'system' ? <Check /> : <Monitor />, onSelect: () => setTheme('system') },
         { type: 'separator' },
         {
-          label: 'Wyloguj',
+          label: t('rail.logout'),
           icon: <LogOut />,
           danger: true,
           onSelect: () =>
@@ -136,7 +138,7 @@ function UserMenu() {
       ]}
       trigger={(p) => (
         <RailTip tip={user.name}>
-          <button {...p} type="button" aria-label={`Konto: ${user.name}`} className={cn(TILE, TILE_IDLE)}>
+          <button {...p} type="button" aria-label={t('rail.account', { name: user.name })} className={cn(TILE, TILE_IDLE)}>
             <Avatar name={user.name} src={user.avatarUrl} size="sm" status={presence === 'offline' ? 'online' : presence} />
           </button>
         </RailTip>
@@ -149,8 +151,8 @@ function ConnectionWarning() {
   const status = useWsStatus();
   if (status === 'open') return null;
   return (
-    <RailTip tip="Brak połączenia — ponawiam…">
-      <span role="status" aria-label="Brak połączenia — ponawiam…" className="grid size-10 place-items-center text-warning">
+    <RailTip tip={shellMessages.t('rail.reconnecting')}>
+      <span role="status" aria-label={shellMessages.t('rail.reconnecting')} className="grid size-10 place-items-center text-warning">
         <WifiOff className="size-4 animate-pulse motion-reduce:animate-none" aria-hidden />
       </span>
     </RailTip>
@@ -187,7 +189,7 @@ export function Rail({ active }: { active: NavItem | null }) {
   }, [active?.to]);
   return (
     <div className="flex w-14 shrink-0 flex-col items-center" onKeyDown={onRailKeyDown}>
-      <nav ref={stack} aria-label="Sekcje" className="flex min-h-0 w-full flex-1 flex-col items-center gap-1 overflow-y-auto py-2 [scrollbar-width:none]">
+      <nav ref={stack} aria-label={shellMessages.t('rail.sections')} className="flex min-h-0 w-full flex-1 flex-col items-center gap-1 overflow-y-auto py-2 [scrollbar-width:none]">
         {RAIL_ITEMS.map((item) => (
           <RailLink key={item.to} item={item} active={active?.to === item.to} />
         ))}

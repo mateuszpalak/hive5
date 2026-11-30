@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { Button, type ButtonSize, type ButtonVariant } from './Button';
 import { cn } from './cn';
+import { uiMessages } from './messages';
 
 /** ms to hold before a high-risk action fires */
 export const HOLD_MS = 1200;
@@ -33,8 +34,8 @@ export interface HoldButtonProps {
 export function HoldButton({
   onConfirm,
   children,
-  hint = 'Przytrzymaj, aby potwierdzić',
-  confirmLabel = 'Potwierdź',
+  hint: hintProp,
+  confirmLabel: confirmLabelProp,
   durationMs = HOLD_MS,
   variant = 'primary',
   size = 'sm',
@@ -42,6 +43,8 @@ export function HoldButton({
   disabled,
   className,
 }: HoldButtonProps) {
+  const hint = hintProp ?? uiMessages.t('hold.hint');
+  const confirmLabel = confirmLabelProp ?? uiMessages.t('confirm');
   const [progress, setProgress] = useState(0);
   const [holding, setHolding] = useState(false);
   const [armed, setArmed] = useState(false);
@@ -125,7 +128,7 @@ export function HoldButton({
         loading={loading}
         disabled={disabled}
         className={className}
-        aria-description={armed ? undefined : 'Wymaga potwierdzenia drugim kliknięciem'}
+        aria-description={armed ? undefined : uiMessages.t('hold.secondClick')}
         onClick={() => {
           if (!armed) return setArmed(true);
           setArmed(false);

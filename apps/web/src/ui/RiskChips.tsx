@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
 import { CircleSlash, Coins, Globe, IdCard, Rocket } from 'lucide-react';
-import { APPROVAL_RISK_HINT, APPROVAL_RISK_LABEL, type ApprovalRisk, type ApprovalRiskTrait } from '@hive/contracts';
+import type { ApprovalRisk, ApprovalRiskTrait } from '@hive/contracts';
 import { Badge } from './Badge';
 import { cn } from './cn';
+import { uiMessages } from './messages';
 
 const ICON: Record<ApprovalRiskTrait, ReactNode> = {
   production: <Rocket />,
@@ -20,16 +21,17 @@ const SEVERE: ApprovalRiskTrait[] = ['production', 'irreversible'];
  * nothing for a low-risk call. Shared by the chat card, the run / agent pages, the Dashboard and the Inbox.
  */
 export function RiskChips({ risk, className }: { risk: ApprovalRisk | null | undefined; className?: string }) {
+  const { t } = uiMessages.useT();
   if (!risk || risk.traits.length === 0) return null;
   return (
-    <ul className={cn('flex flex-wrap gap-1', className)} aria-label={risk.level === 'high' ? 'Wysokie ryzyko' : 'Cechy ryzyka'}>
-      {risk.traits.map((t) => (
-        <li key={t} title={APPROVAL_RISK_HINT[t]}>
+    <ul className={cn('flex flex-wrap gap-1', className)} aria-label={risk.level === 'high' ? t('risk.high') : t('risk.traits')}>
+      {risk.traits.map((tr) => (
+        <li key={tr} title={t(`risk.hint.${tr}`)}>
           {/* docs/DESIGN.md: neutral chips, red only for the severe traits; amber is reserved for "waiting" */}
-          <Badge tone={SEVERE.includes(t) ? 'danger' : 'neutral'} className={SEVERE.includes(t) ? undefined : 'text-fg/85 [&>svg]:text-muted'}>
-            {ICON[t]}
-            {APPROVAL_RISK_LABEL[t]}
-            <span className="sr-only">: {APPROVAL_RISK_HINT[t]}</span>
+          <Badge tone={SEVERE.includes(tr) ? 'danger' : 'neutral'} className={SEVERE.includes(tr) ? undefined : 'text-fg/85 [&>svg]:text-muted'}>
+            {ICON[tr]}
+            {t(`risk.label.${tr}`)}
+            <span className="sr-only">: {t(`risk.hint.${tr}`)}</span>
           </Badge>
         </li>
       ))}

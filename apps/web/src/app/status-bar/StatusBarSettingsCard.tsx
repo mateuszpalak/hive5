@@ -2,29 +2,27 @@ import { platform } from '@/platform';
 import { Card, CardHeader, cn, Switch, toast } from '@/ui';
 import { useSession } from '../session';
 import { availableItems, readStatusBar, resolveStatusBar, withItem, withVisible, type StatusBarSettings } from './settings';
+import { statusBarMessages } from './messages';
 
 /** Settings → App → "Status bar": the bar itself and each of its items. */
 export function StatusBarSettingsCard() {
   const { settings, updateSettings } = useSession();
+  const { t } = statusBarMessages.useT();
   const prefs = readStatusBar(settings);
   const { visible, items } = resolveStatusBar(prefs);
-  const save = (next: StatusBarSettings) =>
-    void updateSettings({ statusBar: next }).catch((err: unknown) => toast.error('Nie udało się zapisać ustawień paska stanu', { description: (err as Error).message }));
+  const save = (next: StatusBarSettings) => void updateSettings({ statusBar: next }).catch((err: unknown) => toast.error(t('card.saveFailed'), { description: (err as Error).message }));
   const list = availableItems(platform.hostMetricsAvailable);
   return (
     <Card>
-      <CardHeader
-        title="Pasek stanu"
-        description="Wąski pasek na dole okna: limity, agenci, obciążenie komputera i połączenie. Na telefonie jest ukryty. Kliknij go prawym przyciskiem, aby szybko coś wyłączyć."
-      />
+      <CardHeader title={t('card.title')} description={t('card.description')} />
       <ul className="divide-y divide-border">
         <li className="flex items-center gap-3 px-4 py-3">
           <span className="min-w-0 flex-1">
             <span id="status-bar-visible" className="block text-sm font-medium">
-              Pokazuj pasek stanu
+              {t('card.show')}
             </span>
           </span>
-          <Switch checked={visible} onChange={(v) => save(withVisible(prefs, v))} label="Pokazuj pasek stanu" />
+          <Switch checked={visible} onChange={(v) => save(withVisible(prefs, v))} label={t('card.show')} />
         </li>
         {list.map((it) => (
           <li key={it.id} className={cn('flex items-center gap-3 py-2.5 pr-4 pl-8', !visible && 'opacity-60')}>
@@ -36,9 +34,7 @@ export function StatusBarSettingsCard() {
           </li>
         ))}
       </ul>
-      {!platform.hostMetricsAvailable && (
-        <p className="border-t border-border px-4 py-3 text-xs text-muted">Obciążenie komputera (procesor, pamięć, bateria) pokazuje tylko aplikacja desktop Hive5.</p>
-      )}
+      {!platform.hostMetricsAvailable && <p className="border-t border-border px-4 py-3 text-xs text-muted">{t('card.hostOnlyDesktop')}</p>}
     </Card>
   );
 }

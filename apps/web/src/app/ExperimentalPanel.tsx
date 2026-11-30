@@ -5,11 +5,11 @@ import { api } from '@/lib/api';
 import { currentFeaturePlatform, featureKeys, useFeatures } from '@/lib/features';
 import { Badge, Card, CardHeader, EmptyState, Spinner, Switch, toast } from '@/ui';
 import { useSession } from './session';
-
-const PLATFORM_LABEL: Record<FeaturePlatform, string> = { web: 'przeglądarka', desktop: 'desktop', mobile: 'telefon' };
+import { settingsMessages } from './settings.messages';
 
 /** Settings → Experimental (PLAN §15.1 p.7): own toggles + org switch for admins. */
 export function ExperimentalPanel() {
+  const { t } = settingsMessages.useT();
   const { org, hasRole } = useSession();
   const qc = useQueryClient();
   const { features, isLoading } = useFeatures();
@@ -31,7 +31,7 @@ export function ExperimentalPanel() {
     },
     onError: (err: unknown, _vars: unknown, ctx: { prev: FeaturesResponse | undefined } | undefined) => {
       if (ctx?.prev) qc.setQueryData(key, ctx.prev);
-      toast.error('Nie udało się zapisać ustawienia', { description: err instanceof Error ? err.message : String(err) });
+      toast.error(settingsMessages.t('saveFailed'), { description: err instanceof Error ? err.message : String(err) });
     },
     onSettled: () => void qc.invalidateQueries({ queryKey: key }),
   });
@@ -46,20 +46,13 @@ export function ExperimentalPanel() {
 
   return (
     <Card>
-      <CardHeader
-        title="Funkcje eksperymentalne"
-        description={
-          isAdmin
-            ? 'Nowości w fazie podglądu. Mogą się zmieniać lub działać niestabilnie. Twoje przełączniki nie wpływają na innych, a jako administrator możesz też wyłączyć funkcję dla całej organizacji.'
-            : 'Nowości w fazie podglądu. Mogą się zmieniać lub działać niestabilnie. Twoje ustawienia nie wpływają na innych.'
-        }
-      />
+      <CardHeader title={t('exp.title')} description={isAdmin ? t('exp.descriptionAdmin') : t('exp.description')} />
       {isLoading ? (
         <div className="flex justify-center p-6">
           <Spinner />
         </div>
       ) : features.length === 0 ? (
-        <EmptyState icon={<FlaskConical />} title="Brak funkcji w podglądzie" description="Na razie wszystkie funkcje są dostępne dla wszystkich." />
+        <EmptyState icon={<FlaskConical />} title={t('exp.empty')} description={t('exp.emptyBody')} />
       ) : (
         <ul className="divide-y divide-border">
           {features.map((f) => (
@@ -94,6 +87,7 @@ function FeatureRow({
   onToggle(enabled: boolean): void;
   onToggleOrg(enabled: boolean): void;
 }) {
+  const { t } = settingsMessages;
   const supported = f.platforms.includes(here);
   const mineOn = f.userEnabled ?? f.default;
   return (
@@ -102,26 +96,20 @@ function FeatureRow({
         <div className="min-w-0 flex-1">
           <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
             {f.name}
-            <Badge>Podgląd</Badge>
-            {!f.orgEnabled && <Badge tone="warning">Wyłączone w organizacji</Badge>}
-            {!supported && <Badge>Niedostępne na tym urządzeniu</Badge>}
+            <Badge>{t('exp.preview')}</Badge>
+            {!f.orgEnabled && <Badge tone="warning">{t('exp.orgOff')}</Badge>}
+            {!supported && <Badge>{t('exp.unsupported')}</Badge>}
           </p>
           <p className="mt-0.5 text-sm text-muted">{f.description}</p>
-          <p className="mt-1 text-xs text-subtle">Platformy: {f.platforms.map((p) => PLATFORM_LABEL[p]).join(', ')}</p>
-          {!f.orgEnabled && (
-            <p className="mt-1 text-xs text-muted">
-              {isAdmin
-                ? 'Funkcja jest wyłączona dla całej organizacji. Udostępnisz ją przełącznikiem poniżej.'
-                : 'Administrator wyłączył tę funkcję dla całej organizacji. Włączyć ją z powrotem może tylko administrator.'}
-            </p>
-          )}
+          <p className="mt-1 text-xs text-subtle">{t('exp.platforms', { list: f.platforms.map((p: FeaturePlatform) => t(`exp.platform.${p}`)).join(', ') })}</p>
+          {!f.orgEnabled && <p className="mt-1 text-xs text-muted">{isAdmin ? t('exp.orgOffAdmin') : t('exp.orgOffMember')}</p>}
         </div>
-        <Switch checked={mineOn && f.orgEnabled} disabled={busy || !f.orgEnabled} label={`${f.name}: ${mineOn ? 'wyłącz' : 'włącz'} dla siebie`} onChange={onToggle} />
+        <Switch checked={mineOn && f.orgEnabled} disabled={busy || !f.orgEnabled} label={t('exp.toggleMine', { name: f.name, action: mineOn ? t('turnOff') : t('turnOn') })} onChange={onToggle} />
       </div>
       {isAdmin && (
         <div className="flex items-center gap-3 rounded-md bg-surface-2 px-3 py-2">
-          <p className="min-w-0 flex-1 text-xs text-muted">Dostępna dla członków organizacji</p>
-          <Switch checked={f.orgEnabled} disabled={busy} label={`${f.name}: ${f.orgEnabled ? 'wyłącz' : 'włącz'} w organizacji`} onChange={onToggleOrg} />
+          <p className="min-w-0 flex-1 text-xs text-muted">{t('exp.orgAvailable')}</p>
+          <Switch checked={f.orgEnabled} disabled={busy} label={t('exp.toggleOrg', { name: f.name, action: f.orgEnabled ? t('turnOff') : t('turnOn') })} onChange={onToggleOrg} />
         </div>
       )}
     </li>

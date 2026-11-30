@@ -14,6 +14,7 @@ import { HAS_ICON, IS_ICON, SearchChipPill, useSearchChips } from '@/lib/search-
 import { Avatar, CountBadge, Spinner, cn, toast } from '@/ui';
 import { useChatChannels, useChatDirectory, useMarkChannelRead, useNewMessageItems, usePaletteItems } from './palette-data';
 import { useSession } from './session';
+import { shellMessages } from './messages';
 
 const IS_MAC = detectMac();
 
@@ -96,8 +97,8 @@ export function CommandPalette({ mode, onModeChange, onClose }: { mode: PaletteM
       {
         key: 'cmd:core.new-message',
         kind: 'command',
-        label: 'Nowa wiadomość',
-        keywords: ['napisz', 'dm', 'rozmowa', 'new message'],
+        label: shellMessages.t('palette.newMessage'),
+        keywords: ['napisz', 'dm', 'rozmowa', 'new message', 'write'],
         group: GROUP.commands,
         icon: MessageSquarePlus,
         shortcut: 'mod+shift+k',
@@ -110,7 +111,7 @@ export function CommandPalette({ mode, onModeChange, onClose }: { mode: PaletteM
       out.push({
         key: 'cmd:core.mark-read',
         kind: 'command',
-        label: 'Oznacz kanał jako przeczytany',
+        label: shellMessages.t('palette.markRead'),
         keywords: ['przeczytane', 'mark read'],
         group: GROUP.commands,
         icon: CheckCheck,
@@ -123,7 +124,7 @@ export function CommandPalette({ mode, onModeChange, onClose }: { mode: PaletteM
       out.push({
         key: 'cmd:core.next-unread',
         kind: 'command',
-        label: 'Następny nieprzeczytany kanał',
+        label: shellMessages.t('palette.nextUnread'),
         keywords: ['nieprzeczytane', 'unread'],
         group: GROUP.commands,
         icon: ArrowDown,
@@ -147,7 +148,7 @@ export function CommandPalette({ mode, onModeChange, onClose }: { mode: PaletteM
         onClose();
         navigateTo(`/chat/${channel.id}`);
       } catch (err) {
-        toast.error('Nie udało się otworzyć rozmowy', { description: err instanceof Error ? err.message : String(err) });
+        toast.error(shellMessages.t('palette.openFailed'), { description: err instanceof Error ? err.message : String(err) });
       } finally {
         setBusy(false);
       }
@@ -158,7 +159,7 @@ export function CommandPalette({ mode, onModeChange, onClose }: { mode: PaletteM
 
   const groups = useMemo(() => {
     if (mode === 'search') {
-      const filters = filterItems.length ? [{ heading: FILTER_GROUP, items: filterItems }] : [];
+      const filters = filterItems.length ? [{ heading: shellMessages.t('palette.filters'), items: filterItems }] : [];
       // typing an operator value (from:@al): its suggestions first; a bare word that could start one: last
       const filtersFirst = chips.suggestions[0]?.type === 'chip';
       const ranked = filtered
@@ -183,7 +184,7 @@ export function CommandPalette({ mode, onModeChange, onClose }: { mode: PaletteM
         const result = await item.run(ctx);
         if (result !== 'keep-open' && item.kind === 'command') onClose();
       } catch (err) {
-        toast.error('Nie udało się wykonać polecenia', { description: err instanceof Error ? err.message : String(err) });
+        toast.error(shellMessages.t('palette.runFailed'), { description: err instanceof Error ? err.message : String(err) });
       }
       return;
     }
@@ -194,7 +195,8 @@ export function CommandPalette({ mode, onModeChange, onClose }: { mode: PaletteM
   };
 
   const searching = mode === 'search' && search.searching;
-  const placeholder = mode === 'search' ? (filtered ? 'Szukaj w wiadomościach…' : 'Szukaj kanałów, osób, zadań, dokumentów…') : 'Do kogo chcesz napisać?';
+  const { t } = shellMessages;
+  const placeholder = mode === 'search' ? (filtered ? t('palette.searchMessages') : t('palette.searchAll')) : t('palette.whoTo');
 
   return createPortal(
     <div className="fixed inset-0 z-[60] flex items-start justify-center p-0 sm:px-4 sm:pt-[12vh]">
@@ -202,11 +204,11 @@ export function CommandPalette({ mode, onModeChange, onClose }: { mode: PaletteM
       <div
         role="dialog"
         aria-modal="true"
-        aria-label={mode === 'search' ? 'Szybki przełącznik' : 'Nowa wiadomość'}
+        aria-label={mode === 'search' ? t('palette.quickSwitcher') : t('palette.newMessage')}
         className="relative flex h-dvh w-full animate-pop-in flex-col overflow-hidden border-border bg-surface shadow-pop sm:h-auto sm:max-h-[70vh] sm:max-w-xl sm:rounded-2xl sm:border"
       >
         <Command
-          label="Szybki przełącznik"
+          label={t('palette.quickSwitcher')}
           shouldFilter={false}
           loop
           className="flex min-h-0 flex-1 flex-col"
@@ -227,9 +229,9 @@ export function CommandPalette({ mode, onModeChange, onClose }: { mode: PaletteM
         >
           <div className="flex items-center gap-2 border-b border-border px-3 safe-area-pad">
             {searching || busy ? <Spinner className="size-4 shrink-0" /> : <Search className="size-4 shrink-0 text-muted" />}
-            {mode === 'new-message' && <span className="shrink-0 rounded-md bg-accent/15 px-1.5 py-0.5 text-xs font-medium text-accent">Nowa wiadomość</span>}
+            {mode === 'new-message' && <span className="shrink-0 rounded-md bg-accent/15 px-1.5 py-0.5 text-xs font-medium text-accent">{t('palette.newMessage')}</span>}
             {filtered && (
-              <span className="flex max-w-[60%] shrink-0 items-center gap-1 overflow-x-auto py-1 [scrollbar-width:none]" aria-label="Aktywne filtry wiadomości">
+              <span className="flex max-w-[60%] shrink-0 items-center gap-1 overflow-x-auto py-1 [scrollbar-width:none]" aria-label={t('palette.activeFilters')}>
                 {chips.chips.map((c) => (
                   <SearchChipPill
                     key={chipKey(c)}
@@ -250,21 +252,21 @@ export function CommandPalette({ mode, onModeChange, onClose }: { mode: PaletteM
               autoFocus
               className="h-control-lg min-w-0 flex-1 bg-transparent text-[15px] text-fg placeholder:text-subtle focus:outline-none"
             />
-            <button type="button" onClick={onClose} aria-label="Zamknij" className="grid size-8 shrink-0 place-items-center rounded-md text-muted hover:bg-surface-2 sm:hidden">
+            <button type="button" onClick={onClose} aria-label={t('close')} className="grid size-8 shrink-0 place-items-center rounded-md text-muted hover:bg-surface-2 sm:hidden">
               <X className="size-4" />
             </button>
           </div>
           <Command.List className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1.5 scrollbar-thin sm:max-h-[calc(70vh-6.5rem)]">
             <Command.Empty className="px-3 py-8 text-center text-sm text-muted">
               {searching
-                ? 'Szukam…'
+                ? t('palette.searching')
                 : mode === 'search'
                   ? filtered
-                    ? 'Brak wiadomości z tymi filtrami. Usuń któryś (× albo Backspace w pustym polu).'
+                    ? t('palette.noFiltered')
                     : query.trim()
-                      ? `Brak wyników dla „${query.trim()}”`
-                      : 'Zacznij pisać, aby wyszukać'
-                  : 'Nie znaleziono osoby ani agenta'}
+                      ? t('palette.noResults', { query: query.trim() })
+                      : t('palette.startTyping')
+                  : t('palette.noPerson')}
             </Command.Empty>
             {groups.map((g) => (
               <Command.Group
@@ -281,16 +283,16 @@ export function CommandPalette({ mode, onModeChange, onClose }: { mode: PaletteM
           <footer className="hidden items-center gap-4 border-t border-border px-3 py-2 text-xs text-subtle sm:flex">
             <span className="inline-flex items-center gap-1">
               <ShortcutKeys keys="arrowup" />
-              <ShortcutKeys keys="arrowdown" /> wybierz
+              <ShortcutKeys keys="arrowdown" /> {t('palette.pick')}
             </span>
             <span className="inline-flex items-center gap-1">
-              <CornerDownLeft className="size-3.5" /> otwórz
+              <CornerDownLeft className="size-3.5" /> {t('palette.open')}
             </span>
             <span className="inline-flex items-center gap-1">
-              <ShortcutKeys keys="escape" /> {mode === 'new-message' ? 'wróć' : 'zamknij'}
+              <ShortcutKeys keys="escape" /> {mode === 'new-message' ? t('palette.back') : t('palette.close')}
             </span>
             <button type="button" className="ml-auto inline-flex items-center gap-1 hover:text-fg" onClick={() => (onClose(), openShortcutsHelp())}>
-              <ShortcutKeys keys="mod+/" /> skróty
+              <ShortcutKeys keys="mod+/" /> {t('palette.shortcuts')}
             </button>
           </footer>
         </Command>
@@ -318,11 +320,9 @@ function PaletteRow({ item, value, showKind, onSelect }: { item: PaletteItem; va
   );
 }
 
-const FILTER_GROUP = 'Filtry wiadomości';
-
 /** An operator autocomplete entry as a palette row (picking it keeps the palette open). */
 function suggestionItem(sg: ChipSuggestion, pick: () => void): PaletteItem {
-  const base = { key: `filter:${sg.key}`, kind: 'command' as const, label: sg.label, group: FILTER_GROUP, run: () => (pick(), 'keep-open' as const) };
+  const base = { key: `filter:${sg.key}`, kind: 'command' as const, label: sg.label, group: shellMessages.t('palette.filters'), run: () => (pick(), 'keep-open' as const) };
   if (sg.type === 'operator') return { ...base, hint: sg.hint, icon: SlidersHorizontal };
   const c = sg.chip;
   const avatar = sg.avatar ? { avatar: { name: sg.avatar.name, src: sg.avatar.src, kind: sg.avatar.kind } } : {};

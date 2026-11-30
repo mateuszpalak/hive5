@@ -10,6 +10,7 @@ import type { HostMetrics_Serialize, SecureKey } from './bindings';
 import { desktopCommands, run } from './commands';
 import { PlatformCore } from './core';
 import { installMacWindowChrome, isMacUserAgent } from './macos';
+import { platformMessages } from './messages';
 
 export { PlatformCore, runnerStateLabel } from './core';
 export { CoreUnavailableError, PlatformCommandError, commandErrorMessage } from './commands';
@@ -477,7 +478,7 @@ class Platform {
 
   /** current load of this computer; rejects outside the desktop app */
   async hostMetrics(): Promise<HostMetrics> {
-    if (!this.hostMetricsAvailable) throw new Error('Obciążenie komputera jest dostępne tylko w aplikacji desktop Hive5');
+    if (!this.hostMetricsAvailable) throw new Error(platformMessages.t('error.hostMetrics'));
     return normalizeHostMetrics(await run((await native()).hostMetrics()));
   }
 

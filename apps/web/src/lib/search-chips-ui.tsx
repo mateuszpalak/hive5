@@ -2,6 +2,7 @@ import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AtSign, CalendarDays, CircleDot, Hash, Image, Link2, ListTodo, Lock, MessageCircle, MessagesSquare, Paperclip, X, type LucideIcon } from 'lucide-react';
 import { activeOperator, parseChatSearch, type ChatSearchHas, type ChatSearchIs, type ChatSearchToken } from '@hive/contracts';
 import { Avatar, cn, type MenuItem } from '@/ui';
+import { libMessages } from './messages';
 import {
   CHIP_PREFIX,
   absorbOperators,
@@ -56,7 +57,7 @@ export function SearchChipPill({ chip, onRemove, removeFocusable, className }: {
           tabIndex={removeFocusable ? 0 : -1}
           onMouseDown={(e) => e.preventDefault()}
           onClick={onRemove}
-          aria-label={`Usuń filtr ${chipAriaLabel(chip)}`}
+          aria-label={libMessages.t('search.removeFilter', { chip: chipAriaLabel(chip) })}
           className="grid size-5 shrink-0 place-items-center rounded text-subtle pointer-coarse:size-6 transition-colors hover:bg-surface-3 hover:text-fg focus-visible:outline-2 focus-visible:outline-accent"
         >
           <X className="size-3" />
@@ -93,34 +94,35 @@ export function SuggestionContent({ s }: { s: ChipSuggestion }) {
  * autocomplete takes over), the fixed ones become chips right away.
  */
 export function filterMenuItems(actions: { insert: (text: string) => void; add: (chip: SearchChip) => void }): MenuItem[] {
-  const has = (value: ChatSearchHas, label: string): MenuItem => {
+  const { t } = libMessages;
+  const has = (value: ChatSearchHas): MenuItem => {
     const Icon = HAS_ICON[value];
-    return { label, icon: <Icon className="size-4" />, hint: `has:${value}`, onSelect: () => actions.add({ op: 'has', value }) };
+    return { label: t(`search.menu.has.${value}`), icon: <Icon className="size-4" />, hint: `has:${value}`, onSelect: () => actions.add({ op: 'has', value }) };
   };
-  const is = (value: ChatSearchIs, label: string): MenuItem => {
+  const is = (value: ChatSearchIs): MenuItem => {
     const Icon = IS_ICON[value];
-    return { label, icon: <Icon className="size-4" />, hint: `is:${value}`, onSelect: () => actions.add({ op: 'is', value }) };
+    return { label: t(`search.menu.is.${value}`), icon: <Icon className="size-4" />, hint: `is:${value}`, onSelect: () => actions.add({ op: 'is', value }) };
   };
   return [
-    { type: 'label', label: 'Kto i gdzie' },
+    { type: 'label', label: t('search.menu.who') },
     { label: `${CHIP_PREFIX.from}…`, icon: <AtSign className="size-4" />, hint: 'from:', onSelect: () => actions.insert('from:@') },
-    { label: 'W kanale lub rozmowie…', icon: <Hash className="size-4" />, hint: 'in:', onSelect: () => actions.insert('in:') },
+    { label: t('search.menu.in'), icon: <Hash className="size-4" />, hint: 'in:', onSelect: () => actions.insert('in:') },
     { type: 'separator' },
-    { type: 'label', label: 'Zawiera' },
-    has('link', 'Link'),
-    has('plik', 'Plik'),
-    has('obraz', 'Obraz'),
-    has('wzmianka', 'Wzmiankę'),
-    has('zadanie', 'Zadanie'),
+    { type: 'label', label: t('search.menu.has') },
+    has('link'),
+    has('plik'),
+    has('obraz'),
+    has('wzmianka'),
+    has('zadanie'),
     { type: 'separator' },
-    { type: 'label', label: 'Tylko' },
-    is('nieprzeczytane', 'Nieprzeczytane'),
-    is('wątek', 'W wątkach'),
+    { type: 'label', label: t('search.menu.only') },
+    is('nieprzeczytane'),
+    is('wątek'),
     { type: 'separator' },
-    { type: 'label', label: 'Data' },
-    { label: 'Od dnia…', icon: <CalendarDays className="size-4" />, hint: 'after:', onSelect: () => actions.insert('after:') },
-    { label: 'Przed dniem…', icon: <CalendarDays className="size-4" />, hint: 'before:', onSelect: () => actions.insert('before:') },
-    { label: 'Dokładnie dnia…', icon: <CalendarDays className="size-4" />, hint: 'on:', onSelect: () => actions.insert('on:') },
+    { type: 'label', label: t('search.menu.date') },
+    { label: t('search.menu.after'), icon: <CalendarDays className="size-4" />, hint: 'after:', onSelect: () => actions.insert('after:') },
+    { label: t('search.menu.before'), icon: <CalendarDays className="size-4" />, hint: 'before:', onSelect: () => actions.insert('before:') },
+    { label: t('search.menu.on'), icon: <CalendarDays className="size-4" />, hint: 'on:', onSelect: () => actions.insert('on:') },
   ];
 }
 

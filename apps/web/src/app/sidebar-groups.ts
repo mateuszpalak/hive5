@@ -6,6 +6,7 @@ import { useWsEvent } from '@/lib/hooks';
 import { useServerCapability } from '@/lib/server-contract';
 import { toast } from '@/ui';
 import { useSession } from './session';
+import { shellMessages } from './messages';
 
 /**
  * Idea U8: channel categories (Chat) and agent groups (Agents). Pure helpers over the group list
@@ -152,7 +153,7 @@ export function useSidebarGroups(scope: SidebarGroupScope): SidebarGroupsApi {
     },
     onSuccess: ({ layout }) => qc.setQueryData(key, layout),
     onError: () => {
-      toast.error('Nie udało się zapisać układu panelu', { description: 'Spróbuj jeszcze raz.' });
+      toast.error(shellMessages.t('sidebar.layoutSaveFailed'), { description: shellMessages.t('sidebar.tryAgain') });
       void qc.invalidateQueries({ queryKey: key });
     },
   });

@@ -11,6 +11,7 @@ import type { UnlistenFn } from '@tauri-apps/api/event';
 import type { CoreRunnerInfo, DeviceHerdrSettings } from '@hive/contracts';
 import type * as B from './bindings';
 import { CoreUnavailableError, desktopCommands, run, type DesktopCommands } from './commands';
+import { platformMessages } from './messages';
 
 // The shapes Rust sends (`*_Serialize`) and accepts (`*_Deserialize`), generated from src-tauri/src/ipc.rs.
 export type CoreSettings = B.CoreSettings_Serialize;
@@ -64,7 +65,7 @@ export class PlatformCore {
   async #cmd<K extends CommandName>(name: K, ...args: Parameters<DesktopCommands[K]>): Promise<Data<K>> {
     if (!this.available) throw new CoreUnavailableError();
     const fn = (await this.#commands())[name] as ((...a: Parameters<DesktopCommands[K]>) => ReturnType<DesktopCommands[K]>) | undefined;
-    if (!fn) throw new Error(`Brak polecenia ${name}`);
+    if (!fn) throw new Error(platformMessages.t('error.noCommand', { name }));
     // the accessor's own result type, narrowed to this command by K
     return run<Data<K>>(fn(...args) as never);
   }
@@ -198,20 +199,21 @@ export class PlatformCore {
 
 /** Human label of the runner state (CoreRunnerInfo.state). */
 export function runnerStateLabel(state: CoreRunnerInfo['state'] | null | undefined): { label: string; tone: 'success' | 'warning' | 'danger' | 'neutral' | 'info' } {
+  const { t } = platformMessages;
   switch (state) {
     case 'online':
-      return { label: 'Połączone z serwerem', tone: 'success' };
+      return { label: t('runner.online'), tone: 'success' };
     case 'connecting':
-      return { label: 'Łączenie…', tone: 'info' };
+      return { label: t('runner.connecting'), tone: 'info' };
     case 'offline':
-      return { label: 'Brak połączenia z serwerem', tone: 'warning' };
+      return { label: t('runner.offline'), tone: 'warning' };
     case 'unauthorized':
-      return { label: 'Token urządzenia odrzucony — sparuj ponownie', tone: 'danger' };
+      return { label: t('runner.unauthorized'), tone: 'danger' };
     case 'revoked':
-      return { label: 'Urządzenie usunięte na serwerze — sparuj ponownie', tone: 'danger' };
+      return { label: t('runner.revoked'), tone: 'danger' };
     case 'disabled':
-      return { label: 'Nie udostępniane', tone: 'neutral' };
+      return { label: t('runner.disabled'), tone: 'neutral' };
     default:
-      return { label: 'Nieznany stan', tone: 'neutral' };
+      return { label: t('runner.unknown'), tone: 'neutral' };
   }
 }

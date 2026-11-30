@@ -144,7 +144,8 @@ export type ThemePreference = 'light' | 'dark' | 'system';
 
 export interface UserSettings {
   theme?: ThemePreference;
-  locale?: 'pl' | 'en';
+  /** PLQ-478: app language; 'system' = the browser / OS language; absent = English (the default) */
+  locale?: 'en' | 'pl' | 'system';
   /** last selected org/project in the UI */
   currentOrgId?: Id;
   currentProjectId?: Id;

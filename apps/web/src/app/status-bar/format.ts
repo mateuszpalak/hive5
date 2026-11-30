@@ -3,6 +3,8 @@ import type { DashboardData, DashboardDecisionKind, ProviderLimits, ProviderLimi
 import { formatRenewsAt, formatRenewsIn, LIMIT_LEVEL_LABEL, limitLevel, remainingPercent, type LimitLevel } from '@/ui/limit-meter';
 import type { HostMetrics } from '@/platform';
 import { compatibilityTitle, missingLabels, type ContractState } from '@/lib/server-contract';
+import { formatNumber, lazyRecord } from '@/lib/i18n';
+import { statusBarMessages } from './messages';
 
 /** Polish plural: 1 agent · 2–4 agenci · 5+ (and 12–14) agentów. */
 export function plural(n: number, one: string, few: string, many: string): string {
@@ -25,7 +27,7 @@ export interface BarLimit {
   description: string;
 }
 
-const SHORT: Record<string, string> = { five_hour: '5 h', seven_day: 'Tydzień' };
+const shortLabel = (id: string): string | undefined => (id === 'five_hour' || id === 'seven_day' ? statusBarMessages.t(`short.${id}`) : undefined);
 
 /** the 5-hour and weekly windows (or the first two the provider reports) */
 export function barLimits(limits: ProviderLimits | null | undefined, now = Date.now()): BarLimit[] {
@@ -37,9 +39,9 @@ export function barLimits(limits: ProviderLimits | null | undefined, now = Date.
     const level = limitLevel(left);
     const renewsIn = formatRenewsIn(w.resetsAt, now);
     const renewsAt = formatRenewsAt(w.resetsAt, now);
-    const value = left === null ? 'nieznane' : `zostało ${left}%, ${LIMIT_LEVEL_LABEL[level].toLowerCase()}`;
+    const value = left === null ? statusBarMessages.t('limit.unknown') : statusBarMessages.t('limit.left', { percent: left, level: LIMIT_LEVEL_LABEL[level].toLowerCase() });
     const renew = renewsIn ? `, ${renewsIn}${renewsAt ? ` (${renewsAt})` : ''}` : '';
-    return { id: w.id, short: SHORT[w.id] ?? w.label, label: w.label, left, level, description: `${w.label}: ${value}${renew}` };
+    return { id: w.id, short: shortLabel(w.id) ?? w.label, label: w.label, left, level, description: `${w.label}: ${value}${renew}` };
   });
 }
 
@@ -96,7 +98,7 @@ const GB = 1024 ** 3;
 
 /** "12,4 GB" */
 export function formatGb(bytes: number): string {
-  return `${(bytes / GB).toLocaleString('pl-PL', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} GB`;
+  return `${formatNumber(bytes / GB, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} GB`;
 }
 
 export function memoryPercent(m: Pick<HostMetrics, 'memoryUsed' | 'memoryTotal'>): number {
@@ -104,9 +106,10 @@ export function memoryPercent(m: Pick<HostMetrics, 'memoryUsed' | 'memoryTotal'>
 }
 
 export function batteryText(b: NonNullable<HostMetrics['battery']>): string {
-  if (b.charging) return `Bateria ${b.percent}%, ładuje się`;
-  if (b.plugged) return `Bateria ${b.percent}%, zasilacz podłączony`;
-  return `Bateria ${b.percent}%, praca na baterii`;
+  const { t } = statusBarMessages;
+  if (b.charging) return t('battery.charging', { percent: b.percent });
+  if (b.plugged) return t('battery.plugged', { percent: b.percent });
+  return t('battery.onBattery', { percent: b.percent });
 }
 
 // ---- connection ------------------------------------------------------------------------------------
@@ -120,11 +123,7 @@ export function connectionState(ws: 'idle' | 'connecting' | 'open' | 'closed', b
   return 'connecting';
 }
 
-export const CONNECTION_LABEL: Record<ConnectionState, string> = {
-  online: 'Połączono',
-  connecting: 'Łączenie…',
-  offline: 'Brak połączenia',
-};
+export const CONNECTION_LABEL: Readonly<Record<ConnectionState, string>> = lazyRecord(['online', 'connecting', 'offline'], (s) => statusBarMessages.t(`connection.${s}`));
 
 /** projects whose code index is being synced (from `knowledge.code.status` events) */
 export function syncingRepos(prev: ReadonlyMap<string, string>, repo: { projectId: string; projectName: string; status: string }): Map<string, string> {
@@ -148,15 +147,16 @@ export interface Watched {
  */
 export function announcements(prev: Watched, next: Watched, limitNames: Record<string, string> = {}): string[] {
   const out: string[] = [];
+  const { t } = statusBarMessages;
   if (prev.connection && next.connection && prev.connection !== next.connection) {
-    if (next.connection === 'offline') out.push('Utracono połączenie z serwerem Hive5');
-    else if (next.connection === 'online' && prev.connection === 'offline') out.push('Połączenie z serwerem Hive5 przywrócone');
+    if (next.connection === 'offline') out.push(t('announce.lost'));
+    else if (next.connection === 'online' && prev.connection === 'offline') out.push(t('announce.back'));
   }
   for (const [id, level] of Object.entries(next.limits)) {
     const before = prev.limits[id];
-    if (level === 'critical' && before && before !== 'critical' && before !== 'unknown') out.push(`${limitNames[id] ?? 'Limit Claude'}: zostało mniej niż 20%`);
+    if (level === 'critical' && before && before !== 'critical' && before !== 'unknown') out.push(t('announce.limitLow', { name: limitNames[id] ?? t('announce.claudeLimit') }));
   }
-  if (next.battery && prev.battery && next.battery !== prev.battery && next.battery !== 'ok') out.push(next.battery === 'critical' ? 'Bateria prawie rozładowana' : 'Niski poziom baterii');
+  if (next.battery && prev.battery && next.battery !== prev.battery && next.battery !== 'ok') out.push(next.battery === 'critical' ? t('announce.batteryCritical') : t('announce.batteryLow'));
   return out;
 }
 
@@ -168,10 +168,11 @@ export function contractSummary(state: ContractState | null): { lines: string[];
   const { contract, compatibility, missing } = state;
   const title = compatibilityTitle(compatibility);
   const lines: string[] = [];
+  const { t } = statusBarMessages;
   if (title) lines.push(title);
-  else lines.push(`Kontrakt API: wersja ${contract.revision}`);
-  if (missing.length) lines.push(`Serwer nie obsługuje: ${missingLabels(missing).join(', ')}`);
-  else if (!contract.capabilities && compatibility.status !== 'ok') lines.push('Serwer nie podaje, które funkcje obsługuje — nowsze funkcje mogą nie działać');
-  const short = compatibility.status === 'server-outdated' ? 'Serwer do aktualizacji' : compatibility.status === 'client-outdated' ? 'Zaktualizuj aplikację' : null;
+  else lines.push(t('contract.revision', { revision: contract.revision }));
+  if (missing.length) lines.push(t('contract.missing', { list: missingLabels(missing).join(', ') }));
+  else if (!contract.capabilities && compatibility.status !== 'ok') lines.push(t('contract.noCapabilities'));
+  const short = compatibility.status === 'server-outdated' ? t('contract.serverOutdated') : compatibility.status === 'client-outdated' ? t('contract.clientOutdated') : null;
   return { lines, short };
 }

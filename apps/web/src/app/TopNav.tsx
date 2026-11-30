@@ -7,12 +7,29 @@ import { Avatar, Button, CountBadge, cn } from '@/ui';
 import { navItems, sectionRoutes } from './modules';
 import { RightSidebarPhoneButton } from './RightSidebar';
 import { useSession } from './session';
+import { shellMessages } from './messages';
 
 /** desktop: in the rail footer below Marketplace and Support, above the user menu; phones: the bottom bar's "More" */
-export const SETTINGS_NAV_ITEM: NavItem = { to: '/settings', label: 'Ustawienia', icon: Settings, order: 1020, rail: 'footer' };
+export const SETTINGS_NAV_ITEM: NavItem = {
+  to: '/settings',
+  get label() {
+    return shellMessages.t('nav.settings');
+  },
+  icon: Settings,
+  order: 1020,
+  rail: 'footer',
+};
 
 /** PLQ-466: in the rail footer right below Marketplace (above the user menu); phones: "More" */
-export const SUPPORT_NAV_ITEM: NavItem = { to: '/support', label: 'Support', icon: LifeBuoy, order: 1010, rail: 'footer' };
+export const SUPPORT_NAV_ITEM: NavItem = {
+  to: '/support',
+  get label() {
+    return shellMessages.t('nav.support');
+  },
+  icon: LifeBuoy,
+  order: 1010,
+  rail: 'footer',
+};
 
 /** core routes without a rail item: a person's profile opens next to the conversations */
 const CORE_SECTION_ROUTES: { path: string; nav: string }[] = [{ path: '/people', nav: '/chat' }];
@@ -51,14 +68,14 @@ function Badge({ item }: { item: NavItem }) {
 export function TopNav({ onOpenSidebar }: { onOpenSidebar: () => void }) {
   return (
     <header className="titlebar-pad flex h-12 shrink-0 items-center gap-1 border-b border-border bg-surface px-2 safe-area-pad md:hidden">
-      <Button variant="ghost" size="icon" aria-label="Menu" onClick={onOpenSidebar}>
+      <Button variant="ghost" size="icon" aria-label={shellMessages.t('nav.menu')} onClick={onOpenSidebar}>
         <MenuIcon className="size-5" />
       </Button>
       <div className="flex-1" />
-      <Button variant="ghost" size="icon" aria-label="Szukaj" onClick={() => openCommandPalette('search')}>
+      <Button variant="ghost" size="icon" aria-label={shellMessages.t('nav.search')} onClick={() => openCommandPalette('search')}>
         <Search className="size-5" />
       </Button>
-      <Button variant="ghost" size="icon" aria-label="Nowa wiadomość" onClick={() => openCommandPalette('new-message')}>
+      <Button variant="ghost" size="icon" aria-label={shellMessages.t('nav.newMessage')} onClick={() => openCommandPalette('new-message')}>
         <SquarePen className="size-5" />
       </Button>
       <RightSidebarPhoneButton />
@@ -97,8 +114,8 @@ function MoreSheet({ items, onClose }: { items: NavItem[]; onClose: () => void }
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
   return (
-    <div className="fixed inset-0 z-50 md:hidden" role="dialog" aria-modal="true" aria-label="Więcej">
-      <button type="button" aria-label="Zamknij" className="absolute inset-0 bg-black/40" onClick={onClose} />
+    <div className="fixed inset-0 z-50 md:hidden" role="dialog" aria-modal="true" aria-label={shellMessages.t('nav.more')}>
+      <button type="button" aria-label={shellMessages.t('close')} className="absolute inset-0 bg-black/40" onClick={onClose} />
       <div className="absolute inset-x-0 bottom-0 rounded-t-2xl border-t border-border bg-surface p-2 pb-[calc(env(safe-area-inset-bottom)+0.5rem)] shadow-pop">
         <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-border" />
         <ProfileLink onNavigate={onClose} />
@@ -124,7 +141,7 @@ function ProfileLink({ onNavigate }: { onNavigate: () => void }) {
       to="/people/$userId"
       params={{ userId: user.id }}
       onClick={onNavigate}
-      aria-label={`Mój profil: ${user.name}`}
+      aria-label={shellMessages.t('nav.myProfileOf', { name: user.name })}
       className={cn('mb-1 flex min-h-control-lg items-center gap-3 rounded-xl px-3 py-2', active ? 'bg-surface-2' : 'hover:bg-surface-2')}
     >
       <Avatar name={user.name} src={user.avatarUrl} size="md" />
@@ -132,7 +149,7 @@ function ProfileLink({ onNavigate }: { onNavigate: () => void }) {
         <span className="block truncate text-sm font-medium text-fg">{user.name}</span>
         <span className="block truncate text-xs text-muted">{user.email}</span>
       </span>
-      <span className="text-xs text-subtle">Mój profil</span>
+      <span className="text-xs text-subtle">{shellMessages.t('nav.myProfile')}</span>
       <ChevronRight className="size-4 shrink-0 text-subtle" aria-hidden />
     </Link>
   );
@@ -180,7 +197,7 @@ export function BottomNav() {
             onClick={() => setOpen((v) => !v)}
           >
             <Ellipsis className="size-5" />
-            <span>Więcej</span>
+            <span>{shellMessages.t('nav.more')}</span>
           </button>
         )}
       </nav>

@@ -1,6 +1,7 @@
 import type { AuthTokenResponse } from '@hive/contracts';
 import { platform } from '@/platform';
 import { api, apiUrl } from './api';
+import { libMessages } from './messages';
 
 function base64url(bytes: Uint8Array): string {
   let s = '';
@@ -78,17 +79,18 @@ export async function logout(): Promise<void> {
 }
 
 export function loginErrorMessage(code: string): string {
+  const { t } = libMessages;
   switch (code) {
     case 'not_allowed':
-      return 'To konto Google nie ma dostępu do tego serwera Hive5.';
+      return t('login.notAllowed');
     case 'unverified':
-      return 'Adres e-mail konta Google nie jest zweryfikowany.';
+      return t('login.unverified');
     case 'timeout':
-      return 'Logowanie trwało zbyt długo. Spróbuj ponownie.';
+      return t('login.timeout');
     case 'cancelled':
     case 'access_denied':
-      return 'Logowanie zostało anulowane.';
+      return t('login.cancelled');
     default:
-      return 'Logowanie nie powiodło się. Spróbuj ponownie.';
+      return t('login.failed');
   }
 }
