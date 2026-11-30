@@ -163,7 +163,7 @@ the project's old switch on the primary repository and start off otherwise.
 (path, language, blob SHA), `knowledge_code_chunks` (line range, symbol, context, generated tsvector
 with identifier splitting via `knowledge_code_words`, nullable vector(384) + HNSW, partial index of the
 embedding backlog).
-`705_knowledge_code_per_repo.sql` — PLQ-454: `knowledge_code_repos` keyed by `repo_id` (FK to
+`705_knowledge_code_per_repo.sql`, PLQ-454: `knowledge_code_repos` keyed by `repo_id` (FK to
 `project_repos`), `repo_id` on files and chunks; a project's row moves to its primary repository with
 its files and vectors, rows of projects without a repository are dropped, every other existing
 repository gets a row that is off.
