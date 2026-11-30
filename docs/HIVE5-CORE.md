@@ -33,7 +33,7 @@ events · §5 methods · §6 agent sessions · §7 terminal sessions · §8 pers
 ## 1. Components
 
 ```
-                     ┌──────────────────────── minipc (docker compose "hive") ───────────────────────┐
+                     ┌──────────────────────── server (docker compose "hive") ───────────────────────┐
  browser / desktop ──┤ hive-server (Node)                       hive5-core (Rust, own container)        │
    (web UI)          │  agents module ── CoreRunner ──unix sock──▶ daemon ── claude (stream-json) ×N  │
                      │  runners module ── /ws/runner ◀─┐         │   └─ hive5-core mcp-permission      │
@@ -885,7 +885,7 @@ URL (`http://hive-server:3560/mcp/run`).
   `swatinem/rust-cache` workspaces with `crates/hive5-core -> target`; pass
   `--config src-tauri/tauri.sidecar.conf.json` in `args`. A separate job (or the same matrix)
   uploads `hive5-core-<triple>` archives to the release for headless installs. **Do not build
-  Linux desktop bundles on minipc** — CI only.
+  Linux desktop bundles on the production server** — CI only.
 - Runtime (Rust side of the desktop, `src-tauri/src/core.rs`): on start resolve the sidecar path
   next to the main executable; if the socket answers `server.hello` with a version ≥ the bundled
   one, reuse it, else spawn `hive5-core daemon --runner` detached (it keeps running after the app

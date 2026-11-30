@@ -135,8 +135,9 @@ These are decided (see `docs/decisions.md`). Code that touches them keeps them t
   allowlist (`apps/desktop/src-tauri`); never expose a generic shell / fs channel to the webview.
 - CORS for the desktop origin allows `GET, HEAD, POST, PUT, PATCH, DELETE` (D8); keep the list
   explicit when touching `app.ts`.
-- On the production host (minipc) never touch other containers (`gator-*`) or ports
-  3552 / 8080 / 8742 / 8090 / 9090. Docker there runs through `sg docker -c '…'`.
+- On a shared production host never touch containers, volumes or ports that are not Hive5's
+  (the host-specific list is kept outside the repository). Docker there may need
+  `sg docker -c '…'`.
 
 ## 7. Design rules (from `docs/DESIGN.md`, D15)
 

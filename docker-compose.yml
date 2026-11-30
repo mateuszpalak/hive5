@@ -66,8 +66,10 @@ services:
       HOST: 0.0.0.0
       PORT: '3560'
       LOG_LEVEL: ${HIVE_LOG_LEVEL:-info}
-      # public URL behind `tailscale serve --https=10000` (OAuth redirect = <url>/auth/google/callback)
-      HIVE_BASE_URL: ${HIVE_PUBLIC_URL:-https://minipc.example.ts.net:10000}
+      # public URL, REQUIRED in .env (e.g. https://<host>.<tailnet>.ts.net:10000 behind
+      # `tailscale serve --https=10000`; OAuth redirect = <url>/auth/google/callback).
+      # Empty = hive-server refuses to start with a config error naming HIVE_BASE_URL.
+      HIVE_BASE_URL: ${HIVE_PUBLIC_URL:-}
       # dev login (any e-mail, no password) is off in the container; HIVE_DOCKER_DEV_LOGIN=1 enables it temporarily
       ALLOW_DEV_LOGIN: ${HIVE_DOCKER_DEV_LOGIN:-0}
       HIVE_PLUGINS_DIR: /app/plugins
