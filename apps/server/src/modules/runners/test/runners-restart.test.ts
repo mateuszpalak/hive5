@@ -95,7 +95,7 @@ describe('device runs across a server restart', () => {
     const runId = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, { prompt: 'Survive' })).body.run.id;
     await dev.next('run.start');
     dev.send({ t: 'run.event', runId, seq: 1, event: { type: 'message', text: 'one' } });
-    dev.send({ t: 'run.approval.request', runId, seq: 2, requestId: 'r-1', tool: 'Bash', input: { command: 'make' }, title: 'Uruchomienie polecenia: make' });
+    dev.send({ t: 'run.approval.request', runId, seq: 2, requestId: 'r-1', tool: 'Bash', input: { command: 'make' }, title: 'Run command: make' });
     await dev.next('run.ack', (m) => m.seq === 2);
     await waitFor(async () => (await runOf(runId)).approvals.length === 1);
 

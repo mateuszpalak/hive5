@@ -84,7 +84,7 @@ async fn codex_command_waits_for_a_human_approval() {
     let req = wait_event(&mut c, T, |e| is(e, "approval.requested", &sid)).await;
     let approval = &req["data"]["approval"];
     assert_eq!(approval["tool"], "Bash");
-    assert_eq!(approval["title"], "Uruchomienie polecenia: rm -rf build");
+    assert_eq!(approval["title"], "Run command: rm -rf build");
     let s = c.call("session.get", json!({"sessionId": sid})).await.unwrap();
     assert_eq!(s["session"]["status"], "blocked");
     c.call("session.approve", json!({"sessionId": sid, "requestId": approval["requestId"], "decision": "deny", "message": "no"})).await.unwrap();

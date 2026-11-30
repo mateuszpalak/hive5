@@ -73,7 +73,7 @@ async function createRule(token: string, agentId: string, call: Call, pick: (o: 
   return res.body.rule!;
 }
 
-const bash = (command: string): Call => ({ tool: 'Bash', input: { command }, title: `Uruchomienie polecenia: ${command}` });
+const bash = (command: string): Call => ({ tool: 'Bash', input: { command }, title: `Run command: ${command}` });
 
 async function newAgent(token: string, name: string): Promise<AgentDetails> {
   const res = await api<{ agent: AgentDetails }>('POST', '/api/agents', token, { name, permissions: 'ask_first' });

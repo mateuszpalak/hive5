@@ -23,3 +23,5 @@ otherwise the daemon runs the session (login, status and limits always come from
 
 Tests: `plugins/codex/test` with a scripted fake app-server (`fake-codex.mjs`, configured through
 `<CODEX_HOME>/fake-env.json` because the plugin passes a clean environment).
+
+**1.2.0 (PLQ-474)**: all texts for people and agents (settings, tool descriptions, errors, prompts, model labels, changelog) are in English; behaviour is unchanged. Older versions stay as published.

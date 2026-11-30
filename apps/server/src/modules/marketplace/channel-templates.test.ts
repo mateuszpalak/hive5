@@ -116,7 +116,7 @@ describe('template rendering details', () => {
 describe('built-in channel templates (catalog/channel-templates)', async () => {
   const { index, errors } = await loadCatalog({ catalogDir: resolve(REPO_ROOT, 'catalog'), pluginsDir: resolve(REPO_ROOT, 'plugins') });
 
-  it('loads Incydent, Nowa funkcja, Sprint and Projekt without errors', () => {
+  it('loads Incident, New feature, Sprint and Project without errors', () => {
     expect(errors.filter((e) => e.dir.includes('channel-templates'))).toEqual([]);
     expect(
       index
@@ -125,20 +125,20 @@ describe('built-in channel templates (catalog/channel-templates)', async () => {
         .sort(),
     ).toEqual([...BUILTIN_CHANNEL_TEMPLATES].sort());
     const names = Object.fromEntries(index.latestAll('channel-template').map((v) => [v.slug, v.manifest.name]));
-    expect(names).toEqual({ incident: 'Incydent', feature: 'Nowa funkcja', sprint: 'Sprint', 'project-home': 'Projekt' });
+    expect(names).toEqual({ incident: 'Incident', feature: 'New feature', sprint: 'Sprint', 'project-home': 'Project' });
   });
 
   it('match the PLAN: agents, workflows, TTL and canvas sections', async () => {
     const get = (slug: string) => channelTemplateManifestSchema.parse(index.latest('channel-template', slug)!.raw).channelTemplate;
     const canvas = async (slug: string) => readFile(join(index.latest('channel-template', slug)!.dir, 'CANVAS.md'), 'utf8');
     expect(get('incident')).toMatchObject({ type: 'incident', ttlDays: 7, agents: ['bug-triager'] });
-    for (const heading of ['## Oś czasu', '## Wpływ', '## Przyczyna', '## Zadania do wykonania']) expect(await canvas('incident')).toContain(heading);
+    for (const heading of ['## Timeline', '## Impact', '## Cause', '## Action items']) expect(await canvas('incident')).toContain(heading);
     expect(get('feature')).toMatchObject({ type: 'feature', agents: ['product-discovery', 'tech-planner'], workflows: ['feature-delivery'], ttlDays: null });
-    expect(await canvas('feature')).toContain('## Kryteria akceptacji');
+    expect(await canvas('feature')).toContain('## Acceptance criteria');
     expect(get('sprint')).toMatchObject({ type: 'sprint' });
-    expect(await canvas('sprint')).toContain('## Cel sprintu');
+    expect(await canvas('sprint')).toContain('## Sprint goal');
     expect(get('project-home')).toMatchObject({ type: 'project', ttlDays: null });
-    expect(await canvas('project-home')).toContain('## Zasady pracy');
+    expect(await canvas('project-home')).toContain('## Working rules');
   });
 
   it('declare every variable they use and resolve all dependencies', async () => {

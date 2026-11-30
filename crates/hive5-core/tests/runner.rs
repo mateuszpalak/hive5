@@ -155,7 +155,7 @@ async fn v2_run_with_approval_and_ack() {
     assert_eq!(acc, json!({"t": "run.accepted", "runId": run}));
     let msgs = recv_until(&mut ws, |m| m["t"] == "run.approval.request").await;
     let req = msgs.last().unwrap().clone();
-    assert_eq!(req["title"], "Uruchomienie polecenia: cargo test");
+    assert_eq!(req["title"], "Run command: cargo test");
     assert_eq!(req["tool"], "Bash");
     assert!(req["detail"].as_str().unwrap().contains("cargo test"));
     let st = c.call("runner.status", json!({})).await.unwrap();

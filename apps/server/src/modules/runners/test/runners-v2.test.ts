@@ -197,12 +197,12 @@ describe('/ws/runner protocol v2', () => {
     dev.send({ t: 'run.event', runId, seq: 2, event: { type: 'message', text: 'duplikat' } });
     await dev.next('run.ack', (m) => m.runId === runId && m.seq === 2);
 
-    dev.send({ t: 'run.approval.request', runId, seq: 3, requestId: 'req-1', tool: 'Bash', input: { command: 'rm -rf build' }, title: 'Uruchomienie polecenia: rm -rf build' });
+    dev.send({ t: 'run.approval.request', runId, seq: 3, requestId: 'req-1', tool: 'Bash', input: { command: 'rm -rf build' }, title: 'Run command: rm -rf build' });
     const blocked = await waitFor(async () => {
       const r = await runOf(runId);
       return r.run.status === 'blocked' && r.approvals.length ? r : null;
     });
-    expect(blocked.approvals[0]).toMatchObject({ kind: 'tool', tool: 'Bash', title: 'Uruchomienie polecenia: rm -rf build' });
+    expect(blocked.approvals[0]).toMatchObject({ kind: 'tool', tool: 'Bash', title: 'Run command: rm -rf build' });
     // only the requester (or an admin) decides
     expect((await api('POST', `/api/agents/approvals/${blocked.approvals[0]!.id}`, other.token, { decision: 'approve' })).status).toBe(403);
     expect((await api('POST', `/api/agents/approvals/${blocked.approvals[0]!.id}`, owner.token, { decision: 'reject', comment: 'do not delete' })).status).toBe(200);

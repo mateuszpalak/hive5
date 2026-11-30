@@ -432,7 +432,7 @@ describe('integrations + webhooks', () => {
     vi.stubGlobal('fetch', fetchMock);
     try {
       const test = await api<{ ok: boolean; message: string }>('POST', '/api/automations/integrations/sentry/test', owner.token, {});
-      expect(test.body).toEqual({ ok: true, message: 'Połączono z organizacją Sentry „Acme”' });
+      expect(test.body).toEqual({ ok: true, message: 'Connected to the Sentry organization "Acme"' });
       expect(String((fetchMock.mock.calls[0] as unknown[])[0])).toBe('https://sentry.io/api/0/organizations/acme/');
     } finally {
       vi.unstubAllGlobals();

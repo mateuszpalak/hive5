@@ -150,12 +150,12 @@ describe('handoffs', () => {
   });
 
   it('hands off one of my runs, never someone else’s', async () => {
-    const started = await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agentId}/runs`, ala.token, { prompt: 'Zadanie od Ali' });
+    const started = await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agentId}/runs`, ala.token, { prompt: 'A task from Ala' });
     const runId = started.body.run.id;
     expect((await api('POST', '/api/team/handoffs', celina.token, { executorId: bartek.user.id, source: { kind: 'run', id: runId } })).status).toBe(403);
     const ok = await api<{ handoff: Handoff }>('POST', '/api/team/handoffs', ala.token, { executorId: bartek.user.id, source: { kind: 'run', id: runId } });
     expect(ok.status).toBe(201);
-    expect(ok.body.handoff).toMatchObject({ prompt: 'Zadanie od Ali', agentId, source: { kind: 'run', id: runId } });
+    expect(ok.body.handoff).toMatchObject({ prompt: 'A task from Ala', agentId, source: { kind: 'run', id: runId } });
     const cancelled = await api<{ handoff: Handoff }>('POST', `/api/team/handoffs/${ok.body.handoff.id}/cancel`, ala.token, {});
     expect(cancelled.body.handoff.status).toBe('cancelled');
   });

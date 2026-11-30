@@ -28,7 +28,7 @@ import {
  * a tiny echo shell. Use it in server/desktop tests instead of the Rust binary:
  *
  * ```ts
- * const core = new FakeCore({ agentScript: async (t) => { t.text('Gotowe'); return { result: 'Gotowe' }; } });
+ * const core = new FakeCore({ agentScript: async (t) => { t.text('Done'); return { result: 'Done' }; } });
  * const client = await Hive5CoreClient.connect({ connect: () => core.connect(), clientName: 'test', clientVersion: '0' });
  * ```
  *

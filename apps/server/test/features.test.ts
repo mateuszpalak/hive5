@@ -19,7 +19,7 @@ describe('preview features API', () => {
   beforeAll(async () => {
     t = await createTestApp({
       previewFeatures: [
-        { id: 'inbox', name: 'Skrzynka', description: 'x', platforms: ['web', 'desktop', 'mobile'], default: false },
+        { id: 'inbox', name: 'Inbox', description: 'x', platforms: ['web', 'desktop', 'mobile'], default: false },
         { id: 'canvas-x', name: 'Canvas', description: 'y', platforms: ['web'], default: true },
       ],
     });
@@ -85,7 +85,7 @@ describe('preview features API', () => {
       expect(String(pre.headers['access-control-allow-headers'])).toContain('authorization');
     }
 
-    // a member turns Skrzynka on for themselves — it takes effect right away
+    // a member turns Inbox on for themselves; it takes effect right away
     const on = await put(member.token, own, true);
     expect(on.statusCode).toBe(200);
     expect(on.headers['access-control-allow-origin']).toBe(origin);

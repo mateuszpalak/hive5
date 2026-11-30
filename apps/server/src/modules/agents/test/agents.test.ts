@@ -247,7 +247,7 @@ describe('runs', () => {
 
     const pending = await api<{ approvals: AgentApproval[] }>('GET', '/api/agents/approvals', member.token);
     expect(pending.body.approvals.map((a) => a.id)).toContain(requested.approval.id);
-    expect(pending.body.approvals[0]).toMatchObject({ kind: 'tool', tool: 'Bash', title: 'Uruchomienie polecenia: ls' });
+    expect(pending.body.approvals[0]).toMatchObject({ kind: 'tool', tool: 'Bash', title: 'Run command: ls' });
     // somebody else (not admin, not the acting user) cannot decide
     const other = await t.login('ewa@example.com', 'Ewa');
     expect((await api('POST', `/api/agents/approvals/${requested.approval.id}`, other.token, { decision: 'approve' })).status).toBe(403);
