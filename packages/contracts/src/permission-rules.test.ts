@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   bashPrefixFor,
+  isRepoScopedRuleKind,
   decideToolPermission,
   matchesPermissionRule,
   parseShellWords,
@@ -345,5 +346,47 @@ describe('decideToolPermission with plan-first planning (PLQ-433)', () => {
     expect(decideToolPermission(bash('rm -rf build'), [], env, { planning: true, autonomy: 'full' })).toMatchObject({ action: 'ask', reason: 'stop' });
     expect(decideToolPermission(bash('npm test'), [prefix('npm test')], env, { planning: true, autonomy: 'full' })).toEqual({ action: 'deny', reason: 'planning' });
     expect(decideToolPermission(bash('npm test'), [prefix('npm test')], env, { autonomy: 'full' })).toMatchObject({ action: 'allow', via: 'rule' });
+  });
+});
+
+describe('file rules per repository (PLQ-458, D36)', () => {
+  const wt = { cwd: '/data/workspaces/t1' };
+  const web = { ...wt, repoId: 'repo-web', repoName: 'web' };
+  const payments = { ...wt, repoId: 'repo-payments', repoName: 'payments' };
+  const dirRule: PermissionRuleSpec = { kind: 'edit_path', pattern: 'src/**', repoId: 'repo-web' };
+
+  it('matches a file rule only in the worktree of its own repository', () => {
+    const call = edit('/data/workspaces/t1/src/a.ts');
+    expect(matchesPermissionRule(dirRule, call, web)).toBe(true);
+    expect(matchesPermissionRule(dirRule, call, payments)).toBe(false);
+    // a run without a repository (the agent's own directory) is not the repository either
+    expect(matchesPermissionRule(dirRule, call, { ...wt, repoId: null })).toBe(false);
+    // a rule made without a repository applies only to runs without one
+    const noRepo: PermissionRuleSpec = { kind: 'edit_path', pattern: 'src/**', repoId: null };
+    expect(matchesPermissionRule(noRepo, call, { ...wt, repoId: null })).toBe(true);
+    expect(matchesPermissionRule(noRepo, call, web)).toBe(false);
+    // the run's repository is known but the rule has none recorded: no match either
+    expect(matchesPermissionRule({ kind: 'edit_path', pattern: 'src/**' }, call, web)).toBe(false);
+    // neither side knows a repository (callers before PLQ-458): path only, as before
+    expect(matchesPermissionRule({ kind: 'edit_path', pattern: 'src/**' }, call, wt)).toBe(true);
+    expect(matchesPermissionRule({ kind: 'write_path', pattern: 'src/a.ts', repoId: 'repo-web' }, edit('/data/workspaces/t1/src/a.ts', 'Write'), payments)).toBe(false);
+  });
+
+  it('keeps command, MCP and domain rules per project, whatever the repository', () => {
+    expect(matchesPermissionRule({ kind: 'bash_prefix', pattern: 'npm test', repoId: null }, bash('npm test'), payments)).toBe(true);
+    expect(matchesPermissionRule({ kind: 'mcp_tool', pattern: 'mcp__github__create_issue' }, { kind: 'tool', tool: 'mcp__github__create_issue', input: {} }, web)).toBe(true);
+    expect(matchesPermissionRule({ kind: 'web_domain', pattern: 'docs.example.com' }, fetchUrl('https://docs.example.com/x'), payments)).toBe(true);
+  });
+
+  it('names the repository in the file proposals', () => {
+    const res = proposePermissionRules(edit('/data/workspaces/t1/src/billing/pay.ts'), payments);
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.proposals[0]!.allows).toContain('w repozytorium payments');
+    expect(res.proposals[1]!.allows).toContain('Tylko w repozytorium payments.');
+    const plain = proposePermissionRules(edit('/data/workspaces/t1/src/billing/pay.ts'), wt);
+    expect(plain.ok && plain.proposals[0]!.allows).toContain('w katalogu roboczym');
+    expect(isRepoScopedRuleKind('edit_path')).toBe(true);
+    expect(isRepoScopedRuleKind('bash_prefix')).toBe(false);
   });
 });

@@ -82,6 +82,8 @@ export const SERVER_CAPABILITIES = [
   'linear-boards',
   /** PLQ-457 (D36): webhooks map to a project repository (`repoId` in GitHub / Sentry payloads, `sentryProject` on repositories); gate CI checks per repository (`check@repo`) */
   'repo-webhooks',
+  /** PLQ-458 (D36): file „Zawsze pozwalaj” rules belong to one repository (`repoId` on rules and on rule options) */
+  'permission-rules-repo',
 ] as const;
 
 export const serverCapabilitySchema = z.enum(SERVER_CAPABILITIES);

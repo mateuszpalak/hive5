@@ -1,6 +1,7 @@
 import {
   autonomyReason,
   decideToolPermission,
+  isRepoScopedRuleKind,
   PERMISSION_RULE_KINDS,
   permissionRuleLabel,
   permissionStopsWith,
@@ -11,6 +12,7 @@ import {
   type PermissionEnv,
   type PermissionRuleOptions,
   type PermissionToolCall,
+  type ProjectRepo,
 } from '@hive/contracts';
 import { z } from 'zod';
 import type { ModuleContext } from '../../sdk.ts';
@@ -33,11 +35,17 @@ import type { AgentApproval, RuleChoice } from './types.ts';
  * (who may decide anyone's approvals) can make it apply to everyone. Rules apply only to runs the
  * acting person started themselves (`autoApproveTools`): a webhook, an event or an untrusted
  * agent chain keeps asking. High-risk calls never match (built-in stops).
+ *
+ * PLQ-458 (D36): a file rule (`edit_path` / `write_path`) carries the repository of the run's
+ * workspace (`agent_runs.repo_id`, null = no repository) and matches only runs in that same
+ * repository; other kinds stay per project.
  */
 
 export const listRulesQuerySchema = z.object({
   agentId: z.string().uuid().optional(),
   projectId: z.string().uuid().optional(),
+  /** PLQ-458: file rules of one repository */
+  repoId: z.string().uuid().optional(),
 });
 
 /** a rule ready to be stored (`prepare` → decide the approval → `create`) */
@@ -45,6 +53,8 @@ export interface RuleSpec {
   orgId: Id;
   agentId: Id | null;
   projectId: Id | null;
+  /** PLQ-458: file rules only (the run's repository, null = none) */
+  repoId: Id | null;
   appliesToUserId: Id | null;
   kind: AgentPermissionRule['kind'];
   pattern: string;
@@ -62,6 +72,7 @@ interface RuleRow {
   orgId: Id;
   agentId: Id | null;
   projectId: Id | null;
+  repoId: Id | null;
   appliesToUserId: Id | null;
   kind: AgentPermissionRule['kind'];
   pattern: string;
@@ -74,6 +85,8 @@ interface RuleRow {
   projectName?: string | null;
   createdByName?: string | null;
   appliesToName?: string | null;
+  repoName?: string | null;
+  repoSlug?: string | null;
   agentOwnerId?: Id | null;
 }
 
@@ -83,6 +96,8 @@ interface RunRow {
   agentId: Id;
   actingUserId: Id;
   cwd: string | null;
+  /** PLQ-458: the repository the run works in (null = none) */
+  repoId: Id | null;
   context: AgentRunContext | null;
   /** PLQ-433: a planning run is never allowed by a rule or a level */
   planPhase?: 'planning' | 'approved' | null;
@@ -104,6 +119,7 @@ function toRule(r: RuleRow): AgentPermissionRule {
     createdBy: r.createdBy,
     createdAt: iso(r.createdAt)!,
     sourceApprovalId: r.sourceApprovalId,
+    repoId: r.repoId ?? null,
     useCount: r.useCount,
     lastUsedAt: iso(r.lastUsedAt),
     label: permissionRuleLabel(r),
@@ -111,6 +127,8 @@ function toRule(r: RuleRow): AgentPermissionRule {
     ...(r.projectName !== undefined ? { projectName: r.projectName } : {}),
     ...(r.createdByName !== undefined ? { createdByName: r.createdByName } : {}),
     ...(r.appliesToName !== undefined ? { appliesToName: r.appliesToName } : {}),
+    ...(r.repoName !== undefined ? { repoName: r.repoName } : {}),
+    ...(r.repoSlug !== undefined ? { repoSlug: r.repoSlug } : {}),
   };
 }
 
@@ -119,8 +137,9 @@ function projectOf(run: RunRow): Id | null {
   return typeof p === 'string' && p ? p : null;
 }
 
-function envOf(run: RunRow | null): PermissionEnv {
-  return { cwd: run?.cwd ?? null };
+/** PLQ-458: the run's repository is always passed, so a file rule of another repository never matches */
+function envOf(run: RunRow | null, repo: Pick<ProjectRepo, 'name'> | null = null): PermissionEnv {
+  return { cwd: run?.cwd ?? null, repoId: run?.repoId ?? null, ...(repo ? { repoName: repo.name } : {}) };
 }
 
 function callOf(a: Pick<AgentApproval, 'kind' | 'tool' | 'input' | 'title' | 'detail'>): PermissionToolCall {
@@ -142,19 +161,30 @@ export function createPermissionRules(ctx: ModuleContext, stopRules: StopRules |
   }
 
   async function loadRun(runId: Id): Promise<RunRow | null> {
-    const [row] = await db<RunRow[]>`SELECT id, org_id, agent_id, acting_user_id, cwd, context, plan_phase FROM agent_runs WHERE id = ${runId}`;
+    const [row] = await db<RunRow[]>`SELECT id, org_id, agent_id, acting_user_id, cwd, repo_id, context, plan_phase FROM agent_runs WHERE id = ${runId}`;
     return row ?? null;
   }
 
-  /** active rules that may apply to a call of this agent, in this project, for this person */
-  async function activeRules(input: { orgId: Id; agentId: Id; projectId: Id | null; userId: Id }): Promise<RuleRow[]> {
+  /**
+   * active rules that may apply to a call of this agent, in this project, for this person; file
+   * rules only of the run's repository (PLQ-458)
+   */
+  async function activeRules(input: { orgId: Id; agentId: Id; projectId: Id | null; repoId: Id | null; userId: Id }): Promise<RuleRow[]> {
     return db<RuleRow[]>`
       SELECT * FROM agent_permission_rules
       WHERE org_id = ${input.orgId} AND revoked_at IS NULL
         AND project_id IS NOT DISTINCT FROM ${input.projectId}
         AND (agent_id = ${input.agentId} OR agent_id IS NULL)
         AND (applies_to_user_id IS NULL OR applies_to_user_id = ${input.userId})
+        AND (kind NOT IN ('edit_path', 'write_path') OR repo_id IS NOT DISTINCT FROM ${input.repoId})
       ORDER BY agent_id NULLS LAST, created_at`;
+  }
+
+  /** PLQ-458: the repository a run works in, when it is one of the run's project */
+  async function runRepo(run: RunRow | null): Promise<ProjectRepo | null> {
+    if (!run?.repoId) return null;
+    const repo = await ctx.identity.getProjectRepo(run.repoId).catch(() => null);
+    return repo && repo.orgId === run.orgId && repo.projectId === projectOf(run) ? repo : null;
   }
 
   async function getRule(id: Id): Promise<RuleRow | null> {
@@ -189,7 +219,7 @@ export function createPermissionRules(ctx: ModuleContext, stopRules: StopRules |
       // rules carry the person's own authority: only runs they started themselves (no webhook,
       // event, untrusted agent chain or someone else's automation on their account)
       const trusted = capabilitiesFor(run.context?.provenance, run.actingUserId).autoApproveTools;
-      const rules = trusted ? await activeRules({ orgId: input.orgId, agentId: input.agentId, projectId: projectOf(run), userId: input.actingUserId }) : [];
+      const rules = trusted ? await activeRules({ orgId: input.orgId, agentId: input.agentId, projectId: projectOf(run), repoId: run.repoId ?? null, userId: input.actingUserId }) : [];
       // PLQ-430: the run's autonomy level (untrusted runs: Ask unless an admin set their automation's level)
       const level = autonomy ? await autonomy.forRun(run) : null;
       const autonomyLevel = level?.effective.level ?? 'ask';
@@ -232,13 +262,15 @@ export function createPermissionRules(ctx: ModuleContext, stopRules: StopRules |
       if (!canDecide(approval, viewer)) throw forbidden('Decyzję podejmuje osoba, w imieniu której działa agent, albo administrator');
       if (approval.status !== 'pending') return { eligible: false, reason: 'Ta prośba została już rozstrzygnięta.' };
       const run = await loadRun(approval.runId);
-      const proposed = proposePermissionRules(callOf(approval), envOf(run), await stopsFor(approval.orgId, run));
+      const repo = await runRepo(run);
+      const proposed = proposePermissionRules(callOf(approval), envOf(run, repo), await stopsFor(approval.orgId, run));
       if (!proposed.ok) return { eligible: false, reason: proposed.reason };
       return {
         eligible: true,
         proposals: proposed.proposals,
         scopes: run && projectOf(run) ? ['agent', 'project'] : ['agent'],
         canApplyToEveryone: viewer.isAdmin,
+        repo: repo ? { id: repo.id, name: repo.name, slug: repo.slug } : null,
       };
     },
 
@@ -257,10 +289,14 @@ export function createPermissionRules(ctx: ModuleContext, stopRules: StopRules |
       const projectId = run ? projectOf(run) : null;
       if (choice.scope === 'project' && !projectId) throw badRequest('Przebieg nie należy do projektu — reguła może dotyczyć tylko tego agenta');
       if (choice.forEveryone && !viewer.isAdmin) throw forbidden('Regułę dla wszystkich osób tworzy tylko administrator');
+      // PLQ-458 (D36): a file rule belongs to the run's repository; a run outside a project has none
+      const repo = projectId && isRepoScopedRuleKind(chosen.kind) ? await runRepo(run) : null;
+      if (projectId && isRepoScopedRuleKind(chosen.kind) && run?.repoId && !repo) throw badRequest('Repozytorium tego przebiegu już nie istnieje. Ta zgoda może być tylko jednorazowa.');
       return {
         orgId: approval.orgId,
         agentId: choice.scope === 'agent' ? approval.agentId : null,
         projectId,
+        repoId: repo?.id ?? null,
         appliesToUserId: choice.forEveryone ? null : approval.actingUserId,
         kind: chosen.kind,
         pattern: chosen.pattern,
@@ -272,8 +308,8 @@ export function createPermissionRules(ctx: ModuleContext, stopRules: StopRules |
     async create(spec: RuleSpec): Promise<AgentPermissionRule> {
       if (!KINDS.has(spec.kind)) throw badRequest('Nieznany rodzaj reguły');
       const [inserted] = await db<RuleRow[]>`
-        INSERT INTO agent_permission_rules (org_id, project_id, agent_id, applies_to_user_id, kind, pattern, created_by, source_approval_id)
-        VALUES (${spec.orgId}, ${spec.projectId}, ${spec.agentId}, ${spec.appliesToUserId}, ${spec.kind}, ${spec.pattern}, ${spec.createdBy}, ${spec.sourceApprovalId})
+        INSERT INTO agent_permission_rules (org_id, project_id, repo_id, agent_id, applies_to_user_id, kind, pattern, created_by, source_approval_id)
+        VALUES (${spec.orgId}, ${spec.projectId}, ${spec.repoId}, ${spec.agentId}, ${spec.appliesToUserId}, ${spec.kind}, ${spec.pattern}, ${spec.createdBy}, ${spec.sourceApprovalId})
         ON CONFLICT DO NOTHING RETURNING *`;
       const row =
         inserted ??
@@ -282,6 +318,7 @@ export function createPermissionRules(ctx: ModuleContext, stopRules: StopRules |
             SELECT * FROM agent_permission_rules
             WHERE org_id = ${spec.orgId} AND revoked_at IS NULL AND kind = ${spec.kind} AND pattern = ${spec.pattern}
               AND project_id IS NOT DISTINCT FROM ${spec.projectId} AND agent_id IS NOT DISTINCT FROM ${spec.agentId}
+              AND repo_id IS NOT DISTINCT FROM ${spec.repoId}
               AND applies_to_user_id IS NOT DISTINCT FROM ${spec.appliesToUserId}`
         )[0];
       if (!row) throw badRequest('Nie udało się zapisać reguły');
@@ -291,31 +328,42 @@ export function createPermissionRules(ctx: ModuleContext, stopRules: StopRules |
           actor: { kind: 'user', id: spec.createdBy },
           action: 'agent.permission_rule.created',
           target: row.id,
-          data: { kind: row.kind, pattern: row.pattern, agentId: row.agentId, projectId: row.projectId, appliesToUserId: row.appliesToUserId, approvalId: spec.sourceApprovalId },
+          data: {
+            kind: row.kind,
+            pattern: row.pattern,
+            agentId: row.agentId,
+            projectId: row.projectId,
+            repoId: row.repoId,
+            appliesToUserId: row.appliesToUserId,
+            approvalId: spec.sourceApprovalId,
+          },
         });
       }
-      return toRule(row);
+      const repo = row.repoId ? await ctx.identity.getProjectRepo(row.repoId).catch(() => null) : null;
+      return toRule({ ...row, ...(repo ? { repoName: repo.name, repoSlug: repo.slug } : {}) });
     },
 
     /**
      * Rules the viewer may see: admins every rule of the org; others the rules that apply to their
      * runs or that they created. Optional filters: an agent (its own rules and the project-wide
-     * rules, which cover every agent) and a project.
+     * rules, which cover every agent), a project and a repository (its file rules, PLQ-458).
      */
     async list(orgId: Id, viewer: Viewer, filter: z.infer<typeof listRulesQuerySchema> = {}): Promise<AgentPermissionRule[]> {
       const rows = await db<RuleRow[]>`
-        SELECT r.*, a.name AS agent_name, p.name AS project_name,
+        SELECT r.*, a.name AS agent_name, p.name AS project_name, pr.name AS repo_name, pr.slug AS repo_slug,
                COALESCE(NULLIF(cu.name, ''), cu.email) AS created_by_name, COALESCE(NULLIF(au.name, ''), au.email) AS applies_to_name
         FROM agent_permission_rules r
         LEFT JOIN agents a ON a.id = r.agent_id
         LEFT JOIN projects p ON p.id = r.project_id
+        LEFT JOIN project_repos pr ON pr.id = r.repo_id
         LEFT JOIN users cu ON cu.id = r.created_by
         LEFT JOIN users au ON au.id = r.applies_to_user_id
         WHERE r.org_id = ${orgId} AND r.revoked_at IS NULL
           ${viewer.isAdmin ? db`` : db`AND (r.applies_to_user_id IS NULL OR r.applies_to_user_id = ${viewer.userId} OR r.created_by = ${viewer.userId})`}
           ${filter.agentId ? db`AND (r.agent_id = ${filter.agentId} OR r.agent_id IS NULL)` : db``}
           ${filter.projectId ? db`AND r.project_id = ${filter.projectId}` : db``}
-        ORDER BY p.name NULLS FIRST, r.agent_id NULLS FIRST, r.created_at DESC
+          ${filter.repoId ? db`AND r.repo_id = ${filter.repoId}` : db``}
+        ORDER BY p.name NULLS FIRST, pr.position NULLS FIRST, r.agent_id NULLS FIRST, r.created_at DESC
         LIMIT 500`;
       return rows.map(toRule);
     },
@@ -335,7 +383,7 @@ export function createPermissionRules(ctx: ModuleContext, stopRules: StopRules |
         actor: { kind: 'user', id: viewer.userId },
         action: 'agent.permission_rule.revoked',
         target: ruleId,
-        data: { kind: row.kind, pattern: row.pattern, agentId: row.agentId, projectId: row.projectId },
+        data: { kind: row.kind, pattern: row.pattern, agentId: row.agentId, projectId: row.projectId, repoId: row.repoId },
       });
       return toRule(row);
     },
