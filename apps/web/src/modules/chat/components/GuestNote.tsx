@@ -14,7 +14,7 @@ const { t: tr } = chatComponentMessages;
 
 /**
  * An agent @mentioned in a private conversation it is not part of answers that one message as a
- * guest (`metadata.guest`) and does not join — a 1:1 stays a 1:1. The note says so and offers a
+ * guest (`metadata.guest`) and does not join: a 1:1 stays a 1:1. The note says so and offers a
  * separate group conversation with the guest for a lasting 3-way talk.
  */
 export function isGuestReply(m: Pick<ChatMessage, 'author' | 'metadata'>): boolean {

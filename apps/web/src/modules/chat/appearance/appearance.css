@@ -1,5 +1,5 @@
 /*
- * W5 — the person's chat look. `.chat-frame` (MessageList, the settings preview) carries
+ * W5. The person's chat look. `.chat-frame` (MessageList, the settings preview) carries
  * data-chat-layout / -text / -density / -wallpaper; MessageItem marks its parts with data-chat-*.
  * Plain (unlayered) CSS on purpose: it has to win over the Tailwind utilities on those parts.
  */

@@ -138,7 +138,7 @@ describe('collapsed section sidebar', () => {
     expect(localStorage.getItem('hive.sidebar.collapsed.u1')).toBeNull();
   });
 
-  it('⌘\\ / Ctrl+\\ is the toggle shortcut — not ⌘B (bold in text fields)', () => {
+  it('⌘\\ / Ctrl+\\ is the toggle shortcut, not ⌘B (bold in text fields)', () => {
     const ev = (over: Partial<KeyboardEvent>) => ({ key: '\\', code: 'Backslash', metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, ...over }) as KeyboardEvent;
     expect(matchesShortcut(ev({ metaKey: true }), 'mod+\\', true)).toBe(true);
     expect(matchesShortcut(ev({ ctrlKey: true }), 'mod+\\', false)).toBe(true);

@@ -58,7 +58,7 @@ export interface ApprovalDecisionEntry {
   at: IsoDate;
 }
 
-// ---- v3 gate rules card (PLAN §15.1 p.3a, p.12) — mirrors apps/server/src/modules/workflows/gate-rules.ts
+// ---- v3 gate rules card (PLAN §15.1 p.3a, p.12): mirrors apps/server/src/modules/workflows/gate-rules.ts
 
 export type GateRequirementKind = GateRequirement['kind'] | 'criteria';
 export interface GateCardRequirement extends Omit<GateRequirement, 'kind'> {
@@ -127,7 +127,7 @@ export interface Approval {
   comment: string | null;
   createdAt: IsoDate;
   decidedAt: IsoDate | null;
-  /** v3 — absent on gates opened before the rules card existed */
+  /** v3: absent on gates opened before the rules card existed */
   checklist?: ChecklistItem[];
   agentOpinions?: AgentOpinion[];
   card?: GateCard | null;
@@ -161,7 +161,7 @@ export interface RunDetail {
   approvals: Approval[];
   artifacts: Artifact[];
   workflow: { id: Id; name: string; version: number; slug: string } | null;
-  /** v3: per open gate (approval id) — whether the viewer may decide, and why not */
+  /** v3: per open gate (approval id): whether the viewer may decide, and why not */
   gateAccess?: Record<Id, GateAccess>;
 }
 

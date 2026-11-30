@@ -14,7 +14,7 @@ const { t } = knowledgeMessages;
 
 type Tab = 'content' | 'history';
 
-/** /knowledge/doc/$docId — rendered document, metadata, links, backlinks and history. */
+/** /knowledge/doc/$docId: rendered document, metadata, links, backlinks and history. */
 export function DocPage() {
   const { docId } = useParams({ strict: false }) as { docId: string };
   const navigate = useNavigate();

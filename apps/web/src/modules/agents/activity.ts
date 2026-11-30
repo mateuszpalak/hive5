@@ -2,7 +2,7 @@ import type { AgentActivityRow } from '@hive/contracts';
 import { agentsMessages } from './messages';
 
 /**
- * PLAN §15.1 p.13 — readable activity: consecutive reads / searches are folded into one line
+ * PLAN §15.1 p.13. Readable activity: consecutive reads / searches are folded into one line
  * ("Read 6 files"), failures are never folded, rows update in place by id.
  */
 

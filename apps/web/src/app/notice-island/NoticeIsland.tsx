@@ -11,7 +11,7 @@ import { formatTime, lazyRecord } from '@/lib/i18n';
 import { noticeMessages } from './messages';
 
 const IS_MAC = detectMac();
-/** ⌥⌘N / Ctrl+Alt+N — jump into the island (listed in the shortcuts help) */
+/** ⌥⌘N / Ctrl+Alt+N: jump into the island (listed in the shortcuts help) */
 export const NOTICE_SHORTCUT = 'mod+alt+n';
 
 const ICON: Record<NoticeKind, LucideIcon> = {
@@ -47,7 +47,7 @@ function usePageVisible(): boolean {
 }
 
 /**
- * Idea U4 — the Notice Island. When something needs me while I'm elsewhere in the app, a compact
+ * Idea U4: the Notice Island. When something needs me while I'm elsewhere in the app, a compact
  * pill hangs under the window's top bar, centred (on phones: a banner at the top). It never
  * covers the bar itself, so the DM tabs in the bar's `center` slot stay visible and clickable.
  * Hover, click or ⌥⌘N opens it into a small card where I act in place: modules fill
@@ -79,7 +79,7 @@ export function NoticeIsland() {
   const open = mode !== 'collapsed';
   const engaged = open || hovering || focusWithin;
 
-  // never for the conversation (or page) already on screen — also when I navigate there myself
+  // never for the conversation (or page) already on screen, even when I navigate there myself
   useEffect(() => {
     for (const n of state.list) if (isLinkOnScreen(n.link, here)) dismissNotice(n.key);
   }, [state.list, here]);
@@ -89,7 +89,7 @@ export function NoticeIsland() {
     return () => setNoticeEngaged(false);
   }, [engaged]);
 
-  // a non-decision leaves a while after it was shown — not while I'm hovering, reading or typing,
+  // a non-decision leaves a while after it was shown, not while I'm hovering, reading or typing,
   // and the clock only runs while the window is visible. Messages queued behind a waiting decision
   // (seen only as the count) leave on the same clock; decisions never do.
   const noticeKey = notice?.key;

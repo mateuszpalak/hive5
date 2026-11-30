@@ -8,7 +8,7 @@ import { agentsMessages } from './messages';
 
 const { t } = agentsMessages;
 
-/** Details of every agent template (role, needs) — the same cache entries as the marketplace item page. */
+/** Details of every agent template (role, needs): the same cache entries as the marketplace item page. */
 export function useTemplateDetails(items: CatalogItemView[]) {
   const { org } = useSession();
   return useQueries({

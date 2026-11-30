@@ -51,7 +51,7 @@ export interface MessageItemProps {
   inThread?: boolean;
   /** reply also sent to the channel: the start of its thread when that is not right above */
   threadRootPreview?: string | null;
-  /** W5: a sample in the appearance preview — no actions, no module cards, no requests */
+  /** W5: a sample in the appearance preview: no actions, no module cards, no requests */
   preview?: boolean;
 }
 
@@ -91,7 +91,7 @@ function EmojiPicker({ onPick, onClose }: { onPick: (e: string) => void; onClose
   );
 }
 
-/** `withTool: false` — the work block under the reply already shows the current step (idea W1) */
+/** `withTool: false`: the work block under the reply already shows the current step (idea W1) */
 function StreamingIndicator({
   messageId,
   withTool = true,
@@ -208,7 +208,7 @@ export const MessageItem = memo(function MessageItem({
   const payerId = messagePayerId(m);
   const guest = isGuestReply(m);
   const steer = steerMark(m);
-  // private 👍 / 👎 on agent replies (AgentFeedback.tsx) — never a public 👎 count
+  // private 👍 / 👎 on agent replies (AgentFeedback.tsx); never a public 👎 count
   // PLQ-421: no 👍/👎 on a server that cannot store them
   const feedbackSupported = useServerCapability('agent-learning') !== false;
   const rateable = !preview && feedbackSupported && isRateableAgentReply(m);
@@ -463,7 +463,7 @@ export const MessageItem = memo(function MessageItem({
   );
 });
 
-/** Cards other modules put under a message (agent approvals, workflow gates — `chat.message.after`). */
+/** Cards other modules put under a message (agent approvals, workflow gates; `chat.message.after`). */
 function MessageCards({ m }: { m: ChatMessage }) {
   return (
     <ModuleSlot

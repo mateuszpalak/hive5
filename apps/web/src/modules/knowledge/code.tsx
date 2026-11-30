@@ -95,7 +95,7 @@ function CoverageRow({ state, title, detail }: { state: 'yes' | 'partial' | 'no'
 }
 
 /**
- * What the Wiedza search covers — the in-product answer to "is my code / chat / file indexed?".
+ * What the Wiedza search covers: the in-product answer to "is my code / chat / file indexed?".
  * Shown on Knowledge → Code and in Settings → Knowledge.
  */
 export function CoverageList({ overview, className }: { overview: CodeIndexOverview | undefined; className?: string }) {

@@ -16,7 +16,7 @@ const TEMPLATE_ICONS: Record<TemplateId, typeof Bug> = { digest: Newspaper, sent
 
 type Filter = AutomationsFilter;
 
-/** /automations — list of the org's automations with status, toggles and quick-start templates. */
+/** /automations: list of the org's automations with status, toggles and quick-start templates. */
 export function AutomationsPage() {
   const { project, projects, user, hasRole } = useSession();
   const automations = useAutomations();

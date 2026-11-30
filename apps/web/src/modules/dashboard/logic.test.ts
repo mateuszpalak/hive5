@@ -136,7 +136,7 @@ describe('dashboard widgets', () => {
       ...(detail ? { detail } : {}),
     });
     const list = failedRuns([
-      run('a', 'Feature delivery: błąd', '2026-11-27T10:00:00Z', 'failed', 'Osoba uruchamiająca agenta nie ma połączonego konta Claude — połącz je w Ustawieniach → Konta AI.'),
+      run('a', 'Feature delivery: błąd', '2026-11-27T10:00:00Z', 'failed', 'Osoba uruchamiająca agenta nie ma połączonego konta Claude. Połącz je w Ustawieniach → Konta AI.'),
       run('b', 'Wydanie: błąd', '2026-11-27T09:00:00Z', 'failed', 'Timeout'),
       run('c', 'Wydanie: zakończony', '2026-11-27T11:00:00Z', 'succeeded'),
       run('d', 'Raport: błąd', '2026-11-27T08:00:00Z', 'failed', 'Timeout'),

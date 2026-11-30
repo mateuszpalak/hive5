@@ -182,7 +182,7 @@ export function StartRunDialog({
               </Field>
             ) : null,
           )}
-        {/* the raw key/value context is for people who write workflows — out of the way by default */}
+        {/* the raw key/value context is for people who write workflows, so out of the way by default */}
         <details className="group rounded-lg border border-border" open={advanced} onToggle={(e) => setAdvanced((e.currentTarget as HTMLDetailsElement).open)}>
           <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-muted hover:text-fg focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
             <ChevronRight className="size-4 transition-transform group-open:rotate-90" aria-hidden />

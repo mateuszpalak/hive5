@@ -45,7 +45,7 @@ function Keys({ keys }: { keys: string }) {
 
 /**
  * The gate card with its decision: rules card (checklist ticking, CI refresh), approvers, agent
- * opinions, decisions so far and — for people who may decide — comment, approve and reject.
+ * opinions, decisions so far and (for people who may decide) comment, approve and reject.
  * The only place a person votes on a gate; lists link here instead of approving in one click.
  */
 export function GateDecisionCard({ detail, approval, catalog, current }: { detail: RunDetail; approval: Approval; catalog: Catalog | undefined; current: boolean }) {

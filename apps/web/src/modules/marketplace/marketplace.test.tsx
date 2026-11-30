@@ -28,7 +28,7 @@ const item = (over: Partial<CatalogItemView>): CatalogItemView => ({
 
 describe('lib', () => {
   it('slugifies Polish names', () => {
-    expect(slugify('Zażółć gęślą jaźń — Łódź!')).toBe('zazolc-gesla-jazn-lodz');
+    expect(slugify('Zażółć gęślą jaźń - Łódź!')).toBe('zazolc-gesla-jazn-lodz');
     expect(slugify('  Code Review  ')).toBe('code-review');
   });
 

@@ -1,5 +1,5 @@
 /**
- * PLQ-470 (D38): working with herdr sessions from Hive5 — the pure parts (links, keys, the input
+ * PLQ-470 (D38): working with herdr sessions from Hive5: the pure parts (links, keys, the input
  * queue, buffering early output, notices) and the HTTP calls of the live view. The view itself is
  * `HerdrLiveView.tsx`; the page `HerdrLivePage.tsx`.
  */
@@ -215,7 +215,7 @@ export const herdrLiveApi = {
   input: (deviceId: string, attachId: string, data: string) => api.post<{ ok: true }>(`${base(deviceId)}/${attachId}/input`, { data }),
   resize: (deviceId: string, attachId: string, cols: number, rows: number) => api.post<{ ok: true }>(`${base(deviceId)}/${attachId}/resize`, { cols, rows }),
   keepalive: (deviceId: string, attachId: string) => api.post<{ ok: true }>(`${base(deviceId)}/${attachId}/keepalive`, {}),
-  /** `unloading`: the tab is closing — the request must outlive the page */
+  /** `unloading`: the tab is closing; the request must outlive the page */
   close: (deviceId: string, attachId: string, unloading = false) => api.delete<{ ok: true }>(`${base(deviceId)}/${attachId}`, unloading ? { keepalive: true } : {}),
 };
 

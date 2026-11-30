@@ -82,7 +82,7 @@ export interface MentionCandidate {
   status?: ShownStatus | null;
 }
 
-/** people first, then the team's agents, then remote (A2A) agents — also the display groups */
+/** people first, then the team's agents, then remote (A2A) agents; also the display groups */
 const KIND_ORDER: Record<MentionCandidate['kind'], number> = { user: 0, agent: 1, remote: 2 };
 export const MENTION_GROUP_LABEL = lazyRecord(['user', 'agent', 'remote'] as const satisfies readonly MentionCandidate['kind'][], (k) => chatMessages.t(`mention.${k}`));
 

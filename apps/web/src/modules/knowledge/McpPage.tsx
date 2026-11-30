@@ -49,7 +49,7 @@ function CopyBlock({ text, label }: { text: string; label: string }) {
   );
 }
 
-/** /knowledge/mcp — personal tokens + copy-paste config for Claude Code and other MCP clients. */
+/** /knowledge/mcp: personal tokens + copy-paste config for Claude Code and other MCP clients. */
 export function McpPage() {
   const { org, orgs } = useSession();
   const info = useMcpInfo();

@@ -44,7 +44,7 @@ export function NextRun({ iso }: { iso: string | null | undefined }) {
   );
 }
 
-/** Clickable `{{variable}}` chips — copy the token to the clipboard. */
+/** Clickable `{{variable}}` chips: copy the token to the clipboard. */
 export function VariableChips({ variables, onInsert }: { variables: string[]; onInsert?: (token: string) => void }) {
   if (variables.length === 0) return null;
   return (

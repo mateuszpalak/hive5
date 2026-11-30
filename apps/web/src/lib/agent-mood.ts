@@ -6,7 +6,7 @@ import { useWsTopic } from './hooks';
 export type { AgentMood };
 
 /**
- * W2 — the living mascot: what the plush bee of an agent is doing right now.
+ * W2. The living mascot: what the plush bee of an agent is doing right now.
  *
  * The coarse state comes from the agent's status (org-wide `agent.status.changed`); while a run streams
  * (`agent.run.event` on the run topic) the finer moods take over for a few seconds: thinking, typing

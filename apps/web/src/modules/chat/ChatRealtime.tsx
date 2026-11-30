@@ -27,7 +27,7 @@ export function ChatRealtime() {
   }, [badge]);
   useEffect(() => () => void platform.setBadge(0), []);
 
-  // after a reconnect we may have missed events — refetch what is on screen
+  // after a reconnect we may have missed events; refetch what is on screen
   const prevStatus = useRef(status);
   useEffect(() => {
     if (prevStatus.current !== 'open' && status === 'open' && prevStatus.current !== 'idle') void qc.invalidateQueries({ queryKey: chatKeys.all });
@@ -69,7 +69,7 @@ export function ChatRealtime() {
     // PLQ-407: tab titles (first message), unread per tab and reopened tabs of DMs
     if (m.conversationId || qc.getQueryData(chatKeys.conversations(m.channelId))) refreshTabs(m.channelId);
     if (mine) return;
-    // only the tab on screen is being read — other tabs of the same DM stay unread
+    // only the tab on screen is being read; other tabs of the same DM stay unread
     const visible = activeChannel.get() === m.channelId && activeConversation.get() === (m.conversationId ?? null) && platform.isForeground();
     if (visible) {
       scheduleRead(m.channelId, m.conversationId ?? null);

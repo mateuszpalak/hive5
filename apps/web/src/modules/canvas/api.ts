@@ -67,7 +67,7 @@ export function useRevision(channelId: Id, revision: number | null) {
   });
 }
 
-/** Put a document received from the server (save, WS) into the cache — never go back in revisions. */
+/** Put a document received from the server (save, WS) into the cache; never go back in revisions. */
 export function useStoreCanvas(channelId: Id) {
   const qc = useQueryClient();
   const { org } = useSession();

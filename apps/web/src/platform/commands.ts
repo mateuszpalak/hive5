@@ -73,7 +73,7 @@ export class CoreUnavailableError extends PlatformCommandError {
 /**
  * Unwrap a command result; command errors become `PlatformCommandError`. Tauri's own failures
  * (unknown command, badly typed argument, ACL denial) reject with a plain string, which the
- * generated runtime also reports as `status: 'error'` — those become a plain `Error`.
+ * generated runtime also reports as `status: 'error'`; those become a plain `Error`.
  */
 export async function run<T>(result: Promise<CommandResult<T>>): Promise<T> {
   const r = await result;

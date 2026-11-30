@@ -14,7 +14,7 @@ import { api } from '@/shell';
 import { agentKeys } from '../api';
 import { reviewKeys } from './api';
 
-/** PLQ-431 line comments and the live worktree — keys under ['agents', 'review', …]. */
+/** PLQ-431 line comments and the live worktree: keys under ['agents', 'review', …]. */
 export const commentKeys = {
   ofReview: (reviewId: Id) => ['agents', 'review', 'comments', 'review', reviewId] as const,
   ofRun: (runId: Id) => ['agents', 'review', 'comments', 'run', runId] as const,

@@ -337,7 +337,7 @@ export function RunPlans({ runId, planFirst, className }: { runId: Id; planFirst
 
 // ---- options: agent default, run option, conversation default -------------------------------------------
 
-/** Can this provider plan first? (Codex cannot — the option is disabled with this reason.) */
+/** Can this provider plan first? (Codex cannot; the option is disabled with this reason.) */
 export function providerPlanSupport(providers: readonly Pick<ProviderInfo, 'id' | 'name' | 'available' | 'planMode'>[] | undefined, providerId: string): PlanFirstSupport {
   return planFirstSupport(providers?.find((p) => p.id === providerId) ?? { id: providerId });
 }
@@ -378,7 +378,7 @@ function useChannelPlanFirst(channelId: Id, enabled: boolean) {
   });
 }
 
-/** Slot `channel.header`: the conversation's default — agents mentioned here plan first. */
+/** Slot `channel.header`: the conversation's default: agents mentioned here plan first. */
 export function ChannelPlanFirstToggle({ channelId, canWrite, archived }: ChannelSlotProps) {
   const supported = usePlanFirstSupported();
   const qc = useQueryClient();

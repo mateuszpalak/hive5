@@ -13,7 +13,7 @@ const centerRef = registerTopBarSlot('center');
 const actionsRef = registerTopBarSlot('actions');
 
 /**
- * The desktop window's top row (md+), drawn as window chrome — on macOS it is the title bar: the
+ * The desktop window's top row (md+), drawn as window chrome. On macOS it is the title bar: the
  * traffic lights sit at its left (`.titlebar-pad`) and it drags the window (platform/macos.ts:
  * any `<header>` at the top edge).
  *

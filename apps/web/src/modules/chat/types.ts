@@ -19,7 +19,7 @@ import type {
 /** Mirrors apps/server/src/modules/chat/types.ts (wire format of /api/chat). */
 export type ChannelMemberRole = ChatChannelMemberRole;
 
-/** Channel as /api/chat returns it — the contract (and its response schema) lives in @hive/contracts (PLQ-422). */
+/** Channel as /api/chat returns it; the contract (and its response schema) lives in @hive/contracts (PLQ-422). */
 export type ChannelSummary = ChatChannelView;
 
 export interface ChannelMemberInfo {

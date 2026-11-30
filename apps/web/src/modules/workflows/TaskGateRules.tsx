@@ -9,7 +9,7 @@ import { workflowsMessages } from './messages';
 
 const { t } = workflowsMessages;
 
-/** Open gates of workflow runs linked to a task — GET /api/workflows/gates?taskId= */
+/** Open gates of workflow runs linked to a task: GET /api/workflows/gates?taskId= */
 export interface TaskGateCard {
   runId: Id;
   nodeId: string;
@@ -37,7 +37,7 @@ export function useTaskGateCards(taskId: Id) {
 
 /**
  * Task page slot (`task.panel`, PLAN §15.1 p.12): the rules card of every open gate of the task's
- * workflow runs and — for a task linked to a GitHub pull request — of every gate that checks that
+ * workflow runs and (for a task linked to a GitHub pull request) of every gate that checks that
  * PR. The gate stays blocked until its card is green. Nothing when there is none.
  */
 export function TaskGateRules({ taskId }: TaskSlotProps) {

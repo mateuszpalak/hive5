@@ -14,7 +14,7 @@ import { knowledgeMessages } from './messages';
 
 const { t } = knowledgeMessages;
 
-/** /knowledge — tree by scope / project / type, list and hybrid (keywords + meaning) search. */
+/** /knowledge: tree by scope / project / type, list and hybrid (keywords + meaning) search. */
 export function DocsPage() {
   const params = useSearchParams();
   const filters = useMemo(() => parseFilters(params), [params]);

@@ -35,7 +35,7 @@ export function HiveScene({ size = 'md', className }: { size?: Size; className?:
 
 export interface EmptyStateProps {
   icon?: ReactNode;
-  /** image path (see ILLUSTRATIONS) or any node, e.g. <HiveScene /> — shown instead of the icon */
+  /** image path (see ILLUSTRATIONS) or any node, e.g. <HiveScene />; shown instead of the icon */
   illustration?: string | ReactNode;
   illustrationAlt?: string;
   size?: Size;

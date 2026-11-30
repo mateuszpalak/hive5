@@ -116,7 +116,7 @@ export function SettingsForm({ kind, slug, canTest }: { kind: CatalogKind; slug:
             if (f.type === 'select')
               return (
                 <Select {...p} value={String(value(f) ?? '')} onChange={(e) => set(f.key, e.target.value)}>
-                  <option value="">—</option>
+                  <option value="">–</option>
                   {f.options?.map((o) => (
                     <option key={o.value} value={o.value}>
                       {o.label}

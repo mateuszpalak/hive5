@@ -5,7 +5,7 @@ import { chatAttachmentMessages } from './messages';
 const { t: tr } = chatAttachmentMessages;
 
 /**
- * Upload one file to `POST /api/chat/attachments` with progress (XMLHttpRequest — fetch has no
+ * Upload one file to `POST /api/chat/attachments` with progress (XMLHttpRequest, fetch has no
  * upload progress). Auth like `api`: cookie in the browser, bearer in the desktop app.
  */
 export function uploadAttachment(file: File, opts: { channelId: Id; orgId: Id; onProgress?: (fraction: number) => void; signal?: AbortSignal }): Promise<Attachment> {

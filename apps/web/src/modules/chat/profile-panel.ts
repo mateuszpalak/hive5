@@ -46,7 +46,7 @@ export function profileHref(target: ProfileTarget): string {
   return target.kind === 'agent' ? `/agents/${encodeURIComponent(target.id)}` : `/people/${encodeURIComponent(target.id)}`;
 }
 
-/** a plain left click without modifiers — the one that opens the profile in the sidebar; anything else keeps the link's native behaviour */
+/** a plain left click without modifiers: the one that opens the profile in the sidebar; anything else keeps the link's native behaviour */
 export function isPlainClick(e: Pick<MouseEvent, 'button' | 'metaKey' | 'ctrlKey' | 'shiftKey' | 'altKey'>): boolean {
   return e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
 }

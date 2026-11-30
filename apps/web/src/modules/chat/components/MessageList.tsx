@@ -89,7 +89,7 @@ export function MessageList(props: MessageListProps) {
     setUnseen([]);
   }, [resetKey]);
 
-  /** keep to the bottom — unless the reply being followed would scroll past its own beginning */
+  /** keep to the bottom unless the reply being followed would scroll past its own beginning */
   const follow = (el: HTMLDivElement) => {
     const id = followReply.current;
     const node = id ? el.querySelector(`[data-message-id="${CSS.escape(id)}"]`) : null;

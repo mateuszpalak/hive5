@@ -581,7 +581,7 @@ function ActionCard({
 
 function ActionFields({ action, onChange, options, draft }: { action: AutomationActionDef; onChange: (a: AutomationActionDef) => void; options: AutomationOptions | undefined; draft: Draft }) {
   const { projects } = useSession();
-  const agents = options?.agents?.map((a) => ({ id: a.id, label: `${a.name}${a.role ? ` — ${a.role}` : ''}` })) ?? (options ? null : []);
+  const agents = options?.agents?.map((a) => ({ id: a.id, label: `${a.name}${a.role ? ` (${a.role})` : ''}` })) ?? (options ? null : []);
   const workflows = options?.workflows?.map((w) => ({ id: w.id, label: w.name })) ?? (options ? null : []);
   const channels = options?.channels?.map((c) => ({ id: c.id, label: `#${c.name}` })) ?? (options ? null : []);
 

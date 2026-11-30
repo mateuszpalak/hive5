@@ -13,7 +13,7 @@ export interface ProfileTriggerProps {
   labelled?: boolean;
   /**
    * a second trigger for the same person right next to a focusable one (the avatar beside the name):
-   * mouse only — out of the tab order and hidden from screen readers, so nothing is announced twice
+   * mouse only: out of the tab order and hidden from screen readers, so nothing is announced twice
    */
   pointerOnly?: boolean;
 }
