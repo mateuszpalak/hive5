@@ -13,7 +13,7 @@ const root = dirname(fileURLToPath(import.meta.url));
 const icons: Record<string, { title: string; viewBox: string; paths: { d: string }[] }> = LOGOS;
 
 const cell = (inner: string) =>
-  `<svg viewBox="0 0 40 44" aria-hidden="true"><path d="M20 2l18 13-6.9 21H8.9L2 15z" fill="var(--comb)" stroke="var(--honey-ink)" stroke-width="1.5" stroke-linejoin="round"/><g transform="translate(11 11)" fill="none" stroke="var(--fg)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${inner}</g></svg>`;
+  `<svg viewBox="0 0 40 44" aria-hidden="true"><path d="M20 2l18 13-6.9 21H8.9L2 15z" fill="var(--comb)" stroke="var(--honey)" stroke-width="1.5" stroke-linejoin="round"/><g transform="translate(11 11)" fill="none" stroke="var(--fg)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${inner}</g></svg>`;
 const glyphs: Record<string, string> = {
   chat: cell('<path d="M17 11a1.5 1.5 0 0 1-1.5 1.5H6L3 15.5V3.5A1.5 1.5 0 0 1 4.5 2h11A1.5 1.5 0 0 1 17 3.5z"/>'),
   market: cell('<path d="M2 6l1.5-4h11L16 6"/><path d="M2 6h14v2.5a2.3 2.3 0 0 1-4.6 0 2.3 2.3 0 0 1-4.6 0A2.3 2.3 0 0 1 2 8.5z"/><path d="M3.5 11v5h11v-5"/>'),

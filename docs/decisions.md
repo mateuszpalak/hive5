@@ -61,6 +61,7 @@ follows in code and product), **links**.
 | [D44](#d44) | 2026-11-30 | One left sidebar: named sections with the active section's sub-items nested below, collapsible to icons |
 | [D45](#d45) | 2026-11-30 | Polish: an agent is not a person, the plural is "agenty" |
 | [D46](#d46) | 2026-11-30 | The herdr integration is experimental: opt-in in Settings → Experimental, off by default |
+| [D47](#d47) | 2026-12-01 | The landing page is dark-only |
 
 ---
 
@@ -998,3 +999,18 @@ follows in code and product), **links**.
 - **Consequences:** D12's two per-device switches stay, now behind this one switch. A daemon run
   without a server keeps its own CLI opt-in (`hive5-core herdr set`), which is outside Hive5's UI.
 - **Links:** PLQ-494, D12, D13, D38, PLQ-470.
+
+<a id="d47"></a>
+## D47 (2026-12-01) The landing page is dark-only
+
+- **Context:** PLQ-503, owner decision. The landing page (`apps/landing`) followed the OS setting:
+  a light palette under `prefers-color-scheme: light` plus a `[data-theme="light"]` override, while
+  its art direction ("dark hive at night"), hero video, mascots and app mock are made for a dark
+  background.
+- **Decision:** the landing page is **dark-only**, whatever the OS or browser setting. There is no
+  light palette, no theme toggle and nothing sets `data-theme`. The page keeps
+  `color-scheme: dark` and a single dark `<meta name="theme-color">`.
+- **Consequences:** a new landing style uses the dark tokens only; a light variant needs a new
+  decision. The app (`apps/web`) is not affected: it keeps light and dark themes (`AGENTS.md` §7,
+  `docs/DESIGN.md`).
+- **Links:** PLQ-503.
