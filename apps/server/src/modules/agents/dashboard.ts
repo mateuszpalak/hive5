@@ -12,7 +12,13 @@ type DecisionSource = (orgId: Id, userId: Id) => Promise<DashboardDecision[]>;
 
 export function agentsDashboard(
   db: Queryable,
-  extra: { proposals?: DecisionSource; limitPauses?: DecisionSource; chainBrakes?: DecisionSource; autoDecided?: (orgId: Id, userId: Id) => Promise<{ today: number; since: string }> } = {},
+  extra: {
+    proposals?: DecisionSource;
+    limitPauses?: DecisionSource;
+    chainBrakes?: DecisionSource;
+    plans?: DecisionSource;
+    autoDecided?: (orgId: Id, userId: Id) => Promise<{ today: number; since: string }>;
+  } = {},
 ): DashboardContributor {
   const usage = createUsageService(db);
   return {
@@ -42,6 +48,8 @@ export function agentsDashboard(
       // F7: runs paused at 95 % of the person's limit · F12: agent chains waiting for them
       if (extra.limitPauses) decisions.push(...(await extra.limitPauses(q.orgId, q.userId)));
       if (extra.chainBrakes) decisions.push(...(await extra.chainBrakes(q.orgId, q.userId)));
+      // PLQ-438: "Plan first" plans waiting for the person behind the run (D35)
+      if (extra.plans) decisions.push(...(await extra.plans(q.orgId, q.userId)));
 
       const busy = await db<{ id: Id; name: string; status: 'working' | 'blocked'; statusRunId: Id | null }[]>`
         SELECT id, name, status, status_run_id FROM agents

@@ -20,6 +20,8 @@ import { syncingRepos } from './format';
 const STATUS_EVENTS: HiveEventType[] = [
   'agent.approval.requested',
   'agent.approval.decided',
+  // PLQ-438: a plan waiting for me counts (and ⌘J reaches it) as soon as it is handed over or decided
+  'agent.plan.changed',
   'agent.status.changed',
   'agent.run.finished',
   'workflow.run.updated',

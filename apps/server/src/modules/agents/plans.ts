@@ -1,4 +1,4 @@
-import type { Id, PlanFirstChannelSetting, RunPlan, RunPlanSource, RunPlanStatus } from '@hive/contracts';
+import type { DashboardDecision, Id, PlanFirstChannelSetting, RunPlan, RunPlanSource, RunPlanStatus } from '@hive/contracts';
 import type { Queryable } from '../../sdk.ts';
 
 /**
@@ -124,6 +124,36 @@ export function planLink(p: Pick<RunPlan, 'chat' | 'runId'>): string {
 export function planNoticeLink(p: Pick<RunPlan, 'chat' | 'runId' | 'id'>): string {
   const base = planLink(p);
   return `${base}${base.includes('?') ? '&' : '?'}plan=${p.id}`;
+}
+
+/** title of the plan's Dashboard / Inbox row */
+export function planDecisionTitle(p: Pick<RunPlan, 'agentName' | 'version'>): string {
+  return `${p.agentName}: plan to approve${p.version > 1 ? ` (version ${p.version})` : ''}`;
+}
+
+/**
+ * PLQ-438: the Dashboard / Inbox (and so mod+J) list plans waiting for the person behind the run. Admins may
+ * decide other people's plans too (D35), but those wait for their own person, not on the admin's
+ * dashboard (the same rule as tool approvals).
+ */
+export async function planDecisions(db: Queryable, orgId: Id, userId: Id): Promise<DashboardDecision[]> {
+  const rows = await db<PlanRow[]>`
+    ${SELECT(db)} WHERE p.org_id = ${orgId} AND p.status = 'pending' AND p.acting_user_id = ${userId}
+    ORDER BY p.created_at DESC LIMIT 20`;
+  return rows.map((r) => {
+    const p = planView(r);
+    return {
+      key: `plan:${p.id}`,
+      kind: 'plan' as const,
+      title: planDecisionTitle(p),
+      detail: p.title,
+      link: planLink(p),
+      createdAt: p.createdAt,
+      projectId: str(r.context?.['projectId']),
+      ref: { planId: p.id, runId: p.runId, agentId: p.agentId, version: String(p.version) },
+      from: p.agentName,
+    };
+  });
 }
 
 // ---- conversation defaults -------------------------------------------------------------------------

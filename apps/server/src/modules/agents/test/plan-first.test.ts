@@ -106,7 +106,7 @@ const notices: { kind: string; link?: string; title: string }[] = [];
 
 beforeAll(async () => {
   pluginsDir = await writeFakePlugins({ withoutPlanMode: ['nope'] });
-  t = await createTestApp({ modules: ['agents'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'sdk' } });
+  t = await createTestApp({ modules: ['agents', 'dashboard'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'sdk' } });
   t.services.provide('chat', fakeChat);
   t.bus.on('notification', ({ notification }) => void notices.push(notification));
   ala = await t.login('ala@plan.test', 'Ala');
@@ -249,6 +249,40 @@ describe('plan-first runs', () => {
     expect((await run.done).status).toBe('cancelled');
     expect((await plansOf(run.runId))[0]).toMatchObject({ id: plan.id, status: 'cancelled' });
     expect((await api('POST', `/api/agents/plans/${plan.id}/decide`, ala.token, { action: 'approve', version: 1 })).body).toMatchObject({ error: { code: 'plan_not_waiting' } });
+  });
+
+  it('a waiting plan is a `plan` decision on the Dashboard and in the Inbox for the person behind the run (PLQ-438)', async () => {
+    const agent = await newAgent({ permissions: 'full' });
+    const ch = channel([ala.user.id, bartek.user.id]);
+    const run = await chatTurn(ch, agent.id, ala.user.id, 'plan popraw stronę logowania', { planFirst: true });
+    const plan = await pendingPlan(run.runId);
+
+    type Dash = { decisions: { key: string; kind: string; title: string; detail?: string; link: string; from?: string; ref: Record<string, string> }[] };
+    const mine = (await api<Dash>('GET', '/api/dashboard', ala.token)).body.decisions.find((d) => d.kind === 'plan' && d.ref['planId'] === plan.id);
+    expect(mine).toMatchObject({
+      key: `plan:${plan.id}`,
+      title: `${plan.agentName}: plan to approve`,
+      detail: plan.title,
+      link: `/chat/${ch.id}`,
+      from: plan.agentName,
+      ref: { planId: plan.id, runId: run.runId, agentId: agent.id, version: '1' },
+    });
+    // it waits for the person behind the run, not for everybody who can read the conversation
+    expect((await api<Dash>('GET', '/api/dashboard', bartek.token)).body.decisions.some((d) => d.kind === 'plan')).toBe(false);
+
+    // Inbox: an agent's decision that needs action, decided in place (`decisionKind: plan`)
+    type Inbox = { items: { kind: string; needsAction: boolean; from: { kind: string; name: string } | null; reply: { kind: string; ref?: Record<string, string> }; tags: string[] }[] };
+    expect((await api('PUT', '/api/me/features/inbox', ala.token, { enabled: true })).status).toBe(200);
+    const inbox = await api<Inbox>('GET', '/api/dashboard/inbox', ala.token);
+    expect(inbox.status).toBe(200);
+    const item = inbox.body.items.find((i) => i.reply.kind === 'decision' && i.reply.ref?.['planId'] === plan.id);
+    expect(item).toMatchObject({ kind: 'decision', needsAction: true, from: { kind: 'agent', name: plan.agentName }, reply: { ref: { decisionKind: 'plan', version: '1' } } });
+    expect(item!.tags).toContain('agent_activity');
+
+    // once decided it is gone
+    await api('POST', `/api/agents/plans/${plan.id}/decide`, ala.token, { action: 'reject', version: 1 });
+    await run.done;
+    expect((await api<Dash>('GET', '/api/dashboard', ala.token)).body.decisions.some((d) => d.kind === 'plan')).toBe(false);
   });
 
   it('the conversation default makes its runs plan first; a run cannot switch a default off', async () => {

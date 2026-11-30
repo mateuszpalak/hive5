@@ -5,7 +5,14 @@ import type { DashboardActivityItem, DashboardCounters, DashboardData, Dashboard
 
 const post = vi.fn();
 const push = vi.fn();
-vi.mock('@/shell', () => ({ api: { post: (...a: unknown[]) => post(...a) } }));
+const slot = vi.fn();
+vi.mock('@/shell', () => ({
+  api: { post: (...a: unknown[]) => post(...a) },
+  ModuleSlot: ({ name, props }: { name: string; props: { decision: DashboardDecision; onDecided: () => void } }) => {
+    slot(name, props.decision.key);
+    return <button onClick={props.onDecided}>karta {props.decision.kind}</button>;
+  },
+}));
 vi.mock('@tanstack/react-router', () => ({
   useRouter: () => ({ history: { push } }),
   Link: ({ to, children, className }: { to: string; children: React.ReactNode; className?: string }) => (
@@ -23,6 +30,7 @@ afterEach(() => {
   cleanup();
   post.mockReset();
   push.mockReset();
+  slot.mockReset();
 });
 
 const now = new Date().toISOString();
@@ -87,6 +95,24 @@ describe('DecisionsWidget', () => {
     expect(post).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Zatwierdź' }));
     await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents/approvals/a2', { decision: 'approve' }));
+  });
+
+  it('unfolds a waiting plan card under its row, so it is decided in place (PLQ-438)', () => {
+    wrap(<DecisionsWidget decisions={[decision('plan', 'Planista: plan do akceptacji', { planId: 'p1', runId: 'r1', version: '1' })]} activity={[]} />);
+    const hero = screen.getByRole('region', { name: /Wymaga Twojej decyzji/ });
+    expect(within(hero).getByText('Planista: plan do akceptacji')).toBeTruthy();
+    expect(within(hero).getByText('Plan do akceptacji')).toBeTruthy();
+    // no blind approval from the row: the plan is read first
+    expect(within(hero).queryByRole('button', { name: 'Zatwierdź' })).toBeNull();
+    expect(slot).not.toHaveBeenCalled();
+    const toggle = within(hero).getByRole('button', { name: 'Przejrzyj plan' });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(toggle);
+    expect(slot).toHaveBeenCalledWith('dashboard.decision', 'plan:Planista: plan do akceptacji');
+    expect(within(hero).getByRole('button', { name: 'Zwiń' }).getAttribute('aria-expanded')).toBe('true');
+    expect(within(hero).getByText('karta plan')).toBeTruthy();
+    fireEvent.click(within(hero).getByRole('button', { name: /Otwórz/ }));
+    expect(push).toHaveBeenCalledWith('/x/plan');
   });
 
   it('puts a failed run in the hero with its next step', async () => {
