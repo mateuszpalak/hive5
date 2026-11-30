@@ -64,6 +64,9 @@ export function EditProjectDialog({ project, onClose }: { project: Project | nul
   const [confirmArchive, setConfirmArchive] = useState(false);
   // a server from before PLQ-451 (or still unknown) keeps the single „Repozytorium GitHub” field
   const reposSupported = useServerCapability('project-repos') === true;
+  // PLQ-456 (D36): the Linear team is set per board (Zadania → Tablice); the project field stays
+  // only while it still holds a value from before, so it can be cleared
+  const linearBoards = useServerCapability('linear-boards') === true;
   useEffect(() => setDraft(project ? draftOf(project) : null), [project]);
 
   const save = useMutation({
@@ -128,12 +131,20 @@ export function EditProjectDialog({ project, onClose }: { project: Project | nul
                 </Field>
               </>
             )}
-            <Field label="Linear — zespół (ID)">{(p) => <Input {...p} value={draft.linearTeamId} onChange={set('linearTeamId')} autoComplete="off" />}</Field>
+            {(!linearBoards || text(project.settings?.linearTeamId) !== '') && (
+              <Field
+                label="Linear — zespół (ID)"
+                help={linearBoards ? 'Dawne ustawienie. Zespół Linear przypisujesz teraz do tablicy (Zadania → Tablice); to pole działa tylko, gdy żadna tablica nie ma tego zespołu.' : undefined}
+              >
+                {(p) => <Input {...p} value={draft.linearTeamId} onChange={set('linearTeamId')} autoComplete="off" />}
+              </Field>
+            )}
             <Field label="Linear — projekt (ID)">{(p) => <Input {...p} value={draft.linearProjectId} onChange={set('linearProjectId')} autoComplete="off" />}</Field>
             <Field label="Sentry — projekt (slug)" help="Błędy z tego projektu Sentry trafiają do tego projektu Hive5">
               {(p) => <Input {...p} value={draft.sentryProject} onChange={set('sentryProject')} placeholder="backend" autoComplete="off" />}
             </Field>
           </div>
+          {linearBoards && <p className="text-xs text-muted">Zespół Linear przypisujesz do tablicy w Zadania → Tablice: zgłoszenia tego zespołu trafiają na tę tablicę.</p>}
           <p className="text-xs text-muted">Token GitHub (dla prywatnych repozytoriów i wypychania gałęzi) ustawisz w Integracje → GitHub.</p>
           {/* module sections (agents: the project's autonomy level, PLQ-430) — saved on their own, not with „Zapisz” */}
           <ModuleSlot name="project.settings" props={{ projectId: project.id, projectName: project.name }} />
