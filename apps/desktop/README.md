@@ -9,7 +9,7 @@ through `apps/web/src/platform` (see docs/ARCHITECTURE.md).
 | Webview security | `src-tauri/src/webview_guard.rs`: the main window is built in Rust (`create: false` in the config). CSP = fail-closed base from `tauri.conf.json` + the configured server's exact origin (http(s) and ws(s)) added to `connect-src` / `img-src` / `media-src` on every HTML load. Navigation outside the app is cancelled; allowed URLs (`https:`, `mailto:`, `http:` only for loopback or the configured server) go to the system browser; no new windows. The webview has no opener permissions: links leave through the `open_external` command |
 | Google login | system browser (`open_external`) → server → loopback `http://127.0.0.1:<port>/auth/callback` (Rust `start_auth_listener`) or deep link `hive5://auth` → `POST /auth/exchange` with PKCE verifier |
 | Session token | OS keychain via `keyring` (`secure_get/secure_set/secure_delete`), fallback: plugin-store |
-| Deep links | `tauri-plugin-deep-link`, scheme `hive`; `tauri-plugin-single-instance` (feature `deep-link`) routes links to the running instance on Linux/Windows |
+| Deep links | `tauri-plugin-deep-link`, scheme `hive5`; `tauri-plugin-single-instance` (feature `deep-link`) routes links to the running instance on Linux/Windows |
 | Notifications | `tauri-plugin-notification` |
 | Unread badge | `window.setBadgeCount` (JS) + tray tooltip/title (`set_unread`) |
 | Tray | show / quit; closing the window hides it to the tray. On macOS the menu-bar icon is a monochrome template image (`src-tauri/icons/tray/macos-template.png`, rendered from `assets/tray-template.svg` by `scripts/tray-icon.sh`, PLQ-492) that follows the light / dark menu bar; Windows / Linux use the coloured app icon |
@@ -72,6 +72,61 @@ In `desktop:dev` the first-run screen asks for the server: use `http://127.0.0.1
 server (CORS allows the Vite dev origin in non-production servers) or a production server URL (needs
 `HIVE_CORS_ORIGINS`, see below).
 macOS builds must be made on a Mac (`npm ci && npm run desktop:build`).
+
+## Arch Linux / Omarchy package (PLQ-499)
+
+A native pacman package (`hive5-<version>-<rel>-x86_64.pkg.tar.zst`) is made from the Linux `.deb`
+(nothing is compiled on the Arch machine). The files are in `packaging/arch/`: `PKGBUILD`, the
+launcher `hive-desktop.sh`, `hive5.install`, `build.sh` and `test.sh`.
+
+Build it on any Linux host with Docker (e.g. Ubuntu):
+
+```bash
+npm run desktop:build -- --bundles deb   # Hive5_<version>_amd64.deb with the hive5-core sidecar
+npm run desktop:arch                      # = packaging/arch/build.sh [path/to/.deb] [--no-test]
+# without docker group membership: sg docker -c 'npm run desktop:arch'
+```
+
+`build.sh` runs `makepkg` as a non-root user in an `archlinux` container, then `namcap`, writes the
+package and its `.sha256` to `apps/desktop/src-tauri/target/release/bundle/arch/` (`HIVE5_ARCH_OUT`
+changes it) and runs `test.sh` in a fresh container: `pacman -U`, file list, `ldd` (no missing
+libraries), `desktop-file-validate`, the `hive5://` handler, the launcher's environment, a short
+launch under Xvfb and `pacman -R`. Release builds attach the package too (`release.yml`, linux-x64).
+
+Install on Arch / Omarchy (the runtime dependencies come from the official repositories):
+
+```bash
+sha256sum -c hive5-*.pkg.tar.zst.sha256
+sudo pacman -U hive5-*.pkg.tar.zst
+hive-desktop             # or "Hive5" in the app launcher
+sudo pacman -R hive5     # uninstall
+```
+
+What the package contains:
+
+- `/usr/bin/hive-desktop`: a launcher that sets `WEBKIT_DISABLE_DMABUF_RENDERER=1` when it is not
+  set (WebKitGTK's DMA-BUF renderer can show a blank or flickering window on Hyprland / Wayland)
+  and runs `/usr/lib/hive5/hive-desktop`. To use the DMA-BUF renderer anyway, start it with
+  `WEBKIT_DISABLE_DMABUF_RENDERER=0 hive-desktop` (`0` or empty: the launcher unsets the variable;
+  any other value is passed through).
+- `/usr/lib/hive5/hive5-core` (the sidecar, next to the app) and the symlink `/usr/bin/hive5-core`.
+- `Hive5.desktop` with `MimeType=x-scheme-handler/hive5` and the icons in the hicolor theme.
+
+Notes:
+
+- **Tray**: the tray icon needs a StatusNotifier host. On Omarchy / Hyprland that is Waybar's
+  `tray` module. Without a host, closing the window still hides the app; start `hive-desktop`
+  again to bring the window back (single instance).
+- **Deep links that start the app**: on its first start the app registers a per-user `hive5://`
+  handler (`~/.local/share/applications/hive-desktop-handler.desktop`) that runs
+  `/usr/lib/hive5/hive-desktop` directly, so a link that starts the app skips the launcher. On
+  Hyprland, also set the variable for the whole session with an
+  `env = WEBKIT_DISABLE_DMABUF_RENDERER,1` line in your Hyprland config. Links that arrive while the
+  app runs go to the running instance.
+- **Keychain**: the session token goes to the Secret Service (`gnome-keyring`, KWallet or
+  KeePassXC); without one the app falls back to its plugin store.
+- **Updates**: the in-app updater installs `.deb` files, so it cannot update a pacman install.
+  Update by installing a newer package with `sudo pacman -U`.
 
 ## Auto-update
 

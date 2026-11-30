@@ -1,0 +1,13 @@
+post_install() {
+  cat <<'EOF'
+==> Hive5: start it with `hive-desktop` or from the app launcher.
+==> The tray icon needs a StatusNotifier host (Waybar's "tray" module on Hyprland / Omarchy).
+==> WEBKIT_DISABLE_DMABUF_RENDERER=1 is set by the launcher; run with
+==> WEBKIT_DISABLE_DMABUF_RENDERER=0 to use WebKit's DMA-BUF renderer.
+EOF
+}
+
+post_upgrade() {
+  # an app that keeps running in the tray still uses the old files
+  echo '==> Hive5: quit the app from the tray and start it again to use the new version.'
+}

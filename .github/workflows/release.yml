@@ -206,7 +206,8 @@ jobs:
               signed with an Apple certificate: on the first launch, right-click → Open
               (or `xattr -cr /Applications/Hive5.app`).
             - Windows: `Hive5_*_x64-setup.exe` or `.msi`.
-            - Linux: `.AppImage`, `.deb` or `.rpm`.
+            - Linux: `.AppImage`, `.deb` or `.rpm`; Arch Linux / Omarchy: `hive5-*-x86_64.pkg.tar.zst`
+              (`sudo pacman -U hive5-*.pkg.tar.zst`).
             - Hive5 Core without the app (server / CI as a runner): `hive5-core-<platform>.tar.gz|zip`,
               then `hive5-core pair --server https://…` and `hive5-core runner`.
             - Checksums: `SHA256SUMS.txt` (`shasum -a 256 -c SHA256SUMS.txt --ignore-missing`).
@@ -242,6 +243,24 @@ jobs:
           fi
           spctl --assess --type execute --verbose=2 "$app"
           xcrun stapler validate "$app"
+
+      # Arch Linux / Omarchy package (PLQ-499): repackages the .deb in an archlinux container
+      # (makepkg as a non-root user, namcap), tests install / ldd / desktop file / removal in a fresh
+      # container (packaging/arch/test.sh) and uploads hive5-<ver>-<rel>-x86_64.pkg.tar.zst
+      - name: Arch Linux package
+        if: matrix.name == 'linux-x64'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IS_TAG: ${{ startsWith(github.ref, 'refs/tags/') }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          deb=$(ls apps/desktop/src-tauri/target/release/bundle/deb/Hive5_*_amd64.deb | head -n1)
+          HIVE5_ARCH_OUT="$PWD/dist-arch" packaging/arch/build.sh "$deb"
+          if [[ "$IS_TAG" == "true" ]]; then
+            gh release upload "$TAG" dist-arch/*.pkg.tar.zst --clobber
+          fi
 
       - name: Upload hive5-core binary to the release
         shell: bash
