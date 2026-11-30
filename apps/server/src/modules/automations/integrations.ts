@@ -564,9 +564,9 @@ export class Integrations {
    */
   async withProject(orgId: Id, slug: string, payload: JsonObject): Promise<JsonObject> {
     const mapping = CORE_PROJECT_KEYS[slug];
-    if (!mapping) return payload;
     const base: JsonObject = { ...payload };
     delete base['repoId'];
+    if (!mapping) return base;
     const given = typeof payload['projectId'] === 'string' && payload['projectId'] ? payload['projectId'] : null;
     const value = payload[mapping.payloadKey];
     if (typeof value !== 'string' || !value.trim()) return base;

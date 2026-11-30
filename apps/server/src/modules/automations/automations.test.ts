@@ -555,6 +555,8 @@ describe('integrations + webhooks', () => {
     // Sentry: the repository with that Sentry project wins; the project-level setting stays the fallback
     expect(await integrations.withProject(orgId, 'sentry', { sentryProject: 'payments-api' })).toEqual({ sentryProject: 'payments-api', projectId, repoId: paymentsId });
     expect(await integrations.withProject(orgId, 'sentry', { sentryProject: 'nothing' })).toEqual({ sentryProject: 'nothing' });
+    // a plugin without a core mapping cannot pick a repository either
+    expect(await integrations.withProject(orgId, 'linear', { projectId, repoId: paymentsId })).toEqual({ projectId });
 
     // end to end: a PR in acme/payments starts the agent in the payments repository
     const a = await createAutomation({

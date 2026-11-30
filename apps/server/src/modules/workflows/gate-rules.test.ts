@@ -246,6 +246,17 @@ describe('gate rules card (PLAN §15.1 p.12)', () => {
       ['ci:build', 'pending'],
       ['ci:test@payments', 'pending'],
     ]);
+    // a check named `node@20` from before PLQ-457 (no repository "20") stays a plain check name
+    const legacy = evaluateGate(
+      input({
+        levels: { org: { requiredChecks: ['node@20', 'test@payments'] }, project: {}, workflow: {} },
+        ci: { ...ci, checks: [{ name: 'node@20', state: 'success' }] },
+        hasCiTarget: true,
+        ciRepo: { name: 'web', aliases: ['acme/web', 'web'] },
+        knownCiRepos: ['payments', 'acme/payments', 'web', 'acme/web'],
+      }),
+    );
+    expect(legacy.requirements.filter((r) => r.kind === 'ci_check').map((r) => [r.id, r.label, r.state])).toEqual([['ci:node@20', 'Check CI: node@20', 'met']]);
   });
 
   it('criteria checklist and artifacts', () => {
