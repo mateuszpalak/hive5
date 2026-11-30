@@ -782,7 +782,7 @@ impl Actor {
         for d in spec.plugin_dirs.iter().flatten() {
             args.extend(["--plugin-dir".into(), d.clone()]);
         }
-        // guard hooks (Hive5 PLAN §15.1 p.4): command hooks of a flag settings file — loaded even
+        // guard hooks (Hive5 PLAN §15.1 p.4): command hooks of a flag settings file, loaded even
         // with `--setting-sources ""`, so repository settings stay off
         if let Some(g) = spec.guards.as_ref().filter(|g| crate::hook::active(g)) {
             let files =
@@ -869,7 +869,7 @@ impl Actor {
                         }
                     }
                     Ok(None) => return,
-                    Err(FrameError::TooLong(_)) => tracing::warn!("claude stdout line too long — skipped"),
+                    Err(FrameError::TooLong(_)) => tracing::warn!("claude stdout line too long, skipped"),
                     Err(FrameError::Io(_)) => return,
                 }
             }

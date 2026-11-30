@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Run the hive5-core tests that need a root daemon (per-session uids, docs/HIVE5-CORE.md §9) inside
-# a throwaway container — the same setup as production (docker/hive-entrypoint.sh).
+# a throwaway container, the same setup as production (docker/hive-entrypoint.sh).
 #
 #   scripts/core-root-test.sh            # tests/run_as.rs (+ any extra cargo test args)
 #

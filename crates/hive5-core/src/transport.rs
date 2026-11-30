@@ -53,7 +53,7 @@ pub mod windows {
 
     use tokio::net::windows::named_pipe::{ClientOptions, NamedPipeClient, NamedPipeServer, PipeMode, ServerOptions};
 
-    /// ERROR_PIPE_BUSY: every instance is in use — wait and retry
+    /// ERROR_PIPE_BUSY: every instance is in use; wait and retry
     const ERROR_PIPE_BUSY: i32 = 231;
 
     pub async fn open_client(name: &str) -> io::Result<NamedPipeClient> {

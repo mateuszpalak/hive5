@@ -186,7 +186,7 @@ async fn attach_reports_state_to_its_herdr_pane() {
     assert!(status.success());
     let all = std::fs::read_to_string(&log).unwrap();
     // reports are fire-and-forget, so their lines may land in any order; herdr orders them by
-    // `--seq` (it drops a report whose seq is not higher) — the release must carry the highest one
+    // `--seq` (it drops a report whose seq is not higher), so the release must carry the highest one
     let seq_of = |l: &str| l.split_whitespace().skip_while(|w| *w != "--seq").nth(1).and_then(|n| n.parse::<u64>().ok()).unwrap();
     let release = all.lines().find(|l| l.starts_with("pane release-agent w1:p9 --source hive5 --agent Hive5 --seq")).unwrap_or_else(|| panic!("{all}"));
     assert!(all.lines().all(|l| seq_of(l) <= seq_of(release)), "{all}");
@@ -194,7 +194,7 @@ async fn attach_reports_state_to_its_herdr_pane() {
 
 // ---- herdr core (hc, the Herdr app) -------------------------------------------------------------------
 
-/// Fake herdr core at `<dir>/st/herdr-core/default/default.sock` — where the Herdr app's core
+/// Fake herdr core at `<dir>/st/herdr-core/default/default.sock`, where the Herdr app's core
 /// listens (`$XDG_STATE_HOME/herdr-core/<session>/<session>.sock`). JSON-RPC 2.0, numeric ids;
 /// it knows none of the herdr TUI's methods (`agent.list` → unknown_method, like hc 0.1.22).
 fn fake_hc(d: &TestDaemon) -> Calls {

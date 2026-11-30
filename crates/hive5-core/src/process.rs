@@ -209,7 +209,7 @@ fn take_over(paths: &Paths, lock: &File) -> TakeOver {
             TakeOver::Failed("the previous instance did not exit".into())
         }
         None => {
-            // locked but not answering: starting up or hung — wait a little
+            // locked but not answering: starting up or hung; wait a little
             for _ in 0..50 {
                 if try_lock(lock) {
                     return TakeOver::Acquired;

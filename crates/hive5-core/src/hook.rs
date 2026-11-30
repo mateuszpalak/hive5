@@ -229,7 +229,7 @@ fn with_state<T>(path: &Path, f: impl FnOnce(&mut GuardState) -> T) -> anyhow::R
     Ok(out)
 }
 
-/// `hive5-core hook --config <guards.json> --state <state.json>` — always exits 0 (a broken hook
+/// `hive5-core hook --config <guards.json> --state <state.json>`: always exits 0 (a broken hook
 /// must not stop the agent); errors go to stderr.
 pub fn run(config: &Path, state: &Path) -> i32 {
     let result = (|| -> anyhow::Result<Option<Value>> {

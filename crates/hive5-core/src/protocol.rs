@@ -648,7 +648,7 @@ pub fn json_schema() -> Value {
     let mut doc = json!({
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "title": "Hive5 Core protocol",
-        "description": "Frames the hive5-core daemon sends (one JSON-RPC 2.0 message per NDJSON line, docs/HIVE5-CORE.md). Generated from crates/hive5-core/src/protocol.rs — run `HIVE5_CORE_UPDATE_SCHEMA=1 cargo test committed_json_schema_is_current` after changing it. x-results: result schema per method; x-notifications: params per notification method; x-events: data per event type; x-requests: params of the typed requests.",
+        "description": "Frames the hive5-core daemon sends (one JSON-RPC 2.0 message per NDJSON line, docs/HIVE5-CORE.md). Generated from crates/hive5-core/src/protocol.rs; run `HIVE5_CORE_UPDATE_SCHEMA=1 cargo test committed_json_schema_is_current` after changing it. x-results: result schema per method; x-notifications: params per notification method; x-events: data per event type; x-requests: params of the typed requests.",
         "x-protocol": PROTOCOL_VERSION,
         "x-contractRevision": CONTRACT_REVISION,
         "x-capabilities": CAPABILITIES,

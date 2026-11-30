@@ -50,7 +50,7 @@ pub fn is_denied_env(name: &str) -> bool {
 }
 
 /// Request env names a client may not set: the denied ones plus PATH (the daemon resolves and
-/// runs programs with its own PATH — a client must never choose the binary a session executes).
+/// runs programs with its own PATH; a client must never choose the binary a session executes).
 pub fn is_denied_request_env(name: &str) -> bool {
     is_denied_env(name) || name == "PATH"
 }
@@ -266,7 +266,7 @@ fn bwrap_works(bin: &Path, uid: Option<u32>) -> bool {
     let _ = uid;
     let ok = cmd.status().map(|s| s.success()).unwrap_or(false);
     if !ok {
-        tracing::warn!(uid = ?uid, "bwrap sandbox does not work here (user namespaces unavailable?) — sessions run without it");
+        tracing::warn!(uid = ?uid, "bwrap sandbox does not work here (user namespaces unavailable?); sessions run without it");
     }
     ok
 }
@@ -281,7 +281,7 @@ pub struct Plan {
     pub network: bool,
     pub writable: Vec<PathBuf>,
     pub limits: Option<IsolationLimits>,
-    /// sandbox requested but unavailable (non-required) — a notice is emitted
+    /// sandbox requested but unavailable (non-required); a notice is emitted
     pub sandbox_unavailable: bool,
 }
 
@@ -463,7 +463,7 @@ fn set_limits(l: &IsolationLimits) -> std::io::Result<()> {
 /// Give a run-as uid its directories (§9.3): each top dir gets owner `uid`, group `shared_gid`
 /// and mode 2770; everything below it that belongs to the daemon's clients (`adopt_uids`, i.e.
 /// files hive-server wrote: the user's Claude login, a fresh checkout) or already to `uid` is
-/// handed over too — owner `uid`, group `shared_gid`, group bits = owner bits, no access for
+/// handed over too: owner `uid`, group `shared_gid`, group bits = owner bits, no access for
 /// others. Entries owned by anybody else (root, other sessions' uids) are left alone, symlinks
 /// are never followed and the walk works on directory fds, so a session cannot redirect the
 /// root daemon to files outside its tree.
@@ -709,7 +709,7 @@ mod tests {
         // a top dir that is itself a symlink is refused
         assert!(prepare_dirs_for_uid(&[&ws.join("dirlink")], uid, Some(gid), &[]).is_err());
         // files owned by somebody else (not in adopt list) are skipped: simulated with an empty
-        // adopt list and a foreign uid — nothing must change
+        // adopt list and a foreign uid; nothing must change
         std::fs::set_permissions(ws.join("run.sh"), std::fs::Permissions::from_mode(0o700)).unwrap();
         prepare_dirs_for_uid(&[&ws], uid.wrapping_add(1), Some(gid), &[]).ok();
         assert_eq!(mode(&ws.join("run.sh")), 0o700);
