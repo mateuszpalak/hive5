@@ -1,5 +1,5 @@
 import { reminderPresetTime, type DashboardDecision, type InboxFilter, type InboxItem, type InboxItemKind, type ReminderPreset } from '@hive/contracts';
-import { formatDateParts, formatNumber, formatTime, lazyRecord } from '@/shell';
+import { formatDateParts, formatNumber, formatTime, isTypingEvent, lazyRecord } from '@/shell';
 import { dashboardMessages } from './messages';
 
 const { t } = dashboardMessages;
@@ -26,12 +26,9 @@ export function moveSelection(ids: readonly string[], current: string | null, de
 
 export type InboxKeyAction = 'next' | 'prev' | 'done' | 'toggleRead' | 'reply' | 'open' | 'close';
 
-/** Keyboard shortcuts of the list; ignored while typing or with ⌘/Ctrl/Alt. */
-export function inboxKeyAction(e: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'altKey' | 'target'>): InboxKeyAction | null {
-  if (e.metaKey || e.ctrlKey || e.altKey) return null;
-  const el = e.target as (HTMLElement & { isContentEditable?: boolean }) | null;
-  const tag = el?.tagName;
-  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el?.isContentEditable) return null;
+/** Keyboard shortcuts of the list; ignored while typing (text fields, IME composition) or with ⌘/Ctrl/Alt. */
+export function inboxKeyAction(e: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'altKey' | 'target' | 'isComposing' | 'keyCode'>): InboxKeyAction | null {
+  if (e.metaKey || e.ctrlKey || e.altKey || isTypingEvent(e)) return null;
   switch (e.key) {
     case 'j':
     case 'ArrowDown':
