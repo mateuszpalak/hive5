@@ -34,6 +34,7 @@ import type {
   ReminderListStatus,
   ReminderSummary,
   SearchHit,
+  TaskBoardsResponse,
   TaskOptions,
   ThreadData,
 } from './types';
@@ -61,6 +62,9 @@ export const chatKeys = {
   transcript: (messageId: Id, thread: boolean) => ['chat', 'transcript', messageId, thread] as const,
   search: (orgId: Id, q: unknown) => ['chat', 'search', orgId, q] as const,
   taskOptions: (orgId: Id) => ['chat', 'task-options', orgId] as const,
+  /** PLQ-459: boards of a project / the channel's default board for „Utwórz zadanie z rozmowy” */
+  taskBoards: (orgId: Id, projectId: Id) => ['chat', 'task-boards', orgId, 'project', projectId] as const,
+  channelBoard: (orgId: Id, channelId: Id) => ['chat', 'task-boards', orgId, 'channel', channelId] as const,
   attachmentConfig: () => ['chat', 'attachments', 'config'] as const,
   /** v3: reminders (private to me) */
   reminders: (orgId: Id, status: ReminderListStatus) => ['chat', 'reminders', orgId, status] as const,
@@ -119,11 +123,14 @@ export const chatApi = {
   search: (query: { q: string; from?: string; in?: string; has?: string; is?: string; after?: string; before?: string }, limit?: number) =>
     api.get<{ results: SearchHit[] }>(`${B}/search`, { query: { ...query, limit } }).then((r) => r.results),
   taskOptions: () => api.get<TaskOptions>(`${B}/task-options`),
+  taskBoards: (q: { projectId?: Id; channelId?: Id }) => api.get<TaskBoardsResponse>(`${B}/task-boards`, { query: q }),
   attachmentConfig: () => api.get<{ maxBytes: number; perMessage: number }>(`${B}/attachments/config`),
   discardAttachment: (id: Id) => api.delete<void>(`${B}/attachments/${id}`),
   attachmentLink: (id: Id, opts: { download?: boolean; thumb?: boolean }) => api.post<{ url: string; expiresAt: string }>(`${B}/attachments/${id}/link`, opts),
-  createTask: (messageId: Id, body: { projectId: Id; title?: string; description?: string; includeThread: boolean; priority?: TaskPriority; assignee?: Actor | null; startWorkflowId?: Id }) =>
-    api.post<{ task: Task }>(`${B}/messages/${messageId}/task`, body).then((r) => r.task),
+  createTask: (
+    messageId: Id,
+    body: { projectId: Id; boardId?: Id; title?: string; description?: string; includeThread: boolean; priority?: TaskPriority; assignee?: Actor | null; startWorkflowId?: Id },
+  ) => api.post<{ task: Task }>(`${B}/messages/${messageId}/task`, body).then((r) => r.task),
   saveKnowledge: (messageId: Id, body: { scope: 'org' | 'project' | 'user'; projectId?: Id; title?: string; note?: string; tags?: string[]; includeThread: boolean }) =>
     api.post<{ doc: KnowledgeDoc }>(`${B}/messages/${messageId}/knowledge`, body).then((r) => r.doc),
 
