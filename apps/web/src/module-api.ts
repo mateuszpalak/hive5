@@ -10,7 +10,7 @@ import type { Id, OrgRole } from '@hive/contracts';
  *     id: 'tasks',
  *     routes: (parent) => [createRoute({ getParentRoute: () => parent, path: '/tasks', component: TasksPage })],
  *     navItems: [{ to: '/tasks', label: 'Zadania', icon: KanbanSquare, order: 20 }],
- *     sidebarSections: [{ id: 'tasks.projects', nav: '/tasks', order: 10, component: ProjectsSection }],
+ *     sidebarSections: [{ id: 'tasks.boards', nav: '/tasks', order: 10, component: BoardsSection }],
  *   });
  *
  * Desktop shell: every nav item is a section of the icon rail; the section sidebar next to the rail
