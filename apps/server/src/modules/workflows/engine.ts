@@ -1,7 +1,7 @@
 import type { Actor, Id, RunProvenance, JsonObject, KnowledgeDocType, Task, WorkflowGraph, WorkflowNode, WorkflowRun, WorkflowStepReview } from '@hive/contracts';
 import { workflowStepIdempotencyKey } from '@hive/contracts';
 import type { ModuleContext, Queryable } from '../../sdk.ts';
-import { badRequest, conflict, forbidden, notFound, sm } from '../../sdk.ts';
+import { badRequest, conflict, forbidden, notFound, renderServerMessage, sm } from '../../sdk.ts';
 import { actionParams, artifactSpec, checkActionEffect, EXECUTORS, extractJsonBlock, rejectPathExists, renderInput, type ExecContext } from './executors.ts';
 import { hasErrors, indexGraph, validateGraph, type GraphIndex } from './graph.ts';
 import { deriveRunStatus, edgesFrom, evaluateEdges, loopBody, plan, type NodeRuntime } from './planner.ts';
@@ -744,21 +744,25 @@ export class WorkflowEngine {
         { runId: run.id, nodeId: review.nodeId, reviewerIds, title: review.title, reason: review.reason },
         { audience: [{ users: reviewerIds }, { topic: `workflow.run:${run.id}` }] },
       );
-      await this.#ctx.bus.emit(
-        'notification',
-        {
-          notification: {
-            id: crypto.randomUUID(),
-            // a decision waiting for the reviewer (like a gate): plays the notification sound (PLQ-411)
-            kind: 'approval',
-            title: `Review manually: ${review.title}`,
-            body: `${workflowName}: ${review.reason.slice(0, 200)}`,
-            link: `/workflows/runs/${run.id}`,
-            createdAt: now(),
+      // PLQ-485 (D42): each reviewer gets the notification in their own language
+      for (const userId of reviewerIds) {
+        const locale = await this.#ctx.identity.localeOf(userId);
+        await this.#ctx.bus.emit(
+          'notification',
+          {
+            notification: {
+              id: crypto.randomUUID(),
+              // a decision waiting for the reviewer (like a gate): plays the notification sound (PLQ-411)
+              kind: 'approval',
+              title: renderServerMessage(locale, sm('notify.workflowReview', { title: review.title })),
+              body: `${workflowName}: ${review.reason.slice(0, 200)}`,
+              link: `/workflows/runs/${run.id}`,
+              createdAt: now(),
+            },
           },
-        },
-        { audience: { users: reviewerIds } },
-      );
+          { audience: { users: [userId] } },
+        );
+      }
     } catch (err) {
       this.#ctx.log.warn({ err, runId: run.id }, 'review request notification failed');
     }

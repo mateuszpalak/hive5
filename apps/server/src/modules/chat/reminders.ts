@@ -1,6 +1,6 @@
 import { inboxConversationId, type DashboardContributor, type Id, type InboxContributor, type InboxItem, type IsoDate, type Reminder, type ReminderStatus, type ReminderTarget } from '@hive/contracts';
 import type { ModuleContext, Queryable } from '../../sdk.ts';
-import { badRequest, notFound, sm } from '../../sdk.ts';
+import { badRequest, notFound, renderServerMessage, sm } from '../../sdk.ts';
 import { previewText } from './mentions.ts';
 import { isValidTimeZone } from './presets.ts';
 import type { Chat } from './service.ts';
@@ -308,14 +308,16 @@ export class ChatReminders implements ChatRemindersService {
     await this.#ctx.bus.emit('reminder.fired', { reminder }, { audience });
     await this.#emit(reminder, 'updated');
     const p = reminder.preview;
-    const body = reminder.note ? previewText(reminder.note) : p ? `${p.authorName} (${p.channelName}): ${p.excerpt}` : 'The message is no longer available';
+    // PLQ-485 (D42): in the person's language
+    const locale = await this.#ctx.identity.localeOf(reminder.userId);
+    const body = reminder.note ? previewText(reminder.note) : p ? `${p.authorName} (${p.channelName}): ${p.excerpt}` : renderServerMessage(locale, sm('notify.reminderMessageGone'));
     await this.#ctx.bus.emit(
       'notification',
       {
         notification: {
           id: crypto.randomUUID(),
           kind: 'reminder',
-          title: p ? `Reminder: message from ${p.authorName}` : 'Reminder',
+          title: renderServerMessage(locale, p ? sm('notify.reminderFrom', { name: p.authorName }) : sm('notify.reminder')),
           body,
           link: p?.link ?? REMINDERS_PAGE,
           createdAt: reminder.firedAt ?? this.now().toISOString(),
