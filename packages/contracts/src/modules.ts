@@ -155,6 +155,12 @@ export interface TaskBoard {
   team: string | null;
   position: number;
   isDefault: boolean;
+  /**
+   * PLQ-453 (D36): repositories this board's work usually goes to (ids of the project's
+   * repositories). Exactly one = the default repository for its tasks; several = the candidates
+   * a person chooses from.
+   */
+  defaultRepoIds: Id[];
   createdAt: IsoDate;
   updatedAt: IsoDate;
 }
@@ -202,7 +208,8 @@ export type TaskActivityKind =
   | 'linear_pushed'
   | 'linear_push_failed'
   | 'linear_removed'
-  | 'board_changed';
+  | 'board_changed'
+  | 'repo_changed';
 
 export interface TaskActivity {
   id: Id;
@@ -270,6 +277,8 @@ export interface AssignAgentInput {
   actingUserId: Id;
   /** v2: where the agent runs (server | my-device | device:<id>; default: the agent's runner) */
   runnerTarget?: string;
+  /** PLQ-453 (D36): the repository chosen before the start; it is also saved as the task's repository */
+  repoId?: Id;
 }
 
 // ---------------------------------------------------------------------------------------------

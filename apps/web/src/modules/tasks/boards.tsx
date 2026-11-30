@@ -1,10 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { ArrowDown, ArrowUp, Plus, Star, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, Plus, Star, Trash2 } from 'lucide-react';
 import type { Id } from '@hive/contracts';
 import { useSession } from '@/shell';
 import { Badge, Button, Dialog, Field, Input, Select, Tabs, cn } from '@/ui';
 import { useBoardMutations } from './api';
-import { boardSwitcherKind } from './logic';
+import { boardSwitcherKind, toggleRepo } from './logic';
+import { useTaskRepos } from './repos';
 import type { BoardView, TaskBoard } from './types';
 
 const ALL = 'all';
@@ -45,6 +46,8 @@ export function BoardsDialog({ open, onClose, projectId, boards, counts }: { ope
   const [copyFrom, setCopyFrom] = useState('');
   const [deleting, setDeleting] = useState<TaskBoard | null>(null);
   const [moveTo, setMoveTo] = useState('');
+  // PLQ-453 (D36): default repositories per board, when the project has several
+  const repos = useTaskRepos(projectId);
 
   useEffect(() => {
     if (open) setDrafts(Object.fromEntries(boards.map((b) => [b.id, { name: b.name, team: b.team ?? '' }])));
@@ -149,6 +152,29 @@ export function BoardsDialog({ open, onClose, projectId, boards, counts }: { ope
                   >
                     <Trash2 className="size-4" />
                   </Button>
+                )}
+                {repos.length > 1 && (
+                  <div className="flex basis-full flex-wrap items-center gap-1.5 pl-9" role="group" aria-label={`Domyślne repozytoria tablicy „${b.name}”`}>
+                    <span className="mr-1 text-xs text-muted" title="Jedno = domyślne repozytorium zadań tej tablicy; kilka = spośród nich osoba wybiera przed startem agenta">
+                      Repozytoria:
+                    </span>
+                    {repos.map((r) => {
+                      const on = b.defaultRepoIds.includes(r.id);
+                      return (
+                        <Button
+                          key={r.id}
+                          variant={on ? 'secondary' : 'ghost'}
+                          size="sm"
+                          aria-pressed={on}
+                          icon={on ? <Check className="size-3.5" /> : undefined}
+                          disabled={m.update.isPending}
+                          onClick={() => m.update.mutate({ boardId: b.id, patch: { defaultRepoIds: toggleRepo(b.defaultRepoIds, r.id) } })}
+                        >
+                          {r.name}
+                        </Button>
+                      );
+                    })}
+                  </div>
                 )}
               </li>
             );

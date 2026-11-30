@@ -45,6 +45,7 @@ export const CAPABILITY_LABEL: Record<ServerCapability, string> = {
   'herdr-live': 'praca z sesjami herdr na żywo',
   'project-repos': 'wiele repozytoriów w projekcie',
   'task-boards': 'tablice w Zadaniach',
+  'task-repos': 'repozytorium zadania i wybór repozytorium przez agenta',
 };
 
 let current: ServerContract | null = null;

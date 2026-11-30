@@ -16,27 +16,31 @@ wiadomości / przebiegów workflow / wiedzy / URL), źródło zewnętrzne (Linea
 | `types.ts` | local types + `declare module '@hive/contracts'` (service methods, events) |
 | `migrations/400_tasks_init.sql` | `task_columns`, `task_counters`, `tasks`, `task_comments`, `task_activity`, `task_source_tombstones` |
 | `migrations/405_tasks_boards.sql` | D36: `task_boards`, `board_id` on columns and tasks; every project gets the default board „Główna” |
+| `migrations/406_tasks_repos.sql` | PLQ-453 (D36): `tasks.repo_id` (FK `project_repos`, set null on delete), `task_boards.default_repo_ids` |
 
 ## REST (`/api/tasks`, guard: org member unless noted)
 
 - `GET /projects/:projectId/board?board=<boardId|all>` → `{ project, board, boards, columns, boardColumns, boardCounts, tasks }`
   (no `board`: the default board, as older clients expect; `all`: every task and the union of the boards' columns by key;
   default board and columns are created on first access)
-- `GET|POST /projects/:projectId/boards` (`POST { name, slug?, description?, team?, copyColumnsFrom? }`, members),
-  `PATCH /projects/:projectId/boards/:boardId` (`{ name?, slug?, description?, team?, isDefault: true? }`, members),
+- `GET|POST /projects/:projectId/boards` (`POST { name, slug?, description?, team?, defaultRepoIds?, copyColumnsFrom? }`, members),
+  `PATCH /projects/:projectId/boards/:boardId` (`{ name?, slug?, description?, team?, defaultRepoIds?, isDefault: true? }`, members;
+  `defaultRepoIds`: repositories of the project, at most 20; one = the default repository of the board's tasks),
   `PUT /projects/:projectId/boards/order` (`{ boardIds }`), `DELETE /projects/:projectId/boards/:boardId?moveTo=` (admins;
   the tasks move to `moveTo` or the default board and keep their numbers; the last board cannot be deleted)
 - `GET /projects/:projectId/tasks?status=&assignee=me|none|user:<id>|agent:<id>&label=a,b&source=linear&priority=&q=` → `{ tasks }`
 - `GET|PUT /projects/:projectId/columns?boardId=` (default board when absent; `PUT { boardId?, columns: [{ key?, name, color?, isDone? }], moveTo? }`: tasks of removed columns move to `moveTo`/first column)
 - `GET /projects/:projectId/labels` → `{ labels: [{ label, count }] }`
-- `POST /` `{ projectId, boardId?, title, description?, status?, priority?, assignee?, labels?, links?, dueAt?, startWorkflowId? }` → 201 `{ task }`
+- `POST /` `{ projectId, boardId?, repoId?, title, description?, status?, priority?, assignee?, labels?, links?, dueAt?, startWorkflowId? }` → 201 `{ task }`
 - `POST /from-conversation` `{ projectId, messageId, includeThread?, title?, … }` → 201 `{ task }` (transcript from `chat.getThreadTranscript`; requires read access to the channel)
 - `GET /:taskId` → `{ task, comments, activity, columns, boards, key }` · `PATCH /:taskId` (`boardId` moves the task to another
-  board of the project: same number, status kept when that board has the column, else its first column) · `DELETE /:taskId`
+  board of the project: same number, status kept when that board has the column, else its first column; `repoId` sets or
+  clears (`null`) the task's repository, a repository of the same project, with a `repo_changed` activity) · `DELETE /:taskId`
 - `POST /:taskId/move` `{ status, index? }` (index among the other tasks of the target column)
 - `GET|POST /:taskId/comments`, `PATCH|DELETE /:taskId/comments/:commentId` (author; admins may delete)
 - `GET /:taskId/activity`
-- `POST /:taskId/assign-agent` `{ agentId, instruction?, run = true }` → `{ task, runId }` — runs `agents.runAgent` with a prompt built from the task (description, conversation transcript, links, last comments) on behalf of the caller
+- `POST /:taskId/assign-agent` `{ agentId, instruction?, run = true, runnerTarget?, repoId? }` → `{ task, runId }` (`repoId`: chosen
+  before the start, saved on the task and passed as the run's `context.repoId`); runs `agents.runAgent` with a prompt built from the task (description, conversation transcript, links, last comments) on behalf of the caller
 - `POST /:taskId/run-workflow` `{ workflowId }` → `{ task, runId }` — `workflows.startRun` with the task as context
 - `GET /assignees` → `{ users, agents, agentsAvailable }` · `GET /workflows?projectId=` → `{ available, listable, workflows }`
 - `GET /linear/status` · `POST /linear/sync` (admin) — manual pull

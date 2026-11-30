@@ -221,6 +221,7 @@ export class FakeTasks implements Pick<TasksService, 'createTask' | 'updateTask'
       orgId: input.orgId,
       projectId: input.projectId,
       boardId: input.boardId ?? 'board-default',
+      repoId: input.repoId ?? null,
       number: ++this.#n,
       title: input.title,
       description: input.description ?? '',

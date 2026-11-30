@@ -140,6 +140,8 @@ export function activityText(a: TaskActivity, resolveName: (kind: 'user' | 'agen
       return `nie udało się wysłać statusu do Linear: ${String(d['error'] ?? '')}`;
     case 'linear_removed':
       return 'zgłoszenie zostało usunięte w Linear';
+    case 'repo_changed':
+      return d['to'] ? `ustawił(a) repozytorium „${String(d['toName'] ?? d['to'])}”` : `usunął(-ęła) repozytorium${d['fromName'] ? ` „${String(d['fromName'])}”` : ''}`;
     case 'board_changed':
       return `przeniósł(a) z tablicy „${String(d['fromName'] ?? d['from'])}” na „${String(d['toName'] ?? d['to'])}”`;
     default:

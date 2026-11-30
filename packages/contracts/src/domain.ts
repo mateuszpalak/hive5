@@ -506,6 +506,12 @@ export interface AgentRunContext {
   runTitle?: string;
   /** PLQ-433: this run plans first (read-only until a person approves its plan); only `true` has an effect */
   planFirst?: boolean;
+  /**
+   * PLQ-453 (D36): the repository the run works in (a `project_repos` row of the run's project).
+   * It wins over the task's and the board's repository; with it a run without a task still gets
+   * a git worktree of that repository.
+   */
+  repoId?: Id;
   [key: string]: unknown;
 }
 
@@ -705,6 +711,8 @@ export interface Task {
   projectId: Id;
   /** D36: the board (stream of work) the task is on; numbering stays per project */
   boardId: Id;
+  /** PLQ-453 (D36): the repository an agent works in for this task (a `project_repos` row of the project); null = not chosen */
+  repoId: Id | null;
   /** per-project sequential number (HIVE-12) */
   number: number;
   title: string;
@@ -728,6 +736,8 @@ export interface CreateTaskInput {
   projectId: Id;
   /** D36: target board of the project; absent = the project's default board */
   boardId?: Id;
+  /** PLQ-453 (D36): a repository of the project; absent = not chosen */
+  repoId?: Id | null;
   title: string;
   description?: string;
   status?: TaskStatus;
@@ -752,8 +762,11 @@ export interface CreateTaskInput {
   dedupeKey?: string;
 }
 
-/** `boardId` moves the task to another board of the same project (it keeps its number and key) */
-export type UpdateTaskInput = Partial<Pick<Task, 'title' | 'description' | 'status' | 'priority' | 'assignee' | 'labels' | 'links' | 'position' | 'dueAt' | 'context' | 'boardId'>>;
+/**
+ * `boardId` moves the task to another board of the same project (it keeps its number and key);
+ * `repoId` sets the task's repository (a repository of the same project, null clears it)
+ */
+export type UpdateTaskInput = Partial<Pick<Task, 'title' | 'description' | 'status' | 'priority' | 'assignee' | 'labels' | 'links' | 'position' | 'dueAt' | 'context' | 'boardId' | 'repoId'>>;
 
 // ---------------------------------------------------------------------------------------------
 // Workflows

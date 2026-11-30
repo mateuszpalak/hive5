@@ -15,6 +15,7 @@ const fakeTask = (projectId: string, n: number, status: string): Task => ({
   id: crypto.randomUUID(),
   orgId: project.orgId,
   boardId: 'b',
+  repoId: null,
   projectId,
   number: n,
   title: `Zadanie ${n}`,

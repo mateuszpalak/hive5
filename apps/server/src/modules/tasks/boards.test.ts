@@ -38,9 +38,11 @@ describe('boards migration (405)', () => {
     const all = await collectMigrations({ coreDir: join(SERVER_SRC, 'core/migrations'), modulesDir: join(SERVER_SRC, 'modules') });
     const isNew = (id: string) => id === '405_tasks_boards';
     expect(all.filter((m) => isNew(m.id))).toHaveLength(1);
+    // 405 and every later tasks migration (they build on task_boards)
+    const later = (id: string) => id >= '405' && id < '500';
     await runMigrations(
       db,
-      all.filter((m) => !isNew(m.id)),
+      all.filter((m) => !later(m.id)),
     );
     const [org] = await db<{ id: string }[]>`INSERT INTO orgs (name, slug) VALUES ('Acme', 'acme') RETURNING id`;
     const orgId = org!.id;
@@ -61,7 +63,8 @@ describe('boards migration (405)', () => {
     }
 
     const res = await runMigrations(db, all);
-    expect(res.applied).toEqual(['405_tasks_boards']);
+    expect(res.applied[0]).toBe('405_tasks_boards');
+    expect(res.applied.every(later)).toBe(true);
 
     const boards = await db<{ projectId: string; name: string; slug: string; isDefault: boolean; id: string }[]>`
       SELECT id, project_id, name, slug, is_default FROM task_boards ORDER BY project_id`;
