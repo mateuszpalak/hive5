@@ -22,4 +22,6 @@ export const coreKeys = {
   /** one member with profile (GET /api/orgs/:orgId/members/:userId) */
   member: (orgId: string, userId: string) => ['core', 'member', orgId, userId] as const,
   tokens: ['core', 'tokens'] as const,
+  /** PLQ-477: pending org invites (GET /api/orgs/:orgId/invites, admins) */
+  invites: (orgId: string) => ['core', 'invites', orgId] as const,
 };

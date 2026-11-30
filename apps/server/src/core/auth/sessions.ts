@@ -127,6 +127,13 @@ export class SessionStore {
     return rows.length > 0;
   }
 
+  /** PLQ-477: end every session and API token of a user (removed from their last org) */
+  async revokeAllForUser(userId: Id): Promise<number> {
+    const rows = await this.#db<{ id: Id }[]>`UPDATE sessions SET revoked_at = now() WHERE user_id = ${userId} AND revoked_at IS NULL RETURNING id`;
+    for (const r of rows) this.#notifyRevoked(r.id);
+    return rows.length;
+  }
+
   async listApiTokens(userId: Id): Promise<SessionRecord[]> {
     return this.#db<SessionRecord[]>`
       SELECT id, user_id, client, name, created_at, last_used_at, expires_at FROM sessions

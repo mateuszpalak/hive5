@@ -848,3 +848,31 @@ follows in code and product), **links**.
   `agent_chain_brakes.provider`; existing Claude baselines move under `claude`); `ChainBrake`
   carries `provider` and the card names the window ("5-hour Codex window").
 - **Links:** PLQ-440.
+
+<a id="d41"></a>
+## D41 (2026-11-30) Org invites from Settings; removed members stay out
+
+- **Context:** PLQ-477. Access to a server was only the `.env` allowlist (`HIVE_ALLOWED_EMAILS` /
+  `HIVE_ALLOWED_DOMAINS`); every new person joined the oldest org as a member, and adding someone
+  meant editing `.env` and restarting. Members could not be removed, only change role.
+- **Decision:**
+  - Owners and admins invite an e-mail with the role member or admin (never owner: ownership is
+    handed over by changing a role). An invite is valid 14 days; resending renews it,
+    cancelling revokes it. One pending invite per org and e-mail.
+  - An e-mail with a valid invite signs in with Google without an allowlist entry and joins the
+    inviting org with the invited role (not the oldest org). After that a membership that came
+    from an accepted invite admits it; a membership that came only from the allowlist does not,
+    so taking an address off the allowlist still locks that person out.
+    Expired and revoked invites admit nobody.
+  - The invite is a text to copy (steps, server address, `hive5://join?server=…` deep link). No
+    e-mail is sent: the server has no SMTP; sending is a follow-up.
+  - Admins remove members and admins; only an owner removes an owner, never the last one; nobody
+    removes themselves. A removed person is remembered and the allowlist does not add them back;
+    only a new invite does. Without another org their sessions and API tokens are revoked.
+  - The allowlist stays as the server administrator's option.
+- **Consequences:** core migration `026_core_org_invites.sql` (`org_invites`,
+  `org_member_removals`); server capability `org-invites`; events `org.member.removed`,
+  `org.invites.changed`, and `org.member.added` is now emitted when someone joins at login.
+  Invited addresses of a Google OAuth client in *Testing* mode must also be Google test users
+  (shown in the invite dialog and in `docs/GUIDE.md`).
+- **Links:** PLQ-477.
