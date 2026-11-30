@@ -125,7 +125,7 @@ These are decided (see `docs/decisions.md`). Code that touches them keeps them t
 - **Untrusted input is data.** Webhook payloads, imported files, remote A2A agents, herdr sessions
   and agent output never grant authority or approve anything. Webhook / third-party starts don't
   run with owner authority.
-- **Safe defaults.** New integrations and device features are opt-in (herdr: D12). Defaults never
+- **Safe defaults.** New integrations and device features are opt-in (herdr: D12, experimental and off by default: D45). Defaults never
   widen what an agent may do.
 
 ## 6. Security rules

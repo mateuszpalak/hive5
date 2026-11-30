@@ -36,3 +36,8 @@ Device registry and the `/ws/runner` endpoint (PLAN §4a, docs/HIVE5-CORE.md §1
   `DELETE …/live/:attachId`. Bytes reach only the owner (`runner.local_live.*` events); a view ends
   without a keep-alive for 60 s, when the device disconnects or the import is switched off. Control
   sessions are audited (`runner.herdr.control_started|control_ended`, counts only).
+- **herdr is experimental** (PLQ-494, D45, `test/runners-herdr-experimental.test.ts`): everything
+  above needs the preview feature `herdr` (off by default) for the device owner. Off: the device gets
+  `device.settings` all off (after a hello, and on `user.settings.changed` / `features.changed`, only
+  when the effective value changed), `PATCH` with `herdr` and the herdr routes answer
+  `herdrIntegrationOff`, `GET /local-sessions` is empty. The stored switches are kept.

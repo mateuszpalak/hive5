@@ -70,7 +70,7 @@ describe('local sessions helpers', () => {
 });
 
 describe('LocalSessionsSection', () => {
-  it('asks for nothing and shows nothing while the experimental herdr feature is off (D44)', async () => {
+  it('asks for nothing and shows nothing while the experimental herdr feature is off (D45)', async () => {
     herdr = false;
     get.mockResolvedValue({ devices: [device()] });
     const { container } = wrap(<LocalSessionsSection />);

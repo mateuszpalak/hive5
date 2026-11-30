@@ -73,7 +73,7 @@ beforeAll(async () => {
   const addr = t.app.server.address();
   base = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 0}`;
   owner = await t.login('ewa-herdr@example.com', 'Ewa');
-  // herdr is an experimental feature, off by default (D44)
+  // herdr is an experimental feature, off by default (D45)
   await t.app.inject({ method: 'PUT', url: '/api/me/features/herdr', headers: t.bearer(owner.token), payload: { enabled: true } });
   other = await t.login('adam-herdr@example.com', 'Adam');
 });
