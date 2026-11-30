@@ -20,6 +20,7 @@ export const tasksKeys = {
 export interface CreateTaskBody {
   projectId: Id;
   boardId?: Id;
+  repoId?: Id | null;
   title: string;
   description?: string;
   status?: string;
@@ -31,12 +32,14 @@ export interface CreateTaskBody {
   startWorkflowId?: Id;
 }
 
-export type UpdateTaskBody = Partial<Pick<Task, 'title' | 'description' | 'status' | 'priority' | 'assignee' | 'labels' | 'links' | 'dueAt' | 'boardId'>>;
+export type UpdateTaskBody = Partial<Pick<Task, 'title' | 'description' | 'status' | 'priority' | 'assignee' | 'labels' | 'links' | 'dueAt' | 'boardId' | 'repoId'>>;
 
 export interface BoardBody {
   name?: string;
   description?: string;
   team?: string | null;
+  /** PLQ-453 (D36): the board's default repositories */
+  defaultRepoIds?: Id[];
 }
 
 const errorToast = (title: string) => (err: unknown) => toast.error(title, { description: err instanceof Error ? err.message : String(err) });
@@ -248,7 +251,8 @@ export function useBoardMutations(projectId: Id) {
 export function useAssignAgent(task: Pick<Task, 'id' | 'projectId'>) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: { agentId: Id; instruction?: string; run: boolean; runnerTarget?: string }) => api.post<{ task: Task; runId: Id | null }>(`/api/tasks/${task.id}/assign-agent`, input),
+    mutationFn: (input: { agentId: Id; instruction?: string; run: boolean; runnerTarget?: string; repoId?: Id }) =>
+      api.post<{ task: Task; runId: Id | null }>(`/api/tasks/${task.id}/assign-agent`, input),
     onSuccess: ({ task: fresh, runId }) => {
       putTask(qc, fresh);
       void qc.invalidateQueries({ queryKey: tasksKeys.detail(task.id) });

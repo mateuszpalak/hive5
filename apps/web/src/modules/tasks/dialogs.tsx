@@ -8,6 +8,7 @@ import { useAssignAgent, useAssignees, useCreateTask, useRunWorkflow, useSetColu
 import { dateFromInput } from './format';
 import { AssigneeSelect, LabelsInput, PrioritySelect, StatusSelect } from './pickers';
 import { statusFor } from './logic';
+import { RepoSelect, taskRepoRoute, useTaskRepos } from './repos';
 import type { TaskBoard, TaskColumn } from './types';
 
 // ---- create task -----------------------------------------------------------------------------
@@ -50,6 +51,9 @@ export function CreateTaskDialog({
   const [workflowId, setWorkflowId] = useState('');
   const [another, setAnother] = useState(false);
   const workflows = useWorkflowOptions(projectId, open);
+  // PLQ-453 (D36): optional; empty = the board's default repository or a choice before the agent starts
+  const repos = useTaskRepos(projectId);
+  const [repoId, setRepoId] = useState<Id | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -72,6 +76,7 @@ export function CreateTaskDialog({
     setLabels([]);
     setDue('');
     setWorkflowId('');
+    setRepoId(null);
   };
 
   const submit = (e: FormEvent) => {
@@ -81,6 +86,7 @@ export function CreateTaskDialog({
       {
         projectId,
         ...(boardId ? { boardId } : {}),
+        ...(repoId ? { repoId } : {}),
         title: title.trim(),
         description,
         status,
@@ -138,6 +144,11 @@ export function CreateTaskDialog({
                   ))}
                 </Select>
               )}
+            </Field>
+          )}
+          {repos.length > 1 && (
+            <Field label="Repozytorium" className="sm:col-span-2" help="W którym repozytorium agent ma pracować nad tym zadaniem.">
+              {(p) => <RepoSelect {...p} repos={repos} value={repoId} onChange={setRepoId} emptyLabel="Nie wybrano (domyślne repozytorium tablicy albo wybór przed startem agenta)" />}
             </Field>
           )}
           <Field label="Kolumna">{(p) => <StatusSelect {...p} value={status} onChange={setStatus} columns={boardCols} />}</Field>
@@ -316,9 +327,15 @@ export function ColumnsDialog({
 
 // ---- assign agent ----------------------------------------------------------------------------
 
-export function AssignAgentDialog({ open, onClose, task }: { open: boolean; onClose: () => void; task: Task }) {
+export function AssignAgentDialog({ open, onClose, task, board }: { open: boolean; onClose: () => void; task: Task; board?: TaskBoard | null }) {
   const { data, isLoading } = useAssignees();
   const assign = useAssignAgent(task);
+  // PLQ-453 (D36): an agent never guesses the repository; an ambiguous start needs a choice here
+  const repos = useTaskRepos(task.projectId);
+  const route = taskRepoRoute(repos, task, board);
+  const [repoId, setRepoId] = useState<Id | null>(null);
+  const routedId = route.kind === 'resolved' ? route.repo.id : null;
+  const repoChoice = repoId ?? routedId;
   const [agent, setAgent] = useState<Actor | null>(task.assignee?.kind === 'agent' ? task.assignee : null);
   const [instruction, setInstruction] = useState('');
   const [run, setRun] = useState(true);
@@ -329,8 +346,11 @@ export function AssignAgentDialog({ open, onClose, task }: { open: boolean; onCl
       setAgent(task.assignee?.kind === 'agent' ? task.assignee : data?.agents[0] ? { kind: 'agent', id: data.agents[0].id } : null);
       setInstruction('');
       setRun(true);
+      setRepoId(null);
     }
   }, [open, task.assignee, data?.agents]);
+  const needsRepo = run && route.kind === 'ambiguous' && !repoChoice;
+  const candidates = route.kind === 'ambiguous' ? route.candidates : repos;
 
   const agents = data?.agents ?? [];
   return (
@@ -348,12 +368,19 @@ export function AssignAgentDialog({ open, onClose, task }: { open: boolean; onCl
             <Button
               variant="primary"
               icon={<Bot className="size-4" />}
-              disabled={!agent}
+              disabled={!agent || needsRepo}
               loading={assign.isPending}
               onClick={() =>
                 agent?.kind === 'agent' &&
                 assign.mutate(
-                  { agentId: agent.id, run, ...(instruction.trim() ? { instruction: instruction.trim() } : {}), ...(run && runner ? { runnerTarget: runner } : {}) },
+                  {
+                    agentId: agent.id,
+                    run,
+                    ...(instruction.trim() ? { instruction: instruction.trim() } : {}),
+                    ...(run && runner ? { runnerTarget: runner } : {}),
+                    // only a choice made here; the routed repository needs no override
+                    ...(repoId && repoId !== routedId ? { repoId } : {}),
+                  },
                   { onSuccess: onClose },
                 )
               }
@@ -384,6 +411,20 @@ export function AssignAgentDialog({ open, onClose, task }: { open: boolean; onCl
             <Switch checked={run} onChange={setRun} label="Uruchom od razu" />
             Uruchom agenta od razu (w imieniu Twojego konta AI)
           </label>
+          {repos.length > 1 && (
+            <Field
+              label="Repozytorium"
+              help={
+                route.kind === 'ambiguous'
+                  ? 'Projekt ma kilka repozytoriów, a zadanie nie wskazuje jednego. Wybór zapisze się w zadaniu.'
+                  : route.kind === 'resolved' && route.via === 'board'
+                    ? 'Domyślne repozytorium tablicy. Inny wybór zapisze się w zadaniu.'
+                    : 'Agent utworzy worktree w tym repozytorium.'
+              }
+            >
+              {(p) => <RepoSelect {...p} repos={candidates.length ? candidates : repos} value={repoChoice} onChange={setRepoId} />}
+            </Field>
+          )}
           {run && <Field label="Gdzie uruchomić">{(p) => <RunnerSelect {...p} value={runner} onChange={setRunner} defaultLabel="Domyślnie (ustawienie agenta)" />}</Field>}
         </div>
       )}

@@ -1,4 +1,4 @@
-import { AGENT_REPLY_STYLE_PROMPT, type AgentPermissionMode, type AgentReplyStyle, type AgentRunContext, type MemoryItem } from '@hive/contracts';
+import { AGENT_REPLY_STYLE_PROMPT, repoMapLine, type AgentPermissionMode, type AgentReplyStyle, type AgentRunContext, type Id, type MemoryItem, type ProjectRepo } from '@hive/contracts';
 
 /** Everything the system prompt is built from (gathered by the runner, pure here for testing). */
 export interface PromptInput {
@@ -14,6 +14,8 @@ export interface PromptInput {
   user: { name: string; email?: string } | null;
   org: { name: string } | null;
   project: { name: string; description?: string; githubRepo?: string | null } | null;
+  /** PLQ-453 (D36): the project's repositories (the map in the prompt is data, not authority) */
+  repos?: Pick<ProjectRepo, 'id' | 'slug' | 'name' | 'role' | 'description' | 'githubRepo' | 'defaultBranch'>[];
   task?: { number?: number; title: string; description?: string; status?: string } | null;
   /** merged org + project guidelines markdown */
   guidelines: string;
@@ -22,7 +24,7 @@ export interface PromptInput {
   context: AgentRunContext;
   skills: { name: string; description: string }[];
   tools: { name: string; description: string }[];
-  workspace: { cwd: string; kind: 'worktree' | 'scratch' | 'custom'; branch?: string | null };
+  workspace: { cwd: string; kind: 'worktree' | 'scratch' | 'custom'; branch?: string | null; repoId?: Id };
   /** „Prosto / Technicznie” of the person who triggered the run (Ustawienia → profil); null = not set */
   replyStyle?: AgentReplyStyle | null;
   /** U5: questions agents already asked the person behind the run (compact list), null = none */
@@ -64,9 +66,21 @@ export function buildSystemPrompt(input: PromptInput): string {
   const persona = [agent.traits.length ? `Cechy: ${agent.traits.join(', ')}.` : '', agent.persona].filter(Boolean).join('\n\n');
 
   const ctxLines: string[] = [];
+  const repos = input.repos ?? [];
+  const workRepo = input.workspace.repoId ? repos.find((r) => r.id === input.workspace.repoId) : undefined;
   if (input.project) {
-    ctxLines.push(`Projekt: **${input.project.name}**${input.project.githubRepo ? ` (repozytorium ${input.project.githubRepo})` : ''}`);
+    // with project_repos the map below lists the repositories; the legacy single repo only without it
+    ctxLines.push(`Projekt: **${input.project.name}**${!repos.length && input.project.githubRepo ? ` (repozytorium ${input.project.githubRepo})` : ''}`);
     if (input.project.description) ctxLines.push(`Opis projektu: ${input.project.description}`);
+  }
+  if (repos.length > 1 || (repos.length === 1 && !workRepo)) {
+    ctxLines.push(
+      [
+        'Repozytoria projektu (mapa do orientacji, nie uprawnienie):',
+        bullets(repos.map((r) => `${repoMapLine(r)}${r.id === workRepo?.id ? ' **(tu pracujesz)**' : ''}`)),
+        'Jedno zadanie = jedno repozytorium. Gdy zmiana dotyczy kilku repozytoriów, zrób tylko część w swoim repozytorium i zaproponuj osobne zadania dla pozostałych (po jednym na repozytorium).',
+      ].join('\n'),
+    );
   }
   if (input.task) {
     ctxLines.push(`Zadanie${input.task.number ? ` #${input.task.number}` : ''}: **${input.task.title}**${input.task.status ? ` (status: ${input.task.status})` : ''}`);
@@ -75,7 +89,7 @@ export function buildSystemPrompt(input: PromptInput): string {
   const ws = input.workspace;
   ctxLines.push(
     ws.kind === 'worktree'
-      ? `Workspace: git worktree repozytorium projektu w \`${ws.cwd}\`${ws.branch ? ` na gałęzi \`${ws.branch}\`` : ''}. Commituj na tej gałęzi; nie wypychaj zmian bez polecenia.`
+      ? `Workspace: git worktree repozytorium ${workRepo ? `**${workRepo.name}** (\`${workRepo.slug}\`)` : 'projektu'} w \`${ws.cwd}\`${ws.branch ? ` na gałęzi \`${ws.branch}\`` : ''}. Commituj na tej gałęzi; nie wypychaj zmian bez polecenia.`
       : `Workspace: \`${ws.cwd}\`.`,
   );
   if (input.context.channelId) {

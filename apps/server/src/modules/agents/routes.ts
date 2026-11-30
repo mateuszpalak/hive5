@@ -193,6 +193,7 @@ export function registerRoutes(
       context: {
         ...(body.projectId ? { projectId: body.projectId } : {}),
         ...(body.taskId ? { taskId: body.taskId } : {}),
+        ...(body.repoId ? { repoId: body.repoId } : {}),
         ...(body.conversationKey ? { conversationKey: body.conversationKey } : {}),
         ...(body.planFirst ? { planFirst: true } : {}),
         trigger: 'manual',

@@ -28,6 +28,7 @@ function task(over: Partial<Task> = {}): Task {
   return {
     id: `t${n}`,
     orgId: 'o',
+    repoId: null,
     boardId: 'b',
     projectId: 'p',
     number: n,
@@ -141,7 +142,20 @@ describe('format', () => {
 });
 
 describe('boards (D36)', () => {
-  const b = (id: string, isDefault = false): TaskBoard => ({ id, orgId: 'o', projectId: 'p', name: id, slug: id, description: '', team: null, position: 0, isDefault, createdAt: '', updatedAt: '' });
+  const b = (id: string, isDefault = false): TaskBoard => ({
+    id,
+    orgId: 'o',
+    projectId: 'p',
+    name: id,
+    slug: id,
+    description: '',
+    team: null,
+    position: 0,
+    isDefault,
+    defaultRepoIds: [],
+    createdAt: '',
+    updatedAt: '',
+  });
 
   it('keeps a task in the views of its own board only', () => {
     expect(inView({ board: b('a') }, { boardId: 'a' })).toBe(true);

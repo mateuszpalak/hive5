@@ -154,3 +154,8 @@ export function statusFor(columns: TaskColumn[], wanted: string | undefined): st
   if (wanted && columns.some((c) => c.key === wanted)) return wanted;
   return columns[0]?.key ?? wanted ?? 'backlog';
 }
+
+/** PLQ-453 (D36): add or remove a repository from a board's default repositories (order kept). */
+export function toggleRepo(ids: readonly Id[], repoId: Id): Id[] {
+  return ids.includes(repoId) ? ids.filter((id) => id !== repoId) : [...ids, repoId];
+}

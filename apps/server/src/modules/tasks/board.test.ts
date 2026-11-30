@@ -52,6 +52,7 @@ describe('agent prompt', () => {
       orgId: 'o',
       projectId: 'p',
       boardId: 'b',
+      repoId: null,
       number: 7,
       title: 'Napraw logowanie',
       description: 'Błąd 500 po powrocie z Google',
