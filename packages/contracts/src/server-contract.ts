@@ -68,6 +68,8 @@ export const SERVER_CAPABILITIES = [
   'claude-code-import',
   /** PLQ-470: live view of and typing into herdr sessions (`/api/runners/local-sessions/:id/live`) */
   'herdr-live',
+  /** PLQ-451 (D36): 0..N repositories per project (`/api/projects/:id/repos`, `/api/repos`) */
+  'project-repos',
 ] as const;
 
 export const serverCapabilitySchema = z.enum(SERVER_CAPABILITIES);

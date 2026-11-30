@@ -52,6 +52,8 @@ let token: string;
 let orgId: string;
 let projectId: string;
 const mp = fakeMarketplace();
+/** tasks created by automations (fake tasks service, provided once) */
+const createdTasks: string[] = [];
 
 beforeAll(async () => {
   t = await createTestApp({ modules: ['automations'] });
@@ -128,7 +130,7 @@ describe('integrations through the marketplace', () => {
         },
       })
     ).json<{ automation: AutomationDef }>().automation;
-    const created: string[] = [];
+    const created = createdTasks;
     t.services.provide('tasks', {
       async createTask(input: { title: string; projectId: string }) {
         created.push(`${input.projectId}:${input.title}`);
@@ -153,6 +155,49 @@ describe('integrations through the marketplace', () => {
     expect(created).toEqual([`${projectId}:Review: Dark mode`]);
     const runs = (await t.app.inject({ method: 'GET', url: `/api/automations/${automation.id}/runs`, headers: headers() })).json<{ runs: { status: string }[] }>().runs;
     expect(runs[0]!.status).toBe('succeeded');
+  });
+
+  it('maps GitHub repositories of projects (PLQ-451): webhooks to the project, tools to its primary repository', async () => {
+    const orders = (await t.app.inject({ method: 'POST', url: '/api/projects', headers: headers(), payload: { name: 'Zamówienia' } })).json<{ project: { id: string } }>().project.id;
+    for (const payload of [
+      { name: 'orders-api', source: 'acme/orders-api' },
+      { name: 'orders-worker', sourceKind: 'path', source: '/srv/repos/orders-worker', githubRepo: 'acme/orders-worker' },
+    ]) {
+      expect((await t.app.inject({ method: 'POST', url: `/api/projects/${orders}/repos`, headers: headers(), payload })).statusCode).toBe(201);
+    }
+    // the fake tasks service from the previous test records into `createdTasks`
+    createdTasks.length = 0;
+    const created = createdTasks;
+    const payload = JSON.stringify({
+      action: 'opened',
+      repository: { full_name: 'acme/orders-worker' },
+      pull_request: { number: 4, title: 'Retry', body: null, html_url: 'h', state: 'open', user: null, head: { ref: 'a', sha: 'b' }, base: { ref: 'main' } },
+    });
+    const res = await t.app.inject({
+      method: 'POST',
+      url: `/api/plugins/github/webhook?org=${orgId}`,
+      headers: { 'content-type': 'application/json', 'x-github-event': 'pull_request', 'x-hub-signature-256': `sha256=${createHmac('sha256', 'whsec').update(payload).digest('hex')}` },
+      payload,
+    });
+    expect(res.statusCode).toBe(202);
+    const { automationsInternals } = await import('./index.ts');
+    await automationsInternals(t.services.automations)!.engine.idle();
+    expect(created).toEqual([`${orders}:Review: Retry`]);
+
+    const fetchMock = vi.fn(async (url: string | URL | Request) => {
+      expect(String(url)).toBe('https://api.github.com/repos/acme/orders-api/pulls/5');
+      return new Response(JSON.stringify({ number: 5, title: 'T', body: '', html_url: 'u', state: 'open', user: { login: 'x' }, head: { ref: 'h', sha: 's' }, base: { ref: 'main' } }), {
+        headers: { 'content-type': 'application/json' },
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const getPr = (await t.services.automations.appTools(orgId, ['github'])).find((x) => x.name === 'github_get_pr')!;
+      expect((await getPr.handler({ number: 5 }, { orgId, actingUserId: 'u', projectId: orders })).content).toMatchObject({ repo: 'acme/orders-api' });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(await t.services.automations.githubAccess(orgId, orders)).toMatchObject({ repo: 'acme/orders-api', token: 'ghp_live' });
   });
 
   it('turns an installed catalog automation into an automation (disabled until settings are complete)', async () => {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buildSettingsPatch, mappingRows } from './integration-logic';
+import type { ProjectRepo } from '@hive/contracts';
+import { buildSettingsPatch, githubRepoRows, mappingRows } from './integration-logic';
 import {
   TEMPLATES,
   describeAction,
@@ -161,12 +162,46 @@ describe('integration settings patch', () => {
     ],
   };
   it('sends typed secrets, clears removed ones and keeps untouched', () => {
-    const patch = buildSettingsPatch(integration, { token: ' ghp_new ', defaultRepo: 'a/b', webhookSecret: '' }, new Set(), [
-      { projectId: PROJECT, value: ' acme/web ' },
-      { projectId: '', value: 'x/y' },
+    // PLQ-451: GitHub has no project mapping of its own any more (repositories live in the projects)
+    const patch = buildSettingsPatch(integration, { token: ' ghp_new ', defaultRepo: 'a/b', webhookSecret: '' }, new Set(), [{ projectId: PROJECT, value: 'acme/web' }]);
+    expect(patch).toEqual({ token: 'ghp_new', defaultRepo: 'a/b' });
+    expect(buildSettingsPatch(integration, {}, new Set(['webhookSecret']), [])).toEqual({ webhookSecret: null });
+  });
+  it('sends the Sentry project mapping without empty rows', () => {
+    const sentry = { slug: 'sentry', fields: [{ key: 'token', label: 'Token', type: 'secret' as const, required: true }] };
+    const rows = [
+      { projectId: PROJECT, value: ' backend ' },
+      { projectId: '', value: 'x' },
+    ];
+    expect(buildSettingsPatch(sentry, {}, new Set(), rows)).toEqual({ projects: [{ projectId: PROJECT, sentryProject: 'backend' }] });
+  });
+  it('lists project repositories with a GitHub name for Integracje → GitHub', () => {
+    const repo = (over: Partial<ProjectRepo>): ProjectRepo => ({
+      id: 'r',
+      orgId: 'o',
+      projectId: PROJECT,
+      slug: 's',
+      name: 'n',
+      role: 'other',
+      description: '',
+      sourceKind: 'github',
+      source: 'acme/a',
+      githubRepo: 'acme/a',
+      defaultBranch: null,
+      primary: false,
+      position: 0,
+      createdAt: '',
+      updatedAt: '',
+      ...over,
+    });
+    const rows = githubRepoRows(
+      [repo({ id: '1', githubRepo: 'acme/z' }), repo({ id: '2', githubRepo: 'acme/b', primary: true }), repo({ id: '3', sourceKind: 'path', githubRepo: null }), repo({ id: '4', projectId: 'gone' })],
+      [{ id: PROJECT, name: 'Sklep' }],
+    );
+    expect(rows.map((r) => [r.repo, r.projectName, r.primary])).toEqual([
+      ['acme/b', 'Sklep', true],
+      ['acme/z', 'Sklep', false],
     ]);
-    expect(patch).toEqual({ token: 'ghp_new', defaultRepo: 'a/b', repos: [{ projectId: PROJECT, repo: 'acme/web' }] });
-    expect(buildSettingsPatch(integration, {}, new Set(['webhookSecret']), [])).toEqual({ webhookSecret: null, repos: [] });
   });
   it('reads mapping rows from settings', () => {
     expect(mappingRows('sentry', { projects: [{ projectId: PROJECT, sentryProject: 'backend' }, { bad: true }] })).toEqual([{ projectId: PROJECT, value: 'backend' }]);
