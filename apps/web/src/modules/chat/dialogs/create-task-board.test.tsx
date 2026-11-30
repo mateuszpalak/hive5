@@ -87,6 +87,24 @@ describe('„Utwórz zadanie z rozmowy” board (PLQ-459)', () => {
     expect(createTask.mock.calls[0]![1]).toMatchObject({ projectId: 'p1', boardId: 'bugs' });
   });
 
+  it('starts on the channel board again after a changed board, a close and a reopen', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const ui = (m: ChatMessage | null) => (
+      <QueryClientProvider client={client}>
+        <CreateTaskDialog message={m} channel={channel('p1')} onClose={() => {}} />
+      </QueryClientProvider>
+    );
+    const view = render(ui(message));
+    const board = (await screen.findByLabelText('Tablica')) as HTMLSelectElement;
+    await waitFor(() => expect(board.value).toBe('pay'));
+    fireEvent.change(board, { target: { value: 'bugs' } });
+    expect(board.value).toBe('bugs');
+    view.rerender(ui(null));
+    view.rerender(ui({ ...message, id: 'm2' } as ChatMessage));
+    const again = (await screen.findByLabelText('Tablica')) as HTMLSelectElement;
+    await waitFor(() => expect(again.value).toBe('pay'));
+  });
+
   it('uses the last board without a channel board and hides the field for a single board', async () => {
     channelBoard = null;
     lastBoard = { p1: 'bugs' };
