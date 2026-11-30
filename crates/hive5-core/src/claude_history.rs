@@ -270,9 +270,9 @@ pub fn list(root: &Path, limit: usize) -> Vec<ClaudeCliSession> {
 
 /// The readable transcript of one conversation (user and assistant text, bounded).
 pub fn read(root: &Path, id: &str) -> Result<ClaudeCliTranscript, String> {
-    let path = find_session_file(root, id).ok_or_else(|| "Nie znaleziono tej rozmowy Claude Code na urządzeniu".to_string())?;
+    let path = find_session_file(root, id).ok_or_else(|| "This Claude Code conversation was not found on the device".to_string())?;
     let modified = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
-    let mut scan = scan_file(&path, true).map_err(|e| format!("Nie można odczytać rozmowy Claude Code: {e}"))?;
+    let mut scan = scan_file(&path, true).map_err(|e| format!("Cannot read the Claude Code conversation: {e}"))?;
     let mut truncated = scan.truncated;
     for m in &mut scan.messages {
         if m.text.chars().count() > MAX_MESSAGE_CHARS {
@@ -297,11 +297,12 @@ pub fn read(root: &Path, id: &str) -> Result<ClaudeCliTranscript, String> {
 
 /// Working directory a conversation was started in (where `claude --resume <id>` finds it).
 pub fn session_cwd(root: &Path, id: &str) -> Result<PathBuf, String> {
-    let path = find_session_file(root, id).ok_or_else(|| "Nie znaleziono tej rozmowy Claude Code na urządzeniu".to_string())?;
-    let scan = scan_file(&path, false).map_err(|e| format!("Nie można odczytać rozmowy Claude Code: {e}"))?;
-    let cwd = scan.cwd.map(PathBuf::from).filter(|p| p.is_absolute()).ok_or_else(|| "Rozmowa Claude Code nie zapisała katalogu roboczego".to_string())?;
+    let path = find_session_file(root, id).ok_or_else(|| "This Claude Code conversation was not found on the device".to_string())?;
+    let scan = scan_file(&path, false).map_err(|e| format!("Cannot read the Claude Code conversation: {e}"))?;
+    let cwd =
+        scan.cwd.map(PathBuf::from).filter(|p| p.is_absolute()).ok_or_else(|| "The Claude Code conversation did not record a working directory".to_string())?;
     if !cwd.is_dir() {
-        return Err(format!("Katalog rozmowy Claude Code już nie istnieje: {}", cwd.display()));
+        return Err(format!("The Claude Code conversation directory no longer exists: {}", cwd.display()));
     }
     Ok(cwd)
 }
@@ -332,14 +333,14 @@ mod tests {
     fn conversation() -> Vec<Value> {
         vec![
             serde_json::json!({"type": "user", "isMeta": true, "message": {"role": "user", "content": "Caveat: injected"}, "timestamp": "2026-11-01T10:00:00.000Z"}),
-            serde_json::json!({"type": "user", "entrypoint": "cli", "gitBranch": "main", "message": {"role": "user", "content": "Napraw testy w module płatności\ndrugi wiersz"}, "timestamp": "2026-11-01T10:00:01.000Z"}),
+            serde_json::json!({"type": "user", "entrypoint": "cli", "gitBranch": "main", "message": {"role": "user", "content": "Fix the tests in the payments module\nsecond line"}, "timestamp": "2026-11-01T10:00:01.000Z"}),
             serde_json::json!({"type": "assistant", "message": {"role": "assistant", "content": [{"type": "thinking", "thinking": "hmm"}, {"type": "text", "text": "Sprawdzam."}]}, "timestamp": "2026-11-01T10:00:02.000Z"}),
             serde_json::json!({"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "t1", "name": "Bash", "input": {}}]}}),
             serde_json::json!({"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t1", "content": "ok"}]}}),
             serde_json::json!({"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "Gotowe."}]}, "timestamp": "2026-11-01T10:00:05.000Z"}),
             serde_json::json!({"type": "user", "isSidechain": true, "message": {"role": "user", "content": "subagent"}}),
             serde_json::json!({"type": "user", "message": {"role": "user", "content": "<command-name>/clear</command-name>"}}),
-            serde_json::json!({"type": "ai-title", "aiTitle": "Naprawa testów płatności"}),
+            serde_json::json!({"type": "ai-title", "aiTitle": "Fixing the payments tests"}),
         ]
     }
 
@@ -357,7 +358,7 @@ mod tests {
         assert_eq!(list.len(), 1);
         let s = &list[0];
         assert_eq!(s.id, ID);
-        assert_eq!(s.title.as_deref(), Some("Naprawa testów płatności"));
+        assert_eq!(s.title.as_deref(), Some("Fixing the payments tests"));
         assert_eq!(s.project_path.as_deref(), Some(cwd.to_string_lossy().as_ref()));
         assert_eq!(s.git_branch.as_deref(), Some("main"));
         assert_eq!(s.message_count, 2);
@@ -376,7 +377,7 @@ mod tests {
         let before = std::fs::read(&path).unwrap();
 
         let t = read(tmp.path(), ID).unwrap();
-        assert_eq!(t.session.title.as_deref(), Some("Napraw testy w module płatności"));
+        assert_eq!(t.session.title.as_deref(), Some("Fix the tests in the payments module"));
         let roles: Vec<_> = t.messages.iter().map(|m| m.role).collect();
         assert_eq!(roles, [ClaudeRole::User, ClaudeRole::Assistant]);
         assert_eq!(t.messages[1].text, "Sprawdzam.\n\nGotowe.");
@@ -393,14 +394,14 @@ mod tests {
         let lines: Vec<Value> = (0..MAX_MESSAGES + 10)
             .map(|i| {
                 let role = if i % 2 == 0 { "user" } else { "assistant" };
-                serde_json::json!({"type": role, "message": {"role": role, "content": format!("wiadomość {i}")}})
+                serde_json::json!({"type": role, "message": {"role": role, "content": format!("message {i}")}})
             })
             .collect();
         fixture(tmp.path(), &cwd, ID, &lines);
         let t = read(tmp.path(), ID).unwrap();
         assert!(t.truncated);
         assert_eq!(t.messages.len(), MAX_MESSAGES);
-        assert_eq!(t.messages.last().unwrap().text, format!("wiadomość {}", MAX_MESSAGES + 9));
+        assert_eq!(t.messages.last().unwrap().text, format!("message {}", MAX_MESSAGES + 9));
         assert_eq!(t.session.message_count as usize, MAX_MESSAGES + 10);
     }
 
@@ -411,7 +412,7 @@ mod tests {
         assert!(read(tmp.path(), ID).is_err());
         let gone = tmp.path().join("gone");
         fixture(tmp.path(), &gone, ID, &conversation());
-        assert!(session_cwd(tmp.path(), ID).unwrap_err().contains("już nie istnieje"));
+        assert!(session_cwd(tmp.path(), ID).unwrap_err().contains("no longer exists"));
     }
 
     #[test]

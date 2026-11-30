@@ -17,7 +17,7 @@ describe('isLinkOnScreen', () => {
     expect(isLinkOnScreen('/chat/abc?c=t1&message=m1', '/chat/abc?c=t1')).toBe(true);
     expect(isLinkOnScreen('/chat/abc?c=t1&message=m1', '/chat/abc')).toBe(false);
     expect(isLinkOnScreen('/chat/abc?c=t1&message=m1', '/chat/abc?c=t2')).toBe(false);
-    // a message of the main tab („Główna”) while another tab is open
+    // a message of the main tab ("Main") while another tab is open
     expect(isLinkOnScreen('/chat/abc?message=m1', '/chat/abc?c=t2')).toBe(false);
     expect(isLinkOnScreen('/chat/abc?message=m1#x', '/chat/abc?thread=t1')).toBe(true);
   });

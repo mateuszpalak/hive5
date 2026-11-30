@@ -29,7 +29,7 @@ export interface BuildCardInput {
 
 export function agentDescription(agent: Pick<Agent, 'name' | 'role' | 'description'>): string {
   const parts = [agent.role.trim(), agent.description.trim()].filter(Boolean);
-  return parts.length ? parts.join(' — ') : `Agent Hive5 „${agent.name}”`;
+  return parts.length ? parts.join(': ') : `Hive5 agent "${agent.name}"`;
 }
 
 export function buildAgentCard(input: BuildCardInput): AgentCard {
@@ -49,7 +49,7 @@ export function buildAgentCard(input: BuildCardInput): AgentCard {
       [SECURITY_SCHEME]: {
         httpAuthSecurityScheme: {
           scheme: 'Bearer',
-          description: 'Osobisty token API Hive5 (Ustawienia → Tokeny API). Agent działa w imieniu właściciela tokenu.',
+          description: 'A personal Hive5 API token (Settings → API tokens). The agent acts on behalf of the token owner.',
         },
       },
     },
@@ -142,7 +142,7 @@ export function humanize(slug: string): string {
  */
 export function normalizeCardUrl(input: string): string {
   const url = new URL(input.trim());
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error('Dozwolone są tylko adresy http(s)');
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error('Only http(s) addresses are allowed');
   url.hash = '';
   if (/\.json$/i.test(url.pathname)) return url.toString();
   url.pathname = `${url.pathname.replace(/\/+$/, '')}/${CARD_PATH}`;
@@ -171,10 +171,10 @@ export function assertSameOrigin(card: AgentCard, cardUrl: string): AgentCard {
     try {
       o = new URL(i.url, cardUrl).origin;
     } catch {
-      throw new CardFetchError('invalid_card', `Karta agenta podaje niepoprawny adres endpointu (${i.url})`, true);
+      throw new CardFetchError('invalid_card', `The agent card gives an invalid endpoint address (${i.url})`, true);
     }
     if (o !== origin)
-      throw new CardFetchError('invalid_card', `Karta agenta wskazuje endpoint na innym hoście (${o}) niż adres karty (${origin}) — ze względów bezpieczeństwa nie jest obsługiwana`, true);
+      throw new CardFetchError('invalid_card', `The agent card points to an endpoint on a different host (${o}) than the card address (${origin}); for security reasons this is not supported`, true);
   }
   return card;
 }
@@ -189,15 +189,15 @@ export async function fetchRemoteCard(cardUrl: string, fetchImpl: typeof fetch, 
     try {
       res = await fetchImpl(url, { headers: { 'A2A-Version': A2A_PROTOCOL_VERSION, accept: 'application/json' }, ...(signal ? { signal } : {}) });
     } catch (err) {
-      throw new CardFetchError('unreachable', `Nie można połączyć się z ${new URL(url).host}: ${(err as Error).message}`);
+      throw new CardFetchError('unreachable', `Cannot connect to ${new URL(url).host}: ${(err as Error).message}`);
     }
-    if (res.status === 401 || res.status === 403) throw new CardFetchError('auth_failed', `Karta agenta wymaga uwierzytelnienia (HTTP ${res.status})`);
-    if (!res.ok) throw new CardFetchError(res.status === 404 ? 'invalid_card' : 'unreachable', `Nie udało się pobrać karty agenta (HTTP ${res.status})`);
+    if (res.status === 401 || res.status === 403) throw new CardFetchError('auth_failed', `The agent card needs authentication (HTTP ${res.status})`);
+    if (!res.ok) throw new CardFetchError(res.status === 404 ? 'invalid_card' : 'unreachable', `Could not get the agent card (HTTP ${res.status})`);
     let raw: unknown;
     try {
       raw = await res.json();
     } catch {
-      throw new CardFetchError('invalid_card', 'Karta agenta nie jest poprawnym JSON-em');
+      throw new CardFetchError('invalid_card', 'The agent card is not valid JSON');
     }
     return parseRemoteCard(raw);
   };
@@ -220,19 +220,19 @@ const resolver = new DefaultAgentCardResolver({ legacyCompat: { enabled: true } 
 
 /** Raw card JSON (any supported version) → SDK AgentCard; throws CardFetchError('invalid_card'). */
 export function parseRemoteCard(raw: unknown): AgentCard {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new CardFetchError('invalid_card', 'Karta agenta nie jest obiektem JSON');
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new CardFetchError('invalid_card', 'The agent card is not a JSON object');
   let card: AgentCard;
   try {
     const normalized = resolver.normalizeAgentCard(raw) as unknown;
     // a plain v1 JSON card (no proto-shaped security) comes back untouched: parse it
     card = AgentCard.fromJSON(isSdkCard(normalized) ? AgentCard.toJSON(normalized) : normalized);
   } catch (err) {
-    throw new CardFetchError('invalid_card', `Niepoprawna karta agenta: ${(err as Error).message}`);
+    throw new CardFetchError('invalid_card', `Invalid agent card: ${(err as Error).message}`);
   }
-  if (!card.name) throw new CardFetchError('invalid_card', 'Karta agenta nie ma nazwy');
-  if (!card.supportedInterfaces.length) throw new CardFetchError('invalid_card', 'Karta agenta nie podaje adresu endpointu');
+  if (!card.name) throw new CardFetchError('invalid_card', 'The agent card has no name');
+  if (!card.supportedInterfaces.length) throw new CardFetchError('invalid_card', 'The agent card gives no endpoint address');
   if (!card.supportedInterfaces.some((i) => i.protocolBinding.toUpperCase() === 'JSONRPC' || i.protocolBinding.toUpperCase() === 'HTTP+JSON')) {
-    throw new CardFetchError('invalid_card', 'Agent nie obsługuje transportu JSON-RPC ani HTTP+JSON');
+    throw new CardFetchError('invalid_card', 'The agent supports neither the JSON-RPC nor the HTTP+JSON transport');
   }
   return card;
 }

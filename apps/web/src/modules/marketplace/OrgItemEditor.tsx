@@ -30,7 +30,7 @@ export interface TemplateFields {
   visibility: 'public' | 'private';
   namePattern: string;
   topic: string;
-  /** one per line: `klucz: Etykieta`, `*` = wymagane, `= wartość` = domyślnie */
+  /** one per line: `key: Label`, `*` = required, `= value` = default */
   variables: string;
   agents: string;
   workflows: string;
@@ -54,7 +54,7 @@ const EMPTY_TPL: TemplateFields = {
 
 type TemplateVariableInput = NonNullable<OrgItemInput['channelTemplate']>['variables'][number];
 
-/** `severity: Ważność * = SEV-2` → variable; invalid lines are reported by line number. */
+/** `severity: Severity * = SEV-2` → variable; invalid lines are reported by line number. */
 export function parseVariableLines(text: string): { variables: TemplateVariableInput[]; invalid: number[] } {
   const variables: TemplateVariableInput[] = [];
   const invalid: number[] = [];

@@ -23,7 +23,7 @@ describe('runner protocol v2 stays compatible with v1', () => {
     const hello = runnerClientMessageSchema.parse({ t: 'hello', protocol: 2, features: ['seq', 'approvals'], activeRuns: [{ runId, lastSeq: 12 }], maxConcurrentRuns: 2 });
     expect(hello).toMatchObject({ activeRuns: [{ runId, lastSeq: 12, finished: false }] });
     expect(runnerClientMessageSchema.parse({ t: 'run.approval.request', runId, requestId: 'ap_1', tool: 'Bash', input: { command: 'ls' }, title: 'Bash: ls', seq: 3 })).toMatchObject({ tool: 'Bash' });
-    expect(runnerClientMessageSchema.parse({ t: 'run.rejected', runId, code: 'no_project_mapping', message: 'Brak ścieżki' })).toMatchObject({ code: 'no_project_mapping' });
+    expect(runnerClientMessageSchema.parse({ t: 'run.rejected', runId, code: 'no_project_mapping', message: 'No path' })).toMatchObject({ code: 'no_project_mapping' });
     expect(() => runnerClientMessageSchema.parse({ t: 'run.event', runId, seq: 0, event: { type: 'x' } })).toThrow();
     expect(runnerClientMessageSchema.parse({ t: 'run.done', runId, status: 'failed', error: 'x', usage: { inputTokens: 1, outputTokens: 2 }, seq: 9 })).toMatchObject({ usage: { inputTokens: 1 } });
   });
@@ -38,7 +38,7 @@ describe('v2 helpers', () => {
   it('sanitizes attachment names and detects inline images', () => {
     expect(sanitizeAttachmentName('../../etc/passwd')).toBe('passwd');
     expect(sanitizeAttachmentName('C:\\Users\\ala\\raport "Q3".pdf')).toBe('raport _Q3_.pdf');
-    expect(sanitizeAttachmentName('...')).toBe('plik');
+    expect(sanitizeAttachmentName('...')).toBe('file');
     expect(isInlineImage({ mimeType: 'image/png', size: 1000 })).toBe(true);
     expect(isInlineImage({ mimeType: 'image/svg+xml', size: 10 })).toBe(false);
     expect(isInlineImage({ mimeType: 'image/jpeg', size: 6 * 1024 * 1024 })).toBe(false);
@@ -46,13 +46,13 @@ describe('v2 helpers', () => {
 
   it('builds idempotency keys and embedding inputs', () => {
     expect(workflowStepIdempotencyKey(runId, 'review', 2)).toBe(`${runId}:review:2`);
-    expect(embeddingInput('query', '  jak   wdrożyć\n serwer ')).toBe('query: jak wdrożyć serwer');
+    expect(embeddingInput('query', '  how   to deploy\n the server ')).toBe('query: how to deploy the server');
   });
 
   it('validates search options and remote agents', () => {
     expect(searchOptionsSchema.parse({})).toEqual({ mode: 'fulltext' });
     expect(searchOptionsSchema.parse({ mode: 'hybrid', minScore: '0.4' })).toEqual({ mode: 'hybrid', minScore: 0.4 });
     expect(createRemoteAgentBodySchema.parse({ cardUrl: 'https://agent.example/.well-known/agent-card.json' })).toMatchObject({ auth: { kind: 'none' } });
-    expect(() => createRemoteAgentBodySchema.parse({ cardUrl: 'nie-url' })).toThrow();
+    expect(() => createRemoteAgentBodySchema.parse({ cardUrl: 'not-a-url' })).toThrow();
   });
 });

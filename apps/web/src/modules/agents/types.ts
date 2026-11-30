@@ -67,10 +67,10 @@ export interface AgentFormValues {
   permissions: Agent['permissions'];
   knowledgeScope: Agent['knowledgeScope'];
   runnerTarget: string;
-  /** v3 (PLAN §15.1 p.3c) „kto może mnie wołać” */
+  /** v3 (PLAN §15.1 p.3c) "who may call me" */
   invocationPolicy: AgentInvocationPolicy;
   /** v3 (PLAN §15.1 p.4) guard hooks */
   guards: AgentGuardSettings;
-  /** PLQ-433 „Najpierw plan” default of the agent's runs */
+  /** PLQ-433 "Plan first" default of the agent's runs */
   planFirst: boolean;
 }

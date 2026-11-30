@@ -97,14 +97,14 @@ export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunn
   /** Messages are addressed by id; make sure they belong to the current org and are readable. */
   const loadMessage = async (userId: string, orgId: string, messageId: string) => {
     const message = await chat.getMessage(messageId);
-    if (!message) throw notFound('Nie znaleziono wiadomości');
+    if (!message) throw notFound('Message not found');
     const access = await chat.requireRead(userId, message.channelId);
-    if (access.channel.orgId !== orgId) throw notFound('Nie znaleziono wiadomości');
+    if (access.channel.orgId !== orgId) throw notFound('Message not found');
     return { message, access };
   };
   const loadChannel = async (userId: string, orgId: string, channelId: string) => {
     const access = await chat.requireRead(userId, channelId);
-    if (access.channel.orgId !== orgId) throw notFound('Nie znaleziono kanału');
+    if (access.channel.orgId !== orgId) throw notFound('Channel not found');
     return access;
   };
 
@@ -165,7 +165,7 @@ export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunn
     const user = auth.user(req);
     const { id } = idParam.parse(req.params);
     const access = await loadChannel(user.id, org.id, id);
-    if (!access.canManage) throw forbidden('Dziennik routera widzą właściciele kanału i administratorzy');
+    if (!access.canManage) throw forbidden('The router log is visible to channel owners and admins');
     return { decisions: router ? await router.decisions(id) : [] };
   });
 
@@ -179,7 +179,7 @@ export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunn
         runner: z
           .string()
           .trim()
-          .regex(/^(server|my-device|device:[A-Za-z0-9_-]{1,80})$/, 'runner: server, my-device albo device:<id>')
+          .regex(/^(server|my-device|device:[A-Za-z0-9_-]{1,80})$/, 'runner: server, my-device or device:<id>')
           .nullable(),
       })
       .parse(req.body);
@@ -248,7 +248,7 @@ export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunn
     const user = auth.user(req);
     const { members } = z.object({ members: z.array(mention).min(1).max(8) }).parse(req.body);
     const others = members.filter((m) => !(m.kind === 'user' && m.id === user.id));
-    if (others.length === 0) throw badRequest('Wybierz co najmniej jedną osobę lub agenta');
+    if (others.length === 0) throw badRequest('Choose at least one person or agent');
     const valid = await chat.validateMembers(org.id, others);
     const { channelId } = await chat.ensureDirectChannel({ orgId: org.id, members: [{ kind: 'user', id: user.id }, ...valid], createdBy: user.id });
     reply.code(201);
@@ -281,19 +281,19 @@ export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunn
     const user = auth.user(req);
     const { id } = idParam.parse(req.params);
     const existing = await chat.conversations.get(id);
-    if (!existing) throw notFound('Nie znaleziono rozmowy');
+    if (!existing) throw notFound('Conversation not found');
     await loadChannel(user.id, org.id, existing.channelId);
     const patch = z.object({ title: conversationTitle.optional(), archived: z.boolean().optional(), hidden: z.boolean().optional() }).parse(req.body ?? {});
     return { conversation: await chat.conversations.update(user.id, id, stripUndefined(patch)) };
   });
 
-  // PLQ-436: „Kontynuuj w Hive5” — an imported Claude Code conversation goes on with the agent
+  // PLQ-436: "Continue in Hive5": an imported Claude Code conversation goes on with the agent
   app.post('/conversations/:id/continue', member, async (req) => {
     const org = auth.org(req);
     const user = auth.user(req);
     const { id } = idParam.parse(req.params);
     const existing = await chat.conversations.get(id);
-    if (!existing) throw notFound('Nie znaleziono rozmowy');
+    if (!existing) throw notFound('Conversation not found');
     await loadChannel(user.id, org.id, existing.channelId);
     return { conversation: await chat.conversations.continueImport(user.id, id) };
   });
@@ -308,7 +308,7 @@ export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunn
     const { conversation, ...q } = listQuery.parse(req.query);
     if (conversation) {
       const c = await chat.conversations.get(conversation);
-      if (!c || c.channelId !== id) throw notFound('Nie znaleziono rozmowy');
+      if (!c || c.channelId !== id) throw notFound('Conversation not found');
     }
     return (await chat.listMessages(id, { ...q, conversationId: conversation ?? null })) satisfies ChatMessagesPage;
   });
@@ -318,7 +318,7 @@ export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunn
     const user = auth.user(req);
     const { id } = idParam.parse(req.params);
     const access = await loadChannel(user.id, org.id, id);
-    if (!access.canWrite) throw forbidden(access.channel.archivedAt ? 'Kanał jest zarchiwizowany' : 'Nie możesz pisać w tym kanale');
+    if (!access.canWrite) throw forbidden(access.channel.archivedAt ? 'The channel is archived' : 'You cannot write in this channel');
     const body = postMessageBody.parse(req.body);
     const message = await chat.createMessage({
       channelId: id,
@@ -348,7 +348,7 @@ export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunn
     const { id } = idParam.parse(req.params);
     await loadMessage(user.id, org.id, id);
     const thread = await chat.getThread(id);
-    if (!thread) throw notFound('Nie znaleziono wątku');
+    if (!thread) throw notFound('Thread not found');
     return { ...thread, subscription: await chat.prefs.getThread(user.id, thread.root.id) };
   });
 
@@ -394,7 +394,7 @@ export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunn
     const user = auth.user(req);
     const { id } = idParam.parse(req.params);
     const { access } = await loadMessage(user.id, org.id, id);
-    if (!access.canWrite) throw forbidden('Nie możesz przerwać tej odpowiedzi');
+    if (!access.canWrite) throw forbidden('You cannot stop this reply');
     return { cancelled: await runner.cancel(id) };
   });
 
@@ -414,7 +414,7 @@ export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunn
 
   app.get('/task-options', member, async (req) => actions.taskOptions(auth.org(req).id));
 
-  // PLQ-459 (D36): boards of a project and the channel's default board for „Utwórz zadanie z rozmowy”
+  // PLQ-459 (D36): boards of a project and the channel's default board for "Create a task from the conversation"
   app.get('/task-boards', member, async (req) => {
     const q = z.object({ projectId: uuid.optional(), channelId: uuid.optional() }).parse(req.query);
     return actions.taskBoards({ userId: auth.user(req).id, orgId: auth.org(req).id, ...(q.projectId ? { projectId: q.projectId } : {}), ...(q.channelId ? { channelId: q.channelId } : {}) });

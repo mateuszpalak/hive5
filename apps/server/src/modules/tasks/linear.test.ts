@@ -42,8 +42,8 @@ function makeIssue(n: number, over: Partial<RawIssue> = {}): RawIssue {
   return {
     id: randomUUID(),
     identifier: `ENG-${n}`,
-    title: `Zgłoszenie ${n}`,
-    description: `Opis ${n}`,
+    title: `Issue ${n}`,
+    description: `Description ${n}`,
     priority: 3,
     url: `https://linear.app/acme/issue/ENG-${n}`,
     createdAt: '2026-11-20T10:00:00.000Z',
@@ -203,7 +203,7 @@ describe('linear sync', () => {
 
     const [web] = await tasksOf(webId);
     expect(web).toMatchObject({
-      title: 'Zgłoszenie 1',
+      title: 'Issue 1',
       status: 'in_progress',
       priority: 'urgent',
       labels: ['bug'],
@@ -212,7 +212,7 @@ describe('linear sync', () => {
     });
     expect(web!.context['linear']).toMatchObject({ identifier: 'ENG-1', stateId: 's-progress', teamId: TEAM_ID });
     const apiTasks = await tasksOf(apiId);
-    expect(apiTasks.map((x) => [x.title, x.status])).toEqual([['Zgłoszenie 2', 'todo']]);
+    expect(apiTasks.map((x) => [x.title, x.status])).toEqual([['Issue 2', 'todo']]);
 
     // nothing changed → second pull is a no-op
     const again = (await api('POST', '/linear/sync')).json() as { result: { created: number; updated: number } };
@@ -239,7 +239,7 @@ describe('linear sync', () => {
   it('applies verified webhooks (issue update, comment, removal)', async () => {
     const [task] = await tasksOf(apiId);
     const issue = issues.get(task!.source.externalId!)!;
-    issues.set(issue.id, { ...issue, title: 'Zmieniony tytuł', state: STATES[4]!, updatedAt: '2026-11-29T00:00:00.000Z' });
+    issues.set(issue.id, { ...issue, title: 'Changed title', state: STATES[4]!, updatedAt: '2026-11-29T00:00:00.000Z' });
     const body = { action: 'update', type: 'Issue', data: { id: issue.id, identifier: issue.identifier }, url: issue.url, webhookTimestamp: Date.now() };
 
     expect((await webhook(body, { secret: 'wrong' })).statusCode).toBe(401);
@@ -248,15 +248,15 @@ describe('linear sync', () => {
     expect(ok.statusCode, ok.body).toBe(200);
     expect(ok.json()).toMatchObject({ ok: true, event: 'issue.updated', result: 'updated' });
     const updated = ((await api('GET', `/${task!.id}`)).json() as { task: Task }).task;
-    expect(updated).toMatchObject({ title: 'Zmieniony tytuł', status: 'done' });
+    expect(updated).toMatchObject({ title: 'Changed title', status: 'done' });
 
     const commentId = randomUUID();
-    const comment = { action: 'create', type: 'Comment', data: { id: commentId, issueId: issue.id, body: 'Komentarz z Linear', user: { name: 'Ola' } }, webhookTimestamp: Date.now() };
+    const comment = { action: 'create', type: 'Comment', data: { id: commentId, issueId: issue.id, body: 'Comment from Linear', user: { name: 'Ola' } }, webhookTimestamp: Date.now() };
     expect((await webhook(comment)).json()).toMatchObject({ result: 'commented' });
     expect((await webhook(comment)).json()).toMatchObject({ result: 'skipped' });
     const { comments } = (await api('GET', `/${task!.id}/comments`)).json() as { comments: TaskComment[] };
     expect(comments).toHaveLength(1);
-    expect(comments[0]).toMatchObject({ body: 'Komentarz z Linear', author: { kind: 'system' }, metadata: { source: 'linear', author: 'Ola' } });
+    expect(comments[0]).toMatchObject({ body: 'Comment from Linear', author: { kind: 'system' }, metadata: { source: 'linear', author: 'Ola' } });
 
     const removed = await webhook({ action: 'remove', type: 'Issue', data: { id: issue.id }, webhookTimestamp: Date.now() });
     expect(removed.json()).toMatchObject({ result: 'removed' });
@@ -279,16 +279,16 @@ describe('linear sync', () => {
     issues.set(n.id, n);
     await t.bus.emit('integration.event' as never, { orgId, app: 'linear', event: 'issue.created', payload: { action: 'create', type: 'Issue', url: n.url, data: { id: n.id } } } as never);
     await t.bus.idle();
-    expect((await tasksOf(webId)).map((x) => x.title)).toContain('Zgłoszenie 4');
+    expect((await tasksOf(webId)).map((x) => x.title)).toContain('Issue 4');
   });
 
   it('does not re-create tasks deleted in Hive5', async () => {
-    const victim = (await tasksOf(webId)).find((x) => x.title === 'Zgłoszenie 4')!;
+    const victim = (await tasksOf(webId)).find((x) => x.title === 'Issue 4')!;
     expect((await api('DELETE', `/${victim.id}`)).statusCode).toBe(204);
     const issue = issues.get(victim.source.externalId!)!;
     issues.set(issue.id, { ...issue, updatedAt: '2026-12-30T00:00:00.000Z' });
     await api('POST', '/linear/sync');
-    expect((await tasksOf(webId)).map((x) => x.title)).not.toContain('Zgłoszenie 4');
+    expect((await tasksOf(webId)).map((x) => x.title)).not.toContain('Issue 4');
   });
 
   it('runs scheduled pulls only when an org is due', async () => {
@@ -322,10 +322,10 @@ describe('Linear team → board (PLQ-456, D36)', () => {
     expect(created.statusCode, created.body).toBe(201);
     payBoard = (created.json() as { board: TaskBoard }).board;
     expect(payBoard.linearTeam).toBe('PAY');
-    const dup = await api('POST', `/projects/${webId}/boards`, { name: 'Inna', linearTeam: 'pay' });
+    const dup = await api('POST', `/projects/${webId}/boards`, { name: 'Other', linearTeam: 'pay' });
     expect(dup.statusCode).toBe(409);
-    expect(dup.json()).toMatchObject({ error: { message: expect.stringContaining('zespół Linear') } });
-    expect((await api('POST', `/projects/${webId}/boards`, { name: 'Zła', linearTeam: 'a b' })).statusCode).toBe(400);
+    expect(dup.json()).toMatchObject({ error: { message: expect.stringContaining('Linear team') } });
+    expect((await api('POST', `/projects/${webId}/boards`, { name: 'Bad', linearTeam: 'a b' })).statusCode).toBe(400);
     // the same team may link a board in another project (one team serving several projects)
     const other = await api('POST', `/projects/${apiId}/boards`, { name: 'Płatności API', linearTeam: 'QA' });
     expect(other.statusCode, other.body).toBe(201);
@@ -397,9 +397,9 @@ describe('Linear team → board (PLQ-456, D36)', () => {
       expect(task).toMatchObject({ projectId: webId, boardId: payBoard.id, repoId });
       // a repository a person cleared is not refilled while the labels stay the same
       expect((await api('PATCH', `/${task!.id}`, { repoId: null })).statusCode).toBe(200);
-      issues.set(issue.id, { ...issue, title: 'Zmieniony tytuł', updatedAt: '2027-01-04T00:00:00.000Z' });
+      issues.set(issue.id, { ...issue, title: 'Changed title', updatedAt: '2027-01-04T00:00:00.000Z' });
       await api('POST', '/linear/sync');
-      expect(await taskOf(issue.id)).toMatchObject({ title: 'Zmieniony tytuł', repoId: null });
+      expect(await taskOf(issue.id)).toMatchObject({ title: 'Changed title', repoId: null });
     } finally {
       settings = prev;
       pluginVersion = '1.0.0';

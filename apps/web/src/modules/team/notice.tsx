@@ -6,8 +6,8 @@ import { HANDOFF_STATUS, useDecideHandoff, useHandoff } from './api';
 
 /**
  * Idea U4 — team's part of the Notice Island: a request to run work on my account (handoff) is
- * accepted or declined in place. Accepting uses my default runner (Ustawienia → Limity zespołu);
- * the full form (runner, turn cap, reason) stays behind „Otwórz”.
+ * accepted or declined in place. Accepting uses my default runner (Settings → Team limits);
+ * the full form (runner, turn cap, reason) stays behind "Open".
  */
 
 function handoffIdOf(notice: IslandNotice): string | null {

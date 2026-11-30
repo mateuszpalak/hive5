@@ -1,7 +1,7 @@
 import type { JsonObject } from '@hive/contracts';
 
 /**
- * CI status of a commit on GitHub (PLAN §15.1 p.12 — „wymagane checki CI” on workflow gates).
+ * CI status of a commit on GitHub (PLAN §15.1 p.12: "required CI checks" on workflow gates).
  *
  * Read-only and server-side: uses the org's GitHub integration token (never sent to the client)
  * and merges the two GitHub mechanisms — check runs (GitHub Actions, apps) and commit statuses
@@ -60,7 +60,7 @@ export async function fetchCiChecks(settings: JsonObject | null, query: Omit<CiC
   const token = typeof settings?.['token'] === 'string' ? settings['token'] : '';
   const repo = query.repo ?? null;
   if (!token) return { configured: false, repo, ref: query.ref ?? null, checks: [] };
-  if (!repo || !validRepo(repo)) return { configured: true, repo, ref: query.ref ?? null, checks: [], ...(repo ? { error: `Nieprawidłowe repozytorium: ${repo}` } : {}) };
+  if (!repo || !validRepo(repo)) return { configured: true, repo, ref: query.ref ?? null, checks: [], ...(repo ? { error: `Invalid repository: ${repo}` } : {}) };
   const apiUrl = (typeof settings?.['apiUrl'] === 'string' && settings['apiUrl'] ? settings['apiUrl'] : 'https://api.github.com').replace(/\/+$/, '');
   const get = async <T>(path: string): Promise<T> => {
     const res = await fetchImpl(`${apiUrl}${path}`, {
@@ -72,8 +72,8 @@ export async function fetchCiChecks(settings: JsonObject | null, query: Omit<CiC
       },
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
-    if (res.status === 404) throw new Error(`Nie znaleziono w GitHub (${repo})`);
-    if (!res.ok) throw new Error(`GitHub odpowiedział ${res.status}`);
+    if (res.status === 404) throw new Error(`Not found on GitHub (${repo})`);
+    if (!res.ok) throw new Error(`GitHub responded ${res.status}`);
     return (await res.json()) as T;
   };
   let ref = query.ref ?? null;
@@ -90,7 +90,7 @@ export async function fetchCiChecks(settings: JsonObject | null, query: Omit<CiC
     ]);
     return { configured: true, repo, ref, checks: mergeChecks(runs.check_runs ?? [], status.statuses ?? []) };
   } catch (err) {
-    const message = err instanceof Error ? (err.name === 'TimeoutError' ? 'Przekroczono czas oczekiwania na GitHub' : err.message) : String(err);
+    const message = err instanceof Error ? (err.name === 'TimeoutError' ? 'Waiting for GitHub timed out' : err.message) : String(err);
     return { configured: true, repo, ref, checks: [], error: message };
   }
 }

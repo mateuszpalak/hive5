@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "trigger": { "kind": "webhook", "source": "sentry", "event": "issue.created" },
+  "settings": [
+    { "key": "projectId", "label": "Project where the tasks are created", "type": "project", "required": true },
+    { "key": "assigneeAgent", "label": "Agent assigned to the task", "type": "string", "required": false, "default": "bug-triager", "help": "Agent slug, for example bug-triager" }
+  ],
+  "actions": [
+    {
+      "id": "task",
+      "kind": "create_task",
+      "projectId": "{{settings.projectId}}",
+      "title": "Root cause check and fix: {{trigger.payload.issue.title}}",
+      "description": "New error in Sentry: [{{trigger.payload.issue.shortId}}]({{trigger.payload.issue.url}})\n\n- Level: {{trigger.payload.issue.level}}\n- Location: `{{trigger.payload.issue.culprit}}`\n- Events / users: {{trigger.payload.issue.count}} / {{trigger.payload.issue.userCount}}\n- First seen: {{trigger.payload.issue.firstSeen}}\n\nTask created automatically: the \"Bugfix from Sentry\" workflow runs triage, a fix with a regression test, review and verification.",
+      "priority": "high",
+      "labels": ["bug", "sentry"],
+      "assignee": { "kind": "agent", "slugOrId": "{{settings.assigneeAgent}}" },
+      "dedupeKey": "sentry:{{trigger.payload.issue.id}}"
+    },
+    {
+      "id": "workflow",
+      "kind": "run_workflow",
+      "workflowSlug": "bugfix-sentry",
+      "context": {
+        "taskId": "{{actions.task.task.id}}",
+        "projectId": "{{settings.projectId}}",
+        "inputs": { "issueId": "{{trigger.payload.issue.id}}", "issueUrl": "{{trigger.payload.issue.url}}" }
+      }
+    }
+  ]
+}

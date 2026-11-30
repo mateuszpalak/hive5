@@ -2,7 +2,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
-/** F6: search operators as chips in „Szukaj w wiadomościach”. */
+/** F6: search operators as chips in "Search messages". */
 
 const search = vi.fn(async (_query: Record<string, string | undefined>, _limit?: number) => [] as unknown[]);
 
@@ -96,7 +96,7 @@ describe('SearchDialog operators', () => {
     expect(screen.getByRole('status').textContent).toContain('from:@nikt');
   });
 
-  it('the Filtry menu adds fixed filters and types operator stubs', async () => {
+  it('the Filters menu adds fixed filters and types operator stubs', async () => {
     const input = open();
     fireEvent.click(screen.getByRole('button', { name: /Filtry/ }));
     fireEvent.click(screen.getByRole('menuitem', { name: /Obraz/ }));

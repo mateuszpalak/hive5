@@ -79,27 +79,26 @@ pub fn resolve_command(spec: &TerminalSessionSpec, env: &HashMap<String, String>
 pub fn spawn(d: Arc<Daemon>, s: Arc<Session>) -> RpcResult<Arc<Terminal>> {
     let (argv, env, cwd, cols, rows, scrollback, plan) = {
         let st = s.lock();
-        let ti = st.info.terminal.clone().ok_or_else(|| RpcError::internal("brak danych terminala"))?;
+        let ti = st.info.terminal.clone().ok_or_else(|| RpcError::internal("missing terminal data"))?;
         let sb = st.private.terminal_spec.as_ref().and_then(|t| t.scrollback).unwrap_or(DEFAULT_SCROLLBACK).min(100_000);
         (ti.command, st.private.env.clone(), st.info.cwd.clone(), ti.cols, ti.rows, sb, st.private.plan.clone())
     };
     let program = isolation::resolve_program(&argv[0], env.get("PATH").map(String::as_str))
-        .ok_or_else(|| RpcError::spawn_failed(ErrorReason::SpawnError, format!("Nie znaleziono programu {}", argv[0])))?;
+        .ok_or_else(|| RpcError::spawn_failed(ErrorReason::SpawnError, format!("Program {} not found", argv[0])))?;
     let mut full = argv.clone();
     full[0] = program.to_string_lossy().into_owned();
     let full = isolation::bwrap_argv(&plan, Path::new(&cwd), &[], std::slice::from_ref(&s.dir), &full);
     let pty = portable_pty::native_pty_system();
     let pair = pty
         .openpty(PtySize { rows, cols, pixel_width: 0, pixel_height: 0 })
-        .map_err(|e| RpcError::spawn_failed(ErrorReason::SpawnError, format!("Nie można otworzyć PTY: {e}")))?;
+        .map_err(|e| RpcError::spawn_failed(ErrorReason::SpawnError, format!("Cannot open a PTY: {e}")))?;
     let mut cmd = CommandBuilder::from_argv(full.iter().map(std::ffi::OsString::from).collect());
     cmd.env_clear();
     for (k, v) in &env {
         cmd.env(k, v);
     }
     cmd.cwd(&cwd);
-    let mut child =
-        pair.slave.spawn_command(cmd).map_err(|e| RpcError::spawn_failed(ErrorReason::SpawnError, format!("Nie można uruchomić terminala: {e}")))?;
+    let mut child = pair.slave.spawn_command(cmd).map_err(|e| RpcError::spawn_failed(ErrorReason::SpawnError, format!("Cannot start the terminal: {e}")))?;
     drop(pair.slave);
     let pid = child.process_id();
     let mut reader = pair.master.try_clone_reader().map_err(|e| RpcError::spawn_failed(ErrorReason::SpawnError, e.to_string()))?;
@@ -306,7 +305,7 @@ impl Terminal {
                 st.info.ended_at = Some(now_iso());
                 d.emit(&self.s, &mut st, "session.exited", json!({"exitCode": code, "signal": signal, "reason": reason}));
                 let ok = code == Some(0) && reason.is_none();
-                let why = reason.clone().or_else(|| signal.clone()).or_else(|| code.filter(|c| *c != 0).map(|c| format!("kod {c}")));
+                let why = reason.clone().or_else(|| signal.clone()).or_else(|| code.filter(|c| *c != 0).map(|c| format!("code {c}")));
                 d.set_status(&self.s, &mut st, if ok { SessionStatus::Done } else { SessionStatus::Error }, if ok { None } else { why });
             }
             self.s.persist_locked(&st);
@@ -322,10 +321,10 @@ impl Terminal {
 
     pub fn write(&self, data: &[u8]) -> RpcResult<()> {
         if self.is_exited() {
-            return Err(RpcError::invalid_state(ErrorReason::SessionExited, "Terminal zakończył działanie"));
+            return Err(RpcError::invalid_state(ErrorReason::SessionExited, "The terminal has exited"));
         }
         let mut w = self.writer.lock().unwrap_or_else(|e| e.into_inner());
-        w.write_all(data).and_then(|_| w.flush()).map_err(|e| RpcError::invalid_state(ErrorReason::SessionExited, format!("Nie można pisać do terminala: {e}")))
+        w.write_all(data).and_then(|_| w.flush()).map_err(|e| RpcError::invalid_state(ErrorReason::SessionExited, format!("Cannot write to the terminal: {e}")))
     }
 
     pub fn resize(&self, cols: u16, rows: u16) -> RpcResult<()> {

@@ -40,12 +40,12 @@ export interface User {
   avatarUrl: string | null;
   createdAt: IsoDate;
   // ---- profile (optional: absent from older servers and from lightweight user rows) ----------
-  /** what they do in the team, e.g. „Frontend developer” ('' = not set) */
+  /** what they do in the team, e.g. "Frontend developer" ('' = not set) */
   title?: string;
   /** IANA time zone, e.g. Europe/Warsaw (null = not set) */
   timezone?: string | null;
   statusEmoji?: string | null;
-  /** short status, e.g. „Na urlopie do piątku” ('' = none) */
+  /** short status, e.g. "On holiday until Friday" ('' = none) */
   statusText?: string;
   /** F11: the status clears itself at this time (null = until changed) */
   statusExpiresAt?: IsoDate | null;
@@ -153,21 +153,21 @@ export interface UserSettings {
   notificationSound?: NotificationSoundSettings;
   /** v3 (PLAN §15.1 p.7): per-user preview feature toggles (feature id → on/off); absent = default */
   previewFeatures?: Record<string, boolean>;
-  /** how agents answer this person („Prosto / Technicznie”, see agent-learning.ts); absent = the agent's own style */
+  /** how agents answer this person ("Simple / Technical", see agent-learning.ts); absent = the agent's own style */
   agentReplyStyle?: 'simple' | 'technical';
-  /** U7: the „Pierwsze kroki” bar on Pulpit, per org (absent = shown to new users until every step is done) */
+  /** U7: the "First steps" bar on the Dashboard, per org (absent = shown to new users until every step is done) */
   onboarding?: Record<Id, OnboardingState>;
-  /** U6: setup checklists of agents this person created in the „Nowy agent” dialog (agent id → state) */
+  /** U6: setup checklists of agents this person created in the "New agent" dialog (agent id → state) */
   agentSetup?: Record<Id, AgentSetupState>;
   /** W5: how the chat looks for this person (layout, text size, density, wallpaper); read it with chatAppearanceOf() */
   chatAppearance?: Partial<ChatAppearance>;
-  /** D36: Zadania screen; `lastBoard` = the last board this person opened per project (board id or 'all' for „Wszystkie tablice”) */
+  /** D36: Tasks screen; `lastBoard` = the last board this person opened per project (board id or 'all' for "All boards") */
   tasks?: { lastBoard?: Record<Id, Id | 'all'> };
   [key: string]: unknown;
 }
 
 export interface OnboardingState {
-  /** hidden with „Ukryj” (brought back from the account menu → „Pierwsze kroki”) */
+  /** hidden with "Hide" (brought back from the account menu → "First steps") */
   dismissed?: boolean;
   /** reopened from the account menu: shown even for older accounts and once everything is done */
   resumed?: boolean;
@@ -346,11 +346,11 @@ export interface Message {
   editedAt: IsoDate | null;
   deletedAt: IsoDate | null;
   createdAt: IsoDate;
-  /** v3: thread reply that was also posted to the channel („Wyślij też na kanał”) */
+  /** v3: thread reply that was also posted to the channel ("Also send to the channel") */
   alsoSentToChannel?: boolean;
   /**
    * PLQ-407: the tab of a private conversation the message belongs to (absent / null = the main
-   * tab „Główna”). Thread replies share the conversation of their root.
+   * tab "Main"). Thread replies share the conversation of their root.
    */
   conversationId?: Id | null;
 }
@@ -366,7 +366,7 @@ export interface ChatConversation {
   createdBy: Id;
   createdAt: IsoDate;
   lastMessageAt: IsoDate | null;
-  /** archived conversations are read-only and listed under „Archiwalne” */
+  /** archived conversations are read-only and listed under "Archived" */
   archivedAt: IsoDate | null;
   /** PLQ-436: the tab holds a conversation imported from Claude Code CLI on a device (absent = a normal tab) */
   import?: ChatConversationImport | null;
@@ -374,7 +374,7 @@ export interface ChatConversation {
 
 /**
  * A Claude Code CLI conversation imported into a DM tab with an agent (PLQ-436). The history is a
- * read-only copy; „Kontynuuj w Hive5” (`continuedAt`) lets new messages continue the same Claude
+ * read-only copy; "Continue in Hive5" (`continuedAt`) lets new messages continue the same Claude
  * session (`claude --resume <sessionId>`) on the importer's device, in the conversation's folder,
  * on the importer's account (the caller pays).
  */
@@ -461,7 +461,7 @@ export interface Agent {
 }
 
 /**
- * v3 (PLAN §15.1 p.3c) „kto może mnie wołać”:
+ * v3 (PLAN §15.1 p.3c) "who may call me":
  * - owner           — only the agent's owner
  * - allowlist       — the owner + `allowlist`
  * - channel_members — any human member of the channel where the agent is mentioned (v2 behaviour)
@@ -506,7 +506,7 @@ export interface AgentRunContext {
   provenance?: RunProvenance;
   /**
    * Human-readable title of the run for lists (run history, usage, inbox) when the prompt is an
-   * internal wrapper — e.g. „Wzmianka w #kanał: …” for a chat mention.
+   * internal wrapper, e.g. "Mention in #channel: …" for a chat mention.
    */
   runTitle?: string;
   /** PLQ-433: this run plans first (read-only until a person approves its plan); only `true` has an effect */
@@ -522,7 +522,7 @@ export interface AgentRunContext {
 
 /**
  * v3 (PLAN §15.1 p.3b) — why an agent / workflow / automation run started.
- * - user     — a person (`actorId` = user id) started it directly (chat, task, „Uruchom”)
+ * - user     : a person (`actorId` = user id) started it directly (chat, task, "Run")
  * - schedule — a cron/interval trigger (`sourceId` = automation id)
  * - webhook  — an external delivery or poll item (`sourceId` = automation id / delivery key)
  * - event    — an internal event (`sourceId` = event name or automation id)
@@ -570,7 +570,7 @@ export interface AgentRun {
   finishedAt: IsoDate | null;
   /** v3: why the run started (absent for runs recorded before v3) */
   provenance?: RunProvenance | null;
-  /** PLQ-414: whose Claude limit pays for the run („na limicie: …”) — filled by the API */
+  /** PLQ-414: whose Claude limit pays for the run ("on the limit of: …"), filled by the API */
   payer?: RunPayer;
 }
 
@@ -583,9 +583,9 @@ export type AgentRunEvent =
   | { type: 'tool_result'; id: string; output: unknown; isError: boolean }
   | { type: 'approval_request'; requestId: string; title: string; detail?: string }
   /**
-   * PLQ-428: a tool call that would ask was allowed by a permission rule („dozwolone regułą …”);
-   * PLQ-430: or by the run's autonomy level (`via: 'autonomy'`, `rule` = „poziom autonomii Auto”,
-   * `source` = „z projektu Hive5”). Events without `via` are rule decisions.
+   * PLQ-428: a tool call that would ask was allowed by a permission rule ("allowed by a rule …");
+   * PLQ-430: or by the run's autonomy level (`via: 'autonomy'`, `rule` = "autonomy level Auto",
+   * `source` = "from project Hive5"). Events without `via` are rule decisions.
    */
   | { type: 'approval_auto'; requestId: string; title: string; ruleId?: Id; rule: string; via?: 'rule' | 'autonomy'; level?: 'auto' | 'full'; source?: string }
   | { type: 'usage'; usage: TokenUsage }
@@ -628,7 +628,7 @@ export interface ProviderLoginStart {
   loginId: string;
   /** URL the user must open in a browser */
   url: string;
-  /** e.g. "Wklej kod z przeglądarki" */
+  /** e.g. "Paste the code from the browser" */
   instructions?: string;
   expiresAt: IsoDate;
   /**

@@ -36,7 +36,7 @@ export interface LimitMeterProps {
 
 /**
  * One usage window as a bar of what is still left. Colour follows `limitLevel` (> 50 % green,
- * 20–50 % amber, < 20 % red) and is always doubled by an icon and the „Zostało N%” text.
+ * 20–50 % amber, < 20 % red) and is always doubled by an icon and the "N% left" text.
  */
 export function LimitMeter({ label, usedPercent, resetsAt, now, className }: LimitMeterProps) {
   const left = remainingPercent(usedPercent);

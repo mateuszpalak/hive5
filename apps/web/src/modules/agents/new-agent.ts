@@ -3,16 +3,16 @@ import { defaultValues } from './AgentForm';
 import type { AgentFormValues } from './types';
 
 /**
- * „Nowy agent” (PLQ-413): a first step asks how to start — from a catalog template or from scratch.
+ * "New agent" (PLQ-413): a first step asks how to start: from a catalog template or from scratch.
  * The step lives in the URL (`/agents/new?start=template&template=code-reviewer`), so every entry point
- * (Agents page, sidebar „+”, ⌘K, empty states) lands on the same chooser and the browser back button
+ * (Agents page, sidebar "+", ⌘K, empty states) lands on the same chooser and the browser back button
  * walks the steps.
  */
 export interface NewAgentSearch {
   start?: 'template' | 'blank';
   /** catalog slug of the chosen agent template */
   template?: string;
-  /** the full form („Wszystkie ustawienia”) instead of the two-step dialog */
+  /** the full form ("All settings") instead of the two-step dialog */
   full?: true;
 }
 
@@ -28,7 +28,7 @@ export function validateNewAgentSearch(search: Record<string, unknown>): NewAgen
   return start ? { start, ...full } : { ...full };
 }
 
-// ---- „Wszystkie ustawienia”: the dialog hands what was typed to the full form ---------------------
+// ---- "All settings": the dialog hands what was typed to the full form ---------------------
 
 let fullFormDraft: { template: string | null; values: AgentFormValues } | null = null;
 
@@ -50,7 +50,7 @@ export function newAgentStep(search: NewAgentSearch): NewAgentStep {
   return 'choose';
 }
 
-/** Where „Wstecz” goes from each step. */
+/** Where "Back" goes from each step. */
 export function previousSearch(step: NewAgentStep): NewAgentSearch | null {
   switch (step) {
     case 'choose':

@@ -31,7 +31,7 @@ export const searchOptionsSchema = z.object({
 });
 export type SearchOptions = z.infer<typeof searchOptionsSchema>;
 
-/** What the embedding index looks like (Ustawienia → Wiedza, admin). */
+/** What the embedding index looks like (Settings → Knowledge, admin). */
 export interface EmbeddingIndexStatus {
   model: string;
   dimensions: number;
@@ -62,12 +62,12 @@ export interface SemanticStatus extends EmbeddingIndexStatus {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Code index (Wiedza → Kod): source files of the repository connected to a project
+// Code index (Knowledge → Code): source files of the repository connected to a project
 // ---------------------------------------------------------------------------------------------
 
 /**
  * - `off`       indexing not switched on for the project (admins opt in per project)
- * - `no-repo`   switched on, but the project has no repository (Ustawienia → Projekty)
+ * - `no-repo`   switched on, but the project has no repository (Settings → Projects)
  * - `queued`    waiting for the first / next sync
  * - `syncing`   fetching and chunking files
  * - `ready`     files of `indexedCommit` are searchable
@@ -84,7 +84,7 @@ export interface CodeRepoInfo {
   /** name and slug of the repository (absent before PLQ-454) */
   repoName?: string;
   repoSlug?: string;
-  /** the project's primary repository („Główne”); absent before PLQ-454 */
+  /** the project's primary repository ("Primary"); absent before PLQ-454 */
   primary?: boolean;
   projectId: Id;
   projectName: string;

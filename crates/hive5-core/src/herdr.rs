@@ -13,7 +13,7 @@
 //! - **export**: every live Hive5 Core session gets a terminal in herdr running
 //!   `hive5-core attach <id> --control`, which shows the live session and reports its state
 //!   (hc: an hc terminal labelled `herdr.space=<Hive5 space>`, shown by the Herdr app in its own
-//!   space; legacy: a tab in a „Hive5" workspace).
+//!   space; legacy: a tab in a "Hive5" workspace).
 //! - **import**: herdr's agents (hc: terminals that report a status, `terminal.list`; legacy:
 //!   `agent.list`) are collected as *local sessions*; the runner reports them to the Hive5 server,
 //!   which lists them read-only. `herdr.read` returns an agent's recent text.
@@ -68,9 +68,9 @@ pub fn hc_space_id() -> String {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", default)]
 pub struct HerdrSettings {
-    /// show Hive5 sessions in herdr („Pokaż sesje w herdr")
+    /// show Hive5 sessions in herdr ("Show sessions in herdr")
     pub export: bool,
-    /// show herdr sessions in Hive5 („Pokaż sesje z herdr")
+    /// show herdr sessions in Hive5 ("Show sessions from herdr")
     pub import: bool,
 }
 
@@ -302,13 +302,13 @@ fn valid_session_name(name: &str) -> bool {
     !name.is_empty() && name.len() <= 64 && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.') && name != "." && name != ".."
 }
 
-/// „nothing found" message with the paths that were looked at
+/// "nothing found" message with the paths that were looked at
 pub fn not_found_message(env: &HerdrEnv) -> String {
     let searched = env.searched();
     if searched.is_empty() {
-        "Nie znaleziono herdr na tym komputerze".into()
+        "herdr was not found on this computer".into()
     } else {
-        format!("Nie znaleziono herdr na tym komputerze (szukano: {}). Uruchom aplikację Herdr.", searched.join(", "))
+        format!("herdr was not found on this computer (looked in: {}). Start the Herdr app.", searched.join(", "))
     }
 }
 
@@ -349,7 +349,7 @@ impl HerdrApi for SocketApi {
         async move {
             match tokio::time::timeout(timeout, call_socket(&socket, flavor, &method, params)).await {
                 Ok(r) => r,
-                Err(_) => Err(format!("herdr nie odpowiedział na {method}")),
+                Err(_) => Err(format!("herdr did not answer {method}")),
             }
         }
     }
@@ -371,7 +371,7 @@ pub(crate) fn error_text(method: &str, e: &Value) -> String {
 #[cfg(unix)]
 async fn call_socket(socket: &Path, flavor: Flavor, method: &str, params: Value) -> Result<Value, String> {
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-    let stream = tokio::net::UnixStream::connect(socket).await.map_err(|e| format!("herdr niedostępny ({}): {e}", socket.display()))?;
+    let stream = tokio::net::UnixStream::connect(socket).await.map_err(|e| format!("herdr unavailable ({}): {e}", socket.display()))?;
     let (r, mut w) = stream.into_split();
     let n = NEXT_ID.fetch_add(1, Ordering::Relaxed);
     let (id, req) = match flavor {
@@ -388,10 +388,10 @@ async fn call_socket(socket: &Path, flavor: Flavor, method: &str, params: Value)
     let mut lines = BufReader::new(r).lines();
     loop {
         let Some(l) = lines.next_line().await.map_err(|e| e.to_string())? else {
-            return Err(format!("herdr zamknął połączenie ({method})"));
+            return Err(format!("herdr closed the connection ({method})"));
         };
         if l.len() > 8 * 1024 * 1024 {
-            return Err("za duża odpowiedź herdr".into());
+            return Err("herdr reply too large".into());
         }
         let Ok(v) = serde_json::from_str::<Value>(&l) else { continue };
         if v.get("id") != Some(&id) {
@@ -406,12 +406,12 @@ async fn call_socket(socket: &Path, flavor: Flavor, method: &str, params: Value)
 
 #[cfg(not(unix))]
 async fn call_socket(_socket: &Path, _flavor: Flavor, _method: &str, _params: Value) -> Result<Value, String> {
-    Err("integracja z herdr działa na macOS i Linuksie".into())
+    Err("the herdr integration works on macOS and Linux".into())
 }
 
 // ---- probe (diagnostics) -------------------------------------------------------------------------------
 
-/// What one endpoint answered to a handshake (`herdr.status`, Ustawienia → Urządzenia).
+/// What one endpoint answered to a handshake (`herdr.status`, Settings → Devices).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct EndpointProbe {
@@ -434,7 +434,7 @@ pub async fn probe<A: HerdrApi>(ep: &HerdrEndpoint, api: &A) -> EndpointProbe {
                 p.ok = true;
             }
             Err(e) if e.contains("unsupported_generation") => {
-                p.error = Some(format!("Ta wersja herdr-core mówi inną generacją protokołu niż Hive5 ({HC_GENERATION}) — zaktualizuj Hive5 lub herdr"));
+                p.error = Some(format!("This herdr-core version speaks a different protocol generation than Hive5 ({HC_GENERATION}): update Hive5 or herdr"));
             }
             Err(e) => p.error = Some(e),
         },
@@ -745,7 +745,7 @@ impl Exporter {
         Ok(opened)
     }
 
-    /// The „Hive5" workspace (found by label, else created). Returns `(id, tab to replace)`.
+    /// The "Hive5" workspace (found by label, else created). Returns `(id, tab to replace)`.
     async fn workspace<A: HerdrApi>(&mut self, api: &A, cwd: &str) -> Result<(String, Option<String>), String> {
         let list = api.call("workspace.list", json!({})).await?;
         let found = list
@@ -764,7 +764,7 @@ impl Exporter {
         }
         let created = api.call("workspace.create", json!({"label": WORKSPACE_LABEL, "cwd": cwd, "focus": false})).await?;
         let ws = created.get("workspace").cloned().unwrap_or(Value::Null);
-        let id = ws.get("workspace_id").and_then(Value::as_str).ok_or("herdr nie zwrócił id workspace")?.to_string();
+        let id = ws.get("workspace_id").and_then(Value::as_str).ok_or("herdr returned no workspace id")?.to_string();
         let tab = ws.get("active_tab_id").and_then(Value::as_str).map(str::to_string);
         self.workspace_id = Some(id.clone());
         Ok((id, tab))
@@ -1162,10 +1162,10 @@ pub enum ResolveError {
 impl ResolveError {
     pub fn message(self) -> String {
         match self {
-            Self::ImportOff => "Pokazywanie sesji z herdr jest wyłączone na tym urządzeniu",
-            Self::BadId => "Niepoprawny identyfikator sesji herdr",
-            Self::Gone => "Nie ma takiej sesji herdr (mogła się zakończyć)",
-            Self::NotRunning => "Sesja herdr nie działa",
+            Self::ImportOff => "Showing herdr sessions is turned off on this device",
+            Self::BadId => "Invalid herdr session id",
+            Self::Gone => "No such herdr session (it may have ended)",
+            Self::NotRunning => "The herdr session is not running",
         }
         .into()
     }
@@ -1440,8 +1440,8 @@ mod tests {
             {"address": "t5t", "cwd": "/Users/ala", "state": "live", "foreground": {"argv": ["claude"], "cwd": "/Users/ala/repo", "name": "2.1.332", "pid": 8140},
              "labels": {"herdr.space": "sp9ae4", "herdr.tab": "tb8acc", "where": "hive / Claude Code"},
              "records": {"a1": {"app": "claude-code", "state": "working", "title": "P5"}},
-             "reported": true, "status": {"app": "claude-code", "state": "working"}, "title": "Pakiet macOS", "turn": 29},
-            {"address": "minipc/t10", "cwd": "/home/ala", "name": "claude-sesja-test", "state": "live", "status": {"app": "claude-code", "state": "idle", "title": "Sesja testowa"},
+             "reported": true, "status": {"app": "claude-code", "state": "working"}, "title": "macOS package", "turn": 29},
+            {"address": "minipc/t10", "cwd": "/home/ala", "name": "claude-session-test", "state": "live", "status": {"app": "claude-code", "state": "idle", "title": "Test session"},
              "labels": {"herdr.space": "sp845c", "herdr.tab": "tb5ad4", "where": "agent / 1"}},
             {"address": "t7", "cwd": "/repo", "state": "live", "status": {"app": "hive5", "state": "blocked"},
              "labels": {"hive5": "1", "hive5.session": "s_1", "herdr.space": hc_space_id()}},
@@ -1465,7 +1465,7 @@ mod tests {
         assert_eq!((s[0].workspace_id.as_str(), s[0].tab_id.as_str()), ("sp9ae4", "tb8acc"));
         assert_eq!(s[0].herdr_session, "hc");
         assert_eq!(s[0].pane_id, "t5t");
-        assert_eq!(s[1].title.as_deref(), Some("Sesja testowa"));
+        assert_eq!(s[1].title.as_deref(), Some("Test session"));
         assert_eq!(s[1].status, "idle");
         assert_eq!(s[2].status, "unknown");
         assert!(map_terminals("hc", &json!({})).is_empty());
@@ -1474,15 +1474,15 @@ mod tests {
     #[tokio::test]
     async fn import_reports_availability() {
         let ok = Fake::new(|_, _| Ok(json!({"agents": [{"pane_id": "w1:p1", "agent_status": "blocked", "agent": "claude"}]})));
-        let down = Fake::new(|_, _| Err("herdr niedostępny".into()));
+        let down = Fake::new(|_, _| Err("herdr unavailable".into()));
         let snap = import_all(&[(ep("default", Flavor::Legacy), ok), (ep("work", Flavor::Legacy), down)]).await;
         assert!(snap.available);
         assert_eq!(snap.sessions.len(), 1);
         assert_eq!(snap.sessions[0].status, "blocked");
         assert!(snap.error.is_none());
-        let snap = import_all(&[(ep("default", Flavor::Legacy), Fake::new(|_, _| Err("herdr niedostępny".into())))]).await;
+        let snap = import_all(&[(ep("default", Flavor::Legacy), Fake::new(|_, _| Err("herdr unavailable".into())))]).await;
         assert!(!snap.available);
-        assert_eq!(snap.error.as_deref(), Some("herdr niedostępny"));
+        assert_eq!(snap.error.as_deref(), Some("herdr unavailable"));
         assert!(import_all::<Fake>(&[]).await == ImportSnapshot::default());
     }
 
@@ -1512,7 +1512,7 @@ mod tests {
         let newer = Fake::new(|_, _| Err("herdr hello: unsupported_generation — protocol generation 1 not supported".into()));
         let p = probe(&ep("hc", Flavor::Core), &newer).await;
         assert!(!p.ok);
-        assert!(p.error.unwrap().contains("generacją"));
+        assert!(p.error.unwrap().contains("protocol generation"));
         let legacy = Fake::new(|m, _| if m == "workspace.list" { Ok(json!({"workspaces": []})) } else { Err("x".into()) });
         assert!(probe(&ep("default", Flavor::Legacy), &legacy).await.ok);
     }
@@ -1527,7 +1527,7 @@ mod tests {
             _ => Err("unexpected".into()),
         });
         let mut ex = Exporter::default();
-        let n = ex.sync(Flavor::Core, &fake, &[cand("s_old", "stara"), cand("s_1", "Agent A")], &cmd()).await.unwrap();
+        let n = ex.sync(Flavor::Core, &fake, &[cand("s_old", "old"), cand("s_1", "Agent A")], &cmd()).await.unwrap();
         assert_eq!(n, 1, "s_old already has a terminal (daemon restart)");
         let calls = fake.calls();
         assert_eq!(calls[0], ("terminal.list".to_string(), json!({"labels": {"hive5": "1"}})));
@@ -1539,7 +1539,7 @@ mod tests {
         assert_eq!((run.1["no_parent"].clone(), run.1["rm"].clone(), run.1["no_notify"].clone()), (json!(true), json!(true), json!(true)));
         assert_eq!(hc_space_id().len(), 34);
         // second pass: nothing new, nothing called
-        assert_eq!(ex.sync(Flavor::Core, &fake, &[cand("s_old", "stara"), cand("s_1", "Agent A")], &cmd()).await.unwrap(), 0);
+        assert_eq!(ex.sync(Flavor::Core, &fake, &[cand("s_old", "old"), cand("s_1", "Agent A")], &cmd()).await.unwrap(), 0);
         assert_eq!(fake.methods().iter().filter(|m| *m == "terminal.run").count(), 1);
         // a failed run is retried next pass
         let failing = Fake::new(|m, _| if m == "terminal.list" { Ok(json!({"terminals": []})) } else { Err("herdr terminal.run: spawn_failed".into()) });
@@ -1582,7 +1582,7 @@ mod tests {
             _ => Err("unexpected".into()),
         });
         let mut ex = Exporter::default();
-        let n = ex.sync(Flavor::Legacy, &fake, &[cand("s_old", "stara"), cand("s_new", "nowa")], &cmd()).await.unwrap();
+        let n = ex.sync(Flavor::Legacy, &fake, &[cand("s_old", "old"), cand("s_new", "new")], &cmd()).await.unwrap();
         assert_eq!(n, 1);
         let calls = fake.calls();
         assert!(!calls.iter().any(|(m, _)| m == "workspace.create"));
@@ -1612,7 +1612,7 @@ mod tests {
     #[test]
     fn report_arguments() {
         let r = PaneReporter { bin: "/usr/local/bin/herdr".into(), pane_id: "w1:p3".into(), resume: false };
-        let a = r.report_args("s_1", "blocked", Some("Zgoda:\nBash rm -rf"), 42);
+        let a = r.report_args("s_1", "blocked", Some("Approval:\nBash rm -rf"), 42);
         assert_eq!(
             a,
             vec![
@@ -1630,7 +1630,7 @@ mod tests {
                 "--agent-session-id",
                 "s_1",
                 "--message",
-                "Zgoda: Bash rm -rf"
+                "Approval: Bash rm -rf"
             ]
         );
         let with_resume = PaneReporter { resume: true, ..r.clone() }.report_args("s_1", "done", None, 43);
@@ -1649,8 +1649,8 @@ mod tests {
     fn osc_7501_reports() {
         assert_eq!(osc_report("working", None, None), b"\x1b]7501;state=working:app=hive5\x07".to_vec());
         assert_eq!(
-            osc_report("blocked", Some("Agent Ali"), Some("Zgoda: Bash")),
-            b"\x1b]7501;state=blocked:app=hive5:title=QWdlbnQgQWxp:msg=WmdvZGE6IEJhc2g=:kind=permission\x07".to_vec()
+            osc_report("blocked", Some("Agent Ali"), Some("Approval: Bash")),
+            b"\x1b]7501;state=blocked:app=hive5:title=QWdlbnQgQWxp:msg=QXBwcm92YWw6IEJhc2g=:kind=permission\x07".to_vec()
         );
         assert_eq!(hc_state("done"), "done");
         assert_eq!(hc_state("error"), "error");
@@ -1738,7 +1738,7 @@ mod tests {
         let err = api.call("bogus", json!({})).await.unwrap_err();
         assert!(err.contains("unknown_method") && err.contains("nope"), "{err}");
         let gone = SocketApi::new(dir.path().join("missing.sock"), Flavor::Legacy).call("ping", json!({})).await.unwrap_err();
-        assert!(gone.contains("niedostępny"), "{gone}");
+        assert!(gone.contains("unavailable"), "{gone}");
     }
 
     /// hc speaks JSON-RPC 2.0: numeric ids, numeric error codes with `data.kind`.

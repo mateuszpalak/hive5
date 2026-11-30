@@ -6,7 +6,7 @@ import { automationsInternals } from './index.ts';
 import type { AutomationDef } from './types.ts';
 
 /**
- * End to end with the real catalog: install the "Nowy błąd w Sentry → zadanie + bugfix" starter
+ * End to end with the real catalog: install the "New Sentry error → task + bugfix" starter
  * automation, fill in its settings in the marketplace, send a signed Sentry webhook and get a task
  * plus a bugfix workflow run.
  */
@@ -49,7 +49,7 @@ describe('marketplace automation settings', () => {
     // created disabled, flagged as needing configuration
     const before = await automation();
     expect(before.enabled).toBe(false);
-    expect(before.configMissing).toEqual(['Projekt, w którym powstają zadania']);
+    expect(before.configMissing).toEqual(['Project where the tasks are created']);
 
     // settings come from automation.json (project picker + agent slug)
     const fields = await api<{ fields: { key: string; type: string; required: boolean }[] }>('GET', '/api/marketplace/installations/automation/sentry-bugfix/settings');
@@ -72,7 +72,7 @@ describe('marketplace automation settings', () => {
     // the Sentry integration (webhook secret) and a signed webhook
     const integ = await api('PUT', '/api/automations/integrations/sentry', { enabled: true, settings: { authToken: 'sntrys_x', org: 'acme', webhookSecret: secret } });
     expect(integ.status, JSON.stringify(integ.body)).toBe(200);
-    const issue = { id: '9001', shortId: 'BACKEND-1', title: 'TypeError w getUser', level: 'error', web_url: 'https://acme.sentry.io/issues/9001/', count: '3', project: { slug: 'backend' } };
+    const issue = { id: '9001', shortId: 'BACKEND-1', title: 'TypeError in getUser', level: 'error', web_url: 'https://acme.sentry.io/issues/9001/', count: '3', project: { slug: 'backend' } };
     const raw = JSON.stringify({ action: 'created', data: { issue } });
     const res = await t.app.inject({
       method: 'POST',
@@ -86,7 +86,7 @@ describe('marketplace automation settings', () => {
     await t.bus.idle();
 
     const tasks = await api<{ tasks: Task[] }>('GET', `/api/tasks/projects/${projectId}/tasks`);
-    const task = (tasks.body.tasks ?? []).find((x) => x.title.includes('TypeError w getUser'));
+    const task = (tasks.body.tasks ?? []).find((x) => x.title.includes('TypeError in getUser'));
     expect(task, JSON.stringify(tasks.body)).toBeTruthy();
     const runs = await api<{ runs: WorkflowRun[] }>('GET', `/api/workflows/runs?taskId=${task!.id}`);
     expect(runs.body.runs.length).toBeGreaterThanOrEqual(1);

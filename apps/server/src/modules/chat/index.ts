@@ -26,7 +26,7 @@ function intervalFromEnv(name: string, fallback: number): number {
 
 /**
  * Chat module (PLAN §3): channels, DMs, threads, reactions, mentions, unread, search, agent turns
- * streamed into conversations, and the „Utwórz zadanie z rozmowy” / „Zapisz do wiedzy” actions.
+ * streamed into conversations, and the "Create a task from the conversation" / "Save to knowledge" actions.
  */
 export async function register(ctx: ModuleContext): Promise<void> {
   const chat = new Chat(ctx);
@@ -50,7 +50,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
     }
   });
 
-  // F12: „Kontynuuj (+N)” on a braked agent chain — the runs it waited with start now
+  // F12: "Continue (+N)" on a braked agent chain; the runs it waited with start now
   ctx.bus.on('agent.chain.continued', async ({ channelId, triggerMessageId, agentIds }) => {
     const message = await chat.getMessage(triggerMessageId);
     if (!message || message.channelId !== channelId || message.deletedAt) return;
@@ -59,11 +59,11 @@ export async function register(ctx: ModuleContext): Promise<void> {
 
   // F7: a run that outlived its chat turn (paused near the limit, then the server restarted) still
   // ends in the conversation: its streaming placeholder gets the result
-  // F7: the reply of a paused run shows the pause, not „Pisze odpowiedź…”
+  // F7: the reply of a paused run shows the pause, not "Writing a reply…"
   ctx.bus.on('agent.limit_pause.changed', async ({ pause }) => {
     if (pause.chat) await runner.markPaused(pause.runId, pause.status === 'pending' || pause.status === 'scheduled', pause.reason);
   });
-  // PLQ-433: the reply of a run waiting on its plan says so, not „Pisze odpowiedź…”
+  // PLQ-433: the reply of a run waiting on its plan says so, not "Writing a reply…"
   ctx.bus.on('agent.plan.changed', async ({ plan }) => {
     if (plan.chat) await runner.markPlanWaiting(plan.runId, plan.status === 'pending');
   });
@@ -88,7 +88,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
   const timers: NodeJS.Timeout[] = [];
   ctx.onReady(async () => {
     ctx.services.optional('dashboard')?.register(chatDashboard(ctx.db));
-    // PLQ-432: open choice cards and decision requests addressed to the person (Pulpit, Skrzynka)
+    // PLQ-432: open choice cards and decision requests addressed to the person (Dashboard, Inbox)
     ctx.services.optional('dashboard')?.register(chatChoicesDashboard(ctx.db, chat));
     // v3: reminders on the dashboard and in the inbox (PLAN §15.1 p.2, p.9)
     ctx.services.optional('dashboard')?.register(chat.reminders.dashboard());

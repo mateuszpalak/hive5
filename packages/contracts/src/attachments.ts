@@ -35,7 +35,7 @@ const UNSAFE_NAME_CHARS = /[\u0000-\u001f\u007f"<>|:*?]/g;
 export function sanitizeAttachmentName(name: string): string {
   const base = name.split(/[\\/]/).pop() ?? '';
   const cleaned = base.replace(UNSAFE_NAME_CHARS, '_').replace(/^\.+/, '').trim().slice(0, 200);
-  return cleaned || 'plik';
+  return cleaned || 'file';
 }
 
 export const uploadAttachmentFieldsSchema = z.object({

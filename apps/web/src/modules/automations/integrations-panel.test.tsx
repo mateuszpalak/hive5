@@ -60,7 +60,7 @@ const summary = (over: Partial<IntegrationSummary>): IntegrationSummary => ({
   ...over,
 });
 
-describe('Ustawienia → Integracje', () => {
+describe('Settings → Integrations', () => {
   it('points to the Marketplace apps category when nothing is installed', () => {
     data = [];
     render(<IntegrationsPanel />);

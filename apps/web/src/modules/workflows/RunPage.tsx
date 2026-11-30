@@ -47,7 +47,7 @@ export function RunPage() {
   );
 }
 
-/** Settings places named in server messages („… w Ustawieniach → Konta AI”) as real links. */
+/** Settings places named in server messages ("… in Settings → AI accounts") as real links. */
 const SETTINGS_LINKS: { pattern: RegExp; tab: string; label: string }[] = [{ pattern: /Ustawieni(?:ach|a)\s*→\s*Konta AI/, tab: 'ai-accounts', label: 'Ustawienia → Konta AI' }];
 
 export function withSettingsLinks(text: string): ReactNode {
@@ -516,7 +516,7 @@ function StepDetails({ detail, nodeId, catalog }: { detail: RunDetail; nodeId: s
 }
 
 /**
- * „Sprawdź ręcznie”: the step's effect is uncertain (e.g. the server restarted during an
+ * "Review manually": the step's effect is uncertain (e.g. the server restarted during an
  * integration call that the app cannot verify). A person checks the external system and decides.
  */
 export function ReviewBox({ runId, nodeId, step, run }: { runId: Id; nodeId: string; step: RunStep; run: RunDetail['run'] }) {

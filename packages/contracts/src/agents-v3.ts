@@ -30,11 +30,11 @@ export const runProvenanceSchema = z.object({
 });
 
 export const RUN_TRIGGER_LABELS: Record<RunTriggerKind, string> = {
-  user: 'Osoba',
-  schedule: 'Harmonogram',
+  user: 'Person',
+  schedule: 'Schedule',
   webhook: 'Webhook',
-  event: 'Zdarzenie',
-  agent: 'Inny agent',
+  event: 'Event',
+  agent: 'Another agent',
   workflow: 'Workflow',
 };
 
@@ -76,9 +76,9 @@ export function provenanceHasOwnerAuthority(p: RunProvenance | null | undefined)
   return p ? p.onBehalfOfOwner : true;
 }
 
-/** Short Polish description for run lists („Uruchomione przez: Webhook”). */
+/** Short description for run lists ("Started by: Webhook"). */
 export function describeProvenance(p: RunProvenance | null | undefined, names: { actor?: string; source?: string } = {}): string {
-  if (!p) return 'Nieznana przyczyna';
+  if (!p) return 'Unknown cause';
   const base = RUN_TRIGGER_LABELS[p.kind];
   const who = names.actor ?? names.source;
   return who ? `${base}: ${who}` : base;
@@ -89,17 +89,17 @@ export function describeProvenance(p: RunProvenance | null | undefined, names: {
 // ---------------------------------------------------------------------------------------------
 
 export const AGENT_INVOCATION_MODE_LABELS: Record<AgentInvocationMode, string> = {
-  owner: 'Tylko właściciel',
-  allowlist: 'Wybrane osoby',
-  channel_members: 'Wszyscy członkowie kanału',
-  nobody: 'Nikt (tylko workflow i automatyzacje)',
+  owner: 'Owner only',
+  allowlist: 'Selected people',
+  channel_members: 'All channel members',
+  nobody: 'Nobody (workflows and automations only)',
 };
 
 /** what an agent may do without asking (agent page, profile cards) */
 export const AGENT_PERMISSION_LABELS: Record<AgentPermissionMode, { label: string; description: string }> = {
-  read_only: { label: 'Tylko odczyt', description: 'Czyta i analizuje, niczego nie zmienia.' },
-  ask_first: { label: 'Pytaj najpierw', description: 'Zmiany (pliki, polecenia, zadania) wymagają Twojej akceptacji.' },
-  full: { label: 'Pełne uprawnienia', description: 'Działa samodzielnie w swoim workspace.' },
+  read_only: { label: 'Read only', description: 'Reads and analyses, changes nothing.' },
+  ask_first: { label: 'Ask first', description: 'Changes (files, commands, tasks) need your approval.' },
+  full: { label: 'Full access', description: 'Works on its own in its workspace.' },
 };
 
 export const agentInvocationPolicySchema = z.object({
@@ -254,35 +254,35 @@ export type AgentActivityVerb =
   'read' | 'searched' | 'edited' | 'created' | 'deleted' | 'ran' | 'tested' | 'fetched' | 'called' | 'delegated' | 'asked' | 'allowed' | 'replied' | 'thought' | 'guarded' | 'failed';
 
 export const AGENT_ACTIVITY_VERB_LABELS: Record<AgentActivityVerb, string> = {
-  read: 'Przeczytał',
-  searched: 'Wyszukał',
-  edited: 'Edytował',
-  created: 'Utworzył',
-  deleted: 'Usunął',
-  ran: 'Uruchomił',
-  tested: 'Uruchomił testy',
-  fetched: 'Pobrał',
-  called: 'Użył narzędzia',
-  delegated: 'Zlecił',
-  asked: 'Poprosił o zgodę',
-  allowed: 'Dozwolone regułą',
-  replied: 'Odpowiedział',
-  thought: 'Przemyślał',
-  guarded: 'Bezpiecznik',
-  failed: 'Błąd',
+  read: 'Read',
+  searched: 'Searched',
+  edited: 'Edited',
+  created: 'Created',
+  deleted: 'Deleted',
+  ran: 'Ran',
+  tested: 'Ran tests',
+  fetched: 'Fetched',
+  called: 'Used a tool',
+  delegated: 'Delegated',
+  asked: 'Asked for approval',
+  allowed: 'Allowed by a rule',
+  replied: 'Replied',
+  thought: 'Thought it through',
+  guarded: 'Safety brake',
+  failed: 'Error',
 };
 
-/** the verb of one row: „Rozstrzygnięte automatycznie” for a call an autonomy level allowed (PLQ-430) */
+/** the verb of one row: "Decided automatically" for a call an autonomy level allowed (PLQ-430) */
 export function activityVerbLabel(row: { verb: AgentActivityVerb; detail?: { autonomy?: 'auto' | 'full' } | null }): string {
-  return row.verb === 'allowed' && row.detail?.autonomy ? 'Rozstrzygnięte automatycznie' : AGENT_ACTIVITY_VERB_LABELS[row.verb];
+  return row.verb === 'allowed' && row.detail?.autonomy ? 'Decided automatically' : AGENT_ACTIVITY_VERB_LABELS[row.verb];
 }
 
 /** running → ok | error; `blocked` = waiting for a human (approval) */
 export type AgentActivityStatus = 'running' | 'ok' | 'error' | 'blocked';
 
 /**
- * Rows of the same `collapsedKind` that follow each other are folded into one („Przeczytał 6
- * plików”). Errors are never collapsed.
+ * Rows of the same `collapsedKind` that follow each other are folded into one ("Read 6
+ * files"). Errors are never collapsed.
  */
 export type AgentActivityCollapsedKind = 'read' | 'search' | null;
 
@@ -293,11 +293,11 @@ export interface AgentActivityRow {
   verb: AgentActivityVerb;
   /** what was acted on: path, command, URL, tool name … (null for thought / reply) */
   object: string | null;
-  /** short result: „+12 −3”, „2 błędy”, „14 wyników” */
+  /** short result: "+12 −3", "2 errors", "14 results" */
   outcome: string | null;
   status: AgentActivityStatus;
   collapsedKind: AgentActivityCollapsedKind;
-  /** pointer to the raw events (the „surowy log” toggle) */
+  /** pointer to the raw events (the "raw log" toggle) */
   rawRef: { fromSeq: number; toSeq: number | null; toolUseId?: string };
   /** structured extras (diff stats, exit code, test counts) */
   detail?: {
@@ -318,7 +318,7 @@ export interface AgentActivityRow {
 }
 
 /**
- * Idea W1 — the run behind an agent's chat reply in one line: „5 kroków · Pliki, Terminal · 12 s”.
+ * Idea W1: the run behind an agent's chat reply in one line: "5 steps · Files, Terminal · 12 s".
  * Computed from the activity rows (no storage of its own): by the server for many runs at once
  * (`GET /api/agents/runs/summaries`) and by the web client from live `agent.activity.row` updates.
  */
@@ -342,22 +342,22 @@ export interface AgentRunWorkSummary {
   tools: AgentWorkTool[];
   /** the step in progress (waiting for a decision, else running) */
   current: AgentActivityRow | null;
-  /** the only step when `steps === 1` — the line shows it instead of „1 krok” */
+  /** the only step when `steps === 1`: the line shows it instead of "1 step" */
   single: AgentActivityRow | null;
 }
 
 const WORK_TOOL_LABELS: Record<string, string> = {
-  files: 'Pliki',
-  search: 'Wyszukiwanie',
+  files: 'Files',
+  search: 'Search',
   terminal: 'Terminal',
-  tests: 'Testy',
+  tests: 'Tests',
   web: 'Internet',
-  subagent: 'Podagent',
-  knowledge: 'Wiedza',
-  tasks: 'Zadania',
-  memory: 'Pamięć',
-  canvas: 'Dokument kanału',
-  code: 'Kod',
+  subagent: 'Subagent',
+  knowledge: 'Knowledge',
+  tasks: 'Tasks',
+  memory: 'Memory',
+  canvas: 'Channel document',
+  code: 'Code',
 };
 
 /** The tool family a step used (`null` for thoughts, replies, approvals, guards and errors). */
@@ -383,22 +383,22 @@ export function activityTool(row: Pick<AgentActivityRow, 'verb' | 'object'>): { 
     default:
       break;
   }
-  if (/^(wiedza|dokument wiedzy)/.test(object)) return known('knowledge');
-  if (/^(zadanie|lista zadań)/.test(object)) return known('tasks');
-  if (object === 'pamięć') return known('memory');
-  if (object === 'dokument kanału') return known('canvas');
-  if (/^(kod:|plik )/.test(object)) return known('code');
+  if (/^(knowledge: |knowledge document$)/.test(object)) return known('knowledge');
+  if (/^(task|task list)(: |$)/.test(object)) return known('tasks');
+  if (object === 'memory') return known('memory');
+  if (object === 'channel document') return known('canvas');
+  if (/^(code: |file )/.test(object)) return known('code');
   if (row.verb === 'searched') return known('search');
   if (row.verb !== 'called') return known('files');
-  // „github: create_issue” → github; „skill: review” → Skill; a bare tool name stays as it is
+  // "github: create_issue" → github; "skill: review" → Skill; a bare tool name stays as it is
   const server = /^([^:\s]+):\s/.exec(object)?.[1];
   if (server === 'skill') return { key: 'tool:skill', label: 'Skill' };
-  const name = server ?? (object || 'narzędzie');
+  const name = server ?? (object || 'tool');
   return { key: `tool:${name}`, label: name };
 }
 
 export function summarizeActivity(rows: readonly AgentActivityRow[], run: { id: Id; status: RunStatus; startedAt: IsoDate; finishedAt: IsoDate | null }): AgentRunWorkSummary {
-  // „Dozwolone regułą” annotates the tool step after it (PLQ-428), it is not a step of its own
+  // "Allowed by a rule" annotates the tool step after it (PLQ-428), it is not a step of its own
   const steps = rows.filter((r) => r.verb !== 'replied' && r.verb !== 'allowed');
   const tools = new Map<string, AgentWorkTool>();
   for (const r of steps) {
@@ -443,7 +443,7 @@ export interface UsageFilter {
   orgId: Id;
   agentId?: Id;
   runId?: Id;
-  /** only turns paid by this user (dashboard „mine”) */
+  /** only turns paid by this user (dashboard "mine") */
   userId?: Id;
   from: Date;
   to: Date;

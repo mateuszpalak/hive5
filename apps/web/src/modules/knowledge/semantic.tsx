@@ -62,7 +62,7 @@ export function SearchModeSelect({ value, onChange, className }: { value: Search
   );
 }
 
-/** Which retrievers found a hit ("słowa" / "znaczenie"). */
+/** Which retrievers found a hit ("words" / "meaning"). */
 export function MatchBadges({ matchedBy, score }: { matchedBy: SearchRetriever[] | undefined; score?: number | undefined }) {
   if (!matchedBy?.length) return null;
   const title = score !== undefined ? `Trafność: ${Math.round(score * 100)}%` : undefined;

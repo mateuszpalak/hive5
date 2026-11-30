@@ -48,7 +48,7 @@ export interface CoreSessionSummary {
   pendingApprovals: number;
 }
 
-/** Health of the local daemon as reported to the UI (desktop: Ustawienia → Urządzenie). */
+/** Health of the local daemon as reported to the UI (desktop: Settings → Device). */
 export interface CoreDaemonInfo {
   version: string;
   protocol: number;

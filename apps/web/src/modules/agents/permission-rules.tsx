@@ -8,8 +8,8 @@ import { agentKeys } from './api';
 import { relativeTime } from './format';
 
 /**
- * PLQ-428 „Zawsze pozwalaj na…”: approve a tool call and keep a permission rule for later calls of
- * the same narrow shape, plus the „Reguły zgód” lists (agent page, Settings). The server proposes
+ * PLQ-428 "Always allow…": approve a tool call and keep a permission rule for later calls of
+ * the same narrow shape, plus the "Permission rules" lists (agent page, Settings). The server proposes
  * the rules (narrowest first) and checks the choice again; high-risk calls get no proposals.
  */
 
@@ -66,7 +66,7 @@ export function useRevokeRule() {
   });
 }
 
-/** Whether the card offers „Zawsze pozwalaj na…” at all (tool calls below high risk, on servers that know rules). */
+/** Whether the card offers "Always allow…" at all (tool calls below high risk, on servers that know rules). */
 export function useCanAlwaysAllow(approval: Pick<AgentApproval, 'kind' | 'tool'>, highRisk: boolean): boolean {
   const supported = useServerCapability('permission-rules') !== false;
   return supported && approval.kind === 'tool' && Boolean(approval.tool) && !highRisk;
@@ -78,7 +78,7 @@ const SCOPE_LABEL: Record<PermissionRuleScope, { title: string; hint: string }> 
 };
 
 /**
- * The „Zawsze pozwalaj na…” step of an approval card: pick exactly what is allowed from the
+ * The "Always allow…" step of an approval card: pick exactly what is allowed from the
  * server's proposals (narrowest first, preselected) and for whom, then approve and save the rule.
  */
 export function AlwaysAllowPanel({ approval, onCancel, onDone }: { approval: AgentApproval; onCancel: () => void; onDone?: () => void }) {
@@ -260,7 +260,7 @@ function RulesBody({ query, showAgent, empty }: { query: ReturnType<typeof usePe
   );
 }
 
-/** „Reguły zgód” on the agent page: this agent's rules and the project-wide ones that cover it. */
+/** "Permission rules" on the agent page: this agent's rules and the project-wide ones that cover it. */
 export function AgentPermissionRulesCard({ agentId }: { agentId: Id }) {
   const supported = useServerCapability('permission-rules') !== false;
   const query = usePermissionRules(agentId);
@@ -298,7 +298,7 @@ export function filterRulesByRepo(rules: readonly AgentPermissionRule[], filter:
   return rules.filter((r) => isRepoScopedRuleKind(r.kind) && r.repoId !== undefined && (filter === 'none' ? r.repoId === null : `repo:${r.repoId ?? ''}` === filter));
 }
 
-/** Settings › Reguły zgód: every rule I may see (admins: all of the organisation). */
+/** Settings › Permission rules: every rule I may see (admins: all of the organisation). */
 export function PermissionRulesPanel() {
   const supported = useServerCapability('permission-rules') !== false;
   const { hasRole } = useSession();

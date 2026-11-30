@@ -81,7 +81,7 @@ function refreshAfterSend(qc: QueryClient): void {
   void qc.invalidateQueries({ queryKey: agentKeys.all, predicate: (q) => q.queryKey[1] === 'runs' || q.queryKey[1] === 'detail' });
 }
 
-/** The review's composer: „Popraw” with the text and the comment tokens (the next turn). */
+/** The review's composer: "Revise" with the text and the comment tokens (the next turn). */
 export function useSendReviewComments(reviewId: Id) {
   const qc = useQueryClient();
   return useMutation({

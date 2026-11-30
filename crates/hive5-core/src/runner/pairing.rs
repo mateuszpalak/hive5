@@ -39,22 +39,22 @@ pub async fn pair(paths: &Paths, server: &str, name: &str) -> anyhow::Result<Str
     let client = http_client()?;
     let resp = client.post(format!("{base}/api/runners/pairings")).json(&json!({"name": name, "os": os_name(), "runnerVersion": VERSION})).send().await?;
     if !resp.status().is_success() {
-        anyhow::bail!("serwer odrzucił parowanie ({})", resp.status());
+        anyhow::bail!("the server rejected the pairing ({})", resp.status());
     }
     let start: StartResponse = resp.json().await?;
-    println!("Aby sparować to urządzenie, otwórz:\n  {}\ni potwierdź kod: {}\n", start.verification_url, start.user_code);
+    println!("To pair this device, open:\n  {}\nand confirm the code: {}\n", start.verification_url, start.user_code);
     let interval = Duration::from_secs(start.interval_seconds.unwrap_or(5).clamp(1, 60));
     loop {
         tokio::time::sleep(interval).await;
         let r = client.post(format!("{base}/api/runners/pairings/{}/poll", start.pairing_id)).json(&json!({"pollToken": start.poll_token})).send().await?;
         if !r.status().is_success() {
-            anyhow::bail!("błąd odpytywania parowania ({})", r.status());
+            anyhow::bail!("pairing poll error ({})", r.status());
         }
         let v: serde_json::Value = r.json().await?;
         match v.get("status").and_then(|s| s.as_str()) {
             Some("pending") => continue,
             Some("approved") => {
-                let token = v.get("token").and_then(|t| t.as_str()).ok_or_else(|| anyhow::anyhow!("brak tokenu w odpowiedzi"))?;
+                let token = v.get("token").and_then(|t| t.as_str()).ok_or_else(|| anyhow::anyhow!("no token in the response"))?;
                 let device_id = v.pointer("/device/id").and_then(|t| t.as_str()).unwrap_or("").to_string();
                 crate::store::ensure_private_dir(&paths.state)?;
                 write_token(paths, token)?;
@@ -66,9 +66,9 @@ pub async fn pair(paths: &Paths, server: &str, name: &str) -> anyhow::Result<Str
                 cfg.save(paths)?;
                 return Ok(device_id);
             }
-            Some("denied") => anyhow::bail!("parowanie odrzucone"),
-            Some("expired") => anyhow::bail!("kod parowania wygasł — uruchom ponownie hive5-core pair"),
-            _ => anyhow::bail!("nieoczekiwana odpowiedź serwera"),
+            Some("denied") => anyhow::bail!("pairing denied"),
+            Some("expired") => anyhow::bail!("the pairing code has expired: run hive5-core pair again"),
+            _ => anyhow::bail!("unexpected server response"),
         }
     }
 }

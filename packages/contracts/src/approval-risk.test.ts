@@ -25,21 +25,21 @@ describe('approvalRisk', () => {
     expect(approvalRisk({ kind: 'tool', tool: 'mcp__github__create_pr', input: { title: 'x' } }).traits).toEqual(['external']);
     expect(approvalRisk({ kind: 'tool', tool: 'mcp__github__list_issues', input: {} }).traits).toEqual([]);
     expect(approvalRisk({ kind: 'tool', tool: 'mcp__linear__delete_issue', input: {} })).toEqual({ level: 'high', traits: ['irreversible', 'external'] });
-    expect(approvalRisk({ kind: 'tool', tool: 'mcp__hive__create_task', input: { title: 'Napisać testy' } }).traits).toEqual([]);
+    expect(approvalRisk({ kind: 'tool', tool: 'mcp__hive__create_task', input: { title: 'Write tests' } }).traits).toEqual([]);
     expect(approvalRisk({ kind: 'tool', tool: 'mcp__billing__create_invoice', input: {} }).traits).toEqual(['external', 'cost']);
   });
 
   it('spots personal data in any arguments', () => {
-    expect(approvalRisk({ kind: 'tool', tool: 'mcp__hive__post_message', input: { body: 'Napisz do jan.kowalski@firma.example' } }).traits).toEqual(['personal_data']);
+    expect(approvalRisk({ kind: 'tool', tool: 'mcp__hive__post_message', input: { body: 'Write to jan.kowalski@firma.example' } }).traits).toEqual(['personal_data']);
     expect(approvalRisk({ kind: 'tool', tool: 'Write', input: { file_path: 'a.csv', content: 'Jan;90010112345' } }).traits).toEqual(['personal_data']);
     expect(approvalRisk({ kind: 'tool', tool: 'Write', input: { file_path: 'a.txt', content: 'tel. 601 234 567' } }).traits).toEqual(['personal_data']);
   });
 
   it('reads the text of request_approval', () => {
-    expect(approvalRisk({ kind: 'request', tool: null, input: null, title: 'Czy mogę wdrożyć na produkcję?' }).level).toBe('high');
-    expect(approvalRisk({ kind: 'request', tool: null, input: null, title: 'Wyślę ofertę do klienta', detail: 'Koszt licencji 200 zł' }).traits).toEqual(['external', 'cost']);
-    expect(approvalRisk({ kind: 'request', tool: null, input: null, title: 'Który wariant nagłówka wybrać?' })).toEqual({ level: 'low', traits: [] });
-    expect(approvalRisk({ kind: 'request', tool: null, input: null, title: 'Wysłać e-mail?', detail: 'Do: anna.nowak@klient.example' }).traits).toEqual(['external', 'personal_data']);
+    expect(approvalRisk({ kind: 'request', tool: null, input: null, title: 'Can I deploy to production?' }).level).toBe('high');
+    expect(approvalRisk({ kind: 'request', tool: null, input: null, title: 'I will send the offer to the client', detail: 'License cost 200 PLN' }).traits).toEqual(['external', 'cost']);
+    expect(approvalRisk({ kind: 'request', tool: null, input: null, title: 'Which headline variant should I pick?' })).toEqual({ level: 'low', traits: [] });
+    expect(approvalRisk({ kind: 'request', tool: null, input: null, title: 'Send an e-mail?', detail: 'To: anna.nowak@klient.example' }).traits).toEqual(['external', 'personal_data']);
   });
 
   it('round-trips through a string map (dashboard ref)', () => {

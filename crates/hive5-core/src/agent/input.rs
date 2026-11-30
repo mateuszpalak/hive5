@@ -40,30 +40,30 @@ pub fn sanitize_name(name: &str) -> String {
 fn attachment_bytes(a: &AttachmentInput, allowed: &dyn Fn(&Path) -> bool) -> RpcResult<Vec<u8>> {
     if let Some(b64) = &a.data_base64 {
         if b64.len() > MAX_ATTACHMENT * 4 / 3 + 4 {
-            return Err(RpcError::invalid_params(format!("Załącznik {} jest za duży (maks. 25 MiB)", a.name)));
+            return Err(RpcError::invalid_params(format!("Attachment {} is too large (max. 25 MiB)", a.name)));
         }
         let bytes = base64::engine::general_purpose::STANDARD
             .decode(b64.trim())
-            .map_err(|_| RpcError::invalid_params(format!("Niepoprawne dane base64 załącznika {}", a.name)))?;
+            .map_err(|_| RpcError::invalid_params(format!("Invalid base64 data in attachment {}", a.name)))?;
         if bytes.len() > MAX_ATTACHMENT {
-            return Err(RpcError::invalid_params(format!("Załącznik {} jest za duży (maks. 25 MiB)", a.name)));
+            return Err(RpcError::invalid_params(format!("Attachment {} is too large (max. 25 MiB)", a.name)));
         }
         return Ok(bytes);
     }
     let Some(path) = &a.path else {
-        return Err(RpcError::invalid_params(format!("Załącznik {} nie ma ani path, ani dataBase64", a.name)));
+        return Err(RpcError::invalid_params(format!("Attachment {} has neither path nor dataBase64", a.name)));
     };
     let p = Path::new(path);
     if !p.is_absolute() {
-        return Err(RpcError::invalid_params("Ścieżka załącznika musi być bezwzględna"));
+        return Err(RpcError::invalid_params("The attachment path must be absolute"));
     }
-    let canon = std::fs::canonicalize(p).map_err(|_| RpcError::invalid_params(format!("Nie znaleziono załącznika {path}")))?;
+    let canon = std::fs::canonicalize(p).map_err(|_| RpcError::invalid_params(format!("Attachment {path} not found")))?;
     if !allowed(&canon) {
-        return Err(RpcError::cwd_forbidden(format!("Załącznik {path} jest poza dozwolonymi katalogami")));
+        return Err(RpcError::cwd_forbidden(format!("Attachment {path} is outside the allowed directories")));
     }
     let meta = std::fs::metadata(&canon).map_err(|e| RpcError::invalid_params(e.to_string()))?;
     if !meta.is_file() || meta.len() as usize > MAX_ATTACHMENT {
-        return Err(RpcError::invalid_params(format!("Załącznik {} nie jest plikiem lub jest za duży (maks. 25 MiB)", a.name)));
+        return Err(RpcError::invalid_params(format!("Attachment {} is not a file or is too large (max. 25 MiB)", a.name)));
     }
     std::fs::read(&canon).map_err(|e| RpcError::invalid_params(e.to_string()))
 }
@@ -80,7 +80,7 @@ pub fn user_content(text: &str, attachments: &[AttachmentInput], cwd: &Path, tur
             continue;
         }
         let dir = cwd.join(".hive/attachments").join(turn.to_string());
-        std::fs::create_dir_all(&dir).map_err(|e| RpcError::internal(format!("Nie można zapisać załącznika: {e}")))?;
+        std::fs::create_dir_all(&dir).map_err(|e| RpcError::internal(format!("Cannot save the attachment: {e}")))?;
         let mut name = sanitize_name(&a.name);
         let mut target = dir.join(&name);
         let mut n = 1;
@@ -89,12 +89,12 @@ pub fn user_content(text: &str, attachments: &[AttachmentInput], cwd: &Path, tur
             name = format!("{n}-{}", sanitize_name(&a.name));
             target = dir.join(&name);
         }
-        std::fs::write(&target, &bytes).map_err(|e| RpcError::internal(format!("Nie można zapisać załącznika: {e}")))?;
+        std::fs::write(&target, &bytes).map_err(|e| RpcError::internal(format!("Cannot save the attachment: {e}")))?;
         files.push(target);
     }
     let mut full = text.to_string();
     if !files.is_empty() {
-        full.push_str("\n\nZałączniki:\n");
+        full.push_str("\n\nAttachments:\n");
         for f in &files {
             full.push_str(&format!("- {}\n", f.display()));
         }
@@ -151,10 +151,10 @@ mod tests {
                 data_base64: Some(base64::engine::general_purpose::STANDARD.encode("hello")),
             },
         ];
-        let blocks = user_content("Zobacz", &atts, ws.path(), 3, &|_| false).unwrap();
+        let blocks = user_content("Look", &atts, ws.path(), 3, &|_| false).unwrap();
         assert_eq!(blocks.len(), 2);
         let text = blocks[0]["text"].as_str().unwrap();
-        assert!(text.starts_with("Zobacz\n\nZałączniki:\n- "));
+        assert!(text.starts_with("Look\n\nAttachments:\n- "));
         assert!(text.contains(".hive/attachments/3/notes.txt"));
         assert_eq!(blocks[1]["source"]["media_type"], "image/png");
         assert_eq!(std::fs::read_to_string(ws.path().join(".hive/attachments/3/notes.txt")).unwrap(), "hello");

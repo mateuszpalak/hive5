@@ -36,10 +36,10 @@ const decision = (extra: Partial<DashboardDecision>): DashboardDecision => ({
 
 describe('decisionToItem', () => {
   it('shows mention markup as @name in mention and decision previews', () => {
-    const m = decisionToItem(decision({ detail: `@[Ala Smoke](user:${CH}) spojrzysz na przegląd v3?`, ref: { channelId: CH, messageId: MSG } }));
-    expect(m.preview).toBe('@Ala Smoke spojrzysz na przegląd v3?');
-    const g = decisionToItem(decision({ kind: 'workflow_gate', detail: `Zatwierdza @[Bob](agent:${CH})\nlinia 2`, ref: { runId: 'r', nodeId: 'n' } }));
-    expect(g.preview).toBe('Zatwierdza @Bob\nlinia 2');
+    const m = decisionToItem(decision({ detail: `@[Ala Smoke](user:${CH}) can you look at the v3 review?`, ref: { channelId: CH, messageId: MSG } }));
+    expect(m.preview).toBe('@Ala Smoke can you look at the v3 review?');
+    const g = decisionToItem(decision({ kind: 'workflow_gate', detail: `Approves @[Bob](agent:${CH})\nline 2`, ref: { runId: 'r', nodeId: 'n' } }));
+    expect(g.preview).toBe('Approves @Bob\nline 2');
   });
 
   it('turns a channel mention into its thread conversation', () => {
@@ -48,7 +48,7 @@ describe('decisionToItem', () => {
         kind: 'mention',
         ref: { channelId: CH, messageId: MSG },
         from: 'Bartek',
-        detail: 'hej',
+        detail: 'hey',
       }),
     );
     expect(i).toMatchObject({
@@ -57,7 +57,7 @@ describe('decisionToItem', () => {
       tags: ['mentions', 'threads'],
       reply: { kind: 'message', channelId: CH, threadId: MSG },
       needsAction: false,
-      preview: 'hej',
+      preview: 'hey',
     });
     expect(i.from).toEqual({ kind: 'user', name: 'Bartek' });
   });
@@ -119,7 +119,7 @@ describe('reminderToItem', () => {
     orgId: 'o',
     userId: 'u',
     target: { kind: 'note' },
-    note: 'Zadzwoń do klienta\nszczegóły',
+    note: 'Call the customer\ndetails',
     remindAt: '2026-11-26T09:00:00.000Z',
     status: 'fired',
     snoozeCount: 0,
@@ -132,7 +132,7 @@ describe('reminderToItem', () => {
     expect(reminderToItem(base)).toMatchObject({
       id: 'reminder:rem-1',
       kind: 'reminder',
-      title: 'Zadzwoń do klienta',
+      title: 'Call the customer',
       reply: { kind: 'none' },
       at: base.firedAt,
       tags: ['reminders'],
@@ -150,15 +150,15 @@ describe('reminderToItem', () => {
         preview: {
           channelName: '#ogólny',
           authorName: 'Ala',
-          excerpt: 'treść',
+          excerpt: 'content',
           link: '/chat/x',
         },
       },
       'p1',
     );
     expect(msg).toMatchObject({
-      title: 'Przypomnienie: wiadomość od Ala (#ogólny)',
-      preview: 'treść',
+      title: 'Reminder: message from Ala (#ogólny)',
+      preview: 'content',
       link: '/chat/x',
       projectId: 'p1',
       reply: { kind: 'message', channelId: CH, threadId: MSG },
@@ -174,7 +174,7 @@ describe('collapse, state, response', () => {
         item('a', '2026-11-26T11:00:00.000Z', {
           kind: 'mention',
           tags: ['mentions'],
-          preview: 'nowe',
+          preview: 'new',
           unread: false,
         }),
         item('b', '2026-11-26T12:00:00.000Z'),
@@ -184,7 +184,7 @@ describe('collapse, state, response', () => {
     expect(list[1]).toMatchObject({
       kind: 'mention',
       at: '2026-11-26T11:00:00.000Z',
-      preview: 'nowe',
+      preview: 'new',
       unread: true,
     });
     expect(list[1]!.tags.sort()).toEqual(['mentions', 'threads']);
@@ -299,7 +299,7 @@ describe('collapse, state, response', () => {
   });
 
   it('renders mention markup as plain text', () => {
-    expect(plainText(`Cześć @[Ala Nowak](user:${CH}),\n  zobacz`)).toBe('Cześć @Ala Nowak, zobacz');
+    expect(plainText(`Hi @[Ala Nowak](user:${CH}),\n  look`)).toBe('Hi @Ala Nowak, look');
     expect(plainText('x'.repeat(10), 5)).toBe('xxxx…');
   });
 });

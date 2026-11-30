@@ -10,7 +10,7 @@ Where the details live:
 |---|---|
 | [`docs/decisions.md`](docs/decisions.md) | numbered owner decisions `D1…Dn` (date, context, decision, consequences, PRs) |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | engineering contract: modules, services, events, DB, migrations, tests |
-| [`docs/PLAN.md`](docs/PLAN.md) | product spec (Polish), §1–§15 |
+| [`docs/PLAN.md`](docs/PLAN.md) | product spec, §1–§15 |
 | [`docs/DESIGN.md`](docs/DESIGN.md) | design rules for `apps/web/src/styles.css` and `apps/web/src/ui/*` |
 | [`docs/HIVE5-CORE.md`](docs/HIVE5-CORE.md) | normative design of the Rust daemon `hive5-core` and the runner protocol |
 | `apps/server/src/modules/<m>/README.md` | module-local contracts and known gaps |
@@ -39,8 +39,11 @@ Where the details live:
 - TS rules from `tsconfig.base.json`: `strict`, `noUncheckedIndexedAccess`, `verbatimModuleSyntax`
   (`import type`), `erasableSyntaxOnly` (no enums, namespaces or constructor parameter
   properties). Server relative imports carry the `.ts` extension; web imports use `@/` without one.
-- Language: UI copy and API error messages are **Polish**; code, comments, docs, commits and PR
-  descriptions are **English**. Discuss with the owner in the language they use.
+- Language: the repository is **English**: code, comments, log and error messages, docs, catalog
+  and plugin content, commits, pull requests and GitHub issues. English is the default UI language;
+  Polish exists only as a translation (the `pl` translation files). Applied migrations and published
+  plugin / catalog versions stay as they are (immutable). Discuss with the owner in the language
+  they use.
 
 ## 3. Module boundaries
 
@@ -92,7 +95,7 @@ These are decided (see `docs/decisions.md`). Code that touches them keeps them t
 
 - **The caller pays** (D9). Who pays for a run is decided only by `resolveRunPayer`
   (`packages/contracts/src/payer.ts`). No silent fallback to another account: a payer without an
-  account or with an exhausted limit blocks the run and gets „Zleć wykonanie…”. Event / schedule /
+  account or with an exhausted limit blocks the run and gets "Hand off…". Event / schedule /
   webhook workflow starts pay with the workflow author, never the org owner, and get no owner
   authority.
 - **Shared agent, memories by visibility** (D10). One agent per team; new agent memories are
@@ -106,7 +109,7 @@ These are decided (see `docs/decisions.md`). Code that touches them keeps them t
   owner accepts it.
 - **Approvals and gates** (D5, D7, D17). An agent's approval never satisfies a required human
   approval. Workflow gates are decided only on their run page (`GateDecision`); lists, the
-  dashboard, Skrzynka and chat show a summary and „Otwórz i zdecyduj”. Risk chips are a hint, not a
+  dashboard, Inbox and chat show a summary and "Open and decide". Risk chips are a hint, not a
   permission check.
 - **Agents act on their own only when switched on** (D18, D19). The channel router is opt-in and
   off by default; agent ↔ agent chains stop at the autonomy brake (default 6 runs or 15 % of the

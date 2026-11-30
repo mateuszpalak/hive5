@@ -1,14 +1,14 @@
 # catalog/agents
 
-Agenci (`kind: agent`). Definicja jest w sekcji `agent` manifestu (schemat `agentManifestSchema`
-z `@hive/plugin-sdk`), instrukcje systemowe w pliku `AGENT.md` (`agent.instructionsFile`):
+Agents (`kind: agent`). The definition is in the `agent` section of the manifest (schema `agentManifestSchema`
+from `@hive/plugin-sdk`), the system instructions in the `AGENT.md` file (`agent.instructionsFile`):
 
 ```jsonc
 "agent": {
-  "role": "Recenzent kodu",
+  "role": "Code reviewer",
   "persona": "…",
   "instructionsFile": "AGENT.md",
-  "model": "sonnet",            // sonnet | opus | haiku (modele providera)
+  "model": "sonnet",            // sonnet | opus | haiku (provider models)
   "provider": "claude",
   "permissions": "full",        // read_only | ask_first | full
   "skills": ["review-checklist", "security-review"],
@@ -17,7 +17,7 @@ z `@hive/plugin-sdk`), instrukcje systemowe w pliku `AGENT.md` (`agent.instructi
 }
 ```
 
-`skills` i `apps` są zależnościami (instalowane razem z agentem). `services.marketplace.getInstalledItem`
-zwraca manifest z wypełnionym `agent.instructions` (treść `AGENT.md`), więc moduł agentów nie musi
-czytać plików. Agenci startowi: Code Reviewer, Product Discovery, Tech Planner, Implementer,
-QA Tester, Bug Triager, Kronikarz (digest).
+`skills` and `apps` are dependencies (installed together with the agent). `services.marketplace.getInstalledItem`
+returns the manifest with `agent.instructions` filled in (the content of `AGENT.md`), so the agents module does not have to
+read files. Starter agents: Code Reviewer, Product Discovery, Tech Planner, Implementer,
+QA Tester, Bug Triager, the team digest agent (`team-digest`).

@@ -40,7 +40,7 @@ export const commands = {
 	coreStart: (options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("core_start", undefined, options)),
 	/**  Stop the local daemon (`drain` = let running agent turns finish; default on). */
 	coreStop: (drain: boolean | null, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("core_stop", { drain }, options)),
-	/**  "Działaj w tle po zamknięciu aplikacji". */
+	/**  "Keep running in the background after closing the app". */
 	coreSetKeepRunning: (keep: boolean, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("core_set_keep_running", { keep }, options)),
 	/**  Runner mode state of the local daemon (`runner.status`). */
 	coreRunnerStatus: (options?: InvokeOptions) => typedError<CoreRunnerInfo_Serialize, CommandError_Serialize>(__TAURI_INVOKE("core_runner_status", undefined, options)),
@@ -307,18 +307,18 @@ export type CoreSessionStatus = "working" | "blocked" | "done" | "idle" | "error
 export type CoreSettings = CoreSettings_Serialize | CoreSettings_Deserialize;
 
 export type CoreSettings_Deserialize = {
-	/**  "Działaj w tle po zamknięciu aplikacji" (default on) */
+	/**  "Keep running in the background after closing the app" (default on) */
 	keepRunning?: boolean,
-	/**  "Udostępniaj to urządzenie" — start the runner with the stored device token */
+	/**  "Share this device": start the runner with the stored device token */
 	shareDevice?: boolean,
 	/**  Hive5 server the device token belongs to */
 	server?: string | null,
 };
 
 export type CoreSettings_Serialize = {
-	/**  "Działaj w tle po zamknięciu aplikacji" (default on) */
+	/**  "Keep running in the background after closing the app" (default on) */
 	keepRunning: boolean,
-	/**  "Udostępniaj to urządzenie" — start the runner with the stored device token */
+	/**  "Share this device": start the runner with the stored device token */
 	shareDevice: boolean,
 	/**  Hive5 server the device token belongs to */
 	server: string | null,
@@ -345,9 +345,9 @@ export type CoreTerminalInfo_Serialize = {
  *  daemon's `herdr.status` reply, so unknown fields are ignored rather than rejected.
  */
 export type DeviceHerdrSettings = {
-	/**  show Hive5 sessions in herdr („Pokaż sesje w herdr") */
+	/**  show Hive5 sessions in herdr ("Show sessions in herdr") */
 	export: boolean,
-	/**  show herdr sessions in Hive5 („Pokaż sesje z herdr") */
+	/**  show herdr sessions in Hive5 ("Show sessions from herdr") */
 	import: boolean,
 };
 
@@ -581,7 +581,7 @@ export type TerminalStartInput_Serialize = {
 	name?: string | null,
 };
 
-/**  „Kanał aktualizacji” chosen in Ustawienia → Aplikacja (PLQ-436); a closed enum. */
+/**  "Update channel" chosen in Settings → App (PLQ-436); a closed enum. */
 export type UpdateChannel = "stable" | "preview";
 
 /* Tauri Specta runtime */

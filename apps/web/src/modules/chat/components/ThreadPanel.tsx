@@ -25,7 +25,7 @@ export interface ThreadPanelProps {
   canModerate: boolean;
   highlightId?: Id | null;
   onClose: () => void;
-  /** v3: label of the „also send” checkbox (null = hidden, e.g. archived) */
+  /** v3: label of the "also send" checkbox (null = hidden, e.g. archived) */
   alsoSendLabel?: string | null;
   /** PLQ-407: tab of the DM the thread lives in */
   conversationId?: Id | null;

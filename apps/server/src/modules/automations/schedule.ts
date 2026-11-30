@@ -11,14 +11,14 @@ export function scheduleFromPreset(preset: SchedulePreset, opts: { cron?: string
     case 'daily':
     case 'weekdays': {
       const m = TIME_RE.exec(preset.time);
-      if (!m) throw new Error(`Niepoprawna godzina: ${preset.time}`);
+      if (!m) throw new Error(`Invalid time: ${preset.time}`);
       const [, hh, mm] = m;
       const dow = preset.type === 'weekdays' ? '1-5' : '*';
       return { kind: 'schedule', cron: `${Number(mm)} ${Number(hh)} * * ${dow}`, timezone, preset };
     }
     case 'interval': {
       if (!Number.isInteger(preset.minutes) || preset.minutes < 1 || preset.minutes > 7 * 24 * 60) {
-        throw new Error('Interwał musi wynosić od 1 minuty do 7 dni');
+        throw new Error('The interval must be from 1 minute to 7 days');
       }
       return { kind: 'schedule', cron: '* * * * *', timezone, preset };
     }
@@ -55,21 +55,21 @@ export function compileSchedule(trigger: ScheduleTrigger): CompiledSchedule {
 
 /** Polish validation message for a schedule, or null when valid. */
 export function validateSchedule(trigger: ScheduleTrigger): string | null {
-  if (!trigger.cron.trim()) return 'Podaj wyrażenie cron';
+  if (!trigger.cron.trim()) return 'Give a cron expression';
   try {
     Intl.DateTimeFormat('en-US', { timeZone: trigger.timezone || DEFAULT_TIMEZONE });
   } catch {
-    return `Nieznana strefa czasowa: ${trigger.timezone}`;
+    return `Unknown time zone: ${trigger.timezone}`;
   }
   try {
     const { pattern, options } = compileSchedule(trigger);
     const c = new Cron(pattern, { ...options, paused: true });
     const next = c.nextRun();
     c.stop();
-    if (!next) return 'Harmonogram nigdy się nie uruchomi';
+    if (!next) return 'The schedule never fires';
     return null;
   } catch (err) {
-    return `Niepoprawne wyrażenie cron: ${(err as Error).message}`;
+    return `Invalid cron expression: ${(err as Error).message}`;
   }
 }
 

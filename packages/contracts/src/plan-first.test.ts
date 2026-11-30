@@ -11,7 +11,7 @@ describe('plan-first (PLQ-433)', () => {
 
   it('supports only providers that declare a plan mode', () => {
     expect(planFirstSupport({ id: 'claude', name: 'Claude', planMode: true, available: true })).toEqual({ status: 'supported' });
-    expect(planFirstSupport({ id: 'codex', name: 'Codex', available: true })).toMatchObject({ status: 'unsupported', reason: expect.stringContaining('Codex nie ma trybu planowania') });
+    expect(planFirstSupport({ id: 'codex', name: 'Codex', available: true })).toMatchObject({ status: 'unsupported', reason: expect.stringContaining('Codex has no planning mode') });
     expect(planFirstSupport({ id: 'claude', planMode: true, available: false }).status).toBe('unsupported');
     expect(planFirstSupport(null).status).toBe('unsupported');
   });
@@ -22,7 +22,7 @@ describe('plan-first (PLQ-433)', () => {
     expect(normalizePlan(42)).toBeNull();
     const long = normalizePlan('x'.repeat(MAX_PLAN_CHARS + 500))!;
     expect(long.length).toBeLessThanOrEqual(MAX_PLAN_CHARS);
-    expect(long).toContain('plan skrócony');
+    expect(long).toContain('plan shortened');
   });
 
   it('validates decisions: a revision needs feedback', () => {

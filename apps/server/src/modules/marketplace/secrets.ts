@@ -23,7 +23,7 @@ export function createSecretBox(secret: string): SecretBox {
     },
     decrypt(value) {
       const [v, iv, tag, ct] = value.$enc.split('.');
-      if (v !== 'v1' || !iv || !tag || ct === undefined) throw new Error('Nieznany format zaszyfrowanej wartości');
+      if (v !== 'v1' || !iv || !tag || ct === undefined) throw new Error('Unknown format of the encrypted value');
       const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(iv, 'base64url'));
       decipher.setAuthTag(Buffer.from(tag, 'base64url'));
       return Buffer.concat([decipher.update(Buffer.from(ct, 'base64url')), decipher.final()]).toString('utf8');

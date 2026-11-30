@@ -65,7 +65,7 @@ const agent: LocalSession = {
   workspaceId: 'sp1',
   tabId: 'tb1',
   agent: 'claude-code',
-  title: 'Czy mogę usunąć plik?',
+  title: 'May I delete the file?',
   status: 'blocked',
   cwd: '/Users/ewa/repo',
   focused: false,
@@ -128,7 +128,7 @@ describe('herdr live view (PLQ-470)', () => {
     const attachId = opened.body.attachId;
 
     // output from the device reaches only the owner
-    dev.send({ t: 'local.output', attachId, seq: 1, dataBase64: Buffer.from('Usunąć? (t/n) ').toString('base64') });
+    dev.send({ t: 'local.output', attachId, seq: 1, dataBase64: Buffer.from('Delete? (y/n) ').toString('base64') });
     const out = await waitFor(() => delivered.find((d) => d.type === 'runner.local_live.output' && (d.payload as { attachId: string }).attachId === attachId));
     expect(out.users).toEqual([owner.user.id]);
     // a device's output for a view it does not own is ignored
@@ -191,10 +191,10 @@ describe('herdr live view (PLQ-470)', () => {
     const url = `/api/runners/local-sessions/${reg.device.id}/live`;
     const failing = api<{ error: { message: string } }>('POST', url, owner.token, { sessionId: agent.id, mode: 'control' });
     const ask = await dev.next('local.attach');
-    dev.send({ t: 'local.attach.result', attachId: ask.attachId, error: 'herdr niedostępny', reason: 'herdr_unavailable' });
+    dev.send({ t: 'local.attach.result', attachId: ask.attachId, error: 'herdr unavailable', reason: 'herdr_unavailable' });
     const res = await failing;
     expect(res.status).toBe(400);
-    expect(res.body.error.message).toContain('herdr niedostępny');
+    expect(res.body.error.message).toContain('herdr unavailable');
 
     const opening = api<LocalLiveAttachResponse>('POST', url, owner.token, { sessionId: agent.id });
     const ask2 = await dev.next('local.attach', (m) => m.attachId !== ask.attachId);
@@ -208,7 +208,7 @@ describe('herdr live view (PLQ-470)', () => {
     const old = await readyDevice(['seq', 'resume', 'approvals', 'steer', 'local_sessions']);
     const r = await api<{ error: { message: string } }>('POST', `/api/runners/local-sessions/${old.reg.device.id}/live`, owner.token, { sessionId: agent.id });
     expect(r.status).toBe(400);
-    expect(r.body.error.message).toContain('starszą wersję');
+    expect(r.body.error.message).toContain('older hive5-core version');
     expect(old.dev.of('local.attach')).toHaveLength(0);
     await old.dev.close();
   });

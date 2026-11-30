@@ -124,7 +124,7 @@ describe('integrations through the marketplace', () => {
         url: '/api/automations',
         headers: headers(),
         payload: {
-          name: 'PR → wiadomość',
+          name: 'PR → message',
           trigger: { kind: 'webhook', source: 'github', event: 'pull_request.*' },
           actions: [{ kind: 'create_task', projectId: '{{projectId}}', title: 'Review: {{pr.title}}' }],
         },
@@ -158,7 +158,7 @@ describe('integrations through the marketplace', () => {
   });
 
   it('maps GitHub repositories of projects (PLQ-451): webhooks to the project, tools to its primary repository', async () => {
-    const orders = (await t.app.inject({ method: 'POST', url: '/api/projects', headers: headers(), payload: { name: 'Zamówienia' } })).json<{ project: { id: string } }>().project.id;
+    const orders = (await t.app.inject({ method: 'POST', url: '/api/projects', headers: headers(), payload: { name: 'Orders' } })).json<{ project: { id: string } }>().project.id;
     for (const payload of [
       { name: 'orders-api', source: 'acme/orders-api' },
       { name: 'orders-worker', sourceKind: 'path', source: '/srv/repos/orders-worker', githubRepo: 'acme/orders-worker' },
@@ -216,8 +216,7 @@ describe('integrations through the marketplace', () => {
       updatedAt: '',
     };
     mp.service.getInstalledItem = (async (input: { orgId: string; slug: string; kind?: string }) => {
-      if (input.kind === 'automation')
-        return { installation, manifest: { name: 'Nowy błąd w Sentry → zadanie + workflow bugfix', description: 'Katalog', automation: { entry: 'automation.json' } }, dir };
+      if (input.kind === 'automation') return { installation, manifest: { name: 'New Sentry error → task + bugfix workflow', description: 'Catalog', automation: { entry: 'automation.json' } }, dir };
       return original(input);
     }) as typeof original;
     try {

@@ -23,7 +23,7 @@ export function createServiceRegistry(): ServiceRegistry {
   const impls = new Map<string, unknown>();
   const api: ServiceRegistryApi = {
     provide(name, impl) {
-      if (impls.has(name)) throw new Error(`Serwis "${name}" został już zarejestrowany`);
+      if (impls.has(name)) throw new Error(`Service "${name}" is already registered`);
       impls.set(name, impl);
     },
     has: (name) => impls.has(name),

@@ -5,7 +5,7 @@
 read-only for module agents — see `docs/ARCHITECTURE.md`.
 
 ## Scope
-Agenci (PLAN §4) i konta AI użytkowników (PLAN §5): definicje agentów, statusy working/blocked/done/idle, uruchamianie przez provider plugin (Claude Agent SDK, `CLAUDE_CONFIG_DIR` użytkownika działającego), narzędzia hive jako MCP in-process, skille materializowane do `.claude/skills`, guidelines wstrzykiwane do instrukcji, workspace (git worktree) dla zadań.
+Agents (PLAN §4) and users' AI accounts (PLAN §5): agent definitions, working/blocked/done/idle statuses, running through a provider plugin (Claude Agent SDK, the acting user's `CLAUDE_CONFIG_DIR`), hive tools as in-process MCP, skills materialized into `.claude/skills`, guidelines injected into the instructions, a workspace (git worktree) for tasks.
 
 ## Contract
 - Entry: `index.ts` exporting `register(ctx: ModuleContext)` (types from `../../sdk.ts`).
@@ -15,7 +15,7 @@ Agenci (PLAN §4) i konta AI użytkowników (PLAN §5): definicje agentów, stat
 - Services: provides `agents` (AgentsService) and `providers` (ProvidersService, on top of `ctx.plugins.getProvider()`) — interfaces in `packages/contracts/src/services.ts`.
 - Events: `agent.*` from `HiveEventMap` (`packages/contracts/src/events.ts`); add new ones with
   `declare module '@hive/contracts'` inside this module.
-- Web: /agents, sidebar: Agenci (30) with status dots; settings panel „Konta AI”.
+- Web: /agents, sidebar: Agents (30) with status dots; settings panel "AI accounts".
 - Tests: `*.test.ts` next to the code, using `createTestApp({ modules: ['agents'] })` from
   `apps/server/test/helpers.ts`.
 
@@ -46,7 +46,7 @@ Agenci (PLAN §4) i konta AI użytkowników (PLAN §5): definicje agentów, stat
 - **Approvals**: `ask_first` tool calls and the `request_approval` tool create `agent_approvals` rows; run/agent become
   `blocked`; `POST /api/agents/approvals/:id {decision, comment, lesson?}` (acting user or admin). Approvals do not
   expire: they stay pending until decided or until the run ends (then `cancelled`), so the cards show how long the
-  request has waited, not a countdown. See „Approvals in the conversation” below.
+  request has waited, not a countdown. See "Approvals in the conversation" below.
 - **Live stream**: WS topic `agent.run:<runId>` (`agent.run.event`); transcript `GET /api/agents/runs/:runId` (all events except text deltas).
 - **Marketplace**: `marketplace.installed|updated|uninstalled` with `kind: agent` create/update/archive agents
   (`source: marketplace`); app tools via `automations.appTools` (includes the project ↔ repo / Sentry mapping), falling back to `marketplace.getAppTools`.
@@ -91,7 +91,7 @@ dynamic tools, approvals through `requestApproval`). Devices run Codex with the 
 `~/.codex`. Codex events use Claude's tool names (`Bash`, `Edit`, `Write`, `mcp__…`), so approval
 cards, risk chips, the work block and `agent_turn_usage` (provider `codex`) work unchanged; rate
 limits arrive as `rate_limit` with provider `codex` (unknown windows `usedPercent: null` →
-„nieznane”). Known gap: the chain brake's percent rule reads Claude's window only.
+"unknown"). Known gap: the chain brake's percent rule reads Claude's window only.
 
 Routes added: `GET /api/agents/runtime` → `{ server: 'core' | 'sdk' | 'unavailable' }`. The run
 detail includes `run.runtime`. Migration `202_agents_core_runtime.sql`. The experimental herdr runtime
@@ -109,13 +109,13 @@ admin — `PATCH /:agentId` compares with the stored values, so the form may re-
 Usage is visible to the owner and admins; `GET /:agentId/usage` → `perRun` withholds the prompt
 (`private: true`, cost only) of runs the viewer may not open (another member's DM or manual run).
 
-**„Kto może mnie wołać” (p.3c)** — `invocationPolicy {mode, allowlist}` checked in `RunManager.start`
+**"Who can call me" (p.3c)**: `invocationPolicy {mode, allowlist}` checked in `RunManager.start`
 (`policy.ts` `decideInvocation`) for every run, so chat (@mention, DM, agent → agent chains: the
 human of the chain is the caller), workflow steps, automations, tasks, handoffs, A2A and manual runs
 are all covered. The owner always may. Chat: `owner` / `allowlist` / `channel_members` (caller may
 post in the conversation) / `nobody`. Other triggers of a non-owner: allowed only for
 `channel_members` (the open v2 default) or when allowlisted. A refusal throws `403
-agent_invocation_denied` with a Polish reason — the chat posts it as the agent's reply — and is audited
+agent_invocation_denied` with a readable reason, the chat posts it as the agent's reply, and is audited
 (`agent.invocation.refused`).
 
 **Owner commands (p.3d)** — a chat message that is only `!stop` / `!reset` / `!off` / `!on` (mentions
@@ -139,7 +139,7 @@ others → `user`. **Owner-only capabilities** (`capabilitiesFor`, enforced in `
 | personal memory + private (`user`) knowledge of the acting account | kept only when the person started the run themselves; webhook / event / agent-chain runs on the owner's account get neither |
 | `post_message` anywhere the acting user may post | only the run's own conversation and public channels (never private channels / DMs the triggerer cannot see) |
 | resuming earlier conversations (`conversationKey`) | a fresh session |
-| tools without asking (an agent set to „full”) | „ask_first”: every tool call needs the acting user's approval |
+| tools without asking (an agent set to "full") | "ask_first": every tool call needs the acting user's approval |
 
 The actor of a caller-given `user` provenance is never rewritten: an admin's manual run of another
 member's automation (executed on the owner's account) stays the admin's — a third person's run.
@@ -149,7 +149,7 @@ The run page shows the missing ones (`GET /runs/:id` → `restrictions`).
 **Guard hooks (p.4)** — `guards.ts` builds a `RunGuardSpec` per run from `agents.guards`
 (defaults: TODO continuation max 3 per prompt, reply guard, re-injection after compaction): the reply
 guard applies to chat runs only (`context.chatMessageId`); the re-injected context is the prompt, the
-task and its „Kryteria akceptacji” (task description section or `context.acceptanceCriteria`). SDK runs:
+task and its "Acceptance criteria" (task description section or `context.acceptanceCriteria`). SDK runs:
 `ProviderSessionOptions.guards` → SDK hooks (`plugins/claude/1.4.0/guards.ts`; guard interventions come
 back as `{type: 'guard'}` run events). hive5-core and device runs: `agent.guards` / `RunnerJob.guards` →
 the daemon's `--settings` file with `hive5-core hook` command hooks (crates/hive5-core `hook.rs`).
@@ -163,8 +163,8 @@ user, executor, agent owner, admins), `GET /usage?days=&scope=mine|org`; `agent.
 service `ctx.services.agents.usage` (`report`, `totals`, `runUsage`, `dashboard`); dashboard counters
 `usage {today, last7Days, scope}`.
 
-**Readable activity (p.13)** — `activity.ts` maps run events to `AgentActivityRow`s („Edytował
-src/pay.ts +12 −3”, „Uruchomił testy npm test · 2 błędy”, reads / searches marked `collapsedKind`,
+**Readable activity (p.13)**: `activity.ts` maps run events to `AgentActivityRow`s ("Edited
+src/pay.ts +12 −3", "Ran tests npm test · 2 failures", reads / searches marked `collapsedKind`,
 failures never folded). Live: `agent.activity.row` on topic `agent.run:<runId>` (created `running`,
 updated in place by id); `GET /runs/:runId/activity` replays the stored events (database rows come
 back camelCased — the mapper reads both spellings).
@@ -175,14 +175,14 @@ back camelCased — the mapper reads both spellings).
   `DELETE /api/agents/feedback/:messageId`, `GET /api/agents/feedback/mine?channelId=` (the rater's own marks).
   Stored in `agent_feedback` (one row per message and person, linked to the run from the message's `runId`).
   The channel never shows a 👎 count: the chat renders 👎 only to the rater (a 👎 emoji on an agent reply opens
-  „Co poprawić?” instead of a public reaction). Totals, reasons and comments: `GET /api/agents/:agentId/feedback`
+  "What should be improved?" instead of a public reaction). Totals, reasons and comments: `GET /api/agents/:agentId/feedback`
   (owner and admins).
 - **Lessons — one mechanism** (`lessons.ts` `saveLesson`) for every source: a 👎 with reasons or a comment (tag
   `ocena`), a rejected approval (`odmowa`), a rejected instruction proposal (`propozycja-instrukcji`). Written to the
   agent's memory through the knowledge service
   (PR #20 visibility): from the agent's **owner** → `team` (tag `lekcja`, every run uses it at once); from
   **anyone else** → an owner-only memory tagged `lekcja` + `sugestia` that **no run uses** (filtered in the
-  prompt assembly) until the owner accepts it („Zatwierdź” = share with the team) or drops it. We do not store
+  prompt assembly) until the owner accepts it ("Approve" = share with the team) or drops it. We do not store
   it in the giver's private memory: the lesson is about the agent and its owner keeps control of what it learns.
   Withdrawing or changing a 👎 removes its lesson unless the owner already accepted it.
 - **Reply style per person** — `UserSettings.agentReplyStyle` (`simple` | `technical`, absent = the agent's own
@@ -190,15 +190,15 @@ back camelCased — the mapper reads both spellings).
   never for webhooks or events).
 - **Instruction proposals** — hive tool `propose_instructions_change { instructions, rationale }` (read-only: it
   changes nothing) creates a row in `agent_instruction_proposals`; a newer proposal supersedes an open one.
-  The owner (and admins) see it on the agent page and as an `instructions_proposal` decision in Pulpit /
-  Skrzynka; `POST /api/agents/proposals/:id/decide` `{ decision, instructions?, reason? }` applies the (edited)
+  The owner (and admins) see it on the agent page and as an `instructions_proposal` decision in Dashboard /
+  Inbox; `POST /api/agents/proposals/:id/decide` `{ decision, instructions?, reason? }` applies the (edited)
   text through `updateAgent` with an audit entry (`agent.instructions.proposal.accepted|rejected`); a rejection
   reason becomes a lesson (shared when the owner rejects, a suggestion for the owner when an admin does).
 
 ## Approvals in the conversation (idea F2)
 
 The approval card is one shared web component (`web/modules/agents/ApprovalCard.tsx`) used in the chat, on the run
-and agent pages and in the agents overview; Pulpit and Skrzynka show the same risk chips and hold-to-confirm.
+and agent pages and in the agents overview; Dashboard and Inbox show the same risk chips and hold-to-confirm.
 
 - **In the chat**: `GET /api/agents/approvals/channel/:channelId` lists the approvals (pending and decided, newest
   100) of runs whose `context.channelId` is the channel, with `chat: {threadId, triggerMessageId, conversationId}`.
@@ -206,31 +206,31 @@ and agent pages and in the agents overview; Pulpit and Skrzynka show the same ri
   channel sees the card and its outcome; `input` and `detail` are withheld from people who may not decide (the run
   may have used the acting user's private memory). Decided cards collapse to a one-line outcome.
 - **Workflow gates** posted into a chat (`metadata.kind = 'workflow_approval'`) get only a summary card with
-  „Otwórz i zdecyduj”: gates are decided on their run page (rules, checklist, other approvers).
+  "Open and decide": gates are decided on their run page (rules, checklist, other approvers).
 - **Risk traits** (`@hive/contracts` `approvalRisk`, computed by the server for chat cards and dashboard refs):
 
   | tool category | how it is read | traits it can raise |
   | --- | --- | --- |
-  | `Bash` | the command text | produkcja (`deploy`, `prod`, `kubectl apply`, `terraform apply`, push to main/release), nieodwracalne (`rm -r/-f`, force push, `reset --hard`, `DROP/TRUNCATE/DELETE FROM`, `terraform destroy`), wychodzi poza firmę (`curl`, `wget`, `ssh`, `scp`, `git push`, `npm publish`, `gh pr/issue`), koszt (`terraform apply`, cloud `create`, `kubectl scale`, `stripe`, publish) |
-  | `Write` / `Edit` / `MultiEdit` / `NotebookEdit` | the file path | produkcja (`.env`, `prod*`, `deploy*`, `infra/`, `terraform/`, `k8s/`, `helm/`, `.github/workflows/`, `*.tf`), nieodwracalne (`Write` over `.env` / secrets / credentials) |
-  | `WebFetch` / `WebSearch` | — | wychodzi poza firmę |
-  | MCP / app tools (`mcp__<server>__<tool>`) | the tool name | by verbs: deploy/release → produkcja; delete/remove/drop/merge/revoke → nieodwracalne; send/email/publish/share/comment → wychodzi poza firmę; pay/invoice/purchase/subscribe → koszt; contact/customer/crm → dane osobowe. Any non-read tool of an integration other than `hive` → wychodzi poza firmę |
+  | `Bash` | the command text | production (`deploy`, `prod`, `kubectl apply`, `terraform apply`, push to main/release), irreversible (`rm -r/-f`, force push, `reset --hard`, `DROP/TRUNCATE/DELETE FROM`, `terraform destroy`), leaves the company (`curl`, `wget`, `ssh`, `scp`, `git push`, `npm publish`, `gh pr/issue`), cost (`terraform apply`, cloud `create`, `kubectl scale`, `stripe`, publish) |
+  | `Write` / `Edit` / `MultiEdit` / `NotebookEdit` | the file path | production (`.env`, `prod*`, `deploy*`, `infra/`, `terraform/`, `k8s/`, `helm/`, `.github/workflows/`, `*.tf`), irreversible (`Write` over `.env` / secrets / credentials) |
+  | `WebFetch` / `WebSearch` | - | leaves the company |
+  | MCP / app tools (`mcp__<server>__<tool>`) | the tool name | by verbs: deploy/release → production; delete/remove/drop/merge/revoke → irreversible; send/email/publish/share/comment → leaves the company; pay/invoice/purchase/subscribe → cost; contact/customer/crm → personal data. Any non-read tool of an integration other than `hive` → leaves the company |
   | `request_approval` | title + detail (Polish and English keywords) | all five |
-  | any tool | all argument values | dane osobowe (e-mail, PESEL, Polish phone number, IBAN) |
+  | any tool | all argument values | personal data (e-mail, PESEL, Polish phone number, IBAN) |
 
-  Level: **high** with „produkcja” or „nieodwracalne”, or with two traits or more; **medium** with one; **low**
+  Level: **high** with "production" or "irreversible", or with two traits or more; **medium** with one; **low**
   without. High risk is approved by press-and-hold (1.2 s, progress ring; Space/Enter can be held; under
   `prefers-reduced-motion` a second click confirms instead). The traits are a hint for the person deciding, never a
   permission check.
 - **Rejection reason** (optional) goes back to the agent in the current turn (`request_approval` result, Hive5 Core
   and device runners: the deny message) — the in-process SDK fallback's plugin contract returns a boolean, so there the
-  reason reaches the agent through the lesson only. Unless the person unticks „Zapamiętaj jako lekcję”, the reason is
+  reason reaches the agent through the lesson only. Unless the person unticks "Remember as a lesson", the reason is
   stored as a lesson (`lessons.ts`, tags `lekcja`, `odmowa`) with the same rule as every other lesson (see
-  „Agents learn from people”):
+  "Agents learn from people"):
   - rejected by the agent's **owner** (`ownerId ?? authorId`) → the agent's memory, shared with the team (`team`) —
     the owner shapes how the shared agent behaves for everyone;
   - rejected by anyone else (the acting user, an admin) → a **suggestion for the owner** in the agent's memory
-    (`owner` visibility, tag `sugestia`): no run uses it until the owner accepts („Zatwierdź”) or drops it, so one
+    (`owner` visibility, tag `sugestia`): no run uses it until the owner accepts ("Approve") or drops it, so one
     person's preference does not change the shared agent for others. The owner is notified.
 
 
@@ -243,24 +243,24 @@ Migration `215_agents_limit_pause_chain_brake.sql`; contracts in `packages/contr
   payer's 5-hour or weekly window reaches `LIMIT_PAUSE_PERCENT` (95), the session is interrupted after the
   current tool result / turn and the run **parks**: no session, status `blocked`, provider session id kept, an
   `agent_run_pauses` row, `agent.limit_pause.changed`, a decision notification (sound) to the acting user and the
-  payer, an `limit_pause` decision on Pulpit. `POST /api/agents/limit-pauses/:id/decide {action}` (acting user,
-  payer, admin): `continue` („Kontynuuj teraz” — resumes the same run and provider session with
+  payer, an `limit_pause` decision on Dashboard. `POST /api/agents/limit-pauses/:id/decide {action}` (acting user,
+  payer, admin): `continue` ("Continue now": resumes the same run and provider session with
   `LIMIT_RESUME_PROMPT`, no second pause in this run), `after_reset` (`resume_at` = reset + 1 min; a 30 s sweeper
-  continues it, `HIVE_LIMIT_PAUSE_SWEEP_MS`), `handed_off` (after „Zleć wykonanie…” of the run; ends it), `cancel`.
+  continues it, `HIVE_LIMIT_PAUSE_SWEEP_MS`), `handed_off` (after "Hand off…" of the run; ends it), `cancel`.
   Paused runs survive restarts (kept out of `recoverInterruptedRuns`, core re-attach and device orphan handling);
   `cancel` of a paused run settles its pause. `HIVE_LIMIT_PAUSE=0` disables pausing.
   Card routes: `GET /limit-pauses/channel/:channelId`, `GET /runs/:runId/limit-pause`.
 - **Background work**: a run longer than `BACKGROUND_RUN_MS` (60 s) notifies its person when it ends, also from a
-  chat („skończył pracę w tle”); the chat work block shows „pracuje w tle”.
+  chat ("finished working in the background"); the chat work block shows "working in the background".
 - **Chain brake** (`chain-brake.ts`): the chat asks `agents.checkChain` before runs triggered by an agent's reply.
   A chain = the human message it started from (`context.chainId`) + the payer; agent-triggered runs are reserved
   atomically (`agent_chains.used_runs`). Over `maxRuns` (default 6) or `maxFiveHourPercent` (default 15 % of the
   payer's 5-hour window since the first agent → agent call) the runs wait on an `agent_chain_brakes` card
-  (`agent.chain_brake.changed`, `chain_brake` decision on Pulpit). `POST /chain-brakes/:id/decide {continue|stop}`
+  (`agent.chain_brake.changed`, `chain_brake` decision on Dashboard). `POST /chain-brakes/:id/decide {continue|stop}`
   (payer or admin): continue grants `maxRuns` more runs (and the same share of the window again) and emits
   `agent.chain.continued` — the chat starts the waiting runs; stop ends the chain. Settings: `GET/PUT
-  /api/agents/chain-settings` (org default + per-channel overrides; PUT for admins) — Ustawienia → Agenci →
-  „Autonomia agentów”.
+  /api/agents/chain-settings` (org default + per-channel overrides; PUT for admins): Settings → Agents →
+  "Agent autonomy".
 ## Status lines and open questions (F11, U5)
 
 - **`set_status`** (hive tool, read-only): `{text, emoji?, expiresInMinutes?}` sets the agent's one-line
@@ -268,15 +268,15 @@ Migration `215_agents_limit_pause_chain_brake.sql`; contracts in `packages/contr
   WS `agent.status_line.changed` (org). Without an expiry the line belongs to the run that set it and
   `#finalize` clears it; with one it stays until then. Expired lines read as none (`statusLineOf`).
   People's statuses expire too: `users.status_expires_at` (core `004_core_status_expiry.sql`), masked on read.
-- **Open questions** (`open-questions.ts`): choice cards and „?” messages agents addressed to a person
+- **Open questions** (`open-questions.ts`): choice cards and "?" messages agents addressed to a person
   (`chat.agentQuestionsFor`) plus `request_approval` prompts — open ones from 7 days, answered ones
-  from 2. Added to the system prompt („O co agenci już pytali: …”) of runs a person stands behind, and
+  from 2. Added to the system prompt ("What agents have already asked about: …") of runs a person stands behind, and
   on demand via **`list_open_questions(person?)`**. Privacy: only conversations the acting user can
   read and the person is in; approvals only from readable conversations (or the viewer's own,
   conversation-less runs); in a conversation others read along (any channel, a DM with a colleague)
   questions from DMs / private channels are left out unless asked in that same conversation.
 
-## Reguły zgód — „Zawsze pozwalaj na…” (PLQ-428, D25)
+## Approval rules: "Always allow…" (PLQ-428, D25)
 
 - **Where it is checked:** `RunManager.#approvalRequester` asks `PermissionRules.autoAllow`
   (`permission-rules.ts`) before every `kind: 'tool'` approval — SDK runs (the Claude plugin's
@@ -286,7 +286,7 @@ Migration `215_agents_limit_pause_chain_brake.sql`; contracts in `packages/contr
   `parseShellWords`, built-in stops `BUILTIN_PERMISSION_STOPS`).
 - **Audit:** an allowed call is an `agent_approvals` row with `status = 'approved'`, `rule_id`
   set and no `decided_by`, plus the run event `approval_auto` → activity verb `allowed`
-  („Dozwolone regułą: npm test …”, placed before the tool row). Chat cards skip those rows.
+  ("Allowed by rule: npm test …", placed before the tool row). Chat cards skip those rows.
   The rule's `use_count` / `last_used_at` are bumped; `agent.permission_rule.created|revoked`
   go to the audit log.
 - **Routes:** `GET /approvals/:id/rule-options` (deciders only), `POST /approvals/:id
@@ -310,13 +310,13 @@ Migration `215_agents_limit_pause_chain_brake.sql`; contracts in `packages/contr
   `decideToolPermission(call, rules, env, { stops })`; a stop always wins over rules and levels.
 - **Known gaps:** a prefix rule allows any arguments of that command (e.g. `git log --output=…`);
   pending approvals of the same run are not resolved retroactively when a rule is created; project
-  settings (`EditProjectDialog` in the shell) have no rules list yet — Settings › Reguły zgód
+  settings (`EditProjectDialog` in the shell) have no rules list yet: Settings › Approval rules
   groups them by project.
 
-## Poziomy autonomii — Ask / Auto / Full (PLQ-430, D32)
+## Autonomy levels: Ask / Auto / Full (PLQ-430, D32)
 
-- **What a level does:** at a tool approval of a run in „Pytaj najpierw” mode, after the stops and
-  the „Zawsze pozwalaj” rules (`decideToolPermission(call, rules, env, { stops, autonomy })`):
+- **What a level does:** at a tool approval of a run in "Ask first" mode, after the stops and
+  the "Always allow" rules (`decideToolPermission(call, rules, env, { stops, autonomy })`):
   **Ask** asks (default), **Auto** allows low-risk calls inside the workspace (`autoLevelAllows`:
   risk `low`; Bash without deleting / moving / history rewrites, hidden code like `bash -c`,
   `$(…)`, `eval`, `xargs`, paths outside the workspace, URLs), **Full** allows every call that
@@ -334,27 +334,27 @@ Migration `215_agents_limit_pause_chain_brake.sql`; contracts in `packages/contr
   everyone, the org default and automations; a run's level its acting person or an admin. Every
   change is audited (`agent.autonomy.set|cleared`). No agent tool or route changes a level.
 - **Audit:** an allowed call is an `agent_approvals` row (`status = 'approved'`, no `decided_by`,
-  no `rule_id`, `autonomy_level`, `autonomy_source` „z projektu Hive5”) and an `approval_auto`
-  event with `via: 'autonomy'` → activity „Rozstrzygnięte automatycznie: poziom autonomii Auto”.
+  no `rule_id`, `autonomy_level`, `autonomy_source` "from the Hive5 project") and an `approval_auto`
+  event with `via: 'autonomy'` → activity "Decided automatically: autonomy level Auto".
 - **Routes:** `GET /autonomy?projectId|agentId|channelId|automationId|runId` (effective level,
   label, editable scope), `PUT /autonomy {scope, scopeId, level | null, forEveryone?}`,
-  `GET /autonomy/decisions?today=1&before=&tz=` („Co Hive5 zdecydował za Ciebie”, rules and
+  `GET /autonomy/decisions?today=1&before=&tz=` ("What Hive5 decided for you", rules and
   levels, the viewer's own runs only). The dashboard counter `counters.autoDecided` counts today
   in the person's time zone (profile → browser `tz` on the log page → the server's zone).
 - **Table:** `agent_autonomy_levels` (migration 231): `scope`, `scope_id` (no FK: channels,
   automations and runs live in other modules), `user_id` (NULL = everyone), `level`, `set_by`.
-- **UI:** picker on the agent page (Profil agenta), in Settings › Projekty (slot
+- **UI:** picker on the agent page (Agent profile), in Settings › Projects (slot
   `project.settings`), the channel header (slot `channel.header`), the run page header, the org
-  default in Settings › Autonomia agentów; the level of one run in „Zleć zadanie”; the log at
-  `/agents/decided`; the counter on Pulpit and in the status bar. Full is press-and-hold and a
+  default in Settings › Agent autonomy; the level of one run in "Assign task"; the log at
+  `/agents/decided`; the counter on Dashboard and in the status bar. Full is press-and-hold and a
   `warning` chip.
 - **Known gaps:** no UI yet for an automation's level (API only); workflow runs have no level of
   their own (they follow the cascade when started by their person, else Ask); the agent permission
-  mode „Pełne uprawnienia” is separate (PLQ-434 enforces stop rules for it) and its calls are not in
+  mode "Full permissions" is separate (PLQ-434 enforces stop rules for it) and its calls are not in
   the log.
-## Reguły zatrzymania — always-ask commands (PLQ-434, D33)
+## Stop rules: always-ask commands (PLQ-434, D33)
 
-- **Registry:** `STOP_RULES` in `packages/contracts/src/stop-rules.ts` (id, Polish label,
+- **Registry:** `STOP_RULES` in `packages/contracts/src/stop-rules.ts` (id, label,
   description, examples, matcher) — force push (incl. `+ref`, `--force-with-lease`, `--mirror`),
   remote branch deletion, `git reset --hard`, `git clean -f`, `git branch -D` on protected
   branches, history rewrite, `rm -rf` / `rm -r` beyond the workspace, destructive SQL and DB
@@ -373,8 +373,8 @@ Migration `215_agents_limit_pause_chain_brake.sql`; contracts in `packages/contr
   `NAME=value` = a variable), e.g. `docker system prune`, `npm run deploy:*`.
 - **Enforcement:** `RunManager.#approvalRequester` asks `StopRules.check` first for every tool
   call. A hit goes to a person with `agent_approvals.stop_rule` set; `PermissionRules` passes the
-  custom rules to `decideToolPermission` / `proposePermissionRules`, so no „Zawsze pozwalaj” rule
-  matches it and none is offered. **„Pełny dostęp”:** executors get `ask_first`
+  custom rules to `decideToolPermission` / `proposePermissionRules`, so no "Always allow" rule
+  matches it and none is offered. **"Full access":** executors get `ask_first`
   (`executorPermissionMode`) and the server allows every call at once (no approval row, as
   before) unless it hits a stop rule. A failing check asks a person. Codex keeps `full` (network
   on) but asks in it (approval `untrusted`, external MCP servers `prompt`: plugin
@@ -384,7 +384,7 @@ Migration `215_agents_limit_pause_chain_brake.sql`; contracts in `packages/contr
   user's own git config are not seen; obfuscation the analyser can't resolve (`eval "$X"` with an
   unknown `X`) is not stopped.
 
-## Result review: versioned diff, „Przyjmij tę wersję” / „Popraw” (PLQ-429, D28)
+## Result review: versioned diff, "Accept this version" / "Revise" (PLQ-429, D28)
 
 Migration `223_agents_result_reviews.sql`; contracts in `packages/contracts/src/result-review.ts`;
 git plumbing in `review-git.ts`, service in `reviews.ts`, routes in `review-routes.ts`.
@@ -400,24 +400,24 @@ git plumbing in `review-git.ts`, service in `reviews.ts`, routes in `review-rout
   first start snapshot. Device runs have no versions.
 - **Decisions** (`POST /reviews/:id/accept|revise|merge {version}`) name the version; anything but
   the latest one is a 409. Accepting needs an app session (`client !== 'api'`: personal API tokens
-  are refused) and read access to every run of the review. „Popraw” (`revise {version, feedback,
+  are refused) and read access to every run of the review. "Revise" (`revise {version, feedback,
   requestId?}`) withdraws an acceptance, starts the agent's next turn through `RunManager.start` as
   the caller (the caller pays) with the version's context (`taskId`, `projectId`, conversation,
   runner) plus `context.review` and `context.resumeRunId` — `#resumeSession` resumes that run's
   provider session when it ran on the same account. A revision without changes hands the review
   back (`pending`). `merge` needs the accepted latest version, no active run in the worktree and
   an unchanged tree: it commits the accepted tree on the task branch, resets the index, and pushes
-  the branch when it has an `origin` (`pullRequestUrl` = GitHub's „new pull request” page).
+  the branch when it has an `origin` (`pullRequestUrl` = GitHub's "new pull request" page).
 - **Reads**: `GET /runs/:runId/review`, `GET /reviews/by-runs?ids=` (chat cards, ≤ 50 runs),
   `GET /reviews/:id`, `GET /reviews/:id/diff?version=&against=` (computed on demand with
   `--no-ext-diff --no-textconv`, ≤ 300 files, 256 KB per file, 2 MB in total).
 - **Events**: `agent.review.changed {reviewId, orgId, runIds, status, latestVersion}` — org, or only
   the people of the runs for a DM review (D11).
-- **Web**: run page tab „Przegląd wyniku” (`#przeglad`), the card under the agent's chat reply
+- **Web**: run page tab "Result review" (`#przeglad`), the card under the agent's chat reply
   (slot `chat.agent-reply`), `review/ResultDiffView.tsx` (unified / side by side; accepts
   `selection` + `onSelectLines` for PLQ-431 line comments).
 
-## Line comments → „Wyślij agentowi”, live worktree changes (PLQ-431, D34)
+## Line comments → "Send to agent", live worktree changes (PLQ-431, D34)
 
 Migration `232_agents_diff_comments.sql`; contracts in `packages/contracts/src/diff-comments.ts`;
 service `diff-comments.ts` (`DiffComments`), routes in `review-routes.ts`.
@@ -432,22 +432,22 @@ service `diff-comments.ts` (`DiffComments`), routes in `review-routes.ts`.
   comments to everyone who may read the review (every run, D28) or the run (D11). Personal API
   tokens cannot write or send comments.
 - **Sending** (the composer's tokens): `POST /reviews/:id/revise {version, feedback, commentIds}` —
-  „Popraw” with the comments in the prompt (`diffCommentsMessage`: `file:lines`, the quoted code,
+  "Revise" with the comments in the prompt (`diffCommentsMessage`: `file:lines`, the quoted code,
   the comment); `POST /runs/:runId/comments/send {commentIds, text}` — while the run works a steer
   (only its acting user, only runs that take steers: device / hive5-core), after it the next turn:
-  „Popraw” of the worktree's open review when it has a version, else a resumed turn of the run
+  "Revise" of the worktree's open review when it has a version, else a resumed turn of the run
   (`followUpContext`), always on the sender's limit (D9). `POST /diff-comments/sent {commentIds,
   chatMessageId}` records comments the chat composer sent (the message must be the sender's).
 - **Live worktree**: `GET /runs/:runId/worktree` — server runs whose `cwd` is a git repository: a
   snapshot (temporary index, nothing on the agent's branch) diffed against the open review's base,
   else the turn's start snapshot, else HEAD. `GET /runs/:runId` carries `worktree: boolean`.
 - **Web**: diff line selection (click, Shift+click, drag, Enter / Shift+↑↓), inline comment box,
-  `AgentComposer` with comment chips (the „Popraw” composer of the review; the composer of the run
-  page's „Zmiany w plikach” tab, `#zmiany`, refreshed every 5 s while the agent works, linked from
+  `AgentComposer` with comment chips (the "Revise" composer of the review; the composer of the run
+  page's "File changes" tab, `#zmiany`, refreshed every 5 s while the agent works, linked from
   the chat work block); a chat turn's comments go to the chat composer as tokens
   (`composerTokens` in `@/shell`).
 
-## Najpierw plan — plan-first runs (PLQ-433, D35)
+## Plan first: plan-first runs (PLQ-433, D35)
 
 Migration `235_agents_plan_first.sql`; contracts in `packages/contracts/src/plan-first.ts`; store in
 `plans.ts`, tools in `plan-tools.ts`, routes in `plan-routes.ts`.
@@ -476,7 +476,7 @@ Migration `235_agents_plan_first.sql`; contracts in `packages/contracts/src/plan
   `POST /plans/:id/decide`, `GET|PUT /plan-first/channels/:channelId`. Run details carry `planPhase`.
 - **Web:** `plan-first.tsx` — `PlanCard` (chat slot `chat.message.after`, run page, Notice Island
   `notice.actions`), `ChannelPlanFirstToggle` (`channel.header`), `PlanFirstSwitch` (agent form,
-  disabled with the reason for providers without plan mode), „Najpierw plan” on the manual run.
-- **Known gaps:** Pulpit / Skrzynka do not list plan cards; hive5-core and device runs get no
+  disabled with the reason for providers without plan mode), "Plan first" on the manual run.
+- **Known gaps:** Dashboard / Inbox do not list plan cards; hive5-core and device runs get no
   Claude plan mode of their own (they plan read-only and hand over with `submit_plan`).
 

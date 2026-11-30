@@ -24,7 +24,7 @@ const execFileAsync = promisify(execFile);
  * into <HIVE_DATA_DIR>/repos/<repoId>. The clone made before D36 (<HIVE_DATA_DIR>/repos/<projectId>)
  * is reused for a repository whose URL is that clone's `origin`.
  * Without a repository (legacy callers, projects without `project_repos` rows) the source comes from
- * `project.settings.repoPath` / `repoUrl` / `githubRepo` (or the repo mapped in Integracje → GitHub)
+ * `project.settings.repoPath` / `repoUrl` / `githubRepo` (or the repo mapped in Integrations → GitHub)
  * and is cloned into <HIVE_DATA_DIR>/repos/<projectId>, as before.
  *
  * Private GitHub repos: the org's GitHub token is passed to git only through the environment
@@ -85,7 +85,7 @@ export function repoSource(project: Pick<Project, 'settings'>, github: GitHubAcc
   if (typeof s['repoPath'] === 'string' && s['repoPath'] && isAbsolute(s['repoPath'])) return { kind: 'path', path: s['repoPath'] };
   if (typeof s['repoUrl'] === 'string' && /^(https:\/\/|git@|ssh:\/\/|file:\/\/)/.test(s['repoUrl'])) return { kind: 'url', url: s['repoUrl'] };
   if (typeof s.githubRepo === 'string' && GITHUB_REPO_RE.test(s.githubRepo)) return { kind: 'url', url: `https://github.com/${s.githubRepo}.git` };
-  // Integracje → GitHub → "Repozytoria projektów"
+  // Integrations → GitHub → "Project repositories"
   if (typeof github.repo === 'string' && GITHUB_REPO_RE.test(github.repo)) return { kind: 'url', url: `https://github.com/${github.repo}.git` };
   return null;
 }
@@ -136,8 +136,8 @@ export class WorkspaceManager {
   }
 
   async scratch(agentId: Id, owner?: Id): Promise<WorkspaceInfo> {
-    if (!SAFE_ID.test(agentId)) throw new Error('Niepoprawny identyfikator agenta');
-    if (owner !== undefined && !SAFE_ID.test(owner)) throw new Error('Niepoprawny identyfikator użytkownika');
+    if (!SAFE_ID.test(agentId)) throw new Error('Invalid agent identifier');
+    if (owner !== undefined && !SAFE_ID.test(owner)) throw new Error('Invalid user identifier');
     const cwd = owner ? join(this.root, 'agents', agentId, 'users', owner) : join(this.root, 'agents', agentId);
     await mkdir(cwd, { recursive: true });
     return { cwd, kind: 'scratch', branch: null };
@@ -146,8 +146,8 @@ export class WorkspaceManager {
   /** Base repository for a project (clone on first use, fetch afterwards). */
   async repoFor(project: Pick<Project, 'id' | 'settings'>, github: GitHubAccess = {}): Promise<string> {
     const src = repoSource(project, github);
-    if (!src) throw new Error('Projekt nie ma skonfigurowanego repozytorium. Dodaj je w Ustawienia → Projekty → Repozytoria');
-    if (!SAFE_ID.test(project.id)) throw new Error('Niepoprawny identyfikator projektu');
+    if (!src) throw new Error('The project has no configured repository. Add one in Settings → Projects → Repositories');
+    if (!SAFE_ID.test(project.id)) throw new Error('Invalid project identifier');
     return this.#base(src, join(this.reposRoot, project.id), github);
   }
 
@@ -157,8 +157,8 @@ export class WorkspaceManager {
    */
   async repoForRepo(repo: Pick<ProjectRepo, 'id' | 'projectId' | 'sourceKind' | 'source'>, github: GitHubAccess = {}): Promise<string> {
     const src = projectRepoSource(repo);
-    if (!src) throw new Error(`Repozytorium ${repo.source} ma niepoprawne źródło`);
-    if (!SAFE_ID.test(repo.id) || !SAFE_ID.test(repo.projectId)) throw new Error('Niepoprawny identyfikator repozytorium');
+    if (!src) throw new Error(`Repository ${repo.source} has an invalid source`);
+    if (!SAFE_ID.test(repo.id) || !SAFE_ID.test(repo.projectId)) throw new Error('Invalid repository identifier');
     let dir = join(this.reposRoot, repo.id);
     const legacy = join(this.reposRoot, repo.projectId);
     if (src.kind === 'url' && !existsSync(join(dir, '.git')) && existsSync(join(legacy, '.git'))) {
@@ -171,7 +171,7 @@ export class WorkspaceManager {
   async #base(src: RepoSource, dir: string, github: GitHubAccess): Promise<string> {
     const auth = src.kind === 'url' && src.url.startsWith('https://github.com/') ? githubAuthEnv(github.token) : {};
     if (src.kind === 'path') {
-      if (!existsSync(src.path)) throw new Error(`Repozytorium ${src.path} nie istnieje`);
+      if (!existsSync(src.path)) throw new Error(`Repository ${src.path} does not exist`);
       return src.path;
     }
     return this.#locked(dir, async () => {
@@ -194,7 +194,7 @@ export class WorkspaceManager {
    * standalone clone private to that user instead.
    */
   async forTask(input: CheckoutInput & { task: { id: Id; number?: number | null } }): Promise<WorkspaceInfo> {
-    if (!SAFE_ID.test(input.task.id)) throw new Error('Niepoprawny identyfikator zadania');
+    if (!SAFE_ID.test(input.task.id)) throw new Error('Invalid task identifier');
     const branch = taskBranchName(input.task);
     if (input.owner !== undefined) return this.#clone({ ...input, owner: input.owner }, join(this.root, 'users', input.owner, input.task.id), branch);
     return this.#worktree(input, join(this.root, input.task.id), branch);
@@ -202,7 +202,7 @@ export class WorkspaceManager {
 
   /** PLQ-453 (D36): git worktree for a run that has a repository but no task. */
   async forRun(input: CheckoutInput & { runId: Id; repo: NonNullable<CheckoutInput['repo']> }): Promise<WorkspaceInfo> {
-    if (!SAFE_ID.test(input.runId)) throw new Error('Niepoprawny identyfikator przebiegu');
+    if (!SAFE_ID.test(input.runId)) throw new Error('Invalid run identifier');
     const branch = runBranchName(input.runId);
     if (input.owner !== undefined) return this.#clone({ ...input, owner: input.owner }, join(this.root, 'users', input.owner, 'runs', input.runId), branch);
     return this.#worktree(input, join(this.root, 'runs', input.runId), branch);
@@ -232,7 +232,7 @@ export class WorkspaceManager {
       if (existsSync(join(cwd, '.git'))) {
         // D36: the task's repository may have changed since its worktree was made
         const [mine, theirs] = await Promise.all([this.#commonDir(cwd), this.#commonDir(repo)]);
-        if (mine && theirs && mine !== theirs) throw new Error('worktree zadania należy do innego repozytorium niż wybrane');
+        if (mine && theirs && mine !== theirs) throw new Error('the task worktree belongs to a different repository than the chosen one');
         const current = (await this.#git(['rev-parse', '--abbrev-ref', 'HEAD'], cwd).catch(() => branch)) || branch;
         return { cwd, kind: 'worktree', branch: current, ...(env ? { env } : {}) };
       }
@@ -249,7 +249,7 @@ export class WorkspaceManager {
   }
 
   async #clone(input: CheckoutInput & { owner: Id }, cwd: string, branch: string): Promise<WorkspaceInfo> {
-    if (!SAFE_ID.test(input.owner)) throw new Error('Niepoprawny identyfikator użytkownika');
+    if (!SAFE_ID.test(input.owner)) throw new Error('Invalid user identifier');
     const github = input.github ?? {};
     const { repo, src, defaultBranch } = await this.#baseFor(input);
     const env = github.token ? { HIVE_GIT_TOKEN: github.token } : undefined;
@@ -259,7 +259,7 @@ export class WorkspaceManager {
         // D36: the task's repository may have changed since its clone was made
         if (upstream) {
           const origin = await this.#git(['remote', 'get-url', 'origin'], cwd).catch(() => null);
-          if (origin !== null && origin !== upstream) throw new Error('kopia zadania należy do innego repozytorium niż wybrane');
+          if (origin !== null && origin !== upstream) throw new Error('the task copy belongs to a different repository than the chosen one');
         }
         const current = (await this.#git(['rev-parse', '--abbrev-ref', 'HEAD'], cwd).catch(() => branch)) || branch;
         return { cwd, kind: 'worktree', branch: current, ...(env ? { env } : {}) };
@@ -331,7 +331,7 @@ export class WorkspaceManager {
       );
       if (ok) return ref;
     }
-    throw new Error('Repozytorium nie ma żadnego commita');
+    throw new Error('The repository has no commits');
   }
 
   /** Keep materialised skills out of `git status` (info/exclude is shared by all worktrees). */

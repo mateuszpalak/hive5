@@ -21,7 +21,7 @@ export function decisionTokenSnippet(origin: string, token: string): string {
 }
 
 /**
- * PLQ-432 — Ustawienia → Tokeny API → „Tokeny decyzji”: tokens for `hive ask` in scripts and CI. A
+ * PLQ-432: Settings → API tokens → "Decision tokens": tokens for `hive ask` in scripts and CI. A
  * decision token can only ask questions (scope `decisions:ask`) as me, optionally in one channel;
  * it is stored hashed and shown once.
  */

@@ -1,7 +1,7 @@
 import type { Id } from './domain.ts';
 
 /**
- * PLQ-414 — collaboration model „shared agent, the caller pays”.
+ * PLQ-414: collaboration model "shared agent, the caller pays".
  *
  * One agent is one identity (role, settings, shared memory) for the whole team. Every run is
  * paid from exactly one person's Claude account (their limits, their device), the **payer**:
@@ -9,8 +9,8 @@ import type { Id } from './domain.ts';
  * | rule               | when                                                        | payer                                |
  * |--------------------|-------------------------------------------------------------|--------------------------------------|
  * | `caller`           | chat (DM, @mention, thread reply, agent → agent chain),     | the human who sent the triggering    |
- * |                    | task „Uruchom agenta”, manual run, A2A                      | message / clicked (the acting user)  |
- * | `handoff`          | an accepted „Zleć wykonanie…” (PLAN §5a)                     | the executor who accepted            |
+ * |                    | task "Run agent", manual run, A2A                           | message / clicked (the acting user)  |
+ * | `handoff`          | an accepted "Hand off…" (PLAN §5a)                           | the executor who accepted            |
  * | `workflow`         | a workflow step                                             | the person who started the workflow  |
  * |                    |                                                             | by hand; event / schedule / webhook  |
  * |                    |                                                             | starts: the workflow's author, never |
@@ -19,7 +19,7 @@ import type { Id } from './domain.ts';
  *
  * There is never a silent fallback to someone else: when the payer has no connected account or
  * their limit is exhausted (checked up front on the server and on devices), the run fails with a
- * recognisable reason (`payerBlockReason`) and the UI offers the „Zleć wykonanie…” handoff instead
+ * recognisable reason (`payerBlockReason`) and the UI offers the "Hand off…" handoff instead
  * (a workflow agent step waits, `blocked`, until it is handed off). The payer is a property of the triggering
  * message / action, independent of how conversations are structured (DM tabs, threads).
  */
@@ -33,10 +33,10 @@ export interface RunPayer {
 }
 
 export const RUN_PAYER_RULE_LABELS: Record<RunPayerRule, string> = {
-  caller: 'osoba, która wywołała agenta',
-  handoff: 'wykonawca zlecenia',
-  workflow: 'osoba, która uruchomiła workflow (start zdarzeniem lub harmonogramem: autor workflow)',
-  automation_owner: 'właściciel automatyzacji',
+  caller: 'the person who called the agent',
+  handoff: 'the executor of the handoff',
+  workflow: 'the person who started the workflow (started by an event or schedule: the workflow author)',
+  automation_owner: 'the automation owner',
 };
 
 /** Whose account pays for a run with these fields (the one place that decides it). */
@@ -51,8 +51,9 @@ export function resolveRunPayer(run: { actingUserId: Id; executorUserId?: Id | n
 /** Why the payer could not pay: no connected AI account, or the limit is used up. */
 export type PayerBlockReason = 'no_account' | 'limit';
 
-const LIMIT_RE = /limit użycia|rate.?limit|usage limit|wyczerpan|hit your limit|limit reached/i;
-const NO_ACCOUNT_RE = /nie ma połączonego konta|not logged in|niezalogowan/i;
+// the Polish alternatives match errors stored by older server versions
+const LIMIT_RE = /limit użycia|rate.?limit|usage limit|used up|wyczerpan|hit your limit|limit reached/i;
+const NO_ACCOUNT_RE = /has no connected .*account|nie ma połączonego konta|not logged in|niezalogowan/i;
 
 /** Classify a run error: was it the payer's account / limit (→ offer a handoff)? */
 export function payerBlockReason(error: string | null | undefined): PayerBlockReason | null {

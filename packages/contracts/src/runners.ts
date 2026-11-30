@@ -66,7 +66,7 @@ export interface RunnerJob {
   /**
    * message the runner resumes an interrupted turn with after it restarted. PLQ-436: the server no
    * longer sends one — an interrupted run reports `run.done {reason: restart}` and waits for the
-   * person's „Kontynuuj”; runners before PLQ-436 still resume with their own default.
+   * person's "Continue"; runners before PLQ-436 still resume with their own default.
    */
   recoveryPrompt?: string | null;
   /** v3 (PLAN §15.1 p.4): guard hooks for the device's Claude Code session (hive5-core with `hive5-core hook`; older runners ignore it) */
@@ -146,7 +146,7 @@ export interface RunnerApprovalDecision {
 /** Events a runner reports for one execution. */
 export interface RunnerSink {
   event(event: AgentRunEvent): void;
-  /** `interrupted: restart` (PLQ-436): the runner's daemon restarted mid-turn — the run waits for „Kontynuuj” */
+  /** `interrupted: restart` (PLQ-436): the runner's daemon restarted mid-turn; the run waits for "Continue" */
   done(result: Omit<AgentRunResult, 'runId'> & { providerSessionId?: string | null; interrupted?: 'restart' }): void;
   /** answer a tool approval the runner asks for (a sink without it = the runner auto-denies) */
   approval?(request: RunnerApprovalRequest): Promise<RunnerApprovalDecision>;
@@ -197,8 +197,8 @@ export interface Device {
 
 /**
  * herdr (https://herdr.dev, terminal workspace manager for coding agents) on a device:
- * `export` = Hive5 sessions on the device appear in herdr („Pokaż sesje w herdr"),
- * `import` = herdr's agent sessions appear in Hive5 („Pokaż sesje z herdr").
+ * `export` = Hive5 sessions on the device appear in herdr ("Show sessions in herdr"),
+ * `import` = herdr's agent sessions appear in Hive5 ("Show sessions from herdr").
  */
 export interface DeviceHerdrSettings {
   export: boolean;
@@ -384,7 +384,7 @@ export const importClaudeSessionResponseSchema = z.looseObject({
 export type ImportClaudeSessionResponse = z.infer<typeof importClaudeSessionResponseSchema>;
 
 export const registerDeviceBodySchema = z.object({
-  name: z.string().trim().min(1, 'Podaj nazwę urządzenia').max(80),
+  name: z.string().trim().min(1, 'Enter a device name').max(80),
   os: z.string().trim().max(40).default(''),
 });
 
@@ -413,15 +413,15 @@ export interface DevicesResponse {
 /**
  * Headless pairing (device-code flow):
  *   1. runner:  POST /api/runners/pairings {name, os}            (no auth, rate limited) → PairingStartResponse
- *   2. human:   opens `verificationUrl` (or types `userCode` in Ustawienia → Urządzenia) and approves:
+ *   2. human:   opens `verificationUrl` (or types `userCode` in Settings → Devices) and approves:
  *               POST /api/runners/pairings/approve {userCode, name?} (session auth)    → { device }
  *   3. runner:  POST /api/runners/pairings/:pairingId/poll {pollToken} every `intervalSeconds`
  *               → PairingPollResponse (`approved` carries the device token exactly once)
  * The desktop app, which already has the user's session, skips this and calls
- * POST /api/runners/devices directly ("Połącz to urządzenie" — one click).
+ * POST /api/runners/devices directly ("Connect this device": one click).
  */
 export const pairingStartBodySchema = z.object({
-  name: z.string().trim().min(1, 'Podaj nazwę urządzenia').max(80),
+  name: z.string().trim().min(1, 'Enter a device name').max(80),
   os: z.string().trim().max(40).default(''),
   runnerVersion: z.string().trim().max(40).optional(),
 });
@@ -442,7 +442,7 @@ export interface PairingStartResponse {
 export const PAIRING_USER_CODE_RE = /^[A-Z0-9]{4}-[A-Z0-9]{4}$/;
 
 export const pairingApproveBodySchema = z.object({
-  userCode: z.string().trim().toUpperCase().regex(PAIRING_USER_CODE_RE, 'Niepoprawny kod parowania'),
+  userCode: z.string().trim().toUpperCase().regex(PAIRING_USER_CODE_RE, 'Invalid pairing code'),
   /** rename the device while approving */
   name: z.string().trim().min(1).max(80).optional(),
   /** the owner confirms it is their own machine: `my-device` runs may go there */
@@ -585,7 +585,7 @@ export const runnerClientMessageSchema = z.discriminatedUnion('t', [
     // v2
     usage: usageSchema.nullable().optional(),
     seq: z.number().int().positive().optional(),
-    /** PLQ-436: the device's hive5-core restarted mid-turn — the run waits for „Kontynuuj” */
+    /** PLQ-436: the device's hive5-core restarted mid-turn; the run waits for "Continue" */
     reason: z.enum(['restart']).optional(),
   }),
   /** feature `local_sessions`: herdr sessions on the device (full snapshot, replaces the previous one) */

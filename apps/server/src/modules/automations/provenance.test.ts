@@ -90,9 +90,9 @@ describe('CI checks from GitHub', () => {
     });
     expect(urls[0]).toBe('https://ghe.local/api/v3/repos/acme/app/pulls/7');
     expect(await fetchCiChecks({}, { repo: 'acme/app', ref: 'x' }, fake)).toMatchObject({ configured: false });
-    expect(await fetchCiChecks({ token: 't' }, { repo: '../etc', ref: 'x' }, fake)).toMatchObject({ error: 'Nieprawidłowe repozytorium: ../etc' });
+    expect(await fetchCiChecks({ token: 't' }, { repo: '../etc', ref: 'x' }, fake)).toMatchObject({ error: 'Invalid repository: ../etc' });
     const failing = (async () => new Response('{}', { status: 500 })) as unknown as typeof fetch;
-    expect(await fetchCiChecks({ token: 't' }, { repo: 'a/b', ref: 'x' }, failing)).toMatchObject({ configured: true, checks: [], error: 'GitHub odpowiedział 500' });
+    expect(await fetchCiChecks({ token: 't' }, { repo: 'a/b', ref: 'x' }, failing)).toMatchObject({ configured: true, checks: [], error: 'GitHub responded 500' });
   });
 });
 
@@ -186,7 +186,7 @@ describe('provenance of automation runs (integration)', () => {
         name: `Test ${randomUUID().slice(0, 6)}`,
         trigger,
         actions: [
-          { kind: 'run_agent', agentId, instruction: 'Sprawdź', runner: 'my-device' },
+          { kind: 'run_agent', agentId, instruction: 'Check', runner: 'my-device' },
           { kind: 'run_workflow', workflowId: randomUUID() },
         ],
       },

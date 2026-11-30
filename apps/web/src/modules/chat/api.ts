@@ -52,7 +52,7 @@ export const chatKeys = {
   members: (channelId: Id) => ['chat', 'members', channelId] as const,
   /** idea F3: router decisions of a channel (managers only) */
   routerLog: (channelId: Id) => ['chat', 'router-log', channelId] as const,
-  /** one tab of a conversation (PLQ-407; null = the main tab „Główna” — and every non-DM channel) */
+  /** one tab of a conversation (PLQ-407; null = the main tab "Main", and every non-DM channel) */
   messages: (channelId: Id, conversationId: Id | null = null) => ['chat', 'messages', channelId, conversationId ?? 'main'] as const,
   /** every tab of a channel (prefix of `messages`) */
   messagesAll: (channelId: Id) => ['chat', 'messages', channelId] as const,
@@ -62,7 +62,7 @@ export const chatKeys = {
   transcript: (messageId: Id, thread: boolean) => ['chat', 'transcript', messageId, thread] as const,
   search: (orgId: Id, q: unknown) => ['chat', 'search', orgId, q] as const,
   taskOptions: (orgId: Id) => ['chat', 'task-options', orgId] as const,
-  /** PLQ-459: boards of a project / the channel's default board for „Utwórz zadanie z rozmowy” */
+  /** PLQ-459: boards of a project / the channel's default board for "Create a task from the conversation" */
   taskBoards: (orgId: Id, projectId: Id) => ['chat', 'task-boards', orgId, 'project', projectId] as const,
   channelBoard: (orgId: Id, channelId: Id) => ['chat', 'task-boards', orgId, 'channel', channelId] as const,
   attachmentConfig: () => ['chat', 'attachments', 'config'] as const,
@@ -138,14 +138,14 @@ export const chatApi = {
   conversations: (channelId: Id) => api.get<ConversationList>(`${B}/channels/${channelId}/conversations`),
   createConversation: (channelId: Id, title?: string) =>
     api.post<{ conversation: ChatConversationSummary }>(`${B}/channels/${channelId}/conversations`, title ? { title } : {}).then((r) => r.conversation),
-  /** title / archived are shared with everyone in the DM; hidden („Zamknij kartę”) is mine only */
+  /** title / archived are shared with everyone in the DM; hidden ("Close tab") is mine only */
   updateConversation: (id: Id, patch: { title?: string; archived?: boolean; hidden?: boolean }) =>
     api.patch<{ conversation: ChatConversationSummary }>(`${B}/conversations/${id}`, patch).then((r) => r.conversation),
-  /** PLQ-436: „Kontynuuj w Hive5” — an imported Claude Code conversation goes on with the agent */
+  /** PLQ-436: "Continue in Hive5": an imported Claude Code conversation goes on with the agent */
   continueImport: (id: Id) => api.post<{ conversation: ChatConversationSummary }>(`${B}/conversations/${id}/continue`, {}).then((r) => r.conversation),
 
   // ---- v3 (PLAN §15.1 p.2, p.5, p.6) ---------------------------------------------------------
-  /** „Przedłuż” — restart the inactivity countdown of a temporary channel */
+  /** "Extend": restart the inactivity countdown of a temporary channel */
   extendChannel: (id: Id, ttlDays?: number) => api.post<{ channel: ChannelSummary }>(`${B}/channels/${id}/extend`, ttlDays ? { ttlDays } : {}).then((r) => r.channel),
   /** my notification level (null = default for the kind) */
   setNotificationLevel: (id: Id, level: ChannelNotificationLevel | null) => api.put<{ channel: ChannelSummary }>(`${B}/channels/${id}/notifications`, { level }).then((r) => r.channel),

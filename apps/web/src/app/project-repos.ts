@@ -11,7 +11,7 @@ import {
   type UpdateProjectRepoBody,
 } from '@hive/contracts';
 
-/** PLQ-451 (D36): logic of Ustawienia → Projekty → „Repozytoria” (kept apart for tests). */
+/** PLQ-451 (D36): logic of Settings → Projects → "Repositories" (kept apart for tests). */
 
 export const REPO_ROLE_LABEL: Record<ProjectRepoRole, string> = {
   service: 'Usługa',

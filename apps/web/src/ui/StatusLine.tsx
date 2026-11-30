@@ -18,7 +18,7 @@ export function StatusMark({ status, className }: { status: ShownStatus | null |
   );
 }
 
-/** emoji + text on one truncated line (agent rows, headers); `until` adds „· do 17:00” */
+/** emoji + text on one truncated line (agent rows, headers); `until` adds "· until 17:00" */
 export function StatusText({ status, className, until = false }: { status: ShownStatus | null | undefined; className?: string; until?: boolean }) {
   if (!status) return null;
   const label = statusLabel(status);

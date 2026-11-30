@@ -10,7 +10,7 @@ import { canvasPanel, useCanvasPanelOpen } from './store';
 
 /**
  * Header button of the channel view: opens / closes the canvas side panel. Renders nothing when
- * the preview feature „Dokument kanału” is off. Mount next to the other header buttons:
+ * the preview feature "Channel document" is off. Mount next to the other header buttons:
  *
  *   <ChannelCanvasButton channelId={channel.id} />
  */

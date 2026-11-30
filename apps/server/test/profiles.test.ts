@@ -25,10 +25,10 @@ describe('person profiles', () => {
 
     const events: unknown[] = [];
     const off = t.bus.on('user.profile.changed', (p) => void events.push(p));
-    const res = await patch(ala.token, { name: '  Ala K. ', title: 'Frontend developer', timezone: 'Europe/Warsaw', statusEmoji: '🌴', statusText: 'Na urlopie do piątku' });
+    const res = await patch(ala.token, { name: '  Ala K. ', title: 'Frontend developer', timezone: 'Europe/Warsaw', statusEmoji: '🌴', statusText: 'On holiday until Friday' });
     expect(res.statusCode).toBe(200);
     const user = (res.json() as { user: User }).user;
-    expect(user).toMatchObject({ name: 'Ala K.', title: 'Frontend developer', timezone: 'Europe/Warsaw', statusEmoji: '🌴', statusText: 'Na urlopie do piątku' });
+    expect(user).toMatchObject({ name: 'Ala K.', title: 'Frontend developer', timezone: 'Europe/Warsaw', statusEmoji: '🌴', statusText: 'On holiday until Friday' });
     await t.bus.idle();
     off();
     expect(events).toHaveLength(1);
@@ -51,10 +51,10 @@ describe('person profiles', () => {
 
   it('F11: a status with an expiry clears itself', async () => {
     const at = new Date(Date.now() + 60 * 60_000).toISOString();
-    const set = (await patch(ala.token, { statusEmoji: '📅', statusText: 'Na spotkaniu', statusExpiresAt: at })).json() as { user: User };
-    expect(set.user).toMatchObject({ statusEmoji: '📅', statusText: 'Na spotkaniu' });
+    const set = (await patch(ala.token, { statusEmoji: '📅', statusText: 'In a meeting', statusExpiresAt: at })).json() as { user: User };
+    expect(set.user).toMatchObject({ statusEmoji: '📅', statusText: 'In a meeting' });
     expect(new Date(set.user.statusExpiresAt!).toISOString()).toBe(at);
-    // the past and „in two years” are refused
+    // the past and "in two years" are refused
     expect((await patch(ala.token, { statusExpiresAt: new Date(Date.now() - 3_600_000).toISOString() })).statusCode).toBe(400);
     expect((await patch(ala.token, { statusExpiresAt: new Date(Date.now() + 2 * 366 * 864e5).toISOString() })).statusCode).toBe(400);
 
@@ -66,9 +66,9 @@ describe('person profiles', () => {
     expect(members.members.find((m) => m.userId === ala.user.id)!.user).toMatchObject({ statusEmoji: null, statusText: '' });
 
     // a new status without an expiry lasts until changed (the old expiry does not carry over)
-    await patch(ala.token, { statusEmoji: '📅', statusText: 'Jutro', statusExpiresAt: at });
-    const fresh = (await patch(ala.token, { statusEmoji: '🎧', statusText: 'Praca w skupieniu' })).json() as { user: User };
-    expect(fresh.user).toMatchObject({ statusEmoji: '🎧', statusText: 'Praca w skupieniu', statusExpiresAt: null });
+    await patch(ala.token, { statusEmoji: '📅', statusText: 'Tomorrow', statusExpiresAt: at });
+    const fresh = (await patch(ala.token, { statusEmoji: '🎧', statusText: 'Focus time' })).json() as { user: User };
+    expect(fresh.user).toMatchObject({ statusEmoji: '🎧', statusText: 'Focus time', statusExpiresAt: null });
     await patch(ala.token, { statusEmoji: null, statusText: '' });
   });
 

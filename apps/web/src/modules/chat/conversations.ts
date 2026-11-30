@@ -17,7 +17,7 @@ export function tabUnread(list: ConversationList | undefined, conversationId: Id
   return c ? { unread: c.unread, mentions: c.mentions, lastReadAt: c.lastReadAt } : { unread: 0, mentions: 0, lastReadAt: null };
 }
 
-/** ⌘⌥1–9: the n-th tab on the bar (1 = „Główna”); undefined = no such tab. */
+/** ⌘⌥1–9: the n-th tab on the bar (1 = "Main"); undefined = no such tab. */
 export function tabAt(openIds: Id[], n: number): Id | null | undefined {
   if (n === 1) return null;
   return openIds[n - 2];

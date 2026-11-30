@@ -11,15 +11,15 @@ import type { ChannelSummary } from './types.ts';
 
 describe('autoTitle', () => {
   it('takes the first readable line, without markup, cut on a word', () => {
-    expect(autoTitle('Plan wdrożenia na piątek')).toBe('Plan wdrożenia na piątek');
-    expect(autoTitle('\n\n## Ustalenia z  **retro**\nreszta')).toBe('Ustalenia z retro');
-    expect(autoTitle(`${mentionMarkup('agent', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'Reviewer')} sprawdź [PR](https://x.y/1)?`)).toBe('@Reviewer sprawdź PR');
+    expect(autoTitle('Rollout plan for Friday')).toBe('Rollout plan for Friday');
+    expect(autoTitle('\n\n## Notes from  **retro**\nrest')).toBe('Notes from retro');
+    expect(autoTitle(`${mentionMarkup('agent', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'Reviewer')} check [PR](https://x.y/1)?`)).toBe('@Reviewer check PR');
     expect(autoTitle('```\ncode only\n```')).toBe('');
     expect(autoTitle('')).toBe('');
-    const long = autoTitle('Czy możesz przygotować podsumowanie wszystkich zmian z ostatniego sprintu dla zarządu');
+    const long = autoTitle('Could you prepare a summary of all the changes from the last sprint for the board');
     expect(long.endsWith('…')).toBe(true);
     expect(long.length).toBeLessThanOrEqual(49);
-    expect(long).toBe('Czy możesz przygotować podsumowanie wszystkich…');
+    expect(long).toBe('Could you prepare a summary of all the changes…');
   });
 });
 
@@ -111,7 +111,7 @@ beforeAll(async () => {
     getAgentBySlug: async (_o, slug) => (slug === agent.slug ? agent : null),
     runAgent: async (agentId, options) => {
       runs.push({ agentId, options });
-      const text = `Odpowiedź ${runs.length}`;
+      const text = `Reply ${runs.length}`;
       return fakeHandle(agentId, { runId: crypto.randomUUID(), status: 'succeeded', result: text, error: null }, [{ type: 'message', text }]);
     },
   };
@@ -129,35 +129,35 @@ describe('conversation tabs in DMs', () => {
   });
 
   it('keeps the existing history in the main tab and separates new tabs', async () => {
-    const old = await post(ala.token, dm.id, 'Stara historia');
+    const old = await post(ala.token, dm.id, 'Old history');
     expect(old.conversationId).toBeUndefined();
 
     const tab = await newTab(ala.token, dm.id);
     expect(tab).toMatchObject({ channelId: dm.id, title: '', titleSource: 'auto', archivedAt: null, hidden: false });
-    const first = await post(ala.token, dm.id, 'Plan wdrożenia na piątek', { conversationId: tab.id });
+    const first = await post(ala.token, dm.id, 'Rollout plan for Friday', { conversationId: tab.id });
     expect(first.conversationId).toBe(tab.id);
-    await post(ala.token, dm.id, 'Drugie zdanie nie zmienia tytułu', { conversationId: tab.id });
+    await post(ala.token, dm.id, 'The second sentence does not change the title', { conversationId: tab.id });
 
-    expect((await messages(ala.token, dm.id)).map((m) => m.body)).toEqual(['Stara historia']);
-    expect((await messages(ala.token, dm.id, tab.id)).map((m) => m.body)).toEqual(['Plan wdrożenia na piątek', 'Drugie zdanie nie zmienia tytułu']);
+    expect((await messages(ala.token, dm.id)).map((m) => m.body)).toEqual(['Old history']);
+    expect((await messages(ala.token, dm.id, tab.id)).map((m) => m.body)).toEqual(['Rollout plan for Friday', 'The second sentence does not change the title']);
 
     const list = await tabs(ala.token, dm.id);
     expect(list.conversations).toHaveLength(1);
-    expect(list.conversations[0]).toMatchObject({ id: tab.id, title: 'Plan wdrożenia na piątek', titleSource: 'auto', unread: 0 });
+    expect(list.conversations[0]).toMatchObject({ id: tab.id, title: 'Rollout plan for Friday', titleSource: 'auto', unread: 0 });
     expect(list.conversations[0]!.lastMessageAt).not.toBeNull();
   });
 
   it('counts unread per tab and per person, and in the channel total', async () => {
-    const tab = await newTab(ala.token, dm.id, 'Budżet');
+    const tab = await newTab(ala.token, dm.id, 'Budget');
     await api('POST', `/channels/${dm.id}/read`, bob.token, {});
-    await post(ala.token, dm.id, 'Główna: hej');
-    await post(ala.token, dm.id, `Budżet: ${mentionMarkup('user', bob.id, 'Bob Nowak')} zerknij`, { conversationId: tab.id });
-    await post(ala.token, dm.id, 'Budżet: druga', { conversationId: tab.id });
+    await post(ala.token, dm.id, 'Main: hey');
+    await post(ala.token, dm.id, `Budget: ${mentionMarkup('user', bob.id, 'Bob Nowak')} take a look`, { conversationId: tab.id });
+    await post(ala.token, dm.id, 'Budget: second', { conversationId: tab.id });
 
     let bobs = await tabs(bob.token, dm.id);
     expect(bobs.main.unread).toBe(1);
     const budget = bobs.conversations.find((c) => c.id === tab.id)!;
-    expect(budget).toMatchObject({ unread: 2, mentions: 1, title: 'Budżet', titleSource: 'manual' });
+    expect(budget).toMatchObject({ unread: 2, mentions: 1, title: 'Budget', titleSource: 'manual' });
     const before = await summary(bob.token, dm.id);
     // the first tab of the previous test is unread for Bob too
     expect(before.unread).toBe(1 + 2 + 2);
@@ -179,12 +179,12 @@ describe('conversation tabs in DMs', () => {
   });
 
   it('closing a tab is personal and a new message reopens it; archive is shared and read-only', async () => {
-    const tab = await newTab(ala.token, dm.id, 'Do zamknięcia');
+    const tab = await newTab(ala.token, dm.id, 'To close');
     const hidden = await api<{ conversation: ChatConversationSummary }>('PATCH', `/conversations/${tab.id}`, bob.token, { hidden: true });
     expect(hidden.body.conversation.hidden).toBe(true);
     expect((await tabs(ala.token, dm.id)).conversations.find((c) => c.id === tab.id)!.hidden).toBe(false);
 
-    await post(ala.token, dm.id, 'Wracamy do tematu', { conversationId: tab.id });
+    await post(ala.token, dm.id, 'Back to the topic', { conversationId: tab.id });
     expect((await tabs(bob.token, dm.id)).conversations.find((c) => c.id === tab.id)!.hidden).toBe(false);
 
     const archived = await api<{ conversation: ChatConversationSummary }>('PATCH', `/conversations/${tab.id}`, bob.token, { archived: true });
@@ -192,36 +192,36 @@ describe('conversation tabs in DMs', () => {
     expect(archived.body.conversation.hidden).toBe(true);
     const alaView = (await tabs(ala.token, dm.id)).conversations.find((c) => c.id === tab.id)!;
     expect(alaView.archivedAt).not.toBeNull();
-    const blocked = await api('POST', `/channels/${dm.id}/messages`, ala.token, { body: 'nie wolno', conversationId: tab.id });
+    const blocked = await api('POST', `/channels/${dm.id}/messages`, ala.token, { body: 'not allowed', conversationId: tab.id });
     expect(blocked.status).toBe(400);
 
     // archived tabs do not count as unread; reopening brings them back
     const reopened = await api<{ conversation: ChatConversationSummary }>('PATCH', `/conversations/${tab.id}`, ala.token, { archived: false, hidden: false });
     expect(reopened.body.conversation).toMatchObject({ archivedAt: null, hidden: false });
-    await post(ala.token, dm.id, 'Znowu otwarte', { conversationId: tab.id });
+    await post(ala.token, dm.id, 'Open again', { conversationId: tab.id });
   });
 
   it('renames, and an emptied name goes back to the automatic one', async () => {
     const tab = await newTab(ala.token, dm.id);
-    await post(ala.token, dm.id, 'Wyjazd integracyjny', { conversationId: tab.id });
-    const renamed = await api<{ conversation: ChatConversationSummary }>('PATCH', `/conversations/${tab.id}`, bob.token, { title: '  Integracja   2026 ' });
-    expect(renamed.body.conversation).toMatchObject({ title: 'Integracja 2026', titleSource: 'manual' });
+    await post(ala.token, dm.id, 'Team trip', { conversationId: tab.id });
+    const renamed = await api<{ conversation: ChatConversationSummary }>('PATCH', `/conversations/${tab.id}`, bob.token, { title: '  Offsite   2026 ' });
+    expect(renamed.body.conversation).toMatchObject({ title: 'Offsite 2026', titleSource: 'manual' });
     const reset = await api<{ conversation: ChatConversationSummary }>('PATCH', `/conversations/${tab.id}`, ala.token, { title: '' });
-    expect(reset.body.conversation).toMatchObject({ title: 'Wyjazd integracyjny', titleSource: 'auto' });
+    expect(reset.body.conversation).toMatchObject({ title: 'Team trip', titleSource: 'auto' });
   });
 
   it('keeps thread replies in the tab of their root and links notifications to the tab', async () => {
-    const tab = await newTab(ala.token, dm.id, 'Wątki');
-    const root = await post(ala.token, dm.id, 'Korzeń', { conversationId: tab.id });
+    const tab = await newTab(ala.token, dm.id, 'Threads');
+    const root = await post(ala.token, dm.id, 'Rootnode', { conversationId: tab.id });
     notifications.length = 0;
     // no conversationId given: the reply follows its root anyway
-    const reply = await post(bob.token, dm.id, 'Odpowiedź', { threadId: root.id });
+    const reply = await post(bob.token, dm.id, 'Reply', { threadId: root.id });
     expect(reply.conversationId).toBe(tab.id);
     await t.bus.idle();
     const n = notifications.find((x) => x.to.includes(ala.id));
     expect(n?.n.link).toBe(`/chat/${dm.id}?c=${tab.id}&thread=${root.id}&message=${reply.id}`);
 
-    const hits = await api<{ results: { message: Message }[] }>('GET', `/search?q=Korzeń&channelId=${dm.id}`, ala.token);
+    const hits = await api<{ results: { message: Message }[] }>('GET', `/search?q=Rootnode&channelId=${dm.id}`, ala.token);
     expect(hits.body.results[0]?.message.conversationId).toBe(tab.id);
   });
 
@@ -232,7 +232,7 @@ describe('conversation tabs in DMs', () => {
     expect((await api('GET', `/channels/${other.id}/messages?conversation=${tab.id}`, ala.token)).status).toBe(404);
     expect((await api('GET', `/channels/${dm.id}/conversations`, cid.token)).status).toBe(404);
     expect((await api('PATCH', `/conversations/${tab.id}`, cid.token, { title: 'x' })).status).toBe(404);
-    const channel = (await api<{ channel: ChannelSummary }>('POST', '/channels', ala.token, { name: 'bez-kart' })).body.channel;
+    const channel = (await api<{ channel: ChannelSummary }>('POST', '/channels', ala.token, { name: 'no-tabs' })).body.channel;
     expect((await api('POST', `/channels/${channel.id}/conversations`, ala.token, {})).status).toBe(400);
     // a tab of another conversation cannot be used in a channel
     expect((await api('POST', `/channels/${channel.id}/messages`, ala.token, { body: 'x', conversationId: tab.id })).status).toBe(400);
@@ -245,13 +245,13 @@ describe('agents in tabs', () => {
     runs.length = 0;
 
     const mainReply = t.bus.waitFor('chat.message.streaming', (p) => p.channelId === dm.id && p.done);
-    await post(ala.token, dm.id, 'Temat w głównej');
+    await post(ala.token, dm.id, 'Topic in main');
     await mainReply;
     await t.bus.idle();
 
     const tab = await newTab(ala.token, dm.id);
     const tabReply = t.bus.waitFor('chat.message.streaming', (p) => p.channelId === dm.id && p.done);
-    await post(ala.token, dm.id, 'Nowy temat w karcie', { conversationId: tab.id });
+    await post(ala.token, dm.id, 'New topic in the tab', { conversationId: tab.id });
     await tabReply;
     await t.bus.idle();
 
@@ -260,13 +260,13 @@ describe('agents in tabs', () => {
     expect(runs[0]!.options.context?.['conversationId']).toBeUndefined();
     expect(runs[1]!.options.context).toMatchObject({ channelId: dm.id, conversationId: tab.id, conversationKey: `chat:${dm.id}:${tab.id}` });
     // the tab's transcript does not contain the main tab
-    expect(String(runs[1]!.options.context?.transcript)).toContain('Nowy temat w karcie');
-    expect(String(runs[1]!.options.context?.transcript)).not.toContain('Temat w głównej');
+    expect(String(runs[1]!.options.context?.transcript)).toContain('New topic in the tab');
+    expect(String(runs[1]!.options.context?.transcript)).not.toContain('Topic in main');
 
     // the reply lands in the same tab
     const inTab = await messages(ala.token, dm.id, tab.id);
     expect(inTab.map((m) => m.author.kind)).toEqual(['user', 'agent']);
     expect(inTab[1]!.conversationId).toBe(tab.id);
-    expect((await messages(ala.token, dm.id)).map((m) => m.body)).toEqual(['Temat w głównej', 'Odpowiedź 1']);
+    expect((await messages(ala.token, dm.id)).map((m) => m.body)).toEqual(['Topic in main', 'Reply 1']);
   });
 });

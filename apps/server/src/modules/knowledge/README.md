@@ -1,6 +1,6 @@
 # Server module: `knowledge`
 
-Wiedza — „second brain” organizacji (PLAN §10). Owner: knowledge module. Web UI: `apps/web/src/modules/knowledge`.
+Knowledge: the organization's "second brain" (PLAN §10). Owner: knowledge module. Web UI: `apps/web/src/modules/knowledge`.
 
 ## What it does
 
@@ -60,7 +60,7 @@ into instructions.
 | GET | `/docs/:id/versions` | full snapshots, newest first |
 | POST | `/docs/:id/versions/:v/restore` | saves the old content as a new version |
 | GET/POST | `/memories[?agentId&q&mode&minScore]` | own memories (or an agent's: read for members, write for admins and the agent's owner; owner-only agent memories only for the owner); GET → `{ memories, mode, fallback, canShare }` |
-| PATCH/DELETE | `/memories/:id[?agentId]` | PATCH `{ visibility: 'team' }` = „Udostępnij zespołowi” (the agent's owner only) |
+| PATCH/DELETE | `/memories/:id[?agentId]` | PATCH `{ visibility: 'team' }` = "Share with team" (the agent's owner only) |
 | GET | `/projects/:projectId/rules` | org guidelines (+enabled), project rules, merged text, `canManage` |
 | PUT | `/projects/:projectId/rules/disabled` | `{ ids }` (admin) |
 | GET | `/guidelines?projectId` | exactly what agents get |
@@ -102,7 +102,7 @@ claude mcp add --transport http --scope user hive https://<server>/mcp --header 
 (generated md5 of the embedded text) vs `knowledge_embedding_state(content_hash, index_key)`. Missing or
 different = stale → the background loop embeds it (newest first, 16 sources per pass, yields between
 passes). `knowledge.doc.changed` / `knowledge.memory.changed` only wake the loop; a 60 s poll catches
-anything else (marketplace sync, SQL). Backfill after deploy, model/chunker change and "Przebuduj indeks"
+anything else (marketplace sync, SQL). Backfill after deploy, model/chunker change and "Rebuild index"
 are the same mechanism. Deleted sources lose their chunks by FK cascade. Sources whose embedding fails
 while the model works are skipped for 30 min.
 
@@ -121,8 +121,8 @@ apps/server/src/modules/knowledge/semantic/real-model.test.ts` (cache: `HIVE_EMB
 
 ## Code index (`code/`)
 
-Answers "is the code of a project repository in Wiedza?". PLQ-454 (D36): indexing is switched on
-per repository (`project_repos`, Wiedza → Kod). A new primary repository of a project starts
+Answers "is the code of a project repository in Knowledge?". PLQ-454 (D36): indexing is switched on
+per repository (`project_repos`, Knowledge → Code). A new primary repository of a project starts
 switched on, every other repository starts off; repositories that existed before migration 705 keep
 the project's old switch on the primary repository and start off otherwise.
 

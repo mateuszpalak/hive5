@@ -45,15 +45,15 @@ async function readDirMigrations(dir: string, owner: string): Promise<MigrationF
   const out: MigrationFile[] = [];
   for (const file of files) {
     const m = FILE_RE.exec(file);
-    if (!m) throw new MigrationError(`${owner}: plik migracji "${file}" nie pasuje do wzorca NNN_<moduł>_<opis>.sql`);
+    if (!m) throw new MigrationError(`${owner}: migration file "${file}" does not match the pattern NNN_<module>_<description>.sql`);
     const number = Number(m[1]);
     const fileModule = m[2]!;
     if (fileModule !== owner) {
-      throw new MigrationError(`${owner}: migracja "${file}" musi mieć w nazwie moduł "${owner}" (NNN_${owner}_opis.sql)`);
+      throw new MigrationError(`${owner}: migration "${file}" must have the module "${owner}" in its name (NNN_${owner}_description.sql)`);
     }
     const [lo, hi] = MIGRATION_RANGES[owner] ?? EXTRA_RANGE;
     if (number < lo || number > hi) {
-      throw new MigrationError(`${owner}: migracja "${file}" poza zakresem ${lo}-${hi}`);
+      throw new MigrationError(`${owner}: migration "${file}" is outside the range ${lo}-${hi}`);
     }
     const path = join(dir, file);
     const sql = await readFile(path, 'utf8');
@@ -81,7 +81,7 @@ export async function collectMigrations(opts: { coreDir: string; modulesDir: str
   const seen = new Map<number, string>();
   for (const m of all) {
     const prev = seen.get(m.number);
-    if (prev) throw new MigrationError(`Zduplikowany numer migracji ${m.number}: ${prev} i ${m.id}`);
+    if (prev) throw new MigrationError(`Duplicate migration number ${m.number}: ${prev} and ${m.id}`);
     seen.set(m.number, m.id);
   }
   return all.sort((a, b) => a.number - b.number);
@@ -113,7 +113,7 @@ export async function runMigrations(db: Db, migrations: MigrationFile[], log?: L
       const prev = done.get(m.id);
       if (prev !== undefined) {
         if (prev !== m.checksum) {
-          throw new MigrationError(`Migracja ${m.id} została zmieniona po zastosowaniu (checksum). Dodaj nową migrację zamiast edytować starą.`);
+          throw new MigrationError(`Migration ${m.id} was changed after it was applied (checksum). Add a new migration instead of editing the old one.`);
         }
         skipped++;
         continue;
@@ -124,7 +124,7 @@ export async function runMigrations(db: Db, migrations: MigrationFile[], log?: L
           await sp`INSERT INTO schema_migrations (id, module, checksum) VALUES (${m.id}, ${m.module}, ${m.checksum})`;
         });
       } catch (err) {
-        throw new MigrationError(`Migracja ${m.id} nie powiodła się: ${(err as Error).message}`);
+        throw new MigrationError(`Migration ${m.id} failed: ${(err as Error).message}`);
       }
       applied.push(m.id);
       log?.info({ migration: m.id }, 'migration applied');

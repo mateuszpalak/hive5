@@ -27,7 +27,7 @@ use crate::ipc::{
 use crate::core::{self as hive5_core, CoreManager};
 
 #[cfg(mobile)]
-const NO_CORE: &str = "Hive5 Core nie jest dostępny na tym urządzeniu";
+const NO_CORE: &str = "Hive5 Core is not available on this device";
 
 #[cfg(mobile)]
 fn no_core<T>() -> CommandResult<T> {
@@ -36,7 +36,7 @@ fn no_core<T>() -> CommandResult<T> {
 
 #[cfg(mobile)]
 fn unsupported<T>(what: &str) -> CommandResult<T> {
-    Err(CommandError::unsupported(format!("{what} nie jest dostępne na tym urządzeniu")))
+    Err(CommandError::unsupported(format!("{what} is not available on this device")))
 }
 
 // ---- keychain (session token only) --------------------------------------------------------------
@@ -49,7 +49,7 @@ pub fn secure_get(key: SecureKey) -> CommandResult<Option<String>> {
     #[cfg(mobile)]
     {
         let _ = key;
-        unsupported("Pęk kluczy")
+        unsupported("The keychain")
     }
 }
 
@@ -61,7 +61,7 @@ pub fn secure_set(key: SecureKey, value: String) -> CommandResult<()> {
     #[cfg(mobile)]
     {
         let _ = (key, value);
-        unsupported("Pęk kluczy")
+        unsupported("The keychain")
     }
 }
 
@@ -73,7 +73,7 @@ pub fn secure_delete(key: SecureKey) -> CommandResult<()> {
     #[cfg(mobile)]
     {
         let _ = key;
-        unsupported("Pęk kluczy")
+        unsupported("The keychain")
     }
 }
 
@@ -89,7 +89,7 @@ pub fn start_auth_listener(app: AppHandle) -> CommandResult<u16> {
     #[cfg(mobile)]
     {
         let _ = app;
-        unsupported("Logowanie przez przeglądarkę systemową")
+        unsupported("Sign-in through the system browser")
     }
 }
 
@@ -111,7 +111,7 @@ pub async fn probe_server(url: String) -> CommandResult<()> {
     #[cfg(mobile)]
     {
         let _ = url;
-        unsupported("Sprawdzanie serwera")
+        unsupported("Checking the server")
     }
 }
 
@@ -187,7 +187,7 @@ pub async fn core_stop(app: AppHandle, drain: Option<bool>) -> CommandResult<()>
     }
 }
 
-/// "Działaj w tle po zamknięciu aplikacji".
+/// "Keep running in the background after closing the app".
 #[tauri::command]
 #[specta::specta]
 pub fn core_set_keep_running(app: AppHandle, keep: bool) -> CommandResult<()> {
@@ -423,7 +423,7 @@ pub async fn pick_folder(app: AppHandle, title: Option<String>) -> CommandResult
     #[cfg(mobile)]
     {
         let _ = (app, title);
-        unsupported("Wybór folderu")
+        unsupported("Picking a folder")
     }
 }
 
@@ -447,7 +447,7 @@ pub async fn host_metrics() -> CommandResult<HostMetrics> {
     #[cfg(desktop)]
     return crate::host_metrics::read().await;
     #[cfg(mobile)]
-    unsupported("Obciążenie komputera")
+    unsupported("Computer load")
 }
 
 /// Name and OS of this computer (prefills the device name when pairing).
@@ -499,7 +499,7 @@ pub async fn app_update_install(app: AppHandle) -> CommandResult<()> {
     #[cfg(mobile)]
     {
         let _ = app;
-        unsupported("Aktualizacja aplikacji")
+        unsupported("Updating the app")
     }
 }
 

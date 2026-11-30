@@ -6,7 +6,7 @@ import { Badge, Button, Card, Spinner, StatusText, agentStatus } from '@/ui';
 import { useAgent } from './api';
 import { AgentAvatar, AgentStatusBadge } from './components';
 
-// the agent page is a lazy route: its „Profil agenta” block loads with it, not with the shell
+// the agent page is a lazy route: its "Agent profile" block loads with it, not with the shell
 const AgentProfileBlock = lazy(() => import('./AgentPage').then((m) => ({ default: m.AgentProfileBlock })));
 
 function Loading() {
@@ -19,7 +19,7 @@ function Loading() {
 
 /**
  * `profile.agent`: an agent's profile outside its page (the chat's right sidebar, PLQ-463) — the
- * header with „Napisz wiadomość” / „Otwórz pełny profil” and the agent page's „Profil agenta” block.
+ * header with "Write a message" / "Open the full profile" and the agent page's "Agent profile" block.
  */
 export function AgentProfileSlot({ agentId, titleId }: AgentProfileSlotProps) {
   const q = useAgent(agentId);

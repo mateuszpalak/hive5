@@ -2,7 +2,7 @@ import { diffArrays, diffLines } from 'diff';
 
 /**
  * Text helpers of the channel canvas: line diff for the revision history and a three-way line
- * merge for „Połącz ręcznie” after a save conflict. Pure (unit tested in canvas.test.ts).
+ * merge for "Merge manually" after a save conflict. Pure (unit tested in canvas.test.ts).
  */
 
 export type DiffRow = { kind: 'same' | 'add' | 'del'; text: string };

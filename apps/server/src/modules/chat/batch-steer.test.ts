@@ -34,8 +34,8 @@ function handle(agentId: string, runId: string): { handle: AgentRunHandle; finis
   let resolve!: (r: AgentRunResult) => void;
   const done = new Promise<AgentRunResult>((r) => (resolve = r));
   const finish = () => {
-    for (const l of listeners) l({ type: 'message', text: 'Odpowiedź' });
-    resolve({ runId, status: 'succeeded', result: 'Odpowiedź', error: null });
+    for (const l of listeners) l({ type: 'message', text: 'Reply' });
+    resolve({ runId, status: 'succeeded', result: 'Reply', error: null });
   };
   if (!hold) setTimeout(finish, 5);
   return {
@@ -103,40 +103,40 @@ describe('batching a burst of messages (F4)', () => {
     const waiting: (string | null)[] = [];
     const off = t.bus.on('chat.agent.batching', (p) => void (p.channelId === dm.id && waiting.push(p.until)));
     const finished = t.bus.waitFor('chat.message.streaming', (p) => p.channelId === dm.id && p.done);
-    const m1 = await send(ala.token, dm.id, 'Cześć');
-    const m2 = await send(ala.token, dm.id, 'mam pytanie o deploy');
-    const m3 = await send(ala.token, dm.id, 'i o migracje');
+    const m1 = await send(ala.token, dm.id, 'Hi');
+    const m2 = await send(ala.token, dm.id, 'I have a question about the deploy');
+    const m3 = await send(ala.token, dm.id, 'and about migrations');
     const done = await finished;
     off();
     await t.bus.idle();
     expect(runs).toHaveLength(1);
     expect(runs[0]!.options.actingUserId).toBe(ala.id);
     const prompt = runs[0]!.options.prompt;
-    expect(prompt).toContain('kilka wiadomości jedna po drugiej');
-    expect(prompt).toMatch(/1\. Cześć\n2\. mam pytanie o deploy\n3\. i o migracje/);
+    expect(prompt).toContain('several messages one after another');
+    expect(prompt).toMatch(/1\. Hi\n2\. I have a question about the deploy\n3\. and about migrations/);
     const reply = await getMessage(done.messageId);
     expect(reply.metadata).toMatchObject({ inReplyTo: m3.id, batchedIds: [m1.id, m2.id, m3.id], payerId: ala.id });
-    // „… czeka na resztę…” while collecting, cleared when the turn starts
+    // "… is waiting for the rest…" while collecting, cleared when the turn starts
     expect(waiting.filter(Boolean).length).toBeGreaterThanOrEqual(3);
     expect(waiting.at(-1)).toBeNull();
   });
 
-  it('in a channel „a jeszcze…” without a mention joins the burst; other people do not', async () => {
-    const ch = (await api<{ channel: ChannelSummary }>('POST', '/channels', ala.token, { name: 'f4-kanal' })).body.channel;
+  it('in a channel "and also…" without a mention joins the burst; other people do not', async () => {
+    const ch = (await api<{ channel: ChannelSummary }>('POST', '/channels', ala.token, { name: 'f4-channel' })).body.channel;
     await api('POST', `/channels/${ch.id}/join`, bob.token);
     const finished = t.bus.waitFor('chat.message.streaming', (p) => p.channelId === ch.id && p.done);
-    await send(ala.token, ch.id, `${mentionMarkup('agent', AGENT_ID, 'Pomocnik')} sprawdź build`);
-    await send(bob.token, ch.id, 'u mnie działa');
-    await send(ala.token, ch.id, 'a jeszcze testy e2e');
+    await send(ala.token, ch.id, `${mentionMarkup('agent', AGENT_ID, 'Pomocnik')} check the build`);
+    await send(bob.token, ch.id, 'works for me');
+    await send(ala.token, ch.id, 'and also e2e tests');
     await finished;
     await t.bus.idle();
     expect(runs).toHaveLength(1);
-    expect(runs[0]!.options.prompt).toMatch(/1\. @Pomocnik sprawdź build\n2\. a jeszcze testy e2e/);
-    expect(runs[0]!.options.prompt).not.toMatch(/\d\. u mnie działa/);
+    expect(runs[0]!.options.prompt).toMatch(/1\. @Pomocnik check the build\n2\. and also e2e tests/);
+    expect(runs[0]!.options.prompt).not.toMatch(/\d\. works for me/);
   });
 
   it('two people writing to the agent get separate turns, each on their own limit', async () => {
-    const ch = (await api<{ channel: ChannelSummary }>('POST', '/channels', ala.token, { name: 'f4-dwie-osoby' })).body.channel;
+    const ch = (await api<{ channel: ChannelSummary }>('POST', '/channels', ala.token, { name: 'f4-two-people' })).body.channel;
     await api('POST', `/channels/${ch.id}/join`, bob.token);
     let seen = 0;
     const both = new Promise<void>((resolve) => {
@@ -160,12 +160,12 @@ describe('steering a turn in progress (F4)', () => {
     hold = true;
     const dm = await dmWithAgent();
     const started = t.bus.waitFor('chat.agent.activity', (p) => p.channelId === dm.id && Boolean(p.runId));
-    await send(ala.token, dm.id, 'Przygotuj raport');
+    await send(ala.token, dm.id, 'Prepare a report');
     const { messageId: replyId, runId } = await started;
-    const extra = await send(ala.token, dm.id, 'uwzględnij też koszty');
+    const extra = await send(ala.token, dm.id, 'include the costs too');
     await until(() => steers.length === 1);
     expect(steers[0]).toMatchObject({ runId, author: { id: ala.id, name: 'Ala Kowalska' } });
-    expect(steers[0]!.text).toContain('uwzględnij też koszty');
+    expect(steers[0]!.text).toContain('include the costs too');
     await until(async () => (await getMessage(extra.id)).metadata['agentSteer'] != null);
     expect((await getMessage(extra.id)).metadata['agentSteer']).toEqual({ agentId: AGENT_ID, replyId, state: 'steered' });
     const finished = t.bus.waitFor('chat.message.streaming', (p) => p.messageId === replyId && p.done);
@@ -179,12 +179,12 @@ describe('steering a turn in progress (F4)', () => {
 
   it('a run that cannot be steered (SDK fallback) answers the message in the next turn', async () => {
     hold = true;
-    steerError = new HttpError(409, 'not_steerable', 'Przebieg na serwerze nie obsługuje korekty w trakcie tury');
+    steerError = new HttpError(409, 'not_steerable', 'The run on the server does not support steering during a turn');
     const dm = await dmWithAgent();
     const started = t.bus.waitFor('chat.agent.activity', (p) => p.channelId === dm.id && Boolean(p.runId));
-    await send(ala.token, dm.id, 'Przygotuj raport');
+    await send(ala.token, dm.id, 'Prepare a report');
     const { messageId: replyId } = await started;
-    const extra = await send(ala.token, dm.id, 'i dodaj wykres');
+    const extra = await send(ala.token, dm.id, 'and add a chart');
     await until(async () => (await getMessage(extra.id)).metadata['agentSteer'] != null);
     expect((await getMessage(extra.id)).metadata['agentSteer']).toEqual({ agentId: AGENT_ID, replyId, state: 'queued' });
     hold = false;
@@ -193,20 +193,20 @@ describe('steering a turn in progress (F4)', () => {
     await next;
     await t.bus.idle();
     expect(runs).toHaveLength(2);
-    expect(runs[1]!.options.prompt).toContain('i dodaj wykres');
+    expect(runs[1]!.options.prompt).toContain('and add a chart');
     expect(runs[1]!.options.actingUserId).toBe(ala.id);
     // the queued turn started: the marker is gone
     expect((await getMessage(extra.id)).metadata['agentSteer']).toBeNull();
   });
 
-  it('„Zatrzymaj” drops what was queued for the stopped turn', async () => {
+  it('"Stop" drops what was queued for the stopped turn', async () => {
     hold = true;
-    steerError = new HttpError(409, 'not_steerable', 'nie');
+    steerError = new HttpError(409, 'not_steerable', 'no');
     const dm = await dmWithAgent();
     const started = t.bus.waitFor('chat.agent.activity', (p) => p.channelId === dm.id && Boolean(p.runId));
-    await send(ala.token, dm.id, 'Długie zadanie');
+    await send(ala.token, dm.id, 'Long task');
     const { messageId: replyId } = await started;
-    const extra = await send(ala.token, dm.id, 'jeszcze to');
+    const extra = await send(ala.token, dm.id, 'this too');
     await until(async () => (await getMessage(extra.id)).metadata['agentSteer'] != null);
     const finished = t.bus.waitFor('chat.message.streaming', (p) => p.messageId === replyId && p.done);
     const res = await api<{ cancelled: boolean }>('POST', `/messages/${replyId}/cancel`, ala.token);
@@ -227,7 +227,7 @@ describe('steering a turn in progress (F4)', () => {
     const { messageId: alasReply } = await started;
     hold = false;
     const bobs = t.bus.waitFor('chat.message.streaming', (p) => p.channelId === ch.id && p.done);
-    await send(bob.token, ch.id, `${mentionMarkup('agent', AGENT_ID, 'Pomocnik')} a u mnie?`);
+    await send(bob.token, ch.id, `${mentionMarkup('agent', AGENT_ID, 'Pomocnik')} and mine?`);
     await bobs;
     expect(steers).toHaveLength(0);
     expect(runs.at(-1)!.options.actingUserId).toBe(bob.id);
@@ -240,8 +240,8 @@ describe('steering a turn in progress (F4)', () => {
 
 describe('F4 helpers', () => {
   it('waits the window, shorter after a question, never past four windows', () => {
-    expect(batchDelay('zrób to', 0, 2000)).toBe(2000);
-    expect(batchDelay('@[A](agent:x) czy to działa?', 0, 2000)).toBe(600);
+    expect(batchDelay('do it', 0, 2000)).toBe(2000);
+    expect(batchDelay('@[A](agent:x) does it work?', 0, 2000)).toBe(600);
     expect(batchDelay('dalej', 7000, 2000)).toBe(1000);
     expect(batchDelay('dalej', 9000, 2000)).toBe(0);
     expect(batchDelay('cokolwiek', 0, 0)).toBe(0);
@@ -262,8 +262,8 @@ describe('F4 helpers', () => {
   });
 
   it('prompt of a single message is unchanged; a steer names the author', () => {
-    const p = buildAgentPrompt({ agentName: 'A', where: 'wiadomość prywatna', transcript: '', trigger: { authorName: 'Ala', body: 'hej' }, inThread: false });
-    expect(p).toContain('Odpowiedz na ostatnią wiadomość od Ala:\n\nhej');
-    expect(steerText('Ala', 'i koszty')).toMatch(/^Ala dopisał\(a\)[\s\S]*i koszty/);
+    const p = buildAgentPrompt({ agentName: 'A', where: 'direct message', transcript: '', trigger: { authorName: 'Ala', body: 'hey' }, inThread: false });
+    expect(p).toContain('Answer the latest message from Ala:\n\nhey');
+    expect(steerText('Ala', 'and costs')).toMatch(/^Ala added in the chat[\s\S]*and costs/);
   });
 });

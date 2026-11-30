@@ -171,7 +171,7 @@ export class HiveAgentExecutor implements AgentExecutor {
 
     const prompt = partsToText(rc.userMessage.parts).trim();
     if (!prompt) {
-      status(TaskState.TASK_STATE_REJECTED, 'Wiadomość nie zawiera treści (oczekiwano części tekstowej lub danych).');
+      status(TaskState.TASK_STATE_REJECTED, 'The message has no content (a text or data part was expected).');
       bus.finished();
       return;
     }
@@ -190,7 +190,7 @@ export class HiveAgentExecutor implements AgentExecutor {
       });
     } catch (err) {
       this.#ctx.log.warn({ err, agentId: u.agentId }, 'a2a: runAgent failed');
-      status(TaskState.TASK_STATE_FAILED, `Nie udało się uruchomić agenta: ${(err as Error).message}`);
+      status(TaskState.TASK_STATE_FAILED, `Could not start the agent: ${(err as Error).message}`);
       bus.finished();
       return;
     }
@@ -199,8 +199,8 @@ export class HiveAgentExecutor implements AgentExecutor {
     void this.#ctx.db`UPDATE a2a_server_tasks SET run_id = ${handle.runId} WHERE id = ${taskId}`.catch(() => undefined);
 
     const off = handle.onEvent((ev) => {
-      if (ev.type === 'approval_request') status(TaskState.TASK_STATE_WORKING, `Czekam na akceptację w Hive5: ${ev.title}`);
-      else if (ev.type === 'status' && ev.status === 'waiting_for_runner') status(TaskState.TASK_STATE_WORKING, 'Czekam na urządzenie, na którym działa agent.');
+      if (ev.type === 'approval_request') status(TaskState.TASK_STATE_WORKING, `Waiting for approval in Hive5: ${ev.title}`);
+      else if (ev.type === 'status' && ev.status === 'waiting_for_runner') status(TaskState.TASK_STATE_WORKING, 'Waiting for the device the agent runs on.');
       else if (ev.type === 'message' && ev.text.trim()) status(TaskState.TASK_STATE_WORKING, ev.text);
     });
     try {
@@ -211,7 +211,7 @@ export class HiveAgentExecutor implements AgentExecutor {
           AgentEvent.artifactUpdate({
             taskId,
             contextId,
-            artifact: { artifactId: `result-${handle.runId}`, name: 'Odpowiedź', description: '', parts: [textPart(result.result, 'text/markdown')], metadata: undefined, extensions: [] },
+            artifact: { artifactId: `result-${handle.runId}`, name: 'Answer', description: '', parts: [textPart(result.result, 'text/markdown')], metadata: undefined, extensions: [] },
             append: false,
             lastChunk: true,
             metadata: undefined,
@@ -223,7 +223,7 @@ export class HiveAgentExecutor implements AgentExecutor {
           ? (result.result ?? 'Gotowe.')
           : state === TaskState.TASK_STATE_CANCELED
             ? 'Anulowano.'
-            : `Agent zakończył pracę błędem: ${result.error ?? 'nieznany błąd'}`;
+            : `The agent ended with an error: ${result.error ?? 'unknown error'}`;
       status(state, text, { hiveRunId: handle.runId });
     } finally {
       off();
@@ -236,7 +236,7 @@ export class HiveAgentExecutor implements AgentExecutor {
     const handle = this.#running.get(taskId);
     if (handle) {
       // execute() publishes the final CANCELED status once the run stops
-      await handle.cancel('Anulowano przez klienta A2A');
+      await handle.cancel('Cancelled by the A2A client');
       return;
     }
     const [row] = await this.#ctx.db<{ contextId: string }[]>`SELECT context_id FROM a2a_server_tasks WHERE id = ${taskId}`;
@@ -296,7 +296,7 @@ export async function advertisedSkills(ctx: ModuleContext, agent: Agent, overrid
         if (typeof m['category'] === 'string' && m['category']) tags = [m['category']];
       }
     }
-    skills.push({ id: skillId(slug), name, description: description || `Umiejętność „${name}” agenta ${agent.name}`, tags });
+    skills.push({ id: skillId(slug), name, description: description || `Skill "${name}" of the agent ${agent.name}`, tags });
   }
   if (!skills.length) {
     skills.push({
@@ -306,7 +306,7 @@ export async function advertisedSkills(ctx: ModuleContext, agent: Agent, overrid
         [agent.role, agent.description]
           .map((s) => s.trim())
           .filter(Boolean)
-          .join(' — ') || `Rozmowa z agentem ${agent.name}`,
+          .join(': ') || `Conversation with the agent ${agent.name}`,
       tags: agent.role ? [agent.role] : [],
     });
   }
@@ -363,11 +363,11 @@ function isLegacyRequest(req: FastifyRequest): boolean {
 async function authenticate(ctx: ModuleContext, req: FastifyRequest, orgId: Id): Promise<{ userId: Id; name: string } | { error: string; status: number }> {
   const header = req.headers.authorization;
   if (!header || !/^Bearer\s+\S+/i.test(header) || !req.user) {
-    return { status: 401, error: 'Wymagany token API Hive5: nagłówek Authorization: Bearer <token> (Ustawienia → Tokeny API)' };
+    return { status: 401, error: 'A Hive5 API token is required: the header Authorization: Bearer <token> (Settings → API tokens)' };
   }
-  if (req.user.client !== 'api') return { status: 401, error: 'Użyj osobistego tokenu API Hive5 (Ustawienia → Tokeny API), nie tokenu sesji' };
+  if (req.user.client !== 'api') return { status: 401, error: 'Use a personal Hive5 API token (Settings → API tokens), not a session token' };
   const role = await ctx.auth.getOrgRole(req.user.id, orgId);
-  if (!role) return { status: 403, error: 'Właściciel tokenu nie należy do organizacji tego agenta' };
+  if (!role) return { status: 403, error: 'The token owner is not a member of the organization of this agent' };
   return { userId: req.user.id, name: req.user.name };
 }
 
@@ -413,7 +413,7 @@ export async function mountA2AServer(ctx: ModuleContext): Promise<A2AServer> {
   const sendCard = async (req: FastifyRequest, reply: FastifyReply) => {
     const { orgSlug, agentSlug } = req.params as { orgSlug: string; agentSlug: string };
     const published = await resolvePublished(ctx, orgSlug, agentSlug);
-    if (!published) return reply.code(404).send(apiErrorBody('not_found', 'Nie znaleziono opublikowanego agenta'));
+    if (!published) return reply.code(404).send(apiErrorBody('not_found', 'Published agent not found'));
     if (!published.exposure.cardPublic) {
       const auth = await authenticate(ctx, req, published.org.id);
       if ('error' in auth) return reply.code(auth.status).header('www-authenticate', 'Bearer').send(apiErrorBody('unauthorized', auth.error));
@@ -439,7 +439,7 @@ export async function mountA2AServer(ctx: ModuleContext): Promise<A2AServer> {
     const rpcId = body['id'];
 
     const published = await resolvePublished(ctx, orgSlug, agentSlug);
-    if (!published) return rpcError(reply, 404, -32601, 'Nie znaleziono opublikowanego agenta', rpcId);
+    if (!published) return rpcError(reply, 404, -32601, 'Published agent not found', rpcId);
     const auth = await authenticate(ctx, req, published.org.id);
     if ('error' in auth) {
       reply.header('www-authenticate', 'Bearer realm="hive-a2a"');

@@ -32,17 +32,17 @@ describe('status', () => {
 });
 
 const basePrompt = (over: Partial<PromptInput> = {}): PromptInput => ({
-  agent: { name: 'Reviewer', role: 'Recenzent', description: 'Pilnuje jakości.', persona: 'Spokojny.', traits: ['dokładny'], instructions: 'Czytaj diff.', permissions: 'read_only' },
+  agent: { name: 'Reviewer', role: 'Code reviewer', description: 'Guards quality.', persona: 'Calm.', traits: ['thorough'], instructions: 'Read the diff.', permissions: 'read_only' },
   user: { name: 'Ala', email: 'ala@example.com' },
   org: { name: 'Acme' },
   project: { name: 'Hive5', githubRepo: 'acme/hive' },
-  task: { number: 7, title: 'Popraw logowanie', status: 'in_progress' },
-  guidelines: 'Commity po angielsku.',
-  userMemories: [{ id: '1', orgId: 'o', owner: { kind: 'user', id: 'u' }, content: 'Woli krótkie odpowiedzi', tags: [], createdAt: '' }],
+  task: { number: 7, title: 'Fix the login', status: 'in_progress' },
+  guidelines: 'Commits in English.',
+  userMemories: [{ id: '1', orgId: 'o', owner: { kind: 'user', id: 'u' }, content: 'Prefers short replies', tags: [], createdAt: '' }],
   agentMemories: [],
-  context: { channelId: 'c1', transcript: '**Jan**: zrób review' },
+  context: { channelId: 'c1', transcript: '**Jan**: do a review' },
   skills: [{ name: 'security-review', description: 'OWASP' }],
-  tools: [{ name: 'search_knowledge', description: 'Szukaj' }],
+  tools: [{ name: 'search_knowledge', description: 'Search' }],
   workspace: { cwd: '/data/workspaces/t1', kind: 'worktree', branch: 'hive/task-7' },
   now: new Date('2026-11-26T10:00:00Z'),
   ...over,
@@ -52,36 +52,36 @@ describe('system prompt', () => {
   it('contains identity, persona, rules, permissions, context and memory', () => {
     const p = buildSystemPrompt(basePrompt());
     for (const part of [
-      'Jesteś **Reviewer** — Recenzent',
-      'Organizacja: Acme.',
-      'Działasz w imieniu: Ala <ala@example.com>.',
-      'Cechy: dokładny.',
-      '## Instrukcje\n\nCzytaj diff.',
-      '## Zasady organizacji i projektu (obowiązkowe)\n\nCommity po angielsku.',
-      'tylko do odczytu',
-      'Projekt: **Hive5** (repozytorium acme/hive)',
-      'Zadanie #7: **Popraw logowanie** (status: in_progress)',
-      'na gałęzi `hive/task-7`',
-      '**Jan**: zrób review',
-      'Woli krótkie odpowiedzi',
-      '**security-review** — OWASP',
-      '`search_knowledge` — Szukaj',
-      'Data: 2026-11-26.',
+      'You are **Reviewer** (Code reviewer)',
+      'Organization: Acme.',
+      'You act on behalf of: Ala <ala@example.com>.',
+      'Traits: thorough.',
+      '## Instructions\n\nRead the diff.',
+      '## Organization and project rules (mandatory)\n\nCommits in English.',
+      'read-only',
+      'Project: **Hive5** (repository acme/hive)',
+      'Task #7: **Fix the login** (status: in_progress)',
+      'on the branch `hive/task-7`',
+      '**Jan**: do a review',
+      'Prefers short replies',
+      '**security-review**: OWASP',
+      '`search_knowledge`: Search',
+      'Date: 2026-11-26.',
     ])
       expect(p).toContain(part);
-    expect(p).not.toContain('## Twoja pamięć');
+    expect(p).not.toContain('## Your memory');
   });
 
   it('omits empty sections', () => {
     const p = buildSystemPrompt(basePrompt({ guidelines: '', userMemories: [], skills: [], tools: [], task: null, project: null, context: {} }));
-    expect(p).not.toContain('Zasady organizacji');
-    expect(p).not.toContain('Skille');
-    expect(p).not.toContain('Rozmowa, z której');
+    expect(p).not.toContain('Organization and project rules');
+    expect(p).not.toContain('## Skills');
+    expect(p).not.toContain('The conversation the request comes from');
   });
 
   it('drops a transcript that is already in the prompt', () => {
-    expect(transcriptInPrompt('Rozmowa:\nabc def', { transcript: 'abc def', channelId: 'c' })).toEqual({ channelId: 'c' });
-    expect(transcriptInPrompt('inne', { transcript: 'abc' })).toEqual({ transcript: 'abc' });
+    expect(transcriptInPrompt('Conversation:\nabc def', { transcript: 'abc def', channelId: 'c' })).toEqual({ channelId: 'c' });
+    expect(transcriptInPrompt('other', { transcript: 'abc' })).toEqual({ transcript: 'abc' });
   });
 });
 
@@ -94,9 +94,9 @@ describe('skills', () => {
 
   it('parses and completes frontmatter', () => {
     expect(parseFrontmatter('---\nname: a\ndescription: "b c"\n---\nbody')).toEqual({ data: { name: 'a', description: 'b c' }, body: 'body' });
-    const fixed = ensureSkillFrontmatter('---\nallowed-tools: Read\n---\n# Tytuł\ntekst', 'my-skill', '');
-    expect(fixed).toMatchObject({ name: 'my-skill', description: 'Tytuł' });
-    expect(fixed.text).toBe('---\nname: "my-skill"\ndescription: "Tytuł"\nallowed-tools: "Read"\n---\n\n# Tytuł\ntekst');
+    const fixed = ensureSkillFrontmatter('---\nallowed-tools: Read\n---\n# Title\ntext', 'my-skill', '');
+    expect(fixed).toMatchObject({ name: 'my-skill', description: 'Title' });
+    expect(fixed.text).toBe('---\nname: "my-skill"\ndescription: "Title"\nallowed-tools: "Read"\n---\n\n# Title\ntext');
     const kept = '---\nname: x\ndescription: y\n---\nz';
     expect(ensureSkillFrontmatter(kept, 'x', '').text).toBe(kept);
   });
@@ -106,19 +106,19 @@ describe('skills', () => {
     for (const v of ['1.0.0', '1.2.0']) {
       const d = join(catalog, 'skills', 'sec', v);
       await mkdir(join(d, 'refs'), { recursive: true });
-      await writeFile(join(d, 'manifest.json'), JSON.stringify({ kind: 'skill', slug: 'sec', name: 'Sec', version: v, description: `Bezpieczeństwo ${v}` }));
+      await writeFile(join(d, 'manifest.json'), JSON.stringify({ kind: 'skill', slug: 'sec', name: 'Sec', version: v, description: `Security ${v}` }));
       await writeFile(join(d, 'SKILL.md'), `# Sec ${v}`);
       await writeFile(join(d, 'refs', 'owasp.md'), 'A01');
     }
     const { found, missing } = await resolveSkills(['sec', 'nope'], { orgId: 'o', catalogDir: catalog });
     expect(missing).toEqual(['nope']);
-    expect(found[0]).toMatchObject({ slug: 'sec', version: '1.2.0', description: 'Bezpieczeństwo 1.2.0' });
+    expect(found[0]).toMatchObject({ slug: 'sec', version: '1.2.0', description: 'Security 1.2.0' });
 
     const cwd = join(root, 'ws');
     await mkdir(join(cwd, '.claude/skills/repo-own'), { recursive: true });
     await writeFile(join(cwd, '.claude/skills/repo-own/SKILL.md'), '---\nname: repo-own\ndescription: own\n---\n');
     const out = await materializeSkills(cwd, found);
-    expect(out).toEqual([{ name: 'sec', description: 'Bezpieczeństwo 1.2.0' }]);
+    expect(out).toEqual([{ name: 'sec', description: 'Security 1.2.0' }]);
     expect(await readFile(join(cwd, '.claude/skills/sec/refs/owasp.md'), 'utf8')).toBe('A01');
     expect(existsSync(join(cwd, '.claude/skills/sec/manifest.json'))).toBe(false);
 
@@ -220,7 +220,7 @@ describe('git worktree workspaces', () => {
   it('refuses unsafe ids and projects without a repo', async () => {
     const ws = new WorkspaceManager({ dataDir: join(root, 'data2') });
     await expect(ws.scratch('../etc')).rejects.toThrow();
-    await expect(ws.forTask({ task: { id: '55555555-5555-5555-5555-555555555555' }, project: { id: 'p', settings: {} } })).rejects.toThrow(/repozytorium/);
+    await expect(ws.forTask({ task: { id: '55555555-5555-5555-5555-555555555555' }, project: { id: 'p', settings: {} } })).rejects.toThrow(/repository/);
   });
 });
 
@@ -251,7 +251,7 @@ describe('hive tools', () => {
                 get: async () => null,
                 searchCode: async (input: { repo?: string }) => {
                   (calls['searchCode'] ??= []).push([input]);
-                  if (input.repo === 'nope') throw new Error('Nie ma repozytorium „nope” w tym projekcie');
+                  if (input.repo === 'nope') throw new Error('There is no repository "nope" in this project');
                   return {
                     hits: [{ projectId: 'p1', repoId: 'rp', repoSlug: 'payments', path: 'a.ts', startLine: 1, endLine: 2, symbol: null, language: 'ts', snippet: 'x' }],
                     mode: 'fulltext',
@@ -272,7 +272,7 @@ describe('hive tools', () => {
     actingUserId: 'u1',
     runId: 'r1',
     context: { channelId: 'c1', threadId: 'm1', taskId: 't1' },
-    requestApproval: async () => ({ approved: false, status: 'rejected', comment: 'nie teraz', decidedBy: 'u1' }),
+    requestApproval: async () => ({ approved: false, status: 'rejected', comment: 'not now', decidedBy: 'u1' }),
   });
   const tool = (name: string) => tools.find((t) => t.name === name)!;
   const run = (name: string, input: unknown) => tool(name).handler(tool(name).inputSchema.parse(input), { orgId: 'org', actingUserId: 'u1' });
@@ -294,16 +294,16 @@ describe('hive tools', () => {
   });
 
   it('posts to the originating conversation by default', async () => {
-    await run('post_message', { body: 'Gotowe' });
+    await run('post_message', { body: 'Done' });
     expect(calls['postMessage']![0]).toEqual([
-      { channelId: 'c1', author: { kind: 'agent', id: 'agent1' }, body: 'Gotowe', orgId: 'org', onBehalfOf: 'u1', threadId: 'm1', metadata: { agentRunId: 'r1' } },
+      { channelId: 'c1', author: { kind: 'agent', id: 'agent1' }, body: 'Done', orgId: 'org', onBehalfOf: 'u1', threadId: 'm1', metadata: { agentRunId: 'r1' } },
     ]);
   });
 
   it('creates tasks in the agent project and updates the current task', async () => {
-    await run('create_task', { title: 'Nowe' });
+    await run('create_task', { title: 'New' });
     expect(calls['createTask']![0]).toMatchObject([
-      { orgId: 'org', projectId: 'p1', title: 'Nowe', context: { createdByAgentRun: 'r1', parentTaskId: 't1' } },
+      { orgId: 'org', projectId: 'p1', title: 'New', context: { createdByAgentRun: 'r1', parentTaskId: 't1' } },
       { kind: 'agent', id: 'agent1' },
     ]);
     await run('update_task', { status: 'in_review', assignee: 'acting_user' });
@@ -324,14 +324,14 @@ describe('hive tools', () => {
   });
 
   it('remembers about the user by default and writes knowledge with the agent as author', async () => {
-    await run('remember', { content: 'Lubi TS' });
-    expect(calls['remember']![0]).toEqual([{ orgId: 'org', owner: { kind: 'user', id: 'u1' }, content: 'Lubi TS', tags: [] }]);
-    await run('write_knowledge', { title: 'ADR', body: 'treść', type: 'adr' });
+    await run('remember', { content: 'Likes TS' });
+    expect(calls['remember']![0]).toEqual([{ orgId: 'org', owner: { kind: 'user', id: 'u1' }, content: 'Likes TS', tags: [] }]);
+    await run('write_knowledge', { title: 'ADR', body: 'content', type: 'adr' });
     expect(calls['write']![0]).toMatchObject([{ scope: { kind: 'project', orgId: 'org', projectId: 'p1' }, type: 'adr', author: { kind: 'agent', id: 'agent1' }, actingUserId: 'u1' }]);
   });
 
   it('returns the human decision from request_approval', async () => {
-    expect(await run('request_approval', { title: 'Wdrożyć?' })).toEqual({ content: { decision: 'rejected', comment: 'nie teraz' } });
+    expect(await run('request_approval', { title: 'Deploy?' })).toEqual({ content: { decision: 'rejected', comment: 'not now' } });
   });
 
   it('checks document access for agents', () => {
@@ -353,6 +353,6 @@ describe('hive tools', () => {
       requestApproval: async () => ({ approved: true, status: 'approved', comment: null, decidedBy: null }),
     });
     const search = bare.find((t) => t.name === 'search_knowledge')!;
-    expect(await search.handler({ query: 'x', limit: 5 }, { orgId: 'org', actingUserId: 'u' })).toMatchObject({ isError: true, content: expect.stringMatching(/nie jest dostępny/) });
+    expect(await search.handler({ query: 'x', limit: 5 }, { orgId: 'org', actingUserId: 'u' })).toMatchObject({ isError: true, content: expect.stringMatching(/is not available/) });
   });
 });

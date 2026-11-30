@@ -24,7 +24,7 @@ function chain(specs: Omit<WorkflowNode, 'position'>[], extraEdges: WorkflowEdge
   for (let i = 0; i < linear.length - 1; i++) {
     const a = linear[i]!;
     const b = linear[i + 1]!;
-    edges.push({ id: `e-${a.id}-${b.id}`, source: a.id, target: b.id, ...(a.kind === 'approval' ? { condition: 'approve', label: 'Zatwierdzono' } : {}) });
+    edges.push({ id: `e-${a.id}-${b.id}`, source: a.id, target: b.id, ...(a.kind === 'approval' ? { condition: 'approve', label: 'Approved' } : {}) });
   }
   return { nodes, edges: [...edges, ...extraEdges] };
 }
@@ -35,40 +35,40 @@ const featureDelivery = chain(
     {
       id: 'requirements',
       kind: 'agent',
-      label: 'Wymagania (PRD)',
+      label: 'Requirements (PRD)',
       config: {
         agentSlug: 'product-discovery',
-        instruction: 'Przygotuj dokument wymagań produktowych (PRD) dla zadania „{{task.title}}”.\n\n{{task.description}}',
+        instruction: 'Prepare a product requirements document (PRD) for the task "{{task.title}}".\n\n{{task.description}}',
         artifact: { name: 'prd', title: 'PRD: {{task.title}}' },
       },
     },
     {
       id: 'gate-requirements',
       kind: 'approval',
-      label: 'Akceptacja wymagań',
-      config: { approvers: 'starter', criteria: 'Wymagania są kompletne, mierzalne i zgodne z celem biznesowym.', requiredArtifacts: ['prd'], onReject: 'route' },
+      label: 'Requirements approval',
+      config: { approvers: 'starter', criteria: 'The requirements are complete, measurable and match the business goal.', requiredArtifacts: ['prd'], onReject: 'route' },
     },
     {
       id: 'plan',
       kind: 'agent',
-      label: 'Plan techniczny',
+      label: 'Technical plan',
       config: {
         agentSlug: 'tech-planner',
-        instruction: 'Na podstawie PRD przygotuj plan techniczny (architektura, kroki, ryzyka).\n\nPRD:\n{{steps.requirements.result}}',
+        instruction: 'Based on the PRD prepare a technical plan (architecture, steps, risks).\n\nPRD:\n{{steps.requirements.result}}',
         artifact: { name: 'plan', title: 'Plan: {{task.title}}' },
       },
     },
     {
       id: 'gate-plan',
       kind: 'approval',
-      label: 'Akceptacja planu',
-      config: { approvers: 'project_admins', criteria: 'Plan jest wykonalny, ma oszacowane ryzyka i plan testów.', requiredArtifacts: ['plan'], onReject: 'route' },
+      label: 'Plan approval',
+      config: { approvers: 'project_admins', criteria: 'The plan is feasible, has estimated risks and a test plan.', requiredArtifacts: ['plan'], onReject: 'route' },
     },
     {
       id: 'implement',
       kind: 'agent',
-      label: 'Implementacja',
-      config: { agentSlug: 'implementer', instruction: 'Zaimplementuj zmianę zgodnie z planem.\n\nPlan:\n{{steps.plan.result}}' },
+      label: 'Implementation',
+      config: { agentSlug: 'implementer', instruction: 'Implement the change according to the plan.\n\nPlan:\n{{steps.plan.result}}' },
     },
     {
       id: 'review',
@@ -76,33 +76,33 @@ const featureDelivery = chain(
       label: 'Code review',
       config: {
         agentSlug: 'code-reviewer',
-        instruction: 'Zrób code review implementacji zadania „{{task.title}}”.\n\n{{steps.implement.result}}',
+        instruction: 'Do a code review of the implementation of the task "{{task.title}}".\n\n{{steps.implement.result}}',
         artifact: { name: 'review', title: 'Review: {{task.title}}' },
       },
     },
     {
       id: 'tests',
       kind: 'agent',
-      label: 'Testy',
+      label: 'Tests',
       config: {
         agentSlug: 'qa-tester',
-        instruction: 'Przetestuj zmianę i opisz wyniki testów.\n\n{{steps.implement.result}}',
-        artifact: { name: 'test-report', title: 'Raport z testów: {{task.title}}' },
+        instruction: 'Test the change and describe the test results.\n\n{{steps.implement.result}}',
+        artifact: { name: 'test-report', title: 'Test report: {{task.title}}' },
       },
     },
     {
       id: 'gate-release',
       kind: 'approval',
-      label: 'Zgoda na wdrożenie',
-      config: { approvers: 'project_admins', criteria: 'Review i testy zakończone bez blokujących uwag.', requiredArtifacts: ['review', 'test-report'], onReject: 'route' },
+      label: 'Release approval',
+      config: { approvers: 'project_admins', criteria: 'Review and tests finished without blocking notes.', requiredArtifacts: ['review', 'test-report'], onReject: 'route' },
     },
-    { id: 'deploy', kind: 'human_task', label: 'Wdrożenie', config: { title: 'Wdróż: {{task.title}}', instruction: 'Wdróż zmianę na produkcję i potwierdź działanie.', assignee: 'starter' } },
-    { id: 'end', kind: 'end', label: 'Koniec', config: {} },
+    { id: 'deploy', kind: 'human_task', label: 'Deployment', config: { title: 'Deploy: {{task.title}}', instruction: 'Deploy the change to production and confirm it works.', assignee: 'starter' } },
+    { id: 'end', kind: 'end', label: 'End', config: {} },
   ],
   [
-    { id: 'e-gate-requirements-reject', source: 'gate-requirements', target: 'requirements', condition: 'reject', label: 'Odrzucono' },
-    { id: 'e-gate-plan-reject', source: 'gate-plan', target: 'plan', condition: 'reject', label: 'Odrzucono' },
-    { id: 'e-gate-release-reject', source: 'gate-release', target: 'implement', condition: 'reject', label: 'Odrzucono' },
+    { id: 'e-gate-requirements-reject', source: 'gate-requirements', target: 'requirements', condition: 'reject', label: 'Rejected' },
+    { id: 'e-gate-plan-reject', source: 'gate-plan', target: 'plan', condition: 'reject', label: 'Rejected' },
+    { id: 'e-gate-release-reject', source: 'gate-release', target: 'implement', condition: 'reject', label: 'Rejected' },
   ],
 );
 
@@ -112,33 +112,33 @@ const bugfix = chain(
     {
       id: 'triage',
       kind: 'agent',
-      label: 'Analiza przyczyny',
+      label: 'Root cause analysis',
       config: {
         agentSlug: 'bug-triager',
-        instruction: 'Zweryfikuj przyczynę błędu „{{task.title}}” i oceń, czy wymaga poprawki. Zakończ odpowiedź linią „DECYZJA: popraw” albo „DECYZJA: zamknij”.\n\n{{task.description}}',
-        artifact: { name: 'root-cause', title: 'Analiza: {{task.title}}' },
+        instruction: 'Verify the cause of the bug "{{task.title}}" and judge whether it needs a fix. End the answer with the line "DECISION: fix" or "DECISION: close".\n\n{{task.description}}',
+        artifact: { name: 'root-cause', title: 'Analysis: {{task.title}}' },
       },
     },
-    { id: 'needs-fix', kind: 'condition', label: 'Wymaga poprawki?', config: { expression: 'lower(steps.triage.result) contains "decyzja: popraw"' } },
-    { id: 'fix', kind: 'agent', label: 'Poprawka', config: { agentSlug: 'implementer', instruction: 'Przygotuj poprawkę błędu.\n\nAnaliza:\n{{steps.triage.result}}' } },
-    { id: 'review', kind: 'agent', label: 'Code review', config: { agentSlug: 'code-reviewer', instruction: 'Zrób review poprawki.\n\n{{steps.fix.result}}' } },
+    { id: 'needs-fix', kind: 'condition', label: 'Needs a fix?', config: { expression: 'lower(steps.triage.result) contains "decision: fix"' } },
+    { id: 'fix', kind: 'agent', label: 'Fix', config: { agentSlug: 'implementer', instruction: 'Prepare a fix for the bug.\n\nAnalysis:\n{{steps.triage.result}}' } },
+    { id: 'review', kind: 'agent', label: 'Code review', config: { agentSlug: 'code-reviewer', instruction: 'Review the fix.\n\n{{steps.fix.result}}' } },
     {
       id: 'gate',
       kind: 'approval',
-      label: 'Akceptacja poprawki',
-      config: { approvers: 'project_admins', criteria: 'Poprawka usuwa przyczynę i ma test regresji.', requiredArtifacts: ['root-cause'], onReject: 'route' },
+      label: 'Fix approval',
+      config: { approvers: 'project_admins', criteria: 'The fix removes the cause and has a regression test.', requiredArtifacts: ['root-cause'], onReject: 'route' },
     },
-    { id: 'end', kind: 'end', label: 'Koniec', config: {} },
-    { id: 'close', kind: 'end', label: 'Zamknięte bez zmian', config: { message: 'Błąd nie wymaga poprawki' } },
+    { id: 'end', kind: 'end', label: 'End', config: {} },
+    { id: 'close', kind: 'end', label: 'Closed without changes', config: { message: 'The bug needs no fix' } },
   ],
   [
-    { id: 'e-gate-reject', source: 'gate', target: 'fix', condition: 'reject', label: 'Odrzucono' },
-    { id: 'e-needs-fix-false', source: 'needs-fix', target: 'close', condition: 'false', label: 'Nie' },
+    { id: 'e-gate-reject', source: 'gate', target: 'fix', condition: 'reject', label: 'Rejected' },
+    { id: 'e-needs-fix-false', source: 'needs-fix', target: 'close', condition: 'false', label: 'No' },
   ],
   { close: { x: 320, y: 2 * DY + DY } },
 );
 // the linear chain connects needs-fix → fix unconditionally; make it the "true" branch
-for (const e of bugfix.edges) if (e.source === 'needs-fix' && e.target === 'fix') Object.assign(e, { condition: 'true', label: 'Tak' });
+for (const e of bugfix.edges) if (e.source === 'needs-fix' && e.target === 'fix') Object.assign(e, { condition: 'true', label: 'Yes' });
 
 const prReview = chain([
   { id: 'start', kind: 'start', label: 'Start', config: {} },
@@ -148,17 +148,17 @@ const prReview = chain([
     label: 'Code review',
     config: {
       agentSlug: 'code-reviewer',
-      instruction: 'Zrób code review pull requesta {{context.repo}}#{{context.number}} ({{context.url}}). Przygotuj komentarz do opublikowania.',
+      instruction: 'Do a code review of the pull request {{context.repo}}#{{context.number}} ({{context.url}}). Prepare a comment to publish.',
       artifact: { name: 'review', title: 'Review PR #{{context.number}}' },
     },
   },
   {
     id: 'comment',
     kind: 'action',
-    label: 'Komentarz w PR',
+    label: 'PR comment',
     config: { action: 'github.comment', params: { repo: '{{context.repo}}', number: '{{context.number}}', body: '{{steps.review.result}}' } },
   },
-  { id: 'end', kind: 'end', label: 'Koniec', config: {} },
+  { id: 'end', kind: 'end', label: 'End', config: {} },
 ]);
 
 const simpleApproval = chain(
@@ -167,26 +167,26 @@ const simpleApproval = chain(
     {
       id: 'work',
       kind: 'agent',
-      label: 'Praca agenta',
-      config: { agentSlug: '', instruction: '{{task.title}}\n\n{{task.description}}', artifact: { name: 'result', title: 'Wynik: {{task.title}}' } },
+      label: 'Agent work',
+      config: { agentSlug: '', instruction: '{{task.title}}\n\n{{task.description}}', artifact: { name: 'result', title: 'Result: {{task.title}}' } },
     },
-    { id: 'gate', kind: 'approval', label: 'Akceptacja', config: { approvers: 'starter', criteria: 'Wynik spełnia oczekiwania.', requiredArtifacts: ['result'], onReject: 'route' } },
-    { id: 'end', kind: 'end', label: 'Koniec', config: {} },
+    { id: 'gate', kind: 'approval', label: 'Approval', config: { approvers: 'starter', criteria: 'The result meets the expectations.', requiredArtifacts: ['result'], onReject: 'route' } },
+    { id: 'end', kind: 'end', label: 'End', config: {} },
   ],
-  [{ id: 'e-gate-reject', source: 'gate', target: 'work', condition: 'reject', label: 'Odrzucono' }],
+  [{ id: 'e-gate-reject', source: 'gate', target: 'work', condition: 'reject', label: 'Rejected' }],
 );
 
 export const TEMPLATES: WorkflowTemplate[] = [
-  { id: 'blank', name: 'Pusty', description: 'Tylko Start i Koniec — zbuduj własny proces.', graph: emptyGraph() },
-  { id: 'agent-approval', name: 'Agent + akceptacja', description: 'Agent wykonuje pracę, człowiek zatwierdza wynik lub odsyła do poprawki.', graph: simpleApproval },
+  { id: 'blank', name: 'Empty', description: 'Only Start and End; build your own process.', graph: emptyGraph() },
+  { id: 'agent-approval', name: 'Agent + approval', description: 'The agent does the work, a person approves the result or sends it back for a fix.', graph: simpleApproval },
   {
     id: 'feature-delivery',
     name: 'Feature delivery',
-    description: 'Wymagania → [bramka] → plan → [bramka] → implementacja → review → testy → [bramka] → wdrożenie.',
+    description: 'Requirements → [gate] → plan → [gate] → implementation → review → tests → [gate] → deployment.',
     graph: featureDelivery,
   },
-  { id: 'bugfix', name: 'Bugfix z Sentry', description: 'Analiza przyczyny, warunek „czy poprawiać”, poprawka, review i akceptacja.', graph: bugfix },
-  { id: 'pr-review', name: 'Code review PR', description: 'Code Reviewer ocenia PR i publikuje komentarz w GitHub.', graph: prReview },
+  { id: 'bugfix', name: 'Bugfix from Sentry', description: 'Root cause analysis, a "fix or not" condition, the fix, review and approval.', graph: bugfix },
+  { id: 'pr-review', name: 'Code review PR', description: 'Code Reviewer judges the PR and publishes a comment on GitHub.', graph: prReview },
 ];
 
 export function getTemplate(id: string): WorkflowTemplate | undefined {

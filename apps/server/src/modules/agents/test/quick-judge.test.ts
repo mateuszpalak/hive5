@@ -43,14 +43,14 @@ afterAll(async () => {
 });
 
 describe('quickJudge', () => {
-  const judge = (prompt = 'oceń') => t.services.optional('agents')!.quickJudge!({ orgId, payerUserId: ala.user.id, system: 'Router', prompt });
+  const judge = (prompt = 'judge') => t.services.optional('agents')!.quickJudge!({ orgId, payerUserId: ala.user.id, system: 'Router', prompt });
 
   it('runs one tool-less turn on the payer account', async () => {
     const state = fakeState();
     state.connected = true;
     const before = state.sessions.length;
     const res = await judge('{"x":1}');
-    expect(res).toEqual({ ok: true, text: 'Cześć! {"x":1}', model: null });
+    expect(res).toEqual({ ok: true, text: 'Hi! {"x":1}', model: null });
     const session = state.sessions[before]!;
     expect(session.tools).toEqual([]);
     expect(session.maxTurns).toBe(1);
@@ -66,7 +66,7 @@ describe('quickJudge', () => {
     state.connected = true;
     await t.services.optional('providers')!.recordLimits(ala.user.id, 'claude', {
       provider: 'claude',
-      windows: [{ id: 'five_hour', label: '5 godzin', usedPercent: 100, resetsAt: new Date(Date.now() + 3_600_000).toISOString() }],
+      windows: [{ id: 'five_hour', label: '5 hours', usedPercent: 100, resetsAt: new Date(Date.now() + 3_600_000).toISOString() }],
       fetchedAt: new Date().toISOString(),
       stale: false,
     });

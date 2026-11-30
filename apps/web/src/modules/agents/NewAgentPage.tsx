@@ -28,8 +28,8 @@ const BACK_LABEL: Record<NewAgentStep, string> = { choose: '', gallery: 'Wstecz'
 const KIND_ICON: Partial<Record<CatalogKind, ReactNode>> = { skill: <Sparkles />, app: <Plug />, agent: <Bot />, guideline: <ScrollText /> };
 
 /**
- * /agents/new — opens the two-step „Nowy agent” dialog over the agents list (U6); every entry point
- * (⌘K, links, empty states) keeps working. `?full=1` is the full form („Wszystkie ustawienia”).
+ * /agents/new: opens the two-step "New agent" dialog over the agents list (U6); every entry point
+ * (⌘K, links, empty states) keeps working. `?full=1` is the full form ("All settings").
  */
 export function NewAgentRoute() {
   const search = useSearch({ strict: false }) as NewAgentSearch;
@@ -78,7 +78,7 @@ function BlankForm({ onSaved }: { onSaved: (a: AgentDetails) => void }) {
   return <AgentForm {...(draft ? { initial: draft } : {})} onSaved={onSaved} />;
 }
 
-/** Three catalog mascots peeking out of the „Z szablonu” option. */
+/** Three catalog mascots peeking out of the "From a template" option. */
 const PREVIEW_MASCOTS = ['code-reviewer', 'product-discovery', 'bug-triager'];
 
 function StartChooser({ onPick }: { onPick: (step: 'gallery' | 'blank') => void }) {
@@ -242,7 +242,7 @@ function TemplateReview({ slug, onSaved }: { slug: string; onSaved: (a: AgentDet
   const item = useCatalogItem('agent', slug);
   const agents = useAgents();
   const [installing, setInstalling] = useState<DependencyView | null>(null);
-  // „Wszystkie ustawienia” in the dialog carries what was already typed there
+  // "All settings" in the dialog carries what was already typed there
   const [draft] = useState(() => takeFullFormDraft(slug));
   const isAdmin = hasRole('admin');
 

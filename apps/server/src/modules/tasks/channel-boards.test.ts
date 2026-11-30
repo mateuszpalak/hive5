@@ -85,7 +85,7 @@ describe('channel default board', () => {
       boards: { id: string; name: string; isDefault: boolean }[];
       channelBoard: ChannelBoard | null;
     };
-    expect(options.boards.map((b) => b.name)).toEqual(['Główna', 'Płatności']);
+    expect(options.boards.map((b) => b.name)).toEqual(['Main', 'Płatności']);
     expect(options.channelBoard).toEqual(expected);
 
     const cleared = await setBoard(ch, null);
@@ -95,7 +95,7 @@ describe('channel default board', () => {
   it('puts a task created from a message on the channel board unless a board is chosen', async () => {
     const ch = await channel('platnosci-2', projectId);
     expect((await setBoard(ch, pay.id)).statusCode).toBe(200);
-    const msg = await post(ch, 'Zwroty nie działają dla BLIK');
+    const msg = await post(ch, 'Refunds do not work for BLIK');
 
     const auto = await taskFromMessage(msg, { projectId });
     expect(auto.boardId).toBe(pay.id);
@@ -111,16 +111,16 @@ describe('channel default board', () => {
     const fromConversation = await inject('POST', '/api/tasks/from-conversation', { projectId, messageId: msg });
     expect(fromConversation.statusCode, fromConversation.body).toBe(201);
     expect((fromConversation.json() as { task: Task }).task.boardId).toBe(pay.id);
-    const byAgent = await t.services.tasks.createTask({ orgId, projectId, title: 'Od agenta', channelId: ch }, { kind: 'user', id: owner.id });
+    const byAgent = await t.services.tasks.createTask({ orgId, projectId, title: 'From an agent', channelId: ch }, { kind: 'user', id: owner.id });
     expect(byAgent.boardId).toBe(pay.id);
-    const plain = await t.services.tasks.createTask({ orgId, projectId, title: 'Bez kanału' }, { kind: 'user', id: owner.id });
+    const plain = await t.services.tasks.createTask({ orgId, projectId, title: 'No channel' }, { kind: 'user', id: owner.id });
     expect(plain.boardId).toBe(main.id);
   });
 
   it('lets a channel without a project point at any board of the org', async () => {
     const ch = await channel('bez-projektu', null);
     expect((await setBoard(ch, otherMain.id)).statusCode).toBe(200);
-    const msg = await post(ch, 'Nowy koszyk');
+    const msg = await post(ch, 'New cart');
     expect((await taskFromMessage(msg, { projectId: otherProjectId })).boardId).toBe(otherMain.id);
     expect((await taskFromMessage(msg, { projectId })).boardId).toBe(main.id);
 
@@ -138,7 +138,7 @@ describe('channel default board', () => {
     expect((await setBoard(ch, bugs.id)).statusCode).toBe(200);
     expect((await inject('DELETE', `/api/tasks/projects/${projectId}/boards/${bugs.id}`)).statusCode).toBe(200);
     expect(((await inject('GET', `/api/tasks/channels/${ch}/board`)).json() as ChannelBoardResponse).channelBoard).toBeNull();
-    expect((await taskFromMessage(await post(ch, 'Po usunięciu tablicy'), { projectId })).boardId).toBe(main.id);
+    expect((await taskFromMessage(await post(ch, 'After the board was deleted'), { projectId })).boardId).toBe(main.id);
 
     const { channelId: dm } = await t.services.chat.ensureDirectChannel({
       orgId,
@@ -151,7 +151,7 @@ describe('channel default board', () => {
     expect(dmView).toEqual({ channelBoard: null, canManage: false });
     expect((await setBoard(dm, main.id)).statusCode).toBe(403);
     const tasks = t.services.tasks as unknown as { setChannelBoard(channelId: string, boardId: string | null, actor: { kind: 'user'; id: string }): Promise<unknown> };
-    await expect(tasks.setChannelBoard(dm, main.id, { kind: 'user', id: owner.id })).rejects.toThrow(/kanałowi zespołu/);
+    await expect(tasks.setChannelBoard(dm, main.id, { kind: 'user', id: owner.id })).rejects.toThrow(/only for a team channel/);
     // a channel the person cannot read does not exist for them
     expect((await inject('GET', `/api/tasks/channels/${randomUUID()}/board`)).statusCode).toBe(404);
   });

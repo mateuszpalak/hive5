@@ -68,7 +68,7 @@ export function MemberRow({
   );
 }
 
-/** „Moje powiadomienia” — what notifies me in this conversation (members only). */
+/** "My notifications": what notifies me in this conversation (members only). */
 export function NotificationLevelField({ channel, label = 'Moje powiadomienia' }: { channel: ChannelSummary; label?: string }) {
   const setLevel = useSetNotificationLevel(channel);
   const current = effectiveLevel(channel);
@@ -96,7 +96,7 @@ export function NotificationLevelField({ channel, label = 'Moje powiadomienia' }
   );
 }
 
-/** „Gdzie pracują agenci” — the computer the conversation's agents run on (saved at once). */
+/** "Where the agents work": the computer the conversation's agents run on (saved at once). */
 export function RunnerField({ channel, autoFocus, label = 'Gdzie pracują agenci' }: { channel: ChannelSummary; autoFocus?: boolean; label?: string }) {
   const { org } = useSession();
   const qc = useQueryClient();
@@ -147,7 +147,7 @@ export function kindSentence(channel: ChannelSummary): string {
   return parts.join(' ');
 }
 
-/** „Wygląd rozmowy” — the person's own chat look, applied to the conversation next to the panel. */
+/** "Conversation appearance": the person's own chat look, applied to the conversation next to the panel. */
 export function AppearanceSection() {
   const [appearance, set] = useChatAppearance();
   const router = useRouter();

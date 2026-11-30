@@ -5,7 +5,7 @@ import { useSession } from './session';
 const MAX_SHORTCUTS = 6;
 
 /**
- * D36 / PLQ-460: a screen that works on one project, opened while the top bar says „Wszystkie
+ * D36 / PLQ-460: a screen that works on one project, opened while the top bar says "All
  * projekty”. The top bar is the only project context, so the screen has no project select of its
  * own: it asks to pick one there. The buttons are shortcuts that set the same top-bar project
  * (`setProject`), not a second, local choice.

@@ -10,13 +10,13 @@ import { createTestDatabase, dropDatabase } from '../../../test/test-db.ts';
 import { boardSlugFromName, statusOnBoard } from './board.ts';
 import type { TaskActivity, TaskBoard, TaskColumn } from './types.ts';
 
-/** PLQ-452 (D36): boards in Zadania: migration, REST, moving tasks between boards. */
+/** PLQ-452 (D36): boards in Tasks: migration, REST, moving tasks between boards. */
 
 describe('board helpers', () => {
   it('derives unique slugs and maps statuses onto another board', () => {
     expect(boardSlugFromName('Zespół Płatności')).toBe('zespol-platnosci');
     expect(boardSlugFromName('Bugi', ['bugi', 'bugi-2'])).toBe('bugi-3');
-    expect(boardSlugFromName('!!!')).toBe('tablica');
+    expect(boardSlugFromName('!!!')).toBe('board');
     expect(statusOnBoard('in_review', ['todo', 'in_review'])).toBe('in_review');
     expect(statusOnBoard('qa', ['todo', 'done'])).toBe('todo');
   });
@@ -34,7 +34,7 @@ describe('boards migration (405)', () => {
     await dropDatabase(url);
   });
 
-  it('gives every project one default board „Główna” and moves columns and tasks onto it, idempotently', async () => {
+  it('gives every project one default board "Główna" and moves columns and tasks onto it, idempotently', async () => {
     const all = await collectMigrations({ coreDir: join(SERVER_SRC, 'core/migrations'), modulesDir: join(SERVER_SRC, 'modules') });
     const isNew = (id: string) => id === '405_tasks_boards';
     expect(all.filter((m) => isNew(m.id))).toHaveLength(1);
@@ -126,7 +126,7 @@ describe('boards API', () => {
   it('creates the default board for a new project and keeps old clients on it', async () => {
     const v = await view();
     expect(v.boards).toHaveLength(1);
-    expect(v.board).toMatchObject({ name: 'Główna', slug: 'glowna', isDefault: true });
+    expect(v.board).toMatchObject({ name: 'Main', slug: 'glowna', isDefault: true });
     expect(v.columns.map((c) => c.key)).toEqual(['backlog', 'todo', 'in_progress', 'in_review', 'done']);
     expect(v.columns.every((c) => c.boardId === v.board!.id)).toBe(true);
     const task = await create({ title: 'Bez tablicy' });
@@ -167,7 +167,7 @@ describe('boards API', () => {
 
     const order = await api('PUT', `/projects/${projectId}/boards/order`, { boardIds: [pay.id, bugs.id, main.id] });
     expect(order.statusCode, order.body).toBe(200);
-    expect((order.json() as { boards: TaskBoard[] }).boards.map((x) => x.name)).toEqual(['Zespół Płatności', 'Bugi', 'Główna']);
+    expect((order.json() as { boards: TaskBoard[] }).boards.map((x) => x.name)).toEqual(['Zespół Płatności', 'Bugi', 'Main']);
     expect((await api('PUT', `/projects/${projectId}/boards/order`, { boardIds: [pay.id] })).statusCode).toBe(400);
 
     const renamed = await api('PATCH', `/projects/${projectId}/boards/${bugs.id}`, { name: 'Błędy', isDefault: true });
@@ -177,7 +177,7 @@ describe('boards API', () => {
     expect((await create({ title: 'Domyślna' })).boardId).toBe(bugs.id);
     await api('PATCH', `/projects/${projectId}/boards/${main.id}`, { isDefault: true });
 
-    // „Wszystkie tablice”: every task, the union of columns, columns per board
+    // "All boards": every task, the union of columns, columns per board
     const everything = await view('?board=all');
     expect(everything.board).toBeNull();
     expect(everything.tasks.map((x) => x.title)).toEqual(expect.arrayContaining(['Płatność kartą', 'Na głównej', 'Domyślna']));
@@ -207,7 +207,7 @@ describe('boards API', () => {
     expect(detail.key).toBe(keyBefore);
     expect(detail.columns.map((c) => c.key)).toEqual(['todo', 'qa', 'done']);
     expect(detail.boards).toHaveLength(3);
-    expect(detail.activity.find((a) => a.kind === 'board_changed')!.data).toMatchObject({ from: main.id, to: pay.id, fromName: 'Główna', toName: 'Zespół Płatności' });
+    expect(detail.activity.find((a) => a.kind === 'board_changed')!.data).toMatchObject({ from: main.id, to: pay.id, fromName: 'Main', toName: 'Zespół Płatności' });
     // explicit status on the target board
     const back = await api('PATCH', `/${task.id}`, { boardId: main.id, status: 'in_review' });
     expect((back.json() as { task: Task }).task).toMatchObject({ boardId: main.id, status: 'in_review' });
@@ -226,7 +226,7 @@ describe('boards API', () => {
     expect((await api('DELETE', `/projects/${projectId}/boards/${bugs.id}`, undefined, member)).statusCode).toBe(403);
     const res = await api('DELETE', `/projects/${projectId}/boards/${bugs.id}?moveTo=${main.id}`);
     expect(res.statusCode, res.body).toBe(200);
-    // „Błąd” and „Domyślna” (created while this board was the default)
+    // "Błąd" and "Domyślna" (created while this board was the default)
     expect(res.json()).toMatchObject({ moved: 2, to: { id: main.id } });
     const after = ((await api('GET', `/${bug.id}`)).json() as { task: Task }).task;
     expect(after).toMatchObject({ boardId: main.id, status: 'backlog', number: bug.number });

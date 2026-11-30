@@ -17,7 +17,7 @@ export function KnowledgeRealtime() {
     qc.setQueryData<CodeIndexOverview>(kKeys.code(orgId), (prev) => withCodeRepo(prev, repo));
     if (repo.status === 'ready' || repo.status === 'off') void qc.invalidateQueries({ queryKey: [...kKeys.code(orgId), 'search'] });
   });
-  // PLQ-454: a repository added, removed or made primary changes the rows of Wiedza → Kod
+  // PLQ-454: a repository added, removed or made primary changes the rows of Knowledge → Code
   useWsEvent('project.repos.updated', ({ orgId }) => void qc.invalidateQueries({ queryKey: kKeys.code(orgId) }));
   useWsEvent('knowledge.rules.changed', ({ orgId }) => void qc.invalidateQueries({ queryKey: [...kKeys.org(orgId), 'rules'] }));
   return null;

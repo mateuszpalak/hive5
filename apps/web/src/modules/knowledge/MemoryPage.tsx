@@ -7,7 +7,7 @@ import { formatDateTime, timeAgo } from './labels';
 import { SearchModeNote } from './semantic';
 import type { MemoryItem } from './types';
 
-/** /knowledge/memory — "Moja pamięć": personal facts agents acting for me know about. */
+/** /knowledge/memory: "My memory": personal facts agents acting for me know about. */
 export function MemoryPage() {
   const [q, setQ] = useState('');
   const [debounced, setDebounced] = useState('');

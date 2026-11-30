@@ -12,7 +12,7 @@ export interface TaskCardProps extends HTMLAttributes<HTMLDivElement> {
   columns: TaskColumn[];
   onOpen: () => void;
   onMove?: (status: string) => void;
-  /** „Wszystkie tablice”: the board this task is on */
+  /** "All boards": the board this task is on */
   boardName?: string | undefined;
   dragging?: boolean;
   overlay?: boolean;

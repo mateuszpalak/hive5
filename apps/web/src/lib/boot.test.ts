@@ -99,7 +99,7 @@ describe('index.html boot order', () => {
     win.__TAURI_INTERNALS__ = { invoke: vi.fn() };
     runHead();
     expect(document.documentElement.hasAttribute('data-splash')).toBe(true);
-    // a reload in the same launch („Zmień serwer”, first run done): no splash, the app reveals
+    // a reload in the same launch ("Change server", first run done): no splash, the app reveals
     document.documentElement.removeAttribute('data-splash');
     runHead();
     expect(document.documentElement.hasAttribute('data-splash')).toBe(false);

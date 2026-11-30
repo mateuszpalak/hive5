@@ -26,7 +26,7 @@ export type ChoiceOption = z.infer<typeof choiceOptionSchema>;
 export const choiceAnswerSchema = z.object({
   userId: z.string(),
   keys: z.array(z.enum(CHOICE_KEYS)).max(MAX_CHOICE_OPTIONS),
-  /** „Inna odpowiedź…” — free text */
+  /** "Other answer…": free text */
   other: z.string().max(2000).optional(),
   /** the person's reply message (absent for a moment while it is being posted) */
   messageId: z.string().optional(),
@@ -37,9 +37,9 @@ export type ChoiceAnswer = z.infer<typeof choiceAnswerSchema>;
 export const messageChoicesSchema = z.object({
   question: z.string().min(1).max(500),
   options: z.array(choiceOptionSchema).min(2).max(MAX_CHOICE_OPTIONS),
-  /** offer „Inna odpowiedź…” (free text) */
+  /** offer "Other answer…" (free text) */
   allowOther: z.boolean(),
-  /** several options may be picked (checkboxes + „Wyślij”) */
+  /** several options may be picked (checkboxes + "Send") */
   multiple: z.boolean(),
   /** the agent asking — its next turn is started by the answer (null: a decision a person's script asked) */
   agentId: z.string().nullable(),
@@ -56,7 +56,7 @@ export const messageChoicesSchema = z.object({
       id: z.string(),
       via: z.enum(['agent', 'token']),
       context: z.string().max(4000).optional(),
-      /** the decision token's name („CI – deploy”) when a script asked */
+      /** the decision token's name ("CI – deploy") when a script asked */
       tokenName: z.string().max(80).optional(),
       cancelled: z.boolean().optional(),
     })
@@ -76,7 +76,7 @@ export const answerChoiceBodySchema = z
     keys: z.array(z.enum(CHOICE_KEYS)).max(MAX_CHOICE_OPTIONS).default([]),
     other: z.string().trim().max(2000).optional(),
   })
-  .refine((b) => b.keys.length > 0 || Boolean(b.other), { message: 'Wybierz odpowiedź' });
+  .refine((b) => b.keys.length > 0 || Boolean(b.other), { message: 'Pick an answer' });
 export type AnswerChoiceBody = z.input<typeof answerChoiceBodySchema>;
 
 /** The card of a message, or null when it has none / it is malformed. */
@@ -95,17 +95,14 @@ export function choiceAnswerText(choices: Pick<MessageChoices, 'options'>, keys:
     const o = choices.options.find((x) => x.key === k);
     return o ? `${k}. ${o.label}` : k;
   });
-  if (other) lines.push(keys.length ? `Inna odpowiedź: ${other}` : other);
+  if (other) lines.push(keys.length ? `Other answer: ${other}` : other);
   // several picks read as a list (a lone newline would join them in markdown)
   return lines.length > 1 ? lines.map((l) => `- ${l}`).join('\n') : (lines[0] ?? '');
 }
 
 /** Plain-text fallback body of a card message (transcripts, search, notifications, old clients). */
 export function choicesFallbackText(question: string, options: readonly ChoiceOption[], allowOther: boolean): string {
-  return [
-    question,
-    '',
-    ...options.map((o) => `- **${o.key}.** ${o.label}${o.description ? ` — ${o.description}` : ''}`),
-    ...(allowOther ? ['', '_Możesz też odpowiedzieć własnymi słowami._'] : []),
-  ].join('\n');
+  return [question, '', ...options.map((o) => `- **${o.key}.** ${o.label}${o.description ? `: ${o.description}` : ''}`), ...(allowOther ? ['', '_You can also answer in your own words._'] : [])].join(
+    '\n',
+  );
 }

@@ -152,7 +152,7 @@ describe('chat sidebar sections', () => {
       const head = screen.getByRole('treeitem', { name: 'Projekty, 2 nieprzeczytane kanały' });
       expect(head.getAttribute('aria-expanded')).toBe('false');
       expect(screen.queryByText('gamma')).toBeNull();
-      // unread channels stay pinned in „Nieprzeczytane”
+      // unread channels stay pinned in "Unread"
       expect(screen.getByText('alfa')).toBeTruthy();
     });
 

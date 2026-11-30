@@ -138,7 +138,7 @@ export class FakeAgents implements Pick<AgentsService, 'runAgent' | 'getAgent' |
       cancel: async () => {
         if (run.status !== 'running') return;
         this.cancelled.push(runId);
-        complete({ runId, status: 'cancelled', result: null, error: 'Anulowano' });
+        complete({ runId, status: 'cancelled', result: null, error: 'Cancelled' });
       },
     };
     if (options.idempotencyKey) this.byKey.set(`${agentId}:${options.idempotencyKey}`, handle);
@@ -147,7 +147,7 @@ export class FakeAgents implements Pick<AgentsService, 'runAgent' | 'getAgent' |
       const b: AgentScript = await (this.behaviour[agentId] ?? ((): AgentScript => ({ result: 'ok' })))(options, call);
       if (b.hang) return;
       emit({ type: 'tool_use', id: 't1', name: 'search_knowledge', input: {} });
-      emit({ type: 'message', text: `Pracuję nad: ${options.prompt.slice(0, 30)}` });
+      emit({ type: 'message', text: `Working on: ${options.prompt.slice(0, 30)}` });
       if (run.status !== 'running') return;
       complete({ runId, status: b.status ?? (b.error ? 'failed' : 'succeeded'), result: b.result ?? null, error: b.error ?? null });
     });

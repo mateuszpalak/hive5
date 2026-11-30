@@ -29,7 +29,7 @@ const downloadQuery = z.object({
 
 /** RFC 6266 / 5987 Content-Disposition with an ASCII fallback. */
 export function contentDisposition(kind: 'inline' | 'attachment', name: string): string {
-  const fallback = name.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_') || 'plik';
+  const fallback = name.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_') || 'file';
   const encoded = encodeURIComponent(name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
   return `${kind}; filename="${fallback}"; filename*=UTF-8''${encoded}`;
 }
@@ -69,7 +69,7 @@ export async function registerAttachmentRoutes(ctx: ModuleContext, attachments: 
   app.post('/attachments', { ...member, config: { rateLimit: { max: 120, timeWindow: '1 minute' } } }, async (req, reply) => {
     const org = auth.org(req);
     const user = auth.user(req);
-    if (!req.isMultipart()) throw badRequest('Wyślij plik jako multipart/form-data (pole „file”)');
+    if (!req.isMultipart()) throw badRequest('Send the file as multipart/form-data (field "file")');
     const query = uploadAttachmentFieldsSchema.parse(req.query ?? {});
     let channelId: string | null = query.channelId ?? null;
     let attachment: Attachment | null = null;
@@ -81,21 +81,21 @@ export async function registerAttachmentRoutes(ctx: ModuleContext, attachments: 
         }
         if (part.fieldname !== 'file' || attachment) {
           part.file.resume();
-          if (attachment) throw badRequest('Jeden plik na żądanie');
+          if (attachment) throw badRequest('One file per request');
           continue;
         }
         await attachments.assertCanUpload(user.id, org.id, channelId);
-        attachment = await attachments.upload({ userId: user.id, orgId: org.id, channelId, name: part.filename || 'plik', source: part.file });
+        attachment = await attachments.upload({ userId: user.id, orgId: org.id, channelId, name: part.filename || 'file', source: part.file });
       }
     } catch (err) {
       if (err instanceof HttpError || err instanceof z.ZodError) throw err;
       // busboy / @fastify/multipart parse errors (malformed body, limits)
       const e = err as { statusCode?: number; message?: string };
-      if (e.statusCode === 413) throw new HttpError(413, 'file_too_large', 'Plik jest za duży');
-      if ((e.statusCode && e.statusCode < 500) || /multipart|boundary|part/i.test(e.message ?? '')) throw badRequest('Nieprawidłowe dane formularza (multipart)');
+      if (e.statusCode === 413) throw new HttpError(413, 'file_too_large', 'The file is too large');
+      if ((e.statusCode && e.statusCode < 500) || /multipart|boundary|part/i.test(e.message ?? '')) throw badRequest('Invalid form data (multipart)');
       throw err;
     }
-    if (!attachment) throw badRequest('Brak pliku w żądaniu (pole „file”)');
+    if (!attachment) throw badRequest('No file in the request (field "file")');
     reply.code(201);
     return { attachment };
   });
@@ -127,7 +127,7 @@ export async function registerAttachmentRoutes(ctx: ModuleContext, attachments: 
     const { id } = z.object({ id: uuid }).parse(req.params);
     const { download, thumb } = z.object({ download: z.boolean().default(false), thumb: z.boolean().default(false) }).parse(req.body ?? {});
     const row = await attachments.forDownload(id, user.id);
-    if (thumb && !row.hasThumbnail) throw notFound('Brak podglądu');
+    if (thumb && !row.hasThumbnail) throw notFound('No preview');
     const path = `/api/chat/attachments/${row.id}/${encodeURIComponent(row.name)}`;
     const signed = attachments.files.signUrl(path);
     const extra = download ? '&download=1' : thumb ? '&thumb=1' : '';
@@ -154,9 +154,9 @@ export async function registerAttachmentRoutes(ctx: ModuleContext, attachments: 
     reply.header('vary', 'cookie, authorization');
 
     if (opts.thumb) {
-      if (!row.hasThumbnail) throw notFound('Brak podglądu');
+      if (!row.hasThumbnail) throw notFound('No preview');
       const thumb = await files.thumbnail(CHAT_FILES_NS, row.sha256);
-      if (!thumb) throw notFound('Brak podglądu');
+      if (!thumb) throw notFound('No preview');
       const etag = `"${row.sha256}-t"`;
       reply.header('etag', etag);
       if (req.headers['if-none-match'] === etag) return reply.code(304).send();
@@ -166,7 +166,7 @@ export async function registerAttachmentRoutes(ctx: ModuleContext, attachments: 
     }
 
     const size = await files.size(CHAT_FILES_NS, row.sha256);
-    if (size === null) throw new HttpError(410, 'gone', 'Plik nie jest już dostępny');
+    if (size === null) throw new HttpError(410, 'gone', 'The file is no longer available');
     const etag = `"${row.sha256}"`;
     reply.header('etag', etag);
     reply.header('accept-ranges', 'bytes');
@@ -182,7 +182,7 @@ export async function registerAttachmentRoutes(ctx: ModuleContext, attachments: 
     const range = parseRange(typeof req.headers.range === 'string' ? req.headers.range : undefined, size);
     if (range === 'invalid') {
       reply.header('content-range', `bytes */${size}`);
-      throw new HttpError(416, 'range_not_satisfiable', 'Nieprawidłowy zakres');
+      throw new HttpError(416, 'range_not_satisfiable', 'Invalid range');
     }
     if (range) {
       reply.code(206);

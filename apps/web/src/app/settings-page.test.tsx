@@ -146,7 +146,7 @@ describe('settings page', () => {
     expect(screen.getByText('ja@acme.example')).toBeTruthy();
   });
 
-  it('keeps the theme picker only in Wygląd; the overview shows the choice and links there', () => {
+  it('keeps the theme picker only in Appearance; the overview shows the choice and links there', () => {
     const { rerender } = renderPage();
     expect(screen.queryByRole('radiogroup', { name: 'Motyw' })).toBeNull();
     const link = screen.getAllByRole('button').find((el) => !el.closest('nav') && el.textContent?.includes('Wygląd'))!;

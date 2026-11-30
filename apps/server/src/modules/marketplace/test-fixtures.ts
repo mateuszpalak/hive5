@@ -23,11 +23,11 @@ export interface Fixture {
 const defaultFiles = (kind: CatalogKind, slug: string): Record<string, string> => {
   switch (kind) {
     case 'skill':
-      return { 'SKILL.md': `---\nname: ${slug}\ndescription: Skill ${slug} do testów\n---\n\n# ${slug}\n\nTreść.\n` };
+      return { 'SKILL.md': `---\nname: ${slug}\ndescription: Skill ${slug} for tests\n---\n\n# ${slug}\n\nContent.\n` };
     case 'guideline':
       return { 'GUIDELINE.md': `# ${slug}\n\nZasady.\n` };
     case 'agent':
-      return { 'AGENT.md': `Jesteś agentem ${slug}.\n` };
+      return { 'AGENT.md': `You are the agent ${slug}.\n` };
     case 'workflow':
       return {
         'workflow.json': JSON.stringify({
@@ -42,8 +42,8 @@ const defaultFiles = (kind: CatalogKind, slug: string): Record<string, string> =
       return {
         'automation.json': JSON.stringify({
           trigger: { kind: 'schedule', cron: '0 9 * * 1-5' },
-          actions: [{ kind: 'post_message', channelId: '{{settings.channelId}}', body: 'Dzień dobry' }],
-          settings: [{ key: 'channelId', label: 'Kanał', type: 'channel', required: true }],
+          actions: [{ kind: 'post_message', channelId: '{{settings.channelId}}', body: 'Good morning' }],
+          settings: [{ key: 'channelId', label: 'Channel', type: 'channel', required: true }],
         }),
       };
     default:

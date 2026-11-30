@@ -53,8 +53,8 @@ async function runTurn(turnId, text) {
   };
 
   if (scenario === 'text') {
-    notify('item/completed', { threadId: thread, turnId, item: { type: 'reasoning', id: 'r1', summary: ['Myślę o odpowiedzi'], content: [] } });
-    message('m1', `Codex mówi: ${text}`);
+    notify('item/completed', { threadId: thread, turnId, item: { type: 'reasoning', id: 'r1', summary: ['Thinking about the answer'], content: [] } });
+    message('m1', `Codex says: ${text}`);
     usage(1200, 200, 50);
     usage(300, 100, 25);
     notify('account/rateLimits/updated', { rateLimits: { limitId: 'codex', primary: { usedPercent: 12, windowDurationMins: 300, resetsAt: 1795975301 }, secondary: null } });
@@ -77,16 +77,16 @@ async function runTurn(turnId, text) {
           ? { ...item, status: ok ? 'completed' : 'declined', aggregatedOutput: ok ? 'removed' : null, exitCode: ok ? 0 : null }
           : { ...item, status: ok ? 'completed' : 'declined' },
     });
-    message('m1', ok ? 'Zrobione.' : 'Nie dostałem zgody.');
+    message('m1', ok ? 'Done.' : 'I did not get permission.');
     usage(100, 0, 10);
     return done('completed');
   }
   if (scenario === 'tool') {
-    const item = { type: 'dynamicToolCall', id: 'd1', namespace: 'hive', tool: 'post_note', arguments: { text: 'hej' }, status: 'inProgress', contentItems: null, success: null };
+    const item = { type: 'dynamicToolCall', id: 'd1', namespace: 'hive', tool: 'post_note', arguments: { text: 'hi' }, status: 'inProgress', contentItems: null, success: null };
     notify('item/started', { threadId: thread, turnId, item });
-    const res = await ask('item/tool/call', { threadId: thread, turnId, callId: 'd1', namespace: 'hive', tool: 'post_note', arguments: { text: 'hej' } });
+    const res = await ask('item/tool/call', { threadId: thread, turnId, callId: 'd1', namespace: 'hive', tool: 'post_note', arguments: { text: 'hi' } });
     notify('item/completed', { threadId: thread, turnId, item: { ...item, status: 'completed', contentItems: res.contentItems, success: res.success } });
-    message('m1', `Narzędzie: ${res.contentItems?.[0]?.text}`);
+    message('m1', `Tool: ${res.contentItems?.[0]?.text}`);
     return done('completed');
   }
   if (scenario === 'fail') {
@@ -94,13 +94,13 @@ async function runTurn(turnId, text) {
     return done('failed', { message: 'You have hit your usage limit', codexErrorInfo: 'usageLimitExceeded', additionalDetails: null });
   }
   if (scenario === 'crash') {
-    message('m1', 'Zaczynam…');
+    message('m1', 'Starting…');
     process.stderr.write('panic: something broke\n');
     await sleep(20);
     process.exit(3);
   }
   if (scenario === 'interrupt') {
-    message('m1', 'Pracuję długo…');
+    message('m1', 'Working for a long time…');
     interruptTurn = () => done('interrupted');
     return;
   }

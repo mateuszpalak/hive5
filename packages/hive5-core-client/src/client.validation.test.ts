@@ -205,7 +205,7 @@ describe('hello and contract revision', () => {
     expect(client.contract).toEqual({ protocol: 1, revision: 0, capabilities: null });
   });
 
-  it('refuses a daemon older than the minimum revision: „Hive5 Core wymaga aktualizacji”', async () => {
+  it('refuses a daemon older than the minimum revision: "Hive5 Core needs an update"', async () => {
     const core = new FakeCore({ contractRevision: null, version: '0.1.0' });
     cleanup.push(() => core.close());
     const err = await Hive5CoreClient.connect({
@@ -218,7 +218,7 @@ describe('hello and contract revision', () => {
     expect(err).toBeInstanceOf(CoreIncompatibleError);
     const e = err as CoreIncompatibleError;
     expect(e.compatibility).toEqual({ status: 'core-outdated', reason: 'revision', core: 0, required: 2 });
-    expect(e.message).toBe('Hive5 Core wymaga aktualizacji — zainstalowana wersja 0.1.0 jest starsza, niż potrzebuje ta aplikacja.');
+    expect(e.message).toBe('Hive5 Core needs an update: the installed version 0.1.0 is older than this app needs.');
     expect(e.reason).toBe('protocol_mismatch');
   });
 
@@ -228,7 +228,7 @@ describe('hello and contract revision', () => {
     const err = await connect(newer).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(CoreIncompatibleError);
     expect((err as CoreIncompatibleError).compatibility.status).toBe('client-outdated');
-    expect((err as CoreIncompatibleError).message).toContain('Aplikacja Hive5 wymaga aktualizacji');
+    expect((err as CoreIncompatibleError).message).toContain('The Hive5 app needs an update');
 
     const other = new ScriptedCore();
     other.helloResult = hello({ protocol: 2 });

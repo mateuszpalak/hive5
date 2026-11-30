@@ -2,7 +2,7 @@ import { API_CONTRACT_REVISION, contractCompatibility, missingCapabilities, type
 import type { PlatformKind } from '@/platform';
 
 /**
- * PLQ-466: the text of „Zgłoś problem” on the Support page. Only what helps to reproduce a bug in
+ * PLQ-466: the text of "Report a problem" on the Support page. Only what helps to reproduce a bug in
  * the app itself — versions, contract revisions, platform — never a token, a server URL, a name, an
  * e-mail address or any message content. The person adds the description by hand.
  */
@@ -36,7 +36,7 @@ export function osName(ua: string): string {
   return 'nieznany';
 }
 
-/** browser engine family and major version, e.g. „Chrome 140” (web only; the desktop app is a webview) */
+/** browser engine family and major version, e.g. "Chrome 140" (web only; the desktop app is a webview) */
 export function browserName(ua: string): string {
   const pick = (re: RegExp, name: string) => {
     const m = re.exec(ua);

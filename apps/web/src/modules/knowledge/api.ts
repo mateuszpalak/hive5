@@ -226,7 +226,7 @@ export function useSemanticMutations() {
   };
 }
 
-// ---- code index (Wiedza → Kod) ----------------------------------------------------------------
+// ---- code index (Knowledge → Code) ----------------------------------------------------------------
 
 export interface CodeFilters {
   q?: string | undefined;

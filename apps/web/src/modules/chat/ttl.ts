@@ -9,7 +9,7 @@ export function daysLabel(days: number): string {
   return days === 1 ? '1 dzień' : `${days} dni`;
 }
 
-/** „po 7 dniach bez aktywności” */
+/** "after 7 days without activity" */
 export function afterDaysLabel(days: number): string {
   return days === 1 ? 'po 1 dniu' : `po ${days} dniach`;
 }
@@ -20,7 +20,7 @@ export function clampTtl(v: number): number {
 }
 
 export interface TtlCountdown {
-  /** header text, e.g. „Archiwizacja za 3 dni” */
+  /** header text, e.g. "Archived in 3 days" */
   label: string;
   /** less than a day left */
   urgent: boolean;

@@ -9,7 +9,7 @@ const spanClass = (span: WidgetSpan) => (span === 'full' ? 'lg:col-span-2' : '')
 /**
  * The dashboard's widget grid (read-only): the visible widgets in the saved order, a lone half-width
  * widget stretched to the full row. Which widgets show and in what order is set in the right
- * sidebar's „Dostosuj pulpit” (PLQ-443, `CustomizePanel.tsx`).
+ * sidebar's "Customize the dashboard" (PLQ-443, `CustomizePanel.tsx`).
  */
 export function DashboardGrid({ widgets, render, after }: { widgets: ResolvedWidget[]; render: Render; after?: ReactNode }) {
   const visible = widgets.filter((w) => w.visible);

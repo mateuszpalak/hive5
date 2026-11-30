@@ -69,7 +69,7 @@ function TreeNode({
   );
 }
 
-/** Scope / project / type / tag tree of the docs (Wiedza section sidebar; the „Filtry” dialog when it's hidden). */
+/** Scope / project / type / tag tree of the docs (Knowledge section sidebar; the "Filters" dialog when it's hidden). */
 export function DocTree({ counts, filters, onSelect, idle }: { counts: TreeCount[]; filters: DocFilters; onSelect: (f: DocFilters) => void; idle?: boolean }) {
   const { projects } = useSession();
   const tags = useTags();

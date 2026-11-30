@@ -114,9 +114,9 @@ async fn status_discover_and_cli() {
     assert!(out.status.success());
     let v: Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(v["version"], env!("CARGO_PKG_VERSION"));
-    let out = cli(&["run", "--permission-mode", "full", "--cwd", d.workspace.to_str().unwrap(), "Cześć", "z", "CLI"]);
+    let out = cli(&["run", "--permission-mode", "full", "--cwd", d.workspace.to_str().unwrap(), "Hi", "from", "CLI"]);
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
-    assert!(String::from_utf8_lossy(&out.stdout).contains("Echo: Cześć z CLI"));
+    assert!(String::from_utf8_lossy(&out.stdout).contains("Echo: Hi from CLI"));
     let out = cli(&["ls", "--json"]);
     let v: Value = serde_json::from_slice(&out.stdout).unwrap();
     let id = v["sessions"][0]["id"].as_str().unwrap().to_string();
@@ -272,7 +272,7 @@ async fn real_frames_conform_to_the_schema_types() {
     checked_call(&mut c, "session.list", json!({})).await;
     checked_call(&mut c, "session.get", json!({"sessionId": sid})).await;
     checked_call(&mut c, "session.ack", json!({"sessionId": sid})).await;
-    checked_call(&mut c, "session.update", json!({"sessionId": sid, "name": "Przegląd", "labels": {"a": "b"}})).await;
+    checked_call(&mut c, "session.update", json!({"sessionId": sid, "name": "Review", "labels": {"a": "b"}})).await;
     let page = checked_call(&mut c, "session.read", json!({"sessionId": sid, "fromSeq": 0})).await;
     for e in page["events"].as_array().unwrap() {
         conform_frame(&json!({"jsonrpc": "2.0", "method": "event", "params": {"subscriptionId": "x", "event": e}})).unwrap();

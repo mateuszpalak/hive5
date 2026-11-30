@@ -105,15 +105,15 @@ describe('device registry', () => {
 describe('runs on devices', () => {
   it('waits for an offline device, runs on it when it connects, and can move to the server', async () => {
     const reg = await api<RegisterDeviceResponse>('POST', '/api/runners/devices', owner.token, { name: 'Laptop', os: 'linux' });
-    const agent = (await api<{ agent: AgentDetails }>('POST', '/api/agents', owner.token, { name: 'Lokalny', runnerTarget: 'my-device', permissions: 'full' })).body.agent;
+    const agent = (await api<{ agent: AgentDetails }>('POST', '/api/agents', owner.token, { name: 'Local', runnerTarget: 'my-device', permissions: 'full' })).body.agent;
 
     // someone without a device cannot use "my-device"
-    const denied = await api<{ error: { message: string } }>('POST', `/api/agents/${agent.id}/runs`, other.token, { prompt: 'cześć' });
+    const denied = await api<{ error: { message: string } }>('POST', `/api/agents/${agent.id}/runs`, other.token, { prompt: 'hi' });
     expect(denied.status).toBe(400);
-    expect(denied.body.error.message).toMatch(/urządzenia/);
+    expect(denied.body.error.message).toMatch(/device/);
 
     // device offline → waiting_for_runner
-    const started = await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, owner.token, { prompt: 'Napraw test' });
+    const started = await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, owner.token, { prompt: 'Fix the test' });
     expect(started.status).toBe(201);
     const runId = started.body.run.id;
     await waitFor(async () => (await runOf(runId)).run.status === 'waiting_for_runner');
@@ -126,28 +126,28 @@ describe('runs on devices', () => {
     const device = new FakeDevice();
     await device.connect(reg.body.token);
     const start = await device.next('run.start');
-    expect(start.job).toMatchObject({ runId, prompt: 'Napraw test', permissionMode: 'full' });
-    expect(start.job.systemPrompt).toContain('Lokalny');
+    expect(start.job).toMatchObject({ runId, prompt: 'Fix the test', permissionMode: 'full' });
+    expect(start.job.systemPrompt).toContain('Local');
     await waitFor(async () => (await runOf(runId)).run.status === 'running');
     const devices = await api<{ devices: Device[] }>('GET', '/api/runners/devices', owner.token);
     expect(devices.body.devices.find((d) => d.id === reg.body.device.id)?.online).toBe(true);
 
     // same event format as the server runner
-    device.send({ t: 'run.event', runId, event: { type: 'message', text: 'Naprawione lokalnie' } });
-    device.send({ t: 'run.event', runId: crypto.randomUUID(), event: { type: 'message', text: 'cudzy przebieg' } });
-    device.send({ t: 'run.done', runId, status: 'succeeded', result: 'Gotowe', error: null, providerSessionId: 'local-1' });
+    device.send({ t: 'run.event', runId, event: { type: 'message', text: 'Fixed locally' } });
+    device.send({ t: 'run.event', runId: crypto.randomUUID(), event: { type: 'message', text: 'a foreign run' } });
+    device.send({ t: 'run.done', runId, status: 'succeeded', result: 'Done', error: null, providerSessionId: 'local-1' });
     const done = await waitFor(async () => {
       const r = await runOf(runId);
       return r.run.status === 'succeeded' ? r : null;
     });
-    expect(done.run.result).toBe('Gotowe');
+    expect(done.run.result).toBe('Done');
     expect(done.events.map((e) => e.type)).toEqual(expect.arrayContaining(['status', 'message', 'done']));
-    expect(JSON.stringify(done.events)).not.toContain('cudzy przebieg');
+    expect(JSON.stringify(done.events)).not.toContain('a foreign run');
 
     // offline again → a new run waits; "move to server" runs it with the server runner
     await device.close();
     await waitFor(async () => (await api<{ devices: Device[] }>('GET', '/api/runners/devices', owner.token)).body.devices.every((d) => !d.online));
-    const second = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, owner.token, { prompt: 'Druga' })).body.run.id;
+    const second = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, owner.token, { prompt: 'Second' })).body.run.id;
     await waitFor(async () => (await runOf(second)).run.status === 'waiting_for_runner');
     expect((await api('POST', `/api/agents/runs/${second}/move-to-server`, owner.token)).status).toBe(200);
     const moved = await waitFor(async () => {
@@ -158,7 +158,7 @@ describe('runs on devices', () => {
     expect(moved.run.status).toBe('succeeded');
 
     // a waiting run can be cancelled
-    const third = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, owner.token, { prompt: 'Trzecia' })).body.run.id;
+    const third = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, owner.token, { prompt: 'Third' })).body.run.id;
     await waitFor(async () => (await runOf(third)).run.status === 'waiting_for_runner');
     expect((await api('POST', `/api/agents/runs/${third}/cancel`, owner.token)).status).toBe(200);
     await waitFor(async () => (await runOf(third)).run.status === 'cancelled');

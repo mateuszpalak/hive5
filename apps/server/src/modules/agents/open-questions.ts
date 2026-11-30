@@ -3,13 +3,13 @@ import type { ModuleContext } from '../../sdk.ts';
 
 /**
  * U5: before an agent asks a person something, it should know what other agents already asked them
- * — open questions (last 7 days) and recently answered ones (2 days). Sources: choice cards and „?”
+ * open questions (last 7 days) and recently answered ones (2 days). Sources: choice cards and "?"
  * messages in the chat (`chat.agentQuestionsFor`) and `request_approval` prompts.
  *
  * Privacy (PLQ-414 / DM privacy): `viewerId` is the acting user of the run that will read the list.
  * Chat questions come only from conversations the viewer can read; an approval counts only when
  * its run's conversation is readable by the viewer, or — for runs without a conversation — when
- * the viewer is the person asked (their own approvals, as in the Skrzynka).
+ * the viewer is the person asked (their own approvals, as in the Inbox).
  *
  * The list is read in a conversation too (`runChannelId`): when that conversation has other people
  * than the viewer (a channel, a DM with a colleague), questions from DMs and private channels stay
@@ -70,7 +70,7 @@ export async function listOpenQuestions(
       const channel = ok ? await chat.getChannel(channelId).catch(() => null) : null;
       res = {
         ok: ok && channel?.orgId === input.orgId,
-        where: channel ? (channel.kind === 'dm' || channel.kind === 'group_dm' ? 'wiadomość prywatna' : `#${channel.name}`) : null,
+        where: channel ? (channel.kind === 'dm' || channel.kind === 'group_dm' ? 'direct message' : `#${channel.name}`) : null,
         private: channel?.kind !== 'public',
       };
     }
@@ -97,7 +97,7 @@ export async function listOpenQuestions(
       continue;
     }
     const decided = a.status !== 'pending';
-    const decision = a.status === 'approved' ? 'zaakceptowano' : 'odrzucono';
+    const decision = a.status === 'approved' ? 'approved' : 'rejected';
     out.push({
       kind: 'approval',
       agentId: a.agentId,
@@ -125,25 +125,25 @@ function clip(s: string, max = 120): string {
   return one.length > max ? `${one.slice(0, max - 1)}…` : one;
 }
 
-/** „2 godz. temu”, „wczoraj”, „3 dni temu” — the prompt reads relative times better than ISO */
+/** "2 h ago", "yesterday", "3 days ago": the prompt reads relative times better than ISO */
 export function agoText(iso: IsoDate, now: Date = new Date()): string {
   const min = Math.max(0, Math.round((now.getTime() - new Date(iso).getTime()) / 60_000));
-  if (min < 1) return 'przed chwilą';
-  if (min < 60) return `${min} min temu`;
+  if (min < 1) return 'a moment ago';
+  if (min < 60) return `${min} min ago`;
   const h = Math.round(min / 60);
-  if (h < 24) return `${h} godz. temu`;
+  if (h < 24) return `${h} h ago`;
   const d = Math.round(h / 24);
-  return d === 1 ? 'wczoraj' : `${d} dni temu`;
+  return d === 1 ? 'yesterday' : `${d} days ago`;
 }
 
 /** Compact list for the run prompt (one line per question). */
 export function openQuestionsText(questions: OpenQuestion[], opts: { selfAgentId: Id; now?: Date }): string {
-  const KIND: Record<OpenQuestion['kind'], string> = { choice: 'karta wyboru', approval: 'prośba o akceptację', message: 'wiadomość' };
+  const KIND: Record<OpenQuestion['kind'], string> = { choice: 'choice card', approval: 'approval request', message: 'message' };
   return questions
     .map((q) => {
-      const who = q.agentId === opts.selfAgentId ? `${q.agentName} (Ty)` : q.agentName;
-      const head = `${who}, ${agoText(q.askedAt, opts.now)}${q.where ? `, ${q.where}` : ''} (${KIND[q.kind]}): „${q.question.replace(/\s+/g, ' ')}”`;
-      return `- ${head} — ${q.answered ? `odpowiedź: ${q.answer ?? 'tak'}` : 'bez odpowiedzi'}`;
+      const who = q.agentId === opts.selfAgentId ? `${q.agentName} (you)` : q.agentName;
+      const head = `${who}, ${agoText(q.askedAt, opts.now)}${q.where ? `, ${q.where}` : ''} (${KIND[q.kind]}): "${q.question.replace(/\s+/g, ' ')}"`;
+      return `- ${head}: ${q.answered ? `answer: ${q.answer ?? 'yes'}` : 'no answer'}`;
     })
     .join('\n');
 }

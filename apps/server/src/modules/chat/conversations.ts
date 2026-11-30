@@ -6,9 +6,9 @@ import type { Access, Chat } from './service.ts';
 
 /**
  * PLQ-407: tabs of a private conversation (DM / group DM). Every tab is a separate conversation
- * with its own history; the main tab („Główna”) is the channel itself — its messages have no
+ * with its own history; the main tab ("Main") is the channel itself; its messages have no
  * `conversation_id`. Title and archive are shared by everybody in the DM; the read position and
- * „closed” (hidden) tabs are per person.
+ * "closed" (hidden) tabs are per person.
  */
 
 export const MAX_CONVERSATIONS_PER_CHANNEL = 500;
@@ -95,7 +95,7 @@ const unreadSql = (where: string, readAt: string) => `
      AND NOT m.mentions @> jsonb_build_array(jsonb_build_object('kind', 'user', 'id', $1::text, 'auto', true))) AS mentions`;
 
 export interface ConversationList {
-  /** the main tab („Główna”): messages without a conversation */
+  /** the main tab ("Main"): messages without a conversation */
   main: { unread: number; mentions: number; lastMessageAt: IsoDate | null; lastReadAt: IsoDate | null };
   /** every tab of the conversation (also archived and closed ones), oldest first */
   conversations: ChatConversationSummary[];
@@ -123,7 +123,7 @@ export class ChatConversations {
   /** A DM / group DM the user may read (tabs exist only there). */
   async #requireDirect(userId: Id, channelId: Id): Promise<Access> {
     const a = await this.#chat.requireRead(userId, channelId);
-    if (!isDirectKind(a.channel.kind)) throw badRequest('Karty rozmów są dostępne tylko w wiadomościach prywatnych');
+    if (!isDirectKind(a.channel.kind)) throw badRequest('Conversation tabs are available only in direct messages');
     return a;
   }
 
@@ -155,20 +155,20 @@ export class ChatConversations {
 
   async summary(userId: Id, conversationId: Id): Promise<ChatConversationSummary> {
     const conversation = await this.get(conversationId);
-    if (!conversation) throw notFound('Nie znaleziono rozmowy');
+    if (!conversation) throw notFound('Conversation not found');
     const { conversations } = await this.list(userId, conversation.channelId);
     return conversations.find((c) => c.id === conversationId)!;
   }
 
-  /** „+” — a new, empty tab. The title comes from the first message unless one is given. */
+  /** "+": a new, empty tab. The title comes from the first message unless one is given. */
   async create(userId: Id, channelId: Id, input: { title?: string } = {}): Promise<ChatConversationSummary> {
     const a = await this.#requireDirect(userId, channelId);
-    if (!a.member || !a.canWrite) throw forbidden(a.channel.archivedAt ? 'Rozmowa jest zarchiwizowana' : 'Nie jesteś uczestnikiem tej rozmowy');
+    if (!a.member || !a.canWrite) throw forbidden(a.channel.archivedAt ? 'The conversation is archived' : 'You are not a participant of this conversation');
     const title = cleanTitle(input.title ?? '');
     const row = await this.#db.begin(async (tx) => {
       await tx`SELECT pg_advisory_xact_lock(hashtext(${`chat-conversations:${channelId}`}))`;
       const [count] = await tx<{ n: number }[]>`SELECT count(*)::int AS n FROM chat_conversations WHERE channel_id = ${channelId}`;
-      if ((count?.n ?? 0) >= MAX_CONVERSATIONS_PER_CHANNEL) throw badRequest(`Ta rozmowa ma już ${MAX_CONVERSATIONS_PER_CHANNEL} kart — zarchiwizowane też się liczą`);
+      if ((count?.n ?? 0) >= MAX_CONVERSATIONS_PER_CHANNEL) throw badRequest(`This conversation already has ${MAX_CONVERSATIONS_PER_CHANNEL} tabs; archived ones count too`);
       const [created] = await tx.unsafe<ConversationRow[]>(
         `INSERT INTO chat_conversations (org_id, channel_id, title, title_source, created_by) VALUES ($1, $2, $3, $4, $5)
          RETURNING id, channel_id, title, title_source, created_by, created_at, last_message_at, archived_at, import_meta`,
@@ -184,15 +184,15 @@ export class ChatConversations {
 
   /**
    * Rename / archive / reopen (shared — anyone in the DM who may write) and close / show the tab
-   * for myself (`hidden`). Reopening from „Archiwalne” is `{archived: false, hidden: false}`.
+   * for myself (`hidden`). Reopening from "Archived" is `{archived: false, hidden: false}`.
    */
   async update(userId: Id, conversationId: Id, patch: { title?: string; archived?: boolean; hidden?: boolean }): Promise<ChatConversationSummary> {
     const conversation = await this.get(conversationId);
-    if (!conversation) throw notFound('Nie znaleziono rozmowy');
+    if (!conversation) throw notFound('Conversation not found');
     const a = await this.#requireDirect(userId, conversation.channelId);
-    if (!a.member) throw forbidden('Nie jesteś uczestnikiem tej rozmowy');
+    if (!a.member) throw forbidden('You are not a participant of this conversation');
     const shared = patch.title !== undefined || patch.archived !== undefined;
-    if (shared && !a.canWrite) throw forbidden('Rozmowa jest zarchiwizowana');
+    if (shared && !a.canWrite) throw forbidden('The conversation is archived');
     const sets: Record<string, unknown> = {};
     if (patch.title !== undefined) {
       const title = cleanTitle(patch.title);
@@ -229,15 +229,15 @@ export class ChatConversations {
   /**
    * PLQ-436: a new tab in the person's DM with the agent holding a Claude Code CLI conversation
    * from their device. The messages are copied as they were (user → the person, assistant → the
-   * agent) without mentions, notifications or agent runs; the tab is read-only until „Kontynuuj w
-   * Hive5”.
+   * agent) without mentions, notifications or agent runs; the tab is read-only until "Continue in
+   * Hive5".
    */
   async importClaude(input: { orgId: Id; userId: Id; agentId: Id; deviceId: Id; transcript: ClaudeCliTranscript }): Promise<{ channelId: Id; conversationId: Id; imported: number }> {
     const agent = await this.#ctx.services
       .optional('agents')
       ?.getAgent(input.agentId)
       .catch(() => null);
-    if (!agent || agent.orgId !== input.orgId) throw notFound('Nie znaleziono agenta');
+    if (!agent || agent.orgId !== input.orgId) throw notFound('Agent not found');
     const { channelId } = await this.#chat.ensureDirectChannel({
       orgId: input.orgId,
       members: [
@@ -247,7 +247,7 @@ export class ChatConversations {
       createdBy: input.userId,
     });
     const a = await this.#requireDirect(input.userId, channelId);
-    if (!a.member || !a.canWrite) throw forbidden('Nie jesteś uczestnikiem tej rozmowy');
+    if (!a.member || !a.canWrite) throw forbidden('You are not a participant of this conversation');
     const { session, messages, truncated } = input.transcript;
     const meta: ChatConversationImport = {
       source: 'claude_code',
@@ -263,12 +263,12 @@ export class ChatConversations {
       truncated,
       continuedAt: null,
     };
-    const title = cleanTitle(session.title ?? '') || 'Rozmowa z Claude Code';
+    const title = cleanTitle(session.title ?? '') || 'Conversation with Claude Code';
     const times = importedTimes(messages.map((m) => m.at));
     const row = await this.#db.begin(async (tx) => {
       await tx`SELECT pg_advisory_xact_lock(hashtext(${`chat-conversations:${channelId}`}))`;
       const [count] = await tx<{ n: number }[]>`SELECT count(*)::int AS n FROM chat_conversations WHERE channel_id = ${channelId}`;
-      if ((count?.n ?? 0) >= MAX_CONVERSATIONS_PER_CHANNEL) throw badRequest(`Ta rozmowa ma już ${MAX_CONVERSATIONS_PER_CHANNEL} kart — zarchiwizowane też się liczą`);
+      if ((count?.n ?? 0) >= MAX_CONVERSATIONS_PER_CHANNEL) throw badRequest(`This conversation already has ${MAX_CONVERSATIONS_PER_CHANNEL} tabs; archived ones count too`);
       const [created] = await tx.unsafe<ConversationRow[]>(
         `INSERT INTO chat_conversations (org_id, channel_id, title, title_source, created_by, last_message_at, import_meta) VALUES ($1, $2, $3, 'manual', $4, $5, $6)
          RETURNING id, channel_id, title, title_source, created_by, created_at, last_message_at, archived_at, import_meta`,
@@ -297,14 +297,14 @@ export class ChatConversations {
     return { channelId, conversationId: conversation.id, imported: messages.length };
   }
 
-  /** „Kontynuuj w Hive5”: the importer lets new messages of an imported tab resume the Claude session. */
+  /** "Continue in Hive5": the importer lets new messages of an imported tab resume the Claude session. */
   async continueImport(userId: Id, conversationId: Id): Promise<ChatConversationSummary> {
     const conversation = await this.get(conversationId);
-    if (!conversation) throw notFound('Nie znaleziono rozmowy');
+    if (!conversation) throw notFound('Conversation not found');
     const a = await this.#requireDirect(userId, conversation.channelId);
-    if (!conversation.import) throw badRequest('Ta rozmowa nie została zaimportowana');
-    if (conversation.import.importedBy !== userId || !a.member) throw forbidden('Kontynuować może osoba, która zaimportowała rozmowę');
-    if (!a.canWrite || conversation.archivedAt) throw forbidden('Rozmowa jest zarchiwizowana');
+    if (!conversation.import) throw badRequest('This conversation was not imported');
+    if (conversation.import.importedBy !== userId || !a.member) throw forbidden('Only the person who imported the conversation can continue it');
+    if (!a.canWrite || conversation.archivedAt) throw forbidden('The conversation is archived');
     if (!conversation.import.continuedAt) {
       await this.#db`
         UPDATE chat_conversations SET import_meta = jsonb_set(import_meta, '{continuedAt}', to_jsonb(${new Date().toISOString()}::text))

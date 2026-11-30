@@ -54,7 +54,7 @@ const nodeData = {
   action: z.object({
     label,
     /** "<app>.<action>", e.g. github.comment */
-    action: z.string().regex(/^[a-z0-9-]+\.[a-zA-Z0-9_.-]+$/, 'akcja w formacie aplikacja.akcja'),
+    action: z.string().regex(/^[a-z0-9-]+\.[a-zA-Z0-9_.-]+$/, 'action in the format app.action'),
     params: z.record(z.string(), z.unknown()).default({}),
   }),
   human_task: z.object({ label, assignee, instruction: z.string().min(1) }),
@@ -92,28 +92,28 @@ export const workflowFileSchema = z
   .superRefine((g, ctx) => {
     const ids = new Set<string>();
     for (const n of g.nodes) {
-      if (ids.has(n.id)) ctx.addIssue({ code: 'custom', message: `Zduplikowany węzeł "${n.id}"`, path: ['nodes'] });
+      if (ids.has(n.id)) ctx.addIssue({ code: 'custom', message: `Duplicate node "${n.id}"`, path: ['nodes'] });
       ids.add(n.id);
     }
     const starts = g.nodes.filter((n) => n.type === 'start');
-    if (starts.length !== 1) ctx.addIssue({ code: 'custom', message: 'Workflow musi mieć dokładnie jeden węzeł start', path: ['nodes'] });
-    if (!g.nodes.some((n) => n.type === 'end')) ctx.addIssue({ code: 'custom', message: 'Workflow musi mieć co najmniej jeden węzeł end', path: ['nodes'] });
+    if (starts.length !== 1) ctx.addIssue({ code: 'custom', message: 'The workflow must have exactly one start node', path: ['nodes'] });
+    if (!g.nodes.some((n) => n.type === 'end')) ctx.addIssue({ code: 'custom', message: 'The workflow must have at least one end node', path: ['nodes'] });
     const edgeIds = new Set<string>();
     const types = new Map(g.nodes.map((n) => [n.id, n.type]));
     for (const e of g.edges) {
-      if (edgeIds.has(e.id)) ctx.addIssue({ code: 'custom', message: `Zduplikowana krawędź "${e.id}"`, path: ['edges'] });
+      if (edgeIds.has(e.id)) ctx.addIssue({ code: 'custom', message: `Duplicate edge "${e.id}"`, path: ['edges'] });
       edgeIds.add(e.id);
       if (!ids.has(e.source) || !ids.has(e.target)) {
-        ctx.addIssue({ code: 'custom', message: `Krawędź "${e.id}" wskazuje na nieistniejący węzeł`, path: ['edges'] });
+        ctx.addIssue({ code: 'custom', message: `Edge "${e.id}" points to a node that does not exist`, path: ['edges'] });
         continue;
       }
       const sourceType = types.get(e.source);
-      if (sourceType === 'end') ctx.addIssue({ code: 'custom', message: `Krawędź "${e.id}" wychodzi z węzła end`, path: ['edges'] });
+      if (sourceType === 'end') ctx.addIssue({ code: 'custom', message: `Edge "${e.id}" goes out of an end node`, path: ['edges'] });
       if (sourceType === 'condition' && e.condition !== 'true' && e.condition !== 'false') {
-        ctx.addIssue({ code: 'custom', message: `Krawędź "${e.id}" z węzła warunku musi mieć condition "true" albo "false"`, path: ['edges'] });
+        ctx.addIssue({ code: 'custom', message: `Edge "${e.id}" from a condition node must have condition "true" or "false"`, path: ['edges'] });
       }
       if (sourceType === 'approval' && e.condition !== undefined && e.condition !== 'approved' && e.condition !== 'rejected') {
-        ctx.addIssue({ code: 'custom', message: `Krawędź "${e.id}" z bramki musi mieć condition "approved" albo "rejected"`, path: ['edges'] });
+        ctx.addIssue({ code: 'custom', message: `Edge "${e.id}" from a gate must have condition "approved" or "rejected"`, path: ['edges'] });
       }
     }
     // every node reachable from start
@@ -129,11 +129,11 @@ export const workflowFileSchema = z
             queue.push(e.target);
           }
       }
-      for (const n of g.nodes) if (!seen.has(n.id)) ctx.addIssue({ code: 'custom', message: `Węzeł "${n.id}" jest nieosiągalny ze startu`, path: ['nodes'] });
+      for (const n of g.nodes) if (!seen.has(n.id)) ctx.addIssue({ code: 'custom', message: `Node "${n.id}" cannot be reached from the start`, path: ['nodes'] });
     }
     for (const n of g.nodes) {
       if (n.type !== 'end' && !g.edges.some((e) => e.source === n.id)) {
-        ctx.addIssue({ code: 'custom', message: `Węzeł "${n.id}" nie ma krawędzi wyjściowej`, path: ['nodes'] });
+        ctx.addIssue({ code: 'custom', message: `Node "${n.id}" has no outgoing edge`, path: ['nodes'] });
       }
     }
   });
@@ -231,11 +231,11 @@ export const automationFileSchema = z
   })
   .superRefine((a, ctx) => {
     const ids = a.actions.flatMap((x) => (x.id ? [x.id] : []));
-    if (new Set(ids).size !== ids.length) ctx.addIssue({ code: 'custom', message: 'Zduplikowane id akcji', path: ['actions'] });
+    if (new Set(ids).size !== ids.length) ctx.addIssue({ code: 'custom', message: 'Duplicate action ids', path: ['actions'] });
     const keys = new Set(a.settings.map((s) => s.key));
     const text = JSON.stringify(a.actions);
     for (const m of text.matchAll(/\{\{\s*settings\.([a-zA-Z0-9_]+)/g)) {
-      if (!keys.has(m[1]!)) ctx.addIssue({ code: 'custom', message: `Nieznane ustawienie "settings.${m[1]}"`, path: ['settings'] });
+      if (!keys.has(m[1]!)) ctx.addIssue({ code: 'custom', message: `Unknown setting "settings.${m[1]}"`, path: ['settings'] });
     }
   });
 
@@ -315,7 +315,7 @@ export function composeFrontmatterDoc(doc: SkillDocument): string {
 }
 
 export const skillFrontmatterSchema = z.object({
-  name: z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/, 'name: małe litery, cyfry i myślniki (max 64)'),
+  name: z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/, 'name: lowercase letters, digits and hyphens (max 64)'),
   description: z.string().min(1).max(1024),
 });
 
@@ -325,8 +325,8 @@ export function validateSkillMd(text: string, slug: string): { ok: true; doc: Sk
   const fm = Object.fromEntries(doc.frontmatter);
   const parsed = skillFrontmatterSchema.safeParse(fm);
   if (!parsed.success) return { ok: false, error: `SKILL.md: ${parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}` };
-  if (parsed.data.name !== slug) return { ok: false, error: `SKILL.md: name "${parsed.data.name}" musi być równe slugowi "${slug}"` };
-  if (!doc.body.trim()) return { ok: false, error: 'SKILL.md: treść skilla jest pusta' };
+  if (parsed.data.name !== slug) return { ok: false, error: `SKILL.md: name "${parsed.data.name}" must equal the slug "${slug}"` };
+  if (!doc.body.trim()) return { ok: false, error: 'SKILL.md: the skill content is empty' };
   return { ok: true, doc };
 }
 

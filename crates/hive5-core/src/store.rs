@@ -38,7 +38,7 @@ pub fn ensure_owned_private_dir(path: &Path) -> io::Result<()> {
         if !meta.file_type().is_dir() || meta.uid() != euid || meta.mode() & 0o077 != 0 {
             return Err(io::Error::new(
                 io::ErrorKind::PermissionDenied,
-                format!("{} nie jest prywatnym katalogiem tego użytkownika (właściciel {}, tryb {:o})", path.display(), meta.uid(), meta.mode() & 0o7777),
+                format!("{} is not a private directory of this user (owner {}, mode {:o})", path.display(), meta.uid(), meta.mode() & 0o7777),
             ));
         }
         Ok(())

@@ -37,7 +37,7 @@ describe('repository Sentry project migration (023 core)', () => {
     const shop = await project('sklep', { sentryProject: ' backend ', githubRepo: 'acme/sklep' });
     await repo(shop, 'sklep', true);
     await repo(shop, 'worker', false);
-    const bare = await project('bez-repo', { sentryProject: 'bare' });
+    const bare = await project('no-repo', { sentryProject: 'bare' });
     const invalid = await project('zly', { sentryProject: 'not a slug!' });
     await repo(invalid, 'zly', true);
     const none = await project('pusty', {});

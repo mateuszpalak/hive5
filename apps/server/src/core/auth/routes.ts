@@ -67,7 +67,7 @@ function escapeHtml(s: string): string {
 /** Minimal standalone page (shown in the system browser during desktop login, or on errors). */
 export function authPage(title: string, message: string, opts: { redirect?: string } = {}): string {
   const redirect = opts.redirect ? escapeHtml(opts.redirect) : '';
-  return `<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${escapeHtml(title)} · Hive5</title>
 <style>
 :root{color-scheme:light dark;--bg:#f8fafc;--fg:#0f172a;--muted:#64748b;--card:#fff;--accent:#f59e0b}
@@ -79,7 +79,7 @@ a.btn{display:inline-block;background:var(--accent);color:#1a1200;text-decoratio
 .logo{font-size:2rem;margin-bottom:8px}
 </style>${redirect ? `<meta http-equiv="refresh" content="0;url=${redirect}">` : ''}</head>
 <body><main class="card"><div class="logo">🐝</div><h1>${escapeHtml(title)}</h1><p>${escapeHtml(message)}</p>
-${redirect ? `<a class="btn" href="${redirect}">Otwórz aplikację Hive5</a>` : '<a class="btn" href="/">Wróć do Hive5</a>'}</main></body></html>`;
+${redirect ? `<a class="btn" href="${redirect}">Open the Hive5 app</a>` : '<a class="btn" href="/">Back to Hive5</a>'}</main></body></html>`;
 }
 
 export interface AuthRoutesDeps {
@@ -119,15 +119,15 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: AuthRoutesD
   }));
 
   app.get('/auth/google/start', strictLimit, async (req, reply) => {
-    if (!google) throw new HttpError(503, 'google_disabled', 'Logowanie Google nie jest skonfigurowane');
+    if (!google) throw new HttpError(503, 'google_disabled', 'Google login is not configured');
     const q = startQuerySchema.parse(req.query);
     let redirect: string | null = null;
     if (q.client !== 'web') {
       // codes for native clients travel through hive5:// (any local app can register it) or a
       // loopback port: without a PKCE challenge an interceptor could redeem them
-      if (!q.challenge) throw badRequest('Brak parametru challenge (PKCE) — zaktualizuj aplikację Hive5');
+      if (!q.challenge) throw badRequest('Missing challenge parameter (PKCE); update the Hive5 app');
       if (!q.redirect || !isAllowedNativeRedirect(q.redirect)) {
-        throw badRequest(`Niedozwolony adres powrotu (dozwolone: ${APP_SCHEME}://… lub http://127.0.0.1:<port>)`);
+        throw badRequest(`Return address not allowed (allowed: ${APP_SCHEME}://… or http://127.0.0.1:<port>)`);
       }
       redirect = q.redirect;
     }
@@ -150,32 +150,32 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: AuthRoutesD
         return reply
           .type('text/html')
           .status(200)
-          .send(authPage('Logowanie nieudane', message, { redirect: url.toString() }));
+          .send(authPage('Login failed', message, { redirect: url.toString() }));
       }
-      return reply.type('text/html').status(status).send(authPage('Logowanie nieudane', message));
+      return reply.type('text/html').status(status).send(authPage('Login failed', message));
     };
 
-    if (!q.state) return fail(400, 'Brak parametru state.');
+    if (!q.state) return fail(400, 'Missing state parameter.');
     const [st] = await db<
       { codeVerifier: string; nonce: string; client: SessionClient; redirectUri: string | null; returnTo: string; clientChallenge: string | null; createdAt: string }[]
     >`DELETE FROM oauth_states WHERE state = ${q.state}
       RETURNING code_verifier, nonce, client, redirect_uri, return_to, client_challenge, created_at`;
     if (!st || Date.now() - Date.parse(st.createdAt) > STATE_TTL_MS) {
-      return fail(400, 'Sesja logowania wygasła. Spróbuj ponownie.');
+      return fail(400, 'The login session expired. Try again.');
     }
-    if (q.error || !q.code) return fail(400, 'Logowanie zostało anulowane.', st.redirectUri, q.error ?? 'cancelled');
+    if (q.error || !q.code) return fail(400, 'Login was cancelled.', st.redirectUri, q.error ?? 'cancelled');
 
     let identityInfo;
     try {
       identityInfo = await google.exchangeCode({ code: q.code, codeVerifier: st.codeVerifier, redirectUri, nonce: st.nonce });
     } catch (err) {
       log.warn({ err }, 'google code exchange failed');
-      return fail(502, 'Nie udało się zweryfikować logowania Google.', st.redirectUri);
+      return fail(502, 'Could not verify the Google login.', st.redirectUri);
     }
-    if (!identityInfo.emailVerified) return fail(403, 'Adres e-mail konta Google nie jest zweryfikowany.', st.redirectUri, 'unverified');
+    if (!identityInfo.emailVerified) return fail(403, 'The Google account e-mail address is not verified.', st.redirectUri, 'unverified');
     if (!isEmailAllowed(config, identityInfo.email)) {
       log.warn({ email: identityInfo.email }, 'login rejected by allowlist');
-      return fail(403, `Konto ${identityInfo.email} nie ma dostępu do tego serwera Hive5.`, st.redirectUri, 'not_allowed');
+      return fail(403, `The account ${identityInfo.email} has no access to this Hive5 server.`, st.redirectUri, 'not_allowed');
     }
 
     const user = await identity.upsertUser({
@@ -196,13 +196,13 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: AuthRoutesD
     const target = new URL(st.redirectUri!);
     target.searchParams.set('code', code);
     if (target.protocol === 'http:') return reply.redirect(target.toString());
-    return reply.type('text/html').send(authPage('Zalogowano', 'Możesz wrócić do aplikacji Hive5. Jeśli nie otworzyła się sama, kliknij poniżej.', { redirect: target.toString() }));
+    return reply.type('text/html').send(authPage('Logged in', 'You can go back to the Hive5 app. If it did not open by itself, click below.', { redirect: target.toString() }));
   });
 
   app.post('/auth/exchange', strictLimit, async (req): Promise<AuthTokenResponse> => {
     const body = authExchangeBodySchema.parse(req.body);
     const consumed = await sessions.consumeAuthCode(body.code, body.verifier);
-    if (!consumed) throw unauthorized('Kod logowania jest nieprawidłowy lub wygasł');
+    if (!consumed) throw unauthorized('The login code is invalid or expired');
     const user = await identity.getUser(consumed.userId);
     if (!user) throw unauthorized();
     const { token, session } = await issueSession(req, user.id, consumed.client);

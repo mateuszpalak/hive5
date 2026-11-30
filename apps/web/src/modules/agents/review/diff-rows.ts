@@ -65,7 +65,7 @@ export const FILE_CHANGE_LABELS = {
   renamed: 'przeniesiony',
 } as const satisfies Record<ResultFileChangeKind, string>;
 
-/** „3 pliki”, „1 plik”, „5 plików” */
+/** Polish plural of "file": "3 pliki", "1 plik", "5 plików" */
 export function filesLabel(n: number): string {
   if (n === 1) return '1 plik';
   const last = n % 10;

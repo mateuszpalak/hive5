@@ -1,7 +1,7 @@
 /**
  * Risk traits of an agent approval (tool call in `ask_first` mode or `request_approval`), shown as
  * chips on the approval card. Derived from the tool name and its arguments with a small, readable
- * rule set (agents/README.md „Cechy ryzyka”) — a hint for the person deciding, never a permission
+ * rule set (agents/README.md "Risk traits"), a hint for the person deciding, never a permission
  * check. High risk (production / irreversible, or two traits at once) asks for press-and-hold.
  */
 
@@ -13,22 +13,22 @@ export interface ApprovalRisk {
   traits: ApprovalRiskTrait[];
 }
 
-/** chip labels (Polish UI), in display order */
+/** chip labels, in display order */
 export const APPROVAL_RISK_LABEL: Record<ApprovalRiskTrait, string> = {
-  production: 'produkcja',
-  irreversible: 'nieodwracalne',
-  external: 'wychodzi poza firmę',
-  cost: 'koszt',
-  personal_data: 'dane osobowe',
+  production: 'production',
+  irreversible: 'irreversible',
+  external: 'leaves the company',
+  cost: 'cost',
+  personal_data: 'personal data',
 };
 
 /** one-sentence explanation of each chip (tooltip / screen readers) */
 export const APPROVAL_RISK_HINT: Record<ApprovalRiskTrait, string> = {
-  production: 'Dotyka środowiska produkcyjnego albo wdrożenia.',
-  irreversible: 'Tej operacji nie da się łatwo cofnąć (usuwanie, nadpisanie historii).',
-  external: 'Dane albo wiadomość opuszczają Hive5 (sieć, zewnętrzna usługa, e-mail).',
-  cost: 'Może wygenerować koszt (płatności, zasoby w chmurze, publikacja).',
-  personal_data: 'W argumentach są dane osobowe (e-mail, telefon, PESEL, IBAN).',
+  production: 'Touches the production environment or a deployment.',
+  irreversible: 'This operation cannot easily be undone (deletion, history rewrite).',
+  external: 'Data or a message leaves Hive5 (network, external service, e-mail).',
+  cost: 'May incur a cost (payments, cloud resources, publishing).',
+  personal_data: 'The arguments contain personal data (e-mail, phone, PESEL, IBAN).',
 };
 
 const ORDER: ApprovalRiskTrait[] = ['production', 'irreversible', 'external', 'cost', 'personal_data'];

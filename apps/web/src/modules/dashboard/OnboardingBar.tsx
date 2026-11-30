@@ -6,7 +6,7 @@ import type { Id, OrgMembersResponse } from '@hive/contracts';
 import { api, coreKeys, useSession } from '@/shell';
 import { Button, cn, DEFAULT_MASCOT, toast } from '@/ui';
 /* eslint-disable hive/module-boundaries -- onboarding walks across modules (Claude account, agents, a first DM): until the web has a typed
-   cross-module surface these reads and the „Nowy agent” dialog are imported from the agents and chat modules (follow-up). */
+   cross-module surface these reads and the "New agent" dialog are imported from the agents and chat modules (follow-up). */
 import { useAgents, useProviderStatus } from '../agents/api';
 import { openNewAgent, teamTemplate } from '../agents/team-templates';
 import { useChannels } from '../chat/hooks';
@@ -47,7 +47,7 @@ function useOnboardingFacts() {
   };
 }
 
-/** U7 — the „Pierwsze kroki” bar at the top of Pulpit. */
+/** U7: the "First steps" bar at the top of the Dashboard. */
 export function OnboardingBar() {
   const { org, user, settings, updateSettings } = useSession();
   const state = onboardingStateOf(settings, org.id);
@@ -56,7 +56,7 @@ export function OnboardingBar() {
   const doneCount = steps.filter((s) => s.done).length;
   const visible = !loading && shouldShowOnboarding({ state, userCreatedAt: user.createdAt, complete: current === null });
   const hop = useHopOnProgress(doneCount, visible);
-  // „Napisz do agenta” goes to an agent I created in the dialog, else the first one in the team
+  // "Write to an agent" goes to an agent I created in the dialog, else the first one in the team
   const target = agents.find((a) => settings.agentSetup?.[a.id]) ?? agents[0] ?? null;
   if (!visible) return null;
 

@@ -20,7 +20,7 @@ export interface RemindersServiceShim {
   complete(input: { id: Id; userId: Id }): Promise<Reminder>;
 }
 
-/** What the „Koszt agentów” widget needs. `userId: null` = whole org (admins). */
+/** What the "Agent cost" widget needs. `userId: null` = whole org (admins). */
 export interface UsageReportShim {
   usageReport(input: { orgId: Id; userId: Id | null; from: IsoDate; to: IsoDate }): Promise<UsageReport>;
 }

@@ -18,7 +18,7 @@ import * as repo from './repo.ts';
 import { promptOf, type DiffComments } from './diff-comments.ts';
 import type { ResultReviews, ReviewActor } from './reviews.ts';
 
-const uuid = z.string().uuid('Niepoprawny identyfikator');
+const uuid = z.string().uuid('Invalid identifier');
 const idParams = z.object({ id: uuid });
 /** runs per `GET /reviews/by-runs` (the chat batches the replies on screen) */
 const MAX_BATCH = 50;
@@ -28,8 +28,8 @@ const MAX_BATCH = 50;
  * - `GET /runs/:runId/review` — the review a run produced a version for (or `null`)
  * - `GET /reviews/by-runs?ids=` — reviews of up to 50 runs (chat cards)
  * - `GET /reviews/:id`, `GET /reviews/:id/diff?version=&against=`
- * - `POST /reviews/:id/accept {version}` — „Przyjmij tę wersję”
- * - `POST /reviews/:id/revise {version, feedback, requestId?}` — „Popraw” (the caller runs and pays)
+ * - `POST /reviews/:id/accept {version}` : "Accept this version"
+ * - `POST /reviews/:id/revise {version, feedback, requestId?}` : "Revise" (the caller runs and pays)
  * - `POST /reviews/:id/merge {version}` — commit the accepted latest version to the task branch
  * PLQ-431 line comments:
  * - `GET|POST /reviews/:id/comments` — comments of every version (drafts: only the viewer's), new one on `{version, path, side, start, end, body}`
@@ -37,7 +37,7 @@ const MAX_BATCH = 50;
  * - `PATCH|DELETE /diff-comments/:id` — the author's draft
  * - `POST /runs/:runId/comments/send {commentIds, text, requestId?}` — steer or next turn (the caller pays)
  * - `POST /diff-comments/sent {commentIds, chatMessageId}` — the chat composer sent the tokens
- * - „Popraw” (`/reviews/:id/revise`) takes `commentIds` too
+ * - "Revise" (`/reviews/:id/revise`) takes `commentIds` too
  * Reading needs read access to every run of the review; deciding and commenting also need an app session.
  */
 export function registerReviewRoutes(ctx: ModuleContext, reviews: ResultReviews, comments: DiffComments): void {
@@ -54,7 +54,7 @@ export function registerReviewRoutes(ctx: ModuleContext, reviews: ResultReviews,
     const { runId } = z.object({ runId: uuid }).parse(req.params);
     const actor = actorOf(req);
     const run = await repo.getRun(db, runId);
-    if (!run || run.orgId !== auth.org(req).id || !(await access.canRead(actor.id, run))) throw notFound('Nie znaleziono przebiegu');
+    if (!run || run.orgId !== auth.org(req).id || !(await access.canRead(actor.id, run))) throw notFound('Run not found');
     return { review: await reviews.forRun(runId, actor) };
   });
 
@@ -67,7 +67,7 @@ export function registerReviewRoutes(ctx: ModuleContext, reviews: ResultReviews,
   app.get('/reviews/:id', member, async (req) => {
     const { id } = idParams.parse(req.params);
     const review = await reviews.get(id, actorOf(req), auth.org(req).id);
-    if (!review) throw notFound('Nie znaleziono przeglądu wyniku');
+    if (!review) throw notFound('Result review not found');
     return { review };
   });
 

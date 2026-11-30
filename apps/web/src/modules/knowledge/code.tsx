@@ -5,7 +5,7 @@ import { Badge, cn, type BadgeTone } from '@/ui';
 import { MatchBadges } from './semantic';
 import type { CodeIndexOverview, CodeRepoInfo, CodeRepoStatus, CodeSearchHit } from './types';
 
-/** UI labels of the code index (Wiedza → Kod). */
+/** UI labels of the code index (Knowledge → Code). */
 export const CODE_STATUS_LABEL: Record<CodeRepoStatus, string> = {
   off: 'Nie indeksowane',
   'no-repo': 'Brak repozytorium',
@@ -32,7 +32,7 @@ const SKIP_LABEL: Record<string, string> = {
   limit: 'ponad limit serwera',
 };
 
-/** "pominięto 12 plików: 9 zależności…, 3 binarne" ('' when nothing was skipped). */
+/** "skipped 12 files: 9 dependencies…, 3 binary" ('' when nothing was skipped). */
 export function skippedSummary(skipped: Record<string, number>): string {
   const parts = Object.entries(skipped)
     .filter(([, n]) => n > 0)
@@ -111,7 +111,7 @@ function CoverageRow({ state, title, detail }: { state: 'yes' | 'partial' | 'no'
 
 /**
  * What the Wiedza search covers — the in-product answer to "is my code / chat / file indexed?".
- * Shown on Wiedza → Kod and in Ustawienia → Wiedza.
+ * Shown on Knowledge → Code and in Settings → Knowledge.
  */
 export function CoverageList({ overview, className }: { overview: CodeIndexOverview | undefined; className?: string }) {
   const withRepo = overview?.repos.filter((r) => r.source) ?? [];

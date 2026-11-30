@@ -5,7 +5,7 @@ import { AutomationsRealtime } from './AutomationsRealtime';
 import { IntegrationsPanel } from './IntegrationsPanel';
 import { AutomationViewsSection, validateAutomationsSearch } from './Sidebar';
 
-/** Automatyzacje (PLAN §9) + Ustawienia → Integracje (GitHub, Sentry). */
+/** Automations (PLAN §9) + Settings → Integrations (GitHub, Sentry). */
 export default defineWebModule({
   id: 'automations',
   routes: (parent) => [

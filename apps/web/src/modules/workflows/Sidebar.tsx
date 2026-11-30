@@ -5,7 +5,7 @@ import { usePendingApprovals } from './api';
 
 type Tab = 'workflows' | 'runs' | 'approvals';
 
-/** Which view the path is in: the list's `?tab=`, a run page → Przebiegi, an editor → Definicje. */
+/** Which view the path is in: the list's `?tab=`, a run page → Runs, an editor → Definitions. */
 export function workflowsView(pathname: string, search: Record<string, unknown>): Tab | null {
   if (pathname === '/workflows') {
     const tab = search['tab'];

@@ -29,7 +29,7 @@ import { capabilitiesFor } from './policy.ts';
 /**
  * PLQ-430 autonomy levels on the server: the stored values per scope (org → project → agent →
  * channel → automation → run), the effective level of a run (checked at every tool approval, so a
- * change on the run page applies to the next call), and the „Co Hive5 zdecydował za Ciebie” log.
+ * change on the run page applies to the next call), and the "What Hive5 decided for you" log.
  * The pure parts (cascade, what Auto allows) are in `packages/contracts/src/autonomy.ts`.
  *
  * Authority (D5, D25, D32): a value is set only by a signed-in person through the API. Everyone
@@ -49,7 +49,7 @@ export const autonomyPlaceQuerySchema = z.object({
 
 export const autonomyUpdateSchema = z.object({
   scope: z.enum(AUTONOMY_SCOPES),
-  scopeId: z.string().uuid('Niepoprawny identyfikator'),
+  scopeId: z.string().uuid('Invalid identifier'),
   level: z.enum(AUTONOMY_LEVELS).nullable(),
   forEveryone: z.boolean().optional(),
 });
@@ -57,7 +57,7 @@ export const autonomyUpdateSchema = z.object({
 export const autoDecisionsQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(50),
   before: z.string().datetime({ offset: true }).optional(),
-  /** only today (the counter's „Zobacz”) */
+  /** only today (the counter's "View") */
   today: z.enum(['1', '0']).optional(),
   /** the browser's time zone, used when the profile has none */
   tz: z.string().max(64).optional(),
@@ -120,7 +120,7 @@ export function runPlace(run: AutonomyRun): AutonomyPlace {
   };
 }
 
-/** the level picked when the run was started („Uruchom” with a level): stored in the run's context */
+/** the level picked when the run was started ("Run" with a level): stored in the run's context */
 function startLevel(run: AutonomyRun): AutonomyLevel | null {
   const v = run.context?.['autonomyLevel'];
   return typeof v === 'string' && (AUTONOMY_LEVELS as readonly string[]).includes(v) ? (v as AutonomyLevel) : null;
@@ -184,42 +184,42 @@ export function createAutonomy(ctx: ModuleContext) {
 
   async function assertScope(orgId: Id, viewer: Viewer, update: z.infer<typeof autonomyUpdateSchema>): Promise<{ userId: Id | null }> {
     const { scope, scopeId } = update;
-    if (update.level && !autonomyLevelsFor(scope).includes(update.level)) throw badRequest('Poziomu Full nie można ustawić dla całej organizacji');
+    if (update.level && !autonomyLevelsFor(scope).includes(update.level)) throw badRequest('The Full level cannot be set for the whole organization');
     const everyone = Boolean(update.forEveryone);
-    if (everyone && !viewer.isAdmin) throw forbidden('Poziom dla wszystkich ustawia tylko administrator');
+    if (everyone && !viewer.isAdmin) throw forbidden('Only an admin sets the level for everyone');
     switch (scope) {
       case 'org':
-        if (scopeId !== orgId) throw badRequest('Niepoprawna organizacja');
+        if (scopeId !== orgId) throw badRequest('Invalid organization');
         return { userId: everyone ? null : viewer.userId };
       case 'project': {
         const [p] = await db<{ id: Id }[]>`SELECT id FROM projects WHERE id = ${scopeId} AND org_id = ${orgId}`;
-        if (!p) throw notFound('Nie znaleziono projektu');
+        if (!p) throw notFound('Project not found');
         return { userId: everyone ? null : viewer.userId };
       }
       case 'agent': {
         const [a] = await db<{ id: Id }[]>`SELECT id FROM agents WHERE id = ${scopeId} AND org_id = ${orgId}`;
-        if (!a) throw notFound('Nie znaleziono agenta');
+        if (!a) throw notFound('Agent not found');
         return { userId: everyone ? null : viewer.userId };
       }
       case 'channel': {
         const chat = ctx.services.optional('chat');
         const channel = await chat?.getChannel(scopeId);
-        if (!chat || !channel || channel.orgId !== orgId || !(await chat.canRead(viewer.userId, scopeId))) throw notFound('Nie znaleziono kanału');
+        if (!chat || !channel || channel.orgId !== orgId || !(await chat.canRead(viewer.userId, scopeId))) throw notFound('Channel not found');
         return { userId: everyone ? null : viewer.userId };
       }
       case 'automation':
         // runs of automations are not started by a person: only an admin decides for them (D25)
-        if (!viewer.isAdmin) throw forbidden('Poziom autonomii automatyzacji ustawia tylko administrator');
+        if (!viewer.isAdmin) throw forbidden('Only an admin sets the autonomy level of an automation');
         return { userId: null };
       case 'run': {
         const [r] = await db<{ orgId: Id; actingUserId: Id }[]>`SELECT org_id, acting_user_id FROM agent_runs WHERE id = ${scopeId}`;
-        if (!r || r.orgId !== orgId) throw notFound('Nie znaleziono przebiegu');
-        if (r.actingUserId !== viewer.userId && !viewer.isAdmin) throw forbidden('Poziom przebiegu ustawia osoba, w imieniu której działa agent, albo administrator');
+        if (!r || r.orgId !== orgId) throw notFound('Run not found');
+        if (r.actingUserId !== viewer.userId && !viewer.isAdmin) throw forbidden('The run level is set by the person the agent acts for, or an admin');
         return { userId: null };
       }
       default: {
         const unknown: never = scope;
-        throw badRequest(`Nieznany zakres: ${String(unknown)}`);
+        throw badRequest(`Unknown scope: ${String(unknown)}`);
       }
     }
   }
@@ -263,8 +263,8 @@ export function createAutonomy(ctx: ModuleContext) {
       let run: AutonomyRun | null = null;
       if (query.runId) {
         const [r] = await db<AutonomyRun[]>`SELECT id, org_id, agent_id, acting_user_id, context FROM agent_runs WHERE id = ${query.runId}`;
-        if (!r || r.orgId !== orgId) throw notFound('Nie znaleziono przebiegu');
-        if (r.actingUserId !== viewer.userId && !viewer.isAdmin) throw notFound('Nie znaleziono przebiegu');
+        if (!r || r.orgId !== orgId) throw notFound('Run not found');
+        if (r.actingUserId !== viewer.userId && !viewer.isAdmin) throw notFound('Run not found');
         run = r;
         place = runPlace(r);
         trusted = runIsTrusted(r);
@@ -335,7 +335,7 @@ export function createAutonomy(ctx: ModuleContext) {
       return toSetting(row!);
     },
 
-    /** „Co Hive5 zdecydował za Ciebie”: the viewer's tool calls allowed without asking (rules and levels). */
+    /** "What Hive5 decided for you": the viewer's tool calls allowed without asking (rules and levels). */
     async decisions(orgId: Id, viewer: Viewer, query: z.infer<typeof autoDecisionsQuerySchema>): Promise<AutoDecisionsResponse> {
       const timeZone = await viewerTimeZone(viewer.userId, query.tz);
       const since = await startOfToday(timeZone);
@@ -378,10 +378,10 @@ export function createAutonomy(ctx: ModuleContext) {
         decidedAt: iso(r.decidedAt),
         via: r.autonomyLevel ? 'autonomy' : 'rule',
         reason: r.autonomyLevel
-          ? `poziom autonomii ${r.autonomyLevel === 'full' ? 'Full' : 'Auto'}`
+          ? `autonomy level ${r.autonomyLevel === 'full' ? 'Full' : 'Auto'}`
           : r.ruleKind && r.rulePattern
             ? permissionRuleLabel({ kind: r.ruleKind, pattern: r.rulePattern })
-            : 'reguła „Zawsze pozwalaj”',
+            : 'rule "Always allow"',
         level: r.autonomyLevel,
         source: r.autonomySource,
         ruleId: r.ruleId,
@@ -390,7 +390,7 @@ export function createAutonomy(ctx: ModuleContext) {
       return { entries, today: { count: await countSince(orgId, viewer.userId, since), since, timeZone } };
     },
 
-    /** the dashboard / status bar counter „Hive5 zdecydował dziś za Ciebie N razy” */
+    /** the dashboard / status bar counter "Hive5 decided for you N times today" */
     async today(orgId: Id, userId: Id): Promise<{ today: number; since: string }> {
       const since = await startOfToday(await viewerTimeZone(userId));
       return { today: await countSince(orgId, userId, since), since };
@@ -398,7 +398,7 @@ export function createAutonomy(ctx: ModuleContext) {
   };
 }
 
-/** „z projektu Hive5” — what the audit line and the log say about where a level came from */
+/** "from project Hive5": what the audit line and the log say about where a level came from */
 export function autonomySourceText(effective: EffectiveAutonomy): string | null {
   if (!effective.source) return null;
   const from = AUTONOMY_SCOPE_FROM[effective.source.scope];

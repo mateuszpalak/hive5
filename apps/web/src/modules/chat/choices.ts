@@ -48,7 +48,7 @@ export function isLastInTimeline(row: Element | null): boolean {
   return rows[rows.length - 1] === row;
 }
 
-/** „za 40 min” / „za 3 godz.” / „za 2 dni” — time left on a card with an expiry. */
+/** "in 40 min" / "in 3 h" / "in 2 days": time left on a card with an expiry. */
 export function expiresInLabel(expiresAt: string, now: Date = new Date()): string {
   const min = Math.max(1, Math.ceil((new Date(expiresAt).getTime() - now.getTime()) / 60_000));
   if (min < 60) return `za ${min} min`;

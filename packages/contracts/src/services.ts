@@ -134,7 +134,7 @@ export interface ChatService {
   /** PLQ-432: decision requests (`request_decision`, `hive ask`) */
   decisions?: ChatDecisionsService;
   /**
-   * U5: choice cards and „?” messages agents addressed to `personId` since `since` (answered ones only
+   * U5: choice cards and "?" messages agents addressed to `personId` since `since` (answered ones only
    * when answered after `answeredSince`), newest first — only from conversations `viewerId` can read.
    */
   agentQuestionsFor?(input: {
@@ -251,7 +251,7 @@ export interface AgentsService {
   /**
    * F12: may these agents run now in this agent ↔ agent chain (agents mentioned by an agent reply)?
    * `allowed: false` — the chain used its allowance and waits for the payer (a brake card was posted);
-   * „Kontynuuj” emits `agent.chain.continued` with the runs to start.
+   * "Continue" emits `agent.chain.continued` with the runs to start.
    */
   checkChain?(input: { orgId: Id; channelId: Id; chainId: Id; payerId: Id; triggerMessageId: Id; agentIds: Id[] }): Promise<{ allowed: boolean }>;
 }
@@ -403,7 +403,7 @@ export interface AutomationsService {
   emitTrigger(input: EmitTriggerInput): Promise<{ runIds: Id[] }>;
   /**
    * GitHub access for coding work in a project: the repo mapped to it (Integracje → GitHub →
-   * "Repozytoria projektów", or the project's githubRepo) and the org's token (server-side only).
+   * "Project repositories", or the project's githubRepo) and the org's token (server-side only).
    */
   githubAccess(orgId: Id, projectId: Id): Promise<{ repo: string | null; token: string | null }>;
   /**
@@ -466,7 +466,7 @@ export interface KnowledgeService {
   /** org + project guidelines merged into one markdown block for agent instructions */
   guidelinesFor(projectId: Id | null, orgId: Id): Promise<{ docs: KnowledgeDoc[]; text: string }>;
   /**
-   * Code index (Wiedza → Kod): search the indexed files of the org's project repositories (only
+   * Code index (Knowledge → Code): search the indexed files of the org's project repositories (only
    * repositories with code indexing switched on; PLQ-454: per repository).
    */
   searchCode?(input: CodeSearchInput): Promise<CodeSearchResult>;

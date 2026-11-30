@@ -18,11 +18,11 @@ describe('sniffMime', () => {
   });
 
   it('types text by extension but never trusts it for binaries', () => {
-    expect(sniffMime(text('# Tytuł\n\nTreść'), 'notatki.md')).toBe('text/markdown');
+    expect(sniffMime(text('# Title\n\nContent'), 'notes.md')).toBe('text/markdown');
     expect(sniffMime(text('{"a":1}'), 'dane.json')).toBe('application/json');
-    expect(sniffMime(text('zwykły tekst zażółć'), 'bez-rozszerzenia')).toBe('text/plain');
-    expect(sniffMime(text('<!DOCTYPE html><script>alert(1)</script>'), 'nie-html.txt')).toBe('text/plain');
-    expect(sniffMime(text('<!DOCTYPE html><script>alert(1)</script>'), 'bez')).toBe('text/html');
+    expect(sniffMime(text('plain text zażółć'), 'no-extension')).toBe('text/plain');
+    expect(sniffMime(text('<!DOCTYPE html><script>alert(1)</script>'), 'not-html.txt')).toBe('text/plain');
+    expect(sniffMime(text('<!DOCTYPE html><script>alert(1)</script>'), 'none')).toBe('text/html');
     expect(sniffMime(text('<svg xmlns="http://www.w3.org/2000/svg"/>'), 'logo')).toBe('image/svg+xml');
     expect(sniffMime(bytes(1, 2, 0, 4, 5), 'dane.json')).toBe('application/octet-stream');
     expect(sniffMime(text('FROM node:26'), 'Dockerfile')).toBe('text/plain');

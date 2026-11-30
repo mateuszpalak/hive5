@@ -45,7 +45,7 @@ function Label({ text, unread }: { text: string; unread: boolean }) {
   return <span className={cn(unread && 'font-semibold text-white')}>{text}</span>;
 }
 
-/** how many rows a list shows before „+N więcej” — keeps the DM and agent headers in view at 900 px */
+/** how many rows a list shows before "+N more": keeps the DM and agent headers in view at 900 px */
 const LIST_LIMIT = 5;
 
 const isUnread = (c: ChannelSummary, active: string | null) => c.id !== active && (c.unread > 0 || c.mentions > 0);
@@ -108,10 +108,10 @@ function EmptyFilter({ filter }: { filter: SidebarFilter }) {
 }
 
 /**
- * „Nieprzeczytane” pinned above the channels: every conversation with something new, so an unread DM
+ * "Unread" pinned above the channels: every conversation with something new, so an unread DM
  * never hides below the fold of a long channel list. Hidden when everything is read.
  *
- * Under the „Nieprzeczytane” / „Wzmianki” filters this is the whole list: it shows an empty state when
+ * Under the "Unread" / "Mentions" filters this is the whole list: it shows an empty state when
  * nothing matches, and keeps the conversation you just opened from it in place (otherwise it would
  * vanish the moment it is read).
  */
@@ -157,7 +157,7 @@ export function UnreadSection() {
   );
 }
 
-/** „+” on the „Kanały” heading */
+/** "+" on the "Channels" heading */
 function AddChannelMenu() {
   const navigate = useNavigate();
   return (
@@ -192,7 +192,7 @@ const CATEGORY_COPY: GroupCopy = {
   emptyHint: 'Przeciągnij tu kanał',
 };
 
-/** „2 nieprzeczytane” (screen readers: the badge of a collapsed category) */
+/** "2 unread" (screen readers: the badge of a collapsed category) */
 export function unreadChannelsLabel(n: number): string {
   if (n === 1) return '1 nieprzeczytany kanał';
   const tens = n % 100;
@@ -201,9 +201,9 @@ export function unreadChannelsLabel(n: number): string {
 }
 
 /**
- * „Kanały” with the person's categories (idea U8): each category is a collapsible group with its own
- * „+N więcej”, a collapsed one shows how many of its channels are unread. Channels outside every
- * category stay under „Kanały”. Unread channels live in „Nieprzeczytane” above, whatever their category.
+ * "Channels" with the person's categories (idea U8): each category is a collapsible group with its own
+ * "+N more", a collapsed one shows how many of its channels are unread. Channels outside every
+ * category stay under "Channels". Unread channels live in "Unread" above, whatever their category.
  */
 export function ChannelsSection() {
   const { channels: all, isLoading } = useVisibleChannels();
@@ -219,7 +219,7 @@ export function ChannelsSection() {
   const arranged = useMemo(() => arrangeGroups(all, sg.groups, (c) => c.id), [all, sg.groups]);
   const byId = useMemo(() => new Map(all.map((c) => [c.id, c])), [all]);
 
-  // what each group lists: read channels (unread ones are pinned above), cut to „+N więcej”
+  // what each group lists: read channels (unread ones are pinned above), cut to "+N more"
   const blocks = [
     ...arranged.groups.map(({ group, members }) => ({ id: group.id, kind: 'custom' as const, group, members, expanded: isExpanded(group.id), toggle: () => toggleExpanded(group.id) })),
     { id: REST_GROUP, kind: 'rest' as const, group: null, members: arranged.rest, expanded: restExpanded, toggle: toggleRest },
@@ -352,7 +352,7 @@ function DmLabel({ channel, me, text, unread }: { channel: ChannelSummary; me: s
   );
 }
 
-/** „Wiadomości”: every DM; under „DM” all of them uncollapsed, under „Agenci” only conversations with agents. */
+/** "Messages": every DM; under "DM" all of them uncollapsed, under "Agents" only conversations with agents. */
 export function DirectMessagesSection() {
   const { user } = useSession();
   const { dms: every } = useVisibleChannels();
@@ -361,10 +361,10 @@ export function DirectMessagesSection() {
   const active = useActiveChannelId();
   const [filter] = useSidebarFilter();
   const [expandedPref, toggle] = useSidebarExpanded('chat.dms');
-  // a filter shows every match — „+N więcej” is only for the full sidebar
+  // a filter shows every match: "+N more" is only for the full sidebar
   const expanded = expandedPref || filter !== 'all';
   const all = useMemo(() => (filter === 'agents' ? every.filter((c) => isAgentDm(c, user.id)) : every), [every, filter, user.id]);
-  // unread conversations live in „Nieprzeczytane” above
+  // unread conversations live in "Unread" above
   const dms = useMemo(() => all.filter((c) => !isUnread(c, active)), [all, active]);
   const { shown, hidden } = expanded ? { shown: dms, hidden: 0 } : collapseList(dms, LIST_LIMIT, (c) => c.id === active);
   return (

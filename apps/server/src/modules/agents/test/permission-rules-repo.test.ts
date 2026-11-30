@@ -8,7 +8,7 @@ import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 import type { AgentApproval, AgentDetails, AgentRunDetails } from '../types.ts';
 
-/** PLQ-458 (D36): file „Zawsze pozwalaj” rules belong to one repository of the project. */
+/** PLQ-458 (D36): file "Always allow" rules belong to one repository of the project. */
 
 const git = (args: string[], cwd: string) =>
   execFileSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } }).trim();
@@ -105,7 +105,7 @@ beforeAll(async () => {
   pluginsDir = await writeFakePlugins();
   t = await createTestApp({ modules: ['agents'], env: { HIVE_PLUGINS_DIR: pluginsDir } });
   ala = await t.login('ala@example.com', 'Ala');
-  projectId = (await api<{ project: { id: string } }>('POST', '/api/projects', { name: 'Sklep' })).body.project.id;
+  projectId = (await api<{ project: { id: string } }>('POST', '/api/projects', { name: 'Shop' })).body.project.id;
   for (const [slug, dir] of [
     ['web', web],
     ['payments', payments],
@@ -133,7 +133,7 @@ describe('file rules per repository (PLQ-458)', { timeout: 60_000 }, () => {
   it('binds a file rule to the run repository and matches it only there', async () => {
     const { rule, options } = await createRule(edit('src/a.ts'), { repoId: repo('web').id }, (o) => o.proposals.find((p) => p.pattern === 'src/**')!.key);
     expect(options).toMatchObject({ eligible: true, repo: { id: repo('web').id, name: 'web', slug: 'web' } });
-    expect((options as Extract<PermissionRuleOptions, { eligible: true }>).proposals[1]!.allows).toContain('Tylko w repozytorium web.');
+    expect((options as Extract<PermissionRuleOptions, { eligible: true }>).proposals[1]!.allows).toContain('Only in repository web.');
     expect(rule).toMatchObject({ kind: 'edit_path', pattern: 'src/**', projectId, repoId: repo('web').id, repoName: 'web', repoSlug: 'web' });
     const [runRow] = await t.db<{ repoId: string | null }[]>`SELECT repo_id FROM agent_runs WHERE id = (SELECT run_id FROM agent_approvals WHERE id = ${rule.sourceApprovalId})`;
     expect(runRow?.repoId).toBe(repo('web').id);

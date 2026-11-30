@@ -8,7 +8,7 @@ import { Markdown, withEmptyTasks } from './Markdown';
 afterEach(cleanup);
 
 describe('Markdown task lists', () => {
-  it('renders GFM task items — also empty ones from templates — as checkboxes', () => {
+  it('renders GFM task items (also empty ones from templates) as checkboxes', () => {
     const { container } = render(<Markdown>{'### Działania\n\n- [ ]\n- [x] Zrobione\n- zwykły punkt'}</Markdown>);
     const boxes = container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
     expect(boxes).toHaveLength(2);

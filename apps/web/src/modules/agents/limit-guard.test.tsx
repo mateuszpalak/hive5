@@ -91,7 +91,7 @@ describe('limit guard helpers', () => {
     expect(pauseLimitLine(pause, now)).toMatch(/^Sesja \(5 godzin\): zostało 4% · odnowi się dziś \d\d:\d\d \(za 2 h 10 min\)$/);
     expect(pauseLimitLine({ ...pause, resetsAt: null }, now)).toBe('Sesja (5 godzin): zostało 4% · czas odnowienia nieznany');
     expect(chainCostLine(brake)).toBe('koszt dotąd $0,42 · 9% okna 5 h (próg 15%) · 6 z 6 przebiegów');
-    // no reading at the chain's start: the payer's window now, or a clear „no data”
+    // no reading at the chain's start: the payer's window now, or a clear "no data"
     expect(chainCostLine({ ...brake, percentUsed: null })).toBe('koszt dotąd $0,42 · okno 5 h: 38% użyte (udziału łańcucha nie zmierzono) · 6 z 6 przebiegów');
     expect(chainCostLine({ ...brake, percentUsed: null, payerFiveHourPercent: null })).toBe('koszt dotąd $0,42 · limit: nieznane · 6 z 6 przebiegów');
   });

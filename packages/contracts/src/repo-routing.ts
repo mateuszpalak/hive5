@@ -2,7 +2,7 @@ import type { Id, ProjectRepo } from './domain.ts';
 
 /**
  * PLQ-453 (D36): repository routing. An agent never guesses the repository it works in. Order:
- * 1. the run's repository (`context.repoId`, e.g. „Zleć zadanie” with a repository chosen),
+ * 1. the run's repository (`context.repoId`, e.g. "Assign a task" with a repository chosen),
  * 2. the task's repository (`Task.repoId`),
  * 3. the board's default repository, when the board has exactly one,
  * 4. the project's only repository.
@@ -44,7 +44,7 @@ export function resolveRepoRoute(input: RepoRouteInput): RepoRoute {
 /** One line per repository for prompts and decision cards: `slug` (role) name: description, branch. */
 export function repoMapLine(repo: Pick<ProjectRepo, 'slug' | 'name' | 'role' | 'description' | 'githubRepo' | 'defaultBranch'>): string {
   const where = repo.githubRepo ? `, GitHub ${repo.githubRepo}` : '';
-  const branch = repo.defaultBranch ? `, gałąź ${repo.defaultBranch}` : '';
+  const branch = repo.defaultBranch ? `, branch ${repo.defaultBranch}` : '';
   const desc = repo.description.trim().replace(/\s+/g, ' ');
   return `\`${repo.slug}\` (${repo.role}) ${repo.name}${where}${branch}${desc ? `: ${desc.slice(0, 300)}` : ''}`;
 }

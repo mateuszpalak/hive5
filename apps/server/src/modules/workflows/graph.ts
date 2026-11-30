@@ -118,7 +118,7 @@ export function emptyGraph(): WorkflowGraph {
   return {
     nodes: [
       { id: 'start', kind: 'start', label: 'Start', position: { x: 0, y: 0 }, config: {} },
-      { id: 'end', kind: 'end', label: 'Koniec', position: { x: 0, y: 240 }, config: {} },
+      { id: 'end', kind: 'end', label: 'End', position: { x: 0, y: 240 }, config: {} },
     ],
     edges: [{ id: 'e-start-end', source: 'start', target: 'end' }],
   };
@@ -267,19 +267,19 @@ export function validateGraph(graph: WorkflowGraph): GraphIssue[] {
   const issues: GraphIssue[] = [];
   const ids = new Set<string>();
   for (const n of graph.nodes) {
-    if (ids.has(n.id)) issues.push({ level: 'error', nodeId: n.id, message: `Zduplikowany identyfikator węzła „${n.id}”` });
+    if (ids.has(n.id)) issues.push({ level: 'error', nodeId: n.id, message: `Duplicate node identifier "${n.id}"` });
     ids.add(n.id);
   }
   const edgeIds = new Set<string>();
   for (const e of graph.edges) {
-    if (edgeIds.has(e.id)) issues.push({ level: 'error', edgeId: e.id, message: `Zduplikowany identyfikator krawędzi „${e.id}”` });
+    if (edgeIds.has(e.id)) issues.push({ level: 'error', edgeId: e.id, message: `Duplicate edge identifier "${e.id}"` });
     edgeIds.add(e.id);
-    if (!ids.has(e.source) || !ids.has(e.target)) issues.push({ level: 'error', edgeId: e.id, message: 'Krawędź wskazuje na nieistniejący węzeł' });
+    if (!ids.has(e.source) || !ids.has(e.target)) issues.push({ level: 'error', edgeId: e.id, message: 'The edge points to a node that does not exist' });
   }
   const idx = indexGraph(graph);
-  if (idx.startIds.length === 0) issues.push({ level: 'error', message: 'Workflow musi mieć węzeł Start' });
-  if (idx.startIds.length > 1) issues.push({ level: 'warning', message: 'Workflow ma kilka węzłów Start — wszystkie zostaną uruchomione równolegle' });
-  if (!graph.nodes.some((n) => n.kind === 'end')) issues.push({ level: 'warning', message: 'Brak węzła Koniec — przebieg zakończy się, gdy nie będzie już nic do zrobienia' });
+  if (idx.startIds.length === 0) issues.push({ level: 'error', message: 'The workflow must have a Start node' });
+  if (idx.startIds.length > 1) issues.push({ level: 'warning', message: 'The workflow has several Start nodes; all of them start in parallel' });
+  if (!graph.nodes.some((n) => n.kind === 'end')) issues.push({ level: 'warning', message: 'No End node; the run ends when there is nothing left to do' });
 
   const reachable = reachableFromStart(idx);
   for (const n of graph.nodes) {
@@ -288,57 +288,57 @@ export function validateGraph(graph: WorkflowGraph): GraphIssue[] {
     const incoming = idx.incoming.get(n.id) ?? [];
     const outgoing = idx.outgoing.get(n.id) ?? [];
     if (n.kind !== 'start' && idx.startIds.length > 0 && !reachable.has(n.id)) {
-      issues.push({ level: 'warning', nodeId: n.id, message: `Węzeł „${name}” jest nieosiągalny ze Startu` });
+      issues.push({ level: 'warning', nodeId: n.id, message: `Node "${name}" cannot be reached from Start` });
     }
     if (n.kind !== 'end' && outgoing.length === 0 && graph.nodes.length > 1) {
-      issues.push({ level: 'warning', nodeId: n.id, message: `Węzeł „${name}” nie ma wyjścia` });
+      issues.push({ level: 'warning', nodeId: n.id, message: `Node "${name}" has no way out` });
     }
     switch (n.kind) {
       case 'start':
-        if (incoming.length) issues.push({ level: 'error', nodeId: n.id, message: 'Do węzła Start nie mogą prowadzić krawędzie' });
+        if (incoming.length) issues.push({ level: 'error', nodeId: n.id, message: 'No edges can lead to the Start node' });
         break;
       case 'end':
-        if (outgoing.length) issues.push({ level: 'warning', nodeId: n.id, message: 'Krawędzie wychodzące z węzła Koniec są ignorowane' });
+        if (outgoing.length) issues.push({ level: 'warning', nodeId: n.id, message: 'Edges going out of the End node are ignored' });
         break;
       case 'agent':
-        if (!str(c['agentId']) && !str(c['agentSlug']) && !str(c['remoteAgentId']) && !str(c['remoteAgent'])) issues.push({ level: 'error', nodeId: n.id, message: `Węzeł „${name}”: wybierz agenta` });
-        if (!str(c['instruction'])) issues.push({ level: 'warning', nodeId: n.id, message: `Węzeł „${name}”: brak instrukcji dla agenta` });
+        if (!str(c['agentId']) && !str(c['agentSlug']) && !str(c['remoteAgentId']) && !str(c['remoteAgent'])) issues.push({ level: 'error', nodeId: n.id, message: `Node "${name}": choose an agent` });
+        if (!str(c['instruction'])) issues.push({ level: 'warning', nodeId: n.id, message: `Node "${name}": no instruction for the agent` });
         if (str(c['runner']) && !/^(server|my-device|device:[A-Za-z0-9_-]{1,80})$/.test(str(c['runner']))) {
-          issues.push({ level: 'error', nodeId: n.id, message: `Węzeł „${name}”: niepoprawny runner (server, my-device albo device:<id>)` });
+          issues.push({ level: 'error', nodeId: n.id, message: `Node "${name}": invalid runner (server, my-device or device:<id>)` });
         }
         break;
       case 'approval': {
         const approvers = c['approvers'];
         if (approvers === undefined || (Array.isArray(approvers) && approvers.length === 0)) {
-          issues.push({ level: 'warning', nodeId: n.id, message: `Bramka „${name}”: brak zatwierdzających — zatwierdzi osoba uruchamiająca` });
+          issues.push({ level: 'warning', nodeId: n.id, message: `Gate "${name}": no approvers; the person who starts the run approves` });
         }
-        if (!str(c['criteria'])) issues.push({ level: 'warning', nodeId: n.id, message: `Bramka „${name}”: brak kryteriów akceptacji` });
+        if (!str(c['criteria'])) issues.push({ level: 'warning', nodeId: n.id, message: `Gate "${name}": no acceptance criteria` });
         const rejectEdges = outgoing.filter((e) => {
           const k = classifyEdge(e, 'approval');
           return k.kind === 'decision' && k.decision === 'reject';
         });
         if (c['onReject'] === 'route' && rejectEdges.length === 0) {
-          issues.push({ level: 'warning', nodeId: n.id, message: `Bramka „${name}”: brak ścieżki „odrzucono” — odrzucenie zakończy przebieg błędem` });
+          issues.push({ level: 'warning', nodeId: n.id, message: `Gate "${name}": no "rejected" path; a rejection ends the run with an error` });
         }
         break;
       }
       case 'condition': {
         const expr = str(c['expression']);
-        if (!expr) issues.push({ level: 'error', nodeId: n.id, message: `Warunek „${name}”: brak wyrażenia` });
+        if (!expr) issues.push({ level: 'error', nodeId: n.id, message: `Condition "${name}": no expression` });
         else {
           const err = checkExpression(expr);
-          if (err) issues.push({ level: 'error', nodeId: n.id, message: `Warunek „${name}”: ${err}` });
+          if (err) issues.push({ level: 'error', nodeId: n.id, message: `Condition "${name}": ${err}` });
         }
         break;
       }
       case 'action': {
         const action = str(c['action']);
-        if (!action) issues.push({ level: 'error', nodeId: n.id, message: `Akcja „${name}”: wybierz akcję` });
-        else if (!/^[a-z0-9-]+\.[a-z0-9_.-]+$/i.test(action)) issues.push({ level: 'error', nodeId: n.id, message: `Akcja „${name}”: nazwa musi mieć postać aplikacja.akcja` });
+        if (!action) issues.push({ level: 'error', nodeId: n.id, message: `Action "${name}": choose an action` });
+        else if (!/^[a-z0-9-]+\.[a-z0-9_.-]+$/i.test(action)) issues.push({ level: 'error', nodeId: n.id, message: `Action "${name}": the name must have the form app.action` });
         break;
       }
       case 'human_task':
-        if (!str(c['title']) && !n.label) issues.push({ level: 'warning', nodeId: n.id, message: 'Zadanie dla człowieka bez tytułu' });
+        if (!str(c['title']) && !n.label) issues.push({ level: 'warning', nodeId: n.id, message: 'Human task without a title' });
         break;
     }
   }
@@ -348,7 +348,7 @@ export function validateGraph(graph: WorkflowGraph): GraphIssue[] {
     const k = classifyEdge(e, src.kind);
     if (k.kind === 'expression') {
       const err = checkExpression(k.expression);
-      if (err) issues.push({ level: 'error', edgeId: e.id, message: `Warunek krawędzi: ${err}` });
+      if (err) issues.push({ level: 'error', edgeId: e.id, message: `Edge condition: ${err}` });
     }
   }
   return issues;

@@ -63,14 +63,14 @@ fn valid_env_name(name: &str) -> bool {
 /// Validate the request's `env` additions (names, sizes, deny list).
 pub fn validate_request_env(env: &BTreeMap<String, String>) -> RpcResult<()> {
     if env.len() > 100 {
-        return Err(RpcError::invalid_params_reason(ErrorReason::InvalidEnv, "Za dużo zmiennych środowiska (maks. 100)"));
+        return Err(RpcError::invalid_params_reason(ErrorReason::InvalidEnv, "Too many environment variables (max. 100)"));
     }
     for (k, v) in env {
         if !valid_env_name(k) || is_denied_request_env(k) {
-            return Err(RpcError::invalid_params_reason(ErrorReason::InvalidEnv, format!("Zmienna środowiska niedozwolona: {k}")));
+            return Err(RpcError::invalid_params_reason(ErrorReason::InvalidEnv, format!("Environment variable not allowed: {k}")));
         }
         if v.len() > 32 * 1024 {
-            return Err(RpcError::invalid_params_reason(ErrorReason::InvalidEnv, format!("Wartość zmiennej {k} jest za długa")));
+            return Err(RpcError::invalid_params_reason(ErrorReason::InvalidEnv, format!("The value of variable {k} is too long")));
         }
     }
     Ok(())
@@ -111,13 +111,14 @@ pub fn build_env(
 pub fn confine(roots: &[PathBuf], path: &str) -> RpcResult<PathBuf> {
     let p = Path::new(path);
     if !p.is_absolute() {
-        return Err(RpcError::invalid_params_reason(ErrorReason::InvalidCwd, "cwd musi być ścieżką bezwzględną"));
+        return Err(RpcError::invalid_params_reason(ErrorReason::InvalidCwd, "cwd must be an absolute path"));
     }
-    let canon = std::fs::canonicalize(p).map_err(|_| RpcError::invalid_params_reason(ErrorReason::InvalidCwd, format!("Katalog nie istnieje: {path}")))?;
+    let canon =
+        std::fs::canonicalize(p).map_err(|_| RpcError::invalid_params_reason(ErrorReason::InvalidCwd, format!("The directory does not exist: {path}")))?;
     if inside_roots(roots, &canon) {
         Ok(canon)
     } else {
-        Err(RpcError::cwd_forbidden(format!("Katalog {path} jest poza dozwolonymi katalogami roboczymi")))
+        Err(RpcError::cwd_forbidden(format!("The directory {path} is outside the allowed working directories")))
     }
 }
 
@@ -127,10 +128,10 @@ pub fn confine(roots: &[PathBuf], path: &str) -> RpcResult<PathBuf> {
 pub fn confine_config_dir(cfg: &Config, workspace_roots: &[PathBuf], state: &Path, dir: &str) -> RpcResult<PathBuf> {
     let p = Path::new(dir);
     if !p.is_absolute() {
-        return Err(RpcError::invalid_params_reason(ErrorReason::InvalidConfigDir, "claudeConfigDir musi być ścieżką bezwzględną"));
+        return Err(RpcError::invalid_params_reason(ErrorReason::InvalidConfigDir, "claudeConfigDir must be an absolute path"));
     }
     let canon = std::fs::canonicalize(p)
-        .map_err(|_| RpcError::invalid_params_reason(ErrorReason::InvalidConfigDir, format!("Katalog konfiguracji Claude nie istnieje: {dir}")))?;
+        .map_err(|_| RpcError::invalid_params_reason(ErrorReason::InvalidConfigDir, format!("The Claude config directory does not exist: {dir}")))?;
     let mut roots: Vec<PathBuf> = cfg.isolation.run_as.config_roots.clone();
     roots.extend(workspace_roots.iter().cloned());
     let canon_roots: Vec<PathBuf> = roots.iter().map(|r| std::fs::canonicalize(r).unwrap_or_else(|_| r.clone())).collect();
@@ -141,7 +142,7 @@ pub fn confine_config_dir(cfg: &Config, workspace_roots: &[PathBuf], state: &Pat
     } else {
         Err(RpcError::invalid_params_reason(
             ErrorReason::ConfigDirForbidden,
-            format!("Katalog konfiguracji Claude {dir} jest poza dozwolonymi katalogami (isolation.runAs.configRoots)"),
+            format!("The Claude config directory {dir} is outside the allowed directories (isolation.runAs.configRoots)"),
         ))
     }
 }
@@ -155,9 +156,9 @@ pub fn require_dropped_uid(caps: &Caps, plan: &Plan, kind: crate::types::Session
     Err(RpcError::spawn_failed(
         ErrorReason::IsolationRequired,
         match kind {
-            crate::types::SessionKind::Terminal => "Terminale są niedostępne, gdy Hive5 Core działa jako root (sesje muszą działać jako osobny użytkownik)",
+            crate::types::SessionKind::Terminal => "Terminals are not available when Hive5 Core runs as root (sessions must run as a separate user)",
             crate::types::SessionKind::Agent => {
-                "Hive5 Core działa jako root — sesja agenta wymaga osobnego użytkownika (isolation.runAsKey i isolation.runAs.enabled)"
+                "Hive5 Core runs as root: an agent session needs a separate user (isolation.runAsKey and isolation.runAs.enabled)"
             }
         },
     ))
@@ -317,7 +318,7 @@ pub fn plan(
         } else if required {
             return Err(RpcError::spawn_failed(
                 ErrorReason::IsolationUnavailable,
-                "Uruchamianie jako osobny użytkownik jest niedostępne (wymaga demona z uprawnieniami root i isolation.runAs.enabled)",
+                "Running as a separate user is not available (needs a daemon with root privileges and isolation.runAs.enabled)",
             ));
         }
     }
@@ -328,7 +329,7 @@ pub fn plan(
         SandboxMode::Bwrap | SandboxMode::Auto => match caps.bwrap_for(plan.uid) {
             Some(b) => plan.bwrap = Some(b),
             None if required => {
-                return Err(RpcError::spawn_failed(ErrorReason::IsolationUnavailable, "Sandbox bwrap jest niedostępny na tym komputerze"));
+                return Err(RpcError::spawn_failed(ErrorReason::IsolationUnavailable, "The bwrap sandbox is not available on this computer"));
             }
             None => plan.sandbox_unavailable = mode == SandboxMode::Bwrap,
         },
@@ -580,7 +581,7 @@ impl UidAllocator {
         let used: std::collections::HashSet<u32> = s.keys.values().copied().collect();
         let uid = (self.range[0]..=self.range[1])
             .find(|u| !used.contains(u))
-            .ok_or_else(|| RpcError::limit(ErrorReason::UidRangeExhausted, "Wyczerpano pulę identyfikatorów użytkowników"))?;
+            .ok_or_else(|| RpcError::limit(ErrorReason::UidRangeExhausted, "The user id pool is exhausted"))?;
         s.keys.insert(key.to_string(), uid);
         store::write_json_atomic(&self.path, &*s, 0o600).map_err(|e| RpcError::internal(e.to_string()))?;
         Ok(uid)

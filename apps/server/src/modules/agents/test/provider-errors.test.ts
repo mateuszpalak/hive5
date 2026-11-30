@@ -31,9 +31,9 @@ describe('provider errors on the wire (D24)', () => {
   });
 
   it('maps a plugin code to provider_<code> and keeps the message', () => {
-    const err = providerError(Object.assign(new Error('Logowanie wygasło'), { name: 'LoginError', code: 'no_login' }));
+    const err = providerError(Object.assign(new Error('The login expired'), { name: 'LoginError', code: 'no_login' }));
     expect(err.code).toBe('provider_no_login');
-    expect(err.message).toBe('Logowanie wygasło');
+    expect(err.message).toBe('The login expired');
     expect(providerError(Object.assign(new Error('x'), { code: 'something_new' })).code).toBe('provider_error');
   });
 });

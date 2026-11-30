@@ -76,7 +76,7 @@ pub struct HostMetrics {
     pub battery: Option<HostBattery>,
 }
 
-/// „Kanał aktualizacji” chosen in Ustawienia → Aplikacja (PLQ-436); a closed enum.
+/// "Update channel" chosen in Settings → App (PLQ-436); a closed enum.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "lowercase")]
 pub enum UpdateChannel {
@@ -100,9 +100,9 @@ pub struct AppUpdateInfo {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase", default)]
 pub struct CoreSettings {
-    /// "Działaj w tle po zamknięciu aplikacji" (default on)
+    /// "Keep running in the background after closing the app" (default on)
     pub keep_running: bool,
-    /// "Udostępniaj to urządzenie" — start the runner with the stored device token
+    /// "Share this device": start the runner with the stored device token
     pub share_device: bool,
     /// Hive5 server the device token belongs to
     pub server: Option<String>,
@@ -205,9 +205,9 @@ pub enum ApprovalDecision {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct DeviceHerdrSettings {
-    /// show Hive5 sessions in herdr („Pokaż sesje w herdr")
+    /// show Hive5 sessions in herdr ("Show sessions in herdr")
     pub export: bool,
-    /// show herdr sessions in Hive5 („Pokaż sesje z herdr")
+    /// show herdr sessions in Hive5 ("Show sessions from herdr")
     pub import: bool,
 }
 

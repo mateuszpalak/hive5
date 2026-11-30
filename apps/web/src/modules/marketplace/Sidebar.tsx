@@ -16,7 +16,7 @@ export interface MarketplaceTabDef {
   count?: number;
 }
 
-/** The catalog's categories (Wszystkie, one per kind, Zainstalowane, Moje), shared by the page tabs and the sidebar. */
+/** The catalog's categories (All, one per kind, Installed, Mine), shared by the page tabs and the sidebar. */
 export function useMarketplaceTabs(): MarketplaceTabDef[] {
   const installations = useInstallations();
   const updates = installations.data?.filter((i) => i.updateAvailable).length ?? 0;

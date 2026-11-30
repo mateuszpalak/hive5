@@ -61,12 +61,12 @@ export function entryFile(manifest: CatalogManifest): string | null {
 export const KIND_LABEL: Record<CatalogKind, string> = {
   agent: 'agent',
   skill: 'skill',
-  app: 'aplikacja',
+  app: 'app',
   workflow: 'workflow',
-  automation: 'automatyzacja',
-  guideline: 'zasady',
+  automation: 'automation',
+  guideline: 'guidelines',
   provider: 'provider',
-  'channel-template': 'szablon kanału',
+  'channel-template': 'channel template',
 };
 
 export function itemKey(kind: CatalogKind, slug: string): string {

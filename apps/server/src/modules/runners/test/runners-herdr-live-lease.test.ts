@@ -63,7 +63,7 @@ afterAll(async () => {
 
 describe('herdr live view lease (PLQ-470)', () => {
   it('ends a view without keep-alives on the device (timeout path) and passes keepSize through', async () => {
-    const reg = (await api<RegisterDeviceResponse>('POST', '/api/runners/devices', owner.token, { name: 'Telefon Ewy', os: 'macOS' })).body;
+    const reg = (await api<RegisterDeviceResponse>('POST', '/api/runners/devices', owner.token, { name: 'Ewa phone', os: 'macOS' })).body;
     await api('PATCH', `/api/runners/devices/${reg.device.id}`, owner.token, { herdr: { export: false, import: true } });
     const messages: RunnerServerMessage[] = [];
     const ws = new WebSocket(`${base.replace('http', 'ws')}/ws/runner`, { headers: { authorization: `Bearer ${reg.token}` } });

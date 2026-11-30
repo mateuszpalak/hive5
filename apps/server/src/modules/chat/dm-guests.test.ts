@@ -105,7 +105,7 @@ beforeAll(async () => {
     getAgentBySlug: async (_o, slug) => list.find((x) => x.slug === slug) ?? null,
     runAgent: async (agentId, options) => {
       runs.push({ agentId, options });
-      const text = `Odpowiedź od ${agentId === A_ID ? 'A' : 'B'}`;
+      const text = `Reply from ${agentId === A_ID ? 'A' : 'B'}`;
       return fakeHandle(agentId, { runId: crypto.randomUUID(), status: 'succeeded', result: text, error: null }, [{ type: 'message', text }]);
     },
   };
@@ -123,15 +123,15 @@ describe('guest agents in private conversations', () => {
     expect(answersAsGuest('dm', true)).toBe(false);
     expect(answersAsGuest('public', false)).toBe(false);
     expect(answersAsGuest('private', false)).toBe(false);
-    const p = buildAgentPrompt({ agentName: 'B', where: 'wiadomość prywatna', transcript: '', trigger: { authorName: 'Ala', body: 'hej' }, inThread: false, guest: true });
-    expect(p).toContain('jako gościa');
-    expect(buildAgentPrompt({ agentName: 'B', where: 'x', transcript: '', trigger: { authorName: 'Ala', body: 'hej' }, inThread: false })).not.toContain('gościa');
+    const p = buildAgentPrompt({ agentName: 'B', where: 'direct message', transcript: '', trigger: { authorName: 'Ala', body: 'hey' }, inThread: false, guest: true });
+    expect(p).toContain('as a guest');
+    expect(buildAgentPrompt({ agentName: 'B', where: 'x', transcript: '', trigger: { authorName: 'Ala', body: 'hey' }, inThread: false })).not.toContain('guest');
   });
 
   it('a mention in a 1:1 with an agent: the other agent answers once as a guest and the DM stays 1:1', async () => {
     const dm = await openDm(ala.token, [{ kind: 'agent', id: A_ID }]);
     runs.length = 0;
-    const trigger = await postAndSettle(ala.token, dm.id, `${atB} co o tym sądzisz?`, 2);
+    const trigger = await postAndSettle(ala.token, dm.id, `${atB} what do you think?`, 2);
 
     // A (the DM's agent) and B (mentioned) both answered, both on Ala's account
     expect(runs.map((r) => r.agentId).sort()).toEqual([A_ID, B_ID].sort());
@@ -139,8 +139,8 @@ describe('guest agents in private conversations', () => {
     const bRun = runs.find((r) => r.agentId === B_ID)!;
     // the guest's run belongs to this DM (private: admins see usage only, PLQ-414)
     expect(bRun.options.context).toMatchObject({ channelId: dm.id, conversationKey: `chat:${dm.id}:main` });
-    expect(bRun.options.prompt).toContain('jako gościa');
-    expect(runs.find((r) => r.agentId === A_ID)!.options.prompt).not.toContain('jako gościa');
+    expect(bRun.options.prompt).toContain('as a guest');
+    expect(runs.find((r) => r.agentId === A_ID)!.options.prompt).not.toContain('as a guest');
 
     const list = await messages(ala.token, dm.id);
     const guestReply = list.find((m) => m.author.kind === 'agent' && m.author.id === B_ID)!;
@@ -155,10 +155,10 @@ describe('guest agents in private conversations', () => {
 
     // the next message is again only for A
     runs.length = 0;
-    await postAndSettle(ala.token, dm.id, 'a teraz tylko do Ciebie', 1);
+    await postAndSettle(ala.token, dm.id, 'and now only to you', 1);
     expect(runs.map((r) => r.agentId)).toEqual([A_ID]);
 
-    // „Napisz wiadomość” to A still opens this very 1:1; a 1:1 with B is its own conversation
+    // "Send a message" to A still opens this very 1:1; a 1:1 with B is its own conversation
     expect((await openDm(ala.token, [{ kind: 'agent', id: A_ID }])).id).toBe(dm.id);
     const withB = await openDm(ala.token, [{ kind: 'agent', id: B_ID }]);
     expect(withB.id).not.toBe(dm.id);
@@ -179,7 +179,7 @@ describe('guest agents in private conversations', () => {
   it('the same in a 1:1 between people: the agent is a guest paid by whoever mentioned it', async () => {
     const dm = await openDm(ala.token, [{ kind: 'user', id: bob.id }]);
     runs.length = 0;
-    await postAndSettle(bob.token, dm.id, `${atB} pomożesz?`, 1);
+    await postAndSettle(bob.token, dm.id, `${atB} can you help?`, 1);
     expect(runs).toHaveLength(1);
     expect(runs[0]).toMatchObject({ agentId: B_ID, options: { actingUserId: bob.id } });
     const reply = (await messages(ala.token, dm.id)).find((m) => m.author.id === B_ID)!;
@@ -187,12 +187,12 @@ describe('guest agents in private conversations', () => {
     expect(await members(ala.token, dm.id)).toEqual([`user:${ala.id}`, `user:${bob.id}`].sort());
     // a plain message afterwards does not wake the agent
     runs.length = 0;
-    await api('POST', `/channels/${dm.id}/messages`, ala.token, { body: 'dzięki' });
+    await api('POST', `/channels/${dm.id}/messages`, ala.token, { body: 'thanks' });
     await t.bus.idle();
     expect(runs).toHaveLength(0);
   });
 
-  it('„Utwórz rozmowę grupową”: a separate group DM, the 1:1 untouched', async () => {
+  it('"Create a group conversation": a separate group DM, the 1:1 untouched', async () => {
     const dm = await openDm(ala.token, [{ kind: 'agent', id: A_ID }]);
     const group = await openDm(ala.token, [
       { kind: 'agent', id: A_ID },
@@ -202,7 +202,7 @@ describe('guest agents in private conversations', () => {
     expect(group.id).not.toBe(dm.id);
     // in the group B is a member (group DMs: agents answer when mentioned) — not a guest
     runs.length = 0;
-    await postAndSettle(ala.token, group.id, `${atB} cześć`, 1);
+    await postAndSettle(ala.token, group.id, `${atB} hi`, 1);
     expect(runs.map((r) => r.agentId)).toEqual([B_ID]);
     expect((await messages(ala.token, group.id)).find((m) => m.author.id === B_ID)?.metadata['guest']).toBeUndefined();
     expect(await members(ala.token, dm.id)).toEqual([`agent:${A_ID}`, `user:${ala.id}`].sort());
@@ -210,13 +210,13 @@ describe('guest agents in private conversations', () => {
 
   it('channels keep the join-on-mention rule; private conversations refuse new members', async () => {
     const ch = (await api<{ channel: ChannelSummary }>('POST', '/channels', ala.token, { name: 'goscie' })).body.channel;
-    await postAndSettle(ala.token, ch.id, `${atB} hej`, 1);
+    await postAndSettle(ala.token, ch.id, `${atB} hey`, 1);
     expect(await members(ala.token, ch.id)).toContain(`agent:${B_ID}`);
     const reply = (await messages(ala.token, ch.id)).find((m) => m.author.id === B_ID);
     expect(reply?.metadata['guest']).toBeUndefined();
 
     const dm = await openDm(ala.token, [{ kind: 'agent', id: A_ID }]);
-    await expect(t.services.chat.addMembers(dm.id, [{ kind: 'agent', id: B_ID }], { kind: 'user', id: ala.id })).rejects.toThrow(/rozmowy prywatnej/);
+    await expect(t.services.chat.addMembers(dm.id, [{ kind: 'agent', id: B_ID }], { kind: 'user', id: ala.id })).rejects.toThrow(/direct conversation/);
   });
 });
 
@@ -246,7 +246,7 @@ describe('repair of DMs converted by an old mention (107_chat_dm_mention_guests.
     expect(fixed.kind).toBe('group_dm');
     expect(await members(bob.token, polluted.id)).toEqual([`agent:${A_ID}`, `agent:${B_ID}`, `user:${bob.id}`].sort());
     expect((await messages(bob.token, polluted.id)).length).toBe(historyBefore);
-    // „Napisz wiadomość” to A now opens a fresh 1:1; the 3-way one is what „A + B” resolves to
+    // "Send a message" to A now opens a fresh 1:1; the 3-way one is what "A + B" resolves to
     const fresh = await openDm(bob.token, [{ kind: 'agent', id: A_ID }]);
     expect(fresh.id).not.toBe(polluted.id);
     expect(fresh.kind).toBe('dm');

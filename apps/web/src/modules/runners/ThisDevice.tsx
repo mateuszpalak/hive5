@@ -16,7 +16,7 @@ const copy = (text: string) =>
     .catch(() => toast.error('Nie udało się skopiować'));
 
 /**
- * Ustawienia → Urządzenia → "To urządzenie" (desktop app only): one-click pairing, sharing the
+ * Settings → Devices → "This device" (desktop app only): one-click pairing, sharing the
  * device as a runner, local Claude Code login, repository → local path mapping, background mode.
  */
 export function ThisDeviceCard({ devices, memberName }: { devices: Device[]; memberName: (id: string) => string }) {

@@ -138,7 +138,7 @@ export function useRightSidebarOpen(): boolean {
 }
 
 export interface RightPanelProps {
-  /** heading of the sidebar while this screen is open (e.g. „Profil agenta”, „Szczegóły kroku”) */
+  /** heading of the sidebar while this screen is open (e.g. "Agent profile", "Step details") */
   title: string;
   children: ReactNode;
 }

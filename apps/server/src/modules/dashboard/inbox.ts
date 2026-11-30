@@ -131,7 +131,7 @@ export function reminderToItem(r: Reminder, projectId: Id | null = null): InboxI
   if (r.target.kind === 'message') {
     const t = r.target;
     const thread = t.threadId ?? t.messageId;
-    const title = r.preview ? `Przypomnienie: wiadomość od ${r.preview.authorName}${r.preview.channelName ? ` (${r.preview.channelName})` : ''}` : 'Przypomnienie o wiadomości';
+    const title = r.preview ? `Reminder: message from ${r.preview.authorName}${r.preview.channelName ? ` (${r.preview.channelName})` : ''}` : 'Message reminder';
     return {
       ...base,
       title,
@@ -140,16 +140,16 @@ export function reminderToItem(r: Reminder, projectId: Id | null = null): InboxI
       channelId: t.channelId,
       threadId: thread,
       messageId: t.messageId,
-      from: { kind: 'system', name: 'Przypomnienie' },
+      from: { kind: 'system', name: 'Reminder' },
       reply: { kind: 'message', channelId: t.channelId, threadId: thread },
     };
   }
   return {
     ...base,
-    title: r.note.split('\n')[0]!.slice(0, 140) || 'Przypomnienie',
+    title: r.note.split('\n')[0]!.slice(0, 140) || 'Reminder',
     preview: r.note,
     link: `/dashboard?tab=inbox&item=${encodeURIComponent(conversationId)}`,
-    from: { kind: 'system', name: 'Przypomnienie' },
+    from: { kind: 'system', name: 'Reminder' },
     reply: { kind: 'none' },
   };
 }

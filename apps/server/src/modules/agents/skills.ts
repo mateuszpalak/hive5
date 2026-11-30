@@ -166,7 +166,7 @@ export async function prepareSkillsPlugin(cwd: string): Promise<string | null> {
   const skills = (await readdir(src, { withFileTypes: true })).filter((e) => e.isDirectory() && existsSync(join(src, e.name, MARKER)) && existsSync(join(src, e.name, 'SKILL.md')));
   if (!skills.length) return null;
   await mkdir(join(dir, '.claude-plugin'), { recursive: true });
-  await writeFile(join(dir, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'hive', version: '1.0.0', description: 'Skille przypisane agentowi w Hive5' }, null, 2));
+  await writeFile(join(dir, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'hive', version: '1.0.0', description: 'Skills assigned to the agent in Hive5' }, null, 2));
   for (const e of skills) await cp(join(src, e.name), join(dir, 'skills', e.name), { recursive: true, filter: (from) => !from.endsWith(`/${MARKER}`) });
   return dir;
 }

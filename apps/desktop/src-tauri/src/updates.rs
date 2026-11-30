@@ -4,7 +4,7 @@
 //! override (`plugins.updater.endpoints`, set by release.yml from `HIVE_UPDATER_ENDPOINT`) wins
 //! when present. Bundles are always verified against `plugins.updater.pubkey`.
 //!
-//! Update channel (PLQ-436, „Kanał aktualizacji”): `preview` adds `?channel=preview`, so the server
+//! Update channel (PLQ-436, "Update channel"): `preview` adds `?channel=preview`, so the server
 //! also serves preview builds (`latest-preview.json`); a build-time endpoint has no channel.
 
 use tauri::{AppHandle, Manager, Runtime, Url};
@@ -24,11 +24,11 @@ pub struct PendingUpdate(Mutex<Option<Update>>);
 /// Updater endpoint of a configured server URL (https only; loopback http is allowed in debug
 /// builds for a local server).
 pub fn server_endpoint(server_url: &str, channel: UpdateChannel) -> CommandResult<Url> {
-    let mut base = Url::parse(server_url.trim()).map_err(|_| CommandError::invalid("Niepoprawny adres serwera"))?;
+    let mut base = Url::parse(server_url.trim()).map_err(|_| CommandError::invalid("Invalid server address"))?;
     let loopback = matches!(base.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"));
     let allowed = base.scheme() == "https" || (cfg!(debug_assertions) && base.scheme() == "http" && loopback);
     if !allowed || base.host_str().is_none() || !base.username().is_empty() || base.password().is_some() {
-        return Err(CommandError::invalid("Aktualizacje wymagają adresu serwera https://"));
+        return Err(CommandError::invalid("Updates need an https:// server address"));
     }
     base.set_query(None);
     base.set_fragment(None);
@@ -36,7 +36,7 @@ pub fn server_endpoint(server_url: &str, channel: UpdateChannel) -> CommandResul
         let path = format!("{}/", base.path());
         base.set_path(&path);
     }
-    let mut endpoint = base.join(SERVER_UPDATES_PATH).map_err(|_| CommandError::invalid("Niepoprawny adres serwera"))?;
+    let mut endpoint = base.join(SERVER_UPDATES_PATH).map_err(|_| CommandError::invalid("Invalid server address"))?;
     if channel == UpdateChannel::Preview {
         endpoint.set_query(Some("channel=preview"));
     }
@@ -64,7 +64,7 @@ pub async fn check<R: Runtime>(app: &AppHandle<R>, server_url: &str, channel: Up
 }
 
 pub async fn install<R: Runtime>(app: &AppHandle<R>) -> CommandResult<()> {
-    let update = app.state::<PendingUpdate>().0.lock().await.take().ok_or_else(|| CommandError::update("Brak pobranej aktualizacji — sprawdź ponownie"))?;
+    let update = app.state::<PendingUpdate>().0.lock().await.take().ok_or_else(|| CommandError::update("No downloaded update: check again"))?;
     update.download_and_install(|_, _| {}, || {}).await.map_err(|e| update_error(&e))
 }
 

@@ -3,7 +3,7 @@ import type { AgentStatus, RunStatus } from '@hive/contracts';
 /**
  * Agent status rules (herdr pattern):
  * - working: at least one run is executing
- * - blocked: a run waits for a human (approval) — "Czeka na Ciebie"
+ * - blocked: a run waits for a human (approval): "Waiting for you"
  * - done:    finished a turn the viewer has not seen yet
  * - idle:    nothing new
  *

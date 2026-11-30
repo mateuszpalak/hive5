@@ -123,8 +123,8 @@ describe('documents', () => {
     const prd = await call<{ doc: KnowledgeDoc }>(owner.token, 'POST', '/docs', {
       scope: { kind: 'project', projectId: project.id },
       type: 'prd',
-      title: 'PRD koszyka',
-      body: `Zobacz decyzję [ADR](/knowledge/doc/${adr.id}) oraz [[00000000-0000-4000-8000-000000000000]].`,
+      title: 'Cart PRD',
+      body: `See the decision [ADR](/knowledge/doc/${adr.id}) and [[00000000-0000-4000-8000-000000000000]].`,
     });
     expect(prd.status).toBe(201);
     expect(prd.body.doc.links).toEqual([adr.id]); // unknown id dropped
@@ -139,13 +139,13 @@ describe('documents', () => {
     const priv = await call<{ doc: KnowledgeDoc }>(owner.token, 'POST', '/docs', {
       scope: { kind: 'user' },
       title: 'Moje notatki o kolejce',
-      body: `Sekretny pomysł, powiązany z [[${adr.id}]]`,
+      body: `Secret idea, linked to [[${adr.id}]]`,
     });
     expect(priv.body.doc.scope).toEqual({ kind: 'user', orgId, userId: owner.id });
     expect((await call(bob.token, 'GET', `/docs/${priv.body.doc.id}`)).status).toBe(404);
-    const bobSearch = await call<{ hits: { doc: KnowledgeDoc }[] }>(bob.token, 'GET', '/search?q=sekretny');
+    const bobSearch = await call<{ hits: { doc: KnowledgeDoc }[] }>(bob.token, 'GET', '/search?q=secret');
     expect(bobSearch.body.hits).toHaveLength(0);
-    const aliceSearch = await call<{ hits: { doc: KnowledgeDoc }[] }>(owner.token, 'GET', '/search?q=sekretny');
+    const aliceSearch = await call<{ hits: { doc: KnowledgeDoc }[] }>(owner.token, 'GET', '/search?q=secret');
     expect(aliceSearch.body.hits).toHaveLength(1);
     const bobList = await call<{ docs: { id: string }[] }>(bob.token, 'GET', '/docs');
     expect(bobList.body.docs.map((d) => d.id)).not.toContain(priv.body.doc.id);
@@ -158,7 +158,7 @@ describe('documents', () => {
   it('lists with filters, tree counts and tags', async () => {
     const list = await call<{ docs: { id: string; excerpt: string; authorName: string }[] }>(owner.token, 'GET', `/docs?scope=project&projectId=${project.id}`);
     expect(list.body.docs).toHaveLength(1);
-    expect(list.body.docs[0]!.excerpt).toContain('Zobacz decyzję ADR');
+    expect(list.body.docs[0]!.excerpt).toContain('See the decision ADR');
     const tree = await call<{ counts: { scope: string; type: string; count: number }[] }>(owner.token, 'GET', '/tree');
     expect(tree.body.counts).toEqual(expect.arrayContaining([expect.objectContaining({ scope: 'org', type: 'adr', count: 1 })]));
     const tags = await call<{ tags: { tag: string; count: number }[] }>(owner.token, 'GET', '/tags');
@@ -187,43 +187,43 @@ describe('agents through the service', () => {
   const svc = () => t.services.knowledge as KnowledgeService & { readDoc: (i: object) => Promise<KnowledgeDoc | null> };
 
   it('agent writes its own memory doc and sees acting user private docs', async () => {
-    const doc = await svc().write({ scope: { kind: 'agent', orgId, agentId }, type: 'note', title: 'Obserwacje agenta', body: 'Repo używa vitest', author: { kind: 'agent', id: agentId } });
+    const doc = await svc().write({ scope: { kind: 'agent', orgId, agentId }, type: 'note', title: 'Agent observations', body: 'The repo uses vitest', author: { kind: 'agent', id: agentId } });
     expect(doc.author).toEqual({ kind: 'agent', id: agentId });
     const own = await svc().search({ orgId, query: 'vitest', viewer: { kind: 'agent', id: agentId } });
     expect(own.map((h) => h.doc.id)).toContain(doc.id);
     const otherAgent = await svc().search({ orgId, query: 'vitest', viewer: { kind: 'agent', id: crypto.randomUUID() } });
     expect(otherAgent).toHaveLength(0);
 
-    const privateHits = await svc().search({ orgId, query: 'sekretny', viewer: { kind: 'agent', id: agentId } });
+    const privateHits = await svc().search({ orgId, query: 'secret', viewer: { kind: 'agent', id: agentId } });
     expect(privateHits).toHaveLength(0);
-    const acting = await svc().search({ orgId, query: 'sekretny', viewer: { kind: 'agent', id: agentId }, actingUserId: owner.id });
+    const acting = await svc().search({ orgId, query: 'secret', viewer: { kind: 'agent', id: agentId }, actingUserId: owner.id });
     expect(acting).toHaveLength(1);
   });
 
   it('agents cannot write guidelines', async () => {
-    await expect(svc().write({ scope: { kind: 'org', orgId }, type: 'guideline', title: 'Zawsze rób X', body: '', author: { kind: 'agent', id: agentId } })).rejects.toMatchObject({ status: 403 });
+    await expect(svc().write({ scope: { kind: 'org', orgId }, type: 'guideline', title: 'Always do X', body: '', author: { kind: 'agent', id: agentId } })).rejects.toMatchObject({ status: 403 });
   });
 });
 
 describe('memories', () => {
   it('remember / recall / forget for users via REST and agents via service', async () => {
-    const created = await call<{ memory: MemoryItem }>(owner.token, 'POST', '/memories', { content: 'Wolę odpowiedzi po polsku, krótko.', tags: ['styl'] });
+    const created = await call<{ memory: MemoryItem }>(owner.token, 'POST', '/memories', { content: 'I prefer replies in Polish, short.', tags: ['style'] });
     expect(created.status).toBe(201);
-    await call(owner.token, 'POST', '/memories', { content: 'Na produkcji używamy Hetznera' });
+    await call(owner.token, 'POST', '/memories', { content: 'In production we use Hetzner' });
     const all = await call<{ memories: MemoryItem[] }>(owner.token, 'GET', '/memories');
     expect(all.body.memories).toHaveLength(2);
-    const found = await call<{ memories: MemoryItem[] }>(owner.token, 'GET', '/memories?q=polsku');
+    const found = await call<{ memories: MemoryItem[] }>(owner.token, 'GET', '/memories?q=Polish');
     expect(found.body.memories.map((m) => m.id)).toEqual([created.body.memory.id]);
-    const updated = await call<{ memory: MemoryItem }>(owner.token, 'PATCH', `/memories/${created.body.memory.id}`, { content: 'Wolę odpowiedzi po polsku.' });
-    expect(updated.body.memory.content).toBe('Wolę odpowiedzi po polsku.');
+    const updated = await call<{ memory: MemoryItem }>(owner.token, 'PATCH', `/memories/${created.body.memory.id}`, { content: 'I prefer replies in Polish.' });
+    expect(updated.body.memory.content).toBe('I prefer replies in Polish.');
     // bob sees none and cannot delete
     expect((await call<{ memories: MemoryItem[] }>(bob.token, 'GET', '/memories')).body.memories).toHaveLength(0);
     expect((await call(bob.token, 'DELETE', `/memories/${created.body.memory.id}`)).status).toBe(404);
     expect((await call(owner.token, 'DELETE', `/memories/${created.body.memory.id}`)).status).toBe(200);
 
     const agentId = crypto.randomUUID();
-    await t.services.knowledge.remember({ orgId, owner: { kind: 'agent', id: agentId }, content: 'Testy uruchamiam przez npm test' });
-    const recalled = await t.services.knowledge.recall({ orgId, owner: { kind: 'agent', id: agentId }, query: 'uruchamiam' });
+    await t.services.knowledge.remember({ orgId, owner: { kind: 'agent', id: agentId }, content: 'I run the tests with npm test' });
+    const recalled = await t.services.knowledge.recall({ orgId, owner: { kind: 'agent', id: agentId }, query: 'tests' });
     expect(recalled).toHaveLength(1);
     // members may inspect agent memory but not edit it; admins may
     expect((await call<{ memories: MemoryItem[] }>(bob.token, 'GET', `/memories?agentId=${agentId}`)).body.memories).toHaveLength(1);
@@ -237,18 +237,18 @@ describe('memories', () => {
     t.services.provide('agents', { getAgent: async (id: string) => (id === agentId ? { id, orgId, ownerId: bob.id, authorId: bob.id } : null) } as never);
     // a memory written before the migration: the column default marks it owner-only
     const [old] = await t.db<{ id: string; visibility: string }[]>`
-      INSERT INTO knowledge_memories (org_id, owner_kind, owner_id, content) VALUES (${orgId}, 'agent', ${agentId}, 'Prywatna notatka Boba sprzed zmiany')
+      INSERT INTO knowledge_memories (org_id, owner_kind, owner_id, content) VALUES (${orgId}, 'agent', ${agentId}, 'Bob private note from before the change')
       RETURNING id, visibility`;
     expect(old!.visibility).toBe('owner');
-    // new agent memories are shared with the team; a person's memory is never „team”
-    const fresh = await t.services.knowledge.remember({ orgId, owner: { kind: 'agent', id: agentId }, content: 'Wspólny wniosek zespołu' });
+    // new agent memories are shared with the team; a person's memory is never "team"
+    const fresh = await t.services.knowledge.remember({ orgId, owner: { kind: 'agent', id: agentId }, content: 'Shared team conclusion' });
     expect(fresh.visibility).toBe('team');
     expect((await t.services.knowledge.remember({ orgId, owner: { kind: 'user', id: bob.id }, content: 'moje' })).visibility).toBe('owner');
 
     const kb = t.services.knowledge;
-    expect((await kb.recall({ orgId, owner: { kind: 'agent', id: agentId } })).map((m) => m.content).sort()).toEqual(['Prywatna notatka Boba sprzed zmiany', 'Wspólny wniosek zespołu']);
-    expect((await kb.recall({ orgId, owner: { kind: 'agent', id: agentId }, sharedOnly: true })).map((m) => m.content)).toEqual(['Wspólny wniosek zespołu']);
-    expect((await kb.recall({ orgId, owner: { kind: 'agent', id: agentId }, query: 'Prywatna', sharedOnly: true })).length).toBe(0);
+    expect((await kb.recall({ orgId, owner: { kind: 'agent', id: agentId } })).map((m) => m.content).sort()).toEqual(['Bob private note from before the change', 'Shared team conclusion']);
+    expect((await kb.recall({ orgId, owner: { kind: 'agent', id: agentId }, sharedOnly: true })).map((m) => m.content)).toEqual(['Shared team conclusion']);
+    expect((await kb.recall({ orgId, owner: { kind: 'agent', id: agentId }, query: 'private', sharedOnly: true })).length).toBe(0);
 
     // REST: the owner sees everything and may share; everyone else (admins included) sees the shared ones
     type List = { memories: MemoryItem[]; canShare?: boolean };
@@ -262,7 +262,7 @@ describe('memories', () => {
     expect((await call(owner.token, 'PATCH', `/memories/${old!.id}?agentId=${agentId}`, { visibility: 'team' })).status).toBe(403);
     expect((await call(owner.token, 'PATCH', `/memories/${old!.id}?agentId=${agentId}`, { content: 'zmiana' })).status).toBe(404);
     expect((await call(owner.token, 'DELETE', `/memories/${old!.id}?agentId=${agentId}`)).status).toBe(404);
-    // „Udostępnij zespołowi”
+    // "Share with the team"
     const shared = await call<{ memory: MemoryItem }>(bob.token, 'PATCH', `/memories/${old!.id}?agentId=${agentId}`, { visibility: 'team' });
     expect(shared.status).toBe(200);
     expect(shared.body.memory.visibility).toBe('team');
@@ -286,8 +286,8 @@ describe('guidelines', () => {
 
     const g = await t.services.knowledge.guidelinesFor(project.id, orgId);
     expect(g.docs.map((d) => d.title)).toEqual(['Zasady typescript', 'Zasady repo sklepu']);
-    expect(g.text).toContain('# Zasady organizacji\n\n## Zasady typescript\n\n### TypeScript');
-    expect(g.text).toContain('# Zasady projektu „Sklep”');
+    expect(g.text).toContain('# Organization guidelines\n\n## Zasady typescript\n\n### TypeScript');
+    expect(g.text).toContain('# Guidelines of the project "Sklep"');
     expect(g.text).toContain('Commity po polsku.');
 
     // marketplace doc is read-only and searchable

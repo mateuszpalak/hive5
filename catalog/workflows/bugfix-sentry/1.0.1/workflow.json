@@ -1,0 +1,106 @@
+{
+  "schemaVersion": 1,
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "position": { "x": 300, "y": 0 },
+      "data": {
+        "label": "New error",
+        "inputs": [
+          { "key": "issueId", "label": "Sentry issue ID", "required": true },
+          { "key": "issueUrl", "label": "Sentry link", "required": false }
+        ]
+      }
+    },
+    {
+      "id": "triage",
+      "type": "agent",
+      "position": { "x": 300, "y": 110 },
+      "data": {
+        "label": "Triage and cause analysis",
+        "agentSlug": "bug-triager",
+        "instruction": "Triage the Sentry error {{inputs.issueId}} ({{inputs.issueUrl}}) for the task \"{{task.title}}\".\n\nEstablish the severity P0–P3, duplicates, reproduction steps and, if the error needs a fix, an initial root cause and code area (the bug-triage and root-cause-analysis skills). Update the task and end with a JSON block.",
+        "artifact": { "key": "triage", "type": "note", "title": "Triage: {{task.title}}" },
+        "workspace": "task_worktree"
+      }
+    },
+    { "id": "actionable", "type": "condition", "position": { "x": 300, "y": 220 }, "data": { "label": "Needs a fix?", "expression": "nodes.triage.output.actionable == true" } },
+    { "id": "not_actionable", "type": "end", "position": { "x": 600, "y": 330 }, "data": { "label": "No fix (noise / duplicate)", "outcome": "succeeded" } },
+    {
+      "id": "fix",
+      "type": "agent",
+      "position": { "x": 300, "y": 330 },
+      "data": {
+        "label": "Fix + regression test",
+        "agentSlug": "implementer",
+        "instruction": "Fix the error from the task \"{{task.title}}\".\n\nTriage and analysis:\n{{artifacts.triage}}\n\nFirst write a failing regression test, then a minimal fix of the root cause (not the symptom). Open a PR with a description of the cause and a link to Sentry {{inputs.issueUrl}}.\n\nIf this is another iteration, address the remarks:\n- review: {{nodes.review.output.result}}\n- tests: {{nodes.tests.output.result}}\n- gate: {{approvals.gate_fix.comment}}",
+        "workspace": "task_worktree",
+        "timeoutMinutes": 180
+      }
+    },
+    {
+      "id": "review",
+      "type": "agent",
+      "position": { "x": 300, "y": 440 },
+      "data": {
+        "label": "Code review",
+        "agentSlug": "code-reviewer",
+        "instruction": "Review the PR {{nodes.fix.output.prUrl}} with the fix for the error \"{{task.title}}\". Check in particular whether the fix removes the root cause described in the triage and whether there is a regression test.\n\nTriage:\n{{artifacts.triage}}",
+        "workspace": "none"
+      }
+    },
+    { "id": "review_ok", "type": "condition", "position": { "x": 300, "y": 550 }, "data": { "label": "Review approved?", "expression": "nodes.review.output.verdict == \"approve\"" } },
+    {
+      "id": "tests",
+      "type": "agent",
+      "position": { "x": 300, "y": 660 },
+      "data": {
+        "label": "QA verification",
+        "agentSlug": "qa-tester",
+        "instruction": "Verify the fix from the PR {{nodes.fix.output.prUrl}}: the regression test, the scenario from Sentry {{inputs.issueUrl}} and regressions in neighbouring features. End with a JSON block with the verdict.",
+        "workspace": "task_worktree"
+      }
+    },
+    { "id": "tests_ok", "type": "condition", "position": { "x": 300, "y": 770 }, "data": { "label": "Tests passed?", "expression": "nodes.tests.output.passed == true" } },
+    {
+      "id": "gate_fix",
+      "type": "approval",
+      "position": { "x": 300, "y": 880 },
+      "data": {
+        "label": "Fix approval",
+        "approvers": "project_admins",
+        "minApprovals": 1,
+        "criteria": "The root cause is understood and removed, a regression test exists, the review is approved, QA confirms the fix without regressions.",
+        "requiredArtifacts": ["triage"]
+      }
+    },
+    {
+      "id": "deploy",
+      "type": "human_task",
+      "position": { "x": 300, "y": 990 },
+      "data": {
+        "label": "Deploy and monitoring",
+        "assignee": "task_assignee",
+        "instruction": "Merge the PR {{nodes.fix.output.prUrl}} and deploy. After the deploy mark the issue in Sentry as resolved in the new release and watch whether it comes back (24 h)."
+      }
+    },
+    { "id": "end", "type": "end", "position": { "x": 300, "y": 1100 }, "data": { "label": "Fixed", "outcome": "succeeded" } }
+  ],
+  "edges": [
+    { "id": "e-start-triage", "source": "start", "target": "triage" },
+    { "id": "e-triage-check", "source": "triage", "target": "actionable" },
+    { "id": "e-actionable-yes", "source": "actionable", "target": "fix", "condition": "true", "label": "yes" },
+    { "id": "e-actionable-no", "source": "actionable", "target": "not_actionable", "condition": "false", "label": "no" },
+    { "id": "e-fix-review", "source": "fix", "target": "review" },
+    { "id": "e-review-check", "source": "review", "target": "review_ok" },
+    { "id": "e-review-ok", "source": "review_ok", "target": "tests", "condition": "true", "label": "approve" },
+    { "id": "e-review-changes", "source": "review_ok", "target": "fix", "condition": "false", "label": "request changes" },
+    { "id": "e-tests-check", "source": "tests", "target": "tests_ok" },
+    { "id": "e-tests-ok", "source": "tests_ok", "target": "gate_fix", "condition": "true", "label": "passed" },
+    { "id": "e-tests-failed", "source": "tests_ok", "target": "fix", "condition": "false", "label": "failed" },
+    { "id": "e-gate-ok", "source": "gate_fix", "target": "deploy", "condition": "approved", "label": "Approved" },
+    { "id": "e-gate-rejected", "source": "gate_fix", "target": "fix", "condition": "rejected", "label": "Needs changes" },
+    { "id": "e-deploy-end", "source": "deploy", "target": "end" }
+  ]
+}

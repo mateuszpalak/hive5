@@ -52,7 +52,7 @@ export function formatUsage(u: TokenUsage | null): string {
 }
 
 /** Short preview of a tool input / output for the transcript. */
-/** List title of a run: its `context.runTitle` (e.g. „Wzmianka w #kanał: …”), else the prompt. */
+/** List title of a run: its `context.runTitle` (e.g. "Mention in #channel: …"), else the prompt. */
 export function runTitle(run: { prompt: string; context?: { runTitle?: unknown } | null }, max = 140): string {
   const t = run.context?.runTitle;
   return preview(typeof t === 'string' && t.trim() ? t : run.prompt, max);
@@ -78,7 +78,7 @@ export const AVATAR_SUGGESTIONS = ['🤖', '🧠', '🔍', '🛠️', '🧪', '�
 
 // ---- v3 (PLAN §15.1 p.8, p.13) -----------------------------------------------------------------
 
-/** 1 plik · 2 pliki · 5 plików */
+/** Polish plural of "file": 1 plik · 2 pliki · 5 plików */
 export function plural(count: number, one: string, few: string, many: string): string {
   const abs = Math.abs(count);
   if (abs === 1) return one;
@@ -133,7 +133,7 @@ export function clockTime(iso: string): string {
   return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 }
 
-/** "3 tury · 12,3 tys. tokenów · $0,042" */
+/** "3 turns · 12.3k tokens · $0.042" (Polish UI: "3 tury · 12,3 tys. tokenów · $0,042") */
 export function formatTotals(t: UsageTotalsLike): string {
   if (!t.turns) return 'Brak zużycia';
   const parts = [countOf(t.turns, 'tura', 'tury', 'tur'), `${formatTokens(totalTokens(t))} tokenów`];

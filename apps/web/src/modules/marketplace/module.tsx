@@ -12,7 +12,7 @@ function PinsInHeader({ channelId, canWrite }: ChannelSlotProps) {
   return <ChannelPins channelId={channelId} canEdit={canWrite} className="hidden max-w-[16rem] @3xl:flex" />;
 }
 
-/** The same logo as on marketplace cards, for other modules (Settings → Konta AI, Integracje). */
+/** The same logo as on marketplace cards, for other modules (Settings → AI accounts, Integrations). */
 function CatalogIcon({ kind, slug, icon, size = 'md' }: CatalogIconSlotProps) {
   return <ItemIcon kind={kind} slug={slug} icon={icon} size={size} />;
 }
@@ -53,6 +53,6 @@ export default defineWebModule({
     { id: 'marketplace.channel-from-template', label: 'Nowy kanał z szablonu', group: 'Czat', icon: LayoutTemplate, keywords: ['szablon', 'incydent', 'sprint', 'template'], to: '/channels/new' },
   ],
   menuItems: { 'channel.create': [{ id: 'marketplace.channel-from-template', label: 'Nowy kanał z szablonu', icon: LayoutTemplate, order: 10, to: '/channels/new' }] },
-  // app settings live in Settings → „Integracje” (automations module) and on the item page (tab Ustawienia)
+  // app settings live in Settings → "Integrations" (automations module) and on the item page (tab Settings)
   Background: MarketplaceRealtime,
 });

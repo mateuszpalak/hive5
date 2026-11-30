@@ -10,7 +10,7 @@ const db = createDb(config.databaseUrl, { max: 1 });
 try {
   const migrations = await collectMigrations({ coreDir: join(SERVER_SRC, 'core/migrations'), modulesDir: join(SERVER_SRC, 'modules') });
   const res = await runMigrations(db, migrations);
-  console.log(`Zastosowano: ${res.applied.length ? res.applied.join(', ') : '(brak)'}; wcześniej zastosowane: ${res.skipped}`);
+  console.log(`Applied: ${res.applied.length ? res.applied.join(', ') : '(none)'}; previously applied: ${res.skipped}`);
 } finally {
   await db.end();
 }

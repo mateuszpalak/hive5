@@ -5,7 +5,7 @@ describe('channel router settings (idea F3)', () => {
   it('defaults to off for missing or broken values', () => {
     expect(channelRouterSettings(null)).toEqual({ enabled: false, maxPerHour: 6, topics: {} });
     expect(channelRouterSettings({ enabled: 'yes', maxPerHour: 1000, topics: [] })).toEqual({ enabled: false, maxPerHour: 30, topics: {} });
-    expect(channelRouterSettings({ enabled: true, maxPerHour: 2, topics: { a: ['  Testy ', 'testy', 3, ''] } })).toEqual({ enabled: true, maxPerHour: 2, topics: { a: ['Testy'] } });
+    expect(channelRouterSettings({ enabled: true, maxPerHour: 2, topics: { a: ['  Tests ', 'tests', 3, ''] } })).toEqual({ enabled: true, maxPerHour: 2, topics: { a: ['Tests'] } });
   });
 
   it('bounds topics', () => {

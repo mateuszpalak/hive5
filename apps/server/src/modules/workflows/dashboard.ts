@@ -5,7 +5,7 @@ import * as store from './store.ts';
 
 /**
  * Dashboard contribution of the workflows module (PLAN §14): gates waiting for the person,
- * „Sprawdź ręcznie” steps they decide, human_task steps assigned to them, run counters, and
+ * "Review manually" steps they decide, human_task steps assigned to them, run counters, and
  * finished runs / new artifacts.
  */
 export function workflowsDashboard(ctx: ModuleContext): DashboardContributor {
@@ -17,10 +17,10 @@ export function workflowsDashboard(ctx: ModuleContext): DashboardContributor {
       const admin = roleAtLeast(q.role, 'admin');
       const gates = (await store.listPendingApprovals(db, q.orgId, { userId: q.userId })).filter((g) => project(g.projectId));
       const decisions: DashboardDecision[] = gates.map((g) => {
-        // v3 (PLAN §15.1 p.12): the rules card in short — „Reguły: 2 z 4 · czeka na: …”
+        // v3 (PLAN §15.1 p.12): the rules card in short: "Rules: 2 of 4 · waiting for: …"
         const summary = g.card ? cardSummary(g.card) : null;
         const waiting = g.card ? waitingFor(g.card) : [];
-        const rules = summary ? `Reguły bramki: ${summary.met} z ${summary.total}${waiting.length ? ` · czeka na: ${waiting.slice(0, 3).join(', ')}${waiting.length > 3 ? '…' : ''}` : ''}` : '';
+        const rules = summary ? `Gate rules: ${summary.met} of ${summary.total}${waiting.length ? ` · waiting for: ${waiting.slice(0, 3).join(', ')}${waiting.length > 3 ? '…' : ''}` : ''}` : '';
         const detail = [g.criteria.slice(0, 240), rules].filter(Boolean).join('\n');
         return {
           key: `workflow_gate:${g.id}`,
@@ -49,7 +49,7 @@ export function workflowsDashboard(ctx: ModuleContext): DashboardContributor {
         decisions.push({
           key: `workflow_review:${r.runId}:${r.nodeId}`,
           kind: 'workflow_review',
-          title: `Sprawdź ręcznie: krok ${r.nodeId}`,
+          title: `Review manually: step ${r.nodeId}`,
           ...(r.reason ? { detail: r.reason } : {}),
           link: `/workflows/runs/${r.runId}`,
           createdAt: r.requestedAt ?? r.updatedAt,
@@ -101,7 +101,7 @@ export function workflowsDashboard(ctx: ModuleContext): DashboardContributor {
         ...finished.map((r) => ({
           key: `workflow_run:${r.id}`,
           kind: (/deploy|wdroż/i.test(r.name) ? 'deploy' : 'workflow_finished') as DashboardActivityItem['kind'],
-          title: `${r.name}: ${r.status === 'succeeded' ? 'zakończony' : r.status === 'cancelled' ? 'anulowany' : 'błąd'}`,
+          title: `${r.name}: ${r.status === 'succeeded' ? 'finished' : r.status === 'cancelled' ? 'cancelled' : 'error'}`,
           ...(r.error ? { detail: r.error } : {}),
           link: `/workflows/runs/${r.id}`,
           at: r.finishedAt,
@@ -111,7 +111,7 @@ export function workflowsDashboard(ctx: ModuleContext): DashboardContributor {
         ...artifacts.map((a) => ({
           key: `artifact:${a.id}`,
           kind: 'artifact' as const,
-          title: `Nowy artefakt: ${a.title}`,
+          title: `New artifact: ${a.title}`,
           detail: a.workflowName,
           link: `/workflows/runs/${a.runId}`,
           at: a.createdAt,

@@ -33,7 +33,7 @@ interface View {
   ended: boolean;
 }
 
-const rateLimited = () => new HttpError(429, 'rate_limited', 'Za szybko — zwolnij pisanie');
+const rateLimited = () => new HttpError(429, 'rate_limited', 'Too fast; slow down the typing');
 
 /**
  * Live views of herdr sessions relayed through the device (PLQ-470, D38): who opened which one,
@@ -63,7 +63,7 @@ export class LiveViews {
     keepSize?: boolean;
   }): Promise<LocalLiveAttachResponse> {
     const mine = [...this.#views.values()].filter((v) => v.userId === input.userId);
-    if (mine.length >= MAX_VIEWS_PER_USER) throw new HttpError(429, 'rate_limited', 'Masz otwartych za dużo podglądów sesji herdr — zamknij któryś');
+    if (mine.length >= MAX_VIEWS_PER_USER) throw new HttpError(429, 'rate_limited', 'You have too many herdr session views open; close one');
     const attachId = `lv_${randomUUID()}`;
     const view: View = {
       attachId,
@@ -106,14 +106,14 @@ export class LiveViews {
 
   #own(userId: Id, deviceId: Id, attachId: string): View {
     const v = this.#views.get(attachId);
-    if (!v || v.userId !== userId || v.deviceId !== deviceId || v.ended) throw notFound('Ten podgląd sesji herdr już się zakończył — otwórz go ponownie');
+    if (!v || v.userId !== userId || v.deviceId !== deviceId || v.ended) throw notFound('This herdr session view has already ended; open it again');
     return v;
   }
 
   /** what the person typed (control views only) */
   input(userId: Id, deviceId: Id, attachId: string, data: string): void {
     const v = this.#own(userId, deviceId, attachId);
-    if (v.mode !== 'control') throw new HttpError(409, 'conflict', 'Ten podgląd jest tylko do oglądania — przejmij sterowanie, żeby pisać');
+    if (v.mode !== 'control') throw new HttpError(409, 'conflict', 'This view is watch-only; take control to type');
     const n = Buffer.byteLength(data, 'utf8');
     const now = Date.now();
     if (now - v.window.start >= 1000) v.window = { start: now, bytes: 0 };
@@ -121,7 +121,7 @@ export class LiveViews {
     v.window.bytes += n;
     if (!this.#deps.hub.sendLive(attachId, { t: 'local.input', data })) {
       void this.#end(v, 'offline', true);
-      throw notFound('Urządzenie nie ma już tego podglądu — otwórz go ponownie');
+      throw notFound('The device no longer has this view; open it again');
     }
     v.inputs += 1;
     v.bytes += n;

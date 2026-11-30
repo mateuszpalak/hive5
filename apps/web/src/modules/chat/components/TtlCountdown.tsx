@@ -18,7 +18,7 @@ function useNow(everyMs = 60_000): Date {
 }
 
 /**
- * Header countdown of a temporary channel (PLAN §15.1 p.5) with „Przedłuż” — restarts the
+ * Header countdown of a temporary channel (PLAN §15.1 p.5) with "Extend": restarts the
  * inactivity TTL in one click.
  */
 export function TtlCountdown({ channel, canExtend, className }: { channel: ChannelSummary; canExtend: boolean; className?: string }) {

@@ -1,6 +1,6 @@
 /**
  * Fuzzy matching for the ⌘K palette (PLAN §15.1 p.1). Polish-aware: diacritics are folded
- * („zadanie" finds „Żądanie", „lodz" finds „Łódź"), case is ignored.
+ * ("zadanie" finds "Żądanie", "lodz" finds "Łódź"), case is ignored.
  *
  * Score (higher = better, null = no match), per query token, best of:
  *   exact text 1.0 · prefix of the text 0.9 · prefix of a word 0.75 · substring 0.55 ·

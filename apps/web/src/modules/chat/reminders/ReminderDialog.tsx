@@ -8,8 +8,8 @@ import { openReminderDialog, useInvalidateReminders, useReminderDialog } from '.
 import { formatRemindAt, fromLocalInput, presetLabel, presetWhen, QUICK_PRESETS, toLocalInput, userTimeZone, type QuickPreset } from './time';
 
 /**
- * „Przypomnij mi później” (PLAN §15.1 p.2): presets (in the person's time zone) or a chosen date,
- * on a message or as a plain note; also used to snooze („Odłóż”) an existing reminder.
+ * "Remind me later" (PLAN §15.1 p.2): presets (in the person's time zone) or a chosen date,
+ * on a message or as a plain note; also used to snooze ("Snooze") an existing reminder.
  * Mounted once (ChatDialogs); opened with `openReminderDialog`.
  */
 export function ReminderDialog() {

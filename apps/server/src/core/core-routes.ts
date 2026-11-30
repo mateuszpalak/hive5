@@ -82,7 +82,7 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: CoreRoutesD
   app.patch('/api/me/profile', { preHandler: auth.requireUser }, async (req) => {
     const actor = auth.user(req);
     const patch = updateProfileBodySchema.parse(req.body);
-    if (Object.keys(patch).length === 0) throw badRequest('Brak zmian');
+    if (Object.keys(patch).length === 0) throw badRequest('No changes');
     const user = await identity.updateProfile(actor.id, patch);
     if (!user) throw notFound();
     const orgs = await identity.listOrgs(actor.id);
@@ -130,7 +130,7 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: CoreRoutesD
   app.get('/api/orgs/:orgId/members/:userId', { preHandler: auth.requireOrgRole('member') }, async (req): Promise<OrgMemberResponse> => {
     const userId = uuid.parse((req.params as { userId: string }).userId);
     const [member] = await identity.listMembers(auth.org(req).id, userId);
-    if (!member) throw notFound('Ta osoba nie należy do organizacji');
+    if (!member) throw notFound('This person is not a member of the organization');
     return { member: { ...member, online: hub.isOnline(member.userId) } };
   });
 
@@ -140,12 +140,12 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: CoreRoutesD
     const userId = uuid.parse((req.params as { userId: string }).userId);
     const { role } = updateMemberRoleBodySchema.parse(req.body);
     const current = await identity.getOrgRole(userId, org.id);
-    if (!current) throw notFound('Użytkownik nie należy do organizacji');
-    if ((role === 'owner' || current === 'owner') && org.role !== 'owner') throw forbidden('Tylko właściciel może zmieniać rolę właściciela');
+    if (!current) throw notFound('The user is not a member of the organization');
+    if ((role === 'owner' || current === 'owner') && org.role !== 'owner') throw forbidden('Only an owner can change the owner role');
     if (current === 'owner' && role !== 'owner') {
       const [{ count } = { count: 0 }] = await db<{ count: number }[]>`
         SELECT count(*)::int AS count FROM org_members WHERE org_id = ${org.id} AND role = 'owner'`;
-      if (count <= 1) throw conflict('Organizacja musi mieć co najmniej jednego właściciela');
+      if (count <= 1) throw conflict('The organization must have at least one owner');
     }
     const [member] = await db`
       UPDATE org_members SET role = ${role} WHERE org_id = ${org.id} AND user_id = ${userId}
@@ -181,7 +181,7 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: CoreRoutesD
       const change = await projectRepos.syncFromSettings(tx, inserted, body.settings);
       return { project: change?.project ?? inserted, change };
     });
-    if (!created) throw conflict(`Projekt o identyfikatorze "${slug}" już istnieje`);
+    if (!created) throw conflict(`A project with the identifier "${slug}" already exists`);
     const { project } = created;
     await writeAudit(db, { orgId: org.id, actor: { kind: 'user', id: user.id }, action: 'project.created', target: project.id, ip: req.ip });
     await bus.emit('project.created', { project }, { audience: { org: org.id } });
@@ -204,7 +204,7 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: CoreRoutesD
     if (!existing) throw notFound();
     const user = auth.user(req);
     await auth.assertOrgRole(user.id, existing.orgId, 'admin');
-    if (Object.keys(body).length === 0) throw badRequest('Brak zmian');
+    if (Object.keys(body).length === 0) throw badRequest('No changes');
     const settings = body.settings ? { ...existing.settings, ...body.settings } : existing.settings;
     const { project, change } = await db.begin(async (tx) => {
       const [row] = await tx<Project[]>`

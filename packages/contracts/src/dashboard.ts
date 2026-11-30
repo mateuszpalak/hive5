@@ -2,7 +2,7 @@ import type { Id, IsoDate, OrgRole, ProviderLimits } from './domain.ts';
 import type { UsageTotals } from './agents-v3.ts';
 
 /**
- * PLAN §14 — the dashboard ("co teraz ważne"). Every module contributes what it knows (pending
+ * PLAN §14: the dashboard ("what matters now"). Every module contributes what it knows (pending
  * decisions, counters, activity) through the `dashboard` service; the dashboard module merges the
  * contributions for the signed-in person (optionally filtered to one project).
  */
@@ -77,11 +77,11 @@ export interface DashboardActivityItem {
   at: IsoDate;
   status?: 'succeeded' | 'failed' | 'cancelled' | 'info';
   projectId?: Id | null;
-  /** „Oznacz jako przejrzane” of „Od ostatniej wizyty”, per org (server time of the dashboard data) */
+  /** "Mark as seen" of "Since your last visit", per org (server time of the dashboard data) */
   recapSeenAt?: Record<Id, IsoDate>;
-  /** the agent last asked from „Poproś agenta”, per org (the picker's default) */
+  /** the agent last asked from "Ask an agent", per org (the picker's default) */
   askAgentId?: Record<Id, Id>;
-  /** „Zostań na Pulpicie” after sending from „Poproś agenta” */
+  /** "Stay on the Dashboard" after sending from "Ask an agent" */
   askStay?: boolean;
 }
 
@@ -115,7 +115,7 @@ export interface DashboardData {
   activity: DashboardActivityItem[];
   /** the viewer's Claude limits (null = not connected / unavailable) */
   limits: ProviderLimits | null;
-  /** does the viewer see anyone else's limits (shortcut to „Limity zespołu”) */
+  /** does the viewer see anyone else's limits (shortcut to "Team limits") */
   teamLimits: { visible: number; available: number | null } | null;
   /** contributors that failed (shown as a hint, the rest still renders) */
   unavailable: string[];
@@ -126,19 +126,19 @@ export type DashboardWidgetId = 'ask' | 'decisions' | 'counters' | 'recap' | 'li
 
 /** Default order. A widget missing from a saved layout is placed after its predecessor here (first when none). */
 export const DASHBOARD_WIDGETS: { id: DashboardWidgetId; label: string }[] = [
-  /** „Poproś agenta”: start a request in the agent's DM, in a new conversation tab */
-  { id: 'ask', label: 'Poproś agenta' },
-  { id: 'decisions', label: 'Wymaga Twojej decyzji' },
-  { id: 'counters', label: 'Liczniki i stan' },
-  /** „Od ostatniej wizyty”: what changed since the person last marked the recap as seen */
-  { id: 'recap', label: 'Od ostatniej wizyty' },
-  { id: 'agents', label: 'Agenci pracujący teraz' },
-  { id: 'limits', label: 'Moje limity Claude' },
-  { id: 'activity', label: 'Ostatnia aktywność' },
+  /** "Ask an agent": start a request in the agent's DM, in a new conversation tab */
+  { id: 'ask', label: 'Ask an agent' },
+  { id: 'decisions', label: 'Needs your decision' },
+  { id: 'counters', label: 'Counters and status' },
+  /** "Since your last visit": what changed since the person last marked the recap as seen */
+  { id: 'recap', label: 'Since your last visit' },
+  { id: 'agents', label: 'Agents working now' },
+  { id: 'limits', label: 'My Claude limits' },
+  { id: 'activity', label: 'Recent activity' },
   /** v3 (PLAN §15.1 p.2) */
-  { id: 'reminders', label: 'Przypomnienia' },
+  { id: 'reminders', label: 'Reminders' },
   /** v3 (PLAN §15.1 p.8) */
-  { id: 'usage', label: 'Koszt agentów' },
+  { id: 'usage', label: 'Agent cost' },
 ];
 
 /**
@@ -148,10 +148,10 @@ export const DASHBOARD_WIDGETS: { id: DashboardWidgetId; label: string }[] = [
  */
 export interface DashboardSettings {
   widgets?: { id: DashboardWidgetId; visible: boolean }[];
-  /** „Oznacz jako przejrzane” of „Od ostatniej wizyty”, per org (server time of the dashboard data) */
+  /** "Mark as seen" of "Since your last visit", per org (server time of the dashboard data) */
   recapSeenAt?: Record<Id, IsoDate>;
-  /** the agent last asked from „Poproś agenta”, per org (the picker's default) */
+  /** the agent last asked from "Ask an agent", per org (the picker's default) */
   askAgentId?: Record<Id, Id>;
-  /** „Zostań na Pulpicie” after sending from „Poproś agenta” */
+  /** "Stay on the Dashboard" after sending from "Ask an agent" */
   askStay?: boolean;
 }

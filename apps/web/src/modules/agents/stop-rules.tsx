@@ -7,9 +7,9 @@ import { Badge, Button, Card, CardHeader, Field, Input, Select, Spinner, toast }
 import { relativeTime } from './format';
 
 /**
- * PLQ-434 Settings › Reguły zatrzymania: the built-in stop rules (always on, can't be switched
+ * PLQ-434 Settings › Stop rules: the built-in stop rules (always on, can't be switched
  * off) and the organisation's own patterns (admins add and remove them). A matching tool call
- * always waits for a person, also for agents with „pełny dostęp” and despite „Zawsze pozwalaj”.
+ * always waits for a person, also for agents with "full access" and despite "Always allow".
  */
 
 export const stopRuleKeys = {
@@ -187,7 +187,7 @@ function AddStopRuleForm({ onDone }: { onDone: () => void }) {
   );
 }
 
-/** Settings › Reguły zatrzymania */
+/** Settings › Stop rules */
 export function StopRulesPanel() {
   const supported = useServerCapability('stop-rules') !== false;
   const query = useStopRules();

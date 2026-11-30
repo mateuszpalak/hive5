@@ -370,7 +370,7 @@ function catchUpLabel(a: AutomationDef): string {
   return (CATCH_UP_OPTIONS.find((o) => o.value === policy)?.label ?? '').toLowerCase();
 }
 
-/** Poll trigger: last poll, errors, "Sprawdź teraz". */
+/** Poll trigger: last poll, errors, "Check now". */
 function PollStatus({ automation, canPoll }: { automation: AutomationDef; canPoll: boolean }) {
   const poll = useAutomationPoll(automation.id);
   const pollNow = usePollAutomationNow();

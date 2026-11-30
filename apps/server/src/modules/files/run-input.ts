@@ -114,19 +114,19 @@ export function renderRunInputPrompt(
 ): string {
   const deferred = input.deferred ?? [];
   if (!texts.length && !input.images.length && !input.files.length && !input.skipped.length && !deferred.length) return '';
-  const lines: string[] = ['## Załączniki'];
+  const lines: string[] = ['## Attachments'];
   for (const { a, text, truncated } of texts) {
     const fence = fenceFor(text);
     lines.push('', `### ${a.name} (${a.mimeType}, ${formatBytes(a.size)})`, `${fence}${LANG_BY_MIME[a.mimeType] ?? 'text'}`, text, fence);
-    if (truncated) lines.push(`_(obcięto do pierwszych ${formatBytes(TEXT_INLINE_MAX_BYTES)})_`);
+    if (truncated) lines.push(`_(truncated to the first ${formatBytes(TEXT_INLINE_MAX_BYTES)})_`);
   }
-  if (input.images.length) lines.push('', `Obrazy dołączone do wiadomości: ${input.images.map((i) => i.name).join(', ')}.`);
+  if (input.images.length) lines.push('', `Images attached to the message: ${input.images.map((i) => i.name).join(', ')}.`);
   if (input.files.length) {
-    lines.push('', 'Pliki zapisane w workspace (przeczytaj je narzędziami, jeśli są potrzebne):');
+    lines.push('', 'Files saved in the workspace (read them with tools if you need them):');
     for (const f of input.files) lines.push(`- \`${f.relativePath}\` (${f.mimeType}, ${formatBytes(f.size)})`);
   }
-  if (deferred.length) lines.push('', `Pozostałe załączniki tej wiadomości: ${deferred.map((d) => d.name).join(', ')}.`);
-  if (input.skipped.length) lines.push('', `Niedostępne załączniki: ${input.skipped.map((s) => s.name).join(', ')}.`);
+  if (deferred.length) lines.push('', `Other attachments of this message: ${deferred.map((d) => d.name).join(', ')}.`);
+  if (input.skipped.length) lines.push('', `Unavailable attachments: ${input.skipped.map((s) => s.name).join(', ')}.`);
   return lines.join('\n');
 }
 

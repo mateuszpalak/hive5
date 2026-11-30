@@ -113,31 +113,31 @@ describe('prepareRunInput', () => {
 
   it('inlines text, passes images, writes other files into the workspace', async () => {
     const ws = await mkdtemp(join(tmpdir(), 'hive-ws-'));
-    blobs.set('t', Buffer.from('linia 1\n```\nkod\n```'));
+    blobs.set('t', Buffer.from('line 1\n```\ncode\n```'));
     blobs.set('i', Buffer.from([0x89, 0x50, 0x4e, 0x47]));
     blobs.set('p', Buffer.from('%PDF-1.4 ...'));
-    blobs.set('p2', Buffer.from('%PDF-1.4 inny'));
+    blobs.set('p2', Buffer.from('%PDF-1.4 other'));
     const input = await prepareRunInput(read, {
       runId: 'run-1',
       workspaceDir: ws,
       supportsImages: true,
       attachments: [
-        att('t', 'notatka.md', 'text/markdown', 18),
+        att('t', 'note.md', 'text/markdown', 18),
         att('i', 'ekran.png', 'image/png', 4),
-        att('p', '../../raport.pdf', 'application/pdf', 12),
-        att('p2', 'raport.pdf', 'application/pdf', 13),
-        att('x', 'zgubiony.txt', 'text/plain', 1),
+        att('p', '../../report.pdf', 'application/pdf', 12),
+        att('p2', 'report.pdf', 'application/pdf', 13),
+        att('x', 'lost.txt', 'text/plain', 1),
       ],
     });
     expect(input.inlined).toEqual(['t']);
     expect(input.images).toEqual([{ id: 'i', name: 'ekran.png', mediaType: 'image/png', dataBase64: Buffer.from([0x89, 0x50, 0x4e, 0x47]).toString('base64') }]);
-    expect(input.files.map((f) => f.relativePath)).toEqual(['.hive/attachments/run-1/raport.pdf', '.hive/attachments/run-1/raport (2).pdf']);
+    expect(input.files.map((f) => f.relativePath)).toEqual(['.hive/attachments/run-1/report.pdf', '.hive/attachments/run-1/report (2).pdf']);
     expect(await readFile(input.files[0]!.path, 'utf8')).toBe('%PDF-1.4 ...');
-    expect(input.skipped).toEqual([{ id: 'x', name: 'zgubiony.txt', reason: 'not_found' }]);
-    expect(input.promptSuffix).toContain('## Załączniki');
-    expect(input.promptSuffix).toContain('````markdown\nlinia 1\n```\nkod\n```\n````');
-    expect(input.promptSuffix).toContain('`.hive/attachments/run-1/raport (2).pdf`');
-    expect(input.promptSuffix).toContain('Obrazy dołączone do wiadomości: ekran.png');
+    expect(input.skipped).toEqual([{ id: 'x', name: 'lost.txt', reason: 'not_found' }]);
+    expect(input.promptSuffix).toContain('## Attachments');
+    expect(input.promptSuffix).toContain('````markdown\nline 1\n```\ncode\n```\n````');
+    expect(input.promptSuffix).toContain('`.hive/attachments/run-1/report (2).pdf`');
+    expect(input.promptSuffix).toContain('Images attached to the message: ekran.png');
     await rm(ws, { recursive: true, force: true });
   });
 
@@ -154,7 +154,7 @@ describe('prepareRunInput', () => {
     expect(input.images).toEqual([]);
     expect(input.files.map((f) => f.name)).toEqual(['ekran.png']);
     expect((await stat(input.files[0]!.path)).size).toBe(4);
-    expect(input.promptSuffix).toContain('obcięto');
+    expect(input.promptSuffix).toContain('truncated');
     await rm(ws, { recursive: true, force: true });
   });
 
@@ -172,7 +172,7 @@ describe('prepareRunInput', () => {
     const input = await prepareRunInput(read, { runId: 'r4', textOnly: true, supportsImages: true, attachments: [att('p', 'a.pdf', 'application/pdf', 4), att('t', 'a.txt', 'text/plain', 5)] });
     expect(input.inlined).toEqual(['t']);
     expect(input.deferred).toEqual([{ id: 'p', name: 'a.pdf' }]);
-    expect(input.promptSuffix).toContain('Pozostałe załączniki tej wiadomości: a.pdf.');
+    expect(input.promptSuffix).toContain('Other attachments of this message: a.pdf.');
     expect(input.promptSuffix).toContain('tekst');
   });
 

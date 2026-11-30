@@ -113,10 +113,10 @@ export function renderGuidelines(input: { org: GuidelineSection[]; project: Guid
     parts.push(`# ${heading}`);
     for (const d of docs) parts.push(`## ${d.title.trim()}\n\n${shiftHeadings(d.body.trim())}`);
   };
-  section('Zasady organizacji', input.org);
-  section(input.projectName ? `Zasady projektu „${input.projectName}”` : 'Zasady projektu', input.project);
+  section('Organization guidelines', input.org);
+  section(input.projectName ? `Guidelines of the project "${input.projectName}"` : 'Project guidelines', input.project);
   if (input.org.length > 0 && input.project.length > 0) {
-    parts.push('> W razie konfliktu zasady projektu mają pierwszeństwo przed zasadami organizacji.');
+    parts.push('> In case of a conflict the project guidelines take precedence over the organization guidelines.');
   }
   return parts.join('\n\n');
 }

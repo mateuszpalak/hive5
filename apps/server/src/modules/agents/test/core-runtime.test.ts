@@ -57,7 +57,7 @@ const runOf = async (runId: string, a = app) =>
 const startParams = () => core.calls.filter((c) => c.method === 'session.start').map((c) => c.params as SessionStartParams & { kind: 'agent' });
 
 async function createAgent(input: Record<string, unknown> = {}): Promise<AgentDetails> {
-  const res = await api<{ agent: AgentDetails }>('POST', '/api/agents', { name: 'Rdzeń', permissions: 'ask_first', ...input });
+  const res = await api<{ agent: AgentDetails }>('POST', '/api/agents', { name: 'Core', permissions: 'ask_first', ...input });
   expect(res.status).toBe(201);
   return res.body.agent;
 }
@@ -85,7 +85,7 @@ beforeAll(async () => {
     LOG_LEVEL: 'silent',
   });
   app = await startApp();
-  const res = await app.app.inject({ method: 'POST', url: '/auth/dev-login', payload: { email: 'rdzen@example.com', name: 'Rdzeń', client: 'desktop' } });
+  const res = await app.app.inject({ method: 'POST', url: '/auth/dev-login', payload: { email: 'rdzen@example.com', name: 'Core', client: 'desktop' } });
   user = res.json() as AuthTokenResponse;
   fakeState().connected = true;
 });
@@ -115,17 +115,17 @@ describe('hive5-core server runtime', () => {
 
   it('runs a turn as an isolated hive5-core session with a clean env and the run MCP', async () => {
     script = async (t) => {
-      t.emit({ type: 'thinking', text: 'Analiza' });
-      t.text('Gotowe!');
+      t.emit({ type: 'thinking', text: 'Analysis' });
+      t.text('Done!');
       t.emit({ type: 'usage', usage: { inputTokens: 5, outputTokens: 2 } });
       t.emit({
         type: 'rate_limit',
-        limits: { provider: 'claude', windows: [{ id: 'five_hour', label: '5 godzin', usedPercent: 42, resetsAt: null }], fetchedAt: new Date().toISOString(), stale: false },
+        limits: { provider: 'claude', windows: [{ id: 'five_hour', label: '5 hours', usedPercent: 42, resetsAt: null }], fetchedAt: new Date().toISOString(), stale: false },
       });
-      return { result: 'Gotowe!', usage: { inputTokens: 5, outputTokens: 2 } };
+      return { result: 'Done!', usage: { inputTokens: 5, outputTokens: 2 } };
     };
     const agent = await createAgent();
-    const started = await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, { prompt: 'Zrób to' });
+    const started = await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, { prompt: 'Do it' });
     expect(started.status).toBe(201);
     // the runtime is decided before the row is returned
     expect(started.body.run.runtime).toBe('core');
@@ -134,7 +134,7 @@ describe('hive5-core server runtime', () => {
       const r = await runOf(runId);
       return r.run.status === 'succeeded' ? r : null;
     });
-    expect(done.run.result).toBe('Gotowe!');
+    expect(done.run.result).toBe('Done!');
     expect(done.run.runtime).toBe('core');
     expect(done.run.usage).toMatchObject({ inputTokens: 5, outputTokens: 2 });
     // limits pushed by the core session become the acting user's latest limits
@@ -153,11 +153,11 @@ describe('hive5-core server runtime', () => {
     expect(params.isolation).toMatchObject({ runAsKey: `user:${user.user.id}`, sandbox: 'auto' });
     expect(params.agent.permissionMode).toBe('ask_first');
     expect(params.agent.claudeConfigDir).toBe(join(config.dataDir, 'users', user.user.id, 'claude'));
-    // PLQ-436: an interrupted turn waits for „Kontynuuj” instead of resuming by itself
+    // PLQ-436: an interrupted turn waits for "Continue" instead of resuming by itself
     expect(params.agent.recoveryPrompt).toBeUndefined();
     // no settings files (repository hooks / permission rules never load)
     expect(params.agent.settingSources).toEqual([]);
-    expect(params.agent.systemPrompt).toContain('Rdzeń');
+    expect(params.agent.systemPrompt).toContain('Core');
     expect(params.agent.allowedTools).toContain('mcp__hive__search_knowledge');
     expect(params.agent.allowedTools).not.toContain('mcp__hive__create_task');
     const hive = params.agent.mcpServers?.['hive'];
@@ -174,16 +174,16 @@ describe('hive5-core server runtime', () => {
     const agent = await createAgent();
     const svc = app.services.agents;
     const [a, b] = await Promise.all([
-      svc.runAgent(agent.id, { prompt: 'Krok 1', actingUserId: user.user.id, idempotencyKey: 'wf:1:krok:1' }),
-      svc.runAgent(agent.id, { prompt: 'Krok 1', actingUserId: user.user.id, idempotencyKey: 'wf:1:krok:1' }),
+      svc.runAgent(agent.id, { prompt: 'Step 1', actingUserId: user.user.id, idempotencyKey: 'wf:1:step:1' }),
+      svc.runAgent(agent.id, { prompt: 'Step 1', actingUserId: user.user.id, idempotencyKey: 'wf:1:step:1' }),
     ]);
     expect(a.runId).toBe(b.runId);
     const res = await a.done;
     expect(res.status).toBe('succeeded');
-    const again = await svc.runAgent(agent.id, { prompt: 'Krok 1', actingUserId: user.user.id, idempotencyKey: 'wf:1:krok:1' });
+    const again = await svc.runAgent(agent.id, { prompt: 'Step 1', actingUserId: user.user.id, idempotencyKey: 'wf:1:step:1' });
     expect(again.runId).toBe(a.runId);
-    expect(await again.done).toMatchObject({ status: 'succeeded', result: 'Echo: Krok 1' });
-    const other = await svc.runAgent(agent.id, { prompt: 'Krok 1', actingUserId: user.user.id, idempotencyKey: 'wf:1:krok:2' });
+    expect(await again.done).toMatchObject({ status: 'succeeded', result: 'Echo: Step 1' });
+    const other = await svc.runAgent(agent.id, { prompt: 'Step 1', actingUserId: user.user.id, idempotencyKey: 'wf:1:step:2' });
     expect(other.runId).not.toBe(a.runId);
     await other.done;
     expect(startParams().filter((p) => p.labels?.['hive.agentId'] === agent.id)).toHaveLength(2);
@@ -217,15 +217,15 @@ describe('hive5-core server runtime', () => {
     expect(names).toEqual(expect.arrayContaining(['search_knowledge', 'create_task', 'request_approval']));
     const call = await rpc({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'recall', arguments: { query: 'x' } } });
     expect(call.status).toBe(200);
-    expect(JSON.stringify(call.body)).toContain('nie jest dostępny');
+    expect(JSON.stringify(call.body)).toContain('is not available');
     // PLQ-432: a tool that waits for a person answers as an SSE stream (keepalive comments while it waits)
     const waiting = app.app.inject({
       method: 'POST',
       url: '/mcp/run',
       headers: { authorization: auth, accept: 'application/json, text/event-stream', 'content-type': 'application/json' },
-      payload: { jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'request_approval', arguments: { title: 'Wdrożyć?', detail: 'prod' } } },
+      payload: { jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'request_approval', arguments: { title: 'Deploy?', detail: 'prod' } } },
     });
-    const asked = await waitFor(async () => (await runOf(runId)).approvals.find((x) => x.title === 'Wdrożyć?'));
+    const asked = await waitFor(async () => (await runOf(runId)).approvals.find((x) => x.title === 'Deploy?'));
     expect((await api('POST', `/api/agents/approvals/${asked.id}`, { decision: 'approve' })).status).toBe(200);
     const streamed = await waiting;
     expect(streamed.headers['content-type']).toContain('text/event-stream');
@@ -237,17 +237,17 @@ describe('hive5-core server runtime', () => {
 
   it('relays ask-first approvals to the run requester and answers the daemon', async () => {
     script = async (t) => {
-      const res = await t.requestApproval({ tool: 'Bash', input: { command: 'npm test' }, title: 'Uruchomienie polecenia: npm test' });
+      const res = await t.requestApproval({ tool: 'Bash', input: { command: 'npm test' }, title: 'Run command: npm test' });
       return { result: res.decision };
     };
     const agent = await createAgent();
-    const runId = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, { prompt: 'Testy' })).body.run.id;
+    const runId = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, { prompt: 'Tests' })).body.run.id;
     const blocked = await waitFor(async () => {
       const r = await runOf(runId);
       return r.run.status === 'blocked' && r.approvals.length ? r : null;
     });
     const approval = blocked.approvals[0]!;
-    expect(approval).toMatchObject({ kind: 'tool', tool: 'Bash', title: 'Uruchomienie polecenia: npm test' });
+    expect(approval).toMatchObject({ kind: 'tool', tool: 'Bash', title: 'Run command: npm test' });
     expect(blocked.events.some((e) => e.type === 'approval_request')).toBe(true);
     const session = core.sessions().find((s) => s.labels['hive.runId'] === runId)!;
     expect(session.status).toBe('blocked' satisfies CoreSessionStatus);
@@ -265,18 +265,18 @@ describe('hive5-core server runtime', () => {
   it('steers and cancels a running core session', async () => {
     script = async (t) => {
       const steer = await t.nextSteer();
-      t.text(`Poprawka: ${steer}`);
+      t.text(`Correction: ${steer}`);
       await t.sleep(10_000);
-      return { result: 'nigdy' };
+      return { result: 'never' };
     };
     const agent = await createAgent({ permissions: 'full' });
-    const runId = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, { prompt: 'Długo' })).body.run.id;
+    const runId = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, { prompt: 'Long' })).body.run.id;
     await waitFor(() => core.sessions().find((s) => s.labels['hive.runId'] === runId && s.agent?.turnInProgress));
-    expect((await api('POST', `/api/agents/runs/${runId}/steer`, { text: 'użyj TypeScript' })).status).toBe(200);
-    await waitFor(async () => (await runOf(runId)).events.some((e) => e.type === 'message' && JSON.stringify(e.data).includes('Poprawka: użyj TypeScript')));
+    expect((await api('POST', `/api/agents/runs/${runId}/steer`, { text: 'use TypeScript' })).status).toBe(200);
+    await waitFor(async () => (await runOf(runId)).events.some((e) => e.type === 'message' && JSON.stringify(e.data).includes('Correction: use TypeScript')));
     // the correction itself is in the run history and the audit log
     const steered = (await runOf(runId)).events.find((e) => e.type === 'user_message');
-    expect(steered?.data).toMatchObject({ type: 'user_message', text: 'użyj TypeScript', mode: 'steer', authorId: user.user.id });
+    expect(steered?.data).toMatchObject({ type: 'user_message', text: 'use TypeScript', mode: 'steer', authorId: user.user.id });
     const [audit] = await app.db<{ action: string }[]>`SELECT action FROM audit_log WHERE target = ${runId} AND action = 'agent.run.steered'`;
     expect(audit?.action).toBe('agent.run.steered');
     expect((await api('POST', `/api/agents/runs/${runId}/cancel`, {})).status).toBe(200);
@@ -284,21 +284,21 @@ describe('hive5-core server runtime', () => {
       const x = await runOf(runId);
       return x.run.status === 'cancelled' ? x : null;
     });
-    expect(r.run.error).toMatch(/Anulowane/);
+    expect(r.run.error).toMatch(/Cancelled by/);
   });
 
   it('keeps hive5-core runs alive across a hive-server restart and re-attaches them', async () => {
     let approvalAsked = false;
     script = async (t) => {
-      const first = await t.requestApproval({ tool: 'Write', input: { file_path: 'a.ts' }, title: 'Zapis pliku a.ts' });
+      const first = await t.requestApproval({ tool: 'Write', input: { file_path: 'a.ts' }, title: 'Write file a.ts' });
       approvalAsked = true;
-      t.text(`decyzja: ${first.decision}`);
+      t.text(`decision: ${first.decision}`);
       const steer = await t.nextSteer();
-      t.text(`po restarcie: ${steer}`);
-      return { result: `koniec (${steer})` };
+      t.text(`after restart: ${steer}`);
+      return { result: `end (${steer})` };
     };
     const agent = await createAgent();
-    const runId = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, { prompt: 'Przeżyj restart' })).body.run.id;
+    const runId = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, { prompt: 'Survive the restart' })).body.run.id;
     const before = await waitFor(async () => {
       const r = await runOf(runId);
       return r.approvals.length ? r : null;
@@ -320,7 +320,7 @@ describe('hive5-core server runtime', () => {
     await app.close();
     const direct = await Hive5CoreClient.connect({ socketPath, clientName: 'test', clientVersion: '0' });
     const session = core.sessions().find((s) => s.labels['hive.runId'] === runId)!;
-    await direct.steer(session.id, 'kontynuuj');
+    await direct.steer(session.id, 'continue');
     await waitFor(() => core.sessions().find((s) => s.id === session.id)?.agent?.turnInProgress === false);
     await direct.close();
     app = await startApp();
@@ -329,9 +329,9 @@ describe('hive5-core server runtime', () => {
       const r = await runOf(runId);
       return r.run.status === 'succeeded' ? r : null;
     });
-    expect(done.run.result).toBe('koniec (kontynuuj)');
+    expect(done.run.result).toBe('end (continue)');
     const messages = done.events.filter((e) => e.type === 'message').map((e) => (e.data as { text: string }).text);
-    expect(messages).toEqual(['decyzja: allow', 'po restarcie: kontynuuj']);
+    expect(messages).toEqual(['decision: allow', 'after restart: continue']);
     // no duplicates from replay
     expect(new Set(done.events.map((e) => e.seq)).size).toBe(done.events.length);
     expect(done.events.length).toBeGreaterThan(eventsBefore);
@@ -343,7 +343,7 @@ describe('hive5-core server runtime', () => {
       return { result: 'x' };
     };
     const agent = await createAgent({ permissions: 'full' });
-    const runId = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, { prompt: 'Zniknę' })).body.run.id;
+    const runId = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, { prompt: 'I will vanish' })).body.run.id;
     const session = await waitFor(() => core.sessions().find((s) => s.labels['hive.runId'] === runId && s.agent?.turnInProgress));
     await app.close();
     const direct = await Hive5CoreClient.connect({ socketPath, clientName: 'test', clientVersion: '0' });
@@ -354,6 +354,6 @@ describe('hive5-core server runtime', () => {
       const x = await runOf(runId);
       return x.run.status === 'failed' ? x : null;
     }, 8000);
-    expect(r.run.error).toMatch(/usunięta|zaginęła/);
+    expect(r.run.error).toMatch(/removed|lost/);
   });
 });

@@ -23,7 +23,7 @@ export function formatSize(bytes: number): string {
   return `${(bytes / 1024).toFixed(1).replace('.', ',')} KB`;
 }
 
-/** „1 konflikt” / „2 konflikty” / „5 konfliktów” */
+/** Polish plural of "conflict": "1 konflikt" / "2 konflikty" / "5 konfliktów" */
 export function pluralConflicts(n: number): string {
   if (n === 1) return '1 konflikt';
   const m10 = n % 10;

@@ -198,19 +198,19 @@ jobs:
           tagName: ${{ github.ref_name }}
           releaseName: Hive5 ${{ github.ref_name }}
           releaseBody: |
-            Aplikacja desktop Hive5 ${{ github.ref_name }}.
+            Hive5 desktop app ${{ github.ref_name }}.
 
-            - macOS: `Hive5_*_aarch64.dmg` (Apple Silicon) lub `Hive5_*_x64.dmg` (Intel). Aplikacja nie jest
-              podpisana certyfikatem Apple — przy pierwszym uruchomieniu: prawy klik → Otwórz
-              (albo `xattr -cr /Applications/Hive5.app`).
-            - Windows: `Hive5_*_x64-setup.exe` lub `.msi`.
-            - Linux: `.AppImage`, `.deb` lub `.rpm`.
-            - Hive5 Core bez aplikacji (serwer / CI jako runner): `hive5-core-<platforma>.tar.gz|zip`,
-              potem `hive5-core pair --server https://…` i `hive5-core runner`.
-            - Sumy kontrolne: `SHA256SUMS.txt` (`shasum -a 256 -c SHA256SUMS.txt --ignore-missing`).
+            - macOS: `Hive5_*_aarch64.dmg` (Apple Silicon) or `Hive5_*_x64.dmg` (Intel). The app is not
+              signed with an Apple certificate: on the first launch, right-click → Open
+              (or `xattr -cr /Applications/Hive5.app`).
+            - Windows: `Hive5_*_x64-setup.exe` or `.msi`.
+            - Linux: `.AppImage`, `.deb` or `.rpm`.
+            - Hive5 Core without the app (server / CI as a runner): `hive5-core-<platform>.tar.gz|zip`,
+              then `hive5-core pair --server https://…` and `hive5-core runner`.
+            - Checksums: `SHA256SUMS.txt` (`shasum -a 256 -c SHA256SUMS.txt --ignore-missing`).
 
-            Po uruchomieniu podaj adres swojego serwera Hive5 (https://…); aktualizacje aplikacji
-            przychodzą przez ten serwer.
+            After launching, enter the address of your Hive5 server (https://…); app updates
+            come through that server.
           releaseDraft: true
           prerelease: false
 

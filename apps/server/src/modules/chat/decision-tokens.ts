@@ -57,12 +57,12 @@ export class DecisionTokens {
   async create(userId: Id, orgId: Id, input: { name: string; channelId: Id | null; expiresInDays: number }): Promise<{ token: string; info: DecisionTokenInfo }> {
     if (input.channelId) {
       const access = await this.#chat.access(userId, input.channelId).catch(() => null);
-      if (!access?.canWrite || access.channel.orgId !== orgId) throw notFound('Nie znaleziono kanału');
-      if (access.channel.kind === 'dm' || access.channel.kind === 'group_dm') throw badRequest('Token można powiązać tylko z kanałem, nie z rozmową prywatną');
+      if (!access?.canWrite || access.channel.orgId !== orgId) throw notFound('Channel not found');
+      if (access.channel.kind === 'dm' || access.channel.kind === 'group_dm') throw badRequest('A token can be bound only to a channel, not to a direct conversation');
     }
     const [{ count } = { count: 0 }] = await this.#chat.db<{ count: number }[]>`
       SELECT count(*)::int AS count FROM chat_decision_tokens WHERE user_id = ${userId} AND revoked_at IS NULL AND expires_at > now()`;
-    if (count >= MAX_ACTIVE_TOKENS) throw badRequest(`Masz już ${MAX_ACTIVE_TOKENS} aktywnych tokenów decyzji — unieważnij nieużywane`);
+    if (count >= MAX_ACTIVE_TOKENS) throw badRequest(`You already have ${MAX_ACTIVE_TOKENS} active decision tokens; revoke the unused ones`);
     const token = randomToken(32, DECISION_TOKEN_PREFIX);
     const [row] = await this.#chat.db<{ id: Id }[]>`
       INSERT INTO chat_decision_tokens (org_id, user_id, name, token_hash, channel_id, expires_at)
@@ -77,7 +77,7 @@ export class DecisionTokens {
     const rows = await this.#chat.db`
       UPDATE chat_decision_tokens SET revoked_at = now()
       WHERE id = ${tokenId} AND user_id = ${userId} AND org_id = ${orgId} AND revoked_at IS NULL RETURNING id`;
-    if (rows.length === 0) throw notFound('Nie znaleziono tokenu');
+    if (rows.length === 0) throw notFound('Token not found');
     await this.#ctx.audit({ orgId, actor: { kind: 'user', id: userId }, action: 'chat.decision_token.revoked', target: `decision_token:${tokenId}` });
   }
 
@@ -98,6 +98,6 @@ export class DecisionTokens {
   }
 
   static require(principal: DecisionTokenPrincipal, scope: DecisionScope): void {
-    if (!principal.scopes.includes(scope)) throw forbidden(`Token nie ma uprawnienia ${scope}`);
+    if (!principal.scopes.includes(scope)) throw forbidden(`The token does not have the ${scope} permission`);
   }
 }

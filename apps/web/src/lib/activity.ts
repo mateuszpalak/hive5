@@ -1,8 +1,8 @@
 import { NATIVE_NOTIFICATION_ACTIVE_WINDOW_MS, shouldSendNativeNotification, type HiveNotification } from '@hive/contracts';
 
 /**
- * PLAN §15.1 p.6 — „natywne powiadomienia są wstrzymane, gdy użytkownik jest aktywny w aplikacji
- * na innym urządzeniu".
+ * PLAN §15.1 p.6: "native notifications are held back while the user is active in the app
+ * on another device".
  *
  * Client side of the activity heartbeat. While this window is visible, focused and the person used
  * the keyboard/mouse recently, the shell reports activity (`POST /api/chat/activity` with an opaque

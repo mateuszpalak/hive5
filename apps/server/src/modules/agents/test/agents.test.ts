@@ -32,8 +32,8 @@ const fakeKnowledge = {
   },
   get: async () => null,
   remember: async (i) => ({ ...memory(i.content, i.owner.kind), owner: i.owner }),
-  recall: async (i) => (i.owner.kind === 'user' ? [memory('Lubi zwięzłe odpowiedzi')] : [memory('Repo używa pnpm', 'agent')]),
-  guidelinesFor: async () => ({ docs: [], text: '### TypeScript\nUżywaj strict mode.' }),
+  recall: async (i) => (i.owner.kind === 'user' ? [memory('Likes concise answers')] : [memory('The repo uses pnpm', 'agent')]),
+  guidelinesFor: async () => ({ docs: [], text: '### TypeScript\nUse strict mode.' }),
 } satisfies Pick<KnowledgeService, 'search' | 'write' | 'get' | 'remember' | 'recall' | 'guidelinesFor'> as unknown as KnowledgeService;
 
 const fakeTasks = {
@@ -55,10 +55,10 @@ async function api<T = unknown>(method: string, url: string, token: string, payl
 async function createAgent(token: string, extra: Record<string, unknown> = {}): Promise<AgentDetails> {
   const res = await api<{ agent: AgentDetails }>('POST', '/api/agents', token, {
     name: 'Code Reviewer',
-    role: 'Recenzent kodu',
-    persona: 'Rzeczowy i życzliwy.',
-    traits: ['dokładny', 'zwięzły'],
-    instructions: 'Sprawdzaj bezpieczeństwo i czytelność.',
+    role: 'Code reviewer',
+    persona: 'Matter-of-fact and kind.',
+    traits: ['thorough', 'concise'],
+    instructions: 'Check security and readability.',
     skills: ['review-checklist'],
     permissions: 'ask_first',
     ...extra,
@@ -84,12 +84,12 @@ beforeAll(async () => {
   catalogDir = await mkdtemp(join(tmpdir(), 'hive-agents-catalog-'));
   const skillDir = join(catalogDir, 'skills', 'review-checklist', '1.0.0');
   await mkdir(skillDir, { recursive: true });
-  await writeFile(join(skillDir, 'manifest.json'), JSON.stringify({ kind: 'skill', slug: 'review-checklist', name: 'Review checklist', version: '1.0.0', description: 'Lista kontrolna code review' }));
-  await writeFile(join(skillDir, 'SKILL.md'), '# Review checklist\n\n- testy\n- bezpieczeństwo\n');
+  await writeFile(join(skillDir, 'manifest.json'), JSON.stringify({ kind: 'skill', slug: 'review-checklist', name: 'Review checklist', version: '1.0.0', description: 'Code review checklist' }));
+  await writeFile(join(skillDir, 'SKILL.md'), '# Review checklist\n\n- tests\n- security\n');
   t = await createTestApp({ modules: ['agents'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_CATALOG_DIR: catalogDir } });
   t.services.provide('knowledge', fakeKnowledge);
   t.services.provide('tasks', fakeTasks);
-  owner = await t.login('owner@example.com', 'Ola Właścicielka');
+  owner = await t.login('owner@example.com', 'Ola Owner');
   member = await t.login('jan@example.com', 'Jan');
 });
 
@@ -109,7 +109,7 @@ beforeEach(() => {
 describe('agent definitions', () => {
   it('creates, lists, updates and archives agents with permission checks', async () => {
     const agent = await createAgent(member.token);
-    expect(agent).toMatchObject({ slug: 'code-reviewer', source: 'custom', status: 'idle', traits: ['dokładny', 'zwięzły'], authorId: member.user.id, runnerTarget: 'server' });
+    expect(agent).toMatchObject({ slug: 'code-reviewer', source: 'custom', status: 'idle', traits: ['thorough', 'concise'], authorId: member.user.id, runnerTarget: 'server' });
 
     const second = await createAgent(member.token);
     expect(second.slug).toBe('code-reviewer-2');
@@ -118,9 +118,9 @@ describe('agent definitions', () => {
     expect(list.body.agents.map((a) => a.slug)).toEqual(expect.arrayContaining(['code-reviewer', 'code-reviewer-2']));
 
     // the owner (admin) may edit someone else's agent; a non-author member may not
-    const patched = await api<{ agent: AgentDetails }>('PATCH', `/api/agents/${agent.id}`, owner.token, { name: 'Recenzent', permissions: 'read_only' });
+    const patched = await api<{ agent: AgentDetails }>('PATCH', `/api/agents/${agent.id}`, owner.token, { name: 'Reviewer', permissions: 'read_only' });
     expect(patched.status).toBe(200);
-    expect(patched.body.agent).toMatchObject({ name: 'Recenzent', permissions: 'read_only', slug: 'code-reviewer' });
+    expect(patched.body.agent).toMatchObject({ name: 'Reviewer', permissions: 'read_only', slug: 'code-reviewer' });
     const otherAgent = await createAgent(owner.token, { name: 'Owner agent' });
     expect((await api('PATCH', `/api/agents/${otherAgent.id}`, member.token, { name: 'x' })).status).toBe(403);
 
@@ -132,7 +132,7 @@ describe('agent definitions', () => {
 
   it('PATCH changes only the given fields (no defaults for omitted ones)', async () => {
     const agent = await createAgent(member.token, {
-      name: 'Pełny',
+      name: 'Full',
       permissions: 'full',
       model: 'opus',
       apps: [],
@@ -140,20 +140,20 @@ describe('agent definitions', () => {
       runnerTarget: 'my-device',
       persona: 'Persona',
     });
-    const res = await api<{ agent: AgentDetails }>('PATCH', `/api/agents/${agent.id}`, member.token, { description: 'zmiana opisu' });
+    const res = await api<{ agent: AgentDetails }>('PATCH', `/api/agents/${agent.id}`, member.token, { description: 'description change' });
     expect(res.status).toBe(200);
     const { description, updatedAt: _u, version: _v, ...rest } = res.body.agent as AgentDetails & { updatedAt?: string; version?: string };
     const { description: _d, updatedAt: _u2, version: _v2, ...before } = agent as AgentDetails & { updatedAt?: string; version?: string };
-    expect(description).toBe('zmiana opisu');
+    expect(description).toBe('description change');
     expect(rest).toMatchObject({ ...before, status: rest.status });
     expect(rest).toMatchObject({
       permissions: 'full',
       model: 'opus',
-      traits: ['dokładny', 'zwięzły'],
+      traits: ['thorough', 'concise'],
       skills: ['review-checklist'],
       persona: 'Persona',
       runnerTarget: 'my-device',
-      instructions: 'Sprawdzaj bezpieczeństwo i czytelność.',
+      instructions: 'Check security and readability.',
     });
   });
 
@@ -161,9 +161,9 @@ describe('agent definitions', () => {
     expect((await api('POST', '/api/agents', member.token, { name: '' })).status).toBe(400);
     const codex = await api<{ error: { message: string } }>('POST', '/api/agents', member.token, { name: 'X', provider: 'codex' });
     expect(codex.status).toBe(400);
-    expect(codex.body.error.message).toMatch(/wkrótce/);
+    expect(codex.body.error.message).toMatch(/available soon/);
     expect((await api('POST', '/api/agents', member.token, { name: 'X', model: 'gpt-5' })).status).toBe(400);
-    expect((await api('POST', '/api/agents', member.token, { name: 'X', runnerTarget: 'gdzieś' })).status).toBe(400);
+    expect((await api('POST', '/api/agents', member.token, { name: 'X', runnerTarget: 'somewhere' })).status).toBe(400);
     // a fixed device must be usable by the person saving the agent (no runners module here)
     expect((await api('POST', '/api/agents', member.token, { name: 'X', runnerTarget: 'device:abc' })).status).toBe(400);
   });
@@ -180,27 +180,27 @@ describe('agent definitions', () => {
 
 describe('runs', () => {
   it('runs an agent with the acting user, persists the transcript and tracks seen status', async () => {
-    const agent = await createAgent(member.token, { name: 'Pomocnik' });
-    const { run, events } = await runAndWait(member.token, agent.id, 'hej');
-    expect(run).toMatchObject({ status: 'succeeded', result: 'Cześć! hej', actingUserId: member.user.id, usage: { inputTokens: 10, outputTokens: 3 } });
+    const agent = await createAgent(member.token, { name: 'Helper' });
+    const { run, events } = await runAndWait(member.token, agent.id, 'hey');
+    expect(run).toMatchObject({ status: 'succeeded', result: 'Hi! hey', actingUserId: member.user.id, usage: { inputTokens: 10, outputTokens: 3 } });
     expect(events.map((e) => e.type)).toEqual(['status', 'message', 'usage', 'done']);
 
     const session = fakeState().sessions[0]!;
     expect(session.configDir).toBe(join(t.config.dataDir, 'users', member.user.id, 'claude'));
     expect(session.permissionMode).toBe('ask_first');
-    expect(session.systemPrompt).toContain('Jesteś **Pomocnik** — Recenzent kodu');
-    expect(session.systemPrompt).toContain('Cechy: dokładny, zwięzły.');
-    expect(session.systemPrompt).toContain('Sprawdzaj bezpieczeństwo i czytelność.');
-    expect(session.systemPrompt).toContain('Używaj strict mode.');
-    expect(session.systemPrompt).toContain('Lubi zwięzłe odpowiedzi');
-    expect(session.systemPrompt).toContain('Repo używa pnpm');
+    expect(session.systemPrompt).toContain('You are **Helper** (Code reviewer)');
+    expect(session.systemPrompt).toContain('Traits: thorough, concise.');
+    expect(session.systemPrompt).toContain('Check security and readability.');
+    expect(session.systemPrompt).toContain('Use strict mode.');
+    expect(session.systemPrompt).toContain('Likes concise answers');
+    expect(session.systemPrompt).toContain('The repo uses pnpm');
     expect(session.tools.map((x) => x.name)).toEqual(
       expect.arrayContaining(['search_knowledge', 'write_knowledge', 'remember', 'recall', 'create_task', 'update_task', 'post_message', 'request_approval']),
     );
 
     // skill materialised into the workspace with frontmatter
     const skill = await readFile(join(session.cwd, '.claude/skills/review-checklist/SKILL.md'), 'utf8');
-    expect(skill).toMatch(/^---\nname: "review-checklist"\ndescription: "Lista kontrolna code review"\n---/);
+    expect(skill).toMatch(/^---\nname: "review-checklist"\ndescription: "Code review checklist"\n---/);
 
     // done for both users until each one has seen it
     const forOwner = await api<{ agent: AgentDetails }>('GET', `/api/agents/${agent.id}`, owner.token);
@@ -214,10 +214,10 @@ describe('runs', () => {
   });
 
   it('resumes the provider session within a conversation', async () => {
-    const agent = await createAgent(member.token, { name: 'Rozmówca' });
-    const first = await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, member.token, { prompt: 'raz', conversationKey: 'dm-1' });
+    const agent = await createAgent(member.token, { name: 'Talker' });
+    const first = await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, member.token, { prompt: 'one', conversationKey: 'dm-1' });
     await (t.services.agents as unknown as { getHandle(id: string): { done: Promise<unknown> } }).getHandle(first.body.run.id).done;
-    const second = await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, member.token, { prompt: 'dwa', conversationKey: 'dm-1' });
+    const second = await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, member.token, { prompt: 'two', conversationKey: 'dm-1' });
     await (t.services.agents as unknown as { getHandle(id: string): { done: Promise<unknown> } }).getHandle(second.body.run.id).done;
     const [s1, s2] = fakeState().sessions;
     expect(s1!.resumeSessionId).toBeUndefined();
@@ -225,21 +225,21 @@ describe('runs', () => {
   });
 
   it('gives agents working Hive5 tools', async () => {
-    const agent = await createAgent(member.token, { name: 'Planista', permissions: 'full' });
+    const agent = await createAgent(member.token, { name: 'Planner', permissions: 'full' });
     const projectRes = await api<{ project: { id: string } }>('POST', '/api/projects', owner.token, { name: 'Hive5' });
     const projectId = projectRes.body.project.id;
     const started = await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, member.token, {
-      prompt: `tool:create_task ${JSON.stringify({ title: 'Napisać testy', priority: 'high' })}`,
+      prompt: `tool:create_task ${JSON.stringify({ title: 'Write tests', priority: 'high' })}`,
       projectId,
     });
     expect(started.status).toBe(201);
     const handle = (t.services.agents as unknown as { getHandle(id: string): { done: Promise<{ status: string }> } }).getHandle(started.body.run.id);
     expect((await handle.done).status).toBe('succeeded');
-    expect(createdTasks.at(-1)).toMatchObject({ input: { title: 'Napisać testy', projectId, priority: 'high' }, actor: { kind: 'agent', id: agent.id } });
+    expect(createdTasks.at(-1)).toMatchObject({ input: { title: 'Write tests', projectId, priority: 'high' }, actor: { kind: 'agent', id: agent.id } });
   });
 
   it('blocks on approvals and continues after a decision', async () => {
-    const agent = await createAgent(member.token, { name: 'Ostrożny' });
+    const agent = await createAgent(member.token, { name: 'Careful' });
     const started = await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, member.token, { prompt: 'approve' });
     const requested = await t.bus.waitFor('agent.approval.requested', (p) => p.approval.runId === started.body.run.id);
     await t.bus.idle();
@@ -247,7 +247,7 @@ describe('runs', () => {
 
     const pending = await api<{ approvals: AgentApproval[] }>('GET', '/api/agents/approvals', member.token);
     expect(pending.body.approvals.map((a) => a.id)).toContain(requested.approval.id);
-    expect(pending.body.approvals[0]).toMatchObject({ kind: 'tool', tool: 'Bash', title: 'Uruchomienie polecenia: ls' });
+    expect(pending.body.approvals[0]).toMatchObject({ kind: 'tool', tool: 'Bash', title: 'Run command: ls' });
     // somebody else (not admin, not the acting user) cannot decide
     const other = await t.login('ewa@example.com', 'Ewa');
     expect((await api('POST', `/api/agents/approvals/${requested.approval.id}`, other.token, { decision: 'approve' })).status).toBe(403);
@@ -268,7 +268,7 @@ describe('runs', () => {
       return origRemember(i);
     };
     try {
-      const agent = await createAgent(member.token, { name: 'W czacie' });
+      const agent = await createAgent(member.token, { name: 'In chat' });
       const channelId = crypto.randomUUID();
       const triggerId = crypto.randomUUID();
       const handle = await t.services.agents.runAgent(agent.id, { prompt: 'approve', actingUserId: member.user.id, context: { channelId, chatMessageId: triggerId } });
@@ -300,12 +300,12 @@ describe('runs', () => {
       // the agent's owner (its author) rejects with a reason → the agent's shared memory
       const rejected = await api<{ approval: AgentApproval; lesson: string | null }>('POST', `/api/agents/approvals/${requested.approval.id}`, member.token, {
         decision: 'reject',
-        comment: 'Nie listuj katalogu domowego',
+        comment: 'Do not list the home directory',
       });
       expect(rejected.status).toBe(200);
-      expect(rejected.body).toMatchObject({ approval: { status: 'rejected', comment: 'Nie listuj katalogu domowego' }, lesson: 'shared' });
+      expect(rejected.body).toMatchObject({ approval: { status: 'rejected', comment: 'Do not list the home directory' }, lesson: 'shared' });
       expect(remembered.at(-1)).toMatchObject({ owner: { kind: 'agent', id: agent.id }, visibility: 'team', tags: ['lekcja', 'odmowa'] });
-      expect(remembered.at(-1)!.content).toContain('Powód odmowy: Nie listuj katalogu domowego');
+      expect(remembered.at(-1)!.content).toContain('Refusal reason: Do not list the home directory');
       expect((await handle.done).result).toBe('rejected');
       const after = await api<{ approvals: AgentApproval[] }>('GET', `/api/agents/approvals/channel/${channelId}`, eve.token);
       expect(after.body.approvals[0]).toMatchObject({ status: 'rejected', decidedBy: member.user.id });
@@ -313,13 +313,13 @@ describe('runs', () => {
       // an admin who does not own the agent: a suggestion for the owner (owner-only, unused by runs until shared); opt-out saves nothing
       const second = await t.services.agents.runAgent(agent.id, { prompt: 'approve', actingUserId: member.user.id, context: { channelId } });
       const asked = await t.bus.waitFor('agent.approval.requested', (p) => p.approval.runId === second.runId);
-      const byAdmin = await api<{ lesson: string | null }>('POST', `/api/agents/approvals/${asked.approval.id}`, owner.token, { decision: 'reject', comment: 'Za wcześnie' });
+      const byAdmin = await api<{ lesson: string | null }>('POST', `/api/agents/approvals/${asked.approval.id}`, owner.token, { decision: 'reject', comment: 'Too early' });
       expect(byAdmin.body.lesson).toBe('suggested');
       expect(remembered.at(-1)).toMatchObject({ owner: { kind: 'agent', id: agent.id }, visibility: 'owner', tags: ['lekcja', 'odmowa', 'sugestia'] });
       const third = await t.services.agents.runAgent(agent.id, { prompt: 'approve', actingUserId: member.user.id });
       const asked3 = await t.bus.waitFor('agent.approval.requested', (p) => p.approval.runId === third.runId);
       const count = remembered.length;
-      const optOut = await api<{ lesson: string | null }>('POST', `/api/agents/approvals/${asked3.approval.id}`, member.token, { decision: 'reject', comment: 'Nie', lesson: false });
+      const optOut = await api<{ lesson: string | null }>('POST', `/api/agents/approvals/${asked3.approval.id}`, member.token, { decision: 'reject', comment: 'No', lesson: false });
       expect(optOut.body.lesson).toBeNull();
       expect(remembered).toHaveLength(count);
     } finally {
@@ -329,15 +329,15 @@ describe('runs', () => {
 
   it('fails clearly when the acting user has no connected account', async () => {
     fakeState().connected = false;
-    const agent = await createAgent(member.token, { name: 'Bez konta' });
-    const { run, events } = await runAndWait(member.token, agent.id, 'hej');
+    const agent = await createAgent(member.token, { name: 'No account' });
+    const { run, events } = await runAndWait(member.token, agent.id, 'hey');
     expect(run.status).toBe('failed');
-    expect(run.error).toMatch(/Konta AI/);
+    expect(run.error).toMatch(/AI accounts/);
     expect(events.find((e) => e.type === 'error')).toBeDefined();
   });
 
   it('cancels a running agent', async () => {
-    const agent = await createAgent(member.token, { name: 'Długi' });
+    const agent = await createAgent(member.token, { name: 'Long' });
     const started = await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, member.token, { prompt: 'wait' });
     await t.bus.waitFor('agent.run.event', (p) => p.runId === started.body.run.id && p.event.type === 'text_delta');
     expect((await api('POST', `/api/agents/runs/${started.body.run.id}/cancel`, member.token)).status).toBe(200);
@@ -347,21 +347,21 @@ describe('runs', () => {
   });
 
   it('authorises live run topics for org members only', async () => {
-    const agent = await createAgent(member.token, { name: 'Tematy' });
+    const agent = await createAgent(member.token, { name: 'Topics' });
     const { run } = await runAndWait(member.token, agent.id, 'x');
     expect(await t.bus.authorizeTopic(owner.user.id, `agent.run:${run.id}`)).toBe(true);
     expect(await t.bus.authorizeTopic(owner.user.id, 'agent.run:nope')).toBe(false);
   });
 
   it('rejects device runners when the runners module is not loaded', async () => {
-    const agent = await createAgent(member.token, { name: 'Lokalny', runnerTarget: 'my-device' });
+    const agent = await createAgent(member.token, { name: 'Local', runnerTarget: 'my-device' });
     const res = await api<{ error: { message: string } }>('POST', `/api/agents/${agent.id}/runs`, member.token, { prompt: 'x' });
     expect(res.status).toBe(400);
-    expect(res.body.error.message).toMatch(/niedostępne/);
+    expect(res.body.error.message).toMatch(/unavailable/);
   });
 });
 
-describe('providers (Konta AI)', () => {
+describe('providers (AI accounts)', () => {
   it('lists, logs in, reads limits, logs out and updates the plugin', async () => {
     const list = await api<{ providers: ProviderInfo[] }>('GET', '/api/agents/providers', member.token);
     // without the marketplace module every provider plugin on the server counts as installed
@@ -371,9 +371,9 @@ describe('providers (Konta AI)', () => {
     fakeState().connected = false;
     const start = await api<{ login: { loginId: string; url: string } }>('POST', '/api/agents/providers/claude/login', member.token);
     expect(start.body.login.url).toMatch(/^https:\/\/claude\.ai/);
-    const bad = await api<{ error: { code: string; message: string } }>('POST', '/api/agents/providers/claude/login/complete', member.token, { loginId: start.body.login.loginId, code: 'zly' });
+    const bad = await api<{ error: { code: string; message: string } }>('POST', '/api/agents/providers/claude/login/complete', member.token, { loginId: start.body.login.loginId, code: 'bad' });
     expect(bad.status).toBe(400);
-    expect(bad.body.error).toMatchObject({ code: 'provider_refused', message: 'Kod został odrzucony' });
+    expect(bad.body.error).toMatchObject({ code: 'provider_refused', message: 'The code was refused' });
     const changed = t.bus.waitFor('agent.provider.changed', (p) => p.userId === member.user.id);
     const ok = await api<{ status: { connected: boolean } }>('POST', '/api/agents/providers/claude/login/complete', member.token, { loginId: start.body.login.loginId, code: 'ok#state' });
     expect(ok.body.status.connected).toBe(true);
@@ -408,8 +408,8 @@ describe('marketplace sync', () => {
   it('creates and archives agents when marketplace items are installed/uninstalled', async () => {
     const orgId = (await api<{ orgs: { id: string }[] }>('GET', '/api/me', owner.token)).body.orgs[0]!.id;
     const dir = await mkdtemp(join(tmpdir(), 'hive-agent-item-'));
-    await writeFile(join(dir, 'AGENT.md'), 'Jesteś testerem QA.');
-    const manifest = { kind: 'agent', slug: 'qa-tester', name: 'QA Tester', version: '1.2.0', description: 'Testuje', agent: { role: 'Tester', skills: ['review-checklist'] } };
+    await writeFile(join(dir, 'AGENT.md'), 'You are a QA tester.');
+    const manifest = { kind: 'agent', slug: 'qa-tester', name: 'QA Tester', version: '1.2.0', description: 'Tests things', agent: { role: 'Tester', skills: ['review-checklist'] } };
     t.services.provide('marketplace', {
       list: async ({ kind }: { kind?: string }) => (kind === 'provider' ? marketplaceProviders : []),
       install: async () => {
@@ -430,7 +430,7 @@ describe('marketplace sync', () => {
     await t.bus.emit('marketplace.installed', { installation });
     await t.bus.idle();
     const agent = await t.services.agents.getAgentBySlug(orgId, 'qa-tester');
-    expect(agent).toMatchObject({ source: 'marketplace', version: '1.2.0', instructions: 'Jesteś testerem QA.', role: 'Tester', skills: ['review-checklist'] });
+    expect(agent).toMatchObject({ source: 'marketplace', version: '1.2.0', instructions: 'You are a QA tester.', role: 'Tester', skills: ['review-checklist'] });
 
     await t.bus.emit('marketplace.uninstalled', { orgId, kind: 'agent', slug: 'qa-tester' });
     await t.bus.idle();
@@ -462,7 +462,7 @@ describe('marketplace sync', () => {
     marketplaceProviders = [{ kind: 'provider', slug: 'claude', icon: 'sparkles', installed: installation(true) }];
     expect((await providers()).find((p) => p.id === 'claude')).toMatchObject({ installed: true, icon: 'sparkles' });
 
-    // a disabled installation is not installed for Konta AI
+    // a disabled installation is not installed for AI accounts
     marketplaceProviders = [{ kind: 'provider', slug: 'claude', icon: 'sparkles', installed: installation(false) }];
     expect((await providers()).find((p) => p.id === 'claude')).toMatchObject({ installed: false });
 

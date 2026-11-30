@@ -2,7 +2,7 @@ import { REMINDER_PRESET_LABELS, REMINDER_PRESETS, reminderPresetTime, type Remi
 import type { ReminderWhen } from '../api';
 
 /**
- * Time helpers of „Przypomnij mi później” (PLAN §15.1 p.2). Presets are sent to the server with
+ * Time helpers of "Remind me later" (PLAN §15.1 p.2). Presets are sent to the server with
  * the person's IANA zone and resolved there; the labels below preview the same time locally.
  */
 
@@ -28,7 +28,7 @@ function sameDay(a: Date, b: Date): boolean {
   return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 }
 
-/** „dziś 14:30”, „jutro 9:00”, „pon. 30 lis 9:00”, „30 lis 2027 9:00” */
+/** Polish labels: "dziś 14:30", "jutro 9:00", "pon. 30 lis 9:00", "30 lis 2027 9:00" */
 export function formatRemindAt(iso: string, now: Date = new Date()): string {
   const d = new Date(iso);
   if (sameDay(d, now)) return `dziś ${hm(d)}`;
@@ -48,7 +48,7 @@ export function formatRemindAt(iso: string, now: Date = new Date()): string {
   return `${date} ${hm(d)}`;
 }
 
-/** Menu label with the resolved time, e.g. „Jutro o 9:00 · pt. 27 lis”. */
+/** Menu label with the resolved time, e.g. "Tomorrow at 9:00 · Fri 27 Nov". */
 export function presetLabel(preset: QuickPreset, now: Date = new Date()): { label: string; hint: string } {
   const at = reminderPresetTime(preset, now)!;
   const hint = preset === '20m' || preset === '1h' || preset === '3h' ? hm(at) : at.toLocaleDateString('pl-PL', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -68,7 +68,7 @@ export function fromLocalInput(v: string): string | null {
   return Number.isNaN(d.getTime()) ? null : d.toISOString();
 }
 
-/** „za 5 min”, „za 2 godz.”, „za 3 dni”, „5 min temu” */
+/** Polish labels: "za 5 min", "za 2 godz.", "za 3 dni", "5 min temu" (in 5 min, in 2 h, in 3 days, 5 min ago) */
 export function relativeTime(iso: string, now: Date = new Date()): string {
   const diff = new Date(iso).getTime() - now.getTime();
   const abs = Math.abs(diff);

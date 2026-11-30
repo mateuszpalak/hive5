@@ -18,31 +18,31 @@ import {
 
 /**
  * PLQ-432 — `hive ask`: ask a person a question from a script or CI and (with `--wait`) block until
- * they answer. Talks to `/api/chat/decisions` with a decision token (Ustawienia → Tokeny API →
- * Tokeny decyzji), read from HIVE_TOKEN — never from argv, where other users could see it.
+ * they answer. Talks to `/api/chat/decisions` with a decision token (Settings → API tokens →
+ * Decision tokens), read from HIVE_TOKEN; never from argv, where other users could see it.
  *
- *   HIVE_URL=https://hive.example HIVE_TOKEN=hive_dec_… hive ask "Puścić migrację na prod?" --wait
+ *   HIVE_URL=https://hive.example HIVE_TOKEN=hive_dec_… hive ask "Run the migration on prod?" --wait
  *
  * Exit codes: 0 answered (or asked, without --wait), 2 timed out, 1 error / withdrawn.
  */
 
 export const EXIT = { answered: 0, timedOut: 2, error: 1 } as const satisfies Record<string, number>;
 
-const USAGE = `Użycie: hive ask "Pytanie?" [opcje]
+const USAGE = `Usage: hive ask "Question?" [options]
 
-  --option <tekst>       odpowiedź do wyboru (powtarzalne, 2–6; bez opcji: Tak / Nie)
-  --recommended <tekst>  zaznacz opcję jako polecaną
-  --free-text            pozwól odpowiedzieć własnymi słowami
-  --to <@osoba>          kto odpowiada (@uchwyt, e-mail, imię); domyślnie każdy na kanale
-  --channel <#kanał>     gdzie zapytać (domyślnie kanał tokenu; bez kanału: rozmowa z --to)
-  --context <tekst|@plik> kontekst w markdown pod pytaniem
-  --timeout <czas>       jak długo czekać: 30s, 10m, 2h, 1d (domyślnie 1h)
-  --wait                 czekaj na odpowiedź i wypisz ją
-  --key <klucz>          klucz idempotencji: ponowne uruchomienie zwraca tę samą prośbę
-  --json                 wynik jako JSON
+  --option <text>        an answer to choose (repeatable, 2-6; without options: Yes / No)
+  --recommended <text>   mark an option as recommended
+  --free-text            allow answering in your own words
+  --to <@person>         who answers (@handle, e-mail, name); by default anyone on the channel
+  --channel <#channel>   where to ask (by default the token's channel; without a channel: a conversation with --to)
+  --context <text|@file> markdown context under the question
+  --timeout <time>       how long to wait: 30s, 10m, 2h, 1d (default 1h)
+  --wait                 wait for the answer and print it
+  --key <key>            idempotency key: running again returns the same request
+  --json                 output as JSON
 
-Środowisko: HIVE_URL (adres serwera Hive5), HIVE_TOKEN (token decyzji hive_dec_…).
-Kody wyjścia: 0 odpowiedź, 2 minął czas, 1 błąd.`;
+Environment: HIVE_URL (Hive5 server address), HIVE_TOKEN (decision token hive_dec_…).
+Exit codes: 0 answered, 2 timed out, 1 error.`;
 
 export interface CliIo {
   env: Readonly<Record<string, string | undefined>>;
@@ -72,10 +72,10 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
       io.out(USAGE);
       return command ? EXIT.answered : EXIT.error;
     }
-    if (command !== 'ask') throw new CliError(`Nieznane polecenie „${command}”.\n\n${USAGE}`);
+    if (command !== 'ask') throw new CliError(`Unknown command "${command}".\n\n${USAGE}`);
     return await ask(rest, io);
   } catch (err) {
-    io.err(err instanceof CliError ? err.message : `Błąd: ${err instanceof Error ? err.message : String(err)}`);
+    io.err(err instanceof CliError ? err.message : `Error: ${err instanceof Error ? err.message : String(err)}`);
     return EXIT.error;
   }
 }
@@ -104,16 +104,16 @@ async function ask(args: readonly string[], io: CliIo): Promise<number> {
     return EXIT.answered;
   }
   const question = positionals.join(' ').trim();
-  if (!question) throw new CliError(`Podaj pytanie.\n\n${USAGE}`);
+  if (!question) throw new CliError(`Give a question.\n\n${USAGE}`);
   const base = (io.env['HIVE_URL'] ?? '').replace(/\/+$/, '');
   const token = io.env['HIVE_TOKEN'] ?? '';
-  if (!base) throw new CliError('Ustaw HIVE_URL — adres serwera Hive5, np. https://hive.example.com');
-  if (!/^https?:\/\//.test(base)) throw new CliError('HIVE_URL musi zaczynać się od http:// albo https://');
-  if (!token) throw new CliError('Ustaw HIVE_TOKEN — token decyzji (Ustawienia → Tokeny API → Tokeny decyzji)');
+  if (!base) throw new CliError('Set HIVE_URL, the Hive5 server address, e.g. https://hive.example.com');
+  if (!/^https?:\/\//.test(base)) throw new CliError('HIVE_URL must start with http:// or https://');
+  if (!token) throw new CliError('Set HIVE_TOKEN, the decision token (Settings → API tokens → Decision tokens)');
 
   const timeoutSeconds = values.timeout ? parseDurationSeconds(values.timeout) : DEFAULT_SCRIPT_DECISION_TIMEOUT_SECONDS;
   if (timeoutSeconds === null || timeoutSeconds < MIN_DECISION_TIMEOUT_SECONDS || timeoutSeconds > MAX_DECISION_TIMEOUT_SECONDS) {
-    throw new CliError('--timeout: podaj czas od 10s do 7d, np. 30s, 10m, 2h, 1d');
+    throw new CliError('--timeout: give a time from 10s to 7d, e.g. 30s, 10m, 2h, 1d');
   }
   const recommended = new Set((values.recommended ?? []).map((r) => r.trim().toLowerCase()));
   const options = (values.option ?? []).map((label) => ({ label: label.trim(), ...(recommended.has(label.trim().toLowerCase()) ? { recommended: true } : {}) }));
@@ -133,7 +133,7 @@ async function ask(args: readonly string[], io: CliIo): Promise<number> {
   const client = new DecisionClient(base, token, io);
   let decision = await client.create(body);
   if (values.wait) {
-    if (!values.json) io.err(`Czekam na odpowiedź${decision.addressedTo ? ` od: ${decision.addressedTo.name}` : ''}… (${link(base, decision)})`);
+    if (!values.json) io.err(`Waiting for an answer${decision.addressedTo ? ` from: ${decision.addressedTo.name}` : ''}… (${link(base, decision)})`);
     decision = await client.waitFor(decision);
   }
   return report(decisionOutcome(decision), values.json === true, base, decision, io);
@@ -149,17 +149,17 @@ function report(outcome: DecisionOutcome, json: boolean, base: string, decision:
     case 'answered':
       if (!json) {
         io.out([outcome.choice, outcome.text].filter(Boolean).join(': '));
-        io.err(`Odpowiedź od: ${outcome.answered_by.name}`);
+        io.err(`Answer from: ${outcome.answered_by.name}`);
       }
       return EXIT.answered;
     case 'pending':
       if (!json) io.out(`${decision.id}\t${link(base, decision)}`);
       return EXIT.answered;
     case 'timed_out':
-      if (!json) io.err('Minął czas na odpowiedź.');
+      if (!json) io.err('The time to answer ran out.');
       return EXIT.timedOut;
     case 'cancelled':
-      if (!json) io.err('Pytanie zostało wycofane.');
+      if (!json) io.err('The question was withdrawn.');
       return EXIT.error;
   }
 }
@@ -183,7 +183,7 @@ class DecisionClient {
   async waitFor(decision: Decision): Promise<Decision> {
     let current = decision;
     while (current.status === 'pending') {
-      if (this.#io.signal?.aborted) throw new CliError('Przerwano.');
+      if (this.#io.signal?.aborted) throw new CliError('Stopped.');
       current = await this.#request('GET', `/api/chat/decisions/${encodeURIComponent(current.id)}?wait=${MAX_DECISION_POLL_SECONDS}`);
     }
     return current;
@@ -202,15 +202,15 @@ class DecisionClient {
           signal: this.#io.signal ? AbortSignal.any([this.#io.signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]) : AbortSignal.timeout(REQUEST_TIMEOUT_MS),
         });
       } catch (err) {
-        if (this.#io.signal?.aborted) throw new CliError('Przerwano.');
-        if (attempt >= MAX_ATTEMPTS) throw new CliError(`Nie udało się połączyć z ${this.#base}: ${err instanceof Error ? err.message : String(err)}`);
+        if (this.#io.signal?.aborted) throw new CliError('Stopped.');
+        if (attempt >= MAX_ATTEMPTS) throw new CliError(`Could not connect to ${this.#base}: ${err instanceof Error ? err.message : String(err)}`);
         await sleep(RETRY_BASE_MS * 2 ** (attempt - 1));
         continue;
       }
       const payload: unknown = await res.json().catch(() => null);
       if (res.ok) {
         const parsed = responseSchema.safeParse(payload);
-        if (!parsed.success) throw new CliError('Serwer zwrócił nieoczekiwaną odpowiedź — czy HIVE_URL wskazuje serwer Hive5?');
+        if (!parsed.success) throw new CliError('The server returned an unexpected response. Does HIVE_URL point to a Hive5 server?');
         return parsed.data.decision;
       }
       if ((res.status >= 500 || res.status === 429) && attempt < MAX_ATTEMPTS) {
@@ -218,7 +218,7 @@ class DecisionClient {
         continue;
       }
       const message = errorSchema.safeParse(payload);
-      throw new CliError(`Błąd ${res.status}: ${message.success ? message.data.error.message : res.statusText}`);
+      throw new CliError(`Error ${res.status}: ${message.success ? message.data.error.message : res.statusText}`);
     }
   }
 }

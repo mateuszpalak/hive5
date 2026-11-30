@@ -82,7 +82,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
   const channel = listed ?? details.data?.channel;
   const directory = useDirectory().data;
   const lookup = useLookup();
-  // PLQ-407: tabs of a private conversation (`?c=`; none = the main tab „Główna”)
+  // PLQ-407: tabs of a private conversation (`?c=`; none = the main tab "Main")
   const conversationId = search.c ?? null;
   // PLQ-421: a server without `dm-tabs` has no conversations endpoint — no tab bar (the update banner says why)
   const dmTabs = useServerCapability('dm-tabs') !== false;
@@ -208,7 +208,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
     },
     onError: (err) => toast.error('Nie udało się zmienić rozmowy', { description: (err as Error).message }),
   });
-  // PLQ-436: „Kontynuuj w Hive5” on a tab imported from Claude Code
+  // PLQ-436: "Continue in Hive5" on a tab imported from Claude Code
   const continueImport = useMutation({
     mutationFn: (id: Id) => chatApi.continueImport(id),
     onSuccess: (c) => {
@@ -302,7 +302,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [tabsEnabled]);
   const { actions, dialogs } = useChatActions({ onReply: openThread });
-  // agents of a channel (their skills in the „/” menu); DMs carry their members
+  // agents of a channel (their skills in the "/" menu); DMs carry their members
   const channelMembers = useQuery({
     queryKey: chatKeys.members(channelId),
     queryFn: () => chatApi.members(channelId),
@@ -331,7 +331,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
 
   const flat = useMemo(() => [...(messages.data?.pages ?? [])].reverse().flatMap((p) => p.messages), [messages.data]);
   const peerAgent = channel ? dmPeer(channel, user.id) : null;
-  // U1: agents working on a turn I started (or any, for moderators) — Send becomes „Zatrzymaj”
+  // U1: agents working on a turn I started (or any, for moderators): Send becomes "Stop"
   const moderator = hasRole('admin') || (details.data?.canManage ?? false);
   const writable = details.data?.canWrite ?? Boolean(channel?.isMember && !channel.archivedAt);
   const runs = useMemo(() => (writable ? stoppableRuns(flat, user.id, moderator) : []), [writable, flat, user.id, moderator]);

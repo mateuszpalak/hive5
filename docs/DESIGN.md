@@ -9,7 +9,7 @@ The look itself is honey gold, plush felt bees, warm paper neutrals; these rules
   No state-tinted backgrounds (green, red, amber fills) and no state-coloured borders on a card.
 - A state is shown by a **chip with an icon and a word**: `<Badge tone="…">` from `ui/Badge.tsx`.
   The icon carries the colour (✓ green for success, ! red for an error, ⚠ for a caution, a blue dot for
-  „in progress”), so the state also reads without colour.
+  "in progress"), so the state also reads without colour.
 - **Amber means one thing: something waits for a person.** A decision, an approval, an agent or a
   workflow blocked on you. Use `tone="waiting"` (the only tinted chip: `bg-waiting-soft text-waiting-ink`
   with a hand icon) and the `waiting-*` tokens. Everything else that used to be amber (needs
@@ -45,7 +45,7 @@ Every clickable control is one of three heights, defined once in `styles.css`:
 
 ## Chat appearance (per person)
 
-- Ustawienia → Wygląd (and „Wygląd rozmowy” in the conversation's options in the right sidebar) set the layout (Płasko / Dymki),
+- Settings → Appearance (and "Conversation appearance" in the conversation's options in the right sidebar) set the layout (Flat / Bubbles),
   text size (S / M / L), density and wallpaper. Stored in `UserSettings.chatAppearance`, read with
   `chatAppearanceOf()`; it changes only what this person sees, on every device.
 - `MessageList` puts the choice on its box as `data-chat-*`; `MessageItem` marks its parts
@@ -63,10 +63,10 @@ Every clickable control is one of three heights, defined once in `styles.css`:
   short-term loudness: sent (tick), mention (bzz + bell), DM (soft bzz), decision (double bzz),
   approval granted (two bells), run finished (honey drop), run failed (low buzz), handoff accepted
   (two notes).
-- Each has its own switch in Ustawienia → Powiadomienia → Dźwięki, under one master switch and volume.
-- They never play for what is on screen, at most once per 3 s across tabs (the „sent” tick has its own
+- Each has its own switch in Settings → Notifications → Sounds, under one master switch and volume.
+- They never play for what is on screen, at most once per 3 s across tabs (the "sent" tick has its own
   short gap), and only after the first user gesture (autoplay policy).
-- „On screen” means the same path **and** the same DM tab (`?c=`): a message in another tab of the
+- "On screen" means the same path **and** the same DM tab (`?c=`): a message in another tab of the
   open conversation still rings and still reaches the Notice Island (`lib/links.ts`).
 
 ## Notice Island
@@ -79,9 +79,9 @@ Every clickable control is one of three heights, defined once in `styles.css`:
   bar's `center` slot stay usable. Phones: the same pill as a full-width banner at the top.
 - Hover (after a short settle), click or ⌥⌘N opens it into a card on `bg-surface`; actions come from
   modules through `notice.avatar` / `notice.actions` and reuse the real components (ApprovalCard with
-  hold-to-confirm, ChoiceCard), drawn `bare` — no card inside the card. „Otwórz” goes to the source.
+  hold-to-confirm, ChoiceCard), drawn `bare`: no card inside the card. "Open" goes to the source.
 - Several notices queue: a count on the pill, ←/→ and arrows in the card. A waiting decision keeps the
   stage; plain messages queue behind it. Messages leave 8 s after being shown (never while hovered,
-  focused or in a hidden window); decisions stay until resolved or put off with „Później”.
+  focused or in a hidden window); decisions stay until resolved or put off with "Later".
 - Esc collapses and returns focus; each arrival is announced once (polite). Motion: the pill drops
   out of the title bar, the card unrolls downward; reduced motion: a plain fade.
