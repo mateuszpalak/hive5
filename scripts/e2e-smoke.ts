@@ -784,6 +784,7 @@ async function governancePart(ala: Client, bartek: Client, cezary: Client, proje
     const { rules } = await ala.get('/api/agents/permission-rules');
     assert(Array.isArray(rules), 'rules list missing');
     // there is no route that creates a rule without an approval; an unknown approval is 404
+    await ala.post('/api/agents/permission-rules', { key: 'bash_exact:echo x', scope: 'agent' }, 404);
     await ala.get('/api/agents/approvals/00000000-0000-4000-8000-000000000000/rule-options', 404);
     await ala.post('/api/agents/approvals/00000000-0000-4000-8000-000000000000', { decision: 'approve', rule: { key: 'bash_exact:echo x', scope: 'agent' } }, 404);
     pages.push(['permission-rules', '/settings?tab=agents-permission-rules']);
