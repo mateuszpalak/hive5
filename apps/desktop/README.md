@@ -13,6 +13,7 @@ through `apps/web/src/platform` (see docs/ARCHITECTURE.md).
 | Notifications | `tauri-plugin-notification` |
 | Unread badge | `window.setBadgeCount` (JS) + tray tooltip/title (`set_unread`) |
 | Tray | show / quit; closing the window hides it to the tray |
+| Language (PLQ-485, D42) | the tray menu, the unread tooltip, the macOS app menu and the folder picker's default title follow the app language: the web app sends its effective language (`UserSettings.locale`, 'system' resolved) with `set_locale` on load and on every change; `src-tauri/src/i18n.rs` holds the en / pl strings; English until the web app reports. Notification text comes from the web app / server; the buttons of native dialogs follow the OS language |
 | Updates | `tauri-plugin-updater` from Rust (`src-tauri/src/updates.rs`, commands `app_update_check` / `app_update_install`) against the configured server (D23) + `tauri-plugin-process` for relaunch; needs a signing key, see below |
 | Hive5 Core (local agents, device runner) | bundled sidecar `hive5-core` (`src-tauri/src/core.rs`), see below |
 

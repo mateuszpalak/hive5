@@ -115,3 +115,42 @@ describe('parseJoinUrl (PLQ-477 invite links)', () => {
     expect(parseJoinUrl('https://evil.example/join?server=x')).toBeNull();
   });
 });
+
+describe('followAppLocale (PLQ-485 desktop shell language)', () => {
+  it('sends the effective language now, on every real change, and again after a failed send', async () => {
+    const { followAppLocale } = await import('./index');
+    const { getLocalePreference, setLocalePreference } = await import('@/lib/i18n');
+    const before = getLocalePreference();
+    const languages = vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['pl-PL', 'en-US']);
+    setLocalePreference('en');
+    const sent: string[] = [];
+    let fail = false;
+    const stop = followAppLocale(async (locale) => {
+      sent.push(locale);
+      if (fail) throw new Error('shell not ready');
+    });
+    try {
+      expect(sent).toEqual(['en']);
+      setLocalePreference('pl');
+      setLocalePreference('pl');
+      setLocalePreference('en');
+      expect(sent).toEqual(['en', 'pl', 'en']);
+      // 'system' is resolved before it reaches the shell
+      fail = true;
+      setLocalePreference('system');
+      expect(sent).toEqual(['en', 'pl', 'en', 'pl']);
+      await new Promise((r) => setTimeout(r, 0));
+      fail = false;
+      // the shell never got 'pl': the next notification sends it again although the language is the same
+      setLocalePreference('pl');
+      expect(sent).toEqual(['en', 'pl', 'en', 'pl', 'pl']);
+      stop();
+      setLocalePreference('en');
+      expect(sent).toHaveLength(5);
+    } finally {
+      stop();
+      languages.mockRestore();
+      setLocalePreference(before);
+    }
+  });
+});

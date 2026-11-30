@@ -13,9 +13,7 @@
 //! Mobile builds have no daemon, keychain or updater: those commands answer
 //! `CommandError::Unsupported` / `CoreUnavailable` (or an empty result where the UI expects one).
 
-use tauri::AppHandle;
-#[cfg(desktop)]
-use tauri::Manager;
+use tauri::{AppHandle, Manager};
 
 use crate::error::{CommandError, CommandResult};
 use crate::ipc::{
@@ -123,6 +121,20 @@ pub fn set_unread(app: AppHandle, count: u32) -> CommandResult<()> {
     crate::tray::set_unread(&app, count);
     #[cfg(mobile)]
     let _ = (app, count);
+    Ok(())
+}
+
+/// The app language the web app resolved (`UserSettings.locale`, 'system' already resolved):
+/// rebuilds the tray menu, the unread tooltip and the macOS app menu in it (`i18n.rs`, PLQ-485).
+/// Sent when the web app loads and whenever the language changes; English until then.
+#[tauri::command]
+#[specta::specta]
+pub fn set_locale(app: AppHandle, locale: crate::i18n::AppLocale) -> CommandResult<()> {
+    app.state::<crate::i18n::ShellLocale>().set(locale);
+    // Always rebuilt, not only on a change: the web app sends only real changes, and when a
+    // rebuild fails it resends the same language, which must retry the rebuild.
+    #[cfg(desktop)]
+    crate::tray::apply_locale(&app).map_err(|e| CommandError::io(e.to_string()))?;
     Ok(())
 }
 
@@ -411,10 +423,9 @@ pub async fn pick_folder(app: AppHandle, title: Option<String>) -> CommandResult
     {
         use tauri_plugin_dialog::DialogExt;
         let (tx, rx) = tokio::sync::oneshot::channel();
-        let mut dialog = app.dialog().file();
-        if let Some(t) = title {
-            dialog = dialog.set_title(t);
-        }
+        // the web app passes a title in its language; without one, the shell's own default
+        let title = title.unwrap_or_else(|| app.state::<crate::i18n::ShellLocale>().strings().pick_folder.to_owned());
+        let dialog = app.dialog().file().set_title(title);
         dialog.pick_folder(move |folder| {
             let _ = tx.send(folder.and_then(|f| f.into_path().ok()).map(|p| p.to_string_lossy().into_owned()));
         });
@@ -517,6 +528,7 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             open_external,
             probe_server,
             set_unread,
+            set_locale,
             app_window_reveal,
             core_info,
             core_start,
