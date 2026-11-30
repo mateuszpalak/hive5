@@ -10,6 +10,9 @@ import { AssigneeSelect, LabelsInput, PrioritySelect, StatusSelect } from './pic
 import { statusFor } from './logic';
 import { RepoSelect, taskRepoRoute, useTaskRepos } from './repos';
 import type { TaskBoard, TaskColumn } from './types';
+import { tasksMessages } from './messages';
+
+const { t: tr } = tasksMessages;
 
 // ---- create task -----------------------------------------------------------------------------
 
@@ -110,31 +113,33 @@ export function CreateTaskDialog({
     <Dialog
       open={open}
       onClose={onClose}
-      title="Nowe zadanie"
+      title={tr('newTask')}
       size="lg"
       footer={
         <div className="flex w-full flex-wrap items-center gap-3">
           <label className="mr-auto flex items-center gap-2 text-sm text-muted">
-            <Switch checked={another} onChange={setAnother} label="Dodaj kolejne" />
-            Dodaj kolejne
+            <Switch checked={another} onChange={setAnother} label={tr('addAnother')} />
+            {tr('addAnother')}
           </label>
           <Button variant="ghost" onClick={onClose}>
-            Anuluj
+            {tr('cancel')}
           </Button>
           <Button variant="primary" type="submit" form="create-task-form" loading={create.isPending} disabled={!title.trim()}>
-            Utwórz zadanie
+            {tr('createTask')}
           </Button>
         </div>
       }
     >
       <form id="create-task-form" onSubmit={submit} className="space-y-4">
-        <Field label="Tytuł">{(p) => <Input {...p} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Co trzeba zrobić?" maxLength={500} data-autofocus required />}</Field>
-        <Field label="Opis" help="Obsługuje Markdown.">
-          {(p) => <Textarea {...p} value={description} onChange={(e) => setDescription(e.target.value)} rows={5} placeholder="Kontekst, kryteria akceptacji, linki…" />}
+        <Field label={tr('title')}>
+          {(p) => <Input {...p} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={tr('whatNeedsToBeDone')} maxLength={500} data-autofocus required />}
+        </Field>
+        <Field label={tr('description')} help={tr('supportsMarkdown')}>
+          {(p) => <Textarea {...p} value={description} onChange={(e) => setDescription(e.target.value)} rows={5} placeholder={tr('contextAcceptanceCriteriaLinks')} />}
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
           {boards.length > 1 && (
-            <Field label="Tablica" className="sm:col-span-2">
+            <Field label={tr('board2')} className="sm:col-span-2">
               {(p) => (
                 <Select {...p} value={boardId ?? boards.find((b) => b.isDefault)?.id ?? ''} onChange={(e) => pickBoard(e.target.value)}>
                   {boards.map((b) => (
@@ -147,21 +152,21 @@ export function CreateTaskDialog({
             </Field>
           )}
           {repos.length > 1 && (
-            <Field label="Repozytorium" className="sm:col-span-2" help="W którym repozytorium agent ma pracować nad tym zadaniem.">
-              {(p) => <RepoSelect {...p} repos={repos} value={repoId} onChange={setRepoId} emptyLabel="Nie wybrano (domyślne repozytorium tablicy albo wybór przed startem agenta)" />}
+            <Field label={tr('repository')} className="sm:col-span-2" help={tr('whichRepositoryTheAgentShould')}>
+              {(p) => <RepoSelect {...p} repos={repos} value={repoId} onChange={setRepoId} emptyLabel={tr('notSelectedTheBoardS')} />}
             </Field>
           )}
-          <Field label="Kolumna">{(p) => <StatusSelect {...p} value={status} onChange={setStatus} columns={boardCols} />}</Field>
-          <Field label="Priorytet">{(p) => <PrioritySelect {...p} value={priority} onChange={setPriority} />}</Field>
-          <Field label="Przypisanie">{(p) => <AssigneeSelect {...p} value={assignee} onChange={setAssignee} />}</Field>
-          <Field label="Termin">{(p) => <DueDateField {...p} className="h-control-md" value={due} onChange={setDue} />}</Field>
+          <Field label={tr('column')}>{(p) => <StatusSelect {...p} value={status} onChange={setStatus} columns={boardCols} />}</Field>
+          <Field label={tr('priority')}>{(p) => <PrioritySelect {...p} value={priority} onChange={setPriority} />}</Field>
+          <Field label={tr('assignee')}>{(p) => <AssigneeSelect {...p} value={assignee} onChange={setAssignee} />}</Field>
+          <Field label={tr('dueDate')}>{(p) => <DueDateField {...p} className="h-control-md" value={due} onChange={setDue} />}</Field>
         </div>
-        <Field label="Etykiety">{(p) => <LabelsInput id={p.id} value={labels} onChange={setLabels} suggestions={labelSuggestions} />}</Field>
+        <Field label={tr('labels')}>{(p) => <LabelsInput id={p.id} value={labels} onChange={setLabels} suggestions={labelSuggestions} />}</Field>
         {workflows.data?.available && workflows.data.workflows.length > 0 && (
-          <Field label="Uruchom workflow" help="Workflow wystartuje od razu z tym zadaniem jako kontekstem.">
+          <Field label={tr('runWorkflow')} help={tr('theWorkflowStartsRightAway')}>
             {(p) => (
               <Select {...p} value={workflowId} onChange={(e) => setWorkflowId(e.target.value)}>
-                <option value="">— bez workflow —</option>
+                <option value="">{tr('noWorkflow')}</option>
                 {workflows.data.workflows.map((w) => (
                   <option key={w.id} value={w.id}>
                     {w.name}
@@ -246,16 +251,16 @@ export function ColumnsDialog({
     <Dialog
       open={open}
       onClose={onClose}
-      title={boardName ? `Kolumny tablicy „${boardName}”` : 'Kolumny tablicy'}
-      description="Zmień nazwy, kolejność i kolory kolumn. Kolumny „zakończone” oznaczają gotowe zadania."
+      title={boardName ? tr('columnsOfTheBoard', { boardName }) : tr('boardColumns')}
+      description={tr('renameReorderAndRecolorThe')}
       size="lg"
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Anuluj
+            {tr('cancel')}
           </Button>
           <Button variant="primary" onClick={submit} loading={save.isPending} disabled={!valid}>
-            Zapisz
+            {tr('save')}
           </Button>
         </>
       }
@@ -264,14 +269,14 @@ export function ColumnsDialog({
         {draft.map((c, i) => (
           <li key={c.uid} className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-surface-2/50 p-2 sm:flex-nowrap">
             <div className="flex shrink-0 flex-col">
-              <Button variant="ghost" size="icon-sm" aria-label="W górę" onClick={() => move(i, -1)} disabled={i === 0}>
+              <Button variant="ghost" size="icon-sm" aria-label={tr('moveUp')} onClick={() => move(i, -1)} disabled={i === 0}>
                 <ArrowUp className="size-3.5" />
               </Button>
-              <Button variant="ghost" size="icon-sm" aria-label="W dół" onClick={() => move(i, 1)} disabled={i === draft.length - 1}>
+              <Button variant="ghost" size="icon-sm" aria-label={tr('moveDown')} onClick={() => move(i, 1)} disabled={i === draft.length - 1}>
                 <ArrowDown className="size-3.5" />
               </Button>
             </div>
-            <div className="flex shrink-0 gap-1" role="radiogroup" aria-label="Kolor">
+            <div className="flex shrink-0 gap-1" role="radiogroup" aria-label={tr('color')}>
               {COLORS.map((col) => (
                 <button
                   key={col}
@@ -285,15 +290,15 @@ export function ColumnsDialog({
                 />
               ))}
             </div>
-            <Input value={c.name} onChange={(e) => update(c.uid, { name: e.target.value })} maxLength={60} aria-label="Nazwa kolumny" className="min-w-36 flex-1" />
+            <Input value={c.name} onChange={(e) => update(c.uid, { name: e.target.value })} maxLength={60} aria-label={tr('columnName')} className="min-w-36 flex-1" />
             <label className="flex shrink-0 items-center gap-2 text-xs text-muted">
-              <Switch checked={c.isDone} onChange={(v) => update(c.uid, { isDone: v })} label="Zakończone" />
-              Zakończone
+              <Switch checked={c.isDone} onChange={(v) => update(c.uid, { isDone: v })} label={tr('done')} />
+              {tr('done')}
             </label>
-            <span className="w-10 shrink-0 text-right text-xs text-subtle tabular-nums" title="Zadania">
+            <span className="w-10 shrink-0 text-right text-xs text-subtle tabular-nums" title={tr('tasks')}>
               {c.key ? (counts[c.key] ?? 0) : '—'}
             </span>
-            <Button variant="ghost" size="icon-sm" aria-label="Usuń kolumnę" onClick={() => setDraft((d) => d.filter((x) => x.uid !== c.uid))} disabled={draft.length <= 1}>
+            <Button variant="ghost" size="icon-sm" aria-label={tr('deleteColumn')} onClick={() => setDraft((d) => d.filter((x) => x.uid !== c.uid))} disabled={draft.length <= 1}>
               <Trash2 className="size-4" />
             </Button>
           </li>
@@ -304,15 +309,15 @@ export function ColumnsDialog({
         variant="outline"
         size="sm"
         icon={<Plus className="size-4" />}
-        onClick={() => setDraft((d) => [...d, { uid: crypto.randomUUID(), key: null, name: 'Nowa kolumna', color: COLORS[(d.length + 1) % COLORS.length]!, isDone: false }])}
+        onClick={() => setDraft((d) => [...d, { uid: crypto.randomUUID(), key: null, name: tr('newColumn'), color: COLORS[(d.length + 1) % COLORS.length]!, isDone: false }])}
         disabled={draft.length >= 20}
       >
-        Dodaj kolumnę
+        {tr('addColumn')}
       </Button>
       {removedWithTasks.length > 0 && (
         <div className="mt-4 rounded-xl border border-border bg-accent-soft/40 p-3 text-sm">
-          <p className="mb-2">Usuwane kolumny zawierają zadania ({removedWithTasks.map((c) => c.name).join(', ')}). Przenieś je do:</p>
-          <Select value={moveTo || targets[0]?.key || ''} onChange={(e) => setMoveTo(e.target.value)} className="max-w-xs" aria-label="Kolumna docelowa">
+          <p className="mb-2">{tr('theColumnsBeingRemovedContain', { value: removedWithTasks.map((c) => c.name).join(', ') })}</p>
+          <Select value={moveTo || targets[0]?.key || ''} onChange={(e) => setMoveTo(e.target.value)} className="max-w-xs" aria-label={tr('targetColumn')}>
             {targets.map((t) => (
               <option key={t.uid} value={t.key!}>
                 {t.name}
@@ -357,13 +362,13 @@ export function AssignAgentDialog({ open, onClose, task, board }: { open: boolea
     <Dialog
       open={open}
       onClose={onClose}
-      title="Przypisz agentowi"
-      description="Agent dostanie zadanie z pełnym kontekstem: opisem, rozmową, powiązaniami i komentarzami."
+      title={tr('assignToAnAgent')}
+      description={tr('theAgentGetsTheTask')}
       footer={
         agents.length > 0 && (
           <>
             <Button variant="ghost" onClick={onClose}>
-              Anuluj
+              {tr('cancel')}
             </Button>
             <Button
               variant="primary"
@@ -385,7 +390,7 @@ export function AssignAgentDialog({ open, onClose, task, board }: { open: boolea
                 )
               }
             >
-              {run ? 'Przypisz i uruchom' : 'Przypisz'}
+              {run ? tr('assignAndRun') : tr('assign')}
             </Button>
           </>
         )
@@ -396,36 +401,32 @@ export function AssignAgentDialog({ open, onClose, task, board }: { open: boolea
           <Spinner />
         </div>
       ) : agents.length === 0 ? (
-        <EmptyState
-          icon={<Bot />}
-          title="Brak agentów"
-          description={data?.agentsAvailable === false ? 'Moduł agentów nie jest jeszcze dostępny.' : 'Dodaj agenta w Marketplace lub utwórz własnego.'}
-        />
+        <EmptyState icon={<Bot />} title={tr('noAgents')} description={data?.agentsAvailable === false ? tr('theAgentsModuleIsNot') : tr('addAnAgentFromThe')} />
       ) : (
         <div className="space-y-4">
           <Field label="Agent">{(p) => <AssigneeSelect {...p} value={agent} onChange={(a) => setAgent(a)} agentsOnly />}</Field>
-          <Field label="Dodatkowa instrukcja" help="Opcjonalnie — np. ograniczenia, oczekiwany rezultat.">
-            {(p) => <Textarea {...p} value={instruction} onChange={(e) => setInstruction(e.target.value)} rows={4} placeholder="Np. zacznij od testu, który odtwarza błąd." />}
+          <Field label={tr('extraInstruction')} help={tr('extraInstructionHelp')}>
+            {(p) => <Textarea {...p} value={instruction} onChange={(e) => setInstruction(e.target.value)} rows={4} placeholder={tr('eGStartWithA')} />}
           </Field>
           <label className="flex items-center gap-3 text-sm">
-            <Switch checked={run} onChange={setRun} label="Uruchom od razu" />
-            Uruchom agenta od razu (w imieniu Twojego konta AI)
+            <Switch checked={run} onChange={setRun} label={tr('runRightAway')} />
+            {tr('runTheAgentRightAway')}
           </label>
           {repos.length > 1 && (
             <Field
-              label="Repozytorium"
+              label={tr('repository')}
               help={
                 route.kind === 'ambiguous'
-                  ? 'Projekt ma kilka repozytoriów, a zadanie nie wskazuje jednego. Wybór zapisze się w zadaniu.'
+                  ? tr('theProjectHasSeveralRepositories')
                   : route.kind === 'resolved' && route.via === 'board'
-                    ? 'Domyślne repozytorium tablicy. Inny wybór zapisze się w zadaniu.'
-                    : 'Agent utworzy worktree w tym repozytorium.'
+                    ? tr('theBoardSDefaultRepository')
+                    : tr('theAgentCreatesAWorktree')
               }
             >
               {(p) => <RepoSelect {...p} repos={candidates.length ? candidates : repos} value={repoChoice} onChange={setRepoId} />}
             </Field>
           )}
-          {run && <Field label="Gdzie uruchomić">{(p) => <RunnerSelect {...p} value={runner} onChange={setRunner} defaultLabel="Domyślnie (ustawienie agenta)" />}</Field>}
+          {run && <Field label={tr('whereToRun')}>{(p) => <RunnerSelect {...p} value={runner} onChange={setRunner} defaultLabel={tr('defaultAgentSetting')} />}</Field>}
         </div>
       )}
     </Dialog>
@@ -449,16 +450,16 @@ export function RunWorkflowDialog({ open, onClose, task }: { open: boolean; onCl
     <Dialog
       open={open}
       onClose={onClose}
-      title="Uruchom workflow"
-      description="Przebieg dostanie zadanie (tytuł, opis, etykiety, transkrypt rozmowy) jako kontekst."
+      title={tr('runWorkflow')}
+      description={tr('theRunGetsTheTask')}
       footer={
         list.length > 0 && (
           <>
             <Button variant="ghost" onClick={onClose}>
-              Anuluj
+              {tr('cancel')}
             </Button>
             <Button variant="primary" icon={<Workflow className="size-4" />} disabled={!selected} loading={run.isPending} onClick={() => run.mutate(selected, { onSuccess: onClose })}>
-              Uruchom
+              {tr('run')}
             </Button>
           </>
         )
@@ -469,11 +470,7 @@ export function RunWorkflowDialog({ open, onClose, task }: { open: boolean; onCl
           <Spinner />
         </div>
       ) : list.length === 0 ? (
-        <EmptyState
-          icon={<Workflow />}
-          title="Brak workflow"
-          description={workflows.data?.available === false ? 'Moduł workflow nie jest jeszcze dostępny.' : 'Utwórz workflow albo zainstaluj go z Marketplace.'}
-        />
+        <EmptyState icon={<Workflow />} title={tr('noWorkflows')} description={workflows.data?.available === false ? tr('theWorkflowsModuleIsNot') : tr('createAWorkflowOrInstall')} />
       ) : (
         <ul className="space-y-2" role="radiogroup" aria-label="Workflow">
           {list.map((w) => (

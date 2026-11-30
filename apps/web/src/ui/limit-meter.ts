@@ -8,6 +8,9 @@
  * - `critical` < 20 %        red, the window is almost gone
  * - `unknown`  no reading    neutral track, "unknown": never shown as 0 % (unknown ≠ zero)
  */
+import { formatDateParts, formatTime, lazyRecord } from '@/lib/i18n';
+import { uiMessages } from './messages';
+
 export type LimitLevel = 'plenty' | 'low' | 'critical' | 'unknown';
 
 export const LIMIT_THRESHOLDS = { plenty: 50, critical: 20 } as const;
@@ -25,12 +28,7 @@ export function limitLevel(remaining: number | null): LimitLevel {
   return 'critical';
 }
 
-export const LIMIT_LEVEL_LABEL: Record<LimitLevel, string> = {
-  plenty: 'Wystarczy',
-  low: 'Kończy się',
-  critical: 'Prawie wyczerpany',
-  unknown: 'Brak odczytu',
-};
+export const LIMIT_LEVEL_LABEL: Readonly<Record<LimitLevel, string>> = lazyRecord(['plenty', 'low', 'critical', 'unknown'], (l) => uiMessages.t(`limit.level.${l}`));
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -42,20 +40,21 @@ export function formatRenewsIn(iso: string | null | undefined, now = Date.now())
   const t = Date.parse(iso);
   if (!Number.isFinite(t)) return '';
   const diff = t - now;
-  if (diff <= 0) return 'już się odnowił';
-  if (diff < MIN) return 'odnowi się za chwilę';
-  if (diff < HOUR) return `odnowi się za ${Math.ceil(diff / MIN)} min`;
+  const tr = uiMessages.t;
+  if (diff <= 0) return tr('limit.renewed');
+  if (diff < MIN) return tr('limit.renewsSoon');
+  if (diff < HOUR) return tr('limit.renewsMin', { min: Math.ceil(diff / MIN) });
   if (diff < DAY) {
     const mins = Math.round(diff / MIN);
     const h = Math.floor(mins / 60);
     const m = mins % 60;
-    return m ? `odnowi się za ${h} h ${m} min` : `odnowi się za ${h} h`;
+    return m ? tr('limit.renewsHMin', { h, min: m }) : tr('limit.renewsH', { h });
   }
   const hours = Math.round(diff / HOUR);
   const d = Math.floor(hours / 24);
   const h = hours % 24;
-  const days = `${d} ${d === 1 ? 'dzień' : 'dni'}`;
-  return h ? `odnowi się za ${days} ${h} h` : `odnowi się za ${days}`;
+  const days = tr('limit.days', { count: d });
+  return h ? tr('limit.renewsDaysH', { days, h }) : tr('limit.renewsDays', { days });
 }
 
 /** Absolute reset time: "today 17:30", "Fri 09:00", "04.12 09:00" (more than 6 days away). */
@@ -63,8 +62,8 @@ export function formatRenewsAt(iso: string | null | undefined, now = Date.now())
   if (!iso) return '';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
-  const time = d.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' });
-  if (d.getTime() - now > 6 * DAY) return `${d.toLocaleDateString('pl-PL', { day: '2-digit', month: '2-digit' })} ${time}`;
-  if (new Date(now).toDateString() === d.toDateString()) return `dziś ${time}`;
-  return `${d.toLocaleDateString('pl-PL', { weekday: 'short' })} ${time}`;
+  const time = formatTime(d);
+  if (d.getTime() - now > 6 * DAY) return `${formatDateParts(d, { day: '2-digit', month: '2-digit' })} ${time}`;
+  if (new Date(now).toDateString() === d.toDateString()) return uiMessages.t('limit.today', { time });
+  return `${formatDateParts(d, { weekday: 'short' })} ${time}`;
 }

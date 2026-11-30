@@ -5,6 +5,9 @@ import type { Id } from '@hive/contracts';
 import { api, useSession, useWsEvent, type TaskSlotProps } from '@/shell';
 import { GateRulesCard } from './GateRulesCard';
 import type { GateCard } from './types';
+import { workflowsMessages } from './messages';
+
+const { t } = workflowsMessages;
 
 /** Open gates of workflow runs linked to a task — GET /api/workflows/gates?taskId= */
 export interface TaskGateCard {
@@ -42,9 +45,9 @@ export function TaskGateRules({ taskId }: TaskSlotProps) {
   const gates = q.data ?? [];
   if (!gates.length) return null;
   return (
-    <section className="space-y-2" aria-label="Bramki akceptacji">
+    <section className="space-y-2" aria-label={t('approvalGates')}>
       <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-subtle">
-        <ShieldCheck className="size-3.5" /> Bramki akceptacji
+        <ShieldCheck className="size-3.5" /> {t('approvalGates')}
       </h3>
       {gates.map((g) => (
         <div key={`${g.runId}:${g.nodeId}`} className="space-y-1.5">

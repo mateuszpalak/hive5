@@ -5,6 +5,9 @@ import type { Id } from '@hive/contracts';
 import { PersonProfileCard, RightPanel, slotEntries, useRightPanel, type ProfileTarget } from '@/shell';
 import { Button, Card } from '@/ui';
 import { closeChatProfile, profileHref, useChatProfile } from '../profile-panel';
+import { chatComponentMessages } from './messages';
+
+const { t: tr } = chatComponentMessages;
 
 /** the conversation's own content of the right sidebar (its options, PLQ-464/465) */
 export interface ChatPanelOptions {
@@ -29,7 +32,7 @@ export function ChatRightPanel({ channelId, options = null }: { channelId: Id; o
 
   if (profile)
     return (
-      <RightPanel title={profile.target.kind === 'agent' ? 'Profil agenta' : 'Profil'}>
+      <RightPanel title={profile.target.kind === 'agent' ? tr('profile.agent') : tr('profile.person')}>
         <ChatProfileView key={`${profile.target.kind}:${profile.target.id}`} target={profile.target} backTo={options?.title ?? null} />
       </RightPanel>
     );
@@ -69,22 +72,22 @@ function ChatProfileView({ target, backTo }: { target: ProfileTarget; backTo: st
       {/* without options of its own the sidebar's close button is the way out (and Esc) */}
       {backTo && (
         <Button variant="ghost" size="sm" className="-ml-2" icon={<ArrowLeft className="size-4" />} onClick={back} title="Esc">
-          Wróć: {backTo}
+          {tr('profile.back', { name: backTo })}
         </Button>
       )}
       {target.kind === 'user' ? (
         <Card>
-          <PersonProfileCard userId={target.id} titleId={titleId} heading="h3" fullProfileLabel="Otwórz pełny profil" />
+          <PersonProfileCard userId={target.id} titleId={titleId} heading="h3" fullProfileLabel={tr('profile.full')} />
         </Card>
       ) : Agent ? (
         <Agent agentId={target.id} titleId={titleId} />
       ) : (
         <Card className="space-y-3 p-4 text-sm">
           <h3 id={titleId} className="font-semibold">
-            Profil agenta
+            {tr('profile.agent')}
           </h3>
           <Button size="sm" variant="outline" icon={<ExternalLink className="size-3.5" />} onClick={() => void navigate({ to: profileHref(target) })}>
-            Otwórz pełny profil
+            {tr('profile.full')}
           </Button>
         </Card>
       )}

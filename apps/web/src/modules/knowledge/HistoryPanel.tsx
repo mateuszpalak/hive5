@@ -5,6 +5,9 @@ import { useRestoreVersion, useVersions } from './api';
 import { collapseDiff, diffLines, diffStats, type DiffLine } from './diff';
 import { formatDateTime, timeAgo } from './labels';
 import type { DocVersion } from './types';
+import { knowledgeMessages } from './messages';
+
+const { t: tr } = knowledgeMessages;
 
 type View = 'diff' | 'preview';
 
@@ -26,11 +29,11 @@ export function HistoryPanel({ docId, currentVersion, canRestore }: { docId: str
   }, [list, current, compareTo]);
 
   if (versions.isLoading) return <Spinner className="mx-auto my-10 size-5" />;
-  if (!current) return <EmptyState title="Brak historii" />;
+  if (!current) return <EmptyState title={tr('noHistory')} />;
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 p-4 sm:p-6 md:flex-row">
-      <ol className="w-full shrink-0 space-y-1 md:w-72" aria-label="Wersje">
+      <ol className="w-full shrink-0 space-y-1 md:w-72" aria-label={tr('versions')}>
         {list.map((v) => (
           <li key={v.version}>
             <VersionItem v={v} active={v.version === current.version} isCurrent={v.version === currentVersion} onClick={() => setSelected(v.version)} />
@@ -39,35 +42,40 @@ export function HistoryPanel({ docId, currentVersion, canRestore }: { docId: str
       </ol>
       <section className="min-w-0 flex-1 space-y-3">
         <div className="flex flex-wrap items-center gap-2">
-          <h2 className="text-base font-semibold">Wersja {current.version}</h2>
-          {current.version === currentVersion && <Badge tone="success">aktualna</Badge>}
+          <h2 className="text-base font-semibold">{tr('version2', { version: current.version })}</h2>
+          {current.version === currentVersion && <Badge tone="success">{tr('currentVersion')}</Badge>}
           <div className="flex-1" />
           <Tabs
             variant="pill"
             items={[
-              { id: 'diff', label: 'Zmiany' },
-              { id: 'preview', label: 'Podgląd' },
+              { id: 'diff', label: tr('changes') },
+              { id: 'preview', label: tr('preview') },
             ]}
             value={view}
             onChange={setView}
           />
           {canRestore && current.version !== currentVersion && (
             <Button size="sm" variant="outline" icon={<RotateCcw className="size-4" />} onClick={() => setConfirm(true)}>
-              Przywróć
+              {tr('restore')}
             </Button>
           )}
         </div>
         {view === 'diff' ? (
           <>
             <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
-              <span>Porównaj z</span>
-              <Select value={String(compareTo)} onChange={(e) => setCompareTo(e.target.value === 'prev' ? 'prev' : Number(e.target.value))} className="w-auto min-w-48" aria-label="Porównaj z wersją">
-                <option value="prev">poprzednią wersją</option>
+              <span>{tr('compareWith')}</span>
+              <Select
+                value={String(compareTo)}
+                onChange={(e) => setCompareTo(e.target.value === 'prev' ? 'prev' : Number(e.target.value))}
+                className="w-auto min-w-48"
+                aria-label={tr('compareWithVersion')}
+              >
+                <option value="prev">{tr('previousVersion')}</option>
                 {list
                   .filter((v) => v.version !== current.version)
                   .map((v) => (
                     <option key={v.version} value={v.version}>
-                      wersją {v.version} ({formatDateTime(v.createdAt)})
+                      {tr('versionAt', { version: v.version, date: formatDateTime(v.createdAt) })}
                     </option>
                   ))}
               </Select>
@@ -77,25 +85,25 @@ export function HistoryPanel({ docId, currentVersion, canRestore }: { docId: str
         ) : (
           <div className="rounded-xl border border-border bg-surface p-4">
             <h3 className="mb-3 text-lg font-semibold">{current.title}</h3>
-            <Markdown>{current.body || '_(pusty)_'}</Markdown>
+            <Markdown>{current.body || tr('emptyMarkdown')}</Markdown>
           </div>
         )}
       </section>
       <ConfirmDialog
         open={confirm}
         onClose={() => setConfirm(false)}
-        title={`Przywrócić wersję ${current.version}?`}
-        description="Treść tej wersji zostanie zapisana jako nowa wersja dokumentu. Historia zostaje zachowana."
-        confirmLabel="Przywróć"
+        title={tr('restoreVersion', { version: current.version })}
+        description={tr('theContentOfThisVersion')}
+        confirmLabel={tr('restore')}
         loading={restore.isPending}
         onConfirm={() =>
           restore.mutate(current.version, {
             onSuccess: ({ doc }) => {
               setConfirm(false);
               setSelected(doc.version);
-              toast.success(`Przywrócono — zapisano jako wersję ${doc.version}`);
+              toast.success(tr('restoredSavedAsVersion', { version: doc.version }));
             },
-            onError: (err) => toast.error('Nie udało się przywrócić', { description: (err as Error).message }),
+            onError: (err) => toast.error(tr('couldNotRestore'), { description: (err as Error).message }),
           })
         }
       />
@@ -113,7 +121,7 @@ function VersionItem({ v, active, isCurrent, onClick }: { v: DocVersion; active:
     >
       <span className="flex items-center gap-2 text-sm font-medium">
         v{v.version}
-        {isCurrent && <Badge tone="success">aktualna</Badge>}
+        {isCurrent && <Badge tone="success">{tr('currentVersion')}</Badge>}
         <span className="ml-auto text-xs font-normal text-subtle" title={formatDateTime(v.createdAt)}>
           {timeAgo(v.createdAt)}
         </span>
@@ -133,16 +141,17 @@ function VersionDiff({ before, after }: { before: DocVersion | undefined; after:
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
   const stats = diffStats(lines);
   const meta: string[] = [];
-  if (before && before.title !== after.title) meta.push(`Tytuł: „${before.title}” → „${after.title}”`);
-  if (before && before.type !== after.type) meta.push(`Typ: ${before.type} → ${after.type}`);
-  if (before && before.tags.join(',') !== after.tags.join(',')) meta.push(`Tagi: ${before.tags.map((t) => `#${t}`).join(' ') || '—'} → ${after.tags.map((t) => `#${t}`).join(' ') || '—'}`);
+  if (before && before.title !== after.title) meta.push(tr('title2', { title: before.title, title2: after.title }));
+  if (before && before.type !== after.type) meta.push(tr('typeChange', { from: before.type, to: after.type }));
+  if (before && before.tags.join(',') !== after.tags.join(','))
+    meta.push(tr('tagsChange', { from: before.tags.map((t) => `#${t}`).join(' ') || '–', to: after.tags.map((t) => `#${t}`).join(' ') || '–' }));
 
   return (
     <div className="overflow-hidden rounded-xl border border-border bg-surface">
       <div className="flex flex-wrap items-center gap-3 border-b border-border px-3 py-2 text-xs">
         <span className="text-success">+{stats.added}</span>
         <span className="text-danger">−{stats.removed}</span>
-        <span className="text-muted">{before ? `względem wersji ${before.version}` : 'pierwsza wersja'}</span>
+        <span className="text-muted">{before ? tr('comparedWithVersion', { version: before.version }) : tr('firstVersion')}</span>
       </div>
       {meta.length > 0 && (
         <ul className="space-y-0.5 border-b border-border bg-surface-2 px-3 py-2 text-xs text-muted">
@@ -152,7 +161,7 @@ function VersionDiff({ before, after }: { before: DocVersion | undefined; after:
         </ul>
       )}
       {stats.added + stats.removed === 0 ? (
-        <p className="px-3 py-6 text-center text-sm text-muted">Treść bez zmian.</p>
+        <p className="px-3 py-6 text-center text-sm text-muted">{tr('contentUnchanged')}</p>
       ) : (
         <div className="overflow-x-auto font-mono text-xs leading-5 scrollbar-thin">
           {blocks.map((b, i) =>
@@ -160,7 +169,7 @@ function VersionDiff({ before, after }: { before: DocVersion | undefined; after:
               b.lines.map((l, j) => <DiffRow key={`${i}-${j}`} line={l} />)
             ) : (
               <button key={i} type="button" className="block w-full bg-surface-2 px-3 py-1 text-left text-muted hover:text-fg" onClick={() => setExpanded((s) => new Set(s).add(i))}>
-                ⋯ pokaż {b.count} niezmienionych linii
+                {tr('showUnchangedLines', { count: b.count })}
               </button>
             ),
           )}

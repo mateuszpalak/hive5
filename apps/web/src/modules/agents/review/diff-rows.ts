@@ -1,4 +1,6 @@
 import type { DiffLine, DiffLineRange, ResultFileChangeKind } from '@hive/contracts';
+import { lazyRecord } from '@/shell';
+import { reviewMessages } from './messages';
 
 /** One row of the side-by-side view: the old line on the left, the new one on the right. */
 export interface SplitRow {
@@ -58,19 +60,11 @@ export function rangeBetween(path: string, side: 'old' | 'new', a: number, b: nu
   return { path, side, start: Math.min(a, b), end: Math.max(a, b) };
 }
 
-export const FILE_CHANGE_LABELS = {
-  added: 'nowy',
-  modified: 'zmieniony',
-  deleted: 'usunięty',
-  renamed: 'przeniesiony',
-} as const satisfies Record<ResultFileChangeKind, string>;
+export const FILE_CHANGE_LABELS: Readonly<Record<ResultFileChangeKind, string>> = lazyRecord(['added', 'modified', 'deleted', 'renamed'], (c) => reviewMessages.t(`change.${c}`));
 
-/** Polish plural of "file": "3 pliki", "1 plik", "5 plików" */
+/** "1 file" / "3 files" (Polish: "1 plik", "3 pliki", "5 plików") */
 export function filesLabel(n: number): string {
-  if (n === 1) return '1 plik';
-  const last = n % 10;
-  const teen = n % 100 >= 12 && n % 100 <= 14;
-  return `${n} ${last >= 2 && last <= 4 && !teen ? 'pliki' : 'plików'}`;
+  return reviewMessages.t('files', { count: n });
 }
 
 /** DOM id of a file's section in the diff (the file list scrolls to it). */

@@ -8,6 +8,7 @@ import { coreKeys } from '@/lib/query';
 import { platform } from '@/platform';
 import { Button, Field, Input, Spinner, toast } from '@/ui';
 import { Logo } from './Logo';
+import { shellMessages } from './messages';
 
 function GoogleIcon() {
   return (
@@ -24,6 +25,7 @@ function GoogleIcon() {
 }
 
 export function LoginPage({ onChangeServer }: { onChangeServer?: () => void }) {
+  const { t } = shellMessages.useT();
   const qc = useQueryClient();
   const config = useQuery({ queryKey: coreKeys.authConfig, queryFn: () => api.get('/auth/config', authConfigResponseSchema, { noOrg: true }) });
   const [busy, setBusy] = useState<'google' | 'dev' | null>(null);
@@ -40,7 +42,7 @@ export function LoginPage({ onChangeServer }: { onChangeServer?: () => void }) {
   useEffect(
     () =>
       watchLateNativeLogin((error) => {
-        if (error) toast.error('Logowanie nie powiodło się', { description: error });
+        if (error) toast.error(shellMessages.t('login.failed'), { description: error });
         else void qc.invalidateQueries({ queryKey: coreKeys.me });
       }),
     [qc],
@@ -52,7 +54,7 @@ export function LoginPage({ onChangeServer }: { onChangeServer?: () => void }) {
       await loginWithGoogle();
       if (platform.isNative) await afterLogin();
     } catch (err) {
-      toast.error('Logowanie nie powiodło się', { description: (err as Error).message });
+      toast.error(t('login.failed'), { description: (err as Error).message });
     } finally {
       if (platform.isNative) setBusy(null);
     }
@@ -65,7 +67,7 @@ export function LoginPage({ onChangeServer }: { onChangeServer?: () => void }) {
       await devLogin(email, name || undefined);
       await afterLogin();
     } catch (err) {
-      toast.error('Logowanie nie powiodło się', { description: (err as Error).message });
+      toast.error(t('login.failed'), { description: (err as Error).message });
     } finally {
       setBusy(null);
     }
@@ -77,8 +79,8 @@ export function LoginPage({ onChangeServer }: { onChangeServer?: () => void }) {
         <div className="flex flex-col items-center gap-3 text-center">
           <Logo className="size-14" />
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight">Zaloguj się do Hive5</h1>
-            <p className="mt-1 text-sm text-muted">Zespół ludzi i agentów AI w jednym miejscu.</p>
+            <h1 className="text-2xl font-semibold tracking-tight">{t('login.title')}</h1>
+            <p className="mt-1 text-sm text-muted">{t('login.tagline')}</p>
           </div>
         </div>
 
@@ -88,25 +90,27 @@ export function LoginPage({ onChangeServer }: { onChangeServer?: () => void }) {
               <Spinner className="size-5 text-accent" />
             </div>
           ) : config.isError ? (
-            <p className="text-center text-sm text-danger">Nie można połączyć się z serwerem.</p>
+            <p className="text-center text-sm text-danger">{t('login.cannotConnect')}</p>
           ) : (
             <>
               <Button variant="outline" size="lg" className="w-full" onClick={google} loading={busy === 'google'} disabled={!config.data?.google} icon={<GoogleIcon />}>
-                Zaloguj przez Google
+                {t('login.google')}
               </Button>
-              {busy === 'google' && platform.isNative && <p className="text-center text-xs text-muted">Dokończ logowanie w przeglądarce, która właśnie się otworzyła.</p>}
-              {!config.data?.google && <p className="text-center text-xs text-muted">Logowanie Google nie jest skonfigurowane na serwerze (GOOGLE_CLIENT_ID).</p>}
-              {urlError && <p className="text-center text-sm text-danger">Logowanie nie powiodło się ({urlError}).</p>}
+              {busy === 'google' && platform.isNative && <p className="text-center text-xs text-muted">{t('login.finishInBrowser')}</p>}
+              {!config.data?.google && <p className="text-center text-xs text-muted">{t('login.googleMissing')}</p>}
+              {urlError && <p className="text-center text-sm text-danger">{t('login.failedWith', { error: urlError })}</p>}
 
               {config.data?.devLogin && (
                 <form onSubmit={dev} className="space-y-3 border-t border-border pt-4">
                   <p className="flex items-center gap-1.5 text-xs font-medium text-warning">
-                    <FlaskConical className="size-3.5" /> Logowanie deweloperskie
+                    <FlaskConical className="size-3.5" /> {t('login.dev')}
                   </p>
-                  <Field label="E-mail">{(p) => <Input {...p} type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="ty@firma.pl" />}</Field>
-                  <Field label="Imię i nazwisko (opcjonalnie)">{(p) => <Input {...p} value={name} onChange={(e) => setName(e.target.value)} />}</Field>
+                  <Field label={t('login.email')}>
+                    {(p) => <Input {...p} type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t('login.emailPlaceholder')} />}
+                  </Field>
+                  <Field label={t('login.name')}>{(p) => <Input {...p} value={name} onChange={(e) => setName(e.target.value)} />}</Field>
                   <Button type="submit" variant="secondary" className="w-full" loading={busy === 'dev'}>
-                    Wejdź
+                    {t('login.enter')}
                   </Button>
                 </form>
               )}
@@ -116,7 +120,7 @@ export function LoginPage({ onChangeServer }: { onChangeServer?: () => void }) {
 
         {platform.isNative && (
           <button type="button" onClick={onChangeServer} className="mx-auto flex items-center gap-1.5 text-xs text-muted hover:text-fg">
-            <Server className="size-3.5" /> {platform.serverUrl()} · zmień serwer
+            <Server className="size-3.5" /> {platform.serverUrl()} · {t('login.changeServer')}
           </button>
         )}
       </div>

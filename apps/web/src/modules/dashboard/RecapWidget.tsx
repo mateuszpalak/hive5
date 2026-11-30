@@ -2,10 +2,10 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { useRouter } from '@tanstack/react-router';
 import { ArrowRightLeft, BookOpen, CheckCheck, CheckCircle2, CircleAlert, Hand, MessageSquare } from 'lucide-react';
 import type { DashboardData, DashboardSettings } from '@hive/contracts';
-import { useSession } from '@/shell';
+import { formatDateParts, formatTime, useSession } from '@/shell';
 import { Button, Card, CardHeader, cn } from '@/ui';
 import { relativeTime } from './inbox-logic';
-import { plural } from './logic';
+import { dashboardMessages } from './messages';
 import { buildRecap, recapCount, recapSince, type RecapGroupId, type RecapTone } from './recap';
 
 const GROUP_ICON: Record<RecapGroupId, ReactNode> = {
@@ -27,9 +27,10 @@ const TONE_TEXT: Record<RecapTone, string> = {
 /**
  * "Since your last visit": what finished, failed, opened or arrived since the last "Mark as seen"
  * (first time: the last 24 h), grouped and collapsed, each row linking to its place. Built from the
- * dashboard feed already loaded — no extra request, no model call.
+ * dashboard feed already loaded: no extra request, no model call.
  */
 export function RecapWidget({ data, settings, onSave }: { data: DashboardData; settings: DashboardSettings; onSave: (patch: Partial<DashboardSettings>) => void }) {
+  const { t } = dashboardMessages.useT();
   const { org } = useSession();
   const router = useRouter();
   // marking is instant on screen; the setting follows (server time of this feed, so clocks never disagree)
@@ -50,20 +51,20 @@ export function RecapWidget({ data, settings, onSave }: { data: DashboardData; s
   return (
     <Card>
       <CardHeader
-        title={total ? `Od ostatniej wizyty (${total})` : 'Od ostatniej wizyty'}
-        description={marked ? `Przejrzane ostatnio: ${sinceLabel(since, data.generatedAt)}.` : 'Zmiany z ostatnich 24 godzin.'}
+        title={total ? t('recap.titleCount', { count: total }) : t('recap.title')}
+        description={marked ? t('recap.seenAt', { when: sinceLabel(since, data.generatedAt) }) : t('recap.lastDay')}
         actions={
           total > 0 ? (
-            <Button size="sm" variant="ghost" icon={<CheckCheck className="size-4" />} onClick={markSeen} aria-label="Oznacz jako przejrzane" className="max-sm:-mr-2">
-              <span className="sm:hidden">Przejrzane</span>
-              <span className="max-sm:hidden">Oznacz jako przejrzane</span>
+            <Button size="sm" variant="ghost" icon={<CheckCheck className="size-4" />} onClick={markSeen} aria-label={t('recap.markSeen')} className="max-sm:-mr-2">
+              <span className="sm:hidden">{t('recap.seen')}</span>
+              <span className="max-sm:hidden">{t('recap.markSeen')}</span>
             </Button>
           ) : undefined
         }
       />
       {groups.length === 0 ? (
         <p className="flex items-center gap-2 p-4 text-sm text-muted">
-          <CheckCheck className="size-4" /> Nic nowego od ostatniej wizyty.
+          <CheckCheck className="size-4" /> {t('recap.nothing')}
         </p>
       ) : (
         <div className="space-y-3 p-2 pb-3">
@@ -92,7 +93,7 @@ export function RecapWidget({ data, settings, onSave }: { data: DashboardData; s
                         <span className="flex min-w-0 items-center gap-1.5">
                           <span className="truncate">{it.title}</span>
                           {it.count > 1 && g.id !== 'messages' && (
-                            <span className="shrink-0 rounded-full bg-surface-2 px-1.5 text-xs text-muted tabular-nums" title={`${it.count} ${plural(it.count, 'zdarzenie', 'zdarzenia', 'zdarzeń')}`}>
+                            <span className="shrink-0 rounded-full bg-surface-2 px-1.5 text-xs text-muted tabular-nums" title={t('recap.events', { count: it.count })}>
                               ×{it.count}
                             </span>
                           )}
@@ -104,7 +105,7 @@ export function RecapWidget({ data, settings, onSave }: { data: DashboardData; s
                   </li>
                 ))}
               </ul>
-              {g.total > g.items.length && <p className="px-2 pt-0.5 text-xs text-muted">i jeszcze {g.total - g.items.length} w tej grupie</p>}
+              {g.total > g.items.length && <p className="px-2 pt-0.5 text-xs text-muted">{t('recap.more', { count: g.total - g.items.length })}</p>}
             </section>
           ))}
         </div>
@@ -113,14 +114,15 @@ export function RecapWidget({ data, settings, onSave }: { data: DashboardData; s
   );
 }
 
-/** Polish labels: "dziś, 9:40" / "wczoraj, 17:05" / "24 lis, 8:00" (today, yesterday, a date) */
+/** "today, 9:40" / "yesterday, 17:05" / "24 Nov, 8:00" in the active language */
 function sinceLabel(iso: string, nowIso: string): string {
   const d = new Date(iso);
   const now = new Date(nowIso);
-  const time = d.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' });
+  const { t } = dashboardMessages;
+  const time = formatTime(d);
   const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
   const diff = Math.round((day(now) - day(d)) / 86_400_000);
-  if (diff === 0) return `dziś, ${time}`;
-  if (diff === 1) return `wczoraj, ${time}`;
-  return `${d.toLocaleDateString('pl-PL', { day: 'numeric', month: 'short' })}, ${time}`;
+  if (diff === 0) return t('recap.today', { time });
+  if (diff === 1) return t('recap.yesterday', { time });
+  return t('recap.date', { date: formatDateParts(d, { day: 'numeric', month: 'short' }), time });
 }

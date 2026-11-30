@@ -78,7 +78,7 @@ describe('Board', () => {
 
     const done = mk(1, { status: 'done' });
     render(<Board columns={columns} tasks={[done]} allTasks={[done]} keyPrefix="WEB" onOpen={vi.fn()} onMove={vi.fn()} onAdd={onAdd} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Pusto — dodaj zadanie' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Pusto, dodaj zadanie' }));
     expect(onAdd).toHaveBeenLastCalledWith('todo');
   });
 });

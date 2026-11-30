@@ -1,13 +1,16 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { ArrowLeft, ChevronDown, ChevronRight, History, Pencil, Play, Trash2, User as UserIcon } from 'lucide-react';
-import { PublishButton, RightPanel, useRightSidebarOpen, useSession } from '@/shell';
+import { lazyRecord, PublishButton, RightPanel, useRightSidebarOpen, useSession } from '@/shell';
 import { runProvenanceText } from './provenance';
 import { Badge, Button, ConfirmDialog, EmptyState, PageHeader, Spinner, Switch, cn, toast } from '@/ui';
 import { useAutomation, useAutomationPoll, useDeleteAutomation, useOptions, usePollAutomationNow, useRunNow, useRuns, useSaveAutomation } from './api';
 import { NextRun, RunStatusBadge, RunStatusIcon, Section, TriggerIcon } from './components';
 import { ACTION_LABEL, CATCH_UP_OPTIONS, RUN_TRIGGER_LABEL, TRIGGER_LABEL, automationToCatalogFile, describeAction, describePoller, describeTrigger, duration, formatDateTime, timeAgo } from './logic';
 import type { AutomationDef, AutomationRunRecord, RunStep } from './types';
+import { automationsMessages } from './messages';
+
+const { t, rich } = automationsMessages;
 
 /** Marketplace slug from a name ("Nowy PR → review" → "nowy-pr-review"). */
 export function slugOf(name: string): string {
@@ -39,11 +42,11 @@ export function AutomationDetailPage() {
     return (
       <EmptyState
         className="h-full"
-        title="Nie znaleziono automatyzacji"
+        title={t('automationNotFound')}
         description={(automation.error as Error | null)?.message}
         action={
           <Link to="/automations">
-            <Button>Wróć do listy</Button>
+            <Button>{t('backToTheList')}</Button>
           </Link>
         }
       />
@@ -74,11 +77,11 @@ function Detail({ automation: a }: { automation: AutomationDef }) {
   const inSidebar = useRightSidebarOpen();
   const definition = (
     <>
-      <Section title="Definicja">
+      <Section title={t('definition')}>
         {a.description && <p className="text-sm text-muted">{a.description}</p>}
         <dl className="space-y-3 text-sm">
           <div>
-            <dt className="text-xs font-medium tracking-wide text-subtle uppercase">Wyzwalacz</dt>
+            <dt className="text-xs font-medium tracking-wide text-subtle uppercase">{t('trigger')}</dt>
             <dd className="mt-1 flex items-start gap-2">
               <TriggerIcon kind={a.trigger.kind} className="mt-0.5 text-muted" />
               <span>
@@ -94,11 +97,11 @@ function Detail({ automation: a }: { automation: AutomationDef }) {
                 <NextRun iso={a.nextRunAt} />
               </div>
             )}
-            {a.trigger.kind === 'schedule' && <p className="mt-1 pl-6 text-xs text-muted">Po przestoju serwera: {catchUpLabel(a)}</p>}
+            {a.trigger.kind === 'schedule' && <p className="mt-1 pl-6 text-xs text-muted">{t('afterServerDowntime', { catchUpLabel: catchUpLabel(a) })}</p>}
             {a.trigger.kind === 'poll' && <PollStatus automation={a} canPoll={canEdit} />}
           </div>
           <div>
-            <dt className="text-xs font-medium tracking-wide text-subtle uppercase">Akcje</dt>
+            <dt className="text-xs font-medium tracking-wide text-subtle uppercase">{t('actions')}</dt>
             <dd>
               <ol className="mt-1 space-y-1.5">
                 {a.actions.map((action, i) => (
@@ -114,7 +117,7 @@ function Detail({ automation: a }: { automation: AutomationDef }) {
             </dd>
           </div>
           <div>
-            <dt className="text-xs font-medium tracking-wide text-subtle uppercase">W imieniu</dt>
+            <dt className="text-xs font-medium tracking-wide text-subtle uppercase">{t('onBehalfOf')}</dt>
             <dd className="mt-1 flex items-center gap-2">
               <UserIcon className="size-4 text-muted" aria-hidden />
               {owner?.name ?? '—'}
@@ -122,18 +125,18 @@ function Detail({ automation: a }: { automation: AutomationDef }) {
           </div>
           {a.projectId && (
             <div>
-              <dt className="text-xs font-medium tracking-wide text-subtle uppercase">Projekt</dt>
+              <dt className="text-xs font-medium tracking-wide text-subtle uppercase">{t('project')}</dt>
               <dd className="mt-1">{lookup.project(a.projectId) ?? '—'}</dd>
             </div>
           )}
           {a.dedupeKey && (
             <div>
-              <dt className="text-xs font-medium tracking-wide text-subtle uppercase">Klucz deduplikacji</dt>
+              <dt className="text-xs font-medium tracking-wide text-subtle uppercase">{t('deduplicationKey')}</dt>
               <dd className="mt-1 font-mono text-xs">{a.dedupeKey}</dd>
             </div>
           )}
         </dl>
-        {!a.enabled && <Badge>Wyłączona</Badge>}
+        {!a.enabled && <Badge>{t('off')}</Badge>}
       </Section>
     </>
   );
@@ -142,7 +145,7 @@ function Detail({ automation: a }: { automation: AutomationDef }) {
     <div className="flex h-full flex-col">
       <PageHeader
         icon={
-          <Link to="/automations" aria-label="Wróć do listy">
+          <Link to="/automations" aria-label={t('backToTheList')}>
             <ArrowLeft />
           </Link>
         }
@@ -154,8 +157,8 @@ function Detail({ automation: a }: { automation: AutomationDef }) {
               <Switch
                 checked={a.enabled}
                 disabled={save.isPending}
-                label={a.enabled ? 'Wyłącz' : 'Włącz'}
-                onChange={(enabled) => save.mutate({ id: a.id, input: { enabled } }, { onError: (err) => toast.error('Nie udało się zmienić', { description: (err as Error).message }) })}
+                label={a.enabled ? t('turnOff') : t('turnOn')}
+                onChange={(enabled) => save.mutate({ id: a.id, input: { enabled } }, { onError: (err) => toast.error(t('couldNotChange'), { description: (err as Error).message }) })}
               />
               <Button
                 size="sm"
@@ -165,17 +168,17 @@ function Detail({ automation: a }: { automation: AutomationDef }) {
                 onClick={() =>
                   runNow.mutate(
                     { id: a.id },
-                    { onSuccess: () => toast.success('Uruchomiono — wynik pojawi się w historii'), onError: (err) => toast.error('Nie udało się uruchomić', { description: (err as Error).message }) },
+                    { onSuccess: () => toast.success(t('startedTheResultWillShow')), onError: (err) => toast.error(t('couldNotStart'), { description: (err as Error).message }) },
                   )
                 }
               >
-                <span className="hidden sm:inline">Uruchom teraz</span>
+                <span className="hidden sm:inline">{t('runNow')}</span>
               </Button>
               <PublishButton
                 kind="automation"
                 slug={a.catalogSlug ?? slugOf(a.name)}
                 name={a.name}
-                disabledReason={a.catalogSlug ? 'Automatyzacja pochodzi z marketplace' : undefined}
+                disabledReason={a.catalogSlug ? t('theAutomationComesFromThe') : undefined}
                 build={() => ({
                   kind: 'automation',
                   slug: slugOf(a.name),
@@ -185,10 +188,10 @@ function Detail({ automation: a }: { automation: AutomationDef }) {
                   content: JSON.stringify(automationToCatalogFile(a, { agents: options.data?.agents ?? null, workflows: options.data?.workflows ?? null }), null, 2),
                 })}
               />
-              <Button size="icon" variant="ghost" aria-label="Edytuj" onClick={() => void navigate({ to: '/automations/$automationId/edit', params: { automationId: a.id } })}>
+              <Button size="icon" variant="ghost" aria-label={t('edit')} onClick={() => void navigate({ to: '/automations/$automationId/edit', params: { automationId: a.id } })}>
                 <Pencil className="size-4" />
               </Button>
-              <Button size="icon" variant="ghost" aria-label="Usuń" onClick={() => setConfirmDelete(true)}>
+              <Button size="icon" variant="ghost" aria-label={t('delete')} onClick={() => setConfirmDelete(true)}>
                 <Trash2 className="size-4" />
               </Button>
             </>
@@ -199,13 +202,11 @@ function Detail({ automation: a }: { automation: AutomationDef }) {
         {a.catalogSlug && missing.length > 0 && (
           <div className="mx-auto mt-4 w-full max-w-5xl px-4 sm:px-6">
             <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
-              <Badge tone="warning">Wymaga konfiguracji</Badge>
-              <span className="min-w-0 flex-1">
-                Uzupełnij ustawienia: <strong>{missing.join(', ')}</strong>. Do tego czasu automatyzacja jest wyłączona.
-              </span>
+              <Badge tone="warning">{t('needsSetup')}</Badge>
+              <span className="min-w-0 flex-1">{rich('fillInSettings', { fields: <strong>{missing.join(', ')}</strong> })}</span>
               {hasRole('admin') && (
                 <a href={`/marketplace/item/automation/${a.catalogSlug}?tab=settings`} className="font-medium text-accent-hover hover:underline dark:text-accent">
-                  Otwórz ustawienia
+                  {t('openSettings')}
                 </a>
               )}
             </div>
@@ -216,7 +217,7 @@ function Detail({ automation: a }: { automation: AutomationDef }) {
             <RunHistory automationId={a.id} />
           </div>
           {/* the definition: in the right sidebar while it's open (PLQ-444), beside the history otherwise */}
-          {inSidebar ? <RightPanel title="Definicja automatyzacji">{definition}</RightPanel> : <aside className="order-1 space-y-4 lg:order-2">{definition}</aside>}
+          {inSidebar ? <RightPanel title={t('automationDefinition')}>{definition}</RightPanel> : <aside className="order-1 space-y-4 lg:order-2">{definition}</aside>}
         </div>
       </div>
       <ConfirmDialog
@@ -224,16 +225,16 @@ function Detail({ automation: a }: { automation: AutomationDef }) {
         onClose={() => setConfirmDelete(false)}
         danger
         loading={remove.isPending}
-        title="Usunąć automatyzację?"
-        description={`„${a.name}” i jej historia przebiegów zostaną usunięte.`}
-        confirmLabel="Usuń"
+        title={t('deleteTheAutomation')}
+        description={t('andItsRunHistoryWill', { name: a.name })}
+        confirmLabel={t('delete')}
         onConfirm={() =>
           remove.mutate(a.id, {
             onSuccess: () => {
-              toast.success('Usunięto automatyzację');
+              toast.success(t('automationDeleted'));
               void navigate({ to: '/automations' });
             },
-            onError: (err) => toast.error('Nie udało się usunąć', { description: (err as Error).message }),
+            onError: (err) => toast.error(t('couldNotDelete'), { description: (err as Error).message }),
           })
         }
       />
@@ -245,13 +246,13 @@ function RunHistory({ automationId }: { automationId: string }) {
   const [limit, setLimit] = useState(30);
   const runs = useRuns(automationId, limit);
   return (
-    <Section title="Historia przebiegów" description="Kolejne przebiegi bez zmian są zwijane w jeden wpis.">
+    <Section title={t('runHistory')} description={t('consecutiveRunsWithNoChanges')}>
       {runs.isLoading ? (
         <div className="flex justify-center py-8">
           <Spinner />
         </div>
       ) : (runs.data ?? []).length === 0 ? (
-        <EmptyState icon={<History />} title="Jeszcze bez przebiegów" description="Uruchom automatyzację ręcznie albo poczekaj na wyzwalacz." className="py-8" />
+        <EmptyState icon={<History />} title={t('noRunsYet')} description={t('runTheAutomationManuallyOr')} className="py-8" />
       ) : (
         <>
           <ul className="-mx-4 -my-4 divide-y divide-border">
@@ -262,7 +263,7 @@ function RunHistory({ automationId }: { automationId: string }) {
           {runs.data!.length >= limit && (
             <div className="pt-4 text-center">
               <Button size="sm" variant="ghost" onClick={() => setLimit((l) => l + 50)}>
-                Pokaż starsze
+                {t('showOlder')}
               </Button>
             </div>
           )}
@@ -275,7 +276,7 @@ function RunHistory({ automationId }: { automationId: string }) {
 function RunRow({ run }: { run: AutomationRunRecord }) {
   const [open, setOpen] = useState(false);
   const { user } = useSession();
-  const provenance = runProvenanceText(run.provenance, { actor: run.provenance?.actorId === user.id ? 'Ty' : undefined });
+  const provenance = runProvenanceText(run.provenance, { actor: run.provenance?.actorId === user.id ? t('you') : undefined });
   return (
     <li>
       <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-surface-2/60">
@@ -287,10 +288,10 @@ function RunRow({ run }: { run: AutomationRunRecord }) {
               {RUN_TRIGGER_LABEL[run.triggerKind]}
               {run.triggerEvent ? ` · ${run.triggerEvent}` : ''}
             </span>
-            {run.repeatCount > 1 && <Badge title={`Ostatnio ${timeAgo(run.lastRepeatAt)}`}>×{run.repeatCount}</Badge>}
+            {run.repeatCount > 1 && <Badge title={t('lastAt', { ago: timeAgo(run.lastRepeatAt) })}>×{run.repeatCount}</Badge>}
             {provenance && !provenance.trusted && (
               <Badge tone="warning" title={provenance.authority}>
-                bez uprawnień właściciela
+                {t('withoutOwnerPermissions')}
               </Badge>
             )}
           </span>
@@ -303,11 +304,11 @@ function RunRow({ run }: { run: AutomationRunRecord }) {
         <div className="space-y-3 bg-surface-2/40 px-4 py-3">
           <div className="flex flex-wrap items-center gap-2">
             <RunStatusBadge status={run.status} />
-            {run.dedupeKey && <span className="font-mono text-[11px] text-muted">klucz: {run.dedupeKey}</span>}
+            {run.dedupeKey && <span className="font-mono text-[11px] text-muted">{t('key', { dedupeKey: run.dedupeKey })}</span>}
           </div>
           {provenance && (
             <p className="text-xs text-muted" data-testid="run-provenance">
-              <span className="font-medium text-fg">Przyczyna:</span> {provenance.label}
+              <span className="font-medium text-fg">{t('cause')}</span> {provenance.label}
               <span className={cn('block', provenance.trusted ? 'text-muted' : 'text-warning')}>{provenance.authority}</span>
             </p>
           )}
@@ -320,7 +321,7 @@ function RunRow({ run }: { run: AutomationRunRecord }) {
           )}
           {run.output && 'message' in run.output && <p className="text-sm text-muted">{String(run.output['message'])}</p>}
           <details className="text-xs">
-            <summary className="cursor-pointer text-muted">Dane wyzwalacza</summary>
+            <summary className="cursor-pointer text-muted">{t('triggerData')}</summary>
             <pre className="mt-2 max-h-72 overflow-auto rounded-lg bg-surface p-2 font-mono text-[11px] whitespace-pre-wrap">{JSON.stringify(run.triggerPayload, null, 2)}</pre>
           </details>
         </div>
@@ -329,7 +330,7 @@ function RunRow({ run }: { run: AutomationRunRecord }) {
   );
 }
 
-const STEP_STATUS = { succeeded: 'Sukces', failed: 'Błąd', no_changes: 'Brak zmian', skipped: 'Pominięto' } as const;
+const STEP_STATUS = lazyRecord(['succeeded', 'failed', 'no_changes', 'skipped'], (s) => t(`stepStatus.${s}`));
 
 function StepRow({ step }: { step: RunStep }) {
   const out = step.output ?? {};
@@ -343,14 +344,10 @@ function StepRow({ step }: { step: RunStep }) {
         <span className={cn('text-xs', step.status === 'failed' ? 'text-danger' : step.status === 'succeeded' ? 'text-success' : 'text-muted')}>{STEP_STATUS[step.status]}</span>
       </div>
       {step.error && <p className="mt-1 text-xs text-danger">{step.error}</p>}
-      {task?.title && (
-        <p className="mt-1 text-xs text-muted">
-          Zadanie #{task.number}: {task.title}
-        </p>
-      )}
+      {task?.title && <p className="mt-1 text-xs text-muted">{t('task', { number: task.number ?? '', title: task.title })}</p>}
       {typeof out['workflowRunId'] === 'string' && (
         <p className="mt-1 text-xs text-muted">
-          Przebieg workflow: <span className="font-mono">{String(out['workflowRunId']).slice(0, 8)}</span>
+          {t('workflowRun')} <span className="font-mono">{String(out['workflowRunId']).slice(0, 8)}</span>
         </p>
       )}
       {result && <p className="mt-1 line-clamp-4 text-xs whitespace-pre-wrap text-muted">{result}</p>}
@@ -359,10 +356,10 @@ function StepRow({ step }: { step: RunStep }) {
 }
 
 function summary(run: AutomationRunRecord): string {
-  if (run.status === 'running') return 'W toku…';
-  if (run.status === 'no_changes') return run.output && 'reason' in run.output && run.output['reason'] === 'duplicate' ? 'Już obsłużone wcześniej' : 'Brak zmian — nic nie opublikowano';
+  if (run.status === 'running') return t('inProgress');
+  if (run.status === 'no_changes') return run.output && 'reason' in run.output && run.output['reason'] === 'duplicate' ? t('alreadyHandledBefore') : t('noChangesNothingWasPublished');
   const done = run.steps.filter((s) => s.status === 'succeeded').length;
-  return `${done}/${run.steps.length} akcji wykonanych`;
+  return t('actionsDone', { done, count: run.steps.length });
 }
 
 function catchUpLabel(a: AutomationDef): string {
@@ -386,12 +383,12 @@ function PollStatus({ automation, canPoll }: { automation: AutomationDef; canPol
           loading={pollNow.isPending}
           onClick={() =>
             pollNow.mutate(automation.id, {
-              onSuccess: (r) => (r.error ? toast.error('Odpytywanie nie powiodło się', { description: r.error }) : toast.success(r.fired ? `Uruchomiono: ${r.fired}` : 'Brak nowych elementów')),
-              onError: (err) => toast.error('Odpytywanie nie powiodło się', { description: (err as Error).message }),
+              onSuccess: (r) => (r.error ? toast.error(t('pollingFailed'), { description: r.error }) : toast.success(r.fired ? t('firedCount', { fired: r.fired }) : t('noNewItems'))),
+              onError: (err) => toast.error(t('pollingFailed'), { description: (err as Error).message }),
             })
           }
         >
-          Sprawdź teraz
+          {t('checkNow')}
         </Button>
       )}
     </div>

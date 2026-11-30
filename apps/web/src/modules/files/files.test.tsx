@@ -6,7 +6,8 @@ import type { FileItem } from './types';
 const get = vi.fn();
 // the type filter lives in `?kind=` (PLQ-445): a tiny router stand-in that re-renders on navigate
 const route = vi.hoisted(() => ({ search: {} as Record<string, unknown>, listeners: new Set<() => void>() }));
-vi.mock('@/shell', () => ({
+vi.mock('@/shell', async () => ({
+  ...(await vi.importActual<object>('@/lib/i18n')),
   useSectionSidebarOpen: () => false,
   SidebarLink: () => null,
   SidebarNavGroup: () => null,

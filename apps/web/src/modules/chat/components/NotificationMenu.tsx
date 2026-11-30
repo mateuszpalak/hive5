@@ -1,20 +1,20 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { AtSign, Bell, BellOff, BellRing, Check } from 'lucide-react';
-import { CHANNEL_NOTIFICATION_LEVEL_LABELS, CHANNEL_NOTIFICATION_LEVELS, defaultNotificationLevel, type ChannelNotificationLevel } from '@hive/contracts';
-import { useSession } from '@/shell';
+import { CHANNEL_NOTIFICATION_LEVELS, defaultNotificationLevel, type ChannelNotificationLevel } from '@hive/contracts';
+import { lazyRecord, useSession } from '@/shell';
 import { Button, Menu, toast, type MenuItem } from '@/ui';
 import { chatApi } from '../api';
 import { patchChannel } from '../cache';
 import { isDirect } from '../format';
 import type { ChannelSummary } from '../types';
+import { chatComponentMessages } from './messages';
 
-/** PLAN §15.1 p.6 — what notifies me in this conversation (quiet by default). */
+const { t: tr } = chatComponentMessages;
 
-export const LEVEL_HINTS: Record<ChannelNotificationLevel, string> = {
-  all: 'Każda nowa wiadomość',
-  mentions: 'Wzmianki i obserwowane wątki',
-  none: 'Nic, nawet wzmianki',
-};
+/** PLAN §15.1 p.6: what notifies me in this conversation (quiet by default). */
+
+export const LEVEL_LABELS = lazyRecord(CHANNEL_NOTIFICATION_LEVELS, (l) => tr(`level.${l}`));
+export const LEVEL_HINTS = lazyRecord(CHANNEL_NOTIFICATION_LEVELS, (l) => tr(`levelHint.${l}`));
 
 export function levelIcon(level: ChannelNotificationLevel, className = 'size-4') {
   if (level === 'all') return <BellRing className={className} />;
@@ -37,7 +37,7 @@ export function useSetNotificationLevel(channel: ChannelSummary) {
       .then((c) => patchChannel(qc, org.id, channel.id, (x) => ({ ...x, notificationLevel: c.notificationLevel, notificationLevelExplicit: c.notificationLevelExplicit })))
       .catch((err: Error) => {
         patchChannel(qc, org.id, channel.id, (x) => ({ ...x, ...before }));
-        toast.error('Nie udało się zmienić powiadomień', { description: err.message });
+        toast.error(tr('notify.failed'), { description: err.message });
       });
   };
 }
@@ -47,13 +47,13 @@ export function NotificationMenu({ channel }: { channel: ChannelSummary }) {
   const current = effectiveLevel(channel);
   const def = defaultNotificationLevel(channel.kind);
   const items: MenuItem[] = [
-    { type: 'label', label: isDirect(channel) ? 'Powiadomienia z tej rozmowy' : 'Powiadomienia z tego kanału' },
+    { type: 'label', label: isDirect(channel) ? tr('notify.dm') : tr('notify.channel') },
     ...CHANNEL_NOTIFICATION_LEVELS.map((level): MenuItem => ({
       label: (
         <span className="flex flex-col">
           <span>
-            {CHANNEL_NOTIFICATION_LEVEL_LABELS[level]}
-            {level === def && <span className="text-subtle"> (domyślnie)</span>}
+            {LEVEL_LABELS[level]}
+            {level === def && <span className="text-subtle">{tr('notify.default')}</span>}
           </span>
           <span className="text-xs text-subtle">{LEVEL_HINTS[level]}</span>
         </span>
@@ -67,13 +67,7 @@ export function NotificationMenu({ channel }: { channel: ChannelSummary }) {
       align="end"
       items={items}
       trigger={(p) => (
-        <Button
-          {...p}
-          variant="ghost"
-          size="icon-sm"
-          aria-label={`Powiadomienia: ${CHANNEL_NOTIFICATION_LEVEL_LABELS[current]}`}
-          title={`Powiadomienia: ${CHANNEL_NOTIFICATION_LEVEL_LABELS[current]}`}
-        >
+        <Button {...p} variant="ghost" size="icon-sm" aria-label={tr('notify.current', { level: LEVEL_LABELS[current] })} title={tr('notify.current', { level: LEVEL_LABELS[current] })}>
           {levelIcon(current)}
         </Button>
       )}

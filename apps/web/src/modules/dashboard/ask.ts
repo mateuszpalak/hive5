@@ -1,4 +1,6 @@
 import type { Id, Message } from '@hive/contracts';
+import { compareText } from '@/shell';
+import { dashboardMessages } from './messages';
 
 /** "Ask an agent": who to ask by default, what to send, and how far the request got. */
 
@@ -15,7 +17,7 @@ export interface AskAgent {
 
 /** agents the person can ask from the dashboard (switched off or closed to chat → not offered) */
 export function askableAgents(list: AskAgent[]): AskAgent[] {
-  return list.filter((a) => !a.disabledAt && a.invocationPolicy?.mode !== 'nobody').sort((a, b) => a.name.localeCompare(b.name, 'pl'));
+  return list.filter((a) => !a.disabledAt && a.invocationPolicy?.mode !== 'nobody').sort((a, b) => compareText(a.name, b.name));
 }
 
 /** default agent: the last one asked, else one working on the chosen project, else the first by name */
@@ -32,7 +34,7 @@ export function defaultAgent(list: AskAgent[], lastId: Id | undefined, projectId
  */
 export function askBody(text: string, projectName: string | null): string {
   const body = text.trim();
-  return projectName ? `${body}\n\n_Projekt: ${projectName}_` : body;
+  return projectName ? `${body}\n\n${dashboardMessages.t('ask.project', { name: projectName })}` : body;
 }
 
 export type AskStatus = 'sending' | 'sent' | 'working' | 'done' | 'failed';
@@ -71,13 +73,13 @@ export function askOnMessage(p: AskProgress, m: Pick<Message, 'id' | 'channelId'
   const meta = m.metadata ?? {};
   if (m.author.kind === 'system' || meta['kind'] === 'agent_unavailable') {
     // a refusal (agent off, not allowed, no Claude account…) is posted as a message in the tab
-    return meta['kind'] === 'agent_unavailable' || meta['agentId'] === p.agentId ? { ...p, status: 'failed', note: excerpt(m.body) || 'Agent nie mógł zacząć.' } : p;
+    return meta['kind'] === 'agent_unavailable' || meta['agentId'] === p.agentId ? { ...p, status: 'failed', note: excerpt(m.body) || dashboardMessages.t('ask.couldNotStart') } : p;
   }
   if (m.author.id !== p.agentId) return p;
   if (p.replyId && m.id !== p.replyId) return p;
   if (!p.replyId && p.messageId && meta['inReplyTo'] && meta['inReplyTo'] !== p.messageId) return p;
   if (meta['streaming'] === true) return { ...p, status: 'working', replyId: m.id };
-  if (meta['payerBlocked']) return { ...p, status: 'failed', replyId: m.id, note: 'Nie ruszyło na Twoim limicie Claude.' };
+  if (meta['payerBlocked']) return { ...p, status: 'failed', replyId: m.id, note: dashboardMessages.t('ask.payerBlocked') };
   const failed = meta['status'] === 'failed';
-  return { ...p, status: failed ? 'failed' : 'done', replyId: m.id, activity: null, note: excerpt(m.body) || (failed ? 'Agent zakończył pracę z błędem.' : '') };
+  return { ...p, status: failed ? 'failed' : 'done', replyId: m.id, activity: null, note: excerpt(m.body) || (failed ? dashboardMessages.t('ask.endedWithError') : '') };
 }

@@ -5,7 +5,7 @@ import type { Reminder } from '@hive/contracts';
 
 const createReminder = vi.fn(async (body: Record<string, unknown>) => reminder({ note: String(body['note'] ?? '') }));
 const snoozeReminder = vi.fn(async (_id: string, _when: unknown) => reminder({ snoozeCount: 1 }));
-vi.mock('@/shell', () => ({ useSession: () => ({ org: { id: 'org-1' } }), api: {} }));
+vi.mock('@/shell', async () => ({ ...(await vi.importActual<object>('@/lib/i18n')), useSession: () => ({ org: { id: 'org-1' } }), api: {} }));
 vi.mock('../api', () => ({
   chatKeys: { remindersAll: (o: string) => ['chat', 'reminders', o] },
   chatApi: {
@@ -78,7 +78,7 @@ describe('ReminderDialog', () => {
     );
     expect(screen.getByText('Przypomnij mi później')).toBeTruthy();
     expect(screen.getByText('Przejrzyj PR')).toBeTruthy();
-    fireEvent.click(screen.getByRole('radio', { name: /Tomorrow at 9:00/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /Jutro o 9:00/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Przypomnij' }));
     await waitFor(() => expect(createReminder).toHaveBeenCalled());
     expect(createReminder.mock.calls[0]![0]).toEqual({
@@ -123,7 +123,7 @@ describe('ReminderDialog', () => {
     mount();
     act(() => openReminderDialog({ mode: 'snooze', reminder: reminder({ status: 'fired', note: 'stara' }) }));
     expect(screen.getByText('Odłóż przypomnienie')).toBeTruthy();
-    fireEvent.click(screen.getByRole('radio', { name: /In 3 hours/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /Za 3 godziny/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Odłóż' }));
     await waitFor(() => expect(snoozeReminder).toHaveBeenCalledWith('r1', { preset: '3h', timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }));
   });

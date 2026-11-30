@@ -31,6 +31,9 @@ import { StartRunDialog } from './StartRunDialog';
 import type { Catalog, GraphIssue, WorkflowDetail } from './types';
 import { useQueryClient } from '@tanstack/react-query';
 import { PublishButton } from '@/shell';
+import { workflowsMessages } from './messages';
+
+const { t: tr } = workflowsMessages;
 
 export function WorkflowEditorPage() {
   const { workflowId } = useParams({ strict: false }) as { workflowId: string };
@@ -40,11 +43,11 @@ export function WorkflowEditorPage() {
   if (q.error || !q.data) {
     return (
       <EmptyState
-        title="Nie znaleziono workflow"
+        title={tr('workflowNotFound')}
         description={(q.error as Error | null)?.message}
         action={
           <Link to="/workflows" className="text-sm text-accent-hover underline">
-            Wróć do listy
+            {tr('backToTheList')}
           </Link>
         }
       />
@@ -151,9 +154,9 @@ function Editor({ detail, catalog }: { detail: WorkflowDetail; catalog: Catalog 
       setSavedSig(graphSignature(res.workflow.graph));
       setSavedName(res.workflow.name);
       setIssues(res.issues);
-      toast.success(res.workflow.version > detail.workflow.version ? `Zapisano wersję ${res.workflow.version}` : 'Zapisano');
+      toast.success(res.workflow.version > detail.workflow.version ? tr('versionSaved', { version: res.workflow.version }) : tr('saved'));
     } catch (err) {
-      toast.error('Nie udało się zapisać', { description: (err as Error).message });
+      toast.error(tr('couldNotSave'), { description: (err as Error).message });
     }
   }, [save, name, graph, detail.workflow.version]);
 
@@ -272,9 +275,9 @@ function Editor({ detail, catalog }: { detail: WorkflowDetail; catalog: Catalog 
       setEdges(next.edges);
       setSelection(null);
       window.requestAnimationFrame(() => void flow.fitView({ padding: 0.2, duration: 300 }));
-      toast.info(`Wczytano wersję ${version}`, { description: 'Zapisz, aby utworzyć z niej nową wersję.' });
+      toast.info(tr('versionLoaded', { version }), { description: tr('saveToCreateANew') });
     } catch (err) {
-      toast.error('Nie udało się wczytać wersji', { description: (err as Error).message });
+      toast.error(tr('couldNotLoadTheVersion'), { description: (err as Error).message });
     }
   };
 
@@ -314,13 +317,13 @@ function Editor({ detail, catalog }: { detail: WorkflowDetail; catalog: Catalog 
     <div className="flex h-full min-h-0 flex-col">
       {/* toolbar */}
       <div className="flex flex-wrap items-center gap-2 border-b border-border bg-surface px-3 py-2 sm:px-4">
-        <Link to="/workflows" className="grid size-9 place-items-center rounded-lg text-muted hover:bg-surface-2 hover:text-fg" aria-label="Wróć do listy workflow">
+        <Link to="/workflows" className="grid size-9 place-items-center rounded-lg text-muted hover:bg-surface-2 hover:text-fg" aria-label={tr('backToTheWorkflowList')}>
           <ArrowLeft className="size-4" />
         </Link>
-        <Input aria-label="Nazwa workflow" value={name} onChange={(e) => setName(e.target.value)} className="w-full max-w-xs flex-1 font-semibold sm:w-auto" />
+        <Input aria-label={tr('workflowName')} value={name} onChange={(e) => setName(e.target.value)} className="w-full max-w-xs flex-1 font-semibold sm:w-auto" />
         <Badge>v{detail.workflow.version}</Badge>
         {detail.workflow.source === 'marketplace' && (
-          <Badge title="Aktualizacja z Marketplace nadpisze lokalne zmiany">
+          <Badge title={tr('anUpdateFromTheMarketplace')}>
             <Store className="size-3" /> Marketplace
           </Badge>
         )}
@@ -333,18 +336,18 @@ function Editor({ detail, catalog }: { detail: WorkflowDetail; catalog: Catalog 
           )}
         >
           {issues.length ? <AlertTriangle className="size-3.5" /> : <CheckCircle2 className="size-3.5" />}
-          {errors.length ? `${errors.length} błędów` : issues.length ? `${issues.length} uwag` : 'Poprawny'}
+          {errors.length ? tr('errorsCount', { count: errors.length }) : issues.length ? tr('issuesCount', { count: issues.length }) : tr('valid')}
         </button>
         <div className="ml-auto flex items-center gap-2">
           <Menu
             align="end"
             trigger={(p) => (
               <Button {...p} variant="ghost" size="sm" icon={<History className="size-4" />}>
-                <span className="hidden md:inline">Wersje</span>
+                <span className="hidden md:inline">{tr('versions')}</span>
               </Button>
             )}
             items={[
-              { type: 'label', label: 'Przywróć wersję' },
+              { type: 'label', label: tr('restoreVersion') },
               ...detail.versions.map((v) => ({
                 label: `v${v.version}${v.note ? ` — ${v.note}` : ''}`,
                 hint: formatDateTime(v.createdAt),
@@ -353,20 +356,14 @@ function Editor({ detail, catalog }: { detail: WorkflowDetail; catalog: Catalog 
             ]}
           />
           <Button variant="ghost" size="sm" onClick={() => setShowRuns(true)}>
-            Przebiegi
+            {tr('runs')}
           </Button>
           <PublishButton
             kind="workflow"
             slug={detail.workflow.slug}
             name={detail.workflow.name}
             disabledReason={
-              detail.workflow.source === 'marketplace'
-                ? 'Workflow pochodzi z marketplace — zduplikuj go, aby opublikować własną wersję'
-                : dirty
-                  ? 'Zapisz zmiany przed publikacją'
-                  : errors.length
-                    ? 'Popraw błędy przed publikacją'
-                    : undefined
+              detail.workflow.source === 'marketplace' ? tr('thisWorkflowComesFromThe') : dirty ? tr('saveTheChangesBeforePublishing') : errors.length ? tr('fixTheErrorsBeforePublishing') : undefined
             }
             build={() => ({
               kind: 'workflow',
@@ -382,13 +379,13 @@ function Editor({ detail, catalog }: { detail: WorkflowDetail; catalog: Catalog 
             size="sm"
             icon={<Play className="size-4" />}
             disabled={dirty || errors.length > 0}
-            title={dirty ? 'Zapisz zmiany przed uruchomieniem' : errors.length ? 'Popraw błędy przed uruchomieniem' : undefined}
+            title={dirty ? tr('saveTheChangesBeforeRunning') : errors.length ? tr('fixTheErrorsBeforeRunning') : undefined}
             onClick={() => setLaunch(true)}
           >
-            Uruchom
+            {tr('run2')}
           </Button>
           <Button variant="primary" size="sm" icon={<Save className="size-4" />} disabled={!dirty} loading={save.isPending} onClick={() => void doSave()}>
-            Zapisz
+            {tr('save')}
           </Button>
         </div>
       </div>
@@ -396,7 +393,7 @@ function Editor({ detail, catalog }: { detail: WorkflowDetail; catalog: Catalog 
       <div className="relative flex min-h-0 flex-1 flex-col md:flex-row">
         {/* palette */}
         <div className="flex shrink-0 gap-1.5 overflow-x-auto border-b border-border bg-surface p-2 scrollbar-thin md:w-48 md:flex-col md:overflow-y-auto md:border-r md:border-b-0">
-          <p className="hidden px-1 pb-1 text-xs font-semibold uppercase tracking-wide text-subtle md:block">Dodaj krok</p>
+          <p className="hidden px-1 pb-1 text-xs font-semibold uppercase tracking-wide text-subtle md:block">{tr('addStep')}</p>
           {PALETTE.map((kind) => {
             const meta = NODE_KIND_META[kind];
             const Icon = meta.icon;
@@ -415,7 +412,7 @@ function Editor({ detail, catalog }: { detail: WorkflowDetail; catalog: Catalog 
               </button>
             );
           })}
-          <p className="hidden px-1 pt-2 text-[11px] leading-snug text-subtle md:block">Zaznacz węzeł, a nowy krok zostanie dodany pod nim i połączony. Przeciągnij uchwyt, aby połączyć kroki.</p>
+          <p className="hidden px-1 pt-2 text-[11px] leading-snug text-subtle md:block">{tr('selectANodeAndThe')}</p>
         </div>
 
         {/* canvas */}
@@ -451,8 +448,8 @@ function Editor({ detail, catalog }: { detail: WorkflowDetail; catalog: Catalog 
         {/* the selected step's / connection's settings: in the right sidebar while it's open (PLQ-444),
             otherwise beside the canvas (a bottom sheet on phones) */}
         {inSidebar ? (
-          <RightPanel title={selectedEdge ? 'Połączenie' : 'Ustawienia kroku'}>
-            {panelOpen ? <div className="-m-4">{configPanels}</div> : <p className="text-sm text-muted">Zaznacz krok albo połączenie na schemacie, żeby je edytować.</p>}
+          <RightPanel title={selectedEdge ? tr('connection') : tr('stepSettings')}>
+            {panelOpen ? <div className="-m-4">{configPanels}</div> : <p className="text-sm text-muted">{tr('selectAStepOrA')}</p>}
           </RightPanel>
         ) : (
           panelOpen && (
@@ -463,9 +460,9 @@ function Editor({ detail, catalog }: { detail: WorkflowDetail; catalog: Catalog 
         )}
       </div>
 
-      <Dialog open={showIssues} onClose={() => setShowIssues(false)} title="Walidacja workflow" size="md">
+      <Dialog open={showIssues} onClose={() => setShowIssues(false)} title={tr('workflowValidation')} size="md">
         {issues.length === 0 ? (
-          <p className="text-sm text-muted">Nie znaleziono problemów.</p>
+          <p className="text-sm text-muted">{tr('noProblemsFound')}</p>
         ) : (
           <ul className="space-y-1.5">
             {issues.map((i, k) => (
@@ -489,7 +486,7 @@ function Editor({ detail, catalog }: { detail: WorkflowDetail; catalog: Catalog 
           </ul>
         )}
       </Dialog>
-      <Dialog open={showRuns} onClose={() => setShowRuns(false)} title={`Przebiegi: ${detail.workflow.name}`} size="lg">
+      <Dialog open={showRuns} onClose={() => setShowRuns(false)} title={tr('runs2', { name: detail.workflow.name })} size="lg">
         <RunsList filter={{ workflowId: detail.workflow.id }} showWorkflow={false} />
       </Dialog>
       <StartRunDialog

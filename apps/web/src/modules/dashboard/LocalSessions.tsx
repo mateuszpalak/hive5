@@ -2,16 +2,11 @@ import { Link } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { SquareTerminal } from 'lucide-react';
 import type { DeviceLocalSessions, LocalSession, LocalSessionsResponse } from '@hive/contracts';
-import { api, useServerCapability, useSession, useWsEvent } from '@/shell';
+import { api, lazyRecord, useServerCapability, useSession, useWsEvent } from '@/shell';
 import { Badge, type BadgeTone } from '@/ui';
+import { dashboardMessages } from './messages';
 
-const STATUS_TEXT: Record<LocalSession['status'], string> = {
-  working: 'pracuje',
-  blocked: 'czeka na Ciebie',
-  done: 'gotowe',
-  idle: 'bezczynny',
-  unknown: 'bez statusu',
-};
+const STATUS_TEXT = lazyRecord(['working', 'blocked', 'done', 'idle', 'unknown'] as const satisfies readonly LocalSession['status'][], (s) => dashboardMessages.t(`local.${s}`));
 
 /** the state chip: amber only when the agent waits for a person (D15) */
 const STATUS_TONE: Record<LocalSession['status'], BadgeTone> = { working: 'info', blocked: 'waiting', done: 'success', idle: 'neutral', unknown: 'neutral' };
@@ -41,8 +36,8 @@ export function shortCwd(cwd: string | null): string | null {
 
 /** one-line explanation for a device whose herdr did not answer */
 export function deviceHint(d: DeviceLocalSessions): string | null {
-  if (!d.online) return `${d.deviceName} jest offline`;
-  if (!d.available) return d.error ? `${d.deviceName}: ${d.error}` : `herdr nie działa na ${d.deviceName}`;
+  if (!d.online) return dashboardMessages.t('local.offline', { device: d.deviceName });
+  if (!d.available) return d.error ? `${d.deviceName}: ${d.error}` : dashboardMessages.t('local.notRunning', { device: d.deviceName });
   return null;
 }
 
@@ -53,6 +48,7 @@ export function deviceHint(d: DeviceLocalSessions): string | null {
  * Hidden entirely until a device has the import switched on.
  */
 export function LocalSessionsSection() {
+  const { t } = dashboardMessages.useT();
   const devices = useLocalSessions();
   const serverLive = useServerCapability('herdr-live') !== false;
   const list = devices.data ?? [];
@@ -64,11 +60,12 @@ export function LocalSessionsSection() {
   return (
     <section aria-labelledby="local-sessions-title" className="border-t border-border px-1.5 pt-3 pb-1.5">
       <h3 id="local-sessions-title" className="flex items-center gap-2 px-2.5 text-xs font-semibold text-muted">
-        <SquareTerminal className="size-3.5" aria-hidden />W herdr
-        {!live && <span className="font-normal">· tylko podgląd</span>}
+        <SquareTerminal className="size-3.5" aria-hidden />
+        {t('local.title')}
+        {!live && <span className="font-normal">{t('local.previewOnly')}</span>}
       </h3>
       {sessions.length === 0 ? (
-        <p className="px-2.5 py-2 text-xs text-muted">{hints[0] ?? 'Żaden agent nie działa teraz w herdr.'}</p>
+        <p className="px-2.5 py-2 text-xs text-muted">{hints[0] ?? t('local.empty')}</p>
       ) : (
         <ul className="mt-1">
           {sessions.map(({ device, session }) => {
@@ -84,7 +81,7 @@ export function LocalSessionsSection() {
                     <SquareTerminal className="size-4 text-muted" aria-hidden />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate font-medium">{session.title ?? session.agent ?? 'Sesja herdr'}</span>
+                    <span className="block truncate font-medium">{session.title ?? session.agent ?? t('local.session')}</span>
                     {where && <span className="block truncate text-xs text-muted">{where}</span>}
                   </span>
                   <Badge tone={STATUS_TONE[session.status]}>{STATUS_TEXT[session.status]}</Badge>

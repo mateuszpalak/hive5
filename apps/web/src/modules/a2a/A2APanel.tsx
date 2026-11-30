@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Check, Copy, FileJson, Globe, Lock, Pencil, Play, Plus, RefreshCw, Trash2, Waypoints } from 'lucide-react';
 import type { RemoteAgent, RemoteAgentTask } from '@hive/contracts';
-import { useSession } from '@/shell';
+import { formatDateParts, useSession } from '@/shell';
 import { Avatar, Badge, Button, Card, CardHeader, cn, ConfirmDialog, Dialog, EmptyState, Field, Input, Markdown, Select, Spinner, Switch, Textarea, toast } from '@/ui';
 import {
   useCancelRemoteTask,
@@ -33,17 +33,20 @@ import {
   type RemoteAgentForm,
 } from './logic';
 import type { ExposedAgentView } from './types';
+import { a2aMessages } from './messages';
 
-const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' }) : '—');
+const { t } = a2aMessages;
+
+const when = (iso: string | null) => (iso ? formatDateParts(iso, { dateStyle: 'short', timeStyle: 'short' }) : '–');
 
 function copy(text: string, what: string) {
   void navigator.clipboard
     .writeText(text)
-    .then(() => toast.success(`Skopiowano ${what}`))
-    .catch(() => toast.error('Nie udało się skopiować'));
+    .then(() => toast.success(t('copied', { what })))
+    .catch(() => toast.error(t('copyFailed')));
 }
 
-/** Ustawienia → A2A: publish Hive5 agents over the Agent2Agent protocol and connect remote agents. */
+/** Settings → A2A: publish Hive5 agents over the Agent2Agent protocol and connect remote agents. */
 export function A2APanel() {
   return (
     <div className="space-y-6">
@@ -71,7 +74,7 @@ function PublishedAgents() {
       { agentId: a.agentId, ...patch },
       {
         onSuccess: ({ agent }) => {
-          if ('enabled' in patch) toast.success(agent.published ? `Opublikowano „${agent.name}” przez A2A` : `Wycofano „${agent.name}” z A2A`);
+          if ('enabled' in patch) toast.success(agent.published ? t('published.success', { name: agent.name }) : t('published.withdrawn', { name: agent.name }));
         },
         onError: (err) => toast.error(exposureErrorTitle(a.name, patch), { description: (err as Error).message }),
       },
@@ -80,12 +83,11 @@ function PublishedAgents() {
   return (
     <Card>
       <CardHeader
-        title="Agenci Hive5 w A2A"
+        title={t('published.title')}
         description={
           <>
-            Opublikowani agenci są dostępni dla innych systemów zgodnych z protokołem Agent2Agent. Klient uwierzytelnia się osobistym tokenem API (Ustawienia → Tokeny API), a agent działa w imieniu
-            właściciela tokenu — na jego koncie Claude i z jego uprawnieniami.
-            {isAdmin && ' „Karta publiczna” pozwala pobrać kartę agenta (nazwę, opis, umiejętności) bez tokenu; wysłanie wiadomości zawsze wymaga tokenu.'}
+            {t('published.description')}
+            {isAdmin && t('published.publicHint')}
           </>
         }
       />
@@ -94,7 +96,7 @@ function PublishedAgents() {
           <Spinner />
         </div>
       ) : agents.length === 0 ? (
-        <EmptyState icon={<Waypoints className="size-6" />} title="Brak agentów" description="Utwórz agenta lub zainstaluj go z Marketplace, aby móc go opublikować." />
+        <EmptyState icon={<Waypoints className="size-6" />} title={t('published.empty')} description={t('published.emptyHint')} />
       ) : (
         <ul className="divide-y divide-border">
           {agents.map((a) => (
@@ -104,22 +106,22 @@ function PublishedAgents() {
                 <div className="min-w-0 flex-1">
                   <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
                     {a.name}
-                    {a.published ? <Badge tone="success">Opublikowany</Badge> : <Badge>Prywatny</Badge>}
+                    {a.published ? <Badge tone="success">{t('published.badge')}</Badge> : <Badge>{t('published.private')}</Badge>}
                     {a.published && !a.cardPublic && (
                       <Badge>
                         <Lock className="mr-1 inline size-3" />
-                        Karta za tokenem
+                        {t('published.tokenCard')}
                       </Badge>
                     )}
                   </p>
                   {a.role && <p className="truncate text-xs text-muted">{a.role}</p>}
-                  <p className="mt-1 truncate text-xs text-subtle">Umiejętności: {a.skills.map((s) => s.name).join(', ') || '—'}</p>
+                  <p className="mt-1 truncate text-xs text-subtle">{t('published.skills', { skills: a.skills.map((s) => s.name).join(', ') || '–' })}</p>
                   {a.published && (
                     <div className="mt-2 flex items-center gap-1">
                       <code className="min-w-0 flex-1 truncate rounded bg-surface-2 px-2 py-1 font-mono text-xs" title={a.cardUrl}>
                         {a.cardUrl}
                       </code>
-                      <Button size="icon-sm" variant="ghost" aria-label="Kopiuj adres karty" onClick={() => copy(a.cardUrl, 'adres karty agenta')}>
+                      <Button size="icon-sm" variant="ghost" aria-label={t('published.copyCardUrl')} onClick={() => copy(a.cardUrl, t('published.cardUrlWhat'))}>
                         <Copy className="size-4" />
                       </Button>
                     </div>
@@ -128,24 +130,24 @@ function PublishedAgents() {
               </div>
               <div className="flex flex-wrap items-center gap-3 sm:justify-end">
                 <Button size="sm" variant="ghost" icon={<FileJson className="size-4" />} onClick={() => setCardOf(a)}>
-                  Karta
+                  {t('published.card')}
                 </Button>
-                {a.published && isAdmin && <LabeledSwitch label="Karta publiczna" checked={a.cardPublic} disabled={saving.has(a.agentId)} onChange={(v) => toggle(a, { cardPublic: v })} />}
-                <LabeledSwitch label="Publikuj" checked={a.published} disabled={!isAdmin || saving.has(a.agentId)} onChange={(v) => toggle(a, { enabled: v })} />
+                {a.published && isAdmin && <LabeledSwitch label={t('published.publicCard')} checked={a.cardPublic} disabled={saving.has(a.agentId)} onChange={(v) => toggle(a, { cardPublic: v })} />}
+                <LabeledSwitch label={t('published.publish')} checked={a.published} disabled={!isAdmin || saving.has(a.agentId)} onChange={(v) => toggle(a, { enabled: v })} />
               </div>
             </li>
           ))}
         </ul>
       )}
-      {!isAdmin && agents.length > 0 && <p className="border-t border-border px-4 py-2 text-xs text-muted">Publikować agentów mogą administratorzy organizacji.</p>}
+      {!isAdmin && agents.length > 0 && <p className="border-t border-border px-4 py-2 text-xs text-muted">{t('published.adminsOnly')}</p>}
       {cardOf && <CardDialog agent={cardOf} onClose={() => setCardOf(null)} />}
     </Card>
   );
 }
 
 function exposureErrorTitle(name: string, patch: { enabled: boolean } | { cardPublic: boolean }): string {
-  if ('enabled' in patch) return patch.enabled ? `Nie udało się opublikować „${name}”` : `Nie udało się wycofać „${name}” z A2A`;
-  return `Nie udało się zmienić dostępu do karty „${name}”`;
+  if ('enabled' in patch) return patch.enabled ? t('published.errorPublish', { name }) : t('published.errorWithdraw', { name });
+  return t('published.errorCard', { name });
 }
 
 /** Switch with its name visible next to it (a row can hold two, so an unlabeled one is ambiguous). */
@@ -167,24 +169,24 @@ function CardDialog({ agent, onClose }: { agent: ExposedAgentView; onClose: () =
       open
       onClose={onClose}
       size="lg"
-      title={`Karta A2A — ${agent.name}`}
-      description={agent.published ? 'Tak widzą agenta klienci A2A (wersja protokołu 1.0; bez nagłówka A2A-Version serwowana jest karta 0.3).' : 'Podgląd — agent nie jest jeszcze opublikowany.'}
+      title={t('card.title', { name: agent.name })}
+      description={agent.published ? t('card.description') : t('card.preview')}
       footer={
         <Button variant="primary" onClick={onClose}>
-          Zamknij
+          {t('close')}
         </Button>
       }
     >
       <div className="space-y-4 text-sm">
         <div className="space-y-2">
-          <UrlRow label="Karta agenta" value={agent.cardUrl} />
-          <UrlRow label="Endpoint JSON-RPC" value={agent.endpointUrl} />
+          <UrlRow label={t('card.agentCard')} value={agent.cardUrl} />
+          <UrlRow label={t('card.endpoint')} value={agent.endpointUrl} />
         </div>
         {card.isLoading ? <Spinner /> : <pre className="max-h-72 overflow-auto rounded-lg bg-surface-2 p-3 font-mono text-xs leading-relaxed">{json}</pre>}
         <div>
           <p className="mb-1 flex items-center justify-between text-xs font-medium text-muted">
-            Przykład wywołania
-            <Button size="icon-sm" variant="ghost" aria-label="Kopiuj przykład" onClick={() => copy(curl, 'przykład')}>
+            {t('card.example')}
+            <Button size="icon-sm" variant="ghost" aria-label={t('card.copyExample')} onClick={() => copy(curl, t('card.exampleWhat'))}>
               <Copy className="size-4" />
             </Button>
           </p>
@@ -203,7 +205,7 @@ function UrlRow({ label, value }: { label: string; value: string }) {
         <code className="min-w-0 flex-1 truncate rounded bg-surface-2 px-2 py-1 font-mono text-xs" title={value}>
           {value}
         </code>
-        <Button size="icon-sm" variant="ghost" aria-label={`Kopiuj: ${label}`} onClick={() => copy(value, label.toLowerCase())}>
+        <Button size="icon-sm" variant="ghost" aria-label={t('card.copyValue', { label })} onClick={() => copy(value, label.toLowerCase())}>
           <Copy className="size-4" />
         </Button>
       </div>
@@ -231,17 +233,16 @@ function RemoteAgents() {
   return (
     <Card>
       <CardHeader
-        title="Zdalni agenci"
+        title={t('remote.title')}
         description={
           <>
-            Zewnętrzni agenci A2A, z którymi rozmawia Hive5. Wspomnij <code className="font-mono text-xs">@slug</code> w czacie, aby wysłać im wiadomość — odpowiedź pojawi się w wątku, a kolejne
-            wiadomości w tym wątku kontynuują rozmowę.
+            {t('remote.descriptionBefore')} <code className="font-mono text-xs">@slug</code> {t('remote.descriptionAfter')}
           </>
         }
         actions={
           isAdmin && (
             <Button size="sm" variant="primary" icon={<Plus className="size-4" />} onClick={() => setAdding(true)}>
-              Dodaj agenta
+              {t('remote.add')}
             </Button>
           )
         }
@@ -251,11 +252,7 @@ function RemoteAgents() {
           <Spinner />
         </div>
       ) : agents.length === 0 ? (
-        <EmptyState
-          icon={<Globe className="size-6" />}
-          title="Brak zdalnych agentów"
-          description={isAdmin ? 'Dodaj agenta, podając adres jego karty (…/.well-known/agent-card.json) lub bazowy adres URL.' : 'Administrator organizacji może dodać zdalnych agentów.'}
-        />
+        <EmptyState icon={<Globe className="size-6" />} title={t('remote.empty')} description={isAdmin ? t('remote.emptyAdmin') : t('remote.emptyMember')} />
       ) : (
         <ul className="divide-y divide-border">
           {agents.map((a) => (
@@ -266,7 +263,7 @@ function RemoteAgents() {
                   <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
                     {a.name}
                     <code className="font-mono text-xs text-muted">@{a.slug}</code>
-                    <Badge tone={statusTone(a.status, a.enabled)}>{a.enabled ? STATUS_TEXT[a.status] : 'Wyłączony'}</Badge>
+                    <Badge tone={statusTone(a.status, a.enabled)}>{a.enabled ? STATUS_TEXT[a.status] : t('remote.disabled')}</Badge>
                   </p>
                   {a.card?.description && <p className="line-clamp-2 text-xs text-muted">{a.card.description}</p>}
                   <p className="mt-1 truncate text-xs text-subtle">
@@ -274,9 +271,9 @@ function RemoteAgents() {
                       a.card?.provider?.organization,
                       a.card ? `v${a.card.version}` : null,
                       a.card?.protocolVersion ? `A2A ${a.card.protocolVersion}` : null,
-                      a.card?.capabilities.streaming ? 'strumieniowanie' : null,
+                      a.card?.capabilities.streaming ? t('remote.streaming') : null,
                       authLabel(a.auth),
-                      `sprawdzono: ${when(a.lastCheckedAt)}`,
+                      t('remote.checked', { when: when(a.lastCheckedAt) }),
                     ]
                       .filter(Boolean)
                       .join(' · ')}
@@ -295,20 +292,18 @@ function RemoteAgents() {
               </div>
               <div className="flex flex-wrap items-center gap-1 sm:justify-end">
                 <Button size="sm" variant="outline" icon={<Play className="size-4" />} onClick={() => setTesting(a)} disabled={!a.enabled}>
-                  Testuj
+                  {t('remote.test')}
                 </Button>
                 <Button
                   size="icon-sm"
                   variant="ghost"
-                  aria-label="Odśwież kartę"
+                  aria-label={t('remote.refresh')}
                   loading={refresh.isPending && refresh.variables === a.id}
                   onClick={() =>
                     refresh.mutate(a.id, {
                       onSuccess: ({ remoteAgent }) =>
-                        remoteAgent.status === 'ok'
-                          ? toast.success('Karta agenta jest aktualna')
-                          : toast.warning(STATUS_TEXT[remoteAgent.status], { description: remoteAgent.statusMessage ?? undefined }),
-                      onError: (err) => toast.error('Nie udało się odświeżyć', { description: (err as Error).message }),
+                        remoteAgent.status === 'ok' ? toast.success(t('remote.refreshed')) : toast.warning(STATUS_TEXT[remoteAgent.status], { description: remoteAgent.statusMessage ?? undefined }),
+                      onError: (err) => toast.error(t('remote.refreshFailed'), { description: (err as Error).message }),
                     })
                   }
                 >
@@ -316,17 +311,17 @@ function RemoteAgents() {
                 </Button>
                 {isAdmin && (
                   <>
-                    <Button size="icon-sm" variant="ghost" aria-label="Edytuj" onClick={() => setEditing(a)}>
+                    <Button size="icon-sm" variant="ghost" aria-label={t('edit')} onClick={() => setEditing(a)}>
                       <Pencil className="size-4" />
                     </Button>
-                    <Button size="icon-sm" variant="ghost" aria-label="Usuń" onClick={() => setDeleting(a)}>
+                    <Button size="icon-sm" variant="ghost" aria-label={t('delete')} onClick={() => setDeleting(a)}>
                       <Trash2 className="size-4" />
                     </Button>
                     <Switch
                       checked={a.enabled}
-                      label="Włączony"
+                      label={t('remote.enabled')}
                       disabled={update.isPending}
-                      onChange={(enabled) => update.mutate({ id: a.id, enabled }, { onError: (err) => toast.error('Nie udało się zapisać', { description: (err as Error).message }) })}
+                      onChange={(enabled) => update.mutate({ id: a.id, enabled }, { onError: (err) => toast.error(t('saveFailed'), { description: (err as Error).message }) })}
                     />
                   </>
                 )}
@@ -343,17 +338,17 @@ function RemoteAgents() {
         onClose={() => setDeleting(null)}
         danger
         loading={remove.isPending}
-        title={`Usunąć zdalnego agenta „${deleting?.name ?? ''}”?`}
-        description="Zapisane dane uwierzytelniające i historia rozmów z tym agentem zostaną usunięte. Wzmianki @slug przestaną działać."
-        confirmLabel="Usuń"
+        title={t('remote.deleteTitle', { name: deleting?.name ?? '' })}
+        description={t('remote.deleteDescription')}
+        confirmLabel={t('delete')}
         onConfirm={() =>
           deleting &&
           remove.mutate(deleting.id, {
             onSuccess: () => {
-              toast.success('Usunięto zdalnego agenta');
+              toast.success(t('remote.deleted'));
               setDeleting(null);
             },
-            onError: (err) => toast.error('Nie udało się usunąć', { description: (err as Error).message }),
+            onError: (err) => toast.error(t('remote.deleteFailed'), { description: (err as Error).message }),
           })
         }
       />
@@ -384,21 +379,21 @@ function RemoteAgentDialog({ agent, onClose }: { agent?: RemoteAgent; onClose: (
         { id: agent.id, ...(form.name.trim() && form.name.trim() !== agent.name ? { name: form.name.trim() } : {}), ...(authChanged ? { auth: authBody(form) } : {}) },
         {
           onSuccess: ({ remoteAgent }) => {
-            if (remoteAgent.status === 'ok') toast.success('Zapisano');
-            else toast.warning(`Zapisano, ale: ${STATUS_TEXT[remoteAgent.status]}`, { description: remoteAgent.statusMessage ?? undefined });
+            if (remoteAgent.status === 'ok') toast.success(t('saved'));
+            else toast.warning(t('remote.savedBut', { status: STATUS_TEXT[remoteAgent.status] }), { description: remoteAgent.statusMessage ?? undefined });
             onClose();
           },
-          onError: (e) => toast.error('Nie udało się zapisać', { description: (e as Error).message }),
+          onError: (e) => toast.error(t('saveFailed'), { description: (e as Error).message }),
         },
       );
       return;
     }
     create.mutate(toCreateBody(form), {
       onSuccess: ({ remoteAgent }) => {
-        toast.success(`Dodano „${remoteAgent.name}” — wspomnij @${remoteAgent.slug} w czacie`);
+        toast.success(t('remote.added', { name: remoteAgent.name, slug: remoteAgent.slug }));
         onClose();
       },
-      onError: (e) => toast.error('Nie udało się dodać agenta', { description: (e as Error).message }),
+      onError: (e) => toast.error(t('remote.addFailed'), { description: (e as Error).message }),
     });
   };
 
@@ -406,53 +401,53 @@ function RemoteAgentDialog({ agent, onClose }: { agent?: RemoteAgent; onClose: (
     <Dialog
       open
       onClose={onClose}
-      title={agent ? `Edytuj „${agent.name}”` : 'Dodaj zdalnego agenta'}
-      description={agent ? undefined : 'Hive5 pobierze kartę agenta (Agent Card) i sprawdzi połączenie. Obsługiwane są wersje protokołu 1.0 i 0.3.'}
+      title={agent ? t('form.editTitle', { name: agent.name }) : t('form.addTitle')}
+      description={agent ? undefined : t('form.addDescription')}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Anuluj
+            {t('cancel')}
           </Button>
           <Button variant="primary" loading={pending} icon={<Check className="size-4" />} onClick={submit} disabled={touched && !valid}>
-            {agent ? 'Zapisz' : 'Dodaj'}
+            {agent ? t('save') : t('add')}
           </Button>
         </>
       }
     >
       <div className="space-y-4">
         {!agent && (
-          <Field label="Adres karty agenta" help="np. https://agent.example.com/.well-known/agent-card.json albo https://agent.example.com" error={err('cardUrl')}>
+          <Field label={t('form.cardUrl')} help={t('form.cardUrlHelp')} error={err('cardUrl')}>
             {(p) => <Input {...p} value={form.cardUrl} onChange={(e) => set('cardUrl', e.target.value)} placeholder="https://…" inputMode="url" data-autofocus />}
           </Field>
         )}
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Nazwa" help={agent ? undefined : 'Domyślnie z karty agenta'}>
+          <Field label={t('form.name')} help={agent ? undefined : t('form.nameHelp')}>
             {(p) => <Input {...p} value={form.name} onChange={(e) => set('name', e.target.value)} />}
           </Field>
-          <Field label="Slug (@wzmianka)" help={agent ? 'Nie można zmienić' : 'Domyślnie z nazwy'} error={err('slug')}>
-            {(p) => <Input {...p} value={form.slug} disabled={Boolean(agent)} onChange={(e) => set('slug', e.target.value.toLowerCase())} placeholder="np. pogoda" />}
+          <Field label={t('form.slug')} help={agent ? t('form.slugLocked') : t('form.slugHelp')} error={err('slug')}>
+            {(p) => <Input {...p} value={form.slug} disabled={Boolean(agent)} onChange={(e) => set('slug', e.target.value.toLowerCase())} placeholder={t('form.slugPlaceholder')} />}
           </Field>
         </div>
-        <Field label="Uwierzytelnienie">
+        <Field label={t('form.auth')}>
           {(p) => (
             <Select {...p} value={form.authKind} onChange={(e) => set('authKind', e.target.value as AuthKind)}>
-              <option value="none">Brak</option>
-              <option value="bearer">Token Bearer (Authorization)</option>
-              <option value="api_key">Klucz API w nagłówku</option>
+              <option value="none">{t('form.authNone')}</option>
+              <option value="bearer">{t('form.authBearer')}</option>
+              <option value="api_key">{t('form.authApiKey')}</option>
             </Select>
           )}
         </Field>
         {form.authKind === 'bearer' && (
-          <Field label="Token" help={secretSet ? 'Zapisany — zostaw puste, aby go nie zmieniać' : 'Przechowywany w postaci zaszyfrowanej'} error={err('token')}>
+          <Field label={t('form.token')} help={secretSet ? t('form.tokenSaved') : t('form.tokenEncrypted')} error={err('token')}>
             {(p) => <Input {...p} type="password" autoComplete="off" value={form.token} onChange={(e) => set('token', e.target.value)} placeholder={secretSet ? '••••••••' : ''} />}
           </Field>
         )}
         {form.authKind === 'api_key' && (
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Nagłówek" error={err('headerName')}>
+            <Field label={t('form.header')} error={err('headerName')}>
               {(p) => <Input {...p} value={form.headerName} onChange={(e) => set('headerName', e.target.value)} />}
             </Field>
-            <Field label="Klucz" help={secretSet ? 'Zapisany — zostaw puste' : undefined} error={err('key')}>
+            <Field label={t('form.key')} help={secretSet ? t('form.keySaved') : undefined} error={err('key')}>
               {(p) => <Input {...p} type="password" autoComplete="off" value={form.key} onChange={(e) => set('key', e.target.value)} placeholder={secretSet ? '••••••••' : ''} />}
             </Field>
           </div>
@@ -466,7 +461,7 @@ function TestDialog({ agent, onClose }: { agent: RemoteAgent; onClose: () => voi
   const test = useTestRemoteAgent();
   const tasks = useRemoteTasks(agent.id);
   const cancel = useCancelRemoteTask();
-  const [text, setText] = useState('Cześć! To test połączenia z Hive5. Przedstaw się w jednym zdaniu.');
+  const [text, setText] = useState(() => t('test.defaultText'));
   const result = test.data;
 
   return (
@@ -474,27 +469,27 @@ function TestDialog({ agent, onClose }: { agent: RemoteAgent; onClose: () => voi
       open
       onClose={onClose}
       size="lg"
-      title={`Test — ${agent.name}`}
-      description="Wiadomość zostanie wysłana w Twoim imieniu. Przed wysłaniem Hive5 odświeża kartę agenta."
+      title={t('test.title', { name: agent.name })}
+      description={t('test.description')}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Zamknij
+            {t('close')}
           </Button>
           <Button
             variant="primary"
             icon={<Play className="size-4" />}
             loading={test.isPending}
             disabled={!text.trim()}
-            onClick={() => test.mutate({ id: agent.id, text: text.trim() }, { onError: (e) => toast.error('Test nie powiódł się', { description: (e as Error).message }) })}
+            onClick={() => test.mutate({ id: agent.id, text: text.trim() }, { onError: (e) => toast.error(t('test.failed'), { description: (e as Error).message }) })}
           >
-            Wyślij
+            {t('test.send')}
           </Button>
         </>
       }
     >
       <div className="space-y-4">
-        <Field label="Wiadomość">{(p) => <Textarea {...p} value={text} onChange={(e) => setText(e.target.value)} rows={3} />}</Field>
+        <Field label={t('test.message')}>{(p) => <Textarea {...p} value={text} onChange={(e) => setText(e.target.value)} rows={3} />}</Field>
         {result && (
           <div className="space-y-2 rounded-lg border border-border p-3">
             {result.remoteAgent.status !== 'ok' ? (
@@ -507,23 +502,23 @@ function TestDialog({ agent, onClose }: { agent: RemoteAgent; onClose: () => voi
           </div>
         )}
         <div>
-          <p className="mb-2 text-xs font-medium text-muted">Ostatnie rozmowy</p>
+          <p className="mb-2 text-xs font-medium text-muted">{t('test.recent')}</p>
           {tasks.isLoading ? (
             <Spinner />
           ) : (tasks.data ?? []).length === 0 ? (
-            <p className="text-xs text-subtle">Brak.</p>
+            <p className="text-xs text-subtle">{t('test.none')}</p>
           ) : (
             <ul className="max-h-60 divide-y divide-border overflow-auto rounded-lg border border-border">
-              {(tasks.data ?? []).slice(0, 10).map((t) => (
-                <li key={t.id} className="flex items-center gap-2 px-3 py-2 text-xs">
-                  <Badge tone={taskTone(t.state)}>{TASK_STATE_TEXT[t.state]}</Badge>
-                  <span className="min-w-0 flex-1 truncate" title={t.input}>
-                    {t.input}
+              {(tasks.data ?? []).slice(0, 10).map((task) => (
+                <li key={task.id} className="flex items-center gap-2 px-3 py-2 text-xs">
+                  <Badge tone={taskTone(task.state)}>{TASK_STATE_TEXT[task.state]}</Badge>
+                  <span className="min-w-0 flex-1 truncate" title={task.input}>
+                    {task.input}
                   </span>
-                  <span className="shrink-0 text-subtle">{when(t.createdAt)}</span>
-                  {(t.state === 'working' || t.state === 'submitted' || t.state === 'input-required') && (
-                    <Button size="sm" variant="ghost" loading={cancel.isPending && cancel.variables === t.id} onClick={() => cancel.mutate(t.id)}>
-                      Anuluj
+                  <span className="shrink-0 text-subtle">{when(task.createdAt)}</span>
+                  {(task.state === 'working' || task.state === 'submitted' || task.state === 'input-required') && (
+                    <Button size="sm" variant="ghost" loading={cancel.isPending && cancel.variables === task.id} onClick={() => cancel.mutate(task.id)}>
+                      {t('cancel')}
                     </Button>
                   )}
                 </li>
@@ -541,7 +536,7 @@ function TaskResult({ task }: { task: RemoteAgentTask }) {
     <div className="space-y-2">
       <p className="flex flex-wrap items-center gap-2 text-xs text-muted">
         <Badge tone={taskTone(task.state)}>{TASK_STATE_TEXT[task.state]}</Badge>
-        {task.taskId && <span className="truncate font-mono">zadanie {task.taskId}</span>}
+        {task.taskId && <span className="truncate font-mono">{t('test.taskId', { id: task.taskId })}</span>}
       </p>
       {task.output && (
         <div className="max-h-64 overflow-auto text-sm">

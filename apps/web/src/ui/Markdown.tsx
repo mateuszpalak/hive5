@@ -3,6 +3,7 @@ import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { platform } from '@/platform';
 import { cn } from './cn';
+import { uiMessages } from './messages';
 
 const components: Components = {
   a: ({ href, children, ...rest }) => (
@@ -46,7 +47,14 @@ const components: Components = {
   ul: ({ children, className }) => <ul className={cn('my-1', className?.includes('contains-task-list') ? 'list-none pl-1' : 'list-disc pl-5')}>{children}</ul>,
   input: ({ type, checked }) =>
     type === 'checkbox' ? (
-      <input type="checkbox" checked={Boolean(checked)} disabled readOnly className="mr-1.5 size-3.5 align-[-2px] accent-accent" aria-label={checked ? 'Zrobione' : 'Do zrobienia'} />
+      <input
+        type="checkbox"
+        checked={Boolean(checked)}
+        disabled
+        readOnly
+        className="mr-1.5 size-3.5 align-[-2px] accent-accent"
+        aria-label={checked ? uiMessages.t('markdown.done') : uiMessages.t('markdown.todo')}
+      />
     ) : null,
   ol: ({ children }) => <ol className="my-1 list-decimal pl-5">{children}</ol>,
   h1: ({ children }) => <h1 className="mt-3 mb-1 font-sans text-xl font-semibold tracking-normal">{children}</h1>,

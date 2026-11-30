@@ -3,9 +3,11 @@ import { Server } from 'lucide-react';
 import { DEFAULT_SERVER_URL, normalizeServerUrl, platform } from '@/platform';
 import { Button, Field, Input } from '@/ui';
 import { Logo } from './Logo';
+import { shellMessages } from './messages';
 
 /** Native apps only: choose the Hive5 server before signing in. */
 export function FirstRunPage({ onDone, initial }: { onDone: () => void; initial?: string }) {
+  const { t } = shellMessages.useT();
   const [url, setUrl] = useState(initial || DEFAULT_SERVER_URL);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -19,7 +21,7 @@ export function FirstRunPage({ onDone, initial }: { onDone: () => void; initial?
     try {
       normalized = normalizeServerUrl(url);
     } catch {
-      setError('To nie wygląda na poprawny adres.');
+      setError(t('firstRun.badUrl'));
       return;
     }
     setBusy(true);
@@ -28,7 +30,7 @@ export function FirstRunPage({ onDone, initial }: { onDone: () => void; initial?
       await platform.setServerUrl(normalized);
       onDone();
     } catch {
-      setError('Nie udało się połączyć z serwerem Hive5 pod tym adresem. Sprawdź adres i połączenie (Tailscale?).');
+      setError(t('firstRun.cannotConnect'));
     } finally {
       setBusy(false);
     }
@@ -40,11 +42,11 @@ export function FirstRunPage({ onDone, initial }: { onDone: () => void; initial?
         <div className="flex items-center gap-3">
           <Logo className="size-10" />
           <div>
-            <h1 className="text-xl font-semibold">Witaj w Hive5</h1>
-            <p className="text-sm text-muted">Połącz aplikację z serwerem Twojego zespołu.</p>
+            <h1 className="text-xl font-semibold">{t('firstRun.title')}</h1>
+            <p className="text-sm text-muted">{t('firstRun.body')}</p>
           </div>
         </div>
-        <Field label="Adres serwera" error={error} help="Np. https://hive.example.com albo adres serwera w Tailscale">
+        <Field label={t('firstRun.address')} error={error} help={t('firstRun.addressHelp')}>
           {(p) => (
             <Input
               {...p}
@@ -59,7 +61,7 @@ export function FirstRunPage({ onDone, initial }: { onDone: () => void; initial?
           )}
         </Field>
         <Button type="submit" variant="primary" size="lg" className="w-full" loading={busy} icon={<Server className="size-4" />}>
-          Połącz
+          {t('firstRun.connect')}
         </Button>
       </form>
     </div>

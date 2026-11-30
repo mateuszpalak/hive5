@@ -6,6 +6,9 @@ import { chatApi, type ReminderWhen } from '../api';
 import { previewOf } from './preview';
 import { openReminderDialog, useInvalidateReminders, useReminderDialog } from './hooks';
 import { formatRemindAt, fromLocalInput, presetLabel, presetWhen, QUICK_PRESETS, toLocalInput, userTimeZone, type QuickPreset } from './time';
+import { chatReminderMessages } from './messages';
+
+const { t: tr } = chatReminderMessages;
 
 /**
  * "Remind me later" (PLAN §15.1 p.2): presets (in the person's time zone) or a chosen date,
@@ -32,14 +35,14 @@ export function ReminderDialog() {
 
   const now = useMemo(() => new Date(), [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const customIso = choice === 'custom' ? fromLocalInput(custom) : null;
-  const customError = choice === 'custom' && (!customIso ? 'Wybierz datę i godzinę' : new Date(customIso).getTime() <= Date.now() ? 'Wybierz termin w przyszłości' : null);
+  const customError = choice === 'custom' && (!customIso ? tr('dialog.pickDate') : new Date(customIso).getTime() <= Date.now() ? tr('dialog.pickFuture') : null);
   const when: ReminderWhen | null = choice === 'custom' ? (customIso && !customError ? { remindAt: customIso } : null) : presetWhen(choice, userTimeZone());
   const noteRequired = state?.mode === 'note';
   const canSave = when !== null && (!noteRequired || note.trim().length > 0);
 
   const save = useMutation({
     mutationFn: async () => {
-      if (!state || !when) throw new Error('Wybierz termin');
+      if (!state || !when) throw new Error(tr('dialog.pickWhen'));
       if (state.mode === 'snooze') {
         const r = await chatApi.snoozeReminder(state.reminder.id, when);
         if (note.trim() !== state.reminder.note) return chatApi.updateReminder(r.id, { note: note.trim() });
@@ -51,13 +54,13 @@ export function ReminderDialog() {
     },
     onSuccess: (r) => {
       invalidate();
-      toast.success(`Przypomnę ${formatRemindAt(r.remindAt)}`, { description: state?.mode === 'snooze' ? 'Przypomnienie odłożone.' : 'Znajdziesz je w panelu przypomnień.' });
+      toast.success(tr('willRemind', { when: formatRemindAt(r.remindAt) }), { description: state?.mode === 'snooze' ? tr('dialog.snoozed') : tr('dialog.findIt') });
       close();
     },
-    onError: (err) => toast.error('Nie udało się zapisać przypomnienia', { description: (err as Error).message }),
+    onError: (err) => toast.error(tr('dialog.saveFailed'), { description: (err as Error).message }),
   });
 
-  const title = state?.mode === 'snooze' ? 'Odłóż przypomnienie' : state?.mode === 'note' ? 'Nowe przypomnienie' : 'Przypomnij mi później';
+  const title = state?.mode === 'snooze' ? tr('dialog.snoozeTitle') : state?.mode === 'note' ? tr('dialog.noteTitle') : tr('dialog.messageTitle');
   const quoted = state?.mode === 'message' ? previewOf(state.message.body) : state?.mode === 'snooze' ? (state.reminder.preview?.excerpt ?? null) : null;
 
   return (
@@ -65,14 +68,14 @@ export function ReminderDialog() {
       open={open}
       onClose={close}
       title={title}
-      description="Przypomnienie widzisz tylko Ty."
+      description={tr('dialog.private')}
       footer={
         <>
           <Button variant="ghost" onClick={close}>
-            Anuluj
+            {tr('dialog.cancel')}
           </Button>
           <Button variant="primary" icon={<AlarmClock className="size-4" />} disabled={!canSave} loading={save.isPending} onClick={() => save.mutate()}>
-            {state?.mode === 'snooze' ? 'Odłóż' : 'Przypomnij'}
+            {state?.mode === 'snooze' ? tr('dialog.snooze') : tr('dialog.remind')}
           </Button>
         </>
       }
@@ -85,7 +88,7 @@ export function ReminderDialog() {
         }}
       >
         {quoted && <blockquote className="line-clamp-3 rounded-lg border-l-2 border-accent bg-surface-2 px-3 py-2 text-sm text-muted">{quoted}</blockquote>}
-        <div role="radiogroup" aria-label="Kiedy przypomnieć" className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+        <div role="radiogroup" aria-label={tr('dialog.when')} className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
           {QUICK_PRESETS.map((p) => {
             const { label, hint } = presetLabel(p, now);
             return (
@@ -116,15 +119,15 @@ export function ReminderDialog() {
             )}
           >
             <CalendarClock className="size-4 text-muted" />
-            <span className="font-medium">Własna data</span>
+            <span className="font-medium">{tr('dialog.custom')}</span>
           </button>
         </div>
         {choice === 'custom' && (
-          <Field label="Data i godzina" {...(customError ? { error: customError } : {})}>
+          <Field label={tr('dialog.dateTime')} {...(customError ? { error: customError } : {})}>
             {(p) => <Input {...p} type="datetime-local" value={custom} min={toLocalInput(new Date())} onChange={(e) => setCustom(e.target.value)} />}
           </Field>
         )}
-        <Field label={noteRequired ? 'O czym przypomnieć?' : 'Notatka (opcjonalnie)'}>
+        <Field label={noteRequired ? tr('dialog.what') : tr('dialog.note')}>
           {(p) => (
             <Textarea
               {...p}
@@ -132,7 +135,7 @@ export function ReminderDialog() {
               maxLength={2000}
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              placeholder={noteRequired ? 'np. Zadzwonić do klienta w sprawie wdrożenia' : 'np. Odpisać po spotkaniu'}
+              placeholder={noteRequired ? tr('dialog.whatPlaceholder') : tr('dialog.notePlaceholder')}
               {...(noteRequired ? { 'data-autofocus': true } : {})}
             />
           )}

@@ -1,21 +1,11 @@
 import { useId, type ReactNode } from 'react';
 import { MessageCircle, Rows3, Rows4, StretchHorizontal } from 'lucide-react';
-import {
-  CHAT_DENSITIES,
-  CHAT_DENSITY_LABELS,
-  CHAT_LAYOUT_LABELS,
-  CHAT_LAYOUTS,
-  CHAT_TEXT_SIZE_LABELS,
-  CHAT_TEXT_SIZE_NAMES,
-  CHAT_TEXT_SIZES,
-  CHAT_WALLPAPER_LABELS,
-  CHAT_WALLPAPERS,
-  type ChatAppearance,
-  type ChatTextSize,
-  type ChatWallpaper,
-} from '@hive/contracts';
+import { CHAT_DENSITIES, CHAT_LAYOUTS, CHAT_TEXT_SIZE_LABELS, CHAT_TEXT_SIZES, CHAT_WALLPAPERS, type ChatAppearance, type ChatTextSize, type ChatWallpaper } from '@hive/contracts';
 import { cn } from '@/ui';
 import { chatFrameProps } from './appearance';
+import { chatAppearanceMessages } from './messages';
+
+const { t: tr } = chatAppearanceMessages;
 
 interface Option<T extends string> {
   value: T;
@@ -70,7 +60,7 @@ export function AppearanceControls({ value, onChange }: { value: ChatAppearance;
   return (
     <div className="flex flex-col gap-4">
       <Segmented
-        legend="Układ"
+        legend={tr('layout')}
         value={value.layout}
         onChange={(layout) => onChange({ layout })}
         options={CHAT_LAYOUTS.map((v) => ({
@@ -78,23 +68,23 @@ export function AppearanceControls({ value, onChange }: { value: ChatAppearance;
           label: (
             <>
               {v === 'flat' ? <StretchHorizontal aria-hidden /> : <MessageCircle aria-hidden />}
-              {CHAT_LAYOUT_LABELS[v]}
+              {tr(`layout.${v}`)}
             </>
           ),
         }))}
       />
       <Segmented
-        legend="Rozmiar tekstu"
+        legend={tr('textSize')}
         value={value.textSize}
         onChange={(textSize) => onChange({ textSize })}
         options={CHAT_TEXT_SIZES.map((v) => ({
           value: v,
-          name: CHAT_TEXT_SIZE_NAMES[v],
+          name: tr(`size.${v}`),
           label: <span className={cn('w-4 text-center leading-none font-semibold', TEXT_GLYPH[v])}>{CHAT_TEXT_SIZE_LABELS[v]}</span>,
         }))}
       />
       <Segmented
-        legend="Gęstość"
+        legend={tr('density')}
         value={value.density}
         onChange={(density) => onChange({ density })}
         options={CHAT_DENSITIES.map((v) => ({
@@ -102,13 +92,13 @@ export function AppearanceControls({ value, onChange }: { value: ChatAppearance;
           label: (
             <>
               {v === 'comfortable' ? <Rows3 aria-hidden /> : <Rows4 aria-hidden />}
-              {CHAT_DENSITY_LABELS[v]}
+              {tr(`density.${v}`)}
             </>
           ),
         }))}
       />
       <Segmented
-        legend="Tapeta"
+        legend={tr('wallpaper')}
         value={value.wallpaper}
         onChange={(wallpaper) => onChange({ wallpaper })}
         options={CHAT_WALLPAPERS.map((v) => ({
@@ -116,7 +106,7 @@ export function AppearanceControls({ value, onChange }: { value: ChatAppearance;
           label: (
             <>
               <WallpaperSwatch wallpaper={v} />
-              {CHAT_WALLPAPER_LABELS[v]}
+              {tr(`wallpaper.${v}`)}
             </>
           ),
         }))}

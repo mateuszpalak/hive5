@@ -876,3 +876,28 @@ follows in code and product), **links**.
   Invited addresses of a Google OAuth client in *Testing* mode must also be Google test users
   (shown in the invite dialog and in `docs/GUIDE.md`).
 - **Links:** PLQ-477.
+
+<a id="d42"></a>
+## D42 (2026-11-30) The app speaks English and Polish; English is the base and default
+
+- **Context:** PLQ-478 (with PLQ-474, the whole repository in English). The web app was Polish only,
+  with copy hard-coded in components and dates formatted with `'pl-PL'`.
+- **Decision:**
+  - **English is the base and default UI language, Polish is a translation.** Every UI string has
+    an English and a Polish entry; a person picks **English / Polski / System** (the browser / OS
+    language) in Settings → Appearance. The choice is stored in their user settings on the server
+    (`UserSettings.locale`: `'en' | 'pl' | 'system'`, absent = English) so every device follows it,
+    and the app switches without a reload.
+  - **No i18n dependency:** a small typed layer in `apps/web/src/lib/i18n` (`defineMessages`,
+    `Intl.PluralRules` for Polish plural forms, `Intl` date / number helpers). TypeScript checks
+    that Polish has every English key and the Polish plural forms; a test checks placeholders and
+    that no catalog has an em dash.
+  - **Catalogs live next to the code they serve**, one namespace per area: `messages.ts` /
+    `*.messages.ts` in `app`, `ui`, `lib`, `platform` and in each web module; modules get the API
+    from `@/shell`.
+  - Web tests run in Polish (`apps/web/src/test-setup.ts`), so existing text assertions keep
+    working; English is tested where a test switches the language.
+- **Consequences:** `AGENTS.md` §2 carries the rule. New UI strings go
+  through a catalog with both languages and no em dash. Server messages, seeded content, the native
+  desktop menu, system notifications and marketplace content are translated later (PLQ-485).
+- **Links:** PLQ-478, PLQ-474, PLQ-475, PLQ-485.

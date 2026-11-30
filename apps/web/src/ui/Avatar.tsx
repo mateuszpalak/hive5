@@ -1,7 +1,9 @@
 import { useState, type CSSProperties } from 'react';
 import { Hand } from 'lucide-react';
 import type { AgentStatus, PresenceStatus } from '@hive/contracts';
+import { lazyRecord } from '@/lib/i18n';
 import { cn } from './cn';
+import { uiMessages } from './messages';
 import { StatusDot } from './Badge';
 import { isImageAvatar, mascotRig, resolveAgentAvatar, type AgentMood, type MascotRig } from './mascots';
 import './mascot-mood.css';
@@ -62,14 +64,7 @@ export interface AvatarProps {
 /** a mood animates only where the bee is big enough to read it */
 const LIVE_SIZES: ReadonlySet<Size> = new Set(['md', 'lg', 'xl']);
 
-const MOOD_LABEL: Record<AgentMood, string> = {
-  idle: 'odpoczywa',
-  thinking: 'myśli',
-  working: 'pracuje',
-  typing: 'pisze',
-  waiting: 'czeka na Ciebie',
-  done: 'skończył',
-};
+const MOOD_LABEL: Readonly<Record<AgentMood, string>> = lazyRecord(['idle', 'thinking', 'working', 'typing', 'waiting', 'done'], (m) => uiMessages.t(`mood.${m}`));
 
 /** an organza wing like the art's own (translucent, soft seam), drawn once and fluttered behind the body */
 function Wing({ rig }: { rig: MascotRig }) {

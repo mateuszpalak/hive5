@@ -1,8 +1,12 @@
 import type { ReactNode } from 'react';
 import { Activity, CalendarClock, CheckCircle2, CircleDashed, Clock, Loader2, MinusCircle, RefreshCw, Webhook, XCircle } from 'lucide-react';
+import { formatDateParts } from '@/shell';
 import { Badge, Input, Select, cn, toast } from '@/ui';
 import { RUN_STATUS } from './logic';
 import type { RunStatus, TriggerKind } from './types';
+import { automationsMessages } from './messages';
+
+const { t: tr } = automationsMessages;
 
 export function TriggerIcon({ kind, className }: { kind: TriggerKind; className?: string }) {
   const Icon = kind === 'schedule' ? CalendarClock : kind === 'webhook' ? Webhook : kind === 'poll' ? RefreshCw : Activity;
@@ -10,7 +14,7 @@ export function TriggerIcon({ kind, className }: { kind: TriggerKind; className?
 }
 
 export function RunStatusIcon({ status, className }: { status: RunStatus | null; className?: string }) {
-  if (!status) return <CircleDashed className={cn('size-4 text-subtle', className)} aria-label="Jeszcze nie uruchomiono" />;
+  if (!status) return <CircleDashed className={cn('size-4 text-subtle', className)} aria-label={tr('notRunYet2')} />;
   const map = {
     running: <Loader2 className={cn('size-4 animate-spin text-info', className)} aria-label={RUN_STATUS.running.label} />,
     succeeded: <CheckCircle2 className={cn('size-4 text-success', className)} aria-label={RUN_STATUS.succeeded.label} />,
@@ -35,7 +39,7 @@ export function NextRun({ iso }: { iso: string | null | undefined }) {
   return (
     <span className="inline-flex items-center gap-1 text-xs text-muted">
       <Clock className="size-3" aria-hidden />
-      następne {new Date(iso).toLocaleString('pl-PL', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+      {tr('nextRun', { when: formatDateParts(iso, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) })}
     </span>
   );
 }
@@ -53,7 +57,7 @@ export function VariableChips({ variables, onInsert }: { variables: string[]; on
           onClick={() => {
             const token = `{{${v}}}`;
             if (onInsert) onInsert(token);
-            else void navigator.clipboard?.writeText(token).then(() => toast.success(`Skopiowano ${token}`));
+            else void navigator.clipboard?.writeText(token).then(() => toast.success(tr('copied', { token })));
           }}
         >
           {`{{${v}}}`}
@@ -90,7 +94,14 @@ export function EntityPicker({
 }) {
   if (items === null) {
     return (
-      <Input id={id} value={value} onChange={(e) => onChange(e.target.value)} placeholder={`${placeholder} (ID lub {{zmienna}})`} aria-invalid={invalid || undefined} className="font-mono text-xs" />
+      <Input
+        id={id}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={tr('idOrVariable', { placeholder, variable: `{{${tr('variableWord')}}}` })}
+        aria-invalid={invalid || undefined}
+        className="font-mono text-xs"
+      />
     );
   }
   const known = items.some((i) => i.id === value) || allowTemplate?.some((t) => t.value === value) || value === '';

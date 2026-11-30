@@ -4,18 +4,19 @@ import { Avatar, Spinner } from '@/ui';
 import { useMemberProfile } from './api';
 import { ORG_ROLE_LABEL, localTimeHint, statusLine } from './format';
 import { InfoRow, PersonActions, PresenceLine, useMinuteClock } from './parts';
+import { profileMessages } from './messages';
 
 export function CardState({ loading, error }: { loading: boolean; error: unknown }) {
   if (loading)
     return (
-      <div className="grid h-40 place-items-center" role="status" aria-label="Wczytywanie profilu">
+      <div className="grid h-40 place-items-center" role="status" aria-label={profileMessages.t('loading')}>
         <Spinner className="size-5" />
       </div>
     );
   return (
     <div className="flex items-start gap-2 p-4 text-sm text-muted" role="alert">
       <AlertCircle className="mt-0.5 size-4 shrink-0 text-danger" aria-hidden />
-      <p>{(error as Error | null)?.message ?? 'Nie udało się wczytać profilu.'}</p>
+      <p>{(error as Error | null)?.message ?? profileMessages.t('loadFailed')}</p>
     </div>
   );
 }
@@ -69,11 +70,11 @@ export function PersonProfileCard({ userId, titleId, onAction, fullProfileLabel,
             {u.email}
           </a>
         </InfoRow>
-        <InfoRow icon={<Building2 />} label="Rola w organizacji">
+        <InfoRow icon={<Building2 />} label={profileMessages.t('orgRole')}>
           {ORG_ROLE_LABEL[m.role]}
         </InfoRow>
         {local && (
-          <InfoRow icon={<Clock />} label="Czas lokalny">
+          <InfoRow icon={<Clock />} label={profileMessages.t('localTime')}>
             <span className="tabular-nums">{local.time}</span>
             {local.diff && <span className="text-muted"> · {local.diff}</span>}
           </InfoRow>

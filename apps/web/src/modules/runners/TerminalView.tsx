@@ -3,8 +3,11 @@ import { Eye, Keyboard, RefreshCw, ShieldAlert } from 'lucide-react';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
-import { platform, PlatformCommandError, type AttachMode, type CoreScreen } from '@/shell';
+import { lazyRecord, platform, PlatformCommandError, type AttachMode, type CoreScreen } from '@/shell';
 import { Badge, Button, Spinner, toast } from '@/ui';
+import { herdrMessages } from './herdr.messages';
+
+const { t: tr } = herdrMessages;
 
 /** Paint a daemon screen snapshot (text lines + cursor) into a fresh xterm. */
 export function screenToAnsi(screen: CoreScreen): string {
@@ -35,12 +38,9 @@ export function decodeBase64(b64: string): Uint8Array {
 
 type State = { kind: 'connecting' } | { kind: 'attached'; mode: AttachMode } | { kind: 'detached'; reason: string } | { kind: 'error'; message: string };
 
-const DETACH_REASON: Record<string, string> = {
-  taken_over: 'Sterowanie przejęła inna osoba lub inne okno.',
-  slow: 'Połączenie nie nadążało — połącz ponownie.',
-  exited: 'Sesja się zakończyła.',
-  removed: 'Sesja została usunięta.',
-};
+const DETACH_REASON: Readonly<Record<string, string>> = lazyRecord(['taken_over', 'slow', 'exited', 'removed'], (r) =>
+  tr(r === 'taken_over' ? 'terminal.takenOver' : r === 'slow' ? 'terminal.slow' : r === 'exited' ? 'terminal.exited' : 'terminal.removed'),
+);
 
 /**
  * Live terminal of a local Hive5 Core session (xterm.js): observe (read only), take control
@@ -83,7 +83,7 @@ export function TerminalView({ sessionId, initialMode = 'observe' }: { sessionId
         const message = (err as Error).message;
         // someone else controls it: offer a forced take-over
         if (next === 'control' && !force && err instanceof PlatformCommandError && err.reason === 'not_controller') {
-          setState({ kind: 'error', message: 'Terminalem steruje teraz ktoś inny. Możesz przejąć sterowanie.' });
+          setState({ kind: 'error', message: tr('terminal.busy') });
         } else setState({ kind: 'error', message });
       }
     },
@@ -98,7 +98,7 @@ export function TerminalView({ sessionId, initialMode = 'observe' }: { sessionId
     fit.current = f;
     const input = t.onData((data) => {
       if (mode.current !== 'control' || !attachment.current) return;
-      void platform.core.terminalInput(sessionId, data).catch((err: Error) => toast.error('Nie wysłano znaków', { description: err.message }));
+      void platform.core.terminalInput(sessionId, data).catch((err: Error) => toast.error(tr('sendFailed'), { description: err.message }));
     });
     const ro = new ResizeObserver(() => {
       f.fit();
@@ -117,7 +117,7 @@ export function TerminalView({ sessionId, initialMode = 'observe' }: { sessionId
       .onDetached((d) => {
         if (d.attachmentId !== attachment.current) return;
         attachment.current = null;
-        setState({ kind: 'detached', reason: DETACH_REASON[d.reason] ?? `Odłączono (${d.reason}).` });
+        setState({ kind: 'detached', reason: DETACH_REASON[d.reason] ?? tr('terminal.detached', { reason: d.reason }) });
       })
       .then((off) => (disposed ? off() : (offDetached = off)));
     void attach(initialMode);
@@ -140,31 +140,31 @@ export function TerminalView({ sessionId, initialMode = 'observe' }: { sessionId
       <div className="flex flex-wrap items-center gap-2 text-sm">
         {state.kind === 'connecting' && (
           <span className="flex items-center gap-2 text-muted">
-            <Spinner className="size-4" /> Łączę z terminalem…
+            <Spinner className="size-4" /> {tr('terminal.connecting')}
           </span>
         )}
-        {state.kind === 'attached' && (state.mode === 'control' ? <Badge tone="accent">Sterujesz</Badge> : <Badge tone="neutral">Podgląd</Badge>)}
+        {state.kind === 'attached' && (state.mode === 'control' ? <Badge tone="accent">{tr('inControl')}</Badge> : <Badge tone="neutral">{tr('terminal.preview')}</Badge>)}
         {state.kind === 'detached' && <span className="text-muted">{state.reason}</span>}
         {state.kind === 'error' && <span className="text-warning">{state.message}</span>}
         <span className="ml-auto flex flex-wrap gap-1">
           {!(state.kind === 'attached' && state.mode === 'observe') && (
             <Button size="sm" variant="ghost" icon={<Eye className="size-4" />} onClick={() => void attach('observe')}>
-              Tylko podgląd
+              {tr('viewOnly')}
             </Button>
           )}
           {!(state.kind === 'attached' && state.mode === 'control') && (
             <Button size="sm" variant="outline" icon={<Keyboard className="size-4" />} onClick={() => void attach('control')}>
-              Steruj
+              {tr('terminal.control')}
             </Button>
           )}
           {state.kind === 'error' && (
             <Button size="sm" variant="primary" icon={<ShieldAlert className="size-4" />} onClick={() => void attach('control', true)}>
-              Przejmij sterowanie
+              {tr('takeControl')}
             </Button>
           )}
           {state.kind === 'detached' && (
             <Button size="sm" variant="ghost" icon={<RefreshCw className="size-4" />} onClick={() => void attach(mode.current)}>
-              Połącz ponownie
+              {tr('reconnect')}
             </Button>
           )}
         </span>

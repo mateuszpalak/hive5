@@ -12,7 +12,6 @@ import {
   inlineDecisionLabel,
   moveVisibleWidget,
   moveWidget,
-  plural,
   positionLabel,
   reorderWidget,
   resolveWidgets,
@@ -91,8 +90,16 @@ describe('dashboard widgets', () => {
     expect(DASHBOARD_EVENTS).toContain('agent.plan.changed');
   });
 
-  it('pluralizes in Polish', () => {
-    expect([1, 2, 4, 5, 12, 22, 25].map((n) => plural(n, 'błąd', 'błędy', 'błędów'))).toEqual(['błąd', 'błędy', 'błędy', 'błędów', 'błędów', 'błędy', 'błędów']);
+  it('pluralizes in Polish (1 błąd, 2 błędy, 5 błędów, 12 błędów, 22 błędy)', () => {
+    expect([1, 2, 4, 5, 12, 22, 25].map((n) => countersHealth({ errors: { open: n, perDay: [] } }).issues[0]!.label)).toEqual([
+      '1 błąd do naprawy',
+      '2 błędy do naprawy',
+      '4 błędy do naprawy',
+      '5 błędów do naprawy',
+      '12 błędów do naprawy',
+      '22 błędy do naprawy',
+      '25 błędów do naprawy',
+    ]);
   });
 
   it('summarizes counter health: calm when nothing needs attention', () => {

@@ -10,6 +10,9 @@ import { usePendingUploads } from '../attachments/usePendingUploads';
 import { activeMentionQuery, filterCandidates, insertMention, MENTION_GROUP_LABEL, toMarkup, type MentionCandidate, type PickedMention } from '../mentions';
 import { activeSlashQuery, filterCommands, parseSlash, type SlashCommand } from '../slash';
 import { SlashMenu } from './SlashMenu';
+import { chatComponentMessages } from './messages';
+
+const { t: tr, rich } = chatComponentMessages;
 
 export interface ComposerProps {
   channelId: Id;
@@ -317,7 +320,7 @@ export function Composer({
       {open && options.length > 0 && (
         <div
           role="listbox"
-          aria-label="Wspomnij osobę lub agenta"
+          aria-label={tr('composer.mentionList')}
           className="absolute bottom-full left-0 z-20 mb-2 w-full max-w-sm animate-pop-in rounded-xl border border-border bg-surface p-1 shadow-pop"
         >
           {options.map((c, i) => (
@@ -371,8 +374,8 @@ export function Composer({
               <Button
                 variant="ghost"
                 size="icon-sm"
-                aria-label="Dodaj pliki"
-                title="Dodaj pliki (możesz też wkleić lub upuścić)"
+                aria-label={tr('composer.addFiles')}
+                title={tr('composer.addFilesTitle')}
                 onClick={() => fileInput.current?.click()}
                 disabled={disabled}
                 className="shrink-0"
@@ -394,7 +397,7 @@ export function Composer({
               />
             </>
           )}
-          <Button variant="ghost" size="icon-sm" aria-label="Wspomnij" title="Wspomnij (@)" onClick={startMention} disabled={disabled} className="shrink-0">
+          <Button variant="ghost" size="icon-sm" aria-label={tr('composer.mention')} title={tr('composer.mentionTitle')} onClick={startMention} disabled={disabled} className="shrink-0">
             <AtSign className="size-4" />
           </Button>
           <textarea
@@ -402,8 +405,8 @@ export function Composer({
             value={text}
             rows={1}
             disabled={disabled}
-            placeholder={placeholder ?? 'Napisz wiadomość…'}
-            aria-label={placeholder ?? 'Wiadomość'}
+            placeholder={placeholder ?? tr('composer.placeholder')}
+            aria-label={placeholder ?? tr('composer.field')}
             {...(slashOpen && slashOptions.length ? { 'aria-controls': 'composer-slash-menu', 'aria-activedescendant': `composer-slash-${activeIdx}` } : {})}
             onChange={(e) => {
               setText(e.target.value);
@@ -419,32 +422,32 @@ export function Composer({
           {initial ? (
             <div className="flex shrink-0 gap-1">
               <Button variant="ghost" size="sm" onClick={onCancel}>
-                Anuluj
+                {tr('cancel')}
               </Button>
               <Button variant="primary" size="sm" loading={sending} disabled={!text.trim()} onClick={() => void submit()}>
-                {submitLabel ?? 'Zapisz'}
+                {submitLabel ?? tr('save')}
               </Button>
             </div>
           ) : stopping ? (
             <Button
               variant="outline"
               size="sm"
-              aria-label="Zatrzymaj (Esc)"
+              aria-label={tr('composer.stop')}
               title={stop!.title}
               onClick={stop!.onStop}
               data-testid="composer-stop"
               className="mb-0.5 h-7 shrink-0 gap-1.5 rounded-md px-2 text-[13px]"
             >
               <Square className="size-3 fill-current" aria-hidden />
-              Zatrzymaj
+              {tr('composer.stopShort')}
               <kbd className="hidden rounded border border-border bg-surface-2 px-1 font-mono text-[10px] leading-4 text-muted sm:inline">Esc</kbd>
             </Button>
           ) : (
             <Button
               variant={canSend ? 'primary' : 'ghost'}
               size="icon-sm"
-              aria-label="Wyślij"
-              title={withFiles && uploads.uploading ? 'Poczekaj na wysłanie plików' : 'Wyślij (Enter)'}
+              aria-label={tr('composer.send')}
+              title={withFiles && uploads.uploading ? tr('composer.waitForFiles') : tr('composer.sendTitle')}
               loading={sending}
               disabled={!canSend}
               onClick={() => void submit()}
@@ -457,29 +460,25 @@ export function Composer({
       </div>
       {dragging && (
         <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-xl border-2 border-dashed border-accent bg-surface/80 text-sm font-medium text-fg">
-          Upuść pliki, aby je załączyć
+          {tr('composer.drop')}
         </div>
       )}
       {!compact && (
         <p className="mt-1 hidden px-1 text-[11px] text-subtle md:block">
-          <Kbd>Enter</Kbd> wyślij · <Kbd>Shift</Kbd>+<Kbd>Enter</Kbd> nowa linia · <Kbd>@</Kbd> wzmianka
-          {commands?.length ? (
-            <>
-              {' '}
-              · <Kbd>/</Kbd> polecenia
-            </>
-          ) : null}{' '}
-          · markdown{withFiles ? ' · pliki: wklej lub upuść' : ''}
+          {rich('composer.hint', { enter: <Kbd>Enter</Kbd>, shift: <Kbd>Shift</Kbd>, enter2: <Kbd>Enter</Kbd>, at: <Kbd>@</Kbd> })}
+          {commands?.length ? rich('composer.hintCommands', { slash: <Kbd>/</Kbd> }) : null}
+          {tr('composer.hintMarkdown')}
+          {withFiles ? tr('composer.hintFiles') : ''}
         </p>
       )}
     </div>
   );
 }
 
-/** PLQ-431: the tokens waiting in the composer — each is sent with the message, × removes it. */
+/** PLQ-431: the tokens waiting in the composer: each is sent with the message, × removes it. */
 function TokenChips({ tokens, onRemove }: { tokens: readonly ComposerToken[]; onRemove: (t: ComposerToken) => void }) {
   return (
-    <ul aria-label="Dołączone do wiadomości" className="mb-1.5 flex flex-wrap gap-1.5 px-1" data-testid="composer-tokens">
+    <ul aria-label={tr('composer.tokens')} className="mb-1.5 flex flex-wrap gap-1.5 px-1" data-testid="composer-tokens">
       {tokens.map((t) => (
         <li key={t.id} className="flex max-w-full min-w-0 items-center gap-1 rounded-md border border-border bg-surface-2 py-0.5 pr-0.5 pl-2 text-xs" title={t.title}>
           <MessageSquareCode className="size-3.5 shrink-0 text-muted" aria-hidden />
@@ -487,7 +486,7 @@ function TokenChips({ tokens, onRemove }: { tokens: readonly ComposerToken[]; on
           <button
             type="button"
             onClick={() => onRemove(t)}
-            aria-label={`Usuń z wiadomości: ${t.label}`}
+            aria-label={tr('composer.removeToken', { label: t.label })}
             className="grid size-6 shrink-0 place-items-center rounded text-muted hover:bg-surface hover:text-fg focus-visible:outline-2 focus-visible:outline-accent pointer-coarse:size-10"
           >
             <X className="size-3.5" aria-hidden />

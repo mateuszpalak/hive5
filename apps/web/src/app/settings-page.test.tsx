@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Bell } from 'lucide-react';
 import type { WebModule } from '@/module-api';
@@ -68,6 +68,7 @@ vi.mock('./modules', () => {
 
 import { SettingsPage, SettingsSectionNav } from './SettingsPage';
 import { collectSettingsCards } from './settings-cards';
+import { setLocalePreference } from '@/lib/i18n';
 
 afterEach(() => {
   cleanup();
@@ -182,5 +183,33 @@ describe('collectSettingsCards', () => {
       'app',
     );
     expect(cards.map((c) => c.id)).toEqual(['a1', 'b1']);
+  });
+});
+
+describe('language picker (PLQ-478)', () => {
+  afterEach(() => {
+    session.settings = {};
+    setLocalePreference('pl');
+  });
+
+  it('saves the choice in the user settings and shows English copy for English', () => {
+    nav.search = { tab: 'appearance' };
+    renderPage();
+    const group = screen.getByRole('radiogroup', { name: 'Język' });
+    expect(group.querySelector('[aria-checked="true"]')?.textContent).toBe('English'); // absent = English
+    fireEvent.click(within(group).getByRole('radio', { name: 'Polski' }));
+    expect(session.updateSettings).toHaveBeenCalledWith({ locale: 'pl' });
+    fireEvent.click(within(group).getByRole('radio', { name: 'Systemowy' }));
+    expect(session.updateSettings).toHaveBeenCalledWith({ locale: 'system' });
+    cleanup();
+
+    setLocalePreference('en');
+    session.settings = { locale: 'en' };
+    renderPage();
+    const en = screen.getByRole('radiogroup', { name: 'Language' });
+    expect(en.querySelector('[aria-checked="true"]')?.textContent).toBe('English');
+    expect(within(en).getByRole('radio', { name: 'System' })).toBeTruthy();
+    expect(screen.getByRole('radiogroup', { name: 'Theme' })).toBeTruthy();
+    expect(screen.getByText('Settings')).toBeTruthy();
   });
 });

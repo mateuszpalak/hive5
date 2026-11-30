@@ -122,7 +122,7 @@ describe('profile card', () => {
     const dialog = await screen.findByRole('dialog', { name: /Recenzent/ });
     expect(dialog.textContent).toContain('Przegląda pull requesty');
     expect(dialog.textContent).toContain('claude · sonnet');
-    expect(dialog.textContent).toContain('Ask first');
+    expect(dialog.textContent).toContain('Pytaj najpierw');
     expect(dialog.textContent).toContain('code-review');
     expect(await screen.findByRole('button', { name: /Właściciel: Ala Kowalska/ })).toBeTruthy();
 

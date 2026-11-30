@@ -5,6 +5,9 @@ import { ApiError, SidebarItem, SidebarNavGroup, useSession } from '@/shell';
 import { useBoard } from './api';
 import { pickView } from './logic';
 import { useRememberedBoard } from './view';
+import { tasksMessages } from './messages';
+
+const { t } = tasksMessages;
 
 /**
  * The Tasks section sidebar: the boards of the top bar's project ("All boards" with two or
@@ -25,8 +28,8 @@ export function BoardsSection() {
     if (stale) setView(null);
   }, [stale, setView]);
 
-  if (!projectId && projects.length === 0) return <p className="px-2 py-1 text-sm text-sidebar-muted">Brak projektów</p>;
-  if (!projectId) return <p className="px-2 py-1 text-sm text-sidebar-muted">Wybierz projekt w górnym pasku, żeby zobaczyć jego tablice.</p>;
+  if (!projectId && projects.length === 0) return <p className="px-2 py-1 text-sm text-sidebar-muted">{t('noProjects')}</p>;
+  if (!projectId) return <p className="px-2 py-1 text-sm text-sidebar-muted">{t('pickAProjectInThe')}</p>;
   if (!boards || boards.length === 0) return null;
 
   const view = pickView(boards, remembered);
@@ -36,11 +39,11 @@ export function BoardsSection() {
     if (!onBoard) void navigate({ to: '/tasks' });
   };
   return (
-    <SidebarNavGroup label="Tablice">
+    <SidebarNavGroup label={t('boards')}>
       {boards.map((b) => (
         <SidebarItem key={b.id} active={onBoard && shown === b.id} icon={<KanbanSquare />} label={b.name} onClick={() => open(b.id)} />
       ))}
-      {boards.length > 1 && <SidebarItem active={onBoard && shown === 'all'} icon={<Layers />} label="Wszystkie tablice" onClick={() => open('all')} />}
+      {boards.length > 1 && <SidebarItem active={onBoard && shown === 'all'} icon={<Layers />} label={t('allBoards')} onClick={() => open('all')} />}
     </SidebarNavGroup>
   );
 }

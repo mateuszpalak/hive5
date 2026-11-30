@@ -3,6 +3,9 @@ import { useNavigate } from '@tanstack/react-router';
 import type { CanvasDocument, Id } from '@hive/contracts';
 import { Button, Dialog, Field, Input, Select, toast } from '@/ui';
 import { usePublish } from './api';
+import { canvasMessages } from './messages';
+
+const { t } = canvasMessages;
 
 /** "Publish to knowledge": creates (first time) or updates the knowledge doc of the canvas. */
 export function PublishDialog({ open, onClose, channelId, canvas, defaultTitle }: { open: boolean; onClose: () => void; channelId: Id; canvas: CanvasDocument; defaultTitle: string }) {
@@ -24,12 +27,12 @@ export function PublishDialog({ open, onClose, channelId, canvas, defaultTitle }
       {
         onSuccess: ({ doc }) => {
           onClose();
-          toast.success(doc.created ? 'Opublikowano w bazie wiedzy' : `Zaktualizowano dokument w wiedzy (wersja ${doc.version})`, {
+          toast.success(doc.created ? t('publish.created') : t('publish.updated', { version: doc.version }), {
             description: doc.title,
-            action: { label: 'Otwórz', onClick: () => void navigate({ to: '/knowledge/doc/$docId', params: { docId: doc.id } }) },
+            action: { label: t('publish.open'), onClick: () => void navigate({ to: '/knowledge/doc/$docId', params: { docId: doc.id } }) },
           });
         },
-        onError: (err) => toast.error('Nie udało się opublikować', { description: (err as Error).message }),
+        onError: (err) => toast.error(t('publish.failed'), { description: (err as Error).message }),
       },
     );
 
@@ -37,19 +40,15 @@ export function PublishDialog({ open, onClose, channelId, canvas, defaultTitle }
     <Dialog
       open={open}
       onClose={onClose}
-      title={again ? 'Zaktualizować dokument w wiedzy?' : 'Opublikować do wiedzy?'}
-      description={
-        again
-          ? 'Bieżąca treść dokumentu kanału trafi do opublikowanego wcześniej dokumentu jako jego nowa wersja.'
-          : 'Powstanie dokument w bazie wiedzy, który zobaczą ludzie i agenci w wybranym zakresie. Kolejne publikacje zaktualizują ten sam dokument.'
-      }
+      title={again ? t('publish.updateTitle') : t('publish.title')}
+      description={again ? t('publish.updateDescription') : t('publish.description')}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Anuluj
+            {t('cancel')}
           </Button>
           <Button variant="primary" loading={publish.isPending} onClick={submit}>
-            {again ? 'Aktualizuj' : 'Opublikuj'}
+            {again ? t('publish.update') : t('publish.publish')}
           </Button>
         </>
       }
@@ -61,13 +60,13 @@ export function PublishDialog({ open, onClose, channelId, canvas, defaultTitle }
           submit();
         }}
       >
-        <Field label="Tytuł dokumentu">{(p) => <Input {...p} value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} />}</Field>
-        <Field label="Zakres" help={again ? 'Domyślnie bez zmian.' : 'Domyślnie projekt kanału, a gdy kanał nie ma projektu — cała organizacja.'}>
+        <Field label={t('publish.docTitle')}>{(p) => <Input {...p} value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} />}</Field>
+        <Field label={t('publish.scope')} help={again ? t('publish.scopeKeep') : t('publish.scopeHelp')}>
           {(p) => (
             <Select {...p} value={scope} onChange={(e) => setScope(e.target.value as typeof scope)}>
-              <option value="auto">{again ? 'Bez zmian' : 'Automatycznie'}</option>
-              <option value="org">Cała organizacja</option>
-              <option value="project">Projekt kanału</option>
+              <option value="auto">{again ? t('publish.keep') : t('publish.auto')}</option>
+              <option value="org">{t('publish.org')}</option>
+              <option value="project">{t('publish.project')}</option>
             </Select>
           )}
         </Field>

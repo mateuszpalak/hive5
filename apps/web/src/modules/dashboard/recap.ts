@@ -1,9 +1,10 @@
 import type { DashboardActivityItem, DashboardData, DashboardDecision } from '@hive/contracts';
 import { MESSAGE_KINDS } from './logic';
+import { dashboardMessages } from './messages';
 
 /**
  * "Since your last visit": what changed since the person last marked the recap as seen, assembled from the
- * dashboard feed already on screen (decisions + activity) — no extra request, no model call.
+ * dashboard feed already on screen (decisions + activity): no extra request, no model call.
  */
 
 export type RecapGroupId = 'failed' | 'waiting' | 'handoffs' | 'messages' | 'done' | 'knowledge';
@@ -30,13 +31,21 @@ export interface RecapGroup {
   events: number;
 }
 
-export const RECAP_GROUPS: { id: RecapGroupId; label: string; tone: RecapTone }[] = [
-  { id: 'failed', label: 'Nie powiodło się', tone: 'danger' },
-  { id: 'waiting', label: 'Czeka na Twoją decyzję', tone: 'warning' },
-  { id: 'handoffs', label: 'Przekazania', tone: 'warning' },
-  { id: 'messages', label: 'Wiadomości i wzmianki', tone: 'info' },
-  { id: 'done', label: 'Ukończone', tone: 'success' },
-  { id: 'knowledge', label: 'Nowe w Wiedzy', tone: 'info' },
+const group = (id: RecapGroupId, tone: RecapTone) => ({
+  id,
+  tone,
+  get label() {
+    return dashboardMessages.t(`recap.${id}`);
+  },
+});
+
+export const RECAP_GROUPS: { id: RecapGroupId; readonly label: string; tone: RecapTone }[] = [
+  group('failed', 'danger'),
+  group('waiting', 'warning'),
+  group('handoffs', 'warning'),
+  group('messages', 'info'),
+  group('done', 'success'),
+  group('knowledge', 'info'),
 ];
 
 /** Without a mark the recap covers a day; the feed itself reaches back about a week. */
@@ -87,7 +96,7 @@ function decisionCollapseKey(d: DashboardDecision): string {
 }
 
 const COUNT_DETAIL: Partial<Record<RecapGroupId, (n: number) => string>> = {
-  messages: (n) => `${n} ${n >= 2 && n <= 4 ? 'nowe wiadomości' : 'nowych wiadomości'} w tej rozmowie`,
+  messages: (n) => dashboardMessages.t('recap.newMessages', { count: n }),
 };
 
 export function buildRecap(data: Pick<DashboardData, 'decisions' | 'activity'>, since: string, limit = 5): RecapGroup[] {
@@ -131,7 +140,7 @@ export function buildRecap(data: Pick<DashboardData, 'decisions' | 'activity'>, 
     const list = [...(rows.get(g.id)?.values() ?? [])]
       .map((r) => (r.count > 1 && COUNT_DETAIL[g.id] ? { ...r, detail: COUNT_DETAIL[g.id]!(r.count) } : r))
       .sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
-    if (list.length) out.push({ ...g, items: list.slice(0, limit), total: list.length, events: list.reduce((n, r) => n + r.count, 0) });
+    if (list.length) out.push({ id: g.id, label: g.label, tone: g.tone, items: list.slice(0, limit), total: list.length, events: list.reduce((n, r) => n + r.count, 0) });
   }
   return out;
 }

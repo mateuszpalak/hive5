@@ -2,6 +2,7 @@ import { handoffResponseSchema, handoffsResponseSchema, teamSettingsResponseSche
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { DecideHandoffBody, HandoffStatus, TeamSettingsBody } from '@hive/contracts';
 import { api, teamKeys, useSession } from '@/shell';
+import { teamMessages } from './messages';
 
 export function useHandoffs(box: 'incoming' | 'outgoing', statuses?: HandoffStatus[]) {
   const { org } = useSession();
@@ -52,13 +53,22 @@ export function useCancelHandoff() {
   });
 }
 
-export const HANDOFF_STATUS: Record<HandoffStatus, { label: string; tone: 'neutral' | 'accent' | 'success' | 'danger' | 'info' | 'warning' | 'waiting' }> = {
-  pending: { label: 'Czeka na decyzję', tone: 'waiting' },
-  accepted: { label: 'Przyjęte', tone: 'info' },
-  running: { label: 'W toku', tone: 'accent' },
-  done: { label: 'Gotowe', tone: 'success' },
-  failed: { label: 'Nieudane', tone: 'danger' },
-  rejected: { label: 'Odrzucone', tone: 'neutral' },
-  cancelled: { label: 'Anulowane', tone: 'neutral' },
-  expired: { label: 'Wygasło', tone: 'neutral' },
+type HandoffTone = 'neutral' | 'accent' | 'success' | 'danger' | 'info' | 'warning' | 'waiting';
+
+const status = (s: HandoffStatus, tone: HandoffTone) => ({
+  tone,
+  get label() {
+    return teamMessages.t(`status.${s}`);
+  },
+});
+
+export const HANDOFF_STATUS: Record<HandoffStatus, { readonly label: string; tone: HandoffTone }> = {
+  pending: status('pending', 'waiting'),
+  accepted: status('accepted', 'info'),
+  running: status('running', 'accent'),
+  done: status('done', 'success'),
+  failed: status('failed', 'danger'),
+  rejected: status('rejected', 'neutral'),
+  cancelled: status('cancelled', 'neutral'),
+  expired: status('expired', 'neutral'),
 };

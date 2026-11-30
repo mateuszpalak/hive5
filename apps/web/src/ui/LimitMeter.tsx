@@ -1,6 +1,7 @@
 import { AlertTriangle, CircleCheck, CircleHelp, OctagonAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { cn } from './cn';
+import { uiMessages } from './messages';
 import { formatRenewsAt, formatRenewsIn, LIMIT_LEVEL_LABEL, limitLevel, remainingPercent, type LimitLevel } from './limit-meter';
 
 /** readable amber ink (≥ 4.5:1 in both themes); the raw warning token is tuned for chips */
@@ -43,8 +44,12 @@ export function LimitMeter({ label, usedPercent, resetsAt, now, className }: Lim
   const level = limitLevel(left);
   const renewsIn = formatRenewsIn(resetsAt, now);
   const renewsAt = formatRenewsAt(resetsAt, now);
-  const value = left === null ? 'Nieznane' : `Zostało ${left}%`;
-  const valueText = [left === null ? 'Limit nieznany' : `Zostało ${left}%, ${LIMIT_LEVEL_LABEL[level].toLowerCase()}`, renewsIn && `${renewsIn}${renewsAt ? ` (${renewsAt})` : ''}`]
+  const { t } = uiMessages;
+  const value = left === null ? t('limit.unknown') : t('limit.left', { percent: left });
+  const valueText = [
+    left === null ? t('limit.unknownLimit') : t('limit.leftLevel', { percent: left, level: LIMIT_LEVEL_LABEL[level].toLowerCase() }),
+    renewsIn && `${renewsIn}${renewsAt ? ` (${renewsAt})` : ''}`,
+  ]
     .filter(Boolean)
     .join(', ');
   return (

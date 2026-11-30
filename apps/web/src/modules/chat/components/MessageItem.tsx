@@ -17,6 +17,9 @@ import { GuestBadge, GuestNote, isGuestReply } from './GuestNote';
 import { SteerMark, steerMark } from './SteerMark';
 import { MessageBody } from './MessageBody';
 import { RoutedNote } from './RoutedNote';
+import { chatComponentMessages } from './messages';
+
+const { t: tr } = chatComponentMessages;
 
 export const QUICK_REACTIONS = ['👍', '❤️', '😂', '🎉', '👀', '✅'];
 export const EMOJIS = ['👍', '👎', '❤️', '😂', '😮', '😢', '🎉', '🔥', '👀', '✅', '❌', '🙏', '🚀', '💯', '🤔', '👏', '😅', '🙌', '⚠️', '🐛', '💡', '📌', '⏳', '🤖'];
@@ -68,7 +71,7 @@ function EmojiPicker({ onPick, onClose }: { onPick: (e: string) => void; onClose
     <div
       ref={ref}
       role="dialog"
-      aria-label="Wybierz reakcję"
+      aria-label={tr('message.pickReaction')}
       className="absolute top-full right-0 z-30 mt-1 grid w-64 animate-pop-in grid-cols-8 gap-0.5 rounded-xl border border-border bg-surface p-1.5 shadow-pop"
     >
       {EMOJIS.map((e) => (
@@ -109,7 +112,7 @@ function StreamingIndicator({
     return (
       <span className="inline-flex items-center gap-1.5 text-sm text-muted">
         <ListChecks className="size-4 text-waiting-ink" aria-hidden />
-        Plan czeka na akceptację
+        {tr('message.planWaiting')}
       </span>
     );
   }
@@ -118,7 +121,7 @@ function StreamingIndicator({
     return (
       <span className="inline-flex items-center gap-1.5 text-sm text-muted">
         <PauseCircle className="size-4 text-waiting-ink" aria-hidden />
-        {restart ? 'Przerwane przez restart — czeka na decyzję' : 'Wstrzymano przy limicie — czeka na decyzję'}
+        {restart ? tr('message.restartPaused') : tr('message.limitPaused')}
       </span>
     );
   }
@@ -129,7 +132,7 @@ function StreamingIndicator({
         <span className="size-1.5 animate-bounce rounded-full bg-current [animation-delay:-0.15s]" />
         <span className="size-1.5 animate-bounce rounded-full bg-current" />
       </span>
-      {activity ? `Używa narzędzia: ${activity}` : 'Pisze odpowiedź…'}
+      {activity ? tr('message.usingTool', { tool: activity }) : tr('message.writing')}
     </span>
   );
 }
@@ -146,16 +149,16 @@ export function messagePayerId(m: Pick<ChatMessage, 'author' | 'metadata'>): Id 
 }
 
 function PayerLabel({ payerId, lookup, me }: { payerId: Id; lookup: NameLookup; me: Id }) {
-  const who = payerId === me ? 'Twoim' : lookup.userName(payerId);
+  const who = lookup.userName(payerId);
   return (
-    <span className="min-w-0 truncate text-xs text-subtle" title="Agent jest wspólny dla zespołu, a każdą odpowiedź opłaca limit Claude osoby, która go wywołała">
-      {payerId === me ? `na ${who} limicie` : `na limicie: ${who}`}
+    <span className="min-w-0 truncate text-xs text-subtle" title={tr('message.payerTitle')}>
+      {payerId === me ? tr('message.payerMine') : tr('message.payerOther', { name: who })}
     </span>
   );
 }
 
 /**
- * PLQ-414: the agent did not run — the caller has no Claude account or no limit left. There is no
+ * PLQ-414: the agent did not run: the caller has no Claude account or no limit left. There is no
  * fallback to another account: the caller may hand the turn to someone with free limits.
  */
 function PayerBlocked({ m, payerId, lookup, me }: { m: ChatMessage; payerId: Id | null; lookup: NameLookup; me: Id }) {
@@ -163,16 +166,14 @@ function PayerBlocked({ m, payerId, lookup, me }: { m: ChatMessage; payerId: Id 
   const runId = m.metadata?.['runId'];
   if ((reason !== 'limit' && reason !== 'no_account') || typeof runId !== 'string') return null;
   const mine = payerId === me;
-  const what = reason === 'limit' ? 'limit Claude się wyczerpał' : 'brak połączonego konta Claude';
+  const what = reason === 'limit' ? tr('message.limitExhausted') : tr('message.noAccount');
   return (
     <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
       <Gauge className="size-4 shrink-0 text-warning" aria-hidden />
       <span className="min-w-0 flex-1 text-fg">
-        {mine
-          ? `Nie ruszyło na Twoim koncie (${what}). Zleć odpowiedź komuś z wolnym limitem — zobaczysz ją tutaj.`
-          : `Nie ruszyło na koncie osoby, która wywołała agenta (${payerId ? lookup.userName(payerId) : 'nieznana osoba'}: ${what}). Może ona zlecić wykonanie komuś z wolnym limitem.`}
+        {mine ? tr('message.blockedMine', { what }) : tr('message.blockedOther', { name: payerId ? lookup.userName(payerId) : tr('message.unknownPerson'), what })}
       </span>
-      {mine && <HandoffButton size="sm" variant="outline" target={{ kind: 'run', id: runId, title: `Odpowiedź agenta ${lookup.actorName(m.author)}` }} agentId={m.author.id ?? null} />}
+      {mine && <HandoffButton size="sm" variant="outline" target={{ kind: 'run', id: runId, title: tr('message.handoffTitle', { name: lookup.actorName(m.author) }) }} agentId={m.author.id ?? null} />}
     </div>
   );
 }
@@ -236,7 +237,7 @@ export const MessageItem = memo(function MessageItem({
   if (m.deletedAt) {
     return (
       <div className="px-4 py-1 md:px-5" data-chat-row="" data-deleted="" {...(mine ? { 'data-mine': '' } : {})}>
-        <div className="flex items-center gap-3 pl-12 text-sm text-subtle italic">Wiadomość została usunięta</div>
+        <div className="flex items-center gap-3 pl-12 text-sm text-subtle italic">{tr('message.deleted')}</div>
         {!inThread && m.replyCount > 0 && actions.onReply && <ThreadSummary m={m} onOpen={() => actions.onReply?.(m)} />}
       </div>
     );
@@ -259,15 +260,15 @@ export const MessageItem = memo(function MessageItem({
   }
 
   const menu: MenuItem[] = [
-    ...(actions.onReply && !inThread ? [{ label: 'Odpowiedz w wątku', icon: <MessageSquareReply />, onSelect: () => actions.onReply!(m) }] : []),
-    ...(actions.onRemind ? [{ label: 'Przypomnij mi później', icon: <AlarmClock />, onSelect: () => actions.onRemind!(m) }] : []),
-    { label: 'Utwórz zadanie z rozmowy', icon: <ListTodo />, onSelect: () => actions.onCreateTask(m) },
-    { label: 'Zapisz do wiedzy', icon: <BookmarkPlus />, onSelect: () => actions.onSaveKnowledge(m) },
-    { label: 'Kopiuj link', icon: <Copy />, onSelect: () => actions.onCopyLink(m) },
-    ...(streaming && canWrite ? [{ label: 'Przerwij odpowiedź', icon: <CircleStop />, onSelect: () => actions.onCancelAgent(m) }] : []),
+    ...(actions.onReply && !inThread ? [{ label: tr('message.replyInThread'), icon: <MessageSquareReply />, onSelect: () => actions.onReply!(m) }] : []),
+    ...(actions.onRemind ? [{ label: tr('message.remind'), icon: <AlarmClock />, onSelect: () => actions.onRemind!(m) }] : []),
+    { label: tr('message.createTask'), icon: <ListTodo />, onSelect: () => actions.onCreateTask(m) },
+    { label: tr('message.saveKnowledge'), icon: <BookmarkPlus />, onSelect: () => actions.onSaveKnowledge(m) },
+    { label: tr('message.copyLink'), icon: <Copy />, onSelect: () => actions.onCopyLink(m) },
+    ...(streaming && canWrite ? [{ label: tr('message.stopReply'), icon: <CircleStop />, onSelect: () => actions.onCancelAgent(m) }] : []),
     ...(mine || canModerate ? [{ type: 'separator' as const }] : []),
-    ...(mine && !m.pending ? [{ label: 'Edytuj', icon: <Pencil />, onSelect: () => setEditing(true) }] : []),
-    ...((mine || canModerate) && !m.pending ? [{ label: 'Usuń', icon: <Trash2 />, danger: true, onSelect: () => actions.onDelete(m) }] : []),
+    ...(mine && !m.pending ? [{ label: tr('message.edit'), icon: <Pencil />, onSelect: () => setEditing(true) }] : []),
+    ...((mine || canModerate) && !m.pending ? [{ label: tr('message.delete'), icon: <Trash2 />, danger: true, onSelect: () => actions.onDelete(m) }] : []),
   ];
 
   return (
@@ -304,9 +305,9 @@ export const MessageItem = memo(function MessageItem({
         </div>
         <div className="min-w-0 flex-1" data-chat-part="content">
           {m.alsoSentToChannel && m.threadId && !inThread && (
-            <button type="button" onClick={() => actions.onReply?.(m)} title="Pokaż wątek" className="mb-0.5 inline-flex max-w-full items-center gap-1 text-xs text-subtle hover:text-fg">
+            <button type="button" onClick={() => actions.onReply?.(m)} title={tr('message.showThread')} className="mb-0.5 inline-flex max-w-full items-center gap-1 text-xs text-subtle hover:text-fg">
               <CornerDownRight className="size-3 shrink-0" />
-              {threadRootPreview ? <span className="truncate">odpowiedź w wątku „{threadRootPreview}”</span> : 'odpowiedź w wątku'}
+              {threadRootPreview ? <span className="truncate">{tr('message.threadReplyTo', { preview: threadRootPreview })}</span> : tr('message.threadReply')}
             </button>
           )}
           {!compact && (
@@ -319,7 +320,7 @@ export const MessageItem = memo(function MessageItem({
               >
                 {name}
               </ChatProfileLink>
-              {m.author.kind === 'agent' && <span className="rounded bg-info-soft px-1 text-[10px] font-semibold tracking-wide text-info uppercase">agent</span>}
+              {m.author.kind === 'agent' && <span className="rounded bg-info-soft px-1 text-[10px] font-semibold tracking-wide text-info uppercase">{tr('message.agentBadge')}</span>}
               {guest && <GuestBadge />}
               <time className="shrink-0 text-xs text-subtle" dateTime={m.createdAt} title={fullDateLabel(m.createdAt)}>
                 {timeLabel(m.createdAt)}
@@ -369,14 +370,14 @@ export const MessageItem = memo(function MessageItem({
               {!streaming && <PayerBlocked m={m} payerId={payerId} lookup={lookup} me={user.id} />}
               {guest && !streaming && <GuestNote m={m} lookup={lookup} />}
               {steer && <SteerMark mark={steer} lookup={lookup} />}
-              {m.editedAt && <span className="text-[11px] text-subtle">(edytowano)</span>}
-              {m.alsoSentToChannel && inThread && <span className="ml-1 text-[11px] text-subtle">(wysłano też na kanał)</span>}
+              {m.editedAt && <span className="text-[11px] text-subtle">{tr('message.edited')}</span>}
+              {m.alsoSentToChannel && inThread && <span className="ml-1 text-[11px] text-subtle">{tr('message.alsoSent')}</span>}
               {m.failed && (
                 <div className="text-xs text-danger">
-                  Nie wysłano.{' '}
+                  {tr('message.notSent')}{' '}
                   {actions.onRetry && (
                     <button type="button" className="font-medium underline" onClick={() => actions.onRetry?.(m)}>
-                      Spróbuj ponownie
+                      {tr('retry')}
                     </button>
                   )}
                 </div>
@@ -424,20 +425,26 @@ export const MessageItem = memo(function MessageItem({
           {rateable && <FeedbackButtons rating={rating} onUp={rateUp} onDown={rateDown} />}
           {canWrite &&
             (rateable ? QUICK_REACTIONS.slice(1, 3) : QUICK_REACTIONS.slice(0, 3)).map((e) => (
-              <button key={e} type="button" className="hidden size-7 place-items-center rounded-md text-base hover:bg-surface-2 sm:grid" onClick={() => react(e)} aria-label={`Reakcja ${e}`}>
+              <button
+                key={e}
+                type="button"
+                className="hidden size-7 place-items-center rounded-md text-base hover:bg-surface-2 sm:grid"
+                onClick={() => react(e)}
+                aria-label={tr('message.reaction', { emoji: e })}
+              >
                 {e}
               </button>
             ))}
           {canWrite && (
             <div className="relative">
-              <Button variant="ghost" size="icon-sm" aria-label="Dodaj reakcję" title="Dodaj reakcję" onClick={() => setPicker((p) => !p)}>
+              <Button variant="ghost" size="icon-sm" aria-label={tr('message.addReaction')} title={tr('message.addReaction')} onClick={() => setPicker((p) => !p)}>
                 <SmilePlus className="size-4" />
               </Button>
               {picker && <EmojiPicker onPick={react} onClose={() => setPicker(false)} />}
             </div>
           )}
           {actions.onReply && !inThread && (
-            <Button variant="ghost" size="icon-sm" aria-label="Odpowiedz w wątku" title="Odpowiedz w wątku" onClick={() => actions.onReply?.(m)}>
+            <Button variant="ghost" size="icon-sm" aria-label={tr('message.replyInThread')} title={tr('message.replyInThread')} onClick={() => actions.onReply?.(m)}>
               <MessageSquareReply className="size-4" />
             </Button>
           )}
@@ -445,7 +452,7 @@ export const MessageItem = memo(function MessageItem({
             align="end"
             items={menu}
             trigger={(p) => (
-              <Button {...p} variant="ghost" size="icon-sm" aria-label="Więcej akcji" title="Więcej">
+              <Button {...p} variant="ghost" size="icon-sm" aria-label={tr('message.more')} title={tr('message.moreTitle')}>
                 <MoreHorizontal className="size-4" />
               </Button>
             )}
@@ -478,7 +485,7 @@ function ThreadSummary({ m, onOpen }: { m: ChatMessage; onOpen: () => void }) {
     <button type="button" onClick={onOpen} className="mt-1 inline-flex items-center gap-2 rounded-md px-1 py-0.5 text-sm font-medium text-accent-hover hover:bg-accent-soft dark:text-accent">
       <MessageSquareReply className="size-3.5" />
       {replyLabel(m.replyCount)}
-      {m.lastReplyAt && <span className="font-normal text-subtle">· ostatnia {timeLabel(m.lastReplyAt)}</span>}
+      {m.lastReplyAt && <span className="font-normal text-subtle">{tr('thread.lastReply', { time: timeLabel(m.lastReplyAt) })}</span>}
     </button>
   );
 }

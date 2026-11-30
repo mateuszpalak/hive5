@@ -8,6 +8,9 @@ import { ScopeBadge, TagList, TypeBadge, useInternalLinkHandler } from './compon
 import { DocDetails } from './DocDetails';
 import { HistoryPanel } from './HistoryPanel';
 import { formatDateTime, timeAgo } from './labels';
+import { knowledgeMessages } from './messages';
+
+const { t } = knowledgeMessages;
 
 type Tab = 'content' | 'history';
 
@@ -29,9 +32,9 @@ export function DocPage() {
       <EmptyState
         className="h-full"
         icon={<FileText />}
-        title={missing ? 'Dokument nie istnieje' : 'Nie udało się wczytać dokumentu'}
-        description={missing ? 'Mógł zostać usunięty albo nie masz do niego dostępu.' : (detail.error as Error | null)?.message}
-        action={<Button onClick={() => void navigate({ to: '/knowledge' })}>Wróć do wiedzy</Button>}
+        title={missing ? t('theDocumentDoesNotExist2') : t('couldNotLoadTheDocument')}
+        description={missing ? t('itMayHaveBeenDeleted') : (detail.error as Error | null)?.message}
+        action={<Button onClick={() => void navigate({ to: '/knowledge' })}>{t('backToKnowledge')}</Button>}
       />
     );
   }
@@ -40,18 +43,18 @@ export function DocPage() {
   const copyLink = async () => {
     const url = platform.absoluteUrl(`/knowledge/doc/${doc.id}`);
     await navigator.clipboard.writeText(url);
-    toast.success('Skopiowano link');
+    toast.success(t('linkCopied'));
   };
   const copyMarkdownLink = async () => {
     await navigator.clipboard.writeText(`[${doc.title}](/knowledge/doc/${doc.id})`);
-    toast.success('Skopiowano link markdown', { description: 'Wklej go w innym dokumencie, aby je powiązać.' });
+    toast.success(t('markdownLinkCopied'), { description: t('pasteItIntoAnotherDocument') });
   };
 
   return (
     <div className="flex h-full flex-col">
       <header className="shrink-0 border-b border-border bg-surface px-4 py-3 sm:px-6">
         <div className="flex items-start gap-2">
-          <Button variant="ghost" size="icon-sm" aria-label="Wróć" onClick={() => (window.history.length > 1 ? window.history.back() : void navigate({ to: '/knowledge' }))}>
+          <Button variant="ghost" size="icon-sm" aria-label={t('back')} onClick={() => (window.history.length > 1 ? window.history.back() : void navigate({ to: '/knowledge' }))}>
             <ArrowLeft className="size-4" />
           </Button>
           <div className="min-w-0 flex-1">
@@ -71,31 +74,31 @@ export function DocPage() {
                 {detail.data.authorName}
               </span>
               <span>·</span>
-              <span title={formatDateTime(doc.updatedAt)}>zmieniono {timeAgo(doc.updatedAt)}</span>
+              <span title={formatDateTime(doc.updatedAt)}>{t('changedAgo', { ago: timeAgo(doc.updatedAt) })}</span>
               <span>·</span>
               <button type="button" className="hover:text-fg hover:underline" onClick={() => setTab('history')}>
-                wersja {doc.version}
+                {t('version', { version: doc.version })}
               </button>
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-1">
             {detail.data.canEdit && (
               <Button variant="primary" size="sm" icon={<Pencil className="size-4" />} onClick={() => void navigate({ to: '/knowledge/doc/$docId/edit', params: { docId: doc.id } as never })}>
-                <span className="hidden sm:inline">Edytuj</span>
+                <span className="hidden sm:inline">{t('edit2')}</span>
               </Button>
             )}
             <Menu
               align="end"
               trigger={(p) => (
-                <Button {...p} variant="ghost" size="icon" aria-label="Więcej">
+                <Button {...p} variant="ghost" size="icon" aria-label={t('more')}>
                   <MoreHorizontal className="size-4" />
                 </Button>
               )}
               items={[
-                { label: 'Kopiuj link', icon: <Copy />, onSelect: () => void copyLink() },
-                { label: 'Kopiuj link do powiązania', icon: <Link2 />, onSelect: () => void copyMarkdownLink() },
-                { label: 'Historia wersji', icon: <History />, onSelect: () => setTab('history') },
-                ...(detail.data.canDelete ? [{ type: 'separator' as const }, { label: 'Usuń dokument', icon: <Trash2 />, danger: true, onSelect: () => setConfirmDelete(true) }] : []),
+                { label: t('copyLink'), icon: <Copy />, onSelect: () => void copyLink() },
+                { label: t('copyALinkToConnect'), icon: <Link2 />, onSelect: () => void copyMarkdownLink() },
+                { label: t('versionHistory'), icon: <History />, onSelect: () => setTab('history') },
+                ...(detail.data.canDelete ? [{ type: 'separator' as const }, { label: t('deleteDocument'), icon: <Trash2 />, danger: true, onSelect: () => setConfirmDelete(true) }] : []),
               ]}
             />
           </div>
@@ -109,8 +112,8 @@ export function DocPage() {
       <div className="shrink-0 border-b border-border bg-surface px-2 sm:px-4">
         <Tabs
           items={[
-            { id: 'content', label: 'Treść', icon: <FileText /> },
-            { id: 'history', label: 'Historia', icon: <History /> },
+            { id: 'content', label: t('content'), icon: <FileText /> },
+            { id: 'history', label: t('history'), icon: <History /> },
           ]}
           value={tab}
           onChange={setTab}
@@ -124,7 +127,7 @@ export function DocPage() {
               {doc.body.trim() ? (
                 <Markdown className="text-[15px] [&_h1]:text-2xl [&_h2]:text-xl [&_li]:my-0.5 [&_p]:my-2">{doc.body}</Markdown>
               ) : (
-                <p className="text-sm text-subtle italic">Dokument jest pusty.</p>
+                <p className="text-sm text-subtle italic">{t('theDocumentIsEmpty')}</p>
               )}
             </article>
             {/* links, backlinks and metadata: in the right sidebar while it's open (PLQ-444, DocDetailsSection) */}
@@ -143,16 +146,16 @@ export function DocPage() {
         onClose={() => setConfirmDelete(false)}
         danger
         loading={remove.isPending}
-        title="Usunąć dokument?"
-        description={`„${doc.title}” zostanie usunięty wraz z historią wersji. Tej operacji nie można cofnąć.`}
-        confirmLabel="Usuń"
+        title={t('deleteTheDocument')}
+        description={t('willBeDeletedAlongWith', { title: doc.title })}
+        confirmLabel={t('delete')}
         onConfirm={() =>
           remove.mutate(doc.id, {
             onSuccess: () => {
-              toast.success('Dokument usunięty');
+              toast.success(t('documentDeleted'));
               void navigate({ to: '/knowledge' });
             },
-            onError: (err) => toast.error('Nie udało się usunąć', { description: (err as Error).message }),
+            onError: (err) => toast.error(t('couldNotDelete'), { description: (err as Error).message }),
           })
         }
       />

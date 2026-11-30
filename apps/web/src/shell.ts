@@ -75,4 +75,34 @@ export { noteAgentStatus, noteRunEvent, useAgentMood } from './lib/agent-mood';
 export { catalogKeys } from './lib/catalog-keys';
 export { useCatalogItem, useCatalogItems } from './lib/catalog';
 export { runnerStateLabel, PlatformCommandError } from './platform';
+/**
+ * PLQ-478: i18n for web modules. A module keeps its catalog in `modules/<m>/messages.ts`:
+ * `export const chatMessages = defineMessages('chat', { …en… }, { …pl… })`, then `chatMessages.t(key)`
+ * or `const { t } = chatMessages.useT()` in a component. Dates and numbers: the format helpers below.
+ */
+export {
+  compareText,
+  dateTimeFormat,
+  defineMessages,
+  formatDate,
+  formatDateParts,
+  formatDateTime,
+  formatList,
+  formatNumber,
+  formatRelative,
+  formatTime,
+  getLocale,
+  intlLocale,
+  lazyRecord,
+  numberFormat,
+  useLocale,
+  type Catalog,
+  type Locale,
+  type LocalePreference,
+  type Messages,
+  type PluralForms,
+  type PolishPluralForms,
+  type TFunction,
+  type Translation,
+} from './lib/i18n';
 export { composerTargetKey, composerTokens, useComposerTokens, withTokens, type ComposerTarget, type ComposerToken } from './lib/composer-tokens';

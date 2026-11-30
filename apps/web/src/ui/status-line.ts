@@ -1,3 +1,5 @@
+import { formatDateParts, formatTime } from '@/lib/i18n';
+import { uiMessages } from './messages';
 import { activeAgentStatus, activeStatus, type AgentStatusLine, type IsoDate, type StatusParts } from '@hive/contracts';
 
 /** a status ready to show (F11): a person's profile status or an agent's `set_status` line */
@@ -26,23 +28,22 @@ export function statusUntil(expiresAt: IsoDate | null | undefined, now: Date = n
   if (!expiresAt) return null;
   const end = new Date(expiresAt);
   if (Number.isNaN(end.getTime())) return null;
-  const time = new Intl.DateTimeFormat('pl-PL', { hour: '2-digit', minute: '2-digit' }).format(end);
+  const { t } = uiMessages;
+  const time = formatTime(end);
   // "do końca dnia" (until the end of the day) is stored as 23:59: read it as the day, not as a minute before midnight
   const endOfDay = end.getHours() === 23 && end.getMinutes() === 59;
-  if (sameDay(end, now)) return endOfDay ? 'do końca dnia' : `do ${time}`;
+  if (sameDay(end, now)) return endOfDay ? t('until.endOfDay') : t('until.time', { time });
   const tomorrow = new Date(now);
   tomorrow.setDate(now.getDate() + 1);
-  if (sameDay(end, tomorrow)) return endOfDay ? 'do końca jutra' : `do jutra, ${time}`;
+  if (sameDay(end, tomorrow)) return endOfDay ? t('until.endOfTomorrow') : t('until.tomorrow', { time });
   const days = (end.getTime() - now.getTime()) / 86_400_000;
   if (days < 6) {
-    // genitive weekday reads after "do": "do piątku"
-    const day = WEEKDAY_GENITIVE[end.getDay()]!;
-    return endOfDay ? `do ${day}` : `do ${day}, ${time}`;
+    // Polish uses the genitive weekday after "do": "do piątku"
+    const day = t(`weekday.${end.getDay() as 0 | 1 | 2 | 3 | 4 | 5 | 6}`);
+    return endOfDay ? t('until.weekday', { day }) : t('until.weekdayTime', { day, time });
   }
-  return `do ${new Intl.DateTimeFormat('pl-PL', { day: 'numeric', month: 'long' }).format(end)}`;
+  return t('until.date', { date: formatDateParts(end, { day: 'numeric', month: 'long' }) });
 }
-
-const WEEKDAY_GENITIVE = ['niedzieli', 'poniedziałku', 'wtorku', 'środy', 'czwartku', 'piątku', 'soboty'];
 
 /** "🌴 On holiday · until Friday": tooltips and screen readers */
 export function statusLabel(s: ShownStatus, now: Date = new Date()): string {

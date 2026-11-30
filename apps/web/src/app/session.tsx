@@ -28,7 +28,7 @@ const SessionContext = createContext<SessionValue | null>(null);
 /** Current user, org and project. Only available inside the authenticated shell. */
 export function useSession(): SessionValue {
   const v = useContext(SessionContext);
-  if (!v) throw new Error('useSession() poza SessionProvider');
+  if (!v) throw new Error('useSession() outside SessionProvider');
   return v;
 }
 

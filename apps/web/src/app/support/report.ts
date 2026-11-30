@@ -1,5 +1,6 @@
 import { API_CONTRACT_REVISION, contractCompatibility, missingCapabilities, type ServerContract } from '@hive/contracts';
 import type { PlatformKind } from '@/platform';
+import { supportMessages } from './messages';
 
 /**
  * PLQ-466: the text of "Report a problem" on the Support page. Only what helps to reproduce a bug in
@@ -23,7 +24,7 @@ export interface ReportInput {
   connection: string;
 }
 
-const KIND_LABEL: Record<PlatformKind, string> = { web: 'przeglądarka', desktop: 'aplikacja desktop', mobile: 'aplikacja mobilna' };
+const kindLabel = (k: PlatformKind): string => supportMessages.t(`kind.${k}`);
 
 /** the operating system, from the user agent (no version details beyond the family) */
 export function osName(ua: string): string {
@@ -33,7 +34,7 @@ export function osName(ua: string): string {
   if (/Windows/i.test(ua)) return 'Windows';
   if (/CrOS/i.test(ua)) return 'ChromeOS';
   if (/Linux/i.test(ua)) return 'Linux';
-  return 'nieznany';
+  return supportMessages.t('unknownM');
 }
 
 /** browser engine family and major version, e.g. "Chrome 140" (web only; the desktop app is a webview) */
@@ -42,39 +43,41 @@ export function browserName(ua: string): string {
     const m = re.exec(ua);
     return m ? `${name} ${m[1]}` : null;
   };
-  return pick(/Edg\/(\d+)/, 'Edge') ?? pick(/Firefox\/(\d+)/, 'Firefox') ?? pick(/Chrome\/(\d+)/, 'Chrome') ?? pick(/Version\/(\d+)[\d.]* .*Safari/, 'Safari') ?? 'nieznana';
+  return pick(/Edg\/(\d+)/, 'Edge') ?? pick(/Firefox\/(\d+)/, 'Firefox') ?? pick(/Chrome\/(\d+)/, 'Chrome') ?? pick(/Version\/(\d+)[\d.]* .*Safari/, 'Safari') ?? supportMessages.t('unknownF');
 }
 
 function contractLine(contract: ServerContract | null): string {
-  if (!contract) return 'nieznany';
+  const { t } = supportMessages;
+  if (!contract) return t('unknownM');
   const c = contractCompatibility(contract.revision);
-  const state = c.status === 'server-outdated' ? `serwer wymaga aktualizacji, potrzebna rewizja ${c.required}` : c.status === 'client-outdated' ? 'aplikacja wymaga aktualizacji' : 'zgodne';
-  return `rewizja ${contract.revision} (${state})`;
+  const state = c.status === 'server-outdated' ? t('contract.serverOutdated', { required: c.required }) : c.status === 'client-outdated' ? t('contract.clientOutdated') : t('contract.ok');
+  return t('contract.line', { revision: contract.revision, state });
 }
 
 export function buildReport(input: ReportInput): string {
   const { contract } = input;
   const missing = contract ? missingCapabilities(contract) : [];
-  const app = input.kind === 'web' ? KIND_LABEL.web : `${KIND_LABEL[input.kind]} ${input.appVersion ?? '(wersja nieznana)'}`;
+  const { t } = supportMessages;
+  const app = input.kind === 'web' ? kindLabel('web') : `${kindLabel(input.kind)} ${input.appVersion ?? t('versionUnknown')}`;
   const lines = [
-    'Hive5 — zgłoszenie problemu',
+    t('report.title'),
     '',
-    `Data: ${input.now.toISOString()}`,
-    `Aplikacja: ${app}`,
-    `Kontrakt aplikacji: rewizja ${API_CONTRACT_REVISION}`,
-    `Serwer: wersja ${input.serverVersion ?? 'nieznana'}`,
-    `Kontrakt serwera: ${contractLine(contract)}`,
-    ...(missing.length ? [`Brakujące funkcje serwera: ${missing.join(', ')}`] : []),
-    `System: ${osName(input.userAgent)}`,
-    ...(input.kind === 'web' ? [`Przeglądarka: ${browserName(input.userAgent)}`] : []),
-    `Język: ${input.language || 'nieznany'}`,
-    `Połączenie na żywo: ${input.connection}`,
+    t('report.date', { date: input.now.toISOString() }),
+    t('report.app', { app }),
+    t('report.appContract', { revision: API_CONTRACT_REVISION }),
+    t('report.server', { version: input.serverVersion ?? t('unknownF') }),
+    t('report.serverContract', { line: contractLine(contract) }),
+    ...(missing.length ? [t('report.missing', { list: missing.join(', ') })] : []),
+    t('report.os', { os: osName(input.userAgent) }),
+    ...(input.kind === 'web' ? [t('report.browser', { browser: browserName(input.userAgent) })] : []),
+    t('report.language', { language: input.language || t('unknownM') }),
+    t('report.connection', { state: input.connection }),
     '',
-    'Co się stało:',
+    t('report.what'),
     '',
-    'Jak to powtórzyć (kroki):',
+    t('report.steps'),
     '',
-    'Czego się spodziewałem(-am):',
+    t('report.expected'),
     '',
   ];
   return lines.join('\n');

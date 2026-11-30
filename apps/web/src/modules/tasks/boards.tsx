@@ -7,6 +7,9 @@ import { useBoardMutations } from './api';
 import { boardSwitcherKind, toggleRepo } from './logic';
 import { useTaskRepos } from './repos';
 import type { BoardView, TaskBoard } from './types';
+import { tasksMessages } from './messages';
+
+const { t: tr } = tasksMessages;
 
 const ALL = 'all';
 
@@ -16,16 +19,16 @@ export function BoardSwitcher({ boards, value, onChange, className }: { boards: 
   if (kind === 'none') return null;
   const current = value ?? boards.find((b) => b.isDefault)?.id ?? boards[0]!.id;
   if (kind === 'tabs') {
-    return <Tabs variant="pill" className={className} value={current} onChange={onChange} items={[...boards.map((b) => ({ id: b.id, label: b.name })), { id: ALL, label: 'Wszystkie tablice' }]} />;
+    return <Tabs variant="pill" className={className} value={current} onChange={onChange} items={[...boards.map((b) => ({ id: b.id, label: b.name })), { id: ALL, label: tr('allBoards') }]} />;
   }
   return (
-    <Select value={current} onChange={(e) => onChange(e.target.value)} controlSize="sm" className={cn('w-auto max-w-[60vw]', className)} aria-label="Tablica">
+    <Select value={current} onChange={(e) => onChange(e.target.value)} controlSize="sm" className={cn('w-auto max-w-[60vw]', className)} aria-label={tr('board2')}>
       {boards.map((b) => (
         <option key={b.id} value={b.id}>
           {b.name}
         </option>
       ))}
-      <option value={ALL}>Wszystkie tablice</option>
+      <option value={ALL}>{tr('allBoards')}</option>
     </Select>
   );
 }
@@ -116,12 +119,12 @@ export function BoardsDialog({ open, onClose, projectId, boards, counts }: { ope
       <Dialog
         open={open && !deleting}
         onClose={onClose}
-        title="Tablice projektu"
-        description="Tablica to strumień pracy, zwykle jednego zespołu, z własnymi kolumnami. Zespół to tylko etykieta: każdy w organizacji widzi każdą tablicę. Numeracja zadań jest wspólna dla projektu."
+        title={tr('projectBoards')}
+        description={tr('aBoardIsAStream')}
         size="lg"
         footer={
           <Button variant="ghost" onClick={onClose}>
-            Zamknij
+            {tr('close')}
           </Button>
         }
       >
@@ -132,41 +135,41 @@ export function BoardsDialog({ open, onClose, projectId, boards, counts }: { ope
             return (
               <li key={b.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-surface-2/50 p-2 sm:flex-nowrap">
                 <div className="flex shrink-0 flex-col">
-                  <Button variant="ghost" size="icon-sm" aria-label="W górę" onClick={() => move(i, -1)} disabled={i === 0 || m.reorder.isPending}>
+                  <Button variant="ghost" size="icon-sm" aria-label={tr('moveUp')} onClick={() => move(i, -1)} disabled={i === 0 || m.reorder.isPending}>
                     <ArrowUp className="size-3.5" />
                   </Button>
-                  <Button variant="ghost" size="icon-sm" aria-label="W dół" onClick={() => move(i, 1)} disabled={i === boards.length - 1 || m.reorder.isPending}>
+                  <Button variant="ghost" size="icon-sm" aria-label={tr('moveDown')} onClick={() => move(i, 1)} disabled={i === boards.length - 1 || m.reorder.isPending}>
                     <ArrowDown className="size-3.5" />
                   </Button>
                 </div>
-                <Input value={d.name} onChange={(e) => set({ name: e.target.value })} maxLength={80} aria-label="Nazwa tablicy" className="min-w-36 flex-1" />
-                <Input value={d.team} onChange={(e) => set({ team: e.target.value })} maxLength={80} placeholder="Zespół (opcjonalnie)" aria-label="Zespół" className="min-w-32 flex-1" />
+                <Input value={d.name} onChange={(e) => set({ name: e.target.value })} maxLength={80} aria-label={tr('boardName')} className="min-w-36 flex-1" />
+                <Input value={d.team} onChange={(e) => set({ team: e.target.value })} maxLength={80} placeholder={tr('teamOptional')} aria-label={tr('team')} className="min-w-32 flex-1" />
                 {linear && (
                   <Input
                     value={d.linearTeam}
                     onChange={(e) => set({ linearTeam: e.target.value })}
                     maxLength={64}
-                    placeholder="Zespół Linear"
-                    aria-label={`Zespół Linear tablicy „${b.name}”`}
+                    placeholder={tr('linearTeam')}
+                    aria-label={tr('linearTeamOfTheBoard', { name: b.name })}
                     aria-invalid={invalidLinear(d.linearTeam) || undefined}
-                    title="Klucz (np. ENG) albo ID zespołu Linear; jego zgłoszenia trafiają na tę tablicę"
+                    title={tr('keyEGEngOr')}
                     className="w-32 shrink-0"
                     autoComplete="off"
                   />
                 )}
-                <span className="w-10 shrink-0 text-right text-xs text-subtle tabular-nums" title="Zadania">
+                <span className="w-10 shrink-0 text-right text-xs text-subtle tabular-nums" title={tr('tasks')}>
                   {counts[b.id] ?? 0}
                 </span>
                 {b.isDefault ? (
-                  <Badge tone="accent" className="shrink-0" title="Tu trafiają zadania bez wskazanej tablicy (Linear bez przypisanego zespołu, automatyzacje, API)">
-                    Domyślna
+                  <Badge tone="accent" className="shrink-0" title={tr('tasksWithoutABoardLand')}>
+                    {tr('default')}
                   </Badge>
                 ) : (
                   <Button
                     variant="ghost"
                     size="icon-sm"
-                    aria-label={`Ustaw „${b.name}” jako domyślną`}
-                    title="Ustaw jako domyślną"
+                    aria-label={tr('makeTheDefault', { name: b.name })}
+                    title={tr('makeDefault')}
                     onClick={() => m.update.mutate({ boardId: b.id, patch: { isDefault: true } })}
                   >
                     <Star className="size-4" />
@@ -174,14 +177,14 @@ export function BoardsDialog({ open, onClose, projectId, boards, counts }: { ope
                 )}
                 {dirty(b) && (
                   <Button variant="secondary" size="sm" onClick={() => save(b)} loading={m.update.isPending} disabled={!d.name.trim() || invalidLinear(d.linearTeam)}>
-                    Zapisz
+                    {tr('save')}
                   </Button>
                 )}
                 {canDelete && (
                   <Button
                     variant="ghost"
                     size="icon-sm"
-                    aria-label={`Usuń tablicę „${b.name}”`}
+                    aria-label={tr('deleteTheBoard', { name: b.name })}
                     onClick={() => {
                       setMoveTo('');
                       setDeleting(b);
@@ -192,9 +195,9 @@ export function BoardsDialog({ open, onClose, projectId, boards, counts }: { ope
                   </Button>
                 )}
                 {repos.length > 1 && (
-                  <div className="flex basis-full flex-wrap items-center gap-1.5 pl-9" role="group" aria-label={`Domyślne repozytoria tablicy „${b.name}”`}>
-                    <span className="mr-1 text-xs text-muted" title="Jedno = domyślne repozytorium zadań tej tablicy; kilka = spośród nich osoba wybiera przed startem agenta">
-                      Repozytoria:
+                  <div className="flex basis-full flex-wrap items-center gap-1.5 pl-9" role="group" aria-label={tr('defaultRepositoriesOfTheBoard', { name: b.name })}>
+                    <span className="mr-1 text-xs text-muted" title={tr('oneTheDefaultRepositoryFor')}>
+                      {tr('repositories')}
                     </span>
                     {repos.map((r) => {
                       const on = b.defaultRepoIds.includes(r.id);
@@ -231,27 +234,22 @@ export function BoardsDialog({ open, onClose, projectId, boards, counts }: { ope
         </ul>
 
         <form onSubmit={add} className="mt-4 space-y-3 rounded-xl border border-border p-3">
-          <h3 className="text-sm font-semibold">Nowa tablica</h3>
+          <h3 className="text-sm font-semibold">{tr('newBoard')}</h3>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Nazwa">{(p) => <Input {...p} value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={80} placeholder="Np. Zespół Płatności" />}</Field>
-            <Field label="Zespół">{(p) => <Input {...p} value={newTeam} onChange={(e) => setNewTeam(e.target.value)} maxLength={80} placeholder="Opcjonalnie" />}</Field>
+            <Field label={tr('name')}>{(p) => <Input {...p} value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={80} placeholder={tr('eGPaymentsTeam')} />}</Field>
+            <Field label={tr('team')}>{(p) => <Input {...p} value={newTeam} onChange={(e) => setNewTeam(e.target.value)} maxLength={80} placeholder={tr('optional')} />}</Field>
             {linear && (
-              <Field
-                label="Zespół Linear"
-                className="sm:col-span-2"
-                help="Klucz (np. ENG) albo ID zespołu Linear. Jego zgłoszenia trafiają na tę tablicę, a zmiany statusu wracają do stanów tego zespołu. Zespół musi być też wpisany w ustawieniach aplikacji Linear (pole Zespół)."
-                error={invalidLinear(newLinear) ? 'Tylko litery, cyfry, „-” i „_”' : undefined}
-              >
-                {(p) => <Input {...p} value={newLinear} onChange={(e) => setNewLinear(e.target.value)} maxLength={64} placeholder="Opcjonalnie, np. ENG" autoComplete="off" />}
+              <Field label={tr('linearTeam')} className="sm:col-span-2" help={tr('keyEGEngOr2')} error={invalidLinear(newLinear) ? tr('lettersDigitsAndOnly') : undefined}>
+                {(p) => <Input {...p} value={newLinear} onChange={(e) => setNewLinear(e.target.value)} maxLength={64} placeholder={tr('optionalEGEng')} autoComplete="off" />}
               </Field>
             )}
-            <Field label="Kolumny" className="sm:col-span-2">
+            <Field label={tr('columns')} className="sm:col-span-2">
               {(p) => (
                 <Select {...p} value={copyFrom} onChange={(e) => setCopyFrom(e.target.value)}>
-                  <option value="">Domyślne kolumny</option>
+                  <option value="">{tr('defaultColumns')}</option>
                   {boards.map((b) => (
                     <option key={b.id} value={b.id}>
-                      Skopiuj z „{b.name}”
+                      {tr('copyFrom', { name: b.name })}
                     </option>
                   ))}
                 </Select>
@@ -259,7 +257,7 @@ export function BoardsDialog({ open, onClose, projectId, boards, counts }: { ope
             </Field>
           </div>
           <Button type="submit" variant="outline" size="sm" icon={<Plus className="size-4" />} loading={m.create.isPending} disabled={!newName.trim() || invalidLinear(newLinear)}>
-            Dodaj tablicę
+            {tr('addBoard')}
           </Button>
         </form>
       </Dialog>
@@ -267,13 +265,13 @@ export function BoardsDialog({ open, onClose, projectId, boards, counts }: { ope
       <Dialog
         open={!!deleting}
         onClose={() => setDeleting(null)}
-        title={deleting ? `Usunąć tablicę „${deleting.name}”?` : ''}
-        description="Zadania z tej tablicy przejdą na wybraną tablicę i zachowają swoje numery. Kolumny tej tablicy zostaną usunięte."
+        title={deleting ? tr('deleteTheBoard2', { name: deleting.name }) : ''}
+        description={tr('tasksFromThisBoardMove')}
         size="sm"
         footer={
           <>
             <Button variant="ghost" onClick={() => setDeleting(null)}>
-              Anuluj
+              {tr('cancel')}
             </Button>
             <Button
               variant="danger"
@@ -281,13 +279,13 @@ export function BoardsDialog({ open, onClose, projectId, boards, counts }: { ope
               disabled={!target}
               onClick={() => deleting && m.remove.mutate({ boardId: deleting.id, moveTo: target }, { onSuccess: () => setDeleting(null) })}
             >
-              Usuń tablicę
+              {tr('deleteBoard')}
             </Button>
           </>
         }
       >
         {deleting && (
-          <Field label={`Przenieś zadania (${counts[deleting.id] ?? 0}) do`}>
+          <Field label={tr('moveTasksTo', { value: counts[deleting.id] ?? 0 })}>
             {(p) => (
               <Select {...p} value={target} onChange={(e) => setMoveTo(e.target.value)}>
                 {others.map((b) => (

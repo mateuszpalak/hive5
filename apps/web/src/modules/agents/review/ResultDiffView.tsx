@@ -3,6 +3,9 @@ import { ChevronDown } from 'lucide-react';
 import type { DiffHunk, DiffLine, DiffLineRange, ResultFileDiff } from '@hive/contracts';
 import { Badge, cn } from '@/ui';
 import { FILE_CHANGE_LABELS, fileAnchor, inRange, lineAddress, nextSelection, rangeBetween, splitRows } from './diff-rows';
+import { reviewMessages } from './messages';
+
+const { t } = reviewMessages;
 
 export type DiffMode = 'unified' | 'split';
 export type SelectVia = 'pointer' | 'keyboard';
@@ -37,7 +40,7 @@ const LINE_TONE = {
 } as const satisfies Record<DiffLine['kind'], string>;
 
 const SIGN = { add: '+', del: '−', context: ' ' } as const satisfies Record<DiffLine['kind'], string>;
-const SR_SIGN = { add: 'dodano: ', del: 'usunięto: ', context: '' } as const satisfies Record<DiffLine['kind'], string>;
+const srSign = (kind: DiffLine['kind']) => (kind === 'add' ? t('diff.added') : kind === 'del' ? t('diff.removed') : '');
 
 interface Picker {
   /** a click or a keyboard choice */
@@ -49,7 +52,7 @@ interface Picker {
 
 /** Unified or side-by-side diff of a result version, one collapsible section per file. */
 export function ResultDiffView({ files, mode, selection, onSelectLines, renderAfter, className }: ResultDiffViewProps) {
-  if (!files.length) return <p className={cn('text-sm text-muted', className)}>Te zmiany nie dotyczą żadnych plików.</p>;
+  if (!files.length) return <p className={cn('text-sm text-muted', className)}>{t('diff.noFiles')}</p>;
   return (
     <div className={cn('space-y-3', className)} data-testid="result-diff">
       {files.map((file) => (
@@ -128,11 +131,11 @@ function FileSection({
       {open && (
         <div id={bodyId}>
           {file.binary ? (
-            <p className="px-3 py-2 text-xs text-muted">Plik binarny — podgląd niedostępny.</p>
+            <p className="px-3 py-2 text-xs text-muted">{t('diff.binary')}</p>
           ) : file.tooLarge ? (
-            <p className="px-3 py-2 text-xs text-muted">Zmiana w tym pliku jest za duża, żeby ją tu pokazać.</p>
+            <p className="px-3 py-2 text-xs text-muted">{t('diff.tooLarge')}</p>
           ) : file.hunks.length === 0 ? (
-            <p className="px-3 py-2 text-xs text-muted">Bez zmian w treści (np. tylko uprawnienia albo nazwa).</p>
+            <p className="px-3 py-2 text-xs text-muted">{t('diff.noContent')}</p>
           ) : (
             <div className="overflow-x-auto font-mono text-xs leading-5 scrollbar-thin" data-diff-file={file.path}>
               {file.hunks.map((hunk) => (
@@ -175,7 +178,7 @@ function Hunk({
   renderAfter?: ((at: DiffLineAt) => ReactNode) | undefined;
 }) {
   return (
-    <div role="table" aria-label={`Fragment ${hunk.header}`} className="min-w-max">
+    <div role="table" aria-label={t('diff.hunk', { header: hunk.header })} className="min-w-max">
       <div role="row" className="bg-surface-2/60 px-3 py-0.5 text-subtle select-none">
         <span role="cell">{hunk.header}</span>
       </div>
@@ -270,14 +273,14 @@ function UnifiedRow({ path, line, selection, picker }: { path: string; line: Dif
   return (
     <div role="row" aria-selected={selection ? selected : undefined} className={cn('flex pr-3', LINE_TONE[line.kind], selected && 'bg-accent-soft ring-1 ring-accent/40 ring-inset')}>
       <span role="cell" className="flex">
-        <LineNo no={line.oldNo} side="old" label="Zaznacz starą linię" picker={line.kind === 'context' ? undefined : picker} />
-        <LineNo no={line.newNo} side="new" label="Zaznacz linię" picker={picker} />
+        <LineNo no={line.oldNo} side="old" label={t('diff.pickOld')} picker={line.kind === 'context' ? undefined : picker} />
+        <LineNo no={line.newNo} side="new" label={t('diff.pick')} picker={picker} />
       </span>
       <span role="cell" className="whitespace-pre">
         <span className={cn('mr-2 inline-block w-3 select-none', line.kind === 'add' && 'text-success', line.kind === 'del' && 'text-danger')} aria-hidden>
           {SIGN[line.kind]}
         </span>
-        <span className="sr-only">{SR_SIGN[line.kind]}</span>
+        <span className="sr-only">{srSign(line.kind)}</span>
         {line.text || ' '}
       </span>
     </div>
@@ -292,9 +295,9 @@ function SplitCell({ path, line, side, selection, picker }: { path: string; line
   const pickable = side === 'new' || line.kind !== 'context' ? picker : undefined;
   return (
     <span role="cell" className={cn('flex border-l border-border/60 pr-3 first:border-l-0', LINE_TONE[line.kind], selected && 'bg-accent-soft ring-1 ring-accent/40 ring-inset')}>
-      <LineNo no={no} side={side} label={side === 'old' ? 'Zaznacz starą linię' : 'Zaznacz linię'} picker={pickable} />
+      <LineNo no={no} side={side} label={side === 'old' ? t('diff.pickOld') : t('diff.pick')} picker={pickable} />
       <span className="whitespace-pre">
-        <span className="sr-only">{SR_SIGN[line.kind]}</span>
+        <span className="sr-only">{srSign(line.kind)}</span>
         {line.text || ' '}
       </span>
     </span>

@@ -8,6 +8,9 @@ import type { ChatMessage, Directory } from '../types';
 import { MessageItem, type MessageActions } from './MessageItem';
 import { jumpLabel, summarizeUnseen } from '../unseen';
 import { chatFrameProps, useChatAppearance } from '../appearance/appearance';
+import { chatComponentMessages } from './messages';
+
+const { t: tr } = chatComponentMessages;
 
 export interface MessageListProps {
   messages: ChatMessage[];
@@ -191,7 +194,7 @@ export function MessageList(props: MessageListProps) {
 
   return (
     <div {...frame} className={cn('relative min-h-0 flex-1', frame.className)}>
-      <div ref={scroller} onScroll={onScroll} className="h-full overflow-y-auto overscroll-contain scrollbar-thin" role="log" aria-live="polite" aria-label="Wiadomości">
+      <div ref={scroller} onScroll={onScroll} className="h-full overflow-y-auto overscroll-contain scrollbar-thin" role="log" aria-live="polite" aria-label={tr('list.label')}>
         <div className="flex min-h-full flex-col justify-end pb-2">
           {hasMore ? (
             <div className="flex justify-center py-3">
@@ -199,7 +202,7 @@ export function MessageList(props: MessageListProps) {
                 <Spinner />
               ) : (
                 <Button variant="ghost" size="sm" onClick={onLoadMore}>
-                  Wczytaj starsze
+                  {tr('list.older')}
                 </Button>
               )}
             </div>
@@ -218,9 +221,9 @@ export function MessageList(props: MessageListProps) {
               );
             if (row.type === 'unread')
               return (
-                <div key={row.key} className="flex items-center gap-2 px-4 py-1 md:px-5" role="separator" aria-label="Nowe wiadomości">
+                <div key={row.key} className="flex items-center gap-2 px-4 py-1 md:px-5" role="separator" aria-label={tr('list.newMessages')}>
                   <div className="h-px flex-1 bg-danger/60" />
-                  <span className="text-xs font-semibold text-danger">Nowe</span>
+                  <span className="text-xs font-semibold text-danger">{tr('list.new')}</span>
                 </div>
               );
             return (
@@ -252,7 +255,7 @@ export function MessageList(props: MessageListProps) {
           className="absolute bottom-3 left-1/2 z-20 -translate-x-1/2 animate-pop-in rounded-full pr-2.5 pl-3 shadow-pop"
           icon={summary.mentionsMe ? <AtSign className="size-4" /> : <ArrowDown className="size-4" />}
         >
-          Do najnowszych
+          {tr('list.jump')}
           {summary.count > 0 && (
             <span className={cn('ml-0.5 min-w-5 rounded-full px-1.5 text-center text-xs leading-5 font-semibold tabular-nums', summary.mentionsMe ? 'bg-white/20' : 'bg-accent-fg/10')} aria-hidden>
               {summary.count > 99 ? '99+' : summary.count}

@@ -6,7 +6,8 @@ const get = vi.fn();
 const post = vi.fn();
 const push = vi.fn();
 const session = vi.fn();
-vi.mock('@/shell', () => ({
+vi.mock('@/shell', async () => ({
+  ...(await vi.importActual<object>('@/lib/i18n')),
   api: { get: (...a: unknown[]) => get(...a), post: (...a: unknown[]) => post(...a) },
   useSession: () => session(),
   useWsEvent: vi.fn(),

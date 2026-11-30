@@ -7,6 +7,9 @@ import { Button, Dialog, toast } from '@/ui';
 import { chatApi, chatKeys } from '../api';
 import { useMentionCandidates } from '../hooks';
 import { MemberPicker } from './MemberPicker';
+import { chatDialogMessages } from './messages';
+
+const { t: tr } = chatDialogMessages;
 
 export function NewDmDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { org } = useSession();
@@ -22,21 +25,21 @@ export function NewDmDialog({ open, onClose }: { open: boolean; onClose: () => v
       onClose();
       void navigate({ to: '/chat/$channelId', params: { channelId: channel.id } });
     },
-    onError: (err) => toast.error('Nie udało się rozpocząć rozmowy', { description: (err as Error).message }),
+    onError: (err) => toast.error(tr('dm.failed'), { description: (err as Error).message }),
   });
   return (
     <Dialog
       open={open}
       onClose={onClose}
-      title="Nowa wiadomość"
-      description="Rozmowa 1:1 albo grupowa (do 8 osób i agentów). W rozmowie z agentem odpowie on na każdą wiadomość."
+      title={tr('dm.title')}
+      description={tr('dm.description')}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Anuluj
+            {tr('cancel')}
           </Button>
           <Button variant="primary" disabled={members.length === 0} loading={start.isPending} onClick={() => start.mutate()}>
-            {members.length > 1 ? 'Rozpocznij rozmowę grupową' : 'Rozpocznij rozmowę'}
+            {members.length > 1 ? tr('dm.startGroup') : tr('dm.start')}
           </Button>
         </>
       }

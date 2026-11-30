@@ -7,16 +7,17 @@ import { useSession } from '../session';
 import { useUpdateProfile } from './api';
 import { ORG_ROLE_LABEL, STATUS_EXPIRY_LABEL, browserTimeZone, statusExpiry, timeZoneLabel, timeZones, toLocalInput, type StatusExpiryChoice } from './format';
 import { openProfileCard } from './store';
+import { profileMessages } from './messages';
 
 const AVATAR_EMOJIS = ['🐝', '🦊', '🐼', '🦉', '🐙', '🐢', '🦄', '🐧', '🌻', '🌵', '🍀', '🍄', '🚀', '🎧', '☕', '🎨', '🧠', '🛠️', '⚡', '🌈'];
 const STATUS_EMOJIS = ['💬', '📅', '🎧', '🏠', '🚆', '🌴', '🤒', '🍽️', '🎯', '🔕', '✈️', '🏖️', '🧑‍💻', '☕', '🌙', '🙏'];
-const STATUS_PRESETS: { emoji: string; text: string }[] = [
-  { emoji: '📅', text: 'Na spotkaniu' },
-  { emoji: '🎧', text: 'Praca w skupieniu' },
-  { emoji: '🏠', text: 'Praca zdalna' },
-  { emoji: '🌴', text: 'Na urlopie' },
-  { emoji: '🤒', text: 'Na zwolnieniu' },
-];
+const STATUS_PRESETS = [
+  { emoji: '📅', id: 'meeting' },
+  { emoji: '🎧', id: 'focus' },
+  { emoji: '🏠', id: 'remote' },
+  { emoji: '🌴', id: 'vacation' },
+  { emoji: '🤒', id: 'sick' },
+] as const;
 
 /** the role chip is plain metadata: neutral, the icon tells the roles apart (PLQ-468, DESIGN.md: amber only waits for a person) */
 const ROLE_ICON: Record<OrgRole, LucideIcon> = { owner: Crown, admin: ShieldCheck, member: UserIcon };
@@ -106,6 +107,7 @@ function EmojiGrid({ label, options, value, onPick }: { label: string; options: 
 
 /** Settings → "Overview and profile": what the team sees on the profile card. */
 export function OwnProfileCard() {
+  const { t } = profileMessages.useT();
   const { user, org } = useSession();
   const RoleIcon = ROLE_ICON[org.role];
   const save = useUpdateProfile();
@@ -138,8 +140,8 @@ export function OwnProfileCard() {
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (!draft.name.trim()) return setError({ field: 'name', message: 'Podaj imię i nazwisko.' });
-    if (customInvalid) return setError({ field: 'statusExpiresAt', message: 'Wybierz godzinę w przyszłości, o której status ma zniknąć.' });
+    if (!draft.name.trim()) return setError({ field: 'name', message: t('own.nameRequired') });
+    if (customInvalid) return setError({ field: 'statusExpiresAt', message: t('own.expiryInvalid') });
     if (!dirty) return;
     save.mutate(patch, {
       onSuccess: ({ user: u }) => {
@@ -148,12 +150,12 @@ export function OwnProfileCard() {
         setDraft(next);
         setAvatarPicker(false);
         setStatusPicker(false);
-        toast.success('Zapisano profil');
+        toast.success(t('own.saved'));
       },
       onError: (err) => {
         const issues = err instanceof ApiError && Array.isArray(err.details) ? (err.details as { path?: (string | number)[]; message?: string }[]) : [];
         const issue = issues[0];
-        setError({ field: issue?.path?.[0] ? String(issue.path[0]) : null, message: issue?.message ?? (err as Error).message ?? 'Nie udało się zapisać profilu.' });
+        setError({ field: issue?.path?.[0] ? String(issue.path[0]) : null, message: issue?.message ?? (err as Error).message ?? t('own.saveFailed') });
       },
     });
   };
@@ -165,11 +167,11 @@ export function OwnProfileCard() {
   return (
     <Card>
       <CardHeader
-        title="Twój profil"
-        description="Tak widzą Cię inni po kliknięciu Twojego imienia w czacie."
+        title={t('own.title')}
+        description={t('own.description')}
         actions={
           <Button size="sm" variant="ghost" icon={<ExternalLink className="size-3.5" />} onClick={(e) => openProfileCard({ kind: 'user', id: user.id }, e.currentTarget)}>
-            Podgląd
+            {t('own.preview')}
           </Button>
         }
       />
@@ -181,50 +183,50 @@ export function OwnProfileCard() {
             <div className="min-w-0 flex-1 space-y-1.5">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <p className="truncate text-base font-semibold">{draft.name.trim() || user.name}</p>
-                <Badge title={`Twoja rola w organizacji ${org.name}`}>
+                <Badge title={t('own.roleIn', { org: org.name })}>
                   <RoleIcon aria-hidden />
                   {ORG_ROLE_LABEL[org.role]} · {org.name}
                 </Badge>
               </div>
               <p className="truncate text-sm text-muted">
-                {user.email} <span className="text-subtle">· z konta Google</span>
+                {user.email} <span className="text-subtle">{t('own.fromGoogle')}</span>
               </p>
               <div className="flex flex-wrap gap-2">
                 <Button size="sm" variant="outline" icon={<SmilePlus className="size-3.5" />} aria-expanded={avatarPicker} aria-controls="avatar-emoji-grid" onClick={() => setAvatarPicker((v) => !v)}>
-                  {draft.avatarEmoji ? 'Zmień emoji' : 'Użyj emoji'}
+                  {draft.avatarEmoji ? t('own.changeEmoji') : t('own.useEmoji')}
                 </Button>
                 {draft.avatarEmoji && (
                   <Button size="sm" variant="ghost" icon={<ImageIcon className="size-3.5" />} onClick={() => set('avatarEmoji', '')}>
-                    Przywróć zdjęcie z Google
+                    {t('own.restorePhoto')}
                   </Button>
                 )}
               </div>
-              <p className="text-xs text-subtle">{draft.avatarEmoji ? 'Zdjęcie profilowe: emoji zamiast zdjęcia z Google.' : 'Zdjęcie profilowe z konta Google (albo inicjały, gdy go nie ma).'}</p>
+              <p className="text-xs text-subtle">{draft.avatarEmoji ? t('own.avatarEmoji') : t('own.avatarGoogle')}</p>
             </div>
             {avatarPicker && (
               <div id="avatar-emoji-grid" className="w-full rounded-xl border border-border bg-surface-2/50 p-2">
-                <EmojiGrid label="Emoji profilowe" options={AVATAR_EMOJIS} value={draft.avatarEmoji} onPick={(e) => set('avatarEmoji', e)} />
+                <EmojiGrid label={t('own.avatarEmojiGrid')} options={AVATAR_EMOJIS} value={draft.avatarEmoji} onPick={(e) => set('avatarEmoji', e)} />
               </div>
             )}
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Imię i nazwisko" error={fieldError('name')}>
+            <Field label={t('own.name')} error={fieldError('name')}>
               {(p) => <Input {...p} value={draft.name} maxLength={80} autoComplete="name" onChange={(e) => set('name', e.target.value)} />}
             </Field>
-            <Field label="Stanowisko lub rola" help="Np. „Frontend developer”, „Product owner”." error={fieldError('title')}>
-              {(p) => <Input {...p} value={draft.title} maxLength={80} autoComplete="organization-title" placeholder="Czym zajmujesz się w zespole?" onChange={(e) => set('title', e.target.value)} />}
+            <Field label={t('own.jobTitle')} help={t('own.jobTitleHelp')} error={fieldError('title')}>
+              {(p) => <Input {...p} value={draft.title} maxLength={80} autoComplete="organization-title" placeholder={t('own.jobTitlePlaceholder')} onChange={(e) => set('title', e.target.value)} />}
             </Field>
           </div>
 
           {/* status */}
           <fieldset className="space-y-2">
-            <legend className="text-sm font-medium">Status</legend>
+            <legend className="text-sm font-medium">{t('own.status')}</legend>
             <div className="flex gap-2">
               <Button
                 variant="outline"
                 size="icon"
-                aria-label={draft.statusEmoji ? `Emoji statusu: ${draft.statusEmoji}. Zmień` : 'Wybierz emoji statusu'}
+                aria-label={draft.statusEmoji ? t('own.statusEmojiChange', { emoji: draft.statusEmoji }) : t('own.statusEmojiPick')}
                 aria-expanded={statusPicker}
                 aria-controls="status-emoji-grid"
                 onClick={() => setStatusPicker((v) => !v)}
@@ -235,9 +237,9 @@ export function OwnProfileCard() {
               <Input
                 value={draft.statusText}
                 maxLength={100}
-                aria-label="Treść statusu"
+                aria-label={t('own.statusText')}
                 aria-invalid={Boolean(fieldError('statusText') || fieldError('statusEmoji')) || undefined}
-                placeholder="Co u Ciebie? Np. „Na urlopie do piątku”"
+                placeholder={t('own.statusPlaceholder')}
                 onChange={(e) => set('statusText', e.target.value)}
                 className="flex-1"
               />
@@ -245,8 +247,8 @@ export function OwnProfileCard() {
                 <Button
                   variant="ghost"
                   size="icon"
-                  aria-label="Wyczyść status"
-                  title="Wyczyść status"
+                  aria-label={t('own.clearStatus')}
+                  title={t('own.clearStatus')}
                   onClick={() => {
                     set('statusEmoji', '');
                     set('statusText', '');
@@ -259,7 +261,7 @@ export function OwnProfileCard() {
             {statusPicker && (
               <div id="status-emoji-grid" className="rounded-xl border border-border bg-surface-2/50 p-2">
                 <EmojiGrid
-                  label="Emoji statusu"
+                  label={t('own.statusEmojiGrid')}
                   options={STATUS_EMOJIS}
                   value={draft.statusEmoji}
                   onPick={(e) => {
@@ -269,26 +271,26 @@ export function OwnProfileCard() {
                 />
               </div>
             )}
-            <div className="flex flex-wrap gap-1.5" aria-label="Gotowe statusy" role="group">
+            <div className="flex flex-wrap gap-1.5" aria-label={t('own.presets')} role="group">
               {STATUS_PRESETS.map((s) => (
                 <button
-                  key={s.text}
+                  key={s.id}
                   type="button"
                   onClick={() => {
                     set('statusEmoji', s.emoji);
-                    set('statusText', s.text);
+                    set('statusText', t(`preset.${s.id}`));
                   }}
                   className="inline-flex h-7 items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 text-xs text-muted transition-colors hover:bg-surface-2 hover:text-fg"
                 >
                   <span aria-hidden>{s.emoji}</span>
-                  {s.text}
+                  {t(`preset.${s.id}`)}
                 </button>
               ))}
             </div>
             {hasStatus && (
               <div className="flex flex-wrap items-center gap-2 pt-1">
                 <label htmlFor="status-expiry" className="text-sm text-muted">
-                  Usuń status
+                  {t('own.clearAfter')}
                 </label>
                 <Select
                   id="status-expiry"
@@ -306,7 +308,7 @@ export function OwnProfileCard() {
                   }}
                   className="w-auto"
                 >
-                  {baseline.statusKeepAt && <option value="keep">{statusUntil(baseline.statusKeepAt)?.replace(/^do /, 'Jak teraz: do ') ?? 'Jak teraz'}</option>}
+                  {baseline.statusKeepAt && <option value="keep">{((until) => (until ? t('own.keepAsNow', { until }) : t('own.keep')))(statusUntil(baseline.statusKeepAt))}</option>}
                   {(Object.keys(STATUS_EXPIRY_LABEL) as (keyof typeof STATUS_EXPIRY_LABEL)[]).map((k) => (
                     <option key={k} value={k}>
                       {STATUS_EXPIRY_LABEL[k]}
@@ -317,7 +319,7 @@ export function OwnProfileCard() {
                   <Input
                     type="datetime-local"
                     controlSize="sm"
-                    aria-label="Usuń status o"
+                    aria-label={t('own.clearAt')}
                     value={draft.statusCustom ?? ''}
                     min={toLocalInput(new Date())}
                     aria-invalid={customInvalid || Boolean(fieldError('statusExpiresAt')) || undefined}
@@ -326,7 +328,7 @@ export function OwnProfileCard() {
                   />
                 )}
                 {draft.statusExpiry && draft.statusExpiry !== 'never' && draft.statusExpiry !== 'keep' && !customInvalid && (
-                  <span className="text-xs text-subtle">Widoczny {statusUntil(statusExpiry(draft.statusExpiry, draft.statusCustom ?? '') ?? null)}</span>
+                  <span className="text-xs text-subtle">{t('own.visible', { until: statusUntil(statusExpiry(draft.statusExpiry, draft.statusCustom ?? '') ?? null) ?? '' })}</span>
                 )}
               </div>
             )}
@@ -335,11 +337,11 @@ export function OwnProfileCard() {
             )}
           </fieldset>
 
-          <Field label="Strefa czasowa" help="Inni zobaczą Twój czas lokalny, zanim napiszą wieczorem." error={fieldError('timezone')}>
+          <Field label={t('timezone')} help={t('own.timezoneHelp')} error={fieldError('timezone')}>
             {(p) => (
               <div className="flex flex-wrap gap-2">
                 <Select {...p} value={draft.timezone} onChange={(e) => set('timezone', e.target.value)} className="min-w-0 flex-1">
-                  <option value="">Nie pokazuj</option>
+                  <option value="">{t('own.dontShow')}</option>
                   {zones.map((z) => (
                     <option key={z} value={z}>
                       {timeZoneLabel(z, now)}
@@ -348,7 +350,7 @@ export function OwnProfileCard() {
                 </Select>
                 {draft.timezone !== detected && (
                   <Button variant="outline" icon={<LocateFixed className="size-4" />} onClick={() => set('timezone', detected)}>
-                    Ustaw moją ({detected.split('/').at(-1)?.replace(/_/g, ' ')})
+                    {t('own.setMine', { zone: detected.split('/').at(-1)?.replace(/_/g, ' ') ?? detected })}
                   </Button>
                 )}
               </div>
@@ -362,12 +364,12 @@ export function OwnProfileCard() {
           )}
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border px-4 py-3">
-          {dirty && <span className="mr-auto text-xs text-muted">Masz niezapisane zmiany.</span>}
+          {dirty && <span className="mr-auto text-xs text-muted">{t('own.unsaved')}</span>}
           <Button variant="ghost" disabled={!dirty || save.isPending} onClick={() => setDraft(baseline)}>
-            Cofnij zmiany
+            {t('own.undo')}
           </Button>
           <Button type="submit" variant="primary" loading={save.isPending} disabled={!dirty}>
-            Zapisz profil
+            {t('own.save')}
           </Button>
         </div>
       </form>

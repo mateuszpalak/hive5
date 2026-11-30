@@ -29,7 +29,7 @@ describe('ImportedConversationBar (PLQ-436)', () => {
   it('is read-only until the importer continues it; others only see who may', () => {
     const onContinue = vi.fn();
     const { rerender } = render(<ImportedConversationBar meta={meta} mine busy={false} onContinue={onContinue} />);
-    expect(screen.getByText('Rozmowa z Claude Code — tylko do podglądu')).toBeTruthy();
+    expect(screen.getByText('Rozmowa z Claude Code: tylko do podglądu')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Kontynuuj w Hive5' }));
     expect(onContinue).toHaveBeenCalledOnce();
     rerender(<ImportedConversationBar meta={meta} mine={false} busy={false} onContinue={onContinue} />);

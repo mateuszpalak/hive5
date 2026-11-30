@@ -1,12 +1,21 @@
 import { DASHBOARD_WIDGETS, type DashboardActivityItem, type DashboardCounters, type DashboardDecision, type DashboardSettings, type DashboardWidgetId } from '@hive/contracts';
+import { lazyRecord } from '@/shell';
+import { dashboardMessages } from './messages';
+
+const { t } = dashboardMessages;
 
 /** Widget ids (incl. v3 `reminders` and `usage`, PLAN §15.1 p.2 and p.8). */
 export type WidgetId = DashboardWidgetId;
-export const WIDGETS: { id: WidgetId; label: string }[] = DASHBOARD_WIDGETS;
+export const WIDGETS: { id: WidgetId; readonly label: string }[] = DASHBOARD_WIDGETS.map(({ id }) => ({
+  id,
+  get label() {
+    return t(`widget.${id}`);
+  },
+}));
 
 /**
  * Widget order + visibility from UserSettings.dashboard. A widget the saved layout doesn't know yet appears
- * (visible) right after the widget that precedes it in the default order, or first when nothing does — so
+ * (visible) right after the widget that precedes it in the default order, or first when nothing does, so
  * "Ask an agent" lands on top and "Since your last visit" next to the counters, not at the bottom.
  */
 export function resolveWidgets(settings: DashboardSettings | undefined): ResolvedWidget[] {
@@ -27,7 +36,7 @@ export function resolveWidgets(settings: DashboardSettings | undefined): Resolve
         break;
       }
     }
-    out.splice(at, 0, { ...w, visible: true });
+    out.splice(at, 0, { id: w.id, label: w.label, visible: true });
   });
   return out;
 }
@@ -103,7 +112,7 @@ export function positionLabel(list: { id: string; label: string; visible: boolea
   const visible = list.filter((w) => w.visible);
   const i = visible.findIndex((w) => w.id === id);
   const w = list.find((x) => x.id === id);
-  return w && i >= 0 ? `${w.label}: pozycja ${i + 1} z ${visible.length}.` : '';
+  return w && i >= 0 ? t('customize.position', { label: w.label, index: i + 1, total: visible.length }) : '';
 }
 
 export type DecisionAction = { id: 'approve' | 'reject' | 'accept' | 'decline' | 'complete' | 'continue' | 'after_reset' | 'stop'; label: string; tone: 'primary' | 'ghost' };
@@ -116,27 +125,27 @@ export function decisionActions(d: Pick<DashboardDecision, 'kind'> & { ref?: Das
       return [];
     case 'tool_approval':
       return [
-        { id: 'approve', label: 'Zatwierdź', tone: 'primary' },
-        { id: 'reject', label: 'Odrzuć', tone: 'ghost' },
+        { id: 'approve', label: t('action.approve'), tone: 'primary' },
+        { id: 'reject', label: t('action.reject'), tone: 'ghost' },
       ];
     case 'handoff':
       return [
-        { id: 'accept', label: 'Przyjmij', tone: 'primary' },
-        { id: 'decline', label: 'Odrzuć', tone: 'ghost' },
+        { id: 'accept', label: t('action.accept'), tone: 'primary' },
+        { id: 'decline', label: t('action.reject'), tone: 'ghost' },
       ];
     case 'human_task':
-      return [{ id: 'complete', label: 'Oznacz jako wykonane', tone: 'primary' }];
+      return [{ id: 'complete', label: t('action.complete'), tone: 'primary' }];
     // F7: a run paused at 95 % of the limit ("Hand off…" and "Cancel" are on its card)
     case 'limit_pause':
       return [
-        { id: 'continue', label: 'Kontynuuj teraz', tone: 'primary' },
-        { id: 'after_reset', label: 'Wznów po odnowieniu', tone: 'ghost' },
+        { id: 'continue', label: t('action.continue'), tone: 'primary' },
+        { id: 'after_reset', label: t('action.afterReset'), tone: 'ghost' },
       ];
     // F12: an agent ↔ agent chain waits for the payer
     case 'chain_brake':
       return [
-        { id: 'continue', label: d.ref?.['grant'] ? `Kontynuuj (+${d.ref['grant']})` : 'Kontynuuj', tone: 'primary' },
-        { id: 'stop', label: 'Zatrzymaj łańcuch', tone: 'ghost' },
+        { id: 'continue', label: d.ref?.['grant'] ? t('action.continueGrant', { grant: d.ref['grant'] }) : t('action.continueChain'), tone: 'primary' },
+        { id: 'stop', label: t('action.stopChain'), tone: 'ghost' },
       ];
     default:
       return [];
@@ -152,7 +161,7 @@ export const DECIDED_IN_SLOT: ReadonlySet<DashboardDecision['kind']> = new Set([
 /** Dashboard: the button that unfolds such a decision's card right under its row */
 export function inlineDecisionLabel(kind: DashboardDecision['kind']): string | null {
   if (!DECIDED_IN_SLOT.has(kind)) return null;
-  return kind === 'plan' ? 'Przejrzyj plan' : 'Odpowiedz';
+  return kind === 'plan' ? t('decision.reviewPlan') : t('decision.answer');
 }
 
 /** where a gate is decided: its run page, opened on that gate's decision card */
@@ -191,20 +200,22 @@ export function actionRequest(d: Pick<DashboardDecision, 'kind' | 'ref'>, action
   }
 }
 
-export const DECISION_LABEL: Record<DashboardDecision['kind'], string> = {
-  workflow_gate: 'Bramka akceptacji',
-  workflow_review: 'Sprawdź ręcznie',
-  human_task: 'Zadanie w workflow',
-  tool_approval: 'Zgoda dla agenta',
-  handoff: 'Prośba o wykonanie',
-  mention: 'Wzmianka',
-  dm: 'Wiadomość',
-  instructions_proposal: 'Zmiana instrukcji agenta',
-  limit_pause: 'Wstrzymano przy limicie',
-  chain_brake: 'Łańcuch agentów',
-  choice: 'Pytanie do Ciebie',
-  plan: 'Plan do akceptacji',
-};
+const DECISION_KINDS = [
+  'workflow_gate',
+  'workflow_review',
+  'human_task',
+  'tool_approval',
+  'handoff',
+  'mention',
+  'dm',
+  'instructions_proposal',
+  'limit_pause',
+  'chain_brake',
+  'choice',
+  'plan',
+] as const satisfies readonly DashboardDecision['kind'][];
+
+export const DECISION_LABEL: Readonly<Record<DashboardDecision['kind'], string>> = lazyRecord(DECISION_KINDS, (k) => t(`decision.kind.${k}`));
 
 /** WS events that change what the dashboard shows */
 export const DASHBOARD_EVENTS = [
@@ -236,14 +247,6 @@ export const DASHBOARD_EVENTS = [
   'agent.usage.recorded',
 ] as const;
 
-/** Polish plural of "error": 1 błąd · 2–4 błędy · 5+ (and 12–14) błędów. */
-export function plural(n: number, one: string, few: string, many: string): string {
-  if (n === 1) return one;
-  const d = n % 10;
-  const dd = n % 100;
-  return d >= 2 && d <= 4 && (dd < 12 || dd > 14) ? few : many;
-}
-
 export type HealthTone = 'ok' | 'warning' | 'danger';
 export type HealthIssue = { key: string; label: string; to: string; tone: Exclude<HealthTone, 'ok'> };
 
@@ -253,16 +256,11 @@ export type HealthIssue = { key: string; label: string; to: string; tone: Exclud
  */
 export function countersHealth(c: Partial<DashboardCounters>, shownElsewhere: { failedRuns?: boolean; workflowDecisions?: boolean } = {}): { tone: HealthTone; issues: HealthIssue[] } {
   const issues: HealthIssue[] = [];
-  const n = (v: number, one: string, few: string, many: string) => `${v} ${plural(v, one, few, many)}`;
-  if (c.errors?.open) issues.push({ key: 'errors', label: n(c.errors.open, 'błąd do naprawy', 'błędy do naprawy', 'błędów do naprawy'), to: '/tasks', tone: 'danger' });
-  if (c.automations?.failing)
-    issues.push({ key: 'automations', label: n(c.automations.failing, 'automatyzacja z błędem', 'automatyzacje z błędami', 'automatyzacji z błędami'), to: '/automations', tone: 'danger' });
-  if (c.workflows?.blocked && !shownElsewhere.workflowDecisions)
-    issues.push({ key: 'wf-blocked', label: n(c.workflows.blocked, 'zablokowany workflow', 'zablokowane workflow', 'zablokowanych workflow'), to: '/workflows', tone: 'warning' });
-  if (c.workflows?.failed && !shownElsewhere.failedRuns)
-    issues.push({ key: 'wf-failed', label: n(c.workflows.failed, 'nieudany workflow (7 dni)', 'nieudane workflow (7 dni)', 'nieudanych workflow (7 dni)'), to: '/workflows', tone: 'warning' });
-  if (c.agents?.blocked)
-    issues.push({ key: 'agents', label: n(c.agents.blocked, 'agent czeka na człowieka', 'agenci czekają na człowieka', 'agentów czeka na człowieka'), to: '/agents', tone: 'warning' });
+  if (c.errors?.open) issues.push({ key: 'errors', label: t('health.errors', { count: c.errors.open }), to: '/tasks', tone: 'danger' });
+  if (c.automations?.failing) issues.push({ key: 'automations', label: t('health.automations', { count: c.automations.failing }), to: '/automations', tone: 'danger' });
+  if (c.workflows?.blocked && !shownElsewhere.workflowDecisions) issues.push({ key: 'wf-blocked', label: t('health.wfBlocked', { count: c.workflows.blocked }), to: '/workflows', tone: 'warning' });
+  if (c.workflows?.failed && !shownElsewhere.failedRuns) issues.push({ key: 'wf-failed', label: t('health.wfFailed', { count: c.workflows.failed }), to: '/workflows', tone: 'warning' });
+  if (c.agents?.blocked) issues.push({ key: 'agents', label: t('health.agents', { count: c.agents.blocked }), to: '/agents', tone: 'warning' });
   const tone: HealthTone = issues.some((i) => i.tone === 'danger') ? 'danger' : issues.length ? 'warning' : 'ok';
   return { tone, issues };
 }
@@ -309,6 +307,6 @@ export function failedRuns(activity: DashboardActivityItem[], limit = 3): Failed
       error: a.detail ?? null,
       link: a.link,
       at: a.at,
-      next: a.detail && /konta? claude|konta ai/i.test(a.detail) ? 'connect-claude' : 'retry',
+      next: a.detail && /konta? claude|konta ai|claude account|ai account/i.test(a.detail) ? 'connect-claude' : 'retry',
     }));
 }

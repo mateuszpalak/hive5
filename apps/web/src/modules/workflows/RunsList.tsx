@@ -5,6 +5,9 @@ import { useRuns, type RunsFilter } from './api';
 import { provenanceView } from './gate-logic';
 import { formatDateTime, formatDuration, relativeTime, RUN_STATUS_META } from './meta';
 import type { RunView } from './types';
+import { workflowsMessages } from './messages';
+
+const { t } = workflowsMessages;
 
 export function RunStatusBadge({ status }: { status: RunView['status'] }) {
   const meta = RUN_STATUS_META[status];
@@ -34,7 +37,7 @@ export function RunsList({ filter, showWorkflow = true, emptyText }: { filter: R
     );
   }
   if (!runs.data?.length) {
-    return <EmptyState icon={<History />} title="Brak przebiegów" description={emptyText ?? 'Uruchom workflow, aby zobaczyć tu historię przebiegów.'} />;
+    return <EmptyState icon={<History />} title={t('noRuns')} description={emptyText ?? t('runAWorkflowToSee')} />;
   }
   return (
     <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface">
@@ -57,13 +60,13 @@ export function RunsList({ filter, showWorkflow = true, emptyText }: { filter: R
                 </div>
                 <div className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-subtle">
                   <span title={formatDateTime(run.startedAt)}>{relativeTime(run.startedAt)}</span>
-                  <span>czas: {formatDuration(run.startedAt, run.finishedAt)}</span>
+                  <span>{t('duration', { duration: formatDuration(run.startedAt, run.finishedAt) })}</span>
                   <span>v{run.workflowVersion}</span>
-                  {progress && <span>kroki: {progress}</span>}
+                  {progress && <span>{t('steps', { progress })}</span>}
                   {run.provenance && (
                     <span>
-                      przyczyna: {provenanceView(run.provenance).label}
-                      {run.provenance.onBehalfOfOwner ? '' : ' (bez uprawnień właściciela)'}
+                      {t('cause', { cause: provenanceView(run.provenance).label })}
+                      {run.provenance.onBehalfOfOwner ? '' : t('withoutOwnerPermissions2')}
                     </span>
                   )}
                 </div>

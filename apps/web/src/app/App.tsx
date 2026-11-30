@@ -12,6 +12,7 @@ import { LoginPage } from './LoginPage';
 import { moduleProviders } from './modules';
 import { SessionProvider, useMeQuery } from './session';
 import { Shell } from './Shell';
+import { shellMessages } from './messages';
 
 function ModuleProviders({ children }: { children: ReactNode }) {
   return moduleProviders.reduceRight<ReactNode>((acc, Provider) => <Provider>{acc}</Provider>, children);
@@ -26,23 +27,23 @@ export function ContractErrorPage({ error, onRetry }: { error: ContractError; on
   const health = useQuery({ queryKey: SERVER_HEALTH_KEY, queryFn: fetchServerHealth, retry: false, staleTime: 30_000 });
   const revision = useServerContract()?.revision ?? error.serverRevision;
   const version = health.data?.version ?? error.serverVersion;
+  const { t } = shellMessages;
   return (
     <EmptyState
       className="h-full"
       icon={<TriangleAlert />}
-      title="Serwer zwrócił nieoczekiwane dane"
+      title={t('gate.contractTitle')}
       description={
         <>
-          Zaktualizuj serwer lub aplikację Hive5.
+          {t('gate.contractUpdate')}
           <span data-testid="contract-error-details" className="mt-2 block text-xs text-muted">
-            {error.endpoint} · kontrakt serwera: {revision ?? 'nieznany'}
-            {version ? ` (Hive5 ${version})` : ''}, aplikacji: {error.clientRevision}
+            {t('gate.contractDetails', { endpoint: error.endpoint, revision: revision ?? t('unknown'), version: version ? ` (Hive5 ${version})` : '', client: error.clientRevision })}
           </span>
         </>
       }
       action={
         <Button variant="primary" onClick={onRetry}>
-          Spróbuj ponownie
+          {t('retry')}
         </Button>
       }
     />
@@ -55,6 +56,7 @@ export function ContractErrorPage({ error, onRetry }: { error: ContractError; on
 export function AppGate() {
   const me = useMeQuery();
   const signedIn = Boolean(me.data);
+  const { t } = shellMessages;
 
   useEffect(() => {
     if (!signedIn) return;
@@ -69,18 +71,18 @@ export function AppGate() {
       <FirstRunPage onDone={() => window.location.reload()} />
     );
   }
-  if (me.isLoading) return <FullPageSpinner label="Łączenie z Hive5…" />;
+  if (me.isLoading) return <FullPageSpinner label={t('gate.connecting')} />;
   if (me.isError && me.error instanceof ContractError) return <ContractErrorPage error={me.error} onRetry={() => void me.refetch()} />;
   if (me.isError) {
     return (
       <EmptyState
         className="h-full"
         icon={<CloudOff />}
-        title="Brak połączenia z serwerem"
-        description={platform.isNative ? platform.serverUrl() : 'Serwer Hive5 nie odpowiada.'}
+        title={t('gate.offlineTitle')}
+        description={platform.isNative ? platform.serverUrl() : t('gate.offlineBody')}
         action={
           <Button variant="primary" onClick={() => void me.refetch()}>
-            Spróbuj ponownie
+            {t('retry')}
           </Button>
         }
       />
@@ -96,7 +98,7 @@ export function AppGate() {
     );
   }
   if (me.data.orgs.length === 0) {
-    return <EmptyState className="h-full" title="Brak organizacji" description="Twoje konto nie należy jeszcze do żadnej organizacji." />;
+    return <EmptyState className="h-full" title={t('gate.noOrgTitle')} description={t('gate.noOrgBody')} />;
   }
   return (
     <SessionProvider me={me.data}>

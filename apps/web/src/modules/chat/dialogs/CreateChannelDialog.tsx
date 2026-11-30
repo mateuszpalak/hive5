@@ -10,6 +10,9 @@ import { chatApi, chatKeys } from '../api';
 import { useMentionCandidates } from '../hooks';
 import { MemberPicker } from './MemberPicker';
 import { TtlField } from './TtlField';
+import { chatDialogMessages } from './messages';
+
+const { t: tr } = chatDialogMessages;
 
 export function normalizeName(input: string): string {
   return input
@@ -45,12 +48,12 @@ export function CreateChannelDialog({ open, onClose }: { open: boolean; onClose:
     mutationFn: () => chatApi.createChannel({ name, kind, topic, projectId: projectId || null, members, ...(ttlDays !== null ? { ttlDays } : {}) }),
     onSuccess: (channel) => {
       void qc.invalidateQueries({ queryKey: chatKeys.channels(org.id) });
-      toast.success(`Utworzono kanał #${channel.name}`);
+      toast.success(tr('create.created', { name: channel.name }));
       reset();
       onClose();
       void navigate({ to: '/chat/$channelId', params: { channelId: channel.id } });
     },
-    onError: (err) => toast.error('Nie udało się utworzyć kanału', { description: (err as Error).message }),
+    onError: (err) => toast.error(tr('create.failed'), { description: (err as Error).message }),
   });
 
   const clean = normalizeName(name.trim());
@@ -58,15 +61,15 @@ export function CreateChannelDialog({ open, onClose }: { open: boolean; onClose:
     <Dialog
       open={open}
       onClose={onClose}
-      title="Nowy kanał"
-      description="Kanały porządkują rozmowy wokół tematów, zespołów i projektów."
+      title={tr('create.title')}
+      description={tr('create.description')}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Anuluj
+            {tr('cancel')}
           </Button>
           <Button variant="primary" loading={create.isPending} disabled={!clean} onClick={() => create.mutate()}>
-            Utwórz kanał
+            {tr('create.submit')}
           </Button>
         </>
       }
@@ -78,20 +81,20 @@ export function CreateChannelDialog({ open, onClose }: { open: boolean; onClose:
           if (clean) create.mutate();
         }}
       >
-        <Field label="Nazwa" help={clean && clean !== name.trim() ? `Kanał będzie się nazywał #${clean}` : 'Małe litery, cyfry, „-” i „_”.'}>
+        <Field label={tr('create.name')} help={clean && clean !== name.trim() ? tr('create.willBe', { name: clean }) : tr('create.nameHint')}>
           {(p) => (
             <div className="relative">
               <Hash className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-subtle" />
-              <Input {...p} value={name} maxLength={80} onChange={(e) => setName(e.target.value)} placeholder="np. zespół-backend" className="pl-9" data-autofocus />
+              <Input {...p} value={name} maxLength={80} onChange={(e) => setName(e.target.value)} placeholder={tr('create.namePlaceholder')} className="pl-9" data-autofocus />
             </div>
           )}
         </Field>
-        <Field label="Temat (opcjonalnie)">{(p) => <Input {...p} value={topic} maxLength={250} onChange={(e) => setTopic(e.target.value)} placeholder="O czym rozmawiamy?" />}</Field>
-        <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Widoczność">
+        <Field label={tr('create.topic')}>{(p) => <Input {...p} value={topic} maxLength={250} onChange={(e) => setTopic(e.target.value)} placeholder={tr('create.topicPlaceholder')} />}</Field>
+        <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={tr('create.visibility')}>
           {(
             [
-              ['public', Hash, 'Publiczny', 'Każdy w organizacji może dołączyć'],
-              ['private', Lock, 'Prywatny', 'Tylko zaproszone osoby'],
+              ['public', Hash, tr('create.public'), tr('create.publicHint')],
+              ['private', Lock, tr('create.private'), tr('create.privateHint')],
             ] as const
           ).map(([k, Icon, label, desc]) => (
             <button
@@ -109,10 +112,10 @@ export function CreateChannelDialog({ open, onClose }: { open: boolean; onClose:
           ))}
         </div>
         {projects.length > 0 && (
-          <Field label="Projekt (opcjonalnie)">
+          <Field label={tr('create.project')}>
             {(p) => (
               <Select {...p} value={projectId} onChange={(e) => setProjectId(e.target.value)}>
-                <option value="">— cała organizacja —</option>
+                <option value="">{tr('create.wholeOrg')}</option>
                 {projects.map((pr) => (
                   <option key={pr.id} value={pr.id}>
                     {pr.name}
@@ -124,7 +127,7 @@ export function CreateChannelDialog({ open, onClose }: { open: boolean; onClose:
         )}
         <TtlField value={ttlDays} onChange={setTtlDays} />
         <div className="space-y-1.5">
-          <div className="text-sm font-medium">Zaproś od razu (opcjonalnie)</div>
+          <div className="text-sm font-medium">{tr('create.invite')}</div>
           <MemberPicker candidates={candidates} value={members} onChange={setMembers} />
         </div>
       </form>

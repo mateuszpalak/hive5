@@ -7,6 +7,7 @@ import { isLinkOnScreen } from '@/lib/links';
 import { notificationSound, play, shouldBuzz, soundPrefs } from '@/lib/notification-sound';
 import { installAudioUnlock } from '@/lib/sounds';
 import { useSyncedTheme } from '@/lib/theme';
+import { useSyncedLocale } from '@/lib/i18n';
 import { platform } from '@/platform';
 import { toast } from '@/ui';
 import { moduleBackgrounds } from './modules';
@@ -16,6 +17,7 @@ import { FALLBACK_NAV_ITEM } from './core-sections';
 import { allNavItems, BottomNav, TopNav } from './TopNav';
 import { Rail } from './Rail';
 import { TopBar } from './TopBar';
+import { shellMessages } from './messages';
 import { RightSidebar } from './RightSidebar';
 import { activeNavItem, SectionSidebarContext, useSidebarCollapsed } from './shell-layout';
 import { CommandPaletteHost } from './CommandPalette';
@@ -65,7 +67,7 @@ function NotificationBridge() {
     }
     toast.info(notification.title, {
       description: notification.body,
-      ...(link ? { action: { label: 'Pokaż', onClick: () => void navigate({ to: link }) } } : {}),
+      ...(link ? { action: { label: shellMessages.t('shell.show'), onClick: () => void navigate({ to: link }) } } : {}),
     });
   });
   return null;
@@ -95,6 +97,7 @@ const CHAT_ITEM = allNavItems.find((i) => i.to === '/chat') ?? null;
 export function Shell() {
   const { settings } = useSession();
   useSyncedTheme(settings.theme);
+  useSyncedLocale(settings.locale);
   const [drawer, setDrawer] = useState(false);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   useEffect(() => setDrawer(false), [pathname]);
@@ -115,7 +118,7 @@ export function Shell() {
           }}
           className="sr-only z-[70] rounded-lg bg-surface text-sm font-medium text-fg shadow-pop ring-2 ring-ring focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:px-4 focus:py-2 focus:outline-none"
         >
-          Przejdź do treści
+          {shellMessages.t('shell.skip')}
         </a>
         <TopBar section={section} collapsed={collapsed} onToggleSidebar={toggleCollapsed} />
         <div className="flex min-h-0 flex-1">

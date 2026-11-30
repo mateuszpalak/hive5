@@ -22,7 +22,8 @@ const put = vi.fn(async (_url: string, body: { boardId: string | null }) => ({
   canManage: true,
 }));
 
-vi.mock('@/shell', () => ({
+vi.mock('@/shell', async () => ({
+  ...(await vi.importActual<object>('@/lib/i18n')),
   api: { get: (url: string) => get(url), put: (url: string, body: { boardId: string | null }) => put(url, body) },
   useServerCapability: () => supported,
   useSession: () => ({

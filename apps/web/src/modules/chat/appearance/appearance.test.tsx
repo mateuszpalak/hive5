@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-li
 import { CHAT_APPEARANCE_DEFAULTS, type ChatAppearance } from '@hive/contracts';
 
 const session = { settings: {} as Record<string, unknown>, updateSettings: vi.fn(async (_patch: Record<string, unknown>) => {}) };
-vi.mock('@/shell', () => ({ useSession: () => session }));
+vi.mock('@/shell', async () => ({ ...(await vi.importActual<object>('@/lib/i18n')), useSession: () => session }));
 vi.mock('@/ui', async (orig) => ({ ...(await orig<typeof import('@/ui')>()), toast: { error: vi.fn(), success: vi.fn() } }));
 
 import { chatFrameProps, useChatAppearance } from './appearance';
@@ -37,15 +37,15 @@ describe('AppearanceControls', () => {
     const onChange = vi.fn();
     render(<AppearanceControls value={CHAT_APPEARANCE_DEFAULTS} onChange={onChange} />);
     for (const name of ['Układ', 'Rozmiar tekstu', 'Gęstość', 'Tapeta']) expect(screen.getByRole('radiogroup', { name })).toBeTruthy();
-    expect((screen.getByRole('radio', { name: 'Flat' }) as HTMLInputElement).checked).toBe(true);
-    expect((screen.getByRole('radio', { name: 'Medium text' }) as HTMLInputElement).checked).toBe(true);
-    fireEvent.click(screen.getByRole('radio', { name: 'Bubbles' }));
+    expect((screen.getByRole('radio', { name: 'Płasko' }) as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByRole('radio', { name: 'Średni tekst' }) as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(screen.getByRole('radio', { name: 'Dymki' }));
     expect(onChange).toHaveBeenLastCalledWith({ layout: 'bubbles' });
-    fireEvent.click(screen.getByRole('radio', { name: 'Large text' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Duży tekst' }));
     expect(onChange).toHaveBeenLastCalledWith({ textSize: 'l' });
-    fireEvent.click(screen.getByRole('radio', { name: 'Compact' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Kompaktowo' }));
     expect(onChange).toHaveBeenLastCalledWith({ density: 'compact' });
-    fireEvent.click(screen.getByRole('radio', { name: 'Honeycomb' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Plaster miodu' }));
     expect(onChange).toHaveBeenLastCalledWith({ wallpaper: 'honeycomb' });
   });
 });

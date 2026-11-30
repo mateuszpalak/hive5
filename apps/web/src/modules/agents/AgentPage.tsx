@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams, useRouterState } from '@tanstack/react-router';
 import { Bot, ChevronRight, Laptop, Pencil, Play, Plug, Power, PowerOff, Server, ShieldCheck, Sparkles, UserCheck } from 'lucide-react';
-import { AGENT_INVOCATION_MODE_LABELS, DEFAULT_AGENT_INVOCATION_POLICY, RUN_TRIGGER_LABELS } from '@hive/contracts';
+import { DEFAULT_AGENT_INVOCATION_POLICY } from '@hive/contracts';
 import { PublishButton, RightPanel, RunnerSelect, runnerLabel, useProjectRepos, useRunnerDeviceList, useServerCapability, useSession } from '@/shell';
 import { Badge, Button, Card, CardHeader, cn, EmptyState, HoldButton, Kbd, Markdown, Select, Spinner, StatusText, Textarea, agentStatus, toast } from '@/ui';
 import { useAgent, useAgentOptions, useAgentRuns, useApprovals, useMarkSeen, useSetAgentDisabled, useStartRun } from './api';
@@ -14,9 +14,12 @@ import { AgentFeedbackCard, AgentProposals } from './learning';
 import { ApprovalCard } from './ApprovalCard';
 import { AgentSetupCard, AgentSetupResume } from './AgentSetup';
 import { AgentAvatar, AgentStatusBadge, RunStatusBadge } from './components';
-import { duration, PERMISSIONS, relativeTime, runTitle } from './format';
+import { duration, INVOCATION_MODE_LABEL, PERMISSIONS, relativeTime, RUN_TRIGGER_LABEL, runTitle } from './format';
 import type { AgentDetails, AgentRunDetails } from './types';
 import type { PublishPayload } from '@/shell';
+import { profileMessages } from './profile.messages';
+
+const { t: tr } = profileMessages;
 
 /** Agent definition → org marketplace item (AGENT.md = instructions). */
 export function agentPublishPayload(agent: AgentDetails): PublishPayload {
@@ -30,7 +33,7 @@ export function agentPublishPayload(agent: AgentDetails): PublishPayload {
     content: agent.instructions || `# ${agent.name}\n`,
     agent: {
       role: agent.role || agent.name,
-      persona: [agent.persona, agent.traits?.length ? `Cechy: ${agent.traits.join(', ')}` : ''].filter(Boolean).join('\n\n'),
+      persona: [agent.persona, agent.traits?.length ? tr('publish.traits', { traits: agent.traits.join(', ') }) : ''].filter(Boolean).join('\n\n'),
       model: agent.model ?? 'sonnet',
       provider: agent.provider,
       permissions: agent.permissions,
@@ -48,14 +51,14 @@ function RunnerBadge({ run }: { run: AgentRunDetails }) {
     return (
       <Badge title={runnerLabel(run.runner, devices.data ?? [])}>
         <Laptop className="mr-1 inline size-3" />
-        urządzenie
+        {tr('runner.device')}
       </Badge>
     );
   }
   return (
-    <Badge tone="neutral" title={run.runtime === 'core' ? 'Serwer Hive5 (Hive5 Core)' : 'Serwer Hive5'}>
+    <Badge tone="neutral" title={run.runtime === 'core' ? tr('runner.serverCore') : tr('runner.server')}>
       <Server className="mr-1 inline size-3" />
-      serwer
+      {tr('runner.serverShort')}
     </Badge>
   );
 }
@@ -70,15 +73,15 @@ function RunRow({ run }: { run: AgentRunDetails }) {
           <p className="truncate text-xs text-muted">
             {relativeTime(run.startedAt)} · {duration(run.startedAt, run.finishedAt)}
             {run.provenance
-              ? ` · ${RUN_TRIGGER_LABELS[run.provenance.kind]}${run.context.channelId ? ' (czat)' : ''}`
+              ? ` · ${RUN_TRIGGER_LABEL[run.provenance.kind]}${run.context.channelId ? tr('row.chat') : ''}`
               : run.context.channelId
-                ? ' · z czatu'
+                ? tr('row.fromChat')
                 : run.context.workflowRunId
-                  ? ' · z workflow'
+                  ? tr('row.fromWorkflow')
                   : run.context.automationId
-                    ? ' · z automatyzacji'
+                    ? tr('row.fromAutomation')
                     : ''}
-            {run.payer?.name ? ` · na limicie: ${run.payer.name}` : ''}
+            {run.payer?.name ? tr('row.onLimit', { name: run.payer.name }) : ''}
           </p>
         </div>
         <RunnerBadge run={run} />
@@ -135,21 +138,21 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; /** bumped 
           setPrompt('');
           void navigate({ to: '/agents/runs/$runId', params: { runId: run.id } });
         },
-        onError: (err) => toast.error('Nie udało się uruchomić agenta', { description: (err as Error).message }),
+        onError: (err) => toast.error(tr('start.failed'), { description: (err as Error).message }),
       },
     );
   };
   // Full starts only through the press-and-hold button (Enter / Ctrl+Enter must not skip it)
   const submit = () => {
     if (autonomy === 'full') {
-      toast.info('Przytrzymaj przycisk, aby uruchomić z pełną autonomią');
+      toast.info(tr('start.holdHint'));
       return;
     }
     launch();
   };
   return (
     <Card>
-      <CardHeader title="Zleć zadanie" description={`Agent działa w Twoim imieniu, na Twoim koncie${providerName ? ` ${providerName}` : ' AI'}.`} />
+      <CardHeader title={tr('start.title')} description={providerName ? tr('start.description', { provider: providerName }) : tr('start.descriptionAi')} />
       <form
         className="space-y-3 p-4"
         onSubmit={(e) => {
@@ -167,13 +170,13 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; /** bumped 
               submit();
             }
           }}
-          placeholder={`Co ma zrobić ${agent.name}?`}
+          placeholder={tr('start.placeholder', { name: agent.name })}
           className="min-h-28"
-          aria-label="Polecenie dla agenta"
+          aria-label={tr('start.label')}
         />
         <div className="flex flex-wrap items-center gap-2">
-          <Select value={projectId} onChange={(e) => setProjectId(e.target.value)} className="w-auto max-w-full min-w-40 flex-1 sm:flex-none" aria-label="Projekt">
-            <option value="">Bez projektu</option>
+          <Select value={projectId} onChange={(e) => setProjectId(e.target.value)} className="w-auto max-w-full min-w-40 flex-1 sm:flex-none" aria-label={tr('start.project')}>
+            <option value="">{tr('start.noProject')}</option>
             {projects.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
@@ -185,14 +188,14 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; /** bumped 
               value={repoValue}
               onChange={(e) => setRepoId(e.target.value)}
               className="w-auto max-w-full min-w-40 flex-1 sm:flex-none"
-              aria-label="Repozytorium"
-              title="W którym repozytorium agent pracuje (git worktree). Bez repozytorium agent pracuje w swoim katalogu."
+              aria-label={tr('start.repo')}
+              title={tr('start.repoTitle')}
             >
-              <option value="">Bez repozytorium</option>
+              <option value="">{tr('start.noRepo')}</option>
               {repos.map((r) => (
                 <option key={r.id} value={r.id}>
                   {r.name}
-                  {r.primary && repos.length > 1 ? ' · główne' : ''}
+                  {r.primary && repos.length > 1 ? tr('start.primary') : ''}
                 </option>
               ))}
             </Select>
@@ -200,21 +203,15 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; /** bumped 
           <RunnerSelect
             value={runner}
             onChange={setRunner}
-            defaultLabel={`Domyślnie: ${runnerLabel(agent.runnerTarget)}`}
+            defaultLabel={tr('start.default', { runner: runnerLabel(agent.runnerTarget) })}
             className="w-auto max-w-full min-w-40 flex-1 sm:flex-none"
-            aria-label="Gdzie uruchomić"
+            aria-label={tr('start.where')}
           />
           <RunAutonomySelect value={autonomy} onChange={setAutonomy} place={{ agentId: agent.id, ...(projectId ? { projectId } : {}) }} />
           {planServer && (
             <label
               className={cn('inline-flex h-control-md items-center gap-2 rounded-lg px-1 text-sm', planSupport.status === 'unsupported' && 'text-muted')}
-              title={
-                planSupport.status === 'unsupported'
-                  ? planSupport.reason
-                  : agent.planFirst
-                    ? 'Ten agent zawsze najpierw przedstawia plan.'
-                    : 'Agent najpierw przedstawi plan do akceptacji; do tego czasu pracuje tylko do odczytu.'
-              }
+              title={planSupport.status === 'unsupported' ? planSupport.reason : agent.planFirst ? tr('start.alwaysPlan') : tr('start.planHint')}
             >
               <input
                 type="checkbox"
@@ -223,7 +220,7 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; /** bumped 
                 disabled={Boolean(agent.planFirst) || planSupport.status === 'unsupported'}
                 onChange={(e) => setPlanFirst(e.target.checked)}
               />
-              Najpierw plan
+              {tr('start.planFirst')}
             </label>
           )}
           <span className="hidden text-xs text-subtle sm:inline">
@@ -234,17 +231,17 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; /** bumped 
               size="md"
               variant="primary"
               className="ml-auto"
-              hint="Przytrzymaj, aby uruchomić z pełną autonomią"
-              confirmLabel="Uruchom z Full"
+              hint={tr('start.holdFull')}
+              confirmLabel={tr('start.confirmFull')}
               loading={start.isPending}
               disabled={!prompt.trim()}
               onConfirm={launch}
             >
-              Przytrzymaj: uruchom z Full
+              {tr('start.holdButton')}
             </HoldButton>
           ) : (
             <Button type="submit" variant="primary" className="ml-auto" icon={<Play className="size-4" />} loading={start.isPending} disabled={!prompt.trim()}>
-              Uruchom
+              {tr('start.run')}
             </Button>
           )}
         </div>
@@ -270,19 +267,17 @@ function Details({ agent }: { agent: AgentDetails }) {
         {agent.persona && <p className="italic">{agent.persona}</p>}
         <div className="flex items-center gap-2">
           <Sparkles className="size-4 text-muted" />
-          <dt className="sr-only">Model</dt>
+          <dt className="sr-only">{tr('details.model')}</dt>
           <dd>
             {agent.provider} · {agent.model}
           </dd>
         </div>
         <div className="flex items-start gap-2">
           {agent.runnerTarget === 'server' ? <Server className="mt-0.5 size-4 text-muted" /> : <Laptop className="mt-0.5 size-4 text-muted" />}
-          <dt className="sr-only">Gdzie działa</dt>
+          <dt className="sr-only">{tr('details.where')}</dt>
           <dd>
             <span className="font-medium">{runnerLabel(agent.runnerTarget, devices.data ?? [])}</span>
-            <span className="block text-xs text-muted">
-              {agent.runnerTarget === 'server' ? 'Działa na serwerze, także po zamknięciu laptopa.' : 'Działa lokalnie na urządzeniu; gdy jest offline, przebieg czeka.'}
-            </span>
+            <span className="block text-xs text-muted">{agent.runnerTarget === 'server' ? tr('details.server') : tr('details.local')}</span>
           </dd>
         </div>
         <div className="flex items-start gap-2">
@@ -294,10 +289,10 @@ function Details({ agent }: { agent: AgentDetails }) {
         </div>
         <div className="flex items-start gap-2">
           <UserCheck className="mt-0.5 size-4 text-muted" />
-          <dt className="sr-only">Kto może wołać</dt>
+          <dt className="sr-only">{tr('details.whoCalls')}</dt>
           <dd>
-            <span className="font-medium">Kto może mnie wołać: {AGENT_INVOCATION_MODE_LABELS[(agent.invocationPolicy ?? DEFAULT_AGENT_INVOCATION_POLICY).mode].toLowerCase()}</span>
-            <span className="block text-xs text-muted">Właściciel w czacie: !stop, !reset, !off, !on.</span>
+            <span className="font-medium">{tr('details.whoCallsValue', { mode: INVOCATION_MODE_LABEL[(agent.invocationPolicy ?? DEFAULT_AGENT_INVOCATION_POLICY).mode].toLowerCase() })}</span>
+            <span className="block text-xs text-muted">{tr('details.commands')}</span>
           </dd>
         </div>
         {agent.skills.length > 0 && (
@@ -317,11 +312,13 @@ function Details({ agent }: { agent: AgentDetails }) {
           </div>
         )}
         <AgentSetupResume agent={agent} />
-        <p className="text-xs text-subtle">{agent.source === 'marketplace' ? `Z Marketplace (${agent.sourceSlug}) · wersja ${agent.version}` : `Własny agent · wersja ${agent.version}`}</p>
+        <p className="text-xs text-subtle">
+          {agent.source === 'marketplace' ? tr('details.marketplace', { slug: agent.sourceSlug ?? '', version: agent.version }) : tr('details.own', { version: agent.version })}
+        </p>
         {agent.instructions && (
           <div>
             <button type="button" className="text-sm font-medium text-accent-hover hover:underline dark:text-accent" onClick={() => setShowInstructions((s) => !s)}>
-              {showInstructions ? 'Ukryj instrukcje' : 'Pokaż instrukcje'}
+              {showInstructions ? tr('details.hideInstructions') : tr('details.showInstructions')}
             </button>
             {showInstructions && (
               <div className="mt-2 max-h-96 overflow-y-auto rounded-lg border border-border bg-surface-2 p-3 scrollbar-thin">
@@ -346,7 +343,7 @@ export function AgentProfileBlock({ agent, canManage }: { agent: AgentDetails; c
       <AgentUsageCard agent={agent} />
       <AgentFeedbackCard agent={agent} canManage={canManage} />
       <AgentMemoryCard agentId={agent.id} />
-      <AutonomyCard place={{ agentId: agent.id }} description="Ile ten agent może rozstrzygnąć sam w Twoich przebiegach, gdy operacja wymaga zgody." />
+      <AutonomyCard place={{ agentId: agent.id }} description={tr('autonomy.description')} />
       <AgentPermissionRulesCard agentId={agent.id} />
     </>
   );
@@ -363,8 +360,8 @@ export function AgentPage() {
     toggle.mutate(
       { agentId, disabled },
       {
-        onSuccess: (a) => toast.success(disabled ? `Wyłączono agenta ${a.name}` : `Włączono agenta ${a.name}`),
-        onError: (err) => toast.error(disabled ? 'Nie udało się wyłączyć agenta' : 'Nie udało się włączyć agenta', { description: (err as Error).message }),
+        onSuccess: (a) => toast.success(disabled ? tr('page.disabled', { name: a.name }) : tr('page.enabled', { name: a.name })),
+        onError: (err) => toast.error(disabled ? tr('page.disableFailed') : tr('page.enableFailed'), { description: (err as Error).message }),
       },
     );
   const { data: approvals } = useApprovals();
@@ -386,7 +383,7 @@ export function AgentPage() {
         <Spinner className="size-6" />
       </div>
     );
-  if (error || !agent) return <EmptyState className="h-full" icon={<Bot />} title="Nie znaleziono agenta" description={(error as Error | null)?.message ?? 'Agent mógł zostać usunięty.'} />;
+  if (error || !agent) return <EmptyState className="h-full" icon={<Bot />} title={tr('page.notFound')} description={(error as Error | null)?.message ?? tr('page.maybeDeleted')} />;
 
   const pending = (approvals ?? []).filter((a) => a.agentId === agent.id);
   const list = runs.data ?? data.runs;
@@ -405,42 +402,36 @@ export function AgentPage() {
               <StatusText status={agentStatus(agent)} until />
             </p>
           ) : (
-            <p className="truncate text-sm text-muted">{agent.role || 'Agent'}</p>
+            <p className="truncate text-sm text-muted">{agent.role || tr('agent')}</p>
           )}
         </div>
-        {agent.disabledAt ? <Badge tone="danger">Wyłączony</Badge> : <AgentStatusBadge status={agent.status} />}
+        {agent.disabledAt ? <Badge tone="danger">{tr('disabled')}</Badge> : <AgentStatusBadge status={agent.status} />}
         {canManage && !agent.disabledAt && (
-          <Button
-            variant="ghost"
-            icon={<PowerOff className="size-4" />}
-            loading={toggle.isPending}
-            onClick={() => setDisabled(true)}
-            title="Agent przestanie odpowiadać na wzmianki i działać w workflow (jak !off)"
-          >
-            <span className="hidden sm:inline">Wyłącz</span>
+          <Button variant="ghost" icon={<PowerOff className="size-4" />} loading={toggle.isPending} onClick={() => setDisabled(true)} title={tr('page.disableTitle')}>
+            <span className="hidden sm:inline">{tr('page.disable')}</span>
           </Button>
         )}
         <PublishButton
           kind="agent"
           slug={agent.slug}
           name={agent.name}
-          disabledReason={agent.source === 'marketplace' ? 'Agent pochodzi z marketplace — opublikuj jego kopię' : undefined}
+          disabledReason={agent.source === 'marketplace' ? tr('page.fromMarketplace') : undefined}
           build={() => agentPublishPayload(agent)}
         />
         <Button variant="outline" icon={<Pencil className="size-4" />} onClick={() => void navigate({ to: '/agents/$agentId/edit', params: { agentId: agent.id } })}>
-          <span className="hidden sm:inline">Edytuj</span>
+          <span className="hidden sm:inline">{tr('edit')}</span>
         </Button>
       </div>
       {agent.disabledAt && (
         <div role="status" className="flex flex-wrap items-center gap-3 border-b border-danger/30 bg-danger-soft/30 px-4 py-2.5 text-sm sm:px-6">
           <PowerOff className="size-4 shrink-0 text-danger" aria-hidden />
           <p className="min-w-0 flex-1">
-            Agent jest wyłączony od {relativeTime(agent.disabledAt)}. Nie odpowiada na wzmianki i nie uruchamia się w workflow ani automatyzacjach.
-            {!canManage && ' Włączyć go może właściciel albo administrator.'}
+            {tr('page.disabledSince', { when: relativeTime(agent.disabledAt) })}
+            {!canManage && tr('page.ownerCanEnable')}
           </p>
           {canManage && (
             <Button size="sm" variant="primary" icon={<Power className="size-3.5" />} loading={toggle.isPending} onClick={() => setDisabled(false)}>
-              Włącz
+              {tr('page.enable')}
             </Button>
           )}
         </div>
@@ -454,7 +445,7 @@ export function AgentPage() {
           {canManage && <AgentSetupCard agent={agent} onFirstTask={() => setTaskFocus((n) => n + 1)} />}
           <StartRun agent={agent} focusSignal={taskFocus} />
           <Card>
-            <CardHeader title="Historia pracy" description={list.length ? undefined : 'Agent jeszcze nic nie zrobił.'} />
+            <CardHeader title={tr('page.history')} description={list.length ? undefined : tr('page.noHistory')} />
             {list.length > 0 && (
               <ul className="divide-y divide-border">
                 {list.map((r) => (
@@ -466,7 +457,7 @@ export function AgentPage() {
         </div>
       </div>
       {/* the right sidebar (PLQ-444): ⌥⌘\ / the top bar on desktop, the header's button on phones */}
-      <RightPanel title="Profil agenta">
+      <RightPanel title={tr('page.profile')}>
         <AgentProfileBlock agent={agent} canManage={canManage} />
       </RightPanel>
     </div>

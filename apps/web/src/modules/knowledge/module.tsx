@@ -1,6 +1,7 @@
 import { createRoute, lazyRouteComponent } from '@tanstack/react-router';
 import { BookOpen, Sparkles } from 'lucide-react';
 import { defineWebModule } from '@/shell';
+import { knowledgeMessages } from './messages';
 import { KnowledgeRealtime } from './KnowledgeRealtime';
 import { KnowledgePagesSection, KnowledgeTreeSection } from './Sidebar';
 import { DocDetailsSection, isDocPath } from './DocDetails';
@@ -19,16 +20,38 @@ export default defineWebModule({
     createRoute({ getParentRoute: () => parent, path: '/knowledge/rules', component: lazyRouteComponent(() => import('./RulesPage'), 'RulesPage') }),
     createRoute({ getParentRoute: () => parent, path: '/knowledge/mcp', component: lazyRouteComponent(() => import('./McpPage'), 'McpPage') }),
   ],
-  navItems: [{ to: '/knowledge', label: 'Wiedza', icon: BookOpen, order: 50 }],
+  navItems: [
+    {
+      to: '/knowledge',
+      get label() {
+        return knowledgeMessages.t('nav');
+      },
+      icon: BookOpen,
+      order: 50,
+    },
+  ],
   sidebarSections: [
     { id: 'knowledge.pages', nav: '/knowledge', order: 5, component: KnowledgePagesSection },
     { id: 'knowledge.tree', nav: '/knowledge', order: 10, component: KnowledgeTreeSection },
   ],
-  rightSidebarSections: [{ id: 'knowledge.doc', nav: '/knowledge', order: 10, match: isDocPath, title: 'Szczegóły dokumentu', component: DocDetailsSection }],
+  rightSidebarSections: [
+    {
+      id: 'knowledge.doc',
+      nav: '/knowledge',
+      order: 10,
+      match: isDocPath,
+      get title() {
+        return knowledgeMessages.t('docDetails');
+      },
+      component: DocDetailsSection,
+    },
+  ],
   settingsPanels: [
     {
       id: 'knowledge-search',
-      label: 'Wiedza',
+      get label() {
+        return knowledgeMessages.t('nav');
+      },
       icon: Sparkles,
       order: 40,
       component: SemanticSettingsPanel,

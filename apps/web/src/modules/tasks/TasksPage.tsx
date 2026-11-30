@@ -14,6 +14,9 @@ import { LinearGlyph, useActorLookup } from './parts';
 import { TaskDrawer } from './TaskDrawer';
 import type { BoardView } from './types';
 import { useRememberedBoard } from './view';
+import { tasksMessages } from './messages';
+
+const { t: tr } = tasksMessages;
 
 export function TasksPage() {
   const { taskId } = useParams({ strict: false }) as { taskId?: string };
@@ -86,15 +89,7 @@ export function TasksPage() {
   const close = useCallback(() => void navigate({ to: '/tasks' }), [navigate]);
 
   if (projects.length === 0) {
-    return (
-      <EmptyState
-        className="h-full"
-        icon={<FolderKanban />}
-        illustration={<HiveScene />}
-        title="Zacznij od projektu"
-        description="Tablica zadań należy do projektu. Utwórz projekt w górnym pasku lub w Ustawieniach i do dzieła."
-      />
-    );
+    return <EmptyState className="h-full" icon={<FolderKanban />} illustration={<HiveScene />} title={tr('startWithAProject')} description={tr('aTaskBoardBelongsTo')} />;
   }
   if (!projectId) {
     if (taskId && detail.isLoading) {
@@ -104,7 +99,7 @@ export function TasksPage() {
         </div>
       );
     }
-    return <PickProjectState className="h-full" title="Wybierz projekt" description="Tablice zadań należą do projektu. Wybierz projekt w górnym pasku, a tutaj zobaczysz jego tablice." />;
+    return <PickProjectState className="h-full" title={tr('pickAProject')} description={tr('taskBoardsBelongToA')} />;
   }
   const projectName = board.data?.project.name ?? projects.find((p) => p.id === projectId)?.name ?? '';
 
@@ -113,7 +108,7 @@ export function TasksPage() {
       <header className="flex flex-col gap-2 border-b border-border bg-surface px-4 py-3 sm:px-6">
         <div className="flex flex-wrap items-center gap-2">
           <KanbanSquare className="size-5 text-muted" aria-hidden />
-          <h1 className="min-w-0 truncate pl-1 text-lg font-semibold" title="Projekt wybierasz w górnym pasku">
+          <h1 className="min-w-0 truncate pl-1 text-lg font-semibold" title={tr('youPickTheProjectIn')}>
             {projectName}
           </h1>
           <span className="flex-1" />
@@ -121,9 +116,9 @@ export function TasksPage() {
           {boards && (
             <>
               <Button variant="ghost" size="sm" icon={<Layers className="size-4" />} onClick={() => setBoardsOpen(true)} className="hidden sm:inline-flex">
-                Tablice
+                {tr('boards')}
               </Button>
-              <Button variant="ghost" size="icon" aria-label="Tablice" onClick={() => setBoardsOpen(true)} className="sm:hidden">
+              <Button variant="ghost" size="icon" aria-label={tr('boards')} onClick={() => setBoardsOpen(true)} className="sm:hidden">
                 <Layers className="size-4" />
               </Button>
             </>
@@ -134,16 +129,16 @@ export function TasksPage() {
             icon={<Columns3 className="size-4" />}
             onClick={() => setColumnsOpen(true)}
             disabled={!board.data || allBoards}
-            title={allBoards ? 'Kolumny ustawia się na konkretnej tablicy' : undefined}
+            title={allBoards ? tr('columnsAreSetOnA') : undefined}
             className="hidden sm:inline-flex"
           >
-            Kolumny
+            {tr('columns')}
           </Button>
-          <Button variant="ghost" size="icon" aria-label="Kolumny" onClick={() => setColumnsOpen(true)} disabled={!board.data || allBoards} className="sm:hidden">
+          <Button variant="ghost" size="icon" aria-label={tr('columns')} onClick={() => setColumnsOpen(true)} disabled={!board.data || allBoards} className="sm:hidden">
             <Columns3 className="size-4" />
           </Button>
           <Button variant="primary" size="sm" icon={<Plus className="size-4" />} onClick={() => setCreateFor(null)} disabled={!board.data}>
-            Nowe zadanie
+            {tr('newTask')}
           </Button>
         </div>
         {boards && <BoardSwitcher boards={boards} value={allBoards ? 'all' : (shownBoard?.id ?? view)} onChange={(v) => setView(v)} className="-mx-1 px-1" />}
@@ -157,7 +152,7 @@ export function TasksPage() {
               <Spinner />
             </div>
           ) : board.error ? (
-            <EmptyState className="h-full" title="Nie udało się wczytać tablicy" description={board.error.message} action={<Button onClick={() => void board.refetch()}>Spróbuj ponownie</Button>} />
+            <EmptyState className="h-full" title={tr('couldNotLoadTheBoard')} description={board.error.message} action={<Button onClick={() => void board.refetch()}>{tr('tryAgain')}</Button>} />
           ) : board.data ? (
             <div className="flex h-full min-h-0 flex-col">
               {/* no button of its own: the header's "Nowe zadanie" stays the one primary action on screen */}
@@ -165,8 +160,8 @@ export function TasksPage() {
                 <div className="mx-4 mt-3 flex items-center gap-5 rounded-2xl border border-border bg-surface px-5 py-4 sm:mx-6">
                   <HiveScene size="sm" className="ml-6 hidden shrink-0 sm:block" />
                   <div className="min-w-0 flex-1">
-                    <h3 className="font-semibold">Tablica czeka na pierwsze zadanie</h3>
-                    <p className="text-sm text-muted">Utwórz je przyciskiem „Nowe zadanie” i przypisz osobie albo agentowi — pszczoły zajmą się resztą.</p>
+                    <h3 className="font-semibold">{tr('theBoardIsWaitingFor')}</h3>
+                    <p className="text-sm text-muted">{tr('createOneWithTheNew')}</p>
                   </div>
                 </div>
               )}
@@ -183,7 +178,7 @@ export function TasksPage() {
                     const moving = allTasks.find((t) => t.id === input.taskId);
                     if (moving && columnsFor && !columnsFor(moving).some((c) => c.key === input.status)) {
                       const name = boardNameFor?.(moving) ?? '';
-                      toast.error('Ta tablica nie ma takiej kolumny', { description: `Zadanie jest na tablicy „${name}”. Przenieś je na inną tablicę w szczegółach zadania.` });
+                      toast.error(tr('thisBoardHasNoSuch'), { description: tr('theTaskIsOnThe', { name }) });
                       return;
                     }
                     const doneKeys = new Set((board.data?.columns ?? []).filter((c) => c.isDone).map((c) => c.key));
@@ -200,12 +195,8 @@ export function TasksPage() {
         </div>
         {/* the open task: in the right sidebar while it's open (PLQ-444), the board's own panel otherwise */}
         {inSidebar ? (
-          <RightPanel title="Zadanie">
-            {taskId ? (
-              <TaskDrawer embedded taskId={taskId} onClose={close} labelSuggestions={labels} />
-            ) : (
-              <p className="text-sm text-muted">Otwórz zadanie na tablicy, żeby zobaczyć i edytować jego szczegóły.</p>
-            )}
+          <RightPanel title={tr('task')}>
+            {taskId ? <TaskDrawer embedded taskId={taskId} onClose={close} labelSuggestions={labels} /> : <p className="text-sm text-muted">{tr('openATaskOnThe')}</p>}
           </RightPanel>
         ) : (
           taskId && <TaskDrawer taskId={taskId} onClose={close} labelSuggestions={labels} />
@@ -249,20 +240,20 @@ function FilterBar({ filters, onChange, labels, shown, total }: { filters: TaskF
     <div className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-0.5 scrollbar-thin sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
       <div className="relative w-44 shrink-0 sm:w-64">
         <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-subtle" aria-hidden />
-        <Input value={filters.q} onChange={(e) => set({ q: e.target.value })} placeholder="Szukaj zadań…" controlSize="sm" className="pl-8" aria-label="Szukaj zadań" />
+        <Input value={filters.q} onChange={(e) => set({ q: e.target.value })} placeholder={tr('searchTasks')} controlSize="sm" className="pl-8" aria-label={tr('searchTasks2')} />
       </div>
       <Select
         value={filters.assignee}
         onChange={(e) => set({ assignee: e.target.value })}
         controlSize="sm"
         className={cn('w-auto shrink-0', filters.assignee !== 'all' && 'border-accent')}
-        aria-label="Filtr: przypisanie"
+        aria-label={tr('filterAssignee')}
       >
-        <option value="all">Wszyscy</option>
-        <option value="me">Przypisane do mnie</option>
-        <option value="none">Nieprzypisane</option>
+        <option value="all">{tr('everyone')}</option>
+        <option value="me">{tr('assignedToMe')}</option>
+        <option value="none">{tr('unassigned')}</option>
         {(options?.users.length ?? 0) > 0 && (
-          <optgroup label="Osoby">
+          <optgroup label={tr('people')}>
             {options!.users.map((u) => (
               <option key={u.id} value={`user:${u.id}`}>
                 {u.name}
@@ -271,7 +262,7 @@ function FilterBar({ filters, onChange, labels, shown, total }: { filters: TaskF
           </optgroup>
         )}
         {(options?.agents.length ?? 0) > 0 && (
-          <optgroup label="Agenci">
+          <optgroup label={tr('agents')}>
             {options!.agents.map((a) => (
               <option key={a.id} value={`agent:${a.id}`}>
                 {a.name}
@@ -285,9 +276,9 @@ function FilterBar({ filters, onChange, labels, shown, total }: { filters: TaskF
         onChange={(e) => set({ label: e.target.value })}
         controlSize="sm"
         className={cn('w-auto shrink-0', filters.label !== 'all' && 'border-accent')}
-        aria-label="Filtr: etykieta"
+        aria-label={tr('filterLabel')}
       >
-        <option value="all">Wszystkie etykiety</option>
+        <option value="all">{tr('allLabels')}</option>
         {labels.map((l) => (
           <option key={l} value={l}>
             {l}
@@ -299,9 +290,9 @@ function FilterBar({ filters, onChange, labels, shown, total }: { filters: TaskF
         onChange={(e) => set({ source: e.target.value as TaskFilters['source'] })}
         controlSize="sm"
         className={cn('w-auto shrink-0', filters.source !== 'all' && 'border-accent')}
-        aria-label="Filtr: źródło"
+        aria-label={tr('filterSource')}
       >
-        <option value="all">Każde źródło</option>
+        <option value="all">{tr('anySource')}</option>
         {(Object.keys(SOURCE_LABEL) as (keyof typeof SOURCE_LABEL)[]).map((k) => (
           <option key={k} value={k}>
             {SOURCE_LABEL[k]}
@@ -310,11 +301,9 @@ function FilterBar({ filters, onChange, labels, shown, total }: { filters: TaskF
       </Select>
       {active && (
         <>
-          <span className="shrink-0 text-xs text-muted tabular-nums">
-            {shown} z {total}
-          </span>
+          <span className="shrink-0 text-xs text-muted tabular-nums">{tr('of', { shown, total })}</span>
           <Button variant="ghost" size="sm" icon={<X className="size-3.5" />} onClick={() => onChange(EMPTY_FILTERS)}>
-            Wyczyść
+            {tr('clear')}
           </Button>
         </>
       )}
@@ -331,15 +320,17 @@ function LinearIndicator() {
   const title = problem
     ? `Linear: ${problem}`
     : data.lastSyncAt
-      ? `Linear — ostatnia synchronizacja ${relativeTime(data.lastSyncAt)}${data.syncIntervalMinutes ? `, co ${data.syncIntervalMinutes} min` : ''}`
-      : 'Linear — jeszcze nie synchronizowano';
+      ? data.syncIntervalMinutes
+        ? tr('linearLastSyncEvery', { ago: relativeTime(data.lastSyncAt), minutes: data.syncIntervalMinutes })
+        : tr('linearLastSync', { ago: relativeTime(data.lastSyncAt) })
+      : tr('linearNotSynced');
   const canSync = hasRole('admin') && data.configured;
   return (
     <Button
       variant="ghost"
       size="sm"
       title={title}
-      aria-label={canSync ? 'Synchronizuj z Linear' : title}
+      aria-label={canSync ? tr('syncWithLinear') : title}
       onClick={() => canSync && sync.mutate()}
       disabled={!canSync || sync.isPending}
       className={cn('gap-1.5', problem && 'text-danger')}

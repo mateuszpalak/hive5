@@ -1,4 +1,5 @@
 import type { Id, OnboardingState, Project, UserSettings } from '@hive/contracts';
+import { dashboardMessages } from './messages';
 
 /**
  * U7: "First steps": a slim bar on the Dashboard with the plush bee walking a new person through the five
@@ -23,14 +24,6 @@ export interface OnboardingStep {
   done: boolean;
 }
 
-const LABEL: Record<OnboardingStepId, string> = {
-  claude: 'Połącz konto Claude',
-  agent: 'Utwórz pierwszego agenta',
-  dm: 'Napisz do agenta',
-  team: 'Zaproś zespół',
-  repo: 'Podłącz repozytorium',
-};
-
 export function onboardingSteps(f: OnboardingFacts): OnboardingStep[] {
   const done: Record<OnboardingStepId, boolean> = {
     claude: f.claudeConnected,
@@ -39,7 +32,7 @@ export function onboardingSteps(f: OnboardingFacts): OnboardingStep[] {
     team: f.members > 1,
     repo: f.repoProjects > 0,
   };
-  return ONBOARDING_STEPS.map((id) => ({ id, label: LABEL[id], done: done[id] }));
+  return ONBOARDING_STEPS.map((id) => ({ id, label: dashboardMessages.t(`onboarding.step.${id}`), done: done[id] }));
 }
 
 /** The first step not done yet (steps can be done in any order; the bar suggests the earliest). */

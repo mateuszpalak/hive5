@@ -7,6 +7,9 @@ import { kKeys, useRules, useSetDisabledGuidelines } from './api';
 import { KnowledgeHeader } from './components';
 import { timeAgo } from './labels';
 import type { DocSummary } from './types';
+import { knowledgeMessages } from './messages';
+
+const { t: tr } = knowledgeMessages;
 
 /** /knowledge/rules — org guidelines (incl. marketplace) + project rules, merged preview for agents. */
 export function RulesPage() {
@@ -17,26 +20,16 @@ export function RulesPage() {
   const navigate = useNavigate();
   useWsEvent('knowledge.rules.changed', () => void queryClient.invalidateQueries({ queryKey: [...kKeys.org(org.id), 'rules'] }));
 
-  const header = (
-    <KnowledgeHeader
-      section="rules"
-      title="Zasady projektu"
-      description={current ? `Zasady organizacji i projektu ${current.name} są dołączane do instrukcji każdego agenta.` : 'Zasady organizacji i projektu są dołączane do instrukcji każdego agenta.'}
-    />
-  );
+  const header = <KnowledgeHeader section="rules" title={tr('projectRules')} description={current ? tr('theRulesOfTheOrganization', { name: current.name }) : tr('theRulesOfTheOrganization2')} />;
 
   if (!effective) {
     return (
       <div className="flex h-full flex-col">
         {header}
         {projects.length === 0 ? (
-          <EmptyState className="flex-1" icon={<FolderKanban />} title="Brak projektów" description="Utwórz projekt w Ustawieniach, aby ustalić jego zasady." />
+          <EmptyState className="flex-1" icon={<FolderKanban />} title={tr('noProjects')} description={tr('createAProjectInSettings')} />
         ) : (
-          <PickProjectState
-            className="flex-1"
-            title="Wybierz projekt"
-            description="Zasady ustala się dla projektu. Wybierz projekt w górnym pasku, a tutaj zobaczysz jego zasady razem z zasadami organizacji."
-          />
+          <PickProjectState className="flex-1" title={tr('pickAProject')} description={tr('rulesAreSetPerProject')} />
         )}
       </div>
     );
@@ -54,10 +47,10 @@ export function RulesPage() {
               <CardHeader
                 title={
                   <span className="inline-flex items-center gap-2">
-                    <FolderKanban className="size-4 text-muted" /> Zasady projektu
+                    <FolderKanban className="size-4 text-muted" /> {tr('projectRules')}
                   </span>
                 }
-                description="Specyficzne dla tego projektu — mają pierwszeństwo przed zasadami organizacji."
+                description={tr('specificToThisProjectThey')}
                 actions={
                   rules.data.canManage && (
                     <Button
@@ -66,12 +59,12 @@ export function RulesPage() {
                       icon={<Plus className="size-4" />}
                       onClick={() => void navigate({ to: '/knowledge/new', search: { scope: 'project', projectId: effective, type: 'guideline' } as never })}
                     >
-                      Dodaj zasadę
+                      {tr('addRule')}
                     </Button>
                   )
                 }
               />
-              <RuleList docs={rules.data.projectRules} empty="Ten projekt nie ma jeszcze własnych zasad." />
+              <RuleList docs={rules.data.projectRules} empty={tr('thisProjectHasNoRules')} />
             </Card>
 
             <OrgGuidelines projectId={effective} rules={rules.data.orgGuidelines} canManage={rules.data.canManage} />
@@ -112,7 +105,7 @@ function RuleRow({ doc, trailing, muted }: { doc: DocSummary; trailing?: ReactNo
             </Badge>
           )}
         </div>
-        <p className="line-clamp-1 text-xs text-muted">{doc.excerpt || 'Brak treści'}</p>
+        <p className="line-clamp-1 text-xs text-muted">{doc.excerpt || tr('noContent')}</p>
         <p className="text-xs text-subtle">
           {doc.authorName} · {timeAgo(doc.updatedAt)}
         </p>
@@ -128,17 +121,17 @@ function OrgGuidelines({ projectId, rules, canManage }: { projectId: string; rul
   const { hasRole } = useSession();
   const toggle = (id: string, enabled: boolean) => {
     const disabled = rules.filter((r) => (r.id === id ? !enabled : !r.enabled)).map((r) => r.id);
-    setDisabled.mutate(disabled, { onError: (err) => toast.error('Nie udało się zmienić', { description: (err as Error).message }) });
+    setDisabled.mutate(disabled, { onError: (err) => toast.error(tr('couldNotChange'), { description: (err as Error).message }) });
   };
   return (
     <Card>
       <CardHeader
         title={
           <span className="inline-flex items-center gap-2">
-            <Building2 className="size-4 text-muted" /> Zasady organizacji
+            <Building2 className="size-4 text-muted" /> {tr('organizationRules')}
           </span>
         }
-        description="Zasady całej organizacji, także zainstalowane z marketplace. Wyłącz te, które nie dotyczą projektu."
+        description={tr('rulesOfTheWholeOrganization')}
         actions={
           <div className="flex gap-2">
             <Button size="sm" variant="outline" icon={<Store className="size-4" />} onClick={() => void navigate({ to: '/marketplace' })}>
@@ -146,14 +139,14 @@ function OrgGuidelines({ projectId, rules, canManage }: { projectId: string; rul
             </Button>
             {hasRole('admin') && (
               <Button size="sm" variant="outline" icon={<Plus className="size-4" />} onClick={() => void navigate({ to: '/knowledge/new', search: { scope: 'org', type: 'guideline' } as never })}>
-                Nowa
+                {tr('new')}
               </Button>
             )}
           </div>
         }
       />
       {rules.length === 0 ? (
-        <p className="px-4 py-6 text-center text-sm text-muted">Brak zasad organizacji. Zainstaluj zasady (np. TypeScript, Git/PR) z marketplace.</p>
+        <p className="px-4 py-6 text-center text-sm text-muted">{tr('noOrganizationRulesInstallRules')}</p>
       ) : (
         <ul className="divide-y divide-border">
           {rules.map((r) => (
@@ -163,8 +156,8 @@ function OrgGuidelines({ projectId, rules, canManage }: { projectId: string; rul
                 muted={!r.enabled}
                 trailing={
                   <label className="flex items-center gap-2 text-xs text-muted">
-                    <span className="hidden sm:inline">{r.enabled ? 'Włączone' : 'Wyłączone'}</span>
-                    <Switch checked={r.enabled} onChange={(v) => toggle(r.id, v)} disabled={!canManage || setDisabled.isPending} label={`Zasada „${r.title}” w projekcie`} />
+                    <span className="hidden sm:inline">{r.enabled ? tr('on') : tr('off')}</span>
+                    <Switch checked={r.enabled} onChange={(v) => toggle(r.id, v)} disabled={!canManage || setDisabled.isPending} label={tr('theRuleInTheProject', { title: r.title })} />
                   </label>
                 }
               />
@@ -183,12 +176,12 @@ function PreviewCard({ text }: { text: string }) {
       <button type="button" className="flex w-full items-center gap-3 px-4 py-3 text-left" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
         <Bot className="size-4 text-muted" />
         <span className="min-w-0 flex-1">
-          <span className="block font-semibold">Co widzą agenci</span>
-          <span className="block text-sm text-muted">Połączone zasady dołączane do instrukcji agentów w tym projekcie.</span>
+          <span className="block font-semibold">{tr('whatAgentsSee')}</span>
+          <span className="block text-sm text-muted">{tr('theCombinedRulesAddedTo')}</span>
         </span>
         <ChevronDown className={cn('size-4 text-muted transition-transform', open && 'rotate-180')} />
       </button>
-      {open && <div className="border-t border-border p-4">{text ? <Markdown>{text}</Markdown> : <p className="text-sm text-muted">Brak zasad — agenci nie dostaną dodatkowych instrukcji.</p>}</div>}
+      {open && <div className="border-t border-border p-4">{text ? <Markdown>{text}</Markdown> : <p className="text-sm text-muted">{tr('noRulesAgentsGetNo')}</p>}</div>}
     </Card>
   );
 }

@@ -1,5 +1,5 @@
 import type { AgentActivityRow } from '@hive/contracts';
-import { countOf } from './format';
+import { agentsMessages } from './messages';
 
 /**
  * PLAN §15.1 p.13 — readable activity: consecutive reads / searches are folded into one line
@@ -10,9 +10,9 @@ export type ActivityItem =
   { kind: 'row'; key: string; row: AgentActivityRow } | { kind: 'group'; key: string; collapsedKind: 'read' | 'search'; rows: AgentActivityRow[]; summary: string; running: boolean };
 
 export function groupSummary(kind: 'read' | 'search', rows: readonly AgentActivityRow[]): string {
-  if (kind === 'search') return `Szukał ${countOf(rows.length, 'raz', 'razy', 'razy')}`;
+  if (kind === 'search') return agentsMessages.t('activity.searched', { count: rows.length });
   const files = rows.every((r) => r.object && !r.object.endsWith('/') && !/^(dokument|zadanie|pamięć|zdalni|(knowledge document|task|memory|channel document|remote agents)(?=$|[: ]))/.test(r.object));
-  return files ? `Przeczytał ${countOf(rows.length, 'plik', 'pliki', 'plików')}` : `Przeczytał ${countOf(rows.length, 'element', 'elementy', 'elementów')}`;
+  return agentsMessages.t(files ? 'activity.readFiles' : 'activity.readItems', { count: rows.length });
 }
 
 export function foldActivity(rows: readonly AgentActivityRow[]): ActivityItem[] {

@@ -1,9 +1,6 @@
 import {
-  CHAT_SEARCH_DATE_LABEL,
   CHAT_SEARCH_HAS,
-  CHAT_SEARCH_HAS_LABEL,
   CHAT_SEARCH_IS,
-  CHAT_SEARCH_IS_LABEL,
   activeOperator,
   dateSuggestions,
   dateWindow,
@@ -20,6 +17,8 @@ import {
   type ChatSearchToken,
   type Id,
 } from '@hive/contracts';
+import { lazyRecord } from '@/lib/i18n';
+import { libMessages } from './messages';
 
 /**
  * Search operators as chips (message search dialog and ⌘K). The parser lives in
@@ -62,18 +61,7 @@ export type SearchChip =
   | { op: 'is'; value: ChatSearchIs }
   | { op: ChatSearchDateOperator; value: string; label: string };
 
-export const CHIP_PREFIX: Record<ChatSearchOperator, string> = {
-  from: 'Autor',
-  in: 'W',
-  has: 'Zawiera',
-  is: 'Tylko',
-  before: 'Przed',
-  after: 'Od',
-  on: 'Dnia',
-};
-
-const HAS_VALUE_LABEL: Record<ChatSearchHas, string> = { link: 'link', plik: 'plik', obraz: 'obraz', wzmianka: 'wzmiankę', zadanie: 'zadanie' };
-const IS_VALUE_LABEL: Record<ChatSearchIs, string> = { nieprzeczytane: 'nieprzeczytane', wątek: 'w wątkach' };
+export const CHIP_PREFIX: Readonly<Record<ChatSearchOperator, string>> = lazyRecord(['from', 'in', 'has', 'is', 'before', 'after', 'on'], (op) => libMessages.t(`search.prefix.${op}`));
 
 export function chipKey(c: SearchChip): string {
   switch (c.op) {
@@ -94,9 +82,9 @@ export function chipText(c: SearchChip): { prefix: string; value: string } {
   const prefix = CHIP_PREFIX[c.op];
   switch (c.op) {
     case 'has':
-      return { prefix, value: HAS_VALUE_LABEL[c.value] };
+      return { prefix, value: libMessages.t(`search.has.${c.value}`) };
     case 'is':
-      return { prefix, value: IS_VALUE_LABEL[c.value] };
+      return { prefix, value: libMessages.t(`search.is.${c.value}`) };
     default:
       return { prefix, value: c.label };
   }
@@ -172,7 +160,7 @@ function people(ctx: ChipContext): Person[] {
     const first = u.name.split(/\s+/)[0] ?? '';
     out.push({
       ref: { kind: 'user', id: u.id },
-      name: u.id === ctx.me ? `${u.name} (Ty)` : u.name,
+      name: u.id === ctx.me ? libMessages.t('search.meSuffix', { name: u.name }) : u.name,
       hint: u.email,
       handles: [normalizeHandle(u.name), normalizeHandle(local), normalizeHandle(first), ...(u.id === ctx.me ? ['ja', 'me'] : [])],
       avatar: { name: u.name, src: u.avatarUrl, kind: 'user' },
@@ -206,7 +194,7 @@ function places(ctx: ChipContext): Place[] {
     }
     const others = (c.members ?? []).filter((m) => !(m.kind === 'user' && m.id === ctx.me));
     const named = others.map((m) => ps.find((p) => p.ref.kind === m.kind && p.ref.id === m.id)).filter((p): p is Person => !!p);
-    const label = named.length ? named.map((p) => p.avatar.name).join(', ') : 'Ty';
+    const label = named.length ? named.map((p) => p.avatar.name).join(', ') : libMessages.t('search.you');
     out.push({ channel: c, label, handles: named.flatMap((p) => p.handles).concat(normalizeHandle(label)), ...(named.length === 1 ? { avatar: named[0]!.avatar } : {}) });
   }
   return out;
@@ -291,14 +279,78 @@ export type ChipSuggestion =
   | { type: 'chip'; key: string; chip: SearchChip; label: string; hint?: string; avatar?: ChipAvatar }
   | { type: 'operator'; key: string; op: ChatSearchOperator; insert: string; label: string; hint: string };
 
-export const OPERATOR_HELP: { op: ChatSearchOperator; insert: string; label: string; hint: string }[] = [
-  { op: 'from', insert: 'from:@', label: 'from:@osoba', hint: 'Autor: osoba lub agent' },
-  { op: 'in', insert: 'in:#', label: 'in:#kanał', hint: 'W kanale albo w rozmowie (in:@osoba)' },
-  { op: 'has', insert: 'has:', label: 'has:link', hint: 'Zawiera: link, plik, obraz, wzmiankę, zadanie' },
-  { op: 'is', insert: 'is:', label: 'is:nieprzeczytane', hint: 'Tylko nieprzeczytane albo w wątkach' },
-  { op: 'after', insert: 'after:', label: 'after:7d', hint: 'Od dnia: wczoraj, 7d, 12.03.2026' },
-  { op: 'before', insert: 'before:', label: 'before:12.03', hint: 'Przed dniem' },
-  { op: 'on', insert: 'on:', label: 'on:wczoraj', hint: 'Dokładnie tego dnia' },
+export interface OperatorHelp {
+  op: ChatSearchOperator;
+  insert: string;
+  label: string;
+  hint: string;
+}
+
+const { t: lt } = libMessages;
+/** operator rows of the autocomplete; label and hint are translated when read */
+export const OPERATOR_HELP: readonly OperatorHelp[] = [
+  {
+    op: 'from',
+    insert: 'from:@',
+    get label() {
+      return lt('search.op.from.label');
+    },
+    get hint() {
+      return lt('search.op.from.hint');
+    },
+  },
+  {
+    op: 'in',
+    insert: 'in:#',
+    get label() {
+      return lt('search.op.in.label');
+    },
+    get hint() {
+      return lt('search.op.in.hint');
+    },
+  },
+  {
+    op: 'has',
+    insert: 'has:',
+    label: 'has:link',
+    get hint() {
+      return lt('search.op.has.hint');
+    },
+  },
+  {
+    op: 'is',
+    insert: 'is:',
+    label: 'is:nieprzeczytane',
+    get hint() {
+      return lt('search.op.is.hint');
+    },
+  },
+  {
+    op: 'after',
+    insert: 'after:',
+    label: 'after:7d',
+    get hint() {
+      return lt('search.op.after.hint');
+    },
+  },
+  {
+    op: 'before',
+    insert: 'before:',
+    label: 'before:12.03',
+    get hint() {
+      return lt('search.op.before.hint');
+    },
+  },
+  {
+    op: 'on',
+    insert: 'on:',
+    get label() {
+      return lt('search.op.on.example');
+    },
+    get hint() {
+      return lt('search.op.on.hint');
+    },
+  },
 ];
 
 /** Suggestions for the piece under the caret (`from:@al`, `has:`, or `fr` → operators). */
@@ -323,7 +375,7 @@ export function chipSuggestions(text: string, ctx: ChipContext, caret: number = 
         key: `from:${p.ref.kind}:${p.ref.id}`,
         chip: { op, ref: p.ref, label: p.avatar.name, avatar: p.avatar },
         label: p.name,
-        hint: p.ref.kind === 'agent' ? `Agent · ${p.hint}` : p.hint,
+        hint: p.ref.kind === 'agent' ? lt('search.agentHint', { hint: p.hint }) : p.hint,
         avatar: p.avatar,
       });
     }
@@ -331,20 +383,20 @@ export function chipSuggestions(text: string, ctx: ChipContext, caret: number = 
     const m = matchPlaces(ctx, value);
     for (const p of [...m.exact, ...m.prefix.filter((x) => !m.exact.includes(x))]) {
       const chip = placeChip(p);
-      out.push({ type: 'chip', key: chipKey(chip), chip, label: p.label, hint: isDirect(p.channel.kind) ? 'Wiadomość prywatna' : 'Kanał', ...(p.avatar ? { avatar: p.avatar } : {}) });
+      out.push({ type: 'chip', key: chipKey(chip), chip, label: p.label, hint: isDirect(p.channel.kind) ? lt('search.dm') : lt('search.channel'), ...(p.avatar ? { avatar: p.avatar } : {}) });
     }
   } else if (op === 'has') {
     const v = value.toLowerCase();
     for (const h of CHAT_SEARCH_HAS)
-      if (!v || h.startsWith(v) || parseHasValue(v) === h) out.push({ type: 'chip', key: `has:${h}`, chip: { op, value: h }, label: `has:${h}`, hint: `Wiadomości ${CHAT_SEARCH_HAS_LABEL[h]}` });
+      if (!v || h.startsWith(v) || parseHasValue(v) === h) out.push({ type: 'chip', key: `has:${h}`, chip: { op, value: h }, label: `has:${h}`, hint: lt(`search.hasMessages.${h}`) });
   } else if (op === 'is') {
     const v = value.toLowerCase();
     for (const i of CHAT_SEARCH_IS)
       if (!v || i.startsWith(v) || normalizeHandle(i).startsWith(normalizeHandle(v)) || parseIsValue(v) === i)
-        out.push({ type: 'chip', key: `is:${i}`, chip: { op, value: i }, label: `is:${i}`, hint: `Tylko ${CHAT_SEARCH_IS_LABEL[i]}` });
+        out.push({ type: 'chip', key: `is:${i}`, chip: { op, value: i }, label: `is:${i}`, hint: lt(`search.onlyIs.${i}`) });
   } else {
     for (const d of dateSuggestions(value, ctx.now))
-      out.push({ type: 'chip', key: `${op}:${d.value}`, chip: { op, value: d.value, label: d.label }, label: `${op}:${d.value}`, hint: `${CHAT_SEARCH_DATE_LABEL[op]} ${d.label}` });
+      out.push({ type: 'chip', key: `${op}:${d.value}`, chip: { op, value: d.value, label: d.label }, label: `${op}:${d.value}`, hint: `${CHIP_PREFIX[op].toLowerCase()} ${d.label}` });
   }
   return { suggestions: out.slice(0, limit), start, end };
 }

@@ -6,6 +6,9 @@ import { toast } from '@/ui';
 import { chatApi, chatKeys } from '../api';
 import { checkFiles, DEFAULT_UPLOAD_LIMITS, type UploadLimits } from './files';
 import { uploadAttachment } from './upload';
+import { chatAttachmentMessages } from './messages';
+
+const { t: tr } = chatAttachmentMessages;
 
 export interface PendingUpload {
   key: string;
@@ -51,7 +54,7 @@ export function usePendingUploads(channelId: Id, draftKey: string | null) {
       if (!files.length) return;
       const current = itemsRef.current.filter((i) => i.status !== 'error').length;
       const { accepted, rejected } = checkFiles(files, limits, current);
-      for (const r of rejected) toast.error(`Nie dodano pliku „${r.name}”`, { description: r.reason });
+      for (const r of rejected) toast.error(tr('notAdded', { name: r.name }), { description: r.reason });
       const fresh: PendingUpload[] = accepted.map((file) => ({
         key: `u${++seq}`,
         file,

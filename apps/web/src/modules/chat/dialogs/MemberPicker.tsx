@@ -4,6 +4,9 @@ import type { Mention } from '@hive/contracts';
 import { usePresence } from '@/shell';
 import { Avatar, cn, Input, StatusMark } from '@/ui';
 import { filterCandidates, type MentionCandidate } from '../mentions';
+import { chatDialogMessages } from './messages';
+
+const { t: tr } = chatDialogMessages;
 
 /** channel members are people and Hive5 agents (remote A2A agents are only mentioned) */
 type MemberCandidate = MentionCandidate & { kind: 'user' | 'agent' };
@@ -67,10 +70,10 @@ export function MemberPicker({
     <div className="space-y-2">
       <div className="relative">
         <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-subtle" />
-        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Szukaj osób i agentów…" className="pl-9" {...(autoFocus ? { 'data-autofocus': true } : {})} />
+        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr('members.search')} className="pl-9" {...(autoFocus ? { 'data-autofocus': true } : {})} />
       </div>
       <div role="listbox" aria-multiselectable className="max-h-72 space-y-0.5 overflow-y-auto scrollbar-thin">
-        {list.length === 0 && <p className="px-2 py-6 text-center text-sm text-muted">Nikogo nie znaleziono</p>}
+        {list.length === 0 && <p className="px-2 py-6 text-center text-sm text-muted">{tr('members.none')}</p>}
         {list.map((c) => {
           const key = `${c.kind}:${c.id}`;
           const isSel = selected.has(key);

@@ -5,7 +5,8 @@ import { foldActivity, groupSummary, mergeActivity } from './activity';
 import { ActivityView } from './ActivityView';
 import { GuardsField, defaultValues } from './AgentForm';
 import { toAgentBody } from './api';
-import { countOf, formatCost, formatTotals, plural } from './format';
+import { setLocalePreference } from '@/lib/i18n';
+import { formatCost, formatTotals } from './format';
 import { DailyBars } from './UsagePanel';
 
 /** PLAN §15.1 p.3c, p.4, p.8, p.13 — web side. */
@@ -97,12 +98,22 @@ describe('readable activity', () => {
 
 describe('usage formatting', () => {
   it('uses Polish plurals and decimal commas', () => {
-    expect([1, 3, 5, 22].map((x) => plural(x, 'tura', 'tury', 'tur'))).toEqual(['tura', 'tury', 'tur', 'tury']);
-    expect(countOf(12, 'plik', 'pliki', 'plików')).toBe('12 plików');
+    expect([1, 3, 5, 22].map((x) => formatTotals(totals({ turns: x })).split(' · ')[0])).toEqual(['1 tura', '3 tury', '5 tur', '22 tury']);
     expect(formatCost(0.0421)).toBe('$0,042');
     expect(formatCost(1.5, true)).toBe('≥ $1,50');
     expect(formatTotals(totals())).toBe('Brak zużycia');
     expect(formatTotals(totals({ turns: 2, inputTokens: 1200, outputTokens: 300, costUsd: 0.025 }))).toBe('2 tury · 1,5 tys. tokenów · $0,025');
+  });
+
+  it('follows the active language (PLQ-478)', () => {
+    setLocalePreference('en');
+    try {
+      expect(formatCost(0.0421)).toBe('$0.042');
+      expect(formatTotals(totals())).toBe('No usage');
+      expect(formatTotals(totals({ turns: 2, inputTokens: 1200, outputTokens: 300, costUsd: 0.025 }))).toBe('2 turns · 1.5k tokens · $0.025');
+    } finally {
+      setLocalePreference('pl');
+    }
   });
 
   it('draws one bar per day', () => {
