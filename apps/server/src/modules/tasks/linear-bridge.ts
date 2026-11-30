@@ -279,7 +279,7 @@ export function createLinearBridge(ctx: ModuleContext, service: TasksServiceImpl
           boardId = target;
         }
       }
-      // Only follow Linear's state when it actually changed there — a Hive-only column without a
+      // Only follow Linear's state when it actually changed there; a Hive-only column without a
       // Linear counterpart must not be reverted by every pull. Columns are the task's board's
       // (states per board).
       if (!prev || prev.stateId !== lin.stateId || boardId !== existing.boardId) {

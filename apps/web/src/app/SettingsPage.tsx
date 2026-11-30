@@ -69,7 +69,7 @@ const LANGUAGES: { id: LocalePreference; label: () => string; icon: LucideIcon }
   { id: 'system', label: () => settingsMessages.t('language.system'), icon: Monitor },
 ];
 
-/** what each section is for — the landing page lists the ones this person can open, in this order */
+/** what each section is for; the landing page lists the ones this person can open, in this order */
 const SECTION_IDS = ['appearance', 'notifications', 'ai-accounts', 'devices', 'projects', 'org', 'team', 'tokens'] as const;
 const SECTION_HINT: Readonly<Record<(typeof SECTION_IDS)[number], string>> = lazyRecord(SECTION_IDS, (id) => settingsMessages.t(`hint.${id}`));
 

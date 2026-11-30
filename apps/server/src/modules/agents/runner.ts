@@ -104,8 +104,8 @@ import type { ResultReviews } from './reviews.ts';
  * sidebar status in sync.
  *
  * Server runs execute either in the hive5-core daemon (`runtime = core`, docs/HIVE5-CORE.md §11:
- * sessions survive hive-server restarts, run as a separate uid with a clean environment) or — as
- * a fallback (`HIVE_AGENT_RUNTIME=sdk`, or `auto` without a daemon) — in-process through the
+ * sessions survive hive-server restarts, run as a separate uid with a clean environment) or, as
+ * a fallback (`HIVE_AGENT_RUNTIME=sdk`, or `auto` without a daemon), in-process through the
  * provider plugin (Agent SDK). Device runs are sent to the user's device (runners module).
  */
 
@@ -148,14 +148,14 @@ export class LiveRun implements AgentRunHandle {
   #finished = false;
   #resolve!: (r: AgentRunResult) => void;
   status: RunStatus = 'queued';
-  /** when the run started (rehydrated runs: from the row) — long runs notify at the end */
+  /** when the run started (rehydrated runs: from the row); long runs notify at the end */
   startedAt = Date.now();
   blocked = 0;
   session: ProviderSession | null = null;
   /** device runs: the execution on the device (steer / interrupt) */
   execution: RunnerExecution | null = null;
   cancelReason: string | null = null;
-  /** F7: the payer's window seen at or above 95 % (pushed mid-turn) — the run pauses at the next step boundary */
+  /** F7: the payer's window seen at or above 95 % (pushed mid-turn); the run pauses at the next step boundary */
   limitHit: LimitPauseWindow | null = null;
   /** F7: the run is being stopped at a step boundary because of `limitHit` */
   limitPausing: LimitPauseWindow | null = null;
@@ -167,9 +167,9 @@ export class LiveRun implements AgentRunHandle {
   /** F7: provider session a continued run resumes, and the key of its new execution */
   resumeSessionId: string | null = null;
   executionKey: string | null = null;
-  /** PLQ-433: plan-first phase (null = not a plan-first run) — `planning` is read-only */
+  /** PLQ-433: plan-first phase (null = not a plan-first run); `planning` is read-only */
   planPhase: RunPlanPhase | null = null;
-  /** PLQ-433: the plan handed over in this turn — the run parks for it when the turn ends */
+  /** PLQ-433: the plan handed over in this turn; the run parks for it when the turn ends */
   planSubmitted: RunPlan | null = null;
 
   constructor(input: { runId: Id; agentId: Id; orgId: Id; actingUserId: Id; executorUserId?: Id | null }) {
@@ -444,7 +444,7 @@ export class RunManager {
     if (!agent || agent.archivedAt) throw notFound('Agent not found');
     const callerRole = await ctx.auth.assertOrgRole(options.actingUserId, agent.orgId);
     // PLQ-414 "shared agent, the caller pays": the payer is the human behind the trigger (the
-    // acting user) — or, after an accepted handoff (PLAN §5a), the executor. Never anyone else.
+    // acting user) or, after an accepted handoff (PLAN §5a), the executor. Never anyone else.
     const executorId = resolveRunPayer({ actingUserId: options.actingUserId, executorUserId: options.executorUserId ?? null, context: options.context ?? null }).userId;
     if (executorId !== options.actingUserId) await ctx.auth.assertOrgRole(executorId, agent.orgId);
     const context: AgentRunContext = { ...(options.context ?? {}) };
@@ -564,7 +564,7 @@ export class RunManager {
 
   /**
    * Handle of the run started earlier with this idempotency key: the live run (also one re-attached
-   * after a restart — hive5-core / device runs), or a finished handle with the stored result.
+   * after a restart, hive5-core / device runs), or a finished handle with the stored result.
    */
   async #existingRun(agentId: Id, key: string): Promise<LiveRun | null> {
     const { ctx } = this.#d;
@@ -881,7 +881,7 @@ export class RunManager {
   }
 
   async cancel(runId: Id, reason?: string): Promise<boolean> {
-    // F7: a run paused near the payer's limit has no session — settle its pause and finish it
+    // F7: a run paused near the payer's limit has no session: settle its pause and finish it
     if (await this.isParked(runId)) {
       const pause = await openPauseOf(this.#d.ctx.db, runId);
       const settled = pause ? await settlePause(this.#d.ctx.db, pause.id, 'cancelled', { by: null }) : null;
@@ -939,7 +939,7 @@ export class RunManager {
     // device runs keep going on the device; the next server process adopts them when it reconnects
     const onDevice = active.filter((r) => this.#deviceRuns.has(r.runId));
     for (const r of onDevice) this.#d.approvals.detachRun(r.runId);
-    // F7: a paused run has nothing executing — it waits in the database for its decision
+    // F7: a paused run has nothing executing: it waits in the database for its decision
     const rest = active.filter((r) => !this.#coreRuns.has(r.runId) && !this.#deviceRuns.has(r.runId) && !r.parked);
     await Promise.all(rest.map((r) => this.cancel(r.runId, 'The server is shutting down')));
     await Promise.race([Promise.all(rest.map((r) => r.done)), new Promise((r) => setTimeout(r, 10_000))]);
@@ -1032,7 +1032,7 @@ export class RunManager {
     const run = await repo.getRun(this.#d.ctx.db, live.runId);
     const io = this.#io(live, agent);
     this.#ios.set(live.runId, io);
-    // PLQ-414: the payer's limit is known to be used up — fail fast (the chat / run page / workflow
+    // PLQ-414: the payer's limit is known to be used up: fail fast (the chat / run page / workflow
     // step offer "Hand off…") instead of falling back to anybody else's account. Same rule on
     // the server (Agent SDK, Hive5 Core) and on the payer's own device (runner).
     const exhausted = await this.#payerExhausted(live, agent);
@@ -1058,9 +1058,9 @@ export class RunManager {
     const { ctx } = this.#d;
     const { runId } = live;
     if (live.finished) return;
-    // PLQ-433: the turn handed a plan over — the run waits for a person instead of ending
+    // PLQ-433: the turn handed a plan over: the run waits for a person instead of ending
     if (live.planSubmitted && !live.abort.signal.aborted) return this.#parkForPlan(live, agent, io, out);
-    // F7: the run was stopped at a step boundary near the payer's limit — it waits instead of ending
+    // F7: the run was stopped at a step boundary near the payer's limit: it waits instead of ending
     if (live.limitPausing && !live.abort.signal.aborted && out.status !== 'succeeded') return this.#park(live, agent, io, out);
     // PLQ-436: a Hive5 Core / device restart interrupted the turn; it waits for "Continue"
     if (out.interrupted === 'restart' && !live.abort.signal.aborted && out.status !== 'succeeded') return this.#park(live, agent, io, out, 'restart');
@@ -1109,7 +1109,7 @@ export class RunManager {
     );
     live.finish({ runId, status, result, error });
 
-    // F7: long work keeps going when the person closes the app — they hear about the end of it
+    // F7: long work keeps going when the person closes the app: they hear about the end of it
     const background = Date.now() - live.startedAt >= BACKGROUND_RUN_MS;
     const fromChat = (Boolean(options.context.channelId) && !background) || Boolean(options.context.workflowRunId);
     if (status === 'failed') {
@@ -1265,7 +1265,7 @@ export class RunManager {
     void exec.catch((err: unknown) => ctx.log.error({ err, runId: live.runId }, 'continuing a parked run crashed'));
   }
 
-  /** PLQ-433: the run ended with its plan undecided — the card says so. */
+  /** PLQ-433: the run ended with its plan undecided: the card says so. */
   async #cancelPendingPlan(runId: Id): Promise<void> {
     const plan = await pendingPlanOf(this.#d.ctx.db, runId).catch(() => null);
     const settled = plan ? await settlePlan(this.#d.ctx.db, plan.id, 'cancelled', { by: null }).catch(() => null) : null;
@@ -1365,7 +1365,7 @@ export class RunManager {
       if (planning && input.tool === 'ExitPlanMode') return this.#exitPlanMode(live, agent, io, input.toolInput);
       // the order of decideToolPermission: stops (always ask a person) → planning → rules → autonomy level
       const stop = await this.#stopCheck(live, agent, input);
-      // PLQ-433: before the plan is approved nothing else with side effects runs — not by a rule, a level or full access
+      // PLQ-433: before the plan is approved nothing else with side effects runs, not by a rule, a level or full access
       if (planning && !stop.stopRule) return this.#refuseWhilePlanning(io, input);
       // "full access": the executor asks for every call (executorPermissionMode); only stop rules wait for a person
       if (!stop.stopRule && stop.fullAccess) return { approved: true, status: 'approved', comment: null, decidedBy: null };
@@ -1434,7 +1434,7 @@ export class RunManager {
     try {
       return await stopRules.check({ runId: live.runId, agentPermissions: agent.permissions, tool: input.tool, toolInput: input.toolInput, title: input.title, detail: input.detail });
     } catch (err) {
-      this.#d.ctx.log.warn({ err, runId: live.runId }, 'stop rule check failed — asking instead');
+      this.#d.ctx.log.warn({ err, runId: live.runId }, 'stop rule check failed: asking instead');
       return { stopRule: null, fullAccess: false };
     }
   }
@@ -1443,7 +1443,7 @@ export class RunManager {
    * PLQ-428: a tool call covered by a permission rule is allowed without asking, recorded as an
    * approval decided by the rule and shown as "Allowed by rule …" in the run. Rules never cover
    * `request_approval`, high-risk calls or runs the person did not start themselves (permission-rules.ts).
-   * PLQ-430: the same check applies the run's autonomy level (Auto / Full) after the rules — shown
+   * PLQ-430: the same check applies the run's autonomy level (Auto / Full) after the rules; shown
    * as "Decided automatically: autonomy level …"; stops still always ask (autonomy.ts).
    */
   async #autoAllow(
@@ -1468,7 +1468,7 @@ export class RunManager {
         externalId: input.externalId ?? null,
       })
       .catch((err: unknown) => {
-        this.#d.ctx.log.warn({ err, runId: live.runId }, 'permission rule check failed — asking instead');
+        this.#d.ctx.log.warn({ err, runId: live.runId }, 'permission rule check failed: asking instead');
         return null;
       });
     if (!allowed) return null;
@@ -1964,7 +1964,7 @@ export class RunManager {
 
   /**
    * Boot (after a hive-server restart): server runs executed by hive5-core are still alive in the
-   * daemon — re-bind them (missed events are replayed from the persisted cursor), adopt their
+   * daemon: re-bind them (missed events are replayed from the persisted cursor), adopt their
    * pending approvals, and fail the ones whose session vanished. Returns the re-attached run ids;
    * everything else interrupted by the restart is failed by the caller.
    */
@@ -1975,7 +1975,7 @@ export class RunManager {
     const rows = await activeCoreRuns(ctx.db);
     const client = await core.connect({ force: true });
     if (!client) {
-      if (rows.length) ctx.log.warn({ runs: rows.length }, 'hive5-core unreachable on boot — its runs are failed');
+      if (rows.length) ctx.log.warn({ runs: rows.length }, 'hive5-core unreachable on boot: its runs are failed');
       return [];
     }
     const kept: Id[] = [];
@@ -2248,7 +2248,7 @@ export class RunManager {
     await this.#finalize(h.live, h.agent, h.io, { status: 'failed', result: null, error, usage: null }, { actingUserId: h.run.actingUserId, context: h.run.context });
   }
 
-  /** A device resumed a run this process does not know (server restart) — adopt it. */
+  /** A device resumed a run this process does not know (server restart): adopt it. */
   async adoptDeviceRun(input: { deviceId: Id; runId: Id }): Promise<{
     sink: ApprovalRelaySink;
     lastSeq: number;
@@ -2360,7 +2360,7 @@ export class RunManager {
   /** Extra instruction for a run in progress (device runs and hive5-core runs; SDK runs are turn based). */
   async steer(runId: Id, text: string, author?: { id: Id; name: string }): Promise<void> {
     const live = this.#live.get(runId);
-    // F7: a run paused (or pausing) near the payer's limit takes no corrections — the chat queues them for the next turn
+    // F7: a run paused (or pausing) near the payer's limit takes no corrections: the chat queues them for the next turn
     if ((live && (live.parked || live.limitPausing)) || (!live && (await this.isParked(runId)))) {
       // PLQ-433: a run waiting on its plan takes the person's word through "Revise the plan"
       if (await pendingPlanOf(this.#d.ctx.db, runId)) throw new HttpError(409, 'run_paused', 'This run is waiting for a decision about the plan; the message goes to the next turn');
@@ -2391,7 +2391,7 @@ export class RunManager {
 
   /**
    * Provider session to continue: the conversation's (`conversationKey`), else (PLQ-429 "Revise")
-   * — the session of the run being revised (`context.resumeRunId`) when it ran on the same account.
+   * the session of the run being revised (`context.resumeRunId`) when it ran on the same account.
    */
   async #resumeSession(agent: AgentDetails, options: RunAgentOptions & { context: AgentRunContext }): Promise<string | null> {
     const { db } = this.#d.ctx;
@@ -2485,7 +2485,7 @@ export class RunManager {
 
   /**
    * Workspace of a server run. `perUser` (hive5-core sessions run as a per-user uid): the scratch
-   * dir and the task checkout are private to the acting user — a standalone clone instead of a
+   * dir and the task checkout are private to the acting user: a standalone clone instead of a
    * worktree, so the session never needs access to the shared base repository.
    */
   async #workspace(agent: AgentDetails, options: RunAgentOptions & { context: AgentRunContext }, opts: { perUser?: boolean; live?: LiveRun; io?: RunIO } = {}): Promise<WorkspaceInfo> {
@@ -2557,7 +2557,7 @@ export class RunManager {
       knowledge && caps.agentMemory
         ? safe(async () => {
             const items = await knowledge.recall({ orgId: agent.orgId, owner: { kind: 'agent', id: agent.id }, limit: 30, ...(caps.agentPrivateMemory ? {} : { sharedOnly: true }) });
-            // lessons suggested by others wait for the owner — no run uses them before (learning.ts)
+            // lessons suggested by others wait for the owner: no run uses them before (learning.ts)
             return items.filter((m) => !isPendingSuggestion(m)).slice(0, 20);
           }, [] as MemoryItem[])
         : Promise.resolve([] as MemoryItem[]),
@@ -2591,7 +2591,7 @@ export class RunManager {
       guidelines,
       userMemories,
       agentMemories,
-      // chat already embeds the conversation in the prompt — don't repeat it in the system prompt
+      // chat already embeds the conversation in the prompt; don't repeat it in the system prompt
       context: transcriptInPrompt(options.prompt, options.context),
       skills,
       tools: tools.map((t) => ({ name: t.name, description: t.description })),

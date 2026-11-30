@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 /**
- * PLQ-422 — building blocks for response schemas that stay forward compatible.
+ * PLQ-422: building blocks for response schemas that stay forward compatible.
  *
  * Responses are parsed by the client (`api.get(path, schema)` in apps/web). A newer server may add
  * fields and enum values; an older one may omit optional fields. The rules:
@@ -12,7 +12,7 @@ import { z } from 'zod';
  *   (an unknown approval status reads as "cancelled", never as "pending");
  * - an optional sub-object that fails to parse is dropped (`droppable`) instead of failing the page;
  * - sub-objects the client only passes along are `unvalidatedObject<T>()`: checked to be an object,
- *   typed as `T`, contents not validated — the typed escape hatch for deep shapes.
+ *   typed as `T`, contents not validated: the typed escape hatch for deep shapes.
  *
  * Every response schema is checked against its contract interface with `conforms<T>()`, so changing
  * an interface without its schema (or the other way round) fails `tsc`.
@@ -33,7 +33,7 @@ export function tolerantEnum<const V extends readonly [string, ...string[]], con
     .transform((v): V[number] | F => (includes(values, v) ? v : fallback));
 }
 
-/** an optional sub-object: absent, or present and valid — an invalid one is dropped (undefined) */
+/** an optional sub-object: absent, or present and valid; an invalid one is dropped (undefined) */
 export function droppable<S extends z.ZodType>(schema: S) {
   return z
     .unknown()

@@ -227,7 +227,7 @@ async fn checked_call(c: &mut hive5_core::client::Client, method: &str, params: 
 }
 
 /// PLQ-424: what a real daemon sends matches the typed frames behind `schema/hive5-core.schema.json`
-/// (deserializes and serializes back unchanged — no missing, extra or renamed fields).
+/// (deserializes and serializes back unchanged: no missing, extra or renamed fields).
 #[tokio::test]
 async fn real_frames_conform_to_the_schema_types() {
     use hive5_core::protocol::{conform_frame, conform_result};

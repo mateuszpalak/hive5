@@ -1243,7 +1243,7 @@ pub(crate) fn attachment_url(server: &str, raw: &str) -> anyhow::Result<(reqwest
     if url.scheme() != base.scheme() || url.host_str() != base.host_str() || url.port_or_known_default() != base.port_or_known_default() {
         anyhow::bail!("address outside the Hive5 server");
     }
-    // signed attachment links authorize themselves — the long-lived device token is not sent
+    // signed attachment links authorize themselves; the long-lived device token is not sent
     let signed = url.path().starts_with("/api/chat/attachments/") && url.query_pairs().any(|(k, _)| k == "sig");
     Ok((url, !signed))
 }

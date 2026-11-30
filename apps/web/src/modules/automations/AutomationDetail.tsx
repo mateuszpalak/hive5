@@ -27,7 +27,7 @@ export function slugOf(name: string): string {
   );
 }
 
-/** /automations/$automationId — definition, controls and run history (live). */
+/** /automations/$automationId: definition, controls and run history (live). */
 export function AutomationDetailPage() {
   const { automationId } = useParams({ strict: false }) as { automationId: string };
   const automation = useAutomation(automationId);
@@ -120,13 +120,13 @@ function Detail({ automation: a }: { automation: AutomationDef }) {
             <dt className="text-xs font-medium tracking-wide text-subtle uppercase">{t('onBehalfOf')}</dt>
             <dd className="mt-1 flex items-center gap-2">
               <UserIcon className="size-4 text-muted" aria-hidden />
-              {owner?.name ?? '—'}
+              {owner?.name ?? '–'}
             </dd>
           </div>
           {a.projectId && (
             <div>
               <dt className="text-xs font-medium tracking-wide text-subtle uppercase">{t('project')}</dt>
-              <dd className="mt-1">{lookup.project(a.projectId) ?? '—'}</dd>
+              <dd className="mt-1">{lookup.project(a.projectId) ?? '–'}</dd>
             </div>
           )}
           {a.dedupeKey && (

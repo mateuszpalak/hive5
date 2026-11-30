@@ -13,7 +13,7 @@ import { imageSize, isTextMime, looksLikeText, PREVIEWABLE_IMAGE_TYPES, SNIFF_BY
  *   thumbs/<namespace>/<aa>/<sha256>.webp    image previews
  *   tmp/<uuid>                               uploads in progress (renamed atomically when complete)
  *
- * Paths are built only from a validated namespace and a hex digest — user input (file names)
+ * Paths are built only from a validated namespace and a hex digest; user input (file names)
  * never reaches the file system, so path traversal is impossible by construction. Reference
  * counting is the caller's job (`remove` when no record points at the digest any more).
  */
@@ -44,7 +44,7 @@ export interface WrittenBlob {
   height: number | null;
   /** first bytes of the content (≤ SNIFF_BYTES) */
   head: Buffer;
-  /** beginning of a text file decoded as UTF-8 (≤ TEXT_PREVIEW_CHARS) — search index; null for binaries */
+  /** beginning of a text file decoded as UTF-8 (≤ TEXT_PREVIEW_CHARS); search index; null for binaries */
   textPreview: string | null;
 }
 
@@ -209,7 +209,7 @@ export class BlobStore {
 
   /**
    * Delete a blob and its preview. With `minAgeMs` a blob written (or re-uploaded) more recently
-   * is kept — protects a deduplicated upload racing with the deletion of an older reference; the
+   * is kept: protects a deduplicated upload racing with the deletion of an older reference; the
    * periodic sweep collects it later. Returns whether it was removed.
    */
   async remove(namespace: string, sha256: string, opts: { minAgeMs?: number } = {}): Promise<boolean> {

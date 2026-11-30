@@ -1,4 +1,4 @@
-# team — shared Claude limits and handing work off (PLAN §5a)
+# team: shared Claude limits and handing work off (PLAN §5a)
 
 - Migrations 870–879: `team_settings` (per org + user: limit visibility nobody/selected/org,
   accepts requests, auto-accept rules, default runner) and `team_handoffs`.

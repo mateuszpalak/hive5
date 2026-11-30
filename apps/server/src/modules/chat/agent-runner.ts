@@ -34,7 +34,7 @@ export function isOwnerCommand(body: string): boolean {
 
 /**
  * A private conversation (DM, group DM) is defined by its members (`dm_key`), so an agent
- * mentioned there that is not a member answers that one turn as a guest instead of joining —
+ * mentioned there that is not a member answers that one turn as a guest instead of joining;
  * otherwise a 1:1 with agent A would silently become a 3-way conversation under the 1:1's key
  * and "Send a message" to A would keep landing in it. Channels keep the join-on-mention rule.
  */
@@ -59,7 +59,7 @@ export function choiceAnswerAgent(message: Pick<Message, 'author' | 'metadata'>)
 export const MAX_AGENT_DEPTH = 24;
 
 /**
- * F12: the chain a message belongs to — the human message it started from. A person's message
+ * F12: the chain a message belongs to: the human message it started from. A person's message
  * starts a new chain; an agent reply carries its chain in `metadata.chainId` (null: from before).
  */
 export function chainIdOf(message: Pick<Message, 'id' | 'author' | 'metadata'>): Id | null {
@@ -110,14 +110,14 @@ export function buildAgentPrompt(input: {
   where: string;
   transcript: string;
   trigger: { authorName: string; body: string };
-  /** idea F4: earlier messages of the same burst (oldest first) — the turn answers them all at once */
+  /** idea F4: earlier messages of the same burst (oldest first): the turn answers them all at once */
   earlier?: string[];
   inThread: boolean;
   /** markdown about the trigger's attachments (inlined text files, other file names) */
   attachments?: string;
   /** mentioned in a private conversation it is not part of: answers this one message only */
   guest?: boolean;
-  /** idea F3: picked by the channel router (no @mention) — why, and that it may pass */
+  /** idea F3: picked by the channel router (no @mention): why, and that it may pass */
   routedReason?: string;
 }): string {
   const burst = [...(input.earlier ?? []), input.trigger.body].map((b) => stripMentionMarkup(b) || '(message without text, only attachments)');
@@ -196,7 +196,7 @@ export function turnKey(agentId: Id, m: Pick<Message, 'channelId' | 'threadId' |
   return `${agentId}|${m.channelId}|${m.threadId ?? '-'}|${m.conversationId ?? 'main'}|${actingUserId}`;
 }
 
-/** One person in one place (channel / thread / tab) — routing bursts and routed turns (idea F3). */
+/** One person in one place (channel / thread / tab): routing bursts and routed turns (idea F3). */
 export function placeKey(m: Pick<Message, 'channelId' | 'threadId' | 'conversationId'>, actingUserId: Id): string {
   return `${m.channelId}|${m.threadId ?? '-'}|${m.conversationId ?? 'main'}|${actingUserId}`;
 }
@@ -214,7 +214,7 @@ export function steerText(authorName: string, body: string): string {
 
 /**
  * Marker on a person's message that did not start a turn of its own (`metadata.agentSteer`):
- * `steered` — delivered to the reply in progress; `queued` — that run could not take it (SDK
+ * `steered`: delivered to the reply in progress; `queued`: that run could not take it (SDK
  * fallback, not started yet, attachments), so the next turn answers it. `null` = cleared.
  */
 export interface AgentSteerMark {
@@ -323,7 +323,7 @@ export class AgentRunner {
   }
 
   async handleMessage(message: Message): Promise<void> {
-    // PLQ-432: a decision card waits for a person — it never starts, joins or routes an agent turn
+    // PLQ-432: a decision card waits for a person; it never starts, joins or routes an agent turn
     if (typeof message.metadata['decisionId'] === 'string') return;
     const { agentIds, actingUserId, depth } = await this.targetsFor(message);
     // in a channel "and also…" without a new @mention joins the burst the same person just
@@ -339,11 +339,11 @@ export class AgentRunner {
     }
     if (!actingUserId) return;
     if (agentIds.length === 0) {
-      // idea F3: nobody was addressed — the channel's opt-in router may pick one agent
+      // idea F3: nobody was addressed: the channel's opt-in router may pick one agent
       if (message.author.kind === 'user' && depth === 0 && this.#router) await this.#unaddressed(message, actingUserId);
       return;
     }
-    // F12: agents calling each other without a human message in between — the chain's autonomy brake
+    // F12: agents calling each other without a human message in between: the chain's autonomy brake
     // (human messages, batched bursts and routed turns start a chain; they are never braked)
     if (message.author.kind === 'agent' && !(await this.#chainAllows(message, actingUserId, agentIds))) return;
     await Promise.all(agentIds.map((agentId) => this.#dispatch(agentId, message, actingUserId, depth)));
@@ -375,7 +375,7 @@ export class AgentRunner {
 
   /**
    * Idea F3 + F4: an unaddressed message goes into the person's routed turn in progress in that
-   * place (steered or queued — never into another person's turn), else into a burst that the router
+   * place (steered or queued, never into another person's turn), else into a burst that the router
    * decides once (one decision, one turn) when the person pauses.
    */
   async #unaddressed(message: Message, actingUserId: Id): Promise<void> {
@@ -544,7 +544,7 @@ export class AgentRunner {
   async #steer(agentId: Id, turn: Turn, message: Message, actingUserId: Id): Promise<void> {
     const agents = this.#ctx.services.optional('agents');
     const runId = turn.runId;
-    // attachments cannot be handed to a turn in progress — they go with the next turn
+    // attachments cannot be handed to a turn in progress; they go with the next turn
     if (runId && turn.replyId && !turn.cancelled && agents?.steerRun && message.attachments.length === 0) {
       const channel = await this.#chat.getChannelRow(message.channelId);
       const name = channel ? (await this.#chat.nameResolver(channel.orgId, [message.author]))(message.author) : 'Someone';
@@ -556,7 +556,7 @@ export class AgentRunner {
         return;
       } catch (err) {
         // SDK fallback runs are turn based (409 not_steerable), a hive5-core session may not be up yet
-        this.#ctx.log.debug({ err, runId }, 'steer not possible — queued for the next turn');
+        this.#ctx.log.debug({ err, runId }, 'steer not possible: queued for the next turn');
       }
     }
     turn.queued.push(message);
@@ -695,11 +695,11 @@ export class AgentRunner {
       active.handle = handle;
       runId = handle.runId;
       if (turn) turn.runId = runId;
-      // idea W1: the reply shows its run (steps, tools, time) while it streams — clients on screen
+      // idea W1: the reply shows its run (steps, tools, time) while it streams; clients on screen
       // get the id now, a reload reads it from the placeholder
       await this.#chat.mergeMessageMetadata(placeholder.id, { runId }).catch(() => {});
       void this.#ctx.bus.emit('chat.agent.activity', { channelId: channel.id, messageId: placeholder.id, agentId, activity: null, runId }, { audience });
-      // in a channel the agent becomes a member where it was mentioned — only once a run really
+      // in a channel the agent becomes a member where it was mentioned; only once a run really
       // started (a refused call, PLAN §15.1 p.3c, or `!off` leaves the channel untouched; owner
       // commands like `!stop` are not a conversation with the agent). Never in a private
       // conversation: there it is a guest for this turn (answersAsGuest).
@@ -724,12 +724,12 @@ export class AgentRunner {
       }
     }
 
-    // PLQ-414: the payer has no account / no limit left — no fallback to anyone else's account;
+    // PLQ-414: the payer has no account / no limit left: no fallback to anyone else's account;
     // the message carries `payerBlocked` and the chat offers "Hand off…" to the payer
     const blocked: PayerBlockReason | null = status === 'failed' && runId ? payerBlockReason(error) : null;
     let body = acc.text || result?.trim() || '';
     // idea F3: a routed turn that passed, or never started (refused, no module), leaves no trace in
-    // the conversation — only the router log says what happened
+    // the conversation; only the router log says what happened
     if (routed && ((status === 'succeeded' && isRouterPass(body)) || runId === null)) {
       await this.#router?.settle(routed.decisionId, runId === null ? 'agent_failed' : 'passed', runId === null ? (error ?? undefined) : undefined);
       if (turn) turn.replyGone = true;
@@ -766,7 +766,7 @@ export class AgentRunner {
     await this.#ctx.bus.emit('chat.message.streaming', { channelId: channel.id, messageId: placeholder.id, text: final?.body ?? body, done: true }, { audience });
     await this.#ctx.bus.emit('chat.agent.activity', { channelId: channel.id, messageId: placeholder.id, agentId, activity: null }, { audience });
     this.#finishing.delete(placeholder.id);
-    // the finished reply may mention other agents (delegation) — bounded by MAX_AGENT_DEPTH
+    // the finished reply may mention other agents (delegation), bounded by MAX_AGENT_DEPTH
     if (final && status === 'succeeded') await this.handleMessage(final);
     return final;
   }
@@ -813,7 +813,7 @@ export class AgentRunner {
 
   /**
    * F7: the placeholder of a run nobody in this process streams into any more (the run was paused
-   * near the payer's limit, the server restarted, then it continued) — finish it with the result.
+   * near the payer's limit, the server restarted, then it continued): finish it with the result.
    */
   async finishOrphanReply(runId: Id, done: { status: string; result: string | null; error: string | null }): Promise<void> {
     const [row] = await this.#chat.db<{ id: Id }[]>`

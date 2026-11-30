@@ -18,7 +18,7 @@ export interface LoadedIntegration {
   slug: string;
   plugin: AppPlugin;
   ctx: AppContext;
-  /** keys of settings fields of type `secret` (tokens, API keys) — never exposed to templates or errors */
+  /** keys of settings fields of type `secret` (tokens, API keys); never exposed to templates or errors */
   secretKeys: string[];
 }
 
@@ -302,7 +302,7 @@ export class Integrations {
   /**
    * Integrations of the org (Settings → Integrations): apps installed from the Marketplace, plus
    * settings saved without it (no marketplace module, or legacy rows holding their own secrets).
-   * Apps that merely exist in plugins/ are not listed — they are installed from the Marketplace.
+   * Apps that merely exist in plugins/ are not listed; they are installed from the Marketplace.
    * An installed app whose plugin is missing stays listed (`available: false`) so its config is
    * not silently hidden.
    */

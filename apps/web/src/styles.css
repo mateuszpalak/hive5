@@ -4,9 +4,9 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
- * Fonts — self-hosted (the desktop app must work offline), latin + latin-ext only (Polish).
+ * Fonts: self-hosted (the desktop app must work offline), latin + latin-ext only (Polish).
  * Inter (UI text) and Nunito (display: page titles, section headings, wordmark), both variable
- * weight, SIL Open Font License 1.1 — see src/assets/fonts/*-OFL.txt.
+ * weight, SIL Open Font License 1.1; see src/assets/fonts/*-OFL.txt.
  */
 @font-face {
   font-family: 'Inter';
@@ -91,8 +91,8 @@
 
   /*
    * agent / run statuses (herdr pattern). Okabe–Ito-derived so they stay apart under deuteranopia /
-   * protanopia: blue (working) · honey-orange (blocked — waits for a human) · reddish purple (review)
-   * · green (done) · warm grey (idle). Each ≥3:1 on surface as a graphic. Never colour alone — pair
+   * protanopia: blue (working) · honey-orange (blocked, waits for a human) · reddish purple (review)
+   * · green (done) · warm grey (idle). Each ≥3:1 on surface as a graphic. Never colour alone; pair
    * with a label, icon or line style.
    */
   --color-status-working: #2f6fdb;
@@ -109,7 +109,7 @@
   --color-waiting-ink: #8a4306;
 
   /*
-   * W4 — the control ruler: every clickable control is one of three heights. sm (32) dense toolbars,
+   * W4. The control ruler: every clickable control is one of three heights. sm (32) dense toolbars,
    * filters and secondary actions; md (40) the default for buttons, inputs, selects and tabs; lg (48)
    * the screen's main action and the chat composer. On touch screens (pointer: coarse) sm grows to
    * md so nothing tappable is under 40 px. Use `h-control-*`, `size-control-*`, `min-h-control-*`.
@@ -123,12 +123,12 @@
 
   --radius-xl: 0.875rem;
 
-  /* elevation — warm-tinted shadows so light mode doesn't read as clinical grey */
+  /* elevation: warm-tinted shadows so light mode doesn't read as clinical grey */
   --shadow-raised: 0 1px 2px rgb(60 42 10 / 0.05), 0 1px 1px rgb(60 42 10 / 0.03);
   --shadow-lifted: 0 10px 24px -12px rgb(60 42 10 / 0.22), 0 2px 6px rgb(60 42 10 / 0.06);
   --shadow-pop: 0 18px 40px -12px rgb(60 42 10 / 0.25), 0 3px 8px rgb(60 42 10 / 0.07);
   /*
-   * felt honey (primary button, accent fills): matte — no glow, no gradient. A pressed-in lower seam,
+   * felt honey (primary button, accent fills): matte, no glow, no gradient. A pressed-in lower seam,
    * a soft nap highlight on top and a short offset contact shadow; `-pressed` sinks it into the page.
    */
   --color-accent-felt: #f3a01a;
@@ -137,7 +137,7 @@
   --shadow-accent-pressed: inset 0 1.5px 2.5px rgb(110 58 0 / 0.3), inset 0 -1px 0 rgb(255 244 214 / 0.2);
 
   --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
-  /* quick settle for popovers — decelerates, never overshoots */
+  /* quick settle for popovers: decelerates, never overshoots */
   --ease-out-pop: cubic-bezier(0.16, 1, 0.3, 1);
 
   --animate-fade-in: fade-in 120ms ease-out;
@@ -483,7 +483,7 @@
 }
 
 /*
- * Avatar palette — muted, brand-harmonious hues (honey, terracotta, sage, teal, slate, plum, clay,
+ * Avatar palette: muted, brand-harmonious hues (honey, terracotta, sage, teal, slate, plum, clay,
  * olive). Tinted fill + same-hue dark ink in light mode, deep fill + light ink in dark mode; every
  * pair is ≥ 6:1 so initials stay readable at 11–12 px (one letter on the 20 px tile).
  */
@@ -596,8 +596,8 @@
 }
 
 /*
- * macOS desktop app (<html data-platform="macos">, set by platform/macos.ts): overlay title bar —
- * the traffic lights float over the top of the sidebar — and native sidebar vibrancy showing
+ * macOS desktop app (<html data-platform="macos">, set by platform/macos.ts): overlay title bar
+ * (the traffic lights float over the top of the sidebar) and native sidebar vibrancy showing
  * through a translucent docked sidebar. The window is transparent there, so the page is see-through
  * only while the app shell is mounted, and only the sidebar lets the vibrancy through; content,
  * dialogs, menus and the splash keep their opaque backgrounds. Browser / Windows / Linux: no-op.
@@ -651,7 +651,7 @@
 }
 
 /*
- * Idea U4 — the Notice Island (app/notice-island): md+ it hangs just under the window's top bar
+ * Idea U4. The Notice Island (app/notice-island): md+ it hangs just under the window's top bar
  * (never over it: the DM tabs in the bar stay usable), on phones it is a banner at the top.
  * One authored moment: the pill drops out of the title bar and comes into focus; opening it
  * unrolls the card downward from the pill. Reduced motion: a plain fade (the global rule above

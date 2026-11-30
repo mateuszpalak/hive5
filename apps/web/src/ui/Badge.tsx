@@ -6,14 +6,14 @@ import { cn } from './cn';
 import { uiMessages } from './messages';
 
 /**
- * Badge tones collapse into three calm visual variants (W3 — neutral surfaces, state only in a chip):
- * - **neutral** (`neutral`, default) — metadata, provenance, tags, counts ("Marketplace", "Linear", "v2", skills).
- * - **accent** (`accent`) — the one thing worth noticing: yours / new / featured. Use sparingly.
- * - **status** (`success` | `warning` | `danger` | `info` | `waiting`) — a state that carries meaning. A
+ * Badge tones collapse into three calm visual variants (W3: neutral surfaces, state only in a chip):
+ * - **neutral** (`neutral`, default): metadata, provenance, tags, counts ("Marketplace", "Linear", "v2", skills).
+ * - **accent** (`accent`): the one thing worth noticing: yours / new / featured. Use sparingly.
+ * - **status** (`success` | `warning` | `danger` | `info` | `waiting`): a state that carries meaning. A
  *   neutral chip whose leading icon carries the colour (✓ success, ⚠ warning, ! danger, a dot for
  *   "in progress"), so the state reads without colour too.
  *
- * Amber belongs to exactly one state: `waiting` — something waits for a human (a decision, an approval,
+ * Amber belongs to exactly one state: `waiting`: something waits for a human (a decision, an approval,
  * an agent blocked on you). It is the only chip with a tinted fill. Cards and rows never take a state tint.
  */
 export type BadgeTone = 'neutral' | 'accent' | 'success' | 'danger' | 'info' | 'warning' | 'waiting';
@@ -61,7 +61,7 @@ export function Badge({ tone = 'neutral', dot, className, children, ...rest }: B
   );
 }
 
-/** Unread counter pill (honey — unread is attention, not an error). */
+/** Unread counter pill (honey: unread is attention, not an error). */
 export function CountBadge({ count, className }: { count: number; className?: string }) {
   if (count <= 0) return null;
   return (

@@ -65,7 +65,7 @@ export function payerBlockReason(error: string | null | undefined): PayerBlockRe
 
 /**
  * The window that stops the payer right now (5 h or 7 days used up, resetting in the future), from
- * the last known limits snapshot — checked before a server run starts so it fails fast with a
+ * the last known limits snapshot, checked before a server run starts so it fails fast with a
  * handoff offer instead of burning a turn on a CLI error. Null when free or unknown.
  */
 export function exhaustedLimitWindow(

@@ -163,7 +163,7 @@ export interface GraphIndex {
   nodes: Map<string, WorkflowNode>;
   incoming: Map<string, WorkflowEdge[]>;
   outgoing: Map<string, WorkflowEdge[]>;
-  /** edges closing a cycle (DFS back edges) — loops such as "rejected → back to implementation" */
+  /** edges closing a cycle (DFS back edges): loops such as "rejected → back to implementation" */
   backEdges: Set<string>;
   startIds: string[];
 }

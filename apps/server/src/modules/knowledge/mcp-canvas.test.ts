@@ -3,7 +3,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { createTestApp, type TestApp } from '../../../test/helpers.ts';
 
-/** PLAN §15.1 p.11 — canvas_get / canvas_set / canvas_append on the external MCP server. */
+/** PLAN §15.1 p.11: canvas_get / canvas_set / canvas_append on the external MCP server. */
 
 let t: TestApp;
 let baseUrl: string;

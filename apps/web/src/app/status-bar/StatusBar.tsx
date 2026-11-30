@@ -47,7 +47,7 @@ import {
 import { availableItems, readStatusBar, resolveStatusBar, withItem, withVisible, type StatusBarItemId, type StatusBarSettings } from './settings';
 import { statusBarMessages } from './messages';
 
-/** readable amber ink (≥ 4.5:1 in both themes) — same mix as the dashboard's limit meters */
+/** readable amber ink (≥ 4.5:1 in both themes), same mix as the dashboard's limit meters */
 const WARN_INK = 'text-[color-mix(in_oklab,var(--color-warning)_80%,var(--color-fg))]';
 
 const LIMIT_INK: Record<LimitLevel, string> = { plenty: 'text-success', low: WARN_INK, critical: 'text-danger', unknown: 'text-subtle' };
@@ -459,7 +459,7 @@ export function StatusBar() {
 
   const onContextMenu = (e: MouseEvent) => {
     e.preventDefault();
-    // keyboard (context-menu key / Shift+F10) has no pointer position — open above the focused item
+    // keyboard (context-menu key / Shift+F10) has no pointer position: open above the focused item
     const r = (e.target as HTMLElement).getBoundingClientRect();
     setMenu(e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : { x: r.left, y: r.top });
   };

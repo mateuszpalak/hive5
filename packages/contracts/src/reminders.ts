@@ -10,8 +10,8 @@ import type { Id, IsoDate } from './domain.ts';
 export type ReminderTarget = { kind: 'message'; channelId: Id; messageId: Id; threadId: Id | null } | { kind: 'note' };
 
 /**
- * - pending   — waiting for `remindAt`
- * - fired     — time has come; shown in the inbox until done / snoozed
+ * - pending:    waiting for `remindAt`
+ * - fired:      time has come; shown in the inbox until done / snoozed
  * - done      : dismissed by the owner
  * - cancelled : deleted (or the message disappeared)
  */
@@ -21,7 +21,7 @@ export const REMINDER_STATUSES = ['pending', 'fired', 'done', 'cancelled'] as co
 export interface Reminder {
   id: Id;
   orgId: Id;
-  /** owner — the only person who can see the reminder */
+  /** owner: the only person who can see the reminder */
   userId: Id;
   target: ReminderTarget;
   /** note text (required for `note`, optional comment for `message`) */

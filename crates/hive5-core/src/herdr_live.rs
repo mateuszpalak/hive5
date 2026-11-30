@@ -2,7 +2,7 @@
 //!
 //! - **herdr core** (`hc`, the Herdr app): a framed connection (`hello {framed: true}`, then
 //!   `[channel u32 LE][kind u8][len u32 LE][payload]`, channel 0 = JSON-RPC) and
-//!   `terminal.attach` — the stream the Herdr app and `hc attach` use themselves: a first paint,
+//!   `terminal.attach`: the stream the Herdr app and `hc attach` use themselves: a first paint,
 //!   then the live bytes; keys go back as DATA on the stream's channel, RESIZE / CREDIT / CLOSE
 //!   frames control it. An `observe` attachment never types or resizes.
 //! - **herdr TUI** (≤ 0.9): it has no byte stream for a pane, so the visible screen is polled
@@ -180,8 +180,8 @@ impl LiveHub {
     /// until `Ended` (or until the attachment is detached / its owner goes away).
     ///
     /// hc `control`: the terminal takes the viewer's size (hc's active-viewer rule) and gets the
-    /// size it had before back when the view ends — detached, its owner gone, the import
-    /// switched off (D38). With `keep_size` it keeps its size and the view never resizes it.
+    /// size it had before back when the view ends (detached, its owner gone, the import
+    /// switched off, D38). With `keep_size` it keeps its size and the view never resizes it.
     pub async fn attach(
         self: &Arc<Self>,
         herdr: &HerdrHub,

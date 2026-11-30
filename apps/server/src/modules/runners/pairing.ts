@@ -11,7 +11,7 @@ import type { Queryable } from '../../sdk.ts';
 export const PAIRING_TTL_MS = 10 * 60_000;
 export const PAIRING_POLL_INTERVAL_S = 3;
 
-/** no 0/O/1/I/L — easy to read aloud and to type */
+/** no 0/O/1/I/L: easy to read aloud and to type */
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
 export function generateUserCode(): string {

@@ -1,7 +1,7 @@
 import type { Actor, Id, IsoDate, KnowledgeDoc, KnowledgeDocType, KnowledgeScope, KnowledgeService } from '@hive/contracts';
 
 /**
- * Contract extensions owned by the knowledge module (declaration merging — the base methods of
+ * Contract extensions owned by the knowledge module (declaration merging: the base methods of
  * KnowledgeService stay exactly as declared in packages/contracts).
  */
 /** The knowledge service (readDoc/deleteDoc/forget are part of the shared contract). */
@@ -45,7 +45,7 @@ export interface DocMeta {
   sourceVersion: string | null;
 }
 
-/** Document without the body — used by list/tree responses. */
+/** Document without the body: used by list/tree responses. */
 export interface DocSummary extends Omit<KnowledgeDoc, 'body'> {
   excerpt: string;
   source: DocSource;

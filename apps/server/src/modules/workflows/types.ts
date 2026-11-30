@@ -35,7 +35,7 @@ export interface WorkflowApproval {
   /** rule levels snapshotted when the gate opened (null for gates opened before v3) */
   ruleLevels: GateRuleLevels | null;
   checklist: ChecklistItem[];
-  /** decisions of agents — shown, never counted */
+  /** decisions of agents: shown, never counted */
   agentOpinions: AgentOpinion[];
   /** last evaluated rules card */
   card: GateCard | null;

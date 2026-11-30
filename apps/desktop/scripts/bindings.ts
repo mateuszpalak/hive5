@@ -1,5 +1,5 @@
 /**
- * `npm run desktop:bindings` — regenerate `apps/web/src/platform/bindings.ts` from the Tauri command
+ * `npm run desktop:bindings`: regenerate `apps/web/src/platform/bindings.ts` from the Tauri command
  * signatures (tauri-specta, PLQ-423). It runs the `bindings_are_up_to_date` cargo test with
  * `UPDATE_BINDINGS=1`, which writes the file instead of comparing it. Plain `cargo test` in
  * src-tauri (and CI) fails while the committed file is stale.

@@ -467,7 +467,7 @@ describe('agents in chat', () => {
     await api('POST', `/channels/${ch.id}/messages`, bob.token, { body: `${mentionMarkup('agent', AGENT_ID, 'Code Reviewer')} once more` });
     const done = await blocked;
     await t.bus.idle();
-    // one run, on Bob's account — nobody else's
+    // one run, on Bob's account: nobody else's
     expect(runs.filter((r) => r.options.actingUserId !== bob.id)).toHaveLength(0);
     expect(done.text).toContain('the Claude limit of Bob Nowak is used up');
     const msg = await api<{ message: Message }>('GET', `/messages/${done.messageId}`, ala.token);

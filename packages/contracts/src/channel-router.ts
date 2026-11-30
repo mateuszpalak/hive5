@@ -1,7 +1,7 @@
 import type { Id, IsoDate } from './domain.ts';
 
 /**
- * Idea F3 — opt-in router for channel messages without an @mention.
+ * Idea F3: opt-in router for channel messages without an @mention.
  *
  * Off by default. When a channel admin turns it on, a person's message that mentions nobody may be
  * answered by one agent that is a member of the channel:
@@ -10,7 +10,7 @@ import type { Id, IsoDate } from './domain.ts';
  *    signals: words of the agent's name / role / description / skills, topics set for the agent in
  *    this channel, and recent participation in the thread;
  * 2. one small call on the cheapest model of the provider scores them (paid by the message author,
- *    like every chat turn — PLQ-414; no account or no limit left → routing is skipped silently);
+ *    like every chat turn, PLQ-414; no account or no limit left → routing is skipped silently);
  * 3. the best candidate at or above {@link ROUTER_SCORE_THRESHOLD} answers. It may still pass
  *    (no reply is posted) when it decides the message is not for it.
  *

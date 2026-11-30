@@ -101,7 +101,7 @@ export function matchesShortcut(e: KeyLike, keys: string, isMac: boolean): boole
   const mod = isMac ? e.metaKey : e.ctrlKey;
   const otherMod = isMac ? e.ctrlKey : e.metaKey;
   if (mod !== s.mod || otherMod || e.altKey !== s.alt) return false;
-  // "/" needs Shift on some layouts — don't insist on it being up
+  // "/" needs Shift on some layouts; don't insist on it being up
   if (s.key !== '/' && e.shiftKey !== s.shift) return false;
   const key = e.key.toLowerCase();
   if (key === s.key) return true;
@@ -147,7 +147,7 @@ export function editableHasText(target: EventTarget | null): boolean {
   return false;
 }
 
-/** Is a modal (dialog, sheet, menu) open — global shortcuts like Esc must not act then? */
+/** Is a modal (dialog, sheet, menu) open? Global shortcuts like Esc must not act then. */
 export function isModalOpen(doc: Document = document): boolean {
   return doc.querySelector('[aria-modal="true"], [role="menu"]') !== null;
 }

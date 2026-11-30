@@ -234,7 +234,7 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: AuthRoutesD
   });
 
   if (config.allowDevLogin) {
-    if (config.isProd) log.warn('ALLOW_DEV_LOGIN=1 in production — anyone can sign in with any e-mail');
+    if (config.isProd) log.warn('ALLOW_DEV_LOGIN=1 in production: anyone can sign in with any e-mail');
     app.post('/auth/dev-login', strictLimit, async (req, reply): Promise<AuthTokenResponse> => {
       const body = devLoginBodySchema.parse(req.body ?? {});
       const user = await identity.upsertUser({ email: body.email, ...(body.name ? { name: body.name } : {}) });

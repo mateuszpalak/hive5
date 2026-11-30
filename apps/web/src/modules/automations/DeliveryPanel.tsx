@@ -19,7 +19,7 @@ export function DeliveryBadge({ delivery }: { delivery: IntegrationDelivery | un
 
 /**
  * How events reach Hive5: the webhook (needs a public URL) and/or polling (Hive5 asks the app
- * periodically — works on a private network, e.g. Tailscale). Admin controls for polling.
+ * periodically; works on a private network, e.g. Tailscale). Admin controls for polling.
  */
 export function DeliveryPanel({ integration: i, canEdit }: { integration: IntegrationSummary; canEdit: boolean }) {
   const setPolling = useSetPolling();
@@ -107,7 +107,7 @@ export function DeliveryPanel({ integration: i, canEdit }: { integration: Integr
           <ul className="space-y-1">
             {p.pollers.map((poller) => (
               <li key={poller.id} className={cn('text-xs', poller.lastError ? 'text-danger' : 'text-muted')}>
-                <span className="font-medium text-fg">{poller.description}</span> — {describePoller(poller)}
+                <span className="font-medium text-fg">{poller.description}</span>: {describePoller(poller)}
               </li>
             ))}
           </ul>

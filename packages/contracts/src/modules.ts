@@ -44,7 +44,7 @@ export interface AgentRunDetails extends AgentRun {
   eventCount: number;
   /** v2: execution runtime (absent for runs recorded before hive5-core) */
   runtime?: AgentRunRuntime | null;
-  /** PLQ-433: plan-first runs — still planning (read-only) or working on the approved plan; null = not plan-first */
+  /** PLQ-433: plan-first runs: still planning (read-only) or working on the approved plan; null = not plan-first */
   planPhase?: RunPlanPhase | null;
 }
 
@@ -119,7 +119,7 @@ export interface ProviderInfo {
   updateAvailable: boolean;
   available: boolean;
   status: 'stable' | 'experimental' | 'coming_soon';
-  /** PLQ-427: `device_code` — the user types a code on the provider page (Codex) */
+  /** PLQ-427: `device_code`: the user types a code on the provider page (Codex) */
   login: 'cli_code' | 'device_code' | 'api_key' | 'oauth' | 'none';
   models: ProviderModel[];
   changelog: { version: string; date?: string; notes: string }[];
@@ -238,7 +238,7 @@ export interface TaskActivity {
   createdAt: IsoDate;
 }
 
-/** Entry in task.context.agentRuns — runs started from the task. */
+/** Entry in task.context.agentRuns: runs started from the task. */
 export interface TaskAgentRun {
   runId: Id;
   agentId: Id;
@@ -343,7 +343,7 @@ export interface ChannelSummary {
 // integrations
 // ---------------------------------------------------------------------------------------------
 
-/** `integration.event` — produced by an app integration (webhook or AppContext.emit). */
+/** `integration.event`: produced by an app integration (webhook or AppContext.emit). */
 export interface IntegrationEventPayload {
   orgId: Id;
   app: string;

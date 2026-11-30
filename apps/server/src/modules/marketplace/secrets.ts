@@ -4,7 +4,7 @@ import type { Json, JsonObject } from '@hive/contracts';
 /**
  * Installation settings may contain secrets (API tokens). They are stored as
  * `{ "$enc": "v1.<iv>.<tag>.<ciphertext>" }` (AES-256-GCM, key derived from SESSION_SECRET with
- * HKDF) and are never returned by the API — clients only learn which secret keys are set.
+ * HKDF) and are never returned by the API; clients only learn which secret keys are set.
  * Rotating SESSION_SECRET makes stored secrets unreadable (they have to be entered again).
  */
 export interface SecretBox {

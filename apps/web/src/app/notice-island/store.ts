@@ -3,7 +3,7 @@ import type { HiveNotification } from '@hive/contracts';
 import type { IslandNotice, NoticeKind } from '../../module-api';
 
 /**
- * Idea U4 — the queue of the Notice Island: things that need me while I'm elsewhere in the app
+ * Idea U4. The queue of the Notice Island: things that need me while I'm elsewhere in the app
  * (mentions, DMs and agent replies, approvals and decisions, choice cards, handoff requests).
  * Pure state, no React: the island (NoticeIsland.tsx) renders it, the notification bridge and
  * modules (`noticeIsland` from '@/shell') feed it.
@@ -56,7 +56,7 @@ export function noticeFromNotification(n: Pick<HiveNotification, 'id' | 'kind' |
     return { ...base, key: messageId ? `chat:${messageId}` : `n:${n.id}`, kind: n.kind, sticky: false };
   }
   if (n.kind !== 'approval') return null;
-  // PLQ-432: a choice card / decision request waiting for me — the same key as the chat watcher's notice
+  // PLQ-432: a choice card / decision request waiting for me: the same key as the chat watcher's notice
   const choiceMessage = link && path.startsWith('/chat/') ? query(link).get('message') : null;
   if (choiceMessage) return { ...base, key: `chat:${choiceMessage}`, kind: 'choice', sticky: true };
   const handoffId = link && path === '/team' ? query(link).get('handoff') : null;

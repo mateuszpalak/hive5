@@ -714,8 +714,7 @@ mod tests {
         if std::env::var("HIVE5_CORE_UPDATE_SCHEMA").is_ok() {
             std::fs::write(path, pretty()).unwrap();
         }
-        let committed =
-            std::fs::read_to_string(path).expect("schema/hive5-core.openrpc.json exists — run `hive5-core schema > schema/hive5-core.openrpc.json`");
+        let committed = std::fs::read_to_string(path).expect("schema/hive5-core.openrpc.json exists; run `hive5-core schema > schema/hive5-core.openrpc.json`");
         assert_eq!(committed, pretty(), "schema is stale: run HIVE5_CORE_UPDATE_SCHEMA=1 cargo test committed_schema_is_current");
     }
 }

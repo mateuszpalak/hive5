@@ -101,7 +101,7 @@ export function AutonomyPicker({ place, className }: { place: AutonomyPlaceQuery
   const query = useAutonomy(place);
   const set = useSetAutonomy();
   // null = not chosen yet: the org card (no place) is the org default, and an admin who has no own
-  // value where an everyone-value exists edits that one — otherwise their own
+  // value where an everyone-value exists edits that one, otherwise their own
   const [forEveryoneChoice, setForEveryone] = useState<boolean | null>(null);
   const [armedFull, setArmedFull] = useState(false);
   const group = useId();
@@ -317,7 +317,7 @@ function DecisionRow({ entry }: { entry: AutoDecisionEntry }) {
   );
 }
 
-/** /agents/decided — every tool call Hive5 allowed for me without asking, newest first. */
+/** /agents/decided: every tool call Hive5 allowed for me without asking, newest first. */
 export function AutoDecisionsPage() {
   const [tab, setTab] = useState<'today' | 'all'>('today');
   const supported = useAutonomySupported();

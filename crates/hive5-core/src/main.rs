@@ -1009,7 +1009,7 @@ async fn herdr_command(c: &mut Client, cmd: HerdrCmd) -> Result<(), ClientError>
                     "{:<28} {:<8} {:<10} {}",
                     s["id"].as_str().unwrap_or(""),
                     s["status"].as_str().unwrap_or(""),
-                    s["agent"].as_str().unwrap_or("—"),
+                    s["agent"].as_str().unwrap_or("–"),
                     s["title"].as_str().or_else(|| s["cwd"].as_str()).unwrap_or("")
                 );
             }

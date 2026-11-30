@@ -6,7 +6,7 @@ import { blockedNotices, useLocalSessions } from './herdr-live';
 /**
  * PLQ-470: a herdr agent that waits for me (`blocked`) gets a Notice Island entry
  * "herdr: <agent> is waiting" that opens its live view; it leaves when the agent no longer waits.
- * Hive5 only points at the question — the person answers it in the agent's TUI.
+ * Hive5 only points at the question; the person answers it in the agent's TUI.
  */
 export function HerdrNoticeWatcher() {
   const herdr = useServerCapability('herdr') !== false;

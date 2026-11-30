@@ -24,7 +24,7 @@ import type {
 
 const BASE = '/api/knowledge';
 
-/** Query keys — everything under ['knowledge', orgId, …] so one invalidation refreshes the module. */
+/** Query keys: everything under ['knowledge', orgId, …] so one invalidation refreshes the module. */
 export const kKeys = {
   all: ['knowledge'] as const,
   org: (orgId: string) => ['knowledge', orgId] as const,

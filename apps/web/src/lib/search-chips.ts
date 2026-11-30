@@ -24,7 +24,7 @@ import { libMessages } from './messages';
  * Search operators as chips (message search dialog and ⌘K). The parser lives in
  * `@hive/contracts` (chat-search.ts); this file turns typed operators into chips resolved against
  * the directory and the channel list, builds autocomplete suggestions and the query string of
- * `GET /api/chat/search`. Plain data in, plain data out — shared by the shell and the chat module.
+ * `GET /api/chat/search`. Plain data in, plain data out; shared by the shell and the chat module.
  */
 
 export interface ChipDirectory {
@@ -124,7 +124,7 @@ export function addChip(chips: readonly SearchChip[], chip: SearchChip): SearchC
 
 const isDirect = (kind: string) => kind === 'dm' || kind === 'group_dm';
 
-/** lowercase, no diacritics, letters/digits only — `Ala Smoke` ≈ `alasmoke` ≈ `ala.smoke` */
+/** lowercase, no diacritics, letters/digits only: `Ala Smoke` ≈ `alasmoke` ≈ `ala.smoke` */
 export function normalizeHandle(s: string): string {
   return s
     .toLowerCase()

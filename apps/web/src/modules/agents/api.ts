@@ -25,7 +25,7 @@ import type {
   ProviderLoginStart,
 } from './types';
 
-/** Query keys — every key starts with 'agents'. */
+/** Query keys: every key starts with 'agents'. */
 export const agentKeys = {
   all: ['agents'] as const,
   list: (orgId: Id) => ['agents', 'list', orgId] as const,
@@ -134,7 +134,7 @@ export function toAgentBody(v: AgentFormValues) {
   };
 }
 
-/** PLAN §15.1 p.8 — usage of an agent per day and per run (owner and admins; 403 otherwise) */
+/** PLAN §15.1 p.8: usage of an agent per day and per run (owner and admins; 403 otherwise) */
 export function useAgentUsage(agentId: Id, days: number, enabled: boolean) {
   return useQuery({
     queryKey: agentKeys.usage(agentId, days),
@@ -153,7 +153,7 @@ export function useRunUsage(runId: Id) {
   });
 }
 
-/** PLAN §15.1 p.13 — readable activity rows of a run */
+/** PLAN §15.1 p.13: readable activity rows of a run */
 export function useRunActivity(runId: Id, enabled = true) {
   return useQuery({
     queryKey: agentKeys.activity(runId),

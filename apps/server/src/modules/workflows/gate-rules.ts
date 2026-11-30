@@ -18,7 +18,7 @@ import {
 import { z } from 'zod';
 
 /**
- * Gate rules card (PLAN §15.1 p.12) and agent safeguards on gates (p.3a) — pure evaluation.
+ * Gate rules card (PLAN §15.1 p.12) and agent safeguards on gates (p.3a): pure evaluation.
  *
  * Rules come from three levels: organization and project defaults (admins, Settings → Gate
  * rules) and the approval node itself (workflow). Levels only ADD requirements: the strictest
@@ -28,7 +28,7 @@ import { z } from 'zod';
  *
  * THE AGENT RULE: an agent's decision is recorded as an opinion attributed to the agent's owner;
  * it never counts toward any human requirement and therefore never passes a gate on its own.
- * With independent review, people who did the work (run initiator, task assignee — for an agent
+ * With independent review, people who did the work (run initiator, task assignee: for an agent
  * initiator/assignee: its owner) cannot satisfy the review either.
  */
 
@@ -61,7 +61,7 @@ export interface ChecklistItem {
 export interface AgentOpinion {
   agentId: Id;
   agentName: string;
-  /** the agent's owner — the approval is attributed to them */
+  /** the agent's owner: the approval is attributed to them */
   ownerId: Id | null;
   decision: 'approve' | 'reject';
   comment: string | null;
@@ -296,7 +296,7 @@ export function evaluateGate(input: GateEvalInput): GateCard {
     reqs.push(detail ? { ...rest, detail } : rest);
   };
 
-  // 1. agents never replace a human (always enforced — shown for transparency)
+  // 1. agents never replace a human (always enforced; shown for transparency)
   {
     const agents = agentApprovals.map((o) => `${o.agentName}${o.ownerId ? ` (on behalf of: ${name(o.ownerId)})` : ''}`);
     const onlyAgents = agentApprovals.length > 0 && counted.length === 0;
@@ -436,8 +436,8 @@ export function evaluateGate(input: GateEvalInput): GateCard {
     });
   }
 
-  // 9. CI checks. An org / project check with no trusted commit or PR to check stays pending —
-  // leaving out the target must not remove an admin-imposed requirement — unless an admin's
+  // 9. CI checks. An org / project check with no trusted commit or PR to check stays pending:
+  // leaving out the target must not remove an admin-imposed requirement, unless an admin's
   // approval waives it.
   const adminWaiver = counted.find((id) => isAdminRole(input.roles.get(id)));
   for (const c of rules.checks) {

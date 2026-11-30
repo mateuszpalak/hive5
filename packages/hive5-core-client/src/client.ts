@@ -120,7 +120,7 @@ export interface ReconnectOptions {
 export interface Hive5CoreClientOptions {
   /** unix socket / named pipe path (see defaultSocketPath) */
   socketPath?: string;
-  /** custom transport factory (tests, `hive5-core connect` over stdio) — wins over socketPath */
+  /** custom transport factory (tests, `hive5-core connect` over stdio); wins over socketPath */
   connect?: () => Duplex | Promise<Duplex>;
   clientName: string;
   clientVersion: string;
@@ -253,7 +253,7 @@ export class Hive5CoreClient extends EventEmitter<Hive5CoreClientEvents> {
         }
       : null;
     this.#log = opts.logger ?? consoleLogger;
-    // 'error' without listeners would throw — errors are reported through calls instead
+    // 'error' without listeners would throw; errors are reported through calls instead
     this.on('error', () => {});
   }
 
@@ -371,7 +371,7 @@ export class Hive5CoreClient extends EventEmitter<Hive5CoreClientEvents> {
       return;
     }
     if (frame.id === null) {
-      // error without id (parse error on our side of the wire) — nothing to correlate
+      // error without id (parse error on our side of the wire): nothing to correlate
       if (frame.kind === 'error') this.emit('error', CoreRpcError.from(frame.error));
       return;
     }

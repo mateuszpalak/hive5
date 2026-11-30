@@ -104,7 +104,7 @@ function evalPiece(src: string, scope: Record<string, unknown>): unknown {
   return applyFilters(evaluate(expr, scope), filters);
 }
 
-/** Render every `{{…}}` in a string. Never throws — problems are reported in the result. */
+/** Render every `{{…}}` in a string. Never throws. Problems are reported in the result. */
 export function renderTemplate(template: string, scope: Record<string, unknown>): RenderResult {
   const missing: string[] = [];
   const errors: string[] = [];

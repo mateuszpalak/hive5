@@ -1,4 +1,4 @@
-# apps/desktop — Hive5 desktop (Tauri 2)
+# apps/desktop: Hive5 desktop (Tauri 2)
 
 The window loads the **same UI as the browser** (`apps/web`). Native features are reached only
 through `apps/web/src/platform` (see docs/ARCHITECTURE.md).
@@ -13,7 +13,7 @@ through `apps/web/src/platform` (see docs/ARCHITECTURE.md).
 | Notifications | `tauri-plugin-notification` |
 | Unread badge | `window.setBadgeCount` (JS) + tray tooltip/title (`set_unread`) |
 | Tray | show / quit; closing the window hides it to the tray |
-| Updates | `tauri-plugin-updater` from Rust (`src-tauri/src/updates.rs`, commands `app_update_check` / `app_update_install`) against the configured server (D23) + `tauri-plugin-process` for relaunch — needs a signing key, see below |
+| Updates | `tauri-plugin-updater` from Rust (`src-tauri/src/updates.rs`, commands `app_update_check` / `app_update_install`) against the configured server (D23) + `tauri-plugin-process` for relaunch; needs a signing key, see below |
 | Hive5 Core (local agents, device runner) | bundled sidecar `hive5-core` (`src-tauri/src/core.rs`), see below |
 
 ## Hive5 Core sidecar (PLAN §4b, docs/HIVE5-CORE.md §12)
@@ -31,7 +31,7 @@ through `apps/web/src/platform` (see docs/ARCHITECTURE.md).
   `~/.claude/local`, `/opt/homebrew/bin` … so GUI launches find `claude`.
 - Tauri commands (`src/commands.rs`, PLQ-423) are typed with `tauri-specta`: one command per
   intent (`core_info`, `core_start`, `core_stop`, one `core_session_*` / `core_terminal_*` /
-  `core_herdr_*` command per daemon method the UI uses — no generic daemon passthrough),
+  `core_herdr_*` command per daemon method the UI uses, no generic daemon passthrough),
   `core_runner_configure` / `core_runner_disable` / `core_runner_status` / `core_runner_paired`
   (device token in the OS keychain, key `runner.deviceToken`), `core_set_keep_running`,
   `claude_status` (`claude auth status --json`), `pick_folder`, `check_repo_path`, `device_info`,
@@ -76,7 +76,7 @@ macOS builds must be made on a Mac (`npm ci && npm run desktop:build`).
 
 - The updater public key is in `src-tauri/tauri.conf.json` → `plugins.updater.pubkey`. The private
   key was generated with `npx tauri signer generate -w ~/.tauri/hive-updater.key` (no password) on
-  the machine that set this up — store it as the GitHub secret `TAURI_SIGNING_PRIVATE_KEY` (and an
+  the machine that set this up; store it as the GitHub secret `TAURI_SIGNING_PRIVATE_KEY` (and an
   empty `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`). Losing it means existing installs can no longer verify
   updates (generate a new pair and reinstall).
 - Release builds (`.github/workflows/release.yml`) pass `--config src-tauri/tauri.release.conf.json`
@@ -84,7 +84,7 @@ macOS builds must be made on a Mac (`npm ci && npm run desktop:build`).
   Local `npm run desktop:build` does not need the key.
 - The app asks `GET /api/desktop/updates/{{target}}/{{arch}}/{{current_version}}` on the server it is
   configured for (endpoint built at runtime in `updates.rs`; a build-time `plugins.updater.endpoints`,
-  e.g. from the `HIVE_UPDATER_ENDPOINT` repository variable, wins — D23); the
+  e.g. from the `HIVE_UPDATER_ENDPOINT` repository variable, wins, D23); the
   server answers 204 (no update) or the Tauri manifest built from `HIVE_DESKTOP_UPDATE_MANIFEST_URL`
   (default in docker compose: the GitHub Releases `latest.json`) or `<HIVE_DATA_DIR>/desktop/latest.json`.
 - Settings → App → "Check for updates" shows an error when the check fails (it never claims
@@ -92,8 +92,8 @@ macOS builds must be made on a Mac (`npm ci && npm run desktop:build`).
 - **Update channel** (PLQ-436): Settings → App → "Update channel: Stable / Preview" (per
   device, `localStorage` `hive.update.channel`). `app_update_check` takes `channel` (closed enum
   `stable | preview`); preview adds `?channel=preview` to the server endpoint. The server then also
-  reads the preview manifest — `HIVE_DESKTOP_UPDATE_PREVIEW_MANIFEST_URL`, else `latest-preview.json`
-  next to `HIVE_DESKTOP_UPDATE_MANIFEST_URL`, plus `<HIVE_DATA_DIR>/desktop/latest-preview.json` —
+  reads the preview manifest (`HIVE_DESKTOP_UPDATE_PREVIEW_MANIFEST_URL`, else `latest-preview.json`
+  next to `HIVE_DESKTOP_UPDATE_MANIFEST_URL`, plus `<HIVE_DATA_DIR>/desktop/latest-preview.json`)
   and serves whichever of preview / stable is newer (no preview manifest = stable updates). A
   build-time endpoint has no channel. Note: GitHub's `releases/latest/…` never points at a
   pre-release, so publish `latest-preview.json` as an asset of the latest stable release or set the
@@ -103,7 +103,7 @@ macOS builds must be made on a Mac (`npm ci && npm run desktop:build`).
 
 `npm run desktop:dev` loads the UI from `http://127.0.0.1:5173`. A production server only allows
 that origin when it is listed explicitly: add `HIVE_CORS_ORIGINS=http://127.0.0.1:5173` to `.env`
-and restart the container — or point the dev window at a local dev server (`npm run dev`,
+and restart the container, or point the dev window at a local dev server (`npm run dev`,
 `http://127.0.0.1:3560`), which allows the Vite origin automatically.
 
 ## Mobile (future)

@@ -1,5 +1,5 @@
 #![allow(clippy::result_large_err)] // RpcError carries a JSON map; errors are not on hot paths
-//! Hive5 Core — Hive5's runtime daemon for Claude Code agent sessions and terminals
+//! Hive5 Core: Hive5's runtime daemon for Claude Code agent sessions and terminals
 //! (docs/HIVE5-CORE.md). JSON-RPC 2.0 over NDJSON on a per-user unix socket (Windows: named pipe).
 
 pub mod agent;

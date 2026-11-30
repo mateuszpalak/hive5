@@ -68,7 +68,7 @@ function KindIcon({ a, className }: { a: Attachment; className?: string }) {
   return <Icon className={className} aria-hidden />;
 }
 
-/** /files — every file shared in conversations the user can read (search, type filter, preview). */
+/** /files: every file shared in conversations the user can read (search, type filter, preview). */
 export function FilesPage() {
   const { t } = filesMessages.useT();
   const { org } = useSession();

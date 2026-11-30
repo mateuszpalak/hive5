@@ -97,7 +97,7 @@ export async function resolveSkills(slugs: string[], opts: { orgId: Id; marketpl
         manifest = item.manifest as Record<string, unknown>;
       }
     } catch {
-      /* marketplace unavailable — fall back to the catalog */
+      /* marketplace unavailable: fall back to the catalog */
     }
     if (!dir) {
       dir = await catalogSkillDir(opts.catalogDir, slug);
@@ -127,7 +127,7 @@ export async function materializeSkills(cwd: string, sources: SkillSource[]): Pr
   for (const src of sources) {
     const target = join(root, src.slug);
     if (existsSync(target) && !existsSync(join(target, MARKER))) {
-      // the repository ships its own skill with this name — keep it
+      // the repository ships its own skill with this name: keep it
       const own = await readFile(join(target, 'SKILL.md'), 'utf8').catch(() => '');
       const { data } = parseFrontmatter(own);
       out.push({ name: data['name'] || src.slug, description: data['description'] || src.description });

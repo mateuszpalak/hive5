@@ -82,7 +82,7 @@ function RequirementRow({ req, compact, checkbox }: { req: GateCardRequirement; 
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className="text-sm">{req.kind === 'criteria' ? t('criterion', { label: req.label }) : req.label}</span>
-          <span className="sr-only">— {STATE_LABEL[req.state]}</span>
+          <span className="sr-only">, {STATE_LABEL[req.state]}</span>
         </div>
         {!compact && req.detail && <p className="mt-0.5 text-xs break-words text-muted">{req.detail}</p>}
       </div>
@@ -96,7 +96,7 @@ function RequirementRow({ req, compact, checkbox }: { req: GateCardRequirement; 
   );
 }
 
-/** Agent decisions on a gate — shown, never counted (PLAN §15.1 p.3a). */
+/** Agent decisions on a gate: shown, never counted (PLAN §15.1 p.3a). */
 export function AgentOpinions({ opinions, memberName }: { opinions: AgentOpinion[]; memberName: (id: string) => string }) {
   if (!opinions.length) return null;
   return (

@@ -294,7 +294,7 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
     /**
      * Search with retrieval details. Mode: `input.mode`, else hybrid when semantic search is on
      * for the org (otherwise full-text). Semantic/hybrid fall back to full-text when the model is
-     * not available — `fallback` tells why.
+     * not available; `fallback` tells why.
      */
     async searchDetailed(input: KnowledgeSearchInput): Promise<SearchResult> {
       const viewer = await resolveViewer(input.viewer, input.orgId, input.actingUserId);

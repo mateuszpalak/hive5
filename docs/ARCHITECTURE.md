@@ -1,4 +1,4 @@
-# Hive5 — architecture & conventions for module authors
+# Hive5: architecture & conventions for module authors
 
 `docs/PLAN.md` is the product spec. This file is the **engineering contract**: how the foundation
 works and how a module plugs into it. The seven modules below were first developed in parallel and
@@ -15,7 +15,7 @@ typed, catalog formats pinned by tests):
 | automations | `…/modules/automations` | `…/modules/automations` | 600–699 | `automations` |
 | knowledge | `…/modules/knowledge` | `…/modules/knowledge` | 700–799 | `knowledge` |
 | runners | `…/modules/runners` | `…/modules/runners` | 800–849 | `runners` (device registry, `/ws/runner`) |
-| desktop | `…/modules/desktop` | — | — | Tauri updater endpoint `/api/desktop/updates/…` |
+| desktop | `…/modules/desktop` | - | - | Tauri updater endpoint `/api/desktop/updates/…` |
 | files | `…/modules/files` | `…/modules/files` (Files page) | - | `files` (blob storage, signed URLs, agent run input) |
 | a2a | `…/modules/a2a` | `…/modules/a2a` | 850–869 | `a2a` (remote A2A agents, published agents at `/a2a/…`) |
 | team | `…/modules/team` | `…/modules/team` (Team limits) | 870–879 | `team` (PLAN §5a: limit sharing, handoffs) |
@@ -28,7 +28,7 @@ Core owns 000–099; 880–889 dashboard (v3 Inbox), 890–899 canvas, 900–999
 
 `packages/contracts/src/dashboard.ts`: every module registers a `DashboardContributor` in its
 `onReady` (`ctx.services.optional('dashboard')?.register(...)`) that returns what it knows for one
-person and optional project — pending decisions (`workflow_gate`, `workflow_review`, `human_task`,
+person and optional project: pending decisions (`workflow_gate`, `workflow_review`, `human_task`,
 `tool_approval`, `handoff`, `mention`, `dm` with the ids the web needs to act), counters (errors
 with a 7-day trend, tasks per status, PRs/tasks in review, workflow runs, agents working, failing
 automations, devices online) and activity. The dashboard module runs them in parallel with a
@@ -48,13 +48,13 @@ scope and results stay the requester's (`agent_runs.executor_user_id`; tool appr
 executor, who can also stop the run). Workflow steps are handed off with
 `WorkflowsService.handoffStep` (`context.stepExecutors[nodeId]`, failed runs are retried). Limits
 come from `provider_limit_snapshots` (agents module: pulled by the CLI or pushed by runs'
-`rate_limit` events — also hive5-core and device runs). A run that fails on exhausted limits sends
+`rate_limit` events; also hive5-core and device runs). A run that fails on exhausted limits sends
 its requester a proposal with the best candidate. Every step is in the audit log.
 
 ### Collaboration model: shared agent, the caller pays (PLQ-414)
 
 One agent = one identity, role and settings for the whole team; nobody gets a private copy. Who
-pays is decided in one place — `resolveRunPayer` (`packages/contracts/src/payer.ts`), used by
+pays is decided in one place: `resolveRunPayer` (`packages/contracts/src/payer.ts`), used by
 `RunManager.start` for the executing account and by the API (`run.payer {userId, name, rule}` on
 run detail / lists, `perRun[].payer` and `perUser` in usage reports):
 
@@ -71,21 +71,21 @@ threads). An unattended workflow start whose author is not the person who set up
 no owner authority (`onBehalfOfOwner: false` → server runner, least privilege); an author outside
 the org fails the agent step instead of falling back to anyone.
 
-**No silent fallback.** Before any run executes — server (Agent SDK, Hive5 Core) or the payer's
-own device — the payer's last limit snapshot is checked (`exhaustedLimitWindow`); an exhausted
+**No silent fallback.** Before any run executes (server (Agent SDK, Hive5 Core) or the payer's
+own device), the payer's last limit snapshot is checked (`exhaustedLimitWindow`); an exhausted
 5 h / 7 day window, a missing account or a CLI limit error fails the run with a message
 `payerBlockReason` recognises. Then:
 - chat: the reply carries `metadata.payerBlocked` (`limit` | `no_account`) and the caller gets
   "Hand off…"; a handoff of such a chat run (`source: {kind: 'run'}`) becomes a `chat`
   handoff and the executor's answer is posted back into the same conversation / thread with
   `metadata.payerId = executor`. Agent replies carry `metadata.payerId` → "on the limit of: <person>";
-- workflow agent step: no retries on the same account — the step goes `blocked` with
+- workflow agent step: no retries on the same account; the step goes `blocked` with
   `output/meta.payerBlocked`; the run page offers "Hand off…", and an accepted handoff
   (`WorkflowsService.handoffStep` → `engine.resumePayerBlockedStep`) starts a fresh attempt on the
   executor's account. The team module's proposal links to the workflow run.
 
 **Agent memory** (`knowledge_memories.visibility`, migration 703): agent memories written from
-PLQ-414 on are `team` — read and added to by everyone who calls the agent themselves
+PLQ-414 on are `team`: read and added to by everyone who calls the agent themselves
 (`RunCapabilities.agentMemory`). Memories that existed before are `owner`: visible, editable and
 used only by the agent's owner (`agentPrivateMemory` = owner authority; `recall({ sharedOnly })`
 for everyone else; REST `GET /api/knowledge/memories?agentId` filters them for non-owners, admins
@@ -95,7 +95,7 @@ only by the owner). The agent's `agent` knowledge scope stays owner-only. User m
 
 **Private conversations.** A 1:1 DM with the agent is its own channel per person (`dm_key`). Run
 content (detail, events, activity, live stream) from a DM / group DM is readable only by its
-members — not by org admins (`access.ts`); `agent.run.finished` for such runs goes only to the
+members, not by org admins (`access.ts`); `agent.run.finished` for such runs goes only to the
 acting user and the executor. Admins keep usage and cost: `GET /api/agents/runs/:id/usage` (no
 content) and the per-run / per-person usage reports (prompt hidden, `private: true`). Channel runs
 and org-level runs stay readable for admins.
@@ -104,7 +104,7 @@ and org-level runs stay readable for admins.
 
 `RunAgentOptions.runnerTarget` overrides the agent's default per run: the agent page run form,
 workflow agent nodes (`config.runner`), automations (`run_agent.runner`), tasks (assign-agent
-`runnerTarget`) and chat — a per-member override per conversation
+`runnerTarget`) and chat (a per-member override per conversation
 (`chat_channel_members.agent_runner`, `PUT /api/chat/channels/:id/agent-runner`). Fixed devices
 are validated when saved (agent, conversation, team settings) and when a run starts. Device shares
 are per person: an agent always runs as some person, so sharing a device with that person covers
@@ -122,7 +122,7 @@ started when the device connects (`runner.device.changed`), or moved to the serv
 ### Hive5 Core (PLAN §4b)
 
 `crates/hive5-core` (Rust) is our own agent runtime daemon (no herdr dependency; an opt-in herdr
-integration shows Hive5 sessions in herdr and herdr sessions in Hive5 — HIVE5-CORE.md §17); design in
+integration shows Hive5 sessions in herdr and herdr sessions in Hive5, HIVE5-CORE.md §17); design in
 `docs/HIVE5-CORE.md`. JSON-RPC 2.0 over a unix socket (`schema/hive5-core.openrpc.json`), TS client
 `packages/hive5-core-client` (+ `FakeCore` for tests). Agent sessions = one long-lived
 `claude -p --input-format stream-json` per session (steer, interrupt, `--resume`, approvals through
@@ -133,7 +133,7 @@ a per-session permission MCP server), terminal sessions = PTY + vt100 screen.
   agent's Hive5 skills as `pluginDirs`; tools through `POST /mcp/run` (run tokens `hive_run_…`).
   `HIVE_AGENT_RUNTIME=auto|core|sdk` (`sdk` = in-process Agent SDK fallback via the provider plugin).
   Steering (`AgentsService.steerRun`, `POST /runs/:id/steer`) works for core and device runs; SDK
-  runs are turn based (409 `not_steerable`) — the chat then queues the message for the next turn
+  runs are turn based (409 `not_steerable`); the chat then queues the message for the next turn
   (idea F4, `apps/server/src/modules/chat/README.md` "A burst of messages").
 - Device runs: `runners` module hub, `/ws/runner` protocol v2 (seq/ack, resume, approval relay,
   device-code pairing); the device is `hive5-core runner` (desktop sidecar or standalone).
@@ -212,15 +212,15 @@ Agent tool calls pass `SandboxGuard` (plugin `claude`): only the run's workspace
 
 ## Golden rules
 
-1. **Stay in your directories.** Shared code — `apps/server/src/core`, `apps/server/src/app.ts`,
-   `packages/contracts`, `packages/plugin-sdk`, `apps/web/src/{app,ui,lib,platform}`, root configs —
+1. **Stay in your directories.** Shared code (`apps/server/src/core`, `apps/server/src/app.ts`,
+   `packages/contracts`, `packages/plugin-sdk`, `apps/web/src/{app,ui,lib,platform}`, root configs)
    changes only together with every module that uses it. Something another module needs (a wire
    type, an event, a service method) goes into **`packages/contracts`** (`domain.ts`, `modules.ts`,
-   `events.ts`, `services.ts`) — never a private copy in the module. Write down real gaps in your
+   `events.ts`, `services.ts`), never a private copy in the module. Write down real gaps in your
    module README.
 2. **No `npm install`.** Every dependency is already installed at the root (see `package.json` of
    each workspace). Use what is there.
-3. **Talk to other modules only through `ctx.services.<name>` and bus events** — never import
+3. **Talk to other modules only through `ctx.services.<name>` and bus events**, never import
    another module's files.
 4. **UI text follows the language rule in `AGENTS.md` §2**, code/comments in English. Tailwind tokens from `apps/web/src/styles.css`;
    dark + light must both work; layouts must work at phone width (future mobile app).
@@ -231,7 +231,7 @@ Agent tool calls pass `SandboxGuard` (plugin `claude`): only the run's workspace
 ## Repository layout
 
 ```
-apps/server            Fastify 5 API (Node 26 runs the .ts sources directly — no build step)
+apps/server            Fastify 5 API (Node 26 runs the .ts sources directly, no build step)
   src/main.ts          entry (loads .env, buildApp, listen)
   src/app.ts           buildApp(): db, migrations, auth, ws, plugins, modules, static web
   src/sdk.ts           ← the ONLY import surface for server modules
@@ -246,11 +246,11 @@ apps/web               React 19 + Vite + Tailwind 4 SPA (browser and Tauri)
   src/lib/             api client, ws client, hooks, query client, theme, auth helpers
   src/platform/        native adapter (Tauri ↔ browser fallbacks)
   src/modules/<name>/  module.tsx (default export defineWebModule) + components
-apps/desktop           Tauri 2 shell (src-tauri) — loads apps/web; see apps/desktop/README.md
+apps/desktop           Tauri 2 shell (src-tauri): loads apps/web; see apps/desktop/README.md
 packages/contracts     shared types: domain, WS protocol + HiveEventMap, service interfaces, API zod
                        (+ v2: runners protocol v2/pairing, attachments, search, a2a, core)
 packages/hive5-core-client  JSON-RPC client for the hive5-core daemon + FakeCore test double
-crates/hive5-core       Rust daemon "hive5-core" (Hive5 Core, PLAN §4b) — design in docs/HIVE5-CORE.md
+crates/hive5-core       Rust daemon "hive5-core" (Hive5 Core, PLAN §4b); design in docs/HIVE5-CORE.md
 packages/plugin-sdk    marketplace manifest schema, ProviderPlugin / AppPlugin / ToolDefinition
 plugins/<slug>/<ver>/  code plugins (provider/app), hot-swappable versions
 catalog/<kind>/        marketplace content
@@ -259,7 +259,7 @@ docker-compose.yml     hive-postgres (127.0.0.1:5442) + hive-server (127.0.0.1:3
 
 TypeScript rules (enforced by `tsconfig.base.json`): `strict`, `noUncheckedIndexedAccess`,
 `verbatimModuleSyntax` (use `import type`), `erasableSyntaxOnly` (**no enums, no namespaces, no
-constructor parameter properties** — Node strips types and cannot run them), relative imports on the
+constructor parameter properties**: Node strips types and cannot run them), relative imports on the
 server **must include the `.ts` extension** (`import { x } from './x.ts'`). In the web app use
 extension-less imports and the `@/` alias.
 
@@ -300,7 +300,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
 
   // routes are mounted under /api/<name>
   ctx.app.get('/projects/:projectId/tasks', { preHandler: ctx.auth.requireOrgRole('member') }, async (req) => {
-    const org = ctx.auth.org(req);               // { id, role } — resolved & checked by the guard
+    const org = ctx.auth.org(req);               // { id, role }, resolved & checked by the guard
     const user = ctx.auth.user(req);             // AuthUser
     const { projectId } = z.object({ projectId: z.string().uuid() }).parse(req.params);
     …
@@ -320,25 +320,25 @@ without `index.ts` is ignored. A throwing `register` aborts server start (fail f
 | field | what |
 |---|---|
 | `app` | Fastify instance scoped to `/api/<name>` (decorators/content parsers you add stay local) |
-| `rootApp` | root instance — only for paths outside `/api/<name>`: `/mcp` (knowledge), `/webhooks/<app>` (marketplace) |
-| `db` | postgres (porsager) client — see Database |
-| `bus` | typed event bus + WS fan-out — see Events |
+| `rootApp` | root instance, only for paths outside `/api/<name>`: `/mcp` (knowledge), `/webhooks/<app>` (marketplace) |
+| `db` | postgres (porsager) client (see Database) |
+| `bus` | typed event bus + WS fan-out (see Events) |
 | `services` | cross-module service registry (lazy) |
 | `auth` | guards & token helpers (`requireUser`, `requireOrgRole(role)`, `user(req)`, `org(req)`, `verifyToken`, `assertOrgRole`, `getOrgRole`, `createApiToken`) |
 | `presence` | `status(userId)`, `isOnline(userId)`, `list(orgId?)` |
 | `identity` | users/orgs/projects lookups (`getUser`, `listMembers`, `orgMemberIds`, `getProject`, …) |
-| `config` | parsed `.env` (`HiveConfig`) — e.g. `config.baseUrl`, `config.dataDir`, `config.catalogDir`, `config.pluginsDir` |
-| `plugins` | `PluginRegistry` — `scan()`, `available()`, `load()`, `activate(slug, ver)`, `deactivate`, `getProvider(id)`, `getApp(slug)` |
+| `config` | parsed `.env` (`HiveConfig`), e.g. `config.baseUrl`, `config.dataDir`, `config.catalogDir`, `config.pluginsDir` |
+| `plugins` | `PluginRegistry`: `scan()`, `available()`, `load()`, `activate(slug, ver)`, `deactivate`, `getProvider(id)`, `getApp(slug)` |
 | `log` | pino child logger `{ module }` |
-| `dataDir` | `<HIVE_DATA_DIR>/<name>` (created) — e.g. agents put `users/<id>/claude` and workspaces in their own dirs |
+| `dataDir` | `<HIVE_DATA_DIR>/<name>` (created), e.g. agents put `users/<id>/claude` and workspaces in their own dirs |
 | `audit(entry)` | append to `audit_log` |
 | `onReady(fn)` / `onClose(fn)` | lifecycle hooks |
 
 ### HTTP conventions
 
 - Validate every input with **zod** (`schema.parse(req.body)`); a `ZodError` becomes
-  `400 { error: { code: 'validation_failed', details } }` automatically (Fastify's own 400s —
-  unparseable JSON, bad content length — too).
+  `400 { error: { code: 'validation_failed', details } }` automatically (Fastify's own 400s,
+  unparseable JSON, bad content length, too).
 - Throw `HttpError` helpers from `sdk.ts` (`badRequest`, `unauthorized`, `forbidden`, `notFound`,
   `conflict`) or `new HttpError(status, code, message, details?)` → `{ error: { code, message, details? } }`
   with that status. Messages are human readable (they reach the UI).
@@ -481,10 +481,10 @@ without `index.ts` is ignored. A throwing `register` aborts server start (fail f
 - File: `apps/server/src/modules/<name>/migrations/NNN_<name>_<description>.sql`, `NNN` inside your
   range, e.g. `400_tasks_init.sql`, `401_tasks_labels.sql`. Names are validated at startup.
 - Applied once, in **global numeric order** across modules, all pending ones in a single
-  transaction (no `CREATE INDEX CONCURRENTLY`). Applied files are **immutable** (checksum) — add a
+  transaction (no `CREATE INDEX CONCURRENTLY`). Applied files are **immutable** (checksum); add a
   new file instead of editing.
 - Cross-module foreign keys only to **lower-numbered** modules (they exist first): e.g. tasks (400)
-  may reference chat (100) tables; agents (200) may NOT reference tasks (400) — store a plain `uuid`
+  may reference chat (100) tables; agents (200) may NOT reference tasks (400); store a plain `uuid`
   instead. Core tables are always available.
 - Prefix your tables with the module name when ambiguous (`chat_messages`, `workflow_runs`, …).
 - `npm run migrate` applies migrations without starting the server; the server applies them on boot.
@@ -495,7 +495,7 @@ Interfaces: `packages/contracts/src/services.ts` (`ChatService`, `AgentsService`
 `ProvidersService`, `MarketplaceService`, `TasksService`, `WorkflowsService`, `AutomationsService`,
 `KnowledgeService`); their wire types (task columns/comments/activity, agent details/approvals,
 workflow artifacts, pickers …) are in `packages/contracts/src/modules.ts`. Provide yours in
-`register`, consume others **at call time** and call the typed methods — no duck typing
+`register`, consume others **at call time** and call the typed methods, no duck typing
 (`typeof svc.x === 'function'`):
 
 ```ts
@@ -504,7 +504,7 @@ await ctx.services.chat.postMessage({ channelId, author: { kind: 'agent', id: ag
 const knowledge = ctx.services.optional('knowledge');       // undefined when not loaded
 ```
 
-Never call another service inside `register()` itself (it may not be provided yet) — use
+Never call another service inside `register()` itself (it may not be provided yet); use
 `ctx.onReady` for startup work that needs other services.
 
 What each service offers beyond the basics (all typed in contracts):
@@ -547,13 +547,13 @@ ctx.bus.onAny((type, payload) => …);                                 // automa
   - chat: `ctx.bus.registerAudienceResolver('channel', (channelId) => userIdsOfMembers)`
   - topics: `ctx.bus.registerTopicAuthorizer('workflow.run', async (userId, topic) => canSee)`;
     core already authorizes `user:<ownId>` and `org:<orgId>`.
-- Notifications: emit `notification` with `{ users: [...] }` audience — the shell shows a toast
+- Notifications: emit `notification` with `{ users: [...] }` audience; the shell shows a toast
   and, when the window is in background, a native notification:
   `ctx.bus.emit('notification', { notification: { id, kind: 'mention', title, body, link: '/chat/…', createdAt } }, { audience: { users: [uid] } })`.
 
 WebSocket (`/ws`, protocol in `events.ts`): auth by cookie, `Authorization: Bearer` or `?token=`.
 Client frames: `subscribe`/`unsubscribe` topics, `typing {channelId, threadId}` (forwarded to
-other channel members — requires the chat `channel` resolver), `presence online|away`, `ping`.
+other channel members; requires the chat `channel` resolver), `presence online|away`, `ping`.
 Server frames: `hello` (with online users), `event`, `presence`, `typing`, `subscribed`, `pong`, `error`.
 
 ### Contract revision and capabilities (PLQ-421)
@@ -570,7 +570,7 @@ announces both in `GET /api/health`, in the WS `hello` and in the runner hello (
   Y needed)" with what does not work; a higher one shows "Update the app" (desktop: the
   updater, browser: reload). The status bar's connection item says the same.
 - Gate UI on capabilities, never on versions: `useServerCapability('dm-tabs')` from `@/shell` is
-  `true`/`false`, or `null` when unknown (not loaded yet, or a server older than revision 1) — then
+  `true`/`false`, or `null` when unknown (not loaded yet, or a server older than revision 1); then
   keep the old behaviour. When it is `false`, hide or disable the feature and say why.
 
 ### API responses are validated by the client (PLQ-422)
@@ -586,7 +586,7 @@ side fails `tsc`; `apps/server/test/api-contracts.test.ts` parses the real JSON.
   `contractRevision` and the server version), logs the issues and raises a strip "The server returned
   unexpected data"; `/api/me` shows a full page with the same message.
 - Forward compatible on purpose: loose objects (unknown fields pass through), `tolerantEnum`
-  (an unknown value falls back to the option that offers the fewest actions — e.g. approval status →
+  (an unknown value falls back to the option that offers the fewest actions, e.g. approval status →
   `cancelled`, role → `member`, run status → `running`), `droppable` optional sub-objects (a run
   payer with an unknown rule is dropped, not mislabelled), `knownKindArray` (unknown run event types
   are skipped). Deep shapes the client only passes along are `unvalidatedObject<T>()`.
@@ -598,7 +598,7 @@ side fails `tsc`; `apps/server/test/api-contracts.test.ts` parses the real JSON.
   `GET /api/agents/runs/:id`, `GET /api/agents/approvals`, `GET /api/agents/approvals/channel/:id`,
   `GET|PUT /api/team/settings`, `GET /api/team/limits`, `GET /api/team/handoffs`,
   `GET /api/team/handoffs/:id`, `POST /api/team/handoffs`, `POST /api/team/handoffs/:id/{decide,cancel}`.
-- Not migrated yet (unchecked `api.get<T>`): the rest — chat (directory, channel detail, members,
+- Not migrated yet (unchecked `api.get<T>`): the rest: chat (directory, channel detail, members,
   threads, transcripts, conversations, search, reminders, attachments, pins, router log, canvas),
   agents (options, usage, activity, providers, limits, limit pauses / chain brakes, feedback,
   proposals, memories, approval decisions), org members and projects, tokens, dashboard / inbox,
@@ -683,8 +683,8 @@ export default defineWebModule({
     createRoute({ getParentRoute: () => parent, path: '/tasks/$taskId', component: TaskPage }),
   ],
   navItems: [{ to: '/tasks', label: 'Tasks', icon: KanbanSquare, order: 20 }],
-  sidebarSections: [],      // { id, nav: '/tasks', order, component, filters? } — section sidebar next to the rail
-  settingsPanels: [],       // { id, label, icon, order, minRole?, component } — tabs in /settings
+  sidebarSections: [],      // { id, nav: '/tasks', order, component, filters? }: section sidebar next to the rail
+  settingsPanels: [],       // { id, label, icon, order, minRole?, component }: tabs in /settings
   Provider: undefined,      // context provider around the authenticated app
   Background: undefined,    // mounted once (global listeners, badge sync …)
 });
@@ -772,13 +772,13 @@ Mock the network with `vi.stubGlobal('fetch', …)`. Example: `src/lib/ws.test.t
   `noChangesMarker`, `dedupeKey`) is validated by the marketplace and converted by
   `automations/catalog-bridge.ts#fromCatalogFile`; the same test checks no action is dropped.
 - Code plugins (`plugins/<slug>/<ver>`) pin `manifest.sha256` (`hashPluginDir`); the test fails if
-  a released version's files change — bump the version instead.
+  a released version's files change; bump the version instead.
 
 ## Workflow engine notes
 
 - Agent outputs feed conditions through a trailing ```` ```json ```` block → `nodes.<id>.output.*`.
 - A failed (or stuck) **agent/action step can be completed by hand**:
-  `POST /api/workflows/runs/:runId/steps/:nodeId/complete { output, comment? }` — opens a new
+  `POST /api/workflows/runs/:runId/steps/:nodeId/complete { output, comment? }`: opens a new
   attempt, stores the text as `output.result` (+ JSON block fields), saves the node's artifact and
   continues the run (UI: "Complete manually" in the run view). Without `output` the same endpoint
   completes `human_task` steps.
@@ -802,7 +802,7 @@ Feature delivery up to and through the first approval gate (without a Claude acc
 waits as `blocked` with `payerBlocked: no_account`, D9), knowledge search + `/mcp`, an
 automation run, and the v2 parts: chat attachments, semantic knowledge search (or the full-text
 fallback), A2A against a fake v0.3 peer served by the script (+ a published Hive5 agent card), and a
-device runner (`hive5-core pair` + `hive5-core runner`, fake or — `SMOKE_CLAUDE=$(which claude)` —
+device runner (`hive5-core pair` + `hive5-core runner`, fake or (`SMOKE_CLAUDE=$(which claude)`)
 real Claude Code: one turn + one ask-first approval), the dashboard and a team handoff request,
 plus v3 (PLAN §15.1): reminder → firing, archiving a temporary channel (time shift
 through `SMOKE_DATABASE_URL` of the test instance's database), a followed thread + "Also send to channel",
@@ -824,7 +824,7 @@ hint.
 `apps/desktop` is a thin Tauri 2 shell around the web build (details and Linux packages in
 `apps/desktop/README.md`). `npm run desktop:dev` / `npm run desktop:build`. Anything native that a
 module needs must be added to the platform adapter (+ Rust command/capability) by the foundation
-owner — modules never call Tauri directly. Mobile (iOS/Android) will reuse the same UI, so keep
+owner; modules never call Tauri directly. Mobile (iOS/Android) will reuse the same UI, so keep
 pages responsive (`md:` breakpoints, no hover-only actions, touch-size targets).
 
 ## Deployment

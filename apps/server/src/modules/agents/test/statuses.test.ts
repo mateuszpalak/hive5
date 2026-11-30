@@ -127,7 +127,7 @@ describe('F11: agent status line (set_status)', () => {
 });
 
 describe('U5: questions other agents already asked a person', () => {
-  it('lists choice cards, messages and approvals — never from DMs the acting user cannot read', async () => {
+  it('lists choice cards, messages and approvals, never from DMs the acting user cannot read', async () => {
     const channels = (await api<{ channels: { id: string; kind: string; isDefault: boolean }[] }>('GET', '/api/chat/channels', ala.token)).body.channels;
     const general = channels.find((c) => c.isDefault)!.id;
     const alaDm = (
@@ -188,7 +188,7 @@ describe('U5: questions other agents already asked a person', () => {
     await t.db`
       INSERT INTO agent_approvals (run_id, agent_id, org_id, acting_user_id, kind, title, status)
       VALUES (${run!.id}, ${helper.id}, ${orgId}, ${ala.user.id}, 'request', 'May I delete the branch release/1.9?', 'pending')`;
-    // Bob's DM: a question about Ala's budget — Ala's runs must never see it (and its text is not hers)
+    // Bob's DM: a question about Ala's budget: Ala's runs must never see it (and its text is not hers)
     await message({ channelId: bobDm, author: { kind: 'agent', id: helper.id }, body: 'Ala asks about the budget; should I give her the amount?', metadata: { actingUserId: ala.user.id } });
     // old (8 days) and not addressed to Ala: out
     await message({
@@ -230,7 +230,7 @@ describe('U5: questions other agents already asked a person', () => {
     const lookup = await runAndWait(ala.token, helper.id, 'tool:list_open_questions {"person":"Bob Nowak"}');
     expect(lookup.status).toBe('succeeded');
     expect(lookup.result).toContain('Bob Nowak');
-    // Bob was asked to review in public — Ala's run may see that
+    // Bob was asked to review in public: Ala's run may see that
     expect(lookup.result).toContain('Bob, will you review the PR?');
     const session = fakeState().sessions.at(-1)!;
     expect(session.systemPrompt).toContain('What agents already asked: Ala Kowalska');

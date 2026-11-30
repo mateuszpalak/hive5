@@ -89,7 +89,7 @@ export function OrgProjectSwitcher({ variant }: { variant: 'bar' | 'panel' }) {
 
 const IS_MAC = detectMac();
 
-/** Opens the ⌘K palette — discoverable entry point for people who don't know the shortcut. */
+/** Opens the ⌘K palette: a discoverable entry point for people who don't know the shortcut. */
 export function SearchButton({ variant }: { variant: 'bar' | 'panel' }) {
   const bar = variant === 'bar';
   return (
@@ -197,7 +197,7 @@ export function SectionSidebar({ item, open }: { item: NavItem | null; open: boo
 }
 
 /**
- * Phone drawer: org/project switcher, search and the active section's lists — or the chat lists
+ * Phone drawer: org/project switcher, search and the active section's lists, or the chat lists
  * when the section has none (the drawer is how phones reach conversations).
  */
 export function DrawerSidebar({ item, chat, className }: { item: NavItem | null; chat: NavItem | null; className?: string }) {

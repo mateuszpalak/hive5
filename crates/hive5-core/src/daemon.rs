@@ -491,7 +491,7 @@ impl Daemon {
         }
     }
 
-    /// `srun/<id>`: owner root, group = the session uid's private group, mode 0750 — the uid can
+    /// `srun/<id>`: owner root, group = the session uid's private group, mode 0750: the uid can
     /// read and connect inside but never replace anything.
     #[cfg(unix)]
     pub fn prepare_exchange_dir(&self, id: &str, uid: u32) -> std::io::Result<PathBuf> {
@@ -946,7 +946,7 @@ impl Daemon {
             }
             #[cfg(unix)]
             if self.caps.root {
-                // dirs of older versions were handed to the session uid — take them back first
+                // dirs of older versions were handed to the session uid; take them back first
                 let _ = nix::unistd::chown(&dir, Some(nix::unistd::Uid::from_raw(0)), Some(nix::unistd::Gid::from_raw(0)));
                 let _ = store::set_mode(&dir, 0o700);
             }

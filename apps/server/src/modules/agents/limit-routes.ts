@@ -16,7 +16,7 @@ const UNKNOWN_RESET_MS = 60 * 60_000;
 
 /**
  * F7 / F12 routes (mounted at /api/agents):
- * - `GET /limit-pauses/channel/:channelId`, `GET /runs/:runId/limit-pause` — the pause cards
+ * - `GET /limit-pauses/channel/:channelId`, `GET /runs/:runId/limit-pause`: the pause cards
  * - `POST /limit-pauses/:id/decide {action: continue | after_reset | handed_off | cancel, handoffId?}`
  * - `GET /chain-brakes/channel/:channelId`, `POST /chain-brakes/:id/decide {action: continue | stop}`
  * - `GET /chain-settings` (members: the limits in force), `PUT /chain-settings` (admins)

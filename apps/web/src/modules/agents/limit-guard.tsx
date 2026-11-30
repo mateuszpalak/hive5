@@ -603,7 +603,7 @@ export function AgentAutonomyPanel() {
   const brake = useServerCapability('chain-brake') !== false;
   return (
     <div className="space-y-4">
-      {/* PLQ-430: the org default level (Ask / Auto — no org-wide Full) */}
+      {/* PLQ-430: the org default level (Ask / Auto; no org-wide Full) */}
       <OrgAutonomyCard />
       {brake ? (
         <AgentAutonomyForm />

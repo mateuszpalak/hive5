@@ -219,7 +219,7 @@ function NewWorkflowDialog({ open, onClose }: { open: boolean; onClose: () => vo
 }
 
 /**
- * A gate waiting for me — a summary only. Deciding happens on the run page's gate card, where
+ * A gate waiting for me: a summary only. Deciding happens on the run page's gate card, where
  * the rules card, checklist, artifacts, comment and reject live (one shared decision UI), so the
  * list can never approve past the gate's guardrails.
  */

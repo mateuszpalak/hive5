@@ -61,7 +61,7 @@ export default defineWebModule({
       order: 10,
       component: AiAccountsPanel,
     },
-    // F12 / F7: the chain brake (org default, channel overrides) and the limit pause — admins
+    // F12 / F7: the chain brake (org default, channel overrides) and the limit pause: admins
     {
       id: 'agents-autonomy',
       get label() {
@@ -82,7 +82,7 @@ export default defineWebModule({
       order: 16,
       component: PermissionRulesPanel,
     },
-    // PLQ-434: always-ask commands — everyone sees them, admins add their own
+    // PLQ-434: always-ask commands: everyone sees them, admins add their own
     {
       id: 'agents-stop-rules',
       get label() {
@@ -201,7 +201,7 @@ export default defineWebModule({
     'notice.avatar': [{ id: 'agents.approval', order: 20, component: ApprovalNoticeAvatar }],
     'notice.actions': [
       { id: 'agents.approval', order: 20, component: ApprovalNoticeActions },
-      // F7 / F12: the pause and chain brake cards wait on a person — decide them in the island
+      // F7 / F12: the pause and chain brake cards wait on a person; decide them in the island
       { id: 'agents.limit-guard', order: 25, component: LimitNoticeActions },
       { id: 'agents.plan', order: 22, component: PlanNoticeActions },
     ],

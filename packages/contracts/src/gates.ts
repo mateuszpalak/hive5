@@ -4,7 +4,7 @@ import type { Actor, ApprovalDecision, Id, IsoDate, OrgRole } from './domain.ts'
  * PLAN §15.1 p.12 (rules card on a workflow gate and on a PR) and p.3a (agent approvals).
  *
  * THE RULE: an approval given by an agent never satisfies a required HUMAN approval. An agent's
- * approval is attributed to its owner — so it also cannot be the independent review of work done
+ * approval is attributed to its owner, so it also cannot be the independent review of work done
  * by that owner (or by the owner's agents).
  */
 
@@ -43,7 +43,7 @@ export interface GateRequirement {
 
 export interface GateRulesCard {
   requirements: GateRequirement[];
-  /** every requirement is `met` — only then may the gate pass */
+  /** every requirement is `met`; only then may the gate pass */
   satisfied: boolean;
   evaluatedAt: IsoDate;
 }
@@ -69,7 +69,7 @@ export interface GateRuleSet {
   requiredArtifacts?: string[];
   /**
    * approver must differ from the author of the work. Off unless a level (org / project / node)
-   * turns it on — on by default would deadlock single-person orgs where the starter is the only
+   * turns it on; on by default would deadlock single-person orgs where the starter is the only
    * possible approver.
    */
   independentReview?: boolean;
@@ -162,7 +162,7 @@ export function ciCheckApplies(ref: CiCheckRef, repo: GateCiRepo | null | undefi
 }
 
 // ---------------------------------------------------------------------------------------------
-// CI checks of a commit / PR (AutomationsService.ciChecks — GitHub check runs + statuses)
+// CI checks of a commit / PR (AutomationsService.ciChecks: GitHub check runs + statuses)
 // ---------------------------------------------------------------------------------------------
 
 export type CiCheckState = 'success' | 'failure' | 'pending';
@@ -187,7 +187,7 @@ export interface CiChecksQuery {
   repo?: string;
   /** commit SHA or branch */
   ref?: string;
-  /** pull request number — its head commit is checked when no ref is given */
+  /** pull request number; its head commit is checked when no ref is given */
   pullNumber?: number;
   /** project whose mapped repository is used when no repo is given */
   projectId?: Id;

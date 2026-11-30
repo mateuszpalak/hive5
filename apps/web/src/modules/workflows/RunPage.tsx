@@ -70,7 +70,7 @@ export function withSettingsLinks(text: string): ReactNode {
   return text;
 }
 
-/** Fly the bee when the run is watched passing a gate or finishing — not on load, not per vote. */
+/** Fly the bee when the run is watched passing a gate or finishing, not on load, not per vote. */
 function useRunCelebrations(detail: RunDetail) {
   const prev = useRef<{ runId: string; snap: CelebrationSnapshot } | null>(null);
   useEffect(() => {
@@ -319,7 +319,7 @@ export function ProvenanceInline({ run, catalog }: { run: RunDetail['run']; cata
 export const LEGEND_STATUSES: RunStep['status'][] = ['pending', 'running', 'blocked', 'needs_review', 'succeeded', 'failed', 'skipped'];
 
 /**
- * Status legend as a strip above the canvas (never an overlay — it used to cover nodes); on
+ * Status legend as a strip above the canvas (never an overlay: it used to cover nodes); on
  * phones it scrolls sideways instead of wrapping into several lines.
  */
 export function Legend() {
@@ -428,7 +428,7 @@ function StepDetails({ detail, nodeId, catalog }: { detail: RunDetail; nodeId: s
           </div>
           <div>
             <dt className="text-subtle">{tr('time')}</dt>
-            <dd>{step.startedAt ? formatDuration(step.startedAt, step.finishedAt) : '—'}</dd>
+            <dd>{step.startedAt ? formatDuration(step.startedAt, step.finishedAt) : '–'}</dd>
           </div>
         </dl>
       )}
@@ -447,7 +447,7 @@ function StepDetails({ detail, nodeId, catalog }: { detail: RunDetail; nodeId: s
       {(node.kind === 'agent' || node.kind === 'action') && step && isCurrent && step.status === 'failed' && detail.run.status !== 'cancelled' && detail.run.status !== 'succeeded' && (
         <ManualResultBox runId={detail.run.id} nodeId={nodeId} hasArtifact={Boolean(node.config['artifact'])} />
       )}
-      {/* PLQ-414: the step waits — its payer (the workflow's acting user) has no account / limit; no fallback */}
+      {/* PLQ-414: the step waits; its payer (the workflow's acting user) has no account / limit; no fallback */}
       {node.kind === 'agent' && step && isCurrent && step.status === 'blocked' && typeof step.output?.['payerBlocked'] === 'string' && (
         <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
           <span className="min-w-0 flex-1">{step.output['payerBlocked'] === 'limit' ? tr('payerBlocked.limit') : tr('payerBlocked.account')}</span>
@@ -488,7 +488,7 @@ function StepDetails({ detail, nodeId, catalog }: { detail: RunDetail; nodeId: s
         </details>
       )}
       {step?.log ? (
-        // a failed step's log mostly repeats the cause shown above — keep it one click away
+        // a failed step's log mostly repeats the cause shown above; keep it one click away
         <details className="group" open={!step.error}>
           <summary className="cursor-pointer text-xs font-semibold uppercase tracking-wide text-subtle">
             {tr('log')}

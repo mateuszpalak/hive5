@@ -15,7 +15,7 @@ const idParam = (key: string) => z.object({ [key]: z.string().uuid('Invalid iden
  *
  * - `GET /approvals/:approvalId/rule-options` : what the card's "Always allow…" may offer
  * - `GET /permission-rules?agentId=&projectId=` : "Permission rules" (agent page, Settings)
- * - `DELETE /permission-rules/:ruleId` — revoke
+ * - `DELETE /permission-rules/:ruleId`: revoke
  */
 export function registerPermissionRuleRoutes(ctx: ModuleContext, rules: PermissionRules): void {
   const { app, auth, db } = ctx;
@@ -50,11 +50,11 @@ export function registerPermissionRuleRoutes(ctx: ModuleContext, rules: Permissi
 /**
  * PLQ-434 "Stop rules" (mounted at /api/agents). Everyone sees the rules (the built-in
  * ones and the organisation's own); only admins add or remove their own. Built-in rules can't be
- * switched off — there is no route for it.
+ * switched off; there is no route for it.
  *
  * - `GET /stop-rules?projectId=`: the list (Settings › Stop rules)
- * - `POST /stop-rules` — add (admins)
- * - `DELETE /stop-rules/:ruleId` — remove (admins)
+ * - `POST /stop-rules`: add (admins)
+ * - `DELETE /stop-rules/:ruleId`: remove (admins)
  */
 export function registerStopRuleRoutes(ctx: ModuleContext, stopRules: StopRules): void {
   const { app, auth } = ctx;

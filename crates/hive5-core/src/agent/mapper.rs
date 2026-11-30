@@ -78,7 +78,7 @@ pub struct Mapper {
     last_error: Option<String>,
     windows: Vec<ProviderLimitWindow>,
     /// an interrupt was sent for the current turn: its non-success `result` is the cancel itself,
-    /// not a failure (no Error event — `agent.turn.finished {cancelled}` carries the reason)
+    /// not a failure (no Error event; `agent.turn.finished {cancelled}` carries the reason)
     pub interrupting: bool,
 }
 

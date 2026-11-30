@@ -20,12 +20,12 @@ import type { ModuleContext, Queryable } from '../../sdk.ts';
 import { conflict, forbidden, notFound } from '../../sdk.ts';
 
 /**
- * F12 — the autonomy brake of agent ↔ agent chains (packages/contracts/src/limit-guard.ts).
+ * F12: the autonomy brake of agent ↔ agent chains (packages/contracts/src/limit-guard.ts).
  *
  * A chain is what agents do after one human message in a conversation: every agent reply that
  * mentions another agent starts more runs (chat `AgentRunner`). Before those runs start the chat
- * asks `check()`; when the chain already used its allowance — `maxRuns` agent-triggered runs, or
- * `maxFiveHourPercent` of the payer's 5-hour window since the agents started calling each other —
+ * asks `check()`; when the chain already used its allowance (`maxRuns` agent-triggered runs, or
+ * `maxFiveHourPercent` of the payer's 5-hour window since the agents started calling each other)
  * the runs are not started: a brake card waits for the payer (or an admin). "Continue (+N)" grants
  * N more runs (and as much of the window again) and the chat starts the waiting runs
  * (`agent.chain.continued`); "Stop the chain" ends it. Only runs paid by the same payer in the

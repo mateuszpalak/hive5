@@ -94,7 +94,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
     ctx.services.optional('dashboard')?.register(chat.reminders.dashboard());
     ctx.services.optional('inbox')?.register(chat.reminders.inbox());
 
-    // v3: background work — fire due reminders, archive expired temporary channels, forget stale activity
+    // v3: background work: fire due reminders, archive expired temporary channels, forget stale activity
     let firing = false;
     const fire = () => {
       if (firing) return;

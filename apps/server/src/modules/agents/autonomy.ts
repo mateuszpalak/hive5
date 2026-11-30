@@ -34,7 +34,7 @@ import { capabilitiesFor } from './policy.ts';
  *
  * Authority (D5, D25, D32): a value is set only by a signed-in person through the API. Everyone
  * sets their own value (it covers only their own runs, whose approvals they decide anyway); only an
- * admin — who may decide anyone's approvals — sets the value for everyone, an automation's value
+ * admin (who may decide anyone's approvals) sets the value for everyone, an automation's value
  * and the org default. A run's own value: its acting person or an admin. No org-wide Full. Agents
  * have no tool or route to change a level.
  */
@@ -255,7 +255,7 @@ export function createAutonomy(ctx: ModuleContext) {
       return { effective, label: autonomyLabel(effective) };
     },
 
-    /** GET /autonomy — the effective level of a place for the viewer and what they may change there. */
+    /** GET /autonomy: the effective level of a place for the viewer and what they may change there. */
     async view(orgId: Id, viewer: Viewer, query: z.infer<typeof autonomyPlaceQuerySchema>): Promise<AutonomyView> {
       let place: AutonomyPlace = { org: orgId };
       let trusted = true;
@@ -298,7 +298,7 @@ export function createAutonomy(ctx: ModuleContext) {
       return { effective, label: autonomyLabel(effective), settings: rows.map((r) => toSetting(r, names[r.scope] ?? null)), editable };
     },
 
-    /** PUT /autonomy — set (or with `level: null` remove) a value. */
+    /** PUT /autonomy: set (or with `level: null` remove) a value. */
     async set(orgId: Id, viewer: Viewer, update: z.infer<typeof autonomyUpdateSchema>): Promise<AutonomySetting | null> {
       const { userId } = await assertScope(orgId, viewer, update);
       const userKey = userId ?? '00000000-0000-0000-0000-000000000000';

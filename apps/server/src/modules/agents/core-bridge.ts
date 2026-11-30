@@ -162,7 +162,7 @@ export class CoreBridge {
         labels: { [CORE_LABELS.source]: SERVER_SOURCE },
         onEvent: (e) => this.#route(e),
         onGap: (info) => {
-          this.#o.log.warn(info, 'hive5-core journal gap — resyncing server sessions');
+          this.#o.log.warn(info, 'hive5-core journal gap: resyncing server sessions');
           void this.resync();
         },
       });
@@ -188,7 +188,7 @@ export class CoreBridge {
     if (input.sessionId) this.setSession(runId, input.sessionId);
   }
 
-  /** The session of a bound run became known (session.start answered) — deliver early events. */
+  /** The session of a bound run became known (session.start answered): deliver early events. */
   setSession(runId: Id, sessionId: string): void {
     const b = this.#bindings.get(runId);
     if (b) b.sessionId = sessionId;
@@ -253,7 +253,7 @@ export class CoreBridge {
         return;
       case 'agent.turn.started':
         if (b.interruptTimer) {
-          // the daemon resumed the interrupted turn (recovery prompt) — the run goes on
+          // the daemon resumed the interrupted turn (recovery prompt): the run goes on
           clearTimeout(b.interruptTimer);
           b.interruptTimer = null;
           b.handlers.event({ type: 'thinking', text: 'Hive5 Core resumed the agent work after a restart.' });
@@ -374,7 +374,7 @@ export class CoreBridge {
 
   async #onReconnect(daemonId: string): Promise<void> {
     if (daemonId !== this.#daemonId) {
-      this.#o.log.warn({ previous: this.#daemonId, daemonId }, 'hive5-core daemon was replaced — resyncing sessions');
+      this.#o.log.warn({ previous: this.#daemonId, daemonId }, 'hive5-core daemon was replaced: resyncing sessions');
       this.#daemonId = daemonId;
     }
     await this.resync({ waitForReplayMs: 3000 }).catch((err) => this.#o.log.warn({ err }, 'hive5-core resync failed'));

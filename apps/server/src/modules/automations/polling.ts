@@ -161,7 +161,7 @@ export class PollersRepo {
   }
 }
 
-/** Integration events delivered so far (by dedupe key) — one automation run per event, whatever the channel. */
+/** Integration events delivered so far (by dedupe key); one automation run per event, whatever the channel. */
 export class SeenEvents {
   readonly #db: Queryable;
   constructor(db: Queryable) {

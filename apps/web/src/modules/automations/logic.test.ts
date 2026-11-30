@@ -57,7 +57,7 @@ describe('descriptions', () => {
     const now = Date.parse('2026-11-26T12:00:00Z');
     expect(timeAgo('2026-11-26T11:59:50Z', now)).toBe('przed chwilą');
     expect(timeAgo('2026-11-26T11:00:00Z', now)).toBe('1 godzinę temu');
-    expect(timeAgo(null)).toBe('—');
+    expect(timeAgo(null)).toBe('–');
     expect(duration('2026-11-26T12:00:00Z', '2026-11-26T12:00:01.500Z')).toBe('1,5 s');
     expect(duration('2026-11-26T12:00:00Z', null)).toBe('');
   });

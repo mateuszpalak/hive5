@@ -598,7 +598,7 @@ async fn real_claude_trivial_prompt() {
 
     // ask_first: the real CLI calls our permission tool through hive5-core mcp-permission
     // (read-only shell commands such as a bare `echo` are auto-allowed by the CLI itself)
-    let sid = start_agent(&mut c, &d, json!({"prompt": "Use the Bash tool to run exactly: echo hive5-core-ok > hive-ok.txt — then reply with the single word done.", "permissionMode": "ask_first", "model": std::env::var("HIVE5_CORE_REAL_CLAUDE_MODEL").unwrap_or_else(|_| "haiku".into())})).await;
+    let sid = start_agent(&mut c, &d, json!({"prompt": "Use the Bash tool to run exactly: echo hive5-core-ok > hive-ok.txt, then reply with the single word done.", "permissionMode": "ask_first", "model": std::env::var("HIVE5_CORE_REAL_CLAUDE_MODEL").unwrap_or_else(|_| "haiku".into())})).await;
     let mut asked = false;
     let fin = loop {
         let ev = wait_event(&mut c, Duration::from_secs(120), |e| {

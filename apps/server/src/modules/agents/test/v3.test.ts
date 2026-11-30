@@ -10,7 +10,7 @@ import type { AgentDetails, AgentRunDetails, PersistedRunEvent } from '../types.
 import { dayKeys, TurnCostTracker } from '../usage.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 
-/** PLAN §15.1 p.3, p.4, p.8, p.13 — agent safeguards, guard hooks, usage and readable activity. */
+/** PLAN §15.1 p.3, p.4, p.8, p.13: agent safeguards, guard hooks, usage and readable activity. */
 
 const OWNER = '11111111-1111-4111-8111-111111111111';
 const OTHER = '22222222-2222-4222-8222-222222222222';
@@ -54,7 +54,7 @@ describe('owner commands and invocation policy (pure)', () => {
     expect(decideInvocation({ agent: agent('owner', { ownerId: null, authorId: null }), callerId: OTHER, callerIsAdmin: true, via: 'chat', callerIsChannelMember: true }).allowed).toBe(true);
   });
 
-  it('derives provenance — onBehalfOfOwner is never trusted from the caller', () => {
+  it('derives provenance: onBehalfOfOwner is never trusted from the caller', () => {
     const base = { agentOwnerId: OWNER };
     expect(deriveProvenance({ ...base, actingUserId: OWNER, context: {} })).toEqual({ kind: 'user', actorId: OWNER, onBehalfOfOwner: true });
     expect(deriveProvenance({ ...base, actingUserId: OTHER, context: {} }).onBehalfOfOwner).toBe(false);
@@ -243,7 +243,7 @@ describe('usage (pure)', () => {
 // ---- integration -------------------------------------------------------------------------------
 
 let t: TestApp;
-let ola: AuthTokenResponse; // org owner (admin) — creates no agents here
+let ola: AuthTokenResponse; // org owner (admin); creates no agents here
 let jan: AuthTokenResponse; // member, owns the agents
 let ewa: AuthTokenResponse; // member
 let pluginsDir: string;
@@ -392,7 +392,7 @@ describe('"who can call me" (server-side)', () => {
     expect((await (await chatRun(agent.id, ch, ewa.user.id, 'now I can')).done).status).toBe('succeeded');
   });
 
-  it('applies to workflow / automation use — the owner always may', async () => {
+  it('applies to workflow / automation use: the owner always may', async () => {
     const agent = await createAgent(jan.token, { invocationPolicy: { mode: 'nobody', allowlist: [] } });
     await expect(agents().runAgent(agent.id, { prompt: 'step', actingUserId: ewa.user.id, context: { workflowRunId: crypto.randomUUID() } })).rejects.toMatchObject({ status: 403 });
     const own = await agents().runAgent(agent.id, { prompt: 'step', actingUserId: jan.user.id, context: { workflowRunId: crypto.randomUUID() } });
@@ -405,7 +405,7 @@ describe('"who can call me" (server-side)', () => {
 });
 
 describe('owner commands in the chat', () => {
-  it('!stop interrupts the running run, !off disables, !on enables — owner or admin only', async () => {
+  it('!stop interrupts the running run, !off disables, !on enables: owner or admin only', async () => {
     const agent = await createAgent(jan.token);
     const ch = channel('public', [jan.user.id, ewa.user.id]);
     const busy = await chatRun(agent.id, ch, jan.user.id, 'wait');
@@ -451,7 +451,7 @@ describe('owner commands in the chat', () => {
     expect((await runDetail(reset.runId)).run.prompt).toBe('!reset');
   });
 
-  it('safeguards (owner, who may call, guards, on/off) are the owner’s — not the author’s once handed over', async () => {
+  it('safeguards (owner, who may call, guards, on/off) are the owner’s, not the author’s once handed over', async () => {
     const agent = await createAgent(jan.token);
     // an admin hands the agent over to ewa
     expect((await api('PATCH', `/api/agents/${agent.id}`, ola.token, { ownerId: ewa.user.id })).status).toBe(200);
@@ -519,7 +519,7 @@ describe('provenance and owner-only capabilities', () => {
     expect(prompt).not.toContain('Private: the Wi-Fi password');
 
     // PLQ-414 "shared agent": another person who calls the agent gets their own memory AND the
-    // agent's shared memory (one agent, one memory for the team) — never the owner's personal one
+    // agent's shared memory (one agent, one memory for the team), never the owner's personal one
     const ch = channel('public', [jan.user.id, ewa.user.id]);
     await (
       await chatRun(agent.id, ch, ewa.user.id, 'hey')
@@ -662,7 +662,7 @@ describe('integration tools: workflow gate opinion and channel canvas (p.3a, p.1
     } as never);
   });
 
-  it('workflow_gate_decide records an opinion of the running agent — never a human approval', async () => {
+  it('workflow_gate_decide records an opinion of the running agent, never a human approval', async () => {
     const agent = await createAgent(jan.token);
     const run = await agents().runAgent(agent.id, {
       prompt: `tool:workflow_gate_decide ${JSON.stringify({ nodeId: 'gate', decision: 'approve', comment: 'LGTM' })}`,

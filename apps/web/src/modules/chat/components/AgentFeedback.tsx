@@ -25,7 +25,7 @@ export function isRateableAgentReply(m: Pick<ChatMessage, 'author' | 'metadata' 
   return md['streaming'] !== true && md['kind'] !== 'agent_unavailable';
 }
 
-/** my ratings in the channel — one request per channel, shared by every message */
+/** my ratings in the channel: one request per channel, shared by every message */
 export function useMyRating(channelId: Id, messageId: Id, enabled: boolean): AgentFeedbackRating | null {
   const q = useQuery({
     queryKey: ratingsKey(channelId),

@@ -4,7 +4,7 @@ import { createTestApp, type TestApp } from '../../../test/helpers.ts';
 import type { ChannelSummary } from './types.ts';
 
 /**
- * Idea F3 × F4: unaddressed messages go through the same quiet window as messages to an agent — a
+ * Idea F3 × F4: unaddressed messages go through the same quiet window as messages to an agent: a
  * burst from one person is one routing decision and one turn; a routed turn in progress takes that
  * person's next messages (never another person's); a pass works for a batched turn.
  */

@@ -175,7 +175,7 @@ function TabsSection({ list, current, canWrite, creating, onNew, onSelect, onClo
 }
 
 /**
- * The options of a private conversation (1:1 or group DM) in the right sidebar (PLQ-465) — what used
+ * The options of a private conversation (1:1 or group DM) in the right sidebar (PLQ-465): what used
  * to hide under the header's "⋯" menu and the "Conversation details" dialog. DM membership is identity
  * (D14): nobody is added to a DM, a mentioned agent answers as a guest for that one message; the
  * content stays with the members (D11).
@@ -255,7 +255,7 @@ export function DmOptions({
                 ))}
               </ul>
             )}
-            {/* D14: membership of a DM is its identity — guests answer one message, nobody joins */}
+            {/* D14: membership of a DM is its identity: guests answer one message, nobody joins */}
             <p className="text-xs text-muted">
               {tr('dm.membership')}
               {group ? tr('dm.membershipGroup') : ''}

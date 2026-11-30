@@ -47,7 +47,7 @@ function sniffBinary(b: Uint8Array): string | null {
   return null;
 }
 
-/** Office Open XML / OpenDocument / EPUB / JAR are zips — tell them apart by the first entry names. */
+/** Office Open XML / OpenDocument / EPUB / JAR are zips: tell them apart by the first entry names. */
 function sniffZip(b: Uint8Array): string {
   const head = ascii(b, 0, Math.min(b.length, 4096));
   if (head.includes('mimetypeapplication/vnd.oasis.opendocument.text')) return 'application/vnd.oasis.opendocument.text';
@@ -167,7 +167,7 @@ export function looksLikeText(b: Uint8Array): boolean {
 
 /**
  * Decide the stored content type. Signatures win; text content gets its type from the extension
- * (`text/plain` by default — never `text/html` from a mislabelled `.txt`); unknown binaries are
+ * (`text/plain` by default, never `text/html` from a mislabelled `.txt`); unknown binaries are
  * `application/octet-stream` (the declared type is only used for the OLE flavour).
  */
 export function sniffMime(head: Uint8Array, name: string): string {
@@ -190,7 +190,7 @@ export function sniffMime(head: Uint8Array, name: string): string {
 
 const TEXT_APP_TYPES = new Set(['application/json', 'application/x-ndjson', 'application/yaml', 'application/toml', 'application/xml', 'application/sql', 'application/xhtml+xml', 'image/svg+xml']);
 
-/** Types whose content is (UTF-8) text — inlined for agents and indexed for search. */
+/** Types whose content is (UTF-8) text: inlined for agents and indexed for search. */
 export function isTextMime(mime: string): boolean {
   return mime.startsWith('text/') || TEXT_APP_TYPES.has(mime);
 }

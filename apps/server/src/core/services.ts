@@ -5,7 +5,7 @@ export interface ServiceRegistryApi {
   /** Provide a service implementation (normally once, from the owning module's register()). */
   provide<K extends HiveServiceName>(name: K, impl: HiveServices[K]): void;
   has(name: HiveServiceName): boolean;
-  /** The service or undefined — for optional dependencies. */
+  /** The service or undefined, for optional dependencies. */
   optional<K extends HiveServiceName>(name: K): HiveServices[K] | undefined;
   /** The service or throws ServiceUnavailableError. Same as `services.<name>`. */
   get<K extends HiveServiceName>(name: K): HiveServices[K];
@@ -13,7 +13,7 @@ export interface ServiceRegistryApi {
 
 /**
  * `ctx.services.<name>` resolves lazily on property access, so modules can reference each other
- * regardless of registration order — as long as they access the service at call time.
+ * regardless of registration order, as long as they access the service at call time.
  */
 export type ServiceRegistry = ServiceRegistryApi & Readonly<HiveServices>;
 

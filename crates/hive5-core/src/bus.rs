@@ -161,7 +161,7 @@ impl Bus {
     }
 
     /// Subscribe a connection. Writes the JSON-RPC response for `request_id` first, then the
-    /// replayed events, then registers the live subscription — atomically w.r.t. publishing, so
+    /// replayed events, then registers the live subscription, atomically w.r.t. publishing, so
     /// there is neither a gap nor a duplicate between replay and live events.
     pub fn subscribe_conn(&self, conn: &Arc<ConnHandle>, request_id: &Value, filter: EventFilter) -> RpcResult<SubscribeOutcome> {
         let mut g = self.lock();

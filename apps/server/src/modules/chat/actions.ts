@@ -169,7 +169,7 @@ export class ChatActions {
     return { boards, channelBoard };
   }
 
-  /** Agents and workflows that a new task can be handed to (best effort — modules may be missing). */
+  /** Agents and workflows that a new task can be handed to (best effort; modules may be missing). */
   async taskOptions(orgId: Id): Promise<{ agents: { id: Id; name: string; slug: string }[]; workflows: { id: Id; name: string }[] }> {
     const agents = (await this.#chat.listAgents(orgId)).map((a) => ({ id: a.id, name: a.name, slug: a.slug }));
     let workflows: { id: Id; name: string }[] = [];

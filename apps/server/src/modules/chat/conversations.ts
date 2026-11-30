@@ -51,7 +51,7 @@ export function toConversation(r: ConversationRow): ChatConversation {
 }
 
 /**
- * Title of a conversation from its first message — a plain heuristic, no model call: the first
+ * Title of a conversation from its first message: a plain heuristic, no model call: the first
  * line with text, mention markup as `@Name`, markdown decoration and links dropped, cut on a word
  * boundary. '' when nothing readable is left (e.g. only attachments).
  */
@@ -183,7 +183,7 @@ export class ChatConversations {
   }
 
   /**
-   * Rename / archive / reopen (shared — anyone in the DM who may write) and close / show the tab
+   * Rename / archive / reopen (shared: anyone in the DM who may write) and close / show the tab
    * for myself (`hidden`). Reopening from "Archived" is `{archived: false, hidden: false}`.
    */
   async update(userId: Id, conversationId: Id, patch: { title?: string; archived?: boolean; hidden?: boolean }): Promise<ChatConversationSummary> {

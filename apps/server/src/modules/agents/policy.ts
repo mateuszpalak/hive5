@@ -15,7 +15,7 @@ import {
 import type { AgentDetails } from './types.ts';
 
 /**
- * PLAN §15.1 p.3 — agent safeguards: who may start the agent (p.3c), owner chat commands (p.3d)
+ * PLAN §15.1 p.3: agent safeguards: who may start the agent (p.3c), owner chat commands (p.3d)
  * and run provenance with the capabilities it unlocks (p.3b). Pure functions; the run manager
  * wires them to the database and the chat.
  */
@@ -77,7 +77,7 @@ export type InvocationDecision = { allowed: true } | { allowed: false; reason: '
  * - chat (@mention, DM, agent→agent chains with the human of the chain as caller): the policy;
  * - other triggers (workflow step, automation, task, manual run, handoff, A2A) of a non-owner:
  *   `channel_members` (the open default) allows them, `allowlist` only for listed people,
- *   `owner` / `nobody` refuse — workflows and automations of the owner keep working.
+ *   `owner` / `nobody` refuse; workflows and automations of the owner keep working.
  */
 export function decideInvocation(input: InvocationInput): InvocationDecision {
   if (input.agent.disabledAt) return { allowed: false, reason: 'disabled' };
@@ -128,13 +128,13 @@ const str = (v: unknown): string | undefined => (typeof v === 'string' && v ? v.
 /**
  * Why this run exists. The kind / actor / source may come from the caller (`context.provenance`,
  * set by workflows and automations); `onBehalfOfOwner` is ALWAYS derived here and requires the
- * acting user to be the agent's owner — a caller can only downgrade it, never grant it.
+ * acting user to be the agent's owner; a caller can only downgrade it, never grant it.
  *
  * Without an explicit provenance:
  * - chat message by a person → user (actor = that person); by an agent → agent (actor = agent);
  * - workflow step → workflow (source = workflow run);
  * - automation → event (untrusted: without the automation module telling us it was the owner's
- *   own schedule we cannot tell a webhook from a schedule — fail safe);
+ *   own schedule we cannot tell a webhook from a schedule; fail safe);
  * - A2A → user (the authenticated token owner talks to their agent);
  * - task, handoff, manual run → user (actor = acting user).
  */
@@ -151,7 +151,7 @@ export function deriveProvenance(input: ProvenanceInput): RunProvenance {
     // The actor is kept as given, never rewritten to the acting user: a "user" provenance whose
     // actor differs from the acting user is a third person's run (e.g. an admin's manual run of
     // someone else's automation, executed on the owner's account) and must not count as the acting
-    // user's own — see `capabilitiesFor` (`selfTriggered` compares the original actor).
+    // user's own; see `capabilitiesFor` (`selfTriggered` compares the original actor).
   } else if (input.chatTrigger) {
     if (input.chatTrigger.authorKind === 'agent') {
       kind = 'agent';
@@ -184,7 +184,7 @@ export function deriveProvenance(input: ProvenanceInput): RunProvenance {
     // agent chains: the human of the chain is the acting user; an untrusted parent stays untrusted
     parentOnBehalfOfOwner: actingIsOwner && (input.parentProvenance ? input.parentProvenance.onBehalfOfOwner : true),
   });
-  // makeProvenance trusts schedules / workflows of "the owner" — for an agent run the owner is the
+  // makeProvenance trusts schedules / workflows of "the owner"; for an agent run the owner is the
   // agent's owner, so a workflow started by someone else does not carry the agent owner's authority
   const onBehalfOfOwner = base.onBehalfOfOwner && actingIsOwner && (given?.onBehalfOfOwner ?? true);
   return { ...base, onBehalfOfOwner };
@@ -201,20 +201,20 @@ export function deriveProvenance(input: ProvenanceInput): RunProvenance {
  *   memories marked `team` and adds new ones (always `team`). Untrusted triggers (webhook, event,
  *   agent chain without the owner's authority, someone else's automation) get none: not injected
  *   into the prompt, `recall`/`remember about=agent` refuse.
- * - `agentPrivateMemory` — owner-only: the agent memories written before PLQ-414 (`owner`
+ * - `agentPrivateMemory`: owner-only: the agent memories written before PLQ-414 (`owner`
  *   visibility, until the owner shares them) and the agent's `agent` knowledge scope
  *   (`search_knowledge`/`read_knowledge`/`write_knowledge` with scope `agent` refuse without it).
- * - `personalMemory` — the acting user's personal memory and private (`user`) knowledge. A person
+ * - `personalMemory`: the acting user's personal memory and private (`user`) knowledge. A person
  *   who starts the agent themselves keeps their own; a run acting on the owner's account because
  *   of a webhook / event / someone else's workflow does not get the owner's.
- * - `postAnywhere` — `post_message` to any channel the acting user may post in. Without it only
+ * - `postAnywhere`: `post_message` to any channel the acting user may post in. Without it only
  *   the run's own conversation and public channels (never private channels or DMs of the owner the
  *   triggerer cannot see).
- * - `resume` — continuing an earlier provider session of the acting user (`conversationKey`).
+ * - `resume`: continuing an earlier provider session of the acting user (`conversationKey`).
  * - `autoApproveTools`: an agent set to "full" runs its tools without asking. Only for runs with
  *   the owner's authority or started by the acting person themselves; a webhook / event /
  *   untrusted agent chain / someone else's workflow or automation gets "ask_first" instead (a
- *   prompt injection in a trigger payload must not get unattended Bash, Write or app tools) —
+ *   prompt injection in a trigger payload must not get unattended Bash, Write or app tools);
  *   approvals go to the acting user.
  *
  * Runs without provenance (recorded before v3) keep the v2 behaviour (everything allowed).
@@ -236,7 +236,7 @@ export function capabilitiesFor(provenance: RunProvenance | null | undefined, ac
   const ownerAuthority = provenanceHasOwnerAuthority(provenance);
   // the acting person started it themselves (chat, task, manual run, their own workflow)
   // (webhooks and events are never "the person themselves", whoever's account they run on; an
-  // agent → agent chain only keeps what its parent run had — `onBehalfOfOwner` inherits it)
+  // agent → agent chain only keeps what its parent run had; `onBehalfOfOwner` inherits it)
   const untrusted = provenance.kind === 'webhook' || provenance.kind === 'event' || provenance.kind === 'agent';
   // compares the run's real actor (never rewritten): a third person's run is not self-triggered
   const selfTriggered = !untrusted && provenance.actorId === actingUserId;

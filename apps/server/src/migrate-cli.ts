@@ -1,4 +1,4 @@
-/** `npm run migrate` — apply pending migrations and print the status. */
+/** `npm run migrate`: apply pending migrations and print the status. */
 import { join } from 'node:path';
 import { loadConfig, loadDotEnv, SERVER_SRC } from './core/config.ts';
 import { createDb } from './core/db.ts';

@@ -35,7 +35,7 @@ import { runMessages } from './run.messages';
 const { t: tr } = runMessages;
 
 /**
- * Idea W1 — under an agent's reply in chat: the run behind it in one collapsed line
+ * Idea W1. Under an agent's reply in chat: the run behind it in one collapsed line
  * ("5 steps · Files, Terminal · 12 s"), live while the agent works. The disclosure opens the
  * steps (the activity rows of the run page) with times and the tool inputs / outputs, and links
  * to the full run. Visibility is the server's: a run the viewer may not read has no summary and
@@ -289,7 +289,7 @@ function ToolList({ tools }: { tools: AgentWorkTool[] }) {
   );
 }
 
-/** screen readers hear the state changes (waiting, finished) — not every step, not on page load */
+/** screen readers hear the state changes (waiting, finished), not every step, not on page load */
 function Announcer({ summary: s, active }: { summary: AgentRunWorkSummary; active: boolean }) {
   const state = active ? (s.status === 'blocked' ? 'blocked' : 'active') : s.status;
   const prev = useRef(state);

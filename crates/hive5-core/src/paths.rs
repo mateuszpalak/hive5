@@ -38,13 +38,13 @@ pub fn default_state_dir(env: &PathEnv) -> PathBuf {
     base.join("hive5-core")
 }
 
-/// Socket path. `state_overridden` = the state dir was given explicitly (`--state-dir`), which —
-/// like `HIVE5_CORE_STATE_DIR` — makes the socket default to `<state>/run/hive5-core.sock`.
+/// Socket path. `state_overridden` = the state dir was given explicitly (`--state-dir`), which,
+/// like `HIVE5_CORE_STATE_DIR`, makes the socket default to `<state>/run/hive5-core.sock`.
 pub fn default_socket(env: &PathEnv, state_dir: &Path, state_overridden: bool) -> PathBuf {
     if let Some(s) = env.get("HIVE5_CORE_SOCKET") {
         return PathBuf::from(s);
     }
-    // Windows: a per-user named pipe — same name as `defaultSocketPath()` (TS) and the desktop app
+    // Windows: a per-user named pipe, same name as `defaultSocketPath()` (TS) and the desktop app
     if cfg!(windows) && !state_overridden && env.get("HIVE5_CORE_STATE_DIR").is_none() {
         let user = env.get("USERNAME").unwrap_or("user");
         return PathBuf::from(format!(r"\\.\pipe\hive5-core-{user}"));

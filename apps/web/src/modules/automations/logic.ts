@@ -162,7 +162,7 @@ export function describeAction(
 // ---------------------------------------------------------------------------------------------
 
 export function timeAgo(iso: string | null | undefined, now: number = Date.now()): string {
-  if (!iso) return '—';
+  if (!iso) return '–';
   const diff = (new Date(iso).getTime() - now) / 1000;
   const abs = Math.abs(diff);
   if (abs < 45) return diff < 0 ? t('time.justNow') : t('time.inAMoment');
@@ -173,7 +173,7 @@ export function timeAgo(iso: string | null | undefined, now: number = Date.now()
 }
 
 export function formatDateTime(iso: string | null | undefined): string {
-  if (!iso) return '—';
+  if (!iso) return '–';
   return formatDateParts(iso, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 }
 

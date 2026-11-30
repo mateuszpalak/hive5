@@ -6,7 +6,7 @@ import type { Mention, MemberKind } from '@hive/contracts';
  *
  *   @[Ala Kowalska](user:7c1e…)     @[Code Reviewer](agent:91aa…)
  *
- * Agents (and scripts) may also write a plain `@slug` — the service resolves those against the
+ * Agents (and scripts) may also write a plain `@slug`; the service resolves those against the
  * org's agent slugs (see `resolvePlainMentions`).
  */
 export const MENTION_RE = /@\[([^\]\n]{1,120})\]\((user|agent):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\)/gi;

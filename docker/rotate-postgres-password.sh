@@ -5,7 +5,7 @@
 #   docker/rotate-postgres-password.sh --rotate   # generate a NEW password and apply it
 #
 # 1. POSTGRES_PASSWORD is generated into .env (mode 0600) unless it is already there;
-# 2. the running hive-postgres gets it with ALTER USER (the data volume is kept — POSTGRES_PASSWORD
+# 2. the running hive-postgres gets it with ALTER USER (the data volume is kept; POSTGRES_PASSWORD
 #    of the image only matters when the volume is initialised);
 # 3. DATABASE_URL / TEST_DATABASE_URL in .env that point at the compose Postgres (127.0.0.1:5442)
 #    are updated, so local development and tests keep working.

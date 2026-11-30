@@ -318,7 +318,7 @@ export function NewChannelFromTemplateDialog({ open, onClose, initialSlug }: { o
   );
 }
 
-/** Button that opens the dialog — for the chat sidebar / channel list. */
+/** Button that opens the dialog, for the chat sidebar / channel list. */
 export function NewChannelFromTemplateButton({ className, label = tr('newChannelFromATemplate') }: { className?: string; label?: string }) {
   const [open, setOpen] = useState(false);
   return (
@@ -331,7 +331,7 @@ export function NewChannelFromTemplateButton({ className, label = tr('newChannel
   );
 }
 
-/** /channels/new — page version (?template=<slug> preselects a template). */
+/** /channels/new: page version (?template=<slug> preselects a template). */
 export function NewChannelFromTemplatePage() {
   const search = useSearch({ strict: false }) as { template?: string };
   return (

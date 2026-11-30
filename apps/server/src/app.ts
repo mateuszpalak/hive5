@@ -31,7 +31,7 @@ import type { PreviewFeatureDescriptor } from '@hive/contracts';
 
 export const VERSION: string = (JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf8')) as { version: string }).version;
 
-/** Origins of the Tauri webview (desktop & mobile) — always allowed for CORS. */
+/** Origins of the Tauri webview (desktop & mobile): always allowed for CORS. */
 export const TAURI_ORIGINS = ['tauri://localhost', 'http://tauri.localhost', 'https://tauri.localhost'];
 /** Vite dev server origins (the Tauri window loads them in `desktop:dev`); allowed outside production. */
 export const DEV_ORIGINS = ['http://127.0.0.1:5173', 'http://localhost:5173'];
@@ -88,7 +88,7 @@ export async function buildApp(opts: BuildOptions): Promise<HiveApp> {
   const app = Fastify({
     loggerInstance: log as unknown as FastifyBaseLogger,
     // only the configured hop(s) may set X-Forwarded-For (rate limits and audit IPs rely on req.ip)
-    trustProxy: config.trustProxy as string, // boolean | number | 'ip,cidr,…' — all accepted by proxy-addr
+    trustProxy: config.trustProxy as string, // boolean | number | 'ip,cidr,…': all accepted by proxy-addr
     bodyLimit: 10 * 1024 * 1024,
   });
 

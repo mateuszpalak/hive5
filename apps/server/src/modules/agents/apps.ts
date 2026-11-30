@@ -8,7 +8,7 @@ import { createPluginKv } from '../../sdk.ts';
  *
  * The marketplace module owns installations and their encrypted settings, so we prefer its
  * `getAppTools({ orgId, slug })` (decrypted settings, enabled check). Both it and
- * `getInstalledItem` are looked up at call time — without the marketplace module the app plugin
+ * `getInstalledItem` are looked up at call time; without the marketplace module the app plugin
  * is loaded directly with empty settings (useful for apps that need no configuration).
  */
 

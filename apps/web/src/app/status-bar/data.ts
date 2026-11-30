@@ -1,6 +1,6 @@
 /**
  * Data of the status bar. Everything reuses what the app already has: the dashboard feed (limits,
- * agents, decisions, devices — the same query the Pulpit uses, refreshed by WS events), the WS
+ * agents, decisions, devices: the same query the Pulpit uses, refreshed by WS events), the WS
  * connection state, `/api/health` (version + latency + contract revision, once a minute) and, in the desktop app, the
  * `host_metrics` command (every 5 s while the window is visible; React Query pauses intervals in
  * the background).
@@ -37,7 +37,7 @@ const REFRESH_DEBOUNCE_MS = 1500;
 export const HOST_POLL_MS = 5_000;
 const HEALTH_POLL_MS = 60_000;
 
-/** the Pulpit's feed without a project filter — shares its cache entry with DashboardPage */
+/** the Pulpit's feed without a project filter; shares its cache entry with DashboardPage */
 export const statusDashboardKey = (orgId: string) => ['dashboard', orgId, ''] as const;
 export const fetchStatusDashboard = () => api.get<DashboardData>('/api/dashboard', { query: {} });
 
@@ -63,7 +63,7 @@ export function useStatusDashboard(enabled: boolean) {
       timer.current = null;
     };
   }, [qc, org.id, enabled]);
-  // new limit readings arrive in full — patch them in without refetching the whole feed
+  // new limit readings arrive in full: patch them in without refetching the whole feed
   useWsEvent(
     'agent.provider.limits',
     ({ userId, limits }) => {

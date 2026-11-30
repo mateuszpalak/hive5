@@ -1,4 +1,4 @@
-//! Protocol types — the Rust mirror of `packages/hive5-core-client/src/protocol.ts` and the
+//! Protocol types: the Rust mirror of `packages/hive5-core-client/src/protocol.ts` and the
 //! `Core*` vocabulary of `packages/contracts/src/core.ts`. Field names are camelCase on the wire.
 
 use std::collections::BTreeMap;
@@ -325,7 +325,7 @@ pub struct AgentSessionSpec {
     pub claude_config_dir: Option<String>,
     pub idle_timeout_sec: Option<u64>,
     pub recovery_prompt: Option<String>,
-    /// Claude Code setting sources to load (`user`, `project`, `local`); default `["user"]` —
+    /// Claude Code setting sources to load (`user`, `project`, `local`); default `["user"]`:
     /// a repository's `.claude/settings*.json` (hooks, permission rules, env) is never loaded
     /// unless asked for. `[]` = no settings files at all.
     pub setting_sources: Option<Vec<String>>,

@@ -159,7 +159,7 @@ export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunn
     return { channel: await chat.updateChannel(user.id, id, stripUndefined(patch)) };
   });
 
-  // idea F3: what the router decided for messages without an @mention — channel managers only
+  // idea F3: what the router decided for messages without an @mention: channel managers only
   app.get('/channels/:id/router-log', member, async (req) => {
     const org = auth.org(req);
     const user = auth.user(req);

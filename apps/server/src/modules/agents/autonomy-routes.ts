@@ -5,9 +5,9 @@ import { autoDecisionsQuerySchema, autonomyPlaceQuerySchema, autonomyUpdateSchem
 /**
  * PLQ-430 routes (mounted at /api/agents):
  *
- * - `GET /autonomy?projectId=&agentId=&channelId=&automationId=&runId=` — the effective level of a
+ * - `GET /autonomy?projectId=&agentId=&channelId=&automationId=&runId=`: the effective level of a
  *   place for the viewer ("Auto · from project Hive5") and what they may change there
- * - `PUT /autonomy {scope, scopeId, level | null, forEveryone?}` — set or remove a value
+ * - `PUT /autonomy {scope, scopeId, level | null, forEveryone?}`: set or remove a value
  * - `GET /autonomy/decisions?today=1&limit=&before=&tz=` : "What Hive5 decided for you" and the
  *   counter of today (the viewer's time zone)
  */

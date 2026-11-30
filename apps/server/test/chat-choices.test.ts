@@ -176,7 +176,7 @@ describe('choice cards', () => {
     await post(ala.token, dm.id, 'Plan a database for us');
 
     const list = await messages(ala.token, dm.id);
-    // the empty placeholder of the turn is gone — the card is the agent's answer
+    // the empty placeholder of the turn is gone: the card is the agent's answer
     expect(list.map((m) => m.author.kind)).toEqual(['user', 'agent']);
     const card = list[1]!;
     const choices = messageChoices(card.metadata)!;

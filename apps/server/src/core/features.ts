@@ -25,7 +25,7 @@ import type { Logger } from './logger.ts';
 import { writeAudit } from './audit.ts';
 
 /**
- * PLAN §15.1 p.7 — preview features: descriptors from `preview-features.json` (repo root), per-org
+ * PLAN §15.1 p.7. Preview features: descriptors from `preview-features.json` (repo root), per-org
  * server flags (`org_feature_flags`, admin) and per-user toggles (`UserSettings.previewFeatures`).
  *
  *   GET    /api/features[?platform=web|desktop|mobile]   effective state for the signed-in person

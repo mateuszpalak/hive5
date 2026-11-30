@@ -73,7 +73,7 @@ export function SidebarFilters() {
               <Icon className="size-3.5 shrink-0" aria-hidden />
               <span className={cn(selected ? 'min-w-0 truncate' : 'sr-only')}>{SIDEBAR_FILTER_LABEL[f]}</span>
               {count > 0 && <span className="sr-only">, {count}</span>}
-              {/* the selected filter's list shows its own counts — the pill keeps the room for its name */}
+              {/* the selected filter's list shows its own counts; the pill keeps the room for its name */}
               {count > 0 && !selected && (
                 <span aria-hidden className="absolute -top-1 -right-0.5 min-w-3.5 rounded-full bg-accent px-1 text-center text-[10px] leading-3.5 font-semibold text-accent-fg tabular-nums">
                   {count > 99 ? '99+' : count}

@@ -60,7 +60,7 @@ export function renderTranscript(messages: Message[], opts: TranscriptOptions): 
   return lines.join('\n');
 }
 
-/** First non-empty line, trimmed to `max` characters — default title for tasks/notes. */
+/** First non-empty line, trimmed to `max` characters: default title for tasks/notes. */
 export function suggestTitle(body: string, max = 80): string {
   const line =
     stripMentionMarkup(body)

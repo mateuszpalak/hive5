@@ -6,7 +6,7 @@ import { Worker } from 'node:worker_threads';
  * "aaaa…!"), which would freeze the whole server. Patterns are therefore:
  *
  * 1. statically limited (length, no backreferences/lookbehind, no quantified groups that
- *    contain quantifiers or alternation — the classic "star height > 1" shapes), and
+ *    contain quantifiers or alternation: the classic "star height > 1" shapes), and
  * 2. executed in a worker thread with a hard time budget: the main thread waits synchronously
  *    (Atomics.wait) and terminates the worker when the budget is exceeded (the match counts as
  *    "no match").

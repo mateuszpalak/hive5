@@ -14,7 +14,7 @@ import { parsePermalink, type ChatPermalink } from './permalink';
 import { chatMessages } from './messages';
 
 /**
- * Idea U4 — chat's part of the Notice Island: the author's face, a quick reply that posts into
+ * Idea U4. Chat's part of the Notice Island: the author's face, a quick reply that posts into
  * the same conversation (its DM tab `?c=` and thread), and choice cards (#36) answered in place.
  */
 
@@ -23,7 +23,7 @@ function chatTarget(notice: IslandNotice): ChatPermalink | null {
   return parsePermalink(notice.link, window.location.origin);
 }
 
-/** `/chat/<channel>?c=…&thread=…&message=…` — the same shape the server puts in notifications */
+/** `/chat/<channel>?c=…&thread=…&message=…`: the same shape the server puts in notifications */
 export function chatMessageLink(m: Pick<Message, 'id' | 'channelId' | 'threadId' | 'conversationId'>): string {
   const q = new URLSearchParams();
   if (m.conversationId) q.set('c', m.conversationId);

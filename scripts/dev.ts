@@ -1,5 +1,5 @@
 /**
- * `npm run dev` — runs the API server (node --watch, :3560), the Vite dev server (:5173) and the
+ * `npm run dev`: runs the API server (node --watch, :3560), the Vite dev server (:5173) and the
  * Hive5 Core daemon (state in data/core, socket data/core/run/hive5-core.sock) together with
  * prefixed output. Ctrl+C stops all of them.
  *
@@ -57,7 +57,7 @@ async function main() {
         });
         serverEnv['HIVE5_CORE_SOCKET'] = CORE_SOCKET;
       } else {
-        console.warn('\x1b[35m[core]\x1b[0m hive5-core binary not found — agents use the in-process SDK. Build it: npm run core:build');
+        console.warn('\x1b[35m[core]\x1b[0m hive5-core binary not found; agents use the in-process SDK. Build it: npm run core:build');
       }
     }
   }

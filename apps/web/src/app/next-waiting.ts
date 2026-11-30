@@ -1,6 +1,6 @@
 import type { DashboardDecision, DashboardDecisionKind } from '@hive/contracts';
 
-/** messages (mentions, DMs) have unread badges and Alt+↑/↓ of their own — ⌘J goes through decisions */
+/** messages (mentions, DMs) have unread badges and Alt+↑/↓ of their own; ⌘J goes through decisions */
 const MESSAGE_KINDS: readonly DashboardDecisionKind[] = ['mention', 'dm'];
 
 type Waiting = Pick<DashboardDecision, 'key' | 'kind' | 'link' | 'createdAt'>;

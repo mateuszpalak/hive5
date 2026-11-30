@@ -12,7 +12,7 @@ import { formMessages } from './form.messages';
 
 const { t: tr, rich } = formMessages;
 
-/** U6 — what is left to set up after the two-step dialog: pinned in the agent's DM and on its page. */
+/** U6. What is left to set up after the two-step dialog: pinned in the agent's DM and on its page. */
 export function useAgentSetup(agent: AgentDetails | null | undefined) {
   const { settings, updateSettings, projects } = useSession();
   const options = useAgentOptions();
@@ -28,7 +28,7 @@ export function useAgentSetup(agent: AgentDetails | null | undefined) {
 
 const narrow = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 639px)').matches;
 
-/** `chat.dm.top` — the checklist pinned above the DM's messages. */
+/** `chat.dm.top`: the checklist pinned above the DM's messages. */
 export function AgentSetupDmCard({ agentId, focusComposer }: AgentDmSlotProps) {
   const { data } = useAgent(agentId);
   if (!data?.agent) return null;

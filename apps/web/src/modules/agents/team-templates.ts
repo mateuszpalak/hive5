@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { agentsMessages } from './messages';
 
 /**
- * U7 — a team template: several catalog agents created at once, through the same two-step dialog as a
+ * U7. A team template: several catalog agents created at once, through the same two-step dialog as a
  * single agent (U6). Every member gets its own setup checklist; the dialog opens the first one's DM.
  */
 export interface TeamTemplate {

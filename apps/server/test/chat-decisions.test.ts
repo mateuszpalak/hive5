@@ -8,7 +8,7 @@ import type { Chat } from '../src/modules/chat/service.ts';
 import type { ChannelSummary } from '../src/modules/chat/types.ts';
 
 /**
- * PLQ-432 — decision requests: the hive tool `request_decision` blocks until a person answers the
+ * PLQ-432. Decision requests: the hive tool `request_decision` blocks until a person answers the
  * card (or the time runs out); scripts ask through `/api/chat/decisions` with a decision token.
  * One table for both, first answer wins, the card answer posts no reply and starts no agent turn.
  */
@@ -144,7 +144,7 @@ describe('request_decision (hive tool)', () => {
       { key: 'B', label: 'Postgres', recommended: true },
     ]);
     // the waiting sound: an `approval` notification for the addressee, even in a DM
-    // (the notification follows the card's creation — wait for it)
+    // (the notification follows the card's creation; wait for it)
     const heard = await until(async () => notifications.find((x) => x.to.includes(ala.id))?.n);
     expect(heard).toMatchObject({ kind: 'approval', title: 'Asystent is waiting for your decision' });
     expect(settled).toBe(false);
@@ -262,7 +262,7 @@ describe('/api/chat/decisions (hive ask)', () => {
     expect([ala.id, bob.id]).toContain(final.body.decision.answer!.answeredBy.id);
   });
 
-  it('scopes: the token only asks — in its channel, as its owner — and dies when revoked', async () => {
+  it('scopes: the token only asks (in its channel, as its owner) and dies when revoked', async () => {
     const own = (await api<{ channel: ChannelSummary }>('POST', '/channels', ala.token, { name: 'only-here' })).body.channel;
     await api('POST', '/channels', ala.token, { name: 'elsewhere' });
     const token = await newToken(ala.token, { channelId: own.id });

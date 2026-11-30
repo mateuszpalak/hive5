@@ -34,7 +34,7 @@ export interface NavItem {
   icon: LucideIcon;
   /** ordering in the rail (Dashboard 1, Chat 10, Agents 15, Tasks 20, Workflow 30, Automations 40, Knowledge 50, Files 55, Marketplace 60, in the rail footer) */
   order: number;
-  /** optional hook returning a badge count (e.g. unread) — must be a React hook-safe function */
+  /** optional hook returning a badge count (e.g. unread); must be a React hook-safe function */
   useBadge?: () => number;
   /**
    * extra path prefixes that belong to this section besides `to`: the rail highlights the item and
@@ -91,7 +91,7 @@ export interface PaletteCommand {
 export type SidebarFilter = 'all' | 'unread' | 'mentions' | 'dm' | 'agents';
 
 /**
- * A block of the section sidebar — the panel next to the icon rail that shows only the active
+ * A block of the section sidebar: the panel next to the icon rail that shows only the active
  * section's lists and navigation (Chat: Unread / Channels / Messages; Agents: views and the
  * agents; Workflow: Definitions / Runs / To approve …). Every rail section registers at
  * least one block (PLQ-445). Navigation that moved here stays reachable in the page while the
@@ -114,7 +114,7 @@ export interface SidebarSection {
 }
 
 /**
- * A block of the right sidebar (PLQ-444) — the hideable panel on the right of every screen, for the
+ * A block of the right sidebar (PLQ-444): the hideable panel on the right of every screen, for the
  * screen's more advanced functions, details and editing. Registered per rail section like the left
  * sidebar's blocks; `match` narrows it to some paths of the section (an agent's page, a document).
  * Blocks derive what they show from the route (`useRouterState`); content that needs the page's own
@@ -226,7 +226,7 @@ export interface AgentDmSlotProps {
 }
 
 /**
- * Props of `profile.agent`: an agent's profile shown in place of a navigation — the chat's right
+ * Props of `profile.agent`: an agent's profile shown in place of a navigation (the chat's right
  * sidebar when a person clicks an agent's name (PLQ-463). The agents module renders its agent page's
  * "Agent profile" block; render only the first entry and keep a fallback.
  */
@@ -238,16 +238,16 @@ export interface AgentProfileSlotProps {
 
 /**
  * Extension points rendered by one module and filled by others (`<ModuleSlot>` from '@/shell'):
- * - `chat.agent-reply` — under an agent's reply in chat (the agents module's work block, idea W1)
- * - `channel.header` — buttons / chips in a channel header (canvas button, pinned workflows)
- * - `channel.panel`  — side dock next to the messages (channel canvas)
- * - `channel.options` — sections of the channel's options in the right sidebar (autonomy level, PLQ-464)
- * - `project.settings` — sections of a project's settings dialog (autonomy level, PLQ-430)
- * - `task.panel`     — cards on the task page (gate rules card)
- * - `chat.message.after` — cards under a chat message (agent approvals, workflow gate summary)
- * - `notice.avatar` / `notice.actions` — the face and in-place actions of a Notice Island notice
- * - `chat.dm.top`    — pinned above the messages of a DM with an agent (new agent's setup checklist)
- * - `profile.agent`  — an agent's profile outside the agent page (chat's right sidebar, PLQ-463)
+ * - `chat.agent-reply`: under an agent's reply in chat (the agents module's work block, idea W1)
+ * - `channel.header`: buttons / chips in a channel header (canvas button, pinned workflows)
+ * - `channel.panel`: side dock next to the messages (channel canvas)
+ * - `channel.options`: sections of the channel's options in the right sidebar (autonomy level, PLQ-464)
+ * - `project.settings`: sections of a project's settings dialog (autonomy level, PLQ-430)
+ * - `task.panel`: cards on the task page (gate rules card)
+ * - `chat.message.after`: cards under a chat message (agent approvals, workflow gate summary)
+ * - `notice.avatar` / `notice.actions`: the face and in-place actions of a Notice Island notice
+ * - `chat.dm.top`: pinned above the messages of a DM with an agent (new agent's setup checklist)
+ * - `profile.agent`: an agent's profile outside the agent page (chat's right sidebar, PLQ-463)
  * - `catalog.icon`   : the marketplace's logo of an app/provider (Settings → AI accounts, Integrations); render
  *   only the first entry (`slotEntries('catalog.icon')[0]`) and keep a fallback
  */
@@ -259,10 +259,10 @@ export interface DecisionSlotProps {
 }
 
 /**
- * Idea U4 — something that needs me while I'm elsewhere, shown in the Notice Island at the top of
+ * Idea U4: something that needs me while I'm elsewhere, shown in the Notice Island at the top of
  * the window (app/notice-island). Decisions (`sticky`) stay until they are resolved or dismissed.
  */
-/** `herdr`: a herdr agent waits for the person (PLQ-470) — answered in its live view, never by Hive5 */
+/** `herdr`: a herdr agent waits for the person (PLQ-470); answered in its live view, never by Hive5 */
 export type NoticeKind = 'mention' | 'dm' | 'thread' | 'approval' | 'handoff' | 'decision' | 'choice' | 'herdr';
 
 export interface IslandNotice {

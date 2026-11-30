@@ -64,7 +64,7 @@ export function profilePatch(before: Draft, after: Draft, now: Date = new Date()
   if (after.statusText.trim() !== before.statusText.trim()) out.statusText = after.statusText.trim();
   if (after.avatarEmoji !== before.avatarEmoji) out.avatarEmoji = after.avatarEmoji || null;
   // F11: the expiry. A changed status without one lasts until changed (the server resets it), so
-  // only a real expiry — or keeping the saved one across an edit — is sent.
+  // only a real expiry (or keeping the saved one across an edit) is sent.
   const hasStatus = Boolean(after.statusEmoji || after.statusText.trim());
   const contentChanged = 'statusEmoji' in out || 'statusText' in out;
   const choice = after.statusExpiry;

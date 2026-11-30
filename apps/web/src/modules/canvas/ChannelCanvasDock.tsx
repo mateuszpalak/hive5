@@ -65,7 +65,7 @@ export function ChannelCanvasDock({ channelId, channelName }: { channelId: Id; c
   );
 }
 
-/** /canvas/$channelId — the canvas as a full page. */
+/** /canvas/$channelId: the canvas as a full page. */
 export function CanvasPage() {
   const { channelId } = useParams({ strict: false }) as { channelId: string };
   const enabled = useFeature(PREVIEW_FEATURE_IDS.canvas);
