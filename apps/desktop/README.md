@@ -100,6 +100,7 @@ sha256sum -c hive5-*.pkg.tar.zst.sha256
 sudo pacman -U hive5-*.pkg.tar.zst
 hive-desktop             # or "Hive5" in the app launcher
 sudo pacman -R hive5     # uninstall
+rm -f ~/.local/share/applications/hive-desktop-handler.desktop   # per-user hive5:// handler the app wrote
 ```
 
 What the package contains:
@@ -111,6 +112,7 @@ What the package contains:
   any other value is passed through).
 - `/usr/lib/hive5/hive5-core` (the sidecar, next to the app) and the symlink `/usr/bin/hive5-core`.
 - `Hive5.desktop` with `MimeType=x-scheme-handler/hive5` and the icons in the hicolor theme.
+- `/usr/share/licenses/hive5/NOTICE` (Apache-2.0 itself is in the `licenses` package).
 
 Notes:
 
