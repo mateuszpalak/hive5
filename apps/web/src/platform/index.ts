@@ -32,7 +32,11 @@ export type {
 
 export type PlatformKind = 'web' | 'desktop' | 'mobile';
 
-export const DEFAULT_SERVER_URL = 'https://minipc.example.ts.net:10000';
+/**
+ * Server address pre-filled on the first run of the native app. Set at build time with
+ * `VITE_HIVE_DEFAULT_SERVER_URL` (e.g. your team's Tailscale URL); empty when not set.
+ */
+export const DEFAULT_SERVER_URL = ((import.meta.env['VITE_HIVE_DEFAULT_SERVER_URL'] as string | undefined) ?? '').trim();
 
 declare global {
   interface Window {
@@ -69,7 +73,7 @@ function nativeStore(): Promise<StoreLike> {
 /** the typed desktop commands (bindings.ts, generated from src-tauri) */
 const native = desktopCommands;
 
-/** Normalise user input like "minipc:10000" → "https://minipc:10000". */
+/** Normalise user input like "hive-server:10000" → "https://hive-server:10000". */
 export function normalizeServerUrl(input: string): string {
   let v = input.trim();
   if (!v) return '';

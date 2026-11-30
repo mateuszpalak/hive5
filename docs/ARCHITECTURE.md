@@ -834,10 +834,10 @@ pages responsive (`md:` breakpoints, no hover-only actions, touch-size targets).
 `hive5-core` built in a Rust stage, bubblewrap; serves the built web UI; processes in `docker/README.md`; 127.0.0.1:3560; volume `hive-data` at `/data` = `HIVE_DATA_DIR`;
 migrations run on boot). Exposed through `tailscale serve --bg --https=10000 http://127.0.0.1:3560`.
 Config via `.env` (see `.env.example`); the container forces `NODE_ENV=production`,
-`HIVE_BASE_URL=${HIVE_PUBLIC_URL:-https://minipc.example.ts.net:10000}` and
+`HIVE_BASE_URL=${HIVE_PUBLIC_URL}` (required in `.env`; empty = hive-server refuses to start) and
 `ALLOW_DEV_LOGIN=${HIVE_DOCKER_DEV_LOGIN:-0}`. Desktop releases: `.github/workflows/release.yml`
 (tauri-action, tags `v*`, draft release for macOS arm64/x64, Windows, Linux; macOS/Linux bundles
 contain the `hive5-core` sidecar, Windows is client-only until hive5-core has a named-pipe transport).
 `POSTGRES_PASSWORD` in `.env` (`docker/rotate-postgres-password.sh`); without it compose falls back
 to the legacy default.
-Never touch other containers (`gator-*`) or ports 3552/8080/8742/8090/9090.
+Never touch containers, volumes or ports on the host that are not Hive5's.

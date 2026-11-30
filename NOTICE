@@ -6,10 +6,10 @@ This product is licensed under the Apache License, Version 2.0 (see LICENSE).
 Acknowledgements
 ----------------
 
-Hive5 takes design ideas from the following Apache-2.0 projects. As of this
-notice no source file of these projects is copied into this repository; the
-code here is an independent implementation (owner decisions D6 and D20 in
-docs/decisions.md).
+Hive5 takes design ideas from the following Apache-2.0 projects. Apart from
+the code listed under "Included code" below, no source of these projects is
+copied into this repository; the code here is an independent implementation
+(owner decisions D6 and D20 in docs/decisions.md).
 
 * Buzz (https://github.com/block/buzz)
   Copyright 2026 Block, Inc.
@@ -34,7 +34,16 @@ came from and what was changed, and the project is listed below under
 Included code
 -------------
 
-None yet.
+* herdr-core (https://github.com/herdrdev/herdr-core)
+  Licensed under the Apache License, Version 2.0.
+  Used in: crates/hive5-core/src/herdr_live.rs, module `hc`, functions
+  `encode` and `read_frame`: the client side of herdr-core's framed wire
+  format ([channel u32 LE][kind u8][len u32 LE][payload]), following
+  crates/herdr-core/src/wire.rs. Modified: Hive5 caps the frame size with its
+  own limit and uses its own error messages.
+
+openbot (PolyForm Noncommercial) is used for ideas only: no code, assets or
+copy are taken from it (D6).
 
 Third-party dependencies
 ------------------------

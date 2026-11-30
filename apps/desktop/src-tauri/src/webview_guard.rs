@@ -284,9 +284,9 @@ mod tests {
 
     #[test]
     fn server_origin_is_exact_and_scheme_matched() {
-        let s = server("https://minipc.example.ts.net:10000/base/");
-        assert_eq!(s.http, "https://minipc.example.ts.net:10000");
-        assert_eq!(s.ws, "wss://minipc.example.ts.net:10000");
+        let s = server("https://hive.example.com:10000/base/");
+        assert_eq!(s.http, "https://hive.example.com:10000");
+        assert_eq!(s.ws, "wss://hive.example.com:10000");
         let dev = server("http://127.0.0.1:3560");
         assert_eq!(dev.http, "http://127.0.0.1:3560");
         assert_eq!(dev.ws, "ws://127.0.0.1:3560");
@@ -296,23 +296,30 @@ mod tests {
 
     #[test]
     fn server_origin_rejects_non_http_and_credentials() {
-        for bad in
-            ["", "minipc:10000", "ftp://host", "javascript:alert(1)", "file:///etc/passwd", "https://user:pw@host", "https://user@host", "data:text/html,x"]
-        {
+        for bad in [
+            "",
+            "hive-server:10000",
+            "ftp://host",
+            "javascript:alert(1)",
+            "file:///etc/passwd",
+            "https://user:pw@host",
+            "https://user@host",
+            "data:text/html,x",
+        ] {
             assert_eq!(ServerOrigin::parse(bad), None, "{bad}");
         }
     }
 
     #[test]
     fn csp_gets_exactly_the_server_origin() {
-        let csp = csp_with_server(BASE, Some(&server("https://minipc.example.ts.net:10000")));
+        let csp = csp_with_server(BASE, Some(&server("https://hive.example.com:10000")));
         let connect = directive(&csp, "connect-src");
-        for src in ["'self'", "ipc:", "http://ipc.localhost", "https://minipc.example.ts.net:10000", "wss://minipc.example.ts.net:10000"] {
+        for src in ["'self'", "ipc:", "http://ipc.localhost", "https://hive.example.com:10000", "wss://hive.example.com:10000"] {
             assert!(connect.contains(&src.to_string()), "connect-src lacks {src}: {csp}");
         }
         assert_eq!(connect.len(), 5, "{csp}");
-        assert!(directive(&csp, "img-src").contains(&"https://minipc.example.ts.net:10000".to_string()));
-        assert_eq!(directive(&csp, "media-src"), vec!["https://minipc.example.ts.net:10000".to_string()]);
+        assert!(directive(&csp, "img-src").contains(&"https://hive.example.com:10000".to_string()));
+        assert_eq!(directive(&csp, "media-src"), vec!["https://hive.example.com:10000".to_string()]);
         for broad in ["https:", "http:", "wss:", "ws:", "*"] {
             assert!(!connect.contains(&broad.to_string()), "{csp}");
             assert!(!directive(&csp, "img-src").contains(&broad.to_string()), "{csp}");
@@ -340,8 +347,7 @@ mod tests {
             assert!(is_app_url(&url(ok), None), "{ok}");
         }
         assert!(is_app_url(&url("http://127.0.0.1:5173/settings"), Some(&dev)));
-        for no in ["tauri://evil.com", "http://127.0.0.1:5173/", "https://minipc.example.ts.net:10000/", "http://tauri.localhost.evil.com/", "about:config"]
-        {
+        for no in ["tauri://evil.com", "http://127.0.0.1:5173/", "https://hive.example.com:10000/", "http://tauri.localhost.evil.com/", "about:config"] {
             assert!(!is_app_url(&url(no), None), "{no}");
         }
         assert!(!is_app_url(&url("http://127.0.0.1:5174/"), Some(&dev)));
@@ -391,10 +397,10 @@ mod tests {
 
     #[test]
     fn navigation_decisions() {
-        let s = server("https://minipc.example.ts.net:10000");
+        let s = server("https://hive.example.com:10000");
         assert_eq!(decide_navigation(&url("tauri://localhost/chat"), None, Some(&s)), Navigation::Allow);
         // the server's own pages open in the browser too: the webview only ever shows the app
-        assert_eq!(decide_navigation(&url("https://minipc.example.ts.net:10000/files/1"), None, Some(&s)), Navigation::OpenExternal);
+        assert_eq!(decide_navigation(&url("https://hive.example.com:10000/files/1"), None, Some(&s)), Navigation::OpenExternal);
         assert_eq!(decide_navigation(&url("https://accounts.google.com/o/oauth2"), None, Some(&s)), Navigation::OpenExternal);
         assert_eq!(decide_navigation(&url("http://example.com/"), None, Some(&s)), Navigation::Block);
         assert_eq!(decide_navigation(&url("file:///etc/passwd"), None, Some(&s)), Navigation::Block);
