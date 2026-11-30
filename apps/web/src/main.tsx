@@ -6,6 +6,7 @@ import { platform } from '@/platform';
 import { queryClient } from '@/lib/query';
 import { announceAppReady } from '@/lib/boot';
 import { applyTheme } from '@/lib/theme';
+import { LocaleRoot } from '@/lib/i18n/LocaleRoot';
 import { Toaster } from '@/ui';
 import { router } from '@/app/router';
 import './styles.css';
@@ -17,8 +18,11 @@ await platform.init();
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
-      <Toaster />
+      {/* PLQ-478: a language change re-renders the whole app (no reload) */}
+      <LocaleRoot>
+        <RouterProvider router={router} />
+        <Toaster />
+      </LocaleRoot>
     </QueryClientProvider>
   </StrictMode>,
 );

@@ -6,6 +6,7 @@ import { api } from '@/lib/api';
 import { coreKeys } from '@/lib/query';
 import { toast } from '@/ui';
 import { useSession } from '../session';
+import { profileMessages } from './messages';
 
 /** one org member with profile and org role */
 export function useMemberProfile(userId: Id | null | undefined) {
@@ -65,6 +66,6 @@ export function useStartDm() {
   return useMutation({
     mutationFn: (target: { kind: 'user' | 'agent'; id: Id }) => api.post<{ channel: { id: Id } }>('/api/chat/dms', { members: [target] }),
     onSuccess: ({ channel }) => void navigate({ to: '/chat/$channelId', params: { channelId: channel.id } }),
-    onError: (err) => toast.error('Nie udało się otworzyć rozmowy', { description: (err as Error).message }),
+    onError: (err) => toast.error(profileMessages.t('openDmFailed'), { description: (err as Error).message }),
   });
 }

@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { cn } from './cn';
+import { uiMessages } from './messages';
 import { Button } from './Button';
 
 export interface DialogProps {
@@ -82,7 +83,7 @@ export function Dialog({ open, onClose, title, description, children, footer, si
               </p>
             )}
           </div>
-          <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="Zamknij">
+          <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label={uiMessages.t('close')}>
             <X className="size-4" />
           </Button>
         </header>
@@ -115,10 +116,10 @@ export function ConfirmDialog(props: {
       footer={
         <>
           <Button variant="ghost" onClick={props.onClose}>
-            Anuluj
+            {uiMessages.t('cancel')}
           </Button>
           <Button variant={props.danger ? 'danger' : 'primary'} loading={props.loading ?? false} onClick={props.onConfirm} data-autofocus>
-            {props.confirmLabel ?? 'Potwierdź'}
+            {props.confirmLabel ?? uiMessages.t('confirm')}
           </Button>
         </>
       }

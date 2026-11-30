@@ -1,0 +1,40 @@
+import { defineMessages } from '@/lib/i18n';
+
+/** PLQ-478: strings of the native platform adapter (`apps/web/src/platform`). */
+export const platformMessages = defineMessages(
+  'platform',
+  {
+    'error.timeout': '{message}. Please try again',
+    'error.network': 'Could not connect to the server: {message}',
+    'error.protocol': 'Incompatible Hive5 Core version: {message}',
+    'error.unknown': 'Unknown error',
+    'error.coreUnavailable': 'Hive5 Core is available only in the Hive5 desktop app',
+    'error.unexpected': 'Unexpected desktop app error',
+    'error.hostMetrics': 'Computer load is available only in the Hive5 desktop app',
+    'error.noCommand': 'Missing command {name}',
+    'runner.online': 'Connected to the server',
+    'runner.connecting': 'Connecting…',
+    'runner.offline': 'No connection to the server',
+    'runner.unauthorized': 'Device token rejected. Pair again',
+    'runner.revoked': 'Device removed on the server. Pair again',
+    'runner.disabled': 'Not shared',
+    'runner.unknown': 'Unknown state',
+  },
+  {
+    'error.timeout': '{message}. Spróbuj ponownie',
+    'error.network': 'Nie udało się połączyć z serwerem: {message}',
+    'error.protocol': 'Niezgodna wersja Hive5 Core: {message}',
+    'error.unknown': 'Nieznany błąd',
+    'error.coreUnavailable': 'Hive5 Core jest dostępny tylko w aplikacji desktop Hive5',
+    'error.unexpected': 'Nieoczekiwany błąd aplikacji desktop',
+    'error.hostMetrics': 'Obciążenie komputera jest dostępne tylko w aplikacji desktop Hive5',
+    'error.noCommand': 'Brak polecenia {name}',
+    'runner.online': 'Połączone z serwerem',
+    'runner.connecting': 'Łączenie…',
+    'runner.offline': 'Brak połączenia z serwerem',
+    'runner.unauthorized': 'Token urządzenia odrzucony. Sparuj ponownie',
+    'runner.revoked': 'Urządzenie usunięte na serwerze. Sparuj ponownie',
+    'runner.disabled': 'Nie udostępniane',
+    'runner.unknown': 'Nieznany stan',
+  },
+);

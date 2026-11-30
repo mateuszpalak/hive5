@@ -10,5 +10,7 @@ export default defineProject({
     root: fileURLToPath(new URL('.', import.meta.url)),
     include: ['src/**/*.test.{ts,tsx}'],
     environment: 'happy-dom',
+    // PLQ-478: tests run in Polish (see src/test-setup.ts)
+    setupFiles: ['./src/test-setup.ts'],
   },
 });

@@ -6,21 +6,19 @@ import { fetchServerHealth, SERVER_HEALTH_KEY } from '@/lib/server-health';
 import { getUpdateChannel } from '@/lib/update-channel';
 import { platform } from '@/platform';
 import { Button, toast } from '@/ui';
+import { shellMessages } from './messages';
 
 /** the explanation under the title: what does not work and who can fix it */
 export function contractBannerText(state: ContractState, where: { desktop: boolean; native: boolean }): string {
   const { compatibility, missing, contract } = state;
+  const { t } = shellMessages;
   if (compatibility.status === 'server-outdated') {
-    const what = missing.length
-      ? `Nie działają: ${missingLabels(missing).join(', ')}.`
-      : contract.capabilities
-        ? 'Część nowszych funkcji może nie działać.'
-        : 'Serwer nie podaje, które funkcje obsługuje, więc nowsze (np. karty w rozmowach prywatnych, integracja z herdr) mogą zgłaszać błędy.';
-    return `${what} Poproś administratora o aktualizację serwera Hive5.`;
+    const what = missing.length ? t('contract.notWorking', { list: missingLabels(missing).join(', ') }) : contract.capabilities ? t('contract.someMayFail') : t('contract.noCapabilities');
+    return t('contract.askAdmin', { what });
   }
   if (compatibility.status === 'client-outdated') {
-    const how = where.desktop ? 'Zainstaluj aktualizację aplikacji.' : where.native ? 'Zaktualizuj aplikację Hive5 na tym urządzeniu.' : 'Odśwież stronę, aby wczytać nową wersję.';
-    return `Serwer używa nowszej wersji kontraktu niż ta aplikacja — część widoków może pokazywać błędy. ${how}`;
+    const how = where.desktop ? t('contract.howDesktop') : where.native ? t('contract.howNative') : t('contract.howWeb');
+    return t('contract.clientOutdated', { how });
   }
   return '';
 }
@@ -33,26 +31,26 @@ function UpdateAppButton() {
       try {
         const update = await platform.checkForUpdate(getUpdateChannel());
         if (!update) {
-          toast.info('Brak nowszej wersji aplikacji', { description: 'Serwer jest nowszy niż najnowsze wydanie aplikacji. Spróbuj ponownie później.' });
+          toast.info(shellMessages.t('contract.noUpdate'), { description: shellMessages.t('contract.noUpdateBody') });
           return;
         }
         await update.install();
       } catch (err) {
-        toast.error('Nie udało się zaktualizować aplikacji', { description: err instanceof Error ? err.message : String(err) });
+        toast.error(shellMessages.t('contract.updateFailed'), { description: err instanceof Error ? err.message : String(err) });
       } finally {
         setChecking(false);
       }
     };
     return (
       <Button size="sm" variant="primary" icon={<Download className="size-4" />} loading={checking} onClick={() => void run()}>
-        Zaktualizuj aplikację
+        {shellMessages.t('contract.updateApp')}
       </Button>
     );
   }
   if (platform.isNative) return null;
   return (
     <Button size="sm" variant="outline" icon={<RefreshCw className="size-4" />} onClick={() => window.location.reload()}>
-      Odśwież stronę
+      {shellMessages.t('contract.refresh')}
     </Button>
   );
 }
@@ -99,8 +97,8 @@ function ContractMismatchStrip({ endpoint }: { endpoint: string }) {
       <div className="flex min-w-0 flex-1 basis-80 items-start gap-2.5">
         <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-warning" />
         <div className="min-w-0">
-          <p className="font-medium text-balance text-fg">Serwer zwrócił nieoczekiwane dane</p>
-          <p className="max-w-[75ch] text-pretty text-muted">Część widoków może się nie wczytać ({endpoint}). Zaktualizuj serwer lub aplikację Hive5.</p>
+          <p className="font-medium text-balance text-fg">{shellMessages.t('gate.contractTitle')}</p>
+          <p className="max-w-[75ch] text-pretty text-muted">{shellMessages.t('contract.mismatchBody', { endpoint })}</p>
         </div>
       </div>
       <UpdateAppButton />

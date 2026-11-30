@@ -44,6 +44,9 @@ Where the details live:
   Polish exists only as a translation (the `pl` translation files). Applied migrations and published
   plugin / catalog versions stay as they are (immutable). Discuss with the owner in the language
   they use.
+- UI language (D42): every UI string goes through an i18n catalog (`defineMessages` from `@/shell`
+  / `@/lib/i18n`) with both `en` and `pl` entries, no em dash; dates and numbers through the locale
+  helpers in `@/lib/i18n`, never a hard-coded `'pl-PL'`.
 
 ## 3. Module boundaries
 

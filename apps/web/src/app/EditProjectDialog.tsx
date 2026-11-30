@@ -9,6 +9,7 @@ import { ModuleSlot } from '@/lib/slots';
 import { useServerCapability } from '@/lib/server-contract';
 import { ProjectReposSection } from './ProjectRepos';
 import { useSession } from './session';
+import { projectMessages } from './project.messages';
 
 const GITHUB_REPO_RE = /^[\w.-]+\/[\w.-]+$/;
 
@@ -59,6 +60,7 @@ export function projectPatch(project: Project, d: Draft, legacyRepo = true): Upd
 /** Settings → Projekty: name, description, repository and integration mapping, archive (admins). */
 export function EditProjectDialog({ project, onClose }: { project: Project | null; onClose: () => void }) {
   const { org } = useSession();
+  const { t } = projectMessages.useT();
   const qc = useQueryClient();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [confirmArchive, setConfirmArchive] = useState(false);
@@ -74,11 +76,11 @@ export function EditProjectDialog({ project, onClose }: { project: Project | nul
     mutationFn: (body: UpdateProjectBody) => api.patch<{ project: Project }>(`/api/projects/${project!.id}`, body),
     onSuccess: ({ project: p }, body) => {
       void qc.invalidateQueries({ queryKey: coreKeys.projects(org.id) });
-      toast.success(body.archived === true ? `Zarchiwizowano projekt ${p.name}` : body.archived === false ? `Przywrócono projekt ${p.name}` : 'Zapisano projekt');
+      toast.success(body.archived === true ? t('edit.archived', { name: p.name }) : body.archived === false ? t('edit.restored', { name: p.name }) : t('edit.saved'));
       setConfirmArchive(false);
       onClose();
     },
-    onError: (err) => toast.error('Nie udało się zapisać projektu', { description: (err as Error).message }),
+    onError: (err) => toast.error(t('edit.failed'), { description: (err as Error).message }),
   });
 
   if (!project || !draft) return null;
@@ -92,12 +94,8 @@ export function EditProjectDialog({ project, onClose }: { project: Project | nul
       <Dialog
         open
         onClose={onClose}
-        title={`Projekt ${project.name}`}
-        description={
-          reposSupported
-            ? 'Repozytoria i mapowania integracji używane przez agentów (git worktree zadań), automatyzacje i synchronizację zadań.'
-            : 'Repozytorium i mapowania integracji używane przez agentów (git worktree zadań), automatyzacje i synchronizację zadań.'
-        }
+        title={t('edit.title', { name: project.name })}
+        description={reposSupported ? t('edit.descriptionRepos') : t('edit.descriptionRepo')}
         footer={
           <>
             <Button
@@ -106,54 +104,44 @@ export function EditProjectDialog({ project, onClose }: { project: Project | nul
               icon={archived ? <ArchiveRestore className="size-4" /> : <Archive className="size-4" />}
               onClick={() => (archived ? save.mutate({ archived: false }) : setConfirmArchive(true))}
             >
-              {archived ? 'Przywróć' : 'Archiwizuj'}
+              {archived ? t('edit.restore') : t('edit.archive')}
             </Button>
             <Button variant="ghost" onClick={onClose}>
-              Anuluj
+              {t('cancel')}
             </Button>
             <Button variant="primary" loading={save.isPending} disabled={!draft.name.trim() || repoInvalid || Object.keys(patch).length === 0} onClick={() => save.mutate(patch)}>
-              Zapisz
+              {t('save')}
             </Button>
           </>
         }
       >
         <div className="space-y-4">
-          <Field label="Nazwa">{(p) => <Input {...p} value={draft.name} onChange={set('name')} />}</Field>
-          <Field label="Opis">{(p) => <Textarea {...p} value={draft.description} onChange={set('description')} rows={3} />}</Field>
+          <Field label={t('name')}>{(p) => <Input {...p} value={draft.name} onChange={set('name')} />}</Field>
+          <Field label={t('description')}>{(p) => <Textarea {...p} value={draft.description} onChange={set('description')} rows={3} />}</Field>
           {reposSupported && <ProjectReposSection project={project} />}
           <div className="grid gap-4 sm:grid-cols-2">
             {!reposSupported && (
               <>
-                <Field label="Repozytorium GitHub" help="owner/nazwa — agenci pracują w git worktree tego repozytorium" error={repoInvalid ? 'Format: owner/nazwa' : undefined}>
+                <Field label={t('edit.githubRepo')} help={t('edit.githubRepoHelp')} error={repoInvalid ? t('edit.githubRepoFormat') : undefined}>
                   {(p) => <Input {...p} value={draft.githubRepo} onChange={set('githubRepo')} placeholder="acme/sklep" autoComplete="off" />}
                 </Field>
-                <Field label="Domyślna gałąź" help="Puste = gałąź domyślna repozytorium">
+                <Field label={t('edit.defaultBranch')} help={t('edit.defaultBranchHelp')}>
                   {(p) => <Input {...p} value={draft.defaultBranch} onChange={set('defaultBranch')} placeholder="main" autoComplete="off" />}
                 </Field>
               </>
             )}
             {(!linearBoards || text(project.settings?.linearTeamId) !== '') && (
-              <Field
-                label="Linear — zespół (ID)"
-                help={linearBoards ? 'Dawne ustawienie. Zespół Linear przypisujesz teraz do tablicy (Zadania → Tablice); to pole działa tylko, gdy żadna tablica nie ma tego zespołu.' : undefined}
-              >
+              <Field label={t('edit.linearTeam')} help={linearBoards ? t('edit.linearTeamHelp') : undefined}>
                 {(p) => <Input {...p} value={draft.linearTeamId} onChange={set('linearTeamId')} autoComplete="off" />}
               </Field>
             )}
-            <Field label="Linear — projekt (ID)">{(p) => <Input {...p} value={draft.linearProjectId} onChange={set('linearProjectId')} autoComplete="off" />}</Field>
-            <Field
-              label="Sentry — projekt (slug)"
-              help={
-                repoWebhooks
-                  ? 'Dla całego projektu. Projekt Sentry jednego repozytorium ustawisz w sekcji Repozytoria; ma on pierwszeństwo.'
-                  : 'Błędy z tego projektu Sentry trafiają do tego projektu Hive5'
-              }
-            >
+            <Field label={t('edit.linearProject')}>{(p) => <Input {...p} value={draft.linearProjectId} onChange={set('linearProjectId')} autoComplete="off" />}</Field>
+            <Field label={t('edit.sentryProject')} help={repoWebhooks ? t('edit.sentryHelpRepos') : t('edit.sentryHelp')}>
               {(p) => <Input {...p} value={draft.sentryProject} onChange={set('sentryProject')} placeholder="backend" autoComplete="off" />}
             </Field>
           </div>
-          {linearBoards && <p className="text-xs text-muted">Zespół Linear przypisujesz do tablicy w Zadania → Tablice: zgłoszenia tego zespołu trafiają na tę tablicę.</p>}
-          <p className="text-xs text-muted">Token GitHub (dla prywatnych repozytoriów i wypychania gałęzi) ustawisz w Integracje → GitHub.</p>
+          {linearBoards && <p className="text-xs text-muted">{t('edit.linearBoardsNote')}</p>}
+          <p className="text-xs text-muted">{t('edit.githubTokenNote')}</p>
           {/* module sections (agents: the project's autonomy level, PLQ-430): saved on their own, not with "Save" */}
           <ModuleSlot name="project.settings" props={{ projectId: project.id, projectName: project.name }} />
         </div>
@@ -164,9 +152,9 @@ export function EditProjectDialog({ project, onClose }: { project: Project | nul
         onConfirm={() => save.mutate({ archived: true })}
         loading={save.isPending}
         danger
-        title={`Zarchiwizować projekt „${project.name}”?`}
-        description="Projekt zniknie z list i wyboru projektów. Zadania, workflow i wiedza zostają — projekt możesz przywrócić."
-        confirmLabel="Archiwizuj"
+        title={t('edit.archiveConfirm', { name: project.name })}
+        description={t('edit.archiveBody')}
+        confirmLabel={t('edit.archive')}
       />
     </>
   );

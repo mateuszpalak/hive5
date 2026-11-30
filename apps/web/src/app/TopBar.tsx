@@ -4,6 +4,7 @@ import { OrgProjectSwitcher, SearchButton, SECTION_SIDEBAR_ID } from './Sidebar'
 import type { NavItem } from '@/module-api';
 import { RightSidebarToggle } from './RightSidebar';
 import { registerTopBarSlot, TopBarButton } from './top-bar-slots';
+import { shellMessages } from './messages';
 
 const IS_MAC = detectMac();
 export const SIDEBAR_TOGGLE_SHORTCUT = 'mod+\\';
@@ -21,7 +22,7 @@ const actionsRef = registerTopBarSlot('actions');
  * Screens fill the slots with `<TopBarSlot name="center | actions">` from '@/shell'.
  */
 export function TopBar({ section, collapsed, onToggleSidebar }: { section: NavItem; collapsed: boolean; onToggleSidebar: () => void }) {
-  const label = collapsed ? 'Pokaż panel boczny' : 'Ukryj panel boczny';
+  const label = collapsed ? shellMessages.t('sidebar.show') : shellMessages.t('sidebar.hide');
   return (
     <header className="titlebar-pad hidden h-10 shrink-0 items-center gap-3 pr-2 pl-3.5 md:flex">
       <div className="flex min-w-0 shrink items-center gap-2">

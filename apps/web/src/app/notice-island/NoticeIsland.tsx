@@ -7,6 +7,8 @@ import { ModuleSlot } from '@/lib/slots';
 import { Badge, Button, cn, CountBadge } from '@/ui';
 import type { NoticeKind, NoticeSlotProps } from '../../module-api';
 import { clearNotices, currentNotice, dismissNotice, NOTICE_AUTO_DISMISS_MS, setNoticeEngaged, stepNotice, useNoticeState } from './store';
+import { formatTime, lazyRecord } from '@/lib/i18n';
+import { noticeMessages } from './messages';
 
 const IS_MAC = detectMac();
 /** ⌥⌘N / Ctrl+Alt+N — jump into the island (listed in the shortcuts help) */
@@ -23,16 +25,7 @@ const ICON: Record<NoticeKind, LucideIcon> = {
   herdr: SquareTerminal,
 };
 
-const KIND_LABEL: Record<NoticeKind, string> = {
-  mention: 'Wzmianka',
-  dm: 'Wiadomość',
-  thread: 'Wątek',
-  approval: 'Prośba o zgodę',
-  handoff: 'Prośba o wykonanie pracy',
-  decision: 'Decyzja',
-  choice: 'Pytanie',
-  herdr: 'Agent w herdr czeka',
-};
+const KIND_LABEL: Readonly<Record<NoticeKind, string>> = lazyRecord(['mention', 'dm', 'thread', 'approval', 'handoff', 'decision', 'choice', 'herdr'], (k) => noticeMessages.t(`kind.${k}`));
 
 type Mode = 'collapsed' | 'hover' | 'open';
 
@@ -40,7 +33,7 @@ const HOVER_OPEN_MS = 280;
 
 function timeLabel(iso: string): string {
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' });
+  return formatTime(d);
 }
 
 function usePageVisible(): boolean {
@@ -229,7 +222,7 @@ export function NoticeIsland() {
     <>
       {/* screen readers hear each arrival once (polite: it never interrupts) */}
       <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
-        {state.announce && <span key={state.announce.seq}>Nowe powiadomienie: {state.announce.text}</span>}
+        {state.announce && <span key={state.announce.seq}>{noticeMessages.t('announce', { text: state.announce.text })}</span>}
       </div>
       {notice && slotProps && (
         <div className="notice-island-anchor pointer-events-none fixed inset-x-2 z-[45] flex justify-center md:inset-x-0">
@@ -268,7 +261,7 @@ export function NoticeIsland() {
                 type="button"
                 aria-expanded={open}
                 aria-controls={open ? bodyId : undefined}
-                title={open ? 'Zwiń' : `Rozwiń (Esc zwija)`}
+                title={open ? noticeMessages.t('collapse') : noticeMessages.t('expand')}
                 onClick={() => (mode === 'open' ? collapse(true) : openCard())}
                 className="flex h-full min-w-0 flex-1 items-center gap-2.5 rounded-[20px] pr-2 pl-1.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
               >
@@ -295,29 +288,29 @@ export function NoticeIsland() {
                   )}
                   {!open && notice.body && <span className="text-sidebar-muted"> · {notice.body}</span>}
                 </span>
-                {notice.sticky && <Hand className="size-4 shrink-0 text-accent" aria-label="Czeka na Ciebie" role="img" />}
+                {notice.sticky && <Hand className="size-4 shrink-0 text-accent" aria-label={noticeMessages.t('waiting')} role="img" />}
                 {!open && count > 1 && <CountBadge count={count} className="shadow-none" />}
-                {!open && count > 1 && <span className="sr-only">powiadomień w kolejce: {count}</span>}
+                {!open && count > 1 && <span className="sr-only">{noticeMessages.t('queued', { count })}</span>}
               </button>
               {open && count > 1 && (
-                <div className="flex shrink-0 items-center" role="group" aria-label="Kolejka powiadomień">
-                  <IslandIconButton label="Poprzednie powiadomienie (←)" onClick={() => stepNotice(-1)}>
+                <div className="flex shrink-0 items-center" role="group" aria-label={noticeMessages.t('queue')}>
+                  <IslandIconButton label={noticeMessages.t('prev')} onClick={() => stepNotice(-1)}>
                     <ChevronLeft />
                   </IslandIconButton>
                   <span className="min-w-9 text-center text-xs text-sidebar-muted tabular-nums" aria-live="off">
                     {index + 1}/{count}
                   </span>
-                  <IslandIconButton label="Następne powiadomienie (→)" onClick={() => stepNotice(1)}>
+                  <IslandIconButton label={noticeMessages.t('next')} onClick={() => stepNotice(1)}>
                     <ChevronRight />
                   </IslandIconButton>
                 </div>
               )}
               {open && (
                 <>
-                  <IslandIconButton label="Zwiń (Esc)" onClick={() => collapse(true)} className="max-md:hidden">
+                  <IslandIconButton label={noticeMessages.t('collapseEsc')} onClick={() => collapse(true)} className="max-md:hidden">
                     <ChevronUp />
                   </IslandIconButton>
-                  <IslandIconButton label="Ukryj to powiadomienie" onClick={() => dismissNotice(notice.key)}>
+                  <IslandIconButton label={noticeMessages.t('dismiss')} onClick={() => dismissNotice(notice.key)}>
                     <X />
                   </IslandIconButton>
                 </>
@@ -340,7 +333,7 @@ export function NoticeIsland() {
                 </div>
                 {notice.sticky && (
                   <Badge tone="waiting" className="mb-2 group-has-[[data-notice-replaces-body]]/notice:hidden">
-                    Czeka na Ciebie
+                    {noticeMessages.t('waiting')}
                   </Badge>
                 )}
                 {notice.body && <p className="mb-3 line-clamp-4 text-sm break-words whitespace-pre-line text-fg group-has-[[data-notice-replaces-body]]/notice:hidden">{notice.body}</p>}
@@ -350,13 +343,13 @@ export function NoticeIsland() {
                 <div className="mt-3 flex items-center gap-2 border-t border-border pt-2.5">
                   {notice.link && (
                     <Button size="sm" variant="outline" icon={<ExternalLink className="size-4" />} onClick={openSource}>
-                      Otwórz
+                      {noticeMessages.t('open')}
                     </Button>
                   )}
                   <Button size="sm" variant="ghost" onClick={() => dismissNotice(notice.key)}>
-                    {notice.sticky ? 'Później' : 'Ukryj'}
+                    {notice.sticky ? noticeMessages.t('later') : noticeMessages.t('hide')}
                   </Button>
-                  <span className="ml-auto text-xs text-subtle pointer-coarse:hidden">Esc zwija</span>
+                  <span className="ml-auto text-xs text-subtle pointer-coarse:hidden">{noticeMessages.t('escCollapses')}</span>
                 </div>
               </div>
             )}

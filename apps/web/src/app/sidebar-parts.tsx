@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
 import { ChevronDown, Plus } from 'lucide-react';
 import { Button, CountBadge, cn } from '@/ui';
+import { shellMessages } from './messages';
 
 /** Building blocks for module sidebar sections (consistent look). */
 export function SidebarHeading({ children, action }: { children: ReactNode; action?: ReactNode }) {
@@ -159,7 +160,7 @@ export function SidebarMore({ hidden, expanded, onToggle }: { hidden: number; ex
       <span className="flex size-5 shrink-0 items-center justify-center">
         <ChevronDown className={cn('size-4 transition-transform', expanded && 'rotate-180')} />
       </span>
-      <span className="min-w-0 flex-1 truncate">{expanded ? 'Pokaż mniej' : `+${hidden} więcej`}</span>
+      <span className="min-w-0 flex-1 truncate">{expanded ? shellMessages.t('sidebar.showLess') : shellMessages.t('sidebar.showMore', { count: hidden })}</span>
     </button>
   );
 }

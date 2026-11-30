@@ -8,11 +8,14 @@
  * say) — then keep today's behaviour instead of hiding things that may well work.
  */
 import { useSyncExternalStore } from 'react';
+import { lazyRecord } from '@/lib/i18n';
+import { libMessages } from './messages';
 import {
   API_CONTRACT_REVISION,
   contractCompatibility,
   missingCapabilities,
   readServerContract,
+  SERVER_CAPABILITIES,
   serverHas,
   type AnnouncedContract,
   type ContractCompatibility,
@@ -21,40 +24,7 @@ import {
 } from '@hive/contracts';
 
 /** what the person loses without a capability (shown in the update banner and next to gated UI) */
-export const CAPABILITY_LABEL: Record<ServerCapability, string> = {
-  'cors-methods': 'zapisywanie zmian z aplikacji desktopowej',
-  'dm-tabs': 'karty w rozmowach prywatnych',
-  herdr: 'integracja z herdr zapisana na serwerze',
-  'choice-cards': 'karty wyboru od agentów',
-  'channel-router': 'odpowiedzi agentów bez @wzmianki',
-  'limit-pause': 'pauza agentów przy limicie',
-  'chain-brake': 'hamulec łańcucha agentów',
-  'chat-steer': 'korygowanie trwającej odpowiedzi agenta',
-  'chat-approvals': 'zatwierdzenia narzędzi w rozmowie',
-  'search-operators': 'operatory wyszukiwania (from:, in:, has:)',
-  'agent-learning': 'oceny odpowiedzi agentów',
-  'sidebar-groups': 'grupy w pasku bocznym',
-  'chat-appearance': 'wygląd rozmowy',
-  'text-statuses': 'statusy tekstowe',
-  'permission-rules': 'reguły „Zawsze pozwalaj na…” przy zgodach agentów',
-  'autonomy-levels': 'poziomy autonomii agentów (Ask / Auto / Full)',
-  'stop-rules': 'reguły zatrzymania dla niebezpiecznych poleceń',
-  decisions: 'prośby o decyzję (hive ask)',
-  'plan-first': 'tryb „Najpierw plan” agentów',
-  'claude-code-import': 'import rozmów z Claude Code',
-  'herdr-live': 'praca z sesjami herdr na żywo',
-  'project-repos': 'wiele repozytoriów w projekcie',
-  'task-boards': 'tablice w Zadaniach',
-  'task-repos': 'repozytorium zadania i wybór repozytorium przez agenta',
-  'code-index-repos': 'indeks kodu osobno dla każdego repozytorium',
-  'device-repo-paths': 'ścieżki lokalne osobno dla każdego repozytorium na urządzeniu',
-  'linear-boards': 'zespół Linear przypisany do tablicy',
-  'repo-webhooks': 'webhooki i checki CI osobno dla każdego repozytorium',
-  'permission-rules-repo': 'reguły zgód na pliki osobno dla każdego repozytorium',
-  'channel-boards': 'domyślna tablica kanału',
-  'org-invites': 'zapraszanie osób do zespołu',
-  'worktree-cleanup': 'sprzątanie worktree po scaleniu PR',
-};
+export const CAPABILITY_LABEL: Readonly<Record<ServerCapability, string>> = lazyRecord(SERVER_CAPABILITIES, (c) => libMessages.t(`capability.${c}`));
 
 let current: ServerContract | null = null;
 let version: string | null = null;
@@ -156,8 +126,8 @@ export function useContractState(): ContractState | null {
 
 /** one-line title of an incompatible state (banner, status bar tooltip) */
 export function compatibilityTitle(c: ContractCompatibility): string | null {
-  if (c.status === 'server-outdated') return `Serwer wymaga aktualizacji (wersja ${c.server}, potrzebna ${c.required})`;
-  if (c.status === 'client-outdated') return `Zaktualizuj aplikację (serwer: wersja ${c.server}, aplikacja: ${c.client})`;
+  if (c.status === 'server-outdated') return libMessages.t('contract.serverOutdated', { server: c.server, required: c.required });
+  if (c.status === 'client-outdated') return libMessages.t('contract.clientOutdated', { server: c.server, client: c.client });
   return null;
 }
 

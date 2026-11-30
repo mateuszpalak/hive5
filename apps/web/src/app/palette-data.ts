@@ -10,6 +10,7 @@ import {
   Hash,
   KanbanSquare,
   Keyboard,
+  Languages,
   LifeBuoy,
   Lock,
   MessageSquare,
@@ -35,6 +36,8 @@ import { hasSearchInput, type ChatSearchQuery } from '@/lib/search-chips';
 import { webModules } from './modules';
 import { useSession } from './session';
 import { allNavItems } from './TopNav';
+import { type LocalePreference } from '@/lib/i18n';
+import { shellMessages } from './messages';
 
 /**
  * Data behind the ⌘K palette. Chat data is read through the chat module's query keys
@@ -101,7 +104,7 @@ export function useMarkChannelRead(): (channelId: Id) => Promise<void> {
         await api.post(`/api/chat/channels/${channelId}/read`, { allTabs: true });
       } catch (err) {
         if (before) qc.setQueryData(key, before);
-        toast.error('Nie udało się oznaczyć jako przeczytane', { description: err instanceof Error ? err.message : String(err) });
+        toast.error(shellMessages.t('palette.markReadFailed'), { description: err instanceof Error ? err.message : String(err) });
       }
     },
     [qc, org.id],
@@ -111,8 +114,9 @@ export function useMarkChannelRead(): (channelId: Id) => Promise<void> {
 export function dmTitle(c: PaletteChannel, me: Id, dir: PaletteDirectory | undefined): string {
   if (!isDirectKind(c.kind)) return c.name;
   const others = (c.members ?? []).filter((m) => !(m.kind === 'user' && m.id === me));
-  if (!others.length) return 'Ty';
-  return others.map((m) => (m.kind === 'user' ? (dir?.users.find((u) => u.id === m.id)?.name ?? 'Nieznany użytkownik') : (dir?.agents.find((a) => a.id === m.id)?.name ?? 'Agent'))).join(', ');
+  const { t } = shellMessages;
+  if (!others.length) return t('you');
+  return others.map((m) => (m.kind === 'user' ? (dir?.users.find((u) => u.id === m.id)?.name ?? t('unknownUser')) : (dir?.agents.find((a) => a.id === m.id)?.name ?? t('agent')))).join(', ');
 }
 
 export function taskKeyPrefix(projectSlug: string): string {
@@ -133,20 +137,22 @@ function useDebounced<T>(value: T, ms: number): T {
   return v;
 }
 
-const THEMES: { id: ThemePreference; label: string; icon: typeof Sun }[] = [
-  { id: 'light', label: 'Jasny motyw', icon: Sun },
-  { id: 'dark', label: 'Ciemny motyw', icon: Moon },
-  { id: 'system', label: 'Motyw systemowy', icon: Monitor },
+const THEMES: { id: ThemePreference; icon: typeof Sun }[] = [
+  { id: 'light', icon: Sun },
+  { id: 'dark', icon: Moon },
+  { id: 'system', icon: Monitor },
 ];
 
+const LANGUAGES: LocalePreference[] = ['en', 'pl', 'system'];
+
 /** Settings tabs reachable from the palette (core tabs; module tabs come from settingsPanels). */
-export const SETTINGS_PAGES: { tab: string; label: string; keywords: string[]; icon: typeof Sun }[] = [
-  { tab: 'profile', label: 'Ustawienia: profil', keywords: ['konto', 'motyw', 'wygląd'], icon: UserIcon },
-  { tab: 'appearance', label: 'Ustawienia: wygląd', keywords: ['motyw', 'dymki', 'tapeta', 'rozmiar tekstu', 'gęstość', 'czat'], icon: Palette },
-  { tab: 'notifications', label: 'Ustawienia: powiadomienia', keywords: ['dźwięk', 'wyciszenie', 'alerty', 'notifications'], icon: Bell },
-  { tab: 'projects', label: 'Ustawienia: projekty', keywords: ['repozytorium', 'github'], icon: FolderKanban },
-  { tab: 'org', label: 'Ustawienia: organizacja', keywords: ['członkowie', 'role', 'zespół'], icon: Users },
-  { tab: 'experimental', label: 'Ustawienia: funkcje eksperymentalne', keywords: ['podgląd', 'preview', 'beta'], icon: FlaskConical },
+export const SETTINGS_PAGES: { tab: 'profile' | 'appearance' | 'notifications' | 'projects' | 'org' | 'experimental'; keywords: string[]; icon: typeof Sun }[] = [
+  { tab: 'profile', keywords: ['konto', 'motyw', 'wygląd', 'account', 'profile'], icon: UserIcon },
+  { tab: 'appearance', keywords: ['motyw', 'dymki', 'tapeta', 'rozmiar tekstu', 'gęstość', 'czat', 'język', 'theme', 'language', 'appearance'], icon: Palette },
+  { tab: 'notifications', keywords: ['dźwięk', 'wyciszenie', 'alerty', 'notifications', 'sound'], icon: Bell },
+  { tab: 'projects', keywords: ['repozytorium', 'github', 'repository', 'projects'], icon: FolderKanban },
+  { tab: 'org', keywords: ['członkowie', 'role', 'zespół', 'members', 'team'], icon: Users },
+  { tab: 'experimental', keywords: ['podgląd', 'preview', 'beta'], icon: FlaskConical },
 ];
 
 export interface PaletteData {
@@ -254,8 +260,26 @@ export function usePaletteItems(open: boolean, query: string, extraCommands: Pal
     }
     for (const n of allNavItems) out.push({ key: `page:${n.to}`, kind: 'page', label: n.label, group: GROUP.pages, to: n.to, icon: n.icon, ...(n.shortLabel ? { keywords: [n.shortLabel] } : {}) });
     // PLQ-467: my own profile page (the one others see, with "Edit profile")
-    out.push({ key: 'page:me', kind: 'page', label: 'Mój profil', hint: user.name, keywords: ['profil', 'konto', 'ja', user.email], group: GROUP.pages, to: `/people/${user.id}`, icon: CircleUser });
-    for (const s of SETTINGS_PAGES) out.push({ key: `page:settings:${s.tab}`, kind: 'page', label: s.label, keywords: s.keywords, group: GROUP.pages, to: `/settings?tab=${s.tab}`, icon: s.icon });
+    out.push({
+      key: 'page:me',
+      kind: 'page',
+      label: shellMessages.t('nav.myProfile'),
+      hint: user.name,
+      keywords: ['profil', 'konto', 'ja', 'profile', 'me', user.email],
+      group: GROUP.pages,
+      to: `/people/${user.id}`,
+      icon: CircleUser,
+    });
+    for (const s of SETTINGS_PAGES)
+      out.push({
+        key: `page:settings:${s.tab}`,
+        kind: 'page',
+        label: shellMessages.t(`palette.settings.${s.tab}`),
+        keywords: s.keywords,
+        group: GROUP.pages,
+        to: `/settings?tab=${s.tab}`,
+        icon: s.icon,
+      });
 
     // commands
     const cmd = (c: PaletteCommand): PaletteItem => ({
@@ -275,19 +299,28 @@ export function usePaletteItems(open: boolean, query: string, extraCommands: Pal
     out.push(
       cmd({
         id: 'core.support.report',
-        label: 'Zgłoś problem',
+        label: shellMessages.t('palette.report'),
         hint: 'Support',
         keywords: ['support', 'pomoc', 'help', 'błąd', 'bug', 'zgłoszenie', 'kontakt'],
         icon: LifeBuoy,
         to: '/support#zglos-problem',
       }),
     );
-    out.push(cmd({ id: 'core.shortcuts', label: 'Skróty klawiaturowe', keywords: ['klawiatura', 'pomoc', 'shortcuts'], icon: Keyboard, shortcut: 'mod+/', run: () => openShortcutsHelp() }));
+    out.push(
+      cmd({
+        id: 'core.shortcuts',
+        label: shellMessages.t('shortcuts.title'),
+        keywords: ['klawiatura', 'pomoc', 'shortcuts', 'keyboard'],
+        icon: Keyboard,
+        shortcut: 'mod+/',
+        run: () => openShortcutsHelp(),
+      }),
+    );
     for (const t of THEMES) {
       out.push(
         cmd({
           id: `core.theme.${t.id}`,
-          label: t.label,
+          label: shellMessages.t(`palette.theme.${t.id}`),
           keywords: ['motyw', 'wygląd', 'theme'],
           icon: t.icon,
           run: () => {
@@ -297,10 +330,25 @@ export function usePaletteItems(open: boolean, query: string, extraCommands: Pal
         }),
       );
     }
-    for (const o of orgs) if (o.id !== org.id) out.push(cmd({ id: `core.org.${o.id}`, label: `Przełącz organizację: ${o.name}`, keywords: ['organizacja'], icon: Users, run: () => setOrg(o.id) }));
-    if (project) out.push(cmd({ id: 'core.project.all', label: 'Pokaż wszystkie projekty', keywords: ['projekt'], icon: FolderKanban, run: () => setProject(null) }));
+    for (const l of LANGUAGES) {
+      out.push(
+        cmd({
+          id: `core.language.${l}`,
+          label: shellMessages.t(`palette.lang.${l}`),
+          keywords: ['język', 'language', 'english', 'polski'],
+          icon: Languages,
+          run: () => void updateSettings({ locale: l }),
+        }),
+      );
+    }
+    for (const o of orgs)
+      if (o.id !== org.id) out.push(cmd({ id: `core.org.${o.id}`, label: shellMessages.t('palette.switchOrg', { name: o.name }), keywords: ['organizacja'], icon: Users, run: () => setOrg(o.id) }));
+    if (project) out.push(cmd({ id: 'core.project.all', label: shellMessages.t('palette.allProjects'), keywords: ['projekt'], icon: FolderKanban, run: () => setProject(null) }));
     for (const p of projects)
-      if (p.id !== project?.id) out.push(cmd({ id: `core.project.${p.id}`, label: `Przełącz projekt: ${p.name}`, keywords: ['projekt', p.slug], icon: FolderKanban, run: () => setProject(p.id) }));
+      if (p.id !== project?.id)
+        out.push(
+          cmd({ id: `core.project.${p.id}`, label: shellMessages.t('palette.switchProject', { name: p.name }), keywords: ['projekt', p.slug], icon: FolderKanban, run: () => setProject(p.id) }),
+        );
     for (const c of [...moduleCommands, ...registered]) if (!c.minRole || hasRole(c.minRole)) out.push(cmd(c));
     return out;
   }, [
@@ -410,7 +458,7 @@ export function useNewMessageItems(open: boolean, onPick: (member: Mention, labe
         key: `person-agent:${a.id}`,
         kind: 'agent',
         label: a.name,
-        hint: a.role || 'Agent',
+        hint: a.role || shellMessages.t('agent'),
         keywords: [a.slug, 'agent'],
         group: GROUP.agents,
         avatar: { name: a.name, src: a.avatar, kind: 'agent' },

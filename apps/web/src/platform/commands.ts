@@ -10,6 +10,7 @@
  * should not pull in up front.
  */
 import type { CommandError_Serialize, commands } from './bindings';
+import { platformMessages } from './messages';
 
 /** what a failed command rejects with (the serialized `CommandError` enum of error.rs) */
 export type CommandError = CommandError_Serialize;
@@ -18,7 +19,7 @@ export type CommandErrorKind = CommandError['kind'];
 
 type CommandResult<T> = { status: 'ok'; data: T } | { status: 'error'; error: CommandError };
 
-/** User-facing text of a command error (Polish). Exhaustive: a new Rust variant fails typecheck here. */
+/** User-facing text of a command error (active language). Exhaustive: a new Rust variant fails typecheck here. */
 export function commandErrorMessage(error: CommandError): string {
   switch (error.kind) {
     case 'CoreUnavailable':
@@ -30,18 +31,18 @@ export function commandErrorMessage(error: CommandError): string {
     case 'Unsupported':
       return error.message;
     case 'Timeout':
-      return `${error.message} — spróbuj ponownie`;
+      return platformMessages.t('error.timeout', { message: error.message });
     case 'Network':
-      return `Nie udało się połączyć z serwerem: ${error.message}`;
+      return platformMessages.t('error.network', { message: error.message });
     case 'Protocol':
-      return `Niezgodna wersja Hive5 Core: ${error.message}`;
+      return platformMessages.t('error.protocol', { message: error.message });
     default:
       return unreachable(error);
   }
 }
 
 function unreachable(error: never): string {
-  return String((error as { message?: unknown }).message ?? 'Nieznany błąd');
+  return String((error as { message?: unknown }).message ?? platformMessages.t('error.unknown'));
 }
 
 /** A desktop command failed; `error` is the typed `CommandError` from Rust. */
@@ -64,7 +65,7 @@ export class PlatformCommandError extends Error {
 /** Hive5 Core is not available here (browser, mobile). */
 export class CoreUnavailableError extends PlatformCommandError {
   override name = 'CoreUnavailableError';
-  constructor(message = 'Hive5 Core jest dostępny tylko w aplikacji desktop Hive5') {
+  constructor(message = platformMessages.t('error.coreUnavailable')) {
     super({ kind: 'CoreUnavailable', message });
   }
 }
@@ -79,7 +80,7 @@ export async function run<T>(result: Promise<CommandResult<T>>): Promise<T> {
   if (r.status === 'ok') return r.data;
   const error: unknown = r.error;
   if (isCommandError(error)) throw new PlatformCommandError(error);
-  throw new Error(typeof error === 'string' ? error : 'Nieoczekiwany błąd aplikacji desktop');
+  throw new Error(typeof error === 'string' ? error : platformMessages.t('error.unexpected'));
 }
 
 function isCommandError(value: unknown): value is CommandError {

@@ -10,23 +10,14 @@ import {
   type ProjectRepoSourceKind,
   type UpdateProjectRepoBody,
 } from '@hive/contracts';
+import { lazyRecord } from '@/lib/i18n';
+import { projectMessages } from './project.messages';
 
 /** PLQ-451 (D36): logic of Settings → Projects → "Repositories" (kept apart for tests). */
 
-export const REPO_ROLE_LABEL: Record<ProjectRepoRole, string> = {
-  service: 'Usługa',
-  frontend: 'Frontend',
-  library: 'Biblioteka',
-  infra: 'Infrastruktura',
-  docs: 'Dokumentacja',
-  other: 'Inne',
-};
+export const REPO_ROLE_LABEL: Readonly<Record<ProjectRepoRole, string>> = lazyRecord(['service', 'frontend', 'library', 'infra', 'docs', 'other'], (r) => projectMessages.t(`repo.role.${r}`));
 
-export const REPO_SOURCE_LABEL: Record<ProjectRepoSourceKind, string> = {
-  github: 'GitHub',
-  url: 'Adres git',
-  path: 'Ścieżka na serwerze',
-};
+export const REPO_SOURCE_LABEL: Readonly<Record<ProjectRepoSourceKind, string>> = lazyRecord(['github', 'url', 'path'], (k) => projectMessages.t(`repo.source.${k}`));
 
 export const projectRepoKeys = {
   project: (orgId: string, projectId: string) => ['core', 'project-repos', orgId, projectId] as const,
@@ -71,13 +62,14 @@ export function nameFromSource(source: string): string {
 /** Field errors of a draft (empty = it can be saved). */
 export function repoDraftErrors(d: RepoDraft): Partial<Record<keyof RepoDraft, string>> {
   const errors: Partial<Record<keyof RepoDraft, string>> = {};
-  if (!d.name.trim()) errors.name = 'Podaj nazwę';
-  if (d.slug.trim() && !PROJECT_REPO_SLUG_RE.test(d.slug.trim())) errors.slug = 'Małe litery, cyfry i myślniki';
+  const { t } = projectMessages;
+  if (!d.name.trim()) errors.name = t('repo.err.name');
+  if (d.slug.trim() && !PROJECT_REPO_SLUG_RE.test(d.slug.trim())) errors.slug = t('repo.err.slug');
   const source = projectRepoSourceError(d.sourceKind, d.source.trim());
-  if (!d.source.trim()) errors.source = 'Podaj źródło repozytorium';
+  if (!d.source.trim()) errors.source = t('repo.err.source');
   else if (source) errors.source = source;
-  if (d.sourceKind !== 'github' && d.githubRepo.trim() && !GITHUB_REPO_RE.test(d.githubRepo.trim())) errors.githubRepo = 'Format: owner/nazwa';
-  if (d.sentryProject.trim() && !SENTRY_PROJECT_RE.test(d.sentryProject.trim())) errors.sentryProject = 'Litery, cyfry, myślniki i podkreślenia';
+  if (d.sourceKind !== 'github' && d.githubRepo.trim() && !GITHUB_REPO_RE.test(d.githubRepo.trim())) errors.githubRepo = t('repo.err.github');
+  if (d.sentryProject.trim() && !SENTRY_PROJECT_RE.test(d.sentryProject.trim())) errors.sentryProject = t('repo.err.sentry');
   return errors;
 }
 
@@ -115,7 +107,7 @@ export function updateRepoBody(repo: ProjectRepo, d: RepoDraft): UpdateProjectRe
 export function repoSummary(repo: ProjectRepo): string {
   const parts = [repo.sourceKind === 'github' ? `GitHub: ${repo.source}` : repo.source];
   if (repo.sourceKind !== 'github' && repo.githubRepo && githubRepoOfUrl(repo.source) !== repo.githubRepo) parts.push(`GitHub: ${repo.githubRepo}`);
-  if (repo.defaultBranch) parts.push(`gałąź ${repo.defaultBranch}`);
+  if (repo.defaultBranch) parts.push(projectMessages.t('repo.branch', { branch: repo.defaultBranch }));
   if (repo.sentryProject) parts.push(`Sentry: ${repo.sentryProject}`);
   return parts.join(' · ');
 }

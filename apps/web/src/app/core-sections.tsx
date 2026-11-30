@@ -5,6 +5,7 @@ import { SettingsSectionNav } from './SettingsPage';
 import { SidebarLink, SidebarNavGroup } from './sidebar-parts';
 import { SupportSectionNav } from './support/SupportPage';
 import { allNavItems, SUPPORT_NAV_ITEM } from './TopNav';
+import { shellMessages } from './messages';
 
 /**
  * Section sidebar blocks of the app itself (PLQ-445): Ustawienia's tabs, Support's shortcuts (PLQ-466), and a fallback for the few
@@ -17,7 +18,7 @@ export const FALLBACK_NAV_ITEM: NavItem = { to: '*', label: 'Hive5', icon: Layou
 function SectionsBlock() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   return (
-    <SidebarNavGroup label="Sekcje">
+    <SidebarNavGroup label={shellMessages.t('rail.sections')}>
       {allNavItems.map((item) => (
         <SidebarLink key={item.to} to={item.to} active={pathname === item.to} icon={<item.icon />} label={item.label} />
       ))}

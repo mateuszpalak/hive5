@@ -9,6 +9,7 @@ import {
   FlaskConical,
   FolderKanban,
   KeyRound,
+  Languages,
   Monitor,
   MonitorSmartphone,
   Moon,
@@ -47,58 +48,60 @@ import { ExperimentalPanel } from './ExperimentalPanel';
 import { OwnProfileCard } from './profile/OwnProfileCard';
 import { ProfileTrigger } from './profile/ProfileTrigger';
 import { StatusBarSettingsCard } from './status-bar/StatusBarSettingsCard';
+import { formatDate, formatDateTime, lazyRecord, parseLocalePreference, type LocalePreference } from '@/lib/i18n';
+import { settingsMessages } from './settings.messages';
 
-const ROLE_LABEL: Record<OrgRole, string> = { owner: 'Właściciel', admin: 'Administrator', member: 'Członek' };
+const ROLE_LABEL: Readonly<Record<OrgRole, string>> = lazyRecord(['owner', 'admin', 'member'], (r) => settingsMessages.t(`role.${r}`));
 
 /** switches the settings section (the landing page links to the others) */
 const OpenSection = createContext<(id: string) => void>(() => {});
 
-const THEMES: { id: ThemePreference; label: string; icon: LucideIcon }[] = [
-  { id: 'system', label: 'Systemowy', icon: Monitor },
-  { id: 'light', label: 'Jasny', icon: Sun },
-  { id: 'dark', label: 'Ciemny', icon: Moon },
+const THEMES: { id: ThemePreference; icon: LucideIcon }[] = [
+  { id: 'system', icon: Monitor },
+  { id: 'light', icon: Sun },
+  { id: 'dark', icon: Moon },
+];
+
+/** PLQ-478: language names are shown in their own language; „System” in the active one */
+const LANGUAGES: { id: LocalePreference; label: () => string; icon: LucideIcon }[] = [
+  { id: 'en', label: () => 'English', icon: Languages },
+  { id: 'pl', label: () => 'Polski', icon: Languages },
+  { id: 'system', label: () => settingsMessages.t('language.system'), icon: Monitor },
 ];
 
 /** what each section is for — the landing page lists the ones this person can open, in this order */
-const SECTION_HINT: Record<string, string> = {
-  appearance: 'Motyw, dymki, rozmiar tekstu i tapeta rozmów',
-  notifications: 'Co Cię powiadamia i na którym urządzeniu',
-  'ai-accounts': 'Konta Claude i Codex, na których pracują Twoi agenci',
-  devices: 'Komputery, na których mogą pracować agenci',
-  projects: 'Repozytoria, Linear i Sentry dla projektów',
-  org: 'Osoby w organizacji i ich role',
-  team: 'Kto ma wolne limity i komu zlecić pracę',
-  tokens: 'Dostęp dla Claude Code i własnych skryptów',
-};
+const SECTION_IDS = ['appearance', 'notifications', 'ai-accounts', 'devices', 'projects', 'org', 'team', 'tokens'] as const;
+const SECTION_HINT: Readonly<Record<(typeof SECTION_IDS)[number], string>> = lazyRecord(SECTION_IDS, (id) => settingsMessages.t(`hint.${id}`));
 
 /** light / dark / follow the system: only in Appearance (the overview shows the current choice and links here) */
 function ThemePicker() {
   const { updateSettings } = useSession();
   const [theme, setTheme] = useTheme();
+  const { t } = settingsMessages.useT();
   const id = useId();
   return (
     <>
       <span id={id} className="text-sm font-medium">
-        Motyw
+        {t('theme.label')}
       </span>
       <div role="radiogroup" aria-labelledby={id} className="inline-flex rounded-lg border border-border bg-surface-2 p-0.5">
-        {THEMES.map((t) => (
+        {THEMES.map((th) => (
           <button
-            key={t.id}
+            key={th.id}
             type="button"
             role="radio"
-            aria-checked={theme === t.id}
+            aria-checked={theme === th.id}
             onClick={() => {
-              setTheme(t.id);
-              void updateSettings({ theme: t.id });
+              setTheme(th.id);
+              void updateSettings({ theme: th.id });
             }}
             className={cn(
               'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-sm transition-colors [&>svg]:size-4',
-              theme === t.id ? 'bg-surface font-medium text-fg shadow-raised ring-1 ring-border' : 'text-muted hover:text-fg',
+              theme === th.id ? 'bg-surface font-medium text-fg shadow-raised ring-1 ring-border' : 'text-muted hover:text-fg',
             )}
           >
-            <t.icon aria-hidden />
-            {t.label}
+            <th.icon aria-hidden />
+            {t(`theme.${th.id}`)}
           </button>
         ))}
       </div>
@@ -106,34 +109,81 @@ function ThemePicker() {
   );
 }
 
-/** Appearance: the app theme here, the chat look from the chat module (`appearance` slot) */
+/**
+ * PLQ-478: English / Polski / System. Saved in the person's settings on the server (all their
+ * devices follow it, `useSyncedLocale` in the shell applies it); the app switches without a reload.
+ */
+function LanguagePicker() {
+  const { settings, updateSettings } = useSession();
+  const { t } = settingsMessages.useT();
+  const current = parseLocalePreference(settings.locale) ?? 'en';
+  const id = useId();
+  const hintId = useId();
+  return (
+    <>
+      <span className="min-w-0">
+        <span id={id} className="block text-sm font-medium">
+          {t('language.label')}
+        </span>
+        <span id={hintId} className="block text-xs text-muted">
+          {t('language.hint')}
+        </span>
+      </span>
+      <div role="radiogroup" aria-labelledby={id} aria-describedby={hintId} className="inline-flex rounded-lg border border-border bg-surface-2 p-0.5">
+        {LANGUAGES.map((l) => (
+          <button
+            key={l.id}
+            type="button"
+            role="radio"
+            aria-checked={current === l.id}
+            lang={l.id === 'system' ? undefined : l.id}
+            onClick={() => void updateSettings({ locale: l.id })}
+            className={cn(
+              'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-sm transition-colors [&>svg]:size-4',
+              current === l.id ? 'bg-surface font-medium text-fg shadow-raised ring-1 ring-border' : 'text-muted hover:text-fg',
+            )}
+          >
+            <l.icon aria-hidden />
+            {l.label()}
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}
+
+/** Appearance: the app theme and language here, the chat look from the chat module (`appearance` slot) */
 function AppearancePanel() {
   return (
     <Card>
       <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
         <ThemePicker />
       </div>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-3">
+        <LanguagePicker />
+      </div>
     </Card>
   );
 }
 
 function ProfilePanel() {
-  const { projects, hasRole } = useSession();
+  const { projects, hasRole, settings } = useSession();
   const [theme] = useTheme();
+  const { t } = settingsMessages.useT();
   const openSection = useContext(OpenSection);
   const panels = settingsPanelDefs(hasRole);
-  const sections = Object.keys(SECTION_HINT).flatMap((id) => panels.filter((p) => p.id === id)); // in SECTION_HINT order
-  const projectWord = { one: 'projekt', few: 'projekty' }[new Intl.PluralRules('pl-PL').select(projects.length) as 'one' | 'few'] ?? 'projektów';
+  const sections = SECTION_IDS.flatMap((id) => panels.filter((p) => p.id === id)); // in SECTION_IDS order
+  const language = LANGUAGES.find((l) => l.id === (parseLocalePreference(settings.locale) ?? 'en'));
   const meta: Record<string, string | undefined> = {
-    appearance: `Motyw: ${THEMES.find((t) => t.id === theme)?.label.toLowerCase() ?? theme}`,
-    projects: projects.length ? `${projects.length} ${projectWord}` : undefined,
+    appearance: [t('meta.theme', { theme: t(`theme.${theme}`).toLowerCase() }), language && t('meta.language', { language: language.label() })].filter(Boolean).join(' · '),
+    projects: projects.length ? t('projectsCount', { count: projects.length }) : undefined,
   };
   return (
     <div className="space-y-4">
       <OwnProfileCard />
       {sections.length > 0 && (
         <Card>
-          <CardHeader title="Najważniejsze ustawienia" />
+          <CardHeader title={t('overview.title')} />
           <ul className="divide-y divide-border">
             {sections.map((p) => (
               <li key={p.id}>
@@ -141,7 +191,7 @@ function ProfilePanel() {
                   <p.icon className="size-4 shrink-0 text-muted" aria-hidden />
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-medium">{p.label}</span>
-                    <span className="block truncate text-xs text-muted">{SECTION_HINT[p.id]}</span>
+                    <span className="block truncate text-xs text-muted">{SECTION_HINT[p.id as (typeof SECTION_IDS)[number]]}</span>
                   </span>
                   {meta[p.id] && <span className="shrink-0 text-xs text-subtle tabular-nums">{meta[p.id]}</span>}
                   <ChevronRight className="size-4 shrink-0 text-subtle" aria-hidden />
@@ -172,7 +222,7 @@ function MemberRow({ m, canEdit, isOwner, canRemove }: { m: OrgMembersResponse['
   const change = useMutation({
     mutationFn: (role: OrgRole) => api.patch(`/api/orgs/${org.id}/members/${m.userId}`, { role }),
     onSuccess: () => void qc.invalidateQueries({ queryKey: coreKeys.members(org.id) }),
-    onError: (err) => toast.error('Nie udało się zmienić roli', { description: (err as Error).message }),
+    onError: (err) => toast.error(settingsMessages.t('org.roleFailed'), { description: (err as Error).message }),
   });
   return (
     <li className="flex items-center gap-3 px-4 py-2.5">
@@ -226,16 +276,12 @@ function OrgPanel() {
     <Card>
       <CardHeader
         title={org.name}
-        description={
-          isAdmin && invitesSupported
-            ? 'Członkowie organizacji. Zaproś nowe osoby przyciskiem „Zaproś”. Administrator serwera może też wpuścić adresy z listy dozwolonych (HIVE_ALLOWED_EMAILS / HIVE_ALLOWED_DOMAINS).'
-            : 'Członkowie organizacji. Nowe osoby dołączają z zaproszenia albo z listy dozwolonych na serwerze.'
-        }
+        description={isAdmin && invitesSupported ? settingsMessages.t('org.descriptionInvite') : settingsMessages.t('org.description')}
         actions={
           isAdmin &&
           invitesSupported && (
             <Button size="sm" variant="primary" icon={<UserPlus className="size-4" />} onClick={() => setInviting(true)}>
-              Zaproś
+              {settingsMessages.t('org.invite')}
             </Button>
           )
         }
@@ -254,6 +300,7 @@ function OrgPanel() {
 function ProjectsPanel() {
   const { org, projects, hasRole } = useSession();
   const isAdmin = hasRole('admin');
+  const { t } = settingsMessages.useT();
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<Project | null>(null);
   const [showArchived, setShowArchived] = useState(false);
@@ -266,23 +313,23 @@ function ProjectsPanel() {
   return (
     <Card>
       <CardHeader
-        title="Projekty"
-        description={isAdmin ? 'Repozytoria, mapowania Linear i Sentry oraz archiwizacja. Kliknij projekt, aby edytować.' : undefined}
+        title={t('projects.title')}
+        description={isAdmin ? t('projects.description') : undefined}
         actions={
           isAdmin && (
             <div className="flex items-center gap-2">
               <Button size="sm" variant="ghost" onClick={() => setShowArchived((v) => !v)}>
-                {showArchived ? 'Ukryj zarchiwizowane' : 'Pokaż zarchiwizowane'}
+                {showArchived ? t('projects.hideArchived') : t('projects.showArchived')}
               </Button>
               <Button size="sm" variant="primary" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
-                Nowy projekt
+                {t('projects.new')}
               </Button>
             </div>
           )
         }
       />
       {list.length === 0 ? (
-        <p className="p-4 text-sm text-muted">Brak projektów.</p>
+        <p className="p-4 text-sm text-muted">{t('projects.empty')}</p>
       ) : (
         <ul className="divide-y divide-border">
           {list.map((p) => {
@@ -292,12 +339,12 @@ function ProjectsPanel() {
                 <div className="min-w-0 flex-1">
                   <p className="flex items-center gap-2 text-sm font-medium">
                     {p.name}
-                    {p.archivedAt && <Badge>Zarchiwizowany</Badge>}
+                    {p.archivedAt && <Badge>{t('projects.archived')}</Badge>}
                   </p>
                   <p className="truncate text-xs text-muted">
                     {[p.settings.githubRepo ? `GitHub: ${p.settings.githubRepo}` : null, p.settings.sentryProject ? `Sentry: ${p.settings.sentryProject}` : null, p.description || null]
                       .filter(Boolean)
-                      .join(' · ') || 'Brak repozytorium'}
+                      .join(' · ') || t('projects.noRepo')}
                   </p>
                 </div>
                 <code className="hidden text-xs text-subtle sm:block">{p.slug}</code>
@@ -326,6 +373,7 @@ function ProjectsPanel() {
 
 function TokensPanel() {
   const qc = useQueryClient();
+  const { t } = settingsMessages.useT();
   const tokens = useQuery({ queryKey: coreKeys.tokens, queryFn: () => api.get<{ tokens: ApiTokenInfo[] }>('/api/me/tokens') });
   const [name, setName] = useState('');
   const [created, setCreated] = useState<string | null>(null);
@@ -347,7 +395,7 @@ function TokensPanel() {
   });
   return (
     <Card>
-      <CardHeader title="Tokeny API" description="Osobiste tokeny, np. dla serwera MCP Hive5 w Claude Code: Authorization: Bearer <token>." />
+      <CardHeader title={t('tokens.title')} description={t('tokens.description')} />
       <form
         className="flex flex-wrap gap-2 border-b border-border p-4"
         onSubmit={(e) => {
@@ -355,32 +403,32 @@ function TokensPanel() {
           create.mutate();
         }}
       >
-        <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Nazwa, np. Laptop – Claude Code" className="max-w-sm flex-1" />
+        <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={t('tokens.namePlaceholder')} className="max-w-sm flex-1" />
         <Button type="submit" variant="primary" disabled={!name.trim()} loading={create.isPending}>
-          Utwórz token
+          {t('tokens.create')}
         </Button>
       </form>
       <ul className="divide-y divide-border">
-        {tokens.data?.tokens.map((t) => (
-          <li key={t.id} className="flex items-center gap-3 px-4 py-2.5">
+        {tokens.data?.tokens.map((tk) => (
+          <li key={tk.id} className="flex items-center gap-3 px-4 py-2.5">
             <KeyRound className="size-4 text-muted" />
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium">{t.name}</p>
+              <p className="text-sm font-medium">{tk.name}</p>
               <p className="text-xs text-muted">
-                Utworzono {new Date(t.createdAt).toLocaleDateString('pl-PL')} · {t.lastUsedAt ? `ostatnio ${new Date(t.lastUsedAt).toLocaleString('pl-PL')}` : 'nieużywany'}
+                {t('tokens.created', { date: formatDate(tk.createdAt) })} · {tk.lastUsedAt ? t('tokens.lastUsed', { date: formatDateTime(tk.lastUsedAt) }) : t('tokens.unused')}
               </p>
             </div>
-            <Button variant="ghost" size="icon-sm" aria-label="Unieważnij" onClick={() => setRevoking(t)}>
+            <Button variant="ghost" size="icon-sm" aria-label={t('tokens.revoke')} onClick={() => setRevoking(tk)}>
               <Trash2 className="size-4" />
             </Button>
           </li>
         ))}
-        {tokens.data?.tokens.length === 0 && <li className="p-4 text-sm text-muted">Brak tokenów.</li>}
+        {tokens.data?.tokens.length === 0 && <li className="p-4 text-sm text-muted">{t('tokens.empty')}</li>}
       </ul>
-      <Dialog open={created !== null} onClose={() => setCreated(null)} title="Nowy token" description="Skopiuj go teraz — nie będzie można go zobaczyć ponownie.">
+      <Dialog open={created !== null} onClose={() => setCreated(null)} title={t('tokens.newTitle')} description={t('tokens.newDescription')}>
         <div className="flex gap-2">
           <Input readOnly value={created ?? ''} onFocus={(e) => e.currentTarget.select()} className="font-mono text-xs" />
-          <Button onClick={() => void navigator.clipboard.writeText(created ?? '').then(() => toast.success('Skopiowano'))}>Kopiuj</Button>
+          <Button onClick={() => void navigator.clipboard.writeText(created ?? '').then(() => toast.success(t('tokens.copied')))}>{t('tokens.copy')}</Button>
         </div>
       </Dialog>
       <ConfirmDialog
@@ -389,9 +437,9 @@ function TokensPanel() {
         onConfirm={() => revoking && revoke.mutate(revoking.id)}
         loading={revoke.isPending}
         danger
-        title="Unieważnić token?"
-        description={`Aplikacje używające tokenu „${revoking?.name}” stracą dostęp.`}
-        confirmLabel="Unieważnij"
+        title={t('tokens.revokeConfirm')}
+        description={t('tokens.revokeBody', { name: revoking?.name ?? '' })}
+        confirmLabel={t('tokens.revoke')}
       />
     </Card>
   );
@@ -403,21 +451,22 @@ function AppPanel() {
   const [splashSound, setSplashSound] = useSplashSound();
   const [channel, setChannel] = useUpdateChannel();
   const channelId = useId();
+  const { t } = settingsMessages.useT();
   async function checkUpdate() {
     setChecking(true);
     try {
       const update = await platform.checkForUpdate(channel);
-      if (!update) toast.success('Masz najnowszą wersję');
+      if (!update) toast.success(t('app.upToDate'));
       else
-        toast.info(`Dostępna wersja ${update.version}`, {
+        toast.info(t('app.available', { version: update.version }), {
           description: update.notes,
           action: {
-            label: 'Zainstaluj i uruchom ponownie',
-            onClick: () => void update.install().catch((err: unknown) => toast.error('Nie udało się zainstalować aktualizacji', { description: err instanceof Error ? err.message : String(err) })),
+            label: t('app.install'),
+            onClick: () => void update.install().catch((err: unknown) => toast.error(t('app.installFailed'), { description: err instanceof Error ? err.message : String(err) })),
           },
         });
     } catch (err) {
-      toast.error('Nie udało się sprawdzić aktualizacji', { description: err instanceof Error ? err.message : String(err) });
+      toast.error(t('app.checkFailed'), { description: err instanceof Error ? err.message : String(err) });
     } finally {
       setChecking(false);
     }
@@ -426,34 +475,34 @@ function AppPanel() {
   return (
     <div className="space-y-4">
       <Card>
-        <CardHeader title="Aplikacja" description={platform.isNative ? 'Ustawienia aplikacji Hive5 na tym urządzeniu.' : 'Hive5 działa w przeglądarce.'} />
+        <CardHeader title={t('app.title')} description={platform.isNative ? t('app.descriptionNative') : t('app.descriptionWeb')} />
         <div className="space-y-4 p-4">
           {platform.isNative ? (
             <>
               <div className="flex flex-wrap items-center gap-3">
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium">Serwer</p>
+                  <p className="text-sm font-medium">{t('app.server')}</p>
                   <p className="truncate text-sm text-muted">{platform.serverUrl()}</p>
                 </div>
                 <Button variant="outline" onClick={() => setChanging(true)}>
-                  Zmień serwer
+                  {t('app.changeServer')}
                 </Button>
               </div>
               {platform.kind === 'desktop' && (
                 <>
                   <div className="flex items-start gap-3">
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm font-medium">Dźwięk ekranu powitalnego</p>
-                      <p className="text-sm text-muted">Brzęczenie pszczół przy uruchamianiu aplikacji.</p>
+                      <p className="text-sm font-medium">{t('app.splashSound')}</p>
+                      <p className="text-sm text-muted">{t('app.splashSoundBody')}</p>
                     </div>
-                    <Switch checked={splashSound} label={`Dźwięk ekranu powitalnego: ${splashSound ? 'wyłącz' : 'włącz'}`} onChange={setSplashSound} />
+                    <Switch checked={splashSound} label={t('app.splashSoundToggle', { action: splashSound ? t('turnOff') : t('turnOn') })} onChange={setSplashSound} />
                   </div>
                   <div className="flex flex-wrap items-start gap-3">
                     <div className="min-w-0 flex-1">
                       <label htmlFor={channelId} className="text-sm font-medium">
-                        Kanał aktualizacji
+                        {t('app.channel')}
                       </label>
-                      <p className="text-sm text-muted">Podgląd dostaje nowe wersje wcześniej, zanim trafią do wszystkich — mogą mieć błędy.</p>
+                      <p className="text-sm text-muted">{t('app.channelBody')}</p>
                     </div>
                     <Select id={channelId} value={channel} onChange={(e) => setChannel(parseUpdateChannel(e.target.value))} className="w-40">
                       {UPDATE_CHANNELS.map((c) => (
@@ -464,13 +513,13 @@ function AppPanel() {
                     </Select>
                   </div>
                   <Button variant="outline" icon={<Download className="size-4" />} loading={checking} onClick={checkUpdate}>
-                    Sprawdź aktualizacje
+                    {t('app.check')}
                   </Button>
                 </>
               )}
             </>
           ) : (
-            <p className="text-sm text-muted">Zainstaluj aplikację desktopową Hive5, aby dostawać powiadomienia systemowe i licznik nieprzeczytanych.</p>
+            <p className="text-sm text-muted">{t('app.installDesktop')}</p>
           )}
         </div>
       </Card>
@@ -481,8 +530,8 @@ function AppPanel() {
 
 type PanelGroup = 'account' | 'team' | 'agents' | 'integrations' | 'app';
 
-const GROUP_LABEL: Record<PanelGroup, string> = { account: 'Twoje konto', team: 'Zespół', agents: 'Agenci', integrations: 'Integracje', app: 'Aplikacja' };
 const GROUP_ORDER: PanelGroup[] = ['account', 'team', 'agents', 'integrations', 'app'];
+const GROUP_LABEL: Readonly<Record<PanelGroup, string>> = lazyRecord(GROUP_ORDER, (g) => settingsMessages.t(`group.${g}`));
 /** where module sections go (by what people look for, not by which module adds them); unknown → Integracje */
 const MODULE_GROUP: Record<string, PanelGroup> = { team: 'team', 'ai-accounts': 'agents', 'agents-autonomy': 'agents', devices: 'agents', a2a: 'agents', 'workflows-gate-rules': 'agents' };
 
@@ -535,15 +584,27 @@ function NotificationsPanel() {
   );
 }
 
+type CorePanelId = 'profile' | 'appearance' | 'notifications' | 'tokens' | 'org' | 'projects' | 'app' | 'experimental';
+/** a core panel; its label is translated when read */
+const core = (id: CorePanelId, icon: LucideIcon, group: PanelGroup, component: ComponentType): PanelDef => ({
+  id,
+  get label() {
+    return settingsMessages.t(`panel.${id}`);
+  },
+  icon,
+  group,
+  component,
+});
+
 const CORE_PANELS: PanelDef[] = [
-  { id: 'profile', label: 'Przegląd i profil', icon: UserIcon, group: 'account', component: withSlot('profile', ProfilePanel) },
-  { id: 'appearance', label: 'Wygląd', icon: Palette, group: 'account', component: withSlot('appearance', AppearancePanel) },
-  { id: 'notifications', label: 'Powiadomienia', icon: Bell, group: 'account', component: NotificationsPanel },
-  { id: 'tokens', label: 'Tokeny API', icon: KeyRound, group: 'account', component: withSlot('tokens', TokensPanel) },
-  { id: 'org', label: 'Członkowie', icon: Building2, group: 'team', component: OrgPanel },
-  { id: 'projects', label: 'Projekty', icon: FolderKanban, group: 'team', component: ProjectsPanel },
-  { id: 'app', label: 'Aplikacja', icon: MonitorSmartphone, group: 'app', component: withSlot('app', AppPanel) },
-  { id: 'experimental', label: 'Eksperymentalne', icon: FlaskConical, group: 'app', component: withSlot('experimental', ExperimentalPanel) },
+  core('profile', UserIcon, 'account', withSlot('profile', ProfilePanel)),
+  core('appearance', Palette, 'account', withSlot('appearance', AppearancePanel)),
+  core('notifications', Bell, 'account', NotificationsPanel),
+  core('tokens', KeyRound, 'account', withSlot('tokens', TokensPanel)),
+  core('org', Building2, 'team', OrgPanel),
+  core('projects', FolderKanban, 'team', ProjectsPanel),
+  core('app', MonitorSmartphone, 'app', withSlot('app', AppPanel)),
+  core('experimental', FlaskConical, 'app', withSlot('experimental', ExperimentalPanel)),
 ];
 
 export function settingsPanelDefs(isAllowed: (role: OrgRole) => boolean): PanelDef[] {
@@ -599,7 +660,7 @@ export function SettingsPage() {
   const items: TabItem[] = panels.map((p) => ({ id: p.id, label: p.label, icon: <p.icon /> }));
   return (
     <div className="flex h-full flex-col">
-      <PageHeader title="Ustawienia" />
+      <PageHeader title={settingsMessages.t('title')} />
       <div className={cn('border-b border-border bg-surface px-2', sidebarOpen && 'md:hidden')}>
         <Tabs items={items} value={current.id} onChange={setTab} className="border-b-0" />
       </div>
@@ -625,7 +686,7 @@ class SettingsCardBoundary extends Component<{ id: string; children: ReactNode }
     console.error(`[hive] settings card ${this.props.id} failed`, error, info.componentStack);
   }
   override render(): ReactNode {
-    if (this.state.failed) return <Card className="p-4 text-sm text-muted">Nie udało się wyświetlić tej sekcji ustawień.</Card>;
+    if (this.state.failed) return <Card className="p-4 text-sm text-muted">{settingsMessages.t('cardFailed')}</Card>;
     return this.props.children;
   }
 }

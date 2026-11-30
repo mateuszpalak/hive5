@@ -7,6 +7,7 @@ import { Badge, Button, StatusDot, STATUS_LABEL, cn } from '@/ui';
 import { useSession } from '../session';
 import { useStartDm } from './api';
 import { localTimeHint } from './format';
+import { profileMessages } from './messages';
 
 /** re-render once a minute (local time on profiles) */
 export function useMinuteClock(): Date {
@@ -33,7 +34,7 @@ export function PresenceLine({ userId, timezone, className }: { userId: Id; time
         <>
           <span aria-hidden>·</span>
           <span className="tabular-nums" title={local.diff ?? undefined}>
-            {local.time} czasu lokalnego
+            {profileMessages.t('localTimeOf', { time: local.time })}
           </span>
         </>
       )}
@@ -82,7 +83,7 @@ export interface ActionOptions {
   profileLabel?: string;
 }
 
-export function PersonActions({ userId, onAction, onProfilePage, size = 'sm', stretch = false, profileLabel = 'Otwórz profil' }: { userId: Id } & ActionOptions) {
+export function PersonActions({ userId, onAction, onProfilePage, size = 'sm', stretch = false, profileLabel = profileMessages.t('openProfile') }: { userId: Id } & ActionOptions) {
   const { user } = useSession();
   const navigate = useNavigate();
   const dm = useStartDm();
@@ -101,7 +102,7 @@ export function PersonActions({ userId, onAction, onProfilePage, size = 'sm', st
           icon={<Pencil className="size-3.5" />}
           onClick={() => go('/settings', undefined, { tab: 'profile' })}
         >
-          Edytuj profil
+          {profileMessages.t('editProfile')}
         </Button>
       ) : (
         <Button
@@ -112,7 +113,7 @@ export function PersonActions({ userId, onAction, onProfilePage, size = 'sm', st
           loading={dm.isPending}
           onClick={() => dm.mutate({ kind: 'user', id: userId }, { onSuccess: () => onAction?.() })}
         >
-          Napisz wiadomość
+          {profileMessages.t('writeMessage')}
         </Button>
       )}
       {!onProfilePage && (
@@ -147,7 +148,7 @@ export function AgentActions({ agent, onAction, size = 'sm', stretch = false }: 
         loading={dm.isPending}
         onClick={() => dm.mutate({ kind: 'agent', id: agent.id }, { onSuccess: () => onAction?.() })}
       >
-        Napisz wiadomość
+        {profileMessages.t('writeMessage')}
       </Button>
       <Button
         className={stretch ? 'flex-auto whitespace-nowrap' : undefined}
@@ -155,13 +156,13 @@ export function AgentActions({ agent, onAction, size = 'sm', stretch = false }: 
         variant="outline"
         icon={<ListTodo className="size-3.5" />}
         disabled={Boolean(agent.disabledAt)}
-        title={agent.disabledAt ? 'Agent jest wyłączony' : undefined}
+        title={agent.disabledAt ? profileMessages.t('agentDisabled') : undefined}
         onClick={() => go({ task: '1' })}
       >
-        Zleć zadanie
+        {profileMessages.t('assignTask')}
       </Button>
       <Button className={stretch ? 'flex-auto whitespace-nowrap' : undefined} size={size} variant="ghost" icon={<Bot className="size-3.5" />} onClick={() => go()}>
-        Otwórz agenta
+        {profileMessages.t('openAgent')}
       </Button>
     </div>
   );

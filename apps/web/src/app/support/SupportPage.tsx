@@ -13,6 +13,7 @@ import { Button, Card, CardHeader, PageHeader, Textarea, toast } from '@/ui';
 import { ShortcutKeys } from '../CommandPalette';
 import { SidebarItem, SidebarNavGroup } from '../sidebar-parts';
 import { buildReport } from './report';
+import { supportMessages } from './messages';
 
 /**
  * PLQ-466: "Support": how to get help: the server's support contact (HIVE_SUPPORT_URL /
@@ -22,27 +23,27 @@ import { buildReport } from './report';
 
 export const REPORT_ID = 'zglos-problem';
 
-const CONNECTION_LABEL: Record<WsStatus, string> = { open: 'połączono', connecting: 'łączenie', closed: 'rozłączono', idle: 'nie uruchomiono' };
+const connectionLabel = (s: WsStatus): string => supportMessages.t(`conn.${s}`);
 
 /** the most useful shortcuts; the full list is in the ⌘/ dialog */
-const KEY_SHORTCUTS: { keys: string; label: string }[] = [
-  { keys: 'mod+k', label: 'Szybki przełącznik i wyszukiwanie' },
-  { keys: 'mod+shift+k', label: 'Nowa wiadomość' },
-  { keys: 'mod+j', label: 'Następna rzecz czekająca na mnie' },
-  { keys: 'mod+\\', label: 'Pokaż / ukryj panel boczny' },
-  { keys: 'mod+/', label: 'Lista wszystkich skrótów' },
-];
+const KEY_SHORTCUTS = [
+  { keys: 'mod+k', label: 'palette' },
+  { keys: 'mod+shift+k', label: 'newMessage' },
+  { keys: 'mod+j', label: 'nextWaiting' },
+  { keys: 'mod+\\', label: 'sidebar' },
+  { keys: 'mod+/', label: 'all' },
+] as const;
 
 function openOutside(url: string) {
   return (e: MouseEvent<HTMLAnchorElement>) => {
     e.preventDefault();
-    platform.openExternal(url).catch(() => toast.error('Nie udało się otworzyć odnośnika', { description: url }));
+    platform.openExternal(url).catch(() => toast.error(supportMessages.t('openLinkFailed'), { description: url }));
   };
 }
 
 /** mailto: the browser handles it in place; the desktop app hands it to the system (Rust allows `mailto:`) */
 function openMail(href: string) {
-  if (platform.isNative) platform.openExternal(href).catch(() => toast.error('Nie udało się otworzyć programu pocztowego'));
+  if (platform.isNative) platform.openExternal(href).catch(() => toast.error(supportMessages.t('openMailFailed')));
   else window.location.href = href;
 }
 
@@ -54,11 +55,11 @@ function shortUrl(url: string): string {
 function ContactCard({ support }: { support: SupportContact }) {
   return (
     <Card>
-      <CardHeader title="Kontakt z pomocą" description="Podany przez administratora tego serwera Hive5." />
+      <CardHeader title={supportMessages.t('contact.title')} description={supportMessages.t('contact.description')} />
       <dl className="divide-y divide-border">
         {support.url && (
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3">
-            <dt className="w-32 shrink-0 text-sm text-muted">Strona wsparcia</dt>
+            <dt className="w-32 shrink-0 text-sm text-muted">{supportMessages.t('contact.site')}</dt>
             <dd className="min-w-0 flex-1">
               <a
                 href={support.url}
@@ -73,7 +74,7 @@ function ContactCard({ support }: { support: SupportContact }) {
         )}
         {support.email && (
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3">
-            <dt className="w-32 shrink-0 text-sm text-muted">E-mail</dt>
+            <dt className="w-32 shrink-0 text-sm text-muted">{supportMessages.t('contact.email')}</dt>
             <dd className="min-w-0 flex-1">
               <a
                 href={`mailto:${support.email}`}
@@ -97,18 +98,18 @@ function ShortcutsCard() {
   return (
     <Card>
       <CardHeader
-        title="Skróty klawiaturowe"
-        description="Najczęściej używane. Na Windows i Linuksie ⌘ to Ctrl."
+        title={supportMessages.t('shortcuts.title')}
+        description={supportMessages.t('shortcuts.description')}
         actions={
           <Button size="sm" variant="outline" icon={<Keyboard className="size-4" />} onClick={() => openShortcutsHelp()}>
-            Wszystkie skróty
+            {supportMessages.t('shortcuts.all')}
           </Button>
         }
       />
       <ul className="divide-y divide-border">
         {KEY_SHORTCUTS.map((s) => (
           <li key={s.keys} className="flex items-center gap-3 px-4 py-2.5 text-sm">
-            <span className="min-w-0 flex-1">{s.label}</span>
+            <span className="min-w-0 flex-1">{supportMessages.t(`key.${s.label}`)}</span>
             <ShortcutKeys keys={s.keys} />
           </li>
         ))}
@@ -130,7 +131,7 @@ function ReportCard({ serverVersion, email }: { serverVersion: string | null; em
     contract,
     userAgent: navigator.userAgent,
     language: navigator.language,
-    connection: CONNECTION_LABEL[connection],
+    connection: connectionLabel(connection),
   });
   // the person writes the description into the text; until they edit it, it follows fresh data
   const [text, setText] = useState<string | null>(null);
@@ -143,37 +144,34 @@ function ReportCard({ serverVersion, email }: { serverVersion: string | null; em
 
   const copy = () =>
     void navigator.clipboard.writeText(value).then(
-      () => toast.success('Skopiowano zgłoszenie'),
-      () => toast.error('Nie udało się skopiować', { description: 'Zaznacz tekst i skopiuj go ręcznie.' }),
+      () => toast.success(supportMessages.t('report.copied')),
+      () => toast.error(supportMessages.t('report.copyFailed'), { description: supportMessages.t('report.copyManually') }),
     );
 
   return (
     <Card id={REPORT_ID} className="scroll-mt-4">
-      <CardHeader
-        title="Zgłoś problem"
-        description="Zgłoszenie zawiera tylko wersje i platformę — bez treści rozmów, tokenów, haseł ani adresów. Dopisz, co się stało, i skopiuj je tam, gdzie zgłaszasz błędy."
-      />
+      <CardHeader title={supportMessages.t('report.cardTitle')} description={supportMessages.t('report.cardDescription')} />
       <div className="space-y-3 p-4">
         <label htmlFor={fieldId} className="sr-only">
-          Treść zgłoszenia
+          {supportMessages.t('report.field')}
         </label>
         <Textarea id={fieldId} value={value} onChange={(e) => setText(e.target.value)} rows={17} spellCheck={false} className="font-mono text-xs leading-5" />
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="primary" icon={<Copy className="size-4" />} onClick={copy}>
-            Kopiuj zgłoszenie
+            {supportMessages.t('report.copy')}
           </Button>
           {email && (
             <Button
               variant="outline"
               icon={<Mail className="size-4" />}
-              onClick={() => openMail(`mailto:${email}?subject=${encodeURIComponent('Hive5 — zgłoszenie problemu')}&body=${encodeURIComponent(value)}`)}
+              onClick={() => openMail(`mailto:${email}?subject=${encodeURIComponent(supportMessages.t('report.title'))}&body=${encodeURIComponent(value)}`)}
             >
-              Wyślij e-mailem
+              {supportMessages.t('report.email')}
             </Button>
           )}
           {text !== null && (
             <Button variant="ghost" icon={<RotateCcw className="size-4" />} onClick={() => setText(null)}>
-              Zacznij od nowa
+              {supportMessages.t('report.reset')}
             </Button>
           )}
         </div>
@@ -187,7 +185,7 @@ export function SupportPage() {
   const support = health.data?.support ?? null;
   return (
     <div className="flex h-full min-h-0 flex-col bg-surface">
-      <PageHeader icon={<LifeBuoy />} title="Support" description="Jak uzyskać pomoc i zgłosić problem z Hive5" />
+      <PageHeader icon={<LifeBuoy />} title={supportMessages.t('page.title')} description={supportMessages.t('page.description')} />
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
         <div className="mx-auto max-w-3xl space-y-4">
           {support && <ContactCard support={support} />}
@@ -208,10 +206,10 @@ function focusReport() {
 /** the Support section's sidebar block (PLQ-445: every section has one) */
 export function SupportSectionNav() {
   return (
-    <SidebarNavGroup label="Pomoc">
-      <SidebarItem icon={<Keyboard />} label="Skróty klawiaturowe" onClick={() => openShortcutsHelp()} />
-      <SidebarItem icon={<Search />} label="Szybki przełącznik" onClick={() => openCommandPalette('search')} />
-      <SidebarItem icon={<Bug />} label="Zgłoś problem" onClick={focusReport} />
+    <SidebarNavGroup label={supportMessages.t('nav.help')}>
+      <SidebarItem icon={<Keyboard />} label={supportMessages.t('nav.shortcuts')} onClick={() => openShortcutsHelp()} />
+      <SidebarItem icon={<Search />} label={supportMessages.t('nav.palette')} onClick={() => openCommandPalette('search')} />
+      <SidebarItem icon={<Bug />} label={supportMessages.t('nav.report')} onClick={focusReport} />
     </SidebarNavGroup>
   );
 }
