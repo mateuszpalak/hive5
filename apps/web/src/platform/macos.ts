@@ -4,7 +4,7 @@
  * The window there has an overlay title bar (traffic lights float over the sidebar) and a
  * transparent background with the native `sidebar` vibrancy material behind the webview. This
  * module wires the web side of that:
- *  - `<html data-platform="macos">` — the CSS hook for the title-bar inset and the translucent
+ *  - `<html data-platform="macos">`: the CSS hook for the title-bar inset and the translucent
  *    sidebar (styles.css); `data-fullscreen` while full screen (no traffic lights → no inset);
  *  - dragging the window by any header touching the top edge of the window (there is no native
  *    title bar left to grab);
@@ -27,7 +27,7 @@ export function isMacUserAgent(nav: Pick<Navigator, 'platform' | 'userAgent'> = 
 /**
  * The page header under the pointer when it sits at the top edge of the window (where the title
  * bar used to be), unless the press started on something interactive. Marked with
- * `data-tauri-drag-region="deep"`, Tauri's drag script then moves the window — buttons, links and
+ * `data-tauri-drag-region="deep"`, Tauri's drag script then moves the window; buttons, links and
  * inputs inside the header keep working.
  */
 export function windowTopDragTarget(target: EventTarget | null): HTMLElement | null {

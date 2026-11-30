@@ -5,7 +5,7 @@ import { formMessages } from './form.messages';
 const { t: tr } = formMessages;
 
 /**
- * U6 — a new agent is created in two short steps; everything else waits in a checklist pinned at the
+ * U6: a new agent is created in two short steps; everything else waits in a checklist pinned at the
  * top of its DM (and on its page). Each step ticks itself from the agent's real settings; the ones a
  * default can satisfy (permissions, where it works) tick once the person saved them in the editor.
  */

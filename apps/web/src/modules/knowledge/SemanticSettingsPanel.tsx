@@ -85,7 +85,7 @@ export function SemanticSettingsPanel() {
             </div>
             <div className="flex items-center justify-between gap-2 sm:block">
               <dt className="text-xs text-subtle">{t('lastUpdate')}</dt>
-              <dd>{s.updatedAt ? formatDateTime(s.updatedAt) : '—'}</dd>
+              <dd>{s.updatedAt ? formatDateTime(s.updatedAt) : '–'}</dd>
             </div>
           </dl>
 

@@ -47,7 +47,7 @@ describe('memberWindows', () => {
       provider: 'claude',
       fetchedAt: AT,
       stale: false,
-      windows: [w('seven_day_opus', 'Tydzień — Opus', 5), w('seven_day', 'Tydzień (wszystkie modele)', 40), w('five_hour', 'Sesja (5 godzin)', 10)],
+      windows: [w('seven_day_opus', 'Tydzień (Opus)', 5), w('seven_day', 'Tydzień (wszystkie modele)', 40), w('five_hour', 'Sesja (5 godzin)', 10)],
     };
     expect(memberWindows(member({ limits })).map((x) => x.id)).toEqual(['five_hour', 'seven_day', 'seven_day_opus']);
   });

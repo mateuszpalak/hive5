@@ -13,7 +13,7 @@ const { t } = workflowsMessages;
 /**
  * Settings → Gate rules (PLAN §15.1 p.12): organization and project defaults of the gate
  * rules card. Admins edit them; they apply to gates opened from now on (a running gate keeps the
- * rules it opened with). Levels only add requirements — a project or workflow cannot weaken the
+ * rules it opened with). Levels only add requirements; a project or workflow cannot weaken the
  * organization's rules.
  */
 export function GateRulesSettings() {
@@ -62,7 +62,7 @@ export function GateRulesSettings() {
         <Field label={t('pickAProject')}>
           {(p) => (
             <Select {...p} value={projectId} onChange={(e) => setProjectId(e.target.value)}>
-              <option value="">—</option>
+              <option value="">–</option>
               {projects.map((pr) => (
                 <option key={pr.id} value={pr.id}>
                   {pr.name}

@@ -7,7 +7,7 @@ import { ORG_ROLE_LABEL, localTimeHint, memberSince, statusLine, timeZoneLabel }
 import { InfoRow, PersonActions, PresenceLine, useMinuteClock } from './parts';
 import { profileMessages } from './messages';
 
-/** /people/$userId — a person's profile in the current org */
+/** /people/$userId: a person's profile in the current org */
 export function PersonPage() {
   const { userId } = useParams({ strict: false }) as { userId: string };
   const { user: me } = useSession();

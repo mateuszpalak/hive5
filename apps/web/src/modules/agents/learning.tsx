@@ -14,7 +14,7 @@ import { rulesMessages } from './rules.messages';
 const { t } = rulesMessages;
 
 /**
- * Agents learn from people — the agent-side UI:
+ * Agents learn from people. The agent-side UI:
  *  - proposals of the agent to change its own instructions (diff, accept / edit / reject),
  *  - ratings of its replies for the owner (👍 / 👎, reasons, comments),
  *  - "Simple / Technical" reply style of the signed-in person (Settings → profile).

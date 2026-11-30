@@ -1,7 +1,7 @@
 import { forwardRef, useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
 import { cn } from './cn';
 
-/** W4 — the control ruler (32 / 40 / 48 px); `sm` grows to 40 on touch screens */
+/** W4: the control ruler (32 / 40 / 48 px); `sm` grows to 40 on touch screens */
 export type ControlSize = 'sm' | 'md' | 'lg';
 const HEIGHT: Record<ControlSize, string> = {
   sm: 'h-control-sm pointer-coarse:h-control-md',

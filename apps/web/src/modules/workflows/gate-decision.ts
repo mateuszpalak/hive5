@@ -31,7 +31,7 @@ export function gateDecisionState(input: { approval: Approval; access: GateAcces
   const missingArtifacts = approval.requiredArtifacts.filter((a) => !have.has(a));
   const isApprover = approval.approverIds.includes(viewer.userId) || (approval.deciderIds ?? []).includes(viewer.userId);
   const alreadyVoted = approval.decisions.some((d) => d.userId === viewer.userId);
-  // the server tells whether (and why not) the viewer may decide — fallback for older servers
+  // the server tells whether (and why not) the viewer may decide (fallback for older servers)
   const mayDecide = input.current && approval.status === 'pending' && (access ? access.canDecide : (isApprover || viewer.isAdmin) && !alreadyVoted);
   return { mayDecide, blockReason: approveBlockReason({ access, missingArtifacts }), missingArtifacts };
 }

@@ -1,6 +1,6 @@
 /**
- * Shell API for web modules — import from '@/shell' (not from '@/app/*').
- * NOTE: nothing imported here may import './app/modules' (module registry) — that would create an
+ * Shell API for web modules: import from '@/shell' (not from '@/app/*').
+ * NOTE: nothing imported here may import './app/modules' (module registry); that would create an
  * import cycle with the eagerly-globbed module.tsx files.
  */
 export { useSession, type SessionValue } from './app/session';

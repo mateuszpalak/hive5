@@ -2,8 +2,8 @@
  * Recently opened places for the ⌘K palette ("most recent on top"). Kept per organization in
  * localStorage on this device. Entries are keyed by their in-app path (`/chat/<id>`, `/tasks/<id>`).
  *
- * - `recordRecent(org, { to, label, kind })` — the palette opened something (label known)
- * - `touchRecent(org, path)` — the user navigated there some other way (sidebar, link): only
+ * - `recordRecent(org, { to, label, kind })`: the palette opened something (label known)
+ * - `touchRecent(org, path)`: the user navigated there some other way (sidebar, link): only
  *   paths of known entity kinds are recorded; labels are resolved from live data when shown.
  */
 
@@ -54,7 +54,7 @@ function save(orgId: string, list: RecentEntry[], store: StorageLike | null): vo
   try {
     store?.setItem(KEY_PREFIX + orgId, JSON.stringify(list));
   } catch {
-    /* storage full or blocked — recents are best effort */
+    /* storage full or blocked; recents are best effort */
   }
   listeners.forEach((l) => l());
 }
@@ -98,7 +98,7 @@ export function touchRecent(orgId: string, path: string, store: StorageLike | nu
   if (!kind) return;
   const list = loadRecents(orgId, store);
   const prev = list.find((e) => e.to === to);
-  // channel paths cover DMs too — don't overwrite a more specific kind recorded by the palette
+  // channel paths cover DMs too; don't overwrite a more specific kind recorded by the palette
   save(orgId, pushRecent(list, { to, at: now, kind: prev?.kind ?? kind }), store);
 }
 

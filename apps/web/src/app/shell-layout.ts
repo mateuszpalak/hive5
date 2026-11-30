@@ -4,7 +4,7 @@ import { useSession } from './session';
 
 /**
  * Desktop shell layout state: is the section sidebar (the panel next to the icon rail) hidden?
- * Remembered per user on this device. NOTE: no import of './modules' here — '@/shell' re-exports it.
+ * Remembered per user on this device. NOTE: no import of './modules' here: '@/shell' re-exports it.
  */
 
 const KEY = 'hive.sidebar.collapsed';
@@ -46,7 +46,7 @@ function subscribe(listener: () => void) {
   };
 }
 
-/** `[collapsed, toggle]` — the section sidebar's hidden state (⌘\ / the top-bar button). */
+/** `[collapsed, toggle]`: the section sidebar's hidden state (⌘\ / the top-bar button). */
 export function useSidebarCollapsed(): [boolean, () => void] {
   const { user } = useSession();
   const collapsed = useSyncExternalStore(
@@ -62,7 +62,7 @@ export function useSidebarCollapsed(): [boolean, () => void] {
  * Is the section sidebar showing on desktop (every section has one; false while collapsed with ⌘\)?
  * Pages use it to avoid doubling what the sidebar shows: in-page tabs / filters that moved into the
  * sidebar render with `md:hidden` while it is open (Knowledge's tree, Workflow's tabs, Settings …).
- * Phones never show it docked — pair it with `md:` classes.
+ * Phones never show it docked; pair it with `md:` classes.
  */
 export const SectionSidebarContext = createContext(false);
 export const useSectionSidebarOpen = (): boolean => useContext(SectionSidebarContext);

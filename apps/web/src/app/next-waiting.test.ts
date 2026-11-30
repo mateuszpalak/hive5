@@ -13,7 +13,7 @@ const items = [
   d('dm', 'dm', '2026-11-29T09:00:00Z'),
 ];
 
-describe('⌘J — next item waiting for me', () => {
+describe('⌘J: next item waiting for me', () => {
   it('lists decisions without plain messages, the oldest first', () => {
     expect(waitingItems(items).map((i) => i.key)).toEqual(['a', 'b', 'c']);
   });

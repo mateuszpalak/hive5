@@ -15,7 +15,7 @@ import { reviewMessages } from './messages';
 const { t, rich } = reviewMessages;
 
 /**
- * PLQ-429 — the review of an agent's result on the run page: versions (v1, v2 …), the diff of the
+ * PLQ-429. The review of an agent's result on the run page: versions (v1, v2 …), the diff of the
  * chosen version against the base or against the previous version, and the person's decision on
  * the latest version: "Accept this version", "Revise" (feedback → the agent's next turn on the
  * caller's limit) and, only after acceptance, "Create commit and PR". PLQ-431: line comments in the

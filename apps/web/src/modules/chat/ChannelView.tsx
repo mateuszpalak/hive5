@@ -87,7 +87,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
   const lookup = useLookup();
   // PLQ-407: tabs of a private conversation (`?c=`; none = the main tab "Main")
   const conversationId = search.c ?? null;
-  // PLQ-421: a server without `dm-tabs` has no conversations endpoint — no tab bar (the update banner says why)
+  // PLQ-421: a server without `dm-tabs` has no conversations endpoint: no tab bar (the update banner says why)
   const dmTabs = useServerCapability('dm-tabs') !== false;
   const tabsEnabled = Boolean(dmTabs && channel && isDirect(channel) && channel.isMember);
   const tabs = useConversations(channelId, tabsEnabled);
@@ -133,7 +133,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
     };
   }, [channelId, conversationId, tabsEnabled]);
 
-  // mark read while visible — in a DM only the tab on screen
+  // mark read while visible; in a DM only the tab on screen
   const tabCounts = tabUnread(tabList, conversationId);
   const unread = tabsEnabled ? tabCounts.unread + tabCounts.mentions : (channel?.unread ?? 0) + (channel?.mentions ?? 0);
   const markRead = useCallback(() => {
@@ -379,7 +379,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
   const tabImport = currentTab?.import ?? null;
   const stop = runs.length ? { title: stopTitle(runs, lookup), onStop: stopRuns } : null;
   const canAttach = canWrite && isMember && !channel.archivedAt;
-  // where the agents of this conversation run — lives in the details dialog, not the header
+  // where the agents of this conversation run: lives in the details dialog, not the header
   const showRunner = isMember && !channel.archivedAt && (!direct || Boolean(agentPeer));
   const tabsProps = {
     list: tabList,

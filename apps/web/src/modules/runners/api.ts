@@ -226,7 +226,7 @@ export function detectOs(ua = typeof navigator !== 'undefined' ? navigator.userA
 
 // ---- PLQ-436: Claude Code CLI conversations on the person's device -----------------------------
 
-/** the device's Claude Code conversations — read on the device only while the import page asks */
+/** the device's Claude Code conversations, read on the device only while the import page asks */
 export function useClaudeSessions(deviceId: Id | null) {
   return useQuery({
     queryKey: ['runners', 'claude-sessions', deviceId] as const,

@@ -83,7 +83,7 @@ export function DocTree({ counts, filters, onSelect, idle }: { counts: TreeCount
     ));
 
   const isScope = (s: ScopeKind) => filters.scope === s && !filters.projectId;
-  // idle: shown outside the docs list (e.g. on /knowledge/code) — nothing is the current filter
+  // idle: shown outside the docs list (e.g. on /knowledge/code); nothing is the current filter
   const all = !idle && filters.scope === undefined && !filters.projectId && !filters.type && !filters.tag;
 
   return (

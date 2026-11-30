@@ -349,7 +349,7 @@ function Editor({ detail, catalog }: { detail: WorkflowDetail; catalog: Catalog 
             items={[
               { type: 'label', label: tr('restoreVersion') },
               ...detail.versions.map((v) => ({
-                label: `v${v.version}${v.note ? ` — ${v.note}` : ''}`,
+                label: `v${v.version}${v.note ? `: ${v.note}` : ''}`,
                 hint: formatDateTime(v.createdAt),
                 onSelect: () => void restoreVersion(v.version),
               })),

@@ -3,10 +3,10 @@
  * Pure DOM + Web Animations, pointer-events: none (never blocks), skipped under prefers-reduced-motion,
  * and rate-limited per moment so it stays special.
  *
- * It only flies for moments that really finish something — never for a single click:
- * - `gate-opened` — an approval gate actually passed (status → approved), not merely a vote recorded;
+ * It only flies for moments that really finish something, never for a single click:
+ * - `gate-opened`: an approval gate actually passed (status → approved), not merely a vote recorded;
  * - `run-succeeded`: a workflow run reached "Finished";
- * - `task-column-cleared` — the last open task of a board column / project went to done
+ * - `task-column-cleared`: the last open task of a board column / project went to done
  *   (for the tasks board; the caller decides when a column is really cleared).
  * A call without `kind` does nothing unless `force` is set (previews, tests).
  */

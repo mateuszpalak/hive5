@@ -65,7 +65,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('DmOptions (PLQ-465)', () => {
-  it('a 1:1 DM with an agent: handoff, members without „add” (D14), privacy (D11), reply style, runner — and no leave', async () => {
+  it('a 1:1 DM with an agent: handoff, members without „add” (D14), privacy (D11), reply style, runner, and no leave', async () => {
     const onHandoff = vi.fn();
     wrap(<DmOptions {...base} channel={channel()} agentId="a1" showRunner onHandoff={onHandoff} />);
     fireEvent.click(screen.getByRole('button', { name: 'Zleć wykonanie…' }));

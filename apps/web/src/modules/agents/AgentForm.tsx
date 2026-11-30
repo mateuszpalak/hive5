@@ -104,7 +104,7 @@ export function InvocationPolicyField({ value, onChange, ownerId }: { value: Age
   );
 }
 
-/** PLAN §15.1 p.4 — guard hooks. */
+/** PLAN §15.1 p.4: guard hooks. */
 export function GuardsField({ value, onChange }: { value: AgentGuardSettings; onChange: (v: AgentGuardSettings) => void }) {
   const row = (label: string, help: string, control: ReactNode) => (
     <div className="flex items-start gap-3">

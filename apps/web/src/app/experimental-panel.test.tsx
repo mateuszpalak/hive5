@@ -27,7 +27,7 @@ import { ExperimentalPanel } from './ExperimentalPanel';
 const feature = (id: string, name: string, over: Partial<PreviewFeatureState> = {}): PreviewFeatureState => ({
   id,
   name,
-  description: `${name} — opis`,
+  description: `${name}: opis`,
   platforms: ['web', 'desktop'],
   default: false,
   orgEnabled: true,

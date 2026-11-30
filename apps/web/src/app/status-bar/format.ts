@@ -53,7 +53,7 @@ export function worstLevel(levels: LimitLevel[]): LimitLevel {
 
 // ---- agents and runs -------------------------------------------------------------------------------
 
-/** messages (mentions, DMs) have unread badges of their own — the bar counts what needs a decision */
+/** messages (mentions, DMs) have unread badges of their own; the bar counts what needs a decision */
 const MESSAGE_KINDS: DashboardDecisionKind[] = ['mention', 'dm'];
 
 export interface AgentsSummary {

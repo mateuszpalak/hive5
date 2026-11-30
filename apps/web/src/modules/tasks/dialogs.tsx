@@ -296,7 +296,7 @@ export function ColumnsDialog({
               {tr('done')}
             </label>
             <span className="w-10 shrink-0 text-right text-xs text-subtle tabular-nums" title={tr('tasks')}>
-              {c.key ? (counts[c.key] ?? 0) : '—'}
+              {c.key ? (counts[c.key] ?? 0) : '–'}
             </span>
             <Button variant="ghost" size="icon-sm" aria-label={tr('deleteColumn')} onClick={() => setDraft((d) => d.filter((x) => x.uid !== c.uid))} disabled={draft.length <= 1}>
               <Trash2 className="size-4" />

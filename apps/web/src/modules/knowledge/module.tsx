@@ -7,7 +7,7 @@ import { KnowledgePagesSection, KnowledgeTreeSection } from './Sidebar';
 import { DocDetailsSection, isDocPath } from './DocDetails';
 import { SemanticSettingsPanel } from './SemanticSettingsPanel';
 
-/** Wiedza — "second brain" of the org (PLAN §10). */
+/** Wiedza: "second brain" of the org (PLAN §10). */
 export default defineWebModule({
   id: 'knowledge',
   routes: (parent) => [

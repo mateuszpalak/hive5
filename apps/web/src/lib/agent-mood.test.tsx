@@ -53,7 +53,7 @@ describe('Avatar mood', () => {
     expect(container.querySelector('[data-mood="typing"]')).toBeTruthy();
     expect(container.querySelectorAll('.mascot-lid')).toHaveLength(mascotRig('/mascots/code-reviewer.webp')!.eyes.length);
     expect(container.querySelector('.mascot-wing')).toBeTruthy();
-    expect(getByRole('img', { name: 'Code Reviewer — pisze' })).toBeTruthy();
+    expect(getByRole('img', { name: 'Code Reviewer (pisze)' })).toBeTruthy();
   });
 
   it('waiting adds the honey hand cue', () => {

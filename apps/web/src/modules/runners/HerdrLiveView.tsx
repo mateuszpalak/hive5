@@ -62,7 +62,7 @@ const MIN_FONT = 6;
 
 /**
  * Show all `cols` × `rows` cells of the pane within the element's width: a smaller font, and when
- * even that is too wide (a 200-column pane on a phone), the drawing scaled down — no horizontal
+ * even that is too wide (a 200-column pane on a phone), the drawing scaled down, no horizontal
  * scroll, the pane itself untouched.
  */
 function fitToWidth(t: Terminal, el: HTMLElement, cols: number, rows: number): void {
@@ -84,7 +84,7 @@ function unfit(t: Terminal, el: HTMLElement): void {
 /**
  * Live terminal of a herdr session (PLQ-470), through the owner's server and the device: herdr
  * core streams the pane, the herdr TUI is polled. Starts as "View only"; "Take control"
- * sends what the person types (and the quick keys) to the agent's own TUI — Hive5 never answers
+ * sends what the person types (and the quick keys) to the agent's own TUI; Hive5 never answers
  * for them.
  */
 export function HerdrLiveView({ deviceId, session }: { deviceId: string; session: Pick<LocalSession, 'id' | 'agent'> }) {
@@ -109,7 +109,7 @@ export function HerdrLiveView({ deviceId, session }: { deviceId: string; session
 
   /**
    * A view that follows its size (desktop control) fits the element; otherwise the terminal shows
-   * exactly the pane's cells — scaled to the screen's width on a phone.
+   * exactly the pane's cells, scaled to the screen's width on a phone.
    */
   const applySize = useCallback((v: LocalLiveAttachResponse) => {
     const t = term.current;

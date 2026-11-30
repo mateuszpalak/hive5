@@ -112,7 +112,7 @@ function MessagePill({ link }: { link: ChatPermalink }) {
   );
 }
 
-/** `?c=` — a tab of a private conversation (only its members see it). */
+/** `?c=`: a tab of a private conversation (only its members see it). */
 function ConversationPill({ link }: { link: ChatPermalink }) {
   const { user } = useSession();
   const lookup = useLookup();

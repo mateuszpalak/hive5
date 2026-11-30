@@ -11,7 +11,7 @@ import { knowledgeMessages } from './messages';
 
 const { t: tr } = knowledgeMessages;
 
-/** /knowledge/rules — org guidelines (incl. marketplace) + project rules, merged preview for agents. */
+/** /knowledge/rules: org guidelines (incl. marketplace) + project rules, merged preview for agents. */
 export function RulesPage() {
   const { projects, project: current, org } = useSession();
   // D36 / PLQ-460: the rules of the top bar's project; the page has no project select of its own

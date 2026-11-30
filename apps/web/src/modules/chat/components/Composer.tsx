@@ -17,7 +17,7 @@ const { t: tr, rich } = chatComponentMessages;
 export interface ComposerProps {
   channelId: Id;
   threadId?: Id | null;
-  /** PLQ-407: tab of a DM — drafts are kept per tab */
+  /** PLQ-407: tab of a DM: drafts are kept per tab */
   conversationId?: Id | null;
   placeholder?: string;
   disabled?: boolean;

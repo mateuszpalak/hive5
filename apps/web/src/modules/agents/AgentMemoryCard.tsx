@@ -41,7 +41,7 @@ export function AgentMemoryCard({ agentId }: { agentId: Id }) {
     },
     onError: (err) => toast.error(t('memory.shareFailed'), { description: (err as Error).message }),
   });
-  // a lesson somebody suggested from a 👎 — the owner accepts (shares) or drops it
+  // a lesson somebody suggested from a 👎; the owner accepts (shares) or drops it
   const drop = useMutation({
     mutationFn: (id: Id) => api.delete(`/api/knowledge/memories/${id}`, { query: { agentId } }),
     onSuccess: () => {

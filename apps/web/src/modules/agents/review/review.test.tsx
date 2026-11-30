@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import type { DiffComment, DiffLineRange, ResultDiff, ResultFileDiff, ResultReview, ResultVersion, RunWorktree } from '@hive/contracts';
 
-/** PLQ-429 — the result review: diff view, version switch, accept / revise / commit. PLQ-431 — line comments. */
+/** PLQ-429. The result review: diff view, version switch, accept / revise / commit. PLQ-431: line comments. */
 
 const get = vi.fn();
 const post = vi.fn();
@@ -403,7 +403,7 @@ describe('WorktreePanel (PLQ-431)', () => {
   });
 
   it('says why there is nothing to show', async () => {
-    worktree = { ...worktree, available: false, reason: 'Ten przebieg nie pracuje w repozytorium git na serwerze — nie ma zmian w plikach do pokazania.', files: [] };
+    worktree = { ...worktree, available: false, reason: 'Ten przebieg nie pracuje w repozytorium git na serwerze, więc nie ma zmian w plikach do pokazania.', files: [] };
     render(wrap(<WorktreePanel run={run} mode="unified" />));
     expect(await screen.findByText(/nie pracuje w repozytorium git/)).toBeTruthy();
   });

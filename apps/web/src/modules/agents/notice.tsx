@@ -9,7 +9,7 @@ import type { AgentApproval } from './types';
 import { agentsMessages } from './messages';
 
 /**
- * Idea U4 — agents' part of the Notice Island: an agent waiting for my decision on a run
+ * Idea U4. Agents' part of the Notice Island: an agent waiting for my decision on a run
  * (`/agents/runs/<id>`) gets the same ApprovalCard as the chat and the run page (risk chips,
  * hold-to-confirm for high risk, a reason that becomes a lesson), inside the island.
  */

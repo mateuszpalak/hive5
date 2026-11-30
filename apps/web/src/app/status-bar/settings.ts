@@ -1,5 +1,5 @@
 /**
- * Status bar preferences — `UserSettings.statusBar` (PATCH /api/me/settings, follows the person to
+ * Status bar preferences: `UserSettings.statusBar` (PATCH /api/me/settings, follows the person to
  * every device). Absent = everything on.
  */
 import type { UserSettings } from '@hive/contracts';

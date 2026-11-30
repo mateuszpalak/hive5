@@ -18,7 +18,7 @@ function markActive(): void {
   }
 }
 
-/** the tab I used last on this device — the only one that may ring from the background */
+/** the tab I used last on this device, the only one that may ring from the background */
 function lastActiveTab(): boolean {
   try {
     const id = localStorage.getItem(ACTIVE_TAB_KEY);
@@ -29,7 +29,7 @@ function lastActiveTab(): boolean {
 }
 
 /**
- * W6 — event sounds that aren't notifications: my message went out, an approval was granted, a run
+ * W6. Event sounds that aren't notifications: my message went out, an approval was granted, a run
  * I started finished or failed, someone took over my handoff. Same rules as the notification buzz
  * (per-event switch, silent for what's on screen, one shared throttle across tabs); from the
  * background only the tab I used last rings.

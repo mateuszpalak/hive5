@@ -6,7 +6,7 @@ import { NATIVE_NOTIFICATION_ACTIVE_WINDOW_MS, shouldSendNativeNotification, typ
  *
  * Client side of the activity heartbeat. While this window is visible, focused and the person used
  * the keyboard/mouse recently, the shell reports activity (`POST /api/chat/activity` with an opaque
- * per-window `clientId`) every HEARTBEAT_MS — well inside the server's
+ * per-window `clientId`) every HEARTBEAT_MS, well within the server's
  * NATIVE_NOTIFICATION_ACTIVE_WINDOW_MS. The server lists the active clients in every notification
  * (`activeClientIds`), and a window shows a native popup only when no OTHER client is active.
  *

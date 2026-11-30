@@ -218,7 +218,7 @@ describe('GateDecisionCard', () => {
 });
 
 describe('ApprovalCard (To approve)', () => {
-  it('summarises and sends the decision to the gate card — no one-click approve', () => {
+  it('summarises and sends the decision to the gate card, no one-click approve', () => {
     const a = {
       ...gate({ decisions: [vote('ala')], card: card(['ala'], [{ id: 'artifact:changelog', kind: 'required_artifact', label: 'Artefakt: changelog', source: 'workflow', state: 'pending' }]) }),
       workflowName: 'Wydanie',

@@ -9,10 +9,10 @@ Kanban board (`/tasks`, `/tasks/$taskId` opens the task drawer), owned by the ta
   "All boards"; it shares the remembered board (`view.ts`, `UserSettings.tasks.lastBoard`) with the page.
 - `Board.tsx`: `@dnd-kit` multi-column sortable board (mouse + touch sensors; "Move to" menu on every card
   for keyboard/touch users), optimistic moves (`logic.ts`).
-- `TaskDrawer.tsx` — editable properties, description (Markdown), conversation transcript, agent runs, links,
+- `TaskDrawer.tsx`: editable properties, description (Markdown), conversation transcript, agent runs, links,
   comments and activity; "Assign to agent" / "Run workflow".
-- `dialogs.tsx` — create task, columns editor, assign agent, run workflow.
-- `api.ts` — TanStack Query hooks (`['tasks', …]` keys) and WS invalidation (`useTasksRealtime`).
-- `types.ts` — wire types + `HiveEventMap` augmentation for the `task.*` events added by the server module.
+- `dialogs.tsx`: create task, columns editor, assign agent, run workflow.
+- `api.ts`: TanStack Query hooks (`['tasks', …]` keys) and WS invalidation (`useTasksRealtime`).
+- `types.ts`: wire types + `HiveEventMap` augmentation for the `task.*` events added by the server module.
 
 Workflow run links point to `/workflows/runs/<runId>`; chat links to `/chat/<channelId>?message=<id>`.

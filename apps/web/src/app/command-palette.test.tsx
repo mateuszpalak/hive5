@@ -223,7 +223,7 @@ describe('global shortcuts', () => {
     press('Escape', {}, composer);
     expect(http.post).not.toHaveBeenCalled();
     composer.remove();
-    // the channel list may still be loading under a busy test run — press again until it is
+    // the channel list may still be loading under a busy test run; press again until it is
     await waitFor(
       () => {
         press('Escape');

@@ -57,7 +57,7 @@ export function IntegrationsPanel() {
     );
   }
   if (integrations.isError) return <EmptyState icon={<Plug />} title={tr('couldNotLoadTheIntegrations')} description={(integrations.error as Error).message} />;
-  // available first, then by name — an unavailable leftover should not push working ones down
+  // available first, then by name; an unavailable leftover should not push working ones down
   const list = [...(integrations.data ?? [])].sort((a, b) => Number(b.available) - Number(a.available) || compareText(a.name, b.name));
   if (list.length === 0) {
     return (
@@ -395,7 +395,7 @@ function SettingField({
       <Field label={label} help={f.help}>
         {(p) => (
           <Select {...p} value={current} onChange={(e) => onChange(e.target.value)}>
-            <option value="">—</option>
+            <option value="">–</option>
             {(f.options ?? []).map((o) => (
               <option key={o.value} value={o.value}>
                 {o.label}

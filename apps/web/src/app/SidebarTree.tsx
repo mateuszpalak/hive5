@@ -22,7 +22,7 @@ import { createGroup, deleteGroup, moveGroup, moveItem, newGroupId, renameGroup,
 import { shellMessages } from './messages';
 
 /**
- * Idea U8 — the grouped section-sidebar list: an ARIA tree of collapsible groups (channel categories,
+ * Idea U8. The grouped section-sidebar list: an ARIA tree of collapsible groups (channel categories,
  * agent groups) whose rows can be dragged between groups (@dnd-kit, mouse and touch) or moved with
  * the row menu (⋯, right click, Shift+F10) and Alt+↑/↓ from the keyboard.
  *

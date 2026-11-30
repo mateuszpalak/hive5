@@ -74,7 +74,7 @@ export function RightSidebar({ section }: { section: NavItem }) {
 
   const close = () => setOpen(false);
 
-  // Esc inside closes it — a native listener: page content arrives through a portal, so React's
+  // Esc inside closes it (a native listener): page content arrives through a portal, so React's
   // synthetic events bubble to the page, not to this <aside>
   useEffect(() => {
     const panel = panelRef.current;
@@ -136,7 +136,7 @@ export function RightSidebar({ section }: { section: NavItem }) {
   );
 }
 
-/** The top bar's toggle (desktop), at the far right — the mirror of the left sidebar's toggle. */
+/** The top bar's toggle (desktop), at the far right: the mirror of the left sidebar's toggle. */
 export function RightSidebarToggle({ section }: { section: NavItem }) {
   const { open, setOpen } = useRightPanel();
   const { title } = useSidebarContent(section);

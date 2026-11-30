@@ -37,7 +37,7 @@ new art; without one the mascot still breathes, tilts and hops, but doesn't blin
 - Plush felt bee character, animated-feature-film style, exactly the same look as `public/splash/bee.webp`
   (soft wool felt, visible stitched seams, honey-yellow and chocolate stripes, rosy cheeks, pom-pom antennae,
   organza wings as in `splash/wings.svg`).
-- One prop matching the role (table above), made of the same felt/fabric materials, held or worn — never text or logos.
+- One prop matching the role (table above), made of the same felt/fabric materials, held or worn; never text or logos.
 - Three-quarter view, bee facing right, whole character in frame, face in the upper-right third
   (avatars crop slightly, the face must stay visible at 20–28 px).
 - Transparent background, no ground shadow (the UI draws the tile and the shadow).

@@ -12,9 +12,9 @@ function CanvasPanel({ channelId, channelName }: ChannelSlotProps) {
 }
 
 /**
- * Channel document — canvas (PLAN §15.1 p.11, preview feature `channel-canvas`).
- * - /canvas/$channelId — full page
- * - `ChannelCanvasButton` + `ChannelCanvasDock` (./ChannelCanvasDock) — header button and side
+ * Channel document: canvas (PLAN §15.1 p.11, preview feature `channel-canvas`).
+ * - /canvas/$channelId: full page
+ * - `ChannelCanvasButton` + `ChannelCanvasDock` (./ChannelCanvasDock): header button and side
  *   panel, placed in the chat channel view through the `channel.header` / `channel.panel` slots
  * - live updates through `canvas.updated`
  */

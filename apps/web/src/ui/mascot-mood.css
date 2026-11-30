@@ -1,5 +1,5 @@
 /*
- * W2 — the living mascot (Avatar `mood`). Overlays on the raster plush bee: eyelids over the eyes, a
+ * W2. The living mascot (Avatar `mood`). Overlays on the raster plush bee: eyelids over the eyes, a
  * small organza wing behind the body, and slow body poses. Only the avatar in focus gets a mood; lists
  * show a status dot. Every loop here stops under prefers-reduced-motion (the "waiting" cue stays, still).
  *

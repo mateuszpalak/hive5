@@ -1,5 +1,5 @@
 /**
- * Platform adapter — the ONLY place that talks to native (Tauri) APIs.
+ * Platform adapter: the ONLY place that talks to native (Tauri) APIs.
  *
  * Modules must use `platform.*` for anything native (opening links, notifications, badge, token
  * storage, server URL). In a plain browser every call has a sensible fallback, so the same UI runs
@@ -58,7 +58,7 @@ function detectKind(): PlatformKind {
 
 const STORE_FILE = 'hive.json';
 const TOKEN_KEY = 'session.token' satisfies SecureKey;
-/** PKCE verifier of a native login in progress — survives a relaunch (cold-start deep link) */
+/** PKCE verifier of a native login in progress; survives a relaunch (cold-start deep link) */
 const PENDING_LOGIN_KEY = 'auth.pending';
 const PENDING_LOGIN_TTL_MS = 15 * 60_000;
 /** a click on a native notification focuses the app: open its link when that happens soon after */
@@ -145,7 +145,7 @@ export function normalizeHostMetrics(m: HostMetrics_Serialize): HostMetrics {
 
 class Platform {
   readonly kind: PlatformKind = detectKind();
-  /** local Hive5 Core daemon (desktop only — `core.available`) */
+  /** local Hive5 Core daemon (desktop only, `core.available`) */
   readonly core = new PlatformCore(this.kind === 'desktop');
   #serverUrl: string | null = null;
   #token: string | null = null;
@@ -244,7 +244,7 @@ class Platform {
   // ---- server -----------------------------------------------------------------------------------
 
   /**
-   * Base URL for API/WS calls. Browser: same origin ('' — Vite proxies in dev). Native: the
+   * Base URL for API/WS calls. Browser: same origin ('': Vite proxies in dev). Native: the
    * configured server (asked on first run).
    */
   serverUrl(): string {
@@ -360,7 +360,7 @@ class Platform {
       window.open(url, '_blank', 'noopener,noreferrer');
       return;
     }
-    // Rust checks the URL (https:, mailto:, loopback / configured-server http:) — the webview has no
+    // Rust checks the URL (https:, mailto:, loopback / configured-server http:); the webview has no
     // opener permissions of its own (PLQ-420)
     await run((await native()).openExternal(url));
   }
