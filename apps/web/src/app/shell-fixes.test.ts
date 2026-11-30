@@ -7,7 +7,7 @@ import { draftOf, projectPatch } from './EditProjectDialog';
 import { sidebarSections } from './modules';
 import { activeNavItem, resetSidebarCollapsedCache, toggleSidebarCollapsed } from './shell-layout';
 import { sectionBlocks } from './Sidebar';
-import { allNavItems, railFooterNavItems, railNavItems, splitBottomNav, withSectionRoutes } from './TopNav';
+import { allNavItems, footerNavItems, mainNavItems, splitBottomNav, withSectionRoutes } from './TopNav';
 import { FALLBACK_NAV_ITEM } from './core-sections';
 
 const item = (to: string): NavItem => ({ to, label: to, icon: MessageSquare, order: 0 });
@@ -22,47 +22,42 @@ describe('bottom navigation', () => {
   });
 });
 
-describe('icon rail', () => {
-  it('leaves out items marked rail: false (Ustawienia: in the user menu, PLQ-447)', () => {
-    const items = [item('/dashboard'), item('/chat'), item('/tasks'), { ...item('/settings'), rail: false as const }];
-    expect(railNavItems(items).map((i) => i.to)).toEqual(['/dashboard', '/chat', '/tasks']);
-  });
-
-  it("puts rail: 'footer' items in the footer list, not in the section stack", () => {
-    const items = [item('/dashboard'), { ...item('/marketplace'), rail: 'footer' as const }, { ...item('/settings'), rail: false as const }];
-    expect(railNavItems(items).map((i) => i.to)).toEqual(['/dashboard']);
-    expect(railFooterNavItems(items).map((i) => i.to)).toEqual(['/marketplace']);
+describe('sidebar sections (PLQ-493)', () => {
+  it("puts placement: 'footer' items in the footer list, not among the main sections", () => {
+    const items = [item('/dashboard'), { ...item('/marketplace'), placement: 'footer' as const }];
+    expect(mainNavItems(items).map((i) => i.to)).toEqual(['/dashboard']);
+    expect(footerNavItems(items).map((i) => i.to)).toEqual(['/marketplace']);
   });
 
   it('orders the footer by `order`, whatever the list order', () => {
     const items = [
-      { ...item('/support'), order: 1010, rail: 'footer' as const },
-      { ...item('/marketplace'), order: 60, rail: 'footer' as const },
+      { ...item('/support'), order: 1010, placement: 'footer' as const },
+      { ...item('/marketplace'), order: 60, placement: 'footer' as const },
     ];
-    expect(railFooterNavItems(items).map((i) => i.to)).toEqual(['/marketplace', '/support']);
+    expect(footerNavItems(items).map((i) => i.to)).toEqual(['/marketplace', '/support']);
   });
 
   it('stacks every section incl. Chat and Agents; Marketplace, Support and Settings go to the footer', () => {
-    const rail = railNavItems().map((i) => i.to);
-    expect(rail).toEqual(expect.arrayContaining(['/dashboard', '/chat', '/agents', '/tasks', '/workflows', '/automations', '/knowledge', '/files']));
-    expect(rail).not.toContain('/settings');
-    // PLQ-446: Marketplace sits at the bottom of the rail, next to the user menu
-    expect(rail).not.toContain('/marketplace');
+    const main = mainNavItems().map((i) => i.to);
+    expect(main).toEqual(expect.arrayContaining(['/dashboard', '/chat', '/agents', '/tasks', '/workflows', '/automations', '/knowledge', '/files']));
+    expect(main).not.toContain('/settings');
+    // PLQ-446: Marketplace sits at the bottom of the sidebar, next to the user menu
+    expect(main).not.toContain('/marketplace');
     // PLQ-466: Support right below Marketplace; Ustawienia below Support, above the user menu
-    expect(railFooterNavItems().map((i) => i.to)).toEqual(['/marketplace', '/support', '/settings']);
+    expect(footerNavItems().map((i) => i.to)).toEqual(['/marketplace', '/support', '/settings']);
     // …and keeps its place everywhere else: the phone "More" sheet, the palette pages, the active state
     expect(splitBottomNav(allNavItems).more.map((i) => i.to)).toEqual(expect.arrayContaining(['/marketplace', '/support']));
     expect(activeNavItem('/support', allNavItems)?.to).toBe('/support');
     // PLQ-445: the Support section has its own sidebar block
     expect(sectionBlocks('/support').map((b) => b.id)).toEqual(['support.nav']);
     expect(activeNavItem('/marketplace/item/agent/x', allNavItems)?.to).toBe('/marketplace');
-    expect(rail.indexOf('/chat')).toBeLessThan(rail.indexOf('/agents'));
+    expect(main.indexOf('/chat')).toBeLessThan(main.indexOf('/agents'));
     // phone: Chat stays in the bottom bar (no conversation list without opening the drawer)
     expect(splitBottomNav(allNavItems).primary.map((i) => i.to)).toContain('/chat');
   });
 });
 
-describe('active rail section', () => {
+describe('active section', () => {
   const items = [item('/dashboard'), { ...item('/chat'), match: ['/channels', '/canvas'] }, item('/agents'), item('/knowledge'), item('/settings')];
   const at = (path: string) => activeNavItem(path, items)?.to ?? null;
 
@@ -87,7 +82,7 @@ describe('active rail section', () => {
   });
 });
 
-describe('section sidebar blocks', () => {
+describe('section sub-items', () => {
   const block = (id: string, nav: string, order: number): SidebarSection => ({ id, nav, order, component: () => null });
 
   it('picks only the blocks of the active section', () => {
@@ -98,17 +93,18 @@ describe('section sidebar blocks', () => {
     expect(sectionBlocks(null, blocks)).toEqual([]);
   });
 
-  it('gives every section a sidebar (PLQ-445), Ustawienia and pages outside every section included', () => {
+  it('gives every section sub-items (PLQ-445), Settings and Support included', () => {
     expect(sectionBlocks('/chat').map((b) => b.id)).toEqual(['chat.unread', 'chat.channels', 'chat.dms']);
     expect(sectionBlocks('/agents').map((b) => b.id)).toEqual(['agents.views', 'agents.list']);
     expect(sectionBlocks('/knowledge').map((b) => b.id)).toEqual(['knowledge.pages', 'knowledge.tree']);
     expect(sectionBlocks('/dashboard').map((b) => b.id)).toEqual(['dashboard.views', 'team.link']);
     expect(sectionBlocks('/settings').map((b) => b.id)).toEqual(['settings.tabs']);
     for (const item of allNavItems) expect(sectionBlocks(item.to).length, item.to).toBeGreaterThan(0);
-    expect(sectionBlocks(FALLBACK_NAV_ITEM.to).map((b) => b.id)).toEqual(['core.sections']);
+    // pages outside every section have none: the sidebar lists every section anyway
+    expect(sectionBlocks(FALLBACK_NAV_ITEM.to)).toEqual([]);
   });
 
-  it('attaches routes without a rail item to a section (sectionRoutes)', () => {
+  it('attaches routes without a nav item of their own to a section (sectionRoutes)', () => {
     const at = (path: string) => activeNavItem(path, allNavItems)?.to ?? null;
     expect(at('/team')).toBe('/dashboard');
     expect(at('/import/claude-code')).toBe('/chat');
@@ -123,7 +119,7 @@ describe('section sidebar blocks', () => {
   });
 });
 
-describe('collapsed section sidebar', () => {
+describe('collapsed sidebar', () => {
   beforeEach(() => {
     localStorage.clear();
     resetSidebarCollapsedCache();

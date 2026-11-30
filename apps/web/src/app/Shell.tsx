@@ -12,10 +12,9 @@ import { platform } from '@/platform';
 import { toast } from '@/ui';
 import { moduleBackgrounds } from './modules';
 import { useSession } from './session';
-import { DrawerSidebar, SectionSidebar } from './Sidebar';
+import { DrawerSidebar, Sidebar } from './Sidebar';
 import { FALLBACK_NAV_ITEM } from './core-sections';
 import { allNavItems, BottomNav, TopNav } from './TopNav';
-import { Rail } from './Rail';
 import { TopBar } from './TopBar';
 import { shellMessages } from './messages';
 import { RightSidebar } from './RightSidebar';
@@ -80,14 +79,16 @@ const CHAT_ITEM = allNavItems.find((i) => i.to === '/chat') ?? null;
  *
  * Desktop / tablet (md+), drawn on window chrome (translucent on macOS):
  *
- *   ┌──────────────────────────── TopBar (title bar row, slots) ────────────────────────────┐
- *   │ Rail │ SectionSidebar (active section, collapsible) │ content: <main> │ RightSidebar  │
- *   │      │                                               │          StatusBar             │
- *   └───────────────────────────────────────────────────────────────────────────────────────┘
+ *   ┌──────────────────── TopBar (title bar row, slots) ─────────────────────┐
+ *   │ Sidebar (sections + the active one's │ content: <main> │ RightSidebar │
+ *   │ sub-items, collapsible to icons)     │           StatusBar            │
+ *   └────────────────────────────────────────────────────────────────────────┘
  *
- * The left column (SectionSidebar) is on every screen (PLQ-445): sections register their blocks
- * (`sidebarSections`), ⌘\ collapses it (remembered per user, `useSidebarCollapsed`), pages read
- * `useSectionSidebarOpen()` to show their in-page navigation only while it is hidden. The right
+ * The left column (Sidebar, PLQ-493 / D44) is one menu: every section by name, the active section's
+ * sub-items (`sidebarSections`) nested below its row, Marketplace / Support / Settings and the account
+ * menu at the bottom. ⌘\ collapses it to icons with tooltips (remembered per user,
+ * `useSidebarCollapsed`); pages read `useSectionSidebarOpen()` to show their in-page navigation only
+ * while the sub-items are not in the sidebar. The right
  * column (RightSidebar, PLQ-444) mirrors it: on every screen, ⌥⌘\ hides it (remembered per user),
  * sections register blocks (`rightSidebarSections`), screens add their own `<RightPanel>` content
  * and read `useRightSidebarOpen()` for in-page stand-ins; phones get it as a sheet.
@@ -102,7 +103,7 @@ export function Shell() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   useEffect(() => setDrawer(false), [pathname]);
   const active = activeNavItem(pathname, allNavItems);
-  // every screen has a section sidebar (PLQ-445); pages outside every rail section get the fallback
+  // pages outside every section get the fallback (top bar, right sidebar)
   const section = active ?? FALLBACK_NAV_ITEM;
   const [collapsed, toggleCollapsed] = useSidebarCollapsed();
   const sidebarOpen = !collapsed;
@@ -123,8 +124,7 @@ export function Shell() {
         <TopBar section={section} collapsed={collapsed} onToggleSidebar={toggleCollapsed} />
         <div className="flex min-h-0 flex-1">
           <div className="hidden h-full text-sidebar-fg md:flex">
-            <Rail active={active} />
-            <SectionSidebar item={section} open={sidebarOpen} />
+            <Sidebar active={active} collapsed={collapsed} />
           </div>
           {drawer && (
             <div className="fixed inset-0 z-40 md:hidden">

@@ -58,6 +58,7 @@ follows in code and product), **links**.
 | [D41](#d41) | 2026-11-30 | Org invites from Settings; removed members stay out |
 | [D42](#d42) | 2026-11-30 | The app speaks English and Polish; English is the base and default |
 | [D43](#d43) | 2026-11-30 | Going public: copyright holder, conduct reports, squashed history, third-party SDK (publishing on hold) |
+| [D44](#d44) | 2026-11-30 | One left sidebar: named sections with the active section's sub-items nested below, collapsible to icons |
 
 ---
 
@@ -942,3 +943,20 @@ follows in code and product), **links**.
   and then withdrawn the same day. The repository stays private until the owner decides again; the
   squashed-history plan and the settings checklist above apply only if that happens.
 - **Links:** PLQ-488, PLQ-472, PLQ-476, PLQ-484, PLQ-486, PLQ-487, PLQ-489, PLQ-471, D39.
+
+<a id="d44"></a>
+## D44 (2026-11-30) One left sidebar: named sections with the active section's sub-items nested below, collapsible to icons
+
+- **Context:** PLQ-493, owner feedback on a screenshot. PR #28 (`1edf177`, "icon rail, section
+  sidebar and a collapsible sidebar") split the left navigation into an icon rail and a second
+  panel with only the active section's sub-items (PLQ-445 gave every section such a panel). The
+  panel was mostly empty space.
+- **Decision:** back to a single left sidebar menu, as before PR #28: every section by name with
+  its icon and badge; the active section's sub-items (its `sidebarSections`) are nested right below
+  its row; Marketplace, Support and Settings, then the account menu, sit at the bottom. The sidebar
+  stays collapsible (⌘\ and the top-bar button, remembered per user and device): collapsed, it shows
+  icons only, with tooltips, and pages show their in-page navigation instead of the sub-items.
+- **Consequences:** `Rail.tsx` is gone; `NavItem.rail` became `NavItem.placement: 'footer'`. The
+  top bar (org / project switcher, search, slots), the right sidebar, the phone drawer and bottom
+  bar are unchanged. Pages outside every section have no sub-items (the sidebar lists every section).
+- **Links:** PLQ-493, PLQ-445, PLQ-446, PLQ-447, PLQ-466, PLQ-467, PR #28.

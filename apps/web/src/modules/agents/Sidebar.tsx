@@ -31,7 +31,7 @@ import { agentsMessages } from './messages';
 
 const { t } = agentsMessages;
 
-/** The Agents section's pages (PLQ-445): the overview (with approvals waiting for me) and Hive5's own decisions. */
+/** The Agenci section's pages (PLQ-445): the overview (with approvals waiting for me) and Hive5's own decisions. */
 export function AgentViewsSection() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const { data: approvals } = useApprovals();
@@ -54,7 +54,7 @@ export function WorkingBee({ status }: { status?: string | null }) {
   );
 }
 
-/** The Agents rail badge: agents waiting for you (an approval, or blocked). */
+/** The Agents sidebar badge: agents waiting for you (an approval, or blocked). */
 export function useAgentsWaiting(): number {
   const { data: agents } = useAgents();
   const { data: approvals } = useApprovals();
@@ -108,7 +108,7 @@ export function waitingAgentsLabel(n: number): string {
 }
 
 /**
- * The Agents section sidebar: every agent with a live status (herdr pattern; hover / long-press =
+ * The Agenci section sidebar: every agent with a live status (herdr pattern; hover / long-press =
  * peek), in the person's groups (idea U8) under an automatic "Working now" group. A collapsed
  * group shows how many of its agents wait for you. The list has the panel to itself, so nothing
  * collapses into "+N more".

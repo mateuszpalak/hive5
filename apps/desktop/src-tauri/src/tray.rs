@@ -36,6 +36,14 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
                 crate::show_main_window(tray.app_handle());
             }
         });
+    // macOS: a monochrome template image (PLQ-492), so the menu bar tints it for light / dark and the
+    // highlight state like every other menu-bar icon. Rendered by `apps/desktop/scripts/tray-icon.sh`.
+    #[cfg(target_os = "macos")]
+    {
+        tray = tray.icon(tauri::include_image!("icons/tray/macos-template.png")).icon_as_template(true);
+    }
+    // Windows / Linux keep the coloured app icon.
+    #[cfg(not(target_os = "macos"))]
     if let Some(icon) = app.default_window_icon() {
         tray = tray.icon(icon.clone());
     }
