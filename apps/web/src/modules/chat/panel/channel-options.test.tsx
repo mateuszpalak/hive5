@@ -81,7 +81,7 @@ describe('ChannelOptions (PLQ-464)', () => {
     // open by default: notifications and members
     expect(screen.getByLabelText('Powiadamiaj mnie o')).toBeTruthy();
     expect(await screen.findByText('Tester')).toBeTruthy();
-    for (const title of ['Ustawienia kanału', 'Odpowiedzi bez @wzmianki', 'Gdzie pracują agenci', 'Wygląd rozmowy']) {
+    for (const title of ['Ustawienia kanału', 'Odpowiedzi bez @wzmianki', 'Gdzie pracują agenty', 'Wygląd rozmowy']) {
       expect(screen.getByRole('button', { name: new RegExp(title) }).getAttribute('aria-expanded')).toBe('false');
     }
     // the router's state reads while folded
@@ -111,7 +111,7 @@ describe('ChannelOptions (PLQ-464)', () => {
     expect(screen.queryByRole('button', { name: /Ustawienia kanału/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Zarchiwizuj kanał' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Opuść kanał' })).toBeNull();
-    expect(screen.queryByRole('button', { name: /Gdzie pracują agenci/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Gdzie pracują agenty/ })).toBeNull();
   });
 
   it('remembers which sections are open', () => {

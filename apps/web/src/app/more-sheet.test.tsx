@@ -18,7 +18,7 @@ vi.mock('./modules', async () => {
   const navItems = [
     { to: '/dashboard', label: 'Pulpit', icon: House, order: 1 },
     { to: '/chat', label: 'Czat', icon: MessageSquare, order: 2 },
-    { to: '/agents', label: 'Agenci', icon: Bot, order: 3 },
+    { to: '/agents', label: 'Agenty', icon: Bot, order: 3 },
     { to: '/workflows', label: 'Workflow', icon: Workflow, order: 4 },
     { to: '/knowledge', label: 'Wiedza', icon: Book, order: 5 },
     { to: '/files', label: 'Pliki', icon: Paperclip, order: 6 },

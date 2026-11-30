@@ -288,7 +288,7 @@ export const shellMessages = defineMessages(
     'sidebar.filter.unread': 'Nieprzeczytane',
     'sidebar.filter.mentions': 'Wzmianki',
     'sidebar.filter.dm': 'DM',
-    'sidebar.filter.agents': 'Agenci',
+    'sidebar.filter.agents': 'Agenty',
     'sidebar.filterLabel': 'Filtr rozmów',
     'sidebar.layoutSaveFailed': 'Nie udało się zapisać układu panelu',
     'sidebar.tryAgain': 'Spróbuj jeszcze raz.',

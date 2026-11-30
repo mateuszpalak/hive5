@@ -123,7 +123,7 @@ describe('NewChannelFromTemplate', () => {
 
     fireEvent.change(screen.getByLabelText('Czego dotyczy incydent? *'), { target: { value: 'Awaria' } });
     await waitFor(() => expect((screen.getByLabelText('Nazwa kanału') as HTMLInputElement).value).toBe('inc-2026-11-26-awaria'));
-    expect(screen.getByText(/Agenci w kanale: Bug Triager/)).toBeTruthy();
+    expect(screen.getByText(/Agenty w kanale: Bug Triager/)).toBeTruthy();
     expect(screen.getByText(/Przypięte: Bugfix z Sentry/)).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Projekt'), { target: { value: 'p1' } });
     fireEvent.click(screen.getByRole('button', { name: 'Utwórz kanał' }));

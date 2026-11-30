@@ -159,7 +159,7 @@ describe('<StatusBar>', () => {
     const limitsLink = await within(bar).findByRole('link', { name: /^Limity Claude\. Sesja 5 h: zostało 72%/ });
     expect(limitsLink.getAttribute('href')).toBe('/settings?tab=ai-accounts');
     expect(limitsLink.querySelector('[data-limit-level="critical"]')?.textContent).toContain('15%');
-    expect(within(bar).getByRole('link', { name: /Agenci: 3 agenci pracują, 1 czeka na Ciebie/ })).toBeTruthy();
+    expect(within(bar).getByRole('link', { name: /Agenty: 3 agenty pracują, 1 czeka na Ciebie/ })).toBeTruthy();
     const decisions = within(bar).getByRole('link', { name: '1 decyzja czeka na Ciebie' });
     expect(decisions.getAttribute('href')).toBe('/dashboard?tab=inbox');
     expect(await within(bar).findByText('v1.4.0')).toBeTruthy();
@@ -200,7 +200,7 @@ describe('<StatusBar>', () => {
     renderWith(<StatusBar />);
     await screen.findByText('v1.4.0');
     expect(screen.queryByRole('link', { name: /^Limity Claude/ })).toBeNull();
-    expect(screen.queryByRole('link', { name: /^Agenci/ })).toBeNull();
+    expect(screen.queryByRole('link', { name: /^Agenty/ })).toBeNull();
     cleanup();
     h.settings = { statusBar: { hidden: true } };
     renderWith(<StatusBar />);
@@ -212,7 +212,7 @@ describe('<StatusBar>', () => {
     const bar = screen.getByRole('contentinfo', { name: 'Pasek stanu' });
     fireEvent.contextMenu(bar, { clientX: 300, clientY: 700 });
     const menu = screen.getByRole('menu', { name: 'Pasek stanu' });
-    const agents = within(menu).getByRole('menuitemcheckbox', { name: 'Agenci i przebiegi' });
+    const agents = within(menu).getByRole('menuitemcheckbox', { name: 'Agenty i przebiegi' });
     expect(agents.getAttribute('aria-checked')).toBe('true');
     expect(within(menu).queryByRole('menuitemcheckbox', { name: 'Obciążenie komputera' })).toBeNull();
     fireEvent.click(agents);
