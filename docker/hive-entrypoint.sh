@@ -1,9 +1,9 @@
 #!/bin/sh
 # Hive5 server container entrypoint (PID 1 is tini). Runs two processes:
 #
-#   hive5-core daemon  — as root (only to drop each agent session to its own unprivileged uid),
+#   hive5-core daemon  - as root (only to drop each agent session to its own unprivileged uid),
 #                       with an EMPTY environment: no DATABASE_URL, SESSION_SECRET, GOOGLE_* …
-#   hive-server       — Node, as the `node` user, restarted on its own when it exits, so agent
+#   hive-server       - Node, as the `node` user, restarted on its own when it exits, so agent
 #                       sessions in the daemon survive hive-server restarts (and are re-attached).
 #
 # docs/HIVE5-CORE.md §11. Without the hive5-core binary (or HIVE5_CORE_ENABLED=0) only hive-server
@@ -26,7 +26,7 @@ as_node() {
 
 if [ "$(id -u)" != "0" ]; then
   # started as a non-root user (old compose files / `docker run --user`): no daemon, plain server
-  log "not running as root — starting hive-server without hive5-core"
+  log "not running as root, starting hive-server without hive5-core"
   exec "$@"
 fi
 
@@ -51,13 +51,13 @@ if [ -f /run/secrets/hive-env ]; then
   perms=$(stat -c '%a' /run/secrets/hive-env)
   case "$perms" in
     *00) ;;
-    *) log "WARNING: /run/secrets/hive-env is readable by other users (mode $perms) — run 'chmod 600 .env' on the host" ;;
+    *) log "WARNING: /run/secrets/hive-env is readable by other users (mode $perms); run 'chmod 600 .env' on the host" ;;
   esac
 fi
 
 core_enabled=1
 case "${HIVE5_CORE_ENABLED:-1}" in 0 | false | no | off) core_enabled=0 ;; esac
-[ -x "$CORE_BIN" ] || { [ "$core_enabled" = 1 ] && log "hive5-core binary not found at $CORE_BIN — agents use the in-process runtime"; core_enabled=0; }
+[ -x "$CORE_BIN" ] || { [ "$core_enabled" = 1 ] && log "hive5-core binary not found at $CORE_BIN; agents use the in-process runtime"; core_enabled=0; }
 
 core_pid=""
 server_pid=""
@@ -108,7 +108,7 @@ EOF
       echo "$child" > /tmp/.hive5-core.pid
       wait "$child" || true
       [ -f /tmp/.hive-stopping ] && break
-      log "hive5-core exited — restarting in 2 s"
+      log "hive5-core exited, restarting in 2 s"
       sleep 2
     done
   ) &
@@ -119,7 +119,7 @@ EOF
     sleep 0.2
     i=$((i + 1))
   done
-  [ -S "$CORE_SOCKET" ] && log "hive5-core listening on $CORE_SOCKET" || log "WARNING: hive5-core socket did not appear — hive-server falls back if HIVE_AGENT_RUNTIME=auto"
+  [ -S "$CORE_SOCKET" ] && log "hive5-core listening on $CORE_SOCKET" || log "WARNING: hive5-core socket did not appear; hive-server falls back if HIVE_AGENT_RUNTIME=auto"
 }
 
 stop_all() {
@@ -161,7 +161,7 @@ while [ "$stopping" = 0 ]; do
   fi
   # crash loop protection
   if [ $(($(date +%s) - started)) -lt 30 ]; then backoff=$((backoff * 2)); [ $backoff -gt 30 ] && backoff=30; else backoff=1; fi
-  log "hive-server exited ($code) — restarting in ${backoff} s (agent sessions keep running in hive5-core)"
+  log "hive-server exited ($code), restarting in ${backoff} s (agent sessions keep running in hive5-core)"
   sleep "$backoff" &
   wait $! || true
 done

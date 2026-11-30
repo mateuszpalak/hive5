@@ -79,7 +79,7 @@ export default tseslint.config(
           patterns: [
             {
               regex: '^(?!zod(?:/|$)|\\.{1,2}/)',
-              message: '@hive/contracts imports only zod and its own files — no Node, React, server or web code.',
+              message: '@hive/contracts imports only zod and its own files; no Node, React, server or web code.',
             },
           ],
         },

@@ -70,7 +70,7 @@ Where the details live:
   and the PR says so ("Changes to shared files").
 - The `hive5-core` protocol changes in three places at once: `docs/HIVE5-CORE.md`,
   `packages/hive5-core-client/src/protocol.ts` and `crates/hive5-core/schema/hive5-core.openrpc.json`.
-- Code plugins pin `manifest.sha256`; changing a released plugin version's files fails the test —
+- Code plugins pin `manifest.sha256`; changing a released plugin version's files fails the test;
   bump the version instead.
 - Known violations exist in a few server tests (cross-module test imports). Don't add new ones;
   automated boundary checks are coming with PLQ-418.
@@ -166,7 +166,7 @@ These are decided (see `docs/decisions.md`). Code that touches them keeps them t
 - **a noncommercial project (PolyForm Noncommercial)**: ideas only.
 - **herdr / herdr-core (Apache-2.0)** and **an Apache-2.0 project (Apache-2.0)**: ideas; code only with the
   licence kept (NOTICE and attribution in the file).
-- **an MIT project (MIT, © 2026 its author)**: code may be reused with attribution — add the MIT
+- **an MIT project (MIT, © 2026 its author)**: code may be reused with attribution: add the MIT
   notice and copyright to `THIRD_PARTY_NOTICES.md` (create it with the first such reuse) and name
   the source in the PR.
 - A new dependency is named in the PR with its licence. Don't add dependencies the issue doesn't

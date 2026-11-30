@@ -25,7 +25,7 @@ const sidecarConfig = 'src-tauri/tauri.sidecar.conf.json';
 export function hostTriple(): string {
   const out = spawnSync('rustc', ['-vV'], { encoding: 'utf8' });
   const m = /^host:\s*(\S+)/m.exec(out.stdout ?? '');
-  if (!m) throw new Error('rustc -vV did not report a host triple — install Rust (mise use rust@stable)');
+  if (!m) throw new Error('rustc -vV did not report a host triple; install Rust (mise use rust@stable)');
   return m[1]!;
 }
 

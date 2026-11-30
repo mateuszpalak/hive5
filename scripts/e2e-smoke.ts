@@ -6,7 +6,7 @@
  *   node scripts/e2e-smoke.ts --screenshots /tmp/hive-shots   # + Playwright (headless Chrome)
  *
  * Requirements: the server runs with ALLOW_DEV_LOGIN=1 and the first dev user of the script
- * (SMOKE_ADMIN, default ala@smoke.test) is an owner/admin of the org — i.e. run it against a
+ * (SMOKE_ADMIN, default ala@smoke.test) is an owner/admin of the org, i.e. run it against a
  * fresh database. Agent steps run without a connected Claude account: since PLQ-414 (D9) a
  * workflow agent step then waits as `blocked` with `payerBlocked: no_account` (no fallback to
  * another account); the workflow part completes the step by hand and approves the first gate,
@@ -31,16 +31,16 @@
  *   with that token, one agent turn and one ask-first tool approval round trip on the device.
  *   SMOKE_HIVE5_CORE_BIN (default crates/hive5-core/target/{release,debug}/hive5-core; skipped when
  *   missing), SMOKE_CLAUDE = path of the Claude CLI for the device (default: the crate's fake
- *   CLI, tests/fake_claude.py; `claude` = the real local Claude Code login — uses 2 real turns).
+ *   CLI, tests/fake_claude.py; `claude` = the real local Claude Code login, uses 2 real turns).
  *   With the fake CLI the device also checks the permission decisions on real tool calls: a
  *   "Always allow" rule created from an approval (D25), autonomy Auto (D32), a stop rule that
  *   waits for a person even with Full (D33) and a read-only plan-first run (D35).
  *
  * v3 parts (PLAN §15.1):
- * - reminders: create → fired (due) with a `reminder` notification — start the server with
+ * - reminders: create → fired (due) with a `reminder` notification; start the server with
  *   HIVE_CHAT_REMINDER_TICK_MS=1000 (default tick 20 s, the check waits up to 45 s);
  * - temporary channel archived after its TTL: needs SMOKE_DATABASE_URL (the dev instance's
- *   database — never production) to shift the channel's last activity 2 days back, and
+ *   database, never production) to shift the channel's last activity 2 days back, and
  *   HIVE_CHAT_TTL_SWEEP_MS=1000 (skipped without SMOKE_DATABASE_URL);
  * - thread follow + "Also send to the channel", agent invocation policy refusal, `!stop`, gate rules
  *   card (blocked until met, an agent opinion never counts), channel from a template with its
@@ -86,7 +86,7 @@ let skipped = 0;
 
 function ok(name: string, detail = ''): void {
   passed++;
-  console.log(`  ✓ ${name}${detail ? ` — ${detail}` : ''}`);
+  console.log(`  ✓ ${name}${detail ? `: ${detail}` : ''}`);
 }
 
 function fail(name: string, err: unknown): void {
@@ -236,7 +236,7 @@ class Client {
   }
 }
 
-/** POST /mcp (streamable HTTP, stateless) — returns the JSON-RPC result. */
+/** POST /mcp (streamable HTTP, stateless): returns the JSON-RPC result. */
 async function mcp(token: string, orgId: string, method: string, params: Json, id = 1): Promise<Json> {
   const res = await fetch(`${BASE}/mcp`, {
     method: 'POST',
@@ -281,7 +281,7 @@ async function main(): Promise<void> {
   await bartek.login();
   await cezary.login();
   const role = (await ala.get('/api/me'))['orgs'][0]['role'];
-  assert(role === 'owner' || role === 'admin', `${ADMIN_EMAIL} must be an org admin (is ${role}) — use a fresh database`);
+  assert(role === 'owner' || role === 'admin', `${ADMIN_EMAIL} must be an org admin (is ${role}); use a fresh database`);
   ok('dev login (3 users)', `${ala.name} = ${role}`);
 
   await ala.connect();
@@ -517,7 +517,7 @@ async function main(): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------------------------
-// v3 — PLAN §15.1
+// v3: PLAN §15.1
 // ---------------------------------------------------------------------------------------------
 
 const mentionOf = (kind: 'user' | 'agent', id: string, name: string) => `@[${name}](${kind}:${id})`;

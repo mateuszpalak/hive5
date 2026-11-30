@@ -20,7 +20,7 @@ pub fn ensure_private_dir(path: &Path) -> io::Result<()> {
 
 /// A private directory in a shared location (e.g. `/tmp/hive5-core-<uid>`): created 0700 when
 /// missing, and only accepted when it is a real directory (no symlink) owned by the daemon's euid
-/// with no group/other access — another local user who created it first cannot plant sockets.
+/// with no group/other access; another local user who created it first cannot plant sockets.
 pub fn ensure_owned_private_dir(path: &Path) -> io::Result<()> {
     #[cfg(unix)]
     {

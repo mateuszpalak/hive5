@@ -5,8 +5,8 @@ A static product page (PL/EN) with download buttons ("coming soon" for now) and 
 - `src/page.html`: content and styles (Polish in the HTML, English in the `EN` dictionary in the script at the bottom).
 - `build.ts`: assembles `dist/index.html` (integration logos from apps/web/src/modules/marketplace/logos, icons, the bee).
 - Language: automatically from the browser, a PL/EN switch, or `?lang=en`.
-- `src/worker.ts` + `src/range.ts` — a tiny Worker that runs only for `/video/*` (`run_worker_first`) and answers `Range` with `206` (Workers Static Assets ignore `Range`, and Safari plays mp4 only with byte ranges; PLQ-482). Tests: `npx vitest run --project packages apps/landing`.
-- `src/hero-video.{html,css,js}` — the hero backdrop: a 10 s seamless loop (`public/video/`), poster `<picture>` (AVIF/WebP; a 720x1280 cut for portrait screens), playback only on screen, in a visible tab and without `prefers-reduced-motion`.
+- `src/worker.ts` + `src/range.ts`: a tiny Worker that runs only for `/video/*` (`run_worker_first`) and answers `Range` with `206` (Workers Static Assets ignore `Range`, and Safari plays mp4 only with byte ranges; PLQ-482). Tests: `npx vitest run --project packages apps/landing`.
+- `src/hero-video.{html,css,js}`: the hero backdrop: a 10 s seamless loop (`public/video/`), poster `<picture>` (AVIF/WebP; a 720x1280 cut for portrait screens), playback only on screen, in a visible tab and without `prefers-reduced-motion`.
 
 ## Hero loop (`video/`)
 

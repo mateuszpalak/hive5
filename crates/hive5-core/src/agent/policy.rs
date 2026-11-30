@@ -23,7 +23,7 @@ pub const READ_ONLY_BUILTINS: &[&str] = &[
     "ReadMcpResourceTool",
 ];
 
-/// Built-ins that need an interactive human in the CLI — there is none in Hive5.
+/// Built-ins that need an interactive human in the CLI; there is none in Hive5.
 pub const INTERACTIVE_BUILTINS: &[&str] = &["AskUserQuestion", "ExitPlanMode", "EnterPlanMode"];
 
 /// Built-ins removed entirely from read-only sessions.

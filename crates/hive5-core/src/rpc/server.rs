@@ -27,8 +27,8 @@ pub fn bind(socket: &Path, allow_uids: &[u32], state_dir: &Path) -> anyhow::Resu
     let shared_gid =
         allow_uids.iter().find(|u| **u != 0).and_then(|u| nix::unistd::User::from_uid(nix::unistd::Uid::from_raw(*u)).ok().flatten()).map(|u| u.gid);
     if !owns_socket_dir(dir, existed, state_dir) {
-        // e.g. `--socket /tmp/x.sock`: never chmod/chown a shared directory — only the socket
-        tracing::warn!(dir = %dir.display(), "socket directory is not dedicated to hive5-core — its permissions are left alone");
+        // e.g. `--socket /tmp/x.sock`: never chmod/chown a shared directory, only the socket
+        tracing::warn!(dir = %dir.display(), "socket directory is not dedicated to hive5-core; its permissions are left alone");
     } else if let Some(gid) = shared_gid {
         // the allowed uid's group may traverse the dir and connect
         let _ = nix::unistd::chown(dir, None, Some(gid));
@@ -79,7 +79,7 @@ pub async fn serve(d: Arc<Daemon>, listener: tokio::net::UnixListener) {
                 let Ok((stream, _)) = r else { continue };
                 let uid = stream.peer_cred().ok().map(|c| c.uid());
                 if !uid.is_some_and(|u| allowed.contains(&u)) {
-                    tracing::warn!(peer_uid = ?uid, "connection from a peer that is not allowed — closed");
+                    tracing::warn!(peer_uid = ?uid, "connection from a peer that is not allowed, closed");
                     drop(stream);
                     continue;
                 }
@@ -94,7 +94,7 @@ pub async fn serve(d: Arc<Daemon>, listener: tokio::net::UnixListener) {
 }
 
 /// Windows: the daemon endpoint is a named pipe (owner-only DACL, remote clients rejected), so
-/// every client is the user running the daemon — there is no peer uid to check.
+/// every client is the user running the daemon; there is no peer uid to check.
 #[cfg(windows)]
 pub fn bind(socket: &Path, _allow_uids: &[u32], _state_dir: &Path) -> anyhow::Result<crate::transport::windows::PipeListener> {
     let name = crate::transport::pipe_name(socket);

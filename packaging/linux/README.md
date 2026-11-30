@@ -9,7 +9,7 @@
 # 1. the binary (release archive `hive5-core-x86_64-unknown-linux-gnu`, or a local build)
 install -Dm755 hive5-core ~/.local/bin/hive5-core
 
-# 2. pair the machine with a Hive5 server (headless device-code flow, §10.2) — optional
+# 2. pair the machine with a Hive5 server (headless device-code flow, §10.2), optional
 ~/.local/bin/hive5-core pair --server https://hive.example.com --name "$(hostname)"
 
 # 3. the unit
@@ -33,7 +33,7 @@ Check it: `systemctl --user status hive5-core`, logs: `journalctl --user -u hive
   exit; running agent turns get up to 60 s to finish, the rest end `interrupted` (§8.3).
   `TimeoutStopSec=90`, `KillMode=mixed` (only the daemon gets SIGTERM; it stops its children).
 - **Restart policy**: `Restart=on-failure`, `RestartSec=5s`, at most 10 starts in 5 minutes. Exit
-  codes 2 (usage), 3 (another instance owns the state dir) and 4 (runner token rejected — pair
+  codes 2 (usage), 3 (another instance owns the state dir) and 4 (runner token rejected: pair
   again) do not restart.
 - `PATH` is `~/.local/bin:~/.npm-global/bin:/usr/local/bin:/usr/bin:/bin`. If `claude` lives
   elsewhere (nvm, a custom prefix), set `"claudePath"` in `~/.local/state/hive5-core/config.json`

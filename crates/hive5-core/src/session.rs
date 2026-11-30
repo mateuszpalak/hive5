@@ -51,7 +51,7 @@ pub struct PrivateState {
     /// isolation applied to the last spawn (informational: recomputed from `isolation` on load,
     /// never trusted from disk)
     pub plan: Plan,
-    /// isolation options of `session.start` (run-as key …) — the plan is derived from these and
+    /// isolation options of `session.start` (run-as key …); the plan is derived from these and
     /// the current config every time the daemon loads the session
     pub isolation: Option<IsolationOptions>,
     /// input of the turn in progress (recovery)
@@ -175,14 +175,14 @@ pub fn load_session_file(dir: &std::path::Path) -> Option<SessionFile> {
     if path.exists() && !store::is_trusted_private_file(&path) {
         // session.json holds the child env and isolation options: only a file the daemon wrote
         // itself (owner = euid, 0600, no symlink) is loaded
-        tracing::warn!(path = %path.display(), "session.json is not owned by the daemon (or not private) — ignored");
+        tracing::warn!(path = %path.display(), "session.json is not owned by the daemon (or not private), ignored");
         let _ = std::fs::rename(&path, dir.join("session.json.untrusted"));
         return None;
     }
     match store::read_json::<SessionFile>(&path) {
         Ok(f) => f,
         Err(e) => {
-            tracing::warn!(path = %path.display(), error = %e, "corrupt session.json — moved aside");
+            tracing::warn!(path = %path.display(), error = %e, "corrupt session.json, moved aside");
             let _ = std::fs::rename(&path, dir.join("session.json.corrupt"));
             None
         }

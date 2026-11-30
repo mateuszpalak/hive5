@@ -1,6 +1,6 @@
 # hive5-core
 
-Hive5's own runtime daemon for Claude Code agent sessions and terminals — the implementation of
+Hive5's own runtime daemon for Claude Code agent sessions and terminals, the implementation of
 [`docs/HIVE5-CORE.md`](../../docs/HIVE5-CORE.md) (normative). JSON-RPC 2.0 over NDJSON on a per-user
 unix socket; the TypeScript client is `packages/hive5-core-client`, the machine-readable protocol
 is [`schema/hive5-core.openrpc.json`](schema/hive5-core.openrpc.json) (also served by `rpc.discover`).
