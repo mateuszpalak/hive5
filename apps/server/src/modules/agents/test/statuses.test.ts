@@ -207,7 +207,7 @@ describe('U5: questions other agents already asked a person', () => {
       ['choice', 'Which database do we choose?', false],
       ['message', 'May I deploy version 2.1 to production?', true],
     ]);
-    expect(own[2]).toMatchObject({ agentName: 'Reviewer', answer: 'Yes, but after 16:00', where: '#ogólny', private: false });
+    expect(own[2]).toMatchObject({ agentName: 'Reviewer', answer: 'Yes, but after 16:00', where: '#general', private: false });
     expect(own[0]).toMatchObject({ agentName: 'Helper', where: 'direct message', private: true });
     expect(JSON.stringify(own)).not.toContain('budget');
 

@@ -75,7 +75,7 @@ const fakeChat = {
   getChannelUserIds: async (id: string) => channels.get(id)?.members ?? [],
 } as unknown as ChatService;
 
-function channel(members: string[], name = 'ogolny'): Channel & { members: string[] } {
+function channel(members: string[], name = 'general'): Channel & { members: string[] } {
   const c = {
     id: crypto.randomUUID(),
     orgId,

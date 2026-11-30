@@ -79,7 +79,7 @@ describe('semantic index', () => {
 
   it('embeds new documents in the background', async () => {
     fleet = await createDoc(ala.token, { title: 'Flota firmy', body: 'Każdy samochód służbowy przechodzi przegląd raz w roku.', tags: ['flota'] });
-    deploy = await createDoc(ala.token, { title: 'Proces wydawniczy', body: 'Wdrożenie na produkcję robimy przez docker compose po akceptacji.\n\nRelease notes trafiają do kanału #ogólny.' });
+    deploy = await createDoc(ala.token, { title: 'Proces wydawniczy', body: 'Wdrożenie na produkcję robimy przez docker compose po akceptacji.\n\nRelease notes trafiają do kanału #general.' });
     await createDoc(ala.token, { title: 'Przepis na sernik', body: 'Twaróg, jajka, cukier. Piec godzinę.' });
     const s = await indexed(t, ala.token);
     expect(s).toMatchObject({ available: true, enabled: true, phase: 'ready', total: 3, indexed: 3, pending: 0, model: 'fake/bag-of-words', dimensions: 384, lastError: null });

@@ -108,7 +108,7 @@ const fakeChat = {
 } as unknown as ChatService;
 
 function channel(kind: Channel['kind'], members: string[]): Channel & { members: string[] } {
-  const c = { id: crypto.randomUUID(), orgId, kind, name: 'ogolny', topic: '', projectId: null, createdAt: new Date().toISOString(), archivedAt: null, members } as unknown as Channel & {
+  const c = { id: crypto.randomUUID(), orgId, kind, name: 'general', topic: '', projectId: null, createdAt: new Date().toISOString(), archivedAt: null, members } as unknown as Channel & {
     members: string[];
   };
   channels.set(c.id, c);

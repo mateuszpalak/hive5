@@ -4,7 +4,7 @@ import { z } from 'zod';
  * Search operators of the chat message search (dialog "Search messages" and the message
  * results of ⌘K). The text a person types is split into operator tokens and free text:
  *
- *   from:@ala in:#ogólny has:link before:wczoraj "baza danych" -test
+ *   from:@ala in:#general has:link before:wczoraj "baza danych" -test
  *
  * - `from:@osoba|@agent` author, `in:#kanał` / `in:@osoba` (DM) conversation, resolved to ids by
  *   the client (chips); the server only accepts ids for them

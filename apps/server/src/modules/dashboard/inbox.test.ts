@@ -148,7 +148,7 @@ describe('reminderToItem', () => {
           threadId: null,
         },
         preview: {
-          channelName: '#ogólny',
+          channelName: '#general',
           authorName: 'Ala',
           excerpt: 'content',
           link: '/chat/x',
@@ -157,7 +157,7 @@ describe('reminderToItem', () => {
       'p1',
     );
     expect(msg).toMatchObject({
-      title: 'Reminder: message from Ala (#ogólny)',
+      title: 'Reminder: message from Ala (#general)',
       preview: 'content',
       link: '/chat/x',
       projectId: 'p1',
