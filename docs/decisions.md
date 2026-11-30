@@ -59,7 +59,8 @@ follows in code and product), **links**.
 | [D42](#d42) | 2026-11-30 | The app speaks English and Polish; English is the base and default |
 | [D43](#d43) | 2026-11-30 | Going public: copyright holder, conduct reports, squashed history, third-party SDK (publishing on hold) |
 | [D44](#d44) | 2026-11-30 | One left sidebar: named sections with the active section's sub-items nested below, collapsible to icons |
-| [D45](#d45) | 2026-11-30 | The herdr integration is experimental: opt-in in Settings → Experimental, off by default |
+| [D45](#d45) | 2026-11-30 | Polish: an agent is not a person, the plural is "agenty" |
+| [D46](#d46) | 2026-11-30 | The herdr integration is experimental: opt-in in Settings → Experimental, off by default |
 
 ---
 
@@ -244,7 +245,7 @@ follows in code and product), **links**.
   `docs/HIVE5-CORE.md` §17. With both switches off nothing is discovered and no socket is opened.
 - **Links:** PR #25 (PLQ-415).
 - Superseded in part by D38 (imported sessions are no longer read-only).
-- Superseded in part by D45 (the whole integration is an experimental feature, off by default).
+- Superseded in part by D46 (the whole integration is an experimental feature, off by default).
 
 <a id="d13"></a>
 ## D13 (2026-11-28) herdr core (`hc`, the Herdr app) is the primary herdr target
@@ -964,7 +965,21 @@ follows in code and product), **links**.
 - **Links:** PLQ-493, PLQ-445, PLQ-446, PLQ-447, PLQ-466, PLQ-467, PR #28.
 
 <a id="d45"></a>
-## D45 (2026-11-30) The herdr integration is experimental: opt-in in Settings → Experimental, off by default
+## D45 (2026-11-30) Polish: an agent is not a person, the plural is "agenty"
+
+- **Context:** PLQ-495, owner request. The Polish translation used the personal plural "agenci"
+  ("Twoi agenci", "wszyscy agenci"), which in Polish means human agents (spies, sales agents).
+- **Decision:** in Hive5 an agent is an AI agent, a non-personal noun. The Polish plural is
+  **agenty** with non-personal agreement ("Twoje agenty", "Wszystkie agenty", "agenty pracowały",
+  "Dodaj agenty"); counted: 1 agent, 2-4 agenty, 5+ agentów. Other cases stay (agentów, agentom,
+  agentami, agentach).
+- **Consequences:** the web catalogs, server messages and landing page follow it; the glossary in
+  `apps/web/src/lib/i18n/README.md` records it with the rest of the Polish terminology. Published
+  plugin and catalog versions keep their text until their next version.
+- **Links:** PLQ-495, D42.
+
+<a id="d46"></a>
+## D46 (2026-11-30) The herdr integration is experimental: opt-in in Settings → Experimental, off by default
 
 - **Context:** PLQ-494, owner request. The herdr integration (D12, D13, D38; live view PLQ-470)
   is shown to everyone: the "In herdr" dashboard list, the live view, Notice Island entries and

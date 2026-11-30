@@ -160,7 +160,7 @@ describe('NewAgentDialog', () => {
   it('team template: creates every ticked member through the same path, then opens the first DM', async () => {
     renderDialog({ team: 'product' });
     const dialog = screen.getByRole('dialog', { name: 'Zespół produktowy' });
-    const members = await within(dialog).findByRole('list', { name: 'Agenci w zespole' });
+    const members = await within(dialog).findByRole('list', { name: 'Agenty w zespole' });
     expect(within(members).getAllByRole('checkbox')).toHaveLength(5);
     fireEvent.click(within(members).getByRole('checkbox', { name: 'Dodaj: QA Tester' }));
     const create = await within(dialog).findByRole('button', { name: 'Utwórz zespół · 4' });

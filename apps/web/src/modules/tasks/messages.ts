@@ -377,7 +377,7 @@ export const tasksMessages = defineMessages(
     assignedToMe: 'Przypisane do mnie',
     unassigned: 'Nieprzypisane',
     people: 'Osoby',
-    agents: 'Agenci',
+    agents: 'Agenty',
     filterLabel: 'Filtr: etykieta',
     allLabels: 'Wszystkie etykiety',
     filterSource: 'Filtr: źródło',

@@ -51,7 +51,8 @@ Where the details live:
   version must be clean.
 - UI language (D42): every UI string goes through an i18n catalog (`defineMessages` from `@/shell`
   / `@/lib/i18n`) with both `en` and `pl` entries, no em dash; dates and numbers through the locale
-  helpers in `@/lib/i18n`, never a hard-coded `'pl-PL'`.
+  helpers in `@/lib/i18n`, never a hard-coded `'pl-PL'`. Polish wording follows the glossary in
+  `apps/web/src/lib/i18n/README.md` (e.g. the plural of agent is "agenty", D45).
 
 ## 3. Module boundaries
 
