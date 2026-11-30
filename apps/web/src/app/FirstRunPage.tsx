@@ -44,13 +44,13 @@ export function FirstRunPage({ onDone, initial }: { onDone: () => void; initial?
             <p className="text-sm text-muted">Połącz aplikację z serwerem Twojego zespołu.</p>
           </div>
         </div>
-        <Field label="Adres serwera" error={error} help="Np. https://hive.twoja-firma.example albo adres serwera w Tailscale">
+        <Field label="Adres serwera" error={error} help="Np. https://hive.example.com albo adres serwera w Tailscale">
           {(p) => (
             <Input
               {...p}
               value={url}
               onChange={(e) => setUrl(e.target.value)}
-              placeholder={DEFAULT_SERVER_URL || 'https://hive.twoja-firma.example'}
+              placeholder={DEFAULT_SERVER_URL || 'https://hive.example.com'}
               autoFocus
               inputMode="url"
               autoCapitalize="off"

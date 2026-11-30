@@ -11,11 +11,11 @@ dependencies carry their own licences in their packages and are not listed here.
   `read_frame`): the client side of herdr-core's framed wire format
   (`[channel u32 LE][kind u8][len u32 LE][payload]`), following
   `crates/herdr-core/src/wire.rs`. Modified: Hive5 caps the frame size with its own limit and
-  reports errors in Polish.
+  uses its own error messages.
 
 ## Ideas only (no code)
 
-- an Apache-2.0 project (Apache-2.0, https://github.com/an Apache-2.0 project): ideas for Skrzynka and the channel
+- an Apache-2.0 project (Apache-2.0, https://github.com/an Apache-2.0 project): ideas for the Inbox and the channel
   document (docs/PLAN.md §15.1).
 - herdr / herdr-app (Apache-2.0): UI patterns for agent status (docs/PLAN.md).
 - a noncommercial project (PolyForm Noncommercial): ideas only; no code, assets or copy are taken (D6).

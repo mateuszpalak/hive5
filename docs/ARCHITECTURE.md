@@ -840,4 +840,4 @@ Config via `.env` (see `.env.example`); the container forces `NODE_ENV=productio
 contain the `hive5-core` sidecar, Windows is client-only until hive5-core has a named-pipe transport).
 `POSTGRES_PASSWORD` in `.env` (`docker/rotate-postgres-password.sh`); without it compose falls back
 to the legacy default.
-Never touch other containers (`gator-*`) or ports 3552/8080/8742/8090/9090.
+Never touch containers, volumes or ports on the host that are not Hive5's.

@@ -117,8 +117,9 @@ tailscale serve --bg --https=10000 http://127.0.0.1:3560
 #    → https://<host>.<tailnet>.ts.net:10000
 ```
 
-The container always sets (regardless of `.env`): `HIVE_BASE_URL` =
-`${HIVE_PUBLIC_URL:-https://<host>.<tailnet>.ts.net:10000}` and `ALLOW_DEV_LOGIN` =
+The container always sets (regardless of `.env`): `HIVE_BASE_URL` = `${HIVE_PUBLIC_URL}`
+(required in `.env`, e.g. `https://<host>.<tailnet>.ts.net:10000`; empty = hive-server refuses to
+start) and `ALLOW_DEV_LOGIN` =
 `${HIVE_DOCKER_DEV_LOGIN:-0}`. Test login in the container can be turned on temporarily:
 `HIVE_DOCKER_DEV_LOGIN=1 sg docker -c 'docker compose -p hive up -d'` (everyone in the tailnet can
 then log in as any e-mail: turn it off after the test).
