@@ -197,8 +197,10 @@ export function createAutomationsService(deps: {
       const settings = raw.settings;
       const repos = Array.isArray(settings['repos']) ? (settings['repos'] as { projectId?: unknown; repo?: unknown }[]) : [];
       const mapped = repos.find((r) => r.projectId === projectId && typeof r.repo === 'string');
-      const project = await ctx.identity.getProject(projectId);
-      const repo = (mapped?.repo as string | undefined) ?? (typeof project?.settings.githubRepo === 'string' ? project.settings.githubRepo : null);
+      // PLQ-451: the project's primary repository (mirrored into settings.githubRepo for older readers)
+      const primary = mapped ? null : (await ctx.identity.listProjectRepos(projectId)).find((r) => r.primary && r.githubRepo);
+      const project = mapped || primary ? null : await ctx.identity.getProject(projectId);
+      const repo = (mapped?.repo as string | undefined) ?? primary?.githubRepo ?? (typeof project?.settings.githubRepo === 'string' ? project.settings.githubRepo : null);
       const token = typeof settings['token'] === 'string' && settings['token'] ? settings['token'] : null;
       return { repo: repo || null, token };
     },

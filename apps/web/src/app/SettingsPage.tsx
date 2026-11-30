@@ -216,7 +216,7 @@ function ProjectsPanel() {
     <Card>
       <CardHeader
         title="Projekty"
-        description={isAdmin ? 'Repozytorium GitHub, mapowania Linear i Sentry oraz archiwizacja — kliknij projekt, aby edytować.' : undefined}
+        description={isAdmin ? 'Repozytoria, mapowania Linear i Sentry oraz archiwizacja. Kliknij projekt, aby edytować.' : undefined}
         actions={
           isAdmin && (
             <div className="flex items-center gap-2">

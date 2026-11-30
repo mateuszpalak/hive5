@@ -4,9 +4,11 @@ import { z } from 'zod';
 import {
   createApiTokenBodySchema,
   createProjectBodySchema,
+  createProjectRepoBodySchema,
   updateMemberRoleBodySchema,
   updateProfileBodySchema,
   updateProjectBodySchema,
+  updateProjectRepoBodySchema,
   updateSettingsBodySchema,
   serverContractInfo,
   type ApiTokenInfo,
@@ -14,6 +16,7 @@ import {
   type OrgMembersResponse,
   type OrgWithRole,
   type Project,
+  type ProjectReposResponse,
   type ProjectsResponse,
   type ServerHealth,
   type SupportContact,
@@ -25,6 +28,7 @@ import type { Db } from './db.ts';
 import { badRequest, conflict, forbidden, notFound } from './errors.ts';
 import { slugify, type Identity } from './identity.ts';
 import { writeAudit } from './audit.ts';
+import { ProjectRepos, type RepoChange } from './project-repos.ts';
 import type { WsHub } from './ws.ts';
 
 const PROJECT_COLS = 'id, org_id, name, slug, description, settings, created_at, archived_at';
@@ -45,6 +49,12 @@ export interface CoreRoutesDeps {
 /** Core REST API: /api/health, /api/me, /api/orgs, /api/projects, /api/audit. */
 export async function registerCoreRoutes(app: FastifyInstance, deps: CoreRoutesDeps): Promise<void> {
   const { db, auth, identity, sessions, bus, hub } = deps;
+  const projectRepos = new ProjectRepos(db);
+  /** a repository change also changes the project (legacy settings mirror) */
+  const announceRepos = async (change: RepoChange) => {
+    await bus.emit('project.updated', { project: change.project }, { audience: { org: change.project.orgId } });
+    await bus.emit('project.repos.updated', { orgId: change.project.orgId, projectId: change.project.id, repos: change.repos }, { audience: { org: change.project.orgId } });
+  };
 
   app.get('/api/health', async () => {
     await db`SELECT 1`;
@@ -159,15 +169,23 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: CoreRoutesD
     const org = auth.org(req);
     const user = auth.user(req);
     const slug = body.slug ?? slugify(body.name);
-    const rows = await db<Project[]>`
-      INSERT INTO projects (org_id, name, slug, description, settings)
-      VALUES (${org.id}, ${body.name}, ${slug}, ${body.description}, ${db.json(body.settings as never)})
-      ON CONFLICT (org_id, slug) DO NOTHING
-      RETURNING id, org_id, name, slug, description, settings, created_at, archived_at`;
-    const project = rows[0];
-    if (!project) throw conflict(`Projekt o identyfikatorze "${slug}" już istnieje`);
+    const created = await db.begin(async (tx) => {
+      const rows = await tx<Project[]>`
+        INSERT INTO projects (org_id, name, slug, description, settings)
+        VALUES (${org.id}, ${body.name}, ${slug}, ${body.description}, ${tx.json(body.settings as never)})
+        ON CONFLICT (org_id, slug) DO NOTHING
+        RETURNING id, org_id, name, slug, description, settings, created_at, archived_at`;
+      const inserted = rows[0];
+      if (!inserted) return null;
+      // PLQ-451: repository keys in the settings become the project's primary repository
+      const change = await projectRepos.syncFromSettings(tx, inserted, body.settings);
+      return { project: change?.project ?? inserted, change };
+    });
+    if (!created) throw conflict(`Projekt o identyfikatorze "${slug}" już istnieje`);
+    const { project } = created;
     await writeAudit(db, { orgId: org.id, actor: { kind: 'user', id: user.id }, action: 'project.created', target: project.id, ip: req.ip });
     await bus.emit('project.created', { project }, { audience: { org: org.id } });
+    if (created.change) await bus.emit('project.repos.updated', { orgId: org.id, projectId: project.id, repos: created.change.repos }, { audience: { org: org.id } });
     return reply.status(201).send({ project });
   });
 
@@ -188,17 +206,95 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: CoreRoutesD
     await auth.assertOrgRole(user.id, existing.orgId, 'admin');
     if (Object.keys(body).length === 0) throw badRequest('Brak zmian');
     const settings = body.settings ? { ...existing.settings, ...body.settings } : existing.settings;
-    const [project] = await db<Project[]>`
-      UPDATE projects SET
-        name = ${body.name ?? existing.name},
-        description = ${body.description ?? existing.description},
-        settings = ${db.json(settings as never)},
-        archived_at = ${body.archived === undefined ? existing.archivedAt : body.archived ? new Date().toISOString() : null}
-      WHERE id = ${id}
-      RETURNING id, org_id, name, slug, description, settings, created_at, archived_at`;
+    const { project, change } = await db.begin(async (tx) => {
+      const [row] = await tx<Project[]>`
+        UPDATE projects SET
+          name = ${body.name ?? existing.name},
+          description = ${body.description ?? existing.description},
+          settings = ${tx.json(settings as never)},
+          archived_at = ${body.archived === undefined ? existing.archivedAt : body.archived ? new Date().toISOString() : null}
+        WHERE id = ${id}
+        RETURNING id, org_id, name, slug, description, settings, created_at, archived_at`;
+      // PLQ-451: legacy repository keys (API clients from before project repositories) update the primary repository
+      const synced = body.settings ? await projectRepos.syncFromSettings(tx, row!, body.settings) : null;
+      return { project: synced?.project ?? row!, change: synced };
+    });
     await writeAudit(db, { orgId: existing.orgId, actor: { kind: 'user', id: user.id }, action: 'project.updated', target: id, ip: req.ip });
-    await bus.emit('project.updated', { project: project! }, { audience: { org: existing.orgId } });
+    await bus.emit('project.updated', { project }, { audience: { org: existing.orgId } });
+    if (change) await bus.emit('project.repos.updated', { orgId: existing.orgId, projectId: id, repos: change.repos }, { audience: { org: existing.orgId } });
     return { project };
+  });
+
+  // ---- project repositories (PLQ-451, D36) ------------------------------------------------------
+
+  /** the project of a repository route, after the caller's role check */
+  const projectFor = async (req: { params: unknown }, userId: string, role: 'member' | 'admin'): Promise<Project> => {
+    const id = uuid.parse((req.params as { id: string }).id);
+    const project = await identity.getProject(id);
+    if (!project) throw notFound();
+    await auth.assertOrgRole(userId, project.orgId, role);
+    return project;
+  };
+
+  app.get('/api/repos', { preHandler: auth.requireOrgRole('member') }, async (req): Promise<ProjectReposResponse> => {
+    return { repos: await identity.listOrgRepos(auth.org(req).id) };
+  });
+
+  app.get('/api/projects/:id/repos', { preHandler: auth.requireUser }, async (req): Promise<ProjectReposResponse> => {
+    const project = await projectFor(req, auth.user(req).id, 'member');
+    return { repos: await identity.listProjectRepos(project.id) };
+  });
+
+  app.post('/api/projects/:id/repos', { preHandler: auth.requireUser }, async (req, reply) => {
+    const user = auth.user(req);
+    const project = await projectFor(req, user.id, 'admin');
+    const body = createProjectRepoBodySchema.parse(req.body);
+    const change = await projectRepos.create(project, body);
+    await writeAudit(db, {
+      orgId: project.orgId,
+      actor: { kind: 'user', id: user.id },
+      action: 'project.repo.created',
+      target: change.repo.id,
+      data: { projectId: project.id, slug: change.repo.slug },
+      ip: req.ip,
+    });
+    await announceRepos(change);
+    return reply.status(201).send({ repo: change.repo, repos: change.repos });
+  });
+
+  app.patch('/api/projects/:id/repos/:repoId', { preHandler: auth.requireUser }, async (req) => {
+    const user = auth.user(req);
+    const project = await projectFor(req, user.id, 'admin');
+    const repoId = uuid.parse((req.params as { repoId: string }).repoId);
+    const body = updateProjectRepoBodySchema.parse(req.body);
+    const change = await projectRepos.update(project, repoId, body);
+    await writeAudit(db, {
+      orgId: project.orgId,
+      actor: { kind: 'user', id: user.id },
+      action: 'project.repo.updated',
+      target: repoId,
+      data: { projectId: project.id, keys: Object.keys(body) },
+      ip: req.ip,
+    });
+    await announceRepos(change);
+    return { repo: change.repo, repos: change.repos };
+  });
+
+  app.delete('/api/projects/:id/repos/:repoId', { preHandler: auth.requireUser }, async (req) => {
+    const user = auth.user(req);
+    const project = await projectFor(req, user.id, 'admin');
+    const repoId = uuid.parse((req.params as { repoId: string }).repoId);
+    const change = await projectRepos.remove(project, repoId);
+    await writeAudit(db, {
+      orgId: project.orgId,
+      actor: { kind: 'user', id: user.id },
+      action: 'project.repo.deleted',
+      target: repoId,
+      data: { projectId: project.id, slug: change.repo.slug },
+      ip: req.ip,
+    });
+    await announceRepos(change);
+    return { repos: change.repos };
   });
 
   // ---- audit -----------------------------------------------------------------------------------

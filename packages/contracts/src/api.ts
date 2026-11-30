@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { Me, OrgMember, Project, User } from './domain.ts';
+import { PROJECT_REPO_ROLES, PROJECT_REPO_SOURCE_KINDS, type Me, type OrgMember, type Project, type ProjectRepo, type ProjectRepoSourceKind, type User } from './domain.ts';
 import { statusExpiresAtSchema } from './statuses.ts';
 
 export const sessionClientSchema = z.enum(['web', 'desktop', 'mobile', 'api']);
@@ -57,6 +57,77 @@ export const updateProjectBodySchema = z.object({
   archived: z.boolean().optional(),
 });
 export type UpdateProjectBody = z.input<typeof updateProjectBodySchema>;
+
+// ---- project repositories (PLQ-451, D36) ----------------------------------------------------
+
+export const GITHUB_REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+export const PROJECT_REPO_SLUG_RE = /^[a-z0-9][a-z0-9-]{0,62}$/;
+/** git URLs accepted as a repository source */
+export const GIT_URL_RE = /^(https:\/\/|git@|ssh:\/\/|file:\/\/)\S+$/;
+const BRANCH_RE = /^(?!-)(?!.*\.\.)[A-Za-z0-9._/-]{1,200}$/;
+
+const repoFields = {
+  name: z.string().trim().min(1).max(120),
+  slug: z.string().trim().regex(PROJECT_REPO_SLUG_RE, 'Identyfikator: małe litery, cyfry i myślniki'),
+  role: z.enum(PROJECT_REPO_ROLES),
+  description: z.string().max(2000),
+  sourceKind: z.enum(PROJECT_REPO_SOURCE_KINDS),
+  source: z.string().trim().min(1).max(500),
+  githubRepo: z.union([z.string().trim().regex(GITHUB_REPO_RE, 'Repozytorium GitHub w formacie owner/nazwa'), z.literal(''), z.null()]),
+  defaultBranch: z.union([z.string().trim().regex(BRANCH_RE, 'Niepoprawna nazwa gałęzi'), z.literal(''), z.null()]),
+  primary: z.boolean(),
+};
+
+/** `source` must match its kind (owner/name, a git URL or an absolute path). */
+export function projectRepoSourceError(kind: ProjectRepoSourceKind, source: string): string | null {
+  if (kind === 'github') return GITHUB_REPO_RE.test(source) ? null : 'Repozytorium GitHub w formacie owner/nazwa';
+  if (kind === 'url') return GIT_URL_RE.test(source) ? null : 'Adres git: https://…, git@…, ssh://… albo file://…';
+  return source.startsWith('/') && !source.split('/').includes('..') ? null : 'Ścieżka musi być bezwzględna';
+}
+
+/** owner/name of a github.com git URL, or null */
+export function githubRepoOfUrl(url: string): string | null {
+  const m = /^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+?)(?:\.git)?\/?$/.exec(url.trim());
+  return m ? m[1]! : null;
+}
+
+/** POST /api/projects/:id/repos: `slug` defaults to the slugified name */
+export const createProjectRepoBodySchema = z
+  .object({
+    ...repoFields,
+    slug: repoFields.slug.optional(),
+    role: repoFields.role.default('other'),
+    description: repoFields.description.default(''),
+    sourceKind: repoFields.sourceKind.default('github'),
+    githubRepo: repoFields.githubRepo.optional(),
+    defaultBranch: repoFields.defaultBranch.optional(),
+    primary: repoFields.primary.optional(),
+  })
+  .superRefine((b, ctx) => {
+    const err = projectRepoSourceError(b.sourceKind, b.source);
+    if (err) ctx.addIssue({ code: 'custom', path: ['source'], message: err });
+  });
+export type CreateProjectRepoBody = z.input<typeof createProjectRepoBodySchema>;
+
+/** PATCH /api/projects/:id/repos/:repoId: fields left out stay; `primary: true` moves „główne” here */
+export const updateProjectRepoBodySchema = z.object({
+  name: repoFields.name.optional(),
+  slug: repoFields.slug.optional(),
+  role: repoFields.role.optional(),
+  description: repoFields.description.optional(),
+  sourceKind: repoFields.sourceKind.optional(),
+  source: repoFields.source.optional(),
+  githubRepo: repoFields.githubRepo.optional(),
+  defaultBranch: repoFields.defaultBranch.optional(),
+  primary: z.literal(true).optional(),
+  position: z.number().int().min(0).max(10_000).optional(),
+});
+export type UpdateProjectRepoBody = z.input<typeof updateProjectRepoBodySchema>;
+
+/** GET /api/projects/:id/repos and GET /api/repos (every repository of the org) */
+export interface ProjectReposResponse {
+  repos: ProjectRepo[];
+}
 
 export interface ProjectsResponse {
   projects: Project[];
