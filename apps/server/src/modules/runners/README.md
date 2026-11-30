@@ -18,7 +18,11 @@ Device registry and the `/ws/runner` endpoint (PLAN §4a, docs/HIVE5-CORE.md §1
   the reconnect hello's `activeRuns` gets `run.resume {resume|abandon}`; runs the device no longer has
   fail. After a server restart unknown runs are offered to the agents module (`setOrphanHandler`).
 - Service `runners` (`RunnersServiceImpl`): `resolveDevice`, `deviceRunner`, `onlineDeviceOf` + v2
-  extras `setOrphanHandler`, `protocolOf` (to be added to contracts).
+  extras `setOrphanHandler`, `protocolOf`, `supportsFeature` (PLQ-455).
+- **Repository paths** (PLQ-455, D36, `test/runners-repo-paths.test.ts`): the server announces
+  feature `repo_paths`; jobs carry the routed repository (`RunnerJob.repo`) and the device maps it
+  through `runner.json` `repos` (the project key stays the primary repository's fallback). The
+  agents module refuses to send a non-primary repository's job to a device without `repo_paths`.
 - Tests: `test/runners-v2.test.ts` (pairing, v2 protocol), `test/runners-restart.test.ts` (adoption
   after a restart); v1 flow in `agents/test/runners.test.ts`.
 - **herdr** (docs/HIVE5-CORE.md §17, migration 803, `test/runners-herdr.test.ts`): per-device opt-in

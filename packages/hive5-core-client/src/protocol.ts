@@ -534,6 +534,8 @@ export interface RunnerConfigureParams {
   deviceToken: string;
   /** project id → absolute local repository path (merged with existing mapping; null removes) */
   projects?: Record<string, string | null>;
+  /** PLQ-455 (D36): project repository id → absolute local path (merged like `projects`; null removes) */
+  repos?: Record<string, string | null>;
   /** start the runner connection now (default true) */
   enable?: boolean;
   maxConcurrentRuns?: number;

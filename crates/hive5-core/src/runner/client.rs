@@ -61,6 +61,47 @@ struct JobProject {
     name: Option<String>,
 }
 
+/// PLQ-455 (D36): the repository the server routed the run to (`RunnerJob.repo`)
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct JobRepo {
+    id: String,
+    project_id: Option<String>,
+    name: Option<String>,
+    slug: Option<String>,
+    #[serde(default)]
+    primary: bool,
+}
+
+/// Where a job's working copy is on this device (PLQ-455, D36). The server routes the repository;
+/// the device never picks one itself. A routed repository maps through `repos`, and only the
+/// project's primary repository falls back to the old per-project key. Without a routed
+/// repository the project key is used, as before. `Ok(None)` = no mapping configured;
+/// `Err` = a routed repository has no local path.
+fn mapped_path(
+    projects: &BTreeMap<String, String>,
+    repos: &BTreeMap<String, String>,
+    project_id: Option<&str>,
+    repo: Option<&JobRepo>,
+) -> Result<Option<String>, String> {
+    let project_key = |id: Option<&str>| id.and_then(|id| projects.get(id)).cloned();
+    match repo {
+        Some(r) => {
+            if let Some(path) = repos.get(&r.id) {
+                return Ok(Some(path.clone()));
+            }
+            if r.primary {
+                if let Some(path) = project_key(project_id.or(r.project_id.as_deref())) {
+                    return Ok(Some(path));
+                }
+            }
+            let name = r.name.clone().or_else(|| r.slug.clone()).unwrap_or_else(|| r.id.clone());
+            Err(format!("Brak lokalnej ścieżki dla repozytorium {name}. Ustaw ją w aplikacji Hive5 (Urządzenie → Projekty)"))
+        }
+        None => Ok(project_key(project_id)),
+    }
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct JobMcp {
@@ -93,6 +134,8 @@ struct Job {
     project_id: Option<String>,
     resume_session_id: Option<String>,
     project: Option<JobProject>,
+    /// PLQ-455: routed repository (feature `repo_paths`)
+    repo: Option<JobRepo>,
     workspace: Option<String>,
     mcp: Option<JobMcp>,
     attachments: Option<Vec<JobAttachment>>,
@@ -329,7 +372,8 @@ impl Runner {
         if self.protocol >= 2 {
             let active: Vec<Value> = self.runs.runs.values().map(|r| json!({"runId": r.run_id, "lastSeq": r.seq, "finished": r.finished})).collect();
             mine["protocol"] = json!(RUNNER_PROTOCOL);
-            mine["features"] = json!(["seq", "resume", "approvals", "steer", "attachments", "mcp", "local_sessions", "claude_sessions", "local_sessions_live"]);
+            mine["features"] =
+                json!(["seq", "resume", "approvals", "steer", "attachments", "mcp", "local_sessions", "claude_sessions", "local_sessions_live", "repo_paths"]);
             mine["activeRuns"] = json!(active);
             mine["maxConcurrentRuns"] = json!(self.cfg.max_runs());
         } else {
@@ -894,7 +938,17 @@ impl Runner {
         } else {
             None
         };
-        let mapped = if claude_cwd.is_some() { None } else { project_id.as_ref().and_then(|id| self.cfg.projects.get(id)).cloned() };
+        let mapped = if claude_cwd.is_some() {
+            None
+        } else {
+            match mapped_path(&self.cfg.projects, &self.cfg.repos, project_id.as_deref(), job.repo.as_ref()) {
+                Ok(path) => path,
+                Err(message) => {
+                    self.reject(&run_id, "no_project_mapping", message);
+                    return;
+                }
+            }
+        };
         let cwd = if let Some(dir) = claude_cwd {
             // the conversation lives in its folder: `--resume` finds it only there (never a worktree)
             let path = dir.to_string_lossy().into_owned();
@@ -913,7 +967,11 @@ impl Runner {
                         self.reject(
                             &run_id,
                             "no_project_mapping",
-                            format!("Lokalna ścieżka projektu nie istnieje: {path} — popraw ją w aplikacji Hive5 (Urządzenie → Projekty)"),
+                            if job.repo.is_some() {
+                                format!("Lokalna ścieżka repozytorium nie istnieje: {path}. Popraw ją w aplikacji Hive5 (Urządzenie → Projekty)")
+                            } else {
+                                format!("Lokalna ścieżka projektu nie istnieje: {path} — popraw ją w aplikacji Hive5 (Urządzenie → Projekty)")
+                            },
                         );
                         return;
                     }
@@ -1213,7 +1271,31 @@ fn hex(bytes: &[u8]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::attachment_url;
+    use super::{attachment_url, mapped_path, JobRepo};
+    use std::collections::BTreeMap;
+
+    fn repo(id: &str, primary: bool) -> JobRepo {
+        JobRepo { id: id.into(), project_id: Some("p1".into()), name: Some(format!("Repo {id}")), slug: None, primary }
+    }
+
+    #[test]
+    fn repo_paths_with_project_fallback() {
+        let projects = BTreeMap::from([("p1".to_string(), "/old".to_string())]);
+        let repos = BTreeMap::from([("r2".to_string(), "/payments".to_string())]);
+        // a mapped repository wins
+        assert_eq!(mapped_path(&projects, &repos, Some("p1"), Some(&repo("r2", false))), Ok(Some("/payments".into())));
+        // the primary repository falls back to the old project key
+        assert_eq!(mapped_path(&projects, &repos, Some("p1"), Some(&repo("r1", true))), Ok(Some("/old".into())));
+        assert_eq!(mapped_path(&projects, &repos, None, Some(&repo("r1", true))), Ok(Some("/old".into())), "the repository names its project");
+        // any other repository never borrows the project path
+        let err = mapped_path(&projects, &repos, Some("p1"), Some(&repo("r3", false))).unwrap_err();
+        assert!(err.contains("Repo r3"), "{err}");
+        assert!(mapped_path(&BTreeMap::new(), &repos, Some("p1"), Some(&repo("r1", true))).is_err());
+        // no routed repository: the project key as before PLQ-455
+        assert_eq!(mapped_path(&projects, &repos, Some("p1"), None), Ok(Some("/old".into())));
+        assert_eq!(mapped_path(&projects, &repos, Some("p9"), None), Ok(None));
+        assert_eq!(mapped_path(&projects, &repos, None, None), Ok(None));
+    }
 
     #[test]
     fn attachment_urls_stay_on_the_server() {

@@ -44,6 +44,13 @@ export interface RunnerJob {
   // ---- protocol v2 (all optional: v1 servers/runners ignore them) -----------------------------
   /** project the run belongs to — the device maps `project.id` to a local repository path */
   project?: RunnerJobProject | null;
+  /**
+   * PLQ-455 (D36): the project repository the run works in, chosen by repository routing on the
+   * server (never guessed by the device). A device with feature `repo_paths` maps `repo.id` to a
+   * local path (`runner.json` `repos`), falling back to the project key only for the primary
+   * repository. Absent or null: no repository was routed (the project key, as before PLQ-455).
+   */
+  repo?: RunnerJobRepo | null;
   /** 'none' = no repository needed: the runner uses its scratch directory (PLAN §4a) */
   workspace?: 'task_worktree' | 'none';
   /** remote Hive5 MCP (`/mcp`) with a run-scoped token: knowledge, tasks, chat tools */
@@ -79,6 +86,19 @@ export interface RunnerJobProject {
   /** "owner/repo" when the project is linked to GitHub — helps the user pick a local path */
   githubRepo: string | null;
   defaultBranch: string | null;
+}
+
+/** PLQ-455 (D36): `RunnerJob.repo`, the repository part of a job the device needs to find its local path. */
+export interface RunnerJobRepo {
+  id: Id;
+  projectId: Id;
+  slug: string;
+  name: string;
+  /** "owner/repo" when the repository is on GitHub (helps the user pick a local path) */
+  githubRepo: string | null;
+  defaultBranch: string | null;
+  /** the project's primary repository: the old per-project mapping (`projects[projectId]`) is its fallback */
+  primary: boolean;
 }
 
 export interface RunnerJobMcp {
@@ -449,7 +469,7 @@ export const RUNNER_PROTOCOL_VERSION = 2;
 export const RUNNER_PROTOCOL_MIN_VERSION = 1;
 
 /** optional capabilities a runner announces in its hello (protocol ≥ 2) */
-export const RUNNER_FEATURES = ['seq', 'resume', 'approvals', 'steer', 'attachments', 'mcp', 'terminal', 'local_sessions', 'claude_sessions', 'local_sessions_live'] as const;
+export const RUNNER_FEATURES = ['seq', 'resume', 'approvals', 'steer', 'attachments', 'mcp', 'terminal', 'local_sessions', 'claude_sessions', 'local_sessions_live', 'repo_paths'] as const;
 export type RunnerFeature = (typeof RUNNER_FEATURES)[number];
 
 /** How long the server keeps a device run alive after the device disconnected (it may resume). */

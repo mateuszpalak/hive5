@@ -883,6 +883,19 @@
               ]
             }
           },
+          "repos": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "PLQ-455: repository id → path (null removes), merged like `projects`"
+          },
           "enable": {
             "type": [
               "boolean",
@@ -2550,7 +2563,15 @@
           "type": "object",
           "additionalProperties": {
             "type": "string"
-          }
+          },
+          "description": "project id → local path; since PLQ-455 the fallback for the project's primary repository"
+        },
+        "repos": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "PLQ-455 (D36): project repository id → local path"
         }
       },
       "required": [
@@ -2560,7 +2581,8 @@
         "lastError",
         "connectedAt",
         "activeRuns",
-        "projects"
+        "projects",
+        "repos"
       ]
     },
     "IsolationInfo": {
