@@ -12,6 +12,7 @@ const PROJECT = { id: 'p1', name: 'Płatności' };
 let currentProject: typeof PROJECT | null = null;
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
+  isTypingEvent: (await vi.importActual<typeof import('@/lib/shortcuts')>('@/lib/shortcuts')).isTypingEvent,
   api: { get: (...a: unknown[]) => get(...a), post: (...a: unknown[]) => post(...a), put: (...a: unknown[]) => put(...a) },
   useSession: () => ({ org: { id: 'org-1' }, projects: [PROJECT], project: currentProject }),
   useWsEvent: vi.fn(),
