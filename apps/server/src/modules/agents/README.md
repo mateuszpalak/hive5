@@ -477,6 +477,13 @@ Migration `235_agents_plan_first.sql`; contracts in `packages/contracts/src/plan
 - **Web:** `plan-first.tsx` — `PlanCard` (chat slot `chat.message.after`, run page, Notice Island
   `notice.actions`), `ChannelPlanFirstToggle` (`channel.header`), `PlanFirstSwitch` (agent form,
   disabled with the reason for providers without plan mode), "Plan first" on the manual run.
-- **Known gaps:** Dashboard / Inbox do not list plan cards; hive5-core and device runs get no
-  Claude plan mode of their own (they plan read-only and hand over with `submit_plan`).
+- **Dashboard / Inbox / mod+J (PLQ-438):** `planDecisions` (plans.ts) adds every pending plan of the
+  viewer's own runs as a `plan` dashboard decision (`ref: planId, runId, agentId, version`, link
+  to the card's place). Admins can still decide other people's plans from the card, but those
+  plans are not added to the admin's dashboard (the same rule as tool approvals). The web
+  decides it in place with the same `PlanCard` (slot `dashboard.decision`: unfolded under the
+  Dashboard row with "Przejrzyj plan", in the Inbox details panel). mod+J goes through it like any
+  other decision. `agent.plan.changed` refreshes the Dashboard, the Inbox and the status bar.
+- **Known gaps:** hive5-core and device runs get no Claude plan mode of their own (they plan
+  read-only and hand over with `submit_plan`).
 

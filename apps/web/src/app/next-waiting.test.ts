@@ -18,6 +18,12 @@ describe('⌘J — next item waiting for me', () => {
     expect(waitingItems(items).map((i) => i.key)).toEqual(['a', 'b', 'c']);
   });
 
+  it('reaches "Plan first" plans waiting for me (PLQ-438)', () => {
+    const withPlan = [...items, d('p', 'plan', '2026-11-29T10:04:00Z', '/chat/ch1?c=cv1')];
+    expect(waitingItems(withPlan).map((i) => i.key)).toEqual(['a', 'b', 'c', 'p']);
+    expect(nextWaiting(withPlan, 'c', '/workflows/runs/c')?.item).toMatchObject({ key: 'p', link: '/chat/ch1?c=cv1' });
+  });
+
   it('cycles through the waiting items', () => {
     const first = nextWaiting(items, null, '/dashboard');
     expect(first).toMatchObject({ item: { key: 'a' }, index: 0, total: 3 });
