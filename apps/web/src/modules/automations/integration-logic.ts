@@ -1,16 +1,11 @@
-import type { Json, JsonObject } from '@hive/contracts';
+import type { Json, JsonObject, Project, ProjectRepo } from '@hive/contracts';
 import type { IntegrationSummary } from './types';
 
-/** Project ↔ external resource mappings stored as extra integration settings. */
+/**
+ * Project ↔ external resource mappings stored as extra integration settings. GitHub has none since
+ * PLQ-451 (D36): its repositories come from the projects' „Repozytoria” (see `githubRepoRows`).
+ */
 export const MAPPINGS: Record<string, { key: string; valueKey: string; title: string; help: string; placeholder: string; valueLabel: string }> = {
-  github: {
-    key: 'repos',
-    valueKey: 'repo',
-    title: 'Repozytoria projektów',
-    help: 'Webhooki z tego repozytorium trafiają do projektu, a narzędzia agentów domyślnie używają repozytorium projektu.',
-    placeholder: 'owner/repo',
-    valueLabel: 'Repozytorium',
-  },
   sentry: {
     key: 'projects',
     valueKey: 'sentryProject',
@@ -60,4 +55,21 @@ export function buildSettingsPatch(i: Pick<IntegrationSummary, 'slug' | 'fields'
     patch[m.key] = rows.filter((r) => r.projectId && r.value.trim()).map((r) => ({ projectId: r.projectId, [m.valueKey]: r.value.trim() }));
   }
   return patch;
+}
+
+/** PLQ-451: what Integracje → GitHub shows: every project repository with a GitHub name. */
+export interface GithubRepoRow {
+  repo: string;
+  projectId: string;
+  projectName: string;
+  repoName: string;
+  primary: boolean;
+}
+
+export function githubRepoRows(repos: ProjectRepo[], projects: Pick<Project, 'id' | 'name'>[]): GithubRepoRow[] {
+  const names = new Map(projects.map((p) => [p.id, p.name]));
+  return repos
+    .filter((r) => r.githubRepo && names.has(r.projectId))
+    .map((r) => ({ repo: r.githubRepo!, projectId: r.projectId, projectName: names.get(r.projectId)!, repoName: r.name, primary: r.primary }))
+    .sort((a, b) => a.projectName.localeCompare(b.projectName, 'pl') || Number(b.primary) - Number(a.primary) || a.repo.localeCompare(b.repo));
 }

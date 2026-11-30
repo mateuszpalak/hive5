@@ -19,6 +19,7 @@ import type {
   OrgMember,
   PresenceStatus,
   Project,
+  ProjectRepo,
   Reaction,
   RunStatus,
   Task,
@@ -67,6 +68,8 @@ export interface HiveEventMap {
   'org.member.updated': { member: OrgMember };
   'project.created': { project: Project };
   'project.updated': { project: Project };
+  /** PLQ-451: a project's repositories changed (audience: the org); `repos` is the full new list */
+  'project.repos.updated': { orgId: Id; projectId: Id; repos: ProjectRepo[] };
   'user.settings.changed': { userId: Id; settings: UserSettings };
   /** name, title, status, time zone or avatar changed (audience: the person's orgs) */
   'user.profile.changed': { user: User };

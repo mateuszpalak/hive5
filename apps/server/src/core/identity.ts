@@ -1,5 +1,6 @@
-import type { Id, Me, Org, OrgMember, OrgRole, OrgWithRole, Project, User, UserSettings } from '@hive/contracts';
+import type { Id, Me, Org, OrgMember, OrgRole, OrgWithRole, Project, ProjectRepo, User, UserSettings } from '@hive/contracts';
 import type { Db, Queryable } from './db.ts';
+import { listOrgRepos, listProjectRepos, REPO_COLS } from './project-repos.ts';
 
 const FIRST_USER_LOCK = 4_829_118;
 
@@ -187,5 +188,34 @@ export class Identity {
     const [p] = await this.#db<Project[]>`
       SELECT id, org_id, name, slug, description, settings, created_at, archived_at FROM projects WHERE id = ${projectId}`;
     return p ?? null;
+  }
+
+  /** PLQ-451 (D36): the project's repositories, primary first, then by position. */
+  async listProjectRepos(projectId: Id, db: Queryable = this.#db): Promise<ProjectRepo[]> {
+    return listProjectRepos(db, projectId);
+  }
+
+  /** Every repository of the org's active (not archived) projects. */
+  async listOrgRepos(orgId: Id, db: Queryable = this.#db): Promise<ProjectRepo[]> {
+    return listOrgRepos(db, orgId);
+  }
+
+  async getProjectRepo(repoId: Id): Promise<ProjectRepo | null> {
+    const [r] = await this.#db.unsafe<ProjectRepo[]>(`SELECT ${REPO_COLS} FROM project_repos WHERE id = $1`, [repoId]);
+    return r ?? null;
+  }
+
+  /**
+   * The repository with this GitHub name (owner/name, case-insensitive) in the org's active
+   * projects; a primary repository wins over an extra one, then the oldest project.
+   */
+  async findRepoByGithub(orgId: Id, githubRepo: string): Promise<ProjectRepo | null> {
+    const [r] = await this.#db.unsafe<ProjectRepo[]>(
+      `SELECT r.${REPO_COLS.split(', ').join(', r.')} FROM project_repos r JOIN projects p ON p.id = r.project_id
+       WHERE r.org_id = $1 AND lower(r.github_repo) = lower($2) AND p.archived_at IS NULL
+       ORDER BY r.is_primary DESC, p.created_at, r.position LIMIT 1`,
+      [orgId, githubRepo],
+    );
+    return r ?? null;
   }
 }
