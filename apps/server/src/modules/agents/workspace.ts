@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { appendFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { appendFile, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
 import type { Id, Project, ProjectRepo } from '@hive/contracts';
 
@@ -283,6 +283,57 @@ export class WorkspaceManager {
       await this.#excludeHiveFiles(cwd);
       return { cwd, kind: 'worktree', branch, ...(env ? { env } : {}) };
     });
+  }
+
+  /**
+   * PLQ-437: is `cwd` a task workspace this manager creates (`workspaces/<taskId>` or
+   * `workspaces/users/<userId>/<taskId>`)? Anything else (scratch dirs, custom cwds, device paths)
+   * is never cleaned up.
+   */
+  isTaskWorkspace(cwd: string): boolean {
+    const rel = relative(this.root, resolve(cwd));
+    if (!rel || rel.startsWith('..') || isAbsolute(rel)) return false;
+    const parts = rel.split(sep);
+    if (parts.length === 1) return SAFE_ID.test(parts[0]!) && parts[0] !== 'agents' && parts[0] !== 'users';
+    return parts.length === 3 && parts[0] === 'users' && SAFE_ID.test(parts[1]!) && SAFE_ID.test(parts[2]!);
+  }
+
+  /** Base repository of a project as `forTask` uses it (no clone, no fetch): also its lock key. */
+  baseRepoPath(project: Pick<Project, 'id' | 'settings'>): string | null {
+    const src = repoSource(project);
+    if (src?.kind === 'path') return src.path;
+    return SAFE_ID.test(project.id) ? join(this.reposRoot, project.id) : null;
+  }
+
+  /**
+   * PLQ-437: remove a task workspace after its PR was merged. The branch stays: a worktree's
+   * branch lives in the base repository already; a standalone clone's branch (isolated runs) is
+   * first fetched into the base repository under the same name (fast-forward only; when that
+   * fails, nothing is removed). Runs under the same lock as `forTask`.
+   */
+  async removeTaskWorkspace(input: { cwd: string; project: Pick<Project, 'id' | 'settings'>; branch: string | null }): Promise<void> {
+    if (!this.isTaskWorkspace(input.cwd)) throw new Error('To nie jest katalog roboczy zadania');
+    const repo = this.baseRepoPath(input.project);
+    const cwd = resolve(input.cwd);
+    const work = async () => {
+      if (!existsSync(cwd)) return;
+      const dotGit = await stat(join(cwd, '.git')).catch(() => null);
+      if (dotGit?.isFile()) {
+        const common = resolve(cwd, await this.#git(['rev-parse', '--git-common-dir'], cwd));
+        await this.#git(['worktree', 'remove', '--force', cwd], common);
+        await this.#git(['worktree', 'prune'], common).catch(() => '');
+        return;
+      }
+      if (!dotGit?.isDirectory()) throw new Error('Katalog roboczy nie jest repozytorium git');
+      if (input.branch) {
+        if (!repo || !existsSync(repo)) throw new Error('Nie można zachować gałęzi: brak repozytorium bazowego projektu');
+        await this.#git(['fetch', '--no-tags', cwd, `refs/heads/${input.branch}:refs/heads/${input.branch}`], repo).catch((err: unknown) => {
+          throw new Error(`Nie można zachować gałęzi ${input.branch} w repozytorium projektu: ${err instanceof Error ? err.message.split('\n')[0] : String(err)}`);
+        });
+      }
+      await rm(cwd, { recursive: true, force: true });
+    };
+    return repo ? this.#locked(repo, work) : work();
   }
 
   /**
