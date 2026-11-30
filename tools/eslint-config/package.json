@@ -2,6 +2,7 @@
   "name": "@hive/eslint-config",
   "private": true,
   "version": "0.1.0",
+  "license": "Apache-2.0",
   "type": "module",
   "description": "ESLint toolchain of the repo. typescript-eslint needs the TypeScript 6 JS API (TypeScript 7 ships no JS API), so it is installed here next to its own typescript 6; the root typescript 7 used by `npm run typecheck` is unaffected.",
   "exports": {

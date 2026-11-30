@@ -1,0 +1,46 @@
+Hive5
+Copyright 2026 The Hive5 Authors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Acknowledgements
+----------------
+
+Hive5 takes design ideas from the following Apache-2.0 projects. As of this
+notice no source file of these projects is copied into this repository; the
+code here is an independent implementation (owner decisions D6 and D20 in
+docs/decisions.md).
+
+* Buzz (https://github.com/block/buzz)
+  Copyright 2026 Block, Inc.
+  Licensed under the Apache License, Version 2.0.
+  Ideas used: the v3 scope in docs/PLAN.md section 15 (inbox, channel
+  document, gates with rule cards, agent reach).
+
+* herdr and herdr core (https://herdr.dev, https://github.com/herdrdev/herdr-core,
+  https://github.com/herdrdev/herdr-app)
+  Licensed under the Apache License, Version 2.0.
+  Ideas used: persistent terminal sessions, JSON-RPC daemon with an event
+  stream and replay (crates/hive5-core, docs/HIVE5-CORE.md). The herdr
+  integration (crates/hive5-core/src/herdr.rs, herdr_live.rs) speaks herdr's
+  public socket protocols to interoperate with a herdr installed by the user;
+  herdr itself is not bundled.
+
+If code from one of these projects is copied in the future, the copied file
+keeps its original copyright and licence header, gets a line saying where it
+came from and what was changed, and the project is listed below under
+"Included code".
+
+Included code
+-------------
+
+None yet.
+
+Third-party dependencies
+------------------------
+
+npm packages and Rust crates used by Hive5 are distributed under their own
+licences, recorded in package-lock.json, the Cargo.lock files and their
+package metadata. Rust dependency licences are checked against deny.toml.
+Marketplace content in catalog/ and code plugins in plugins/ state their
+licence in each manifest.json.
