@@ -12,7 +12,7 @@ import { coreSupportsProvider } from '../runner.ts';
 
 /**
  * PLQ-427: a Codex agent on the server runs in the hive5-core daemon when the daemon announces the
- * `codex` feature — the session gets `provider: codex`, the executor's own CODEX_HOME and the run
+ * `codex` feature: the session gets `provider: codex`, the executor's own CODEX_HOME and the run
  * MCP, and no Claude-only settings.
  */
 

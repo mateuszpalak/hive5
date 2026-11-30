@@ -45,7 +45,7 @@ export const channelTtlBodySchema = z.object({
 });
 export type ChannelTtlBody = z.infer<typeof channelTtlBodySchema>;
 
-/** POST …/channels/:id/extend — restart the TTL from now (optionally with a new length). */
+/** POST …/channels/:id/extend: restart the TTL from now (optionally with a new length). */
 export const extendChannelBodySchema = z.object({
   ttlDays: z.number().int().min(MIN_CHANNEL_TTL_DAYS).max(MAX_CHANNEL_TTL_DAYS).optional(),
 });
@@ -68,10 +68,10 @@ export function defaultNotificationLevel(kind: ChannelKind): ChannelNotification
 
 /**
  * Per-user thread state:
- * - following — notified about every reply (set automatically when you post / are mentioned)
- * - muted     — never notified about replies (mentions in the thread still notify unless the
+ * - following:  notified about every reply (set automatically when you post / are mentioned)
+ * - muted:      never notified about replies (mentions in the thread still notify unless the
  *               channel is `none`)
- * - none      — default
+ * - none:       default
  */
 export type ThreadSubscriptionState = 'following' | 'muted' | 'none';
 export const THREAD_SUBSCRIPTION_STATES = ['following', 'muted', 'none'] as const satisfies readonly ThreadSubscriptionState[];
@@ -126,7 +126,7 @@ export function shouldNotify(input: NotifyInput): boolean {
 }
 
 /**
- * Native (OS) notifications are held back while the person is active in Hive5 on another device —
+ * Native (OS) notifications are held back while the person is active in Hive5 on another device;
  * in-app toasts still show. `activeElsewhere` = another session of the user sent activity within
  * NATIVE_NOTIFICATION_ACTIVE_WINDOW_MS.
  */
@@ -140,9 +140,9 @@ export function shouldSendNativeNotification(opts: { activeElsewhere: boolean; t
 // ---------------------------------------------------------------------------------------------
 
 /**
- * - stop  — interrupt the agent's current run in this conversation
- * - reset — start a new session (forget the conversation's resume id)
- * - off   — disable the agent (mentions stop starting runs) until re-enabled in its settings
+ * - stop:   interrupt the agent's current run in this conversation
+ * - reset:  start a new session (forget the conversation's resume id)
+ * - off:    disable the agent (mentions stop starting runs) until re-enabled in its settings
  */
 export type OwnerChatCommand = 'stop' | 'reset' | 'off';
 export const OWNER_CHAT_COMMANDS = ['stop', 'reset', 'off'] as const satisfies readonly OwnerChatCommand[];

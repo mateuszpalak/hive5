@@ -1,7 +1,7 @@
 import { LESSON_SUGGESTION_TAG, LESSON_TAG, type Agent, type AgentApproval, type Id, type KnowledgeService } from '@hive/contracts';
 
 /**
- * The ONE place where people's corrections become lessons in an agent's memory — a rejected
+ * The ONE place where people's corrections become lessons in an agent's memory: a rejected
  * approval with a reason (idea F2), a 👎 with "What to improve?" (F9), a rejected instruction proposal
  * (F8). Same storage, tags and visibility rules (PLQ-414) for every source:
  *
@@ -9,8 +9,8 @@ import { LESSON_SUGGESTION_TAG, LESSON_TAG, type Agent, type AgentApproval, type
  *   (`team`, tag `lekcja`): the owner decides how the shared agent behaves for everyone, and every
  *   run uses the lesson at once;
  * - **anyone else** (the acting user, a member, an admin) → the agent's memory as an owner-only
- *   **suggestion** (`owner`, tags `lekcja` + `sugestia`): no run uses it — not even the owner's
- *   (filtered in the prompt assembly, `isPendingSuggestion`) — until the owner accepts it
+ *   **suggestion** (`owner`, tags `lekcja` + `sugestia`): no run uses it, not even the owner's
+ *   (filtered in the prompt assembly, `isPendingSuggestion`), until the owner accepts it
  *   ("Approve" = share with the team) or drops it. The owner is notified.
  *
  * The giver's private memory is not used: a lesson is about the agent, and its owner keeps control
@@ -28,7 +28,7 @@ export function lessonState(agent: Pick<Agent, 'ownerId' | 'authorId'>, giverId:
   return (agent.ownerId ?? agent.authorId) === giverId ? 'shared' : 'suggested';
 }
 
-/** an owner-only lesson suggested by someone else — kept out of every run until the owner shares it */
+/** an owner-only lesson suggested by someone else: kept out of every run until the owner shares it */
 export function isPendingSuggestion(m: { visibility?: string; tags: string[] }): boolean {
   return m.visibility === 'owner' && m.tags.includes(LESSON_SUGGESTION_TAG);
 }

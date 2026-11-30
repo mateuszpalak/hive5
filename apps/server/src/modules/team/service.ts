@@ -144,7 +144,7 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
         const { runnerTarget: _r, requestedRunner: _q, idempotencyKey: _i, handoffId: _h, ...context } = run.context as Record<string, unknown>;
         const agent = await agents.getAgent(run.agentId);
         const title = src.title || `Agent run ${agent?.name ?? ''}`.trim();
-        // PLQ-414: a chat turn that could not run on the caller's limit — the executor's answer
+        // PLQ-414: a chat turn that could not run on the caller's limit: the executor's answer
         // goes back into the same conversation / thread (as a chat handoff does)
         const channelId = typeof run.context.channelId === 'string' ? run.context.channelId : null;
         if (channelId && typeof run.context['chatMessageId'] === 'string') {

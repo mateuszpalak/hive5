@@ -2,7 +2,7 @@ import type { RunGuardSpec } from '@hive/contracts';
 import { DEFAULT_AGENT_GUARDS, agentGuardSettingsSchema, type AgentGuardSettings, type AgentRunContext } from '@hive/contracts';
 
 /**
- * PLAN §15.1 p.4 — guard hooks that keep an agent on task. The server decides what applies to a
+ * PLAN §15.1 p.4: guard hooks that keep an agent on task. The server decides what applies to a
  * run and hands the same `RunGuardSpec` to every runtime:
  *
  * - in-process Agent SDK → `ProviderSessionOptions.guards` → SDK hooks (plugins/claude ≥ 1.4.0);

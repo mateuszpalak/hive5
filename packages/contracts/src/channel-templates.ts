@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { MARKETPLACE_KINDS, type Id } from './domain.ts';
 
 /**
- * PLAN §15.1 p.10 — channel templates: a new marketplace item kind `channel-template`.
+ * PLAN §15.1 p.10. Channel templates: a new marketplace item kind `channel-template`.
  *
  * Part of `MARKETPLACE_KINDS` since the marketplace migration 301 (kind CHECK constraints);
  * `MARKETPLACE_KINDS_V3` / `MarketplaceKindV3` stay as aliases. Catalog layout:
@@ -94,7 +94,7 @@ export const createChannelFromTemplateBodySchema = z.object({
   variables: z.record(varKey, z.string().max(500)).default({}),
   /** override the rendered name */
   name: z.string().trim().min(1).max(80).optional(),
-  /** creator's IANA time zone (e.g. "Europe/Warsaw") — {{date}} is today there, not on the server */
+  /** creator's IANA time zone (e.g. "Europe/Warsaw"); {{date}} is today there, not on the server */
   timeZone: z.string().max(64).optional(),
 });
 export type CreateChannelFromTemplateBody = z.input<typeof createChannelFromTemplateBodySchema>;

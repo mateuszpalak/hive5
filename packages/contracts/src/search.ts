@@ -102,7 +102,7 @@ export interface CodeRepoInfo {
   embedded: number;
   /** files left out, by reason: vendored (deps/build/lock/minified), unsupported (not code/text), size, binary, limit */
   skipped: Record<string, number>;
-  /** the repository has more files than the server limit — only the first ones are indexed */
+  /** the repository has more files than the server limit; only the first ones are indexed */
   truncated: boolean;
   lastError: string | null;
   lastSyncedAt: IsoDate | null;

@@ -17,7 +17,7 @@ import type { Db } from './db.ts';
 import { writeAudit } from './audit.ts';
 
 /**
- * Idea U8 — channel categories and agent groups in the section sidebar (see
+ * Idea U8: channel categories and agent groups in the section sidebar (see
  * `packages/contracts/src/sidebar-groups.ts` for the scope rules).
  *
  *   GET   /api/sidebar-layouts/:scope               the effective layout of the signed-in person

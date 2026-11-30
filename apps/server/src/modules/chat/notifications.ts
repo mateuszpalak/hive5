@@ -15,7 +15,7 @@ import { badRequest } from '../../sdk.ts';
 import type { ChatNotificationHints, ThreadSubscriptionInfo } from './types.ts';
 
 /**
- * PLAN §15.1 p.6 — quiet notifications by default: per-channel levels, thread follow / mute
+ * PLAN §15.1 p.6: quiet notifications by default: per-channel levels, thread follow / mute
  * (with auto-follow), workflow attribution mentions that are not mentions, and the activity
  * tracker behind `activeElsewhere`.
  */
@@ -44,7 +44,7 @@ export class ActivityTracker {
     clients.delete(clientId);
     clients.set(clientId, at);
     this.#prune(userId, clients, at);
-    // keep the most recent ones only (Map keeps insertion order — oldest first)
+    // keep the most recent ones only (Map keeps insertion order: oldest first)
     while (clients.size > MAX_CLIENTS_PER_USER) clients.delete(clients.keys().next().value!);
   }
 

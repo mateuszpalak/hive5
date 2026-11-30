@@ -39,7 +39,7 @@ export interface HiveToolsContext {
   runId: Id;
   context: AgentRunContext;
   requestApproval(input: { title: string; detail: string }): Promise<ApprovalOutcome>;
-  /** v3 (PLAN §15.1 p.3b): what the run's provenance allows (default: everything — v2) */
+  /** v3 (PLAN §15.1 p.3b): what the run's provenance allows (default: everything, v2) */
   capabilities?: RunCapabilities;
   /** F11 `set_status`: store the agent's status line for this run (absent = tool unavailable) */
   setStatusLine?(input: { emoji: string | null; text: string; expiresAt: string | null }): Promise<AgentStatusLine | null>;
@@ -296,7 +296,7 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
       name: 'remember',
       description:
         'Remember a lasting fact: about the user you act for (about=user, e.g. preferences), or your own conclusion for the future (about=agent: the shared agent memory, visible to the whole team that talks to you; do not save private matters from a private conversation there).',
-      // internal memory only — no external side effects, so it never needs an approval
+      // internal memory only: no external side effects, so it never needs an approval
       readOnly: true,
       inputSchema: z.object({
         content: z.string().min(1).max(4000),
@@ -477,7 +477,7 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
       name: 'propose_instructions_change',
       description:
         'Propose a change to your own instructions (e.g. after a correction from a person or when you see a missing rule). Give the FULL new text of the instructions and a short rationale. Nothing changes right away: the agent owner sees the differences and accepts, edits or rejects the proposal. A new proposal replaces an earlier one that is not decided yet.',
-      // only a proposal — a person decides; never needs a tool approval itself
+      // only a proposal: a person decides; never needs a tool approval itself
       readOnly: true,
       inputSchema: z.object({
         instructions: z.string().min(1).max(50_000).describe('the full new text of the instructions (markdown); keep what should stay unchanged'),
@@ -629,7 +629,7 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
         const ownRun = typeof fromContext === 'string' ? fromContext : undefined;
         const runId = input.runId ?? ownRun;
         if (!runId) return fail('No workflow run; give runId.');
-        // only the gate of the workflow run the agent works in — other gates need the owner's authority
+        // only the gate of the workflow run the agent works in; other gates need the owner's authority
         if (runId !== ownRun && !caps.ownerAuthority) return fail('You can record an opinion only on a gate of the workflow run you work in.');
         const run = await workflows.getRun(runId).catch(() => null);
         if (!run || run.orgId !== c.orgId) return fail('Workflow run not found.');
@@ -656,7 +656,7 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
         name: 'set_status',
         description:
           'Set your short status visible to the whole team next to your name (e.g. the emoji "🔍" and the text "Reviewing PR #42"). Without expiresInMinutes the status disappears by itself when you finish this run; with expiresInMinutes it stays until then. Empty text and no emoji clear the status. Do not put private details from the conversation in the status; the whole organization sees it.',
-        // only the agent's own status — no external side effects
+        // only the agent's own status: no external side effects
         readOnly: true,
         inputSchema: z.object({
           text: z.string().trim().max(MAX_AGENT_STATUS_TEXT).describe(`what you are doing, briefly (max ${MAX_AGENT_STATUS_TEXT} characters); empty = clear the status`),

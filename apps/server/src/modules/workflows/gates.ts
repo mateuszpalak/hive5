@@ -17,7 +17,7 @@ import * as store from './store.ts';
 import type { CiTarget, RunRow, WorkflowApproval } from './types.ts';
 
 /**
- * Context loading for gate rules (PLAN §15.1 p.12) and run provenance (p.3b) — the I/O around
+ * Context loading for gate rules (PLAN §15.1 p.12) and run provenance (p.3b): the I/O around
  * the pure evaluation in `gate-rules.ts`.
  */
 
@@ -152,11 +152,11 @@ export const TRUSTED_CI_KEY = 'ciTarget';
  *    already rendered);
  * 2. the target the engine stored at start under {@link TRUSTED_CI_KEY} (a verified webhook payload
  *    or the task's linked pull request).
- * Free-form start context (`repo`, `sha`, `pr.*` posted by whoever started the run) is ignored —
+ * Free-form start context (`repo`, `sha`, `pr.*` posted by whoever started the run) is ignored:
  * the work's author must not point the required checks at some other green commit.
  *
  * With `triggerOnly` it reads a GitHub payload under `context.trigger` (`pr`, `pull_request`,
- * `repo`, `sha`, …) — the engine uses it for webhook-triggered starts.
+ * `repo`, `sha`, …); the engine uses it for webhook-triggered starts.
  */
 export function resolveCiTarget(input: Record<string, unknown>, context: JsonObject, opts: { triggerOnly?: boolean } = {}): CiTarget | null {
   if (opts.triggerOnly) {

@@ -2,7 +2,7 @@
 
 A2A **v1.0** (Linux Foundation spec, https://a2a-protocol.org/v1.0.0/specification/) with **v0.3
 compatibility**, built on the official `@a2a-js/sdk` 1.3 (framework-agnostic handlers mounted on
-Fastify — no Express). Migrations 850–869 (`850_a2a_init.sql`). Web UI: `apps/web/src/modules/a2a`
+Fastify, no Express). Migrations 850–869 (`850_a2a_init.sql`). Web UI: `apps/web/src/modules/a2a`
 (Settings → A2A agents).
 
 ## 1. Hive5 agents as A2A servers
@@ -24,7 +24,7 @@ Fastify — no Express). Migrations 850–869 (`850_a2a_init.sql`). Web UI: `app
   of a member of the agent's org; 401 → JSON-RPC code `-32040`, 403 → `-32043`. The card is public
   unless `cardPublic = false` (then it needs the same token).
 - Execution: `ctx.services.agents.runAgent(agentId, { actingUserId: <token owner>, context:
-  { workspace: 'none', conversationKey: 'a2a:<contextId>', a2a: {...} }, idempotencyKey })` —
+  { workspace: 'none', conversationKey: 'a2a:<contextId>', a2a: {...} }, idempotencyKey })`:
   one A2A context = one resumable Hive5 conversation. Status mapping: run start → `working`
   (`hiveRunId` in metadata), agent text messages / approval requests / waiting for a device →
   `working` status messages, `succeeded` → artifact "Answer" (markdown) + `completed`,

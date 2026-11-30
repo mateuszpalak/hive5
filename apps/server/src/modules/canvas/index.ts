@@ -4,7 +4,7 @@ import { registerRoutes } from './routes.ts';
 import { createCanvasService } from './service.ts';
 
 /**
- * Channel document — canvas (PLAN §15.1 p.11): one markdown document per channel with a revision
+ * Channel document, the canvas (PLAN §15.1 p.11): one markdown document per channel with a revision
  * history and restore, optimistic concurrency (`expectedRevision` → 409 `canvas_conflict`), live
  * updates (`canvas.updated` to the channel audience), agent tools (`canvas_get`, `canvas_set`,
  * `canvas_append` via `services.canvas.agentTools`) and "Publish to knowledge".

@@ -9,7 +9,7 @@ Knowledge: the organization's "second brain" (PLAN §10). Owner: knowledge modul
   author (user / agent / system), version. Every change stores a full snapshot in
   `knowledge_doc_versions` (history, diff and restore in the UI). Optimistic concurrency with
   `expectedVersion` (409 on conflict). No-op saves do not create versions.
-- **Links** (`knowledge_links`): explicit `links` plus links found in the body —
+- **Links** (`knowledge_links`): explicit `links` plus links found in the body:
   `[text](/knowledge/doc/<id>)` and `[[<id>]]` / `[[<id>|label]]`. Backlinks are computed from it.
   Unknown / foreign-org ids are dropped.
 - **Search**: generated `tsvector` (config `hive` = simple + unaccent; weights title A, tags B, body C)
@@ -21,11 +21,11 @@ Knowledge: the organization's "second brain" (PLAN §10). Owner: knowledge modul
   `search`/`recall` (agents' `search_knowledge`/`recall` tools) and MCP when the org has it on;
   full-text fallback whenever the model is unavailable.
 - **Access control** (`access.ts`, pure + unit tested; SQL mirror `visibleSql`):
-  org/project docs — all members and agents; private docs — owner and agents acting on the owner's
-  behalf (`actingUserId`); agent docs — the agent and org members (read). Guidelines in org/project
+  org/project docs: all members and agents; private docs: owner and agents acting on the owner's
+  behalf (`actingUserId`); agent docs: the agent and org members (read). Guidelines in org/project
   scope: admins only, never agents. Marketplace-sourced docs are read-only.
 - **Memories** (`knowledge_memories`): `remember/recall/forget` per user and per agent, full-text.
-  PLQ-414 (migration 703): `visibility` — new agent memories are `team` (shared with everyone who
+  PLQ-414 (migration 703): `visibility`: new agent memories are `team` (shared with everyone who
   calls the agent), memories from before are `owner` (the agent's owner only, until shared);
   `recall({ sharedOnly })` for runs of other people. User memories are always `owner`.
 - **Guidelines**: installed marketplace guidelines (`marketplace.getInstalled({kind:'guideline'})`)
@@ -35,7 +35,7 @@ Knowledge: the organization's "second brain" (PLAN §10). Owner: knowledge modul
   `guidelinesFor(projectId, orgId)` returns org + project guideline docs and one markdown block.
 - **Realtime**: `knowledge.doc.changed` (audience: org, or the owner for private docs),
   `knowledge.memory.changed`, `knowledge.rules.changed` (declared in `types.ts`).
-- **MCP server** `POST /mcp` (streamable HTTP, stateless, JSON responses) — see below.
+- **MCP server** `POST /mcp` (streamable HTTP, stateless, JSON responses): see below.
 
 ## Service
 
@@ -53,7 +53,7 @@ into instructions.
 | method | path | |
 |---|---|---|
 | GET | `/docs?scope&projectId&ownerId&type&tag&limit` | summaries (no body; `excerpt`, `authorName`, `source`) |
-| GET | `/search?q&scopes=a,b&types=a,b&projectId&limit&mode&minScore` | `{ hits: KnowledgeSearchHit[], mode, fallback }` — `mode` = fulltext \| semantic \| hybrid (default: org setting); hits carry `score` (0..1) and `matchedBy` |
+| GET | `/search?q&scopes=a,b&types=a,b&projectId&limit&mode&minScore` | `{ hits: KnowledgeSearchHit[], mode, fallback }`: `mode` = fulltext \| semantic \| hybrid (default: org setting); hits carry `score` (0..1) and `matchedBy` |
 | GET | `/tree`, `/tags` | counts per scope/project/type; tag cloud |
 | POST | `/docs` | `{ scope: {kind:'org'} \| {kind:'project',projectId} \| {kind:'user'} \| {kind:'agent',agentId}, type, title, body, tags, links, message? }` |
 | GET/PATCH/DELETE | `/docs/:id` | detail with links, backlinks, `canEdit/canDelete`; PATCH takes `expectedVersion` |
@@ -66,17 +66,17 @@ into instructions.
 | GET | `/guidelines?projectId` | exactly what agents get |
 | GET | `/mcp-info` | MCP URL + tool list for the UI |
 | GET | `/code` | `CodeIndexOverview`: every active project with its repository source, `CodeRepoStatus`, files/chunks/embedded, skip reasons, limits, `canManage` |
-| PUT | `/code/:projectId` | `{ enabled }` (admin) — opt in / out; off wipes files, chunks and the mirror |
+| PUT | `/code/:projectId` | `{ enabled }` (admin): opt in / out; off wipes files, chunks and the mirror |
 | POST | `/code/:projectId/sync` | queue a sync now (admin) |
 | GET | `/code/search?q&projectId&language&path&mode&limit` | `CodeSearchResult` (hits: path, line range, symbol, snippet, GitHub link, score, matchedBy) |
-| GET | `/code/file?projectId&path&start&end` | `{ file: CodeFileContent }` — indexed files only, at the indexed commit, ≤ 400 lines |
+| GET | `/code/file?projectId&path&start&end` | `{ file: CodeFileContent }`: indexed files only, at the indexed commit, ≤ 400 lines |
 | GET | `/semantic` | `{ status: SemanticStatus, canManage }` (model, phase, indexed/total/pending, chunks, lastError) |
-| PUT | `/semantic/settings` | `{ semanticEnabled }` (admin) — per-org switch |
+| PUT | `/semantic/settings` | `{ semanticEnabled }` (admin): per-org switch |
 | POST | `/semantic/reindex` | re-embed everything of the org in the background (admin) |
 
 ## MCP
 
-`POST /mcp`, `Authorization: Bearer <personal API token>` (header only — cookies are ignored),
+`POST /mcp`, `Authorization: Bearer <personal API token>` (header only; cookies are ignored),
 optional `x-hive-org` header / `?orgId=` (default: user's first org). GET/DELETE → 405 (stateless).
 Tools: `search_knowledge`, `read_doc`, `write_doc`, `search_code`, `read_code`, `remember`, `recall`, `get_guidelines`,
 `list_projects`, `list_tasks` (uses `ctx.services.tasks.listTasks(filter)` when the tasks module
@@ -108,7 +108,7 @@ while the model works are skipped for 30 min.
 
 **Query**: semantic retriever = HNSW (`vector_cosine_ops`, `hnsw.iterative_scan = relaxed_order`,
 `ef_search = 200`) over chunks joined with the same visibility/scope/type filters as full-text, best
-chunk per doc, similarity floor `minScore` (default 0.76 for e5 — unrelated texts score ~0.7–0.78).
+chunk per doc, similarity floor `minScore` (default 0.76 for e5; unrelated texts score ~0.7–0.78).
 Hybrid fetches `max(30, 2×limit)` candidates from each retriever and fuses ranks; the snippet is the
 full-text headline when available, else the best chunk.
 
@@ -131,10 +131,10 @@ the project's old switch on the primary repository and start off otherwise.
 | `git.ts` | repository source from a `ProjectRepo` (`github` / `url` / `path`; same source keys as the per-project index, so moved indexes are kept), `CodeMirror`: shallow (depth 1, no tags) bare mirror `<HIVE_DATA_DIR>/code-index/<repoId>.git` (a pre-PLQ-454 `<projectId>.git` mirror is adopted by the primary repository on start; mirrors of repositories no longer indexed are pruned), `ls-remote` head check, `ls-tree`, streamed `cat-file --batch`, single-file read. Org GitHub token only via `GIT_CONFIG_*` env. |
 | `files.ts` | language detection, skip rules (deps/build dirs, lock files, minified/maps, unsupported extensions, size), binary + minified content checks |
 | `chunker.ts` | parser-free language-aware chunking: cuts at top-level declarations (keeps leading comments/decorators), packs small neighbours, descends into members of large units (class line kept as `context`), markdown by headings; ≤ 60 lines / 1800 chars, ≤ 200 chunks per file; `CODE_CHUNKER_VERSION` is part of the stored source key |
-| `index.ts` | `createCodeIndex`: settings, sync loop (manual queue first, then due repos), incremental store by blob SHA, `embedPending` (registered on the semantic index via `addIndexer` — runs only when docs and memories are up to date), search (full-text / semantic / hybrid RRF, ≤ 2 chunks per file), read, status events `knowledge.code.status` |
+| `index.ts` | `createCodeIndex`: settings, sync loop (manual queue first, then due repos), incremental store by blob SHA, `embedPending` (registered on the semantic index via `addIndexer`; runs only when docs and memories are up to date), search (full-text / semantic / hybrid RRF, ≤ 2 chunks per file), read, status events `knowledge.code.status` |
 | `config.ts` | `HIVE_CODE_INDEX`, `HIVE_CODE_INDEX_MAX_FILE_KB`, `_MAX_FILES`, `_MAX_TOTAL_MB`, `_INTERVAL_MIN` |
 
-- **Access**: the code of a project is as visible as its documents — every org member and every agent
+- **Access**: the code of a project is as visible as its documents: every org member and every agent
   of the org (core has no project ACL). Switching is admin only (audited: `knowledge.code.settings`,
   target = repository). Routes: `PUT /code/repos/:repoId`, `POST /code/repos/:repoId/sync`; the
   older `PUT /code/:projectId` and `POST /code/:projectId/sync` act on the project's primary repository.
@@ -155,11 +155,11 @@ the project's old switch on the primary repository and start off otherwise.
 
 ## Migrations
 
-`700_knowledge_init.sql` — tables `knowledge_docs`, `knowledge_doc_versions`, `knowledge_links`,
+`700_knowledge_init.sql`: tables `knowledge_docs`, `knowledge_doc_versions`, `knowledge_links`,
 `knowledge_memories`, `knowledge_project_settings`; function `knowledge_tags_text`.
-`701_knowledge_semantic.sql` — `embed_hash` generated columns, `knowledge_chunks` (vector(384) + HNSW),
+`701_knowledge_semantic.sql`: `embed_hash` generated columns, `knowledge_chunks` (vector(384) + HNSW),
 `knowledge_embedding_state`, `knowledge_settings`.
-`702_knowledge_code.sql` — `knowledge_code_repos` (per-project opt-in + status), `knowledge_code_files`
+`702_knowledge_code.sql`: `knowledge_code_repos` (per-project opt-in + status), `knowledge_code_files`
 (path, language, blob SHA), `knowledge_code_chunks` (line range, symbol, context, generated tsvector
 with identifier splitting via `knowledge_code_words`, nullable vector(384) + HNSW, partial index of the
 embedding backlog).
@@ -173,4 +173,4 @@ repository gets a row that is off.
 - semantic search over chat messages (`ChatService.searchMessages`) could reuse `semantic/` once an
   embeddings service is part of `packages/contracts`,
 - A2A protocol,
-- per-project membership (today every org member sees every project's docs — core has no project ACL).
+- per-project membership (today every org member sees every project's docs; core has no project ACL).

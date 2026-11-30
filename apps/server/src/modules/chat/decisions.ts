@@ -19,7 +19,7 @@ import { MAX_BODY, messageLink, type Chat, type ChatMessage } from './service.ts
 import type { ChannelRow } from './types.ts';
 
 /**
- * PLQ-432 — decision requests (`request_decision`, `hive ask`). The row in `chat_decisions` is the
+ * PLQ-432: decision requests (`request_decision`, `hive ask`). The row in `chat_decisions` is the
  * source of truth; the card (`metadata.choices.decision`) mirrors its answer. Answering goes through
  * `POST /messages/:id/choice` like any choice card, but resolves the decision instead of posting a
  * reply (nothing starts an agent turn). Waiters are woken by `chat.decision.changed` and re-read the
@@ -315,7 +315,7 @@ export class ChatDecisions implements ChatDecisionsService {
     return found ? { id: found.userId, name: found.user.name } : null;
   }
 
-  /** No channel given: a DM — agents with the person they work for, people with the addressee. */
+  /** No channel given: a DM, agents with the person they work for, people with the addressee. */
   async #directChannel(input: RequestDecisionInput, addresseeId: Id | null): Promise<Id> {
     const { asker } = input;
     if (asker.kind === 'agent') {

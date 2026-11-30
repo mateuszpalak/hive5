@@ -22,7 +22,7 @@ describe('database URL', () => {
   it('assembles the URL from HIVE_DATABASE_HOST and a password from the secrets file', () => {
     const dir = mkdtempSync(join(tmpdir(), 'hive-cfg-'));
     const file = join(dir, 'secrets.env');
-    // the file's DATABASE_URL points at the host port — it must be ignored with HIVE_DATABASE_HOST
+    // the file's DATABASE_URL points at the host port; it must be ignored with HIVE_DATABASE_HOST
     writeFileSync(file, `POSTGRES_PASSWORD=0123456789abcdef0123\nDATABASE_URL=postgres://hive:old@127.0.0.1:5442/hive\nSESSION_SECRET=${prodSecret}\n`);
     const config = loadConfig({ NODE_ENV: 'production', HIVE_SECRETS_FILE: file, HIVE_DATABASE_HOST: 'hive-postgres:5432', DATABASE_URL: '' });
     expect(config.databaseUrl).toBe('postgres://hive:0123456789abcdef0123@hive-postgres:5432/hive');

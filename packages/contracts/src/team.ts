@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { Id, IsoDate, ProviderLimits } from './domain.ts';
 
 /**
- * PLAN §5a — shared Claude limits in the team and handing work off to someone with free limits.
+ * PLAN §5a: shared Claude limits in the team and handing work off to someone with free limits.
  *
  *  - every member decides who sees their limits (nobody / selected people / the whole org) and
  *    whether they accept handoff requests (optionally auto-accepting from chosen people while
@@ -76,7 +76,7 @@ export interface TeamMemberLimits {
   fiveHour: { usedPercent: number | null; resetsAt: IsoDate | null } | null;
   /** 7-day window */
   sevenDay: { usedPercent: number | null; resetsAt: IsoDate | null } | null;
-  /** free share of the 5-hour window (100 - used), null when unknown — sort key */
+  /** free share of the 5-hour window (100 - used), null when unknown: sort key */
   available: number | null;
   acceptsRequests: boolean;
   /** requests from the viewer are accepted automatically right now */

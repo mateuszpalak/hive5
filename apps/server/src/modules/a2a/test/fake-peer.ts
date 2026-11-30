@@ -9,11 +9,11 @@ import { agentMessage, partsToText, textPart } from '../mapping.ts';
  * In-process A2A peers for tests (no network): each exposes a `fetch` that serves the agent card
  * and the JSON-RPC endpoint.
  *
- * - `createSdkPeer` — a v1.0 agent built with @a2a-js/sdk (v0.3 accepted through the compat
+ * - `createSdkPeer`: a v1.0 agent built with @a2a-js/sdk (v0.3 accepted through the compat
  *   layer). Behaviour by message text: contains "slowly" → works until cancelled; contains
  *   "question" → asks for input (input-required), the follow-up on the same task completes;
  *   anything else → `echo: <text>` artifact.
- * - `createLegacyPeer` — a hand-written v0.3-only agent (card at `/.well-known/agent.json`,
+ * - `createLegacyPeer`: a hand-written v0.3-only agent (card at `/.well-known/agent.json`,
  *   `message/send` + `tasks/get` + `tasks/cancel`, no streaming): tasks complete after a few polls.
  */
 

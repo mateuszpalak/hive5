@@ -11,7 +11,7 @@ import { CiStatusCache, TRUSTED_CI_KEY, ciTargetOfTask, evaluateStored, gateAuth
 import type { ApprovalDecisionEntry, EdgeStateMap, RunRow, StepOutcome, StepRow, WorkflowApproval, WorkflowArtifact, WorkflowRunView } from './types.ts';
 
 const TERMINAL = new Set<WorkflowRun['status']>(['succeeded', 'failed', 'cancelled']);
-/** step states that wait for something (an executor, a person) — not settled yet */
+/** step states that wait for something (an executor, a person), not settled yet */
 const OPEN_STEP = new Set<string>(['running', 'blocked', 'needs_review']);
 /** agent run states in which the run may still finish (e.g. on a device / Hive5 Core session) */
 const LIVE_AGENT_RUN = new Set<string>(['pending', 'running', 'blocked', 'waiting_for_runner', 'queued']);
@@ -19,7 +19,7 @@ const LIVE_AGENT_RUN = new Set<string>(['pending', 'running', 'blocked', 'waitin
 export const DEFAULT_MAX_ITERATIONS = 20;
 const LOG_FLUSH_MS = 600;
 
-/** started by an event, a schedule or a webhook (also through a person's automation) — not by hand */
+/** started by an event, a schedule or a webhook (also through a person's automation), not by hand */
 function isUnattendedStart(input: Pick<StartRunInput, 'startedBy' | 'provenance'>): boolean {
   const kind = input.provenance?.kind;
   if (kind === 'schedule' || kind === 'webhook' || kind === 'event') return true;
@@ -91,7 +91,7 @@ function taskSummary(task: Task): JsonObject {
   };
 }
 
-/** Start-node inputs ({ key, label, required }) — catalog workflows declare them. */
+/** Start-node inputs ({ key, label, required }); catalog workflows declare them. */
 export function startInputs(graph: WorkflowGraph): { key: string; label: string; required: boolean }[] {
   const out: { key: string; label: string; required: boolean }[] = [];
   for (const n of graph.nodes) {
@@ -288,7 +288,7 @@ export class WorkflowEngine {
     delete context['project'];
     delete context[TRUSTED_CI_KEY];
     // The run's project decides which project gate rules apply (PLAN §15.1 p.12), so it must be
-    // the project of the linked task and of a project-bound workflow — a starter cannot pick a
+    // the project of the linked task and of a project-bound workflow: a starter cannot pick a
     // project without rules for work of a project with rules.
     if (input.projectId && def.projectId && input.projectId !== def.projectId) throw badRequest('This workflow is assigned to another project');
     let projectId = input.projectId ?? def.projectId ?? null;
@@ -325,7 +325,7 @@ export class WorkflowEngine {
     const actingUserId = await this.#resolveActingUser(input, def.createdBy, context);
     const derived = runProvenance(input, actingUserId);
     // PLQ-414: an event / schedule start pays from the workflow author's limit, but the author did
-    // not set up that trigger (e.g. someone else's automation) — no owner authority then
+    // not set up that trigger (e.g. someone else's automation): no owner authority then
     const provenance = isUnattendedStart(input) && input.startedBy.kind === 'user' && input.startedBy.id !== actingUserId ? { ...derived, onBehalfOfOwner: false } : derived;
 
     const run = await this.#ctx.db.begin(async (tx) => {
@@ -368,7 +368,7 @@ export class WorkflowEngine {
   }
 
   /**
-   * Whose account the run acts on — and pays from (PLQ-414, `resolveRunPayer` rule `workflow`):
+   * Whose account the run acts on, and pays from (PLQ-414, `resolveRunPayer` rule `workflow`):
    * - a person started it → that person;
    * - an event / schedule / webhook (an automation, a system trigger) → the workflow's author;
    * - an agent started it → the human behind the agent (`context.actingUserId`), else the author.
@@ -750,7 +750,7 @@ export class WorkflowEngine {
             // a decision waiting for the reviewer (like a gate): plays the notification sound (PLQ-411)
             kind: 'approval',
             title: `Review manually: ${review.title}`,
-            body: `${workflowName} — ${review.reason.slice(0, 200)}`,
+            body: `${workflowName}: ${review.reason.slice(0, 200)}`,
             link: `/workflows/runs/${run.id}`,
             createdAt: now(),
           },
@@ -786,10 +786,10 @@ export class WorkflowEngine {
   }
 
   // -------------------------------------------------------------------------------------------
-  // approvals (gate rules card — PLAN §15.1 p.3a, p.12) & manual completion
+  // approvals (gate rules card, PLAN §15.1 p.3a, p.12) & manual completion
   // -------------------------------------------------------------------------------------------
 
-  /** Run, current approval step and its gate (no locks) — to prefetch the evaluation context. */
+  /** Run, current approval step and its gate (no locks): to prefetch the evaluation context. */
   async #openGate(runId: Id, nodeId: string): Promise<{ run: RunRow; step: StepRow; approval: WorkflowApproval }> {
     const run = await store.getRunRow(this.#ctx.db, runId);
     if (!run) throw notFound('Run not found');
@@ -936,7 +936,7 @@ export class WorkflowEngine {
   }
 
   /**
-   * PLAN §15.1 p.3a — an agent's decision on a gate. It is recorded as an opinion attributed to the
+   * PLAN §15.1 p.3a: an agent's decision on a gate. It is recorded as an opinion attributed to the
    * agent's owner and shown on the rules card, but it never counts toward a required human
    * approval (and so never passes or rejects the gate).
    */
@@ -949,7 +949,7 @@ export class WorkflowEngine {
       .catch(() => null);
     if (!agent || agent.orgId !== pre.run.orgId) throw notFound('Agent not found');
     // an opinion from a run without the owner's authority (webhook, someone else's workflow…) is
-    // the agent's alone — it is not presented as the owner's decision
+    // the agent's alone: it is not presented as the owner's decision
     const ownerId = input.onBehalfOfOwner === false ? null : (agent.ownerId ?? agent.authorId ?? null);
     const env = await gateEnv(this.#ctx, this.#ctx.db, pre.run, pre.approval, this.#ci);
     const res = await this.#track(
@@ -1097,8 +1097,8 @@ export class WorkflowEngine {
   }
 
   /**
-   * Cards of the open gates of a task: gates of runs linked to the task and — when the task is
-   * linked to a GitHub pull request (its source URL) — gates that check that PR.
+   * Cards of the open gates of a task: gates of runs linked to the task and, when the task is
+   * linked to a GitHub pull request (its source URL), gates that check that PR.
    */
   async gateCardsForTask(orgId: Id, taskId: Id): Promise<GateCardEntry[]> {
     const gates = await store.listPendingApprovals(this.#ctx.db, orgId, { all: true, taskId });
@@ -1418,7 +1418,7 @@ export class WorkflowEngine {
   /** Retry a failed / cancelled run: failed steps get a fresh attempt and the run continues. */
   /**
    * PLQ-414: an agent step waits (`blocked`, `meta.payerBlocked`) because the payer has no account
-   * or no limit left; an accepted handoff (`stepExecutors[nodeId]`) starts it again — a fresh
+   * or no limit left; an accepted handoff (`stepExecutors[nodeId]`) starts it again: a fresh
    * attempt with a new idempotency key (the blocked agent run is finished).
    */
   async resumePayerBlockedStep(input: { runId: Id; nodeId: string; actingUserId: Id }): Promise<boolean> {

@@ -19,7 +19,7 @@ import {
  */
 
 // ---------------------------------------------------------------------------------------------
-// Run provenance (p.3b) — shared by agent runs, workflow runs and automation runs
+// Run provenance (p.3b): shared by agent runs, workflow runs and automation runs
 // ---------------------------------------------------------------------------------------------
 
 export const runProvenanceSchema = z.object({
@@ -140,7 +140,7 @@ export function canUseOwnerCommands(opts: { callerId: Id; ownerId: Id | null; ca
 }
 
 // ---------------------------------------------------------------------------------------------
-// Guard hooks (p.4) — Claude Agent SDK hooks configuration
+// Guard hooks (p.4): Claude Agent SDK hooks configuration
 // ---------------------------------------------------------------------------------------------
 
 export interface AgentGuardSettings {
@@ -187,7 +187,7 @@ export interface AgentTurnUsage {
   outputTokens: number;
   cacheReadTokens: number;
   cacheWriteTokens: number;
-  /** USD reported by the provider (null when unknown — subscription without cost data) */
+  /** USD reported by the provider (null when unknown: subscription without cost data) */
   costUsd: number | null;
   durationMs: number | null;
   /** trigger kind of the run (aggregations by cause) */
@@ -240,7 +240,7 @@ export interface UsageReport {
   perDay: { day: string; totals: UsageTotals }[];
   /** per agent (agent view: one entry; dashboard: top agents) */
   perAgent: { agentId: Id; name: string; totals: UsageTotals }[];
-  /** PLQ-414: per payer — whose Claude limit the turns used (most first) */
+  /** PLQ-414: per payer: whose Claude limit the turns used (most first) */
   perUser: { userId: Id; name: string; totals: UsageTotals }[];
   from: IsoDate;
   to: IsoDate;
@@ -287,7 +287,7 @@ export type AgentActivityStatus = 'running' | 'ok' | 'error' | 'blocked';
 export type AgentActivityCollapsedKind = 'read' | 'search' | null;
 
 export interface AgentActivityRow {
-  /** stable id (tool_use id or `<runId>:<seq>`) — rows are updated in place */
+  /** stable id (tool_use id or `<runId>:<seq>`); rows are updated in place */
   id: string;
   runId: Id;
   verb: AgentActivityVerb;
@@ -427,7 +427,7 @@ export function summarizeActivity(rows: readonly AgentActivityRow[], run: { id: 
 // ---------------------------------------------------------------------------------------------
 
 /**
- * Guard hooks of one run (p.4) — decided by the server, handed to every runtime: the in-process
+ * Guard hooks of one run (p.4), decided by the server, handed to every runtime: the in-process
  * Agent SDK (`ProviderSessionOptions.guards`), hive5-core (`AgentSessionSpec.guards`) and devices
  * (`RunnerJob.guards`). Older runtimes ignore it.
  */
@@ -450,7 +450,7 @@ export interface UsageFilter {
 }
 
 /**
- * `ctx.services.agents.usage` — for the dashboard and other modules. Visibility is the caller's
+ * `ctx.services.agents.usage`: for the dashboard and other modules. Visibility is the caller's
  * job (owner / admin / payer).
  */
 export interface AgentsUsageService {

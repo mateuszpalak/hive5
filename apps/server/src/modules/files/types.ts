@@ -7,7 +7,7 @@ export type { WrittenBlob } from './store.ts';
 /**
  * `files` service: storage of uploaded content (content-addressed blobs per namespace, MIME
  * sniffing, image thumbnails), signed short-lived URLs and agent run input built from chat
- * attachments. Records (who may see a file) belong to the module that owns the upload — chat
+ * attachments. Records (who may see a file) belong to the module that owns the upload: chat
  * keeps `chat_attachments` and uses namespace `chat`.
  *
  * The portable part (limits, signed URLs, run input) is `FilesService` in @hive/contracts; the

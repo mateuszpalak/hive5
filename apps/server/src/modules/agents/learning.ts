@@ -67,7 +67,7 @@ export function lessonNotifier(ctx: ModuleContext, agent: Pick<AgentDetails, 'id
 
 /**
  * Whose "Simple / Technical" applies to a run: the person who triggered it (chat, manual run,
- * task, their workflow or schedule — the acting user, or the real actor of the provenance). A
+ * task, their workflow or schedule: the acting user, or the real actor of the provenance). A
  * webhook or an event has no person behind it, so the agent keeps its own style.
  */
 export function replyStylePerson(provenance: RunProvenance | null | undefined, actingUserId: Id): Id | null {
@@ -97,7 +97,7 @@ export function createLearning(ctx: ModuleContext, deps: { service: Pick<AgentsS
 
   // ---- feedback -------------------------------------------------------------------------------
 
-  /** the agent message the person rates — readable by them, finished, from an agent of their org */
+  /** the agent message the person rates: readable by them, finished, from an agent of their org */
   async function ratedMessage(userId: Id, messageId: Id) {
     const chat = ctx.services.optional('chat');
     if (!chat) throw notFound('The chat is unavailable');
@@ -115,7 +115,7 @@ export function createLearning(ctx: ModuleContext, deps: { service: Pick<AgentsS
 
   /**
    * Take back the lesson of a previous 👎: the owner's own lessons and suggestions still waiting
-   * for the owner. A suggestion the owner already accepted is the owner's now — it stays.
+   * for the owner. A suggestion the owner already accepted is the owner's now; it stays.
    */
   async function withdrawLesson(agent: AgentDetails, userId: Id, memoryId: Id | null): Promise<void> {
     // `forget` is part of the knowledge implementation (duck-typed, like `readDoc` in tools.ts)

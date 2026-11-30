@@ -57,7 +57,7 @@ export type SemanticIndex = ReturnType<typeof createSemanticIndex>;
 /**
  * Embedding index of the knowledge module: settings, background (re)indexing of documents and
  * memories into `knowledge_chunks`, query vectors and status. Stateless with respect to which
- * source needs work — that is always derived from `embed_hash` vs `knowledge_embedding_state`,
+ * source needs work; that is always derived from `embed_hash` vs `knowledge_embedding_state`,
  * so edits made by any code path are picked up, and a restart simply continues.
  */
 export function createSemanticIndex(ctx: Pick<ModuleContext, 'db' | 'bus' | 'log' | 'config'>, opts: SemanticIndexOptions = {}) {

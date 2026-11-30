@@ -8,7 +8,7 @@ export { MARKETPLACE_KINDS };
 export const CATALOG_KINDS = MARKETPLACE_KINDS_V3;
 export type CatalogKind = MarketplaceKindV3;
 
-/** catalog/<dir>/<slug>/<version>/ — directory name per kind. `apps/` may also hold provider listings. */
+/** catalog/<dir>/<slug>/<version>/: directory name per kind. `apps/` may also hold provider listings. */
 export const KIND_DIRS: Record<CatalogKind, string> = {
   agent: 'agents',
   skill: 'skills',

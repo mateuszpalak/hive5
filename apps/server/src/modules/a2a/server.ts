@@ -340,7 +340,7 @@ export async function resolvePublished(ctx: ModuleContext, orgSlug: string, agen
 }
 
 // ---------------------------------------------------------------------------------------------
-// HTTP binding (Fastify) — card + JSON-RPC (v1.0 and v0.3 over the same endpoint)
+// HTTP binding (Fastify): card + JSON-RPC (v1.0 and v0.3 over the same endpoint)
 // ---------------------------------------------------------------------------------------------
 
 const PARSE_ERROR = Symbol('a2a-parse-error');

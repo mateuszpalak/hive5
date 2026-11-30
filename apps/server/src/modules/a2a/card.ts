@@ -15,7 +15,7 @@ import type { AdvertisedSkill } from '@hive/contracts';
 export type { AdvertisedSkill };
 
 // ---------------------------------------------------------------------------------------------
-// server side — cards of published Hive5 agents
+// server side: cards of published Hive5 agents
 // ---------------------------------------------------------------------------------------------
 
 export interface BuildCardInput {
@@ -133,7 +133,7 @@ export function humanize(slug: string): string {
 }
 
 // ---------------------------------------------------------------------------------------------
-// client side — cards of remote agents
+// client side: cards of remote agents
 // ---------------------------------------------------------------------------------------------
 
 /**

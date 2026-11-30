@@ -16,7 +16,7 @@ export interface A2ATestHooks {
 }
 
 /**
- * A2A — Agent2Agent protocol (v1.0 with v0.3 compatibility, `@a2a-js/sdk`):
+ * A2A, the Agent2Agent protocol (v1.0 with v0.3 compatibility, `@a2a-js/sdk`):
  *  - publishes selected Hive5 agents at `/a2a/<orgSlug>/<agentSlug>` (+ `/.well-known/agent-card.json`),
  *    runs executed as the API token owner through `ctx.services.agents`;
  *  - registers external A2A agents ("remote agents"): service `a2a`, `@slug` in chat, agent tools.

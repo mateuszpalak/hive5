@@ -2,7 +2,7 @@ import { diffLines } from 'diff';
 import type { AgentActivityRow, AgentActivityStatus, AgentActivityVerb, AgentGuardKind, AgentRunEvent, Id, IsoDate } from '@hive/contracts';
 
 /**
- * PLAN §15.1 p.13 — readable agent activity. Run events (tool calls, results, approvals, errors,
+ * PLAN §15.1 p.13: readable agent activity. Run events (tool calls, results, approvals, errors,
  * guard interventions) are mapped to rows "action · object · outcome":
  *
  *   Edited  src/pay.ts            +12 −3
@@ -14,7 +14,7 @@ import type { AgentActivityRow, AgentActivityStatus, AgentActivityVerb, AgentGua
  * same rows (GET /runs/:id/activity), live events go out as `agent.activity.row`.
  */
 
-/** Guard hook intervention (PLAN p.4) — emitted by the provider plugin / run manager. */
+/** Guard hook intervention (PLAN p.4): emitted by the provider plugin / run manager. */
 export interface GuardRunEvent {
   type: 'guard';
   guard: AgentGuardKind;
@@ -29,7 +29,7 @@ type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v);
 const s = (v: unknown): string => (typeof v === 'string' ? v : '');
 const camel = (key: string): string => key.replace(/_([a-z])/g, (_m, c: string) => c.toUpperCase());
-/** field of a tool input — persisted events come back from the database with camelCased keys */
+/** field of a tool input; persisted events come back from the database with camelCased keys */
 const f = (rec: Rec, key: string): unknown => (key in rec ? rec[key] : rec[camel(key)]);
 
 // ---- plurals (one / few / many) ----------------------------------------------------------------------
@@ -195,7 +195,7 @@ export class ActivityTracker {
         return [row];
       }
       case 'approval_auto': {
-        // PLQ-428: allowed by a permission rule — a settled row right before the tool it is about
+        // PLQ-428: allowed by a permission rule: a settled row right before the tool it is about
         const tool = [...this.#pending.values()].at(-1)?.row ?? null;
         // PLQ-430: or by the run's autonomy level ("Decided automatically: autonomy level Auto")
         const via = event.via === 'autonomy' && event.level ? { autonomy: event.level } : event.ruleId ? { ruleId: event.ruleId } : {};
@@ -270,7 +270,7 @@ export class ActivityTracker {
     const input = isRec(ev.input) ? ev.input : {};
     const { server, name } = splitTool(ev.name);
     const path = s(f(input, 'file_path')) || s(f(input, 'notebook_path')) || s(f(input, 'path'));
-    // F7: a run continued after a pause (or a resumed session) may reuse a tool id — a step that is
+    // F7: a run continued after a pause (or a resumed session) may reuse a tool id; a step that is
     // already done keeps its row, the new call gets its own (steps before and after the pause both count)
     const id = this.#rows.has(ev.id) && !this.#pending.has(ev.id) ? `${ev.id}~${seq}` : ev.id;
     const base = { id, status: 'running' as AgentActivityStatus, finishedAt: null, rawRef: { fromSeq: seq, toSeq: null, toolUseId: ev.id } };

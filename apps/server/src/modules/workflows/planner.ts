@@ -3,7 +3,7 @@ import { evaluateBool, truthy } from './expression.ts';
 import { classifyEdge, forwardReachable, type GraphIndex } from './graph.ts';
 
 /**
- * Pure scheduling logic of the workflow engine (no I/O — unit tested in planner.test.ts).
+ * Pure scheduling logic of the workflow engine (no I/O; unit tested in planner.test.ts).
  *
  * Model:
  * - every node has a "current" step (latest attempt) with a status; nodes not reached yet are `pending`;

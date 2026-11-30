@@ -28,7 +28,7 @@ export interface ExecContext {
    * re-runs an interrupted step inherits the key of the interrupted attempt.
    */
   idempotencyKey: string;
-  /** the key was inherited: the effect may already exist — check before acting */
+  /** the key was inherited: the effect may already exist: check before acting */
   recovered: boolean;
   log(line: string): void;
   setMeta(meta: JsonObject): Promise<void>;
@@ -96,7 +96,7 @@ export function artifactSpec(input: JsonObject, node: WorkflowNode): ArtifactSpe
 }
 
 /**
- * Agents end their answer with a ```json block (skill convention) — its fields become step output
+ * Agents end their answer with a ```json block (skill convention); its fields become step output
  * fields (`nodes.review.output.verdict`). Returns null when there is no parseable trailing object.
  */
 export function extractJsonBlock(text: string): JsonObject | null {
@@ -106,7 +106,7 @@ export function extractJsonBlock(text: string): JsonObject | null {
       const v = JSON.parse(blocks[i]![1]!.trim()) as unknown;
       if (v && typeof v === 'object' && !Array.isArray(v)) return v as JsonObject;
     } catch {
-      // not JSON — try the previous block
+      // not JSON: try the previous block
     }
   }
   const trimmed = text.trim();
@@ -208,7 +208,7 @@ async function remoteAgentStep(ec: ExecContext, ref: { id: string; slug: string 
   if (!remote.enabled) return { status: 'failed', error: `Remote agent ${remote.name} is turned off` };
   const actingUserId = ec.run.actingUserId;
   if (!actingUserId) {
-    // PLQ-414: an event / schedule start pays from the workflow author — never from the org owner
+    // PLQ-414: an event / schedule start pays from the workflow author, never from the org owner
     return { status: 'failed', error: 'No person whose limit the agent can use: the workflow author is no longer a member of the organization. Run the workflow by hand or change the author.' };
   }
   ec.log(`Sending the task to the remote agent ${remote.name} (A2A)`);
@@ -249,7 +249,7 @@ async function remoteAgentStep(ec: ExecContext, ref: { id: string; slug: string 
 
 /**
  * Provenance of an agent step (PLAN §15.1 p.3b): kind `workflow`, source = the run. The step acts
- * with the owner's authority only when the run itself does — a run started by a webhook, an
+ * with the owner's authority only when the run itself does: a run started by a webhook, an
  * event or a third person never does; such steps also never run on a person's device.
  */
 export function agentStepAuthority(run: Pick<RunRow, 'id' | 'provenance'>): RunProvenance {
@@ -348,7 +348,7 @@ export const agentExecutor: Executor = async (ec) => {
     }
     lastError = res.error ?? `The agent finished with the status ${res.status}`;
     if (res.status === 'cancelled') break;
-    // PLQ-414: the payer has no account / no limit left — no fallback, no retries on the same
+    // PLQ-414: the payer has no account / no limit left: no fallback, no retries on the same
     // account: the step waits for "Hand off…" (WorkflowsService.handoffStep resumes it)
     const blocked = res.status === 'failed' ? payerBlockReason(res.error) : null;
     if (blocked) {
@@ -709,7 +709,7 @@ export const approvalExecutor: Executor = async (ec) => {
   const mode = ec.input['mode'] === 'all' ? 'all' : 'any';
   const minRaw = num(ec.input['minApprovals'], 0);
   const minApprovals = minRaw > 1 ? Math.min(Math.floor(minRaw), approverIds.length) : null;
-  // v3 (PLAN §15.1 p.12): rule levels are snapshotted — the run keeps the rules its gate opened with
+  // v3 (PLAN §15.1 p.12): rule levels are snapshotted: the run keeps the rules its gate opened with
   const ruleLevels = await loadRuleLevels(ec.ctx.db, ec.run, ec.input);
   const { roles } = await memberMaps(ec.ctx, ec.run.orgId);
   const deciderIds = extraDeciders(approverIds, ruleLevels, roles);
@@ -750,7 +750,7 @@ export const approvalExecutor: Executor = async (ec) => {
         id: crypto.randomUUID(),
         kind: 'approval',
         title: `To approve: ${title}`,
-        body: `${ec.workflowName}${criteria ? ` — ${criteria.slice(0, 140)}` : ''}`,
+        body: `${ec.workflowName}${criteria ? `: ${criteria.slice(0, 140)}` : ''}`,
         link,
         createdAt: new Date().toISOString(),
       },

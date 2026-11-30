@@ -167,7 +167,7 @@ const profileEmoji = z
   .refine((s) => !/[\s<>"'`]/.test(s) && /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(s), 'Pick an emoji');
 
 /**
- * PATCH /api/me/profile — every field optional; `null` clears it (avatarEmoji: null = back to the
+ * PATCH /api/me/profile: every field optional; `null` clears it (avatarEmoji: null = back to the
  * Google photo).
  */
 export const updateProfileBodySchema = z

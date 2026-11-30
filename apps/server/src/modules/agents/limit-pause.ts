@@ -2,7 +2,7 @@ import type { DashboardDecision, Id, LimitPause, LimitPauseReason, LimitPauseSta
 import type { Queryable } from '../../sdk.ts';
 
 /**
- * F7 — runs paused at 95 % of their payer's Claude limit (`agent_run_pauses`). The run manager
+ * F7: runs paused at 95 % of their payer's Claude limit (`agent_run_pauses`). The run manager
  * creates a pause when it stops a run at a step boundary; people decide it from the card in the
  * conversation, the run page or the Dashboard (routes in limit-routes.ts).
  */
@@ -99,7 +99,7 @@ export async function latestPauseOf(db: Queryable, runId: Id): Promise<LimitPaus
   return row ? pauseView(row) : null;
 }
 
-/** Run ids with an open pause — kept alive across a restart (they have no session to lose). */
+/** Run ids with an open pause: kept alive across a restart (they have no session to lose). */
 export async function pausedRunIds(db: Queryable): Promise<Id[]> {
   const rows = await db<{ runId: Id }[]>`SELECT run_id FROM agent_run_pauses WHERE status IN ('pending', 'scheduled')`;
   return rows.map((r) => r.runId);

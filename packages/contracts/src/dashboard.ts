@@ -59,11 +59,11 @@ export interface DashboardCounters {
   agents: { working: number; blocked: number; items: DashboardAgentItem[] } | null;
   automations: { failing: number; items: DashboardAutomationItem[] } | null;
   devices: { online: number; total: number } | null;
-  /** v3 (PLAN §15.1 p.8): agent token use and cost — the viewer's runs (admins: the org) */
+  /** v3 (PLAN §15.1 p.8): agent token use and cost: the viewer's runs (admins: the org) */
   usage?: { today: UsageTotals; last7Days: UsageTotals; scope: 'mine' | 'org' } | null;
   /** v3 (PLAN §15.1 p.2): the viewer's reminders that fired and are not done */
   reminders?: { due: number; next: IsoDate | null } | null;
-  /** PLQ-430: tool calls Hive5 allowed without asking the viewer today (their time zone) — rules and autonomy levels */
+  /** PLQ-430: tool calls Hive5 allowed without asking the viewer today (their time zone): rules and autonomy levels */
   autoDecided?: { today: number; since: IsoDate } | null;
 }
 

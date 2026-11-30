@@ -2,7 +2,7 @@
  * Server-wide limits of the code index (environment). Projects opt in individually
  * (Knowledge → Code, admins); these bound what one repository may cost.
  *
- * - `HIVE_CODE_INDEX`                 `on` (default) | `off` — server switch
+ * - `HIVE_CODE_INDEX`                 `on` (default) | `off` - server switch
  * - `HIVE_CODE_INDEX_MAX_FILE_KB`     larger files are skipped (default 256)
  * - `HIVE_CODE_INDEX_MAX_FILES`       files per repository (default 5000)
  * - `HIVE_CODE_INDEX_MAX_TOTAL_MB`    indexed text per repository (default 40)

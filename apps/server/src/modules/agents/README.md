@@ -2,7 +2,7 @@
 
 **Owner:** the `agents` module agent. Work only inside `apps/server/src/modules/agents/` (and
 `apps/web/src/modules/agents/` for the UI). Shared files (core, contracts, plugin-sdk, shell) are
-read-only for module agents — see `docs/ARCHITECTURE.md`.
+read-only for module agents. See `docs/ARCHITECTURE.md`.
 
 ## Scope
 Agents (PLAN §4) and users' AI accounts (PLAN §5): agent definitions, working/blocked/done/idle statuses, running through a provider plugin (Claude Agent SDK, the acting user's `CLAUDE_CONFIG_DIR`), hive tools as in-process MCP, skills materialized into `.claude/skills`, guidelines injected into the instructions, a workspace (git worktree) for tasks.
@@ -12,7 +12,7 @@ Agents (PLAN §4) and users' AI accounts (PLAN §5): agent definitions, working/
   The module is skipped until `index.ts` exists.
 - Routes: `ctx.app` is mounted at **`/api/agents`**.
 - Migrations: `migrations/NNN_agents_<opis>.sql`, numbers **200-299**.
-- Services: provides `agents` (AgentsService) and `providers` (ProvidersService, on top of `ctx.plugins.getProvider()`) — interfaces in `packages/contracts/src/services.ts`.
+- Services: provides `agents` (AgentsService) and `providers` (ProvidersService, on top of `ctx.plugins.getProvider()`): interfaces in `packages/contracts/src/services.ts`.
 - Events: `agent.*` from `HiveEventMap` (`packages/contracts/src/events.ts`); add new ones with
   `declare module '@hive/contracts'` inside this module.
 - Web: /agents, sidebar: Agents (30) with status dots; settings panel "AI accounts".
@@ -56,7 +56,7 @@ Agents (PLAN §4) and users' AI accounts (PLAN §5): agent definitions, working/
 
 Server runs execute in one of two runtimes (`agent_runs.runtime`):
 
-- **`core`** — a session of the **hive5-core** daemon (`core-bridge.ts`, `RunManager.#executeOnCore`).
+- **`core`**: a session of the **hive5-core** daemon (`core-bridge.ts`, `RunManager.#executeOnCore`).
   `HIVE_AGENT_RUNTIME=core|sdk|auto` (default `auto`: core when `HIVE5_CORE_SOCKET` /
   `<HIVE_DATA_DIR>/core/run/hive5-core.sock` answers, else SDK). The session runs as a per-user uid
   (`isolation.runAsKey = user:<id>`, `HIVE5_CORE_REQUIRE_ISOLATION=1` to require it,
@@ -68,7 +68,7 @@ Server runs execute in one of two runtimes (`agent_runs.runtime`):
   `hive_run_…` tokens, HMAC in `agent_run_tokens`, expire 15 min after the run). Read-only tools are
   `allowedTools`; ask-first prompts arrive as `approval.requested` → `ApprovalCenter` (row with
   `external_id` = core request id) → `session.approve`. Steer works (`POST /runs/:id/steer`).
-- **`sdk`** — fallback: in-process Agent SDK through the provider plugin (`plugins/claude/1.2.0`:
+- **`sdk`**: fallback: in-process Agent SDK through the provider plugin (`plugins/claude/1.2.0`:
   no repository settings, clean allowlisted env, skills as a local plugin).
 
 **Restarts**: one event subscription (`hive.source = server`) with a persisted cursor
@@ -106,7 +106,7 @@ Migrations `205_agents_safeguards.sql` (agents: `owner_id`, `invocation_policy`,
 **Owner** = `agents.owner_id` (defaults to the author; admins stand in when there is none). The
 author, the owner or an admin edits the agent; its safeguards (`invocationPolicy`, `guards`,
 `disabled`) only the owner or an admin, and `ownerId` only the current owner (handing it over) or an
-admin — `PATCH /:agentId` compares with the stored values, so the form may re-send unchanged ones.
+admin; `PATCH /:agentId` compares with the stored values, so the form may re-send unchanged ones.
 Usage is visible to the owner and admins; `GET /:agentId/usage` → `perRun` withholds the prompt
 (`private: true`, cost only) of runs the viewer may not open (another member's DM or manual run).
 
@@ -119,15 +119,15 @@ post in the conversation) / `nobody`. Other triggers of a non-owner: allowed onl
 agent_invocation_denied` with a readable reason, the chat posts it as the agent's reply, and is audited
 (`agent.invocation.refused`).
 
-**Owner commands (p.3d)** — a chat message that is only `!stop` / `!reset` / `!off` / `!on` (mentions
+**Owner commands (p.3d)**: a chat message that is only `!stop` / `!reset` / `!off` / `!on` (mentions
 aside) from the owner or an admin is executed instead of a run and acknowledged in the chat (recorded
-as a finished run with `context.ownerCommand` — left out of the run history, the inbox agent
-activity and the dashboard activity — audited `agent.command.*`): `!stop` cancels the agent's
+as a finished run with `context.ownerCommand`; left out of the run history, the inbox agent
+activity and the dashboard activity; audited `agent.command.*`): `!stop` cancels the agent's
 active runs (this conversation first), `!reset` sets `session_reset_at` (conversations are not resumed
 across it), `!off` sets `disabled_at` (every run is refused with `403 agent_disabled` until `!on` or
 `PATCH {disabled: false}`). Others get `403 owner_command_denied`.
 
-**Provenance (p.3b)** — every run stores `provenance {kind, actorId?, sourceId?, onBehalfOfOwner}`
+**Provenance (p.3b)**: every run stores `provenance {kind, actorId?, sourceId?, onBehalfOfOwner}`
 (`agent_runs.provenance` and `context.provenance`). Callers may pass `context.provenance` (kind / actor
 / source); `onBehalfOfOwner` is always recomputed and requires the acting user to be the agent's
 owner (a caller can only downgrade it). Without one: chat → `user` / `agent`, workflow → `workflow`,
@@ -136,18 +136,18 @@ others → `user`. **Owner-only capabilities** (`capabilitiesFor`, enforced in `
 
 | capability | without it (webhook, event, someone else's run) |
 |---|---|
-| agent memory shared with the team (PLQ-414: everyone who calls the agent themselves; owner-only memories from before PLQ-414 and the `agent` knowledge scope need owner authority — `agentPrivateMemory`) | not injected into the prompt; `recall`/`remember about=agent`, `search/read/write_knowledge` scope `agent` refuse |
+| agent memory shared with the team (PLQ-414: everyone who calls the agent themselves; owner-only memories from before PLQ-414 and the `agent` knowledge scope need owner authority, `agentPrivateMemory`) | not injected into the prompt; `recall`/`remember about=agent`, `search/read/write_knowledge` scope `agent` refuse |
 | personal memory + private (`user`) knowledge of the acting account | kept only when the person started the run themselves; webhook / event / agent-chain runs on the owner's account get neither |
 | `post_message` anywhere the acting user may post | only the run's own conversation and public channels (never private channels / DMs the triggerer cannot see) |
 | resuming earlier conversations (`conversationKey`) | a fresh session |
 | tools without asking (an agent set to "full") | "ask_first": every tool call needs the acting user's approval |
 
 The actor of a caller-given `user` provenance is never rewritten: an admin's manual run of another
-member's automation (executed on the owner's account) stays the admin's — a third person's run.
+member's automation (executed on the owner's account) stays the admin's, a third person's run.
 
 The run page shows the missing ones (`GET /runs/:id` → `restrictions`).
 
-**Guard hooks (p.4)** — `guards.ts` builds a `RunGuardSpec` per run from `agents.guards`
+**Guard hooks (p.4)**: `guards.ts` builds a `RunGuardSpec` per run from `agents.guards`
 (defaults: TODO continuation max 3 per prompt, reply guard, re-injection after compaction): the reply
 guard applies to chat runs only (`context.chatMessageId`); the re-injected context is the prompt, the
 task and its "Acceptance criteria" (task description section or `context.acceptanceCriteria`). SDK runs:
@@ -155,9 +155,9 @@ task and its "Acceptance criteria" (task description section or `context.accepta
 back as `{type: 'guard'}` run events). hive5-core and device runs: `agent.guards` / `RunnerJob.guards` →
 the daemon's `--settings` file with `hive5-core hook` command hooks (crates/hive5-core `hook.rs`).
 
-**Usage (p.8)** — every `usage` event is one `agent_turn_usage` row (`usage.ts`: tokens per turn, the
+**Usage (p.8)**: every `usage` event is one `agent_turn_usage` row (`usage.ts`: tokens per turn, the
 CLI's cumulative `total_cost_usd` turned into per-turn deltas; payer = executor, see
-`resolveRunPayer` / PLQ-414 in docs/ARCHITECTURE.md; reports carry `perUser` — per payer). Routes:
+`resolveRunPayer` / PLQ-414 in docs/ARCHITECTURE.md; reports carry `perUser`, per payer). Routes:
 `GET /:agentId/usage?days=` (owner/admin: totals, per day, per run), `GET /runs/:runId/usage` (acting
 user, executor, agent owner, admins), `GET /usage?days=&scope=mine|org`; `agent.usage30d` on
 `GET /:agentId` (owner/admin, else null); event `agent.usage.recorded` (payer, acting user, owner);
@@ -168,17 +168,17 @@ service `ctx.services.agents.usage` (`report`, `totals`, `runUsage`, `dashboard`
 src/pay.ts +12 −3", "Ran tests npm test · 2 failures", reads / searches marked `collapsedKind`,
 failures never folded). Live: `agent.activity.row` on topic `agent.run:<runId>` (created `running`,
 updated in place by id); `GET /runs/:runId/activity` replays the stored events (database rows come
-back camelCased — the mapper reads both spellings).
+back camelCased; the mapper reads both spellings).
 
 ## Agents learn from people (`learning.ts`, migration 209)
 
-- **Private 👍 / 👎 on agent replies** — `PUT /api/agents/feedback` `{ messageId, rating, reasons, comment }`,
+- **Private 👍 / 👎 on agent replies**: `PUT /api/agents/feedback` `{ messageId, rating, reasons, comment }`,
   `DELETE /api/agents/feedback/:messageId`, `GET /api/agents/feedback/mine?channelId=` (the rater's own marks).
   Stored in `agent_feedback` (one row per message and person, linked to the run from the message's `runId`).
   The channel never shows a 👎 count: the chat renders 👎 only to the rater (a 👎 emoji on an agent reply opens
   "What should be improved?" instead of a public reaction). Totals, reasons and comments: `GET /api/agents/:agentId/feedback`
   (owner and admins).
-- **Lessons — one mechanism** (`lessons.ts` `saveLesson`) for every source: a 👎 with reasons or a comment (tag
+- **Lessons: one mechanism** (`lessons.ts` `saveLesson`) for every source: a 👎 with reasons or a comment (tag
   `ocena`), a rejected approval (`odmowa`), a rejected instruction proposal (`propozycja-instrukcji`). Written to the
   agent's memory through the knowledge service
   (PR #20 visibility): from the agent's **owner** → `team` (tag `lekcja`, every run uses it at once); from
@@ -186,10 +186,10 @@ back camelCased — the mapper reads both spellings).
   prompt assembly) until the owner accepts it ("Approve" = share with the team) or drops it. We do not store
   it in the giver's private memory: the lesson is about the agent and its owner keeps control of what it learns.
   Withdrawing or changing a 👎 removes its lesson unless the owner already accepted it.
-- **Reply style per person** — `UserSettings.agentReplyStyle` (`simple` | `technical`, absent = the agent's own
+- **Reply style per person**: `UserSettings.agentReplyStyle` (`simple` | `technical`, absent = the agent's own
   style). The prompt assembly adds one line for the person behind the run (acting user / provenance actor;
   never for webhooks or events).
-- **Instruction proposals** — hive tool `propose_instructions_change { instructions, rationale }` (read-only: it
+- **Instruction proposals**: hive tool `propose_instructions_change { instructions, rationale }` (read-only: it
   changes nothing) creates a row in `agent_instruction_proposals`; a newer proposal supersedes an open one.
   The owner (and admins) see it on the agent page and as an `instructions_proposal` decision in Dashboard /
   Inbox; `POST /api/agents/proposals/:id/decide` `{ decision, instructions?, reason? }` applies the (edited)
@@ -224,11 +224,11 @@ and agent pages and in the agents overview; Dashboard and Inbox show the same ri
   `prefers-reduced-motion` a second click confirms instead). The traits are a hint for the person deciding, never a
   permission check.
 - **Rejection reason** (optional) goes back to the agent in the current turn (`request_approval` result, Hive5 Core
-  and device runners: the deny message) — the in-process SDK fallback's plugin contract returns a boolean, so there the
+  and device runners: the deny message); the in-process SDK fallback's plugin contract returns a boolean, so there the
   reason reaches the agent through the lesson only. Unless the person unticks "Remember as a lesson", the reason is
   stored as a lesson (`lessons.ts`, tags `lekcja`, `odmowa`) with the same rule as every other lesson (see
   "Agents learn from people"):
-  - rejected by the agent's **owner** (`ownerId ?? authorId`) → the agent's memory, shared with the team (`team`) —
+  - rejected by the agent's **owner** (`ownerId ?? authorId`) → the agent's memory, shared with the team (`team`):
     the owner shapes how the shared agent behaves for everyone;
   - rejected by anyone else (the acting user, an admin) → a **suggestion for the owner** in the agent's memory
     (`owner` visibility, tag `sugestia`): no run uses it until the owner accepts ("Approve") or drops it, so one
@@ -261,7 +261,7 @@ Migration `215_agents_limit_pause_chain_brake.sql`; contracts in `packages/contr
   unknown share, never 0 %) the runs wait on an `agent_chain_brakes` card (`provider` = whose window it reports)
   (`agent.chain_brake.changed`, `chain_brake` decision on Dashboard). `POST /chain-brakes/:id/decide {continue|stop}`
   (payer or admin): continue grants `maxRuns` more runs (and the same share of each provider's window again) and emits
-  `agent.chain.continued` — the chat starts the waiting runs; stop ends the chain. Settings: `GET/PUT
+  `agent.chain.continued`: the chat starts the waiting runs; stop ends the chain. Settings: `GET/PUT
   /api/agents/chain-settings` (org default + per-channel overrides; PUT for admins): Settings → Agents →
   "Agent autonomy".
 ## Status lines and open questions (F11, U5)
@@ -272,7 +272,7 @@ Migration `215_agents_limit_pause_chain_brake.sql`; contracts in `packages/contr
   `#finalize` clears it; with one it stays until then. Expired lines read as none (`statusLineOf`).
   People's statuses expire too: `users.status_expires_at` (core `004_core_status_expiry.sql`), masked on read.
 - **Open questions** (`open-questions.ts`): choice cards and "?" messages agents addressed to a person
-  (`chat.agentQuestionsFor`) plus `request_approval` prompts — open ones from 7 days, answered ones
+  (`chat.agentQuestionsFor`) plus `request_approval` prompts: open ones from 7 days, answered ones
   from 2. Added to the system prompt ("What agents have already asked about: …") of runs a person stands behind, and
   on demand via **`list_open_questions(person?)`**. Privacy: only conversations the acting user can
   read and the person is in; approvals only from readable conversations (or the viewer's own,
@@ -282,7 +282,7 @@ Migration `215_agents_limit_pause_chain_brake.sql`; contracts in `packages/contr
 ## Approval rules: "Always allow…" (PLQ-428, D25)
 
 - **Where it is checked:** `RunManager.#approvalRequester` asks `PermissionRules.autoAllow`
-  (`permission-rules.ts`) before every `kind: 'tool'` approval — SDK runs (the Claude plugin's
+  (`permission-rules.ts`) before every `kind: 'tool'` approval: SDK runs (the Claude plugin's
   `canUseTool` → `requestApproval`), hive5-core sessions (`approval.requested`) and device runs
   (runners hub relay) all pass through it, so the plugin itself is unchanged. Matching is the pure
   `decideToolPermission` in `packages/contracts/src/permission-rules.ts` (tokenizer
@@ -358,7 +358,7 @@ Migration `215_agents_limit_pause_chain_brake.sql`; contracts in `packages/contr
 ## Stop rules: always-ask commands (PLQ-434, D33)
 
 - **Registry:** `STOP_RULES` in `packages/contracts/src/stop-rules.ts` (id, label,
-  description, examples, matcher) — force push (incl. `+ref`, `--force-with-lease`, `--mirror`),
+  description, examples, matcher): force push (incl. `+ref`, `--force-with-lease`, `--mirror`),
   remote branch deletion, `git reset --hard`, `git clean -f`, `git branch -D` on protected
   branches, history rewrite, `rm -rf` / `rm -r` beyond the workspace, destructive SQL and DB
   resets, production migrations, `kubectl delete` / `helm uninstall`, `terraform apply|destroy`
@@ -393,9 +393,9 @@ Migration `223_agents_result_reviews.sql`; contracts in `packages/contracts/src/
 git plumbing in `review-git.ts`, service in `reviews.ts`, routes in `review-routes.ts`.
 
 - **Versions**: for server runs in a task worktree (`WorkspaceInfo.kind = 'worktree'`) the run
-  manager calls `ResultReviews.beginRun` once the workspace is ready — a snapshot of the whole
+  manager calls `ResultReviews.beginRun` once the workspace is ready (a snapshot of the whole
   worktree (temporary index, `git add -A`, skip-worktree paths kept at HEAD) committed on
-  `refs/hive/runs/<runId>` and stored in `agent_runs.start_commit` — and `completeRun` in
+  `refs/hive/runs/<runId>` and stored in `agent_runs.start_commit`) and `completeRun` in
   `#finalize`. When the turn changed the tree, the snapshot after it becomes the next version on
   `refs/hive/results/<review>/v<n>` (the agent's branch, index and files are never touched). The
   first version opens the worktree's review with the start snapshot as its base, so files that were
@@ -406,7 +406,7 @@ git plumbing in `review-git.ts`, service in `reviews.ts`, routes in `review-rout
   are refused) and read access to every run of the review. "Revise" (`revise {version, feedback,
   requestId?}`) withdraws an acceptance, starts the agent's next turn through `RunManager.start` as
   the caller (the caller pays) with the version's context (`taskId`, `projectId`, conversation,
-  runner) plus `context.review` and `context.resumeRunId` — `#resumeSession` resumes that run's
+  runner) plus `context.review` and `context.resumeRunId`: `#resumeSession` resumes that run's
   provider session when it ran on the same account. A revision without changes hands the review
   back (`pending`). `merge` needs the accepted latest version, no active run in the worktree and
   an unchanged tree: it commits the accepted tree on the task branch, resets the index, and pushes
@@ -414,7 +414,7 @@ git plumbing in `review-git.ts`, service in `reviews.ts`, routes in `review-rout
 - **Reads**: `GET /runs/:runId/review`, `GET /reviews/by-runs?ids=` (chat cards, ≤ 50 runs),
   `GET /reviews/:id`, `GET /reviews/:id/diff?version=&against=` (computed on demand with
   `--no-ext-diff --no-textconv`, ≤ 300 files, 256 KB per file, 2 MB in total).
-- **Events**: `agent.review.changed {reviewId, orgId, runIds, status, latestVersion}` — org, or only
+- **Events**: `agent.review.changed {reviewId, orgId, runIds, status, latestVersion}`: org, or only
   the people of the runs for a DM review (D11).
 - **Web**: run page tab "Result review" (`#przeglad`), the card under the agent's chat reply
   (slot `chat.agent-reply`), `review/ResultDiffView.tsx` (unified / side by side; accepts
@@ -427,21 +427,21 @@ service `diff-comments.ts` (`DiffComments`), routes in `review-routes.ts`.
 
 - **Comments** are anchored to `path + side (old/new) + start..end` on a result version
   (`review_id + version`) or on the live changes of a run's worktree (`version NULL`). The quote is
-  cut from the server's own diff of that state (never taken from the client) — lines that are not in
+  cut from the server's own diff of that state (never taken from the client); lines that are not in
   the change are a 400. `snapshot` (version commit / worktree tree) and `base` are stored so the
   server can tell later whether the lines changed: `outdated` = a deletion inside the range or an
   insertion between its lines in the diff from the snapshot to the latest version (or the worktree
   now); for the old side any change of the file. Drafts are visible only to their author; sent
   comments to everyone who may read the review (every run, D28) or the run (D11). Personal API
   tokens cannot write or send comments.
-- **Sending** (the composer's tokens): `POST /reviews/:id/revise {version, feedback, commentIds}` —
+- **Sending** (the composer's tokens): `POST /reviews/:id/revise {version, feedback, commentIds}`:
   "Revise" with the comments in the prompt (`diffCommentsMessage`: `file:lines`, the quoted code,
-  the comment); `POST /runs/:runId/comments/send {commentIds, text}` — while the run works a steer
+  the comment); `POST /runs/:runId/comments/send {commentIds, text}`: while the run works a steer
   (only its acting user, only runs that take steers: device / hive5-core), after it the next turn:
   "Revise" of the worktree's open review when it has a version, else a resumed turn of the run
   (`followUpContext`), always on the sender's limit (D9). `POST /diff-comments/sent {commentIds,
   chatMessageId}` records comments the chat composer sent (the message must be the sender's).
-- **Live worktree**: `GET /runs/:runId/worktree` — server runs whose `cwd` is a git repository: a
+- **Live worktree**: `GET /runs/:runId/worktree`: server runs whose `cwd` is a git repository: a
   snapshot (temporary index, nothing on the agent's branch) diffed against the open review's base,
   else the turn's start snapshot, else HEAD. `GET /runs/:runId` carries `worktree: boolean`.
 - **Web**: diff line selection (click, Shift+click, drag, Enter / Shift+↑↓), inline comment box,
@@ -477,7 +477,7 @@ Migration `235_agents_plan_first.sql`; contracts in `packages/contracts/src/plan
 - **Who:** the acting user or an admin who can read the run, app session only (`client !== 'api'`).
 - **Routes:** `GET /plans/channel/:channelId`, `GET /runs/:runId/plans`, `GET /plans/:id`,
   `POST /plans/:id/decide`, `GET|PUT /plan-first/channels/:channelId`. Run details carry `planPhase`.
-- **Web:** `plan-first.tsx` — `PlanCard` (chat slot `chat.message.after`, run page, Notice Island
+- **Web:** `plan-first.tsx`: `PlanCard` (chat slot `chat.message.after`, run page, Notice Island
   `notice.actions`), `ChannelPlanFirstToggle` (`channel.header`), `PlanFirstSwitch` (agent form,
   disabled with the reason for providers without plan mode), "Plan first" on the manual run.
 - **Dashboard / Inbox / mod+J (PLQ-438):** `planDecisions` (plans.ts) adds every pending plan of the

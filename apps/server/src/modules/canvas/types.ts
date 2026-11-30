@@ -12,7 +12,7 @@ export type { CanvasAgentToolsInput } from '@hive/contracts';
 declare module '@hive/contracts' {
   interface CanvasService {
     /**
-     * agent tools `canvas_get` / `canvas_set` / `canvas_append` for a run (server only — tool
+     * agent tools `canvas_get` / `canvas_set` / `canvas_append` for a run (server only, tool
      * definitions come from @hive/plugin-sdk). Access = the acting user's channel access.
      */
     agentTools(input: CanvasAgentToolsInput): ToolDefinition[];

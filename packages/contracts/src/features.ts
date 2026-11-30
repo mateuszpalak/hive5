@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { Id, IsoDate } from './domain.ts';
 
 /**
- * PLAN §15.1 p.7 — preview features. Descriptors live in `preview-features.json` at the repo root;
+ * PLAN §15.1 p.7: preview features. Descriptors live in `preview-features.json` at the repo root;
  * every person turns them on/off for themselves (Ustawienia → Eksperymentalne, stored in
  * `UserSettings.previewFeatures`), and an org admin can switch a feature off for the whole org
  * (server flag, table `org_feature_flags`).
@@ -57,11 +57,11 @@ export interface FeaturesResponse {
   features: PreviewFeatureState[];
 }
 
-/** PUT /api/orgs/:orgId/features/:featureId (admin) — null resets to the default (allowed) */
+/** PUT /api/orgs/:orgId/features/:featureId (admin); null resets to the default (allowed) */
 export const updateOrgFeatureBodySchema = z.object({ enabled: z.boolean().nullable() });
 export type UpdateOrgFeatureBody = z.infer<typeof updateOrgFeatureBodySchema>;
 
-/** PUT /api/me/features/:featureId — null resets to the descriptor default */
+/** PUT /api/me/features/:featureId; null resets to the descriptor default */
 export const updateUserFeatureBodySchema = z.object({ enabled: z.boolean().nullable() });
 export type UpdateUserFeatureBody = z.infer<typeof updateUserFeatureBodySchema>;
 

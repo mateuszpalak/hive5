@@ -75,7 +75,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
   ctx.services.provide('agents', service);
   ctx.services.provide('providers', providers);
 
-  // Live run streams: `agent.run:<runId>` — same rule as reading the run (see access.ts).
+  // Live run streams: `agent.run:<runId>`: same rule as reading the run (see access.ts).
   const access = createRunAccess(ctx);
   ctx.bus.registerTopicAuthorizer('agent.run', async (userId, topic) => {
     const runId = topic.slice('agent.run:'.length);
@@ -146,7 +146,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
       runners.setOrphanHandler((input) => runs.adoptDeviceRun(input));
       keptDevice = await runs.keepDeviceRuns(RUNNER_RESUME_GRACE_MS);
     }
-    // F7: runs paused near their payer's limit have no session — they keep waiting for their decision
+    // F7: runs paused near their payer's limit have no session: they keep waiting for their decision
     const paused = await pausedRunIds(ctx.db).catch(() => [] as string[]);
     // PLQ-433: so do runs whose plan waits for a person
     const planning = await planWaitingRunIds(ctx.db).catch(() => [] as string[]);

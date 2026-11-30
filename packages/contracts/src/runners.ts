@@ -10,7 +10,7 @@ import type { AgentRunResult } from './services.ts';
  *
  * The server runner executes in the server process. Device runners (the desktop app's local
  * runner) connect to `/ws/runner` with a device token, receive `run.start / run.steer /
- * run.interrupt` and stream back `AgentRunEvent`s — the SAME format the server runner produces,
+ * run.interrupt` and stream back `AgentRunEvent`s, the SAME format the server runner produces,
  * so the run page, chat streaming and workflows do not care where a run executes.
  */
 
@@ -42,7 +42,7 @@ export interface RunnerJob {
   /** provider session to resume (conversation continuity) */
   resumeSessionId: string | null;
   // ---- protocol v2 (all optional: v1 servers/runners ignore them) -----------------------------
-  /** project the run belongs to — the device maps `project.id` to a local repository path */
+  /** project the run belongs to; the device maps `project.id` to a local repository path */
   project?: RunnerJobProject | null;
   /**
    * PLQ-455 (D36): the project repository the run works in, chosen by repository routing on the
@@ -65,7 +65,7 @@ export interface RunnerJob {
   idempotencyKey?: string | null;
   /**
    * message the runner resumes an interrupted turn with after it restarted. PLQ-436: the server no
-   * longer sends one — an interrupted run reports `run.done {reason: restart}` and waits for the
+   * longer sends one; an interrupted run reports `run.done {reason: restart}` and waits for the
    * person's "Continue"; runners before PLQ-436 still resume with their own default.
    */
   recoveryPrompt?: string | null;
@@ -73,7 +73,7 @@ export interface RunnerJob {
   guards?: RunGuardSpec | null;
   /**
    * PLQ-436 (feature `claude_sessions`): `claude_session` = the run continues an imported Claude
-   * Code CLI conversation (`resumeSessionId`) in the directory that conversation was started in —
+   * Code CLI conversation (`resumeSessionId`) in the directory that conversation was started in;
    * the device reads it from its own session file, the server never sends a path.
    */
   cwdSource?: 'project' | 'claude_session';
@@ -83,7 +83,7 @@ export interface RunnerJobProject {
   id: Id;
   name: string;
   slug: string;
-  /** "owner/repo" when the project is linked to GitHub — helps the user pick a local path */
+  /** "owner/repo" when the project is linked to GitHub; helps the user pick a local path */
   githubRepo: string | null;
   defaultBranch: string | null;
 }
@@ -114,7 +114,7 @@ export const RUN_TOKEN_PREFIX = 'hive_run_';
 
 /**
  * File given to an agent run (from a chat message or a task). `url` is server-relative
- * (`/api/...`) — device runners download it with their device token, the server runner reads the
+ * (`/api/...`); device runners download it with their device token, the server runner reads the
  * stored file directly. Images are passed to Claude inline; other files are saved into the
  * workspace (`.hive/attachments/<runId>/<name>`) and listed in the prompt.
  */
@@ -216,7 +216,7 @@ export type LocalSessionStatus = 'idle' | 'working' | 'blocked' | 'done' | 'unkn
 
 /** An agent session the device found in herdr (reported by hive5-core, kept in server memory). */
 export interface LocalSession {
-  /** `herdr:<herdr session>:<pane id or hc terminal address>` — unique per device */
+  /** `herdr:<herdr session>:<pane id or hc terminal address>`: unique per device */
   id: string;
   source: 'herdr';
   /** herdr session: `hc` / `hc-<session>` for herdr core (the Herdr app), `default` / a name for the herdr TUI */
@@ -327,7 +327,7 @@ export interface LocalLiveAttachResponse {
 export type LocalLiveEndReason = 'exited' | 'removed' | 'lost' | 'slow' | 'shutdown' | 'taken_over' | 'offline' | 'expired' | (string & {});
 
 // ---------------------------------------------------------------------------------------------
-// Claude Code CLI conversations on a device (PLQ-436, docs/HIVE5-CORE.md §18) — read-only import
+// Claude Code CLI conversations on a device (PLQ-436, docs/HIVE5-CORE.md §18): read-only import
 // ---------------------------------------------------------------------------------------------
 
 /** Most conversations a device lists (newest first). */
@@ -398,7 +398,7 @@ export const updateDeviceBodySchema = z.object({
 
 export interface RegisterDeviceResponse {
   device: Device;
-  /** shown once — the runner authenticates /ws/runner with it */
+  /** shown once; the runner authenticates /ws/runner with it */
   token: string;
 }
 
@@ -459,8 +459,8 @@ export type PairingPollResponse = { status: 'pending'; expiresAt: IsoDate } | { 
 
 /**
  * Protocol versions:
- *  1 — run.start / run.steer / run.interrupt, run.event / run.done (v1 desktop runner).
- *  2 — Hive5 Core runner (docs/HIVE5-CORE.md §8): per-run event `seq` + `run.ack`, reconnect with
+ *  1: run.start / run.steer / run.interrupt, run.event / run.done (v1 desktop runner).
+ *  2: Hive5 Core runner (docs/HIVE5-CORE.md §8): per-run event `seq` + `run.ack`, reconnect with
  *      `activeRuns` and `run.resume`, tool approvals relayed to the server
  *      (`run.approval.request` → `run.approval.decision`), `run.rejected`, attachments and MCP in
  *      the job. A v2 server talks v1 to runners whose hello has no `protocol` (or `protocol: 1`).
@@ -492,11 +492,11 @@ export type RunnerServerMessage =
   | { t: 'run.interrupt'; runId: Id; reason?: string }
   /** v2: the user decided a tool approval the runner asked for */
   | { t: 'run.approval.decision'; runId: Id; requestId: string; decision: 'allow' | 'deny'; message?: string }
-  /** v2: events up to and including `seq` are persisted — the runner may drop them from its outbox */
+  /** v2: events up to and including `seq` are persisted; the runner may drop them from its outbox */
   | { t: 'run.ack'; runId: Id; seq: number }
   /**
    * v2: answer to `activeRuns` in the device hello. `resume` = keep going and (re)send events after
-   * `lastSeq`; `abandon` = the server gave up on the run (grace expired / cancelled) — stop it.
+   * `lastSeq`; `abandon` = the server gave up on the run (grace expired / cancelled): stop it.
    */
   | { t: 'run.resume'; runId: Id; action: 'resume' | 'abandon'; lastSeq: number }
   /** feature `local_sessions`: the device's opt-ins (sent after the hello and on every change) */
@@ -564,7 +564,7 @@ export const runnerClientMessageSchema = z.discriminatedUnion('t', [
     /** v2: per-run sequence number (1, 2, …); the server ignores seq ≤ the last one it stored */
     seq: z.number().int().positive().optional(),
   }),
-  /** v2: ask-first tool use waiting for a human — the server creates an AgentApproval and blocks the run */
+  /** v2: ask-first tool use waiting for a human: the server creates an AgentApproval and blocks the run */
   z.object({
     t: z.literal('run.approval.request'),
     runId: z.string().uuid(),
@@ -647,10 +647,10 @@ export interface RunnerOrphan {
 
 export interface RunnerOrphanAdoption {
   sink: RunnerSink;
-  /** last seq already persisted — the device resends everything after it */
+  /** last seq already persisted; the device resends everything after it */
   lastSeq: number;
   attach(execution: RunnerExecution): void;
-  /** approvals the device was waiting for before the restart — asked again */
+  /** approvals the device was waiting for before the restart; asked again */
   approvals?: RunnerApprovalRequest[];
 }
 

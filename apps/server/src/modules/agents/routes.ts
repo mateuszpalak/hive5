@@ -213,7 +213,7 @@ export function registerRoutes(
     return { runs: await visibleRuns(auth.user(req).id, role, { agentId: agent.id, limit: q.limit, ...(q.before ? { before: q.before } : {}) }) } satisfies AgentRunsResponse;
   });
 
-  /** usage sum: the viewer's own turns, or the org (admins, `scope=org`) — dashboard and settings */
+  /** usage sum: the viewer's own turns, or the org (admins, `scope=org`) (dashboard and settings) */
   app.get('/usage', member, async (req) => {
     const org = auth.org(req);
     const q = daysQuery.extend({ scope: z.enum(['mine', 'org']).default('mine') }).parse(req.query);
@@ -231,7 +231,7 @@ export function registerRoutes(
 
   /**
    * Idea W1: one-line summaries ("5 steps · Files, Terminal · 12 s") of the runs behind agent
-   * replies on a chat page. Same visibility as reading the run (access.ts — a DM's runs only for
+   * replies on a chat page. Same visibility as reading the run (access.ts: a DM's runs only for
    * its members, admins included); runs the viewer may not read are simply left out.
    */
   app.get('/runs/summaries', member, async (req) => {
@@ -299,7 +299,7 @@ export function registerRoutes(
   });
 
   /**
-   * PLAN §15.1 p.8: per-turn usage of a run — its owner, the payer, the agent owner, admins. Usage
+   * PLAN §15.1 p.8: per-turn usage of a run: its owner, the payer, the agent owner, admins. Usage
    * and cost only (no content), so it does not need read access to the run (PLQ-414: admins see
    * the cost of other people's private DM runs, not what was said there).
    */
@@ -371,7 +371,7 @@ export function registerRoutes(
   /**
    * Approvals of agent turns started in a chat channel (idea F2: the card lives in the
    * conversation). Every reader of the channel sees the card and its outcome; the tool arguments
-   * and the request details only the people who may decide (the acting user, admins) — the run
+   * and the request details only the people who may decide (the acting user, admins); the run
    * may have used that person's private memory. Risk chips are computed here so they survive.
    */
   app.get('/approvals/channel/:channelId', member, async (req) => {

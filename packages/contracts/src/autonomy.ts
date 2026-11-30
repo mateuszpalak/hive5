@@ -6,10 +6,10 @@ import { workspaceRelativePath, type PermissionEnv, type PermissionToolCall } fr
  * PLQ-430 autonomy levels: how much an agent may decide on its own when a tool call would ask a
  * person (agent permission mode "Ask first").
  *
- * - **Ask** — every call without a rule asks (the default, the behaviour before PLQ-430);
- * - **Auto** — low-risk calls inside the run's workspace are allowed; medium / high risk, deleting,
+ * - **Ask**: every call without a rule asks (the default, the behaviour before PLQ-430);
+ * - **Auto**: low-risk calls inside the run's workspace are allowed; medium / high risk, deleting,
  *   hidden code (`bash -c`, `$(…)`) and paths outside the workspace ask;
- * - **Full** — everything is allowed except the stops (`BUILTIN_PERMISSION_STOPS` and the stop rules
+ * - **Full**: everything is allowed except the stops (`BUILTIN_PERMISSION_STOPS` and the stop rules
  *   of PLQ-434), which no level ever bypasses.
  *
  * Overrides cascade org → project → agent → channel → automation → run: the narrowest scope with a
@@ -211,7 +211,7 @@ export interface AutonomyView {
   editable: { scope: AutonomyScope; scopeId: Id; levels: AutonomyLevel[]; canSetForEveryone: boolean; personal: boolean } | null;
 }
 
-/** PUT /api/agents/autonomy — `level: null` removes the value (inherit) */
+/** PUT /api/agents/autonomy: `level: null` removes the value (inherit) */
 export interface AutonomyUpdate {
   scope: AutonomyScope;
   scopeId: Id;

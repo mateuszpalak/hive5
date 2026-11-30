@@ -3,7 +3,7 @@ import { CHOICE_KEYS, MAX_CHOICE_OPTIONS, choiceOptionSchema, type ChoiceKey, ty
 import type { Id, IsoDate } from './domain.ts';
 
 /**
- * PLQ-432 — decision requests: any agent (hive tool `request_decision`) or script (`hive ask`) asks
+ * PLQ-432. Decision requests: any agent (hive tool `request_decision`) or script (`hive ask`) asks
  * a person a structured question and waits for the answer. A decision is a row of
  * `chat_decisions` plus a choice card (`metadata.choices` with `decision`) in a conversation, so
  * it is answered where choice cards are answered: the chat, the Notice Island, Inbox. The first

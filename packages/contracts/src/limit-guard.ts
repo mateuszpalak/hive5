@@ -4,13 +4,13 @@ import type { Id, IsoDate, ProviderLimits } from './domain.ts';
 /**
  * Two brakes that protect the payer's Claude limit (PLQ-414 "the caller pays").
  *
- * F7 — **pause at 95 % of the limit.** While a run works, the payer's 5-hour and weekly windows are
+ * F7: **pause at 95 % of the limit.** While a run works, the payer's 5-hour and weekly windows are
  * watched (limits pushed by the run, the stored snapshot). When one reaches `LIMIT_PAUSE_PERCENT`,
  * the run stops at the next step boundary (after a tool result or a finished turn), keeps its
  * provider session and waits in `blocked` for the person: continue now (spend the rest), hand the
  * work off ("Hand off…"), resume automatically when the window resets, or cancel.
  *
- * F12 — **autonomy brake for agent ↔ agent chains.** Agents that call each other in a conversation
+ * F12: **autonomy brake for agent ↔ agent chains.** Agents that call each other in a conversation
  * without a human message in between may do at most `maxRuns` runs, or use `maxFiveHourPercent`
  * of the payer's 5-hour window of the provider that runs the turn (Claude or Codex, PLQ-440),
  * before the chain waits for a person ("Continue (+N)" / "Stop the chain"). Only runs paid by the
@@ -169,7 +169,7 @@ export interface ChainBrake {
   /** share of the provider's 5-hour window the chain used (null: unknown) / allowed */
   percentUsed: number | null;
   allowedPercent: number;
-  /** the payer's 5-hour window used now (null: no reading) — shown when the chain's share is unknown */
+  /** the payer's 5-hour window used now (null: no reading); shown when the chain's share is unknown */
   payerFiveHourPercent: number | null;
   costUsd: number;
   steps: ChainStep[];

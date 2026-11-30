@@ -31,7 +31,7 @@ declare module '@hive/contracts' {
   interface A2AService {
     /**
      * agent tools `list_remote_agents` / `delegate_to_remote_agent` for runs in this org (server
-     * only — tool definitions come from @hive/plugin-sdk, which contracts do not depend on)
+     * only; tool definitions come from @hive/plugin-sdk, which contracts do not depend on)
      */
     agentTools(orgId: Id): ToolDefinition[];
   }
@@ -41,7 +41,7 @@ export interface A2AServiceImpl extends A2AService {
   listRemoteAgents(orgId: Id): Promise<RemoteAgent[]>;
   listExposures(orgId: Id): Promise<ExposedAgentView[]>;
   setExposure(agentId: Id, actingUserId: Id, body: unknown): Promise<ExposedAgentView>;
-  /** v1.0 card JSON of a Hive5 agent (published or not — preview) */
+  /** v1.0 card JSON of a Hive5 agent (published or not, preview) */
   previewCard(agentId: Id): Promise<Record<string, unknown>>;
   remote: RemoteAgents;
 }

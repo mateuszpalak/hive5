@@ -1,13 +1,13 @@
 /**
- * PLQ-424 — the contract between Hive5 (server, desktop) and the local Hive5 Core daemon.
+ * PLQ-424: the contract between Hive5 (server, desktop) and the local Hive5 Core daemon.
  *
  * `server.hello` reports three things:
- * - `protocol` — the framing / handshake generation. A different value means the two cannot talk
+ * - `protocol`: the framing / handshake generation. A different value means the two cannot talk
  *   at all (the daemon refuses an unknown one with `protocol_mismatch`).
- * - `contractRevision` — the method / frame contract (`crates/hive5-core/src/protocol.rs`
+ * - `contractRevision`: the method / frame contract (`crates/hive5-core/src/protocol.rs`
  *   `CONTRACT_REVISION`, `crates/hive5-core/schema/hive5-core.schema.json`). Bumped only for an
  *   incompatible change; additive changes keep it and add a capability.
- * - `capabilities` — stable ids of what the daemon build understands.
+ * - `capabilities`: stable ids of what the daemon build understands.
  *
  * Daemons built before PLQ-424 report neither field: they count as revision 0 with unknown
  * capabilities. `CORE_MIN_CONTRACT_REVISION` is the oldest revision this client works with; raise

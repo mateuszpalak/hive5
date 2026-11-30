@@ -88,7 +88,7 @@ beforeAll(async () => {
 afterAll(() => t?.close());
 
 describe('chat search operators', () => {
-  it('filters by author (from:) — people widen, other filters narrow', async () => {
+  it('filters by author (from:): people widen, other filters narrow', async () => {
     expect(bodies(await search(ala.token, { q: 'zetka raport', from: `user:${bob.id}` }))).toEqual(['zetka raport bez linku, pyta @[Ala Kowalska](user:' + ala.id + ')']);
     const both = await search(ala.token, { q: 'zetka raport', from: `user:${bob.id},user:${ala.id}` });
     expect(both).toHaveLength(3);
@@ -101,7 +101,7 @@ describe('chat search operators', () => {
     expect((await search(ala.token, { q: 'zetka', in: secret })).map((h) => h.channel.id)).toEqual([secret]);
   });
 
-  it('has:link, has:plik, has:obraz, has:wzmianka, has:zadanie — as params or typed into q', async () => {
+  it('has:link, has:plik, has:obraz, has:wzmianka, has:zadanie: as params or typed into q', async () => {
     expect(bodies(await search(ala.token, { q: 'zetka has:link' }))).toEqual(['zetka raport zobacz https://example.com/raport', 'zetka tajny raport https://tajne.example.com']);
     expect(bodies(await search(bob.token, { q: 'zetka', has: 'link' }))).toEqual(['zetka raport zobacz https://example.com/raport']);
     expect(bodies(await search(ala.token, { q: 'zetka', has: 'plik' }))).toEqual(['zetka plik z notatkami', 'zetka zrzut ekranu']);
