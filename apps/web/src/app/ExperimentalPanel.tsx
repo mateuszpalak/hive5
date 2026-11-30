@@ -7,6 +7,15 @@ import { Badge, Card, CardHeader, EmptyState, Spinner, Switch, toast } from '@/u
 import { useSession } from './session';
 import { settingsMessages } from './settings.messages';
 
+/**
+ * PLQ-494: a feature's name or description in the app language when the catalog has it
+ * (`exp.feature.<id>.<field>`); otherwise the English text from `preview-features.json`.
+ */
+export function featureText(f: Pick<PreviewFeatureState, 'id' | 'name' | 'description'>, field: 'name' | 'description'): string {
+  const key = `exp.feature.${f.id}.${field}`;
+  return key in settingsMessages.catalogs.en ? (settingsMessages.t as (key: string) => string)(key) : f[field];
+}
+
 /** Settings → Experimental (PLAN §15.1 p.7): own toggles + org switch for admins. */
 export function ExperimentalPanel() {
   const { t } = settingsMessages.useT();
@@ -90,26 +99,27 @@ function FeatureRow({
   const { t } = settingsMessages;
   const supported = f.platforms.includes(here);
   const mineOn = f.userEnabled ?? f.default;
+  const name = featureText(f, 'name');
   return (
     <li className="space-y-2 px-4 py-3">
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
           <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
-            {f.name}
+            {name}
             <Badge>{t('exp.preview')}</Badge>
             {!f.orgEnabled && <Badge tone="warning">{t('exp.orgOff')}</Badge>}
             {!supported && <Badge>{t('exp.unsupported')}</Badge>}
           </p>
-          <p className="mt-0.5 text-sm text-muted">{f.description}</p>
+          <p className="mt-0.5 text-sm text-muted">{featureText(f, 'description')}</p>
           <p className="mt-1 text-xs text-subtle">{t('exp.platforms', { list: f.platforms.map((p: FeaturePlatform) => t(`exp.platform.${p}`)).join(', ') })}</p>
           {!f.orgEnabled && <p className="mt-1 text-xs text-muted">{isAdmin ? t('exp.orgOffAdmin') : t('exp.orgOffMember')}</p>}
         </div>
-        <Switch checked={mineOn && f.orgEnabled} disabled={busy || !f.orgEnabled} label={t('exp.toggleMine', { name: f.name, action: mineOn ? t('turnOff') : t('turnOn') })} onChange={onToggle} />
+        <Switch checked={mineOn && f.orgEnabled} disabled={busy || !f.orgEnabled} label={t('exp.toggleMine', { name, action: mineOn ? t('turnOff') : t('turnOn') })} onChange={onToggle} />
       </div>
       {isAdmin && (
         <div className="flex items-center gap-3 rounded-md bg-surface-2 px-3 py-2">
           <p className="min-w-0 flex-1 text-xs text-muted">{t('exp.orgAvailable')}</p>
-          <Switch checked={f.orgEnabled} disabled={busy} label={t('exp.toggleOrg', { name: f.name, action: f.orgEnabled ? t('turnOff') : t('turnOn') })} onChange={onToggleOrg} />
+          <Switch checked={f.orgEnabled} disabled={busy} label={t('exp.toggleOrg', { name, action: f.orgEnabled ? t('turnOff') : t('turnOn') })} onChange={onToggleOrg} />
         </div>
       )}
     </li>

@@ -3,9 +3,17 @@
  * queue, buffering early output, notices) and the HTTP calls of the live view. The view itself is
  * `HerdrLiveView.tsx`; the page `HerdrLivePage.tsx`.
  */
-import type { DeviceLocalSessions, LocalLiveAttachRequest, LocalLiveAttachResponse, LocalLiveEndReason, LocalSession, LocalSessionsResponse } from '@hive/contracts';
+import {
+  PREVIEW_FEATURE_IDS,
+  type DeviceLocalSessions,
+  type LocalLiveAttachRequest,
+  type LocalLiveAttachResponse,
+  type LocalLiveEndReason,
+  type LocalSession,
+  type LocalSessionsResponse,
+} from '@hive/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, lazyRecord, useSession, useWsEvent, type IslandNotice } from '@/shell';
+import { api, lazyRecord, useFeature, useSession, useWsEvent, type IslandNotice } from '@/shell';
 import { herdrMessages } from './herdr.messages';
 
 const { t } = herdrMessages;
@@ -18,19 +26,24 @@ export function herdrLiveLink(deviceId: string, sessionId: string): string {
 /** same query key as the dashboard's "In herdr" list, so both share one cache entry */
 export const localSessionsKey = (orgId: string) => ['runners', 'local-sessions', orgId] as const;
 
-/** herdr sessions of the user's own devices (only devices with "Show sessions from herdr" on) */
+/**
+ * herdr sessions of the user's own devices (only devices with "Show sessions from herdr" on).
+ * Nothing is asked for, and nothing is returned, while the experimental herdr feature is off (D44).
+ */
 export function useLocalSessions(opts: { enabled?: boolean } = {}) {
   const { org } = useSession();
+  const herdr = useFeature(PREVIEW_FEATURE_IDS.herdr);
   const qc = useQueryClient();
   useWsEvent('runner.local_sessions.changed', () => void qc.invalidateQueries({ queryKey: localSessionsKey(org.id) }));
   useWsEvent('runner.device.changed', () => void qc.invalidateQueries({ queryKey: localSessionsKey(org.id) }));
-  return useQuery({
+  const query = useQuery({
     queryKey: localSessionsKey(org.id),
     queryFn: async () => (await api.get<LocalSessionsResponse>('/api/runners/local-sessions')).devices,
     staleTime: 10_000,
     refetchInterval: 30_000,
-    enabled: opts.enabled ?? true,
+    enabled: herdr && (opts.enabled ?? true),
   });
+  return { ...query, data: herdr ? query.data : undefined };
 }
 
 export function findLocalSession(devices: readonly DeviceLocalSessions[] | undefined, deviceId: string, sessionId: string): { device: DeviceLocalSessions; session: LocalSession | null } | null {

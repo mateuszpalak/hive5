@@ -364,6 +364,7 @@ export const SERVER_MESSAGES_EN = {
   deviceNotFound: 'Device not found',
   deviceSettingsChangedOwner: 'The device settings are changed by its owner',
   onlyDeviceOwnerSeesLocalSessions: 'Only the device owner sees local sessions',
+  herdrIntegrationOff: 'The herdr integration is turned off. Turn it on in Settings → Experimental',
   showingHerdrSessionsTurnedOffDevice: 'Showing herdr sessions is turned off for this device',
   noSuchSessionMayEnded: 'No such session (it may have ended)',
   deviceOfflineStartHive5App: 'The device is offline; start the Hive5 app on it',

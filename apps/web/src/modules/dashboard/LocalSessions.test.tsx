@@ -5,12 +5,14 @@ import type { DeviceLocalSessions, LocalSession } from '@hive/contracts';
 
 const get = vi.fn();
 let capability: boolean | null = true;
+let herdr = true;
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
   api: { get: (...a: unknown[]) => get(...a) },
   useSession: () => ({ org: { id: 'org-1' } }),
   useWsEvent: vi.fn(),
   useServerCapability: () => capability,
+  useFeature: (id: string) => id === 'herdr' && herdr,
 }));
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ to, params, children, className }: { to: string; params: Record<string, string>; children: React.ReactNode; className?: string }) => (
@@ -28,6 +30,7 @@ afterEach(() => {
   cleanup();
   get.mockReset();
   capability = true;
+  herdr = true;
 });
 
 const pane = (extra: Partial<LocalSession> = {}): LocalSession => ({
@@ -67,6 +70,15 @@ describe('local sessions helpers', () => {
 });
 
 describe('LocalSessionsSection', () => {
+  it('asks for nothing and shows nothing while the experimental herdr feature is off (D44)', async () => {
+    herdr = false;
+    get.mockResolvedValue({ devices: [device()] });
+    const { container } = wrap(<LocalSessionsSection />);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(get).not.toHaveBeenCalled();
+    expect(container.textContent).toBe('');
+  });
+
   it('renders nothing until a device has the import on', async () => {
     get.mockResolvedValue({ devices: [] });
     const { container } = wrap(<LocalSessionsSection />);

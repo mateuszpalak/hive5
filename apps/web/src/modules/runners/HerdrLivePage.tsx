@@ -1,9 +1,9 @@
 import { lazy, Suspense } from 'react';
 import { Link, useParams } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, RefreshCw, SquareTerminal } from 'lucide-react';
-import type { DeviceLocalSessions, LocalSession, LocalSessionScreenResponse } from '@hive/contracts';
-import { api, useServerCapability } from '@/shell';
+import { ArrowLeft, FlaskConical, RefreshCw, SquareTerminal } from 'lucide-react';
+import { PREVIEW_FEATURE_IDS, type DeviceLocalSessions, type LocalSession, type LocalSessionScreenResponse } from '@hive/contracts';
+import { api, useFeatures, isFeatureOn, useServerCapability } from '@/shell';
 import { Badge, Button, EmptyState, FullPageSpinner, PageHeader, Spinner } from '@/ui';
 import { findLocalSession, sessionName, STATUS_WORD, statusTone, useLocalSessions } from './herdr-live';
 import { herdrMessages } from './herdr.messages';
@@ -37,7 +37,10 @@ export function HerdrLivePage() {
   const sessionId = raw.includes('%') ? safeDecode(raw) : raw;
   const devices = useLocalSessions();
   const serverLive = useServerCapability('herdr-live') !== false;
-  if (devices.isLoading) return <FullPageSpinner />;
+  // D44: herdr is an experimental feature, off by default
+  const features = useFeatures();
+  if (features.isLoading || devices.isLoading) return <FullPageSpinner />;
+  if (!isFeatureOn(features.features, PREVIEW_FEATURE_IDS.herdr)) return <HerdrOff />;
   const found = findLocalSession(devices.data, deviceId, sessionId);
   const session = found?.session ?? null;
   const device = found?.device ?? null;
@@ -77,6 +80,28 @@ export function HerdrLivePage() {
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+/** the experimental herdr feature is off: no session, no request to the device */
+function HerdrOff() {
+  return (
+    <div className="flex h-full min-h-0 flex-col bg-surface">
+      <EmptyState
+        icon={<FlaskConical />}
+        title={t('off.title')}
+        description={t('off.hint')}
+        action={
+          <Link
+            to="/settings"
+            search={{ tab: 'experimental' } as never}
+            className="inline-flex h-control-md items-center gap-1.5 rounded-lg border border-border px-3 text-sm hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            {t('off.open')}
+          </Link>
+        }
+      />
     </div>
   );
 }

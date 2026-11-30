@@ -14,6 +14,13 @@
       "description": "A shared markdown document in every channel, with version history and restore. Agents can edit it, and a finished document can be published to the knowledge base.",
       "platforms": ["web", "desktop"],
       "default": false
+    },
+    {
+      "id": "herdr",
+      "name": "herdr integration",
+      "description": "Agent sessions from herdr in Hive5 and Hive5 sessions in herdr: the dashboard list, live view and notices, plus the switches in Settings, Devices. While off, Hive5 does not connect to herdr.",
+      "platforms": ["web", "desktop"],
+      "default": false
     }
   ]
 }
