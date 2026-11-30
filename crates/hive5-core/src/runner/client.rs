@@ -69,8 +69,45 @@ struct JobRepo {
     project_id: Option<String>,
     name: Option<String>,
     slug: Option<String>,
+    /// "owner/repo" on GitHub: guards the project-key fallback against another working copy
+    github_repo: Option<String>,
     #[serde(default)]
     primary: bool,
+}
+
+/// "owner/repo" (lowercase) of a GitHub remote URL (`https://github.com/o/r(.git)`,
+/// `git@github.com:o/r.git`, `ssh://git@github.com/o/r`); None for any other host.
+fn github_slug(url: &str) -> Option<String> {
+    let url = url.trim();
+    let rest = url.strip_prefix("git@github.com:").or_else(|| url.split_once("github.com/").map(|(_, r)| r))?;
+    let rest = rest.trim_end_matches('/');
+    let rest = rest.strip_suffix(".git").unwrap_or(rest);
+    let mut parts = rest.split('/');
+    let (owner, name) = (parts.next()?, parts.next()?);
+    if owner.is_empty() || name.is_empty() || parts.next().is_some() {
+        return None;
+    }
+    Some(format!("{owner}/{name}").to_lowercase())
+}
+
+/// The `origin` URL of the git repository at `path`, read from `.git/config` (no process); None
+/// when it is not a plain checkout or has no origin.
+fn origin_url(path: &str) -> Option<String> {
+    let config = std::fs::read_to_string(std::path::Path::new(path).join(".git").join("config")).ok()?;
+    let mut in_origin = false;
+    for line in config.lines() {
+        let line = line.trim();
+        if line.starts_with('[') {
+            in_origin = line.replace(' ', "") == "[remote\"origin\"]";
+        } else if in_origin {
+            if let Some((key, value)) = line.split_once('=') {
+                if key.trim() == "url" {
+                    return Some(value.trim().to_string());
+                }
+            }
+        }
+    }
+    None
 }
 
 /// Where a job's working copy is on this device (PLQ-455, D36). The server routes the repository;
@@ -78,11 +115,16 @@ struct JobRepo {
 /// project's primary repository falls back to the old per-project key. Without a routed
 /// repository the project key is used, as before. `Ok(None)` = no mapping configured;
 /// `Err` = a routed repository has no local path.
+///
+/// The primary repository can change after a device mapped the project (D36). The fallback is
+/// therefore refused when the project path is a GitHub checkout of another repository than the
+/// routed one (`origin_of` reads its `origin`), so an agent never works in the wrong repository.
 fn mapped_path(
     projects: &BTreeMap<String, String>,
     repos: &BTreeMap<String, String>,
     project_id: Option<&str>,
     repo: Option<&JobRepo>,
+    origin_of: impl Fn(&str) -> Option<String>,
 ) -> Result<Option<String>, String> {
     let project_key = |id: Option<&str>| id.and_then(|id| projects.get(id)).cloned();
     match repo {
@@ -90,12 +132,21 @@ fn mapped_path(
             if let Some(path) = repos.get(&r.id) {
                 return Ok(Some(path.clone()));
             }
+            let name = r.name.clone().or_else(|| r.slug.clone()).unwrap_or_else(|| r.id.clone());
             if r.primary {
                 if let Some(path) = project_key(project_id.or(r.project_id.as_deref())) {
+                    let expected = r.github_repo.as_deref().and_then(|g| github_slug(&format!("github.com/{g}")));
+                    let actual = origin_of(&path).as_deref().and_then(github_slug);
+                    if let (Some(expected), Some(actual)) = (expected, actual) {
+                        if expected != actual {
+                            return Err(format!(
+                                "Ścieżka projektu {path} to inne repozytorium ({actual}) niż {name} ({expected}). Ustaw ścieżkę repozytorium {name} w aplikacji Hive5 (Urządzenie → Projekty)"
+                            ));
+                        }
+                    }
                     return Ok(Some(path));
                 }
             }
-            let name = r.name.clone().or_else(|| r.slug.clone()).unwrap_or_else(|| r.id.clone());
             Err(format!("Brak lokalnej ścieżki dla repozytorium {name}. Ustaw ją w aplikacji Hive5 (Urządzenie → Projekty)"))
         }
         None => Ok(project_key(project_id)),
@@ -941,7 +992,7 @@ impl Runner {
         let mapped = if claude_cwd.is_some() {
             None
         } else {
-            match mapped_path(&self.cfg.projects, &self.cfg.repos, project_id.as_deref(), job.repo.as_ref()) {
+            match mapped_path(&self.cfg.projects, &self.cfg.repos, project_id.as_deref(), job.repo.as_ref(), origin_url) {
                 Ok(path) => path,
                 Err(message) => {
                     self.reject(&run_id, "no_project_mapping", message);
@@ -1271,11 +1322,46 @@ fn hex(bytes: &[u8]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{attachment_url, mapped_path, JobRepo};
+    use super::{attachment_url, github_slug, mapped_path, JobRepo};
     use std::collections::BTreeMap;
 
     fn repo(id: &str, primary: bool) -> JobRepo {
-        JobRepo { id: id.into(), project_id: Some("p1".into()), name: Some(format!("Repo {id}")), slug: None, primary }
+        JobRepo { id: id.into(), project_id: Some("p1".into()), name: Some(format!("Repo {id}")), slug: None, github_repo: None, primary }
+    }
+
+    fn mp(
+        projects: &BTreeMap<String, String>,
+        repos: &BTreeMap<String, String>,
+        project_id: Option<&str>,
+        repo: Option<&JobRepo>,
+    ) -> Result<Option<String>, String> {
+        mapped_path(projects, repos, project_id, repo, |_| None)
+    }
+
+    #[test]
+    fn github_slugs() {
+        assert_eq!(github_slug("https://github.com/Acme/Payments.git").as_deref(), Some("acme/payments"));
+        assert_eq!(github_slug("git@github.com:acme/payments.git").as_deref(), Some("acme/payments"));
+        assert_eq!(github_slug("ssh://git@github.com/acme/payments/").as_deref(), Some("acme/payments"));
+        assert_eq!(github_slug("https://gitlab.com/acme/payments.git"), None);
+        assert_eq!(github_slug("https://github.com/acme"), None);
+    }
+
+    #[test]
+    fn primary_fallback_refuses_another_checkout() {
+        let projects = BTreeMap::from([("p1".to_string(), "/old".to_string())]);
+        let mut primary = repo("r1", true);
+        primary.github_repo = Some("acme/payments".into());
+        // the project path is a checkout of the former primary repository: never used for the new one
+        let err = mapped_path(&projects, &BTreeMap::new(), Some("p1"), Some(&primary), |_| Some("git@github.com:acme/gateway.git".into())).unwrap_err();
+        assert!(err.contains("acme/gateway") && err.contains("Repo r1"), "{err}");
+        // the same repository, or an origin that is not on GitHub / unreadable, keeps the fallback
+        let same = mapped_path(&projects, &BTreeMap::new(), Some("p1"), Some(&primary), |_| Some("https://github.com/ACME/payments".into()));
+        assert_eq!(same, Ok(Some("/old".into())));
+        assert_eq!(mapped_path(&projects, &BTreeMap::new(), Some("p1"), Some(&primary), |_| None), Ok(Some("/old".into())));
+        // an explicit repository path is the user's choice and is not checked
+        let repos = BTreeMap::from([("r1".to_string(), "/mine".to_string())]);
+        assert_eq!(mapped_path(&projects, &repos, Some("p1"), Some(&primary), |_| Some("git@github.com:acme/gateway.git".into())), Ok(Some("/mine".into())));
     }
 
     #[test]
@@ -1283,18 +1369,18 @@ mod tests {
         let projects = BTreeMap::from([("p1".to_string(), "/old".to_string())]);
         let repos = BTreeMap::from([("r2".to_string(), "/payments".to_string())]);
         // a mapped repository wins
-        assert_eq!(mapped_path(&projects, &repos, Some("p1"), Some(&repo("r2", false))), Ok(Some("/payments".into())));
+        assert_eq!(mp(&projects, &repos, Some("p1"), Some(&repo("r2", false))), Ok(Some("/payments".into())));
         // the primary repository falls back to the old project key
-        assert_eq!(mapped_path(&projects, &repos, Some("p1"), Some(&repo("r1", true))), Ok(Some("/old".into())));
-        assert_eq!(mapped_path(&projects, &repos, None, Some(&repo("r1", true))), Ok(Some("/old".into())), "the repository names its project");
+        assert_eq!(mp(&projects, &repos, Some("p1"), Some(&repo("r1", true))), Ok(Some("/old".into())));
+        assert_eq!(mp(&projects, &repos, None, Some(&repo("r1", true))), Ok(Some("/old".into())), "the repository names its project");
         // any other repository never borrows the project path
-        let err = mapped_path(&projects, &repos, Some("p1"), Some(&repo("r3", false))).unwrap_err();
+        let err = mp(&projects, &repos, Some("p1"), Some(&repo("r3", false))).unwrap_err();
         assert!(err.contains("Repo r3"), "{err}");
-        assert!(mapped_path(&BTreeMap::new(), &repos, Some("p1"), Some(&repo("r1", true))).is_err());
+        assert!(mp(&BTreeMap::new(), &repos, Some("p1"), Some(&repo("r1", true))).is_err());
         // no routed repository: the project key as before PLQ-455
-        assert_eq!(mapped_path(&projects, &repos, Some("p1"), None), Ok(Some("/old".into())));
-        assert_eq!(mapped_path(&projects, &repos, Some("p9"), None), Ok(None));
-        assert_eq!(mapped_path(&projects, &repos, None, None), Ok(None));
+        assert_eq!(mp(&projects, &repos, Some("p1"), None), Ok(Some("/old".into())));
+        assert_eq!(mp(&projects, &repos, Some("p9"), None), Ok(None));
+        assert_eq!(mp(&projects, &repos, None, None), Ok(None));
     }
 
     #[test]
