@@ -1,6 +1,6 @@
 # Server module: `tasks`
 
-Zadania i kanban (PLAN §7): tablica per projekt z konfigurowalnymi kolumnami, drag&drop, przypisanie do
+Zadania i kanban (PLAN §7): tablice projektu (D36, co najmniej jedna, każda z własnymi konfigurowalnymi kolumnami), drag&drop, przypisanie do
 osoby/agenta, etykiety, priorytet, terminy, komentarze, aktywność, kontekst (transkrypt rozmowy, linki do
 wiadomości / przebiegów workflow / wiedzy / URL), źródło zewnętrzne (Linear) i synchronizacja z Linear.
 
@@ -15,16 +15,24 @@ wiadomości / przebiegów workflow / wiedzy / URL), źródło zewnętrzne (Linea
 | `board.ts`, `prompt.ts`, `repo.ts` | pure helpers (columns, positions, agent prompt, row mapping) |
 | `types.ts` | local types + `declare module '@hive/contracts'` (service methods, events) |
 | `migrations/400_tasks_init.sql` | `task_columns`, `task_counters`, `tasks`, `task_comments`, `task_activity`, `task_source_tombstones` |
+| `migrations/405_tasks_boards.sql` | D36: `task_boards`, `board_id` on columns and tasks; every project gets the default board „Główna” |
 
 ## REST (`/api/tasks`, guard: org member unless noted)
 
-- `GET /projects/:projectId/board` → `{ project, columns, tasks }` (default columns created on first access)
+- `GET /projects/:projectId/board?board=<boardId|all>` → `{ project, board, boards, columns, boardColumns, boardCounts, tasks }`
+  (no `board`: the default board, as older clients expect; `all`: every task and the union of the boards' columns by key;
+  default board and columns are created on first access)
+- `GET|POST /projects/:projectId/boards` (`POST { name, slug?, description?, team?, copyColumnsFrom? }`, members),
+  `PATCH /projects/:projectId/boards/:boardId` (`{ name?, slug?, description?, team?, isDefault: true? }`, members),
+  `PUT /projects/:projectId/boards/order` (`{ boardIds }`), `DELETE /projects/:projectId/boards/:boardId?moveTo=` (admins;
+  the tasks move to `moveTo` or the default board and keep their numbers; the last board cannot be deleted)
 - `GET /projects/:projectId/tasks?status=&assignee=me|none|user:<id>|agent:<id>&label=a,b&source=linear&priority=&q=` → `{ tasks }`
-- `GET|PUT /projects/:projectId/columns` (`PUT { columns: [{ key?, name, color?, isDone? }], moveTo? }` — tasks of removed columns move to `moveTo`/first column)
+- `GET|PUT /projects/:projectId/columns?boardId=` (default board when absent; `PUT { boardId?, columns: [{ key?, name, color?, isDone? }], moveTo? }`: tasks of removed columns move to `moveTo`/first column)
 - `GET /projects/:projectId/labels` → `{ labels: [{ label, count }] }`
-- `POST /` `{ projectId, title, description?, status?, priority?, assignee?, labels?, links?, dueAt?, startWorkflowId? }` → 201 `{ task }`
+- `POST /` `{ projectId, boardId?, title, description?, status?, priority?, assignee?, labels?, links?, dueAt?, startWorkflowId? }` → 201 `{ task }`
 - `POST /from-conversation` `{ projectId, messageId, includeThread?, title?, … }` → 201 `{ task }` (transcript from `chat.getThreadTranscript`; requires read access to the channel)
-- `GET /:taskId` → `{ task, comments, activity, columns, key }` · `PATCH /:taskId` · `DELETE /:taskId`
+- `GET /:taskId` → `{ task, comments, activity, columns, boards, key }` · `PATCH /:taskId` (`boardId` moves the task to another
+  board of the project: same number, status kept when that board has the column, else its first column) · `DELETE /:taskId`
 - `POST /:taskId/move` `{ status, index? }` (index among the other tasks of the target column)
 - `GET|POST /:taskId/comments`, `PATCH|DELETE /:taskId/comments/:commentId` (author; admins may delete)
 - `GET /:taskId/activity`
@@ -44,7 +52,7 @@ Base contract (`createTask`, `updateTask`, `getTask`) plus: `listTasks`, `delete
 ## Events (audience `{ project }`)
 
 `task.created`, `task.updated` (`changes`), `task.deleted`, `task.comment.created|updated|deleted`,
-`task.activity.created`, `task.columns.updated`, `task.linear.synced` (audience `{ org }`), and
+`task.activity.created`, `task.columns.updated`, `task.boards.updated` (all with `boardId` where they concern one board), `task.linear.synced` (audience `{ org }`), and
 `notification` to the assignee (assigned, new comment) and to whoever started an agent run (finished).
 
 Listens to `agent.run.finished` (records the run, posts the agent's result as a comment, moves the task to

@@ -1,6 +1,6 @@
-import type { Agent, Id, IsoDate, Task, TaskActivity, TaskColumn, TaskComment } from '@hive/contracts';
+import type { Agent, Id, IsoDate, Task, TaskActivity, TaskBoard, TaskColumn, TaskComment } from '@hive/contracts';
 
-export type { TaskColumn, TaskComment, TaskActivityKind, TaskActivity, TaskAgentRun } from '@hive/contracts';
+export type { TaskBoard, TaskColumn, TaskComment, TaskActivityKind, TaskActivity, TaskAgentRun } from '@hive/contracts';
 
 // Mirrors apps/server/src/modules/tasks/types.ts (wire format of /api/tasks).
 
@@ -18,9 +18,20 @@ export interface AssigneesResponse {
   agentsAvailable: boolean;
 }
 
+/** What the board screen shows: one board's id or every board of the project („Wszystkie tablice”). */
+export type BoardView = Id | 'all';
+
 export interface BoardResponse {
   project: { id: Id; name: string; slug: string };
+  /** D36 (absent on servers without `task-boards`): the shown board, null for „Wszystkie tablice” */
+  board?: TaskBoard | null;
+  boards?: TaskBoard[];
+  /** lanes: the board's columns, or the union of every board's columns by key */
   columns: TaskColumn[];
+  /** columns of every board of the project */
+  boardColumns?: Record<Id, TaskColumn[]>;
+  /** tasks per board */
+  boardCounts?: Record<Id, number>;
   tasks: Task[];
 }
 
@@ -29,6 +40,8 @@ export interface TaskDetailResponse {
   comments: TaskComment[];
   activity: TaskActivity[];
   columns: TaskColumn[];
+  /** D36: the project's boards (absent on older servers) */
+  boards?: TaskBoard[];
   key: string;
 }
 

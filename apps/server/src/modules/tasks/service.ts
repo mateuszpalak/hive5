@@ -16,14 +16,18 @@ import type {
   UpdateTaskInput,
   WorkflowRun,
 } from '@hive/contracts';
+import { DEFAULT_TASK_BOARD_NAME } from '@hive/contracts';
 import type { ModuleContext, Queryable } from '../../sdk.ts';
 import { badRequest, forbidden, HttpError, notFound } from '../../sdk.ts';
-import { DEFAULT_COLUMNS, normalizeColumns, positionAt, POSITION_STEP, renumbered, taskKeyPrefix } from './board.ts';
+import { BOARD_SLUG_RE, boardSlugFromName, DEFAULT_COLUMNS, MAX_BOARDS, normalizeColumns, positionAt, POSITION_STEP, renumbered, statusOnBoard, taskKeyPrefix } from './board.ts';
 import { buildAgentPrompt } from './prompt.ts';
 import {
   actorCols,
+  BOARD_COLS,
   cleanLabels,
+  COLUMN_COLS,
   rowToActivity,
+  rowToBoard,
   rowToColumn,
   rowToComment,
   rowToTask,
@@ -31,11 +35,12 @@ import {
   sameLabels,
   TASK_COLS,
   type ActivityRow,
+  type BoardRow,
   type ColumnRow,
   type CommentRow,
   type TaskRow,
 } from './repo.ts';
-import type { AssignAgentInput, CreateFromConversationInput, MoveTaskInput, TaskActivity, TaskActivityKind, TaskAgentRun, TaskColumn, TaskComment, TaskFilter } from './types.ts';
+import type { AssignAgentInput, CreateFromConversationInput, MoveTaskInput, TaskActivity, TaskActivityKind, TaskAgentRun, TaskBoard, TaskColumn, TaskComment, TaskFilter } from './types.ts';
 
 export type UpdateOrigin = 'hive' | 'linear' | 'internal';
 
@@ -52,16 +57,35 @@ export interface CreateOptions {
   position?: number;
 }
 
+export interface BoardInput {
+  name?: string;
+  slug?: string;
+  description?: string;
+  team?: string | null;
+}
+
 export type AfterUpdateHook = (event: { task: Task; previous: Task; changes: (keyof Task)[]; actor: Actor; origin: UpdateOrigin }) => Promise<void>;
 
 export interface TasksServiceImpl extends TasksService {
   updateTask(taskId: Id, patch: UpdateTaskInput, actor: Actor, options?: UpdateOptions): Promise<Task>;
   createTask(input: CreateTaskInput, actor: Actor, options?: CreateOptions): Promise<Task>;
-  setColumns(projectId: Id, columns: { key?: string | null; name: string; color?: string | null; isDone?: boolean }[], actor: Actor, options?: { moveTo?: string }): Promise<TaskColumn[]>;
+  setColumns(
+    projectId: Id,
+    columns: { key?: string | null; name: string; color?: string | null; isDone?: boolean }[],
+    actor: Actor,
+    options?: { moveTo?: string; boardId?: Id },
+  ): Promise<TaskColumn[]>;
+  getBoard(boardId: Id): Promise<TaskBoard | null>;
+  createBoard(projectId: Id, input: BoardInput & { name: string; copyColumnsFrom?: Id | null }, actor: Actor): Promise<TaskBoard>;
+  updateBoard(boardId: Id, patch: BoardInput & { isDefault?: true }, actor: Actor): Promise<TaskBoard>;
+  /** set the order of the project's boards (every board id once) */
+  reorderBoards(projectId: Id, boardIds: Id[], actor: Actor): Promise<TaskBoard[]>;
+  /** delete a board; its tasks move to `moveTo` (default: the default board) keeping their numbers */
+  deleteBoard(boardId: Id, options: { moveTo?: Id }, actor: Actor): Promise<{ moved: number; to: TaskBoard }>;
   updateComment(commentId: Id, body: string, actor: Actor): Promise<TaskComment>;
   deleteComment(commentId: Id, actor: Actor): Promise<void>;
   getComment(commentId: Id): Promise<TaskComment | null>;
-  recordActivity(task: Pick<Task, 'id' | 'orgId' | 'projectId'>, actor: Actor, kind: TaskActivityKind, data?: JsonObject, db?: Queryable): Promise<TaskActivity>;
+  recordActivity(task: Pick<Task, 'id' | 'orgId' | 'projectId' | 'boardId'>, actor: Actor, kind: TaskActivityKind, data?: JsonObject, db?: Queryable): Promise<TaskActivity>;
   taskKey(task: Pick<Task, 'projectId' | 'number'>): Promise<string>;
   finishAgentRun(runId: Id, result: { status: RunStatus; result: string | null; error: string | null }): Promise<void>;
   onWorkflowRunUpdated(run: WorkflowRun): Promise<void>;
@@ -115,25 +139,75 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
     return project;
   }
 
-  async function ensureColumns(q: Queryable, project: Pick<Project, 'id' | 'orgId'>): Promise<TaskColumn[]> {
-    let rows = await q<ColumnRow[]>`
-      SELECT id, project_id, key, name, color, position, is_done FROM task_columns WHERE project_id = ${project.id} ORDER BY position, created_at`;
-    if (rows.length === 0) {
-      for (const [i, c] of DEFAULT_COLUMNS.entries()) {
-        await q`
-          INSERT INTO task_columns (org_id, project_id, key, name, color, position, is_done)
-          VALUES (${project.orgId}, ${project.id}, ${c.key}, ${c.name}, ${c.color}, ${i}, ${c.isDone})
-          ON CONFLICT (project_id, key) DO NOTHING`;
-      }
-      rows = await q<ColumnRow[]>`
-        SELECT id, project_id, key, name, color, position, is_done FROM task_columns WHERE project_id = ${project.id} ORDER BY position, created_at`;
+  async function selectBoards(q: Queryable, projectId: Id): Promise<TaskBoard[]> {
+    const rows = await q.unsafe<BoardRow[]>(`SELECT ${BOARD_COLS} FROM task_boards WHERE project_id = $1 ORDER BY position, created_at`, [projectId]);
+    return rows.map(rowToBoard);
+  }
+
+  /** The project's boards; a project without one (created after migration 405) gets „Główna”. */
+  async function ensureBoards(q: Queryable, project: Pick<Project, 'id' | 'orgId'>): Promise<TaskBoard[]> {
+    let boards = await selectBoards(q, project.id);
+    if (boards.length === 0) {
+      await q`
+        INSERT INTO task_boards (org_id, project_id, name, slug, position, is_default)
+        VALUES (${project.orgId}, ${project.id}, ${DEFAULT_TASK_BOARD_NAME}, 'glowna', 0, true)
+        ON CONFLICT DO NOTHING`;
+      boards = await selectBoards(q, project.id);
     }
+    return boards;
+  }
+
+  /** `boardId` of the project, or its default board when absent. */
+  async function resolveBoard(q: Queryable, project: Pick<Project, 'id' | 'orgId'>, boardId?: Id | null): Promise<TaskBoard> {
+    const boards = await ensureBoards(q, project);
+    if (boardId) {
+      const board = boards.find((b) => b.id === boardId);
+      if (!board) throw badRequest('Nie znaleziono tablicy w tym projekcie');
+      return board;
+    }
+    return boards.find((b) => b.isDefault) ?? boards[0]!;
+  }
+
+  async function selectColumns(q: Queryable, boardId: Id): Promise<TaskColumn[]> {
+    const rows = await q.unsafe<ColumnRow[]>(`SELECT ${COLUMN_COLS} FROM task_columns WHERE board_id = $1 ORDER BY position, created_at`, [boardId]);
     return rows.map(rowToColumn);
   }
 
-  async function columnsOf(projectId: Id): Promise<TaskColumn[]> {
+  async function insertColumns(
+    q: Queryable,
+    board: Pick<TaskBoard, 'id' | 'orgId' | 'projectId'>,
+    specs: readonly { key: string; name: string; color: string | null; isDone: boolean }[],
+  ): Promise<void> {
+    for (const [i, c] of specs.entries()) {
+      await q`
+        INSERT INTO task_columns (org_id, project_id, board_id, key, name, color, position, is_done)
+        VALUES (${board.orgId}, ${board.projectId}, ${board.id}, ${c.key}, ${c.name}, ${c.color}, ${i}, ${c.isDone})
+        ON CONFLICT (board_id, key) DO NOTHING`;
+    }
+  }
+
+  /** Columns of a board (the default ones are created on first access). */
+  async function ensureColumns(q: Queryable, board: Pick<TaskBoard, 'id' | 'orgId' | 'projectId'>): Promise<TaskColumn[]> {
+    let columns = await selectColumns(q, board.id);
+    if (columns.length === 0) {
+      await insertColumns(q, board, DEFAULT_COLUMNS);
+      columns = await selectColumns(q, board.id);
+    }
+    return columns;
+  }
+
+  async function columnsOf(projectId: Id, boardId?: Id): Promise<TaskColumn[]> {
     const project = await requireProject(projectId);
-    return ensureColumns(db, project);
+    return ensureColumns(db, await resolveBoard(db, project, boardId));
+  }
+
+  async function listBoards(projectId: Id): Promise<TaskBoard[]> {
+    return ensureBoards(db, await requireProject(projectId));
+  }
+
+  async function getBoard(boardId: Id): Promise<TaskBoard | null> {
+    const rows = await db.unsafe<BoardRow[]>(`SELECT ${BOARD_COLS} FROM task_boards WHERE id = $1`, [boardId]);
+    return rows[0] ? rowToBoard(rows[0]) : null;
   }
 
   /** Validate an assignee belongs to the org (users: member; agents: same org when the agents service is up). */
@@ -151,12 +225,12 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
     if (!agent || agent.orgId !== orgId) throw badRequest('Nie znaleziono agenta w tej organizacji');
   }
 
-  async function appendPosition(q: Queryable, projectId: Id, status: string): Promise<number> {
-    const [row] = await q<{ max: number | null }[]>`SELECT max(position) AS max FROM tasks WHERE project_id = ${projectId} AND status = ${status}`;
+  async function appendPosition(q: Queryable, boardId: Id, status: string): Promise<number> {
+    const [row] = await q<{ max: number | null }[]>`SELECT max(position) AS max FROM tasks WHERE board_id = ${boardId} AND status = ${status}`;
     return (row?.max ?? 0) + POSITION_STEP;
   }
 
-  async function recordActivity(task: Pick<Task, 'id' | 'orgId' | 'projectId'>, actor: Actor, kind: TaskActivityKind, data: JsonObject = {}, q: Queryable = db): Promise<TaskActivity> {
+  async function recordActivity(task: Pick<Task, 'id' | 'orgId' | 'projectId' | 'boardId'>, actor: Actor, kind: TaskActivityKind, data: JsonObject = {}, q: Queryable = db): Promise<TaskActivity> {
     const a = actorCols(actor);
     const [row] = await q<ActivityRow[]>`
       INSERT INTO task_activity (org_id, task_id, actor_kind, actor_id, kind, data)
@@ -164,7 +238,7 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
       RETURNING id, task_id, actor_kind, actor_id, kind, data, created_at`;
     const activity = rowToActivity(row!);
     // emitted after the caller's transaction would be ideal; activity is append-only so emitting now is safe enough
-    await bus.emit('task.activity.created', { taskId: task.id, projectId: task.projectId, activity }, audience(task.projectId));
+    await bus.emit('task.activity.created', { taskId: task.id, projectId: task.projectId, boardId: task.boardId, activity }, audience(task.projectId));
     return activity;
   }
 
@@ -182,7 +256,7 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
     const rows = await q.unsafe<TaskRow[]>(
       `SELECT ${TASK_COLS} FROM tasks
        WHERE org_id = $1 AND dedupe_key = $2
-         ${openOnly ? 'AND NOT EXISTS (SELECT 1 FROM task_columns c WHERE c.project_id = tasks.project_id AND c.key = tasks.status AND c.is_done)' : ''}
+         ${openOnly ? 'AND NOT EXISTS (SELECT 1 FROM task_columns c WHERE c.board_id = tasks.board_id AND c.key = tasks.status AND c.is_done)' : ''}
        ORDER BY created_at DESC LIMIT 1`,
       [orgId, key],
     );
@@ -214,7 +288,8 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
     const dedupeKey = input.dedupeKey?.trim().slice(0, 500) || null;
     let reused: Task | null = null;
     const task = await db.begin(async (tx) => {
-      const columns = await ensureColumns(tx, project);
+      const board = await resolveBoard(tx, project, input.boardId);
+      const columns = await ensureColumns(tx, board);
       if (dedupe && dedupeKey) {
         // serialize creators of the same key (concurrent webhook + poll, crash re-runs)
         await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`task-dedupe:${project.orgId}:${dedupeKey}`}, 0))`;
@@ -230,14 +305,14 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
         INSERT INTO task_counters (project_id, last_number) VALUES (${project.id}, 1)
         ON CONFLICT (project_id) DO UPDATE SET last_number = task_counters.last_number + 1
         RETURNING last_number`;
-      const position = options.position ?? (await appendPosition(tx, project.id, status));
+      const position = options.position ?? (await appendPosition(tx, board.id, status));
       const createdBy = actorCols(actor);
       const assignee = input.assignee ?? null;
       const source = input.source ?? { kind: 'hive' as const };
       const rows = await tx.unsafe<TaskRow[]>(
         `INSERT INTO tasks (org_id, project_id, number, title, description, status, priority, assignee_kind, assignee_id, labels,
-           source_kind, source_external_id, source_url, context, links, position, created_by_kind, created_by_id, due_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::text[], $11, $12, $13, $14::jsonb, $15::jsonb, $16, $17, $18, $19)
+           source_kind, source_external_id, source_url, context, links, position, created_by_kind, created_by_id, due_at, board_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::text[], $11, $12, $13, $14::jsonb, $15::jsonb, $16, $17, $18, $19, $20)
          RETURNING ${TASK_COLS}`,
         [
           project.orgId,
@@ -259,6 +334,7 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
           createdBy.kind,
           createdBy.id,
           input.dueAt ?? null,
+          board.id,
         ] as never[],
       );
       if (dedupeKey) await tx`UPDATE tasks SET dedupe_key = ${dedupeKey} WHERE id = ${rows[0]!.id}`;
@@ -269,7 +345,7 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
     if (reused) return { task: reused, reused: true };
 
     await bus.emit('task.created', { task }, audience(task.projectId));
-    await ctx.audit({ orgId: task.orgId, actor, action: 'task.created', target: `task:${task.id}`, data: { projectId: task.projectId, number: task.number } }).catch(() => {});
+    await ctx.audit({ orgId: task.orgId, actor, action: 'task.created', target: `task:${task.id}`, data: { projectId: task.projectId, boardId: task.boardId, number: task.number } }).catch(() => {});
     if (task.assignee?.kind === 'user' && !sameActor(task.assignee, actor)) {
       await notify([task.assignee.id], { title: 'Przypisano Ci zadanie', body: `${await taskKey(task)}: ${task.title}`, link: `/tasks/${task.id}` });
     }
@@ -314,15 +390,38 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
         changes.push('description');
         edited.push('description');
       }
-      if (patch.status !== undefined && patch.status !== previous.status) {
-        const columns = await ensureColumns(tx, { id: previous.projectId, orgId: previous.orgId });
-        const to = columns.find((c) => c.key === patch.status);
-        if (!to) throw badRequest(`Nieznana kolumna: ${patch.status}`);
-        sets['status'] = patch.status;
-        changes.push('status');
-        const from = columns.find((c) => c.key === previous.status);
-        activities.push({ kind: 'status_changed', data: { from: previous.status, to: patch.status, fromName: from?.name ?? previous.status, toName: to.name } });
-        if (patch.position === undefined) sets['position'] = await appendPosition(tx, previous.projectId, patch.status);
+      // D36: another board of the same project; the task keeps its number, its status maps to the
+      // target board's column with the same key, else to its first column
+      let boardId = previous.boardId;
+      let fromColumns: TaskColumn[] | null = null;
+      if (patch.boardId !== undefined && patch.boardId !== previous.boardId) {
+        const project = { id: previous.projectId, orgId: previous.orgId };
+        const fromBoard = await resolveBoard(tx, project, previous.boardId);
+        const toBoard = await resolveBoard(tx, project, patch.boardId);
+        fromColumns = await ensureColumns(tx, fromBoard);
+        boardId = toBoard.id;
+        sets['board_id'] = toBoard.id;
+        changes.push('boardId');
+        activities.push({ kind: 'board_changed', data: { from: fromBoard.id, to: toBoard.id, fromName: fromBoard.name, toName: toBoard.name } });
+      }
+      const boardChanged = boardId !== previous.boardId;
+      if ((patch.status !== undefined && patch.status !== previous.status) || boardChanged) {
+        const columns = await ensureColumns(tx, { id: boardId, orgId: previous.orgId, projectId: previous.projectId });
+        const status =
+          patch.status ??
+          statusOnBoard(
+            previous.status,
+            columns.map((c) => c.key),
+          );
+        const to = columns.find((c) => c.key === status);
+        if (!to) throw badRequest(`Nieznana kolumna: ${status}`);
+        if (status !== previous.status) {
+          sets['status'] = status;
+          changes.push('status');
+          const from = (fromColumns ?? columns).find((c) => c.key === previous.status);
+          activities.push({ kind: 'status_changed', data: { from: previous.status, to: status, fromName: from?.name ?? previous.status, toName: to.name } });
+        }
+        if (patch.position === undefined && (status !== previous.status || boardChanged)) sets['position'] = await appendPosition(tx, boardId, status);
       }
       if (patch.priority !== undefined && patch.priority !== previous.priority) {
         if (!PRIORITIES.has(patch.priority)) throw badRequest('Niepoprawny priorytet');
@@ -375,7 +474,7 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
       if (Object.keys(sets).length === 0) return { task: previous, previous, changes };
 
       const keys = Object.keys(sets);
-      const casts: Record<string, string> = { links: '::jsonb', context: '::jsonb', labels: '::text[]', due_at: '::timestamptz', assignee_id: '::uuid' };
+      const casts: Record<string, string> = { links: '::jsonb', context: '::jsonb', labels: '::text[]', due_at: '::timestamptz', assignee_id: '::uuid', board_id: '::uuid' };
       const assignments = keys.map((k, i) => `${k} = $${i + 2}${casts[k] ?? ''}`).join(', ');
       const rows = await tx.unsafe<TaskRow[]>(`UPDATE tasks SET ${assignments} WHERE id = $1 RETURNING ${TASK_COLS}`, [taskId, ...keys.map((k) => sets[k])] as never[]);
       const task = rowToTask(rows[0]!);
@@ -401,10 +500,10 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
     const position = await db.begin(async (tx) => {
       const row = await loadRow(tx, taskId, true);
       if (!row) throw notFound('Nie znaleziono zadania');
-      const columns = await ensureColumns(tx, { id: row.projectId, orgId: row.orgId });
+      const columns = await ensureColumns(tx, { id: row.boardId, orgId: row.orgId, projectId: row.projectId });
       if (!columns.some((c) => c.key === input.status)) throw badRequest(`Nieznana kolumna: ${input.status}`);
       const others = await tx<{ id: Id; position: number }[]>`
-        SELECT id, position FROM tasks WHERE project_id = ${row.projectId} AND status = ${input.status} AND id <> ${taskId}
+        SELECT id, position FROM tasks WHERE board_id = ${row.boardId} AND status = ${input.status} AND id <> ${taskId}
         ORDER BY position, number FOR UPDATE`;
       const index = input.index ?? others.length;
       let pos = positionAt(
@@ -432,7 +531,7 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
       }
       await tx`DELETE FROM tasks WHERE id = ${taskId}`;
     });
-    await bus.emit('task.deleted', { taskId, projectId: row.projectId, orgId: row.orgId }, audience(row.projectId));
+    await bus.emit('task.deleted', { taskId, projectId: row.projectId, boardId: row.boardId, orgId: row.orgId }, audience(row.projectId));
     await ctx.audit({ orgId: row.orgId, actor, action: 'task.deleted', target: `task:${taskId}`, data: { title: row.title, number: row.number } }).catch(() => {});
   }
 
@@ -455,6 +554,7 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
     };
     if (filter.projectId) where.push(`project_id = ${p(filter.projectId)}`);
     if (filter.orgId) where.push(`org_id = ${p(filter.orgId)}`);
+    if (filter.boardId) where.push(`board_id = ${p(filter.boardId)}`);
     if (filter.status?.length) where.push(`status = ANY(${p(filter.status)}::text[])`);
     if (filter.priority?.length) where.push(`priority = ANY(${p(filter.priority)}::text[])`);
     if (filter.source?.length) where.push(`source_kind = ANY(${p(filter.source)}::text[])`);
@@ -501,9 +601,10 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
     projectId: Id,
     input: { key?: string | null; name: string; color?: string | null; isDone?: boolean }[],
     actor: Actor,
-    options: { moveTo?: string } = {},
+    options: { moveTo?: string; boardId?: Id } = {},
   ): Promise<TaskColumn[]> {
     const project = await requireProject(projectId);
+    const board = await resolveBoard(db, project, options.boardId);
     let specs;
     try {
       specs = normalizeColumns(input);
@@ -511,33 +612,202 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
       throw badRequest((err as Error).message);
     }
     const columns = await db.begin(async (tx) => {
-      await tx`SELECT pg_advisory_xact_lock(hashtext(${`task_columns:${projectId}`}))`;
-      const existing = await ensureColumns(tx, project);
+      await tx`SELECT pg_advisory_xact_lock(hashtext(${`task_columns:${board.id}`}))`;
+      const existing = await ensureColumns(tx, board);
       const keys = new Set(specs.map((s) => s.key));
       const removed = existing.filter((c) => !keys.has(c.key));
       if (removed.length) {
         const target = options.moveTo ?? specs[0]!.key;
         if (!keys.has(target)) throw badRequest(`Nieznana kolumna docelowa: ${target}`);
-        let next = await appendPosition(tx, projectId, target);
+        let next = await appendPosition(tx, board.id, target);
         const moving = await tx<{ id: Id }[]>`
-          SELECT id FROM tasks WHERE project_id = ${projectId} AND status = ANY(${removed.map((r) => r.key)}::text[]) ORDER BY status, position`;
+          SELECT id FROM tasks WHERE board_id = ${board.id} AND status = ANY(${removed.map((r) => r.key)}::text[]) ORDER BY status, position`;
         for (const m of moving) {
           await tx`UPDATE tasks SET status = ${target}, position = ${next} WHERE id = ${m.id}`;
           next += POSITION_STEP;
         }
-        await tx`DELETE FROM task_columns WHERE project_id = ${projectId} AND key = ANY(${removed.map((r) => r.key)}::text[])`;
+        await tx`DELETE FROM task_columns WHERE board_id = ${board.id} AND key = ANY(${removed.map((r) => r.key)}::text[])`;
       }
       for (const [i, s] of specs.entries()) {
         await tx`
-          INSERT INTO task_columns (org_id, project_id, key, name, color, position, is_done)
-          VALUES (${project.orgId}, ${projectId}, ${s.key}, ${s.name}, ${s.color}, ${i}, ${s.isDone})
-          ON CONFLICT (project_id, key) DO UPDATE SET name = EXCLUDED.name, color = EXCLUDED.color, position = EXCLUDED.position, is_done = EXCLUDED.is_done`;
+          INSERT INTO task_columns (org_id, project_id, board_id, key, name, color, position, is_done)
+          VALUES (${project.orgId}, ${projectId}, ${board.id}, ${s.key}, ${s.name}, ${s.color}, ${i}, ${s.isDone})
+          ON CONFLICT (board_id, key) DO UPDATE SET name = EXCLUDED.name, color = EXCLUDED.color, position = EXCLUDED.position, is_done = EXCLUDED.is_done`;
       }
-      return ensureColumns(tx, project);
+      return ensureColumns(tx, board);
     });
-    await bus.emit('task.columns.updated', { projectId, columns }, audience(projectId));
-    await ctx.audit({ orgId: project.orgId, actor, action: 'task.columns.updated', target: `project:${projectId}`, data: { columns: columns.map((c) => c.key) } }).catch(() => {});
+    await bus.emit('task.columns.updated', { projectId, boardId: board.id, columns }, audience(projectId));
+    await ctx.audit({ orgId: project.orgId, actor, action: 'task.columns.updated', target: `project:${projectId}`, data: { boardId: board.id, columns: columns.map((c) => c.key) } }).catch(() => {});
     return columns;
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // boards (D36)
+  // -------------------------------------------------------------------------------------------
+
+  async function emitBoards(project: Pick<Project, 'id' | 'orgId'>): Promise<TaskBoard[]> {
+    const boards = await selectBoards(db, project.id);
+    await bus.emit('task.boards.updated', { orgId: project.orgId, projectId: project.id, boards }, audience(project.id));
+    return boards;
+  }
+
+  function cleanBoardInput(input: BoardInput): { name?: string; slug?: string; description?: string; team?: string | null } {
+    const out: { name?: string; slug?: string; description?: string; team?: string | null } = {};
+    if (input.name !== undefined) {
+      const name = input.name.trim().slice(0, 80);
+      if (!name) throw badRequest('Nazwa tablicy nie może być pusta');
+      out.name = name;
+    }
+    if (input.slug !== undefined) {
+      const slug = input.slug.trim().toLowerCase();
+      if (!BOARD_SLUG_RE.test(slug)) throw badRequest('Niepoprawny identyfikator tablicy (małe litery, cyfry i myślniki)');
+      out.slug = slug;
+    }
+    if (input.description !== undefined) out.description = input.description.trim().slice(0, 2000);
+    if (input.team !== undefined) out.team = input.team?.trim().slice(0, 80) || null;
+    return out;
+  }
+
+  /** a unique violation on (project_id, slug) becomes a readable 409 */
+  function slugConflict(err: unknown): never {
+    if ((err as { code?: string }).code === '23505') throw new HttpError(409, 'conflict', 'Tablica o tym identyfikatorze już istnieje w projekcie');
+    throw err;
+  }
+
+  async function createBoard(projectId: Id, input: BoardInput & { name: string; copyColumnsFrom?: Id | null }, actor: Actor): Promise<TaskBoard> {
+    const project = await requireProject(projectId);
+    if (project.archivedAt) throw badRequest('Projekt jest zarchiwizowany');
+    const clean = cleanBoardInput(input);
+    const board = await db
+      .begin(async (tx) => {
+        await tx`SELECT pg_advisory_xact_lock(hashtext(${`task_boards:${project.id}`}))`;
+        const boards = await ensureBoards(tx, project);
+        if (boards.length >= MAX_BOARDS) throw badRequest(`Maksymalnie ${MAX_BOARDS} tablic w projekcie`);
+        const slug =
+          clean.slug ??
+          boardSlugFromName(
+            clean.name!,
+            boards.map((b) => b.slug),
+          );
+        const position = Math.max(-1, ...boards.map((b) => b.position)) + 1;
+        const rows = await tx.unsafe<BoardRow[]>(
+          `INSERT INTO task_boards (org_id, project_id, name, slug, description, team, position, is_default)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, false) RETURNING ${BOARD_COLS}`,
+          [project.orgId, project.id, clean.name!, slug, clean.description ?? '', clean.team ?? null, position] as never[],
+        );
+        const created = rowToBoard(rows[0]!);
+        let specs: { key: string; name: string; color: string | null; isDone: boolean }[] = [...DEFAULT_COLUMNS];
+        if (input.copyColumnsFrom) {
+          const source = boards.find((b) => b.id === input.copyColumnsFrom);
+          if (!source) throw badRequest('Nie znaleziono tablicy, z której mają być skopiowane kolumny');
+          specs = (await ensureColumns(tx, source)).map((c) => ({ key: c.key, name: c.name, color: c.color, isDone: c.isDone }));
+        }
+        await insertColumns(tx, created, specs);
+        return created;
+      })
+      .catch(slugConflict);
+    await emitBoards(project);
+    await ctx.audit({ orgId: project.orgId, actor, action: 'task.board.created', target: `task_board:${board.id}`, data: { projectId, name: board.name, slug: board.slug } }).catch(() => {});
+    return board;
+  }
+
+  async function updateBoard(boardId: Id, patch: BoardInput & { isDefault?: true }, actor: Actor): Promise<TaskBoard> {
+    const current = await getBoard(boardId);
+    if (!current) throw notFound('Nie znaleziono tablicy');
+    const clean = cleanBoardInput(patch);
+    const board = await db
+      .begin(async (tx) => {
+        await tx`SELECT pg_advisory_xact_lock(hashtext(${`task_boards:${current.projectId}`}))`;
+        if (patch.isDefault && !current.isDefault) {
+          await tx`UPDATE task_boards SET is_default = false WHERE project_id = ${current.projectId} AND is_default`;
+          await tx`UPDATE task_boards SET is_default = true WHERE id = ${boardId}`;
+        }
+        const sets: Record<string, unknown> = {};
+        for (const [k, v] of Object.entries(clean)) if (v !== (current as unknown as Record<string, unknown>)[k]) sets[k] = v;
+        if (Object.keys(sets).length) {
+          const keys = Object.keys(sets);
+          await tx.unsafe(`UPDATE task_boards SET ${keys.map((k, i) => `${k} = $${i + 2}`).join(', ')} WHERE id = $1`, [boardId, ...keys.map((k) => sets[k])] as never[]);
+        }
+        const rows = await tx.unsafe<BoardRow[]>(`SELECT ${BOARD_COLS} FROM task_boards WHERE id = $1`, [boardId]);
+        return rowToBoard(rows[0]!);
+      })
+      .catch(slugConflict);
+    await emitBoards({ id: board.projectId, orgId: board.orgId });
+    await ctx
+      .audit({
+        orgId: board.orgId,
+        actor,
+        action: 'task.board.updated',
+        target: `task_board:${board.id}`,
+        data: { projectId: board.projectId, fields: [...Object.keys(clean), ...(patch.isDefault ? ['isDefault'] : [])] },
+      })
+      .catch(() => {});
+    return board;
+  }
+
+  async function reorderBoards(projectId: Id, boardIds: Id[], actor: Actor): Promise<TaskBoard[]> {
+    const project = await requireProject(projectId);
+    await db.begin(async (tx) => {
+      await tx`SELECT pg_advisory_xact_lock(hashtext(${`task_boards:${project.id}`}))`;
+      const boards = await ensureBoards(tx, project);
+      const known = new Set(boards.map((b) => b.id));
+      if (boardIds.length !== boards.length || new Set(boardIds).size !== boardIds.length || boardIds.some((id) => !known.has(id))) {
+        throw badRequest('Kolejność musi zawierać każdą tablicę projektu dokładnie raz');
+      }
+      for (const [i, id] of boardIds.entries()) await tx`UPDATE task_boards SET position = ${i} WHERE id = ${id} AND position <> ${i}`;
+    });
+    const boards = await emitBoards(project);
+    await ctx.audit({ orgId: project.orgId, actor, action: 'task.board.reordered', target: `project:${projectId}`, data: { boards: boardIds } }).catch(() => {});
+    return boards;
+  }
+
+  async function deleteBoard(boardId: Id, options: { moveTo?: Id }, actor: Actor): Promise<{ moved: number; to: TaskBoard }> {
+    const current = await getBoard(boardId);
+    if (!current) throw notFound('Nie znaleziono tablicy');
+    const project = { id: current.projectId, orgId: current.orgId };
+    const outcome = await db.begin(async (tx) => {
+      await tx`SELECT pg_advisory_xact_lock(hashtext(${`task_boards:${project.id}`}))`;
+      const boards = await ensureBoards(tx, project);
+      const others = boards.filter((b) => b.id !== boardId);
+      if (others.length === 0) throw badRequest('Projekt musi mieć co najmniej jedną tablicę');
+      let target: TaskBoard;
+      if (options.moveTo) {
+        const found = others.find((b) => b.id === options.moveTo);
+        if (!found) throw badRequest('Nieznana tablica docelowa');
+        target = found;
+      } else {
+        target = others.find((b) => b.isDefault) ?? others[0]!;
+      }
+      const targetKeys = (await ensureColumns(tx, target)).map((c) => c.key);
+      const moving = await tx<{ id: Id; status: string }[]>`
+        SELECT id, status FROM tasks WHERE board_id = ${boardId} ORDER BY status, position, number FOR UPDATE`;
+      const next = new Map<string, number>();
+      for (const m of moving) {
+        const status = statusOnBoard(m.status, targetKeys);
+        const position = next.get(status) ?? (await appendPosition(tx, target.id, status));
+        next.set(status, position + POSITION_STEP);
+        await tx`UPDATE tasks SET board_id = ${target.id}, status = ${status}, position = ${position} WHERE id = ${m.id}`;
+      }
+      await tx`DELETE FROM task_boards WHERE id = ${boardId}`;
+      if (current.isDefault) await tx`UPDATE task_boards SET is_default = true WHERE id = ${target.id}`;
+      const [fresh] = await tx.unsafe<BoardRow[]>(`SELECT ${BOARD_COLS} FROM task_boards WHERE id = $1`, [target.id]);
+      return { moved: moving.map((m) => m.id), to: rowToBoard(fresh!) };
+    });
+    for (const id of outcome.moved) {
+      const task = await getTask(id);
+      if (task) await bus.emit('task.updated', { task, changes: ['boardId', 'status', 'position'] }, audience(task.projectId));
+    }
+    await emitBoards(project);
+    await ctx
+      .audit({
+        orgId: current.orgId,
+        actor,
+        action: 'task.board.deleted',
+        target: `task_board:${boardId}`,
+        data: { projectId: current.projectId, name: current.name, movedTo: outcome.to.id, moved: outcome.moved.length },
+      })
+      .catch(() => {});
+    return { moved: outcome.moved.length, to: outcome.to };
   }
 
   // -------------------------------------------------------------------------------------------
@@ -555,7 +825,7 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
       VALUES (${task.orgId}, ${taskId}, ${a.kind}, ${a.id}, ${text.slice(0, 50_000)}, ${db.json(metadata as never)})
       RETURNING id, task_id, author_kind, author_id, body, metadata, edited_at, created_at`;
     const comment = rowToComment(row!);
-    await bus.emit('task.comment.created', { taskId, projectId: task.projectId, comment }, audience(task.projectId));
+    await bus.emit('task.comment.created', { boardId: task.boardId, taskId, projectId: task.projectId, comment }, audience(task.projectId));
     if (task.assignee?.kind === 'user' && !sameActor(task.assignee, author)) {
       await notify([task.assignee.id], { title: `Nowy komentarz: ${await taskKey(task)}`, body: text.slice(0, 200), link: `/tasks/${task.id}` });
     }
@@ -578,7 +848,7 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
       RETURNING id, task_id, author_kind, author_id, body, metadata, edited_at, created_at`;
     const comment = rowToComment(row!);
     const task = await getTask(comment.taskId);
-    if (task) await bus.emit('task.comment.updated', { taskId: task.id, projectId: task.projectId, comment }, audience(task.projectId));
+    if (task) await bus.emit('task.comment.updated', { boardId: task.boardId, taskId: task.id, projectId: task.projectId, comment }, audience(task.projectId));
     return comment;
   }
 
@@ -593,7 +863,7 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
     }
     if (!allowed) throw forbidden('Możesz usuwać tylko własne komentarze');
     await db`DELETE FROM task_comments WHERE id = ${commentId}`;
-    if (task) await bus.emit('task.comment.deleted', { taskId: task.id, projectId: task.projectId, commentId }, audience(task.projectId));
+    if (task) await bus.emit('task.comment.deleted', { boardId: task.boardId, taskId: task.id, projectId: task.projectId, commentId }, audience(task.projectId));
   }
 
   async function listComments(taskId: Id): Promise<TaskComment[]> {
@@ -635,6 +905,7 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
       {
         orgId: input.orgId,
         projectId: input.projectId,
+        ...(input.boardId ? { boardId: input.boardId } : {}),
         title,
         description: input.description ?? '',
         priority: input.priority ?? 'none',
@@ -662,7 +933,7 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
     let task = await updateTask(taskId, { assignee: { kind: 'agent', id: agent.id } }, actor);
     if (input.run === false) return { task, runId: null };
 
-    const columns = await columnsOf(task.projectId);
+    const columns = await columnsOf(task.projectId, task.boardId);
     const prompt = buildAgentPrompt({
       task,
       key: await taskKey(task),
@@ -737,7 +1008,7 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
     const fresh = await getTask(task.id);
     if (fresh) await bus.emit('task.updated', { task: fresh, changes: ['context'] }, audience(fresh.projectId));
     if (fresh && result.status === 'succeeded' && fresh.status === 'in_progress') {
-      const columns = await columnsOf(fresh.projectId);
+      const columns = await columnsOf(fresh.projectId, fresh.boardId);
       if (columns.some((c) => c.key === 'in_review')) await moveTask(fresh.id, { status: 'in_review', index: 0 }, agentActor);
     }
     if (run.startedBy.kind === 'user') {
@@ -817,6 +1088,12 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
     deleteTask,
     moveTask,
     listColumns: columnsOf,
+    listBoards,
+    getBoard,
+    createBoard,
+    updateBoard,
+    reorderBoards,
+    deleteBoard,
     setColumns,
     addComment,
     getComment,

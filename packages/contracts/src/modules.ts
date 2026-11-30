@@ -138,10 +138,36 @@ export interface ProviderInfo {
 // tasks
 // ---------------------------------------------------------------------------------------------
 
-/** A configurable kanban column (status) of a project board. */
+/**
+ * D36: a board of a project, a stream of work (usually one team). A project has at least one; the
+ * default board takes tasks created without a board (API, Linear, automations). The team is a
+ * label only: every member of the organization sees every board.
+ */
+export interface TaskBoard {
+  id: Id;
+  orgId: Id;
+  projectId: Id;
+  name: string;
+  /** unique in the project, a-z0-9- */
+  slug: string;
+  description: string;
+  /** optional team label (e.g. „Płatności”); no visibility restriction */
+  team: string | null;
+  position: number;
+  isDefault: boolean;
+  createdAt: IsoDate;
+  updatedAt: IsoDate;
+}
+
+/** Name of the board every project gets first (migration 405 and new projects). */
+export const DEFAULT_TASK_BOARD_NAME = 'Główna';
+
+/** A configurable kanban column (status) of a board. */
 export interface TaskColumn {
   id: Id;
   projectId: Id;
+  /** D36: columns belong to a board */
+  boardId: Id;
   /** value stored in Task.status */
   key: string;
   name: string;
@@ -175,7 +201,8 @@ export type TaskActivityKind =
   | 'linear_synced'
   | 'linear_pushed'
   | 'linear_push_failed'
-  | 'linear_removed';
+  | 'linear_removed'
+  | 'board_changed';
 
 export interface TaskActivity {
   id: Id;
@@ -200,6 +227,8 @@ export interface TaskAgentRun {
 export interface TaskFilter {
   projectId?: Id;
   orgId?: Id;
+  /** D36: only tasks of this board */
+  boardId?: Id;
   status?: string[];
   /** "user:<id>", "agent:<id>", "none" */
   assignee?: string[];
@@ -219,6 +248,8 @@ export interface MoveTaskInput {
 export interface CreateFromConversationInput {
   orgId: Id;
   projectId: Id;
+  /** D36: absent = the project's default board */
+  boardId?: Id;
   messageId: Id;
   includeThread?: boolean;
   title?: string;

@@ -1,5 +1,5 @@
 import type { Actor, Id, Task, TaskSourceKind } from '@hive/contracts';
-import type { TaskColumn } from './types';
+import type { BoardResponse, BoardView, TaskBoard, TaskColumn } from './types';
 
 /** Pure board logic shared by the board, filters and optimistic updates. */
 
@@ -125,4 +125,32 @@ export function collectLabels(tasks: Task[]): string[] {
       else counts.set(k, { label: l, n: 1 });
     }
   return [...counts.values()].sort((a, b) => b.n - a.n || a.label.localeCompare(b.label, 'pl')).map((e) => e.label);
+}
+
+// ---- boards (D36) ----------------------------------------------------------------------------
+
+/** Does a cached board view show this task? (older servers: one board, always) */
+export function inView(view: Pick<BoardResponse, 'board'>, task: Pick<Task, 'boardId'>): boolean {
+  if (!view.board) return true;
+  return task.boardId === view.board.id;
+}
+
+/** The view to open: the remembered one while it still exists, else the default board (null). */
+export function pickView(boards: TaskBoard[] | undefined, remembered: BoardView | undefined | null): BoardView | null {
+  if (!remembered) return null;
+  if (remembered === 'all') return boards && boards.length < 2 ? null : 'all';
+  if (!boards) return remembered;
+  return boards.some((b) => b.id === remembered) ? remembered : null;
+}
+
+/** Board selector: tabs while they fit (≤ 4 boards), a select beyond that. Hidden with one board. */
+export function boardSwitcherKind(count: number): 'none' | 'tabs' | 'select' {
+  if (count < 2) return 'none';
+  return count <= 4 ? 'tabs' : 'select';
+}
+
+/** Status for a task created on (or moved to) a board: the wanted column when the board has it, else its first. */
+export function statusFor(columns: TaskColumn[], wanted: string | undefined): string {
+  if (wanted && columns.some((c) => c.key === wanted)) return wanted;
+  return columns[0]?.key ?? wanted ?? 'backlog';
 }

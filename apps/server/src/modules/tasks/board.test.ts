@@ -51,6 +51,7 @@ describe('agent prompt', () => {
       id: 't1',
       orgId: 'o',
       projectId: 'p',
+      boardId: 'b',
       number: 7,
       title: 'Napraw logowanie',
       description: 'Błąd 500 po powrocie z Google',
@@ -70,7 +71,7 @@ describe('agent prompt', () => {
     const prompt = buildAgentPrompt({
       task,
       key: 'WEB-7',
-      columns: [{ id: '1', projectId: 'p', key: 'todo', name: 'Do zrobienia', color: null, position: 0, isDone: false }],
+      columns: [{ id: '1', projectId: 'p', boardId: 'b', key: 'todo', name: 'Do zrobienia', color: null, position: 0, isDone: false }],
       instruction: 'Dodaj test',
     });
     expect(prompt).toContain('WEB-7: Napraw logowanie');

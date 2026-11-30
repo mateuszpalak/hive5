@@ -2,12 +2,15 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tansta
 import type { Actor, Id, Task, TaskLink, TaskPriority } from '@hive/contracts';
 import { api, ApiError, useSession, useWsEvent } from '@/shell';
 import { toast } from '@/ui';
-import { moveTaskLocally, upsertTask } from './logic';
-import type { AssigneesResponse, BoardResponse, LinearStatus, TaskColumn, TaskComment, TaskDetailResponse, WorkflowOption } from './types';
+import { inView, moveTaskLocally, upsertTask } from './logic';
+import type { AssigneesResponse, BoardResponse, BoardView, LinearStatus, TaskBoard, TaskColumn, TaskComment, TaskDetailResponse, WorkflowOption } from './types';
 
 export const tasksKeys = {
   all: ['tasks'] as const,
-  board: (projectId: Id) => ['tasks', 'board', projectId] as const,
+  /** every cached view (board / all boards) of a project */
+  boards: (projectId: Id) => ['tasks', 'board', projectId] as const,
+  /** view null = the project's default board (also what an older server returns) */
+  board: (projectId: Id, view: BoardView | null) => ['tasks', 'board', projectId, view ?? 'default'] as const,
   detail: (taskId: Id) => ['tasks', 'detail', taskId] as const,
   assignees: (orgId: Id) => ['tasks', 'assignees', orgId] as const,
   workflows: (orgId: Id, projectId: Id | null) => ['tasks', 'workflows', orgId, projectId] as const,
@@ -16,6 +19,7 @@ export const tasksKeys = {
 
 export interface CreateTaskBody {
   projectId: Id;
+  boardId?: Id;
   title: string;
   description?: string;
   status?: string;
@@ -27,16 +31,22 @@ export interface CreateTaskBody {
   startWorkflowId?: Id;
 }
 
-export type UpdateTaskBody = Partial<Pick<Task, 'title' | 'description' | 'status' | 'priority' | 'assignee' | 'labels' | 'links' | 'dueAt'>>;
+export type UpdateTaskBody = Partial<Pick<Task, 'title' | 'description' | 'status' | 'priority' | 'assignee' | 'labels' | 'links' | 'dueAt' | 'boardId'>>;
+
+export interface BoardBody {
+  name?: string;
+  description?: string;
+  team?: string | null;
+}
 
 const errorToast = (title: string) => (err: unknown) => toast.error(title, { description: err instanceof Error ? err.message : String(err) });
 
 // ---- queries ---------------------------------------------------------------------------------
 
-export function useBoard(projectId: Id | null) {
+export function useBoard(projectId: Id | null, view: BoardView | null) {
   return useQuery({
-    queryKey: tasksKeys.board(projectId ?? 'none'),
-    queryFn: () => api.get<BoardResponse>(`/api/tasks/projects/${projectId}/board`),
+    queryKey: tasksKeys.board(projectId ?? 'none', view),
+    queryFn: () => api.get<BoardResponse>(`/api/tasks/projects/${projectId}/board`, view ? { query: { board: view } } : undefined),
     enabled: !!projectId,
   });
 }
@@ -94,12 +104,14 @@ export function useLinearStatus() {
 
 // ---- cache helpers ---------------------------------------------------------------------------
 
-function patchBoard(qc: QueryClient, projectId: Id, fn: (tasks: Task[]) => Task[]): void {
-  qc.setQueryData<BoardResponse>(tasksKeys.board(projectId), (prev) => (prev ? { ...prev, tasks: fn(prev.tasks) } : prev));
+/** apply `fn` to every cached view of the project (one board, all boards) */
+function patchBoard(qc: QueryClient, projectId: Id, fn: (tasks: Task[], view: BoardResponse) => Task[]): void {
+  qc.setQueriesData<BoardResponse>({ queryKey: tasksKeys.boards(projectId) }, (prev) => (prev ? { ...prev, tasks: fn(prev.tasks, prev) } : prev));
 }
 
+/** a task joins the views that show its board and leaves the others (it moved to another board) */
 function putTask(qc: QueryClient, task: Task): void {
-  patchBoard(qc, task.projectId, (tasks) => upsertTask(tasks, task));
+  patchBoard(qc, task.projectId, (tasks, view) => (inView(view, task) ? upsertTask(tasks, task) : tasks.filter((t) => t.id !== task.id)));
   qc.setQueryData<TaskDetailResponse>(tasksKeys.detail(task.id), (prev) => (prev ? { ...prev, task } : prev));
 }
 
@@ -120,20 +132,22 @@ export function useUpdateTask(task: Pick<Task, 'id' | 'projectId'>) {
     mutationFn: (patch: UpdateTaskBody) => api.patch<{ task: Task }>(`/api/tasks/${task.id}`, patch),
     onMutate: async (patch) => {
       const prevDetail = qc.getQueryData<TaskDetailResponse>(tasksKeys.detail(task.id));
-      const prevBoard = qc.getQueryData<BoardResponse>(tasksKeys.board(task.projectId));
+      const prevBoard = qc.getQueriesData<BoardResponse>({ queryKey: tasksKeys.boards(task.projectId) });
       const apply = (t: Task): Task => ({ ...t, ...patch });
       patchBoard(qc, task.projectId, (tasks) => tasks.map((t) => (t.id === task.id ? apply(t) : t)));
       qc.setQueryData<TaskDetailResponse>(tasksKeys.detail(task.id), (prev) => (prev ? { ...prev, task: apply(prev.task) } : prev));
       return { prevDetail, prevBoard };
     },
     onError: (err, _patch, snapshot) => {
-      if (snapshot?.prevBoard) qc.setQueryData(tasksKeys.board(task.projectId), snapshot.prevBoard);
+      for (const [key, data] of snapshot?.prevBoard ?? []) qc.setQueryData(key, data);
       if (snapshot?.prevDetail) qc.setQueryData(tasksKeys.detail(task.id), snapshot.prevDetail);
       errorToast('Nie udało się zapisać zmian')(err);
     },
-    onSuccess: ({ task: fresh }) => {
+    onSuccess: ({ task: fresh }, patch) => {
       putTask(qc, fresh);
       void qc.invalidateQueries({ queryKey: tasksKeys.detail(task.id) });
+      // moved to another board: the lanes of the views it left / joined need a refetch for positions
+      if (patch.boardId) void qc.invalidateQueries({ queryKey: tasksKeys.boards(task.projectId) });
     },
   });
 }
@@ -143,13 +157,13 @@ export function useMoveTask(projectId: Id) {
   return useMutation({
     mutationFn: (input: { taskId: Id; status: string; index: number }) => api.post<{ task: Task }>(`/api/tasks/${input.taskId}/move`, { status: input.status, index: input.index }),
     onMutate: async (input) => {
-      await qc.cancelQueries({ queryKey: tasksKeys.board(projectId) });
-      const prev = qc.getQueryData<BoardResponse>(tasksKeys.board(projectId));
+      await qc.cancelQueries({ queryKey: tasksKeys.boards(projectId) });
+      const prev = qc.getQueriesData<BoardResponse>({ queryKey: tasksKeys.boards(projectId) });
       patchBoard(qc, projectId, (tasks) => moveTaskLocally(tasks, input.taskId, input.status, input.index));
       return { prev };
     },
     onError: (err, _input, snapshot) => {
-      if (snapshot?.prev) qc.setQueryData(tasksKeys.board(projectId), snapshot.prev);
+      for (const [key, data] of snapshot?.prev ?? []) qc.setQueryData(key, data);
       errorToast('Nie udało się przenieść zadania')(err);
     },
     onSuccess: ({ task }) => putTask(qc, task),
@@ -191,14 +205,44 @@ export function useCommentMutations(taskId: Id) {
   return { add, edit, remove };
 }
 
-export function useSetColumns(projectId: Id) {
+export function useSetColumns(projectId: Id, boardId: Id | null) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: { columns: { key?: string | null; name: string; color?: string | null; isDone?: boolean }[]; moveTo?: string }) =>
-      api.put<{ columns: TaskColumn[] }>(`/api/tasks/projects/${projectId}/columns`, input),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: tasksKeys.board(projectId) }),
+      api.put<{ columns: TaskColumn[] }>(`/api/tasks/projects/${projectId}/columns`, boardId ? { ...input, boardId } : input),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: tasksKeys.boards(projectId) }),
     onError: errorToast('Nie udało się zapisać kolumn'),
   });
+}
+
+// ---- boards (D36) ----------------------------------------------------------------------------
+
+export function useBoardMutations(projectId: Id) {
+  const qc = useQueryClient();
+  const refresh = () => void qc.invalidateQueries({ queryKey: tasksKeys.boards(projectId) });
+  const base = `/api/tasks/projects/${projectId}/boards`;
+  const create = useMutation({
+    mutationFn: (body: BoardBody & { name: string; copyColumnsFrom?: Id | null }) => api.post<{ board: TaskBoard; boards: TaskBoard[] }>(base, body),
+    onSuccess: refresh,
+    onError: errorToast('Nie udało się utworzyć tablicy'),
+  });
+  const update = useMutation({
+    mutationFn: (input: { boardId: Id; patch: BoardBody & { isDefault?: true } }) => api.patch<{ board: TaskBoard; boards: TaskBoard[] }>(`${base}/${input.boardId}`, input.patch),
+    onSuccess: refresh,
+    onError: errorToast('Nie udało się zapisać tablicy'),
+  });
+  const reorder = useMutation({
+    mutationFn: (boardIds: Id[]) => api.put<{ boards: TaskBoard[] }>(`${base}/order`, { boardIds }),
+    onSuccess: refresh,
+    onError: errorToast('Nie udało się zmienić kolejności tablic'),
+  });
+  const remove = useMutation({
+    mutationFn: (input: { boardId: Id; moveTo?: Id }) =>
+      api.delete<{ moved: number; to: TaskBoard; boards: TaskBoard[] }>(`${base}/${input.boardId}`, input.moveTo ? { query: { moveTo: input.moveTo } } : undefined),
+    onSuccess: refresh,
+    onError: errorToast('Nie udało się usunąć tablicy'),
+  });
+  return { create, update, reorder, remove };
 }
 
 export function useAssignAgent(task: Pick<Task, 'id' | 'projectId'>) {
@@ -251,20 +295,24 @@ export function useTasksRealtime(projectId: Id | null, taskId: Id | null) {
   const forProject = (pid: Id) => projectId !== null && pid === projectId;
 
   useWsEvent('task.created', ({ task }) => {
-    if (forProject(task.projectId)) patchBoard(qc, task.projectId, (tasks) => upsertTask(tasks, task));
+    if (forProject(task.projectId)) patchBoard(qc, task.projectId, (tasks, view) => (inView(view, task) ? upsertTask(tasks, task) : tasks));
   });
   useWsEvent('task.updated', ({ task }) => {
     // server state is authoritative; while our own mutations are in flight, refetch instead of
     // overwriting optimistic data with a possibly older snapshot
     if (qc.isMutating() === 0) putTask(qc, task);
-    else void qc.invalidateQueries({ queryKey: tasksKeys.board(task.projectId) });
+    else void qc.invalidateQueries({ queryKey: tasksKeys.boards(task.projectId) });
     if (task.id === taskId) void qc.invalidateQueries({ queryKey: tasksKeys.detail(task.id) });
   });
   useWsEvent('task.deleted', ({ taskId: id, projectId: pid }) => {
     patchBoard(qc, pid, (tasks) => tasks.filter((t) => t.id !== id));
     if (id === taskId) void qc.invalidateQueries({ queryKey: tasksKeys.detail(id) });
   });
-  useWsEvent('task.columns.updated', ({ projectId: pid }) => void qc.invalidateQueries({ queryKey: tasksKeys.board(pid) }));
+  useWsEvent('task.columns.updated', ({ projectId: pid }) => void qc.invalidateQueries({ queryKey: tasksKeys.boards(pid) }));
+  useWsEvent('task.boards.updated', ({ projectId: pid }) => {
+    void qc.invalidateQueries({ queryKey: tasksKeys.boards(pid) });
+    if (taskId) void qc.invalidateQueries({ queryKey: tasksKeys.detail(taskId) });
+  });
   useWsEvent('task.comment.created', ({ taskId: id }) => {
     if (id === taskId) void qc.invalidateQueries({ queryKey: tasksKeys.detail(id) });
   });

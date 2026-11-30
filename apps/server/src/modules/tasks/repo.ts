@@ -1,14 +1,15 @@
 import type { Actor, Id, JsonObject, Task, TaskContext, TaskLink, TaskPriority, TaskSourceKind } from '@hive/contracts';
-import type { TaskActivity, TaskActivityKind, TaskColumn, TaskComment } from './types.ts';
+import type { TaskActivity, TaskActivityKind, TaskBoard, TaskColumn, TaskComment } from './types.ts';
 
 /** Columns selected for a task (everything except the generated search vector). */
 export const TASK_COLS =
-  'id, org_id, project_id, number, title, description, status, priority, assignee_kind, assignee_id, labels, source_kind, source_external_id, source_url, context, links, position, created_by_kind, created_by_id, due_at, created_at, updated_at';
+  'id, org_id, project_id, board_id, number, title, description, status, priority, assignee_kind, assignee_id, labels, source_kind, source_external_id, source_url, context, links, position, created_by_kind, created_by_id, due_at, created_at, updated_at';
 
 export interface TaskRow {
   id: Id;
   orgId: Id;
   projectId: Id;
+  boardId: Id;
   number: number;
   title: string;
   description: string;
@@ -47,6 +48,7 @@ export function rowToTask(r: TaskRow): Task {
     id: r.id,
     orgId: r.orgId,
     projectId: r.projectId,
+    boardId: r.boardId,
     number: r.number,
     title: r.title,
     description: r.description,
@@ -68,6 +70,7 @@ export function rowToTask(r: TaskRow): Task {
 export interface ColumnRow {
   id: Id;
   projectId: Id;
+  boardId: Id;
   key: string;
   name: string;
   color: string | null;
@@ -76,7 +79,43 @@ export interface ColumnRow {
 }
 
 export function rowToColumn(r: ColumnRow): TaskColumn {
-  return { id: r.id, projectId: r.projectId, key: r.key, name: r.name, color: r.color, position: r.position, isDone: r.isDone };
+  return { id: r.id, projectId: r.projectId, boardId: r.boardId, key: r.key, name: r.name, color: r.color, position: r.position, isDone: r.isDone };
+}
+
+/** Columns selected for a board. */
+export const BOARD_COLS = 'id, org_id, project_id, name, slug, description, team, position, is_default, created_at, updated_at';
+
+/** Columns selected for a kanban column. */
+export const COLUMN_COLS = 'id, project_id, board_id, key, name, color, position, is_done';
+
+export interface BoardRow {
+  id: Id;
+  orgId: Id;
+  projectId: Id;
+  name: string;
+  slug: string;
+  description: string;
+  team: string | null;
+  position: number;
+  isDefault: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export function rowToBoard(r: BoardRow): TaskBoard {
+  return {
+    id: r.id,
+    orgId: r.orgId,
+    projectId: r.projectId,
+    name: r.name,
+    slug: r.slug,
+    description: r.description,
+    team: r.team,
+    position: r.position,
+    isDefault: r.isDefault,
+    createdAt: r.createdAt,
+    updatedAt: r.updatedAt,
+  };
 }
 
 export interface CommentRow {

@@ -33,6 +33,9 @@ export interface BoardProps {
   onOpen: (task: Task) => void;
   onMove: (input: { taskId: Id; status: string; index: number }) => void;
   onAdd: (status: string) => void;
+  /** „Wszystkie tablice”: the columns of the task's own board (card menu) and its board's name */
+  columnsFor?: ((task: Task) => TaskColumn[]) | undefined;
+  boardNameFor?: ((task: Task) => string | undefined) | undefined;
 }
 
 const COL_PREFIX = 'col:';
@@ -42,7 +45,7 @@ function toItems(grouped: Record<string, Task[]>): Items {
   return Object.fromEntries(Object.entries(grouped).map(([k, ts]) => [k, ts.map((t) => t.id)]));
 }
 
-export function Board({ columns, tasks, allTasks, keyPrefix, onOpen, onMove, onAdd }: BoardProps) {
+export function Board({ columns, tasks, allTasks, keyPrefix, onOpen, onMove, onAdd, columnsFor, boardNameFor }: BoardProps) {
   const grouped = useMemo(() => groupByColumn(tasks, columns), [tasks, columns]);
   const allGrouped = useMemo(() => groupByColumn(allTasks, columns), [allTasks, columns]);
   const baseItems = useMemo(() => toItems(grouped), [grouped]);
@@ -153,6 +156,8 @@ export function Board({ columns, tasks, allTasks, keyPrefix, onOpen, onMove, onA
               total={allGrouped[col.key]?.length ?? 0}
               byId={byId}
               columns={columns}
+              columnsFor={columnsFor}
+              boardNameFor={boardNameFor}
               keyPrefix={keyPrefix}
               activeId={activeId}
               quiet={allTasks.length === 0}
@@ -181,7 +186,7 @@ export function Board({ columns, tasks, allTasks, keyPrefix, onOpen, onMove, onA
         )}
       </div>
       <DragOverlay dropAnimation={{ duration: 160, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1)' }}>
-        {active ? <TaskCard task={active} taskKey={`${keyPrefix}-${active.number}`} columns={columns} onOpen={() => {}} overlay /> : null}
+        {active ? <TaskCard task={active} taskKey={`${keyPrefix}-${active.number}`} columns={columnsFor?.(active) ?? columns} boardName={boardNameFor?.(active)} onOpen={() => {}} overlay /> : null}
       </DragOverlay>
     </DndContext>
   );
@@ -195,6 +200,8 @@ function BoardColumn(props: {
   total: number;
   byId: Map<Id, Task>;
   columns: TaskColumn[];
+  columnsFor?: ((task: Task) => TaskColumn[]) | undefined;
+  boardNameFor?: ((task: Task) => string | undefined) | undefined;
   keyPrefix: string;
   activeId: Id | null;
   /** the whole board is empty (a banner above already says so): empty lanes stay passive, no bee */
@@ -236,7 +243,8 @@ function BoardColumn(props: {
                 key={id}
                 task={task}
                 taskKey={`${props.keyPrefix}-${task.number}`}
-                columns={props.columns}
+                columns={props.columnsFor?.(task) ?? props.columns}
+                boardName={props.boardNameFor?.(task)}
                 onOpen={() => props.onOpen(task)}
                 onMove={(status) => props.onMove(id, status)}
               />
@@ -281,7 +289,21 @@ function BoardColumn(props: {
   );
 }
 
-function SortableCard({ task, taskKey, columns, onOpen, onMove }: { task: Task; taskKey: string; columns: TaskColumn[]; onOpen: () => void; onMove: (status: string) => void }) {
+function SortableCard({
+  task,
+  taskKey,
+  columns,
+  boardName,
+  onOpen,
+  onMove,
+}: {
+  task: Task;
+  taskKey: string;
+  columns: TaskColumn[];
+  boardName?: string | undefined;
+  onOpen: () => void;
+  onMove: (status: string) => void;
+}) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: task.id, data: { type: 'task' } });
   return (
     <TaskCard
@@ -289,6 +311,7 @@ function SortableCard({ task, taskKey, columns, onOpen, onMove }: { task: Task; 
       task={task}
       taskKey={taskKey}
       columns={columns}
+      boardName={boardName}
       onOpen={onOpen}
       onMove={onMove}
       dragging={isDragging}

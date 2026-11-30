@@ -9,6 +9,7 @@ export type {
   TaskActivity,
   TaskActivityKind,
   TaskAgentRun,
+  TaskBoard,
   TaskColumn,
   TaskComment,
   TaskFilter,

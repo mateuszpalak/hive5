@@ -40,7 +40,7 @@ import type { CoreSessionSummary } from './core.ts';
 import type { Handoff, TeamSettings } from './team.ts';
 import type { CodeRepoInfo, EmbeddingIndexStatus } from './search.ts';
 import type { AutomationPollState } from './domain.ts';
-import type { AgentApproval, IntegrationEventPayload, TaskActivity, TaskColumn, TaskComment, WorkflowArtifact } from './modules.ts';
+import type { AgentApproval, IntegrationEventPayload, TaskActivity, TaskBoard, TaskColumn, TaskComment, WorkflowArtifact } from './modules.ts';
 import type { Reminder } from './reminders.ts';
 import type { Decision } from './decisions.ts';
 import type { ThreadSubscription } from './chat-v3.ts';
@@ -167,12 +167,14 @@ export interface HiveEventMap {
   // tasks
   'task.created': { task: Task };
   'task.updated': { task: Task; changes: (keyof Task)[] };
-  'task.deleted': { taskId: Id; projectId: Id; orgId: Id };
-  'task.comment.created': { taskId: Id; projectId: Id; comment: TaskComment };
-  'task.comment.updated': { taskId: Id; projectId: Id; comment: TaskComment };
-  'task.comment.deleted': { taskId: Id; projectId: Id; commentId: Id };
-  'task.activity.created': { taskId: Id; projectId: Id; activity: TaskActivity };
-  'task.columns.updated': { projectId: Id; columns: TaskColumn[] };
+  'task.deleted': { taskId: Id; projectId: Id; boardId: Id; orgId: Id };
+  'task.comment.created': { taskId: Id; projectId: Id; boardId: Id; comment: TaskComment };
+  'task.comment.updated': { taskId: Id; projectId: Id; boardId: Id; comment: TaskComment };
+  'task.comment.deleted': { taskId: Id; projectId: Id; boardId: Id; commentId: Id };
+  'task.activity.created': { taskId: Id; projectId: Id; boardId: Id; activity: TaskActivity };
+  'task.columns.updated': { projectId: Id; boardId: Id; columns: TaskColumn[] };
+  /** D36: a board was created, renamed, reordered, made the default or deleted */
+  'task.boards.updated': { orgId: Id; projectId: Id; boards: TaskBoard[] };
   'task.linear.synced': { orgId: Id; created: number; updated: number; at: IsoDate; error: string | null };
 
   // workflows

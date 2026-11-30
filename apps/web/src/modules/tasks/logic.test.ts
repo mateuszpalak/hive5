@@ -1,11 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import type { Task } from '@hive/contracts';
 import { activityText, dateFromInput, dateInputValue, isOverdue, linkView, relativeTime } from './format';
-import { collectLabels, EMPTY_FILTERS, groupByColumn, hasActiveFilters, matchesFilters, moveTaskLocally, positionAt, serverIndex, taskKeyPrefix } from './logic';
-import type { TaskActivity, TaskColumn } from './types';
+import {
+  boardSwitcherKind,
+  collectLabels,
+  EMPTY_FILTERS,
+  groupByColumn,
+  hasActiveFilters,
+  inView,
+  matchesFilters,
+  moveTaskLocally,
+  pickView,
+  positionAt,
+  serverIndex,
+  statusFor,
+  taskKeyPrefix,
+} from './logic';
+import type { TaskActivity, TaskBoard, TaskColumn } from './types';
 
 const ME = 'u-me';
-const col = (key: string, i: number): TaskColumn => ({ id: key, projectId: 'p', key, name: key, color: null, position: i, isDone: key === 'done' });
+const col = (key: string, i: number): TaskColumn => ({ id: key, projectId: 'p', boardId: 'b', key, name: key, color: null, position: i, isDone: key === 'done' });
 const COLUMNS = ['backlog', 'todo', 'done'].map(col);
 
 let n = 0;
@@ -14,6 +28,7 @@ function task(over: Partial<Task> = {}): Task {
   return {
     id: `t${n}`,
     orgId: 'o',
+    boardId: 'b',
     projectId: 'p',
     number: n,
     title: `Zadanie ${n}`,
@@ -122,5 +137,42 @@ describe('format', () => {
     expect(activityText(a('labels_changed', { added: ['bug'], removed: [], origin: 'linear' }), name)).toBe('dodał(a) etykiety: bug (z Linear)');
     expect(activityText(a('updated', { fields: ['title', 'description'] }), name)).toBe('zmienił(a) tytuł, opis');
     expect(activityText(a('linear_pushed', { stateName: 'Done' }), name)).toBe('zaktualizowano status w Linear: Done');
+  });
+});
+
+describe('boards (D36)', () => {
+  const b = (id: string, isDefault = false): TaskBoard => ({ id, orgId: 'o', projectId: 'p', name: id, slug: id, description: '', team: null, position: 0, isDefault, createdAt: '', updatedAt: '' });
+
+  it('keeps a task in the views of its own board only', () => {
+    expect(inView({ board: b('a') }, { boardId: 'a' })).toBe(true);
+    expect(inView({ board: b('a') }, { boardId: 'c' })).toBe(false);
+    expect(inView({ board: null }, { boardId: 'c' })).toBe(true);
+    // older server without boards: one board
+    expect(inView({}, { boardId: 'c' })).toBe(true);
+  });
+
+  it('opens the remembered board while it exists, else the default one', () => {
+    const boards = [b('a', true), b('c')];
+    expect(pickView(boards, 'c')).toBe('c');
+    expect(pickView(boards, 'gone')).toBeNull();
+    expect(pickView(boards, 'all')).toBe('all');
+    expect(pickView([b('a', true)], 'all')).toBeNull();
+    expect(pickView(undefined, 'c')).toBe('c');
+    expect(pickView(boards, undefined)).toBeNull();
+  });
+
+  it('shows tabs while they fit and a select beyond four boards', () => {
+    expect([1, 2, 4, 5].map(boardSwitcherKind)).toEqual(['none', 'tabs', 'tabs', 'select']);
+  });
+
+  it('describes a move to another board', () => {
+    const a = { id: 'x', taskId: 't', actor: { kind: 'system' }, kind: 'board_changed', data: { from: 'a', to: 'c', fromName: 'Główna', toName: 'Bugi' }, createdAt: '' } as TaskActivity;
+    expect(activityText(a, () => '')).toBe('przeniósł(a) z tablicy „Główna” na „Bugi”');
+  });
+
+  it('keeps the column when the board has it, else the first one', () => {
+    expect(statusFor(COLUMNS, 'todo')).toBe('todo');
+    expect(statusFor(COLUMNS, 'qa')).toBe('backlog');
+    expect(statusFor(COLUMNS, undefined)).toBe('backlog');
   });
 });

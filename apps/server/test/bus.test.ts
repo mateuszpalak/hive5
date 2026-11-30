@@ -33,16 +33,16 @@ describe('EventBus (in-process)', () => {
     const off = bus.on('task.deleted', fn);
     const once = vi.fn();
     bus.once('task.deleted', once);
-    await bus.emit('task.deleted', { taskId: '1', projectId: 'p', orgId: 'o' });
+    await bus.emit('task.deleted', { taskId: '1', projectId: 'p', boardId: 'b', orgId: 'o' });
     off();
-    await bus.emit('task.deleted', { taskId: '2', projectId: 'p', orgId: 'o' });
+    await bus.emit('task.deleted', { taskId: '2', projectId: 'p', boardId: 'b', orgId: 'o' });
     await bus.idle();
     expect(fn).toHaveBeenCalledTimes(1);
     expect(once).toHaveBeenCalledTimes(1);
 
     const waiting = bus.waitFor('task.deleted', (p) => p.taskId === '4');
-    await bus.emit('task.deleted', { taskId: '3', projectId: 'p', orgId: 'o' });
-    await bus.emit('task.deleted', { taskId: '4', projectId: 'p', orgId: 'o' });
+    await bus.emit('task.deleted', { taskId: '3', projectId: 'p', boardId: 'b', orgId: 'o' });
+    await bus.emit('task.deleted', { taskId: '4', projectId: 'p', boardId: 'b', orgId: 'o' });
     await expect(waiting).resolves.toMatchObject({ taskId: '4' });
   });
 
