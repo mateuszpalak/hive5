@@ -108,7 +108,7 @@ export interface MergeResult {
  * Three-way line merge: changes made only on one side are taken, identical changes once,
  * overlapping different changes become a conflict block with both versions.
  */
-export function threeWayMerge(base: string, mine: string, theirs: string, labels: { mine: string; theirs: string } = { mine: 'Moja wersja', theirs: 'Wersja zapisana' }): MergeResult {
+export function threeWayMerge(base: string, mine: string, theirs: string, labels: { mine: string; theirs: string }): MergeResult {
   const b = splitLines(base);
   const tagged = [...editsOf(b, splitLines(mine)).map((e) => ({ ...e, side: 'mine' as const })), ...editsOf(b, splitLines(theirs)).map((e) => ({ ...e, side: 'theirs' as const }))].sort(
     (x, y) => x.start - y.start || x.end - y.end,

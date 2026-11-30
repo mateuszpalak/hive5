@@ -71,7 +71,8 @@ const remote: RemoteAgent = {
   lastCheckedAt: '2026-11-26T10:00:00Z',
 };
 
-vi.mock('@/shell', () => ({
+vi.mock('@/shell', async () => ({
+  ...(await vi.importActual<object>('@/lib/i18n')),
   useSession: () => ({ org: { id: 'o1' }, user: { id: 'u1' }, hasRole: () => isAdmin }),
   useWsEvent: () => {},
   api: {

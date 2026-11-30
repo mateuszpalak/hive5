@@ -27,18 +27,20 @@ describe('lineDiff / collapseRows', () => {
   });
 });
 
+const L = { mine: 'Moja wersja', theirs: 'Wersja zapisana' };
+
 describe('threeWayMerge', () => {
   const base = '# Plan\n\n- a\n- b\n- c\n';
 
   it('takes non-overlapping changes from both sides', () => {
     const mine = '# Plan\n\n- a (moje)\n- b\n- c\n';
     const theirs = '# Plan\n\n- a\n- b\n- c\n- d\n';
-    expect(threeWayMerge(base, mine, theirs)).toEqual({ text: '# Plan\n\n- a (moje)\n- b\n- c\n- d\n', conflicts: 0 });
+    expect(threeWayMerge(base, mine, theirs, L)).toEqual({ text: '# Plan\n\n- a (moje)\n- b\n- c\n- d\n', conflicts: 0 });
   });
 
   it('takes an identical change once', () => {
     const both = '# Plan\n\n- a\n- B\n- c\n';
-    expect(threeWayMerge(base, both, both)).toEqual({ text: both, conflicts: 0 });
+    expect(threeWayMerge(base, both, both, L)).toEqual({ text: both, conflicts: 0 });
   });
 
   it('marks overlapping different changes as a conflict with both versions', () => {
@@ -50,10 +52,10 @@ describe('threeWayMerge', () => {
   });
 
   it('handles empty documents and one-sided edits', () => {
-    expect(threeWayMerge('', 'moje\n', '')).toEqual({ text: 'moje\n', conflicts: 0 });
-    expect(threeWayMerge('', '', 'ich\n')).toEqual({ text: 'ich\n', conflicts: 0 });
-    expect(threeWayMerge('', 'moje\n', 'ich\n').conflicts).toBe(1);
-    expect(threeWayMerge(base, base, '')).toEqual({ text: '', conflicts: 0 });
+    expect(threeWayMerge('', 'moje\n', '', L)).toEqual({ text: 'moje\n', conflicts: 0 });
+    expect(threeWayMerge('', '', 'ich\n', L)).toEqual({ text: 'ich\n', conflicts: 0 });
+    expect(threeWayMerge('', 'moje\n', 'ich\n', L).conflicts).toBe(1);
+    expect(threeWayMerge(base, base, '', L)).toEqual({ text: '', conflicts: 0 });
   });
 });
 
@@ -88,7 +90,8 @@ class FakeApiError extends Error {
 
 let server: CanvasDocument;
 const put = vi.fn();
-vi.mock('@/shell', () => ({
+vi.mock('@/shell', async () => ({
+  ...(await vi.importActual<object>('@/lib/i18n')),
   ApiError: FakeApiError,
   useSession: () => ({ org: { id: 'o1' }, user: { id: 'u1' }, hasRole: () => true }),
   useWsTopic: () => {},

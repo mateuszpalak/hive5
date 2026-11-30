@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Actor, CanvasDocument, CanvasRevision, CanvasRevisionSummary, Id } from '@hive/contracts';
 import { api, ApiError, useSession } from '@/shell';
+import { canvasMessages } from './messages';
 
 const B = '/api/canvas/channels';
 
@@ -103,10 +104,10 @@ export function useActorName(): (actor: Actor | null | undefined) => string {
   const { data } = useQuery({ queryKey: ['chat', 'directory', org.id], queryFn: () => api.get<DirectoryLite>('/api/chat/directory'), staleTime: 60_000 });
   return useMemo(
     () => (actor) => {
-      if (!actor) return '—';
-      if (actor.kind === 'system') return 'System';
-      if (actor.kind === 'user') return actor.id === user.id ? 'Ty' : (data?.users.find((u) => u.id === actor.id)?.name ?? 'Ktoś z zespołu');
-      return data?.agents.find((a) => a.id === actor.id)?.name ?? 'Agent';
+      if (!actor) return '–';
+      if (actor.kind === 'system') return canvasMessages.t('actor.system');
+      if (actor.kind === 'user') return actor.id === user.id ? canvasMessages.t('actor.you') : (data?.users.find((u) => u.id === actor.id)?.name ?? canvasMessages.t('actor.someone'));
+      return data?.agents.find((a) => a.id === actor.id)?.name ?? canvasMessages.t('actor.agent');
     },
     [data, user.id],
   );

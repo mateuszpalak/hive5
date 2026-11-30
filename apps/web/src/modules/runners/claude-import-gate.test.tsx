@@ -6,7 +6,11 @@ const sessionsFor = vi.fn((_deviceId: string | null) => ({ data: { sessions: [] 
 const device = { id: 'd1', orgId: 'o1', ownerId: 'u-me', name: 'MacBook', os: 'macOS', online: true, sharedWith: [], createdAt: '', lastSeenAt: null, revokedAt: null };
 
 vi.mock('@tanstack/react-router', () => ({ useNavigate: () => vi.fn() }));
-vi.mock('@/shell', async () => ({ useSession: () => ({ user: { id: 'u-me' }, org: { id: 'o1' } }), useServerCapability: (await import('@/lib/server-contract')).useServerCapability }));
+vi.mock('@/shell', async () => ({
+  ...(await vi.importActual<object>('@/lib/i18n')),
+  useSession: () => ({ user: { id: 'u-me' }, org: { id: 'o1' } }),
+  useServerCapability: (await import('@/lib/server-contract')).useServerCapability,
+}));
 vi.mock('./api', () => ({
   useDevices: () => ({ data: [device], isLoading: false }),
   useClaudeSessions: (id: string | null) => sessionsFor(id),

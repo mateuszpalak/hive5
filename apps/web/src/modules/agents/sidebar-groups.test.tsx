@@ -15,6 +15,7 @@ vi.mock('@tanstack/react-router', () => ({
   useRouterState: ({ select }: { select: (s: { location: { pathname: string } }) => unknown }) => select({ location: { pathname: '/agents' } }),
 }));
 vi.mock('@/shell', async () => ({
+  ...(await vi.importActual<object>('@/lib/i18n')),
   ...(await import('@/app/sidebar-parts')),
   ...(await import('@/app/SidebarTree')),
   ...(await import('@/app/sidebar-groups')),

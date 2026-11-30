@@ -23,7 +23,8 @@ const base: ProviderInfo = {
 let providers: ProviderInfo[] = [];
 let statuses: Record<string, ProviderAccountStatus> = {};
 
-vi.mock('@/shell', () => ({
+vi.mock('@/shell', async () => ({
+  ...(await vi.importActual<object>('@/lib/i18n')),
   useSession: () => ({ org: { id: 'o1' }, user: { id: 'u1' }, hasRole: () => true }),
   platform: { openExternal: async () => {} },
   // the marketplace fills `catalog.icon`; the panel must render through it

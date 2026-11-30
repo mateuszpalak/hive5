@@ -84,6 +84,7 @@ vi.mock('@tanstack/react-router', () => ({
   Link: ({ children, to }: { children: unknown; to: string }) => <a href={to}>{children as never}</a>,
 }));
 vi.mock('@/shell', async () => ({
+  ...(await vi.importActual<object>('@/lib/i18n')),
   ...(await vi.importActual<typeof import('@/lib/catalog-keys')>('@/lib/catalog-keys')),
   useCatalogItems: (kind?: string) =>
     useQuery({ queryKey: ['marketplace', 'o1', 'items', kind ?? 'all', ''], queryFn: () => get('/api/marketplace/items').then((r) => (r as { items: unknown }).items) }),

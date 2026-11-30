@@ -2,6 +2,9 @@ import { Link } from '@tanstack/react-router';
 import { Badge, Field, Select } from '@/ui';
 import { useProviderStatus } from './api';
 import type { ProviderInfo } from './types';
+import { formMessages } from './form.messages';
+
+const { t: tr } = formMessages;
 
 /** Which program and account a provider's agents run on (shown under the provider picker). */
 export const PROVIDER_RUNTIME: Record<string, string> = {
@@ -23,27 +26,27 @@ export function ProviderAccountLine({ provider }: { provider: ProviderInfo }) {
   return (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted" data-testid="provider-account">
       {status.isLoading ? (
-        <span>Sprawdzam konto {provider.name}…</span>
+        <span>{tr('provider.checking', { provider: provider.name })}</span>
       ) : s?.connected ? (
         <>
-          <Badge tone="success">Połączono</Badge>
+          <Badge tone="success">{tr('provider.connected')}</Badge>
           <span className="min-w-0 truncate">
-            {runtime} · {s.account?.email ?? 'Twoje konto'}
+            {runtime} · {s.account?.email ?? tr('provider.yourAccount')}
             {s.account?.plan && <> · {s.account.plan}</>}
           </span>
         </>
       ) : (
         <>
-          <Badge tone="warning">Nie połączono</Badge>
+          <Badge tone="warning">{tr('provider.notConnected')}</Badge>
           <span className="min-w-0 text-pretty">
-            {s?.error ?? `Brak konta ${provider.name}.`}{' '}
+            {s?.error ?? tr('provider.noAccount', { provider: provider.name })}{' '}
             <Link to="/settings" search={{ tab: 'ai-accounts' } as never} className="font-medium text-accent-hover underline-offset-2 hover:underline dark:text-accent">
-              Ustawienia → Konta AI
+              {tr('provider.settingsLink')}
             </Link>
           </span>
         </>
       )}
-      <span className="basis-full text-subtle">Agent działa na koncie osoby, która go wywołuje ({runtime}).</span>
+      <span className="basis-full text-subtle">{tr('provider.runsAs', { runtime })}</span>
     </div>
   );
 }
@@ -71,7 +74,7 @@ export function ProviderModelFields({
   return (
     <>
       {showProvider && (
-        <Field label="Dostawca AI">
+        <Field label={tr('provider.label')}>
           {(p) => (
             <Select
               {...p}
@@ -85,14 +88,14 @@ export function ProviderModelFields({
               {providers.map((pr) => (
                 <option key={pr.id} value={pr.id} disabled={!pr.available}>
                   {pr.name}
-                  {pr.available ? (pr.status === 'experimental' ? ' (eksperymentalny)' : '') : ' — wkrótce'}
+                  {pr.available ? (pr.status === 'experimental' ? tr('provider.experimental') : '') : tr('provider.soon')}
                 </option>
               ))}
             </Select>
           )}
         </Field>
       )}
-      <Field label="Model">
+      <Field label={tr('provider.model')}>
         {(p) => (
           <Select {...p} value={model} onChange={(e) => onChange({ model: e.target.value })}>
             {models.map((m) => (

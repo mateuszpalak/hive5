@@ -21,6 +21,9 @@ import { ChannelAutonomyOptions, ChannelAutonomySlot, ProjectAutonomySlot } from
 import { StopRulesPanel } from './stop-rules';
 import { WorktreeCleanupPanel } from './worktree-cleanup';
 import './types';
+import { agentsMessages } from './messages';
+
+const { t } = agentsMessages;
 
 export default defineWebModule({
   id: 'agents',
@@ -33,29 +36,132 @@ export default defineWebModule({
     createRoute({ getParentRoute: () => parent, path: '/agents/$agentId', component: lazyRouteComponent(() => import('./AgentPage'), 'AgentPage') }),
     createRoute({ getParentRoute: () => parent, path: '/agents/$agentId/edit', component: lazyRouteComponent(() => import('./AgentForm'), 'AgentEditorPage') }),
   ],
-  navItems: [{ to: '/agents', label: 'Agenci', icon: Bot, order: 15, useBadge: useAgentsWaiting }],
+  navItems: [
+    {
+      to: '/agents',
+      get label() {
+        return t('nav');
+      },
+      icon: Bot,
+      order: 15,
+      useBadge: useAgentsWaiting,
+    },
+  ],
   sidebarSections: [
     { id: 'agents.views', nav: '/agents', order: 5, component: AgentViewsSection },
     { id: 'agents.list', nav: '/agents', order: 10, component: AgentsSection },
   ],
   settingsPanels: [
-    { id: 'ai-accounts', label: 'Konta AI', icon: Sparkles, order: 10, component: AiAccountsPanel },
+    {
+      id: 'ai-accounts',
+      get label() {
+        return t('settings.aiAccounts');
+      },
+      icon: Sparkles,
+      order: 10,
+      component: AiAccountsPanel,
+    },
     // F12 / F7: the chain brake (org default, channel overrides) and the limit pause — admins
-    { id: 'agents-autonomy', label: 'Autonomia agentów', icon: Gauge, order: 15, minRole: 'admin', component: AgentAutonomyPanel },
+    {
+      id: 'agents-autonomy',
+      get label() {
+        return t('settings.autonomy');
+      },
+      icon: Gauge,
+      order: 15,
+      minRole: 'admin',
+      component: AgentAutonomyPanel,
+    },
     // PLQ-428: "Always allow…" rules: everyone sees the ones that concern them, admins all
-    { id: 'agents-permission-rules', label: 'Reguły zgód', icon: ShieldCheck, order: 16, component: PermissionRulesPanel },
+    {
+      id: 'agents-permission-rules',
+      get label() {
+        return t('settings.permissionRules');
+      },
+      icon: ShieldCheck,
+      order: 16,
+      component: PermissionRulesPanel,
+    },
     // PLQ-434: always-ask commands — everyone sees them, admins add their own
-    { id: 'agents-stop-rules', label: 'Reguły zatrzymania', icon: OctagonPause, order: 17, component: StopRulesPanel },
+    {
+      id: 'agents-stop-rules',
+      get label() {
+        return t('settings.stopRules');
+      },
+      icon: OctagonPause,
+      order: 17,
+      component: StopRulesPanel,
+    },
     // PLQ-437: "remove worktree after merge" (admins) and the merged PRs' worktrees waiting for a decision
-    { id: 'agents-worktrees', label: 'Worktree agentów', icon: FolderGit2, order: 18, component: WorktreeCleanupPanel },
+    {
+      id: 'agents-worktrees',
+      get label() {
+        return t('settings.worktrees');
+      },
+      icon: FolderGit2,
+      order: 18,
+      component: WorktreeCleanupPanel,
+    },
   ],
   // "Simple / Technical": how agents answer this person (F10)
   settingsCards: [{ id: 'agents.reply-style', slot: 'profile', order: 500, component: ReplyStyleSettingsCard }],
   paletteCommands: [
-    { id: 'agents.new', label: 'Nowy agent', group: 'Agenci', icon: Bot, keywords: ['agent', 'utwórz', 'dodaj', 'new agent', 'od zera'], run: () => openNewAgent() },
-    { id: 'agents.new-from-template', label: 'Nowy agent z szablonu', group: 'Agenci', icon: LayoutTemplate, keywords: ['agent', 'szablon', 'template', 'marketplace'], run: () => openNewAgent() },
-    { id: 'agents.decided', label: 'Co Hive5 zdecydował za Ciebie', group: 'Agenci', icon: Gauge, keywords: ['autonomia', 'decyzje', 'zgody', 'auto', 'full', 'dziennik'], to: '/agents/decided' },
-    { id: 'agents.new-team', label: 'Nowy zespół agentów', group: 'Agenci', icon: Users, keywords: ['zespół', 'team', 'szablon', 'produktowy'], run: () => openNewAgent({ team: 'product' }) },
+    {
+      id: 'agents.new',
+      get label() {
+        return t('palette.new');
+      },
+      get group() {
+        return t('palette.group');
+      },
+      icon: Bot,
+      get keywords() {
+        return ['agent', 'new agent', t('palette.newKeywords')];
+      },
+      run: () => openNewAgent(),
+    },
+    {
+      id: 'agents.new-from-template',
+      get label() {
+        return t('palette.newFromTemplate');
+      },
+      get group() {
+        return t('palette.group');
+      },
+      icon: LayoutTemplate,
+      get keywords() {
+        return ['agent', 'template', 'marketplace', t('palette.templateKeywords')];
+      },
+      run: () => openNewAgent(),
+    },
+    {
+      id: 'agents.decided',
+      get label() {
+        return t('palette.decided');
+      },
+      get group() {
+        return t('palette.group');
+      },
+      icon: Gauge,
+      get keywords() {
+        return ['auto', 'full', t('palette.decidedKeywords')];
+      },
+      to: '/agents/decided',
+    },
+    {
+      id: 'agents.new-team',
+      get label() {
+        return t('palette.newTeam');
+      },
+      get group() {
+        return t('palette.group');
+      },
+      icon: Users,
+      get keywords() {
+        return ['team', t('palette.newTeamKeywords')];
+      },
+      run: () => openNewAgent({ team: 'product' }),
+    },
   ],
   // idea W1: "N steps · tools · time" under an agent's reply in chat
   slots: {

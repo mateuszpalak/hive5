@@ -3,6 +3,9 @@ import type { Device, DeviceHerdrSettings } from '@hive/contracts';
 import { platform, useServerCapability, type LocalHerdrStatus } from '@/shell';
 import { Switch, toast } from '@/ui';
 import { useSetHerdr } from './api';
+import { herdrMessages } from './herdr.messages';
+
+const { t } = herdrMessages;
 
 const OFF: DeviceHerdrSettings = { export: false, import: false };
 
@@ -18,21 +21,21 @@ export type HerdrDiagnosis = { tone: 'ok' | 'warn' | 'muted'; text: string };
  * found (herdr core of the Herdr app or the herdr TUI), where, its version, and what went wrong.
  */
 export function herdrDiagnosis(s: LocalHerdrStatus | undefined, failed: boolean): HerdrDiagnosis | null {
-  if (failed) return { tone: 'warn', text: 'Hive5 Core na tym komputerze nie podaje stanu herdr — zaktualizuj aplikację Hive5.' };
+  if (failed) return { tone: 'warn', text: t('diag.coreOld') };
   if (!s || (!s.settings.export && !s.settings.import)) return null;
-  if (!s.probes) return { tone: 'warn', text: 'Ta wersja Hive5 Core zna tylko starego herdr (TUI) — zaktualizuj aplikację Hive5, aby działała z aplikacją Herdr.' };
+  if (!s.probes) return { tone: 'warn', text: t('diag.tuiOnly') };
   const ok = s.probes.find((p) => p.ok);
   if (ok) {
     const what = ok.flavor === 'core' ? `herdr core${ok.version ? ` ${ok.version}` : ''}` : 'herdr (TUI)';
-    const counts = `w herdr: ${s.exported} · z herdr: ${s.imported}`;
+    const counts = t('diag.counts', { exported: s.exported, imported: s.imported });
     return { tone: s.lastError ? 'warn' : 'ok', text: `${what} · ${shortPath(ok.socket)} · ${counts}${s.lastError ? ` · ${s.lastError}` : ''}` };
   }
   if (s.probes.length > 0) {
     const p = s.probes[0]!;
-    return { tone: 'warn', text: `herdr nie odpowiada (${shortPath(p.socket)}): ${p.error ?? s.lastError ?? 'brak odpowiedzi'}` };
+    return { tone: 'warn', text: t('diag.noReply', { socket: shortPath(p.socket), error: p.error ?? s.lastError ?? t('diag.noReplyFallback') }) };
   }
   const where = (s.searched ?? []).map(shortPath).join(', ');
-  return { tone: 'warn', text: `Nie znaleziono herdr${where ? ` (szukano: ${where})` : ''}. Uruchom aplikację Herdr.` };
+  return { tone: 'warn', text: where ? t('diag.notFoundWhere', { where }) : t('diag.notFound') };
 }
 
 /**
@@ -70,8 +73,8 @@ export function HerdrToggles({ device, here }: { device: Device; here: boolean }
   const canSave = serverSupports || local;
 
   const save = (next: DeviceHerdrSettings) => {
-    const done = () => toast.success(next.export || next.import ? 'Zapisano — urządzenie zastosuje to w ciągu kilku sekund' : 'Wyłączono integrację z herdr');
-    const failed = (err: unknown) => toast.error('Nie udało się zapisać', { description: (err as Error).message });
+    const done = () => toast.success(next.export || next.import ? t('settings.saved') : t('settings.off'));
+    const failed = (err: unknown) => toast.error(t('saveFailed'), { description: (err as Error).message });
     if (serverSupports) {
       setHerdr.mutate(
         { id: device.id, herdr: next },
@@ -90,28 +93,26 @@ export function HerdrToggles({ device, here }: { device: Device; here: boolean }
 
   const diagnosis = local ? herdrDiagnosis(status.data, status.isError) : null;
   return (
-    <div className="mt-2 space-y-1.5 text-xs" aria-label="Integracja z herdr">
+    <div className="mt-2 space-y-1.5 text-xs" aria-label={t('settings.label')}>
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
         <label className="flex items-center gap-2">
-          <Switch checked={current.export} disabled={pending || !canSave} onChange={(v) => save({ ...current, export: v })} label="Pokaż sesje w herdr" />
+          <Switch checked={current.export} disabled={pending || !canSave} onChange={(v) => save({ ...current, export: v })} label={t('settings.export')} />
           <span>
-            Pokaż sesje w herdr
-            <span className="block text-muted">Agenci Hive5 z tego urządzenia jako karty w herdr</span>
+            {t('settings.export')}
+            <span className="block text-muted">{t('settings.exportHint')}</span>
           </span>
         </label>
         <label className="flex items-center gap-2">
-          <Switch checked={current.import} disabled={pending || !canSave} onChange={(v) => save({ ...current, import: v })} label="Pokaż sesje z herdr" />
+          <Switch checked={current.import} disabled={pending || !canSave} onChange={(v) => save({ ...current, import: v })} label={t('settings.import')} />
           <span>
-            Pokaż sesje z herdr
-            <span className="block text-muted">Agenci uruchomieni w herdr widoczni na Pulpicie (tylko dla Ciebie)</span>
+            {t('settings.import')}
+            <span className="block text-muted">{t('settings.importHint')}</span>
           </span>
         </label>
       </div>
       {!serverSupports && (
         <p className="text-warning" role="note">
-          {local
-            ? 'Serwer Hive5 nie obsługuje jeszcze integracji z herdr — zaktualizuj serwer. Do tego czasu przełączniki działają tylko na tym komputerze: sesje Hive5 pojawią się w herdr, ale sesje z herdr nie trafią na Pulpit.'
-            : 'Serwer Hive5 nie obsługuje jeszcze integracji z herdr — zaktualizuj serwer, aby ją włączyć.'}
+          {local ? t('settings.serverOldLocal') : t('settings.serverOld')}
         </p>
       )}
       {diagnosis && (

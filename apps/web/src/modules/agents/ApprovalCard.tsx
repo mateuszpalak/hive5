@@ -2,34 +2,37 @@ import { useId, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { Ban, Check, CheckCircle2, ChevronRight, ExternalLink, Hand, OctagonPause, ShieldCheck, X, XCircle } from 'lucide-react';
 import { approvalRisk, type ApprovalRisk } from '@hive/contracts';
-import { useSession } from '@/shell';
+import { lazyRecord, useSession } from '@/shell';
 import { Badge, Button, cn, HoldButton, Markdown, RiskChips, Textarea, toast } from '@/ui';
 import { useAgents, useDecideApproval, type LessonScope } from './api';
 import { AgentAvatar } from './components';
 import { AlwaysAllowPanel, useCanAlwaysAllow } from './permission-rules';
 import { pretty, relativeTime } from './format';
 import type { AgentApproval } from './types';
+import { runMessages } from './run.messages';
+
+const { t } = runMessages;
 
 /** Plain-language name of the tool an agent wants to use. */
 export function toolLabel(tool: string | null): string | null {
   if (!tool) return null;
   switch (tool) {
     case 'Bash':
-      return 'Polecenie w terminalu';
+      return t('tool.Bash');
     case 'Write':
-      return 'Zapis pliku';
+      return t('tool.Write');
     case 'Edit':
     case 'MultiEdit':
-      return 'Edycja pliku';
+      return t('tool.Edit');
     case 'NotebookEdit':
-      return 'Edycja notatnika';
+      return t('tool.NotebookEdit');
     case 'WebFetch':
-      return 'Pobranie strony z internetu';
+      return t('tool.WebFetch');
     case 'WebSearch':
-      return 'Wyszukiwanie w internecie';
+      return t('tool.WebSearch');
   }
   const m = /^mcp__(.+?)__(.+)$/.exec(tool);
-  if (!m) return `Narzędzie ${tool}`;
+  if (!m) return t('tool.other', { tool });
   const name = m[2]!.replace(/_/g, ' ');
   return m[1] === 'hive' ? `Hive5: ${name}` : `${m[1]}: ${name}`;
 }
@@ -45,10 +48,7 @@ export function useCanDecide(approval: Pick<AgentApproval, 'actingUserId'>): boo
   return approval.actingUserId === user.id || hasRole('admin');
 }
 
-const LESSON_DONE: Record<LessonScope, string> = {
-  shared: 'Powód zapisany jako lekcja we wspólnej pamięci agenta.',
-  suggested: 'Powód trafił do właściciela agenta jako sugestia lekcji — agent użyje jej po zatwierdzeniu.',
-};
+const LESSON_DONE: Readonly<Record<LessonScope, string>> = lazyRecord(['shared', 'suggested'], (s) => t(`lesson.${s}`));
 
 /**
  * An agent's request for a human decision (ask-first tool call or `request_approval`), the same
@@ -104,9 +104,9 @@ export function ApprovalCard({
         onSuccess: ({ lesson }) => {
           setRejecting(false);
           onDecided?.(decision);
-          toast.success(decision === 'approve' ? 'Zatwierdzono' : 'Odrzucono', lesson ? { description: LESSON_DONE[lesson] } : undefined);
+          toast.success(decision === 'approve' ? t('approved') : t('rejected'), lesson ? { description: LESSON_DONE[lesson] } : undefined);
         },
-        onError: (err) => toast.error('Nie udało się zapisać decyzji', { description: (err as Error).message }),
+        onError: (err) => toast.error(t('decisionFailed'), { description: (err as Error).message }),
       },
     );
   };
@@ -118,7 +118,7 @@ export function ApprovalCard({
 
   return (
     <section
-      aria-label={`Prośba agenta o ${approval.kind === 'tool' ? 'zgodę' : 'decyzję'}: ${approval.title}`}
+      aria-label={t(approval.kind === 'tool' ? 'approval.labelTool' : 'approval.labelDecision', { title: approval.title })}
       // docs/DESIGN.md: a neutral card; waiting and high risk are chips, never a tint or a coloured border
       className={cn(!bare && 'rounded-xl border border-border bg-surface shadow-raised', !bare && (inChat ? 'p-3' : 'p-4'))}
     >
@@ -128,22 +128,26 @@ export function ApprovalCard({
           <div>
             <p className="text-xs text-muted">
               {showAgent && agent ? `${agent.name} · ` : ''}
-              {approval.kind === 'tool' ? 'prosi o zgodę na operację' : 'prosi o decyzję'} · {relativeTime(approval.createdAt)}
+              {approval.kind === 'tool' ? t('approval.asksTool') : t('approval.asksDecision')} · {relativeTime(approval.createdAt)}
             </p>
             <p className="font-medium break-words text-fg">{approval.title}</p>
             {label && approval.kind === 'tool' && <p className="text-xs text-muted">{label}</p>}
             <div className="mt-1.5 flex flex-wrap gap-1">
-              <Badge tone="waiting">{canDecide ? 'Czeka na Ciebie' : 'Czeka na decyzję'}</Badge>
+              <Badge tone="waiting">{canDecide ? t('approval.waitingForYou') : t('approval.waiting')}</Badge>
               {stop ? (
                 <Badge tone="danger" title={stop.description} className="max-w-full whitespace-normal">
                   <OctagonPause aria-hidden />
-                  Reguła zatrzymania: {stop.label}
+                  {t('approval.stopRule', { label: stop.label })}
                 </Badge>
               ) : (
-                high && <Badge tone="danger">Wysokie ryzyko</Badge>
+                high && <Badge tone="danger">{t('approval.highRisk')}</Badge>
               )}
             </div>
-            {stop && <p className="mt-1.5 text-xs text-muted">{stop.description} Takie polecenie zawsze czeka na człowieka — także przy pełnym dostępie agenta; nie da się go zezwolić na stałe.</p>}
+            {stop && (
+              <p className="mt-1.5 text-xs text-muted">
+                {stop.description} {t('approval.stopHint')}
+              </p>
+            )}
           </div>
           <RiskChips risk={risk} />
           {detailInline && (
@@ -155,7 +159,7 @@ export function ApprovalCard({
             <details className="group/details text-sm">
               <summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded text-muted select-none hover:text-fg [&::-webkit-details-marker]:hidden">
                 <ChevronRight className="size-3.5 transition-transform group-open/details:rotate-90" aria-hidden />
-                Szczegóły
+                {t('details')}
               </summary>
               <div className="mt-1.5 space-y-2">
                 {inChat && approval.detail && (
@@ -169,7 +173,7 @@ export function ApprovalCard({
           )}
 
           {!canDecide ? (
-            <p className="text-xs text-muted">Czeka na decyzję osoby, w imieniu której działa agent (albo administratora).</p>
+            <p className="text-xs text-muted">{t('approval.othersDecide')}</p>
           ) : alwaysAllow && canAlwaysAllow ? (
             <AlwaysAllowPanel approval={approval} onCancel={() => setAlwaysAllow(false)} onDone={() => onDecided?.('approve')} />
           ) : rejecting ? (
@@ -185,32 +189,24 @@ export function ApprovalCard({
               }}
             >
               <label htmlFor={reasonId} className="block text-sm font-medium">
-                Powód odmowy <span className="font-normal text-muted">(opcjonalnie)</span>
+                {t('approval.reason')} <span className="font-normal text-muted">{t('optional')}</span>
               </label>
-              <Textarea
-                id={reasonId}
-                autoFocus
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-                maxLength={4000}
-                placeholder="Np. nie wysyłaj niczego do klientów bez mojej zgody"
-                className="min-h-16"
-              />
+              <Textarea id={reasonId} autoFocus value={reason} onChange={(e) => setReason(e.target.value)} maxLength={4000} placeholder={t('approval.reasonPlaceholder')} className="min-h-16" />
               <label className={cn('flex items-start gap-2 text-sm', !reason.trim() && 'text-muted')}>
                 <input type="checkbox" className="mt-0.5 size-4 accent-accent" checked={keepLesson} onChange={(e) => setKeepLesson(e.target.checked)} disabled={!reason.trim()} />
                 <span>
-                  Zapamiętaj jako lekcję
+                  {t('approval.keepLesson')}
                   <span className="block text-xs text-muted">
-                    {isOwner ? 'W pamięci agenta, wspólnej dla zespołu.' : 'Jako sugestia dla właściciela agenta: zacznie działać, gdy ją zatwierdzi.'} Agent dostanie powód od razu.
+                    {isOwner ? t('approval.lessonShared') : t('approval.lessonSuggested')} {t('approval.lessonNow')}
                   </span>
                 </span>
               </label>
               <div className="flex flex-wrap items-center gap-2">
                 <Button type="submit" size="sm" variant="outline" icon={<X className="size-4" />} loading={decide.isPending} className="text-danger">
-                  Odrzuć
+                  {t('reject')}
                 </Button>
                 <Button size="sm" variant="ghost" disabled={decide.isPending} onClick={() => setRejecting(false)}>
-                  Anuluj
+                  {t('cancel')}
                 </Button>
               </div>
             </form>
@@ -222,10 +218,10 @@ export function ApprovalCard({
                   loading={decide.isPending && decide.variables?.decision === 'approve'}
                   disabled={decide.isPending}
                   variant={stop ? 'danger' : 'primary'}
-                  hint={stop ? `Reguła zatrzymania (${stop.label}): przytrzymaj, aby zatwierdzić` : 'Wysokie ryzyko: przytrzymaj, aby zatwierdzić'}
-                  confirmLabel="Na pewno zatwierdź"
+                  hint={stop ? t('approval.holdStop', { label: stop.label }) : t('approval.holdRisk')}
+                  confirmLabel={t('approval.holdConfirm')}
                 >
-                  Przytrzymaj, aby zatwierdzić
+                  {t('approval.hold')}
                 </HoldButton>
               ) : (
                 <Button
@@ -236,15 +232,15 @@ export function ApprovalCard({
                   disabled={decide.isPending}
                   onClick={() => submit('approve')}
                 >
-                  Zatwierdź
+                  {t('approve')}
                 </Button>
               )}
               <Button size="sm" variant="outline" icon={<X className="size-4" />} disabled={decide.isPending} onClick={() => setRejecting(true)}>
-                Odrzuć…
+                {t('approval.rejectMore')}
               </Button>
               {canAlwaysAllow && (
                 <Button size="sm" variant="ghost" icon={<ShieldCheck className="size-4" />} disabled={decide.isPending} onClick={() => setAlwaysAllow(true)}>
-                  Zawsze pozwalaj na…
+                  {t('approval.alwaysAllow')}
                 </Button>
               )}
               {showAgent && (
@@ -255,7 +251,7 @@ export function ApprovalCard({
                   icon={<ExternalLink className="size-4" />}
                   onClick={() => void navigate({ to: '/agents/runs/$runId', params: { runId: approval.runId } })}
                 >
-                  Przebieg
+                  {t('run')}
                 </Button>
               )}
             </div>
@@ -269,15 +265,15 @@ export function ApprovalCard({
 /** A decided approval: one line with the outcome, who decided and the reason. */
 export function ApprovalOutcomeLine({ approval, agentName }: { approval: AgentApproval; agentName?: string | undefined }) {
   const { user } = useSession();
-  const who = approval.decidedBy === user.id ? 'Ty' : null;
+  const who = approval.decidedBy === user.id ? t('you') : null;
   const what =
     approval.status === 'approved' && approval.ruleId
-      ? { icon: <ShieldCheck className="size-4 text-success" />, text: 'Dozwolone regułą' }
+      ? { icon: <ShieldCheck className="size-4 text-success" />, text: t('allowedByRule') }
       : approval.status === 'approved'
-        ? { icon: <CheckCircle2 className="size-4 text-success" />, text: 'Zatwierdzono' }
+        ? { icon: <CheckCircle2 className="size-4 text-success" />, text: t('approved') }
         : approval.status === 'rejected'
-          ? { icon: <XCircle className="size-4 text-danger" />, text: 'Odrzucono' }
-          : { icon: <Ban className="size-4 text-subtle" />, text: 'Prośba wygasła (przebieg się zakończył)' };
+          ? { icon: <XCircle className="size-4 text-danger" />, text: t('rejected') }
+          : { icon: <Ban className="size-4 text-subtle" />, text: t('expired') };
   return (
     <p className="flex min-w-0 items-center gap-2 rounded-lg border border-border bg-surface-2/60 px-3 py-1.5 text-sm text-muted" title={approval.comment ?? undefined}>
       <span className="shrink-0" aria-hidden>
@@ -287,7 +283,7 @@ export function ApprovalOutcomeLine({ approval, agentName }: { approval: AgentAp
         <span className="font-medium text-fg">{what.text}</span>
         {who && approval.status !== 'cancelled' ? ` (${who})` : ''}: {agentName ? `${agentName} · ` : ''}
         {approval.title}
-        {approval.status === 'rejected' && approval.comment ? ` · powód: ${approval.comment}` : ''}
+        {approval.status === 'rejected' && approval.comment ? t('outcome.reason', { reason: approval.comment }) : ''}
       </span>
       {approval.decidedAt && <span className="ml-auto shrink-0 text-xs text-subtle">{relativeTime(approval.decidedAt)}</span>}
     </p>

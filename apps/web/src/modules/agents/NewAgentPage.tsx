@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, ArrowRight, Bot, Check, Download, ExternalLink, PencilLine, Plug, ScrollText, Sparkles, Store } from 'lucide-react';
-import { useCatalogItem, useCatalogItems, useSession } from '@/shell';
+import { lazyRecord, useCatalogItem, useCatalogItems, useSession } from '@/shell';
 import { Badge, Button, cn, DEFAULT_MASCOT, EmptyState, PageHeader, Spinner } from '@/ui';
 // eslint-disable-next-line hive/module-boundaries -- the catalog agent install reuses the marketplace dependency-plan dialog; moving it behind the shell is a follow-up
 import { InstallDialog } from '../marketplace/InstallDialog';
@@ -15,15 +15,13 @@ import { missingDependencies, newAgentStep, previousSearch, searchFor, takeFullF
 import { NeedsList, useTemplateDetails } from './template-parts';
 import { openNewAgent } from './team-templates';
 import type { AgentDetails } from './types';
+import { formMessages } from './form.messages';
 
-const STEP_TEXT: Record<NewAgentStep, string> = {
-  choose: 'Z gotowego szablonu czy od podstaw?',
-  gallery: 'Wybierz szablon i dopasuj go.',
-  template: 'Dopasuj ustawienia z szablonu do zespołu.',
-  blank: 'Nazwa, rola, instrukcje i uprawnienia.',
-};
+const { t: tr, rich } = formMessages;
 
-const BACK_LABEL: Record<NewAgentStep, string> = { choose: '', gallery: 'Wstecz', blank: 'Wstecz', template: 'Inne szablony' };
+const STEP_TEXT: Readonly<Record<NewAgentStep, string>> = lazyRecord(['choose', 'gallery', 'template', 'blank'], (s) => tr(`page.step.${s}`));
+
+const BACK_LABEL: Readonly<Record<NewAgentStep, string>> = lazyRecord(['choose', 'gallery', 'template', 'blank'], (s) => (s === 'choose' ? '' : s === 'template' ? tr('otherTemplates') : tr('back')));
 
 const KIND_ICON: Partial<Record<CatalogKind, ReactNode>> = { skill: <Sparkles />, app: <Plug />, agent: <Bot />, guideline: <ScrollText /> };
 
@@ -55,7 +53,7 @@ export function NewAgentPage() {
 
   return (
     <div className="flex h-full flex-col">
-      <PageHeader title="Nowy agent" description={STEP_TEXT[step]} icon={<Bot />} />
+      <PageHeader title={tr('newAgent')} description={STEP_TEXT[step]} icon={<Bot />} />
       <div className="flex-1 overflow-y-auto">
         <div className={cn('mx-auto w-full px-4 pt-4 pb-6 sm:px-6 sm:pt-6', step === 'gallery' ? 'max-w-5xl' : 'max-w-3xl')}>
           {back && (
@@ -85,11 +83,11 @@ function StartChooser({ onPick }: { onPick: (step: 'gallery' | 'blank') => void 
   const items = useCatalogItems('agent');
   const count = items.data?.length;
   return (
-    <div role="group" aria-label="Jak chcesz zacząć?" className="grid gap-3 sm:grid-cols-2">
+    <div role="group" aria-label={tr('page.howToStart')} className="grid gap-3 sm:grid-cols-2">
       <StartOption
-        title="Z szablonu"
-        description="Gotowy członek zespołu z katalogu: rola, instrukcje, skille i aplikacje. Dopasujesz go przed zapisaniem."
-        meta={count ? `${count} ${count === 1 ? 'szablon' : count < 5 ? 'szablony' : 'szablonów'} w katalogu` : 'Katalog Marketplace'}
+        title={tr('page.fromTemplate')}
+        description={tr('page.fromTemplateHelp')}
+        meta={count ? tr('page.templateCount', { count }) : tr('page.catalog')}
         onClick={() => onPick('gallery')}
         art={
           <span className="flex -space-x-3" aria-hidden>
@@ -107,9 +105,9 @@ function StartChooser({ onPick }: { onPick: (step: 'gallery' | 'blank') => void 
         autoFocus
       />
       <StartOption
-        title="Od zera"
-        description="Pusty formularz: sam nadajesz nazwę, rolę, osobowość, instrukcje i uprawnienia."
-        meta="Pełna kontrola"
+        title={tr('page.blank')}
+        description={tr('page.blankHelp')}
+        meta={tr('page.fullControl')}
         onClick={() => onPick('blank')}
         art={
           <span className="relative flex items-end" aria-hidden>
@@ -148,16 +146,16 @@ function TemplateGallery({ onPick }: { onPick: (slug: string) => void }) {
   const list = items.data ?? [];
   const details = useTemplateDetails(list);
   if (items.isLoading) return <Spinner className="mx-auto my-12 size-6" />;
-  if (items.isError) return <EmptyState icon={<Bot />} title="Nie udało się wczytać szablonów" description={(items.error as Error).message} />;
+  if (items.isError) return <EmptyState icon={<Bot />} title={tr('templates.loadFailed')} description={(items.error as Error).message} />;
   if (list.length === 0) {
     return (
       <EmptyState
         icon={<Store />}
-        title="Brak szablonów agentów"
-        description="Katalog nie ma jeszcze żadnego agenta. Zajrzyj do Marketplace albo utwórz agenta od zera."
+        title={tr('templates.empty')}
+        description={tr('templates.emptyHint')}
         action={
           <Link to="/marketplace" search={{ tab: 'agent' }} className="text-sm font-medium text-link hover:text-link-hover hover:underline">
-            Otwórz Marketplace
+            {tr('templates.openMarketplace')}
           </Link>
         }
       />
@@ -165,7 +163,7 @@ function TemplateGallery({ onPick }: { onPick: (slug: string) => void }) {
   }
   return (
     <div className="space-y-4">
-      <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-label="Szablony agentów">
+      <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-label={tr('templates.label')}>
         {list.map((item, i) => (
           <li key={item.slug}>
             <TemplateCard item={item} detail={details[i]?.data ?? null} onPick={() => onPick(item.slug)} autoFocus={i === 0} />
@@ -173,9 +171,9 @@ function TemplateGallery({ onPick }: { onPick: (slug: string) => void }) {
         ))}
       </ul>
       <p className="flex flex-wrap items-center gap-x-1.5 text-sm text-muted">
-        Szukasz czegoś innego?
+        {tr('templates.lookingElse')}
         <Link to="/marketplace" search={{ tab: 'agent' }} className="inline-flex items-center gap-1 font-medium text-link underline-offset-2 hover:text-link-hover hover:underline">
-          Więcej w Marketplace <ArrowRight className="size-3.5" />
+          {tr('templates.more')} <ArrowRight className="size-3.5" />
         </Link>
       </p>
     </div>
@@ -195,7 +193,7 @@ function TemplateCard({ item, detail, onPick, autoFocus }: { item: CatalogItemVi
         <AgentAvatar agent={{ name: item.name, avatar: t?.avatar ?? item.icon, status: 'idle', slug: item.slug }} size="lg" />
         <span className="min-w-0 flex-1">
           <span className="block truncate font-semibold">{item.name}</span>
-          <span className="block truncate text-sm text-muted">{t ? t.role || 'Agent' : ' '}</span>
+          <span className="block truncate text-sm text-muted">{t ? t.role || tr('agent') : ' '}</span>
         </span>
       </span>
       <span className="line-clamp-3 text-sm text-pretty text-muted">{item.description}</span>
@@ -217,20 +215,20 @@ function DependencyRow({ dep, canInstall, onInstall }: { dep: DependencyView; ca
       <span className="grid size-7 shrink-0 place-items-center rounded-md bg-surface-2 text-muted [&>svg]:size-4">{KIND_ICON[dep.kind] ?? <Sparkles />}</span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-medium">{dep.name ?? dep.slug}</span>
-        <span className="block truncate text-xs text-muted">{dep.kind === 'app' ? 'Aplikacja' : dep.kind === 'skill' ? 'Skill' : dep.kind}</span>
+        <span className="block truncate text-xs text-muted">{dep.kind === 'app' ? tr('dep.app') : dep.kind === 'skill' ? tr('dep.skill') : dep.kind}</span>
       </span>
       {installed ? (
         <span className="inline-flex items-center gap-1 text-xs text-success">
-          <Check className="size-3.5" /> Zainstalowane
+          <Check className="size-3.5" /> {tr('dep.installed')}
         </span>
       ) : !dep.available ? (
-        <Badge tone="danger">Niedostępne w katalogu</Badge>
+        <Badge tone="danger">{tr('dep.unavailable')}</Badge>
       ) : canInstall ? (
         <Button size="sm" variant="outline" icon={<Download className="size-3.5" />} onClick={onInstall}>
-          Zainstaluj
+          {tr('dep.install')}
         </Button>
       ) : (
-        <Badge tone="warning">Niezainstalowane</Badge>
+        <Badge tone="warning">{tr('dep.notInstalled')}</Badge>
       )}
     </li>
   );
@@ -248,7 +246,7 @@ function TemplateReview({ slug, onSaved }: { slug: string; onSaved: (a: AgentDet
 
   if (item.isLoading) return <Spinner className="mx-auto my-12 size-6" />;
   if (item.isError || !item.data) {
-    return <EmptyState icon={<Bot />} title="Nie znaleziono szablonu" description={item.error ? (item.error as Error).message : `W katalogu nie ma agenta „${slug}”.`} />;
+    return <EmptyState icon={<Bot />} title={tr('template.notFound')} description={item.error ? (item.error as Error).message : tr('template.notInCatalog', { slug })} />;
   }
   const detail = item.data;
   const t = templateFields(detail);
@@ -258,44 +256,40 @@ function TemplateReview({ slug, onSaved }: { slug: string; onSaved: (a: AgentDet
 
   return (
     <div className="space-y-4">
-      <section aria-label="Szablon" className="rounded-xl border border-border bg-surface p-4">
+      <section aria-label={tr('template.label')} className="rounded-xl border border-border bg-surface p-4">
         <div className="flex items-start gap-3">
           <AgentAvatar agent={{ name: detail.name, avatar: t.avatar, status: 'idle', slug }} size="xl" />
           <div className="min-w-0 flex-1 space-y-1">
             <h2 className="font-display text-lg font-bold">{detail.name}</h2>
             {t.role && <p className="text-sm">{t.role}</p>}
             <p className="text-xs text-muted">
-              Szablon z Marketplace · {detail.author} · v{detail.version} ·{' '}
+              {tr('template.from', { author: detail.author, version: detail.version })}{' '}
               <Link to="/marketplace/item/$kind/$slug" params={{ kind: 'agent', slug }} className="inline-flex items-center gap-0.5 text-link underline-offset-2 hover:text-link-hover hover:underline">
-                Szczegóły <ExternalLink className="size-3" />
+                {tr('details')} <ExternalLink className="size-3" />
               </Link>
             </p>
           </div>
         </div>
         {existing && (
           <p className="mt-3 rounded-lg bg-surface-2 px-3 py-2 text-xs text-muted">
-            Ten szablon jest już w zespole jako{' '}
-            <Link to="/agents/$agentId" params={{ agentId: existing.id }} className="font-medium text-link hover:underline">
-              {existing.name}
-            </Link>
-            . Zapisanie utworzy osobnego agenta, którego możesz ustawić po swojemu.
+            {rich('template.existing', {
+              agent: (
+                <Link to="/agents/$agentId" params={{ agentId: existing.id }} className="font-medium text-link hover:underline">
+                  {existing.name}
+                </Link>
+              ),
+            })}
           </p>
         )}
         {deps.length > 0 && (
           <div className="mt-4 space-y-2">
-            <h3 className="text-sm font-semibold">Czego potrzebuje</h3>
-            <ul className="divide-y divide-border rounded-lg border border-border" aria-label="Wymagane skille i aplikacje">
+            <h3 className="text-sm font-semibold">{tr('template.needs')}</h3>
+            <ul className="divide-y divide-border rounded-lg border border-border" aria-label={tr('template.needsLabel')}>
               {deps.map((d) => (
                 <DependencyRow key={`${d.kind}:${d.slug}`} dep={d} canInstall={isAdmin} onInstall={() => setInstalling(d)} />
               ))}
             </ul>
-            {missing.length > 0 && (
-              <p className="text-xs text-muted">
-                {isAdmin
-                  ? 'Agenta możesz utworzyć od razu — niezainstalowane skille i aplikacje zacznie używać po ich instalacji.'
-                  : 'Agenta możesz utworzyć od razu. Brakujące skille i aplikacje zainstaluje administrator organizacji w Marketplace.'}
-              </p>
-            )}
+            {missing.length > 0 && <p className="text-xs text-muted">{isAdmin ? tr('template.missingAdmin') : tr('template.missingMember')}</p>}
           </div>
         )}
       </section>

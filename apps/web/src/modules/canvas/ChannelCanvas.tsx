@@ -11,6 +11,9 @@ import { formatDateTime, pluralConflicts, timeAgo } from './format';
 import { HistoryView } from './HistoryView';
 import { hasConflictMarkers, threeWayMerge } from './merge';
 import { PublishDialog } from './PublishDialog';
+import { canvasMessages } from './messages';
+
+const { t } = canvasMessages;
 
 type Mode = 'view' | 'edit' | 'history';
 type EditorView = 'write' | 'preview' | 'split';
@@ -34,7 +37,7 @@ export function isDirty(d: Draft): boolean {
 
 /** "Merge": rebase the draft on a newer document with a three-way merge. */
 export function mergeDraft(d: Draft, current: CanvasDocument): { draft: Draft; conflicts: number } {
-  const merged = threeWayMerge(d.baseBody, d.body, current.body, { mine: 'Twoja wersja', theirs: `Wersja ${current.revision}` });
+  const merged = threeWayMerge(d.baseBody, d.body, current.body, { mine: t('merge.yours'), theirs: t('merge.revision', { revision: current.revision }) });
   const title = d.title !== d.baseTitle ? d.title : current.title;
   return { draft: { title, body: merged.text, baseRevision: current.revision, baseTitle: current.title, baseBody: current.body }, conflicts: merged.conflicts };
 }
@@ -71,7 +74,7 @@ export function ChannelCanvas({ channelId, channelName, layout, onClose }: { cha
 
   if (q.isLoading)
     return (
-      <Shell layout={layout} onClose={onClose} title="Dokument kanału">
+      <Shell layout={layout} onClose={onClose} title={t('channelDocument')}>
         <Spinner className="mx-auto my-10 size-5" />
       </Shell>
     );
@@ -79,17 +82,13 @@ export function ChannelCanvas({ channelId, channelName, layout, onClose }: { cha
     const err = q.error;
     const disabled = err instanceof ApiError && err.code === 'feature_disabled';
     return (
-      <Shell layout={layout} onClose={onClose} title="Dokument kanału">
-        <EmptyState
-          icon={<FileText />}
-          title={disabled ? 'Dokument kanału jest wyłączony' : 'Nie udało się wczytać dokumentu'}
-          description={disabled ? 'Administrator wyłączył tę funkcję w organizacji.' : (err as Error | null)?.message}
-        />
+      <Shell layout={layout} onClose={onClose} title={t('channelDocument')}>
+        <EmptyState icon={<FileText />} title={disabled ? t('error.disabled') : t('error.load')} description={disabled ? t('error.disabledHint') : (err as Error | null)?.message} />
       </Shell>
     );
   }
 
-  const title = canvas.title || (channelName ? `Dokument #${channelName}` : 'Dokument kanału');
+  const title = canvas.title || (channelName ? t('documentOf', { channel: channelName }) : t('channelDocument'));
   const remoteNewer = draft !== null && canvas.revision > draft.baseRevision;
   const tooLarge = draft !== null && byteLength(draft.body) + byteLength(draft.title) > CANVAS_MAX_BYTES;
   const markers = draft !== null && hasConflictMarkers(draft.body);
@@ -113,13 +112,13 @@ export function ChannelCanvas({ channelId, channelName, layout, onClose }: { cha
       store(saved);
       setConflict(null);
       stopEdit();
-      toast.success(saved.revision === canvas.revision ? 'Bez zmian' : `Zapisano wersję ${saved.revision}`);
+      toast.success(saved.revision === canvas.revision ? t('unchanged') : t('savedRevision', { revision: saved.revision }));
     } catch (err) {
       if (err instanceof ApiError && err.code === CANVAS_CONFLICT_CODE) {
         const details = err.details as CanvasConflictDetails;
         store(details.current);
         setConflict(details.current);
-      } else toast.error('Nie udało się zapisać', { description: (err as Error).message });
+      } else toast.error(t('saveFailed'), { description: (err as Error).message });
     } finally {
       setSaving(false);
     }
@@ -132,9 +131,8 @@ export function ChannelCanvas({ channelId, channelName, layout, onClose }: { cha
     setConflict(null);
     setShowRemote(false);
     setEditorView('write');
-    if (conflicts)
-      toast.warning(`Do rozstrzygnięcia: ${pluralConflicts(conflicts)}`, { description: 'Sporne fragmenty są oznaczone liniami <<<<<<<, ======= i >>>>>>>. Zostaw właściwą treść i usuń znaczniki.' });
-    else toast.success('Połączono zmiany bez konfliktów', { description: 'Sprawdź treść i zapisz.' });
+    if (conflicts) toast.warning(t('toResolve', { conflicts: pluralConflicts(conflicts) }), { description: t('toResolveHint') });
+    else toast.success(t('mergedClean'), { description: t('mergedCleanHint') });
   };
 
   const onConflict = (choice: ConflictChoice) => {
@@ -143,7 +141,7 @@ export function ChannelCanvas({ channelId, channelName, layout, onClose }: { cha
     else if (choice === 'theirs') {
       setConflict(null);
       stopEdit();
-      toast.info(`Wczytano wersję ${conflict.revision}`);
+      toast.info(t('loadedRevision', { revision: conflict.revision }));
     } else merge(conflict);
   };
 
@@ -162,11 +160,11 @@ export function ChannelCanvas({ channelId, channelName, layout, onClose }: { cha
       {draft !== null
         ? // while editing: the version the edit is based on (a newer saved one is announced below)
           draft.baseRevision === 0
-          ? 'Edytujesz nowy dokument'
-          : `Edytujesz wersję ${draft.baseRevision}${remoteNewer ? ` · zapisano już wersję ${canvas.revision}` : ''}`
+          ? t('editingNew')
+          : `${t('editingRevision', { revision: draft.baseRevision })}${remoteNewer ? t('alreadySaved', { revision: canvas.revision }) : ''}`
         : canvas.revision === 0
-          ? 'Jeszcze pusty'
-          : `Wersja ${canvas.revision} · ${actorName(canvas.updatedBy)} · ${timeAgo(canvas.updatedAt)}`}
+          ? t('stillEmpty')
+          : t('revisionMeta', { revision: canvas.revision, author: actorName(canvas.updatedBy), ago: timeAgo(canvas.updatedAt) })}
     </p>
   );
 
@@ -174,7 +172,7 @@ export function ChannelCanvas({ channelId, channelName, layout, onClose }: { cha
     mode === 'edit' && draft ? (
       <>
         <Button variant="ghost" size="sm" onClick={cancelEdit} disabled={saving}>
-          Anuluj
+          {t('cancel')}
         </Button>
         <Button
           variant="primary"
@@ -182,10 +180,10 @@ export function ChannelCanvas({ channelId, channelName, layout, onClose }: { cha
           icon={<Save className="size-4" />}
           loading={saving}
           disabled={markers || tooLarge}
-          title={markers ? 'Najpierw rozstrzygnij konflikty' : 'Zapisz (Ctrl+S)'}
+          title={markers ? t('resolveFirst') : t('saveShortcut')}
           onClick={() => void save(draft)}
         >
-          Zapisz
+          {t('save')}
         </Button>
       </>
     ) : (
@@ -198,30 +196,31 @@ export function ChannelCanvas({ channelId, channelName, layout, onClose }: { cha
           onClick={() => setMode(mode === 'history' ? 'view' : 'history')}
           disabled={canvas.revision === 0}
         >
-          <span className={cn(layout === 'panel' && 'sr-only')}>Historia</span>
+          <span className={cn(layout === 'panel' && 'sr-only')}>{t('history')}</span>
         </Button>
-        <Button variant="ghost" size="sm" icon={<BookOpenCheck className="size-4" />} onClick={() => setPublishing(true)} disabled={!canvas.body.trim()} title="Opublikuj do wiedzy">
-          <span className={cn(layout === 'panel' && 'sr-only')}>{canvas.publishedDocId ? 'Aktualizuj w wiedzy' : 'Opublikuj do wiedzy'}</span>
+        <Button variant="ghost" size="sm" icon={<BookOpenCheck className="size-4" />} onClick={() => setPublishing(true)} disabled={!canvas.body.trim()} title={t('publish')}>
+          <span className={cn(layout === 'panel' && 'sr-only')}>{canvas.publishedDocId ? t('updatePublished') : t('publish')}</span>
         </Button>
         {canWrite && (
           <Button variant="primary" size="sm" icon={<Pencil className="size-4" />} onClick={startEdit}>
-            Edytuj
+            {t('edit')}
           </Button>
         )}
       </>
     );
 
   return (
-    <Shell layout={layout} onClose={mode === 'edit' ? undefined : onClose} title={mode === 'edit' ? 'Edycja dokumentu' : title} meta={meta} actions={actions}>
+    <Shell layout={layout} onClose={mode === 'edit' ? undefined : onClose} title={mode === 'edit' ? t('editing') : title} meta={meta} actions={actions}>
       {canvas.publishedDocId && mode === 'view' && (
         <div className="mb-3 flex flex-wrap items-center gap-2 text-xs text-muted">
           <Badge>
-            <BookOpenCheck className="size-3" />W wiedzy
+            <BookOpenCheck className="size-3" />
+            {t('inKnowledge')}
           </Badge>
           <Link to="/knowledge/doc/$docId" params={{ docId: canvas.publishedDocId }} className="text-link">
-            Otwórz opublikowany dokument
+            {t('openPublished')}
           </Link>
-          {publishedStale && <span>· są zmiany od publikacji</span>}
+          {publishedStale && <span>{t('changedSincePublish')}</span>}
         </div>
       )}
 
@@ -236,12 +235,12 @@ export function ChannelCanvas({ channelId, channelName, layout, onClose }: { cha
         ) : (
           <EmptyState
             icon={<FileText />}
-            title="Dokument jest pusty"
-            description="Wspólna notatka kanału: plan, ustalenia, oś czasu. Agenci w kanale też mogą ją czytać i uzupełniać."
+            title={t('emptyTitle')}
+            description={t('emptyHint')}
             action={
               canWrite ? (
                 <Button variant="primary" icon={<Pencil className="size-4" />} onClick={startEdit}>
-                  Zacznij pisać
+                  {t('startWriting')}
                 </Button>
               ) : undefined
             }
@@ -254,14 +253,12 @@ export function ChannelCanvas({ channelId, channelName, layout, onClose }: { cha
             <div role="status" className="rounded-lg border border-warning/40 bg-accent-soft/50 p-3 text-sm">
               <div className="flex flex-wrap items-center gap-2">
                 <TriangleAlert className="size-4 text-warning" />
-                <span className="flex-1">
-                  W międzyczasie zapisano wersję {canvas.revision} ({actorName(canvas.updatedBy)}, {timeAgo(canvas.updatedAt)}).
-                </span>
+                <span className="flex-1">{t('remoteNewer', { revision: canvas.revision, author: actorName(canvas.updatedBy), ago: timeAgo(canvas.updatedAt) })}</span>
                 <Button size="sm" variant="ghost" onClick={() => setShowRemote((v) => !v)}>
-                  {showRemote ? 'Ukryj zmiany' : 'Pokaż zmiany'}
+                  {showRemote ? t('hideChanges') : t('showChanges')}
                 </Button>
                 <Button size="sm" variant="outline" onClick={() => merge(canvas)}>
-                  Połącz teraz
+                  {t('mergeNow')}
                 </Button>
               </div>
               {showRemote && <DiffView className="mt-3" before={draft.baseBody} after={canvas.body} />}
@@ -269,17 +266,17 @@ export function ChannelCanvas({ channelId, channelName, layout, onClose }: { cha
           )}
           {markers && (
             <p role="alert" className="rounded-lg border border-danger/40 bg-danger-soft p-2 text-sm text-danger">
-              Dokument zawiera znaczniki konfliktu (&lt;&lt;&lt;&lt;&lt;&lt;&lt; / ======= / &gt;&gt;&gt;&gt;&gt;&gt;&gt;). Zostaw właściwą treść i usuń znaczniki, aby zapisać.
+              {t('markers')}
             </p>
           )}
           {tooLarge && (
             <p role="alert" className="text-sm text-danger">
-              Dokument jest za duży (limit 256 KB).
+              {t('tooLarge')}
             </p>
           )}
           <Input
-            aria-label="Tytuł dokumentu"
-            placeholder="Tytuł (opcjonalnie)"
+            aria-label={t('titleLabel')}
+            placeholder={t('titlePlaceholder')}
             value={draft.title}
             maxLength={200}
             onChange={(e) => setDraft({ ...draft, title: e.target.value })}
@@ -289,20 +286,20 @@ export function ChannelCanvas({ channelId, channelName, layout, onClose }: { cha
             <Tabs
               variant="pill"
               items={[
-                { id: 'write', label: 'Edytor', icon: <Pencil /> },
-                { id: 'preview', label: 'Podgląd', icon: <Eye /> },
-                ...(layout === 'page' ? [{ id: 'split' as const, label: 'Obok siebie', icon: <Columns2 /> }] : []),
+                { id: 'write', label: t('view.write'), icon: <Pencil /> },
+                { id: 'preview', label: t('view.preview'), icon: <Eye /> },
+                ...(layout === 'page' ? [{ id: 'split' as const, label: t('view.split'), icon: <Columns2 /> }] : []),
               ]}
               value={editorView}
               onChange={setEditorView}
             />
-            <span className="ml-auto hidden text-xs text-subtle sm:inline">Markdown · Ctrl+S zapisuje · Esc anuluje</span>
+            <span className="ml-auto hidden text-xs text-subtle sm:inline">{t('editorHint')}</span>
           </div>
           <div className={cn('grid min-h-0 flex-1 gap-3', editorView === 'split' && 'md:grid-cols-2')}>
             {editorView !== 'preview' && (
               <Textarea
                 ref={textarea}
-                aria-label="Treść dokumentu (markdown)"
+                aria-label={t('bodyLabel')}
                 className="min-h-[50vh] flex-1 resize-y font-mono text-sm leading-6"
                 value={draft.body}
                 onChange={(e) => setDraft({ ...draft, body: e.target.value })}
@@ -311,8 +308,8 @@ export function ChannelCanvas({ channelId, channelName, layout, onClose }: { cha
               />
             )}
             {editorView !== 'write' && (
-              <div className="min-h-[50vh] overflow-auto rounded-lg border border-border bg-surface p-4 scrollbar-thin" aria-label="Podgląd">
-                {draft.body.trim() ? <Markdown>{draft.body}</Markdown> : <p className="text-sm text-muted">Podgląd pojawi się, gdy zaczniesz pisać.</p>}
+              <div className="min-h-[50vh] overflow-auto rounded-lg border border-border bg-surface p-4 scrollbar-thin" aria-label={t('preview')}>
+                {draft.body.trim() ? <Markdown>{draft.body}</Markdown> : <p className="text-sm text-muted">{t('previewEmpty')}</p>}
               </div>
             )}
           </div>
@@ -329,9 +326,9 @@ export function ChannelCanvas({ channelId, channelName, layout, onClose }: { cha
           stopEdit();
         }}
         danger
-        title="Porzucić zmiany?"
-        description="Niezapisane zmiany w dokumencie zostaną utracone."
-        confirmLabel="Porzuć"
+        title={t('discardTitle')}
+        description={t('discardDescription')}
+        confirmLabel={t('discard')}
       />
     </Shell>
   );
@@ -362,7 +359,7 @@ function Shell({
         </div>
         <div className="flex shrink-0 items-center gap-1">{actions}</div>
         {onClose && (
-          <Button variant="ghost" size="icon-sm" aria-label="Zamknij dokument" onClick={onClose}>
+          <Button variant="ghost" size="icon-sm" aria-label={t('closeDocument')} onClick={onClose}>
             <X className="size-4" />
           </Button>
         )}

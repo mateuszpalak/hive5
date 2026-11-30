@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { agentsMessages } from './messages';
 
 /**
  * U7 — a team template: several catalog agents created at once, through the same two-step dialog as a
@@ -15,14 +16,22 @@ export interface TeamTemplate {
 export const TEAM_TEMPLATES: readonly TeamTemplate[] = [
   {
     id: 'product',
-    name: 'Zespół produktowy',
-    description: 'Od pomysłu do wdrożenia: rozpoznanie, plan, implementacja, testy i recenzja kodu.',
+    get name() {
+      return agentsMessages.t('team.product');
+    },
+    get description() {
+      return agentsMessages.t('team.productDescription');
+    },
     agents: ['product-discovery', 'tech-planner', 'implementer', 'qa-tester', 'code-reviewer'],
   },
   {
     id: 'maintenance',
-    name: 'Zespół utrzymania',
-    description: 'Zgłoszenia błędów, poprawki z recenzją i codzienne podsumowanie dla zespołu.',
+    get name() {
+      return agentsMessages.t('team.maintenance');
+    },
+    get description() {
+      return agentsMessages.t('team.maintenanceDescription');
+    },
     agents: ['bug-triager', 'implementer', 'code-reviewer', 'team-digest'],
   },
 ];

@@ -22,24 +22,17 @@ import {
   Wrench,
   type LucideIcon,
 } from 'lucide-react';
-import {
-  AGENT_ACTIVITY_VERB_LABELS,
-  activityVerbLabel,
-  BACKGROUND_RUN_MS,
-  summarizeActivity,
-  type AgentActivityRow,
-  type AgentActivityVerb,
-  type AgentRunWorkSummary,
-  type AgentWorkTool,
-  type RunStatus,
-} from '@hive/contracts';
-import { useWsEvent, useWsTopic, type AgentReplySlotProps } from '@/shell';
+import { activityVerbLabel, BACKGROUND_RUN_MS, summarizeActivity, type AgentActivityRow, type AgentActivityVerb, type AgentRunWorkSummary, type AgentWorkTool, type RunStatus } from '@hive/contracts';
+import { lazyRecord, useWsEvent, useWsTopic, type AgentReplySlotProps } from '@/shell';
 import { cn, Spinner } from '@/ui';
 import { foldActivity, mergeActivity, type ActivityItem } from './activity';
 import { ICONS } from './ActivityView';
 import { agentKeys, useRun, useRunActivity, useWorkSummary } from './api';
-import { clockTime, countOf, pretty, shortDuration, spanMs } from './format';
+import { ACTIVITY_VERB_LABEL, clockTime, pretty, shortDuration, spanMs } from './format';
 import { buildTranscript } from './transcript';
+import { runMessages } from './run.messages';
+
+const { t: tr } = runMessages;
 
 /**
  * Idea W1 — under an agent's reply in chat: the run behind it in one collapsed line
@@ -55,24 +48,7 @@ const MAX_ITEMS = 40;
 const CLIP = 600;
 
 /** what the agent is doing right now (the run page's labels are in the past tense) */
-const NOW: Record<AgentActivityVerb, string> = {
-  read: 'Czyta',
-  searched: 'Szuka',
-  edited: 'Edytuje',
-  created: 'Tworzy',
-  deleted: 'Usuwa',
-  ran: 'Uruchamia',
-  tested: 'Uruchamia testy',
-  fetched: 'Pobiera',
-  called: 'Używa narzędzia',
-  delegated: 'Zleca',
-  asked: 'Czeka na zgodę',
-  allowed: 'Dozwolone regułą',
-  replied: 'Odpowiada',
-  thought: 'Myśli',
-  guarded: 'Bezpiecznik',
-  failed: 'Błąd',
-};
+const NOW: Readonly<Record<AgentActivityVerb, string>> = lazyRecord(Object.keys(ACTIVITY_VERB_LABEL) as AgentActivityVerb[], (v) => tr(`now.${v}`));
 
 const TOOL_ICONS: Record<string, LucideIcon> = {
   files: FileText,
@@ -88,7 +64,7 @@ const TOOL_ICONS: Record<string, LucideIcon> = {
   code: Code2,
 };
 
-const stepCount = (n: number) => countOf(n, 'krok', 'kroki', 'kroków');
+const stepCount = (n: number) => tr('steps', { count: n });
 const rowIcon = (row: AgentActivityRow): LucideIcon => (row.object === 'task list' ? ListChecks : (ICONS[row.verb] ?? Wrench));
 
 /** one-second clock while the run is live (durations tick) */
@@ -156,20 +132,20 @@ function WorkBlock({ runId, streaming }: { runId: string; streaming: boolean }) 
         <div id={panelId} className="mt-1 animate-pop-in rounded-lg border border-border bg-surface px-1 py-1 shadow-sm">
           {activityQ.isLoading && !rows.length ? (
             <p className="flex items-center gap-2 px-2 py-1.5 text-xs text-muted">
-              <Spinner className="size-3.5" label="Wczytuję kroki" /> Wczytuję kroki…
+              <Spinner className="size-3.5" label={tr('work.loadingSteps')} /> {tr('work.loadingSteps')}…
             </p>
           ) : activityQ.isError && !rows.length ? (
             <p className="flex flex-wrap items-center gap-2 px-2 py-1.5 text-xs text-danger">
-              Nie udało się wczytać kroków.
+              {tr('work.loadStepsFailed')}
               <button type="button" className="font-medium underline underline-offset-2" onClick={() => void activityQ.refetch()}>
-                Spróbuj ponownie
+                {tr('tryAgain')}
               </button>
             </p>
           ) : (
             <Steps runId={runId} rows={rows} now={now} />
           )}
           <div className="flex items-center justify-between gap-3 border-t border-border px-2 pt-1.5 pb-1 text-xs">
-            <span className="text-subtle tabular-nums">Start {clockTime(summary.startedAt)}</span>
+            <span className="text-subtle tabular-nums">{tr('work.start', { time: clockTime(summary.startedAt) })}</span>
             <span className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
               {/* PLQ-431: the live changes of the worktree, with line comments for the agent */}
               {changedFiles(rows) && (
@@ -179,12 +155,12 @@ function WorkBlock({ runId, streaming }: { runId: string; streaming: boolean }) 
                   hash="zmiany"
                   className="inline-flex items-center gap-1 font-medium text-link underline-offset-2 hover:text-link-hover hover:underline"
                 >
-                  Zmiany w plikach
+                  {tr('work.fileChanges')}
                   <ArrowUpRight className="size-3.5" aria-hidden />
                 </Link>
               )}
               <Link to="/agents/runs/$runId" params={{ runId }} className="inline-flex items-center gap-1 font-medium text-link underline-offset-2 hover:text-link-hover hover:underline">
-                Pełny przebieg
+                {tr('work.fullRun')}
                 <ArrowUpRight className="size-3.5" aria-hidden />
               </Link>
             </span>
@@ -213,8 +189,8 @@ function SummaryLine({ summary: s, active, open, now, panelId, onToggle }: { sum
 
   // the step itself when there is one to name: "Editing src/pay.ts" live, "Edited src/pay.ts" for a single step
   const step = active && !blocked ? s.current : single || null;
-  const lead = step ? { verb: active ? NOW[step.verb] : AGENT_ACTIVITY_VERB_LABELS[step.verb], object: step.object } : null;
-  const headline = active ? (blocked ? 'Czeka na decyzję' : 'Pracuje') : stepCount(s.steps);
+  const lead = step ? { verb: active ? NOW[step.verb] : ACTIVITY_VERB_LABEL[step.verb], object: step.object } : null;
+  const headline = active ? (blocked ? tr('work.waiting') : tr('work.working')) : stepCount(s.steps);
 
   return (
     <button
@@ -222,7 +198,7 @@ function SummaryLine({ summary: s, active, open, now, panelId, onToggle }: { sum
       aria-expanded={open}
       aria-controls={open ? panelId : undefined}
       onClick={onToggle}
-      title={open ? 'Zwiń kroki' : 'Pokaż kroki agenta'}
+      title={open ? tr('work.collapse') : tr('work.expand')}
       className={cn(
         '-ml-1.5 inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-md px-1.5 py-0.5 text-left text-xs text-muted transition-colors',
         'hover:bg-surface-2 hover:text-fg aria-expanded:bg-surface-2 aria-expanded:text-fg',
@@ -240,14 +216,14 @@ function SummaryLine({ summary: s, active, open, now, panelId, onToggle }: { sum
       {active && s.steps > 0 && <Sep>{stepCount(s.steps)}</Sep>}
       {background && (
         <Sep className="text-fg/80">
-          <span title="Możesz zamknąć aplikację — praca trwa dalej, a gdy się skończy, dostaniesz powiadomienie.">pracuje w tle</span>
+          <span title={tr('work.backgroundHint')}>{tr('work.background')}</span>
         </Sep>
       )}
       {single && single.outcome && <Sep className={cn('max-w-40 truncate', single.status === 'error' && 'text-danger')}>{single.outcome}</Sep>}
       {tools.length > 0 && <ToolList tools={tools} />}
-      {s.errors > 0 && !single && !failed && <Sep className="text-danger">{countOf(s.errors, 'błąd', 'błędy', 'błędów')}</Sep>}
-      {failed && <Sep className="text-danger">zakończony błędem</Sep>}
-      {cancelled && <Sep>przerwano</Sep>}
+      {s.errors > 0 && !single && !failed && <Sep className="text-danger">{tr('errors', { count: s.errors })}</Sep>}
+      {failed && <Sep className="text-danger">{tr('work.failed')}</Sep>}
+      {cancelled && <Sep>{tr('work.cancelled')}</Sep>}
       {time && <Sep className="tabular-nums">{time}</Sep>}
       <ChevronRight className={cn('size-3.5 shrink-0 text-subtle transition-transform duration-150', open && 'rotate-90')} aria-hidden />
     </button>
@@ -323,14 +299,14 @@ function Announcer({ summary: s, active }: { summary: AgentRunWorkSummary; activ
     prev.current = state;
     setText(
       state === 'blocked'
-        ? 'Agent czeka na decyzję'
+        ? tr('work.announceWaiting')
         : state === 'active'
-          ? 'Agent pracuje'
+          ? tr('work.announceWorking')
           : state === 'failed'
-            ? `Przebieg zakończony błędem po ${stepCount(s.steps)}`
+            ? tr('work.announceFailed', { steps: stepCount(s.steps) })
             : state === 'cancelled'
-              ? 'Przebieg przerwany'
-              : `Agent zakończył pracę: ${stepCount(s.steps)}`,
+              ? tr('work.announceCancelled')
+              : tr('work.announceDone', { steps: stepCount(s.steps) }),
     );
   }, [state, s.steps]);
   return (
@@ -347,16 +323,12 @@ function Steps({ runId, rows, now }: { runId: string; rows: readonly AgentActivi
   const shown = items.slice(0, MAX_ITEMS);
   return (
     <>
-      <ol className="space-y-px" aria-label="Kroki agenta">
+      <ol className="space-y-px" aria-label={tr('work.stepsLabel')}>
         {shown.map((item) => (
           <li key={item.key}>{item.kind === 'group' ? <Group item={item} runId={runId} now={now} /> : <Step row={item.row} runId={runId} now={now} />}</li>
         ))}
       </ol>
-      {items.length > shown.length && (
-        <p className="px-2 py-1 text-xs text-subtle">
-          Pokazano {shown.length} z {items.length} — reszta w pełnym przebiegu.
-        </p>
-      )}
+      {items.length > shown.length && <p className="px-2 py-1 text-xs text-subtle">{tr('work.shown', { shown: shown.length, total: items.length })}</p>}
     </>
   );
 }
@@ -402,7 +374,7 @@ function StepText({ row }: { row: AgentActivityRow }) {
             {row.outcome}
           </span>
         ))}
-      {row.status === 'blocked' && <span className="text-warning"> · czeka</span>}
+      {row.status === 'blocked' && <span className="text-warning">{tr('work.waitsShort')}</span>}
     </span>
   );
 }
@@ -435,7 +407,7 @@ function Step({ row, runId, now }: { row: AgentActivityRow; runId: string; now: 
         <StepText row={row} />
         <StepMeta row={row} now={now} />
         <ChevronRight className={cn('mt-0.5 size-3.5 shrink-0 text-subtle transition-transform duration-150', open && 'rotate-90')} aria-hidden />
-        <span className="sr-only">{open ? 'Ukryj wejście i wynik' : 'Pokaż wejście i wynik'}</span>
+        <span className="sr-only">{open ? tr('work.hideIo') : tr('work.showIo')}</span>
       </button>
       {open && (
         <div id={ioId} className="mt-1 mb-1.5 ml-7 mr-2 space-y-2">
@@ -502,15 +474,19 @@ function ToolIO({ runId, toolUseId }: { runId: string; toolUseId: string }) {
   if (run.isLoading) {
     return (
       <p className="flex items-center gap-2 text-xs text-muted">
-        <Spinner className="size-3.5" label="Wczytuję" /> Wczytuję…
+        <Spinner className="size-3.5" label={tr('loading')} /> {tr('loading')}…
       </p>
     );
   }
-  if (!tool) return <p className="text-xs text-muted">{run.isError ? 'Nie udało się wczytać szczegółów.' : 'Szczegóły pojawią się, gdy krok zostanie zapisany.'}</p>;
+  if (!tool) return <p className="text-xs text-muted">{run.isError ? tr('work.detailsFailed') : tr('work.detailsLater')}</p>;
   return (
     <>
-      <Clipped label="Wejście" text={pretty(tool.input)} />
-      {tool.done ? <Clipped label={tool.isError ? 'Błąd' : 'Wynik'} text={pretty(tool.output) || '—'} error={tool.isError} /> : <p className="text-xs text-muted">Czeka na wynik…</p>}
+      <Clipped label={tr('input')} text={pretty(tool.input)} />
+      {tool.done ? (
+        <Clipped label={tool.isError ? tr('error') : tr('result')} text={pretty(tool.output) || '–'} error={tool.isError} />
+      ) : (
+        <p className="text-xs text-muted">{tr('work.waitingResult')}</p>
+      )}
     </>
   );
 }
@@ -527,7 +503,7 @@ function Clipped({ label, text, error = false }: { label: string; text: string; 
       </pre>
       {long && (
         <button type="button" onClick={() => setFull((f) => !f)} className="mt-1 text-[11px] font-medium text-link underline-offset-2 hover:text-link-hover hover:underline">
-          {full ? 'Zwiń' : `Pokaż całość (${text.length.toLocaleString('pl-PL')} znaków)`}
+          {full ? tr('collapse') : tr('work.showAll', { count: text.length })}
         </button>
       )}
     </div>

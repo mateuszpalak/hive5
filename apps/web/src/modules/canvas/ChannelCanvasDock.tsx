@@ -7,6 +7,9 @@ import { Button, EmptyState, cn } from '@/ui';
 import { useCanvas } from './api';
 import { ChannelCanvas } from './ChannelCanvas';
 import { canvasPanel, useCanvasPanelOpen } from './store';
+import { canvasMessages } from './messages';
+
+const { t } = canvasMessages;
 
 /**
  * Header button of the channel view: opens / closes the canvas side panel. Renders nothing when
@@ -24,9 +27,9 @@ export function ChannelCanvasButton({ channelId, className }: { channelId: Id; c
     <Button
       variant={open ? 'secondary' : 'ghost'}
       size="icon-sm"
-      aria-label={open ? 'Zamknij dokument kanału' : 'Otwórz dokument kanału'}
+      aria-label={open ? t('closeChannelDocument') : t('openChannelDocument')}
       aria-pressed={open}
-      title="Dokument kanału"
+      title={t('channelDocument')}
       className={cn('relative', className)}
       onClick={() => canvasPanel.toggle(channelId)}
     >
@@ -48,14 +51,14 @@ export function ChannelCanvasDock({ channelId, channelName }: { channelId: Id; c
   if (!enabled || !open) return null;
   return (
     <aside
-      aria-label="Dokument kanału"
+      aria-label={t('channelDocument')}
       className="fixed inset-0 z-40 flex flex-col bg-surface md:static md:z-auto md:w-[30rem] md:shrink-0 md:border-l md:border-border lg:w-[36rem]"
       style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
     >
       <ChannelCanvas channelId={channelId} {...(channelName ? { channelName } : {})} layout="panel" onClose={() => canvasPanel.set(null)} />
       <div className="hidden shrink-0 border-t border-border px-4 py-2 text-right md:block">
         <Link to="/canvas/$channelId" params={{ channelId }} className="text-xs text-link">
-          Otwórz na całej stronie
+          {t('openFullPage')}
         </Link>
       </div>
     </aside>
@@ -77,12 +80,12 @@ export function CanvasPage() {
       <EmptyState
         className="h-full"
         icon={<FlaskConical />}
-        title="Dokument kanału jest funkcją w podglądzie"
-        description={orgOff ? 'Administrator wyłączył dokument kanału w tej organizacji.' : 'Włącz go w Ustawienia → Eksperymentalne.'}
+        title={t('previewFeature')}
+        description={orgOff ? t('orgOff') : t('enableHint')}
         action={
           orgOff ? undefined : (
             <Link to="/settings" className="text-sm text-link">
-              Przejdź do ustawień
+              {t('goToSettings')}
             </Link>
           )
         }
@@ -93,7 +96,7 @@ export function CanvasPage() {
     <div className="flex h-full min-h-0 flex-col">
       <div className="mx-auto w-full max-w-6xl px-4 pt-3 sm:px-6">
         <Link to="/chat/$channelId" params={{ channelId }} className="inline-flex items-center gap-1 text-sm text-muted hover:text-fg">
-          <ArrowLeft className="size-4" /> Wróć do kanału
+          <ArrowLeft className="size-4" /> {t('backToChannel')}
         </Link>
       </div>
       <ChannelCanvas channelId={channelId} layout="page" />

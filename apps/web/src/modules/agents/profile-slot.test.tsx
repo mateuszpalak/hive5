@@ -5,7 +5,8 @@ const navigate = vi.hoisted(() => vi.fn());
 const startDm = vi.hoisted(() => vi.fn());
 const agentQuery = vi.hoisted(() => ({ current: {} as { data?: unknown; isLoading?: boolean; error?: unknown } }));
 vi.mock('@tanstack/react-router', () => ({ useNavigate: () => navigate }));
-vi.mock('@/shell', () => ({
+vi.mock('@/shell', async () => ({
+  ...(await vi.importActual<object>('@/lib/i18n')),
   useSession: () => ({ user: { id: 'me' }, hasRole: () => false }),
   useStartDm: () => ({ mutate: startDm, isPending: false }),
   useAgentMood: () => undefined,

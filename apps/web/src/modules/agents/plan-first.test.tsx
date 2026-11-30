@@ -7,7 +7,8 @@ const post = vi.fn();
 const get = vi.fn();
 let session = { user: { id: 'u1' }, org: { id: 'o1' }, admin: false };
 let capability: boolean | null = true;
-vi.mock('@/shell', () => ({
+vi.mock('@/shell', async () => ({
+  ...(await vi.importActual<object>('@/lib/i18n')),
   api: { post: (...a: unknown[]) => post(...a), get: (...a: unknown[]) => get(...a), put: vi.fn() },
   useSession: () => ({ user: session.user, org: session.org, hasRole: (r: string) => r === 'admin' && session.admin }),
   useServerCapability: () => capability,
@@ -56,7 +57,7 @@ describe('PlanCard', () => {
     expect(screen.getByRole('heading', { name: 'Plan' })).toBeTruthy();
     expect(screen.getByText('pay.ts')).toBeTruthy();
     expect(screen.getByText('Czeka na Ciebie').closest('[data-tone]')?.getAttribute('data-tone')).toBe('waiting');
-    expect(screen.getByText('Plan do akceptacji — wersja 2')).toBeTruthy();
+    expect(screen.getByText('Plan do akceptacji: wersja 2')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Zatwierdź plan' }));
     await waitFor(() => expect(post).toHaveBeenCalledWith(`/api/agents/plans/${plan.id}/decide`, { action: 'approve', version: 2 }));
   });
@@ -99,7 +100,7 @@ describe('PlanCard', () => {
 
 describe('plan helpers', () => {
   it('describes every outcome', () => {
-    expect(planOutcome({ ...plan, status: 'revision_requested', decidedBy: { id: 'u2', name: 'Bartek' }, feedback: 'Dodaj testy' }, 'u1')).toBe('Plan v2: poprawki · Bartek — „Dodaj testy”');
+    expect(planOutcome({ ...plan, status: 'revision_requested', decidedBy: { id: 'u2', name: 'Bartek' }, feedback: 'Dodaj testy' }, 'u1')).toBe('Plan v2: poprawki · Bartek: „Dodaj testy”');
     expect(planOutcome({ ...plan, status: 'rejected', decidedBy: null, feedback: null })).toBe('Plan v2 odrzucony');
     expect(planOutcome({ ...plan, status: 'cancelled' })).toBe('Plan v2 bez decyzji (przebieg się zakończył)');
   });

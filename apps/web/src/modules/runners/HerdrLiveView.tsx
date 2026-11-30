@@ -8,6 +8,9 @@ import { useWsEvent } from '@/shell';
 import { Badge, Button, cn, Spinner, Switch, toast } from '@/ui';
 import { createXterm, decodeBase64 } from './TerminalView';
 import { EarlyOutput, endText, fitFontSize, herdrLiveApi, InputQueue, keySequence, liveSizing, PHONE_QUERY, readResizeOnPhone, writeResizeOnPhone, type LiveSizing, type QuickKey } from './herdr-live';
+import { herdrMessages } from './herdr.messages';
+
+const { t: tr } = herdrMessages;
 
 type State = { kind: 'connecting'; mode: LocalLiveMode } | { kind: 'attached'; view: LocalLiveAttachResponse } | { kind: 'ended'; text: string } | { kind: 'error'; message: string };
 
@@ -17,8 +20,20 @@ const QUICK_KEYS: { key: QuickKey; label: string; icon?: React.ReactNode }[] = [
   { key: 'enter', label: 'Enter', icon: <CornerDownLeft className="size-4" /> },
   { key: 'esc', label: 'Esc' },
   { key: 'ctrl-c', label: 'Ctrl-C', icon: <OctagonX className="size-4" /> },
-  { key: 'up', label: 'Strzałka w górę', icon: <ArrowUp className="size-4" /> },
-  { key: 'down', label: 'Strzałka w dół', icon: <ArrowDown className="size-4" /> },
+  {
+    key: 'up',
+    get label() {
+      return tr('key.up');
+    },
+    icon: <ArrowUp className="size-4" />,
+  },
+  {
+    key: 'down',
+    get label() {
+      return tr('key.down');
+    },
+    icon: <ArrowDown className="size-4" />,
+  },
   { key: 'tab', label: 'Tab' },
 ];
 
@@ -178,7 +193,7 @@ export function HerdrLiveView({ deviceId, session }: { deviceId: string; session
         const v = view.current;
         if (v?.mode === 'control') await herdrLiveApi.input(deviceId, v.attachId, data);
       },
-      (err) => toast.error('Nie wysłano znaków', { description: err.message }),
+      (err) => toast.error(tr('sendFailed'), { description: err.message }),
     );
     const input = t.onData((data) => {
       if (view.current?.mode === 'control') queue.current?.push(data);
@@ -250,10 +265,10 @@ export function HerdrLiveView({ deviceId, session }: { deviceId: string; session
       <div className="flex flex-wrap items-center gap-2 text-sm">
         {state.kind === 'connecting' && (
           <span className="flex items-center gap-2 text-muted">
-            <Spinner className="size-4" /> {state.mode === 'control' ? 'Przejmuję sterowanie…' : 'Łączę z sesją w herdr…'}
+            <Spinner className="size-4" /> {state.mode === 'control' ? tr('takingControl') : tr('connectingHerdr')}
           </span>
         )}
-        {attached && (control ? <Badge tone="accent">Sterujesz</Badge> : <Badge tone="neutral">Tylko podgląd</Badge>)}
+        {attached && (control ? <Badge tone="accent">{tr('inControl')}</Badge> : <Badge tone="neutral">{tr('viewOnly')}</Badge>)}
         {state.kind === 'ended' && <span className="text-muted">{state.text}</span>}
         {state.kind === 'error' && (
           <Badge tone="warning" className="max-w-full whitespace-normal">
@@ -263,47 +278,45 @@ export function HerdrLiveView({ deviceId, session }: { deviceId: string; session
         <span className="ml-auto flex flex-wrap gap-1">
           {control && (
             <Button size="sm" variant="ghost" icon={<Eye className="size-4" />} onClick={() => void attach('observe')}>
-              Tylko podgląd
+              {tr('viewOnly')}
             </Button>
           )}
           {attached && !control && (
             <Button size="sm" variant="primary" icon={<Keyboard className="size-4" />} onClick={() => void attach('control')}>
-              Przejmij sterowanie
+              {tr('takeControl')}
             </Button>
           )}
           {(state.kind === 'ended' || state.kind === 'error') && (
             <Button size="sm" variant="ghost" icon={<RefreshCw className="size-4" />} onClick={() => void attach('observe')}>
-              Połącz ponownie
+              {tr('reconnect')}
             </Button>
           )}
         </span>
       </div>
       <p className="text-xs text-muted" data-testid="herdr-live-hint">
-        {control
-          ? `Piszesz do ${session.agent ?? 'agenta'} w herdr — Enter wysyła. Hive5 niczego nie zatwierdza za Ciebie.`
-          : 'Przejmij sterowanie, żeby odpowiedzieć agentowi na pytanie albo prośbę o zgodę.'}
+        {control ? tr('hint.control', { agent: session.agent ?? tr('hint.agent') }) : tr('hint.observe')}
         {fixedSize && attached?.flavor === 'legacy'
-          ? ' Rozmiar ustala herdr (widok odświeża się co ¼ s).'
+          ? tr('hint.legacySize')
           : fixedSize && sizing.current.fitWidth
-            ? ' Pokazuję całą szerokość terminala z herdr.'
+            ? tr('hint.fitWidth')
             : fixedSize
-              ? ' Rozmiar ustala okno herdr.'
+              ? tr('hint.herdrSize')
               : control
-                ? ' Terminal w herdr ma teraz rozmiar tego widoku — wróci do swojego, gdy oddasz sterowanie.'
+                ? tr('hint.resized')
                 : ''}
       </p>
       {phone && (
         <label className="flex min-h-control-md items-center gap-3 text-sm">
-          <Switch checked={resizeOnPhone} onChange={toggleResizeOnPhone} label="Dopasuj terminal do ekranu" />
-          <span>Dopasuj terminal do ekranu</span>
-          <span className="text-xs text-muted">{resizeOnPhone ? 'sterowanie zmienia rozmiar w herdr' : 'herdr zachowuje swój rozmiar'}</span>
+          <Switch checked={resizeOnPhone} onChange={toggleResizeOnPhone} label={tr('fitTerminal')} />
+          <span>{tr('fitTerminal')}</span>
+          <span className="text-xs text-muted">{resizeOnPhone ? tr('fit.on') : tr('fit.off')}</span>
         </label>
       )}
       <div className={cn('min-h-0 flex-1 rounded-lg bg-black p-1', sizing.current.fitWidth ? 'overflow-x-hidden overflow-y-auto' : 'overflow-auto')} data-testid="herdr-terminal-box">
         <div ref={host} className="h-full min-h-72" data-testid="herdr-terminal" />
       </div>
       {control && (
-        <div className="flex flex-wrap gap-1.5" role="toolbar" aria-label="Klawisze dla agenta">
+        <div className="flex flex-wrap gap-1.5" role="toolbar" aria-label={tr('agentKeys')}>
           {QUICK_KEYS.map((k) => (
             <Button key={k.key} size="md" variant="outline" icon={k.icon} aria-label={k.label} onClick={() => sendKey(k.key)}>
               {k.icon ? (k.key === 'enter' || k.key === 'ctrl-c' ? k.label : null) : k.label}

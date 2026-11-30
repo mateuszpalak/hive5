@@ -5,7 +5,7 @@ import { diffWordsWithSpace } from 'diff';
 import type { AgentInstructionProposal } from '@hive/contracts';
 
 const post = vi.fn(async (_path: string, body: { decision: string }) => ({ proposal: { ...proposal(), status: body.decision === 'accept' ? 'accepted' : 'rejected' } }));
-vi.mock('@/shell', () => ({ api: { post: (p: string, b: { decision: string }) => post(p, b) }, useSession: () => ({}), useWsEvent: () => {} }));
+vi.mock('@/shell', async () => ({ ...(await vi.importActual<object>('@/lib/i18n')), api: { post: (p: string, b: { decision: string }) => post(p, b) }, useSession: () => ({}), useWsEvent: () => {} }));
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children }: { children: React.ReactNode }) => <a>{children}</a>,
   useRouter: () => ({ history: { push: vi.fn() } }),

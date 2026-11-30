@@ -8,6 +8,9 @@ import { defaultValues, PermissionsField, Picker, WhereFields } from './AgentFor
 import { useAgent, useAgentOptions, useSaveAgent } from './api';
 import { ackStep, agentSetupOf, agentSetupPatch, setupProgress, setupSteps, type SetupStepView } from './agent-setup';
 import type { AgentDetails, AgentFormValues } from './types';
+import { formMessages } from './form.messages';
+
+const { t: tr, rich } = formMessages;
 
 /** U6 — what is left to set up after the two-step dialog: pinned in the agent's DM and on its page. */
 export function useAgentSetup(agent: AgentDetails | null | undefined) {
@@ -18,7 +21,7 @@ export function useAgentSetup(agent: AgentDetails | null | undefined) {
   const steps = agent && state ? setupSteps(agent, state, options.data, projectName) : [];
   const update = (patch: Partial<AgentSetupState>) => {
     if (!agent) return;
-    void updateSettings(agentSetupPatch(settings, agent.id, patch)).catch((err: unknown) => toast.error('Nie udało się zapisać listy', { description: (err as Error).message }));
+    void updateSettings(agentSetupPatch(settings, agent.id, patch)).catch((err: unknown) => toast.error(tr('setup.saveListFailed'), { description: (err as Error).message }));
   };
   return { state, steps, progress: setupProgress(steps), update };
 }
@@ -47,7 +50,7 @@ export function AgentSetupCard({ agent, onFirstTask, className }: { agent: Agent
   const listId = `agent-setup-${agent.id}`;
 
   return (
-    <section aria-label={`Konfiguracja agenta ${agent.name}`} className={cn('@container shrink-0 rounded-xl border border-border bg-surface-2/60 shadow-raised', className)}>
+    <section aria-label={tr('setup.label', { name: agent.name })} className={cn('@container shrink-0 rounded-xl border border-border bg-surface-2/60 shadow-raised', className)}>
       <div className="flex items-center gap-1 py-1.5 pr-1.5 pl-3">
         <button
           type="button"
@@ -63,7 +66,7 @@ export function AgentSetupCard({ agent, onFirstTask, className }: { agent: Agent
             {progress.complete ? <CircleCheck className="size-4" /> : <ListChecks className="size-4" />}
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-sm font-semibold">{progress.complete ? `${agent.name} ma komplet ustawień` : `Dokończ konfigurację: ${agent.name}`}</span>
+            <span className="block truncate text-sm font-semibold">{progress.complete ? tr('setup.complete', { name: agent.name }) : tr('setup.finish', { name: agent.name })}</span>
             <span className="flex items-center gap-2 text-xs text-muted">
               <span className="whitespace-nowrap tabular-nums">
                 {progress.done} z {progress.total}
@@ -74,12 +77,12 @@ export function AgentSetupCard({ agent, onFirstTask, className }: { agent: Agent
                   style={{ width: `${(progress.done / progress.total) * 100}%` }}
                 />
               </span>
-              {collapsed && next && <span className="truncate">Dalej: {next.label.toLowerCase()}</span>}
+              {collapsed && next && <span className="truncate">{tr('setup.next', { step: next.label.toLowerCase() })}</span>}
             </span>
           </span>
           <ChevronDown className={cn('size-4 shrink-0 text-muted transition-transform duration-200 ease-out', !collapsed && 'rotate-180')} aria-hidden />
         </button>
-        <Button variant="ghost" size="icon-sm" aria-label="Ukryj listę konfiguracji" title="Ukryj listę (wróci z profilu agenta)" onClick={() => update({ dismissed: true })}>
+        <Button variant="ghost" size="icon-sm" aria-label={tr('setup.hide')} title={tr('setup.hideTitle')} onClick={() => update({ dismissed: true })}>
           <X className="size-4" />
         </Button>
       </div>
@@ -88,7 +91,7 @@ export function AgentSetupCard({ agent, onFirstTask, className }: { agent: Agent
           {steps.map((s) => (
             <li key={s.id} className="flex items-center gap-3 rounded-lg px-2 py-1.5 transition-colors hover:bg-surface">
               <span className={cn('shrink-0', s.done ? 'text-success' : 'text-subtle')}>
-                {s.done ? <CircleCheck className="size-[18px]" aria-label="Zrobione" /> : <Circle className="size-[18px]" aria-label="Do zrobienia" />}
+                {s.done ? <CircleCheck className="size-[18px]" aria-label={tr('setup.done')} /> : <Circle className="size-[18px]" aria-label={tr('setup.todo')} />}
               </span>
               <span className="min-w-0 flex-1">
                 <span className={cn('block text-sm font-medium', s.done && 'text-muted')}>{s.label}</span>
@@ -96,8 +99,8 @@ export function AgentSetupCard({ agent, onFirstTask, className }: { agent: Agent
                   {s.hint}
                 </span>
               </span>
-              <Button size="sm" variant={s.done ? 'ghost' : 'outline'} onClick={() => open(s)} aria-label={`${s.done ? 'Zmień' : s.action}: ${s.label}`}>
-                {s.done ? 'Zmień' : s.action}
+              <Button size="sm" variant={s.done ? 'ghost' : 'outline'} onClick={() => open(s)} aria-label={`${s.done ? tr('setup.change') : s.action}: ${s.label}`}>
+                {s.done ? tr('setup.change') : s.action}
               </Button>
             </li>
           ))}
@@ -115,11 +118,9 @@ export function AgentSetupResume({ agent }: { agent: AgentDetails }) {
   return (
     <p className="flex items-center gap-2 text-xs text-muted">
       <ListChecks className="size-4 shrink-0" aria-hidden />
-      <span className="tabular-nums">
-        Konfiguracja: {progress.done} z {progress.total}
-      </span>
+      <span className="tabular-nums">{tr('setup.progress', { done: progress.done, total: progress.total })}</span>
       <button type="button" className="font-medium text-link hover:text-link-hover hover:underline" onClick={() => update({ dismissed: false, collapsed: false })}>
-        Pokaż listę
+        {tr('setup.showList')}
       </button>
     </p>
   );
@@ -127,13 +128,13 @@ export function AgentSetupResume({ agent }: { agent: AgentDetails }) {
 
 type EditorStep = Exclude<AgentSetupStep, 'first-task'>;
 
-const EDITOR: Record<EditorStep, { title: string; description: string }> = {
-  instructions: { title: 'Instrukcje', description: 'Jak agent pracuje i czego unika. Zasady organizacji, projektu i Twoja pamięć dochodzą do nich automatycznie.' },
-  skills: { title: 'Skille', description: 'Specjalistyczne instrukcje (SKILL.md), po które agent sięga, gdy są potrzebne.' },
-  apps: { title: 'Aplikacje', description: 'Integracje, z których narzędzi agent może korzystać.' },
-  permissions: { title: 'Uprawnienia narzędzi', description: 'Co agent może zmieniać sam, a o co najpierw zapyta.' },
-  project: { title: 'Projekt i repozytorium', description: 'Z jakiej wiedzy i kodu agent korzysta domyślnie i gdzie pracuje.' },
-};
+const EDITOR = {
+  instructions: { title: 'setup.instructions', description: 'setup.editor.instructions' },
+  skills: { title: 'setup.skills', description: 'setup.editor.skills' },
+  apps: { title: 'setup.apps', description: 'setup.editor.apps' },
+  permissions: { title: 'setup.permissions', description: 'setup.editor.permissions' },
+  project: { title: 'setup.project', description: 'setup.editor.project' },
+} as const satisfies Record<EditorStep, { title: string; description: string }>;
 
 /** One section of the agent form in a dialog; saving it ticks the step. */
 export function AgentSetupEditor({ agent, step, onClose, onSaved }: { agent: AgentDetails; step: AgentSetupStep; onClose: () => void; onSaved: (step: AgentSetupStep) => void }) {
@@ -151,7 +152,7 @@ export function AgentSetupEditor({ agent, step, onClose, onSaved }: { agent: Age
         onSaved(step);
         onClose();
       },
-      onError: (err) => toast.error('Nie udało się zapisać', { description: (err as Error).message }),
+      onError: (err) => toast.error(tr('saveFailed'), { description: (err as Error).message }),
     });
 
   let body: ReactNode;
@@ -162,8 +163,8 @@ export function AgentSetupEditor({ agent, step, onClose, onSaved }: { agent: Age
           value={v.instructions}
           onChange={(e) => setV({ ...v, instructions: e.target.value })}
           className="min-h-64 font-mono text-[13px]"
-          placeholder={'## Jak pracujesz\n- …'}
-          aria-label="Instrukcje"
+          placeholder={tr('field.instructionsPlaceholder')}
+          aria-label={tr('setup.instructions')}
           data-autofocus
         />
       );
@@ -179,13 +180,13 @@ export function AgentSetupEditor({ agent, step, onClose, onSaved }: { agent: Age
             value={step === 'skills' ? v.skills : v.apps}
             onChange={(list) => setV(step === 'skills' ? { ...v, skills: list } : { ...v, apps: list })}
             icon={step === 'skills' ? <Sparkles /> : <Plug />}
-            emptyText={step === 'skills' ? 'Brak skilli w organizacji.' : 'Brak aplikacji w organizacji.'}
-            kindLabel={step === 'skills' ? 'skill' : 'aplikacja'}
+            emptyText={step === 'skills' ? tr('setup.noSkills') : tr('setup.noApps')}
+            kindLabel={step === 'skills' ? tr('skills.kind') : tr('apps.kind')}
           />
           <p className="text-xs text-muted">
-            Czegoś brakuje?{' '}
+            {tr('setup.missing')}{' '}
             <Link to="/marketplace" search={{ tab: step === 'skills' ? 'skill' : 'app' }} onClick={onClose} className="font-medium text-link hover:text-link-hover hover:underline">
-              {hasRole('admin') ? 'Zainstaluj w Marketplace' : 'Zobacz w Marketplace'}
+              {hasRole('admin') ? tr('setup.installInMarketplace') : tr('setup.seeInMarketplace')}
             </Link>
           </p>
         </div>
@@ -199,11 +200,13 @@ export function AgentSetupEditor({ agent, step, onClose, onSaved }: { agent: Age
         <div className="space-y-3">
           <WhereFields knowledgeScope={v.knowledgeScope} runnerTarget={v.runnerTarget} onChange={(patch) => setV({ ...v, ...patch })} />
           <p className="text-xs text-muted">
-            {projects.length === 0 ? `W organizacji nie ma jeszcze projektu${hasRole('admin') ? ', utworzysz go' : ''}` : 'Repozytorium GitHub przypisujesz do projektu'} w{' '}
-            <Link to="/settings" search={{ tab: 'projects' } as never} onClick={onClose} className="font-medium text-link hover:text-link-hover hover:underline">
-              Ustawienia → Projekty
-            </Link>
-            .
+            {rich(projects.length === 0 ? (hasRole('admin') ? 'setup.noProjectAdmin' : 'setup.noProject') : 'setup.assignRepo', {
+              link: (
+                <Link to="/settings" search={{ tab: 'projects' } as never} onClick={onClose} className="font-medium text-link hover:text-link-hover hover:underline">
+                  {tr('setup.projectsLink')}
+                </Link>
+              ),
+            })}
           </p>
         </div>
       );
@@ -215,8 +218,8 @@ export function AgentSetupEditor({ agent, step, onClose, onSaved }: { agent: Age
       open
       onClose={onClose}
       size={step === 'skills' || step === 'apps' || step === 'permissions' ? 'lg' : 'md'}
-      title={`${meta.title} · ${agent.name}`}
-      description={meta.description}
+      title={`${tr(meta.title)} · ${agent.name}`}
+      description={tr(meta.description)}
       footer={
         <>
           <Button
@@ -228,13 +231,13 @@ export function AgentSetupEditor({ agent, step, onClose, onSaved }: { agent: Age
               void navigate({ to: '/agents/$agentId/edit', params: { agentId: agent.id } });
             }}
           >
-            Wszystkie ustawienia
+            {tr('allSettings')}
           </Button>
           <Button variant="outline" onClick={onClose}>
-            Anuluj
+            {tr('cancel')}
           </Button>
           <Button variant="primary" loading={save.isPending} onClick={submit}>
-            Zapisz
+            {tr('save')}
           </Button>
         </>
       }

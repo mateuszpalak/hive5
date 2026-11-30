@@ -3,10 +3,13 @@ import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, CircleCheck, CircleSlash, Forward, PauseCircle, Play, RotateCcw, Timer, Waypoints, X } from 'lucide-react';
 import { DEFAULT_AGENT_CHAIN_LIMITS, LIMIT_PAUSE_PERCENT, type AgentChainLimits, type AgentChainSettings, type ChainBrake, type Id, type LimitPause, type LimitPauseAction } from '@hive/contracts';
-import { api, HandoffDialog, useServerCapability, useSession, useWsEvent, type ChatMessageSlotProps, type NoticeSlotProps } from '@/shell';
+import { api, HandoffDialog, lazyRecord, useServerCapability, useSession, useWsEvent, type ChatMessageSlotProps, type NoticeSlotProps } from '@/shell';
 import { Badge, Button, Card, CardHeader, cn, Field, formatRenewsAt, formatRenewsIn, Input, Select, Spinner, toast } from '@/ui';
 import { formatCost, relativeTime } from './format';
 import { OrgAutonomyCard } from './autonomy';
+import { guardMessages } from './guard.messages';
+
+const { t } = guardMessages;
 
 /**
  * F7: the pause card ("Paused at 95% of the limit") and F12: the chain brake card ("Agents
@@ -85,24 +88,49 @@ function useDecidePause() {
   });
 }
 
-const PAUSE_DONE: Record<LimitPauseAction, string> = {
-  continue: 'Agent kontynuuje na pozostałym limicie',
-  after_reset: 'Agent wznowi pracę po odnowieniu limitu',
-  handed_off: 'Przekazano do wykonania',
-  cancel: 'Anulowano wstrzymaną pracę',
-};
+const PAUSE_DONE: Readonly<Record<LimitPauseAction, string>> = lazyRecord(['continue', 'after_reset', 'handed_off', 'cancel'], (a) => t(`pause.done.${a}`));
 
 const PAUSE_OUTCOME: Partial<Record<LimitPause['status'], { icon: typeof CircleCheck; text: string }>> = {
-  continued: { icon: Play, text: 'Kontynuowano na pozostałym limicie' },
-  resumed: { icon: Play, text: 'Wznowiono po odnowieniu limitu' },
-  handed_off: { icon: Forward, text: 'Przekazano do wykonania innej osobie' },
-  cancelled: { icon: CircleSlash, text: 'Anulowano wstrzymaną pracę' },
+  continued: {
+    icon: Play,
+    get text() {
+      return t('pause.outcome.continued');
+    },
+  },
+  resumed: {
+    icon: Play,
+    get text() {
+      return t('pause.outcome.resumed');
+    },
+  },
+  handed_off: {
+    icon: Forward,
+    get text() {
+      return t('pause.outcome.handed_off');
+    },
+  },
+  cancelled: {
+    icon: CircleSlash,
+    get text() {
+      return t('pause.outcome.cancelled');
+    },
+  },
 };
 
 /** PLQ-436: the same outcomes of a run a restart interrupted */
 const RESTART_OUTCOME: Partial<Record<LimitPause['status'], { icon: typeof CircleCheck; text: string }>> = {
-  continued: { icon: Play, text: 'Kontynuowano po restarcie' },
-  cancelled: { icon: CircleSlash, text: 'Anulowano pracę przerwaną przez restart' },
+  continued: {
+    icon: Play,
+    get text() {
+      return t('restart.outcome.continued');
+    },
+  },
+  cancelled: {
+    icon: CircleSlash,
+    get text() {
+      return t('restart.outcome.cancelled');
+    },
+  },
 };
 
 /** the person behind the run, the payer, or an admin (same rule as the server) */
@@ -115,8 +143,8 @@ export function useCanDecidePause(pause: Pick<LimitPause, 'actingUserId' | 'paye
 function useMinute(): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    const t = window.setInterval(() => setNow(Date.now()), 60_000);
-    return () => window.clearInterval(t);
+    const timer = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
   }, []);
   return now;
 }
@@ -126,7 +154,10 @@ export function pauseLimitLine(pause: Pick<LimitPause, 'usedPercent' | 'resetsAt
   const left = Math.max(0, 100 - pause.usedPercent);
   const at = formatRenewsAt(pause.resetsAt, now);
   const inText = formatRenewsIn(pause.resetsAt, now);
-  return [`${pause.windowLabel}: zostało ${left}%`, at ? `odnowi się ${at}${inText ? ` (${inText.replace(/^odnowi się /, '')})` : ''}` : 'czas odnowienia nieznany'].join(' · ');
+  return [
+    t('pause.left', { window: pause.windowLabel, left }),
+    at ? `${t('pause.renews', { at })}${inText ? t('pause.renewsIn', { in: inText.replace(/^(odnowi się|renews) /, '') }) : ''}` : t('pause.renewsUnknown'),
+  ].join(' · ');
 }
 
 export function LimitPauseCard({ pause, inChat = false, onDecided }: { pause: LimitPause; inChat?: boolean; onDecided?: () => void }) {
@@ -156,45 +187,41 @@ export function LimitPauseCard({ pause, inChat = false, onDecided }: { pause: Li
       { id: pause.id, action, ...(handoffId ? { handoffId } : {}) },
       {
         onSuccess: () => {
-          toast.success(restart && action === 'continue' ? 'Agent kontynuuje przerwaną pracę' : restart && action === 'cancel' ? 'Anulowano przerwaną pracę' : PAUSE_DONE[action]);
+          toast.success(restart && action === 'continue' ? t('restart.continued') : restart && action === 'cancel' ? t('restart.cancelled') : PAUSE_DONE[action]);
           onDecided?.();
         },
-        onError: (err) => toast.error('Nie udało się zapisać decyzji', { description: (err as Error).message }),
+        onError: (err) => toast.error(t('decisionFailed'), { description: (err as Error).message }),
       },
     );
   const scheduled = pause.status === 'scheduled';
   const left = Math.max(0, 100 - pause.usedPercent);
-  const whose = pause.payerId === user.id ? 'Twój limit Claude' : `Limit Claude: ${pause.payerName ?? 'wykonawca'}`;
+  const whose = pause.payerId === user.id ? t('pause.yourLimit') : t('pause.limitOf', { name: pause.payerName ?? t('pause.executor') });
   const busy = decide.isPending;
 
   if (restart) return <RestartPause pause={pause} inChat={inChat} canDecide={canDecide} busy={busy} pending={decide.variables?.action ?? null} onDecide={run} />;
 
   return (
-    <section aria-label={`${pause.agentName}: wstrzymano przy ${LIMIT_PAUSE_PERCENT}% limitu`} className={cn('rounded-xl border border-border bg-surface shadow-raised', inChat ? 'p-3' : 'p-4')}>
+    <section aria-label={t('pause.label', { agent: pause.agentName, percent: LIMIT_PAUSE_PERCENT })} className={cn('rounded-xl border border-border bg-surface shadow-raised', inChat ? 'p-3' : 'p-4')}>
       <div className="flex items-start gap-3">
         <PauseCircle className="mt-0.5 size-5 shrink-0 text-waiting-ink" aria-hidden />
         <div className="min-w-0 flex-1 space-y-2">
           <div>
-            <p className="text-xs text-muted">
-              {pause.agentName} · zatrzymał pracę między krokami · {relativeTime(pause.createdAt)}
-            </p>
-            <p className="font-medium text-fg">Wstrzymano przy {LIMIT_PAUSE_PERCENT}% limitu</p>
+            <p className="text-xs text-muted">{t('pause.stopped', { agent: pause.agentName, when: relativeTime(pause.createdAt) })}</p>
+            <p className="font-medium text-fg">{t('pause.title', { percent: LIMIT_PAUSE_PERCENT })}</p>
             <p className="text-sm text-muted">
               {whose} · <span className="tabular-nums">{pauseLimitLine(pause, now)}</span>
             </p>
             <div className="mt-1.5 flex flex-wrap gap-1">
               {scheduled ? (
                 <Badge tone="info">
-                  <Timer aria-hidden /> Wznowi się {formatRenewsAt(pause.resumeAt, now) || 'po odnowieniu'}
+                  <Timer aria-hidden /> {t('pause.resumes', { when: formatRenewsAt(pause.resumeAt, now) || t('pause.afterRenewal') })}
                 </Badge>
               ) : (
-                <Badge tone="waiting">{canDecide ? 'Czeka na Ciebie' : 'Czeka na decyzję'}</Badge>
+                <Badge tone="waiting">{canDecide ? t('waitingForYou') : t('waiting')}</Badge>
               )}
             </div>
           </div>
-          <p className="text-sm text-fg/85">
-            {scheduled ? 'Agent sam wznowi pracę, gdy limit się odnowi. Możesz też kontynuować od razu.' : 'Nic nie przepadło: agent zaczeka z dotychczasową pracą, aż zdecydujesz, co dalej.'}
-          </p>
+          <p className="text-sm text-fg/85">{scheduled ? t('pause.scheduled') : t('pause.nothingLost')}</p>
           {canDecide ? (
             <div className="flex flex-wrap items-center gap-1.5">
               <Button
@@ -203,27 +230,27 @@ export function LimitPauseCard({ pause, inChat = false, onDecided }: { pause: Li
                 icon={<Play className="size-4" />}
                 loading={busy && decide.variables?.action === 'continue'}
                 disabled={busy}
-                title={`Agent zużyje pozostałe ${left}% limitu`}
+                title={t('pause.useRest', { left })}
                 onClick={() => run('continue')}
               >
-                Kontynuuj teraz
+                {t('pause.continueNow')}
               </Button>
               {!scheduled && (
                 <Button size="sm" variant="outline" icon={<Forward className="size-4" />} disabled={busy} onClick={() => setHandoff(true)}>
-                  Zleć wykonanie…
+                  {t('pause.handoff')}
                 </Button>
               )}
               {!scheduled && (
                 <Button size="sm" variant="ghost" icon={<Timer className="size-4" />} loading={busy && decide.variables?.action === 'after_reset'} disabled={busy} onClick={() => run('after_reset')}>
-                  Wznów po odnowieniu
+                  {t('pause.resumeAfter')}
                 </Button>
               )}
               <Button size="sm" variant="ghost" icon={<X className="size-4" />} loading={busy && decide.variables?.action === 'cancel'} disabled={busy} onClick={() => run('cancel')}>
-                Anuluj
+                {t('cancel')}
               </Button>
             </div>
           ) : (
-            <p className="text-xs text-muted">Zdecyduje osoba, która uruchomiła agenta, albo {pause.payerName ?? 'osoba płacąca limitem'}.</p>
+            <p className="text-xs text-muted">{t('pause.decides', { payer: pause.payerName ?? t('pause.payerFallback') })}</p>
           )}
         </div>
       </div>
@@ -251,7 +278,7 @@ function RestartPause({
   onDecide: (action: LimitPauseAction) => void;
 }) {
   return (
-    <section aria-label={`${pause.agentName}: przerwane przez restart`} className={cn('rounded-xl border border-border bg-surface shadow-raised', inChat ? 'p-3' : 'p-4')}>
+    <section aria-label={t('restart.label', { agent: pause.agentName })} className={cn('rounded-xl border border-border bg-surface shadow-raised', inChat ? 'p-3' : 'p-4')}>
       <div className="flex items-start gap-3">
         <RotateCcw className="mt-0.5 size-5 shrink-0 text-waiting-ink" aria-hidden />
         <div className="min-w-0 flex-1 space-y-2">
@@ -259,23 +286,23 @@ function RestartPause({
             <p className="text-xs text-muted">
               {pause.agentName} · {relativeTime(pause.createdAt)}
             </p>
-            <p className="font-medium text-fg">Przerwane przez restart</p>
+            <p className="font-medium text-fg">{t('restart.title')}</p>
             <div className="mt-1.5 flex flex-wrap gap-1">
-              <Badge tone="waiting">{canDecide ? 'Czeka na Ciebie' : 'Czeka na decyzję'}</Badge>
+              <Badge tone="waiting">{canDecide ? t('waitingForYou') : t('waiting')}</Badge>
             </div>
           </div>
-          <p className="text-sm text-fg/85">Serwer Hive5 albo Hive5 Core zrestartował się w trakcie pracy. Agent nie wznowi jej sam — kontynuuje od miejsca przerwania, gdy klikniesz „Kontynuuj”.</p>
+          <p className="text-sm text-fg/85">{t('restart.description')}</p>
           {canDecide ? (
             <div className="flex flex-wrap items-center gap-1.5">
               <Button size="sm" variant="primary" icon={<Play className="size-4" />} loading={busy && pending === 'continue'} disabled={busy} onClick={() => onDecide('continue')}>
-                Kontynuuj
+                {t('continue')}
               </Button>
               <Button size="sm" variant="ghost" icon={<X className="size-4" />} loading={busy && pending === 'cancel'} disabled={busy} onClick={() => onDecide('cancel')}>
-                Anuluj
+                {t('cancel')}
               </Button>
             </div>
           ) : (
-            <p className="text-xs text-muted">Zdecyduje osoba, która uruchomiła agenta.</p>
+            <p className="text-xs text-muted">{t('restart.decides')}</p>
           )}
         </div>
       </div>
@@ -302,12 +329,12 @@ function chainProviderLabel(provider: string): string {
 }
 
 export function chainCostLine(brake: Pick<ChainBrake, 'costUsd' | 'percentUsed' | 'allowedPercent' | 'runCount' | 'allowedRuns' | 'payerFiveHourPercent' | 'provider'>): string {
-  const parts = [`koszt dotąd ${formatCost(brake.costUsd)}`];
+  const parts = [t('chain.cost', { cost: formatCost(brake.costUsd) })];
   const label = chainProviderLabel(brake.provider);
-  if (brake.percentUsed !== null) parts.push(`${brake.percentUsed}% okna 5 h ${label} (próg ${brake.allowedPercent}%)`);
-  else if (brake.payerFiveHourPercent != null) parts.push(`okno 5 h ${label}: ${brake.payerFiveHourPercent}% użyte (udziału łańcucha nie zmierzono)`);
-  else parts.push(`limit ${label}: nieznane`);
-  parts.push(`${brake.runCount} z ${brake.allowedRuns} przebiegów`);
+  if (brake.percentUsed !== null) parts.push(t('chain.percent', { percent: brake.percentUsed, provider: label, allowed: brake.allowedPercent }));
+  else if (brake.payerFiveHourPercent != null) parts.push(t('chain.payerPercent', { provider: label, percent: brake.payerFiveHourPercent }));
+  else parts.push(t('chain.unknown', { provider: label }));
+  parts.push(t('chain.runs', { count: brake.runCount, allowed: brake.allowedRuns }));
   return parts.join(' · ');
 }
 
@@ -334,7 +361,7 @@ export function ChainBrakeCard({ brake, inChat = false, superseded = false, onDe
     return (
       <p className="flex items-center gap-1.5 text-xs text-muted">
         <Waypoints className="size-3.5 shrink-0 text-waiting-ink" aria-hidden />
-        <span>{brake.pendingAgentNames.join(', ')} też czeka — decyzja w najnowszej karcie tego łańcucha.</span>
+        <span>{t('chain.alsoWaiting', { names: brake.pendingAgentNames.join(', ') })}</span>
       </p>
     );
   }
@@ -344,7 +371,7 @@ export function ChainBrakeCard({ brake, inChat = false, superseded = false, onDe
       <p className="flex items-center gap-1.5 text-xs text-muted">
         {brake.status === 'continued' ? <Play className="size-3.5 shrink-0" aria-hidden /> : <CircleSlash className="size-3.5 shrink-0" aria-hidden />}
         <span>
-          {brake.status === 'continued' ? `Łańcuch agentów kontynuowany (+${brake.grant})` : 'Łańcuch agentów zatrzymany'}
+          {brake.status === 'continued' ? t('chain.continued', { grant: brake.grant }) : t('chain.stopped')}
           {brake.decidedAt ? ` · ${relativeTime(brake.decidedAt)}` : ''}
         </span>
       </p>
@@ -356,10 +383,10 @@ export function ChainBrakeCard({ brake, inChat = false, superseded = false, onDe
       { id: brake.id, action },
       {
         onSuccess: () => {
-          toast.success(action === 'continue' ? `Agenci mogą wykonać jeszcze ${brake.grant} przebiegów` : 'Zatrzymano łańcuch agentów');
+          toast.success(action === 'continue' ? t('chain.continuedToast', { grant: brake.grant }) : t('chain.stoppedToast'));
           onDecided?.();
         },
-        onError: (err) => toast.error('Nie udało się zapisać decyzji', { description: (err as Error).message }),
+        onError: (err) => toast.error(t('decisionFailed'), { description: (err as Error).message }),
       },
     );
   const hidden = Math.max(0, brake.steps.length - CHAIN_VISIBLE);
@@ -367,31 +394,31 @@ export function ChainBrakeCard({ brake, inChat = false, superseded = false, onDe
   const lastAgent = brake.steps.at(-1)?.agentName ?? '';
 
   return (
-    <section aria-label={`Agenci rozmawiają ze sobą od ${brake.runCount} kroków`} className={cn('rounded-xl border border-border bg-surface shadow-raised', inChat ? 'p-3' : 'p-4')}>
+    <section aria-label={t('chain.label', { count: brake.runCount })} className={cn('rounded-xl border border-border bg-surface shadow-raised', inChat ? 'p-3' : 'p-4')}>
       <div className="flex items-start gap-3">
         <Waypoints className="mt-0.5 size-5 shrink-0 text-waiting-ink" aria-hidden />
         <div className="min-w-0 flex-1 space-y-2">
           <div>
-            <p className="text-xs text-muted">Łańcuch agentów bez wiadomości człowieka · {relativeTime(brake.createdAt)}</p>
-            <p className="font-medium text-balance text-fg">Agenci rozmawiają ze sobą od {brake.runCount} kroków — kontynuować?</p>
+            <p className="text-xs text-muted">{t('chain.meta', { when: relativeTime(brake.createdAt) })}</p>
+            <p className="font-medium text-balance text-fg">{t('chain.title', { count: brake.runCount })}</p>
             <p className="text-sm text-muted tabular-nums">{chainCostLine(brake)}</p>
             <div className="mt-1.5 flex flex-wrap gap-1">
-              <Badge tone="waiting">{canDecide ? 'Czeka na Ciebie' : 'Czeka na decyzję'}</Badge>
-              <Badge tone="neutral">{brake.reason === 'percent' ? 'próg limitu 5 h' : 'próg liczby przebiegów'}</Badge>
+              <Badge tone="waiting">{canDecide ? t('waitingForYou') : t('waiting')}</Badge>
+              <Badge tone="neutral">{brake.reason === 'percent' ? t('chain.reasonPercent') : t('chain.reasonRuns')}</Badge>
             </div>
           </div>
-          <ol className="space-y-0.5 text-sm" aria-label="Kto kogo wywołał">
+          <ol className="space-y-0.5 text-sm" aria-label={t('chain.whoCalled')}>
             {hidden > 0 && !all && (
               <li>
                 <button type="button" className="text-xs text-muted underline-offset-2 hover:text-fg hover:underline" onClick={() => setAll(true)}>
-                  Pokaż {hidden} wcześniejsze kroki
+                  {t('chain.showEarlier', { count: hidden })}
                 </button>
               </li>
             )}
             {steps.map((s) => (
               <li key={s.runId} className="flex min-w-0 items-center gap-1.5">
                 <span className="truncate text-muted">{s.calledBy.name}</span>
-                <ArrowRight className="size-3.5 shrink-0 text-subtle" aria-label="wywołał" />
+                <ArrowRight className="size-3.5 shrink-0 text-subtle" aria-label={t('chain.called')} />
                 <span className="truncate font-medium text-fg">{s.agentName}</span>
                 {s.costUsd > 0 && <span className="shrink-0 text-xs text-subtle tabular-nums">{formatCost(s.costUsd)}</span>}
               </li>
@@ -399,9 +426,9 @@ export function ChainBrakeCard({ brake, inChat = false, superseded = false, onDe
             {brake.pendingAgentNames.length > 0 && (
               <li className="flex min-w-0 items-center gap-1.5">
                 <span className="truncate text-muted">{lastAgent}</span>
-                <ArrowRight className="size-3.5 shrink-0 text-subtle" aria-label="chce wywołać" />
+                <ArrowRight className="size-3.5 shrink-0 text-subtle" aria-label={t('chain.wantsToCall')} />
                 <span className="truncate font-medium text-waiting-ink">{brake.pendingAgentNames.join(', ')}</span>
-                <span className="shrink-0 text-xs text-muted">czeka</span>
+                <span className="shrink-0 text-xs text-muted">{t('chain.waits')}</span>
               </li>
             )}
           </ol>
@@ -415,7 +442,7 @@ export function ChainBrakeCard({ brake, inChat = false, superseded = false, onDe
                 disabled={decide.isPending}
                 onClick={() => run('continue')}
               >
-                Kontynuuj (+{brake.grant})
+                {t('chain.continue', { grant: brake.grant })}
               </Button>
               <Button
                 size="sm"
@@ -425,11 +452,11 @@ export function ChainBrakeCard({ brake, inChat = false, superseded = false, onDe
                 disabled={decide.isPending}
                 onClick={() => run('stop')}
               >
-                Zatrzymaj łańcuch
+                {t('chain.stop')}
               </Button>
             </div>
           ) : (
-            <p className="text-xs text-muted">Zdecyduje {brake.payerName ?? 'osoba, na której limicie pracują agenci'} albo administrator.</p>
+            <p className="text-xs text-muted">{t('chain.decides', { payer: brake.payerName ?? t('chain.payerFallback') })}</p>
           )}
         </div>
       </div>
@@ -498,7 +525,7 @@ export function LimitNoticeActions({ notice, onResolved }: NoticeSlotProps) {
 function NoticePause({ id, onResolved }: { id: Id; onResolved: () => void }) {
   const q = useQuery({ queryKey: [...limitKeys.channelPausesAll, 'one', id], queryFn: async () => (await api.get<{ pause: LimitPause }>(`/api/agents/limit-pauses/${id}`)).pause });
   if (!q.data) return null;
-  if (q.data.status !== 'pending' && q.data.status !== 'scheduled') return <p className="text-sm text-muted">Ta wstrzymana praca nie czeka już na decyzję.</p>;
+  if (q.data.status !== 'pending' && q.data.status !== 'scheduled') return <p className="text-sm text-muted">{t('pause.notWaiting')}</p>;
   return (
     <div data-notice-replaces-body>
       <LimitPauseCard pause={q.data} inChat onDecided={onResolved} />
@@ -509,7 +536,7 @@ function NoticePause({ id, onResolved }: { id: Id; onResolved: () => void }) {
 function NoticeBrake({ id, onResolved }: { id: Id; onResolved: () => void }) {
   const q = useQuery({ queryKey: [...limitKeys.channelBrakesAll, 'one', id], queryFn: async () => (await api.get<{ brake: ChainBrake }>(`/api/agents/chain-brakes/${id}`)).brake });
   if (!q.data) return null;
-  if (q.data.status !== 'pending') return <p className="text-sm text-muted">Ten łańcuch agentów nie czeka już na decyzję.</p>;
+  if (q.data.status !== 'pending') return <p className="text-sm text-muted">{t('chain.notWaiting')}</p>;
   return (
     <div data-notice-replaces-body>
       <ChainBrakeCard brake={q.data} inChat onDecided={onResolved} />
@@ -555,10 +582,10 @@ const clampInt = (v: string, min: number, max: number): number | null => {
 function LimitsFields({ value, onChange, idPrefix }: { value: { runs: string; percent: string }; onChange: (v: { runs: string; percent: string }) => void; idPrefix: string }) {
   return (
     <div className="grid grid-cols-2 gap-3">
-      <Field label="Przebiegi bez człowieka" help="1–100. Potem łańcuch pyta, czy kontynuować.">
+      <Field label={t('settings.runs')} help={t('settings.runsHelp')}>
         {(p) => <Input {...p} id={`${idPrefix}-runs`} type="number" inputMode="numeric" min={1} max={100} value={value.runs} onChange={(e) => onChange({ ...value, runs: e.target.value })} />}
       </Field>
-      <Field label="Udział okna 5 h (%)" help="1–100. Liczony od pierwszego wywołania agent → agent, osobno dla okna Claude i Codex (dostawcy agenta, który pracuje).">
+      <Field label={t('settings.percent')} help={t('settings.percentHelp')}>
         {(p) => <Input {...p} id={`${idPrefix}-pct`} type="number" inputMode="numeric" min={1} max={100} value={value.percent} onChange={(e) => onChange({ ...value, percent: e.target.value })} />}
       </Field>
     </div>
@@ -582,10 +609,7 @@ export function AgentAutonomyPanel() {
         <AgentAutonomyForm />
       ) : (
         <Card>
-          <CardHeader
-            title="Hamulec łańcucha agentów"
-            description="Ten serwer Hive5 nie obsługuje jeszcze hamulca łańcucha ani pauzy przy limicie. Poproś administratora o aktualizację serwera, aby je ustawić."
-          />
+          <CardHeader title={t('settings.brake')} description={t('settings.unsupported')} />
         </Card>
       )}
     </div>
@@ -604,14 +628,14 @@ function AgentAutonomyForm() {
     mutationFn: (body: { org?: AgentChainLimits; channels?: { channelId: Id; limits: AgentChainLimits | null }[] }) => api.put<{ settings: AgentChainSettings }>('/api/agents/chain-settings', body),
     onSuccess: ({ settings }) => {
       qc.setQueryData(limitKeys.chainSettings(org.id), settings);
-      toast.success('Zapisano ustawienia autonomii');
+      toast.success(t('settings.saved'));
     },
-    onError: (err) => toast.error('Nie udało się zapisać', { description: (err as Error).message }),
+    onError: (err) => toast.error(t('saveFailed'), { description: (err as Error).message }),
   });
 
   if (settingsQ.isLoading) return <Spinner />;
   const settings = settingsQ.data;
-  if (!settings) return <p className="text-sm text-danger">Nie udało się wczytać ustawień.</p>;
+  if (!settings) return <p className="text-sm text-danger">{t('settings.loadFailed')}</p>;
   const current = form ?? toForm(settings.org);
   const parsed = fromForm(current);
   const overridden = new Set(settings.channels.map((c) => c.channelId));
@@ -621,17 +645,12 @@ function AgentAutonomyForm() {
   return (
     <div className="space-y-4">
       <Card>
-        <CardHeader
-          title="Hamulec łańcucha agentów"
-          description="Gdy agenci wywołują się nawzajem bez wiadomości człowieka, po tylu przebiegach albo takim udziale 5-godzinnego limitu osoby, która płaci, łańcuch zatrzymuje się i pyta w rozmowie, czy kontynuować."
-        />
+        <CardHeader title={t('settings.brake')} description={t('settings.brakeHelp')} />
         <div className="space-y-3 p-4">
           <LimitsFields idPrefix="chain-org" value={current} onChange={setForm} />
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs text-muted">
-              {settings.orgIsDefault
-                ? `Domyślnie: ${DEFAULT_AGENT_CHAIN_LIMITS.maxRuns} przebiegów albo ${DEFAULT_AGENT_CHAIN_LIMITS.maxFiveHourPercent}% okna 5 h.`
-                : 'Liczą się tylko przebiegi na limicie tej samej osoby w tym samym łańcuchu.'}
+              {settings.orgIsDefault ? t('settings.defaults', { runs: DEFAULT_AGENT_CHAIN_LIMITS.maxRuns, percent: DEFAULT_AGENT_CHAIN_LIMITS.maxFiveHourPercent }) : t('settings.sameChain')}
             </p>
             <Button
               variant="primary"
@@ -639,37 +658,35 @@ function AgentAutonomyForm() {
               loading={save.isPending && !save.variables?.channels}
               onClick={() => parsed && save.mutate({ org: parsed }, { onSuccess: () => setForm(null) })}
             >
-              Zapisz
+              {t('save')}
             </Button>
           </div>
         </div>
       </Card>
 
       <Card>
-        <CardHeader title="Wyjątki dla kanałów" description="Kanał może mieć własne progi, np. niższe tam, gdzie agenci pracują bez nadzoru." />
+        <CardHeader title={t('settings.exceptions')} description={t('settings.exceptionsHelp')} />
         <div className="space-y-3 p-4">
           {settings.channels.length === 0 ? (
-            <p className="text-sm text-muted">Brak wyjątków — wszystkie kanały używają ustawień organizacji.</p>
+            <p className="text-sm text-muted">{t('settings.noExceptions')}</p>
           ) : (
             <ul className="divide-y divide-border rounded-lg border border-border">
               {settings.channels.map((c) => (
                 <li key={c.channelId} className="flex flex-wrap items-center gap-3 px-3 py-2 text-sm">
                   <span className="min-w-0 flex-1 truncate font-medium">#{c.channelName}</span>
-                  <span className="text-muted tabular-nums">
-                    {c.limits.maxRuns} przebiegów · {c.limits.maxFiveHourPercent}% okna 5 h
-                  </span>
+                  <span className="text-muted tabular-nums">{t('settings.exceptionLimits', { runs: c.limits.maxRuns, percent: c.limits.maxFiveHourPercent })}</span>
                   <Button size="sm" variant="ghost" icon={<X className="size-4" />} disabled={save.isPending} onClick={() => save.mutate({ channels: [{ channelId: c.channelId, limits: null }] })}>
-                    Usuń
+                    {t('delete')}
                   </Button>
                 </li>
               ))}
             </ul>
           )}
           <div className="space-y-3 rounded-lg border border-border p-3">
-            <Field label="Kanał">
+            <Field label={t('settings.channel')}>
               {(p) => (
                 <Select {...p} value={newChannel} onChange={(e) => setNewChannel(e.target.value)}>
-                  <option value="">— wybierz kanał —</option>
+                  <option value="">{t('settings.pickChannel')}</option>
                   {free.map((c) => (
                     <option key={c.id} value={c.id}>
                       #{c.name}
@@ -698,17 +715,14 @@ function AgentAutonomyForm() {
                   )
                 }
               >
-                Dodaj wyjątek
+                {t('settings.addException')}
               </Button>
             </div>
           </div>
         </div>
       </Card>
 
-      <p className="max-w-prose px-1 text-sm text-muted">
-        Pauza przy limicie działa zawsze: długa praca agenta zatrzymuje się między krokami, gdy limit Claude osoby, która płaci (5 h albo tydzień), dojdzie do {LIMIT_PAUSE_PERCENT}%. Karta w rozmowie
-        i na Pulpicie pozwala kontynuować, zlecić wykonanie komuś innemu albo wznowić pracę po odnowieniu limitu.
-      </p>
+      <p className="max-w-prose px-1 text-sm text-muted">{t('settings.pauseNote', { percent: LIMIT_PAUSE_PERCENT })}</p>
     </div>
   );
 }

@@ -1,6 +1,9 @@
 import { useMemo, useState } from 'react';
 import { diffLines, diffWordsWithSpace, type Change } from 'diff';
 import { cn } from '@/ui';
+import { profileMessages } from './profile.messages';
+
+const { t } = profileMessages;
 
 /**
  * Readable diff of two prose texts (agent instructions). "Words" marks changed words inline in
@@ -80,7 +83,7 @@ function Fold({ piece }: { piece: Extract<Piece, { kind: 'fold' }> }) {
         onClick={() => setOpen(true)}
         className="my-1 block w-full rounded-md bg-surface-2 px-2 py-1 text-left font-sans text-xs text-muted hover:text-fg focus-visible:outline-2 focus-visible:outline-accent"
       >
-        ⋯ {piece.lines} {piece.lines < 5 ? 'linie' : 'linii'} bez zmian — pokaż
+        {t('diff.unchanged', { count: piece.lines })}
       </button>
       {piece.tail.replace(/^\n/, '')}
     </>
@@ -95,7 +98,7 @@ function Mark({ kind, text }: { kind: 'add' | 'del'; text: string }) {
   return (
     <>
       <Tag className={cn('rounded-sm px-0.5', kind === 'add' ? 'bg-success-soft text-success no-underline' : 'bg-danger-soft text-danger decoration-danger/60')}>
-        <span className="sr-only">{kind === 'add' ? '[dodano: ' : '[usunięto: '}</span>
+        <span className="sr-only">{kind === 'add' ? t('diff.added') : t('diff.removed')}</span>
         {core}
         <span className="sr-only">]</span>
       </Tag>
@@ -115,9 +118,9 @@ export function ProseDiff({ before, after, className }: { before: string; after:
     <div className={cn('overflow-hidden rounded-lg border border-border bg-surface', className)}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border bg-surface-2/70 px-3 py-1.5 text-xs">
         <span className="text-muted tabular-nums">
-          <span className="font-medium text-success">+{stats.added}</span> <span className="font-medium text-danger">−{stats.removed}</span> {stats.added + stats.removed === 1 ? 'słowo' : 'słów'}
+          <span className="font-medium text-success">+{stats.added}</span> <span className="font-medium text-danger">−{stats.removed}</span> {t('diff.words', { count: stats.added + stats.removed })}
         </span>
-        <div role="radiogroup" aria-label="Widok różnic" className="ml-auto inline-flex rounded-md border border-border bg-surface p-0.5">
+        <div role="radiogroup" aria-label={t('diff.view')} className="ml-auto inline-flex rounded-md border border-border bg-surface p-0.5">
           {(['words', 'lines'] as const).map((m) => (
             <button
               key={m}
@@ -130,19 +133,19 @@ export function ProseDiff({ before, after, className }: { before: string; after:
                 mode === m ? 'bg-accent-soft text-fg dark:bg-accent/20' : 'text-muted hover:text-fg',
               )}
             >
-              {m === 'words' ? 'Słowa' : 'Linie'}
+              {m === 'words' ? t('diff.modeWords') : t('diff.modeLines')}
             </button>
           ))}
         </div>
       </div>
       {unchanged ? (
-        <p className="px-3 py-2 text-sm text-muted">Brak zmian w treści.</p>
+        <p className="px-3 py-2 text-sm text-muted">{t('diff.none')}</p>
       ) : mode === 'words' ? (
-        <div className="max-h-[50vh] overflow-auto px-3 py-2 text-sm leading-6 break-words whitespace-pre-wrap scrollbar-thin" aria-label="Różnice w instrukcjach">
+        <div className="max-h-[50vh] overflow-auto px-3 py-2 text-sm leading-6 break-words whitespace-pre-wrap scrollbar-thin" aria-label={t('diff.label')}>
           {pieces.map((p, i) => (p.kind === 'fold' ? <Fold key={i} piece={p} /> : p.kind === 'add' || p.kind === 'del' ? <Mark key={i} kind={p.kind} text={p.text} /> : <span key={i}>{p.text}</span>))}
         </div>
       ) : (
-        <div className="max-h-[50vh] overflow-auto py-1 text-sm leading-6 scrollbar-thin" aria-label="Różnice w instrukcjach (linie)">
+        <div className="max-h-[50vh] overflow-auto py-1 text-sm leading-6 scrollbar-thin" aria-label={t('diff.labelLines')}>
           {pieces.flatMap((p, i) => {
             if (p.kind === 'fold')
               return [
@@ -163,7 +166,7 @@ export function ProseDiff({ before, after, className }: { before: string; after:
                 <span className="w-3 shrink-0 select-none" aria-hidden>
                   {p.kind === 'add' ? '+' : p.kind === 'del' ? '−' : ''}
                 </span>
-                <span className="sr-only">{p.kind === 'add' ? 'dodano: ' : p.kind === 'del' ? 'usunięto: ' : ''}</span>
+                <span className="sr-only">{p.kind === 'add' ? t('diff.addedShort') : p.kind === 'del' ? t('diff.removedShort') : ''}</span>
                 <span className="min-w-0">{line || ' '}</span>
               </div>
             ));

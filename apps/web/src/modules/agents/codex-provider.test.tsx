@@ -28,7 +28,8 @@ const codex: ProviderInfo = { ...claude, id: 'codex', name: 'Codex', version: '1
 let statuses: Record<string, ProviderAccountStatus> = {};
 const posts: { url: string; body: unknown }[] = [];
 
-vi.mock('@/shell', () => ({
+vi.mock('@/shell', async () => ({
+  ...(await vi.importActual<object>('@/lib/i18n')),
   useSession: () => ({ org: { id: 'o1' }, user: { id: 'u1' }, hasRole: () => true }),
   platform: { openExternal: async () => {} },
   slotEntries: () => [],
@@ -76,7 +77,7 @@ describe('Codex provider UI (PLQ-427)', () => {
     wrap(<LoginDialog provider={codex} open onClose={() => {}} />);
     expect((await screen.findByTestId('device-code')).textContent).toBe('ABCD-1234');
     expect(screen.queryByPlaceholderText('Wklej kod autoryzacyjny')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Gotowe — sprawdź' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Gotowe: sprawdź' }));
     await waitFor(() => expect(posts.find((p) => p.url.endsWith('/login/complete'))?.body).toEqual({ loginId: 'l1', code: 'device_code' }));
   });
 
