@@ -1,8 +1,8 @@
 # Web module: `files`
 
-Trasa `/files` („Pliki”, nawigacja order 55): wszystkie załączniki z kanałów i rozmów, do których
-użytkownik ma dostęp (`GET /api/chat/attachments`) — wyszukiwanie po nazwie i treści, filtr typu
-(obrazy / dokumenty / multimedia / inne), stronicowanie „Pokaż więcej”, podgląd obrazów, pobieranie,
-„Pokaż w rozmowie” (`/chat/$channelId?message=&thread=`). Odświeża się na `chat.message.created`
-(z plikami) i `chat.message.deleted`. Desktop: obrazy jako `blob:` z tokenem, pobieranie przez
-podpisane linki.
+Route `/files` ("Files", navigation order 55): all attachments from the channels and conversations the
+user has access to (`GET /api/chat/attachments`): search by name and content, a type filter
+(images / documents / media / other), "Show more" paging, image preview, download,
+"Show in conversation" (`/chat/$channelId?message=&thread=`). It refreshes on `chat.message.created`
+(with files) and `chat.message.deleted`. Desktop: images as `blob:` with the token, downloads through
+signed links.

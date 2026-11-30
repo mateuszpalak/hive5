@@ -1,6 +1,6 @@
 # plugins/github
 
-App plugin **GitHub** (PLAN §11): token PAT/App per org, narzędzia dla agentów (pobierz PR/diff, komentarz/review), akcje workflow (`github.comment`, …), webhook PR (weryfikacja podpisu) → zdarzenia `pull_request.*`. Owner: marketplace module agent.
+App plugin **GitHub** (PLAN §11): PAT/App token per org, tools for agents (fetch PR/diff, comment/review), workflow actions (`github.comment`, …), PR webhook (signature verification) → `pull_request.*` events. Owner: marketplace module agent.
 
 Layout (immutable versions, hot-swapped by `PluginRegistry` without restarting the server):
 

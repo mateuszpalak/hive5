@@ -1,4 +1,4 @@
-# dashboard — "co teraz ważne" (PLAN §14)
+# dashboard: "what matters now" (PLAN §14)
 
 `GET /api/dashboard?projectId=` merges what every module contributes for the signed-in person
 (`packages/contracts/src/dashboard.ts`). Modules register a `DashboardContributor` in `onReady`:
@@ -6,7 +6,7 @@
 | module | contributes |
 |---|---|
 | agents | tool approvals waiting for the person, agents working/blocked, finished runs |
-| workflows | gates (approver), „Sprawdź ręcznie” steps, human_task steps assigned to the person, run counters, finished runs, artifacts |
+| workflows | gates (approver), "Review manually" steps, human_task steps assigned to the person, run counters, finished runs, artifacts |
 | tasks | tasks per status (mine / team), Sentry errors + 7-day trend, tasks in review, finished tasks |
 | automations | failing automations, PRs awaiting review (GitHub deliveries) |
 | runners | devices online |
@@ -16,12 +16,12 @@
 
 Contributors run in parallel with a 5 s timeout; failures are logged and listed in
 `unavailable`. The person's Claude limits (snapshot first, fresh read with a short timeout) and a
-summary of „Limity zespołu” are added here. Widget settings live in
+summary of "Team limits" are added here. Widget settings live in
 `UserSettings.dashboard`.
 
-## v3 — Skrzynka and new widgets (PLAN §15.1 p.9, p.2, p.8)
+## v3: Inbox and new widgets (PLAN §15.1 p.9, p.2, p.8)
 
-**Skrzynka** (preview feature `inbox`, routes return 404 when it is off for the person) is a tab
+**Inbox** (preview feature `inbox`, routes return 404 when it is off for the person) is a tab
 of the dashboard. `GET /api/dashboard/inbox?filter=&projectId=&before=&limit=` merges:
 
 | source id | what | how |
@@ -47,21 +47,21 @@ Other routes: `POST /inbox/state`, `POST /inbox/read-all`, `GET /inbox/conversat
 for the details panel), `GET|PUT /inbox/drafts`, `POST /inbox/reminders/:id/snooze|done`.
 Replies are posted by the web straight to `POST /api/chat/channels/:id/messages`.
 
-**Widgets**: `GET /api/dashboard/reminders` (due + upcoming, „Przypomnienia”) and
-`GET /api/dashboard/usage?tzOffset=` („Koszt agentów”: today / 7 days, per agent, in the viewer's
+**Widgets**: `GET /api/dashboard/reminders` (due + upcoming, "Reminders") and
+`GET /api/dashboard/usage?tzOffset=` ("Agent cost": today / 7 days, per agent, in the viewer's
 time zone). Usage comes from `agents.usage.report` when available, else from `agent_turn_usage`
 plus `agent_runs.usage` for runs without turn rows. Owners and admins see the whole org, members
 their own turns.
 
-## „Poproś agenta” and „Od ostatniej wizyty” (web only)
+## "Ask an agent" and "Since your last visit" (web only)
 
 Both are widgets of the dashboard grid (hide / move like the rest) and need no server code:
 
-- **Poproś agenta** opens the agent's DM (`POST /api/chat/dms`), a new conversation tab
+- **Ask an agent** opens the agent's DM (`POST /api/chat/dms`), a new conversation tab
   (`POST /api/chat/channels/:id/conversations`, titled from the request's first line) and posts the
   request there as the person, so the run goes on their Claude limit. The picker remembers the last
-  agent per org in `UserSettings.dashboard.askAgentId`; „Zostań na Pulpicie” (`askStay`) follows the
+  agent per org in `UserSettings.dashboard.askAgentId`; "Stay on the Dashboard" (`askStay`) follows the
   run from chat WS events instead of navigating. Shortcut: `/` on the dashboard.
-- **Od ostatniej wizyty** is assembled in the browser from `GET /api/dashboard` (decisions + activity),
-  grouped, collapsed and deduplicated, with no model call. „Oznacz jako przejrzane” stores the feed's
+- **Since your last visit** is assembled in the browser from `GET /api/dashboard` (decisions + activity),
+  grouped, collapsed and deduplicated, with no model call. "Mark as reviewed" stores the feed's
   `generatedAt` per org in `UserSettings.dashboard.recapSeenAt`; without it the recap covers 24 h.

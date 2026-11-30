@@ -1,54 +1,54 @@
-# catalog — zawartość marketplace
+# catalog: marketplace content
 
-Wbudowane elementy marketplace Hive5 (PLAN §6). Ładuje je moduł `marketplace`
-(`apps/server/src/modules/marketplace/catalog.ts`) przy starcie i po `POST /api/marketplace/catalog/reload`.
-Pluginy kodowe (app/provider) leżą w `/plugins/<slug>/<wersja>` i pojawiają się w marketplace automatycznie.
+Built-in Hive5 marketplace items (PLAN §6). The `marketplace` module loads them
+(`apps/server/src/modules/marketplace/catalog.ts`) at startup and after `POST /api/marketplace/catalog/reload`.
+Code plugins (app/provider) live in `/plugins/<slug>/<version>` and appear in the marketplace automatically.
 
 ```
 catalog/
-  agents/<slug>/<semver>/       manifest.json (kind: agent, sekcja "agent") + AGENT.md (instrukcje)
+  agents/<slug>/<semver>/       manifest.json (kind: agent, "agent" section) + AGENT.md (instructions)
   skills/<slug>/<semver>/       manifest.json (kind: skill) + SKILL.md (Agent Skills: frontmatter name/description)
   guidelines/<slug>/<semver>/   manifest.json (kind: guideline) + GUIDELINE.md
   workflows/<slug>/<semver>/    manifest.json (kind: workflow) + workflow.json   → format: workflows/README.md
   automations/<slug>/<semver>/  manifest.json (kind: automation) + automation.json → format: automations/README.md
-  apps/<slug>/<semver>/         listingi app/provider BEZ kodu (np. codex „wkrótce”); gdy istnieje plugins/<slug>, wygrywa plugin
+  apps/<slug>/<semver>/         app/provider listings WITHOUT code (e.g. codex "coming soon"); when plugins/<slug> exists, the plugin wins
 ```
 
-## Zasady
+## Rules
 
-- **Wersje są niemutowalne.** Zmiana = nowy katalog wersji (semver) + wpis w `changelog` manifestu
-  (najnowszy na górze, z historią poprzednich). Organizacje z zainstalowaną starszą wersją zobaczą
-  „Dostępna aktualizacja” i changelog od swojej wersji.
-- Manifest waliduje `manifestSchema` z `@hive/plugin-sdk` (`kind`, `slug` = nazwa katalogu,
-  `version` = nazwa katalogu wersji, `name`, `description`, `author`, `icon` (emoji), `category`,
+- **Versions are immutable.** A change = a new version directory (semver) + an entry in the manifest's `changelog`
+  (newest on top, with the history of previous ones). Organizations with an older version installed see
+  "Update available" and the changelog since their version.
+- The manifest is validated by `manifestSchema` from `@hive/plugin-sdk` (`kind`, `slug` = directory name,
+  `version` = version directory name, `name`, `description`, `author`, `icon` (emoji), `category`,
   `tags`, `changelog`, `dependencies`).
-- `sha256` liczony jest automatycznie (`hashPluginDir`: wszystkie pliki poza manifest.json). Jeśli
-  manifest deklaruje `sha256`, musi się zgadzać — inaczej wersja jest odrzucana.
-- **Zależności:** `dependencies.skills | apps | agents | guidelines` jako `"slug"` albo `"slug@^1.0.0"`.
-  Dla agentów `agent.skills` i `agent.apps` też są zależnościami. Automatyzacje mogą dodatkowo
-  deklarować `dependencies.workflows` (rozszerzenie modułu marketplace). Instalacja elementu
-  instaluje brakujące zależności (najwyższa wersja spełniająca zakres), odinstalowanie usuwa
-  zależności zainstalowane tylko „przy okazji”, o ile nic innego ich nie używa.
-- Treści dla ludzi i agentów piszemy po polsku; nazwy techniczne (slugi, pola) po angielsku.
-- Każda zmiana katalogu jest sprawdzana testem `apps/server/src/modules/marketplace/starter-catalog.test.ts`
-  (poprawne manifesty i formaty, zależności rozwiązywalne, workflow/automatyzacje deklarują
-  wszystko, czego używają).
+- `sha256` is computed automatically (`hashPluginDir`: all files except manifest.json). If
+  the manifest declares `sha256`, it must match; otherwise the version is rejected.
+- **Dependencies:** `dependencies.skills | apps | agents | guidelines` as `"slug"` or `"slug@^1.0.0"`.
+  For agents `agent.skills` and `agent.apps` are dependencies too. Automations can also
+  declare `dependencies.workflows` (a marketplace module extension). Installing an item
+  installs the missing dependencies (the highest version matching the range), uninstalling removes
+  dependencies installed only "by the way", as long as nothing else uses them.
+- Content for people and agents is written in English; technical names (slugs, fields) in English too.
+- Every catalog change is checked by the test `apps/server/src/modules/marketplace/starter-catalog.test.ts`
+  (valid manifests and formats, resolvable dependencies, workflows/automations declare
+  everything they use).
 
-## Katalog startowy
+## Starter catalog
 
-| Rodzaj | Elementy |
+| Kind | Items |
 |---|---|
-| Agenci | Code Reviewer, Product Discovery, Tech Planner, Implementer, QA Tester, Bug Triager, Kronikarz (digest) |
-| Skille | review-checklist, security-review, product-discovery, prd-writing, technical-planning, incremental-implementation, test-strategy, bug-triage, root-cause-analysis, daily-digest |
-| Zasady | TypeScript, Python, Go, Ruby, Rust, Git i pull requesty |
-| Workflow | Feature delivery, Bugfix z Sentry, Code review PR |
-| Automatyzacje | Nowy błąd w Sentry → zadanie + bugfix, Nowy PR → Code Reviewer, Codzienny digest o 9:00 |
-| Aplikacje / providerzy | GitHub, Linear, Sentry, Claude (z `/plugins`), Codex (wkrótce) |
+| Agents | Code Reviewer, Product Discovery, Tech Planner, Implementer, QA Tester, Bug Triager, the team digest agent (`team-digest`) |
+| Skills | review-checklist, security-review, product-discovery, prd-writing, technical-planning, incremental-implementation, test-strategy, bug-triage, root-cause-analysis, daily-digest |
+| Rules | TypeScript, Python, Go, Ruby, Rust, Git and pull requests |
+| Workflows | Feature delivery, Bugfix from Sentry, Code review PR |
+| Automations | New Sentry error → task + bugfix, New PR → Code Reviewer, Daily digest at 9:00 |
+| Apps / providers | GitHub, Linear, Sentry, Claude (from `/plugins`), Codex (coming soon) |
 
-## Elementy organizacji
+## Organization items
 
-Użytkownicy tworzą własne skille, zasady, agentów, workflow i automatyzacje w UI („Utwórz własny”).
-Są przechowywane w bazie (`marketplace_org_items`) jako wersje robocze, a po
-„Publikuj do marketplace organizacji” stają się niemutowalną wersją widoczną tylko w tej organizacji
-(materializowaną do `<HIVE_DATA_DIR>/marketplace/orgs/<orgId>/<kind>s/<slug>/<wersja>/` w tym samym
-układzie plików co katalog wbudowany).
+Users create their own skills, rules, agents, workflows and automations in the UI ("Create your own").
+They are stored in the database (`marketplace_org_items`) as drafts, and after
+"Publish to the organization marketplace" they become an immutable version visible only in that organization
+(materialized to `<HIVE_DATA_DIR>/marketplace/orgs/<orgId>/<kind>s/<slug>/<version>/` in the same
+file layout as the built-in catalog).

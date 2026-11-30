@@ -1,6 +1,6 @@
 # Web module: `workflows`
 
-Routes: `/workflows` (tabs Definicje / Przebiegi / Do zatwierdzenia, `?tab=runs|approvals`),
+Routes: `/workflows` (tabs Definitions / Runs / To approve, `?tab=runs|approvals`),
 `/workflows/$workflowId` (visual editor, `?launch=1&taskId=<id>` opens the run launcher — use it to
 start a workflow from a task), `/workflows/runs/$runId` (live run diagram). Editor and run view are
 lazy chunks (React Flow). Nav badge = pending approvals for me.
@@ -16,6 +16,6 @@ lazy chunks (React Flow). Nav badge = pending approvals for me.
 
 v3 (PLAN §15.1 p.3a, 3b, 12): `GateRulesCard.tsx` (rules card on the gate in the run view: each
 requirement with state and source, criteria checkboxes, CI refresh, agent opinions that never count),
-`GateRulesSettings.tsx` (Ustawienia → Reguły bramek, admins: org / project defaults), the gate rules
+`GateRulesSettings.tsx` (Settings → Gate rules, admins: org / project defaults), the gate rules
 section of the approval node editor (`ConfigPanel.tsx`), run provenance in the run header and list
 (`ProvenanceInline`), pure helpers in `gate-logic.ts`.

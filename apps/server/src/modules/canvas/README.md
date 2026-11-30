@@ -1,31 +1,31 @@
-# canvas — dokument kanału (PLAN §15.1 p.11)
+# canvas: the channel document (PLAN §15.1 p.11)
 
-Jeden dokument markdown na kanał (publiczny lub prywatny, bez DM) z historią wersji, przywracaniem,
-wykrywaniem konfliktów zapisu, aktualizacją na żywo, narzędziami dla agentów i publikacją do wiedzy.
-Funkcja w podglądzie `channel-canvas`: flaga organizacji (`features.isOrgEnabled`) blokuje API
-(403 `feature_disabled`), przełącznik użytkownika ukrywa UI.
+One markdown document per channel (public or private, not DMs) with version history, restore,
+save conflict detection, live updates, agent tools and publishing to knowledge.
+Preview feature `channel-canvas`: the organization flag (`features.isOrgEnabled`) blocks the API
+(403 `feature_disabled`), the user toggle hides the UI.
 
 ## Model
 
-- `canvas_documents` — jeden wiersz na kanał (tworzony leniwie przy pierwszym odczycie), `revision`
-  0 = pusty, każdy udany zapis +1. `published_doc_id` = dokument wiedzy z ostatniej publikacji.
-- `canvas_revisions` — niezmienne wersje (treść, tytuł, autor, `restored_from`). Trzymamy ostatnie
-  500 wersji na dokument.
-- Migracje: numery 890–899 (`890_canvas_init.sql`).
+- `canvas_documents`: one row per channel (created lazily on the first read), `revision`
+  0 = empty, every successful save +1. `published_doc_id` = the knowledge document of the last publication.
+- `canvas_revisions`: immutable versions (body, title, author, `restored_from`). We keep the last
+  500 versions per document.
+- Migrations: numbers 890–899 (`890_canvas_init.sql`).
 
-## Zapis i konflikty
+## Saving and conflicts
 
-Każdy zapis podaje `expectedRevision` — wersję, od której zaczęła się edycja. Serwer blokuje wiersz
-(`SELECT … FOR UPDATE`); inna wersja = konflikt: HTTP 409 `canvas_conflict` z
-`details: CanvasConflictDetails` (`expectedRevision`, `current`). Zapis bez zmian nie tworzy wersji.
-`append` (dopisanie na końcu albo na końcu sekcji o nagłówku) nie wymaga wersji — jest atomowe.
-Przywrócenie = zapis treści starej wersji jako nowej (`restoredFrom`). Limit 256 KB (413
-`canvas_too_large`). Każdy zapis emituje `canvas.updated` (członkowie kanału + temat
-`channel:<id>` dla kanałów publicznych) i trafia do audytu (`canvas.update|append|restore|publish`).
+Every save passes `expectedRevision`: the version the edit started from. The server locks the row
+(`SELECT … FOR UPDATE`); a different version = a conflict: HTTP 409 `canvas_conflict` with
+`details: CanvasConflictDetails` (`expectedRevision`, `current`). A save without changes creates no version.
+`append` (appending at the end, or at the end of the section with a given heading) needs no version: it is atomic.
+Restore = saving the content of an old version as a new one (`restoredFrom`). Limit 256 KB (413
+`canvas_too_large`). Every save emits `canvas.updated` (channel members + the topic
+`channel:<id>` for public channels) and goes to the audit log (`canvas.update|append|restore|publish`).
 
-## REST (`/api/canvas`, członek organizacji; dostęp jak do kanału w czacie)
+## REST (`/api/canvas`, organization member; access as for the channel in chat)
 
-| metoda i ścieżka | body / query | odpowiedź |
+| method and path | body / query | response |
 |---|---|---|
 | `GET /channels/:channelId` | | `{ canvas, canWrite }` |
 | `PUT /channels/:channelId` | `{ body, title?, expectedRevision }` | `{ canvas }` · 409 `canvas_conflict` |
@@ -33,20 +33,20 @@ Przywrócenie = zapis treści starej wersji jako nowej (`restoredFrom`). Limit 2
 | `GET /channels/:channelId/revisions` | `?before&limit` | `{ revisions: CanvasRevisionSummary[] }` |
 | `GET /channels/:channelId/revisions/:revision` | | `{ revision }` |
 | `POST /channels/:channelId/restore` | `{ revision, expectedRevision }` | `{ canvas }` · 409 |
-| `POST /channels/:channelId/publish` | `{ scope?: org\|project, title? }` | `{ canvas, doc }` — „Opublikuj do wiedzy” |
+| `POST /channels/:channelId/publish` | `{ scope?: org\|project, title? }` | `{ canvas, doc }`: "Publish to knowledge" |
 
-Publikacja tworzy notatkę w wiedzy (zakres: projekt kanału, inaczej organizacja; tagi `canvas`,
-`kanał-<nazwa>`), a kolejne publikacje aktualizują ten sam dokument (nowa wersja w wiedzy).
+Publishing creates a note in knowledge (scope: the channel's project, otherwise the organization; tags `canvas`,
+`kanał-<name>`), and later publications update the same document (a new version in knowledge).
 
-## Serwis `canvas` (`CanvasService` + rozszerzenia w `types.ts`)
+## The `canvas` service (`CanvasService` + extensions in `types.ts`)
 
-`get`, `set` (z kontraktu), `append`, `restore`, `listRevisions`, `getRevision`, `agentTools`.
-Szablony kanałów (marketplace) zapisują dokument startowy przez `set(…, expectedRevision: 0)`.
+`get`, `set` (from the contract), `append`, `restore`, `listRevisions`, `getRevision`, `agentTools`.
+Channel templates (marketplace) save the starter document through `set(…, expectedRevision: 0)`.
 
-## Narzędzia agentów
+## Agent tools
 
-`services.canvas.agentTools({ orgId, agentId, actingUserId, channelId })` zwraca `canvas_get`,
-`canvas_set` (z `expectedRevision`; konflikt = wynik z błędem i aktualną treścią) i `canvas_append`
-(`section` opcjonalnie). Dostęp = dostęp osoby, w imieniu której działa agent; zapisy są
-podpisane agentem. Moduł agentów dołącza je do zestawu narzędzi przebiegu (zob. `agents/runner.ts`,
+`services.canvas.agentTools({ orgId, agentId, actingUserId, channelId })` returns `canvas_get`,
+`canvas_set` (with `expectedRevision`; a conflict = a result with an error and the current content) and `canvas_append`
+(`section` optional). Access = the access of the person on whose behalf the agent acts; saves are
+signed by the agent. The agents module adds them to the run's tool set (see `agents/runner.ts`,
 `#buildRunTools`).

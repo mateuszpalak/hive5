@@ -1,227 +1,227 @@
-# Hive5 — plan i specyfikacja (v1)
+# Hive5: plan and specification (v1)
 
-Hive5 to wieloosobowa aplikacja webowa dla zespołu ludzi i agentów AI. Pokrywa cały proces wytwórczy:
-discovery → wymagania produktowe → planowanie → implementacja → code review → testy → deploy → monitoring → automatyczna obsługa błędów.
+Hive5 is a multi-user web application for a team of people and AI agents. It covers the whole delivery process:
+discovery → product requirements → planning → implementation → code review → tests → deploy → monitoring → automatic bug handling.
 
-Inspiracje (tylko pomysły/wzorce — **nie kopiujemy kodu a noncommercial project**, licencja PolyForm Noncommercial; herdr jest Apache-2.0):
-- `~/refs/a noncommercial project` — logowanie do Claude przez CLI (`claude auth login --claudeai`, osobny `CLAUDE_CONFIG_DIR` na konto), odczyt limitów (Agent SDK `usage_EXPERIMENTAL...` → `rate_limits.five_hour/seven_day...` + `rate_limit_event`), manifesty pluginów, skille (Agent Skills `SKILL.md`), kanały z liderem i delegacją, pamięć z FTS5, rutyny, workflow-graf z węzłami approval. Dokumenty: `~/refs/a noncommercial project/docs/architecture/*.md`, `docs/plugin-distribution.md`.
-- `~/refs/herdr-core` — runtime trwałych terminali dla agentów (JSON-RPC po unix sockecie, `schema/hc.openrpc.json`), statusy working/blocked/done. Tylko inspiracja dla własnego Hive5 Core (§4b) — bez integracji.
-- `~/refs/herdr-app` — wzorce UI: sidebar agentów ze statusem (Working / Blocked = potrzebuje Ciebie / Done / Idle), „peek", oznaczanie „seen".
+Inspirations (ideas/patterns only: **we do not copy a noncommercial project code**, it is licensed PolyForm Noncommercial; herdr is Apache-2.0):
+- `~/refs/a noncommercial project`: Claude login through the CLI (`claude auth login --claudeai`, a separate `CLAUDE_CONFIG_DIR` per account), reading limits (Agent SDK `usage_EXPERIMENTAL...` → `rate_limits.five_hour/seven_day...` + `rate_limit_event`), plugin manifests, skills (Agent Skills `SKILL.md`), channels with a leader and delegation, memory with FTS5, routines, a workflow graph with approval nodes. Documents: `~/refs/a noncommercial project/docs/architecture/*.md`, `docs/plugin-distribution.md`.
+- `~/refs/herdr-core`: a runtime of persistent terminals for agents (JSON-RPC over a unix socket, `schema/hc.openrpc.json`), working/blocked/done statuses. Only an inspiration for our own Hive5 Core (§4b), no integration.
+- `~/refs/herdr-app`: UI patterns: an agent sidebar with status (Working / Blocked = needs you / Done / Idle), "peek", marking as "seen".
 
-## 1. Stos technologiczny
+## 1. Technology stack
 
-| Warstwa | Wybór | Dlaczego |
+| Layer | Choice | Why |
 |---|---|---|
-| Architektura | **centralny serwer** (Docker na minipc) + **klient desktop Tauri 2** (macOS/Windows/Linux; w przyszłości iOS/Android z tego samego kodu UI) | wspólny czat zespołu wymaga serwera; Tauri 2 = jeden kod UI na desktop i mobile |
-| Runtime | Node 26 (mise), TypeScript, npm workspaces | już na minipc; Node 26 uruchamia TS natywnie (type stripping) |
-| Backend | Fastify 5 + `@fastify/websocket`, zod | szybki, prosty, WS do realtime |
-| DB | **PostgreSQL 17** (Docker) + `postgres` (porsager) + własne migracje SQL per moduł; full-text `tsvector` (konfiguracja `simple` + unaccent, treści PL/EN); `pgvector` przygotowany pod wyszukiwanie semantyczne | wielu użytkowników naraz, LISTEN/NOTIFY, skalowanie |
-| Klient | React 19 + Vite + Tailwind 4, TanStack Router + Query, opakowany w **Tauri 2** (`apps/desktop`, Rust). UI w `apps/web` musi działać też w przeglądarce (dev, testy e2e) i w widoku mobilnym (responsywny layout) | |
-| Logowanie w desktopie | przycisk „Zaloguj przez Google" otwiera systemową przeglądarkę → serwer robi OAuth → przekierowanie na deep link `hive5://auth?code=…` (plugin `tauri-plugin-deep-link`) albo fallback loopback `http://127.0.0.1:<port>` → klient wymienia jednorazowy kod na token sesji (Bearer, przechowywany w `tauri-plugin-store`/keyring). Pierwsze uruchomienie pyta o adres serwera (domyślnie `https://host.example.ts.net:10000`) | Google nie pozwala na OAuth w webview |
-| Natywne funkcje | powiadomienia systemowe (`tauri-plugin-notification`) przy wzmiankach, DM i bramkach akceptacji, badge nieprzeczytanych, tray, autostart opcjonalnie, auto-update aplikacji (`tauri-plugin-updater`) | |
-| Diagramy | `@xyflow/react` (React Flow) | edytor i podgląd live workflow |
+| Architecture | **central server** (Docker on the minipc) + **Tauri 2 desktop client** (macOS/Windows/Linux; later iOS/Android from the same UI code) | a shared team chat needs a server; Tauri 2 = one UI codebase for desktop and mobile |
+| Runtime | Node 26 (mise), TypeScript, npm workspaces | already on the minipc; Node 26 runs TS natively (type stripping) |
+| Backend | Fastify 5 + `@fastify/websocket`, zod | fast, simple, WS for realtime |
+| DB | **PostgreSQL 17** (Docker) + `postgres` (porsager) + own SQL migrations per module; full-text `tsvector` (`simple` configuration + unaccent, PL/EN content); `pgvector` prepared for semantic search | many concurrent users, LISTEN/NOTIFY, scaling |
+| Client | React 19 + Vite + Tailwind 4, TanStack Router + Query, wrapped in **Tauri 2** (`apps/desktop`, Rust). The UI in `apps/web` must also work in a browser (dev, e2e tests) and in a mobile view (responsive layout) | |
+| Desktop login | the "Sign in with Google" button opens the system browser → the server does OAuth → redirect to the deep link `hive5://auth?code=…` (plugin `tauri-plugin-deep-link`) or a loopback fallback `http://127.0.0.1:<port>` → the client exchanges the one-time code for a session token (Bearer, stored in `tauri-plugin-store`/keyring). The first launch asks for the server address (default `https://host.example.ts.net:10000`) | Google does not allow OAuth in a webview |
+| Native features | system notifications (`tauri-plugin-notification`) for mentions, DMs and approval gates, unread badge, tray, optional autostart, app auto-update (`tauri-plugin-updater`) | |
+| Diagrams | `@xyflow/react` (React Flow) | workflow editor and live view |
 | Kanban | `@dnd-kit` | |
-| Edytor wiedzy | markdown (textarea + podgląd `react-markdown`) | |
-| Agenci | `@anthropic-ai/claude-agent-sdk` + CLI `claude` | jak w a noncommercial project; logowanie subskrypcją użytkownika |
-| Protokół wiedzy dla agentów | MCP (`@modelcontextprotocol/sdk`) — serwer „hive" | każdy agent (również zewnętrzny, np. Claude Code w terminalu) czyta/zapisuje wiedzę |
-| Auth | Google OAuth 2.0 / OpenID (własna implementacja na fetch), sesje w cookie httpOnly | |
+| Knowledge editor | markdown (textarea + `react-markdown` preview) | |
+| Agents | `@anthropic-ai/claude-agent-sdk` + the `claude` CLI | as in a noncommercial project; login with the user's subscription |
+| Knowledge protocol for agents | MCP (`@modelcontextprotocol/sdk`), the "hive" server | every agent (also external ones, e.g. Claude Code in a terminal) reads/writes knowledge |
+| Auth | Google OAuth 2.0 / OpenID (own implementation on fetch), sessions in an httpOnly cookie | |
 
-Struktura repo:
+Repository structure:
 ```
-apps/server        # Fastify, moduły domenowe, silnik workflow/automatyzacji, runtime pluginów (Dockerfile)
-apps/web           # React UI (działa w przeglądarce i wewnątrz Tauri)
-apps/desktop       # Tauri 2 (src-tauri/), ładuje zbudowane apps/web; konfiguracja pod przyszłe iOS/Android
+apps/server        # Fastify, domain modules, workflow/automation engine, plugin runtime (Dockerfile)
+apps/web           # React UI (runs in the browser and inside Tauri)
+apps/desktop       # Tauri 2 (src-tauri/), loads the built apps/web; configuration for future iOS/Android
 docker-compose.yml # postgres (pgvector/pgvector:pg17) + hive-server
-packages/contracts # wspólne typy/zod (API, eventy WS, manifest pluginu)
-packages/plugin-sdk# interfejsy dla pluginów (provider, integration)
-plugins/<slug>/    # pluginy wbudowane: claude, github, linear, sentry (każdy z manifest.json + semver)
-catalog/           # zawartość marketplace: agents/, skills/, workflows/, automations/, guidelines/
-data/              # (gitignored, w dev; w Docker wolumen) konfiguracje CLAUDE_CONFIG_DIR użytkowników, workspace'y
+packages/contracts # shared types/zod (API, WS events, plugin manifest)
+packages/plugin-sdk# interfaces for plugins (provider, integration)
+plugins/<slug>/    # built-in plugins: claude, github, linear, sentry (each with manifest.json + semver)
+catalog/           # marketplace content: agents/, skills/, workflows/, automations/, guidelines/
+data/              # (gitignored, in dev; a volume in Docker) users' CLAUDE_CONFIG_DIR configurations, workspaces
 ```
 
-Moduły backendu są **auto-rejestrowane**: `apps/server/src/modules/<name>/index.ts` eksportuje `register(ctx)`; migracje w `modules/<name>/migrations/NNN_*.sql`. Frontend: `apps/web/src/modules/<name>/` eksportuje trasy i pozycje nawigacji przez `import.meta.glob`. Dzięki temu moduły rozwijane są niezależnie.
+Backend modules are **auto-registered**: `apps/server/src/modules/<name>/index.ts` exports `register(ctx)`; migrations live in `modules/<name>/migrations/NNN_*.sql`. Frontend: `apps/web/src/modules/<name>/` exports routes and navigation items through `import.meta.glob`. This way modules are developed independently.
 
-Kontekst `ctx` udostępnia: `db`, `bus` (eventy wewnętrzne + broadcast WS do uprawnionych użytkowników), `services` (rejestr serwisów między modułami, typowany w `packages/contracts`), `auth` (guardy), `config`, `plugins`.
+The `ctx` context provides: `db`, `bus` (internal events + WS broadcast to authorized users), `services` (cross-module service registry, typed in `packages/contracts`), `auth` (guards), `config`, `plugins`.
 
-## 2. Tożsamość, organizacje, projekty
-- Logowanie Google (scopes `openid email profile`). Lista dozwolonych: `HIVE_ALLOWED_EMAILS` / `HIVE_ALLOWED_DOMAINS`. Pierwszy zalogowany = właściciel organizacji.
-- `ALLOW_DEV_LOGIN=1` — logowanie testowe e-mailem bez Google (tylko dev/testy).
-- Wiele osób zalogowanych jednocześnie, obecność (online/away) przez WS.
-- Organizacja → wiele **projektów** (repo GitHub, projekt Linear, projekt Sentry, zasady projektu). Role: owner / admin / member.
+## 2. Identity, organizations, projects
+- Google login (scopes `openid email profile`). Allow list: `HIVE_ALLOWED_EMAILS` / `HIVE_ALLOWED_DOMAINS`. The first user to log in = the organization owner.
+- `ALLOW_DEV_LOGIN=1`: test login with an e-mail address without Google (dev/tests only).
+- Many people logged in at the same time, presence (online/away) through WS.
+- Organization → many **projects** (GitHub repo, Linear project, Sentry project, project rules). Roles: owner / admin / member.
 
-## 3. Czat (jak Slack)
-- Kanały publiczne i prywatne (członkowie), wiadomości prywatne (DM 1:1 i grupowe), wątki (reply), reakcje, @wzmianki osób i agentów, edycja/usuwanie, nieprzeczytane, wyszukiwanie (full-text Postgres), realtime przez WS, wskaźnik pisania.
-- Agenci są członkami kanałów i DM. Wzmianka `@agent` lub DM do agenta uruchamia jego turę; odpowiedź streamowana do czatu.
-- Akcja na wiadomości/wątku: **„Utwórz zadanie z rozmowy"** — zadanie dostaje transkrypt (wiadomość lub cały wątek) jako kontekst; opcjonalnie od razu przypisane do agenta/workflow. Akcja **„Zapisz do wiedzy"**.
+## 3. Chat (like a chat app)
+- Public and private channels (members), private messages (1:1 and group DMs), threads (reply), reactions, @mentions of people and agents, edit/delete, unread, search (Postgres full-text), realtime through WS, typing indicator.
+- Agents are members of channels and DMs. An `@agent` mention or a DM to an agent starts its turn; the reply is streamed into the chat.
+- Action on a message/thread: **"Create task from conversation"**: the task gets the transcript (the message or the whole thread) as context; optionally assigned to an agent/workflow right away. Action **"Save to knowledge"**.
 
-## 4. Agenci
-- Definicja agenta: nazwa, avatar, rola/opis, cechy (persona), instrukcje systemowe, model, przypisane skille, przypisane aplikacje (integracje/MCP), uprawnienia (read-only / ask-first / full), zasięg wiedzy (org/projekt), autor, wersja, źródło (marketplace lub własny).
-- Status agenta (wzorzec herdr): `working` / `blocked` (czeka na człowieka) / `done` / `idle` — sidebar agentów.
-- Uruchomienie: Claude Agent SDK z `CLAUDE_CONFIG_DIR` **użytkownika, w imieniu którego działa agent** (osoba wywołująca lub właściciel automatyzacji). Narzędzia hive dostarczone jako in-process MCP: `search_knowledge`, `write_knowledge`, `remember`, `recall`, `create_task`, `update_task`, `post_message`, `request_approval`, plus narzędzia z zainstalowanych aplikacji (github/linear/sentry). Skille materializowane do `.claude/skills/<name>/SKILL.md` w workspace agenta. Zasady (guidelines) org + projektu wstrzykiwane do instrukcji.
-- Zadania programistyczne: workspace = git worktree repo projektu w `data/workspaces/<task>`.
+## 4. Agents
+- Agent definition: name, avatar, role/description, traits (persona), system instructions, model, assigned skills, assigned apps (integrations/MCP), permissions (read-only / ask-first / full), knowledge scope (org/project), author, version, source (marketplace or custom).
+- Agent status (herdr pattern): `working` / `blocked` (waiting for a person) / `done` / `idle`, shown in the agent sidebar.
+- Running: Claude Agent SDK with the `CLAUDE_CONFIG_DIR` **of the user on whose behalf the agent acts** (the caller or the automation owner). Hive tools provided as in-process MCP: `search_knowledge`, `write_knowledge`, `remember`, `recall`, `create_task`, `update_task`, `post_message`, `request_approval`, plus tools from installed apps (github/linear/sentry). Skills materialized into `.claude/skills/<name>/SKILL.md` in the agent's workspace. Org + project rules (guidelines) injected into the instructions.
+- Programming tasks: workspace = a git worktree of the project repo in `data/workspaces/<task>`.
 
-## 4a. Runnery — gdzie wykonuje się agent (serwer albo urządzenie użytkownika)
-- Abstrakcja **Runner**: każde uruchomienie agenta (tura czatu, krok workflow, automatyzacja) ma `runnerTarget`: `server` | `device:<deviceId>` | `my-device` (dowolne online urządzenie osoby wywołującej). Domyślne ustawienie per agent, nadpisywane per krok workflow / rozmowa.
-- **Runner serwerowy**: proces w kontenerze serwera (działa po zamknięciu laptopa).
-- **Runner lokalny** (w aplikacji desktop Tauri, jako sidecar Node/Bun): rejestruje urządzenie (nazwa, OS, właściciel, token urządzenia), utrzymuje WS do serwera (`/ws/runner`), odbiera zlecenia `run.start/steer/interrupt`, wykonuje je lokalnym Claude Code (Agent SDK, lokalne logowanie i limity użytkownika) na lokalnych repozytoriach (mapowanie projekt → lokalna ścieżka w ustawieniach urządzenia), streamuje eventy z powrotem w TYM SAMYM formacie co runner serwerowy. Narzędzia hive (wiedza, zadania, czat) dostępne lokalnie przez zdalny MCP serwera `/mcp` z tokenem.
-- Uprawnienia: na urządzeniu może uruchamiać jego właściciel; może udostępnić je wybranym osobom/agentom. Lista urządzeń i status online w Ustawieniach.
-- Gdy urządzenie jest offline: run w stanie `waiting_for_runner`; można wznowić po powrocie lub przenieść na serwer.
-- v1 (bieżący przebieg): kontrakt runnera + runner serwerowy + rejestr urządzeń i protokół `/ws/runner`; runner lokalny w desktopie — następny przebieg.
+## 4a. Runners: where an agent runs (the server or the user's device)
+- The **Runner** abstraction: every agent run (chat turn, workflow step, automation) has a `runnerTarget`: `server` | `device:<deviceId>` | `my-device` (any online device of the caller). Default setting per agent, overridden per workflow step / conversation.
+- **Server runner**: a process in the server container (works after the laptop is closed).
+- **Local runner** (in the Tauri desktop app, as a Node/Bun sidecar): registers the device (name, OS, owner, device token), keeps a WS to the server (`/ws/runner`), receives `run.start/steer/interrupt` jobs, runs them with the local Claude Code (Agent SDK, the user's local login and limits) on local repositories (project → local path mapping in the device settings), streams events back in THE SAME format as the server runner. Hive tools (knowledge, tasks, chat) are available locally through the server's remote MCP `/mcp` with a token.
+- Permissions: the device's owner may run on it; they may share it with selected people/agents. Device list and online status in Settings.
+- When the device is offline: the run is in the `waiting_for_runner` state; it can be resumed when the device is back or moved to the server.
+- v1 (current pass): runner contract + server runner + device registry and the `/ws/runner` protocol; the local runner in the desktop app is the next pass.
 
-## 4b. Hive5 Core — własny runtime agentów (zamiast herdr-core)
-- Daemon w Rust (`crates/hive5-core`, binarka `hive5-core`), wzorowany na pomysłach herdr-core (Apache-2.0): trwałe sesje, które przeżywają rozłączenie klienta i restart aplikacji; JSON-RPC 2.0 po unix sockecie (Windows: named pipe) + `hive5-core connect` (stdio), schemat OpenRPC w repo; strumień eventów z `seq` i odtwarzaniem po reconnect.
-- Rodzaje sesji: `agent` (Claude Code CLI w trybie stream-json, transkrypt zapisywany, wznawianie przez `--resume`, steer/interrupt, statusy working/blocked/done/idle/error wyliczane ze strumienia) oraz `terminal` (PTY, ekran jako tekst, attach/observe na żywo, przejęcie przez człowieka).
-- Prośby o zgodę narzędzi (tryb ask-first) zgłaszane jako `blocked` z treścią prośby; klient (serwer Hive5 / desktop) odpowiada allow/deny.
-- Tryb runnera: `hive5-core runner` łączy się z serwerem Hive5 (`/ws/runner`, token urządzenia), wykonuje `run.start/steer/interrupt` jako sesje i streamuje eventy w formacie serwera. Narzędzia Hive5 (wiedza, zadania, czat) przez zdalny MCP `/mcp`.
-- Desktop: `hive5-core` dołączony jako sidecar Tauri (budowany per platforma w CI), uruchamiany z aplikacją; parowanie urządzenia z kontem jednym kliknięciem; mapowanie projekt → lokalna ścieżka repo; używa lokalnego logowania Claude Code użytkownika i jego limitów.
-- Serwer: runner serwerowy też korzysta z Hive5 Core (sesje przeżywają restart serwera Hive5), z izolacją każdej sesji (osobny użytkownik systemowy / namespace, czyste środowisko bez sekretów serwera).
+## 4b. Hive5 Core: our own agent runtime (instead of herdr-core)
+- A Rust daemon (`crates/hive5-core`, binary `hive5-core`), modeled on herdr-core's ideas (Apache-2.0): persistent sessions that survive a client disconnect and an app restart; JSON-RPC 2.0 over a unix socket (Windows: named pipe) + `hive5-core connect` (stdio), OpenRPC schema in the repo; event stream with `seq` and replay after reconnect.
+- Session kinds: `agent` (Claude Code CLI in stream-json mode, transcript saved, resume through `--resume`, steer/interrupt, working/blocked/done/idle/error statuses derived from the stream) and `terminal` (PTY, screen as text, live attach/observe, takeover by a person).
+- Tool approval requests (ask-first mode) are reported as `blocked` with the request content; the client (Hive5 server / desktop) answers allow/deny.
+- Runner mode: `hive5-core runner` connects to the Hive5 server (`/ws/runner`, device token), runs `run.start/steer/interrupt` as sessions and streams events in the server format. Hive5 tools (knowledge, tasks, chat) through the remote MCP `/mcp`.
+- Desktop: `hive5-core` bundled as a Tauri sidecar (built per platform in CI), started with the app; pairing the device with the account in one click; project → local repo path mapping; uses the user's local Claude Code login and their limits.
+- Server: the server runner also uses Hive5 Core (sessions survive a Hive5 server restart), with every session isolated (a separate system user / namespace, a clean environment without server secrets).
 
-## 5. Konto użytkownika: Claude/Codex jako plugin providera
-- Ustawienia → „Konta AI": połącz Claude (flow jak w a noncommercial project: `claude auth login --claudeai` z przechwyceniem URL przez `BROWSER`, użytkownik wkleja kod; osobny `data/users/<id>/claude`), wyloguj, status, **limity** (okno 5h, 7 dni, opus/sonnet: % użycia + reset), cache odczytu 4 min + backoff.
-- Provider to plugin (`plugins/claude`) z własną wersją — aktualizowany niezależnie od aplikacji. Codex: plugin `plugins/codex` (PLQ-427, D29) — `codex app-server`, logowanie kontem ChatGPT kodem urządzenia, w Hive5 Core sesje `agent.provider = "codex"`.
+## 5. User account: Claude/Codex as a provider plugin
+- Settings → "AI accounts": connect Claude (flow as in a noncommercial project: `claude auth login --claudeai` with the URL captured through `BROWSER`, the user pastes the code; a separate `data/users/<id>/claude`), log out, status, **limits** (5h window, 7 days, opus/sonnet: % used + reset), read cache 4 min + backoff.
+- A provider is a plugin (`plugins/claude`) with its own version, updated independently of the app. Codex: plugin `plugins/codex` (PLQ-427, D29): `codex app-server`, login with a ChatGPT account through a device code, in Hive5 Core sessions `agent.provider = "codex"`.
 
-## 5a. Wspólne limity w zespole i przekazywanie pracy
-- Każdy użytkownik może w ustawieniach **zezwolić na pokazywanie swoich limitów Claude** zespołowi (domyślnie wyłączone; poziomy: nikt / wybrane osoby / cała organizacja). Widok „Limity zespołu": per osoba okna 5h / 7 dni (% użycia, reset), status urządzeń (online/offline), czy przyjmuje zlecenia.
-- **Przekazanie wykonania**: przy zadaniu, rozmowie z agentem, kroku workflow lub przebiegu, który nie ruszył przez wyczerpany limit, akcja „Zleć wykonanie…" → wybór osoby z wolnym limitem (sortowanie po dostępnym limicie, sugestia najlepszego kandydata). Osoba dostaje prośbę (powiadomienie w aplikacji/desktopie, DM) z kontekstem i szacowanym zakresem; **akceptuje / odrzuca** (opcjonalnie: wybiera urządzenie lub serwer, limit maks. tur/czasu).
-- Po akceptacji praca wykonuje się **na koncie Claude i (opcjonalnie) urządzeniu tej osoby** — przebieg ma `executorUserId` ≠ `requesterUserId`; wyniki, transkrypt i artefakty trafiają do zlecającego i zespołu jak zwykle. Wykonawca widzi, co dzieje się na jego koncie, może przerwać w każdej chwili.
-- Uprawnienia: wykonawca nie dostaje dostępu do prywatnych danych zlecającego poza przekazanym kontekstem; agent działa z zakresem wiedzy zlecającego + projektu, ale narzędzia/integracje wymagają zgody wykonawcy. Audyt kto, komu, kiedy, ile zużyto.
-- Opcja „Automatycznie przyjmuj zlecenia od…" (wybrane osoby, do progu limitu, np. gdy mam >50% wolnego okna 5h). Automatyczny fallback: przy wyczerpaniu limitu system sam proponuje przekazanie.
-- **Współpraca w zespole — „wspólny agent, płaci wywołujący”** (PLQ-414):
-  - Jeden agent = jedna tożsamość, rola i ustawienia dla całego zespołu (bez kopii per osoba).
-  - **Pamięć agenta**: wpisy zapisane od tej zmiany są **wspólne dla zespołu** — czyta je i uzupełnia każdy, kto sam wywołał agenta (czat, zadanie, ręczne uruchomienie, własny workflow). Wpisy sprzed zmiany (pisane w przebiegach właściciela) **zostają prywatne dla właściciela agenta** (migracja oznacza je jako `owner`); właściciel może wybrane udostępnić — „Udostępnij zespołowi” w karcie „Pamięć agenta” na stronie agenta. Przebiegi innych osób widzą tylko wpisy wspólne (+ własną pamięć osobistą); przebiegi właściciela — wszystko. Prywatna wiedza agenta (zakres `agent` w Wiedzy) zostaje tylko dla przebiegów właściciela. Webhooki, zdarzenia i cudze automatyzacje nie dostają pamięci agenta (§15.1 p.3b).
-  - **DM**: każda osoba ma z agentem własną, prywatną rozmowę (osobny kanał DM) i płaci swoim limitem Claude. Treść przebiegów z DM (polecenie, transkrypt, wyniki narzędzi) widzą tylko uczestnicy rozmowy — **administratorzy też nie**; administratorzy widzą tylko zużycie i koszt (per przebieg i per osoba). Przebiegi z kanałów administratorzy widzą jak dotąd.
-  - **Kanał / wątek**: płaci osoba, która wywołała agenta — autor @wzmianki albo odpowiedzi w wątku (w łańcuchu agent → agent: człowiek na początku łańcucha). Każdy w kanale płaci za swoje wywołania.
-  - **Bez cichego fallbacku**: gdy płacący nie ma połączonego konta albo ma wyczerpany limit, agent nie odpala się na cudzym koncie. Limit sprawdzany jest przed startem z ostatniego odczytu limitów — na serwerze (Agent SDK, Hive5 Core) i **na własnym urządzeniu** (runner) — oraz po błędzie CLI. W czacie odpowiedź mówi, co się stało, a wywołujący dostaje „Zleć wykonanie…”; po akceptacji odpowiedź wykonawcy trafia do tej samej rozmowy/wątku z dopiskiem „na limicie: <wykonawca>”.
-  - **Workflow**: uruchomiony ręcznie — płaci osoba, która go uruchomiła; uruchomiony **zdarzeniem, harmonogramem albo webhookiem** (także przez automatyzację) — płaci **autor workflow**, nigdy właściciel organizacji. Taki start nie daje uprawnień właściciela, gdy autor nie jest tym, kto ustawił wyzwalacz. Gdy autor nie ma konta albo limitu, krok agenta **czeka** (status „czeka”) z ofertą „Zleć wykonanie…”; po akceptacji krok rusza na koncie wykonawcy. Autor spoza organizacji → krok kończy się błędem (bez przejścia na kogokolwiek innego). Workflow uruchomiony przez agenta płaci człowiek za agentem, inaczej autor.
-  - **Automatyzacje**: akcja agenta — właściciel automatyzacji; przekazany krok / zlecenie — wykonawca.
-  - **Widoczność**: przy odpowiedzi agenta w czacie „na limicie: <osoba>”, na stronie przebiegu „Na limicie: …”, w historii przebiegów agenta i w zużyciu (per przebieg i „Na czyim limicie” — per osoba; widzi właściciel agenta i administratorzy, każdy — swoje zużycie). Reguła wyboru płatnika jest w jednym miejscu (`resolveRunPayer`, `packages/contracts/src/payer.ts`) i nie zależy od struktury rozmów (zakładki DM, wątki).
+## 5a. Shared limits in the team and handing off work
+- Every user can **allow their Claude limits to be shown** to the team in the settings (off by default; levels: nobody / selected people / the whole organization). The "Team limits" view: per person the 5h / 7 day windows (% used, reset), device status (online/offline), whether they accept jobs.
+- **Handing off execution**: on a task, a conversation with an agent, a workflow step or a run that did not start because of an exhausted limit, the action "Hand off…" → pick a person with free limit (sorted by available limit, the best candidate suggested). The person gets a request (in-app/desktop notification, DM) with the context and the estimated scope; they **accept / decline** (optionally: choose a device or the server, a max turns/time limit).
+- After acceptance the work runs **on that person's Claude account and (optionally) device**: the run has `executorUserId` ≠ `requesterUserId`; results, transcript and artifacts reach the requester and the team as usual. The executor sees what happens on their account and can stop it at any time.
+- Permissions: the executor gets no access to the requester's private data beyond the handed-off context; the agent works with the requester's + project knowledge scope, but tools/integrations need the executor's consent. Audit of who, to whom, when, how much was used.
+- Option "Automatically accept jobs from…" (selected people, up to a limit threshold, e.g. when I have >50% of the 5h window free). Automatic fallback: when a limit is exhausted the system proposes a handoff itself.
+- **Team collaboration: "shared agent, the caller pays"** (PLQ-414):
+  - One agent = one identity, role and settings for the whole team (no copies per person).
+  - **Agent memory**: entries saved since this change are **shared with the team**: everyone who called the agent themselves reads and extends them (chat, task, manual run, their own workflow). Entries from before the change (written in the owner's runs) **stay private to the agent's owner** (the migration marks them as `owner`); the owner can share selected ones with "Share with team" in the "Agent memory" card on the agent page. Other people's runs see only shared entries (+ their own personal memory); the owner's runs see everything. The agent's private knowledge (the `agent` scope in Knowledge) stays only for the owner's runs. Webhooks, events and other people's automations get no agent memory (§15.1 p.3b).
+  - **DM**: every person has their own private conversation with the agent (a separate DM channel) and pays with their own Claude limit. The content of DM runs (prompt, transcript, tool results) is visible only to the conversation participants, **admins included: they do not see it**; admins see only usage and cost (per run and per person). Admins see channel runs as before.
+  - **Channel / thread**: the person who called the agent pays: the author of the @mention or of the thread reply (in an agent → agent chain: the person at the start of the chain). Everyone in the channel pays for their own calls.
+  - **No silent fallback**: when the payer has no connected account or an exhausted limit, the agent does not start on someone else's account. The limit is checked before the start from the last limit reading, on the server (Agent SDK, Hive5 Core) and **on the payer's own device** (runner), and after a CLI error. In chat the reply says what happened and the caller gets "Hand off…"; after acceptance the executor's reply goes to the same conversation/thread with the note "on the limit of: <executor>".
+  - **Workflow**: started manually: the person who started it pays; started **by an event, a schedule or a webhook** (also through an automation): the **workflow author** pays, never the organization owner. Such a start gives no owner authority when the author is not the one who set the trigger. When the author has no account or limit, the agent step **waits** (status "waiting") with a "Hand off…" offer; after acceptance the step starts on the executor's account. An author outside the organization → the step fails (with no fallback to anyone else). A workflow started by an agent is paid by the person behind the agent, otherwise by the author.
+  - **Automations**: an agent action: the automation owner; a handed-off step / job: the executor.
+  - **Visibility**: next to the agent's reply in chat "on the limit of: <person>", on the run page "On the limit of: …", in the agent's run history and in usage (per run and "On whose limit", per person; visible to the agent's owner and admins, everyone sees their own usage). The payer rule is in one place (`resolveRunPayer`, `packages/contracts/src/payer.ts`) and does not depend on the structure of conversations (DM tabs, threads).
 
-## 6. Marketplace i pluginy
-- Typy elementów: **agent, skill, app (integracja), workflow, automation, guideline (zasady), provider**.
-- Każdy element ma manifest `{ kind, slug, name, version (semver), description, author, icon, category, dependencies: {skills, apps}, ... }` i jest instalowany/odinstalowywany/aktualizowany **niezależnie** (tabela `installations` per org z wersją; „Dostępna aktualizacja" gdy katalog ma wyższą wersję; changelog). Wersje niemutowalne, hash SHA-256 zawartości.
-- Pluginy kodowe (provider/app) ładowane dynamicznie z `plugins/<slug>/<version>`, bez restartu aplikacji.
-- Użytkownicy tworzą własne: skille (edytor SKILL.md), agentów (formularz: rola, cechy, skille, aplikacje), workflow (edytor diagramu), automatyzacje, zasady — mogą je opublikować do marketplace organizacji.
-- Katalog startowy (min.): agenci *Code Reviewer* (skille: review-checklist, security-review; app: GitHub — pobiera diff PR, publikuje komentarz), *Product Discovery*, *Tech Planner*, *Implementer*, *QA/Tester*, *Bug Triager*; skille do każdego; zasady: TypeScript, Python, Go, Ruby, Rust, Git/PR; workflow: *Feature delivery* (wymagania → [bramka] → plan → [bramka] → implementacja → review → testy → [bramka] → deploy), *Bugfix z Sentry*, *Code review PR*; automatyzacje: „Nowy błąd w Sentry → zadanie + workflow bugfix", „Nowy PR → Code Reviewer", „Codzienny digest o 9:00".
+## 6. Marketplace and plugins
+- Item kinds: **agent, skill, app (integration), workflow, automation, guideline (rules), provider**.
+- Every item has a manifest `{ kind, slug, name, version (semver), description, author, icon, category, dependencies: {skills, apps}, ... }` and is installed/uninstalled/updated **independently** (`installations` table per org with the version; "Update available" when the catalog has a higher version; changelog). Versions are immutable, SHA-256 hash of the content.
+- Code plugins (provider/app) loaded dynamically from `plugins/<slug>/<version>`, without restarting the app.
+- Users create their own: skills (SKILL.md editor), agents (form: role, traits, skills, apps), workflows (diagram editor), automations, rules; they can publish them to the organization's marketplace.
+- Starter catalog (minimum): agents *Code Reviewer* (skills: review-checklist, security-review; app: GitHub, fetches the PR diff, posts a comment), *Product Discovery*, *Tech Planner*, *Implementer*, *QA/Tester*, *Bug Triager*; skills for each; rules: TypeScript, Python, Go, Ruby, Rust, Git/PR; workflows: *Feature delivery* (requirements → [gate] → plan → [gate] → implementation → review → tests → [gate] → deploy), *Bugfix from Sentry*, *Code review PR*; automations: "New Sentry error → task + bugfix workflow", "New PR → Code Reviewer", "Daily digest at 9:00".
 
-## 7. Zadania i kanban
-- Tablica kanban per projekt (Backlog / Todo / In progress / In review / Done; konfigurowalne kolumny), drag&drop, przypisanie do osoby lub agenta, etykiety, priorytet, linki do rozmów, artefaktów, przebiegów workflow.
-- Integracja Linear: po instalacji aplikacji zadania z Linear pojawiają się na tablicy (sync dwukierunkowy statusu, webhook + okresowy pull), oznaczone źródłem.
-- Zadanie z rozmowy (§3) zachowuje kontekst.
+## 7. Tasks and kanban
+- A kanban board per project (Backlog / Todo / In progress / In review / Done; configurable columns), drag&drop, assignment to a person or an agent, labels, priority, links to conversations, artifacts, workflow runs.
+- Linear integration: after the app is installed, Linear issues appear on the board (two-way status sync, webhook + periodic pull), marked with their source.
+- A task from a conversation (§3) keeps the context.
 
-## 8. Workflow z bramkami akceptacji
-- Graf węzłów: `agent` (agent + instrukcja z `{{zmiennymi}}`), `approval` (bramka: kto zatwierdza, kryteria akceptacji, wymagane artefakty), `condition`, `action` (akcja integracji, np. github.comment, linear.update), `human_task`, `start`/`end`. Krawędzie z warunkami. Wersjonowanie definicji.
-- Uruchomienie z kontekstem (zadanie, rozmowa, artefakty). Silnik trwały (stan kroków w DB, wznawialny po restarcie).
-- **Live diagram** (React Flow): kolor/stan każdego węzła (pending/running/blocked/succeeded/failed/skipped), log i output kroku, przycisk Zatwierdź/Odrzuć (z komentarzem) na bramce, powiadomienie w czacie i w UI do zatwierdzających.
+## 8. Workflows with approval gates
+- A graph of nodes: `agent` (agent + an instruction with `{{variables}}`), `approval` (gate: who approves, acceptance criteria, required artifacts), `condition`, `action` (integration action, e.g. github.comment, linear.update), `human_task`, `start`/`end`. Edges with conditions. Definitions are versioned.
+- Started with context (task, conversation, artifacts). Durable engine (step state in the DB, resumable after a restart).
+- **Live diagram** (React Flow): color/state of every node (pending/running/blocked/succeeded/failed/skipped), the step's log and output, an Approve/Reject button (with a comment) on the gate, a notification in chat and in the UI for the approvers.
 
-## 9. Automatyzacje / rutyny
-- Wyzwalacz: harmonogram (cron/daily/weekdays/interval), webhook integracji (github.pull_request, sentry.issue, linear.issue), event wewnętrzny (task.created, message z frazą).
-- Akcja: uruchom agenta z instrukcją, uruchom workflow, utwórz zadanie, wyślij wiadomość. Historia przebiegów. „Brak zmian" nie spamuje.
-- Pętla monitoringu: Sentry webhook → zadanie „Weryfikacja przyczyny i poprawka" → workflow bugfix.
+## 9. Automations / routines
+- Trigger: schedule (cron/daily/weekdays/interval), integration webhook (github.pull_request, sentry.issue, linear.issue), internal event (task.created, message with a phrase).
+- Action: run an agent with an instruction, run a workflow, create a task, send a message. Run history. "No changes" does not spam.
+- Monitoring loop: Sentry webhook → task "Verify the cause and fix" → bugfix workflow.
 
-## 10. Wiedza — „second brain" organizacji
-- Zakresy: **organizacja**, **projekt**, **prywatne użytkownika** (pamięć osobista), **pamięć agenta**.
-- Typy dokumentów: notatka, wymaganie produktowe (PRD), decyzja techniczna (ADR), kryteria akceptacji, zasady (guidelines), artefakt workflow; tagi, linki między dokumentami, historia wersji, autor (człowiek/agent).
-- Wyszukiwanie full-text Postgres; widoczne dla wszystkich ludzi i agentów wg zakresu; zmiany rozgłaszane realtime.
-- Serwer MCP `hive` pod `/mcp` (streamable HTTP, token per użytkownik) — wymiana wiedzy z dowolnym agentem zgodnym z MCP. (A2A — kolejna iteracja.)
-- Pamięć: `remember`/`recall` per użytkownik i per agent; ustalenia użytkownika wstrzykiwane do kontekstu agentów działających w jego imieniu.
-- Kod (v3): repozytoria projektu mogą być indeksowane (administrator włącza osobno każde repozytorium w **Wiedza → Kod**; nowe główne repozytorium projektu jest indeksowane domyślnie, D36): płytka kopia gałęzi na serwerze, fragmenty na granicach deklaracji, pełnotekst + wektory, przyrostowo po SHA blobów (harmonogram, scalenie PR, ręcznie); narzędzia `search_code`/`read_code` dla agentów i MCP. Czat i lokalne kopie na urządzeniach nie są indeksowane w Wiedzy.
+## 10. Knowledge: the organization's "second brain"
+- Scopes: **organization**, **project**, **user's private** (personal memory), **agent memory**.
+- Document types: note, product requirement (PRD), technical decision (ADR), acceptance criteria, rules (guidelines), workflow artifact; tags, links between documents, version history, author (person/agent).
+- Postgres full-text search; visible to all people and agents according to scope; changes broadcast in realtime.
+- MCP server `hive` at `/mcp` (streamable HTTP, token per user): exchanging knowledge with any MCP-compatible agent. (A2A: the next iteration.)
+- Memory: `remember`/`recall` per user and per agent; the user's findings injected into the context of agents acting on their behalf.
+- Code (v3): project repositories can be indexed (an admin turns on each repository separately in **Knowledge → Code**; a project's new main repository is indexed by default, D36): a shallow copy of the branch on the server, chunks at declaration boundaries, full-text + vectors, incrementally by blob SHA (schedule, PR merge, manually); `search_code`/`read_code` tools for agents and MCP. Chat and local copies on devices are not indexed in Knowledge.
 
-## 11. Integracje v1
-- **Claude** (provider plugin), **GitHub** (token PAT/App per org; pobranie PR i diffu, komentarz/review, webhooki PR), **Linear** (API key; sync zadań, webhook), **Sentry** (auth token + webhook issue → automatyzacja). Kolejne integracje = nowe pluginy app.
-- Bez integracji z herdr-core — zamiast tego własny **Hive5 Core** (§4b).
+## 11. Integrations v1
+- **Claude** (provider plugin), **GitHub** (PAT/App token per org; fetching a PR and its diff, comment/review, PR webhooks), **Linear** (API key; task sync, webhook), **Sentry** (auth token + issue webhook → automation). More integrations = new app plugins.
+- No integration with herdr-core; our own **Hive5 Core** instead (§4b).
 
-## 12. Wdrożenie
-- `docker compose` (projekt `hive`): `hive-postgres` (wolumen, bez wystawionego portu na host lub tylko 127.0.0.1:5442) + `hive-server` (127.0.0.1:3560, wolumen `hive-data` na dane pluginów/CLAUDE_CONFIG_DIR/workspace'y; obraz zawiera `claude` CLI i git). Na minipc dostęp do dockera przez `sg docker -c '…'` (sesja nie ma jeszcze grupy). Nie ruszać istniejących kontenerów `gator-*`.
+## 12. Deployment
+- `docker compose` (project `hive`): `hive-postgres` (volume, no port exposed on the host or only 127.0.0.1:5442) + `hive-server` (127.0.0.1:3560, volume `hive-data` for plugin data/CLAUDE_CONFIG_DIR/workspaces; the image contains the `claude` CLI and git). On the minipc Docker is reached through `sg docker -c '…'` (the session does not have the group yet). Do not touch the existing `gator-*` containers.
 - `tailscale serve --bg --https=10000 http://127.0.0.1:3560` → `https://host.example.ts.net:10000`.
-- Desktop: `npm run desktop:dev`, `npm run desktop:build` → paczki (.deb/.AppImage na Linux; na macOS budowane na Macu użytkownika, instrukcja w README). Budowa Tauri na Linux wymaga `libwebkit2gtk-4.1-dev` itd. (instaluje użytkownik przez sudo).
+- Desktop: `npm run desktop:dev`, `npm run desktop:build` → packages (.deb/.AppImage on Linux; on macOS built on the user's Mac, instructions in the README). Building Tauri on Linux needs `libwebkit2gtk-4.1-dev` etc. (the user installs them with sudo).
 - Google OAuth redirect: `https://host.example.ts.net:10000/auth/google/callback`.
 - `.env`: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `HIVE_BASE_URL`, `HIVE_ALLOWED_EMAILS`, `SESSION_SECRET`, `HIVE_DATA_DIR`.
 
-## 13. Jakość
-- Testy: vitest (unit dla silnika workflow, uprawnień, pluginów, auth), test e2e smoke (dev-login → kanał → wiadomość → zadanie z rozmowy → workflow z bramką).
-- `npm run build`, `npm run typecheck`, `npm test` muszą przechodzić.
+## 13. Quality
+- Tests: vitest (unit tests for the workflow engine, permissions, plugins, auth), e2e smoke test (dev-login → channel → message → task from conversation → workflow with a gate).
+- `npm run build`, `npm run typecheck`, `npm test` must pass.
 
-## 14. Dashboard — „co teraz ważne"
-- Strona startowa aplikacji (pierwsza pozycja nawigacji, także na mobile). Personalizowany pod zalogowaną osobę, aktualizowany na żywo (WS).
-- **Wymaga Twojej decyzji**: bramki akceptacji czekające na mnie, prośby o zgodę narzędzi od agentów (blocked), prośby o przekazanie wykonania (§5a), zadania human_task, wzmianki/DM bez odpowiedzi — z akcjami wprost z dashboardu (Zatwierdź/Odrzuć/Otwórz).
-- **Liczniki i stan**: otwarte błędy do naprawy (Sentry, z trendem), zadania per status (moje / zespołu), PR-y czekające na review, przebiegi workflow w toku / zablokowane / nieudane, agenci pracujący teraz, automatyzacje z błędami, urządzenia online.
-- **Moje limity Claude** + skrót „Limity zespołu" (jeśli udostępnione).
-- **Ostatnia aktywność**: oś zdarzeń (deploye, zakończone przebiegi, nowe artefakty/decyzje w wiedzy).
-- Widżety konfigurowalne (włącz/wyłącz, kolejność), filtr projektu; każdy element klikalny do szczegółów.
+## 14. Dashboard: "what matters now"
+- The app's start page (first navigation item, also on mobile). Personalized for the logged-in person, updated live (WS).
+- **Needs your decision**: approval gates waiting for me, tool approval requests from agents (blocked), handoff requests (§5a), human_task tasks, mentions/DMs without a reply, with actions right from the dashboard (Approve/Reject/Open).
+- **Counters and state**: open errors to fix (Sentry, with a trend), tasks per status (mine / the team's), PRs waiting for review, workflow runs in progress / blocked / failed, agents working now, automations with errors, online devices.
+- **My Claude limits** + a "Team limits" summary (if shared).
+- **Recent activity**: a timeline of events (deploys, finished runs, new artifacts/decisions in knowledge).
+- Configurable widgets (on/off, order), project filter; every item clickable for details.
 
-## 15. v3: pomysły z an Apache-2.0 project (an Apache-2.0 project, Apache-2.0)
-Analiza z 2026-11-26. an Apache-2.0 project to self-hosted workspace ludzi i agentów (relay Nostr, Tauri, Flutter). Bierzemy pomysły, a kod tylko z zachowaniem licencji Apache-2.0 (NOTICE i atrybucja w pliku). Nie bierzemy: Nostr i kluczy kryptograficznych, własnego hostingu git, moderacji społeczności, mesh GPU.
+## 15. v3: ideas from an Apache-2.0 project (an Apache-2.0 project, Apache-2.0)
+Analysis from 2026-11-26. an Apache-2.0 project is a self-hosted workspace for people and agents (Nostr relay, Tauri, Flutter). We take ideas, and code only while keeping the Apache-2.0 licence (NOTICE and attribution in the file). We do not take: Nostr and cryptographic keys, own git hosting, community moderation, GPU mesh.
 
-### 15.1 Do zbudowania teraz (v3)
-Stan na 2026-11-26: punkty 1–13 są zbudowane i przetestowane (testy jednostkowe i e2e smoke na instancji testowej) ✅. Wdrożenie: `sg docker -c 'docker compose -p hive up -d --build'` (migracje przy starcie). Szczegóły i znane ograniczenia: README → „Nowości v3”.
+### 15.1 To build now (v3)
+State on 2026-11-26: items 1–13 are built and tested (unit tests and e2e smoke on a test instance) ✅. Deployment: `sg docker -c 'docker compose -p hive up -d --build'` (migrations at startup). Details and known limitations: README → "What's new in v3".
 
-1. ✅ **⌘K i skróty**: szybki przełącznik (kanały, DM, agenci, zadania, workflow, dokumenty wiedzy, strony), ⇧⌘K nowa wiadomość, Alt+↑/↓ poprzedni/następny nieprzeczytany kanał, Esc oznacz jako przeczytane, ⌘/ lista skrótów.
-2. ✅ **„Przypomnij mi później”**: na wiadomości (20 min, 1 h, 3 h, jutro 9:00, przyszły tydzień, własna data) i jako zwykła notatka. Panel przypomnień, odkładanie, powiadomienie o czasie. Przypomnienia trafiają do skrzynki i na pulpit. Widzi je tylko właściciel.
-3. ✅ **Bezpieczniki agentów**:
-   - (a) Agent nigdy nie wypełnia wymaganej akceptacji człowieka na bramce. Akceptacja od agenta liczy się jak akceptacja jego właściciela i nie spełnia wymogu niezależnego review pracy tego właściciela.
-   - (b) Każde uruchomienie (agenta, workflow, automatyzacji) zapisuje swoją przyczynę: osoba, harmonogram, webhook, zdarzenie, inny agent. Uruchomienia z webhooka lub od osoby trzeciej nie działają z uprawnieniami właściciela.
-   - (c) Ustawienie agenta „kto może mnie wołać”: właściciel / lista osób / wszyscy członkowie kanału / nikt.
-   - (d) Komendy właściciela w czacie: `!stop` (przerwij bieżący przebieg), `!reset` (nowa sesja), `!off` (wyłącz agenta).
-4. ✅ **Hooki pilnujące agenta** (Claude Agent SDK hooks):
-   - Stop z niedokończonymi TODO zwraca agenta do pracy (maks. 3 razy na prompt).
-   - „Reply guard”: tura nie kończy się bez odpowiedzi w czacie.
-   - Po kompaktowaniu kontekstu ponownie wstrzykujemy stan (zadanie, kryteria, TODO).
-5. ✅ **Kanały tymczasowe**: TTL bezczynności (domyślnie 7 dni) dla kanałów incydentu, PR-a lub zadania. Po TTL kanał jest automatycznie archiwizowany (tylko do odczytu, zostaje w wyszukiwarce). Licznik w nagłówku kanału, „przedłuż” jednym kliknięciem.
-6. ✅ **Ciche powiadomienia domyślnie**: powiadamiamy o wzmiankach, DM, odpowiedziach w obserwowanych wątkach i kanałach ustawionych na „wszystko”.
-   - Wyciszanie kanału i wątku, obserwowanie wątku.
-   - „Wyślij też na kanał” przy odpowiedzi w wątku.
-   - Automatyczne wzmianki workflow o właścicielu nie są wzmiankami.
-   - Natywne powiadomienia są wstrzymane, gdy użytkownik jest aktywny w aplikacji na innym urządzeniu.
-7. ✅ **Funkcje w podglądzie**: `preview-features.json` (id, nazwa, opis, platformy, domyślnie). Przełączniki w Ustawienia → Eksperymentalne, flagi po stronie serwera per organizacja.
-8. ✅ **Koszt i tokeny per tura agenta**: zapis zużycia i kosztu każdej tury. Widok per agent i per przebieg dla właściciela i adminów, suma na pulpicie.
-9. ✅ **Skrzynka**: zakładka pulpitu z filtrami (wszystko, wzmianki, wątki, wymaga decyzji, aktywność agentów, przypomnienia, szkice, projekt). Pozycje mają stały `conversationId` i odpowiada się w miejscu, w panelu szczegółów.
-10. ✅ **Szablony kanałów**: typ, widoczność, dokument startowy (canvas ze zmiennymi), agenci dodawani automatycznie, przypięte workflow i automatyzacje, TTL.
-    - Wbudowane: Incydent, Nowa funkcja, Sprint, Projekt (home).
-    - Szablony to nowy rodzaj elementu marketplace (`channel-template`).
-11. ✅ **Dokument kanału (canvas)**: jeden dokument markdown na kanał. Ma historię wersji z przywracaniem, a zapis z oczekiwaną wersją wykrywa konflikt. Agenci edytują go przez narzędzia MCP (`canvas_get`, `canvas_set` z `expectedRevision`). Można go opublikować do bazy wiedzy.
-12. ✅ **Karta reguł na bramce i PR-ze**: lista wymagań (min. akceptacji, wymagane role lub osoby, wymagane checki CI, „brak akceptacji agenta zamiast człowieka”), stan każdego i źródło reguły (organizacja, projekt, workflow). Bramka jest zablokowana, dopóki karta nie jest zielona.
-    - Karta jest na kroku bramki w przebiegu i w panelu zadania; dla zadania powiązanego z PR-em GitHub (adres PR w źródle zadania) także karty bramek, które sprawdzają ten PR (z odnośnikiem do PR-a). Do GitHuba karta nie jest jeszcze publikowana (check run albo komentarz na PR-ze — do zrobienia).
-    - Checki CI sprawdzają tylko commit lub PR z zaufanego źródła: konfiguracja węzła, zweryfikowany webhook albo PR powiązany z zadaniem. Bez takiego celu check z reguł organizacji lub projektu czeka (administrator może go uchylić, zatwierdzając bramkę).
-13. ✅ **Czytelny przebieg pracy agenta**: wiersze w formacie czynność, obiekt, wynik („Edytował `src/pay.ts` +12 −3”, „Uruchomił testy: 2 błędy”), aktualizowane w miejscu. Błędy wyróżnione, odczyty i wyszukiwania zwinięte, przełącznik „surowy log”.
+1. ✅ **⌘K and shortcuts**: quick switcher (channels, DMs, agents, tasks, workflows, knowledge documents, pages), ⇧⌘K new message, Alt+↑/↓ previous/next unread channel, Esc mark as read, ⌘/ shortcut list.
+2. ✅ **"Remind me later"**: on a message (20 min, 1 h, 3 h, tomorrow 9:00, next week, custom date) and as a plain note. Reminders panel, snoozing, notification on time. Reminders go to the inbox and the dashboard. Only the owner sees them.
+3. ✅ **Agent safeguards**:
+   - (a) An agent never fills a required human approval on a gate. An approval from an agent counts as an approval of its owner and does not satisfy the requirement of an independent review of that owner's work.
+   - (b) Every run (agent, workflow, automation) records its cause: a person, a schedule, a webhook, an event, another agent. Runs from a webhook or from a third party do not run with owner authority.
+   - (c) The agent setting "who can call me": the owner / a list of people / all channel members / nobody.
+   - (d) Owner commands in chat: `!stop` (stop the current run), `!reset` (new session), `!off` (turn the agent off).
+4. ✅ **Hooks that watch the agent** (Claude Agent SDK hooks):
+   - A Stop with unfinished TODOs sends the agent back to work (max. 3 times per prompt).
+   - "Reply guard": a turn does not end without a reply in the chat.
+   - After context compaction we inject the state again (task, criteria, TODOs).
+5. ✅ **Temporary channels**: an inactivity TTL (default 7 days) for incident, PR or task channels. After the TTL the channel is archived automatically (read-only, stays in search). A counter in the channel header, "extend" in one click.
+6. ✅ **Quiet notifications by default**: we notify about mentions, DMs, replies in followed threads and channels set to "everything".
+   - Muting a channel and a thread, following a thread.
+   - "Also send to channel" on a thread reply.
+   - Automatic workflow mentions of the owner are not mentions.
+   - Native notifications are held back when the user is active in the app on another device.
+7. ✅ **Preview features**: `preview-features.json` (id, name, description, platforms, default). Toggles in Settings → Experimental, server-side flags per organization.
+8. ✅ **Cost and tokens per agent turn**: usage and cost of every turn are recorded. A view per agent and per run for the owner and admins, a total on the dashboard.
+9. ✅ **Inbox**: a dashboard tab with filters (everything, mentions, threads, needs decision, agent activity, reminders, drafts, project). Items have a stable `conversationId` and you reply in place, in the details panel.
+10. ✅ **Channel templates**: type, visibility, starter document (canvas with variables), agents added automatically, pinned workflows and automations, TTL.
+    - Built in: Incident, New feature, Sprint, Project (home).
+    - Templates are a new marketplace item kind (`channel-template`).
+11. ✅ **Channel document (canvas)**: one markdown document per channel. It has version history with restore, and a save with an expected version detects a conflict. Agents edit it through MCP tools (`canvas_get`, `canvas_set` with `expectedRevision`). It can be published to the knowledge base.
+12. ✅ **Rules card on the gate and the PR**: a list of requirements (min. approvals, required roles or people, required CI checks, "no agent approval instead of a person"), the state of each and the rule's source (organization, project, workflow). The gate is locked until the card is green.
+    - The card is on the gate step in the run and in the task panel; for a task linked to a GitHub PR (the PR address in the task's source) also the cards of the gates that check that PR (with a link to the PR). The card is not published to GitHub yet (check run or a PR comment: to do).
+    - CI checks check only a commit or a PR from a trusted source: the node configuration, a verified webhook or a PR linked to the task. Without such a target a check from organization or project rules waits (an admin can override it by approving the gate).
+13. ✅ **Readable agent work log**: rows in the format action, object, result ("Edited `src/pay.ts` +12 −3", "Ran tests: 2 failures"), updated in place. Errors highlighted, reads and searches collapsed, a "raw log" toggle.
 
-### Migracje v3 i fundamenty
-Rezerwacja numerów migracji (pliki `NNN_<moduł>_<opis>.sql`, każdy moduł tylko w swoim zakresie):
+### v3 migrations and foundations
+Migration number reservations (files `NNN_<module>_<description>.sql`, every module only in its own range):
 
-| Moduł | Numery | Zakres zmian |
+| Module | Numbers | Scope of changes |
 |---|---|---|
-| core | 002 (użyty: `org_feature_flags`), 003–009 | flagi funkcji w podglądzie; rezerwa na zmiany w rdzeniu |
-| chat | 103–109 | TTL i archiwizacja kanałów, poziomy powiadomień, obserwowanie i wyciszanie wątków, „Wyślij też na kanał”, przypomnienia |
-| agents | 205–209 | przyczyna uruchomienia, „kto może mnie wołać”, `!off`, zużycie i koszt per tura, wiersze aktywności |
-| marketplace | 301–304 | rodzaj `channel-template` (CHECK w `installations` i `marketplace_org_items`) |
-| tasks | 402–409 | rezerwa |
-| workflows | 503–509 | przyczyna uruchomienia, karta reguł bramki |
-| automations | 604–609 | przyczyna uruchomienia |
-| dashboard | 880–889 | stan skrzynki (przeczytane, załatwione) |
-| canvas | 890–899 | dokument kanału i jego wersje |
+| core | 002 (used: `org_feature_flags`), 003–009 | preview feature flags; reserve for core changes |
+| chat | 103–109 | channel TTL and archiving, notification levels, following and muting threads, "Also send to channel", reminders |
+| agents | 205–209 | run cause, "who can call me", `!off`, usage and cost per turn, activity rows |
+| marketplace | 301–304 | the `channel-template` kind (CHECK in `installations` and `marketplace_org_items`) |
+| tasks | 402–409 | reserve |
+| workflows | 503–509 | run cause, gate rules card |
+| automations | 604–609 | run cause |
+| dashboard | 880–889 | inbox state (read, done) |
+| canvas | 890–899 | channel document and its versions |
 
-Fundamenty, które już są w repo:
-- Wspólne typy v3 w `packages/contracts`: `reminders.ts`, `chat-v3.ts`, `agents-v3.ts`, `gates.ts`, `canvas.ts`, `channel-templates.ts`, `inbox.ts`, `features.ts` oraz opcjonalne pola v3 w `domain.ts` (np. `provenance`, `invocationPolicy`, `ttlDays`, `notificationLevel`). Rodzaj `channel-template` jest w `MARKETPLACE_KINDS_V3`. Do `MARKETPLACE_KINDS` trafi razem z migracją marketplace 301.
-- Szkielety modułów `canvas` (serwer `/api/canvas` i web), wykrywane automatycznie.
-- Funkcje w podglądzie: `preview-features.json` (Skrzynka `inbox`, Dokument kanału `channel-canvas`), `GET /api/features`, `PUT /api/me/features/:id`, `PUT /api/orgs/:orgId/features/:id` (admin), serwis `features` na serwerze, w webie `useFeature(id)` i `<FeatureGate>`, karta Ustawienia → Eksperymentalne. Pozostałe punkty 15.1 są stabilne, bez flagi.
-- Zależności: `cmdk` (MIT, paleta ⌘K) i `diff` (BSD-3-Clause, porównanie wersji dokumentu i statystyki +/− w aktywności agenta).
+Foundations already in the repo:
+- Shared v3 types in `packages/contracts`: `reminders.ts`, `chat-v3.ts`, `agents-v3.ts`, `gates.ts`, `canvas.ts`, `channel-templates.ts`, `inbox.ts`, `features.ts` and optional v3 fields in `domain.ts` (e.g. `provenance`, `invocationPolicy`, `ttlDays`, `notificationLevel`). The `channel-template` kind is in `MARKETPLACE_KINDS_V3`. It goes into `MARKETPLACE_KINDS` together with marketplace migration 301.
+- Skeletons of the `canvas` modules (server `/api/canvas` and web), discovered automatically.
+- Preview features: `preview-features.json` (Inbox `inbox`, Channel document `channel-canvas`), `GET /api/features`, `PUT /api/me/features/:id`, `PUT /api/orgs/:orgId/features/:id` (admin), the `features` service on the server, in the web app `useFeature(id)` and `<FeatureGate>`, the Settings → Experimental card. The other 15.1 items are stable, without a flag.
+- Dependencies: `cmdk` (MIT, the ⌘K palette) and `diff` (BSD-3-Clause, comparing document versions and the +/− stats in agent activity).
 
-### 15.2 Później
-- Pamięć agenta „core” (notatka wstrzykiwana na start, linki `[[slug]]`, graf z sierotami).
-- Parowanie urządzeń przez QR + SAS.
-- Agenci przez ACP (Codex, Goose, OpenCode) w Hive5 Core.
-- Onboarding „kickoff” (wykrycie runtime'ów i powitanie agenta na #welcome).
-- „Omawiane w” (backlinki z kanałów do zadań, PR-ów i dokumentów).
-- Podgląd kontekstu przed wysłaniem do agenta.
-- Agent prosi o kanał lub zasób, a właściciel zatwierdza.
-- Snapshoty i karty agentów.
-- Jednorazowe zadania JSON dla Hive5 Core.
-- Lease obecności agentów (online / offline / nieznany).
-- Sesje per wątek i grupowanie wzmianek.
-- Większe tematy:
-  - broker przepływu informacji (agent, który widział prywatny kanał, nie pisze szerzej);
-  - czasowe, zakresowe uprawnienia agentów;
-  - audyt z łańcuchem hashy i eksportem;
-  - mobile offline-first z outboxem i bramką push;
-  - huddle głosowe z agentami;
-  - forum i RFC;
-  - wiele organizacji w szynie po lewej.
+### 15.2 Later
+- "Core" agent memory (a note injected at start, `[[slug]]` links, a graph with orphans).
+- Device pairing through QR + SAS.
+- Agents through ACP (Codex, Goose, OpenCode) in Hive5 Core.
+- "Kickoff" onboarding (detecting runtimes and an agent greeting on #welcome).
+- "Discussed in" (backlinks from channels to tasks, PRs and documents).
+- Context preview before sending to an agent.
+- An agent asks for a channel or a resource, and the owner approves.
+- Agent snapshots and cards.
+- One-off JSON jobs for Hive5 Core.
+- Agent presence lease (online / offline / unknown).
+- Sessions per thread and grouping of mentions.
+- Bigger topics:
+  - an information flow broker (an agent that saw a private channel does not write more widely);
+  - time-limited, scoped agent permissions;
+  - audit with a hash chain and export;
+  - mobile offline-first with an outbox and a push gateway;
+  - voice huddles with agents;
+  - forum and RFCs;
+  - many organizations in the bar on the left.

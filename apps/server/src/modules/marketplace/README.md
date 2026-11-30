@@ -5,17 +5,17 @@
 read-only for module agents — see `docs/ARCHITECTURE.md`.
 
 ## Scope
-Marketplace (PLAN §6): katalog z `catalog/` + elementy organizacji, instalacja/odinstalowanie/aktualizacja per org (tabela `installations`), wersje semver niemutowalne + SHA-256, zależności, changelog, publikowanie własnych elementów; aktywacja pluginów kodowych przez `ctx.plugins.activate(slug, version)`. Webhooki aplikacji (`/webhooks/<app>` na `ctx.rootApp`) → `services.automations.emitTrigger`.
+Marketplace (PLAN §6): the catalog from `catalog/` + organization items, install/uninstall/update per org (`installations` table), immutable semver versions + SHA-256, dependencies, changelog, publishing your own items; activation of code plugins through `ctx.plugins.activate(slug, version)`. App webhooks (`/webhooks/<app>` on `ctx.rootApp`) → `services.automations.emitTrigger`.
 
 ## Contract
 - Entry: `index.ts` exporting `register(ctx: ModuleContext)` (types from `../../sdk.ts`).
   The module is skipped until `index.ts` exists.
 - Routes: `ctx.app` is mounted at **`/api/marketplace`**.
-- Migrations: `migrations/NNN_marketplace_<opis>.sql`, numbers **300-399**.
+- Migrations: `migrations/NNN_marketplace_<description>.sql`, numbers **300-399**.
 - Services: provides `marketplace` (MarketplaceService) — interfaces in `packages/contracts/src/services.ts`.
 - Events: `marketplace.*` from `HiveEventMap` (`packages/contracts/src/events.ts`); add new ones with
   `declare module '@hive/contracts'` inside this module.
-- Web: /marketplace; nav Marketplace (60); app settings on the item page (tab „Ustawienia”); Settings → „Integracje” is the automations module's panel.
+- Web: /marketplace; nav Marketplace (60); app settings on the item page (tab "Settings"); Settings → "Integrations" is the automations module's panel.
 - Tests: `*.test.ts` next to the code, using `createTestApp({ modules: ['marketplace'] })` from
   `apps/server/test/helpers.ts`.
 
@@ -29,11 +29,11 @@ Marketplace (PLAN §6): katalog z `catalog/` + elementy organizacji, instalacja/
 | `service.ts` | `MarketplaceService` (+ extensions declared in `types.ts`), installations, settings with AES-GCM secrets, app handles |
 | `org-items.ts` | user-created items (drafts → immutable published versions, materialized to `dataDir/orgs/<org>/…`) |
 | `routes.ts` | REST API below; `webhooks.ts` — `POST /webhooks/<app>/<orgId>` (alias of the canonical `/api/plugins/<app>/webhook?org=<orgId>`) |
-| `channel-template.ts` | rodzaj `channel-template` (PLAN §15.1 p.10): schemat manifestu, `CatalogManifest`, walidacja zmiennych |
-| `template-channels.ts` | „Nowy kanał z szablonu”: lista szablonów, podgląd, tworzenie kanału (dokument, agenci, przypięcia, TTL), przypięcia |
+| `channel-template.ts` | the `channel-template` kind (PLAN §15.1 p.10): manifest schema, `CatalogManifest`, variable validation |
+| `template-channels.ts` | "New channel from template": template list, preview, channel creation (document, agents, pins, TTL), pins |
 | `migrations/300_marketplace_init.sql` | `installations`, `marketplace_org_items` |
-| `migrations/301_marketplace_channel_templates.sql` | rodzaj `channel-template` w CHECK obu tabel |
-| `migrations/302_marketplace_channel_pins.sql` | `channel_template_instances` (z jakiego szablonu powstał kanał), `channel_pins` |
+| `migrations/301_marketplace_channel_templates.sql` | the `channel-template` kind in the CHECK of both tables |
+| `migrations/302_marketplace_channel_pins.sql` | `channel_template_instances` (which template a channel came from), `channel_pins` |
 
 ## REST (`/api/marketplace`)
 
@@ -56,30 +56,30 @@ Read = member, install/update/uninstall/settings = admin; org items: any member 
 | `GET /org-items` | `?kind` | `{ items: OrgItemSummary[] }` |
 | `POST /org-items` | `{ kind, name, description, content, slug?, version?, category?, tags?, icon?, dependencies?, agent?, guideline? }` | 201 `{ item }` (draft) |
 | `GET/PATCH /org-items/:id` | partial fields | `{ item }` (drafts only editable) |
-| `POST /org-items/:id/publish` | `{ notes }` | „Publikuj do marketplace organizacji” |
+| `POST /org-items/:id/publish` | `{ notes }` | "Publish to the organization marketplace" |
 | `POST /org-items/:kind/:slug/versions` | `{ bump: patch\|minor\|major }` | 201 new draft from latest published |
 | `DELETE /org-items/:id` · `DELETE /org-items/:kind/:slug` | | draft / whole item (not when installed) |
 
-## Szablony kanałów (`channel-template`, PLAN §15.1 p.10)
+## Channel templates (`channel-template`, PLAN §15.1 p.10)
 
-Katalog: `catalog/channel-templates/<slug>/<wersja>/` (opis w `catalog/channel-templates/README.md`).
-Schemat manifestu z `@hive/plugin-sdk` nie zna jeszcze tego rodzaju — moduł waliduje go lokalnie
-(`channel-template.ts`) i wewnętrznie używa `CatalogKind` (= `MarketplaceKindV3`). Metody z kontraktu
-(`list`, `getInstalled` bez `kind`) pomijają szablony, bo inne moduły znają tylko `MarketplaceKind`.
-Agenci, workflow i automatyzacje z szablonu są jego zależnościami (instalują się razem z nim).
+Catalog: `catalog/channel-templates/<slug>/<version>/` (described in `catalog/channel-templates/README.md`).
+The manifest schema from `@hive/plugin-sdk` does not know this kind yet: the module validates it locally
+(`channel-template.ts`) and internally uses `CatalogKind` (= `MarketplaceKindV3`). The contract methods
+(`list`, `getInstalled` without `kind`) skip templates, because other modules only know `MarketplaceKind`.
+The agents, workflows and automations of a template are its dependencies (they are installed together with it).
 
-| metoda i ścieżka | body / query | odpowiedź |
+| method and path | body / query | response |
 |---|---|---|
-| `GET /channel-templates` | | `{ templates: ChannelTemplateView[] }` (zainstalowane i dostępne) |
+| `GET /channel-templates` | | `{ templates: ChannelTemplateView[] }` (installed and available) |
 | `GET /channel-templates/:slug` | | `{ template }` |
 | `POST /channel-templates/preview` | `createChannelFromTemplateBodySchema` | `{ preview: { channelName, topic, canvas, missing } }` |
 | `POST /channels/from-template` | `{ slug, version?, projectId, variables, name? }` | 201 `{ channel, canvas, pins, agents, ttlDays, warnings }` |
 | `GET /channels/:channelId/pins` | | `{ pins, template }` |
-| `DELETE /channels/:channelId/pins/:pinId` | | `{ pins }` (piszący w kanale) |
+| `DELETE /channels/:channelId/pins/:pinId` | | `{ pins }` (writers in the channel) |
 
-Szablon musi być zainstalowany; administrator instaluje go „w locie” przy tworzeniu kanału.
-Nazwa kanału powstaje z `namePattern` (slug); zajęta nazwa dostaje przyrostek `-2`, `-3` …
-Zdarzenie `marketplace.channel.pins.changed` (odbiorcy kanału).
+The template must be installed; an admin installs it "on the fly" when creating the channel.
+The channel name comes from `namePattern` (slug); a taken name gets the suffix `-2`, `-3` …
+Event `marketplace.channel.pins.changed` (channel recipients).
 
 ## Service extensions (`types.ts`)
 

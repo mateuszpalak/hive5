@@ -1,298 +1,298 @@
 # Server module: `chat`
 
-Czat jak Slack (PLAN §3). Kod: `index.ts` (rejestracja), `service.ts` (logika + `ChatService`),
-`agent-runner.ts` (tury agentów i streaming), `actions.ts` („Utwórz zadanie z rozmowy”, „Zapisz do
-wiedzy”), `routes.ts` (HTTP), `attachments.ts` + `attachment-routes.ts` (załączniki), `mentions.ts`,
-`transcript.ts`, `types.ts` (rozszerzenia kontraktów).
+Chat like a chat app (PLAN §3). Code: `index.ts` (registration), `service.ts` (logic + `ChatService`),
+`agent-runner.ts` (agent turns and streaming), `actions.ts` ("Create task from conversation", "Save to
+knowledge"), `routes.ts` (HTTP), `attachments.ts` + `attachment-routes.ts` (attachments), `mentions.ts`,
+`transcript.ts`, `types.ts` (contract extensions).
 
-## Model danych (`migrations/100_chat_init.sql`)
-- `chat_channels` — `public | private | dm | group_dm`; DM-y są unikalne per zbiór uczestników
-  (`dm_key`), nazwy kanałów unikalne w org (bez archiwalnych). `is_default` = kanał, do którego trafia
-  każdy członek organizacji (`#ogólny`, tworzony leniwie przy `GET /channels`).
-- `chat_channel_members` — członkowie: ludzie i agenci, `role owner|member`, `last_read_at` (nieprzeczytane).
-- `chat_messages` — wątki (`thread_id` = root), `reply_count`, `mentions` jsonb (GIN), soft delete,
+## Data model (`migrations/100_chat_init.sql`)
+- `chat_channels`: `public | private | dm | group_dm`; DMs are unique per set of participants
+  (`dm_key`), channel names are unique in the org (excluding archived ones). `is_default` = the channel every
+  organization member lands in (`#ogólny`, `DEFAULT_CHANNEL_NAME`, created lazily on `GET /channels`).
+- `chat_channel_members`: members, people and agents, `role owner|member`, `last_read_at` (unread).
+- `chat_messages`: threads (`thread_id` = root), `reply_count`, `mentions` jsonb (GIN), soft delete,
   `search tsvector` (`to_tsvector('hive', body)`, GIN).
-- `chat_reactions` — (wiadomość, użytkownik, emoji).
-- `chat_attachments` (`101_chat_attachments.sql`) — rekordy plików: kto przesłał, kanał, wiadomość,
-  nazwa, typ (wykryty z zawartości), rozmiar, sha256, wymiary, `has_thumbnail`, początek treści plików
-  tekstowych (`content_text`) i `search tsvector` (nazwa A + treść C). Bajty są w serwisie `files`
-  (przestrzeń `chat`, adresowane sha256 — deduplikacja). `chat_messages.attachments` trzyma kopię
-  `Attachment[]` (kolejność z `position`) do szybkiego renderowania.
+- `chat_reactions`: (message, user, emoji).
+- `chat_attachments` (`101_chat_attachments.sql`): file records: who uploaded, channel, message,
+  name, type (detected from the content), size, sha256, dimensions, `has_thumbnail`, the beginning of the content of text
+  files (`content_text`) and `search tsvector` (name A + content C). The bytes are in the `files` service
+  (space `chat`, addressed by sha256: deduplication). `chat_messages.attachments` keeps a copy of
+  `Attachment[]` (order from `position`) for fast rendering.
 
-## Załączniki
-- Cykl życia: **przesłany** (`message_id IS NULL`, widzi tylko autor uploadu, GC po 24 h,
-  maks. 50 niewysłanych na osobę) → **wysłany** (`POST …/messages {attachmentIds}` w tej samej
-  transakcji co wiadomość; id musi być niewysłanym uploadem autora z tej samej org i dla tego
-  kanału) → **usunięty** (usunięcie wiadomości: `deleted_at`, dostęp znika od razu, bajty kasowane gdy
-  żaden żywy rekord nie wskazuje tego sha256; świeżo zdeduplikowane pliki (<60 s) zbiera godzinny GC).
-- Uprawnienia pobierania = uprawnienia odczytu kanału (publiczny w org / członek kanału prywatnego
-  i DM), sprawdzane przy każdym żądaniu — usunięcie z kanału odbiera dostęp. Brak dostępu = 404.
-- Linki podpisane (`POST /attachments/:id/link` → `?exp&sig`, HMAC z kluczem pochodnym od
-  `SESSION_SECRET`, domyślnie 300 s, `HIVE_ATTACHMENT_URL_TTL_S`) działają bez sesji — desktop
-  otwiera nimi pliki w przeglądarce systemowej, runnery urządzeń pobierają nimi załączniki
-  (`files.toRunAttachments`, 1 h). Podpis obejmuje ścieżkę konkretnego pliku; usunięcie wiadomości
-  unieważnia również podpisane linki.
-- Serwowanie: `X-Content-Type-Options: nosniff`, CSP `sandbox` (poza PDF), HTML/SVG/JS zawsze jako
-  `application/octet-stream` + `attachment`, obrazy/PDF/tekst/wideo inline (`?download=1` wymusza
-  pobranie), `ETag` = sha256, zakresy `Range` (wideo), miniatury WEBP `?thumb=1` (≤ 480 px).
-- Limit rozmiaru: `HIVE_ATTACHMENT_MAX_BYTES` (domyślnie 25 MiB), maks. 10 plików w wiadomości;
-  wiadomość może składać się z samych plików.
-- Wyszukiwanie: `/search` znajduje wiadomości także po nazwie i treści (pliki tekstowe) załączników
-  (`matchedAttachmentIds` w wyniku); `GET /attachments` to przeglądarka plików (moduł web `files`).
-- Agenci: pliki tekstowe wiadomości wyzwalającej są wklejane do promptu (≤ 100 KB/plik, 256 KB
-  razem); pozostałe trafiają do `agents.runAgent({ attachments })` z
-  `context.inlinedAttachmentIds` — moduł agentów materializuje je przez
-  `files.prepareRunInput` (obrazy jako wejście obrazowe, inne pliki w
-  `<workspace>/.hive/attachments/<runId>/`). `ChatService.getAttachment/readAttachment` czytają
-  rekordy/bajty dla innych modułów. Transkrypty pokazują `📎 nazwy plików`.
+## Attachments
+- Life cycle: **uploaded** (`message_id IS NULL`, only the uploader sees it, GC after 24 h,
+  max. 50 unsent per person) → **sent** (`POST …/messages {attachmentIds}` in the same
+  transaction as the message; the id must be an unsent upload of the author from the same org and for this
+  channel) → **deleted** (deleting the message: `deleted_at`, access is gone immediately, the bytes are removed when
+  no live record points to that sha256; freshly deduplicated files (<60 s) are collected by the hourly GC).
+- Download permissions = read permissions of the channel (public in the org / member of a private channel
+  and DM), checked on every request: removal from the channel takes access away. No access = 404.
+- Signed links (`POST /attachments/:id/link` → `?exp&sig`, HMAC with a key derived from
+  `SESSION_SECRET`, default 300 s, `HIVE_ATTACHMENT_URL_TTL_S`) work without a session: the desktop app
+  opens files in the system browser with them, device runners download attachments with them
+  (`files.toRunAttachments`, 1 h). The signature covers the path of the specific file; deleting the message
+  also invalidates signed links.
+- Serving: `X-Content-Type-Options: nosniff`, CSP `sandbox` (except PDF), HTML/SVG/JS always as
+  `application/octet-stream` + `attachment`, images/PDF/text/video inline (`?download=1` forces
+  a download), `ETag` = sha256, `Range` requests (video), WEBP thumbnails `?thumb=1` (≤ 480 px).
+- Size limit: `HIVE_ATTACHMENT_MAX_BYTES` (default 25 MiB), max. 10 files per message;
+  a message may consist of files only.
+- Search: `/search` also finds messages by the name and content (text files) of attachments
+  (`matchedAttachmentIds` in the result); `GET /attachments` is the file browser (web module `files`).
+- Agents: text files of the triggering message are pasted into the prompt (≤ 100 KB/file, 256 KB
+  in total); the rest go to `agents.runAgent({ attachments })` with
+  `context.inlinedAttachmentIds`: the agents module materializes them through
+  `files.prepareRunInput` (images as image input, other files in
+  `<workspace>/.hive/attachments/<runId>/`). `ChatService.getAttachment/readAttachment` read
+  records/bytes for other modules. Transcripts show `📎 file names`.
 
-## Wzmianki
-Markup w treści: `@[Ala Kowalska](user:<uuid>)`, `@[Code Reviewer](agent:<uuid>)`. Zwykłe `@slug`
-agenta lub `@<część e-maila przed @>` użytkownika są zamieniane na markup po stronie serwera.
+## Mentions
+Markup in the body: `@[Ala Kowalska](user:<uuid>)`, `@[Code Reviewer](agent:<uuid>)`. A plain `@slug`
+of an agent or `@<the part of the e-mail before @>` of a user is turned into markup on the server side.
 
-## Agenci
-- Wzmianka agenta (agent zostaje dodany do kanału) lub wiadomość w DM 1:1 z agentem → `agents.runAgent`
-  w imieniu autora wiadomości (`actingUserId`), kontekst: `channelId`, `threadId`, `projectId`, transkrypt.
-- **Goście w rozmowach prywatnych.** Skład DM / DM grupowego to jego tożsamość (`dm_key`), więc agent
-  wspomniany w rozmowie prywatnej, której nie jest uczestnikiem, odpowiada na tę jedną wiadomość jako
-  gość (`metadata.guest = true`, `invitedBy`) w tym samym miejscu (karta, wątek) i nie dołącza — 1:1
-  zostaje 1:1, kolejne wiadomości trafiają tylko do agenta rozmowy. Płaci osoba, która wysłała
-  wiadomość (PLQ-414), run należy do tej rozmowy (prywatny). Na stałą rozmowę we trójkę UI proponuje
-  „Utwórz rozmowę grupową z @Agent” (osobny DM grupowy przez `POST /dms`). `addMembers` odrzuca DM-y.
-  Migracja `107_chat_dm_mention_guests.sql` naprawiła rozmowy, do których agent dołączył wzmianką
-  wcześniej: stają się DM-ami grupowymi swojego składu (historia i karty bez zmian), a klucz 1:1 jest
-  zwolniony — „Napisz wiadomość” otwiera świeży 1:1.
-- Odpowiedź: wiadomość-placeholder agenta (`metadata.streaming = true`) w tym samym miejscu (wątek albo
-  kanał), tekst strumieniowany eventem `chat.message.streaming` (throttle 120 ms), aktywność narzędzi
-  eventem `chat.agent.activity`, na końcu `chat.message.updated` z treścią i `metadata.{runId,status}`.
-- Agent → agent (delegacja przez wzmiankę w odpowiedzi) do głębokości 3; agent nie wywołuje sam siebie.
-- `POST /messages/:id/cancel` przerywa trwającą odpowiedź. Brak modułu agentów → wiadomość systemowa.
-- **Seria wiadomości → jedna tura (idea F4).** Wiadomości osoby do agenta w jednej rozmowie (agent +
-  kanał + wątek / karta DM + osoba, `turnKey`) czekają na chwilę ciszy: `HIVE_CHAT_BATCH_MS`
-  (domyślnie 2000 ms, `0` = wyłączone; w testach domyślnie 0), po wiadomości zakończonej „?” tylko
-  600 ms, łącznie najwyżej 4 okna od pierwszej. Potem jedna tura z wszystkimi wiadomościami w prompcie
-  (`metadata.batchedIds` odpowiedzi), płaci ich nadawca. Na kanale „a jeszcze…” tej samej osoby bez
-  nowej wzmianki dołącza do serii. W trakcie event `chat.agent.batching {until}` („… czeka na resztę…”,
-  `until: null` czyści). Od razu (bez okna i bez sterowania) ruszają: odpowiedzi agentów (delegacja),
-  odpowiedzi na karty wyboru i komendy właściciela (`!stop` …).
-- **Wiadomość w trakcie tury → steer.** Kolejna wiadomość tej samej osoby w tej samej rozmowie, gdy tura
-  trwa, idzie do przebiegu przez `agents.steerRun` (sesje Hive5 Core i urządzenia: `session.send
-  {mode:'steer'}`); wiadomość dostaje `metadata.agentSteer {agentId, replyId, state:'steered'}`. Gdy
-  przebieg tego nie umie (SDK w procesie → 409 `not_steerable`, sesja jeszcze nie wstała, wiadomość
-  z załącznikami) — `state:'queued'` i agent odpowiada na nią zaraz po bieżącej turze (znacznik
-  znika, `agentSteer: null`). „Zatrzymaj” porzuca kolejkę. Wiadomość innej osoby nie trafia do cudzej
-  (płatnej przez kogoś innego) tury — ma własną.
+## Agents
+- An agent mention (the agent is added to the channel) or a message in a 1:1 DM with an agent → `agents.runAgent`
+  on behalf of the message author (`actingUserId`), context: `channelId`, `threadId`, `projectId`, transcript.
+- **Guests in private conversations.** The membership of a DM / group DM is its identity (`dm_key`), so an agent
+  mentioned in a private conversation it is not a participant of answers that one message as a
+  guest (`metadata.guest = true`, `invitedBy`) in the same place (tab, thread) and does not join: a 1:1
+  stays 1:1, later messages go only to the conversation's agent. The person who sent the
+  message pays (PLQ-414), the run belongs to this conversation (private). For a lasting three-way conversation the UI offers
+  "Create a group conversation with @Agent" (a separate group DM through `POST /dms`). `addMembers` refuses DMs.
+  Migration `107_chat_dm_mention_guests.sql` fixed conversations an agent had joined through a mention
+  earlier: they become group DMs of their membership (history and tabs unchanged), and the 1:1 key is
+  released: "Send a message" opens a fresh 1:1.
+- Reply: an agent placeholder message (`metadata.streaming = true`) in the same place (thread or
+  channel), the text streamed with the `chat.message.streaming` event (throttle 120 ms), tool activity
+  with the `chat.agent.activity` event, at the end `chat.message.updated` with the body and `metadata.{runId,status}`.
+- Agent → agent (delegation through a mention in a reply) up to depth 3; an agent does not call itself.
+- `POST /messages/:id/cancel` stops a running reply. No agents module → a system message.
+- **A burst of messages → one turn (idea F4).** A person's messages to an agent in one conversation (agent +
+  channel + thread / DM tab + person, `turnKey`) wait for a moment of silence: `HIVE_CHAT_BATCH_MS`
+  (default 2000 ms, `0` = off; 0 by default in tests), after a message ending with "?" only
+  600 ms, at most 4 windows from the first one in total. Then one turn with all the messages in the prompt
+  (`metadata.batchedIds` of the reply), paid by their sender. In a channel an "and also…" from the same person without
+  a new mention joins the burst. Meanwhile the event `chat.agent.batching {until}` ("… is waiting for the rest…",
+  `until: null` clears it). Agent replies (delegation), answers to choice cards and owner commands (`!stop` …)
+  start immediately (no window and no steering).
+- **A message during a turn → steer.** Another message from the same person in the same conversation while a turn
+  is running goes to the run through `agents.steerRun` (Hive5 Core and device sessions: `session.send
+  {mode:'steer'}`); the message gets `metadata.agentSteer {agentId, replyId, state:'steered'}`. When
+  the run cannot do that (in-process SDK → 409 `not_steerable`, the session is not up yet, a message
+  with attachments): `state:'queued'` and the agent answers it right after the current turn (the marker
+  goes away, `agentSteer: null`). "Stop" drops the queue. A message from another person never goes into someone else's
+  turn (paid by someone else): it gets its own.
 
-## Odpowiedzi bez @wzmianki (pomysł F3, `router.ts`)
+## Replies without an @mention (idea F3, `router.ts`)
 
-Opt-in per kanał (`chat_channels.agent_router`, domyślnie wyłączone; zmieniają właściciele kanału i
-administratorzy: `PATCH /channels/:id { agentRouter: { enabled, maxPerHour, topics } }`). Gdy jest
-włączone, wiadomość osoby na kanale bez żadnej wzmianki (ani osoby, ani agenta) przechodzi przez router:
+Opt-in per channel (`chat_channels.agent_router`, off by default; changed by channel owners and
+admins: `PATCH /channels/:id { agentRouter: { enabled, maxPerHour, topics } }`). When it is
+on, a person's message in the channel without any mention (neither of a person nor of an agent) goes through the router:
 
-1. **Kandydaci z kodu (bez modelu):** agenci-członkowie kanału, których autor może wołać
-   (`canInvokeAgent`, `!off`), z sygnałami: temat agenta ustawiony w kanale, słowa z nazwy / roli /
-   opisu / umiejętności (prosty rdzeń 5 liter na odmianę), niedawny udział w wątku lub rozmowie.
-   Najwyżej 3. Brak sygnałów = brak kandydatów, nic nie jest wywoływane.
-2. **Ocena:** jedno wywołanie `agents.quickJudge` (najtańszy model providera, bez narzędzi, 1 tura) na
-   koncie autora wiadomości (PLQ-414). Brak konta lub wyczerpany limit → cichy `payer_skipped`.
-3. **Wybór:** najlepszy kandydat z oceną ≥ `ROUTER_SCORE_THRESHOLD` (0,6) dostaje zwykłą turę z
-   `metadata.routed {score, reason, decisionId}` (w UI „Odpowiada bez @wzmianki, bo: …”). Prompt mówi
-   mu, że może spasować: odpowiedź `[PASS]` usuwa placeholder i niczego nie publikuje (nic nie jest
-   pokazywane, dopóki tekst może jeszcze być `[PASS]`).
+1. **Candidates from code (no model):** agent members of the channel the author may call
+   (`canInvokeAgent`, `!off`), with signals: the agent's topic set in the channel, words from the name / role /
+   description / skills (a simple 5-letter stem for inflection), recent participation in the thread or conversation.
+   At most 3. No signals = no candidates, nothing is called.
+2. **Scoring:** one `agents.quickJudge` call (the provider's cheapest model, no tools, 1 turn) on
+   the message author's account (PLQ-414). No account or an exhausted limit → a silent `payer_skipped`.
+3. **Choice:** the best candidate with a score ≥ `ROUTER_SCORE_THRESHOLD` (0.6) gets a normal turn with
+   `metadata.routed {score, reason, decisionId}` (in the UI "Replying without an @mention, because: …"). The prompt tells
+   it that it may pass: a `[PASS]` reply removes the placeholder and publishes nothing (nothing is
+   shown while the text could still become `[PASS]`).
 
-Z oknem sklejania (F4, `HIVE_CHAT_BATCH_MS`): seria niezaadresowanych wiadomości jednej osoby w jednym
-miejscu to jedna decyzja routera i jedna tura (`metadata.batchedIds`); kolejne wiadomości tej osoby
-w trakcie tury z routera trafiają do niej (steer / kolejka), nigdy do tury innej osoby. `[PASS]` działa
-też dla tury ze sklejonych wiadomości.
+With the batching window (F4, `HIVE_CHAT_BATCH_MS`): a burst of unaddressed messages from one person in one
+place is one router decision and one turn (`metadata.batchedIds`); that person's later messages
+during a router turn go to it (steer / queue), never to another person's turn. `[PASS]` also works
+for a turn made of batched messages.
 
-Limit tur na godzinę na kanał (`maxPerHour`, domyślnie 6) liczy wpisy `invoked` / `passed` /
-`agent_failed`. Każda decyzja trafia do `chat_router_decisions`; `GET /channels/:id/router-log` (tylko
-zarządzający kanałem) i dziennik w ustawieniach kanału, zakładka „Bez wzmianki”.
+The per-channel hourly turn limit (`maxPerHour`, default 6) counts `invoked` / `passed` /
+`agent_failed` entries. Every decision goes to `chat_router_decisions`; `GET /channels/:id/router-log` (only
+channel managers) and the log in the channel settings, tab "Without mention".
 
-## Karty wyboru (`choices.ts`, narzędzie agentów `ask_choices`)
-- Agent kończy turę pytaniem z opcjami A–F (2–6, etykieta + opcjonalny opis), opcjonalnie „Inna odpowiedź…”
-  i wielokrotnym wyborem. Karta to zwykła wiadomość agenta z `metadata.choices` (`MessageChoices` z
-  `@hive/contracts`); `body` to tekstowa wersja (transkrypty, wyszukiwanie, powiadomienia). Trafia do rozmowy
-  przebiegu: wątek i karta DM (PLQ-407) jak `post_message`. Przebieg spoza czatu dostaje błąd narzędzia.
-- Kto odpowiada: `answerBy: requester` (domyślnie) — tylko osoba, dla której agent pracuje
-  (`addressedTo` = acting user, także na kanałach); `anyone` — każdy, kto może pisać w rozmowie.
-  Opcjonalnie `expiresInMinutes` (`expiresAt`), po którym karta nie przyjmuje odpowiedzi.
-- `POST /messages/:id/choice` zajmuje kartę warunkowym `UPDATE` (pierwsza odpowiedź wygrywa,
-  `metadata.choices.answer`), potem publikuje odpowiedź jako wiadomość osoby (`B. Postgres`,
-  `metadata.choiceAnswer {messageId, agentId, keys}` — ustawia ją tylko serwer). Runner traktuje ją jak
-  wiadomość do pytającego agenta (także bez wzmianki na kanale), więc kolejna tura rusza na limicie
-  odpowiadającej osoby (PLQ-414 `caller`). Błąd publikacji zwalnia kartę.
-- Tura, która zakończyła się samą kartą (pusty tekst), nie zostawia pustej odpowiedzi: placeholder jest
-  usuwany (`discardPlaceholder`).
+## Choice cards (`choices.ts`, agent tool `ask_choices`)
+- An agent ends its turn with a question with options A–F (2–6, label + optional description), optionally "Other answer…"
+  and multiple choice. The card is a normal agent message with `metadata.choices` (`MessageChoices` from
+  `@hive/contracts`); `body` is the text version (transcripts, search, notifications). It goes to the run's
+  conversation: thread and DM tab (PLQ-407) like `post_message`. A run from outside the chat gets a tool error.
+- Who answers: `answerBy: requester` (default): only the person the agent works for
+  (`addressedTo` = acting user, also in channels); `anyone`: everyone who can write in the conversation.
+  Optionally `expiresInMinutes` (`expiresAt`), after which the card takes no answers.
+- `POST /messages/:id/choice` claims the card with a conditional `UPDATE` (the first answer wins,
+  `metadata.choices.answer`), then publishes the answer as the person's message (`B. Postgres`,
+  `metadata.choiceAnswer {messageId, agentId, keys}`, set only by the server). The runner treats it as a
+  message to the asking agent (also without a mention in a channel), so the next turn starts on the limit
+  of the answering person (PLQ-414 `caller`). A publishing error releases the card.
+- A turn that ended with just a card (empty text) leaves no empty reply: the placeholder is
+  removed (`discardPlaceholder`).
 
-## Prośby o decyzję (PLQ-432, D30: `decisions.ts`, `decision-tokens.ts`, `decision-routes.ts`)
-- Jedna tabela `chat_decisions` (`123_chat_decisions.sql`) dla narzędzia agentów `request_decision` i CLI
-  `hive ask`. Decyzja to karta wyboru (`metadata.choices` z `decision {id, via, context?, tokenName?,
-  cancelled?}` i `metadata.decisionId`), więc odpowiada się na nią tam, gdzie na każdą kartę: czat, Wyspa
-  powiadomień, Skrzynka / Pulpit (`dashboard.decision`, rodzaj `choice`). Bez opcji pytanie jest typu Tak / Nie.
-- Odpowiedź: `POST /messages/:id/choice` → warunkowy `UPDATE … WHERE status = 'pending' AND expires_at > now()`
-  (pierwsza wygrywa, kolejne 409 z `details.answeredBy`), karta dostaje `answer`, **bez wiadomości-odpowiedzi**
-  (`reply: null`) — nic nie uruchamia tury agenta (runner pomija wiadomości z `decisionId`). Event
-  `chat.decision.changed` (odpowiedź, wygaśnięcie, wycofanie) budzi czekających.
-- Gdzie: kanał przebiegu / `--channel` / kanał tokenu; bez kanału DM (agent ↔ osoba, dla której pracuje;
-  osoba ↔ `--to`). Kto: `to` (uchwyt, e-mail, id, imię) albo każdy, kto może pisać (w DM 1:1: ta osoba).
-- Karta (agenta albo decyzja) skierowana do osoby zawsze daje jej powiadomienie `approval` (dźwięk
-  oczekiwania, Wyspa) niezależnie od poziomu powiadomień kanału (`waitingAddressee`), plus `inbox.changed`.
-- Tokeny decyzji: `hive_dec_…`, zakres `decisions:ask`, opcjonalnie jeden kanał, HMAC w bazie, pokazywane raz,
-  domyślnie 90 dni (maks. 365), maks. 50 aktywnych na osobę. Nie działają jako sesja; czytają tylko decyzje
-  zadane przez właściciela tokenu.
+## Decision requests (PLQ-432, D30: `decisions.ts`, `decision-tokens.ts`, `decision-routes.ts`)
+- One table `chat_decisions` (`123_chat_decisions.sql`) for the agent tool `request_decision` and the CLI
+  `hive ask`. A decision is a choice card (`metadata.choices` with `decision {id, via, context?, tokenName?,
+  cancelled?}` and `metadata.decisionId`), so it is answered wherever any card is: chat, the Notice
+  Island, Inbox / Dashboard (`dashboard.decision`, kind `choice`). Without options the question is Yes / No.
+- Answer: `POST /messages/:id/choice` → a conditional `UPDATE … WHERE status = 'pending' AND expires_at > now()`
+  (the first one wins, later ones 409 with `details.answeredBy`), the card gets `answer`, **with no reply message**
+  (`reply: null`): nothing starts an agent turn (the runner skips messages with `decisionId`). The event
+  `chat.decision.changed` (answer, expiry, withdrawal) wakes up the waiters.
+- Where: the run's channel / `--channel` / the token's channel; without a channel a DM (agent ↔ the person it works for;
+  person ↔ `--to`). Who: `to` (handle, e-mail, id, name) or everyone who can write (in a 1:1 DM: that person).
+- A card (an agent's or a decision) addressed to a person always gives them an `approval` notification (the waiting
+  sound, the Island) regardless of the channel's notification level (`waitingAddressee`), plus `inbox.changed`.
+- Decision tokens: `hive_dec_…`, scope `decisions:ask`, optionally one channel, HMAC in the database, shown once,
+  default 90 days (max. 365), max. 50 active per person. They do not work as a session; they read only decisions
+  asked by the token's owner.
 
-| metoda | ścieżka | auth | opis |
+| method | path | auth | description |
 |---|---|---|---|
-| POST | `/decisions` | token decyzji | `{question, options?, allowFreeText?, to?, channel?, timeoutSeconds? \| expiresAt?, context?, key?}` → `201 {decision}`; ten sam `key` → ta sama decyzja |
-| GET | `/decisions/:id?wait=0..25` | token decyzji | `{decision}`; z `wait` czeka (long-poll), aż przestanie być `pending` |
-| GET/POST | `/decision-tokens` | sesja | lista / `{name, channelId?, expiresInDays?}` → `201 {token, info}` |
-| DELETE | `/decision-tokens/:id` | sesja | unieważnienie |
+| POST | `/decisions` | decision token | `{question, options?, allowFreeText?, to?, channel?, timeoutSeconds? \| expiresAt?, context?, key?}` → `201 {decision}`; the same `key` → the same decision |
+| GET | `/decisions/:id?wait=0..25` | decision token | `{decision}`; with `wait` it waits (long-poll) until it is no longer `pending` |
+| GET/POST | `/decision-tokens` | session | list / `{name, channelId?, expiresInDays?}` → `201 {token, info}` |
+| DELETE | `/decision-tokens/:id` | session | revoke |
 
-CLI (`apps/server/src/cli/hive.ts`, `npm run hive -- ask …` albo bin `hive`): `HIVE_URL`, `HIVE_TOKEN`;
-`hive ask "Pytanie?" --option A --option B [--to @osoba] [--channel #kanał] [--wait] [--timeout 10m] [--json]`;
-kody wyjścia 0 odpowiedź (albo zadane bez `--wait`), 2 minął czas, 1 błąd / wycofane.
+CLI (`apps/server/src/cli/hive.ts`, `npm run hive -- ask …` or the `hive` bin): `HIVE_URL`, `HIVE_TOKEN`;
+`hive ask "Question?" --option A --option B [--to @person] [--channel #channel] [--wait] [--timeout 10m] [--json]`;
+exit codes 0 answer (or asked without `--wait`), 2 timed out, 1 error / withdrawn.
 
-## Serwis `chat` (ChatService + rozszerzenia)
-`postMessage` (także jako agent/system; agent spoza kanału publicznego zostaje dodany), `getThreadTranscript`,
-`getChannelUserIds`, `ensureDirectChannel`, oraz `getChannel`, `getMessage`, `addMembers`, `canRead`.
-Rejestruje resolver audiencji `channel` i autoryzację tematów `channel:<id>` (podgląd kanału publicznego
-bez członkostwa).
+## The `chat` service (ChatService + extensions)
+`postMessage` (also as an agent/system; an agent outside a public channel is added), `getThreadTranscript`,
+`getChannelUserIds`, `ensureDirectChannel`, and `getChannel`, `getMessage`, `addMembers`, `canRead`.
+Registers the `channel` audience resolver and the authorization of `channel:<id>` topics (previewing a public channel
+without membership).
 
-## HTTP (`/api/chat`, wszystkie wymagają roli `member` w org)
-| metoda | ścieżka | opis |
+## HTTP (`/api/chat`, all require the `member` role in the org)
+| method | path | description |
 |---|---|---|
-| GET | `/directory` | użytkownicy org + agenci (nazwy, awatary, autouzupełnianie) |
-| GET | `/channels` | moje kanały i DM-y z `unread`/`mentions` |
-| GET | `/channels/browse?q=` | kanały publiczne (+ moje prywatne) |
+| GET | `/directory` | org users + agents (names, avatars, autocomplete) |
+| GET | `/channels` | my channels and DMs with `unread`/`mentions` |
+| GET | `/channels/browse?q=` | public channels (+ my private ones) |
 | POST | `/channels` | `{name, kind, topic?, projectId?, members?}` |
-| GET/PATCH | `/channels/:id` | szczegóły (`canManage`, `canWrite`) / `{name?, topic?, archived?, projectId?}` |
+| GET/PATCH | `/channels/:id` | details (`canManage`, `canWrite`) / `{name?, topic?, archived?, projectId?}` |
 | POST | `/channels/:id/join`, `/channels/:id/leave`, `/channels/:id/read` | |
-| GET/POST | `/channels/:id/members` | lista / `{members: [{kind,id}]}` |
+| GET/POST | `/channels/:id/members` | list / `{members: [{kind,id}]}` |
 | DELETE | `/channels/:id/members/:kind/:memberId` | |
-| POST | `/dms` | `{members}` → istniejący lub nowy DM (1:1 lub grupowy) |
+| POST | `/dms` | `{members}` → an existing or new DM (1:1 or group) |
 | GET/POST | `/channels/:id/messages` | `?before=&limit=` / `{body, threadId?, clientId?, attachmentIds?}` |
 | GET/PATCH/DELETE | `/messages/:id` | |
 | GET | `/messages/:id/thread`, `/messages/:id/transcript?thread=0|1` | |
-| POST | `/messages/:id/reactions` | `{emoji}` (przełącza) |
+| POST | `/messages/:id/reactions` | `{emoji}` (toggles) |
 | POST | `/messages/:id/task` | `{projectId, boardId?, title?, description?, includeThread, priority?, assignee?, startWorkflowId?}` → `tasks.createTask` (with `channelId`: without `boardId` the channel's default board, PLQ-459) |
 | POST | `/messages/:id/knowledge` | `{scope: org|project|user, projectId?, title?, note?, tags?, includeThread}` → `knowledge.write` |
-| POST | `/messages/:id/choice` | odpowiedź na kartę wyboru `{keys?, other?}` → `201 {message (karta), reply}`; 403 gdy pytanie jest do innej osoby, 409 gdy już odpowiedziano / wygasło |
-| GET | `/task-options` | agenci + workflow (jeśli serwis workflows udostępnia listę) |
-| GET | `/task-boards?projectId=&channelId=` | PLQ-459 (D36): `{ boards, channelBoard }` for the „Tablica” field of „Utwórz zadanie z rozmowy” |
-| GET | `/search?q=&channelId=` | full-text (prefiksy dla zwykłych zapytań, składnia websearch dla `"…"`, `-`, `OR`), także nazwy/treść załączników |
+| POST | `/messages/:id/choice` | answer to a choice card `{keys?, other?}` → `201 {message (card), reply}`; 403 when the question is for another person, 409 when already answered / expired |
+| GET | `/task-options` | agents + workflows (if the workflows service provides a list) |
+| GET | `/task-boards?projectId=&channelId=` | PLQ-459 (D36): `{ boards, channelBoard }` for the "Board" field of "Create task from conversation" |
+| GET | `/search?q=&channelId=` | full-text (prefixes for plain queries, websearch syntax for `"…"`, `-`, `OR`), also attachment names/content |
 | GET | `/attachments/config` | `{maxBytes, perMessage}` |
-| POST | `/attachments` | multipart: pole `file` (+ `channelId` jako pole przed plikiem lub `?channelId=`) → `201 {attachment}`; 413 `file_too_large`, 429 za dużo niewysłanych |
-| DELETE | `/attachments/:id` | usuń własny niewysłany upload |
-| GET | `/attachments?q=&kind=&channelId=&before=&limit=` | pliki z czytelnych kanałów (`kind`: image, media, document, other) (najnowsze pierwsze, kursor `before` = `postedAt`) |
-| POST | `/attachments/:id/link` | `{download?, thumb?}` → `{url, expiresAt}` (podpisany, bez sesji) |
-| GET | `/attachments/:id/:name` | pobranie (sesja/bearer albo podpis); `?thumb=1`, `?download=1`, `Range` |
+| POST | `/attachments` | multipart: field `file` (+ `channelId` as a field before the file or `?channelId=`) → `201 {attachment}`; 413 `file_too_large`, 429 too many unsent |
+| DELETE | `/attachments/:id` | delete your own unsent upload |
+| GET | `/attachments?q=&kind=&channelId=&before=&limit=` | files from readable channels (`kind`: image, media, document, other) (newest first, cursor `before` = `postedAt`) |
+| POST | `/attachments/:id/link` | `{download?, thumb?}` → `{url, expiresAt}` (signed, no session) |
+| GET | `/attachments/:id/:name` | download (session/bearer or signature); `?thumb=1`, `?download=1`, `Range` |
 
 ## v3 (PLAN §15.1 p.2, p.5, p.6)
-Kod: `reminders.ts` (przypomnienia, wkład do skrzynki i pulpitu), `presets.ts` (presety w strefie
-czasowej osoby), `notifications.ts` (poziomy powiadomień, obserwowanie wątków, wzmianki „auto”,
-aktywność klientów), `v3-routes.ts` (HTTP). Migracje `103_chat_channel_ttl.sql`,
-`104_chat_notifications.sql`, `105_chat_reminders.sql` (zakres chat 103–109).
+Code: `reminders.ts` (reminders, contribution to the inbox and the dashboard), `presets.ts` (presets in the person's time
+zone), `notifications.ts` (notification levels, following threads, "auto" mentions,
+client activity), `v3-routes.ts` (HTTP). Migrations `103_chat_channel_ttl.sql`,
+`104_chat_notifications.sql`, `105_chat_reminders.sql` (chat range 103–109).
 
-### „Przypomnij mi później”
-- `chat_reminders`: właściciel (`user_id`) — jedyna osoba, która widzi przypomnienie (inni dostają
-  404), cel `message` (kanał, wiadomość, wątek) albo `note` (wymaga treści), `remind_at`,
+### "Remind me later"
+- `chat_reminders`: the owner (`user_id`), the only person who sees the reminder (others get
+  404), target `message` (channel, message, thread) or `note` (needs a body), `remind_at`,
   `time_zone`, `status pending | fired | done | cancelled`, `snooze_count`.
-- Presety `20m | 1h | 3h | tomorrow | next_week` serwer liczy w strefie IANA osoby
-  (`{preset, timeZone}`; „jutro 9:00” i „poniedziałek 9:00” z uwzględnieniem zmiany czasu); „własna
-  data” to `{remindAt}`. Termin w przeszłości lub dalej niż 2 lata → 400; maks. 500 aktywnych.
-- Zegar (`HIVE_CHAT_REMINDER_TICK_MS`, domyślnie 20 s) przełącza zaległe na `fired` (`FOR UPDATE SKIP
-  LOCKED` — bezpieczne przy kilku instancjach), wysyła `reminder.fired`, `reminder.changed`,
-  `inbox.changed` i powiadomienie `kind: reminder` tylko do właściciela. `fired` zostaje „do
-  załatwienia”, dopóki właściciel nie odłoży (`snooze`), nie oznaczy jako zrobione ani nie usunie.
-- Usunięcie wiadomości → jej przypomnienia `cancelled`. Podgląd wiadomości (`preview`) tylko, gdy
-  właściciel wciąż może czytać kanał.
-- Serwis dla innych modułów: `ctx.services.optional('chat')?.reminders` (`ChatRemindersService` w
-  `types.ts`: `list`, `due`, `get`, `create`, `snooze`, `complete`, `remove`). Kontrybutory
-  `chat.reminders` dla skrzynki (`inbox`: zaległe; w zakładce „Przypomnienia” także zaplanowane) i
-  pulpitu (`counters.reminders = {due, next}`).
+- The server computes the presets `20m | 1h | 3h | tomorrow | next_week` in the person's IANA zone
+  (`{preset, timeZone}`; "tomorrow 9:00" and "Monday 9:00" with daylight saving changes taken into account); a "custom
+  date" is `{remindAt}`. A time in the past or more than 2 years ahead → 400; max. 500 active.
+- The clock (`HIVE_CHAT_REMINDER_TICK_MS`, default 20 s) switches due ones to `fired` (`FOR UPDATE SKIP
+  LOCKED`: safe with several instances), sends `reminder.fired`, `reminder.changed`,
+  `inbox.changed` and a `kind: reminder` notification to the owner only. `fired` stays "to
+  do" until the owner snoozes it (`snooze`), marks it done or deletes it.
+- Deleting a message → its reminders become `cancelled`. The message preview (`preview`) only when the
+  owner can still read the channel.
+- Service for other modules: `ctx.services.optional('chat')?.reminders` (`ChatRemindersService` in
+  `types.ts`: `list`, `due`, `get`, `create`, `snooze`, `complete`, `remove`). `chat.reminders`
+  contributors for the inbox (`inbox`: due ones; in the "Reminders" tab also scheduled ones) and the
+  dashboard (`counters.reminders = {due, next}`).
 
-### Kanały tymczasowe
-- `chat_channels.ttl_days` (1–365, tylko kanały publiczne/prywatne, nie domyślny),
-  `last_activity_at` (wiadomość osoby lub agenta, „Przedłuż”; wiadomości systemowe się nie liczą),
-  `archive_reason manual | ttl`, `template_slug`. `Channel.expiresAt` = ostatnia aktywność + TTL.
-- Sprzątacz (`HIVE_CHAT_TTL_SWEEP_MS`, domyślnie 10 min) archiwizuje przeterminowane kanały
-  (warunek sprawdzany w samym UPDATE), zostawia wiadomość systemową i emituje
-  `chat.channel.updated` + `chat.channel.expired`. Archiwum: tylko do odczytu, nadal w wyszukiwarce;
-  przywraca właściciel kanału lub admin (`PATCH {archived:false}` — licznik startuje od nowa).
-  Ręczna archiwizacja i przywrócenie też zostawiają wiadomość systemową.
-- „Przedłuż” (`POST /channels/:id/extend`) — każdy członek z prawem pisania; zmiana długości
-  (`ttlDays`) tylko dla zarządzających.
+### Temporary channels
+- `chat_channels.ttl_days` (1–365, only public/private channels, not the default one),
+  `last_activity_at` (a message from a person or an agent, "Extend"; system messages do not count),
+  `archive_reason manual | ttl`, `template_slug`. `Channel.expiresAt` = last activity + TTL.
+- The sweeper (`HIVE_CHAT_TTL_SWEEP_MS`, default 10 min) archives expired channels
+  (the condition is checked in the UPDATE itself), leaves a system message and emits
+  `chat.channel.updated` + `chat.channel.expired`. Archive: read-only, still in search;
+  restored by the channel owner or an admin (`PATCH {archived:false}`: the counter starts again).
+  Manual archiving and restoring also leave a system message.
+- "Extend" (`POST /channels/:id/extend`): every member with write permission; changing the length
+  (`ttlDays`) only for managers.
 
-### Ciche powiadomienia
-- `chat_channel_members.notification_level all | mentions | none` (NULL = domyślny: DM „all”,
-  kanały „mentions”); decyzję podejmuje `shouldNotify` z kontraktów.
-- `chat_thread_subscriptions` (`following | muted | none`, `explicit`): automatycznie obserwuje
-  autor odpowiedzi, autor wątku i wzmiankowani; wybór osoby (`explicit`) nigdy nie jest nadpisywany.
-- „Wyślij też na kanał”: `chat_messages.also_sent_to_channel` — odpowiedź jest też na osi kanału i
-  liczy się do nieprzeczytanych.
-- Wzmianki „auto” (`Mention.auto`): wiadomości workflow/automatyzacji (`metadata.workflowRunId |
-  automationId | automationRunId`) oznaczające `onBehalfOf` oraz `metadata.autoMentionUserIds`
-  wiadomości nie-ludzi — renderowane jak wzmianka, ale nie powiadamiają i nie liczą się do wzmianek.
-- Rodzaje powiadomień: `mention`, `dm`, `thread` (obserwowany wątek), `system` (kanał „wszystko”),
-  `reminder`. Każde ma `activeElsewhere` i `activeClientIds` — klienci (karta, okno, telefon)
-  zgłaszają aktywność `POST /activity {clientId}`; okno 2 min. Klient pokazuje natywne
-  powiadomienie tylko, gdy żaden INNY klient nie był aktywny.
+### Quiet notifications
+- `chat_channel_members.notification_level all | mentions | none` (NULL = default: DM "all",
+  channels "mentions"); the decision is made by `shouldNotify` from the contracts.
+- `chat_thread_subscriptions` (`following | muted | none`, `explicit`): the author of a reply, the author of the thread
+  and the people mentioned follow automatically; a person's own choice (`explicit`) is never overwritten.
+- "Also send to channel": `chat_messages.also_sent_to_channel`: the reply is also on the channel timeline and
+  counts towards unread.
+- "Auto" mentions (`Mention.auto`): workflow/automation messages (`metadata.workflowRunId |
+  automationId | automationRunId`) marking `onBehalfOf` and `metadata.autoMentionUserIds` of
+  non-human messages: rendered like a mention, but they do not notify and do not count as mentions.
+- Notification kinds: `mention`, `dm`, `thread` (followed thread), `system` ("everything" channel),
+  `reminder`. Each has `activeElsewhere` and `activeClientIds`: clients (tab, window, phone)
+  report activity with `POST /activity {clientId}`; window 2 min. A client shows a native
+  notification only when no OTHER client was active.
 
-| metoda | ścieżka | opis |
+| method | path | description |
 |---|---|---|
-| GET | `/reminders?status=active|due|pending|done|all` | moje przypomnienia + `summary {due, next}` |
+| GET | `/reminders?status=active|due|pending|done|all` | my reminders + `summary {due, next}` |
 | GET | `/reminders/summary` | `{due, next}` |
-| POST | `/reminders` | `{target, note?, remindAt}` albo `{target, note?, preset, timeZone}` |
+| POST | `/reminders` | `{target, note?, remindAt}` or `{target, note?, preset, timeZone}` |
 | GET/PATCH/DELETE | `/reminders/:id` | `PATCH {note?, remindAt?, status?: pending|done}` |
-| POST | `/reminders/:id/snooze` | `{remindAt}` albo `{preset, timeZone?}` |
+| POST | `/reminders/:id/snooze` | `{remindAt}` or `{preset, timeZone?}` |
 | POST | `/reminders/:id/complete` | |
 | PUT | `/channels/:id/notifications` | `{level: all|mentions|none|null}` |
-| GET/PUT | `/messages/:id/subscription` | `{state: following|muted|none}` (dowolna wiadomość wątku) |
+| GET/PUT | `/messages/:id/subscription` | `{state: following|muted|none}` (any message of the thread) |
 | POST | `/channels/:id/extend` | `{ttlDays?}` |
 | POST | `/activity` | `{clientId}` → 204 |
-| POST | `/channels`, PATCH `/channels/:id` | także `ttlDays` |
-| POST | `/channels/:id/messages` | także `alsoSendToChannel` (tylko odpowiedzi w wątku) |
+| POST | `/channels`, PATCH `/channels/:id` | also `ttlDays` |
+| POST | `/channels/:id/messages` | also `alsoSendToChannel` (thread replies only) |
 
-## Karty rozmów prywatnych (PLQ-407)
-Kod: `conversations.ts`, migracja `106_chat_conversations.sql`.
-- DM / grupowy DM może mieć kilka osobnych rozmów („jak w czacie z asystentem”). `chat_conversations` (wspólne:
-  tytuł, `title_source auto|manual`, archiwum) + `chat_conversation_members` (per osoba:
-  `last_read_at`, `hidden_at` = zamknięta karta). `chat_messages.conversation_id` NULL = karta
-  „Główna” — dotychczasowa historia zostaje bez migracji danych. Odpowiedzi w wątku dziedziczą kartę
-  korzenia.
-- Tytuł: pierwsza wiadomość osoby w karcie (`autoTitle`, heurystyka bez wywołania modelu); pusty
-  tytuł przy zmianie nazwy wraca do automatycznego.
-- Nieprzeczytane: `ChannelSummary.unread/mentions` = karta główna + otwarte (niezarchiwizowane)
-  karty, każda z własną pozycją odczytu. `POST /channels/:id/read {conversationId?, allTabs?}`.
-- Nowa wiadomość otwiera ponownie kartę zamkniętą przez kogokolwiek. Do zarchiwizowanej karty ludzie
-  nie piszą (400), dopóki ktoś jej nie otworzy ponownie.
-- Agenci: transkrypt tylko z karty, odpowiedź w tej samej karcie, `context.conversationId` (narzędzie
-  `post_message` pisze do tej karty) i `context.conversationKey = chat:<kanał>:<karta|main>` — moduł
-  agentów wznawia osobną sesję dostawcy na kartę (agent + kanał + karta + osoba). Pamięć agenta
-  pozostaje wspólna.
-- Linki: `?c=<id karty>` (powiadomienia, wyszukiwarka); klient otwiera właściwą kartę także dla
-  starszych linków `?message=` (dopytuje o wiadomość).
-- Zdarzenia: `chat.conversation.created`, `chat.conversation.updated` (zamknięcie karty — tylko do
-  tej osoby).
+## Private conversation tabs (PLQ-407)
+Code: `conversations.ts`, migration `106_chat_conversations.sql`.
+- A DM / group DM can have several separate conversations ("like in a chat assistant"). `chat_conversations` (shared:
+  title, `title_source auto|manual`, archive) + `chat_conversation_members` (per person:
+  `last_read_at`, `hidden_at` = closed tab). `chat_messages.conversation_id` NULL = the "Main"
+  tab: the existing history stays without a data migration. Thread replies inherit the tab of the
+  root.
+- Title: the person's first message in the tab (`autoTitle`, a heuristic without a model call); an empty
+  title on rename goes back to the automatic one.
+- Unread: `ChannelSummary.unread/mentions` = the main tab + open (not archived)
+  tabs, each with its own read position. `POST /channels/:id/read {conversationId?, allTabs?}`.
+- A new message reopens a tab closed by anyone. People do not write to an archived tab
+  (400) until someone reopens it.
+- Agents: the transcript only from the tab, the reply in the same tab, `context.conversationId` (the
+  `post_message` tool writes to this tab) and `context.conversationKey = chat:<channel>:<tab|main>`: the
+  agents module resumes a separate provider session per tab (agent + channel + tab + person). Agent memory
+  stays shared.
+- Links: `?c=<tab id>` (notifications, search); the client also opens the right tab for
+  older `?message=` links (it asks about the message).
+- Events: `chat.conversation.created`, `chat.conversation.updated` (closing a tab: only to
+  that person).
 
-| metoda | ścieżka | opis |
+| method | path | description |
 |---|---|---|
-| GET | `/channels/:id/conversations` | `{main: {unread, mentions, …}, conversations: ChatConversationSummary[]}` (także zamknięte i archiwalne) |
-| POST | `/channels/:id/conversations` | `{title?}` → nowa karta |
+| GET | `/channels/:id/conversations` | `{main: {unread, mentions, …}, conversations: ChatConversationSummary[]}` (also closed and archived ones) |
+| POST | `/channels/:id/conversations` | `{title?}` → new tab |
 | PATCH | `/conversations/:id` | `{title?, archived?, hidden?}` |
 | GET/POST | `/channels/:id/messages` | `?conversation=<id>` / `{conversationId}` |
 
-## Znane luki
-- `/task-options` listuje workflow przez `workflows.listDefinitions(orgId)`; `chat.listChannels(orgId)` służy pickerom innych modułów.
-- Moduł agentów musi jeszcze użyć `files.prepareRunInput` / `files.toRunAttachments` dla
-  `RunAgentOptions.attachments` (obrazy jako bloki obrazowe, pliki w workspace, `RunnerJob.attachments`).
-- Agenci nie mogą jeszcze sami dołączać plików do odpowiedzi (upload jest per użytkownik).
-- `ChatService.reminders` i `ChatService.createChannel` są deklarowane w `types.ts` (declaration
-  merging) — do przeniesienia do `packages/contracts/src/services.ts`; pola `activeElsewhere` /
-  `activeClientIds` powiadomień — do `HiveNotification`.
-- `files` w `HiveServices` jest deklarowany przez `modules/files/types.ts` (declaration merging) —
-  do przeniesienia do `packages/contracts/src/services.ts`.
+## Known gaps
+- `/task-options` lists workflows through `workflows.listDefinitions(orgId)`; `chat.listChannels(orgId)` serves other modules' pickers.
+- The agents module still has to use `files.prepareRunInput` / `files.toRunAttachments` for
+  `RunAgentOptions.attachments` (images as image blocks, files in the workspace, `RunnerJob.attachments`).
+- Agents cannot attach files to their replies themselves yet (uploads are per user).
+- `ChatService.reminders` and `ChatService.createChannel` are declared in `types.ts` (declaration
+  merging): to be moved to `packages/contracts/src/services.ts`; the `activeElsewhere` /
+  `activeClientIds` notification fields: to `HiveNotification`.
+- `files` in `HiveServices` is declared by `modules/files/types.ts` (declaration merging):
+  to be moved to `packages/contracts/src/services.ts`.
 
 ## Agent ↔ agent chains (F12) and orphan replies (F7)
 
@@ -304,8 +304,8 @@ Kod: `conversations.ts`, migracja `106_chat_conversations.sql`.
   burst) and are never braked; only replies that call other agents are. A paused run takes no steering
   (`409 run_paused`): the person's follow-up is queued for the next turn.
 - PLQ-433: while a plan-first run waits for its plan to be approved its reply carries `metadata.planWaiting`
-  (from `agent.plan.changed`), shown as „Plan czeka na akceptację”.
+  (from `agent.plan.changed`), shown as "Plan waiting for approval".
 - While a run is paused near the limit its reply carries `metadata.limitPaused` (the text streamed so far is
-  stored), so the chat shows „Wstrzymano przy limicie — czeka na decyzję” instead of „Pisze odpowiedź…”.
+  stored), so the chat shows "Paused at the limit, waiting for a decision" instead of "Writing a reply…".
 - A run that outlives its chat turn (paused near the limit, then the server restarted) still finishes its reply:
   `agent.run.finished` → `finishOrphanReply` fills the streaming placeholder.
