@@ -1,6 +1,6 @@
 import type { DashboardContributor, DashboardDecision, Id, JsonObject } from '@hive/contracts';
 import { messageChoices } from '@hive/contracts';
-import type { Queryable } from '../../sdk.ts';
+import { renderServerMessage, sm, type Queryable } from '../../sdk.ts';
 import { messageLink, waitingAddressee, type Chat } from './service.ts';
 
 /**
@@ -53,11 +53,11 @@ export function chatChoicesDashboard(db: Queryable, chat: Pick<Chat, 'nameResolv
       for (const r of open) {
         const choices = messageChoices(r.metadata)!;
         const from = name({ kind: r.authorKind, id: r.authorId });
-        const where = r.channelKind === 'dm' || r.channelKind === 'group_dm' ? '' : ` in #${r.channelName}`;
+        const dm = r.channelKind === 'dm' || r.channelKind === 'group_dm';
         decisions.push({
           key: `choice:${r.id}`,
           kind: 'choice',
-          title: `${from} is waiting for your decision${where}`,
+          title: renderServerMessage(q.locale ?? 'en', dm ? sm('notify.waitingDecision', { name: from }) : sm('notify.waitingDecisionIn', { name: from, channel: r.channelName })),
           detail: choices.question,
           link: messageLink({ id: r.id, channelId: r.channelId, threadId: r.threadId, conversationId: r.conversationId }),
           createdAt: r.createdAt,

@@ -124,12 +124,12 @@ export async function register(ctx: ModuleContext): Promise<void> {
   ctx.onReady(async () => {
     ctx.services.optional('dashboard')?.register(
       agentsDashboard(ctx.db, {
-        proposals: (orgId, userId) => learning.proposals.decisionsFor(orgId, userId),
+        proposals: (orgId, userId, locale) => learning.proposals.decisionsFor(orgId, userId, locale),
         // F7 / F12: paused runs and braked agent chains wait for the person
-        limitPauses: (orgId, userId) => pauseDecisions(ctx.db, orgId, userId),
-        chainBrakes: (orgId, userId) => chains.decisionsFor(orgId, userId),
+        limitPauses: (orgId, userId, locale) => pauseDecisions(ctx.db, orgId, userId, locale),
+        chainBrakes: (orgId, userId, locale) => chains.decisionsFor(orgId, userId, locale),
         // PLQ-438: plans of "Plan first" runs wait for the person behind the run
-        plans: (orgId, userId) => planDecisions(ctx.db, orgId, userId),
+        plans: (orgId, userId, locale) => planDecisions(ctx.db, orgId, userId, locale),
         // PLQ-430: "Hive5 decided for you N times today"
         autoDecided: (orgId, userId) => autonomy.today(orgId, userId),
       }),

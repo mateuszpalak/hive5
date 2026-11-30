@@ -1,7 +1,8 @@
 import type { HandoffResponse, HandoffsResponse, TeamLimitsResponse, TeamSettingsResponse } from '@hive/contracts';
 import { z } from 'zod';
 import type { HandoffStatus } from '@hive/contracts';
-import type { ModuleContext } from '../../sdk.ts';
+import type { ModuleContext, ServerMessage } from '../../sdk.ts';
+import { renderServerMessage, sm } from '../../sdk.ts';
 import { createTeamService } from './service.ts';
 
 const SWEEP_MS = 60_000;
@@ -60,12 +61,14 @@ export async function register(ctx: ModuleContext): Promise<void> {
       id: 'team',
       async collect(q) {
         const pending = await service.pendingFor(q.orgId, q.userId);
+        // PLQ-490 (D42): in the viewer's language
+        const t = (m: ServerMessage) => renderServerMessage(q.locale ?? 'en', m);
         return {
           decisions: pending.map((h) => ({
             key: `handoff:${h.id}`,
             kind: 'handoff' as const,
-            title: `Handoff request: ${h.source.title}`,
-            detail: [h.agentName ? `agent ${h.agentName}` : null, h.estimate || null].filter(Boolean).join(' · ') || undefined,
+            title: t(sm('card.handoffRequest', { title: h.source.title })),
+            detail: [h.agentName ? t(sm('card.handoffAgent', { name: h.agentName })) : null, h.estimate || null].filter(Boolean).join(' · ') || undefined,
             link: `/team?handoff=${h.id}`,
             createdAt: h.createdAt,
             ref: { handoffId: h.id },

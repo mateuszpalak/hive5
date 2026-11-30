@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { API_ERROR_CODES } from '@hive/contracts';
+import { API_ERROR_CODES, LOCALE_HEADER } from '@hive/contracts';
 import { api, ApiError } from './api';
 import { genericErrorMessage, errorCodeMessage, parseApiError } from './api-errors';
 import { setLocalePreference } from './i18n';
-import { systemMessageBody } from './server.messages';
+import { serverMessageText, serverText, systemMessageBody } from './server.messages';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -66,6 +66,17 @@ describe('ApiError from responses', () => {
     expect(err).toMatchObject({ status: 400, code: 'validation_failed', rawCode: 'validation_failed', details: [{ path: ['name'] }] });
   });
 
+  it('sends the language shown now with every request (PLQ-490)', async () => {
+    const fetch = vi.fn(async (_url: string, _init: RequestInit) => new Response('{}', { status: 200 }));
+    vi.stubGlobal('fetch', fetch);
+    setLocalePreference('en');
+    await api.get('/api/dashboard');
+    expect((fetch.mock.calls[0]![1].headers as Record<string, string>)[LOCALE_HEADER]).toBe('en');
+    setLocalePreference('pl');
+    await api.get('/api/dashboard');
+    expect((fetch.mock.calls[1]![1].headers as Record<string, string>)[LOCALE_HEADER]).toBe('pl');
+  });
+
   it('gives an empty 503 a code and a Polish message', async () => {
     vi.stubGlobal(
       'fetch',
@@ -89,5 +100,27 @@ describe('systemMessageBody (PLQ-485)', () => {
   it('keeps the stored body of an older message or an unknown key', () => {
     expect(systemMessageBody({ body: 'old notice', metadata: { kind: 'channel_archived' } })).toBe('old notice');
     expect(systemMessageBody({ body: 'newer', metadata: { i18n: { key: 'notice.fromTheFuture' } } })).toBe('newer');
+  });
+});
+
+describe('server text with a message key (PLQ-490)', () => {
+  it('shows a catalog kind param with its label in the reader language', () => {
+    setLocalePreference('pl');
+    expect(serverMessageText('catalogItemNotInstalled', { itemKind: 'skill', slug: 'review' }, 'x')).toBe('Nie zainstalowano: umiejętność „review”');
+    setLocalePreference('en');
+    expect(serverMessageText('catalogItemNotInstalled', { itemKind: 'skill', slug: 'review' }, 'x')).toBe('Not installed: skill "review"');
+    // a value that is not a catalog kind stays as it is
+    expect(serverMessageText('catalogItemNotInstalled', { itemKind: 'gadget', slug: 'x' }, 'x')).toBe('Not installed: gadget "x"');
+    setLocalePreference('pl');
+  });
+
+  it('shows the object and outcome of an activity row in the reader language, else the English text', () => {
+    expect(serverText({ key: 'activity.outcome.results', params: { count: 5 } }, '5 results')).toBe('5 wyników');
+    expect(serverText({ key: 'activity.object.taskList' }, 'task list')).toBe('lista zadań');
+    setLocalePreference('en');
+    expect(serverText({ key: 'activity.outcome.results', params: { count: 1 } }, '1 result')).toBe('1 result');
+    setLocalePreference('pl');
+    expect(serverText(undefined, 'src/pay.ts')).toBe('src/pay.ts');
+    expect(serverText({ key: 'activity.fromTheFuture' } as never, 'newer')).toBe('newer');
   });
 });

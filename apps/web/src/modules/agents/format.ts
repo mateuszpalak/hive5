@@ -4,7 +4,9 @@ import {
   AGENT_PERMISSION_LABELS,
   RUN_PAYER_RULE_LABELS,
   RUN_TRIGGER_KINDS,
+  type AgentActivityRow,
   type AgentActivityVerb,
+  type AgentWorkTool,
   type AgentInvocationMode,
   type AgentPermissionMode,
   type RunPayerRule,
@@ -12,7 +14,7 @@ import {
   type RunTriggerKind,
   type TokenUsage,
 } from '@hive/contracts';
-import { formatDate, formatNumber, formatTime, lazyRecord } from '@/shell';
+import { formatDate, formatNumber, formatTime, lazyRecord, serverMessageText, serverText } from '@/shell';
 import type { BadgeTone } from '@/ui';
 import { agentsMessages } from './messages';
 
@@ -84,6 +86,28 @@ export const PERMISSIONS = Object.fromEntries(
 export const INVOCATION_MODE_LABEL: Readonly<Record<AgentInvocationMode, string>> = lazyRecord(AGENT_INVOCATION_MODES, (m) => t(`invocation.${m}`));
 export const RUN_TRIGGER_LABEL: Readonly<Record<RunTriggerKind, string>> = lazyRecord(RUN_TRIGGER_KINDS, (k) => t(`trigger.${k}`));
 export const ACTIVITY_VERB_LABEL: Readonly<Record<AgentActivityVerb, string>> = lazyRecord(Object.keys(AGENT_ACTIVITY_VERB_LABELS) as AgentActivityVerb[], (v) => t(`verb.${v}`));
+
+/** PLQ-490 (D42): the verb of an activity row, "Decided automatically" for a call an autonomy level allowed (PLQ-430) */
+export function activityVerbText(row: Pick<AgentActivityRow, 'verb' | 'detail'>): string {
+  return row.verb === 'allowed' && row.detail?.autonomy ? t('verb.allowedAuto') : ACTIVITY_VERB_LABEL[row.verb];
+}
+
+/** the object of an activity row in the active language (paths, commands and agent text stay as they are) */
+export function activityObject(row: Pick<AgentActivityRow, 'object' | 'objectI18n'>): string | null {
+  return row.object === null ? null : serverText(row.objectI18n, row.object);
+}
+
+/** the outcome of an activity row in the active language */
+export function activityOutcome(row: Pick<AgentActivityRow, 'outcome' | 'outcomeI18n'>): string | null {
+  return row.outcome === null ? null : serverText(row.outcomeI18n, row.outcome);
+}
+
+/** the name of a tool family in a work summary ("Files", "Terminal"); MCP servers keep their own name */
+export function workToolLabel(tool: Pick<AgentWorkTool, 'key' | 'label'>): string {
+  const family = tool.key === 'tool:skill' ? 'skill' : tool.key.startsWith('tool:') ? null : tool.key;
+  return family ? serverMessageText(`activity.tool.${family}`, undefined, tool.label) : tool.label;
+}
+
 export const PAYER_RULE_LABEL: Readonly<Record<RunPayerRule, string>> = lazyRecord(Object.keys(RUN_PAYER_RULE_LABELS) as RunPayerRule[], (r) => t(`payer.${r}`));
 
 export function formatTokens(n: number): string {

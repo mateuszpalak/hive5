@@ -1,5 +1,6 @@
 import { roleAtLeast, type DashboardActivityItem, type DashboardContributor, type DashboardDecision, type Id } from '@hive/contracts';
-import type { ModuleContext } from '../../sdk.ts';
+import type { ModuleContext, ServerMessage } from '../../sdk.ts';
+import { renderServerMessage, sm } from '../../sdk.ts';
 import { cardSummary, waitingFor } from './gate-rules.ts';
 import * as store from './store.ts';
 
@@ -14,13 +15,18 @@ export function workflowsDashboard(ctx: ModuleContext): DashboardContributor {
     id: 'workflows',
     async collect(q) {
       const project = (pid: Id | null) => !q.projectId || pid === q.projectId;
+      // PLQ-490 (D42): cards in the viewer's language
+      const t = (m: ServerMessage) => renderServerMessage(q.locale ?? 'en', m);
       const admin = roleAtLeast(q.role, 'admin');
       const gates = (await store.listPendingApprovals(db, q.orgId, { userId: q.userId })).filter((g) => project(g.projectId));
       const decisions: DashboardDecision[] = gates.map((g) => {
         // v3 (PLAN §15.1 p.12): the rules card in short: "Rules: 2 of 4 · waiting for: …"
         const summary = g.card ? cardSummary(g.card) : null;
         const waiting = g.card ? waitingFor(g.card) : [];
-        const rules = summary ? `Gate rules: ${summary.met} of ${summary.total}${waiting.length ? ` · waiting for: ${waiting.slice(0, 3).join(', ')}${waiting.length > 3 ? '…' : ''}` : ''}` : '';
+        const names = `${waiting.slice(0, 3).join(', ')}${waiting.length > 3 ? '…' : ''}`;
+        const rules = summary
+          ? t(waiting.length ? sm('card.gateRulesWaiting', { met: summary.met, total: summary.total, names }) : sm('card.gateRules', { met: summary.met, total: summary.total }))
+          : '';
         const detail = [g.criteria.slice(0, 240), rules].filter(Boolean).join('\n');
         return {
           key: `workflow_gate:${g.id}`,
@@ -49,7 +55,7 @@ export function workflowsDashboard(ctx: ModuleContext): DashboardContributor {
         decisions.push({
           key: `workflow_review:${r.runId}:${r.nodeId}`,
           kind: 'workflow_review',
-          title: `Review manually: step ${r.nodeId}`,
+          title: t(sm('card.workflowReview', { step: r.nodeId })),
           ...(r.reason ? { detail: r.reason } : {}),
           link: `/workflows/runs/${r.runId}`,
           createdAt: r.requestedAt ?? r.updatedAt,
@@ -101,7 +107,13 @@ export function workflowsDashboard(ctx: ModuleContext): DashboardContributor {
         ...finished.map((r) => ({
           key: `workflow_run:${r.id}`,
           kind: (/deploy|wdroż/i.test(r.name) ? 'deploy' : 'workflow_finished') as DashboardActivityItem['kind'],
-          title: `${r.name}: ${r.status === 'succeeded' ? 'finished' : r.status === 'cancelled' ? 'cancelled' : 'error'}`,
+          title: t(
+            r.status === 'succeeded'
+              ? sm('card.workflowFinished', { name: r.name })
+              : r.status === 'cancelled'
+                ? sm('card.workflowCancelled', { name: r.name })
+                : sm('card.workflowFailed', { name: r.name }),
+          ),
           ...(r.error ? { detail: r.error } : {}),
           link: `/workflows/runs/${r.id}`,
           at: r.finishedAt,
@@ -111,7 +123,7 @@ export function workflowsDashboard(ctx: ModuleContext): DashboardContributor {
         ...artifacts.map((a) => ({
           key: `artifact:${a.id}`,
           kind: 'artifact' as const,
-          title: `New artifact: ${a.title}`,
+          title: t(sm('card.newArtifact', { title: a.title })),
           detail: a.workflowName,
           link: `/workflows/runs/${a.runId}`,
           at: a.createdAt,

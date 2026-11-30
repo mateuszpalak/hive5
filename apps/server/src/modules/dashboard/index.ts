@@ -4,6 +4,7 @@ import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, sm } from '../../sdk.ts';
 import { aggregate } from './aggregate.ts';
 import { registerInbox } from './inbox-routes.ts';
+import { viewerLocale } from './locale.ts';
 
 /**
  * Dashboard (PLAN §14): the start page: what needs the signed-in person's decision, counters,
@@ -43,7 +44,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
       const p = await ctx.identity.getProject(q.projectId);
       if (!p || p.orgId !== org.id) throw badRequest(sm('unknownProject'));
     }
-    const query = { orgId: org.id, userId: user.id, role: org.role, projectId: q.projectId ?? null };
+    const query = { orgId: org.id, userId: user.id, role: org.role, projectId: q.projectId ?? null, locale: await viewerLocale(ctx, req, user.id) };
     const [merged, limits, team] = await Promise.all([
       aggregate([...contributors.values()], query, (id, err) => ctx.log.warn({ err, contributor: id }, 'dashboard contributor failed')),
       myLimits(user.id).catch(() => null),

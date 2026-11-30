@@ -86,9 +86,9 @@ export const asInstallation = (view: InstallationView): Installation => view as 
 
 function mapResolveError(err: unknown): never {
   if (err instanceof ResolveError) {
-    if (err.code === 'missing') throw new HttpError(409, 'dependency_missing', err.message);
-    if (err.code === 'unavailable') throw new HttpError(409, 'unavailable', err.message);
-    throw new HttpError(409, 'dependency_conflict', err.message);
+    if (err.code === 'missing') throw new HttpError(409, 'dependency_missing', err.ref);
+    if (err.code === 'unavailable') throw new HttpError(409, 'unavailable', err.ref);
+    throw new HttpError(409, 'dependency_conflict', err.ref);
   }
   throw err;
 }
@@ -454,7 +454,7 @@ export function createMarketplaceService(ctx: ModuleContext): MarketplaceService
 
     async planInstall({ orgId, kind, slug, version }) {
       const [index, rows] = await Promise.all([orgIndex(orgId), installedRows(orgId)]);
-      if (!index.has(kind, slug)) throw notFound(`Item not found: ${KIND_LABEL[kind]} "${slug}"`);
+      if (!index.has(kind, slug)) throw notFound(sm('catalogItemNotFound', { itemKind: kind, slug }));
       try {
         return planInstall(index, installedMap(rows), { kind, slug, ...(version ? { version } : {}) }).map(stepView);
       } catch (err) {
@@ -466,7 +466,7 @@ export function createMarketplaceService(ctx: ModuleContext): MarketplaceService
       const result = await db.begin(async (tx) => {
         await lockOrg(tx, orgId);
         const index = await orgIndex(orgId, tx);
-        if (!index.has(kind, slug)) throw notFound(`Item not found: ${KIND_LABEL[kind]} "${slug}"`);
+        if (!index.has(kind, slug)) throw notFound(sm('catalogItemNotFound', { itemKind: kind, slug }));
         const rows = await installedRows(orgId, tx);
         let steps: PlanStep[];
         try {
@@ -491,7 +491,7 @@ export function createMarketplaceService(ctx: ModuleContext): MarketplaceService
         const index = await orgIndex(orgId, tx);
         const rows = await installedRows(orgId, tx);
         const row = rows.find((r) => r.kind === kind && r.slug === slug);
-        if (!row) throw notFound(`The ${KIND_LABEL[kind]} "${slug}" is not installed`);
+        if (!row) throw notFound(sm('catalogItemNotInstalled', { itemKind: kind, slug }));
         const target = version ?? index.latest(kind, slug)?.version;
         if (!target || !index.get(kind, slug, target)) throw notFound(sm('noVersionOf', { version: version ?? '', slug }));
         let steps: PlanStep[];
@@ -513,10 +513,11 @@ export function createMarketplaceService(ctx: ModuleContext): MarketplaceService
         const index = await orgIndex(orgId, tx);
         const rows = await installedRows(orgId, tx);
         const target = rows.find((r) => r.kind === kind && r.slug === slug);
-        if (!target) throw notFound(`The ${KIND_LABEL[kind]} "${slug}" is not installed`);
+        if (!target) throw notFound(sm('catalogItemNotInstalled', { itemKind: kind, slug }));
         const dependents = dependentsOf(index, rows, target);
         if (dependents.length && !force) {
-          throw conflict(`Cannot uninstall; it is used by: ${dependents.map((d) => `${KIND_LABEL[d.kind]} "${index.latest(d.kind, d.slug)?.manifest.name ?? d.slug}"`).join(', ')}`, {
+          // PLQ-490: the names only (a list of several kinds cannot carry translated kind labels)
+          throw conflict(sm('catalogItemUsedBy', { items: dependents.map((d) => `"${index.latest(d.kind, d.slug)?.manifest.name ?? d.slug}"`).join(', ') }), {
             dependents: dependents.map((d) => ({ kind: d.kind, slug: d.slug, version: d.version })),
           });
         }

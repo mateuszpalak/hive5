@@ -1,5 +1,5 @@
 import type { DashboardDecision, Id, PlanFirstChannelSetting, RunPlan, RunPlanSource, RunPlanStatus } from '@hive/contracts';
-import type { Queryable } from '../../sdk.ts';
+import { renderServerMessage, sm, type Queryable, type ServerLocale, type ServerMessage } from '../../sdk.ts';
 
 /**
  * PLQ-433 "Plan first" (D35): the plans of plan-first runs (`agent_run_plans`, migration 235)
@@ -127,8 +127,8 @@ export function planNoticeLink(p: Pick<RunPlan, 'chat' | 'runId' | 'id'>): strin
 }
 
 /** title of the plan's Dashboard / Inbox row */
-export function planDecisionTitle(p: Pick<RunPlan, 'agentName' | 'version'>): string {
-  return `${p.agentName}: plan to approve${p.version > 1 ? ` (version ${p.version})` : ''}`;
+export function planDecisionTitle(p: Pick<RunPlan, 'agentName' | 'version'>): ServerMessage {
+  return p.version > 1 ? sm('card.planToApproveVersion', { agent: p.agentName, version: p.version }) : sm('card.planToApprove', { agent: p.agentName });
 }
 
 /**
@@ -136,7 +136,7 @@ export function planDecisionTitle(p: Pick<RunPlan, 'agentName' | 'version'>): st
  * decide other people's plans too (D35), but those wait for their own person, not on the admin's
  * dashboard (the same rule as tool approvals).
  */
-export async function planDecisions(db: Queryable, orgId: Id, userId: Id): Promise<DashboardDecision[]> {
+export async function planDecisions(db: Queryable, orgId: Id, userId: Id, locale: ServerLocale = 'en'): Promise<DashboardDecision[]> {
   const rows = await db<PlanRow[]>`
     ${SELECT(db)} WHERE p.org_id = ${orgId} AND p.status = 'pending' AND p.acting_user_id = ${userId}
     ORDER BY p.created_at DESC LIMIT 20`;
@@ -145,7 +145,7 @@ export async function planDecisions(db: Queryable, orgId: Id, userId: Id): Promi
     return {
       key: `plan:${p.id}`,
       kind: 'plan' as const,
-      title: planDecisionTitle(p),
+      title: renderServerMessage(locale, planDecisionTitle(p)),
       detail: p.title,
       link: planLink(p),
       createdAt: p.createdAt,

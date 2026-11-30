@@ -2,8 +2,9 @@
 //!
 //! It crosses the IPC boundary as a tagged object, `{ "kind": "Timeout", "message": "…" }`, and
 //! is generated into `apps/web/src/platform/bindings.ts` as a discriminated union, so the web UI
-//! branches on `kind` instead of parsing strings. `message` is always Polish UI copy (or the
-//! daemon's own message) and never carries a secret.
+//! branches on `kind` instead of parsing strings. `message` is English (the base language, D42),
+//! or the daemon's own message, and never carries a secret. The web UI shows it inside its own
+//! translated text for some kinds (`commandErrorMessage` in `apps/web/src/platform/commands.ts`).
 
 use serde::Serialize;
 use specta::Type;
