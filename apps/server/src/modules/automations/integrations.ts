@@ -120,22 +120,25 @@ export class Integrations {
   /**
    * Project mapping derived from core data. GitHub (PLQ-451, D36): every repository of the org's
    * projects with a GitHub name, primary repositories first (so a project resolves to its primary
-   * one). Sentry: `projects.settings.sentryProject`.
+   * one). Sentry (PLQ-457): every repository with a Sentry project, then the project-level
+   * `projects.settings.sentryProject` for Sentry projects no repository names.
    */
   async #coreMapping(orgId: Id, slug: string): Promise<JsonObject[]> {
     const m = CORE_PROJECT_KEYS[slug];
     if (!m) return [];
+    const repos = await this.#ctx.identity.listOrgRepos(orgId);
+    const primaryFirst = [...repos].sort((a, b) => Number(b.primary) - Number(a.primary));
     if (slug === 'github') {
-      const repos = await this.#ctx.identity.listOrgRepos(orgId);
-      return repos
-        .filter((r) => r.githubRepo)
-        .sort((a, b) => Number(b.primary) - Number(a.primary))
-        .map((r) => ({ projectId: r.projectId, repoId: r.id, [m.valueKey]: r.githubRepo! }));
+      return primaryFirst.filter((r) => r.githubRepo).map((r) => ({ projectId: r.projectId, repoId: r.id, [m.valueKey]: r.githubRepo! }));
     }
+    const fromRepos = primaryFirst.filter((r) => r.sentryProject).map((r) => ({ projectId: r.projectId, repoId: r.id, [m.valueKey]: r.sentryProject! }));
+    const named = new Set(fromRepos.map((e) => String(e[m.valueKey]).toLowerCase()));
     const rows = await this.#ctx.db<{ id: Id; value: string }[]>`
       SELECT id, settings ->> ${m.settingsKey} AS value FROM projects
-      WHERE org_id = ${orgId} AND archived_at IS NULL AND coalesce(settings ->> ${m.settingsKey}, '') <> ''`;
-    return rows.map((r) => ({ projectId: r.id, [m.valueKey]: r.value.trim() }));
+      WHERE org_id = ${orgId} AND archived_at IS NULL AND coalesce(settings ->> ${m.settingsKey}, '') <> ''
+      ORDER BY created_at`;
+    const fromSettings = rows.filter((r) => !named.has(r.value.trim().toLowerCase())).map((r) => ({ projectId: r.id, [m.valueKey]: r.value.trim() }));
+    return [...fromRepos, ...fromSettings];
   }
 
   /**
@@ -551,21 +554,29 @@ export class Integrations {
   }
 
   /**
-   * Fill `projectId` from core data when the plugin did not: GitHub through the project
-   * repositories (PLQ-451, also sets `repoId`), Sentry through `projects.settings.sentryProject`.
+   * Fill `projectId` and `repoId` from core data (PLQ-451, PLQ-457, D36): the payload's GitHub
+   * `repo` or Sentry `sentryProject` names a project repository, and the repository decides the
+   * project. When the plugin already set `projectId` (its own mapping), a repository of that
+   * project wins; a repository of another project never overrides the plugin's project, the
+   * payload then only keeps the plugin's `projectId`. Sentry projects that no repository names
+   * fall back to the project-level `projects.settings.sentryProject` (project only, no `repoId`).
+   * A `repoId` the plugin sent is never trusted: it is recomputed here.
    */
   async withProject(orgId: Id, slug: string, payload: JsonObject): Promise<JsonObject> {
-    if (typeof payload['projectId'] === 'string' && payload['projectId']) return payload;
     const mapping = CORE_PROJECT_KEYS[slug];
-    const value = mapping ? payload[mapping.payloadKey] : undefined;
-    if (!mapping || typeof value !== 'string' || !value) return payload;
-    if (slug === 'github') {
-      const repo = await this.#ctx.identity.findRepoByGithub(orgId, value);
-      return repo ? { ...payload, projectId: repo.projectId, repoId: repo.id } : payload;
-    }
+    if (!mapping) return payload;
+    const base: JsonObject = { ...payload };
+    delete base['repoId'];
+    const given = typeof payload['projectId'] === 'string' && payload['projectId'] ? payload['projectId'] : null;
+    const value = payload[mapping.payloadKey];
+    if (typeof value !== 'string' || !value.trim()) return base;
+    const repos = slug === 'github' ? await this.#ctx.identity.findReposByGithub(orgId, value.trim()) : await this.#ctx.identity.findReposBySentry(orgId, value.trim());
+    const repo = given ? repos.find((r) => r.projectId === given) : repos[0];
+    if (repo) return { ...base, projectId: repo.projectId, repoId: repo.id };
+    if (given || slug === 'github') return base;
     const [row] = await this.#ctx.db<{ id: Id }[]>`
-      SELECT id FROM projects WHERE org_id = ${orgId} AND archived_at IS NULL AND lower(settings ->> ${mapping.settingsKey}) = lower(${value})
+      SELECT id FROM projects WHERE org_id = ${orgId} AND archived_at IS NULL AND lower(settings ->> ${mapping.settingsKey}) = lower(${value.trim()})
       ORDER BY created_at LIMIT 1`;
-    return row ? { ...payload, projectId: row.id } : payload;
+    return row ? { ...base, projectId: row.id } : base;
   }
 }

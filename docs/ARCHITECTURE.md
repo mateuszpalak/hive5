@@ -438,6 +438,20 @@ without `index.ts` is ignored. A throwing `register` aborts server start (fail f
   `repoId` or `repo` (id, slug or GitHub name; unknown or ambiguous = error), hits carry the
   repository. Routes: `PUT /api/knowledge/code/repos/:repoId`, `POST …/repos/:repoId/sync`; the
   per-project routes act on the primary repository. Capability: `code-index-repos`.
+- **Webhooks and CI checks per repository (PLQ-457, D36):** a repository may name its Sentry
+  project (`project_repos.sentry_project`, core migration `023_core_repo_sentry.sql`, which moves a
+  project's `settings.sentryProject` to its primary repository; the settings key stays as the
+  project-level fallback). `Integrations.withProject` (automations) maps a GitHub `repo` or a
+  Sentry `sentryProject` in a webhook / poll payload to the project repository
+  (`identity.findReposByGithub` / `findReposBySentry`) and sets `projectId` and `repoId`; a
+  plugin's own `projectId` is kept and only a repository of that project fills `repoId`, a
+  plugin's own `repoId` is dropped. `run_agent` passes that `repoId` as `AgentRunContext.repoId`
+  and `create_task` as the task's repository (same project only). Workflow gates: the CI target
+  carries `repoId`; a node's `ciRepo` may be a repository slug; `automations.ciChecks` takes
+  `repoId`. A required check may name a repository, `build@payments` or `build@acme/web`
+  (`parseCiCheckRef` in `packages/contracts/src/gates.ts`): it applies only when the gate checks
+  that repository (the CI target's, else the task's); unknown repository = it applies. Saving org
+  or project rules refuses an unknown repository (400). Capability: `repo-webhooks`.
 
 ### Migrations
 

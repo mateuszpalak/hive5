@@ -24,7 +24,8 @@ import { slugify } from './identity.ts';
  * index and the GitHub access still read (they move to `project_repos` in later D36 steps).
  */
 
-export const REPO_COLS = 'id, org_id, project_id, slug, name, role, description, source_kind, source, github_repo, default_branch, is_primary AS "primary", position, created_at, updated_at';
+export const REPO_COLS =
+  'id, org_id, project_id, slug, name, role, description, source_kind, source, github_repo, default_branch, sentry_project, is_primary AS "primary", position, created_at, updated_at';
 
 /** the legacy settings keys that describe the primary repository */
 export const LEGACY_REPO_KEYS = ['githubRepo', 'repoPath', 'repoUrl', 'defaultBranch'] as const;
@@ -125,8 +126,8 @@ export class ProjectRepos {
         const primary = !stats?.count || body.primary === true;
         if (primary) await tx`UPDATE project_repos SET is_primary = false WHERE project_id = ${project.id} AND is_primary`;
         const [repo] = await tx.unsafe<ProjectRepo[]>(
-          `INSERT INTO project_repos (org_id, project_id, slug, name, role, description, source_kind, source, github_repo, default_branch, is_primary, position)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING ${REPO_COLS}`,
+          `INSERT INTO project_repos (org_id, project_id, slug, name, role, description, source_kind, source, github_repo, default_branch, is_primary, position, sentry_project)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING ${REPO_COLS}`,
           [
             project.orgId,
             project.id,
@@ -140,6 +141,7 @@ export class ProjectRepos {
             body.defaultBranch || null,
             primary,
             next,
+            body.sentryProject || null,
           ],
         );
         const updated = await mirrorPrimary(tx, project.id);
@@ -165,7 +167,7 @@ export class ProjectRepos {
         if (body.primary) await tx`UPDATE project_repos SET is_primary = false WHERE project_id = ${project.id} AND is_primary AND id <> ${repoId}`;
         const [repo] = await tx.unsafe<ProjectRepo[]>(
           `UPDATE project_repos SET name = $3, slug = $4, role = $5, description = $6, source_kind = $7, source = $8, github_repo = $9,
-             default_branch = $10, is_primary = $11, position = $12
+             default_branch = $10, is_primary = $11, position = $12, sentry_project = $13
            WHERE id = $1 AND project_id = $2 RETURNING ${REPO_COLS}`,
           [
             repoId,
@@ -180,6 +182,7 @@ export class ProjectRepos {
             body.defaultBranch === undefined ? current.defaultBranch : body.defaultBranch || null,
             body.primary === true || current.primary,
             body.position ?? current.position,
+            body.sentryProject === undefined ? (current.sentryProject ?? null) : body.sentryProject || null,
           ],
         );
         const updated = await mirrorPrimary(tx, project.id);

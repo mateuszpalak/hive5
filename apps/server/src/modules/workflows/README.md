@@ -177,6 +177,15 @@ token; 30 s cache). An org/project-level check without a trusted target stays **
 commita lub pull requesta…”) — an admin's approval waives it; workflow-level ones are pending too.
 Not configured → pending with an explanation.
 
+**CI checks per repository (PLQ-457, D36).** A required check may name a repository:
+`build@payments` (a project repository slug) or `build@acme/web` (GitHub owner/name), parsed by
+`parseCiCheckRef` (the part after the last `@`). It applies only when the gate checks that
+repository: the CI target's (`ciTarget.repo` / `ciTarget.repoId`), else the run's task repository.
+When the repository is unknown every rule applies, so a rule is never dropped by leaving the
+target out. The CI target keeps the webhook payload's `repoId`, and a node's `ciRepo` may be a slug
+of the run project's repositories (resolved when the gate opens). `PUT /gate-rules/projects/:id`
+refuses a repository the project does not have, `PUT /gate-rules/org` one the org does not have.
+
 **Run project.** The run's project decides which project rules apply, so it is fixed: with a task
 it is the task's project (an explicit different `projectId` → 400), a project-bound workflow runs
 only in its project (400 otherwise).
