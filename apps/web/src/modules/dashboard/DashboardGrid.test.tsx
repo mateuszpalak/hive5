@@ -35,7 +35,7 @@ describe('DashboardGrid', () => {
 describe('„Dostosuj pulpit” in the right sidebar (PLQ-443)', () => {
   const savedWidgets = () => (session.updateSettings.mock.calls.at(-1)?.[0] as { dashboard: DashboardSettings } | undefined)?.dashboard.widgets?.map((w) => `${w.id}${w.visible ? '' : '-'}`);
   const setup = () => {
-    session.settings = { dashboard: { projectId: 'p1', widgets: START.map(({ id, visible }) => ({ id, visible })) } };
+    session.settings = { dashboard: { askStay: true, widgets: START.map(({ id, visible }) => ({ id, visible })) } };
     return render(<DashboardCustomizePanel />);
   };
 
@@ -48,7 +48,7 @@ describe('„Dostosuj pulpit” in the right sidebar (PLQ-443)', () => {
     setup();
     fireEvent.click(screen.getByRole('switch', { name: 'Pokaż widżet Moje limity Claude' }));
     const patch = session.updateSettings.mock.calls.at(-1)![0] as { dashboard: DashboardSettings };
-    expect(patch.dashboard.projectId).toBe('p1');
+    expect(patch.dashboard.askStay).toBe(true);
     expect(savedWidgets()).toContain('limits');
     expect(savedWidgets()).not.toContain('limits-');
   });

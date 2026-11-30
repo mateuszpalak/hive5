@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from '@tanstack/react-router';
 import { Columns3, FolderKanban, KanbanSquare, Layers, Plus, RefreshCw, Search, X } from 'lucide-react';
 import type { Id, Task } from '@hive/contracts';
-import { ApiError, RightPanel, useRightSidebarOpen, useSession } from '@/shell';
+import { ApiError, PickProjectState, RightPanel, useRightSidebarOpen, useSession } from '@/shell';
 import { Button, EmptyState, HiveScene, Input, Select, Spinner, celebrate, cn, toast } from '@/ui';
 import { useBoard, useLinearStatus, useLinearSync, useMoveTask, useTaskDetail, useTasksRealtime } from './api';
 import { Board } from './Board';
@@ -13,39 +13,31 @@ import { collectLabels, EMPTY_FILTERS, hasActiveFilters, matchesFilters, pickVie
 import { LinearGlyph, useActorLookup } from './parts';
 import { TaskDrawer } from './TaskDrawer';
 import type { BoardView } from './types';
+import { useRememberedBoard } from './view';
 
 export function TasksPage() {
   const { taskId } = useParams({ strict: false }) as { taskId?: string };
   const navigate = useNavigate();
-  const { project, projects, setProject, user, settings, updateSettings } = useSession();
+  const { project, projects, setProject, user } = useSession();
   const inSidebar = useRightSidebarOpen();
   const detail = useTaskDetail(taskId ?? null);
-  // A deep link to a task shows (and selects) its project; otherwise the session project.
+  // D36: the top bar is the only project context (no project select here). A deep link to a task
+  // shows its project and selects it in the top bar; „Wszystkie projekty” asks to pick one.
   const linkedProjectId = taskId ? detail.data?.task.projectId : undefined;
-  const projectId: Id | null = linkedProjectId ?? project?.id ?? projects[0]?.id ?? null;
+  const projectId: Id | null = linkedProjectId ?? project?.id ?? null;
   useEffect(() => {
     if (linkedProjectId && linkedProjectId !== project?.id) setProject(linkedProjectId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [linkedProjectId]);
 
   // D36: the board shown, remembered per person and project (UserSettings.tasks.lastBoard); null = default board
-  const remembered = projectId ? settings.tasks?.lastBoard?.[projectId] : undefined;
+  const { remembered, setView } = useRememberedBoard(projectId);
   const [missing, setMissing] = useState<BoardView | null>(null);
   const view: BoardView | null = remembered && remembered !== missing ? remembered : null;
   const board = useBoard(projectId, view);
   const boards = board.data?.boards;
   const move = useMoveTask(projectId ?? 'none');
   useTasksRealtime(projectId, taskId ?? null);
-  const setView = useCallback(
-    (next: BoardView | null) => {
-      if (!projectId) return;
-      const lastBoard = { ...(settings.tasks?.lastBoard ?? {}) };
-      if (next) lastBoard[projectId] = next;
-      else delete lastBoard[projectId];
-      void updateSettings({ tasks: { ...(settings.tasks ?? {}), lastBoard } }).catch(() => {});
-    },
-    [projectId, settings.tasks, updateSettings],
-  );
   // the remembered board was deleted (404), or only one board is left: show the default board
   useEffect(() => {
     if (view && board.error instanceof ApiError && board.error.status === 404) setMissing(view);
@@ -100,31 +92,30 @@ export function TasksPage() {
         icon={<FolderKanban />}
         illustration={<HiveScene />}
         title="Zacznij od projektu"
-        description="Tablica zadań należy do projektu. Utwórz projekt w panelu bocznym lub w Ustawieniach — i do dzieła."
+        description="Tablica zadań należy do projektu. Utwórz projekt w górnym pasku lub w Ustawieniach i do dzieła."
       />
     );
   }
+  if (!projectId) {
+    if (taskId && detail.isLoading) {
+      return (
+        <div className="flex h-full items-center justify-center">
+          <Spinner />
+        </div>
+      );
+    }
+    return <PickProjectState className="h-full" title="Wybierz projekt" description="Tablice zadań należą do projektu. Wybierz projekt w górnym pasku, a tutaj zobaczysz jego tablice." />;
+  }
+  const projectName = board.data?.project.name ?? projects.find((p) => p.id === projectId)?.name ?? '';
 
   return (
     <div className="flex h-full min-h-0 flex-col">
       <header className="flex flex-col gap-2 border-b border-border bg-surface px-4 py-3 sm:px-6">
         <div className="flex flex-wrap items-center gap-2">
           <KanbanSquare className="size-5 text-muted" aria-hidden />
-          <Select
-            value={projectId ?? ''}
-            onChange={(e) => {
-              setProject(e.target.value);
-              if (taskId) close();
-            }}
-            className="w-auto max-w-[60vw] border-transparent bg-transparent pl-1 text-lg font-semibold hover:border-border"
-            aria-label="Projekt"
-          >
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </Select>
+          <h1 className="min-w-0 truncate pl-1 text-lg font-semibold" title="Projekt wybierasz w górnym pasku">
+            {projectName}
+          </h1>
           <span className="flex-1" />
           <LinearIndicator />
           {boards && (

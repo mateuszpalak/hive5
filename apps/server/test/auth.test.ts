@@ -165,6 +165,19 @@ describe('dev login, sessions and guards', () => {
     expect(res.json().settings).toEqual({ theme: 'dark', currentOrgId: 'x' });
   });
 
+  it('drops the retired dashboard.projectId from every settings write (PLQ-460)', async () => {
+    const h = t.bearer(owner.token);
+    const first = await t.app.inject({ method: 'PATCH', url: '/api/me/settings', headers: h, payload: { dashboard: { projectId: 'p-old', askStay: true } } });
+    expect(first.json().settings.dashboard).toEqual({ askStay: true });
+    const next = await t.app.inject({ method: 'PATCH', url: '/api/me/settings', headers: h, payload: { theme: 'light', dashboard: { projectId: 'p-old', widgets: [] } } });
+    expect(next.json().settings.dashboard).toEqual({ widgets: [] });
+    expect(next.json().settings.theme).toBe('light');
+    // a dashboard value that is not an object is stored as before, not a server error
+    const odd = await t.app.inject({ method: 'PATCH', url: '/api/me/settings', headers: h, payload: { dashboard: [1] } });
+    expect(odd.statusCode).toBe(200);
+    expect(odd.json().settings.dashboard).toEqual([1]);
+  });
+
   it('issues, lists and revokes personal API tokens', async () => {
     const h = t.bearer(owner.token);
     const created = await t.app.inject({ method: 'POST', url: '/api/me/tokens', headers: h, payload: { name: 'MCP laptop' } });
