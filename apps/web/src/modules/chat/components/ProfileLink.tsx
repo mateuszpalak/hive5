@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { useRightPanel, type ProfileTarget } from '@/shell';
 import { cn } from '@/ui';
 import { isPlainClick, profileHref, showChatProfile, useChatProfile } from '../profile-panel';
+import { chatComponentMessages } from './messages';
 
 export interface ChatProfileLinkProps {
   target: ProfileTarget;
@@ -29,7 +30,7 @@ export function ChatProfileLink({ target, name, children, className, labelled = 
   return (
     <a
       href={profileHref(target)}
-      {...(labelled ? {} : { 'aria-label': `Profil: ${name}` })}
+      {...(labelled ? {} : { 'aria-label': chatComponentMessages.t('profileOf', { name }) })}
       {...(pointerOnly ? { tabIndex: -1, 'aria-hidden': true } : {})}
       {...(current ? { 'data-current': '' } : {})}
       data-profile-trigger=""

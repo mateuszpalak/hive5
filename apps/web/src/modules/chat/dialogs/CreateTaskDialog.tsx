@@ -10,14 +10,11 @@ import { stripMarkup } from '../mentions';
 import type { ChannelSummary, ChatMessage } from '../types';
 import { defaultTaskBoard, defaultTaskProject } from './task-board';
 import { TranscriptPreview } from './TranscriptPreview';
+import { chatDialogMessages } from './messages';
 
-const PRIORITIES: { id: TaskPriority; label: string }[] = [
-  { id: 'none', label: 'Brak' },
-  { id: 'low', label: 'Niski' },
-  { id: 'medium', label: 'Średni' },
-  { id: 'high', label: 'Wysoki' },
-  { id: 'urgent', label: 'Pilny' },
-];
+const { t: tr } = chatDialogMessages;
+
+const PRIORITIES: TaskPriority[] = ['none', 'low', 'medium', 'high', 'urgent'];
 
 export function defaultTitle(body: string): string {
   const line =
@@ -112,13 +109,13 @@ export function CreateTaskDialog({ message, channel, onClose }: { message: ChatM
       });
     },
     onSuccess: (task) => {
-      toast.success(`Utworzono zadanie #${task.number}`, {
+      toast.success(tr('task.created', { number: task.number }), {
         description: task.title,
-        action: { label: 'Pokaż', onClick: () => void navigate({ to: '/tasks/$taskId', params: { taskId: task.id } }) },
+        action: { label: tr('show'), onClick: () => void navigate({ to: '/tasks/$taskId', params: { taskId: task.id } }) },
       });
       onClose();
     },
-    onError: (err) => toast.error('Nie udało się utworzyć zadania', { description: (err as Error).message }),
+    onError: (err) => toast.error(tr('task.failed'), { description: (err as Error).message }),
   });
 
   const agents = options.data?.agents ?? [];
@@ -128,28 +125,28 @@ export function CreateTaskDialog({ message, channel, onClose }: { message: ChatM
       open={open}
       onClose={onClose}
       size="lg"
-      title="Utwórz zadanie z rozmowy"
-      description="Zadanie dostanie transkrypt rozmowy jako kontekst i link do wiadomości."
+      title={tr('task.title')}
+      description={tr('task.description')}
       footer={
         projects.length > 0 && (
           <>
             <Button variant="ghost" onClick={onClose}>
-              Anuluj
+              {tr('cancel')}
             </Button>
             <Button variant="primary" loading={create.isPending} disabled={!title.trim() || !projectId} onClick={() => create.mutate()}>
-              Utwórz zadanie
+              {tr('task.submit')}
             </Button>
           </>
         )
       }
     >
       {projects.length === 0 ? (
-        <EmptyState icon={<ListTodo />} title="Brak projektów" description="Zadania należą do projektów — poproś administratora o utworzenie projektu." />
+        <EmptyState icon={<ListTodo />} title={tr('task.noProjects')} description={tr('task.noProjectsHint')} />
       ) : (
         <div className="space-y-4">
-          <Field label="Tytuł">{(p) => <Input {...p} value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} data-autofocus />}</Field>
+          <Field label={tr('title')}>{(p) => <Input {...p} value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} data-autofocus />}</Field>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Projekt">
+            <Field label={tr('project')}>
               {(p) => (
                 <Select
                   {...p}
@@ -168,12 +165,12 @@ export function CreateTaskDialog({ message, channel, onClose }: { message: ChatM
                 </Select>
               )}
             </Field>
-            <Field label="Priorytet">
+            <Field label={tr('task.priority')}>
               {(p) => (
                 <Select {...p} value={priority} onChange={(e) => setPriority(e.target.value as TaskPriority)}>
                   {PRIORITIES.map((x) => (
-                    <option key={x.id} value={x.id}>
-                      {x.label}
+                    <option key={x} value={x}>
+                      {tr(`priority.${x}`)}
                     </option>
                   ))}
                 </Select>
@@ -181,7 +178,7 @@ export function CreateTaskDialog({ message, channel, onClose }: { message: ChatM
             </Field>
           </div>
           {boardOptions.length > 1 && (
-            <Field label="Tablica" help={linked && linked.projectId === projectId && boardId === linked.boardId ? 'Domyślna tablica tego kanału.' : undefined}>
+            <Field label={tr('task.board')} help={linked && linked.projectId === projectId && boardId === linked.boardId ? tr('task.defaultBoard') : undefined}>
               {(p) => (
                 <Select
                   {...p}
@@ -200,15 +197,12 @@ export function CreateTaskDialog({ message, channel, onClose }: { message: ChatM
               )}
             </Field>
           )}
-          <Field
-            label="Przekaż od razu (opcjonalnie)"
-            help={agents.length + workflows.length === 0 ? 'Brak zainstalowanych agentów i workflow.' : 'Agent zajmie się zadaniem albo zostanie uruchomiony workflow.'}
-          >
+          <Field label={tr('task.handoff')} help={agents.length + workflows.length === 0 ? tr('task.noHandoff') : tr('task.handoffHint')}>
             {(p) => (
               <Select {...p} value={handoff} onChange={(e) => setHandoff(e.target.value)} disabled={agents.length + workflows.length === 0}>
-                <option value="">— nie przypisuj —</option>
+                <option value="">{tr('task.dontAssign')}</option>
                 {agents.length > 0 && (
-                  <optgroup label="Agenci">
+                  <optgroup label={tr('task.agents')}>
                     {agents.map((a) => (
                       <option key={a.id} value={`agent:${a.id}`}>
                         {a.name}
@@ -217,7 +211,7 @@ export function CreateTaskDialog({ message, channel, onClose }: { message: ChatM
                   </optgroup>
                 )}
                 {workflows.length > 0 && (
-                  <optgroup label="Workflow">
+                  <optgroup label={tr('task.workflows')}>
                     {workflows.map((w) => (
                       <option key={w.id} value={`workflow:${w.id}`}>
                         {w.name}
@@ -228,16 +222,16 @@ export function CreateTaskDialog({ message, channel, onClose }: { message: ChatM
               </Select>
             )}
           </Field>
-          <Field label="Opis (opcjonalnie)">
-            {(p) => <Textarea {...p} value={description} rows={3} onChange={(e) => setDescription(e.target.value)} placeholder="Co trzeba zrobić? Kryteria akceptacji…" />}
+          <Field label={tr('task.descriptionField')}>
+            {(p) => <Textarea {...p} value={description} rows={3} onChange={(e) => setDescription(e.target.value)} placeholder={tr('task.descriptionPlaceholder')} />}
           </Field>
           {hasThread && (
             <label className="flex items-center justify-between gap-3 rounded-xl border border-border px-3 py-2.5 text-sm">
               <span>
-                <span className="font-medium">Dołącz cały wątek</span>
-                <span className="block text-xs text-muted">W przeciwnym razie tylko ta wiadomość.</span>
+                <span className="font-medium">{tr('includeThread')}</span>
+                <span className="block text-xs text-muted">{tr('includeThreadHint')}</span>
               </span>
-              <Switch checked={includeThread} onChange={setIncludeThread} label="Dołącz cały wątek" />
+              <Switch checked={includeThread} onChange={setIncludeThread} label={tr('includeThread')} />
             </label>
           )}
           <TranscriptPreview loading={transcript.isLoading} markdown={transcript.data?.markdown} count={transcript.data?.messages.length} />

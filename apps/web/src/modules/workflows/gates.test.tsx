@@ -23,7 +23,7 @@ describe('gate logic', () => {
     expect(orderedRequirements(card)[0]!.id).toBe('no_agent_substitute');
     expect(cardProgress(card)).toEqual({ met: 2, failed: 1, total: 4 });
     expect(cardHeadline(card, 'pending')).toBe('Bramka zablokowana: 2 z 4 wymagań spełnionych');
-    expect(cardHeadline(card, 'approved')).toBe('Bramka zatwierdzona — wszystkie wymagania spełnione');
+    expect(cardHeadline(card, 'approved')).toBe('Bramka zatwierdzona: wszystkie wymagania spełnione');
     expect(hasCiRequirement(card)).toBe(true);
     expect(hasCiRequirement({ requirements: [] })).toBe(false);
   });
@@ -36,7 +36,7 @@ describe('gate logic', () => {
 
   it('describes run provenance', () => {
     expect(provenanceView({ kind: 'webhook', sourceId: 'github:pull_request.opened', onBehalfOfOwner: false })).toEqual({ label: 'Webhook', detail: 'github:pull_request.opened', trusted: false });
-    expect(provenanceView({ kind: 'user', actorId: 'x', onBehalfOfOwner: true }, { actor: 'Ala' })).toEqual({ label: 'Person', detail: 'Ala', trusted: true });
+    expect(provenanceView({ kind: 'user', actorId: 'x', onBehalfOfOwner: true }, { actor: 'Ala' })).toEqual({ label: 'Osoba', detail: 'Ala', trusted: true });
     // ids are not shown as details
     expect(provenanceView({ kind: 'workflow', sourceId: '00000000-0000-4000-8000-000000000001', onBehalfOfOwner: true }).detail).toBeNull();
     expect(provenanceView(null).label).toContain('Nieznana przyczyna');
@@ -60,7 +60,7 @@ describe('GateRulesCard', () => {
     const ci = document.querySelector('[data-requirement="ci:build"]')!;
     expect(ci.getAttribute('data-state')).toBe('failed');
     expect(ci.textContent).toContain('Projekt');
-    expect(ci.textContent).toContain('Not met');
+    expect(ci.textContent).toContain('Niespełnione');
     expect(ci.textContent).toContain('Nie przeszedł (acme/app@abc1234)');
     expect(document.querySelector('[data-requirement="no_agent_substitute"]')!.textContent).toContain('Organizacja');
     expect(screen.getByText('Kryterium: Testy przechodzą')).toBeTruthy();

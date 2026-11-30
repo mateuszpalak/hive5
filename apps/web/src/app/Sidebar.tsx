@@ -13,6 +13,7 @@ import { useSession } from './session';
 import { Logo } from './Logo';
 import { useSidebarFilter } from './sidebar-filter';
 import { SIDEBAR_PANEL_ID, SidebarFilters, sidebarTabId } from './SidebarFilters';
+import { shellMessages } from './messages';
 
 const ALL_SECTIONS: readonly SidebarSection[] = [...sidebarSections, ...CORE_SIDEBAR_SECTIONS].sort((a, b) => a.order - b.order);
 
@@ -36,12 +37,12 @@ export function OrgProjectSwitcher({ variant }: { variant: 'bar' | 'panel' }) {
   return (
     <div className={bar ? 'flex min-w-0 items-center gap-0.5' : 'space-y-1 px-2 pt-3'}>
       <Menu
-        items={[{ type: 'label', label: 'Organizacje' }, ...orgs.map((o) => ({ label: o.name, icon: o.id === org.id ? <Check /> : <Building2 />, onSelect: () => setOrg(o.id) }))]}
+        items={[{ type: 'label', label: shellMessages.t('sidebar.orgs') }, ...orgs.map((o) => ({ label: o.name, icon: o.id === org.id ? <Check /> : <Building2 />, onSelect: () => setOrg(o.id) }))]}
         trigger={(p) => (
           <button
             {...p}
             type="button"
-            aria-label={`Organizacja: ${org.name}`}
+            aria-label={shellMessages.t('sidebar.org', { name: org.name })}
             className={cn(
               'flex min-w-0 items-center text-left hover:bg-sidebar-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
               bar ? 'h-7 gap-1.5 rounded-md px-1.5' : 'w-full gap-2.5 rounded-lg px-2 py-1.5',
@@ -60,23 +61,23 @@ export function OrgProjectSwitcher({ variant }: { variant: 'bar' | 'panel' }) {
       )}
       <Menu
         items={[
-          { label: 'Wszystkie projekty', icon: project === null ? <Check /> : <FolderKanban />, onSelect: () => setProject(null) },
+          { label: shellMessages.t('sidebar.allProjects'), icon: project === null ? <Check /> : <FolderKanban />, onSelect: () => setProject(null) },
           ...(projects.length ? [{ type: 'separator' as const }] : []),
           ...projects.map((p) => ({ label: p.name, icon: p.id === project?.id ? <Check /> : <FolderKanban />, onSelect: () => setProject(p.id) })),
-          ...(hasRole('admin') ? [{ type: 'separator' as const }, { label: 'Nowy projekt…', icon: <Plus />, onSelect: () => setCreating(true) }] : []),
+          ...(hasRole('admin') ? [{ type: 'separator' as const }, { label: shellMessages.t('sidebar.newProject'), icon: <Plus />, onSelect: () => setCreating(true) }] : []),
         ]}
         trigger={(p) => (
           <button
             {...p}
             type="button"
-            aria-label={`Projekt: ${project?.name ?? 'Wszystkie projekty'}`}
+            aria-label={shellMessages.t('sidebar.project', { name: project?.name ?? shellMessages.t('sidebar.allProjects') })}
             className={cn(
               'flex min-w-0 items-center gap-2 text-left text-sm text-sidebar-fg hover:bg-sidebar-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
               bar ? 'h-7 rounded-md px-1.5' : 'w-full rounded-lg px-2 py-1',
             )}
           >
             <FolderKanban className="size-4 shrink-0 text-sidebar-muted" aria-hidden />
-            <span className={cn('min-w-0 truncate', bar ? 'max-w-48' : 'flex-1')}>{project?.name ?? 'Wszystkie projekty'}</span>
+            <span className={cn('min-w-0 truncate', bar ? 'max-w-48' : 'flex-1')}>{project?.name ?? shellMessages.t('sidebar.allProjects')}</span>
             <ChevronsUpDown className="size-3.5 shrink-0 text-sidebar-muted" aria-hidden />
           </button>
         )}
@@ -95,7 +96,7 @@ export function SearchButton({ variant }: { variant: 'bar' | 'panel' }) {
     <div className={bar ? 'shrink-0' : 'px-2 pt-2'}>
       <button
         type="button"
-        aria-label="Szukaj i przechodź"
+        aria-label={shellMessages.t('sidebar.search')}
         onClick={() => openCommandPalette('search')}
         className={cn(
           'flex items-center gap-2 rounded-lg bg-white/5 text-left text-sm text-sidebar-muted transition-colors hover:bg-sidebar-hover hover:text-sidebar-fg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
@@ -103,7 +104,7 @@ export function SearchButton({ variant }: { variant: 'bar' | 'panel' }) {
         )}
       >
         <Search className="size-4 shrink-0" aria-hidden />
-        <span className={cn('min-w-0 flex-1 truncate', bar && 'hidden lg:inline')}>Szukaj i przechodź…</span>
+        <span className={cn('min-w-0 flex-1 truncate', bar && 'hidden lg:inline')}>{shellMessages.t('sidebar.searchEllipsis')}</span>
         <kbd className={cn('font-sans text-[11px] text-sidebar-muted', bar ? 'hidden lg:inline' : 'hidden md:inline')}>{formatShortcut('mod+k', IS_MAC)}</kbd>
       </button>
     </div>
@@ -187,7 +188,7 @@ export function SectionSidebar({ item, open }: { item: NavItem | null; open: boo
       className={cn('h-full shrink-0 overflow-hidden transition-[width] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none', show ? 'w-64' : 'w-0')}
     >
       {content && (
-        <aside aria-label={`${content.item.label} — panel boczny`} className="flex h-full w-64 flex-col text-sidebar-fg">
+        <aside aria-label={shellMessages.t('sidebar.sectionPanel', { section: content.item.label })} className="flex h-full w-64 flex-col text-sidebar-fg">
           <SectionContent key={content.item.to} item={content.item} blocks={content.blocks} />
         </aside>
       )}
@@ -203,7 +204,7 @@ export function DrawerSidebar({ item, chat, className }: { item: NavItem | null;
   const own = sectionBlocks(item?.to);
   const [shownItem, blocks] = item && own.length ? [item, own] : chat ? [chat, sectionBlocks(chat.to)] : [null, []];
   return (
-    <aside aria-label="Panel boczny" className={cn('flex h-full w-64 flex-col bg-sidebar text-sidebar-fg', className)}>
+    <aside aria-label={shellMessages.t('sidebar.panel')} className={cn('flex h-full w-64 flex-col bg-sidebar text-sidebar-fg', className)}>
       {/* macOS phone-width window: room for the traffic lights */}
       <div className="titlebar-inset" data-tauri-drag-region />
       <OrgProjectSwitcher variant="panel" />

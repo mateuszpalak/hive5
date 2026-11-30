@@ -8,6 +8,9 @@ import { useAgentRuns, useMarkSeen } from './api';
 import { RunStatusBadge } from './components';
 import { relativeTime } from './format';
 import type { AgentDetails } from './types';
+import { agentsMessages } from './messages';
+
+const { t } = agentsMessages;
 
 const OPEN_DELAY_MS = 450;
 const CLOSE_DELAY_MS = 180;
@@ -95,7 +98,7 @@ export function AgentPeek({ agent, children }: { agent: AgentDetails; children: 
         createPortal(
           <div
             role="dialog"
-            aria-label={`Podgląd: ${agent.name}`}
+            aria-label={t('peek.label', { name: agent.name })}
             className="fixed z-50 w-[min(22rem,calc(100vw-24px))] rounded-xl border border-border bg-surface p-3 text-fg shadow-pop"
             style={{ top: pos.top, left: pos.left }}
             onMouseEnter={clear}
@@ -136,7 +139,7 @@ function PeekBody({ agent, onClose }: { agent: AgentDetails; onClose: () => void
 
   const line = agentStatus(agent);
   if (runs.isLoading) return <Spinner />;
-  if (!latest) return <p className="text-sm text-muted">{agent.name} jeszcze nie pracował.</p>;
+  if (!latest) return <p className="text-sm text-muted">{t('peek.neverRan', { name: agent.name })}</p>;
   return (
     <div className="space-y-2">
       <div className="flex items-center gap-2">
@@ -152,12 +155,12 @@ function PeekBody({ agent, onClose }: { agent: AgentDetails; onClose: () => void
         {relativeTime(latest.startedAt)} · {latest.prompt}
       </p>
       <div className="max-h-56 overflow-y-auto rounded-lg bg-surface-2 px-3 py-2 text-sm">
-        {text ? <Markdown>{tail(text)}</Markdown> : <p className="text-muted">{live ? 'Pracuje…' : 'Brak wyniku.'}</p>}
+        {text ? <Markdown>{tail(text)}</Markdown> : <p className="text-muted">{live ? t('peek.working') : t('peek.noResult')}</p>}
       </div>
       <div className="flex flex-wrap justify-end gap-2">
         {agent.status === 'done' && (
           <Button size="sm" variant="ghost" icon={<Check className="size-3.5" />} loading={seen.isPending} onClick={() => seen.mutate(agent.id, { onSuccess: onClose })}>
-            Oznacz jako przejrzane
+            {t('peek.markSeen')}
           </Button>
         )}
         <Button
@@ -169,7 +172,7 @@ function PeekBody({ agent, onClose }: { agent: AgentDetails; onClose: () => void
             void navigate({ to: '/agents/runs/$runId', params: { runId: latest.id } });
           }}
         >
-          Otwórz
+          {t('open')}
         </Button>
       </div>
     </div>

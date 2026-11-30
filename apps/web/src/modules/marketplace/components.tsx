@@ -5,6 +5,9 @@ import { Avatar, Badge, cn } from '@/ui';
 import { BrandTile, findItemBrand } from './brands';
 import { isEmojiIcon, KIND_META } from './lib';
 import type { CatalogItemView, CatalogKind } from './types';
+import { marketplaceMessages } from './messages';
+
+const { t } = marketplaceMessages;
 
 export function ItemIcon({ kind, icon, slug, size = 'md', className }: { kind: CatalogKind; icon: string | null; slug?: string; size?: 'sm' | 'md' | 'lg'; className?: string }) {
   const Icon = KIND_META[kind].icon;
@@ -38,26 +41,26 @@ export function ItemBadges({ item }: { item: Pick<CatalogItemView, 'installed' |
       {item.updateAvailable && (
         <Badge tone="warning">
           <ArrowUpCircle className="size-3" />
-          Aktualizacja {item.latestVersion}
+          {t('update')} {item.latestVersion}
         </Badge>
       )}
       {item.installed && !item.updateAvailable && (
         <Badge tone="success">
           <CheckCircle2 className="size-3" />
-          Zainstalowano
+          {t('installed2')}
         </Badge>
       )}
-      {item.installed && !item.installed.enabled && <Badge>Wyłączony</Badge>}
+      {item.installed && !item.installed.enabled && <Badge>{t('off')}</Badge>}
       {item.source === 'org' && (
         <Badge>
           <Users className="size-3" />
-          Organizacja
+          {t('organization2')}
         </Badge>
       )}
       {!item.installable && (
         <Badge>
           <Clock className="size-3" />
-          Wkrótce
+          {t('comingSoon')}
         </Badge>
       )}
     </>
@@ -80,7 +83,7 @@ export function ItemCard({ item, showKind }: { item: CatalogItemView; showKind?:
           </p>
         </div>
       </div>
-      <p className="line-clamp-3 flex-1 text-sm text-muted">{item.description || 'Brak opisu.'}</p>
+      <p className="line-clamp-3 flex-1 text-sm text-muted">{item.description || t('noDescription')}</p>
       <div className="flex flex-wrap items-center gap-1.5">
         {showKind && <KindBadge kind={item.kind} />}
         <ItemBadges item={item} />

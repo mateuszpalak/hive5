@@ -7,7 +7,8 @@ import type { AgentApproval } from '@hive/contracts';
 const post = vi.fn();
 const get = vi.fn();
 let session = { user: { id: 'u1' }, org: { id: 'o1' }, admin: false };
-vi.mock('@/shell', () => ({
+vi.mock('@/shell', async () => ({
+  ...(await vi.importActual<object>('@/lib/i18n')),
   api: { post: (...a: unknown[]) => post(...a), get: (...a: unknown[]) => get(...a) },
   useSession: () => ({ user: session.user, org: session.org, hasRole: (r: string) => r === 'admin' && session.admin }),
   useServerCapability: () => true,
@@ -105,9 +106,9 @@ describe('ApprovalCard', () => {
   it('shows risk chips and asks for press-and-hold on high risk', () => {
     wrap(<ApprovalCard approval={risky} inChat />);
     const chips = screen.getByRole('list', { name: 'Wysokie ryzyko' });
-    expect(chips.textContent).toContain('production');
-    expect(chips.textContent).toContain('irreversible');
-    expect(chips.textContent).toContain('leaves the company');
+    expect(chips.textContent).toContain('produkcja');
+    expect(chips.textContent).toContain('nieodwracalne');
+    expect(chips.textContent).toContain('wychodzi poza firmę');
     expect(screen.queryByRole('button', { name: 'Zatwierdź' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Przytrzymaj, aby zatwierdzić/ }));
     expect(post).not.toHaveBeenCalled();

@@ -6,7 +6,7 @@ import { api } from '@/lib/api';
 import { onOpenShortcutsHelp, openCommandPalette, openShortcutsHelp } from '@/lib/commands';
 import { adjacentUnread, channelIdFromPath, hasUnread, sidebarOrder } from '@/lib/palette';
 import { touchRecent } from '@/lib/recents';
-import { detectMac, editableHasText, isEditableTarget, isModalOpen, matchesShortcut, OTHER_SHORTCUTS, SHELL_SHORTCUTS, type ShortcutDef } from '@/lib/shortcuts';
+import { detectMac, editableHasText, isEditableTarget, isModalOpen, matchesShortcut, OTHER_SHORTCUTS, SHELL_SHORTCUTS, shortcutGroupLabel, shortcutLabel, type ShortcutGroup } from '@/lib/shortcuts';
 import { ws } from '@/lib/ws';
 import { Dialog, toast } from '@/ui';
 import { ShortcutKeys, useNavigateTo } from './CommandPalette';
@@ -16,6 +16,7 @@ import { useSession } from './session';
 import { toggleSidebarCollapsed } from './shell-layout';
 import { toggleRightSidebar } from './right-panel';
 import { fetchStatusDashboard, statusDashboardKey } from './status-bar/data';
+import { shellMessages } from './messages';
 
 const IS_MAC = detectMac();
 
@@ -75,13 +76,13 @@ export function GlobalShortcuts() {
             const next = nextWaiting(data.decisions, lastWaiting.current, state.current.pathname);
             if (!next) {
               lastWaiting.current = null;
-              toast.info('Nic nie czeka na Ciebie');
+              toast.info(shellMessages.t('shortcuts.nothingWaiting'));
               return;
             }
             lastWaiting.current = next.item.key;
             state.current.navigateTo(next.item.link);
           })
-          .catch(() => toast.error('Nie udało się pobrać listy rzeczy czekających na Ciebie'));
+          .catch(() => toast.error(shellMessages.t('shortcuts.waitingFailed')));
         return;
       }
       const up = matchesShortcut(e, 'alt+arrowup', IS_MAC);
@@ -92,7 +93,7 @@ export function GlobalShortcuts() {
         const list = sidebarOrder(s.channels ?? [], s.projectId);
         const target = adjacentUnread(list, channelIdFromPath(s.pathname), up ? -1 : 1);
         if (target) s.navigateTo(`/chat/${target.id}`);
-        else toast.info('Brak nieprzeczytanych rozmów');
+        else toast.info(shellMessages.t('shortcuts.noUnread'));
         return;
       }
       if (matchesShortcut(e, 'escape', IS_MAC)) {
@@ -147,22 +148,22 @@ function ShortcutsHelpHost() {
   return <ShortcutsDialog open={open} onClose={() => setOpen(false)} />;
 }
 
-const GROUP_ORDER: ShortcutDef['group'][] = ['Nawigacja', 'Czat', 'Ogólne'];
+const GROUP_ORDER: ShortcutGroup[] = ['navigation', 'chat', 'general'];
 
 export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const all: ShortcutDef[] = [...SHELL_SHORTCUTS, ...OTHER_SHORTCUTS];
+  const all = [...SHELL_SHORTCUTS, ...OTHER_SHORTCUTS];
   return (
-    <Dialog open={open} onClose={onClose} title="Skróty klawiaturowe" description={IS_MAC ? undefined : 'Na macOS zamiast Ctrl użyj ⌘, a zamiast Alt — ⌥.'} size="md">
+    <Dialog open={open} onClose={onClose} title={shellMessages.t('shortcuts.title')} description={IS_MAC ? undefined : shellMessages.t('shortcuts.macHint')} size="md">
       <div className="space-y-5">
         {GROUP_ORDER.map((group) => (
           <section key={group}>
-            <h3 className="mb-1.5 text-xs font-medium tracking-wide text-subtle uppercase">{group}</h3>
+            <h3 className="mb-1.5 text-xs font-medium tracking-wide text-subtle uppercase">{shortcutGroupLabel(group)}</h3>
             <ul className="divide-y divide-border rounded-lg border border-border">
               {all
                 .filter((s) => s.group === group)
                 .map((s) => (
                   <li key={s.id} className="flex items-center gap-3 px-3 py-2 text-sm">
-                    <span className="min-w-0 flex-1">{s.label}</span>
+                    <span className="min-w-0 flex-1">{shortcutLabel(s.id)}</span>
                     <ShortcutKeys keys={s.keys} />
                   </li>
                 ))}

@@ -1,6 +1,7 @@
 import { createRoute } from '@tanstack/react-router';
 import { BellRing, Hash, MessageSquare, Search } from 'lucide-react';
 import { defineWebModule } from '@/shell';
+import { chatMessages } from './messages';
 import { ChannelPage, ChatIndexPage } from './ChannelView';
 import { ChatRealtime } from './ChatRealtime';
 import { NotificationSettingsCard } from './components/NotificationSettingsCard';
@@ -12,6 +13,8 @@ import { ChatNoticeActions, ChatNoticeAvatar, ChoiceDecisionSlot, ChoiceNoticeWa
 import { DecisionTokensCard } from './decisions/DecisionTokensCard';
 import { useChatBadge } from './hooks';
 import { ChannelsSection, DirectMessagesSection, UnreadSection, useChatSidebarCounts } from './Sidebar';
+
+const { t } = chatMessages;
 
 function ChatBackground() {
   return (
@@ -34,12 +37,23 @@ export default defineWebModule({
   id: 'chat',
   routes: (parent) => [
     createRoute({ getParentRoute: () => parent, path: '/chat', component: ChatIndexPage }),
-    // v3 (PLAN §15.1 p.2): static segment — wins over /chat/$channelId
+    // v3 (PLAN §15.1 p.2): static segment, wins over /chat/$channelId
     createRoute({ getParentRoute: () => parent, path: '/chat/reminders', component: RemindersPage }),
     createRoute({ getParentRoute: () => parent, path: '/chat/$channelId', component: ChannelPage, validateSearch: validateChatSearch }),
   ],
   // desktop: the Chat section sidebar holds Unread / Channels / Messages (+ the filter switch)
-  navItems: [{ to: '/chat', label: 'Czat', icon: MessageSquare, order: 10, useBadge: useChatBadge, match: ['/channels', '/canvas'] }],
+  navItems: [
+    {
+      to: '/chat',
+      get label() {
+        return chatMessages.t('nav');
+      },
+      icon: MessageSquare,
+      order: 10,
+      useBadge: useChatBadge,
+      match: ['/channels', '/canvas'],
+    },
+  ],
   sidebarSections: [
     // the sidebar filter switch: "Unread" narrows to each filter itself (and is the whole list under Unread / Mentions)
     { id: 'chat.unread', nav: '/chat', order: 5, component: UnreadSection, filters: ['all', 'unread', 'mentions', 'dm', 'agents'] },
@@ -55,9 +69,48 @@ export default defineWebModule({
     { id: 'chat.decision-tokens', slot: 'tokens', order: 10, component: DecisionTokensCard },
   ],
   paletteCommands: [
-    { id: 'chat.create-channel', label: 'Utwórz kanał', group: 'Czat', icon: Hash, keywords: ['nowy kanał', 'channel'], run: () => openChatDialog('create-channel') },
-    { id: 'chat.browse-channels', label: 'Przeglądaj kanały', group: 'Czat', icon: Search, keywords: ['dołącz', 'channels'], run: () => openChatDialog('browse-channels') },
-    { id: 'chat.reminders', label: 'Przypomnienia', group: 'Czat', icon: BellRing, keywords: ['przypomnij', 'reminders', 'później'], to: '/chat/reminders' },
+    {
+      id: 'chat.create-channel',
+      get label() {
+        return t('palette.createChannel');
+      },
+      get group() {
+        return t('palette.group');
+      },
+      icon: Hash,
+      get keywords() {
+        return [t('palette.createChannelKeywords'), 'channel', 'kanał'];
+      },
+      run: () => openChatDialog('create-channel'),
+    },
+    {
+      id: 'chat.browse-channels',
+      get label() {
+        return t('palette.browseChannels');
+      },
+      get group() {
+        return t('palette.group');
+      },
+      icon: Search,
+      get keywords() {
+        return [t('palette.browseChannelsKeywords'), 'channels', 'kanały'];
+      },
+      run: () => openChatDialog('browse-channels'),
+    },
+    {
+      id: 'chat.reminders',
+      get label() {
+        return t('palette.reminders');
+      },
+      get group() {
+        return t('palette.group');
+      },
+      icon: BellRing,
+      get keywords() {
+        return [...t('palette.remindersKeywords').split(' '), 'reminders', 'przypomnienia'];
+      },
+      to: '/chat/reminders',
+    },
   ],
   // idea U4: faces, quick replies and choice cards in the Notice Island
   slots: {

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { API_CONTRACT_REVISION, handoffResponseSchema, meResponseSchema } from '@hive/contracts';
-import { api, ApiError, CONTRACT_ERROR_MESSAGE, ContractError, onUnauthorized, setApiOrg } from './api';
+import { api, ApiError, contractErrorMessage, ContractError, onUnauthorized, setApiOrg } from './api';
 import { serverContract } from './server-contract';
 
 afterEach(() => {
@@ -102,7 +102,7 @@ describe('api client: response validation (PLQ-422)', () => {
     expect(err.serverRevision).toBe(1);
     expect(err.clientRevision).toBe(API_CONTRACT_REVISION);
     expect(err.serverVersion).toBe('1.7.0');
-    expect(err.message).toContain(CONTRACT_ERROR_MESSAGE);
+    expect(err.message).toContain(contractErrorMessage());
     expect(err.message).toContain('GET /api/me');
     expect(err.message).toContain('kontrakt serwera: 1 (Hive5 1.7.0)');
   });

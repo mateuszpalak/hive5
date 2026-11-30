@@ -7,6 +7,9 @@ import { Badge, Button, Card, CardHeader, ConfirmDialog, Dialog, EmptyState, Fie
 import { agentKeys, providerStatusQuery, refreshLimits, useProviderLimits, useProviderLogin, useProviders, useProviderStatus, useUpdateProvider } from './api';
 import { relativeTime } from './format';
 import type { ProviderInfo, ProviderLoginStart } from './types';
+import { profileMessages } from './profile.messages';
+
+const { t: tr, rich } = profileMessages;
 
 /** The marketplace's own logo (slot `catalog.icon`), so Konta AI and the Marketplace always match. */
 function ProviderMark({ provider }: { provider: ProviderInfo }) {
@@ -53,7 +56,7 @@ export function LoginDialog({ provider, open, onClose }: { provider: ProviderInf
     setCode('');
     start.mutate(undefined, {
       onSuccess: (l) => setLogin(l),
-      onError: (err) => toast.error('Nie udało się rozpocząć logowania', { description: (err as Error).message }),
+      onError: (err) => toast.error(tr('accounts.loginFailed'), { description: (err as Error).message }),
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -64,7 +67,7 @@ export function LoginDialog({ provider, open, onClose }: { provider: ProviderInf
       { loginId: login.loginId, code: deviceCode ? 'device_code' : code.trim() },
       {
         onSuccess: (status) => {
-          toast.success(`Połączono konto ${provider.name}`, { description: status.account?.email });
+          toast.success(tr('accounts.connected', { provider: provider.name }), { description: status.account?.email });
           onClose();
         },
       },
@@ -76,32 +79,28 @@ export function LoginDialog({ provider, open, onClose }: { provider: ProviderInf
       open={open}
       onClose={onClose}
       persistent={complete.isPending}
-      title={`Połącz konto ${provider.name}`}
-      description={
-        deviceCode
-          ? 'Zaloguj się w przeglądarce swoim kontem i wpisz tam kod pokazany poniżej. Hive5 nie loguje się za Ciebie.'
-          : 'Zaloguj się w przeglądarce swoim kontem, a potem wklej tutaj kod, który pokaże strona.'
-      }
+      title={tr('accounts.connectTitle', { provider: provider.name })}
+      description={deviceCode ? tr('accounts.deviceHelp') : tr('accounts.codeHelp')}
       footer={
         <>
           <Button variant="ghost" onClick={onClose} disabled={complete.isPending}>
-            Anuluj
+            {tr('cancel')}
           </Button>
           <Button variant="primary" onClick={submit} loading={complete.isPending} disabled={!login || (!deviceCode && !code.trim()) || expired}>
-            {deviceCode ? 'Gotowe — sprawdź' : 'Połącz'}
+            {deviceCode ? tr('accounts.doneCheck') : tr('accounts.connect')}
           </Button>
         </>
       }
     >
       {start.isPending || (!login && !start.isError) ? (
         <div className="flex items-center gap-3 py-6 text-sm text-muted">
-          <Spinner className="size-5" /> Przygotowuję logowanie…
+          <Spinner className="size-5" /> {tr('accounts.preparing')}
         </div>
       ) : start.isError ? (
         <div className="space-y-3">
           <p className="text-sm text-danger">{(start.error as Error).message}</p>
           <Button variant="outline" icon={<RefreshCw className="size-4" />} onClick={() => start.mutate(undefined, { onSuccess: (l) => setLogin(l) })}>
-            Spróbuj ponownie
+            {tr('tryAgain')}
           </Button>
         </div>
       ) : login ? (
@@ -114,10 +113,10 @@ export function LoginDialog({ provider, open, onClose }: { provider: ProviderInf
         >
           <ol className="space-y-5">
             <li className="space-y-2">
-              <p className="text-sm font-medium">1. Otwórz stronę logowania</p>
+              <p className="text-sm font-medium">{tr('accounts.step1')}</p>
               <div className="flex flex-wrap gap-2">
                 <Button type="button" variant="primary" icon={<ExternalLink className="size-4" />} onClick={() => void platform.openExternal(login.url)}>
-                  Otwórz w przeglądarce
+                  {tr('accounts.openBrowser')}
                 </Button>
                 <Button
                   type="button"
@@ -130,7 +129,7 @@ export function LoginDialog({ provider, open, onClose }: { provider: ProviderInf
                     })
                   }
                 >
-                  {copied ? 'Skopiowano' : 'Kopiuj link'}
+                  {copied ? tr('copied') : tr('accounts.copyLink')}
                 </Button>
               </div>
               <p className="truncate text-xs text-subtle" title={login.url}>
@@ -139,7 +138,7 @@ export function LoginDialog({ provider, open, onClose }: { provider: ProviderInf
             </li>
             {deviceCode ? (
               <li className="space-y-2">
-                <p className="text-sm font-medium">2. Wpisz ten kod na stronie logowania</p>
+                <p className="text-sm font-medium">{tr('accounts.step2Device')}</p>
                 <div className="flex flex-wrap items-center gap-2">
                   <code className="rounded-lg border border-border bg-surface-2 px-3 py-2 font-mono text-lg tracking-widest select-all" data-testid="device-code">
                     {login.userCode}
@@ -155,30 +154,26 @@ export function LoginDialog({ provider, open, onClose }: { provider: ProviderInf
                       })
                     }
                   >
-                    {codeCopied ? 'Skopiowano' : 'Kopiuj kod'}
+                    {codeCopied ? tr('copied') : tr('accounts.copyCode')}
                   </Button>
                 </div>
                 <p className={complete.isError || expired ? 'text-xs text-danger' : 'text-xs text-muted'} role={complete.isError ? 'alert' : undefined}>
-                  {complete.isError
-                    ? (complete.error as Error).message
-                    : expired
-                      ? 'Kod wygasł — zamknij okno i zacznij od nowa.'
-                      : `3. Po zalogowaniu kliknij „Gotowe — sprawdź”. Kod jest ważny jeszcze ${left}.`}
+                  {complete.isError ? (complete.error as Error).message : expired ? tr('accounts.codeExpired') : tr('accounts.step3', { left })}
                 </p>
               </li>
             ) : (
               <li>
                 <Field
-                  label="2. Wklej kod ze strony"
-                  error={complete.isError ? (complete.error as Error).message : expired ? 'Logowanie wygasło — zamknij okno i zacznij od nowa.' : undefined}
-                  help={login.instructions ?? `Kod jest ważny jeszcze ${left}.`}
+                  label={tr('accounts.step2')}
+                  error={complete.isError ? (complete.error as Error).message : expired ? tr('accounts.loginExpired') : undefined}
+                  help={login.instructions ?? tr('accounts.validFor', { left })}
                 >
                   {(p) => (
                     <Input
                       {...p}
                       value={code}
                       onChange={(e) => setCode(e.target.value)}
-                      placeholder="Wklej kod autoryzacyjny"
+                      placeholder={tr('accounts.codePlaceholder')}
                       autoComplete="off"
                       spellCheck={false}
                       className="font-mono"
@@ -204,7 +199,7 @@ function Limits({ provider }: { provider: ProviderInfo }) {
     try {
       qc.setQueryData(agentKeys.providerLimits(provider.id), await refreshLimits(provider.id));
     } catch (err) {
-      toast.error('Nie udało się odświeżyć limitów', { description: (err as Error).message });
+      toast.error(tr('accounts.limitsFailed'), { description: (err as Error).message });
     } finally {
       setRefreshing(false);
     }
@@ -212,9 +207,9 @@ function Limits({ provider }: { provider: ProviderInfo }) {
   return (
     <div className="space-y-3 border-t border-border p-4">
       <div className="flex items-center justify-between gap-2">
-        <h4 className="text-sm font-semibold">Limity planu</h4>
+        <h4 className="text-sm font-semibold">{tr('accounts.limits')}</h4>
         <Button size="sm" variant="ghost" icon={<RefreshCw className={refreshing ? 'size-4 animate-spin' : 'size-4'} />} onClick={() => void refresh()} disabled={refreshing}>
-          Odśwież
+          {tr('refresh')}
         </Button>
       </div>
       {limits.isLoading ? (
@@ -222,7 +217,7 @@ function Limits({ provider }: { provider: ProviderInfo }) {
       ) : limits.error ? (
         <p className="text-sm text-muted">{(limits.error as Error).message}</p>
       ) : !limits.data || limits.data.windows.length === 0 ? (
-        <p className="text-sm text-muted">Brak informacji o limitach dla tego konta.</p>
+        <p className="text-sm text-muted">{tr('accounts.noLimits')}</p>
       ) : (
         <>
           <div className="grid gap-4 sm:grid-cols-2">
@@ -231,8 +226,8 @@ function Limits({ provider }: { provider: ProviderInfo }) {
             ))}
           </div>
           <p className="text-xs text-subtle">
-            Odczyt {relativeTime(limits.data.fetchedAt)}
-            {limits.data.stale && <span className="text-warning"> · nie udało się odświeżyć, pokazuję ostatni odczyt</span>}
+            {tr('accounts.readAt', { when: relativeTime(limits.data.fetchedAt) })}
+            {limits.data.stale && <span className="text-warning">{tr('accounts.stale')}</span>}
           </p>
         </>
       )}
@@ -258,7 +253,7 @@ function ProviderCard({ provider, uninstalled = false }: { provider: ProviderInf
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="font-semibold">{provider.name}</h3>
-              <Badge>Wkrótce</Badge>
+              <Badge>{tr('accounts.soon')}</Badge>
             </div>
             <p className="mt-0.5 text-sm text-muted">{provider.description}</p>
           </div>
@@ -274,31 +269,31 @@ function ProviderCard({ provider, uninstalled = false }: { provider: ProviderInf
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="font-semibold">{provider.name}</h3>
-            <Badge title="Wersja pluginu providera">v{provider.version}</Badge>
-            {provider.status === 'experimental' && <Badge tone="warning">Eksperymentalny</Badge>}
-            {uninstalled && <Badge tone="warning">Niezainstalowany</Badge>}
-            {s?.connected && <Badge tone="success">Połączono</Badge>}
+            <Badge title={tr('accounts.pluginVersion')}>v{provider.version}</Badge>
+            {provider.status === 'experimental' && <Badge tone="warning">{tr('accounts.experimental')}</Badge>}
+            {uninstalled && <Badge tone="warning">{tr('accounts.uninstalled')}</Badge>}
+            {s?.connected && <Badge tone="success">{tr('accounts.connectedBadge')}</Badge>}
           </div>
           {status.isLoading ? (
-            <p className="mt-1 text-sm text-muted">Sprawdzam połączenie…</p>
+            <p className="mt-1 text-sm text-muted">{tr('accounts.checking')}</p>
           ) : s?.connected ? (
             <p className="mt-1 text-sm text-muted">
-              {s.account?.email ?? 'Konto połączone'}
-              {s.account?.plan && <> · plan {s.account.plan}</>}
+              {s.account?.email ?? tr('accounts.accountConnected')}
+              {s.account?.plan && tr('accounts.plan', { plan: s.account.plan })}
               {s.account?.organization && <> · {s.account.organization}</>}
             </p>
           ) : (
-            <p className="mt-1 text-sm text-muted">{s?.error ?? 'Nie połączono. Agenci uruchamiani przez Ciebie będą korzystać z tego konta i jego limitów.'}</p>
+            <p className="mt-1 text-sm text-muted">{s?.error ?? tr('accounts.notConnected')}</p>
           )}
         </div>
         <div className="flex w-full flex-wrap gap-2 sm:w-auto">
           {s?.connected ? (
             <Button variant="outline" icon={<LogOut className="size-4" />} onClick={() => setConfirmLogout(true)}>
-              Wyloguj
+              {tr('accounts.logout')}
             </Button>
           ) : (
             <Button variant="primary" onClick={() => setLoggingIn(true)} disabled={status.isLoading}>
-              Połącz konto {provider.name}
+              {tr('accounts.connectAccount', { provider: provider.name })}
             </Button>
           )}
         </div>
@@ -306,11 +301,13 @@ function ProviderCard({ provider, uninstalled = false }: { provider: ProviderInf
 
       {uninstalled && (
         <p className="border-t border-border bg-surface-2 px-4 py-3 text-sm text-pretty text-muted">
-          Ten dostawca nie jest zainstalowany w organizacji. Twoje konto pozostaje połączone — możesz je wylogować albo{' '}
-          <Link {...MARKETPLACE_PROVIDERS} className="font-medium text-accent-hover underline-offset-2 hover:underline dark:text-accent">
-            zainstalować dostawcę w Marketplace
-          </Link>
-          .
+          {rich('accounts.uninstalledNote', {
+            link: (
+              <Link {...MARKETPLACE_PROVIDERS} className="font-medium text-accent-hover underline-offset-2 hover:underline dark:text-accent">
+                {tr('accounts.installLink')}
+              </Link>
+            ),
+          })}
         </p>
       )}
 
@@ -318,7 +315,7 @@ function ProviderCard({ provider, uninstalled = false }: { provider: ProviderInf
         <div className="flex flex-wrap items-center gap-3 border-t border-border bg-info-soft/30 px-4 py-3 text-sm">
           <Download className="size-4 text-info" />
           <span className="min-w-0 flex-1">
-            Dostępna nowa wersja pluginu: <strong>v{provider.latestVersion}</strong>
+            {rich('accounts.newVersion', { version: <strong>v{provider.latestVersion}</strong> })}
             {provider.changelog.find((c) => c.version === provider.latestVersion)?.notes && (
               <span className="block text-xs text-muted">{provider.changelog.find((c) => c.version === provider.latestVersion)?.notes}</span>
             )}
@@ -330,15 +327,15 @@ function ProviderCard({ provider, uninstalled = false }: { provider: ProviderInf
               loading={update.isPending}
               onClick={() =>
                 update.mutate(provider.id, {
-                  onSuccess: (p) => toast.success(`Zaktualizowano ${p.name} do v${p.version}`),
-                  onError: (err) => toast.error('Aktualizacja nie powiodła się', { description: (err as Error).message }),
+                  onSuccess: (p) => toast.success(tr('accounts.updated', { name: p.name, version: p.version })),
+                  onError: (err) => toast.error(tr('accounts.updateFailed'), { description: (err as Error).message }),
                 })
               }
             >
-              Aktualizuj
+              {tr('accounts.update')}
             </Button>
           ) : (
-            <span className="text-xs text-muted">Aktualizację instaluje administrator.</span>
+            <span className="text-xs text-muted">{tr('accounts.adminUpdates')}</span>
           )}
         </div>
       )}
@@ -351,16 +348,16 @@ function ProviderCard({ provider, uninstalled = false }: { provider: ProviderInf
         onClose={() => setConfirmLogout(false)}
         danger
         loading={logout.isPending}
-        title={`Wylogować konto ${provider.name}?`}
-        description="Agenci nie będą mogli działać w Twoim imieniu, dopóki nie połączysz konta ponownie."
-        confirmLabel="Wyloguj"
+        title={tr('accounts.logoutTitle', { provider: provider.name })}
+        description={tr('accounts.logoutDescription')}
+        confirmLabel={tr('accounts.logout')}
         onConfirm={() =>
           logout.mutate(undefined, {
             onSuccess: () => {
               setConfirmLogout(false);
-              toast.success('Wylogowano');
+              toast.success(tr('accounts.loggedOut'));
             },
-            onError: (err) => toast.error('Nie udało się wylogować', { description: (err as Error).message }),
+            onError: (err) => toast.error(tr('accounts.logoutFailed'), { description: (err as Error).message }),
           })
         }
       />
@@ -375,7 +372,7 @@ function MoreInMarketplace() {
       className="group inline-flex items-center gap-2 rounded-lg px-1 py-1 text-sm font-medium text-accent-hover focus-visible:outline-2 focus-visible:outline-accent dark:text-accent"
     >
       <Store className="size-4" />
-      <span className="underline-offset-2 group-hover:underline">Więcej dostawców w Marketplace</span>
+      <span className="underline-offset-2 group-hover:underline">{tr('accounts.more')}</span>
       <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" />
     </Link>
   );
@@ -389,15 +386,11 @@ function NoProviders() {
     <Card>
       <EmptyState
         icon={<Sparkles />}
-        title="Brak zainstalowanych dostawców AI"
-        description={
-          admin
-            ? 'Zainstaluj dostawcę w Marketplace, a potem połącz tutaj swoje konto — agenci będą działać na nim i jego limitach.'
-            : 'Administrator organizacji nie zainstalował jeszcze żadnego dostawcy. Możesz przejrzeć dostępnych w Marketplace.'
-        }
+        title={tr('accounts.none')}
+        description={admin ? tr('accounts.noneAdmin') : tr('accounts.noneMember')}
         action={
           <Button variant="primary" icon={<Store className="size-4" />} onClick={() => void navigate(MARKETPLACE_PROVIDERS as never)}>
-            Więcej dostawców w Marketplace
+            {tr('accounts.more')}
           </Button>
         }
       />
@@ -406,7 +399,7 @@ function NoProviders() {
 }
 
 /**
- * Settings → Konta AI: providers installed in the org's marketplace. A provider that is not (or no
+ * Settings → AI accounts: providers installed in the org's marketplace. A provider that is not (or no
  * longer) installed stays listed only while this user's account on it is connected, so it can still
  * be signed out of; everything else lives in the Marketplace.
  */
@@ -422,10 +415,7 @@ export function AiAccountsPanel() {
   return (
     <div className="space-y-4">
       <Card>
-        <CardHeader
-          title="Konta AI"
-          description="Agenci uruchamiani przez Ciebie (na czacie, w workflow i automatyzacjach, których jesteś właścicielem) działają na Twoim koncie i zużywają Twoje limity."
-        />
+        <CardHeader title={tr('accounts.title')} description={tr('accounts.description')} />
       </Card>
       {providers.isLoading || checkingOthers ? (
         <div className="grid place-items-center py-10">

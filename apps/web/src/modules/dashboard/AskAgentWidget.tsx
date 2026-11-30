@@ -4,18 +4,13 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, useRouter } from '@tanstack/react-router';
 import { ArrowUp, Check, ChevronDown, MessageSquareText, X } from 'lucide-react';
 import type { DashboardSettings, Id, Message } from '@hive/contracts';
-import { api, useSession, useWsEvent } from '@/shell';
+import { api, lazyRecord, useSession, useWsEvent } from '@/shell';
 import { Avatar, Button, Card, cn, Kbd, Menu, Spinner, Switch, toast } from '@/ui';
 import './hive-alive.css';
 import { askableAgents, askBody, askLink, askOnMessage, defaultAgent, type AskAgent, type AskProgress } from './ask';
+import { dashboardMessages } from './messages';
 
-const STATUS_TEXT: Record<AskProgress['status'], string> = {
-  sending: 'Wysyłam…',
-  sent: 'Wysłano, agent zaraz zacznie',
-  working: 'Pracuje…',
-  done: 'Odpowiedział',
-  failed: 'Nie udało się',
-};
+const STATUS_TEXT = lazyRecord(['sending', 'sent', 'working', 'done', 'failed'] as const satisfies readonly AskProgress['status'][], (s) => dashboardMessages.t(`ask.${s}`));
 
 /**
  * "Ask an agent": one calm composer on top of the dashboard. Sending opens the agent's DM in a new
@@ -25,6 +20,7 @@ const STATUS_TEXT: Record<AskProgress['status'], string> = {
  * the composer has no project picker of its own.
  */
 export function AskAgentWidget({ settings, onSave, inputRef }: { settings: DashboardSettings; onSave: (patch: Partial<DashboardSettings>) => void; inputRef?: Ref<HTMLTextAreaElement> }) {
+  const { t, rich } = dashboardMessages.useT();
   const { org, project } = useSession();
   const router = useRouter();
   const ids = useId();
@@ -72,7 +68,7 @@ export function AskAgentWidget({ settings, onSave, inputRef }: { settings: Dashb
       if (!stay) router.history.push(askLink({ channelId: channel.id, conversationId: conversation.id })!);
     } catch (err) {
       patchRun(id, { status: 'failed', note: (err as Error).message });
-      toast.error('Nie udało się wysłać prośby', { description: (err as Error).message });
+      toast.error(t('ask.sendFailed'), { description: (err as Error).message });
     }
   };
 
@@ -94,10 +90,10 @@ export function AskAgentWidget({ settings, onSave, inputRef }: { settings: Dashb
       <Card className="flex flex-wrap items-center gap-3 px-4 py-3">
         <MessageSquareText className="size-5 text-muted" aria-hidden />
         <p className="min-w-0 flex-1 text-sm">
-          <span className="font-semibold">Poproś agenta</span> <span className="text-muted">— nie masz jeszcze agenta, któremu można coś zlecić.</span>
+          <span className="font-semibold">{t('ask.title')}</span>: <span className="text-muted">{t('ask.noAgents')}</span>
         </p>
         <Link to="/agents" className="text-sm font-medium text-link underline-offset-2 hover:text-link-hover hover:underline">
-          Dodaj agenta
+          {t('ask.addAgent')}
         </Link>
       </Card>
     );
@@ -107,11 +103,11 @@ export function AskAgentWidget({ settings, onSave, inputRef }: { settings: Dashb
     <Card className="p-1.5">
       <form onSubmit={(e) => void submit(e)} aria-labelledby={`${ids}-label`}>
         <h2 id={`${ids}-label`} className="sr-only">
-          Poproś agenta
+          {t('ask.title')}
         </h2>
         <div className="rounded-[10px] bg-surface-2/60 transition-colors focus-within:bg-surface-2/40 focus-within:ring-2 focus-within:ring-accent/25">
           <label htmlFor={`${ids}-text`} className="sr-only">
-            Prośba do agenta
+            {t('ask.field')}
           </label>
           <textarea
             id={`${ids}-text`}
@@ -121,7 +117,7 @@ export function AskAgentWidget({ settings, onSave, inputRef }: { settings: Dashb
             onChange={(e) => setText(e.target.value)}
             onKeyDown={onKeyDown}
             maxLength={8000}
-            placeholder={agent ? `Poproś ${agent.name} o…` : 'Poproś agenta o…'}
+            placeholder={agent ? t('ask.placeholderAgent', { name: agent.name }) : t('ask.placeholder')}
             aria-describedby={`${ids}-hint`}
             className="field-sizing-content block max-h-48 min-h-12 w-full resize-none bg-transparent px-3.5 pt-3 pb-1 text-[15px] leading-relaxed text-fg placeholder:text-subtle focus:outline-none"
           />
@@ -130,7 +126,7 @@ export function AskAgentWidget({ settings, onSave, inputRef }: { settings: Dashb
               items={agents.map((a) => ({
                 label: <span className="block max-w-56 truncate">{a.name}</span>,
                 icon: <Avatar kind="agent" name="" src={a.avatar} slug={a.slug} size="xs" />,
-                hint: a.id === agent?.id ? <Check className="size-4 text-accent-hover" aria-label="wybrany" /> : a.role ? <span className="block max-w-32 truncate">{a.role}</span> : undefined,
+                hint: a.id === agent?.id ? <Check className="size-4 text-accent-hover" aria-label={t('ask.picked')} /> : a.role ? <span className="block max-w-32 truncate">{a.role}</span> : undefined,
                 onSelect: () => {
                   setPickedId(a.id);
                   local.current?.focus();
@@ -142,26 +138,26 @@ export function AskAgentWidget({ settings, onSave, inputRef }: { settings: Dashb
                   variant="outline"
                   size="sm"
                   disabled={!agent}
-                  aria-label={agent ? `Agent: ${agent.name}. Zmień agenta` : 'Wybierz agenta'}
+                  aria-label={agent ? t('ask.changeAgent', { name: agent.name }) : t('ask.pickAgent')}
                   className="max-w-60 min-w-0 shrink gap-1.5 pr-2 pl-1.5"
                 >
                   {agent ? <Avatar kind="agent" name="" src={agent.avatar} slug={agent.slug} size="xs" /> : <Spinner className="size-4" />}
-                  <span className="min-w-0 truncate">{agent?.name ?? 'Agenci…'}</span>
+                  <span className="min-w-0 truncate">{agent?.name ?? t('ask.agents')}</span>
                   <ChevronDown className="size-3.5 shrink-0 text-muted" aria-hidden />
                 </Button>
               )}
             />
             <span className="flex-1" />
             <span id={`${ids}-hint`} className="hidden items-center gap-1.5 text-xs text-muted md:inline-flex">
-              <Kbd>/</Kbd> aby zacząć · na Twoim limicie
-              {project && <span className="max-w-48 truncate">· w projekcie {project.name}</span>}
+              {rich('ask.hint', { key: <Kbd>/</Kbd> })}
+              {project && <span className="max-w-48 truncate">{t('ask.inProject', { name: project.name })}</span>}
             </span>
             {/* the switch and "Send" stay together on the right when the row wraps on a phone */}
             <span className="ml-auto inline-flex items-center gap-1.5">
               <label className="inline-flex cursor-pointer items-center gap-2 pl-1 text-xs text-muted">
-                <Switch checked={stay} onChange={(v) => onSave({ askStay: v })} label="Zostań na Pulpicie" />
+                <Switch checked={stay} onChange={(v) => onSave({ askStay: v })} label={t('ask.stay')} />
                 <span aria-hidden className="whitespace-nowrap">
-                  Zostań na Pulpicie
+                  {t('ask.stay')}
                 </span>
               </label>
               <Button
@@ -170,8 +166,8 @@ export function AskAgentWidget({ settings, onSave, inputRef }: { settings: Dashb
                 variant="primary"
                 className="rounded-full"
                 disabled={!text.trim() || !agent || busy}
-                aria-label={agent ? `Wyślij do ${agent.name}` : 'Wyślij'}
-                title="Wyślij (Enter)"
+                aria-label={agent ? t('ask.sendTo', { name: agent.name }) : t('ask.send')}
+                title={t('ask.sendTitle')}
               >
                 {busy ? <Spinner className="size-4" /> : <ArrowUp className="size-4" />}
               </Button>
@@ -191,6 +187,7 @@ export function AskAgentWidget({ settings, onSave, inputRef }: { settings: Dashb
 }
 
 function AskRow({ run, agent, onDismiss }: { run: AskProgress; agent: AskAgent | undefined; onDismiss: () => void }) {
+  const { t } = dashboardMessages.useT();
   const router = useRouter();
   const link = askLink(run);
   const live = run.status === 'sending' || run.status === 'sent' || run.status === 'working';
@@ -220,11 +217,11 @@ function AskRow({ run, agent, onDismiss }: { run: AskProgress; agent: AskAgent |
           }}
           className="shrink-0 rounded-md px-1.5 py-0.5 text-xs font-medium text-link hover:bg-surface-2 hover:text-link-hover"
         >
-          Otwórz rozmowę
+          {t('ask.openConversation')}
         </a>
       )}
       {!live && (
-        <button type="button" onClick={onDismiss} aria-label="Ukryj" className="grid size-6 shrink-0 place-items-center rounded-md text-muted hover:bg-surface-2 hover:text-fg">
+        <button type="button" onClick={onDismiss} aria-label={t('ask.dismiss')} className="grid size-6 shrink-0 place-items-center rounded-md text-muted hover:bg-surface-2 hover:text-fg">
           <X className="size-3.5" />
         </button>
       )}

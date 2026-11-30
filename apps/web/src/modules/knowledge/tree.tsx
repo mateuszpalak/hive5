@@ -7,6 +7,9 @@ import { useTags } from './api';
 import { TYPE_SHORT } from './labels';
 import { parseMode } from './semantic';
 import { DOC_TYPES, type DocFilters, type ScopeKind, type TreeCount } from './types';
+import { knowledgeMessages } from './messages';
+
+const { t: tr } = knowledgeMessages;
 
 const SCOPES: ScopeKind[] = ['org', 'project', 'user', 'agent'];
 
@@ -84,17 +87,17 @@ export function DocTree({ counts, filters, onSelect, idle }: { counts: TreeCount
   const all = !idle && filters.scope === undefined && !filters.projectId && !filters.type && !filters.tag;
 
   return (
-    <nav aria-label="Drzewo wiedzy" className="space-y-4">
+    <nav aria-label={tr('knowledgeTree')} className="space-y-4">
       <ul className="space-y-0.5">
-        <TreeNode icon={<BookOpen />} label="Wszystkie" count={sum(counts, () => true)} active={all} onClick={() => onSelect({})} />
-        <TreeNode icon={<Building2 />} label="Organizacja" count={sum(counts, (c) => c.scope === 'org')} active={isScope('org') && !filters.type} onClick={() => onSelect({ scope: 'org' })}>
+        <TreeNode icon={<BookOpen />} label={tr('all')} count={sum(counts, () => true)} active={all} onClick={() => onSelect({})} />
+        <TreeNode icon={<Building2 />} label={tr('organization')} count={sum(counts, (c) => c.scope === 'org')} active={isScope('org') && !filters.type} onClick={() => onSelect({ scope: 'org' })}>
           {filters.scope === 'org' && typeChildren({ scope: 'org' }, (c) => c.scope === 'org', 1)}
         </TreeNode>
       </ul>
       <div>
-        <p className="px-2 pb-1 text-xs font-semibold tracking-wide text-subtle uppercase">Projekty</p>
+        <p className="px-2 pb-1 text-xs font-semibold tracking-wide text-subtle uppercase">{tr('projects')}</p>
         <ul className="space-y-0.5">
-          {projects.length === 0 && <li className="px-2 text-xs text-subtle">Brak projektów</li>}
+          {projects.length === 0 && <li className="px-2 text-xs text-subtle">{tr('noProjects')}</li>}
           {projects.map((p) => {
             const pred = (c: TreeCount) => c.scope === 'project' && c.projectId === p.id;
             const selected = filters.projectId === p.id;
@@ -114,22 +117,22 @@ export function DocTree({ counts, filters, onSelect, idle }: { counts: TreeCount
         </ul>
       </div>
       <ul className="space-y-0.5">
-        <TreeNode icon={<Lock />} label="Prywatne" count={sum(counts, (c) => c.scope === 'user')} active={isScope('user') && !filters.type} onClick={() => onSelect({ scope: 'user' })}>
+        <TreeNode icon={<Lock />} label={tr('private')} count={sum(counts, (c) => c.scope === 'user')} active={isScope('user') && !filters.type} onClick={() => onSelect({ scope: 'user' })}>
           {filters.scope === 'user' && typeChildren({ scope: 'user' }, (c) => c.scope === 'user', 1)}
         </TreeNode>
-        <TreeNode icon={<Brain />} label="Pamięć agentów" count={sum(counts, (c) => c.scope === 'agent')} active={isScope('agent') && !filters.type} onClick={() => onSelect({ scope: 'agent' })}>
+        <TreeNode icon={<Brain />} label={tr('agentMemory3')} count={sum(counts, (c) => c.scope === 'agent')} active={isScope('agent') && !filters.type} onClick={() => onSelect({ scope: 'agent' })}>
           {filters.scope === 'agent' && typeChildren({ scope: 'agent' }, (c) => c.scope === 'agent', 1)}
         </TreeNode>
       </ul>
       {!filters.scope && (
         <div>
-          <p className="px-2 pb-1 text-xs font-semibold tracking-wide text-subtle uppercase">Typy</p>
+          <p className="px-2 pb-1 text-xs font-semibold tracking-wide text-subtle uppercase">{tr('types')}</p>
           <ul className="space-y-0.5">{typeChildren({}, () => true, 0)}</ul>
         </div>
       )}
       {(tags.data?.length ?? 0) > 0 && (
         <div>
-          <p className="px-2 pb-1 text-xs font-semibold tracking-wide text-subtle uppercase">Tagi</p>
+          <p className="px-2 pb-1 text-xs font-semibold tracking-wide text-subtle uppercase">{tr('tags')}</p>
           <div className="flex flex-wrap gap-1 px-1">
             {tags.data!.slice(0, 24).map((t) => (
               <button

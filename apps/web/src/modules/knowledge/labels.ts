@@ -1,27 +1,17 @@
 import { BookMarked, ClipboardCheck, FileText, Gavel, Lightbulb, Package, ScrollText, type LucideIcon } from 'lucide-react';
 import type { KnowledgeDocType } from '@hive/contracts';
+import { formatDateParts, formatRelative, lazyRecord } from '@/shell';
 import type { ScopeKind } from './types';
+import { knowledgeMessages } from './messages';
 
-export const TYPE_LABEL: Record<KnowledgeDocType, string> = {
-  note: 'Notatka',
-  prd: 'Wymaganie produktowe (PRD)',
-  adr: 'Decyzja techniczna (ADR)',
-  acceptance_criteria: 'Kryteria akceptacji',
-  guideline: 'Zasady',
-  artifact: 'Artefakt',
-  memory: 'Pamięć',
-};
+const { t } = knowledgeMessages;
+
+const DOC_TYPES = ['note', 'prd', 'adr', 'acceptance_criteria', 'guideline', 'artifact', 'memory'] as const satisfies readonly KnowledgeDocType[];
+
+export const TYPE_LABEL: Readonly<Record<KnowledgeDocType, string>> = lazyRecord(DOC_TYPES, (k) => t(`type.${k}`));
 
 /** short labels for badges / tree */
-export const TYPE_SHORT: Record<KnowledgeDocType, string> = {
-  note: 'Notatki',
-  prd: 'PRD',
-  adr: 'ADR',
-  acceptance_criteria: 'Kryteria akceptacji',
-  guideline: 'Zasady',
-  artifact: 'Artefakty',
-  memory: 'Pamięć',
-};
+export const TYPE_SHORT: Readonly<Record<KnowledgeDocType, string>> = lazyRecord(DOC_TYPES, (k) => t(`typeShort.${k}`));
 
 export const TYPE_ICON: Record<KnowledgeDocType, LucideIcon> = {
   note: FileText,
@@ -33,14 +23,8 @@ export const TYPE_ICON: Record<KnowledgeDocType, LucideIcon> = {
   memory: BookMarked,
 };
 
-export const SCOPE_LABEL: Record<ScopeKind, string> = {
-  org: 'Organizacja',
-  project: 'Projekt',
-  user: 'Prywatne',
-  agent: 'Pamięć agenta',
-};
+export const SCOPE_LABEL: Readonly<Record<ScopeKind, string>> = lazyRecord(['org', 'project', 'user', 'agent'], (k) => t(`scope.${k}`));
 
-const rtf = new Intl.RelativeTimeFormat('pl', { numeric: 'auto' });
 const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
   ['year', 365 * 24 * 3600],
   ['month', 30 * 24 * 3600],
@@ -54,11 +38,11 @@ const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
 export function timeAgo(iso: string, now = Date.now()): string {
   const diff = (Date.parse(iso) - now) / 1000;
   for (const [unit, sec] of UNITS) {
-    if (Math.abs(diff) >= sec) return rtf.format(Math.round(diff / sec), unit);
+    if (Math.abs(diff) >= sec) return formatRelative(Math.round(diff / sec), unit);
   }
-  return 'przed chwilą';
+  return t('justNow');
 }
 
 export function formatDateTime(iso: string): string {
-  return new Date(iso).toLocaleString('pl-PL', { dateStyle: 'medium', timeStyle: 'short' });
+  return formatDateParts(iso, { dateStyle: 'medium', timeStyle: 'short' });
 }

@@ -6,6 +6,9 @@ import { buildRows, makeLookup } from '../format';
 import type { ChatMessage, Directory } from '../types';
 import { MessageItem, type MessageActions } from '../components/MessageItem';
 import { chatFrameProps } from './appearance';
+import { chatAppearanceMessages } from './messages';
+
+const { t: tr } = chatAppearanceMessages;
 
 const OLA: Id = 'preview-ola';
 const AGENT: Id = 'preview-agent';
@@ -53,7 +56,7 @@ export function AppearancePreview({ appearance, className }: { appearance: ChatA
         { id: user.id, name: user.name, email: user.email, avatarUrl: user.avatarUrl ?? null },
         { id: OLA, name: 'Ola Nowak', email: '', avatarUrl: null },
       ],
-      agents: [{ id: AGENT, slug: 'team-digest', name: 'Pszczółka', avatar: null, role: 'Agent', status: 'idle' }],
+      agents: [{ id: AGENT, slug: 'team-digest', name: tr('preview.agent'), avatar: null, role: 'Agent', status: 'idle' }],
     }),
     [user],
   );
@@ -61,10 +64,10 @@ export function AppearancePreview({ appearance, className }: { appearance: ChatA
   const rows = useMemo(() => {
     const me = { kind: 'user', id: user.id } as const;
     return buildRows([
-      sample('1', { kind: 'user', id: OLA }, 'Hej! Czy raport z testów jest już gotowy?', 14),
-      sample('2', me, 'Prawie, poprawiam jeszcze ostatni wykres.', 12),
-      sample('3', me, 'Wrzucę go tutaj za kilka minut.', 11),
-      sample('4', { kind: 'agent', id: AGENT }, 'Mogę od razu zebrać wyniki z trzech ostatnich przebiegów i dopisać **krótkie podsumowanie**.', 9, {
+      sample('1', { kind: 'user', id: OLA }, tr('preview.1'), 14),
+      sample('2', me, tr('preview.2'), 12),
+      sample('3', me, tr('preview.3'), 11),
+      sample('4', { kind: 'agent', id: AGENT }, tr('preview.4'), 9, {
         reactions: [{ emoji: '👍', userIds: [OLA] }],
       }),
     ]).filter((r) => r.type === 'message');

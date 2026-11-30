@@ -21,7 +21,7 @@ describe('steer marker', () => {
     const { rerender } = render(<SteerMark mark={{ agentId: 'a', replyId: 'r', state: 'steered' }} lookup={lookup} />);
     expect(screen.getByText('dołączono do trwającej odpowiedzi')).toBeTruthy();
     rerender(<SteerMark mark={{ agentId: 'a', replyId: 'r', state: 'queued' }} lookup={lookup} />);
-    expect(screen.getByText('w kolejce — odpowiedź po bieżącej')).toBeTruthy();
+    expect(screen.getByText('w kolejce: odpowiedź po bieżącej')).toBeTruthy();
   });
 });
 

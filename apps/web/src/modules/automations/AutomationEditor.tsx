@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { ArrowDown, ArrowLeft, ArrowUp, Bot, Braces, CalendarClock, ListChecks, MessageSquare, Plus, Trash2, Workflow, X } from 'lucide-react';
-import { ApiError, RunnerSelect, useSession } from '@/shell';
+import { ApiError, formatDateParts, RunnerSelect, useSession } from '@/shell';
 import { Button, EmptyState, Field, Input, Menu, PageHeader, Select, Spinner, Switch, Tabs, Textarea, cn, toast } from '@/ui';
 import { useAutomation, useOptions, useSaveAutomation, useSchedulePreview } from './api';
 import { EntityPicker, Section, TriggerIcon, VariableChips } from './components';
@@ -26,6 +26,9 @@ import {
   type TemplateId,
 } from './logic';
 import type { ActionKind, AutomationActionDef, AutomationOptions, SchedulePreset, TriggerKind } from './types';
+import { automationsMessages } from './messages';
+
+const { t: tr, rich } = automationsMessages;
 
 const ACTION_ICONS: Record<ActionKind, typeof Bot> = { run_agent: Bot, run_workflow: Workflow, create_task: ListChecks, post_message: MessageSquare };
 
@@ -45,7 +48,7 @@ function EditExisting({ id }: { id: string }) {
       </div>
     );
   }
-  if (!automation.data) return <EmptyState className="h-full" title="Nie znaleziono automatyzacji" description={(automation.error as Error | null)?.message} />;
+  if (!automation.data) return <EmptyState className="h-full" title={tr('automationNotFound')} description={(automation.error as Error | null)?.message} />;
   return <Editor initial={draftFromAutomation(automation.data)} id={id} />;
 }
 
@@ -71,17 +74,17 @@ function Editor({ initial, id }: { initial?: Draft; id?: string }) {
     setSubmitted(true);
     setServerError(null);
     if (Object.keys(errors).length) {
-      toast.error('Popraw zaznaczone pola');
+      toast.error(tr('fixTheMarkedFields'));
       return;
     }
     try {
       const saved = await save.mutateAsync({ id, input: draftToInput(draft) });
-      toast.success(id ? 'Zapisano zmiany' : 'Utworzono automatyzację');
+      toast.success(id ? tr('changesSaved') : tr('automationCreated'));
       void navigate({ to: '/automations/$automationId', params: { automationId: saved.id } });
     } catch (err) {
       const message = err instanceof ApiError ? formatApiError(err) : (err as Error).message;
       setServerError(message);
-      toast.error('Nie udało się zapisać', { description: message });
+      toast.error(tr('couldNotSave'), { description: message });
     }
   }
 
@@ -89,15 +92,15 @@ function Editor({ initial, id }: { initial?: Draft; id?: string }) {
     <div className="flex h-full flex-col">
       <PageHeader
         icon={
-          <Link to={id ? '/automations/$automationId' : '/automations'} params={id ? { automationId: id } : (undefined as never)} aria-label="Wróć">
+          <Link to={id ? '/automations/$automationId' : '/automations'} params={id ? { automationId: id } : (undefined as never)} aria-label={tr('back')}>
             <ArrowLeft />
           </Link>
         }
-        title={id ? 'Edycja automatyzacji' : 'Nowa automatyzacja'}
-        description={draft.name || 'Wyzwalacz → akcje'}
+        title={id ? tr('editAutomation') : tr('newAutomation')}
+        description={draft.name || tr('triggerActions')}
         actions={
           <Button variant="primary" size="sm" loading={save.isPending} onClick={() => void submit()}>
-            {id ? 'Zapisz' : 'Utwórz'}
+            {id ? tr('save') : tr('create')}
           </Button>
         }
       />
@@ -115,18 +118,18 @@ function Editor({ initial, id }: { initial?: Draft; id?: string }) {
             </p>
           )}
 
-          <Section title="Podstawowe">
-            <Field label="Nazwa" error={shown['name']}>
-              {(p) => <Input {...p} value={draft.name} onChange={(e) => update({ name: e.target.value })} placeholder="np. Codzienny digest o 9:00" data-autofocus />}
+          <Section title={tr('basics')}>
+            <Field label={tr('name')} error={shown['name']}>
+              {(p) => <Input {...p} value={draft.name} onChange={(e) => update({ name: e.target.value })} placeholder={tr('eGDailyDigestAt')} data-autofocus />}
             </Field>
-            <Field label="Opis" help="Opcjonalnie — co robi i po co.">
+            <Field label={tr('description')} help={tr('optionalWhatItDoesAnd')}>
               {(p) => <Textarea {...p} value={draft.description} onChange={(e) => update({ description: e.target.value })} rows={2} />}
             </Field>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Projekt" help="Zawęża zdarzenia do projektu i jest domyślnym projektem zadań.">
+              <Field label={tr('project')} help={tr('narrowsEventsToTheProject')}>
                 {(p) => (
                   <Select {...p} value={draft.projectId} onChange={(e) => update({ projectId: e.target.value })}>
-                    <option value="">Cała organizacja</option>
+                    <option value="">{tr('wholeOrganization')}</option>
                     {projects.map((pr) => (
                       <option key={pr.id} value={pr.id}>
                         {pr.name}
@@ -135,7 +138,7 @@ function Editor({ initial, id }: { initial?: Draft; id?: string }) {
                   </Select>
                 )}
               </Field>
-              <Field label="Działa w imieniu" help="Agenci używają konta Claude i uprawnień tej osoby.">
+              <Field label={tr('runsOnBehalfOf')} help={tr('agentsUseThisPersonS')}>
                 {(p) => (
                   <Select {...p} value={draft.ownerId} onChange={(e) => update({ ownerId: e.target.value })} disabled={!hasRole('admin')}>
                     {(options.data?.members ?? [{ id: user.id, name: user.name, email: user.email }]).map((m) => (
@@ -149,15 +152,15 @@ function Editor({ initial, id }: { initial?: Draft; id?: string }) {
               </Field>
             </div>
             <label className="flex items-center gap-3 text-sm">
-              <Switch checked={draft.enabled} onChange={(enabled) => update({ enabled })} label="Włączona" />
-              Włączona
+              <Switch checked={draft.enabled} onChange={(enabled) => update({ enabled })} label={tr('on')} />
+              {tr('on')}
             </label>
           </Section>
 
           <TriggerSection draft={draft} update={update} options={options.data} errors={shown} />
 
-          <Section title="Akcje" description="Wykonywane po kolei. Błąd przerywa przebieg; odpowiedź agenta „brak zmian” kończy go bez powiadomień.">
-            {draft.actions.length === 0 && <p className={cn('text-sm', shown['actions'] ? 'text-danger' : 'text-muted')}>{shown['actions'] ?? 'Dodaj pierwszą akcję.'}</p>}
+          <Section title={tr('actions')} description={tr('runInOrderAnError')}>
+            {draft.actions.length === 0 && <p className={cn('text-sm', shown['actions'] ? 'text-danger' : 'text-muted')}>{shown['actions'] ?? tr('addTheFirstAction')}</p>}
             <ol className="space-y-3">
               {draft.actions.map((action, i) => (
                 <ActionCard
@@ -182,7 +185,7 @@ function Editor({ initial, id }: { initial?: Draft; id?: string }) {
             <Menu
               trigger={(p) => (
                 <Button {...p} variant="outline" icon={<Plus className="size-4" />} disabled={draft.actions.length >= 10}>
-                  Dodaj akcję
+                  {tr('addAction')}
                 </Button>
               )}
               items={(Object.keys(ACTION_LABEL) as ActionKind[]).map((kind) => {
@@ -192,30 +195,35 @@ function Editor({ initial, id }: { initial?: Draft; id?: string }) {
             />
             <div className="space-y-1.5 border-t border-border pt-3">
               <p className="flex items-center gap-1.5 text-xs font-medium text-muted">
-                <Braces className="size-3.5" aria-hidden /> Zmienne do użycia w polach akcji (kliknij, aby skopiować)
+                <Braces className="size-3.5" aria-hidden /> {tr('variablesToUseInAction')}
               </p>
               <VariableChips variables={variables} />
               <p className="text-xs text-subtle">
-                Wynik wcześniejszej akcji: <code className="font-mono">{'{{actions.0.result}}'}</code>, utworzone zadanie: <code className="font-mono">{'{{task.id}}'}</code>. Wartość domyślna:{' '}
-                <code className="font-mono">{'{{issue.title | brak}}'}</code>.
+                {rich('variablesHint', {
+                  result: <code className="font-mono">{'{{actions.0.result}}'}</code>,
+                  task: <code className="font-mono">{'{{task.id}}'}</code>,
+                  fallback: <code className="font-mono">{`{{issue.title | ${tr('fallbackWord')}}}`}</code>,
+                })}
               </p>
             </div>
           </Section>
 
           {draft.triggerKind !== 'schedule' && (
-            <Section title="Bez duplikatów" description="Ten sam klucz obsłużony wcześniej daje przebieg „brak zmian” — np. ten sam błąd Sentry nie utworzy drugiego zadania.">
-              <Field label="Klucz deduplikacji" help="Puste = klucz podany przez integrację (np. identyfikator dostarczenia webhooka).">
-                {(p) => <Input {...p} value={draft.dedupeKey} onChange={(e) => update({ dedupeKey: e.target.value })} placeholder="np. {{issue.id}}" className="font-mono text-sm" />}
+            <Section title={tr('noDuplicates')} description={tr('aKeyHandledBeforeGives')}>
+              <Field label={tr('deduplicationKey')} help={tr('emptyTheKeyTheIntegration')}>
+                {(p) => (
+                  <Input {...p} value={draft.dedupeKey} onChange={(e) => update({ dedupeKey: e.target.value })} placeholder={tr('eG', { example: '{{issue.id}}' })} className="font-mono text-sm" />
+                )}
               </Field>
             </Section>
           )}
 
           <div className="flex justify-end gap-2 pb-8">
             <Button variant="ghost" onClick={() => void navigate(id ? { to: '/automations/$automationId', params: { automationId: id } } : { to: '/automations' })}>
-              Anuluj
+              {tr('cancel')}
             </Button>
             <Button type="submit" variant="primary" loading={save.isPending}>
-              {id ? 'Zapisz zmiany' : 'Utwórz automatyzację'}
+              {id ? tr('saveChanges') : tr('createAutomation')}
             </Button>
           </div>
         </div>
@@ -243,7 +251,7 @@ function formatApiError(err: ApiError): string {
 function TriggerSection({ draft, update, options, errors }: { draft: Draft; update: (p: Partial<Draft>) => void; options: AutomationOptions | undefined; errors: Record<string, string> }) {
   const kinds: TriggerKind[] = ['schedule', 'webhook', 'poll', 'event'];
   return (
-    <Section title="Wyzwalacz" description="Kiedy automatyzacja ma się uruchomić.">
+    <Section title={tr('trigger')} description={tr('whenTheAutomationShouldRun')}>
       <Tabs
         variant="pill"
         items={kinds.map((k) => ({ id: k, label: TRIGGER_LABEL[k], icon: <TriggerIcon kind={k} /> }))}
@@ -257,20 +265,18 @@ function TriggerSection({ draft, update, options, errors }: { draft: Draft; upda
           <WebhookEditor draft={draft} update={update} options={options} error={errors['trigger']} polling />
           <div className="grid gap-3 sm:grid-cols-2">
             <Field
-              label="Odpytuj co (minuty)"
+              label={tr('pollEveryMinutes')}
               error={errors['poll']}
-              help={`Hive5 sam sprawdza integrację ${describeIntervalSeconds(Math.round((draft.poll.intervalMinutes || 0) * 60))} — publiczny adres webhooka nie jest potrzebny.`}
+              help={tr('hive5ChecksTheIntegrationItself', { describeIntervalSeconds: describeIntervalSeconds(Math.round((draft.poll.intervalMinutes || 0) * 60)) })}
             >
               {(p) => <Input {...p} type="number" min={1} max={10080} value={draft.poll.intervalMinutes} onChange={(e) => update({ poll: { intervalMinutes: Number(e.target.value) } })} />}
             </Field>
           </div>
-          <p className="text-xs text-muted">
-            Pierwsze odpytanie zapamiętuje stan (istniejące elementy nie uruchamiają automatyzacji). Zdarzenia, które dotrą też webhookiem, są uruchamiane tylko raz.
-          </p>
+          <p className="text-xs text-muted">{tr('theFirstPollRemembersThe')}</p>
         </div>
       )}
       {draft.triggerKind === 'event' && (
-        <Field label="Zdarzenie" error={errors['trigger']} help={options?.events.find((e) => e.event === draft.event.event)?.description}>
+        <Field label={tr('event')} error={errors['trigger']} help={options?.events.find((e) => e.event === draft.event.event)?.description}>
           {(p) => (
             <Select {...p} value={draft.event.event} onChange={(e) => update({ event: { event: e.target.value } })}>
               {(options?.events ?? []).map((e) => (
@@ -298,14 +304,14 @@ function ScheduleEditor({ draft, update, error }: { draft: Draft; update: (p: Pa
       : null,
   );
   const presets: { id: Draft['schedule']['preset']; label: string }[] = [
-    { id: 'weekdays', label: 'Dni robocze' },
-    { id: 'daily', label: 'Codziennie' },
-    { id: 'interval', label: 'Co X minut' },
+    { id: 'weekdays', label: tr('weekdays') },
+    { id: 'daily', label: tr('daily') },
+    { id: 'interval', label: tr('everyXMinutes') },
     { id: 'cron', label: 'Cron' },
   ];
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Rodzaj harmonogramu">
+      <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={tr('scheduleType')}>
         {presets.map((p) => (
           <button
             key={p.id}
@@ -321,21 +327,21 @@ function ScheduleEditor({ draft, update, error }: { draft: Draft; update: (p: Pa
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
         {(s.preset === 'daily' || s.preset === 'weekdays') && (
-          <Field label="Godzina" error={error}>
+          <Field label={tr('time')} error={error}>
             {(p) => <Input {...p} type="time" value={s.time} onChange={(e) => set({ time: e.target.value })} />}
           </Field>
         )}
         {s.preset === 'interval' && (
-          <Field label="Co ile minut" error={error} help="np. 15, 60 (co godzinę), 1440 (raz na dobę)">
+          <Field label={tr('everyHowManyMinutes')} error={error} help={tr('eG1560Hourly')}>
             {(p) => <Input {...p} type="number" min={1} max={10080} value={s.minutes} onChange={(e) => set({ minutes: Number(e.target.value) })} />}
           </Field>
         )}
         {s.preset === 'cron' && (
-          <Field label="Wyrażenie cron" error={error ?? preview.data?.error ?? undefined} help="minuta godzina dzień miesiąc dzień-tygodnia, np. 30 8 * * 1">
+          <Field label={tr('cronExpression')} error={error ?? preview.data?.error ?? undefined} help={tr('minuteHourDayMonthDay')}>
             {(p) => <Input {...p} value={s.cron} onChange={(e) => set({ cron: e.target.value })} placeholder="0 9 * * 1-5" className="font-mono" />}
           </Field>
         )}
-        <Field label="Po przestoju serwera" help={CATCH_UP_OPTIONS.find((o) => o.value === s.catchUp)?.help}>
+        <Field label={tr('afterServerDowntime2')} help={CATCH_UP_OPTIONS.find((o) => o.value === s.catchUp)?.help}>
           {(p) => (
             <Select {...p} value={s.catchUp} onChange={(e) => set({ catchUp: e.target.value as Draft['schedule']['catchUp'] })}>
               {CATCH_UP_OPTIONS.map((o) => (
@@ -346,7 +352,7 @@ function ScheduleEditor({ draft, update, error }: { draft: Draft; update: (p: Pa
             </Select>
           )}
         </Field>
-        <Field label="Strefa czasowa">
+        <Field label={tr('timeZone')}>
           {(p) => (
             <Select {...p} value={s.timezone} onChange={(e) => set({ timezone: e.target.value })}>
               {['Europe/Warsaw', 'UTC', 'Europe/London', 'Europe/Berlin', 'America/New_York', 'America/Los_Angeles', 'Asia/Tokyo'].map((tz) => (
@@ -360,10 +366,10 @@ function ScheduleEditor({ draft, update, error }: { draft: Draft; update: (p: Pa
       </div>
       {preview.data && preview.data.nextRuns.length > 0 && (
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
-          <CalendarClock className="size-3.5" aria-hidden /> Najbliższe:
+          <CalendarClock className="size-3.5" aria-hidden /> {tr('next')}
           {preview.data.nextRuns.map((r) => (
             <span key={r} className="rounded bg-surface-2 px-1.5 py-0.5">
-              {new Date(r).toLocaleString('pl-PL', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+              {formatDateParts(r, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
             </span>
           ))}
         </p>
@@ -389,7 +395,7 @@ function WebhookEditor({
   const app = apps.find((a) => a.slug === draft.webhook.source);
   return (
     <div className="grid gap-3 sm:grid-cols-2">
-      <Field label="Integracja" error={error} help={apps.length === 0 ? 'Brak dostępnych integracji na serwerze.' : undefined}>
+      <Field label={tr('integration')} error={error} help={apps.length === 0 ? tr('noIntegrationsAvailableOnThe') : undefined}>
         {(p) => (
           <Select
             {...p}
@@ -409,11 +415,11 @@ function WebhookEditor({
         )}
       </Field>
       <Field
-        label="Zdarzenie"
+        label={tr('event')}
         help={
           polling ? undefined : (
             <Link to="/settings" search={{ tab: 'automations-integrations' } as never} className="underline">
-              Skonfiguruj webhook lub odpytywanie w Ustawienia → Integracje
+              {tr('setUpAWebhookOr')}
             </Link>
           )
         }
@@ -441,7 +447,7 @@ function FilterEditor({ draft, update, error, variables }: { draft: Draft; updat
     <div className="space-y-2 rounded-lg border border-border bg-surface-2/40 p-3">
       <div className="flex items-center gap-2">
         <p className="flex-1 text-sm font-medium">
-          Warunki <span className="font-normal text-muted">(wszystkie muszą być spełnione)</span>
+          {tr('conditions')} <span className="font-normal text-muted">{tr('allMustBeMet')}</span>
         </p>
         <Button
           size="sm"
@@ -452,12 +458,12 @@ function FilterEditor({ draft, update, error, variables }: { draft: Draft; updat
                 const parsed = draft.filterJson?.trim() ? (JSON.parse(draft.filterJson) as Record<string, never>) : undefined;
                 const back = filterToRows(parsed);
                 if (back === null) {
-                  toast.warning('Tego filtra nie da się pokazać jako listy warunków');
+                  toast.warning(tr('thisFilterCannotBeShown'));
                   return;
                 }
                 update({ filterJson: null, filters: back });
               } catch {
-                toast.error('Niepoprawny JSON filtra');
+                toast.error(tr('invalidFilterJson'));
               }
             } else {
               const t = draftTrigger({ ...draft, filterJson: null });
@@ -465,16 +471,16 @@ function FilterEditor({ draft, update, error, variables }: { draft: Draft; updat
             }
           }}
         >
-          {advanced ? 'Lista warunków' : 'JSON'}
+          {advanced ? tr('listOfConditions') : 'JSON'}
         </Button>
       </div>
       {advanced ? (
-        <Field label="Filtr (JSON)" error={error} help='Np. { "issue.level": ["error", "fatal"], "message.body": { "$contains": "deploy" } }'>
+        <Field label={tr('filterJson')} error={error} help='Np. { "issue.level": ["error", "fatal"], "message.body": { "$contains": "deploy" } }'>
           {(p) => <Textarea {...p} value={draft.filterJson ?? ''} onChange={(e) => update({ filterJson: e.target.value })} rows={5} className="font-mono text-xs" />}
         </Field>
       ) : (
         <>
-          {rows.length === 0 && <p className="text-xs text-muted">Brak warunków — każde zdarzenie uruchomi automatyzację.</p>}
+          {rows.length === 0 && <p className="text-xs text-muted">{tr('noConditionsEveryEventRuns')}</p>}
           <datalist id="automation-filter-paths">
             {variables.map((v) => (
               <option key={v} value={v} />
@@ -485,12 +491,12 @@ function FilterEditor({ draft, update, error, variables }: { draft: Draft; updat
               <Input
                 value={r.path}
                 onChange={(e) => setRow(i, { path: e.target.value })}
-                placeholder="pole, np. issue.level"
+                placeholder={tr('fieldEGIssueLevel')}
                 list="automation-filter-paths"
                 className="col-span-1 font-mono text-xs"
-                aria-label="Pole"
+                aria-label={tr('field')}
               />
-              <Select value={r.op} onChange={(e) => setRow(i, { op: e.target.value as FilterOp })} className="order-3 col-span-2 sm:order-none sm:col-span-1" aria-label="Warunek">
+              <Select value={r.op} onChange={(e) => setRow(i, { op: e.target.value as FilterOp })} className="order-3 col-span-2 sm:order-none sm:col-span-1" aria-label={tr('condition')}>
                 {FILTER_OPS.map((o) => (
                   <option key={o.op} value={o.op}>
                     {o.label}
@@ -501,17 +507,17 @@ function FilterEditor({ draft, update, error, variables }: { draft: Draft; updat
                 value={r.value}
                 onChange={(e) => setRow(i, { value: e.target.value })}
                 disabled={r.op === 'exists'}
-                placeholder="wartość"
+                placeholder={tr('value')}
                 className="order-4 col-span-2 sm:order-none sm:col-span-1"
-                aria-label="Wartość"
+                aria-label={tr('value2')}
               />
-              <Button variant="ghost" size="icon" aria-label="Usuń warunek" onClick={() => update({ filters: rows.filter((_, j) => j !== i) })}>
+              <Button variant="ghost" size="icon" aria-label={tr('removeCondition')} onClick={() => update({ filters: rows.filter((_, j) => j !== i) })}>
                 <X className="size-4" />
               </Button>
             </div>
           ))}
           <Button size="sm" variant="outline" icon={<Plus className="size-4" />} onClick={() => update({ filters: [...rows, { path: '', op: 'eq', value: '' }] })}>
-            Dodaj warunek
+            {tr('addCondition')}
           </Button>
         </>
       )}
@@ -551,13 +557,13 @@ function ActionCard({
         <span className="grid size-6 place-items-center rounded-md bg-surface-2 text-xs font-semibold text-muted">{index + 1}</span>
         <Icon className="size-4 text-muted" aria-hidden />
         <span className="flex-1 text-sm font-medium">{ACTION_LABEL[action.kind]}</span>
-        <Button variant="ghost" size="icon-sm" aria-label="Przesuń w górę" disabled={index === 0} onClick={() => onMove(-1)}>
+        <Button variant="ghost" size="icon-sm" aria-label={tr('moveUp')} disabled={index === 0} onClick={() => onMove(-1)}>
           <ArrowUp className="size-4" />
         </Button>
-        <Button variant="ghost" size="icon-sm" aria-label="Przesuń w dół" disabled={index === count - 1} onClick={() => onMove(1)}>
+        <Button variant="ghost" size="icon-sm" aria-label={tr('moveDown')} disabled={index === count - 1} onClick={() => onMove(1)}>
           <ArrowDown className="size-4" />
         </Button>
-        <Button variant="ghost" size="icon-sm" aria-label="Usuń akcję" onClick={onRemove}>
+        <Button variant="ghost" size="icon-sm" aria-label={tr('removeAction')} onClick={onRemove}>
           <Trash2 className="size-4" />
         </Button>
       </div>
@@ -590,37 +596,39 @@ function ActionFields({ action, onChange, options, draft }: { action: Automation
                 value={action.agentId}
                 onChange={(agentId) => onChange(withAgent(action, agentId))}
                 items={agents}
-                placeholder="Wybierz agenta"
-                emptyLabel={action.agentSlug ? `Wg sluga: ${action.agentSlug}` : 'Wybierz agenta'}
+                placeholder={tr('pickAnAgent')}
+                emptyLabel={action.agentSlug ? tr('bySlug', { slug: action.agentSlug }) : tr('pickAnAgent')}
               />
             )}
           </Field>
-          <Field label="Instrukcja" help="Agent dostaje też dane wyzwalacza. Jeśli nie ma nic nowego, odpowie [[brak-zmian]] i nic nie zostanie opublikowane.">
+          <Field label={tr('instruction')} help={tr('theAgentAlsoGetsThe')}>
             {(p) => (
               <Textarea
                 {...p}
                 value={action.instruction}
                 onChange={(e) => onChange({ ...action, instruction: e.target.value })}
                 rows={4}
-                placeholder="np. Zrób review PR #{{pr.number}} i opublikuj komentarz."
+                placeholder={tr('eGReviewPrAnd', { example: '{{pr.number}}' })}
               />
             )}
           </Field>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Opublikuj odpowiedź na kanale" help="Opcjonalnie.">
-              {(p) => <EntityPicker {...p} value={action.postToChannelId ?? ''} onChange={(postToChannelId) => onChange({ ...action, postToChannelId })} items={channels} placeholder="Nie publikuj" />}
+            <Field label={tr('postTheReplyInA')} help={tr('optional')}>
+              {(p) => (
+                <EntityPicker {...p} value={action.postToChannelId ?? ''} onChange={(postToChannelId) => onChange({ ...action, postToChannelId })} items={channels} placeholder={tr('doNotPost')} />
+              )}
             </Field>
             <label className="flex items-center gap-3 self-end pb-2 text-sm">
-              <Switch checked={action.wait !== false} onChange={(wait) => onChange({ ...action, wait })} label="Czekaj na wynik" />
-              Czekaj na wynik agenta
+              <Switch checked={action.wait !== false} onChange={(wait) => onChange({ ...action, wait })} label={tr('waitForTheResult')} />
+              {tr('waitForTheAgentS')}
             </label>
           </div>
-          <Field label="Gdzie działa agent" help="„Moje urządzenie” = urządzenie właściciela automatyzacji.">
+          <Field label={tr('whereTheAgentRuns')} help={tr('myDeviceTheAutomationOwner')}>
             {(p) => (
               <RunnerSelect
                 {...p}
                 value={action.runner ?? null}
-                defaultLabel="Domyślnie (ustawienie agenta)"
+                defaultLabel={tr('defaultAgentSetting')}
                 onChange={(runner) => {
                   const { runner: _r, ...rest } = action;
                   onChange(runner ? { ...rest, runner } : rest);
@@ -633,10 +641,10 @@ function ActionFields({ action, onChange, options, draft }: { action: Automation
     case 'run_workflow':
       return (
         <>
-          <Field label="Workflow" help={action.workflowSlug && !action.workflowId ? `Wg sluga: ${action.workflowSlug}` : 'Zadanie utworzone wcześniejszą akcją zostanie przekazane do workflow.'}>
-            {(p) => <EntityPicker {...p} value={action.workflowId} onChange={(workflowId) => onChange({ ...action, workflowId })} items={workflows} placeholder="Wybierz workflow" />}
+          <Field label="Workflow" help={action.workflowSlug && !action.workflowId ? tr('bySlug', { slug: action.workflowSlug }) : tr('theTaskCreatedByAn')}>
+            {(p) => <EntityPicker {...p} value={action.workflowId} onChange={(workflowId) => onChange({ ...action, workflowId })} items={workflows} placeholder={tr('pickAWorkflow')} />}
           </Field>
-          <Field label="Zadanie (opcjonalnie)" help="Domyślnie zadanie z wcześniejszej akcji „Utwórz zadanie”.">
+          <Field label={tr('taskOptional')} help={tr('byDefaultTheTaskFrom')}>
             {(p) => <Input {...p} value={action.taskId ?? ''} onChange={(e) => onChange({ ...action, taskId: e.target.value })} placeholder="{{task.id}}" className="font-mono text-xs" />}
           </Field>
         </>
@@ -644,15 +652,15 @@ function ActionFields({ action, onChange, options, draft }: { action: Automation
     case 'create_task':
       return (
         <>
-          <Field label="Tytuł">
-            {(p) => <Input {...p} value={action.title} onChange={(e) => onChange({ ...action, title: e.target.value })} placeholder="np. Weryfikacja przyczyny i poprawka: {{issue.title}}" />}
+          <Field label={tr('title')}>
+            {(p) => <Input {...p} value={action.title} onChange={(e) => onChange({ ...action, title: e.target.value })} placeholder={tr('eGRootCauseCheck', { example: '{{issue.title}}' })} />}
           </Field>
-          <Field label="Opis (markdown)">{(p) => <Textarea {...p} value={action.description ?? ''} onChange={(e) => onChange({ ...action, description: e.target.value })} rows={3} />}</Field>
+          <Field label={tr('descriptionMarkdown')}>{(p) => <Textarea {...p} value={action.description ?? ''} onChange={(e) => onChange({ ...action, description: e.target.value })} rows={3} />}</Field>
           <div className="grid gap-3 sm:grid-cols-3">
-            <Field label="Projekt">
+            <Field label={tr('project')}>
               {(p) => (
                 <Select {...p} value={action.projectId} onChange={(e) => onChange({ ...action, projectId: e.target.value })}>
-                  <option value="">{draft.projectId ? 'Projekt automatyzacji' : 'Z wyzwalacza (zmapowany projekt)'}</option>
+                  <option value="">{draft.projectId ? tr('theAutomationSProject') : tr('fromTheTriggerMappedProject')}</option>
                   {projects.map((pr) => (
                     <option key={pr.id} value={pr.id}>
                       {pr.name}
@@ -662,7 +670,7 @@ function ActionFields({ action, onChange, options, draft }: { action: Automation
                 </Select>
               )}
             </Field>
-            <Field label="Priorytet">
+            <Field label={tr('priority')}>
               {(p) => (
                 <Select {...p} value={action.priority ?? 'none'} onChange={(e) => onChange({ ...action, priority: e.target.value as NonNullable<typeof action.priority> })}>
                   {Object.entries(PRIORITY_LABEL).map(([v, l]) => (
@@ -673,23 +681,25 @@ function ActionFields({ action, onChange, options, draft }: { action: Automation
                 </Select>
               )}
             </Field>
-            <Field label="Etykiety" help="Po przecinku">
+            <Field label={tr('labels')} help={tr('commaSeparated')}>
               {(p) => <LabelsInput {...p} value={action.labels ?? []} onChange={(labels) => onChange({ ...action, labels })} />}
             </Field>
           </div>
-          <Field label="Uruchom workflow dla zadania" help="Opcjonalnie — zamiast osobnej akcji „Uruchom workflow”.">
-            {(p) => <EntityPicker {...p} value={action.startWorkflowId ?? ''} onChange={(startWorkflowId) => onChange({ ...action, startWorkflowId })} items={workflows} placeholder="Bez workflow" />}
+          <Field label={tr('runAWorkflowForThe')} help={tr('optionalInsteadOfASeparate')}>
+            {(p) => (
+              <EntityPicker {...p} value={action.startWorkflowId ?? ''} onChange={(startWorkflowId) => onChange({ ...action, startWorkflowId })} items={workflows} placeholder={tr('noWorkflow')} />
+            )}
           </Field>
         </>
       );
     case 'post_message':
       return (
         <>
-          <Field label="Kanał">
-            {(p) => <EntityPicker {...p} value={action.channelId} onChange={(channelId) => onChange({ ...action, channelId })} items={channels} placeholder="Wybierz kanał" />}
+          <Field label={tr('channel')}>
+            {(p) => <EntityPicker {...p} value={action.channelId} onChange={(channelId) => onChange({ ...action, channelId })} items={channels} placeholder={tr('pickAChannel')} />}
           </Field>
-          <Field label="Treść (markdown)">
-            {(p) => <Textarea {...p} value={action.body} onChange={(e) => onChange({ ...action, body: e.target.value })} rows={3} placeholder="np. Nowe zadanie: {{task.title}}" />}
+          <Field label={tr('contentMarkdown')}>
+            {(p) => <Textarea {...p} value={action.body} onChange={(e) => onChange({ ...action, body: e.target.value })} rows={3} placeholder={tr('eGNewTask', { example: '{{task.title}}' })} />}
           </Field>
         </>
       );

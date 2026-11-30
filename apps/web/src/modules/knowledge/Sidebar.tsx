@@ -4,6 +4,9 @@ import { SidebarHeading, SidebarLink, SidebarNavGroup } from '@/shell';
 import { useTree } from './api';
 import { SECTIONS, useSearchParams } from './components';
 import { clean, DocTree, parseFilters } from './tree';
+import { knowledgeMessages } from './messages';
+
+const { t } = knowledgeMessages;
 
 /** The Knowledge section sidebar's pages (PLQ-445): Documents, Code, My memory, Project guidelines, MCP. */
 export function KnowledgePagesSection() {
@@ -31,7 +34,7 @@ export function KnowledgeTreeSection() {
   const navigate = useNavigate();
   return (
     <div>
-      <SidebarHeading>Dokumenty</SidebarHeading>
+      <SidebarHeading>{t('documents')}</SidebarHeading>
       <div className="on-chrome">
         <DocTree counts={tree.data ?? []} filters={filters} idle={!onDocs} onSelect={(f) => void navigate({ to: '/knowledge', search: clean({ ...f, q: filters.q, mode: filters.mode }) as never })} />
       </div>

@@ -5,12 +5,15 @@ import type { Id, WorkflowNodeKind } from '@hive/contracts';
 import { useSectionSidebarOpen, useSession } from '@/shell';
 import { Badge, Button, Card, cn, ConfirmDialog, CountBadge, Dialog, EmptyState, HiveScene, ILLUSTRATIONS, Field, Input, Menu, PageHeader, Select, Spinner, Tabs, Textarea, toast } from '@/ui';
 import { useCatalog, useCreateWorkflow, useDeleteWorkflow, useDuplicateWorkflow, usePendingApprovals, useTemplates, useWorkflows } from './api';
-import { gateSummary, plural } from './gate-decision';
+import { gateSummary } from './gate-decision';
 import { GateHelp } from './GateDecision';
 import { NODE_KIND_META, relativeTime } from './meta';
 import { RunsList } from './RunsList';
 import { StartRunDialog } from './StartRunDialog';
 import type { PendingApproval, WorkflowListItem } from './types';
+import { workflowsMessages } from './messages';
+
+const { t: tr } = workflowsMessages;
 
 type Tab = 'workflows' | 'runs' | 'approvals';
 
@@ -66,28 +69,28 @@ function WorkflowCard({ workflow, onRun }: { workflow: WorkflowListItem; onRun: 
                 <Store className="size-3" /> Marketplace
               </Badge>
             )}
-            {workflow.stats.active > 0 && <Badge tone="info">{workflow.stats.active} aktywne</Badge>}
+            {workflow.stats.active > 0 && <Badge tone="info">{tr('activeCount', { count: workflow.stats.active })}</Badge>}
           </div>
         </div>
         <Menu
           align="end"
           trigger={(p) => (
-            <Button {...p} variant="ghost" size="icon-sm" aria-label="Więcej akcji">
+            <Button {...p} variant="ghost" size="icon-sm" aria-label={tr('moreActions')}>
               <MoreHorizontal className="size-4" />
             </Button>
           )}
           items={[
-            { label: 'Edytuj', icon: <Pencil />, onSelect: () => void navigate({ to: '/workflows/$workflowId', params: { workflowId: workflow.id } }) },
+            { label: tr('edit'), icon: <Pencil />, onSelect: () => void navigate({ to: '/workflows/$workflowId', params: { workflowId: workflow.id } }) },
             {
-              label: 'Duplikuj',
+              label: tr('duplicate'),
               icon: <Copy />,
               onSelect: () =>
                 void duplicate.mutateAsync(workflow.id).then(
-                  (wf) => toast.success('Utworzono kopię', { description: wf.name }),
-                  (err: Error) => toast.error('Nie udało się zduplikować', { description: err.message }),
+                  (wf) => toast.success(tr('copyCreated'), { description: wf.name }),
+                  (err: Error) => toast.error(tr('couldNotDuplicate'), { description: err.message }),
                 ),
             },
-            ...(canDelete ? [{ label: 'Usuń', icon: <Trash2 />, danger: true, onSelect: () => setConfirm(true) }] : []),
+            ...(canDelete ? [{ label: tr('delete'), icon: <Trash2 />, danger: true, onSelect: () => setConfirm(true) }] : []),
           ]}
         />
       </div>
@@ -95,29 +98,27 @@ function WorkflowCard({ workflow, onRun }: { workflow: WorkflowListItem; onRun: 
       <KindStrip workflow={workflow} />
       <div className="mt-auto flex items-center justify-between gap-2 border-t border-border pt-3">
         <span className="text-xs text-subtle">
-          {workflow.stats.total
-            ? `${workflow.stats.total} ${plural(workflow.stats.total, 'przebieg', 'przebiegi', 'przebiegów')} · ostatni ${relativeTime(workflow.stats.lastRunAt)}`
-            : 'Jeszcze nie uruchomiono'}
+          {workflow.stats.total ? tr('runsLast', { runs: tr('runsCount', { count: workflow.stats.total }), last: relativeTime(workflow.stats.lastRunAt) }) : tr('notRunYet')}
         </span>
         <Button size="sm" variant="primary" icon={<Play className="size-3.5" />} onClick={onRun}>
-          Uruchom
+          {tr('run2')}
         </Button>
       </div>
       <ConfirmDialog
         open={confirm}
         onClose={() => setConfirm(false)}
-        title="Usunąć workflow?"
-        description={`„${workflow.name}” zostanie zarchiwizowany. Historia przebiegów zostanie zachowana.`}
-        confirmLabel="Usuń"
+        title={tr('deleteTheWorkflow')}
+        description={tr('willBeArchivedTheRun', { name: workflow.name })}
+        confirmLabel={tr('delete')}
         danger
         loading={remove.isPending}
         onConfirm={() =>
           void remove.mutateAsync(workflow.id).then(
             () => {
               setConfirm(false);
-              toast.success('Usunięto workflow');
+              toast.success(tr('workflowDeleted'));
             },
-            (err: Error) => toast.error('Nie udało się usunąć', { description: err.message }),
+            (err: Error) => toast.error(tr('couldNotDelete'), { description: err.message }),
           )
         }
       />
@@ -143,22 +144,22 @@ function NewWorkflowDialog({ open, onClose }: { open: boolean; onClose: () => vo
       setDescription('');
       void navigate({ to: '/workflows/$workflowId', params: { workflowId: wf.id } });
     } catch (err) {
-      toast.error('Nie udało się utworzyć workflow', { description: (err as Error).message });
+      toast.error(tr('couldNotCreateTheWorkflow'), { description: (err as Error).message });
     }
   };
   return (
     <Dialog
       open={open}
       onClose={onClose}
-      title="Nowy workflow"
+      title={tr('newWorkflow')}
       size="lg"
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Anuluj
+            {tr('cancel')}
           </Button>
           <Button variant="primary" loading={create.isPending} disabled={!name.trim()} onClick={() => void submit()}>
-            Utwórz i otwórz edytor
+            {tr('createAndOpenTheEditor')}
           </Button>
         </>
       }
@@ -171,11 +172,11 @@ function NewWorkflowDialog({ open, onClose }: { open: boolean; onClose: () => vo
         }}
       >
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Nazwa">{(p) => <Input {...p} value={name} onChange={(e) => setName(e.target.value)} placeholder="np. Feature delivery" data-autofocus />}</Field>
-          <Field label="Projekt">
+          <Field label={tr('name')}>{(p) => <Input {...p} value={name} onChange={(e) => setName(e.target.value)} placeholder={tr('eGFeatureDelivery')} data-autofocus />}</Field>
+          <Field label={tr('project')}>
             {(p) => (
               <Select {...p} value={projectId} onChange={(e) => setProjectId(e.target.value)}>
-                <option value="">Wszystkie projekty</option>
+                <option value="">{tr('allProjects')}</option>
                 {projects.map((pr) => (
                   <option key={pr.id} value={pr.id}>
                     {pr.name}
@@ -185,13 +186,13 @@ function NewWorkflowDialog({ open, onClose }: { open: boolean; onClose: () => vo
             )}
           </Field>
         </div>
-        <Field label="Opis">{(p) => <Textarea {...p} rows={2} value={description} onChange={(e) => setDescription(e.target.value)} />}</Field>
+        <Field label={tr('description')}>{(p) => <Textarea {...p} rows={2} value={description} onChange={(e) => setDescription(e.target.value)} />}</Field>
         <div className="space-y-2">
-          <span className="text-sm font-medium">Szablon</span>
+          <span className="text-sm font-medium">{tr('template')}</span>
           {templates.isLoading ? (
             <Spinner />
           ) : (
-            <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Szablon">
+            <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label={tr('template')}>
               {(templates.data ?? []).map((t) => (
                 <button
                   key={t.id}
@@ -206,7 +207,7 @@ function NewWorkflowDialog({ open, onClose }: { open: boolean; onClose: () => vo
                 >
                   <div className="text-sm font-semibold">{t.name}</div>
                   <div className="mt-0.5 text-xs text-muted">{t.description}</div>
-                  <div className="mt-2 text-[11px] text-subtle">{t.graph.nodes.length} węzłów</div>
+                  <div className="mt-2 text-[11px] text-subtle">{tr('nodes', { count: t.graph.nodes.length })}</div>
                 </button>
               ))}
             </div>
@@ -256,10 +257,10 @@ export function ApprovalCard({ approval, memberName, viewerId }: { approval: Pen
           {missing.slice(0, 3).map((r) => (
             <li key={r.id} className="flex items-start gap-1.5">
               <CircleDashed className={cn('mt-0.5 size-3.5 shrink-0', r.state === 'failed' ? 'text-danger' : 'text-warning')} aria-hidden />
-              <span className="min-w-0">{r.kind === 'criteria' ? `Kryterium: ${r.label}` : r.label}</span>
+              <span className="min-w-0">{r.kind === 'criteria' ? tr('criterion', { label: r.label }) : r.label}</span>
             </li>
           ))}
-          {missing.length > 3 && <li className="pl-5 text-xs text-subtle">i {missing.length - 3} więcej na karcie bramki</li>}
+          {missing.length > 3 && <li className="pl-5 text-xs text-subtle">{tr('moreOnCard', { count: missing.length - 3 })}</li>}
         </ul>
       )}
       {!approval.card && approval.criteria && <p className="line-clamp-3 whitespace-pre-wrap text-sm text-muted">{approval.criteria}</p>}
@@ -270,7 +271,7 @@ export function ApprovalCard({ approval, memberName, viewerId }: { approval: Pen
           search={{ gate: approval.nodeId } as never}
           className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-accent bg-linear-to-b from-[#fbbf24] to-accent px-3 text-sm font-medium text-accent-fg shadow-accent hover:brightness-[1.04] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
-          Otwórz i zdecyduj
+          {tr('openAndDecide')}
           <ArrowRight className="size-3.5" aria-hidden />
         </Link>
       </div>
@@ -286,7 +287,7 @@ export function WorkflowsPage() {
   const { user } = useSession();
   const approvals = usePendingApprovals();
   const catalog = useCatalog();
-  const memberName = (id: string) => catalog.data?.members.find((m) => m.id === id)?.name ?? 'Użytkownik';
+  const memberName = (id: string) => catalog.data?.members.find((m) => m.id === id)?.name ?? tr('user');
   const [creating, setCreating] = useState(false);
   const [running, setRunning] = useState<WorkflowListItem | null>(null);
   const [query, setQuery] = useState('');
@@ -301,11 +302,11 @@ export function WorkflowsPage() {
       <PageHeader
         icon={<Workflow />}
         title="Workflow"
-        description="Procesy z agentami i bramkami akceptacji"
+        description={tr('processesWithAgentsAndApproval')}
         actions={
           <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
-            <span className="hidden sm:inline">Nowy workflow</span>
-            <span className="sm:hidden">Nowy</span>
+            <span className="hidden sm:inline">{tr('newWorkflow')}</span>
+            <span className="sm:hidden">{tr('new')}</span>
           </Button>
         }
       />
@@ -316,9 +317,9 @@ export function WorkflowsPage() {
           value={tab}
           onChange={setTab}
           items={[
-            { id: 'workflows', label: 'Definicje' },
-            { id: 'runs', label: 'Przebiegi' },
-            { id: 'approvals', label: 'Do zatwierdzenia', badge: <CountBadge count={approvals.data?.length ?? 0} /> },
+            { id: 'workflows', label: tr('definitions') },
+            { id: 'runs', label: tr('runs') },
+            { id: 'approvals', label: tr('toApprove'), badge: <CountBadge count={approvals.data?.length ?? 0} /> },
           ]}
         />
       </div>
@@ -330,23 +331,23 @@ export function WorkflowsPage() {
             </div>
           ) : workflows.data?.length ? (
             <div className="space-y-4">
-              <Input placeholder="Szukaj workflow…" value={query} onChange={(e) => setQuery(e.target.value)} className="max-w-sm" aria-label="Szukaj workflow" />
+              <Input placeholder={tr('searchWorkflows')} value={query} onChange={(e) => setQuery(e.target.value)} className="max-w-sm" aria-label={tr('searchWorkflows2')} />
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                 {filtered.map((w) => (
                   <WorkflowCard key={w.id} workflow={w} onRun={() => setRunning(w)} />
                 ))}
               </div>
-              {filtered.length === 0 && <p className="text-sm text-muted">Brak workflow pasujących do „{query}”.</p>}
+              {filtered.length === 0 && <p className="text-sm text-muted">{tr('noWorkflowsMatch', { query })}</p>}
             </div>
           ) : (
             <EmptyState
               icon={<Workflow />}
               illustration={<HiveScene />}
-              title="Brak workflow"
-              description="Utwórz proces z agentami, warunkami i bramkami akceptacji albo zainstaluj gotowy z Marketplace."
+              title={tr('noWorkflows')}
+              description={tr('createAProcessWithAgents')}
               action={
                 <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
-                  Nowy workflow
+                  {tr('newWorkflow')}
                 </Button>
               }
             />
@@ -354,12 +355,12 @@ export function WorkflowsPage() {
         {tab === 'runs' && (
           <div className="space-y-4">
             <Select aria-label="Status" className="max-w-xs" value={status} onChange={(e) => setStatus(e.target.value)}>
-              <option value="">Wszystkie statusy</option>
-              <option value="active">Aktywne</option>
-              <option value="blocked">Czekają na decyzję</option>
-              <option value="succeeded">Zakończone</option>
-              <option value="failed">Błąd</option>
-              <option value="cancelled">Anulowane</option>
+              <option value="">{tr('allStatuses')}</option>
+              <option value="active">{tr('active')}</option>
+              <option value="blocked">{tr('waitingForADecision3')}</option>
+              <option value="succeeded">{tr('finished')}</option>
+              <option value="failed">{tr('error')}</option>
+              <option value="cancelled">{tr('cancelled')}</option>
             </Select>
             <RunsList filter={status ? { status } : {}} />
           </div>
@@ -379,11 +380,7 @@ export function WorkflowsPage() {
               </div>
             </div>
           ) : (
-            <EmptyState
-              illustration={ILLUSTRATIONS.bee}
-              title="Nic do zatwierdzenia"
-              description="Wszystkie bramki przepuszczone. Gdy przebieg dojdzie do bramki, w której zatwierdzasz, pojawi się tutaj."
-            />
+            <EmptyState illustration={ILLUSTRATIONS.bee} title={tr('nothingToApprove')} description={tr('everyGatePassedWhenA')} />
           ))}
       </div>
       <NewWorkflowDialog open={creating} onClose={() => setCreating(false)} />

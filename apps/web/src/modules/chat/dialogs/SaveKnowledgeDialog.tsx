@@ -8,6 +8,9 @@ import { isDirect } from '../format';
 import type { ChannelSummary, ChatMessage } from '../types';
 import { defaultTitle } from './CreateTaskDialog';
 import { TranscriptPreview } from './TranscriptPreview';
+import { chatDialogMessages } from './messages';
+
+const { t: tr } = chatDialogMessages;
 
 type Scope = 'org' | 'project' | 'user';
 
@@ -56,10 +59,10 @@ export function SaveKnowledgeDialog({ message, channel, onClose }: { message: Ch
         includeThread: includeThread && hasThread,
       }),
     onSuccess: (doc) => {
-      toast.success('Zapisano do wiedzy', { description: doc.title, action: { label: 'Pokaż', onClick: () => void navigate({ to: '/knowledge/doc/$docId', params: { docId: doc.id } }) } });
+      toast.success(tr('knowledge.saved'), { description: doc.title, action: { label: tr('show'), onClick: () => void navigate({ to: '/knowledge/doc/$docId', params: { docId: doc.id } }) } });
       onClose();
     },
-    onError: (err) => toast.error('Nie udało się zapisać', { description: (err as Error).message }),
+    onError: (err) => toast.error(tr('saveFailed'), { description: (err as Error).message }),
   });
 
   return (
@@ -67,33 +70,33 @@ export function SaveKnowledgeDialog({ message, channel, onClose }: { message: Ch
       open={open}
       onClose={onClose}
       size="lg"
-      title="Zapisz do wiedzy"
-      description="Rozmowa trafi do bazy wiedzy jako notatka — agenci i zespół znajdą ją w wyszukiwaniu."
+      title={tr('knowledge.title')}
+      description={tr('knowledge.description')}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Anuluj
+            {tr('cancel')}
           </Button>
           <Button variant="primary" loading={save.isPending} disabled={!title.trim() || (scope === 'project' && !projectId)} onClick={() => save.mutate()}>
-            Zapisz
+            {tr('save')}
           </Button>
         </>
       }
     >
       <div className="space-y-4">
-        <Field label="Tytuł">{(p) => <Input {...p} value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} data-autofocus />}</Field>
+        <Field label={tr('title')}>{(p) => <Input {...p} value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} data-autofocus />}</Field>
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Gdzie zapisać" {...(privateSource && scope !== 'user' ? { help: 'Uwaga: to prywatna rozmowa — notatkę zobaczą wszyscy z wybranego zakresu.' } : {})}>
+          <Field label={tr('knowledge.where')} {...(privateSource && scope !== 'user' ? { help: tr('knowledge.privateWarning') } : {})}>
             {(p) => (
               <Select {...p} value={scope} onChange={(e) => setScope(e.target.value as Scope)}>
-                <option value="org">Wiedza organizacji</option>
-                {projects.length > 0 && <option value="project">Wiedza projektu</option>}
-                <option value="user">Moja prywatna pamięć</option>
+                <option value="org">{tr('knowledge.org')}</option>
+                {projects.length > 0 && <option value="project">{tr('knowledge.project')}</option>}
+                <option value="user">{tr('knowledge.user')}</option>
               </Select>
             )}
           </Field>
           {scope === 'project' && (
-            <Field label="Projekt">
+            <Field label={tr('project')}>
               {(p) => (
                 <Select {...p} value={projectId} onChange={(e) => setProjectId(e.target.value)}>
                   {projects.map((pr) => (
@@ -106,17 +109,17 @@ export function SaveKnowledgeDialog({ message, channel, onClose }: { message: Ch
             </Field>
           )}
         </div>
-        <Field label="Tagi" help="Oddzielone przecinkami; tag „czat” jest dodawany automatycznie.">
-          {(p) => <Input {...p} value={tags} onChange={(e) => setTags(e.target.value)} placeholder="np. decyzja, backend" />}
+        <Field label={tr('knowledge.tags')} help={tr('knowledge.tagsHint')}>
+          {(p) => <Input {...p} value={tags} onChange={(e) => setTags(e.target.value)} placeholder={tr('knowledge.tagsPlaceholder')} />}
         </Field>
-        <Field label="Notatka (opcjonalnie)">{(p) => <Textarea {...p} value={note} rows={3} onChange={(e) => setNote(e.target.value)} placeholder="Podsumowanie, wnioski, ustalenia…" />}</Field>
+        <Field label={tr('knowledge.note')}>{(p) => <Textarea {...p} value={note} rows={3} onChange={(e) => setNote(e.target.value)} placeholder={tr('knowledge.notePlaceholder')} />}</Field>
         {hasThread && (
           <label className="flex items-center justify-between gap-3 rounded-xl border border-border px-3 py-2.5 text-sm">
             <span>
-              <span className="font-medium">Dołącz cały wątek</span>
-              <span className="block text-xs text-muted">W przeciwnym razie tylko ta wiadomość.</span>
+              <span className="font-medium">{tr('includeThread')}</span>
+              <span className="block text-xs text-muted">{tr('includeThreadHint')}</span>
             </span>
-            <Switch checked={includeThread} onChange={setIncludeThread} label="Dołącz cały wątek" />
+            <Switch checked={includeThread} onChange={setIncludeThread} label={tr('includeThread')} />
           </label>
         )}
         <TranscriptPreview loading={transcript.isLoading} markdown={transcript.data?.markdown} count={transcript.data?.messages.length} />

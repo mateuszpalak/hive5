@@ -17,7 +17,11 @@ import {
 } from 'lucide-react';
 import './workflows.css';
 import type { WorkflowNodeKind, WorkflowRunStatus, WorkflowStepStatus } from '@hive/contracts';
+import { formatDateParts, formatRelative, formatTime } from '@/shell';
 import type { BadgeTone } from '@/ui';
+import { workflowsMessages } from './messages';
+
+const { t } = workflowsMessages;
 
 export interface NodeKindMeta {
   label: string;
@@ -27,14 +31,31 @@ export interface NodeKindMeta {
   chip: string;
 }
 
+/** `extra` with a `label` (and `description`) read in the active language. */
+function labelled<T extends object>(key: `stepStatus.${WorkflowStepStatus}` | `runStatus.${WorkflowRunStatus}`, extra: T): T & { readonly label: string } {
+  return Object.defineProperty({ ...extra }, 'label', { get: () => t(key), enumerable: true }) as T & { readonly label: string };
+}
+function kindMeta(kind: WorkflowNodeKind, icon: LucideIcon, chip: string): NodeKindMeta {
+  return {
+    get label() {
+      return t(`kind.${kind}`);
+    },
+    get description() {
+      return t(`kind.${kind}.description`);
+    },
+    icon,
+    chip,
+  };
+}
+
 export const NODE_KIND_META: Record<WorkflowNodeKind, NodeKindMeta> = {
-  start: { label: 'Start', description: 'Początek przebiegu', icon: CirclePlay, chip: 'bg-success-soft text-success' },
-  end: { label: 'Koniec', description: 'Zakończenie przebiegu', icon: CircleCheck, chip: 'bg-surface-3 text-muted' },
-  agent: { label: 'Agent', description: 'Agent AI wykonuje instrukcję', icon: Bot, chip: 'bg-info-soft text-info' },
-  approval: { label: 'Bramka akceptacji', description: 'Człowiek zatwierdza lub odrzuca', icon: ShieldCheck, chip: 'bg-accent-soft text-warning' },
-  condition: { label: 'Warunek', description: 'Rozgałęzienie wg wyrażenia', icon: GitBranch, chip: 'bg-surface-3 text-fg' },
-  action: { label: 'Akcja', description: 'Akcja integracji (GitHub, Linear…)', icon: Zap, chip: 'bg-danger-soft text-danger' },
-  human_task: { label: 'Zadanie dla człowieka', description: 'Tworzy zadanie na tablicy', icon: ClipboardCheck, chip: 'bg-success-soft text-success' },
+  start: kindMeta('start', CirclePlay, 'bg-success-soft text-success'),
+  end: kindMeta('end', CircleCheck, 'bg-surface-3 text-muted'),
+  agent: kindMeta('agent', Bot, 'bg-info-soft text-info'),
+  approval: kindMeta('approval', ShieldCheck, 'bg-accent-soft text-warning'),
+  condition: kindMeta('condition', GitBranch, 'bg-surface-3 text-fg'),
+  action: kindMeta('action', Zap, 'bg-danger-soft text-danger'),
+  human_task: kindMeta('human_task', ClipboardCheck, 'bg-success-soft text-success'),
 };
 
 /** Order in the editor palette. */
@@ -46,29 +67,40 @@ export const PALETTE: WorkflowNodeKind[] = ['agent', 'approval', 'condition', 'a
  * magnifier on a dashed border.
  */
 export const STEP_STATUS_META: Record<WorkflowStepStatus, { label: string; tone: BadgeTone; ring: string; dot: string; icon: LucideIcon; text: string }> = {
-  pending: { label: 'Oczekuje', tone: 'neutral', ring: 'border-border', dot: 'bg-status-idle', icon: Circle, text: 'text-subtle' },
-  running: { label: 'W toku', tone: 'info', ring: 'border-status-working ring-4 ring-status-working/20', dot: 'bg-status-working animate-pulse', icon: LoaderCircle, text: 'text-status-working' },
-  blocked: { label: 'Czeka na człowieka', tone: 'waiting', ring: 'border-status-blocked ring-4 ring-status-blocked/25', dot: 'bg-status-blocked animate-pulse', icon: Hand, text: 'text-waiting-ink' },
-  needs_review: {
-    label: 'Do przeglądu',
+  pending: labelled('stepStatus.pending', { tone: 'neutral', ring: 'border-border', dot: 'bg-status-idle', icon: Circle, text: 'text-subtle' }),
+  running: labelled('stepStatus.running', {
+    tone: 'info',
+    ring: 'border-status-working ring-4 ring-status-working/20',
+    dot: 'bg-status-working animate-pulse',
+    icon: LoaderCircle,
+    text: 'text-status-working',
+  }),
+  blocked: labelled('stepStatus.blocked', {
+    tone: 'waiting',
+    ring: 'border-status-blocked ring-4 ring-status-blocked/25',
+    dot: 'bg-status-blocked animate-pulse',
+    icon: Hand,
+    text: 'text-waiting-ink',
+  }),
+  needs_review: labelled('stepStatus.needs_review', {
     tone: 'warning',
     ring: 'border-dashed border-(--wf-review) ring-4 ring-(--wf-review)/15',
     dot: 'bg-(--wf-review)',
     icon: SearchCheck,
     text: 'text-(--wf-review)',
-  },
-  succeeded: { label: 'Gotowe', tone: 'success', ring: 'border-status-done', dot: 'bg-status-done', icon: CircleCheckBig, text: 'text-success' },
-  failed: { label: 'Błąd', tone: 'danger', ring: 'border-danger ring-4 ring-danger/15', dot: 'bg-danger', icon: CircleX, text: 'text-danger' },
-  skipped: { label: 'Pominięty', tone: 'neutral', ring: 'border-dashed border-border opacity-60', dot: 'bg-surface-3', icon: CircleMinus, text: 'text-subtle' },
+  }),
+  succeeded: labelled('stepStatus.succeeded', { tone: 'success', ring: 'border-status-done', dot: 'bg-status-done', icon: CircleCheckBig, text: 'text-success' }),
+  failed: labelled('stepStatus.failed', { tone: 'danger', ring: 'border-danger ring-4 ring-danger/15', dot: 'bg-danger', icon: CircleX, text: 'text-danger' }),
+  skipped: labelled('stepStatus.skipped', { tone: 'neutral', ring: 'border-dashed border-border opacity-60', dot: 'bg-surface-3', icon: CircleMinus, text: 'text-subtle' }),
 };
 
 export const RUN_STATUS_META: Record<WorkflowRunStatus, { label: string; tone: BadgeTone }> = {
-  pending: { label: 'Oczekuje', tone: 'neutral' },
-  running: { label: 'W toku', tone: 'info' },
-  blocked: { label: 'Czeka na decyzję', tone: 'waiting' },
-  succeeded: { label: 'Zakończony', tone: 'success' },
-  failed: { label: 'Błąd', tone: 'danger' },
-  cancelled: { label: 'Anulowany', tone: 'neutral' },
+  pending: labelled('runStatus.pending', { tone: 'neutral' }),
+  running: labelled('runStatus.running', { tone: 'info' }),
+  blocked: labelled('runStatus.blocked', { tone: 'waiting' }),
+  succeeded: labelled('runStatus.succeeded', { tone: 'success' }),
+  failed: labelled('runStatus.failed', { tone: 'danger' }),
+  cancelled: labelled('runStatus.cancelled', { tone: 'neutral' }),
 };
 
 /** Stroke colours for edges (CSS variables from styles.css so both themes work). */
@@ -96,14 +128,13 @@ export function localizeLog(log: string, baseIso: string | null | undefined): st
     if (prev >= 0 && secs < prev) day += 86_400_000;
     prev = secs;
     const d = new Date(day + secs * 1000);
-    return `[${d.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}]`;
+    return `[${formatTime(d, { hour: '2-digit', minute: '2-digit', second: '2-digit' })}]`;
   });
 }
 
 export function formatDateTime(iso: string | null | undefined): string {
   if (!iso) return '—';
-  const d = new Date(iso);
-  return d.toLocaleString('pl-PL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  return formatDateParts(iso, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 }
 
 export function formatDuration(from: string | null | undefined, to: string | null | undefined): string {
@@ -122,10 +153,9 @@ export function relativeTime(iso: string | null | undefined): string {
   if (!iso) return '—';
   const diff = Date.now() - new Date(iso).getTime();
   const m = Math.round(diff / 60_000);
-  if (m < 1) return 'przed chwilą';
-  if (m < 60) return `${m} min temu`;
+  if (m < 1) return t('justNow');
+  if (m < 60) return formatRelative(-m, 'minute', { style: 'short' });
   const h = Math.round(m / 60);
-  if (h < 24) return `${h} godz. temu`;
-  const d = Math.round(h / 24);
-  return d === 1 ? 'wczoraj' : `${d} dni temu`;
+  if (h < 24) return formatRelative(-h, 'hour', { style: 'short' });
+  return formatRelative(-Math.round(h / 24), 'day');
 }

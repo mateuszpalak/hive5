@@ -19,6 +19,7 @@ import { Building2, ChevronDown, ChevronRight, Ellipsis, Folder, FolderInput, Fo
 import type { SidebarGroup } from '@hive/contracts';
 import { CountBadge, Menu, cn, toast, type MenuItem } from '@/ui';
 import { createGroup, deleteGroup, moveGroup, moveItem, newGroupId, renameGroup, type ItemPlace, type SidebarGroupsApi } from './sidebar-groups';
+import { shellMessages } from './messages';
 
 /**
  * Idea U8 — the grouped section-sidebar list: an ARIA tree of collapsible groups (channel categories,
@@ -203,7 +204,7 @@ export function SidebarTree({ label, groups, onGroupsChange, containers, renderO
       onDragOver={onDragOver}
       onDragEnd={onDragEnd}
       onDragCancel={reset}
-      accessibility={{ screenReaderInstructions: { draggable: 'Przeciągnij myszą lub palcem. Z klawiatury: menu wiersza (Shift+F10) albo Alt+strzałki.' } }}
+      accessibility={{ screenReaderInstructions: { draggable: shellMessages.t('tree.dragHelp') } }}
     >
       <div ref={root} role="tree" aria-label={label} className="space-y-3" onKeyDown={onKeyDown} onFocus={onFocus} data-dragging={active ? active.type : undefined}>
         <SortableContext items={groups.map((g) => GROUP + g.id)} strategy={verticalListSortingStrategy}>
@@ -330,8 +331,8 @@ export function SidebarTreeGroup(props: SidebarTreeGroupProps) {
                   }}
                   type="button"
                   tabIndex={-1}
-                  aria-label={`Opcje: ${name}`}
-                  title="Opcje"
+                  aria-label={shellMessages.t('tree.optionsOf', { name })}
+                  title={shellMessages.t('tree.options')}
                   className="grid size-5 place-items-center rounded text-sidebar-muted opacity-0 transition-opacity group-hover/head:opacity-100 hover:bg-sidebar-hover hover:text-white aria-expanded:opacity-100 pointer-coarse:opacity-100"
                 >
                   <Ellipsis className="size-3.5" />
@@ -373,7 +374,7 @@ function RenameInput({ initial, onDone }: { initial: string; onDone: (name: stri
   return (
     <input
       autoFocus
-      aria-label="Nazwa"
+      aria-label={shellMessages.t('tree.name')}
       maxLength={40}
       value={value}
       onFocus={(e) => e.currentTarget.select()}
@@ -476,8 +477,8 @@ export function SidebarTreeItem({ id, groupId, kind, active, icon, label, name, 
                 }}
                 type="button"
                 tabIndex={-1}
-                aria-label={`Opcje: ${name}`}
-                title="Opcje"
+                aria-label={shellMessages.t('tree.optionsOf', { name })}
+                title={shellMessages.t('tree.options')}
                 className="hidden size-5 place-items-center rounded text-sidebar-muted group-hover/row:grid hover:bg-white/10 hover:text-white aria-expanded:grid pointer-coarse:grid"
               >
                 <Ellipsis className="size-3.5" />
@@ -525,7 +526,7 @@ export function SidebarTreeMore({ hidden, expanded, onToggle }: { hidden: number
       <span className="flex size-5 shrink-0 items-center justify-center">
         <ChevronDown className={cn('size-4 transition-transform', expanded && 'rotate-180')} />
       </span>
-      <span className="min-w-0 flex-1 truncate">{expanded ? 'Pokaż mniej' : `+${hidden} więcej`}</span>
+      <span className="min-w-0 flex-1 truncate">{expanded ? shellMessages.t('sidebar.showLess') : shellMessages.t('sidebar.showMore', { count: hidden })}</span>
     </div>
   );
 }
@@ -577,14 +578,14 @@ export function itemMoveMenu(opts: {
   if (current && current.items.length > 1) {
     items.push({ type: 'separator' });
     items.push({
-      label: 'Przesuń wyżej',
+      label: shellMessages.t('tree.moveUp'),
       icon: <MoveUp />,
       hint: 'Alt+↑',
       disabled: index <= 0,
       onSelect: () => onChange(moveItem(groups, itemId, current.id, index <= 1 ? 'start' : { before: current.items[index - 1]! })),
     });
     items.push({
-      label: 'Przesuń niżej',
+      label: shellMessages.t('tree.moveDown'),
       icon: <MoveDown />,
       hint: 'Alt+↓',
       disabled: index >= current.items.length - 1,
@@ -628,15 +629,15 @@ export function useGroupActions(sg: SidebarGroupsApi, copy: GroupCopy) {
   const remove = (group: SidebarGroup) => {
     const before = groups;
     sg.setGroups((cur) => deleteGroup(cur, group.id));
-    toast.success(copy.removed(group.name), { action: { label: 'Cofnij', onClick: () => sg.setGroups(before) } });
+    toast.success(copy.removed(group.name), { action: { label: shellMessages.t('tree.undo'), onClick: () => sg.setGroups(before) } });
   };
 
   const groupMenu = (group: SidebarGroup): MenuItem[] => {
     const i = groups.findIndex((g) => g.id === group.id);
     return [
-      { label: 'Zmień nazwę', icon: <Pencil />, hint: 'F2', onSelect: () => setRenaming(group.id) },
-      { label: 'Przesuń wyżej', icon: <MoveUp />, hint: 'Alt+↑', disabled: i <= 0, onSelect: () => move(group.id)(-1) },
-      { label: 'Przesuń niżej', icon: <MoveDown />, hint: 'Alt+↓', disabled: i >= groups.length - 1, onSelect: () => move(group.id)(1) },
+      { label: shellMessages.t('tree.rename'), icon: <Pencil />, hint: 'F2', onSelect: () => setRenaming(group.id) },
+      { label: shellMessages.t('tree.moveUp'), icon: <MoveUp />, hint: 'Alt+↑', disabled: i <= 0, onSelect: () => move(group.id)(-1) },
+      { label: shellMessages.t('tree.moveDown'), icon: <MoveDown />, hint: 'Alt+↓', disabled: i >= groups.length - 1, onSelect: () => move(group.id)(1) },
       { type: 'separator' },
       { label: copy.remove, icon: <Trash2 />, danger: true, onSelect: () => remove(group) },
     ];
@@ -650,15 +651,15 @@ export function useGroupActions(sg: SidebarGroupsApi, copy: GroupCopy) {
     const items: MenuItem[] = [{ label: copy.create, icon: <FolderPlus />, onSelect: () => create() }];
     if (layout.source === 'personal' && layout.orgDefault) items.push({ label: copy.reset, icon: <RotateCcw />, onSelect: () => sg.resetToDefault() });
     if (sg.canPublish && (groups.length > 0 || layout.orgDefault)) {
-      items.push({ type: 'separator' }, { type: 'label', label: 'Dla całej organizacji' });
+      items.push({ type: 'separator' }, { type: 'label', label: shellMessages.t('tree.forOrg') });
       if (groups.length > 0) {
         items.push({
           label: copy.publish,
           icon: <Building2 />,
           onSelect: () =>
             void sg.publishDefault(groups).then(
-              () => toast.success(copy.published, { description: 'Zobaczą je osoby, które nie ułożyły jeszcze własnych.' }),
-              () => toast.error('Nie udało się zapisać domyślnych'),
+              () => toast.success(copy.published, { description: shellMessages.t('tree.publishedBody') }),
+              () => toast.error(shellMessages.t('tree.publishFailed')),
             ),
         });
       }
@@ -667,7 +668,7 @@ export function useGroupActions(sg: SidebarGroupsApi, copy: GroupCopy) {
           label: copy.unpublish,
           icon: <FolderMinus />,
           danger: true,
-          onSelect: () => void sg.publishDefault(null).catch(() => toast.error('Nie udało się usunąć domyślnych')),
+          onSelect: () => void sg.publishDefault(null).catch(() => toast.error(shellMessages.t('tree.unpublishFailed'))),
         });
       }
     }

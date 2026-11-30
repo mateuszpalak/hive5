@@ -7,6 +7,7 @@ import { Button, cn, Dialog, EmptyState } from '@/ui';
 import { rightSidebarSections } from './modules';
 import { registerRightPanelHost, RIGHT_PANEL_SHORTCUT, usePagePanelTitle, useRightPanel } from './right-panel';
 import { TopBarButton } from './top-bar-slots';
+import { shellMessages } from './messages';
 
 /**
  * The right sidebar (PLQ-444): on every screen, the mirror of the left section sidebar. It shows the
@@ -17,7 +18,6 @@ import { TopBarButton } from './top-bar-slots';
 const IS_MAC = detectMac();
 export const RIGHT_SIDEBAR_ID = 'right-sidebar';
 const TOGGLE_ID = 'right-sidebar-toggle';
-const EMPTY_TITLE = 'Brak dodatkowych opcji dla tego widoku';
 
 /** The right sidebar's blocks for a section and path, in order. */
 export function rightBlocks(nav: string | null | undefined, pathname: string, sections: readonly RightSidebarSection[] = rightSidebarSections): RightSidebarSection[] {
@@ -40,7 +40,7 @@ function Body({ blocks, empty }: { blocks: RightSidebarSection[]; empty: boolean
       {blocks.map(({ id, component: Block }) => (
         <Block key={id} />
       ))}
-      {empty && <EmptyState size="sm" icon={<SlidersHorizontal />} title={EMPTY_TITLE} description="Zaawansowane funkcje i edycja pojawią się tu na ekranach, które je mają." />}
+      {empty && <EmptyState size="sm" icon={<SlidersHorizontal />} title={shellMessages.t('right.empty')} description={shellMessages.t('right.emptyBody')} />}
     </>
   );
 }
@@ -112,7 +112,7 @@ export function RightSidebar({ section }: { section: NavItem }) {
       <aside
         ref={panelRef}
         id={RIGHT_SIDEBAR_ID}
-        aria-label={`${title} — panel opcji`}
+        aria-label={shellMessages.t('right.panelOf', { title })}
         tabIndex={-1}
         inert={!open}
         aria-hidden={!open || undefined}
@@ -120,7 +120,13 @@ export function RightSidebar({ section }: { section: NavItem }) {
       >
         <header className="flex h-11 shrink-0 items-center gap-2 border-b border-border pr-2 pl-4">
           <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{title}</h2>
-          <Button variant="ghost" size="icon-sm" onClick={close} aria-label="Zamknij panel" title={`Zamknij panel (${formatShortcut(RIGHT_PANEL_SHORTCUT, IS_MAC)})`}>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={close}
+            aria-label={shellMessages.t('right.close')}
+            title={shellMessages.t('right.closeShortcut', { shortcut: formatShortcut(RIGHT_PANEL_SHORTCUT, IS_MAC) })}
+          >
             <X className="size-4" />
           </Button>
         </header>
@@ -134,12 +140,12 @@ export function RightSidebar({ section }: { section: NavItem }) {
 export function RightSidebarToggle({ section }: { section: NavItem }) {
   const { open, setOpen } = useRightPanel();
   const { title } = useSidebarContent(section);
-  const label = open ? 'Ukryj panel opcji' : 'Pokaż panel opcji';
+  const label = open ? shellMessages.t('right.hide') : shellMessages.t('right.show');
   return (
     <TopBarButton
       id={TOGGLE_ID}
       aria-label={label}
-      title={`${label} „${title}” (${formatShortcut(RIGHT_PANEL_SHORTCUT, IS_MAC)})`}
+      title={shellMessages.t('right.toggleTitle', { label, title, shortcut: formatShortcut(RIGHT_PANEL_SHORTCUT, IS_MAC) })}
       aria-controls={RIGHT_SIDEBAR_ID}
       aria-expanded={open}
       onClick={() => setOpen(!open)}
@@ -153,7 +159,7 @@ export function RightSidebarToggle({ section }: { section: NavItem }) {
 export function RightSidebarPhoneButton() {
   const { toggle } = useRightPanel();
   return (
-    <Button variant="ghost" size="icon" aria-label="Panel opcji" aria-haspopup="dialog" onClick={toggle}>
+    <Button variant="ghost" size="icon" aria-label={shellMessages.t('right.panel')} aria-haspopup="dialog" onClick={toggle}>
       <PanelRight className="size-5" />
     </Button>
   );

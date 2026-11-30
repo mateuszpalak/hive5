@@ -2,6 +2,9 @@ import { useRouterState } from '@tanstack/react-router';
 import { History, ListChecks, Workflow } from 'lucide-react';
 import { SidebarLink, SidebarNavGroup } from '@/shell';
 import { usePendingApprovals } from './api';
+import { workflowsMessages } from './messages';
+
+const { t } = workflowsMessages;
 
 type Tab = 'workflows' | 'runs' | 'approvals';
 
@@ -22,9 +25,9 @@ export function WorkflowViewsSection() {
   const approvals = usePendingApprovals();
   return (
     <SidebarNavGroup>
-      <SidebarLink to="/workflows" active={view === 'workflows'} icon={<Workflow />} label="Definicje" />
-      <SidebarLink to="/workflows" search={{ tab: 'runs' }} active={view === 'runs'} icon={<History />} label="Przebiegi" />
-      <SidebarLink to="/workflows" search={{ tab: 'approvals' }} active={view === 'approvals'} icon={<ListChecks />} label="Do zatwierdzenia" count={approvals.data?.length ?? 0} />
+      <SidebarLink to="/workflows" active={view === 'workflows'} icon={<Workflow />} label={t('definitions')} />
+      <SidebarLink to="/workflows" search={{ tab: 'runs' }} active={view === 'runs'} icon={<History />} label={t('runs')} />
+      <SidebarLink to="/workflows" search={{ tab: 'approvals' }} active={view === 'approvals'} icon={<ListChecks />} label={t('toApprove')} count={approvals.data?.length ?? 0} />
     </SidebarNavGroup>
   );
 }

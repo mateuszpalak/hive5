@@ -8,6 +8,9 @@ import { AgentAvatar, AgentStatusBadge } from './components';
 import { PERMISSIONS, relativeTime } from './format';
 import type { AgentDetails } from './types';
 import { openNewAgent } from './team-templates';
+import { agentsMessages } from './messages';
+
+const { t } = agentsMessages;
 
 function AgentCard({ agent }: { agent: AgentDetails }) {
   const navigate = useNavigate();
@@ -21,7 +24,7 @@ function AgentCard({ agent }: { agent: AgentDetails }) {
         <AgentAvatar agent={agent} size="lg" />
         <div className="min-w-0 flex-1">
           <p className="truncate font-semibold">{agent.name}</p>
-          <p className="line-clamp-2 text-sm text-muted">{agent.role || agent.description || 'Agent bez opisu roli'}</p>
+          <p className="line-clamp-2 text-sm text-muted">{agent.role || agent.description || t('list.noRole')}</p>
           {agentStatus(agent) && (
             <p className="mt-1 flex text-sm text-fg">
               <StatusText status={agentStatus(agent)} />
@@ -48,7 +51,7 @@ function AgentCard({ agent }: { agent: AgentDetails }) {
         </span>
         {agent.skills.length > 0 && <span>{agent.skills.length} skill(i)</span>}
         {agent.source === 'marketplace' && <Badge>Marketplace</Badge>}
-        <span className="ml-auto">{agent.lastRunAt ? `ostatnio ${relativeTime(agent.lastRunAt)}` : 'jeszcze nie pracował'}</span>
+        <span className="ml-auto">{agent.lastRunAt ? t('list.lastRun', { when: relativeTime(agent.lastRunAt) }) : t('list.neverRan')}</span>
       </div>
     </button>
   );
@@ -67,12 +70,12 @@ export function AgentsPage() {
   return (
     <div className="flex h-full flex-col">
       <PageHeader
-        title="Agenci"
-        description="Członkowie zespołu AI — każdy z rolą, cechami, skillami i dostępem do aplikacji."
+        title={t('list.title')}
+        description={t('list.description')}
         icon={<Bot />}
         actions={
           <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => openNewAgent()}>
-            Nowy agent
+            {t('newAgent')}
           </Button>
         }
       />
@@ -80,7 +83,7 @@ export function AgentsPage() {
         <div className="mx-auto w-full max-w-6xl space-y-6 p-4 sm:p-6">
           {approvals && approvals.length > 0 && (
             <section className="space-y-2">
-              <h2 className="text-sm font-semibold text-muted uppercase">Czeka na Twoją decyzję</h2>
+              <h2 className="text-sm font-semibold text-muted uppercase">{t('list.waiting')}</h2>
               <div className="grid gap-3 lg:grid-cols-2">
                 {approvals.map((a) => (
                   <ApprovalCard key={a.id} approval={a} showAgent />
@@ -92,7 +95,7 @@ export function AgentsPage() {
           {(agents?.length ?? 0) > 4 && (
             <div className="relative max-w-sm">
               <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-subtle" />
-              <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Szukaj agenta…" className="pl-9" aria-label="Szukaj agenta" />
+              <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('list.search')} className="pl-9" aria-label={t('list.searchLabel')} />
             </div>
           )}
 
@@ -106,12 +109,12 @@ export function AgentsPage() {
             <EmptyState
               icon={<Bot />}
               {...(query ? {} : { illustration: ILLUSTRATIONS.bee, size: 'lg' as const })}
-              title={query ? 'Brak pasujących agentów' : 'Ul czeka na pierwszą pszczołę'}
-              description={query ? 'Zmień wyszukiwaną frazę.' : 'Utwórz agenta z własną rolą i instrukcjami albo zaproś gotowego z Marketplace.'}
+              title={query ? t('list.noMatch') : t('list.empty')}
+              description={query ? t('list.noMatchHint') : t('list.emptyHint')}
               action={
                 !query && (
                   <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => openNewAgent()}>
-                    Nowy agent
+                    {t('newAgent')}
                   </Button>
                 )
               }

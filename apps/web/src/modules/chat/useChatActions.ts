@@ -8,6 +8,7 @@ import { applyMessage, removeMessage, setReactions, toggleReactionLocal, type Me
 import type { MessageActions } from './components/MessageItem';
 import { openReminderDialog } from './reminders/hooks';
 import type { ChatMessage, ThreadData } from './types';
+import { chatMessages } from './messages';
 
 /** Deep link of a message: channel, DM tab (`c`, PLQ-407), thread, message. */
 export function messageLink(m: Pick<ChatMessage, 'id' | 'channelId' | 'threadId' | 'conversationId'>): string {
@@ -78,7 +79,7 @@ export function usePostMessage(channelId: Id, threadId: Id | null = null, opts: 
       } catch (err) {
         // drop the optimistic row; the composer keeps the text so the user can retry
         removeOptimistic(qc, channelId, threadId, optimistic.id);
-        toast.error('Nie udało się wysłać wiadomości', { description: (err as Error).message });
+        toast.error(chatMessages.t('sendFailed'), { description: (err as Error).message });
         return null;
       }
     },
@@ -124,7 +125,7 @@ export function useChatActions(opts: { onReply: (m: ChatMessage) => void }): { a
           .then((reactions) => setReactions(qc, m.channelId, m.id, reactions))
           .catch((err: Error) => {
             setReactions(qc, m.channelId, m.id, before);
-            toast.error('Nie udało się dodać reakcji', { description: err.message });
+            toast.error(chatMessages.t('reactFailed'), { description: err.message });
           });
       },
       onEdit: async (m, body) => {
@@ -132,7 +133,7 @@ export function useChatActions(opts: { onReply: (m: ChatMessage) => void }): { a
           const message = await chatApi.edit(m.id, body);
           applyMessage(qc, message);
         } catch (err) {
-          toast.error('Nie udało się zapisać zmian', { description: (err as Error).message });
+          toast.error(chatMessages.t('editFailed'), { description: (err as Error).message });
           throw err;
         }
       },
@@ -144,15 +145,15 @@ export function useChatActions(opts: { onReply: (m: ChatMessage) => void }): { a
         const url = platform.isNative ? path : `${window.location.origin}${path}`;
         void navigator.clipboard
           ?.writeText(url)
-          .then(() => toast.success('Skopiowano link do wiadomości'))
-          .catch(() => toast.error('Nie udało się skopiować linku'));
+          .then(() => toast.success(chatMessages.t('linkCopied')))
+          .catch(() => toast.error(chatMessages.t('linkCopyFailed')));
       },
       onRemind: (m) => openReminderDialog({ mode: 'message', message: m }),
       onCancelAgent: (m) => {
         void chatApi
           .cancelAgent(m.id)
-          .then((r) => !r.cancelled && toast.info('Odpowiedź już się zakończyła'))
-          .catch((err: Error) => toast.error('Nie udało się przerwać', { description: err.message }));
+          .then((r) => !r.cancelled && toast.info(chatMessages.t('replyFinished')))
+          .catch((err: Error) => toast.error(chatMessages.t('stopFailed'), { description: err.message }));
       },
     }),
     [qc, user.id, onReply],
@@ -166,7 +167,7 @@ export function useChatActions(opts: { onReply: (m: ChatMessage) => void }): { a
       removeMessage(qc, deleteFor.channelId, deleteFor.id, deleteFor.threadId);
       setDeleteFor(null);
     } catch (err) {
-      toast.error('Nie udało się usunąć wiadomości', { description: (err as Error).message });
+      toast.error(chatMessages.t('deleteFailed'), { description: (err as Error).message });
     } finally {
       setDeleting(false);
     }

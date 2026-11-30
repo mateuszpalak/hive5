@@ -1,10 +1,14 @@
 import { CalendarClock, CircleDot, Flag, GitBranch, Hand, Play, ShieldCheck, Webhook, Wrench, Zap } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Badge, Card, Markdown, cn } from '@/ui';
-import { CHANNEL_TEMPLATE_TYPE_LABELS, channelTemplateSpecSchema } from '@hive/contracts';
-import { KIND_META } from './lib';
+import { channelTemplateSpecSchema } from '@hive/contracts';
+import { lazyRecord } from '@/shell';
+import { KIND_META, TEMPLATE_TYPE_LABEL } from './lib';
 import { ttlLabel } from './templates/NewChannelFromTemplate';
 import type { CatalogItemDetail } from './types';
+import { marketplaceMessages } from './messages';
+
+const { t: tr } = marketplaceMessages;
 
 /** Strip YAML frontmatter from SKILL.md. */
 export function stripFrontmatter(text: string): { meta: Record<string, string>; body: string } {
@@ -32,29 +36,34 @@ interface WfEdge {
   label?: string;
 }
 
-const NODE_META: Record<string, { label: string; icon: ReactNode; tone: string }> = {
-  start: { label: 'Start', icon: <Play />, tone: 'text-success' },
-  end: { label: 'Koniec', icon: <Flag />, tone: 'text-muted' },
-  agent: { label: 'Agent', icon: <CircleDot />, tone: 'text-info' },
-  approval: { label: 'Bramka', icon: <ShieldCheck />, tone: 'text-warning' },
-  condition: { label: 'Warunek', icon: <GitBranch />, tone: 'text-muted' },
-  action: { label: 'Akcja', icon: <Wrench />, tone: 'text-info' },
-  human_task: { label: 'Zadanie dla człowieka', icon: <Hand />, tone: 'text-accent' },
+function nodeMeta(kind: string, icon: ReactNode, tone: string): { readonly label: string; readonly icon: ReactNode; readonly tone: string } {
+  return {
+    get label() {
+      return tr(`node.${kind as 'start'}`);
+    },
+    icon,
+    tone,
+  };
+}
+
+const NODE_META: Record<string, { readonly label: string; readonly icon: ReactNode; readonly tone: string }> = {
+  start: nodeMeta('start', <Play />, 'text-success'),
+  end: nodeMeta('end', <Flag />, 'text-muted'),
+  agent: nodeMeta('agent', <CircleDot />, 'text-info'),
+  approval: nodeMeta('approval', <ShieldCheck />, 'text-warning'),
+  condition: nodeMeta('condition', <GitBranch />, 'text-muted'),
+  action: nodeMeta('action', <Wrench />, 'text-info'),
+  human_task: nodeMeta('human_task', <Hand />, 'text-accent'),
 };
 
-const APPROVERS: Record<string, string> = {
-  project_admins: 'administratorzy projektu',
-  org_admins: 'administratorzy organizacji',
-  task_assignee: 'osoba przypisana do zadania',
-  workflow_starter: 'osoba, która uruchomiła workflow',
-};
+const APPROVERS: Readonly<Record<string, string>> = lazyRecord(['project_admins', 'org_admins', 'task_assignee', 'workflow_starter'] as const, (k) => tr(`approvers.${k}`));
 
 export function WorkflowSteps({ json }: { json: string }) {
   let graph: { nodes: WfNode[]; edges: WfEdge[] };
   try {
     graph = JSON.parse(json) as { nodes: WfNode[]; edges: WfEdge[] };
   } catch {
-    return <p className="text-sm text-danger">Niepoprawny workflow.json</p>;
+    return <p className="text-sm text-danger">{tr('invalidWorkflowJson')}</p>;
   }
   const nodes = [...graph.nodes].sort((a, b) => a.position.y - b.position.y || a.position.x - b.position.x);
   const label = (id: string) => graph.nodes.find((n) => n.id === id)?.data.label ?? id;
@@ -75,13 +84,14 @@ export function WorkflowSteps({ json }: { json: string }) {
               </div>
               {n.type === 'approval' && (
                 <p className="mt-1 text-sm text-muted">
-                  Zatwierdza: {typeof n.data['approvers'] === 'string' ? (APPROVERS[n.data['approvers']] ?? n.data['approvers']) : 'wskazane osoby'}. {String(n.data['criteria'] ?? '')}
+                  {tr('approves', { who: typeof n.data['approvers'] === 'string' ? (APPROVERS[n.data['approvers']] ?? n.data['approvers']) : tr('approvers.selected') })}{' '}
+                  {String(n.data['criteria'] ?? '')}
                 </p>
               )}
               {n.type === 'condition' && <code className="mt-1 block font-mono text-xs text-muted">{String(n.data['expression'] ?? '')}</code>}
               {n.type === 'human_task' && <p className="mt-1 text-sm text-muted">{String(n.data['instruction'] ?? '')}</p>}
               {branches.length > 0 && (
-                <p className="mt-1 text-xs text-subtle">{branches.map((b) => `${b.condition === 'rejected' ? 'odrzucenie' : (b.label ?? b.condition)} → ${label(b.target)}`).join(' · ')}</p>
+                <p className="mt-1 text-xs text-subtle">{branches.map((b) => `${b.condition === 'rejected' ? tr('rejection') : (b.label ?? b.condition)} → ${label(b.target)}`).join(' · ')}</p>
               )}
             </div>
           </li>
@@ -92,12 +102,7 @@ export function WorkflowSteps({ json }: { json: string }) {
 }
 
 const TRIGGER_ICON = { schedule: <CalendarClock />, webhook: <Webhook />, event: <Zap /> };
-const ACTION_LABEL: Record<string, string> = {
-  run_agent: 'Uruchom agenta',
-  run_workflow: 'Uruchom workflow',
-  create_task: 'Utwórz zadanie',
-  post_message: 'Wyślij wiadomość',
-};
+const ACTION_LABEL: Readonly<Record<string, string>> = lazyRecord(['run_agent', 'run_workflow', 'create_task', 'post_message'] as const, (k) => tr(`actionKind.${k}`));
 
 export function AutomationSummary({ json }: { json: string }) {
   let a: {
@@ -108,21 +113,21 @@ export function AutomationSummary({ json }: { json: string }) {
   try {
     a = JSON.parse(json) as typeof a;
   } catch {
-    return <p className="text-sm text-danger">Niepoprawny automation.json</p>;
+    return <p className="text-sm text-danger">{tr('invalidAutomationJson')}</p>;
   }
   const t = a.trigger;
   const triggerText =
     t.kind === 'schedule'
-      ? `Harmonogram: ${String(t['cron'])} (${String(t['timezone'] ?? 'Europe/Warsaw')})`
+      ? tr('schedule', { cron: String(t['cron']), timezone: String(t['timezone'] ?? 'Europe/Warsaw') })
       : t.kind === 'webhook'
         ? `Webhook ${String(t['source'])}: ${String(t['event'])}`
-        : `Zdarzenie: ${String(t['event'])}`;
+        : tr('event', { event: String(t['event']) });
   return (
     <div className="space-y-3">
       <Card className="flex items-center gap-3 p-3 [&>svg]:size-5 [&>svg]:text-accent">
         {TRIGGER_ICON[t.kind]}
         <div>
-          <p className="text-xs font-semibold text-muted uppercase">Wyzwalacz</p>
+          <p className="text-xs font-semibold text-muted uppercase">{tr('trigger')}</p>
           <p className="text-sm">{triggerText}</p>
         </div>
       </Card>
@@ -141,7 +146,9 @@ export function AutomationSummary({ json }: { json: string }) {
           </li>
         ))}
       </ol>
-      {a.settings && a.settings.length > 0 && <p className="text-xs text-muted">Przy włączaniu podasz: {a.settings.map((s) => `${s.label}${s.required ? ' *' : ''}`).join(', ')}.</p>}
+      {a.settings && a.settings.length > 0 && (
+        <p className="text-xs text-muted">{tr('youWillProvideWhenTurning', { value: a.settings.map((s) => `${s.label}${s.required ? ' *' : ''}`).join(', ') })}</p>
+      )}
     </div>
   );
 }
@@ -163,25 +170,25 @@ function AppSummary({ item }: { item: CatalogItemDetail }) {
     ) : null;
   return (
     <div className="space-y-3">
-      {list('Narzędzia dla agentów', section.tools)}
-      {list('Akcje workflow', section.actions)}
-      {list('Webhooki', section.webhooks)}
+      {list(tr('toolsForAgents'), section.tools)}
+      {list(tr('workflowActions'), section.actions)}
+      {list(tr('webhooks'), section.webhooks)}
       {list(
-        'Modele',
+        tr('models'),
         section.models?.map((m) => m.label),
       )}
-      {item.codeAvailable === false && item.installable && <p className="text-sm text-warning">Kod tej aplikacji nie jest jeszcze dostępny na serwerze.</p>}
+      {item.codeAvailable === false && item.installable && <p className="text-sm text-warning">{tr('theCodeOfThisApp')}</p>}
     </div>
   );
 }
 
 function AgentSummary({ item }: { item: CatalogItemDetail }) {
   const a = (item.manifest['agent'] ?? {}) as { role?: string; persona?: string; model?: string; permissions?: string };
-  const PERM: Record<string, string> = { read_only: 'tylko odczyt', ask_first: 'pyta przed zmianami', full: 'pełne' };
+  const PERM: Readonly<Record<string, string>> = lazyRecord(['read_only', 'ask_first', 'full'] as const, (k) => tr(`perm.${k}`));
   return (
     <dl className="grid grid-cols-1 gap-3 rounded-xl border border-border bg-surface-2/50 p-3 text-sm sm:grid-cols-3">
       <div>
-        <dt className="text-xs text-muted">Rola</dt>
+        <dt className="text-xs text-muted">{tr('role')}</dt>
         <dd>{a.role}</dd>
       </div>
       <div>
@@ -189,12 +196,12 @@ function AgentSummary({ item }: { item: CatalogItemDetail }) {
         <dd>{a.model}</dd>
       </div>
       <div>
-        <dt className="text-xs text-muted">Uprawnienia</dt>
+        <dt className="text-xs text-muted">{tr('permissions')}</dt>
         <dd>{PERM[a.permissions ?? ''] ?? a.permissions}</dd>
       </div>
       {a.persona && (
         <div className="sm:col-span-3">
-          <dt className="text-xs text-muted">Cechy</dt>
+          <dt className="text-xs text-muted">{tr('traits')}</dt>
           <dd>{a.persona}</dd>
         </div>
       )}
@@ -215,15 +222,15 @@ export function ChannelTemplateSummary({ item }: { item: CatalogItemDetail }) {
   );
   return (
     <dl className="grid grid-cols-1 gap-3 rounded-xl border border-border bg-surface-2/50 p-3 text-sm sm:grid-cols-3">
-      {row('Typ', CHANNEL_TEMPLATE_TYPE_LABELS[t.type])}
-      {row('Widoczność', t.visibility === 'private' ? 'prywatny' : 'publiczny')}
-      {row('Czas życia', ttlLabel(t.ttlDays))}
-      {row('Nazwa kanału', <code className="font-mono text-xs">{t.namePattern}</code>)}
-      {row('Agenci', t.agents.length ? t.agents.join(', ') : '—')}
-      {row('Przypięte', [...t.workflows, ...t.automations].join(', ') || '—')}
+      {row(tr('type'), TEMPLATE_TYPE_LABEL[t.type])}
+      {row(tr('visibility'), t.visibility === 'private' ? tr('private') : tr('public'))}
+      {row(tr('lifetime'), ttlLabel(t.ttlDays))}
+      {row(tr('channelName'), <code className="font-mono text-xs">{t.namePattern}</code>)}
+      {row(tr('agents'), t.agents.length ? t.agents.join(', ') : '–')}
+      {row(tr('pinned'), [...t.workflows, ...t.automations].join(', ') || '–')}
       {t.variables.length > 0 && (
         <div className="sm:col-span-3">
-          <dt className="text-xs text-muted">Pola formularza</dt>
+          <dt className="text-xs text-muted">{tr('formFields')}</dt>
           <dd className="mt-1 flex flex-wrap gap-1">
             {t.variables.map((v) => (
               <Badge key={v.key} title={v.help}>
@@ -267,8 +274,8 @@ export function ContentView({ item }: { item: CatalogItemDetail }) {
           <ChannelTemplateSummary item={item} />
           {content && (
             <section>
-              <h3 className="mb-2 text-sm font-semibold">Dokument startowy</h3>
-              <p className="mb-2 text-xs text-muted">Zmienne w {'{{nawiasach}}'} zostaną wypełnione przy tworzeniu kanału.</p>
+              <h3 className="mb-2 text-sm font-semibold">{tr('startingDocument')}</h3>
+              <p className="mb-2 text-xs text-muted">{tr('canvasVariables', { example: `{{${tr('bracesWord')}}}` })}</p>
               <div className="rounded-xl border border-border bg-surface p-4">
                 <Markdown>{content}</Markdown>
               </div>
@@ -282,7 +289,7 @@ export function ContentView({ item }: { item: CatalogItemDetail }) {
         <div className="space-y-4">
           {meta['description'] && (
             <div className="rounded-xl border border-accent/30 bg-accent-soft/40 p-3 text-sm">
-              <p className="text-xs font-semibold text-muted uppercase">Kiedy agent używa tego skilla</p>
+              <p className="text-xs font-semibold text-muted uppercase">{tr('whenTheAgentUsesThis')}</p>
               <p className="mt-1">{meta['description']}</p>
             </div>
           )}

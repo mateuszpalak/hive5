@@ -5,6 +5,9 @@ import { parseStopPattern, type AgentStopRule, type Id, type StopRuleInfo, type 
 import { api, useServerCapability, useSession } from '@/shell';
 import { Badge, Button, Card, CardHeader, Field, Input, Select, Spinner, toast } from '@/ui';
 import { relativeTime } from './format';
+import { rulesMessages } from './rules.messages';
+
+const { t } = rulesMessages;
 
 /**
  * PLQ-434 Settings › Stop rules: the built-in stop rules (always on, can't be switched
@@ -32,7 +35,7 @@ function useAddStopRule() {
   return useMutation({
     mutationFn: (body: { label: string; pattern: string; description?: string; projectId?: Id | null }) => api.post<{ rule: AgentStopRule }>('/api/agents/stop-rules', body),
     onSuccess: ({ rule }) => {
-      toast.success('Dodano regułę zatrzymania', { description: `Agenci zawsze zapytają przed: ${rule.pattern}` });
+      toast.success(t('stop.added'), { description: t('stop.addedHint', { pattern: rule.pattern }) });
       void qc.invalidateQueries({ queryKey: stopRuleKeys.all });
     },
   });
@@ -43,10 +46,10 @@ function useRemoveStopRule() {
   return useMutation({
     mutationFn: (id: Id) => api.delete<{ rule: AgentStopRule }>(`/api/agents/stop-rules/${id}`),
     onSuccess: () => {
-      toast.success('Usunięto regułę zatrzymania');
+      toast.success(t('stop.removed'));
       void qc.invalidateQueries({ queryKey: stopRuleKeys.all });
     },
-    onError: (err) => toast.error('Nie udało się usunąć reguły', { description: (err as Error).message }),
+    onError: (err) => toast.error(t('stop.removeFailed'), { description: (err as Error).message }),
   });
 }
 
@@ -59,7 +62,7 @@ function BuiltinRow({ rule }: { rule: StopRuleInfo }) {
         <p className="text-xs text-muted">{rule.description}</p>
         {rule.examples && rule.examples.length > 0 && (
           <p className="text-xs text-subtle">
-            Np.{' '}
+            {t('stop.example')}{' '}
             {rule.examples.slice(0, 3).map((ex, i) => (
               <span key={ex}>
                 {i > 0 ? ', ' : ''}
@@ -70,7 +73,7 @@ function BuiltinRow({ rule }: { rule: StopRuleInfo }) {
         )}
       </div>
       <Badge tone="neutral" className="shrink-0">
-        <Lock aria-hidden /> Wbudowana
+        <Lock aria-hidden /> {t('stop.builtinBadge')}
       </Badge>
     </li>
   );
@@ -86,7 +89,7 @@ function CustomRow({ rule, canManage }: { rule: AgentStopRule; canManage: boolea
         <p className="font-mono text-[13px] [overflow-wrap:anywhere] text-fg">{rule.pattern}</p>
         {rule.description && <p className="text-xs text-muted">{rule.description}</p>}
         <div className="flex flex-wrap items-center gap-1">
-          <Badge tone="neutral">{rule.projectId ? `projekt: ${rule.projectName ?? '—'}` : 'cała organizacja'}</Badge>
+          <Badge tone="neutral">{rule.projectId ? t('stop.project', { name: rule.projectName ?? '–' }) : t('stop.org')}</Badge>
           <span className="text-xs text-muted">
             {rule.createdByName ? `${rule.createdByName}, ` : ''}
             {relativeTime(rule.createdAt)}
@@ -99,11 +102,11 @@ function CustomRow({ rule, canManage }: { rule: AgentStopRule; canManage: boolea
           variant="ghost"
           icon={<Trash2 className="size-4" />}
           loading={remove.isPending}
-          aria-label={`Usuń regułę ${rule.label}`}
+          aria-label={t('stop.removeRule', { rule: rule.label })}
           onClick={() => remove.mutate(rule.id)}
           className="shrink-0"
         >
-          Usuń
+          {t('delete')}
         </Button>
       )}
     </li>
@@ -130,7 +133,7 @@ function AddStopRuleForm({ onDone }: { onDone: () => void }) {
   return (
     <form
       className="space-y-3 rounded-lg border border-border bg-surface-2/50 p-3"
-      aria-label="Nowa reguła zatrzymania"
+      aria-label={t('stop.new')}
       onSubmit={(e) => {
         e.preventDefault();
         submit();
@@ -139,11 +142,7 @@ function AddStopRuleForm({ onDone }: { onDone: () => void }) {
         if (e.key === 'Escape') onDone();
       }}
     >
-      <Field
-        label="Polecenie"
-        help="Nazwa programu i słowa, które muszą wystąpić w tej kolejności. * zastępuje dowolny tekst, np. docker system prune, gh repo delete, npm run deploy:*"
-        error={patternError}
-      >
+      <Field label={t('stop.command')} help={t('stop.commandHelp')} error={patternError}>
         {(p) => (
           <Input
             {...p}
@@ -157,19 +156,17 @@ function AddStopRuleForm({ onDone }: { onDone: () => void }) {
           />
         )}
       </Field>
-      <Field label="Nazwa" help="Widoczna na karcie zgody: „Reguła zatrzymania: …”" error={touched && !label.trim() ? 'Podaj nazwę reguły' : undefined}>
-        {(p) => <Input {...p} value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Czyszczenie Dockera" maxLength={120} />}
+      <Field label={t('stop.name')} help={t('stop.nameHelp')} error={touched && !label.trim() ? t('stop.nameRequired') : undefined}>
+        {(p) => <Input {...p} value={label} onChange={(e) => setLabel(e.target.value)} placeholder={t('stop.namePlaceholder')} maxLength={120} />}
       </Field>
-      <Field label="Dlaczego (opcjonalnie)">
-        {(p) => <Input {...p} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Usuwa obrazy i wolumeny z danymi" maxLength={500} />}
-      </Field>
-      <Field label="Gdzie">
+      <Field label={t('stop.why')}>{(p) => <Input {...p} value={description} onChange={(e) => setDescription(e.target.value)} placeholder={t('stop.whyPlaceholder')} maxLength={500} />}</Field>
+      <Field label={t('stop.where')}>
         {(p) => (
           <Select {...p} value={projectId} onChange={(e) => setProjectId(e.target.value)}>
-            <option value="">Cała organizacja</option>
+            <option value="">{t('stop.wholeOrg')}</option>
             {projects.map((pr) => (
               <option key={pr.id} value={pr.id}>
-                Projekt: {pr.name}
+                {t('projectOption', { name: pr.name })}
               </option>
             ))}
           </Select>
@@ -177,10 +174,10 @@ function AddStopRuleForm({ onDone }: { onDone: () => void }) {
       </Field>
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" size="sm" variant="primary" icon={<Plus className="size-4" />} loading={add.isPending}>
-          Dodaj regułę
+          {t('stop.add')}
         </Button>
         <Button size="sm" variant="ghost" disabled={add.isPending} onClick={onDone}>
-          Anuluj
+          {t('cancel')}
         </Button>
       </div>
     </form>
@@ -195,24 +192,21 @@ export function StopRulesPanel() {
   if (!supported)
     return (
       <Card>
-        <CardHeader title="Reguły zatrzymania" description="Ten serwer Hive5 nie obsługuje jeszcze reguł zatrzymania. Poproś administratora o aktualizację serwera." />
+        <CardHeader title={t('stop.title')} description={t('stop.unsupported')} />
       </Card>
     );
   const data = query.data;
   return (
     <div className="space-y-4">
       <Card>
-        <CardHeader
-          title="Reguły zatrzymania"
-          description="Przed tymi poleceniami agent zawsze zatrzymuje się i czeka na człowieka — także w trybie „pełny dostęp” i mimo reguł „Zawsze pozwalaj na…”. Wystarczy, że pasuje jedno polecenie z łańcucha (&&, ;, |, bash -c, sudo)."
-        />
+        <CardHeader title={t('stop.title')} description={t('stop.description')} />
         <div className="px-4 pb-2">
           {query.isLoading ? (
             <Spinner />
           ) : query.error || !data ? (
-            <p className="pb-2 text-sm text-muted">Nie udało się wczytać reguł zatrzymania.</p>
+            <p className="pb-2 text-sm text-muted">{t('stop.loadFailed')}</p>
           ) : (
-            <ul className="divide-y divide-border" aria-label="Wbudowane reguły zatrzymania">
+            <ul className="divide-y divide-border" aria-label={t('stop.builtin')}>
               {data.builtin.map((r) => (
                 <BuiltinRow key={r.id} rule={r} />
               ))}
@@ -223,12 +217,12 @@ export function StopRulesPanel() {
       {data && (
         <Card>
           <CardHeader
-            title="Reguły organizacji"
-            description={data.canManage ? 'Własne polecenia, przed którymi agenci zawsze pytają. Wbudowanych reguł nie da się wyłączyć.' : 'Dodaje je i usuwa administrator organizacji.'}
+            title={t('stop.orgTitle')}
+            description={data.canManage ? t('stop.orgManage') : t('stop.orgMember')}
             actions={
               data.canManage && !adding ? (
                 <Button size="sm" variant="outline" icon={<Plus className="size-4" />} onClick={() => setAdding(true)}>
-                  Dodaj regułę
+                  {t('stop.add')}
                 </Button>
               ) : undefined
             }
@@ -236,13 +230,13 @@ export function StopRulesPanel() {
           <div className="space-y-3 px-4 pb-3">
             {adding && <AddStopRuleForm onDone={() => setAdding(false)} />}
             {data.custom.length ? (
-              <ul className="divide-y divide-border" aria-label="Reguły zatrzymania organizacji">
+              <ul className="divide-y divide-border" aria-label={t('stop.orgList')}>
                 {data.custom.map((r) => (
                   <CustomRow key={r.id} rule={r} canManage={data.canManage} />
                 ))}
               </ul>
             ) : (
-              !adding && <p className="text-sm text-muted">Brak własnych reguł — działają tylko wbudowane.</p>
+              !adding && <p className="text-sm text-muted">{t('stop.orgEmpty')}</p>
             )}
           </div>
         </Card>

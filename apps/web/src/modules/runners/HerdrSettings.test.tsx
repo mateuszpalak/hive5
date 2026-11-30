@@ -8,6 +8,7 @@ const herdrStatus = vi.fn();
 const configureHerdr = vi.fn();
 const patch = vi.fn();
 vi.mock('@/shell', async () => ({
+  ...(await vi.importActual<object>('@/lib/i18n')),
   useServerCapability: (await import('@/lib/server-contract')).useServerCapability,
   api: { patch: (...a: unknown[]) => patch(...a) },
   useSession: () => ({ org: { id: 'org-1' }, user: { id: 'u1' } }),

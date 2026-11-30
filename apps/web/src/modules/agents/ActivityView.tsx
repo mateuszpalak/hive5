@@ -22,6 +22,9 @@ import {
 import { activityVerbLabel, type AgentActivityRow, type AgentActivityVerb } from '@hive/contracts';
 import { cn, Spinner } from '@/ui';
 import { foldActivity, type ActivityItem } from './activity';
+import { agentsMessages } from './messages';
+
+const { t } = agentsMessages;
 
 /** PLAN §15.1 p.13: the run as readable rows "action · object · result". */
 
@@ -128,13 +131,13 @@ export function ActivityView({ rows, loading = false }: { rows: readonly AgentAc
   const items = useMemo(() => foldActivity(rows), [rows]);
   const errors = rows.filter((r) => r.status === 'error');
   if (loading && !rows.length) return <Spinner className="size-5" />;
-  if (!rows.length) return <p className="text-sm text-muted">Agent jeszcze nic nie zrobił.</p>;
+  if (!rows.length) return <p className="text-sm text-muted">{t('activity.none')}</p>;
   return (
-    <div className="space-y-1" aria-label="Przebieg pracy agenta">
+    <div className="space-y-1" aria-label={t('activity.label')}>
       {errors.length > 0 && (
         <p role="status" className="mb-2 flex items-center gap-2 text-sm font-medium text-danger">
           <AlertTriangle className="size-4" aria-hidden />
-          {errors.length === 1 ? 'Jeden krok zakończył się błędem' : `Kroki z błędem: ${errors.length}`}
+          {errors.length === 1 ? t('activity.oneError') : t('activity.errors', { count: errors.length })}
         </p>
       )}
       {items.map((item) => (item.kind === 'group' ? <Group key={item.key} item={item} /> : <RowLine key={item.key} row={item.row} />))}

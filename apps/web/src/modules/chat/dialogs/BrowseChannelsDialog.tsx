@@ -5,8 +5,10 @@ import { Archive, Hash, Lock, Plus, Search, Users } from 'lucide-react';
 import { useSession } from '@/shell';
 import { Badge, Button, Dialog, EmptyState, Input, Spinner, Switch, toast } from '@/ui';
 import { chatApi, chatKeys } from '../api';
-import { plural } from '../format';
 import type { ChannelSummary } from '../types';
+import { chatDialogMessages } from './messages';
+
+const { t: tr } = chatDialogMessages;
 
 export function BrowseChannelsDialog({ open, onClose, onCreate }: { open: boolean; onClose: () => void; onCreate: () => void }) {
   const { org } = useSession();
@@ -25,10 +27,10 @@ export function BrowseChannelsDialog({ open, onClose, onCreate }: { open: boolea
     mutationFn: (c: ChannelSummary) => chatApi.join(c.id),
     onSuccess: (c) => {
       void qc.invalidateQueries({ queryKey: chatKeys.channels(org.id) });
-      toast.success(`Dołączono do #${c.name}`);
+      toast.success(tr('browse.joined', { name: c.name }));
       go(c);
     },
-    onError: (err) => toast.error('Nie udało się dołączyć', { description: (err as Error).message }),
+    onError: (err) => toast.error(tr('browse.joinFailed'), { description: (err as Error).message }),
   });
 
   return (
@@ -36,8 +38,8 @@ export function BrowseChannelsDialog({ open, onClose, onCreate }: { open: boolea
       open={open}
       onClose={onClose}
       size="lg"
-      title="Przeglądaj kanały"
-      description="Publiczne kanały organizacji i prywatne, do których należysz. Zarchiwizowane pokażesz przełącznikiem."
+      title={tr('browse.title')}
+      description={tr('browse.description')}
       footer={
         <Button
           variant="outline"
@@ -47,25 +49,25 @@ export function BrowseChannelsDialog({ open, onClose, onCreate }: { open: boolea
             onCreate();
           }}
         >
-          Utwórz kanał
+          {tr('browse.create')}
         </Button>
       }
     >
       <div className="space-y-3">
         <div className="relative">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-subtle" />
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Szukaj kanałów…" className="pl-9" data-autofocus />
+          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr('browse.search')} className="pl-9" data-autofocus />
         </div>
         <label className="flex items-center gap-2 text-sm text-muted">
-          <Switch checked={archived} onChange={setArchived} label="Pokaż zarchiwizowane" />
-          Pokaż zarchiwizowane
+          <Switch checked={archived} onChange={setArchived} label={tr('browse.showArchived')} />
+          {tr('browse.showArchived')}
         </label>
         {list.isLoading ? (
           <div className="grid place-items-center py-10">
             <Spinner />
           </div>
         ) : !list.data?.length ? (
-          <EmptyState icon={<Hash />} title="Brak kanałów" description={q ? 'Spróbuj innej nazwy.' : archived ? 'Nie ma kanałów.' : 'Utwórz pierwszy kanał.'} />
+          <EmptyState icon={<Hash />} title={tr('browse.empty')} description={q ? tr('browse.tryOther') : archived ? tr('browse.noneArchived') : tr('browse.createFirst')} />
         ) : (
           <ul className="divide-y divide-border rounded-xl border border-border">
             {list.data.map((c) => (
@@ -76,22 +78,22 @@ export function BrowseChannelsDialog({ open, onClose, onCreate }: { open: boolea
                     <span className="truncate font-medium">{c.name}</span>
                     {c.archivedAt && (
                       <Badge>
-                        <Archive className="size-3" /> Archiwum
+                        <Archive className="size-3" /> {tr('browse.archive')}
                       </Badge>
                     )}
                   </span>
                   <span className="flex items-center gap-1.5 truncate text-xs text-muted">
-                    <Users className="size-3" /> {c.memberCount} {plural(c.memberCount, 'członek', 'członków', 'członków')}
+                    <Users className="size-3" /> {tr('browse.members', { count: c.memberCount })}
                     {c.topic && <span className="truncate">· {c.topic}</span>}
                   </span>
                 </button>
                 {c.isMember || c.archivedAt ? (
                   <Button size="sm" variant="ghost" onClick={() => go(c)}>
-                    Otwórz
+                    {tr('browse.open')}
                   </Button>
                 ) : (
                   <Button size="sm" variant="primary" loading={join.isPending && join.variables?.id === c.id} onClick={() => join.mutate(c)}>
-                    Dołącz
+                    {tr('browse.join')}
                   </Button>
                 )}
               </li>

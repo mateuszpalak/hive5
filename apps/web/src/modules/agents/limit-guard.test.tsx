@@ -6,7 +6,8 @@ import type { ChainBrake, LimitPause } from '@hive/contracts';
 const post = vi.fn();
 const get = vi.fn();
 let session = { user: { id: 'u1' }, org: { id: 'o1' }, admin: false };
-vi.mock('@/shell', () => ({
+vi.mock('@/shell', async () => ({
+  ...(await vi.importActual<object>('@/lib/i18n')),
   api: { post: (...a: unknown[]) => post(...a), get: (...a: unknown[]) => get(...a) },
   useSession: () => ({ user: session.user, org: session.org, hasRole: (r: string) => r === 'admin' && session.admin }),
   useWsEvent: () => {},
@@ -170,7 +171,7 @@ describe('LimitPauseCard', () => {
 describe('ChainBrakeCard', () => {
   it('shows who called whom, the cost, and continues with +N', async () => {
     wrap(<ChainBrakeCard brake={brake} inChat />);
-    expect(screen.getByText('Agenci rozmawiają ze sobą od 6 kroków — kontynuować?')).toBeTruthy();
+    expect(screen.getByText('Agenci rozmawiają ze sobą od 6 kroków: kontynuować?')).toBeTruthy();
     const chain = screen.getByRole('list', { name: 'Kto kogo wywołał' });
     expect(chain.textContent).toContain('AlaPracuś');
     expect(chain.textContent).toContain('PracuśPomocnik');

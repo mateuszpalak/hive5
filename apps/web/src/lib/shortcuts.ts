@@ -3,48 +3,62 @@
  * `mod` is ⌘ on macOS/iOS and Ctrl elsewhere; `alt` is ⌥ on macOS.
  */
 
+import { libMessages } from './messages';
+
+export type ShortcutGroup = 'navigation' | 'chat' | 'general';
+
 export interface ShortcutDef {
   id: string;
   keys: string;
-  label: string;
   /** group in the help dialog */
-  group: 'Nawigacja' | 'Czat' | 'Ogólne';
+  group: ShortcutGroup;
 }
 
 export const SHELL_SHORTCUTS = [
-  { id: 'palette', keys: 'mod+k', label: 'Szybki przełącznik (kanały, osoby, zadania…)', group: 'Nawigacja' },
-  { id: 'new-message', keys: 'mod+shift+k', label: 'Nowa wiadomość', group: 'Czat' },
-  { id: 'prev-unread', keys: 'alt+arrowup', label: 'Poprzedni nieprzeczytany kanał', group: 'Nawigacja' },
-  { id: 'next-unread', keys: 'alt+arrowdown', label: 'Następny nieprzeczytany kanał', group: 'Nawigacja' },
+  { id: 'palette', keys: 'mod+k', group: 'navigation' },
+  { id: 'new-message', keys: 'mod+shift+k', group: 'chat' },
+  { id: 'prev-unread', keys: 'alt+arrowup', group: 'navigation' },
+  { id: 'next-unread', keys: 'alt+arrowdown', group: 'navigation' },
   // ⌘J / Ctrl+J (Chrome's downloads on Windows/Linux, Safari's "jump to selection"): taken over in the app
-  { id: 'next-waiting', keys: 'mod+j', label: 'Następna rzecz czekająca na mnie (zgoda, wybór, plan, decyzja), po kolei, w kółko', group: 'Nawigacja' },
-  { id: 'mark-read', keys: 'escape', label: 'Oznacz bieżący kanał jako przeczytany', group: 'Czat' },
+  { id: 'next-waiting', keys: 'mod+j', group: 'navigation' },
+  { id: 'mark-read', keys: 'escape', group: 'chat' },
   // ⌘B stays free for bold in text fields (and is Firefox's bookmarks sidebar)
-  { id: 'toggle-sidebar', keys: 'mod+\\', label: 'Pokaż / ukryj panel boczny', group: 'Nawigacja' },
+  { id: 'toggle-sidebar', keys: 'mod+\\', group: 'navigation' },
   // ⇧⌘\ is Safari's tab overview; ⌥⌘\ mirrors ⌘\ for the panel on the other side
-  { id: 'toggle-right-panel', keys: 'mod+alt+\\', label: 'Pokaż / ukryj panel opcji po prawej (szczegóły, edycja, profil agenta)', group: 'Nawigacja' },
-  { id: 'help', keys: 'mod+/', label: 'Lista skrótów klawiaturowych', group: 'Ogólne' },
+  { id: 'toggle-right-panel', keys: 'mod+alt+\\', group: 'navigation' },
+  { id: 'help', keys: 'mod+/', group: 'general' },
 ] as const satisfies readonly ShortcutDef[];
 
 export type ShellShortcutId = (typeof SHELL_SHORTCUTS)[number]['id'];
 
 /** Shortcuts shown in the help dialog that are handled elsewhere (no global listener). */
-export const OTHER_SHORTCUTS: readonly ShortcutDef[] = [
-  { id: 'send', keys: 'enter', label: 'Wyślij wiadomość', group: 'Czat' },
-  { id: 'newline', keys: 'shift+enter', label: 'Nowa linia w wiadomości', group: 'Czat' },
-  { id: 'save', keys: 'mod+s', label: 'Zapisz (dokument wiedzy, workflow)', group: 'Ogólne' },
-  { id: 'submit', keys: 'mod+enter', label: 'Wyślij komentarz lub formularz', group: 'Ogólne' },
-  { id: 'choice', keys: 'a', label: 'Odpowiedz na kartę wyboru agenta (A–F, gdy karta jest zaznaczona albo ostatnia w rozmowie)', group: 'Czat' },
-  { id: 'close', keys: 'escape', label: 'Zamknij okno lub panel', group: 'Ogólne' },
+export const OTHER_SHORTCUTS = [
+  { id: 'send', keys: 'enter', group: 'chat' },
+  { id: 'newline', keys: 'shift+enter', group: 'chat' },
+  { id: 'save', keys: 'mod+s', group: 'general' },
+  { id: 'submit', keys: 'mod+enter', group: 'general' },
+  { id: 'choice', keys: 'a', group: 'chat' },
+  { id: 'close', keys: 'escape', group: 'general' },
   // plain "/" (outside text fields): ⌘⇧A is taken by browsers' tab search
-  { id: 'ask-agent', keys: '/', label: 'Pulpit: poproś agenta (kursor w polu na górze)', group: 'Ogólne' },
+  { id: 'ask-agent', keys: '/', group: 'general' },
   // PLQ-407: tabs of private conversations (⌘T / ⌘W / ⌘1–9 belong to the browser)
-  { id: 'tab-new', keys: 'mod+alt+t', label: 'Nowa rozmowa w wiadomości prywatnej (karta)', group: 'Czat' },
-  { id: 'tab-close', keys: 'mod+alt+w', label: 'Zamknij kartę rozmowy', group: 'Czat' },
-  { id: 'tab-switch', keys: 'mod+alt+1', label: 'Przejdź do karty rozmowy 1–9 (1 = Główna)', group: 'Czat' },
+  { id: 'tab-new', keys: 'mod+alt+t', group: 'chat' },
+  { id: 'tab-close', keys: 'mod+alt+w', group: 'chat' },
+  { id: 'tab-switch', keys: 'mod+alt+1', group: 'chat' },
   // idea U4: the Notice Island at the top of the window (⌥N types "˜" on macOS: matched by the key)
-  { id: 'notice-island', keys: 'mod+alt+n', label: 'Powiadomienie na górze okna: rozwiń i odpowiedz (Esc zwija, ←/→ kolejka)', group: 'Ogólne' },
-];
+  { id: 'notice-island', keys: 'mod+alt+n', group: 'general' },
+] as const satisfies readonly ShortcutDef[];
+
+export type ShortcutId = ShellShortcutId | (typeof OTHER_SHORTCUTS)[number]['id'];
+
+/** what a shortcut does, in the active language */
+export function shortcutLabel(id: ShortcutId): string {
+  return libMessages.t(`shortcut.${id}`);
+}
+
+export function shortcutGroupLabel(group: ShortcutGroup): string {
+  return libMessages.t(`shortcut.group.${group}`);
+}
 
 export function detectMac(nav: Pick<Navigator, 'platform' | 'userAgent'> | undefined = typeof navigator === 'undefined' ? undefined : navigator): boolean {
   if (!nav) return false;

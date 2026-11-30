@@ -1,4 +1,5 @@
 import type { Actor, Id, Task, TaskSourceKind } from '@hive/contracts';
+import { compareText } from '@/shell';
 import type { BoardResponse, BoardView, TaskBoard, TaskColumn } from './types';
 
 /** Pure board logic shared by the board, filters and optimistic updates. */
@@ -124,7 +125,7 @@ export function collectLabels(tasks: Task[]): string[] {
       if (e) e.n++;
       else counts.set(k, { label: l, n: 1 });
     }
-  return [...counts.values()].sort((a, b) => b.n - a.n || a.label.localeCompare(b.label, 'pl')).map((e) => e.label);
+  return [...counts.values()].sort((a, b) => b.n - a.n || compareText(a.label, b.label)).map((e) => e.label);
 }
 
 // ---- boards (D36) ----------------------------------------------------------------------------

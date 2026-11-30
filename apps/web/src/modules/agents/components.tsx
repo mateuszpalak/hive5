@@ -3,6 +3,7 @@ import { useAgentMood } from '@/shell';
 import { Avatar, Badge, STATUS_LABEL, StatusDot } from '@/ui';
 import { RUN_STATUS } from './format';
 import type { AgentDetails } from './types';
+import { agentsMessages } from './messages';
 
 type AvatarAgent = Pick<AgentDetails, 'name' | 'avatar' | 'status'> & { slug?: string; id?: Id };
 type AvatarSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl';
@@ -51,7 +52,7 @@ export function ChipsInput({ value, onChange, placeholder, max = 20, id }: { val
           {chip}
           <button
             type="button"
-            aria-label={`Usuń ${chip}`}
+            aria-label={agentsMessages.t('removeChip', { chip })}
             className="grid size-5 place-items-center rounded text-muted hover:bg-surface-3 hover:text-fg"
             onClick={() => onChange(value.filter((c) => c !== chip))}
           >

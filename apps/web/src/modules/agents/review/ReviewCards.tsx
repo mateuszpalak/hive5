@@ -1,11 +1,14 @@
 import { Link } from '@tanstack/react-router';
 import { ArrowUpRight, GitCompare } from 'lucide-react';
-import { RESULT_REVIEW_STATUS_LABELS, type ResultReview } from '@hive/contracts';
+import type { ResultReview } from '@hive/contracts';
 import type { AgentReplySlotProps } from '@/shell';
 import { Badge } from '@/ui';
 import { useReviewRealtime, useRunReview, useRunReviewBatched } from './api';
 import { filesLabel } from './diff-rows';
-import { REVIEW_STATUS_TONE, ResultReviewPanel } from './ResultReviewPanel';
+import { REVIEW_STATUS_LABEL, REVIEW_STATUS_TONE, ResultReviewPanel } from './ResultReviewPanel';
+import { reviewMessages } from './messages';
+
+const { t } = reviewMessages;
 
 /** the run page that holds the review: the latest version's run (or the revision being made) */
 export function reviewRunId(review: ResultReview): string | null {
@@ -17,7 +20,8 @@ function Summary({ review }: { review: ResultReview }) {
   if (!latest) return null;
   return (
     <span className="min-w-0 flex-1 truncate">
-      Wynik v{latest.version} · {filesLabel(latest.files.length)} · <span className="text-success">+{latest.additions}</span> <span className="text-danger">−{latest.deletions}</span>
+      {t('card.result', { version: latest.version })} {filesLabel(latest.files.length)} · <span className="text-success">+{latest.additions}</span>{' '}
+      <span className="text-danger">−{latest.deletions}</span>
     </span>
   );
 }
@@ -34,7 +38,7 @@ export function ChatReviewCard({ runId }: AgentReplySlotProps) {
     <div className="mt-1 flex max-w-2xl flex-wrap items-center gap-2 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs" data-testid="chat-review-card">
       <GitCompare className="size-4 shrink-0 text-muted" aria-hidden />
       <Summary review={review} />
-      <Badge tone={REVIEW_STATUS_TONE[review.status]}>{RESULT_REVIEW_STATUS_LABELS[review.status]}</Badge>
+      <Badge tone={REVIEW_STATUS_TONE[review.status]}>{REVIEW_STATUS_LABEL[review.status]}</Badge>
       {target && (
         <Link
           to="/agents/runs/$runId"
@@ -42,7 +46,7 @@ export function ChatReviewCard({ runId }: AgentReplySlotProps) {
           hash="przeglad"
           className="inline-flex min-h-control-sm items-center gap-1 font-medium text-link underline-offset-2 hover:text-link-hover hover:underline pointer-coarse:min-h-control-md"
         >
-          Otwórz przegląd
+          {t('card.open')}
           <ArrowUpRight className="size-3.5" aria-hidden />
         </Link>
       )}
@@ -60,9 +64,9 @@ export function RunReviewSummary({ review, onOpen }: { review: ResultReview; onO
     <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-sm" data-testid="run-review-summary">
       <GitCompare className="size-4 shrink-0 text-muted" aria-hidden />
       <Summary review={review} />
-      <Badge tone={REVIEW_STATUS_TONE[review.status]}>{RESULT_REVIEW_STATUS_LABELS[review.status]}</Badge>
+      <Badge tone={REVIEW_STATUS_TONE[review.status]}>{REVIEW_STATUS_LABEL[review.status]}</Badge>
       <button type="button" onClick={onOpen} className="inline-flex min-h-control-sm items-center font-medium text-link underline-offset-2 hover:underline pointer-coarse:min-h-control-md">
-        Przejrzyj zmiany
+        {t('card.review')}
       </button>
     </div>
   );

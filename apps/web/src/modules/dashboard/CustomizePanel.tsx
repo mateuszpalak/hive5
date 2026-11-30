@@ -6,6 +6,7 @@ import type { DashboardSettings } from '@hive/contracts';
 import { useSession } from '@/shell';
 import { Button, cn, Switch, toast } from '@/ui';
 import { moveWidget, reorderWidget, resolveWidgets, type ResolvedWidget } from './logic';
+import { dashboardMessages } from './messages';
 
 const key = (list: ResolvedWidget[]) => list.map((w) => `${w.id}:${w.visible ? 1 : 0}`).join(',');
 
@@ -16,6 +17,7 @@ const key = (list: ResolvedWidget[]) => list.map((w) => `${w.id}:${w.visible ? 1
  * ↑ / ↓ on it, or the arrow buttons.
  */
 export function DashboardCustomizePanel() {
+  const { t } = dashboardMessages.useT();
   const { settings, updateSettings } = useSession();
   const dash = (settings['dashboard'] ?? {}) as DashboardSettings;
   const saved = resolveWidgets(dash);
@@ -29,17 +31,17 @@ export function DashboardCustomizePanel() {
     if (key(next) === key(list)) return;
     setList(next);
     void updateSettings({ dashboard: { ...dash, widgets: next.map((w) => ({ id: w.id, visible: w.visible })) } }).catch((err: unknown) =>
-      toast.error('Nie udało się zapisać układu pulpitu', { description: (err as Error).message }),
+      toast.error(t('customize.saveFailed'), { description: (err as Error).message }),
     );
   };
   const move = (index: number, delta: -1 | 1) => {
     const next = moveWidget(list, index, delta);
     if (next === list) {
-      setAnnounce(`${list[index]!.label} jest już ${delta < 0 ? 'pierwszy' : 'ostatni'}.`);
+      setAnnounce(t(delta < 0 ? 'customize.alreadyFirst' : 'customize.alreadyLast', { label: list[index]!.label }));
       return;
     }
     apply(next);
-    setAnnounce(`${list[index]!.label}: pozycja ${index + delta + 1} z ${list.length}.`);
+    setAnnounce(t('customize.position', { label: list[index]!.label, index: index + delta + 1, total: list.length }));
   };
 
   const sensors = useSensors(useSensor(MouseSensor, { activationConstraint: { distance: 4 } }), useSensor(TouchSensor, { activationConstraint: { delay: 150, tolerance: 6 } })); // keyboard: ↑ / ↓ on the handle
@@ -48,7 +50,7 @@ export function DashboardCustomizePanel() {
     const next = reorderWidget(list, String(active.id), String(over.id));
     apply(next);
     const at = next.findIndex((w) => w.id === active.id);
-    setAnnounce(`${next[at]!.label}: pozycja ${at + 1} z ${next.length}.`);
+    setAnnounce(t('customize.position', { label: next[at]!.label, index: at + 1, total: next.length }));
   };
   const allHidden = !list.some((w) => w.visible);
 
@@ -56,9 +58,9 @@ export function DashboardCustomizePanel() {
     <section aria-labelledby="dashboard-customize-title" className="space-y-3">
       <div>
         <h3 id="dashboard-customize-title" className="text-sm font-semibold">
-          Widżety
+          {t('customize.title')}
         </h3>
-        <p className="text-xs text-muted">Włącz te, które chcesz widzieć, i ułóż je w kolejności. Zmiany widać od razu.</p>
+        <p className="text-xs text-muted">{t('customize.hint')}</p>
       </div>
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
         <SortableContext items={list.map((w) => w.id)} strategy={verticalListSortingStrategy}>
@@ -76,9 +78,9 @@ export function DashboardCustomizePanel() {
           </ul>
         </SortableContext>
       </DndContext>
-      {allHidden && <p className="text-xs text-muted">Wszystkie widżety są ukryte — pulpit jest pusty.</p>}
+      {allHidden && <p className="text-xs text-muted">{t('customize.allHidden')}</p>}
       <Button size="sm" variant="ghost" icon={<RotateCcw className="size-4" />} onClick={() => apply(resolveWidgets(undefined))}>
-        Domyślny układ
+        {t('customize.reset')}
       </Button>
       <p role="status" aria-live="polite" className="sr-only">
         {announce}
@@ -88,6 +90,7 @@ export function DashboardCustomizePanel() {
 }
 
 function Row({ widget: w, first, last, onMove, onVisible }: { widget: ResolvedWidget; first: boolean; last: boolean; onMove: (delta: -1 | 1) => void; onVisible: (visible: boolean) => void }) {
+  const { t } = dashboardMessages.useT();
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: w.id });
   const handle = useRef<HTMLButtonElement | null>(null);
   const onHandleKey = (e: KeyboardEvent<HTMLButtonElement>) => {
@@ -112,20 +115,20 @@ function Row({ widget: w, first, last, onMove, onVisible }: { widget: ResolvedWi
         {...attributes}
         {...listeners}
         onKeyDown={onHandleKey}
-        aria-label={`Przenieś widżet ${w.label}`}
-        aria-roledescription="uchwyt"
+        aria-label={t('customize.move', { label: w.label })}
+        aria-roledescription={t('customize.handle')}
         className="grid size-8 shrink-0 cursor-grab touch-none place-items-center rounded-lg text-muted hover:bg-surface-2 hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring active:cursor-grabbing"
       >
         <GripVertical className="size-4" aria-hidden />
       </button>
       <span className={cn('min-w-0 flex-1 truncate text-sm', !w.visible && 'text-muted')}>{w.label}</span>
-      <Button size="icon-sm" variant="ghost" aria-label={`Przesuń wyżej: ${w.label}`} disabled={first} onClick={() => onMove(-1)}>
+      <Button size="icon-sm" variant="ghost" aria-label={t('customize.up', { label: w.label })} disabled={first} onClick={() => onMove(-1)}>
         <ArrowUp className="size-4" />
       </Button>
-      <Button size="icon-sm" variant="ghost" aria-label={`Przesuń niżej: ${w.label}`} disabled={last} onClick={() => onMove(1)}>
+      <Button size="icon-sm" variant="ghost" aria-label={t('customize.down', { label: w.label })} disabled={last} onClick={() => onMove(1)}>
         <ArrowDown className="size-4" />
       </Button>
-      <Switch checked={w.visible} onChange={onVisible} label={`Pokaż widżet ${w.label}`} />
+      <Switch checked={w.visible} onChange={onVisible} label={t('customize.show', { label: w.label })} />
     </li>
   );
 }

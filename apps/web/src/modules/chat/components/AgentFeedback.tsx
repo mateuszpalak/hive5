@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Lock, ThumbsDown, ThumbsUp } from 'lucide-react';
-import { AGENT_FEEDBACK_REASON_LABELS, AGENT_FEEDBACK_REASONS, type AgentFeedbackReason, type AgentFeedbackResult, type AgentFeedbackRating, type Id } from '@hive/contracts';
+import { AGENT_FEEDBACK_REASONS, type AgentFeedbackReason, type AgentFeedbackResult, type AgentFeedbackRating, type Id } from '@hive/contracts';
 import { api } from '@/shell';
 import { Button, cn, Textarea, toast } from '@/ui';
 import type { ChatMessage } from '../types';
+import { chatComponentMessages } from './messages';
+
+const { t: tr } = chatComponentMessages;
 
 /**
  * Private feedback on an agent reply: 👍 / 👎 that only the rater sees (never a public count in the
@@ -59,7 +62,7 @@ export function useRateAgentReply(m: Pick<ChatMessage, 'id' | 'channelId'>) {
     },
     onError: (err, _input, c) => {
       qc.setQueryData(key, c?.before);
-      toast.error('Nie udało się zapisać oceny', { description: (err as Error).message });
+      toast.error(tr('feedback.saveFailed'), { description: (err as Error).message });
     },
   });
 }
@@ -72,8 +75,8 @@ export function FeedbackButtons({ rating, onUp, onDown }: { rating: AgentFeedbac
         variant="ghost"
         size="icon-sm"
         aria-pressed={rating === 'up'}
-        aria-label="Dobra odpowiedź"
-        title="Dobra odpowiedź — ocenę widzisz tylko Ty i właściciel agenta"
+        aria-label={tr('feedback.good')}
+        title={tr('feedback.goodTitle')}
         className={cn(rating === 'up' && 'text-success hover:text-success')}
         onClick={onUp}
       >
@@ -83,8 +86,8 @@ export function FeedbackButtons({ rating, onUp, onDown }: { rating: AgentFeedbac
         variant="ghost"
         size="icon-sm"
         aria-pressed={rating === 'down'}
-        aria-label="Słaba odpowiedź — co poprawić?"
-        title="Słaba odpowiedź — powiedz agentowi, co poprawić (prywatnie)"
+        aria-label={tr('feedback.bad')}
+        title={tr('feedback.badTitle')}
         className={cn(rating === 'down' && 'text-danger hover:text-danger')}
         onClick={onDown}
       >
@@ -98,12 +101,9 @@ export function FeedbackButtons({ rating, onUp, onDown }: { rating: AgentFeedbac
 export function MyRatingMark({ rating }: { rating: AgentFeedbackRating }) {
   const Icon = rating === 'up' ? ThumbsUp : ThumbsDown;
   return (
-    <span
-      className="inline-flex shrink-0 items-center text-subtle"
-      title={rating === 'up' ? 'Oceniłeś tę odpowiedź dobrze — widzisz to tylko Ty' : 'Oceniłeś tę odpowiedź słabo — widzisz to tylko Ty'}
-    >
+    <span className="inline-flex shrink-0 items-center text-subtle" title={rating === 'up' ? tr('feedback.ratedUp') : tr('feedback.ratedDown')}>
       <Icon className="size-3" aria-hidden />
-      <span className="sr-only">{rating === 'up' ? 'Twoja ocena: dobra odpowiedź' : 'Twoja ocena: słaba odpowiedź'}</span>
+      <span className="sr-only">{rating === 'up' ? tr('feedback.mineUp') : tr('feedback.mineDown')}</span>
     </span>
   );
 }
@@ -125,8 +125,8 @@ export function FeedbackPanel({ m, agentName, onClose }: { m: Pick<ChatMessage, 
       {
         onSuccess: (res) => {
           onClose();
-          if (res?.lesson === 'shared') toast.success(`${agentName} zapamięta tę lekcję`, { description: 'Lekcja trafiła do wspólnej pamięci agenta.' });
-          else if (res?.lesson === 'suggested') toast.success('Dziękujemy — uwaga trafiła do właściciela agenta', { description: 'Agent zacznie z niej korzystać, gdy właściciel ją zatwierdzi.' });
+          if (res?.lesson === 'shared') toast.success(tr('feedback.lessonShared', { name: agentName }), { description: tr('feedback.lessonSharedHint') });
+          else if (res?.lesson === 'suggested') toast.success(tr('feedback.lessonSuggested'), { description: tr('feedback.lessonSuggestedHint') });
         },
       },
     );
@@ -134,7 +134,7 @@ export function FeedbackPanel({ m, agentName, onClose }: { m: Pick<ChatMessage, 
     <div
       ref={ref}
       role="group"
-      aria-label="Co poprawić w tej odpowiedzi?"
+      aria-label={tr('feedback.panel')}
       className="mt-2 max-w-xl animate-pop-in rounded-xl border border-border bg-surface p-3 shadow-raised"
       onKeyDown={(e) => {
         if (e.key === 'Escape') {
@@ -144,10 +144,10 @@ export function FeedbackPanel({ m, agentName, onClose }: { m: Pick<ChatMessage, 
       }}
     >
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-        <p className="text-sm font-semibold text-fg">Co poprawić?</p>
+        <p className="text-sm font-semibold text-fg">{tr('feedback.title')}</p>
         <p className="inline-flex items-center gap-1 text-xs text-muted">
           <Lock className="size-3" aria-hidden />
-          Widzisz to tylko Ty
+          {tr('feedback.private')}
         </p>
       </div>
       <div className="mt-2 flex flex-wrap gap-1.5">
@@ -164,7 +164,7 @@ export function FeedbackPanel({ m, agentName, onClose }: { m: Pick<ChatMessage, 
                 on ? 'border-accent/60 bg-accent-soft text-fg dark:bg-accent/15' : 'border-border bg-surface text-muted hover:bg-surface-2 hover:text-fg',
               )}
             >
-              {AGENT_FEEDBACK_REASON_LABELS[r]}
+              {tr(`feedback.reason.${r}`)}
             </button>
           );
         })}
@@ -180,16 +180,16 @@ export function FeedbackPanel({ m, agentName, onClose }: { m: Pick<ChatMessage, 
             submit();
           }
         }}
-        placeholder={`Jak ${agentName} powinien odpowiedzieć następnym razem? (opcjonalnie)`}
-        aria-label="Twoja uwaga dla agenta"
+        placeholder={tr('feedback.placeholder', { name: agentName })}
+        aria-label={tr('feedback.field')}
       />
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <p className="min-w-0 flex-1 basis-56 text-xs text-muted">Uwaga trafi do pamięci agenta jako lekcja. Gdy nie jesteś właścicielem agenta, najpierw ją zatwierdzi.</p>
+        <p className="min-w-0 flex-1 basis-56 text-xs text-muted">{tr('feedback.hint')}</p>
         <Button size="sm" variant="ghost" onClick={onClose}>
-          {empty ? 'Zamknij' : 'Anuluj'}
+          {empty ? tr('close') : tr('cancel')}
         </Button>
         <Button size="sm" variant="primary" disabled={empty} loading={rate.isPending} onClick={submit}>
-          Wyślij
+          {tr('send')}
         </Button>
       </div>
     </div>

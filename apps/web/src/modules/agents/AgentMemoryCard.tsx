@@ -4,6 +4,9 @@ import { LESSON_SUGGESTION_TAG, LESSON_TAG, type Id, type MemoryItem } from '@hi
 import { api } from '@/shell';
 import { Badge, Button, Card, CardHeader, Spinner, toast } from '@/ui';
 import { relativeTime } from './format';
+import { profileMessages } from './profile.messages';
+
+const { t } = profileMessages;
 
 interface AgentMemoriesResponse {
   memories: MemoryItem[];
@@ -33,19 +36,19 @@ export function AgentMemoryCard({ agentId }: { agentId: Id }) {
   const share = useMutation({
     mutationFn: (id: Id) => api.patch<{ memory: MemoryItem }>(`/api/knowledge/memories/${id}`, { visibility: 'team' }, { query: { agentId } }),
     onSuccess: () => {
-      toast.success('Udostępniono zespołowi');
+      toast.success(t('memory.shared'));
       void qc.invalidateQueries({ queryKey: memoryKey(agentId) });
     },
-    onError: (err) => toast.error('Nie udało się udostępnić', { description: (err as Error).message }),
+    onError: (err) => toast.error(t('memory.shareFailed'), { description: (err as Error).message }),
   });
   // a lesson somebody suggested from a 👎 — the owner accepts (shares) or drops it
   const drop = useMutation({
     mutationFn: (id: Id) => api.delete(`/api/knowledge/memories/${id}`, { query: { agentId } }),
     onSuccess: () => {
-      toast.success('Odrzucono sugestię');
+      toast.success(t('memory.dropped'));
       void qc.invalidateQueries({ queryKey: memoryKey(agentId) });
     },
-    onError: (err) => toast.error('Nie udało się odrzucić', { description: (err as Error).message }),
+    onError: (err) => toast.error(t('memory.dropFailed'), { description: (err as Error).message }),
   });
   const data = query.data;
   const memories = sortAgentMemories(data?.memories ?? []);
@@ -55,33 +58,18 @@ export function AgentMemoryCard({ agentId }: { agentId: Id }) {
 
   return (
     <Card>
-      <CardHeader
-        title="Pamięć agenta"
-        description={
-          data?.canShare
-            ? 'Nowe wpisy widzi cały zespół, który rozmawia z agentem. Wpisy sprzed tej zmiany są prywatne — udostępnij te, które mają być wspólne.'
-            : 'Wspólna pamięć agenta — korzysta z niej każdy, kto go wywołuje.'
-        }
-      />
+      <CardHeader title={t('memory.title')} description={data?.canShare ? t('memory.descriptionOwner') : t('memory.description')} />
       <div className="p-4">
         {query.isLoading ? (
           <Spinner />
         ) : query.error ? (
-          <p className="text-sm text-muted">Nie udało się wczytać pamięci agenta.</p>
+          <p className="text-sm text-muted">{t('memory.loadFailed')}</p>
         ) : memories.length === 0 ? (
-          <p className="text-sm text-muted">Agent jeszcze niczego nie zapamiętał.</p>
+          <p className="text-sm text-muted">{t('memory.empty')}</p>
         ) : (
           <>
-            {data?.canShare && suggestions > 0 && (
-              <p className="mb-2 text-xs text-muted">
-                {suggestions === 1 ? '1 lekcja od zespołu czeka' : `${suggestions} lekcje od zespołu czekają`} na Twoją decyzję — agent zacznie z nich korzystać po zatwierdzeniu.
-              </p>
-            )}
-            {data?.canShare && privateCount > 0 && (
-              <p className="mb-2 text-xs text-muted">
-                {privateCount === 1 ? '1 wpis jest prywatny' : `${privateCount} wpisy prywatne`} — widzisz je tylko Ty i tylko Twoje przebiegi z nich korzystają.
-              </p>
-            )}
+            {data?.canShare && suggestions > 0 && <p className="mb-2 text-xs text-muted">{t('memory.suggestions', { count: suggestions })}</p>}
+            {data?.canShare && privateCount > 0 && <p className="mb-2 text-xs text-muted">{t('memory.private', { count: privateCount })}</p>}
             <ul className="divide-y divide-border">
               {memories.map((m) => (
                 <li key={m.id} className="space-y-1.5 py-2.5 first:pt-0 last:pb-0">
@@ -91,29 +79,29 @@ export function AgentMemoryCard({ agentId }: { agentId: Id }) {
                     {m.tags.includes(LESSON_TAG) && (
                       <Badge tone="neutral" dot={false}>
                         <GraduationCap className="size-3" aria-hidden />
-                        Lekcja
+                        {t('memory.lesson')}
                       </Badge>
                     )}
                     {isSuggestion(m) ? (
-                      <Badge tone="waiting">Sugestia — czeka na Ciebie</Badge>
+                      <Badge tone="waiting">{t('memory.suggestion')}</Badge>
                     ) : m.visibility === 'owner' ? (
                       <Badge tone="warning" dot={false}>
                         <Lock className="size-3" aria-hidden />
-                        Prywatny (tylko właściciel)
+                        {t('memory.privateBadge')}
                       </Badge>
                     ) : (
                       <Badge tone="neutral" dot={false}>
                         <Users className="size-3" aria-hidden />
-                        Zespół
+                        {t('memory.team')}
                       </Badge>
                     )}
                     {data?.canShare && isSuggestion(m) && (
                       <span className="ml-auto flex gap-1">
                         <Button size="sm" variant="ghost" icon={<Trash2 className="size-3.5" />} loading={drop.isPending && drop.variables === m.id} onClick={() => drop.mutate(m.id)}>
-                          Odrzuć
+                          {t('reject')}
                         </Button>
                         <Button size="sm" variant="outline" icon={<Check className="size-3.5" />} loading={share.isPending && share.variables === m.id} onClick={() => share.mutate(m.id)}>
-                          Zatwierdź
+                          {t('approve')}
                         </Button>
                       </span>
                     )}
@@ -126,7 +114,7 @@ export function AgentMemoryCard({ agentId }: { agentId: Id }) {
                         loading={share.isPending && share.variables === m.id}
                         onClick={() => share.mutate(m.id)}
                       >
-                        Udostępnij zespołowi
+                        {t('memory.share')}
                       </Button>
                     )}
                   </div>

@@ -13,6 +13,7 @@ vi.mock('@/app/modules', () => ({ rightSidebarSections: [] }));
 vi.mock('@/shell', async () => {
   const panel = await import('@/app/right-panel');
   return {
+    ...(await vi.importActual<object>('@/lib/i18n')),
     ...panel,
     PersonProfileCard: ({ userId, fullProfileLabel }: { userId: string; fullProfileLabel?: string }) => (
       <div>

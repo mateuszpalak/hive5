@@ -9,6 +9,9 @@ import { applyMessage } from '../cache';
 import { choiceKeyFromEvent, choiceLock, expiresInLabel, isLastInTimeline, toggleChoice } from '../choices';
 import { timeLabel, type NameLookup } from '../format';
 import type { ChatMessage } from '../types';
+import { chatComponentMessages } from './messages';
+
+const { t: tr } = chatComponentMessages;
 
 interface ChoiceCardProps {
   message: ChatMessage;
@@ -73,7 +76,7 @@ export function ChoiceCard({ message: m, choices, lookup, canWrite, bare = false
       if (res.reply) applyMessage(qc, res.reply);
       onAnswered?.();
     } catch (err) {
-      toast.error('Nie udało się wysłać odpowiedzi', { description: (err as Error).message });
+      toast.error(tr('choice.sendFailed'), { description: (err as Error).message });
     } finally {
       setSending(null);
     }
@@ -129,14 +132,14 @@ export function ChoiceCard({ message: m, choices, lookup, canWrite, bare = false
     lock === 'answered'
       ? null
       : lock === 'cancelled'
-        ? 'Pytanie zostało wycofane.'
+        ? tr('choice.cancelled')
         : lock === 'expired'
-          ? 'Czas na odpowiedź minął.'
+          ? tr('choice.expired')
           : lock === 'not_addressed'
-            ? `Odpowiada ${lookup.userName(choices.addressedTo!)}.`
+            ? tr('choice.addressedTo', { name: lookup.userName(choices.addressedTo!) })
             : lock === 'no_write'
-              ? 'Nie możesz pisać w tej rozmowie.'
-              : [choices.multiple ? 'Zaznacz jedną lub kilka odpowiedzi' : 'Wybierz odpowiedź', ...(choices.expiresAt ? [`wygasa ${expiresInLabel(choices.expiresAt)}`] : [])].join(' · ');
+              ? tr('choice.noWrite')
+              : [choices.multiple ? tr('choice.pickMany') : tr('choice.pickOne'), ...(choices.expiresAt ? [tr('choice.expires', { when: expiresInLabel(choices.expiresAt) })] : [])].join(' · ');
 
   return (
     <section
@@ -149,12 +152,8 @@ export function ChoiceCard({ message: m, choices, lookup, canWrite, bare = false
     >
       {decision && (
         <p className="mb-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
-          {waiting ? <Badge tone="waiting">Czeka na decyzję</Badge> : <Badge>Decyzja</Badge>}
-          {decision.tokenName && (
-            <span>
-              ze skryptu „{decision.tokenName}” · {lookup.actorName(m.author)}
-            </span>
-          )}
+          {waiting ? <Badge tone="waiting">{tr('choice.waiting')}</Badge> : <Badge>{tr('choice.decision')}</Badge>}
+          {decision.tokenName && <span>{tr('choice.fromScript', { name: decision.tokenName, author: lookup.actorName(m.author) })}</span>}
         </p>
       )}
       <p id={questionId} className="text-[15px] leading-snug font-semibold text-balance text-fg">
@@ -165,7 +164,7 @@ export function ChoiceCard({ message: m, choices, lookup, canWrite, bare = false
         <p id={hintId} className="mt-1 text-xs text-muted">
           {hint}
           {/* touch screens have no letter keys to press */}
-          {open && <span className="pointer-coarse:hidden"> · klawisze A–{choices.options.at(-1)!.key}</span>}
+          {open && <span className="pointer-coarse:hidden">{tr('choice.keys', { last: choices.options.at(-1)!.key })}</span>}
         </p>
       )}
 
@@ -212,7 +211,7 @@ export function ChoiceCard({ message: m, choices, lookup, canWrite, bare = false
                     <span className="sr-only">{o.key}. </span>
                     {o.label}
                   </span>
-                  {o.recommended && <Badge>Polecane</Badge>}
+                  {o.recommended && <Badge>{tr('choice.recommended')}</Badge>}
                 </span>
                 {o.description && <span className="mt-0.5 block text-xs leading-4 text-muted">{o.description}</span>}
               </span>
@@ -224,7 +223,7 @@ export function ChoiceCard({ message: m, choices, lookup, canWrite, bare = false
 
       {answer?.other && (
         <p className="mt-2 rounded-lg border border-accent bg-accent-soft px-3 py-2 text-sm text-fg dark:bg-accent/15">
-          <span className="font-medium">Inna odpowiedź:</span> {answer.other}
+          <span className="font-medium">{tr('choice.otherLabel')}</span> {answer.other}
         </p>
       )}
 
@@ -241,7 +240,7 @@ export function ChoiceCard({ message: m, choices, lookup, canWrite, bare = false
                 }}
               >
                 <label className="sr-only" htmlFor={`${questionId}-other`}>
-                  Inna odpowiedź
+                  {tr('choice.other')}
                 </label>
                 <input
                   id={`${questionId}-other`}
@@ -256,23 +255,23 @@ export function ChoiceCard({ message: m, choices, lookup, canWrite, bare = false
                       optionRefs.current[focusIndex]?.focus();
                     }
                   }}
-                  placeholder="Napisz własną odpowiedź…"
+                  placeholder={tr('choice.otherPlaceholder')}
                   className="h-9 min-w-0 flex-1 rounded-lg border border-border bg-surface px-3 text-sm text-fg placeholder:text-subtle focus-visible:border-ring"
                 />
                 {!choices.multiple && (
                   <Button type="submit" size="sm" variant="primary" disabled={!other.trim()} icon={<SendHorizontal className="size-4" />}>
-                    Wyślij
+                    {tr('send')}
                   </Button>
                 )}
               </form>
             ) : (
               <Button size="sm" variant="ghost" icon={<PenLine className="size-4" />} onClick={() => setOtherOpen(true)}>
-                Inna odpowiedź…
+                {tr('choice.otherOpen')}
               </Button>
             ))}
           {choices.multiple && (
             <Button size="sm" variant="primary" className="ml-auto" disabled={picked.length === 0 && !(otherOpen && other.trim())} onClick={submitMulti} icon={<SendHorizontal className="size-4" />}>
-              {picked.length ? `Wyślij (${picked.length + (otherOpen && other.trim() ? 1 : 0)})` : 'Wyślij'}
+              {picked.length ? tr('choice.sendCount', { count: picked.length + (otherOpen && other.trim() ? 1 : 0) }) : tr('send')}
             </Button>
           )}
         </div>
@@ -280,7 +279,7 @@ export function ChoiceCard({ message: m, choices, lookup, canWrite, bare = false
 
       {answer && (
         <p className="mt-2.5 text-xs text-muted">
-          {answer.userId === user.id ? 'Twoja odpowiedź' : `Odpowiedź: ${lookup.userName(answer.userId)}`} · <time dateTime={answer.answeredAt}>{timeLabel(answer.answeredAt)}</time>
+          {answer.userId === user.id ? tr('choice.yours') : tr('choice.answerBy', { name: lookup.userName(answer.userId) })} · <time dateTime={answer.answeredAt}>{timeLabel(answer.answeredAt)}</time>
         </p>
       )}
     </section>

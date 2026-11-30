@@ -8,6 +8,9 @@ import { useDoc, useSaveDoc } from './api';
 import { DocPickerDialog, TagsInput, useSearchParams } from './components';
 import { TYPE_LABEL } from './labels';
 import { DOC_TYPES, type DocDetail, type ScopeInput } from './types';
+import { knowledgeMessages } from './messages';
+
+const { t: tr } = knowledgeMessages;
 
 type Mode = 'write' | 'preview' | 'split';
 
@@ -36,10 +39,10 @@ export function DocEditorPage() {
   const detail = useDoc(docId);
   if (docId && detail.isLoading) return <FullPageSpinner />;
   if (docId && (detail.error || !detail.data)) {
-    return <EmptyState className="h-full" title="Nie można edytować dokumentu" description={(detail.error as Error | null)?.message ?? 'Dokument nie istnieje.'} />;
+    return <EmptyState className="h-full" title={tr('cannotEditTheDocument')} description={(detail.error as Error | null)?.message ?? tr('theDocumentDoesNotExist')} />;
   }
   if (detail.data && !detail.data.canEdit) {
-    return <EmptyState className="h-full" title="Brak uprawnień" description="Ten dokument jest tylko do odczytu." />;
+    return <EmptyState className="h-full" title={tr('noPermission')} description={tr('thisDocumentIsReadOnly')} />;
   }
   return <Editor key={docId ?? 'new'} existing={detail.data} />;
 }
@@ -91,7 +94,7 @@ function Editor({ existing }: { existing: DocDetail | undefined }) {
   // someone else saved the doc while we are editing
   useWsEvent('knowledge.doc.changed', ({ doc: changed, change }) => {
     if (!doc || changed.id !== doc.id || save.isPending) return;
-    if (change === 'deleted') toast.warning('Ten dokument został usunięty przez kogoś innego');
+    if (change === 'deleted') toast.warning(tr('someoneElseDeletedThisDocument'));
     else if (changed.version > doc.version) setRemoteVersion(changed.version);
   });
 
@@ -102,7 +105,7 @@ function Editor({ existing }: { existing: DocDetail | undefined }) {
 
   function submit() {
     if (!title.trim()) {
-      toast.error('Podaj tytuł dokumentu');
+      toast.error(tr('enterTheDocumentTitle'));
       return;
     }
     save.mutate(
@@ -118,15 +121,15 @@ function Editor({ existing }: { existing: DocDetail | undefined }) {
       },
       {
         onSuccess: (saved) => {
-          toast.success(doc ? `Zapisano wersję ${saved.version}` : 'Dokument utworzony');
+          toast.success(doc ? tr('versionSaved', { version: saved.version }) : tr('documentCreated'));
           void navigate({ to: '/knowledge/doc/$docId', params: { docId: saved.id } as never, replace: !doc });
         },
         onError: (err) => {
           if (err instanceof ApiError && err.code === 'conflict') {
-            toast.error('Konflikt wersji', { description: err.message });
+            toast.error(tr('versionConflict'), { description: err.message });
             setRemoteVersion((v) => v ?? (doc?.version ?? 0) + 1);
           } else {
-            toast.error('Nie udało się zapisać', { description: (err as Error).message });
+            toast.error(tr('couldNotSave'), { description: (err as Error).message });
           }
         },
       },
@@ -164,7 +167,7 @@ function Editor({ existing }: { existing: DocDetail | undefined }) {
   }
 
   const cancel = () => {
-    if (dirty && !window.confirm('Odrzucić niezapisane zmiany?')) return;
+    if (dirty && !window.confirm(tr('discardUnsavedChanges'))) return;
     if (doc) void navigate({ to: '/knowledge/doc/$docId', params: { docId: doc.id } as never });
     else void navigate({ to: '/knowledge' });
   };
@@ -174,43 +177,43 @@ function Editor({ existing }: { existing: DocDetail | undefined }) {
       ref={textarea}
       value={body}
       onChange={(e) => setBody(e.target.value)}
-      placeholder={'# Nagłówek\n\nTreść w markdown. Linkuj dokumenty przyciskiem „Link do dokumentu”.'}
+      placeholder={tr('bodyPlaceholder')}
       spellCheck
       className="h-full min-h-[50dvh] w-full resize-none rounded-lg border border-border bg-surface p-3 font-mono text-sm leading-relaxed text-fg placeholder:text-subtle focus:border-accent focus:ring-2 focus:ring-accent/25 focus:outline-none"
-      aria-label="Treść dokumentu (markdown)"
+      aria-label={tr('documentContentMarkdown')}
     />
   );
   const preview = (
     <div className="h-full min-h-[50dvh] overflow-y-auto rounded-lg border border-border bg-surface p-4">
-      {body.trim() ? <Markdown className="text-[15px]">{body}</Markdown> : <p className="text-sm text-subtle italic">Nic do podglądu.</p>}
+      {body.trim() ? <Markdown className="text-[15px]">{body}</Markdown> : <p className="text-sm text-subtle italic">{tr('nothingToPreview')}</p>}
     </div>
   );
 
   return (
     <div className="flex h-full flex-col">
       <header className="flex shrink-0 items-center gap-2 border-b border-border bg-surface px-3 py-2 sm:px-6">
-        <Button variant="ghost" size="icon-sm" aria-label="Anuluj" onClick={cancel}>
+        <Button variant="ghost" size="icon-sm" aria-label={tr('cancel')} onClick={cancel}>
           <ArrowLeft className="size-4" />
         </Button>
-        <h1 className="min-w-0 flex-1 truncate font-semibold">{doc ? 'Edycja dokumentu' : 'Nowy dokument'}</h1>
+        <h1 className="min-w-0 flex-1 truncate font-semibold">{doc ? tr('editDocument') : tr('newDocument')}</h1>
         <span className="hidden text-xs text-subtle sm:inline">
           <Kbd>Ctrl</Kbd> + <Kbd>S</Kbd>
         </span>
         <Button variant="ghost" onClick={cancel} className="hidden sm:inline-flex">
-          Anuluj
+          {tr('cancel')}
         </Button>
         <Button variant="primary" icon={<Save className="size-4" />} loading={save.isPending} disabled={!canSave} onClick={submit}>
-          Zapisz
+          {tr('save')}
         </Button>
       </header>
 
       {remoteVersion !== null && (
         <div role="alert" className="flex flex-wrap items-center gap-2 border-b border-border bg-accent-soft px-4 py-2 text-sm sm:px-6">
           <AlertTriangle className="size-4 text-warning" />
-          <span className="flex-1">Ktoś zapisał nowszą wersję ({remoteVersion}). Zapis Twoich zmian zostanie odrzucony — skopiuj je i odśwież dokument.</span>
+          <span className="flex-1">{tr('someoneSavedANewerVersion', { remoteVersion })}</span>
           {doc && (
             <Button size="sm" variant="outline" onClick={() => void navigate({ to: '/knowledge/doc/$docId', params: { docId: doc.id } as never })}>
-              Otwórz najnowszą
+              {tr('openTheLatest')}
             </Button>
           )}
         </div>
@@ -221,14 +224,14 @@ function Editor({ existing }: { existing: DocDetail | undefined }) {
           <input
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="Tytuł dokumentu"
+            placeholder={tr('documentTitle')}
             maxLength={300}
             autoFocus={!doc}
-            aria-label="Tytuł"
+            aria-label={tr('title')}
             className="w-full bg-transparent text-2xl font-semibold text-fg outline-none placeholder:text-subtle"
           />
           <div className="grid gap-3 sm:grid-cols-3">
-            <Field label="Typ">
+            <Field label={tr('type')}>
               {(p) => (
                 <Select {...p} value={type} onChange={(e) => setType(e.target.value as KnowledgeDocType)}>
                   {typeOptions.map((t) => (
@@ -239,42 +242,33 @@ function Editor({ existing }: { existing: DocDetail | undefined }) {
                 </Select>
               )}
             </Field>
-            <Field
-              label="Zakres"
-              help={
-                scopeInput.kind === 'user'
-                  ? 'Widoczne tylko dla Ciebie (i agentów działających w Twoim imieniu).'
-                  : scopeInput.kind === 'agent'
-                    ? 'Pamięć agenta.'
-                    : 'Widoczne dla całego zespołu i agentów.'
-              }
-            >
+            <Field label={tr('scope')} help={scopeInput.kind === 'user' ? tr('visibleOnlyToYouAnd') : scopeInput.kind === 'agent' ? tr('agentMemory') : tr('visibleToTheWholeTeam')}>
               {(p) => (
                 <Select {...p} value={scope} onChange={(e) => setScope(e.target.value)}>
-                  <option value="org">Organizacja</option>
+                  <option value="org">{tr('organization')}</option>
                   {projects.map((pr) => (
                     <option key={pr.id} value={`project:${pr.id}`}>
-                      Projekt: {pr.name}
+                      {tr('project2', { name: pr.name })}
                     </option>
                   ))}
-                  <option value="user">Prywatne (tylko ja)</option>
-                  {scope.startsWith('agent:') && <option value={scope}>Pamięć agenta</option>}
+                  <option value="user">{tr('privateOnlyMe')}</option>
+                  {scope.startsWith('agent:') && <option value={scope}>{tr('agentMemory2')}</option>}
                 </Select>
               )}
             </Field>
-            <Field label="Tagi">{(p) => <TagsInput id={p.id} value={tags} onChange={setTags} />}</Field>
+            <Field label={tr('tags')}>{(p) => <TagsInput id={p.id} value={tags} onChange={setTags} />}</Field>
           </div>
           {type === 'guideline' && scopeInput.kind !== 'user' && (
-            <p className="rounded-lg bg-info-soft px-3 py-2 text-sm text-info">Zasady {scopeInput.kind === 'project' ? 'projektu' : 'organizacji'} są automatycznie dołączane do instrukcji agentów.</p>
+            <p className="rounded-lg bg-info-soft px-3 py-2 text-sm text-info">{scopeInput.kind === 'project' ? tr('projectRulesAdded') : tr('orgRulesAdded')}</p>
           )}
 
           <div className="flex flex-wrap items-center gap-2">
             <Tabs
               variant="pill"
               items={[
-                { id: 'write', label: 'Edycja', icon: <PenLine /> },
-                { id: 'preview', label: 'Podgląd', icon: <Eye /> },
-                { id: 'split', label: 'Obok siebie', icon: <Columns2 /> },
+                { id: 'write', label: tr('edit'), icon: <PenLine /> },
+                { id: 'preview', label: tr('preview'), icon: <Eye /> },
+                { id: 'split', label: tr('sideBySide'), icon: <Columns2 /> },
               ]}
               value={mode}
               onChange={setMode}
@@ -282,7 +276,7 @@ function Editor({ existing }: { existing: DocDetail | undefined }) {
             />
             <div className="flex-1" />
             <Button size="sm" variant="outline" icon={<Link2 className="size-4" />} onClick={() => setPicker(true)}>
-              Link do dokumentu
+              {tr('linkToADocument')}
             </Button>
           </div>
           <div className={cn('grid min-h-0 gap-4', mode === 'split' && 'lg:grid-cols-2')}>
@@ -290,8 +284,8 @@ function Editor({ existing }: { existing: DocDetail | undefined }) {
             {(mode === 'preview' || mode === 'split') && preview}
           </div>
           {doc && (
-            <Field label="Opis zmiany (opcjonalnie)">
-              {(p) => <Input {...p} value={message} onChange={(e) => setMessage(e.target.value)} placeholder="np. doprecyzowane kryteria akceptacji" maxLength={500} />}
+            <Field label={tr('changeDescriptionOptional')}>
+              {(p) => <Input {...p} value={message} onChange={(e) => setMessage(e.target.value)} placeholder={tr('eGClarifiedTheAcceptance')} maxLength={500} />}
             </Field>
           )}
         </div>

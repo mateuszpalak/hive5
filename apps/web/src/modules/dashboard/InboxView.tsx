@@ -8,9 +8,12 @@ import { Badge, Button, Dialog, EmptyState, HoldButton, ILLUSTRATIONS, Input, Kb
 import { actionRequest, DECIDED_IN_SLOT, decisionActions, gateDecisionLink, type DecisionAction } from './logic';
 import { INBOX_SHORTCUTS, INBOX_TABS, KIND_LABEL, SNOOZE_PRESETS, customSnoozeTime, decisionOf, inboxKeyAction, moveSelection, relativeTime, snoozeTime, stateRef, tabLabel } from './inbox-logic';
 import type { ConversationResponse } from './types';
+import { dashboardMessages } from './messages';
+
+const { t: tr } = dashboardMessages;
 
 /**
- * Skrzynka (PLAN §15.1 p.9): one list for mentions, threads, decisions, agent activity, reminders
+ * Inbox (PLAN §15.1 p.9): one list for mentions, threads, decisions, agent activity, reminders
  * and drafts; every item is answered in place in the details panel. j/k move, r replies, e marks
  * as done. Behind the preview feature `inbox`.
  */
@@ -48,7 +51,7 @@ function useInboxState() {
       );
     },
     onError: (err) =>
-      toast.error('Nie udało się zapisać', {
+      toast.error(tr('saveFailed'), {
         description: (err as Error).message,
       }),
     onSettled: () => void qc.invalidateQueries({ queryKey: ['dashboard', org.id, 'inbox'] }),
@@ -60,6 +63,7 @@ function useInboxState() {
  * project's own items and is offered only while a project is chosen there.
  */
 export function InboxView() {
+  const { t } = dashboardMessages.useT();
   const { org, project } = useSession();
   const projectId = project?.id ?? null;
   const qc = useQueryClient();
@@ -160,10 +164,10 @@ export function InboxView() {
         projectId,
       }),
     onSuccess: (r) => {
-      toast.success(r.marked ? `Oznaczono jako przeczytane: ${r.marked}` : 'Wszystko było już przeczytane');
+      toast.success(r.marked ? t('inbox.markedRead', { count: r.marked }) : t('inbox.allRead'));
       void qc.invalidateQueries({ queryKey: ['dashboard', org.id, 'inbox'] });
     },
-    onError: (err) => toast.error('Nie udało się', { description: (err as Error).message }),
+    onError: (err) => toast.error(t('failed'), { description: (err as Error).message }),
   });
 
   return (
@@ -185,9 +189,9 @@ export function InboxView() {
           }))}
         />
         <Button size="sm" variant="ghost" className="ml-auto" icon={<CheckCheck className="size-4" />} loading={readAll.isPending} onClick={() => readAll.mutate()}>
-          Oznacz wszystko jako przeczytane
+          {t('inbox.markAllRead')}
         </Button>
-        <Button size="icon-sm" variant="ghost" aria-label="Skróty klawiszowe" onClick={() => setShortcuts(true)}>
+        <Button size="icon-sm" variant="ghost" aria-label={t('inbox.shortcuts')} onClick={() => setShortcuts(true)}>
           <Keyboard className="size-4" />
         </Button>
       </div>
@@ -197,23 +201,14 @@ export function InboxView() {
           <Spinner />
         </div>
       ) : query.error ? (
-        <EmptyState
-          icon={<ShieldAlert />}
-          title="Nie udało się wczytać skrzynki"
-          description={(query.error as Error).message}
-          action={<Button onClick={() => void query.refetch()}>Spróbuj ponownie</Button>}
-        />
+        <EmptyState icon={<ShieldAlert />} title={t('inbox.loadFailed')} description={(query.error as Error).message} action={<Button onClick={() => void query.refetch()}>{t('retry')}</Button>} />
       ) : (
         <div className="grid min-h-[60vh] gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-          <section aria-label="Lista skrzynki" className={cn('min-w-0 rounded-xl border border-border bg-surface', detailOpen && selected ? 'hidden lg:block' : '')}>
+          <section aria-label={t('inbox.list')} className={cn('min-w-0 rounded-xl border border-border bg-surface', detailOpen && selected ? 'hidden lg:block' : '')}>
             {items.length === 0 ? (
-              <EmptyState
-                illustration={ILLUSTRATIONS.bee}
-                title="Pusto — wszystko załatwione"
-                description="Możesz spokojnie wrócić do swojej pracy. Nowe wzmianki, decyzje i przypomnienia pojawią się tutaj."
-              />
+              <EmptyState illustration={ILLUSTRATIONS.bee} title={t('inbox.emptyTitle')} description={t('inbox.emptyHint')} />
             ) : (
-              <ul ref={listRef} role="listbox" aria-label="Pozycje" className="divide-y divide-border">
+              <ul ref={listRef} role="listbox" aria-label={t('inbox.items')} className="divide-y divide-border">
                 {items.map((it) => (
                   <InboxRow key={it.id} item={it} selected={it.id === selectedId} onSelect={() => select(it.id)} />
                 ))}
@@ -222,23 +217,23 @@ export function InboxView() {
             {query.hasNextPage && (
               <div className="p-2 text-center">
                 <Button size="sm" variant="ghost" loading={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>
-                  Pokaż starsze
+                  {t('inbox.older')}
                 </Button>
               </div>
             )}
-            {first && first.unavailable.length > 0 && <p className="px-4 py-2 text-xs text-muted">Część źródeł jest chwilowo niedostępna ({first.unavailable.join(', ')}).</p>}
+            {first && first.unavailable.length > 0 && <p className="px-4 py-2 text-xs text-muted">{t('inbox.unavailable', { list: first.unavailable.join(', ') })}</p>}
           </section>
-          <section aria-label="Szczegóły" className={cn('min-w-0 rounded-xl border border-border bg-surface', !(detailOpen && selected) ? 'hidden lg:block' : '')}>
+          <section aria-label={t('inbox.details')} className={cn('min-w-0 rounded-xl border border-border bg-surface', !(detailOpen && selected) ? 'hidden lg:block' : '')}>
             {selected ? (
               <InboxDetail key={selected.id} item={selected} replyRef={replyRef} onBack={() => setDetailOpen(false)} onState={(patch) => setState.mutate({ items: [selected], patch })} />
             ) : (
-              <EmptyState icon={<MailOpen />} title="Wybierz pozycję" description="Klawisze j i k przechodzą między pozycjami, r otwiera odpowiedź." />
+              <EmptyState icon={<MailOpen />} title={t('inbox.pick')} description={t('inbox.pickHint')} />
             )}
           </section>
         </div>
       )}
       {shortcuts && (
-        <Dialog open onClose={() => setShortcuts(false)} title="Skróty w skrzynce">
+        <Dialog open onClose={() => setShortcuts(false)} title={t('inbox.shortcutsTitle')}>
           <ul className="space-y-2 text-sm">
             {INBOX_SHORTCUTS.map((s) => (
               <li key={s.keys} className="flex items-center justify-between gap-4">
@@ -264,6 +259,7 @@ const KIND_ICON: Record<InboxItem['kind'], React.ReactNode> = {
 };
 
 function InboxRow({ item, selected, onSelect }: { item: InboxItem; selected: boolean; onSelect: () => void }) {
+  const { t } = dashboardMessages.useT();
   return (
     <li role="option" aria-selected={selected} data-item-id={item.id}>
       <button
@@ -274,12 +270,12 @@ function InboxRow({ item, selected, onSelect }: { item: InboxItem; selected: boo
         <span className={cn('mt-0.5 shrink-0 [&>svg]:size-4', item.needsAction ? 'text-warning' : 'text-muted')}>{KIND_ICON[item.kind]}</span>
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-2">
-            {item.unread && <span className="size-2 shrink-0 rounded-full bg-accent" aria-label="Nieprzeczytane" />}
+            {item.unread && <span className="size-2 shrink-0 rounded-full bg-accent" aria-label={t('inbox.unread')} />}
             <span className={cn('truncate text-sm', item.unread ? 'font-semibold' : 'font-medium')}>{item.title}</span>
           </span>
           {item.preview && <span className="mt-0.5 block truncate text-xs text-muted">{item.preview}</span>}
           <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted">
-            <Badge tone={item.needsAction ? 'warning' : 'neutral'}>{item.needsAction ? 'Wymaga decyzji' : KIND_LABEL[item.kind]}</Badge>
+            <Badge tone={item.needsAction ? 'warning' : 'neutral'}>{item.needsAction ? t('inbox.needsDecision') : KIND_LABEL[item.kind]}</Badge>
             {item.from && <span className="truncate">{item.from.name}</span>}
             <span>· {relativeTime(item.at)}</span>
           </span>
@@ -289,7 +285,8 @@ function InboxRow({ item, selected, onSelect }: { item: InboxItem; selected: boo
   );
 }
 
-export function SnoozeMenu({ onSnooze, label = 'Odłóż' }: { onSnooze: (iso: string) => void; label?: string }) {
+export function SnoozeMenu({ onSnooze, label }: { onSnooze: (iso: string) => void; label?: string }) {
+  const { t } = dashboardMessages.useT();
   const [custom, setCustom] = useState(false);
   const [value, setValue] = useState('');
   return (
@@ -298,7 +295,7 @@ export function SnoozeMenu({ onSnooze, label = 'Odłóż' }: { onSnooze: (iso: s
         align="end"
         trigger={(p) => (
           <Button {...p} size="sm" variant="ghost" icon={<Clock className="size-4" />}>
-            {label}
+            {label ?? t('snooze.label')}
           </Button>
         )}
         items={[
@@ -307,18 +304,18 @@ export function SnoozeMenu({ onSnooze, label = 'Odłóż' }: { onSnooze: (iso: s
             onSelect: () => onSnooze(snoozeTime(s.id)),
           })),
           { type: 'separator' as const },
-          { label: 'Wybierz datę i godzinę…', onSelect: () => setCustom(true) },
+          { label: t('snooze.custom'), onSelect: () => setCustom(true) },
         ]}
       />
       {custom && (
         <Dialog
           open
           onClose={() => setCustom(false)}
-          title="Odłóż do…"
+          title={t('snooze.until')}
           footer={
             <>
               <Button variant="ghost" onClick={() => setCustom(false)}>
-                Anuluj
+                {t('cancel')}
               </Button>
               <Button
                 variant="primary"
@@ -329,13 +326,13 @@ export function SnoozeMenu({ onSnooze, label = 'Odłóż' }: { onSnooze: (iso: s
                   setCustom(false);
                 }}
               >
-                Odłóż
+                {t('snooze.label')}
               </Button>
             </>
           }
         >
-          <Input type="datetime-local" aria-label="Data i godzina" value={value} onChange={(e) => setValue(e.target.value)} />
-          {value && !customSnoozeTime(value) && <p className="mt-2 text-xs text-danger">Wybierz termin w przyszłości.</p>}
+          <Input type="datetime-local" aria-label={t('snooze.dateTime')} value={value} onChange={(e) => setValue(e.target.value)} />
+          {value && !customSnoozeTime(value) && <p className="mt-2 text-xs text-danger">{t('snooze.future')}</p>}
         </Dialog>
       )}
     </>
@@ -353,6 +350,7 @@ export function InboxDetail({
   onBack: () => void;
   onState: (patch: StatePatch) => void;
 }) {
+  const { t } = dashboardMessages.useT();
   const router = useRouter();
   const qc = useQueryClient();
   const { org } = useSession();
@@ -362,14 +360,14 @@ export function InboxDetail({
   const act = useMutation({
     mutationFn: async (action: DecisionAction['id']) => {
       const req = decision ? actionRequest(decision, action) : null;
-      if (!req) throw new Error('Tej decyzji nie można podjąć ze skrzynki');
+      if (!req) throw new Error(t('inbox.notFromInbox'));
       return api.post(req.path, req.body);
     },
     onSuccess: (_r, action) => {
-      toast.success(action === 'reject' || action === 'decline' ? 'Odrzucono' : 'Zapisano decyzję');
+      toast.success(action === 'reject' || action === 'decline' ? t('rejected') : t('decisionSaved'));
       void qc.invalidateQueries({ queryKey: ['dashboard', org.id] });
     },
-    onError: (err) => toast.error('Nie udało się', { description: (err as Error).message }),
+    onError: (err) => toast.error(t('failed'), { description: (err as Error).message }),
   });
 
   const reminder = useMutation({
@@ -380,17 +378,17 @@ export function InboxDetail({
           })
         : api.post(`/api/dashboard/inbox/reminders/${reminderId}/done`),
     onSuccess: (_r, a) => {
-      toast.success(a.kind === 'done' ? 'Przypomnienie załatwione' : 'Przypomnienie odłożone');
+      toast.success(a.kind === 'done' ? t('reminders.done') : t('reminders.snoozed'));
       void qc.invalidateQueries({ queryKey: ['dashboard', org.id] });
     },
-    onError: (err) => toast.error('Nie udało się', { description: (err as Error).message }),
+    onError: (err) => toast.error(t('failed'), { description: (err as Error).message }),
   });
 
   return (
     <div className="flex h-full flex-col">
       <header className="flex flex-col gap-2 border-b border-border p-4">
         <div className="flex items-start gap-2">
-          <Button size="icon-sm" variant="ghost" aria-label="Wróć do listy" className="lg:hidden" onClick={onBack}>
+          <Button size="icon-sm" variant="ghost" aria-label={t('inbox.back')} className="lg:hidden" onClick={onBack}>
             <ArrowLeft className="size-4" />
           </Button>
           <div className="min-w-0 flex-1">
@@ -412,23 +410,23 @@ export function InboxDetail({
                 loading={reminder.isPending && reminder.variables?.kind === 'done'}
                 onClick={() => reminder.mutate({ kind: 'done' })}
               >
-                Gotowe
+                {t('done')}
               </Button>
-              <SnoozeMenu label="Przypomnij później" onSnooze={(remindAt) => reminder.mutate({ kind: 'snooze', remindAt })} />
+              <SnoozeMenu label={t('inbox.remindLater')} onSnooze={(remindAt) => reminder.mutate({ kind: 'snooze', remindAt })} />
             </>
           ) : (
             <>
               <Button size="sm" variant="ghost" icon={<CheckCircle2 className="size-4" />} onClick={() => onState({ done: true })}>
-                Załatwione
+                {t('inbox.handled')}
               </Button>
               <SnoozeMenu onSnooze={(snoozedUntil) => onState({ snoozedUntil })} />
             </>
           )}
           <Button size="sm" variant="ghost" icon={item.unread ? <MailOpen className="size-4" /> : <Mail className="size-4" />} onClick={() => onState({ read: item.unread })}>
-            {item.unread ? 'Przeczytane' : 'Nieprzeczytane'}
+            {item.unread ? t('inbox.markRead') : t('inbox.markUnread')}
           </Button>
           <Button size="sm" variant="outline" icon={<ExternalLink className="size-4" />} onClick={() => router.history.push(item.link)}>
-            Otwórz
+            {t('open')}
           </Button>
         </div>
       </header>
@@ -437,7 +435,11 @@ export function InboxDetail({
           <Conversation item={item} channelId={item.reply.channelId} threadId={item.reply.threadId} replyRef={replyRef} />
         ) : (
           <div className="space-y-4 p-4 text-sm">
-            {decision && DECIDED_IN_SLOT.has(decision.kind) ? null : item.preview ? <p className="whitespace-pre-wrap break-words">{item.preview}</p> : <p className="text-muted">Brak szczegółów.</p>}
+            {decision && DECIDED_IN_SLOT.has(decision.kind) ? null : item.preview ? (
+              <p className="whitespace-pre-wrap break-words">{item.preview}</p>
+            ) : (
+              <p className="text-muted">{t('inbox.noDetails')}</p>
+            )}
             {decision && decision.kind === 'tool_approval' && <RiskChips risk={riskFromRef(decision.ref)} />}
             {/* modules add the content of their decisions here (e.g. the diff of agent instructions) */}
             {decision && <ModuleSlot name="dashboard.decision" props={{ decision, onDecided: () => void qc.invalidateQueries({ queryKey: ['dashboard', org.id] }) }} />}
@@ -450,11 +452,11 @@ export function InboxDetail({
                       size="md"
                       loading={act.isPending && act.variables === a.id}
                       disabled={act.isPending}
-                      hint="Wysokie ryzyko: przytrzymaj, aby zatwierdzić"
-                      confirmLabel="Na pewno zatwierdź"
+                      hint={t('decisions.holdHint')}
+                      confirmLabel={t('decisions.holdConfirm')}
                       onConfirm={() => act.mutate(a.id)}
                     >
-                      Przytrzymaj, aby zatwierdzić
+                      {t('decisions.hold')}
                     </HoldButton>
                   ) : (
                     <Button
@@ -470,10 +472,10 @@ export function InboxDetail({
                 )}
                 {gateDecisionLink(decision) ? (
                   <Button variant="primary" icon={<ShieldAlert className="size-4" />} onClick={() => router.history.push(gateDecisionLink(decision)!)}>
-                    Otwórz i zdecyduj
+                    {t('openAndDecide')}
                   </Button>
                 ) : (
-                  decisionActions(decision).length === 0 && !DECIDED_IN_SLOT.has(decision.kind) && <p className="text-muted">Tę decyzję podejmiesz w miejscu źródłowym — użyj „Otwórz”.</p>
+                  decisionActions(decision).length === 0 && !DECIDED_IN_SLOT.has(decision.kind) && <p className="text-muted">{t('inbox.decideAtSource')}</p>
                 )}
               </div>
             )}
@@ -485,6 +487,7 @@ export function InboxDetail({
 }
 
 function Conversation({ item, channelId, threadId, replyRef }: { item: InboxItem; channelId: string; threadId: string | null; replyRef: React.MutableRefObject<HTMLTextAreaElement | null> }) {
+  const { t } = dashboardMessages.useT();
   const { org } = useSession();
   const qc = useQueryClient();
   const key = ['dashboard', org.id, 'inbox-conversation', channelId, threadId ?? ''] as const;
@@ -516,7 +519,7 @@ function Conversation({ item, channelId, threadId, replyRef }: { item: InboxItem
   const data = conv.data!;
   return (
     <div className="flex h-full flex-col">
-      <ol className="flex-1 space-y-3 p-4" aria-label="Rozmowa">
+      <ol className="flex-1 space-y-3 p-4" aria-label={t('inbox.conversation')}>
         {data.messages.map((m) => (
           <li key={m.id} className={cn('text-sm', m.id === item.messageId && 'rounded-lg bg-accent/5 p-2 ring-1 ring-accent/30')}>
             <p className="text-xs text-muted">
@@ -537,7 +540,7 @@ function Conversation({ item, channelId, threadId, replyRef }: { item: InboxItem
           onSent={() => void qc.invalidateQueries({ queryKey: key })}
         />
       ) : (
-        <p className="border-t border-border p-3 text-xs text-muted">Nie możesz pisać w tej rozmowie.</p>
+        <p className="border-t border-border p-3 text-xs text-muted">{t('inbox.cannotWrite')}</p>
       )}
     </div>
   );
@@ -558,6 +561,7 @@ export function ReplyComposer({
   replyRef: React.MutableRefObject<HTMLTextAreaElement | null>;
   onSent: () => void;
 }) {
+  const { t } = dashboardMessages.useT();
   const { org } = useSession();
   const qc = useQueryClient();
   const [body, setBody] = useState(initial);
@@ -602,12 +606,12 @@ export function ReplyComposer({
       if (timer.current) clearTimeout(timer.current);
       setBody('');
       saveDraft('');
-      toast.success('Wysłano odpowiedź');
+      toast.success(t('inbox.replySent'));
       onSent();
       void qc.invalidateQueries({ queryKey: ['dashboard', org.id, 'inbox'] });
     },
     onError: (err) =>
-      toast.error('Nie udało się wysłać', {
+      toast.error(t('inbox.sendFailed'), {
         description: (err as Error).message,
       }),
   });
@@ -628,8 +632,8 @@ export function ReplyComposer({
       <div className="flex items-end gap-2">
         <Textarea
           ref={replyRef}
-          aria-label={threadId ? 'Odpowiedz w wątku' : 'Napisz wiadomość'}
-          placeholder={threadId ? 'Odpowiedz w wątku…' : 'Napisz wiadomość…'}
+          aria-label={threadId ? t('inbox.replyThread') : t('inbox.writeMessage')}
+          placeholder={threadId ? t('inbox.replyThreadPlaceholder') : t('inbox.writeMessagePlaceholder')}
           rows={2}
           className="min-h-[2.5rem] flex-1 resize-y"
           value={body}
@@ -649,11 +653,11 @@ export function ReplyComposer({
             }
           }}
         />
-        <Button type="submit" variant="primary" size="icon" aria-label="Wyślij" loading={send.isPending} disabled={!body.trim()}>
+        <Button type="submit" variant="primary" size="icon" aria-label={t('inbox.send')} loading={send.isPending} disabled={!body.trim()}>
           <Send className="size-4" />
         </Button>
       </div>
-      <p className="mt-1 text-xs text-muted">Enter wysyła, Shift+Enter dodaje nową linię.</p>
+      <p className="mt-1 text-xs text-muted">{t('inbox.enterHint')}</p>
     </form>
   );
 }

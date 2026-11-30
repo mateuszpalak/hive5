@@ -2,6 +2,7 @@ import { createRoute, lazyRouteComponent } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { Users } from 'lucide-react';
 import { defineWebModule, useWsEvent } from '@/shell';
+import { teamMessages } from './messages';
 import { TeamSettingsPanel } from './SettingsPanel';
 import { TeamSidebarLink } from './Sidebar';
 import { HandoffNoticeActions, HandoffNoticeAvatar } from './notice';
@@ -22,7 +23,17 @@ export default defineWebModule({
   // "Team limits" has no rail item: it lives under the Dashboard (whose limits widget links to it)
   sectionRoutes: [{ path: '/team', nav: '/dashboard' }],
   sidebarSections: [{ id: 'team.link', nav: '/dashboard', order: 20, component: TeamSidebarLink }],
-  settingsPanels: [{ id: 'team', label: 'Limity zespołu', icon: Users, order: 12, component: TeamSettingsPanel }],
+  settingsPanels: [
+    {
+      id: 'team',
+      get label() {
+        return teamMessages.t('teamLimits');
+      },
+      icon: Users,
+      order: 12,
+      component: TeamSettingsPanel,
+    },
+  ],
   // idea U4: accept / decline a handoff request in the Notice Island
   slots: {
     'notice.avatar': [{ id: 'team.handoff', order: 30, component: HandoffNoticeAvatar }],

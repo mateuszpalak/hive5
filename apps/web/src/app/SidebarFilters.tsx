@@ -4,14 +4,10 @@ import type { SidebarFilter } from '@/module-api';
 import { cn } from '@/ui';
 import { SIDEBAR_FILTERS, useSidebarFilter } from './sidebar-filter';
 import { sidebarCountHooks } from './modules';
+import { lazyRecord } from '@/lib/i18n';
+import { shellMessages } from './messages';
 
-export const SIDEBAR_FILTER_LABEL: Record<SidebarFilter, string> = {
-  all: 'Wszystkie',
-  unread: 'Nieprzeczytane',
-  mentions: 'Wzmianki',
-  dm: 'DM',
-  agents: 'Agenci',
-};
+export const SIDEBAR_FILTER_LABEL: Readonly<Record<SidebarFilter, string>> = lazyRecord(SIDEBAR_FILTERS, (f) => shellMessages.t(`sidebar.filter.${f}`));
 
 const ICON: Record<SidebarFilter, LucideIcon> = { all: Layers, unread: MessageSquareDot, mentions: AtSign, dm: MessagesSquare, agents: Bot };
 
@@ -48,7 +44,7 @@ export function SidebarFilters() {
 
   return (
     <div className="px-2 pt-2">
-      <div role="tablist" aria-label="Filtr rozmów" className="flex gap-px rounded-lg bg-white/5 p-0.5">
+      <div role="tablist" aria-label={shellMessages.t('sidebar.filterLabel')} className="flex gap-px rounded-lg bg-white/5 p-0.5">
         {SIDEBAR_FILTERS.map((f, i) => {
           const Icon = ICON[f];
           const selected = f === filter;

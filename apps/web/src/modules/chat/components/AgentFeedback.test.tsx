@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 const put = vi.fn(async (_path: string, _body: unknown) => ({ feedback: { rating: 'down', lesson: 'suggested', memoryId: 'm1' } }));
 const del = vi.fn(async () => ({ ok: true }));
 const get = vi.fn(async () => ({ ratings: {} as Record<string, string> }));
-vi.mock('@/shell', () => ({ api: { put: (p: string, b: unknown) => put(p, b), delete: () => del(), get: () => get() } }));
+vi.mock('@/shell', async () => ({ ...(await vi.importActual<object>('@/lib/i18n')), api: { put: (p: string, b: unknown) => put(p, b), delete: () => del(), get: () => get() } }));
 const toastSuccess = vi.fn();
 vi.mock('@/ui', async (orig) => ({ ...(await orig<typeof import('@/ui')>()), toast: { error: vi.fn(), success: (...a: unknown[]) => toastSuccess(...a), info: vi.fn() } }));
 
@@ -43,8 +43,8 @@ describe('private feedback on agent replies', () => {
     expect(screen.getByText('Widzisz to tylko Ty')).toBeTruthy();
     const send = screen.getByRole('button', { name: 'Wyślij' }) as HTMLButtonElement;
     expect(send.disabled).toBe(true);
-    fireEvent.click(screen.getByRole('button', { name: 'Too long' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Wrong tone' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Za długo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Zły ton' }));
     fireEvent.change(screen.getByLabelText('Twoja uwaga dla agenta'), { target: { value: '  Skracaj  ' } });
     fireEvent.click(send);
     await waitFor(() => expect(put).toHaveBeenCalledWith('/api/agents/feedback', { messageId: 'msg-1', rating: 'down', reasons: ['too_long', 'tone'], comment: 'Skracaj' }));

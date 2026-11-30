@@ -7,6 +7,9 @@ import { FileIcon } from './FileIcon';
 import { formatBytes, isPlayable, isPreviewableImage, kindLabel } from './files';
 import { Lightbox } from './Lightbox';
 import { useAttachmentSrc } from './useAttachmentSrc';
+import { chatAttachmentMessages } from './messages';
+
+const { t: tr } = chatAttachmentMessages;
 
 /** Files of a message: image tiles (lightbox), inline players for audio/video, cards for the rest. */
 export const AttachmentList = memo(function AttachmentList({ attachments, highlightIds, className }: { attachments: Attachment[]; highlightIds?: Id[]; className?: string }) {
@@ -47,7 +50,7 @@ function ImageTile({ attachment: a, single, highlighted, onOpen }: { attachment:
       type="button"
       onClick={onOpen}
       title={a.name}
-      aria-label={`Podgląd obrazu ${a.name}`}
+      aria-label={tr('preview', { name: a.name })}
       className={cn(
         'group/img relative block max-w-full overflow-hidden rounded-lg border border-border bg-surface-2 focus-visible:ring-2 focus-visible:ring-ring',
         single ? 'max-h-72' : 'size-28 sm:size-32',
@@ -75,7 +78,7 @@ function MediaPlayer({ attachment: a, kind }: { attachment: Attachment; kind: 'v
       <div className="mb-1 flex items-center gap-2 text-xs text-muted">
         <span className="min-w-0 flex-1 truncate font-medium text-fg">{a.name}</span>
         <span className="shrink-0">{formatBytes(a.size)}</span>
-        <Button variant="ghost" size="icon-sm" aria-label={`Pobierz ${a.name}`} title="Pobierz" onClick={() => void downloadAttachment(a)}>
+        <Button variant="ghost" size="icon-sm" aria-label={tr('downloadName', { name: a.name })} title={tr('download')} onClick={() => void downloadAttachment(a)}>
           <Download className="size-4" />
         </Button>
       </div>
@@ -103,11 +106,11 @@ export function FileCard({ attachment: a, highlighted }: { attachment: Attachmen
         </div>
       </div>
       {openable && (
-        <Button variant="ghost" size="icon-sm" aria-label={`Otwórz ${a.name}`} title="Otwórz" onClick={() => void openAttachment(a)}>
+        <Button variant="ghost" size="icon-sm" aria-label={tr('openName', { name: a.name })} title={tr('open')} onClick={() => void openAttachment(a)}>
           <ExternalLink className="size-4" />
         </Button>
       )}
-      <Button variant="ghost" size="icon-sm" aria-label={`Pobierz ${a.name}`} title="Pobierz" onClick={() => void downloadAttachment(a)}>
+      <Button variant="ghost" size="icon-sm" aria-label={tr('downloadName', { name: a.name })} title={tr('download')} onClick={() => void downloadAttachment(a)}>
         <Download className="size-4" />
       </Button>
     </div>

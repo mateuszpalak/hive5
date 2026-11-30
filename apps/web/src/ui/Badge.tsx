@@ -1,7 +1,9 @@
 import type { HTMLAttributes, ReactNode } from 'react';
 import { CircleAlert, CircleCheck, Hand, TriangleAlert } from 'lucide-react';
 import type { AgentStatus, PresenceStatus } from '@hive/contracts';
+import { lazyRecord } from '@/lib/i18n';
 import { cn } from './cn';
+import { uiMessages } from './messages';
 
 /**
  * Badge tones collapse into three calm visual variants (W3 — neutral surfaces, state only in a chip):
@@ -79,15 +81,7 @@ const statusColor: Record<AgentStatus | PresenceStatus, string> = {
   offline: 'bg-status-idle',
 };
 
-export const STATUS_LABEL: Record<AgentStatus | PresenceStatus, string> = {
-  working: 'Pracuje',
-  blocked: 'Czeka na Ciebie',
-  done: 'Gotowe',
-  idle: 'Bezczynny',
-  online: 'Dostępny',
-  away: 'Zaraz wracam',
-  offline: 'Niedostępny',
-};
+export const STATUS_LABEL: Readonly<Record<AgentStatus | PresenceStatus, string>> = lazyRecord(['working', 'blocked', 'done', 'idle', 'online', 'away', 'offline'], (s) => uiMessages.t(`status.${s}`));
 
 /** Coloured dot for agent status (working/blocked/done/idle) or presence (online/away/offline). */
 export function StatusDot({ status, className, pulse }: { status: AgentStatus | PresenceStatus; className?: string; pulse?: boolean }) {

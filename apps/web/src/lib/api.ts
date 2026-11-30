@@ -1,7 +1,8 @@
 import { ZodType, type output } from 'zod';
 import { API_CONTRACT_REVISION, contractIssues, ORG_HEADER, type ContractIssue } from '@hive/contracts';
 import { platform } from '@/platform';
-import { CONTRACT_ERROR_MESSAGE, errorCodeMessage, parseApiError, type ErrorCode } from './api-errors';
+import { contractErrorMessage as contractErrorText, errorCodeMessage, parseApiError, type ErrorCode } from './api-errors';
+import { libMessages } from './messages';
 import { reportContractMismatch, serverContract, serverSupports } from './server-contract';
 
 /** Error thrown by `api.*` for non-2xx responses. */
@@ -27,7 +28,7 @@ export class ApiError extends Error {
   }
 }
 
-export { CONTRACT_ERROR_MESSAGE };
+export { contractErrorText as contractErrorMessage };
 
 /**
  * PLQ-422: a 2xx response that does not match its `@hive/contracts` schema. Thrown at the client
@@ -54,8 +55,14 @@ export class ContractError extends ApiError {
 }
 
 function contractErrorMessage(endpoint: string, serverRevision: number | null, serverVersion: string | null): string {
-  const server = `kontrakt serwera: ${serverRevision ?? 'nieznany'}${serverVersion ? ` (Hive5 ${serverVersion})` : ''}`;
-  return `${CONTRACT_ERROR_MESSAGE} ${endpoint} · ${server}, aplikacji: ${API_CONTRACT_REVISION}`;
+  const { t } = libMessages;
+  return t('api.contractDetails', {
+    message: contractErrorText(),
+    endpoint,
+    revision: serverRevision ?? t('unknown'),
+    version: serverVersion ? ` (Hive5 ${serverVersion})` : '',
+    client: API_CONTRACT_REVISION,
+  });
 }
 
 function contractError(status: number, method: string, path: string, issues: ContractIssue[]): ContractError {
@@ -150,9 +157,8 @@ async function networkError(method: string, path: string): Promise<ApiError> {
     return offline;
   }
   // PLQ-421: a server that says it lacks `cors-methods` blocks PUT/PATCH/DELETE from the desktop app
-  if (serverSupports('cors-methods') === false && method !== 'GET' && method !== 'POST')
-    return new ApiError(0, 'blocked', `Ten serwer Hive5 nie przyjmuje żądań ${method} z aplikacji desktopowej. Poproś administratora o aktualizację serwera.`);
-  return new ApiError(0, 'blocked', `Serwer Hive5 odpowiada, ale żądanie ${method} ${path.split('?')[0]} zostało zablokowane. Sprawdź, czy serwer jest zaktualizowany.`);
+  if (serverSupports('cors-methods') === false && method !== 'GET' && method !== 'POST') return new ApiError(0, 'blocked', libMessages.t('api.blockedMethod', { method }));
+  return new ApiError(0, 'blocked', libMessages.t('api.blockedPath', { method, path: path.split('?')[0] ?? path }));
 }
 
 function safeJson(text: string): unknown {

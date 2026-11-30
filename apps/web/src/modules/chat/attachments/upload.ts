@@ -1,5 +1,8 @@
 import { ORG_HEADER, type Attachment, type Id } from '@hive/contracts';
 import { ApiError, apiUrl, errorCodeMessage, platform } from '@/shell';
+import { chatAttachmentMessages } from './messages';
+
+const { t: tr } = chatAttachmentMessages;
 
 /**
  * Upload one file to `POST /api/chat/attachments` with progress (XMLHttpRequest — fetch has no
@@ -28,10 +31,10 @@ export function uploadAttachment(file: File, opts: { channelId: Id; orgId: Id; o
       else reject(ApiError.fromResponse(xhr.status, data));
     };
     xhr.onerror = () => reject(new ApiError(0, 'network', errorCodeMessage('network')));
-    xhr.onabort = () => reject(new DOMException('Anulowano', 'AbortError'));
+    xhr.onabort = () => reject(new DOMException(tr('cancelled'), 'AbortError'));
     if (opts.signal) {
       if (opts.signal.aborted) {
-        reject(new DOMException('Anulowano', 'AbortError'));
+        reject(new DOMException(tr('cancelled'), 'AbortError'));
         return;
       }
       opts.signal.addEventListener('abort', () => xhr.abort(), { once: true });

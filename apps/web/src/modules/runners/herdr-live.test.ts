@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { DeviceLocalSessions, LocalSession } from '@hive/contracts';
 
-vi.mock('@/shell', () => ({ api: {}, useSession: vi.fn(), useWsEvent: vi.fn() }));
+vi.mock('@/shell', async () => ({ ...(await vi.importActual<object>('@/lib/i18n')), api: {}, useSession: vi.fn(), useWsEvent: vi.fn() }));
 
 import {
   blockedNotices,

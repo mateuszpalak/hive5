@@ -1,7 +1,9 @@
 import type { OrgRole, User } from '@hive/contracts';
 import { personStatus, statusLabel } from '@/ui/status-line';
+import { dateTimeFormat, formatDateParts, lazyRecord } from '@/lib/i18n';
+import { profileMessages } from './messages';
 
-export const ORG_ROLE_LABEL: Record<OrgRole, string> = { owner: 'Właściciel', admin: 'Administrator', member: 'Członek' };
+export const ORG_ROLE_LABEL: Readonly<Record<OrgRole, string>> = lazyRecord(['owner', 'admin', 'member'], (r) => profileMessages.t(`role.${r}`));
 
 /** the browser's own zone, e.g. Europe/Warsaw */
 export function browserTimeZone(): string {
@@ -22,7 +24,7 @@ export function timeZones(): string[] {
 /** "14:05" in `timeZone` (null when the zone is unknown) */
 export function timeIn(timeZone: string, now = new Date()): string | null {
   try {
-    return new Intl.DateTimeFormat('pl-PL', { timeZone, hour: '2-digit', minute: '2-digit' }).format(now);
+    return dateTimeFormat({ timeZone, hour: '2-digit', minute: '2-digit' }).format(now);
   } catch {
     return null;
   }
@@ -71,8 +73,10 @@ export function localTimeHint(timeZone: string | null | undefined, myZone = brow
   if (theirs === null || mine === null || theirs === mine) return { time, diff: null };
   const d = theirs - mine;
   const abs = Math.abs(d);
-  const amount = abs % 60 === 0 ? `${abs / 60} godz.` : `${Math.floor(abs / 60) ? `${Math.floor(abs / 60)} godz. ` : ''}${abs % 60} min`;
-  return { time, diff: `${amount} ${d > 0 ? 'później' : 'wcześniej'} niż u Ciebie` };
+  const { t } = profileMessages;
+  const h = Math.floor(abs / 60);
+  const amount = abs % 60 === 0 ? t('diffHours', { h }) : h ? t('diffHoursMin', { h, min: abs % 60 }) : t('diffMin', { min: abs % 60 });
+  return { time, diff: d > 0 ? t('later', { amount }) : t('earlier', { amount }) };
 }
 
 /** the status line "🌴 On holiday · until Friday" (null when none or expired) */
@@ -84,15 +88,9 @@ export function statusLine(user: Pick<User, 'statusEmoji' | 'statusText' | 'stat
 /** "Clear status": when a new status ends */
 export type StatusExpiryChoice = 'keep' | 'never' | '30m' | '1h' | '4h' | 'today' | 'week' | 'custom';
 
-export const STATUS_EXPIRY_LABEL: Record<Exclude<StatusExpiryChoice, 'keep'>, string> = {
-  never: 'Nie usuwaj',
-  '30m': 'Za 30 minut',
-  '1h': 'Za 1 godzinę',
-  '4h': 'Za 4 godziny',
-  today: 'Do końca dnia',
-  week: 'Do końca tygodnia',
-  custom: 'Własny czas…',
-};
+export const STATUS_EXPIRY_LABEL: Readonly<Record<Exclude<StatusExpiryChoice, 'keep'>, string>> = lazyRecord(['never', '30m', '1h', '4h', 'today', 'week', 'custom'], (c) =>
+  profileMessages.t(`expiry.${c}`),
+);
 
 /** end of the viewer's local day, stored as 23:59 (read back as "until the end of the day") */
 function endOfDay(d: Date): Date {
@@ -142,5 +140,5 @@ export function toLocalInput(d: Date): string {
 export function memberSince(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
-  return new Intl.DateTimeFormat('pl-PL', { day: 'numeric', month: 'long', year: 'numeric' }).format(d);
+  return formatDateParts(d, { day: 'numeric', month: 'long', year: 'numeric' });
 }

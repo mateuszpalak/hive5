@@ -12,7 +12,8 @@ vi.mock('@tanstack/react-router', () => ({
     <a href={search ? `${to}?${new URLSearchParams(search).toString()}` : to} {...rest} />
   ),
 }));
-vi.mock('@/shell', () => ({
+vi.mock('@/shell', async () => ({
+  ...(await vi.importActual<object>('@/lib/i18n')),
   useSession: () => ({ hasRole: () => true, projects: [] }),
   // the marketplace fills `catalog.icon`; the panel must render logos through it (no cross-module import)
   slotEntries: (name: string) =>

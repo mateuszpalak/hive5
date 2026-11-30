@@ -1,4 +1,5 @@
 import type { Device, PairingPollResponse, PairingStartResponse } from '@hive/contracts';
+import { runnersMessages } from './messages';
 
 /**
  * Pairing this desktop with the logged-in account (docs/HIVE5-CORE.md §10.2):
@@ -32,7 +33,7 @@ export interface PairThisDeviceInput {
 export class PairingCancelled extends Error {
   override name = 'PairingCancelled';
   constructor() {
-    super('Parowanie anulowane');
+    super(runnersMessages.t('pair.cancelled'));
   }
 }
 
@@ -51,11 +52,11 @@ export async function pairThisDevice(api: PairingApi, input: PairThisDeviceInput
       await input.activate({ device: res.device, token: res.token });
       return res.device;
     }
-    if (res.status === 'denied') throw new Error('Parowanie zostało odrzucone');
-    if (res.status === 'expired') throw new Error('Kod parowania wygasł — spróbuj ponownie');
+    if (res.status === 'denied') throw new Error(runnersMessages.t('pair.denied'));
+    if (res.status === 'expired') throw new Error(runnersMessages.t('pair.expired'));
     await sleep(Math.min(pairing.intervalSeconds, 2) * 1000);
   }
-  throw new Error('Serwer nie potwierdził parowania — spróbuj ponownie');
+  throw new Error(runnersMessages.t('pair.unconfirmed'));
 }
 
 /** "macos" (Rust std::env::consts::OS) → "macOS" */

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { API_ERROR_CODES } from '@hive/contracts';
 import { api, ApiError } from './api';
-import { GENERIC_ERROR_MESSAGE, errorCodeMessage, parseApiError } from './api-errors';
+import { genericErrorMessage, errorCodeMessage, parseApiError } from './api-errors';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -17,13 +17,13 @@ describe('parseApiError', () => {
 
   it('turns a code from a newer server into unknown, keeping its raw value and message', () => {
     expect(parseApiError(409, { error: { code: 'brand_new_code', message: 'Nowy powód' } })).toMatchObject({ code: 'unknown', rawCode: 'brand_new_code', message: 'Nowy powód' });
-    expect(parseApiError(409, { error: { code: 'brand_new_code', message: ' ' } }).message).toBe(GENERIC_ERROR_MESSAGE);
+    expect(parseApiError(409, { error: { code: 'brand_new_code', message: ' ' } }).message).toBe(genericErrorMessage());
   });
 
   it('falls back to the status for missing or malformed bodies', () => {
     expect(parseApiError(502, '<html>Bad gateway</html>')).toMatchObject({ code: 'service_unavailable', rawCode: null, message: errorCodeMessage('service_unavailable') });
     expect(parseApiError(404, undefined).code).toBe('not_found');
-    expect(parseApiError(418, { error: 'nope' })).toMatchObject({ code: 'unknown', message: GENERIC_ERROR_MESSAGE });
+    expect(parseApiError(418, { error: 'nope' })).toMatchObject({ code: 'unknown', message: genericErrorMessage() });
   });
 });
 

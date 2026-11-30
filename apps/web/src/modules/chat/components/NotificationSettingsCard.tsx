@@ -1,11 +1,15 @@
 import { useMemo } from 'react';
 import { Hash, Lock } from 'lucide-react';
-import { CHANNEL_NOTIFICATION_LEVEL_LABELS, CHANNEL_NOTIFICATION_LEVELS, defaultNotificationLevel, type ChannelNotificationLevel } from '@hive/contracts';
+import { CHANNEL_NOTIFICATION_LEVELS, defaultNotificationLevel, type ChannelNotificationLevel } from '@hive/contracts';
+import { compareText } from '@/shell';
 import { Card, CardHeader, Select, Spinner } from '@/ui';
 import { isDirect } from '../format';
 import { useChannels } from '../hooks';
 import type { ChannelSummary } from '../types';
-import { effectiveLevel, LEVEL_HINTS, useSetNotificationLevel } from './NotificationMenu';
+import { effectiveLevel, LEVEL_HINTS, LEVEL_LABELS, useSetNotificationLevel } from './NotificationMenu';
+import { chatComponentMessages } from './messages';
+
+const { t: tr } = chatComponentMessages;
 
 const DEFAULT_VALUE = 'default';
 
@@ -20,16 +24,16 @@ function ChannelRow({ channel }: { channel: ChannelSummary }) {
         <span className="truncate">{channel.name}</span>
       </span>
       <Select
-        aria-label={`Powiadomienia z kanału ${channel.name}`}
+        aria-label={tr('notify.channelSelect', { name: channel.name })}
         controlSize="sm"
         className="w-auto shrink-0 pr-8 text-xs"
         value={value}
         onChange={(e) => set(e.target.value === DEFAULT_VALUE ? null : (e.target.value as ChannelNotificationLevel))}
       >
-        <option value={DEFAULT_VALUE}>Domyślnie ({CHANNEL_NOTIFICATION_LEVEL_LABELS[def].toLowerCase()})</option>
+        <option value={DEFAULT_VALUE}>{tr('notify.defaultOption', { level: LEVEL_LABELS[def].toLowerCase() })}</option>
         {CHANNEL_NOTIFICATION_LEVELS.map((level) => (
           <option key={level} value={level}>
-            {CHANNEL_NOTIFICATION_LEVEL_LABELS[level]}
+            {LEVEL_LABELS[level]}
           </option>
         ))}
       </Select>
@@ -48,19 +52,16 @@ export function NotificationSettingsCard() {
     () =>
       (data ?? [])
         .filter((c) => c.isMember && !isDirect(c) && !c.archivedAt)
-        .sort((a, b) => Number(Boolean(b.notificationLevelExplicit)) - Number(Boolean(a.notificationLevelExplicit)) || a.name.localeCompare(b.name, 'pl')),
+        .sort((a, b) => Number(Boolean(b.notificationLevelExplicit)) - Number(Boolean(a.notificationLevelExplicit)) || compareText(a.name, b.name)),
     [data],
   );
   return (
     <Card>
-      <CardHeader
-        title="Kanały"
-        description={`Domyślnie kanały powiadamiają tylko o wzmiankach i obserwowanych wątkach, a rozmowy prywatne o każdej wiadomości. „${CHANNEL_NOTIFICATION_LEVEL_LABELS.all}”: ${LEVEL_HINTS.all.toLowerCase()}. Wątki obserwujesz lub wyciszasz w panelu wątku.`}
-      />
+      <CardHeader title={tr('notify.cardTitle')} description={tr('notify.cardDescription', { all: LEVEL_LABELS.all, hint: LEVEL_HINTS.all.toLowerCase() })} />
       {isLoading ? (
         <Spinner className="mx-auto my-6 size-5" />
       ) : channels.length === 0 ? (
-        <p className="px-4 pb-4 text-sm text-muted">Nie należysz jeszcze do żadnego kanału.</p>
+        <p className="px-4 pb-4 text-sm text-muted">{tr('notify.noChannels')}</p>
       ) : (
         <ul className="max-h-96 divide-y divide-border overflow-y-auto scrollbar-thin">
           {channels.map((c) => (

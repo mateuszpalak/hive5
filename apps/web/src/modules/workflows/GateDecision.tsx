@@ -9,6 +9,9 @@ import { hasCiRequirement } from './gate-logic';
 import { AgentOpinions, GateRulesCard } from './GateRulesCard';
 import { formatDateTime } from './meta';
 import type { Approval, Catalog, RunDetail } from './types';
+import { workflowsMessages } from './messages';
+
+const { t: tr } = workflowsMessages;
 
 const IS_MAC = detectMac();
 
@@ -21,12 +24,9 @@ export function GateHelp({ className }: { className?: string }) {
     <details className={cn('group text-sm', className)}>
       <summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded-md text-xs font-medium text-muted hover:text-fg focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
         <CircleHelp className="size-3.5" aria-hidden />
-        Co to jest bramka?
+        {tr('whatIsAGate')}
       </summary>
-      <p className="mt-1.5 max-w-prose rounded-lg bg-surface-2 px-3 py-2 text-xs leading-relaxed text-muted">
-        Bramka to punkt kontrolny w workflow: przebieg zatrzymuje się, dopóki wyznaczeni ludzie nie zatwierdzą wyniku, a wszystkie wymagania z karty reguł (kryteria, artefakty, checki CI) nie będą
-        spełnione. Agenci mogą dodać opinię, ale ich głos nigdy nie zastępuje akceptacji człowieka.
-      </p>
+      <p className="mt-1.5 max-w-prose rounded-lg bg-surface-2 px-3 py-2 text-xs leading-relaxed text-muted">{tr('aGateIsACheckpoint')}</p>
     </details>
   );
 }
@@ -56,7 +56,7 @@ export function GateDecisionCard({ detail, approval, catalog, current }: { detai
   const [comment, setComment] = useState('');
   const [rejecting, setRejecting] = useState(false);
   const commentRef = useRef<HTMLTextAreaElement>(null);
-  const memberName = (id: Id) => catalog?.members.find((m) => m.id === id)?.name ?? 'Użytkownik';
+  const memberName = (id: Id) => catalog?.members.find((m) => m.id === id)?.name ?? tr('user');
   const { mayDecide, blockReason } = gateDecisionState({
     approval,
     access: detail.gateAccess?.[approval.id],
@@ -89,7 +89,7 @@ export function GateDecisionCard({ detail, approval, catalog, current }: { detai
       setComment('');
       setRejecting(false);
     } catch (err) {
-      toast.error('Nie udało się zapisać decyzji', { description: (err as Error).message });
+      toast.error(tr('couldNotSaveTheDecision'), { description: (err as Error).message });
     }
   };
 
@@ -126,7 +126,7 @@ export function GateDecisionCard({ detail, approval, catalog, current }: { detai
   }, [mayDecide]);
 
   const onTick = (itemId: string, checked: boolean) =>
-    void tick.mutateAsync({ nodeId: approval.nodeId, itemId, checked }).catch((err: Error) => toast.error('Nie udało się zapisać kryterium', { description: err.message }));
+    void tick.mutateAsync({ nodeId: approval.nodeId, itemId, checked }).catch((err: Error) => toast.error(tr('couldNotSaveTheCriterion'), { description: err.message }));
 
   return (
     <Card className="space-y-3 p-3" data-testid="gate-decision">
@@ -134,13 +134,13 @@ export function GateDecisionCard({ detail, approval, catalog, current }: { detai
         <ShieldCheck className="size-4 shrink-0 text-warning" aria-hidden />
         <span className="min-w-0 flex-1 font-medium">{approval.title}</span>
         <Badge tone={approval.status === 'approved' ? 'success' : approval.status === 'rejected' ? 'danger' : approval.status === 'pending' ? 'warning' : 'neutral'}>
-          {approval.status === 'approved' ? 'Przepuszczona' : approval.status === 'rejected' ? 'Odrzucona' : approval.status === 'pending' ? 'Czeka na decyzję' : 'Zamknięta'}
+          {approval.status === 'approved' ? tr('gatePassed') : approval.status === 'rejected' ? tr('gateRejected') : approval.status === 'pending' ? tr('waitingForADecision') : tr('closed')}
         </Badge>
       </div>
       {approval.status === 'pending' && <GateHelp />}
       {approval.criteria && checklist.length === 0 && (
         <div>
-          <div className="text-xs font-semibold text-subtle">Kryteria akceptacji</div>
+          <div className="text-xs font-semibold text-subtle">{tr('acceptanceCriteria')}</div>
           <p className="mt-1 whitespace-pre-wrap text-sm">{approval.criteria}</p>
         </div>
       )}
@@ -154,7 +154,7 @@ export function GateDecisionCard({ detail, approval, catalog, current }: { detai
           ticking={tick.isPending}
           {...(hasCiRequirement(approval.card)
             ? {
-                onRefresh: () => void refresh.mutateAsync({ nodeId: approval.nodeId }).catch((err: Error) => toast.error('Nie udało się odświeżyć', { description: err.message })),
+                onRefresh: () => void refresh.mutateAsync({ nodeId: approval.nodeId }).catch((err: Error) => toast.error(tr('couldNotRefresh'), { description: err.message })),
                 refreshing: refresh.isPending,
               }
             : {})}
@@ -162,7 +162,7 @@ export function GateDecisionCard({ detail, approval, catalog, current }: { detai
       ) : (
         approval.requiredArtifacts.length > 0 && (
           <div>
-            <div className="text-xs font-semibold text-subtle">Wymagane artefakty</div>
+            <div className="text-xs font-semibold text-subtle">{tr('requiredArtifacts')}</div>
             <ul className="mt-1 space-y-1">
               {approval.requiredArtifacts.map((a) => (
                 <li key={a} className="flex items-center gap-1.5 text-sm">
@@ -175,21 +175,21 @@ export function GateDecisionCard({ detail, approval, catalog, current }: { detai
         )
       )}
       <div className="text-xs text-muted">
-        Zatwierdzają: {approval.approverIds.map(memberName).join(', ') || '—'}
-        {approval.mode === 'all' ? ' (wszyscy)' : approval.minApprovals && approval.minApprovals > 1 ? ` (wymagane ${approval.minApprovals})` : ''}
-        {(approval.deciderIds ?? []).length > 0 && <> · decydować mogą też: {(approval.deciderIds ?? []).map(memberName).join(', ')}</>}
+        {tr('approversList', { names: approval.approverIds.map(memberName).join(', ') || '–' })}
+        {approval.mode === 'all' ? tr('approversAll') : approval.minApprovals && approval.minApprovals > 1 ? tr('approversRequired', { count: approval.minApprovals }) : ''}
+        {(approval.deciderIds ?? []).length > 0 && <> {tr('othersWhoCanDecide', { value: (approval.deciderIds ?? []).map(memberName).join(', ') })}</>}
       </div>
       <AgentOpinions opinions={approval.agentOpinions ?? []} memberName={memberName} />
       {approval.decisions.length > 0 && (
         <ul className="space-y-1.5 border-t border-border pt-2">
           {approval.decisions.map((d, i) => (
             <li key={i} className="text-sm">
-              <span className={cn('font-medium', d.decision === 'approve' ? 'text-success' : 'text-danger')}>{d.decision === 'approve' ? 'Zatwierdził(a)' : 'Odrzucił(a)'}</span> {memberName(d.userId)}{' '}
-              <span className="text-xs text-subtle">{formatDateTime(d.at)}</span>
+              <span className={cn('font-medium', d.decision === 'approve' ? 'text-success' : 'text-danger')}>{d.decision === 'approve' ? tr('approved2') : tr('rejected2')}</span>{' '}
+              {memberName(d.userId)} <span className="text-xs text-subtle">{formatDateTime(d.at)}</span>
               {approval.card && d.decision === 'approve' && approval.status === 'pending' && !approval.card.countedApproverIds.includes(d.userId) && (
-                <span className="ml-1 text-xs text-warning">(nie liczy się — autor pracy przy niezależnym review)</span>
+                <span className="ml-1 text-xs text-warning">{tr('doesNotCountTheAuthor')}</span>
               )}
-              {d.comment && <p className="mt-0.5 whitespace-pre-wrap text-muted">„{d.comment}”</p>}
+              {d.comment && <p className="mt-0.5 whitespace-pre-wrap text-muted">{tr('text', { comment: d.comment })}</p>}
             </li>
           ))}
         </ul>
@@ -198,21 +198,19 @@ export function GateDecisionCard({ detail, approval, catalog, current }: { detai
         <div className="space-y-2 border-t border-border pt-3">
           <Textarea
             ref={commentRef}
-            aria-label={rejecting ? 'Co trzeba poprawić' : 'Komentarz'}
+            aria-label={rejecting ? tr('whatNeedsFixing') : tr('comment')}
             rows={rejecting ? 3 : 2}
-            placeholder={rejecting ? 'Co trzeba poprawić? (wymagane)' : 'Komentarz (opcjonalnie)'}
+            placeholder={rejecting ? tr('whatNeedsFixingRequired') : tr('commentOptional')}
             value={comment}
             onChange={(e) => setComment(e.target.value)}
           />
           {blockReason && !rejecting && <p className="text-xs text-danger">{blockReason}</p>}
-          {!blockReason && !rejecting && approval.card && !approval.card.satisfied && (
-            <p className="text-xs text-muted">Twój głos zostanie zapisany. Bramka przepuści przebieg, gdy wszystkie wymagania na karcie będą spełnione.</p>
-          )}
+          {!blockReason && !rejecting && approval.card && !approval.card.satisfied && <p className="text-xs text-muted">{tr('yourVoteWillBeRecorded')}</p>}
           <div className="flex flex-wrap items-center justify-end gap-2">
             {rejecting ? (
               <>
                 <Button size="sm" variant="ghost" onClick={() => setRejecting(false)} aria-keyshortcuts="Escape">
-                  Wróć
+                  {tr('back')}
                 </Button>
                 <Button
                   size="sm"
@@ -222,13 +220,13 @@ export function GateDecisionCard({ detail, approval, catalog, current }: { detai
                   onClick={() => void submit('reject')}
                   aria-keyshortcuts={IS_MAC ? 'Meta+Enter' : 'Control+Enter'}
                 >
-                  Odrzuć
+                  {tr('reject')}
                 </Button>
               </>
             ) : (
               <>
                 <Button size="sm" variant="outline" icon={<XCircle className="size-4" />} onClick={() => setRejecting(true)} aria-keyshortcuts="R">
-                  Odrzuć…
+                  {tr('reject2')}
                 </Button>
                 <Button
                   size="sm"
@@ -239,7 +237,7 @@ export function GateDecisionCard({ detail, approval, catalog, current }: { detai
                   onClick={() => void submit('approve')}
                   aria-keyshortcuts={IS_MAC ? 'Meta+Enter' : 'Control+Enter'}
                 >
-                  Zatwierdź
+                  {tr('approve')}
                 </Button>
               </>
             )}
@@ -248,28 +246,28 @@ export function GateDecisionCard({ detail, approval, catalog, current }: { detai
             {rejecting ? (
               <>
                 <span className="inline-flex items-center gap-1">
-                  <Keys keys={GATE_SHORTCUTS.approve} /> wyślij odrzucenie
+                  <Keys keys={GATE_SHORTCUTS.approve} /> {tr('sendTheRejection')}
                 </span>
                 <span className="inline-flex items-center gap-1">
-                  <Keys keys={GATE_SHORTCUTS.back} /> wróć
+                  <Keys keys={GATE_SHORTCUTS.back} /> {tr('back2')}
                 </span>
               </>
             ) : (
               <>
                 {!blockReason && (
                   <span className="inline-flex items-center gap-1">
-                    <Keys keys={GATE_SHORTCUTS.approve} /> zatwierdź
+                    <Keys keys={GATE_SHORTCUTS.approve} /> {tr('approve2')}
                   </span>
                 )}
                 <span className="inline-flex items-center gap-1">
-                  <Keys keys={GATE_SHORTCUTS.reject} /> odrzuć
+                  <Keys keys={GATE_SHORTCUTS.reject} /> {tr('reject3')}
                 </span>
               </>
             )}
           </p>
         </div>
       )}
-      {current && !mayDecide && approval.status === 'pending' && <p className="text-xs text-muted">{access?.reason ?? 'Nie jesteś osobą zatwierdzającą tę bramkę.'}</p>}
+      {current && !mayDecide && approval.status === 'pending' && <p className="text-xs text-muted">{access?.reason ?? tr('youAreNotAnApprover')}</p>}
     </Card>
   );
 }

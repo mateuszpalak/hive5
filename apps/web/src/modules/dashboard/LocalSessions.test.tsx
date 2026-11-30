@@ -5,7 +5,8 @@ import type { DeviceLocalSessions, LocalSession } from '@hive/contracts';
 
 const get = vi.fn();
 let capability: boolean | null = true;
-vi.mock('@/shell', () => ({
+vi.mock('@/shell', async () => ({
+  ...(await vi.importActual<object>('@/lib/i18n')),
   api: { get: (...a: unknown[]) => get(...a) },
   useSession: () => ({ org: { id: 'org-1' } }),
   useWsEvent: vi.fn(),

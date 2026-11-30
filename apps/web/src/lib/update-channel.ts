@@ -1,4 +1,6 @@
 import { useSyncExternalStore } from 'react';
+import { lazyRecord } from '@/lib/i18n';
+import { libMessages } from './messages';
 
 /**
  * "Update channel" of the desktop app (PLQ-436), a per-device preference: `stable` gets
@@ -8,7 +10,7 @@ import { useSyncExternalStore } from 'react';
 export const UPDATE_CHANNELS = ['stable', 'preview'] as const;
 export type UpdateChannel = (typeof UPDATE_CHANNELS)[number];
 
-export const UPDATE_CHANNEL_LABEL = { stable: 'Stabilny', preview: 'Podgląd' } as const satisfies Record<UpdateChannel, string>;
+export const UPDATE_CHANNEL_LABEL: Readonly<Record<UpdateChannel, string>> = lazyRecord(UPDATE_CHANNELS, (c) => libMessages.t(`update.${c}`));
 
 const KEY = 'hive.update.channel';
 const listeners = new Set<() => void>();

@@ -5,7 +5,10 @@
  */
 import type { DeviceLocalSessions, LocalLiveAttachRequest, LocalLiveAttachResponse, LocalLiveEndReason, LocalSession, LocalSessionsResponse } from '@hive/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, useSession, useWsEvent, type IslandNotice } from '@/shell';
+import { api, lazyRecord, useSession, useWsEvent, type IslandNotice } from '@/shell';
+import { herdrMessages } from './herdr.messages';
+
+const { t } = herdrMessages;
 
 /** the in-app path of a live herdr view (also the Notice Island link) */
 export function herdrLiveLink(deviceId: string, sessionId: string): string {
@@ -38,16 +41,11 @@ export function findLocalSession(devices: readonly DeviceLocalSessions[] | undef
 
 /** the name a herdr session goes by in Hive5 */
 export function sessionName(s: Pick<LocalSession, 'title' | 'agent'>): string {
-  return s.title ?? s.agent ?? 'Sesja herdr';
+  return s.title ?? s.agent ?? t('session');
 }
 
-export const STATUS_WORD: Record<LocalSession['status'], string> = {
-  working: 'pracuje',
-  blocked: 'czeka na Ciebie',
-  done: 'gotowe',
-  idle: 'bezczynny',
-  unknown: 'bez statusu',
-};
+const SESSION_STATUSES = ['working', 'blocked', 'done', 'idle', 'unknown'] as const satisfies readonly LocalSession['status'][];
+export const STATUS_WORD: Readonly<Record<LocalSession['status'], string>> = lazyRecord(SESSION_STATUSES, (s) => t(`status.${s}`));
 
 /** the state chip of a herdr session: amber only when it waits for a person (D15) */
 export function statusTone(s: LocalSession['status']): 'waiting' | 'info' | 'success' | 'neutral' {
@@ -77,7 +75,7 @@ export function blockedNotices(devices: readonly DeviceLocalSessions[], now = ne
         key: herdrNoticeKey(d.deviceId, s.id),
         kind: 'herdr',
         sticky: true,
-        title: `herdr: ${s.agent ?? 'agent'} czeka`,
+        title: t('notice.waiting', { agent: s.agent ?? t('notice.agent') }),
         body: [s.title, d.deviceName].filter(Boolean).join(' · '),
         link: herdrLiveLink(d.deviceId, s.id),
         createdAt: now.toISOString(),
@@ -186,25 +184,25 @@ export class EarlyOutput {
   }
 }
 
-/** Polish sentence for the end of a live view */
+/** the sentence for the end of a live view (active language) */
 export function endText(reason: LocalLiveEndReason): string {
   switch (reason) {
     case 'exited':
-      return 'Sesja w herdr się zakończyła.';
+      return t('end.exited');
     case 'removed':
-      return 'Pokazywanie sesji z herdr zostało wyłączone na tym urządzeniu.';
+      return t('end.removed');
     case 'lost':
-      return 'herdr przestał odpowiadać.';
+      return t('end.lost');
     case 'offline':
-      return 'Urządzenie rozłączyło się.';
+      return t('end.offline');
     case 'expired':
-      return 'Podgląd wygasł — połącz ponownie.';
+      return t('end.expired');
     case 'slow':
-      return 'Połączenie nie nadążało — połącz ponownie.';
+      return t('end.slow');
     case 'shutdown':
-      return 'Hive5 Core na urządzeniu się zatrzymał.';
+      return t('end.shutdown');
     default:
-      return `Podgląd zakończony (${reason}).`;
+      return t('end.other', { reason });
   }
 }
 

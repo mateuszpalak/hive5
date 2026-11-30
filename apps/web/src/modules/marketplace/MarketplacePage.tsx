@@ -10,6 +10,9 @@ import { filterItems, isEditableKind, KIND_META, KIND_ORDER } from './lib';
 import { useMarketplaceTabs, type MarketplaceTab } from './Sidebar';
 import { NewChannelFromTemplateButton } from './templates/NewChannelFromTemplate';
 import type { InstallationView, OrgItemSummary, CatalogKind } from './types';
+import { marketplaceMessages } from './messages';
+
+const { t: tr } = marketplaceMessages;
 
 export type { MarketplaceTab };
 export interface MarketplaceSearch {
@@ -54,13 +57,13 @@ export function MarketplacePage() {
 
   return (
     <div className="flex min-h-full flex-col">
-      <PageHeader icon={<Store />} title="Marketplace" description="Agenci, skille, aplikacje, workflow, automatyzacje i zasady dla Twojej organizacji" actions={<CreateMenu />} />
+      <PageHeader icon={<Store />} title="Marketplace" description={tr('agentsSkillsAppsWorkflowsAutomations')} actions={<CreateMenu />} />
       <div className="sticky top-0 z-10 border-b border-border bg-bg/95 px-4 pt-3 backdrop-blur sm:px-6">
         <div className="relative max-w-xl">
           <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-subtle" />
-          <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Szukaj po nazwie, opisie lub tagu…" aria-label="Szukaj w marketplace" className="pr-9 pl-9" />
+          <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tr('searchByNameDescriptionOr')} aria-label={tr('searchTheMarketplace')} className="pr-9 pl-9" />
           {query && (
-            <button type="button" aria-label="Wyczyść" onClick={() => setQuery('')} className="absolute top-2 right-2 rounded p-0.5 text-muted hover:text-fg">
+            <button type="button" aria-label={tr('clear')} onClick={() => setQuery('')} className="absolute top-2 right-2 rounded p-0.5 text-muted hover:text-fg">
               <X className="size-4" />
             </button>
           )}
@@ -88,13 +91,13 @@ function CreateMenu() {
     <Menu
       align="end"
       trigger={(props) => (
-        <Button {...props} variant="primary" icon={<Plus className="size-4" />} aria-label="Nowy skill lub zasady">
-          <span className="hidden sm:inline">Nowy skill lub zasady</span>
+        <Button {...props} variant="primary" icon={<Plus className="size-4" />} aria-label={tr('newSkillOrRules')}>
+          <span className="hidden sm:inline">{tr('newSkillOrRules')}</span>
         </Button>
       )}
       items={[
         { label: 'Skill (SKILL.md)', icon: <KindIcon kind="skill" />, onSelect: () => void navigate({ to: '/marketplace/create/$kind', params: { kind: 'skill' } }) },
-        { label: 'Zasady (guideline)', icon: <KindIcon kind="guideline" />, onSelect: () => void navigate({ to: '/marketplace/create/$kind', params: { kind: 'guideline' } }) },
+        { label: tr('rulesGuideline'), icon: <KindIcon kind="guideline" />, onSelect: () => void navigate({ to: '/marketplace/create/$kind', params: { kind: 'guideline' } }) },
       ]}
     />
   );
@@ -116,9 +119,9 @@ function BrowseTab({ kind, query, liveQuery }: { kind: CatalogKind | undefined; 
         <Spinner />
       </div>
     );
-  if (items.error) return <EmptyState title="Nie udało się wczytać marketplace" description={(items.error as Error).message} />;
+  if (items.error) return <EmptyState title={tr('couldNotLoadTheMarketplace')} description={(items.error as Error).message} />;
   if (shown.length === 0) {
-    return <EmptyState icon={<Search />} title={query ? 'Brak wyników' : 'Pusto'} description={query ? `Nic nie pasuje do „${query}”.` : kind ? KIND_META[kind].description : undefined} />;
+    return <EmptyState icon={<Search />} title={query ? tr('noResults') : tr('empty')} description={query ? tr('nothingMatches', { query }) : kind ? KIND_META[kind].description : undefined} />;
   }
 
   if (!kind && !query) {
@@ -133,7 +136,7 @@ function BrowseTab({ kind, query, liveQuery }: { kind: CatalogKind | undefined; 
               <SectionTitle
                 action={
                   <Link to="/marketplace" search={{ tab: k }} className="text-xs text-accent-hover hover:underline dark:text-accent">
-                    Wszystkie ({group.length})
+                    {tr('all', { length: group.length })}
                   </Link>
                 }
               >
@@ -194,11 +197,11 @@ function InstalledTab({ query, installations, loading }: { query: string; instal
       <EmptyState
         icon={<PackageCheck />}
         illustration={<HiveScene />}
-        title="Nic jeszcze nie zainstalowano"
-        description="Zacznij od agenta — jego skille i aplikacje zainstalują się automatycznie."
+        title={tr('nothingInstalledYet')}
+        description={tr('startWithAnAgentIts')}
         action={
           <Link to="/marketplace" search={{ tab: 'agent' }} className="text-sm text-accent-hover hover:underline dark:text-accent">
-            Przeglądaj agentów
+            {tr('browseAgents')}
           </Link>
         }
       />
@@ -210,7 +213,7 @@ function InstalledTab({ query, installations, loading }: { query: string; instal
       {updates.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 rounded-xl border border-accent/40 bg-accent-soft/40 px-3 py-2 text-sm">
           <ArrowUpCircle className="size-4 text-warning" />
-          Dostępne aktualizacje: {updates.length}
+          {tr('updatesAvailable')} {updates.length}
         </div>
       )}
       <div className="flex flex-wrap gap-1.5">
@@ -219,7 +222,7 @@ function InstalledTab({ query, installations, loading }: { query: string; instal
           if (k !== 'all' && count === 0) return null;
           return (
             <Button key={k} size="sm" variant={kindFilter === k ? 'secondary' : 'ghost'} onClick={() => setKindFilter(k)}>
-              {k === 'all' ? 'Wszystkie' : KIND_META[k].plural} <span className="text-subtle">{count}</span>
+              {k === 'all' ? tr('all2') : KIND_META[k].plural} <span className="text-subtle">{count}</span>
             </Button>
           );
         })}
@@ -232,8 +235,8 @@ function InstalledTab({ query, installations, loading }: { query: string; instal
               <p className="truncate text-sm font-medium hover:underline">{i.name}</p>
               <p className="truncate text-xs text-muted">
                 {KIND_META[i.kind].label} · <span className="font-mono">{i.version}</span>
-                {!i.explicit && ' · zależność'}
-                {i.source === 'org' && ' · organizacja'}
+                {!i.explicit && tr('dependency')}
+                {i.source === 'org' && tr('organization')}
               </p>
             </Link>
             {i.updateAvailable &&
@@ -242,13 +245,15 @@ function InstalledTab({ query, installations, loading }: { query: string; instal
                   {i.latestVersion}
                 </Button>
               ) : (
-                <Badge tone="warning">Aktualizacja {i.latestVersion}</Badge>
+                <Badge tone="warning">
+                  {tr('update')} {i.latestVersion}
+                </Badge>
               ))}
             <Switch
               checked={i.enabled}
-              label={i.enabled ? 'Wyłącz' : 'Włącz'}
+              label={i.enabled ? tr('turnOff') : tr('turnOn')}
               disabled={!isAdmin || patch.isPending}
-              onChange={(enabled) => patch.mutate({ kind: i.kind, slug: i.slug, enabled }, { onError: (err) => toast.error('Nie udało się zmienić', { description: (err as Error).message }) })}
+              onChange={(enabled) => patch.mutate({ kind: i.kind, slug: i.slug, enabled }, { onError: (err) => toast.error(tr('couldNotChange'), { description: (err as Error).message }) })}
             />
           </li>
         ))}
@@ -279,7 +284,7 @@ function MineTab({ query }: { query: string }) {
       { kind: i.kind, slug: i.slug, bump: 'minor' },
       {
         onSuccess: (item) => void navigate({ to: '/marketplace/edit/$id', params: { id: item.id } }),
-        onError: (err) => toast.error('Nie udało się utworzyć wersji', { description: (err as Error).message }),
+        onError: (err) => toast.error(tr('couldNotCreateAVersion'), { description: (err as Error).message }),
       },
     );
 
@@ -299,8 +304,8 @@ function MineTab({ query }: { query: string }) {
                 <Icon className="size-5" />
               </span>
               <span>
-                <span className="block font-medium">{k === 'skill' ? 'Nowy skill' : 'Nowe zasady'}</span>
-                <span className="block text-sm text-muted">{k === 'skill' ? 'Procedura w formacie SKILL.md dla agentów' : 'Standardy pracy dla ludzi i agentów'}</span>
+                <span className="block font-medium">{k === 'skill' ? tr('newSkill') : tr('newRules')}</span>
+                <span className="block text-sm text-muted">{k === 'skill' ? tr('aProcedureInTheSkill') : tr('workStandardsForPeopleAnd')}</span>
               </span>
             </Link>
           );
@@ -308,7 +313,7 @@ function MineTab({ query }: { query: string }) {
       </div>
 
       {list.length === 0 ? (
-        <EmptyState icon={<Users />} title="Brak własnych elementów" description="Elementy utworzone w organizacji pojawią się tutaj. Po publikacji zobaczy je cały zespół." />
+        <EmptyState icon={<Users />} title={tr('noItemsOfYourOwn')} description={tr('itemsCreatedInTheOrganization')} />
       ) : (
         <ul className="divide-y divide-border rounded-xl border border-border bg-surface">
           {list.map((i) => (
@@ -318,27 +323,31 @@ function MineTab({ query }: { query: string }) {
                 <p className="truncate text-sm font-medium">{i.name}</p>
                 <p className="truncate text-xs text-muted">
                   {KIND_META[i.kind].label} · <span className="font-mono">{i.slug}</span>
-                  {i.latestPublished ? ` · opublikowana ${i.latestPublished}` : ' · nieopublikowany'}
-                  {i.installedVersion ? ` · zainstalowana ${i.installedVersion}` : ''}
+                  {i.latestPublished ? tr('publishedVersion', { version: i.latestPublished }) : tr('unpublished')}
+                  {i.installedVersion ? tr('installedVersionSuffix', { version: i.installedVersion }) : ''}
                 </p>
               </div>
-              {i.draft && <Badge>Szkic {i.draft.version}</Badge>}
+              {i.draft && (
+                <Badge>
+                  {tr('draft')} {i.draft.version}
+                </Badge>
+              )}
               <div className="flex gap-1">
                 {i.draft && isEditableKind(i.kind) ? (
                   <Button size="sm" variant="outline" icon={<Pencil className="size-4" />} onClick={() => void navigate({ to: '/marketplace/edit/$id', params: { id: i.draft!.id } })}>
-                    Edytuj
+                    {tr('edit')}
                   </Button>
                 ) : i.latestPublished && isEditableKind(i.kind) ? (
                   <Button size="sm" variant="outline" icon={<Plus className="size-4" />} loading={newVersion.isPending} onClick={() => startNewVersion(i)}>
-                    Nowa wersja
+                    {tr('newVersion')}
                   </Button>
                 ) : null}
                 {i.latestPublished && (
                   <Button size="sm" variant="ghost" onClick={() => void navigate({ to: '/marketplace/item/$kind/$slug', params: { kind: i.kind, slug: i.slug } })}>
-                    Otwórz
+                    {tr('open')}
                   </Button>
                 )}
-                <Button size="icon-sm" variant="ghost" aria-label="Usuń" onClick={() => setToDelete(i)}>
+                <Button size="icon-sm" variant="ghost" aria-label={tr('delete')} onClick={() => setToDelete(i)}>
                   <Trash2 className="size-4" />
                 </Button>
               </div>
@@ -351,21 +360,21 @@ function MineTab({ query }: { query: string }) {
         onClose={() => setToDelete(null)}
         danger
         loading={del.isPending}
-        title={`Usunąć „${toDelete?.name ?? ''}”?`}
-        description="Zostaną usunięte wszystkie wersje elementu z marketplace organizacji. Nie można usunąć elementu, który jest zainstalowany."
-        confirmLabel="Usuń"
+        title={tr('delete2', { value: toDelete?.name ?? '' })}
+        description={tr('everyVersionOfTheItem')}
+        confirmLabel={tr('delete')}
         onConfirm={() =>
           toDelete &&
           del.mutate(
             { kind: toDelete.kind, slug: toDelete.slug },
             {
               onSuccess: () => {
-                toast.success('Usunięto');
+                toast.success(tr('deleted'));
                 setToDelete(null);
               },
               onError: (err) => {
                 setToDelete(null);
-                toast.error('Nie można usunąć', { description: (err as Error).message });
+                toast.error(tr('cannotDelete'), { description: (err as Error).message });
               },
             },
           )

@@ -13,6 +13,9 @@ import { MessageList } from './MessageList';
 import { ThreadFollowMenu } from './ThreadFollowMenu';
 import { TypingLine } from './TypingLine';
 import { useAgentBatching } from '../store';
+import { chatComponentMessages } from './messages';
+
+const { t: tr } = chatComponentMessages;
 
 export interface ThreadPanelProps {
   channelId: Id;
@@ -43,7 +46,7 @@ export function ThreadPanel({
   canModerate,
   highlightId,
   onClose,
-  alsoSendLabel = 'Wyślij też na kanał',
+  alsoSendLabel = tr('thread.alsoSend'),
   conversationId = null,
 }: ThreadPanelProps) {
   const thread = useThread(rootId);
@@ -66,16 +69,16 @@ export function ThreadPanel({
 
   return (
     <aside
-      aria-label="Wątek"
+      aria-label={tr('thread.label')}
       className="fixed inset-0 z-30 flex flex-col bg-bg safe-area-pad md:static md:inset-auto md:z-auto md:w-[min(420px,40vw)] md:shrink-0 md:border-l md:border-border md:bg-surface md:pt-0 md:pb-0"
     >
       <header className="flex h-14 shrink-0 items-center gap-2 border-b border-border px-4">
         <div className="min-w-0 flex-1">
-          <h2 className="text-[15px] font-semibold">Wątek</h2>
+          <h2 className="text-[15px] font-semibold">{tr('thread.label')}</h2>
           <p className="truncate text-xs text-muted">{title}</p>
         </div>
         {thread.data && <ThreadFollowMenu rootId={thread.data.root.id} state={thread.data.subscription?.state ?? 'none'} />}
-        <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="Zamknij wątek">
+        <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label={tr('thread.close')}>
           <X className="size-4" />
         </Button>
       </header>
@@ -84,7 +87,7 @@ export function ThreadPanel({
           <Spinner />
         </div>
       ) : thread.isError || !thread.data ? (
-        <div className="grid flex-1 place-items-center p-6 text-center text-sm text-muted">Nie udało się wczytać wątku.</div>
+        <div className="grid flex-1 place-items-center p-6 text-center text-sm text-muted">{tr('thread.loadFailed')}</div>
       ) : (
         <>
           <MessageList
@@ -100,7 +103,7 @@ export function ThreadPanel({
             header={
               <div className="border-b border-border pb-2">
                 <MessageItem message={thread.data.root} compact={false} lookup={lookup} directory={directory} actions={threadActions} canWrite={canWrite} canModerate={canModerate} inThread />
-                <div className="px-5 pt-2 text-xs font-medium text-subtle">{replies.length ? replyLabel(replies.length) : 'Brak odpowiedzi — zacznij wątek'}</div>
+                <div className="px-5 pt-2 text-xs font-medium text-subtle">{replies.length ? replyLabel(replies.length) : tr('thread.noReplies')}</div>
               </div>
             }
           />
@@ -109,7 +112,7 @@ export function ThreadPanel({
             <Composer
               channelId={channelId}
               threadId={rootId}
-              placeholder="Odpowiedz w wątku…"
+              placeholder={tr('thread.placeholder')}
               disabled={!canWrite}
               onSubmit={send}
               autoFocus={typeof window !== 'undefined' && window.matchMedia?.('(min-width: 768px)').matches}

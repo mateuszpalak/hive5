@@ -1,5 +1,8 @@
 import { AGENT_SETUP_STEPS, type AgentSetupState, type AgentSetupStep, type Id, type UserSettings } from '@hive/contracts';
 import type { AgentDetails, PickerOption } from './types';
+import { formMessages } from './form.messages';
+
+const { t: tr } = formMessages;
 
 /**
  * U6 — a new agent is created in two short steps; everything else waits in a checklist pinned at the
@@ -24,14 +27,10 @@ export interface SetupInstalled {
 
 type SetupAgent = Pick<AgentDetails, 'name' | 'instructions' | 'skills' | 'apps' | 'permissions' | 'knowledgeScope' | 'lastRunAt'>;
 
-const PERMISSION_LABEL: Record<AgentDetails['permissions'], string> = { read_only: 'Tylko odczyt', ask_first: 'Pyta przed zmianami', full: 'Pełny dostęp' };
-
 function notInstalled(selected: string[], options: PickerOption[] | undefined): number {
   if (!options) return 0;
   return selected.filter((slug) => !options.some((o) => o.slug === slug && o.installed)).length;
 }
-
-const plural = (n: number, one: string, few: string, many: string) => `${n} ${n === 1 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? few : many}`;
 
 export function setupSteps(agent: SetupAgent, state: AgentSetupState | null, installed?: SetupInstalled, projectName?: string | null): SetupStepView[] {
   const acked = new Set(state?.done ?? []);
@@ -41,49 +40,39 @@ export function setupSteps(agent: SetupAgent, state: AgentSetupState | null, ins
   const project = agent.knowledgeScope.kind === 'project';
   const steps: Record<AgentSetupStep, Omit<SetupStepView, 'id'>> = {
     instructions: {
-      label: 'Instrukcje',
-      hint: instructions ? 'Są gotowe, możesz je doprecyzować.' : 'Jak ma pracować i czego unikać.',
-      action: instructions ? 'Popraw' : 'Napisz',
+      label: tr('setup.instructions'),
+      hint: instructions ? tr('setup.instructionsReady') : tr('setup.instructionsHint'),
+      action: instructions ? tr('setup.improve') : tr('setup.write'),
       done: instructions || acked.has('instructions'),
     },
     skills: {
-      label: 'Skille',
-      hint:
-        agent.skills.length === 0
-          ? 'Wiedza specjalistyczna, np. checklista recenzji.'
-          : missingSkills > 0
-            ? `${plural(missingSkills, 'skill czeka', 'skille czekają', 'skilli czeka')} na instalację w Marketplace.`
-            : plural(agent.skills.length, 'skill', 'skille', 'skilli'),
-      action: agent.skills.length ? 'Zmień' : 'Dodaj',
+      label: tr('setup.skills'),
+      hint: agent.skills.length === 0 ? tr('setup.skillsHint') : missingSkills > 0 ? tr('setup.skillsMissing', { count: missingSkills }) : tr('setup.skillsCount', { count: agent.skills.length }),
+      action: agent.skills.length ? tr('setup.change') : tr('setup.add'),
       done: (agent.skills.length > 0 && missingSkills === 0) || acked.has('skills'),
     },
     apps: {
-      label: 'Aplikacje',
-      hint:
-        agent.apps.length === 0
-          ? 'GitHub, Linear, Sentry i inne narzędzia.'
-          : missingApps > 0
-            ? `${plural(missingApps, 'aplikacja czeka', 'aplikacje czekają', 'aplikacji czeka')} na instalację w Marketplace.`
-            : agent.apps.join(', '),
-      action: agent.apps.length ? 'Zmień' : 'Podłącz',
+      label: tr('setup.apps'),
+      hint: agent.apps.length === 0 ? tr('setup.appsHint') : missingApps > 0 ? tr('setup.appsMissing', { count: missingApps }) : agent.apps.join(', '),
+      action: agent.apps.length ? tr('setup.change') : tr('setup.connect'),
       done: (agent.apps.length > 0 && missingApps === 0) || acked.has('apps'),
     },
     permissions: {
-      label: 'Uprawnienia narzędzi',
-      hint: `Teraz: ${PERMISSION_LABEL[agent.permissions].toLowerCase()}.`,
-      action: 'Ustaw',
+      label: tr('setup.permissions'),
+      hint: tr('setup.permissionsNow', { permission: tr(`setup.permission.${agent.permissions}`) }),
+      action: tr('setup.set'),
       done: acked.has('permissions'),
     },
     project: {
-      label: 'Projekt i repozytorium',
-      hint: project ? `Pracuje w projekcie${projectName ? ` ${projectName}` : ''}.` : 'Żeby znał kod i wiedzę projektu.',
-      action: project ? 'Zmień' : 'Wybierz',
+      label: tr('setup.project'),
+      hint: project ? (projectName ? tr('setup.inProject', { name: projectName }) : tr('setup.inSomeProject')) : tr('setup.projectHint'),
+      action: project ? tr('setup.change') : tr('setup.choose'),
       done: project || acked.has('project'),
     },
     'first-task': {
-      label: 'Pierwsze zadanie',
-      hint: agent.lastRunAt ? 'Agent już pracował.' : 'Napisz, co ma zrobić na start.',
-      action: 'Zleć',
+      label: tr('setup.firstTask'),
+      hint: agent.lastRunAt ? tr('setup.alreadyWorked') : tr('setup.firstTaskHint'),
+      action: tr('setup.delegate'),
       done: agent.lastRunAt !== null || acked.has('first-task'),
     },
   };

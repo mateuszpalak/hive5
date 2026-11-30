@@ -43,11 +43,12 @@ vi.mock('@tanstack/react-router', () => ({
   useParams: () => ({}),
   useRouterState: ({ select }: { select: (s: { location: { pathname: string } }) => unknown }) => select({ location: { pathname } }),
 }));
-vi.mock('@/shell', () => {
+vi.mock('@/shell', async () => {
   class ApiError extends Error {
     status = 500;
   }
   return {
+    ...(await vi.importActual<object>('@/lib/i18n')),
     ApiError,
     RightPanel: ({ children }: { children: ReactNode }) => <div>{children}</div>,
     useRightSidebarOpen: () => false,

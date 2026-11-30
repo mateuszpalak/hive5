@@ -119,7 +119,7 @@ describe('ConversationTabs', () => {
     expect(tabs.map((t) => t.textContent)).toEqual(['Główna', 'Budżet', 'Nowa rozmowa']);
     expect(tabs[1]!.getAttribute('aria-selected')).toBe('true');
     // unread of the other tabs is shown, not of the one on screen
-    expect(screen.getByLabelText('1 nieprzeczytanych')).toBeTruthy();
+    expect(screen.getByLabelText('1 nieprzeczytana')).toBeTruthy();
 
     fireEvent.click(tabs[0]!);
     expect(h.onSelect).toHaveBeenCalledWith(null);

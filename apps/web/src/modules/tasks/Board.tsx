@@ -22,6 +22,9 @@ import { Button, cn, ILLUSTRATIONS } from '@/ui';
 import { groupByColumn, serverIndex } from './logic';
 import { TaskCard } from './TaskCard';
 import type { TaskColumn } from './types';
+import { tasksMessages } from './messages';
+
+const { t: tr } = tasksMessages;
 
 export interface BoardProps {
   columns: TaskColumn[];
@@ -177,7 +180,7 @@ export function Board({ columns, tasks, allTasks, keyPrefix, onOpen, onMove, onA
               variant="secondary"
               size="icon-sm"
               className="absolute top-1/2 right-2 hidden -translate-y-1/2 rounded-full shadow-pop sm:inline-flex"
-              aria-label="Pokaż kolejne kolumny"
+              aria-label={tr('showMoreColumns')}
               onClick={() => scroller.current?.scrollBy({ left: 300, behavior: 'smooth' })}
             >
               <ChevronRight className="size-4" />
@@ -227,10 +230,10 @@ function BoardColumn(props: {
       <header className="flex items-center gap-2 px-3 pt-3 pb-2">
         <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: column.color ?? 'var(--color-subtle)' }} aria-hidden />
         <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{column.name}</h2>
-        <span className="rounded-md bg-surface-3 px-1.5 text-xs font-medium text-muted tabular-nums" title={shown !== props.total ? `${shown} z ${props.total} (filtry)` : undefined}>
+        <span className="rounded-md bg-surface-3 px-1.5 text-xs font-medium text-muted tabular-nums" title={shown !== props.total ? tr('ofFiltered', { shown, total: props.total }) : undefined}>
           {shown !== props.total ? `${shown}/${props.total}` : props.total}
         </span>
-        <Button variant="ghost" size="icon-sm" aria-label={`Dodaj zadanie do „${column.name}”`} onClick={props.onAdd}>
+        <Button variant="ghost" size="icon-sm" aria-label={tr('addATaskTo', { name: column.name })} onClick={props.onAdd}>
           <Plus className="size-4" />
         </Button>
       </header>
@@ -254,7 +257,7 @@ function BoardColumn(props: {
         {ids.length === 0 && props.quiet && (
           // whole board empty: the header button and the column "+" already offer "add" — keep the lanes passive
           <div className="flex flex-1 items-center justify-center rounded-xl border border-dashed border-border px-3 py-5 text-center text-xs text-subtle">
-            {column.isDone && 'Tu wylądują skończone zadania'}
+            {column.isDone && tr('finishedTasksLandHere')}
           </div>
         )}
         {ids.length === 0 && !props.quiet && (
@@ -272,14 +275,14 @@ function BoardColumn(props: {
               />
             )}
             {props.activeId ? (
-              'Upuść tutaj'
+              tr('dropHere')
             ) : column.isDone ? (
-              'Tu wylądują skończone zadania'
+              tr('finishedTasksLandHere')
             ) : props.mascot ? (
-              'Pusto — dodaj zadanie'
+              tr('emptyAddATask')
             ) : (
               <span className="inline-flex items-center gap-1">
-                <Plus className="size-3.5" /> Dodaj zadanie
+                <Plus className="size-3.5" /> {tr('addTask')}
               </span>
             )}
           </button>

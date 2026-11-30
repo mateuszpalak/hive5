@@ -2,6 +2,7 @@ import { useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { CheckCircle2, Info, TriangleAlert, X, XCircle } from 'lucide-react';
 import { cn } from './cn';
+import { uiMessages } from './messages';
 
 export type ToastTone = 'info' | 'success' | 'error' | 'warning';
 
@@ -71,7 +72,7 @@ export function Toaster() {
       <div role="alert" aria-live="assertive" aria-atomic="true" className="sr-only">
         {latestError && <Announcement key={latestError.id} item={latestError} />}
       </div>
-      <section aria-label="Powiadomienia" className="pointer-events-none fixed inset-x-0 bottom-0 z-[60] flex flex-col items-center gap-2 p-4 sm:inset-x-auto sm:right-0 sm:items-end">
+      <section aria-label={uiMessages.t('notifications')} className="pointer-events-none fixed inset-x-0 bottom-0 z-[60] flex flex-col items-center gap-2 p-4 sm:inset-x-auto sm:right-0 sm:items-end">
         {list.map((t) => {
           const Icon = icons[t.tone];
           return (
@@ -93,7 +94,7 @@ export function Toaster() {
                   </button>
                 )}
               </div>
-              <button type="button" aria-label="Zamknij" onClick={() => dismiss(t.id)} className="text-subtle hover:text-fg">
+              <button type="button" aria-label={uiMessages.t('close')} onClick={() => dismiss(t.id)} className="text-subtle hover:text-fg">
                 <X className="size-4" />
               </button>
             </div>

@@ -10,7 +10,8 @@ const PROJECT = { id: 'p1', name: 'Płatności' };
 let currentProject: typeof PROJECT | null = null;
 // an older UserSettings.dashboard may still carry its own project (pre-PLQ-441)
 let settings: Record<string, unknown> = { dashboard: { projectId: 'p-old', widgets: [] } };
-vi.mock('@/shell', () => ({
+vi.mock('@/shell', async () => ({
+  ...(await vi.importActual<object>('@/lib/i18n')),
   api: { get: (...a: unknown[]) => get(...a) },
   useSectionSidebarOpen: () => false,
   useRightSidebarOpen: () => false,

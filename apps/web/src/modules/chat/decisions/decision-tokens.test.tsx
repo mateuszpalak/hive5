@@ -5,7 +5,11 @@ import { serverContract } from '@/lib/server-contract';
 
 const decisionTokens = vi.fn(async () => []);
 
-vi.mock('@/shell', async () => ({ useSession: () => ({ user: { id: 'u-me' }, org: { id: 'o1' } }), useServerCapability: (await import('@/lib/server-contract')).useServerCapability }));
+vi.mock('@/shell', async () => ({
+  ...(await vi.importActual<object>('@/lib/i18n')),
+  useSession: () => ({ user: { id: 'u-me' }, org: { id: 'o1' } }),
+  useServerCapability: (await import('@/lib/server-contract')).useServerCapability,
+}));
 vi.mock('../api', () => ({ chatApi: { decisionTokens: () => decisionTokens(), createDecisionToken: vi.fn(), revokeDecisionToken: vi.fn() } }));
 vi.mock('../hooks', () => ({ useChannels: () => ({ data: [] }) }));
 

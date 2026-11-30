@@ -1,6 +1,7 @@
 import { useRef, type ReactNode } from 'react';
 import { cn } from '@/ui';
 import { openProfileCard, useProfileCard, type ProfileTarget } from './store';
+import { profileMessages } from './messages';
 
 export interface ProfileTriggerProps {
   target: ProfileTarget;
@@ -31,7 +32,7 @@ export function ProfileTrigger({ target, name, children, className, labelled = f
       type="button"
       aria-haspopup="dialog"
       aria-expanded={expanded}
-      {...(labelled ? {} : { 'aria-label': `Profil: ${name}` })}
+      {...(labelled ? {} : { 'aria-label': profileMessages.t('trigger', { name }) })}
       {...(pointerOnly ? { tabIndex: -1, 'aria-hidden': true } : {})}
       data-profile-trigger=""
       onClick={(e) => {

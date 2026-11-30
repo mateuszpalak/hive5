@@ -2,24 +2,20 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { ArrowUpRight, Check, Copy, Plug, Plus, Store, Trash2, TriangleAlert, Wrench, X } from 'lucide-react';
 import type { Json, JsonObject } from '@hive/contracts';
-import { slotEntries, useSession } from '@/shell';
+import { compareText, slotEntries, useSession } from '@/shell';
 import { DeliveryBadge, DeliveryPanel } from './DeliveryPanel';
 import { Badge, Button, Card, ConfirmDialog, EmptyState, Field, Input, Select, Spinner, Switch, cn, toast } from '@/ui';
 import { useIntegrations, useOrgRepos, useRemoveIntegration, useSaveIntegration, useTestIntegration } from './api';
 import { buildSettingsPatch, githubRepoRows, MAPPINGS, mappingRows, type MappingRow } from './integration-logic';
 import type { IntegrationField, IntegrationSummary } from './types';
+import { automationsMessages } from './messages';
 
-const SETUP: Record<string, string[]> = {
-  github: [
-    'GitHub → repozytorium (lub organizacja) → Settings → Webhooks → Add webhook.',
-    'Payload URL: adres poniżej; Content type: application/json.',
-    'Secret: ten sam co „Sekret webhooka”; zdarzenia: „Pull requests”.',
-  ],
-  sentry: [
-    'Sentry → Settings → Developer Settings → Custom Integration (Internal).',
-    'Webhook URL: adres poniżej; zaznacz „Alert Rule Action” i w Webhooks zasób „issue”.',
-    'Uprawnienia: Issue & Event — Read & Write. Skopiuj token i Client Secret do pól obok.',
-  ],
+const { t: tr, rich } = automationsMessages;
+
+/** Setup steps per app (read while rendering, so they follow the app language). */
+const SETUP: Record<string, () => string[]> = {
+  github: () => [tr('setup.github1'), tr('setup.github2'), tr('setup.github3')],
+  sentry: () => ['Sentry → Settings → Developer Settings → Custom Integration (Internal).', tr('setup.sentry2'), tr('setup.sentry3')],
 };
 
 /** The marketplace's own logo (slot `catalog.icon`), so Integracje and the Marketplace always match. */
@@ -37,7 +33,7 @@ function IntegrationMark({ integration }: { integration: IntegrationSummary }) {
 function MarketplaceAppsLink({ className }: { className?: string }) {
   return (
     <Link to="/marketplace" search={{ tab: 'app' } as never} className={cn('inline-flex shrink-0 items-center gap-1 text-sm font-medium text-link hover:text-link-hover hover:underline', className)}>
-      Więcej integracji w Marketplace
+      {tr('moreIntegrationsInTheMarketplace')}
       <ArrowUpRight className="size-3.5" aria-hidden />
     </Link>
   );
@@ -60,18 +56,18 @@ export function IntegrationsPanel() {
       </div>
     );
   }
-  if (integrations.isError) return <EmptyState icon={<Plug />} title="Nie udało się wczytać integracji" description={(integrations.error as Error).message} />;
+  if (integrations.isError) return <EmptyState icon={<Plug />} title={tr('couldNotLoadTheIntegrations')} description={(integrations.error as Error).message} />;
   // available first, then by name — an unavailable leftover should not push working ones down
-  const list = [...(integrations.data ?? [])].sort((a, b) => Number(b.available) - Number(a.available) || a.name.localeCompare(b.name, 'pl'));
+  const list = [...(integrations.data ?? [])].sort((a, b) => Number(b.available) - Number(a.available) || compareText(a.name, b.name));
   if (list.length === 0) {
     return (
       <EmptyState
         icon={<Plug />}
-        title="Brak zainstalowanych integracji"
-        description="Zainstaluj aplikację (GitHub, Sentry, Linear …) z Marketplace — pojawi się tutaj do skonfigurowania."
+        title={tr('noIntegrationsInstalled')}
+        description={tr('installAnAppGithubSentry')}
         action={
           <Button variant="outline" size="sm" icon={<Store className="size-4" />} onClick={() => void navigate({ to: '/marketplace', search: { tab: 'app' } as never })}>
-            Przeglądaj integracje w Marketplace
+            {tr('browseIntegrationsInTheMarketplace')}
           </Button>
         }
       />
@@ -80,9 +76,7 @@ export function IntegrationsPanel() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
-        <p className="max-w-prose text-sm text-muted">
-          Zainstalowane integracje dostarczają agentom narzędzia (np. pobranie diffu PR, stacktrace błędu), akcje workflow i webhooki, które uruchamiają automatyzacje.
-        </p>
+        <p className="max-w-prose text-sm text-muted">{tr('installedIntegrationsGiveAgentsTools')}</p>
         <MarketplaceAppsLink />
       </div>
       {list.map((i) => (
@@ -116,19 +110,19 @@ function IntegrationCard({ integration: i, canEdit }: { integration: Integration
   const patch = useMemo(() => buildSettingsPatch(i, values, cleared, rows), [i, values, cleared, rows]);
 
   const status = !i.available
-    ? { label: 'Niedostępna', tone: 'danger' as const }
+    ? { label: tr('unavailable'), tone: 'danger' as const }
     : i.configured && i.enabled
-      ? { label: 'Połączono', tone: 'success' as const }
+      ? { label: tr('connected'), tone: 'success' as const }
       : i.configured
-        ? { label: 'Wyłączona', tone: 'neutral' as const }
-        : { label: 'Nie skonfigurowano', tone: 'warning' as const };
+        ? { label: tr('off'), tone: 'neutral' as const }
+        : { label: tr('notSetUp'), tone: 'warning' as const };
 
   function submit(enabled?: boolean) {
     save.mutate(
       { slug: i.slug, ...(enabled !== undefined ? { enabled } : {}), settings: patch },
       {
-        onSuccess: (r) => toast.success(r.configured ? `${i.name}: zapisano` : `${i.name}: zapisano — uzupełnij wymagane pola`),
-        onError: (err) => toast.error(`Nie udało się zapisać ustawień ${i.name}`, { description: (err as Error).message }),
+        onSuccess: (r) => toast.success(r.configured ? tr('saved', { name: i.name }) : tr('savedFillInTheRequired', { name: i.name })),
+        onError: (err) => toast.error(tr('couldNotSaveTheSettings', { name: i.name }), { description: (err as Error).message }),
       },
     );
   }
@@ -147,7 +141,12 @@ function IntegrationCard({ integration: i, canEdit }: { integration: Integration
           {i.description && <p className="mt-0.5 text-sm text-muted">{i.description}</p>}
         </div>
         {canEdit && i.available && (
-          <Switch checked={i.enabled} disabled={save.isPending || (!i.configured && !dirty)} label={i.enabled ? 'Wyłącz integrację' : 'Włącz integrację'} onChange={(enabled) => submit(enabled)} />
+          <Switch
+            checked={i.enabled}
+            disabled={save.isPending || (!i.configured && !dirty)}
+            label={i.enabled ? tr('turnTheIntegrationOff') : tr('turnTheIntegrationOn')}
+            onChange={(enabled) => submit(enabled)}
+          />
         )}
       </div>
 
@@ -157,24 +156,26 @@ function IntegrationCard({ integration: i, canEdit }: { integration: Integration
           <div className="flex gap-2.5 rounded-lg border border-border bg-surface-2 px-3 py-2.5 text-sm" role="status">
             <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
             <p className="text-muted">
-              <span className="font-medium text-fg">Aplikacja jest zainstalowana, ale jej plugin nie jest dostępny na tym serwerze.</span> Agenci nie dostają jej narzędzi, a webhooki i odpytywanie nie
-              działają. Ustawienia są zachowane i wrócą po przywróceniu aplikacji — zaktualizuj lub zainstaluj ją ponownie w{' '}
-              <Link to={`/marketplace/item/app/${i.slug}`} className="font-medium text-link hover:text-link-hover hover:underline">
-                Marketplace
-              </Link>
-              .
+              {rich('pluginMissing', {
+                title: <span className="font-medium text-fg">{tr('theAppIsInstalledBut')}</span>,
+                marketplace: (
+                  <Link to={`/marketplace/item/app/${i.slug}`} className="font-medium text-link hover:text-link-hover hover:underline">
+                    Marketplace
+                  </Link>
+                ),
+              })}
             </p>
           </div>
           {canEdit && i.enabled && (
             <div className="flex justify-end">
               <Button variant="ghost" icon={<Trash2 className="size-4" />} onClick={() => setConfirmRemove(true)}>
-                Odłącz
+                {tr('disconnect')}
               </Button>
             </div>
           )}
         </div>
       ) : !canEdit ? (
-        <p className="p-4 text-sm text-muted">Ustawienia integracji może zmieniać administrator organizacji.</p>
+        <p className="p-4 text-sm text-muted">{tr('anOrganizationAdminCanChange')}</p>
       ) : (
         <form
           className="space-y-4 p-4"
@@ -219,8 +220,8 @@ function IntegrationCard({ integration: i, canEdit }: { integration: Integration
               </div>
               {rows.map((r, idx) => (
                 <div key={idx} className="grid grid-cols-[1fr_1fr_auto] gap-2">
-                  <Select value={r.projectId} onChange={(e) => setRows(rows.map((x, j) => (j === idx ? { ...x, projectId: e.target.value } : x)))} aria-label="Projekt Hive5">
-                    <option value="">Projekt…</option>
+                  <Select value={r.projectId} onChange={(e) => setRows(rows.map((x, j) => (j === idx ? { ...x, projectId: e.target.value } : x)))} aria-label={tr('hive5Project')}>
+                    <option value="">{tr('project2')}</option>
                     {projects.map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.name}
@@ -234,13 +235,13 @@ function IntegrationCard({ integration: i, canEdit }: { integration: Integration
                     aria-label={mapping.valueLabel}
                     className="font-mono text-sm"
                   />
-                  <Button variant="ghost" size="icon" aria-label="Usuń powiązanie" onClick={() => setRows(rows.filter((_, j) => j !== idx))}>
+                  <Button variant="ghost" size="icon" aria-label={tr('removeTheLink')} onClick={() => setRows(rows.filter((_, j) => j !== idx))}>
                     <X className="size-4" />
                   </Button>
                 </div>
               ))}
               <Button size="sm" variant="outline" icon={<Plus className="size-4" />} onClick={() => setRows([...rows, { projectId: '', value: '' }])} disabled={projects.length === 0}>
-                Dodaj powiązanie
+                {tr('addALink')}
               </Button>
             </div>
           )}
@@ -251,11 +252,11 @@ function IntegrationCard({ integration: i, canEdit }: { integration: Integration
             <div className="space-y-2 rounded-lg bg-surface-2/60 p-3">
               <p className="text-sm font-medium">Webhook</p>
               <div className="flex gap-2">
-                <Input readOnly value={i.webhookUrl} onFocus={(e) => e.currentTarget.select()} className="font-mono text-xs" aria-label="Adres webhooka" />
+                <Input readOnly value={i.webhookUrl} onFocus={(e) => e.currentTarget.select()} className="font-mono text-xs" aria-label={tr('webhookAddress')} />
                 <Button
                   variant="outline"
                   size="icon"
-                  aria-label="Kopiuj adres"
+                  aria-label={tr('copyTheAddress')}
                   onClick={() =>
                     void navigator.clipboard?.writeText(i.webhookUrl).then(() => {
                       setCopied(true);
@@ -268,12 +269,14 @@ function IntegrationCard({ integration: i, canEdit }: { integration: Integration
               </div>
               {SETUP[i.slug] && (
                 <ol className="list-decimal space-y-0.5 pl-5 text-xs text-muted">
-                  {SETUP[i.slug]!.map((s) => (
+                  {SETUP[i.slug]!().map((s) => (
                     <li key={s}>{s}</li>
                   ))}
                 </ol>
               )}
-              <p className="text-xs text-subtle">Zdarzenia: {i.webhookEvents.join(', ')}</p>
+              <p className="text-xs text-subtle">
+                {tr('events')} {i.webhookEvents.join(', ')}
+              </p>
             </div>
           )}
 
@@ -299,14 +302,14 @@ function IntegrationCard({ integration: i, canEdit }: { integration: Integration
           <div className="flex flex-wrap justify-end gap-2">
             {(i.configured || i.enabled) && (
               <Button variant="ghost" icon={<Trash2 className="size-4" />} onClick={() => setConfirmRemove(true)}>
-                Odłącz
+                {tr('disconnect')}
               </Button>
             )}
             <Button variant="outline" loading={test.isPending} disabled={!i.available} onClick={() => test.mutate({ slug: i.slug, settings: patch })}>
-              Testuj połączenie
+              {tr('testTheConnection')}
             </Button>
             <Button type="submit" variant="primary" loading={save.isPending} disabled={!i.available || (!dirty && i.configured)}>
-              Zapisz
+              {tr('save')}
             </Button>
           </div>
         </form>
@@ -316,16 +319,16 @@ function IntegrationCard({ integration: i, canEdit }: { integration: Integration
         onClose={() => setConfirmRemove(false)}
         danger
         loading={remove.isPending}
-        title={`Odłączyć ${i.name}?`}
-        description="Integracja zostanie wyłączona: agenci stracą jej narzędzia, a webhooki przestaną uruchamiać automatyzacje."
-        confirmLabel="Odłącz"
+        title={tr('disconnect2', { name: i.name })}
+        description={tr('theIntegrationWillBeTurned')}
+        confirmLabel={tr('disconnect')}
         onConfirm={() =>
           remove.mutate(i.slug, {
             onSuccess: () => {
               setConfirmRemove(false);
-              toast.success(`Odłączono ${i.name}`);
+              toast.success(tr('disconnected', { name: i.name }));
             },
-            onError: (err) => toast.error('Nie udało się odłączyć', { description: (err as Error).message }),
+            onError: (err) => toast.error(tr('couldNotDisconnect'), { description: (err as Error).message }),
           })
         }
       />
@@ -365,10 +368,10 @@ function SettingField({
               autoComplete="off"
               value={typeof value === 'string' ? value : ''}
               onChange={(e) => onChange(e.target.value)}
-              placeholder={secretSet ? '•••••••• zapisany — wpisz, aby zmienić' : (f.placeholder ?? '')}
+              placeholder={secretSet ? tr('savedTypeToChange') : (f.placeholder ?? '')}
             />
             {secretSet && (
-              <Button variant="ghost" size="icon" aria-label={`Usuń ${f.label}`} onClick={onClear}>
+              <Button variant="ghost" size="icon" aria-label={tr('remove', { label: f.label })} onClick={onClear}>
                 <X className="size-4" />
               </Button>
             )}
@@ -429,28 +432,26 @@ function GithubReposList() {
   return (
     <div className="space-y-2 rounded-lg border border-border p-3">
       <div>
-        <p className="text-sm font-medium">Repozytoria projektów</p>
-        <p className="text-xs text-muted">
-          Webhooki z repozytorium trafiają do jego projektu, a narzędzia agentów domyślnie używają głównego repozytorium projektu. Repozytoria dodasz w ustawieniach projektu.
-        </p>
+        <p className="text-sm font-medium">{tr('projectRepositories')}</p>
+        <p className="text-xs text-muted">{tr('webhooksFromARepositoryGo')}</p>
       </div>
       {repos.isLoading ? (
         <Spinner className="size-4" />
       ) : rows.length === 0 ? (
-        <p className="text-sm text-muted">Żaden projekt nie ma jeszcze repozytorium na GitHubie.</p>
+        <p className="text-sm text-muted">{tr('noProjectHasAGithub')}</p>
       ) : (
         <ul className="divide-y divide-border">
           {rows.map((r) => (
             <li key={`${r.projectId}:${r.repo}`} className="flex flex-wrap items-center gap-2 py-1.5 text-sm">
               <code className="font-mono text-xs">{r.repo}</code>
               <span className="text-muted">{r.projectName}</span>
-              {r.primary && <Badge tone="accent">Główne</Badge>}
+              {r.primary && <Badge tone="accent">{tr('primary')}</Badge>}
             </li>
           ))}
         </ul>
       )}
       <Link to="/settings" search={{ tab: 'projects' } as never} className="inline-flex items-center gap-1 text-sm font-medium text-link hover:text-link-hover hover:underline">
-        Ustawienia projektów <ArrowUpRight className="size-3.5" aria-hidden />
+        {tr('projectSettings')} <ArrowUpRight className="size-3.5" aria-hidden />
       </Link>
     </div>
   );

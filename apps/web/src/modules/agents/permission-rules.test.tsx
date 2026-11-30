@@ -8,7 +8,8 @@ const get = vi.fn();
 const del = vi.fn();
 let capability: boolean | null = true;
 let admin = false;
-vi.mock('@/shell', () => ({
+vi.mock('@/shell', async () => ({
+  ...(await vi.importActual<object>('@/lib/i18n')),
   api: { post: (...a: unknown[]) => post(...a), get: (...a: unknown[]) => get(...a), delete: (...a: unknown[]) => del(...a) },
   useSession: () => ({ user: { id: 'u1', name: 'Ala' }, org: { id: 'o1' }, hasRole: (r: string) => r === 'admin' && admin }),
   useServerCapability: () => capability,
@@ -202,7 +203,7 @@ describe('„Reguły zgód” lists', () => {
   it('the agent card asks for this agent’s rules and shows an empty state', async () => {
     rules = [];
     wrap(<AgentPermissionRulesCard agentId="ag1" />);
-    expect(await screen.findByText(/Brak reguł — agent pyta/)).toBeTruthy();
+    expect(await screen.findByText(/Brak reguł: agent pyta/)).toBeTruthy();
     expect(get).toHaveBeenCalledWith('/api/agents/permission-rules', { query: { agentId: 'ag1' } });
   });
 

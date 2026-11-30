@@ -1,8 +1,8 @@
 import { useEffect, useId, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { Check, ExternalLink, GitBranch, GitCompare, GitPullRequest, PencilLine } from 'lucide-react';
-import { canMergeResult, RESULT_REVIEW_STATUS_LABELS, type DiffComment, type ResultReview, type ResultReviewStatus, type ResultVersion } from '@hive/contracts';
-import { useSession } from '@/shell';
+import { canMergeResult, type DiffComment, type ResultReview, type ResultReviewStatus, type ResultVersion } from '@hive/contracts';
+import { lazyRecord, useSession } from '@/shell';
 import { Badge, Button, cn, Spinner, Tabs, toast, type BadgeTone } from '@/ui';
 import { relativeTime } from '../format';
 import { useAcceptResult, useMergeResult, useReviewDiff } from './api';
@@ -10,6 +10,9 @@ import { useDiffComments, useSendReviewComments, type CommentScope } from './com
 import { filesLabel } from './diff-rows';
 import { AgentComposer, CommentableDiff, DiffFileList, EarlierComments } from './DiffComments';
 import type { DiffMode } from './ResultDiffView';
+import { reviewMessages } from './messages';
+
+const { t, rich } = reviewMessages;
 
 /**
  * PLQ-429 — the review of an agent's result on the run page: versions (v1, v2 …), the diff of the
@@ -18,6 +21,9 @@ import type { DiffMode } from './ResultDiffView';
  * caller's limit) and, only after acceptance, "Create commit and PR". PLQ-431: line comments in the
  * diff become tokens of the "Revise" composer and go to the agent with its text.
  */
+
+/** the review status in the active language (the web translation of `RESULT_REVIEW_STATUS_LABELS`) */
+export const REVIEW_STATUS_LABEL: Readonly<Record<ResultReviewStatus, string>> = lazyRecord(['pending', 'revising', 'accepted', 'merged'], (s) => t(`status.${s}`));
 
 export const REVIEW_STATUS_TONE = {
   pending: 'waiting',
@@ -49,7 +55,7 @@ function useWide(query = '(min-width: 768px)'): boolean {
 }
 
 const shortSha = (sha: string) => sha.slice(0, 7);
-const personName = (p: { name: string | null } | null) => p?.name ?? 'ktoś z zespołu';
+const personName = (p: { name: string | null } | null) => p?.name ?? t('someone');
 
 export function ResultReviewPanel({ review, className }: { review: ResultReview; className?: string }) {
   const [selected, setSelected] = useState(review.latestVersion);
@@ -83,9 +89,9 @@ export function ResultReviewPanel({ review, className }: { review: ResultReview;
       <div className="flex flex-wrap items-center gap-2">
         <GitCompare className="size-4 text-muted" aria-hidden />
         <h3 id={headingId} className="text-base font-semibold">
-          Przegląd wyniku
+          {t('panel.title')}
         </h3>
-        <Badge tone={REVIEW_STATUS_TONE[review.status]}>{RESULT_REVIEW_STATUS_LABELS[review.status]}</Badge>
+        <Badge tone={REVIEW_STATUS_TONE[review.status]}>{REVIEW_STATUS_LABEL[review.status]}</Badge>
         {review.branch && (
           <Badge className="font-mono">
             <GitBranch aria-hidden />
@@ -100,7 +106,7 @@ export function ResultReviewPanel({ review, className }: { review: ResultReview;
           items={review.versions.map((v) => ({
             id: String(v.version),
             label: `v${v.version}`,
-            ...(v.status === 'accepted' ? { badge: <Check className="size-3.5 text-success" aria-label="przyjęta" /> } : {}),
+            ...(v.status === 'accepted' ? { badge: <Check className="size-3.5 text-success" aria-label={t('panel.accepted')} /> } : {}),
           }))}
           value={String(version.version)}
           onChange={(id) => setSelected(Number(id))}
@@ -108,7 +114,7 @@ export function ResultReviewPanel({ review, className }: { review: ResultReview;
         {version.version > 1 && (
           <label className="flex min-h-control-sm cursor-pointer items-center gap-2 text-sm text-muted pointer-coarse:min-h-control-md">
             <input type="checkbox" className="size-4 accent-accent" checked={compare} onChange={(e) => setCompare(e.target.checked)} />
-            Porównaj z v{version.version - 1}
+            {t('panel.compare', { version: version.version - 1 })}
           </label>
         )}
         {wide && (
@@ -116,8 +122,8 @@ export function ResultReviewPanel({ review, className }: { review: ResultReview;
             variant="pill"
             className="ml-auto"
             items={[
-              { id: 'unified', label: 'Jednolity' },
-              { id: 'split', label: 'Obok siebie' },
+              { id: 'unified', label: t('panel.unified') },
+              { id: 'split', label: t('panel.split') },
             ]}
             value={mode}
             onChange={changeMode}
@@ -129,9 +135,7 @@ export function ResultReviewPanel({ review, className }: { review: ResultReview;
 
       {version.feedback && (
         <figure className="rounded-lg border border-border bg-surface px-3 py-2 text-sm">
-          <figcaption className="text-xs text-muted">
-            v{version.version} odpowiada na poprawkę od {personName(version.feedbackBy)}:
-          </figcaption>
+          <figcaption className="text-xs text-muted">{t('panel.feedbackFrom', { version: version.version, name: personName(version.feedbackBy) })}</figcaption>
           <blockquote className="mt-1 line-clamp-6 whitespace-pre-wrap">{version.feedback}</blockquote>
         </figure>
       )}
@@ -151,9 +155,9 @@ export function ResultReviewPanel({ review, className }: { review: ResultReview;
 }
 
 function commentsReadOnly(review: ResultReview, against: number | null): string | null {
-  if (review.merge) return 'Ten wynik jest już zapisany na gałęzi — komentarze nie trafią do agenta.';
-  if (!review.canDecide) return 'Komentarze dla agenta pisze człowiek w aplikacji Hive5.';
-  if (against !== null) return 'Komentarze do linii dodasz w widoku względem stanu przed pracą agenta (wyłącz porównanie).';
+  if (review.merge) return t('panel.mergedNoComments');
+  if (!review.canDecide) return t('panel.humanComments');
+  if (against !== null) return t('panel.compareOff');
   return null;
 }
 
@@ -176,18 +180,18 @@ function VersionDiff({
   if (diff.isLoading)
     return (
       <p className="flex items-center gap-2 text-sm text-muted">
-        <Spinner className="size-4" /> Wczytuję zmiany…
+        <Spinner className="size-4" /> {t('loadingChanges')}
       </p>
     );
   if (diff.isError || !diff.data)
     return (
       <p role="alert" className="text-sm text-danger">
-        {(diff.error as Error | null)?.message ?? 'Nie udało się wczytać zmian.'}
+        {(diff.error as Error | null)?.message ?? t('loadFailed')}
       </p>
     );
   return (
     <div className="grid gap-3 lg:grid-cols-[minmax(12rem,16rem)_minmax(0,1fr)]">
-      <DiffFileList files={diff.data.files} truncated={diff.data.truncated} note={diff.data.from !== null ? ` · względem v${diff.data.from}` : ' · względem stanu przed pracą agenta'} />
+      <DiffFileList files={diff.data.files} truncated={diff.data.truncated} note={diff.data.from !== null ? t('panel.againstVersion', { version: diff.data.from }) : t('panel.againstStart')} />
       <CommentableDiff
         files={diff.data.files}
         mode={mode}
@@ -229,11 +233,16 @@ function DecisionBar({
     const m = review.merge;
     return (
       <div role="status" className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-sm">
-        <Badge tone="success">Zapisano</Badge>
+        <Badge tone="success">{t('saved')}</Badge>
         <span className="min-w-0 flex-1">
-          Commit <span className="font-mono">{shortSha(m.commitSha)}</span> na gałęzi <span className="font-mono">{m.branch}</span> · {personName(m.by)}, {relativeTime(m.at)}
+          {rich('panel.commit', {
+            sha: <span className="font-mono">{shortSha(m.commitSha)}</span>,
+            branch: <span className="font-mono">{m.branch}</span>,
+            by: personName(m.by),
+            when: relativeTime(m.at),
+          })}
           {m.pushError && <span className="block text-xs text-danger">{m.pushError}</span>}
-          {!m.pushed && !m.pushError && <span className="block text-xs text-muted">Repozytorium nie ma zdalnego źródła — gałąź jest tylko lokalnie.</span>}
+          {!m.pushed && !m.pushError && <span className="block text-xs text-muted">{t('panel.noRemote')}</span>}
         </span>
         {m.pullRequestUrl && (
           <a
@@ -242,7 +251,7 @@ function DecisionBar({
             rel="noreferrer"
             className="inline-flex h-control-sm items-center gap-1.5 rounded-lg border border-border px-3 text-sm font-medium hover:bg-surface-2 pointer-coarse:h-control-md"
           >
-            <ExternalLink className="size-3.5" aria-hidden /> Otwórz PR na GitHubie
+            <ExternalLink className="size-3.5" aria-hidden /> {t('panel.openPr')}
           </a>
         )}
       </div>
@@ -254,29 +263,29 @@ function DecisionBar({
       <p className="text-sm" role="status">
         {!latest ? (
           <>
-            Oglądasz v{version.version}. Decyzja dotyczy najnowszej wersji v{review.latestVersion}.{' '}
+            {t('panel.viewing', { version: version.version, latest: review.latestVersion })}{' '}
             <button type="button" onClick={onShowLatest} className="font-medium text-link underline-offset-2 hover:underline">
-              Pokaż v{review.latestVersion}
+              {t('panel.showLatest', { version: review.latestVersion })}
             </button>
           </>
         ) : review.status === 'revising' ? (
           <span className="inline-flex items-center gap-2">
-            <Spinner className="size-4" /> Agent poprawia v{version.version} — nowa wersja pojawi się tutaj.
+            <Spinner className="size-4" /> {t('panel.revising', { version: version.version })}
             {review.revisionRunId && (
               <Link to="/agents/runs/$runId" params={{ runId: review.revisionRunId }} className="font-medium text-link underline-offset-2 hover:underline">
-                Przebieg poprawki
+                {t('panel.revisionRun')}
               </Link>
             )}
           </span>
         ) : review.status === 'accepted' ? (
           <>
-            Przyjęta przez <span className="font-medium">{personName(review.acceptedBy)}</span>
+            {rich('panel.acceptedBy', { name: <span className="font-medium">{personName(review.acceptedBy)}</span> })}
             {review.acceptedAt && <span className="text-muted"> · {relativeTime(review.acceptedAt)}</span>}
           </>
         ) : (
           <>
             v{version.version} · {filesLabel(version.files.length)} · <span className="text-success">+{version.additions}</span> <span className="text-danger">−{version.deletions}</span>
-            <span className="text-muted"> — przejrzyj zmiany i zdecyduj.</span>
+            <span className="text-muted">{t('panel.reviewAndDecide')}</span>
           </>
         )}
       </p>
@@ -289,13 +298,13 @@ function DecisionBar({
               size="sm"
               icon={<Check className="size-4" />}
               loading={accept.isPending}
-              onClick={() => accept.mutate({ reviewId: review.id, version: version.version }, { onError: fail('Nie udało się przyjąć wersji') })}
+              onClick={() => accept.mutate({ reviewId: review.id, version: version.version }, { onError: fail(t('panel.acceptFailed')) })}
             >
-              Przyjmij tę wersję
+              {t('panel.accept')}
             </Button>
           )}
           <Button variant="outline" size="sm" icon={<PencilLine className="size-4" />} aria-expanded={composing} aria-controls={feedbackId} onClick={() => onCompose(!composing)}>
-            Popraw
+            {t('panel.revise')}
           </Button>
           <Button
             variant={mergeable ? 'primary' : 'secondary'}
@@ -307,15 +316,15 @@ function DecisionBar({
             onClick={() =>
               merge.mutate(
                 { reviewId: review.id, version: version.version },
-                { onSuccess: (r) => toast.success(r.merge?.pushed ? 'Wypchnięto gałąź — otwórz PR' : 'Zapisano commit na gałęzi zadania'), onError: fail('Nie udało się zapisać wersji') },
+                { onSuccess: (r) => toast.success(r.merge?.pushed ? t('panel.pushed') : t('panel.committed')), onError: fail(t('panel.mergeFailed')) },
               )
             }
           >
-            Utwórz commit i PR
+            {t('panel.commitPr')}
           </Button>
           {!mergeable && (
             <span id={`${feedbackId}-merge`} className="text-xs text-muted">
-              Dostępne po przyjęciu najnowszej wersji.
+              {t('panel.afterAccept')}
             </span>
           )}
         </div>
@@ -326,10 +335,10 @@ function DecisionBar({
           <AgentComposer
             drafts={drafts}
             scope={{ kind: 'review', reviewId: review.id }}
-            label={`Co agent ma poprawić w v${review.latestVersion}?`}
-            placeholder="Np. przywróć walidację kwoty i dopisz test dla wartości ujemnych."
-            hint="Agent dostanie to jako kolejną turę w tej samej sesji. Poprawka działa na Twoim limicie."
-            sendLabel="Wyślij poprawkę"
+            label={t('panel.whatToFix', { version: review.latestVersion })}
+            placeholder={t('panel.fixPlaceholder')}
+            hint={t('panel.fixHint')}
+            sendLabel={t('panel.sendFix')}
             sending={revise.isPending}
             autoFocus={drafts.length === 0}
             onCancel={drafts.length ? undefined : () => onCompose(false)}
@@ -339,10 +348,10 @@ function DecisionBar({
                 .then(() => {
                   onCompose(false);
                   setRequestId(crypto.randomUUID());
-                  toast.success(commentIds.length ? 'Wysłano poprawkę z komentarzami agentowi' : 'Wysłano poprawkę agentowi');
+                  toast.success(commentIds.length ? t('panel.sentWithComments') : t('panel.sent'));
                 })
                 .catch((err: unknown) => {
-                  fail('Nie udało się wysłać poprawki')(err);
+                  fail(t('panel.sendFailed'))(err);
                   throw err;
                 })
             }
@@ -350,7 +359,7 @@ function DecisionBar({
         </div>
       )}
 
-      {!review.canDecide && latest && <p className="text-xs text-muted">Decyzję podejmuje człowiek w aplikacji Hive5.</p>}
+      {!review.canDecide && latest && <p className="text-xs text-muted">{t('panel.humanDecides')}</p>}
     </div>
   );
 }

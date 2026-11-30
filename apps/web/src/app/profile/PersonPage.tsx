@@ -5,6 +5,7 @@ import { useSession } from '../session';
 import { useMemberProfile, useOrgAgents } from './api';
 import { ORG_ROLE_LABEL, localTimeHint, memberSince, statusLine, timeZoneLabel } from './format';
 import { InfoRow, PersonActions, PresenceLine, useMinuteClock } from './parts';
+import { profileMessages } from './messages';
 
 /** /people/$userId — a person's profile in the current org */
 export function PersonPage() {
@@ -14,15 +15,16 @@ export function PersonPage() {
   const q = useMemberProfile(userId);
   const agents = useOrgAgents();
   const now = useMinuteClock();
+  const { t } = profileMessages.useT();
 
   if (q.isLoading)
     return (
-      <div className="grid h-full place-items-center" role="status" aria-label="Wczytywanie profilu">
+      <div className="grid h-full place-items-center" role="status" aria-label={t('loading')}>
         <Spinner className="size-6" />
       </div>
     );
   const m = q.data;
-  if (!m) return <EmptyState className="h-full" icon={<UserRoundX />} title="Nie znaleziono osoby" description={(q.error as Error | null)?.message ?? 'Ta osoba nie należy już do organizacji.'} />;
+  if (!m) return <EmptyState className="h-full" icon={<UserRoundX />} title={t('notFound')} description={(q.error as Error | null)?.message ?? t('notFoundBody')} />;
 
   const u = m.user;
   const status = statusLine(u);
@@ -44,7 +46,7 @@ export function PersonPage() {
         </div>
         {status && (
           <p className="border-t border-border bg-surface-2/60 px-5 py-3 text-sm sm:px-6">
-            <span className="sr-only">Status: </span>
+            <span className="sr-only">{t('statusPrefix')}</span>
             {status}
           </p>
         )}
@@ -52,24 +54,24 @@ export function PersonPage() {
 
       <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <Card>
-          <CardHeader title="Informacje" />
+          <CardHeader title={t('info')} />
           <dl className="space-y-3 p-4">
-            <InfoRow icon={<Mail />} label="E-mail">
+            <InfoRow icon={<Mail />} label={t('email')}>
               <a href={`mailto:${u.email}`} className="text-accent-hover underline-offset-2 hover:underline dark:text-accent">
                 {u.email}
               </a>
             </InfoRow>
-            <InfoRow icon={<Building2 />} label="Rola w organizacji">
+            <InfoRow icon={<Building2 />} label={t('orgRole')}>
               {ORG_ROLE_LABEL[m.role]}
             </InfoRow>
-            <InfoRow icon={<CalendarDays />} label="W organizacji od">
+            <InfoRow icon={<CalendarDays />} label={t('memberSince')}>
               {memberSince(m.joinedAt)}
             </InfoRow>
-            <InfoRow icon={<Globe />} label="Strefa czasowa">
-              {u.timezone ? timeZoneLabel(u.timezone, now) : <span className="text-muted">Nie podano</span>}
+            <InfoRow icon={<Globe />} label={t('timezone')}>
+              {u.timezone ? timeZoneLabel(u.timezone, now) : <span className="text-muted">{t('notSet')}</span>}
             </InfoRow>
             {local && (
-              <InfoRow icon={<Clock />} label="Czas lokalny">
+              <InfoRow icon={<Clock />} label={t('localTime')}>
                 <span className="tabular-nums">{local.time}</span>
                 {local.diff && <span className="text-muted"> · {local.diff}</span>}
               </InfoRow>
@@ -78,13 +80,13 @@ export function PersonPage() {
         </Card>
 
         <Card>
-          <CardHeader title={isMe ? 'Twoi agenci' : 'Agenci tej osoby'} description={owned.length && !isMe ? 'Agenci, których ta osoba jest właścicielem.' : undefined} />
+          <CardHeader title={isMe ? t('agents.mine') : t('agents.theirs')} description={owned.length && !isMe ? t('agents.theirsDescription') : undefined} />
           {agents.isLoading ? (
             <div className="grid h-24 place-items-center">
               <Spinner className="size-5" />
             </div>
           ) : owned.length === 0 ? (
-            <p className="p-4 text-sm text-muted">{isMe ? 'Nie masz jeszcze własnych agentów.' : 'Ta osoba nie jest właścicielem żadnego agenta.'}</p>
+            <p className="p-4 text-sm text-muted">{isMe ? t('agents.mineEmpty') : t('agents.theirsEmpty')}</p>
           ) : (
             <ul className="divide-y divide-border">
               {owned.map((a) => (
@@ -97,10 +99,10 @@ export function PersonPage() {
                     <Avatar name={a.name} src={a.avatar} slug={a.slug} kind="agent" size="sm" />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-medium">{a.name}</span>
-                      <span className="block truncate text-xs text-muted">{a.role || 'Agent'}</span>
+                      <span className="block truncate text-xs text-muted">{a.role || t('agent')}</span>
                     </span>
                     {a.disabledAt ? (
-                      <Badge tone="danger">Wyłączony</Badge>
+                      <Badge tone="danger">{t('disabled')}</Badge>
                     ) : (
                       <span className="inline-flex items-center gap-1.5 text-xs text-muted">
                         <StatusDot status={a.status} className="size-2" />
