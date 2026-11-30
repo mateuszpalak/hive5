@@ -4,7 +4,7 @@ Hive5 is a multi-user web application for a team of people and AI agents. It cov
 discovery → product requirements → planning → implementation → code review → tests → deploy → monitoring → automatic bug handling.
 
 Inspirations (ideas/patterns only: **we do not copy a noncommercial project code**, it is licensed PolyForm Noncommercial; herdr is Apache-2.0):
-- a noncommercial project: Claude login through the CLI (`claude auth login --claudeai`, a separate `CLAUDE_CONFIG_DIR` per account), reading limits (Agent SDK `usage_EXPERIMENTAL...` → `rate_limits.five_hour/seven_day...` + `rate_limit_event`), plugin manifests, skills (Agent Skills `SKILL.md`), channels with a leader and delegation, memory with FTS5, routines, a workflow graph with approval nodes. Documents: `~/refs/a noncommercial project/docs/architecture/*.md`, `docs/plugin-distribution.md`.
+- a noncommercial project: Claude login through the CLI (`claude auth login --claudeai`, a separate `CLAUDE_CONFIG_DIR` per account), reading limits (Agent SDK `usage_EXPERIMENTAL...` → `rate_limits.five_hour/seven_day...` + `rate_limit_event`), plugin manifests, skills (Agent Skills `SKILL.md`), channels with a leader and delegation, memory with FTS5, routines, a workflow graph with approval nodes. Documents: a noncommercial project's `docs/architecture/*.md`, `docs/plugin-distribution.md`.
 - herdr-core: a runtime of persistent terminals for agents (JSON-RPC over a unix socket, `schema/hc.openrpc.json`), working/blocked/done statuses. Only an inspiration for our own Hive5 Core (§4b), no integration.
 - herdr-app: UI patterns: an agent sidebar with status (Working / Blocked = needs you / Done / Idle), "peek", marking as "seen".
 
