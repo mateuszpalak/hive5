@@ -4,7 +4,7 @@ import { aggregate } from './aggregate.ts';
 import { decisionToItem, messageLink, reminderToItem } from './inbox.ts';
 import type { InboxRepo } from './inbox-repo.ts';
 import type { RemindersServiceShim } from './shims.ts';
-import { plainText } from './text.ts';
+import { messageBody, plainText } from './text.ts';
 
 /**
  * Built-in inbox sources of the dashboard module. Each is an ordinary `InboxContributor`; a module
@@ -71,6 +71,7 @@ export function threadsSource(db: Queryable): InboxContributor {
           lastAuthorKind: 'user' | 'agent' | 'system';
           lastAuthorId: Id | null;
           lastAuthorName: string | null;
+          lastMetadata: unknown;
           myLastAt: string | null;
           newReplies: number;
         }[]
@@ -85,7 +86,7 @@ export function threadsSource(db: Queryable): InboxContributor {
         )
         SELECT root.id AS root_id, root.channel_id, c.name AS channel_name, c.kind AS channel_kind, c.project_id,
                left(root.body, 400) AS root_body, last.id AS last_id, left(last.body, 400) AS last_body, last.created_at AS last_at,
-               last.author_kind AS last_author_kind, last.author_id AS last_author_id,
+               last.author_kind AS last_author_kind, last.author_id AS last_author_id, last.metadata AS last_metadata,
                coalesce(u.name, a.name) AS last_author_name, mine.my_last_at,
                (SELECT count(*)::int FROM chat_messages r
                  WHERE r.thread_id = root.id AND r.deleted_at IS NULL AND r.created_at > mine.my_last_at
@@ -94,7 +95,7 @@ export function threadsSource(db: Queryable): InboxContributor {
         JOIN chat_messages root ON root.id = mine.root_id AND root.thread_id IS NULL
         JOIN chat_channels c ON c.id = root.channel_id AND c.archived_at IS NULL
         JOIN LATERAL (
-          SELECT r.id, r.body, r.created_at, r.author_kind, r.author_id FROM chat_messages r
+          SELECT r.id, r.body, r.created_at, r.author_kind, r.author_id, r.metadata FROM chat_messages r
           WHERE r.thread_id = root.id AND r.deleted_at IS NULL AND NOT (r.author_kind = 'user' AND r.author_id = ${q.userId})
           ORDER BY r.created_at DESC LIMIT 1
         ) last ON true
@@ -106,7 +107,8 @@ export function threadsSource(db: Queryable): InboxContributor {
           ${q.projectId ? db`AND (c.project_id IS NULL OR c.project_id = ${q.projectId})` : db``}
         ORDER BY last.created_at DESC
         LIMIT 100`;
-      const t = (m: ServerMessage) => renderServerMessage(q.locale ?? 'en', m);
+      const locale = q.locale ?? 'en';
+      const t = (m: ServerMessage) => renderServerMessage(locale, m);
       return rows.map((r): InboxItem => {
         const conversationId = inboxConversationId.thread(r.channelId, r.rootId);
         const dm = r.channelKind === 'dm' || r.channelKind === 'group_dm';
@@ -118,7 +120,8 @@ export function threadsSource(db: Queryable): InboxContributor {
           kind: 'thread_reply',
           tags: [...INBOX_KIND_TAGS.thread_reply],
           title: t(dm ? sm('card.threadInDm', { text }) : sm('card.threadIn', { channel: r.channelName, text })),
-          preview: `${who}: ${plainText(r.lastBody)}`,
+          // a system reply (archive notice, handoff, …) in the viewer's language, like the conversation panel
+          preview: `${who}: ${plainText(messageBody(locale, { authorKind: r.lastAuthorKind, body: r.lastBody, metadata: r.lastMetadata }))}`,
           link: messageLink(r.channelId, r.lastId, r.rootId),
           at: r.lastAt,
           unread: !r.myLastAt || r.lastAt > r.myLastAt,
