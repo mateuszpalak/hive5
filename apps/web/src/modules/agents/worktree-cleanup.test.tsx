@@ -18,9 +18,9 @@ const pending: WorktreeCleanup = {
   id: 'c1',
   orgId: 'o1',
   taskId: 't1',
-  taskTitle: 'Naprawić koszyk',
+  taskTitle: 'Fix the cart',
   projectId: 'p1',
-  projectName: 'Sklep',
+  projectName: 'Shop',
   branch: 'hive/task-7',
   repo: 'acme/shop',
   pullNumber: 42,
@@ -55,7 +55,7 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe('Settings › Worktree agentów', () => {
+describe('Settings > Agent worktrees', () => {
   it('shows a pending worktree with its reason and removes it on request', async () => {
     wrap(<WorktreeCleanupPanel />);
     expect(await screen.findByText('hive/task-7')).toBeTruthy();
@@ -66,7 +66,7 @@ describe('Settings › Worktree agentów', () => {
     await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents/worktree-cleanups/c1/remove', {}));
   });
 
-  it('lets an admin change „Usuwaj worktree po scaleniu”', async () => {
+  it('lets an admin change the on-merge setting', async () => {
     listing = { onMerge: 'ask', canManage: true, cleanups: [] };
     wrap(<WorktreeCleanupPanel />);
     expect(await screen.findByText(/Na razie nic/)).toBeTruthy();

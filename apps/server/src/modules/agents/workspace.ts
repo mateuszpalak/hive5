@@ -286,34 +286,51 @@ export class WorkspaceManager {
   }
 
   /**
-   * PLQ-437: is `cwd` a task workspace this manager creates (`workspaces/<taskId>` or
-   * `workspaces/users/<userId>/<taskId>`)? Anything else (scratch dirs, custom cwds, device paths)
-   * is never cleaned up.
+   * PLQ-437: is `cwd` an agent worktree this manager creates for a task or a repository run
+   * (`workspaces/<taskId>`, `workspaces/runs/<runId>`, `workspaces/users/<userId>/<taskId>`,
+   * `workspaces/users/<userId>/runs/<runId>`)? Anything else (scratch dirs, custom cwds, device
+   * paths) is never cleaned up.
    */
-  isTaskWorkspace(cwd: string): boolean {
+  isAgentWorktree(cwd: string): boolean {
     const rel = relative(this.root, resolve(cwd));
     if (!rel || rel.startsWith('..') || isAbsolute(rel)) return false;
-    const parts = rel.split(sep);
-    if (parts.length === 1) return SAFE_ID.test(parts[0]!) && parts[0] !== 'agents' && parts[0] !== 'users';
-    return parts.length === 3 && parts[0] === 'users' && SAFE_ID.test(parts[1]!) && SAFE_ID.test(parts[2]!);
+    let parts = rel.split(sep);
+    if (parts[0] === 'users') {
+      if (parts.length < 3 || !SAFE_ID.test(parts[1]!)) return false;
+      parts = parts.slice(2);
+    }
+    if (parts.length === 2) return parts[0] === 'runs' && SAFE_ID.test(parts[1]!);
+    return parts.length === 1 && SAFE_ID.test(parts[0]!) && !['agents', 'users', 'runs'].includes(parts[0]!);
   }
 
-  /** Base repository of a project as `forTask` uses it (no clone, no fetch): also its lock key. */
-  baseRepoPath(project: Pick<Project, 'id' | 'settings'>): string | null {
+  /**
+   * Base repository a checkout was made from, as `forTask` / `forRun` use it (no clone, no
+   * fetch): also its lock key. With a D36 repository: its path, else repos/<repoId> (or the
+   * reused pre-D36 clone repos/<projectId>); without one: the project's legacy settings.
+   */
+  baseRepoPath(project: Pick<Project, 'id' | 'settings'>, repo?: Pick<ProjectRepo, 'id' | 'sourceKind' | 'source'> | null): string | null {
+    if (repo) {
+      const src = projectRepoSource(repo);
+      if (src?.kind === 'path') return src.path;
+      if (!SAFE_ID.test(repo.id)) return null;
+      const own = join(this.reposRoot, repo.id);
+      const legacy = SAFE_ID.test(project.id) ? join(this.reposRoot, project.id) : null;
+      return !existsSync(join(own, '.git')) && legacy && existsSync(join(legacy, '.git')) ? legacy : own;
+    }
     const src = repoSource(project);
     if (src?.kind === 'path') return src.path;
     return SAFE_ID.test(project.id) ? join(this.reposRoot, project.id) : null;
   }
 
   /**
-   * PLQ-437: remove a task workspace after its PR was merged. The branch stays: a worktree's
+   * PLQ-437: remove an agent worktree after its PR was merged. The branch stays: a worktree's
    * branch lives in the base repository already; a standalone clone's branch (isolated runs) is
    * first fetched into the base repository under the same name (fast-forward only; when that
    * fails, nothing is removed). Runs under the same lock as `forTask`.
    */
-  async removeTaskWorkspace(input: { cwd: string; project: Pick<Project, 'id' | 'settings'>; branch: string | null }): Promise<void> {
-    if (!this.isTaskWorkspace(input.cwd)) throw new Error('To nie jest katalog roboczy zadania');
-    const repo = this.baseRepoPath(input.project);
+  async removeAgentWorktree(input: { cwd: string; project: Pick<Project, 'id' | 'settings'>; repo?: Pick<ProjectRepo, 'id' | 'sourceKind' | 'source'> | null; branch: string | null }): Promise<void> {
+    if (!this.isAgentWorktree(input.cwd)) throw new Error('Not an agent worktree');
+    const repo = this.baseRepoPath(input.project, input.repo);
     const cwd = resolve(input.cwd);
     const work = async () => {
       if (!existsSync(cwd)) return;
@@ -324,11 +341,11 @@ export class WorkspaceManager {
         await this.#git(['worktree', 'prune'], common).catch(() => '');
         return;
       }
-      if (!dotGit?.isDirectory()) throw new Error('Katalog roboczy nie jest repozytorium git');
+      if (!dotGit?.isDirectory()) throw new Error('The worktree directory is not a git repository');
       if (input.branch) {
-        if (!repo || !existsSync(repo)) throw new Error('Nie można zachować gałęzi: brak repozytorium bazowego projektu');
+        if (!repo || !existsSync(repo)) throw new Error('Cannot keep the branch: the base repository is missing');
         await this.#git(['fetch', '--no-tags', cwd, `refs/heads/${input.branch}:refs/heads/${input.branch}`], repo).catch((err: unknown) => {
-          throw new Error(`Nie można zachować gałęzi ${input.branch} w repozytorium projektu: ${err instanceof Error ? err.message.split('\n')[0] : String(err)}`);
+          throw new Error(`Cannot keep branch ${input.branch} in the base repository: ${err instanceof Error ? err.message.split('\n')[0] : String(err)}`);
         });
       }
       await rm(cwd, { recursive: true, force: true });
