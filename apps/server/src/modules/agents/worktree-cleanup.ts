@@ -295,6 +295,12 @@ export function createWorktreeCleanups(ctx: ModuleContext, deps: { workspaces: W
         if (project && project.orgId !== ev.orgId) continue;
         const projRepo = await projectRepo(repoId, project);
         if ((await repoOfWorktree(ev.orgId, project, projRepo, c.cwd)) !== repo) continue;
+        // a redelivered webhook (or the same PR seen again) does not reopen a decided worktree
+        const [decided] = await db<{ id: Id }[]>`
+          SELECT id FROM agent_worktree_cleanups
+          WHERE org_id = ${ev.orgId} AND workspace = ${c.cwd} AND lower(repo) = ${repo} AND pull_number = ${pull.number} AND status <> 'pending'
+          LIMIT 1`;
+        if (decided) continue;
         const blockers = await blockersOf(c.cwd, headSha);
         const notifyUserIds = await runners(ev.orgId, c.cwd);
         const [row] = await db<CleanupRow[]>`
@@ -367,9 +373,8 @@ export function createWorktreeCleanups(ctx: ModuleContext, deps: { workspaces: W
           throw conflict(`Could not remove the worktree: ${result.error}`);
         }
       }
-      const error: string | null = null;
       const [updated] = await db<{ id: Id }[]>`
-        UPDATE agent_worktree_cleanups SET status = ${status}, error = ${error}, decided_by = ${viewer.userId}, decided_at = now()
+        UPDATE agent_worktree_cleanups SET status = ${status}, error = NULL, decided_by = ${viewer.userId}, decided_at = now()
         WHERE id = ${id} AND status = 'pending' RETURNING id`;
       if (!updated) throw conflict('This worktree was already decided');
       await ctx.audit({
