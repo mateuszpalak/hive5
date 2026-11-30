@@ -135,7 +135,7 @@ export async function validateContent(manifest: CatalogManifest, readFileText: (
   const entry = entryFile(manifest);
   if (!entry || isCodeKind(manifest.kind)) return;
   const text = await readFileText(entry);
-  if (text === null) throw new Error(`Brak pliku ${entry}`);
+  if (text === null) throw new Error(`Missing file ${entry}`);
   switch (manifest.kind) {
     case 'workflow': {
       const parsed = workflowFileSchema.safeParse(JSON.parse(text));
@@ -154,7 +154,7 @@ export async function validateContent(manifest: CatalogManifest, readFileText: (
     }
     case 'guideline':
     case 'agent':
-      if (!text.trim()) throw new Error(`${entry} jest pusty`);
+      if (!text.trim()) throw new Error(`${entry} is empty`);
       break;
   }
 }
@@ -189,9 +189,9 @@ export async function loadCatalog(opts: { catalogDir: string; pluginsDir: string
         if (!semver.valid(version) || !existsSync(join(dir, MANIFEST_FILE))) continue;
         try {
           const { manifest, raw, sha256 } = await readVersionDir(dir);
-          if (manifest.slug !== slug || manifest.version !== version) throw new Error(`manifest ${manifest.slug}@${manifest.version} nie pasuje do katalogu ${slug}/${version}`);
+          if (manifest.slug !== slug || manifest.version !== version) throw new Error(`manifest ${manifest.slug}@${manifest.version} does not match the directory ${slug}/${version}`);
           const allowed: CatalogKind[] = kind === 'app' ? ['app', 'provider'] : [kind];
-          if (!allowed.includes(manifest.kind)) throw new Error(`kind "${manifest.kind}" nie pasuje do katalogu ${dirName}/`);
+          if (!allowed.includes(manifest.kind)) throw new Error(`kind "${manifest.kind}" does not match the directory ${dirName}/`);
           listings.push({ kind: manifest.kind, slug, version, manifest, raw, dir, sha256, source: 'builtin', codeDir: null });
         } catch (err) {
           errors.push({ dir, error: (err as Error).message });
@@ -207,8 +207,8 @@ export async function loadCatalog(opts: { catalogDir: string; pluginsDir: string
       if (!semver.valid(version) || !existsSync(join(dir, MANIFEST_FILE))) continue;
       try {
         const { manifest, raw, sha256 } = await readVersionDir(dir);
-        if (manifest.slug !== slug || manifest.version !== version) throw new Error(`manifest ${manifest.slug}@${manifest.version} nie pasuje do katalogu ${slug}/${version}`);
-        if (!isCodeKind(manifest.kind)) throw new Error('plugin kodowy musi mieć kind app albo provider');
+        if (manifest.slug !== slug || manifest.version !== version) throw new Error(`manifest ${manifest.slug}@${manifest.version} does not match the directory ${slug}/${version}`);
+        if (!isCodeKind(manifest.kind)) throw new Error('a code plugin must have kind app or provider');
         code.push({ kind: manifest.kind, slug, version, manifest, raw, dir, sha256, source: 'builtin', codeDir: dir });
       } catch (err) {
         errors.push({ dir, error: (err as Error).message });

@@ -89,7 +89,7 @@ const TOOL_ICONS: Record<string, LucideIcon> = {
 };
 
 const stepCount = (n: number) => countOf(n, 'krok', 'kroki', 'kroków');
-const rowIcon = (row: AgentActivityRow): LucideIcon => (row.object === 'lista zadań' ? ListChecks : (ICONS[row.verb] ?? Wrench));
+const rowIcon = (row: AgentActivityRow): LucideIcon => (row.object === 'task list' ? ListChecks : (ICONS[row.verb] ?? Wrench));
 
 /** one-second clock while the run is live (durations tick) */
 function useNow(live: boolean): number {

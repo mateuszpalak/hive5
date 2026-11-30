@@ -2,7 +2,7 @@ import type { Id, PlanFirstChannelSetting, RunPlan, RunPlanSource, RunPlanStatus
 import type { Queryable } from '../../sdk.ts';
 
 /**
- * PLQ-433 „Najpierw plan” (D35) — the plans of plan-first runs (`agent_run_plans`, migration 235)
+ * PLQ-433 "Plan first" (D35): the plans of plan-first runs (`agent_run_plans`, migration 235)
  * and the conversations' defaults (`agent_plan_first_channels`). The run manager stores a plan
  * when the agent hands it over and parks the run; people decide it from the card in the
  * conversation, the run page or the Notice Island (routes in plan-routes.ts).
@@ -53,7 +53,7 @@ function planView(row: PlanRow): RunPlan {
     source: row.source,
     status: row.status,
     feedback: row.feedback,
-    decidedBy: row.decidedBy ? { id: row.decidedBy, name: row.deciderName ?? 'osoba spoza zespołu' } : null,
+    decidedBy: row.decidedBy ? { id: row.decidedBy, name: row.deciderName ?? 'someone outside the team' } : null,
     decidedAt: iso(row.decidedAt),
     createdAt: new Date(row.createdAt).toISOString(),
     title: str(c['runTitle']) ?? row.prompt.replace(/\s+/g, ' ').slice(0, 160),

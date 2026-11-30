@@ -61,7 +61,7 @@ const pane: LocalSession = {
   workspaceId: 'w1',
   tabId: 'w1:t1',
   agent: 'claude',
-  title: 'refaktor logowania',
+  title: 'login refactor',
   status: 'working',
   cwd: '/Users/ewa/repo',
   focused: true,
@@ -134,10 +134,10 @@ describe('herdr integration (local sessions)', () => {
     // an error from the device is shown as such
     const failing = api<{ error: { message: string } }>('GET', `/api/runners/local-sessions/${reg.device.id}/screen?sessionId=${encodeURIComponent(pane.id)}`, owner.token);
     const ask2 = await dev.next('local.read', (m) => m.requestId !== ask.requestId);
-    dev.send({ t: 'local.read.result', requestId: ask2.requestId, error: 'Sesja herdr nie działa' });
+    dev.send({ t: 'local.read.result', requestId: ask2.requestId, error: 'The herdr session does not work' });
     const res = await failing;
     expect(res.status).toBe(400);
-    expect(res.body.error.message).toContain('Sesja herdr nie działa');
+    expect(res.body.error.message).toContain('The herdr session does not work');
     // unknown session ids never reach the device
     expect((await api('GET', `/api/runners/local-sessions/${reg.device.id}/screen?sessionId=herdr:default:w9:p9`, owner.token)).status).toBe(404);
 

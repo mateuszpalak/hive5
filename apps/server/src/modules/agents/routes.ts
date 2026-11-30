@@ -47,7 +47,7 @@ export function safeguardChanges(agent: AgentDetails, patch: AgentPatch): { owne
   };
 }
 
-const idParam = (key: string) => z.object({ [key]: z.string().uuid('Niepoprawny identyfikator') });
+const idParam = (key: string) => z.object({ [key]: z.string().uuid('Invalid identifier') });
 const providerParam = z.object({ provider: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/) });
 
 export function registerRoutes(
@@ -71,9 +71,9 @@ export function registerRoutes(
     const { agentId } = idParam('agentId').parse(req.params) as { agentId: Id };
     const user = auth.user(req);
     const agent = await repo.getAgent(db, agentId, viewer ? user.id : undefined);
-    if (!agent || agent.archivedAt) throw notFound('Nie znaleziono agenta');
+    if (!agent || agent.archivedAt) throw notFound('Agent not found');
     const role = await auth.getOrgRole(user.id, agent.orgId);
-    if (!role) throw notFound('Nie znaleziono agenta');
+    if (!role) throw notFound('Agent not found');
     return { agent, role };
   }
 
@@ -81,9 +81,9 @@ export function registerRoutes(
     const { runId } = idParam('runId').parse(req.params) as { runId: Id };
     const user = auth.user(req);
     const run = await repo.getRun(db, runId);
-    if (!run) throw notFound('Nie znaleziono przebiegu');
+    if (!run) throw notFound('Run not found');
     const role = await auth.getOrgRole(user.id, run.orgId);
-    if (!role || !(await access.canRead(user.id, run, role))) throw notFound('Nie znaleziono przebiegu');
+    if (!role || !(await access.canRead(user.id, run, role))) throw notFound('Run not found');
     return { run, role, user };
   }
 
@@ -123,7 +123,7 @@ export function registerRoutes(
   app.get('/:agentId/usage', signedIn, async (req) => {
     const { agent, role } = await agentFor(req, false);
     const user = auth.user(req);
-    if (!canSeeUsage(agent, user.id, role)) throw forbidden('Zużycie agenta widzi jego właściciel i administratorzy');
+    if (!canSeeUsage(agent, user.id, role)) throw forbidden('The agent usage is visible to its owner and admins');
     const { days } = daysQuery.parse(req.query);
     const range = lastDays(days);
     const report = await usageReport(db, { orgId: agent.orgId, agentId: agent.id, ...range }, { topAgents: 1 });
@@ -154,23 +154,23 @@ export function registerRoutes(
   app.patch('/:agentId', signedIn, async (req) => {
     const { agent, role } = await agentFor(req, false);
     const userId = auth.user(req).id;
-    if (!canEdit(agent, userId, role)) throw forbidden('Agenta może edytować jego autor albo administrator');
+    if (!canEdit(agent, userId, role)) throw forbidden('The agent can be edited by its author or an admin');
     const body = agentPatchSchema.parse(req.body ?? {});
     // safeguards (PLAN §15.1 p.3, p.4) belong to the owner: the author of an agent handed over to
     // someone else edits its prompt and tools, not who may call it or whether it is on
     const admin = roleAtLeast(role, 'admin');
     const isOwner = agentOwnerId(agent) === userId;
     const changed = safeguardChanges(agent, body);
-    if (changed.ownerId && !admin && !isOwner) throw forbidden('Właściciela agenta może zmienić tylko obecny właściciel (przekazując agenta) albo administrator');
+    if (changed.ownerId && !admin && !isOwner) throw forbidden('Only the current owner (handing the agent over) or an admin can change the agent owner');
     if ((changed.invocationPolicy || changed.guards || changed.disabled) && !admin && !isOwner) {
-      throw forbidden('Ustawienia „Kto może mnie wołać”, bezpieczniki i włączenie agenta może zmieniać tylko jego właściciel albo administrator');
+      throw forbidden('Only the agent owner or an admin can change the "Who can call me" setting, the safeguards and whether the agent is on');
     }
     return { agent: await service.updateAgent(agent.id, req.body as never, userId) };
   });
 
   app.delete('/:agentId', signedIn, async (req, reply) => {
     const { agent, role } = await agentFor(req, false);
-    if (!canEdit(agent, auth.user(req).id, role)) throw forbidden('Agenta może usunąć jego autor albo administrator');
+    if (!canEdit(agent, auth.user(req).id, role)) throw forbidden('The agent can be deleted by its author or an admin');
     await service.archiveAgent(agent.id);
     return reply.status(204).send();
   });
@@ -203,7 +203,7 @@ export function registerRoutes(
       ...(body.runnerTarget ? { runnerTarget: body.runnerTarget } : {}),
     });
     const run = await repo.getRun(db, handle.runId);
-    if (!run) throw notFound('Nie znaleziono przebiegu');
+    if (!run) throw notFound('Run not found');
     return reply.status(201).send({ run } satisfies AgentRunResponse);
   });
 
@@ -230,7 +230,7 @@ export function registerRoutes(
   });
 
   /**
-   * Idea W1: one-line summaries („5 kroków · Pliki, Terminal · 12 s”) of the runs behind agent
+   * Idea W1: one-line summaries ("5 steps · Files, Terminal · 12 s") of the runs behind agent
    * replies on a chat page. Same visibility as reading the run (access.ts — a DM's runs only for
    * its members, admins included); runs the viewer may not read are simply left out.
    */
@@ -244,7 +244,7 @@ export function registerRoutes(
           .filter(Boolean),
       ),
     ];
-    if (ids.length > 50 || ids.some((id) => !z.string().uuid().safeParse(id).success)) throw badRequest('Niepoprawna lista przebiegów');
+    if (ids.length > 50 || ids.some((id) => !z.string().uuid().safeParse(id).success)) throw badRequest('Invalid list of runs');
     const org = auth.org(req);
     const userId = auth.user(req).id;
     const inOrg = (await repo.getRuns(db, ids)).filter((r) => r.orgId === org.id);
@@ -308,10 +308,10 @@ export function registerRoutes(
     const user = auth.user(req);
     const run = await repo.getRun(db, runId);
     const role = run ? await auth.getOrgRole(user.id, run.orgId) : null;
-    if (!run || !role) throw notFound('Nie znaleziono przebiegu');
+    if (!run || !role) throw notFound('Run not found');
     const agent = await repo.getAgent(db, run.agentId);
     const allowed = run.actingUserId === user.id || run.executorUserId === user.id || roleAtLeast(role, 'admin') || (agent !== null && agentOwnerId(agent) === user.id);
-    if (!allowed) throw notFound('Nie znaleziono przebiegu');
+    if (!allowed) throw notFound('Run not found');
     return service.usage.runUsage(run.id);
   });
 
@@ -319,10 +319,10 @@ export function registerRoutes(
     const { run, role, user } = await runFor(req);
     // the executor of a handed-off run may stop work on their account at any time (PLAN §5a)
     if (run.actingUserId !== user.id && run.executorUserId !== user.id && !roleAtLeast(role, 'admin')) {
-      throw forbidden('Przebieg może anulować osoba, która go uruchomiła, wykonawca albo administrator');
+      throw forbidden('A run can be cancelled by the person who started it, the executor or an admin');
     }
-    const cancelled = await runs.cancel(run.id, `Anulowane przez ${user.name || user.email}`);
-    if (!cancelled) throw badRequest('Ten przebieg już się zakończył');
+    const cancelled = await runs.cancel(run.id, `Cancelled by ${user.name || user.email}`);
+    if (!cancelled) throw badRequest('This run has already ended');
     return { ok: true };
   });
 
@@ -332,14 +332,14 @@ export function registerRoutes(
   app.get('/runtime', signedIn, async () => ({ server: await runs.serverRuntime() }));
 
   const assertRunOwner = (run: { actingUserId: Id }, user: { id: Id }, role: string) => {
-    if (run.actingUserId !== user.id && !roleAtLeast(role as 'member', 'admin')) throw forbidden('Decyduje osoba, która uruchomiła przebieg, albo administrator');
+    if (run.actingUserId !== user.id && !roleAtLeast(role as 'member', 'admin')) throw forbidden('The decision belongs to the person who started the run, or an admin');
   };
 
   app.post('/runs/:runId/resume', signedIn, async (req) => {
     const { run, role, user } = await runFor(req);
     assertRunOwner(run, user, role);
     const started = await runs.resume(run.id);
-    if (!started) throw badRequest('Urządzenie nadal jest offline — włącz aplikację Hive5 na urządzeniu albo przenieś przebieg na serwer');
+    if (!started) throw badRequest('The device is still offline; start the Hive5 app on the device or move the run to the server');
     return { run: await repo.getRun(db, run.id) };
   });
 
@@ -352,7 +352,7 @@ export function registerRoutes(
 
   app.post('/runs/:runId/steer', signedIn, async (req) => {
     const { run, user } = await runFor(req);
-    if (run.actingUserId !== user.id) throw forbidden('Korygować może osoba, która uruchomiła przebieg');
+    if (run.actingUserId !== user.id) throw forbidden('Only the person who started the run can steer it');
     const { text } = z.object({ text: z.string().trim().min(1).max(20_000) }).parse(req.body);
     await runs.steer(run.id, text, { id: user.id, name: user.name || user.email });
     return { ok: true };
@@ -379,7 +379,7 @@ export function registerRoutes(
     const org = auth.org(req);
     const user = auth.user(req);
     const chat = ctx.services.optional('chat');
-    if (!chat || !(await chat.canRead(user.id, channelId))) throw notFound('Nie znaleziono kanału');
+    if (!chat || !(await chat.canRead(user.id, channelId))) throw notFound('Channel not found');
     const isAdmin = roleAtLeast(org.role, 'admin');
     const rows = await repo.listChannelApprovals(db, { orgId: org.id, channelId });
     return {
@@ -395,16 +395,16 @@ export function registerRoutes(
     const body = decideApprovalBodySchema.parse(req.body);
     const user = auth.user(req);
     const approval = await repo.getApproval(db, approvalId);
-    if (!approval) throw notFound('Nie znaleziono prośby o akceptację');
+    if (!approval) throw notFound('Approval request not found');
     const role = await auth.getOrgRole(user.id, approval.orgId);
-    if (!role) throw notFound('Nie znaleziono prośby o akceptację');
-    if (approval.actingUserId !== user.id && !roleAtLeast(role, 'admin')) throw forbidden('Decyzję podejmuje osoba, w imieniu której działa agent, albo administrator');
-    if (body.rule && body.decision !== 'approve') throw badRequest('Regułę „Zawsze pozwalaj” tworzy się tylko przy zatwierdzeniu');
-    if (body.rule && approval.status !== 'pending') throw badRequest('Ta prośba została już rozstrzygnięta');
+    if (!role) throw notFound('Approval request not found');
+    if (approval.actingUserId !== user.id && !roleAtLeast(role, 'admin')) throw forbidden('The decision belongs to the person the agent acts for, or an admin');
+    if (body.rule && body.decision !== 'approve') throw badRequest('An "Always allow" rule is created only on approval');
+    if (body.rule && approval.status !== 'pending') throw badRequest('This request is already decided');
     // PLQ-428: the rule is checked before deciding, so a refused rule leaves the approval pending
     const ruleSpec = body.rule ? await rules.prepare(approval, { userId: user.id, isAdmin: roleAtLeast(role, 'admin') }, body.rule) : null;
     const decided = await approvals.decide(approval.id, { userId: user.id, decision: body.decision, comment: body.comment ?? null });
-    if (!decided) throw badRequest('Ta prośba została już rozstrzygnięta');
+    if (!decided) throw badRequest('This request is already decided');
     const rule = ruleSpec ? await rules.create(ruleSpec) : null;
     // the reason of a rejection is fed back to the agent (ApprovalOutcome.comment) and, unless the
     // person opted out, kept as a lesson in memory (lessons.ts: owner → shared, anyone else → a suggestion for the owner)
@@ -426,9 +426,9 @@ export function registerRoutes(
     return { approval: decided, lesson, ...(rule ? { rule } : {}) };
   });
 
-  // ---- providers (Settings → Konta AI) ---------------------------------------------------------
+  // ---- providers (Settings → AI accounts) -----------------------------------------------------
 
-  /** org scoped: Konta AI lists only providers installed in the org's marketplace (plus connected leftovers) */
+  /** org scoped: AI accounts lists only providers installed in the org's marketplace (plus connected leftovers) */
   app.get('/providers', member, async (req) => ({ providers: await providers.infoForOrg(auth.org(req).id) }));
 
   app.get('/providers/:provider/status', signedIn, async (req) => {

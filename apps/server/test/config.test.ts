@@ -10,12 +10,12 @@ const prodSecret = 'x'.repeat(40);
 describe('database URL', () => {
   it('falls back to the dev default only outside production', () => {
     expect(resolveDatabaseUrl(base)).toBe('postgres://hive:hive@127.0.0.1:5442/hive');
-    expect(() => resolveDatabaseUrl({ ...base, NODE_ENV: 'production' })).toThrow(/wymagany/);
+    expect(() => resolveDatabaseUrl({ ...base, NODE_ENV: 'production' })).toThrow(/required/);
   });
 
   it('refuses the default or a short password in production', () => {
-    expect(() => resolveDatabaseUrl({ ...base, NODE_ENV: 'production', DATABASE_URL: 'postgres://hive:hive@db:5432/hive' })).toThrow(/domyślne/);
-    expect(() => resolveDatabaseUrl({ ...base, NODE_ENV: 'production', DATABASE_URL: 'postgres://hive@db:5432/hive' })).toThrow(/domyślne/);
+    expect(() => resolveDatabaseUrl({ ...base, NODE_ENV: 'production', DATABASE_URL: 'postgres://hive:hive@db:5432/hive' })).toThrow(/default/);
+    expect(() => resolveDatabaseUrl({ ...base, NODE_ENV: 'production', DATABASE_URL: 'postgres://hive@db:5432/hive' })).toThrow(/default/);
     expect(resolveDatabaseUrl({ ...base, NODE_ENV: 'production', DATABASE_URL: 'postgres://hive:0123456789abcdef0123@db:5432/hive' })).toContain('@db:5432');
   });
 
@@ -42,6 +42,6 @@ describe('support contact (PLQ-466)', () => {
   it('refuses a non-http(s) URL or a malformed e-mail at startup', () => {
     expect(() => loadConfig({ ...env, HIVE_SUPPORT_URL: 'javascript:alert(1)' })).toThrow(/HIVE_SUPPORT_URL/);
     expect(() => loadConfig({ ...env, HIVE_SUPPORT_URL: 'example.com' })).toThrow(/HIVE_SUPPORT_URL/);
-    expect(() => loadConfig({ ...env, HIVE_SUPPORT_EMAIL: 'nie-mail' })).toThrow(/HIVE_SUPPORT_EMAIL/);
+    expect(() => loadConfig({ ...env, HIVE_SUPPORT_EMAIL: 'not-mail' })).toThrow(/HIVE_SUPPORT_EMAIL/);
   });
 });

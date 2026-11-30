@@ -40,8 +40,8 @@ export function classifyError(err: unknown): { status: RemoteAgentStatus | null;
   if (err instanceof BlockedRequestError) return { status: 'unreachable', message: err.message };
   if (err instanceof Error && err.cause instanceof BlockedRequestError) return { status: 'unreachable', message: err.cause.message };
   const message = err instanceof Error ? err.message : String(err);
-  if (/\b(401|403)\b|unauthori[sz]ed|forbidden|authentication/i.test(message)) return { status: 'auth_failed', message: `Zdalny agent odrzucił uwierzytelnienie: ${message}` };
-  if (/fetch failed|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|ECONNRESET|socket|network/i.test(message)) return { status: 'unreachable', message: `Zdalny agent jest nieosiągalny: ${message}` };
+  if (/\b(401|403)\b|unauthori[sz]ed|forbidden|authentication/i.test(message)) return { status: 'auth_failed', message: `The remote agent refused the authentication: ${message}` };
+  if (/fetch failed|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|ECONNRESET|socket|network/i.test(message)) return { status: 'unreachable', message: `The remote agent is unreachable: ${message}` };
   return { status: null, message };
 }
 
@@ -168,7 +168,7 @@ export function createRemoteAgents(ctx: ModuleContext, opts: RemoteAgentsOptions
     try {
       headers = authHeaders(auth, opts.box);
     } catch {
-      throw badRequest('Nie można odczytać zapisanego sekretu zdalnego agenta — wprowadź go ponownie');
+      throw badRequest('Cannot read the saved secret of the remote agent; enter it again');
     }
     // credentials go only to the origin of the card URL the admin registered
     const origin = new URL(cardUrl).origin;
@@ -222,7 +222,7 @@ export function createRemoteAgents(ctx: ModuleContext, opts: RemoteAgentsOptions
       const summary = summarizeCard(fetched.card);
       let slug: string;
       if (body.slug) {
-        if (await repo.slugTaken(ctx.db, orgId, body.slug)) throw conflict(`Zdalny agent @${body.slug} już istnieje`);
+        if (await repo.slugTaken(ctx.db, orgId, body.slug)) throw conflict(`Remote agent @${body.slug} already exists`);
         slug = body.slug;
       } else slug = await uniqueSlug(orgId, body.name ?? summary.name);
       const agent = await repo.insertRemoteAgent(ctx.db, {
@@ -242,7 +242,7 @@ export function createRemoteAgents(ctx: ModuleContext, opts: RemoteAgentsOptions
 
     async update(id: Id, actingUserId: Id, rawBody: unknown): Promise<RemoteAgent> {
       const existing = await repo.getRemoteAgent(ctx.db, id);
-      if (!existing) throw notFound('Nie znaleziono zdalnego agenta');
+      if (!existing) throw notFound('Remote agent not found');
       await assertAdmin(actingUserId, existing.orgId);
       const body = updateRemoteAgentBodySchema.parse(rawBody);
       const patch: repo.RemoteAgentPatch = {};
@@ -250,7 +250,7 @@ export function createRemoteAgents(ctx: ModuleContext, opts: RemoteAgentsOptions
       if (body.enabled !== undefined) patch.enabled = body.enabled;
       if (body.auth) patch.auth = storeAuth(body.auth, existing.storedAuth);
       const updated = await repo.updateRemoteAgent(ctx.db, id, patch);
-      if (!updated) throw notFound('Nie znaleziono zdalnego agenta');
+      if (!updated) throw notFound('Remote agent not found');
       await emitAgent(updated, 'updated');
       await ctx.audit({ orgId: updated.orgId, actor: { kind: 'user', id: actingUserId }, action: 'a2a.remote_agent.updated', target: id, data: { fields: Object.keys(body) } });
       // new credentials → check them right away
@@ -259,11 +259,11 @@ export function createRemoteAgents(ctx: ModuleContext, opts: RemoteAgentsOptions
 
     async remove(id: Id, actingUserId: Id): Promise<void> {
       const existing = await repo.getRemoteAgent(ctx.db, id);
-      if (!existing) throw notFound('Nie znaleziono zdalnego agenta');
+      if (!existing) throw notFound('Remote agent not found');
       await assertAdmin(actingUserId, existing.orgId);
       for (const [taskId, ctl] of running) {
         const t = await repo.getRemoteTask(ctx.db, taskId);
-        if (t?.remoteAgentId === id) ctl.abort(new Error('Usunięto zdalnego agenta'));
+        if (t?.remoteAgentId === id) ctl.abort(new Error('The remote agent was deleted'));
       }
       await repo.deleteRemoteAgent(ctx.db, id);
       await emitAgent(existing, 'deleted');
@@ -273,7 +273,7 @@ export function createRemoteAgents(ctx: ModuleContext, opts: RemoteAgentsOptions
     /** Re-fetch the card; stores the new card or the failure status. Any org member may check. */
     async refresh(id: Id, actingUserId: Id): Promise<RemoteAgent> {
       const existing = await repo.getRemoteAgent(ctx.db, id);
-      if (!existing) throw notFound('Nie znaleziono zdalnego agenta');
+      if (!existing) throw notFound('Remote agent not found');
       await ctx.auth.assertOrgRole(actingUserId, existing.orgId);
       let updated: repo.StoredRemoteAgent | null;
       try {
@@ -290,19 +290,19 @@ export function createRemoteAgents(ctx: ModuleContext, opts: RemoteAgentsOptions
         const { status, message } = classifyError(err);
         updated = await repo.updateRemoteAgent(ctx.db, id, { status: status ?? 'unreachable', statusMessage: message, checked: true });
       }
-      if (!updated) throw notFound('Nie znaleziono zdalnego agenta');
+      if (!updated) throw notFound('Remote agent not found');
       await emitAgent(updated, 'updated');
       return repo.toPublic(updated);
     },
 
     async send(input: SendToRemoteAgentInput): Promise<RemoteAgentTask> {
       const agent = await repo.getRemoteAgent(ctx.db, input.remoteAgentId);
-      if (!agent) throw notFound('Nie znaleziono zdalnego agenta');
+      if (!agent) throw notFound('Remote agent not found');
       await ctx.auth.assertOrgRole(input.actingUserId, agent.orgId);
-      if (!agent.enabled) throw badRequest(`Zdalny agent „${agent.name}” jest wyłączony`);
-      if (!agent.cardRaw) throw badRequest(`Zdalny agent „${agent.name}” nie ma pobranej karty — odśwież go w ustawieniach`);
+      if (!agent.enabled) throw badRequest(`Remote agent "${agent.name}" is turned off`);
+      if (!agent.cardRaw) throw badRequest(`Remote agent "${agent.name}" has no fetched card; refresh it in the settings`);
       const text = input.text.trim();
-      if (!text) throw badRequest('Pusta wiadomość');
+      if (!text) throw badRequest('Empty message');
 
       let row = await repo.insertRemoteTask(ctx.db, {
         remoteAgentId: agent.id,
@@ -319,7 +319,7 @@ export function createRemoteAgents(ctx: ModuleContext, opts: RemoteAgentsOptions
       const onOuterAbort = () => controller.abort(input.signal?.reason ?? new Error('Anulowano'));
       if (input.signal?.aborted) onOuterAbort();
       input.signal?.addEventListener('abort', onOuterAbort, { once: true });
-      const timer = setTimeout(() => controller.abort(new Error('Przekroczono czas oczekiwania na zdalnego agenta')), timeoutMs);
+      const timer = setTimeout(() => controller.abort(new Error('Waiting for the remote agent timed out')), timeoutMs);
       running.set(row.id, controller);
       const signal = controller.signal;
 
@@ -401,7 +401,7 @@ export function createRemoteAgents(ctx: ModuleContext, opts: RemoteAgentsOptions
           contextId: tracker.contextId,
           artifacts: tracker.stored(),
           output: tracker.output() || null,
-          error: tracker.state === 'failed' || tracker.state === 'rejected' ? tracker.statusText || 'Zdalny agent zakończył zadanie błędem' : null,
+          error: tracker.state === 'failed' || tracker.state === 'rejected' ? tracker.statusText || 'The remote agent ended the task with an error' : null,
         });
         if (agent.status !== 'ok') await repo.updateRemoteAgent(ctx.db, agent.id, { status: 'ok', statusMessage: null, checked: true });
       } catch (err) {
@@ -421,7 +421,7 @@ export function createRemoteAgents(ctx: ModuleContext, opts: RemoteAgentsOptions
         } else {
           const classified = classifyError(err);
           const { status, message } = probe.authStatus
-            ? { status: 'auth_failed' as const, message: `Zdalny agent odrzucił uwierzytelnienie (HTTP ${probe.authStatus}) — sprawdź token w ustawieniach` }
+            ? { status: 'auth_failed' as const, message: `The remote agent refused the authentication (HTTP ${probe.authStatus}); check the token in the settings` }
             : classified;
           ctx.log.warn({ err, remoteAgentId: agent.id }, 'a2a remote call failed');
           if (status) await repo.updateRemoteAgent(ctx.db, agent.id, { status, statusMessage: message, checked: true });
@@ -447,14 +447,14 @@ export function createRemoteAgents(ctx: ModuleContext, opts: RemoteAgentsOptions
     /** Cancel a running remote task (acting user or org admin). */
     async cancel(taskId: Id, actingUserId: Id): Promise<RemoteAgentTask> {
       const task = await repo.getRemoteTask(ctx.db, taskId);
-      if (!task) throw notFound('Nie znaleziono zadania zdalnego agenta');
+      if (!task) throw notFound('Remote agent task not found');
       if (task.actingUserId !== actingUserId) {
         const role = await ctx.auth.getOrgRole(actingUserId, task.orgId);
-        if (role !== 'admin' && role !== 'owner') throw forbidden('Możesz anulować tylko własne zadania');
+        if (role !== 'admin' && role !== 'owner') throw forbidden('You can cancel only your own tasks');
       }
       const ctl = running.get(taskId);
       if (ctl) {
-        ctl.abort(new Error('Anulowano'));
+        ctl.abort(new Error('Cancelled'));
         // wait for send() to record the cancellation
         for (let i = 0; i < 100 && running.has(taskId); i++) await new Promise((r) => setTimeout(r, 20));
         return (await repo.getRemoteTask(ctx.db, taskId)) ?? task;

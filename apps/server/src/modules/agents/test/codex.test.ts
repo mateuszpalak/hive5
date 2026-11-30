@@ -70,10 +70,10 @@ describe('Codex provider (PLQ-427)', () => {
 
   it('runs a Codex agent: the command waits for the person on an approval card, then the reply and usage land', async () => {
     await fakeScenario(member.user.id, 'approval');
-    const created = await api<{ agent: AgentDetails }>('POST', '/api/agents', member.token, { name: 'Kodeks', provider: 'codex', model: 'default', permissions: 'ask_first' });
+    const created = await api<{ agent: AgentDetails }>('POST', '/api/agents', member.token, { name: 'Codex', provider: 'codex', model: 'default', permissions: 'ask_first' });
     expect(created.status).toBe(201);
     const agent = created.body.agent;
-    const started = await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, member.token, { prompt: 'Posprzątaj build' });
+    const started = await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, member.token, { prompt: 'Clean up the build' });
     expect(started.status).toBe(201);
     const runId = started.body.run.id;
 
@@ -102,18 +102,18 @@ describe('Codex provider (PLQ-427)', () => {
 
   it('a rejected approval declines the command (the agent goes on without it)', async () => {
     await fakeScenario(member.user.id, 'approval');
-    const agent = (await api<{ agent: AgentDetails }>('POST', '/api/agents', member.token, { name: 'Kodeks 2', provider: 'codex', model: 'default', permissions: 'ask_first' })).body.agent;
+    const agent = (await api<{ agent: AgentDetails }>('POST', '/api/agents', member.token, { name: 'Codex 2', provider: 'codex', model: 'default', permissions: 'ask_first' })).body.agent;
     const runId = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, member.token, { prompt: 'x' })).body.run.id;
     const requested = await t.bus.waitFor('agent.approval.requested', (p) => p.approval.runId === runId);
-    await api('POST', `/api/agents/approvals/${requested.approval.id}`, member.token, { decision: 'reject', comment: 'Nie usuwaj' });
+    await api('POST', `/api/agents/approvals/${requested.approval.id}`, member.token, { decision: 'reject', comment: 'Do not delete' });
     const handle = (t.services.agents as unknown as { getHandle(id: string): { done: Promise<{ result: string | null }> } }).getHandle(runId);
     expect((await handle.done).result).toBe('Nie dostałem zgody.');
   });
 
   it('PLQ-434: a full-access Codex run still stops on a stop rule (rm -rf) and waits for the person', async () => {
     await fakeScenario(member.user.id, 'approval');
-    const agent = (await api<{ agent: AgentDetails }>('POST', '/api/agents', member.token, { name: 'Kodeks pełny', provider: 'codex', model: 'default', permissions: 'full' })).body.agent;
-    const runId = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, member.token, { prompt: 'Posprzątaj' })).body.run.id;
+    const agent = (await api<{ agent: AgentDetails }>('POST', '/api/agents', member.token, { name: 'Codex full', provider: 'codex', model: 'default', permissions: 'full' })).body.agent;
+    const runId = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, member.token, { prompt: 'Clean up' })).body.run.id;
     const requested = await t.bus.waitFor('agent.approval.requested', (p) => p.approval.runId === runId);
     expect(requested.approval).toMatchObject({ tool: 'Bash', stopRule: { id: 'rm_recursive', builtin: true } });
     const opts = await api<{ options: { eligible: boolean } }>('GET', `/api/agents/approvals/${requested.approval.id}/rule-options`, member.token);
@@ -126,8 +126,8 @@ describe('Codex provider (PLQ-427)', () => {
   it('PLQ-434: a full-access Codex run gets everything else allowed by the server without a card', async () => {
     const home = join(t.config.dataDir, 'users', member.user.id, 'codex');
     await writeFile(join(home, 'fake-env.json'), JSON.stringify({ FAKE_CODEX_SCENARIO: 'approval', FAKE_CODEX_COMMAND: 'npm test' }));
-    const agent = (await api<{ agent: AgentDetails }>('POST', '/api/agents', member.token, { name: 'Kodeks pełny 2', provider: 'codex', model: 'default', permissions: 'full' })).body.agent;
-    const runId = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, member.token, { prompt: 'Uruchom testy' })).body.run.id;
+    const agent = (await api<{ agent: AgentDetails }>('POST', '/api/agents', member.token, { name: 'Codex full 2', provider: 'codex', model: 'default', permissions: 'full' })).body.agent;
+    const runId = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, member.token, { prompt: 'Run the tests' })).body.run.id;
     const handle = (t.services.agents as unknown as { getHandle(id: string): { done: Promise<{ result: string | null }> } }).getHandle(runId);
     expect((await handle.done).result).toBe('Zrobione.');
     const rows = await t.db<{ n: number }[]>`SELECT count(*)::int AS n FROM agent_approvals WHERE run_id = ${runId}`;

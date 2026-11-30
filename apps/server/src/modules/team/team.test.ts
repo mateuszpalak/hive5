@@ -95,13 +95,13 @@ describe('handoffs', () => {
   it('asks, accepts and runs on the executor account; results go back with usage and audit', async () => {
     const refused = await api<{ error: { message: string } }>('POST', '/api/team/handoffs', bartek.token, { executorId: ala.user.id, agentId, prompt: 'x', source: { kind: 'manual' } });
     expect(refused.status).toBe(400);
-    expect(refused.body.error.message).toMatch(/nie przyjmuje/);
+    expect(refused.body.error.message).toMatch(/does not accept requests/);
 
     const created = await api<{ handoff: Handoff }>('POST', '/api/team/handoffs', ala.token, {
       executorId: bartek.user.id,
       agentId,
-      prompt: 'Przygotuj raport',
-      source: { kind: 'manual', title: 'Raport tygodniowy' },
+      prompt: 'Prepare a report',
+      source: { kind: 'manual', title: 'Weekly report' },
       estimate: 'ok. 5 tur',
       maxTurns: 5,
     });
@@ -139,14 +139,14 @@ describe('handoffs', () => {
   it('auto-accepts from chosen people while enough of the window is free', async () => {
     await api('PUT', '/api/team/settings', celina.token, { autoAcceptFrom: [ala.user.id], autoAcceptMinFree5h: 30, autoAcceptMaxTurns: 3 });
     // Celina has 40% free → auto-accepted
-    const res = await api<{ handoff: Handoff }>('POST', '/api/team/handoffs', ala.token, { executorId: celina.user.id, agentId, prompt: 'Szybko', source: { kind: 'manual' }, maxTurns: 10 });
+    const res = await api<{ handoff: Handoff }>('POST', '/api/team/handoffs', ala.token, { executorId: celina.user.id, agentId, prompt: 'Quick', source: { kind: 'manual' }, maxTurns: 10 });
     expect(res.body.handoff).toMatchObject({ status: 'running', autoAccepted: true, maxTurns: 3 });
     // below the threshold → waits for Celina
     await t.services.get('providers').recordLimits(celina.user.id, 'claude', limits(90));
-    const waiting = await api<{ handoff: Handoff }>('POST', '/api/team/handoffs', ala.token, { executorId: celina.user.id, agentId, prompt: 'Później', source: { kind: 'manual' } });
+    const waiting = await api<{ handoff: Handoff }>('POST', '/api/team/handoffs', ala.token, { executorId: celina.user.id, agentId, prompt: 'Later', source: { kind: 'manual' } });
     expect(waiting.body.handoff.status).toBe('pending');
-    const rejected = await api<{ handoff: Handoff }>('POST', `/api/team/handoffs/${waiting.body.handoff.id}/decide`, celina.token, { decision: 'reject', comment: 'Nie dziś' });
-    expect(rejected.body.handoff).toMatchObject({ status: 'rejected', comment: 'Nie dziś' });
+    const rejected = await api<{ handoff: Handoff }>('POST', `/api/team/handoffs/${waiting.body.handoff.id}/decide`, celina.token, { decision: 'reject', comment: 'Not today' });
+    expect(rejected.body.handoff).toMatchObject({ status: 'rejected', comment: 'Not today' });
   });
 
   it('hands off one of my runs, never someone else’s', async () => {

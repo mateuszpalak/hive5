@@ -50,9 +50,9 @@ export class ReviewGit {
   }
 
   async snapshot(cwd: string): Promise<WorktreeSnapshot> {
-    if (!this.isRepository(cwd)) throw new ReviewGitError('not-a-repository', 'Katalog roboczy nie jest repozytorium git');
+    if (!this.isRepository(cwd)) throw new ReviewGitError('not-a-repository', 'The working directory is not a git repository');
     const head = await this.#git(['rev-parse', '--verify', 'HEAD^{commit}'], cwd).catch(() => {
-      throw new ReviewGitError('missing-commit', 'Repozytorium nie ma żadnego commita');
+      throw new ReviewGitError('missing-commit', 'The repository has no commits');
     });
     const index = join(tmpdir(), `hive-review-${randomUUID()}.index`);
     const env = { GIT_INDEX_FILE: index };
@@ -153,7 +153,7 @@ export class ReviewGit {
    */
   async commitToBranch(cwd: string, input: { tree: string; message: string }): Promise<{ sha: string; branch: string }> {
     const branch = await this.#git(['symbolic-ref', '--short', 'HEAD'], cwd).catch(() => {
-      throw new ReviewGitError('git-failed', 'Katalog roboczy nie jest na gałęzi');
+      throw new ReviewGitError('git-failed', 'The working directory is not on a branch');
     });
     const head = await this.#git(['rev-parse', 'HEAD'], cwd);
     const sha = await this.#git(['commit-tree', input.tree, '-p', head, '-m', input.message], cwd, IDENTITY);

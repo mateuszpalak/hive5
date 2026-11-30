@@ -31,7 +31,7 @@ export class ResolveError extends Error {
   }
 }
 
-const label = (kind: CatalogKind, slug: string) => `${KIND_LABEL[kind]} „${slug}”`;
+const label = (kind: CatalogKind, slug: string) => `${KIND_LABEL[kind]} "${slug}"`;
 
 /** `app` references may point to a provider (e.g. claude). */
 export function resolveRefKind(index: CatalogIndex, kind: CatalogKind, slug: string): CatalogKind {
@@ -58,24 +58,24 @@ export function planInstall(index: CatalogIndex, installed: ReadonlyMap<string, 
   const visit = (kind: CatalogKind, slug: string, range: string, requiredBy: PlanStep['requiredBy'], exact?: string) => {
     kind = resolveRefKind(index, kind, slug);
     const key = itemKey(kind, slug);
-    const who = requiredBy ? ` (wymagany przez ${label(requiredBy.kind, requiredBy.slug)})` : '';
+    const who = requiredBy ? ` (required by ${label(requiredBy.kind, requiredBy.slug)})` : '';
     const already = planned.get(key);
     if (already) {
       if (!semver.satisfies(already.version, range)) {
-        throw new ResolveError('conflict', `Konflikt wersji: ${label(kind, slug)} jest planowany w wersji ${already.version}, a wymagany jest zakres ${range}${who}`);
+        throw new ResolveError('conflict', `Version conflict: ${label(kind, slug)} is planned in version ${already.version}, but the range ${range} is required${who}`);
       }
       return;
     }
     if (visiting.has(key)) return;
 
     const versions = index.versions(kind, slug);
-    if (versions.length === 0) throw new ResolveError('missing', `Nie znaleziono: ${label(kind, slug)} w katalogu${who}`);
+    if (versions.length === 0) throw new ResolveError('missing', `Not found: ${label(kind, slug)} in the catalog${who}`);
 
     const current = installed.get(key);
     let chosen: CatalogVersion | null;
     if (exact) {
       chosen = versions.find((v) => v.version === exact) ?? null;
-      if (!chosen) throw new ResolveError('missing', `Brak wersji ${exact} dla ${label(kind, slug)}`);
+      if (!chosen) throw new ResolveError('missing', `No version ${exact} of ${label(kind, slug)}`);
     } else if (current && semver.satisfies(current.version, range)) {
       chosen = versions.find((v) => v.version === current.version) ?? null;
       if (!chosen) {
@@ -91,12 +91,12 @@ export function planInstall(index: CatalogIndex, installed: ReadonlyMap<string, 
         range,
       );
       chosen = max ? (versions.find((v) => v.version === max) ?? null) : null;
-      if (!chosen) throw new ResolveError('conflict', `Żadna wersja ${label(kind, slug)} nie spełnia zakresu ${range}${who}`);
+      if (!chosen) throw new ResolveError('conflict', `No version of ${label(kind, slug)} satisfies the range ${range}${who}`);
       if (current && requiredBy && semver.lt(chosen.version, current.version)) {
-        throw new ResolveError('conflict', `Konflikt wersji: zainstalowany jest ${label(kind, slug)} ${current.version}, a wymagany zakres ${range}${who} oznaczałby powrót do starszej wersji`);
+        throw new ResolveError('conflict', `Version conflict: ${label(kind, slug)} ${current.version} is installed, and the required range ${range}${who} would mean going back to an older version`);
       }
     }
-    if (!isInstallable(chosen)) throw new ResolveError('unavailable', `${label(kind, slug)} nie jest jeszcze dostępny (wkrótce)${who}`);
+    if (!isInstallable(chosen)) throw new ResolveError('unavailable', `${label(kind, slug)} is not available yet (soon)${who}`);
 
     visiting.add(key);
     for (const dep of dependenciesOf(chosen)) visit(dep.kind, dep.slug, dep.range, { kind, slug });

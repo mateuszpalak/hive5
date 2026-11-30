@@ -27,10 +27,10 @@ beforeAll(async () => {
   bob = { token: b.token, id: b.user.id };
   orgId = (await t.identity.listOrgs(ala.id))[0]!.id;
   t.bus.on('canvas.updated', (p) => void events.push(p));
-  const pub = await api('POST', '/api/chat/channels', ala.token, { name: 'incydent-42', kind: 'public', topic: 'Awaria płatności' });
+  const pub = await api('POST', '/api/chat/channels', ala.token, { name: 'incident-42', kind: 'public', topic: 'Payments outage' });
   expect(pub.status).toBe(201);
   channelId = pub.body.channel.id;
-  const priv = await api('POST', '/api/chat/channels', ala.token, { name: 'tajny', kind: 'private' });
+  const priv = await api('POST', '/api/chat/channels', ala.token, { name: 'secret', kind: 'private' });
   privateId = priv.body.channel.id;
 });
 
@@ -45,15 +45,15 @@ describe('canvas REST', () => {
   });
 
   it('saves with expectedRevision, records revisions and emits canvas.updated', async () => {
-    const first = await api<{ canvas: CanvasDocument }>('PUT', canvasUrl(channelId), ala.token, { body: '# Incydent\n\nOpis', title: 'Incydent 42', expectedRevision: 0 });
+    const first = await api<{ canvas: CanvasDocument }>('PUT', canvasUrl(channelId), ala.token, { body: '# Incident\n\nDescription', title: 'Incident 42', expectedRevision: 0 });
     expect(first.status).toBe(200);
-    expect(first.body.canvas).toMatchObject({ revision: 1, title: 'Incydent 42', body: '# Incydent\n\nOpis\n', updatedBy: { kind: 'user', id: ala.id } });
+    expect(first.body.canvas).toMatchObject({ revision: 1, title: 'Incident 42', body: '# Incident\n\nDescription\n', updatedBy: { kind: 'user', id: ala.id } });
 
-    const second = await api<{ canvas: CanvasDocument }>('PUT', canvasUrl(channelId), ala.token, { body: '# Incydent\n\nOpis\n\n## Oś czasu\n', expectedRevision: 1 });
-    expect(second.body.canvas).toMatchObject({ revision: 2, title: 'Incydent 42' });
+    const second = await api<{ canvas: CanvasDocument }>('PUT', canvasUrl(channelId), ala.token, { body: '# Incident\n\nDescription\n\n## Timeline\n', expectedRevision: 1 });
+    expect(second.body.canvas).toMatchObject({ revision: 2, title: 'Incident 42' });
 
     // same content → no new revision
-    const same = await api<{ canvas: CanvasDocument }>('PUT', canvasUrl(channelId), ala.token, { body: '# Incydent\n\nOpis\n\n## Oś czasu', expectedRevision: 2 });
+    const same = await api<{ canvas: CanvasDocument }>('PUT', canvasUrl(channelId), ala.token, { body: '# Incident\n\nDescription\n\n## Timeline', expectedRevision: 2 });
     expect(same.body.canvas.revision).toBe(2);
 
     await new Promise((r) => setTimeout(r, 20));
@@ -61,28 +61,28 @@ describe('canvas REST', () => {
 
     const revs = await api<{ revisions: CanvasRevisionSummary[] }>('GET', canvasUrl(channelId, '/revisions'), bob.token);
     expect(revs.body.revisions.map((r) => r.revision)).toEqual([2, 1]);
-    expect(revs.body.revisions[1]).toMatchObject({ title: 'Incydent 42', author: { kind: 'user', id: ala.id }, restoredFrom: null });
-    expect(revs.body.revisions[1]!.size).toBe(Buffer.byteLength('# Incydent\n\nOpis\n'));
+    expect(revs.body.revisions[1]).toMatchObject({ title: 'Incident 42', author: { kind: 'user', id: ala.id }, restoredFrom: null });
+    expect(revs.body.revisions[1]!.size).toBe(Buffer.byteLength('# Incident\n\nDescription\n'));
     const one = await api<{ revision: CanvasRevision }>('GET', canvasUrl(channelId, '/revisions/1'), bob.token);
-    expect(one.body.revision.body).toBe('# Incydent\n\nOpis\n');
+    expect(one.body.revision.body).toBe('# Incident\n\nDescription\n');
     expect((await api('GET', canvasUrl(channelId, '/revisions/99'), bob.token)).status).toBe(404);
   });
 
   it('rejects a stale expectedRevision with 409 canvas_conflict and the current document', async () => {
-    const res = await api<{ error: { code: string; details: CanvasConflictDetails } }>('PUT', canvasUrl(channelId), bob.token, { body: 'moja wersja', expectedRevision: 1 });
+    const res = await api<{ error: { code: string; details: CanvasConflictDetails } }>('PUT', canvasUrl(channelId), bob.token, { body: 'my version', expectedRevision: 1 });
     expect(res.status).toBe(409);
     expect(res.body.error.code).toBe(CANVAS_CONFLICT_CODE);
     expect(res.body.error.details.expectedRevision).toBe(1);
-    expect(res.body.error.details.current).toMatchObject({ revision: 2, body: '# Incydent\n\nOpis\n\n## Oś czasu\n' });
+    expect(res.body.error.details.current).toMatchObject({ revision: 2, body: '# Incident\n\nDescription\n\n## Timeline\n' });
   });
 
   it('appends to a section without a revision', async () => {
-    const res = await api<{ canvas: CanvasDocument }>('POST', canvasUrl(channelId, '/append'), bob.token, { text: '- 10:00 wykryto błąd', section: 'oś czasu' });
+    const res = await api<{ canvas: CanvasDocument }>('POST', canvasUrl(channelId, '/append'), bob.token, { text: '- 10:00 bug detected', section: 'timeline' });
     expect(res.status).toBe(200);
     expect(res.body.canvas.revision).toBe(3);
-    expect(res.body.canvas.body).toBe('# Incydent\n\nOpis\n\n## Oś czasu\n\n- 10:00 wykryto błąd\n');
-    const again = await api<{ canvas: CanvasDocument }>('POST', canvasUrl(channelId, '/append'), bob.token, { text: '- 10:05 rollback', section: 'Oś czasu' });
-    expect(again.body.canvas.body).toBe('# Incydent\n\nOpis\n\n## Oś czasu\n\n- 10:00 wykryto błąd\n- 10:05 rollback\n');
+    expect(res.body.canvas.body).toBe('# Incident\n\nDescription\n\n## Timeline\n\n- 10:00 bug detected\n');
+    const again = await api<{ canvas: CanvasDocument }>('POST', canvasUrl(channelId, '/append'), bob.token, { text: '- 10:05 rollback', section: 'Timeline' });
+    expect(again.body.canvas.body).toBe('# Incident\n\nDescription\n\n## Timeline\n\n- 10:00 bug detected\n- 10:05 rollback\n');
   });
 
   it('restores an older revision as a new revision', async () => {
@@ -90,7 +90,7 @@ describe('canvas REST', () => {
     expect(stale.status).toBe(409);
     const res = await api<{ canvas: CanvasDocument }>('POST', canvasUrl(channelId, '/restore'), ala.token, { revision: 1, expectedRevision: 4 });
     expect(res.status).toBe(200);
-    expect(res.body.canvas).toMatchObject({ revision: 5, body: '# Incydent\n\nOpis\n', title: 'Incydent 42' });
+    expect(res.body.canvas).toMatchObject({ revision: 5, body: '# Incident\n\nDescription\n', title: 'Incident 42' });
     const revs = await api<{ revisions: CanvasRevisionSummary[] }>('GET', canvasUrl(channelId, '/revisions?limit=1'), ala.token);
     expect(revs.body.revisions[0]).toMatchObject({ revision: 5, restoredFrom: 1 });
     const older = await api<{ revisions: CanvasRevisionSummary[] }>('GET', canvasUrl(channelId, '/revisions?before=3'), ala.token);
@@ -128,30 +128,30 @@ describe('canvas REST', () => {
   it('publishes to knowledge and updates the same doc on the next publish', async () => {
     const first = await api<CanvasPublishResult>('POST', canvasUrl(channelId, '/publish'), bob.token, {});
     expect(first.status).toBe(200);
-    expect(first.body.doc).toMatchObject({ title: 'Incydent 42', scope: 'org', version: 1, created: true });
+    expect(first.body.doc).toMatchObject({ title: 'Incident 42', scope: 'org', version: 1, created: true });
     expect(first.body.canvas.publishedDocId).toBe(first.body.doc.id);
     expect(first.body.canvas.publishedAt).toBeTruthy();
     const doc = await t.services.knowledge.get(first.body.doc.id);
-    expect(doc).toMatchObject({ body: '# Incydent\n\nOpis\n', tags: expect.arrayContaining(['canvas', 'kanał-incydent-42']) });
+    expect(doc).toMatchObject({ body: '# Incident\n\nDescription\n', tags: expect.arrayContaining(['canvas', 'kanał-incident-42']) });
 
-    await api('POST', canvasUrl(channelId, '/append'), ala.token, { text: '## Wnioski\n\nWięcej testów.' });
-    const second = await api<CanvasPublishResult>('POST', canvasUrl(channelId, '/publish'), ala.token, { title: 'Post mortem: incydent 42' });
-    expect(second.body.doc).toMatchObject({ id: first.body.doc.id, version: 2, created: false, title: 'Post mortem: incydent 42' });
-    expect((await t.services.knowledge.get(first.body.doc.id))?.body).toContain('Więcej testów.');
+    await api('POST', canvasUrl(channelId, '/append'), ala.token, { text: '## Lessons\n\nMore tests.' });
+    const second = await api<CanvasPublishResult>('POST', canvasUrl(channelId, '/publish'), ala.token, { title: 'Post mortem: incident 42' });
+    expect(second.body.doc).toMatchObject({ id: first.body.doc.id, version: 2, created: false, title: 'Post mortem: incident 42' });
+    expect((await t.services.knowledge.get(first.body.doc.id))?.body).toContain('More tests.');
 
-    const empty = await api('POST', '/api/chat/channels', ala.token, { name: 'pusty', kind: 'public' });
+    const empty = await api('POST', '/api/chat/channels', ala.token, { name: 'empty', kind: 'public' });
     expect((await api('POST', canvasUrl(empty.body.channel.id, '/publish'), ala.token, {})).status).toBe(400);
     expect((await api('POST', canvasUrl(empty.body.channel.id, '/publish'), ala.token, { scope: 'project' })).status).toBe(400);
   });
 
   it('only the owner of a private channel (or an admin) publishes its document org-wide', async () => {
-    const priv = await api('POST', '/api/chat/channels', ala.token, { name: 'zarzad', kind: 'private' });
+    const priv = await api('POST', '/api/chat/channels', ala.token, { name: 'board', kind: 'private' });
     const id = priv.body.channel.id as string;
     expect((await api('POST', `/api/chat/channels/${id}/members`, ala.token, { members: [{ kind: 'user', id: bob.id }] })).status).toBe(200);
-    expect((await api('PUT', canvasUrl(id), bob.token, { body: '# Plan zarządu', expectedRevision: 0 })).status).toBe(200);
+    expect((await api('PUT', canvasUrl(id), bob.token, { body: '# Board plan', expectedRevision: 0 })).status).toBe(200);
     const denied = await api<{ error: { message: string } }>('POST', canvasUrl(id, '/publish'), bob.token, {});
     expect(denied.status).toBe(403);
-    expect(denied.body.error.message).toContain('właściciel kanału');
+    expect(denied.body.error.message).toContain('channel owner');
     expect((await api('POST', canvasUrl(id, '/publish'), ala.token, {})).status).toBe(200);
   });
 
@@ -184,18 +184,18 @@ describe('canvas agent tools', () => {
     const got = await call(bob.id, 'canvas_get', {});
     expect(got.isError).toBeFalsy();
     const doc = got.content as { revision: number; body: string };
-    const set = await call(bob.id, 'canvas_set', { body: `${doc.body}\n## Akcje\n\n- [ ] testy`, expectedRevision: doc.revision });
+    const set = await call(bob.id, 'canvas_set', { body: `${doc.body}\n## Actions\n\n- [ ] tests`, expectedRevision: doc.revision });
     expect(set.isError).toBeFalsy();
     expect(set.content).toMatchObject({ saved: true, revision: doc.revision + 1, updatedBy: { kind: 'agent', id: AGENT } });
 
-    const stale = await call(bob.id, 'canvas_set', { body: 'nadpisz', expectedRevision: doc.revision });
+    const stale = await call(bob.id, 'canvas_set', { body: 'overwrite', expectedRevision: doc.revision });
     expect(stale.isError).toBe(true);
     expect(stale.content).toMatchObject({ error: 'canvas_conflict', current: { revision: doc.revision + 1 } });
 
-    const app = await call(bob.id, 'canvas_append', { text: '- [ ] monitoring', section: 'Akcje' });
+    const app = await call(bob.id, 'canvas_append', { text: '- [ ] monitoring', section: 'Actions' });
     expect(app.isError).toBeFalsy();
     const after = await t.services.canvas.get(channelId);
-    expect(after.body).toContain('- [ ] testy\n- [ ] monitoring\n');
+    expect(after.body).toContain('- [ ] tests\n- [ ] monitoring\n');
     expect(after.updatedBy).toEqual({ kind: 'agent', id: AGENT });
   });
 
@@ -222,7 +222,7 @@ describe('canvas agent tools', () => {
     // another (private) channel the acting user could read → refused
     const other = await run(channelId, { channelId: privateId });
     expect(other).toMatchObject({ isError: true });
-    expect(String(other.content)).toContain('tylko do dokumentu swojej rozmowy');
+    expect(String(other.content)).toContain('only to the document of its own conversation');
     // the run's own channel, even private → fine; public channels → fine
     expect((await run(privateId, {})).isError).toBeFalsy();
     expect((await run(privateId, { channelId })).isError).toBeFalsy();

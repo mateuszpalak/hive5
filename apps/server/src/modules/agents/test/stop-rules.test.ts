@@ -64,7 +64,7 @@ beforeAll(async () => {
   t = await createTestApp({ modules: ['agents'], env: { HIVE_PLUGINS_DIR: pluginsDir } });
   admin = await t.login('owner@example.com', 'Ola Admin');
   ala = await t.login('ala@example.com', 'Ala');
-  projectId = (await api<{ project: { id: string } }>('POST', '/api/projects', admin.token, { name: 'Sklep' })).body.project.id;
+  projectId = (await api<{ project: { id: string } }>('POST', '/api/projects', admin.token, { name: 'Shop' })).body.project.id;
   otherProjectId = (await api<{ project: { id: string } }>('POST', '/api/projects', admin.token, { name: 'Blog' })).body.project.id;
 });
 
@@ -80,16 +80,16 @@ beforeEach(() => {
   s.prompts.length = 0;
 });
 
-describe('Reguły zatrzymania (PLQ-434)', { timeout: 30_000 }, () => {
-  it('„pełny dostęp” allows everything except stop rules, which wait for a person with the rule named', async () => {
-    const agent = await newAgent(ala.token, 'Pełniak', 'full');
+describe('Stop rules (PLQ-434)', { timeout: 30_000 }, () => {
+  it('"full access" allows everything except stop rules, which wait for a person with the rule named', async () => {
+    const agent = await newAgent(ala.token, 'Fullie', 'full');
     const runId = await start(ala.token, agent.id, [bash('npm test'), bash('sudo git push --force origin main'), bash('ls -la')]);
     const approval = await asked(runId);
     expect(approval.title).toContain('git push --force');
     expect(approval.stopRule).toMatchObject({ id: 'git_force_push', builtin: true, label: 'Wymuszone wypchnięcie (git push --force)' });
     // the executor got ask_first, so the server sees every call
     expect(fakeState().sessions[0]!.permissionMode).toBe('ask_first');
-    // no „Zawsze pozwalaj” for a stopped call
+    // no "Always allow" for a stopped call
     const opts = await api<{ options: PermissionRuleOptions }>('GET', `/api/agents/approvals/${approval.id}/rule-options`, ala.token);
     expect(opts.body.options).toMatchObject({ eligible: false });
     expect(opts.body.options.eligible === false && opts.body.options.reason).toContain('Reguła zatrzymania');
@@ -105,7 +105,7 @@ describe('Reguły zatrzymania (PLQ-434)', { timeout: 30_000 }, () => {
   });
 
   it('a full-access run started by a webhook still asks for everything (D25 provenance)', async () => {
-    const agent = await newAgent(ala.token, 'Webhookowy', 'full');
+    const agent = await newAgent(ala.token, 'Webhooky', 'full');
     const handle = await t.services.agents.runAgent(agent.id, {
       prompt: `calls:${JSON.stringify([bash('npm test')])}`,
       actingUserId: ala.user.id,
@@ -117,8 +117,8 @@ describe('Reguły zatrzymania (PLQ-434)', { timeout: 30_000 }, () => {
     expect(await finished(handle.runId)).toEqual([false]);
   });
 
-  it('an existing „Zawsze pozwalaj” rule never covers a stopped call', async () => {
-    const agent = await newAgent(ala.token, 'Regułowiec', 'ask_first');
+  it('an existing "Always allow" rule never covers a stopped call', async () => {
+    const agent = await newAgent(ala.token, 'Ruler', 'ask_first');
     const runId = await start(ala.token, agent.id, [bash('docker system df')]);
     const a = await asked(runId);
     const opts = (await api<{ options: Extract<PermissionRuleOptions, { eligible: true }> }>('GET', `/api/agents/approvals/${a.id}/rule-options`, ala.token)).body.options;
@@ -129,11 +129,11 @@ describe('Reguły zatrzymania (PLQ-434)', { timeout: 30_000 }, () => {
     // the rule allows `docker system df` from now on …
     expect(await finished(await start(ala.token, agent.id, [bash('docker system info')]))).toEqual([true]);
     // … until an admin adds a custom stop rule: then it stops again, with the rule named
-    const created = await api<{ rule: AgentStopRule }>('POST', '/api/agents/stop-rules', admin.token, { label: 'Czyszczenie Dockera', pattern: 'docker system prune', projectId });
+    const created = await api<{ rule: AgentStopRule }>('POST', '/api/agents/stop-rules', admin.token, { label: 'Docker cleanup', pattern: 'docker system prune', projectId });
     expect(created.status).toBe(200);
     const r2 = await start(ala.token, agent.id, [bash('cd app && sudo docker system prune -af')]);
     const stopped = await asked(r2);
-    expect(stopped.stopRule).toMatchObject({ id: created.body.rule.id, label: 'Czyszczenie Dockera', builtin: false });
+    expect(stopped.stopRule).toMatchObject({ id: created.body.rule.id, label: 'Docker cleanup', builtin: false });
     await decide(ala.token, stopped.id, { decision: 'reject' });
     expect(await finished(r2)).toEqual([false]);
     // project-scoped: another project is not stopped by it (and has no allow rule either)
@@ -150,13 +150,13 @@ describe('Reguły zatrzymania (PLQ-434)', { timeout: 30_000 }, () => {
     expect(list.body.builtin.map((r) => r.id)).toEqual(expect.arrayContaining(['git_force_push', 'rm_recursive', 'prod_migration', 'remote_code']));
     expect((await api('POST', '/api/agents/stop-rules', ala.token, { label: 'x', pattern: 'gh repo delete' })).status).toBe(403);
 
-    expect((await api('POST', '/api/agents/stop-rules', admin.token, { label: 'Zły', pattern: 'rm -rf && ls' })).status).toBe(400);
-    expect((await api('POST', '/api/agents/stop-rules', admin.token, { label: 'Zły', pattern: '* delete' })).status).toBe(400);
-    expect((await api('POST', '/api/agents/stop-rules', admin.token, { label: 'Cudzy', pattern: 'gh repo delete', projectId: crypto.randomUUID() })).status).toBe(404);
-    const made = await api<{ rule: AgentStopRule }>('POST', '/api/agents/stop-rules', admin.token, { label: 'Usunięcie repozytorium', pattern: '  gh   repo delete ', description: 'Nieodwracalne.' });
+    expect((await api('POST', '/api/agents/stop-rules', admin.token, { label: 'Bad', pattern: 'rm -rf && ls' })).status).toBe(400);
+    expect((await api('POST', '/api/agents/stop-rules', admin.token, { label: 'Bad', pattern: '* delete' })).status).toBe(400);
+    expect((await api('POST', '/api/agents/stop-rules', admin.token, { label: 'Foreign', pattern: 'gh repo delete', projectId: crypto.randomUUID() })).status).toBe(404);
+    const made = await api<{ rule: AgentStopRule }>('POST', '/api/agents/stop-rules', admin.token, { label: 'Repository deletion', pattern: '  gh   repo delete ', description: 'Irreversible.' });
     expect(made.status).toBe(200);
-    expect(made.body.rule).toMatchObject({ pattern: 'gh repo delete', projectId: null, description: 'Nieodwracalne.', createdBy: admin.user.id });
-    expect((await api('POST', '/api/agents/stop-rules', admin.token, { label: 'Znowu', pattern: 'gh repo delete' })).status).toBe(409);
+    expect(made.body.rule).toMatchObject({ pattern: 'gh repo delete', projectId: null, description: 'Irreversible.', createdBy: admin.user.id });
+    expect((await api('POST', '/api/agents/stop-rules', admin.token, { label: 'Again', pattern: 'gh repo delete' })).status).toBe(409);
 
     const adminList = await api<StopRulesListing>('GET', '/api/agents/stop-rules', admin.token);
     expect(adminList.body.canManage).toBe(true);
@@ -165,7 +165,7 @@ describe('Reguły zatrzymania (PLQ-434)', { timeout: 30_000 }, () => {
     // the org-wide rule stops a full-access run in any project
     const agent = await newAgent(ala.token, 'Gh', 'full');
     const runId = await start(ala.token, agent.id, [bash('gh repo delete acme/shop --yes')], otherProjectId);
-    expect((await asked(runId)).stopRule).toMatchObject({ label: 'Usunięcie repozytorium' });
+    expect((await asked(runId)).stopRule).toMatchObject({ label: 'Repository deletion' });
     await decide(ala.token, (await asked(runId)).id, { decision: 'reject' });
     await finished(runId);
 

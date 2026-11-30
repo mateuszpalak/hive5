@@ -5,8 +5,8 @@ import { messageLink, waitingAddressee, type Chat } from './service.ts';
 
 /**
  * PLQ-432 — open choice cards (`ask_choices`) and decision requests (`request_decision`, `hive ask`)
- * addressed to the person, as dashboard decisions of kind `choice` (Pulpit „Wymaga decyzji”,
- * Skrzynka). The web answers them in place with the same card (`dashboard.decision` slot).
+ * addressed to the person, as dashboard decisions of kind `choice` (Dashboard "Needs a decision",
+ * Inbox). The web answers them in place with the same card (`dashboard.decision` slot).
  */
 
 const LIMIT = 25;
@@ -53,11 +53,11 @@ export function chatChoicesDashboard(db: Queryable, chat: Pick<Chat, 'nameResolv
       for (const r of open) {
         const choices = messageChoices(r.metadata)!;
         const from = name({ kind: r.authorKind, id: r.authorId });
-        const where = r.channelKind === 'dm' || r.channelKind === 'group_dm' ? '' : ` w #${r.channelName}`;
+        const where = r.channelKind === 'dm' || r.channelKind === 'group_dm' ? '' : ` in #${r.channelName}`;
         decisions.push({
           key: `choice:${r.id}`,
           kind: 'choice',
-          title: `${from} czeka na Twoją decyzję${where}`,
+          title: `${from} is waiting for your decision${where}`,
           detail: choices.question,
           link: messageLink({ id: r.id, channelId: r.channelId, threadId: r.threadId, conversationId: r.conversationId }),
           createdAt: r.createdAt,

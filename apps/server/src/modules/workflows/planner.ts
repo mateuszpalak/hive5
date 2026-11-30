@@ -120,7 +120,7 @@ export function evaluateEdges(idx: GraphIndex, nodeId: string, scope: Record<str
         try {
           taken = evaluateBool(k.expression, scope);
         } catch (err) {
-          out.errors.push(`Krawędź ${e.label || e.id}: ${err instanceof Error ? err.message : String(err)}`);
+          out.errors.push(`Edge ${e.label || e.id}: ${err instanceof Error ? err.message : String(err)}`);
           taken = false;
         }
         break;

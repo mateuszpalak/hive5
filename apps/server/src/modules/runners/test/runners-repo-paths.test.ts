@@ -128,7 +128,7 @@ async function deviceAgent(features: string[]): Promise<{ agent: AgentDetails; d
 }
 
 async function startRun(agent: AgentDetails, body: Record<string, unknown>): Promise<string> {
-  const started = await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, { prompt: 'Zrób to', ...body });
+  const started = await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, { prompt: 'Do it', ...body });
   expect(started.status, JSON.stringify(started.body)).toBe(201);
   return started.body.run.id;
 }
@@ -154,7 +154,7 @@ function newTask(projectId: string, orgId: string, over: Partial<Task> = {}): Ta
     boardId: 'board',
     repoId: null,
     number: tasks.size + 1,
-    title: 'Napraw płatności',
+    title: 'Fix payments',
     description: '',
     status: 'todo',
     context: {},
@@ -203,7 +203,7 @@ describe('device runs: repository routing (PLQ-455)', () => {
     expect(job.project).toMatchObject({ id: single.projectId });
     expect(job.repo).toEqual({ id: single.repo.id, projectId: single.projectId, slug: 'sklep', name: 'sklep', githubRepo: 'acme/sklep', defaultBranch: null, primary: true });
     expect(job.workspace).toBe('task_worktree');
-    expect(job.systemPrompt).toContain('lokalne repozytorium sklep (sklep) na urządzeniu');
+    expect(job.systemPrompt).toContain('local repository sklep (sklep) on the device');
     await device.close();
   });
 
@@ -213,7 +213,7 @@ describe('device runs: repository routing (PLQ-455)', () => {
     const runId = await startRun(agent, { taskId: task.id, projectId: platform.projectId });
     const { job } = await device.start(runId);
     expect(job.repo).toMatchObject({ id: repoOf('payments').id, slug: 'payments', primary: false });
-    expect(job.systemPrompt).toContain('**(tu pracujesz)**');
+    expect(job.systemPrompt).toContain('**(you work here)**');
     expect(requests).toHaveLength(0);
     await device.close();
   });
@@ -255,7 +255,7 @@ describe('device runs: repository routing (PLQ-455)', () => {
       const r = await runOf(refused);
       return r.status === 'failed' ? r : null;
     });
-    expect(run.error).toContain('nie zna ścieżek repozytoriów');
+    expect(run.error).toContain('does not know repository paths');
     expect(device.messages.some((m) => m.t === 'run.start' && m.job.runId === refused)).toBe(false);
 
     const primary = newTask(platform.projectId, agent.orgId, { repoId: repoOf('gateway').id });

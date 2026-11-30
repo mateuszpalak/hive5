@@ -63,7 +63,7 @@ describe('task repositories API', () => {
   const agentId = randomUUID();
   const runAgent = vi.fn<AgentsService['runAgent']>(async (id) => {
     const runId = randomUUID();
-    const done: AgentRunResult = { runId, status: 'succeeded', result: 'Gotowe', error: null };
+    const done: AgentRunResult = { runId, status: 'succeeded', result: 'Done', error: null };
     return { runId, agentId: id, events: (async function* () {})(), onEvent: () => () => {}, done: Promise.resolve(done), cancel: async () => {} };
   });
 
@@ -111,7 +111,7 @@ describe('task repositories API', () => {
     expect(task.repoId).toBe(payments.id);
     expect((await api('POST', '', { projectId, title: 'x', repoId: foreign.id })).statusCode).toBe(400);
     expect((await api('POST', '', { projectId, title: 'x', repoId: randomUUID() })).statusCode).toBe(400);
-    expect(((await api('POST', '', { projectId, title: 'Bez repo' })).json() as { task: Task }).task.repoId).toBeNull();
+    expect(((await api('POST', '', { projectId, title: 'No repo' })).json() as { task: Task }).task.repoId).toBeNull();
 
     const event = t.bus.waitFor('task.updated', (p) => p.task.id === task.id);
     const moved = await api('PATCH', `/${task.id}`, { repoId: gateway.id });
@@ -152,8 +152,8 @@ describe('task repositories API', () => {
     expect((edited.json() as { board: TaskBoard }).board.defaultRepoIds).toEqual([gateway.id]);
   });
 
-  it('saves the repository chosen in „Przypisz agentowi” and passes it to the run', async () => {
-    const task = ((await api('POST', '', { projectId, title: 'Do agenta' })).json() as { task: Task }).task;
+  it('saves the repository chosen in "Assign to an agent" and passes it to the run', async () => {
+    const task = ((await api('POST', '', { projectId, title: 'For the agent' })).json() as { task: Task }).task;
     const res = await api('POST', `/${task.id}/assign-agent`, { agentId, repoId: payments.id });
     expect(res.statusCode, res.body).toBe(200);
     expect((res.json() as { task: Task }).task.repoId).toBe(payments.id);

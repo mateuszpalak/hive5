@@ -2,7 +2,7 @@ import { LESSON_SUGGESTION_TAG, LESSON_TAG, type Agent, type AgentApproval, type
 
 /**
  * The ONE place where people's corrections become lessons in an agent's memory — a rejected
- * approval with a reason (idea F2), a 👎 with „Co poprawić?” (F9), a rejected instruction proposal
+ * approval with a reason (idea F2), a 👎 with "What to improve?" (F9), a rejected instruction proposal
  * (F8). Same storage, tags and visibility rules (PLQ-414) for every source:
  *
  * - the agent's **owner** (`ownerId ?? authorId`) → the agent's memory, shared with the team
@@ -11,7 +11,7 @@ import { LESSON_SUGGESTION_TAG, LESSON_TAG, type Agent, type AgentApproval, type
  * - **anyone else** (the acting user, a member, an admin) → the agent's memory as an owner-only
  *   **suggestion** (`owner`, tags `lekcja` + `sugestia`): no run uses it — not even the owner's
  *   (filtered in the prompt assembly, `isPendingSuggestion`) — until the owner accepts it
- *   („Zatwierdź” = share with the team) or drops it. The owner is notified.
+ *   ("Approve" = share with the team) or drops it. The owner is notified.
  *
  * The giver's private memory is not used: a lesson is about the agent, and its owner keeps control
  * of what the agent learns.
@@ -62,8 +62,8 @@ export async function saveLesson(
 }
 
 export function lessonContent(input: { agentName: string; approval: Pick<AgentApproval, 'kind' | 'title' | 'tool'>; reason: string }): string {
-  const what = input.approval.kind === 'tool' && input.approval.tool ? `${input.approval.title} (narzędzie ${input.approval.tool})` : input.approval.title;
-  return [`Lekcja z odmowy dla agenta „${input.agentName}”.`, `Prośba: ${what.slice(0, 500)}`, `Powód odmowy: ${input.reason.trim()}`].join('\n');
+  const what = input.approval.kind === 'tool' && input.approval.tool ? `${input.approval.title} (tool ${input.approval.tool})` : input.approval.title;
+  return [`Lesson from a refusal for the agent "${input.agentName}".`, `Request: ${what.slice(0, 500)}`, `Refusal reason: ${input.reason.trim()}`].join('\n');
 }
 
 /** idea F2: the reason of a rejected approval */

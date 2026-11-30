@@ -23,7 +23,7 @@ async function dmChannelIds(db: Queryable, ids: Id[]): Promise<Set<Id>> {
 
 /**
  * Everything the dashboard contributors report as waiting for the person (gates, tool approvals,
- * handoffs, human tasks, unanswered mentions and DMs) — the same data as „Wymaga Twojej decyzji”.
+ * handoffs, human tasks, unanswered mentions and DMs); the same data as "Needs your decision".
  */
 export function decisionsSource(db: Queryable, contributors: () => DashboardContributor[], onError: (id: string, err: unknown) => void): InboxContributor {
   return {
@@ -108,13 +108,13 @@ export function threadsSource(db: Queryable): InboxContributor {
       return rows.map((r): InboxItem => {
         const conversationId = inboxConversationId.thread(r.channelId, r.rootId);
         const dm = r.channelKind === 'dm' || r.channelKind === 'group_dm';
-        const who = r.lastAuthorName ?? (r.lastAuthorKind === 'system' ? 'Hive5' : 'Ktoś');
+        const who = r.lastAuthorName ?? (r.lastAuthorKind === 'system' ? 'Hive5' : 'Someone');
         return {
           id: conversationId,
           conversationId,
           kind: 'thread_reply',
           tags: [...INBOX_KIND_TAGS.thread_reply],
-          title: `${dm ? 'Wątek w wiadomości prywatnej' : `Wątek w #${r.channelName}`}: ${plainText(r.rootBody, 80) || 'załącznik'}`,
+          title: `${dm ? 'Thread in a direct message' : `Thread in #${r.channelName}`}: ${plainText(r.rootBody, 80) || 'attachment'}`,
           preview: `${who}: ${plainText(r.lastBody)}`,
           link: messageLink(r.channelId, r.lastId, r.rootId),
           at: r.lastAt,
@@ -146,13 +146,13 @@ export function threadsSource(db: Queryable): InboxContributor {
 }
 
 const RUN_TITLE: Record<string, string> = {
-  succeeded: 'zakończył pracę',
-  failed: 'zakończył się błędem',
-  cancelled: 'przerwano pracę',
-  blocked: 'czeka na Twoją decyzję',
-  running: 'pracuje',
-  queued: 'czeka w kolejce',
-  waiting_for_runner: 'czeka na urządzenie',
+  succeeded: 'finished the work',
+  failed: 'ended with an error',
+  cancelled: 'the work was stopped',
+  blocked: 'is waiting for your decision',
+  running: 'is working',
+  queued: 'is waiting in the queue',
+  waiting_for_runner: 'is waiting for a device',
 };
 
 /** Runs on the person's account (or executed by them) — finished in the last 7 days, or blocked. */
@@ -229,14 +229,14 @@ export function draftsSource(db: Queryable, repo: InboxRepo): InboxContributor {
         if (!c) return [];
         if (q.projectId && c.projectId && c.projectId !== q.projectId) return [];
         const conversationId = inboxConversationId.draft(d.channelId, d.threadId);
-        const place = c.kind === 'dm' || c.kind === 'group_dm' ? 'wiadomości prywatnej' : `#${c.name}`;
+        const place = c.kind === 'dm' || c.kind === 'group_dm' ? 'a direct message' : `#${c.name}`;
         return [
           {
             id: conversationId,
             conversationId,
             kind: 'draft',
             tags: [...INBOX_KIND_TAGS.draft],
-            title: d.threadId ? `Szkic odpowiedzi w wątku (${place})` : `Szkic w ${place}`,
+            title: d.threadId ? `Draft reply in a thread (${place})` : `Draft in ${place}`,
             preview: plainText(d.body),
             link: d.threadId ? messageLink(d.channelId, d.threadId, d.threadId) : `/chat/${d.channelId}`,
             at: d.updatedAt,

@@ -114,7 +114,7 @@ export class CodeMirror {
   }
 
   mirrorDir(repoId: string): string {
-    if (!SAFE_ID.test(repoId)) throw new Error('Niepoprawny identyfikator repozytorium');
+    if (!SAFE_ID.test(repoId)) throw new Error('Invalid repository identifier');
     return join(this.root, `${repoId}.git`);
   }
 
@@ -160,7 +160,7 @@ export class CodeMirror {
   async #remoteDefaultBranch(src: Extract<RepoSource, { kind: 'url' }>, env: Record<string, string>, cwd: string): Promise<string> {
     const out = await git(['ls-remote', '--symref', src.url, 'HEAD'], cwd, env, 60_000);
     const m = /^ref: refs\/heads\/(\S+)\s+HEAD/m.exec(out);
-    if (!m) throw new Error('Nie udało się ustalić domyślnej gałęzi repozytorium');
+    if (!m) throw new Error('Could not find the default branch of the repository');
     return m[1]!;
   }
 
@@ -170,7 +170,7 @@ export class CodeMirror {
    */
   async update(repoId: string, src: RepoSource, branch: string | null, token: string | null): Promise<Checkout> {
     if (src.kind === 'path') {
-      if (!existsSync(src.path)) throw new Error(`Repozytorium ${src.path} nie istnieje na serwerze`);
+      if (!existsSync(src.path)) throw new Error(`Repository ${src.path} does not exist on the server`);
       const b = branch ?? (await git(['symbolic-ref', '--short', 'HEAD'], src.path, {}, 30_000)).trim();
       const commit = (await git(['rev-parse', '--verify', `${b}^{commit}`], src.path, {}, 30_000)).trim();
       return { dir: src.path, branch: b, commit };

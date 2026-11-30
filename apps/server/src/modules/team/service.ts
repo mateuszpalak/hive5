@@ -137,19 +137,19 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
     const agents = ctx.services.optional('agents');
     switch (src.kind) {
       case 'run': {
-        if (!src.id || !agents) throw badRequest('Brak przebiegu do przekazania');
+        if (!src.id || !agents) throw badRequest('No run to hand off');
         const run = await agents.getRun(src.id);
-        if (!run || run.orgId !== orgId) throw notFound('Nie znaleziono przebiegu');
-        if (run.actingUserId !== requesterId) throw forbidden('Przekazać przebieg może osoba, która go uruchomiła');
+        if (!run || run.orgId !== orgId) throw notFound('Run not found');
+        if (run.actingUserId !== requesterId) throw forbidden('Only the person who started the run can hand it off');
         const { runnerTarget: _r, requestedRunner: _q, idempotencyKey: _i, handoffId: _h, ...context } = run.context as Record<string, unknown>;
         const agent = await agents.getAgent(run.agentId);
-        const title = src.title || `Przebieg agenta ${agent?.name ?? ''}`.trim();
+        const title = src.title || `Agent run ${agent?.name ?? ''}`.trim();
         // PLQ-414: a chat turn that could not run on the caller's limit — the executor's answer
         // goes back into the same conversation / thread (as a chat handoff does)
         const channelId = typeof run.context.channelId === 'string' ? run.context.channelId : null;
         if (channelId && typeof run.context['chatMessageId'] === 'string') {
           const chat = ctx.services.optional('chat');
-          if (chat && !(await chat.canWrite(requesterId, channelId))) throw forbidden('Nie masz dostępu do tej rozmowy');
+          if (chat && !(await chat.canWrite(requesterId, channelId))) throw forbidden('You have no access to this conversation');
           const threadId = typeof run.context.threadId === 'string' ? run.context.threadId : null;
           // PLQ-407: a turn in a DM tab is answered in that tab
           const conversationId = typeof run.context['conversationId'] === 'string' ? run.context['conversationId'] : null;
@@ -169,12 +169,12 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
       }
       case 'task': {
         const tasks = ctx.services.optional('tasks');
-        if (!src.id || !tasks) throw badRequest('Brak zadania do przekazania');
+        if (!src.id || !tasks) throw badRequest('No task to hand off');
         const task = await tasks.getTask(src.id);
-        if (!task || task.orgId !== orgId) throw notFound('Nie znaleziono zadania');
+        if (!task || task.orgId !== orgId) throw notFound('Task not found');
         const agentId = body.agentId ?? (task.assignee?.kind === 'agent' ? task.assignee.id : null);
-        if (!agentId) throw badRequest('Wybierz agenta, który ma wykonać zadanie');
-        const prompt = body.prompt?.trim() || `Wykonaj zadanie #${task.number}: ${task.title}\n\n${task.description}`.trim();
+        if (!agentId) throw badRequest('Choose the agent that should do the task');
+        const prompt = body.prompt?.trim() || `Do the task #${task.number}: ${task.title}\n\n${task.description}`.trim();
         return {
           agentId,
           prompt,
@@ -184,9 +184,9 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
       }
       case 'workflow_step': {
         const workflows = ctx.services.optional('workflows');
-        if (!src.id || !src.nodeId || !workflows?.handoffStep) throw badRequest('Brak kroku workflow do przekazania');
+        if (!src.id || !src.nodeId || !workflows?.handoffStep) throw badRequest('No workflow step to hand off');
         const run = await workflows.getRun(src.id);
-        if (!run || run.orgId !== orgId) throw notFound('Nie znaleziono przebiegu workflow');
+        if (!run || run.orgId !== orgId) throw notFound('Workflow run not found');
         return {
           agentId: null,
           prompt: body.prompt?.trim() ?? '',
@@ -196,12 +196,12 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
       }
       case 'chat': {
         const chat = ctx.services.optional('chat');
-        if (!src.channelId || !chat) throw badRequest('Brak rozmowy do przekazania');
-        if (!(await chat.canWrite(requesterId, src.channelId))) throw forbidden('Nie masz dostępu do tej rozmowy');
+        if (!src.channelId || !chat) throw badRequest('No conversation to hand off');
+        if (!(await chat.canWrite(requesterId, src.channelId))) throw forbidden('You have no access to this conversation');
         const channel = await chat.getChannel(src.channelId);
-        if (!channel || channel.orgId !== orgId) throw notFound('Nie znaleziono rozmowy');
-        if (!body.agentId) throw badRequest('Wybierz agenta, który ma odpowiedzieć');
-        if (!body.prompt?.trim()) throw badRequest('Napisz, co agent ma zrobić');
+        if (!channel || channel.orgId !== orgId) throw notFound('Conversation not found');
+        if (!body.agentId) throw badRequest('Choose the agent that should reply');
+        if (!body.prompt?.trim()) throw badRequest('Write what the agent should do');
         const threadId = src.threadId ?? null;
         // PLQ-407: the tab of a DM the request came from (tabs exist only in private conversations)
         const conversationId = channel.kind === 'dm' || channel.kind === 'group_dm' ? (src.conversationId ?? null) : null;
@@ -220,13 +220,13 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
             channelId: src.channelId,
             threadId,
             ...(conversationId ? { conversationId } : {}),
-            title: src.title || 'Rozmowa z agentem',
+            title: src.title || 'Conversation with an agent',
             link: chatLink(src.channelId, conversationId),
           },
         };
       }
       case 'manual': {
-        if (!body.agentId || !body.prompt?.trim()) throw badRequest('Wybierz agenta i napisz polecenie');
+        if (!body.agentId || !body.prompt?.trim()) throw badRequest('Choose an agent and write an instruction');
         return { agentId: body.agentId, prompt: body.prompt.trim(), context: { trigger: 'handoff' }, source: { kind: 'manual', title: src.title || 'Zlecenie', link: '/team' } };
       }
     }
@@ -236,13 +236,13 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
     const runnerTarget = row.runnerTarget ?? 'server';
     if (row.source.kind === 'workflow_step') {
       const workflows = ctx.services.optional('workflows');
-      if (!workflows?.handoffStep || !row.source.id || !row.source.nodeId) throw badRequest('Moduł workflow jest niedostępny');
+      if (!workflows?.handoffStep || !row.source.id || !row.source.nodeId) throw badRequest('The workflow module is unavailable');
       await workflows.handoffStep({ runId: row.source.id, nodeId: row.source.nodeId, executorUserId: row.executorId, runnerTarget, maxTurns: row.maxTurns, actingUserId: row.requesterId });
       // the workflow drives the step from here (its own status, gates, results)
       return (await repo.transition(db, row.id, ['accepted'], 'done', { finished: true })) ?? row;
     }
     const agents = ctx.services.optional('agents');
-    if (!agents || !row.agentId) throw badRequest('Moduł agentów jest niedostępny');
+    if (!agents || !row.agentId) throw badRequest('The agents module is unavailable');
     const context: AgentRunContext = { ...(row.context as AgentRunContext), handoffId: row.id, trigger: 'handoff' };
     const handle = await agents.runAgent(row.agentId, {
       prompt: row.prompt,
@@ -259,14 +259,14 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
 
   async function accept(row: repo.HandoffRow, input: { runnerTarget: string; maxTurns: number | null; auto: boolean; actor: Id }): Promise<Handoff> {
     const target = parseRunnerTarget(input.runnerTarget);
-    if (!target) throw badRequest('Niepoprawny runner');
+    if (!target) throw badRequest('Invalid runner');
     if (target.kind !== 'server') {
       const runners = ctx.services.optional('runners');
       const resolved = runners ? await runners.resolveDevice(row.executorId, row.orgId, input.runnerTarget) : null;
-      if (!resolved) throw badRequest('Nie masz dostępu do wybranego urządzenia — wybierz serwer albo własne urządzenie');
+      if (!resolved) throw badRequest('You have no access to the chosen device; choose the server or your own device');
     }
     const accepted = await repo.transition(db, row.id, ['pending'], 'accepted', { runnerTarget: input.runnerTarget, maxTurns: input.maxTurns, autoAccepted: input.auto, decided: true });
-    if (!accepted) throw conflict('Ta prośba została już rozstrzygnięta');
+    if (!accepted) throw conflict('This request is already decided');
     await ctx.audit({
       orgId: row.orgId,
       actor: input.auto ? { kind: 'system' } : { kind: 'user', id: input.actor },
@@ -281,12 +281,12 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
       const message = err instanceof Error ? err.message : String(err);
       const failed = (await repo.transition(db, row.id, ['accepted'], 'failed', { comment: message, finished: true })) ?? accepted;
       await emit(failed);
-      await notify(row.requesterId, { title: 'Nie udało się uruchomić zleconej pracy', body: message, link: `/team?handoff=${row.id}` });
+      await notify(row.requesterId, { title: 'Could not start the handed-off work', body: message, link: `/team?handoff=${row.id}` });
       throw err;
     }
     const h = await emit(started);
     await notify(row.requesterId, {
-      title: input.auto ? `${h.executorName} automatycznie przyjął(a) zlecenie` : `${h.executorName} przyjął(a) zlecenie`,
+      title: input.auto ? `${h.executorName} accepted the request automatically` : `${h.executorName} accepted the request`,
       body: h.source.title,
       link: h.runId ? `/agents/runs/${h.runId}` : (h.source.link ?? `/team?handoff=${h.id}`),
     });
@@ -299,10 +299,10 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
     async saveSettings(orgId, userId, body) {
       const patch = teamSettingsBodySchema.parse(body);
       const members = new Set((await ctx.identity.listMembers(orgId)).map((m) => m.userId));
-      for (const id of [...(patch.selectedUserIds ?? []), ...(patch.autoAcceptFrom ?? [])]) if (!members.has(id)) throw badRequest('Wybrana osoba nie należy do organizacji');
+      for (const id of [...(patch.selectedUserIds ?? []), ...(patch.autoAcceptFrom ?? [])]) if (!members.has(id)) throw badRequest('The chosen person is not a member of the organization');
       if (patch.defaultRunner && patch.defaultRunner.startsWith('device:')) {
         const runners = ctx.services.optional('runners');
-        if (!runners || !(await runners.resolveDevice(userId, orgId, patch.defaultRunner))) throw badRequest('Nie masz dostępu do wybranego urządzenia');
+        if (!runners || !(await runners.resolveDevice(userId, orgId, patch.defaultRunner))) throw badRequest('You have no access to the chosen device');
       }
       const settings = await repo.saveSettings(db, orgId, userId, patch);
       await ctx.audit({
@@ -369,20 +369,20 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
 
     async get(id, viewerId) {
       const row = await repo.getHandoff(db, id);
-      if (!row || (row.requesterId !== viewerId && row.executorId !== viewerId)) throw notFound('Nie znaleziono zlecenia');
+      if (!row || (row.requesterId !== viewerId && row.executorId !== viewerId)) throw notFound('Request not found');
       return view(row);
     },
 
     async create(orgId, requesterId, raw) {
       const body = createHandoffBodySchema.parse(raw);
-      if (body.executorId === requesterId) throw badRequest('Nie możesz zlecić pracy samemu sobie');
-      if (!(await ctx.auth.getOrgRole(body.executorId, orgId))) throw badRequest('Ta osoba nie należy do organizacji');
+      if (body.executorId === requesterId) throw badRequest('You cannot hand work off to yourself');
+      if (!(await ctx.auth.getOrgRole(body.executorId, orgId))) throw badRequest('This person is not a member of the organization');
       const executorSettings = await repo.getSettings(db, orgId, body.executorId);
-      if (!executorSettings.acceptsRequests) throw badRequest('Ta osoba nie przyjmuje zleceń (Ustawienia → Limity zespołu)');
+      if (!executorSettings.acceptsRequests) throw badRequest('This person does not accept requests (Settings → Team limits)');
       const resolved = await resolveSource(orgId, requesterId, body);
       if (resolved.agentId) {
         const agent = await ctx.services.optional('agents')?.getAgent(resolved.agentId);
-        if (!agent || agent.orgId !== orgId) throw notFound('Nie znaleziono agenta');
+        if (!agent || agent.orgId !== orgId) throw notFound('Agent not found');
       }
       const row = await repo.insertHandoff(db, {
         orgId,
@@ -416,7 +416,7 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
       const h = await emit(row);
       await notify(body.executorId, {
         kind: 'approval',
-        title: `${h.requesterName} prosi o wykonanie pracy na Twoim koncie`,
+        title: `${h.requesterName} asks you to run work on your account`,
         body: [h.source.title, h.estimate].filter(Boolean).join(' · '),
         link: `/team?handoff=${h.id}`,
       });
@@ -424,7 +424,7 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
         orgId,
         requesterId,
         body.executorId,
-        `**Prośba o wykonanie** (Limity zespołu): ${h.source.title}${h.agentName ? ` — agent ${h.agentName}` : ''}${h.estimate ? `\nZakres: ${h.estimate}` : ''}\n[Przyjmij albo odrzuć](/team?handoff=${h.id})`,
+        `**Handoff request** (Team limits): ${h.source.title}${h.agentName ? `, agent ${h.agentName}` : ''}${h.estimate ? `\nScope: ${h.estimate}` : ''}\n[Accept or reject](/team?handoff=${h.id})`,
       );
       return h;
     },
@@ -432,16 +432,16 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
     async decide(id, executorId, raw) {
       const body = decideHandoffBodySchema.parse(raw);
       const row = await repo.getHandoff(db, id);
-      if (!row || (row.executorId !== executorId && row.requesterId !== executorId)) throw notFound('Nie znaleziono zlecenia');
-      if (row.executorId !== executorId) throw forbidden('O zleceniu decyduje osoba, która ma je wykonać');
-      if (row.status !== 'pending') throw conflict('Ta prośba została już rozstrzygnięta');
-      if (new Date(row.expiresAt).getTime() < Date.now()) throw conflict('Ta prośba wygasła');
+      if (!row || (row.executorId !== executorId && row.requesterId !== executorId)) throw notFound('Request not found');
+      if (row.executorId !== executorId) throw forbidden('The request is decided by the person who should run it');
+      if (row.status !== 'pending') throw conflict('This request is already decided');
+      if (new Date(row.expiresAt).getTime() < Date.now()) throw conflict('This request expired');
       if (body.decision === 'reject') {
         const rejected = await repo.transition(db, id, ['pending'], 'rejected', { comment: body.comment ?? null, decided: true, finished: true });
-        if (!rejected) throw conflict('Ta prośba została już rozstrzygnięta');
+        if (!rejected) throw conflict('This request is already decided');
         await ctx.audit({ orgId: row.orgId, actor: { kind: 'user', id: executorId }, action: 'team.handoff.rejected', target: id, data: { comment: body.comment ?? null } });
         const h = await emit(rejected);
-        await notify(row.requesterId, { title: `${h.executorName} odrzucił(a) zlecenie`, body: body.comment || h.source.title, link: `/team?handoff=${id}` });
+        await notify(row.requesterId, { title: `${h.executorName} rejected the request`, body: body.comment || h.source.title, link: `/team?handoff=${id}` });
         return h;
       }
       const settings = await repo.getSettings(db, row.orgId, executorId);
@@ -451,14 +451,14 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
 
     async cancel(id, userId) {
       const row = await repo.getHandoff(db, id);
-      if (!row || (row.requesterId !== userId && row.executorId !== userId)) throw notFound('Nie znaleziono zlecenia');
+      if (!row || (row.requesterId !== userId && row.executorId !== userId)) throw notFound('Request not found');
       if (row.status === 'running' && row.runId) {
-        await ctx.services.optional('agents')?.cancelRun?.(row.runId, userId === row.executorId ? 'Wykonawca przerwał pracę' : 'Zlecający anulował zlecenie');
+        await ctx.services.optional('agents')?.cancelRun?.(row.runId, userId === row.executorId ? 'The executor stopped the work' : 'The requester cancelled the request');
         return view((await repo.getHandoff(db, id)) ?? row);
       }
-      if (row.requesterId !== userId) throw forbidden('Oczekujące zlecenie może anulować zlecający');
+      if (row.requesterId !== userId) throw forbidden('A pending request can be cancelled by the requester');
       const cancelled = await repo.transition(db, id, ['pending'], 'cancelled', { finished: true });
-      if (!cancelled) throw conflict('Tego zlecenia nie można już anulować');
+      if (!cancelled) throw conflict('This request can no longer be cancelled');
       await ctx.audit({ orgId: row.orgId, actor: { kind: 'user', id: userId }, action: 'team.handoff.cancelled', target: id });
       return emit(cancelled);
     },
@@ -483,7 +483,7 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
         });
         const h = await emit(done);
         await notify(row.requesterId, {
-          title: ok ? `Zlecona praca gotowa (${h.executorName})` : `Zlecona praca nie powiodła się (${h.executorName})`,
+          title: ok ? `Handed-off work done (${h.executorName})` : `Handed-off work failed (${h.executorName})`,
           body: (ok ? input.result : input.error)?.slice(0, 200) ?? '',
           link: `/agents/runs/${input.runId}`,
         });
@@ -520,9 +520,9 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
       const { suggestedUserId, members } = await service.limits(run.orgId, run.actingUserId);
       const best = members.find((m) => m.userId === suggestedUserId);
       await notify(run.actingUserId, {
-        title: blocked === 'limit' ? 'Wyczerpany limit Claude — zleć wykonanie' : 'Brak połączonego konta Claude — zleć wykonanie',
-        body: best ? `${best.name} ma wolne ${best.available}% okna 5 h i przyjmuje zlecenia.` : 'Sprawdź, kto w zespole ma wolny limit.',
-        // a workflow step waits on its own page, where „Zleć wykonanie…” hands off the step
+        title: blocked === 'limit' ? 'The Claude limit is used up; hand it off' : 'No connected Claude account; hand it off',
+        body: best ? `${best.name} has ${best.available}% of the 5 h window free and accepts requests.` : 'Check who in the team has free limit.',
+        // a workflow step waits on its own page, where "Hand off…" hands off the step
         link: typeof run.context.workflowRunId === 'string' && run.context.workflowRunId ? `/workflows/runs/${run.context.workflowRunId}` : `/agents/runs/${run.id}?handoff=1`,
       });
     },
@@ -530,13 +530,13 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
     async sweep() {
       for (const row of await repo.expirePending(db)) {
         await emit(row);
-        await notify(row.requesterId, { title: 'Prośba o wykonanie wygasła', body: row.source.title, link: `/team?handoff=${row.id}` });
+        await notify(row.requesterId, { title: 'The handoff request expired', body: row.source.title, link: `/team?handoff=${row.id}` });
       }
       for (const row of await repo.pastDeadline(db)) {
         if (row.runId)
           await ctx.services
             .optional('agents')
-            ?.cancelRun?.(row.runId, `Przekroczono limit czasu zlecenia (${row.maxMinutes} min)`)
+            ?.cancelRun?.(row.runId, `The request time limit was exceeded (${row.maxMinutes} min)`)
             .catch(() => {});
       }
     },

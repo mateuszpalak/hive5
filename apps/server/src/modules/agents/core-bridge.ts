@@ -34,7 +34,7 @@ export interface CoreTurnOutcome {
   error: string | null;
   usage: TokenUsage | null;
   claudeSessionId: string | null;
-  /** PLQ-436: a daemon restart interrupted the turn and no recovery turn followed — the run waits for „Kontynuuj” */
+  /** PLQ-436: a daemon restart interrupted the turn and no recovery turn followed; the run waits for "Continue" */
   interrupted?: 'restart';
 }
 
@@ -256,7 +256,7 @@ export class CoreBridge {
           // the daemon resumed the interrupted turn (recovery prompt) — the run goes on
           clearTimeout(b.interruptTimer);
           b.interruptTimer = null;
-          b.handlers.event({ type: 'thinking', text: 'Hive5 Core wznowił pracę agenta po restarcie.' });
+          b.handlers.event({ type: 'thinking', text: 'Hive5 Core resumed the agent work after a restart.' });
         }
         return;
       case 'approval.requested':
@@ -274,7 +274,7 @@ export class CoreBridge {
             this.#finish(b, {
               status: 'failed',
               result: d.result,
-              error: d.error ?? 'Przebieg przerwany przez restart Hive5 Core',
+              error: d.error ?? 'Run interrupted by a Hive5 Core restart',
               usage: d.usage,
               claudeSessionId: d.claudeSessionId,
               interrupted: 'restart',
@@ -291,14 +291,14 @@ export class CoreBridge {
           this.#finish(b, {
             status: 'failed',
             result: null,
-            error: e.data.reason ? `Sesja agenta zakończyła się (${e.data.reason})` : 'Sesja agenta zakończyła się nieoczekiwanie',
+            error: e.data.reason ? `The agent session ended (${e.data.reason})` : 'The agent session ended unexpectedly',
             usage: null,
             claudeSessionId: null,
           });
         }
         return;
       case 'session.removed':
-        if (!b.finished) this.#finish(b, { status: 'failed', result: null, error: 'Sesja agenta została usunięta z Hive5 Core', usage: null, claudeSessionId: null });
+        if (!b.finished) this.#finish(b, { status: 'failed', result: null, error: 'The agent session was removed from Hive5 Core', usage: null, claudeSessionId: null });
         return;
       default:
         return;
@@ -319,7 +319,7 @@ export class CoreBridge {
     const b = this.#bindings.get(runId);
     if (!b || b.finished) return false;
     if (!session) {
-      this.#finish(b, { status: 'failed', result: null, error: 'Sesja agenta zaginęła po restarcie Hive5 Core', usage: null, claudeSessionId: null });
+      this.#finish(b, { status: 'failed', result: null, error: 'The agent session was lost after a Hive5 Core restart', usage: null, claudeSessionId: null });
       return true;
     }
     const agent = session.agent;
@@ -329,7 +329,7 @@ export class CoreBridge {
     this.#finish(b, {
       status,
       result: agent?.lastResult ?? null,
-      error: status === 'failed' ? (agent?.lastError ?? session.statusReason ?? 'Przebieg nie powiódł się') : status === 'cancelled' ? (session.statusReason ?? 'Anulowano') : null,
+      error: status === 'failed' ? (agent?.lastError ?? session.statusReason ?? 'The run failed') : status === 'cancelled' ? (session.statusReason ?? 'Cancelled') : null,
       usage: agent?.usage ?? null,
       claudeSessionId: agent?.claudeSessionId ?? null,
     });

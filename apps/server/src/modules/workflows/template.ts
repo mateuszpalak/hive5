@@ -3,8 +3,8 @@ import { evaluate, toStr } from './expression.ts';
 /**
  * `{{variable}}` templating for workflow node configs.
  *
- *   "Przygotuj plan dla: {{task.title}}"
- *   "{{steps.review.result | default: 'brak recenzji'}}"
+ *   "Prepare a plan for: {{task.title}}"
+ *   "{{steps.review.result | default: 'no review'}}"
  *   "{{context.labels | join: ', '}}"
  *
  * Inside the braces any expression from expression.ts is allowed (paths, comparisons, functions),
@@ -93,7 +93,7 @@ function applyFilters(value: unknown, filters: { name: string; arg: string | nul
         break;
       }
       default:
-        throw new Error(`Nieznany filtr „${f.name}”`);
+        throw new Error(`Unknown filter "${f.name}"`);
     }
   }
   return v;

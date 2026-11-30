@@ -90,11 +90,11 @@ afterAll(async () => {
 describe('device runs across a server restart', () => {
   it('are adopted when the device resumes them, re-asking pending approvals, without duplicate events', async () => {
     const device = (await api<RegisterDeviceResponse>('POST', '/api/runners/devices', { name: 'Laptop', os: 'linux' })).body;
-    const agent = (await api<{ agent: AgentDetails }>('POST', '/api/agents', { name: 'Trwały', runnerTarget: `device:${device.device.id}`, permissions: 'ask_first' })).body.agent;
+    const agent = (await api<{ agent: AgentDetails }>('POST', '/api/agents', { name: 'Durable', runnerTarget: `device:${device.device.id}`, permissions: 'ask_first' })).body.agent;
     let dev = await connect(device.token, []);
-    const runId = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, { prompt: 'Przetrwaj' })).body.run.id;
+    const runId = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, { prompt: 'Survive' })).body.run.id;
     await dev.next('run.start');
-    dev.send({ t: 'run.event', runId, seq: 1, event: { type: 'message', text: 'jeden' } });
+    dev.send({ t: 'run.event', runId, seq: 1, event: { type: 'message', text: 'one' } });
     dev.send({ t: 'run.approval.request', runId, seq: 2, requestId: 'r-1', tool: 'Bash', input: { command: 'make' }, title: 'Uruchomienie polecenia: make' });
     await dev.next('run.ack', (m) => m.seq === 2);
     await waitFor(async () => (await runOf(runId)).approvals.length === 1);
@@ -116,13 +116,13 @@ describe('device runs across a server restart', () => {
     expect((await dev.next('run.approval.decision', (m) => m.requestId === 'r-1')).decision).toBe('allow');
 
     dev.send({ t: 'run.event', runId, seq: 2, event: { type: 'message', text: 'duplikat' } });
-    dev.send({ t: 'run.event', runId, seq: 3, event: { type: 'message', text: 'dwa' } });
+    dev.send({ t: 'run.event', runId, seq: 3, event: { type: 'message', text: 'two' } });
     dev.send({ t: 'run.done', runId, seq: 4, status: 'succeeded', result: 'ok', error: null });
     const done = await waitFor(async () => {
       const r = await runOf(runId);
       return r.run.status === 'succeeded' ? r : null;
     });
-    expect(done.events.filter((e) => e.type === 'message').map((e) => (e.data as { text: string }).text)).toEqual(['jeden', 'dwa']);
+    expect(done.events.filter((e) => e.type === 'message').map((e) => (e.data as { text: string }).text)).toEqual(['one', 'two']);
     dev.ws.close();
   });
 });

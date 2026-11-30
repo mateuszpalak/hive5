@@ -107,7 +107,7 @@ export async function createDefinition(
     RETURNING *`;
   await db`
     INSERT INTO workflow_versions (workflow_id, version, graph, name, note, created_by)
-    VALUES (${row!.id}, 1, ${j(db, input.graph)}, ${input.name}, ${input.sourceRef ? `Z marketplace: ${input.sourceRef}` : 'Utworzono'}, ${input.createdBy})`;
+    VALUES (${row!.id}, 1, ${j(db, input.graph)}, ${input.name}, ${input.sourceRef ? `From the marketplace: ${input.sourceRef}` : 'Created'}, ${input.createdBy})`;
   return toDefinition(row!);
 }
 

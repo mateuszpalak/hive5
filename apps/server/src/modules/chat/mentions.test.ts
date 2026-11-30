@@ -7,7 +7,7 @@ const A1 = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 
 describe('mentions', () => {
   it('parses unique mentions in order', () => {
-    const body = `Hej ${mentionMarkup('user', U1, 'Ala Kowalska')} i ${mentionMarkup('agent', A1, 'Code Reviewer')}, ${mentionMarkup('user', U1, 'Ala')}`;
+    const body = `Hey ${mentionMarkup('user', U1, 'Ala Kowalska')} and ${mentionMarkup('agent', A1, 'Code Reviewer')}, ${mentionMarkup('user', U1, 'Ala')}`;
     expect(parseMentions(body)).toEqual([
       { kind: 'user', id: U1 },
       { kind: 'agent', id: A1 },
@@ -23,19 +23,19 @@ describe('mentions', () => {
   });
 
   it('finds plain handles but not e-mails, markup or code', () => {
-    const body = `@code-reviewer zobacz, napisz do ala@example.com, ${mentionMarkup('user', U1, 'Ala')} \`@nie\` @qa.`;
+    const body = `@code-reviewer look, write to ala@example.com, ${mentionMarkup('user', U1, 'Ala')} \`@no\` @qa.`;
     expect(findPlainHandles(body)).toEqual(['code-reviewer', 'qa']);
   });
 
   it('resolves plain handles from a directory, outside code', () => {
     const dir = new Map([['reviewer', { kind: 'agent' as const, id: A1, name: 'Code Reviewer' }]]);
-    const out = resolvePlainMentions('@reviewer sprawdź `@reviewer` i @nieznany', dir);
-    expect(out).toBe(`@[Code Reviewer](agent:${A1}) sprawdź \`@reviewer\` i @nieznany`);
+    const out = resolvePlainMentions('@reviewer check `@reviewer` and @unknown', dir);
+    expect(out).toBe(`@[Code Reviewer](agent:${A1}) check \`@reviewer\` and @unknown`);
     expect(parseMentions(out)).toEqual([{ kind: 'agent', id: A1 }]);
   });
 
   it('builds short previews', () => {
-    expect(previewText(`**Ważne** ${mentionMarkup('user', U1, 'Ala')}\n\n\`\`\`ts\nconst x = 1\n\`\`\` koniec`)).toBe('Ważne @Ala [kod] koniec');
+    expect(previewText(`**Important** ${mentionMarkup('user', U1, 'Ala')}\n\n\`\`\`ts\nconst x = 1\n\`\`\` end`)).toBe('Important @Ala [code] end');
     expect(previewText('x'.repeat(200), 10)).toHaveLength(10);
   });
 });
@@ -43,7 +43,7 @@ describe('mentions', () => {
 describe('prefixTsQuery', () => {
   it('builds prefix queries for plain input only', () => {
     expect(prefixTsQuery('wdroż plan!')).toBe('wdroż:* & plan:*');
-    expect(prefixTsQuery('"dokładnie to"')).toBeNull();
+    expect(prefixTsQuery('"exactly this"')).toBeNull();
     expect(prefixTsQuery('plan -test')).toBeNull();
     expect(prefixTsQuery('a OR b')).toBeNull();
     expect(prefixTsQuery("'&|!")).toBeNull();

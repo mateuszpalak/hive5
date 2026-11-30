@@ -33,7 +33,7 @@ export const MAX_DECISION_TOKEN_DAYS = 365;
 export const DEFAULT_DECISION_TOKEN_DAYS = 90;
 
 /** a question without options is a yes / no question */
-export const DEFAULT_DECISION_OPTIONS: readonly DecisionOptionInput[] = [{ label: 'Tak' }, { label: 'Nie' }];
+export const DEFAULT_DECISION_OPTIONS: readonly DecisionOptionInput[] = [{ label: 'Yes' }, { label: 'No' }];
 
 export const DECISION_STATUSES = ['pending', 'answered', 'expired', 'cancelled'] as const;
 export type DecisionStatus = (typeof DECISION_STATUSES)[number];

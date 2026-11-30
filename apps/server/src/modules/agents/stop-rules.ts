@@ -16,16 +16,16 @@ import { badRequest, conflict, notFound } from '../../sdk.ts';
 import { capabilitiesFor } from './policy.ts';
 
 /**
- * PLQ-434 „Reguły zatrzymania” on the server: an organisation's own stop rules (admins add and
+ * PLQ-434 "Stop rules" on the server: an organisation's own stop rules (admins add and
  * remove them; built-in rules from contracts can't be switched off) and the check every tool call
  * of a run goes through before anything may allow it. `RunManager.#approvalRequester` asks
  * `check` first: a stopped call goes to a person with the rule stored on the approval
- * (`stop_rule`), never to a „Zawsze pozwalaj” rule and never through „pełny dostęp”.
+ * (`stop_rule`), never to an "Always allow" rule and never through "full access".
  */
 
 export const stopRuleBodySchema = z.object({
-  label: z.string().trim().min(1, 'Podaj nazwę reguły').max(MAX_STOP_LABEL),
-  pattern: z.string().trim().min(1, 'Wpisz polecenie').max(300),
+  label: z.string().trim().min(1, 'Give the rule a name').max(MAX_STOP_LABEL),
+  pattern: z.string().trim().min(1, 'Type a command').max(300),
   description: z.string().trim().max(500).optional(),
   /** null / absent: the whole organisation */
   projectId: z.string().uuid().nullable().optional(),
@@ -95,7 +95,7 @@ export function createStopRules(ctx: ModuleContext) {
     customFor,
 
     /**
-     * The stop rule a tool call of this run hits, and whether the run has „pełny dostęp” in
+     * The stop rule a tool call of this run hits, and whether the run has "full access" in
      * effect (the agent's mode is `full` and the person started the run themselves, D25).
      */
     async check(input: { runId: Id; agentPermissions: string; tool: string; toolInput: unknown; title: string; detail: string }): Promise<{ stopRule: StopRuleRef | null; fullAccess: boolean }> {
@@ -128,13 +128,13 @@ export function createStopRules(ctx: ModuleContext) {
       const projectId = body.projectId ?? null;
       if (projectId) {
         const [project] = await db<{ orgId: Id }[]>`SELECT org_id FROM projects WHERE id = ${projectId}`;
-        if (!project || project.orgId !== orgId) throw notFound('Nie znaleziono projektu');
+        if (!project || project.orgId !== orgId) throw notFound('Project not found');
       }
       const [row] = await db<StopRuleRow[]>`
         INSERT INTO agent_stop_rules (org_id, project_id, label, pattern, description, created_by)
         VALUES (${orgId}, ${projectId}, ${body.label}, ${pattern}, ${body.description || null}, ${userId})
         ON CONFLICT DO NOTHING RETURNING *`;
-      if (!row) throw conflict('Taka reguła zatrzymania już istnieje');
+      if (!row) throw conflict('Such a stop rule already exists');
       cache.delete(orgId);
       await ctx.audit({ orgId, actor: { kind: 'user', id: userId }, action: 'agent.stop_rule.created', target: row.id, data: { label: row.label, pattern: row.pattern, projectId } });
       return toRule(row);
@@ -144,7 +144,7 @@ export function createStopRules(ctx: ModuleContext) {
       const [row] = await db<StopRuleRow[]>`
         UPDATE agent_stop_rules SET revoked_at = now(), revoked_by = ${userId}
         WHERE id = ${id} AND org_id = ${orgId} AND revoked_at IS NULL RETURNING *`;
-      if (!row) throw notFound('Nie znaleziono reguły zatrzymania');
+      if (!row) throw notFound('Stop rule not found');
       cache.delete(orgId);
       await ctx.audit({ orgId, actor: { kind: 'user', id: userId }, action: 'agent.stop_rule.revoked', target: id, data: { label: row.label, pattern: row.pattern, projectId: row.projectId } });
       return toRule(row);

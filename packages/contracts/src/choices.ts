@@ -95,7 +95,7 @@ export function choiceAnswerText(choices: Pick<MessageChoices, 'options'>, keys:
     const o = choices.options.find((x) => x.key === k);
     return o ? `${k}. ${o.label}` : k;
   });
-  if (other) lines.push(keys.length ? `Inna odpowiedź: ${other}` : other);
+  if (other) lines.push(keys.length ? `Other answer: ${other}` : other);
   // several picks read as a list (a lone newline would join them in markdown)
   return lines.length > 1 ? lines.map((l) => `- ${l}`).join('\n') : (lines[0] ?? '');
 }

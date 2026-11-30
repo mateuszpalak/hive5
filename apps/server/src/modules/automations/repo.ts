@@ -256,7 +256,7 @@ export class RunsRepo {
     const [dup] = await db<RunRow[]>`
       INSERT INTO automation_runs (automation_id, org_id, status, trigger_kind, trigger_event, trigger_payload, dedupe_key, steps, output, finished_at, provenance)
       VALUES (${input.automationId}, ${input.orgId}, 'no_changes', ${input.triggerKind}, ${input.triggerEvent}, ${db.json(input.payload as never)}, ${input.dedupeKey},
-              '[]'::jsonb, ${db.json({ reason: 'duplicate', message: 'To zdarzenie zostało już obsłużone' } as never)}, now(), ${prov})
+              '[]'::jsonb, ${db.json({ reason: 'duplicate', message: 'This event was already handled' } as never)}, now(), ${prov})
       RETURNING ${db.unsafe(RUN_COLS)}`;
     return { run: toRun(dup!), duplicate: true };
   }
@@ -306,7 +306,7 @@ export class RunsRepo {
   /** Runs left `running` by a crash/restart are marked failed on boot. */
   async failStale(): Promise<number> {
     const res = await this.#db`
-      UPDATE automation_runs SET status = 'failed', error = 'Przerwano (restart serwera)', finished_at = now() WHERE status = 'running'`;
+      UPDATE automation_runs SET status = 'failed', error = 'Stopped (server restart)', finished_at = now() WHERE status = 'running'`;
     return res.count;
   }
 

@@ -1,9 +1,9 @@
 import { REMINDER_MORNING_HOUR, type ReminderPreset } from '@hive/contracts';
 
 /**
- * Time-zone aware resolution of the „Przypomnij mi później” presets (PLAN §15.1 p.2) on the
+ * Time-zone aware resolution of the "Remind me later" presets (PLAN §15.1 p.2) on the
  * server. The contracts' `reminderPresetTime` works in the local zone of the JS runtime (fine in
- * the browser); the server resolves presets in the person's IANA zone instead, so „jutro 9:00”
+ * the browser); the server resolves presets in the person's IANA zone instead, so "tomorrow 9:00"
  * means 9:00 where the person lives, also across DST changes.
  */
 

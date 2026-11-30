@@ -112,7 +112,7 @@ describe('pairing helpers', () => {
     expect(sealed).not.toContain('hive_dev_abc');
     expect(box.open(sealed)).toBe('hive_dev_abc');
     expect(() => new TokenBox('other').open(sealed)).toThrow();
-    expect(rejectionMessage('no_project_mapping', '')).toMatch(/lokalnej ścieżki/);
+    expect(rejectionMessage('no_project_mapping', '')).toMatch(/no local path/);
   });
 });
 
@@ -133,10 +133,10 @@ describe('device pairing (device-code flow)', () => {
     expect(info.body.pairing.requesterIp).toBeTruthy();
     expect(info.body.pairing.createdAt).toBeTruthy();
 
-    const approved = await api<{ device: Device }>('POST', '/api/runners/pairings/approve', owner.token, { userCode, name: 'Mój serwer CI' });
+    const approved = await api<{ device: Device }>('POST', '/api/runners/pairings/approve', owner.token, { userCode, name: 'My CI server' });
     expect(approved.status).toBe(200);
     // paired through a code/link: not a `my-device` target until the owner confirms it
-    expect(approved.body.device).toMatchObject({ name: 'Mój serwer CI', ownerId: owner.user.id, runnerVersion: '0.2.0', myDevice: false });
+    expect(approved.body.device).toMatchObject({ name: 'My CI server', ownerId: owner.user.id, runnerVersion: '0.2.0', myDevice: false });
     const runners = t.services.get('runners');
     const orgId = approved.body.device.orgId;
     const before = await runners.resolveDevice(owner.user.id, orgId, 'my-device');
@@ -192,7 +192,7 @@ describe('/ws/runner protocol v2', () => {
     expect(mcp.statusCode).toBe(200);
     expect(mcp.body).toContain('create_task');
 
-    dev.send({ t: 'run.event', runId, seq: 1, event: { type: 'thinking', text: 'Planuję' } });
+    dev.send({ t: 'run.event', runId, seq: 1, event: { type: 'thinking', text: 'Planning' } });
     dev.send({ t: 'run.event', runId, seq: 2, event: { type: 'message', text: 'Krok 1' } });
     dev.send({ t: 'run.event', runId, seq: 2, event: { type: 'message', text: 'duplikat' } });
     await dev.next('run.ack', (m) => m.runId === runId && m.seq === 2);
@@ -205,10 +205,10 @@ describe('/ws/runner protocol v2', () => {
     expect(blocked.approvals[0]).toMatchObject({ kind: 'tool', tool: 'Bash', title: 'Uruchomienie polecenia: rm -rf build' });
     // only the requester (or an admin) decides
     expect((await api('POST', `/api/agents/approvals/${blocked.approvals[0]!.id}`, other.token, { decision: 'approve' })).status).toBe(403);
-    expect((await api('POST', `/api/agents/approvals/${blocked.approvals[0]!.id}`, owner.token, { decision: 'reject', comment: 'nie kasuj' })).status).toBe(200);
+    expect((await api('POST', `/api/agents/approvals/${blocked.approvals[0]!.id}`, owner.token, { decision: 'reject', comment: 'do not delete' })).status).toBe(200);
     const decision = await dev.next('run.approval.decision', (m) => m.requestId === 'req-1');
     expect(decision).toMatchObject({ runId, decision: 'deny' });
-    expect(decision.message).toContain('nie kasuj');
+    expect(decision.message).toContain('do not delete');
     await waitFor(async () => (await runOf(runId)).run.status === 'running');
 
     dev.send({ t: 'run.done', runId, seq: 4, status: 'succeeded', result: 'Zrobione', error: null, providerSessionId: 'cs-1', usage: { inputTokens: 3, outputTokens: 4 } });
@@ -228,28 +228,28 @@ describe('/ws/runner protocol v2', () => {
     const { device, agent } = await deviceAgent('full');
     const dev = new V2Device();
     await dev.connect(device.token);
-    const runId = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, owner.token, { prompt: 'Rozłącz się' })).body.run.id;
+    const runId = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, owner.token, { prompt: 'Disconnect' })).body.run.id;
     await dev.next('run.start');
-    dev.send({ t: 'run.event', runId, seq: 1, event: { type: 'message', text: 'przed' } });
+    dev.send({ t: 'run.event', runId, seq: 1, event: { type: 'message', text: 'before' } });
     await waitFor(async () => (await runOf(runId)).events.some((e) => e.type === 'message'));
     await dev.close();
 
     // offline: still running (grace), steer is queued for the device
     await new Promise((r) => setTimeout(r, 100));
     expect((await runOf(runId)).run.status).toBe('running');
-    expect((await api('POST', `/api/agents/runs/${runId}/steer`, owner.token, { text: 'dodaj testy' })).status).toBe(200);
+    expect((await api('POST', `/api/agents/runs/${runId}/steer`, owner.token, { text: 'add tests' })).status).toBe(200);
 
     await dev.connect(device.token, [{ runId, lastSeq: 2 }]);
     const resume = await dev.next('run.resume', (m) => m.runId === runId);
     expect(resume).toMatchObject({ action: 'resume', lastSeq: 1 });
-    expect((await dev.next('run.steer', (m) => m.runId === runId)).text).toBe('dodaj testy');
-    dev.send({ t: 'run.event', runId, seq: 2, event: { type: 'message', text: 'po' } });
+    expect((await dev.next('run.steer', (m) => m.runId === runId)).text).toBe('add tests');
+    dev.send({ t: 'run.event', runId, seq: 2, event: { type: 'message', text: 'after' } });
     dev.send({ t: 'run.done', runId, seq: 3, status: 'succeeded', result: 'ok', error: null });
     const done = await waitFor(async () => {
       const r = await runOf(runId);
       return r.run.status === 'succeeded' ? r : null;
     });
-    expect(done.events.filter((e) => e.type === 'message').map((e) => (e.data as { text: string }).text)).toEqual(['przed', 'po']);
+    expect(done.events.filter((e) => e.type === 'message').map((e) => (e.data as { text: string }).text)).toEqual(['before', 'after']);
     await dev.close();
   });
 
@@ -257,7 +257,7 @@ describe('/ws/runner protocol v2', () => {
     const { device, agent } = await deviceAgent('full');
     const dev = new V2Device();
     await dev.connect(device.token);
-    const lost = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, owner.token, { prompt: 'Zgubię' })).body.run.id;
+    const lost = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, owner.token, { prompt: 'I will get lost' })).body.run.id;
     await dev.next('run.start', (m) => m.job.runId === lost);
     await dev.close();
     await dev.connect(device.token, []);
@@ -265,16 +265,16 @@ describe('/ws/runner protocol v2', () => {
       const r = await runOf(lost);
       return r.run.status === 'failed' ? r : null;
     });
-    expect(r1.run.error).toMatch(/utraciło/);
+    expect(r1.run.error).toMatch(/lost the run/);
 
-    const late = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, owner.token, { prompt: 'Spóźnię się' })).body.run.id;
+    const late = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, owner.token, { prompt: 'I will be late' })).body.run.id;
     await dev.next('run.start', (m) => m.job.runId === late);
     await dev.close();
     const r2 = await waitFor(async () => {
       const r = await runOf(late);
       return r.run.status === 'failed' ? r : null;
     });
-    expect(r2.run.error).toMatch(/nie wróciło online/);
+    expect(r2.run.error).toMatch(/did not come back online/);
   });
 
   it('reports rejected jobs with a helpful message and abandons unknown runs', async () => {
@@ -285,12 +285,12 @@ describe('/ws/runner protocol v2', () => {
     expect(abandon.action).toBe('abandon');
     const runId = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, owner.token, { prompt: 'Projekt' })).body.run.id;
     await dev.next('run.start', (m) => m.job.runId === runId);
-    dev.send({ t: 'run.rejected', runId, code: 'no_project_mapping', message: 'Brak lokalnej ścieżki dla projektu Hive5 — ustaw ją w aplikacji Hive5 (Urządzenie → Projekty)' });
+    dev.send({ t: 'run.rejected', runId, code: 'no_project_mapping', message: 'No local path for the Hive5 project; set it in the Hive5 app (Device → Projects)' });
     const r = await waitFor(async () => {
       const x = await runOf(runId);
       return x.run.status === 'failed' ? x : null;
     });
-    expect(r.run.error).toMatch(/Brak lokalnej ścieżki/);
+    expect(r.run.error).toMatch(/No local path/);
     await dev.close();
   });
 
@@ -308,6 +308,6 @@ describe('/ws/runner protocol v2', () => {
       const x = await runOf(runId);
       return x.run.status === 'failed' ? x : null;
     });
-    expect(r.run.error).toMatch(/rozłączyło się/);
+    expect(r.run.error).toMatch(/disconnected/);
   });
 });

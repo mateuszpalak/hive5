@@ -33,7 +33,7 @@ import type { AgentDetails, AgentsServiceImpl } from './types.ts';
  *  - a 👎 with reasons or a comment writes a lesson to the agent's memory through the knowledge
  *    service (PR #20 visibility rules): from the agent's owner → `team` (every run uses it at once);
  *    from anyone else → an owner-only memory tagged `sugestia` that NO run uses (see
- *    `isPendingSuggestion`) until the owner accepts it with „Udostępnij zespołowi” (or deletes it).
+ *    `isPendingSuggestion`) until the owner accepts it with "Share with the team" (or deletes it).
  *    The rater's own memory is not used: a lesson is about the agent, and the owner keeps control.
  *  - the agent proposes new instructions for itself (`propose_instructions_change`); the owner or
  *    an admin accepts the diff (optionally edited) or rejects it (the reason becomes a lesson).
@@ -54,8 +54,8 @@ export function lessonNotifier(ctx: ModuleContext, agent: Pick<AgentDetails, 'id
         notification: {
           id: crypto.randomUUID(),
           kind: 'agent',
-          title: `${agent.name}: nowa sugestia lekcji`,
-          body: `${giver ? giver.name || giver.email : 'Ktoś z zespołu'}: ${content}`.slice(0, 300),
+          title: `${agent.name}: new lesson suggestion`,
+          body: `${giver ? giver.name || giver.email : 'Someone from the team'}: ${content}`.slice(0, 300),
           link: `/agents/${agent.id}`,
           createdAt: new Date().toISOString(),
         },
@@ -66,7 +66,7 @@ export function lessonNotifier(ctx: ModuleContext, agent: Pick<AgentDetails, 'id
 }
 
 /**
- * Whose „Prosto / Technicznie” applies to a run: the person who triggered it (chat, manual run,
+ * Whose "Simple / Technical" applies to a run: the person who triggered it (chat, manual run,
  * task, their workflow or schedule — the acting user, or the real actor of the provenance). A
  * webhook or an event has no person behind it, so the agent keeps its own style.
  */
@@ -100,15 +100,15 @@ export function createLearning(ctx: ModuleContext, deps: { service: Pick<AgentsS
   /** the agent message the person rates — readable by them, finished, from an agent of their org */
   async function ratedMessage(userId: Id, messageId: Id) {
     const chat = ctx.services.optional('chat');
-    if (!chat) throw notFound('Czat jest niedostępny');
+    if (!chat) throw notFound('The chat is unavailable');
     const message = await chat.getMessage(messageId);
-    if (!message || message.deletedAt || message.author.kind !== 'agent' || !message.author.id) throw notFound('Nie znaleziono odpowiedzi agenta');
-    if (!(await chat.canRead(userId, message.channelId))) throw notFound('Nie znaleziono odpowiedzi agenta');
-    if (message.metadata['streaming'] === true) throw badRequest('Agent jeszcze odpowiada — oceń, gdy skończy.');
+    if (!message || message.deletedAt || message.author.kind !== 'agent' || !message.author.id) throw notFound('Agent reply not found');
+    if (!(await chat.canRead(userId, message.channelId))) throw notFound('Agent reply not found');
+    if (message.metadata['streaming'] === true) throw badRequest('The agent is still replying; rate it when it finishes.');
     const agent = await repo.getAgent(db, message.author.id);
-    if (!agent) throw notFound('Nie znaleziono agenta');
+    if (!agent) throw notFound('Agent not found');
     const role = await ctx.auth.getOrgRole(userId, agent.orgId);
-    if (!role) throw notFound('Nie znaleziono odpowiedzi agenta');
+    if (!role) throw notFound('Agent reply not found');
     const runId = typeof message.metadata['runId'] === 'string' && /^[0-9a-f-]{36}$/i.test(message.metadata['runId']) ? message.metadata['runId'] : null;
     return { message, agent, runId };
   }
@@ -247,11 +247,11 @@ export function createLearning(ctx: ModuleContext, deps: { service: Pick<AgentsS
   const proposals = {
     async create(input: { agentId: Id; runId: Id | null; actingUserId: Id; instructions: string; rationale: string }): Promise<{ proposalId: Id; ownerName: string | null }> {
       const agent = await repo.getAgent(db, input.agentId);
-      if (!agent || agent.archivedAt) throw notFound('Nie znaleziono agenta');
+      if (!agent || agent.archivedAt) throw notFound('Agent not found');
       const proposed = input.instructions.replace(/\r\n/g, '\n');
-      if (!proposed.trim()) throw badRequest('Podaj pełny nowy tekst instrukcji.');
-      if (proposed.length > MAX_PROPOSED_INSTRUCTIONS) throw badRequest(`Instrukcje mogą mieć najwyżej ${MAX_PROPOSED_INSTRUCTIONS} znaków.`);
-      if (proposed.trim() === agent.instructions.trim()) throw badRequest('Propozycja nie zmienia instrukcji.');
+      if (!proposed.trim()) throw badRequest('Give the full new text of the instructions.');
+      if (proposed.length > MAX_PROPOSED_INSTRUCTIONS) throw badRequest(`Instructions can have at most ${MAX_PROPOSED_INSTRUCTIONS} characters.`);
+      if (proposed.trim() === agent.instructions.trim()) throw badRequest('The proposal does not change the instructions.');
       const rationale = input.rationale.trim().slice(0, 4000);
       const id = await db.begin(async (tx) => {
         // one open proposal per agent: a newer one replaces the older
@@ -278,7 +278,7 @@ export function createLearning(ctx: ModuleContext, deps: { service: Pick<AgentsS
             notification: {
               id: crypto.randomUUID(),
               kind: 'approval',
-              title: `${agent.name} proponuje zmianę swoich instrukcji`,
+              title: `${agent.name} proposes a change to its instructions`,
               body: rationale.slice(0, 200),
               link: `/agents/${agent.id}?proposal=${id}`,
               createdAt: new Date().toISOString(),
@@ -303,13 +303,13 @@ export function createLearning(ctx: ModuleContext, deps: { service: Pick<AgentsS
     async decide(proposalId: Id, userId: Id, raw: unknown): Promise<AgentInstructionProposal> {
       const body = decideInstructionProposalBodySchema.parse(raw);
       const p = await getProposal(proposalId);
-      if (!p) throw notFound('Nie znaleziono propozycji');
+      if (!p) throw notFound('Proposal not found');
       const agent = await repo.getAgent(db, p.agentId);
-      if (!agent || agent.archivedAt) throw notFound('Nie znaleziono agenta');
+      if (!agent || agent.archivedAt) throw notFound('Agent not found');
       const role = await ctx.auth.getOrgRole(userId, agent.orgId);
-      if (!role) throw notFound('Nie znaleziono propozycji');
-      if (!canManage(agent, userId, role)) throw forbidden('O zmianie instrukcji decyduje właściciel agenta albo administrator');
-      if (p.status !== 'pending') throw conflict(p.status === 'superseded' ? 'Agent zastąpił tę propozycję nowszą.' : 'Ta propozycja jest już rozstrzygnięta.');
+      if (!role) throw notFound('Proposal not found');
+      if (!canManage(agent, userId, role)) throw forbidden('The agent owner or an admin decides on the instructions change');
+      if (p.status !== 'pending') throw conflict(p.status === 'superseded' ? 'The agent replaced this proposal with a newer one.' : 'This proposal is already decided.');
 
       if (body.decision === 'accept') {
         const text = (body.instructions ?? p.proposedInstructions).replace(/\r\n/g, '\n');
@@ -317,7 +317,7 @@ export function createLearning(ctx: ModuleContext, deps: { service: Pick<AgentsS
         const [claimed] = await db<{ id: Id }[]>`
           UPDATE agent_instruction_proposals SET status = 'accepted', decided_by = ${userId}, decided_at = now(), applied_instructions = ${text}
           WHERE id = ${p.id} AND status = 'pending' RETURNING id`;
-        if (!claimed) throw conflict('Ta propozycja jest już rozstrzygnięta.');
+        if (!claimed) throw conflict('This proposal is already decided.');
         try {
           await deps.service.updateAgent(agent.id, { instructions: text }, userId);
         } catch (err) {
@@ -336,13 +336,13 @@ export function createLearning(ctx: ModuleContext, deps: { service: Pick<AgentsS
         const [claimed] = await db<{ id: Id }[]>`
           UPDATE agent_instruction_proposals SET status = 'rejected', decided_by = ${userId}, decided_at = now(), decision_note = ${reason}
           WHERE id = ${p.id} AND status = 'pending' RETURNING id`;
-        if (!claimed) throw conflict('Ta propozycja jest już rozstrzygnięta.');
+        if (!claimed) throw conflict('This proposal is already decided.');
         if (reason) {
           // same rule as every lesson (lessons.ts): the owner's reason is shared, an admin's waits for the owner
           await saveLesson(ctx.services.optional('knowledge'), {
             agent,
             giverId: userId,
-            content: `Lekcja: odrzucono Twoją propozycję zmiany instrukcji. Powód: ${reason.replace(/\s+/g, ' ')}`,
+            content: `Lesson: your proposal to change the instructions was rejected. Reason: ${reason.replace(/\s+/g, ' ')}`,
             tags: ['propozycja-instrukcji'],
             notifyOwner: lessonNotifier(ctx, agent, userId),
           }).catch((err: unknown) => ctx.log.warn({ err }, 'rejection lesson not stored'));
@@ -359,7 +359,7 @@ export function createLearning(ctx: ModuleContext, deps: { service: Pick<AgentsS
       return (await getProposal(p.id))!;
     },
 
-    /** Pulpit / Skrzynka: pending proposals of the viewer's agents (owner = ownerId ?? authorId) */
+    /** Dashboard / Inbox: pending proposals of the viewer's agents (owner = ownerId ?? authorId) */
     async decisionsFor(orgId: Id, userId: Id): Promise<DashboardDecision[]> {
       const rows = await db<{ id: Id; agentId: Id; agentName: string; rationale: string; createdAt: string }[]>`
         SELECT p.id, p.agent_id, a.name AS agent_name, p.rationale, p.created_at
@@ -369,7 +369,7 @@ export function createLearning(ctx: ModuleContext, deps: { service: Pick<AgentsS
       return rows.map((r) => ({
         key: `instructions_proposal:${r.id}`,
         kind: 'instructions_proposal',
-        title: `${r.agentName} proponuje zmianę swoich instrukcji`,
+        title: `${r.agentName} proposes a change to its instructions`,
         ...(r.rationale ? { detail: r.rationale.slice(0, 300) } : {}),
         link: `/agents/${r.agentId}?proposal=${r.id}`,
         createdAt: r.createdAt,
@@ -385,7 +385,7 @@ export function createLearning(ctx: ModuleContext, deps: { service: Pick<AgentsS
 
 export type Learning = ReturnType<typeof createLearning>;
 
-const uuid = z.string().uuid('Niepoprawny identyfikator');
+const uuid = z.string().uuid('Invalid identifier');
 
 export function registerLearningRoutes(ctx: ModuleContext, learning: Learning): void {
   const { app, auth, db } = ctx;
@@ -395,10 +395,10 @@ export function registerLearningRoutes(ctx: ModuleContext, learning: Learning): 
     const { agentId } = z.object({ agentId: uuid }).parse(req.params);
     const user = auth.user(req);
     const agent = await repo.getAgent(db, agentId);
-    if (!agent || agent.archivedAt) throw notFound('Nie znaleziono agenta');
+    if (!agent || agent.archivedAt) throw notFound('Agent not found');
     const role = await auth.getOrgRole(user.id, agent.orgId);
-    if (!role) throw notFound('Nie znaleziono agenta');
-    if (!learning.canManage(agent, user.id, role)) throw forbidden('To widzi właściciel agenta i administratorzy');
+    if (!role) throw notFound('Agent not found');
+    if (!learning.canManage(agent, user.id, role)) throw forbidden('Only the agent owner and admins see this');
     return agent;
   }
 
@@ -436,10 +436,10 @@ export function registerLearningRoutes(ctx: ModuleContext, learning: Learning): 
     const { proposalId } = z.object({ proposalId: uuid }).parse(req.params);
     const user = auth.user(req);
     const p = await learning.proposals.get(proposalId);
-    if (!p) throw notFound('Nie znaleziono propozycji');
+    if (!p) throw notFound('Proposal not found');
     const agent = await repo.getAgent(db, p.agentId);
     const role = agent ? await auth.getOrgRole(user.id, agent.orgId) : null;
-    if (!agent || !role || !learning.canManage(agent, user.id, role)) throw notFound('Nie znaleziono propozycji');
+    if (!agent || !role || !learning.canManage(agent, user.id, role)) throw notFound('Proposal not found');
     return { proposal: p };
   });
 

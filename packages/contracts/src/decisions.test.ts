@@ -31,7 +31,7 @@ describe('decisions (PLQ-432)', () => {
   });
 
   it('letters the options; no options is a yes / no question', () => {
-    expect(decisionChoiceOptions([]).map((o) => `${o.key}:${o.label}`)).toEqual(['A:Tak', 'B:Nie']);
+    expect(decisionChoiceOptions([]).map((o) => `${o.key}:${o.label}`)).toEqual(['A:Yes', 'B:No']);
     expect(
       decisionChoiceOptions([
         { label: 'X', recommended: true },

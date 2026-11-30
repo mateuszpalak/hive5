@@ -110,8 +110,8 @@ beforeAll(async () => {
   orgId = orgs.orgs[0]!.id;
   const p = await t.app.inject({ method: 'POST', url: '/api/projects', headers: t.bearer(owner.token), payload: { name: 'Hive5' } });
   projectId = (p.json() as { project: { id: Id } }).project.id;
-  agents.add(agentFixture(orgId, 'writer', 'Pisarz'), (opts) => ({ result: `Dokument dla: ${opts.prompt.split('\n')[0]}` }));
-  agents.add(agentFixture(orgId, 'broken'), () => ({ error: 'Narzędzie zwróciło błąd' }));
+  agents.add(agentFixture(orgId, 'writer', 'Writer'), (opts) => ({ result: `Document for: ${opts.prompt.split('\n')[0]}` }));
+  agents.add(agentFixture(orgId, 'broken'), () => ({ error: 'The tool returned an error' }));
 });
 
 afterAll(() => t.close());
@@ -122,29 +122,29 @@ beforeEach(() => {
 
 describe('definitions', () => {
   it('creates, versions and validates workflow definitions', async () => {
-    const id = await createWorkflow({ nodes: [n('start', 'start'), n('end', 'end')], edges: [e('start', 'end')] }, 'Wersjonowany');
+    const id = await createWorkflow({ nodes: [n('start', 'start'), n('end', 'end')], edges: [e('start', 'end')] }, 'Versioned');
     const put = await t.app.inject({
       method: 'PUT',
       url: `/api/workflows/${id}`,
       headers: t.bearer(owner.token),
-      payload: { graph: { nodes: [n('start', 'start'), n('x', 'condition', { expression: 'a ==' }), n('end', 'end')], edges: [e('start', 'x'), e('x', 'end')] }, note: 'dodano warunek' },
+      payload: { graph: { nodes: [n('start', 'start'), n('x', 'condition', { expression: 'a ==' }), n('end', 'end')], edges: [e('start', 'x'), e('x', 'end')] }, note: 'added a condition' },
     });
     expect(put.statusCode).toBe(200);
     const body = put.json() as { workflow: { version: number }; issues: { level: string }[] };
     expect(body.workflow.version).toBe(2);
     expect(body.issues.some((i) => i.level === 'error')).toBe(true);
     // renaming does not bump the version
-    const rename = await t.app.inject({ method: 'PUT', url: `/api/workflows/${id}`, headers: t.bearer(owner.token), payload: { name: 'Nowa nazwa' } });
-    expect((rename.json() as { workflow: { version: number; name: string } }).workflow).toMatchObject({ version: 2, name: 'Nowa nazwa' });
+    const rename = await t.app.inject({ method: 'PUT', url: `/api/workflows/${id}`, headers: t.bearer(owner.token), payload: { name: 'New name' } });
+    expect((rename.json() as { workflow: { version: number; name: string } }).workflow).toMatchObject({ version: 2, name: 'New name' });
     const detail = (await t.app.inject({ method: 'GET', url: `/api/workflows/${id}`, headers: t.bearer(owner.token) })).json() as { versions: { version: number; note: string }[] };
     expect(detail.versions.map((v) => v.version)).toEqual([2, 1]);
-    expect(detail.versions[0]!.note).toBe('dodano warunek');
+    expect(detail.versions[0]!.note).toBe('added a condition');
     const v1 = (await t.app.inject({ method: 'GET', url: `/api/workflows/${id}/versions/1`, headers: t.bearer(owner.token) })).json() as { version: { graph: WorkflowGraph } };
     expect(v1.version.graph.nodes).toHaveLength(2);
     // invalid graph cannot run
     const run = await t.app.inject({ method: 'POST', url: `/api/workflows/${id}/runs`, headers: t.bearer(owner.token), payload: {} });
     expect(run.statusCode).toBe(400);
-    expect(run.json().error.message).toMatch(/błędy/);
+    expect(run.json().error.message).toMatch(/has errors/);
   });
 
   it('creates from templates, lists, duplicates and archives', async () => {
@@ -154,7 +154,7 @@ describe('definitions', () => {
     expect(wf.slug).toBe('feature');
     expect(wf.graph.nodes.length).toBeGreaterThan(8);
     const dup = await t.app.inject({ method: 'POST', url: `/api/workflows/${wf.id}/duplicate`, headers: t.bearer(owner.token) });
-    expect((dup.json() as { workflow: { name: string; slug: string } }).workflow).toMatchObject({ name: 'Feature (kopia)', slug: 'feature-kopia' });
+    expect((dup.json() as { workflow: { name: string; slug: string } }).workflow).toMatchObject({ name: 'Feature (copy)', slug: 'feature-copy' });
     // member cannot delete someone else's workflow
     expect((await t.app.inject({ method: 'DELETE', url: `/api/workflows/${wf.id}`, headers: t.bearer(member.token) })).statusCode).toBe(403);
     expect((await t.app.inject({ method: 'DELETE', url: `/api/workflows/${wf.id}`, headers: t.bearer(owner.token) })).statusCode).toBe(204);
@@ -179,31 +179,31 @@ describe('engine', () => {
     const id = await createWorkflow({
       nodes: [
         n('start', 'start'),
-        n('prd', 'agent', { agentSlug: 'writer', instruction: 'PRD dla {{task.title}} ({{context.extra}})', artifact: { name: 'prd', title: 'PRD: {{task.title}}' } }),
-        n('summary', 'agent', { agentSlug: 'writer', instruction: 'Streszczenie: {{steps.prd.result}} / prev={{prev.result}}' }),
+        n('prd', 'agent', { agentSlug: 'writer', instruction: 'PRD for {{task.title}} ({{context.extra}})', artifact: { name: 'prd', title: 'PRD: {{task.title}}' } }),
+        n('summary', 'agent', { agentSlug: 'writer', instruction: 'Summary: {{steps.prd.result}} / prev={{prev.result}}' }),
         n('end', 'end'),
       ],
       edges: [e('start', 'prd'), e('prd', 'summary'), e('summary', 'end')],
     });
-    const task = await tasks.createTask({ orgId, projectId, title: 'Logowanie Google' }, { kind: 'user', id: owner.id });
-    const started = await start(id, { taskId: task.id, context: { extra: 'pilne' } });
+    const task = await tasks.createTask({ orgId, projectId, title: 'Google login' }, { kind: 'user', id: owner.id });
+    const started = await start(id, { taskId: task.id, context: { extra: 'urgent' } });
     expect(started.projectId).toBe(projectId);
-    expect(started.context['task']).toMatchObject({ title: 'Logowanie Google', number: task.number });
+    expect(started.context['task']).toMatchObject({ title: 'Google login', number: task.number });
     const run = await waitFor(started.id, settled);
     expect(run.status).toBe('succeeded');
     expect(statuses(run)).toEqual({ start: 'succeeded', prd: 'succeeded', summary: 'succeeded', end: 'succeeded' });
     const calls = agents.callsFor('writer').slice(-2);
-    expect(calls[0]!.options.prompt.startsWith('PRD dla Logowanie Google (pilne)')).toBe(true);
+    expect(calls[0]!.options.prompt.startsWith('PRD for Google login (urgent)')).toBe(true);
     expect(calls[0]!.options.actingUserId).toBe(owner.id);
     expect(calls[0]!.options.context).toMatchObject({ workflowRunId: run.id, workflowNodeId: 'prd', taskId: task.id, projectId });
-    expect(calls[1]!.options.prompt).toContain('Streszczenie: Dokument dla: PRD dla Logowanie Google');
-    expect(calls[1]!.options.prompt).toContain('prev=Dokument dla');
+    expect(calls[1]!.options.prompt).toContain('Summary: Document for: PRD for Google login');
+    expect(calls[1]!.options.prompt).toContain('prev=Document for');
     // step log & input
     const prd = current(run)['prd']!;
-    expect(prd.log).toContain('Uruchamiam agenta Pisarz');
-    expect(prd.log).toContain('narzędzie: search_knowledge');
+    expect(prd.log).toContain('Starting the agent Writer');
+    expect(prd.log).toContain('tool: search_knowledge');
     // artifact
-    const doc = knowledge.docs.find((d) => d.title === 'PRD: Logowanie Google');
+    const doc = knowledge.docs.find((d) => d.title === 'PRD: Google login');
     expect(doc).toMatchObject({ type: 'artifact', scope: { kind: 'project', projectId } });
     const detail = (await t.app.inject({ method: 'GET', url: `/api/workflows/runs/${run.id}`, headers: t.bearer(owner.token) })).json() as {
       artifacts: { name: string; docId: Id }[];
@@ -231,18 +231,18 @@ describe('engine', () => {
     const id = await createWorkflow({
       nodes: [
         n('start', 'start'),
-        n('gate', 'approval', { approvers: [owner.id], criteria: 'Dokument dla {{task.title}} gotowy', requiredArtifacts: ['spec'], title: 'Akceptacja specyfikacji' }),
+        n('gate', 'approval', { approvers: [owner.id], criteria: 'Document for {{task.title}} ready', requiredArtifacts: ['spec'], title: 'Spec approval' }),
         n('end', 'end'),
       ],
       edges: [e('start', 'gate'), e('gate', 'end')],
     });
-    const task = await tasks.createTask({ orgId, projectId, title: 'Płatności' }, { kind: 'user', id: owner.id });
+    const task = await tasks.createTask({ orgId, projectId, title: 'Payments' }, { kind: 'user', id: owner.id });
     const started = await start(id, { taskId: task.id });
     const run = await waitFor(started.id, settled);
     expect(run.status).toBe('blocked');
     expect(statuses(run)['gate']).toBe('blocked');
     const requested = events.find((ev) => ev.type === 'workflow.approval.requested')?.payload as HiveEventMap['workflow.approval.requested'];
-    expect(requested).toMatchObject({ runId: run.id, nodeId: 'gate', approverIds: [owner.id], title: 'Akceptacja specyfikacji', criteria: 'Dokument dla Płatności gotowy' });
+    expect(requested).toMatchObject({ runId: run.id, nodeId: 'gate', approverIds: [owner.id], title: 'Spec approval', criteria: 'Document for Payments ready' });
     expect(events.some((ev) => ev.type === 'notification' && (ev.payload as HiveEventMap['notification']).notification.kind === 'approval')).toBe(true);
     const dm = chat.messages.find((m) => m.metadata?.['workflowRunId'] === run.id);
     // starter == approver and no agent worked yet → no DM peer; notification only
@@ -258,22 +258,22 @@ describe('engine', () => {
     expect((await decide(run.id, 'gate', 'reject')).statusCode).toBe(400); // comment required
     const missing = await decide(run.id, 'gate', 'approve');
     expect(missing.statusCode).toBe(400);
-    expect(missing.json().error.message).toMatch(/Brak wymaganych artefaktów: spec/);
+    expect(missing.json().error.message).toMatch(/Missing required artifacts: spec/);
 
     const art = await t.app.inject({ method: 'POST', url: `/api/workflows/runs/${run.id}/artifacts`, headers: t.bearer(owner.token), payload: { name: 'spec', body: '# Spec' } });
     expect(art.statusCode).toBe(201);
-    const ok = await decide(run.id, 'gate', 'approve', 'Wygląda dobrze');
+    const ok = await decide(run.id, 'gate', 'approve', 'Looks good');
     expect(ok.statusCode).toBe(200);
     const done = await waitFor(run.id, settled);
     expect(done.status).toBe('succeeded');
-    expect(current(done)['gate']!.output).toMatchObject({ decision: 'approve', comment: 'Wygląda dobrze', decidedBy: owner.id, decidedByName: 'Ala' });
+    expect(current(done)['gate']!.output).toMatchObject({ decision: 'approve', comment: 'Looks good', decidedBy: owner.id, decidedByName: 'Ala' });
     expect(events.some((ev) => ev.type === 'workflow.approval.decided')).toBe(true);
     expect((await decide(run.id, 'gate', 'approve')).statusCode).toBe(409);
   });
 
   it('routes a rejection back to the agent, feeding the comment into the next attempt', async () => {
     const id = await createWorkflow({
-      nodes: [n('start', 'start'), n('work', 'agent', { agentSlug: 'writer', instruction: 'Napisz tekst' }), n('gate', 'approval', { approvers: 'starter', criteria: 'ok' }), n('end', 'end')],
+      nodes: [n('start', 'start'), n('work', 'agent', { agentSlug: 'writer', instruction: 'Write a text' }), n('gate', 'approval', { approvers: 'starter', criteria: 'ok' }), n('end', 'end')],
       edges: [e('start', 'work'), e('work', 'gate'), e('gate', 'end', 'approve'), e('gate', 'work', 'reject')],
     });
     const before = agents.callsFor('writer').length;
@@ -286,7 +286,7 @@ describe('engine', () => {
       { kind: 'user', id: owner.id },
       { kind: 'agent', id: writer.id },
     ]);
-    expect((await decide(run.id, 'gate', 'reject', 'Za krótko, dodaj przykłady')).statusCode).toBe(200);
+    expect((await decide(run.id, 'gate', 'reject', 'Too short, add examples')).statusCode).toBe(200);
     run = await waitFor(run.id, (x) => settled(x) && current(x)['gate']!.attempt === 2);
     expect(run.status).toBe('blocked');
     const cur = current(run);
@@ -295,7 +295,7 @@ describe('engine', () => {
     expect(cur['end']).toMatchObject({ status: 'pending' });
     const calls = agents.callsFor('writer').slice(before);
     expect(calls).toHaveLength(2);
-    expect(calls[1]!.options.prompt).toContain('Za krótko, dodaj przykłady');
+    expect(calls[1]!.options.prompt).toContain('Too short, add examples');
     // history keeps the first attempts
     expect(
       run.steps
@@ -317,10 +317,10 @@ describe('engine', () => {
     });
     const r = await start(id);
     await waitFor(r.id, settled);
-    await decide(r.id, 'gate', 'reject', 'Nie tym razem');
+    await decide(r.id, 'gate', 'reject', 'Not this time');
     const run = await waitFor(r.id, settled);
     expect(run.status).toBe('failed');
-    expect(run.error).toMatch(/Odrzucone: Nie tym razem/);
+    expect(run.error).toMatch(/Rejected: Not this time/);
     expect(statuses(run)).toMatchObject({ gate: 'failed', end: 'pending' });
   });
 
@@ -332,7 +332,7 @@ describe('engine', () => {
     const r = await start(id);
     await waitFor(r.id, settled);
     const dm = chat.messages.find((m) => m.metadata?.['workflowRunId'] === r.id);
-    expect(dm?.body).toContain('Prośba o akceptację');
+    expect(dm?.body).toContain('Approval request');
     expect(dm?.author).toEqual({ kind: 'system' });
     expect(
       chat.dms.some(
@@ -347,7 +347,7 @@ describe('engine', () => {
     expect((await decide(r.id, 'gate', 'approve', undefined, member.token)).statusCode).toBe(200);
     let run = await getRun(r.id);
     expect(run.status).toBe('blocked');
-    expect(current(run)['gate']!.log).toContain('Zatwierdzenie (1/2)');
+    expect(current(run)['gate']!.log).toContain('Approval (1/2)');
     expect((await decide(r.id, 'gate', 'approve', undefined, member.token)).statusCode).toBe(409);
     expect((await decide(r.id, 'gate', 'approve')).statusCode).toBe(200);
     run = await waitFor(r.id, settled);
@@ -361,34 +361,34 @@ describe('engine', () => {
         n('cond', 'condition', { expression: 'task.priority in ["high", "urgent"]' }),
         n('fast', 'action', { action: 'hive.set', params: { values: { lane: 'fast' } } }),
         n('slow', 'action', { action: 'hive.set', params: { values: { lane: 'slow' } } }),
-        n('report', 'agent', { agentSlug: 'writer', instruction: 'Tor: {{lane}} / {{context.lane}}', join: 'any' }),
+        n('report', 'agent', { agentSlug: 'writer', instruction: 'Lane: {{lane}} / {{context.lane}}', join: 'any' }),
         n('end', 'end'),
       ],
       edges: [e('start', 'cond'), e('cond', 'fast', 'true'), e('cond', 'slow', 'false'), e('fast', 'report'), e('slow', 'report'), e('report', 'end')],
     });
-    const task = await tasks.createTask({ orgId, projectId, title: 'Awaria', priority: 'urgent' }, { kind: 'user', id: owner.id });
+    const task = await tasks.createTask({ orgId, projectId, title: 'Outage', priority: 'urgent' }, { kind: 'user', id: owner.id });
     const r = await start(id, { taskId: task.id });
     const run = await waitFor(r.id, settled);
     expect(run.status).toBe('succeeded');
     expect(statuses(run)).toEqual({ start: 'succeeded', cond: 'succeeded', fast: 'succeeded', slow: 'skipped', report: 'succeeded', end: 'succeeded' });
     expect(current(run)['cond']!.output).toMatchObject({ result: true });
     expect(run.context['lane']).toBe('fast');
-    expect(agents.callsFor('writer').at(-1)!.options.prompt).toContain('Tor: fast / fast');
+    expect(agents.callsFor('writer').at(-1)!.options.prompt).toContain('Lane: fast / fast');
     expect(run.edgeStates).toMatchObject({ 'cond->fast': 'taken', 'cond->slow': 'skipped', 'slow->report': 'skipped' });
   });
 
   it('creates tasks for human_task nodes and continues when the task is done', async () => {
     const id = await createWorkflow({
-      nodes: [n('start', 'start'), n('deploy', 'human_task', { title: 'Wdróż {{task.title}}', instruction: 'Na produkcję', assignee: 'starter' }), n('end', 'end')],
+      nodes: [n('start', 'start'), n('deploy', 'human_task', { title: 'Deploy {{task.title}}', instruction: 'To production', assignee: 'starter' }), n('end', 'end')],
       edges: [e('start', 'deploy'), e('deploy', 'end')],
     });
-    const task = await tasks.createTask({ orgId, projectId, title: 'Moduł raportów' }, { kind: 'user', id: owner.id });
+    const task = await tasks.createTask({ orgId, projectId, title: 'Reports module' }, { kind: 'user', id: owner.id });
     const r = await start(id, { taskId: task.id });
     let run = await waitFor(r.id, settled);
     expect(run.status).toBe('blocked');
-    const created = [...tasks.tasks.values()].find((x) => x.title === 'Wdróż Moduł raportów')!;
+    const created = [...tasks.tasks.values()].find((x) => x.title === 'Deploy Reports module')!;
     expect(created).toMatchObject({ projectId, assignee: { kind: 'user', id: owner.id }, links: [{ kind: 'workflow_run', runId: run.id }] });
-    expect(created.description).toContain('Na produkcję');
+    expect(created.description).toContain('To production');
     // unrelated change keeps it blocked
     await tasks.updateTask(created.id, { status: 'in_progress' });
     await t.bus.idle();
@@ -401,26 +401,26 @@ describe('engine', () => {
 
   it('human_task can be completed manually when no task module / project exists', async () => {
     const id = await createWorkflow({
-      nodes: [n('start', 'start'), n('check', 'human_task', { title: 'Sprawdź' }), n('end', 'end')],
+      nodes: [n('start', 'start'), n('check', 'human_task', { title: 'Check' }), n('end', 'end')],
       edges: [e('start', 'check'), e('check', 'end')],
     });
     const r = await start(id, {}, member.token); // no project
     await waitFor(r.id, settled);
-    expect(current(await getRun(r.id))['check']!.log).toContain('oznacz krok jako wykonany ręcznie');
+    expect(current(await getRun(r.id))['check']!.log).toContain('mark the step as done by hand');
     // someone who neither started the run nor is assigned may not tick it off
-    const other = await t.login('obcy@example.com', 'Obcy');
+    const other = await t.login('stranger@example.com', 'Stranger');
     const denied = await t.app.inject({ method: 'POST', url: `/api/workflows/runs/${r.id}/steps/check/complete`, headers: t.bearer(other.token), payload: { comment: 'x' } });
     expect(denied.statusCode).toBe(403);
-    const res = await t.app.inject({ method: 'POST', url: `/api/workflows/runs/${r.id}/steps/check/complete`, headers: t.bearer(member.token), payload: { comment: 'Sprawdzone' } });
+    const res = await t.app.inject({ method: 'POST', url: `/api/workflows/runs/${r.id}/steps/check/complete`, headers: t.bearer(member.token), payload: { comment: 'Checked' } });
     expect(res.statusCode).toBe(200);
     const run = await waitFor(r.id, settled);
     expect(run.status).toBe('succeeded');
-    expect(current(run)['check']!.output).toMatchObject({ completedBy: member.id, comment: 'Sprawdzone' });
+    expect(current(run)['check']!.output).toMatchObject({ completedBy: member.id, comment: 'Checked' });
   });
 
   it('only the author or an admin may change a definition or retry/override runs', async () => {
     const id = await createWorkflow({ nodes: [n('start', 'start'), n('end', 'end')], edges: [e('start', 'end')] });
-    const put = (token: string) => t.app.inject({ method: 'PUT', url: `/api/workflows/${id}`, headers: t.bearer(token), payload: { name: 'Przejęty' } });
+    const put = (token: string) => t.app.inject({ method: 'PUT', url: `/api/workflows/${id}`, headers: t.bearer(token), payload: { name: 'Taken over' } });
     expect((await put(member.token)).statusCode).toBe(403);
     expect((await put(owner.token)).statusCode).toBe(200);
     const r = await start(id);
@@ -450,31 +450,31 @@ describe('engine', () => {
     expect(calls[1]).toEqual({ app: 'github', action: 'github.comment', input: { repo: 'acme/hive', number: 7, body: 'Review: LGTM', idempotencyKey: `${r.id}:comment:1` } });
     expect(calls[0]!.input['idempotencyKey']).toBe(`${r.id}:comment:1`);
     expect(current(run)['comment']!.output).toMatchObject({ ok: true });
-    expect(current(run)['comment']!.log).toContain('Ponawiam akcję');
+    expect(current(run)['comment']!.log).toContain('Retrying the action');
   });
 
   it('fails on agent errors and can be retried', async () => {
-    const flaky = agents.add(agentFixture(orgId, 'flaky'), (_o, call) => (call === 0 ? { error: 'Sieć niedostępna' } : { result: 'udało się' }));
+    const flaky = agents.add(agentFixture(orgId, 'flaky'), (_o, call) => (call === 0 ? { error: 'Network unavailable' } : { result: 'it worked' }));
     const id = await createWorkflow({
-      nodes: [n('start', 'start'), n('work', 'agent', { agentId: flaky.id, instruction: 'x' }, 'Praca'), n('end', 'end')],
+      nodes: [n('start', 'start'), n('work', 'agent', { agentId: flaky.id, instruction: 'x' }, 'Work'), n('end', 'end')],
       edges: [e('start', 'work'), e('work', 'end')],
     });
     const r = await start(id);
     let run = await waitFor(r.id, settled);
     expect(run.status).toBe('failed');
-    expect(run.error).toBe('Praca: Sieć niedostępna');
-    expect(current(run)['work']).toMatchObject({ status: 'failed', error: 'Sieć niedostępna' });
+    expect(run.error).toBe('Work: Network unavailable');
+    expect(current(run)['work']).toMatchObject({ status: 'failed', error: 'Network unavailable' });
     const retry = await t.app.inject({ method: 'POST', url: `/api/workflows/runs/${r.id}/retry`, headers: t.bearer(owner.token) });
     expect(retry.statusCode).toBe(200);
     run = await waitFor(r.id, settled);
     expect(run.status).toBe('succeeded');
-    expect(current(run)['work']).toMatchObject({ status: 'succeeded', attempt: 2, output: expect.objectContaining({ result: 'udało się' }) });
+    expect(current(run)['work']).toMatchObject({ status: 'succeeded', attempt: 2, output: expect.objectContaining({ result: 'it worked' }) });
   });
 
   it('passes the step runner; a step blocked on the payer waits and runs on the executor after a handoff', async () => {
-    const limited = agents.add(agentFixture(orgId, 'limited'), (_o, call) => (call === 0 ? { error: 'Wyczerpano limit użycia konta Claude' } : { result: 'zrobione' }));
+    const limited = agents.add(agentFixture(orgId, 'limited'), (_o, call) => (call === 0 ? { error: 'The Claude account usage limit is used up' } : { result: 'done' }));
     const id = await createWorkflow({
-      nodes: [n('start', 'start'), n('work', 'agent', { agentId: limited.id, instruction: 'x', runner: 'my-device', retries: 2 }, 'Praca'), n('end', 'end')],
+      nodes: [n('start', 'start'), n('work', 'agent', { agentId: limited.id, instruction: 'x', runner: 'my-device', retries: 2 }, 'Work'), n('end', 'end')],
       edges: [e('start', 'work'), e('work', 'end')],
     });
     const r = await start(id);
@@ -488,14 +488,14 @@ describe('engine', () => {
     run = await waitFor(r.id, settled);
     expect(run.status).toBe('succeeded');
     expect(agents.callsFor('limited')[1]!.options).toMatchObject({ executorUserId: member.id, runnerTarget: 'server', maxTurns: 4, actingUserId: owner.id });
-    await expect(t.services.workflows.handoffStep!({ runId: r.id, nodeId: 'start', executorUserId: member.id, actingUserId: owner.id })).rejects.toThrow(/krok agenta/);
+    await expect(t.services.workflows.handoffStep!({ runId: r.id, nodeId: 'start', executorUserId: member.id, actingUserId: owner.id })).rejects.toThrow(/agent step/);
   });
 
   it('PLQ-414: event / schedule starts act on (and pay from) the workflow author, never the org owner', async () => {
     agents.add(agentFixture(orgId, 'author-pays'), () => ({ result: 'ok' }));
-    const graph = { nodes: [n('start', 'start'), n('work', 'agent', { agentSlug: 'author-pays', instruction: 'x' }, 'Praca'), n('end', 'end')], edges: [e('start', 'work'), e('work', 'end')] };
+    const graph = { nodes: [n('start', 'start'), n('work', 'agent', { agentSlug: 'author-pays', instruction: 'x' }, 'Work'), n('end', 'end')], edges: [e('start', 'work'), e('work', 'end')] };
     // the member (not the org owner) is the author
-    const created = await t.app.inject({ method: 'POST', url: '/api/workflows', headers: t.bearer(member.token), payload: { name: 'Autor płaci', graph } });
+    const created = await t.app.inject({ method: 'POST', url: '/api/workflows', headers: t.bearer(member.token), payload: { name: 'The author pays', graph } });
     expect(created.statusCode, created.body).toBe(201);
     const workflowId = (created.json() as { workflow: { id: Id } }).workflow.id;
 
@@ -523,7 +523,7 @@ describe('engine', () => {
 
   it('rejects an invalid step runner', () => {
     const issues = validateGraph(
-      normalizeGraph({ nodes: [n('start', 'start'), n('a', 'agent', { agentSlug: 'x', instruction: 'y', runner: 'gdzieś' }), n('end', 'end')], edges: [e('start', 'a'), e('a', 'end')] }),
+      normalizeGraph({ nodes: [n('start', 'start'), n('a', 'agent', { agentSlug: 'x', instruction: 'y', runner: 'somewhere' }), n('end', 'end')], edges: [e('start', 'a'), e('a', 'end')] }),
     );
     expect(issues.some((i) => i.level === 'error' && /runner/.test(i.message))).toBe(true);
   });
@@ -533,29 +533,29 @@ describe('engine', () => {
     const id = await createWorkflow({
       nodes: [
         n('start', 'start'),
-        n('prd', 'agent', { agentId: broken.id, instruction: 'PRD', artifact: { key: 'prd', type: 'prd', title: 'PRD: {{task.title}}' } }, 'Wymagania'),
+        n('prd', 'agent', { agentId: broken.id, instruction: 'PRD', artifact: { key: 'prd', type: 'prd', title: 'PRD: {{task.title}}' } }, 'Requirements'),
         n('gate', 'approval', { approvers: [owner.id], criteria: 'ok', requiredArtifacts: ['prd'] }),
         n('end', 'end'),
       ],
       edges: [e('start', 'prd'), e('prd', 'gate'), e('gate', 'end')],
     });
-    const task = await tasks.createTask({ orgId, projectId, title: 'Logowanie' }, { kind: 'user', id: owner.id });
+    const task = await tasks.createTask({ orgId, projectId, title: 'Login' }, { kind: 'user', id: owner.id });
     const r = await start(id, { taskId: task.id });
     let run = await waitFor(r.id, settled);
     expect(run.status).toBe('failed');
     const url = `/api/workflows/runs/${r.id}/steps/prd/complete`;
     expect((await t.app.inject({ method: 'POST', url, headers: t.bearer(owner.token), payload: { output: '  ' } })).statusCode).toBe(400);
     expect((await t.app.inject({ method: 'POST', url: `/api/workflows/runs/${r.id}/steps/gate/complete`, headers: t.bearer(owner.token), payload: { output: 'x' } })).statusCode).toBe(404);
-    const res = await t.app.inject({ method: 'POST', url, headers: t.bearer(owner.token), payload: { output: '# PRD\n\nWymaganie A\n\n```json\n{"passed": true}\n```', comment: 'ręcznie' } });
+    const res = await t.app.inject({ method: 'POST', url, headers: t.bearer(owner.token), payload: { output: '# PRD\n\nRequirement A\n\n```json\n{"passed": true}\n```', comment: 'by hand' } });
     expect(res.statusCode, res.body).toBe(200);
     run = await waitFor(r.id, settled);
     expect(run.status).toBe('blocked');
-    expect(current(run)['prd']).toMatchObject({ status: 'succeeded', attempt: 2, output: expect.objectContaining({ manual: true, passed: true, comment: 'ręcznie', completedBy: owner.id }) });
+    expect(current(run)['prd']).toMatchObject({ status: 'succeeded', attempt: 2, output: expect.objectContaining({ manual: true, passed: true, comment: 'by hand', completedBy: owner.id }) });
     expect(statuses(run)['gate']).toBe('blocked');
     // the manual result is the node's artifact → the gate's required artifact is present
     const ok = await decide(run.id, 'gate', 'approve');
     expect(ok.statusCode, ok.body).toBe(200);
-    expect((ok.json() as { artifacts: { name: string; title: string }[] }).artifacts).toEqual(expect.arrayContaining([expect.objectContaining({ name: 'prd', title: 'PRD: Logowanie' })]));
+    expect((ok.json() as { artifacts: { name: string; title: string }[] }).artifacts).toEqual(expect.arrayContaining([expect.objectContaining({ name: 'prd', title: 'PRD: Login' })]));
     expect((await waitFor(r.id, settled)).status).toBe('succeeded');
     // finished runs cannot be patched
     expect((await t.app.inject({ method: 'POST', url, headers: t.bearer(owner.token), payload: { output: 'x' } })).statusCode).toBe(409);
@@ -563,11 +563,11 @@ describe('engine', () => {
 
   it('end nodes can finish a run as failed', async () => {
     const id = await createWorkflow({
-      nodes: [n('start', 'start'), n('stop', 'end', { outcome: 'failed', message: 'Brak danych wejściowych' })],
+      nodes: [n('start', 'start'), n('stop', 'end', { outcome: 'failed', message: 'No input data' })],
       edges: [e('start', 'stop')],
     });
     const run = await waitFor((await start(id)).id, settled);
-    expect(run).toMatchObject({ status: 'failed', error: 'Brak danych wejściowych' });
+    expect(run).toMatchObject({ status: 'failed', error: 'No input data' });
   });
 
   it('cancels a run with a running agent', async () => {
@@ -581,11 +581,11 @@ describe('engine', () => {
     const cancelledBefore = agents.cancelled.length;
     // member who did not start it cannot cancel
     expect((await t.app.inject({ method: 'POST', url: `/api/workflows/runs/${r.id}/cancel`, headers: t.bearer(member.token) })).statusCode).toBe(403);
-    const res = await t.app.inject({ method: 'POST', url: `/api/workflows/runs/${r.id}/cancel`, headers: t.bearer(owner.token), payload: { reason: 'Zmiana planów' } });
+    const res = await t.app.inject({ method: 'POST', url: `/api/workflows/runs/${r.id}/cancel`, headers: t.bearer(owner.token), payload: { reason: 'Change of plans' } });
     expect(res.statusCode).toBe(200);
     const run = await waitFor(r.id, settled);
     expect(run.status).toBe('cancelled');
-    expect(current(run)['work']).toMatchObject({ status: 'failed', error: 'Zmiana planów' });
+    expect(current(run)['work']).toMatchObject({ status: 'failed', error: 'Change of plans' });
     expect(agents.cancelled.length).toBe(cancelledBefore + 1);
   });
 
@@ -596,7 +596,7 @@ describe('engine', () => {
     });
     const run = await waitFor((await start(id)).id, settled);
     expect(run.status).toBe('failed');
-    expect(run.error).toMatch(/limit powtórzeń/);
+    expect(run.error).toMatch(/repeat limit/);
     expect(current(run)['work']!.attempt).toBe(3);
   });
 
@@ -617,7 +617,7 @@ describe('marketplace', () => {
     const graph = {
       nodes: [
         { id: 's', type: 'start', data: { label: 'Start' } },
-        { id: 'e', type: 'end', data: { label: 'Koniec' } },
+        { id: 'e', type: 'end', data: { label: 'End' } },
       ],
       edges: [{ source: 's', target: 'e' }],
     };
@@ -635,14 +635,14 @@ describe('marketplace', () => {
       installedAt: now,
       updatedAt: now,
     };
-    marketplace.items.set('workflow:pr-review', { installation, manifest: { name: 'Code review PR', description: 'Opis', workflow: { entry: 'workflow.json' } }, dir });
+    marketplace.items.set('workflow:pr-review', { installation, manifest: { name: 'Code review PR', description: 'Description', workflow: { entry: 'workflow.json' } }, dir });
     await t.bus.emit('marketplace.installed', { installation });
     await t.bus.idle();
     const def = await t.services.workflows.getDefinitionBySlug(orgId, 'pr-review');
     expect(def).toMatchObject({ name: 'Code review PR', source: 'marketplace', version: 1 });
     expect(def!.graph.nodes.map((x) => x.kind)).toEqual(['start', 'end']);
     // update to a new version with a changed graph → new definition version
-    graph.nodes.splice(1, 0, { id: 'a', type: 'action', data: { label: 'Akcja', action: 'hive.set' } } as never);
+    graph.nodes.splice(1, 0, { id: 'a', type: 'action', data: { label: 'Action', action: 'hive.set' } } as never);
     graph.edges = [
       { source: 's', target: 'a' },
       { source: 'a', target: 'e' },
@@ -669,13 +669,13 @@ describe('catalog workflows', () => {
     expect(validateGraph(graph).filter((i) => i.level === 'error')).toEqual([]);
     let risky = true;
     agents.add(agentFixture(orgId, 'code-reviewer', 'Code Reviewer'), () => ({
-      result: `## Review\nWygląda dobrze.\n\n\`\`\`json\n{"verdict": "approve", "securityRisk": ${risky}}\n\`\`\``,
+      result: `## Review\nLooks good.\n\n\`\`\`json\n{"verdict": "approve", "securityRisk": ${risky}}\n\`\`\``,
     }));
     const id = await createWorkflow(graph, 'Code review PR');
     // required start inputs
     const bad = await t.app.inject({ method: 'POST', url: `/api/workflows/${id}/runs`, headers: t.bearer(owner.token), payload: { context: { repo: 'acme/hive' } } });
     expect(bad.statusCode).toBe(400);
-    expect(bad.json().error.message).toMatch(/Brak wymaganych danych wejściowych: Numer PR/);
+    expect(bad.json().error.message).toMatch(/Missing required inputs: Numer PR/);
 
     const before = marketplace.actions.length;
     const r = await start(id, { context: { repo: 'acme/hive', prNumber: 12, prUrl: 'https://github.com/acme/hive/pull/12' } });
@@ -702,7 +702,7 @@ describe('catalog workflows', () => {
     risky = true;
     const r3 = await start(id, { context: { repo: 'acme/hive', prNumber: 14 } });
     await waitFor(r3.id, settled);
-    expect((await decide(r3.id, 'security_gate', 'reject', 'Fałszywy alarm? Nie — wstrzymaj')).statusCode).toBe(200);
+    expect((await decide(r3.id, 'security_gate', 'reject', 'False alarm? No, hold it')).statusCode).toBe(200);
     run = await waitFor(r3.id, settled);
     expect(run.status).toBe('cancelled');
     expect(statuses(run)).toMatchObject({ comment: 'skipped', end_rejected: 'succeeded' });
@@ -713,7 +713,7 @@ describe('durability', () => {
   it('recovers interrupted steps after a restart', async () => {
     const internals = workflowsInternals.get(t.services)!;
     let mode: 'hang' | 'ok' = 'hang';
-    const recoverable = agents.add(agentFixture(orgId, 'recoverable'), () => (mode === 'hang' ? { hang: true } : { result: 'po restarcie' }));
+    const recoverable = agents.add(agentFixture(orgId, 'recoverable'), () => (mode === 'hang' ? { hang: true } : { result: 'after the restart' }));
     const id = await createWorkflow({
       nodes: [n('start', 'start'), n('work', 'agent', { agentId: recoverable.id, instruction: 'x' }), n('gate', 'approval', { approvers: 'starter', criteria: 'ok' }), n('end', 'end')],
       edges: [e('start', 'work'), e('work', 'gate'), e('gate', 'end')],
@@ -724,7 +724,7 @@ describe('durability', () => {
     await waitFor(r1.id, (x) => current(x)['work']?.status === 'running');
     const agentRunId = agents.calls.at(-1)!.runId;
     const agentRun = agents.runs.get(agentRunId)!;
-    Object.assign(agentRun, { status: 'succeeded', result: 'gotowe offline' });
+    Object.assign(agentRun, { status: 'succeeded', result: 'done offline' });
 
     // a fresh engine = a new server process with the same database
     const fresh = new WorkflowEngine(internals.ctx);
@@ -739,7 +739,7 @@ describe('durability', () => {
 
     const run1 = await waitFor(r1.id, settled);
     expect(run1.status).toBe('blocked');
-    expect(current(run1)['work']).toMatchObject({ status: 'succeeded', attempt: 1, output: expect.objectContaining({ result: 'gotowe offline' }) });
+    expect(current(run1)['work']).toMatchObject({ status: 'succeeded', attempt: 1, output: expect.objectContaining({ result: 'done offline' }) });
 
     const run2 = await waitFor(r2.id, settled);
     expect(run2.status).toBe('blocked');
@@ -748,8 +748,8 @@ describe('durability', () => {
       [1, 'failed'],
       [2, 'succeeded'],
     ]);
-    expect(work[0]!.error).toBe('Przerwano przez restart serwera');
-    expect(work[1]!.output).toMatchObject({ result: 'po restarcie' });
+    expect(work[0]!.error).toBe('Stopped by a server restart');
+    expect(work[1]!.output).toMatchObject({ result: 'after the restart' });
 
     // the blocked gate can be decided through the new engine
     await fresh.approveGate({ runId: r2.id, nodeId: 'gate', decision: 'approve', actingUserId: owner.id });
@@ -761,8 +761,8 @@ describe('durability', () => {
 describe('remote A2A agents in agent steps', () => {
   const remote = {
     id: '00000000-0000-4000-8000-0000000000a2',
-    slug: 'tlumacz',
-    name: 'Tłumacz',
+    slug: 'translator',
+    name: 'Translator',
   };
   const sent: { text: string; actingUserId: string; context: unknown }[] = [];
   let reply: { state: 'completed' | 'input-required' | 'failed'; output: string | null; error?: string | null } = { state: 'completed', output: 'Hello world' };
@@ -786,14 +786,14 @@ describe('remote A2A agents in agent steps', () => {
       listRemoteAgents: async (o: Id) => [remoteAgent(o)],
       getRemoteAgent: async (id: Id) => (id === remote.id ? remoteAgent(orgId) : null),
       getRemoteAgentBySlug: async (o: Id, slug: string) => (slug === remote.slug ? remoteAgent(o) : null),
-      mentionables: async () => [{ id: remote.id, slug: remote.slug, name: remote.name, description: 'tłumaczenia' }],
+      mentionables: async () => [{ id: remote.id, slug: remote.slug, name: remote.name, description: 'translations' }],
       agentTools: () => [],
       cancel: async () => {
         throw new Error('unused');
       },
       send: async (input: { text: string; actingUserId: string; context?: unknown; onUpdate?: (u: { state: string; text?: string }) => void }) => {
         sent.push({ text: input.text, actingUserId: input.actingUserId, context: input.context });
-        input.onUpdate?.({ state: 'working', text: 'Tłumaczę…' });
+        input.onUpdate?.({ state: 'working', text: 'Translating…' });
         return {
           id: `task-${sent.length}`,
           remoteAgentId: remote.id,
@@ -816,48 +816,48 @@ describe('remote A2A agents in agent steps', () => {
 
   it('lists remote agents in the editor catalog', async () => {
     const res = await t.app.inject({ method: 'GET', url: '/api/workflows/catalog', headers: t.bearer(owner.token) });
-    expect((res.json() as { remoteAgents: { slug: string }[] }).remoteAgents).toEqual([{ id: remote.id, slug: 'tlumacz', name: 'Tłumacz', description: 'tłumaczenia' }]);
+    expect((res.json() as { remoteAgents: { slug: string }[] }).remoteAgents).toEqual([{ id: remote.id, slug: 'translator', name: 'Translator', description: 'translations' }]);
   });
 
   it('a remote agent step completes with the peer answer as output', async () => {
     reply = { state: 'completed', output: 'Hello world\n\n```json\n{"lang":"en"}\n```' };
     const id = await createWorkflow(
-      { nodes: [n('start', 'start'), n('tr', 'agent', { remoteAgent: 'tlumacz', instruction: 'Przetłumacz: Witaj świecie' }), n('end', 'end')], edges: [e('start', 'tr'), e('tr', 'end')] },
-      'A2A krok',
+      { nodes: [n('start', 'start'), n('tr', 'agent', { remoteAgent: 'translator', instruction: 'Translate: Hello world' }), n('end', 'end')], edges: [e('start', 'tr'), e('tr', 'end')] },
+      'A2A step',
     );
     const r = await start(id);
     const run = await waitFor(r.id, settled);
     expect(run.status).toBe('succeeded');
-    expect(current(run)['tr']).toMatchObject({ status: 'succeeded', output: { remoteAgentId: remote.id, remoteAgentName: 'Tłumacz', state: 'completed', lang: 'en', contextId: 'ctx-1' } });
-    expect(current(run)['tr']!.log).toContain('Tłumaczę');
+    expect(current(run)['tr']).toMatchObject({ status: 'succeeded', output: { remoteAgentId: remote.id, remoteAgentName: 'Translator', state: 'completed', lang: 'en', contextId: 'ctx-1' } });
+    expect(current(run)['tr']!.log).toContain('Translating');
     expect(sent.at(-1)).toMatchObject({ actingUserId: owner.id, context: { workflowRunId: r.id, workflowNodeId: 'tr' } });
-    expect(sent.at(-1)!.text).toContain('Przetłumacz: Witaj świecie');
+    expect(sent.at(-1)!.text).toContain('Translate: Hello world');
   });
 
   it('input-required sends the step to manual review, failures fail it', async () => {
-    reply = { state: 'input-required', output: 'Na jaki język?' };
+    reply = { state: 'input-required', output: 'Into which language?' };
     const id = await createWorkflow(
-      { nodes: [n('start', 'start'), n('tr', 'agent', { remoteAgentId: remote.id, instruction: 'Przetłumacz' }), n('end', 'end')], edges: [e('start', 'tr'), e('tr', 'end')] },
-      'A2A pytanie',
+      { nodes: [n('start', 'start'), n('tr', 'agent', { remoteAgentId: remote.id, instruction: 'Translate' }), n('end', 'end')], edges: [e('start', 'tr'), e('tr', 'end')] },
+      'A2A question',
     );
     const r = await start(id);
     const run = await waitFor(r.id, (x) => current(x)['tr']?.status === 'needs_review');
     expect(run.status).toBe('blocked');
-    reply = { state: 'failed', output: null, error: 'Peer padł' };
+    reply = { state: 'failed', output: null, error: 'The peer is down' };
     const id2 = await createWorkflow(
-      { nodes: [n('start', 'start'), n('tr', 'agent', { remoteAgent: 'tlumacz', instruction: 'x' }), n('end', 'end')], edges: [e('start', 'tr'), e('tr', 'end')] },
-      'A2A błąd',
+      { nodes: [n('start', 'start'), n('tr', 'agent', { remoteAgent: 'translator', instruction: 'x' }), n('end', 'end')], edges: [e('start', 'tr'), e('tr', 'end')] },
+      'A2A error',
     );
     const r2 = await start(id2);
     const run2 = await waitFor(r2.id, settled);
     expect(run2.status).toBe('failed');
-    expect(current(run2)['tr']!.error).toBe('Peer padł');
+    expect(current(run2)['tr']!.error).toBe('The peer is down');
     // unknown remote agents fail validation-free at run time
     const id3 = await createWorkflow(
-      { nodes: [n('start', 'start'), n('tr', 'agent', { remoteAgent: 'nie-ma', instruction: 'x' }), n('end', 'end')], edges: [e('start', 'tr'), e('tr', 'end')] },
-      'A2A brak',
+      { nodes: [n('start', 'start'), n('tr', 'agent', { remoteAgent: 'missing', instruction: 'x' }), n('end', 'end')], edges: [e('start', 'tr'), e('tr', 'end')] },
+      'A2A missing',
     );
     const run3 = await waitFor((await start(id3)).id, settled);
-    expect(current(run3)['tr']!.error).toContain('Nie znaleziono zdalnego agenta');
+    expect(current(run3)['tr']!.error).toContain('Remote agent not found');
   });
 });

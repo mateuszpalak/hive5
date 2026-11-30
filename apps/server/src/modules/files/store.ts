@@ -26,7 +26,7 @@ const MAX_INPUT_PIXELS = 100_000_000;
 
 export class FileTooLargeError extends HttpError {
   constructor(maxBytes: number) {
-    super(413, 'file_too_large', `Plik jest za duży (maksymalnie ${formatBytes(maxBytes)})`);
+    super(413, 'file_too_large', `The file is too large (at most ${formatBytes(maxBytes)})`);
   }
 }
 

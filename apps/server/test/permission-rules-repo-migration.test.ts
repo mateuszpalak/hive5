@@ -42,11 +42,11 @@ describe('file permission rules per repository migration (237 agents)', () => {
     const shop = await project('sklep');
     const web = await repo(shop, 'web', true);
     const payments = await repo(shop, 'payments', false);
-    const bare = await project('bez-repo');
-    const [board] = await db<{ id: string }[]>`INSERT INTO task_boards (org_id, project_id, name, slug, is_default) VALUES (${orgId}, ${shop}, 'Główna', 'glowna', true) RETURNING id`;
+    const bare = await project('no-repo');
+    const [board] = await db<{ id: string }[]>`INSERT INTO task_boards (org_id, project_id, name, slug, is_default) VALUES (${orgId}, ${shop}, 'Main', 'main', true) RETURNING id`;
     const [task] = await db<{ id: string }[]>`
       INSERT INTO tasks (org_id, project_id, board_id, repo_id, number, title, status, created_by_kind)
-      VALUES (${orgId}, ${shop}, ${board!.id}, ${payments}, 1, 'Płatności', 'todo', 'user') RETURNING id`;
+      VALUES (${orgId}, ${shop}, ${board!.id}, ${payments}, 1, 'Payments', 'todo', 'user') RETURNING id`;
 
     /** a rule with the run and approval it came from */
     const rule = async (kind: string, pattern: string, projectId: string | null, run: { context: Record<string, unknown>; cwd: string | null; status?: string } | null) => {

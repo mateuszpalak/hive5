@@ -38,11 +38,11 @@ describe('collectMigrations', () => {
   });
 
   it.each([
-    ['bad name', { 'modules/chat/migrations/1_chat.sql': '' }, /wzorca/],
-    ['module mismatch', { 'modules/chat/migrations/100_tasks_init.sql': '' }, /musi mieć w nazwie moduł "chat"/],
-    ['out of range', { 'modules/chat/migrations/200_chat_init.sql': '' }, /poza zakresem 100-199/],
-    ['unknown module outside 800-999', { 'modules/extra/migrations/100_extra_init.sql': '' }, /poza zakresem 800-999/],
-    ['duplicate number', { 'core/005_core_a.sql': '', 'core/005_core_b.sql': '' }, /Zduplikowany/],
+    ['bad name', { 'modules/chat/migrations/1_chat.sql': '' }, /pattern/],
+    ['module mismatch', { 'modules/chat/migrations/100_tasks_init.sql': '' }, /must have the module "chat" in its name/],
+    ['out of range', { 'modules/chat/migrations/200_chat_init.sql': '' }, /outside the range 100-199/],
+    ['unknown module outside 800-999', { 'modules/extra/migrations/100_extra_init.sql': '' }, /outside the range 800-999/],
+    ['duplicate number', { 'core/005_core_a.sql': '', 'core/005_core_b.sql': '' }, /Duplicate migration number/],
   ])('rejects %s', async (_label, files, message) => {
     const root = await tree(files);
     roots.push(root);

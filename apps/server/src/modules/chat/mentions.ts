@@ -69,7 +69,7 @@ export function resolvePlainMentions(body: string, directory: ReadonlyMap<string
 /** Short single-line preview for notifications. */
 export function previewText(body: string, max = 140): string {
   const plain = stripMentionMarkup(body)
-    .replace(/```[\s\S]*?```/g, '[kod]')
+    .replace(/```[\s\S]*?```/g, '[code]')
     .replace(/[*_~`>#]/g, '')
     .replace(/\s+/g, ' ')
     .trim();

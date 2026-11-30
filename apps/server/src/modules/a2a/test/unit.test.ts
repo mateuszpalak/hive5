@@ -36,24 +36,24 @@ describe('state mapping', () => {
 describe('parts', () => {
   it('renders text, data and files', () => {
     const text = partsToText([
-      textPart('Cześć'),
+      textPart('Hi'),
       { content: { $case: 'data', value: { a: 1 } }, metadata: undefined, filename: '', mediaType: 'application/json' },
-      { content: { $case: 'url', value: 'https://x/plik.pdf' }, metadata: undefined, filename: 'plik.pdf', mediaType: 'application/pdf' },
+      { content: { $case: 'url', value: 'https://x/file.pdf' }, metadata: undefined, filename: 'file.pdf', mediaType: 'application/pdf' },
       { content: { $case: 'raw', value: Buffer.from('abc') }, metadata: undefined, filename: 'a.bin', mediaType: '' },
     ]);
-    expect(text).toContain('Cześć');
+    expect(text).toContain('Hi');
     expect(text).toContain('"a": 1');
-    expect(text).toContain('[plik plik.pdf (application/pdf)](https://x/plik.pdf)');
+    expect(text).toContain('[file file.pdf (application/pdf)](https://x/file.pdf)');
     expect(text).toContain('3 B');
   });
 
   it('merges streamed artifact chunks and builds the output', () => {
     const list = new Map();
-    mergeArtifact(list, { artifactId: 'a', name: 'Raport', description: '', parts: [textPart('Część 1')], metadata: undefined, extensions: [] }, false);
-    mergeArtifact(list, { artifactId: 'a', name: 'Raport', description: '', parts: [textPart('Część 2')], metadata: undefined, extensions: [] }, true);
+    mergeArtifact(list, { artifactId: 'a', name: 'Report', description: '', parts: [textPart('Part 1')], metadata: undefined, extensions: [] }, false);
+    mergeArtifact(list, { artifactId: 'a', name: 'Report', description: '', parts: [textPart('Part 2')], metadata: undefined, extensions: [] }, true);
     const stored = [...list.values()].map(storeArtifact) as RemoteAgentTask['artifacts'];
-    expect(stored).toEqual([{ name: 'Raport', mimeType: 'text/plain', text: 'Część 1\n\nCzęść 2' }]);
-    expect(outputText(stored, 'status')).toBe('Część 1\n\nCzęść 2');
+    expect(stored).toEqual([{ name: 'Report', mimeType: 'text/plain', text: 'Part 1\n\nPart 2' }]);
+    expect(outputText(stored, 'status')).toBe('Part 1\n\nPart 2');
     expect(outputText([], 'status')).toBe('status');
   });
 });
@@ -64,14 +64,14 @@ describe('cards', () => {
     org: { name: 'Org' },
     baseUrl: 'https://hive',
     endpointUrl: 'https://hive/a2a/org/qa',
-    skills: [{ id: 'tests', name: 'Testy', description: 'Pisze testy', tags: ['qa'], examples: ['napisz test'] }],
+    skills: [{ id: 'tests', name: 'Tests', description: 'Writes tests', tags: ['qa'], examples: ['write a test'] }],
   });
 
   it('builds v1.0 and v0.3 cards that parse back to the same summary', () => {
     const v1 = cardToJson(card);
     const legacy = cardToLegacyJson(card);
-    expect(v1).toMatchObject({ name: 'QA', description: 'Agent Hive5 „QA”', version: '1.0.0', iconUrl: 'https://cdn/x.png' });
-    expect(legacy).toMatchObject({ protocolVersion: '0.3.0', url: 'https://hive/a2a/org/qa', skills: [{ examples: ['napisz test'] }] });
+    expect(v1).toMatchObject({ name: 'QA', description: 'Hive5 agent "QA"', version: '1.0.0', iconUrl: 'https://cdn/x.png' });
+    expect(legacy).toMatchObject({ protocolVersion: '0.3.0', url: 'https://hive/a2a/org/qa', skills: [{ examples: ['write a test'] }] });
     const a = summarizeCard(parseRemoteCard(v1));
     const b = summarizeCard(parseRemoteCard(legacy));
     expect(a).toEqual(b);
@@ -83,7 +83,7 @@ describe('cards', () => {
 
   it('rejects invalid cards', () => {
     expect(() => parseRemoteCard([])).toThrow(CardFetchError);
-    expect(() => parseRemoteCard({ name: 'x' })).toThrow(/endpointu|Niepoprawna/);
+    expect(() => parseRemoteCard({ name: 'x' })).toThrow(/endpoint|Invalid/);
     expect(() => parseRemoteCard({ name: 'x', supportedInterfaces: [{ url: 'grpc://x', protocolBinding: 'GRPC', protocolVersion: '1.0' }] })).toThrow(/JSON-RPC/);
   });
 
@@ -124,7 +124,7 @@ describe('client helpers', () => {
     expect(authHeaders({ kind: 'bearer', secret: enc }, box)).toEqual({ authorization: 'Bearer tok' });
     expect(authHeaders({ kind: 'api_key', headerName: 'X-Key', secret: enc }, box)).toEqual({ 'X-Key': 'tok' });
     expect(authHeaders({ kind: 'bearer' }, box)).toEqual({});
-    expect(() => createSecretBox('inny-sekret-inny-sekret-inny-sekret').decrypt(enc)).toThrow();
+    expect(() => createSecretBox('other-secret-other-secret-other-sec').decrypt(enc)).toThrow();
   });
 
   it('adds headers without overriding the caller', async () => {
@@ -151,15 +151,15 @@ describe('client helpers', () => {
 
 describe('chat bridge helpers', () => {
   it('finds plain handles outside code and markup', () => {
-    expect(findHandles('Hej @echo-peer i @Inny, mail a@b.pl `@kod` @[Ala](user:00000000-0000-4000-8000-000000000001)')).toEqual(['echo-peer', 'inny']);
+    expect(findHandles('Hey @echo-peer and @Other, mail a@b.pl `@code` @[Ala](user:00000000-0000-4000-8000-000000000001)')).toEqual(['echo-peer', 'other']);
     expect(findHandles('```\n@w-bloku\n```')).toEqual([]);
   });
 
   it('builds the prompt and the reply', () => {
-    expect(promptFromMessage('@echo-peer, zrób @[Ala](user:00000000-0000-4000-8000-000000000001) raport', 'echo-peer')).toBe('zrób @Ala raport');
+    expect(promptFromMessage('@echo-peer, do @[Ala](user:00000000-0000-4000-8000-000000000001) report', 'echo-peer')).toBe('do @Ala report');
     const base = { output: 'Wynik', error: null } as RemoteAgentTask;
-    expect(replyBody('Echo', { ...base, state: 'completed' })).toBe('**Echo** · zdalny agent A2A\n\nWynik');
-    expect(replyBody('Echo', { ...base, state: 'input-required' })).toContain('czeka na odpowiedź');
-    expect(replyBody('Echo', { ...base, state: 'failed', error: 'Padło' })).toContain('Padło');
+    expect(replyBody('Echo', { ...base, state: 'completed' })).toBe('**Echo** · remote A2A agent\n\nWynik');
+    expect(replyBody('Echo', { ...base, state: 'input-required' })).toContain('waiting for an answer');
+    expect(replyBody('Echo', { ...base, state: 'failed', error: 'It broke' })).toContain('It broke');
   });
 });

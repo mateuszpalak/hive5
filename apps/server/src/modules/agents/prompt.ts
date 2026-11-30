@@ -25,7 +25,7 @@ export interface PromptInput {
   skills: { name: string; description: string }[];
   tools: { name: string; description: string }[];
   workspace: { cwd: string; kind: 'worktree' | 'scratch' | 'custom'; branch?: string | null; repoId?: Id };
-  /** „Prosto / Technicznie” of the person who triggered the run (Ustawienia → profil); null = not set */
+  /** "Simple / Technical" of the person who triggered the run (Settings → profile); null = not set */
   replyStyle?: AgentReplyStyle | null;
   /** U5: questions agents already asked the person behind the run (compact list), null = none */
   openQuestions?: { personName: string; text: string } | null;
@@ -33,10 +33,9 @@ export interface PromptInput {
 }
 
 const PERMISSION_TEXT: Record<AgentPermissionMode, string> = {
-  read_only: 'Działasz w trybie **tylko do odczytu**: możesz czytać i analizować, ale nie zmieniasz plików ani stanu systemów.',
-  ask_first:
-    'Działasz w trybie **pytaj najpierw**: operacje ze skutkami ubocznymi (zapis plików, polecenia, zmiany w zadaniach czy integracjach) wymagają akceptacji człowieka — zostanie o nią poproszony automatycznie.',
-  full: 'Masz **pełne uprawnienia** w swoim workspace. Działaj odpowiedzialnie i opisuj, co zmieniasz.',
+  read_only: 'You work in **read-only** mode: you can read and analyze, but you do not change files or the state of systems.',
+  ask_first: 'You work in **ask first** mode: operations with side effects (writing files, commands, changes in tasks or integrations) need a person to approve; they are asked automatically.',
+  full: 'You have **full permissions** in your workspace. Act responsibly and describe what you change.',
 };
 
 const MAX_MEMORIES = 20;
@@ -55,59 +54,59 @@ function bullets(items: string[]): string {
 export function buildSystemPrompt(input: PromptInput): string {
   const { agent } = input;
   const identity = [
-    `Jesteś **${agent.name}**${agent.role ? ` — ${agent.role}` : ''}, agentem AI w Hive5: wspólnej przestrzeni zespołu ludzi i agentów.`,
+    `You are **${agent.name}**${agent.role ? ` (${agent.role})` : ''}, an AI agent in Hive5: the shared space of a team of people and agents.`,
     agent.description,
-    input.org ? `Organizacja: ${input.org.name}.` : '',
-    input.user ? `Działasz w imieniu: ${input.user.name}${input.user.email ? ` <${input.user.email}>` : ''}.` : '',
+    input.org ? `Organization: ${input.org.name}.` : '',
+    input.user ? `You act on behalf of: ${input.user.name}${input.user.email ? ` <${input.user.email}>` : ''}.` : '',
   ]
     .filter(Boolean)
     .join('\n');
 
-  const persona = [agent.traits.length ? `Cechy: ${agent.traits.join(', ')}.` : '', agent.persona].filter(Boolean).join('\n\n');
+  const persona = [agent.traits.length ? `Traits: ${agent.traits.join(', ')}.` : '', agent.persona].filter(Boolean).join('\n\n');
 
   const ctxLines: string[] = [];
   const repos = input.repos ?? [];
   const workRepo = input.workspace.repoId ? repos.find((r) => r.id === input.workspace.repoId) : undefined;
   if (input.project) {
     // with project_repos the map below lists the repositories; the legacy single repo only without it
-    ctxLines.push(`Projekt: **${input.project.name}**${!repos.length && input.project.githubRepo ? ` (repozytorium ${input.project.githubRepo})` : ''}`);
-    if (input.project.description) ctxLines.push(`Opis projektu: ${input.project.description}`);
+    ctxLines.push(`Project: **${input.project.name}**${!repos.length && input.project.githubRepo ? ` (repository ${input.project.githubRepo})` : ''}`);
+    if (input.project.description) ctxLines.push(`Project description: ${input.project.description}`);
   }
   if (repos.length > 1 || (repos.length === 1 && !workRepo)) {
     ctxLines.push(
       [
-        'Repozytoria projektu (mapa do orientacji, nie uprawnienie):',
-        bullets(repos.map((r) => `${repoMapLine(r)}${r.id === workRepo?.id ? ' **(tu pracujesz)**' : ''}`)),
-        'Jedno zadanie = jedno repozytorium. Gdy zmiana dotyczy kilku repozytoriów, zrób tylko część w swoim repozytorium i zaproponuj osobne zadania dla pozostałych (po jednym na repozytorium).',
-        'Kod repozytoriów z włączonym indeksem przeszukasz tylko do odczytu narzędziem search_code (parametr repo = slug z listy), a plik przeczytasz przez read_code.',
+        'Project repositories (a map for orientation, not a permission):',
+        bullets(repos.map((r) => `${repoMapLine(r)}${r.id === workRepo?.id ? ' **(you work here)**' : ''}`)),
+        'One task = one repository. When a change touches several repositories, do only the part in your repository and propose separate tasks for the others (one per repository).',
+        'You can search the code of repositories with the index turned on, read-only, with the search_code tool (parameter repo = slug from the list), and read a file with read_code.',
       ].join('\n'),
     );
   }
   if (input.task) {
-    ctxLines.push(`Zadanie${input.task.number ? ` #${input.task.number}` : ''}: **${input.task.title}**${input.task.status ? ` (status: ${input.task.status})` : ''}`);
-    if (input.task.description) ctxLines.push(`Opis zadania:\n${input.task.description}`);
+    ctxLines.push(`Task${input.task.number ? ` #${input.task.number}` : ''}: **${input.task.title}**${input.task.status ? ` (status: ${input.task.status})` : ''}`);
+    if (input.task.description) ctxLines.push(`Task description:\n${input.task.description}`);
   }
   const ws = input.workspace;
   ctxLines.push(
     ws.kind === 'worktree'
-      ? `Workspace: git worktree repozytorium ${workRepo ? `**${workRepo.name}** (\`${workRepo.slug}\`)` : 'projektu'} w \`${ws.cwd}\`${ws.branch ? ` na gałęzi \`${ws.branch}\`` : ''}. Commituj na tej gałęzi; nie wypychaj zmian bez polecenia.`
+      ? `Workspace: git worktree of the ${workRepo ? `**${workRepo.name}** (\`${workRepo.slug}\`) repository` : 'project repository'} in \`${ws.cwd}\`${ws.branch ? ` on the branch \`${ws.branch}\`` : ''}. Commit on this branch; do not push changes unless told to.`
       : `Workspace: \`${ws.cwd}\`.`,
   );
   if (input.context.channelId) {
-    ctxLines.push('Uruchomiono z rozmowy na czacie — Twoja odpowiedź trafi do tej rozmowy.');
+    ctxLines.push('Started from a chat conversation; your reply goes to that conversation.');
     if (input.tools.some((t) => t.name === 'ask_choices'))
       ctxLines.push(
-        'Gdy potrzebujesz od osoby decyzji spośród kilku jasnych wariantów, zadaj pytanie narzędziem `ask_choices` (karta z przyciskami A–F) zamiast listy w tekście i zakończ turę. Nie używaj go do pytań otwartych ani gdy możesz rozsądnie zdecydować sam.',
+        'When you need a person to decide between a few clear options, ask with the `ask_choices` tool (a card with A-F buttons) instead of a list in the text, and end the turn. Do not use it for open questions or when you can reasonably decide yourself.',
       );
   }
   if (input.tools.some((t) => t.name === 'request_decision'))
     ctxLines.push(
-      'Gdy bez decyzji osoby nie możesz kontynuować pracy (np. przed nieodwracalnym krokiem), użyj `request_decision`: narzędzie czeka na odpowiedź i zwraca ją albo `timed_out`. Decyzja osoby nie zastępuje wymaganych akceptacji.',
+      'When you cannot continue the work without a person decision (e.g. before an irreversible step), use `request_decision`: the tool waits for the answer and returns it or `timed_out`. A person decision does not replace the required approvals.',
     );
   if (input.tools.some((t) => t.name === 'set_status'))
-    ctxLines.push('Przy pracy dłuższej niż chwila ustaw krótki status (`set_status`, np. „🔍 Przeglądam PR #42”), żeby zespół widział, czym się zajmujesz — zniknie sam po tym przebiegu.');
-  if (input.context.workflowRunId) ctxLines.push(`Jesteś krokiem workflow (przebieg ${input.context.workflowRunId}${input.context.workflowNodeId ? `, węzeł ${input.context.workflowNodeId}` : ''}).`);
-  ctxLines.push(`Data: ${(input.now ?? new Date()).toISOString().slice(0, 10)}.`);
+    ctxLines.push('For work longer than a moment set a short status (`set_status`, e.g. "🔍 Reviewing PR #42") so the team sees what you are doing; it disappears by itself after this run.');
+  if (input.context.workflowRunId) ctxLines.push(`You are a workflow step (run ${input.context.workflowRunId}${input.context.workflowNodeId ? `, node ${input.context.workflowNodeId}` : ''}).`);
+  ctxLines.push(`Date: ${(input.now ?? new Date()).toISOString().slice(0, 10)}.`);
 
   const transcript = input.context.transcript?.trim();
   const transcriptText = transcript ? (transcript.length > MAX_TRANSCRIPT ? `…${transcript.slice(-MAX_TRANSCRIPT)}` : transcript) : '';
@@ -116,40 +115,40 @@ export function buildSystemPrompt(input: PromptInput): string {
 
   const toolsText = input.tools.length
     ? [
-        'Masz narzędzia Hive5 (serwer MCP „hive”):',
-        bullets(input.tools.map((t) => `\`${t.name}\` — ${t.description}`)),
-        'Szukaj w wiedzy organizacji, zanim zgadniesz. Ważne ustalenia zapisuj (`write_knowledge`), fakty o użytkowniku i własne wnioski — w pamięci (`remember`).',
+        'You have Hive5 tools (MCP server "hive"):',
+        bullets(input.tools.map((t) => `\`${t.name}\`: ${t.description}`)),
+        'Search the organization knowledge before you guess. Save important agreements (`write_knowledge`), and facts about the user and your own conclusions in memory (`remember`).',
       ].join('\n')
     : '';
 
-  const skillsText = input.skills.length ? bullets(input.skills.map((s) => `**${s.name}** — ${s.description}`)) + '\n\nUżywaj skilli, gdy pasują do zadania.' : '';
+  const skillsText = input.skills.length ? bullets(input.skills.map((s) => `**${s.name}**: ${s.description}`)) + '\n\nUse skills when they fit the task.' : '';
 
   return [
-    `# Kim jesteś\n\n${identity}`,
-    section('Osobowość', persona),
-    section('Instrukcje', agent.instructions),
-    section('Zasady organizacji i projektu (obowiązkowe)', input.guidelines),
-    section('Uprawnienia', PERMISSION_TEXT[agent.permissions]),
-    section('Kontekst', ctxLines.join('\n')),
-    section('Rozmowa, z której pochodzi zlecenie', transcriptText),
+    `# Who you are\n\n${identity}`,
+    section('Personality', persona),
+    section('Instructions', agent.instructions),
+    section('Organization and project rules (mandatory)', input.guidelines),
+    section('Permissions', PERMISSION_TEXT[agent.permissions]),
+    section('Context', ctxLines.join('\n')),
+    section('The conversation the request comes from', transcriptText),
     input.openQuestions
       ? section(
-          `O co agenci już pytali: ${input.openQuestions.personName}`,
+          `What agents already asked: ${input.openQuestions.personName}`,
           [
-            'Ostatnie pytania agentów do tej osoby (7 dni; rozstrzygnięte — z 2 dni). Zanim o coś zapytasz, sprawdź, czy ktoś już o to nie pytał: nie dubluj otwartych pytań i korzystaj z udzielonych odpowiedzi. Więcej: `list_open_questions`.',
+            'The latest agent questions to this person (7 days; answered ones from 2 days). Before you ask something, check whether someone already asked it: do not duplicate open questions and use the answers given. More: `list_open_questions`.',
             input.openQuestions.text,
           ].join('\n\n'),
         )
       : '',
-    section(`Co wiesz o użytkowniku${input.user ? ` ${input.user.name}` : ''}`, memoryText(input.userMemories)),
-    section('Twoja pamięć', memoryText(input.agentMemories)),
-    section('Skille', skillsText),
-    section('Narzędzia', toolsText),
+    section(`What you know about the user${input.user ? ` ${input.user.name}` : ''}`, memoryText(input.userMemories)),
+    section('Your memory', memoryText(input.agentMemories)),
+    section('Skills', skillsText),
+    section('Tools', toolsText),
     section(
-      'Styl',
+      'Style',
       [
-        'Odpowiadaj po polsku (chyba że użytkownik pisze w innym języku), konkretnie i w markdown. Na końcu krótko podsumuj, co zrobiłeś.',
-        input.replyStyle ? `Ta osoba wybrała styl odpowiedzi: ${AGENT_REPLY_STYLE_PROMPT[input.replyStyle]}` : '',
+        'Reply in Polish (unless the user writes in another language), concretely and in markdown. At the end briefly sum up what you did.',
+        input.replyStyle ? `This person chose the reply style: ${AGENT_REPLY_STYLE_PROMPT[input.replyStyle]}` : '',
       ]
         .filter(Boolean)
         .join('\n'),

@@ -13,15 +13,15 @@ describe('checkPattern', () => {
     expect(hasNestedQuantifier('((ab)*)+')).toBe(true);
     expect(hasNestedQuantifier('(\\d+)*x')).toBe(true);
     expect(hasNestedQuantifier('([a-z]+)*x')).toBe(true);
-    expect(checkPattern('^(a+)+$')).toMatch(/Zagnieżdżone/);
-    expect(checkPattern('(a)\\1')).toMatch(/wsteczne/);
+    expect(checkPattern('^(a+)+$')).toMatch(/Nested quantifiers/);
+    expect(checkPattern('(a)\\1')).toMatch(/Back references/);
     expect(checkPattern('(?<=a)b')).toMatch(/Lookbehind/);
-    expect(checkPattern('a'.repeat(400))).toMatch(/za długie/);
-    expect(checkPattern('([')).toMatch(/Niepoprawne/);
+    expect(checkPattern('a'.repeat(400))).toMatch(/too long/);
+    expect(checkPattern('([')).toMatch(/Invalid regular expression/);
   });
 
   it('is reported by validateFilter', () => {
-    expect(validateFilter({ 'message.body': { $regex: '^(a+)+$' } })[0]).toMatch(/Zagnieżdżone/);
+    expect(validateFilter({ 'message.body': { $regex: '^(a+)+$' } })[0]).toMatch(/Nested quantifiers/);
   });
 });
 

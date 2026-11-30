@@ -31,9 +31,9 @@ import './types.ts';
 /**
  * Agents module (PLAN §4, §4a server runner, §5): agent definitions, sidebar statuses, runs on the
  * Claude provider plugin with the acting user's account, Hive5 tools as in-process MCP, skills and
- * guidelines, approvals, and the "Konta AI" provider account API. Routes: /api/agents/*.
+ * guidelines, approvals, and the "AI accounts" provider account API. Routes: /api/agents/*.
  */
-/** F7: how often due „Wznów po odnowieniu” pauses are continued */
+/** F7: how often due "Resume after reset" pauses are continued */
 const PAUSE_SWEEP_MS = 30_000;
 
 export async function register(ctx: ModuleContext): Promise<void> {
@@ -57,7 +57,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
     return { runId: live.runId };
   };
   reviews.setRunStarter(startTurn);
-  // PLQ-431: line comments on versions and on the live worktree („Wyślij agentowi”)
+  // PLQ-431: line comments on versions and on the live worktree ("Send to the agent")
   const comments = new DiffComments(ctx, reviews);
   comments.setDeps({ start: startTurn, steer: (runId, text, author) => runs.steer(runId, text, author) });
   registerRunMcp(ctx, { tokens, toolsFor: (runId) => runs.toolsForRun(runId) });
@@ -120,7 +120,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
         // F7 / F12: paused runs and braked agent chains wait for the person
         limitPauses: (orgId, userId) => pauseDecisions(ctx.db, orgId, userId),
         chainBrakes: (orgId, userId) => chains.decisionsFor(orgId, userId),
-        // PLQ-430: „Hive5 zdecydował dziś za Ciebie N razy”
+        // PLQ-430: "Hive5 decided for you N times today"
         autoDecided: (orgId, userId) => autonomy.today(orgId, userId),
       }),
     );
@@ -140,15 +140,15 @@ export async function register(ctx: ModuleContext): Promise<void> {
     const paused = await pausedRunIds(ctx.db).catch(() => [] as string[]);
     // PLQ-433: so do runs whose plan waits for a person
     const planning = await planWaitingRunIds(ctx.db).catch(() => [] as string[]);
-    // PLQ-436: runs the restart interrupted wait for „Kontynuuj” (workflow steps and queued runs fail)
+    // PLQ-436: runs the restart interrupted wait for "Continue" (workflow steps and queued runs fail)
     const recovered = await repo.recoverRestartedRuns(ctx.db, [...kept, ...keptDevice, ...paused, ...planning]);
     if (recovered.failed) ctx.log.warn({ failed: recovered.failed }, 'marked runs interrupted by a restart as failed');
     if (recovered.pauseIds.length) {
-      ctx.log.warn({ paused: recovered.pauseIds.length }, 'runs interrupted by a restart wait for „Kontynuuj”');
+      ctx.log.warn({ paused: recovered.pauseIds.length }, 'runs interrupted by a restart wait for "Continue"');
       await runs.announceRestartPauses(recovered.pauseIds).catch((err: unknown) => ctx.log.warn({ err }, 'announcing restart pauses failed'));
     }
     await tokens.cleanup().catch(() => 0);
-    // F7: „Wznów po odnowieniu” — continue the paused runs whose window has reset
+    // F7: "Resume after reset": continue the paused runs whose window has reset
     if (process.env['HIVE_LIMIT_PAUSE_SWEEP'] !== '0') {
       let sweeping = false;
       pauseTimer = setInterval(

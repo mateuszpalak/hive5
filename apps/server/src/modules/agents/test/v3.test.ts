@@ -17,13 +17,13 @@ const OTHER = '22222222-2222-4222-8222-222222222222';
 
 describe('owner commands and invocation policy (pure)', () => {
   it('parses !stop / !reset / !off / !on only as a whole message', () => {
-    expect(parseOwnerCommand('@[Recenzent](agent:3f2b1c9a-1111-4111-8111-111111111111) !stop')).toBe('stop');
+    expect(parseOwnerCommand('@[Reviewer](agent:3f2b1c9a-1111-4111-8111-111111111111) !stop')).toBe('stop');
     expect(parseOwnerCommand('!RESET')).toBe('reset');
     expect(parseOwnerCommand('  !off.  ')).toBe('off');
-    expect(parseOwnerCommand('@recenzent !on')).toBe('on');
-    expect(parseOwnerCommand('Proszę, !stop tego nie rób')).toBeNull();
-    expect(parseOwnerCommand('!stopniowo')).toBeNull();
-    expect(parseOwnerCommand('Zrób to!')).toBeNull();
+    expect(parseOwnerCommand('@reviewer !on')).toBe('on');
+    expect(parseOwnerCommand('Please, !stop do not do that')).toBeNull();
+    expect(parseOwnerCommand('!stopping')).toBeNull();
+    expect(parseOwnerCommand('Do it!')).toBeNull();
   });
 
   it('decides who may start the agent', () => {
@@ -133,12 +133,12 @@ describe('owner commands and invocation policy (pure)', () => {
 
 describe('guard spec (pure)', () => {
   it('extracts acceptance criteria and builds the re-injected context', () => {
-    const md = '# Płatności\n\nOpis.\n\n## Kryteria akceptacji\n- zwrot w 24 h\n- testy zielone\n\n## Notatki\nnic';
-    expect(extractAcceptanceCriteria(md)).toBe('- zwrot w 24 h\n- testy zielone');
-    expect(extractAcceptanceCriteria('bez kryteriów')).toBeNull();
-    const text = reinjectContext({ prompt: 'Napraw zwroty', task: { number: 12, title: 'Zwroty', description: md, status: 'in_progress' } });
-    expect(text).toContain('## Zadanie #12: Zwroty');
-    expect(text).toContain('## Kryteria akceptacji\n- zwrot w 24 h');
+    const md = '# Payments\n\nDescription.\n\n## Acceptance criteria\n- refund within 24 h\n- tests green\n\n## Notes\nnothing';
+    expect(extractAcceptanceCriteria(md)).toBe('- refund within 24 h\n- tests green');
+    expect(extractAcceptanceCriteria('no criteria')).toBeNull();
+    const text = reinjectContext({ prompt: 'Fix refunds', task: { number: 12, title: 'Refunds', description: md, status: 'in_progress' } });
+    expect(text).toContain('## Task #12: Refunds');
+    expect(text).toContain('## Acceptance criteria\n- refund within 24 h');
   });
 
   it('turns the reply guard on only for chat runs and respects the agent settings', () => {
@@ -161,9 +161,9 @@ describe('readable activity (pure)', () => {
     expect(done).toMatchObject({ id: 'e1', status: 'ok', rawRef: { fromSeq: 0, toSeq: 1, toolUseId: 'e1' } });
     t.push(2, { type: 'tool_use', id: 'b1', name: 'Bash', input: { command: 'npx vitest run' } });
     const [tests] = t.push(3, { type: 'tool_result', id: 'b1', output: 'Test Files  1 failed\n Tests  2 failed | 40 passed (42)', isError: true });
-    expect(tests).toMatchObject({ verb: 'tested', outcome: '2 błędy', status: 'error', detail: { failed: 2, passed: 40 } });
+    expect(tests).toMatchObject({ verb: 'tested', outcome: '2 errors', status: 'error', detail: { failed: 2, passed: 40 } });
     t.push(4, { type: 'tool_use', id: 'g1', name: 'Grep', input: { pattern: 'refund' } });
-    expect(t.push(5, { type: 'tool_result', id: 'g1', output: 'Found 5 files\na\nb', isError: false })[0]).toMatchObject({ verb: 'searched', outcome: '5 wyników', collapsedKind: 'search' });
+    expect(t.push(5, { type: 'tool_result', id: 'g1', output: 'Found 5 files\na\nb', isError: false })[0]).toMatchObject({ verb: 'searched', outcome: '5 results', collapsedKind: 'search' });
     t.push(6, { type: 'tool_use', id: 'r1', name: 'Read', input: { file_path: '/elsewhere/x.ts' } });
     // a failed read is never folded away
     expect(t.push(7, { type: 'tool_result', id: 'r1', output: 'ENOENT', isError: true })[0]).toMatchObject({
@@ -175,9 +175,9 @@ describe('readable activity (pure)', () => {
     });
     t.push(8, { type: 'approval_request', requestId: 'a1', title: 'Uruchomienie polecenia: rm -rf build' });
     expect(t.push(9, { type: 'status', status: 'running' })[0]).toMatchObject({ verb: 'asked', status: 'ok' });
-    t.push(10, { type: 'message', text: 'Gotowe — poprawiłem zwroty.' });
-    const finished = t.push(11, { type: 'done', result: 'Gotowe', status: 'succeeded' });
-    expect(finished.at(-1)).toMatchObject({ verb: 'replied', outcome: 'Gotowe — poprawiłem zwroty.' });
+    t.push(10, { type: 'message', text: 'Done, I fixed the refunds.' });
+    const finished = t.push(11, { type: 'done', result: 'Done', status: 'succeeded' });
+    expect(finished.at(-1)).toMatchObject({ verb: 'replied', outcome: 'Done, I fixed the refunds.' });
     expect(t.rows().map((r) => r.verb)).toEqual(['edited', 'tested', 'searched', 'read', 'asked', 'replied']);
   });
 
@@ -185,32 +185,33 @@ describe('readable activity (pure)', () => {
     const t = new ActivityTracker('run2', { cwd: '/ws' });
     t.push(0, { type: 'tool_use', id: 'b1', name: 'Bash', input: { command: 'echo smoke' } });
     const [asked] = t.push(1, { type: 'approval_request', requestId: 'a1', title: 'Uruchomienie polecenia: echo smoke' });
-    expect(asked).toMatchObject({ verb: 'asked', object: 'uruchomienie polecenia „echo smoke”', detail: { forRowId: 'b1' } });
+    expect(asked).toMatchObject({ verb: 'asked', object: 'uruchomienie polecenia "echo smoke"', detail: { forRowId: 'b1' } });
     t.push(2, { type: 'status', status: 'running' });
     expect(t.push(3, { type: 'tool_result', id: 'b1', output: 'smoke', isError: false })[0]).toMatchObject({ verb: 'ran', outcome: 'OK', detail: { exitCode: 0 } });
     t.push(4, { type: 'tool_use', id: 'b2', name: 'Bash', input: { command: 'false' } });
-    expect(t.push(5, { type: 'tool_result', id: 'b2', output: 'Exit code 1', isError: true })[0]).toMatchObject({ outcome: 'błąd (kod 1)', status: 'error' });
+    expect(t.push(5, { type: 'tool_result', id: 'b2', output: 'Exit code 1', isError: true })[0]).toMatchObject({ outcome: 'error (code 1)', status: 'error' });
     expect(t.rows().map((r) => [r.verb, r.object])).toEqual([
-      ['asked', 'uruchomienie polecenia „echo smoke”'],
+      ['asked', 'uruchomienie polecenia "echo smoke"'],
       ['ran', 'echo smoke'],
       ['ran', 'false'],
     ]);
-    expect(approvalObject('MCP: narzędzie')).toBe('MCP „narzędzie”');
-    expect(approvalObject('Zapis pliku')).toBe('zapis pliku');
+    expect(approvalObject('Run command: echo smoke')).toBe('run command "echo smoke"');
+    expect(approvalObject('MCP: tool')).toBe('MCP "tool"');
+    expect(approvalObject('Write file')).toBe('write file');
   });
 
   it('replays persisted events into the same rows', () => {
     const events = [
       { seq: 0, data: { type: 'tool_use' as const, id: 't', name: 'Write', input: { file_path: '/ws/new.md', content: 'a\nb\nc\n' } } },
       { seq: 1, data: { type: 'tool_result' as const, id: 't', output: 'ok', isError: false } },
-      { seq: 2, data: { type: 'guard' as const, guard: 'reply_guard' as const, message: 'Brak odpowiedzi' } },
-      { seq: 3, data: { type: 'error' as const, message: 'Limit wyczerpany' } },
+      { seq: 2, data: { type: 'guard' as const, guard: 'reply_guard' as const, message: 'No reply' } },
+      { seq: 3, data: { type: 'error' as const, message: 'Limit used up' } },
     ];
     const rows = activityFromEvents('r', events, { cwd: '/ws' });
     expect(rows.map((r) => [r.verb, r.object, r.outcome, r.status])).toEqual([
       ['created', 'new.md', '+3', 'ok'],
-      ['guarded', 'brak odpowiedzi w czacie', 'Brak odpowiedzi', 'error'],
-      ['failed', null, 'Limit wyczerpany', 'error'],
+      ['guarded', 'no reply in the chat', 'No reply', 'error'],
+      ['failed', null, 'Limit used up', 'error'],
     ]);
   });
 
@@ -311,9 +312,9 @@ const fakeKnowledge = {
   recall: async (i: { owner: { kind: 'user' | 'agent' }; sharedOnly?: boolean }) => {
     recalled.push(i.owner.kind);
     const item = (content: string) => ({ id: crypto.randomUUID(), orgId, owner: i.owner, content, tags: [], createdAt: new Date().toISOString() });
-    if (i.owner.kind === 'user') return [item('Prywatne: hasło do Wi-Fi')];
+    if (i.owner.kind === 'user') return [item('Private: the Wi-Fi password')];
     // PLQ-414: an owner-only (pre-PLQ-414) memory and a memory shared with the team
-    return [item('Wspólna notatka agenta'), ...(i.sharedOnly ? [] : [item('Notatka agenta właściciela')])];
+    return [item('Shared agent note'), ...(i.sharedOnly ? [] : [item('Owner agent note')])];
   },
   guidelinesFor: async () => ({ docs: [], text: '' }),
 } as unknown as KnowledgeService;
@@ -324,7 +325,7 @@ async function api<T = unknown>(method: string, url: string, token: string, payl
 }
 
 async function createAgent(token: string, extra: Record<string, unknown> = {}): Promise<AgentDetails> {
-  const res = await api<{ agent: AgentDetails }>('POST', '/api/agents', token, { name: 'Strażnik', permissions: 'full', ...extra });
+  const res = await api<{ agent: AgentDetails }>('POST', '/api/agents', token, { name: 'Guardian', permissions: 'full', ...extra });
   expect(res.status).toBe(201);
   return res.body.agent;
 }
@@ -369,18 +370,18 @@ beforeEach(() => {
   recalled.length = 0;
 });
 
-describe('„kto może mnie wołać” (server-side)', () => {
+describe('"who can call me" (server-side)', () => {
   it('stores the policy and refuses chat calls of people outside it with a clear message', async () => {
     const agent = await createAgent(jan.token, { invocationPolicy: { mode: 'owner', allowlist: [] } });
     expect(agent).toMatchObject({ ownerId: jan.user.id, invocationPolicy: { mode: 'owner', allowlist: [] }, disabledAt: null });
     const ch = channel('public', [jan.user.id, ewa.user.id]);
 
-    await expect(chatRun(agent.id, ch, ewa.user.id, '@Strażnik pomóż')).rejects.toMatchObject({
+    await expect(chatRun(agent.id, ch, ewa.user.id, '@Guardian help')).rejects.toMatchObject({
       status: 403,
       code: 'agent_invocation_denied',
-      message: expect.stringContaining('Nie możesz wołać tego agenta'),
+      message: expect.stringContaining('You cannot call this agent'),
     });
-    const mine = await chatRun(agent.id, ch, jan.user.id, 'hej');
+    const mine = await chatRun(agent.id, ch, jan.user.id, 'hey');
     expect((await mine.done).status).toBe('succeeded');
 
     // allowlist: only the owner can change it; non-members are rejected
@@ -388,18 +389,18 @@ describe('„kto może mnie wołać” (server-side)', () => {
     expect((await api('PATCH', `/api/agents/${agent.id}`, jan.token, { invocationPolicy: { mode: 'allowlist', allowlist: [crypto.randomUUID()] } })).status).toBe(400);
     const patched = await api<{ agent: AgentDetails }>('PATCH', `/api/agents/${agent.id}`, jan.token, { invocationPolicy: { mode: 'allowlist', allowlist: [ewa.user.id] } });
     expect(patched.body.agent.invocationPolicy).toEqual({ mode: 'allowlist', allowlist: [ewa.user.id] });
-    expect((await (await chatRun(agent.id, ch, ewa.user.id, 'teraz mogę')).done).status).toBe('succeeded');
+    expect((await (await chatRun(agent.id, ch, ewa.user.id, 'now I can')).done).status).toBe('succeeded');
   });
 
   it('applies to workflow / automation use — the owner always may', async () => {
     const agent = await createAgent(jan.token, { invocationPolicy: { mode: 'nobody', allowlist: [] } });
-    await expect(agents().runAgent(agent.id, { prompt: 'krok', actingUserId: ewa.user.id, context: { workflowRunId: crypto.randomUUID() } })).rejects.toMatchObject({ status: 403 });
-    const own = await agents().runAgent(agent.id, { prompt: 'krok', actingUserId: jan.user.id, context: { workflowRunId: crypto.randomUUID() } });
+    await expect(agents().runAgent(agent.id, { prompt: 'step', actingUserId: ewa.user.id, context: { workflowRunId: crypto.randomUUID() } })).rejects.toMatchObject({ status: 403 });
+    const own = await agents().runAgent(agent.id, { prompt: 'step', actingUserId: jan.user.id, context: { workflowRunId: crypto.randomUUID() } });
     expect((await own.done).status).toBe('succeeded');
     // the manual run endpoint enforces it too
-    const denied = await api<{ error: { message: string } }>('POST', `/api/agents/${agent.id}/runs`, ewa.token, { prompt: 'zrób' });
+    const denied = await api<{ error: { message: string } }>('POST', `/api/agents/${agent.id}/runs`, ewa.token, { prompt: 'do it' });
     expect(denied.status).toBe(403);
-    expect(denied.body.error.message).toMatch(/Kto może mnie wołać/);
+    expect(denied.body.error.message).toMatch(/Who can call me/);
   });
 });
 
@@ -410,42 +411,42 @@ describe('owner commands in the chat', () => {
     const busy = await chatRun(agent.id, ch, jan.user.id, 'wait');
     await new Promise((r) => setTimeout(r, 50));
 
-    await expect(chatRun(agent.id, ch, ewa.user.id, '!stop')).rejects.toMatchObject({ status: 403, message: expect.stringContaining('tylko właściciel') });
-    const stop = await chatRun(agent.id, ch, jan.user.id, '@Strażnik !stop');
-    expect(await stop.done).toMatchObject({ status: 'succeeded', result: expect.stringContaining('Zatrzymano bieżący przebieg') });
+    await expect(chatRun(agent.id, ch, ewa.user.id, '!stop')).rejects.toMatchObject({ status: 403, message: expect.stringContaining('Only the agent owner') });
+    const stop = await chatRun(agent.id, ch, jan.user.id, '@Guardian !stop');
+    expect(await stop.done).toMatchObject({ status: 'succeeded', result: expect.stringContaining('Stopped the current run') });
     expect((await busy.done).status).toBe('cancelled');
     const cmdRun = await runDetail(stop.runId);
     expect(cmdRun.run).toMatchObject({ prompt: '!stop', status: 'succeeded', context: expect.objectContaining({ ownerCommand: 'stop' }) });
 
     const off = await chatRun(agent.id, ch, jan.user.id, '!off');
-    expect((await off.done).result).toMatch(/^Wyłączono agenta Strażnik/);
+    expect((await off.done).result).toMatch(/^Turned off the agent Guardian/);
     expect((await api<{ agent: AgentDetails }>('GET', `/api/agents/${agent.id}`, jan.token)).body.agent.disabledAt).toBeTruthy();
     // disabled: chat mentions and workflows are refused, also for the owner
-    await expect(chatRun(agent.id, ch, ewa.user.id, 'hej')).rejects.toMatchObject({ code: 'agent_disabled', message: expect.stringContaining('jest wyłączony') });
+    await expect(chatRun(agent.id, ch, ewa.user.id, 'hey')).rejects.toMatchObject({ code: 'agent_disabled', message: expect.stringContaining('is turned off') });
     await expect(agents().runAgent(agent.id, { prompt: 'x', actingUserId: jan.user.id, context: { workflowRunId: crypto.randomUUID() } })).rejects.toMatchObject({ code: 'agent_disabled' });
     // an org admin may switch it back on
     const on = await chatRun(agent.id, ch, ola.user.id, '!on');
-    expect((await on.done).result).toMatch(/^Włączono agenta/);
-    expect((await (await chatRun(agent.id, ch, ewa.user.id, 'hej')).done).status).toBe('succeeded');
+    expect((await on.done).result).toMatch(/^Turned on the agent/);
+    expect((await (await chatRun(agent.id, ch, ewa.user.id, 'hey')).done).status).toBe('succeeded');
   });
 
   it('owner commands are not work: left out of the run history; replies name the agent grammatically', async () => {
     const agent = await createAgent(jan.token);
     const ch = channel('public', [jan.user.id]);
-    const work = await agents().runAgent(agent.id, { prompt: 'prawdziwa praca', actingUserId: jan.user.id });
+    const work = await agents().runAgent(agent.id, { prompt: 'real work', actingUserId: jan.user.id });
     await work.done;
     const reset = await chatRun(agent.id, ch, jan.user.id, '!reset');
-    expect((await reset.done).result).toBe('Zaczynam od nowa: kolejne rozmowy z agentem Strażnik nie będą kontynuować poprzednich sesji.');
+    expect((await reset.done).result).toBe('Starting over: the next conversations with the agent Guardian will not continue the previous sessions.');
     await (
       await chatRun(agent.id, ch, jan.user.id, '!off')
     ).done;
     const again = await chatRun(agent.id, ch, jan.user.id, '!off');
-    expect((await again.done).result).toMatch(/^Agent Strażnik jest już wyłączony/);
+    expect((await again.done).result).toMatch(/^Agent Guardian is already turned off/);
     await (
       await chatRun(agent.id, ch, jan.user.id, '!on')
     ).done;
     const page = await api<{ runs: AgentRunDetails[] }>('GET', `/api/agents/${agent.id}`, jan.token);
-    expect(page.body.runs.map((r) => r.prompt)).toEqual(['prawdziwa praca']);
+    expect(page.body.runs.map((r) => r.prompt)).toEqual(['real work']);
     // the command run itself still opens (the chat links to it)
     expect((await runDetail(reset.runId)).run.prompt).toBe('!reset');
   });
@@ -457,7 +458,7 @@ describe('owner commands in the chat', () => {
     // the author can still edit the prompt (the form re-sends unchanged safeguards)…
     const cur = (await api<{ agent: AgentDetails }>('GET', `/api/agents/${agent.id}`, jan.token)).body.agent;
     const edit = await api('PATCH', `/api/agents/${agent.id}`, jan.token, {
-      description: 'nowy opis',
+      description: 'new description',
       invocationPolicy: cur.invocationPolicy ?? undefined,
       guards: cur.guards ?? undefined,
       ownerId: ewa.user.id,
@@ -476,15 +477,15 @@ describe('owner commands in the chat', () => {
   it('!reset starts a new session: earlier conversations are not resumed', async () => {
     const agent = await createAgent(jan.token);
     const ch = channel('public', [jan.user.id]);
-    const first = await agents().runAgent(agent.id, { prompt: 'pierwsza', actingUserId: jan.user.id, context: { conversationKey: 'k1' } });
+    const first = await agents().runAgent(agent.id, { prompt: 'first', actingUserId: jan.user.id, context: { conversationKey: 'k1' } });
     await first.done;
-    const second = await agents().runAgent(agent.id, { prompt: 'druga', actingUserId: jan.user.id, context: { conversationKey: 'k1' } });
+    const second = await agents().runAgent(agent.id, { prompt: 'second', actingUserId: jan.user.id, context: { conversationKey: 'k1' } });
     await second.done;
     expect(fakeState().sessions.at(-1)?.resumeSessionId).toBeTruthy();
     await (
       await chatRun(agent.id, ch, jan.user.id, '!reset')
     ).done;
-    const third = await agents().runAgent(agent.id, { prompt: 'trzecia', actingUserId: jan.user.id, context: { conversationKey: 'k1' } });
+    const third = await agents().runAgent(agent.id, { prompt: 'third', actingUserId: jan.user.id, context: { conversationKey: 'k1' } });
     await third.done;
     expect(fakeState().sessions.at(-1)?.resumeSessionId).toBeUndefined();
   });
@@ -493,45 +494,45 @@ describe('owner commands in the chat', () => {
 describe('provenance and owner-only capabilities', () => {
   it('stores the cause of every run and keeps the agent memory out of untrusted runs', async () => {
     const agent = await createAgent(jan.token);
-    const own = await agents().runAgent(agent.id, { prompt: 'hej', actingUserId: jan.user.id });
+    const own = await agents().runAgent(agent.id, { prompt: 'hey', actingUserId: jan.user.id });
     await own.done;
     expect((await runDetail(own.runId)).run.provenance).toEqual({ kind: 'user', actorId: jan.user.id, onBehalfOfOwner: true });
-    expect(fakeState().sessions.at(-1)?.systemPrompt).toContain('Notatka agenta właściciela');
-    // PLQ-434: „full” reaches the executor as ask_first; the server allows everything but stop rules (stop-rules.test.ts)
+    expect(fakeState().sessions.at(-1)?.systemPrompt).toContain('Owner agent note');
+    // PLQ-434: "full" reaches the executor as ask_first; the server allows everything but stop rules (stop-rules.test.ts)
     expect(fakeState().sessions.at(-1)?.permissionMode).toBe('ask_first');
 
     // an automation on the owner's account triggered by a webhook
     const hook = await agents().runAgent(agent.id, {
-      prompt: 'hej',
+      prompt: 'hey',
       actingUserId: jan.user.id,
       context: { automationId: crypto.randomUUID(), provenance: { kind: 'webhook', sourceId: 'github:delivery-1', onBehalfOfOwner: true } },
     });
     await hook.done;
     const detail = await runDetail(hook.runId);
     expect(detail.run.provenance).toEqual({ kind: 'webhook', sourceId: 'github:delivery-1', onBehalfOfOwner: false });
-    expect(detail.restrictions).toEqual(expect.arrayContaining(['bez pamięci agenta i jego prywatnej wiedzy', 'wiadomości tylko w tej rozmowie i na kanałach publicznych']));
+    expect(detail.restrictions).toEqual(expect.arrayContaining(['without the agent memory and its private knowledge', 'messages only in this conversation and in public channels']));
     const prompt = fakeState().sessions.at(-1)!.systemPrompt;
-    // a „full” agent asks before using tools in a webhook-triggered run
+    // a "full" agent asks before using tools in a webhook-triggered run
     expect(fakeState().sessions.at(-1)?.permissionMode).toBe('ask_first');
-    expect(detail.restrictions).toContain('narzędzia wymagają zgody (zamiast trybu „pełny dostęp”)');
-    expect(prompt).not.toContain('Notatka agenta właściciela');
-    expect(prompt).not.toContain('Prywatne: hasło do Wi-Fi');
+    expect(detail.restrictions).toContain('tools need permission (instead of the "full access" mode)');
+    expect(prompt).not.toContain('Owner agent note');
+    expect(prompt).not.toContain('Private: the Wi-Fi password');
 
-    // PLQ-414 „shared agent”: another person who calls the agent gets their own memory AND the
+    // PLQ-414 "shared agent": another person who calls the agent gets their own memory AND the
     // agent's shared memory (one agent, one memory for the team) — never the owner's personal one
     const ch = channel('public', [jan.user.id, ewa.user.id]);
     await (
-      await chatRun(agent.id, ch, ewa.user.id, 'hej')
+      await chatRun(agent.id, ch, ewa.user.id, 'hey')
     ).done;
     const third = fakeState().sessions.at(-1)!.systemPrompt;
-    expect(third).toContain('Prywatne: hasło do Wi-Fi');
-    expect(third).toContain('Wspólna notatka agenta');
-    expect(third).not.toContain('Notatka agenta właściciela');
-    const ewaRun = await agents().runAgent(agent.id, { prompt: 'hej', actingUserId: ewa.user.id });
+    expect(third).toContain('Private: the Wi-Fi password');
+    expect(third).toContain('Shared agent note');
+    expect(third).not.toContain('Owner agent note');
+    const ewaRun = await agents().runAgent(agent.id, { prompt: 'hey', actingUserId: ewa.user.id });
     await ewaRun.done;
     await t.bus.idle();
     expect(detailOf((await api<{ restrictions: string[] }>('GET', `/api/agents/runs/${ewaRun.runId}`, ewa.token)).body)).toContain(
-      'tylko pamięć agenta udostępniona zespołowi (bez prywatnych wpisów właściciela)',
+      'only the agent memory shared with the team (without the owner private entries)',
     );
   });
 
@@ -540,14 +541,14 @@ describe('provenance and owner-only capabilities', () => {
     const secret = channel('private', [jan.user.id]);
     const open = channel('public', [jan.user.id]);
     const ctx = { automationId: crypto.randomUUID(), provenance: { kind: 'webhook' as const, onBehalfOfOwner: false } };
-    const denied = await agents().runAgent(agent.id, { prompt: `tool:post_message ${JSON.stringify({ body: 'tajne', channelId: secret.id })}`, actingUserId: jan.user.id, context: ctx });
-    expect(await denied.done).toMatchObject({ status: 'failed', result: expect.stringContaining('tylko w rozmowie') });
-    const ok = await agents().runAgent(agent.id, { prompt: `tool:post_message ${JSON.stringify({ body: 'jawne', channelId: open.id })}`, actingUserId: jan.user.id, context: ctx });
+    const denied = await agents().runAgent(agent.id, { prompt: `tool:post_message ${JSON.stringify({ body: 'secret', channelId: secret.id })}`, actingUserId: jan.user.id, context: ctx });
+    expect(await denied.done).toMatchObject({ status: 'failed', result: expect.stringContaining('only in the conversation') });
+    const ok = await agents().runAgent(agent.id, { prompt: `tool:post_message ${JSON.stringify({ body: 'public', channelId: open.id })}`, actingUserId: jan.user.id, context: ctx });
     expect((await ok.done).status).toBe('succeeded');
-    expect(posted).toEqual([{ channelId: open.id, body: 'jawne' }]);
+    expect(posted).toEqual([{ channelId: open.id, body: 'public' }]);
     // recall about the agent is refused for the webhook run
     const recall = await agents().runAgent(agent.id, { prompt: 'tool:recall {"about":"agent"}', actingUserId: jan.user.id, context: ctx });
-    expect((await recall.done).result).toContain('nie ma dostępu do pamięci agenta');
+    expect((await recall.done).result).toContain('has no access to the agent memory');
   });
 });
 
@@ -556,15 +557,15 @@ describe('guard hooks reach the provider session', () => {
     const agent = await createAgent(jan.token, { guards: { todoContinuation: { enabled: true, maxPerPrompt: 2 }, replyGuard: true, reinjectAfterCompact: true } });
     const ch = channel('public', [jan.user.id]);
     await (
-      await chatRun(agent.id, ch, jan.user.id, 'hej')
+      await chatRun(agent.id, ch, jan.user.id, 'hey')
     ).done;
     expect(fakeState().sessions.at(-1)?.guards).toMatchObject({
       todoContinuation: { enabled: true, maxPerPrompt: 2 },
       replyGuard: true,
-      reinject: { enabled: true, context: expect.stringContaining('## Polecenie') },
+      reinject: { enabled: true, context: expect.stringContaining('## Instruction') },
     });
     await (
-      await agents().runAgent(agent.id, { prompt: 'hej', actingUserId: jan.user.id })
+      await agents().runAgent(agent.id, { prompt: 'hey', actingUserId: jan.user.id })
     ).done;
     expect(fakeState().sessions.at(-1)?.guards?.replyGuard).toBe(false);
     const off = await api<{ agent: AgentDetails }>('PATCH', `/api/agents/${agent.id}`, jan.token, {
@@ -630,9 +631,9 @@ describe('usage per turn and readable activity', () => {
       ['read', 'src/a.ts', null, 'ok', 'read'],
       ['read', 'src/b.ts', null, 'ok', 'read'],
       ['edited', 'src/pay.ts', '+2 −1', 'ok', null],
-      ['tested', 'npm test', '2 błędy', 'error', null],
-      ['guarded', 'niedokończone TODO', 'Niedokończone TODO (1)', 'error', null],
-      ['replied', null, 'Poprawione', 'ok', null],
+      ['tested', 'npm test', '2 errors', 'error', null],
+      ['guarded', 'unfinished TODO', 'Unfinished TODO (1)', 'error', null],
+      ['replied', null, 'Fixed', 'ok', null],
     ]);
     // live rows: created running, then updated in place with the result
     expect(live.filter((r) => r.id === 'e1').map((r) => r.status)).toEqual(['running', 'ok']);
@@ -670,7 +671,7 @@ describe('integration tools: workflow gate opinion and channel canvas (p.3a, p.1
     });
     const done = await run.done;
     expect(done.status).toBe('succeeded');
-    expect(done.result).toContain('nie liczy się jako akceptacja człowieka');
+    expect(done.result).toContain('does not count as human approval');
     expect(decisions.at(-1)).toEqual({ runId, nodeId: 'gate', agentId: agent.id, decision: 'approve', comment: 'LGTM', onBehalfOfOwner: true });
     // a run without the owner's authority (webhook) may not touch other gates…
     const hookCtx = { automationId: crypto.randomUUID(), provenance: { kind: 'webhook' as const, onBehalfOfOwner: false } };
@@ -679,7 +680,7 @@ describe('integration tools: workflow gate opinion and channel canvas (p.3a, p.1
       actingUserId: jan.user.id,
       context: hookCtx,
     });
-    expect((await foreign.done).result).toContain('tylko na bramce przebiegu workflow, w którym działasz');
+    expect((await foreign.done).result).toContain('only on a gate of the workflow run you work in');
     // …and its opinion on its own gate is not attributed to the owner
     const ownGate = await agents().runAgent(agent.id, {
       prompt: `tool:workflow_gate_decide ${JSON.stringify({ nodeId: 'gate', decision: 'approve' })}`,
@@ -693,14 +694,14 @@ describe('integration tools: workflow gate opinion and channel canvas (p.3a, p.1
       prompt: `tool:workflow_gate_decide ${JSON.stringify({ runId: crypto.randomUUID(), nodeId: 'gate', decision: 'reject' })}`,
       actingUserId: jan.user.id,
     });
-    expect((await other.done).result).toContain('Nie znaleziono przebiegu');
+    expect((await other.done).result).toContain('Workflow run not found');
   });
 
   it('adds the canvas tools to runs, restricted for runs without the owner authority', async () => {
     const agent = await createAgent(jan.token);
     const ch = channel('public', [jan.user.id]);
     await (
-      await chatRun(agent.id, ch, jan.user.id, 'hej')
+      await chatRun(agent.id, ch, jan.user.id, 'hey')
     ).done;
     expect(
       fakeState()
@@ -710,7 +711,7 @@ describe('integration tools: workflow gate opinion and channel canvas (p.3a, p.1
     expect(canvasInputs.at(-1)).toMatchObject({ orgId, agentId: agent.id, actingUserId: jan.user.id, channelId: ch.id, onlyRunChannelOrPublic: false });
     const ctx = { automationId: crypto.randomUUID(), provenance: { kind: 'webhook' as const, onBehalfOfOwner: false } };
     await (
-      await agents().runAgent(agent.id, { prompt: 'hej', actingUserId: jan.user.id, context: ctx })
+      await agents().runAgent(agent.id, { prompt: 'hey', actingUserId: jan.user.id, context: ctx })
     ).done;
     expect(canvasInputs.at(-1)).toMatchObject({ onlyRunChannelOrPublic: true, channelId: null });
   });

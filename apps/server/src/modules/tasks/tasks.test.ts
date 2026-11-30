@@ -119,8 +119,8 @@ beforeAll(async () => {
     getThreadTranscript: async () => ({
       channelId,
       threadId: rootMessageId,
-      messages: [message(rootMessageId, 'Logowanie przez Google nie działa na desktopie\nszczegóły…', null), message(randomUUID(), 'Potwierdzam, błąd 500', rootMessageId)],
-      markdown: '**Ala**: Logowanie przez Google nie działa na desktopie\n**Bartek**: Potwierdzam, błąd 500',
+      messages: [message(rootMessageId, 'Google login does not work on desktop\ndetails…', null), message(randomUUID(), 'Confirmed, error 500', rootMessageId)],
+      markdown: '**Ala**: Google login does not work on desktop\n**Bartek**: Confirmed, error 500',
     }),
     getChannelUserIds: async () => [owner.id],
     canRead: async (userId: string) => userId === owner.id,
@@ -153,14 +153,14 @@ describe('tasks', () => {
 
   it('creates tasks with per-project numbers on a board with default columns', async () => {
     const created = t.bus.waitFor('task.created');
-    const a = await createTask({ title: '  Pierwsze zadanie ', labels: ['bug', 'Bug', ' ui '], priority: 'high' });
+    const a = await createTask({ title: '  First task ', labels: ['bug', 'Bug', ' ui '], priority: 'high' });
     expect((await created).task.id).toBe(a.id);
-    const b = await createTask({ title: 'Drugie', status: 'todo', assignee: { kind: 'user', id: member.id } });
-    expect(a).toMatchObject({ number: 1, title: 'Pierwsze zadanie', status: 'backlog', labels: ['bug', 'ui'], priority: 'high', source: { kind: 'hive' } });
+    const b = await createTask({ title: 'Second', status: 'todo', assignee: { kind: 'user', id: member.id } });
+    expect(a).toMatchObject({ number: 1, title: 'First task', status: 'backlog', labels: ['bug', 'ui'], priority: 'high', source: { kind: 'hive' } });
     expect(b).toMatchObject({ number: 2, status: 'todo', assignee: { kind: 'user', id: member.id } });
     const { columns, tasks } = await board();
     expect(columns.map((c) => c.key)).toEqual(['backlog', 'todo', 'in_progress', 'in_review', 'done']);
-    expect(columns.map((c) => c.name)).toEqual(['Backlog', 'Do zrobienia', 'W toku', 'W przeglądzie', 'Gotowe']);
+    expect(columns.map((c) => c.name)).toEqual(['Backlog', 'To do', 'In progress', 'In review', 'Done']);
     expect(tasks.map((x) => x.number).sort()).toEqual([1, 2]);
   });
 
@@ -174,9 +174,9 @@ describe('tasks', () => {
   });
 
   it('updates fields, records activity and emits events', async () => {
-    const task = await createTask({ title: 'Do aktualizacji' });
+    const task = await createTask({ title: 'To update' });
     const updated = t.bus.waitFor('task.updated', (p) => p.task.id === task.id);
-    const res = await api('PATCH', `/${task.id}`, { status: 'in_progress', priority: 'urgent', labels: ['backend'], description: 'Opis', dueAt: '2026-12-24T10:00:00.000Z' }, member.token);
+    const res = await api('PATCH', `/${task.id}`, { status: 'in_progress', priority: 'urgent', labels: ['backend'], description: 'Description', dueAt: '2026-12-24T10:00:00.000Z' }, member.token);
     expect(res.statusCode, res.body).toBe(200);
     const ev = await updated;
     expect(ev.changes).toEqual(expect.arrayContaining(['status', 'priority', 'labels', 'description', 'dueAt']));
@@ -186,7 +186,7 @@ describe('tasks', () => {
     expect(detail.key).toMatch(/^WEBA-\d+$/);
     const kinds = detail.activity.map((a) => a.kind);
     expect(kinds).toEqual(['created', 'updated', 'status_changed', 'priority_changed', 'labels_changed']);
-    expect(detail.activity.find((a) => a.kind === 'status_changed')!.data).toMatchObject({ from: 'backlog', to: 'in_progress', toName: 'W toku' });
+    expect(detail.activity.find((a) => a.kind === 'status_changed')!.data).toMatchObject({ from: 'backlog', to: 'in_progress', toName: 'In progress' });
     expect(detail.activity[1]!.actor).toEqual({ kind: 'user', id: member.id });
 
     // no-op patch: no new activity
@@ -219,8 +219,8 @@ describe('tasks', () => {
     const list = async (qs: string) => ((await api('GET', `/projects/${projectId}/tasks?${qs}`)).json() as { tasks: Task[] }).tasks.map((x) => x.title);
     await createTask({ title: 'Raport miesięczny', assignee: { kind: 'user', id: owner.id }, labels: ['raport'] });
     expect(await list('assignee=me')).toEqual(['Raport miesięczny']);
-    expect(await list(`assignee=user:${member.id}`)).toEqual(['Drugie']);
-    expect(await list('label=raport,bug')).toEqual(expect.arrayContaining(['Raport miesięczny', 'Pierwsze zadanie']));
+    expect(await list(`assignee=user:${member.id}`)).toEqual(['Second']);
+    expect(await list('label=raport,bug')).toEqual(expect.arrayContaining(['Raport miesięczny', 'First task']));
     expect(await list('q=miesieczny')).toEqual(['Raport miesięczny']);
     expect(await list('q=raport')).toEqual(['Raport miesięczny']);
     expect(await list('source=linear')).toEqual([]);
@@ -230,22 +230,22 @@ describe('tasks', () => {
   });
 
   it('configures columns and moves tasks out of removed ones', async () => {
-    const qa = await createTask({ title: 'W przeglądzie', status: 'in_review' });
+    const qa = await createTask({ title: 'In review', status: 'in_review' });
     const columnsEvent = t.bus.waitFor('task.columns.updated');
     const res = await api('PUT', `/projects/${projectId}/columns`, {
       columns: [
-        { key: 'backlog', name: 'Pomysły' },
-        { key: 'todo', name: 'Do zrobienia' },
-        { key: 'in_progress', name: 'W toku' },
-        { name: 'Testy QA', color: '#ff0000' },
-        { key: 'done', name: 'Gotowe', isDone: true },
+        { key: 'backlog', name: 'Ideas' },
+        { key: 'todo', name: 'To do' },
+        { key: 'in_progress', name: 'In progress' },
+        { name: 'Tests QA', color: '#ff0000' },
+        { key: 'done', name: 'Done', isDone: true },
       ],
       moveTo: 'in_progress',
     });
     expect(res.statusCode, res.body).toBe(200);
     const { columns } = res.json() as { columns: TaskColumn[] };
-    expect(columns.map((c) => c.key)).toEqual(['backlog', 'todo', 'in_progress', 'testy_qa', 'done']);
-    expect(columns[0]!.name).toBe('Pomysły');
+    expect(columns.map((c) => c.key)).toEqual(['backlog', 'todo', 'in_progress', 'tests_qa', 'done']);
+    expect(columns[0]!.name).toBe('Ideas');
     expect((await columnsEvent).columns).toHaveLength(5);
     const moved = (await api('GET', `/${qa.id}`)).json() as { task: Task };
     expect(moved.task.status).toBe('in_progress');
@@ -264,23 +264,23 @@ describe('tasks', () => {
     await api('PUT', `/projects/${projectId}/columns`, {
       columns: [
         { key: 'backlog', name: 'Backlog' },
-        { key: 'todo', name: 'Do zrobienia' },
-        { key: 'in_progress', name: 'W toku' },
-        { key: 'in_review', name: 'W przeglądzie' },
-        { key: 'done', name: 'Gotowe', isDone: true },
+        { key: 'todo', name: 'To do' },
+        { key: 'in_progress', name: 'In progress' },
+        { key: 'in_review', name: 'In review' },
+        { key: 'done', name: 'Done', isDone: true },
       ],
     });
   });
 
   it('handles comments with author permissions and notifies the assignee', async () => {
-    const task = await createTask({ title: 'Z komentarzami', assignee: { kind: 'user', id: member.id } });
-    const notified = t.bus.waitFor('notification', (p) => p.notification.title.startsWith('Nowy komentarz'));
-    const res = await api('POST', `/${task.id}/comments`, { body: 'Zerknij proszę' });
+    const task = await createTask({ title: 'With comments', assignee: { kind: 'user', id: member.id } });
+    const notified = t.bus.waitFor('notification', (p) => p.notification.title.startsWith('New comment'));
+    const res = await api('POST', `/${task.id}/comments`, { body: 'Please take a look' });
     expect(res.statusCode).toBe(201);
     const { comment } = res.json() as { comment: TaskComment };
     expect((await notified).notification.link).toBe(`/tasks/${task.id}`);
     expect((await api('PATCH', `/${task.id}/comments/${comment.id}`, { body: 'hack' }, member.token)).statusCode).toBe(403);
-    const edited = await api('PATCH', `/${task.id}/comments/${comment.id}`, { body: 'Zerknij proszę 🙏' });
+    const edited = await api('PATCH', `/${task.id}/comments/${comment.id}`, { body: 'Please take a look 🙏' });
     expect((edited.json() as { comment: TaskComment }).comment.editedAt).not.toBeNull();
     expect((await api('DELETE', `/${task.id}/comments/${comment.id}`, undefined, member.token)).statusCode).toBe(403);
     expect((await api('DELETE', `/${task.id}/comments/${comment.id}`)).statusCode).toBe(204);
@@ -291,21 +291,21 @@ describe('tasks', () => {
     const res = await api('POST', '/from-conversation', { projectId, messageId: rootMessageId });
     expect(res.statusCode, res.body).toBe(201);
     const { task } = res.json() as { task: Task };
-    expect(task.title).toBe('Logowanie przez Google nie działa na desktopie');
+    expect(task.title).toBe('Google login does not work on desktop');
     expect(task.context.conversation).toMatchObject({ channelId, messageId: rootMessageId, threadId: rootMessageId });
-    expect(task.context.conversation!.transcript).toContain('błąd 500');
+    expect(task.context.conversation!.transcript).toContain('error 500');
     expect(task.links).toEqual([{ kind: 'message', channelId, messageId: rootMessageId }]);
     // not a member of the channel
     expect((await api('POST', '/from-conversation', { projectId, messageId: rootMessageId }, member.token)).statusCode).toBe(403);
   });
 
   it('assigns a task to an agent and runs it with the task context', async () => {
-    const task = await createTask({ title: 'Napraw logowanie', description: 'Szczegóły w rozmowie', status: 'todo' });
+    const task = await createTask({ title: 'Fix the login', description: 'Details in the conversation', status: 'todo' });
     const assignees = (await api('GET', '/assignees')).json() as { users: { id: string }[]; agents: { id: string }[] };
     expect(assignees.agents.map((a) => a.id)).toEqual([agentId]);
     expect(assignees.users.map((u) => u.id)).toEqual(expect.arrayContaining([owner.id, member.id]));
 
-    const res = await api('POST', `/${task.id}/assign-agent`, { agentId, instruction: 'Dodaj test regresji' });
+    const res = await api('POST', `/${task.id}/assign-agent`, { agentId, instruction: 'Add a regression test' });
     expect(res.statusCode, res.body).toBe(200);
     const body = res.json() as { task: Task; runId: string };
     expect(body.runId).toBe(runId);
@@ -314,21 +314,21 @@ describe('tasks', () => {
     expect(calledAgent).toBe(agentId);
     expect(opts.actingUserId).toBe(owner.id);
     expect(opts.context).toMatchObject({ taskId: task.id, projectId });
-    expect(opts.prompt).toContain('Napraw logowanie');
-    expect(opts.prompt).toContain('Dodaj test regresji');
+    expect(opts.prompt).toContain('Fix the login');
+    expect(opts.prompt).toContain('Add a regression test');
     expect((body.task.context['agentRuns'] as { status: string }[])[0]!.status).toBe('running');
 
-    finishRun({ runId, status: 'succeeded', result: 'Naprawione w PR #12', error: null });
+    finishRun({ runId, status: 'succeeded', result: 'Fixed in PR #12', error: null });
     await vi.waitFor(async () => {
       const d = (await api('GET', `/${task.id}`)).json() as { task: Task; comments: TaskComment[]; activity: TaskActivity[] };
-      expect(d.comments.map((c) => c.body)).toEqual(['Naprawione w PR #12']);
+      expect(d.comments.map((c) => c.body)).toEqual(['Fixed in PR #12']);
       expect(d.comments[0]!.author).toEqual({ kind: 'agent', id: agentId });
       expect(d.task.status).toBe('in_review');
       expect((d.task.context['agentRuns'] as { status: string }[])[0]!.status).toBe('succeeded');
       expect(d.activity.map((a) => a.kind)).toEqual(expect.arrayContaining(['agent_run_started', 'agent_run_finished']));
     });
     // the bus fallback is idempotent
-    await t.bus.emit('agent.run.finished', { runId, agentId, status: 'succeeded', result: 'Naprawione w PR #12', error: null });
+    await t.bus.emit('agent.run.finished', { runId, agentId, status: 'succeeded', result: 'Fixed in PR #12', error: null });
     await t.bus.idle();
     const d = (await api('GET', `/${task.id}`)).json() as { comments: TaskComment[] };
     expect(d.comments).toHaveLength(1);
@@ -347,7 +347,7 @@ describe('tasks', () => {
     expect(activity.filter((a) => a.kind === 'workflow_finished')).toHaveLength(1);
     expect(activity.map((a) => a.kind)).toContain('workflow_started');
 
-    const other = await createTask({ title: 'Drugi workflow' });
+    const other = await createTask({ title: 'Second workflow' });
     const res = await api('POST', `/${other.id}/run-workflow`, { workflowId });
     expect(res.statusCode, res.body).toBe(200);
     expect((res.json() as { runId: string }).runId).toBe(workflowRunId);
@@ -356,16 +356,16 @@ describe('tasks', () => {
   it('passes the trigger provenance to a workflow started for a new task (p.3b)', async () => {
     startRun.mockClear();
     const provenance = { kind: 'webhook' as const, sourceId: 'sentry:1', onBehalfOfOwner: false };
-    const task = await t.services.tasks.createTask({ orgId, projectId, title: 'Z webhooka', startWorkflowId: workflowId, startWorkflowProvenance: provenance }, { kind: 'user', id: owner.id });
+    const task = await t.services.tasks.createTask({ orgId, projectId, title: 'From a webhook', startWorkflowId: workflowId, startWorkflowProvenance: provenance }, { kind: 'user', id: owner.id });
     expect(startRun).toHaveBeenCalledWith(expect.objectContaining({ workflowId, taskId: task.id, provenance }));
     // without it the workflow derives the cause from `startedBy`
     startRun.mockClear();
-    await t.services.tasks.createTask({ orgId, projectId, title: 'Ręcznie', startWorkflowId: workflowId }, { kind: 'user', id: owner.id });
+    await t.services.tasks.createTask({ orgId, projectId, title: 'By hand', startWorkflowId: workflowId }, { kind: 'user', id: owner.id });
     expect(startRun.mock.calls[0]![0]).not.toHaveProperty('provenance');
   });
 
   it('deletes tasks', async () => {
-    const task = await createTask({ title: 'Do usunięcia' });
+    const task = await createTask({ title: 'To delete' });
     const deleted = t.bus.waitFor('task.deleted', (p) => p.taskId === task.id);
     expect((await api('DELETE', `/${task.id}`)).statusCode).toBe(204);
     expect((await deleted).projectId).toBe(projectId);
@@ -373,11 +373,11 @@ describe('tasks', () => {
   });
 
   it('exposes the service to other modules', async () => {
-    const task = await t.services.tasks.createTask({ orgId, projectId, title: 'Z automatyzacji' }, { kind: 'system' });
+    const task = await t.services.tasks.createTask({ orgId, projectId, title: 'From an automation' }, { kind: 'system' });
     expect(task.createdBy).toEqual({ kind: 'system' });
     const updated = await t.services.tasks.updateTask(task.id, { status: 'done' }, { kind: 'agent', id: agentId });
     expect(updated.status).toBe('done');
     expect((await t.services.tasks.getTask(task.id))?.status).toBe('done');
-    await expect(t.services.tasks.createTask({ orgId: randomUUID(), projectId, title: 'x' }, { kind: 'system' })).rejects.toThrow(/projektu/);
+    await expect(t.services.tasks.createTask({ orgId: randomUUID(), projectId, title: 'x' }, { kind: 'system' })).rejects.toThrow(/Project not found/);
   });
 });

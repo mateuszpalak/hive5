@@ -383,11 +383,11 @@ export function activityTool(row: Pick<AgentActivityRow, 'verb' | 'object'>): { 
     default:
       break;
   }
-  if (/^(wiedza|dokument wiedzy)/.test(object)) return known('knowledge');
-  if (/^(zadanie|lista zadań)/.test(object)) return known('tasks');
-  if (object === 'pamięć') return known('memory');
-  if (object === 'dokument kanału') return known('canvas');
-  if (/^(kod:|plik )/.test(object)) return known('code');
+  if (/^(knowledge: |knowledge document$)/.test(object)) return known('knowledge');
+  if (/^(task|task list)(: |$)/.test(object)) return known('tasks');
+  if (object === 'memory') return known('memory');
+  if (object === 'channel document') return known('canvas');
+  if (/^(code: |file )/.test(object)) return known('code');
   if (row.verb === 'searched') return known('search');
   if (row.verb !== 'called') return known('files');
   // „github: create_issue” → github; „skill: review” → Skill; a bare tool name stays as it is

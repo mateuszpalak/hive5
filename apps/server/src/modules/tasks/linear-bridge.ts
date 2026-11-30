@@ -178,13 +178,13 @@ export function createLinearBridge(ctx: ModuleContext, service: TasksServiceImpl
     try {
       plugin = await ctx.plugins.getApp('linear', installed.installation.version).catch(() => ctx.plugins.getApp('linear'));
     } catch (err) {
-      return { ok: false, reason: 'misconfigured', error: `Nie można załadować pluginu Linear: ${(err as Error).message}` };
+      return { ok: false, reason: 'misconfigured', error: `Cannot load the Linear plugin: ${(err as Error).message}` };
     }
-    if (!isSyncPlugin(plugin)) return { ok: false, reason: 'misconfigured', error: 'Ta wersja pluginu Linear nie obsługuje synchronizacji zadań' };
+    if (!isSyncPlugin(plugin)) return { ok: false, reason: 'misconfigured', error: 'This version of the Linear plugin does not support task sync' };
     const raw = (await marketplace.getAppSettings({ orgId, slug: 'linear' }).catch(() => null)) ?? installed.installation.settings;
     const parsed = plugin.settingsSchema.safeParse(raw);
     if (!parsed.success) {
-      return { ok: false, reason: 'misconfigured', error: `Uzupełnij ustawienia Linear: ${parsed.error.issues.map((i) => i.message).join(', ')}` };
+      return { ok: false, reason: 'misconfigured', error: `Complete the Linear settings: ${parsed.error.issues.map((i) => i.message).join(', ')}` };
     }
     const settings = parsed.data;
     const appCtx: Ctx = {
@@ -343,7 +343,7 @@ export function createLinearBridge(ctx: ModuleContext, service: TasksServiceImpl
 
   async function doSync(orgId: Id): Promise<SyncResult> {
     const r = await resolve(orgId);
-    if (!r) return { created: 0, updated: 0, skipped: 0, error: 'Aplikacja Linear nie jest zainstalowana' };
+    if (!r) return { created: 0, updated: 0, skipped: 0, error: 'The Linear app is not installed' };
     if (!r.ok) {
       await writeStatus(orgId, { lastError: r.error, lastSyncAt: new Date().toISOString() });
       return { created: 0, updated: 0, skipped: 0, error: r.error };
@@ -417,12 +417,12 @@ export function createLinearBridge(ctx: ModuleContext, service: TasksServiceImpl
 
   async function handleWebhook(req: WebhookRequest): Promise<{ status: number; body: JsonObject | ApiErrorBody }> {
     const orgId = await orgForWebhook(req);
-    if (!orgId) return { status: 400, body: apiErrorBody('bad_request', 'Brak parametru ?org=<ID organizacji>') };
+    if (!orgId) return { status: 400, body: apiErrorBody('bad_request', 'Missing parameter ?org=<organization ID>') };
     const r = await resolve(orgId);
-    if (!r) return { status: 404, body: apiErrorBody('not_found', 'Aplikacja Linear nie jest zainstalowana') };
+    if (!r) return { status: 404, body: apiErrorBody('not_found', 'The Linear app is not installed') };
     if (!r.ok) return { status: 409, body: apiErrorBody('misconfigured', r.error) };
-    if (!r.settings.webhookSecret) return { status: 401, body: apiErrorBody('unauthorized', 'Webhook Linear nie ma skonfigurowanego sekretu') };
-    if (!r.plugin.taskSync.verifyWebhook(r.settings, req)) return { status: 401, body: apiErrorBody('unauthorized', 'Niepoprawny podpis webhooka') };
+    if (!r.settings.webhookSecret) return { status: 401, body: apiErrorBody('unauthorized', 'The Linear webhook has no configured secret') };
+    if (!r.plugin.taskSync.verifyWebhook(r.settings, req)) return { status: 401, body: apiErrorBody('unauthorized', 'Invalid webhook signature') };
 
     const parsed = r.plugin.taskSync.parseWebhook(req.body ?? req.rawBody);
     if (!parsed) return { status: 200, body: { ok: true, ignored: true } };
