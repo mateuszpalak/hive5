@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { KnowledgeDoc, KnowledgeSearchHit, KnowledgeService, MemoryItem } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import { setEmbeddingBackendFactory } from './config.ts';
@@ -246,6 +246,9 @@ describe('graceful fallback', () => {
 
   it('reports a server without embeddings', async () => {
     setEmbeddingBackendFactory(null);
+    // The server admin's switch, set explicitly: the ambient environment must not decide this test
+    // (CI runs the whole suite with HIVE_EMBEDDINGS=fake, which turns the fake model on).
+    vi.stubEnv('HIVE_EMBEDDINGS', 'off');
     const off = await createTestApp({ modules: ['knowledge'] });
     try {
       const tok = (await off.login('ala@example.com', 'Ala')).token;
@@ -257,6 +260,7 @@ describe('graceful fallback', () => {
       expect((await call(off, tok, 'POST', '/semantic/reindex')).status).toBe(400);
     } finally {
       await off.close();
+      vi.unstubAllEnvs();
     }
   });
 });

@@ -79,7 +79,8 @@ pub fn user_content(text: &str, attachments: &[AttachmentInput], cwd: &Path, tur
             images.push(json!({"type": "image", "source": {"type": "base64", "media_type": a.mime_type.to_ascii_lowercase(), "data": base64::engine::general_purpose::STANDARD.encode(&bytes)}}));
             continue;
         }
-        let dir = cwd.join(".hive/attachments").join(turn.to_string());
+        // one component per join: the path listed for the agent uses the platform's separator only
+        let dir = cwd.join(".hive").join("attachments").join(turn.to_string());
         std::fs::create_dir_all(&dir).map_err(|e| RpcError::internal(format!("Cannot save the attachment: {e}")))?;
         let mut name = sanitize_name(&a.name);
         let mut target = dir.join(&name);
@@ -155,9 +156,10 @@ mod tests {
         assert_eq!(blocks.len(), 2);
         let text = blocks[0]["text"].as_str().unwrap();
         assert!(text.starts_with("Look\n\nAttachments:\n- "));
-        assert!(text.contains(".hive/attachments/3/notes.txt"));
+        let saved = ws.path().join(".hive").join("attachments").join("3").join("notes.txt");
+        assert!(text.contains(&format!("- {}\n", saved.display())), "{text}");
         assert_eq!(blocks[1]["source"]["media_type"], "image/png");
-        assert_eq!(std::fs::read_to_string(ws.path().join(".hive/attachments/3/notes.txt")).unwrap(), "hello");
+        assert_eq!(std::fs::read_to_string(&saved).unwrap(), "hello");
     }
 
     #[test]
