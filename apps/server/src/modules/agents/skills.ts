@@ -3,7 +3,8 @@ import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import semver from 'semver';
 import { z } from 'zod';
-import type { Id, MarketplaceService } from '@hive/contracts';
+import { isItemRelativePath, type Id, type MarketplaceService } from '@hive/contracts';
+import { resolveItemFile } from '../../sdk.ts';
 
 /**
  * Agent Skills (`SKILL.md` with YAML frontmatter) are materialised into the run's workspace at
@@ -131,7 +132,9 @@ export async function resolveSkills(
       if (dir) manifest = await readManifest(join(dir, 'manifest.json'), opts.log);
     }
     const info = manifestInfo(manifest, opts.log);
-    if (!dir || !existsSync(join(dir, info.entry))) {
+    const file = dir ? await resolveItemFile(dir, info.entry) : null;
+    if (!file?.ok) {
+      if (file && file.reason !== 'missing') opts.log?.warn({ slug, entry: info.entry, reason: file.reason }, 'skill entry is not a file inside the skill directory; skipping it');
       missing.push(slug);
       continue;
     }
@@ -152,6 +155,8 @@ export async function materializeSkills(cwd: string, sources: SkillSource[]): Pr
   }
   const out: MaterializedSkill[] = [];
   for (const src of sources) {
+    // resolveSkills checked the entry; this keeps the copy and the rm below inside the target
+    if (!isItemRelativePath(src.entry)) continue;
     const target = join(root, src.slug);
     if (existsSync(target) && !existsSync(join(target, MARKER))) {
       // the repository ships its own skill with this name: keep it

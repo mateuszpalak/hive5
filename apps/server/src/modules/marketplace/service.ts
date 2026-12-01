@@ -6,7 +6,7 @@ import { toJsonObject, type CatalogItem, type Id, type Installation, type Instal
 import type { AppContext, SettingsField, ToolDefinition } from '@hive/plugin-sdk';
 import { MANIFEST_FILE } from '@hive/plugin-sdk/node';
 import type { ModuleContext, Queryable } from '../../sdk.ts';
-import { badRequest, conflict, createPluginKv, HttpError, notFound, sm } from '../../sdk.ts';
+import { badRequest, conflict, createPluginKv, HttpError, notFound, resolveItemFile, sm } from '../../sdk.ts';
 import { CatalogIndex, dependenciesOf, loadCatalog, readTextFiles, type CatalogLoadError, type CatalogVersion } from './catalog.ts';
 import { automationFileSchema, toWorkflowGraph, workflowFileSchema } from './formats.ts';
 import { parseCatalogManifest, type CatalogManifest } from './channel-template.ts';
@@ -315,7 +315,9 @@ export function createMarketplaceService(ctx: ModuleContext): MarketplaceService
       // automation.json `settings` (project / channel pickers, strings …) filled in after installing
       try {
         const dir = await dirFor(orgId, entry);
-        const raw = JSON.parse(await readFile(join(dir, entry.manifest.automation.entry), 'utf8')) as unknown;
+        const path = await itemFile(dir, entry.manifest.automation.entry, entry);
+        if (!path) return [];
+        const raw = JSON.parse(await readFile(path, 'utf8')) as unknown;
         const file = automationFileSchema.safeParse(raw);
         if (file.success) {
           return file.data.settings.map((st) => ({
@@ -338,10 +340,19 @@ export function createMarketplaceService(ctx: ModuleContext): MarketplaceService
   async function resolvedManifest(entry: CatalogVersion, dir: string): Promise<CatalogManifest> {
     const m = entry.manifest;
     if (m.kind === 'agent' && !m.agent.instructions && m.agent.instructionsFile) {
-      const file = join(dir, m.agent.instructionsFile);
-      if (existsSync(file)) return { ...m, agent: { ...m.agent, instructions: await readFile(file, 'utf8') } };
+      const file = await itemFile(dir, m.agent.instructionsFile, entry);
+      if (file) return { ...m, agent: { ...m.agent, instructions: await readFile(file, 'utf8') } };
     }
     return m;
+  }
+
+  /** A manifest-named file inside the item dir (PLQ-521); null when missing or refused (refusals are logged). */
+  async function itemFile(dir: string, name: string, item: { kind: CatalogKind; slug: string; version: string }): Promise<string | null> {
+    const file = await resolveItemFile(dir, name);
+    if (file.ok) return file.path;
+    if (file.reason !== 'missing')
+      log.warn({ kind: item.kind, slug: item.slug, version: item.version, entry: name, reason: file.reason }, 'manifest entry is not a file inside the item directory; skipping it');
+    return null;
   }
 
   async function dirFor(orgId: Id, entry: CatalogVersion): Promise<string> {
@@ -691,8 +702,8 @@ export function createMarketplaceService(ctx: ModuleContext): MarketplaceService
       const entry = index.get('workflow', slug, version ?? row?.version ?? index.latest('workflow', slug)?.version ?? '');
       if (!entry || entry.manifest.kind !== 'workflow') return null;
       const dir = await dirFor(orgId, entry);
-      const file = join(dir, entry.manifest.workflow.entry);
-      if (!existsSync(file)) return null;
+      const file = await itemFile(dir, entry.manifest.workflow.entry, entry);
+      if (!file) return null;
       return toWorkflowGraph(workflowFileSchema.parse(JSON.parse(await readFile(file, 'utf8'))));
     },
   };

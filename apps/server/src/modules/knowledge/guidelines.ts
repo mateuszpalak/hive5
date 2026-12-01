@@ -1,7 +1,6 @@
 import { readFile } from 'node:fs/promises';
-import { isAbsolute, relative, resolve } from 'node:path';
 import type { Id, KnowledgeDoc } from '@hive/contracts';
-import type { ModuleContext } from '../../sdk.ts';
+import { resolveItemFile, type ModuleContext } from '../../sdk.ts';
 import { normalizeTags } from './text.ts';
 import { toDoc } from './mapping.ts';
 import type { DocRow } from './types.ts';
@@ -13,14 +12,6 @@ const DOC_COLS = `d.id, d.org_id, d.scope_kind, d.project_id, d.user_id, d.agent
 export interface GuidelineChange {
   doc: KnowledgeDoc;
   change: 'created' | 'updated' | 'deleted';
-}
-
-/** Resolve `entry` inside `dir`, refusing paths that escape it. */
-export function resolveEntry(dir: string, entry: string): string | null {
-  const full = resolve(dir, entry);
-  const rel = relative(resolve(dir), full);
-  if (!rel || rel.startsWith('..') || isAbsolute(rel)) return null;
-  return full;
 }
 
 interface GuidelineManifest {
@@ -57,16 +48,17 @@ export async function syncMarketplaceGuidelines(ctx: ModuleContext, orgId: Id): 
     if (!item) continue;
     const manifest = item.manifest as GuidelineManifest;
     const entry = typeof manifest.guideline?.entry === 'string' ? manifest.guideline.entry : 'GUIDELINE.md';
-    const file = resolveEntry(item.dir, entry);
-    if (!file) {
-      ctx.log.warn({ slug: inst.slug, entry }, 'guideline entry outside of its directory; skipped');
+    const file = await resolveItemFile(item.dir, entry);
+    if (!file.ok) {
+      if (file.reason === 'missing') ctx.log.warn({ slug: inst.slug, entry }, 'cannot read guideline file');
+      else ctx.log.warn({ slug: inst.slug, entry, reason: file.reason }, 'guideline entry is not a file inside its directory; skipped');
       continue;
     }
     let body: string;
     try {
-      body = await readFile(file, 'utf8');
+      body = await readFile(file.path, 'utf8');
     } catch (err) {
-      ctx.log.warn({ err, slug: inst.slug, file }, 'cannot read guideline file');
+      ctx.log.warn({ err, slug: inst.slug, file: file.path }, 'cannot read guideline file');
       continue;
     }
     const title = (typeof manifest.name === 'string' && manifest.name.trim()) || inst.slug;
