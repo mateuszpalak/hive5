@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import semver from 'semver';
+import { z } from 'zod';
 import type { Id, MarketplaceService } from '@hive/contracts';
 
 /**
@@ -57,20 +58,43 @@ export function ensureSkillFrontmatter(markdown: string, slug: string, fallbackD
   return { text, name, description };
 }
 
-async function readJson(path: string): Promise<Record<string, unknown> | null> {
+/** The manifest fields a skill uses; a field of the wrong type falls back to its default. */
+const skillManifestSchema = z.object({
+  description: z.string().optional().catch(undefined),
+  version: z.string().optional().catch(undefined),
+  skill: z
+    .object({ entry: z.string().optional().catch(undefined) })
+    .optional()
+    .catch(undefined),
+});
+
+type SkillLog = { warn(obj: object, msg: string): void };
+
+/** Read a catalog `manifest.json`: missing file = null, invalid JSON is logged and treated as missing. */
+async function readManifest(path: string, log: SkillLog | undefined): Promise<unknown> {
+  let text: string;
   try {
-    return JSON.parse(await readFile(path, 'utf8')) as Record<string, unknown>;
+    text = await readFile(path, 'utf8');
   } catch {
+    return null;
+  }
+  try {
+    const value: unknown = JSON.parse(text);
+    return value;
+  } catch (err) {
+    log?.warn({ err, path }, 'skill manifest is not valid JSON; using defaults');
     return null;
   }
 }
 
-function manifestInfo(manifest: Record<string, unknown> | null): { entry: string; description: string; version: string | null } {
-  const skill = manifest?.['skill'] as { entry?: unknown } | undefined;
+function manifestInfo(manifest: unknown, log?: SkillLog): { entry: string; description: string; version: string | null } {
+  const parsed = manifest === null || manifest === undefined ? null : skillManifestSchema.safeParse(manifest);
+  if (parsed && !parsed.success) log?.warn({ issues: parsed.error.issues }, 'skill manifest is not an object; using defaults');
+  const m = parsed?.success ? parsed.data : undefined;
   return {
-    entry: typeof skill?.entry === 'string' ? skill.entry : 'SKILL.md',
-    description: typeof manifest?.['description'] === 'string' ? manifest['description'] : '',
-    version: typeof manifest?.['version'] === 'string' ? manifest['version'] : null,
+    entry: m?.skill?.entry ?? 'SKILL.md',
+    description: m?.description ?? '',
+    version: m?.version ?? null,
   };
 }
 
@@ -84,26 +108,29 @@ async function catalogSkillDir(catalogDir: string, slug: string): Promise<string
 }
 
 /** Find skill files: the org's marketplace installation first, then the built-in catalog. */
-export async function resolveSkills(slugs: string[], opts: { orgId: Id; marketplace?: MarketplaceService | undefined; catalogDir: string }): Promise<{ found: SkillSource[]; missing: string[] }> {
+export async function resolveSkills(
+  slugs: string[],
+  opts: { orgId: Id; marketplace?: MarketplaceService | undefined; catalogDir: string; log?: SkillLog | undefined },
+): Promise<{ found: SkillSource[]; missing: string[] }> {
   const found: SkillSource[] = [];
   const missing: string[] = [];
   for (const slug of [...new Set(slugs)]) {
     let dir: string | null = null;
-    let manifest: Record<string, unknown> | null = null;
+    let manifest: unknown = null;
     try {
       const item = await opts.marketplace?.getInstalledItem({ orgId: opts.orgId, kind: 'skill', slug });
       if (item && item.installation.enabled !== false && existsSync(item.dir)) {
         dir = item.dir;
-        manifest = item.manifest as Record<string, unknown>;
+        manifest = item.manifest;
       }
     } catch {
       /* marketplace unavailable: fall back to the catalog */
     }
     if (!dir) {
       dir = await catalogSkillDir(opts.catalogDir, slug);
-      if (dir) manifest = await readJson(join(dir, 'manifest.json'));
+      if (dir) manifest = await readManifest(join(dir, 'manifest.json'), opts.log);
     }
-    const info = manifestInfo(manifest);
+    const info = manifestInfo(manifest, opts.log);
     if (!dir || !existsSync(join(dir, info.entry))) {
       missing.push(slug);
       continue;

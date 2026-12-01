@@ -1,4 +1,4 @@
-import type { Actor, AgentRunEvent, CreateTaskInput, Id, JsonObject, KnowledgeDocType, MarketplaceService, RunProvenance, Task, TasksService, WorkflowNode } from '@hive/contracts';
+import type { Actor, AgentRunEvent, CreateTaskInput, Id, JsonObject, KnowledgeDocType, RunProvenance, Task, TasksService, WorkflowNode } from '@hive/contracts';
 import { describeProvenance, payerBlockReason, provenanceHasOwnerAuthority } from '@hive/contracts';
 import type { AppContext, AppPlugin } from '@hive/plugin-sdk';
 import type { ModuleContext, ServerMessage } from '../../sdk.ts';
@@ -389,10 +389,9 @@ function errText(err: unknown): string {
  */
 export async function checkAppAction(ctx: ModuleContext, orgId: Id, action: string, params: JsonObject, key: string): Promise<ActionCheckResult> {
   const slug = action.split('.')[0] ?? '';
-  const marketplace = ctx.services.optional('marketplace') as
-    (MarketplaceService & { getAppContext?: (i: { orgId: Id; slug: string }) => Promise<{ plugin: unknown; context: AppContext }> }) | undefined;
+  const marketplace = ctx.services.optional('marketplace');
   let handle: { plugin: unknown; context: AppContext } | null = null;
-  if (marketplace && typeof marketplace.getAppContext === 'function') {
+  if (marketplace) {
     try {
       handle = await marketplace.getAppContext({ orgId, slug });
     } catch (err) {
@@ -401,7 +400,7 @@ export async function checkAppAction(ctx: ModuleContext, orgId: Id, action: stri
   }
   if (!handle) {
     const automations = ctx.services.optional('automations');
-    if (automations && typeof automations.checkAppAction === 'function') return automations.checkAppAction(orgId, action, params, key);
+    if (automations) return automations.checkAppAction(orgId, action, params, key);
     return { status: 'unknown', reason: `App "${slug}" is unavailable; cannot check whether the action ${action} was done` };
   }
   const checker = (handle.plugin as CheckablePlugin).actionChecks?.[action];
@@ -435,17 +434,9 @@ function asActor(v: unknown, run: RunRow, scope?: Record<string, unknown>, admin
   return null;
 }
 
-/** Tasks module extension (declared in tasks/types.ts): create-or-reuse by dedupe key. */
-type DedupingTasks = TasksService & {
-  createTaskDeduped?: (input: CreateTaskInput & { dedupeKey: string }, actor: Actor) => Promise<{ task: Task; reused: boolean }>;
-  findTaskByDedupeKey?: (orgId: Id, key: string, opts?: { openOnly?: boolean }) => Promise<Task | null>;
-};
-
 /** Create a task once per key (a re-run after a crash finds the task instead of duplicating it). */
-async function createTaskOnce(tasks: TasksService, input: CreateTaskInput, key: string, actor: Actor): Promise<{ task: Task; reused: boolean }> {
-  const t = tasks as DedupingTasks;
-  if (typeof t.createTaskDeduped === 'function') return t.createTaskDeduped({ ...input, dedupeKey: key }, actor);
-  return { task: await tasks.createTask(input, actor), reused: false };
+function createTaskOnce(tasks: TasksService, input: CreateTaskInput, key: string, actor: Actor): Promise<{ task: Task; reused: boolean }> {
+  return tasks.createTaskDeduped({ ...input, dedupeKey: key }, actor);
 }
 
 interface BuiltinAction {
@@ -509,8 +500,8 @@ export const BUILTIN_ACTIONS: Record<string, BuiltinAction> = {
       return { status: 'succeeded', output: { taskId: task.id, taskNumber: task.number, reused } };
     },
     async check(ctx, run, p, key) {
-      const tasks = ctx.services.optional('tasks') as DedupingTasks | undefined;
-      if (!tasks || typeof tasks.findTaskByDedupeKey !== 'function') return { status: 'unknown', reason: 'The tasks module cannot check whether the task was created' };
+      const tasks = ctx.services.optional('tasks');
+      if (!tasks) return { status: 'unknown', reason: 'The tasks module cannot check whether the task was created' };
       const task = await tasks.findTaskByDedupeKey(run.orgId, s(p['dedupeKey']) || `workflow:${key}`);
       return task ? { status: 'found', output: { taskId: task.id, taskNumber: task.number, reused: true } } : { status: 'not_found' };
     },

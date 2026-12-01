@@ -262,7 +262,7 @@ declare module '@hive/contracts' {
      * Crash recovery of workflow actions: did the attempt with this idempotency key already
      * happen? (plugin `actionChecks`; `unknown` when the app cannot tell)
      */
-    checkAppAction?(orgId: Id, action: string, input: JsonObject, idempotencyKey: string): Promise<ActionCheckResult>;
+    checkAppAction(orgId: Id, action: string, input: JsonObject, idempotencyKey: string): Promise<ActionCheckResult>;
   }
 }
 

@@ -578,7 +578,7 @@ export class AutomationEngine {
         };
         let task: Task;
         let reused = false;
-        if (taskKey && typeof services.tasks.createTaskDeduped === 'function') {
+        if (taskKey) {
           ({ task, reused } = await services.tasks.createTaskDeduped({ ...input, dedupeKey: taskKey }, owner));
         } else {
           task = await services.tasks.createTask(input, owner);
