@@ -507,9 +507,11 @@ mod tests {
     fn command_resolution() {
         let mut env = HashMap::new();
         env.insert("SHELL".to_string(), "/bin/bash".to_string());
-        assert_eq!(resolve_command(&TerminalSessionSpec::default(), &env), vec!["/bin/bash"]);
         let spec = TerminalSessionSpec { command: Some(vec!["htop".into()]), ..Default::default() };
         assert_eq!(resolve_command(&spec, &env), vec!["htop"]);
-        assert_eq!(resolve_command(&TerminalSessionSpec::default(), &HashMap::new()), vec!["/bin/sh"]);
+        // the default shell: $SHELL (else /bin/sh) on unix, PowerShell on Windows whatever $SHELL says
+        let (with_shell, without) = if cfg!(windows) { ("powershell", "powershell") } else { ("/bin/bash", "/bin/sh") };
+        assert_eq!(resolve_command(&TerminalSessionSpec::default(), &env), vec![with_shell]);
+        assert_eq!(resolve_command(&TerminalSessionSpec::default(), &HashMap::new()), vec![without]);
     }
 }
