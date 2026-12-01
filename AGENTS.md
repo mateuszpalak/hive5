@@ -231,8 +231,6 @@ Run what your change can break; don't re-run unchanged broad suites for a docs-o
 **Known environment-specific failures** (report them as such, don't "fix" them in an unrelated PR):
 
 - `plugins/claude/test/sandbox.test.ts` fails on macOS (`/var` vs `/private/var` temp paths).
-- `crates/hive5-core/tests/runner.rs`: intermittent `run.accepted` / `run.event` ordering race on a
-  busy machine; passes alone.
 
 **Evidence discipline**
 

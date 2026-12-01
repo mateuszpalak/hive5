@@ -794,6 +794,12 @@ user's own Codex login (`~/.codex`); `job.resumeSessionId` is then a Codex threa
 `seq` is **per run** (1, 2, …), independent of the daemon's global seq. The server ignores
 messages with `seq ≤` the last one it stored for the run (idempotent replay).
 
+Order on one connection: `run.accepted` (or `run.rejected`) comes before every other message of
+that run. Session events that arrive while the session is still being started are held and sent
+after `run.accepted`, in their order (PLQ-519). A duplicate `run.start` for a run that is still
+starting gets no second `run.accepted`. After a reconnect the runner does not repeat
+`run.accepted`; `run.resume` resends only the outbox (seq'd messages).
+
 ### 10.4 Reconnect & resume
 
 - Outbox: every `run.*` message the runner sends with a seq is appended to
