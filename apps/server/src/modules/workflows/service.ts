@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { z } from 'zod';
 import type { Id, JsonObject, WorkflowDefinition, WorkflowGraph, WorkflowRun, WorkflowsService } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, notFound, sm } from '../../sdk.ts';
@@ -17,6 +18,29 @@ export interface WorkflowsModule {
   updateDefinition(id: Id, patch: { name?: string; description?: string; projectId?: Id | null; graph?: unknown; note?: string }, userId: Id): Promise<DefinitionView>;
   archiveDefinition(id: Id, userId: Id): Promise<DefinitionView>;
   syncMarketplaceWorkflow(orgId: Id, slug: string): Promise<DefinitionView | null>;
+}
+
+const catalogWorkflowFileSchema = z.record(z.string(), z.unknown());
+
+/**
+ * Read a catalog `workflow.json` as a plain object. A missing, unparsable or non-object file is
+ * logged and read as `{}`: the graph then comes from the marketplace conversion or fails
+ * validation in `normalizeGraph`, which the caller reports.
+ */
+export async function readCatalogWorkflowFile(path: string, log: { warn(obj: object, msg: string): void }): Promise<Record<string, unknown>> {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(await readFile(path, 'utf8'));
+  } catch (err) {
+    log.warn({ err, path }, 'cannot read catalog workflow file; using an empty one');
+    return {};
+  }
+  const parsed = catalogWorkflowFileSchema.safeParse(raw);
+  if (!parsed.success) {
+    log.warn({ path }, 'catalog workflow file is not a JSON object; using an empty one');
+    return {};
+  }
+  return parsed.data;
 }
 
 export function createWorkflowsModule(ctx: ModuleContext): WorkflowsModule {
@@ -141,12 +165,7 @@ export function createWorkflowsModule(ctx: ModuleContext): WorkflowsModule {
       if (!item) return null;
       const manifest = item.manifest as JsonObject & { name?: string; description?: string; version?: string; workflow?: { entry?: string } };
       const entry = (manifest.workflow && typeof manifest.workflow === 'object' && typeof manifest.workflow.entry === 'string' && manifest.workflow.entry) || 'workflow.json';
-      let raw: Record<string, unknown> = {};
-      try {
-        raw = JSON.parse(await readFile(join(item.dir, entry), 'utf8')) as Record<string, unknown>;
-      } catch {
-        raw = {};
-      }
+      const raw = await readCatalogWorkflowFile(join(item.dir, entry), ctx.log);
       // the marketplace module converts catalog workflow.json to the contracts graph when it can
       const converted = await marketplace.getWorkflowGraph({ orgId, slug, version: item.installation.version }).catch(() => null);
       const graph = normalizeGraph(converted ?? raw);

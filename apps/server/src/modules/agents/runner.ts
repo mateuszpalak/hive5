@@ -1526,7 +1526,7 @@ export class RunManager {
       await this.#d.reviews?.beginRun(runId, workspace);
       const caps = this.#caps(options);
 
-      const { found, missing } = await resolveSkills(agent.skills, { orgId: agent.orgId, marketplace: ctx.services.optional('marketplace'), catalogDir: ctx.config.catalogDir });
+      const { found, missing } = await resolveSkills(agent.skills, { orgId: agent.orgId, marketplace: ctx.services.optional('marketplace'), catalogDir: ctx.config.catalogDir, log: ctx.log });
       const skills = await materializeSkills(workspace.cwd, found);
       if (missing.length) emit({ type: 'thinking', text: `Unavailable skills: ${missing.join(', ')}` });
 
@@ -1773,7 +1773,7 @@ export class RunManager {
       const stripped = await this.#d.workspaces.neutralizeClaudeSettings(workspace.cwd);
       if (stripped.length) io.emit({ type: 'thinking', text: `Skipped the Claude Code settings from the repository: ${stripped.join(', ')}` });
 
-      const { found, missing } = await resolveSkills(agent.skills, { orgId: agent.orgId, marketplace: ctx.services.optional('marketplace'), catalogDir: ctx.config.catalogDir });
+      const { found, missing } = await resolveSkills(agent.skills, { orgId: agent.orgId, marketplace: ctx.services.optional('marketplace'), catalogDir: ctx.config.catalogDir, log: ctx.log });
       const skills = await materializeSkills(workspace.cwd, found);
       if (missing.length) io.emit({ type: 'thinking', text: `Unavailable skills: ${missing.join(', ')}` });
 
