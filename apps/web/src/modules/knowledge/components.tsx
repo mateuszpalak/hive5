@@ -232,7 +232,7 @@ export function useInternalLinkHandler(): (e: MouseEvent<HTMLElement>) => void {
 
 /** Current search params as strings. */
 export function useSearchParams(): Record<string, string | undefined> {
-  const search: Record<string, unknown> = useRouterState({ select: (s) => s.location.search as unknown as Record<string, unknown> });
+  const search = useRouterState({ select: (s): Record<string, unknown> => s.location.search });
   return useMemo(() => {
     const out: Record<string, string | undefined> = {};
     for (const [k, v] of Object.entries(search)) if (v !== undefined && v !== null && v !== '') out[k] = String(v);

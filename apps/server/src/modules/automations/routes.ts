@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { roleAtLeast, type Id, type JsonObject, type OrgRole } from '@hive/contracts';
+import { jsonObjectSchema, roleAtLeast, type Id, type JsonObject, type OrgRole } from '@hive/contracts';
 import { forbidden, notFound, type ModuleContext, sm } from '../../sdk.ts';
 import { COMMON_VARIABLES, INTERNAL_EVENTS, WEBHOOK_EVENT_LABELS } from './catalog.ts';
 import type { Integrations } from './integrations.ts';
@@ -11,7 +11,7 @@ import type { AutomationsCore } from './service.ts';
 
 const idParams = z.object({ id: z.string().uuid() });
 const slugParams = z.object({ slug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/) });
-const jsonObject = z.record(z.string(), z.json()) as unknown as z.ZodType<JsonObject>;
+const jsonObject = jsonObjectSchema;
 
 async function optionalList<T>(fn: (() => Promise<T[]>) | undefined): Promise<T[] | null> {
   if (!fn) return null;

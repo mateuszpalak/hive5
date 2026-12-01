@@ -21,13 +21,13 @@ type OfflineCtor = new (channels: number, length: number, sampleRate: number) =>
 
 function audioContextCtor(): AudioContextCtor | null {
   if (typeof window === 'undefined') return null;
-  const w = window as unknown as { AudioContext?: AudioContextCtor; webkitAudioContext?: AudioContextCtor };
+  const w: { AudioContext?: AudioContextCtor; webkitAudioContext?: AudioContextCtor } = window;
   return w.AudioContext ?? w.webkitAudioContext ?? null;
 }
 
 function offlineCtor(): OfflineCtor | null {
   if (typeof window === 'undefined') return null;
-  const w = window as unknown as { OfflineAudioContext?: OfflineCtor; webkitOfflineAudioContext?: OfflineCtor };
+  const w: { OfflineAudioContext?: OfflineCtor; webkitOfflineAudioContext?: OfflineCtor } = window;
   return w.OfflineAudioContext ?? w.webkitOfflineAudioContext ?? null;
 }
 

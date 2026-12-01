@@ -310,18 +310,41 @@ async fn daemon_restart_recovers_turns() {
     let mut c = d.client().await;
     // replay from before the crash: seq continues, nothing is lost
     subscribe(&mut c, json!({"fromSeq": head})).await;
-    let fin = wait_event(&mut c, T, |e| is(e, "agent.turn.finished", &plain)).await;
+    // The daemon recovers sessions in directory order, which depends on the filesystem (hash
+    // order on ext4), so the events of `rec` and `plain` interleave in any order. Only the order
+    // within one session is guaranteed: collect until both sessions are done, then check each
+    // session's own sequence.
+    let (mut rec_done, mut plain_done) = (false, false);
+    let events = collect_until(&mut c, T, |e| {
+        rec_done |= is(e, "agent.turn.finished", &rec) && e["data"]["status"] == "succeeded";
+        plain_done |= is(e, "session.status", &plain) && e["data"]["status"] == "error";
+        rec_done && plain_done
+    })
+    .await;
+    let of = |sid: &str, kinds: &[&str]| -> Vec<Value> {
+        events.iter().filter(|e| e["sessionId"] == sid && kinds.iter().any(|k| e["type"] == *k)).cloned().collect()
+    };
+
+    let plain_ev = of(&plain, &["agent.turn.finished", "session.status"]);
+    let fin = plain_ev.iter().find(|e| e["type"] == "agent.turn.finished").expect("plain: interrupted turn");
     assert!(fin["seq"].as_u64().unwrap() > head);
     assert_eq!(fin["data"]["status"], "interrupted");
-    let st = wait_event(&mut c, T, |e| is(e, "session.status", &plain) && e["data"]["status"] == "error").await;
+    let st = plain_ev.iter().find(|e| e["type"] == "session.status" && e["data"]["status"] == "error").unwrap();
+    assert!(st["seq"].as_u64() > fin["seq"].as_u64());
     assert_eq!(st["data"]["reason"], "Interrupted by a hive5-core restart");
 
-    let fin = wait_event(&mut c, T, |e| is(e, "agent.turn.finished", &rec)).await;
-    assert_eq!(fin["data"]["status"], "interrupted");
-    let started = wait_event(&mut c, T, |e| is(e, "agent.turn.started", &rec)).await;
+    let rec_turns = of(&rec, &["agent.turn.started", "agent.turn.finished"]);
+    let summary: Vec<(&Value, &Value)> = rec_turns.iter().map(|e| (&e["type"], e["data"].get("status").unwrap_or(&e["data"]["mode"]))).collect();
+    assert_eq!(rec_turns.len(), 3, "rec: interrupted, recovery start, recovery finish: {summary:?}");
+    assert!(rec_turns.iter().all(|e| e["seq"].as_u64().unwrap() > head));
+    assert_eq!(rec_turns[0]["type"], "agent.turn.finished");
+    assert_eq!(rec_turns[0]["data"]["status"], "interrupted");
+    let started = &rec_turns[1];
+    assert_eq!(started["type"], "agent.turn.started");
     assert_eq!(started["data"]["mode"], "recovery");
     assert_eq!(started["data"]["input"], "Continue after the restart");
-    let fin = wait_event(&mut c, T, |e| is(e, "agent.turn.finished", &rec)).await;
+    let fin = &rec_turns[2];
+    assert_eq!(fin["type"], "agent.turn.finished");
     assert_eq!(fin["data"]["status"], "succeeded");
     assert!(fin["data"]["result"].as_str().unwrap().contains("resumed after"), "resumed with --resume: {}", fin["data"]["result"]);
 
