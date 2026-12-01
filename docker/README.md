@@ -33,7 +33,10 @@ tini ── hive-entrypoint (root)
 - `/data` is `0711`: session uids can reach their own workspace (`/data/workspaces/...`, owned by the
   session uid, group `node`, `2770`) and the user's Claude login dir, but cannot list `/data` or read
   other module data. `.env` is mounted as `/run/secrets/hive-env`; keep it `chmod 600` on the host
-  (owner = uid 1000 = `node`) so session uids cannot read it; the entrypoint warns otherwise.
+  (owner = uid 1000 = `node`) so session uids cannot read it; the entrypoint warns otherwise. When
+  `node` cannot read it (e.g. a root-owned `0600` file on a VPS), the entrypoint copies it to
+  `/run/hive-secrets/env` (owner `node`, `0600`; a tmpfs in `deploy/compose.yml`) and points
+  `HIVE_SECRETS_FILE` there (PLQ-524).
 - Without the `hive5-core` binary in the image (or `HIVE5_CORE_ENABLED=0`) only hive-server runs.
 
 ## Postgres password
