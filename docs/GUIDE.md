@@ -87,6 +87,9 @@ The first person to log in becomes the organization owner, the next ones members
 
 ## Production with Docker (+ Tailscale)
 
+Without building from source: the published image and `deploy/compose.yml`,
+[`SELF-HOSTING.md`](SELF-HOSTING.md). This section builds the image from the checkout.
+
 The `docker compose` stack (project `hive`): `hive-postgres` (volume `hive-pg`, only
 `127.0.0.1:5442`) and `hive-server` (`127.0.0.1:3560`, volume `hive-data` = `/data`: users'
 `CLAUDE_CONFIG_DIR` accounts, agent workspaces, organization marketplace items). The image
