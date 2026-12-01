@@ -233,8 +233,6 @@ Run what your change can break; don't re-run unchanged broad suites for a docs-o
 - `plugins/claude/test/sandbox.test.ts` fails on macOS (`/var` vs `/private/var` temp paths).
 - `crates/hive5-core/tests/runner.rs`: intermittent `run.accepted` / `run.event` ordering race on a
   busy machine; passes alone.
-- `apps/server/src/modules/agents/test/limit-guard.test.ts` (pause notification check) can race
-  under heavy load.
 
 **Evidence discipline**
 
