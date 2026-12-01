@@ -1,5 +1,6 @@
+import type { z } from 'zod';
 import type { RunPayer } from './payer.ts';
-import type { AgentGuardKind } from './agents-v3.ts';
+import type { agentRunEventSchema } from './run-events.ts';
 import type { AgentStatusLine } from './statuses.ts';
 import type { ChannelRouterSettings } from './channel-router.ts';
 import type { ChatAppearance } from './chat-appearance.ts';
@@ -575,28 +576,8 @@ export interface AgentRun {
   payer?: RunPayer;
 }
 
-export type AgentRunEvent =
-  | { type: 'status'; status: RunStatus }
-  | { type: 'text_delta'; text: string }
-  | { type: 'message'; text: string }
-  | { type: 'thinking'; text: string }
-  | { type: 'tool_use'; id: string; name: string; input: unknown }
-  | { type: 'tool_result'; id: string; output: unknown; isError: boolean }
-  | { type: 'approval_request'; requestId: string; title: string; detail?: string }
-  /**
-   * PLQ-428: a tool call that would ask was allowed by a permission rule ("allowed by a rule …");
-   * PLQ-430: or by the run's autonomy level (`via: 'autonomy'`, `rule` = "autonomy level Auto",
-   * `source` = "from project Hive5"). Events without `via` are rule decisions.
-   */
-  | { type: 'approval_auto'; requestId: string; title: string; ruleId?: Id; rule: string; via?: 'rule' | 'autonomy'; level?: 'auto' | 'full'; source?: string }
-  | { type: 'usage'; usage: TokenUsage }
-  | { type: 'rate_limit'; limits: ProviderLimits }
-  /** v2: a human correction sent to the run while it works (steer) */
-  | { type: 'user_message'; text: string; mode: 'steer'; authorId?: Id; authorName?: string }
-  | { type: 'error'; message: string }
-  /** v3 (PLAN §15.1 p.4): a guard hook intervened (TODO continuation, reply guard, re-injection) */
-  | { type: 'guard'; guard: AgentGuardKind; message: string; count?: number }
-  | { type: 'done'; result: string | null; status: RunStatus };
+/** one item of a run's stream; inferred from `agentRunEventSchema` (run-events.ts, PLQ-515) */
+export type AgentRunEvent = z.infer<typeof agentRunEventSchema>;
 
 export interface ProviderAccountStatus {
   provider: string;

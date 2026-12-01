@@ -224,6 +224,29 @@ describe('/ws/runner protocol v2', () => {
     await dev.close();
   });
 
+  it('drops malformed run events from a runner and keeps the valid ones (PLQ-515)', async () => {
+    const { device, agent } = await deviceAgent('full');
+    const dev = new V2Device();
+    await dev.connect(device.token);
+    const runId = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, owner.token, { prompt: 'Malformed' })).body.run.id;
+    await dev.next('run.start');
+    dev.send({ t: 'run.event', runId, seq: 1, event: { type: 'message' } });
+    dev.send({ t: 'run.event', runId, seq: 2, event: { type: 'tool_result', id: 't1', output: 'ok', isError: 'no' } });
+    dev.send({ t: 'run.event', runId, seq: 3, event: { type: 'shell_exec', command: 'id' } });
+    dev.send({ t: 'run.event', runId, seq: 4, event: { type: 'message', text: 'x'.repeat(1_000_001) } });
+    dev.send({ t: 'run.event', runId, seq: 5, event: { type: 'message', text: 'valid', extra: 'stripped' } });
+    // dropped events still advance the acked seq, so the runner does not resend them
+    await dev.next('run.ack', (m) => m.runId === runId && m.seq === 5);
+    dev.send({ t: 'run.done', runId, seq: 6, status: 'succeeded', result: 'ok', error: null });
+    const done = await waitFor(async () => {
+      const r = await runOf(runId);
+      return r.run.status === 'succeeded' ? r : null;
+    });
+    expect(done.events.filter((e) => e.type === 'message').map((e) => e.data)).toEqual([{ type: 'message', text: 'valid' }]);
+    expect(done.events.some((e) => e.type === 'tool_result')).toBe(false);
+    await dev.close();
+  });
+
   it('survives a short disconnect: resume with queued steer, then finish', async () => {
     const { device, agent } = await deviceAgent('full');
     const dev = new V2Device();
