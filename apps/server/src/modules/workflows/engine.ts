@@ -1,5 +1,5 @@
 import type { Actor, Id, RunProvenance, JsonObject, KnowledgeDocType, Task, WorkflowGraph, WorkflowNode, WorkflowRun, WorkflowStepReview } from '@hive/contracts';
-import { workflowStepIdempotencyKey } from '@hive/contracts';
+import { toJson, toJsonObject, workflowStepIdempotencyKey } from '@hive/contracts';
 import type { ModuleContext, Queryable } from '../../sdk.ts';
 import { badRequest, conflict, forbidden, notFound, renderServerMessage, sm } from '../../sdk.ts';
 import { actionParams, artifactSpec, checkActionEffect, EXECUTORS, extractJsonBlock, rejectPathExists, renderInput, type ExecContext } from './executors.ts';
@@ -84,7 +84,7 @@ function taskSummary(task: Task): JsonObject {
     labels: task.labels,
     projectId: task.projectId,
     assignee: (task.assignee ?? null) as JsonObject[string],
-    source: task.source as unknown as JsonObject,
+    source: toJsonObject(task.source),
     context: JSON.parse(JSON.stringify(task.context ?? {})) as JsonObject,
     ...(task.source.url ? { url: task.source.url } : {}),
     ...(task.context.conversation?.transcript ? { transcript: task.context.conversation.transcript } : {}),
@@ -315,7 +315,7 @@ export class WorkflowEngine {
     // Free-form start context (a manual start, a manual automation run) never points CI checks.
     const fromWebhook = input.provenance?.kind === 'webhook' ? resolveCiTarget({}, (input.context ?? {}) as JsonObject, { triggerOnly: true }) : null;
     const trustedCi = fromWebhook ?? (linkedTask ? ciTargetOfTask(linkedTask) : null);
-    if (trustedCi) context[TRUSTED_CI_KEY] = trustedCi as unknown as JsonObject;
+    if (trustedCi) context[TRUSTED_CI_KEY] = toJsonObject(trustedCi);
     if (projectId) {
       const project = await this.#ctx.identity.getProject(projectId);
       if (!project || project.orgId !== input.orgId) throw badRequest(sm('invalidProject'));
@@ -361,7 +361,7 @@ export class WorkflowEngine {
       actor: input.startedBy,
       action: 'workflow.run.started',
       target: run.id,
-      data: { workflowId: def.id, version: def.version, provenance: provenance as unknown as JsonObject },
+      data: { workflowId: def.id, version: def.version, provenance: toJsonObject(provenance) },
     });
     if (taskId) void this.#track(this.#linkRunToTask(taskId, run.id));
     await this.#emit(run, { steps: [], run: true }, def.name);
@@ -845,7 +845,7 @@ export class WorkflowEngine {
       decidedBy: deciderId,
       decidedByName: user?.name ?? null,
       decidedAt: at,
-      decisions: ctx.decisions as unknown as JsonObject[string],
+      decisions: toJson(ctx.decisions),
       rules: { satisfied: ctx.card.satisfied, ...cardSummary(ctx.card) },
     };
     const verb = decision === 'approve' ? 'Approved' : 'Rejected';

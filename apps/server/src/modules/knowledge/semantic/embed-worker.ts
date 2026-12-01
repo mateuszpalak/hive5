@@ -49,7 +49,8 @@ async function load(): Promise<Extractor> {
     device: 'cpu',
     ...(init.threads > 0 ? { session_options: { intraOpNumThreads: init.threads, interOpNumThreads: 1 } } : {}),
   });
-  return pipe as unknown as Extractor;
+  // interop: the library types tensor data as any typed array; feature-extraction returns float32
+  return pipe as Extractor;
 }
 
 function getExtractor(): Promise<Extractor> {

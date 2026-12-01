@@ -33,14 +33,9 @@ export function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
 /** Merge counter parts: the reviews counter is shared by two modules (PRs, tasks in review). */
 export function mergeCounters(parts: Partial<DashboardCounters>[]): DashboardCounters {
   const out: DashboardCounters = { ...EMPTY_COUNTERS };
-  for (const p of parts) {
-    for (const [k, v] of Object.entries(p) as [keyof DashboardCounters, DashboardCounters[keyof DashboardCounters]][]) {
-      if (v === null || v === undefined) continue;
-      if (k === 'reviews' && out.reviews) {
-        const r = v as NonNullable<DashboardCounters['reviews']>;
-        out.reviews = { pullRequests: out.reviews.pullRequests + r.pullRequests, tasksInReview: out.reviews.tasksInReview + r.tasksInReview };
-      } else (out as unknown as Record<string, unknown>)[k] = v;
-    }
+  for (const { reviews, ...rest } of parts) {
+    for (const [k, v] of Object.entries(rest)) if (v !== null && v !== undefined) Object.assign(out, { [k]: v });
+    if (reviews) out.reviews = out.reviews ? { pullRequests: out.reviews.pullRequests + reviews.pullRequests, tasksInReview: out.reviews.tasksInReview + reviews.tasksInReview } : reviews;
   }
   return out;
 }
