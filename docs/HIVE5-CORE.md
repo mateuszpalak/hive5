@@ -87,7 +87,9 @@ hive5-core daemon  [--state-dir D] [--socket S] [--config F] [--foreground] [--r
                   [--allow-uid UID]... [--workspace-root DIR]...
 hive5-core connect [--socket S]                 # stdio ⇄ socket NDJSON bridge (tools, tests)
 hive5-core runner  --server URL (--device-token T | --token-file F) [--name N] [--state-dir D]
-hive5-core pair    --server URL [--name N]      # headless device pairing (§10.2), stores the token
+                  [--project ID=/path]… [--repo ID=/path]… [--no-start]
+hive5-core pair    --server URL [--name N] [--token-file F|-] [--project ID=/path]… [--repo ID=/path]…
+                                                # headless pairing (§10.2): device code, or a one-time token
 hive5-core mcp-permission --socket PATH         # stdio MCP server for --permission-prompt-tool (§6.4)
 hive5-core status | ls | read <id> | attach <id> [--control] | kill <id> | approve <id> <req> allow|deny
 hive5-core herdr status | ls | read <id> | set [--export on|off] [--import on|off]   # §17
@@ -742,6 +744,25 @@ repository's working copy).
      registered for that user/org, `runner.pairing.decided` event.
   3. The CLI polls `POST /api/runners/pairings/:pairingId/poll {pollToken}` →
      `pending | approved {device, token} (once) | denied | expired`, stores the token, enables the runner.
+- **Headless with a one-time pairing token** (PLQ-506, D48; a VPS installed with
+  `https://hive5.run/runner.sh`, later Settings → Devices → "Add VPS"): nobody has to confirm a code.
+  1. An org admin mints a token: `POST /api/runners/pairing-tokens {name?, ttlMinutes? (1-60,
+     default 15), useAsMyDevice? (default false)}` (session auth, role admin) →
+     `{id, token: "hive_rpt_…", scope: "runner", expiresAt, …}`; the token is shown once, only its
+     HMAC is stored, `runner.pairing_token.created` is audited. `GET /api/runners/pairing-tokens`
+     lists the recent ones (no secrets), `DELETE /api/runners/pairing-tokens/:id` revokes an unused one.
+  2. The machine runs `hive5-core pair --server URL [--name N] --token-file -|FILE
+     [--project ID=/path]… [--repo ID=/path]…` (or `HIVE5_PAIRING_TOKEN` in the environment; never a
+     command-line value): `POST /api/runners/pairing-tokens/redeem {name, os, runnerVersion}` with
+     `Authorization: Bearer hive_rpt_…` (no session, 10/min per address). The first redeem wins
+     atomically and gets `{device, token}`; the device belongs to the admin who minted the token, in
+     that org, named after the token's `name` (else the host name), `myDevice` from the token.
+     Unknown, used, expired or revoked tokens, and tokens whose creator is no longer an admin, all
+     get the same `401` (the CLI exits with 4). `runner.device.paired` is audited with
+     `via: "pairing_token"`.
+  3. The CLI stores the device token in `runner.token` (0600), enables the runner and stores the
+     mappings. `hive5-core runner --no-start [--project …] [--repo …]` changes the mappings later
+     without starting the daemon (for a service manager that runs `daemon --foreground --runner`).
 
 ### 10.3 Session mapping
 

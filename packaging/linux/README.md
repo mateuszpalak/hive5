@@ -1,5 +1,8 @@
 # hive5-core on Linux (systemd user service)
 
+For a **server / VPS** (a dedicated `hive5` system user, a system service, one-time token
+pairing), use `https://hive5.run/runner.sh` instead: see [`docs/RUNNER-VPS.md`](../../docs/RUNNER-VPS.md).
+
 `hive5-core.service` runs Hive5 Core as a **user** service: sessions run as you, with your
 `~/.claude` login, your git credentials and your repositories (docs/HIVE5-CORE.md §2, §10).
 

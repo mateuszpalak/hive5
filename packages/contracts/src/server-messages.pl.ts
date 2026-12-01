@@ -511,6 +511,8 @@ export const SERVER_MESSAGES_PL: ServerTranslation<typeof SERVER_MESSAGES_EN> = 
   uninstallGuidelinesInMarketplace: 'Aby usunąć wytyczne, odinstaluj je w marketplace',
   noPermissionDeleteDocument: 'Brak uprawnień do usunięcia dokumentu',
   pairingCodeExpired: 'Kod parowania wygasł; rozpocznij parowanie ponownie',
+  runnerPairingTokenInvalid: 'Token parowania jest nieprawidłowy, wygasł albo został już użyty; utwórz nowy w Ustawienia → Urządzenia',
+  runnerPairingTokenNotFound: 'Nie znaleziono tokenu parowania',
   workflowProjectDiffersFromTask: 'Ten workflow jest przypisany do innego projektu niż zadanie',
   runProjectMustBeTaskProject: 'Projekt przebiegu musi być projektem zadania',
   reviewVersionOutdated: 'Decyzja dotyczy wersji v{version}, ale najnowsza jest v{latest}; odśwież przegląd',

@@ -8,6 +8,7 @@ A static product page (PL/EN) with download buttons (Linux: the one-line install
 - `src/worker.ts` + `src/range.ts`: a tiny Worker that runs only for `/video/*` and `/download/*` (`run_worker_first`). For `/video/*` it answers `Range` with `206` (Workers Static Assets ignore `Range`, and Safari plays mp4 only with byte ranges; PLQ-482). Tests: `npx vitest run --project packages apps/landing`.
 - `src/downloads.ts`: `/download/<key>` from the R2 bucket `hive5-downloads` (binding `DOWNLOADS`), see "Downloads" below.
 - `public/install.sh`: the desktop installer, served at `https://hive5.run/install.sh` as `text/plain` (`public/_headers`).
+- `public/runner.sh`: the headless runner installer for Linux servers (PLQ-506, `docs/RUNNER-VPS.md`), served at `https://hive5.run/runner.sh`; it downloads `core/…` from the bucket (below).
 - `src/hero-video.{html,css,js}`: the hero backdrop: a 10 s seamless loop (`public/video/`), poster `<picture>` (AVIF/WebP; a 720x1280 cut for portrait screens), playback only on screen, in a visible tab and without `prefers-reduced-motion`.
 
 ## Hero loop (`video/`)
@@ -53,6 +54,20 @@ Bucket layout (`hive5-downloads`, served at `https://hive5.run/download/<key>` b
 | `arch/hive5-<ver>-<rel>-x86_64.pkg.tar.zst` | `application/zstd` | `public, max-age=31536000, immutable` |
 | `arch/hive5-<ver>-<rel>-x86_64.pkg.tar.zst.sha256` | `text/plain` | `public, max-age=31536000, immutable` |
 
+Headless runner binaries (PLQ-506, written by `packaging/core/release.sh`, installed by
+`public/runner.sh`):
+
+| key | content type | cache |
+|---|---|---|
+| `core/LATEST` | `text/plain` | `public, max-age=60` |
+| `core/<release>/hive5-core-x86_64-unknown-linux-musl` | `application/octet-stream` | `public, max-age=31536000, immutable` |
+| `core/<release>/hive5-core-aarch64-unknown-linux-musl` | `application/octet-stream` | `public, max-age=31536000, immutable` |
+| `core/<release>/SHA256SUMS` | `text/plain` | `public, max-age=31536000, immutable` |
+
+`<release>` is `<crate version>-g<commit>` (e.g. `0.2.0-g1a2b3c4d5e`); the binaries are static (musl)
+and run on any Linux distribution. `runner.sh` validates the name, downloads the binary for the
+machine's architecture and checks it against `SHA256SUMS` before installing anything.
+
 The Worker answers GET and HEAD with one byte range (206 / 416), ETag and Last-Modified (304 on
 `If-None-Match` / `If-Modified-Since`), 404 for a missing key and for anything that is not
 `<dir>/<file>` with plain characters (no listing, no `..`, no percent-encoding). A released package
@@ -89,6 +104,20 @@ curl -sI https://hive5.run/download/arch/LATEST
 curl -fsSL https://hive5.run/download/arch/LATEST
 curl -fsSL https://hive5.run/install.sh | head -n 3
 ```
+
+### Releasing hive5-core for headless runners
+
+```bash
+packaging/core/release.sh             # build x86_64 + aarch64 in docker (rust:1-alpine), check, into ~/plq/hive-dist/core/<release>/
+packaging/core/release.sh --upload    # the same, then R2 core/<release>/… and core/LATEST last (needs a clean checkout)
+packaging/core/release.sh --upload-only
+curl -fsSL https://hive5.run/download/core/LATEST
+```
+
+End-to-end test of `runner.sh` against a throwaway server (never a real one; ALLOW_DEV_LOGIN=1, fresh
+database, a spare port): `HIVE5_TEST_SERVER=http://127.0.0.1:3591 packaging/core/test-runner-sh.sh ~/plq/hive-dist/core`
+(systemd in a Debian container, an Ubuntu container without systemd on the other architecture, a
+tampered download).
 
 Manual upload (what `--upload-only` runs, from `apps/landing`, for `F=hive5-<ver>-<rel>-x86_64.pkg.tar.zst`):
 
