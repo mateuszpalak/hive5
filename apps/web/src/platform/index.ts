@@ -10,10 +10,13 @@ import type { HostMetrics_Serialize, SecureKey } from './bindings';
 import { getLocale, subscribeLocale, type Locale } from '@/lib/i18n';
 import { desktopCommands, run } from './commands';
 import { PlatformCore } from './core';
+import { PlatformLocalServer } from './local-server';
 import { installMacWindowChrome, isMacUserAgent } from './macos';
 import { platformMessages } from './messages';
 
 export { PlatformCore, runnerStateLabel } from './core';
+export { LOCAL_SERVER_UNAVAILABLE, PlatformLocalServer, localServerSetupTokenSchema, nativeLocalServerStatusSchema } from './local-server';
+export type { LocalServerState, LocalServerStatus, NativeLocalServerStatus } from './local-server';
 export { CoreUnavailableError, PlatformCommandError, commandErrorMessage } from './commands';
 export type { CommandError, CommandErrorKind } from './commands';
 export type {
@@ -168,6 +171,8 @@ class Platform {
   readonly kind: PlatformKind = detectKind();
   /** local Hive5 Core daemon (desktop only, `core.available`) */
   readonly core = new PlatformCore(this.kind === 'desktop');
+  /** Hive5 server on this computer through Docker (desktop only, `localServer.available`; PLQ-526) */
+  readonly localServer = new PlatformLocalServer(this.kind === 'desktop');
   #serverUrl: string | null = null;
   #token: string | null = null;
   #ready: Promise<void> | null = null;

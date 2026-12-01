@@ -92,6 +92,22 @@ export const commands = {
 	hostMetrics: (options?: InvokeOptions) => typedError<HostMetrics_Serialize, CommandError_Serialize>(__TAURI_INVOKE("host_metrics", undefined, options)),
 	/**  Name and OS of this computer (prefills the device name when pairing). */
 	deviceInfo: (options?: InvokeOptions) => typedError<LocalDeviceInfo_Serialize, CommandError_Serialize>(__TAURI_INVOKE("device_info", undefined, options)),
+	/**  State of the Hive5 server this app runs on this computer through Docker (`local_server.rs`). */
+	localServerStatus: (options?: InvokeOptions) => typedError<LocalServerStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("local_server_status", undefined, options)),
+	/**
+	 *  Start the local server: compose file and (first time) `.env` with fresh secrets and a free
+	 *  port, `docker compose pull` / `up -d`, then wait for its healthcheck. Returns the status after
+	 *  that (`running`, or `starting` / `unhealthy` when the healthcheck did not pass in time; a
+	 *  missing or stopped Docker is a status too).
+	 */
+	localServerStart: (options?: InvokeOptions) => typedError<LocalServerStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("local_server_start", undefined, options)),
+	/**  Stop the local server's containers (`docker compose stop`); its data is kept. */
+	localServerStop: (options?: InvokeOptions) => typedError<LocalServerStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("local_server_stop", undefined, options)),
+	/**
+	 *  The local server's one-time setup token, only while it has no users yet (`GET /api/setup`
+	 *  says `needsSetup`); null otherwise. For the first-run wizard (PLQ-527); never logged.
+	 */
+	localServerSetupToken: (options?: InvokeOptions) => typedError<string | null, CommandError_Serialize>(__TAURI_INVOKE("local_server_setup_token", undefined, options)),
 	/**
 	 *  Check for an app update through the configured Hive5 server (or the build-time endpoint).
 	 *  Returns null when the app is up to date. `channel` (PLQ-436): `stable` (default) or `preview`.
@@ -534,6 +550,78 @@ export type LocalHerdrStatus_Serialize = {
 	imported: number,
 	lastError: string | null,
 };
+
+/**
+ *  State of the Hive5 server this app runs on this computer through Docker (`local_server_status`).
+ *  A closed set: the first-run wizard (PLQ-527) branches on `state`.
+ */
+export type LocalServerStatus = LocalServerStatus_Serialize | LocalServerStatus_Deserialize;
+
+/**
+ *  State of the Hive5 server this app runs on this computer through Docker (`local_server_status`).
+ *  A closed set: the first-run wizard (PLQ-527) branches on `state`.
+ */
+export type LocalServerStatus_Deserialize = 
+/**  No `docker` (or `podman`) CLI found on this computer. */
+{ state: "dockerMissing" } | 
+/**  The CLI exists but has no `compose` subcommand (the compose plugin is missing). */
+{ state: "composeMissing" } | 
+/**
+ *  The CLI cannot reach its engine: Docker Desktop / OrbStack / Colima not started, or no
+ *  permission to use the socket. `detail` is the CLI's last error line (no secrets).
+ */
+{ state: "dockerNotRunning"; detail?: string | null } | 
+/**  This app has never started a local server here (no `.env` yet). */
+{ state: "notSetUp" } | 
+/**  Set up, but the containers are stopped (data is kept). */
+{ state: "stopped"; port: number } | 
+/**
+ *  `local_server_start` is running (pulling the image, creating containers) or the server's
+ *  healthcheck has not passed yet.
+ */
+{ state: "starting"; url: string; port: number } | 
+/**  The server answers its healthcheck. */
+{ state: "running"; url: string; port: number } | 
+/**
+ *  The containers exist but the server is not healthy (failing healthcheck, exited,
+ *  restarting).
+ */
+{ state: "unhealthy"; url: string; port: number; detail?: string | null } | 
+/**  The state could not be determined (unexpected `docker compose` output, I/O error). */
+{ state: "error"; message: string };
+
+/**
+ *  State of the Hive5 server this app runs on this computer through Docker (`local_server_status`).
+ *  A closed set: the first-run wizard (PLQ-527) branches on `state`.
+ */
+export type LocalServerStatus_Serialize = 
+/**  No `docker` (or `podman`) CLI found on this computer. */
+{ state: "dockerMissing" } | 
+/**  The CLI exists but has no `compose` subcommand (the compose plugin is missing). */
+{ state: "composeMissing" } | 
+/**
+ *  The CLI cannot reach its engine: Docker Desktop / OrbStack / Colima not started, or no
+ *  permission to use the socket. `detail` is the CLI's last error line (no secrets).
+ */
+{ state: "dockerNotRunning"; detail: string | null } | 
+/**  This app has never started a local server here (no `.env` yet). */
+{ state: "notSetUp" } | 
+/**  Set up, but the containers are stopped (data is kept). */
+{ state: "stopped"; port: number } | 
+/**
+ *  `local_server_start` is running (pulling the image, creating containers) or the server's
+ *  healthcheck has not passed yet.
+ */
+{ state: "starting"; url: string; port: number } | 
+/**  The server answers its healthcheck. */
+{ state: "running"; url: string; port: number } | 
+/**
+ *  The containers exist but the server is not healthy (failing healthcheck, exited,
+ *  restarting).
+ */
+{ state: "unhealthy"; url: string; port: number; detail: string | null } | 
+/**  The state could not be determined (unexpected `docker compose` output, I/O error). */
+{ state: "error"; message: string };
 
 /**  Who asks for the reveal (logged). */
 export type RevealSource = 

@@ -18,7 +18,7 @@ use tauri::{AppHandle, Manager};
 use crate::error::{CommandError, CommandResult};
 use crate::ipc::{
     AppUpdateInfo, ApprovalDecision, AttachMode, CoreAttachment, CoreInfo, CoreRunnerInfo, DeviceHerdrSettings, HostMetrics, LocalClaudeStatus,
-    LocalCoreSession, LocalDeviceInfo, LocalHerdrStatus, RunnerConfigureInput, SecureKey, TerminalStartInput, UpdateChannel,
+    LocalCoreSession, LocalDeviceInfo, LocalHerdrStatus, LocalServerStatus, RunnerConfigureInput, SecureKey, TerminalStartInput, UpdateChannel,
 };
 
 #[cfg(desktop)]
@@ -485,6 +485,76 @@ fn hostname() -> Option<String> {
     std::process::Command::new("hostname").output().ok().and_then(|o| clean(String::from_utf8_lossy(&o.stdout).into_owned()))
 }
 
+// ---- local Hive5 server through Docker (PLQ-526) ---------------------------------------------------
+
+/// State of the Hive5 server this app runs on this computer through Docker (`local_server.rs`).
+#[tauri::command]
+#[specta::specta]
+pub async fn local_server_status(app: AppHandle) -> CommandResult<LocalServerStatus> {
+    #[cfg(desktop)]
+    {
+        let dir = crate::local_server::app_dir(&app)?;
+        Ok(crate::local_server::status(&app.state::<crate::local_server::LocalServerManager>(), &dir).await)
+    }
+    #[cfg(mobile)]
+    {
+        let _ = app;
+        unsupported("A local server")
+    }
+}
+
+/// Start the local server: compose file and (first time) `.env` with fresh secrets and a free
+/// port, `docker compose pull` / `up -d`, then wait for its healthcheck. Returns the status after
+/// that (`running`, or `starting` / `unhealthy` when the healthcheck did not pass in time; a
+/// missing or stopped Docker is a status too).
+#[tauri::command]
+#[specta::specta]
+pub async fn local_server_start(app: AppHandle) -> CommandResult<LocalServerStatus> {
+    #[cfg(desktop)]
+    {
+        let dir = crate::local_server::app_dir(&app)?;
+        crate::local_server::start(&app.state::<crate::local_server::LocalServerManager>(), &dir).await
+    }
+    #[cfg(mobile)]
+    {
+        let _ = app;
+        unsupported("A local server")
+    }
+}
+
+/// Stop the local server's containers (`docker compose stop`); its data is kept.
+#[tauri::command]
+#[specta::specta]
+pub async fn local_server_stop(app: AppHandle) -> CommandResult<LocalServerStatus> {
+    #[cfg(desktop)]
+    {
+        let dir = crate::local_server::app_dir(&app)?;
+        crate::local_server::stop(&app.state::<crate::local_server::LocalServerManager>(), &dir).await
+    }
+    #[cfg(mobile)]
+    {
+        let _ = app;
+        unsupported("A local server")
+    }
+}
+
+/// The local server's one-time setup token, only while it has no users yet (`GET /api/setup`
+/// says `needsSetup`); null otherwise. For the first-run wizard (PLQ-527); never logged.
+#[tauri::command]
+#[specta::specta]
+pub async fn local_server_setup_token(app: AppHandle) -> CommandResult<Option<String>> {
+    #[cfg(desktop)]
+    {
+        let dir = crate::local_server::app_dir(&app)?;
+        crate::local_server::setup_token(&dir).await
+    }
+    #[cfg(mobile)]
+    {
+        let _ = app;
+        unsupported("A local server")
+    }
+}
+
 // ---- app updates (D23) --------------------------------------------------------------------------------
 
 /// Check for an app update through the configured Hive5 server (or the build-time endpoint).
@@ -553,6 +623,10 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             check_repo_path,
             host_metrics,
             device_info,
+            local_server_status,
+            local_server_start,
+            local_server_stop,
+            local_server_setup_token,
             app_update_check,
             app_update_install,
         ])
