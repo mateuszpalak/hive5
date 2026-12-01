@@ -354,9 +354,14 @@ $2
       done <<EOF
 $mappings
 EOF
+      before=$(cksum <"$state/runner.json")
       as_user "$bin" runner --no-start "$@" || fail "could not store the project mappings"
-      say "Hive5: project mappings stored"
-      changed=1
+      if [ "$(cksum <"$state/runner.json")" != "$before" ]; then
+        say "Hive5: project mappings stored"
+        changed=1
+      else
+        say "Hive5: project mappings unchanged"
+      fi
     fi
   else
     [ "$paired" = 1 ] || warn "this machine is not paired yet: run it again with --server URL"
@@ -372,6 +377,9 @@ Description=Hive5 runner (hive5-core)
 Documentation=https://github.com/mateuszpalak/hive5/blob/main/docs/HIVE5-CORE.md
 After=network-online.target
 Wants=network-online.target
+# at most 10 starts in 5 minutes (Restart= below)
+StartLimitIntervalSec=300
+StartLimitBurst=10
 
 [Service]
 Type=simple
@@ -391,8 +399,6 @@ Restart=on-failure
 RestartSec=5s
 # 2 = usage, 3 = another instance owns the state dir, 4 = device token rejected (pair again)
 RestartPreventExitStatus=2 3 4
-StartLimitIntervalSec=300
-StartLimitBurst=10
 LimitNOFILE=65536
 UMask=0027
 

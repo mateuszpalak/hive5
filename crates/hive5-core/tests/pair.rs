@@ -1,6 +1,7 @@
 //! `hive5-core pair` with a one-time pairing token (PLQ-506): one POST to
 //! `/api/runners/pairing-tokens/redeem` with the token in the Authorization header, the device
 //! token stored in `runner.token`, the runner enabled, mappings stored; a rejected token is exit 4.
+#![allow(clippy::unwrap_used, clippy::expect_used)] // test helpers outside #[test] fns
 
 use std::io::Write;
 use std::process::{Command, Stdio};
