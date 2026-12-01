@@ -90,6 +90,8 @@ export const SERVER_CAPABILITIES = [
   'org-invites',
   /** PLQ-437: worktrees of merged PRs are removed or offered for removal (`/api/agents/worktree-cleanups`) */
   'worktree-cleanup',
+  /** PLQ-528: a workflow draft from a plain-language description (`POST /api/workflows/draft`), never saved */
+  'workflow-draft',
 ] as const;
 
 export const serverCapabilitySchema = z.enum(SERVER_CAPABILITIES);

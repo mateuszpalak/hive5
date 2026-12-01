@@ -82,6 +82,9 @@ export const API_ERROR_CODES = [
   // agents: plan-first (PLQ-433)
   'plan_first_unsupported',
   'plan_not_waiting',
+  // PLQ-528: workflow draft from a description
+  'payer_no_account',
+  'workflow_draft_failed',
 ] as const;
 
 export const apiErrorCodeSchema = z.enum(API_ERROR_CODES);
