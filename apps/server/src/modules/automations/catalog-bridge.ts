@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { z } from 'zod';
 import type { Id, Installation, Json, JsonObject } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import type { AutomationsRepo } from './repo.ts';
@@ -15,23 +16,45 @@ import type { AutomationActionDef, AutomationInput, AutomationTriggerDef } from 
  * - updates / settings changes re-sync it, uninstall deletes it.
  */
 
-interface CatalogSetting {
-  key: string;
-  label?: string;
-  required?: boolean;
-  default?: string | number | boolean;
-}
+const isPlainObject = (v: unknown): boolean => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-interface CatalogAction {
-  id?: string;
-  kind: string;
-  [key: string]: unknown;
-}
+/**
+ * Shape of a catalog `automation.json`. The trigger is only checked to be an object here: it may
+ * hold `{{settings.…}}` placeholders, and the filled-in result is validated by
+ * `automationInputSchema` before anything is stored.
+ */
+const catalogAutomationFileSchema = z.object({
+  trigger: z.custom<AutomationTriggerDef>(isPlainObject, 'trigger must be an object'),
+  actions: z.array(z.looseObject({ id: z.string().optional(), kind: z.string() })),
+  settings: z
+    .array(
+      z.object({
+        key: z.string(),
+        label: z.string().optional(),
+        required: z.boolean().optional(),
+        default: z.union([z.string(), z.number(), z.boolean()]).optional(),
+      }),
+    )
+    .optional(),
+});
 
-export interface CatalogAutomationFile {
-  trigger: AutomationTriggerDef;
-  actions: CatalogAction[];
-  settings?: CatalogSetting[];
+export type CatalogAutomationFile = z.infer<typeof catalogAutomationFileSchema>;
+type CatalogAction = CatalogAutomationFile['actions'][number];
+
+/** Parse the text of a catalog `automation.json`; a malformed file is an error message, never a throw. */
+export function parseCatalogAutomationFile(text: string): { ok: true; file: CatalogAutomationFile } | { ok: false; message: string } {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return { ok: false, message: 'automation.json is not valid JSON' };
+  }
+  const parsed = catalogAutomationFileSchema.safeParse(raw);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    return { ok: false, message: `automation.json has an unexpected shape at ${issue?.path.join('.') || 'the top level'}: ${issue?.message ?? 'invalid'}` };
+  }
+  return { ok: true, file: parsed.data };
 }
 
 const SETTINGS_RE = /\{\{\s*settings\.([a-zA-Z0-9_]+)\s*\}\}/g;
@@ -165,13 +188,19 @@ export class CatalogBridge {
     const item = await marketplace.getInstalledItem({ orgId: installation.orgId, kind: 'automation', slug: installation.slug });
     if (!item) return;
     const manifest = item.manifest as { name?: string; description?: string; automation?: { entry?: string } };
-    let file: CatalogAutomationFile;
+    let text: string;
     try {
-      file = JSON.parse(await readFile(join(item.dir, manifest.automation?.entry ?? 'automation.json'), 'utf8')) as CatalogAutomationFile;
+      text = await readFile(join(item.dir, manifest.automation?.entry ?? 'automation.json'), 'utf8');
     } catch (err) {
       this.#ctx.log.warn({ err, slug: installation.slug }, 'cannot read catalog automation');
       return;
     }
+    const read = parseCatalogAutomationFile(text);
+    if (!read.ok) {
+      this.#ctx.log.warn({ slug: installation.slug, reason: read.message }, 'catalog automation file is malformed; skipping it');
+      return;
+    }
+    const file = read.file;
     const { input, missing } = fromCatalogFile(file, item.installation.settings ?? installation.settings ?? {}, {
       name: manifest.name ?? installation.slug,
       description: manifest.description ?? '',
