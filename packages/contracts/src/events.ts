@@ -278,23 +278,68 @@ export type WsEventFrame<K extends HiveEventType = HiveEventType> = {
   [P in K]: { t: 'event'; type: P; payload: HiveEventMap[P]; ts: string };
 }[K];
 
-export type WsServerMessage =
-  | {
-      t: 'hello';
-      userId: Id;
-      connectionId: string;
-      online: { userId: Id; status: PresenceStatus }[];
-      /** PLQ-421: `API_CONTRACT_REVISION` of the server (absent on servers older than revision 1) */
-      contractRevision?: number;
-      /** PLQ-421: `SERVER_CAPABILITIES` of the server; may hold ids unknown to an older client */
-      capabilities?: string[];
-    }
-  | WsEventFrame
-  | { t: 'presence'; userId: Id; status: PresenceStatus }
-  | { t: 'typing'; userId: Id; channelId: Id; threadId: Id | null }
-  | { t: 'subscribed'; topics: string[]; denied: string[] }
-  | { t: 'pong'; id?: string }
-  | { t: 'error'; code: string; message: string };
+const MAX_WS_ID_CHARS = 200;
+const MAX_WS_EVENT_TYPE_CHARS = 200;
+const MAX_WS_TS_CHARS = 64;
+
+const wsIdSchema = z.string().min(1).max(MAX_WS_ID_CHARS);
+const presenceStatusSchema = z.enum(['online', 'away', 'offline']);
+
+/**
+ * PLQ-515: server → client frames other than `event`, parsed by the web client (`lib/ws.ts`) before
+ * they reach a handler or a store. Bounded; unknown keys are stripped.
+ */
+export const wsServerControlMessageSchema = z.discriminatedUnion('t', [
+  z.object({
+    t: z.literal('hello'),
+    userId: wsIdSchema,
+    connectionId: wsIdSchema,
+    online: z.array(z.object({ userId: wsIdSchema, status: presenceStatusSchema })).max(10_000),
+    /** PLQ-421: `API_CONTRACT_REVISION` of the server (absent on servers older than revision 1) */
+    contractRevision: z.number().int().nonnegative().optional(),
+    /** PLQ-421: `SERVER_CAPABILITIES` of the server; may hold ids unknown to an older client */
+    capabilities: z.array(z.string().max(200)).max(500).optional(),
+  }),
+  z.object({ t: z.literal('presence'), userId: wsIdSchema, status: presenceStatusSchema }),
+  z.object({ t: z.literal('typing'), userId: wsIdSchema, channelId: wsIdSchema, threadId: wsIdSchema.nullable() }),
+  z.object({ t: z.literal('subscribed'), topics: z.array(z.string().max(200)).max(1000), denied: z.array(z.string().max(200)).max(1000) }),
+  z.object({ t: z.literal('pong'), id: z.string().max(200).optional() }),
+  z.object({ t: z.literal('error'), code: z.string().max(200), message: z.string().max(2000) }),
+]);
+export type WsServerControlMessage = z.infer<typeof wsServerControlMessageSchema>;
+
+export type WsServerMessage = WsServerControlMessage | WsEventFrame;
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+function isBoundedString(v: unknown, min: number, max: number): v is string {
+  return typeof v === 'string' && v.length >= min && v.length <= max;
+}
+
+/** per event type, a cheap extra check of the payload (the run stream is the hot path: no deep validation) */
+const EVENT_PAYLOAD_CHECKS: ReadonlyMap<string, (payload: Record<string, unknown>) => boolean> = new Map<HiveEventType, (payload: Record<string, unknown>) => boolean>([
+  ['agent.run.event', (p) => isBoundedString(p.runId, 1, MAX_WS_ID_CHARS) && isRecord(p.event) && isBoundedString(p.event.type, 1, 100)],
+]);
+
+/**
+ * Envelope check of an `event` frame: `type` and `ts` are bounded strings, `payload` is an object.
+ * The payload contents are not validated (they come from the server's own bus), except a cheap
+ * check for the high-volume run stream. An event type this client does not know passes: no
+ * listener handles it.
+ */
+export function isWsEventFrame(v: unknown): v is WsEventFrame {
+  if (!isRecord(v) || v.t !== 'event') return false;
+  const { type, payload, ts } = v;
+  if (!isBoundedString(type, 1, MAX_WS_EVENT_TYPE_CHARS) || !isBoundedString(ts, 0, MAX_WS_TS_CHARS) || !isRecord(payload)) return false;
+  return EVENT_PAYLOAD_CHECKS.get(type)?.(payload) ?? true;
+}
+
+export const wsEventFrameSchema = z.custom<WsEventFrame>(isWsEventFrame, 'Invalid event frame');
+
+/** PLQ-515: every server → client WebSocket frame (parse with `safeParse`; drop and count failures) */
+export const wsServerMessageSchema = z.union([wsEventFrameSchema, wsServerControlMessageSchema]);
 
 /** Close codes used by the server. */
 export const WS_CLOSE = {
