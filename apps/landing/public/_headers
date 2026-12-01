@@ -10,6 +10,11 @@
 /video/*
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 
+# Self-hosted fonts (PLQ-518). The file names carry the upstream Google Fonts version (bricolage-grotesque-v9-...),
+# a font update gets a new name, so a year and immutable.
+/fonts/*
+  Cache-Control: public, max-age=31536000, immutable
+
 # One-command desktop install (PLQ-501): `curl -fsSL https://hive5.run/install.sh | sh`. Plain text, so
 # a browser shows the script instead of downloading it; a short cache, so a fix reaches users fast.
 /install.sh
