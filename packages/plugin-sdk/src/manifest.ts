@@ -1,6 +1,6 @@
 import semver from 'semver';
 import { z } from 'zod';
-import { CHANNEL_TEMPLATE_KIND, MARKETPLACE_KINDS, channelTemplateSpecSchema } from '@hive/contracts';
+import { CHANNEL_TEMPLATE_KIND, MARKETPLACE_KINDS, channelTemplateSpecSchema, itemPathSchema } from '@hive/contracts';
 
 /**
  * Marketplace manifest (`manifest.json`) for every item kind.
@@ -85,7 +85,7 @@ export const agentManifestSchema = z.object({
     persona: z.string().default(''),
     /** inline instructions or a file in the version dir (e.g. "AGENT.md") */
     instructions: z.string().optional(),
-    instructionsFile: z.string().optional(),
+    instructionsFile: itemPathSchema.optional(),
     model: z.string().default('sonnet'),
     provider: z.string().default('claude'),
     permissions: z.enum(['read_only', 'ask_first', 'full']).default('ask_first'),
@@ -98,14 +98,14 @@ export const agentManifestSchema = z.object({
 export const skillManifestSchema = z.object({
   ...baseManifest,
   kind: z.literal('skill'),
-  skill: z.object({ entry: z.string().default('SKILL.md') }).default({ entry: 'SKILL.md' }),
+  skill: z.object({ entry: itemPathSchema.default('SKILL.md') }).default({ entry: 'SKILL.md' }),
 });
 
 export const appManifestSchema = z.object({
   ...baseManifest,
   kind: z.literal('app'),
   app: z.object({
-    entry: z.string().default('index.ts'),
+    entry: itemPathSchema.default('index.ts'),
     settings: z.array(settingsFieldSchema).default([]),
     /** webhook events the app can emit, e.g. "pull_request.opened" */
     webhooks: z.array(z.string()).default([]),
@@ -119,13 +119,13 @@ export const appManifestSchema = z.object({
 export const workflowManifestSchema = z.object({
   ...baseManifest,
   kind: z.literal('workflow'),
-  workflow: z.object({ entry: z.string().default('workflow.json') }).default({ entry: 'workflow.json' }),
+  workflow: z.object({ entry: itemPathSchema.default('workflow.json') }).default({ entry: 'workflow.json' }),
 });
 
 export const automationManifestSchema = z.object({
   ...baseManifest,
   kind: z.literal('automation'),
-  automation: z.object({ entry: z.string().default('automation.json') }).default({ entry: 'automation.json' }),
+  automation: z.object({ entry: itemPathSchema.default('automation.json') }).default({ entry: 'automation.json' }),
 });
 
 export const guidelineManifestSchema = z.object({
@@ -133,7 +133,7 @@ export const guidelineManifestSchema = z.object({
   kind: z.literal('guideline'),
   guideline: z
     .object({
-      entry: z.string().default('GUIDELINE.md'),
+      entry: itemPathSchema.default('GUIDELINE.md'),
       /** languages / areas, e.g. ["typescript"] */
       appliesTo: z.array(z.string()).default([]),
     })
@@ -144,7 +144,7 @@ export const providerManifestSchema = z.object({
   ...baseManifest,
   kind: z.literal('provider'),
   provider: z.object({
-    entry: z.string().default('index.ts'),
+    entry: itemPathSchema.default('index.ts'),
     models: z.array(z.object({ id: z.string(), label: z.string() })).default([]),
     login: z.enum(['cli_code', 'device_code', 'api_key', 'oauth', 'none']).default('cli_code'),
     status: z.enum(['stable', 'experimental', 'coming_soon']).default('stable'),

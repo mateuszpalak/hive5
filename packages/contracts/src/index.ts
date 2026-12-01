@@ -1,5 +1,6 @@
 export * from './domain.ts';
 export * from './json.ts';
+export * from './item-path.ts';
 export * from './events.ts';
 export * from './services.ts';
 export * from './api.ts';
