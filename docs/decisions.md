@@ -62,6 +62,7 @@ follows in code and product), **links**.
 | [D45](#d45) | 2026-11-30 | Polish: an agent is not a person, the plural is "agenty" |
 | [D46](#d46) | 2026-11-30 | The herdr integration is experimental: opt-in in Settings → Experimental, off by default |
 | [D47](#d47) | 2026-12-01 | The landing page is dark-only |
+| [D48](#d48) | 2026-12-01 | Runners on a VPS: one-time admin tokens, the device belongs to the admin |
 | [D49](#d49) | 2026-12-01 | Landing page languages are separate URLs, no automatic language redirect |
 
 ---
@@ -1016,6 +1017,7 @@ follows in code and product), **links**.
   `docs/DESIGN.md`).
 - **Links:** PLQ-503.
 
+<a id="d48"></a>
 ## D48 (2026-12-01) Runners on a VPS: one-time admin tokens, the device belongs to the admin
 
 - **Context:** PLQ-506, owner request. A Linux server should become a runner with one command and
