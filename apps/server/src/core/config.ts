@@ -3,7 +3,7 @@ import { dirname, isAbsolute, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseEnv } from 'node:util';
 import { z } from 'zod';
-import type { SupportContact } from '@hive/contracts';
+import { SETUP_TOKEN_PREFIX, type SupportContact } from '@hive/contracts';
 
 /** Repository root (apps/server/src/core → ../../../..). */
 export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
@@ -48,6 +48,19 @@ const envSchema = z.object({
   /** extra allowed CORS origins (comma separated); Tauri origins are always allowed */
   HIVE_CORS_ORIGINS: csv,
   ALLOW_DEV_LOGIN: bool.default(false),
+  /**
+   * PLQ-523 (D50): one-time token that lets the first person create the admin account
+   * (`POST /api/setup/admin`) while the server has no users. Empty = the server generates one and
+   * logs it once at startup. Stops working once the first admin exists.
+   */
+  HIVE_SETUP_TOKEN: z
+    .string()
+    .trim()
+    .default('')
+    .refine(
+      (v) => v === '' || (v.startsWith(SETUP_TOKEN_PREFIX) && v.length >= SETUP_TOKEN_PREFIX.length + 22 && v.length <= 200),
+      `expected ${SETUP_TOKEN_PREFIX} followed by at least 22 characters`,
+    ),
   /** name of the org created for the first user */
   HIVE_ORG_NAME: z.string().default('Hive5'),
   /**
@@ -95,6 +108,7 @@ export const SECRET_ENV_KEYS = [
   'HIVE_ALLOWED_EMAILS',
   'HIVE_ALLOWED_DOMAINS',
   'HIVE_ORG_NAME',
+  'HIVE_SETUP_TOKEN',
 ] as const;
 
 /** development fallback only; production refuses it (docker/rotate-postgres-password.sh) */
@@ -120,6 +134,8 @@ export interface HiveConfig {
   corsOrigins: string[];
   allowDevLogin: boolean;
   orgName: string;
+  /** PLQ-523: HIVE_SETUP_TOKEN ('' = generate one at startup while the server has no users) */
+  setupToken: string;
   /** cookies get the Secure flag when the base URL is https */
   secureCookies: boolean;
   /** absolute path of HIVE_SECRETS_FILE ('' when unused); agents are never allowed to read it */
@@ -162,7 +178,7 @@ export function withSecretsFile(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 
 /** Remove secrets from process.env once the config holds them, so child processes never inherit them. */
 export function scrubSecretsFromEnv(env: NodeJS.ProcessEnv = process.env): void {
-  for (const key of ['SESSION_SECRET', 'GOOGLE_CLIENT_SECRET', 'DATABASE_URL', 'TEST_DATABASE_URL', 'POSTGRES_PASSWORD']) delete env[key];
+  for (const key of ['SESSION_SECRET', 'GOOGLE_CLIENT_SECRET', 'DATABASE_URL', 'TEST_DATABASE_URL', 'POSTGRES_PASSWORD', 'HIVE_SETUP_TOKEN']) delete env[key];
 }
 
 /** The connection URL: DATABASE_URL, or one assembled from HIVE_DATABASE_HOST + POSTGRES_*; production never accepts the default password. */
@@ -240,6 +256,7 @@ export function loadConfig(rawEnv: NodeJS.ProcessEnv = process.env): HiveConfig 
     corsOrigins: e.HIVE_CORS_ORIGINS,
     allowDevLogin: e.ALLOW_DEV_LOGIN,
     orgName: e.HIVE_ORG_NAME,
+    setupToken: e.HIVE_SETUP_TOKEN,
     secureCookies: baseUrl.startsWith('https://'),
     secretsFile: e.HIVE_SECRETS_FILE ? absolute(e.HIVE_SECRETS_FILE) : '',
     trustProxy: parseTrustProxy(e.HIVE_TRUST_PROXY),

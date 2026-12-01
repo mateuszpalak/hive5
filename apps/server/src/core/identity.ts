@@ -156,6 +156,56 @@ export class Identity {
     });
   }
 
+  /** PLQ-523: true once any account exists (the server is set up). */
+  async hasUsers(): Promise<boolean> {
+    const [row] = await this.#db<{ any: boolean }[]>`SELECT EXISTS (SELECT 1 FROM users) AS any`;
+    return Boolean(row?.any);
+  }
+
+  /** PLQ-523: true when at least one active account can sign in with a password. */
+  async passwordLoginAvailable(): Promise<boolean> {
+    const [row] = await this.#db<{ any: boolean }[]>`SELECT EXISTS (SELECT 1 FROM users WHERE password_hash IS NOT NULL AND disabled_at IS NULL) AS any`;
+    return Boolean(row?.any);
+  }
+
+  /**
+   * PLQ-523 (D50): create the first account of the server with a password, the org and the
+   * account's `owner` membership, in one transaction under the same lock as the first Google
+   * login. Returns null (nothing written) when any account already exists.
+   */
+  async createFirstAdmin(input: { email: string; name: string; passwordHash: string }): Promise<{ user: User; membership: EnsuredMembership } | null> {
+    const email = input.email.trim().toLowerCase();
+    return this.#db.begin(async (tx) => {
+      await tx`SELECT pg_advisory_xact_lock(${FIRST_USER_LOCK})`;
+      const [existing] = await tx`SELECT 1 FROM users LIMIT 1`;
+      if (existing) return null;
+      const [user] = await tx<User[]>`
+        INSERT INTO users (email, name, name_custom, password_hash, password_changed_at, last_login_at)
+        VALUES (${email}, ${input.name.trim()}, true, ${input.passwordHash}, now(), now())
+        RETURNING ${tx.unsafe(USER_COLS)}`;
+      const [org] = await tx<Org[]>`
+        INSERT INTO orgs (name, slug) VALUES (${this.#orgName}, ${slugify(this.#orgName)})
+        RETURNING id, name, slug, created_at`;
+      const [member] = await tx<OrgMember[]>`
+        INSERT INTO org_members (org_id, user_id, role) VALUES (${org!.id}, ${user!.id}, 'owner')
+        RETURNING org_id, user_id, role, joined_at`;
+      return { user: user!, membership: { org: org!, role: 'owner' as OrgRole, created: true, joined: [member!] } };
+    });
+  }
+
+  /** PLQ-523: the password hash of an active account with this e-mail (null: no account, disabled, or no password). */
+  async passwordCredentials(email: string): Promise<{ userId: Id; passwordHash: string } | null> {
+    const [row] = await this.#db<{ id: Id; passwordHash: string }[]>`
+      SELECT id, password_hash FROM users
+      WHERE lower(email) = ${email.trim().toLowerCase()} AND password_hash IS NOT NULL AND disabled_at IS NULL`;
+    return row ? { userId: row.id, passwordHash: row.passwordHash } : null;
+  }
+
+  /** PLQ-523: record a successful password login. */
+  async touchLogin(userId: Id): Promise<void> {
+    await this.#db`UPDATE users SET last_login_at = now() WHERE id = ${userId}`;
+  }
+
   /**
    * PLQ-477: remove a person from an org and remember it (the allowlist fallback does not add them
    * back). Returns the number of orgs they still belong to, or null when they were not a member.
