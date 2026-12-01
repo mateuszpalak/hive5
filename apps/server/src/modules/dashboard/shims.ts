@@ -7,8 +7,8 @@ import type { ModuleContext } from '../../sdk.ts';
  *   - `ctx.services.chat.reminders`  (chat module, PLAN §15.1 p.2)
  *   - `ctx.services.agents.usage`    (agents module, PLAN §15.1 p.8)
  *
- * Both are optional: the dashboard falls back to its own queries when one is missing (a module
- * disabled, or an older implementation without the method).
+ * Both are optional: the dashboard falls back to its own queries when one is missing (the module
+ * is disabled or does not provide the sub-service).
  */
 
 /** What the inbox needs from the reminders owner. */
@@ -25,11 +25,9 @@ export interface UsageReportShim {
   usageReport(input: { orgId: Id; userId: Id | null; from: IsoDate; to: IsoDate }): Promise<UsageReport>;
 }
 
-const isFn = (v: unknown): boolean => typeof v === 'function';
-
 export function remindersService(ctx: Pick<ModuleContext, 'services'>): RemindersServiceShim | null {
   const c = ctx.services.optional('chat')?.reminders;
-  if (!c || !isFn(c.list) || !isFn(c.get) || !isFn(c.snooze) || !isFn(c.complete)) return null;
+  if (!c) return null;
   return {
     listForUser: ({ orgId, userId, statuses }) => c.list({ orgId, userId, ...(statuses ? { status: statuses } : {}), limit: 200 }),
     get: ({ id, userId }) => c.get(userId, id),
@@ -43,7 +41,7 @@ const TOP_AGENTS = 50;
 
 export function usageService(ctx: Pick<ModuleContext, 'services'>): UsageReportShim | null {
   const svc = ctx.services.optional('agents')?.usage;
-  if (!svc || !isFn(svc.report)) return null;
+  if (!svc) return null;
   return {
     usageReport: ({ orgId, userId, from, to }) => svc.report({ orgId, ...(userId ? { userId } : {}), from: new Date(from), to: new Date(to) }, { topAgents: TOP_AGENTS }),
   };
