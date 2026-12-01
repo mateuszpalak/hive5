@@ -1,4 +1,14 @@
-import type { HiveEventMap, HiveEventType, Id, PresenceStatus, WsClientMessage, WsServerMessage } from '@hive/contracts';
+import {
+  contractIssues,
+  wsServerMessageSchema,
+  type ContractIssue,
+  type HiveEventMap,
+  type HiveEventType,
+  type Id,
+  type PresenceStatus,
+  type WsClientMessage,
+  type WsServerMessage,
+} from '@hive/contracts';
 import { platform } from '@/platform';
 import { serverContract } from './server-contract';
 
@@ -15,6 +25,15 @@ export interface TypingEntry {
 }
 
 const TYPING_TTL_MS = 4000;
+
+/** what kind of frame was dropped, for the debug log (never its contents) */
+function frameKind(raw: unknown): string {
+  if (typeof raw !== 'object' || raw === null) return typeof raw;
+  const t: unknown = Reflect.get(raw, 't');
+  const type: unknown = Reflect.get(raw, 'type');
+  const name = typeof t === 'string' ? t.slice(0, 40) : 'unknown';
+  return typeof type === 'string' ? `${name}:${type.slice(0, 80)}` : name;
+}
 
 /**
  * WebSocket client with automatic reconnect (exponential backoff + jitter), topic subscriptions
@@ -36,6 +55,7 @@ export class WsClient {
   #typing: TypingEntry[] = [];
   #typingListeners = new Set<() => void>();
   #queue: WsClientMessage[] = [];
+  #dropped = 0;
   #urlFactory: () => string;
   #WebSocketImpl: typeof WebSocket;
   userId: Id | null = null;
@@ -111,13 +131,8 @@ export class WsClient {
       for (const msg of this.#queue.splice(0)) this.#rawSend(msg);
     };
     socket.onmessage = (ev) => {
-      let msg: WsServerMessage;
-      try {
-        msg = JSON.parse(String(ev.data)) as WsServerMessage;
-      } catch {
-        return;
-      }
-      this.#handle(msg);
+      const msg = this.#parse(ev.data);
+      if (msg) this.#handle(msg);
     };
     socket.onclose = (ev) => {
       if (this.#socket !== socket) return;
@@ -127,6 +142,31 @@ export class WsClient {
       this.#scheduleReconnect();
     };
     socket.onerror = () => socket.close();
+  }
+
+  /** PLQ-515: a frame that is not JSON or not a valid server message is dropped and counted, never thrown */
+  #parse(data: unknown): WsServerMessage | null {
+    let raw: unknown;
+    try {
+      raw = JSON.parse(String(data));
+    } catch {
+      this.#drop('not JSON', []);
+      return null;
+    }
+    const parsed = wsServerMessageSchema.safeParse(raw);
+    if (parsed.success) return parsed.data;
+    this.#drop(frameKind(raw), contractIssues(parsed.error));
+    return null;
+  }
+
+  #drop(kind: string, issues: ContractIssue[]): void {
+    this.#dropped++;
+    console.debug('[ws] dropped an invalid server message', { kind, issues, dropped: this.#dropped });
+  }
+
+  /** how many server messages were dropped as invalid since this client was created */
+  get droppedMessages(): number {
+    return this.#dropped;
   }
 
   #scheduleReconnect(): void {

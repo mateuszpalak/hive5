@@ -49,7 +49,7 @@ import {
 } from '@hive/contracts';
 import type { CoreApproval, Hive5CoreClient } from '@hive/hive5-core-client';
 import type { ProviderSession, ToolCallContext, ToolDefinition } from '@hive/plugin-sdk';
-import type { Localizable, ModuleContext } from '../../sdk.ts';
+import type { Localizable, ModuleContext, Tx } from '../../sdk.ts';
 import { badRequest, HttpError, notFound, REPO_ROOT, sm, renderLocalizable } from '../../sdk.ts';
 import { ActivityTracker, type ActivityEvent } from './activity.ts';
 import type { ApprovalCenter, ApprovalOutcome } from './approvals.ts';
@@ -321,7 +321,11 @@ export class ServerRunner implements Runner {
 
 interface RunIO {
   emit(event: AgentRunEvent): void;
-  setStatus(status: RunStatus): Promise<void>;
+  /**
+   * Persist and announce the run's status. `alongside` runs in the same transaction as the status
+   * update, so no reader sees one without the other (PLQ-520: a limit pause card and `blocked`).
+   */
+  setStatus(status: RunStatus, alongside?: (tx: Tx) => Promise<void>): Promise<void>;
   flush(): Promise<void>;
   seq(): number;
 }
@@ -1013,9 +1017,14 @@ export class RunManager {
         // F7: a finished tool call or turn is a safe place to stop when the payer's limit is nearly gone
         if (event.type === 'tool_result' || event.type === 'usage') void this.#atStepBoundary(live, agent);
       },
-      setStatus: async (status: RunStatus) => {
+      setStatus: async (status: RunStatus, alongside?: (tx: Tx) => Promise<void>) => {
         live.status = status;
-        await repo.updateRun(ctx.db, runId, { status });
+        if (alongside)
+          await ctx.db.begin(async (tx) => {
+            await repo.updateRun(tx, runId, { status });
+            await alongside(tx);
+          });
+        else await repo.updateRun(ctx.db, runId, { status });
         io.emit({ type: 'status', status });
         await this.refreshAgentStatus(agent.id, { runId });
       },
@@ -1200,13 +1209,18 @@ export class RunManager {
 
   /** The stopped run waits for a person: no session, status `blocked`, a pause card. */
   async #park(live: LiveRun, agent: AgentDetails, io: RunIO, out: { providerSessionId?: string | null }, reason: LimitPauseReason = 'limit'): Promise<void> {
-    const { ctx } = this.#d;
     const { runId } = live;
     const hit = reason === 'restart' ? RESTART_PAUSE_WINDOW : live.limitPausing!;
     live.limitPausing = null;
     await this.#detachParked(live, out);
-    const pause = await createPause(ctx.db, { runId, orgId: agent.orgId, agentId: agent.id, payerId: live.executorUserId, actingUserId: live.actingUserId, window: hit, reason });
-    await io.setStatus('blocked');
+    // PLQ-520: the pause card and the `blocked` status are written together. Before, the card was
+    // visible (listed, decidable) for a moment while the run still read `running`, and a
+    // "Continue now" in that gap was refused with `not_paused`.
+    const parked: { pause?: LimitPause } = {};
+    await io.setStatus('blocked', async (tx) => {
+      parked.pause = await createPause(tx, { runId, orgId: agent.orgId, agentId: agent.id, payerId: live.executorUserId, actingUserId: live.actingUserId, window: hit, reason });
+    });
+    const pause = parked.pause!;
     if (reason === 'restart') {
       io.emit({ type: 'thinking', text: 'Interrupted by a Hive5 restart. The work waits until you resume it ("Continue") or cancel it.' });
       await io.flush();

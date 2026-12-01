@@ -231,8 +231,6 @@ Run what your change can break; don't re-run unchanged broad suites for a docs-o
 **Known environment-specific failures** (report them as such, don't "fix" them in an unrelated PR):
 
 - `plugins/claude/test/sandbox.test.ts` fails on macOS (`/var` vs `/private/var` temp paths).
-- `apps/server/src/modules/agents/test/limit-guard.test.ts` (pause notification check) can race
-  under heavy load.
 
 **Evidence discipline**
 

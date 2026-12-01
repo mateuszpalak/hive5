@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { AutomationSummary, stripFrontmatter, WorkflowSteps } from './ContentView';
+import { z } from 'zod';
+import { AutomationSummary, ContentView, parseCatalogJson, stripFrontmatter, WorkflowSteps } from './ContentView';
 import { PlanList } from './InstallDialog';
 import { filterItems, isEmojiIcon, planSummary, pluralElements, slugify } from './lib';
 import { initialEditorState, toInput, validateEditor } from './OrgItemEditor';
 import { settingsPatch } from './SettingsForm';
-import type { CatalogItemView, PlanStepView, SettingsFieldView } from './types';
+import type { CatalogItemDetail, CatalogItemView, PlanStepView, SettingsFieldView } from './types';
 
 const item = (over: Partial<CatalogItemView>): CatalogItemView => ({
   kind: 'skill',
@@ -146,5 +147,58 @@ describe('content view', () => {
     expect(screen.getByText('Harmonogram: 0 9 * * * (Europe/Warsaw)')).toBeTruthy();
     expect(screen.getByText('1. Uruchom agenta')).toBeTruthy();
     expect(screen.getByText('Przy włączaniu podasz: Kanał *.')).toBeTruthy();
+  });
+
+  it('shows a message instead of crashing on a workflow.json of the wrong shape', () => {
+    for (const json of ['{bad', 'null', '[]', '{}', JSON.stringify({ nodes: 'x', edges: [] }), JSON.stringify({ nodes: [{ id: 's', type: 'start', data: { label: 'S' } }], edges: [] })]) {
+      const { unmount } = render(<WorkflowSteps json={json} />);
+      expect(screen.getByText('Niepoprawny workflow.json'), json).toBeTruthy();
+      unmount();
+    }
+  });
+
+  it('shows a message instead of crashing on an automation.json of the wrong shape', () => {
+    for (const json of ['{bad', '"x"', '{}', JSON.stringify({ trigger: 'daily', actions: [] }), JSON.stringify({ trigger: { kind: 'schedule' }, actions: [{ agentSlug: 'x' }] })]) {
+      const { unmount } = render(<AutomationSummary json={json} />);
+      expect(screen.getByText('Niepoprawny automation.json'), json).toBeTruthy();
+      unmount();
+    }
+  });
+
+  it('labels an automation setting without a label by its key', () => {
+    render(<AutomationSummary json={JSON.stringify({ trigger: { kind: 'event', event: 'task.created' }, actions: [], settings: [{ key: 'channelId', required: true }] })} />);
+    expect(screen.getByText('Przy włączaniu podasz: channelId *.')).toBeTruthy();
+  });
+
+  it('parses catalog JSON against a schema', () => {
+    const schema = z.object({ a: z.number() });
+    expect(parseCatalogJson('{"a":1}', schema)).toEqual({ a: 1 });
+    expect(parseCatalogJson('{"a":"1"}', schema)).toBeNull();
+    expect(parseCatalogJson('{a:1}', schema)).toBeNull();
+  });
+
+  it('leaves out app and agent manifest fields of the wrong type', () => {
+    const detail = (over: Partial<CatalogItemDetail>): CatalogItemDetail => ({
+      ...item({}),
+      version: '1.0.0',
+      manifest: {},
+      sha256: '',
+      entry: null,
+      content: null,
+      files: [],
+      dependencies: [],
+      dependents: [],
+      changelog: [],
+      changelogSinceInstalled: [],
+      orgItemId: null,
+      ...over,
+    });
+    const app = render(<ContentView item={detail({ kind: 'app', manifest: { app: { tools: 'github_search', actions: ['github.comment'], models: [{ id: 1 }] } } })} />);
+    expect(screen.getByText('github.comment')).toBeTruthy();
+    expect(screen.queryByText('github_search')).toBeNull();
+    app.unmount();
+    render(<ContentView item={detail({ kind: 'agent', manifest: { agent: { role: { name: 'x' }, model: 'opus', permissions: 'full' } } })} />);
+    expect(screen.getByText('opus')).toBeTruthy();
+    expect(screen.getByText('pełne')).toBeTruthy();
   });
 });

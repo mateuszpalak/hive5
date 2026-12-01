@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { fromCatalogFile, parseCatalogAutomationFile, type CatalogAutomationFile } from './catalog-bridge.ts';
+import { fromCatalogFile, parseCatalogAutomationFile, readCatalogAutomationManifest, type CatalogAutomationFile } from './catalog-bridge.ts';
 import { automationInputSchema } from './schemas.ts';
 
 const CATALOG = resolve(import.meta.dirname, '../../../../../catalog/automations');
@@ -102,6 +102,34 @@ describe('parseCatalogAutomationFile', () => {
       const read = parseCatalogAutomationFile(text);
       expect(read.ok, text).toBe(false);
       if (!read.ok) expect(read.message).toMatch(/^automation\.json /);
+    }
+  });
+});
+
+describe('readCatalogAutomationManifest', () => {
+  it('reads the fields the bridge uses and keeps the rest', () => {
+    const read = readCatalogAutomationManifest({ name: 'Digest', description: 'd', automation: { entry: 'automation.json' }, kind: 'automation' });
+    expect(read).toEqual({ ok: true, manifest: { name: 'Digest', description: 'd', automation: { entry: 'automation.json' }, kind: 'automation' } });
+    expect(readCatalogAutomationManifest({})).toEqual({ ok: true, manifest: {} });
+  });
+
+  it('reads every manifest in catalog/', () => {
+    if (!existsSync(CATALOG)) return;
+    for (const slug of readdirSync(CATALOG, { withFileTypes: true }).filter((d) => d.isDirectory())) {
+      for (const ver of readdirSync(join(CATALOG, slug.name))) {
+        const path = join(CATALOG, slug.name, ver, 'manifest.json');
+        if (!existsSync(path)) continue;
+        const parsed: unknown = JSON.parse(readFileSync(path, 'utf8'));
+        expect(readCatalogAutomationManifest(parsed).ok, path).toBe(true);
+      }
+    }
+  });
+
+  it('reports a manifest of the wrong shape instead of throwing', () => {
+    for (const manifest of [null, 'x', [], { name: 3 }, { automation: 'automation.json' }, { automation: { entry: 7 } }, { automation: { entry: '' } }]) {
+      const read = readCatalogAutomationManifest(manifest);
+      expect(read.ok, JSON.stringify(manifest)).toBe(false);
+      if (!read.ok) expect(read.message).toMatch(/^manifest has an unexpected shape/);
     }
   });
 });

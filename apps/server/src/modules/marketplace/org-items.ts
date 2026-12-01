@@ -1,7 +1,7 @@
 import semver from 'semver';
 import { z } from 'zod';
 import type { Id, Installation, JsonObject, OrgRole } from '@hive/contracts';
-import { roleAtLeast } from '@hive/contracts';
+import { roleAtLeast, toJsonObject } from '@hive/contracts';
 import { channelTemplateSpecSchema } from '@hive/contracts';
 import { dependencyRefSchema, semverSchema, slugSchema } from '@hive/plugin-sdk';
 import { safeParseCatalogManifest, type CatalogManifest } from './channel-template.ts';
@@ -173,7 +173,7 @@ export async function buildOrgVersion(input: BuildInput): Promise<{ manifest: Ca
       const { canvasTitle, ...spec } = input.channelTemplate;
       const hasCanvas = input.content.trim() !== '';
       if (hasCanvas) files[entry] = input.content.replace(/\r\n?/g, '\n');
-      kindSection['channelTemplate'] = { ...spec, canvas: hasCanvas ? { title: canvasTitle, entry } : null } as unknown as JsonObject;
+      kindSection['channelTemplate'] = toJsonObject({ ...spec, canvas: hasCanvas ? { title: canvasTitle, entry } : null });
       break;
     }
   }
