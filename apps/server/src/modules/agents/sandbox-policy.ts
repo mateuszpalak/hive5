@@ -1,6 +1,7 @@
 import type { Id } from '@hive/contracts';
 import type { CoreIsolationOptions } from '@hive/hive5-core-client';
 import type { ToolDefinition } from '@hive/plugin-sdk';
+import type { ModuleEnvKey } from '../../sdk.ts';
 
 /**
  * Isolation policy of server agent sessions executed by hive5-core (docs/HIVE5-CORE.md §9):
@@ -60,7 +61,8 @@ export interface CoreIsolationConfig {
   sandbox: 'none' | 'bwrap' | 'auto';
 }
 
-export function coreIsolationConfig(env: NodeJS.ProcessEnv = process.env): CoreIsolationConfig {
+/** `env` = ctx.config.moduleEnv (HIVE5_CORE_SANDBOX, HIVE5_CORE_REQUIRE_ISOLATION) */
+export function coreIsolationConfig(env: Partial<Record<ModuleEnvKey, string>>): CoreIsolationConfig {
   const sandbox = (env['HIVE5_CORE_SANDBOX'] ?? 'auto').toLowerCase();
   return {
     requireRunAs: ['1', 'true', 'yes'].includes((env['HIVE5_CORE_REQUIRE_ISOLATION'] ?? '').toLowerCase()),

@@ -1,5 +1,5 @@
 /**
- * Server-wide limits of the code index (environment). Projects opt in individually
+ * Server-wide limits of the code index (`ctx.config.moduleEnv`, PLQ-530). Projects opt in individually
  * (Knowledge → Code, admins); these bound what one repository may cost.
  *
  * - `HIVE_CODE_INDEX`                 `on` (default) | `off` - server switch
@@ -19,14 +19,14 @@ export interface CodeIndexConfig {
   intervalMs: number;
 }
 
-function int(env: NodeJS.ProcessEnv, key: string, def: number, min: number, max: number): number {
+function int(env: Readonly<Record<string, string | undefined>>, key: string, def: number, min: number, max: number): number {
   const raw = env[key]?.trim();
   if (!raw) return def;
   const n = Number(raw);
   return Number.isFinite(n) && n >= min && n <= max ? Math.floor(n) : def;
 }
 
-export function codeIndexConfig(env: NodeJS.ProcessEnv = process.env): CodeIndexConfig {
+export function codeIndexConfig(env: Readonly<Record<string, string | undefined>>): CodeIndexConfig {
   const mode = (env['HIVE_CODE_INDEX'] ?? '').trim().toLowerCase();
   const off = ['off', '0', 'false', 'no', 'disabled'].includes(mode);
   return {

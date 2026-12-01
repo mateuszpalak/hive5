@@ -65,7 +65,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
 
   ctx.onReady(() => {
     ctx.services.optional('dashboard')?.register(tasksDashboard(ctx.db));
-    if (process.env['HIVE_TASKS_LINEAR_SCHEDULER'] !== '0') linear.start();
+    if (ctx.config.modules.tasksLinearScheduler) linear.start();
   });
   ctx.onClose(async () => {
     linear.stop();

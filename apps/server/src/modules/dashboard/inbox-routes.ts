@@ -422,7 +422,7 @@ export function registerInbox(ctx: ModuleContext, dashboardContributors: () => D
 
   let timer: NodeJS.Timeout | null = null;
   ctx.onReady(() => {
-    if (process.env['HIVE_DASHBOARD_BACKGROUND'] === '0') return;
+    if (!ctx.config.modules.dashboardBackground) return;
     timer = setInterval(() => void repo.prune().catch((err: unknown) => ctx.log.warn({ err }, 'inbox state prune failed')), PRUNE_MS);
     timer.unref();
   });

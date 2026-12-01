@@ -4,8 +4,6 @@ import { createTestApp, type TestApp } from '../../../test/helpers.ts';
 import type { ConversationResponse, RemindersWidgetResponse } from './inbox-routes.ts';
 import type { DashboardUsageResponse } from './usage.ts';
 
-process.env['HIVE_DASHBOARD_BACKGROUND'] = '0';
-
 let t: TestApp;
 let ala: { token: string; id: Id };
 let bob: { token: string; id: Id };
@@ -33,7 +31,7 @@ const post = (token: string, channel: Id, body: string, threadId?: Id) =>
 const mention = (u: { id: Id }, name: string) => `@[${name}](user:${u.id})`;
 
 beforeAll(async () => {
-  t = await createTestApp({ modules: ['chat', 'dashboard'] });
+  t = await createTestApp({ modules: ['chat', 'dashboard'], env: { HIVE_DASHBOARD_BACKGROUND: '0' } });
   const a = await t.login('ala@example.com', 'Ala');
   const b = await t.login('bob@example.com', 'Bob');
   ala = { token: a.token, id: a.user.id };
@@ -415,7 +413,7 @@ describe('reminders (event mirror without the chat module)', () => {
   let owner: { token: string; id: Id };
   let org2: Id;
   beforeAll(async () => {
-    t2 = await createTestApp({ modules: ['dashboard'] });
+    t2 = await createTestApp({ modules: ['dashboard'], env: { HIVE_DASHBOARD_BACKGROUND: '0' } });
     const a = await t2.login('ola@example.com', 'Ola');
     owner = { token: a.token, id: a.user.id };
     org2 = (await t2.identity.listOrgs(owner.id))[0]!.id;
