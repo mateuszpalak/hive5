@@ -9,14 +9,17 @@ import {
   describeTrigger,
   draftFromAutomation,
   draftToInput,
+  draftTrigger,
   duration,
   emptyAction,
   emptyDraft,
   filterToRows,
+  parseFilterJson,
   rowsToFilter,
   timeAgo,
   validateDraft,
   variablesFor,
+  type Draft,
 } from './logic';
 import type { AutomationDef, AutomationOptions } from './types';
 
@@ -113,6 +116,23 @@ describe('draft', () => {
     d.triggerKind = 'event';
     d.filterJson = '{bad';
     expect(validateDraft(d)['filter']).toBe('Niepoprawny JSON filtra');
+    d.filterJson = '["issue.level"]';
+    expect(validateDraft(d)['filter']).toBe('Filtr musi być obiektem JSON');
+    d.filterJson = '  ';
+    expect(validateDraft(d)).not.toHaveProperty('filter');
+  });
+
+  it('parses the advanced filter field into a typed result', () => {
+    expect(parseFilterJson('')).toEqual({ ok: true, filter: undefined });
+    expect(parseFilterJson(' {"issue.level": ["error"], "n": { "$gt": 2 }} ')).toEqual({ ok: true, filter: { 'issue.level': ['error'], n: { $gt: 2 } } });
+    expect(parseFilterJson('{bad')).toEqual({ ok: false, error: 'json' });
+    for (const text of ['[1]', '"x"', '3', 'null', 'true']) expect(parseFilterJson(text), text).toEqual({ ok: false, error: 'object' });
+  });
+
+  it('never builds a trigger without the filter the user typed', () => {
+    const d: Draft = { ...emptyDraft('u1'), triggerKind: 'event', event: { event: 'task.created' }, filterJson: '{"task.priority": "high"}' };
+    expect(draftTrigger(d)).toEqual({ kind: 'event', event: 'task.created', filter: { 'task.priority': 'high' } });
+    expect(() => draftTrigger({ ...d, filterJson: '["high"]' })).toThrow('Filtr musi być obiektem JSON');
   });
 
   it('loads an existing automation back into the editor', () => {

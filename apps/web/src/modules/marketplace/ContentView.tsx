@@ -1,5 +1,6 @@
 import { CalendarClock, CircleDot, Flag, GitBranch, Hand, Play, ShieldCheck, Webhook, Wrench, Zap } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { z } from 'zod';
 import { Badge, Card, Markdown, cn } from '@/ui';
 import { channelTemplateSpecSchema } from '@hive/contracts';
 import { lazyRecord } from '@/shell';
@@ -22,19 +23,56 @@ export function stripFrontmatter(text: string): { meta: Record<string, string>; 
   return { meta, body: text.slice(m[0].length) };
 }
 
-interface WfNode {
-  id: string;
-  type: string;
-  position: { x: number; y: number };
-  data: Record<string, unknown> & { label: string };
+/** Parse catalog JSON shown in the Marketplace; invalid JSON or an unexpected shape is `null`. */
+export function parseCatalogJson<S extends z.ZodType>(text: string, schema: S): z.output<S> | null {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  const parsed = schema.safeParse(raw);
+  return parsed.success ? parsed.data : null;
 }
-interface WfEdge {
-  id: string;
-  source: string;
-  target: string;
-  condition?: string;
-  label?: string;
-}
+
+/** The part of a catalog `workflow.json` the step list shows. */
+const workflowPreviewSchema = z.object({
+  nodes: z.array(
+    z.object({
+      id: z.string(),
+      type: z.string(),
+      position: z.object({ x: z.number(), y: z.number() }),
+      data: z.looseObject({ label: z.string() }),
+    }),
+  ),
+  edges: z.array(z.object({ source: z.string(), target: z.string(), condition: z.string().optional(), label: z.string().optional() })),
+});
+
+/** The part of a catalog `automation.json` the summary shows. */
+const automationPreviewSchema = z.object({
+  trigger: z.looseObject({ kind: z.string() }),
+  actions: z.array(z.looseObject({ kind: z.string() })),
+  settings: z.array(z.object({ key: z.string(), label: z.string().optional(), required: z.boolean().optional() })).optional(),
+});
+
+/** The tool lists of an app / provider manifest section; a list of the wrong shape is left out. */
+const appSectionSchema = z.object({
+  tools: z.array(z.string()).optional().catch(undefined),
+  actions: z.array(z.string()).optional().catch(undefined),
+  webhooks: z.array(z.string()).optional().catch(undefined),
+  models: z
+    .array(z.object({ id: z.string(), label: z.string() }))
+    .optional()
+    .catch(undefined),
+});
+
+/** The agent manifest fields the summary shows; a field of the wrong type is left out. */
+const agentSectionSchema = z.object({
+  role: z.string().optional().catch(undefined),
+  persona: z.string().optional().catch(undefined),
+  model: z.string().optional().catch(undefined),
+  permissions: z.string().optional().catch(undefined),
+});
 
 function nodeMeta(kind: string, icon: ReactNode, tone: string): { readonly label: string; readonly icon: ReactNode; readonly tone: string } {
   return {
@@ -59,12 +97,8 @@ const NODE_META: Record<string, { readonly label: string; readonly icon: ReactNo
 const APPROVERS: Readonly<Record<string, string>> = lazyRecord(['project_admins', 'org_admins', 'task_assignee', 'workflow_starter'] as const, (k) => tr(`approvers.${k}`));
 
 export function WorkflowSteps({ json }: { json: string }) {
-  let graph: { nodes: WfNode[]; edges: WfEdge[] };
-  try {
-    graph = JSON.parse(json) as { nodes: WfNode[]; edges: WfEdge[] };
-  } catch {
-    return <p className="text-sm text-danger">{tr('invalidWorkflowJson')}</p>;
-  }
+  const graph = parseCatalogJson(json, workflowPreviewSchema);
+  if (!graph) return <p className="text-sm text-danger">{tr('invalidWorkflowJson')}</p>;
   const nodes = [...graph.nodes].sort((a, b) => a.position.y - b.position.y || a.position.x - b.position.x);
   const label = (id: string) => graph.nodes.find((n) => n.id === id)?.data.label ?? id;
   return (
@@ -101,20 +135,12 @@ export function WorkflowSteps({ json }: { json: string }) {
   );
 }
 
-const TRIGGER_ICON = { schedule: <CalendarClock />, webhook: <Webhook />, event: <Zap /> };
+const TRIGGER_ICON: Readonly<Record<string, ReactNode>> = { schedule: <CalendarClock />, webhook: <Webhook />, event: <Zap /> };
 const ACTION_LABEL: Readonly<Record<string, string>> = lazyRecord(['run_agent', 'run_workflow', 'create_task', 'post_message'] as const, (k) => tr(`actionKind.${k}`));
 
 export function AutomationSummary({ json }: { json: string }) {
-  let a: {
-    trigger: Record<string, unknown> & { kind: 'schedule' | 'webhook' | 'event' };
-    actions: (Record<string, unknown> & { kind: string })[];
-    settings?: { key: string; label: string; required?: boolean }[];
-  };
-  try {
-    a = JSON.parse(json) as typeof a;
-  } catch {
-    return <p className="text-sm text-danger">{tr('invalidAutomationJson')}</p>;
-  }
+  const a = parseCatalogJson(json, automationPreviewSchema);
+  if (!a) return <p className="text-sm text-danger">{tr('invalidAutomationJson')}</p>;
   const t = a.trigger;
   const triggerText =
     t.kind === 'schedule'
@@ -125,7 +151,7 @@ export function AutomationSummary({ json }: { json: string }) {
   return (
     <div className="space-y-3">
       <Card className="flex items-center gap-3 p-3 [&>svg]:size-5 [&>svg]:text-accent">
-        {TRIGGER_ICON[t.kind]}
+        {TRIGGER_ICON[t.kind] ?? <Zap />}
         <div>
           <p className="text-xs font-semibold text-muted uppercase">{tr('trigger')}</p>
           <p className="text-sm">{triggerText}</p>
@@ -147,14 +173,15 @@ export function AutomationSummary({ json }: { json: string }) {
         ))}
       </ol>
       {a.settings && a.settings.length > 0 && (
-        <p className="text-xs text-muted">{tr('youWillProvideWhenTurning', { value: a.settings.map((s) => `${s.label}${s.required ? ' *' : ''}`).join(', ') })}</p>
+        <p className="text-xs text-muted">{tr('youWillProvideWhenTurning', { value: a.settings.map((s) => `${s.label ?? s.key}${s.required ? ' *' : ''}`).join(', ') })}</p>
       )}
     </div>
   );
 }
 
 function AppSummary({ item }: { item: CatalogItemDetail }) {
-  const section = (item.manifest['app'] ?? item.manifest['provider'] ?? {}) as { tools?: string[]; actions?: string[]; webhooks?: string[]; models?: { id: string; label: string }[]; status?: string };
+  const parsed = appSectionSchema.safeParse(item.manifest['app'] ?? item.manifest['provider'] ?? {});
+  const section = parsed.success ? parsed.data : {};
   const list = (title: string, values: string[] | undefined) =>
     values && values.length > 0 ? (
       <div>
@@ -183,7 +210,8 @@ function AppSummary({ item }: { item: CatalogItemDetail }) {
 }
 
 function AgentSummary({ item }: { item: CatalogItemDetail }) {
-  const a = (item.manifest['agent'] ?? {}) as { role?: string; persona?: string; model?: string; permissions?: string };
+  const parsed = agentSectionSchema.safeParse(item.manifest['agent'] ?? {});
+  const a = parsed.success ? parsed.data : {};
   const PERM: Readonly<Record<string, string>> = lazyRecord(['read_only', 'ask_first', 'full'] as const, (k) => tr(`perm.${k}`));
   return (
     <dl className="grid grid-cols-1 gap-3 rounded-xl border border-border bg-surface-2/50 p-3 text-sm sm:grid-cols-3">
