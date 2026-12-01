@@ -26,6 +26,11 @@
   Content-Type: text/plain; charset=utf-8
   Cache-Control: public, max-age=300
 
+# Server installer for a VPS with Docker (PLQ-525): https://hive5.run/server.sh, same rules as install.sh.
+/server.sh
+  Content-Type: text/plain; charset=utf-8
+  Cache-Control: public, max-age=300
+
 # Self-hosted server stack (PLQ-524): https://hive5.run/compose.yml, a copy of deploy/compose.yml (a test
 # keeps them identical). Plain text so a browser shows it; short cache like the installers.
 /compose.yml

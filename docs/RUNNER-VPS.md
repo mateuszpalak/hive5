@@ -4,7 +4,8 @@ A Linux server (a VPS, a build box, a home server) can run Hive5 agents as a **d
 `hive5-core` runs there as a system service, connects out to your Hive5 server over `/ws/runner`
 and starts Claude Code sessions in checkouts on that machine. One command installs and pairs it
 (PLQ-506, D48). The protocol is in [`HIVE5-CORE.md`](HIVE5-CORE.md) §10. To run the Hive5 *server*
-itself on a VPS, see [`SELF-HOSTING.md`](SELF-HOSTING.md) (published image + `compose.yml`).
+itself on a VPS, see [`SELF-HOSTING.md`](SELF-HOSTING.md#one-command-on-a-vps)
+(`curl -fsSL https://hive5.run/server.sh | sudo sh`, published image + `compose.yml`).
 
 ## Requirements
 

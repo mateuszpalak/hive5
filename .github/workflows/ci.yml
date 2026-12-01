@@ -41,10 +41,10 @@ jobs:
         run: npm run format:check
       - name: No em dash (PLQ-475)
         run: npm run check:em-dash
-      # the public installers are POSIX sh (PLQ-501, PLQ-506); shellcheck is preinstalled on ubuntu runners
+      # the public installers are POSIX sh (PLQ-501, PLQ-506, PLQ-525); shellcheck is preinstalled on ubuntu runners
       - name: shellcheck (installers, release scripts)
         run: |
-          shellcheck -s sh apps/landing/public/install.sh apps/landing/public/runner.sh
+          shellcheck -s sh apps/landing/public/install.sh apps/landing/public/runner.sh apps/landing/public/server.sh
           shellcheck packaging/core/release.sh packaging/core/test-runner-sh.sh
 
   node:

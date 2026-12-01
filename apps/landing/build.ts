@@ -1,7 +1,7 @@
 /**
  * Builds the Hive5 landing page.
  *   node apps/landing/build.ts            -> apps/landing/dist (Worker static assets: index.html (English), pl/index.html (Polish),
- *                                            robots.txt, sitemap.xml, site.webmanifest, icons, _headers, install.sh, runner.sh, compose.yml, img/, video/, fonts/)
+ *                                            robots.txt, sitemap.xml, site.webmanifest, icons, _headers, install.sh, runner.sh, server.sh, compose.yml, img/, video/, fonts/)
  *   node apps/landing/build.ts --preview <file>  -> one self-contained English fragment (no <html>/<head> wrapper) for previews
  * src/page.html holds the content (English); placeholders: {{hero:media}}/{{hero:css}}/{{hero:js}} (src/hero-video.*), {{icon:<logo key from apps/web/src/modules/marketplace/logos/data.ts>}}, {{glyph:<name>}}, {{asset:bee}}, {{lang:switch}}.
  * The Polish page is prerendered from it with src/i18n/pl.ts (data-i18n / data-i18n-aria), so both languages are plain HTML for crawlers (PLQ-509).
@@ -247,7 +247,8 @@ if (args[0] === '--preview') {
   mkdirSync(join(dist, 'pl'), { recursive: true });
   writeFileSync(join(dist, 'index.html'), page(render('en'), 'en'));
   writeFileSync(join(dist, 'pl/index.html'), page(translate(render('pl'), PL), 'pl'));
-  for (const f of ['favicon.svg', '_headers', 'install.sh', 'runner.sh', 'compose.yml', 'robots.txt', 'sitemap.xml', 'site.webmanifest']) copyFileSync(join(root, 'public', f), join(dist, f));
+  for (const f of ['favicon.svg', '_headers', 'install.sh', 'runner.sh', 'server.sh', 'compose.yml', 'robots.txt', 'sitemap.xml', 'site.webmanifest'])
+    copyFileSync(join(root, 'public', f), join(dist, f));
   for (const [to, from] of Object.entries(ICONS)) copyFileSync(join(root, '../desktop/src-tauri/icons', from), join(dist, to));
   cpSync(join(root, 'public/img'), join(dist, 'img'), { recursive: true });
   cpSync(join(root, 'public/video'), join(dist, 'video'), { recursive: true }); // hero loop, rendered by video/render.mjs
