@@ -120,9 +120,8 @@ export function createLearning(ctx: ModuleContext, deps: { service: Pick<AgentsS
    * for the owner. A suggestion the owner already accepted is the owner's now; it stays.
    */
   async function withdrawLesson(agent: AgentDetails, userId: Id, memoryId: Id | null): Promise<void> {
-    // `forget` is part of the knowledge implementation (duck-typed, like `readDoc` in tools.ts)
-    const knowledge = ctx.services.optional('knowledge') as { forget?: (i: { orgId: Id; owner: { kind: 'agent'; id: Id }; memoryId: Id }) => Promise<boolean> } | undefined;
-    if (!memoryId || !knowledge?.forget) return;
+    const knowledge = ctx.services.optional('knowledge');
+    if (!memoryId || !knowledge) return;
     const isOwner = agentOwnerId(agent) === userId;
     const [m] = await db<{ visibility: string; tags: string[] }[]>`SELECT visibility, tags FROM knowledge_memories WHERE id = ${memoryId}`.catch(() => []);
     if (!m) return;

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { parseCiCheckRef, roleAtLeast, type Id, type ProjectRepo, type Task, type TasksService } from '@hive/contracts';
+import { parseCiCheckRef, roleAtLeast, type Id, type ProjectRepo } from '@hive/contracts';
 import type { FastifyRequest } from 'fastify';
 import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, forbidden, notFound, sm } from '../../sdk.ts';
@@ -72,8 +72,6 @@ export interface ActionInfo {
   /** JSON schema of the input (when the plugin could be loaded) */
   params: unknown;
 }
-
-type TasksWithList = TasksService & { listTasks?: (filter: { projectId: Id; limit?: number }) => Promise<Task[]> };
 
 export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
   const { app, auth } = ctx;
@@ -485,8 +483,8 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
     const q = z.object({ projectId: uuid }).parse(req.query);
     const project = await ctx.identity.getProject(q.projectId);
     if (!project || project.orgId !== org.id) throw notFound(sm('projectNotFound'));
-    const tasks = ctx.services.optional('tasks') as TasksWithList | undefined;
-    if (!tasks || typeof tasks.listTasks !== 'function') return { tasks: [], available: false };
+    const tasks = ctx.services.optional('tasks');
+    if (!tasks) return { tasks: [], available: false };
     const list = await tasks.listTasks({ projectId: q.projectId, limit: 300 }).catch(() => []);
     return {
       tasks: list.slice(0, 300).map((t) => ({ id: t.id, number: t.number, title: t.title, status: t.status, priority: t.priority })),
