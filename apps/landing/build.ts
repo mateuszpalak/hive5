@@ -31,15 +31,26 @@ const glyphs: Record<string, string> = {
 };
 
 const part = (f: string) => (existsSync(join(root, 'src', f)) ? readFileSync(join(root, 'src', f), 'utf8') : '');
-const MIME: Record<string, string> = { webp: 'image/webp', svg: 'image/svg+xml', png: 'image/png', woff2: 'font/woff2' };
-/** Preview fragments have no file server next to them, so img/* and fonts/* references become data URIs (and the font preload goes). */
+const MIME: Record<string, string> = { webp: 'image/webp', svg: 'image/svg+xml', png: 'image/png' };
+/** The latin web fonts for preview fragments (the page itself loads them with the `webfonts` script in src/page.html). */
+const PREVIEW_FONTS: [string, string, string][] = [
+  ['Bricolage Grotesque', 'bricolage-grotesque-v9-latin.woff2', '200 800'],
+  ['Instrument Sans', 'instrument-sans-v4-latin.woff2', '400 700'],
+  ['JetBrains Mono', 'jetbrains-mono-v24-latin.woff2', '400 500'],
+];
+/**
+ * Preview fragments have no file server next to them, so img/* references become data URIs, the preloads go and the
+ * font script is replaced by @font-face rules with the latin files inlined.
+ */
 const inlineImages = (html: string) =>
   html
-    .replace(/<link rel="preload"[^>]* as="font"[^>]*>\n?/g, '')
+    .replace(/<link rel="preload"[^>]*>\n?/g, '')
     .replace(
-      /(["'(])\/?(img|fonts)\/([\w./-]+\.(webp|svg|png|woff2))/g,
-      (_, q: string, dir: string, f: string, ext: string) => `${q}data:${MIME[ext]};base64,${readFileSync(join(root, 'public', dir, f)).toString('base64')}`,
-    );
+      /<script id="webfonts">[\s\S]*?<\/script>/,
+      () =>
+        `<style>${PREVIEW_FONTS.map(([family, file, weight]) => `@font-face{font-family:"${family}";font-weight:${weight};font-display:swap;src:url(data:font/woff2;base64,${readFileSync(join(root, 'public/fonts', file)).toString('base64')}) format("woff2")}`).join('')}</style>`,
+    )
+    .replace(/(["'(])\/?img\/([\w./-]+\.(webp|svg|png))/g, (_, q: string, f: string, ext: string) => `${q}data:${MIME[ext]};base64,${readFileSync(join(root, 'public/img', f)).toString('base64')}`);
 
 type Lang = 'en' | 'pl';
 const ORIGIN = 'https://hive5.run';
