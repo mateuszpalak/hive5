@@ -21,6 +21,11 @@ import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 /** F7 (pause at 95 % of the payer's limit) and F12 (autonomy brake of agent ↔ agent chains). */
 
 process.env['HIVE_TEAM_BACKGROUND'] = '0';
+// PLQ-529: the agents module reads the sweep interval of "Resume after reset" from `process.env`,
+// not from the config, so it is set here and not in `createTestApp({ env })` (that only builds
+// the config: the sweeper then ran on its 30 s default and the test passed or timed out by luck)
+const savedSweepMs = process.env['HIVE_LIMIT_PAUSE_SWEEP_MS'];
+process.env['HIVE_LIMIT_PAUSE_SWEEP_MS'] = '150';
 
 describe('limit guard (pure)', () => {
   const now = new Date('2026-11-28T12:00:00Z');
@@ -147,7 +152,7 @@ const pausesIn = async (ch: Channel) => (await api<{ pauses: LimitPause[] }>('GE
 beforeAll(async () => {
   // a Codex-like provider with the fake's code (PLQ-440: the chain brake reads its windows)
   pluginsDir = await writeFakePlugins({ withoutPlanMode: ['codex'] });
-  t = await createTestApp({ modules: ['agents'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'sdk', HIVE_LIMIT_PAUSE_SWEEP_MS: '150' } });
+  t = await createTestApp({ modules: ['agents'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'sdk' } });
   t.services.provide('chat', fakeChat);
   t.bus.on('notification', ({ notification }) => void notices.push(notification));
   ala = await t.login('ala@limits.test', 'Ala');
@@ -161,6 +166,8 @@ beforeAll(async () => {
 afterAll(async () => {
   await t?.close();
   await rm(pluginsDir, { recursive: true, force: true });
+  if (savedSweepMs === undefined) delete process.env['HIVE_LIMIT_PAUSE_SWEEP_MS'];
+  else process.env['HIVE_LIMIT_PAUSE_SWEEP_MS'] = savedSweepMs;
 });
 
 const notices: { kind: string; link?: string }[] = [];
