@@ -46,3 +46,4 @@ export * from './diff-comments.ts';
 export * from './plan-first.ts';
 export * from './worktree-cleanup.ts';
 export * from './server-messages.ts';
+export * from './run-events.ts';
