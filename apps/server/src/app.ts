@@ -85,8 +85,10 @@ export async function buildApp(opts: BuildOptions): Promise<HiveApp> {
     if (res.applied.length) log.info({ applied: res.applied.length }, 'migrations applied');
   }
 
+  // typed as the base logger so the instance is FastifyInstance with the default logger type
+  const fastifyLog: FastifyBaseLogger = log;
   const app = Fastify({
-    loggerInstance: log as unknown as FastifyBaseLogger,
+    loggerInstance: fastifyLog,
     // only the configured hop(s) may set X-Forwarded-For (rate limits and audit IPs rely on req.ip)
     trustProxy: config.trustProxy as string, // boolean | number | 'ip,cidr,…': all accepted by proxy-addr
     bodyLimit: 10 * 1024 * 1024,
