@@ -1,0 +1,494 @@
+#!/bin/sh
+# Hive5 runner installer for Linux servers (https://hive5.run/runner.sh), PLQ-506.
+#
+# Installs hive5-core as a headless runner (a systemd system service running as the user
+# `hive5`) and pairs it with a Hive5 server, so agents can work on this machine.
+#
+#   # pair with a one-time token (Settings -> Devices, or POST /api/runners/pairing-tokens):
+#   curl -fsSL https://hive5.run/runner.sh -o runner.sh
+#   printf '%s' "$TOKEN" | sudo sh runner.sh --server https://hive.example.com --token-stdin
+#
+#   # or interactively (device code, confirm it in the app):
+#   curl -fsSL https://hive5.run/runner.sh | sudo sh -s -- --server https://hive.example.com
+#
+# Options:
+#   --server URL          the Hive5 server (https://..., or http:// on a private network)
+#   --token-stdin         read the one-time pairing token (hive_rpt_...) from stdin
+#   --token-file FILE     read it from FILE
+#   --token TOKEN         the token itself (visible in the process list and shell history;
+#                         prefer --token-stdin, --token-file or HIVE5_PAIRING_TOKEN)
+#   --name NAME           device name (default: the host name; a name set with the token wins)
+#   --project ID=/path    map a Hive5 project to a local checkout (repeatable)
+#   --repo ID=/path       map a project repository to a local checkout (repeatable)
+#   --repair              pair again even when this machine is already paired
+#   --install-deps        install missing git and bubblewrap with apt-get / dnf and the Claude
+#                         Code CLI for the hive5 user (otherwise only explains how)
+#   --upgrade             only update the hive5-core binary and restart the service
+#   --uninstall           stop and remove the service and the binary (keeps the pairing and
+#                         the state in /var/lib/hive5)
+#   --purge               with --uninstall: also delete /var/lib/hive5 and the hive5 user
+#   --binary FILE         install this hive5-core binary instead of downloading one
+#   --no-start            write everything but do not call systemctl (containers, images)
+#   --user NAME           service user (default hive5)
+#
+# Environment:
+#   HIVE5_PAIRING_TOKEN   the one-time pairing token (instead of --token-*)
+#   HIVE5_BASE_URL        where to download hive5-core from (default https://hive5.run)
+#
+# Safe to run again: it upgrades the binary when a newer one is published, keeps an existing
+# pairing (unless --repair), rewrites the unit and restarts the service. The token is never
+# printed. Exit codes: 0 ok, 1 error, 2 usage, 4 pairing token rejected.
+# Nothing runs until the whole script has been downloaded: all work happens in main(), called on
+# the last line.
+
+set -eu
+
+main() {
+  base_url=${HIVE5_BASE_URL:-https://hive5.run}
+  base_url=${base_url%/}
+
+  say() { printf '%s\n' "$*"; }
+  warn() { printf 'hive5: warning: %s\n' "$*" >&2; }
+  fail() {
+    printf 'hive5: %s\n' "$*" >&2
+    exit 1
+  }
+  usage() {
+    printf 'hive5: %s (see the options at the top of runner.sh)\n' "$*" >&2
+    exit 2
+  }
+
+  # --- options --------------------------------------------------------------------------------
+  server=''
+  token=${HIVE5_PAIRING_TOKEN:-}
+  token_src=''
+  if [ -n "$token" ]; then token_src='env'; fi
+  name=''
+  mappings=''
+  repair=0
+  install_deps=0
+  mode=install
+  purge=0
+  binary=''
+  no_start=0
+  svc_user=hive5
+  while [ $# -gt 0 ]; do
+    case $1 in
+      --server) [ $# -ge 2 ] || usage "--server needs a URL"; server=$2; shift 2 ;;
+      --server=*) server=${1#*=}; shift ;;
+      --token) [ $# -ge 2 ] || usage "--token needs a value"; token=$2; token_src=arg; shift 2 ;;
+      --token-file) [ $# -ge 2 ] || usage "--token-file needs a file"; [ -r "$2" ] || fail "cannot read $2"; token=$(head -c 4096 "$2"); token_src='file'; shift 2 ;;
+      --token-stdin) token=$(head -c 4096); token_src=stdin; shift ;;
+      --name) [ $# -ge 2 ] || usage "--name needs a value"; name=$2; shift 2 ;;
+      --project | --repo)
+        [ $# -ge 2 ] || usage "$1 needs ID=/path"
+        case $2 in
+          [A-Za-z0-9]*=/*) ;;
+          *) usage "$1 expects ID=/absolute/path (got '$2')" ;;
+        esac
+        mappings="$mappings$1
+$2
+"
+        shift 2
+        ;;
+      --repair) repair=1; shift ;;
+      --install-deps) install_deps=1; shift ;;
+      --upgrade) mode=upgrade; shift ;;
+      --uninstall) mode=uninstall; shift ;;
+      --purge) purge=1; shift ;;
+      --binary) [ $# -ge 2 ] || usage "--binary needs a file"; binary=$2; shift 2 ;;
+      --no-start) no_start=1; shift ;;
+      --user) [ $# -ge 2 ] || usage "--user needs a name"; svc_user=$2; shift 2 ;;
+      -h | --help) sed -n '2,45p' "$0" 2>/dev/null || say "See https://hive5.run/runner.sh"; exit 0 ;;
+      *) usage "unknown option $1" ;;
+    esac
+  done
+  # strip whitespace / newlines around the token (files and stdin end with one)
+  token=$(printf '%s' "$token" | tr -d ' \t\r\n')
+  if [ -z "$token" ] && [ "$token_src" = stdin ]; then
+    usage "--token-stdin: no token on stdin (with curl | sh, stdin is the script: download runner.sh first, or use HIVE5_PAIRING_TOKEN)"
+  fi
+  if [ -n "$token" ]; then
+    case $token in
+      hive_rpt_*) ;;
+      *) usage "the pairing token must start with hive_rpt_ (create one in Settings -> Devices)" ;;
+    esac
+    printf '%s' "$token" | grep -Eq '^hive_rpt_[A-Za-z0-9_-]{16,190}$' || usage "the pairing token has unexpected characters"
+  fi
+  if [ "$purge" = 1 ] && [ "$mode" != uninstall ]; then usage "--purge only goes with --uninstall"; fi
+  printf '%s' "$svc_user" | grep -Eq '^[a-z_][a-z0-9_-]{0,31}$' || usage "invalid --user"
+  if [ -n "$server" ]; then
+    case $server in
+      https://* | http://*) ;;
+      *) usage "--server must start with https:// (or http:// on a private network)" ;;
+    esac
+    server=${server%/}
+    printf '%s' "$server" | grep -Eq '^https?://[A-Za-z0-9.:@_~%-]+(\[[0-9A-Fa-f:.]+\])?(:[0-9]+)?(/[A-Za-z0-9._~/-]*)?$' || usage "the server URL has unexpected characters"
+  fi
+  case $name in
+    *[!A-Za-z0-9._\ -]*) usage "--name may contain letters, digits, spaces and . _ -" ;;
+  esac
+
+  # --- platform -------------------------------------------------------------------------------
+  [ "$(uname -s)" = Linux ] || fail "this installer is for Linux servers (this is $(uname -s))"
+  [ "$(id -u)" = 0 ] || fail "run it as root, e.g. curl -fsSL https://hive5.run/runner.sh | sudo sh -s -- --server URL"
+  case $(uname -m) in
+    x86_64 | amd64) triple=x86_64-unknown-linux-musl ;;
+    aarch64 | arm64) triple=aarch64-unknown-linux-musl ;;
+    *) fail "unsupported CPU architecture $(uname -m) (x86_64 and aarch64 are supported)" ;;
+  esac
+
+  home=/var/lib/$svc_user
+  state=$home/core
+  bin=/usr/local/bin/hive5-core
+  unit_name=hive5-runner.service
+  unit=/etc/systemd/system/$unit_name
+  release_file=$home/.hive5-runner-release
+  user_path=$home/.local/bin:$home/.npm-global/bin:/usr/local/bin:/usr/bin:/bin
+
+  have_systemd=0
+  if [ "$no_start" = 0 ] && [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then have_systemd=1; fi
+  if [ "$no_start" = 0 ] && [ "$have_systemd" = 0 ]; then
+    warn "systemd is not running here: the unit is written, but not started (use --no-start to silence this)"
+  fi
+
+  # run a command as the service user with a clean environment (args kept as they are)
+  as_user() {
+    if command -v runuser >/dev/null 2>&1; then
+      runuser -u "$svc_user" -- env -i HOME="$home" USER="$svc_user" LOGNAME="$svc_user" PATH="$user_path" HIVE5_CORE_STATE_DIR="$state" LANG=C.UTF-8 "$@"
+    else
+      # shellcheck disable=SC2016 # expanded by the inner shell
+      su -s /bin/sh "$svc_user" -c 'h=$0 u=$1 p=$2 s=$3; shift 3; cd "$h" 2>/dev/null; exec env -i HOME="$h" USER="$u" LOGNAME="$u" PATH="$p" HIVE5_CORE_STATE_DIR="$s" LANG=C.UTF-8 "$@"' \
+        "$home" "$svc_user" "$user_path" "$state" "$@"
+    fi
+  }
+  systemctl_() { if [ "$have_systemd" = 1 ]; then systemctl "$@"; fi; }
+
+  # --- uninstall ------------------------------------------------------------------------------
+  if [ "$mode" = uninstall ]; then
+    if [ "$have_systemd" = 1 ] && [ -f "$unit" ]; then
+      say "Hive5: stopping $unit_name (running agent turns get up to 60 s to finish) ..."
+      systemctl disable --now "$unit_name" >/dev/null 2>&1 || true
+    fi
+    rm -f "$unit"
+    systemctl_ daemon-reload || true
+    rm -f "$bin" "$release_file"
+    if [ "$purge" = 1 ]; then
+      if id "$svc_user" >/dev/null 2>&1; then
+        pkill -u "$svc_user" >/dev/null 2>&1 || true
+        userdel "$svc_user" >/dev/null 2>&1 || warn "could not remove the user $svc_user"
+      fi
+      rm -rf "$home"
+      say "Hive5: the runner, its state, the pairing and the user $svc_user are removed."
+      say "  Remove the device in the app too (Settings -> Devices), or it stays listed as offline."
+    else
+      say "Hive5: the runner service and binary are removed. Kept: $home (pairing, sessions, checkouts) and the user $svc_user."
+      say "  Run again with --uninstall --purge to delete them, or install again to reuse the pairing."
+    fi
+    exit 0
+  fi
+
+  # --- dependencies ---------------------------------------------------------------------------
+  pkg_install() {
+    if command -v apt-get >/dev/null 2>&1; then
+      DEBIAN_FRONTEND=noninteractive apt-get update -q >/dev/null && DEBIAN_FRONTEND=noninteractive apt-get install -y -q "$@" >/dev/null
+    elif command -v dnf >/dev/null 2>&1; then
+      dnf install -y -q "$@" >/dev/null
+    else
+      return 1
+    fi
+  }
+  command -v curl >/dev/null 2>&1 || { [ "$install_deps" = 1 ] && pkg_install curl ca-certificates; } || fail "this installer needs curl"
+  command -v sha256sum >/dev/null 2>&1 || fail "this installer needs sha256sum (coreutils)"
+  command -v useradd >/dev/null 2>&1 || id "$svc_user" >/dev/null 2>&1 || fail "this installer needs useradd (passwd / shadow-utils)"
+
+  missing=''
+  for dep in git bwrap; do
+    command -v "$dep" >/dev/null 2>&1 || missing="$missing $dep"
+  done
+  if [ -n "$missing" ] && [ "$install_deps" = 1 ]; then
+    pkgs=''
+    for dep in $missing; do
+      case $dep in
+        bwrap) pkgs="$pkgs bubblewrap" ;;
+        *) pkgs="$pkgs $dep" ;;
+      esac
+    done
+    say "Hive5: installing$pkgs ..."
+    # shellcheck disable=SC2086
+    pkg_install $pkgs || warn "could not install$pkgs automatically"
+    missing=''
+    for dep in git bwrap; do
+      command -v "$dep" >/dev/null 2>&1 || missing="$missing $dep"
+    done
+  fi
+
+  # --- user and directories -------------------------------------------------------------------
+  if ! id "$svc_user" >/dev/null 2>&1; then
+    say "Hive5: creating the system user $svc_user (home $home) ..."
+    useradd --system --user-group --home-dir "$home" --create-home --shell /bin/bash --comment "Hive5 runner" "$svc_user"
+  fi
+  mkdir -p "$home" "$home/repos" "$state"
+  chown "$svc_user:" "$home" "$home/repos"
+  chmod 0750 "$home"
+  chown "$svc_user:" "$state"
+  chmod 0700 "$state"
+  # sandbox agent sessions with bubblewrap where it works (docs/HIVE5-CORE.md §9.4); an existing
+  # config.json is the admin's and stays as it is
+  if [ ! -e "$state/config.json" ]; then
+    printf '{\n  "isolation": { "sandbox": "auto" }\n}\n' >"$state/config.json"
+    chown "$svc_user:" "$state/config.json"
+    chmod 0600 "$state/config.json"
+  fi
+
+  # --- hive5-core binary ----------------------------------------------------------------------
+  tmp=$(mktemp -d "${TMPDIR:-/tmp}/hive5-runner.XXXXXX")
+  trap 'rm -rf "$tmp"' EXIT
+  trap 'exit 130' INT TERM
+
+  changed=0
+  release=''
+  if [ -n "$binary" ]; then
+    [ -f "$binary" ] || fail "no such file: $binary"
+    cp "$binary" "$tmp/hive5-core"
+    release="local-$(sha256sum "$tmp/hive5-core" | cut -c1-12)"
+  else
+    proto='=https'
+    case $base_url in
+      https://*) ;;
+      http://*) proto='=http,https' ;;
+      *) fail "HIVE5_BASE_URL must start with https:// (or http:// for a local mirror)" ;;
+    esac
+    fetch() { curl -fsSL --proto "$proto" --proto-redir "$proto" --retry 3 --connect-timeout 15 "$@"; }
+    release=$(fetch "$base_url/download/core/LATEST") || fail "could not read $base_url/download/core/LATEST"
+    release=$(printf '%s' "$release" | tr -d '\r\n')
+    # strict: <semver>[-<build>], nothing a shell or URL could misread
+    if ! printf '%s\n' "$release" | grep -Eqx '[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,6}(-[0-9A-Za-z][0-9A-Za-z.]{0,39})?' \
+      || printf '%s' "$release" | grep -q '\.\.'; then
+      fail "unexpected release name in core/LATEST: '$release'"
+    fi
+  fi
+
+  installed=''
+  if [ -f "$release_file" ]; then installed=$(head -n 1 "$release_file" | tr -d '\r\n'); fi
+  if [ -x "$bin" ] && [ "$installed" = "$release" ]; then
+    say "Hive5: hive5-core $release is installed already"
+  else
+    if [ -z "$binary" ]; then
+      file=hive5-core-$triple
+      say "Hive5: downloading hive5-core $release ($triple) ..."
+      fetch -o "$tmp/hive5-core" "$base_url/download/core/$release/$file" || fail "download failed: $base_url/download/core/$release/$file"
+      fetch -o "$tmp/SHA256SUMS" "$base_url/download/core/$release/SHA256SUMS" || fail "download failed: core/$release/SHA256SUMS"
+      # exactly one line for this file: <64 hex>  <name>
+      expected=$(grep -E "^[0-9a-f]{64}  \\*?$file\$" "$tmp/SHA256SUMS" | head -n 1 | cut -c1-64) || true
+      [ -n "$expected" ] || fail "SHA256SUMS has no entry for $file"
+      actual=$(sha256sum "$tmp/hive5-core" | cut -c1-64)
+      [ "$actual" = "$expected" ] || fail "checksum mismatch for $file; nothing was installed"
+      say "Hive5: checksum OK"
+    fi
+    chmod 0755 "$tmp/hive5-core"
+    "$tmp/hive5-core" --version >/dev/null 2>&1 || fail "the downloaded hive5-core does not run on this machine"
+    # atomic replace: a running service keeps its old inode until the restart below
+    cp "$tmp/hive5-core" "$bin.new"
+    chmod 0755 "$bin.new"
+    mv -f "$bin.new" "$bin"
+    printf '%s\n' "$release" >"$release_file"
+    changed=1
+    say "Hive5: installed $("$bin" --version) at $bin"
+  fi
+
+  # --- pairing --------------------------------------------------------------------------------
+  paired=0
+  if [ -s "$state/runner.token" ] && [ -f "$state/runner.json" ]; then paired=1; fi
+  paired_server=''
+  if [ "$paired" = 1 ]; then
+    paired_server=$(sed -n 's/^ *"server": *"\([^"]*\)".*/\1/p' "$state/runner.json" | head -n 1)
+  fi
+
+  if [ "$mode" = install ]; then
+    if [ -z "$server" ]; then
+      [ "$paired" = 1 ] || usage "--server is required for the first installation"
+      server=$paired_server
+    fi
+    if [ "$paired" = 1 ] && [ "$repair" = 0 ] && [ "$paired_server" = "$server" ]; then
+      say "Hive5: already paired with $server (use --repair to pair again)"
+      if [ -n "$token" ]; then say "  The pairing token was not used; it expires on its own."; fi
+    else
+      if [ "$paired" = 1 ] && [ "$paired_server" != "$server" ]; then say "Hive5: paired with $paired_server so far; pairing with $server"; fi
+      set -- --server "$server"
+      if [ -n "$name" ]; then set -- "$@" --name "$name"; fi
+      if [ -n "$token" ]; then
+        say "Hive5: pairing with $server using the one-time token ..."
+        # the token goes through a pipe (printf is a shell builtin): not in any argv or file
+        status=0
+        printf '%s\n' "$token" | as_user "$bin" pair "$@" --token-file - || status=$?
+        if [ "$status" = 4 ]; then
+          printf 'hive5: the server rejected the pairing token (invalid, expired or already used); create a new one in Settings -> Devices\n' >&2
+          exit 4
+        fi
+        [ "$status" = 0 ] || fail "pairing failed (exit $status)"
+      else
+        say "Hive5: pairing with $server: confirm the code below in the Hive5 app (Settings -> Devices) ..."
+        as_user "$bin" pair "$@" </dev/null || fail "pairing failed"
+      fi
+      changed=1
+    fi
+    token=''
+
+    # project / repository mappings
+    if [ -n "$mappings" ]; then
+      set --
+      flag=''
+      # one option and one value per line (paths may contain spaces)
+      while IFS= read -r line; do
+        if [ -z "$flag" ]; then
+          flag=$line
+          continue
+        fi
+        path=${line#*=}
+        [ -d "$path" ] || fail "$flag $line: $path is not a directory"
+        as_user test -r "$path" -a -w "$path" -a -x "$path" \
+          || warn "$path is not readable and writable for the user $svc_user (chown -R $svc_user: '$path' or add the user to its group)"
+        set -- "$@" "$flag" "$line"
+        flag=''
+      done <<EOF
+$mappings
+EOF
+      as_user "$bin" runner --no-start "$@" || fail "could not store the project mappings"
+      say "Hive5: project mappings stored"
+      changed=1
+    fi
+  else
+    [ "$paired" = 1 ] || warn "this machine is not paired yet: run it again with --server URL"
+  fi
+
+  # --- systemd unit ---------------------------------------------------------------------------
+  cat >"$tmp/unit" <<EOF
+# Hive5 runner: hive5-core as a headless device runner (written by https://hive5.run/runner.sh,
+# PLQ-506; docs/HIVE5-CORE.md §2.5, §10). Re-running runner.sh rewrites this file; put changes
+# in a drop-in (systemctl edit $unit_name).
+[Unit]
+Description=Hive5 runner (hive5-core)
+Documentation=https://github.com/mateuszpalak/hive5/blob/main/docs/HIVE5-CORE.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=$svc_user
+Group=$svc_user
+WorkingDirectory=$home
+Environment=HOME=$home
+Environment=HIVE5_CORE_STATE_DIR=$state
+# the user's own tools: claude (Claude Code CLI), git, gh; the daemon resolves claude on this PATH
+Environment=PATH=$user_path
+ExecStart=$bin daemon --foreground --runner
+# drain: running agent turns get up to 60 s, then the daemon exits on its own
+ExecStop=/bin/sh -c '"$bin" server stop --drain --timeout 60 || exit 0; i=0; while [ "\$i" -lt 75 ] && kill -0 "\$MAINPID" 2>/dev/null; do sleep 1; i=\$((i+1)); done'
+TimeoutStopSec=90
+KillMode=mixed
+Restart=on-failure
+RestartSec=5s
+# 2 = usage, 3 = another instance owns the state dir, 4 = device token rejected (pair again)
+RestartPreventExitStatus=2 3 4
+StartLimitIntervalSec=300
+StartLimitBurst=10
+LimitNOFILE=65536
+UMask=0027
+
+# Hardening that keeps bubblewrap (the per-session sandbox, unprivileged user namespaces)
+# working. Not set on purpose: ProtectKernelTunables / ProtectKernelLogs / ProtectProc (they
+# over-mount /proc, and bwrap in a user namespace cannot mount a fresh /proc then),
+# PrivateUsers / RestrictNamespaces / SystemCallFilter (bwrap needs user namespaces),
+# ProtectHome (projects may live in /home). NoNewPrivileges rules out a setuid bwrap, which
+# current Debian, Ubuntu and Fedora do not use.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=full
+PrivateTmp=yes
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+
+[Install]
+WantedBy=multi-user.target
+EOF
+  if ! [ -f "$unit" ] || ! cmp -s "$tmp/unit" "$unit"; then
+    cp "$tmp/unit" "$unit"
+    chmod 0644 "$unit"
+    say "Hive5: wrote $unit"
+    changed=1
+  fi
+
+  # --- checks ---------------------------------------------------------------------------------
+  claude_ok=0
+  if as_user sh -c 'command -v claude' >/dev/null 2>&1; then claude_ok=1; fi
+  if [ "$claude_ok" = 0 ] && [ "$install_deps" = 1 ]; then
+    say "Hive5: installing the Claude Code CLI for $svc_user (https://claude.ai/install.sh) ..."
+    if as_user sh -c 'curl -fsSL https://claude.ai/install.sh | bash' >/dev/null 2>&1 && as_user sh -c 'command -v claude' >/dev/null 2>&1; then
+      claude_ok=1
+    else
+      warn "could not install the Claude Code CLI automatically"
+    fi
+  fi
+  bwrap_ok=0
+  if command -v bwrap >/dev/null 2>&1 \
+    && as_user bwrap --die-with-parent --unshare-all --share-net --ro-bind / / --dev /dev --proc /proc true >/dev/null 2>&1; then
+    bwrap_ok=1
+  fi
+
+  # --- service --------------------------------------------------------------------------------
+  # restart only when something changed (a restart ends running agent turns after a 60 s drain)
+  if [ "$have_systemd" = 1 ]; then
+    systemctl daemon-reload
+    systemctl enable "$unit_name" >/dev/null 2>&1
+    if [ -s "$state/runner.token" ]; then
+      if [ "$changed" = 1 ] || ! systemctl is-active --quiet "$unit_name"; then
+        say "Hive5: (re)starting $unit_name ..."
+        systemctl restart "$unit_name"
+        sleep 2
+      else
+        say "Hive5: nothing changed; $unit_name keeps running"
+      fi
+      systemctl --no-pager --lines=5 status "$unit_name" || true
+    fi
+  elif [ "$no_start" = 1 ]; then
+    say "Hive5: --no-start: not starting the service (start it with: systemctl enable --now $unit_name)"
+  fi
+
+  # --- summary --------------------------------------------------------------------------------
+  say ""
+  if [ -s "$state/runner.token" ]; then
+    say "Hive5 runner is installed and paired."
+  else
+    say "Hive5 runner is installed but not paired: run again with --server URL [--token-stdin]."
+  fi
+  say "  Status:  systemctl status $unit_name    Logs: journalctl -u $unit_name -f"
+  say "  State:   $state (user $svc_user)    Checkouts: $home/repos"
+  if [ "$claude_ok" = 0 ]; then
+    say "  Missing: the Claude Code CLI for $svc_user. Install it and log in once:"
+    say "           sudo -iu $svc_user sh -c 'curl -fsSL https://claude.ai/install.sh | bash'"
+    say "           sudo -iu $svc_user claude      (then /login, and /exit)"
+  else
+    say "  Claude:  make sure $svc_user is logged in once: sudo -iu $svc_user claude  (then /login)"
+  fi
+  case " $missing " in
+    *" git "*) say "  Missing: git (apt-get install git / dnf install git), or run again with --install-deps" ;;
+  esac
+  if [ "$bwrap_ok" = 0 ]; then
+    if command -v bwrap >/dev/null 2>&1; then
+      say "  Sandbox: bubblewrap cannot create user namespaces here; agent sessions run without it."
+      say "           Ubuntu 24.04+: check the AppArmor bwrap profile; Debian: sysctl kernel.unprivileged_userns_clone=1"
+    else
+      say "  Sandbox: bubblewrap is missing (apt-get install bubblewrap / dnf install bubblewrap, or --install-deps);"
+      say "           agent sessions run without a sandbox until it is installed (then restart the service)"
+    fi
+  fi
+  say "  Projects: clone repositories into $home/repos as $svc_user and map them with"
+  say "           --project ID=/path (run this script again), or in the Hive5 app"
+}
+
+main "$@"

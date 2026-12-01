@@ -15,3 +15,8 @@
 /install.sh
   Content-Type: text/plain; charset=utf-8
   Cache-Control: public, max-age=300
+
+# Headless runner on a Linux server (PLQ-506): https://hive5.run/runner.sh, same rules as install.sh.
+/runner.sh
+  Content-Type: text/plain; charset=utf-8
+  Cache-Control: public, max-age=300

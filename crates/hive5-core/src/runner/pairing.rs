@@ -1,5 +1,6 @@
 //! Headless device pairing (`hive5-core pair`, docs/HIVE5-CORE.md §10.2): device-code flow
-//! against `/api/runners/pairings`.
+//! against `/api/runners/pairings`, or (PLQ-506) a one-time pairing token an admin minted,
+//! redeemed at `/api/runners/pairing-tokens/redeem` without anybody at the screen.
 
 use std::time::Duration;
 
@@ -33,6 +34,56 @@ pub fn os_name() -> String {
     }
 }
 
+/// The server refused the one-time pairing token (unknown, used, expired or revoked): exit code 4.
+#[derive(Debug, thiserror::Error)]
+#[error("the server rejected the pairing token (invalid, expired or already used): create a new one")]
+pub struct TokenRejected;
+
+/// Prefix of one-time runner pairing tokens (contracts `RUNNER_PAIRING_TOKEN_PREFIX`).
+pub const PAIRING_TOKEN_PREFIX: &str = "hive_rpt_";
+
+/// Pair with a one-time pairing token (PLQ-506): one request, no person needed. The token goes
+/// only in the `Authorization` header. Stores the device token and enables the runner like
+/// [`pair`]. Returns the device id.
+pub async fn redeem(paths: &Paths, server: &str, name: &str, pairing_token: &str) -> anyhow::Result<String> {
+    let base = server.trim().trim_end_matches('/').to_string();
+    let pairing_token = pairing_token.trim();
+    if !pairing_token.starts_with(PAIRING_TOKEN_PREFIX) || pairing_token.len() > 200 || pairing_token.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        anyhow::bail!("this is not a Hive5 runner pairing token (it starts with {PAIRING_TOKEN_PREFIX})");
+    }
+    let client = http_client()?;
+    let resp = client
+        .post(format!("{base}/api/runners/pairing-tokens/redeem"))
+        .bearer_auth(pairing_token)
+        .json(&json!({"name": name, "os": os_name(), "runnerVersion": VERSION}))
+        .send()
+        .await?;
+    if resp.status() == reqwest::StatusCode::UNAUTHORIZED {
+        return Err(TokenRejected.into());
+    }
+    if !resp.status().is_success() {
+        anyhow::bail!("the server rejected the pairing ({})", resp.status());
+    }
+    let v: serde_json::Value = resp.json().await?;
+    let token = v.get("token").and_then(|t| t.as_str()).ok_or_else(|| anyhow::anyhow!("no token in the response"))?;
+    let device_id = v.pointer("/device/id").and_then(|t| t.as_str()).unwrap_or("").to_string();
+    let device_name = v.pointer("/device/name").and_then(|t| t.as_str()).unwrap_or(name).to_string();
+    store_pairing(paths, &base, token, &device_id, &device_name)?;
+    Ok(device_id)
+}
+
+fn store_pairing(paths: &Paths, base: &str, token: &str, device_id: &str, name: &str) -> anyhow::Result<()> {
+    crate::store::ensure_private_dir(&paths.state)?;
+    write_token(paths, token)?;
+    let mut cfg = RunnerConfig::load(paths);
+    cfg.server = Some(base.to_string());
+    cfg.device_id = Some(device_id.to_string()).filter(|d| !d.is_empty());
+    cfg.name = Some(name.to_string());
+    cfg.enabled = true;
+    cfg.save(paths)?;
+    Ok(())
+}
+
 /// Run the pairing flow; stores the token and enables the runner. Returns the device id.
 pub async fn pair(paths: &Paths, server: &str, name: &str) -> anyhow::Result<String> {
     let base = server.trim().trim_end_matches('/').to_string();
@@ -56,14 +107,7 @@ pub async fn pair(paths: &Paths, server: &str, name: &str) -> anyhow::Result<Str
             Some("approved") => {
                 let token = v.get("token").and_then(|t| t.as_str()).ok_or_else(|| anyhow::anyhow!("no token in the response"))?;
                 let device_id = v.pointer("/device/id").and_then(|t| t.as_str()).unwrap_or("").to_string();
-                crate::store::ensure_private_dir(&paths.state)?;
-                write_token(paths, token)?;
-                let mut cfg = RunnerConfig::load(paths);
-                cfg.server = Some(base.clone());
-                cfg.device_id = Some(device_id.clone()).filter(|d| !d.is_empty());
-                cfg.name = Some(name.to_string());
-                cfg.enabled = true;
-                cfg.save(paths)?;
+                store_pairing(paths, &base, token, &device_id, name)?;
                 return Ok(device_id);
             }
             Some("denied") => anyhow::bail!("pairing denied"),
