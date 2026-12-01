@@ -3,6 +3,7 @@ import { readdir, readFile, stat } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 import semver from 'semver';
 import { MANIFEST_FILE } from '@hive/plugin-sdk/node';
+import { resolveItemFile } from '../../sdk.ts';
 import { channelTemplateProblems, readVerifiedCatalogManifest, type CatalogManifest } from './channel-template.ts';
 import { automationFileSchema, extraWorkflowDeps, validateSkillMd, workflowFileSchema } from './formats.ts';
 import { entryFile, isCodeKind, itemKey, KIND_DIRS, type CatalogKind } from './kinds.ts';
@@ -162,8 +163,11 @@ export async function validateContent(manifest: CatalogManifest, readFileText: (
 async function readVersionDir(dir: string): Promise<{ manifest: CatalogManifest; raw: unknown; sha256: string }> {
   const { manifest, raw, sha256 } = await readVerifiedCatalogManifest(dir);
   await validateContent(manifest, async (p) => {
-    const full = join(dir, p);
-    return existsSync(full) ? readFile(full, 'utf8') : null;
+    const file = await resolveItemFile(dir, p);
+    if (file.ok) return readFile(file.path, 'utf8');
+    if (file.reason === 'missing') return null;
+    // the caller skips this version and logs the message
+    throw new Error(`${p} is not a file inside the item directory (${file.reason})`);
   });
   return { manifest, raw, sha256 };
 }

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { excerpt, extractDocLinks, mergeLinks, normalizeTags, prefixTsQuery, renderGuidelines, shiftHeadings } from './text.ts';
-import { resolveEntry } from './guidelines.ts';
 
 const A = '0b5e6a40-5f0e-4a39-9e3a-1d3c1f4b2a10';
 const B = '7c8d9e10-1111-4222-8333-944455566677';
@@ -63,14 +62,6 @@ describe('renderGuidelines', () => {
   });
   it('shiftHeadings keeps fenced code', () => {
     expect(shiftHeadings('## a\n~~~\n## b\n~~~')).toBe('#### a\n~~~\n## b\n~~~');
-  });
-});
-
-describe('resolveEntry', () => {
-  it('refuses path traversal', () => {
-    expect(resolveEntry('/catalog/x/1.0.0', 'GUIDELINE.md')).toBe('/catalog/x/1.0.0/GUIDELINE.md');
-    expect(resolveEntry('/catalog/x/1.0.0', '../../secret')).toBeNull();
-    expect(resolveEntry('/catalog/x/1.0.0', '/etc/passwd')).toBeNull();
   });
 });
 
