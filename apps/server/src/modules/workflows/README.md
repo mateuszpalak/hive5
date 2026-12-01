@@ -21,6 +21,8 @@ Postgres, resumed after restart), nodes `start | end | agent | approval | condit
 | `service.ts` | `WorkflowsService` + definitions CRUD + marketplace import |
 | `routes.ts` | REST under `/api/workflows` |
 | `templates.ts` | built-in starting templates (Empty, Agent + approval, Feature delivery, Bugfix from Sentry, Code review PR) |
+| `catalog.ts` | what a workflow in the org can reference (agents, members, actions, remote agents): `GET /catalog` and the draft inventory |
+| `draft.ts` | PLQ-528: workflow draft from a plain-language description (prompt, parsing, sanitizing, bounded repairs) |
 
 ## Graph format (`WorkflowGraph` from contracts)
 
@@ -89,12 +91,30 @@ step that led here), `artifacts.<name>` (content) + `artifactDocs.<name>.{title,
 ## REST (`/api/workflows`)
 
 `GET /` · `POST /` (`{name, description?, projectId?, graph? | templateId?}`) · `GET /templates` ·
-`POST /validate` · `GET /catalog` (agents, members, actions for the editor) · `GET /approvals/pending` ·
+`POST /validate` · `POST /draft` (PLQ-528, never saves) · `GET /catalog` (agents, members, actions for the editor) · `GET /approvals/pending` ·
 `GET /runs?workflowId&taskId&status(=active)&limit&before` · `GET /runs/:runId` (run + graph + approvals + artifacts) ·
 `POST /runs/:runId/approvals/:nodeId` (`{decision, comment?}`) · `POST /runs/:runId/steps/:nodeId/complete` ·
 `POST /runs/:runId/cancel` · `POST /runs/:runId/retry` · `POST /runs/:runId/artifacts` ·
 `GET /tasks?projectId` · `GET /tasks/:taskId` · `GET /:id` (+ versions, issues) · `GET /:id/versions/:v` ·
 `PUT /:id` (graph change ⇒ new version) · `POST /:id/duplicate` · `DELETE /:id` (archive) · `POST /:id/runs`.
+
+## Draft from a description (PLQ-528)
+
+`POST /draft` (`workflowDraftRequestSchema` → `workflowDraftResponseSchema`, `packages/contracts/src/workflow-draft.ts`;
+capability `workflow-draft`). One tool-less model call through `agents.quickJudge` on the provider's
+default model, paid by the person asking (`resolveRunPayer`, D9; no account → 409 `payer_no_account`,
+limit → 409 `limit_exhausted`, never another account). The answer is parsed with `graphSchema`; schema
+or `validateGraph` errors go back to the model with the list, at most `MAX_REPAIRS` (2) times, then
+422 `workflow_draft_failed` (`details.errors`). Enforced in code (`sanitizeDraftGraph`), not only in
+the prompt: unknown agents / remote agents / actions / people are removed and listed in `unknowns`
+(the node keeps its "choose an agent / action" error in `issues`); approval nodes keep only gate
+settings (approvers and required people are members or `starter` / `project_admins` / `org_admins` /
+`task_assignee`, never an agent; anything like an "approved" flag is dropped), so a draft gate always
+waits for a person (D5, D7, D17); agent nodes get no `runner` / `model`. A description that asks for an
+approval but yields no approval node is sent back once more and, if still missing, reported in
+`unknowns`. Refinement (`previous` + `instruction`) reports removed or weakened gates in `gateChanges`.
+The trigger is a suggestion only (no automation is created). The description and instruction are
+fenced in the prompt as data. Nothing is written to the database.
 
 ## Service & events
 
