@@ -62,6 +62,7 @@ follows in code and product), **links**.
 | [D45](#d45) | 2026-11-30 | Polish: an agent is not a person, the plural is "agenty" |
 | [D46](#d46) | 2026-11-30 | The herdr integration is experimental: opt-in in Settings → Experimental, off by default |
 | [D47](#d47) | 2026-12-01 | The landing page is dark-only |
+| [D49](#d49) | 2026-12-01 | Landing page languages are separate URLs, no automatic language redirect |
 
 ---
 
@@ -1035,3 +1036,20 @@ follows in code and product), **links**.
   for runs on the VPS does not change (D9: the run's payer; the Claude login on the VPS is the
   `hive5` user's own). Leaked tokens are worthless after one use or 15 minutes.
 - **Links:** PLQ-506, PLQ-507, `docs/RUNNER-VPS.md`.
+
+<a id="d49"></a>
+## D49 (2026-12-01) Landing page languages are separate URLs, no automatic language redirect
+
+- **Context:** PLQ-509, owner decision. The landing page (`apps/landing`) was English HTML that
+  translated itself to Polish in JavaScript, picked from the browser language or a stored choice.
+  Search engines indexed only English and `hreflang` had no Polish URL to point at.
+- **Decision:** English is served at `https://hive5.run/` (also `hreflang="x-default"`), Polish is
+  **prerendered** at `https://hive5.run/pl/` from `apps/landing/src/i18n/pl.ts` at build time.
+  **The URL decides the language:** there is no automatic redirect by browser language
+  (`Accept-Language` / `navigator.language`) and no remembered choice. The PL/EN switch is a pair
+  of plain links. Only explicit old links still forward: `?lang=pl` and `#pl` on `/` go to
+  `/pl/`, `?lang=en` (or `#en`) on `/pl/` goes to `/`.
+- **Consequences:** every translatable element in `src/page.html` needs its key in
+  `src/i18n/pl.ts` (the build fails otherwise); a new page gets a `sitemap.xml` entry with both
+  alternates. Adding automatic language detection needs a new decision.
+- **Links:** PLQ-509, PR #161.
