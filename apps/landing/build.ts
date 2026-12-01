@@ -1,13 +1,16 @@
 /**
  * Builds the Hive5 landing page.
- *   node apps/landing/build.ts            -> apps/landing/dist (Worker static assets: index.html, _headers, install.sh, runner.sh, img/, video/)
- *   node apps/landing/build.ts --preview <file>  -> one self-contained fragment (no <html>/<head> wrapper) for previews
- * src/page.html holds the content; placeholders: {{hero:media}}/{{hero:css}}/{{hero:js}} (src/hero-video.*), {{icon:<logo key from apps/web/src/modules/marketplace/logos/data.ts>}}, {{glyph:<name>}}, {{asset:bee}}.
+ *   node apps/landing/build.ts            -> apps/landing/dist (Worker static assets: index.html (English), pl/index.html (Polish),
+ *                                            robots.txt, sitemap.xml, site.webmanifest, icons, _headers, install.sh, runner.sh, img/, video/)
+ *   node apps/landing/build.ts --preview <file>  -> one self-contained English fragment (no <html>/<head> wrapper) for previews
+ * src/page.html holds the content (English); placeholders: {{hero:media}}/{{hero:css}}/{{hero:js}} (src/hero-video.*), {{icon:<logo key from apps/web/src/modules/marketplace/logos/data.ts>}}, {{glyph:<name>}}, {{asset:bee}}, {{lang:switch}}.
+ * The Polish page is prerendered from it with src/i18n/pl.ts (data-i18n / data-i18n-aria), so both languages are plain HTML for crawlers (PLQ-509).
  */
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync, copyFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LOGOS } from '../web/src/modules/marketplace/logos/data.ts';
+import { PL } from './src/i18n/pl.ts';
 
 const root = dirname(fileURLToPath(import.meta.url));
 const icons: Record<string, { title: string; viewBox: string; paths: { d: string }[] }> = LOGOS;
@@ -31,9 +34,31 @@ const part = (f: string) => (existsSync(join(root, 'src', f)) ? readFileSync(joi
 const MIME: Record<string, string> = { webp: 'image/webp', svg: 'image/svg+xml', png: 'image/png' };
 /** Preview fragments have no file server next to them, so img/* references become data URIs. */
 const inlineImages = (html: string) =>
-  html.replace(/(["'(])img\/([\w./-]+\.(webp|svg|png))/g, (_, q: string, f: string, ext: string) => `${q}data:${MIME[ext]};base64,${readFileSync(join(root, 'public/img', f)).toString('base64')}`);
+  html.replace(/(["'(])\/?img\/([\w./-]+\.(webp|svg|png))/g, (_, q: string, f: string, ext: string) => `${q}data:${MIME[ext]};base64,${readFileSync(join(root, 'public/img', f)).toString('base64')}`);
 
-function render(): string {
+type Lang = 'en' | 'pl';
+const ORIGIN = 'https://hive5.run';
+const HOME: Record<Lang, string> = { en: '/', pl: '/pl/' };
+
+/** Search result title and snippet per language (title about 60 characters, description up to about 160). */
+const SEO: Record<Lang, { title: string; description: string }> = {
+  en: {
+    title: 'AI agents for teams: a Claude Code team workspace | Hive5',
+    description: 'Hive5 is an open source workspace for people and AI agents: team chat, Claude Code agents with roles and skills, workflows with approval gates, a Linear kanban.',
+  },
+  pl: {
+    title: 'Agenty AI dla zespołów: Claude Code dla całego zespołu | Hive5',
+    description: 'Hive5 (open source) łączy ludzi i agenty AI: czat zespołu, agenty Claude Code z rolami i skillami, workflow z bramkami akceptacji, kanban z Linearem.',
+  },
+};
+
+/** The language switch: links (crawlable, one URL per language), the current one marked. */
+const langSwitch = (lang: Lang) =>
+  (['pl', 'en'] as const)
+    .map((l) => `<a href="${HOME[l]}" hreflang="${l}" lang="${l}" title="${l === 'pl' ? 'Polski' : 'English'}"${l === lang ? ' aria-current="page"' : ''}>${l.toUpperCase()}</a>`)
+    .join('');
+
+function render(lang: Lang = 'en'): string {
   const bee = `data:image/svg+xml;base64,${readFileSync(join(root, 'src/bee.svg')).toString('base64')}`;
   return readFileSync(join(root, 'src/page.html'), 'utf8')
     .replace('{{hero:css}}', () => part('hero-video.css'))
@@ -49,26 +74,111 @@ function render(): string {
       if (!g) throw new Error(`unknown glyph ${k}`);
       return g;
     })
-    .replace(/\{\{asset:bee\}\}/g, bee);
+    .replace(/\{\{asset:bee\}\}/g, bee)
+    .replace('{{lang:switch}}', () => langSwitch(lang));
+}
+
+/** Index of the `</tag>` that closes the element whose opening tag ends at `from` (same-name nesting counted). */
+function closingTag(html: string, tag: string, from: number): number {
+  const re = new RegExp(`<(/?)${tag}\\b[^>]*>`, 'gi');
+  re.lastIndex = from;
+  let depth = 1;
+  for (let m = re.exec(html); m; m = re.exec(html)) {
+    depth += m[1] ? -1 : 1;
+    if (depth === 0) return m.index;
+  }
+  throw new Error(`unclosed <${tag}> at ${from}`);
+}
+
+/** Prerenders a translation: the inner HTML of every data-i18n element, the aria-label of every data-i18n-aria element. */
+function translate(html: string, dict: Record<string, string>): string {
+  const missing = new Set<string>();
+  const open = /<([a-z][a-z0-9]*)\b[^>]*\sdata-i18n="([^"]+)"[^>]*>/gi;
+  let out = '';
+  let at = 0;
+  for (let m = open.exec(html); m; m = open.exec(html)) {
+    const [tag, name, key] = m as unknown as [string, string, string];
+    const start = m.index + tag.length;
+    const end = closingTag(html, name, start);
+    const value = dict[key];
+    if (value == null) missing.add(key);
+    out += html.slice(at, start) + (value ?? html.slice(start, end));
+    at = end;
+    open.lastIndex = end;
+  }
+  out += html.slice(at);
+  out = out.replace(/<[a-z][a-z0-9]*\b[^>]*\sdata-i18n-aria="([^"]+)"[^>]*>/gi, (tag, key: string) => {
+    const value = dict[key];
+    if (value == null) missing.add(key);
+    return value == null ? tag : tag.replace(/aria-label="[^"]*"/, `aria-label="${value}"`);
+  });
+  if (missing.size) throw new Error(`src/i18n/pl.ts is missing: ${[...missing].join(', ')}`);
+  return out;
+}
+
+const json = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c');
+
+/** schema.org JSON-LD: the publisher (Organization), the site and the app (SoftwareApplication). */
+function structuredData(lang: Lang): string {
+  const org = `${ORIGIN}/#organization`;
+  return json({
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'Organization',
+        '@id': org,
+        name: 'Hive5',
+        url: `${ORIGIN}/`,
+        logo: `${ORIGIN}/icon-512.png`,
+        sameAs: ['https://github.com/mateuszpalak/hive5'],
+      },
+      { '@type': 'WebSite', '@id': `${ORIGIN}/#website`, name: 'Hive5', url: `${ORIGIN}/`, inLanguage: ['en', 'pl'], publisher: { '@id': org } },
+      {
+        '@type': 'SoftwareApplication',
+        '@id': `${ORIGIN}/#software`,
+        name: 'Hive5',
+        url: `${ORIGIN}${HOME[lang]}`,
+        inLanguage: lang,
+        description: SEO[lang].description,
+        applicationCategory: 'BusinessApplication',
+        operatingSystem: 'Linux',
+        image: `${ORIGIN}/icon-512.png`,
+        downloadUrl: `${ORIGIN}/install.sh`,
+        license: 'https://www.apache.org/licenses/LICENSE-2.0',
+        isAccessibleForFree: true,
+        offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+        publisher: { '@id': org },
+      },
+    ],
+  });
 }
 
 const DESCRIPTION = 'Hive5: team chat, AI agents with roles and skills, workflows with approval gates, a kanban synced with Linear and shared company knowledge. An app for macOS.';
 
-function page(body: string): string {
+function page(body: string, lang: Lang): string {
   return [
     '<!doctype html>',
-    '<html lang="en">',
+    `<html lang="${lang}">`,
     '<head>',
     '<meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">',
-    `<meta name="description" content="${DESCRIPTION}">`,
+    `<title>${SEO[lang].title}</title>`,
+    `<meta name="description" content="${SEO[lang].description}">`,
+    `<link rel="canonical" href="${ORIGIN}${HOME[lang]}">`,
+    `<link rel="alternate" hreflang="en" href="${ORIGIN}/">`,
+    `<link rel="alternate" hreflang="pl" href="${ORIGIN}/pl/">`,
+    `<link rel="alternate" hreflang="x-default" href="${ORIGIN}/">`,
     '<meta property="og:title" content="Hive5">',
     `<meta property="og:description" content="${DESCRIPTION}">`,
     '<meta property="og:type" content="website">',
     '<meta name="theme-color" content="#0c0e13">',
     '<link rel="icon" type="image/svg+xml" href="/favicon.svg">',
+    '<link rel="icon" href="/favicon.ico" sizes="32x32">',
+    '<link rel="apple-touch-icon" href="/apple-touch-icon.png">',
+    '<link rel="manifest" href="/site.webmanifest">',
+    `<script type="application/ld+json">${structuredData(lang)}</script>`,
     '<style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}img{max-width:100%}[hidden]{display:none!important}</style>',
-    body.slice(0, body.indexOf('<header')).trim(), // <title>, fonts and <style> from src/page.html
+    body.slice(0, body.indexOf('<header')).trim(), // language redirect, fonts and <style> from src/page.html
     '</head>',
     '<body>',
     body.slice(body.indexOf('<header')).trim(),
@@ -78,18 +188,26 @@ function page(body: string): string {
   ].join('\n');
 }
 
+/** Icons from the desktop app (same brand mark): favicon.ico, the iOS home screen icon and the manifest icons. */
+const ICONS: Record<string, string> = {
+  'favicon.ico': 'icon.ico',
+  'apple-touch-icon.png': 'ios/AppIcon-60x60@3x.png',
+  'icon-192.png': 'android/mipmap-xxxhdpi/ic_launcher.png',
+  'icon-512.png': 'icon.png',
+};
+
 const args = process.argv.slice(2);
-const html = render();
 if (args[0] === '--preview') {
-  writeFileSync(args[1]!, inlineImages(html));
+  writeFileSync(args[1]!, inlineImages(render()));
   console.log(`preview -> ${args[1]}`);
 } else {
   const dist = join(root, 'dist');
-  mkdirSync(dist, { recursive: true });
-  const full = page(html);
-  writeFileSync(join(dist, 'index.html'), full);
-  for (const f of ['favicon.svg', '_headers', 'install.sh', 'runner.sh']) copyFileSync(join(root, 'public', f), join(dist, f));
+  mkdirSync(join(dist, 'pl'), { recursive: true });
+  writeFileSync(join(dist, 'index.html'), page(render('en'), 'en'));
+  writeFileSync(join(dist, 'pl/index.html'), page(translate(render('pl'), PL), 'pl'));
+  for (const f of ['favicon.svg', '_headers', 'install.sh', 'runner.sh', 'robots.txt', 'sitemap.xml', 'site.webmanifest']) copyFileSync(join(root, 'public', f), join(dist, f));
+  for (const [to, from] of Object.entries(ICONS)) copyFileSync(join(root, '../desktop/src-tauri/icons', from), join(dist, to));
   cpSync(join(root, 'public/img'), join(dist, 'img'), { recursive: true });
   cpSync(join(root, 'public/video'), join(dist, 'video'), { recursive: true }); // hero loop, rendered by video/render.mjs
-  console.log(`built -> ${join(dist, 'index.html')}`);
+  console.log(`built -> ${join(dist, 'index.html')}, ${join(dist, 'pl/index.html')}`);
 }
