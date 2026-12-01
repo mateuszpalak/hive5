@@ -62,8 +62,8 @@ export type SemanticIndex = ReturnType<typeof createSemanticIndex>;
  */
 export function createSemanticIndex(ctx: Pick<ModuleContext, 'db' | 'bus' | 'log' | 'config'>, opts: SemanticIndexOptions = {}) {
   const { db, log } = ctx;
-  const config = opts.config ?? semanticConfig(ctx.config);
-  const embedder = config.enabled ? new Embedder(createBackend(config), opts.embedder) : null;
+  const config = opts.config ?? semanticConfig(ctx.config, ctx.config.moduleEnv);
+  const embedder = config.enabled ? new Embedder(createBackend(config, ctx.config.moduleEnv), opts.embedder) : null;
   const indexKey = embedder ? `${embedder.model}@${config.dtype}#c${CHUNKER_VERSION}` : '';
   const batchSize = opts.batchSize ?? 16;
   const pollMs = opts.pollMs ?? 60_000;

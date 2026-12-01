@@ -327,7 +327,7 @@ without `index.ts` is ignored. A throwing `register` aborts server start (fail f
 | `auth` | guards & token helpers (`requireUser`, `requireOrgRole(role)`, `user(req)`, `org(req)`, `verifyToken`, `assertOrgRole`, `getOrgRole`, `createApiToken`) |
 | `presence` | `status(userId)`, `isOnline(userId)`, `list(orgId?)` |
 | `identity` | users/orgs/projects lookups (`getUser`, `listMembers`, `orgMemberIds`, `getProject`, …) |
-| `config` | parsed `.env` (`HiveConfig`), e.g. `config.baseUrl`, `config.dataDir`, `config.catalogDir`, `config.pluginsDir` |
+| `config` | parsed `.env` (`HiveConfig`), e.g. `config.baseUrl`, `config.dataDir`, `config.catalogDir`, `config.pluginsDir`; module settings in `config.modules` (e.g. `agentRuntime`, `teamBackground`, `limitPauseSweepMs`) and, for a module-owned parser, the raw `config.moduleEnv` (only the keys in `MODULE_ENV_KEYS`). Modules never read `process.env` (PLQ-530, lint rule `hive/no-process-env`) |
 | `plugins` | `PluginRegistry`: `scan()`, `available()`, `load()`, `activate(slug, ver)`, `deactivate`, `getProvider(id)`, `getApp(slug)` |
 | `log` | pino child logger `{ module }` |
 | `dataDir` | `<HIVE_DATA_DIR>/<name>` (created), e.g. agents put `users/<id>/claude` and workspaces in their own dirs |
@@ -674,6 +674,12 @@ it('creates a task', async () => {
   migrations; parallel `npm test` runs (several agents at once) don't interfere.
 - Load other modules you depend on (`modules: ['chat', 'tasks']`) or provide a fake:
   `t.services.provide('chat', fakeChat)` right after `createTestApp` (only if that module is not loaded).
+- Server settings go through the config: `createTestApp({ modules: ['team'], env: { HIVE_TEAM_BACKGROUND: '0' } })`.
+  Setting `process.env['HIVE_…']` in a test does not reach the server (the config is built from
+  `env` only) and is a lint error (`hive/no-process-env`; variables read by a plugin, such as
+  `HIVE_CODEX_BIN`, are allowlisted in `tools/eslint-config/index.mjs`). A new setting goes into the
+  schema in `apps/server/src/core/config.ts` (`HiveConfig.modules`) or, when a module parses it
+  itself, into `MODULE_ENV_KEYS` (read as `ctx.config.moduleEnv`).
 - For WebSocket tests see `apps/server/test/bus.test.ts` (`t.app.listen({ port: 0 })` + `ws`).
 - Run only server tests: `npx vitest run --project server`; one file: `npx vitest run apps/server/src/modules/tasks`.
 - No network in tests: inject fakes (Google client, provider plugin, fetch).

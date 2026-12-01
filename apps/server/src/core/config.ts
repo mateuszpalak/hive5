@@ -21,6 +21,31 @@ const csv = z
       .filter(Boolean),
   );
 
+/** HIVE_AGENT_RUNTIME: core = always hive5-core, sdk = in-process Agent SDK, auto = core when the socket answers. */
+export type AgentRuntimeMode = 'core' | 'sdk' | 'auto';
+
+/** on unless the variable is exactly '0' */
+const offWhenZero = z
+  .string()
+  .optional()
+  .transform((v) => v !== '0');
+/** a positive number of ms, else null (= the module default) */
+const positiveMs = z
+  .string()
+  .optional()
+  .transform((v) => {
+    const n = Number(v ?? '');
+    return Number.isFinite(n) && n > 0 ? n : null;
+  });
+/** at least 1000 ms, else null (= the module default) */
+const msAtLeast1000 = z
+  .string()
+  .optional()
+  .transform((v) => {
+    const n = Number(v);
+    return Number.isFinite(n) && n >= 1000 ? n : null;
+  });
+
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
   HOST: z.string().default('127.0.0.1'),
@@ -96,7 +121,94 @@ const envSchema = z.object({
     .trim()
     .default('')
     .refine((v) => v === '' || z.email().max(254).safeParse(v).success, 'expected an e-mail address'),
+
+  // PLQ-530: module settings. Modules read them from `ctx.config.modules`, never from process.env,
+  // so `createTestApp({ env })` reaches them. Invalid values fall back to the default (no startup error).
+  /** agents: core = always hive5-core, sdk = in-process Agent SDK, anything else = auto */
+  HIVE_AGENT_RUNTIME: z
+    .string()
+    .optional()
+    .transform((v): AgentRuntimeMode => {
+      const t = (v ?? '').trim().toLowerCase();
+      return t === 'core' || t === 'sdk' ? t : 'auto';
+    }),
+  /** agents: '0' = never pause a run at 95 % of the payer's limit */
+  HIVE_LIMIT_PAUSE: offWhenZero,
+  /** agents: '0' = no "Resume after reset" sweeper */
+  HIVE_LIMIT_PAUSE_SWEEP: offWhenZero,
+  /** agents: sweeper interval in ms (>= 100; otherwise the module default, 30 s) */
+  HIVE_LIMIT_PAUSE_SWEEP_MS: z
+    .string()
+    .optional()
+    .transform((v) => (Number(v) >= 100 ? Number(v) : null)),
+  /** automations: '0' = no schedule catch-up, watchdog and polls */
+  HIVE_AUTOMATIONS_BACKGROUND: offWhenZero,
+  /** team: '0' = no periodic sweep */
+  HIVE_TEAM_BACKGROUND: offWhenZero,
+  /** dashboard: '0' = no inbox state pruning */
+  HIVE_DASHBOARD_BACKGROUND: offWhenZero,
+  /** tasks: '0' = no Linear sync scheduler */
+  HIVE_TASKS_LINEAR_SCHEDULER: offWhenZero,
+  /** workflows: CI gate re-check interval in ms (default 60 s, minimum 5 s; 0 or invalid = off) */
+  HIVE_WORKFLOW_GATE_POLL_MS: z
+    .string()
+    .optional()
+    .transform((v) => {
+      const n = v === undefined ? 60_000 : Number(v);
+      return Number.isFinite(n) && n > 0 ? Math.max(n, 5_000) : 0;
+    }),
+  /** runners: resume grace of a disconnected device in ms (> 0; otherwise the module default) */
+  HIVE_RUNNER_RESUME_GRACE_MS: positiveMs,
+  /** runners: lease of a live herdr view in ms (> 0; otherwise the module default) */
+  HIVE_RUNNER_LIVE_LEASE_MS: positiveMs,
+  /** chat: batching window in ms (0 = off, max 30 s); unset = the module default (off in tests) */
+  HIVE_CHAT_BATCH_MS: z
+    .string()
+    .optional()
+    .transform((v) => {
+      const n = v === undefined || v === '' ? NaN : Number(v);
+      return Number.isFinite(n) ? Math.max(0, Math.min(n, 30_000)) : null;
+    }),
+  /** chat: reminder tick in ms (>= 1000; otherwise the module default) */
+  HIVE_CHAT_REMINDER_TICK_MS: msAtLeast1000,
+  /** chat: temporary channel TTL sweep in ms (>= 1000; otherwise the module default) */
+  HIVE_CHAT_TTL_SWEEP_MS: msAtLeast1000,
+  /** a2a: private hosts the SSRF guard lets through (comma separated; throwaway test servers only) */
+  HIVE_A2A_ALLOWED_PRIVATE_HOSTS: csv,
 });
+
+/**
+ * PLQ-530: settings parsed by a module-owned parser (files limits, code index, semantic search,
+ * hive5-core connection and isolation). loadConfig copies exactly these keys into
+ * `HiveConfig.moduleEnv`; the module passes that record to its parser. Never add a secret here.
+ */
+export const MODULE_ENV_KEYS = [
+  // files (modules/files/config.ts)
+  'HIVE_ATTACHMENT_MAX_BYTES',
+  'HIVE_ATTACHMENT_URL_TTL_S',
+  // knowledge: code index (modules/knowledge/code/config.ts)
+  'HIVE_CODE_INDEX',
+  'HIVE_CODE_INDEX_MAX_FILE_KB',
+  'HIVE_CODE_INDEX_MAX_FILES',
+  'HIVE_CODE_INDEX_MAX_TOTAL_MB',
+  'HIVE_CODE_INDEX_INTERVAL_MIN',
+  // knowledge: semantic search (modules/knowledge/semantic/config.ts)
+  'HIVE_EMBEDDINGS',
+  'HIVE_EMBEDDING_MODEL',
+  'HIVE_EMBEDDING_DTYPE',
+  'HIVE_EMBEDDINGS_OFFLINE',
+  'HIVE_EMBEDDING_MIN_SIMILARITY',
+  'HIVE_EMBEDDING_THREADS',
+  'HIVE_EMBEDDING_CACHE_DIR',
+  // agents: hive5-core (modules/agents/core-bridge.ts, sandbox-policy.ts, run-mcp.ts)
+  'HIVE5_CORE_SOCKET',
+  'HIVE5_CORE_STATE_DIR',
+  'HIVE5_CORE_MCP_URL',
+  'HIVE5_CORE_SANDBOX',
+  'HIVE5_CORE_REQUIRE_ISOLATION',
+] as const;
+
+export type ModuleEnvKey = (typeof MODULE_ENV_KEYS)[number];
 
 /** Variables that may come from HIVE_SECRETS_FILE (and are removed from process.env after loading). */
 export const SECRET_ENV_KEYS = [
@@ -146,6 +258,31 @@ export interface HiveConfig {
   desktopUpdatePreviewManifestUrl: string;
   /** PLQ-466: public support contact (GET /api/health); fields absent when unset */
   support: SupportContact;
+  /** PLQ-530: module settings (HIVE_* variables), parsed here so tests can set them through loadConfig */
+  modules: ModuleSettings;
+  /** PLQ-530: raw values of MODULE_ENV_KEYS (only the ones set), for module-owned parsers */
+  moduleEnv: Readonly<Partial<Record<ModuleEnvKey, string>>>;
+}
+
+export interface ModuleSettings {
+  agentRuntime: AgentRuntimeMode;
+  limitPause: boolean;
+  limitPauseSweep: boolean;
+  /** null = module default */
+  limitPauseSweepMs: number | null;
+  automationsBackground: boolean;
+  teamBackground: boolean;
+  dashboardBackground: boolean;
+  tasksLinearScheduler: boolean;
+  /** 0 = off */
+  workflowGatePollMs: number;
+  runnerResumeGraceMs: number | null;
+  runnerLiveLeaseMs: number | null;
+  /** null = module default (off in tests) */
+  chatBatchMs: number | null;
+  chatReminderTickMs: number | null;
+  chatTtlSweepMs: number | null;
+  a2aAllowedPrivateHosts: string[];
 }
 
 const absolute = (p: string) => (isAbsolute(p) ? p : resolve(REPO_ROOT, p));
@@ -263,6 +400,24 @@ export function loadConfig(rawEnv: NodeJS.ProcessEnv = process.env): HiveConfig 
     desktopUpdateManifestUrl: e.HIVE_DESKTOP_UPDATE_MANIFEST_URL.trim(),
     desktopUpdatePreviewManifestUrl: e.HIVE_DESKTOP_UPDATE_PREVIEW_MANIFEST_URL.trim(),
     support: { ...(e.HIVE_SUPPORT_URL ? { url: e.HIVE_SUPPORT_URL } : {}), ...(e.HIVE_SUPPORT_EMAIL ? { email: e.HIVE_SUPPORT_EMAIL } : {}) },
+    modules: {
+      agentRuntime: e.HIVE_AGENT_RUNTIME,
+      limitPause: e.HIVE_LIMIT_PAUSE,
+      limitPauseSweep: e.HIVE_LIMIT_PAUSE_SWEEP,
+      limitPauseSweepMs: e.HIVE_LIMIT_PAUSE_SWEEP_MS,
+      automationsBackground: e.HIVE_AUTOMATIONS_BACKGROUND,
+      teamBackground: e.HIVE_TEAM_BACKGROUND,
+      dashboardBackground: e.HIVE_DASHBOARD_BACKGROUND,
+      tasksLinearScheduler: e.HIVE_TASKS_LINEAR_SCHEDULER,
+      workflowGatePollMs: e.HIVE_WORKFLOW_GATE_POLL_MS,
+      runnerResumeGraceMs: e.HIVE_RUNNER_RESUME_GRACE_MS,
+      runnerLiveLeaseMs: e.HIVE_RUNNER_LIVE_LEASE_MS,
+      chatBatchMs: e.HIVE_CHAT_BATCH_MS,
+      chatReminderTickMs: e.HIVE_CHAT_REMINDER_TICK_MS,
+      chatTtlSweepMs: e.HIVE_CHAT_TTL_SWEEP_MS,
+      a2aAllowedPrivateHosts: e.HIVE_A2A_ALLOWED_PRIVATE_HOSTS,
+    },
+    moduleEnv: Object.fromEntries(MODULE_ENV_KEYS.flatMap((k) => (env[k] === undefined ? [] : [[k, env[k]]]))),
   };
 }
 

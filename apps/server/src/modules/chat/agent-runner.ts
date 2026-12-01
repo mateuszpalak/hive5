@@ -184,12 +184,9 @@ export function batchDelay(body: string, sinceFirstMs: number, windowMs: number)
   return Math.max(0, Math.min(wait, windowMs * MAX_BATCH_WINDOWS - sinceFirstMs));
 }
 
-/** The window from the environment: `HIVE_CHAT_BATCH_MS` (0 = off), else the default (off in tests). */
-export function batchWindowFromEnv(env: NodeJS.ProcessEnv, isTest: boolean): number {
-  const raw = env['HIVE_CHAT_BATCH_MS'];
-  const v = raw === undefined || raw === '' ? NaN : Number(raw);
-  if (Number.isFinite(v)) return Math.max(0, Math.min(v, 30_000));
-  return isTest ? 0 : DEFAULT_BATCH_MS;
+/** The window: `HIVE_CHAT_BATCH_MS` (`ctx.config.modules.chatBatchMs`, 0 = off), else the default (off in tests). */
+export function batchWindow(configured: number | null, isTest: boolean): number {
+  return configured ?? (isTest ? 0 : DEFAULT_BATCH_MS);
 }
 
 /** One conversation of one person with one agent: DM tab / channel / thread (the payer is part of it). */
@@ -289,7 +286,7 @@ export class AgentRunner {
   constructor(ctx: ModuleContext, chat: Chat, options: { batchMs?: number; router?: ChannelRouter | null } = {}) {
     this.#ctx = ctx;
     this.#chat = chat;
-    this.#batchMs = options.batchMs ?? batchWindowFromEnv(process.env, ctx.config.env === 'test');
+    this.#batchMs = options.batchMs ?? batchWindow(ctx.config.modules.chatBatchMs, ctx.config.env === 'test');
     this.#router = options.router ?? null;
   }
 

@@ -2,7 +2,7 @@ import { join } from 'node:path';
 import type { Duplex } from 'node:stream';
 import { CORE_LABELS, type AgentRunEvent, type Id, type TokenUsage } from '@hive/contracts';
 import { CORE_ERROR, CoreIncompatibleError, CoreRpcError, Hive5CoreClient, type CoreApproval, type CoreEvent, type CoreSession, type CoreSubscription } from '@hive/hive5-core-client';
-import type { Db, Logger } from '../../sdk.ts';
+import type { AgentRuntimeMode, Db, Logger, ModuleEnvKey } from '../../sdk.ts';
 import { getCoreCursor, setCoreCursor, setCoreLastSeq } from './runtime-repo.ts';
 
 /**
@@ -12,16 +12,11 @@ import { getCoreCursor, setCoreCursor, setCoreLastSeq } from './runtime-repo.ts'
  * replays what it missed, and per-run dedupe by daemon seq.
  */
 
-/** HIVE_AGENT_RUNTIME: core = always hive5-core, sdk = in-process Agent SDK, auto = core when the socket answers. */
-export type AgentRuntimeMode = 'core' | 'sdk' | 'auto';
+/** HIVE_AGENT_RUNTIME (parsed into `ctx.config.modules.agentRuntime`). */
+export type { AgentRuntimeMode };
 
-export function runtimeMode(env: NodeJS.ProcessEnv = process.env): AgentRuntimeMode {
-  const v = (env['HIVE_AGENT_RUNTIME'] ?? '').trim().toLowerCase();
-  return v === 'core' || v === 'sdk' ? v : 'auto';
-}
-
-/** Socket of the server's daemon: HIVE5_CORE_SOCKET, else <HIVE_DATA_DIR>/core/run/hive5-core.sock (§2.3). */
-export function coreSocketPath(dataDir: string, env: NodeJS.ProcessEnv = process.env): string {
+/** Socket of the server's daemon: HIVE5_CORE_SOCKET, else <HIVE_DATA_DIR>/core/run/hive5-core.sock (§2.3). `env` = ctx.config.moduleEnv. */
+export function coreSocketPath(dataDir: string, env: Partial<Record<ModuleEnvKey, string>>): string {
   return env['HIVE5_CORE_SOCKET'] || join(env['HIVE5_CORE_STATE_DIR'] || join(dataDir, 'core'), 'run', 'hive5-core.sock');
 }
 

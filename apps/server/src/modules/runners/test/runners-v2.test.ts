@@ -79,10 +79,9 @@ class V2Device {
 }
 
 beforeAll(async () => {
-  process.env['HIVE_RUNNER_RESUME_GRACE_MS'] = '600';
   pluginsDir = await writeFakePlugins();
   catalogDir = await mkdtemp(join(tmpdir(), 'hive-runners2-catalog-'));
-  t = await createTestApp({ modules: ['agents', 'runners'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_CATALOG_DIR: catalogDir } });
+  t = await createTestApp({ modules: ['agents', 'runners'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_CATALOG_DIR: catalogDir, HIVE_RUNNER_RESUME_GRACE_MS: '600' } });
   await t.app.listen({ host: '127.0.0.1', port: 0 });
   const addr = t.app.server.address();
   base = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 0}`;
@@ -92,7 +91,6 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  delete process.env['HIVE_RUNNER_RESUME_GRACE_MS'];
   await t?.close();
   await rm(pluginsDir, { recursive: true, force: true });
   await rm(catalogDir, { recursive: true, force: true });

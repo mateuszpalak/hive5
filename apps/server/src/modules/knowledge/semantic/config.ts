@@ -5,7 +5,7 @@ import { createWorkerBackend, type EmbeddingBackend, type EmbeddingBackendFactor
 import { createFakeBackend } from './fake-embedder.ts';
 
 /**
- * Server-wide switches of semantic search (environment, read by the knowledge module):
+ * Server-wide switches of semantic search (`ctx.config.moduleEnv`, PLQ-530; read by the knowledge module):
  *
  * - `HIVE_EMBEDDINGS`            `on` (default) | `off` (no model, full-text only) | `fake` (dev/test)
  * - `HIVE_EMBEDDING_MODEL`       Hugging Face model id (default `Xenova/multilingual-e5-small`; must
@@ -49,7 +49,7 @@ export function embeddingBackendFactory(): EmbeddingBackendFactory | null {
 
 const truthy = (v: string | undefined) => ['1', 'true', 'yes', 'on'].includes((v ?? '').trim().toLowerCase());
 
-export function semanticConfig(config: Pick<HiveConfig, 'env' | 'dataDir'>, env: NodeJS.ProcessEnv = process.env): SemanticConfig {
+export function semanticConfig(config: Pick<HiveConfig, 'env' | 'dataDir'>, env: Readonly<Record<string, string | undefined>>): SemanticConfig {
   const mode = (env['HIVE_EMBEDDINGS'] ?? '').trim().toLowerCase();
   const minRaw = Number(env['HIVE_EMBEDDING_MIN_SIMILARITY']);
   const base = {
@@ -71,7 +71,7 @@ export function semanticConfig(config: Pick<HiveConfig, 'env' | 'dataDir'>, env:
 }
 
 /** The backend for a config: an installed factory, the fake model or the real one in a worker. */
-export function createBackend(cfg: SemanticConfig, env: NodeJS.ProcessEnv = process.env): EmbeddingBackend {
+export function createBackend(cfg: SemanticConfig, env: Readonly<Record<string, string | undefined>>): EmbeddingBackend {
   const factory = embeddingBackendFactory();
   if (factory) return factory();
   if ((env['HIVE_EMBEDDINGS'] ?? '').trim().toLowerCase() === 'fake') return createFakeBackend();

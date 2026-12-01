@@ -8,8 +8,6 @@ import { fakeState, writeFakePlugins } from '../../../test/fake-provider.ts';
 import { renderServerMessage } from '../../sdk.ts';
 import { autoAccepts, availableOf, handoffRequestMessage, limitsVisible } from './service.ts';
 
-process.env['HIVE_TEAM_BACKGROUND'] = '0';
-
 let t: TestApp;
 let ala: AuthTokenResponse;
 let bartek: AuthTokenResponse;
@@ -38,7 +36,10 @@ async function waitFor<T>(fn: () => Promise<T | null | undefined | false>, ms = 
 beforeAll(async () => {
   pluginsDir = await writeFakePlugins();
   catalogDir = await mkdtemp(join(tmpdir(), 'hive-team-catalog-'));
-  t = await createTestApp({ modules: ['agents', 'team', 'dashboard', 'runners'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_CATALOG_DIR: catalogDir, HIVE_AGENT_RUNTIME: 'sdk' } });
+  t = await createTestApp({
+    modules: ['agents', 'team', 'dashboard', 'runners'],
+    env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_CATALOG_DIR: catalogDir, HIVE_AGENT_RUNTIME: 'sdk', HIVE_TEAM_BACKGROUND: '0' },
+  });
   ala = await t.login('ala@example.com', 'Ala');
   bartek = await t.login('bartek@example.com', 'Bartek');
   celina = await t.login('celina@example.com', 'Celina');

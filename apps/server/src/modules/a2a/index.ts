@@ -23,10 +23,7 @@ export interface A2ATestHooks {
  */
 export async function register(ctx: ModuleContext): Promise<void> {
   // remote cards / endpoints are chosen by the remote party: public addresses only (SSRF guard)
-  const allowedPrivateHosts = (process.env['HIVE_A2A_ALLOWED_PRIVATE_HOSTS'] ?? '')
-    .split(',')
-    .map((h) => h.trim().toLowerCase())
-    .filter(Boolean);
+  const allowedPrivateHosts = ctx.config.modules.a2aAllowedPrivateHosts;
   let fetchImpl: typeof fetch = guardedFetch((input, init) => globalThis.fetch(input, init), { allowedPrivateHosts });
   const remote = createRemoteAgents(ctx, {
     fetch: () => fetchImpl,

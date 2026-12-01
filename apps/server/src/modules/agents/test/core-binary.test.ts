@@ -64,10 +64,6 @@ describe.skipIf(!enabled)('hive5-core binary conformance', () => {
       env: { PATH: process.env['PATH'] ?? '', HOME: base, HIVE5_CORE_CLAUDE_PATH: fakeClaude },
     });
     for (let i = 0; i < 100 && !existsSync(socket); i++) await new Promise((r) => setTimeout(r, 50));
-    process.env['HIVE_AGENT_RUNTIME'] = 'core';
-    process.env['HIVE5_CORE_SOCKET'] = socket;
-    // bubblewrap needs unprivileged user namespaces, which CI hosts often forbid
-    process.env['HIVE5_CORE_SANDBOX'] = process.env['HIVE5_CORE_TEST_SANDBOX'] ?? 'none';
     pluginsDir = await writeFakePlugins();
     databaseUrl = await createTestDatabase(inject('hiveTemplateDbUrl'));
     const config = loadConfig({
@@ -80,6 +76,10 @@ describe.skipIf(!enabled)('hive5-core binary conformance', () => {
       HIVE_PLUGINS_DIR: pluginsDir,
       HIVE_CATALOG_DIR: join(base, 'catalog'),
       LOG_LEVEL: 'silent',
+      HIVE_AGENT_RUNTIME: 'core',
+      HIVE5_CORE_SOCKET: socket,
+      // bubblewrap needs unprivileged user namespaces, which CI hosts often forbid
+      HIVE5_CORE_SANDBOX: process.env['HIVE5_CORE_TEST_SANDBOX'] ?? 'none',
     });
     restart = async () => {
       await hive.close();
@@ -94,9 +94,6 @@ describe.skipIf(!enabled)('hive5-core binary conformance', () => {
     await hive?.close();
     daemon?.kill('SIGTERM');
     if (databaseUrl) await dropDatabase(databaseUrl);
-    delete process.env['HIVE_AGENT_RUNTIME'];
-    delete process.env['HIVE5_CORE_SOCKET'];
-    delete process.env['HIVE5_CORE_SANDBOX'];
     if (base) await rm(base, { recursive: true, force: true });
     if (pluginsDir) await rm(pluginsDir, { recursive: true, force: true });
   });

@@ -1,6 +1,6 @@
 import type { Attachment, RunAttachment } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import { filesLimitsFromEnv, type FilesLimits } from './config.ts';
+import type { FilesLimits } from './config.ts';
 import { prepareRunInput, type PrepareRunInputOptions, type RunInput } from './run-input.ts';
 import { UrlSigner } from './signing.ts';
 import { BlobStore, type WrittenBlob } from './store.ts';
@@ -14,11 +14,11 @@ export class Files implements FilesService {
   readonly #limits: FilesLimits;
   readonly #ctx: Pick<ModuleContext, 'services'>;
 
-  constructor(ctx: Pick<ModuleContext, 'services'>, opts: { root: string; secret: string; limits?: FilesLimits; now?: () => number }) {
+  constructor(ctx: Pick<ModuleContext, 'services'>, opts: { root: string; secret: string; limits: FilesLimits; now?: () => number }) {
     this.#ctx = ctx;
     this.store = new BlobStore(opts.root);
     this.signer = new UrlSigner(opts.secret, opts.now ? { now: opts.now } : {});
-    this.#limits = opts.limits ?? filesLimitsFromEnv();
+    this.#limits = opts.limits;
   }
 
   limits(): FilesLimits {
