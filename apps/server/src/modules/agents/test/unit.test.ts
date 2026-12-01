@@ -8,6 +8,7 @@ import type { KnowledgeDoc } from '@hive/contracts';
 import type { ServiceRegistry } from '../../../sdk.ts';
 import { buildSystemPrompt, replyLanguageOf, type PromptInput } from '../prompt.ts';
 import { transcriptInPrompt } from '../runner.ts';
+import { scanCatalog } from '../catalog.ts';
 import { ensureSkillFrontmatter, materializeSkills, parseFrontmatter, resolveSkills } from '../skills.ts';
 import { aggregateStatus, viewerStatus } from '../status.ts';
 import { buildHiveTools, canAgentRead } from '../tools.ts';
@@ -156,6 +157,53 @@ describe('skills', () => {
     } as never;
     const { found } = await resolveSkills(['sec'], { orgId: 'o', marketplace, catalogDir: join(root, 'catalog') });
     expect(found[0]).toMatchObject({ dir, version: '3.0.0', description: 'z marketplace' });
+  });
+});
+
+describe('malformed catalog manifests', () => {
+  let root: string;
+  beforeAll(async () => {
+    root = await mkdtemp(join(tmpdir(), 'hive-manifests-'));
+  });
+  afterAll(() => rm(root, { recursive: true, force: true }));
+
+  const warnings = () => {
+    const seen: string[] = [];
+    return { seen, log: { warn: (_obj: object, msg: string) => void seen.push(msg) } };
+  };
+
+  it('resolves a skill with a broken or foreign manifest.json using the defaults and logs it', async () => {
+    const catalog = join(root, 'skills-catalog');
+    const cases: Record<string, string> = { broken: '{not json', list: '["x"]', typed: JSON.stringify({ description: 7, version: '2.0.0', skill: { entry: 3 } }) };
+    for (const [slug, text] of Object.entries(cases)) {
+      const d = join(catalog, 'skills', slug, '1.0.0');
+      await mkdir(d, { recursive: true });
+      await writeFile(join(d, 'manifest.json'), text);
+      await writeFile(join(d, 'SKILL.md'), `# ${slug}`);
+    }
+    const { seen, log } = warnings();
+    const { found, missing } = await resolveSkills(Object.keys(cases), { orgId: 'o', catalogDir: catalog, log });
+    expect(missing).toEqual([]);
+    expect(found.map((f) => [f.slug, f.entry, f.description, f.version])).toEqual([
+      ['broken', 'SKILL.md', '', null],
+      ['list', 'SKILL.md', '', null],
+      ['typed', 'SKILL.md', '', '2.0.0'],
+    ]);
+    expect(seen).toHaveLength(2);
+  });
+
+  it('skips catalog picker entries whose manifest is unreadable or not an object, and logs them', async () => {
+    const catalog = join(root, 'picker-catalog');
+    const cases: Record<string, string> = { good: JSON.stringify({ name: 'Good', description: 'd', icon: 7 }), broken: '{not json', list: '[]' };
+    for (const [slug, text] of Object.entries(cases)) {
+      const d = join(catalog, 'apps', slug, '1.0.0');
+      await mkdir(d, { recursive: true });
+      await writeFile(join(d, 'manifest.json'), text);
+    }
+    const { seen, log } = warnings();
+    const options = await scanCatalog(catalog, 'app', log);
+    expect(options).toEqual([{ slug: 'good', name: 'Good', description: 'd', icon: null, installed: false, version: '1.0.0' }]);
+    expect(seen).toHaveLength(2);
   });
 });
 
