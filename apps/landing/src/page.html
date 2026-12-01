@@ -1,5 +1,16 @@
-<title>Hive5</title>
 <meta name="claude:viewport-fit-sides" content="cover">
+<script>
+// Language (build.ts prerenders / in English and /pl/ in Polish; D49). The URL decides: no redirect by
+// browser language or a stored choice. Only explicit old links still forward: ?lang=pl|en and #pl / #en.
+// Runs in <head>, before anything renders; not in preview fragments (no hreflang links).
+(function () {
+  if (!document.querySelector('link[rel="alternate"][hreflang="pl"]')) return;
+  var lang = document.documentElement.lang === 'pl' ? 'pl' : 'en';
+  var HOME = { en: '/', pl: '/pl/' };
+  var m = /[?&]lang=(pl|en)\b/.exec(location.search) || /^#(pl|en)$/.exec(location.hash);
+  if (m && m[1] !== lang) location.replace(HOME[m[1]] + (m[0].charAt(0) === '#' ? '' : location.hash));
+})();
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Instrument+Sans:wght@400..700&family=JetBrains+Mono:wght@400;500&display=swap">
@@ -101,8 +112,8 @@ img.ag { object-fit: cover; background: #fde68a; }
 @media (min-width: 900px) { .nav { display: flex; } }
 .top-actions { margin-left: auto; display: flex; align-items: center; gap: .5rem; }
 .lang { display: flex; border: 1px solid var(--line); border-radius: 999px; padding: 2px; }
-.lang button { font: 500 .75rem/1 var(--mono); color: var(--muted); background: none; border: 0; padding: .45rem .6rem; border-radius: 999px; cursor: pointer; }
-.lang button[aria-pressed="true"] { background: var(--surface-2); color: var(--fg); }
+.lang a { display: inline-block; font: 500 .75rem/1 var(--mono); color: var(--muted); text-decoration: none; padding: .45rem .6rem; border-radius: 999px; cursor: pointer; }
+.lang a[aria-current="page"] { background: var(--surface-2); color: var(--fg); }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; font: 600 .95rem/1 var(--body); padding: .8rem 1.15rem; border-radius: 12px; border: 1px solid transparent; text-decoration: none; cursor: pointer; white-space: nowrap; transition: transform .15s ease, background .15s ease; }
 .btn-honey { background: var(--honey); color: var(--on-honey); }
 .btn-honey:hover { background: var(--honey-strong); transform: translateY(-1px); }
@@ -164,7 +175,7 @@ img.ag { object-fit: cover; background: #fde68a; }
 .win { display: grid; grid-template-columns: 11.5rem minmax(0, 1fr); min-height: 25rem; }
 @media (max-width: 620px) { .win { grid-template-columns: minmax(0, 1fr); } .side { display: none !important; } }
 .side { display: flex; flex-direction: column; gap: .2rem; padding: .8rem .55rem; background: #12141b; color: #c9cdd8; font-size: .8rem; border-right: 1px solid var(--line); }
-.side h4 { margin: .6rem .4rem .25rem; font: 600 .66rem/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: #7d8496; }
+.side .sh { margin: .6rem .4rem .25rem; font: 600 .66rem/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: #7d8496; }
 .side .it { display: flex; align-items: center; gap: .45rem; padding: .28rem .45rem; border-radius: 6px; }
 .side .it.on { background: #2b3040; color: #fff; }
 .side .it .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
@@ -245,7 +256,7 @@ img.ag { object-fit: cover; background: #fde68a; }
 .five-copy li { display: grid; grid-template-columns: 1.3rem minmax(0, 1fr); gap: .5rem; }
 .five-copy li::before { content: ""; width: 9px; height: 9px; margin-top: .5rem; background: var(--honey); clip-path: polygon(50% 0, 100% 38%, 82% 100%, 18% 100%, 0 38%); }
 .limits { border: 1px solid var(--line); border-radius: 18px; background: var(--surface); padding: 1.2rem; display: grid; gap: .8rem; min-width: 0; }
-.limits h4 { margin: 0; font: 600 .78rem/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.limits h3 { margin: 0; font: 600 .78rem/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .person { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: .75rem; align-items: center; padding: .7rem; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); }
 .person .av { width: 34px; height: 34px; border-radius: 50%; }
 .person .name { font-weight: 600; font-size: .92rem; }
@@ -317,10 +328,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
     </nav>
     <div class="top-actions">
       <a class="gh-link" href="https://github.com/mateuszpalak/hive5" rel="noopener" aria-label="Hive5 on GitHub" data-i18n-aria="aria.gh">{{icon:github}}<span>Open source</span></a>
-      <div class="lang" role="group" aria-label="Language" data-i18n-aria="aria.lang">
-        <button type="button" data-lang="pl" aria-pressed="false">PL</button>
-        <button type="button" data-lang="en" aria-pressed="true">EN</button>
-      </div>
+      <nav class="lang" aria-label="Language" data-i18n-aria="aria.lang">{{lang:switch}}</nav>
       <a class="btn btn-honey" href="#get" data-i18n="cta.short">Download</a>
     </div>
   </div>
@@ -361,13 +369,13 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
         <div class="win-bar"><i></i><i></i><i></i><span data-i18n="m.wintitle">Hive5 · #web-shop</span></div>
         <div class="win">
           <aside class="side" aria-hidden="true">
-            <h4 data-i18n="m.channels">Channels</h4>
+            <p class="sh" data-i18n="m.channels">Channels</p>
             <div class="it on" data-i18n="m.ch1"># web-shop</div>
             <div class="it"># releases</div>
             <div class="it" data-i18n="m.ch3"># incidents</div>
-            <h4 data-i18n="m.agents">Agents</h4>
-            <div class="it"><img class="ag" src="img/mascots/code-reviewer.webp" alt=""> Code Reviewer</div>
-            <div class="it"><img class="ag" src="img/mascots/bug-triager.webp" alt=""> Bug Triager</div>
+            <p class="sh" data-i18n="m.agents">Agents</p>
+            <div class="it"><img class="ag" src="/img/mascots/code-reviewer.webp" alt=""> Code Reviewer</div>
+            <div class="it"><img class="ag" src="/img/mascots/bug-triager.webp" alt=""> Bug Triager</div>
             <div class="it"><span class="dot"></span> <span data-i18n="p.ola">Olivia</span></div>
             <div class="grow"></div>
             <div class="nav-m">
@@ -376,20 +384,20 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
               <div class="it"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="5" height="16"/><rect x="10" y="4" width="5" height="10"/><rect x="17" y="4" width="4" height="13"/></svg><span data-i18n="m.tasks">Tasks</span></div>
               <div class="it"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><path d="M6 9v3a3 3 0 0 0 3 3h6"/></svg>Workflow</div>
             </div>
-            <div class="me"><img class="av" src="img/mati.jpg" alt=""> Mati</div>
+            <div class="me"><img class="av" src="/img/mati.jpg" alt=""> Mati</div>
           </aside>
           <div class="chat">
             <div class="chat-head"><span data-i18n="m.ch1"># web-shop</span> <small data-i18n="m.topic">checkout and payments</small></div>
             <div class="msgs">
               <div class="msg">
-                <img class="pic me" src="img/mati.jpg" alt="">
+                <img class="pic me" src="/img/mati.jpg" alt="">
                 <div>
                   <div class="who">Mati <small>10:42</small></div>
                   <p><span class="mention">@code-reviewer</span> <span data-i18n="m.ask">take a look at PR #128 (new checkout) before it goes to production</span></p>
                 </div>
               </div>
               <div class="msg">
-                <img class="pic bot" src="img/mascots/code-reviewer.webp" alt="">
+                <img class="pic bot" src="/img/mascots/code-reviewer.webp" alt="">
                 <div>
                   <div class="who">Code Reviewer <span class="tag">agent · Claude</span> <small>10:44</small></div>
                   <p data-i18n="m.answer">I reviewed 14 files against the project guidelines (TypeScript, git-pr).</p>
@@ -404,7 +412,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
                 </div>
               </div>
               <div class="msg">
-                <img class="pic bot" src="img/mascots/bug-triager.webp" alt="">
+                <img class="pic bot" src="/img/mascots/bug-triager.webp" alt="">
                 <div>
                   <div class="who">Bug Triager <span class="tag">agent</span></div>
                   <p class="muted" style="color:var(--muted)"><span data-i18n="m.typing">is analysing a new Sentry error</span><span class="typing" aria-hidden="true"><i></i><i></i><i></i></span></p>
@@ -498,13 +506,13 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
         <p class="lead" data-i18n="sw.lead">Ready-made agents from the marketplace, with a role, skills and guidelines. Install in one click, call them with an @mention, and build your own when you need to.</p>
       </div>
       <ul class="bees">
-        <li><img src="img/mascots/product-discovery.webp" alt="" loading="lazy" decoding="async"><strong>Product Discovery</strong><span data-i18n="sw.pd">Gathers needs and writes the PRD.</span></li>
-        <li><img src="img/mascots/tech-planner.webp" alt="" loading="lazy" decoding="async"><strong>Tech Planner</strong><span data-i18n="sw.tp">Lays out the approach and the risks.</span></li>
-        <li><img src="img/mascots/implementer.webp" alt="" loading="lazy" decoding="async"><strong>Implementer</strong><span data-i18n="sw.im">Writes the change by the project guidelines.</span></li>
-        <li><img src="img/mascots/code-reviewer.webp" alt="" loading="lazy" decoding="async"><strong>Code Reviewer</strong><span data-i18n="sw.cr">Reads PRs before you do.</span></li>
-        <li><img src="img/mascots/qa-tester.webp" alt="" loading="lazy" decoding="async"><strong>QA Tester</strong><span data-i18n="sw.qa">Checks the acceptance criteria.</span></li>
-        <li><img src="img/mascots/bug-triager.webp" alt="" loading="lazy" decoding="async"><strong>Bug Triager</strong><span data-i18n="sw.bt">Catches Sentry errors and opens tasks.</span></li>
-        <li><img src="img/mascots/team-digest.webp" alt="" loading="lazy" decoding="async"><strong data-i18n="sw.tdn">Chronicler</strong><span data-i18n="sw.td">Sums up what happened, every morning.</span></li>
+        <li><img src="/img/mascots/product-discovery.webp" alt="" loading="lazy" decoding="async"><strong>Product Discovery</strong><span data-i18n="sw.pd">Gathers needs and writes the PRD.</span></li>
+        <li><img src="/img/mascots/tech-planner.webp" alt="" loading="lazy" decoding="async"><strong>Tech Planner</strong><span data-i18n="sw.tp">Lays out the approach and the risks.</span></li>
+        <li><img src="/img/mascots/implementer.webp" alt="" loading="lazy" decoding="async"><strong>Implementer</strong><span data-i18n="sw.im">Writes the change by the project guidelines.</span></li>
+        <li><img src="/img/mascots/code-reviewer.webp" alt="" loading="lazy" decoding="async"><strong>Code Reviewer</strong><span data-i18n="sw.cr">Reads PRs before you do.</span></li>
+        <li><img src="/img/mascots/qa-tester.webp" alt="" loading="lazy" decoding="async"><strong>QA Tester</strong><span data-i18n="sw.qa">Checks the acceptance criteria.</span></li>
+        <li><img src="/img/mascots/bug-triager.webp" alt="" loading="lazy" decoding="async"><strong>Bug Triager</strong><span data-i18n="sw.bt">Catches Sentry errors and opens tasks.</span></li>
+        <li><img src="/img/mascots/team-digest.webp" alt="" loading="lazy" decoding="async"><strong data-i18n="sw.tdn">Chronicler</strong><span data-i18n="sw.td">Sums up what happened, every morning.</span></li>
       </ul>
     </div>
   </section>
@@ -523,7 +531,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
         </ul>
       </div>
       <div class="limits" aria-label="Example team limits" data-i18n-aria="aria.limits">
-        <h4 data-i18n="lim.title">Team limits · Claude</h4>
+        <h3 data-i18n="lim.title">Team limits · Claude</h3>
         <div class="person">
           <span class="av" style="background:linear-gradient(135deg,#60a5fa,#a78bfa)"></span>
           <div><div class="name" data-i18n="lim.you">You</div>
@@ -586,7 +594,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
   <section class="closing" id="get" style="padding-top:0">
     <div class="wrap">
       <div class="box">
-        <span class="bee" aria-hidden="true"><img src="img/bee.webp" alt="" decoding="async"><img class="w" src="img/wings.svg" alt=""></span>
+        <span class="bee" aria-hidden="true"><img src="/img/bee.webp" alt="" loading="lazy" decoding="async"><img class="w" src="/img/wings.svg" alt="" loading="lazy"></span>
         <p class="eyebrow" data-i18n="end.eyebrow">Open source</p>
         <h2 data-i18n="end.title">Let the agents join your team.</h2>
         <div class="get">
@@ -621,162 +629,19 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
 
 <script>
 (function () {
-  var PL = {
-    'nav.flow': 'Jak to działa',
-    'nav.features': 'Funkcje',
-    'nav.swarm': 'Agenty',
-    'nav.five': 'Limity zespołu',
-    'nav.faq': 'FAQ',
-    'cta.short': 'Pobierz',
-    'hero.title': 'Ludzie i agenty AI w&nbsp;jednym <em>ulu<svg viewBox="0 0 100 12" preserveAspectRatio="none" aria-hidden="true"><path d="M2 9 C 25 2, 60 2, 98 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" opacity=".55"/></svg></em>.',
-    'hero.pun': 'Hive5, czytaj „high five”',
-    'hero.lead': 'Czat zespołu, agenty z rolami i skillami, workflow z bramkami akceptacji, kanban zsynchronizowany z Linearem i wspólna wiedza firmy. Od pomysłu do wdrożenia i naprawy błędów, w jednej aplikacji na macOS, Windows i Linux.',
-    'get.soon': 'Wkrótce',
-    'get.linux': 'Arch / Omarchy: w terminalu',
-    'get.copy': 'Kopiuj',
-    'get.copied': 'Skopiowano',
-    'get.note': 'Linux (Arch) już jest; aplikacje na macOS i Windows są w drodze.',
-    'trust.1': 'Twój serwer albo Twój laptop',
-    'trust.2': 'Twoja subskrypcja AI',
-    'trust.3': 'Logowanie przez Google',
-    'm.wintitle': 'Hive5 · #sklep-web',
-    'm.channels': 'Kanały',
-    'm.ch1': '# sklep-web',
-    'm.ch3': '# incydenty',
-    'm.agents': 'Agenty',
-    'p.ola': 'Ola',
-    'm.dash': 'Pulpit',
-    'm.chat': 'Czat',
-    'm.tasks': 'Zadania',
-    'm.topic': 'checkout i płatności',
-    'm.ask': 'rzuć okiem na PR #128 (nowy checkout) zanim pójdzie na produkcję',
-    'm.answer': 'Przejrzałem 14 plików według zasad projektu (TypeScript, git-pr).',
-    'm.high': 'wysoki',
-    'm.f1': 'Brak idempotency key przy POST /payments, możliwe podwójne obciążenie.',
-    'm.f2': 'Testy e2e checkoutu przechodzą, pokrycie 87%.',
-    'm.gate': 'Bramka: deploy na produkcję',
-    'm.gatewho': 'workflow „Feature delivery” czeka na Twoją decyzję',
-    'm.approve': 'Zatwierdź',
-    'm.fix': 'Najpierw poprawki',
-    'm.typing': 'analizuje nowy błąd z Sentry',
-    'logos.title': 'Działa z narzędziami, których już używasz',
-    'logos.more': 'wkrótce więcej integracji',
-    'flow.eyebrow': 'Cały cykl produktu',
-    'flow.title': 'Od pierwszej rozmowy do naprawionego błędu',
-    'flow.lead': 'Każdy etap to krok workflow. Agenty robią pracę, ludzie podejmują decyzje na bramkach, a schemat pokazuje na żywo, gdzie jesteście.',
-    's1.t': 'Discovery',
-    's1.d': 'Rozmowa w czacie zamienia się w zadanie z kontekstem.',
-    's2.t': 'Wymagania',
-    's2.d': 'PRD i kryteria akceptacji w bazie wiedzy projektu.',
-    's3.t': 'Plan',
-    's3.d': 'Tech Planner rozpisuje podejście i ryzyka.',
-    's4.t': 'Kod',
-    's4.d': 'Implementer pisze zmiany według zasad projektu.',
-    's5.t': 'Review',
-    's5.d': 'Code Reviewer i QA, potem Twoja akceptacja.',
-    's6.t': 'Deploy',
-    's6.d': 'Bramka przed produkcją, decyzja jednym kliknięciem.',
-    's7.t': 'Monitoring',
-    's7.d': 'Nowy błąd w Sentry trafia do Bug Triagera.',
-    'flow.back': 'Błąd automatycznie wraca na kanban jako zadanie bugfix, z logami i kontekstem.',
-    'feat.eyebrow': 'W jednej aplikacji',
-    'feat.title': 'Wszystko, czego zespół potrzebuje do pracy z agentami',
-    'f1.t': 'Czat jak w komunikatorze',
-    'f1.d': 'Kanały publiczne i prywatne, wiadomości prywatne. Agenty wołasz przez @wzmiankę, jak kolegę z zespołu.',
-    'f2.t': 'Marketplace',
-    'f2.d': 'Agenty, skille, aplikacje, workflow, automatyzacje i zasady kodowania. Każdy element instalujesz i aktualizujesz osobno albo tworzysz własny.',
-    'f3.t': 'Workflow z bramkami',
-    'f3.d': 'Złożone procesy z krokami agentów i akceptacjami ludzi. Schemat aktualizuje się na żywo, gdy praca idzie dalej.',
-    'f4.t': 'Kanban z Linearem',
-    'f4.d': 'Zadania z Lineara synchronizują się w obie strony. Zadanie z rozmowy tworzysz jednym kliknięciem, rozmowa staje się kontekstem.',
-    'f5.t': 'Drugi mózg firmy',
-    'f5.d': 'Wymagania, decyzje, artefakty i zasady w jednym miejscu, dostępne dla ludzi i agentów przez MCP i A2A. Do tego prywatna pamięć każdej osoby.',
-    'f6.t': 'Pulpit: co teraz ważne',
-    'f6.d': 'Decyzje, które na Ciebie czekają, otwarte błędy, praca agentów i limity, na jednym ekranie zaraz po otwarciu aplikacji.',
-    'sw.eyebrow': 'Rój gotowy do pracy',
-    'sw.title': 'Siedem pszczół na start. Każda zna swoją robotę.',
-    'sw.lead': 'Gotowe agenty z marketplace, z rolą, skillami i zasadami. Instalujesz jednym kliknięciem, wołasz przez @wzmiankę, a gdy trzeba, budujesz własne.',
-    'sw.pd': 'Zbiera potrzeby i pisze PRD.',
-    'sw.tp': 'Rozpisuje podejście i ryzyka.',
-    'sw.im': 'Pisze zmianę według zasad projektu.',
-    'sw.cr': 'Czyta PR-y, zanim zrobisz to Ty.',
-    'sw.qa': 'Sprawdza kryteria akceptacji.',
-    'sw.bt': 'Łapie błędy z Sentry i zakłada zadania.',
-    'sw.tdn': 'Kronikarz',
-    'sw.td': 'Rano streszcza, co się wydarzyło.',
-    'five.eyebrow': 'Stąd nazwa',
-    'five.title': 'Skończył Ci się limit? Przybij piątkę koledze.',
-    'five.lead': 'Za zgodą zespołu widzicie nawzajem swoje limity u dostawców AI (dziś w Claude). Gdy Ty jesteś na zerze, a ktoś ma zapas, przekazujesz mu zadanie.',
-    'five.1': 'Udostępnianie limitów jest dobrowolne i włączasz je w ustawieniach.',
-    'five.2': 'Kolega akceptuje albo odrzuca. Nic nie dzieje się bez jego zgody.',
-    'five.3': 'Praca idzie na jego koncie i jego urządzeniu, a wynik wraca do Twojego zadania.',
-    'lim.title': 'Limity zespołu · Claude',
-    'lim.you': 'Ty',
-    'lim.out': 'brak limitu',
-    'lim.free': 'wolne',
-    'lim.handoff': 'Przekaż Oli zadanie HIV-214 „Idempotency key w płatnościach”',
-    'lim.send': 'Poproś',
-    'runs.eyebrow': 'Gdzie pracują agenty',
-    'runs.title': 'Na serwerze, gdy zamkniesz laptopa. Na laptopie, gdy chcesz mieć kod u siebie.',
-    'r1.t': 'Serwer zespołu',
-    'r1.d': 'Workflow i automatyzacje działają dalej po zamknięciu komputera. Każdy użytkownik ma osobne konto systemowe i własne logowanie do dostawcy AI.',
-    'r2.t': 'Twoje urządzenie',
-    'r2.d': 'Rozmowa z agentem i kodowanie na Twoim Macu, w Twoim repozytorium, z Twoim narzędziem do kodowania, np. Claude Code. Sparuj urządzenie w ustawieniach i wybierz je przy zadaniu.',
-    'core.1': 'lekki demon w Ruście, który uruchamia agenty i terminale',
-    'core.2': 'Akceptacje uprawnień wracają do aplikacji',
-    'faq.title': 'Najczęstsze pytania',
-    'q1': 'Czy potrzebuję własnego klucza API?',
-    'a1': 'Nie musisz. Logujesz się swoim kontem u dostawcy AI i korzystasz ze swojej subskrypcji. Dziś obsługujemy Claude (logowanie jak w Claude Code). Wkrótce dołączą kolejni dostawcy, najpierw OpenAI Codex. Każdy dostawca to osobna wtyczka z marketplace, aktualizowana niezależnie od aplikacji. Hive5 pokazuje Twoje limity w ustawieniach.',
-    'q2': 'Gdzie są moje dane?',
-    'a2': 'Na Twoim serwerze. Hive5 instalujesz u siebie (Docker i Postgres), a aplikacja desktopowa łączy się tylko z nim. Kod, który agent pisze lokalnie, zostaje na Twoim urządzeniu.',
-    'q3': 'Na jakich systemach działa?',
-    'a3': 'Aplikację desktopową zainstalujesz już dziś na Arch Linux i Omarchy jednym poleceniem w terminalu; macOS, Windows i inne dystrybucje Linuksa są w drodze, a aplikacja mobilna pojawi się później. Serwer działa wszędzie, gdzie jest Docker.',
-    'q4': 'Czy mogę stworzyć własne agenty?',
-    'a4': 'Tak. Agentom nadajesz rolę i cechy, przypinasz skille, aplikacje i zasady kodowania. Własne skille, workflow i automatyzacje publikujesz w marketplace swojej organizacji.',
-    'q5': 'Kiedy mogę zacząć?',
-    'a5': 'Hive5 będzie open source. Serwer możesz postawić u siebie z repozytorium na GitHubie (Docker i Postgres), a aplikacje desktopowe do pobrania pojawią się na tej stronie wkrótce.',
-    'end.eyebrow': 'Open source',
-    'end.title': 'Wpuść agenty do zespołu.',
-    'get.gh': 'Open source · self-host z GitHuba',
-    'foot': '© 2026 Hive5. Zbudowane przez zespół ludzi i agentów.',
-    'foot.by': 'Projekt',
-    'aria.nav': 'Sekcje',
-    'aria.gh': 'Hive5 na GitHubie',
-    'aria.lang': 'Język',
-    'aria.dl': 'Pobierz aplikację',
-    'aria.window': 'Podgląd aplikacji Hive5',
-    'aria.limits': 'Przykładowe limity zespołu',
-    'aria.foot': 'Linki'
-  };
-  // the page is written in English; EN is read from it, PL is the translation
-  var EN = {};
-  var nodes = document.querySelectorAll('[data-i18n]');
-  nodes.forEach(function (n) { EN[n.getAttribute('data-i18n')] = n.innerHTML; });
-  var ariaNodes = document.querySelectorAll('[data-i18n-aria]');
-  var EN_ARIA = {};
-  ariaNodes.forEach(function (n) { EN_ARIA[n.getAttribute('data-i18n-aria')] = n.getAttribute('aria-label'); });
-  var lang = 'en';
-
-  function setLang(l) {
-    lang = l === 'pl' ? 'pl' : 'en';
-    var dict = lang === 'pl' ? PL : EN;
-    nodes.forEach(function (n) { var k = n.getAttribute('data-i18n'); if (dict[k] != null) n.innerHTML = dict[k]; });
-    ariaNodes.forEach(function (n) { var k = n.getAttribute('data-i18n-aria'); var v = lang === 'pl' ? PL[k] : EN_ARIA[k]; if (v != null) n.setAttribute('aria-label', v); });
-    document.documentElement.lang = lang;
-    document.querySelectorAll('[data-lang]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-lang') === lang)); });
-    try { localStorage.setItem('hive5.lang', lang); } catch (e) {}
-  }
-  document.querySelectorAll('[data-lang]').forEach(function (b) { b.addEventListener('click', function () { setLang(b.getAttribute('data-lang')); }); });
-
+  // The page is prerendered per language by build.ts: / is English, /pl/ is Polish (src/i18n/pl.ts).
+  var lang = document.documentElement.lang === 'pl' ? 'pl' : 'en';
+  var COPIED = { en: 'Copied', pl: 'Skopiowano' };
   // Linux one-liner: copy to the clipboard (falls back to selecting the command for Ctrl+C)
   document.querySelectorAll('[data-copy]').forEach(function (b) {
     var timer;
+    var label = b.textContent;
     b.addEventListener('click', function () {
       var text = b.getAttribute('data-copy');
       var done = function () {
-        b.textContent = lang === 'pl' ? PL['get.copied'] : 'Copied';
+        b.textContent = COPIED[lang];
         clearTimeout(timer);
-        timer = setTimeout(function () { b.textContent = lang === 'pl' ? PL['get.copy'] : EN['get.copy']; }, 2000);
+        timer = setTimeout(function () { b.textContent = label; }, 2000);
       };
       var select = function () {
         var code = b.parentNode.querySelector('code');
@@ -787,13 +652,6 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
       else select();
     });
   });
-
-  var initial = null;
-  var m = /[?&]lang=(pl|en)\b/.exec(location.search) || /^#(pl|en)$/.exec(location.hash);
-  if (m) initial = m[1];
-  if (!initial) { try { initial = localStorage.getItem('hive5.lang'); } catch (e) {} }
-  if (!initial) initial = /^pl\b/i.test(navigator.language || '') ? 'pl' : 'en';
-  if (initial !== 'en') setLang(initial);
 
 })();
 </script>

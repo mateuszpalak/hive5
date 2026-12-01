@@ -19,6 +19,8 @@
   video.addEventListener('playing', function () {
     box.classList.add('is-playing');
   });
+  // the sources are attached after page load (hero-video.html): decide again once they start loading
+  video.addEventListener('loadstart', update);
   document.addEventListener('visibilitychange', update);
   if (motion.addEventListener)
     motion.addEventListener('change', function () {

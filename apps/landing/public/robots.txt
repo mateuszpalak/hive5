@@ -1,0 +1,7 @@
+# https://hive5.run: the landing page (/ in English, /pl/ in Polish) is open to every crawler.
+# /download/ serves installer packages and runner binaries from R2: nothing to index there.
+User-agent: *
+Allow: /
+Disallow: /download/
+
+Sitemap: https://hive5.run/sitemap.xml
