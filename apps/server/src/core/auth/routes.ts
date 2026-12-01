@@ -1,6 +1,19 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { SESSION_COOKIE, authExchangeBodySchema, devLoginBodySchema, type AuthConfigResponse, type AuthTokenResponse, type SessionClient, type User, sm } from '@hive/contracts';
+import {
+  PASSWORD_MIN_LENGTH,
+  SESSION_COOKIE,
+  authExchangeBodySchema,
+  devLoginBodySchema,
+  passwordLoginBodySchema,
+  setupAdminBodySchema,
+  type AuthConfigResponse,
+  type AuthTokenResponse,
+  type SessionClient,
+  type SetupStatusResponse,
+  type User,
+  sm,
+} from '@hive/contracts';
 import { isEmailAllowed, type HiveConfig } from '../config.ts';
 import type { Db } from '../db.ts';
 import { badRequest, HttpError, notFound, unauthorized } from '../errors.ts';
@@ -11,7 +24,9 @@ import type { Logger } from '../logger.ts';
 import type { WsHub } from '../ws.ts';
 import { writeAudit } from '../audit.ts';
 import type { GoogleOAuth } from './google.ts';
+import { hashPassword, isPasswordLongEnough, verifyAgainstDummy, verifyPassword } from './passwords.ts';
 import type { SessionStore } from './sessions.ts';
+import type { SetupToken } from './setup.ts';
 import { PKCE_VALUE_RE, pkceChallenge, randomToken } from './tokens.ts';
 
 export const APP_SCHEME = 'hive5';
@@ -96,9 +111,14 @@ export interface AuthRoutesDeps {
   /** refreshes the org ids cached on a user's open WebSocket connections after they join an org */
   hub: Pick<WsHub, 'refreshUser'>;
   google: GoogleOAuth | null;
+  /** PLQ-523 (D50): guards the first-admin setup while the server has no users */
+  setupToken: SetupToken;
   log: Logger;
   version: string;
 }
+
+/** PLQ-523: attempts per IP and minute on the setup and password endpoints (also in tests) */
+export const CREDENTIAL_RATE_LIMIT = 10;
 
 export function setSessionCookie(reply: FastifyReply, config: HiveConfig, token: string, expiresAt: string): void {
   reply.setCookie(SESSION_COOKIE, token, {
@@ -111,10 +131,12 @@ export function setSessionCookie(reply: FastifyReply, config: HiveConfig, token:
 }
 
 export async function registerAuthRoutes(app: FastifyInstance, deps: AuthRoutesDeps): Promise<void> {
-  const { config, db, sessions, identity, invites, bus, hub, google, log } = deps;
+  const { config, db, sessions, identity, invites, bus, hub, google, setupToken, log } = deps;
   const redirectUri = `${config.baseUrl}/auth/google/callback`;
   // brute-force protection for login endpoints (off in tests, which log in many users quickly)
   const strictLimit = config.env === 'test' ? {} : { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } };
+  // PLQ-523: password guessing and setup attempts are limited everywhere, tests included
+  const credentialLimit = { config: { rateLimit: { max: CREDENTIAL_RATE_LIMIT, timeWindow: '1 minute' } } };
 
   const issueSession = async (req: FastifyRequest, userId: string, client: SessionClient) => sessions.create(userId, { client, userAgent: req.headers['user-agent'] ?? '', ip: req.ip });
 
@@ -132,8 +154,74 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: AuthRoutesD
   app.get('/auth/config', async (): Promise<AuthConfigResponse> => ({
     google: Boolean(google),
     devLogin: config.allowDevLogin,
+    password: await identity.passwordLoginAvailable(),
     version: deps.version,
   }));
+
+  // ---- PLQ-523 (D50): first-run setup and password login ----------------------------------------
+
+  /** setup is open while the token is active and no account exists (a first Google or dev login also closes it) */
+  const setupPending = async (): Promise<boolean> => {
+    if (!setupToken.active) return false;
+    if (await identity.hasUsers()) {
+      setupToken.revoke();
+      return false;
+    }
+    return true;
+  };
+
+  app.get('/api/setup', async (): Promise<SetupStatusResponse> => ({ needsSetup: await setupPending() }));
+
+  app.post('/api/setup/admin', credentialLimit, async (req, reply): Promise<AuthTokenResponse> => {
+    const body = setupAdminBodySchema.parse(req.body ?? {});
+    const alreadySetUp = () => new HttpError(409, 'already_set_up', sm('serverAlreadySetUp'));
+    if (!(await setupPending())) throw alreadySetUp();
+    if (!setupToken.matches(body.token)) {
+      log.warn({ ip: req.ip }, 'first-admin setup rejected: invalid setup token');
+      throw new HttpError(403, 'invalid_setup_token', sm('setupTokenInvalid'));
+    }
+    if (!isPasswordLongEnough(body.password)) throw new HttpError(400, 'weak_password', sm('passwordTooShort', { min: PASSWORD_MIN_LENGTH }));
+    const created = await identity.createFirstAdmin({ email: body.email, name: body.name, passwordHash: await hashPassword(body.password) });
+    // either way an account exists now: the token never works again
+    setupToken.revoke();
+    if (!created) throw alreadySetUp();
+    const { user, membership } = created;
+    log.info({ userId: user.id, orgId: membership.org.id }, 'first admin created');
+    await announceJoined(membership);
+    await writeAudit(db, { orgId: membership.org.id, actor: { kind: 'user', id: user.id }, action: 'auth.setup', data: { client: body.client }, ip: req.ip });
+    await writeAudit(db, { orgId: membership.org.id, actor: { kind: 'user', id: user.id }, action: 'auth.login', data: { client: body.client, method: 'password' }, ip: req.ip });
+    const { token, session } = await issueSession(req, user.id, body.client);
+    if (body.client === 'web') setSessionCookie(reply, config, token, session.expiresAt);
+    return toTokenResponse(token, session.expiresAt, user);
+  });
+
+  /**
+   * Only accounts with a password can use it (today: the first admin). It never creates an
+   * account, and org access follows the same rules as any login: an existing membership or a
+   * pending invite (PLQ-477, D41); the allowlist fallback does not apply.
+   */
+  app.post('/api/auth/password', credentialLimit, async (req, reply): Promise<AuthTokenResponse> => {
+    const body = passwordLoginBodySchema.parse(req.body ?? {});
+    const credentials = await identity.passwordCredentials(body.email);
+    const ok = credentials ? await verifyPassword(body.password, credentials.passwordHash) : await verifyAgainstDummy(body.password);
+    if (!credentials || !ok) {
+      log.warn({ ip: req.ip }, 'password login rejected');
+      throw new HttpError(401, 'invalid_credentials', sm('invalidEmailOrPassword'));
+    }
+    const membership = await identity.ensureMembership(credentials.userId, { allowFallback: false });
+    if (!membership) {
+      log.warn({ userId: credentials.userId }, 'password login rejected: no org membership');
+      throw new HttpError(403, 'forbidden', sm('accountNoAccessHive5Server', { email: body.email }));
+    }
+    await announceJoined(membership);
+    await identity.touchLogin(credentials.userId);
+    const user = await identity.getUser(credentials.userId);
+    if (!user) throw unauthorized();
+    await writeAudit(db, { orgId: membership.org.id, actor: { kind: 'user', id: user.id }, action: 'auth.login', data: { client: body.client, method: 'password' }, ip: req.ip });
+    const { token, session } = await issueSession(req, user.id, body.client);
+    if (body.client === 'web') setSessionCookie(reply, config, token, session.expiresAt);
+    return toTokenResponse(token, session.expiresAt, user);
+  });
 
   app.get('/auth/google/start', strictLimit, async (req, reply) => {
     if (!google) throw new HttpError(503, 'google_disabled', sm('googleLoginNotConfigured'));

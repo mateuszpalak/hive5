@@ -64,6 +64,7 @@ follows in code and product), **links**.
 | [D47](#d47) | 2026-12-01 | The landing page is dark-only |
 | [D48](#d48) | 2026-12-01 | Runners on a VPS: one-time admin tokens, the device belongs to the admin |
 | [D49](#d49) | 2026-12-01 | Landing page languages are separate URLs, no automatic language redirect |
+| [D50](#d50) | 2026-12-01 | First run: connect, run locally or on a VPS; first admin by e-mail + password with a one-time setup token |
 
 ---
 
@@ -1055,3 +1056,25 @@ follows in code and product), **links**.
   `src/i18n/pl.ts` (the build fails otherwise); a new page gets a `sitemap.xml` entry with both
   alternates. Adding automatic language detection needs a new decision.
 - **Links:** PLQ-509, PR #161.
+
+<a id="d50"></a>
+## D50 (2026-12-01) First run: connect, run locally or on a VPS; first admin by e-mail + password with a one-time setup token
+
+- **Context:** PLQ-522, owner decision. Starting with Hive5 needed a running server and a Google
+  OAuth client before anybody could sign in; a person who just installed the app had nothing to
+  connect to and no way to create the first account without Google.
+- **Decision:** the first-run wizard offers three paths: **connect** to an existing server, **run
+  a server locally** through Docker (desktop), or **run it on your own VPS** with
+  `curl -fsSL https://hive5.run/server.sh | sh`. On a server without users the first person
+  creates the **admin account with an e-mail and a password**, guarded by a **one-time setup
+  token** (`HIVE_SETUP_TOKEN`, prefix `hive_setup_`; without it the server generates one and logs
+  it once). The token stops working once the first account exists, only its hash is kept, and it
+  never appears in the database or in an error. **Google OAuth becomes optional.** Passwords are
+  hashed with scrypt from `node:crypto` (no new dependency), at least 12 characters, and the setup
+  and password endpoints are rate limited. There is no public sign-up: password login works only
+  for accounts that have a password, and org access still follows memberships and invites (D41).
+- **Consequences:** password login exists next to Google (`POST /api/auth/password`,
+  `GET /auth/config` says `password`). D2 still holds: Hive5 runs on a central server; it is only
+  easier to start one. Letting invited people set a password (and resetting one) needs a follow-up.
+- **Links:** PLQ-522, PLQ-523 (server), PLQ-525 (VPS installer), PLQ-526 (desktop local server),
+  PLQ-527 (web wizard).
