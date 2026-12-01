@@ -10,7 +10,7 @@ import { defineMessages, type Translation } from './i18n';
 export const serverMessages = defineMessages('server', SERVER_MESSAGES_EN, SERVER_MESSAGES_PL as Translation<typeof SERVER_MESSAGES_EN>);
 
 type Params = Readonly<Record<string, string | number>>;
-const translate = serverMessages.t as unknown as (key: string, params?: Params) => string;
+const translate = serverMessages.tKey;
 
 /** The text of a server message key in the active language, or `fallback` (the server text) for a key this client does not know. */
 export function serverMessageText(key: string | null | undefined, params: Params | undefined, fallback: string): string {
