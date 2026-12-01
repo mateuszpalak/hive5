@@ -18,7 +18,7 @@ import {
   type MessageChoices,
   type OpenQuestion,
 } from '@hive/contracts';
-import type { Actor, AgentRunContext, Id, KnowledgeDoc, KnowledgeScope, KnowledgeSearchInput, KnowledgeService, KnowledgeWriteInput, TaskPriority, UpdateTaskInput } from '@hive/contracts';
+import type { Actor, AgentRunContext, Id, KnowledgeDoc, KnowledgeScope, KnowledgeSearchInput, KnowledgeWriteInput, TaskPriority, UpdateTaskInput } from '@hive/contracts';
 import { defineTool, type ToolDefinition, type ToolResult } from '@hive/plugin-sdk';
 import type { ServiceRegistry } from '../../sdk.ts';
 import type { ApprovalOutcome } from './approvals.ts';
@@ -52,9 +52,6 @@ export interface HiveToolsContext {
 
 const NO_AGENT_MEMORY = 'This run has no access to the agent memory or its private knowledge; it was started by a webhook, an event or someone other than the agent owner.';
 const NO_PERSONAL_MEMORY = 'This run has no access to the personal memory or private knowledge of the person whose account it runs on; it was started by a webhook, an event or someone else.';
-
-/** knowledge implementations may expose an access-checked read (duck-typed) */
-type KnowledgeWithRead = KnowledgeService & { readDoc?: (i: { docId: Id; viewer: Actor; actingUserId?: Id }) => Promise<KnowledgeDoc | null> };
 
 const KNOWLEDGE_TYPES = ['note', 'prd', 'adr', 'acceptance_criteria', 'guideline', 'artifact'] as const;
 const PRIORITIES = ['none', 'low', 'medium', 'high', 'urgent'] as const satisfies readonly TaskPriority[];
@@ -160,9 +157,9 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
       readOnly: true,
       inputSchema: z.object({ id: z.string().uuid() }),
       handler: async ({ id }) => {
-        const k = c.services.optional('knowledge') as KnowledgeWithRead | undefined;
+        const k = c.services.optional('knowledge');
         if (!k) return unavailable('knowledge');
-        const doc = k.readDoc ? await k.readDoc({ docId: id, viewer: agentActor, actingUserId: c.actingUserId }) : await k.get(id);
+        const doc = await k.readDoc({ docId: id, viewer: agentActor, actingUserId: c.actingUserId });
         if (!doc || !canAgentRead(doc, c.orgId, c.agent.id, c.actingUserId)) return fail('Document not found or no access.');
         if (!docAllowed(doc)) return fail(scopeRefusal(doc.scope.kind as 'org') ?? 'No access.');
         return ok({ ...docSummary(doc), body: doc.body, links: doc.links });

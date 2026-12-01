@@ -459,6 +459,10 @@ export interface KnowledgeService {
   search(input: KnowledgeSearchInput): Promise<KnowledgeSearchHit[]>;
   write(input: KnowledgeWriteInput): Promise<KnowledgeDoc>;
   get(docId: Id): Promise<KnowledgeDoc | null>;
+  /** the document when `viewer` may read it, otherwise null (same as for an unknown id) */
+  readDoc(input: { docId: Id; viewer: Actor; actingUserId?: Id }): Promise<KnowledgeDoc | null>;
+  /** delete one of the owner's memories; `sharedOnly`: only a `team` memory. False when nothing was deleted. */
+  forget(input: { orgId: Id; owner: { kind: 'user' | 'agent'; id: Id }; memoryId: Id; sharedOnly?: boolean }): Promise<boolean>;
   /** agent memories are shared with the team (`visibility: 'team'`) unless stated otherwise (PLQ-414) */
   remember(input: { orgId: Id; owner: { kind: 'user' | 'agent'; id: Id }; content: string; tags?: string[]; visibility?: MemoryVisibility }): Promise<MemoryItem>;
   /** `sharedOnly`: only `team` memories (a run of someone other than the agent's owner, PLQ-414) */

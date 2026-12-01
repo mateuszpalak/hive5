@@ -120,10 +120,6 @@ export function fromCatalogFile(file: CatalogAutomationFile, settings: JsonObjec
   };
 }
 
-interface MarketplaceItemReader {
-  getInstalledItem(input: { orgId: Id; kind: 'automation'; slug: string }): Promise<{ installation: Installation; manifest: JsonObject; dir: string } | null>;
-}
-
 export class CatalogBridge {
   readonly #ctx: ModuleContext;
   readonly #repo: AutomationsRepo;
@@ -160,7 +156,7 @@ export class CatalogBridge {
   }
 
   async sync(installation: Installation, opts: { settingsChanged?: boolean } = {}): Promise<void> {
-    const marketplace = this.#ctx.services.optional('marketplace') as unknown as MarketplaceItemReader | undefined;
+    const marketplace = this.#ctx.services.optional('marketplace');
     if (!marketplace) return;
     const item = await marketplace.getInstalledItem({ orgId: installation.orgId, kind: 'automation', slug: installation.slug });
     if (!item) return;
