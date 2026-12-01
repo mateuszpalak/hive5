@@ -4,7 +4,7 @@ import type { Actor, Id, IsoDate, KnowledgeDoc, KnowledgeDocType, KnowledgeScope
  * Contract extensions owned by the knowledge module (declaration merging: the base methods of
  * KnowledgeService stay exactly as declared in packages/contracts).
  */
-/** The knowledge service (readDoc/deleteDoc/forget are part of the shared contract). */
+/** The knowledge service (readDoc and forget are part of the shared contract; deleteDoc is used only inside this module). */
 export type KnowledgeServiceImpl = KnowledgeService;
 
 export type ScopeKind = KnowledgeScope['kind'];
