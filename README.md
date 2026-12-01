@@ -92,6 +92,9 @@ More in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and [`docs/HIVE5-CORE.md`
 
 ## Self-host with Docker
 
+Without a checkout, from the published image (`ghcr.io/mateuszpalak/hive5-server`, one
+`compose.yml` and a `.env`): [`docs/SELF-HOSTING.md`](docs/SELF-HOSTING.md). Building from source:
+
 You need Docker with `docker compose` and a Google OAuth client
 ([how to create one](docs/GUIDE.md#google-login-creating-the-oauth-client)).
 
@@ -153,6 +156,7 @@ See the [guide](docs/GUIDE.md#quick-start-dev) and [`AGENTS.md`](AGENTS.md) for 
 | | |
 |---|---|
 | [Guide](docs/GUIDE.md) | setup, self-hosting, desktop builds, integrations, Hive5 Core, devices |
+| [Self-hosting from the image](docs/SELF-HOSTING.md) | `compose.yml` + `.env` with the published server image |
 | [Architecture](docs/ARCHITECTURE.md) | modules, services, events, database, tests |
 | [Hive5 Core](docs/HIVE5-CORE.md) | the agent daemon and the runner protocol |
 | [Design](docs/DESIGN.md) | UI design rules |

@@ -55,6 +55,19 @@ if [ -f /run/secrets/hive-env ]; then
   esac
 fi
 
+# The secrets file is a bind mount with the host's owner and mode. When `node` cannot read it (a
+# root-owned 0600 .env, e.g. on a VPS), hive-server gets a private node-owned copy instead
+# (deploy/compose.yml mounts a tmpfs at /run/hive-secrets for it).
+if [ -n "${HIVE_SECRETS_FILE:-}" ] && [ -f "$HIVE_SECRETS_FILE" ] \
+  && ! setpriv --reuid="$NODE_UID" --regid="$NODE_GID" --init-groups -- test -r "$HIVE_SECRETS_FILE"; then
+  mkdir -p /run/hive-secrets
+  chown node:node /run/hive-secrets
+  chmod 0700 /run/hive-secrets
+  install -m 0600 -o node -g node "$HIVE_SECRETS_FILE" /run/hive-secrets/env
+  log "secrets file $HIVE_SECRETS_FILE is not readable by node; using a private copy"
+  export HIVE_SECRETS_FILE=/run/hive-secrets/env
+fi
+
 core_enabled=1
 case "${HIVE5_CORE_ENABLED:-1}" in 0 | false | no | off) core_enabled=0 ;; esac
 [ -x "$CORE_BIN" ] || { [ "$core_enabled" = 1 ] && log "hive5-core binary not found at $CORE_BIN; agents use the in-process runtime"; core_enabled=0; }
