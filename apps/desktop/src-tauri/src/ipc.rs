@@ -94,6 +94,38 @@ pub struct AppUpdateInfo {
 }
 
 // ---------------------------------------------------------------------------------------------
+// local Hive5 server through Docker (PLQ-526, local_server.rs)
+// ---------------------------------------------------------------------------------------------
+
+/// State of the Hive5 server this app runs on this computer through Docker (`local_server_status`).
+/// A closed set: the first-run wizard (PLQ-527) branches on `state`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+#[serde(tag = "state", rename_all = "camelCase")]
+pub enum LocalServerStatus {
+    /// No `docker` (or `podman`) CLI found on this computer.
+    DockerMissing,
+    /// The CLI exists but has no `compose` subcommand (the compose plugin is missing).
+    ComposeMissing,
+    /// The CLI cannot reach its engine: Docker Desktop / OrbStack / Colima not started, or no
+    /// permission to use the socket. `detail` is the CLI's last error line (no secrets).
+    DockerNotRunning { detail: Option<String> },
+    /// This app has never started a local server here (no `.env` yet).
+    NotSetUp,
+    /// Set up, but the containers are stopped (data is kept).
+    Stopped { port: u16 },
+    /// `local_server_start` is running (pulling the image, creating containers) or the server's
+    /// healthcheck has not passed yet.
+    Starting { url: String, port: u16 },
+    /// The server answers its healthcheck.
+    Running { url: String, port: u16 },
+    /// The containers exist but the server is not healthy (failing healthcheck, exited,
+    /// restarting).
+    Unhealthy { url: String, port: u16, detail: Option<String> },
+    /// The state could not be determined (unexpected `docker compose` output, I/O error).
+    Error { message: String },
+}
+
+// ---------------------------------------------------------------------------------------------
 // Hive5 Core: app-side state
 // ---------------------------------------------------------------------------------------------
 
