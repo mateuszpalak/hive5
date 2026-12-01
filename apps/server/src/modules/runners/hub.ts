@@ -1,11 +1,12 @@
 import type { WebSocket } from 'ws';
 import {
+  agentRunEventSchema,
+  contractIssues,
   RUNNER_FEATURES,
   RUNNER_PROTOCOL_VERSION,
   RUNNER_RESUME_GRACE_MS,
   runnerClientMessageSchema,
   serverContractInfo,
-  type AgentRunEvent,
   type ClaudeCliSession,
   type ClaudeCliTranscript,
   type DeviceHerdrSettings,
@@ -470,7 +471,13 @@ export class RunnerHub {
       case 'run.event': {
         const run = this.#own(conn, msg.runId);
         if (!run || !this.#fresh(conn, run, msg.seq)) return;
-        const event = msg.event as unknown as AgentRunEvent;
+        const parsed = agentRunEventSchema.safeParse(msg.event);
+        if (!parsed.success) {
+          // PLQ-515: a remote runner is untrusted: drop the event (its seq stays acked, so it is not resent)
+          this.#log.warn({ deviceId: conn.deviceId, runId: run.runId, eventType: msg.event.type, issues: contractIssues(parsed.error) }, 'dropped an invalid run event from a runner');
+          return;
+        }
+        const event = parsed.data;
         if (event.type !== 'done' && event.type !== 'status') run.sink.event(event);
         return;
       }

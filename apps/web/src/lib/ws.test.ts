@@ -97,4 +97,35 @@ describe('WsClient', () => {
     expect(c.typing('c1')).toEqual([]);
     c.stop();
   });
+
+  it('drops and counts invalid server messages without throwing (PLQ-515)', () => {
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
+    const c = make();
+    c.start();
+    const s = FakeSocket.instances[0]!;
+    s.open();
+    const handler = vi.fn();
+    const frames = vi.fn();
+    c.on('task.created', handler);
+    c.onFrame(frames);
+    expect(() => s.onmessage?.({ data: '{not json' })).not.toThrow();
+    expect(() => s.receive({ t: 'presence', userId: 'u2', status: 'busy' })).not.toThrow();
+    expect(() => s.receive({ t: 'hello', userId: 'me' })).not.toThrow();
+    expect(() => s.receive({ t: 'event', type: 'task.created', payload: null, ts: 'now' })).not.toThrow();
+    expect(() => s.receive({ t: 'event', type: 'agent.run.event', payload: { runId: 'r1' }, ts: 'now' })).not.toThrow();
+    expect(() => s.receive(42)).not.toThrow();
+    expect(c.droppedMessages).toBe(6);
+    expect(debug).toHaveBeenCalledTimes(6);
+    expect(debug.mock.calls[1]?.[1]).toMatchObject({ kind: 'presence', dropped: 2 });
+    expect(handler).not.toHaveBeenCalled();
+    expect(frames).not.toHaveBeenCalled();
+    expect(c.presence('u2')).toBe('offline');
+    expect(c.userId).toBeNull();
+
+    s.receive({ t: 'event', type: 'task.created', payload: { task: { id: 't1' } }, ts: 'now' });
+    expect(handler).toHaveBeenCalledWith({ task: { id: 't1' } }, 'now');
+    expect(c.droppedMessages).toBe(6);
+    c.stop();
+    debug.mockRestore();
+  });
 });
