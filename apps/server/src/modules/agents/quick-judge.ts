@@ -8,6 +8,8 @@ import type { ProvidersServiceImpl } from './providers.ts';
 
 /** a judge call that takes longer than this is abandoned (the message just stays unanswered) */
 const JUDGE_TIMEOUT_MS = 45_000;
+/** PLQ-528: the longest a caller may ask for (a workflow draft on the default model) */
+const MAX_TIMEOUT_MS = 5 * 60_000;
 
 /** The provider's cheapest model: Haiku-like ids/labels first; undefined = the provider default. */
 export function cheapestModel(models: ProviderModel[]): string | undefined {
@@ -33,14 +35,16 @@ export function createQuickJudge(ctx: ModuleContext, providers: ProvidersService
     if (exhaustedLimitWindow(limits)) return { ok: false, reason: 'limit' };
 
     const abort = new AbortController();
-    const timer = setTimeout(() => abort.abort(), JUDGE_TIMEOUT_MS);
+    const timeoutMs = input.timeoutMs && input.timeoutMs > 0 ? Math.min(input.timeoutMs, MAX_TIMEOUT_MS) : JUDGE_TIMEOUT_MS;
+    const timer = setTimeout(() => abort.abort(), timeoutMs);
     const onOuterAbort = () => abort.abort();
     input.signal?.addEventListener('abort', onOuterAbort, { once: true });
     const cwd = join(ctx.config.dataDir, 'tmp', 'quick-judge', randomUUID());
     let session: Awaited<ReturnType<Awaited<ReturnType<ProvidersServiceImpl['plugin']>>['createSession']>> | null = null;
     try {
       const plugin = await providers.plugin(provider);
-      const model = cheapestModel(plugin.models);
+      // PLQ-528: `default` leaves the model to the provider (a larger structured answer)
+      const model = input.model === 'default' ? undefined : cheapestModel(plugin.models);
       await mkdir(cwd, { recursive: true });
       session = await plugin.createSession(providers.userContext(payer, provider, abort.signal), {
         cwd,

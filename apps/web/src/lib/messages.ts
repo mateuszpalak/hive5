@@ -51,6 +51,8 @@ export const libMessages = defineMessages(
     'error.noJob': 'The job data is missing. Move the run to the server.',
     'error.planFirstUnsupported': 'This provider does not support “Plan first” mode',
     'error.planNotWaiting': 'This plan is no longer waiting for a decision',
+    'error.payerNoAccount': 'You have no connected AI account',
+    'error.workflowDraftFailed': 'Could not build a workflow draft from this description',
     // api.ts
     'api.blockedMethod': 'This Hive5 server does not accept {method} requests from the desktop app. Ask your administrator to update the server.',
     'api.blockedPath': 'The Hive5 server responds, but the request {method} {path} was blocked. Check that the server is up to date.',
@@ -121,6 +123,7 @@ export const libMessages = defineMessages(
     'capability.channel-boards': 'a default board for a channel',
     'capability.org-invites': 'inviting people to the team',
     'capability.worktree-cleanup': 'cleaning up worktrees after a PR is merged',
+    'capability.workflow-draft': 'drafting a workflow from a description',
     'contract.serverOutdated': 'The server needs an update (version {server}, required {required})',
     'contract.clientOutdated': 'Update the app (server: version {server}, app: {client})',
     // shortcuts.ts
@@ -248,6 +251,8 @@ export const libMessages = defineMessages(
     'error.noJob': 'Brak danych zlecenia. Przenieś przebieg na serwer.',
     'error.planFirstUnsupported': 'Ten dostawca nie obsługuje trybu „Najpierw plan”',
     'error.planNotWaiting': 'Ten plan nie czeka już na decyzję',
+    'error.payerNoAccount': 'Nie masz połączonego konta AI',
+    'error.workflowDraftFailed': 'Nie udało się zbudować szkicu workflow z tego opisu',
     'api.blockedMethod': 'Ten serwer Hive5 nie przyjmuje żądań {method} z aplikacji desktopowej. Poproś administratora o aktualizację serwera.',
     'api.blockedPath': 'Serwer Hive5 odpowiada, ale żądanie {method} {path} zostało zablokowane. Sprawdź, czy serwer jest zaktualizowany.',
     'api.contractDetails': '{message} {endpoint} · kontrakt serwera: {revision}{version}, aplikacji: {client}',
@@ -313,6 +318,7 @@ export const libMessages = defineMessages(
     'capability.channel-boards': 'domyślna tablica kanału',
     'capability.org-invites': 'zapraszanie osób do zespołu',
     'capability.worktree-cleanup': 'sprzątanie worktree po scaleniu PR',
+    'capability.workflow-draft': 'szkic workflow z opisu',
     'contract.serverOutdated': 'Serwer wymaga aktualizacji (wersja {server}, potrzebna {required})',
     'contract.clientOutdated': 'Zaktualizuj aplikację (serwer: wersja {server}, aplikacja: {client})',
     'shortcut.group.navigation': 'Nawigacja',

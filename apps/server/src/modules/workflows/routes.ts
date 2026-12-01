@@ -1,9 +1,10 @@
 import { z } from 'zod';
-import { parseCiCheckRef, roleAtLeast, type Id, type ProjectRepo } from '@hive/contracts';
+import { parseCiCheckRef, resolveRunPayer, roleAtLeast, workflowDraftRequestSchema, type Id, type ProjectRepo, type WorkflowDraftResponse } from '@hive/contracts';
 import type { FastifyRequest } from 'fastify';
 import type { ModuleContext } from '../../sdk.ts';
-import { badRequest, forbidden, notFound, sm } from '../../sdk.ts';
-import { BUILTIN_ACTIONS } from './executors.ts';
+import { badRequest, forbidden, HttpError, notFound, sm } from '../../sdk.ts';
+import { loadWorkflowCatalog } from './catalog.ts';
+import { generateDraft } from './draft.ts';
 import { cleanRuleSet, gateRuleSetSchema } from './gate-rules.ts';
 import { approvalChanges, normalizeGraph, validateGraph } from './graph.ts';
 import type { WorkflowsModule } from './service.ts';
@@ -63,15 +64,6 @@ const decisionBody = z.object({
 });
 
 const criterionBody = z.object({ itemId: z.string().min(1).max(20), checked: z.boolean() });
-
-export interface ActionInfo {
-  name: string;
-  app: string;
-  description: string;
-  installed: boolean;
-  /** JSON schema of the input (when the plugin could be loaded) */
-  params: unknown;
-}
 
 export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
   const { app, auth } = ctx;
@@ -164,61 +156,52 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
     return { workflow };
   });
 
+  /**
+   * PLQ-528: a workflow draft from a plain-language description. Answers a draft only: nothing is
+   * saved or started (the editor saves it with `POST /`). Paid by the person asking (D9), never
+   * another account; the description is data (see `draft.ts` for what is enforced in code).
+   */
+  app.post('/draft', { preHandler: member.preHandler, config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req): Promise<WorkflowDraftResponse> => {
+    const org = auth.org(req);
+    const user = auth.user(req);
+    const body = workflowDraftRequestSchema.parse(req.body);
+    let project: { id: Id; name: string } | null = null;
+    if (body.projectId) {
+      const p = await ctx.identity.getProject(body.projectId);
+      if (!p || p.orgId !== org.id) throw notFound(sm('projectNotFound'));
+      project = { id: p.id, name: p.name };
+    }
+    const previous = body.previous ? normalizeGraph(body.previous.graph) : null;
+    const judge = ctx.services.optional('agents')?.quickJudge;
+    if (!judge) throw new HttpError(503, 'service_unavailable', sm('workflowDraftUnavailable'));
+    // D9: the caller pays; a blocked payer gets an error, never another account
+    const payer = resolveRunPayer({ actingUserId: user.id });
+    const outcome = await generateDraft(judge, {
+      orgId: org.id,
+      requester: { id: user.id, name: user.name },
+      payerUserId: payer.userId,
+      description: body.description,
+      project,
+      previous,
+      instruction: body.instruction ?? null,
+      catalog: await loadWorkflowCatalog(ctx, org.id),
+    });
+    if (outcome.ok) return outcome.draft;
+    const f = outcome.failure;
+    if (f.kind === 'payer') {
+      throw f.reason === 'limit' ? new HttpError(409, 'limit_exhausted', sm('workflowDraftLimit')) : new HttpError(409, 'payer_no_account', sm('workflowDraftNoAccount'));
+    }
+    if (f.kind === 'provider') {
+      ctx.log.warn({ reason: f.reason, error: f.error }, 'workflow draft: provider call failed');
+      throw new HttpError(f.reason === 'unavailable' ? 503 : 502, f.reason === 'unavailable' ? 'provider_unavailable' : 'provider_error', sm('workflowDraftProviderFailed'));
+    }
+    throw new HttpError(422, 'workflow_draft_failed', sm('workflowDraftFailed'), { attempts: f.attempts, errors: f.errors.slice(0, 20) });
+  });
+
   app.get('/catalog', member, async (req) => {
     const org = auth.org(req);
-    const agentsSvc = ctx.services.optional('agents');
-    const agents = agentsSvc ? (await agentsSvc.listAgents(org.id).catch(() => [])).map((a) => ({ id: a.id, slug: a.slug, name: a.name, avatar: a.avatar, role: a.role, status: a.status })) : [];
-    const members = (await ctx.identity.listMembers(org.id)).map((m) => ({ id: m.userId, name: m.user.name, email: m.user.email, avatarUrl: m.user.avatarUrl, role: m.role }));
-    const installedApps = new Set(
-      (
-        (await ctx.services
-          .optional('marketplace')
-          ?.getInstalled({ orgId: org.id, kind: 'app' })
-          .catch(() => [])) ?? []
-      )
-        .filter((i) => i.enabled)
-        .map((i) => i.slug),
-    );
-    const actions: ActionInfo[] = Object.entries(BUILTIN_ACTIONS).map(([name, a]) => ({
-      name,
-      app: 'hive',
-      description: a.description,
-      installed: true,
-      params: { type: 'object', properties: Object.fromEntries(a.params.map((p) => [p, {}])) },
-    }));
-    if (ctx.plugins.available().length === 0) await ctx.plugins.scan().catch(() => []);
-    const seen = new Set<string>();
-    for (const info of ctx.plugins.available()) {
-      if (info.manifest.kind !== 'app' || seen.has(info.slug)) continue;
-      seen.add(info.slug);
-      const names = info.manifest.app.actions;
-      let defs: Record<string, { description: string; inputSchema: z.ZodType }> = {};
-      try {
-        defs = ((await ctx.plugins.getApp(info.slug)).actions ?? {}) as typeof defs;
-      } catch (err) {
-        ctx.log.debug({ err, plugin: info.slug }, 'cannot load app plugin for action catalog');
-      }
-      for (const name of new Set([...names, ...Object.keys(defs)])) {
-        const def = defs[name];
-        let params: unknown = null;
-        if (def) {
-          try {
-            params = z.toJSONSchema(def.inputSchema, { unrepresentable: 'any', io: 'input' });
-          } catch {
-            params = null;
-          }
-        }
-        actions.push({ name, app: info.slug, description: def?.description ?? name, installed: installedApps.has(info.slug), params });
-      }
-    }
-    // remote A2A agents can do agent steps too (config.remoteAgent = slug)
-    const remoteAgents = (
-      (await ctx.services
-        .optional('a2a')
-        ?.mentionables(org.id)
-        .catch(() => [])) ?? []
-    ).map((r) => ({ id: r.id, slug: r.slug, name: r.name, description: r.description }));
-    return { agents, members, actions, remoteAgents };
+    const { agents, members, actions, remoteAgents } = await loadWorkflowCatalog(ctx, org.id);
+    return { agents: agents.map((a) => ({ id: a.id, slug: a.slug, name: a.name, avatar: a.avatar, role: a.role, status: a.status })), members, actions, remoteAgents };
   });
 
   app.get('/approvals/pending', member, async (req) => {

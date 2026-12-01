@@ -150,6 +150,13 @@ export interface QuickJudgeInput {
   system: string;
   prompt: string;
   signal?: AbortSignal;
+  /**
+   * PLQ-528: `cheapest` (default, the router's scoring) or `default`, the provider's default model
+   * for a larger structured answer (a workflow draft)
+   */
+  model?: 'cheapest' | 'default';
+  /** abandon the call after this many ms (default 45 s, capped at 5 min) */
+  timeoutMs?: number;
 }
 
 export type QuickJudgeResult = { ok: true; text: string; model: string | null } | { ok: false; reason: 'no_account' | 'limit' | 'unavailable' | 'error'; error?: string };
