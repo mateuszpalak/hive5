@@ -134,6 +134,10 @@ export function errorCodeMessage(code: ErrorCode): string {
       return t('error.planFirstUnsupported');
     case 'plan_not_waiting':
       return t('error.planNotWaiting');
+    case 'payer_no_account':
+      return t('error.payerNoAccount');
+    case 'workflow_draft_failed':
+      return t('error.workflowDraftFailed');
     default: {
       const exhaustive: never = code;
       return exhaustive;
