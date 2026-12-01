@@ -154,3 +154,76 @@ describe('followAppLocale (PLQ-485 desktop shell language)', () => {
     }
   });
 });
+
+describe('platform.localServer (PLQ-526)', () => {
+  const ok = <T>(data: T) => ({ status: 'ok' as const, data });
+  const TOKEN = 'hive_setup_0123456789abcdef0123456789abcdef';
+
+  it('is unavailable in the browser', async () => {
+    expect(platform.localServer.available).toBe(false);
+    await expect(platform.localServer.status()).resolves.toEqual({ state: 'unavailable' });
+    await expect(platform.localServer.start()).resolves.toEqual({ state: 'unavailable' });
+    await expect(platform.localServer.stop()).resolves.toEqual({ state: 'unavailable' });
+    await expect(platform.localServer.setupToken()).resolves.toBeNull();
+  });
+
+  it('passes valid replies through the schema', async () => {
+    const { PlatformLocalServer } = await import('./index');
+    const running = { state: 'running', url: 'http://127.0.0.1:3001', port: 3001 } as const;
+    const server = new PlatformLocalServer(true, {
+      commands: async () => ({
+        localServerStatus: async () => ok({ state: 'dockerNotRunning' as const, detail: 'Cannot connect to the Docker daemon' }),
+        localServerStart: async () => ok(running),
+        localServerStop: async () => ok({ state: 'stopped' as const, port: 3001 }),
+        localServerSetupToken: async () => ok(TOKEN),
+      }),
+    });
+    expect(await server.status()).toEqual({ state: 'dockerNotRunning', detail: 'Cannot connect to the Docker daemon' });
+    expect(await server.start()).toEqual(running);
+    expect(await server.stop()).toEqual({ state: 'stopped', port: 3001 });
+    expect(await server.setupToken()).toBe(TOKEN);
+  });
+
+  it('rejects replies of another shape as a protocol error and keeps command errors typed', async () => {
+    const { PlatformLocalServer, PlatformCommandError } = await import('./index');
+    const server = new PlatformLocalServer(true, {
+      commands: async () => ({
+        localServerStatus: async () => ok({ state: 'running', url: 'http://evil.example', port: 3000 } as never),
+        localServerStart: async () => ({ status: 'error' as const, error: { kind: 'Io' as const, message: 'pull access denied' } }),
+        localServerStop: async () => ok({ state: 'sleeping' } as never),
+        localServerSetupToken: async () => ok('not-a-setup-token'),
+      }),
+    });
+    for (const call of [() => server.status(), () => server.stop(), () => server.setupToken()]) {
+      const err = await call().catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(PlatformCommandError);
+      expect((err as InstanceType<typeof PlatformCommandError>).kind).toBe('Protocol');
+    }
+    const io = await server.start().catch((e: unknown) => e);
+    expect((io as InstanceType<typeof PlatformCommandError>).kind).toBe('Io');
+    expect((io as Error).message).toBe('pull access denied');
+  });
+
+  it('accepts a null setup token (server already set up)', async () => {
+    const { PlatformLocalServer } = await import('./index');
+    const server = new PlatformLocalServer(true, { commands: async () => ({ localServerSetupToken: async () => ok(null) }) });
+    expect(await server.setupToken()).toBeNull();
+    await expect(server.status()).rejects.toThrow('localServerStatus');
+  });
+
+  it('accepts every state the desktop app sends', async () => {
+    const { nativeLocalServerStatusSchema } = await import('./index');
+    const states = [
+      { state: 'dockerMissing' },
+      { state: 'composeMissing' },
+      { state: 'dockerNotRunning', detail: null },
+      { state: 'notSetUp' },
+      { state: 'stopped', port: 3000 },
+      { state: 'starting', url: 'http://127.0.0.1:3000', port: 3000 },
+      { state: 'running', url: 'http://127.0.0.1:3000', port: 3000 },
+      { state: 'unhealthy', url: 'http://127.0.0.1:3000', port: 3000, detail: 'The server keeps restarting' },
+      { state: 'error', message: 'docker compose ps failed' },
+    ];
+    for (const s of states) expect(nativeLocalServerStatusSchema.parse(s)).toEqual(s);
+  });
+});

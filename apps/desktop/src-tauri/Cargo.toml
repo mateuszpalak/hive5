@@ -47,6 +47,8 @@ sysinfo = { version = "0.40", default-features = false, features = ["system"] }
 # first-run / change-server probe (webview_guard.rs); same reqwest + rustls/ring as the updater
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "system-proxy"] }
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
+# random secrets for the local server's .env (local_server.rs, PLQ-526); already in Cargo.lock through tauri
+getrandom = "0.3"
 
 # startup window staging (startup.rs, PLQ-469): the NSWindow's alpha, through the safe AppKit
 # bindings tao / wry already use (no new crates in Cargo.lock)
