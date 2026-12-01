@@ -102,12 +102,19 @@ export function collapseList<T>(items: readonly T[], limit: number, keep: (item:
 
 const EXPANDED_KEY = 'hive.sidebar.expanded';
 
-function readExpanded(id: string): boolean {
+/** The remembered "show all" ids; a missing, corrupt or foreign value reads as none. */
+export function readExpandedIds(): Set<string> {
   try {
-    return (JSON.parse(localStorage.getItem(EXPANDED_KEY) ?? '[]') as string[]).includes(id);
+    const value: unknown = JSON.parse(localStorage.getItem(EXPANDED_KEY) ?? '[]');
+    if (!Array.isArray(value)) return new Set();
+    return new Set(value.filter((v): v is string => typeof v === 'string'));
   } catch {
-    return false;
+    return new Set();
   }
+}
+
+function readExpanded(id: string): boolean {
+  return readExpandedIds().has(id);
 }
 
 /** Per-section "show all" switch, remembered in this browser. */
@@ -117,7 +124,7 @@ export function useSidebarExpanded(id: string): [boolean, () => void] {
     const next = !open;
     setOpen(next);
     try {
-      const list = new Set(JSON.parse(localStorage.getItem(EXPANDED_KEY) ?? '[]') as string[]);
+      const list = readExpandedIds();
       if (next) list.add(id);
       else list.delete(id);
       localStorage.setItem(EXPANDED_KEY, JSON.stringify([...list]));
@@ -135,7 +142,7 @@ export function useSidebarExpandedSet(prefix: string): [(key: string) => boolean
   const toggle = (key: string) => {
     const id = `${prefix}.${key}`;
     try {
-      const list = new Set(JSON.parse(localStorage.getItem(EXPANDED_KEY) ?? '[]') as string[]);
+      const list = readExpandedIds();
       if (list.has(id)) list.delete(id);
       else list.add(id);
       localStorage.setItem(EXPANDED_KEY, JSON.stringify([...list]));

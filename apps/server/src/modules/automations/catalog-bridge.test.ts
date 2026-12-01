@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { fromCatalogFile, type CatalogAutomationFile } from './catalog-bridge.ts';
+import { fromCatalogFile, parseCatalogAutomationFile, type CatalogAutomationFile } from './catalog-bridge.ts';
 import { automationInputSchema } from './schemas.ts';
 
 const CATALOG = resolve(import.meta.dirname, '../../../../../catalog/automations');
@@ -16,7 +16,10 @@ function catalogFiles(): { slug: string; file: CatalogAutomationFile }[] {
     .map((d) => d.name)) {
     for (const ver of readdirSync(join(CATALOG, slug))) {
       const path = join(CATALOG, slug, ver, 'automation.json');
-      if (existsSync(path)) out.push({ slug, file: JSON.parse(readFileSync(path, 'utf8')) as CatalogAutomationFile });
+      if (!existsSync(path)) continue;
+      const read = parseCatalogAutomationFile(readFileSync(path, 'utf8'));
+      if (!read.ok) throw new Error(`${slug}@${ver}: ${read.message}`);
+      out.push({ slug, file: read.file });
     }
   }
   return out;
@@ -75,6 +78,30 @@ describe('catalog automations → automations', () => {
       expect(missing, slug).toEqual([]);
       const parsed = automationInputSchema.safeParse(input);
       expect(parsed.success, `${slug}: ${JSON.stringify(parsed.error?.issues)}`).toBe(true);
+    }
+  });
+});
+
+describe('parseCatalogAutomationFile', () => {
+  it('reads a well-formed file', () => {
+    const read = parseCatalogAutomationFile(JSON.stringify({ trigger: { kind: 'event', event: 'task.created' }, actions: [{ kind: 'post_message', body: 'x' }] }));
+    expect(read).toEqual({ ok: true, file: { trigger: { kind: 'event', event: 'task.created' }, actions: [{ kind: 'post_message', body: 'x' }] } });
+  });
+
+  it('reports malformed files instead of throwing', () => {
+    const bad = [
+      '{not json',
+      'null',
+      '[]',
+      JSON.stringify({ actions: [] }),
+      JSON.stringify({ trigger: [], actions: [] }),
+      JSON.stringify({ trigger: { kind: 'event' }, actions: [{ body: 'no kind' }] }),
+      JSON.stringify({ trigger: { kind: 'event' }, actions: [], settings: [{ label: 'no key' }] }),
+    ];
+    for (const text of bad) {
+      const read = parseCatalogAutomationFile(text);
+      expect(read.ok, text).toBe(false);
+      if (!read.ok) expect(read.message).toMatch(/^automation\.json /);
     }
   });
 });

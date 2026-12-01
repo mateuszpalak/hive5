@@ -1,4 +1,5 @@
 import type { A2AAgentCardSummary, A2ATaskState, Id, IsoDate, JsonObject, RemoteAgent, RemoteAgentAuth, RemoteAgentStatus, RemoteAgentTask } from '@hive/contracts';
+import { z } from 'zod';
 import type { Queryable } from '../../sdk.ts';
 import type { AdvertisedSkill } from './card.ts';
 import type { Encrypted } from './secrets.ts';
@@ -42,6 +43,22 @@ export function publicAuth(auth: StoredAuth): RemoteAgentAuth {
   }
 }
 
+const cardRawSchema: z.ZodType<JsonObject> = z.record(z.string(), z.json());
+
+/**
+ * The stored v1.0 card (jsonb read as text). Anything that is not a JSON object reads as "no
+ * fetched card": sending is then refused with "refresh the card" instead of failing later.
+ */
+export function parseStoredCardRaw(text: string | null): JsonObject | null {
+  if (!text) return null;
+  try {
+    const parsed = cardRawSchema.safeParse(JSON.parse(text));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
 function toRemoteAgent(row: RemoteAgentRow): StoredRemoteAgent {
   return {
     id: row.id,
@@ -58,7 +75,7 @@ function toRemoteAgent(row: RemoteAgentRow): StoredRemoteAgent {
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     lastCheckedAt: row.lastCheckedAt,
-    cardRaw: row.cardRawJson ? (JSON.parse(row.cardRawJson) as JsonObject) : null,
+    cardRaw: parseStoredCardRaw(row.cardRawJson),
     storedAuth: row.auth,
   };
 }
