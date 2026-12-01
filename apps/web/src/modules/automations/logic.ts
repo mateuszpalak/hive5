@@ -1,5 +1,4 @@
-import { z } from 'zod';
-import type { Json, JsonObject } from '@hive/contracts';
+import { jsonObjectSchema, type Json, type JsonObject } from '@hive/contracts';
 import { formatDate, formatDateParts, formatNumber, formatRelative, lazyRecord } from '@/shell';
 import { automationsMessages } from './messages';
 import type {
@@ -366,8 +365,6 @@ export function draftFromAutomation(a: AutomationDef): Draft {
   return d;
 }
 
-const filterObjectSchema = z.record(z.string(), z.json());
-
 /** Why the advanced filter field cannot be used: not JSON, or JSON that is not an object. */
 export type FilterJsonError = 'json' | 'object';
 
@@ -381,7 +378,7 @@ export function parseFilterJson(text: string): { ok: true; filter: JsonObject | 
   } catch {
     return { ok: false, error: 'json' };
   }
-  const parsed = filterObjectSchema.safeParse(value);
+  const parsed = jsonObjectSchema.safeParse(value);
   return parsed.success ? { ok: true, filter: parsed.data } : { ok: false, error: 'object' };
 }
 
