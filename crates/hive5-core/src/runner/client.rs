@@ -224,6 +224,9 @@ struct Runner {
     protocol: u32,
     ws_tx: Option<mpsc::UnboundedSender<Message>>,
     pending_text: HashMap<String, (String, Instant)>,
+    /// runs whose session is still being started: their session events wait here until
+    /// `run.accepted` is sent, so the server never sees a run message before the acceptance
+    starting: HashMap<String, Vec<Arc<CoreEvent>>>,
     start_tx: mpsc::UnboundedSender<StartDone>,
     dirty: bool,
     /// the server takes `local.sessions` (herdr import, §17)
@@ -269,6 +272,7 @@ pub async fn run(d: Arc<Daemon>, shared: Arc<RunnerShared>, mut stop: watch::Rec
         protocol: RUNNER_PROTOCOL,
         ws_tx: None,
         pending_text: HashMap::new(),
+        starting: HashMap::new(),
         start_tx,
         dirty: false,
         local_sessions: false,
@@ -288,7 +292,7 @@ pub async fn run(d: Arc<Daemon>, shared: Arc<RunnerShared>, mut stop: watch::Rec
             r.shared.set_state(state, err);
             tokio::select! {
                 Some(ev) = bus_rx.recv() => r.on_event(&ev).await,
-                Some(done) = start_rx.recv() => r.on_start_done(done),
+                Some(done) = start_rx.recv() => r.on_start_done(done).await,
                 _ = stop.changed() => {}
             }
             r.save_if_dirty();
@@ -320,7 +324,7 @@ pub async fn run(d: Arc<Daemon>, shared: Arc<RunnerShared>, mut stop: watch::Rec
                     tokio::select! {
                         _ = tokio::time::sleep_until(until) => break,
                         Some(ev) = bus_rx.recv() => r.on_event(&ev).await,
-                        Some(done) = start_rx.recv() => r.on_start_done(done),
+                        Some(done) = start_rx.recv() => r.on_start_done(done).await,
                         _ = stop.changed() => break,
                     }
                 }
@@ -461,7 +465,7 @@ impl Runner {
                     None => break Outcome::Reconnect(None),
                 },
                 Some(ev) = bus_rx.recv() => self.on_event(&ev).await,
-                Some(done) = start_rx.recv() => self.on_start_done(done),
+                Some(done) = start_rx.recv() => self.on_start_done(done).await,
                 _ = sleep_opt(flush_at) => self.flush_due_text(),
                 _ = ping.tick() => self.send(json!({"t": "ping"})),
                 Ok(()) = herdr_rx.changed() => self.send_local_sessions(),
@@ -541,12 +545,17 @@ impl Runner {
         self.runs.runs.get(&run_id).filter(|r| !r.finished).map(|_| run_id)
     }
 
-    async fn on_event(&mut self, ev: &CoreEvent) {
+    async fn on_event(&mut self, ev: &Arc<CoreEvent>) {
         if ev.seq > self.runs.cursor {
             self.runs.cursor = ev.seq;
             self.dirty = true;
         }
         let Some(run_id) = self.run_of(ev) else { return };
+        if let Some(held) = self.starting.get_mut(&run_id) {
+            // the session's first events can overtake its `StartDone`: hold them until accepted
+            held.push(ev.clone());
+            return;
+        }
         if let Some(r) = self.runs.runs.get_mut(&run_id) {
             if r.session_id.is_none() {
                 r.session_id = ev.session_id.clone();
@@ -951,9 +960,9 @@ impl Runner {
         if let Some(existing) = self.runs.runs.get(&run_id) {
             if existing.finished {
                 self.reject(&run_id, "duplicate", "This run has already been executed on the device".into());
-            } else {
+            } else if !self.starting.contains_key(&run_id) {
                 self.send(json!({"t": "run.accepted", "runId": run_id}));
-            }
+            } // else: `run.accepted` follows once its session has started
             return;
         }
         if let Some(key) = job.idempotency_key.as_deref().filter(|k| !k.is_empty()) {
@@ -1075,6 +1084,7 @@ impl Runner {
                 ..Default::default()
             },
         );
+        self.starting.insert(run_id.clone(), Vec::new());
         self.dirty = true;
         self.update_active();
         let d = self.d.clone();
@@ -1116,7 +1126,10 @@ impl Runner {
         });
     }
 
-    fn on_start_done(&mut self, done: StartDone) {
+    /// The session of a job started (or not): `run.accepted` goes out before any message of the
+    /// run (§10.3), then the session events that arrived in the meantime, in their order.
+    async fn on_start_done(&mut self, done: StartDone) {
+        let held = self.starting.remove(&done.run_id).unwrap_or_default();
         match done.result {
             Ok(sid) => {
                 if let Some(r) = self.runs.runs.get_mut(&done.run_id) {
@@ -1124,6 +1137,9 @@ impl Runner {
                 }
                 self.dirty = true;
                 self.send(json!({"t": "run.accepted", "runId": done.run_id}));
+                for ev in &held {
+                    self.on_event(ev).await;
+                }
             }
             Err((code, message)) => {
                 self.cleanup_run(&done.run_id, None);
