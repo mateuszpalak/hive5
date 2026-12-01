@@ -1,7 +1,7 @@
 import { memo } from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
 import { AlertTriangle, RotateCcw } from 'lucide-react';
-import { cn, DEFAULT_MASCOT } from '@/ui';
+import { Badge, cn, DEFAULT_MASCOT } from '@/ui';
 import type { HiveFlowNode } from './graph-utils';
 import { NODE_KIND_META, STEP_STATUS_META } from './meta';
 import { workflowsMessages } from './messages';
@@ -61,6 +61,11 @@ export const FlowNode = memo(function FlowNode({ data, selected }: NodeProps<Hiv
           <AlertTriangle className={cn('size-4 shrink-0', errors.length ? 'text-danger' : 'text-warning')} aria-label={tr('configurationProblems')} />
         )}
       </div>
+      {data.gateChanged && (
+        <div className="mt-2 border-t border-border pt-1.5" data-testid="node-gate-changed">
+          <Badge tone="warning">{tr('draft.gateChanged')}</Badge>
+        </div>
+      )}
       {status && !compact && (
         <div className="mt-2 flex items-center justify-between gap-2 border-t border-border pt-1.5 text-xs">
           <span className={cn('font-medium', data.status === 'pending' || data.status === 'skipped' ? 'text-muted' : status.text)}>{status.label}</span>

@@ -36,6 +36,8 @@ export default defineWebModule({
       // ?gate=<nodeId> opens the run with that gate's decision card (from "To approve")
       validateSearch: (search: Record<string, unknown>): { gate?: string } => (typeof search['gate'] === 'string' ? { gate: search['gate'] } : {}),
     }),
+    // PLQ-528: an unsaved draft from "Describe workflow" (before `$workflowId`: a static path wins)
+    createRoute({ getParentRoute: () => parent, path: '/workflows/draft', component: lazyRouteComponent(() => import('./WorkflowEditor'), 'WorkflowDraftPage') }),
     createRoute({
       getParentRoute: () => parent,
       path: '/workflows/$workflowId',

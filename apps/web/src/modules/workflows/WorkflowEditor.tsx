@@ -1,12 +1,15 @@
 import '@xyflow/react/dist/style.css';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useParams, useSearch } from '@tanstack/react-router';
+import { Link, useBlocker, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { Background, BackgroundVariant, Controls, MiniMap, ReactFlow, ReactFlowProvider, useEdgesState, useNodesState, useReactFlow, type Connection } from '@xyflow/react';
-import { AlertTriangle, ArrowLeft, CheckCircle2, History, Play, Save, Store } from 'lucide-react';
-import type { Id, JsonObject, WorkflowGraph, WorkflowNodeKind } from '@hive/contracts';
+import { AlertTriangle, ArrowLeft, CheckCircle2, History, Play, Save, Sparkles, Store } from 'lucide-react';
+import type { Id, JsonObject, WorkflowDraftResponse, WorkflowGraph, WorkflowNodeKind } from '@hive/contracts';
 import { api, RightPanel, useRightSidebarOpen, useSession } from '@/shell';
-import { Badge, Button, cn, Dialog, EmptyState, FullPageSpinner, Input, Menu, toast } from '@/ui';
-import { useCatalog, useSaveWorkflow, useWorkflow, validateGraph, wfKeys } from './api';
+import { Badge, Button, cn, ConfirmDialog, Dialog, EmptyState, FullPageSpinner, Input, Menu, toast } from '@/ui';
+import { useCatalog, useCreateWorkflow, useSaveWorkflow, useWorkflow, validateGraph, wfKeys } from './api';
+import { draftStore, keepNodePositions, mergeGateChanges, useDraftSession, type DraftSession } from './draft';
+import { DraftPanel, GateChangeList, type DraftView } from './DraftPanel';
+import { DescribeWorkflowButton } from './DescribeWorkflowDialog';
 import { EdgeConfigPanel, NodeConfigPanel } from './ConfigPanel';
 import { defaultEdgeOptions, edgeTypes } from './FlowEdge';
 import { nodeTypes } from './FlowNode';
@@ -60,6 +63,70 @@ export function WorkflowEditorPage() {
   );
 }
 
+/** Placeholder definition for an unsaved draft (nothing on the server yet). */
+function draftDetail(session: DraftSession): WorkflowDetail {
+  const def = session.response.definition;
+  return {
+    workflow: {
+      id: '',
+      orgId: '',
+      projectId: def.projectId ?? session.projectId,
+      slug: '',
+      name: def.name,
+      description: def.description,
+      version: 0,
+      graph: def.graph,
+      source: 'custom',
+      createdBy: null,
+      createdAt: '',
+      updatedAt: '',
+      sourceRef: null,
+      archivedAt: null,
+    },
+    versions: [],
+    issues: session.response.issues,
+  };
+}
+
+function draftView(response: WorkflowDraftResponse, gateChanges: DraftView['gateChanges']): DraftView {
+  return { summary: response.summary, assumptions: response.assumptions, unknowns: response.unknowns, trigger: response.trigger, gateChanges };
+}
+
+/**
+ * PLQ-528: `/workflows/draft`: the draft from "Describe workflow" in the editor, unsaved. Nothing
+ * reaches the server until the person clicks Save (`POST /api/workflows`).
+ */
+export function WorkflowDraftPage() {
+  const session = useDraftSession();
+  const catalog = useCatalog();
+  // the session the page opened with (a later "Describe workflow" opens a new editor)
+  const [opened, setOpened] = useState(session);
+  if (!opened && session) setOpened(session);
+  const detail = useMemo(() => (opened ? draftDetail(opened) : null), [opened]);
+  if (!opened) {
+    return (
+      <EmptyState
+        icon={<Sparkles />}
+        title={tr('draft.noDraft')}
+        description={tr('draft.noDraftHelp')}
+        action={
+          <div className="flex flex-wrap justify-center gap-2">
+            <DescribeWorkflowButton variant="outline" />
+            <Link to="/workflows" className="inline-flex h-control-md items-center px-3 text-sm text-link hover:underline">
+              {tr('backToTheList')}
+            </Link>
+          </div>
+        }
+      />
+    );
+  }
+  return (
+    <ReactFlowProvider>
+      <Editor detail={detail ?? draftDetail(opened)} catalog={catalog.data} draft={opened} />
+    </ReactFlowProvider>
+  );
+}
+
 function agentNames(catalog: Catalog | undefined): Map<string, string> {
   const m = new Map<string, string>();
   for (const a of catalog?.agents ?? []) {
@@ -75,7 +142,8 @@ function agentNames(catalog: Catalog | undefined): Map<string, string> {
 
 type Selection = { type: 'node' | 'edge'; id: string } | null;
 
-function Editor({ detail, catalog }: { detail: WorkflowDetail; catalog: Catalog | undefined }) {
+function Editor({ detail, catalog, draft }: { detail: WorkflowDetail; catalog: Catalog | undefined; draft?: DraftSession }) {
+  const isDraft = !!draft;
   const search = useSearch({ strict: false }) as { launch?: boolean; taskId?: string };
   const qc = useQueryClient();
   const names = useMemo(() => agentNames(catalog), [catalog]);
@@ -83,7 +151,8 @@ function Editor({ detail, catalog }: { detail: WorkflowDetail; catalog: Catalog 
   const [nodes, setNodes, onNodesChange] = useNodesState<HiveFlowNode>(initial.nodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState<HiveFlowEdge>(initial.edges);
   const [name, setName] = useState(detail.workflow.name);
-  const [savedSig, setSavedSig] = useState(() => graphSignature(detail.workflow.graph));
+  // a draft is unsaved from the start: Save stays on and leaving asks first
+  const [savedSig, setSavedSig] = useState(() => (isDraft ? '' : graphSignature(detail.workflow.graph)));
   const [savedName, setSavedName] = useState(detail.workflow.name);
   const [issues, setIssues] = useState<GraphIssue[]>(detail.issues);
   const [selection, setSelection] = useState<Selection>(null);
@@ -91,6 +160,14 @@ function Editor({ detail, catalog }: { detail: WorkflowDetail; catalog: Catalog 
   const [showRuns, setShowRuns] = useState(false);
   const [showIssues, setShowIssues] = useState(false);
   const save = useSaveWorkflow(detail.workflow.id);
+  const create = useCreateWorkflow();
+  const navigate = useNavigate();
+  const [view, setView] = useState<DraftView | null>(() => (draft ? draftView(draft.response, []) : null));
+  const [showDraft, setShowDraft] = useState(true);
+  const [confirmGates, setConfirmGates] = useState(false);
+  const leaving = useRef(false);
+  // the draft's latest name / description from the server (a refinement may rename it)
+  const draftDef = useRef({ name: detail.workflow.name, description: detail.workflow.description });
   const flow = useReactFlow();
   const graph = useMemo(() => flowToGraph(nodes, edges), [nodes, edges]);
   const sig = graphSignature(graph);
@@ -98,8 +175,9 @@ function Editor({ detail, catalog }: { detail: WorkflowDetail; catalog: Catalog 
   const errors = issues.filter((i) => i.level === 'error');
   // saved gates are the team's control points: members may not weaken them (server enforces it)
   const { hasRole } = useSession();
-  const lockedGates = useMemo(() => lockedApprovalIds(detail.workflow.graph, hasRole('admin')), [detail.workflow.graph, hasRole]);
-  const savedEdgeIds = useMemo(() => new Set(detail.workflow.graph.edges.map((e) => e.id)), [detail.workflow.graph]);
+  // a draft has no saved gates yet: the person edits their own draft freely until it is saved
+  const lockedGates = useMemo(() => (isDraft ? new Set<string>() : lockedApprovalIds(detail.workflow.graph, hasRole('admin'))), [isDraft, detail.workflow.graph, hasRole]);
+  const savedEdgeIds = useMemo(() => (isDraft ? new Set<string>() : new Set(detail.workflow.graph.edges.map((e) => e.id))), [isDraft, detail.workflow.graph]);
 
   // live validation (server is the source of truth for rules), debounced
   const validateSeq = useRef(0);
@@ -148,7 +226,28 @@ function Editor({ detail, catalog }: { detail: WorkflowDetail; catalog: Catalog 
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
   }, [dirty]);
 
+  // a draft: leaving inside the app asks first (the browser's own prompt covers reload / close)
+  const blocker = useBlocker({ shouldBlockFn: () => isDraft && !leaving.current, enableBeforeUnload: false, withResolver: true });
+
+  const saveDraft = useCallback(async () => {
+    try {
+      const wf = await create.mutateAsync({ name: name.trim() || draftDef.current.name, description: draftDef.current.description, projectId: detail.workflow.projectId, graph });
+      leaving.current = true;
+      draftStore.set(null);
+      toast.success(tr('draft.saved'));
+      void navigate({ to: '/workflows/$workflowId', params: { workflowId: wf.id }, replace: true });
+    } catch (err) {
+      toast.error(tr('couldNotSave'), { description: (err as Error).message });
+    }
+  }, [create, name, graph, detail.workflow.projectId, navigate]);
+
   const doSave = useCallback(async () => {
+    if (isDraft) {
+      // removed or changed gates are shown once more before the draft becomes a workflow
+      if (view?.gateChanges.length) setConfirmGates(true);
+      else await saveDraft();
+      return;
+    }
     try {
       const res = await save.mutateAsync({ name, graph });
       setSavedSig(graphSignature(res.workflow.graph));
@@ -158,7 +257,7 @@ function Editor({ detail, catalog }: { detail: WorkflowDetail; catalog: Catalog 
     } catch (err) {
       toast.error(tr('couldNotSave'), { description: (err as Error).message });
     }
-  }, [save, name, graph, detail.workflow.version]);
+  }, [isDraft, view, saveDraft, save, name, graph, detail.workflow.version]);
 
   // Ctrl/Cmd+S
   useEffect(() => {
@@ -281,10 +380,50 @@ function Editor({ detail, catalog }: { detail: WorkflowDetail; catalog: Catalog 
     }
   };
 
+  const focusNode = (nodeId: string) => {
+    const n = nodes.find((x) => x.id === nodeId);
+    if (!n) return;
+    setSelection({ type: 'node', id: nodeId });
+    setNodes((ns) => ns.map((x) => (x.selected === (x.id === nodeId) ? x : { ...x, selected: x.id === nodeId })));
+    void flow.setCenter(n.position.x + 120, n.position.y + 30, { zoom: 1, duration: 300 });
+  };
+
+  /** A refinement replaces the draft graph; nodes that stay keep their place on the canvas. */
+  const applyRefinement = (response: WorkflowDraftResponse) => {
+    const next = keepNodePositions(response.definition.graph, nodes);
+    const gateChanges = mergeGateChanges(view?.gateChanges ?? [], response.gateChanges, next);
+    const changed = new Set(gateChanges.filter((c) => c.change === 'changed').map((c) => c.nodeId));
+    const flowGraph = graphToFlow(next, { issues: response.issues, agentNames: names });
+    setNodes(flowGraph.nodes.map((n) => (changed.has(n.id) ? { ...n, data: { ...n.data, gateChanged: true } } : n)));
+    setEdges(flowGraph.edges);
+    setIssues(response.issues);
+    setSelection(null);
+    setView(draftView(response, gateChanges));
+    // the name follows the draft unless the person typed their own
+    if (name === draftDef.current.name) setName(response.definition.name);
+    draftDef.current = { name: response.definition.name, description: response.definition.description };
+    if (response.gateChanges.length) toast.warning(tr('draft.gateChangesToast', { count: response.gateChanges.length }));
+    else toast.success(tr('draft.refined'));
+  };
+
   const selectedNode = selection?.type === 'node' ? nodes.find((n) => n.id === selection.id) : undefined;
   const selectedEdge = selection?.type === 'edge' ? edges.find((e) => e.id === selection.id) : undefined;
   const panelOpen = !!(selectedNode || selectedEdge);
   const inSidebar = useRightSidebarOpen();
+  const draftPanel =
+    draft && view ? (
+      <DraftPanel
+        session={draft}
+        view={view}
+        issues={issues}
+        nodeLabel={(id) => nodes.find((n) => n.id === id)?.data.label}
+        onSelectNode={focusNode}
+        currentGraph={() => graph}
+        onRefined={applyRefinement}
+        {...(inSidebar ? {} : { onClose: () => setShowDraft(false) })}
+      />
+    ) : null;
+  const draftPanelOpen = !!draftPanel && showDraft && !panelOpen;
 
   const configPanels = (
     <>
@@ -320,8 +459,8 @@ function Editor({ detail, catalog }: { detail: WorkflowDetail; catalog: Catalog 
         <Link to="/workflows" className="grid size-9 place-items-center rounded-lg text-muted hover:bg-surface-2 hover:text-fg" aria-label={tr('backToTheWorkflowList')}>
           <ArrowLeft className="size-4" />
         </Link>
-        <Input aria-label={tr('workflowName')} value={name} onChange={(e) => setName(e.target.value)} className="w-full max-w-xs flex-1 font-semibold sm:w-auto" />
-        <Badge>v{detail.workflow.version}</Badge>
+        <Input aria-label={tr('workflowName')} value={name} onChange={(e) => setName(e.target.value)} className="w-full min-w-40 max-w-xs flex-1 font-semibold sm:w-auto" />
+        {isDraft ? <Badge>{tr('draft.unsavedDraft')}</Badge> : <Badge>v{detail.workflow.version}</Badge>}
         {detail.workflow.source === 'marketplace' && (
           <Badge title={tr('anUpdateFromTheMarketplace')}>
             <Store className="size-3" /> Marketplace
@@ -339,52 +478,67 @@ function Editor({ detail, catalog }: { detail: WorkflowDetail; catalog: Catalog 
           {errors.length ? tr('errorsCount', { count: errors.length }) : issues.length ? tr('issuesCount', { count: issues.length }) : tr('valid')}
         </button>
         <div className="ml-auto flex items-center gap-2">
-          <Menu
-            align="end"
-            trigger={(p) => (
-              <Button {...p} variant="ghost" size="sm" icon={<History className="size-4" />}>
-                <span className="hidden md:inline">{tr('versions')}</span>
+          {isDraft && !inSidebar && !draftPanelOpen && (
+            <Button variant="ghost" size="sm" icon={<Sparkles className="size-4" />} onClick={() => (setSelection(null), setShowDraft(true))}>
+              {tr('draft.panelTitle')}
+            </Button>
+          )}
+          {!isDraft && (
+            <>
+              <Menu
+                align="end"
+                trigger={(p) => (
+                  <Button {...p} variant="ghost" size="sm" icon={<History className="size-4" />}>
+                    <span className="hidden md:inline">{tr('versions')}</span>
+                  </Button>
+                )}
+                items={[
+                  { type: 'label', label: tr('restoreVersion') },
+                  ...detail.versions.map((v) => ({
+                    label: `v${v.version}${v.note ? `: ${v.note}` : ''}`,
+                    hint: formatDateTime(v.createdAt),
+                    onSelect: () => void restoreVersion(v.version),
+                  })),
+                ]}
+              />
+              <Button variant="ghost" size="sm" onClick={() => setShowRuns(true)}>
+                {tr('runs')}
               </Button>
-            )}
-            items={[
-              { type: 'label', label: tr('restoreVersion') },
-              ...detail.versions.map((v) => ({
-                label: `v${v.version}${v.note ? `: ${v.note}` : ''}`,
-                hint: formatDateTime(v.createdAt),
-                onSelect: () => void restoreVersion(v.version),
-              })),
-            ]}
-          />
-          <Button variant="ghost" size="sm" onClick={() => setShowRuns(true)}>
-            {tr('runs')}
-          </Button>
-          <PublishButton
-            kind="workflow"
-            slug={detail.workflow.slug}
-            name={detail.workflow.name}
-            disabledReason={
-              detail.workflow.source === 'marketplace' ? tr('thisWorkflowComesFromThe') : dirty ? tr('saveTheChangesBeforePublishing') : errors.length ? tr('fixTheErrorsBeforePublishing') : undefined
-            }
-            build={() => ({
-              kind: 'workflow',
-              slug: detail.workflow.slug,
-              name: detail.workflow.name,
-              description: detail.workflow.description,
-              category: 'workflow',
-              content: JSON.stringify(graphToWorkflowFile(detail.workflow.graph, new Map((catalog?.agents ?? []).map((a) => [a.id, a.slug]))), null, 2),
-            })}
-          />
-          <Button
-            variant="outline"
-            size="sm"
-            icon={<Play className="size-4" />}
-            disabled={dirty || errors.length > 0}
-            title={dirty ? tr('saveTheChangesBeforeRunning') : errors.length ? tr('fixTheErrorsBeforeRunning') : undefined}
-            onClick={() => setLaunch(true)}
-          >
-            {tr('run2')}
-          </Button>
-          <Button variant="primary" size="sm" icon={<Save className="size-4" />} disabled={!dirty} loading={save.isPending} onClick={() => void doSave()}>
+              <PublishButton
+                kind="workflow"
+                slug={detail.workflow.slug}
+                name={detail.workflow.name}
+                disabledReason={
+                  detail.workflow.source === 'marketplace'
+                    ? tr('thisWorkflowComesFromThe')
+                    : dirty
+                      ? tr('saveTheChangesBeforePublishing')
+                      : errors.length
+                        ? tr('fixTheErrorsBeforePublishing')
+                        : undefined
+                }
+                build={() => ({
+                  kind: 'workflow',
+                  slug: detail.workflow.slug,
+                  name: detail.workflow.name,
+                  description: detail.workflow.description,
+                  category: 'workflow',
+                  content: JSON.stringify(graphToWorkflowFile(detail.workflow.graph, new Map((catalog?.agents ?? []).map((a) => [a.id, a.slug]))), null, 2),
+                })}
+              />
+              <Button
+                variant="outline"
+                size="sm"
+                icon={<Play className="size-4" />}
+                disabled={dirty || errors.length > 0}
+                title={dirty ? tr('saveTheChangesBeforeRunning') : errors.length ? tr('fixTheErrorsBeforeRunning') : undefined}
+                onClick={() => setLaunch(true)}
+              >
+                {tr('run2')}
+              </Button>
+            </>
+          )}
+          <Button variant="primary" size="sm" icon={<Save className="size-4" />} disabled={!dirty} loading={save.isPending || create.isPending} onClick={() => void doSave()}>
             {tr('save')}
           </Button>
         </div>
@@ -448,13 +602,13 @@ function Editor({ detail, catalog }: { detail: WorkflowDetail; catalog: Catalog 
         {/* the selected step's / connection's settings: in the right sidebar while it's open (PLQ-444),
             otherwise beside the canvas (a bottom sheet on phones) */}
         {inSidebar ? (
-          <RightPanel title={selectedEdge ? tr('connection') : tr('stepSettings')}>
-            {panelOpen ? <div className="-m-4">{configPanels}</div> : <p className="text-sm text-muted">{tr('selectAStepOrA')}</p>}
+          <RightPanel title={selectedEdge ? tr('connection') : panelOpen || !draftPanel ? tr('stepSettings') : tr('draft.panelTitle')}>
+            {panelOpen ? <div className="-m-4">{configPanels}</div> : draftPanel ? <div className="-m-4">{draftPanel}</div> : <p className="text-sm text-muted">{tr('selectAStepOrA')}</p>}
           </RightPanel>
         ) : (
-          panelOpen && (
+          (panelOpen || draftPanelOpen) && (
             <aside className="absolute inset-x-0 bottom-0 z-10 max-h-[65%] overflow-hidden rounded-t-2xl border-t border-border bg-surface shadow-pop md:static md:max-h-none md:w-96 md:rounded-none md:border-t-0 md:border-l md:shadow-none">
-              {configPanels}
+              {panelOpen ? configPanels : draftPanel}
             </aside>
           )
         )}
@@ -489,12 +643,56 @@ function Editor({ detail, catalog }: { detail: WorkflowDetail; catalog: Catalog 
       <Dialog open={showRuns} onClose={() => setShowRuns(false)} title={tr('runs2', { name: detail.workflow.name })} size="lg">
         <RunsList filter={{ workflowId: detail.workflow.id }} showWorkflow={false} />
       </Dialog>
-      <StartRunDialog
-        open={launch}
-        onClose={() => setLaunch(false)}
-        workflow={{ id: detail.workflow.id as Id, name: savedName, projectId: detail.workflow.projectId, graph: detail.workflow.graph }}
-        initialTaskId={search.taskId}
-      />
+      {!isDraft && (
+        <StartRunDialog
+          open={launch}
+          onClose={() => setLaunch(false)}
+          workflow={{ id: detail.workflow.id as Id, name: savedName, projectId: detail.workflow.projectId, graph: detail.workflow.graph }}
+          initialTaskId={search.taskId}
+        />
+      )}
+      {isDraft && (
+        <>
+          <ConfirmDialog
+            open={blocker.status === 'blocked'}
+            onClose={() => blocker.reset?.()}
+            title={tr('draft.leaveTitle')}
+            description={tr('draft.leaveDescription')}
+            confirmLabel={tr('draft.leave')}
+            danger
+            onConfirm={() => {
+              draftStore.set(null);
+              blocker.proceed?.();
+            }}
+          />
+          <Dialog
+            open={confirmGates}
+            onClose={() => setConfirmGates(false)}
+            title={tr('draft.saveGatesTitle')}
+            description={tr('draft.saveGatesDescription')}
+            size="md"
+            footer={
+              <>
+                <Button variant="ghost" onClick={() => setConfirmGates(false)}>
+                  {tr('cancel')}
+                </Button>
+                <Button
+                  variant="primary"
+                  loading={create.isPending}
+                  onClick={() => {
+                    setConfirmGates(false);
+                    void saveDraft();
+                  }}
+                >
+                  {tr('draft.saveAnyway')}
+                </Button>
+              </>
+            }
+          >
+            <GateChangeList changes={view?.gateChanges ?? []} />
+          </Dialog>
+        </>
+      )}
     </div>
   );
 }

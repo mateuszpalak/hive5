@@ -5,6 +5,7 @@ import type { Id, WorkflowNodeKind } from '@hive/contracts';
 import { useSectionSidebarOpen, useSession } from '@/shell';
 import { Badge, Button, Card, cn, ConfirmDialog, CountBadge, Dialog, EmptyState, HiveScene, ILLUSTRATIONS, Field, Input, Menu, PageHeader, Select, Spinner, Tabs, Textarea, toast } from '@/ui';
 import { useCatalog, useCreateWorkflow, useDeleteWorkflow, useDuplicateWorkflow, usePendingApprovals, useTemplates, useWorkflows } from './api';
+import { DescribeWorkflowButton } from './DescribeWorkflowDialog';
 import { gateSummary } from './gate-decision';
 import { GateHelp } from './GateDecision';
 import { NODE_KIND_META, relativeTime } from './meta';
@@ -304,10 +305,13 @@ export function WorkflowsPage() {
         title="Workflow"
         description={tr('processesWithAgentsAndApproval')}
         actions={
-          <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
-            <span className="hidden sm:inline">{tr('newWorkflow')}</span>
-            <span className="sm:hidden">{tr('new')}</span>
-          </Button>
+          <div className="flex items-center gap-2">
+            <DescribeWorkflowButton />
+            <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
+              <span className="hidden sm:inline">{tr('newWorkflow')}</span>
+              <span className="sm:hidden">{tr('new')}</span>
+            </Button>
+          </div>
         }
       />
       <div className={cn('border-b border-border bg-surface px-2 sm:px-4', sidebarOpen && 'md:hidden')}>
@@ -346,9 +350,12 @@ export function WorkflowsPage() {
               title={tr('noWorkflows')}
               description={tr('createAProcessWithAgents')}
               action={
-                <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
-                  {tr('newWorkflow')}
-                </Button>
+                <div className="flex flex-wrap justify-center gap-2">
+                  <DescribeWorkflowButton variant="outline" />
+                  <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
+                    {tr('newWorkflow')}
+                  </Button>
+                </div>
               }
             />
           ))}
