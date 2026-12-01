@@ -1,7 +1,7 @@
 /* global document -- page.evaluate callbacks run in the browser */
 // Renders the link-sharing card (og:image, PLQ-508) from card.html with Playwright.
 //   node apps/landing/og/render.mjs   -> apps/landing/public/img/og.jpg (1200x630 JPEG)
-// Needs network for the Google Fonts the card uses (the same ones as the landing page).
+// Uses the landing page's self-hosted fonts (public/fonts), so it needs no network.
 // Uses Playwright's Chromium, or the installed Google Chrome when Playwright's browser is missing.
 import { chromium } from 'playwright';
 import { statSync } from 'node:fs';
@@ -25,7 +25,9 @@ try {
     if (img && !img.complete) await new Promise((r) => img.addEventListener('load', r, { once: true }));
   });
   const fonts = await page.evaluate(() => [...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family));
-  if (!fonts.some((f) => f.includes('Bricolage'))) throw new Error('Bricolage Grotesque did not load (offline?)');
+  for (const family of ['Bricolage Grotesque', 'Instrument Sans']) {
+    if (!fonts.some((f) => f.includes(family))) throw new Error(`${family} did not load (see public/fonts)`);
+  }
   await page.screenshot({ path: out, type: 'jpeg', quality: QUALITY, clip: { x: 0, y: 0, width: W, height: H } });
 } finally {
   await browser.close();
