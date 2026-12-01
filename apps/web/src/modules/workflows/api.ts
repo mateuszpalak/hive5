@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import './types';
-import type { GateRuleSet, Id, JsonObject, WorkflowGraph } from '@hive/contracts';
+import { workflowDraftResponseSchema, type GateRuleSet, type Id, type JsonObject, type WorkflowDraftRequest, type WorkflowDraftResponse, type WorkflowGraph } from '@hive/contracts';
 import { api, useSession, useWsEvent, useWsTopic } from '@/shell';
 import type { Catalog, GateRulesResponse, GateRulesRow, GraphIssue, PendingApproval, RunDetail, RunStep, RunView, TaskOption, WorkflowDetail, WorkflowListItem, WorkflowTemplate } from './types';
 
@@ -168,6 +168,15 @@ export function useDeleteWorkflow() {
 
 export function validateGraph(graph: WorkflowGraph) {
   return api.post<{ issues: GraphIssue[] }>(`${BASE}/validate`, { graph }).then((r) => r.issues);
+}
+
+/**
+ * PLQ-528: a workflow draft from a plain-language description. Answers a draft only (nothing is
+ * saved); the editor saves it with the usual `POST /api/workflows`. Can take up to ~2 minutes, so
+ * the caller passes an `AbortSignal` for "Cancel".
+ */
+export function requestWorkflowDraft(body: WorkflowDraftRequest, signal?: AbortSignal): Promise<WorkflowDraftResponse> {
+  return api.post(`${BASE}/draft`, body, workflowDraftResponseSchema, signal ? { signal } : undefined);
 }
 
 export function useStartRun() {
