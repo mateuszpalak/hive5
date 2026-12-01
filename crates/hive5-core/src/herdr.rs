@@ -138,12 +138,12 @@ impl HerdrEnv {
 
     /// hc's state dir (`$XDG_STATE_HOME/herdr-core`, else `~/.local/state/herdr-core`)
     pub fn hc_state_dir(&self) -> Option<PathBuf> {
-        self.xdg_state_home.clone().or_else(|| self.home.as_ref().map(|h| h.join(".local/state"))).map(|s| s.join("herdr-core"))
+        self.xdg_state_home.clone().or_else(|| self.home.as_ref().map(|h| h.join(".local").join("state"))).map(|s| s.join("herdr-core"))
     }
 
     /// `socket = "…"` from `~/.config/herdr-core/config.toml`
     fn hc_config_socket(&self) -> Option<PathBuf> {
-        let text = std::fs::read_to_string(self.config_home()?.join("herdr-core/config.toml")).ok()?;
+        let text = std::fs::read_to_string(self.config_home()?.join("herdr-core").join("config.toml")).ok()?;
         config_socket(&text).map(|s| match (s.strip_prefix("~/"), &self.home) {
             (Some(rest), Some(h)) => h.join(rest),
             _ => PathBuf::from(s),
@@ -1395,10 +1395,15 @@ mod tests {
 
     #[test]
     fn not_found_names_the_paths() {
-        let env = HerdrEnv { home: Some("/Users/ala".into()), ..Default::default() };
+        let home = PathBuf::from("/Users/ala");
+        let env = HerdrEnv { home: Some(home.clone()), ..Default::default() };
         let m = not_found_message(&env);
+        let core = home.join(".local").join("state").join("herdr-core").join("default").join("default.sock");
+        let legacy = home.join(".config").join("herdr").join("herdr.sock");
+        assert!(m.contains(&core.display().to_string()), "{m}");
+        assert!(m.contains(&legacy.display().to_string()), "{m}");
+        #[cfg(unix)]
         assert!(m.contains("/Users/ala/.local/state/herdr-core/default/default.sock"), "{m}");
-        assert!(m.contains("/Users/ala/.config/herdr/herdr.sock"), "{m}");
     }
 
     #[test]
