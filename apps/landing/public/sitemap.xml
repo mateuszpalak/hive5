@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The two language versions of the landing page (apps/landing/build.ts), each listing both as alternates. -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  <url>
+    <loc>https://hive5.run/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://hive5.run/"/>
+    <xhtml:link rel="alternate" hreflang="pl" href="https://hive5.run/pl/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://hive5.run/"/>
+  </url>
+  <url>
+    <loc>https://hive5.run/pl/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://hive5.run/"/>
+    <xhtml:link rel="alternate" hreflang="pl" href="https://hive5.run/pl/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://hive5.run/"/>
+  </url>
+</urlset>

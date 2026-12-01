@@ -2,30 +2,36 @@
      (first frame = last frame, AVIF/WebP, a portrait cut for phones and tablets); the video fades in over it once it plays. -->
 <div class="hero-media" aria-hidden="true">
   <picture>
-    <source media="(orientation: portrait)" type="image/avif" srcset="video/hero-mobile-poster.avif">
-    <source media="(orientation: portrait)" type="image/webp" srcset="video/hero-mobile-poster.webp">
-    <source type="image/avif" srcset="video/hero-poster.avif">
-    <img class="hero-poster" src="video/hero-poster.webp" width="1920" height="1080" alt="" fetchpriority="high" decoding="async" draggable="false">
+    <source media="(orientation: portrait)" type="image/avif" srcset="/video/hero-mobile-poster.avif">
+    <source media="(orientation: portrait)" type="image/webp" srcset="/video/hero-mobile-poster.webp">
+    <source type="image/avif" srcset="/video/hero-poster.avif">
+    <img class="hero-poster" src="/video/hero-poster.webp" width="1920" height="1080" alt="" fetchpriority="high" decoding="async" draggable="false">
   </picture>
   <video class="hero-video" autoplay muted loop playsinline disablepictureinpicture disableremoteplayback preload="metadata" width="1920" height="1080" tabindex="-1">
-    <source media="(orientation: portrait)" type="video/webm; codecs=vp9" data-src="video/hero-mobile.webm">
-    <source media="(orientation: portrait)" type="video/mp4" data-src="video/hero-mobile.mp4">
-    <source type="video/webm; codecs=vp9" data-src="video/hero.webm">
-    <source type="video/mp4" data-src="video/hero.mp4">
+    <source media="(orientation: portrait)" type="video/webm; codecs=vp9" data-src="/video/hero-mobile.webm">
+    <source media="(orientation: portrait)" type="video/mp4" data-src="/video/hero-mobile.mp4">
+    <source type="video/webm; codecs=vp9" data-src="/video/hero.webm">
+    <source type="video/mp4" data-src="/video/hero.mp4">
   </video>
   <script>
     // The sources carry data-src so nothing downloads for prefers-reduced-motion (poster only, no autoplay).
-    // Otherwise attach them right away; hero-video.js pauses off screen / in hidden tabs and re-attaches
-    // them if the preference changes later. Without JS the poster stays.
+    // Otherwise attach them once the page has loaded, so the video never competes with the poster (the
+    // LCP image) and the fonts for bandwidth; hero-video.js pauses off screen / in hidden tabs and
+    // re-attaches them if the preference changes later. Without JS the poster stays.
     (function (v) {
       if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) {
         v.removeAttribute('autoplay');
       } else {
-        v.querySelectorAll('source[data-src]').forEach(function (s) {
-          s.setAttribute('src', s.getAttribute('data-src'));
-          s.removeAttribute('data-src');
-        });
-        v.load();
+        var attach = function () {
+          if (!v.querySelector('source[data-src]')) return;
+          v.querySelectorAll('source[data-src]').forEach(function (s) {
+            s.setAttribute('src', s.getAttribute('data-src'));
+            s.removeAttribute('data-src');
+          });
+          v.load();
+        };
+        if (document.readyState === 'complete') attach();
+        else window.addEventListener('load', attach, { once: true });
       }
       // poster = the frame the <picture> already chose (AVIF or WebP, portrait or landscape), so it is a cache hit
       var img = v.previousElementSibling.querySelector('img');
