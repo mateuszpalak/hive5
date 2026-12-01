@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import type { Json, JsonObject } from '@hive/contracts';
 import { formatDate, formatDateParts, formatNumber, formatRelative, lazyRecord } from '@/shell';
 import { automationsMessages } from './messages';
@@ -365,6 +366,29 @@ export function draftFromAutomation(a: AutomationDef): Draft {
   return d;
 }
 
+const filterObjectSchema = z.record(z.string(), z.json());
+
+/** Why the advanced filter field cannot be used: not JSON, or JSON that is not an object. */
+export type FilterJsonError = 'json' | 'object';
+
+/** The advanced filter field: empty means no filter; otherwise it must be a JSON object. */
+export function parseFilterJson(text: string): { ok: true; filter: JsonObject | undefined } | { ok: false; error: FilterJsonError } {
+  const raw = text.trim();
+  if (!raw) return { ok: true, filter: undefined };
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    return { ok: false, error: 'json' };
+  }
+  const parsed = filterObjectSchema.safeParse(value);
+  return parsed.success ? { ok: true, filter: parsed.data } : { ok: false, error: 'object' };
+}
+
+export function filterJsonMessage(error: FilterJsonError): string {
+  return error === 'json' ? t('validate.filterJson') : t('validate.filterObject');
+}
+
 export function draftTrigger(d: Draft): AutomationTriggerDef {
   if (d.triggerKind === 'schedule') {
     const s = d.schedule;
@@ -381,8 +405,10 @@ export function draftTrigger(d: Draft): AutomationTriggerDef {
   }
   let filter: JsonObject | undefined;
   if (d.filterJson !== null) {
-    const raw = d.filterJson.trim();
-    filter = raw ? (JSON.parse(raw) as JsonObject) : undefined;
+    const parsed = parseFilterJson(d.filterJson);
+    // validateDraft reports this at the field and blocks saving; never save without the filter
+    if (!parsed.ok) throw new Error(filterJsonMessage(parsed.error));
+    filter = parsed.filter;
   } else filter = rowsToFilter(d.filters);
   if (d.triggerKind === 'webhook') return { kind: 'webhook', source: d.webhook.source, event: d.webhook.event.trim(), ...(filter ? { filter } : {}) };
   if (d.triggerKind === 'poll')
@@ -459,13 +485,9 @@ export function validateDraft(d: Draft): Record<string, string> {
     if ((d.triggerKind === 'webhook' || d.triggerKind === 'poll') && (!d.webhook.source || !d.webhook.event.trim())) e['trigger'] = t('validate.integrationEvent');
     if (d.triggerKind === 'poll' && (!Number.isFinite(d.poll.intervalMinutes) || d.poll.intervalMinutes < 1 || d.poll.intervalMinutes > 7 * 24 * 60)) e['poll'] = t('validate.pollRange');
     if (d.triggerKind === 'event' && !d.event.event.trim()) e['trigger'] = t('validate.event');
-    if (d.filterJson !== null && d.filterJson.trim()) {
-      try {
-        const v = JSON.parse(d.filterJson) as unknown;
-        if (!v || typeof v !== 'object' || Array.isArray(v)) e['filter'] = t('validate.filterObject');
-      } catch {
-        e['filter'] = t('validate.filterJson');
-      }
+    if (d.filterJson !== null) {
+      const parsed = parseFilterJson(d.filterJson);
+      if (!parsed.ok) e['filter'] = filterJsonMessage(parsed.error);
     }
   }
   if (d.actions.length === 0) e['actions'] = t('validate.actions');
