@@ -1,7 +1,7 @@
 /**
  * Builds the Hive5 landing page.
  *   node apps/landing/build.ts            -> apps/landing/dist (Worker static assets: index.html (English), pl/index.html (Polish),
- *                                            robots.txt, sitemap.xml, site.webmanifest, icons, _headers, install.sh, runner.sh, img/, video/)
+ *                                            robots.txt, sitemap.xml, site.webmanifest, icons, _headers, install.sh, runner.sh, img/, video/, fonts/)
  *   node apps/landing/build.ts --preview <file>  -> one self-contained English fragment (no <html>/<head> wrapper) for previews
  * src/page.html holds the content (English); placeholders: {{hero:media}}/{{hero:css}}/{{hero:js}} (src/hero-video.*), {{icon:<logo key from apps/web/src/modules/marketplace/logos/data.ts>}}, {{glyph:<name>}}, {{asset:bee}}, {{lang:switch}}.
  * The Polish page is prerendered from it with src/i18n/pl.ts (data-i18n / data-i18n-aria), so both languages are plain HTML for crawlers (PLQ-509).
@@ -31,10 +31,15 @@ const glyphs: Record<string, string> = {
 };
 
 const part = (f: string) => (existsSync(join(root, 'src', f)) ? readFileSync(join(root, 'src', f), 'utf8') : '');
-const MIME: Record<string, string> = { webp: 'image/webp', svg: 'image/svg+xml', png: 'image/png' };
-/** Preview fragments have no file server next to them, so img/* references become data URIs. */
+const MIME: Record<string, string> = { webp: 'image/webp', svg: 'image/svg+xml', png: 'image/png', woff2: 'font/woff2' };
+/** Preview fragments have no file server next to them, so img/* and fonts/* references become data URIs (and the font preload goes). */
 const inlineImages = (html: string) =>
-  html.replace(/(["'(])\/?img\/([\w./-]+\.(webp|svg|png))/g, (_, q: string, f: string, ext: string) => `${q}data:${MIME[ext]};base64,${readFileSync(join(root, 'public/img', f)).toString('base64')}`);
+  html
+    .replace(/<link rel="preload"[^>]* as="font"[^>]*>\n?/g, '')
+    .replace(
+      /(["'(])\/?(img|fonts)\/([\w./-]+\.(webp|svg|png|woff2))/g,
+      (_, q: string, dir: string, f: string, ext: string) => `${q}data:${MIME[ext]};base64,${readFileSync(join(root, 'public', dir, f)).toString('base64')}`,
+    );
 
 type Lang = 'en' | 'pl';
 const ORIGIN = 'https://hive5.run';
@@ -204,7 +209,7 @@ function page(body: string, lang: Lang): string {
     '<link rel="manifest" href="/site.webmanifest">',
     `<script type="application/ld+json">${structuredData(lang)}</script>`,
     '<style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}img{max-width:100%}[hidden]{display:none!important}</style>',
-    body.slice(0, body.indexOf('<header')).trim(), // language redirect, fonts and <style> from src/page.html
+    body.slice(0, body.indexOf('<header')).trim(), // language redirect, font preload, @font-face and <style> from src/page.html
     '</head>',
     '<body>',
     body.slice(body.indexOf('<header')).trim(),
@@ -235,5 +240,6 @@ if (args[0] === '--preview') {
   for (const [to, from] of Object.entries(ICONS)) copyFileSync(join(root, '../desktop/src-tauri/icons', from), join(dist, to));
   cpSync(join(root, 'public/img'), join(dist, 'img'), { recursive: true });
   cpSync(join(root, 'public/video'), join(dist, 'video'), { recursive: true }); // hero loop, rendered by video/render.mjs
+  cpSync(join(root, 'public/fonts'), join(dist, 'fonts'), { recursive: true }); // self-hosted woff2 + OFL licences (PLQ-518)
   console.log(`built -> ${join(dist, 'index.html')}, ${join(dist, 'pl/index.html')}`);
 }

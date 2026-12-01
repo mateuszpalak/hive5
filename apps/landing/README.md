@@ -11,6 +11,7 @@ A static product page (PL/EN) with download buttons (Linux: the one-line install
 - `src/downloads.ts`: `/download/<key>` from the R2 bucket `hive5-downloads` (binding `DOWNLOADS`), see "Downloads" below.
 - `public/install.sh`: the desktop installer, served at `https://hive5.run/install.sh` as `text/plain` (`public/_headers`).
 - `public/runner.sh`: the headless runner installer for Linux servers (PLQ-506, `docs/RUNNER-VPS.md`), served at `https://hive5.run/runner.sh`; it downloads `core/…` from the bucket (below).
+- Fonts (PLQ-518): Bricolage Grotesque, Instrument Sans and JetBrains Mono are self-hosted in `public/fonts` (woff2 variable files from Google Fonts, latin + latin-ext subsets, the version in the file name; SIL Open Font License 1.1, `public/fonts/OFL-*.txt`, deployed next to the fonts). The `@font-face` rules are at the top of `src/page.html`, with `font-display: swap` and metric-matched local fallbacks (`size-adjust`, `ascent-override`, `descent-override`) to keep the swap from shifting the layout; only the hero font (Bricolage, latin) is preloaded. `/fonts/*` is cached for a year (`public/_headers`), so a new font file gets a new name. No request goes to Google.
 - `src/hero-video.{html,css,js}`: the hero backdrop: a 10 s seamless loop (`public/video/`), poster `<picture>` (AVIF/WebP; a 720x1280 cut for portrait screens; the poster is the LCP image, so the video sources are attached only after the page `load` event), playback only on screen, in a visible tab and without `prefers-reduced-motion`.
 
 ## Hero loop (`video/`)
@@ -42,7 +43,7 @@ image (English) for both languages; the tags are `openGraph(lang)` in `build.ts`
 `https://hive5.run/...` URLs: `/pl/` gets the Polish description, `og:locale` `pl_PL` with
 `og:locale:alternate` `en_US` (and the reverse on `/`), and `og:url` equal to the page's canonical
 (PLQ-509, D49). After a new hero
-poster or a copy change, re-render (needs network for the Google Fonts):
+poster or a copy change, re-render (offline: the card uses the self-hosted fonts from `public/fonts`):
 
 ```bash
 node apps/landing/og/render.mjs
