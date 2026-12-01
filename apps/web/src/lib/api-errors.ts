@@ -73,6 +73,14 @@ export function errorCodeMessage(code: ErrorCode): string {
       return t('error.shuttingDown');
     case 'google_disabled':
       return t('error.googleDisabled');
+    case 'invalid_setup_token':
+      return t('error.invalidSetupToken');
+    case 'already_set_up':
+      return t('error.alreadySetUp');
+    case 'weak_password':
+      return t('error.weakPassword');
+    case 'invalid_credentials':
+      return t('error.invalidCredentials');
     case 'invalid_signature':
       return t('error.invalidSignature');
     case 'misconfigured':

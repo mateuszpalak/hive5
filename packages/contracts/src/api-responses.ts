@@ -90,6 +90,8 @@ export const authConfigResponseSchema = conforms<AuthConfigResponse>()(
   z.looseObject({
     google: z.boolean(),
     devLogin: z.boolean(),
+    /** PLQ-523: absent on older servers */
+    password: z.boolean().default(false),
     version: z.string().max(80),
   }),
 );

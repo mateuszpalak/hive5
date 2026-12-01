@@ -621,6 +621,18 @@ side fails `tsc`; `apps/server/test/api-contracts.test.ts` parses the real JSON.
 - Desktop flow: `GET /auth/google/start?client=desktop&redirect=<hive5://auth | http://127.0.0.1:<port>/…>&challenge=<S256>`
   → Google → `/auth/google/callback` → redirect with one-time `code` (120 s) → `POST /auth/exchange {code, verifier}` → `{ token, user, expiresAt }`.
 - `ALLOW_DEV_LOGIN=1` enables `POST /auth/dev-login {email, name?, client?}`.
+- First-run setup and password login (PLQ-523, D50): while the server has no users,
+  `GET /api/setup` answers `{ needsSetup: true }` and `POST /api/setup/admin {token, email, name,
+  password, client?}` creates the org and its first account (role `owner`) and signs it in like
+  any login. `token` is `HIVE_SETUP_TOKEN` (prefix `hive_setup_`) or, without it, a token generated
+  at startup and logged once; only its SHA-256 is kept, in memory, and it stops working once any
+  account exists (a first Google or dev login closes setup too). `POST /api/auth/password {email,
+  password, client?}` signs in accounts that have a password (`users.password_hash`, scrypt from
+  `node:crypto`, `core/auth/passwords.ts`); it never creates an account and admits only existing
+  members or pending invites (no allowlist fallback). `GET /auth/config` says `password: true`
+  when an active account has a password. Both POST routes are limited to 10 attempts per IP and
+  minute. Errors: `invalid_setup_token`, `already_set_up`, `weak_password` (under 12 characters),
+  `invalid_credentials`.
 - Roles: `owner > admin > member` (`roleAtLeast` in contracts).
 
 Core REST: `GET /api/health`, `GET /api/me`, `PATCH /api/me/settings`, `GET|POST|DELETE /api/me/tokens`,

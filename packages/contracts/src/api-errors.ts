@@ -27,6 +27,11 @@ export const API_ERROR_CODES = [
   'google_disabled',
   'invalid_signature',
   'misconfigured',
+  // PLQ-523 (D50): first-run setup and password login
+  'invalid_setup_token',
+  'already_set_up',
+  'weak_password',
+  'invalid_credentials',
   // features and modules that are switched off or not loaded
   'feature_disabled',
   'disabled',
