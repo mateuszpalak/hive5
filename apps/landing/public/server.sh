@@ -96,7 +96,7 @@ main() {
     case $port in
       '' | *[!0-9]*) usage "--port expects a number (got '$port')" ;;
     esac
-    [ "$port" -ge 1 ] && [ "$port" -le 65535 ] || usage "--port expects 1-65535 (got '$port')"
+    if [ "$port" -lt 1 ] || [ "$port" -gt 65535 ]; then usage "--port expects 1-65535 (got '$port')"; fi
   fi
   if [ -n "$bind" ]; then
     case $bind in
@@ -223,7 +223,7 @@ main() {
     pg_password=$(random_hex 24)
     session_secret=$(random_hex 32)
     setup_token="hive_setup_$(random_hex 32)"
-    [ ${#pg_password} -eq 48 ] && [ ${#session_secret} -eq 64 ] && [ ${#setup_token} -eq 75 ] || fail "could not generate random secrets"
+    if [ ${#pg_password} -ne 48 ] || [ ${#session_secret} -ne 64 ] || [ ${#setup_token} -ne 75 ]; then fail "could not generate random secrets"; fi
     (
       umask 077
       cat >"$env_file.new" <<EOF
