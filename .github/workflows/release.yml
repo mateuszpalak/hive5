@@ -20,6 +20,11 @@
 # app asks the Hive5 server the user configured, /api/desktop/updates/… (D23); GitHub Releases'
 # latest.json is an option once the repository or its releases are public.
 #
+# Server image (PLQ-524): the `server-image` jobs build apps/server/Dockerfile natively on
+# linux/amd64 and linux/arm64 runners and, on a tag, push ghcr.io/mateuszpalak/hive5-server:<version>
+# and :latest (not for a pre-release such as v0.2.0-rc.1) as one multi-arch manifest. deploy/compose.yml
+# (also served as https://hive5.run/compose.yml) runs that image. Only these jobs get `packages: write`.
+#
 # Gates: the tag must equal the desktop version (apps/desktop/package.json, src-tauri/tauri.conf.json,
 # src-tauri/Cargo.toml) before anything is built; with the Apple secrets present, the macOS app must
 # pass codesign --verify (and spctl + stapler validate when notarized). A red run means: do not
@@ -272,6 +277,119 @@ jobs:
           tag='${{ github.ref_name }}'
           # the draft release was created by tauri-action (same tag)
           gh release upload "$tag" dist-core/* --clobber
+
+  # Server image, one native build per platform, pushed by digest (no tag yet) on a tag build; a
+  # workflow_dispatch run only builds. hive5-core is compiled inside the image, so a native arm64
+  # runner instead of QEMU keeps the Rust build fast.
+  server-image:
+    name: server image (${{ matrix.platform }})
+    needs: version
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - platform: linux/amd64
+            runner: ubuntu-24.04
+          - platform: linux/arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      packages: write # push the per-platform image by digest to ghcr.io
+    env:
+      IMAGE: ghcr.io/mateuszpalak/hive5-server
+      PUSH: ${{ startsWith(github.ref, 'refs/tags/') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        if: env.PUSH == 'true'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build (and push by digest)
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: apps/server/Dockerfile
+          platforms: ${{ matrix.platform }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.licenses=Apache-2.0
+            org.opencontainers.image.title=hive5-server
+          outputs: ${{ env.PUSH == 'true' && format('type=image,name={0},push-by-digest=true,name-canonical=true,push=true', env.IMAGE) || 'type=cacheonly' }}
+
+      - name: Keep the digest for the manifest job
+        if: env.PUSH == 'true'
+        shell: bash
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          set -euo pipefail
+          [[ "$DIGEST" == sha256:* ]] || { echo "::error::no image digest"; exit 1; }
+          mkdir -p digests
+          touch "digests/${DIGEST#sha256:}"
+          echo "PLATFORM_SLUG=${PLATFORM//\//-}" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: env.PUSH == 'true'
+        with:
+          name: server-image-digest-${{ env.PLATFORM_SLUG }}
+          path: digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  # One multi-arch manifest from the per-platform digests: :<version> and :latest (stable tags only)
+  server-image-manifest:
+    name: server image manifest
+    needs: server-image
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write # create and push the multi-arch tags
+    env:
+      IMAGE: ghcr.io/mateuszpalak/hive5-server
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: server-image-digest-*
+          path: digests
+          merge-multiple: true
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Create and push :<version> and :latest
+        shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          version=${TAG#v}
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || { echo "::error::tag $TAG is not v<semver>"; exit 1; }
+          tags=(-t "$IMAGE:$version")
+          # a pre-release (v0.2.0-rc.1) never moves :latest, which deploy/compose.yml pulls by default
+          if [[ "$version" != *-* ]]; then tags+=(-t "$IMAGE:latest"); fi
+          sources=()
+          for f in digests/*; do sources+=("$IMAGE@sha256:$(basename "$f")"); done
+          [[ ${#sources[@]} -eq 2 ]] || { echo "::error::expected 2 platform digests, got ${#sources[@]}"; exit 1; }
+          docker buildx imagetools create "${tags[@]}" "${sources[@]}"
+          docker buildx imagetools inspect "$IMAGE:$version"
 
   # SHA256SUMS.txt over every asset of the draft release (bundles, updater archives and signatures,
   # latest.json, hive5-core binaries), computed after all platform jobs have uploaded theirs
