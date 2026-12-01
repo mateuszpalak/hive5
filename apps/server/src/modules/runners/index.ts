@@ -10,6 +10,9 @@ import {
   pairingPollBodySchema,
   pairingStartBodySchema,
   PAIRING_USER_CODE_RE,
+  createRunnerPairingTokenBodySchema,
+  redeemRunnerPairingTokenBodySchema,
+  RUNNER_PAIRING_TOKEN_PREFIX,
   parseRunnerTarget,
   PREVIEW_FEATURE_IDS,
   registerDeviceBodySchema,
@@ -29,14 +32,17 @@ import {
   type PairingPollResponse,
   type PairingStartResponse,
   type RegisterDeviceResponse,
+  type RunnerPairingTokenCreated,
+  type RunnerPairingTokenInfo,
+  type RunnerPairingTokensResponse,
   type RunnersService,
 } from '@hive/contracts';
 import type { FastifyRequest } from 'fastify';
 import type { ModuleContext } from '../../sdk.ts';
-import { badRequest, forbidden, hmac, notFound, randomToken, sm } from '../../sdk.ts';
+import { badRequest, forbidden, hmac, notFound, randomToken, sm, unauthorized } from '../../sdk.ts';
 import { RUNNER_CLOSE, RunnerHub } from './hub.ts';
 import { LiveViews } from './live.ts';
-import { generateUserCode, PAIRING_POLL_INTERVAL_S, PAIRING_TTL_MS, PairingsRepo, TokenBox, type PairingRow } from './pairing.ts';
+import { generateUserCode, PAIRING_POLL_INTERVAL_S, PAIRING_TTL_MS, pairingTokenStatus, PairingsRepo, PairingTokensRepo, TokenBox, type PairingRow, type PairingTokenRow } from './pairing.ts';
 import { DevicesRepo, type DeviceRecord } from './repo.ts';
 
 /** Runners service (contracts `RunnersService`, incl. the v2 orphan handler / protocol lookup). */
@@ -63,6 +69,10 @@ export type RunnersServiceImpl = RunnersService & Required<Pick<RunnersService, 
  *   GET    /api/runners/pairings/:userCode         what is being paired (for the confirmation)
  *   POST   /api/runners/pairings/approve|deny      the logged-in user decides { userCode, name? }
  *   POST   /api/runners/pairings/:id/poll          runner polls { pollToken } → token once
+ *   POST   /api/runners/pairing-tokens             admin mints a one-time runner pairing token (PLQ-506)
+ *   GET    /api/runners/pairing-tokens             admin: recent tokens (no secrets)
+ *   DELETE /api/runners/pairing-tokens/:id         admin: revoke an unused token
+ *   POST   /api/runners/pairing-tokens/redeem      runner: Authorization: Bearer hive_rpt_… → { device, token } once
  *   WS     /ws/runner                              Authorization: Bearer hive_dev_… (protocol v1 + v2)
  */
 export async function register(ctx: ModuleContext): Promise<void> {
@@ -546,6 +556,102 @@ export async function register(ctx: ModuleContext): Promise<void> {
       default:
         return { status: 'expired' };
     }
+  });
+
+  // ---- one-time runner pairing tokens (PLQ-506): headless machines without a person at the screen ----
+
+  const pairingTokens = new PairingTokensRepo(ctx.db);
+  const admin = { preHandler: ctx.auth.requireOrgRole('admin') };
+  const pairingTokenHash = (token: string) => hmac(ctx.config.sessionSecret, `runner-pairing-token:${token}`);
+  const pairingTokenView = (r: PairingTokenRow): RunnerPairingTokenInfo => ({
+    id: r.id,
+    scope: 'runner',
+    name: r.name,
+    useAsMyDevice: r.myDevice,
+    createdBy: r.createdBy,
+    createdAt: r.createdAt,
+    expiresAt: r.expiresAt,
+    usedAt: r.usedAt,
+    deviceId: r.deviceId,
+    status: pairingTokenStatus(r),
+  });
+
+  ctx.app.post('/pairing-tokens', { ...admin, config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req, reply): Promise<RunnerPairingTokenCreated> => {
+    const org = ctx.auth.org(req);
+    const user = ctx.auth.user(req);
+    const body = createRunnerPairingTokenBodySchema.parse(req.body ?? {});
+    const token = randomToken(32, RUNNER_PAIRING_TOKEN_PREFIX);
+    const row = await pairingTokens.create({
+      orgId: org.id,
+      createdBy: user.id,
+      tokenHash: pairingTokenHash(token),
+      name: body.name ?? null,
+      myDevice: body.useAsMyDevice,
+      expiresAt: new Date(Date.now() + body.ttlMinutes * 60_000),
+    });
+    await ctx.audit({
+      orgId: org.id,
+      actor: { kind: 'user', id: user.id },
+      action: 'runner.pairing_token.created',
+      target: row.id,
+      data: { name: row.name, ttlMinutes: body.ttlMinutes, myDevice: row.myDevice },
+      ip: req.ip ?? null,
+    });
+    void pairingTokens.cleanup().catch(() => {});
+    reply.status(201);
+    return { ...pairingTokenView(row), token };
+  });
+
+  ctx.app.get('/pairing-tokens', admin, async (req): Promise<RunnerPairingTokensResponse> => {
+    const org = ctx.auth.org(req);
+    return { tokens: (await pairingTokens.recent(org.id)).map(pairingTokenView) };
+  });
+
+  ctx.app.delete('/pairing-tokens/:id', admin, async (req, reply) => {
+    const org = ctx.auth.org(req);
+    const user = ctx.auth.user(req);
+    const { id } = idParams.parse(req.params);
+    if (!(await pairingTokens.revoke(id, org.id))) throw notFound(sm('runnerPairingTokenNotFound'));
+    await ctx.audit({ orgId: org.id, actor: { kind: 'user', id: user.id }, action: 'runner.pairing_token.revoked', target: id, ip: req.ip ?? null });
+    return reply.status(204).send();
+  });
+
+  // No session: the token is the credential (Authorization header, never the body or the URL).
+  // Unknown, used, expired, revoked, or minted by someone who is no longer an admin: one answer.
+  ctx.app.post('/pairing-tokens/redeem', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req, reply): Promise<RegisterDeviceResponse> => {
+    const header = req.headers.authorization ?? '';
+    const presented = /^Bearer\s+/i.test(header) ? header.replace(/^Bearer\s+/i, '').trim() : '';
+    const body = redeemRunnerPairingTokenBodySchema.parse(req.body ?? {});
+    if (!presented.startsWith(RUNNER_PAIRING_TOKEN_PREFIX) || presented.length > 200) throw unauthorized(sm('runnerPairingTokenInvalid'));
+    const ip = req.ip ?? null;
+    const deviceToken = randomToken(32, DEVICE_TOKEN_PREFIX);
+    const created = await ctx.db.begin(async (tx) => {
+      const used = await new PairingTokensRepo(tx).consume(pairingTokenHash(presented), ip);
+      if (!used) return null;
+      const role = await ctx.identity.getOrgRole(used.createdBy, used.orgId);
+      if (!role || !roleAtLeast(role, 'admin')) return null;
+      const txRepo = new DevicesRepo(tx);
+      const d = await txRepo.insert({ orgId: used.orgId, ownerId: used.createdBy, name: used.name ?? body.name, os: body.os, tokenHash: hashToken(deviceToken), myDevice: used.myDevice });
+      if (body.runnerVersion) await txRepo.touchVersion(d.id, body.runnerVersion);
+      await new PairingTokensRepo(tx).setDevice(used.id, d.id);
+      return { device: d, token: used };
+    });
+    if (!created) {
+      ctx.log.info({ ip }, 'runner pairing token refused');
+      throw unauthorized(sm('runnerPairingTokenInvalid'));
+    }
+    const device = (await repo.get(created.device.id)) ?? created.device;
+    await ctx.audit({
+      orgId: device.orgId,
+      actor: { kind: 'user', id: created.token.createdBy },
+      action: 'runner.device.paired',
+      target: device.id,
+      data: { name: device.name, via: 'pairing_token', pairingTokenId: created.token.id, requesterIp: ip, myDevice: created.token.myDevice },
+      ip,
+    });
+    await announce(device.id);
+    reply.status(201);
+    return { device: view(device), token: deviceToken };
   });
 
   // ---- /ws/runner ----------------------------------------------------------------------------------

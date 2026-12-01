@@ -453,6 +453,58 @@ export const pairingPollBodySchema = z.object({ pollToken: z.string().min(16).ma
 
 export type PairingPollResponse = { status: 'pending'; expiresAt: IsoDate } | { status: 'approved'; device: Device; token: string } | { status: 'denied' } | { status: 'expired' };
 
+/**
+ * One-time runner pairing tokens (PLQ-506): non-interactive pairing of a headless machine (a VPS
+ * installed with `runner.sh --token-file …`, Settings → Devices → "Add VPS" in PLQ-507).
+ *   1. admin:   POST /api/runners/pairing-tokens {name?, ttlMinutes?, useAsMyDevice?} (session auth, org admin)
+ *               → RunnerPairingTokenCreated (the token is shown once; only its HMAC is stored)
+ *   2. runner:  POST /api/runners/pairing-tokens/redeem {name, os, runnerVersion?}
+ *               with `Authorization: Bearer hive_rpt_…` (no session) → RegisterDeviceResponse
+ * A token is single use, expires after `ttlMinutes` (default 15, max 60), has scope `runner` and
+ * pairs a device owned by the admin who minted it, in that admin's org. Redeeming an unknown, used,
+ * expired or revoked token answers 401 without saying which.
+ * Also: GET /api/runners/pairing-tokens (recent tokens, no secrets), DELETE /api/runners/pairing-tokens/:id (revoke).
+ */
+export const RUNNER_PAIRING_TOKEN_PREFIX = 'hive_rpt_';
+export const RUNNER_PAIRING_TOKEN_TTL_DEFAULT_MIN = 15;
+export const RUNNER_PAIRING_TOKEN_TTL_MAX_MIN = 60;
+
+export const createRunnerPairingTokenBodySchema = z.object({
+  /** device name to use instead of the machine's host name */
+  name: z.string().trim().min(1).max(80).optional(),
+  ttlMinutes: z.number().int().min(1).max(RUNNER_PAIRING_TOKEN_TTL_MAX_MIN).default(RUNNER_PAIRING_TOKEN_TTL_DEFAULT_MIN),
+  /** the paired device may receive `my-device` runs of its owner (default: only `device:<id>`) */
+  useAsMyDevice: z.boolean().default(false),
+});
+export type CreateRunnerPairingTokenBody = z.input<typeof createRunnerPairingTokenBodySchema>;
+
+export type RunnerPairingTokenStatus = 'active' | 'used' | 'expired' | 'revoked';
+
+export interface RunnerPairingTokenInfo {
+  id: Id;
+  scope: 'runner';
+  name: string | null;
+  useAsMyDevice: boolean;
+  createdBy: Id;
+  createdAt: IsoDate;
+  expiresAt: IsoDate;
+  usedAt: IsoDate | null;
+  deviceId: Id | null;
+  status: RunnerPairingTokenStatus;
+}
+
+export interface RunnerPairingTokenCreated extends RunnerPairingTokenInfo {
+  /** `hive_rpt_…`, shown once */
+  token: string;
+}
+
+export interface RunnerPairingTokensResponse {
+  tokens: RunnerPairingTokenInfo[];
+}
+
+/** redeem body: what the machine says about itself (same shape as a device-code pairing start) */
+export const redeemRunnerPairingTokenBodySchema = pairingStartBodySchema;
+
 // ---------------------------------------------------------------------------------------------
 // /ws/runner protocol
 // ---------------------------------------------------------------------------------------------

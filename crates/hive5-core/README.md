@@ -25,8 +25,8 @@ hive5-core term [--cwd D] [CMD…]         # terminal session
 hive5-core ls [-a] [--json] | read ID [--format transcript|events|screen] | attach ID [--control] [--force]
 hive5-core send ID [--mode steer|queue|interrupt] TEXT… | interrupt ID | kill ID [--remove] | ack ID
 hive5-core approve ID REQUEST_ID allow|deny [--message M]
-hive5-core runner --server URL (--device-token T | --token-file F) [--project ID=/path]…   # headless device runner
-hive5-core pair --server URL [--name N]  # device-code pairing, stores runner.token
+hive5-core runner --server URL (--device-token T | --token-file F) [--project ID=/path]… [--no-start]   # headless device runner
+hive5-core pair --server URL [--name N] [--token-file F|-] [--project ID=/path]…  # device code, or a one-time token (hive_rpt_…, also HIVE5_PAIRING_TOKEN); stores runner.token
 hive5-core mcp-permission --socket P     # (alias mcp-approve) stdio MCP server used by Claude Code
 hive5-core hook --config F --state F     # guard hook command (started by Claude Code from the session's settings)
 hive5-core schema                        # OpenRPC document

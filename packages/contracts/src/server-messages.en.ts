@@ -511,6 +511,8 @@ export const SERVER_MESSAGES_EN = {
   uninstallGuidelinesInMarketplace: 'Uninstall the guidelines in the marketplace to remove them',
   noPermissionDeleteDocument: 'No permission to delete the document',
   pairingCodeExpired: 'The pairing code expired; start pairing again',
+  runnerPairingTokenInvalid: 'The pairing token is invalid, expired or already used; create a new one in Settings → Devices',
+  runnerPairingTokenNotFound: 'Pairing token not found',
   workflowProjectDiffersFromTask: 'This workflow is assigned to a different project than the task',
   runProjectMustBeTaskProject: 'The run project must be the task project',
   reviewVersionOutdated: 'The decision is about version v{version}, but the latest is v{latest}; refresh the review',

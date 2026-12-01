@@ -10,6 +10,13 @@ Device registry and the `/ws/runner` endpoint (PLAN §4a, docs/HIVE5-CORE.md §1
   polls `POST /pairings/:id/poll` and gets the device token exactly once (AES-GCM sealed until then).
   The desktop app uses the same flow with a confirmation dialog ("Pair this device") and stores the
   token in the OS keychain.
+- **One-time pairing tokens** (PLQ-506, D48, migration 805, `pairing.ts` `PairingTokensRepo`,
+  `test/runners-pairing-tokens.test.ts`): an org admin mints `POST /pairing-tokens {name?,
+  ttlMinutes? (≤ 60, default 15), useAsMyDevice?}` → `hive_rpt_…` shown once (HMAC stored, scope
+  `runner`, audited); a headless machine (`hive5-core pair --token-file -`, `runner.sh`) redeems it
+  once at `POST /pairing-tokens/redeem` (Bearer token, no session, 10/min) for a device owned by the
+  admin who minted it. Unknown / used / expired / revoked / creator no longer admin: the same 401.
+  `GET /pairing-tokens` lists the last 7 days without secrets, `DELETE /pairing-tokens/:id` revokes.
 - **`/ws/runner` protocol v2** (`hub.ts`): server hello announces protocol 2 + features; runners
   without `protocol` in their hello speak v1. Per-run `seq` with `run.ack` (every 50 messages / 1 s
   / at `run.done`), duplicates ignored; `run.rejected` → failed run with a readable hint;
