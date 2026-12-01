@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { ChevronRight, Play, Plus, Trash2 } from 'lucide-react';
-import type { Id, Json, JsonObject, WorkflowGraph } from '@hive/contracts';
+import { jsonObjectSchema, jsonValueSchema, type Id, type Json, type JsonObject, type WorkflowGraph } from '@hive/contracts';
 import { useSession } from '@/shell';
 import { Button, Dialog, Field, Input, Select, Textarea, toast } from '@/ui';
 import { useProjectTasks, useStartRun } from './api';
@@ -49,13 +49,27 @@ export function parseContextValue(raw: string): Json {
   if (v === 'null') return null;
   if (/^-?\d+(\.\d+)?$/.test(v)) return Number(v);
   if ((v.startsWith('{') && v.endsWith('}')) || (v.startsWith('[') && v.endsWith(']'))) {
-    try {
-      return JSON.parse(v) as Json;
-    } catch {
-      return raw;
-    }
+    const parsed = parseJson(v);
+    return parsed.ok ? parsed.value : raw;
   }
   return raw;
+}
+
+function parseJson(text: string): { ok: true; value: Json } | { ok: false; message: string } {
+  try {
+    const parsed = jsonValueSchema.safeParse(JSON.parse(text));
+    return parsed.success ? { ok: true, value: parsed.data } : { ok: false, message: parsed.error.message };
+  } catch (err) {
+    return { ok: false, message: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+/** The "Context (JSON)" field: a JSON object, or a message to show at the field. */
+export function parseContextJson(text: string): { ok: true; context: JsonObject } | { ok: false; error: string } {
+  const parsed = parseJson(text.trim() || '{}');
+  if (!parsed.ok) return { ok: false, error: tr('invalidJson', { message: parsed.message }) };
+  const object = jsonObjectSchema.safeParse(parsed.value);
+  return object.success ? { ok: true, context: object.data } : { ok: false, error: tr('invalidJson', { message: tr('expectedObject') }) };
 }
 
 export function rowsToContext(rows: Row[]): JsonObject {
@@ -100,15 +114,13 @@ export function StartRunDialog({
   const submit = async () => {
     let context: JsonObject;
     if (mode === 'json') {
-      try {
-        const parsed = JSON.parse(json || '{}') as unknown;
-        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error(tr('expectedObject'));
-        context = parsed as JsonObject;
-      } catch (err) {
-        setJsonError(tr('invalidJson', { message: (err as Error).message }));
+      const parsed = parseContextJson(json);
+      if (!parsed.ok) {
+        setJsonError(parsed.error);
         setAdvanced(true);
         return;
       }
+      context = parsed.context;
     } else context = rowsToContext(rows);
     const missing = inputs.filter((i) => i.required && (context[i.key] === undefined || context[i.key] === ''));
     if (missing.length) {

@@ -34,7 +34,7 @@ export function createDb(url: string, options: { max?: number; onnotice?: (n: un
         },
       },
     },
-  }) as unknown as Db;
+  });
 }
 
 /**

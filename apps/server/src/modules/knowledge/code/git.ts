@@ -241,7 +241,7 @@ export class CodeMirror {
   async readFile(dir: string, commit: string, path: string): Promise<Buffer | null> {
     try {
       const { stdout } = await execFileAsync('git', ['cat-file', 'blob', `${commit}:${path}`], { cwd: dir, env: baseEnv(), encoding: 'buffer', maxBuffer: 64 * 1024 * 1024, timeout: 60_000 });
-      return stdout as unknown as Buffer;
+      return stdout;
     } catch {
       return null;
     }

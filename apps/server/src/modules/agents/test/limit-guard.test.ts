@@ -184,6 +184,8 @@ describe('F7: a long run pauses at 95 % of the payer limit', () => {
     });
     expect(pause).toMatchObject({ runId: run.runId, status: 'pending', usedPercent: 96, windowId: 'five_hour', payerId: ala.user.id, agentName: 'Worker' });
     expect(pause!.chat).toMatchObject({ channelId: ch.id });
+    // PLQ-520: the card and the `blocked` status are written in one transaction: a listed card
+    // means the run already reads `blocked` (no polling here)
     expect((await runOf(run.runId)).status).toBe('blocked');
     const firstSession = fakeState().sessions.length;
     expect(firstSession).toBe(1);
@@ -191,8 +193,9 @@ describe('F7: a long run pauses at 95 % of the payer limit', () => {
     await expect(
       (t.services.agents as unknown as { steerRun(id: string, text: string, a: { id: string; name: string }): Promise<void> }).steerRun(run.runId, 'and this too', { id: ala.user.id, name: 'Ala' }),
     ).rejects.toMatchObject({ code: 'run_paused' });
-    // the decision notification points at the card (Notice Island: `limitPause=<id>`)
-    expect(notices.some((n) => n.kind === 'approval' && n.link === `/chat/${ch.id}?limitPause=${pause!.id}`)).toBe(true);
+    // the decision notification points at the card (Notice Island: `limitPause=<id>`); it is the
+    // last step of parking and arrives on the bus after the card is listed, so wait for the event
+    await waitFor(async () => notices.some((n) => n.kind === 'approval' && n.link === `/chat/${ch.id}?limitPause=${pause!.id}`));
 
     // only the person behind the run, the payer or an admin decide
     expect((await api('POST', `/api/agents/limit-pauses/${pause!.id}/decide`, bartek.token, { action: 'continue' })).status).toBe(403);

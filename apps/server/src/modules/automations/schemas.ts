@@ -1,6 +1,5 @@
 import { z } from 'zod';
-import type { JsonObject } from '@hive/contracts';
-import { AUTOMATION_POLL_MAX_INTERVAL_SECONDS, AUTOMATION_POLL_MIN_INTERVAL_SECONDS } from '@hive/contracts';
+import { AUTOMATION_POLL_MAX_INTERVAL_SECONDS, AUTOMATION_POLL_MIN_INTERVAL_SECONDS, jsonObjectSchema } from '@hive/contracts';
 import { INTERNAL_EVENTS } from './catalog.ts';
 import { validateFilter } from './filter.ts';
 import { validateSchedule } from './schedule.ts';
@@ -16,7 +15,7 @@ const uniqueIds = (actions: { id?: string | undefined }[], ctx: z.RefinementCtx)
   const ids = actions.flatMap((a) => (a.id ? [a.id] : []));
   if (new Set(ids).size !== ids.length) ctx.addIssue({ code: 'custom', message: 'Duplicate action ids' });
 };
-const jsonObject = z.record(z.string(), z.json()) as unknown as z.ZodType<JsonObject>;
+const jsonObject = jsonObjectSchema;
 const filterSchema = jsonObject.superRefine((f, ctx) => {
   for (const message of validateFilter(f)) ctx.addIssue({ code: 'custom', message });
 });
@@ -98,7 +97,7 @@ export const triggerSchema: z.ZodType<AutomationTriggerDef> = z
     if (t.preset && t.preset.type !== 'cron') return; // compiled from the preset
     const err = validateSchedule({ kind: 'schedule', cron: t.cron, ...(t.timezone ? { timezone: t.timezone } : {}) });
     if (err) ctx.addIssue({ code: 'custom', path: ['cron'], message: err });
-  }) as unknown as z.ZodType<AutomationTriggerDef>;
+  });
 
 const text = (max: number) => z.string().max(max);
 const actionId = z
@@ -155,7 +154,7 @@ export const actionSchema: z.ZodType<AutomationActionDef> = z
   .superRefine((a, ctx) => {
     if (a.kind === 'run_agent' && !a.agentId && !a.agentSlug) ctx.addIssue({ code: 'custom', path: ['agentId'], message: 'Choose an agent' });
     if (a.kind === 'run_workflow' && !a.workflowId && !a.workflowSlug) ctx.addIssue({ code: 'custom', path: ['workflowId'], message: 'Choose a workflow' });
-  }) as unknown as z.ZodType<AutomationActionDef>;
+  });
 
 export const automationInputSchema: z.ZodType<AutomationInput> = z.object({
   name: z.string().trim().min(1, 'Give a name').max(200),
@@ -167,7 +166,7 @@ export const automationInputSchema: z.ZodType<AutomationInput> = z.object({
   ownerId: uuid.optional(),
   dedupeKey: z.string().max(500).optional(),
   catalogSlug: z.string().max(64).nullable().optional(),
-}) as unknown as z.ZodType<AutomationInput>;
+});
 
 export const automationPatchSchema = z.object({
   name: z.string().trim().min(1).max(200).optional(),

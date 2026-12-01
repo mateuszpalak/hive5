@@ -88,7 +88,8 @@ function pick(locale: ServerLocale, forms: ServerPluralForms | ServerPolishPlura
   let rules = pluralRules.get(locale);
   if (!rules) pluralRules.set(locale, (rules = new Intl.PluralRules(locale === 'pl' ? 'pl-PL' : 'en-US')));
   const category = rules.select(count);
-  return (forms as unknown as Partial<Record<string, string>>)[category] ?? forms.other;
+  const byRule: Partial<Record<Intl.LDMLPluralRule, string>> = forms;
+  return byRule[category] ?? forms.other;
 }
 
 /**
@@ -114,8 +115,8 @@ export function localizeKindParams(params: ServerMessageParams | undefined, labe
 export function renderServerMessage(locale: ServerLocale, message: ServerMessage): string {
   const { key } = message;
   const params = localizeKindParams(message.params, (k) => renderServerMessage(locale, { key: k }));
-  const pl = SERVER_MESSAGES_PL as unknown as Partial<Record<string, ServerMessageTemplate>>;
-  const en = SERVER_MESSAGES_EN as unknown as Partial<Record<string, ServerMessageTemplate>>;
+  const pl: Partial<Record<string, ServerMessageTemplate | ServerPolishPluralForms>> = SERVER_MESSAGES_PL;
+  const en: Partial<Record<string, ServerMessageTemplate>> = SERVER_MESSAGES_EN;
   const msg = (locale === 'pl' ? pl[key] : undefined) ?? en[key];
   if (msg === undefined) return key;
   const template = typeof msg === 'string' ? msg : pick(locale, msg, Number(params?.['count'] ?? 0));
