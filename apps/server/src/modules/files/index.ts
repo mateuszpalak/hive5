@@ -1,5 +1,6 @@
 import type { ModuleContext } from '../../sdk.ts';
 import { Files } from './service.ts';
+import { filesLimitsFromEnv } from './config.ts';
 import './types.ts';
 
 const TMP_SWEEP_MS = 3600_000;
@@ -10,7 +11,7 @@ const TMP_SWEEP_MS = 3600_000;
  * attachments live in the chat module (it owns the records and the permissions).
  */
 export async function register(ctx: ModuleContext): Promise<void> {
-  const files = new Files(ctx, { root: ctx.dataDir, secret: ctx.config.sessionSecret });
+  const files = new Files(ctx, { root: ctx.dataDir, secret: ctx.config.sessionSecret, limits: filesLimitsFromEnv(ctx.config.moduleEnv) });
   ctx.services.provide('files', files);
 
   ctx.app.get('/limits', { preHandler: ctx.auth.requireUser }, async () => ({ limits: files.limits() }));

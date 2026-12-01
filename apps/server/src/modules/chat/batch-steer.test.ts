@@ -2,7 +2,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Agent, AgentRunEvent, AgentRunHandle, AgentRunResult, AgentsService, Message, RunAgentOptions } from '@hive/contracts';
 import { HttpError } from '../../core/errors.ts';
 import { createTestApp, type TestApp } from '../../../test/helpers.ts';
-import { batchDelay, batchWindowFromEnv, buildAgentPrompt, steerText, turnKey } from './agent-runner.ts';
+import { loadConfig } from '../../core/config.ts';
+import { batchDelay, batchWindow, buildAgentPrompt, steerText, turnKey } from './agent-runner.ts';
 import { mentionMarkup } from './mentions.ts';
 import type { ChannelSummary } from './types.ts';
 
@@ -14,7 +15,6 @@ import type { ChannelSummary } from './types.ts';
 
 // generous: the whole server suite runs in parallel and requests get slow
 const WINDOW_MS = 1000;
-process.env['HIVE_CHAT_BATCH_MS'] = String(WINDOW_MS);
 
 let t: TestApp;
 let ala: { token: string; id: string };
@@ -61,7 +61,7 @@ const until = async (cond: () => boolean | Promise<boolean>, ms = 3000) => {
 };
 
 beforeAll(async () => {
-  t = await createTestApp({ modules: ['chat'] });
+  t = await createTestApp({ modules: ['chat'], env: { HIVE_CHAT_BATCH_MS: String(WINDOW_MS) } });
   const a = await t.login('ala@example.com', 'Ala Kowalska');
   const b = await t.login('bob@example.com', 'Bob Nowak');
   ala = { token: a.token, id: a.user.id };
@@ -248,10 +248,14 @@ describe('F4 helpers', () => {
   });
 
   it('reads HIVE_CHAT_BATCH_MS (off by default in tests)', () => {
-    expect(batchWindowFromEnv({}, false)).toBe(2000);
-    expect(batchWindowFromEnv({}, true)).toBe(0);
-    expect(batchWindowFromEnv({ HIVE_CHAT_BATCH_MS: '0' }, false)).toBe(0);
-    expect(batchWindowFromEnv({ HIVE_CHAT_BATCH_MS: '2500' }, true)).toBe(2500);
+    const window = (env: Record<string, string>, isTest: boolean) => batchWindow(loadConfig(env).modules.chatBatchMs, isTest);
+    expect(window({}, false)).toBe(2000);
+    expect(window({}, true)).toBe(0);
+    expect(window({ HIVE_CHAT_BATCH_MS: '' }, false)).toBe(2000);
+    expect(window({ HIVE_CHAT_BATCH_MS: 'abc' }, true)).toBe(0);
+    expect(window({ HIVE_CHAT_BATCH_MS: '0' }, false)).toBe(0);
+    expect(window({ HIVE_CHAT_BATCH_MS: '2500' }, true)).toBe(2500);
+    expect(window({ HIVE_CHAT_BATCH_MS: '99999' }, true)).toBe(30_000);
   });
 
   it('keys a turn by agent, conversation (DM tab / thread) and person', () => {

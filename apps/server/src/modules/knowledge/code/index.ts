@@ -114,7 +114,7 @@ export function createCodeIndex(
   opts: CodeIndexOptions = {},
 ) {
   const { db, log } = ctx;
-  const config = opts.config ?? codeIndexConfig();
+  const config = opts.config ?? codeIndexConfig(ctx.config.moduleEnv);
   const mirror = new CodeMirror(ctx.config.dataDir);
   const embedBatchSize = opts.embedBatch ?? 32;
   const pollMs = opts.pollMs ?? 60_000;

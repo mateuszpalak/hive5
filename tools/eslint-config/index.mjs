@@ -6,7 +6,10 @@ import prettier from 'eslint-config-prettier';
 import reactHooks from 'eslint-plugin-react-hooks';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
-import hive from './module-boundaries.mjs';
+import boundaries from './module-boundaries.mjs';
+import noProcessEnv from './no-process-env.mjs';
+
+const hive = { meta: { name: 'hive' }, rules: { ...boundaries.rules, 'no-process-env': noProcessEnv } };
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const WEB_SRC = path.join(ROOT, 'apps/web/src');
@@ -159,6 +162,42 @@ export default tseslint.config(
       'hive/module-boundaries': [
         'error',
         { srcRoot: SERVER_SRC, allowAnyOutsideModules: true, hint: 'Tests may use the app and core (buildApp, config); shared fixtures belong in apps/server/test/.' },
+      ],
+    },
+  },
+  {
+    // PLQ-530: settings come from HiveConfig, so createTestApp({ env }) reaches them
+    files: ['apps/server/src/**/*.ts'],
+    ignores: [
+      ...TESTS,
+      // the one place that reads the environment (loadConfig, .env, secrets file, scrubbing secrets)
+      'apps/server/src/core/config.ts',
+      // the `hive` CLI is its own process; it reads HIVE_URL / HIVE_TOKEN of the person running it
+      'apps/server/src/cli/hive.ts',
+    ],
+    plugins: { hive },
+    rules: {
+      'hive/no-process-env': [
+        'error',
+        {
+          hint: 'Add the setting to the schema in apps/server/src/core/config.ts and read ctx.config.modules (or ctx.config.moduleEnv for a module-owned parser). Spreading process.env into a child process env is allowed.',
+        },
+      ],
+    },
+  },
+  {
+    files: [...TESTS.map((t) => `apps/server/src/${t}`), 'apps/server/test/**/*.ts'],
+    plugins: { hive },
+    rules: {
+      'hive/no-process-env': [
+        'error',
+        {
+          mode: 'test',
+          allowKeys: {
+            HIVE_CODEX_BIN: 'read by the codex plugin (plugins/codex) inside the server process, not a server setting',
+          },
+          hint: 'Pass server settings through createTestApp({ env }) or loadConfig({...}).',
+        },
       ],
     },
   },

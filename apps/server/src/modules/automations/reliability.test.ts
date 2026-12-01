@@ -8,9 +8,6 @@ import { backoffSeconds, clampInterval, publicSettings, scrubSecrets } from './p
 import { renderDeep } from './template.ts';
 import type { AutomationDef, AutomationRunRecord, IntegrationSummary, ScheduleTrigger } from './types.ts';
 
-// the test drives the poll loop and the catch-up itself
-process.env['HIVE_AUTOMATIONS_BACKGROUND'] = '0';
-
 let t: TestApp;
 let owner: { token: string; id: Id };
 let member: { token: string; id: Id };
@@ -146,7 +143,8 @@ async function runsOf(id: Id): Promise<AutomationRunRecord[]> {
 }
 
 beforeAll(async () => {
-  t = await createTestApp({ modules: ['automations'] });
+  // the test drives the poll loop and the catch-up itself
+  t = await createTestApp({ modules: ['automations'], env: { HIVE_AUTOMATIONS_BACKGROUND: '0' } });
   const a = await t.login('owner@example.com', 'Ola');
   const b = await t.login('member@example.com', 'Marek');
   owner = { token: a.token, id: a.user.id };

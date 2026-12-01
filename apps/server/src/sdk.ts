@@ -13,7 +13,7 @@ export type { ServiceRegistry } from './core/services.ts';
 export type { AuthApi, AuthUser, OrgContext } from './core/auth/guards.ts';
 export type { PresenceApi } from './core/ws.ts';
 export type { PluginRegistry, LoadedPlugin, PluginVersionInfo } from './core/plugins.ts';
-export type { HiveConfig } from './core/config.ts';
+export type { AgentRuntimeMode, HiveConfig, ModuleEnvKey, ModuleSettings } from './core/config.ts';
 export type { Logger } from './core/logger.ts';
 export type { AuditInput } from './core/audit.ts';
 export type { Identity } from './core/identity.ts';

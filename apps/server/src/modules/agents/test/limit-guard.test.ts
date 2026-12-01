@@ -20,13 +20,6 @@ import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 
 /** F7 (pause at 95 % of the payer's limit) and F12 (autonomy brake of agent ↔ agent chains). */
 
-process.env['HIVE_TEAM_BACKGROUND'] = '0';
-// PLQ-529: the agents module reads the sweep interval of "Resume after reset" from `process.env`,
-// not from the config, so it is set here and not in `createTestApp({ env })` (that only builds
-// the config: the sweeper then ran on its 30 s default and the test passed or timed out by luck)
-const savedSweepMs = process.env['HIVE_LIMIT_PAUSE_SWEEP_MS'];
-process.env['HIVE_LIMIT_PAUSE_SWEEP_MS'] = '150';
-
 describe('limit guard (pure)', () => {
   const now = new Date('2026-11-28T12:00:00Z');
   const w = (id: string, usedPercent: number | null, resetsAt: string | null = '2026-11-28T14:00:00Z') => ({ id, label: id, usedPercent, resetsAt });
@@ -152,7 +145,8 @@ const pausesIn = async (ch: Channel) => (await api<{ pauses: LimitPause[] }>('GE
 beforeAll(async () => {
   // a Codex-like provider with the fake's code (PLQ-440: the chain brake reads its windows)
   pluginsDir = await writeFakePlugins({ withoutPlanMode: ['codex'] });
-  t = await createTestApp({ modules: ['agents'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'sdk' } });
+  // PLQ-529/PLQ-530: "Resume after reset" sweeps every 150 ms here (default 30 s)
+  t = await createTestApp({ modules: ['agents'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'sdk', HIVE_LIMIT_PAUSE_SWEEP_MS: '150' } });
   t.services.provide('chat', fakeChat);
   t.bus.on('notification', ({ notification }) => void notices.push(notification));
   ala = await t.login('ala@limits.test', 'Ala');
@@ -166,8 +160,6 @@ beforeAll(async () => {
 afterAll(async () => {
   await t?.close();
   await rm(pluginsDir, { recursive: true, force: true });
-  if (savedSweepMs === undefined) delete process.env['HIVE_LIMIT_PAUSE_SWEEP_MS'];
-  else process.env['HIVE_LIMIT_PAUSE_SWEEP_MS'] = savedSweepMs;
 });
 
 const notices: { kind: string; link?: string }[] = [];
@@ -230,8 +222,13 @@ describe('F7: a long run pauses at 95 % of the payer limit', () => {
     expect(new Date(decided.body.pause.resumeAt!).getTime()).toBe(new Date(pause.resetsAt!).getTime() + 60_000);
     // the window reset (new reading) and the resume time passed: the sweeper continues the run
     await setLimits(ala.user.id, 3);
+    // PLQ-530: the 150 ms sweep from createTestApp({ env }) reaches the module (default: 30 s)
+    expect(t.config.modules.limitPauseSweepMs).toBe(150);
+    const due = Date.now();
     await t.db`UPDATE agent_run_pauses SET resume_at = now() - interval '1 second' WHERE id = ${pause.id}`;
     expect((await run.done).status).toBe('succeeded');
+    // a generous bound for a loaded CI host, still far below the 30 s default interval
+    expect(Date.now() - due).toBeLessThan(5_000);
     expect((await pausesIn(ch))[0]!.status).toBe('resumed');
   });
 

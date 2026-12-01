@@ -77,7 +77,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
         };
       },
     });
-    if (process.env['HIVE_TEAM_BACKGROUND'] !== '0') {
+    if (ctx.config.modules.teamBackground) {
       timer = setInterval(() => void service.sweep().catch((err: unknown) => ctx.log.warn({ err }, 'team sweep failed')), SWEEP_MS);
       timer.unref();
     }

@@ -1190,7 +1190,7 @@ export class RunManager {
    * stop the run here (interrupt the session; `#finalize` parks it instead of ending it).
    */
   async #atStepBoundary(live: LiveRun, agent: Pick<AgentDetails, 'id' | 'provider'>): Promise<void> {
-    if (process.env['HIVE_LIMIT_PAUSE'] === '0') return;
+    if (!this.#d.ctx.config.modules.limitPause) return;
     const idle = () => live.limitOverride || live.limitPausing !== null || live.parked || live.finished || live.abort.signal.aborted;
     if (idle()) return;
     let hit = live.limitHit;
@@ -1808,7 +1808,7 @@ export class RunManager {
       if (!tokens) throw new Error('run tokens unavailable');
       const token = await tokens.issue(runId);
       // the session runs as the executor's uid with the executor's Claude login (PLAN §5a)
-      const isolation = coreIsolation(live.executorUserId, coreIsolationConfig());
+      const isolation = coreIsolation(live.executorUserId, coreIsolationConfig(ctx.config.moduleEnv));
       const configDir = providers.configDir(live.executorUserId, agent.provider);
       // the session's uid must be able to reach the login dir (the daemon makes the dir itself theirs)
       await mkdir(configDir, { recursive: true, mode: 0o700 });

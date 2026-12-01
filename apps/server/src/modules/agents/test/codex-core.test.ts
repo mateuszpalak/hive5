@@ -22,7 +22,8 @@ let member: AuthTokenResponse;
 let core: FakeCore;
 let base: string;
 let pluginsDir: string;
-const saved = { bin: process.env['HIVE_CODEX_BIN'], runtime: process.env['HIVE_AGENT_RUNTIME'], socket: process.env['HIVE5_CORE_SOCKET'] };
+// HIVE_CODEX_BIN is read by the codex plugin (not a server setting), so it stays in process.env
+const savedBin = process.env['HIVE_CODEX_BIN'];
 
 beforeAll(async () => {
   base = await mkdtemp(join(tmpdir(), 'hcx-'));
@@ -35,9 +36,10 @@ beforeAll(async () => {
   await rm(fakeClaude, { recursive: true, force: true });
   await cp(join(REPO, 'plugins/codex/1.1.0'), join(pluginsDir, 'codex', '1.1.0'), { recursive: true });
   process.env['HIVE_CODEX_BIN'] = join(REPO, 'plugins/codex/test/fake-codex.mjs');
-  process.env['HIVE_AGENT_RUNTIME'] = 'core';
-  process.env['HIVE5_CORE_SOCKET'] = join(base, 'core.sock');
-  t = await createTestApp({ modules: ['agents'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_CATALOG_DIR: await mkdtemp(join(tmpdir(), 'hcx-cat-')) } });
+  t = await createTestApp({
+    modules: ['agents'],
+    env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_CATALOG_DIR: await mkdtemp(join(tmpdir(), 'hcx-cat-')), HIVE_AGENT_RUNTIME: 'core', HIVE5_CORE_SOCKET: join(base, 'core.sock') },
+  });
   member = await t.login('ala@example.com', 'Ala');
 });
 
@@ -46,14 +48,8 @@ afterAll(async () => {
   await core?.close();
   await rm(pluginsDir, { recursive: true, force: true });
   await rm(base, { recursive: true, force: true });
-  for (const [k, v] of [
-    ['HIVE_CODEX_BIN', saved.bin],
-    ['HIVE_AGENT_RUNTIME', saved.runtime],
-    ['HIVE5_CORE_SOCKET', saved.socket],
-  ] as const) {
-    if (v === undefined) delete process.env[k];
-    else process.env[k] = v;
-  }
+  if (savedBin === undefined) delete process.env['HIVE_CODEX_BIN'];
+  else process.env['HIVE_CODEX_BIN'] = savedBin;
 });
 
 describe('Codex in hive5-core (PLQ-427)', () => {

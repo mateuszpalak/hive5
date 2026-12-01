@@ -9,9 +9,6 @@ import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
  * `keepSize` reaches the device.
  */
 
-// a short lease for this file only (read when the module registers)
-process.env['HIVE_RUNNER_LIVE_LEASE_MS'] = '300';
-
 let t: TestApp;
 let base: string;
 let owner: AuthTokenResponse;
@@ -48,7 +45,8 @@ const agent: LocalSession = {
 const detached: { attachId: string; reason: string }[] = [];
 
 beforeAll(async () => {
-  t = await createTestApp({ modules: ['runners'] });
+  // a short lease for this app only (read when the module registers)
+  t = await createTestApp({ modules: ['runners'], env: { HIVE_RUNNER_LIVE_LEASE_MS: '300' } });
   await t.app.listen({ host: '127.0.0.1', port: 0 });
   const addr = t.app.server.address();
   base = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 0}`;
@@ -59,7 +57,6 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  delete process.env['HIVE_RUNNER_LIVE_LEASE_MS'];
   await t?.close();
 });
 

@@ -20,8 +20,6 @@ import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 
 /** Agents learn from people: private feedback → lessons, reply style per person, instruction proposals. */
 
-process.env['HIVE_TEAM_BACKGROUND'] = '0';
-
 const A = '11111111-1111-4111-8111-111111111111';
 
 describe('learning (pure)', () => {

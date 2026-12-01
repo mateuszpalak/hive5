@@ -19,11 +19,6 @@ const REMINDER_TICK_MS = 20_000;
 /** temporary channels past their TTL are archived within this interval (HIVE_CHAT_TTL_SWEEP_MS) */
 const TTL_SWEEP_MS = 10 * 60_000;
 
-function intervalFromEnv(name: string, fallback: number): number {
-  const v = Number(process.env[name]);
-  return Number.isFinite(v) && v >= 1000 ? v : fallback;
-}
-
 /**
  * Chat module (PLAN §3): channels, DMs, threads, reactions, mentions, unread, search, agent turns
  * streamed into conversations, and the "Create a task from the conversation" / "Save to knowledge" actions.
@@ -116,8 +111,8 @@ export async function register(ctx: ModuleContext): Promise<void> {
         .catch((err) => ctx.log.warn({ err }, 'channel ttl sweep failed'))
         .finally(() => (sweeping = false));
     };
-    timers.push(setInterval(fire, intervalFromEnv('HIVE_CHAT_REMINDER_TICK_MS', REMINDER_TICK_MS)));
-    timers.push(setInterval(sweep, intervalFromEnv('HIVE_CHAT_TTL_SWEEP_MS', TTL_SWEEP_MS)));
+    timers.push(setInterval(fire, ctx.config.modules.chatReminderTickMs ?? REMINDER_TICK_MS));
+    timers.push(setInterval(sweep, ctx.config.modules.chatTtlSweepMs ?? TTL_SWEEP_MS));
     timers.push(setTimeout(fire, 5_000), setTimeout(sweep, 60_000));
     for (const t of timers) t.unref();
     const gc = () =>
