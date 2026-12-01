@@ -4,7 +4,7 @@ import type { AuthTokenResponse, PreviewFeatureDescriptor } from '@hive/contract
 import { buildApp, type HiveApp } from '../src/app.ts';
 import { loadConfig, type HiveConfig } from '../src/core/config.ts';
 import type { GoogleOAuth } from '../src/core/auth/google.ts';
-import { createLogger } from '../src/core/logger.ts';
+import { createLogger, type Logger } from '../src/core/logger.ts';
 import { createTestDatabase, dropDatabase } from './test-db.ts';
 
 export interface TestApp extends HiveApp {
@@ -24,6 +24,8 @@ export interface TestAppOptions {
   modulesDir?: string;
   /** preview feature descriptors (default: preview-features.json) */
   previewFeatures?: PreviewFeatureDescriptor[];
+  /** logger to use instead of the silent one (tests that read the startup log) */
+  log?: Logger;
 }
 
 /**
@@ -51,7 +53,7 @@ export async function createTestApp(opts: TestAppOptions = {}): Promise<TestApp>
   });
   const hive = await buildApp({
     config,
-    log: createLogger({ level: process.env['TEST_LOG_LEVEL'] ?? 'silent' }),
+    log: opts.log ?? createLogger({ level: process.env['TEST_LOG_LEVEL'] ?? 'silent' }),
     ...(opts.modules || !opts.modulesDir ? { modules: opts.modules ?? [] } : {}),
     ...(opts.google !== undefined ? { google: opts.google } : {}),
     ...(opts.modulesDir ? { modulesDir: opts.modulesDir } : {}),
