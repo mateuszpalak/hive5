@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import semver from 'semver';
-import type { CatalogItem, Id, Installation, InstalledItem, Json, JsonObject, MarketplaceService, WorkflowGraph } from '@hive/contracts';
+import { toJsonObject, type CatalogItem, type Id, type Installation, type InstalledItem, type Json, type JsonObject, type MarketplaceService, type WorkflowGraph } from '@hive/contracts';
 import type { AppContext, SettingsField, ToolDefinition } from '@hive/plugin-sdk';
 import { MANIFEST_FILE } from '@hive/plugin-sdk/node';
 import type { ModuleContext, Queryable } from '../../sdk.ts';
@@ -78,11 +78,8 @@ export function matchesQuery(v: CatalogVersion, query: string): boolean {
   return terms.every((t) => hay.includes(t));
 }
 
-/**
- * Installation as the shared contract types it. Channel templates are a v3 kind the contracts do
- * not list in `MarketplaceKind` yet; consumers compare `kind` with the kinds they handle.
- */
-export const asInstallation = (view: InstallationView): Installation => view as unknown as Installation;
+/** Installation as the shared contract types it (`MarketplaceKind` includes `channel-template`). */
+export const asInstallation = (view: InstallationView): Installation => view;
 
 function mapResolveError(err: unknown): never {
   if (err instanceof ResolveError) {
@@ -398,7 +395,7 @@ export function createMarketplaceService(ctx: ModuleContext): MarketplaceService
 
     async list({ orgId, kind, query }) {
       const items = await service.listAll({ orgId, ...(kind ? { kind } : {}), ...(query ? { query } : {}) });
-      return items as unknown as CatalogItem[];
+      return items;
     },
 
     async listAll({ orgId, kind, query }) {
@@ -564,7 +561,7 @@ export function createMarketplaceService(ctx: ModuleContext): MarketplaceService
       if (!entry) return null;
       const dir = await dirFor(orgId, entry);
       const manifest = await resolvedManifest(entry, dir);
-      return { installation: view(row, index), manifest: manifest as unknown as JsonObject, dir };
+      return { installation: view(row, index), manifest: toJsonObject(manifest), dir };
     },
 
     async setEnabled({ orgId, kind, slug, enabled, actingUserId }) {

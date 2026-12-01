@@ -109,7 +109,8 @@ export function useRunDetail(runId: Id) {
     if (run.id !== runId) return;
     qc.setQueryData<RunDetail>(key, (prev) => {
       if (!prev) return prev;
-      const view = run as unknown as RunView;
+      // the server emits its run view (workflowName, edgeStates, step meta); the event contract types the narrower WorkflowRun
+      const view = run as RunView;
       // events carry the full step history; keep local steps when missing
       return { ...prev, run: { ...prev.run, ...view, steps: view.steps?.length ? view.steps : prev.run.steps } };
     });

@@ -1,4 +1,4 @@
-import { apiErrorBody, type ApiErrorBody, type Actor, type Id, type JsonObject, type ProjectSettings, type TaskPriority, type UpdateTaskInput } from '@hive/contracts';
+import { apiErrorBody, toJsonObject, type ApiErrorBody, type Actor, type Id, type JsonObject, type ProjectSettings, type TaskPriority, type UpdateTaskInput } from '@hive/contracts';
 import type { AppContext, AppPlugin, WebhookRequest } from '@hive/plugin-sdk';
 import type { ModuleContext } from '../../sdk.ts';
 import { createPluginKv } from '../../sdk.ts';
@@ -267,7 +267,7 @@ export function createLinearBridge(ctx: ModuleContext, service: TasksServiceImpl
         priority: fields.priority,
         labels: fields.labels,
         dueAt: fields.dueAt,
-        context: { ...existing.context, linear: { ...lin } as unknown as JsonObject },
+        context: { ...existing.context, linear: toJsonObject({ ...lin }) },
       };
       // PLQ-456 (D36): the issue moved to another Linear team → the task follows to the board of
       // that team in the same project (when there is one); otherwise it stays where it is.
@@ -325,7 +325,7 @@ export function createLinearBridge(ctx: ModuleContext, service: TasksServiceImpl
         dueAt: fields.dueAt,
         assignee: uid ? { kind: 'user', id: uid } : null,
         source: { kind: 'linear', externalId: fields.externalId, url: fields.url },
-        context: { linear: lin as unknown as JsonObject },
+        context: { linear: toJsonObject(lin) },
         links: [{ kind: 'url', url: fields.url, title: `Linear ${fields.identifier}` }],
       },
       SYSTEM,
