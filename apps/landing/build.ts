@@ -1,6 +1,6 @@
 /**
  * Builds the Hive5 landing page.
- *   node apps/landing/build.ts            -> apps/landing/dist (Worker static assets: index.html, _headers, install.sh, img/, video/)
+ *   node apps/landing/build.ts            -> apps/landing/dist (Worker static assets: index.html, _headers, install.sh, runner.sh, img/, video/)
  *   node apps/landing/build.ts --preview <file>  -> one self-contained fragment (no <html>/<head> wrapper) for previews
  * src/page.html holds the content; placeholders: {{hero:media}}/{{hero:css}}/{{hero:js}} (src/hero-video.*), {{icon:<logo key from apps/web/src/modules/marketplace/logos/data.ts>}}, {{glyph:<name>}}, {{asset:bee}}.
  */
@@ -88,7 +88,7 @@ if (args[0] === '--preview') {
   mkdirSync(dist, { recursive: true });
   const full = page(html);
   writeFileSync(join(dist, 'index.html'), full);
-  for (const f of ['favicon.svg', '_headers', 'install.sh']) copyFileSync(join(root, 'public', f), join(dist, f));
+  for (const f of ['favicon.svg', '_headers', 'install.sh', 'runner.sh']) copyFileSync(join(root, 'public', f), join(dist, f));
   cpSync(join(root, 'public/img'), join(dist, 'img'), { recursive: true });
   cpSync(join(root, 'public/video'), join(dist, 'video'), { recursive: true }); // hero loop, rendered by video/render.mjs
   console.log(`built -> ${join(dist, 'index.html')}`);

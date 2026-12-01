@@ -130,3 +130,79 @@ export class PairingsRepo {
     await this.#db`UPDATE runner_pairings SET token_enc = NULL WHERE token_enc IS NOT NULL AND expires_at < now()`;
   }
 }
+
+/**
+ * One-time runner pairing tokens (PLQ-506, migration 805): an org admin mints a short-lived,
+ * single-use token with scope `runner`; a headless machine redeems it once for a device token
+ * owned by that admin. Only the HMAC of the token is stored.
+ */
+export interface PairingTokenRow {
+  id: Id;
+  orgId: Id;
+  createdBy: Id;
+  tokenHash: string;
+  scope: 'runner';
+  name: string | null;
+  myDevice: boolean;
+  createdAt: IsoDate;
+  expiresAt: IsoDate;
+  usedAt: IsoDate | null;
+  usedIp: string | null;
+  deviceId: Id | null;
+  revokedAt: IsoDate | null;
+}
+
+export type PairingTokenStatus = 'active' | 'used' | 'expired' | 'revoked';
+
+export function pairingTokenStatus(row: Pick<PairingTokenRow, 'usedAt' | 'revokedAt' | 'expiresAt'>, now = Date.now()): PairingTokenStatus {
+  if (row.usedAt) return 'used';
+  if (row.revokedAt) return 'revoked';
+  return new Date(row.expiresAt).getTime() <= now ? 'expired' : 'active';
+}
+
+export class PairingTokensRepo {
+  readonly #db: Queryable;
+  constructor(db: Queryable) {
+    this.#db = db;
+  }
+
+  async create(input: { orgId: Id; createdBy: Id; tokenHash: string; name: string | null; myDevice: boolean; expiresAt: Date }): Promise<PairingTokenRow> {
+    const [row] = await this.#db<PairingTokenRow[]>`
+      INSERT INTO runner_pairing_tokens (org_id, created_by, token_hash, name, my_device, expires_at)
+      VALUES (${input.orgId}, ${input.createdBy}, ${input.tokenHash}, ${input.name}, ${input.myDevice}, ${input.expiresAt})
+      RETURNING *`;
+    return row!;
+  }
+
+  /** the org's tokens of the last 7 days, newest first */
+  async recent(orgId: Id): Promise<PairingTokenRow[]> {
+    return this.#db<PairingTokenRow[]>`
+      SELECT * FROM runner_pairing_tokens WHERE org_id = ${orgId} AND created_at > now() - interval '7 days'
+      ORDER BY created_at DESC LIMIT 100`;
+  }
+
+  /** active → used, atomically (exactly one redeem wins); null when unknown, used, expired or revoked */
+  async consume(tokenHash: string, ip: string | null): Promise<PairingTokenRow | null> {
+    const [row] = await this.#db<PairingTokenRow[]>`
+      UPDATE runner_pairing_tokens SET used_at = now(), used_ip = ${ip}
+      WHERE token_hash = ${tokenHash} AND scope = 'runner' AND used_at IS NULL AND revoked_at IS NULL AND expires_at > now()
+      RETURNING *`;
+    return row ?? null;
+  }
+
+  async setDevice(id: Id, deviceId: Id): Promise<void> {
+    await this.#db`UPDATE runner_pairing_tokens SET device_id = ${deviceId} WHERE id = ${id}`;
+  }
+
+  /** active → revoked; false when it is unknown in this org or not active any more */
+  async revoke(id: Id, orgId: Id): Promise<boolean> {
+    const rows = await this.#db`
+      UPDATE runner_pairing_tokens SET revoked_at = now()
+      WHERE id = ${id} AND org_id = ${orgId} AND used_at IS NULL AND revoked_at IS NULL RETURNING id`;
+    return rows.length === 1;
+  }
+
+  async cleanup(): Promise<void> {
+    await this.#db`DELETE FROM runner_pairing_tokens WHERE expires_at < now() - interval '30 days'`;
+  }
+}

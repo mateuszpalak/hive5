@@ -1014,3 +1014,24 @@ follows in code and product), **links**.
   decision. The app (`apps/web`) is not affected: it keeps light and dark themes (`AGENTS.md` §7,
   `docs/DESIGN.md`).
 - **Links:** PLQ-503.
+
+## D48 (2026-12-01) Runners on a VPS: one-time admin tokens, the device belongs to the admin
+
+- **Context:** PLQ-506, owner request. A Linux server should become a runner with one command and
+  without anybody confirming a pairing code at a screen (later from Settings → Devices → "Add
+  VPS", PLQ-507). Until now a device was paired either by its logged-in owner (desktop) or by a
+  person confirming a device code.
+- **Decision:** only an **org admin** can mint a **one-time runner pairing token** (`hive_rpt_…`,
+  scope `runner`, single use, 15 minutes by default and at most 60, only its HMAC stored, audited,
+  revocable). Redeeming it creates a device **owned by the admin who minted it**, in that admin's
+  org; it is not a `my-device` target unless the token says so. A token stops working when its
+  creator is no longer an admin. The machine is trusted like any other device: it gets the jobs
+  its owner (and the people the owner shares it with) send to it, through the same `/ws/runner`
+  device token; no server secrets go to it (`docs/HIVE5-CORE.md` §10.5, §13). The VPS installer
+  is `https://hive5.run/runner.sh` with static `hive5-core` binaries from the same R2 bucket as
+  the desktop packages; it runs the daemon as a dedicated `hive5` system user under a hardened
+  systemd unit, sessions sandboxed with bubblewrap where available.
+- **Consequences:** members pair their own machines with the device-code flow as before. Who pays
+  for runs on the VPS does not change (D9: the run's payer; the Claude login on the VPS is the
+  `hive5` user's own). Leaked tokens are worthless after one use or 15 minutes.
+- **Links:** PLQ-506, PLQ-507, `docs/RUNNER-VPS.md`.

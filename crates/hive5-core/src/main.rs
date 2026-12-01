@@ -188,15 +188,29 @@ enum Cmd {
         /// repository mapping repoId=/abs/path (PLQ-455)
         #[arg(long = "repo")]
         repos: Vec<String>,
+        /// only store the settings (server, token, name, mappings) and exit, e.g. before a
+        /// service manager starts `hive5-core daemon --foreground --runner`
+        #[arg(long)]
+        no_start: bool,
         #[command(flatten)]
         daemon: DaemonOpts,
     },
-    /// pair this machine with a Hive5 server (device code)
+    /// pair this machine with a Hive5 server (device code, or a one-time pairing token)
     Pair {
         #[arg(long)]
         server: String,
         #[arg(long)]
         name: Option<String>,
+        /// one-time pairing token (`hive_rpt_…`) read from this file, `-` = stdin; the
+        /// HIVE5_PAIRING_TOKEN environment variable works too. Without one: device-code flow.
+        #[arg(long)]
+        token_file: Option<PathBuf>,
+        /// project mapping id=/abs/path, stored after pairing
+        #[arg(long = "project")]
+        projects: Vec<String>,
+        /// repository mapping repoId=/abs/path, stored after pairing
+        #[arg(long = "repo")]
+        repos: Vec<String>,
     },
     /// guard hook of an agent session (started by Claude Code from the session's settings file)
     Hook {
@@ -265,8 +279,8 @@ fn main() -> ExitCode {
     let code = match cmd {
         Cmd::Daemon(o) => daemon(&root.loc, o),
         Cmd::Server(ServerCmd::Start(o)) => daemon(&root.loc, DaemonOpts { foreground: false, ..o }),
-        Cmd::Runner { server, device_token, token_file, name, projects, repos, daemon: o } => {
-            runner(&root.loc, server, device_token, token_file, name, Mappings { projects, repos }, o)
+        Cmd::Runner { server, device_token, token_file, name, projects, repos, no_start, daemon: o } => {
+            runner(&root.loc, server, (device_token, token_file), name, Mappings { projects, repos }, no_start, o)
         }
         Cmd::Hook { config, state } => hive5_core::hook::run(&config, &state),
         Cmd::McpPermission { socket } => {
@@ -285,23 +299,7 @@ fn main() -> ExitCode {
             print!("{}", if json_schema { hive5_core::protocol::json_schema_pretty() } else { hive5_core::openrpc::pretty() });
             exit::OK
         }
-        Cmd::Pair { server, name } => {
-            let paths = root.loc.paths();
-            let name = name.unwrap_or_else(hostname);
-            block_on(async move {
-                let _ = rustls::crypto::ring::default_provider().install_default();
-                match hive5_core::runner::pairing::pair(&paths, &server, &name).await {
-                    Ok(id) => {
-                        println!("Device paired{}. Run: hive5-core runner", if id.is_empty() { String::new() } else { format!(" ({id})") });
-                        exit::OK
-                    }
-                    Err(e) => {
-                        eprintln!("hive5-core pair: {e}");
-                        exit::RUNTIME
-                    }
-                }
-            })
-        }
+        Cmd::Pair { server, name, token_file, projects, repos } => pair(&root.loc, server, name, token_file, Mappings { projects, repos }),
         other => {
             let paths = root.loc.paths();
             block_on(client_command(paths, other))
@@ -339,19 +337,103 @@ fn daemon(loc: &Loc, o: DaemonOpts) -> i32 {
     })
 }
 
-/// `--project id=path` and `--repo id=path` of `hive5-core runner`
+/// `--project id=path` and `--repo id=path` of `hive5-core runner` / `pair`
 struct Mappings {
     projects: Vec<String>,
     repos: Vec<String>,
 }
 
+impl Mappings {
+    fn is_empty(&self) -> bool {
+        self.projects.is_empty() && self.repos.is_empty()
+    }
+
+    fn apply(self, cfg: &mut hive5_core::runner::RunnerConfig) -> Result<(), &'static str> {
+        for p in self.projects {
+            let (id, path) = p.split_once('=').ok_or("--project expects id=/path")?;
+            cfg.projects.insert(id.to_string(), path.to_string());
+        }
+        for p in self.repos {
+            let (id, path) = p.split_once('=').ok_or("--repo expects id=/path")?;
+            cfg.repos.insert(id.to_string(), path.to_string());
+        }
+        Ok(())
+    }
+}
+
+/// The one-time pairing token of `hive5-core pair`: `--token-file` (`-` = stdin), else
+/// `HIVE5_PAIRING_TOKEN`. Never a command-line value (it would show in the process list).
+fn pairing_token(token_file: Option<PathBuf>) -> Result<Option<String>, String> {
+    let raw = match token_file {
+        Some(f) if f.as_os_str() == "-" => {
+            let mut s = String::new();
+            std::io::Read::read_to_string(&mut std::io::Read::take(std::io::stdin(), 4096), &mut s)
+                .map_err(|e| format!("cannot read the token from stdin: {e}"))?;
+            Some(s)
+        }
+        Some(f) => Some(std::fs::read_to_string(&f).map_err(|e| format!("cannot read {}: {e}", f.display()))?),
+        None => std::env::var("HIVE5_PAIRING_TOKEN").ok(),
+    };
+    Ok(raw.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()))
+}
+
+fn pair(loc: &Loc, server: String, name: Option<String>, token_file: Option<PathBuf>, mappings: Mappings) -> i32 {
+    let paths = loc.paths();
+    let name = name.unwrap_or_else(hostname);
+    if let Err(e) = hive5_core::runner::ws_url(&server) {
+        eprintln!("hive5-core pair: {e}");
+        return exit::USAGE;
+    }
+    let token = match pairing_token(token_file) {
+        Ok(t) => t,
+        Err(e) => {
+            eprintln!("hive5-core pair: {e}");
+            return exit::USAGE;
+        }
+    };
+    let code = block_on(async {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let res = match &token {
+            Some(t) => hive5_core::runner::pairing::redeem(&paths, &server, &name, t).await,
+            None => hive5_core::runner::pairing::pair(&paths, &server, &name).await,
+        };
+        match res {
+            Ok(id) => {
+                println!("Device paired{}. Run: hive5-core runner", if id.is_empty() { String::new() } else { format!(" ({id})") });
+                exit::OK
+            }
+            Err(e) => {
+                eprintln!("hive5-core pair: {e}");
+                if e.is::<hive5_core::runner::pairing::TokenRejected>() {
+                    exit::UNAUTHORIZED
+                } else {
+                    exit::RUNTIME
+                }
+            }
+        }
+    });
+    if code != exit::OK || mappings.is_empty() {
+        return code;
+    }
+    let mut cfg = hive5_core::runner::RunnerConfig::load(&paths);
+    if let Err(e) = mappings.apply(&mut cfg) {
+        eprintln!("hive5-core pair: {e}");
+        return exit::USAGE;
+    }
+    if let Err(e) = cfg.save(&paths) {
+        eprintln!("hive5-core pair: {e}");
+        return exit::RUNTIME;
+    }
+    exit::OK
+}
+
 fn runner(
     loc: &Loc,
     server: Option<String>,
-    token: Option<String>,
-    token_file: Option<PathBuf>,
+    (token, token_file): (Option<String>, Option<PathBuf>),
     name: Option<String>,
     mappings: Mappings,
+    no_start: bool,
     o: DaemonOpts,
 ) -> i32 {
     let paths = loc.paths();
@@ -387,19 +469,9 @@ fn runner(
     if name.is_some() {
         cfg.name = name;
     }
-    for p in mappings.projects {
-        let Some((id, path)) = p.split_once('=') else {
-            eprintln!("hive5-core: --project expects id=/path");
-            return exit::USAGE;
-        };
-        cfg.projects.insert(id.to_string(), path.to_string());
-    }
-    for p in mappings.repos {
-        let Some((id, path)) = p.split_once('=') else {
-            eprintln!("hive5-core: --repo expects id=/path");
-            return exit::USAGE;
-        };
-        cfg.repos.insert(id.to_string(), path.to_string());
+    if let Err(e) = mappings.apply(&mut cfg) {
+        eprintln!("hive5-core: {e}");
+        return exit::USAGE;
     }
     if cfg.server.is_none() || hive5_core::runner::read_token(&paths).is_none() {
         eprintln!("hive5-core: no server or token: use --server and --device-token, or hive5-core pair");
@@ -409,6 +481,9 @@ fn runner(
     if let Err(e) = cfg.save(&paths) {
         eprintln!("hive5-core: {e}");
         return exit::RUNTIME;
+    }
+    if no_start {
+        return exit::OK;
     }
     daemon(loc, DaemonOpts { foreground: true, runner: true, ..o })
 }
