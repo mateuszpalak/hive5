@@ -24,6 +24,8 @@ subscribeLocale(() => void queryClient.invalidateQueries({ queryKey: ['dashboard
 export const coreKeys = {
   me: ['core', 'me'] as const,
   authConfig: ['core', 'auth-config'] as const,
+  /** PLQ-527: GET /api/setup (does the server still need its first admin?) */
+  setupStatus: ['core', 'setup-status'] as const,
   projects: (orgId: string) => ['core', 'projects', orgId] as const,
   members: (orgId: string) => ['core', 'members', orgId] as const,
   /** one member with profile (GET /api/orgs/:orgId/members/:userId) */

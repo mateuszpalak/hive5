@@ -1,6 +1,6 @@
-import type { AuthTokenResponse } from '@hive/contracts';
+import { setupStatusResponseSchema, type AuthTokenResponse, type SetupStatusResponse } from '@hive/contracts';
 import { platform } from '@/platform';
-import { api, apiUrl } from './api';
+import { api, ApiError, apiUrl } from './api';
 import { libMessages } from './messages';
 
 function base64url(bytes: Uint8Array): string {
@@ -67,10 +67,40 @@ export function watchLateNativeLogin(onDone: (error?: string) => void): () => vo
   });
 }
 
-export async function devLogin(email: string, name?: string): Promise<void> {
-  const client = platform.isNative ? (platform.kind === 'mobile' ? 'mobile' : 'desktop') : 'web';
-  const res = await api.post<AuthTokenResponse>('/auth/dev-login', { email, ...(name ? { name } : {}), client });
+/** the session client this app signs in as (native apps keep a bearer token, the browser gets a cookie) */
+function sessionClient(): 'web' | 'desktop' | 'mobile' {
+  return platform.isNative ? (platform.kind === 'mobile' ? 'mobile' : 'desktop') : 'web';
+}
+
+async function keepSession(res: AuthTokenResponse): Promise<void> {
   if (platform.isNative) await platform.setToken(res.token);
+}
+
+export async function devLogin(email: string, name?: string): Promise<void> {
+  await keepSession(await api.post<AuthTokenResponse>('/auth/dev-login', { email, ...(name ? { name } : {}), client: sessionClient() }));
+}
+
+/** PLQ-527 (D50): e-mail + password sign-in. Rejects with `ApiError` (`invalid_credentials`, `forbidden`, `rate_limited`). */
+export async function passwordLogin(email: string, password: string): Promise<void> {
+  await keepSession(await api.post<AuthTokenResponse>('/api/auth/password', { email, password, client: sessionClient() }));
+}
+
+/**
+ * PLQ-527 (D50): create the first admin with the one-time setup token, then sign in as them.
+ * Rejects with `ApiError` (`invalid_setup_token`, `already_set_up`, `weak_password`, `rate_limited`).
+ */
+export async function setupFirstAdmin(body: { token: string; email: string; name: string; password: string }): Promise<void> {
+  await keepSession(await api.post<AuthTokenResponse>('/api/setup/admin', { ...body, client: sessionClient() }));
+}
+
+/** PLQ-527: does the server still need its first admin? A server older than PLQ-523 (404) does not. */
+export async function fetchSetupStatus(): Promise<SetupStatusResponse> {
+  try {
+    return await api.get('/api/setup', setupStatusResponseSchema, { noOrg: true });
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) return { needsSetup: false };
+    throw err;
+  }
 }
 
 export async function logout(): Promise<void> {

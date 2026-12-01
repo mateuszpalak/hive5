@@ -3,10 +3,14 @@ import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FlaskConical, Server } from 'lucide-react';
 import { api } from '@/lib/api';
-import { devLogin, loginWithGoogle, watchLateNativeLogin } from '@/lib/auth';
+import { devLogin, fetchSetupStatus, loginWithGoogle, watchLateNativeLogin } from '@/lib/auth';
 import { coreKeys } from '@/lib/query';
 import { platform } from '@/platform';
 import { Button, Field, Input, Spinner, toast } from '@/ui';
+import { AdminSetupForm } from './first-run/AdminSetupForm';
+import { firstRunMessages } from './first-run/messages';
+import { PasswordLoginForm } from './first-run/PasswordLoginForm';
+import { knownSetupToken } from './first-run/setup-token';
 import { Logo } from './Logo';
 import { shellMessages } from './messages';
 
@@ -27,7 +31,19 @@ function GoogleIcon() {
 export function LoginPage({ onChangeServer }: { onChangeServer?: () => void }) {
   const { t } = shellMessages.useT();
   const qc = useQueryClient();
+  const fr = firstRunMessages.useT().t;
   const config = useQuery({ queryKey: coreKeys.authConfig, queryFn: () => api.get('/auth/config', authConfigResponseSchema, { noOrg: true }) });
+  // PLQ-527 (D50): a server without users asks for its first admin instead of a sign-in
+  const setup = useQuery({ queryKey: coreKeys.setupStatus, queryFn: fetchSetupStatus, retry: false });
+  const needsSetup = setup.data?.needsSetup === true;
+  const token = useQuery({
+    queryKey: [...coreKeys.setupStatus, 'known-token', platform.serverUrl()],
+    queryFn: () => knownSetupToken().catch(() => null),
+    enabled: needsSetup,
+    retry: false,
+    staleTime: Infinity,
+    gcTime: 0,
+  });
   const [busy, setBusy] = useState<'google' | 'dev' | null>(null);
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
@@ -37,6 +53,19 @@ export function LoginPage({ onChangeServer }: { onChangeServer?: () => void }) {
   const afterLogin = async () => {
     await qc.invalidateQueries({ queryKey: coreKeys.me });
   };
+  const afterSetup = async () => {
+    await qc.invalidateQueries({ queryKey: coreKeys.setupStatus });
+    await qc.invalidateQueries({ queryKey: coreKeys.authConfig });
+    await afterLogin();
+  };
+  const alreadySetUp = () => {
+    toast.info(fr('error.alreadySetUp'));
+    void qc.invalidateQueries({ queryKey: coreKeys.setupStatus });
+    void qc.invalidateQueries({ queryKey: coreKeys.authConfig });
+  };
+  const password = config.data?.password === true;
+  // D50: Google is optional; with password sign-in available an unconfigured Google button is noise
+  const showGoogle = Boolean(config.data?.google) || !password;
 
   // desktop: a hive5://auth code delivered after a relaunch / outside the waiting login
   useEffect(
@@ -79,25 +108,37 @@ export function LoginPage({ onChangeServer }: { onChangeServer?: () => void }) {
         <div className="flex flex-col items-center gap-3 text-center">
           <Logo className="size-14" />
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight">{t('login.title')}</h1>
+            <h1 className="text-2xl font-semibold tracking-tight">{needsSetup ? fr('title') : t('login.title')}</h1>
             <p className="mt-1 text-sm text-muted">{t('login.tagline')}</p>
           </div>
         </div>
 
         <div className="space-y-4 rounded-2xl border border-border bg-surface p-6 shadow-pop">
-          {config.isLoading ? (
+          {config.isLoading || setup.isLoading || (needsSetup && token.isLoading) ? (
             <div className="flex justify-center py-4">
               <Spinner className="size-5 text-accent" />
             </div>
+          ) : needsSetup ? (
+            <AdminSetupForm knownToken={token.data ?? null} onDone={afterSetup} onAlreadySetUp={alreadySetUp} />
           ) : config.isError ? (
             <p className="text-center text-sm text-danger">{t('login.cannotConnect')}</p>
           ) : (
             <>
-              <Button variant="outline" size="lg" className="w-full" onClick={google} loading={busy === 'google'} disabled={!config.data?.google} icon={<GoogleIcon />}>
-                {t('login.google')}
-              </Button>
+              {password && <PasswordLoginForm onDone={afterLogin} />}
+              {password && showGoogle && (
+                <div className="flex items-center gap-3 text-xs text-muted" aria-hidden>
+                  <span className="h-px flex-1 bg-border" />
+                  {fr('password.or')}
+                  <span className="h-px flex-1 bg-border" />
+                </div>
+              )}
+              {showGoogle && (
+                <Button variant="outline" size="lg" className="w-full" onClick={google} loading={busy === 'google'} disabled={!config.data?.google} icon={<GoogleIcon />}>
+                  {t('login.google')}
+                </Button>
+              )}
               {busy === 'google' && platform.isNative && <p className="text-center text-xs text-muted">{t('login.finishInBrowser')}</p>}
-              {!config.data?.google && <p className="text-center text-xs text-muted">{t('login.googleMissing')}</p>}
+              {showGoogle && !config.data?.google && <p className="text-center text-xs text-muted">{t('login.googleMissing')}</p>}
               {urlError && <p className="text-center text-sm text-danger">{t('login.failedWith', { error: urlError })}</p>}
 
               {config.data?.devLogin && (

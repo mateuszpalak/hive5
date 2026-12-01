@@ -1,0 +1,255 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ReactNode } from 'react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { platform, type LocalServerStatus } from '@/platform';
+import { FirstRunPage } from '../FirstRunPage';
+import { LoginPage } from '../LoginPage';
+import { VPS_INSTALL_COMMAND } from './VpsStep';
+
+/** PLQ-527: first-run wizard steps and the sign-in page's first-admin / password forms (fake platform and fetch). */
+
+const LOCAL_URL = 'http://127.0.0.1:5480';
+const TOKEN = 'hive_setup_abcdefghijklmnopqrstuvwxyz';
+
+const wrap = (ui: ReactNode) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>);
+
+function setLocalAvailable(available: boolean) {
+  Object.defineProperty(platform.localServer, 'available', { value: available, configurable: true });
+}
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+}
+function apiError(status: number, code: string, message = code) {
+  return json({ error: { code, message } }, status);
+}
+
+type Route = (body: unknown) => Response | Promise<Response>;
+/** a fake server: `'METHOD /path'` → handler; records every request */
+function fakeServer(routes: Record<string, Route>) {
+  const calls: { key: string; body: unknown }[] = [];
+  const fetchMock = vi.fn(async (input: string, init?: RequestInit) => {
+    const path = new URL(input, 'http://localhost').pathname;
+    const key = `${init?.method ?? 'GET'} ${path}`;
+    const body: unknown = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
+    calls.push({ key, body });
+    const route = routes[key];
+    if (!route) return apiError(404, 'not_found');
+    return route(body);
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  return calls;
+}
+
+const user = { id: 'u1', email: 'ada@example.com', name: 'Ada', avatarUrl: null };
+const authOk = () => json({ token: 'session-token', expiresAt: '2027-01-01T00:00:00.000Z', user });
+
+beforeEach(() => {
+  sessionStorage.clear();
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  setLocalAvailable(false);
+});
+
+describe('first-run wizard (PLQ-527)', () => {
+  it('offers three paths; "Run on this computer" is disabled with a reason outside the desktop app', () => {
+    setLocalAvailable(false);
+    wrap(<FirstRunPage onDone={vi.fn()} />);
+    expect(screen.getByRole('button', { name: /Połącz z serwerem/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Postaw na swoim serwerze \(VPS\)/ })).toBeTruthy();
+    const local = screen.getByRole('button', { name: /Postaw na tym komputerze/ });
+    expect((local as HTMLButtonElement).disabled).toBe(true);
+    expect(local.textContent).toContain('Tylko w aplikacji desktopowej Hive5.');
+  });
+
+  it('connect: probes the address, saves it and finishes', async () => {
+    const probe = vi.spyOn(platform, 'probeServer').mockResolvedValue();
+    const save = vi.spyOn(platform, 'setServerUrl').mockResolvedValue();
+    const onDone = vi.fn();
+    wrap(<FirstRunPage onDone={onDone} />);
+    fireEvent.click(screen.getByRole('button', { name: /Połącz z serwerem/ }));
+    fireEvent.change(screen.getByLabelText('Adres serwera'), { target: { value: 'hive.example.com/' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Połącz' }));
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(probe).toHaveBeenCalledWith('https://hive.example.com');
+    expect(save).toHaveBeenCalledWith('https://hive.example.com');
+  });
+
+  it('local happy path: Docker ready, Start, then the app switches to the local server', async () => {
+    setLocalAvailable(true);
+    let state: LocalServerStatus = { state: 'notSetUp' };
+    vi.spyOn(platform.localServer, 'status').mockImplementation(async () => state);
+    const start = vi.spyOn(platform.localServer, 'start').mockImplementation(async () => {
+      state = { state: 'running', url: LOCAL_URL, port: 5480 };
+      return state;
+    });
+    const save = vi.spyOn(platform, 'setServerUrl').mockResolvedValue();
+    const onDone = vi.fn();
+    wrap(<FirstRunPage onDone={onDone} pollMs={50} />);
+    fireEvent.click(screen.getByRole('button', { name: /Postaw na tym komputerze/ }));
+    const states = await screen.findByTestId('local-server-state');
+    await waitFor(() => expect(states.textContent).toContain('Gotowy'));
+    expect(states.textContent).toContain('Nieskonfigurowany');
+    fireEvent.click(screen.getByRole('button', { name: 'Uruchom serwer' }));
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(start).toHaveBeenCalledOnce();
+    expect(save).toHaveBeenCalledWith(LOCAL_URL);
+  });
+
+  it('local: Docker missing shows the chip and an install link, no Start', async () => {
+    setLocalAvailable(true);
+    vi.spyOn(platform.localServer, 'status').mockResolvedValue({ state: 'dockerMissing' });
+    const open = vi.spyOn(platform, 'openExternal').mockResolvedValue();
+    wrap(<FirstRunPage onDone={vi.fn()} pollMs={1000} />);
+    fireEvent.click(screen.getByRole('button', { name: /Postaw na tym komputerze/ }));
+    const chip = await screen.findByText('Brak');
+    expect(chip.closest('[data-tone]')?.getAttribute('data-tone')).toBe('warning');
+    expect(screen.getByText(/Zainstaluj Docker Desktop/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Uruchom serwer' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Zainstaluj Dockera' }));
+    expect(open).toHaveBeenCalledWith('https://docs.docker.com/get-started/get-docker/');
+  });
+
+  it('local: a start that does not become healthy says so and offers Start again', async () => {
+    setLocalAvailable(true);
+    vi.spyOn(platform.localServer, 'status').mockResolvedValue({ state: 'stopped', port: 5480 });
+    vi.spyOn(platform.localServer, 'start').mockResolvedValue({ state: 'unhealthy', url: LOCAL_URL, port: 5480, detail: null });
+    const save = vi.spyOn(platform, 'setServerUrl').mockResolvedValue();
+    wrap(<FirstRunPage onDone={vi.fn()} pollMs={1000} />);
+    fireEvent.click(screen.getByRole('button', { name: /Postaw na tym komputerze/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Uruchom serwer' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('Serwer nie zdążył się uruchomić');
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('VPS: shows the command, keeps checking until the server answers, then keeps the token for the admin step', async () => {
+    const probe = vi.spyOn(platform, 'probeServer').mockRejectedValueOnce(new Error('connection refused')).mockRejectedValueOnce(new Error('connection refused')).mockResolvedValue();
+    const save = vi.spyOn(platform, 'setServerUrl').mockResolvedValue();
+    const onDone = vi.fn();
+    wrap(<FirstRunPage onDone={onDone} pollMs={10} />);
+    fireEvent.click(screen.getByRole('button', { name: /Postaw na swoim serwerze/ }));
+    expect(screen.getByTestId('vps-command').textContent).toBe(VPS_INSTALL_COMMAND);
+    fireEvent.change(screen.getByLabelText('Adres serwera'), { target: { value: 'https://hive.example.com' } });
+    fireEvent.change(screen.getByLabelText('Token konfiguracji'), { target: { value: TOKEN } });
+    fireEvent.click(screen.getByRole('button', { name: 'Sprawdź' }));
+    expect(await screen.findByText(/Czekam, aż serwer pod adresem https:\/\/hive.example.com odpowie/)).toBeTruthy();
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(probe).toHaveBeenCalledTimes(3);
+    expect(save).toHaveBeenCalledWith('https://hive.example.com');
+    expect(JSON.parse(sessionStorage.getItem('hive5.pendingSetupToken') ?? '{}')).toEqual({ serverUrl: 'https://hive.example.com', token: TOKEN });
+  });
+
+  it('VPS: a token without the hive_setup_ prefix is refused before checking', () => {
+    const probe = vi.spyOn(platform, 'probeServer').mockResolvedValue();
+    wrap(<FirstRunPage onDone={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: /Postaw na swoim serwerze/ }));
+    fireEvent.change(screen.getByLabelText('Adres serwera'), { target: { value: 'https://hive.example.com' } });
+    fireEvent.change(screen.getByLabelText('Token konfiguracji'), { target: { value: 'nope' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Sprawdź' }));
+    expect(screen.getByText('Token konfiguracji zaczyna się od hive_setup_.')).toBeTruthy();
+    expect(probe).not.toHaveBeenCalled();
+  });
+});
+
+describe('sign-in page: first admin and password sign-in (PLQ-527)', () => {
+  const config =
+    (over: Record<string, unknown> = {}) =>
+    () =>
+      json({ google: false, devLogin: false, password: false, version: '1.0.0', ...over });
+
+  it('a server that needs setup: the local server token is prefilled and hidden, and the admin is created', async () => {
+    setLocalAvailable(true);
+    vi.spyOn(platform, 'serverUrl').mockReturnValue(LOCAL_URL);
+    vi.spyOn(platform.localServer, 'status').mockResolvedValue({ state: 'running', url: LOCAL_URL, port: 5480 });
+    vi.spyOn(platform.localServer, 'setupToken').mockResolvedValue(TOKEN);
+    const calls = fakeServer({ 'GET /auth/config': config(), 'GET /api/setup': () => json({ needsSetup: true }), 'POST /api/setup/admin': authOk });
+    wrap(<LoginPage />);
+    expect(await screen.findByText('Token konfiguracji został odczytany z tego komputera.')).toBeTruthy();
+    expect(screen.queryByDisplayValue(TOKEN)).toBeNull();
+    fireEvent.change(screen.getByLabelText('Imię i nazwisko'), { target: { value: 'Ada' } });
+    fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'ada@example.com' } });
+    fireEvent.change(screen.getByLabelText('Hasło'), { target: { value: 'correct horse battery' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Utwórz konto i zaloguj' }));
+    await waitFor(() => expect(calls.some((c) => c.key === 'POST /api/setup/admin')).toBe(true));
+    expect(calls.find((c) => c.key === 'POST /api/setup/admin')?.body).toEqual({ token: TOKEN, email: 'ada@example.com', name: 'Ada', password: 'correct horse battery', client: 'web' });
+  });
+
+  it('a browser on a server that needs setup asks for the token; errors are mapped to clear messages', async () => {
+    let reply = () => apiError(403, 'invalid_setup_token', 'Invalid setup token');
+    fakeServer({ 'GET /auth/config': config(), 'GET /api/setup': () => json({ needsSetup: true }), 'POST /api/setup/admin': () => reply() });
+    wrap(<LoginPage />);
+    const token = await screen.findByLabelText('Token konfiguracji');
+    expect(screen.getByText('Co najmniej 12 znaków.')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Imię i nazwisko'), { target: { value: 'Ada' } });
+    fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'ada@example.com' } });
+    fireEvent.change(token, { target: { value: 'hive_setup_wrong' } });
+
+    // too short: refused before asking the server
+    fireEvent.change(screen.getByLabelText('Hasło'), { target: { value: 'short' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Utwórz konto i zaloguj' }));
+    expect(await screen.findByText('Hasło jest za krótkie: użyj co najmniej 12 znaków.')).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText('Hasło'), { target: { value: 'correct horse battery' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Utwórz konto i zaloguj' }));
+    expect(await screen.findByText(/Ten token konfiguracji jest nieprawidłowy/)).toBeTruthy();
+
+    reply = () => apiError(429, 'rate_limited', 'Too many requests');
+    fireEvent.click(screen.getByRole('button', { name: 'Utwórz konto i zaloguj' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('Za dużo prób. Odczekaj minutę i spróbuj ponownie.');
+  });
+
+  it('already set up: the server says so and the page switches to sign-in', async () => {
+    let needsSetup = true;
+    fakeServer({
+      'GET /auth/config': config({ password: true }),
+      'GET /api/setup': () => json({ needsSetup }),
+      'POST /api/setup/admin': () => {
+        needsSetup = false;
+        return apiError(409, 'already_set_up', 'Already set up');
+      },
+    });
+    sessionStorage.setItem('hive5.pendingSetupToken', JSON.stringify({ serverUrl: '', token: TOKEN }));
+    wrap(<LoginPage />);
+    expect(await screen.findByText('Token konfiguracji został odczytany z tego komputera.')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Imię i nazwisko'), { target: { value: 'Ada' } });
+    fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'ada@example.com' } });
+    fireEvent.change(screen.getByLabelText('Hasło'), { target: { value: 'correct horse battery' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Utwórz konto i zaloguj' }));
+    expect(await screen.findByRole('button', { name: 'Zaloguj' })).toBeTruthy();
+    expect(sessionStorage.getItem('hive5.pendingSetupToken')).toBeNull();
+  });
+
+  it('password sign-in: shown when the server supports it; wrong credentials and success', async () => {
+    let reply: Route = () => apiError(401, 'invalid_credentials', 'Invalid credentials');
+    const calls = fakeServer({ 'GET /auth/config': config({ password: true }), 'GET /api/setup': () => json({ needsSetup: false }), 'POST /api/auth/password': (b) => reply(b) });
+    wrap(<LoginPage />);
+    const form = await screen.findByRole('form', { name: 'E-mail i hasło' });
+    // Google is optional (D50): not configured and password sign-in exists, so no dead button
+    expect(screen.queryByRole('button', { name: 'Zaloguj przez Google' })).toBeNull();
+    fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'ada@example.com' } });
+    fireEvent.change(screen.getByLabelText('Hasło'), { target: { value: 'not the password' } });
+    fireEvent.submit(form);
+    expect((await screen.findByRole('alert')).textContent).toBe('Nieprawidłowy e-mail lub hasło.');
+
+    reply = () => apiError(403, 'forbidden', 'No access');
+    fireEvent.submit(form);
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('To konto nie ma dostępu do tego serwera Hive5'));
+
+    reply = authOk;
+    fireEvent.submit(form);
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    expect(calls.filter((c) => c.key === 'POST /api/auth/password').at(-1)?.body).toEqual({ email: 'ada@example.com', password: 'not the password', client: 'web' });
+  });
+
+  it('no password sign-in on the server: no password form, Google stays', async () => {
+    fakeServer({ 'GET /auth/config': config({ google: true }), 'GET /api/setup': () => json({ needsSetup: false }) });
+    wrap(<LoginPage />);
+    expect(await screen.findByRole('button', { name: 'Zaloguj przez Google' })).toBeTruthy();
+    expect(screen.queryByRole('form', { name: 'E-mail i hasło' })).toBeNull();
+  });
+});
