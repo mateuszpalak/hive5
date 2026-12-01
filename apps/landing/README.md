@@ -2,14 +2,16 @@
 
 A static product page (PL/EN) with download buttons (Linux: the one-line installer; macOS and Windows "coming soon") and a link to the repository, hosted as a Cloudflare Worker with static files (https://hive5.run, www.hive5.run).
 
-- `src/page.html`: content and styles (Polish in the HTML, English in the `EN` dictionary in the script at the bottom).
-- `build.ts`: assembles `dist/index.html` (integration logos from apps/web/src/modules/marketplace/logos, icons, the bee).
-- Language: automatically from the browser, a PL/EN switch, or `?lang=en`.
+- `src/page.html`: content and styles, written in English; elements to translate carry `data-i18n="<key>"` (inner HTML) or `data-i18n-aria="<key>"` (aria-label).
+- `src/i18n/pl.ts`: the Polish translation, one entry per key; a missing key fails the build.
+- `build.ts`: assembles `dist/index.html` (English) and `dist/pl/index.html` (Polish, prerendered from the same page with `src/i18n/pl.ts`), with integration logos from apps/web/src/modules/marketplace/logos, icons and the bee.
+- Language (PLQ-509): one URL per language, `/` (English, also `x-default`) and `/pl/` (Polish), both plain HTML for crawlers. The URL decides the language (D49): no redirect by browser language and no stored choice; the PL/EN switch is a pair of plain links. Only explicit old links forward: `?lang=pl` / `#pl` on `/` go to `/pl/`, `?lang=en` / `#en` on `/pl/` go to `/`.
+- SEO (PLQ-509): per language `<title>`, meta description, `canonical` and `hreflang` alternates (the `SEO` table and `page()` in `build.ts`), JSON-LD (`Organization`, `WebSite`, `SoftwareApplication`), `public/robots.txt`, `public/sitemap.xml` (add a new page there with its alternates), `public/site.webmanifest`; `favicon.ico`, `apple-touch-icon.png` and `icon-{192,512}.png` are copied from the desktop app icons (`apps/desktop/src-tauri/icons`) at build time.
 - `src/worker.ts` + `src/range.ts`: a tiny Worker that runs only for `/video/*` and `/download/*` (`run_worker_first`). For `/video/*` it answers `Range` with `206` (Workers Static Assets ignore `Range`, and Safari plays mp4 only with byte ranges; PLQ-482). Tests: `npx vitest run --project packages apps/landing`.
 - `src/downloads.ts`: `/download/<key>` from the R2 bucket `hive5-downloads` (binding `DOWNLOADS`), see "Downloads" below.
 - `public/install.sh`: the desktop installer, served at `https://hive5.run/install.sh` as `text/plain` (`public/_headers`).
 - `public/runner.sh`: the headless runner installer for Linux servers (PLQ-506, `docs/RUNNER-VPS.md`), served at `https://hive5.run/runner.sh`; it downloads `core/…` from the bucket (below).
-- `src/hero-video.{html,css,js}`: the hero backdrop: a 10 s seamless loop (`public/video/`), poster `<picture>` (AVIF/WebP; a 720x1280 cut for portrait screens), playback only on screen, in a visible tab and without `prefers-reduced-motion`.
+- `src/hero-video.{html,css,js}`: the hero backdrop: a 10 s seamless loop (`public/video/`), poster `<picture>` (AVIF/WebP; a 720x1280 cut for portrait screens; the poster is the LCP image, so the video sources are attached only after the page `load` event), playback only on screen, in a visible tab and without `prefers-reduced-motion`.
 
 ## Hero loop (`video/`)
 
@@ -36,8 +38,10 @@ Codex `gpt-image` for Hive5 (our own art, no third-party assets).
 https://hive5.run (PLQ-508). `og/card.html` lays the Hive5 lockup and the hero line over the first
 hero frame (`public/video/hero-poster.webp`); `og/render.mjs` screenshots it with Playwright (its
 Chromium, or the installed Google Chrome) and fails if the file grows over 300 KiB. There is one
-English card: Polish is a JS translation on the same URL, so crawlers only see English. The tags are
-the `OPEN_GRAPH` block in `build.ts`, with absolute `https://hive5.run/...` URLs. After a new hero
+image (English) for both languages; the tags are `openGraph(lang)` in `build.ts`, with absolute
+`https://hive5.run/...` URLs: `/pl/` gets the Polish description, `og:locale` `pl_PL` with
+`og:locale:alternate` `en_US` (and the reverse on `/`), and `og:url` equal to the page's canonical
+(PLQ-509, D49). After a new hero
 poster or a copy change, re-render (needs network for the Google Fonts):
 
 ```bash
