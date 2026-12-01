@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { ChevronRight, Play, Plus, Trash2 } from 'lucide-react';
-import { z } from 'zod';
-import type { Id, Json, JsonObject, WorkflowGraph } from '@hive/contracts';
+import { jsonObjectSchema, jsonValueSchema, type Id, type Json, type JsonObject, type WorkflowGraph } from '@hive/contracts';
 import { useSession } from '@/shell';
 import { Button, Dialog, Field, Input, Select, Textarea, toast } from '@/ui';
 import { useProjectTasks, useStartRun } from './api';
@@ -56,11 +55,9 @@ export function parseContextValue(raw: string): Json {
   return raw;
 }
 
-const jsonObjectSchema = z.record(z.string(), z.json());
-
 function parseJson(text: string): { ok: true; value: Json } | { ok: false; message: string } {
   try {
-    const parsed = z.json().safeParse(JSON.parse(text));
+    const parsed = jsonValueSchema.safeParse(JSON.parse(text));
     return parsed.success ? { ok: true, value: parsed.data } : { ok: false, message: parsed.error.message };
   } catch (err) {
     return { ok: false, message: err instanceof Error ? err.message : String(err) };
