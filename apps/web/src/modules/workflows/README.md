@@ -19,3 +19,13 @@ requirement with state and source, criteria checkboxes, CI refresh, agent opinio
 `GateRulesSettings.tsx` (Settings → Gate rules, admins: org / project defaults), the gate rules
 section of the approval node editor (`ConfigPanel.tsx`), run provenance in the run header and list
 (`ProvenanceInline`), pure helpers in `gate-logic.ts`.
+
+PLQ-528, draft from a description: "Describe workflow" (`DescribeWorkflowDialog.tsx`, shown only when
+the server has the `workflow-draft` capability) calls `POST /api/workflows/draft` (cancellable with an
+`AbortSignal`) and opens `/workflows/draft`: the same editor with the draft as an **unsaved** graph.
+The draft lives only in memory (`draft.ts` `draftStore`); nothing reaches the server until Save
+(`POST /api/workflows`), and leaving inside the app asks first (`useBlocker`). `DraftPanel.tsx` shows
+the summary, assumptions, unknowns (warning chips), the suggested trigger as text (no automation is
+created), validation issues linked to their nodes and "Change something" (a refinement with the
+current graph as `previous`; nodes that stay keep their position). Gates a refinement removed or
+changed add up (`mergeGateChanges`), are marked on the node and listed again before saving.

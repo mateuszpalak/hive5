@@ -17,6 +17,8 @@ export type FlowNodeData = {
   /** short secondary line (agent name, action, approvers …) */
   subtitle?: string;
   issues?: { level: 'error' | 'warning'; message: string }[];
+  /** PLQ-528 draft only: a refinement changed this approval gate (shown on the node until saved) */
+  gateChanged?: boolean;
 };
 
 export type HiveFlowNode = Node<FlowNodeData, 'hive'>;
