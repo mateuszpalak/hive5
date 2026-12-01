@@ -2,7 +2,7 @@
 
 Run a Hive5 server without a checkout of this repository: one `compose.yml`, one `.env`, and the
 image `ghcr.io/mateuszpalak/hive5-server` that every release publishes for `linux/amd64` and
-`linux/arm64` (PLQ-524). The same stack is what the VPS installer and the desktop app's local server
+`linux/arm64` (PLQ-524). The same stack is what the [VPS installer](#one-command-on-a-vps) and the desktop app's local server
 start. Building from source instead: [`GUIDE.md`](GUIDE.md#production-with-docker--tailscale).
 
 ## What runs
@@ -24,7 +24,59 @@ healthchecks (`pg_isready`, `GET /api/health`).
   Docker Desktop on macOS / Windows.
 - About 2 GB of disk for the images, plus your data.
 
+## One command on a VPS
+
+On a Linux server with Docker and the `docker compose` plugin (PLQ-525):
+
+```sh
+curl -fsSL https://hive5.run/server.sh | sudo sh
+# with the public https:// address of your proxy or Tailscale:
+curl -fsSL https://hive5.run/server.sh | sudo sh -s -- --url https://hive.example.com
+```
+
+The installer ([`apps/landing/public/server.sh`](../apps/landing/public/server.sh)) checks that
+Docker, Compose 2.24+ and the daemon are there (if not, it says how to install them and stops; it
+never installs Docker itself), downloads `compose.yml` into `/opt/hive5`, writes `.env` (`chmod 600`)
+with a random `POSTGRES_PASSWORD`, `SESSION_SECRET` and `HIVE_SETUP_TOKEN`, runs
+`docker compose pull` and `up -d`, and waits until the server is healthy. At the end it prints the
+server URL and, while the server has no admin yet, the setup token: open the Hive5 app, choose
+"Set up on your server", paste both and create the first admin. The database password and the
+session secret are never printed.
+
+| option | default | meaning |
+|---|---|---|
+| `--dir DIR` | `/opt/hive5` | where `compose.yml` and `.env` live (the compose project is the directory name) |
+| `--url URL` | empty | `HIVE_PUBLIC_URL`, the `https://` address people open |
+| `--port PORT` | `3000` | `HIVE_PORT`, the host port |
+| `--bind ADDR` | `127.0.0.1` | `HIVE_BIND`; `0.0.0.0` publishes plain HTTP on every interface and prints a warning |
+| `--tag TAG` | `latest` | `HIVE_IMAGE_TAG`, e.g. a release version `0.1.0` |
+| `--no-pull` | | use images already on the machine |
+| `--timeout SEC` | `300` | how long to wait for the healthcheck |
+
+It needs root (`sudo`) or a user in the `docker` group who can write to `--dir`. `HIVE5_BASE_URL`
+points it at another copy of `compose.yml` (testing).
+
+**Running it again** is the upgrade: the existing `.env` and the volumes are kept, `compose.yml` is
+replaced by the current one (the previous one is kept as `compose.yml.bak` when they differ), the
+images are pulled and the containers recreated. `--url`, `--port`, `--bind` and `--tag` passed again
+change only those keys in `.env`; secrets are never regenerated. A hand-written `.env` without a
+`HIVE_SETUP_TOKEN` gets one, so the token stays the same across restarts.
+
+**Reaching the server.** By default the port is open only on the VPS itself (`127.0.0.1:3000`).
+Pick one:
+
+- Tailscale on the VPS and on your computer: `tailscale serve --bg 3000`, then re-run the installer
+  with `--url https://<machine>.<tailnet>.ts.net`. Nothing is exposed to the internet.
+- An HTTPS reverse proxy on the VPS (Caddy example below), then `--url https://hive.example.com`.
+- `--bind 0.0.0.0` only on a private network or behind a firewall: it is plain HTTP, and until the
+  first admin exists anyone who reaches the port can try the setup token.
+
+Until the app's wizard is available, the first admin can also be created with the API:
+`POST /api/setup/admin` with `{ "token", "email", "name", "password" }` (PLQ-523).
+
 ## Quick start
+
+By hand, without the installer:
 
 ```sh
 mkdir hive5 && cd hive5
