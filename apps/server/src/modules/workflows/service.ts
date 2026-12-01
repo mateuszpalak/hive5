@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import type { Id, JsonObject, WorkflowDefinition, WorkflowGraph, WorkflowRun, WorkflowsService } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import { badRequest, notFound, sm } from '../../sdk.ts';
+import { badRequest, notFound, resolveItemFile, sm } from '../../sdk.ts';
 import { WorkflowEngine } from './engine.ts';
 import { emptyGraph, normalizeGraph } from './graph.ts';
 import * as store from './store.ts';
@@ -165,7 +165,13 @@ export function createWorkflowsModule(ctx: ModuleContext): WorkflowsModule {
       if (!item) return null;
       const manifest = item.manifest as JsonObject & { name?: string; description?: string; version?: string; workflow?: { entry?: string } };
       const entry = (manifest.workflow && typeof manifest.workflow === 'object' && typeof manifest.workflow.entry === 'string' && manifest.workflow.entry) || 'workflow.json';
-      const raw = await readCatalogWorkflowFile(join(item.dir, entry), ctx.log);
+      const file = await resolveItemFile(item.dir, entry);
+      if (!file.ok && file.reason !== 'missing') {
+        ctx.log.warn({ slug, entry, reason: file.reason }, 'catalog workflow entry is not a file inside its directory; skipping it');
+        return null;
+      }
+      // a missing file keeps the old behaviour: a warning and an empty workflow
+      const raw = await readCatalogWorkflowFile(file.ok ? file.path : join(item.dir, entry), ctx.log);
       // the marketplace module converts catalog workflow.json to the contracts graph when it can
       const converted = await marketplace.getWorkflowGraph({ orgId, slug, version: item.installation.version }).catch(() => null);
       const graph = normalizeGraph(converted ?? raw);

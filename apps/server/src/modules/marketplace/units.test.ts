@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { parseManifest } from '@hive/plugin-sdk';
@@ -235,5 +235,24 @@ describe('catalog loader', () => {
     expect(index.versions('app', 'github').map((x) => x.version)).toEqual(['1.0.0']);
     expect(index.latest('app', 'github')?.codeDir).toContain('plugins');
     expect(errors.map((e) => e.dir.split('/').slice(-2)[0]).sort()).toEqual(['bad-name', 'broken', 'mismatch']);
+  });
+
+  it('skips versions whose entry leaves the item directory and keeps subdirectory entries (PLQ-521)', async () => {
+    const local = await createFixture();
+    try {
+      await local.item('guideline', 'nested', '1.0.0', { guideline: { entry: 'docs/GUIDELINE.md' } }, { 'docs/GUIDELINE.md': '# nested\n' });
+      await local.item('guideline', 'dotdot', '1.0.0', { guideline: { entry: '../GUIDELINE.md' } });
+      await local.item('guideline', 'absolute', '1.0.0', { guideline: { entry: '/etc/hostname' } });
+      await local.item('guideline', 'backslash', '1.0.0', { guideline: { entry: 'docs\\GUIDELINE.md' } });
+      await writeFile(join(local.root, 'outside.md'), '# not part of the item\n');
+      const linked = await local.item('guideline', 'linked', '1.0.0', {}, {});
+      await symlink(join(local.root, 'outside.md'), join(linked, 'GUIDELINE.md'));
+      const { index, errors } = await loadCatalog({ catalogDir: local.catalogDir, pluginsDir: local.pluginsDir });
+      expect(index.latestAll().map((x) => x.slug)).toEqual(['nested']);
+      expect(errors.map((e) => e.dir.split('/').slice(-2)[0]).sort()).toEqual(['absolute', 'backslash', 'dotdot', 'linked']);
+      expect(errors.find((e) => e.dir.includes('/linked/'))?.error).toMatch(/not a file inside the item directory \(outside\)/);
+    } finally {
+      await local.cleanup();
+    }
   });
 });
