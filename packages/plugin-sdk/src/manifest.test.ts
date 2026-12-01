@@ -40,6 +40,39 @@ describe('manifest schema', () => {
     expect(safeParseManifest(input).success).toBe(false);
   });
 
+  it.each([
+    ['skill', { skill: { entry: '../SKILL.md' } }],
+    ['workflow', { workflow: { entry: '/etc/passwd' } }],
+    ['automation', { automation: { entry: 'sub\\automation.json' } }],
+    ['guideline', { guideline: { entry: 'a/../../GUIDELINE.md' } }],
+    ['app', { app: { entry: '../../other/index.ts' } }],
+    ['provider', { provider: { entry: 'C:/index.ts' } }],
+    ['agent', { agent: { role: 'r', instructionsFile: '../AGENT.md' } }],
+    ['channel-template', { channelTemplate: { type: 'incident', namePattern: 'inc', canvas: { entry: '../CANVAS.md' } } }],
+    ['skill', { skill: { entry: 'SKILL\0.md' } }],
+  ])('rejects a %s entry outside the item directory', (kind, section) => {
+    expect(safeParseManifest({ ...base, kind, ...section }).success).toBe(false);
+  });
+
+  it('accepts entries in a subdirectory of the item', () => {
+    const m = parseManifest({ ...base, kind: 'workflow', workflow: { entry: 'flows/review.json' } });
+    expect(m.kind === 'workflow' && m.workflow.entry).toBe('flows/review.json');
+    const t = parseManifest({ ...base, kind: 'channel-template', channelTemplate: { type: 'incident', namePattern: 'inc', canvas: { entry: 'docs/CANVAS.md' } } });
+    expect(t.kind === 'channel-template' && t.channelTemplate.canvas?.entry).toBe('docs/CANVAS.md');
+  });
+
+  it('still parses every manifest in catalog/ and plugins/', async () => {
+    const root = join(import.meta.dirname, '../../..');
+    const { glob, readFile } = await import('node:fs/promises');
+    let count = 0;
+    for await (const file of glob(['catalog/**/manifest.json', 'plugins/*/*/manifest.json'], { cwd: root, exclude: (p) => p.includes('node_modules') })) {
+      const parsed = safeParseManifest(JSON.parse(await readFile(join(root, file), 'utf8')));
+      expect(parsed.success, file).toBe(true);
+      count++;
+    }
+    expect(count).toBeGreaterThan(10);
+  });
+
   it('handles dependency refs and versions', () => {
     expect(parseDependencyRef('github@^1.0.0')).toEqual({ slug: 'github', range: '^1.0.0' });
     expect(parseDependencyRef('review-checklist')).toEqual({ slug: 'review-checklist', range: '*' });

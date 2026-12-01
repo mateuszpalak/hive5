@@ -1,6 +1,4 @@
-import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import {
   CHANNEL_TEMPLATE_KIND,
   PREVIEW_FEATURE_IDS,
@@ -18,7 +16,7 @@ import {
   type OrgRole,
 } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import { badRequest, forbidden, HttpError, notFound, sm } from '../../sdk.ts';
+import { badRequest, forbidden, HttpError, notFound, resolveItemFile, sm } from '../../sdk.ts';
 import { channelTemplateManifestSchema, type ChannelTemplateManifest } from './channel-template.ts';
 import type { MarketplaceServiceImpl } from './service.ts';
 
@@ -193,7 +191,11 @@ export function createTemplateChannels(ctx: ModuleContext, marketplace: Marketpl
     const c = m.channelTemplate.canvas;
     if (!c) return '';
     if (c.body !== undefined) return c.body;
-    if (c.entry && dir && existsSync(join(dir, c.entry))) return readFile(join(dir, c.entry), 'utf8');
+    if (!c.entry || !dir) return '';
+    const file = await resolveItemFile(dir, c.entry);
+    if (file.ok) return readFile(file.path, 'utf8');
+    // the catalog index already refuses such a version; this is a second line of defence
+    if (file.reason !== 'missing') ctx.log.warn({ dir, entry: c.entry, reason: file.reason }, 'channel template canvas entry is not a file inside its directory; ignoring it');
     return '';
   }
 

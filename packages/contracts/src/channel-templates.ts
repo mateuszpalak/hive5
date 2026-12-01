@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { MARKETPLACE_KINDS, type Id } from './domain.ts';
+import { itemPathSchema } from './item-path.ts';
 
 /**
  * PLAN §15.1 p.10. Channel templates: a new marketplace item kind `channel-template`.
@@ -70,7 +71,7 @@ export const channelTemplateSpecSchema = z.object({
         .string()
         .max(256 * 1024)
         .optional(),
-      entry: z.string().optional(),
+      entry: itemPathSchema.optional(),
     })
     .nullable()
     .default(null),

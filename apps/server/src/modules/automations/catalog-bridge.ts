@@ -1,8 +1,7 @@
 import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { z } from 'zod';
-import type { Id, Installation, Json, JsonObject } from '@hive/contracts';
-import type { ModuleContext } from '../../sdk.ts';
+import { itemPathSchema, type Id, type Installation, type Json, type JsonObject } from '@hive/contracts';
+import { resolveItemFile, type ModuleContext } from '../../sdk.ts';
 import type { AutomationsRepo } from './repo.ts';
 import { automationInputSchema } from './schemas.ts';
 import type { AutomationsCore } from './service.ts';
@@ -64,7 +63,7 @@ export function parseCatalogAutomationFile(text: string): { ok: true; file: Cata
 const catalogAutomationManifestSchema = z.looseObject({
   name: z.string().optional(),
   description: z.string().optional(),
-  automation: z.looseObject({ entry: z.string().min(1).optional() }).optional(),
+  automation: z.looseObject({ entry: itemPathSchema.optional() }).optional(),
 });
 
 export type CatalogAutomationManifest = z.infer<typeof catalogAutomationManifestSchema>;
@@ -209,9 +208,15 @@ export class CatalogBridge {
       return;
     }
     const manifest = readManifest.manifest;
+    const entry = manifest.automation?.entry ?? 'automation.json';
+    const path = await resolveItemFile(item.dir, entry);
+    if (!path.ok) {
+      this.#ctx.log.warn({ slug: installation.slug, entry, reason: path.reason }, 'catalog automation entry is not a file inside its directory; skipping it');
+      return;
+    }
     let text: string;
     try {
-      text = await readFile(join(item.dir, manifest.automation?.entry ?? 'automation.json'), 'utf8');
+      text = await readFile(path.path, 'utf8');
     } catch (err) {
       this.#ctx.log.warn({ err, slug: installation.slug }, 'cannot read catalog automation');
       return;

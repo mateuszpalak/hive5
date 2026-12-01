@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -157,6 +157,30 @@ describe('skills', () => {
     } as never;
     const { found } = await resolveSkills(['sec'], { orgId: 'o', marketplace, catalogDir: join(root, 'catalog') });
     expect(found[0]).toMatchObject({ dir, version: '3.0.0', description: 'z marketplace' });
+  });
+
+  it('treats a skill whose entry leaves its directory as missing and logs it (PLQ-521)', async () => {
+    const catalog = join(root, 'catalog-escape');
+    await writeFile(join(root, 'outside.md'), '# not a skill');
+    const linked = join(catalog, 'skills', 'linked', '1.0.0');
+    await mkdir(linked, { recursive: true });
+    await writeFile(join(linked, 'manifest.json'), JSON.stringify({ kind: 'skill', slug: 'linked', name: 'L', version: '1.0.0' }));
+    await symlink(join(root, 'outside.md'), join(linked, 'SKILL.md'));
+    const dotdot = join(catalog, 'skills', 'dotdot', '1.0.0');
+    await mkdir(dotdot, { recursive: true });
+    await writeFile(join(dotdot, 'manifest.json'), JSON.stringify({ kind: 'skill', slug: 'dotdot', name: 'D', version: '1.0.0', skill: { entry: '../../../../outside.md' } }));
+    const nested = join(catalog, 'skills', 'nested', '1.0.0');
+    await mkdir(join(nested, 'docs'), { recursive: true });
+    await writeFile(join(nested, 'manifest.json'), JSON.stringify({ kind: 'skill', slug: 'nested', name: 'N', version: '1.0.0', skill: { entry: 'docs/SKILL.md' } }));
+    await writeFile(join(nested, 'docs', 'SKILL.md'), '# nested');
+    const warnings: object[] = [];
+    const { found, missing } = await resolveSkills(['linked', 'dotdot', 'nested'], { orgId: 'o', catalogDir: catalog, log: { warn: (obj) => warnings.push(obj) } });
+    expect(found.map((s) => s.slug)).toEqual(['nested']);
+    expect(missing).toEqual(['linked', 'dotdot']);
+    expect(warnings).toEqual([
+      { slug: 'linked', entry: 'SKILL.md', reason: 'outside' },
+      { slug: 'dotdot', entry: '../../../../outside.md', reason: 'invalid' },
+    ]);
   });
 });
 

@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 import semver from 'semver';
 import type { AppPlugin, Manifest, PluginHost, PluginModule, ProviderPlugin } from '@hive/plugin-sdk';
 import { readVerifiedManifest } from '@hive/plugin-sdk/node';
+import { resolveItemFile } from './item-path.ts';
 import type { Logger } from './logger.ts';
 
 export interface PluginVersionInfo {
@@ -104,7 +105,12 @@ export class PluginRegistry {
 
   async #import(info: PluginVersionInfo): Promise<LoadedPlugin> {
     const entry = info.manifest.kind === 'provider' ? info.manifest.provider.entry : info.manifest.kind === 'app' ? info.manifest.app.entry : 'index.ts';
-    const url = pathToFileURL(join(info.dir, entry));
+    const file = await resolveItemFile(info.dir, entry);
+    if (!file.ok) {
+      this.#log.warn({ slug: info.slug, version: info.version, entry, reason: file.reason }, 'plugin entry is not a file inside the plugin directory; not loading it');
+      throw new Error(`Plugin ${info.slug}@${info.version}: entry "${entry}" is not a file inside the plugin directory (${file.reason})`);
+    }
+    const url = pathToFileURL(file.path);
     url.searchParams.set('sha', info.sha256.slice(0, 12));
     const mod = (await import(url.href)) as { default?: PluginModule };
     const def = mod.default;

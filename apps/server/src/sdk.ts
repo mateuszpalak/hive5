@@ -22,6 +22,9 @@ export { HttpError, badRequest, unauthorized, forbidden, notFound, conflict, Ser
 export { sm, renderServerMessage, renderLocalizable, serverLocaleOf } from '@hive/contracts';
 export type { ServerMessage, ServerLocale, Localizable } from '@hive/contracts';
 export { createPluginKv } from './core/plugin-kv.ts';
+// PLQ-521: manifest-named files (entry, instructionsFile, canvas.entry) stay inside the item dir
+export { resolveItemFile } from './core/item-path.ts';
+export type { ItemFileResult } from './core/item-path.ts';
 export { slugify } from './core/identity.ts';
 export { randomToken, hmac } from './core/auth/tokens.ts';
 export { REPO_ROOT } from './core/config.ts';

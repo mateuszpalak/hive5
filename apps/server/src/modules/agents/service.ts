@@ -1,10 +1,8 @@
-import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { join, resolve, sep } from 'node:path';
 import { agentManifestSchema } from '@hive/plugin-sdk';
 import { planFirstSupport, type AgentRunHandle, type Id } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import { badRequest, HttpError, notFound, sm } from '../../sdk.ts';
+import { badRequest, HttpError, notFound, resolveItemFile, sm } from '../../sdk.ts';
 import { createRunAccess } from './access.ts';
 import type { ProvidersServiceImpl } from './providers.ts';
 import * as repo from './repo.ts';
@@ -156,11 +154,16 @@ export function createAgentsService(
       const m = agentManifestSchema.parse(input.manifest);
       let instructions = m.agent.instructions ?? '';
       if (!instructions && m.agent.instructionsFile && input.dir) {
-        const file = resolve(input.dir, m.agent.instructionsFile);
-        if (!file.startsWith(resolve(input.dir) + sep)) throw badRequest(sm('instructionsfileOutsideItemDirectory'));
-        instructions = existsSync(file) ? await readFile(file, 'utf8') : '';
-      } else if (!instructions && input.dir && existsSync(join(input.dir, 'AGENT.md'))) {
-        instructions = await readFile(join(input.dir, 'AGENT.md'), 'utf8');
+        const file = await resolveItemFile(input.dir, m.agent.instructionsFile);
+        if (!file.ok && file.reason !== 'missing') {
+          ctx.log.warn({ slug: m.slug, entry: m.agent.instructionsFile, reason: file.reason }, 'agent instructionsFile is not a file inside the item directory; not installing it');
+          throw badRequest(sm('instructionsfileOutsideItemDirectory'));
+        }
+        instructions = file.ok ? await readFile(file.path, 'utf8') : '';
+      } else if (!instructions && input.dir) {
+        const file = await resolveItemFile(input.dir, 'AGENT.md');
+        if (file.ok) instructions = await readFile(file.path, 'utf8');
+        else if (file.reason === 'outside') ctx.log.warn({ slug: m.slug, entry: 'AGENT.md' }, 'AGENT.md leaves the item directory; ignoring it');
       }
       const definition: AgentInput = {
         name: m.name,
