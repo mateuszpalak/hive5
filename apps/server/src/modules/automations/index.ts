@@ -69,7 +69,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
     ctx.log.info({ schedules: scheduler.size }, 'automations scheduler started');
     void bridge.syncAll().catch((err) => ctx.log.warn({ err }, 'catalog automations sync failed'));
     // ticks missed while the server was down, then a watchdog for sleep / clock jumps
-    if (process.env['HIVE_AUTOMATIONS_BACKGROUND'] !== '0') {
+    if (ctx.config.modules.automationsBackground) {
       void engine.catchUpAll().catch((err) => ctx.log.warn({ err }, 'schedule catch-up failed'));
       watchdog = setInterval(() => void engine.catchUpAll().catch((err) => ctx.log.warn({ err }, 'schedule catch-up failed')), 60_000);
       watchdog.unref?.();

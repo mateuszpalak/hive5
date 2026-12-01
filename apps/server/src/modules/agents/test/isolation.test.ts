@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { coreIsolation, coreIsolationConfig, readOnlyToolNames, sessionEnv } from '../sandbox-policy.ts';
-import { coreSocketPath, runtimeMode } from '../core-bridge.ts';
+import { loadConfig } from '../../../core/config.ts';
+import { coreSocketPath } from '../core-bridge.ts';
 import { safeClaudeSettings, WorkspaceManager } from '../workspace.ts';
 
 /** Isolation of agent sessions (PLAN §4b): private checkouts, neutralized repo settings, clean env. */
@@ -100,9 +101,11 @@ describe('session policy', () => {
   });
 
   it('selects the runtime and socket', () => {
+    const runtimeMode = (env: Record<string, string>) => loadConfig(env).modules.agentRuntime;
     expect(runtimeMode({})).toBe('auto');
     expect(runtimeMode({ HIVE_AGENT_RUNTIME: 'SDK' })).toBe('sdk');
-    expect(runtimeMode({ HIVE_AGENT_RUNTIME: 'core' })).toBe('core');
+    expect(runtimeMode({ HIVE_AGENT_RUNTIME: ' core ' })).toBe('core');
+    expect(runtimeMode({ HIVE_AGENT_RUNTIME: 'other' })).toBe('auto');
     expect(coreSocketPath('/data', {})).toBe('/data/core/run/hive5-core.sock');
     expect(coreSocketPath('/data', { HIVE5_CORE_STATE_DIR: '/s' })).toBe('/s/run/hive5-core.sock');
     expect(coreSocketPath('/data', { HIVE5_CORE_SOCKET: '/x.sock' })).toBe('/x.sock');

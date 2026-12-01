@@ -66,8 +66,8 @@ export async function register(ctx: ModuleContext): Promise<void> {
     // durable engine: continue runs interrupted by a restart
     const resumed = await mod.engine.recover();
     // v3: CI checks of open gates change without a decision: re-check them periodically
-    const pollMs = Number(process.env['HIVE_WORKFLOW_GATE_POLL_MS'] ?? 60_000);
-    if (Number.isFinite(pollMs) && pollMs > 0) mod.engine.startGatePolling(Math.max(pollMs, 5_000));
+    const pollMs = ctx.config.modules.workflowGatePollMs;
+    if (pollMs > 0) mod.engine.startGatePolling(pollMs);
     if (resumed) ctx.log.info({ runs: resumed }, 'workflow runs resumed');
     // catch up with marketplace installs made while the module was down
     const marketplace = ctx.services.optional('marketplace');

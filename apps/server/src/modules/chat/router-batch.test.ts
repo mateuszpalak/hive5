@@ -10,7 +10,6 @@ import type { ChannelSummary } from './types.ts';
  */
 
 const WINDOW_MS = 1000;
-process.env['HIVE_CHAT_BATCH_MS'] = String(WINDOW_MS);
 
 let t: TestApp;
 let ala: { token: string; id: string };
@@ -65,7 +64,7 @@ async function routedChannel(name: string): Promise<ChannelSummary> {
 }
 
 beforeAll(async () => {
-  t = await createTestApp({ modules: ['chat'] });
+  t = await createTestApp({ modules: ['chat'], env: { HIVE_CHAT_BATCH_MS: String(WINDOW_MS) } });
   const a = await t.login('ala@routerbatch.test', 'Ala Kowalska');
   const b = await t.login('bob@routerbatch.test', 'Bob Nowak');
   ala = { token: a.token, id: a.user.id };

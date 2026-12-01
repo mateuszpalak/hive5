@@ -16,7 +16,6 @@ let general: string;
 let secret: string;
 let orgId: string;
 const MAX = 300_000;
-const prevMax = process.env['HIVE_ATTACHMENT_MAX_BYTES'];
 
 const AGENT_ID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const runs: RunAgentOptions[] = [];
@@ -63,12 +62,11 @@ function blobPath(sha: string) {
 }
 
 beforeAll(async () => {
-  process.env['HIVE_ATTACHMENT_MAX_BYTES'] = String(MAX);
   const sharp = (await import('sharp')).default;
   PNG = await sharp({ create: { width: 2, height: 1, channels: 3, background: '#ff0000' } })
     .png()
     .toBuffer();
-  t = await createTestApp({ modules: ['chat', 'files'] });
+  t = await createTestApp({ modules: ['chat', 'files'], env: { HIVE_ATTACHMENT_MAX_BYTES: String(MAX) } });
   const a = await t.login('ala@example.com', 'Ala Kowalska');
   const b = await t.login('bob@example.com', 'Bob Nowak');
   const e = await t.login('eve@example.com', 'Ewa Obca');
@@ -101,8 +99,6 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  if (prevMax === undefined) delete process.env['HIVE_ATTACHMENT_MAX_BYTES'];
-  else process.env['HIVE_ATTACHMENT_MAX_BYTES'] = prevMax;
   await t.close();
 });
 

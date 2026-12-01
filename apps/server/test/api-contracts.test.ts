@@ -27,8 +27,6 @@ import { writeFakePlugins } from './fake-provider.ts';
  * (tsc checks the types with `satisfies`; this checks the actual JSON, dates and nulls included).
  */
 
-process.env['HIVE_TEAM_BACKGROUND'] = '0';
-
 let t: TestApp;
 let pluginsDir: string;
 let ala: AuthTokenResponse;
@@ -52,7 +50,7 @@ function expectContract(schema: z.ZodType, body: unknown): void {
 
 beforeAll(async () => {
   pluginsDir = await writeFakePlugins();
-  t = await createTestApp({ modules: ['chat', 'agents', 'team', 'runners'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'sdk' } });
+  t = await createTestApp({ modules: ['chat', 'agents', 'team', 'runners'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'sdk', HIVE_TEAM_BACKGROUND: '0' } });
   ala = await t.login('ala@contracts.test', 'Ala');
 });
 

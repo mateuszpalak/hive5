@@ -3,7 +3,7 @@ import type { ModuleContext } from '../../sdk.ts';
 import { createRunAccess } from './access.ts';
 import { ApprovalCenter } from './approvals.ts';
 import { createChainBrakes } from './chain-brake.ts';
-import { CoreBridge, coreSocketPath, runtimeMode } from './core-bridge.ts';
+import { CoreBridge, coreSocketPath } from './core-bridge.ts';
 import { agentsDashboard } from './dashboard.ts';
 import { createLearning, registerLearningRoutes } from './learning.ts';
 import { pauseDecisions, pausedRunIds } from './limit-pause.ts';
@@ -43,8 +43,8 @@ export async function register(ctx: ModuleContext): Promise<void> {
   const approvals = new ApprovalCenter(ctx.db, ctx.bus);
   const workspaces = new WorkspaceManager({ dataDir: ctx.config.dataDir });
   // PLAN §4b: server runs execute in the hive5-core daemon (HIVE_AGENT_RUNTIME=core|sdk|auto)
-  const runtime = runtimeMode();
-  const core = runtime === 'sdk' ? null : new CoreBridge({ socketPath: coreSocketPath(ctx.config.dataDir), db: ctx.db, log: ctx.log.child({ component: 'hive5-core' }) });
+  const runtime = ctx.config.modules.agentRuntime;
+  const core = runtime === 'sdk' ? null : new CoreBridge({ socketPath: coreSocketPath(ctx.config.dataDir, ctx.config.moduleEnv), db: ctx.db, log: ctx.log.child({ component: 'hive5-core' }) });
   const tokens = new RunTokens(ctx);
   const stopRules = createStopRules(ctx);
   // PLQ-430: autonomy levels are checked together with the rules at every tool approval (after the stops)
@@ -159,20 +159,17 @@ export async function register(ctx: ModuleContext): Promise<void> {
     }
     await tokens.cleanup().catch(() => 0);
     // F7: "Resume after reset": continue the paused runs whose window has reset
-    if (process.env['HIVE_LIMIT_PAUSE_SWEEP'] !== '0') {
+    if (ctx.config.modules.limitPauseSweep) {
       let sweeping = false;
-      pauseTimer = setInterval(
-        () => {
-          if (sweeping) return;
-          sweeping = true;
-          void runs
-            .resumeDuePauses()
-            .then((n) => n && ctx.log.info({ resumed: n }, 'paused runs resumed after the limit reset'))
-            .catch((err: unknown) => ctx.log.warn({ err }, 'resuming paused runs failed'))
-            .finally(() => (sweeping = false));
-        },
-        Number(process.env['HIVE_LIMIT_PAUSE_SWEEP_MS']) >= 100 ? Number(process.env['HIVE_LIMIT_PAUSE_SWEEP_MS']) : PAUSE_SWEEP_MS,
-      );
+      pauseTimer = setInterval(() => {
+        if (sweeping) return;
+        sweeping = true;
+        void runs
+          .resumeDuePauses()
+          .then((n) => n && ctx.log.info({ resumed: n }, 'paused runs resumed after the limit reset'))
+          .catch((err: unknown) => ctx.log.warn({ err }, 'resuming paused runs failed'))
+          .finally(() => (sweeping = false));
+      }, ctx.config.modules.limitPauseSweepMs ?? PAUSE_SWEEP_MS);
       pauseTimer.unref();
     }
   });

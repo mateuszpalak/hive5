@@ -19,8 +19,6 @@ import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 
 /** PLQ-414 "shared agent, the caller pays": who pays for a run, and no silent fallback. */
 
-process.env['HIVE_TEAM_BACKGROUND'] = '0';
-
 const A = '11111111-1111-4111-8111-111111111111';
 const B = '22222222-2222-4222-8222-222222222222';
 
@@ -160,7 +158,7 @@ const runOf = async (runId: string, token = ala.token) => {
 
 beforeAll(async () => {
   pluginsDir = await writeFakePlugins();
-  t = await createTestApp({ modules: ['agents', 'team', 'runners'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'sdk' } });
+  t = await createTestApp({ modules: ['agents', 'team', 'runners'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'sdk', HIVE_TEAM_BACKGROUND: '0' } });
   t.services.provide('chat', fakeChat);
   ala = await t.login('ala@payer.test', 'Ala');
   bartek = await t.login('bartek@payer.test', 'Bartek');

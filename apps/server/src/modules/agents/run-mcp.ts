@@ -77,8 +77,8 @@ export class RunTokens {
 }
 
 /** Absolute URL of /mcp/run for sessions on this machine (hive5-core) and for devices (public URL). */
-export function runMcpUrls(ctx: ModuleContext, env: NodeJS.ProcessEnv = process.env): { local: string; public: string } {
-  const local = env['HIVE5_CORE_MCP_URL'] || `http://127.0.0.1:${ctx.config.port}${RUN_MCP_PATH}`;
+export function runMcpUrls(ctx: ModuleContext): { local: string; public: string } {
+  const local = ctx.config.moduleEnv['HIVE5_CORE_MCP_URL'] || `http://127.0.0.1:${ctx.config.port}${RUN_MCP_PATH}`;
   return { local, public: `${ctx.config.baseUrl.replace(/\/+$/, '')}${RUN_MCP_PATH}` };
 }
 

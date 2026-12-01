@@ -92,10 +92,10 @@ export async function register(ctx: ModuleContext): Promise<void> {
     await ctx.bus.emit('runner.device.changed', { device: view(d) }, { audience: { users: await audienceOf(d) } });
   }
 
-  const graceOverride = Number(process.env['HIVE_RUNNER_RESUME_GRACE_MS'] ?? '');
+  const graceOverride = ctx.config.modules.runnerResumeGraceMs;
   const hub = new RunnerHub({
     log: ctx.log,
-    ...(Number.isFinite(graceOverride) && graceOverride > 0 ? { graceMs: graceOverride } : {}),
+    ...(graceOverride !== null ? { graceMs: graceOverride } : {}),
     onStatus: (deviceId) => {
       void announce(deviceId).catch((err) => ctx.log.warn({ err, deviceId }, 'device status broadcast failed'));
     },
@@ -109,10 +109,10 @@ export async function register(ctx: ModuleContext): Promise<void> {
   });
 
   // PLQ-470: live views of herdr sessions (bytes go only to the device owner)
-  const leaseOverride = Number(process.env['HIVE_RUNNER_LIVE_LEASE_MS'] ?? '');
+  const leaseOverride = ctx.config.modules.runnerLiveLeaseMs;
   const live = new LiveViews({
     hub,
-    ...(Number.isFinite(leaseOverride) && leaseOverride > 0 ? { leaseMs: leaseOverride } : {}),
+    ...(leaseOverride !== null ? { leaseMs: leaseOverride } : {}),
     emit: (type, payload, userId) => ctx.bus.emit(type, payload, { audience: { users: [userId] } }),
     audit: ({ orgId, userId, action, target, data }) => ctx.audit({ orgId, actor: { kind: 'user', id: userId }, action, target, data }),
   });

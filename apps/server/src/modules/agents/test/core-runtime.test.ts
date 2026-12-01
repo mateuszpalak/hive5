@@ -69,8 +69,6 @@ beforeAll(async () => {
   await core.listen(socketPath);
   pluginsDir = await writeFakePlugins();
   catalogDir = await mkdtemp(join(tmpdir(), 'hive5-core-catalog-'));
-  process.env['HIVE_AGENT_RUNTIME'] = 'core';
-  process.env['HIVE5_CORE_SOCKET'] = socketPath;
   databaseUrl = await createTestDatabase(inject('hiveTemplateDbUrl'));
   config = loadConfig({
     NODE_ENV: 'test',
@@ -83,6 +81,8 @@ beforeAll(async () => {
     HIVE_PLUGINS_DIR: pluginsDir,
     HIVE_CATALOG_DIR: catalogDir,
     LOG_LEVEL: 'silent',
+    HIVE_AGENT_RUNTIME: 'core',
+    HIVE5_CORE_SOCKET: socketPath,
   });
   app = await startApp();
   const res = await app.app.inject({ method: 'POST', url: '/auth/dev-login', payload: { email: 'rdzen@example.com', name: 'Core', client: 'desktop' } });
@@ -101,8 +101,6 @@ afterAll(async () => {
   await app?.close();
   await core?.close();
   await dropDatabase(databaseUrl);
-  delete process.env['HIVE_AGENT_RUNTIME'];
-  delete process.env['HIVE5_CORE_SOCKET'];
   await rm(base, { recursive: true, force: true });
   await rm(pluginsDir, { recursive: true, force: true });
   await rm(catalogDir, { recursive: true, force: true });
