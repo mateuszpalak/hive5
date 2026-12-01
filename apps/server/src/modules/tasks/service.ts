@@ -911,8 +911,9 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
           await tx`UPDATE task_boards SET is_default = false WHERE project_id = ${current.projectId} AND is_default`;
           await tx`UPDATE task_boards SET is_default = true WHERE id = ${boardId}`;
         }
+        const before = new Map<string, unknown>(Object.entries(current));
         const sets: Record<string, unknown> = {};
-        for (const [k, v] of Object.entries(clean)) if (v !== (current as unknown as Record<string, unknown>)[k]) sets[k] = v;
+        for (const [k, v] of Object.entries(clean)) if (v !== before.get(k)) sets[k] = v;
         if (Object.keys(sets).length) {
           const keys = Object.keys(sets);
           await tx.unsafe(`UPDATE task_boards SET ${keys.map((k, i) => `${k} = $${i + 2}${k === 'default_repo_ids' ? '::uuid[]' : ''}`).join(', ')} WHERE id = $1`, [

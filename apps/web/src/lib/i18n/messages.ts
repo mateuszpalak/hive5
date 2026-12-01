@@ -47,6 +47,8 @@ export interface Messages<E extends Catalog> {
   readonly namespace: string;
   /** translate with the active language */
   t: TFunction<E>;
+  /** translate a key known only at run time (params are not checked against the template) */
+  tKey: (key: keyof E & string, params?: Readonly<Record<string, ParamValue>>) => string;
   /** translate with React nodes as placeholder values */
   rich: RichFunction<E>;
   /** `t` / `rich` for a component; re-renders it when the language changes */
@@ -68,8 +70,9 @@ const numberFormats = new Map<Locale, Intl.NumberFormat>();
 function pluralForm(locale: Locale, count: number, forms: PluralForms | PolishPluralForms): string {
   let rules = pluralRules.get(locale);
   if (!rules) pluralRules.set(locale, (rules = new Intl.PluralRules(intlLocale(locale))));
-  const category = rules.select(count) as keyof PolishPluralForms;
-  return (forms as unknown as Partial<Record<string, string>>)[category] ?? forms.other;
+  const category = rules.select(count);
+  const byRule: Partial<Record<Intl.LDMLPluralRule, string>> = forms;
+  return byRule[category] ?? forms.other;
 }
 
 function formatCount(locale: Locale, count: number): string {
@@ -97,11 +100,12 @@ function paramText(locale: Locale, name: string, value: unknown): string {
 export function defineMessages<const E extends Catalog>(namespace: string, en: E, pl: Translation<E>): Messages<E> {
   registry.set(namespace, { en, pl: pl as Catalog });
 
-  const t = ((key: string, params?: Record<string, unknown>) => {
+  const tKey = (key: string, params?: Readonly<Record<string, unknown>>): string => {
     const locale = getLocale();
     const tpl = template(locale, en, pl as Catalog, key, params);
     return params ? tpl.replace(PLACEHOLDER, (whole, name: string) => (name in params ? paramText(locale, name, params[name]) : whole)) : tpl;
-  }) as TFunction<E>;
+  };
+  const t = tKey as TFunction<E>;
 
   const rich = ((key: string, params?: Record<string, unknown>) => {
     const locale = getLocale();
@@ -126,7 +130,7 @@ export function defineMessages<const E extends Catalog>(namespace: string, en: E
     return { t, rich, locale };
   }
 
-  return { namespace, t, rich, useT, catalogs: { en, pl } };
+  return { namespace, t, tKey, rich, useT, catalogs: { en, pl } };
 }
 
 /**
