@@ -1,20 +1,14 @@
 <meta name="claude:viewport-fit-sides" content="cover">
 <script>
-// Language (build.ts prerenders / in English and /pl/ in Polish). An explicit ?lang= / #pl / #en (old
-// links) or a choice remembered from the switch wins; otherwise the browser language decides, on the
-// English home page only. Runs in <head>, before anything renders; not in preview fragments (no hreflang links).
+// Language (build.ts prerenders / in English and /pl/ in Polish; D49). The URL decides: no redirect by
+// browser language or a stored choice. Only explicit old links still forward: ?lang=pl|en and #pl / #en.
+// Runs in <head>, before anything renders; not in preview fragments (no hreflang links).
 (function () {
   if (!document.querySelector('link[rel="alternate"][hreflang="pl"]')) return;
   var lang = document.documentElement.lang === 'pl' ? 'pl' : 'en';
   var HOME = { en: '/', pl: '/pl/' };
   var m = /[?&]lang=(pl|en)\b/.exec(location.search) || /^#(pl|en)$/.exec(location.hash);
-  var want = m ? m[1] : null;
-  try {
-    if (want) localStorage.setItem('hive5.lang', want);
-    else if (lang === 'en') want = localStorage.getItem('hive5.lang');
-  } catch (e) {}
-  if (!want && lang === 'en') want = /^pl\b/i.test(navigator.language || '') ? 'pl' : 'en';
-  if (want && want !== lang) location.replace(HOME[want] + (m && m[0].charAt(0) === '#' ? '' : location.hash));
+  if (m && m[1] !== lang) location.replace(HOME[m[1]] + (m[0].charAt(0) === '#' ? '' : location.hash));
 })();
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -638,10 +632,6 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
   // The page is prerendered per language by build.ts: / is English, /pl/ is Polish (src/i18n/pl.ts).
   var lang = document.documentElement.lang === 'pl' ? 'pl' : 'en';
   var COPIED = { en: 'Copied', pl: 'Skopiowano' };
-  function remember(l) { try { localStorage.setItem('hive5.lang', l); } catch (e) {} }
-  document.querySelectorAll('.lang a[hreflang]').forEach(function (a) {
-    a.addEventListener('click', function () { remember(a.getAttribute('hreflang')); });
-  });
   // Linux one-liner: copy to the clipboard (falls back to selecting the command for Ctrl+C)
   document.querySelectorAll('[data-copy]').forEach(function (b) {
     var timer;
