@@ -207,8 +207,27 @@ impl Caps {
     }
 }
 
+/// Executable extensions tried on Windows for a bare name (`powershell` → `powershell.exe`,
+/// `claude` → `claude.cmd`), in the order of the default `PATHEXT`.
+const WINDOWS_EXTENSIONS: &[&str] = &["com", "exe", "bat", "cmd"];
+
 fn which_in(path_var: &str, prog: &str) -> Option<PathBuf> {
-    std::env::split_paths(path_var).map(|d| d.join(prog)).find(|p| is_executable(p))
+    let with_ext = cfg!(windows) && Path::new(prog).extension().is_none();
+    std::env::split_paths(path_var).find_map(|d| {
+        let p = d.join(prog);
+        if is_executable(&p) {
+            return Some(p);
+        }
+        if !with_ext {
+            return None;
+        }
+        WINDOWS_EXTENSIONS.iter().map(|ext| p.with_extension(ext)).find(|p| is_executable(p))
+    })
+}
+
+/// A program given as a path (absolute or relative) rather than a name to look up in PATH.
+fn is_path(prog: &str) -> bool {
+    prog.contains('/') || (cfg!(windows) && (prog.contains('\\') || Path::new(prog).is_absolute()))
 }
 
 pub fn is_executable(p: &Path) -> bool {
@@ -221,9 +240,10 @@ pub fn is_executable(p: &Path) -> bool {
     p.is_file()
 }
 
-/// Resolve a program name against a PATH value (absolute / relative paths are checked as-is).
+/// Resolve a program name against a PATH value (absolute / relative paths are checked as-is). On
+/// Windows a name without an extension also matches `<name>.com/.exe/.bat/.cmd`.
 pub fn resolve_program(prog: &str, path_var: Option<&str>) -> Option<PathBuf> {
-    if prog.contains('/') {
+    if is_path(prog) {
         let p = PathBuf::from(prog);
         return is_executable(&p).then_some(p);
     }
@@ -667,7 +687,8 @@ mod tests {
         let caps = Caps { root: true, bwrap: Some("/usr/bin/bwrap".into()), ..Default::default() };
         caps.bwrap_as.lock().unwrap().insert(20001, true);
         let p = plan(&caps, &cfg, Some(&o), &[], true, |_| Ok(20001)).unwrap();
-        assert_eq!(p.uid, Some(20001));
+        // running as a separate uid exists only on unix; elsewhere the session keeps the daemon user
+        assert_eq!(p.uid, cfg!(unix).then_some(20001));
         assert_eq!(p.sandbox_name(), "bwrap");
         let argv = bwrap_argv(&p, Path::new("/tmp"), &[], &[], &["/usr/bin/env".into()]);
         assert_eq!(argv[0], "/usr/bin/bwrap");
@@ -740,6 +761,9 @@ mod tests {
         cfg.isolation.run_as.config_roots = vec![users.clone()];
         let ok = confine_config_dir(&cfg, &[], &state, users.join("u1/claude").to_str().unwrap()).unwrap();
         assert!(ok.ends_with("u1/claude"));
+        let outside = tempfile::tempdir().unwrap();
+        assert_eq!(confine_config_dir(&cfg, &[], &state, outside.path().to_str().unwrap()).unwrap_err().reason, ErrorReason::ConfigDirForbidden);
+        #[cfg(unix)]
         assert_eq!(confine_config_dir(&cfg, &[], &state, "/etc").unwrap_err().reason, ErrorReason::ConfigDirForbidden);
         assert_eq!(confine_config_dir(&cfg, &[], &state, users.to_str().unwrap()).unwrap_err().reason, ErrorReason::ConfigDirForbidden);
         assert_eq!(confine_config_dir(&cfg, &[], &state, state.to_str().unwrap()).unwrap_err().reason, ErrorReason::ConfigDirForbidden);
@@ -767,8 +791,32 @@ mod tests {
 
     #[test]
     fn program_resolution() {
-        assert!(resolve_program("sh", Some("/usr/bin:/bin")).is_some());
-        assert!(resolve_program("definitely-not-a-binary-xyz", Some("/usr/bin")).is_none());
-        assert!(resolve_program("/bin/sh", None).is_some());
+        let bin = tempfile::tempdir().unwrap();
+        let file = if cfg!(windows) { "tool.exe" } else { "tool" };
+        let tool = bin.path().join(file);
+        std::fs::write(&tool, "").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let path_var = std::env::join_paths([bin.path()]).unwrap();
+        let path_var = path_var.to_str().unwrap();
+        // a bare name is looked up in PATH (on Windows also with its executable extension)
+        assert_eq!(resolve_program("tool", Some(path_var)), Some(tool.clone()));
+        assert!(resolve_program("tool", None).is_none());
+        assert!(resolve_program("definitely-not-a-binary-xyz", Some(path_var)).is_none());
+        // a path is checked as it is, without PATH
+        assert_eq!(resolve_program(tool.to_str().unwrap(), None), Some(tool.clone()));
+        assert!(resolve_program(bin.path().join("nope").to_str().unwrap(), None).is_none());
+        #[cfg(unix)]
+        {
+            assert!(resolve_program("sh", Some("/usr/bin:/bin")).is_some());
+            assert!(resolve_program("/bin/sh", None).is_some());
+            // not executable: not a program
+            let plain = bin.path().join("plain");
+            std::fs::write(&plain, "").unwrap();
+            assert!(resolve_program("plain", Some(path_var)).is_none());
+        }
     }
 }
