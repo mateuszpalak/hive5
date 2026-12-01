@@ -477,7 +477,7 @@ function AppPanel() {
       setChecking(false);
     }
   }
-  if (changing) return <FirstRunPage initial={platform.serverUrl()} onDone={() => window.location.reload()} />;
+  if (changing) return <FirstRunPage initial={platform.serverUrl()} onCancel={() => setChanging(false)} onDone={() => window.location.reload()} />;
   return (
     <div className="space-y-4">
       <Card>
