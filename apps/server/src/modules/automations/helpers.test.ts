@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 import { isNoChangesResult } from './engine.ts';
 import { matchesEventName, matchesFilter, normalizeText, validateFilter } from './filter.ts';
 import { compileSchedule, nextRuns, Scheduler, scheduleFromPreset, slotOf, validateSchedule } from './schedule.ts';
 import { getPath, hasTemplate, renderDeep, renderTemplate } from './template.ts';
 import { SecretBox } from './crypto.ts';
+
+const secretsSchema = z.record(z.string(), z.string());
 
 describe('template', () => {
   const vars = { issue: { title: 'Boom', count: 3, tags: ['a', 'b'] }, actions: [{ task: { id: 't1' } }], empty: '' };
@@ -127,10 +130,17 @@ describe('SecretBox', () => {
     const sealed = box.seal({ token: 'ghp_x' });
     expect(sealed.startsWith('v1.')).toBe(true);
     expect(sealed).not.toContain('ghp_x');
-    expect(box.open(sealed)).toEqual({ token: 'ghp_x' });
-    expect(new SecretBox('b'.repeat(40)).open(sealed)).toBeNull();
+    expect(box.open(sealed, secretsSchema)).toEqual({ ok: true, value: { token: 'ghp_x' } });
+    expect(new SecretBox('b'.repeat(40)).open(sealed, secretsSchema)).toEqual({ ok: false, reason: 'unreadable' });
     const parts = sealed.split('.');
-    expect(box.open([...parts.slice(0, 3), `${parts[3]!.slice(0, -2)}AA`].join('.'))).toBeNull();
-    expect(box.open('garbage')).toBeNull();
+    expect(box.open([...parts.slice(0, 3), `${parts[3]!.slice(0, -2)}AA`].join('.'), secretsSchema)).toEqual({ ok: false, reason: 'unreadable' });
+    expect(box.open('garbage', secretsSchema)).toEqual({ ok: false, reason: 'malformed' });
+  });
+
+  it('reports decrypted JSON of the wrong shape as a typed failure', () => {
+    const box = new SecretBox('a'.repeat(40));
+    expect(box.open(box.seal({ token: 42 }), secretsSchema)).toEqual({ ok: false, reason: 'shape' });
+    expect(box.open(box.seal(['ghp_x']), secretsSchema)).toEqual({ ok: false, reason: 'shape' });
+    expect(box.open(box.seal('ghp_x'), z.string())).toEqual({ ok: true, value: 'ghp_x' });
   });
 });

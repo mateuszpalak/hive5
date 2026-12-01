@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import type { Id, Json, JsonObject, MarketplaceService } from '@hive/contracts';
 import type { AppContext, AppPlugin, AppManifest, SettingsField, ToolDefinition, WebhookEvent, WebhookRequest } from '@hive/plugin-sdk';
 import { badRequest, createPluginKv, notFound, type ModuleContext, sm } from '../../sdk.ts';
@@ -31,6 +32,9 @@ export type IntegrationEmit = (orgId: Id, source: string, event: string, payload
  * Without the marketplace, the automations table stores everything (secrets sealed).
  * Methods are duck-typed: they are marketplace extensions, not part of the shared contract.
  */
+
+/** What `#box.seal(secrets)` stores: secret settings by key, values stringified. */
+const sealedSecretsSchema = z.record(z.string(), z.string());
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -112,9 +116,15 @@ export class Integrations {
     return row ?? null;
   }
 
+  /** Sealed secrets of a row; an unreadable or unexpected value reads as "not configured". */
   #secrets(row: IntegrationRow | null): Record<string, string> {
     if (!row?.secrets) return {};
-    return this.#box.open<Record<string, string>>(row.secrets) ?? {};
+    const opened = this.#box.open(row.secrets, sealedSecretsSchema);
+    if (opened.ok) return opened.value;
+    // `unreadable` is expected after SESSION_SECRET rotation; the other reasons point at a bug
+    const level = opened.reason === 'unreadable' ? 'debug' : 'warn';
+    this.#ctx.log[level]({ slug: row.slug, reason: opened.reason }, 'stored integration secrets cannot be read; treating them as not configured');
+    return {};
   }
 
   /**
