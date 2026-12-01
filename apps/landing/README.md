@@ -30,6 +30,20 @@ node apps/landing/video/render.mjs --frames 6   # stills only, into video/frames
 It needs `ffmpeg` (libvpx-vp9, libx264) and ImageMagick with AVIF. The layer art was generated with
 Codex `gpt-image` for Hive5 (our own art, no third-party assets).
 
+## Link preview card (`og/`)
+
+`public/img/og.jpg` (1200x630 JPEG, about 85 KiB) is the `og:image` / `twitter:image` for links to
+https://hive5.run (PLQ-508). `og/card.html` lays the Hive5 lockup and the hero line over the first
+hero frame (`public/video/hero-poster.webp`); `og/render.mjs` screenshots it with Playwright (its
+Chromium, or the installed Google Chrome) and fails if the file grows over 300 KiB. There is one
+English card: Polish is a JS translation on the same URL, so crawlers only see English. The tags are
+the `OPEN_GRAPH` block in `build.ts`, with absolute `https://hive5.run/...` URLs. After a new hero
+poster or a copy change, re-render (needs network for the Google Fonts):
+
+```bash
+node apps/landing/og/render.mjs
+```
+
 ## Downloads
 
 One-command install of the desktop app (PLQ-501; Arch Linux and Omarchy for now):

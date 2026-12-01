@@ -54,6 +54,33 @@ function render(): string {
 
 const DESCRIPTION = 'Hive5: team chat, AI agents with roles and skills, workflows with approval gates, a kanban synced with Linear and shared company knowledge. An app for macOS.';
 
+/**
+ * Link previews (X, Slack, LinkedIn, iMessage; PLQ-508). One English card: Polish is a JS translation
+ * on the same URL, so crawlers only ever see the English page. Crawlers need absolute URLs.
+ * The image is rendered by og/render.mjs (1200x630 JPEG, public/img/og.jpg).
+ */
+const SITE = 'https://hive5.run/';
+const OG_IMAGE_ALT = 'The Hive5 logo and the line People and AI agents in one hive, over a felt beehive and bees on a night meadow.';
+const OPEN_GRAPH = [
+  '<meta property="og:type" content="website">',
+  '<meta property="og:site_name" content="Hive5">',
+  '<meta property="og:title" content="Hive5">',
+  `<meta property="og:description" content="${DESCRIPTION}">`,
+  `<meta property="og:url" content="${SITE}">`,
+  '<meta property="og:locale" content="en_US">',
+  `<meta property="og:image" content="${SITE}img/og.jpg">`,
+  `<meta property="og:image:secure_url" content="${SITE}img/og.jpg">`,
+  '<meta property="og:image:type" content="image/jpeg">',
+  '<meta property="og:image:width" content="1200">',
+  '<meta property="og:image:height" content="630">',
+  `<meta property="og:image:alt" content="${OG_IMAGE_ALT}">`,
+  '<meta name="twitter:card" content="summary_large_image">',
+  '<meta name="twitter:title" content="Hive5">',
+  `<meta name="twitter:description" content="${DESCRIPTION}">`,
+  `<meta name="twitter:image" content="${SITE}img/og.jpg">`,
+  `<meta name="twitter:image:alt" content="${OG_IMAGE_ALT}">`,
+];
+
 function page(body: string): string {
   return [
     '<!doctype html>',
@@ -62,9 +89,7 @@ function page(body: string): string {
     '<meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">',
     `<meta name="description" content="${DESCRIPTION}">`,
-    '<meta property="og:title" content="Hive5">',
-    `<meta property="og:description" content="${DESCRIPTION}">`,
-    '<meta property="og:type" content="website">',
+    ...OPEN_GRAPH,
     '<meta name="theme-color" content="#0c0e13">',
     '<link rel="icon" type="image/svg+xml" href="/favicon.svg">',
     '<style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}img{max-width:100%}[hidden]{display:none!important}</style>',
