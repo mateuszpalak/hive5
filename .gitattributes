@@ -1,0 +1,3 @@
+# Generated files that tests compare byte for byte with what the code produces (LF line endings):
+# a Windows checkout with core.autocrlf must not turn them into CRLF.
+/crates/hive5-core/schema/*.json text eol=lf

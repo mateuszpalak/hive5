@@ -6,6 +6,7 @@ import { findHandles, promptFromMessage, replyBody } from '../chat-bridge.ts';
 import { authHeaders, withHeaders } from '../client.ts';
 import { fromSdkState, isSettled, isTerminal, mergeArtifact, outputText, partsToText, runStatusToA2A, storeArtifact, textPart, toSdkState } from '../mapping.ts';
 import { classifyError } from '../remote.ts';
+import { parseStoredCardRaw } from '../repo.ts';
 import { createSecretBox } from '../secrets.ts';
 
 describe('state mapping', () => {
@@ -161,5 +162,15 @@ describe('chat bridge helpers', () => {
     expect(replyBody('Echo', { ...base, state: 'completed' })).toBe('**Echo** · remote A2A agent\n\nWynik');
     expect(replyBody('Echo', { ...base, state: 'input-required' })).toContain('waiting for an answer');
     expect(replyBody('Echo', { ...base, state: 'failed', error: 'It broke' })).toContain('It broke');
+  });
+});
+
+describe('parseStoredCardRaw', () => {
+  it('reads a stored card object', () => {
+    expect(parseStoredCardRaw('{"name":"Peer","skills":[{"id":"a"}],"x":null}')).toEqual({ name: 'Peer', skills: [{ id: 'a' }], x: null });
+  });
+
+  it('reads a missing, corrupt or non-object card as "no fetched card"', () => {
+    for (const text of [null, '', '{not json', '[]', '"card"', '42', 'null']) expect(parseStoredCardRaw(text)).toBeNull();
   });
 });

@@ -153,7 +153,35 @@ function structuredData(lang: Lang): string {
   });
 }
 
-const DESCRIPTION = 'Hive5: team chat, AI agents with roles and skills, workflows with approval gates, a kanban synced with Linear and shared company knowledge. An app for macOS.';
+/**
+ * Link previews (X, Slack, LinkedIn, iMessage; PLQ-508), one card per language (PLQ-509, D49): the
+ * description and og:url follow the page (the same text and URL as its meta description and canonical),
+ * og:locale names the page's language and the other one as the alternate. One image for both.
+ * Crawlers need absolute URLs. The image is rendered by og/render.mjs (1200x630 JPEG, public/img/og.jpg).
+ */
+const SITE = `${ORIGIN}/`;
+const OG_IMAGE_ALT = 'The Hive5 logo and the line People and AI agents in one hive, over a felt beehive and bees on a night meadow.';
+const OG_LOCALE: Record<Lang, string> = { en: 'en_US', pl: 'pl_PL' };
+const openGraph = (lang: Lang) => [
+  '<meta property="og:type" content="website">',
+  '<meta property="og:site_name" content="Hive5">',
+  '<meta property="og:title" content="Hive5">',
+  `<meta property="og:description" content="${SEO[lang].description}">`,
+  `<meta property="og:url" content="${ORIGIN}${HOME[lang]}">`,
+  `<meta property="og:locale" content="${OG_LOCALE[lang]}">`,
+  `<meta property="og:locale:alternate" content="${OG_LOCALE[lang === 'en' ? 'pl' : 'en']}">`,
+  `<meta property="og:image" content="${SITE}img/og.jpg">`,
+  `<meta property="og:image:secure_url" content="${SITE}img/og.jpg">`,
+  '<meta property="og:image:type" content="image/jpeg">',
+  '<meta property="og:image:width" content="1200">',
+  '<meta property="og:image:height" content="630">',
+  `<meta property="og:image:alt" content="${OG_IMAGE_ALT}">`,
+  '<meta name="twitter:card" content="summary_large_image">',
+  '<meta name="twitter:title" content="Hive5">',
+  `<meta name="twitter:description" content="${SEO[lang].description}">`,
+  `<meta name="twitter:image" content="${SITE}img/og.jpg">`,
+  `<meta name="twitter:image:alt" content="${OG_IMAGE_ALT}">`,
+];
 
 function page(body: string, lang: Lang): string {
   return [
@@ -168,9 +196,7 @@ function page(body: string, lang: Lang): string {
     `<link rel="alternate" hreflang="en" href="${ORIGIN}/">`,
     `<link rel="alternate" hreflang="pl" href="${ORIGIN}/pl/">`,
     `<link rel="alternate" hreflang="x-default" href="${ORIGIN}/">`,
-    '<meta property="og:title" content="Hive5">',
-    `<meta property="og:description" content="${DESCRIPTION}">`,
-    '<meta property="og:type" content="website">',
+    ...openGraph(lang),
     '<meta name="theme-color" content="#0c0e13">',
     '<link rel="icon" type="image/svg+xml" href="/favicon.svg">',
     '<link rel="icon" href="/favicon.ico" sizes="32x32">',

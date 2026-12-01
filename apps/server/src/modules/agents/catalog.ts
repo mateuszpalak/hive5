@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import semver from 'semver';
+import { z } from 'zod';
 import type { Id, MarketplaceKind } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 
@@ -15,7 +16,14 @@ export interface PickerOption {
   version: string | null;
 }
 
-async function scanCatalog(catalogDir: string, kind: 'skill' | 'app'): Promise<PickerOption[]> {
+/** The manifest fields a picker shows; a field of the wrong type falls back to its default. */
+const pickerManifestSchema = z.object({
+  name: z.string().optional().catch(undefined),
+  description: z.string().optional().catch(undefined),
+  icon: z.string().optional().catch(undefined),
+});
+
+export async function scanCatalog(catalogDir: string, kind: 'skill' | 'app', log: { warn(obj: object, msg: string): void }): Promise<PickerOption[]> {
   const base = join(catalogDir, `${kind}s`);
   if (!existsSync(base)) return [];
   const out: PickerOption[] = [];
@@ -24,19 +32,28 @@ async function scanCatalog(catalogDir: string, kind: 'skill' | 'app'): Promise<P
     const versions = (await readdir(join(base, slugDir.name), { withFileTypes: true })).filter((d) => d.isDirectory() && semver.valid(d.name)).map((d) => d.name);
     const latest = versions.sort(semver.rcompare)[0];
     if (!latest) continue;
+    const path = join(base, slugDir.name, latest, 'manifest.json');
+    let raw: unknown;
     try {
-      const m = JSON.parse(await readFile(join(base, slugDir.name, latest, 'manifest.json'), 'utf8')) as Record<string, unknown>;
-      out.push({
-        slug: slugDir.name,
-        name: typeof m['name'] === 'string' ? m['name'] : slugDir.name,
-        description: typeof m['description'] === 'string' ? m['description'] : '',
-        icon: typeof m['icon'] === 'string' ? m['icon'] : null,
-        installed: false,
-        version: latest,
-      });
-    } catch {
-      /* invalid manifest: skip */
+      raw = JSON.parse(await readFile(path, 'utf8'));
+    } catch (err) {
+      log.warn({ err, path }, 'cannot read catalog manifest; skipping it');
+      continue;
     }
+    const parsed = pickerManifestSchema.safeParse(raw);
+    if (!parsed.success) {
+      log.warn({ path, issues: parsed.error.issues }, 'catalog manifest is not an object; skipping it');
+      continue;
+    }
+    const m = parsed.data;
+    out.push({
+      slug: slugDir.name,
+      name: m.name ?? slugDir.name,
+      description: m.description ?? '',
+      icon: m.icon ?? null,
+      installed: false,
+      version: latest,
+    });
   }
   return out;
 }
@@ -60,7 +77,7 @@ export async function pickerOptions(ctx: ModuleContext, orgId: Id, kind: Extract
     }
   }
   if (options.length === 0) {
-    options = await scanCatalog(ctx.config.catalogDir, kind);
+    options = await scanCatalog(ctx.config.catalogDir, kind, ctx.log);
     if (kind === 'app') {
       // app plugins present on the server count as available
       const plugins = new Set(
