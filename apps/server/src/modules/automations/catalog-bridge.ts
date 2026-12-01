@@ -57,6 +57,26 @@ export function parseCatalogAutomationFile(text: string): { ok: true; file: Cata
   return { ok: true, file: parsed.data };
 }
 
+/**
+ * The part of an installed automation's manifest the bridge reads. The marketplace validated the
+ * manifest at install time, but `InstalledItem.manifest` is a plain JSON object to us.
+ */
+const catalogAutomationManifestSchema = z.looseObject({
+  name: z.string().optional(),
+  description: z.string().optional(),
+  automation: z.looseObject({ entry: z.string().min(1).optional() }).optional(),
+});
+
+export type CatalogAutomationManifest = z.infer<typeof catalogAutomationManifestSchema>;
+
+/** Read the manifest fields the bridge uses; an unexpected shape is an error message, never a throw. */
+export function readCatalogAutomationManifest(manifest: unknown): { ok: true; manifest: CatalogAutomationManifest } | { ok: false; message: string } {
+  const parsed = catalogAutomationManifestSchema.safeParse(manifest);
+  if (parsed.success) return { ok: true, manifest: parsed.data };
+  const issue = parsed.error.issues[0];
+  return { ok: false, message: `manifest has an unexpected shape at ${issue?.path.join('.') || 'the top level'}: ${issue?.message ?? 'invalid'}` };
+}
+
 const SETTINGS_RE = /\{\{\s*settings\.([a-zA-Z0-9_]+)\s*\}\}/g;
 
 function fillSettings<T>(value: T, values: Record<string, Json>): T {
@@ -183,7 +203,12 @@ export class CatalogBridge {
     if (!marketplace) return;
     const item = await marketplace.getInstalledItem({ orgId: installation.orgId, kind: 'automation', slug: installation.slug });
     if (!item) return;
-    const manifest = item.manifest as { name?: string; description?: string; automation?: { entry?: string } };
+    const readManifest = readCatalogAutomationManifest(item.manifest);
+    if (!readManifest.ok) {
+      this.#ctx.log.warn({ slug: installation.slug, reason: readManifest.message }, 'catalog automation manifest is malformed; skipping it');
+      return;
+    }
+    const manifest = readManifest.manifest;
     let text: string;
     try {
       text = await readFile(join(item.dir, manifest.automation?.entry ?? 'automation.json'), 'utf8');
