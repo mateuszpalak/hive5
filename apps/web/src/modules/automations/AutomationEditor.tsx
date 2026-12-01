@@ -18,7 +18,9 @@ import {
   draftTrigger,
   emptyAction,
   emptyDraft,
+  filterJsonMessage,
   filterToRows,
+  parseFilterJson,
   validateDraft,
   variablesFor,
   type Draft,
@@ -439,8 +441,10 @@ function WebhookEditor({
   );
 }
 
-function FilterEditor({ draft, update, error, variables }: { draft: Draft; update: (p: Partial<Draft>) => void; error: string | undefined; variables: string[] }) {
+/** Trigger conditions: a list of rows, or raw JSON for filters the list cannot show. */
+export function FilterEditor({ draft, update, error, variables }: { draft: Draft; update: (p: Partial<Draft>) => void; error: string | undefined; variables: string[] }) {
   const advanced = draft.filterJson !== null;
+  const [jsonError, setJsonError] = useState<string | null>(null);
   const rows = draft.filters;
   const setRow = (i: number, patch: Partial<(typeof rows)[number]>) => update({ filters: rows.map((r, j) => (j === i ? { ...r, ...patch } : r)) });
   return (
@@ -454,17 +458,17 @@ function FilterEditor({ draft, update, error, variables }: { draft: Draft; updat
           variant="ghost"
           onClick={() => {
             if (advanced) {
-              try {
-                const parsed = draft.filterJson?.trim() ? (JSON.parse(draft.filterJson) as Record<string, never>) : undefined;
-                const back = filterToRows(parsed);
-                if (back === null) {
-                  toast.warning(tr('thisFilterCannotBeShown'));
-                  return;
-                }
-                update({ filterJson: null, filters: back });
-              } catch {
-                toast.error(tr('invalidFilterJson'));
+              const parsed = parseFilterJson(draft.filterJson ?? '');
+              if (!parsed.ok) {
+                setJsonError(filterJsonMessage(parsed.error));
+                return;
               }
+              const back = filterToRows(parsed.filter);
+              if (back === null) {
+                toast.warning(tr('thisFilterCannotBeShown'));
+                return;
+              }
+              update({ filterJson: null, filters: back });
             } else {
               const t = draftTrigger({ ...draft, filterJson: null });
               update({ filterJson: JSON.stringify('filter' in t ? (t.filter ?? {}) : {}, null, 2) });
@@ -475,8 +479,19 @@ function FilterEditor({ draft, update, error, variables }: { draft: Draft; updat
         </Button>
       </div>
       {advanced ? (
-        <Field label={tr('filterJson')} error={error} help='Np. { "issue.level": ["error", "fatal"], "message.body": { "$contains": "deploy" } }'>
-          {(p) => <Textarea {...p} value={draft.filterJson ?? ''} onChange={(e) => update({ filterJson: e.target.value })} rows={5} className="font-mono text-xs" />}
+        <Field label={tr('filterJson')} error={error ?? jsonError ?? undefined} help='Np. { "issue.level": ["error", "fatal"], "message.body": { "$contains": "deploy" } }'>
+          {(p) => (
+            <Textarea
+              {...p}
+              value={draft.filterJson ?? ''}
+              onChange={(e) => {
+                setJsonError(null);
+                update({ filterJson: e.target.value });
+              }}
+              rows={5}
+              className="font-mono text-xs"
+            />
+          )}
         </Field>
       ) : (
         <>
