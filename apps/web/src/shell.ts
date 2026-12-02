@@ -69,6 +69,9 @@ export { RunnerSelect, runnerLabel, useRunnerDeviceList } from './app/RunnerSele
 export { HandoffButton, HandoffDialog, availableLabel, teamKeys, useTeamLimits, type HandoffTarget } from './app/HandoffDialog';
 export type { AttachMode, CoreScreen, LocalCoreSession, LocalHerdrStatus } from './platform';
 export type { LocalServerState, LocalServerStatus } from './platform';
+/** PLQ-534: "Add server (VPS)" over SSH from the desktop app (`platform.vps`, PLQ-533) */
+export { VPS_INSTALL_STEPS, commandErrorMessage, vpsErrorCode, vpsHostSchema } from './platform';
+export type { TailscalePeer, TailscaleStatus as LocalTailscaleStatus, VpsErrorCode, VpsHostKey, VpsInstallEvent, VpsInstallStep, VpsProbe } from './platform';
 export { detectMac, formatShortcut, isEditableTarget, isModalOpen, isTypingEvent, matchesShortcut, shortcutKeys } from './lib/shortcuts';
 export { isLinkOnScreen } from './lib/links';
 export { markdownToPlain } from './lib/plain-text';

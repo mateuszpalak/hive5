@@ -125,11 +125,18 @@ The desktop app does step 2 itself through the system `ssh` (`apps/desktop/src-t
 `platform.vps` in the web app): `vps_probe` shows the host key fingerprints (`ssh-keyscan`), the
 user confirms one, `vps_trust_host` stores exactly that key in `<app data>/ssh/known_hosts`
 (host names not hashed, mode 0600), and `vps_install_runner` connects with `BatchMode=yes`,
-`StrictHostKeyChecking=yes` and that file plus `~/.ssh/known_hosts`. The pairing token and an
-optional Tailscale auth key (`tskey-auth-…`, joined with `tailscale up --auth-key=file:/dev/stdin`
-before the runner is installed) travel on ssh's stdin, never in an argv. Root comes only from
-`sudo -n`; when sudo wants a password the app stops with `sudoPasswordRequired` and shows the
-copy-paste command instead. `tailscale_status` lists the machines of the local tailnet from
+`StrictHostKeyChecking=yes` and that file plus `~/.ssh/known_hosts`. Its install arguments are
+the `args` of the install command (`RunnerInstallArgs`, checked with `runnerInstallArgsSchema` in
+the web app and again in Rust). The remote script checks for `curl` and `sudo -n`, downloads
+`runner.sh` and runs it with the flags of `runnerInstallStdinFlags` (`--server`, `--name`,
+`--token-stdin` and, with an auth key, `--tailscale-auth-key-stdin`): the pairing token and the
+optional Tailscale auth key travel on ssh's stdin and on to `runner.sh`'s stdin, never in an argv,
+and `runner.sh` joins the tailnet itself (exit 5 → `tailscaleJoinFailed`). Without
+`--install-deps`, Tailscale must already be installed on the VPS when an auth key is used. The
+desktop accepts `http://` for the server only on a private network (tailnet, private or loopback
+addresses, single-label and `.internal` / `.local` / `.lan` / `.home.arpa` names). Root comes
+only from `sudo -n`; when sudo wants a password the app stops with `sudoPasswordRequired` and
+shows the copy-paste command instead. `tailscale_status` lists the machines of the local tailnet from
 `tailscale status --json`, without a Tailscale account in Hive5.
 
 ## Tailscale (PLQ-532, D51)

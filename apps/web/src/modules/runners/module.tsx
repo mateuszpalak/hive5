@@ -1,13 +1,15 @@
 import { createRoute, lazyRouteComponent } from '@tanstack/react-router';
-import { Laptop, SquareTerminal } from 'lucide-react';
+import { Laptop, Network, SquareTerminal } from 'lucide-react';
 import { defineWebModule } from '@/shell';
 import { DevicesPanel } from './DevicesPanel';
 import { HerdrNoticeWatcher } from './HerdrNotices';
 import { runnersMessages } from './messages';
+import { TailscalePanel } from './TailscaleSettings';
+import { vpsMessages } from './vps.messages';
 
 const { t } = runnersMessages;
 
-/** Runners (PLAN §4a): Settings → Devices; PLQ-436: "Import from Claude Code"; PLQ-470: herdr live. */
+/** Runners (PLAN §4a): Settings → Devices (PLQ-534: "Add server (VPS)", Tailscale); PLQ-436: "Import from Claude Code"; PLQ-470: herdr live. */
 export default defineWebModule({
   id: 'runners',
   routes: (parent) => [
@@ -30,6 +32,17 @@ export default defineWebModule({
       icon: Laptop,
       order: 15,
       component: DevicesPanel,
+    },
+    // PLQ-534 (D51): Settings → Integrations → Tailscale, org admins only
+    {
+      id: 'tailscale',
+      get label() {
+        return vpsMessages.t('ts.panel');
+      },
+      icon: Network,
+      order: 60,
+      minRole: 'admin',
+      component: TailscalePanel,
     },
   ],
   paletteCommands: [

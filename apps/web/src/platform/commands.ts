@@ -70,6 +70,8 @@ function vpsErrorMessage(code: Extract<CommandError, { kind: 'Vps' }>['code'], m
       return platformMessages.t('vps.code.curlMissing');
     case 'pairingTokenRejected':
       return platformMessages.t('vps.code.pairingTokenRejected');
+    case 'tailscaleJoinFailed':
+      return platformMessages.t('vps.code.tailscaleJoinFailed');
     case 'alreadyRunning':
       return platformMessages.t('vps.code.alreadyRunning');
     case 'cancelled':
