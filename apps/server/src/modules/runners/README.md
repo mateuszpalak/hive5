@@ -70,14 +70,20 @@ Device registry and the `/ws/runner` endpoint (PLAN §4a, docs/HIVE5-CORE.md §1
   `local.sessions` replaces only its own tool's snapshot, sessions of another tool in it are
   dropped, a disconnect clears every tool) and the routes take `source` (`?source=herdr|orca|rex`, no
   `source` = herdr for older clients); `runner.local_sessions.changed {deviceId, source}`.
-- **Orca** (PLQ-544, D54, §17.9, `test/runners-orca.test.ts`): import only. Behind the preview
-  feature `orca` (off by default) and the server capability `orca-import`; `PATCH /devices/:id
-  {integrations: {orca}}` stores `export: false` until PLQ-545. Runners with
-  `local_sessions_orca` report Orca's agents (`local.sessions {source: "orca", version}`);
-  `GET /local-sessions?source=orca` lists them (with `version`, and `outdated: true` for an online
-  device whose hive5-core does not know Orca), `GET /local-sessions/:id/screen?source=orca` reads
-  the terminal's screen through the device. Owner only; no live view (`POST /local-sessions/:id/live`
-  answers `orcaLiveNotSupported` for an Orca session).
+- **Orca** (PLQ-544, PLQ-545, D54, §17.9, `test/runners-orca.test.ts`): behind the preview
+  feature `orca` (off by default) and the server capabilities `orca-import`, `orca-export`,
+  `orca-live`; `PATCH /devices/:id {integrations: {orca: {export, import}}}` stores both switches
+  (PLQ-545; before it the export was stored as off). Runners with `local_sessions_orca` report
+  Orca's agents (`local.sessions {source: "orca", version}`); `GET /local-sessions?source=orca`
+  lists them (with `version`, `live`, and `outdated: true` for an online device whose hive5-core
+  does not know Orca), `GET /local-sessions/:id/screen?source=orca` reads the terminal's screen
+  through the device. Owner only. Live view (PLQ-545): runners with `local_sessions_orca_live` get
+  `POST /local-sessions/:id/live` for an `orca:` session (always `keepSize`: Orca keeps the
+  terminal's size; `flavor: legacy` = polled screen) with the same lease, per-user view limit,
+  input limits and owner-only bytes as herdr (`live.ts` keeps the tool per view); the audit is
+  `runner.orca.control_started|ended` (counts, never the text); switching a tool's import off ends
+  only that tool's views. An older device answers `orcaLiveNotSupported` (the page keeps the
+  preview).
 - **Rex** (PLQ-547, D54, §17.10, `test/runners-rex.test.ts`): an experiment, both directions.
   Behind the preview feature `rex` (off by default) and the server capability `rex`; `PATCH
   /devices/:id {integrations: {rex}}` stores export and import. Runners with `local_sessions_rex`

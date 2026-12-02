@@ -1,12 +1,23 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
-import type { AuthTokenResponse, Device, DeviceLocalSessions, LocalSession, LocalSessionsResponse, RegisterDeviceResponse, RunnerServerMessage } from '@hive/contracts';
+import type {
+  AuthTokenResponse,
+  Device,
+  DeviceLocalSessions,
+  HiveEventMap,
+  LocalLiveAttachResponse,
+  LocalSession,
+  LocalSessionsResponse,
+  RegisterDeviceResponse,
+  RunnerServerMessage,
+} from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 
 /**
  * PLQ-544 (D54, docs/HIVE5-CORE.md §17.9): Orca next to herdr. Local sessions are kept per device
  * **and per tool** (one tool's snapshot never replaces another's), the routes take `source`, Orca
- * is behind its own experimental feature, owner only, and has no live view.
+ * is behind its own experimental feature, owner only. PLQ-545: the export switch is stored and a
+ * device with `local_sessions_orca_live` gets live views with the D38 limits and audit.
  */
 
 let t: TestApp;
@@ -30,6 +41,7 @@ async function waitFor<T>(fn: () => Promise<T | null | undefined | false> | T | 
 }
 
 const ORCA_DEVICE = ['seq', 'resume', 'approvals', 'steer', 'local_sessions', 'local_sessions_live', 'local_sessions_orca'];
+const ORCA_LIVE_DEVICE = [...ORCA_DEVICE, 'local_sessions_orca_live'];
 
 class FakeDevice {
   readonly messages: RunnerServerMessage[] = [];
@@ -53,6 +65,9 @@ class FakeDevice {
   }
   next<T extends RunnerServerMessage['t']>(type: T, pred: (m: Extract<RunnerServerMessage, { t: T }>) => boolean = () => true): Promise<Extract<RunnerServerMessage, { t: T }>> {
     return waitFor(() => this.messages.find((m) => m.t === type && pred(m as Extract<RunnerServerMessage, { t: T }>)) as Extract<RunnerServerMessage, { t: T }> | undefined);
+  }
+  of<T extends RunnerServerMessage['t']>(type: T): Extract<RunnerServerMessage, { t: T }>[] {
+    return this.messages.filter((m) => m.t === type) as Extract<RunnerServerMessage, { t: T }>[];
   }
   async close(): Promise<void> {
     if (this.ws.readyState === WebSocket.CLOSED) return;
@@ -99,7 +114,16 @@ beforeAll(async () => {
   base = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 0}`;
   owner = await t.login('ewa-orca@example.com', 'Ewa');
   other = await t.login('adam-orca@example.com', 'Adam');
+  t.bus.onAny((type, payload, meta) => {
+    if (!type.startsWith('runner.local_live.')) return;
+    const a = meta.audience;
+    const users = a && !Array.isArray(a) && 'users' in a ? [...a.users] : [];
+    delivered.push({ type, payload, users });
+  });
 });
+
+type Delivered = { type: keyof HiveEventMap; payload: unknown; users: string[] };
+const delivered: Delivered[] = [];
 
 afterAll(async () => {
   await t?.close();
@@ -133,18 +157,18 @@ describe('Orca integration (PLQ-544)', () => {
     await feature('herdr', true);
     await feature('orca', true);
     const reg = await register();
-    // the export is PLQ-545: only the import is stored as on
+    // PLQ-545: both directions are stored as switched
     const patched = await api<{ device: Device }>('PATCH', `/api/runners/devices/${reg.device.id}`, owner.token, {
       integrations: { herdr: { export: false, import: true }, orca: { export: true, import: true } },
     });
     expect(patched.status).toBe(200);
-    expect(patched.body.device.integrations?.orca).toEqual({ export: false, import: true });
+    expect(patched.body.device.integrations?.orca).toEqual({ export: true, import: true });
     await api('POST', `/api/runners/devices/${reg.device.id}/shares`, owner.token, { userId: other.user.id });
 
     const dev = new FakeDevice();
     await dev.connect(reg.token);
     const settings = await dev.next('device.settings');
-    expect(settings.integrations).toEqual({ herdr: { export: false, import: true }, orca: { export: false, import: true }, rex: { export: false, import: false } });
+    expect(settings.integrations).toEqual({ herdr: { export: false, import: true }, orca: { export: true, import: true }, rex: { export: false, import: false } });
 
     dev.send({ t: 'local.sessions', source: 'herdr', available: true, sessions: [herdrPane], error: null });
     dev.send({ t: 'local.sessions', source: 'orca', available: true, sessions: [orcaTerm], error: null, version: '1.4.269' });
@@ -180,7 +204,7 @@ describe('Orca integration (PLQ-544)', () => {
     expect(await listed(reg.device.id, 'orca', other.token)).toBeUndefined();
     const foreign = await api('GET', `/api/runners/local-sessions/${reg.device.id}/screen?source=orca&sessionId=${encodeURIComponent(orcaTerm.id)}`, other.token);
     expect(foreign.status).toBe(403);
-    // no live view of an Orca session (read-only preview)
+    // a device without `local_sessions_orca_live` has no live view of an Orca session (read-only preview)
     const liveTry = await api<{ error: { key: string } }>('POST', `/api/runners/local-sessions/${reg.device.id}/live`, owner.token, { sessionId: orcaTerm.id });
     expect(liveTry.status).toBe(400);
     expect(liveTry.body.error.key).toBe('orcaLiveNotSupported');
@@ -224,5 +248,66 @@ describe('Orca integration (PLQ-544)', () => {
     await waitFor(async () => (await listed(reg.device.id, 'orca'))?.online === false);
     expect((await listed(reg.device.id, 'orca'))?.sessions).toEqual([]);
     expect((await listed(reg.device.id, 'herdr'))?.sessions).toEqual([]);
+  });
+
+  it('opens a live Orca view on a device that relays it, with the D38 limits and audit (PLQ-545)', async () => {
+    const reg = await register();
+    await api('PATCH', `/api/runners/devices/${reg.device.id}`, owner.token, { integrations: { herdr: { export: false, import: true }, orca: { export: false, import: true } } });
+    await api('POST', `/api/runners/devices/${reg.device.id}/shares`, owner.token, { userId: other.user.id });
+    const dev = new FakeDevice();
+    await dev.connect(reg.token, ORCA_LIVE_DEVICE);
+    await dev.next('device.settings');
+    dev.send({ t: 'local.sessions', source: 'orca', available: true, sessions: [orcaTerm], error: null, version: '1.4.269' });
+    const d = await waitFor(async () => {
+      const x = await listed(reg.device.id, 'orca');
+      return x && x.sessions.length > 0 ? x : null;
+    });
+    expect(d.live).toBe(true);
+
+    const url = `/api/runners/local-sessions/${reg.device.id}/live`;
+    // the person the device is shared with cannot open it; only ids the device reported
+    expect((await api('POST', url, other.token, { sessionId: orcaTerm.id, mode: 'control' })).status).toBe(403);
+    expect((await api('POST', url, owner.token, { sessionId: 'orca:local:term_other', mode: 'control' })).status).toBe(404);
+
+    const opening = api<LocalLiveAttachResponse>('POST', url, owner.token, { sessionId: orcaTerm.id, mode: 'control', cols: 100, rows: 30 });
+    const ask = await dev.next('local.attach');
+    // Orca keeps its terminal's size
+    expect(ask).toMatchObject({ sessionId: orcaTerm.id, mode: 'control', keepSize: true });
+    dev.send({ t: 'local.attach.result', attachId: ask.attachId, flavor: 'legacy', cols: null, rows: null, resizable: false });
+    const opened = await opening;
+    expect(opened.status).toBe(200);
+    expect(opened.body).toEqual({ attachId: ask.attachId, mode: 'control', flavor: 'legacy', cols: null, rows: null, resizable: false });
+    const attachId = opened.body.attachId;
+    dev.send({ t: 'local.output', attachId, seq: 1, dataBase64: Buffer.from('Proceed? 1. Yes').toString('base64') });
+    const out = await waitFor(() => delivered.find((x) => x.type === 'runner.local_live.output' && (x.payload as { attachId: string }).attachId === attachId));
+    expect(out.users).toEqual([owner.user.id]);
+
+    // typing: the owner's keys only, size-limited
+    expect((await api('POST', `${url}/${attachId}/input`, owner.token, { data: '1\r' })).status).toBe(200);
+    expect((await dev.next('local.input')).data).toBe('1\r');
+    expect((await api('POST', `${url}/${attachId}/input`, other.token, { data: '2\r' })).status).toBe(403);
+    expect((await api('POST', `${url}/${attachId}/input`, owner.token, { data: 'x'.repeat(16 * 1024 + 1) })).status).toBe(400);
+    expect(dev.of('local.input')).toHaveLength(1);
+    expect((await api('POST', `${url}/${attachId}/keepalive`, owner.token)).status).toBe(200);
+
+    // switching herdr's import off leaves the Orca view open; Orca's ends it
+    await api('PATCH', `/api/runners/devices/${reg.device.id}`, owner.token, { integrations: { herdr: { export: false, import: false } } });
+    await new Promise((r) => setTimeout(r, 100));
+    expect(delivered.some((x) => x.type === 'runner.local_live.detached' && (x.payload as { attachId: string }).attachId === attachId)).toBe(false);
+    await api('PATCH', `/api/runners/devices/${reg.device.id}`, owner.token, { integrations: { orca: { export: false, import: false } } });
+    const off = await waitFor(() => delivered.find((x) => x.type === 'runner.local_live.detached' && (x.payload as { attachId: string }).attachId === attachId));
+    expect(off.payload).toEqual({ attachId, reason: 'removed' });
+
+    // the audit names the tool and counts the input, never its text (D38)
+    const audit = await waitFor(async () => {
+      const rows = await t.db<
+        { action: string; data: Record<string, unknown> }[]
+      >`SELECT action, data FROM audit_log WHERE target = ${reg.device.id} AND action LIKE 'runner.orca.control%' ORDER BY created_at`;
+      return rows.length === 2 ? rows : null;
+    });
+    expect(audit.map((a) => a.action)).toEqual(['runner.orca.control_started', 'runner.orca.control_ended']);
+    expect(audit[1]!.data).toMatchObject({ sessionId: orcaTerm.id, inputs: 1, bytes: 2, reason: 'removed' });
+    expect(JSON.stringify(audit)).not.toContain('1\\r');
+    await dev.close();
   });
 });
