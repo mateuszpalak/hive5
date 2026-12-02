@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Device } from '@hive/contracts';
-import { describeRunLocation, serverRunSandbox } from './RunWhere';
+import { describeRunLocation, deviceRunSandbox, sandboxNotices, serverRunSandbox } from './RunWhere';
 
 const device: Device = {
   id: 'd1',
@@ -37,5 +37,36 @@ describe('sandbox of a server run (PLQ-556, D53)', () => {
     expect(serverRunSandbox({ runner: 'server', runtime: null }, undefined)).toBeUndefined();
     // device runs: nothing to say here (PLQ-554 covers desktop runners)
     expect(serverRunSandbox({ runner: 'device:d1', runtime: 'device', sandbox: null }, 'none')).toBeUndefined();
+  });
+});
+
+describe('sandbox of a run (PLQ-554, D53)', () => {
+  it('a Seatbelt server run is not shown as unsandboxed', () => {
+    expect(serverRunSandbox({ runner: 'server', runtime: 'core', sandbox: 'seatbelt' }, 'none')).toBe('seatbelt');
+    expect(serverRunSandbox({ runner: 'server', runtime: 'core', sandbox: null }, 'seatbelt')).toBe('seatbelt');
+  });
+
+  it('device runs show what the device reported, nothing when unknown', () => {
+    expect(deviceRunSandbox({ runner: 'device:d1', runtime: 'device', sandbox: 'seatbelt' })).toBe('seatbelt');
+    expect(deviceRunSandbox({ runner: 'device:d1', runtime: 'device', sandbox: 'bwrap' })).toBe('bwrap');
+    expect(deviceRunSandbox({ runner: 'device:d1', runtime: 'device', sandbox: 'none' })).toBe('none');
+    // a device before PLQ-554 or a run that has not started: unknown
+    expect(deviceRunSandbox({ runner: 'device:d1', runtime: 'device', sandbox: null })).toBeUndefined();
+    expect(deviceRunSandbox({ runner: 'server', runtime: 'core', sandbox: 'bwrap' })).toBeUndefined();
+  });
+});
+
+describe('device sandbox notices (PLQ-554)', () => {
+  it('picks the runner notices out of the thinking lines', () => {
+    const lines = [
+      'Planning the change',
+      'Sandbox on (Seatbelt): the agent sees the project folder and its own agent settings.',
+      'Sandbox: extra paths not added: /x (does not exist on this device).',
+      'Sandbox unavailable: bubblewrap (bwrap) is not installed. The agent runs without a sandbox.',
+      'Sandbox off: the owner switched it off for this device.',
+      'No sandbox on Windows: the agent can read and change every file your user account can.',
+      'Sandboxes are fun',
+    ];
+    expect(sandboxNotices(lines)).toEqual(lines.slice(2, 6));
   });
 });
