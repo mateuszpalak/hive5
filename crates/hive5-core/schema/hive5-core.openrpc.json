@@ -1970,7 +1970,8 @@
             "type": "string",
             "enum": [
               "none",
-              "bwrap"
+              "bwrap",
+              "seatbelt"
             ]
           },
           "envKeys": {
@@ -2132,6 +2133,7 @@
             "enum": [
               "none",
               "bwrap",
+              "seatbelt",
               "auto"
             ]
           },
@@ -3078,7 +3080,8 @@
                 "type": "string",
                 "enum": [
                   "none",
-                  "bwrap"
+                  "bwrap",
+                  "seatbelt"
                 ]
               },
               "cgroup": {

@@ -33,7 +33,8 @@
             "claude-sessions",
             "egress-proxy",
             "cgroup-limits",
-            "sandbox-network"
+            "sandbox-network",
+            "seatbelt"
           ]
         }
       }

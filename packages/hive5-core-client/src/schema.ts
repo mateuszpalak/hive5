@@ -102,7 +102,7 @@ const cgroupKindSchema = z.enum(['none', 'delegated', 'systemd_scope']);
 
 const isolationSchema = z.looseObject({
   uid: count.nullable(),
-  sandbox: z.enum(['none', 'bwrap']),
+  sandbox: z.enum(['none', 'bwrap', 'seatbelt']),
   envKeys: z.array(str),
   cgroup: cgroupKindSchema.optional(),
 }) satisfies z.ZodType<CoreIsolationApplied>;
@@ -292,7 +292,7 @@ const daemonInfoSchema = z.looseObject({
   socket: str,
   sessions: z.looseObject({ total: count, working: count, blocked: count }),
   runner: runnerInfoSchema.nullable(),
-  isolation: z.looseObject({ runAs: z.boolean(), sandbox: z.enum(['none', 'bwrap']), cgroup: cgroupKindSchema.optional(), cgroupReason: str.optional() }),
+  isolation: z.looseObject({ runAs: z.boolean(), sandbox: z.enum(['none', 'bwrap', 'seatbelt']), cgroup: cgroupKindSchema.optional(), cgroupReason: str.optional() }),
 }) satisfies z.ZodType<CoreDaemonInfo>;
 
 const flavorSchema = z.enum(['core', 'legacy']);

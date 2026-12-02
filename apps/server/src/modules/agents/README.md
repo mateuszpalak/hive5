@@ -80,7 +80,7 @@ Server runs execute in one of two runtimes (`agent_runs.runtime`):
   `HIVE_AGENT_RUNTIME=core|sdk|auto` (default `auto`: core when `HIVE5_CORE_SOCKET` /
   `<HIVE_DATA_DIR>/core/run/hive5-core.sock` answers, else SDK). The session runs as a per-user uid
   (`isolation.runAsKey = user:<id>`, `HIVE5_CORE_REQUIRE_ISOLATION=1` to require it,
-  `HIVE5_CORE_SANDBOX=auto|bwrap|none`), with only explicit env additions (`sandbox-policy.ts`:
+  `HIVE5_CORE_SANDBOX=auto|bwrap|seatbelt|none`; `seatbelt` is macOS, HIVE5-CORE.md §9.10), with only explicit env additions (`sandbox-policy.ts`:
   `HIVE_GIT_TOKEN`; never DATABASE_URL/SESSION_SECRET/…), in a **per-user workspace**
   (`workspaces/agents/<agent>/users/<user>`, tasks: standalone clone `workspaces/users/<user>/<task>`)
   whose repository Claude Code settings are neutralised first (`WorkspaceManager.neutralizeClaudeSettings`).
