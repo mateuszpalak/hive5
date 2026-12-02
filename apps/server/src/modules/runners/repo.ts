@@ -23,7 +23,7 @@ export function toIntegrations(raw: unknown): Required<DeviceIntegrationSettings
   const parsed = deviceIntegrationSettingsSchema.safeParse(raw ?? {});
   const stored = parsed.success ? parsed.data : {};
   const off = { export: false, import: false };
-  return { herdr: stored.herdr ?? off, orca: stored.orca ?? off };
+  return { herdr: stored.herdr ?? off, orca: stored.orca ?? off, rex: stored.rex ?? off };
 }
 
 const SELECT = `

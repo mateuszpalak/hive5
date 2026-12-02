@@ -51,7 +51,7 @@ import type { FastifyRequest } from 'fastify';
 import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, forbidden, hmac, notFound, randomToken, sm, unauthorized } from '../../sdk.ts';
 import { RUNNER_CLOSE, RunnerHub } from './hub.ts';
-import { LiveViews } from './live.ts';
+import { LIVE_SOURCES, LiveViews, type LiveSource } from './live.ts';
 import { generateUserCode, PAIRING_POLL_INTERVAL_S, PAIRING_TTL_MS, pairingTokenStatus, PairingsRepo, PairingTokensRepo, TokenBox, type PairingRow, type PairingTokenRow } from './pairing.ts';
 import { DevicesRepo, type DeviceRecord } from './repo.ts';
 import { registerTailscale } from './tailscale-routes.ts';
@@ -138,11 +138,16 @@ export async function register(ctx: ModuleContext): Promise<void> {
   // stay for when it comes back on, and none of the tool's routes answers.
   const WORKSPACE_OFF: DeviceWorkspaceSettings = { export: false, import: false };
   /** the refusal when a tool's feature is off */
-  const WORKSPACE_OFF_MESSAGE: Record<ExternalWorkspaceSource, ReturnType<typeof sm>> = { herdr: sm('herdrIntegrationOff'), orca: sm('orcaIntegrationOff') };
+  const WORKSPACE_OFF_MESSAGE: Record<ExternalWorkspaceSource, ReturnType<typeof sm>> = {
+    herdr: sm('herdrIntegrationOff'),
+    orca: sm('orcaIntegrationOff'),
+    rex: sm('rexIntegrationOff'),
+  };
   /** the refusal when a device has a tool's import off */
   const IMPORT_OFF_MESSAGE: Record<ExternalWorkspaceSource, ReturnType<typeof sm>> = {
     herdr: sm('showingHerdrSessionsTurnedOffDevice'),
     orca: sm('showingOrcaSessionsTurnedOffDevice'),
+    rex: sm('showingRexSessionsTurnedOffDevice'),
   };
   const WORKSPACE_FEATURE_IDS: readonly string[] = Object.values(EXTERNAL_WORKSPACE_FEATURES);
   /** what each device was last told about its tools (to skip repeats on unrelated settings changes) */
@@ -166,8 +171,8 @@ export async function register(ctx: ModuleContext): Promise<void> {
     const key = JSON.stringify(integrations);
     if (!force && settingsSent.get(d.id) === key) return;
     if (hub.sendSettings(d.id, integrations)) settingsSent.set(d.id, key);
-    // live views exist for herdr sessions only (PLQ-470)
-    if (!integrations.herdr.import) await live.closeDevice(d.id);
+    // a tool's live views end with its import (herdr PLQ-470, Rex PLQ-547)
+    for (const source of LIVE_SOURCES) if (!integrations[source].import) await live.closeDevice(d.id, 'removed', source);
   }
 
   async function assertWorkspaceOn(source: ExternalWorkspaceSource, orgId: Id, userId: Id): Promise<void> {
@@ -195,10 +200,10 @@ export async function register(ctx: ModuleContext): Promise<void> {
       error: state?.error ?? null,
       sessions: state?.sessions ?? [],
       updatedAt: state?.updatedAt ?? null,
-      // live views and typing exist for herdr only (PLQ-470); Orca has the read-only preview
-      live: source === 'herdr' && hub.supportsLiveSessions(d.id),
+      // live views and typing exist for herdr (PLQ-470) and Rex (PLQ-547); Orca has the read-only preview
+      live: (source === 'herdr' || (source === 'rex' && hub.supportsRex(d.id))) && hub.supportsLiveSessions(d.id),
       version: state?.version ?? null,
-      outdated: source === 'orca' && online && !hub.supportsOrca(d.id),
+      outdated: online && ((source === 'orca' && !hub.supportsOrca(d.id)) || (source === 'rex' && !hub.supportsRex(d.id))),
     };
   }
 
@@ -293,7 +298,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
     const changed = EXTERNAL_WORKSPACE_SOURCES.filter((source) => integrations[source] !== undefined);
     for (const source of changed) await assertWorkspaceOn(source, org.id, user.id);
     for (const source of changed) {
-      // Orca's export comes with PLQ-545: until then only its import can be switched on
+      // Orca's export comes with PLQ-545: until then only its import can be switched on (Rex has both, PLQ-547)
       const settings = source === 'orca' ? { ...integrations[source]!, export: false } : integrations[source]!;
       await repo.setIntegration(id, source, settings);
       await ctx.audit({ orgId: org.id, actor: { kind: 'user', id: user.id }, action: `runner.device.${source}`, target: id, data: { export: settings.export, import: settings.import } });
@@ -336,38 +341,47 @@ export async function register(ctx: ModuleContext): Promise<void> {
     }
   });
 
-  // PLQ-470 (D38): live view of a herdr session and the person's typing, relayed to the device.
-  // Only the device owner, only with "Show herdr sessions" on, only sessions the device reported.
+  // PLQ-470 (D38): live view of a herdr session and the person's typing, relayed to the device;
+  // PLQ-547: the same for a Rex session (the device polls the block's screen and types with
+  // `rex send`). Only the device owner, only with the tool's feature and "Show <tool> sessions"
+  // on, only sessions the device reported.
   const liveParams = z.object({ id: z.string().uuid(), attachId: z.string().min(1).max(100) });
 
-  async function ownLiveDevice(req: FastifyRequest, id: Id): Promise<{ device: DeviceRecord; userId: Id; orgId: Id }> {
+  /** the tool a live view's session belongs to (by its id: `rex:…`, else herdr) */
+  const liveSource = (sessionId: string): LiveSource => (sessionId.startsWith('rex:') ? 'rex' : 'herdr');
+
+  async function ownLiveDevice(req: FastifyRequest, id: Id, source: LiveSource): Promise<{ device: DeviceRecord; userId: Id; orgId: Id }> {
     const org = ctx.auth.org(req);
     const user = ctx.auth.user(req);
     const device = await loadDevice(org.id, id);
     if (device.ownerId !== user.id) throw forbidden(sm('onlyDeviceOwnerSeesLocalSessions'));
-    await assertWorkspaceOn('herdr', org.id, user.id);
-    if (!device.integrations?.herdr?.import) throw badRequest(sm('showingHerdrSessionsTurnedOffDevice'));
+    await assertWorkspaceOn(source, org.id, user.id);
+    if (!device.integrations?.[source]?.import) throw badRequest(IMPORT_OFF_MESSAGE[source]);
     return { device, userId: user.id, orgId: org.id };
   }
+
+  /** an open view of the caller: its tool decides which feature and switch must still be on */
+  const viewSource = (attachId: string): LiveSource => live.sourceOf(attachId) ?? 'herdr';
 
   ctx.app.post('/local-sessions/:id/live', { ...member, config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req): Promise<LocalLiveAttachResponse> => {
     const { id } = idParams.parse(req.params);
     const body = localLiveAttachRequestSchema.parse(req.body ?? {});
-    const { userId, orgId } = await ownLiveDevice(req, id);
+    const source = liveSource(body.sessionId);
+    const { userId, orgId } = await ownLiveDevice(req, id, source);
     if (!hub.isOnline(id)) throw badRequest(sm('deviceOfflineStartHive5App'));
-    if (!hub.supportsLiveSessions(id)) throw badRequest(sm('deviceCoreOutdatedLive'));
-    // live views are herdr's (PLQ-470); an Orca session has the read-only preview
+    if (!hub.supportsLiveSessions(id) || (source === 'rex' && !hub.supportsRex(id))) throw badRequest(sm('deviceCoreOutdatedLive'));
+    // live views are herdr's and Rex's; an Orca session has the read-only preview
     if (hub.localSessions(id, 'orca')?.sessions.some((s) => s.id === body.sessionId)) throw badRequest(sm('orcaLiveNotSupported'));
-    const session = hub.localSessions(id, 'herdr')?.sessions.find((s) => s.id === body.sessionId);
+    const session = hub.localSessions(id, source)?.sessions.find((s) => s.id === body.sessionId);
     if (!session) throw notFound(sm('noSuchSessionMayEnded'));
-    return live.open({ userId, orgId, deviceId: id, sessionId: session.id, agent: session.agent, mode: body.mode, cols: body.cols, rows: body.rows, keepSize: body.keepSize });
+    return live.open({ userId, orgId, deviceId: id, sessionId: session.id, agent: session.agent, mode: body.mode, cols: body.cols, rows: body.rows, keepSize: body.keepSize, source });
   });
 
   // typing: one request per keystroke burst; the route allows fast typing, the view limits bytes
   ctx.app.post('/local-sessions/:id/live/:attachId/input', { ...member, config: { rateLimit: { max: 1500, timeWindow: '1 minute' } } }, async (req) => {
     const { id, attachId } = liveParams.parse(req.params);
     const { data } = localLiveInputRequestSchema.parse(req.body);
-    const { userId } = await ownLiveDevice(req, id);
+    const { userId } = await ownLiveDevice(req, id, viewSource(attachId));
     live.input(userId, id, attachId, data);
     return { ok: true };
   });
@@ -375,14 +389,14 @@ export async function register(ctx: ModuleContext): Promise<void> {
   ctx.app.post('/local-sessions/:id/live/:attachId/resize', { ...member, config: { rateLimit: { max: 120, timeWindow: '1 minute' } } }, async (req) => {
     const { id, attachId } = liveParams.parse(req.params);
     const { cols, rows } = localLiveResizeRequestSchema.parse(req.body);
-    const { userId } = await ownLiveDevice(req, id);
+    const { userId } = await ownLiveDevice(req, id, viewSource(attachId));
     live.resize(userId, id, attachId, cols, rows);
     return { ok: true };
   });
 
   ctx.app.post('/local-sessions/:id/live/:attachId/keepalive', { ...member, config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (req) => {
     const { id, attachId } = liveParams.parse(req.params);
-    const { userId } = await ownLiveDevice(req, id);
+    const { userId } = await ownLiveDevice(req, id, viewSource(attachId));
     live.keepalive(userId, id, attachId);
     return { ok: true };
   });

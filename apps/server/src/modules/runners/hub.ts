@@ -51,6 +51,7 @@ export const SERVER_RUNNER_FEATURES: RunnerFeature[] = [
   'local_sessions_orca',
   // PLQ-555: jobs may carry `network` (the egress allowlist)
   'egress_proxy',
+  'local_sessions_rex',
 ];
 
 /** how long a `local.read` waits for the device */
@@ -259,6 +260,12 @@ export class RunnerHub {
     return (f?.has('local_sessions') ?? false) && (f?.has('local_sessions_orca') ?? false);
   }
 
+  /** the device reports its Rex sessions (`local_sessions_rex`, PLQ-547) */
+  supportsRex(deviceId: Id): boolean {
+    const f = this.#connections.get(deviceId)?.features;
+    return (f?.has('local_sessions') ?? false) && (f?.has('local_sessions_rex') ?? false);
+  }
+
   /** the device relays live herdr views and typing (`local.attach`, PLQ-470) */
   supportsLiveSessions(deviceId: Id): boolean {
     const f = this.#connections.get(deviceId)?.features;
@@ -461,6 +468,7 @@ export class RunnerHub {
       case 'local.sessions': {
         if (!conn.features.has('local_sessions')) return;
         if (msg.source === 'orca' && !conn.features.has('local_sessions_orca')) return;
+        if (msg.source === 'rex' && !conn.features.has('local_sessions_rex')) return;
         // a snapshot names its tool, and every session in it must belong to that tool
         const sessions = msg.sessions.filter((s) => s.source === msg.source);
         let tools = this.#local.get(conn.deviceId);
