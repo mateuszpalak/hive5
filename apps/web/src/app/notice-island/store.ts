@@ -31,7 +31,7 @@ const set = (next: NoticeState) => {
   listeners.forEach((l) => l());
 };
 
-const STICKY_KINDS: ReadonlySet<NoticeKind> = new Set(['approval', 'handoff', 'decision', 'choice', 'herdr']);
+const STICKY_KINDS: ReadonlySet<NoticeKind> = new Set(['approval', 'handoff', 'decision', 'choice', 'herdr', 'orca']);
 
 /** Is this kind a decision that waits for me (never auto-dismissed)? */
 export function isDecisionKind(kind: NoticeKind): boolean {

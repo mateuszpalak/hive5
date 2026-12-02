@@ -972,7 +972,7 @@ repository's working copy).
 | `run.ack {runId, seq}` | drop outbox entries ≤ seq |
 | `run.resume {runId, action, lastSeq}` | `resume`: resend outbox entries with seq > lastSeq; `abandon`: kill the session, drop the outbox |
 | `device.settings {integrations: {herdr: {export, import}}, herdr: {export, import}}` (feature `local_sessions`) | store in `runner.json` → `herdr`, apply (§17); `integrations.<tool>` wins, the top-level `herdr` is what servers older than PLQ-543 send (§17.9) |
-| `local.read {requestId, sessionId, lines?}` (feature `local_sessions`) | `local.read.result {requestId, text \| error}`: recent text of a herdr pane (§17) |
+| `local.read {requestId, sessionId, lines?}` (feature `local_sessions`) | `local.read.result {requestId, text \| error}`: recent text of a herdr pane (§17), or the screen of an Orca terminal for an `orca:` id (§17.9) |
 | `local.attach {attachId, sessionId, mode, cols, rows, keepSize?}` (feature `local_sessions_live`) | `herdr.attach` → `local.attach.result {attachId, flavor, cols, rows, resizable \| error, reason}`, then `local.output {attachId, seq, dataBase64}` (≤ 64 KiB each), `local.resized {attachId, cols, rows}`, `local.detached {attachId, reason}` (§17.8) |
 | `local.input {attachId, data}` / `local.resize {attachId, cols, rows}` / `local.detach {attachId}` (feature `local_sessions_live`) | `herdr.input` (refused: `local.input.rejected {attachId, error, reason}`; an unknown view: `local.detached {reason: removed}`) / `herdr.resize` / `herdr.detach` |
 | `claude.list {requestId, limit?}` (feature `claude_sessions`) | `claude.list.result {requestId, sessions \| error}`: the device's Claude Code CLI conversations (§18) |
@@ -1229,8 +1229,9 @@ both and prefers hc (§17.7); §17.1–17.4 describe the TUI path, §17.7 the hc
 
 **One adapter of several (PLQ-543, D54).** herdr is the first **external workspace**: the daemon
 drives it through the `ExternalWorkspace` trait (`crates/hive5-core/src/workspace/`, §17.9), the
-contracts and the device settings are keyed by tool, and other tools (Orca, Rex) come in as
-further adapters, each behind its own experimental feature, off by default.
+contracts and the device settings are keyed by tool, and other tools come in as further adapters,
+each behind its own experimental feature, off by default: Orca since PLQ-544 (import only, §17.9),
+Rex later.
 
 ### 17.1 What herdr offers (and what we use)
 
@@ -1451,12 +1452,60 @@ How Hive5 uses it (`crates/hive5-core/src/workspace/herdr_live.rs`):
   (`features.ts`) maps a tool to its experimental feature.
 - **Server**: `runner_devices.integrations jsonb` (migration 811 moved `herdr_export /
   herdr_import` into `integrations.herdr` and dropped the columns); a tool whose feature is off for
-  the device owner is pushed as off and its routes refuse (D46, D54). The in-memory snapshot and
-  the `/api/runners/local-sessions` routes still serve herdr only: a second tool needs the
-  snapshot keyed by source.
+  the device owner is pushed as off and its routes refuse (D46, D54). Since PLQ-544 the in-memory
+  snapshot is kept **per device and per tool** (a `local.sessions` replaces only its own tool's
+  snapshot; sessions of another tool inside it are dropped) and the routes take `source`:
+  `GET /api/runners/local-sessions?source=herdr|orca` and
+  `GET /api/runners/local-sessions/:id/screen?sessionId=&source=` (no `source` = herdr, for older
+  clients); `runner.local_sessions.changed {deviceId, source}`. Live views stay herdr's.
 - **Wire compatibility**: an older device sends only `herdrSession` (the server fills
   `workspace`); an older server sends only `device.settings {herdr}` (the device reads it); the RPC
   methods (`herdr.*`) are unchanged, `herdr.sessions` gains `workspace`.
+
+**Orca (PLQ-544, experimental feature `orca`, import only).** `workspace/orca.rs` is the second
+adapter. [Orca](https://github.com/stablyai/orca) (MIT) is a desktop "IDE for agents" (Electron)
+with a headless runtime; its local socket protocol is undocumented, so the adapter runs the `orca`
+CLI, and only these read-only commands (recorded against Orca 1.4.269; the fake CLI of the tests,
+`tests/fake_orca.sh`, answers with that output, scrubbed, from `tests/fixtures/orca/`):
+
+| command | used for |
+|---|---|
+| `orca status --json` | probe: `result.runtime.reachable`, `appVersion` (the version shown in Hive5), `state` (why it does not answer: `not_running` …); again after 30 s while Orca answers, every pass while it does not |
+| `orca agent list --json` | the agents: `kind` (`terminal` / `chat`), `agent`, `state` (`working`, `blocked`, `waiting`, `done`), `title`, `repo`, `hostId`, `paneKey` (`<tabId>:<leafId>` of its terminal) |
+| `orca terminal list --json` | the terminals: `handle` (`term_<uuid>`), `tabId`, `leafId`, `worktreePath`, `title`, `agentIdentity`, `executionHostId`, `orphaned` |
+| `orca terminal read --terminal <handle> --screen --json` | the preview: `result.terminal.tail` (the rendered screen, one string per row); `draft` (text typed into Orca's composer, not sent) is never shown |
+
+- **Finding the CLI**: `orcaPath` in `config.json`, else `orca` on `PATH`, else the launcher the
+  Orca app installs, `~/.orca/cli/bin/orca` (or under `ORCA_USER_DATA_PATH`). Not found = "no
+  sessions" with a reason, never an error loop.
+- **Mapping**: an agent of `kind: terminal` on host `local` whose `paneKey` names a live,
+  non-orphaned terminal becomes `LocalSession {id: "orca:local:<handle>", source: "orca",
+  workspace: "local", paneId: <handle>, workspaceId: <repo>, tabId, agent, title, status, cwd:
+  worktreePath}`; a terminal with `agentIdentity` that has not reported a state yet is listed as
+  `unknown`. `waiting` (the turn is over, Orca waits for the next prompt) maps to `idle`; `blocked`
+  (a permission prompt) stays `blocked` and is what the Notice Island shows. Chats (no terminal)
+  and agents on other Orca hosts (paired or SSH) are not imported. At most 200.
+- **Untrusted output, bounded calls**: every call runs without a shell and without stdin, with a
+  timeout (8 s) and a 2 MiB cap on what it reads (more = the answer is refused); a handle must
+  match `term_[A-Za-z0-9_-]+` (≤ 64) before it reaches an argv; texts lose control characters and
+  are cut (title 200, agent 80, cwd 1000); Orca's error envelope (`{ok: false, error: {code,
+  message}}`) becomes a short message (`runtime_unavailable` → "Orca is not running",
+  `terminal_handle_stale` → "The Orca terminal is gone"). A read is refused unless the import is on
+  and the id is one the last import found (`ImportHub::check`).
+- **Cost**: each call starts a Node process (~0.15 s here), so a pass runs every 5 s (herdr: 2 s)
+  and nothing runs while the import is off.
+- **Daemon and runner**: `Daemon.orca` is an `ImportHub` (settings, last snapshot, version);
+  `runner.json` / `config.json` `orca {export, import}` (either one enables; `export` is ignored
+  until PLQ-545). The runner announces feature `local_sessions_orca`; a server announcing it gets
+  `local.sessions {source: "orca", available, sessions, error, version}` after the hello and on
+  every change, sends `device.settings {integrations: {orca}}`, and `local.read` with an
+  `orca:` id reads the screen. No live view and no typing (`capabilities()` is empty); no local
+  RPC methods (`orca.*`) yet.
+- **Server and web**: `integrations.orca` (the server stores `export: false` until PLQ-545), the
+  `orca` experimental feature and the `orca-import` server capability gate the routes, the
+  "Show sessions from Orca" switch (Settings, Devices), the "In Orca" section on the dashboard, the
+  read-only preview `/orca/<device>/<session>` and the "Orca: <agent> is waiting" notice. A device
+  online without `local_sessions_orca` is listed as `outdated` (update the app).
 
 ## 18. Claude Code CLI conversations (import, PLQ-436)
 
