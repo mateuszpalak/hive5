@@ -40,6 +40,8 @@ export const CORE_CAPABILITIES = [
   'claude-sessions',
   /** `isolation.network` as an object: mode `direct` / `proxy` / `none` and the egress allowlist (PLQ-550) */
   'egress-proxy',
+  /** `isolation.limits.cpuPercent`, cgroup v2 limits per session, `isolation.cgroup` in sessions and `server.status` (PLQ-552) */
+  'cgroup-limits',
 ] as const;
 export type CoreCapability = (typeof CORE_CAPABILITIES)[number];
 

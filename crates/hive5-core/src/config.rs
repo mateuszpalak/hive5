@@ -52,6 +52,8 @@ pub struct IsolationConfig {
     pub run_as: RunAsConfig,
     pub sandbox: SandboxMode,
     pub required: bool,
+    /// per-session cgroup v2 limits (§9.5, PLQ-552)
+    pub cgroup: crate::cgroup::CgroupConfig,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

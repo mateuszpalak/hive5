@@ -31,7 +31,8 @@
             "herdr",
             "herdr-live",
             "claude-sessions",
-            "egress-proxy"
+            "egress-proxy",
+            "cgroup-limits"
           ]
         }
       }
@@ -70,7 +71,8 @@
           },
           "isolation": {
             "runAs": false,
-            "sandbox": "none"
+            "sandbox": "none",
+            "cgroup": "systemd_scope"
           }
         }
       }
@@ -115,7 +117,8 @@
               "envKeys": [
                 "HOME",
                 "PATH"
-              ]
+              ],
+              "cgroup": "systemd_scope"
             },
             "pendingApprovals": [
               {
@@ -183,7 +186,8 @@
                 "envKeys": [
                   "HOME",
                   "PATH"
-                ]
+                ],
+                "cgroup": "systemd_scope"
               },
               "pendingApprovals": [
                 {
@@ -239,7 +243,8 @@
                 "envKeys": [
                   "HOME",
                   "PATH"
-                ]
+                ],
+                "cgroup": "systemd_scope"
               },
               "pendingApprovals": [],
               "agent": null,
@@ -287,7 +292,8 @@
               "envKeys": [
                 "HOME",
                 "PATH"
-              ]
+              ],
+              "cgroup": "systemd_scope"
             },
             "pendingApprovals": [],
             "agent": null,
@@ -334,7 +340,8 @@
               "envKeys": [
                 "HOME",
                 "PATH"
-              ]
+              ],
+              "cgroup": "systemd_scope"
             },
             "pendingApprovals": [
               {
@@ -421,7 +428,8 @@
                     "envKeys": [
                       "HOME",
                       "PATH"
-                    ]
+                    ],
+                    "cgroup": "systemd_scope"
                   },
                   "pendingApprovals": [
                     {
@@ -485,7 +493,8 @@
                     "envKeys": [
                       "HOME",
                       "PATH"
-                    ]
+                    ],
+                    "cgroup": "systemd_scope"
                   },
                   "pendingApprovals": [
                     {
@@ -607,7 +616,8 @@
               "envKeys": [
                 "HOME",
                 "PATH"
-              ]
+              ],
+              "cgroup": "systemd_scope"
             },
             "pendingApprovals": [],
             "agent": null,
@@ -833,7 +843,8 @@
                   "envKeys": [
                     "HOME",
                     "PATH"
-                  ]
+                  ],
+                  "cgroup": "systemd_scope"
                 },
                 "pendingApprovals": [
                   {
@@ -907,7 +918,8 @@
                   "envKeys": [
                     "HOME",
                     "PATH"
-                  ]
+                  ],
+                  "cgroup": "systemd_scope"
                 },
                 "pendingApprovals": [
                   {

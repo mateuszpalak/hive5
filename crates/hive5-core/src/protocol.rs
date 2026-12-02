@@ -49,6 +49,8 @@ pub const CAPABILITIES: &[&str] = &[
     "claude-sessions",
     // isolation.network as an object: mode direct / proxy / none and the egress allowlist (§9.7, PLQ-550)
     "egress-proxy",
+    // isolation.limits.cpuPercent, cgroup v2 limits per session, isolation.cgroup (§9.5, PLQ-552)
+    "cgroup-limits",
 ];
 
 /// The Hive5 server REST/WS contract revision this build was written against
@@ -363,6 +365,11 @@ pub enum SandboxKind {
 pub struct IsolationInfo {
     pub run_as: bool,
     pub sandbox: SandboxKind,
+    /// cgroup v2 limits per session (§9.5)
+    pub cgroup: crate::types::CgroupKind,
+    /// why cgroup limits are unavailable on Linux (absent when they work, off or not Linux)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cgroup_reason: Option<String>,
 }
 
 /// `server.status` (`CoreDaemonInfo` in contracts)
@@ -780,7 +787,12 @@ fn sample_session(kind: SessionKind) -> CoreSession {
         updated_at: "2026-11-29T10:00:05.000Z".into(),
         ended_at: None,
         last_seq: 7,
-        isolation: CoreIsolationApplied { uid: None, sandbox: "none".into(), env_keys: vec!["HOME".into(), "PATH".into()] },
+        isolation: CoreIsolationApplied {
+            uid: None,
+            sandbox: "none".into(),
+            env_keys: vec!["HOME".into(), "PATH".into()],
+            cgroup: crate::types::CgroupKind::SystemdScope,
+        },
         pending_approvals: if kind == SessionKind::Agent {
             vec![CoreApproval {
                 request_id: "r_1".into(),
@@ -854,7 +866,7 @@ pub fn sample_frames() -> Vec<Value> {
         socket: "/run/user/1000/hive5-core/hive5-core.sock".into(),
         sessions: SessionsCounts { total: 2, working: 0, blocked: 1 },
         runner: Some(runner.clone()),
-        isolation: IsolationInfo { run_as: false, sandbox: SandboxKind::None },
+        isolation: IsolationInfo { run_as: false, sandbox: SandboxKind::None, cgroup: crate::types::CgroupKind::SystemdScope, cgroup_reason: None },
     };
     let events = [
         sample_event(1, Some("s_agent"), EventBody::SessionCreated(SessionSnapshotData { session: agent.clone() })),

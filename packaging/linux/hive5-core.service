@@ -42,6 +42,10 @@ Environment=PATH=%h/.local/bin:%h/.npm-global/bin:/usr/local/bin:/usr/bin:/bin
 # sessions), ProtectHome / ProtectSystem (agents work in the user's repositories with their tools),
 # UMask (files agents create in repositories keep the usual modes).
 LimitNOFILE=65536
+# per-session CPU, memory and pids limits (cgroup v2, docs/HIVE5-CORE.md §9.5): the daemon gets
+# its own cgroup subtree (the user manager does not mark it, hence the explicit mode)
+Delegate=yes
+Environment=HIVE5_CORE_CGROUP=delegated
 
 [Install]
 WantedBy=default.target

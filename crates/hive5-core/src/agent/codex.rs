@@ -876,11 +876,24 @@ impl Actor {
         }
         let ro: Vec<PathBuf> = self.d.self_exe.parent().map(PathBuf::from).into_iter().collect();
         let argv = isolation::bwrap_argv(&plan, &cwd, &ro, &binds, &argv);
+        // cgroup v2 limits (§9.5): a scope wrapper or the session cgroup to join before exec
+        let cg = self.d.caps.cgroup.prepare(plan.cgroup.as_ref(), &self.s.id, argv, &env)?;
+        let argv = cg.argv;
         let mut cmd = Command::new(&argv[0]);
-        cmd.args(&argv[1..]).env_clear().envs(&env).current_dir(&cwd).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(false);
+        cmd.args(&argv[1..])
+            .env_clear()
+            .envs(&env)
+            .envs(cg.env.iter().cloned())
+            .current_dir(&cwd)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .kill_on_drop(false);
         #[cfg(unix)]
         {
             cmd.process_group(0);
+            // before apply_pre_exec: the uid switch would take the right to join away
+            crate::cgroup::join_pre_exec(&mut cmd, cg.procs.as_deref());
             isolation::apply_pre_exec(&mut cmd, &plan);
         }
         let mut child = cmd.spawn().map_err(|e| {

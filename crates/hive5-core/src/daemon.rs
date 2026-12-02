@@ -91,13 +91,16 @@ impl Daemon {
         let uids = UidAllocator::open(paths.uids_json(), cfg.isolation.run_as.uid_range);
         let (shutdown_tx, _) = watch::channel(false);
         let (closed_tx, _) = watch::channel(false);
+        let daemon_env: HashMap<String, String> = std::env::vars().collect();
+        let mut caps = Caps::probe();
+        caps.cgroup = crate::cgroup::probe(&cfg.isolation.cgroup, &daemon_env);
         let d = Arc::new(Self {
             daemon_id: uuid::Uuid::new_v4().to_string(),
             started_at: now_iso(),
             bus,
-            caps: Caps::probe(),
+            caps,
             uids,
-            daemon_env: std::env::vars().collect(),
+            daemon_env,
             runner_enabled: opts.runner,
             sessions: Mutex::new(HashMap::new()),
             agents: Mutex::new(HashMap::new()),
@@ -222,6 +225,8 @@ impl Daemon {
         }
         if lifecycle == Lifecycle::Exited {
             self.stop_egress(&s.id);
+            // kill what is left in the session's cgroup / scopes and remove them (§9.5)
+            self.caps.cgroup.release(&s.id);
         }
         let status = st.info.status;
         let reason = st.info.status_reason.clone();
@@ -385,7 +390,7 @@ impl Daemon {
             updated_at: ts,
             ended_at: None,
             last_seq: 0,
-            isolation: CoreIsolationApplied { uid: plan.uid, sandbox: plan.sandbox_name().into(), env_keys },
+            isolation: CoreIsolationApplied { uid: plan.uid, sandbox: plan.sandbox_name().into(), env_keys, cgroup: plan.cgroup_kind() },
             pending_approvals: vec![],
             agent: agent_info,
             terminal: terminal_info,
@@ -436,6 +441,15 @@ impl Daemon {
                                     &mut st,
                                     "agent.event",
                                     json!({"turn": 0, "event": AgentEvent::Thinking { text: "Sandbox unavailable: the session runs without bwrap.".into() }}),
+                                );
+                            }
+                            if plan.cgroup_unavailable {
+                                let why = self.caps.cgroup.reason.clone().unwrap_or_else(|| "not available for this session".into());
+                                self.emit(
+                                    &session,
+                                    &mut st,
+                                    "agent.event",
+                                    json!({"turn": 0, "event": AgentEvent::Thinking { text: format!("Cgroup limits unavailable ({why}): the session runs with rlimits only.") }}),
                                 );
                             }
                             session.persist_locked(&st);
@@ -704,6 +718,7 @@ impl Daemon {
             self.emit(s, &mut st, "session.removed", json!({}));
         }
         s.detach_all(DetachReason::Removed);
+        self.caps.cgroup.release(&s.id);
         self.unregister(&s.id);
         self.bus.forget_session(&s.id);
         if let Err(e) = std::fs::remove_dir_all(&s.dir) {
@@ -961,6 +976,8 @@ impl Daemon {
             isolation: IsolationInfo {
                 run_as: self.cfg.isolation.run_as.enabled && self.caps.root,
                 sandbox: if self.caps.bwrap.is_some() { SandboxKind::Bwrap } else { SandboxKind::None },
+                cgroup: self.caps.cgroup.kind(),
+                cgroup_reason: self.caps.cgroup.reason.clone().filter(|_| self.caps.cgroup.expected()),
             },
         };
         serde_json::to_value(info).unwrap_or(Value::Null)
@@ -990,6 +1007,9 @@ impl Daemon {
         }
         if self.caps.bwrap.is_some() {
             f.push("bwrap");
+        }
+        if self.caps.cgroup.kind() != crate::types::CgroupKind::None {
+            f.push("cgroup");
         }
         f
     }
