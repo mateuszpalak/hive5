@@ -680,8 +680,8 @@ cannot): `bwrap --die-with-parent --unshare-all --share-net --new-session --proc
 --bind <claudeConfigDir> <same> --bind <session dir> <same> [--bind writablePaths] --chdir <cwd>
 -- claude …`. `network:false` drops `--share-net` (not useful for Claude itself). Unavailable +
 `required:false` → runs without sandbox and emits an `agent.event {thinking: "Sandbox unavailable…"}`;
-`required:true` → `-32005 isolation_unavailable`. macOS/Windows: `sandbox` is `none` (later:
-`sandbox-exec` / AppContainer).
+`required:true` → `-32005 isolation_unavailable`. macOS/Windows: `sandbox` is `none` (planned by
+D53: Seatbelt on macOS; on Windows WSL2 is recommended instead of a native sandbox, see §9.6).
 
 **Production status (docker):** `HIVE5_CORE_SANDBOX=none`. bubblewrap is installed in the image, but
 unprivileged user namespaces are not available to the session uids inside the container under the
@@ -695,6 +695,74 @@ Enabling bwrap needs a host/container that grants user namespaces (then `HIVE5_C
 
 `isolation.limits` → `setrlimit` (`RLIMIT_AS` from `memoryMb`, `RLIMIT_NPROC`, `RLIMIT_NOFILE`)
 on unix. Children run in their own process group (signals go to the group; kill is reliable).
+
+### 9.6 Threat model (D53)
+
+**From whom.** The attacker is **content the agent reads**, not the person who runs it: a prompt
+injection in a web page, an issue, a webhook payload, a tool or MCP result, or a **malicious
+repository** (instructions in files, install scripts, git hooks, test code the agent executes).
+The agent then acts with the rights of its session. The machine is the user's own (desktop) or a
+runner they own (VPS, D48). Running code of several tenants on one shared host is **not** in
+scope (no microVMs, D53); on the central server, the per-user uid (§9.3) only keeps one user's
+sessions away from another user's files.
+
+**What we protect.**
+
+| asset | examples |
+|---|---|
+| the host | the user's home directory, `~/.ssh`, cloud and browser credentials, other processes, system files, CPU and memory |
+| other repositories | everything outside the run's `cwd`, `writablePaths` and the provider config dir |
+| the internal network | the LAN, the tailnet, `localhost` services, cloud metadata endpoints, on the server Postgres and hive-server |
+| tokens | the provider login (`.credentials.json` / `CLAUDE_CODE_OAUTH_TOKEN`), the run token for `/mcp/run`, `HIVE_GIT_TOKEN` / `GH_TOKEN`, server secrets |
+
+**What the current mechanisms cover.**
+
+| mechanism | covers | where it is on |
+|---|---|---|
+| clean environment (§9.2) | server secrets and unrelated env never reach a session | everywhere |
+| `cwd` / config dir confinement (§9.1, §9.3) | the daemon refuses to start a session outside the workspace roots | everywhere |
+| per-user uid (§9.3) | one user's sessions cannot read another user's files | central server only (root daemon) |
+| bubblewrap (§9.4) | writes and reads outside the binds (`$HOME`, other repositories) | VPS runners (`runner.sh` writes `sandbox: "auto"`) |
+| rlimits, process group (§9.5) | runaway address space, fork bombs, open files; reliable kill | everywhere on unix when `limits` are set |
+| permission modes, guard hooks, approvals (§6.4, D32, D33) | policy inside the agent CLI: what it may do without asking | everywhere; this is **policy, not an OS boundary** |
+
+**Gaps (as of D53).**
+
+1. **Desktop has no OS isolation.** The default `sandbox` is `none` and runner jobs carry no
+   isolation, so on macOS, Windows and Linux desktops the agent runs as the signed-in user and can
+   read `~/.ssh`, other repositories, browser and cloud credentials.
+2. **The network is open.** bwrap keeps `--share-net`; nothing filters egress. A prompt injection
+   can exfiltrate code and tokens, and can reach the LAN, the tailnet and metadata endpoints. On the
+   central server sessions share hive-server's network namespace (Postgres is reachable, protected
+   only by its generated password).
+3. **The provider login is readable.** The config dir with the login is bound read-write into the
+   sandbox. A container would not change this; hiding it needs credential injection, which D53
+   keeps out of scope.
+4. **No CPU or memory limits.** `RLIMIT_AS` is not a resident memory limit and there is no CPU
+   limit; a session can starve the machine.
+5. **No syscall filter.** bwrap loads no seccomp filter, and all of `/etc` is readable.
+6. **The central server runs unsandboxed** (`HIVE5_CORE_SANDBOX=none`, §9.4).
+7. **Windows has no sandbox at all**, and terminals never get the run-as uid (§16).
+
+**Plan (D53).** Native sandbox on every runner first: bwrap without network plus seccomp on Linux,
+Seatbelt on macOS, egress only through a daemon-side proxy with a domain allowlist (private,
+loopback and metadata addresses always blocked), cgroup v2 limits, sandbox on by default on
+desktop with explicit extra paths. Windows: WSL2 is the recommended way to run agents. The central
+server coordinates runners; running agents there stays an unsandboxed mode with a clear warning.
+A container mode comes later, opt-in, after a spike.
+
+**Planned protocol changes (not implemented yet).** Nothing below exists in the daemon,
+`protocol.ts` or the OpenRPC schema today; each change lands in all three places at once (§3)
+together with its implementation:
+
+- new `isolation.sandbox` values: `seatbelt` (macOS, PLQ-553) and, after the spike, `container`
+  (PLQ-557);
+- `isolation.network`: the egress allowlist the proxy enforces (PLQ-550, with the org / project
+  settings in PLQ-555), next to or in place of today's boolean `network` (the exact shape is
+  decided in PLQ-550);
+- bwrap without `--share-net` and with a seccomp filter (PLQ-551); cgroup v2 limits per session
+  (PLQ-552); the desktop default and its UI messages (PLQ-554); the production server as a runner
+  coordinator (PLQ-556).
 
 ---
 
