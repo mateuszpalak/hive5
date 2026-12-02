@@ -769,6 +769,7 @@ sessions away from another user's files.
 | per-user uid (§9.3) | one user's sessions cannot read another user's files | central server only (root daemon) |
 | bubblewrap (§9.4) | writes and reads outside the binds (`$HOME`, other repositories) | VPS runners (`runner.sh` writes `sandbox: "auto"`) |
 | rlimits, process group (§9.5) | runaway address space, fork bombs, open files; reliable kill | everywhere on unix when `limits` are set |
+| cgroup v2 limits (§9.5, PLQ-552) | CPU, memory and pids per session; leftovers killed when the session ends | Linux with a delegated cgroup (VPS runner unit, user unit) or `systemd-run --user` (desktop session) |
 | permission modes, guard hooks, approvals (§6.4, D32, D33) | policy inside the agent CLI: what it may do without asking | everywhere; this is **policy, not an OS boundary** |
 
 **Gaps (as of D53).**
@@ -784,7 +785,8 @@ sessions away from another user's files.
    sandbox. A container would not change this; hiding it needs credential injection, which D53
    keeps out of scope.
 4. **No CPU or memory limits.** `RLIMIT_AS` is not a resident memory limit and there is no CPU
-   limit; a session can starve the machine.
+   limit; a session can starve the machine. (Closed on Linux by PLQ-552 where the host offers
+   cgroups, §9.5; macOS, Windows and the central server container keep rlimits only.)
 5. **No syscall filter.** bwrap loads no seccomp filter, and all of `/etc` is readable.
 6. **The central server runs unsandboxed** (`HIVE5_CORE_SANDBOX=none`, §9.4).
 7. **Windows has no sandbox at all**, and terminals never get the run-as uid (§16).
@@ -803,9 +805,8 @@ landed with PLQ-550, §9.7; the org / project settings for it follow in PLQ-555.
 
 - new `isolation.sandbox` values: `seatbelt` (macOS, PLQ-553) and, after the spike, `container`
   (PLQ-557);
-- bwrap without `--share-net` and with a seccomp filter (PLQ-551); cgroup v2 limits per session
-  (PLQ-552); the desktop default and its UI messages (PLQ-554); the production server as a runner
-  coordinator (PLQ-556).
+- bwrap without `--share-net` and with a seccomp filter (PLQ-551); the desktop default and its UI
+  messages (PLQ-554); the production server as a runner coordinator (PLQ-556).
 
 ### 9.7 Egress proxy (PLQ-550, D53)
 
