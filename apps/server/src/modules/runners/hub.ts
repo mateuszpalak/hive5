@@ -56,6 +56,8 @@ export const SERVER_RUNNER_FEATURES: RunnerFeature[] = [
   'local_sessions_rex',
   'local_sessions_orca_live',
   'sandbox_settings',
+  // PLQ-560: `network.mcpOrigins` (the server's MCP origin, also on private addresses)
+  'egress_mcp',
 ];
 
 /** how long a `local.read` waits for the device */

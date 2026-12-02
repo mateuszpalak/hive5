@@ -337,6 +337,13 @@ pub struct NetworkPolicy {
     pub allow: Option<Vec<String>>,
     /// start from the built-in default allowlist (default true); `false` = only `allow`
     pub include_defaults: Option<bool>,
+    /// `proxy` only (capability `egress-mcp`, PLQ-560): origins `http(s)://host[:port]` of the
+    /// session's own HTTP MCP servers; each must be the origin of an `http` / `sse` URL in
+    /// `agent.mcpServers`. The session reaches exactly these `host:port` pairs without an allowlist
+    /// entry, also on loopback, private and CGNAT addresses (Hive5's tools on `127.0.0.1`, a LAN
+    /// or a tailnet); under bwrap a loopback origin is bridged into the sandbox, under Seatbelt
+    /// its port is allowed (at most 8)
+    pub mcp_origins: Option<Vec<String>>,
 }
 
 /// `isolation.network`: the original boolean or a `NetworkPolicy` object.

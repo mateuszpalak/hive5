@@ -4,6 +4,8 @@ import {
   EGRESS_DEFAULT_ALLOWLIST,
   effectiveEgress,
   egressNetworkPolicy,
+  urlOrigin,
+  withoutMcpOrigins,
   egressOrgPolicySchema,
   egressProjectPolicySchema,
   parseEgressEntry,
@@ -72,9 +74,17 @@ describe('effectiveEgress: how the org list and a project override combine', () 
     expect(eff.entries).toEqual([...EGRESS_DEFAULT_ALLOWLIST, 'registry.corp.example']);
   });
 
-  it('the default org policy restricts nothing', () => {
-    expect(effectiveEgress(DEFAULT_EGRESS_ORG_POLICY, null)).toMatchObject({ restricted: false, restrictedBy: null });
-    expect(egressNetworkPolicy(effectiveEgress(DEFAULT_EGRESS_ORG_POLICY, null))).toBeNull();
+  it('an org without saved settings is restricted to the default list by default (PLQ-560, D53)', () => {
+    expect(DEFAULT_EGRESS_ORG_POLICY).toEqual({ enforced: true, includeDefaults: true, allow: [] });
+    expect(effectiveEgress(null, null)).toMatchObject({ restricted: true, restrictedBy: 'default', includeDefaults: true, allow: [] });
+    expect(egressNetworkPolicy(effectiveEgress(null, null))).toEqual({ mode: 'proxy', includeDefaults: true, allow: [] });
+    // the same policy saved by an admin is explicit
+    expect(effectiveEgress(DEFAULT_EGRESS_ORG_POLICY, null).restrictedBy).toBe('org');
+    // a project's own switch is explicit even when the org only has the default
+    expect(effectiveEgress(null, { enforce: true, add: [], remove: [] }).restrictedBy).toBe('project');
+    // switched off by an admin: nothing is restricted
+    expect(effectiveEgress({ ...DEFAULT_EGRESS_ORG_POLICY, enforced: false }, null)).toMatchObject({ restricted: false, restrictedBy: null });
+    expect(egressNetworkPolicy(effectiveEgress({ ...DEFAULT_EGRESS_ORG_POLICY, enforced: false }, null), ['http://127.0.0.1:8787/mcp/run'])).toBeNull();
   });
 
   it('a project extends (add) and narrows (remove) the org list', () => {
@@ -111,9 +121,27 @@ describe('effectiveEgress: how the org list and a project override combine', () 
     expect(eff).toMatchObject({ includeDefaults: false, entries: ['a.example', 'b.example'], allow: ['a.example', 'b.example'] });
   });
 
-  it('the network policy adds the exact MCP host once and never an IP', () => {
+  it('the network policy pins the origins of the MCP URLs (PLQ-560)', () => {
     const eff = effectiveEgress(org, null);
-    expect(egressNetworkPolicy(eff, ['hive.example.com'])).toEqual({ mode: 'proxy', includeDefaults: true, allow: ['registry.corp.example', 'hive.example.com'] });
-    expect(egressNetworkPolicy(eff, ['127.0.0.1', 'registry.corp.example', ''])).toEqual({ mode: 'proxy', includeDefaults: true, allow: ['registry.corp.example'] });
+    expect(egressNetworkPolicy(eff, ['http://127.0.0.1:8787/mcp/run', 'http://127.0.0.1:8787/mcp/run', 'not a url', 'ftp://x.example/'])).toEqual({
+      mode: 'proxy',
+      includeDefaults: true,
+      allow: ['registry.corp.example'],
+      mcpOrigins: ['http://127.0.0.1:8787'],
+    });
+    expect(egressNetworkPolicy(eff, ['https://Hive.Example-c.ts.net:443/mcp/run'])?.mcpOrigins).toEqual(['https://hive.example-c.ts.net']);
+    expect(urlOrigin('https://hive.example.com:8443/mcp/run?x=1')).toBe('https://hive.example.com:8443');
+    expect(urlOrigin('file:///etc/passwd')).toBeNull();
+  });
+
+  it('without egress_mcp the exact MCP host joins the allowlist once, never an IP (PLQ-555 behaviour)', () => {
+    const eff = effectiveEgress(org, null);
+    const pinned = egressNetworkPolicy(eff, ['https://hive.example.com/mcp/run'])!;
+    expect(withoutMcpOrigins(pinned)).toEqual({ mode: 'proxy', includeDefaults: true, allow: ['registry.corp.example', 'hive.example.com'] });
+    expect(withoutMcpOrigins(egressNetworkPolicy(eff, ['http://127.0.0.1:8787/mcp/run', 'https://registry.corp.example/x'])!)).toEqual({
+      mode: 'proxy',
+      includeDefaults: true,
+      allow: ['registry.corp.example'],
+    });
   });
 });

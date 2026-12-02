@@ -42,6 +42,9 @@ pub struct Spec {
     /// read-write (cwd, writablePaths, config dirs, the session's exchange dir, the temp dirs)
     pub writable: Vec<PathBuf>,
     pub network: Network,
+    /// `proxy` mode (PLQ-560): loopback ports of the session's own MCP servers it may connect to
+    /// directly (`http://127.0.0.1:<port>` is on `NO_PROXY`); nothing else on loopback
+    pub mcp_ports: Vec<u16>,
     /// the home whose login keychain the session may use (Claude Code keeps its login there on
     /// macOS); `None` = no keychain access
     pub keychain_home: Option<PathBuf>,
@@ -126,11 +129,13 @@ pub fn probe_specs(home: Option<&Path>) -> Vec<Spec> {
         read_only: vec![PathBuf::from("/usr/bin")],
         writable: vec![tmp.clone(), tmp.join(".hive5-core-probe.json")],
         network: Network::Direct,
+        mcp_ports: vec![],
         keychain_home: None,
     };
     vec![
         Spec { keychain_home: home.map(Path::to_path_buf), ..base.clone() },
-        Spec { network: Network::Proxy(Some(9)), ..base.clone() },
+        // PLQ-560: a proxy session with a loopback MCP port
+        Spec { network: Network::Proxy(Some(9)), mcp_ports: vec![10], ..base.clone() },
         Spec { network: Network::Proxy(None), ..base.clone() },
         Spec { network: Network::None, ..base },
     ]
@@ -275,6 +280,9 @@ pub fn profile(spec: &Spec) -> (String, Vec<(String, String)>) {
             line("(allow network-bind network-inbound (local ip \"localhost:*\"))");
             if let Some(port) = port {
                 line(&format!("(allow network-outbound (remote ip \"localhost:{port}\"))"));
+                for p in spec.mcp_ports.iter().filter(|p| **p != port) {
+                    line(&format!("(allow network-outbound (remote ip \"localhost:{p}\"))"));
+                }
             }
         }
         Network::None => line("(allow network-bind network-inbound (local ip \"localhost:*\"))"),
@@ -292,6 +300,7 @@ mod tests {
             read_only: vec!["/Users/me/.local/bin".into()],
             writable: vec!["/Users/me/src/repo".into(), "/Users/me/.claude.json".into()],
             network: Network::Proxy(Some(52011)),
+            mcp_ports: vec![],
             keychain_home: Some("/Users/me".into()),
         }
     }
@@ -356,6 +365,14 @@ mod tests {
         assert!(!proxy.contains("remote ip \"*"), "no remote host but the proxy: {proxy}");
         assert!(!proxy.contains("com.apple.dnssd.service"), "the proxy resolves names");
         assert!(proxy.contains("com.apple.networkd"));
+
+        // PLQ-560: the loopback ports of the session's own MCP servers, nothing else on loopback
+        let mcp = profile(&Spec { mcp_ports: vec![8787, 52011], ..spec() }).0;
+        assert!(mcp.contains("(allow network-outbound (remote ip \"localhost:8787\"))"), "{mcp}");
+        assert_eq!(mcp.matches("remote ip \"localhost:52011\"").count(), 1, "the proxy port once");
+        assert_eq!(mcp.matches("remote ip").count(), 2, "{mcp}");
+        let closed = profile(&Spec { network: Network::Proxy(None), mcp_ports: vec![8787], ..spec() }).0;
+        assert!(!closed.contains("remote ip"), "no proxy, no MCP either: {closed}");
 
         for closed in [rules(Network::Proxy(None)), rules(Network::None)] {
             assert!(!closed.contains("(allow network*)"));

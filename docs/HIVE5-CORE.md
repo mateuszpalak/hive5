@@ -218,7 +218,8 @@ enable --now hive5-core`, `loginctl enable-linger` on headless machines). Stop d
   neither field and count as revision 0 with unknown capabilities.
 - `capabilities` are stable ids of what the daemon build understands (`json-schema`,
   `session-update`, `agent-guards`, `setting-sources`, `plugin-dirs`, `herdr`, `herdr-live`,
-  `claude-sessions`, `egress-proxy`, `cgroup-limits`, `sandbox-network`, `seatbelt`); never renamed.
+  `claude-sessions`, `egress-proxy`, `cgroup-limits`, `sandbox-network`, `seatbelt`, `egress-mcp`);
+  never renamed.
   `features` stays what is usable on this machine (bwrap, seatbelt, seccomp, cgroup, run_as …).
 - The TS client (`@hive/hive5-core-client`) sends its revision in the hello and checks the answer
   with `coreCompatibility` (`packages/contracts/src/core-contract.ts`): a daemon older than
@@ -809,7 +810,7 @@ sessions away from another user's files.
 | per-user uid (§9.3) | one user's sessions cannot read another user's files | central server only (root daemon) |
 | bubblewrap (§9.4) | writes and reads outside the binds (`$HOME`, other repositories), all of `/etc` but the listed entries | VPS runners (`runner.sh` writes `sandbox: "auto"`) |
 | Seatbelt (§9.10, PLQ-553) | reads of the home, other homes, `/Volumes` and the state dir (except the session's paths), writes outside the session's paths, direct connections in network mode `proxy` / `none` | macOS sessions that ask for `sandbox: "seatbelt"` (not the default yet; Codex keeps its own Seatbelt) |
-| bwrap without the host network + egress bridge (§9.8, PLQ-551) | direct connections (LAN, tailnet, `localhost` services, metadata, any host off the allowlist) | bwrap sessions in network mode `proxy` / `none` |
+| bwrap without the host network + egress bridge (§9.8, PLQ-551) | direct connections (LAN, tailnet, `localhost` services, metadata, any host off the allowlist); the one exception is the session's own MCP origin (`mcpOrigins`, §9.7, PLQ-560) | bwrap sessions in network mode `proxy` / `none` |
 | seccomp filter (§9.8, PLQ-551) | ptrace, kernel keyring, BPF, perf, io_uring, module and kexec calls, mounts (Claude, terminals), raw / packet / other socket families | bwrap sessions on Linux x86_64 / aarch64 |
 | rlimits, process group (§9.5) | runaway address space, fork bombs, open files; reliable kill | everywhere on unix when `limits` are set |
 | cgroup v2 limits (§9.5, PLQ-552) | CPU, memory and pids per session; leftovers killed when the session ends | Linux with a delegated cgroup (VPS runner unit, user unit) or `systemd-run --user` (desktop session) |
@@ -827,8 +828,10 @@ sessions away from another user's files.
    central server sessions share hive-server's network namespace (Postgres is reachable, protected
    only by its generated password). (Closed for bwrap sessions in network mode `proxy` by PLQ-550
    and PLQ-551, §9.7, §9.8: no host network, egress only through the allowlist proxy, and for
-   Seatbelt sessions by PLQ-553, §9.10: only the proxy's loopback port. `direct`, the default, and
-   sessions without a sandbox keep the host network.)
+   Seatbelt sessions by PLQ-553, §9.10: only the proxy's loopback port. Hive5's own tools stay
+   reachable through the pinned MCP origin, PLQ-560, §9.7. The server switches the org allowlist on
+   by default since PLQ-560 (D55); `direct`, the daemon's default, and sessions without a sandbox
+   keep the host network.)
 3. **The provider login is readable.** The config dir with the login is bound read-write into the
    sandbox. A container would not change this; hiding it needs credential injection, which D53
    keeps out of scope.
@@ -854,7 +857,8 @@ A container mode comes later, opt-in, after a spike.
 `protocol.ts` or the OpenRPC schema today; each change lands in all three places at once (§3)
 together with its implementation. (`isolation.network` as an object with the egress allowlist
 landed with PLQ-550, §9.7; the org / project settings for it landed with PLQ-555: Settings →
-Agent network, `apps/server/src/modules/agents/README.md`.)
+Agent network, `apps/server/src/modules/agents/README.md`; `isolation.network.mcpOrigins` and the
+allowlist on by default landed with PLQ-560, §9.7, D55.)
 
 - a new `isolation.sandbox` value `container` after the spike (PLQ-557) (`seatbelt` landed with
   PLQ-553, §9.10);
@@ -907,15 +911,54 @@ removed. One listener speaks three protocols, told apart by the first byte: HTTP
    resolve themselves are refused: use `socks5h://`), and
 2. every address the proxy resolves for it is public. Refused (IPv4 and IPv6): unspecified,
    loopback, private (RFC 1918, `fc00::/7`, `fec0::/10`), link-local (`169.254/16`, `fe80::/10`),
-   cloud metadata (`169.254.169.254`, `fd00:ec2::254`), carrier-grade NAT (`100.64/10`, which also
-   holds Alibaba's `100.100.100.200`), multicast, documentation, benchmarking and reserved ranges,
-   and IPv4 addresses inside IPv6 (`::ffff:a.b.c.d`, `::a.b.c.d`, NAT64 `64:ff9b::/96`, 6to4
-   `2002::/16`, Teredo). One forbidden answer refuses the host.
+   cloud metadata (`169.254.169.254`, `fd00:ec2::254`, Alibaba's `100.100.100.200`),
+   carrier-grade NAT (`100.64/10`, tailnets), multicast, documentation, benchmarking and reserved
+   ranges, and IPv4 addresses inside IPv6 (`::ffff:a.b.c.d`, `::a.b.c.d`, NAT64 `64:ff9b::/96`,
+   6to4 `2002::/16`, Teredo). One forbidden answer refuses the host. The session's own MCP origins
+   are the one exception (below).
 
 The proxy connects to exactly the address it checked and never resolves twice, so DNS rebinding
 cannot swap in a private address after the check. Name resolution uses the system resolver, so
 `/etc/hosts` entries are checked the same way. Limits: 30 s to send the request, 10 s to resolve,
 15 s per connect attempt, 256 concurrent connections per session, a 64 KiB request head.
+
+**Plain HTTP** is one request per client connection: the request goes upstream with `Connection:
+close`, and the final response head is rewritten to `Connection: close` too (its `Connection`,
+`Keep-Alive` and `Proxy-Connection` headers are dropped; `1xx` heads pass unchanged, everything
+after `101` is copied as it is). Without that, a server that answers `keep-alive` anyway (Node's
+SSE responses, e.g. the MCP SDK) made the client send its next request in proxy form on the same
+connection straight to the upstream (PLQ-560).
+
+**MCP origins (PLQ-560, capability `egress-mcp`).** Hive5's own tools reach an agent over HTTP MCP
+(`agent.mcpServers`, §11.4): a server run uses `http://127.0.0.1:<port>/mcp/run`, a device run the
+server's URL, which may be a LAN or tailnet address. Neither is on the allowlist and both are
+"private", so the request names them:
+
+```ts
+network: { mode: 'proxy', allow?, includeDefaults?, mcpOrigins?: string[] }  // e.g. ['http://127.0.0.1:8787']
+```
+
+- An entry is an origin `http(s)://host[:port]` (no path, query, userinfo; at most 8; the port
+  defaults to 80 / 443) and must be the origin of an `http` / `sse` URL in the same request's
+  `agent.mcpServers`; otherwise `-32602`. Only in mode `proxy`; terminals (no MCP servers) cannot
+  pin anything. The origins come from the trusted client (hive-server, the runner), never from the
+  agent, which cannot reach the daemon socket.
+- The proxy lets exactly that `host:port` through without an allowlist entry (an IP literal too),
+  and its addresses may be **loopback, private or carrier-grade NAT** (the server itself, a LAN, a
+  tailnet). Everything else stays refused: another port of the same host, metadata (Alibaba's
+  `100.100.100.200` counts as metadata now, not CGNAT), link-local, unspecified, multicast and the
+  reserved ranges.
+- A loopback origin on `NO_PROXY` (`localhost`, `127.0.0.1`, `::1`) is not sent to the proxy by
+  clients, so the sandboxes open exactly that address: under bwrap the egress bridge listens on it
+  inside the sandbox's own loopback (§9.8), under Seatbelt the profile allows its port (§9.10).
+  Without a sandbox the session reaches it directly, as before.
+- What the origin gives the agent: the Hive5 MCP endpoint it was configured with, with the run
+  token it already has, and the other routes of the same server (as in `direct` mode). The run
+  token only authorizes `/mcp/run` for that run (§11.4).
+- A daemon without the capability ignores the field (serde drops unknown fields), so hive-server
+  checks the capability first (`agents/runner.ts`, D55): for an explicit restriction it sends the
+  PLQ-555 policy (tools reachable only outside a sandbox), for the default restriction it keeps the
+  direct network and says so in the transcript.
 
 **Listeners.** Every proxy listens on a unix socket `<exchange dir>/egress.sock` (the session dir,
 or `srun/<id>` for a run-as session; mode `0600`, or `0660` with the session uid's group; a short
@@ -974,7 +1017,18 @@ for byte to the unix socket (one thread per direction, at most 256 at a time), s
 plain HTTP and SOCKS5 all work; the allowlist and the address checks stay in the daemon's proxy.
 The session's proxy variables point at `127.0.0.1:3128`. A `proxy` session whose proxy is not
 running (it could not start again after a daemon restart) gets no bridge and therefore no network
-at all: it fails closed. Name resolution inside the sandbox has no server to talk to; the proxy
+at all: it fails closed.
+
+**MCP forwards (PLQ-560).** For every MCP origin on `NO_PROXY` (§9.7) the bridge gets
+`--forward <listen>=<host:port>` and also listens on that address inside the sandbox
+(`127.0.0.1:<port>`, `[::1]:<port>`, both for `localhost`); every connection to it starts with
+`CONNECT <host:port>` to the same egress socket and is copied after the proxy's `200`, so the
+proxy's check (exactly the pinned origin) stays the only gate. A refused tunnel closes the client
+connection; a forward that cannot listen is reported on stderr and skipped. When an origin uses
+port 3128, the proxy listener moves to the next free port (3129 …) and the proxy variables follow.
+Checked with a real daemon, bubblewrap 0.11.1, Claude Code 2.1.334 and Codex CLI 0.171: both
+call `mcp__hive__*` tools on `127.0.0.1` (forward) and on a tailnet address (proxy); another
+loopback port and another port of the tailnet host stay unreachable. Name resolution inside the sandbox has no server to talk to; the proxy
 resolves for its clients (`socks5h://`, `CONNECT host:port`).
 
 **Seccomp filter.** Every bwrap session on Linux x86_64 / aarch64 gets a seccomp filter
@@ -1130,9 +1184,9 @@ the uid before `sandbox-exec` runs; rlimits apply as before (no cgroups on macOS
 | read-write | `cwd`, `writablePaths`, the binds of §9.4 (the session / exchange dir, the session's permission socket (the socket itself: its dir may be the shared short-socket dir with other sessions' sockets), `claudeConfigDir` or `~/.claude`, `~/.claude.json`, `~/.config/claude`; Codex: `CODEX_HOME` or `~/.codex`), `/private/tmp` and the per-user temp dir behind `TMPDIR` (`/private/var/folders/…/`, whose `T` and `C` hold the temp and cache dirs). A file entry such as `~/.claude.json` also covers names that start with it (`.claude.json.tmp.*`, `.backup`, `.lock`), because the CLI rewrites it through a sibling. Plus `/dev/null`, `/dev/tty`, `/dev/ttys*`, `/dev/ptmx`, `/dev/fd/*`, `/dev/dtracehelper` |
 | unix sockets | connect / bind only inside the read-write paths (permission relay, egress socket) |
 | network `direct` | `network*` (the host network as it is, unchanged default) |
-| network `proxy` | outgoing only to `localhost:<port>` of the session's egress proxy (§9.7: its loopback TCP listener; Seatbelt sessions do not need the bwrap bridge). No DNS service: the proxy resolves. A proxy that is not running (no port) leaves no network at all (fails closed) |
+| network `proxy` | outgoing only to `localhost:<port>` of the session's egress proxy (§9.7: its loopback TCP listener; Seatbelt sessions do not need the bwrap bridge) and, PLQ-560, to `localhost:<port>` of each MCP origin on `NO_PROXY` (Hive5's tools on `127.0.0.1`; other MCP origins go through the proxy). No DNS service: the proxy resolves. A proxy that is not running (no port) leaves no network at all (fails closed), MCP ports included |
 | network `none` / `false` | nothing outgoing |
-| loopback servers | in `proxy` and `none`, binding and accepting on `localhost:*` stays allowed (dev servers), but connecting to them does not (only the proxy port): unlike bwrap, macOS has no private loopback, and `localhost` holds the user's other services |
+| loopback servers | in `proxy` and `none`, binding and accepting on `localhost:*` stays allowed (dev servers), but connecting to them does not (only the proxy port and the MCP ports): unlike bwrap, macOS has no private loopback, and `localhost` holds the user's other services |
 | mach services | user / group lookup (opendirectoryd), logging, preferences (cfprefsd), notifications, `dirhelper`, FSEvents, power assertions, certificate trust (`trustd`), SystemConfiguration, fonts; with a network also `networkd` and `ocspd`, in `direct` also `dnssd`. Deliberately **not**: LaunchServices (`open` would start apps outside the sandbox), Apple Events (scripting other apps), the pasteboard, the window server, TCC, `nsurlsessiond` (downloads done by a daemon outside the sandbox) |
 
 **Claude Code and the Keychain.** On macOS Claude Code keeps its login in the login keychain
@@ -1204,13 +1258,18 @@ name, githubRepo, defaultBranch, primary}`. It refuses to send a job for a non-p
 to a device without `repo_paths` (that device would use the project path, i.e. the primary
 repository's working copy).
 
-**Egress allowlist (PLQ-555).** The runner announces feature `egress_proxy`. A job of an org or
-project that restricts agent networking carries `job.network {mode: 'proxy', allow,
-includeDefaults}` (the org's allowlist with the project's override, plus the exact host of
-`job.mcp.url`), which the runner passes as the session's `isolation.network` (§9.7); everything
-else in `isolation` stays the daemon default. The server never sends such a job to a device
-without `egress_proxy` (an older runner would ignore the field and run unrestricted): the run
-fails with "update the Hive5 app".
+**Egress allowlist (PLQ-555, PLQ-560).** The runner announces features `egress_proxy` and
+`egress_mcp`. A job of an org or project that restricts agent networking carries `job.network
+{mode: 'proxy', allow, includeDefaults, mcpOrigins}` (the org's allowlist with the project's
+override, and the origin of `job.mcp.url`), which the runner passes as the session's
+`isolation.network` (§9.7); everything else in `isolation` stays the daemon default. What the
+server sends depends on the device (`agents/runner.ts`, `#dispatch`):
+
+| device | explicit restriction (an admin saved it, or a project switched it on) | default restriction (the org never saved its settings, D55) |
+|---|---|---|
+| `egress_proxy` + `egress_mcp` | `network` with `mcpOrigins` | the same |
+| `egress_proxy` only (PLQ-555 builds) | `network` without `mcpOrigins`; the exact host of `job.mcp.url` joins `allow` when it is a domain (Hive5 tools work when the server has a public name) | no `network`: direct network, and the transcript says why |
+| neither | the run fails with "update the Hive5 app" (an older runner would ignore the field and run unrestricted) | no `network`, as above |
 
 ### 10.2 Pairing
 
@@ -1252,7 +1311,7 @@ fails with "update the Hive5 app".
 | server → device | runner action |
 |---|---|
 | `hello {deviceId, protocol, features, contractRevision?, capabilities?}` | negotiate `min(2, protocol)`; then (v2) send own hello. `contractRevision` (PLQ-421) is compared with `SERVER_CONTRACT_REVISION` (1): another value is logged as a warning, a missing one as info, never a reason to disconnect |
-| `run.start {job}` | validate; resolve cwd: `job.cwdSource === 'claude_session'` (feature `claude_sessions`, §18) → the folder the Claude Code conversation `job.resumeSessionId` was started in, read from its own session file (`run.rejected {invalid_job}` when it is gone; `busy` when another run works there; never a worktree), else `job.repo` (feature `repo_paths`, PLQ-455) → `repos[job.repo.id]`, for the primary repository (`job.repo.primary`) falling back to `projects[job.project.id]` unless that path's GitHub `origin` is another repository than `job.repo.githubRepo`, else `run.rejected {no_project_mapping, "No local path for the repository <name>. Set it in the Hive5 app (Device → Projects)"}` (a non-primary repository never borrows the project path), else (no `job.repo`) `job.project.id` → `projects[...]` (git repo, must exist), else if `job.workspace === 'none'` → `<state>/scratch/<agentId>`, else `run.rejected {no_project_mapping, "No local path for the project <name>: set it in the Hive5 app (Device → Projects)"}`. Busy (≥ maxConcurrentRuns) → `run.rejected {busy}`. Duplicate `idempotencyKey`/runId → `run.rejected {duplicate}` (or resume if alive). Download `job.attachments` (`GET <server><url>` with `Authorization: Bearer <device token>`, verify `sha256`) into `<state>/downloads/<runId>/`. Then `session.start {kind:'agent', cwd, labels {hive.runId, hive.agentId, hive.orgId, hive.userId, hive.source:'runner'}, idempotencyKey: runId, agent: {prompt, attachments, systemPrompt, systemPromptMode, model, permissionMode, resume: job.resumeSessionId, maxTurns, mcpServers: {hive: {type:'http', url: job.mcp.url, headers: {Authorization: 'Bearer ' + job.mcp.token}}}, recoveryPrompt (only when the job has one)}, isolation: {sandbox, readablePaths, writablePaths (§10.6, PLQ-554), network: job.network (only when the job has one, feature `egress_proxy`)}}` and send `run.accepted {sandbox}` (the session's notices: §10.6) |
+| `run.start {job}` | validate; resolve cwd: `job.cwdSource === 'claude_session'` (feature `claude_sessions`, §18) → the folder the Claude Code conversation `job.resumeSessionId` was started in, read from its own session file (`run.rejected {invalid_job}` when it is gone; `busy` when another run works there; never a worktree), else `job.repo` (feature `repo_paths`, PLQ-455) → `repos[job.repo.id]`, for the primary repository (`job.repo.primary`) falling back to `projects[job.project.id]` unless that path's GitHub `origin` is another repository than `job.repo.githubRepo`, else `run.rejected {no_project_mapping, "No local path for the repository <name>. Set it in the Hive5 app (Device → Projects)"}` (a non-primary repository never borrows the project path), else (no `job.repo`) `job.project.id` → `projects[...]` (git repo, must exist), else if `job.workspace === 'none'` → `<state>/scratch/<agentId>`, else `run.rejected {no_project_mapping, "No local path for the project <name>: set it in the Hive5 app (Device → Projects)"}`. Busy (≥ maxConcurrentRuns) → `run.rejected {busy}`. Duplicate `idempotencyKey`/runId → `run.rejected {duplicate}` (or resume if alive). Download `job.attachments` (`GET <server><url>` with `Authorization: Bearer <device token>`, verify `sha256`) into `<state>/downloads/<runId>/`. Then `session.start {kind:'agent', cwd, labels {hive.runId, hive.agentId, hive.orgId, hive.userId, hive.source:'runner'}, idempotencyKey: runId, agent: {prompt, attachments, systemPrompt, systemPromptMode, model, permissionMode, resume: job.resumeSessionId, maxTurns, mcpServers: {hive: {type:'http', url: job.mcp.url, headers: {Authorization: 'Bearer ' + job.mcp.token}}}, recoveryPrompt (only when the job has one)}, isolation: {sandbox, readablePaths, writablePaths (§10.6, PLQ-554), network: job.network (only when the job has one, feature `egress_proxy`; with `mcpOrigins` pinning the origin of `job.mcp.url`, feature `egress_mcp`, PLQ-560)}}` and send `run.accepted {sandbox}` (the session's notices: §10.6) |
 | `run.steer {runId, text}` | `session.send {mode:'steer'}` |
 | `run.interrupt {runId, reason}` | `session.interrupt` (turn ends `cancelled` → `run.done {cancelled}`) |
 | `run.approval.decision {runId, requestId, decision, message}` | `session.approve {decidedBy:'hive-server'}` |

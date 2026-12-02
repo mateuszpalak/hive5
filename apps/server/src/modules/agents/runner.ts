@@ -3,6 +3,7 @@ import { chmod, mkdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import {
   egressNetworkPolicy,
+  withoutMcpOrigins,
   type EgressNetworkPolicy,
   agentReplyStyleOf,
   agentRunSandbox,
@@ -386,6 +387,25 @@ const EGRESS_SDK_UNSUPPORTED =
 const EGRESS_DEVICE_TOO_OLD =
   'The agent network is restricted to an allowlist (Settings → Agent network), but the device has an older Hive5 Core version that cannot enforce it. Update the Hive5 app on the device or move the run to the server.';
 
+/**
+ * PLQ-560: the default restriction (an org that never saved Settings → Agent network) applies only
+ * where the executor enforces it and keeps Hive5's tools reachable; elsewhere the run keeps the
+ * direct network and says why. An explicit restriction never runs unrestricted (above).
+ */
+function egressNotEnforced(why: string): string {
+  return `Network: not restricted. Agents are limited to an allowlist by default (Settings → Agent network), but ${why}. Update it, or save the setting to require the restriction.`;
+}
+const EGRESS_DEFAULT_SDK = egressNotEnforced('this run uses the built-in runtime, which cannot enforce it (Hive5 Core can)');
+const EGRESS_DEFAULT_CORE_OLD = egressNotEnforced('Hive5 Core on the server is too old to enforce it and keep Hive5 tools reachable');
+const EGRESS_DEFAULT_DEVICE_OLD = egressNotEnforced('the Hive5 app on the device is too old to enforce it and keep Hive5 tools reachable');
+
+/** PLQ-560: what `#egressFor` decided: the policy and whether it comes only from the default. */
+interface RunEgress {
+  network: EgressNetworkPolicy;
+  /** the org never saved its settings and no project switched the restriction on */
+  byDefault: boolean;
+}
+
 /** Sink of device runs with the protocol v2 approval relay (runners hub). */
 export type ApprovalRelaySink = RunnerSink & Required<Pick<RunnerSink, 'approval'>>;
 
@@ -412,14 +432,6 @@ function egressNote(network: EgressNetworkPolicy): string {
   const own = network.allow.length;
   const list = network.includeDefaults ? `the default list${own ? ` and ${own} more ${own === 1 ? 'entry' : 'entries'}` : ''}` : `${own} ${own === 1 ? 'entry' : 'entries'}`;
   return `Network: only the allowlist (${list}; Settings → Agent network). Other connections are blocked.`;
-}
-
-function hostOf(url: string): string {
-  try {
-    return new URL(url).hostname;
-  } catch {
-    return '';
-  }
 }
 
 function withSuffix(prompt: string, suffix: string | undefined | null): string {
@@ -1651,7 +1663,10 @@ export class RunManager {
       // the in-process Agent SDK has no OS sandbox (only the SandboxGuard tool policy): D53, PLQ-556
       await repo.updateRun(ctx.db, runId, { runtime: 'sdk', sandbox: 'none' });
       // PLQ-555 (D53): the in-process runtime has no egress proxy; a restricted run never starts unrestricted
-      if (await this.#egressFor(agent, options)) throw new RunError(EGRESS_SDK_UNSUPPORTED);
+      // (PLQ-560: unless the restriction is only the default, which it cannot enforce: it says so)
+      const egress = await this.#egressFor(agent, options);
+      if (egress && !egress.byDefault) throw new RunError(EGRESS_SDK_UNSUPPORTED);
+      if (egress) emit({ type: 'thinking', text: EGRESS_DEFAULT_SDK });
       const account = await providers.status(live.executorUserId, agent.provider);
       if (!account.connected) {
         throw new RunError(
@@ -1889,15 +1904,17 @@ export class RunManager {
 
   /**
    * PLQ-555 (D53): `isolation.network` of a run: null = direct network (the org and the project do
-   * not restrict it), else the proxy with the effective allowlist (+ `extraHosts`, the exact host of
-   * the server's MCP endpoint for device runs).
+   * not restrict it), else the proxy with the effective allowlist and (PLQ-560) the origins of the
+   * run's Hive5 MCP URLs (`mcpOrigins`).
    */
-  async #egressFor(agent: AgentDetails, options: { context: AgentRunContext }, extraHosts: string[] = []): Promise<EgressNetworkPolicy | null> {
+  async #egressFor(agent: AgentDetails, options: { context: AgentRunContext }, mcpUrls: string[] = []): Promise<RunEgress | null> {
     const egress = this.#d.egress;
     if (!egress) return null;
     const ctxProject = options.context.projectId;
     const projectId = isUuid(ctxProject) ? ctxProject : ((await planRunRepo(this.#d.ctx, agent.orgId, options.context).catch(() => null))?.project.id ?? null);
-    return egressNetworkPolicy(await egress.effective(agent.orgId, projectId), extraHosts);
+    const eff = await egress.effective(agent.orgId, projectId);
+    const network = egressNetworkPolicy(eff, mcpUrls);
+    return network ? { network, byDefault: eff.restrictedBy === 'default' } : null;
   }
 
   /** Execute a server run as a hive5-core agent session. */
@@ -1951,8 +1968,21 @@ export class RunManager {
       const token = await tokens.issue(runId);
       // the session runs as the executor's uid with the executor's Claude login (PLAN §5a)
       // PLQ-555 (D53): the egress allowlist; a daemon that cannot enforce it never runs the session unrestricted
-      const network = await this.#egressFor(agent, options);
-      if (network && !client.contract?.capabilities?.has('egress-proxy')) throw new RunError(EGRESS_CORE_TOO_OLD);
+      // PLQ-560: the run's MCP origin stays reachable (`mcpOrigins`, capability egress-mcp)
+      const caps = client.contract?.capabilities;
+      const egress = await this.#egressFor(agent, options, [runMcpUrls(ctx).local]);
+      let network: EgressNetworkPolicy | null = egress?.network ?? null;
+      if (egress && (!caps?.has('egress-proxy') || !caps.has('egress-mcp'))) {
+        if (egress.byDefault) {
+          network = null;
+          io.emit({ type: 'thinking', text: EGRESS_DEFAULT_CORE_OLD });
+        } else if (!caps?.has('egress-proxy')) {
+          throw new RunError(EGRESS_CORE_TOO_OLD);
+        } else {
+          // PLQ-555 behaviour: restricted; Hive5 tools reachable only outside a sandbox (loopback is on NO_PROXY)
+          network = withoutMcpOrigins(egress.network);
+        }
+      }
       if (network) io.emit({ type: 'thinking', text: egressNote(network) });
       const isolation = coreIsolation(live.executorUserId, coreIsolationConfig(ctx.config.moduleEnv), [], network ?? true);
       const configDir = providers.configDir(live.executorUserId, agent.provider);
@@ -2234,9 +2264,9 @@ export class RunManager {
       // the device reaches Hive5 tools through the run-scoped remote MCP
       const token = this.#d.tokens ? await this.#d.tokens.issue(live.runId) : null;
       // PLQ-555 (D53): the device's session reaches the Hive5 MCP endpoint through the proxy too
+      // (PLQ-560: its origin is pinned; #dispatch adapts the policy to what the device supports)
       const mcpUrl = runMcpUrls(ctx).public;
-      const network = await this.#egressFor(agent, options, token ? [hostOf(mcpUrl)] : []);
-      if (network) io.emit({ type: 'thinking', text: egressNote(network) });
+      const network = (await this.#egressFor(agent, options, token ? [mcpUrl] : []))?.network ?? null;
       const job: RunnerJob = {
         runId: live.runId,
         agentId: agent.id,
@@ -2313,11 +2343,26 @@ export class RunManager {
       await this.#finalize(live, agent, io, { status: 'failed', result: null, error, usage: null }, options);
       return false;
     }
-    // PLQ-555: an older device would ignore `network` and run unrestricted
-    if (job.network && !(ctx.services.optional('runners')?.supportsFeature(deviceId!, 'egress_proxy') ?? false)) {
-      io.emit({ type: 'error', message: EGRESS_DEVICE_TOO_OLD });
-      await this.#finalize(live, agent, io, { status: 'failed', result: null, error: EGRESS_DEVICE_TOO_OLD, usage: null }, options);
-      return false;
+    // PLQ-555: an older device would ignore `network` and run unrestricted (never for an explicit
+    // restriction); PLQ-560: a device without egress_mcp cannot pin the MCP origin
+    if (job.network) {
+      const supports = (f: 'egress_proxy' | 'egress_mcp') => ctx.services.optional('runners')?.supportsFeature(deviceId!, f) ?? false;
+      const [proxy, mcp] = [supports('egress_proxy'), supports('egress_mcp')];
+      if (!proxy || !mcp) {
+        const byDefault = (await this.#egressFor(agent, options))?.byDefault ?? false;
+        if (byDefault) {
+          job = { ...job, network: null };
+          io.emit({ type: 'thinking', text: EGRESS_DEFAULT_DEVICE_OLD });
+        } else if (!proxy) {
+          io.emit({ type: 'error', message: EGRESS_DEVICE_TOO_OLD });
+          await this.#finalize(live, agent, io, { status: 'failed', result: null, error: EGRESS_DEVICE_TOO_OLD, usage: null }, options);
+          return false;
+        } else {
+          // PLQ-555 behaviour: the exact MCP host on the allowlist (works when it is a public domain)
+          job = { ...job, network: withoutMcpOrigins(job.network) };
+        }
+      }
+      if (job.network) io.emit({ type: 'thinking', text: egressNote(job.network) });
     }
     await io.setStatus('running');
     const sink = this.#deviceSink(live, agent, io, options);

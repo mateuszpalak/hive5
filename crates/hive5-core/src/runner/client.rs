@@ -201,7 +201,8 @@ struct Job {
     cwd_source: Option<String>,
     /// guard hooks (Hive5 PLAN §15.1 p.4)
     guards: Option<crate::types::GuardSpec>,
-    /// PLQ-555 (feature `egress_proxy`): the session's `isolation.network` (the egress allowlist, §9.7)
+    /// PLQ-555 (feature `egress_proxy`): the session's `isolation.network` (the egress allowlist, §9.7);
+    /// with feature `egress_mcp` (PLQ-560) its `mcpOrigins` pin the origin of `mcp.url`
     network: Option<crate::types::NetworkPolicy>,
     /// PLQ-554 (D53): the device's sandbox settings; absent (older servers) = on, no extra paths
     sandbox: Option<crate::runner::sandbox::JobSandbox>,
@@ -466,7 +467,8 @@ impl Runner {
                 "egress_proxy",
                 "local_sessions_rex",
                 "local_sessions_orca_live",
-                "sandbox_settings"
+                "sandbox_settings",
+                "egress_mcp"
             ]);
             // PLQ-554: what a job with the sandbox on gets here (the device page shows it)
             let sb = crate::runner::sandbox::status(self.d.cfg.isolation.sandbox, &self.d.caps);
@@ -1573,7 +1575,14 @@ mod tests {
         assert_eq!(p.mode, NetworkMode::Proxy);
         assert_eq!(p.allow.as_deref(), Some(&["hive.example.com".to_string(), "*.corp.example".to_string()][..]));
         assert_eq!(p.include_defaults, Some(false));
+        assert_eq!(p.mcp_origins, None);
         assert!(iso.sandbox.is_none() && iso.run_as_key.is_none() && iso.required.is_none(), "only the network changes");
+        // PLQ-560 (feature egress_mcp): the server pins the origin of the job's MCP URL
+        let mut pinned = json!({"runId": "r", "agentId": "a", "orgId": "o", "actingUserId": "u", "prompt": "p"});
+        pinned["network"] = json!({"mode": "proxy", "includeDefaults": true, "mcpOrigins": ["https://hive.example-c.ts.net"]});
+        let job: Job = serde_json::from_value(pinned).unwrap();
+        let Some(NetworkOption::Policy(p)) = job_isolation(&job).unwrap().network else { panic!("a policy object") };
+        assert_eq!(p.mcp_origins.as_deref(), Some(&["https://hive.example-c.ts.net".to_string()][..]));
     }
 
     #[test]

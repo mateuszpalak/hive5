@@ -83,7 +83,9 @@ export interface RunnerJob {
    * PLQ-555 (D53, feature `egress_proxy`): the run reaches the network only through the device
    * daemon's egress proxy with this allowlist (`isolation.network`, HIVE5-CORE.md §9.7). Absent or
    * null: direct network, as before. The server never sends a restricted job to a device without
-   * the feature (an older runner would ignore the field and run unrestricted).
+   * the feature (an older runner would ignore the field and run unrestricted). With feature
+   * `egress_mcp` (PLQ-560) `network.mcpOrigins` pins the origin of `mcp.url`, so the device reaches
+   * Hive5 tools even when the server's address is private (LAN, tailnet) or loopback.
    */
   network?: EgressNetworkPolicy | null;
   /**
@@ -730,6 +732,7 @@ export const RUNNER_FEATURES = [
   /** PLQ-545: live views of (and a person's typing into) Orca terminals (`local.attach` with an `orca:` id) */
   'local_sessions_orca_live',
   'sandbox_settings',
+  'egress_mcp',
 ] as const;
 export type RunnerFeature = (typeof RUNNER_FEATURES)[number];
 
