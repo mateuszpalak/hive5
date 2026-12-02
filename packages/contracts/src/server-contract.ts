@@ -100,6 +100,8 @@ export const SERVER_CAPABILITIES = [
   'orca-import',
   /** PLQ-555 (D53): the egress allowlist of agent runs per org and project (`/api/agents/egress`) */
   'egress-allowlist',
+  /** PLQ-547 (D54): Rex sessions of a device (`source=rex`, `integrations.rex`; export, import, preview and live view) */
+  'rex',
 ] as const;
 
 export const serverCapabilitySchema = z.enum(SERVER_CAPABILITIES);

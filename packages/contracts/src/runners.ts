@@ -211,10 +211,11 @@ export interface Device {
 /**
  * External workspace tools Hive5 integrates with (PLQ-543, D54): terminal workspace managers that
  * show Hive5 sessions (export) and whose agent sessions Hive5 shows read-only (import). Each one is
- * an experimental feature of its own, off by default (D46, D54). herdr, and Orca since PLQ-544
- * (import only so far: its export is PLQ-545).
+ * an experimental feature of its own, off by default (D46, D54). herdr, Orca since PLQ-544
+ * (import only so far: its export is PLQ-545) and Rex since PLQ-547 (an experiment: export,
+ * import, preview and live view).
  */
-export const EXTERNAL_WORKSPACE_SOURCES = ['herdr', 'orca'] as const;
+export const EXTERNAL_WORKSPACE_SOURCES = ['herdr', 'orca', 'rex'] as const;
 export type ExternalWorkspaceSource = (typeof EXTERNAL_WORKSPACE_SOURCES)[number];
 export const externalWorkspaceSourceSchema = z.enum(EXTERNAL_WORKSPACE_SOURCES);
 
@@ -241,6 +242,8 @@ export const deviceIntegrationSettingsSchema = z.object({
   herdr: deviceWorkspaceSettingsSchema.optional(),
   /** PLQ-544: Orca (https://github.com/stablyai/orca); only `import` does something so far, `export` is PLQ-545 */
   orca: deviceWorkspaceSettingsSchema.optional(),
+  /** PLQ-547: Rex (https://www.superlogical.com/rex), both directions */
+  rex: deviceWorkspaceSettingsSchema.optional(),
 }) satisfies z.ZodType<DeviceIntegrationSettings>;
 
 // ---------------------------------------------------------------------------------------------
@@ -254,14 +257,15 @@ export type LocalSessionStatus = 'idle' | 'working' | 'blocked' | 'done' | 'unkn
 export interface LocalSession {
   /**
    * `<source>:<workspace>:<pane id>`, unique per device (herdr: `herdr:<herdr session>:<pane id or
-   * hc terminal address>`; Orca: `orca:local:<terminal handle>`)
+   * hc terminal address>`; Orca: `orca:local:<terminal handle>`; Rex: `rex:local:<block id>`)
    */
   id: string;
   /** the tool that runs the session (PLQ-543) */
   source: ExternalWorkspaceSource;
   /**
    * The tool's own instance the session lives in (herdr: its session, `hc` / `hc-<session>` for
-   * herdr core (the Herdr app), `default` / a name for the herdr TUI; Orca: its host, `local`).
+   * herdr core (the Herdr app), `default` / a name for the herdr TUI; Orca: its host, `local`;
+   * Rex: `local`, its own server).
    */
   workspace: string;
   /** @deprecated herdr only, the same as `workspace`; kept for clients and devices older than PLQ-543 */
@@ -612,6 +616,7 @@ export const RUNNER_FEATURES = [
   'repo_paths',
   'local_sessions_orca',
   'egress_proxy',
+  'local_sessions_rex',
 ] as const;
 export type RunnerFeature = (typeof RUNNER_FEATURES)[number];
 
