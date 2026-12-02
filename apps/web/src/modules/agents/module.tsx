@@ -1,5 +1,5 @@
 import { createRoute, lazyRouteComponent } from '@tanstack/react-router';
-import { Bot, FolderGit2, Gauge, LayoutTemplate, OctagonPause, ShieldCheck, Sparkles, Users } from 'lucide-react';
+import { Bot, FolderGit2, Gauge, Globe, LayoutTemplate, OctagonPause, ShieldCheck, Sparkles, Users } from 'lucide-react';
 import { defineWebModule } from '@/shell';
 import { AgentsSection, AgentViewsSection, useAgentsWaiting } from './Sidebar';
 import { AgentsRealtime } from './Realtime';
@@ -21,6 +21,8 @@ import { ChannelPlanFirstToggle, ChatPlanCards, PlanDecisionSlot, PlanNoticeActi
 import { ChannelAutonomyOptions, ChannelAutonomySlot, ProjectAutonomySlot } from './autonomy';
 import { StopRulesPanel } from './stop-rules';
 import { WorktreeCleanupPanel } from './worktree-cleanup';
+import { AgentNetworkPanel } from './egress';
+import { egressMessages } from './egress.messages';
 import './types';
 import { agentsMessages } from './messages';
 
@@ -72,6 +74,17 @@ export default defineWebModule({
       order: 15,
       minRole: 'admin',
       component: AgentAutonomyPanel,
+    },
+    // PLQ-555 (D53): the egress allowlist of agent runs (org list, project overrides): admins
+    {
+      id: 'agents-network',
+      get label() {
+        return egressMessages.t('panel');
+      },
+      icon: Globe,
+      order: 15.5,
+      minRole: 'admin',
+      component: AgentNetworkPanel,
     },
     // PLQ-428: "Always allow…" rules: everyone sees the ones that concern them, admins all
     {

@@ -49,6 +49,8 @@ export const SERVER_RUNNER_FEATURES: RunnerFeature[] = [
   'local_sessions_live',
   'repo_paths',
   'local_sessions_orca',
+  // PLQ-555: jobs may carry `network` (the egress allowlist)
+  'egress_proxy',
 ];
 
 /** how long a `local.read` waits for the device */

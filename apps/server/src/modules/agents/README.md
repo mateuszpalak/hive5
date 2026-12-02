@@ -543,3 +543,40 @@ Migration `235_agents_plan_first.sql`; contracts in `packages/contracts/src/plan
   removed when the run ends.
 - **Known gaps:** PR events that arrive only through polling (no webhook) do not trigger the
   cleanup (the poller does not emit `integration.event`); no realtime refresh of the settings list.
+
+## Egress allowlist: Settings → Agent network (PLQ-555, D53)
+
+- **Storage** (migration 246): `agent_egress_settings` (one row per org: `enforced`,
+  `include_defaults`, `allow`; no row = not enforced, defaults included, no own entries) and
+  `agent_egress_projects` (one row per project override: `enforce`, `add_entries`,
+  `remove_entries`). Contracts: `packages/contracts/src/egress.ts`.
+- **Routes** (`egress.ts`): `GET /egress` (members: the UI says what agents cannot reach),
+  `PUT /egress`, `PUT|DELETE /egress/projects/:projectId` (org admins; audited as
+  `agent.egress.*`). Entries are validated strictly (`parseEgressEntry`): domain names with at
+  least two labels or `*.` wildcards over them; IPs, ports, schemes, paths, `*`, `*.com`, single
+  labels, `_` and non-ASCII (punycode required) are refused. At most 200 entries per list.
+- **How "narrow" and "extend" combine** (`effectiveEgress`, shared with the UI):
+  `restricted = org.enforced OR project.enforce`;
+  `effective = ((defaults if includeDefaults) ∪ org.allow) \ project.remove ∪ project.add`.
+  `remove` drops whole entries as written (default entries included), never a subdomain from a
+  wildcard; an entry cannot be both added and removed. A project can switch the restriction on
+  for itself, never off when the org has it on. When a project removes a default entry the run
+  gets `includeDefaults: false` and the full list; otherwise `includeDefaults: true` and only the
+  entries beyond the defaults (so the daemon's own default list stays the source of truth).
+- **Runs:** the effective policy is read right before the run starts (the project is the run's
+  `projectId`, else the project of its task / repository).
+  - hive5-core server runs: `isolation.network = {mode: 'proxy', allow, includeDefaults}`; a
+    daemon without capability `egress-proxy` fails the run (never runs it unrestricted). The run
+    MCP (`127.0.0.1`) is in the session's `NO_PROXY`.
+  - device runs: `RunnerJob.network` (the same object plus the exact host of the server's MCP URL,
+    so the device session reaches the Hive5 tools through the proxy); a device without feature
+    `egress_proxy` gets no job and the run fails with "update the Hive5 app".
+  - the in-process runtime (SDK) has no proxy: a restricted run fails there.
+  - The transcript gets one `thinking` line ("Network: only the allowlist …") without the domains.
+- **Default:** not enforced. Known gaps that keep it off by default: a server run inside bwrap in
+  `proxy` mode has no host network, and under Seatbelt (macOS, HIVE5-CORE §9.10) it may connect to
+  `localhost` only on the proxy port, so the run MCP on `127.0.0.1` is unreachable in both (needs a
+  bridge for the run MCP in hive5-core, PLQ-560); a device run cannot reach a server whose MCP host resolves to a
+  private address (LAN, tailnet), because the proxy always refuses private addresses. Without a sandbox
+  (Windows, `sandbox: none`) the proxy is a policy for tools that honour the proxy
+  variables only (HIVE5-CORE §9.7).
