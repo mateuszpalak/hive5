@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import type { AgentRunSandbox, AgentsRuntimeResponse } from '@hive/contracts';
+import { agentRunSandbox, type AgentRunSandbox, type AgentsRuntimeResponse } from '@hive/contracts';
 import { api } from '@/lib/api';
 import { Badge } from '@/ui';
 import { shellMessages } from './messages';
@@ -15,7 +15,7 @@ export function useServerSandbox(): AgentRunSandbox | undefined {
     queryFn: async (): Promise<AgentRunSandbox | null> => {
       try {
         const res = await api.get<AgentsRuntimeResponse>('/api/agents/runtime');
-        return res.sandbox === 'bwrap' ? 'bwrap' : 'none';
+        return agentRunSandbox(res.sandbox) ?? 'none';
       } catch {
         return null; // agents module not installed
       }
@@ -25,13 +25,27 @@ export function useServerSandbox(): AgentRunSandbox | undefined {
   return q.data ?? undefined;
 }
 
-/** The "No sandbox" chip with its explanation (title + screen readers). */
-export function NoSandboxBadge({ className }: { className?: string }) {
+/** The "No sandbox" chip with its explanation (title + screen readers); `device` = a device run (PLQ-554). */
+export function NoSandboxBadge({ className, device }: { className?: string; device?: boolean }) {
+  const { t } = shellMessages;
+  const hint = device ? t('sandbox.deviceHint') : t('sandbox.serverHint');
+  return (
+    <Badge tone="warning" className={className} title={hint}>
+      {t('sandbox.none')}
+      <span className="sr-only">: {hint}</span>
+    </Badge>
+  );
+}
+
+const SANDBOX_NAME: Record<Exclude<AgentRunSandbox, 'none'>, string> = { bwrap: 'bubblewrap', seatbelt: 'Seatbelt' };
+
+/** PLQ-554: a run that got an OS sandbox (`bwrap` / `seatbelt`): a neutral chip naming it, with the explanation. */
+export function SandboxBadge({ kind, className }: { kind: Exclude<AgentRunSandbox, 'none'>; className?: string }) {
   const { t } = shellMessages;
   return (
-    <Badge tone="warning" className={className} title={t('sandbox.serverHint')}>
-      {t('sandbox.none')}
-      <span className="sr-only">: {t('sandbox.serverHint')}</span>
+    <Badge className={className} title={t('sandbox.onHint')}>
+      {t('sandbox.on', { kind: SANDBOX_NAME[kind] })}
+      <span className="sr-only">: {t('sandbox.onHint')}</span>
     </Badge>
   );
 }
