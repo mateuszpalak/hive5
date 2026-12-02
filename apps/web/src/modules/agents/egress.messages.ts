@@ -15,7 +15,7 @@ export const egressMessages = defineMessages(
     enforce: 'Restrict agents to the allowlist',
     enforceHelp: 'Off: agents use the network of the machine they run on, as before.',
     enforceWarning:
-      'While this is on, a run that cannot be restricted does not start: on the built-in runtime (without Hive5 Core), and on a device whose Hive5 app is too old. Hive5’s own tools reach a run through the Hive5 server: on a device it must have a public domain, and a server run inside a sandbox without network cannot reach it yet.',
+      'While this is on, a run that cannot be restricted does not start: on the built-in runtime (without Hive5 Core), and on a device whose Hive5 app is too old. Hive5’s own tools reach a run through the Hive5 server: on a device it must have a public domain, and a server run inside the sandbox (bubblewrap on Linux, Seatbelt on macOS) cannot reach it yet.',
     includeDefaults: 'Include the default list',
     includeDefaultsHelp: 'AI providers, git hosts and package registries that agents usually need.',
     ownEntries: 'Allowed domains of the organization',
@@ -73,7 +73,7 @@ export const egressMessages = defineMessages(
     enforce: 'Ogranicz agenty do listy dozwolonych domen',
     enforceHelp: 'Wyłączone: agenty korzystają z sieci maszyny, na której działają, jak dotąd.',
     enforceWarning:
-      'Gdy to jest włączone, przebieg, którego nie da się ograniczyć, nie startuje: we wbudowanym środowisku (bez Hive5 Core) i na urządzeniu ze zbyt starą aplikacją Hive5. Narzędzia Hive5 docierają do przebiegu przez serwer Hive5: na urządzeniu serwer musi mieć publiczną domenę, a przebieg na serwerze w sandboksie bez sieci nie może go jeszcze osiągnąć.',
+      'Gdy to jest włączone, przebieg, którego nie da się ograniczyć, nie startuje: we wbudowanym środowisku (bez Hive5 Core) i na urządzeniu ze zbyt starą aplikacją Hive5. Narzędzia Hive5 docierają do przebiegu przez serwer Hive5: na urządzeniu serwer musi mieć publiczną domenę, a przebieg na serwerze w sandboksie (bubblewrap w Linuksie, Seatbelt w macOS) nie może go jeszcze osiągnąć.',
     includeDefaults: 'Dołącz listę domyślną',
     includeDefaultsHelp: 'Dostawcy AI, hosty git i rejestry pakietów, których agenty zwykle potrzebują.',
     ownEntries: 'Dozwolone domeny organizacji',

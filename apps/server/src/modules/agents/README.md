@@ -574,8 +574,9 @@ Migration `235_agents_plan_first.sql`; contracts in `packages/contracts/src/plan
   - the in-process runtime (SDK) has no proxy: a restricted run fails there.
   - The transcript gets one `thinking` line ("Network: only the allowlist …") without the domains.
 - **Default:** not enforced. Known gaps that keep it off by default: a server run inside bwrap in
-  `proxy` mode has no host network, so the run MCP on `127.0.0.1` is unreachable (needs a bridge
-  for the run MCP in hive5-core); a device run cannot reach a server whose MCP host resolves to a
-  private address (LAN, tailnet), because the proxy always refuses private addresses. Without bwrap
-  (macOS, Windows, `sandbox: none`) the proxy is a policy for tools that honour the proxy
+  `proxy` mode has no host network, and under Seatbelt (macOS, HIVE5-CORE §9.10) it may connect to
+  `localhost` only on the proxy port, so the run MCP on `127.0.0.1` is unreachable in both (needs a
+  bridge for the run MCP in hive5-core, PLQ-560); a device run cannot reach a server whose MCP host resolves to a
+  private address (LAN, tailnet), because the proxy always refuses private addresses. Without a sandbox
+  (Windows, `sandbox: none`) the proxy is a policy for tools that honour the proxy
   variables only (HIVE5-CORE §9.7).
