@@ -41,11 +41,14 @@ export interface PairingRow {
   decidedAt: IsoDate | null;
 }
 
-/** AES-256-GCM for the device token held between approval and the runner's poll. */
+/**
+ * AES-256-GCM for the device token held between approval and the runner's poll, and (purpose
+ * `hive-runner-tailscale`, PLQ-532) the org's Tailscale credentials. Each purpose has its own key.
+ */
 export class TokenBox {
   readonly #key: Buffer;
-  constructor(secret: string) {
-    this.#key = createHash('sha256').update(`hive-runner-pairing:${secret}`).digest();
+  constructor(secret: string, purpose = 'hive-runner-pairing') {
+    this.#key = createHash('sha256').update(`${purpose}:${secret}`).digest();
   }
   seal(plain: string): string {
     const iv = randomBytes(12);

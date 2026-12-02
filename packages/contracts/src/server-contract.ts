@@ -92,6 +92,10 @@ export const SERVER_CAPABILITIES = [
   'worktree-cleanup',
   /** PLQ-528: a workflow draft from a plain-language description (`POST /api/workflows/draft`), never saved */
   'workflow-draft',
+  /** PLQ-532 (D51): the org's Tailscale integration (`/api/runners/tailscale`: status, devices, one-time auth keys) */
+  'tailscale',
+  /** PLQ-532: the runner install command and its args for "Add VPS" (`POST /api/runners/install-command`) */
+  'runner-install-command',
 ] as const;
 
 export const serverCapabilitySchema = z.enum(SERVER_CAPABILITIES);
