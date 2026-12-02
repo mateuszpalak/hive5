@@ -879,7 +879,8 @@ impl Actor {
         }
         let ro: Vec<PathBuf> = self.d.self_exe.parent().map(PathBuf::from).into_iter().collect();
         let helpers = self.d.sandbox_helpers(&self.s.id, PROFILE);
-        let argv = isolation::bwrap_argv(&plan, &cwd, &ro, &binds, &argv, &helpers);
+        // never Seatbelt: a Codex plan keeps Codex's own Seatbelt sandbox (exempt_codex_from_seatbelt)
+        let argv = isolation::sandbox_argv(&plan, &cwd, &ro, &binds, &argv, &helpers, &env);
         // cgroup v2 limits (§9.5): a scope wrapper or the session cgroup to join before exec
         let cg = self.d.caps.cgroup.prepare(plan.cgroup.as_ref(), &self.s.id, argv, &env)?;
         let argv = cg.argv;

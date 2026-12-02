@@ -218,8 +218,8 @@ enable --now hive5-core`, `loginctl enable-linger` on headless machines). Stop d
   neither field and count as revision 0 with unknown capabilities.
 - `capabilities` are stable ids of what the daemon build understands (`json-schema`,
   `session-update`, `agent-guards`, `setting-sources`, `plugin-dirs`, `herdr`, `herdr-live`,
-  `claude-sessions`, `egress-proxy`, `cgroup-limits`, `sandbox-network`); never renamed.
-  `features` stays what is usable on this machine (bwrap, seccomp, cgroup, run_as …).
+  `claude-sessions`, `egress-proxy`, `cgroup-limits`, `sandbox-network`, `seatbelt`); never renamed.
+  `features` stays what is usable on this machine (bwrap, seatbelt, seccomp, cgroup, run_as …).
 - The TS client (`@hive/hive5-core-client`) sends its revision in the hello and checks the answer
   with `coreCompatibility` (`packages/contracts/src/core-contract.ts`): a daemon older than
   `CORE_MIN_CONTRACT_REVISION` (now 0: every daemon speaking protocol 1 is accepted) or another
@@ -301,7 +301,7 @@ Params/results exactly as `CoreMethods` in `protocol.ts`. Summary and semantics:
 
 | method | what |
 |---|---|
-| `server.hello` | handshake (§3, §3.1); returns `{protocol, version, daemonId, startedAt, features, connectionId, contractRevision, capabilities}`. `features` ⊆ `agent, terminal, approvals, runner, run_as, bwrap, cgroup, replay` |
+| `server.hello` | handshake (§3, §3.1); returns `{protocol, version, daemonId, startedAt, features, connectionId, contractRevision, capabilities}`. `features` ⊆ `agent, terminal, approvals, runner, run_as, bwrap, seatbelt, seccomp, cgroup, replay, herdr, codex` |
 | `server.status` | `CoreDaemonInfo` (contracts): version, pid, socket, state dir, session counts, runner info, isolation availability |
 | `server.stop {drain?, timeoutSec?}` | stop; `drain` waits for running agent turns (default 60 s), then suspends agents and ends terminals; emits `server.stopping` |
 | `rpc.discover` | the OpenRPC document |
@@ -709,8 +709,9 @@ symlink and its target is bound too when it lies outside `/usr` (systemd-resolve
 Everything else stays invisible, among it `shadow` / `gshadow`, `sudoers`, the ssh host keys,
 `machine-id`, NetworkManager / WireGuard / docker / cron / systemd configuration. Unavailable +
 `required:false` → runs without sandbox and emits an `agent.event {thinking: "Sandbox unavailable…"}`;
-`required:true` → `-32005 isolation_unavailable`. macOS/Windows: `sandbox` is `none` (planned by
-D53: Seatbelt on macOS; on Windows WSL2 is recommended instead of a native sandbox, see §9.6).
+`required:true` → `-32005 isolation_unavailable`. `auto` means bubblewrap only (Linux); macOS has
+its own value, `sandbox: 'seatbelt'` (§9.10, PLQ-553). Windows has no sandbox: WSL2 is recommended
+instead (D53, §9.6).
 
 **Production status (docker):** `HIVE5_CORE_SANDBOX=none`. bubblewrap is installed in the image, but
 unprivileged user namespaces are not available to the session uids inside the container under the
@@ -797,6 +798,7 @@ sessions away from another user's files.
 | `cwd` / config dir confinement (§9.1, §9.3) | the daemon refuses to start a session outside the workspace roots | everywhere |
 | per-user uid (§9.3) | one user's sessions cannot read another user's files | central server only (root daemon) |
 | bubblewrap (§9.4) | writes and reads outside the binds (`$HOME`, other repositories), all of `/etc` but the listed entries | VPS runners (`runner.sh` writes `sandbox: "auto"`) |
+| Seatbelt (§9.10, PLQ-553) | reads of the home, other homes, `/Volumes` and the state dir (except the session's paths), writes outside the session's paths, direct connections in network mode `proxy` / `none` | macOS sessions that ask for `sandbox: "seatbelt"` (not the default yet; Codex keeps its own Seatbelt) |
 | bwrap without the host network + egress bridge (§9.8, PLQ-551) | direct connections (LAN, tailnet, `localhost` services, metadata, any host off the allowlist) | bwrap sessions in network mode `proxy` / `none` |
 | seccomp filter (§9.8, PLQ-551) | ptrace, kernel keyring, BPF, perf, io_uring, module and kexec calls, mounts (Claude, terminals), raw / packet / other socket families | bwrap sessions on Linux x86_64 / aarch64 |
 | rlimits, process group (§9.5) | runaway address space, fork bombs, open files; reliable kill | everywhere on unix when `limits` are set |
@@ -807,13 +809,16 @@ sessions away from another user's files.
 
 1. **Desktop has no OS isolation.** The default `sandbox` is `none` and runner jobs carry no
    isolation, so on macOS, Windows and Linux desktops the agent runs as the signed-in user and can
-   read `~/.ssh`, other repositories, browser and cloud credentials.
+   read `~/.ssh`, other repositories, browser and cloud credentials. (macOS: `sandbox: 'seatbelt'`
+   exists since PLQ-553, §9.10, but is opt-in until it has been checked on real Macs; the desktop
+   default follows in PLQ-554.)
 2. **The network is open.** bwrap keeps `--share-net`; nothing filters egress. A prompt injection
    can exfiltrate code and tokens, and can reach the LAN, the tailnet and metadata endpoints. On the
    central server sessions share hive-server's network namespace (Postgres is reachable, protected
    only by its generated password). (Closed for bwrap sessions in network mode `proxy` by PLQ-550
-   and PLQ-551, §9.7, §9.8: no host network, egress only through the allowlist proxy. `direct`, the
-   default, and sessions without bwrap keep the host network.)
+   and PLQ-551, §9.7, §9.8: no host network, egress only through the allowlist proxy, and for
+   Seatbelt sessions by PLQ-553, §9.10: only the proxy's loopback port. `direct`, the default, and
+   sessions without a sandbox keep the host network.)
 3. **The provider login is readable.** The config dir with the login is bound read-write into the
    sandbox. A container would not change this; hiding it needs credential injection, which D53
    keeps out of scope.
@@ -840,8 +845,8 @@ A container mode comes later, opt-in, after a spike.
 together with its implementation. (`isolation.network` as an object with the egress allowlist
 landed with PLQ-550, §9.7; the org / project settings for it follow in PLQ-555.)
 
-- new `isolation.sandbox` values: `seatbelt` (macOS, PLQ-553) and, after the spike, `container`
-  (PLQ-557);
+- a new `isolation.sandbox` value `container` after the spike (PLQ-557) (`seatbelt` landed with
+  PLQ-553, §9.10);
 - the desktop default and its UI messages (PLQ-554). (bwrap without `--share-net` and with a
   seccomp filter landed with PLQ-551, §9.8; the production server as a runner coordinator with
   PLQ-556, §9.9, without a protocol change.)
@@ -925,11 +930,12 @@ The event never carries the path, query, headers or credentials of the request. 
 
 **Boundary or policy.** Under bwrap the proxy is a **boundary** (PLQ-551, §9.8): the session has
 no host network, so a process that opens its own sockets (ssh, database drivers, a hostile script)
-reaches nothing, and tools that ignore the proxy variables fail. **Without bwrap** (macOS and
-Windows today, Linux without user namespaces, `sandbox: none`) the proxy is enforced only for
-programs that honour the proxy variables: such a process still reaches the network directly, so
-`proxy` mode stays a policy for cooperative tools there until those sandboxes get their own network
-restriction (Seatbelt, PLQ-553). There is no TLS interception and no credential injection (D53: a
+reaches nothing, and tools that ignore the proxy variables fail. Under **Seatbelt** (macOS,
+PLQ-553, §9.10) the profile allows outgoing connections only to the proxy's loopback port, so the
+proxy is a boundary there too. **Without a sandbox** (Windows, Linux without user namespaces, macOS
+without `sandbox: 'seatbelt'`, Codex sessions on macOS, `sandbox: none`) the proxy is enforced only
+for programs that honour the proxy variables: such a process still reaches the network directly,
+so `proxy` mode stays a policy for cooperative tools there. There is no TLS interception and no credential injection (D53: a
 separate decision).
 
 ### 9.8 Sandbox network, egress bridge and seccomp (PLQ-551, D53)
@@ -1069,6 +1075,79 @@ egress proxy), paired with this server; on a separate machine it also keeps agen
 server's network. A self-hoster who still wants a sandbox inside the container does it at their
 own risk with the three options above and `HIVE5_CORE_SANDBOX=auto`; the daemon then reports
 `bwrap` and the warning disappears.
+
+### 9.10 Seatbelt on macOS (PLQ-553, D53)
+
+Capability `seatbelt` (the daemon understands `isolation.sandbox: 'seatbelt'`); `features`
+contains `seatbelt` when `/usr/bin/sandbox-exec` applies a trivial profile at startup (macOS only;
+never looked up in `PATH`). `session.isolation.sandbox` and `server.status` → `isolation.sandbox`
+say `seatbelt`.
+
+**Status.** Written and unit-tested on Linux (profile generation, `cargo check` for
+`aarch64-apple-darwin`); **not yet run on a Mac**. Until it has been checked there, `auto` keeps
+meaning bubblewrap only and Seatbelt is used only when asked for: `sandbox: 'seatbelt'` in the
+request, `isolation.sandbox: "seatbelt"` in `config.json`, `hive5-core run --sandbox seatbelt`, or
+`HIVE5_CORE_SANDBOX=seatbelt` for the server's own sessions. Making it the desktop default is
+PLQ-554. Unavailable (another OS, no `sandbox-exec`) + `required: false` → the session runs without
+it and gets `agent.event {thinking: "Sandbox unavailable: the session runs without Seatbelt."}`;
+`required: true` → `-32005 isolation_unavailable`.
+
+**Spawn.** `sandbox-exec -p <profile> -D<KEY>=<path> … -- <program> …` (`src/seatbelt.rs`). The
+profile is generated per spawn; every path reaches it as a `-D` parameter (`(subpath (param
+"WRITE_0"))`), never as profile text, so a path cannot add a rule. Paths are resolved first
+(`/var` → `/private/var`), because Seatbelt matches resolved paths. Run-as sessions (§9.3) switch
+the uid before `sandbox-exec` runs; rlimits apply as before (no cgroups on macOS, §9.5).
+
+**The profile** (`(deny default)`, then):
+
+| what | rule |
+|---|---|
+| processes | `process-exec`, `process-fork`; `signal` and `process-info*` only for processes of the same sandbox; `sysctl-read`, POSIX semaphores and shared memory, `pseudo-tty`, ioctl on the terminal devices |
+| reads | everything is readable (`/System`, `/usr`, `/Library`, `/opt/homebrew`, `/Applications` …: the macOS counterpart of bwrap's read-only system binds), **except file contents and directory listings below** `/Users` (every home and `/Users/Shared`), `/Volumes` (external and network volumes), the session's `HOME` and the daemon's state dir (other sessions' `session.json`). Inside those, the session's own paths below stay readable. File metadata (`stat`) stays allowed so that paths resolve; names and sizes are not secret here, contents are |
+| read-only inside them | the program's directory and its resolved target's directory (e.g. `~/.local/bin`, `~/.local/share/claude/versions`), the hive5-core binary's directory |
+| read-write | `cwd`, `writablePaths`, the binds of §9.4 (the session / exchange dir, the session's permission socket (the socket itself: its dir may be the shared short-socket dir with other sessions' sockets), `claudeConfigDir` or `~/.claude`, `~/.claude.json`, `~/.config/claude`; Codex: `CODEX_HOME` or `~/.codex`), `/private/tmp` and the per-user temp dir behind `TMPDIR` (`/private/var/folders/…/`, whose `T` and `C` hold the temp and cache dirs). A file entry such as `~/.claude.json` also covers names that start with it (`.claude.json.tmp.*`, `.backup`, `.lock`), because the CLI rewrites it through a sibling. Plus `/dev/null`, `/dev/tty`, `/dev/ttys*`, `/dev/ptmx`, `/dev/fd/*`, `/dev/dtracehelper` |
+| unix sockets | connect / bind only inside the read-write paths (permission relay, egress socket) |
+| network `direct` | `network*` (the host network as it is, unchanged default) |
+| network `proxy` | outgoing only to `localhost:<port>` of the session's egress proxy (§9.7: its loopback TCP listener; Seatbelt sessions do not need the bwrap bridge). No DNS service: the proxy resolves. A proxy that is not running (no port) leaves no network at all (fails closed) |
+| network `none` / `false` | nothing outgoing |
+| loopback servers | in `proxy` and `none`, binding and accepting on `localhost:*` stays allowed (dev servers), but connecting to them does not (only the proxy port): unlike bwrap, macOS has no private loopback, and `localhost` holds the user's other services |
+| mach services | user / group lookup (opendirectoryd), logging, preferences (cfprefsd), notifications, `dirhelper`, FSEvents, power assertions, certificate trust (`trustd`), SystemConfiguration, fonts; with a network also `networkd` and `ocspd`, in `direct` also `dnssd`. Deliberately **not**: LaunchServices (`open` would start apps outside the sandbox), Apple Events (scripting other apps), the pasteboard, the window server, TCC, `nsurlsessiond` (downloads done by a daemon outside the sandbox) |
+
+**Claude Code and the Keychain.** On macOS Claude Code keeps its login in the login keychain
+(item "Claude Code-credentials", written and read through `/usr/bin/security`); whether that
+also holds with `CLAUDE_CONFIG_DIR` set is one of the checks on a Mac. Claude sessions therefore get the keychain: read-write
+`~/Library/Keychains`, read `~/Library/Preferences/com.apple.security.plist`, and the mach services
+`com.apple.SecurityServer` and `com.apple.securityd.xpc`. The security agent (the password prompt)
+is **not** reachable: an item whose access list does not already allow the caller cannot be
+unlocked from inside the sandbox, so other keychain items stay closed unless their access list
+trusts `/usr/bin/security` or every application. As on Linux, the agent can read its own provider
+login (D53: credential injection is a separate decision). Terminal sessions get no keychain.
+
+**Codex keeps its own Seatbelt.** Codex runs every command in its own Seatbelt sandbox
+(`sandbox-exec`, `read-only` / `workspace-write` per permission mode, §6.7), and a process that is
+already sandboxed cannot apply another Seatbelt profile (`sandbox_apply: Operation not
+permitted`): wrapping Codex in ours would break every command it runs, and switching Codex's
+sandbox off would give its commands the session's network in `read_only` / `ask_first`, where
+Codex's own policy gives them none (D32, D33: never wider). A Codex session that asks for Seatbelt
+therefore **is not wrapped**: it reports `sandbox: none` and gets `agent.event {thinking:
+"Sandbox: Codex runs its commands in its own Seatbelt sandbox …"}`; with `required: true` it is
+refused (`-32005 isolation_unavailable`). What protects a Codex session on macOS is Codex's
+sandbox: writes only in the workspace (and `CODEX_HOME`), network for commands only in `full`;
+reads are not confined, and in `proxy` mode the proxy is a policy for Codex itself (§9.7). Claude
+Code's own optional bash sandbox (`sandbox.enabled`) is Seatbelt as well and cannot run inside
+ours; Hive5 does not enable it.
+
+**What a session does not see** (also the list for the UI, PLQ-554): the rest of the home (other
+repositories, `~/.ssh`, `~/.aws`, `~/.gitconfig`, shell rc files, browser profiles in
+`~/Library`), other users' homes, external volumes. Tools installed in the home (nvm, pyenv,
+`~/.cargo/bin` beyond the program itself) are not readable either; install them system wide
+(Homebrew) or add their directory explicitly. Terminals start the user's shell without its rc files.
+
+**Not covered.** Seatbelt is a deny-by-default profile, but the kernel and the allowed mach
+services are shared with the host; `sandbox-exec` is marked deprecated by Apple (still used by
+Apple's own tools, Codex and Claude Code's sandbox). File metadata of the home stays visible. The
+per-user temp dir is shared with the user's other programs. No CPU or memory limits (no cgroups on
+macOS, rlimits only).
 
 ---
 

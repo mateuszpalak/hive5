@@ -57,8 +57,8 @@ export function sessionEnv(extra: Record<string, string> | undefined): Record<st
 export interface CoreIsolationConfig {
   /** require the separate uid (fail instead of running as the daemon user) */
   requireRunAs: boolean;
-  /** 'auto' = bwrap when the daemon has it */
-  sandbox: 'none' | 'bwrap' | 'auto';
+  /** 'auto' = bwrap when the daemon has it; 'seatbelt' = macOS Seatbelt (HIVE5-CORE.md §9.10) */
+  sandbox: 'none' | 'bwrap' | 'seatbelt' | 'auto';
 }
 
 /** `env` = ctx.config.moduleEnv (HIVE5_CORE_SANDBOX, HIVE5_CORE_REQUIRE_ISOLATION) */
@@ -66,7 +66,7 @@ export function coreIsolationConfig(env: Partial<Record<ModuleEnvKey, string>>):
   const sandbox = (env['HIVE5_CORE_SANDBOX'] ?? 'auto').toLowerCase();
   return {
     requireRunAs: ['1', 'true', 'yes'].includes((env['HIVE5_CORE_REQUIRE_ISOLATION'] ?? '').toLowerCase()),
-    sandbox: sandbox === 'none' || sandbox === 'bwrap' ? sandbox : 'auto',
+    sandbox: sandbox === 'none' || sandbox === 'bwrap' || sandbox === 'seatbelt' ? sandbox : 'auto',
   };
 }
 

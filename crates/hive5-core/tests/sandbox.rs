@@ -49,7 +49,7 @@ fn sandbox_or_skip() -> Option<PathBuf> {
 }
 
 fn helpers(socket: Option<PathBuf>, profile: Profile) -> Helpers {
-    Helpers { exe: Some(PathBuf::from(BIN)), egress_socket: socket, seccomp: Some(profile) }
+    Helpers { exe: Some(PathBuf::from(BIN)), egress_socket: socket, seccomp: Some(profile), ..Default::default() }
 }
 
 /// Run `python3 -c <script>` in a bwrap sandbox built like a session's and return its stdout.

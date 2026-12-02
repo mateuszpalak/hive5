@@ -60,7 +60,7 @@ export interface CoreDaemonInfo {
   runner: CoreRunnerInfo | null;
   isolation: {
     runAs: boolean;
-    sandbox: 'none' | 'bwrap';
+    sandbox: 'none' | 'bwrap' | 'seatbelt';
     /** per-session cgroup v2 limits (HIVE5-CORE.md §9.5); absent on a daemon before PLQ-552 */
     cgroup?: CoreCgroupKind;
     /** why cgroup limits are unavailable on Linux (absent when they work, are off or on macOS / Windows) */

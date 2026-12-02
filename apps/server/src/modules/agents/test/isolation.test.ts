@@ -94,6 +94,9 @@ describe('session policy', () => {
     expect(cfg).toEqual({ requireRunAs: false, sandbox: 'auto' });
     expect(coreIsolation('u1', cfg)).toMatchObject({ runAsKey: 'user:u1', sandbox: 'auto', network: true });
     expect(coreIsolation('u1', coreIsolationConfig({ HIVE5_CORE_REQUIRE_ISOLATION: '1', HIVE5_CORE_SANDBOX: 'bwrap' }))).toMatchObject({ required: true, sandbox: 'bwrap' });
+    // macOS (PLQ-553): Seatbelt only when asked for; unknown values fall back to auto
+    expect(coreIsolationConfig({ HIVE5_CORE_SANDBOX: 'Seatbelt' }).sandbox).toBe('seatbelt');
+    expect(coreIsolationConfig({ HIVE5_CORE_SANDBOX: 'docker' }).sandbox).toBe('auto');
   });
 
   it('allows only read-only tools without asking', () => {

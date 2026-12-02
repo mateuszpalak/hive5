@@ -15,7 +15,8 @@
     "claude-sessions",
     "egress-proxy",
     "cgroup-limits",
-    "sandbox-network"
+    "sandbox-network",
+    "seatbelt"
   ],
   "x-results": {
     "server.hello": {
@@ -379,6 +380,7 @@
         "enum": [
           "none",
           "bwrap",
+          "seatbelt",
           "auto"
         ]
       },
@@ -2517,7 +2519,7 @@
           "items": {
             "type": "string"
           },
-          "description": "usable on this machine (agent, terminal, approvals, replay, runner, herdr, codex, run_as, bwrap, seccomp, cgroup)"
+          "description": "usable on this machine (agent, terminal, approvals, replay, runner, herdr, codex, run_as, bwrap, seatbelt, seccomp, cgroup)"
         },
         "connectionId": {
           "type": "string",
@@ -2721,7 +2723,8 @@
       "type": "string",
       "enum": [
         "none",
-        "bwrap"
+        "bwrap",
+        "seatbelt"
       ]
     },
     "StoppingResult": {
