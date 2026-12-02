@@ -132,6 +132,8 @@ export function toAgentBody(v: AgentFormValues) {
     guards: v.guards,
     planFirst: v.planFirst,
     reviewModels: v.reviewModels?.length ? v.reviewModels : null,
+    // PLQ-562: extra domains only with `allowlist_plus`
+    network: { mode: v.network.mode, extraDomains: v.network.mode === 'allowlist_plus' ? v.network.extraDomains : [] },
   };
 }
 

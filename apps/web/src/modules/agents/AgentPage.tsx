@@ -5,6 +5,7 @@ import { DEFAULT_AGENT_INVOCATION_POLICY } from '@hive/contracts';
 import { PublishButton, RightPanel, RunnerSelect, runnerLabel, ServerSandboxWarning, useProjectRepos, useRunnerDeviceList, useServerCapability, useSession } from '@/shell';
 import { Badge, Button, Card, CardHeader, cn, EmptyState, HoldButton, Kbd, Markdown, Select, Spinner, StatusText, Textarea, agentStatus, toast } from '@/ui';
 import { useAgent, useAgentOptions, useAgentRuns, useApprovals, useMarkSeen, useSetAgentDisabled, useStartRun } from './api';
+import { AgentNetworkSummary } from './network';
 import { providerPlanSupport } from './plan-first';
 import { AgentUsageCard } from './UsagePanel';
 import { AgentMemoryCard } from './AgentMemoryCard';
@@ -246,6 +247,7 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; /** bumped 
           )}
         </div>
         <ServerSandboxWarning target={runner ?? agent.runnerTarget} />
+        <AgentNetworkSummary agent={agent} />
       </form>
     </Card>
   );
