@@ -8,6 +8,7 @@ pub mod claude_history;
 pub mod client;
 pub mod config;
 pub mod daemon;
+pub mod egress;
 pub mod error;
 pub mod workspace;
 // herdr moved under `workspace` (PLQ-543); the old paths stay
