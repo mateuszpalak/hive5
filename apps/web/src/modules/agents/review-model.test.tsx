@@ -40,3 +40,19 @@ describe('ReviewModelField', () => {
     expect(toAgentBody({ ...defaultValues(), reviewModels: [{ kind: 'different_from_author' }] }).reviewModels).toEqual([{ kind: 'different_from_author' }]);
   });
 });
+
+describe('several reviewers on the agent (PLQ-541)', () => {
+  it('adds and removes reviewers, at most 3, with the cost hint', () => {
+    const onChange = vi.fn();
+    const { rerender } = render(<ReviewModelField providers={providers} value={[{ kind: 'different_from_author' }]} onChange={onChange} />);
+    fireEvent.click(screen.getByText('Dodaj recenzenta'));
+    expect(onChange).toHaveBeenLastCalledWith([{ kind: 'different_from_author' }, { kind: 'different_from_author' }]);
+    rerender(<ReviewModelField providers={providers} value={[{ kind: 'different_from_author' }, { kind: 'model', provider: 'codex', model: 'gpt-6.2-sol' }]} onChange={onChange} />);
+    expect(screen.getByText(/≈ 2× koszt jednej recenzji/)).toBeTruthy();
+    expect((screen.getByLabelText('Recenzent 2') as HTMLSelectElement).value).toBe('codex/gpt-6.2-sol');
+    fireEvent.click(screen.getByLabelText('Usuń recenzenta 1'));
+    expect(onChange).toHaveBeenLastCalledWith([{ kind: 'model', provider: 'codex', model: 'gpt-6.2-sol' }]);
+    rerender(<ReviewModelField providers={providers} value={new Array(3).fill({ kind: 'different_from_author' })} onChange={onChange} />);
+    expect(screen.queryByText('Dodaj recenzenta')).toBeNull();
+  });
+});

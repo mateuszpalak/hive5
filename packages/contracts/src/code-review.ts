@@ -88,7 +88,28 @@ function authoredModels(authors: AuthorModel[], provider: string, models: string
  * provider, then the author's model; providers at or above 95 % of the payer's limit, or without
  * an account, are skipped (and reported). The agent's own provider is preferred within each step.
  */
-export function chooseReviewer(input: { spec: ReviewerSpec; authors: AuthorModel[]; agent: { provider: string; model: string }; candidates: ReviewerCandidate[] }): ReviewerChoice {
+export function chooseReviewer(input: {
+  spec: ReviewerSpec;
+  authors: AuthorModel[];
+  agent: { provider: string; model: string };
+  candidates: ReviewerCandidate[];
+  /**
+   * PLQ-541: models other reviewers of the same review already use. "Different from the author"
+   * avoids them too when it can; when that leaves only fallbacks, the rule ignores them.
+   */
+  taken?: AuthorModel[];
+}): ReviewerChoice {
+  const taken = input.taken ?? [];
+  if (input.spec.kind === 'model' || !taken.length) return pickReviewer(input);
+  const real = dedupeAuthors(input.authors);
+  const avoiding = pickReviewer({ ...input, authors: [...real, ...taken] });
+  if (avoiding.reason === 'other_provider' || avoiding.reason === 'other_model') {
+    return { ...avoiding, authors: real, reason: real.length ? avoiding.reason : 'author_unknown' };
+  }
+  return pickReviewer(input);
+}
+
+function pickReviewer(input: { spec: ReviewerSpec; authors: AuthorModel[]; agent: { provider: string; model: string }; candidates: ReviewerCandidate[] }): ReviewerChoice {
   const { spec, agent } = input;
   const authors = dedupeAuthors(input.authors);
   const skipped = input.candidates.flatMap((c) => (c.skip ? [c.skip] : []));

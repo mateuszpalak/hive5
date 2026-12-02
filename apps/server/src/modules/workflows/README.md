@@ -37,7 +37,20 @@ Node config: see the doc comment at the top of `graph.ts`. An agent step may set
 carries `agentRunId`, `provider` and `model` of the run that produced the result. A review step may set
 `reviewers` (PLQ-540, D52: one `ReviewerSpec`, `[]` = none, absent = the agent's setting) and
 `authorStep`; the run gets `context.authorModels` from that step, or from every earlier finished
-agent step that worked in the task worktree, and the step logs and outputs the `reviewer` choice. Edge `condition`: empty = always
+agent step that worked in the task worktree, and the step logs and outputs the `reviewer` choice.
+With 2-3 reviewers (the step's `reviewers`, else the agent's `reviewModels`) the step is a
+**multi-model review** (PLQ-541, D52, `multi-review.ts`): one agent run per reviewer (started in
+order, so "different from the author" avoids the models already taken: `context.otherReviewers`),
+all on the same payer (D9), each on its own provider's window; the reviewers are told not to
+publish anything. Their JSON blocks' `findings` are merged (`mergeReviews` in contracts: same file,
+lines within 3 and similar titles; unclear pairs go to one `agents.quickJudge` call, the heuristic
+decides when the judge is unavailable), ranked by severity, then by the number of models. Output:
+`verdict` (`request_changes` when any reviewer has a blocker / major), `blockers`, `majors`,
+`securityRisk` (any), `findings`, `reviewers`, `authors`, `judge` and the Markdown `result`. A
+reviewer blocked on the payer makes the step wait (`payerBlocked`, `blockedReviewers`): "Hand off…"
+or `POST /runs/:runId/steps/:nodeId/skip-reviewer {index}` (run principal or admin, never an API
+token) start a fresh attempt that carries the finished reviews (`meta.reviewCarry`). Any other
+reviewer failure fails the step. Edge `condition`: empty = always
 (from an approval: approve path), `approve`/`reject`, `true`/`false` (from conditions), `else`, or any
 expression (`output`, `decision`, `result`, `comment`, `steps.<id>.*`, `context.*`, `task.*` in scope).
 Joins: a node waits for all its non-loop incoming edges to settle (`config.join: 'any'` starts on the

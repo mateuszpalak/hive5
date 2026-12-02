@@ -263,6 +263,11 @@ export function useReviewStep(runId: Id) {
   return useRunAction<{ nodeId: string; decision: 'accept' | 'retry' | 'reject'; comment?: string }>(runId, (b) => `/steps/${encodeURIComponent(b.nodeId)}/review`);
 }
 
+/** PLQ-541: "Skip this reviewer" on a multi-model review step that waits for a blocked reviewer */
+export function useSkipReviewer(runId: Id) {
+  return useRunAction<{ nodeId: string; index: number }>(runId, (b) => `/steps/${encodeURIComponent(b.nodeId)}/skip-reviewer`);
+}
+
 export function useCancelRun(runId: Id) {
   return useRunAction<{ reason?: string }>(runId, () => '/cancel');
 }

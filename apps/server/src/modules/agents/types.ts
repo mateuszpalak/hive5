@@ -52,8 +52,8 @@ const agentFields = {
   permissions: permissionModeSchema,
   knowledgeScope: knowledgeScopeSchema,
   runnerTarget: runnerTargetSchema,
-  /** PLQ-540 (D52): reviewer model(s); null = the agent's own model */
-  reviewModels: reviewerSpecsSchema.max(1, 'One reviewer per agent for now').nullable(),
+  /** PLQ-540 / PLQ-541 (D52): up to 3 reviewer models; null = the agent's own model */
+  reviewModels: reviewerSpecsSchema.nullable(),
 };
 
 export const agentInputSchema = z.object({

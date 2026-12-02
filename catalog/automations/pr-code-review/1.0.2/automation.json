@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "trigger": { "kind": "webhook", "source": "github", "event": "pull_request.opened", "filter": { "pr.draft": false } },
+  "settings": [],
+  "actions": [
+    {
+      "id": "review",
+      "kind": "run_workflow",
+      "workflowSlug": "code-review-pr",
+      "context": {
+        "inputs": { "repo": "{{trigger.payload.repo}}", "prNumber": "{{trigger.payload.pr.number}}", "prUrl": "{{trigger.payload.pr.url}}" }
+      }
+    }
+  ]
+}

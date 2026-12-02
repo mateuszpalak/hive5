@@ -67,6 +67,11 @@ export const formMessages = defineMessages(
     'review.label': 'Review with',
     'review.off': "Off (the agent's model)",
     'review.auto': 'Different from the author (automatic)',
+    'review.labelN': 'Reviewer {n}',
+    'review.remove': 'Remove this reviewer',
+    'review.removeN': 'Remove reviewer {n}',
+    'review.add': 'Add a reviewer',
+    'review.cost': "≈ {n}× the cost of one review: every reviewer is a separate run, paid on its own provider's limit.",
     'review.help':
       '"Different from the author" takes another provider first, then another model of the same provider, and only then the author\'s model, with a notice. Providers at 95 % of the limit of the person who pays, or without an account, are skipped. A chosen model is always used; when its account or limit is missing, the run waits for "Hand off execution…". Each model counts against its own provider\'s limit.',
     'section.guards': 'Safety guards',
@@ -298,6 +303,11 @@ export const formMessages = defineMessages(
     'review.label': 'Recenzuj modelem',
     'review.off': 'Wyłączone (model agenta)',
     'review.auto': 'Inny niż autor (automatycznie)',
+    'review.labelN': 'Recenzent {n}',
+    'review.remove': 'Usuń tego recenzenta',
+    'review.removeN': 'Usuń recenzenta {n}',
+    'review.add': 'Dodaj recenzenta',
+    'review.cost': '≈ {n}× koszt jednej recenzji: każdy recenzent to osobny przebieg, liczony do limitu swojego dostawcy.',
     'review.help':
       '„Inny niż autor” wybiera najpierw innego dostawcę, potem inny model tego samego dostawcy, a dopiero na końcu model autora, z informacją. Dostawcy z limitem osoby płacącej na poziomie 95 % albo bez konta są pomijani. Wybrany model jest zawsze używany; gdy brakuje konta albo limitu, przebieg czeka na „Zleć wykonanie…”. Każdy model liczy się do limitu swojego dostawcy.',
     'section.guards': 'Bezpieczniki',

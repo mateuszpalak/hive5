@@ -426,6 +426,19 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
     return runDetail(runId, auth.user(req).id);
   });
 
+  /** PLQ-541 (D52): "Skip this reviewer" on a multi-model review step that waits for a blocked reviewer. */
+  app.post('/runs/:runId/steps/:nodeId/skip-reviewer', member, async (req) => {
+    const { runId, nodeId } = nodeParams.parse(req.params);
+    const user = auth.user(req);
+    const { run, role } = await loadRun(req, runId);
+    // a human decision (D5): never through a personal API token (scripts, MCP, agents)
+    if (user.client === 'api') throw forbidden(sm('reviewerSkippedInApp'));
+    if (!isRunPrincipal(run, user.id) && !isAdmin(role)) throw forbidden(sm('onlyStarterOrAdminSkipsReviewer'));
+    const body = z.object({ index: z.number().int().min(0).max(2) }).parse(req.body ?? {});
+    await mod.engine.skipReviewer({ runId, nodeId, index: body.index, actingUserId: user.id });
+    return runDetail(runId, user.id);
+  });
+
   app.post('/runs/:runId/cancel', member, async (req) => {
     const { runId } = runParams.parse(req.params);
     const user = auth.user(req);
