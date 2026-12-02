@@ -58,6 +58,8 @@ export const SERVER_RUNNER_FEATURES: RunnerFeature[] = [
   'sandbox_settings',
   // PLQ-560: `network.mcpOrigins` (the server's MCP origin, also on private addresses)
   'egress_mcp',
+  // PLQ-546 (D54): "Open in Orca" on a task and its result back as a comment
+  'orca_handoff',
 ];
 
 /** how long a `local.read` waits for the device */
@@ -98,6 +100,17 @@ export interface DeviceLocalState {
 interface PendingRead {
   deviceId: Id;
   resolve: (text: string) => void;
+  reject: (err: Error) => void;
+  timer: NodeJS.Timeout;
+}
+
+/** a request of `orca.handoff` (PLQ-546) without its id */
+export type OrcaHandoffAsk = DistributiveOmit<Extract<RunnerServerMessage, { t: 'orca.handoff' }>, 't' | 'requestId'>;
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
+
+interface PendingHandoff {
+  deviceId: Id;
+  resolve: (result: unknown) => void;
   reject: (err: Error) => void;
   timer: NodeJS.Timeout;
 }
@@ -172,6 +185,7 @@ export class RunnerHub {
   readonly #local = new Map<Id, Map<ExternalWorkspaceSource, DeviceLocalState>>();
   readonly #reads = new Map<string, PendingRead>();
   readonly #claude = new Map<string, PendingClaude>();
+  readonly #handoffs = new Map<string, PendingHandoff>();
   /** live herdr views (attach id → device), PLQ-470 */
   readonly #live = new Map<string, LiveLink>();
   #readSeq = 0;
@@ -271,6 +285,36 @@ export class RunnerHub {
   supportsOrca(deviceId: Id): boolean {
     const f = this.#connections.get(deviceId)?.features;
     return (f?.has('local_sessions') ?? false) && (f?.has('local_sessions_orca') ?? false);
+  }
+
+  /** the device hands tasks over to Orca (`orca_handoff`, PLQ-546) */
+  supportsOrcaHandoff(deviceId: Id): boolean {
+    return this.#connections.get(deviceId)?.features.has('orca_handoff') ?? false;
+  }
+
+  /**
+   * Ask the device's Orca (`orca.handoff`, PLQ-546): its repositories and agents, a new worktree with
+   * an agent, or the handed-off agent's state. The answer is the device's `result`, unchecked: the
+   * caller validates it.
+   */
+  orcaHandoff(deviceId: Id, ask: OrcaHandoffAsk, timeoutMs: number): Promise<unknown> {
+    const conn = this.#connections.get(deviceId);
+    if (!conn) return Promise.reject(new Error('The device is offline'));
+    if (!conn.features.has('orca_handoff')) return Promise.reject(new Error('The device has an older hive5-core version; update the Hive5 app'));
+    const requestId = `oh_${++this.#readSeq}`;
+    return new Promise<unknown>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.#handoffs.delete(requestId);
+        reject(new Error('The device did not answer'));
+      }, timeoutMs);
+      timer.unref?.();
+      this.#handoffs.set(requestId, { deviceId, resolve, reject, timer });
+      if (!this.#send(conn, { t: 'orca.handoff', requestId, ...ask } as RunnerServerMessage)) {
+        clearTimeout(timer);
+        this.#handoffs.delete(requestId);
+        reject(new Error('Could not send the request to the device'));
+      }
+    });
   }
 
   /** the device reports its Rex sessions (`local_sessions_rex`, PLQ-547) */
@@ -520,6 +564,15 @@ export class RunnerHub {
       case 'local.input.rejected':
         if (conn.features.has('local_sessions_live')) this.#onLive(conn, msg);
         return;
+      case 'orca.handoff.result': {
+        const pending = this.#handoffs.get(msg.requestId);
+        if (!pending || pending.deviceId !== conn.deviceId) return;
+        this.#handoffs.delete(msg.requestId);
+        clearTimeout(pending.timer);
+        if (msg.error !== undefined || msg.result === undefined) pending.reject(new Error(msg.error ?? 'The device returned no answer'));
+        else pending.resolve(msg.result);
+        return;
+      }
       case 'claude.list.result':
         this.#settleClaude(conn, msg.requestId, 'list', msg.error, msg.sessions ? { kind: 'list', sessions: msg.sessions } : null);
         return;
@@ -699,6 +752,12 @@ export class RunnerHub {
     for (const [id, pending] of [...this.#reads]) {
       if (pending.deviceId !== conn.deviceId) continue;
       this.#reads.delete(id);
+      clearTimeout(pending.timer);
+      pending.reject(new Error('The device disconnected'));
+    }
+    for (const [id, pending] of [...this.#handoffs]) {
+      if (pending.deviceId !== conn.deviceId) continue;
+      this.#handoffs.delete(id);
       clearTimeout(pending.timer);
       pending.reject(new Error('The device disconnected'));
     }

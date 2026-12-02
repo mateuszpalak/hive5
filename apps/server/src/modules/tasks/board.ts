@@ -101,10 +101,8 @@ export function renumbered(n: number): number[] {
 }
 
 /** "web-app" → "WEB" style prefix used for task keys (WEB-12). */
-export function taskKeyPrefix(projectSlug: string): string {
-  const letters = projectSlug.replace(/[^a-z0-9]/gi, '').toUpperCase();
-  return letters.slice(0, 4) || 'TASK';
-}
+/** the task key prefix lives in contracts (PLQ-546: the Orca handoff names worktrees after it) */
+export { taskKeyPrefix } from '@hive/contracts';
 
 export const BOARD_SLUG_RE = /^[a-z0-9][a-z0-9-]{0,62}$/;
 export const MAX_BOARDS = 50;

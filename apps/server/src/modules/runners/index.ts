@@ -56,6 +56,7 @@ import { RUNNER_CLOSE, RunnerHub } from './hub.ts';
 import { LIVE_SOURCES, LiveViews, type LiveSource } from './live.ts';
 import { generateUserCode, PAIRING_POLL_INTERVAL_S, PAIRING_TTL_MS, pairingTokenStatus, PairingsRepo, PairingTokensRepo, TokenBox, type PairingRow, type PairingTokenRow } from './pairing.ts';
 import { DevicesRepo, type DeviceRecord } from './repo.ts';
+import { registerOrcaHandoffs } from './orca-handoff.ts';
 import { registerTailscale } from './tailscale-routes.ts';
 
 /** Runners service (contracts `RunnersService`, incl. the v2 orphan handler / protocol lookup). */
@@ -87,6 +88,7 @@ export type RunnersServiceImpl = RunnersService & Required<Pick<RunnersService, 
  *   DELETE /api/runners/pairing-tokens/:id         admin: revoke an unused token
  *   POST   /api/runners/pairing-tokens/redeem      runner: Authorization: Bearer hive_rpt_… → { device, token } once
  *   POST   /api/runners/install-command            admin: pairing token (+ Tailscale auth key) → runner.sh command and args (PLQ-532)
+ *   GET|POST /api/runners/orca/handoffs, GET /orca/devices/:id/options, DELETE /orca/handoffs/:id  "Open in Orca" (PLQ-546, orca-handoff.ts)
  *   GET|PUT|DELETE /api/runners/tailscale          admin: the org's Tailscale integration (PLQ-532, D51, tailscale-routes.ts)
  *   GET    /api/runners/tailscale/devices          admin: the tailnet's machines
  *   POST   /api/runners/tailscale/auth-keys        admin: a one-time auth key, shown once
@@ -275,6 +277,9 @@ export async function register(ctx: ModuleContext): Promise<void> {
     if (!d || d.orgId !== orgId || d.revokedAt) throw notFound(sm('deviceNotFound'));
     return d;
   }
+
+  // PLQ-546 (D54): "Open in Orca" on a task and the result back as a comment
+  registerOrcaHandoffs(ctx, { hub, devices: repo, workspaceOn, loadDevice });
 
   ctx.app.get('/devices', member, async (req) => {
     const org = ctx.auth.org(req);
