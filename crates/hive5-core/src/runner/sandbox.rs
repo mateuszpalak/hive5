@@ -1,4 +1,4 @@
-//! The sandbox of a runner job on a device (docs/HIVE5-CORE.md §10.9, PLQ-554, D53).
+//! The sandbox of a runner job on a device (docs/HIVE5-CORE.md §10.6, PLQ-554, D53).
 //!
 //! D53: the sandbox is on by default on desktop runners. A job without a `sandbox` field (an
 //! older server) gets the same default as one with `enabled: true`. The mode is the daemon's

@@ -51,7 +51,7 @@ interface View {
 const rateLimited = () => new HttpError(429, 'rate_limited', sm('tooFastSlowDownTyping'));
 
 /**
- * Live views of herdr (PLQ-470, D38) and Rex (PLQ-547) sessions relayed through the device: who opened which one,
+ * Live views of herdr (PLQ-470, D38), Rex (PLQ-547) and Orca (PLQ-545) sessions relayed through the device: who opened which one,
  * a lease the page renews (a closed tab does not keep a view open), the input path and the audit
  * of control sessions. Only the device owner opens views (checked by the route); only the view's
  * owner may type into it, resize it, subscribe to it or close it.
