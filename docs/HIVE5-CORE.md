@@ -1496,7 +1496,7 @@ both and prefers hc (§17.7); §17.1–17.4 describe the TUI path, §17.7 the hc
 **One adapter of several (PLQ-543, D54).** herdr is the first **external workspace**: the daemon
 drives it through the `ExternalWorkspace` trait (`crates/hive5-core/src/workspace/`, §17.9), the
 contracts and the device settings are keyed by tool, and other tools come in as further adapters,
-each behind its own experimental feature, off by default: Orca since PLQ-544 (import only, §17.9),
+each behind its own experimental feature, off by default: Orca since PLQ-544 (import; export and live view since PLQ-545, §17.9),
 Rex since PLQ-547 (an experiment, §17.10).
 
 ### 17.1 What herdr offers (and what we use)
@@ -1704,8 +1704,8 @@ How Hive5 uses it (`crates/hive5-core/src/workspace/herdr_live.rs`):
   daemon lifetime, never reopened after the person closed it), `read(id, lines)` (recent text of an
   imported session; the caller has checked the import is on and the id came from the last import)
   and `capabilities()` for the optional parts: `live` (a live view and a person's typing, herdr:
-  §17.8, Orca: below; both through the shared `LiveHub`, which an adapter feeds with its own
-  backend via `LiveHub::attach_with`) and `handoff` (handing a task to the tool; a manual human action outside Hive5 billing,
+  §17.8; Orca and Rex: below, a polled screen through the shared `LiveHub::attach_polled`) and
+  `handoff` (handing a task to the tool; a manual human action outside Hive5 billing,
   none yet). `workspace::pass` runs one tick: probe, import when on, export when on and there is a
   target; the error people see is the last one.
 - **Shared types**: `IntegrationSettings {export, import}` (herdr: `HerdrSettings`),
@@ -1724,8 +1724,8 @@ How Hive5 uses it (`crates/hive5-core/src/workspace/herdr_live.rs`):
   snapshot; sessions of another tool inside it are dropped) and the routes take `source`:
   `GET /api/runners/local-sessions?source=herdr|orca` and
   `GET /api/runners/local-sessions/:id/screen?sessionId=&source=` (no `source` = herdr, for older
-  clients); `runner.local_sessions.changed {deviceId, source}`. Live views take herdr and (since
-  PLQ-545) Orca sessions.
+  clients); `runner.local_sessions.changed {deviceId, source}`. Live views take herdr, Rex
+  (PLQ-547) and Orca (PLQ-545) sessions.
 - **Wire compatibility**: an older device sends only `herdrSession` (the server fills
   `workspace`); an older server sends only `device.settings {herdr}` (the device reads it); the RPC
   methods (`herdr.*`) are unchanged, `herdr.sessions` gains `workspace`.
@@ -1786,7 +1786,7 @@ and only these commands (recorded against Orca 1.4.269; the fake CLI of the test
   `local.input` (only on a `control` view) goes out as one `terminal send --text=` per burst (keys
   queued while the CLI ran are joined, in order; NUL bytes are dropped, an argv cannot carry
   them). The terminal keeps Orca's size (`flavor: legacy`, `resizable: false`, `local.resize` is
-  ignored). The shared `LiveHub` keeps the D38 limits for both tools (8 views per daemon, 16 KiB
+  ignored). The shared `LiveHub` (`attach_polled`, also used by Rex) keeps the D38 limits for every tool (8 views per daemon, 16 KiB
   per input, 200 inputs / 64 KiB per second and view); a tool's import switched off ends only
   that tool's views (`removed`); a stale terminal ends the view as `exited`, 20 failed reads in a
   row as `lost`. Hive5 never types on its own: the only input is a person's, through the owner's
