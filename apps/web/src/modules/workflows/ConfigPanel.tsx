@@ -103,8 +103,76 @@ function ArtifactFields({ config, set }: { config: JsonObject; set: (k: string, 
  * provider clears the model (the server then takes that provider's recommended model), so a Codex
  * step never keeps a Claude model id. A stored value the provider no longer lists stays selectable.
  */
+/** PLQ-540: the step's reviewer rule as a select value: '' = agent setting, 'off', 'auto', 'model' */
+export function stepReviewerValue(config: JsonObject): '' | 'off' | 'auto' | 'model' {
+  const list = config['reviewers'];
+  if (!Array.isArray(list)) return '';
+  if (list.length === 0) return 'off';
+  const first = list[0] as { kind?: unknown } | null;
+  return first && first.kind === 'different_from_author' ? 'auto' : 'model';
+}
+
+/**
+ * PLQ-540 (D52): who reviews in this step. "Different from the author" picks the model per run (the
+ * provider / model fields are then left to the rule); a provider or model chosen above always wins.
+ * "Code written by" names the step whose run wrote the code (default: the steps that work in the
+ * task worktree).
+ */
+function StepReviewerFields({ config, set, nodeIds }: { config: JsonObject; set: FormProps['set']; nodeIds: string[] }) {
+  const value = stepReviewerValue(config);
+  const authorStep = str(config['authorStep']);
+  const first = Array.isArray(config['reviewers']) ? (config['reviewers'][0] as { provider?: unknown; model?: unknown } | undefined) : undefined;
+  const concrete = value === 'model' ? [str(first?.provider), str(first?.model)].filter(Boolean).join(' ') : '';
+  return (
+    <div className="space-y-1.5">
+      <div className="grid grid-cols-2 gap-2">
+        <Field label={tr('stepReviewer')}>
+          {(p) => (
+            <Select
+              {...p}
+              value={value}
+              onChange={(e) => {
+                const next = e.target.value;
+                if (next === '') set('reviewers', undefined);
+                else if (next === 'off') set('reviewers', []);
+                else if (next === 'auto') {
+                  set('reviewers', [{ kind: 'different_from_author' }]);
+                  set('provider', undefined);
+                  set('model', undefined);
+                }
+              }}
+            >
+              <option value="">{tr('defaultAgentSetting')}</option>
+              <option value="auto">{tr('reviewerAuto')}</option>
+              <option value="off">{tr('reviewerOff')}</option>
+              {value === 'model' && <option value="model">{concrete}</option>}
+            </Select>
+          )}
+        </Field>
+        {value !== 'off' && (
+          <Field label={tr('authorStep')}>
+            {(p) => (
+              <Select {...p} value={authorStep} onChange={(e) => set('authorStep', e.target.value || undefined)}>
+                <option value="">{tr('authorStepAuto')}</option>
+                {[...nodeIds, ...(authorStep && !nodeIds.includes(authorStep) ? [authorStep] : [])].map((id) => (
+                  <option key={id} value={id}>
+                    {id}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+        )}
+      </div>
+      <p className="text-xs text-muted">{tr('stepReviewerHelp')}</p>
+    </div>
+  );
+}
+
 function StepModelFields({ config, set, agent }: { config: JsonObject; set: FormProps['set']; agent: CatalogAgent | undefined }) {
   const providers = useProviders().data ?? [];
+  // PLQ-540: "different from the author" chooses the provider and model of each run
+  const byRule = stepReviewerValue(config) === 'auto';
   const usable = providers.filter((p) => p.available);
   const provider = str(config['provider']);
   const model = str(config['model']);
@@ -122,6 +190,7 @@ function StepModelFields({ config, set, agent }: { config: JsonObject; set: Form
             <Select
               {...p}
               value={provider}
+              disabled={byRule}
               onChange={(e) => {
                 set('provider', e.target.value || undefined);
                 set('model', undefined);
@@ -139,7 +208,7 @@ function StepModelFields({ config, set, agent }: { config: JsonObject; set: Form
         </Field>
         <Field label={tr('stepModel')}>
           {(p) => (
-            <Select {...p} value={model} onChange={(e) => set('model', e.target.value || undefined)}>
+            <Select {...p} value={model} disabled={byRule} onChange={(e) => set('model', e.target.value || undefined)}>
               <option value="">{otherProvider ? tr('providerDefaultModel') : agentModelLabel ? tr('agentDefaultNamed', { name: agentModelLabel }) : tr('default')}</option>
               {models.map((m) => (
                 <option key={m.id} value={m.id}>
@@ -150,7 +219,7 @@ function StepModelFields({ config, set, agent }: { config: JsonObject; set: Form
           )}
         </Field>
       </div>
-      <p className="text-xs text-muted">{tr('stepModelHelp')}</p>
+      <p className="text-xs text-muted">{byRule ? tr('stepModelByRule') : tr('stepModelHelp')}</p>
     </div>
   );
 }
@@ -235,6 +304,7 @@ function AgentForm({ config, set, catalog, nodeIds }: FormProps) {
       </Section>
       <Section title={tr('advanced')}>
         {!remote && <StepModelFields config={config} set={set} agent={agents.find((a) => a.id === current || a.slug === current)} />}
+        {!remote && <StepReviewerFields config={config} set={set} nodeIds={nodeIds} />}
         <div className="grid grid-cols-2 gap-2">
           <Field label={tr('retries')}>
             {(p) => <Input {...p} type="number" min={0} max={5} value={num(config['retries'])} onChange={(e) => set('retries', e.target.value === '' ? undefined : Number(e.target.value))} />}

@@ -17,6 +17,7 @@ import { useAgent, useAgentOptions, useDeleteAgent, useRunnerDevices, useSaveAge
 import { AgentAvatar, ChipsInput } from './components';
 import { PlanFirstSwitch, providerPlanSupport } from './plan-first';
 import { ProviderModelFields } from './ProviderFields';
+import { ReviewModelField } from './ReviewModelField';
 import { AVATAR_SUGGESTIONS, INVOCATION_MODE_LABEL, PERMISSIONS } from './format';
 import type { AgentDetails, AgentFormValues, PickerOption } from './types';
 import { formMessages } from './form.messages';
@@ -44,6 +45,7 @@ export function defaultValues(agent?: AgentDetails | null): AgentFormValues {
     invocationPolicy: agent?.invocationPolicy ?? DEFAULT_AGENT_INVOCATION_POLICY,
     guards: agent?.guards ?? DEFAULT_AGENT_GUARDS,
     planFirst: agent?.planFirst ?? false,
+    reviewModels: agent?.reviewModels?.length ? agent.reviewModels : null,
   };
 }
 
@@ -449,6 +451,10 @@ export function AgentForm({
         <PermissionsField value={v.permissions} onChange={(p) => set('permissions', p)} />
         <PlanFirstSwitch checked={v.planFirst} onChange={(on) => set('planFirst', on)} support={providerPlanSupport(providers, v.provider)} />
         <WhereFields knowledgeScope={v.knowledgeScope} runnerTarget={v.runnerTarget} onChange={(patch) => setV((prev) => ({ ...prev, ...patch }))} />
+      </Section>
+
+      <Section title={tr('section.review')} description={tr('section.reviewHelp')}>
+        <ReviewModelField providers={providers} value={v.reviewModels} onChange={(r) => set('reviewModels', r)} />
       </Section>
 
       <Section title={tr('section.guards')} description={tr('section.guardsHelp')}>

@@ -491,6 +491,47 @@ describe('engine', () => {
     expect(current(run)['check']!.output).toMatchObject({ provider: 'codex', model: 'gpt-6.2-sol', agentRunId: expect.any(String) });
   });
 
+  it('PLQ-540: a review step passes its reviewer rule and the models that wrote the code', async () => {
+    const coder = agents.add(agentFixture(orgId, 'coder-540'), () => ({ result: 'code' }));
+    const planner = agents.add(agentFixture(orgId, 'planner-540'), () => ({ result: 'plan' }));
+    const reviewer = agents.add(agentFixture(orgId, 'reviewer-540'), () => ({ result: 'ok' }));
+    const plain = agents.add(agentFixture(orgId, 'plain-540'), () => ({ result: 'ok' }));
+    const id = await createWorkflow({
+      nodes: [
+        n('start', 'start'),
+        n('plan', 'agent', { agentId: planner.id, instruction: 'p', workspace: 'none' }, 'Plan'),
+        n('code', 'agent', { agentId: coder.id, instruction: 'c', workspace: 'task_worktree', provider: 'codex', model: 'gpt-6.2-sol' }, 'Code'),
+        n('review', 'agent', { agentId: reviewer.id, instruction: 'r', workspace: 'none', reviewers: [{ kind: 'different_from_author' }] }, 'Review'),
+        n('again', 'agent', { agentId: plain.id, instruction: 'r', reviewers: [] }, 'No reviewer'),
+        n('end', 'end'),
+      ],
+      edges: [e('start', 'plan'), e('plan', 'code'), e('code', 'review'), e('review', 'again'), e('again', 'end')],
+    });
+    const run = await waitFor((await start(id)).id, settled);
+    expect(run.status).toBe('succeeded');
+    const review = agents.callsFor('reviewer-540').at(-1)!.options;
+    expect(review.reviewer).toEqual({ kind: 'different_from_author' });
+    // only the step that worked in the task worktree wrote code (not the plan, not the review)
+    expect(review.context?.authorModels).toEqual([{ provider: 'codex', model: 'gpt-6.2-sol' }]);
+    const off = agents.callsFor('plain-540').at(-1)!.options;
+    expect(off.reviewer).toBeNull();
+    expect(off.context).not.toHaveProperty('authorModels');
+    // the agent's own setting applies when the step says nothing
+    expect(agents.callsFor('coder-540').at(-1)!.options).not.toHaveProperty('reviewer');
+  });
+
+  it('PLQ-540: one reviewer per step and an existing author step', () => {
+    const base = (config: Record<string, unknown>) => ({
+      nodes: [n('start', 'start'), n('review', 'agent', { agentSlug: 'x', instruction: 'y', ...config }, 'Review'), n('end', 'end')],
+      edges: [e('start', 'review'), e('review', 'end')],
+    });
+    const errors = (config: Record<string, unknown>) => validateGraph(normalizeGraph(base(config))).filter((i) => i.level === 'error');
+    expect(errors({ reviewers: [{ kind: 'different_from_author' }], authorStep: 'start' })).toEqual([]);
+    expect(errors({ reviewers: [{ kind: 'different_from_author' }, { kind: 'model', provider: 'codex' }] })).toHaveLength(1);
+    expect(errors({ reviewers: [{ kind: 'nope' }] })).toHaveLength(1);
+    expect(errors({ authorStep: 'missing' })).toHaveLength(1);
+  });
+
   it('passes the step runner; a step blocked on the payer waits and runs on the executor after a handoff', async () => {
     const limited = agents.add(agentFixture(orgId, 'limited'), (_o, call) => (call === 0 ? { error: 'The Claude account usage limit is used up' } : { result: 'done' }));
     const id = await createWorkflow({

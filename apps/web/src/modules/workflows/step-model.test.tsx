@@ -48,7 +48,7 @@ const catalog = {
 function panel(config: JsonObject) {
   const node: HiveFlowNode = { id: 'review', type: 'hive', position: { x: 0, y: 0 }, data: { kind: 'agent', label: 'Review', config: { agentSlug: 'code-reviewer', instruction: 'x', ...config } } };
   const onChange = vi.fn();
-  render(<NodeConfigPanel node={node} catalog={catalog} nodeIds={['review']} incomingCount={1} onChange={onChange} onDelete={vi.fn()} onClose={vi.fn()} />);
+  render(<NodeConfigPanel node={node} catalog={catalog} nodeIds={['review', 'code']} incomingCount={1} onChange={onChange} onDelete={vi.fn()} onClose={vi.fn()} />);
   return { onChange, provider: screen.getByLabelText('Dostawca') as HTMLSelectElement, model: screen.getByLabelText('Model') as HTMLSelectElement };
 }
 
@@ -77,5 +77,30 @@ describe('agent step provider and model (PLQ-539)', () => {
     const { model } = panel({ model: 'claude-opus-4-1' });
     expect(model.value).toBe('claude-opus-4-1');
     expect(options(model)).toContain('claude-opus-4-1');
+  });
+});
+
+describe('agent step reviewer (PLQ-540)', () => {
+  it('"Different from the author" sets the rule, clears and locks the provider and model', () => {
+    const { onChange } = panel({ provider: 'codex', model: 'gpt-6.2-sol' });
+    fireEvent.change(screen.getByLabelText('Code review'), { target: { value: 'auto' } });
+    const last = onChange.mock.calls.at(-1)![0] as { config: JsonObject };
+    expect(last.config['reviewers']).toEqual([{ kind: 'different_from_author' }]);
+    expect(last.config).not.toHaveProperty('provider');
+    expect(last.config).not.toHaveProperty('model');
+    cleanup();
+    const locked = panel({ reviewers: [{ kind: 'different_from_author' }] });
+    expect(locked.provider.disabled).toBe(true);
+    expect(locked.model.disabled).toBe(true);
+    expect(options(screen.getByLabelText('Kod napisał krok') as HTMLSelectElement)).toEqual(['Automatycznie (kroki w worktree zadania)', 'code']);
+  });
+
+  it('"No reviewer rule" stores an empty list and hides the author step', () => {
+    const { onChange } = panel({});
+    fireEvent.change(screen.getByLabelText('Code review'), { target: { value: 'off' } });
+    expect((onChange.mock.calls.at(-1)![0] as { config: JsonObject }).config['reviewers']).toEqual([]);
+    cleanup();
+    panel({ reviewers: [] });
+    expect(screen.queryByLabelText('Kod napisał krok')).toBeNull();
   });
 });
