@@ -21,6 +21,13 @@
       "description": "Agent sessions from herdr in Hive5 and Hive5 sessions in herdr: the dashboard list, live view and notices, plus the switches in Settings, Devices. While off, Hive5 does not connect to herdr.",
       "platforms": ["web", "desktop"],
       "default": false
+    },
+    {
+      "id": "orca",
+      "name": "Orca integration",
+      "description": "Agent sessions from Orca in Hive5: the dashboard list, a read-only preview and notices, plus the switch in Settings, Devices. While off, Hive5 does not run the orca CLI.",
+      "platforms": ["web", "desktop"],
+      "default": false
     }
   ]
 }

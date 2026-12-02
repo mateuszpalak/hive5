@@ -10,6 +10,7 @@ import {
   type ClaudeCliSession,
   type ClaudeCliTranscript,
   type DeviceIntegrationSettings,
+  type ExternalWorkspaceSource,
   type Id,
   type LocalLiveMode,
   type LocalSession,
@@ -36,7 +37,19 @@ const ACK_AFTER_MS = 1000;
 const MAX_QUEUED = 200;
 
 /** Features this server implements for protocol v2. */
-export const SERVER_RUNNER_FEATURES: RunnerFeature[] = ['seq', 'resume', 'approvals', 'steer', 'attachments', 'mcp', 'local_sessions', 'claude_sessions', 'local_sessions_live', 'repo_paths'];
+export const SERVER_RUNNER_FEATURES: RunnerFeature[] = [
+  'seq',
+  'resume',
+  'approvals',
+  'steer',
+  'attachments',
+  'mcp',
+  'local_sessions',
+  'claude_sessions',
+  'local_sessions_live',
+  'repo_paths',
+  'local_sessions_orca',
+];
 
 /** how long a `local.read` waits for the device */
 const LOCAL_READ_TIMEOUT_MS = 8000;
@@ -63,12 +76,14 @@ interface LiveLink {
   pending: { resolve: (o: LiveOpened) => void; reject: (err: Error) => void; timer: NodeJS.Timeout } | null;
 }
 
-/** what a device last reported about its herdr sessions (memory only: it is live state) */
+/** what a device last reported about one tool's sessions (memory only: it is live state) */
 export interface DeviceLocalState {
   available: boolean;
   error: string | null;
   sessions: LocalSession[];
   updatedAt: string;
+  /** the tool's version (Orca, PLQ-544) */
+  version: string | null;
 }
 
 interface PendingRead {
@@ -142,7 +157,8 @@ export type OrphanHandler = RunnerOrphanHandler;
 export class RunnerHub {
   readonly #connections = new Map<Id, Connection>();
   readonly #runs = new Map<Id, DeviceRun>();
-  readonly #local = new Map<Id, DeviceLocalState>();
+  /** device → tool → its last snapshot (PLQ-544: one per tool, a tool never replaces another's) */
+  readonly #local = new Map<Id, Map<ExternalWorkspaceSource, DeviceLocalState>>();
   readonly #reads = new Map<string, PendingRead>();
   readonly #claude = new Map<string, PendingClaude>();
   /** live herdr views (attach id → device), PLQ-470 */
@@ -150,12 +166,12 @@ export class RunnerHub {
   #readSeq = 0;
   readonly #log: Logger;
   readonly #onStatus: (deviceId: Id, online: boolean) => void;
-  readonly #onLocalSessions: (deviceId: Id) => void;
+  readonly #onLocalSessions: (deviceId: Id, source: ExternalWorkspaceSource) => void;
   readonly #graceMs: number;
   #orphanHandler: OrphanHandler | null = null;
   #heartbeat: NodeJS.Timeout | null = null;
 
-  constructor(opts: { log: Logger; onStatus: (deviceId: Id, online: boolean) => void; onLocalSessions?: (deviceId: Id) => void; graceMs?: number }) {
+  constructor(opts: { log: Logger; onStatus: (deviceId: Id, online: boolean) => void; onLocalSessions?: (deviceId: Id, source: ExternalWorkspaceSource) => void; graceMs?: number }) {
     this.#log = opts.log;
     this.#onStatus = opts.onStatus;
     this.#onLocalSessions = opts.onLocalSessions ?? (() => {});
@@ -194,9 +210,9 @@ export class RunnerHub {
     return this.#connections.get(deviceId)?.protocol ?? null;
   }
 
-  /** herdr sessions the device reported last (null = nothing reported / offline) */
-  localSessions(deviceId: Id): DeviceLocalState | null {
-    return this.#local.get(deviceId) ?? null;
+  /** one tool's sessions the device reported last (null = nothing reported / offline) */
+  localSessions(deviceId: Id, source: ExternalWorkspaceSource = 'herdr'): DeviceLocalState | null {
+    return this.#local.get(deviceId)?.get(source) ?? null;
   }
 
   /** does the connected device understand `device.settings` / `local.*` */
@@ -233,6 +249,12 @@ export class RunnerHub {
         reject(new Error('Could not send the request to the device'));
       }
     });
+  }
+
+  /** the device reports its Orca sessions (`local_sessions_orca`, PLQ-544) */
+  supportsOrca(deviceId: Id): boolean {
+    const f = this.#connections.get(deviceId)?.features;
+    return (f?.has('local_sessions') ?? false) && (f?.has('local_sessions_orca') ?? false);
   }
 
   /** the device relays live herdr views and typing (`local.attach`, PLQ-470) */
@@ -436,10 +458,15 @@ export class RunnerHub {
         return;
       case 'local.sessions': {
         if (!conn.features.has('local_sessions')) return;
-        const prev = this.#local.get(conn.deviceId);
-        const next: DeviceLocalState = { available: msg.available, error: msg.error ?? null, sessions: msg.sessions, updatedAt: new Date().toISOString() };
-        this.#local.set(conn.deviceId, next);
-        if (!prev || JSON.stringify({ ...prev, updatedAt: '' }) !== JSON.stringify({ ...next, updatedAt: '' })) this.#onLocalSessions(conn.deviceId);
+        if (msg.source === 'orca' && !conn.features.has('local_sessions_orca')) return;
+        // a snapshot names its tool, and every session in it must belong to that tool
+        const sessions = msg.sessions.filter((s) => s.source === msg.source);
+        let tools = this.#local.get(conn.deviceId);
+        if (!tools) this.#local.set(conn.deviceId, (tools = new Map()));
+        const prev = tools.get(msg.source);
+        const next: DeviceLocalState = { available: msg.available, error: msg.error ?? null, sessions, updatedAt: new Date().toISOString(), version: msg.version ?? null };
+        tools.set(msg.source, next);
+        if (!prev || JSON.stringify({ ...prev, updatedAt: '' }) !== JSON.stringify({ ...next, updatedAt: '' })) this.#onLocalSessions(conn.deviceId, msg.source);
         return;
       }
       case 'local.read.result': {
@@ -647,7 +674,9 @@ export class RunnerHub {
       pending.reject(new Error('The device disconnected'));
     }
     this.#dropLive(conn.deviceId);
-    if (this.#local.delete(conn.deviceId)) this.#onLocalSessions(conn.deviceId);
+    const tools = this.#local.get(conn.deviceId);
+    this.#local.delete(conn.deviceId);
+    for (const source of tools?.keys() ?? []) this.#onLocalSessions(conn.deviceId, source);
     this.#onStatus(conn.deviceId, false);
   }
 

@@ -200,6 +200,19 @@ export function useSetHerdr() {
   });
 }
 
+/** PLQ-544: "Show sessions from Orca" (only the import exists; the export is PLQ-545) */
+export function useSetOrcaImport() {
+  const invalidate = useInvalidate();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { id: string; import: boolean }) => api.patch<{ device: Device }>(`/api/runners/devices/${input.id}`, { integrations: { orca: { export: false, import: input.import } } }),
+    onSuccess: () => {
+      invalidate();
+      void qc.invalidateQueries({ queryKey: ['runners', 'local-sessions'] });
+    },
+  });
+}
+
 export function useShareDevice() {
   const invalidate = useInvalidate();
   return useMutation({

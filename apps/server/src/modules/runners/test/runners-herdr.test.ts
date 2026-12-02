@@ -155,15 +155,16 @@ describe('herdr integration (local sessions)', () => {
 
   it('PLQ-543: keeps the switches per tool in `integrations`, and the older `herdr` field still works', async () => {
     const reg = await register();
-    expect(reg.device.integrations).toEqual({ herdr: { export: false, import: false } });
+    // every known tool is present, a tool not switched on is off (PLQ-544 added Orca)
+    expect(reg.device.integrations).toEqual({ herdr: { export: false, import: false }, orca: { export: false, import: false } });
     const dev = new Device2();
     await dev.connect(reg.token);
     const first = await dev.next('device.settings');
-    expect(first.integrations).toEqual({ herdr: { export: false, import: false } });
+    expect(first.integrations).toEqual({ herdr: { export: false, import: false }, orca: { export: false, import: false } });
 
     const patched = await api<{ device: Device }>('PATCH', `/api/runners/devices/${reg.device.id}`, owner.token, { integrations: { herdr: { export: true, import: false } } });
     expect(patched.status).toBe(200);
-    expect(patched.body.device.integrations).toEqual({ herdr: { export: true, import: false } });
+    expect(patched.body.device.integrations).toEqual({ herdr: { export: true, import: false }, orca: { export: false, import: false } });
     expect(patched.body.device.herdr).toEqual({ export: true, import: false });
     // devices older than PLQ-543 read `herdr`, newer ones `integrations`: both say the same
     const pushed = await dev.next('device.settings', (m) => m.herdr.export);

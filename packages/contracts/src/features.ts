@@ -88,6 +88,8 @@ export const PREVIEW_FEATURE_IDS = {
   canvas: 'channel-canvas',
   /** PLQ-494 (D46): the herdr integration (D12) is experimental, opt-in, default off */
   herdr: 'herdr',
+  /** PLQ-544 (D54): the Orca integration is experimental, opt-in, default off */
+  orca: 'orca',
 } as const;
 export type PreviewFeatureId = (typeof PREVIEW_FEATURE_IDS)[keyof typeof PREVIEW_FEATURE_IDS];
 
@@ -95,4 +97,4 @@ export type PreviewFeatureId = (typeof PREVIEW_FEATURE_IDS)[keyof typeof PREVIEW
  * PLQ-543 (D54): the experimental feature of each external workspace tool. While it is off for a
  * device's owner, the device does not look for that tool and no route of it answers (D46).
  */
-export const EXTERNAL_WORKSPACE_FEATURES = { herdr: PREVIEW_FEATURE_IDS.herdr } as const satisfies Record<ExternalWorkspaceSource, PreviewFeatureId>;
+export const EXTERNAL_WORKSPACE_FEATURES = { herdr: PREVIEW_FEATURE_IDS.herdr, orca: PREVIEW_FEATURE_IDS.orca } as const satisfies Record<ExternalWorkspaceSource, PreviewFeatureId>;

@@ -14,8 +14,12 @@
 
 pub mod herdr;
 pub mod herdr_live;
+pub mod orca;
 
 use std::future::Future;
+use std::sync::Mutex;
+
+use tokio::sync::watch;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -188,6 +192,126 @@ pub async fn pass<W: ExternalWorkspace>(w: &mut W, settings: IntegrationSettings
     out
 }
 
+// ---- shared daemon state of an import-only adapter ---------------------------------------------------
+
+#[derive(Debug, Default)]
+struct HubState {
+    settings: IntegrationSettings,
+    snapshot: ImportSnapshot,
+    /// the tool's version, as its last probe reported it
+    version: Option<String>,
+    last_error: Option<String>,
+}
+
+/// The daemon's state of one tool (settings, last import, version): what the runner reports to the
+/// server and what an imported-session read is checked against. herdr keeps its own richer
+/// [`herdr::HerdrHub`]; Orca (and later tools) use this one.
+pub struct ImportHub {
+    source: &'static str,
+    state: Mutex<HubState>,
+    /// bumped whenever the import snapshot changes (the runner forwards it to the server)
+    changed: watch::Sender<u64>,
+    /// bumped when settings change (wakes the tool's loop)
+    wake: watch::Sender<u64>,
+}
+
+/// Why an id does not name an imported session a caller may use.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CheckError {
+    ImportOff,
+    BadId,
+    Gone,
+}
+
+impl ImportHub {
+    pub fn new(source: &'static str) -> Self {
+        Self { source, state: Mutex::default(), changed: watch::channel(0).0, wake: watch::channel(0).0 }
+    }
+
+    pub fn source(&self) -> &'static str {
+        self.source
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, HubState> {
+        self.state.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub fn settings(&self) -> IntegrationSettings {
+        self.lock().settings
+    }
+
+    /// New switches; turning the import off forgets the last import at once.
+    pub fn set_settings(&self, s: IntegrationSettings) {
+        let mut st = self.lock();
+        if st.settings == s {
+            return;
+        }
+        st.settings = s;
+        if !s.import && (st.snapshot != ImportSnapshot::default() || st.version.is_some()) {
+            st.snapshot = ImportSnapshot::default();
+            st.version = None;
+            st.last_error = None;
+            self.changed.send_modify(|v| *v += 1);
+        }
+        drop(st);
+        self.wake.send_modify(|v| *v += 1);
+    }
+
+    pub fn snapshot(&self) -> ImportSnapshot {
+        self.lock().snapshot.clone()
+    }
+
+    pub fn version(&self) -> Option<String> {
+        self.lock().version.clone()
+    }
+
+    pub fn last_error(&self) -> Option<String> {
+        self.lock().last_error.clone()
+    }
+
+    pub fn subscribe(&self) -> watch::Receiver<u64> {
+        self.changed.subscribe()
+    }
+
+    pub fn wake_signal(&self) -> watch::Receiver<u64> {
+        self.wake.subscribe()
+    }
+
+    /// Store one pass's result; true (and subscribers are told) when the snapshot or the version
+    /// changed. Ignored while the import is off (a pass that raced a switch-off).
+    pub fn record(&self, snapshot: Option<ImportSnapshot>, version: Option<String>, error: Option<String>) -> bool {
+        let mut st = self.lock();
+        st.last_error = error;
+        if !st.settings.import {
+            return false;
+        }
+        let snapshot = snapshot.unwrap_or_default();
+        if st.snapshot == snapshot && st.version == version {
+            return false;
+        }
+        st.snapshot = snapshot;
+        st.version = version;
+        drop(st);
+        self.changed.send_modify(|v| *v += 1);
+        true
+    }
+
+    /// An id a caller may use: only while the import is on and only ids the last import found
+    /// (a caller can never name an arbitrary terminal of the tool).
+    pub fn check(&self, id: &str, parse: impl Fn(&str) -> bool) -> Result<(), CheckError> {
+        if !self.settings().import {
+            return Err(CheckError::ImportOff);
+        }
+        if !parse(id) {
+            return Err(CheckError::BadId);
+        }
+        if !self.lock().snapshot.sessions.iter().any(|s| s.id == id) {
+            return Err(CheckError::Gone);
+        }
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -308,5 +432,50 @@ mod tests {
         assert!(v.get("herdrSession").is_none());
         let v = serde_json::to_value(LocalSession { herdr_session: Some("w".into()), ..s }).unwrap();
         assert_eq!(v["herdrSession"], "w");
+    }
+
+    fn session(id: &str) -> LocalSession {
+        LocalSession {
+            id: id.into(),
+            source: "orca".into(),
+            workspace: "local".into(),
+            herdr_session: None,
+            pane_id: "p".into(),
+            workspace_id: String::new(),
+            tab_id: String::new(),
+            agent: None,
+            title: None,
+            status: "idle".into(),
+            cwd: None,
+            focused: false,
+        }
+    }
+
+    #[test]
+    fn import_hub_checks_ids_against_the_last_import_and_forgets_it_when_off() {
+        let hub = ImportHub::new("orca");
+        let mut rx = hub.subscribe();
+        let ok = |id: &str| id.starts_with("orca:");
+        assert_eq!(hub.check("orca:local:term_1", ok), Err(CheckError::ImportOff));
+        // a pass that raced the switch-off records nothing
+        assert!(!hub.record(Some(ImportSnapshot { available: true, sessions: vec![session("orca:local:term_1")], error: None }), None, None));
+
+        hub.set_settings(on(false, true));
+        let snap = ImportSnapshot { available: true, sessions: vec![session("orca:local:term_1")], error: None };
+        assert!(hub.record(Some(snap.clone()), Some("1.4.269".into()), None));
+        assert!(rx.has_changed().unwrap());
+        rx.mark_unchanged();
+        assert!(!hub.record(Some(snap), Some("1.4.269".into()), Some("slow".into())), "same snapshot: no change");
+        assert_eq!(hub.last_error().as_deref(), Some("slow"));
+        assert_eq!(hub.check("orca:local:term_1", ok), Ok(()));
+        assert_eq!(hub.check("orca:local:term_2", ok), Err(CheckError::Gone));
+        assert_eq!(hub.check("herdr:x:y", ok), Err(CheckError::BadId));
+        assert_eq!(hub.version().as_deref(), Some("1.4.269"));
+
+        hub.set_settings(on(false, false));
+        assert!(rx.has_changed().unwrap());
+        assert_eq!(hub.snapshot(), ImportSnapshot::default());
+        assert_eq!(hub.version(), None);
+        assert_eq!(hub.source(), "orca");
     }
 }
