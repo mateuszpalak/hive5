@@ -61,6 +61,18 @@ export function agentFixture(orgId: Id, slug: string, name = slug): Agent {
   };
 }
 
+export const FAKE_PROVIDERS = ['claude', 'codex', 'gemini'];
+
+function fakeRunModel(options: RunAgentOptions, agent: Agent | undefined): Pick<AgentRunHandle, 'provider' | 'model' | 'reviewer'> {
+  if (options.provider || options.model) return { provider: options.provider ?? agent?.provider ?? 'fake', model: options.model ?? agent?.model ?? null };
+  const spec = options.reviewer;
+  if (!spec) return { provider: agent?.provider ?? 'fake', model: agent?.model ?? null };
+  const authors = [...(options.context?.authorModels ?? []), ...(options.context?.otherReviewers ?? [])];
+  const provider = spec.kind === 'model' ? spec.provider : (FAKE_PROVIDERS.find((p) => !authors.some((a) => a.provider === p)) ?? FAKE_PROVIDERS[0]!);
+  const model = spec.kind === 'model' ? (spec.model ?? null) : `${provider}-m`;
+  return { provider, model, reviewer: { spec, provider, model, reason: spec.kind === 'model' ? 'model' : 'other_provider', authors: options.context?.authorModels ?? [], skipped: [] } };
+}
+
 export class FakeAgents implements Pick<AgentsService, 'runAgent' | 'getAgent' | 'getAgentBySlug' | 'listAgents' | 'getRun'> {
   agents: Agent[] = [];
   calls: { agentId: Id; options: RunAgentOptions; runId: Id }[] = [];
@@ -68,6 +80,8 @@ export class FakeAgents implements Pick<AgentsService, 'runAgent' | 'getAgent' |
   cancelled: Id[] = [];
   reattached: Id[] = [];
   behaviour: Record<string, AgentBehaviour> = {};
+  /** PLQ-541: set by a test to answer the findings judge (absent = unavailable) */
+  quickJudge?: AgentsService['quickJudge'];
 
   add(agent: Agent, behaviour: AgentBehaviour): Agent {
     this.agents.push(agent);
@@ -128,9 +142,10 @@ export class FakeAgents implements Pick<AgentsService, 'runAgent' | 'getAgent' |
     const handle: AgentRunHandle = {
       runId,
       agentId,
-      // like the real run manager: the run's provider / model (PLQ-539 overrides) or the agent's
-      provider: options.provider ?? agent?.provider ?? 'fake',
-      model: options.model ?? agent?.model ?? null,
+      // like the real run manager: the run's provider / model (PLQ-539 overrides), a concrete
+      // reviewer (PLQ-540) or, for "different from the author", the first of FAKE_PROVIDERS that
+      // no other reviewer of the review took yet (PLQ-541)
+      ...fakeRunModel(options, agent),
       events: (async function* () {
         for (const e of events) yield e;
       })(),

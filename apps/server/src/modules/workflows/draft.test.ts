@@ -135,7 +135,7 @@ type Answer = QuickJudgeResult | string;
 class DraftAgents extends FakeAgents {
   answers: Answer[] = [];
   judgeCalls: QuickJudgeInput[] = [];
-  quickJudge = async (input: QuickJudgeInput): Promise<QuickJudgeResult> => {
+  override quickJudge = async (input: QuickJudgeInput): Promise<QuickJudgeResult> => {
     this.judgeCalls.push(input);
     const next = this.answers.shift() ?? 'no more answers';
     return typeof next === 'string' ? { ok: true, text: next, model: null } : next;

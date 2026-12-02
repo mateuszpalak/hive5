@@ -520,14 +520,127 @@ describe('engine', () => {
     expect(agents.callsFor('coder-540').at(-1)!.options).not.toHaveProperty('reviewer');
   });
 
-  it('PLQ-540: one reviewer per step and an existing author step', () => {
+  describe('PLQ-541: several reviewers', () => {
+    const review = (findings: unknown[], extra: Record<string, unknown> = {}) => ({
+      result: `Review\n\n\`\`\`json\n${JSON.stringify({ verdict: 'approve', blockers: 0, majors: 0, securityRisk: false, findings, ...extra })}\n\`\`\``,
+    });
+    const sqlFinding = { severity: 'major', file: 'src/db.ts', lineStart: 10, lineEnd: 12, title: 'SQL injection in user query', body: 'b', suggestion: 'use params' };
+    const graphWith = (agentId: string, reviewers: unknown[]) => ({
+      nodes: [
+        n('start', 'start'),
+        n('code', 'agent', { agentSlug: 'coder-541', instruction: 'c', workspace: 'task_worktree' }, 'Code'),
+        n('review', 'agent', { agentId, instruction: 'review it', reviewers: reviewers as never, artifact: { name: 'review' } }, 'Review'),
+        n('end', 'end'),
+      ],
+      edges: [e('start', 'code'), e('code', 'review'), e('review', 'end')],
+    });
+    beforeAll(() => {
+      agents.add({ ...agentFixture(orgId, 'coder-541'), provider: 'claude', model: 'sonnet' }, () => ({ result: 'code' }));
+    });
+
+    it('runs one reviewer per spec on different models, merges and ranks the findings', async () => {
+      const reviewer = agents.add(agentFixture(orgId, 'multi-541'), (o) => {
+        if (o.reviewer?.kind === 'model') return review([{ ...sqlFinding, lineStart: 11, title: 'User query is open to SQL injection', severity: 'blocker' }], { securityRisk: true });
+        return review([sqlFinding, { severity: 'nit', file: 'src/ui.ts', lineStart: 3, title: 'Typo in label', body: '' }]);
+      });
+      const id = await createWorkflow(graphWith(reviewer.id, [{ kind: 'different_from_author' }, { kind: 'model', provider: 'codex', model: 'gpt-6.2-sol' }]));
+      const run = await waitFor((await start(id)).id, settled);
+      expect(run.status).toBe('succeeded');
+      const calls = agents.callsFor('multi-541');
+      expect(calls).toHaveLength(2);
+      // one payer (D9), the code's author, the other reviewer's model to avoid, never a PR comment
+      expect(calls.map((c) => c.options.actingUserId)).toEqual([owner.id, owner.id]);
+      expect(calls[0]!.options).toMatchObject({ reviewer: { kind: 'different_from_author' }, context: { authorModels: [{ provider: 'claude', model: 'sonnet' }] } });
+      expect(calls[0]!.options.prompt).toMatch(/reviewer 1 of 2[\s\S]*Do NOT publish/);
+      expect(calls[1]!.options.context?.otherReviewers).toEqual([{ provider: 'codex', model: 'codex-m' }]);
+      const out = current(run)['review']!.output as Record<string, unknown>;
+      expect(out).toMatchObject({ verdict: 'request_changes', securityRisk: true, blockers: 1, majors: 0, judge: 'not_needed' });
+      const findings = out['findings'] as { severity: string; title: string; models: number; lineStart: number; lineEnd: number }[];
+      // the same SQL issue from both models: one row, the higher severity, both models; then the nit
+      expect(findings.map((f) => [f.severity, f.models])).toEqual([
+        ['blocker', 2],
+        ['nit', 1],
+      ]);
+      expect(findings[0]).toMatchObject({ lineStart: 10, lineEnd: 12 });
+      expect(out['result']).toMatch(/## Code review by 2 models[\s\S]*Code written by: claude sonnet[\s\S]*\[blocker\]/);
+      expect((out['reviewers'] as unknown[]).length).toBe(2);
+    });
+
+    it('asks the judge only for unclear pairs and falls back to the heuristic without it', async () => {
+      const reviewer = agents.add(agentFixture(orgId, 'judge-541'), (o) =>
+        review([{ severity: 'minor', file: 'src/a.ts', lineStart: 5, title: o.reviewer?.kind === 'model' ? 'Off by one in loop bound' : 'Iteration skips the last element', body: '' }]),
+      );
+      const id = await createWorkflow(graphWith(reviewer.id, [{ kind: 'different_from_author' }, { kind: 'model', provider: 'codex' }]));
+      // no judge: near lines + other words stay two rows (heuristic)
+      let run = await waitFor((await start(id)).id, settled);
+      let out = current(run)['review']!.output as Record<string, unknown>;
+      expect(out['judge']).toBe('unavailable');
+      expect((out['findings'] as unknown[]).length).toBe(2);
+      // the judge says they are the same issue
+      const asked: string[] = [];
+      agents.quickJudge = async (input) => {
+        asked.push(input.prompt);
+        return { ok: true, text: '{"same": [true]}', model: 'haiku' };
+      };
+      try {
+        run = await waitFor((await start(id)).id, settled);
+      } finally {
+        delete agents.quickJudge;
+      }
+      out = current(run)['review']!.output as Record<string, unknown>;
+      expect(asked).toHaveLength(1);
+      expect(out['judge']).toBe('used');
+      expect((out['findings'] as { models: number }[]).map((f) => f.models)).toEqual([2]);
+    });
+
+    it('a blocked reviewer makes the step wait; "Skip this reviewer" goes on with the others', async () => {
+      const reviewer = agents.add(agentFixture(orgId, 'blocked-541'), (o) => (o.reviewer?.kind === 'model' ? { error: 'The Codex account usage limit is used up' } : review([sqlFinding])));
+      const id = await createWorkflow(graphWith(reviewer.id, [{ kind: 'different_from_author' }, { kind: 'model', provider: 'codex' }]));
+      const r = await start(id);
+      let run = await waitFor(r.id, (x) => x.status === 'blocked');
+      expect(current(run)['review']).toMatchObject({
+        status: 'blocked',
+        output: expect.objectContaining({ payerBlocked: 'limit', blockedReviewers: [expect.objectContaining({ index: 1, provider: 'codex' })] }),
+      });
+      const skipUrl = `/api/workflows/runs/${r.id}/steps/review/skip-reviewer`;
+      expect((await t.app.inject({ method: 'POST', url: skipUrl, headers: t.bearer(member.token), payload: { index: 1 } })).statusCode).toBe(403);
+      expect((await t.app.inject({ method: 'POST', url: skipUrl, headers: t.bearer(owner.token), payload: { index: 0 } })).statusCode).toBe(409);
+      const before = agents.callsFor('blocked-541').length;
+      expect((await t.app.inject({ method: 'POST', url: skipUrl, headers: t.bearer(owner.token), payload: { index: 1 } })).statusCode).toBe(200);
+      run = await waitFor(r.id, settled);
+      expect(run.status).toBe('succeeded');
+      // the finished review is carried over: nobody runs again
+      expect(agents.callsFor('blocked-541').length).toBe(before);
+      const out = current(run)['review']!.output as Record<string, unknown>;
+      expect((out['reviewers'] as { status: string }[]).map((x) => x.status)).toEqual(['succeeded', 'skipped']);
+      expect(out['result']).toMatch(/Skipped by a person: codex/);
+    });
+
+    it('a handoff runs only the blocked reviewer again, on the executor', async () => {
+      const reviewer = agents.add(agentFixture(orgId, 'handoff-541'), (o) => (o.reviewer?.kind === 'model' && !o.executorUserId ? { error: 'The Codex account usage limit is used up' } : review([])));
+      const id = await createWorkflow(graphWith(reviewer.id, [{ kind: 'different_from_author' }, { kind: 'model', provider: 'codex' }]));
+      const r = await start(id);
+      await waitFor(r.id, (x) => x.status === 'blocked');
+      expect(agents.callsFor('handoff-541')).toHaveLength(2);
+      await t.services.workflows.handoffStep!({ runId: r.id, nodeId: 'review', executorUserId: member.id, actingUserId: owner.id });
+      const run = await waitFor(r.id, settled);
+      expect(run.status).toBe('succeeded');
+      const calls = agents.callsFor('handoff-541');
+      expect(calls).toHaveLength(3);
+      expect(calls[2]!.options).toMatchObject({ executorUserId: member.id, reviewer: { kind: 'model', provider: 'codex' } });
+      expect(current(run)['review']!.output).toMatchObject({ verdict: 'approve' });
+    });
+  });
+
+  it('PLQ-540 / PLQ-541: up to 3 reviewers per step and an existing author step', () => {
     const base = (config: Record<string, unknown>) => ({
       nodes: [n('start', 'start'), n('review', 'agent', { agentSlug: 'x', instruction: 'y', ...config }, 'Review'), n('end', 'end')],
       edges: [e('start', 'review'), e('review', 'end')],
     });
     const errors = (config: Record<string, unknown>) => validateGraph(normalizeGraph(base(config))).filter((i) => i.level === 'error');
     expect(errors({ reviewers: [{ kind: 'different_from_author' }], authorStep: 'start' })).toEqual([]);
-    expect(errors({ reviewers: [{ kind: 'different_from_author' }, { kind: 'model', provider: 'codex' }] })).toHaveLength(1);
+    expect(errors({ reviewers: [{ kind: 'different_from_author' }, { kind: 'model', provider: 'codex' }] })).toEqual([]);
+    expect(errors({ reviewers: new Array(4).fill({ kind: 'different_from_author' }) })).toHaveLength(1);
     expect(errors({ reviewers: [{ kind: 'nope' }] })).toHaveLength(1);
     expect(errors({ authorStep: 'missing' })).toHaveLength(1);
   });

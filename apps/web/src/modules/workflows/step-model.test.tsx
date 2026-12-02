@@ -81,9 +81,9 @@ describe('agent step provider and model (PLQ-539)', () => {
 });
 
 describe('agent step reviewer (PLQ-540)', () => {
-  it('"Different from the author" sets the rule, clears and locks the provider and model', () => {
+  it('"Reviewers below" starts with "different from the author", clears and locks the provider and model', () => {
     const { onChange } = panel({ provider: 'codex', model: 'gpt-6.2-sol' });
-    fireEvent.change(screen.getByLabelText('Code review'), { target: { value: 'auto' } });
+    fireEvent.change(screen.getByLabelText('Code review'), { target: { value: 'list' } });
     const last = onChange.mock.calls.at(-1)![0] as { config: JsonObject };
     expect(last.config['reviewers']).toEqual([{ kind: 'different_from_author' }]);
     expect(last.config).not.toHaveProperty('provider');
@@ -102,5 +102,27 @@ describe('agent step reviewer (PLQ-540)', () => {
     cleanup();
     panel({ reviewers: [] });
     expect(screen.queryByLabelText('Kod napisał krok')).toBeNull();
+  });
+});
+
+describe('several reviewers on a step (PLQ-541)', () => {
+  it('adds reviewers up to 3, shows the cost hint and stores the specs', () => {
+    const { onChange } = panel({ reviewers: [{ kind: 'different_from_author' }] });
+    expect(screen.queryByText(/koszt jednej recenzji/)).toBeNull();
+    fireEvent.click(screen.getByText('Dodaj recenzenta'));
+    expect((onChange.mock.calls.at(-1)![0] as { config: JsonObject }).config['reviewers']).toEqual([{ kind: 'different_from_author' }, { kind: 'different_from_author' }]);
+    cleanup();
+    const two = panel({ reviewers: [{ kind: 'different_from_author' }, { kind: 'model', provider: 'codex', model: 'gpt-6.2-sol' }] });
+    expect(screen.getByText(/≈ 2× koszt jednej recenzji/)).toBeTruthy();
+    const second = screen.getByLabelText('Recenzent 2') as HTMLSelectElement;
+    expect(second.value).toBe('codex/gpt-6.2-sol');
+    fireEvent.change(second, { target: { value: 'claude/opus' } });
+    expect((two.onChange.mock.calls.at(-1)![0] as { config: JsonObject }).config['reviewers']).toEqual([{ kind: 'different_from_author' }, { kind: 'model', provider: 'claude', model: 'opus' }]);
+    fireEvent.click(screen.getByLabelText('Usuń recenzenta 1'));
+    expect((two.onChange.mock.calls.at(-1)![0] as { config: JsonObject }).config['reviewers']).toEqual([{ kind: 'model', provider: 'codex', model: 'gpt-6.2-sol' }]);
+    cleanup();
+    panel({ reviewers: new Array(3).fill({ kind: 'different_from_author' }) });
+    expect(screen.queryByText('Dodaj recenzenta')).toBeNull();
+    expect(screen.getByText(/≈ 3× koszt/)).toBeTruthy();
   });
 });
