@@ -48,6 +48,53 @@ pub enum CommandError {
     #[cfg_attr(desktop, allow(dead_code))]
     #[error("{message}")]
     Unsupported { message: String },
+    /// Probing a VPS, trusting its host key or installing the runner over SSH failed (PLQ-533,
+    /// `vps.rs`). `code` is a closed set the UI branches on; `message` is English detail with the
+    /// pairing token and the Tailscale auth key masked.
+    #[error("{message}")]
+    Vps { code: VpsErrorCode, message: String },
+}
+
+/// Why a VPS command failed (`CommandError::Vps`). A closed set: the web UI maps each code to its
+/// own text and, for `sudoPasswordRequired`, falls back to the copy-paste install command.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum VpsErrorCode {
+    /// No `ssh` client on this computer.
+    SshMissing,
+    /// No `ssh-keyscan` (part of OpenSSH) on this computer.
+    KeyscanMissing,
+    /// The host is not `[user@]host[:port]` with a hostname, IPv4, `[IPv6]` or MagicDNS name.
+    InvalidHost,
+    /// The install arguments failed validation (server URL, pairing token, name, auth key).
+    InvalidArgs,
+    /// The host did not answer (DNS, refused, timeout) or offered no host key.
+    HostUnreachable,
+    /// The host key is not trusted yet: confirm its fingerprint first (`vps_trust_host`).
+    HostKeyUnknown,
+    /// The host now offers a different key than the trusted one, or the fingerprint the user
+    /// confirmed is not among the keys the host offers.
+    HostKeyMismatch,
+    /// Key login was refused (no key in the agent / `~/.ssh` accepted). Passwords are never used.
+    AuthFailed,
+    /// `sudo -n` needs a password on the VPS: use the copy-paste command instead.
+    SudoPasswordRequired,
+    /// The VPS user is not root and has no `sudo`.
+    SudoMissing,
+    /// The VPS has no `curl`.
+    CurlMissing,
+    /// The server rejected the one-time pairing token (invalid, expired, used): mint a new one.
+    PairingTokenRejected,
+    /// Another runner install is already running in this app.
+    AlreadyRunning,
+    /// The user cancelled the install.
+    Cancelled,
+    /// The command did not finish in time.
+    Timeout,
+    /// ssh failed for another reason (see `message`).
+    SshFailed,
+    /// The installer on the VPS failed (see `message`: its last lines, secrets masked).
+    InstallFailed,
 }
 
 impl CommandError {
@@ -83,6 +130,11 @@ impl CommandError {
         Self::Update { message: message.into() }
     }
 
+    #[cfg_attr(mobile, allow(dead_code))] // desktop only (vps.rs)
+    pub fn vps(code: VpsErrorCode, message: impl Into<String>) -> Self {
+        Self::Vps { code, message: message.into() }
+    }
+
     #[cfg_attr(desktop, allow(dead_code))] // mobile builds only
     pub fn unsupported(message: impl Into<String>) -> Self {
         Self::Unsupported { message: message.into() }
@@ -107,7 +159,8 @@ impl CommandError {
             | Self::Io { message }
             | Self::Network { message }
             | Self::Update { message }
-            | Self::Unsupported { message } => message,
+            | Self::Unsupported { message }
+            | Self::Vps { message, .. } => message,
         }
     }
 }

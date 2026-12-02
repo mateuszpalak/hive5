@@ -109,6 +109,29 @@ export const commands = {
 	 */
 	localServerSetupToken: (options?: InvokeOptions) => typedError<string | null, CommandError_Serialize>(__TAURI_INVOKE("local_server_setup_token", undefined, options)),
 	/**
+	 *  The local Tailscale client's view of the tailnet (`tailscale status --json`). A missing CLI is
+	 *  `installed: false`, a stopped daemon `running: false`: neither is an error.
+	 */
+	tailscaleStatus: (options?: InvokeOptions) => typedError<TailscaleStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("tailscale_status", undefined, options)),
+	/**
+	 *  Scan the host keys of `host` (`[user@]host[:port]`), say whether one is trusted (the app's
+	 *  known_hosts, or the user's `~/.ssh/known_hosts`) and, for a trusted host, whether key login works.
+	 */
+	vpsProbe: (host: string, options?: InvokeOptions) => typedError<VpsProbe, CommandError_Serialize>(__TAURI_INVOKE("vps_probe", { host }, options)),
+	/**
+	 *  Trust the host key with the `fingerprint` (`SHA256:...`) the user confirmed: the keys are
+	 *  scanned again and only the matching one is written to the app's known_hosts.
+	 */
+	vpsTrustHost: (host: string, fingerprint: string, options?: InvokeOptions) => typedError<VpsHostKey, CommandError_Serialize>(__TAURI_INVOKE("vps_trust_host", { host, fingerprint }, options)),
+	/**
+	 *  Install the Hive5 runner on `host` over ssh with the server's install `args`. Progress goes to
+	 *  the `vps://install` event (tagged with `install_id`); `vps_install_cancel` stops it. Resolves
+	 *  when the installer finished; failures are `CommandError::Vps` with a closed `code`.
+	 */
+	vpsInstallRunner: (host: string, installId: string, args: VpsInstallArgs_Deserialize, options?: InvokeOptions) => typedError<VpsInstallResult, CommandError_Serialize>(__TAURI_INVOKE("vps_install_runner", { host, installId, args }, options)),
+	/**  Cancel the running install `install_id` (kills the local ssh); false when it is not running. */
+	vpsInstallCancel: (installId: string, options?: InvokeOptions) => typedError<boolean, CommandError_Serialize>(__TAURI_INVOKE("vps_install_cancel", { installId }, options)),
+	/**
 	 *  Check for an app update through the configured Hive5 server (or the build-time endpoint).
 	 *  Returns null when the app is up to date. `channel` (PLQ-436): `stable` (default) or `preview`.
 	 */
@@ -161,7 +184,13 @@ export type CommandError_Deserialize =
 /**  Checking for, downloading or installing an app update failed. */
 { kind: "Update"; message: string } | 
 /**  The feature does not exist on this platform (mobile). */
-{ kind: "Unsupported"; message: string };
+{ kind: "Unsupported"; message: string } | 
+/**
+ *  Probing a VPS, trusting its host key or installing the runner over SSH failed (PLQ-533,
+ *  `vps.rs`). `code` is a closed set the UI branches on; `message` is English detail with the
+ *  pairing token and the Tailscale auth key masked.
+ */
+{ kind: "Vps"; code: VpsErrorCode; message: string };
 
 export type CommandError_Serialize = 
 /**
@@ -189,7 +218,13 @@ export type CommandError_Serialize =
 /**  Checking for, downloading or installing an app update failed. */
 { kind: "Update"; message: string } | 
 /**  The feature does not exist on this platform (mobile). */
-{ kind: "Unsupported"; message: string };
+{ kind: "Unsupported"; message: string } | 
+/**
+ *  Probing a VPS, trusting its host key or installing the runner over SSH failed (PLQ-533,
+ *  `vps.rs`). `code` is a closed set the UI branches on; `message` is English detail with the
+ *  pairing token and the Tailscale auth key masked.
+ */
+{ kind: "Vps"; code: VpsErrorCode; message: string };
 
 /**  `session.attach` reply. */
 export type CoreAttachment = CoreAttachment_Serialize | CoreAttachment_Deserialize;
@@ -662,6 +697,93 @@ export type RunnerConfigureInput_Serialize = {
  */
 export type SecureKey = "session.token";
 
+/**  One machine of the local tailnet (`tailscale status --json`, `Self` or a `Peer` entry). */
+export type TailscalePeer = TailscalePeer_Serialize | TailscalePeer_Deserialize;
+
+/**  One machine of the local tailnet (`tailscale status --json`, `Self` or a `Peer` entry). */
+export type TailscalePeer_Deserialize = {
+	/**  `HostName` (the machine's own host name) */
+	name: string,
+	/**  MagicDNS name without the trailing dot (`vps.example-a.ts.net`); null without MagicDNS */
+	dnsName?: string | null,
+	/**  tailnet addresses (`100.x.y.z`, `fd7a:115c:a1e0::...`) */
+	ips: string[],
+	/**  `linux`, `macOS`, `windows`, ... as Tailscale reports it */
+	os: string,
+	online: boolean,
+	/**  ACL tags (`tag:server`) */
+	tags: string[],
+};
+
+/**  One machine of the local tailnet (`tailscale status --json`, `Self` or a `Peer` entry). */
+export type TailscalePeer_Serialize = {
+	/**  `HostName` (the machine's own host name) */
+	name: string,
+	/**  MagicDNS name without the trailing dot (`vps.example-a.ts.net`); null without MagicDNS */
+	dnsName: string | null,
+	/**  tailnet addresses (`100.x.y.z`, `fd7a:115c:a1e0::...`) */
+	ips: string[],
+	/**  `linux`, `macOS`, `windows`, ... as Tailscale reports it */
+	os: string,
+	online: boolean,
+	/**  ACL tags (`tag:server`) */
+	tags: string[],
+};
+
+/**
+ *  Tailscale on this computer (`tailscale_status`). Needs no Tailscale account or API key: it reads
+ *  the local client.
+ */
+export type TailscaleStatus = TailscaleStatus_Serialize | TailscaleStatus_Deserialize;
+
+/**
+ *  Tailscale on this computer (`tailscale_status`). Needs no Tailscale account or API key: it reads
+ *  the local client.
+ */
+export type TailscaleStatus_Deserialize = {
+	/**  a `tailscale` CLI was found (PATH, the macOS app, the usual install locations) */
+	installed: boolean,
+	/**  `BackendState` is `Running`: connected to the tailnet */
+	running: boolean,
+	/**  logged in (`Running`, `Starting`, `Stopped` after `tailscale down`, `NeedsMachineAuth`) */
+	loggedIn: boolean,
+	/**  the daemon's `BackendState` (`Running`, `NeedsLogin`, `Stopped`, ...); null when it did not answer */
+	backendState?: string | null,
+	/**  tailnet name (`CurrentTailnet.Name`) */
+	tailnet?: string | null,
+	magicDnsSuffix?: string | null,
+	/**  this computer */
+	selfNode?: TailscalePeer_Deserialize | null,
+	/**  the other machines, online first, then by name */
+	peers: TailscalePeer_Deserialize[],
+	/**  why the status is incomplete (daemon not running, unexpected output); never an error */
+	detail?: string | null,
+};
+
+/**
+ *  Tailscale on this computer (`tailscale_status`). Needs no Tailscale account or API key: it reads
+ *  the local client.
+ */
+export type TailscaleStatus_Serialize = {
+	/**  a `tailscale` CLI was found (PATH, the macOS app, the usual install locations) */
+	installed: boolean,
+	/**  `BackendState` is `Running`: connected to the tailnet */
+	running: boolean,
+	/**  logged in (`Running`, `Starting`, `Stopped` after `tailscale down`, `NeedsMachineAuth`) */
+	loggedIn: boolean,
+	/**  the daemon's `BackendState` (`Running`, `NeedsLogin`, `Stopped`, ...); null when it did not answer */
+	backendState: string | null,
+	/**  tailnet name (`CurrentTailnet.Name`) */
+	tailnet: string | null,
+	magicDnsSuffix: string | null,
+	/**  this computer */
+	selfNode: TailscalePeer_Serialize | null,
+	/**  the other machines, online first, then by name */
+	peers: TailscalePeer_Serialize[],
+	/**  why the status is incomplete (daemon not running, unexpected output); never an error */
+	detail: string | null,
+};
+
 export type TerminalStartInput = TerminalStartInput_Serialize | TerminalStartInput_Deserialize;
 
 export type TerminalStartInput_Deserialize = {
@@ -680,6 +802,129 @@ export type TerminalStartInput_Serialize = {
 
 /**  "Update channel" chosen in Settings → App (PLQ-436); a closed enum. */
 export type UpdateChannel = "stable" | "preview";
+
+/**
+ *  Why a VPS command failed (`CommandError::Vps`). A closed set: the web UI maps each code to its
+ *  own text and, for `sudoPasswordRequired`, falls back to the copy-paste install command.
+ */
+export type VpsErrorCode = 
+/**  No `ssh` client on this computer. */
+"sshMissing" | 
+/**  No `ssh-keyscan` (part of OpenSSH) on this computer. */
+"keyscanMissing" | 
+/**  The host is not `[user@]host[:port]` with a hostname, IPv4, `[IPv6]` or MagicDNS name. */
+"invalidHost" | 
+/**  The install arguments failed validation (server URL, pairing token, name, auth key). */
+"invalidArgs" | 
+/**  The host did not answer (DNS, refused, timeout) or offered no host key. */
+"hostUnreachable" | 
+/**  The host key is not trusted yet: confirm its fingerprint first (`vps_trust_host`). */
+"hostKeyUnknown" | 
+/**
+ *  The host now offers a different key than the trusted one, or the fingerprint the user
+ *  confirmed is not among the keys the host offers.
+ */
+"hostKeyMismatch" | 
+/**  Key login was refused (no key in the agent / `~/.ssh` accepted). Passwords are never used. */
+"authFailed" | 
+/**  `sudo -n` needs a password on the VPS: use the copy-paste command instead. */
+"sudoPasswordRequired" | 
+/**  The VPS user is not root and has no `sudo`. */
+"sudoMissing" | 
+/**  The VPS has no `curl`. */
+"curlMissing" | 
+/**  The server rejected the one-time pairing token (invalid, expired, used): mint a new one. */
+"pairingTokenRejected" | 
+/**  Another runner install is already running in this app. */
+"alreadyRunning" | 
+/**  The user cancelled the install. */
+"cancelled" | 
+/**  The command did not finish in time. */
+"timeout" | 
+/**  ssh failed for another reason (see `message`). */
+"sshFailed" | 
+/**  The installer on the VPS failed (see `message`: its last lines, secrets masked). */
+"installFailed";
+
+/**  One host key the VPS offers (`ssh-keyscan`). */
+export type VpsHostKey = {
+	/**  `ssh-ed25519`, `ecdsa-sha2-nistp256`, `ssh-rsa` */
+	keyType: string,
+	/**  `SHA256:<base64>` as `ssh-keygen -l` and ssh's first-connection prompt show it */
+	fingerprint: string,
+};
+
+/**
+ *  Arguments of the runner installer from the server (PLQ-532 "runner install args"). Validated
+ *  in Rust before anything reaches a shell (`vps::InstallPlan`). Must stay aligned with the
+ *  contract in `packages/contracts` once PLQ-532 lands.
+ */
+export type VpsInstallArgs = VpsInstallArgs_Serialize | VpsInstallArgs_Deserialize;
+
+/**
+ *  Arguments of the runner installer from the server (PLQ-532 "runner install args"). Validated
+ *  in Rust before anything reaches a shell (`vps::InstallPlan`). Must stay aligned with the
+ *  contract in `packages/contracts` once PLQ-532 lands.
+ */
+export type VpsInstallArgs_Deserialize = {
+	/**  the Hive5 server the runner pairs with: `https://...`, or `http://` to a tailnet address */
+	serverUrl: string,
+	/**  one-time runner pairing token `hive_rpt_...` (D48); sent over ssh's stdin, never in an argv */
+	pairingToken: string,
+	/**  device name (letters, digits, spaces, `. _ -`) */
+	name?: string | null,
+	/**  Tailscale auth key `tskey-auth-...`: join the tailnet first; sent over stdin like the token */
+	tailscaleAuthKey?: string | null,
+};
+
+/**
+ *  Arguments of the runner installer from the server (PLQ-532 "runner install args"). Validated
+ *  in Rust before anything reaches a shell (`vps::InstallPlan`). Must stay aligned with the
+ *  contract in `packages/contracts` once PLQ-532 lands.
+ */
+export type VpsInstallArgs_Serialize = {
+	/**  the Hive5 server the runner pairs with: `https://...`, or `http://` to a tailnet address */
+	serverUrl: string,
+	/**  one-time runner pairing token `hive_rpt_...` (D48); sent over ssh's stdin, never in an argv */
+	pairingToken: string,
+	/**  device name (letters, digits, spaces, `. _ -`) */
+	name?: string | null,
+	/**  Tailscale auth key `tskey-auth-...`: join the tailnet first; sent over stdin like the token */
+	tailscaleAuthKey?: string | null,
+};
+
+/**  A finished runner install (`vps_install_runner`); failures are `CommandError::Vps`. */
+export type VpsInstallResult = {
+	installId: string,
+	/**  the last lines of the installer's output (token and auth key masked) */
+	tail: string[],
+};
+
+/**  Whether key login works (`ssh -o BatchMode=yes ... true`); only checked for a trusted host. */
+export type VpsLoginCheck = 
+/**  the host key is not trusted yet: nothing was sent to the host beyond the key scan */
+{ state: "notChecked" } | 
+/**  logged in with a key and ran `true` */
+{ state: "ok" } | 
+/**  login failed; `code` says why (`authFailed`, `hostKeyMismatch`, `hostUnreachable`, ...) */
+{ state: "failed"; code: VpsErrorCode; message: string };
+
+/**  What `vps_probe` learned about a host. */
+export type VpsProbe = {
+	/**  the host as validated (`user@host:port`, the parts that were given) */
+	target: string,
+	/**  the known_hosts pattern of the host (`host`, or `[host]:port` for another port than 22) */
+	hostPattern: string,
+	/**  the keys the host offers now */
+	keys: VpsHostKey[],
+	/**  one of these keys is in the app's known_hosts */
+	trusted: boolean,
+	/**  one of these keys is in the user's `~/.ssh/known_hosts` (ssh trusts it too) */
+	trustedByUserFile: boolean,
+	/**  the app's known_hosts has keys for this host, but none of the ones it offers now */
+	keyChanged: boolean,
+	login: VpsLoginCheck,
+};
 
 /* Tauri Specta runtime */
 async function typedError<T, E>(result: Promise<T>): Promise<{ status: "ok"; data: T } | { status: "error"; error: E }> {
