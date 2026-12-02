@@ -25,6 +25,7 @@ pub const SANDBOX_EGRESS_SOCKET: &str = "/run/hive5-core/egress.sock";
 /// the session, so a fixed port does not collide with other sessions).
 pub const SANDBOX_PROXY_PORT: u16 = 3128;
 /// Connections the bridge forwards at the same time (the proxy allows 256 per session).
+#[cfg(unix)]
 const MAX_BRIDGED: usize = 256;
 
 /// Exit code of a helper that could not start the program (like `env` / `timeout`).
@@ -163,11 +164,10 @@ fn bridge(tcp: std::net::TcpStream, socket: &Path) -> io::Result<()> {
     Ok(())
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
 
-    #[cfg(unix)]
     #[test]
     fn the_bridge_copies_both_directions() {
         use std::io::{Read, Write};
@@ -193,7 +193,6 @@ mod tests {
         assert_eq!(out, "CONNECT EXAMPLE.COM:443");
     }
 
-    #[cfg(unix)]
     #[test]
     fn the_bridge_returns_the_exit_code_of_the_program() {
         let dir = tempfile::tempdir().unwrap();

@@ -1189,7 +1189,7 @@ async function devicePart(ala: Client): Promise<void> {
         pair.stdout.on('data', (d) => (out += String(d)));
         pair.stderr.on('data', (d) => (out += String(d)));
         const exited = new Promise<number>((r) => pair.on('exit', (code) => r(code ?? -1)));
-        const code = await waitUntil('pairing code printed', async () => /kod:\s*(\S+)/.exec(out)?.[1], 15_000);
+        const code = await waitUntil('pairing code printed', async () => /(?:kod|code):\s*(\S+)/.exec(out)?.[1], 15_000);
         const { pairing } = await ala.get(`/api/runners/pairings/${encodeURIComponent(code)}`);
         assert(pairing['status'] === 'pending', `pairing ${pairing['status']}`);
         const { device } = await ala.post('/api/runners/pairings/approve', { userCode: code });
