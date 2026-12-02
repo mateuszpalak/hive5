@@ -308,6 +308,8 @@ impl Daemon {
                 )));
             }
         }
+        // PLQ-560: pinned MCP origins only for the session's own http MCP servers
+        isolation::check_mcp_origins(&plan, p.agent.as_ref().and_then(|a| a.mcp_servers.as_ref()))?;
 
         let mut fixed: Vec<(&str, String)> = vec![("HIVE5_CORE_SESSION_ID", id.clone())];
         let ts = now_iso();
@@ -531,9 +533,10 @@ impl Daemon {
     /// proxy variables at it (replacing a proxy of an earlier daemon run). Refused connections
     /// become `agent.event {thinking}` notices on agent sessions (host and port only).
     fn start_egress(self: &Arc<Self>, s: &Arc<Session>) -> RpcResult<()> {
-        let (allow, uid, sandboxed) = {
+        let (allow, uid, sandboxed, mcp_origins, bridge_port) = {
             let st = s.lock();
-            (st.private.plan.egress.clone(), st.private.plan.uid, st.private.plan.bwrap.is_some())
+            let plan = &st.private.plan;
+            (plan.egress.clone(), plan.uid, plan.bwrap.is_some(), plan.mcp_origins.clone(), isolation::sandbox_proxy_port(plan))
         };
         let Some(allow) = allow else { return Ok(()) };
         let unavailable = |m: String| RpcError::spawn_failed(ErrorReason::IsolationUnavailable, format!("Cannot start the egress proxy: {m}"));
@@ -558,11 +561,12 @@ impl Daemon {
         // Without bwrap the session shares the host network and HTTP(S)_PROXY needs a host:port:
         // the loopback listener.
         let tcp = !(sandboxed && cfg!(target_os = "linux"));
-        let proxy = crate::egress::EgressProxy::start(crate::egress::ProxyPolicy::new(allow), tcp, socket.as_deref().map(|p| (p, uid)), &s.id, on_block)
-            .map_err(|e| unavailable(e.to_string()))?;
+        let policy = crate::egress::ProxyPolicy::new(allow).with_mcp_origins(mcp_origins);
+        let proxy =
+            crate::egress::EgressProxy::start(policy, tcp, socket.as_deref().map(|p| (p, uid)), &s.id, on_block).map_err(|e| unavailable(e.to_string()))?;
         let env = match proxy.tcp_addr() {
             Some(addr) => crate::egress::proxy_env(addr),
-            None => crate::egress::proxy_env(std::net::SocketAddr::from((std::net::Ipv4Addr::LOCALHOST, crate::sandbox::SANDBOX_PROXY_PORT))),
+            None => crate::egress::proxy_env(std::net::SocketAddr::from((std::net::Ipv4Addr::LOCALHOST, bridge_port))),
         };
         {
             let mut st = s.lock();

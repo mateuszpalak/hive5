@@ -131,12 +131,14 @@ export const egressOrgPolicySchema = z.object({
 export type EgressOrgPolicy = z.infer<typeof egressOrgPolicySchema>;
 
 /**
- * Not enforced until an admin switches it on (PLQ-555, decision for owner review): Hive5's own
- * tools reach the agent over MCP on a loopback or private address, which a session without host
- * network (bwrap, §9.8), Seatbelt (§9.10) or the proxy's private-address block cannot reach yet.
- * PLQ-560 makes it reachable and then switches this on.
+ * Default deny (D53, switched on by PLQ-560): an org that never saved its settings restricts its
+ * runs to the default allowlist. Hive5's own tools stay reachable through the run's pinned MCP
+ * origin (`mcpOrigins`, HIVE5-CORE.md §9.7). Where the executor cannot enforce the default (the
+ * built-in runtime, a daemon or device without `egress-mcp` / `egress_mcp`), the run keeps the
+ * direct network and its transcript says so; an org or project that switched the restriction on
+ * explicitly never runs unrestricted (`restrictedBy` below).
  */
-export const DEFAULT_EGRESS_ORG_POLICY: EgressOrgPolicy = { enforced: false, includeDefaults: true, allow: [] };
+export const DEFAULT_EGRESS_ORG_POLICY: EgressOrgPolicy = { enforced: true, includeDefaults: true, allow: [] };
 
 /** A project's override of the org policy (see the combination rule at the top). */
 export const egressProjectPolicySchema = z
@@ -174,8 +176,12 @@ export interface EgressSettingsResponse {
 export interface EffectiveEgress {
   /** the run goes through the allowlist proxy */
   restricted: boolean;
-  /** why it is restricted: the org setting, the project's own switch, or not at all */
-  restrictedBy: 'org' | 'project' | null;
+  /**
+   * why it is restricted: the org setting an admin saved, the project's own switch, the default of
+   * an org that never saved its settings (`default`, enforced only where the executor fully
+   * supports it, PLQ-560), or not at all
+   */
+  restrictedBy: 'org' | 'project' | 'default' | null;
   /** every allowed entry, normalized and without duplicates (defaults included) */
   entries: string[];
   /** `isolation.network.includeDefaults`: false when the project removed a default entry */
@@ -186,8 +192,12 @@ export interface EffectiveEgress {
   unmatchedRemovals: string[];
 }
 
-/** Combine the org policy with a project's override (null = none). Pure; see the rule at the top. */
-export function effectiveEgress(org: EgressOrgPolicy, project: EgressProjectPolicy | null): EffectiveEgress {
+/**
+ * Combine the org policy with a project's override (null = none). Pure; see the rule at the top.
+ * `org: null` = the org never saved its settings: `DEFAULT_EGRESS_ORG_POLICY`, `restrictedBy: 'default'`.
+ */
+export function effectiveEgress(stored: EgressOrgPolicy | null, project: EgressProjectPolicy | null): EffectiveEgress {
+  const org = stored ?? DEFAULT_EGRESS_ORG_POLICY;
   const base = [...new Set([...(org.includeDefaults ? EGRESS_DEFAULT_ALLOWLIST : []), ...org.allow])];
   const removed = new Set(project?.remove ?? []);
   const entries = [...new Set([...base.filter((e) => !removed.has(e)), ...(project?.add ?? [])])];
@@ -195,7 +205,7 @@ export function effectiveEgress(org: EgressOrgPolicy, project: EgressProjectPoli
   const defaults = new Set(EGRESS_DEFAULT_ALLOWLIST);
   return {
     restricted: org.enforced || Boolean(project?.enforce),
-    restrictedBy: org.enforced ? 'org' : project?.enforce ? 'project' : null,
+    restrictedBy: stored?.enforced ? 'org' : project?.enforce ? 'project' : org.enforced ? 'default' : null,
     entries,
     includeDefaults: defaultsKept,
     allow: defaultsKept ? entries.filter((e) => !defaults.has(e)) : entries,
@@ -208,14 +218,46 @@ export interface EgressNetworkPolicy {
   mode: 'proxy';
   allow: string[];
   includeDefaults: boolean;
+  /**
+   * PLQ-560 (daemon capability `egress-mcp`, runner feature `egress_mcp`): the origin of the run's
+   * Hive5 MCP URL (`http(s)://host[:port]`). The session reaches exactly that `host:port` even on
+   * a loopback, LAN or tailnet address, and nothing else private (HIVE5-CORE.md §9.7).
+   */
+  mcpOrigins?: string[];
 }
 
-/** The network policy a run sends, plus the exact host of the Hive5 server's MCP URL when the run needs it. */
-export function egressNetworkPolicy(eff: EffectiveEgress, extraHosts: readonly string[] = []): EgressNetworkPolicy | null {
+/** `http(s)://host[:port]` of a URL (the MCP origin a run pins), null for anything else. */
+export function urlOrigin(url: string): string | null {
+  try {
+    const u = new URL(url);
+    return u.protocol === 'http:' || u.protocol === 'https:' ? u.origin : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The network policy a run sends: the effective allowlist, plus the origins of the Hive5 MCP URLs
+ * the run uses (`mcpOrigins`, for executors with `egress-mcp` / `egress_mcp`).
+ */
+export function egressNetworkPolicy(eff: EffectiveEgress, mcpUrls: readonly string[] = []): EgressNetworkPolicy | null {
   if (!eff.restricted) return null;
-  const extra = extraHosts.flatMap((h) => {
-    const r = parseEgressEntry(h);
-    return r.ok && !r.entry.startsWith('*.') && !eff.entries.includes(r.entry) ? [r.entry] : [];
+  const origins = [...new Set(mcpUrls.map(urlOrigin).filter((o): o is string => o !== null))];
+  return { mode: 'proxy', allow: [...eff.allow], includeDefaults: eff.includeDefaults, ...(origins.length ? { mcpOrigins: origins } : {}) };
+}
+
+/**
+ * The policy for an executor without `egress-mcp` / `egress_mcp` (PLQ-555 behaviour): no
+ * `mcpOrigins` (an older daemon would ignore them); instead the exact host of each origin joins
+ * the allowlist when it is a domain name, so a server with a public name stays reachable. Loopback
+ * and IP origins cannot be expressed this way.
+ */
+export function withoutMcpOrigins(network: EgressNetworkPolicy): EgressNetworkPolicy {
+  const { mcpOrigins, ...rest } = network;
+  const extra = (mcpOrigins ?? []).flatMap((o) => {
+    const host = urlOrigin(o) ? new URL(o).hostname : '';
+    const r = parseEgressEntry(host);
+    return r.ok && !r.entry.startsWith('*.') && !rest.allow.includes(r.entry) ? [r.entry] : [];
   });
-  return { mode: 'proxy', allow: [...eff.allow, ...new Set(extra)], includeDefaults: eff.includeDefaults };
+  return { ...rest, allow: [...rest.allow, ...new Set(extra)] };
 }

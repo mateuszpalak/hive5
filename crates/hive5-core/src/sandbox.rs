@@ -11,6 +11,10 @@
 //!   the session's `HTTP(S)_PROXY` / `ALL_PROXY` point at and copies every connection to the
 //!   daemon's egress proxy through its bind-mounted unix socket, then runs the program and exits
 //!   with its status. The proxy itself (allowlist, address checks) stays in the daemon.
+//!   `--forward <listen>=<host:port>` (PLQ-560) adds a listener for one of the session's own MCP
+//!   servers on the host's loopback (`http://127.0.0.1:<port>/mcp/run`, which clients reach
+//!   directly because loopback is on `NO_PROXY`): every connection to `<listen>` inside the sandbox
+//!   becomes `CONNECT <host:port>` to the same proxy, which lets exactly that origin through.
 
 use std::ffi::OsString;
 use std::io;
@@ -87,9 +91,34 @@ fn exec_with_seccomp(_profile: Profile, _argv: &[OsString]) -> io::Result<std::c
     Err(io::Error::other("seccomp filters exist only on Linux"))
 }
 
-/// `egress-bridge`: listen on `listen`, forward every connection to the unix socket `socket`, run
-/// `argv` and return its exit code (128 + signal when it was killed).
-pub fn egress_bridge(socket: &Path, listen: SocketAddr, argv: &[OsString]) -> u8 {
+/// `--forward <listen>=<host:port>`: a loopback address inside the sandbox tunnelled to one MCP
+/// origin through the egress proxy (PLQ-560).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Forward {
+    pub listen: SocketAddr,
+    /// `host:port` / `[v6]:port` as the proxy's `CONNECT` takes it
+    pub target: String,
+}
+
+impl std::str::FromStr for Forward {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, String> {
+        let (listen, target) = s.split_once('=').ok_or_else(|| format!("expected <listen>=<host:port>: {s}"))?;
+        let listen: SocketAddr = listen.parse().map_err(|e| format!("{listen}: {e}"))?;
+        let ok = !target.is_empty() && target.rsplit_once(':').is_some_and(|(_, p)| p.parse::<u16>().is_ok()) && target.bytes().all(|b| b.is_ascii_graphic());
+        if !ok {
+            return Err(format!("expected host:port: {target}"));
+        }
+        Ok(Self { listen, target: target.to_string() })
+    }
+}
+
+/// `egress-bridge`: listen on `listen` (and on every `forwards` address), forward every
+/// connection to the unix socket `socket`, run `argv` and return its exit code (128 + signal when
+/// it was killed). A forward that cannot listen is reported and skipped: the program still runs,
+/// it only cannot reach that MCP server.
+pub fn egress_bridge(socket: &Path, listen: SocketAddr, forwards: &[Forward], argv: &[OsString]) -> u8 {
     let Some((bin, rest)) = argv.split_first() else {
         eprintln!("hive5-core egress-bridge: no program");
         return EXIT_CANNOT_START;
@@ -101,8 +130,20 @@ pub fn egress_bridge(socket: &Path, listen: SocketAddr, argv: &[OsString]) -> u8
             return EXIT_CANNOT_START;
         }
     };
-    let socket = socket.to_path_buf();
-    std::thread::spawn(move || accept_loop(listener, socket));
+    let active = Active::default();
+    {
+        let (socket, active) = (socket.to_path_buf(), active.clone());
+        std::thread::spawn(move || accept_loop(listener, socket, None, active));
+    }
+    for f in forwards {
+        match TcpListener::bind(f.listen) {
+            Ok(l) => {
+                let (socket, target, active) = (socket.to_path_buf(), f.target.clone(), active.clone());
+                std::thread::spawn(move || accept_loop(l, socket, Some(target), active));
+            }
+            Err(e) => eprintln!("hive5-core egress-bridge: cannot listen on {} for {}: {e}", f.listen, f.target),
+        }
+    }
     match std::process::Command::new(bin).args(rest).status() {
         Ok(status) => exit_code(status),
         Err(e) => {
@@ -130,34 +171,66 @@ fn exit_code(status: std::process::ExitStatus) -> u8 {
     1
 }
 
+/// Connections bridged at the same time, over all listeners.
+type Active = std::sync::Arc<std::sync::atomic::AtomicUsize>;
+
+/// `target`: tunnel each connection to this `host:port` with `CONNECT` first (a forward);
+/// `None`: copy it as it is (the proxy listener).
 #[cfg(unix)]
-fn accept_loop(listener: TcpListener, socket: PathBuf) {
-    use std::sync::atomic::{AtomicUsize, Ordering};
-    use std::sync::Arc;
-    let active = Arc::new(AtomicUsize::new(0));
+fn accept_loop(listener: TcpListener, socket: PathBuf, target: Option<String>, active: Active) {
+    use std::sync::atomic::Ordering;
     for conn in listener.incoming() {
         let Ok(tcp) = conn else { continue };
         if active.load(Ordering::Relaxed) >= MAX_BRIDGED {
             continue; // dropped: the client sees a closed connection
         }
         active.fetch_add(1, Ordering::Relaxed);
-        let (socket, active) = (socket.clone(), active.clone());
+        let (socket, target, active) = (socket.clone(), target.clone(), active.clone());
         std::thread::spawn(move || {
-            let _ = bridge(tcp, &socket);
+            let _ = bridge(tcp, &socket, target.as_deref());
             active.fetch_sub(1, Ordering::Relaxed);
         });
     }
 }
 
 #[cfg(not(unix))]
-fn accept_loop(_listener: TcpListener, _socket: PathBuf) {}
+fn accept_loop(_listener: TcpListener, _socket: PathBuf, _target: Option<String>, _active: Active) {}
 
-/// Copy both directions until each side has closed its half.
+/// Longest `CONNECT` answer head the bridge reads from the proxy.
 #[cfg(unix)]
-fn bridge(tcp: std::net::TcpStream, socket: &Path) -> io::Result<()> {
+const MAX_CONNECT_ANSWER: usize = 8 * 1024;
+
+/// Ask the proxy for a tunnel to `target`; Ok when it answered `200`.
+#[cfg(unix)]
+fn open_tunnel(unix: &mut std::os::unix::net::UnixStream, target: &str) -> io::Result<()> {
+    use std::io::{Read, Write};
+    unix.write_all(format!("CONNECT {target} HTTP/1.1\r\nHost: {target}\r\n\r\n").as_bytes())?;
+    // byte by byte: nothing after the head may be consumed (it belongs to the tunnel)
+    let mut head = Vec::new();
+    let mut b = [0u8; 1];
+    while !head.ends_with(b"\r\n\r\n") {
+        if head.len() >= MAX_CONNECT_ANSWER || unix.read(&mut b)? == 0 {
+            return Err(io::Error::new(io::ErrorKind::ConnectionRefused, "the egress proxy closed the tunnel"));
+        }
+        head.push(b[0]);
+    }
+    let status = head.split(|c| *c == b' ').nth(1).unwrap_or_default();
+    if status == b"200" {
+        Ok(())
+    } else {
+        Err(io::Error::new(io::ErrorKind::PermissionDenied, format!("the egress proxy refused {target}")))
+    }
+}
+
+/// Copy both directions until each side has closed its half (after a `CONNECT` to `target`).
+#[cfg(unix)]
+fn bridge(tcp: std::net::TcpStream, socket: &Path, target: Option<&str>) -> io::Result<()> {
     use std::net::Shutdown;
     use std::os::unix::net::UnixStream;
-    let unix = UnixStream::connect(socket)?;
+    let mut unix = UnixStream::connect(socket)?;
+    if let Some(t) = target {
+        open_tunnel(&mut unix, t)?;
+    }
     let (mut tcp_r, mut unix_w) = (tcp.try_clone()?, unix.try_clone()?);
     let up = std::thread::spawn(move || {
         let _ = io::copy(&mut tcp_r, &mut unix_w);
@@ -190,7 +263,7 @@ mod tests {
         });
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
-        std::thread::spawn(move || accept_loop(listener, sock));
+        std::thread::spawn(move || accept_loop(listener, sock, None, Active::default()));
         let mut c = std::net::TcpStream::connect(addr).unwrap();
         c.write_all(b"connect example.com:443").unwrap();
         c.shutdown(std::net::Shutdown::Write).unwrap();
@@ -200,13 +273,68 @@ mod tests {
     }
 
     #[test]
+    fn a_forward_opens_a_tunnel_to_its_target_first() {
+        use std::io::{Read, Write};
+        use std::os::unix::net::UnixListener;
+        let dir = tempfile::tempdir().unwrap();
+        let sock = dir.path().join("e.sock");
+        let upstream = UnixListener::bind(&sock).unwrap();
+        // a proxy that accepts the first CONNECT (and echoes the tunnel upper-cased), refuses the second
+        std::thread::spawn(move || {
+            for n in 0..2 {
+                let (mut s, _) = upstream.accept().unwrap();
+                let mut head = Vec::new();
+                let mut b = [0u8; 1];
+                while !head.ends_with(b"\r\n\r\n") {
+                    s.read_exact(&mut b).unwrap();
+                    head.push(b[0]);
+                }
+                assert_eq!(head, b"CONNECT 127.0.0.1:8787 HTTP/1.1\r\nHost: 127.0.0.1:8787\r\n\r\n");
+                if n == 0 {
+                    s.write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n").unwrap();
+                    let mut buf = Vec::new();
+                    s.read_to_end(&mut buf).unwrap();
+                    s.write_all(&buf.to_ascii_uppercase()).unwrap();
+                } else {
+                    s.write_all(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\nsecret").unwrap();
+                }
+            }
+        });
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        std::thread::spawn(move || accept_loop(listener, sock, Some("127.0.0.1:8787".into()), Active::default()));
+        let mut c = std::net::TcpStream::connect(addr).unwrap();
+        c.write_all(b"post /mcp/run").unwrap();
+        c.shutdown(std::net::Shutdown::Write).unwrap();
+        let mut out = String::new();
+        c.read_to_string(&mut out).unwrap();
+        assert_eq!(out, "POST /MCP/RUN", "only the tunnel's bytes reach the client");
+        // refused: the client gets a closed connection, never the proxy's answer
+        let mut c = std::net::TcpStream::connect(addr).unwrap();
+        let mut out = Vec::new();
+        let _ = c.read_to_end(&mut out);
+        assert!(out.is_empty(), "{out:?}");
+    }
+
+    #[test]
+    fn forward_arguments_parse() {
+        let f: Forward = "127.0.0.1:8787=localhost:8787".parse().unwrap();
+        assert_eq!(f, Forward { listen: "127.0.0.1:8787".parse().unwrap(), target: "localhost:8787".into() });
+        let f: Forward = "[::1]:9000=[::1]:9000".parse().unwrap();
+        assert_eq!(f.target, "[::1]:9000");
+        for bad in ["127.0.0.1:1", "x=localhost:1", "127.0.0.1:1=localhost", "127.0.0.1:1=", "127.0.0.1:1=a b:1"] {
+            assert!(bad.parse::<Forward>().is_err(), "{bad}");
+        }
+    }
+
+    #[test]
     fn the_bridge_returns_the_exit_code_of_the_program() {
         let dir = tempfile::tempdir().unwrap();
         let sock = dir.path().join("none.sock");
         let argv: Vec<OsString> = ["/bin/sh", "-c", "exit 7"].map(OsString::from).to_vec();
-        assert_eq!(egress_bridge(&sock, "127.0.0.1:0".parse().unwrap(), &argv), 7);
+        assert_eq!(egress_bridge(&sock, "127.0.0.1:0".parse().unwrap(), &[], &argv), 7);
         let argv: Vec<OsString> = ["/bin/sh", "-c", "kill -TERM $$"].map(OsString::from).to_vec();
-        assert_eq!(egress_bridge(&sock, "127.0.0.1:0".parse().unwrap(), &argv), 128 + 15);
-        assert_eq!(egress_bridge(&sock, "127.0.0.1:0".parse().unwrap(), &[OsString::from("/nonexistent/x")]), 127);
+        assert_eq!(egress_bridge(&sock, "127.0.0.1:0".parse().unwrap(), &[], &argv), 128 + 15);
+        assert_eq!(egress_bridge(&sock, "127.0.0.1:0".parse().unwrap(), &[], &[OsString::from("/nonexistent/x")]), 127);
     }
 }

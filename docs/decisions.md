@@ -1236,3 +1236,36 @@ follows in code and product), **links**.
   each with a fake in tests; Rex is closed-source beta, so CI tests it only against a fake. T3 Code
   is not an external workspace.
 - **Links:** PLQ-538, PLQ-543, D5, D9, D12, D13, D38, D46, `docs/HIVE5-CORE.md` §17.9.
+
+<a id="d55"></a>
+## D55 (2026-12-02) Agent network allowlist on by default; Hive5's own tools through a pinned MCP origin
+
+- **Context:** D53 (owner decision in PLQ-536, 2026-12-02) chose "default deny with an allowlist"
+  for agent networking. PLQ-555 shipped the allowlist with the org setting **off** by default,
+  because a restricted session could not reach Hive5's own tools: a server run under bubblewrap
+  has no host network (the run MCP is on `127.0.0.1`), Seatbelt allows only the proxy's port, and
+  the proxy refuses private addresses, so a device could not reach a server on a LAN or tailnet.
+  PLQ-560 closes that gap and implements D53's default.
+- **Decision:**
+  - **Pinned MCP origin.** A `proxy` session may name the exact origins of its own HTTP MCP
+    servers (`isolation.network.mcpOrigins`, capability `egress-mcp`, runner feature
+    `egress_mcp`). Each must be the origin of one of the request's `agent.mcpServers` URLs and is
+    set by the trusted client, never by the agent. The proxy lets exactly that `host:port` through,
+    also on loopback, private and CGNAT addresses; metadata, link-local and every other port and
+    host stay refused. Under bwrap a loopback origin is bridged into the sandbox, under Seatbelt
+    its port is allowed. Nothing else private becomes reachable.
+  - **On by default.** An org that never saved Settings → Agent network is restricted to the
+    default allowlist (`DEFAULT_EGRESS_ORG_POLICY.enforced = true`).
+  - **Default versus explicit.** A restriction an admin saved, or a project switched on, never runs
+    unrestricted (PLQ-555: the run fails where it cannot be enforced). The **default** restriction
+    is enforced only where the executor supports both the proxy and the pinned origin; on the
+    built-in runtime, an older Hive5 Core or an older Hive5 app the run keeps the direct network
+    and its transcript says why. Saving the settings (also unchanged) makes the default binding.
+  - Plain-HTTP requests through the proxy are one request per connection (`Connection: close` in
+    both directions), so MCP over `http://` works through it.
+- **Consequences:** existing orgs without a stored row become restricted on upgrade (no data
+  migration: the default lives in code). Runs on Windows or without a sandbox get the proxy as a
+  policy for cooperative tools only (HIVE5-CORE §9.7). Admins who need other hosts add them to the
+  allowlist; an admin who does not want the restriction switches it off. Protocol change in
+  `docs/HIVE5-CORE.md` §9.7, §9.8, §9.10, §10.1, `protocol.ts` and the OpenRPC schema.
+- **Links:** PLQ-560, PLQ-555, PLQ-536, D53, `docs/HIVE5-CORE.md` §9.7.
