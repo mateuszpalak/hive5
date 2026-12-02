@@ -1,20 +1,17 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useRouterState } from '@tanstack/react-router';
-import { isLinkOnScreen, noticeIsland, useServerCapability } from '@/shell';
+import { isLinkOnScreen, noticeIsland, useServerCapability, type IslandNotice } from '@/shell';
 import { blockedNotices, useLocalSessions } from './herdr-live';
+import { blockedOrcaNotices, useOrcaSessions } from './orca';
 
 /**
- * PLQ-470: a herdr agent that waits for me (`blocked`) gets a Notice Island entry
- * "herdr: <agent> is waiting" that opens its live view; it leaves when the agent no longer waits.
- * Hive5 only points at the question; the person answers it in the agent's TUI.
+ * Keep the Notice Island in step with `notices`: a new one is pushed (unless its page is already
+ * on screen), one that is no longer there is dismissed.
  */
-export function HerdrNoticeWatcher() {
-  const herdr = useServerCapability('herdr') !== false;
-  const { data } = useLocalSessions({ enabled: herdr });
+function useNoticeSync(notices: readonly IslandNotice[]) {
   const here = useRouterState({ select: (s) => s.location.pathname + s.location.searchStr });
   const shown = useRef(new Set<string>());
   useEffect(() => {
-    const notices = blockedNotices(data ?? []);
     const waiting = new Set(notices.map((n) => n.key));
     for (const n of notices) {
       if (shown.current.has(n.key)) continue;
@@ -27,6 +24,39 @@ export function HerdrNoticeWatcher() {
       shown.current.delete(key);
       noticeIsland.dismiss(key);
     }
-  }, [data, here]);
+  }, [notices, here]);
+}
+
+const NONE: readonly IslandNotice[] = [];
+
+/**
+ * PLQ-470: a herdr agent that waits for me (`blocked`) gets a Notice Island entry
+ * "herdr: <agent> is waiting" that opens its live view; it leaves when the agent no longer waits.
+ * Hive5 only points at the question; the person answers it in the agent's TUI.
+ */
+export function HerdrNoticeWatcher() {
+  const herdr = useServerCapability('herdr') !== false;
+  const { data } = useLocalSessions({ enabled: herdr });
+  useNoticeSync(useMemo(() => (data ? blockedNotices(data) : NONE), [data]));
   return null;
+}
+
+/**
+ * PLQ-544: the same for Orca: "Orca: <agent> is waiting" opens the read-only preview; the person
+ * answers in Orca.
+ */
+export function OrcaNoticeWatcher() {
+  const { data } = useOrcaSessions();
+  useNoticeSync(useMemo(() => (data ? blockedOrcaNotices(data) : NONE), [data]));
+  return null;
+}
+
+/** the module's background part: notices of every external workspace tool */
+export function LocalNoticeWatcher() {
+  return (
+    <>
+      <HerdrNoticeWatcher />
+      <OrcaNoticeWatcher />
+    </>
+  );
 }

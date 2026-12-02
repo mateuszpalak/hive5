@@ -73,6 +73,7 @@ export function AgentsWidget({ data }: { data: DashboardData }) {
         </>
       )}
       <LocalSessionsSection />
+      <LocalSessionsSection source="orca" />
     </Card>
   );
 }

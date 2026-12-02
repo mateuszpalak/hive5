@@ -23,9 +23,10 @@ const ICON: Record<NoticeKind, LucideIcon> = {
   decision: Hand,
   choice: ListChecks,
   herdr: SquareTerminal,
+  orca: SquareTerminal,
 };
 
-const KIND_LABEL: Readonly<Record<NoticeKind, string>> = lazyRecord(['mention', 'dm', 'thread', 'approval', 'handoff', 'decision', 'choice', 'herdr'], (k) => noticeMessages.t(`kind.${k}`));
+const KIND_LABEL: Readonly<Record<NoticeKind, string>> = lazyRecord(['mention', 'dm', 'thread', 'approval', 'handoff', 'decision', 'choice', 'herdr', 'orca'], (k) => noticeMessages.t(`kind.${k}`));
 
 type Mode = 'collapsed' | 'hover' | 'open';
 
