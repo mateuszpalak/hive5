@@ -136,6 +136,7 @@ export const libMessages = defineMessages(
     'capability.orca-export': 'Hive5 sessions in Orca',
     'capability.orca-live': 'live Orca terminals',
     'capability.device-sandbox': 'sandbox settings of a device',
+    'capability.orca-handoff': 'handing tasks over to Orca',
     'contract.serverOutdated': 'The server needs an update (version {server}, required {required})',
     'contract.clientOutdated': 'Update the app (server: version {server}, app: {client})',
     // shortcuts.ts
@@ -343,6 +344,7 @@ export const libMessages = defineMessages(
     'capability.orca-export': 'sesje Hive5 w Orca',
     'capability.orca-live': 'terminale Orca na żywo',
     'capability.device-sandbox': 'ustawienia sandboxa urządzenia',
+    'capability.orca-handoff': 'przekazywanie zadań do Orca',
     'contract.serverOutdated': 'Serwer wymaga aktualizacji (wersja {server}, potrzebna {required})',
     'contract.clientOutdated': 'Zaktualizuj aplikację (serwer: wersja {server}, aplikacja: {client})',
     'shortcut.group.navigation': 'Nawigacja',

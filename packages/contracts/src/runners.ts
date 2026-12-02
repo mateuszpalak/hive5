@@ -733,6 +733,8 @@ export const RUNNER_FEATURES = [
   'local_sessions_orca_live',
   'sandbox_settings',
   'egress_mcp',
+  /** PLQ-546 (D54): a person hands a task over to Orca and the server reads the result back (`orca.handoff`) */
+  'orca_handoff',
 ] as const;
 export type RunnerFeature = (typeof RUNNER_FEATURES)[number];
 
@@ -780,6 +782,14 @@ export type RunnerServerMessage =
   | { t: 'claude.list'; requestId: string; limit?: number }
   /** feature `claude_sessions`: one conversation's transcript (asked when the person imports it) */
   | { t: 'claude.read'; requestId: string; sessionId: string }
+  /**
+   * feature `orca_handoff` (PLQ-546, D54): Orca's repositories and agents (`options`), a task handed
+   * over by a person (`create`), the handed-off agent's state and, once done, transcript (`status`);
+   * answered with `orca.handoff.result`
+   */
+  | { t: 'orca.handoff'; requestId: string; op: 'options' }
+  | { t: 'orca.handoff'; requestId: string; op: 'create'; repoId: string; name: string; agent: string; prompt: string; linearIssue?: string }
+  | { t: 'orca.handoff'; requestId: string; op: 'status'; worktreeId: string; paneKey?: string }
   | { t: 'pong'; id?: string }
   | { t: 'error'; code: string; message: string };
 
@@ -894,6 +904,13 @@ export const runnerClientMessageSchema = z.discriminatedUnion('t', [
     t: z.literal('claude.list.result'),
     requestId: z.string().min(1).max(100),
     sessions: z.array(claudeCliSessionSchema).max(CLAUDE_CLI_LIST_MAX).optional(),
+    error: z.string().max(2000).optional(),
+  }),
+  /** feature `orca_handoff`: the answer to `orca.handoff` (`result` is checked per `op` by the server) */
+  z.object({
+    t: z.literal('orca.handoff.result'),
+    requestId: z.string().min(1).max(100),
+    result: z.unknown().optional(),
     error: z.string().max(2000).optional(),
   }),
   z.object({

@@ -1,0 +1,25 @@
+{
+  "id": "9c309176-0000-4000-8000-000000000023",
+  "ok": true,
+  "result": {
+    "agents": [
+      {
+        "orcaSessionId": "6c416138-4e76-449d-8e4f-735a325b327a",
+        "kind": "terminal",
+        "agent": "claude",
+        "state": "working",
+        "worktreeId": "11111111-1111-4111-8111-111111111111::/home/user/orca/workspaces/shop/hive-12-fix-the-login",
+        "workspace": "hive-12-fix-the-login",
+        "repo": "shop",
+        "hostId": "local",
+        "paneKey": "7dcf7e3c-a658-475c-846f-150e5168c063:3d848529-779e-49ff-94c0-db9889a9994e",
+        "title": "Fix the login redirect",
+        "lastAssistantMessage": "The redirect is fixed.",
+        "updatedAt": 1796245628592
+      }
+    ],
+    "truncated": false,
+    "hostScope": { "hostIds": ["local"], "omittedHostIds": [] }
+  },
+  "_meta": { "runtimeId": "9c309176-0000-4000-8000-000000000000" }
+}

@@ -1,0 +1,11 @@
+{
+  "id": "9c309176-0000-4000-8000-000000000021",
+  "ok": true,
+  "result": {
+    "agents": [
+      { "id": "claude", "name": "Claude", "default": false },
+      { "id": "codex", "name": "Codex", "default": false }
+    ]
+  },
+  "_meta": { "runtimeId": "9c309176-0000-4000-8000-000000000000" }
+}
