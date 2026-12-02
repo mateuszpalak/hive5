@@ -36,13 +36,57 @@ export function commandErrorMessage(error: CommandError): string {
       return platformMessages.t('error.network', { message: error.message });
     case 'Protocol':
       return platformMessages.t('error.protocol', { message: error.message });
+    case 'Vps':
+      return vpsErrorMessage(error.code, error.message);
     default:
       return unreachable(error);
   }
 }
 
+/** text of a VPS error code (`CommandError` kind `Vps`, apps/desktop/src-tauri/src/vps.rs) */
+function vpsErrorMessage(code: Extract<CommandError, { kind: 'Vps' }>['code'], message: string): string {
+  switch (code) {
+    case 'sshMissing':
+      return platformMessages.t('vps.code.sshMissing');
+    case 'keyscanMissing':
+      return platformMessages.t('vps.code.keyscanMissing');
+    case 'invalidHost':
+      return platformMessages.t('vps.code.invalidHost');
+    case 'invalidArgs':
+      return platformMessages.t('vps.code.invalidArgs', { message });
+    case 'hostUnreachable':
+      return platformMessages.t('vps.code.hostUnreachable', { message });
+    case 'hostKeyUnknown':
+      return platformMessages.t('vps.code.hostKeyUnknown');
+    case 'hostKeyMismatch':
+      return platformMessages.t('vps.code.hostKeyMismatch');
+    case 'authFailed':
+      return platformMessages.t('vps.code.authFailed');
+    case 'sudoPasswordRequired':
+      return platformMessages.t('vps.code.sudoPasswordRequired');
+    case 'sudoMissing':
+      return platformMessages.t('vps.code.sudoMissing');
+    case 'curlMissing':
+      return platformMessages.t('vps.code.curlMissing');
+    case 'pairingTokenRejected':
+      return platformMessages.t('vps.code.pairingTokenRejected');
+    case 'alreadyRunning':
+      return platformMessages.t('vps.code.alreadyRunning');
+    case 'cancelled':
+      return platformMessages.t('vps.code.cancelled');
+    case 'timeout':
+      return platformMessages.t('vps.code.timeout', { message });
+    case 'sshFailed':
+      return platformMessages.t('vps.code.sshFailed', { message });
+    case 'installFailed':
+      return platformMessages.t('vps.code.installFailed', { message });
+    default:
+      return unreachable(code);
+  }
+}
+
 function unreachable(error: never): string {
-  return String((error as { message?: unknown }).message ?? platformMessages.t('error.unknown'));
+  return typeof error === 'string' ? platformMessages.t('error.unknown') : String((error as { message?: unknown }).message ?? platformMessages.t('error.unknown'));
 }
 
 /** A desktop command failed; `error` is the typed `CommandError` from Rust. */

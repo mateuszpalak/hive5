@@ -126,6 +126,121 @@ pub enum LocalServerStatus {
 }
 
 // ---------------------------------------------------------------------------------------------
+// runner on a VPS over SSH, local Tailscale (PLQ-533, vps.rs / tailscale.rs)
+// ---------------------------------------------------------------------------------------------
+
+/// One machine of the local tailnet (`tailscale status --json`, `Self` or a `Peer` entry).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct TailscalePeer {
+    /// `HostName` (the machine's own host name)
+    pub name: String,
+    /// MagicDNS name without the trailing dot (`vps.tail1234.ts.net`); null without MagicDNS
+    pub dns_name: Option<String>,
+    /// tailnet addresses (`100.x.y.z`, `fd7a:115c:a1e0::...`)
+    pub ips: Vec<String>,
+    /// `linux`, `macOS`, `windows`, ... as Tailscale reports it
+    pub os: String,
+    pub online: bool,
+    /// ACL tags (`tag:server`)
+    pub tags: Vec<String>,
+}
+
+/// Tailscale on this computer (`tailscale_status`). Needs no Tailscale account or API key: it reads
+/// the local client.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct TailscaleStatus {
+    /// a `tailscale` CLI was found (PATH, the macOS app, the usual install locations)
+    pub installed: bool,
+    /// `BackendState` is `Running`: connected to the tailnet
+    pub running: bool,
+    /// logged in (`Running`, `Starting`, `Stopped` after `tailscale down`, `NeedsMachineAuth`)
+    pub logged_in: bool,
+    /// the daemon's `BackendState` (`Running`, `NeedsLogin`, `Stopped`, ...); null when it did not answer
+    pub backend_state: Option<String>,
+    /// tailnet name (`CurrentTailnet.Name`)
+    pub tailnet: Option<String>,
+    pub magic_dns_suffix: Option<String>,
+    /// this computer
+    pub self_node: Option<TailscalePeer>,
+    /// the other machines, online first, then by name
+    pub peers: Vec<TailscalePeer>,
+    /// why the status is incomplete (daemon not running, unexpected output); never an error
+    pub detail: Option<String>,
+}
+
+/// One host key the VPS offers (`ssh-keyscan`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct VpsHostKey {
+    /// `ssh-ed25519`, `ecdsa-sha2-nistp256`, `ssh-rsa`
+    pub key_type: String,
+    /// `SHA256:<base64>` as `ssh-keygen -l` and ssh's first-connection prompt show it
+    pub fingerprint: String,
+}
+
+/// Whether key login works (`ssh -o BatchMode=yes ... true`); only checked for a trusted host.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+#[serde(tag = "state", rename_all = "camelCase")]
+pub enum VpsLoginCheck {
+    /// the host key is not trusted yet: nothing was sent to the host beyond the key scan
+    NotChecked,
+    /// logged in with a key and ran `true`
+    Ok,
+    /// login failed; `code` says why (`authFailed`, `hostKeyMismatch`, `hostUnreachable`, ...)
+    Failed { code: crate::error::VpsErrorCode, message: String },
+}
+
+/// What `vps_probe` learned about a host.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct VpsProbe {
+    /// the host as validated (`user@host:port`, the parts that were given)
+    pub target: String,
+    /// the known_hosts pattern of the host (`host`, or `[host]:port` for another port than 22)
+    pub host_pattern: String,
+    /// the keys the host offers now
+    pub keys: Vec<VpsHostKey>,
+    /// one of these keys is in the app's known_hosts
+    pub trusted: bool,
+    /// one of these keys is in the user's `~/.ssh/known_hosts` (ssh trusts it too)
+    pub trusted_by_user_file: bool,
+    /// the app's known_hosts has keys for this host, but none of the ones it offers now
+    pub key_changed: bool,
+    pub login: VpsLoginCheck,
+}
+
+/// Arguments of the runner installer from the server (PLQ-532 "runner install args"). Validated
+/// in Rust before anything reaches a shell (`vps::InstallPlan`). Must stay aligned with the
+/// contract in `packages/contracts` once PLQ-532 lands.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct VpsInstallArgs {
+    /// the Hive5 server the runner pairs with: `https://...`, or `http://` to a tailnet address
+    pub server_url: String,
+    /// one-time runner pairing token `hive_rpt_...` (D48); sent over ssh's stdin, never in an argv
+    pub pairing_token: String,
+    /// device name (letters, digits, spaces, `. _ -`)
+    #[serde(default)]
+    #[specta(optional)]
+    pub name: Option<String>,
+    /// Tailscale auth key `tskey-auth-...`: join the tailnet first; sent over stdin like the token
+    #[serde(default)]
+    #[specta(optional)]
+    pub tailscale_auth_key: Option<String>,
+}
+
+/// A finished runner install (`vps_install_runner`); failures are `CommandError::Vps`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct VpsInstallResult {
+    pub install_id: String,
+    /// the last lines of the installer's output (token and auth key masked)
+    pub tail: Vec<String>,
+}
+
+// ---------------------------------------------------------------------------------------------
 // Hive5 Core: app-side state
 // ---------------------------------------------------------------------------------------------
 
