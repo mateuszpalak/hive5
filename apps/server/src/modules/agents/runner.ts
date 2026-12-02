@@ -2,7 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { chmod, mkdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import {
+  agentRunNetwork,
   egressNetworkPolicy,
+  type AgentEffectiveEgress,
   withoutMcpOrigins,
   type EgressNetworkPolicy,
   agentReplyStyleOf,
@@ -432,6 +434,19 @@ function egressNote(network: EgressNetworkPolicy): string {
   const own = network.allow.length;
   const list = network.includeDefaults ? `the default list${own ? ` and ${own} more ${own === 1 ? 'entry' : 'entries'}` : ''}` : `${own} ${own === 1 ? 'entry' : 'entries'}`;
   return `Network: only the allowlist (${list}; Settings → Agent network). Other connections are blocked.`;
+}
+
+/** PLQ-562: the transcript line about the agent's own "Network access" (null = nothing to add) */
+function agentNetworkNote(eff: AgentEffectiveEgress, applied: boolean): string | null {
+  if (eff.downgraded === 'full_access_not_permitted')
+    return 'Network: this agent asks for full network access, which the organization no longer permits (Settings → Agent network); the run uses the org and project allowlist.';
+  if (eff.downgraded === 'extra_domains_not_permitted')
+    return 'Network: this agent has its own extra domains, which the organization no longer permits (Settings → Agent network); the run uses the org and project allowlist.';
+  if (eff.access === 'full') return 'Network: not restricted (the agent\'s "Full access" setting).';
+  if (eff.access === 'none' && applied) return "Network: none (the agent's setting): only the model provider's API and Hive5 tools.";
+  if (eff.access === 'allowlist_plus' && applied && eff.extraDomains.length)
+    return `Network: the allowlist plus the agent's own ${eff.extraDomains.length === 1 ? 'domain' : `${eff.extraDomains.length} domains`} (${eff.extraDomains.slice(0, 5).join(', ')}${eff.extraDomains.length > 5 ? ', …' : ''}).`;
+  return null;
 }
 
 function withSuffix(prompt: string, suffix: string | undefined | null): string {
@@ -1667,6 +1682,7 @@ export class RunManager {
       const egress = await this.#egressFor(agent, options);
       if (egress && !egress.byDefault) throw new RunError(EGRESS_SDK_UNSUPPORTED);
       if (egress) emit({ type: 'thinking', text: EGRESS_DEFAULT_SDK });
+      await this.#recordNetwork(runId, agent, options, false, emit);
       const account = await providers.status(live.executorUserId, agent.provider);
       if (!account.connected) {
         throw new RunError(
@@ -1912,9 +1928,30 @@ export class RunManager {
     if (!egress) return null;
     const ctxProject = options.context.projectId;
     const projectId = isUuid(ctxProject) ? ctxProject : ((await planRunRepo(this.#d.ctx, agent.orgId, options.context).catch(() => null))?.project.id ?? null);
-    const eff = await egress.effective(agent.orgId, projectId);
+    // PLQ-562: combined with the agent's own "Network access"
+    const eff = await egress.effectiveForAgent(agent.orgId, projectId, agent);
     const network = egressNetworkPolicy(eff, mcpUrls);
     return network ? { network, byDefault: eff.restrictedBy === 'default' } : null;
+  }
+
+  /**
+   * PLQ-562: record the network a run got (`agent_runs.network`, the run page's chip) and say in the
+   * transcript how the agent's setting shaped it. `applied` = the run goes through the proxy.
+   */
+  async #recordNetwork(runId: Id, agent: AgentDetails, options: { context: AgentRunContext }, applied: boolean, emit: (e: AgentRunEvent) => void): Promise<void> {
+    const egress = this.#d.egress;
+    if (!egress) return;
+    const ctx = this.#d.ctx;
+    try {
+      const ctxProject = options.context.projectId;
+      const projectId = isUuid(ctxProject) ? ctxProject : ((await planRunRepo(ctx, agent.orgId, options.context).catch(() => null))?.project.id ?? null);
+      const eff = await egress.effectiveForAgent(agent.orgId, projectId, agent);
+      const note = agentNetworkNote(eff, applied);
+      if (note) emit({ type: 'thinking', text: note });
+      await repo.updateRun(ctx.db, runId, { network: agentRunNetwork(eff, applied) });
+    } catch (err) {
+      ctx.log.warn({ err, runId }, 'could not record the network of a run');
+    }
   }
 
   /** Execute a server run as a hive5-core agent session. */
@@ -1984,6 +2021,7 @@ export class RunManager {
         }
       }
       if (network) io.emit({ type: 'thinking', text: egressNote(network) });
+      await this.#recordNetwork(runId, agent, options, network !== null, io.emit);
       const isolation = coreIsolation(live.executorUserId, coreIsolationConfig(ctx.config.moduleEnv), [], network ?? true);
       const configDir = providers.configDir(live.executorUserId, agent.provider);
       // the session's uid must be able to reach the login dir (the daemon makes the dir itself theirs)
@@ -2364,6 +2402,7 @@ export class RunManager {
       }
       if (job.network) io.emit({ type: 'thinking', text: egressNote(job.network) });
     }
+    await this.#recordNetwork(live.runId, agent, options, Boolean(job.network), io.emit);
     await io.setStatus('running');
     const sink = this.#deviceSink(live, agent, io, options);
     // PLQ-434: a protocol v2 device relays approvals, so "full" runs there as ask_first and the
