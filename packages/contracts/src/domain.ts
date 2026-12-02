@@ -463,8 +463,9 @@ export interface Agent {
   planFirst?: boolean;
   /**
    * PLQ-540 (D52): the model this agent reviews code with: a concrete provider / model or "different
-   * from the author". Null / empty = the agent's own model. Only the first entry is used until
-   * several reviewers land (PLQ-541).
+   * from the author". Null / empty = the agent's own model. Up to 3: a workflow review step then
+   * starts one run per reviewer and merges the findings (PLQ-541); a single run (chat, automation
+   * `run_agent`) uses the first.
    */
   reviewModels?: ReviewerSpec[] | null;
 }
@@ -496,6 +497,11 @@ export interface AgentRunContext {
    * e.g. a workflow review step); merged with the task's recorded result versions (D28)
    */
   authorModels?: AuthorModel[];
+  /**
+   * PLQ-541 (D52): models the other reviewers of the same multi-model review already use;
+   * "different from the author" avoids them when it can
+   */
+  otherReviewers?: AuthorModel[];
   /** PLQ-540 (D52): the resolved reviewer of this run (set by the run manager, never by callers) */
   reviewer?: ReviewerChoice;
   projectId?: Id;

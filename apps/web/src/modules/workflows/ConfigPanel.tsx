@@ -1,7 +1,7 @@
 import { RunnerSelect } from '@/shell';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Lock, Trash2, X } from 'lucide-react';
-import type { Json, JsonObject, WorkflowNodeKind } from '@hive/contracts';
+import { Lock, Plus, Trash2, X } from 'lucide-react';
+import { MAX_REVIEWERS, type Json, type JsonObject, type WorkflowNodeKind } from '@hive/contracts';
 import { Badge, Button, cn, Field, Input, Select, Switch, Textarea } from '@/ui';
 import { edgeKind, type HiveFlowEdge, type HiveFlowNode } from './graph-utils';
 import { NODE_KIND_META } from './meta';
@@ -103,39 +103,53 @@ function ArtifactFields({ config, set }: { config: JsonObject; set: (k: string, 
  * provider clears the model (the server then takes that provider's recommended model), so a Codex
  * step never keeps a Claude model id. A stored value the provider no longer lists stays selectable.
  */
-/** PLQ-540: the step's reviewer rule as a select value: '' = agent setting, 'off', 'auto', 'model' */
-export function stepReviewerValue(config: JsonObject): '' | 'off' | 'auto' | 'model' {
+/** PLQ-540 / PLQ-541: the step's reviewer mode: '' = agent setting, 'off' = none, 'list' = the step's reviewers */
+export function stepReviewerValue(config: JsonObject): '' | 'off' | 'list' {
   const list = config['reviewers'];
   if (!Array.isArray(list)) return '';
-  if (list.length === 0) return 'off';
-  const first = list[0] as { kind?: unknown } | null;
-  return first && first.kind === 'different_from_author' ? 'auto' : 'model';
+  return list.length === 0 ? 'off' : 'list';
 }
 
+const AUTO = 'auto';
+const SEP = '/';
+const reviewerOption = (r: unknown): string => {
+  const x = (r ?? {}) as { kind?: unknown; provider?: unknown; model?: unknown };
+  return x.kind === 'model' ? `${str(x.provider)}${SEP}${str(x.model)}` : AUTO;
+};
+const reviewerFromOption = (v: string): JsonObject => {
+  if (v === AUTO) return { kind: 'different_from_author' };
+  const at = v.indexOf(SEP);
+  const provider = at < 0 ? v : v.slice(0, at);
+  const model = at < 0 ? '' : v.slice(at + 1);
+  return model ? { kind: 'model', provider, model } : { kind: 'model', provider };
+};
+
 /**
- * PLQ-540 (D52): who reviews in this step. "Different from the author" picks the model per run (the
- * provider / model fields are then left to the rule); a provider or model chosen above always wins.
- * "Code written by" names the step whose run wrote the code (default: the steps that work in the
- * task worktree).
+ * PLQ-540 / PLQ-541 (D52): who reviews in this step. The step's own reviewers (up to 3, each
+ * "different from the author" or a model) choose the provider and model of each run, so the
+ * provider / model fields above are cleared and locked; with several reviewers the step starts one
+ * run per reviewer and merges the findings. "Code written by" names the step whose run wrote the
+ * code (default: the steps that work in the task worktree).
  */
 function StepReviewerFields({ config, set, nodeIds }: { config: JsonObject; set: FormProps['set']; nodeIds: string[] }) {
-  const value = stepReviewerValue(config);
+  const providers = (useProviders().data ?? []).filter((p) => p.available);
+  const mode = stepReviewerValue(config);
+  const list = Array.isArray(config['reviewers']) ? (config['reviewers'] as Json[]) : [];
   const authorStep = str(config['authorStep']);
-  const first = Array.isArray(config['reviewers']) ? (config['reviewers'][0] as { provider?: unknown; model?: unknown } | undefined) : undefined;
-  const concrete = value === 'model' ? [str(first?.provider), str(first?.model)].filter(Boolean).join(' ') : '';
+  const setList = (next: Json[]) => set('reviewers', next);
   return (
-    <div className="space-y-1.5">
+    <div className="space-y-2">
       <div className="grid grid-cols-2 gap-2">
         <Field label={tr('stepReviewer')}>
           {(p) => (
             <Select
               {...p}
-              value={value}
+              value={mode}
               onChange={(e) => {
                 const next = e.target.value;
                 if (next === '') set('reviewers', undefined);
                 else if (next === 'off') set('reviewers', []);
-                else if (next === 'auto') {
+                else {
                   set('reviewers', [{ kind: 'different_from_author' }]);
                   set('provider', undefined);
                   set('model', undefined);
@@ -143,13 +157,12 @@ function StepReviewerFields({ config, set, nodeIds }: { config: JsonObject; set:
               }}
             >
               <option value="">{tr('defaultAgentSetting')}</option>
-              <option value="auto">{tr('reviewerAuto')}</option>
+              <option value="list">{tr('reviewerList')}</option>
               <option value="off">{tr('reviewerOff')}</option>
-              {value === 'model' && <option value="model">{concrete}</option>}
             </Select>
           )}
         </Field>
-        {value !== 'off' && (
+        {mode !== 'off' && (
           <Field label={tr('authorStep')}>
             {(p) => (
               <Select {...p} value={authorStep} onChange={(e) => set('authorStep', e.target.value || undefined)}>
@@ -164,6 +177,54 @@ function StepReviewerFields({ config, set, nodeIds }: { config: JsonObject; set:
           </Field>
         )}
       </div>
+      {mode === 'list' &&
+        list.map((r, i) => {
+          const value = reviewerOption(r);
+          const known = value === AUTO || providers.some((prov) => prov.models.some((m) => `${prov.id}${SEP}${m.id}` === value));
+          return (
+            <div key={i} className="flex items-end gap-2">
+              <div className="min-w-0 flex-1">
+                <Field label={tr('reviewerN', { n: i + 1 })}>
+                  {(p) => (
+                    <Select {...p} value={value} onChange={(e) => setList(list.map((x, k) => (k === i ? reviewerFromOption(e.target.value) : x)))}>
+                      <option value={AUTO}>{tr('reviewerAuto')}</option>
+                      {providers.map((prov) => (
+                        <optgroup key={prov.id} label={prov.name}>
+                          {prov.models.map((m) => (
+                            <option key={m.id} value={`${prov.id}${SEP}${m.id}`}>
+                              {m.label}
+                            </option>
+                          ))}
+                        </optgroup>
+                      ))}
+                      {!known && <option value={value}>{value.replace(SEP, ' ')}</option>}
+                    </Select>
+                  )}
+                </Field>
+              </div>
+              {list.length > 1 && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  icon={<X className="size-4" />}
+                  aria-label={tr('removeReviewerN', { n: i + 1 })}
+                  onClick={() => setList(list.filter((_, k) => k !== i))}
+                />
+              )}
+            </div>
+          );
+        })}
+      {mode === 'list' && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          {list.length < MAX_REVIEWERS && (
+            <Button type="button" variant="outline" size="sm" icon={<Plus className="size-4" />} onClick={() => setList([...list, { kind: 'different_from_author' }])}>
+              {tr('addReviewer')}
+            </Button>
+          )}
+          {list.length > 1 && <span className="text-xs text-muted">{tr('reviewerCost', { n: list.length })}</span>}
+        </div>
+      )}
       <p className="text-xs text-muted">{tr('stepReviewerHelp')}</p>
     </div>
   );
@@ -171,8 +232,8 @@ function StepReviewerFields({ config, set, nodeIds }: { config: JsonObject; set:
 
 function StepModelFields({ config, set, agent }: { config: JsonObject; set: FormProps['set']; agent: CatalogAgent | undefined }) {
   const providers = useProviders().data ?? [];
-  // PLQ-540: "different from the author" chooses the provider and model of each run
-  const byRule = stepReviewerValue(config) === 'auto';
+  // PLQ-540 / PLQ-541: the step's reviewers choose the provider and model of each run
+  const byRule = stepReviewerValue(config) === 'list';
   const usable = providers.filter((p) => p.available);
   const provider = str(config['provider']);
   const model = str(config['model']);
