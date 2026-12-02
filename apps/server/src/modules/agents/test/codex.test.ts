@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { approvalRisk, type AgentsService, type AuthTokenResponse } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
-import { writeFakePlugins } from '../../../../test/fake-provider.ts';
+import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 import * as repo from '../repo.ts';
 import type { AgentApproval, AgentDetails, AgentRunDetails, PersistedRunEvent, ProviderInfo } from '../types.ts';
 
@@ -177,5 +177,93 @@ describe('Codex provider (PLQ-427)', () => {
     expect(await repo.findConversationSession(t.db, agent.id, member.user.id, 'k539', 'codex')).toBe('codex-thread');
     expect(await repo.findRunSession(t.db, claudeRun, { agentId: agent.id, executorId: member.user.id, provider: 'codex' })).toBeNull();
     expect(await repo.findRunSession(t.db, codexRun, { agentId: agent.id, executorId: member.user.id, provider: 'codex' })).toBe('codex-thread');
+  });
+
+  describe('PLQ-540 (D52): reviewer models', () => {
+    const limitsAt = (provider: string, usedPercent: number) => ({
+      provider,
+      windows: [{ id: 'five_hour', label: 'Session (5 hours)', usedPercent, resetsAt: new Date(Date.now() + 3_600_000).toISOString() }],
+      fetchedAt: new Date().toISOString(),
+      stale: false,
+    });
+    const setLimits = (provider: string, usedPercent: number) => t.services.get('providers').recordLimits(member.user.id, provider, limitsAt(provider, usedPercent));
+    const runRow = async (runId: string) =>
+      (
+        await t.db<{ provider: string; model: string | null; context: { reviewer?: { reason: string; skipped: unknown[] } } }[]>`SELECT provider, model, context FROM agent_runs WHERE id = ${runId}`
+      )[0]!;
+    const reviewerAgent = async (name: string, reviewModels: unknown) =>
+      (await api<{ agent: AgentDetails }>('POST', '/api/agents', member.token, { name, provider: 'claude', model: 'sonnet', permissions: 'read_only', reviewModels })).body.agent;
+    const agents = () => t.services.agents as unknown as AgentsService;
+    // the fake Claude plugin reads its account state from here (connected by default)
+    beforeAll(() => void fakeState());
+
+    it('stores the agent setting and refuses a concrete reviewer the provider does not have', async () => {
+      const agent = await reviewerAgent('Reviewer setting', [{ kind: 'different_from_author' }]);
+      expect(agent.reviewModels).toEqual([{ kind: 'different_from_author' }]);
+      const bad = await api('PATCH', `/api/agents/${agent.id}`, member.token, { reviewModels: [{ kind: 'model', provider: 'codex', model: 'opus' }] });
+      expect(bad.status).toBe(400);
+      const two = await api('PATCH', `/api/agents/${agent.id}`, member.token, { reviewModels: [{ kind: 'different_from_author' }, { kind: 'model', provider: 'codex' }] });
+      expect(two.status).toBe(400);
+      const ok = await api<{ agent: AgentDetails }>('PATCH', `/api/agents/${agent.id}`, member.token, { reviewModels: [{ kind: 'model', provider: 'codex', model: 'gpt-6.2-sol' }] });
+      expect(ok.body.agent.reviewModels).toEqual([{ kind: 'model', provider: 'codex', model: 'gpt-6.2-sol' }]);
+      const off = await api<{ agent: AgentDetails }>('PATCH', `/api/agents/${agent.id}`, member.token, { reviewModels: null });
+      expect(off.body.agent.reviewModels).toBeNull();
+    });
+
+    it('"different from the author": code written with Claude is reviewed with Codex, and the run says so', async () => {
+      await fakeScenario(member.user.id, 'text');
+      await setLimits('codex', 10);
+      const agent = await reviewerAgent('Reviewer auto', [{ kind: 'different_from_author' }]);
+      const handle = await agents().runAgent(agent.id, { prompt: 'Review', actingUserId: member.user.id, context: { authorModels: [{ provider: 'claude', model: 'sonnet' }] } });
+      expect(handle).toMatchObject({ provider: 'codex', model: 'default', reviewer: { reason: 'other_provider', provider: 'codex', model: 'default' } });
+      expect(await handle.done).toMatchObject({ status: 'succeeded', result: expect.stringContaining('Codex says:') });
+      expect(await runRow(handle.runId)).toMatchObject({ provider: 'codex', model: 'default', context: { reviewer: { reason: 'other_provider' } } });
+      const events = await t.db<{ data: { type: string; text?: string } }[]>`SELECT data FROM agent_run_events WHERE run_id = ${handle.runId} ORDER BY seq`;
+      expect(events.map((e) => e.data.text ?? '')).toContain('Review with Codex default; the code was written with Claude sonnet.');
+    });
+
+    it('a provider at 95 % of the payer limit is skipped: another model of the author provider, with a notice', async () => {
+      await setLimits('codex', 96);
+      const agent = await reviewerAgent('Reviewer limit', [{ kind: 'different_from_author' }]);
+      const handle = await agents().runAgent(agent.id, { prompt: 'Review', actingUserId: member.user.id, context: { authorModels: [{ provider: 'claude', model: 'sonnet' }] } });
+      expect(handle).toMatchObject({ provider: 'claude', model: 'opus', reviewer: { reason: 'other_model', skipped: [{ provider: 'codex', why: 'limit', usedPercent: 96 }] } });
+      await handle.done;
+      await setLimits('codex', 10);
+    });
+
+    it('a concrete reviewer never falls back: a used-up Codex limit blocks the run ("Hand off…", D9)', async () => {
+      await setLimits('codex', 100);
+      const agent = await reviewerAgent('Reviewer concrete', [{ kind: 'model', provider: 'codex' }]);
+      const handle = await agents().runAgent(agent.id, { prompt: 'Review', actingUserId: member.user.id });
+      expect(handle).toMatchObject({ provider: 'codex', reviewer: { reason: 'model' } });
+      const done = await handle.done;
+      expect(done.status).toBe('failed');
+      expect(done.error).toMatch(/Codex is used up/);
+      expect((await runRow(handle.runId)).provider).toBe('codex');
+      await setLimits('codex', 10);
+    });
+
+    it('an explicit run provider / model wins over the reviewer rule; reviewer: null switches it off', async () => {
+      await fakeScenario(member.user.id, 'text');
+      const agent = await reviewerAgent('Reviewer explicit', [{ kind: 'model', provider: 'codex' }]);
+      const explicit = await agents().runAgent(agent.id, { prompt: 'x', actingUserId: member.user.id, provider: 'claude', model: 'opus' });
+      expect(explicit).toMatchObject({ provider: 'claude', model: 'opus' });
+      expect(explicit.reviewer).toBeUndefined();
+      await explicit.done;
+      const off = await agents().runAgent(agent.id, { prompt: 'x', actingUserId: member.user.id, reviewer: null });
+      expect(off).toMatchObject({ provider: 'claude', model: 'sonnet' });
+      await off.done;
+    });
+
+    it('the authors of a task are the runs behind its result versions (D28)', async () => {
+      const agent = await reviewerAgent('Author source', null);
+      const [run] = await t.db<{ id: string }[]>`
+        INSERT INTO agent_runs (agent_id, org_id, acting_user_id, prompt, provider, model, status) VALUES (${agent.id}, ${agent.orgId}, ${member.user.id}, 'x', 'codex', 'gpt-6.2-sol', 'succeeded') RETURNING id`;
+      const taskId = crypto.randomUUID();
+      const [review] = await t.db<{ id: string }[]>`
+        INSERT INTO agent_result_reviews (org_id, agent_id, task_id, workspace, base_sha) VALUES (${agent.orgId}, ${agent.id}, ${taskId}, ${`/tmp/ws-${taskId}`}, 'abc') RETURNING id`;
+      await t.db`INSERT INTO agent_result_versions (review_id, org_id, version, run_id, commit_sha, tree_sha) VALUES (${review!.id}, ${agent.orgId}, 1, ${run!.id}, 'c1', 't1')`;
+      expect(await repo.codeAuthorsOfTask(t.db, taskId)).toEqual([{ provider: 'codex', model: 'gpt-6.2-sol' }]);
+    });
   });
 });

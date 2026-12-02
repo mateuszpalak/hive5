@@ -14,7 +14,9 @@ import {
   type RunnerJob,
   type RunPayer,
   type RunPlanPhase,
+  type ReviewerSpec,
   type RunProvenance,
+  type AuthorModel,
   type RunStatus,
   type StopRuleRef,
   type TokenUsage,
@@ -67,6 +69,8 @@ interface AgentRow {
   sessionResetAt?: IsoDate | null;
   // PLQ-433 (235_agents_plan_first.sql)
   planFirst: boolean;
+  // PLQ-540 (243_agents_review_models.sql)
+  reviewModels: ReviewerSpec[] | null;
   // F11 (214_agents_status_line.sql)
   lineEmoji?: string | null;
   lineText?: string | null;
@@ -89,6 +93,7 @@ function toAgent(row: AgentRow, forViewer: boolean): AgentDetails {
     ownerId: row.ownerId ?? row.authorId ?? null,
     invocationPolicy: row.invocationPolicy ?? DEFAULT_AGENT_INVOCATION_POLICY,
     guards: guardSettingsOf(row.guards),
+    reviewModels: row.reviewModels?.length ? row.reviewModels : null,
     status: forViewer ? viewerStatus(row.status, row.turn, seenTurn) : row.status,
   };
 }
@@ -144,12 +149,13 @@ export async function insertAgent(db: Db, orgId: Id, input: AgentInputParsed, ex
   const [row] = await db<AgentRow[]>`
     INSERT INTO agents (org_id, slug, name, avatar, role, description, persona, traits, instructions, model, provider, skills, apps,
                         permissions, knowledge_scope, runner_target, author_id, version, source, source_slug, owner_id,
-                        invocation_policy, guards, plan_first)
+                        invocation_policy, guards, plan_first, review_models)
     VALUES (${orgId}, ${slug}, ${input.name}, ${input.avatar ?? null}, ${input.role}, ${input.description}, ${input.persona},
             ${input.traits}, ${input.instructions}, ${input.model}, ${input.provider}, ${input.skills}, ${input.apps},
             ${input.permissions}, ${db.json(input.knowledgeScope)}, ${input.runnerTarget}, ${extra.authorId},
             ${extra.version ?? '1.0.0'}, ${extra.source}, ${extra.sourceSlug ?? null}, ${extra.authorId},
-            ${input.invocationPolicy ? db.json(input.invocationPolicy as never) : null}, ${input.guards ? db.json(input.guards as never) : null}, ${input.planFirst})
+            ${input.invocationPolicy ? db.json(input.invocationPolicy as never) : null}, ${input.guards ? db.json(input.guards as never) : null}, ${input.planFirst},
+            ${input.reviewModels?.length ? db.json(input.reviewModels as never) : null})
     RETURNING *`;
   return toAgent(row!, false);
 }
@@ -180,8 +186,9 @@ const PATCHABLE = [
   'disabledBy',
   'sessionResetAt',
   'planFirst',
+  'reviewModels',
 ] as const;
-const JSON_COLUMNS = new Set<string>(['knowledgeScope', 'invocationPolicy', 'guards']);
+const JSON_COLUMNS = new Set<string>(['knowledgeScope', 'invocationPolicy', 'guards', 'reviewModels']);
 export type AgentRowPatch = Partial<Pick<AgentRow, (typeof PATCHABLE)[number]>>;
 
 export async function updateAgentRow(db: Db, agentId: Id, patch: AgentRowPatch): Promise<AgentDetails | null> {
@@ -436,6 +443,23 @@ export async function findRunSession(db: Queryable, runId: Id, input: { agentId:
       AND r.provider = ${input.provider}
       AND r.provider_session_id IS NOT NULL AND (a.session_reset_at IS NULL OR r.started_at > a.session_reset_at)`;
   return row?.providerSessionId ?? null;
+}
+
+/**
+ * PLQ-540 (D52): providers / models of the runs that produced result versions (D28) in a task's
+ * worktree: who wrote the task's code, revisions included. Newest first, distinct.
+ */
+export async function codeAuthorsOfTask(db: Queryable, taskId: Id): Promise<AuthorModel[]> {
+  const rows = await db<{ provider: string; model: string | null; at: IsoDate }[]>`
+    SELECT r.provider, r.model, max(v.created_at) AS at
+    FROM agent_result_versions v
+    JOIN agent_result_reviews rv ON rv.id = v.review_id
+    JOIN agent_runs r ON r.id = v.run_id
+    WHERE rv.task_id = ${taskId}
+    GROUP BY r.provider, r.model
+    ORDER BY at DESC
+    LIMIT 20`;
+  return rows.map((r) => ({ provider: r.provider, model: r.model }));
 }
 
 /** Active runs of an agent (`!stop`), those of one conversation first. */

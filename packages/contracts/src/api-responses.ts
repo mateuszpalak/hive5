@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { reviewerSpecsSchema } from './code-review.ts';
 import type { AuthConfigResponse, MeResponse } from './api.ts';
 import type {
   Actor,
@@ -267,6 +268,8 @@ export const agentDetailsSchema = conforms<AgentDetails>()(
     guards: droppable(unvalidatedObject<AgentGuardSettings>()),
     usage30d: droppable(unvalidatedObject<UsageTotals>().nullable()),
     planFirst: z.boolean().optional(),
+    /** PLQ-540: an unknown reviewer shape is dropped (the agent's own model) */
+    reviewModels: droppable(reviewerSpecsSchema.nullable()),
   }),
 );
 
