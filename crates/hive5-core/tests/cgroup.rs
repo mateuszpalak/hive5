@@ -20,15 +20,33 @@ fn limits_config() -> Value {
     json!({"isolation": {"cgroup": {"memoryMb": 512, "cpuPercent": 50, "maxProcesses": 100}}})
 }
 
-fn scope_works() -> bool {
-    std::process::Command::new("systemd-run")
+/// The user bus exactly as the daemon finds it (`hive5_core::cgroup::user_bus_env`), as a
+/// `DBUS_SESSION_BUS_ADDRESS` for the daemon (the harness drops `XDG_RUNTIME_DIR`), when
+/// `systemd-run --user --scope` works with only that environment. None: skip.
+fn scope_bus() -> Option<String> {
+    let uid = nix::unistd::geteuid().as_raw();
+    if uid == 0 {
+        return None; // a root daemon never uses systemd-run --user
+    }
+    let env: std::collections::HashMap<String, String> = std::env::vars().collect();
+    let bus = hive5_core::cgroup::user_bus_env(&env, uid, |p| p.exists())?;
+    let address = bus
+        .iter()
+        .find(|(k, _)| k == "DBUS_SESSION_BUS_ADDRESS")
+        .map(|(_, v)| v.clone())
+        .or_else(|| bus.iter().find(|(k, _)| k == "XDG_RUNTIME_DIR").map(|(_, v)| format!("unix:path={v}/bus")))?;
+    let ok = std::process::Command::new("systemd-run")
         .args(["--user", "--scope", "--quiet", "--collect", "--", "true"])
+        .env_clear()
+        .env("PATH", std::env::var("PATH").unwrap_or_default())
+        .env("DBUS_SESSION_BUS_ADDRESS", &address)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .status()
         .map(|s| s.success())
-        .unwrap_or(false)
+        .unwrap_or(false);
+    ok.then_some(address)
 }
 
 /// The cgroup v2 path of a process (`/sys/fs/cgroup/...`) once it contains `needle`.
@@ -88,16 +106,20 @@ async fn cgroup_off_reports_none() {
 
 #[tokio::test]
 async fn unavailable_backend_is_reported() {
-    // systemd mode without a user bus: no backend, a reason and a notice when limits are asked for
+    // systemd mode with a bus that does not exist: no backend, a reason and a notice when limits
+    // are asked for (as root: no systemd-run --user at all, also a reason)
     let mut d = TestDaemon::start().await;
     d.crash();
     d.extra_env.push(("HIVE5_CORE_CGROUP".into(), "systemd".into()));
-    d.extra_env.push(("DBUS_SESSION_BUS_ADDRESS".into(), String::new()));
+    d.extra_env.push(("DBUS_SESSION_BUS_ADDRESS".into(), "unix:path=/nonexistent/hive5-test/bus".into()));
     d.spawn().await;
     let mut c = d.client().await;
     let st = c.call("server.status", json!({})).await.unwrap();
     assert_eq!(st["isolation"]["cgroup"], "none");
-    assert!(st["isolation"]["cgroupReason"].as_str().unwrap_or_default().contains("bus"), "{st}");
+    assert!(st["isolation"]["cgroupReason"].as_str().is_some_and(|r| r.contains("systemd-run")), "{st}");
+    if nix::unistd::geteuid().is_root() {
+        return; // a root daemon starts agents only with a run-as uid (run_as.rs covers those)
+    }
     let r = c
         .call(
             "session.start",
@@ -114,13 +136,14 @@ async fn unavailable_backend_is_reported() {
 
 #[tokio::test]
 async fn systemd_scope_limits_and_cleanup() {
-    if !scope_works() {
-        eprintln!("skipped: systemd-run --user --scope does not work for this user (no user manager / session bus)");
+    let Some(bus) = scope_bus() else {
+        eprintln!("skipped: running as root, or systemd-run --user --scope does not work for this user (no user manager / session bus)");
         return;
-    }
+    };
     let mut d = TestDaemon::start_with(limits_config()).await;
     d.crash();
     d.extra_env.push(("HIVE5_CORE_CGROUP".into(), "systemd".into()));
+    d.extra_env.push(("DBUS_SESSION_BUS_ADDRESS".into(), bus));
     d.spawn().await;
     let mut c = d.client().await;
     let st = c.call("server.status", json!({})).await.unwrap();
@@ -133,6 +156,13 @@ async fn systemd_scope_limits_and_cleanup() {
     let pid = session_pid(&mut c, &sid).await;
     let cg = cgroup_of(pid, &format!("hive5-{sid}-")).await;
     assert_limits(&cg);
+    // the same pid is systemd-run, then env, then the shell: read the environment of the shell
+    for _ in 0..200 {
+        if std::fs::read_link(format!("/proc/{pid}/exe")).is_ok_and(|e| e.file_name().is_some_and(|n| n.to_string_lossy().ends_with("sh"))) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
     let environ = std::fs::read(format!("/proc/{pid}/environ")).unwrap();
     let environ = String::from_utf8_lossy(&environ);
     assert!(!environ.contains("DBUS_SESSION_BUS_ADDRESS=") && !environ.contains("XDG_RUNTIME_DIR="), "{environ}");
