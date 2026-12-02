@@ -4,6 +4,7 @@ import { Bot, ExternalLink, History, Link2, MessageSquare, MessageSquareText, Mo
 import { HandoffButton, ModuleSlot, platform, useSession } from '@/shell';
 import { Avatar, Badge, Button, ConfirmDialog, EmptyState, Markdown, Menu, Select, Spinner, Tabs, Textarea, cn, toast } from '@/ui';
 import { useCommentMutations, useDeleteTask, useTaskDetail, useUpdateTask } from './api';
+import { CommentBody } from './CommentBody';
 import { AssignAgentDialog, RunWorkflowDialog } from './dialogs';
 import { activityText, dateFromInput, dateInputValue, linkView, relativeTime, RUN_STATUS_LABEL } from './format';
 import { ActorAvatar, SourceBadge, actorDisplayName, useActorLookup } from './parts';
@@ -434,9 +435,7 @@ function Comments({ taskId, comments }: { taskId: string; comments: TaskComment[
                     </div>
                   </div>
                 ) : (
-                  <div className={cn('mt-0.5 rounded-xl px-3 py-2 text-sm', c.author.kind === 'agent' ? 'bg-accent-soft/40' : 'bg-surface-2')}>
-                    <Markdown>{c.body}</Markdown>
-                  </div>
+                  <CommentBody comment={c} />
                 )}
               </div>
             </li>
