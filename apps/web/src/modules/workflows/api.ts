@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import './types';
-import { workflowDraftResponseSchema, type GateRuleSet, type Id, type JsonObject, type WorkflowDraftRequest, type WorkflowDraftResponse, type WorkflowGraph } from '@hive/contracts';
+import { workflowDraftResponseSchema, type GateRuleSet, type Id, type JsonObject, type ProviderInfo, type WorkflowDraftRequest, type WorkflowDraftResponse, type WorkflowGraph } from '@hive/contracts';
 import { api, useSession, useWsEvent, useWsTopic } from '@/shell';
 import type { Catalog, GateRulesResponse, GateRulesRow, GraphIssue, PendingApproval, RunDetail, RunStep, RunView, TaskOption, WorkflowDetail, WorkflowListItem, WorkflowTemplate } from './types';
 
@@ -13,6 +13,7 @@ export const wfKeys = {
   version: (id: Id, version: number) => ['workflows', 'version', id, version] as const,
   templates: ['workflows', 'templates'] as const,
   catalog: (orgId: Id) => ['workflows', 'catalog', orgId] as const,
+  providers: (orgId: Id) => ['workflows', 'providers', orgId] as const,
   runs: (orgId: Id, filter: RunsFilter) => ['workflows', 'runs', orgId, filter] as const,
   runsAll: ['workflows', 'runs'] as const,
   run: (runId: Id) => ['workflows', 'run', runId] as const,
@@ -57,6 +58,16 @@ export function useTemplates() {
 export function useCatalog() {
   const { org } = useSession();
   return useQuery({ queryKey: wfKeys.catalog(org.id), queryFn: () => api.get<Catalog>(`${BASE}/catalog`), staleTime: 60_000 });
+}
+
+/** PLQ-539: the agent providers and their models (step provider / model pickers) */
+export function useProviders() {
+  const { org } = useSession();
+  return useQuery({
+    queryKey: wfKeys.providers(org.id),
+    queryFn: () => api.get<{ providers: ProviderInfo[] }>('/api/agents/providers').then((r) => r.providers),
+    staleTime: 60_000,
+  });
 }
 
 export function useRuns(filter: RunsFilter = {}) {

@@ -2,9 +2,10 @@ import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { approvalRisk, type AuthTokenResponse } from '@hive/contracts';
+import { approvalRisk, type AgentsService, type AuthTokenResponse } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import { writeFakePlugins } from '../../../../test/fake-provider.ts';
+import * as repo from '../repo.ts';
 import type { AgentApproval, AgentDetails, AgentRunDetails, PersistedRunEvent, ProviderInfo } from '../types.ts';
 
 /**
@@ -132,5 +133,49 @@ describe('Codex provider (PLQ-427)', () => {
     expect((await handle.done).result).toBe('Done.');
     const rows = await t.db<{ n: number }[]>`SELECT count(*)::int AS n FROM agent_approvals WHERE run_id = ${runId}`;
     expect(rows[0]!.n).toBe(0);
+  });
+
+  it('PLQ-539: a Claude agent runs one run on Codex; the run, its usage and its handle name the provider', async () => {
+    await fakeScenario(member.user.id, 'text');
+    const agent = (await api<{ agent: AgentDetails }>('POST', '/api/agents', member.token, { name: 'Reviewer 539', provider: 'claude', model: 'sonnet', permissions: 'read_only' })).body.agent;
+    const agents = t.services.agents as unknown as AgentsService;
+    const handle = await agents.runAgent(agent.id, { prompt: 'Review this', actingUserId: member.user.id, provider: 'codex' });
+    expect(handle).toMatchObject({ provider: 'codex', model: 'default' });
+    // the reply comes from the fake `codex app-server`, not from the Claude plugin
+    expect(await handle.done).toMatchObject({ status: 'succeeded', result: expect.stringContaining('Codex says:') });
+    await t.bus.idle();
+    const [row] = await t.db<{ provider: string; model: string | null }[]>`SELECT provider, model FROM agent_runs WHERE id = ${handle.runId}`;
+    expect(row).toEqual({ provider: 'codex', model: 'default' });
+    const [usage] = await t.db<{ provider: string }[]>`SELECT provider FROM agent_turn_usage WHERE run_id = ${handle.runId}`;
+    expect(usage?.provider).toBe('codex');
+    // the agent's own settings are untouched
+    expect((await api<{ agent: AgentDetails }>('GET', `/api/agents/${agent.id}`, member.token)).body.agent).toMatchObject({ provider: 'claude', model: 'sonnet' });
+  });
+
+  it("PLQ-539: a run override is checked against the provider's models", async () => {
+    const agent = (await api<{ agent: AgentDetails }>('POST', '/api/agents', member.token, { name: 'Reviewer 539b', provider: 'claude', model: 'sonnet' })).body.agent;
+    const agents = t.services.agents as unknown as AgentsService;
+    await expect(agents.runAgent(agent.id, { prompt: 'x', actingUserId: member.user.id, provider: 'codex', model: 'opus' })).rejects.toMatchObject({ status: 400 });
+    await expect(agents.runAgent(agent.id, { prompt: 'x', actingUserId: member.user.id, provider: 'nope' })).rejects.toMatchObject({ status: 400 });
+    await expect(agents.runAgent(agent.id, { prompt: 'x', actingUserId: member.user.id, model: 'gpt-6.2-sol' })).rejects.toMatchObject({ status: 400 });
+    const [n] = await t.db<{ n: number }[]>`SELECT count(*)::int AS n FROM agent_runs WHERE agent_id = ${agent.id}`;
+    expect(n!.n).toBe(0);
+  });
+
+  it('PLQ-539: a conversation resumes only a session of the same provider', async () => {
+    const agent = (await api<{ agent: AgentDetails }>('POST', '/api/agents', member.token, { name: 'Resume 539', provider: 'claude', model: 'sonnet' })).body.agent;
+    const insert = async (provider: string, session: string, at: string) => {
+      const [r] = await t.db<{ id: string }[]>`
+        INSERT INTO agent_runs (agent_id, org_id, acting_user_id, prompt, context, provider, model, status, provider_session_id, started_at)
+        VALUES (${agent.id}, ${agent.orgId}, ${member.user.id}, 'x', ${t.db.json({ conversationKey: 'k539' })}, ${provider}, null, 'succeeded', ${session}, ${at})
+        RETURNING id`;
+      return r!.id;
+    };
+    const claudeRun = await insert('claude', 'claude-session', '2026-12-01T10:00:00Z');
+    const codexRun = await insert('codex', 'codex-thread', '2026-12-01T11:00:00Z');
+    expect(await repo.findConversationSession(t.db, agent.id, member.user.id, 'k539', 'claude')).toBe('claude-session');
+    expect(await repo.findConversationSession(t.db, agent.id, member.user.id, 'k539', 'codex')).toBe('codex-thread');
+    expect(await repo.findRunSession(t.db, claudeRun, { agentId: agent.id, executorId: member.user.id, provider: 'codex' })).toBeNull();
+    expect(await repo.findRunSession(t.db, codexRun, { agentId: agent.id, executorId: member.user.id, provider: 'codex' })).toBe('codex-thread');
   });
 });

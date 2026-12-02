@@ -32,6 +32,13 @@ Agents (PLAN §4) and users' AI accounts (PLAN §5): agent definitions, working/
   `project.settings.repoPath | repoUrl | githubRepo`. `channelId/threadId` (default target of
   `post_message`), `transcript` (added to the system prompt unless already in the prompt), `conversationKey`
   (resume the provider session of the previous run with the same key, agent and user), `runnerTarget` (`server` | `my-device` | `device:<id>`).
+- **Provider and model per run** (PLQ-539): `runAgent({ provider?, model? })` runs one run on another provider / model
+  than the agent's settings (`run-model.ts`). An override is checked against the provider's manifest (unknown or
+  coming-soon provider, or a model the provider does not list: HTTP 400, no run row); a provider override without a
+  model takes that provider's first (recommended) model. `agent_runs.provider/model` record what the run used, and
+  everything after the start (runtime choice, account and limit checks, the 95 % pause, plan-first support, usage,
+  restarts and resumes) follows the run, not the agent. A provider session is resumed only on the provider that created
+  it (`findConversationSession` / `findRunSession` filter on `provider`). The run handle carries `provider` / `model`.
 - **Accounts**: `CLAUDE_CONFIG_DIR = <HIVE_DATA_DIR>/users/<userId>/claude`; runs fail fast when the acting user has no connected account.
 - **Status**: raw `agents.status` + `turn`; per-user `agent_seen.seen_turn` turns `done` into `idle` (`POST /:id/seen`).
 - **Choice cards**: `ask_choices` posts a question with lettered options (A–F) into the run's conversation (read-only tool, no

@@ -90,6 +90,7 @@ import { buildHiveTools, type HiveToolsContext } from './tools.ts';
 import { listOpenQuestions, MAX_OPEN_QUESTIONS, openQuestionsText } from './open-questions.ts';
 import { isPendingSuggestion, replyStylePerson } from './learning.ts';
 import { createPause, duePauses, getPause, openPauseOf, pauseLink, pauseNoticeLink, pauseTitleMessage, settlePause } from './limit-pause.ts';
+import { resolveRunModel } from './run-model.ts';
 import { RUNNER_SERVER, type AgentDetails } from './types.ts';
 import { channelPlanFirst, createPlan, pendingPlanOf, planNoticeLink, settlePlan } from './plans.ts';
 import { exitPlanModeText, guardToolsWhilePlanning, PLAN_READ_ONLY_REFUSAL, PLAN_SUBMITTED_MESSAGE, submitPlanTool } from './plan-tools.ts';
@@ -132,6 +133,12 @@ function restartRestartPrompt(prompt: string): string {
   return `${prompt}\n\n(Note: the previous attempt at this work was interrupted by a Hive5 restart. Check what was already done in the working directory and finish the task.)`;
 }
 
+/** PLQ-539: the agent as one run sees it: its provider and model are the run's. */
+function withRunModel(agent: AgentDetails, run: { provider: string; model: string | null }): AgentDetails {
+  if (agent.provider === run.provider && (run.model === null || agent.model === run.model)) return agent;
+  return { ...agent, provider: run.provider || agent.provider, model: run.model ?? (agent.provider === run.provider ? agent.model : '') };
+}
+
 /** In-memory live run: buffers events for late subscribers and exposes the AgentRunHandle API. */
 export class LiveRun implements AgentRunHandle {
   readonly runId: Id;
@@ -140,6 +147,9 @@ export class LiveRun implements AgentRunHandle {
   readonly actingUserId: Id;
   /** whose Claude account / device / uid executes the run (PLAN §5a; = actingUserId unless handed off) */
   readonly executorUserId: Id;
+  /** PLQ-539: the provider and model of the run (may differ from the agent's settings) */
+  readonly provider?: string;
+  readonly model?: string | null;
   readonly abort = new AbortController();
   readonly done: Promise<AgentRunResult>;
   readonly #buffer: AgentRunEvent[] = [];
@@ -172,8 +182,10 @@ export class LiveRun implements AgentRunHandle {
   /** PLQ-433: the plan handed over in this turn; the run parks for it when the turn ends */
   planSubmitted: RunPlan | null = null;
 
-  constructor(input: { runId: Id; agentId: Id; orgId: Id; actingUserId: Id; executorUserId?: Id | null }) {
+  constructor(input: { runId: Id; agentId: Id; orgId: Id; actingUserId: Id; executorUserId?: Id | null; provider?: string; model?: string | null }) {
     this.runId = input.runId;
+    if (input.provider !== undefined) this.provider = input.provider;
+    if (input.model !== undefined) this.model = input.model;
     this.agentId = input.agentId;
     this.orgId = input.orgId;
     this.actingUserId = input.actingUserId;
@@ -444,9 +456,14 @@ export class RunManager {
   async start(agentId: Id, options: RunAgentOptions): Promise<LiveRun> {
     const { ctx } = this.#d;
     if (this.#closing) throw new HttpError(503, 'shutting_down', sm('serverShuttingDown'));
-    const agent = await repo.getAgent(ctx.db, agentId);
-    if (!agent || agent.archivedAt) throw notFound(sm('agentNotFound'));
-    const callerRole = await ctx.auth.assertOrgRole(options.actingUserId, agent.orgId);
+    const stored = await repo.getAgent(ctx.db, agentId);
+    if (!stored || stored.archivedAt) throw notFound(sm('agentNotFound'));
+    const callerRole = await ctx.auth.assertOrgRole(options.actingUserId, stored.orgId);
+    // PLQ-539: the run's provider and model (an override is checked against the provider's
+    // manifest); from here on `agent` carries them, so the runtime, the account and limit checks,
+    // plan-first support and usage all follow the run, not the agent's settings
+    const runModel = await resolveRunModel({ agent: stored, provider: options.provider, model: options.model, providers: () => this.#d.providers.info() });
+    const agent = withRunModel(stored, runModel);
     // PLQ-414 "shared agent, the caller pays": the payer is the human behind the trigger (the
     // acting user) or, after an accepted handoff (PLAN §5a), the executor. Never anyone else.
     const executorId = resolveRunPayer({ actingUserId: options.actingUserId, executorUserId: options.executorUserId ?? null, context: options.context ?? null }).userId;
@@ -535,8 +552,8 @@ export class RunManager {
       executorUserId: executorId === options.actingUserId ? null : executorId,
       prompt,
       context,
-      provider: agent.provider,
-      model: options.model ?? agent.model,
+      provider: runModel.provider,
+      model: runModel.model,
       runner,
       runtime,
       idempotencyKey,
@@ -548,7 +565,7 @@ export class RunManager {
       const existing = idempotencyKey ? await this.#existingRun(agentId, idempotencyKey) : null;
       if (existing) return existing;
     }
-    const live = new LiveRun({ runId: run.id, agentId, orgId: agent.orgId, actingUserId: options.actingUserId, executorUserId: executorId });
+    const live = new LiveRun({ runId: run.id, agentId, orgId: agent.orgId, actingUserId: options.actingUserId, executorUserId: executorId, provider: runModel.provider, model: runModel.model });
     live.planPhase = planFirst ? 'planning' : null;
     this.#live.set(run.id, live);
     if (options.signal) {
@@ -560,7 +577,8 @@ export class RunManager {
       { runId: run.id, agentId, orgId: agent.orgId, actingUserId: options.actingUserId, ...(executorId !== options.actingUserId ? { executorUserId: executorId } : {}) },
       { audience: { org: agent.orgId } },
     );
-    void this.#execute(live, agent, { ...options, prompt, context }).catch((err: unknown) => ctx.log.error({ err, runId: run.id }, 'agent run crashed'));
+    const runOptions = { ...options, prompt, context, provider: runModel.provider, ...(runModel.model ? { model: runModel.model } : {}) };
+    void this.#execute(live, agent, runOptions).catch((err: unknown) => ctx.log.error({ err, runId: run.id }, 'agent run crashed'));
     return live;
   }
 
@@ -911,7 +929,8 @@ export class RunManager {
         if (execLive.finished) return;
         const io = this.#ios.get(runId);
         void repo.getRun(this.#d.ctx.db, runId).then(async (run) => {
-          const agent = run ? await repo.getAgent(this.#d.ctx.db, run.agentId) : null;
+          const stored = run ? await repo.getAgent(this.#d.ctx.db, run.agentId) : null;
+          const agent = run && stored ? withRunModel(stored, run) : null;
           if (run && agent && io && !execLive.finished) {
             execLive.execution = null;
             await this.#finalize(
@@ -2301,12 +2320,14 @@ export class RunManager {
     const { ctx } = this.#d;
     const run = await repo.getRun(ctx.db, runId);
     if (!run) return null;
-    const agent = await repo.getAgent(ctx.db, run.agentId);
-    if (!agent) return null;
+    const stored = await repo.getAgent(ctx.db, run.agentId);
+    if (!stored) return null;
+    // PLQ-539: a rehydrated run goes on with the provider and model it started with
+    const agent = withRunModel(stored, run);
     let live = this.#live.get(runId);
     let io = live ? this.#ios.get(runId) : undefined;
     if (!live) {
-      live = new LiveRun({ runId, agentId: run.agentId, orgId: run.orgId, actingUserId: run.actingUserId, executorUserId: run.executorUserId ?? null });
+      live = new LiveRun({ runId, agentId: run.agentId, orgId: run.orgId, actingUserId: run.actingUserId, executorUserId: run.executorUserId ?? null, provider: run.provider, model: run.model });
       live.status = run.status;
       live.startedAt = new Date(run.startedAt).getTime() || Date.now();
       live.planPhase = run.planPhase ?? null;
@@ -2428,10 +2449,11 @@ export class RunManager {
     const { db } = this.#d.ctx;
     if (!this.#caps(options).resume) return null;
     const key = options.context['conversationKey'];
-    const byKey = typeof key === 'string' ? await repo.findConversationSession(db, agent.id, options.actingUserId, key) : null;
+    // PLQ-539: a session is resumed only on the provider that created it (`agent` carries the run's)
+    const byKey = typeof key === 'string' ? await repo.findConversationSession(db, agent.id, options.actingUserId, key, agent.provider) : null;
     if (byKey) return byKey;
     const from = options.context['resumeRunId'];
-    return typeof from === 'string' ? repo.findRunSession(db, from, { agentId: agent.id, executorId: options.executorUserId ?? options.actingUserId }) : null;
+    return typeof from === 'string' ? repo.findRunSession(db, from, { agentId: agent.id, executorId: options.executorUserId ?? options.actingUserId, provider: agent.provider }) : null;
   }
 
   /**

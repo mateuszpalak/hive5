@@ -32,7 +32,9 @@ Postgres, resumed after restart), nodes `start | end | agent | approval | condit
   "edges": [{ "id": "e1", "source": "gate", "target": "plan", "condition": "reject" }] }
 ```
 
-Node config: see the doc comment at the top of `graph.ts`. Edge `condition`: empty = always
+Node config: see the doc comment at the top of `graph.ts`. An agent step may set `provider` and
+`model` (PLQ-539, select fields in the editor; the agents module checks them); its output always
+carries `agentRunId`, `provider` and `model` of the run that produced the result. Edge `condition`: empty = always
 (from an approval: approve path), `approve`/`reject`, `true`/`false` (from conditions), `else`, or any
 expression (`output`, `decision`, `result`, `comment`, `steps.<id>.*`, `context.*`, `task.*` in scope).
 Joins: a node waits for all its non-loop incoming edges to settle (`config.join: 'any'` starts on the

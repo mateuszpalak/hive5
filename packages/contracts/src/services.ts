@@ -179,7 +179,16 @@ export interface RunAgentOptions {
   context?: AgentRunContext;
   /** working directory (e.g. git worktree of the task); defaults to an agent scratch workspace */
   cwd?: string;
-  /** override model for this run */
+  /**
+   * PLQ-539: provider for this run (e.g. `codex` for a Claude agent); default: the agent's
+   * provider. Checked against the installed providers; the run, its limits and its usage then
+   * count on this provider's account of the payer.
+   */
+  provider?: string;
+  /**
+   * override model for this run; checked against the run provider's models (PLQ-539). Absent with
+   * a `provider` other than the agent's: that provider's first (recommended) model.
+   */
   model?: string;
   signal?: AbortSignal;
   /** v2: files given to the agent with the prompt (also copied into context.attachments) */
@@ -211,6 +220,9 @@ export interface AgentRunResult {
 export interface AgentRunHandle {
   runId: Id;
   agentId: Id;
+  /** PLQ-539: the provider and model the run uses (absent on handles that don't know them) */
+  provider?: string;
+  model?: string | null;
   /** live events; iterating after completion replays buffered events then ends */
   events: AsyncIterable<AgentRunEvent>;
   /** subscribe to events; returns unsubscribe */

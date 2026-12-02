@@ -1,0 +1,81 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import type { JsonObject, ProviderInfo } from '@hive/contracts';
+import type { HiveFlowNode } from './graph-utils';
+import type { Catalog } from './types';
+
+/** PLQ-539: the provider and model pickers of an agent step (no free-text model any more). */
+
+const providers = [
+  {
+    id: 'claude',
+    name: 'Claude',
+    available: true,
+    models: [
+      { id: 'sonnet', label: 'Claude Sonnet' },
+      { id: 'opus', label: 'Claude Opus' },
+    ],
+  },
+  {
+    id: 'codex',
+    name: 'Codex',
+    available: true,
+    models: [
+      { id: 'default', label: 'Default Codex model' },
+      { id: 'gpt-6.2-sol', label: 'GPT-6.2-Sol' },
+    ],
+  },
+  { id: 'gemini', name: 'Gemini', available: false, models: [] },
+] as unknown as ProviderInfo[];
+vi.mock('./api', () => ({ useProviders: () => ({ data: providers }) }));
+vi.mock('@/shell', async () => ({
+  ...(await vi.importActual<object>('@/lib/i18n')),
+  ...(await vi.importActual<typeof import('@/lib/shortcuts')>('@/lib/shortcuts')),
+  useSession: () => ({ user: { id: 'u1' }, hasRole: () => true }),
+  RunnerSelect: () => null,
+}));
+
+const { NodeConfigPanel } = await import('./ConfigPanel');
+
+afterEach(cleanup);
+
+const catalog = {
+  agents: [{ id: 'a1', slug: 'code-reviewer', name: 'Code Reviewer', avatar: null, role: '', status: 'idle', provider: 'claude', model: 'sonnet' }],
+  members: [],
+  actions: [],
+} as unknown as Catalog;
+
+function panel(config: JsonObject) {
+  const node: HiveFlowNode = { id: 'review', type: 'hive', position: { x: 0, y: 0 }, data: { kind: 'agent', label: 'Review', config: { agentSlug: 'code-reviewer', instruction: 'x', ...config } } };
+  const onChange = vi.fn();
+  render(<NodeConfigPanel node={node} catalog={catalog} nodeIds={['review']} incomingCount={1} onChange={onChange} onDelete={vi.fn()} onClose={vi.fn()} />);
+  return { onChange, provider: screen.getByLabelText('Dostawca') as HTMLSelectElement, model: screen.getByLabelText('Model') as HTMLSelectElement };
+}
+
+const options = (s: HTMLSelectElement) => [...s.options].map((o) => o.textContent);
+
+describe('agent step provider and model (PLQ-539)', () => {
+  it("defaults to the agent's settings and lists only available providers", () => {
+    const { provider, model } = panel({});
+    expect(provider.value).toBe('');
+    expect(options(provider)).toEqual(['Ustawienie agenta (Claude)', 'Claude', 'Codex']);
+    expect(options(model)).toEqual(['Ustawienie agenta (Claude Sonnet)', 'Claude Sonnet', 'Claude Opus']);
+  });
+
+  it('switching the provider clears the model; the list shows that provider models', () => {
+    const { onChange, provider } = panel({ model: 'opus' });
+    fireEvent.change(provider, { target: { value: 'codex' } });
+    const last = onChange.mock.calls.at(-1)![0] as { config: JsonObject };
+    expect(last.config).toMatchObject({ provider: 'codex' });
+    expect(last.config).not.toHaveProperty('model');
+    cleanup();
+    const again = panel({ provider: 'codex' });
+    expect(options(again.model)).toEqual(['Zalecany model dostawcy', 'Default Codex model', 'GPT-6.2-Sol']);
+  });
+
+  it('keeps a stored model the provider does not list (old free-text values stay visible)', () => {
+    const { model } = panel({ model: 'claude-opus-4-1' });
+    expect(model.value).toBe('claude-opus-4-1');
+    expect(options(model)).toContain('claude-opus-4-1');
+  });
+});
