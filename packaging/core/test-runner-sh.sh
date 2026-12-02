@@ -121,7 +121,7 @@ grep -qF "$token" <<<"$out" && die "the token was printed" || ok "token never pr
 unit=$(in_c systemctl cat hive5-runner)
 for line in 'User=hive5' 'After=network-online.target' 'Wants=network-online.target' 'Restart=on-failure' 'RestartPreventExitStatus=2 3 4' \
   'ExecStart=/usr/local/bin/hive5-core daemon --foreground --runner' 'Environment=HIVE5_CORE_STATE_DIR=/var/lib/hive5/core' \
-  'NoNewPrivileges=yes' 'ProtectSystem=full' 'PrivateTmp=yes' 'WantedBy=multi-user.target'; do
+  'NoNewPrivileges=yes' 'ProtectSystem=full' 'PrivateTmp=yes' 'Delegate=yes' 'Environment=HIVE5_CORE_CGROUP=delegated' 'WantedBy=multi-user.target'; do
   grep -qxF "$line" <<<"$unit" || die "unit is missing: $line"
 done
 ok "unit has the expected settings"

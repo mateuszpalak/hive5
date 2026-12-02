@@ -215,8 +215,8 @@ enable --now hive5-core`, `loginctl enable-linger` on headless machines). Stop d
   method gone); additive changes keep it and add a capability. Daemons built before PLQ-424 send
   neither field and count as revision 0 with unknown capabilities.
 - `capabilities` are stable ids of what the daemon build understands (`json-schema`,
-  `session-update`, `agent-guards`, `setting-sources`, `plugin-dirs`, `herdr`, `egress-proxy`);
-  never renamed.
+  `session-update`, `agent-guards`, `setting-sources`, `plugin-dirs`, `herdr`, `herdr-live`,
+  `claude-sessions`, `egress-proxy`, `cgroup-limits`); never renamed.
   `features` stays what is usable on this machine (bwrap, run_as …).
 - The TS client (`@hive/hive5-core-client`) sends its revision in the hello and checks the answer
   with `coreCompatibility` (`packages/contracts/src/core-contract.ts`): a daemon older than
@@ -299,7 +299,7 @@ Params/results exactly as `CoreMethods` in `protocol.ts`. Summary and semantics:
 
 | method | what |
 |---|---|
-| `server.hello` | handshake (§3, §3.1); returns `{protocol, version, daemonId, startedAt, features, connectionId, contractRevision, capabilities}`. `features` ⊆ `agent, terminal, approvals, runner, run_as, bwrap, replay` |
+| `server.hello` | handshake (§3, §3.1); returns `{protocol, version, daemonId, startedAt, features, connectionId, contractRevision, capabilities}`. `features` ⊆ `agent, terminal, approvals, runner, run_as, bwrap, cgroup, replay` |
 | `server.status` | `CoreDaemonInfo` (contracts): version, pid, socket, state dir, session counts, runner info, isolation availability |
 | `server.stop {drain?, timeoutSec?}` | stop; `drain` waits for running agent turns (default 60 s), then suspends agents and ends terminals; emits `server.stopping` |
 | `rpc.discover` | the OpenRPC document |
@@ -592,7 +592,8 @@ restart) never affect sessions. A daemon *upgrade* drains first (`server.stop {d
   "env": { "allow": ["GH_TOKEN"], "set": { "GIT_TERMINAL_PROMPT": "0" } },
   "isolation": { "runAs": { "enabled": false, "uidRange": [20000, 29999], "sharedGid": 1000,
                             "configRoots": ["/data/users"] },
-                 "sandbox": "none", "required": false },
+                 "sandbox": "none", "required": false,
+                 "cgroup": { "mode": "auto", "memoryMb": 4096, "cpuPercent": 200, "maxProcesses": 4096 } },
   "herdr": { "export": false, "import": false }
 }
 ```
@@ -694,8 +695,51 @@ Enabling bwrap needs a host/container that grants user namespaces (then `HIVE5_C
 
 ### 9.5 Limits
 
-`isolation.limits` → `setrlimit` (`RLIMIT_AS` from `memoryMb`, `RLIMIT_NPROC`, `RLIMIT_NOFILE`)
-on unix. Children run in their own process group (signals go to the group; kill is reliable).
+Children run in their own process group (signals go to the group; kill is reliable). On top of
+that, every session gets **CPU, memory and pids limits through cgroups v2** where the host offers
+them (PLQ-552), and rlimits otherwise.
+
+**Backends** (probed once at startup, Linux only; `isolation.cgroup.mode`, overridden by the
+`HIVE5_CORE_CGROUP` environment variable: `auto` (default) | `delegated` | `systemd` | `off`):
+
+| backend (`cgroup`) | when | how |
+|---|---|---|
+| `delegated` | the daemon runs in a cgroup it may manage: a systemd unit with `Delegate=yes` (`auto` trusts the `trusted.delegate` / `user.delegate` xattr systemd sets; `delegated` skips that check, which units whose daemon cannot read the xattr need, e.g. the VPS runner unit and the user unit in `packaging/linux`) | at startup the daemon moves the processes of its cgroup into the leaf `<cgroup>/daemon` (cgroup v2 has no processes in inner nodes), enables `+cpu +memory +pids` in its `cgroup.subtree_control`, checks them on a throwaway child and removes empty `hive5-*` children of an earlier run. Every session gets `<cgroup>/hive5-<sessionId>` with `memory.max`, `cpu.max` and `pids.max` (rewritten on every respawn). Agent processes join it in the forked child **before** the uid switch and `exec` (they never run outside it); terminals join right after the PTY spawn (portable-pty has no pre-exec hook). Works for run-as sessions (§9.3): the root daemon places the process before `setuid`, and the session uid cannot write the root-owned cgroup files |
+| `systemd_scope` | no delegation, a non-root daemon and a working `systemd-run --user` (a desktop or user session: `XDG_RUNTIME_DIR` / `DBUS_SESSION_BUS_ADDRESS` from the daemon's environment, which systemd user units and login sessions have; without them the standard socket `/run/user/<uid>/bus` when it exists, e.g. a daemon started from `su` or a clean environment) | every session process runs as `systemd-run --user --scope --quiet --collect --unit=hive5-<sessionId>-<n>.scope -p MemoryMax=… -p CPUQuota=…% -p TasksMax=… -- env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS <bwrap …> <program>`. The bus variables reach `systemd-run` only (unless `env.allow` passes them on anyway). The probe runs one scope and reads the controllers the user manager may enable |
+| `none` | not Linux, no cgroup v2 at `/sys/fs/cgroup`, no backend above, a run-as session without delegation (`systemd-run --user` cannot place another uid), or `mode: off` | the rlimits below |
+
+**Limits** (per session): `isolation.limits` of the request, else `isolation.cgroup` of the config,
+else the default; `0` = no limit.
+
+| request / config | cgroup | default | without cgroups |
+|---|---|---|---|
+| `memoryMb` | `memory.max` / `MemoryMax` | 75 % of the machine's memory | `RLIMIT_AS` (only when requested) |
+| `cpuPercent` (percent of one CPU, 150 = 1.5 CPUs) | `cpu.max` (`<percent × 1000> 100000`) / `CPUQuota` | 80 % of all CPUs | ignored |
+| `maxProcesses` | `pids.max` / `TasksMax` | 4096 | `RLIMIT_NPROC` (only when requested; counts every process of the uid) |
+| `openFiles` (request only) | | | `RLIMIT_NOFILE` |
+
+With a cgroup, `memoryMb` and `maxProcesses` are not set as rlimits as well (`RLIMIT_AS` limits
+address space, not memory, and breaks runtimes that reserve a lot of it). A limit whose
+controller the backend does not offer is dropped.
+
+**Reporting.** `session.isolation.cgroup` says what a session got (`none` | `delegated` |
+`systemd_scope`); `server.status` → `isolation.cgroup` and, on Linux when cgroups are not off but
+no backend works, `isolation.cgroupReason`; `features` contains `cgroup` when a backend works; the
+daemon logs the result at startup. When a session asks for `limits` (or the mode is set
+explicitly) on Linux and gets no cgroup, an `agent.event {thinking: "Cgroup limits unavailable
+(<reason>): the session runs with rlimits only."}` follows `session.created`, like the sandbox
+notice (§9.4). macOS and Windows: no cgroups, rlimits as before, no notice.
+
+**Cleanup.** When a session exits (`session.kill`, retention, daemon restart) or is removed, the
+daemon kills what is left in its cgroup (`cgroup.kill`, or `SIGKILL` to every listed pid on
+kernels before 5.14) and removes it, or stops its scopes (`systemctl --user stop --no-block
+'hive5-<sessionId>-*.scope'`). This also ends processes that left the process group (`setsid`,
+daemonized dev servers). Empty scopes are collected by systemd on their own.
+
+**Not covered.** A session running as the daemon's own uid without bwrap can see
+`/sys/fs/cgroup` and could rewrite the limits of its own delegated cgroup (same owner); bwrap
+(§9.4) does not mount `/sys`, run-as sessions do not own their cgroup files. `memory.swap.max`
+is not set (a session may still swap).
 
 ### 9.6 Threat model (D53)
 
@@ -725,6 +769,7 @@ sessions away from another user's files.
 | per-user uid (§9.3) | one user's sessions cannot read another user's files | central server only (root daemon) |
 | bubblewrap (§9.4) | writes and reads outside the binds (`$HOME`, other repositories) | VPS runners (`runner.sh` writes `sandbox: "auto"`) |
 | rlimits, process group (§9.5) | runaway address space, fork bombs, open files; reliable kill | everywhere on unix when `limits` are set |
+| cgroup v2 limits (§9.5, PLQ-552) | CPU, memory and pids per session; leftovers killed when the session ends | Linux with a delegated cgroup (VPS runner unit, user unit) or `systemd-run --user` (desktop session) |
 | permission modes, guard hooks, approvals (§6.4, D32, D33) | policy inside the agent CLI: what it may do without asking | everywhere; this is **policy, not an OS boundary** |
 
 **Gaps (as of D53).**
@@ -740,7 +785,8 @@ sessions away from another user's files.
    sandbox. A container would not change this; hiding it needs credential injection, which D53
    keeps out of scope.
 4. **No CPU or memory limits.** `RLIMIT_AS` is not a resident memory limit and there is no CPU
-   limit; a session can starve the machine.
+   limit; a session can starve the machine. (Closed on Linux by PLQ-552 where the host offers
+   cgroups, §9.5; macOS, Windows and the central server container keep rlimits only.)
 5. **No syscall filter.** bwrap loads no seccomp filter, and all of `/etc` is readable.
 6. **The central server runs unsandboxed** (`HIVE5_CORE_SANDBOX=none`, §9.4).
 7. **Windows has no sandbox at all**, and terminals never get the run-as uid (§16).
@@ -759,9 +805,8 @@ landed with PLQ-550, §9.7; the org / project settings for it follow in PLQ-555.
 
 - new `isolation.sandbox` values: `seatbelt` (macOS, PLQ-553) and, after the spike, `container`
   (PLQ-557);
-- bwrap without `--share-net` and with a seccomp filter (PLQ-551); cgroup v2 limits per session
-  (PLQ-552); the desktop default and its UI messages (PLQ-554); the production server as a runner
-  coordinator (PLQ-556).
+- bwrap without `--share-net` and with a seccomp filter (PLQ-551); the desktop default and its UI
+  messages (PLQ-554); the production server as a runner coordinator (PLQ-556).
 
 ### 9.7 Egress proxy (PLQ-550, D53)
 

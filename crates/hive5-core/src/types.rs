@@ -198,6 +198,22 @@ pub struct CoreIsolationApplied {
     pub uid: Option<u32>,
     pub sandbox: String,
     pub env_keys: Vec<String>,
+    /// how the CPU / memory / pids limits are enforced (§9.5): `none` = rlimits only
+    #[serde(default)]
+    pub cgroup: CgroupKind,
+}
+
+/// Where a session's cgroup v2 limits live (§9.5, PLQ-552).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum CgroupKind {
+    /// no cgroup limits (not Linux, no cgroup v2, no delegation and no `systemd-run --user`, or off)
+    #[default]
+    None,
+    /// a child cgroup in the daemon's delegated subtree (systemd `Delegate=yes`)
+    Delegated,
+    /// a transient `systemd-run --user --scope` unit per process
+    SystemdScope,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -260,9 +276,14 @@ pub struct CoreEvent {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct IsolationLimits {
+    /// cgroup `memory.max` when cgroup limits are available, else `RLIMIT_AS` (0 = no limit)
     pub memory_mb: Option<u64>,
+    /// cgroup `pids.max` when cgroup limits are available, else `RLIMIT_NPROC` (0 = no limit)
     pub max_processes: Option<u64>,
     pub open_files: Option<u64>,
+    /// cgroup `cpu.max` in percent of one CPU (150 = 1.5 CPUs; 0 = no limit); ignored without cgroups
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cpu_percent: Option<u64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default, JsonSchema)]

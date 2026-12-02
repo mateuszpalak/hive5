@@ -183,6 +183,8 @@ pub struct Caps {
     /// whether bwrap also works for a run-as uid (probed on first use per uid: unprivileged user
     /// namespaces are often unavailable to other uids, e.g. inside docker, even when root can)
     pub bwrap_as: std::sync::Arc<Mutex<HashMap<u32, bool>>>,
+    /// cgroup v2 limits per session (§9.5; probed by the daemon with its config)
+    pub cgroup: crate::cgroup::Cgroups,
 }
 
 impl Caps {
@@ -191,7 +193,7 @@ impl Caps {
         let root = nix::unistd::geteuid().is_root();
         #[cfg(not(unix))]
         let root = false;
-        Self { root, bwrap: probe_bwrap(), bwrap_as: Default::default() }
+        Self { root, bwrap: probe_bwrap(), bwrap_as: Default::default(), cgroup: Default::default() }
     }
 
     /// The bwrap binary when it works for a session running as `uid` (None = daemon user).
@@ -306,9 +308,19 @@ pub struct Plan {
     /// `network.mode: proxy`: the session's egress allowlist (normalized; §9.7)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub egress: Option<Vec<String>>,
+    /// cgroup v2 limits of the session (§9.5); None = rlimits only
+    #[serde(default)]
+    pub cgroup: Option<crate::cgroup::CgroupPlan>,
+    /// limits requested on Linux but no cgroup backend: a notice is emitted
+    #[serde(default)]
+    pub cgroup_unavailable: bool,
 }
 
 impl Plan {
+    pub fn cgroup_kind(&self) -> crate::types::CgroupKind {
+        self.cgroup.map(|c| c.kind).unwrap_or_default()
+    }
+
     pub fn sandbox_name(&self) -> &'static str {
         if self.bwrap.is_some() {
             "bwrap"
@@ -376,6 +388,19 @@ pub fn plan(
     for w in o.writable_paths.iter().flatten() {
         let canon = confine(roots, w)?;
         plan.writable.push(canon);
+    }
+
+    // cgroup v2 limits (§9.5): memoryMb / maxProcesses become memory.max / pids.max instead of
+    // RLIMIT_AS / RLIMIT_NPROC (per address space / per uid, not per session)
+    plan.cgroup = caps.cgroup.plan(o.limits.as_ref(), plan.uid);
+    if plan.cgroup.is_some() {
+        if let Some(l) = plan.limits.as_mut() {
+            l.memory_mb = None;
+            l.max_processes = None;
+        }
+    } else {
+        let requested = o.limits.as_ref().is_some_and(|l| l.memory_mb.is_some() || l.max_processes.is_some() || l.cpu_percent.is_some());
+        plan.cgroup_unavailable = caps.cgroup.expected() && (requested || caps.cgroup.config.mode != crate::cgroup::CgroupMode::Auto);
     }
     Ok(plan)
 }
