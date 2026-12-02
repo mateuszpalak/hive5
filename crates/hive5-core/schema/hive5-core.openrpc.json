@@ -2728,6 +2728,9 @@
               "herdr"
             ]
           },
+          "workspace": {
+            "type": "string"
+          },
           "herdrSession": {
             "type": "string"
           },
@@ -2787,6 +2790,7 @@
         "required": [
           "id",
           "source",
+          "workspace",
           "herdrSession",
           "paneId",
           "workspaceId",

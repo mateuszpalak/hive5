@@ -308,6 +308,7 @@ fn schemas() -> Value {
             &[
                 ("id", s("string")),
                 ("source", enum_of(&["herdr"])),
+                ("workspace", s("string")),
                 ("herdrSession", s("string")),
                 ("paneId", s("string")),
                 ("workspaceId", s("string")),
@@ -318,7 +319,7 @@ fn schemas() -> Value {
                 ("cwd", nullable(s("string"))),
                 ("focused", s("boolean")),
             ],
-            &["id", "source", "herdrSession", "paneId", "workspaceId", "tabId", "agent", "title", "status", "cwd", "focused"],
+            &["id", "source", "workspace", "herdrSession", "paneId", "workspaceId", "tabId", "agent", "title", "status", "cwd", "focused"],
         ),
         "HerdrLiveAttach": obj(
             &[
