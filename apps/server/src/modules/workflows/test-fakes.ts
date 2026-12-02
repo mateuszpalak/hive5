@@ -124,9 +124,13 @@ export class FakeAgents implements Pick<AgentsService, 'runAgent' | 'getAgent' |
       finish(r);
     };
     this.#finishers.set(runId, complete);
+    const agent = this.agents.find((a) => a.id === agentId);
     const handle: AgentRunHandle = {
       runId,
       agentId,
+      // like the real run manager: the run's provider / model (PLQ-539 overrides) or the agent's
+      provider: options.provider ?? agent?.provider ?? 'fake',
+      model: options.model ?? agent?.model ?? null,
       events: (async function* () {
         for (const e of events) yield e;
       })(),

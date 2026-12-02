@@ -5,7 +5,8 @@ import type { Json, JsonObject, WorkflowNodeKind } from '@hive/contracts';
 import { Badge, Button, cn, Field, Input, Select, Switch, Textarea } from '@/ui';
 import { edgeKind, type HiveFlowEdge, type HiveFlowNode } from './graph-utils';
 import { NODE_KIND_META } from './meta';
-import type { Catalog, CatalogAction } from './types';
+import type { Catalog, CatalogAction, CatalogAgent } from './types';
+import { useProviders } from './api';
 import { ROLE_OPTIONS } from './gate-logic';
 import { workflowsMessages } from './messages';
 
@@ -97,6 +98,63 @@ function ArtifactFields({ config, set }: { config: JsonObject; set: (k: string, 
   );
 }
 
+/**
+ * PLQ-539: provider and model of one agent step; empty = the agent's own settings. Switching the
+ * provider clears the model (the server then takes that provider's recommended model), so a Codex
+ * step never keeps a Claude model id. A stored value the provider no longer lists stays selectable.
+ */
+function StepModelFields({ config, set, agent }: { config: JsonObject; set: FormProps['set']; agent: CatalogAgent | undefined }) {
+  const providers = useProviders().data ?? [];
+  const usable = providers.filter((p) => p.available);
+  const provider = str(config['provider']);
+  const model = str(config['model']);
+  const effective = provider || agent?.provider || '';
+  const listed = providers.find((p) => p.id === effective)?.models ?? [];
+  const models = model && !listed.some((m) => m.id === model) ? [...listed, { id: model, label: model }] : listed;
+  const agentProviderName = agent?.provider ? (providers.find((p) => p.id === agent.provider)?.name ?? agent.provider) : '';
+  const otherProvider = provider !== '' && provider !== agent?.provider;
+  const agentModelLabel = agent?.model ? (listed.find((m) => m.id === agent.model)?.label ?? agent.model) : '';
+  return (
+    <div className="space-y-1.5">
+      <div className="grid grid-cols-2 gap-2">
+        <Field label={tr('stepProvider')}>
+          {(p) => (
+            <Select
+              {...p}
+              value={provider}
+              onChange={(e) => {
+                set('provider', e.target.value || undefined);
+                set('model', undefined);
+              }}
+            >
+              <option value="">{agentProviderName ? tr('agentDefaultNamed', { name: agentProviderName }) : tr('defaultAgentSetting')}</option>
+              {usable.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.name}
+                </option>
+              ))}
+              {provider && !usable.some((x) => x.id === provider) && <option value={provider}>{provider}</option>}
+            </Select>
+          )}
+        </Field>
+        <Field label={tr('stepModel')}>
+          {(p) => (
+            <Select {...p} value={model} onChange={(e) => set('model', e.target.value || undefined)}>
+              <option value="">{otherProvider ? tr('providerDefaultModel') : agentModelLabel ? tr('agentDefaultNamed', { name: agentModelLabel }) : tr('default')}</option>
+              {models.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.label}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+      </div>
+      <p className="text-xs text-muted">{tr('stepModelHelp')}</p>
+    </div>
+  );
+}
+
 /** value of the agent picker: `<slug>` for Hive5 agents, `a2a:<slug>` for remote A2A agents */
 export function agentChoiceValue(config: Record<string, unknown>, catalog: Catalog | undefined): string {
   const remote = str(config['remoteAgent']) || str(config['remoteAgentId']);
@@ -176,8 +234,8 @@ function AgentForm({ config, set, catalog, nodeIds }: FormProps) {
         <ArtifactFields config={config} set={set} />
       </Section>
       <Section title={tr('advanced')}>
-        <div className="grid grid-cols-3 gap-2">
-          <Field label="Model">{(p) => <Input {...p} value={str(config['model'])} placeholder={tr('default')} onChange={(e) => set('model', e.target.value || undefined)} />}</Field>
+        {!remote && <StepModelFields config={config} set={set} agent={agents.find((a) => a.id === current || a.slug === current)} />}
+        <div className="grid grid-cols-2 gap-2">
           <Field label={tr('retries')}>
             {(p) => <Input {...p} type="number" min={0} max={5} value={num(config['retries'])} onChange={(e) => set('retries', e.target.value === '' ? undefined : Number(e.target.value))} />}
           </Field>

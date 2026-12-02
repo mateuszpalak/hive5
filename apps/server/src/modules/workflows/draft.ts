@@ -227,7 +227,7 @@ export function sanitizeDraftGraph(graph: WorkflowGraph, catalog: WorkflowCatalo
           unknowns.push(`Step "${name}": the description does not say which agent does it; choose one in the editor.`);
           stripped.add(n.id);
         }
-        if (c['runner'] !== undefined || c['model'] !== undefined) assumptions.push(`Step "${name}": the runner and model are left at the agent's defaults.`);
+        if (c['runner'] !== undefined || c['model'] !== undefined || c['provider'] !== undefined) assumptions.push(`Step "${name}": the runner, provider and model are left at the agent's defaults.`);
         break;
       }
       case 'approval': {
