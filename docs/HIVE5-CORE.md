@@ -858,7 +858,8 @@ A container mode comes later, opt-in, after a spike.
 together with its implementation. (`isolation.network` as an object with the egress allowlist
 landed with PLQ-550, §9.7; the org / project settings for it landed with PLQ-555: Settings →
 Agent network, `apps/server/src/modules/agents/README.md`; `isolation.network.mcpOrigins` and the
-allowlist on by default landed with PLQ-560, §9.7, D55.)
+allowlist on by default landed with PLQ-560, §9.7, D55; network access per agent, PLQ-562, D56, is
+server-side only: it shapes the same `isolation.network` object and needs no protocol change.)
 
 - a new `isolation.sandbox` value `container` after the spike (PLQ-557) (`seatbelt` landed with
   PLQ-553, §9.10);

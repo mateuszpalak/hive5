@@ -65,7 +65,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
   const comments = new DiffComments(ctx, reviews);
   comments.setDeps({ start: startTurn, steer: (runId, text, author) => runs.steer(runId, text, author) });
   registerRunMcp(ctx, { tokens, toolsFor: (runId) => runs.toolsForRun(runId) });
-  const service = createAgentsService(ctx, { runs, providers });
+  const service = createAgentsService(ctx, { runs, providers, egress });
   // agents learn from people: feedback on replies, lessons, instruction proposals (learning.ts)
   const learning = createLearning(ctx, { service });
   service.proposeInstructionsChange = (input) => learning.proposals.create(input);

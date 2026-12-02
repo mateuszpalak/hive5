@@ -44,6 +44,8 @@ export const SERVER_MESSAGES_PL: ServerTranslation<typeof SERVER_MESSAGES_EN> = 
   onlyAdminSetsLevelEveryone: 'Tylko administrator ustawia poziom dla wszystkich',
   invalidOrganization: 'Nieprawidłowa organizacja',
   projectNotFound: 'Nie znaleziono projektu',
+  agentFullNetworkNotPermitted: 'Twoja organizacja nie pozwala agentom na pełny dostęp do sieci (Ustawienia → Sieć agentów)',
+  agentExtraDomainsNotPermitted: 'Twoja organizacja nie pozwala agentom na własne dodatkowe domeny (Ustawienia → Sieć agentów)',
   channelNotFound: 'Nie znaleziono kanału',
   onlyAdminSetsAutonomyLevelAutomation: 'Tylko administrator ustawia poziom autonomii automatyzacji',
   runNotFound: 'Nie znaleziono przebiegu',

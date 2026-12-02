@@ -1,10 +1,11 @@
-import { useEffect, useId, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useId, useMemo, useState, type FormEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Pencil, Plus, Trash2, TriangleAlert, X } from 'lucide-react';
 import { effectiveEgress, parseEgressEntry, type EgressOrgPolicy, type EgressProjectOverride, type EgressProjectPolicy, type EgressSettingsResponse, type Id } from '@hive/contracts';
 import { api, useServerCapability, useSession } from '@/shell';
 import { Badge, Button, Card, CardHeader, Disclosure, Field, Input, Select, Spinner, Switch, toast } from '@/ui';
 import { egressMessages } from './egress.messages';
+import { networkMessages } from './network.messages';
 import { relativeTime } from './format';
 
 /**
@@ -15,7 +16,7 @@ import { relativeTime } from './format';
 
 export const egressKeys = { settings: (orgId: Id) => ['agents', 'egress', orgId] as const };
 
-function useEgressSettings() {
+export function useEgressSettings() {
   const { org } = useSession();
   const supported = useServerCapability('egress-allowlist') !== false;
   return {
@@ -31,7 +32,7 @@ function useInvalidate() {
 }
 
 /** Chips of domain entries, each with a remove button when `onRemove` is given. */
-function EntryChips({ entries, onRemove, empty }: { entries: readonly string[]; onRemove?: (entry: string) => void; empty?: string }) {
+export function EntryChips({ entries, onRemove, empty }: { entries: readonly string[]; onRemove?: (entry: string) => void; empty?: string }) {
   const { t } = egressMessages.useT();
   if (!entries.length) return empty ? <p className="text-sm text-muted">{empty}</p> : null;
   return (
@@ -58,13 +59,14 @@ function EntryChips({ entries, onRemove, empty }: { entries: readonly string[]; 
 }
 
 /** An input that adds one validated entry (`parseEgressEntry`) to a list. */
-function EntryAdder({
+export function EntryAdder({
   label,
   help,
   entries,
   onAdd,
   suggestions,
   disabled,
+  nested,
 }: {
   label: string;
   help?: string;
@@ -72,13 +74,16 @@ function EntryAdder({
   onAdd: (entry: string) => void;
   suggestions?: readonly string[];
   disabled?: boolean;
+  /** inside another form (the agent form, PLQ-562): no form of its own, Enter adds without submitting the outer one */
+  nested?: boolean;
 }) {
   const { t } = egressMessages.useT();
   const [value, setValue] = useState('');
   const [error, setError] = useState<string | null>(null);
   const listId = `${useId()}-suggest`;
-  const submit = (e: FormEvent) => {
+  const submit = (e: FormEvent | KeyboardEvent | MouseEvent) => {
     e.preventDefault();
+    e.stopPropagation();
     const r = parseEgressEntry(value);
     if (!r.ok) return setError(r.error);
     if (entries.includes(r.entry)) return setError(t('duplicate'));
@@ -86,8 +91,9 @@ function EntryAdder({
     setValue('');
     setError(null);
   };
+  const Wrapper = nested ? 'div' : 'form';
   return (
-    <form onSubmit={submit} className="space-y-2">
+    <Wrapper {...(nested ? {} : { onSubmit: submit })} className="space-y-2">
       <Field label={label} {...(help ? { help } : {})} {...(error ? { error } : {})}>
         {(p) => (
           <div className="flex flex-col gap-2 sm:flex-row">
@@ -104,8 +110,15 @@ function EntryAdder({
                 setValue(e.target.value);
                 setError(null);
               }}
+              {...(nested ? { onKeyDown: (e: KeyboardEvent) => e.key === 'Enter' && submit(e) } : {})}
             />
-            <Button type="submit" variant="secondary" icon={<Plus className="size-4" />} disabled={disabled || !value.trim()}>
+            <Button
+              type={nested ? 'button' : 'submit'}
+              variant="secondary"
+              icon={<Plus className="size-4" />}
+              disabled={disabled || !value.trim()}
+              {...(nested ? { onClick: (e: MouseEvent) => submit(e) } : {})}
+            >
               {t('add')}
             </Button>
           </div>
@@ -118,7 +131,7 @@ function EntryAdder({
           ))}
         </datalist>
       ) : null}
-    </form>
+    </Wrapper>
   );
 }
 
@@ -172,6 +185,7 @@ function OrgCard({ data }: { data: EgressSettingsResponse }) {
           <EntryAdder label={t('ownEntries')} help={t('ownEntriesHelp')} entries={draft.allow} disabled={ro} onAdd={(e) => setDraft({ ...draft, allow: [...draft.allow, e] })} />
           <EntryChips entries={draft.allow} empty={t('noEntries')} {...(ro ? {} : { onRemove: (e: string) => setDraft({ ...draft, allow: draft.allow.filter((x) => x !== e) }) })} />
         </div>
+        <AgentPermissions draft={draft} disabled={ro} onChange={setDraft} />
         <div className="flex flex-col gap-2 border-t border-border pt-3 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-xs text-muted">{data.updatedAt ? t('updated', { when: relativeTime(data.updatedAt) }) : ''}</p>
           {data.canManage && (
@@ -188,6 +202,22 @@ function OrgCard({ data }: { data: EgressSettingsResponse }) {
         </div>
       </div>
     </Card>
+  );
+}
+
+/** PLQ-562: what an agent's own "Network access" may widen (both off by default). */
+function AgentPermissions({ draft, disabled, onChange }: { draft: EgressOrgPolicy; disabled: boolean; onChange: (p: EgressOrgPolicy) => void }) {
+  const { t } = networkMessages.useT();
+  if (useServerCapability('agent-network') === false) return null;
+  return (
+    <div className="space-y-3 border-t border-border pt-3">
+      <div className="space-y-0.5">
+        <p className="text-sm font-medium text-fg">{t('permsTitle')}</p>
+        <p className="text-xs text-muted">{t('permsHelp')}</p>
+      </div>
+      <SwitchRow label={t('permExtra')} help={t('permExtraHelp')} checked={draft.agentExtraDomains} disabled={disabled} onChange={(agentExtraDomains) => onChange({ ...draft, agentExtraDomains })} />
+      <SwitchRow label={t('permFull')} help={t('permFullHelp')} checked={draft.agentFullAccess} disabled={disabled} onChange={(agentFullAccess) => onChange({ ...draft, agentFullAccess })} />
+    </div>
   );
 }
 

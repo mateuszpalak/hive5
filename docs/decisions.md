@@ -1269,3 +1269,33 @@ follows in code and product), **links**.
   allowlist; an admin who does not want the restriction switches it off. Protocol change in
   `docs/HIVE5-CORE.md` §9.7, §9.8, §9.10, §10.1, `protocol.ts` and the OpenRPC schema.
 - **Links:** PLQ-560, PLQ-555, PLQ-536, D53, `docs/HIVE5-CORE.md` §9.7.
+
+## D56 (2026-12-02) Network access per agent: narrow freely, widen only where the org admin permits
+
+- **Context:** the owner asked (PLQ-562) that network access depend on the agent and be chosen when
+  the agent is created or edited, because some agents need the network and others do not. The org
+  and project allowlist (PLQ-555, D53) and its default (PLQ-560, D55) apply to every agent alike.
+  Decided according to the recommendation in the issue; for owner review (PLQ-558).
+- **Decision:**
+  - An agent has a **Network access** setting with four modes: **No network** (only its AI
+    provider's API and the run's Hive5 tools), **Allowlist** (the org / project list; the default
+    and what every existing agent keeps), **Allowlist + own domains** (the list plus domains only
+    this agent may reach) and **Full access** (no restriction).
+  - **No network** still allows the provider's API domains (the default-list group of the agent's
+    provider): the CLI cannot work without them. It never re-adds a domain the org or project list
+    removed, and it is an explicit restriction: a run that cannot enforce it does not start.
+  - **Narrowing is always allowed. Widening is the org admin's decision:** two org settings in
+    Settings → Agent network, "Agents may have their own extra domains" and "Agents may have full
+    network access", both **off by default**. The server refuses a widening setting the org does
+    not permit when the agent is saved (403 `agent_network_not_permitted`); a permission withdrawn
+    later makes runs use the allowlist (the stricter result), says so in the transcript and keeps
+    the agent editable. With a permission, any person who may edit the agent may choose the mode.
+  - **Full access** (when permitted) lifts the restriction also for projects that switched it on:
+    the org admin's permission is the single gate for widening.
+  - One pure function in contracts (`effectiveAgentEgress`) decides the result for the server and
+    the UI. Every run records what it got (`agent_runs.network`); the run page and the agent page
+    show it as a chip and one line.
+- **Consequences:** migration 255 (new columns with defaults; no existing behaviour changes). No
+  Hive5 Core protocol change: the same `isolation.network` / `RunnerJob.network` object is sent.
+  Supersedes nothing; extends D53 and D55.
+- **Links:** PLQ-562, PLQ-536, PLQ-555, PLQ-560, D5, D53, D55.
