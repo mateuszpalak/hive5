@@ -248,3 +248,44 @@ async fn delegated_limits_and_cleanup() {
     c.call("session.kill", json!({"sessionId": tid, "remove": true})).await.unwrap();
     wait_gone(&tcg).await;
 }
+
+/// PLQ-551 inside a PLQ-552 scope: systemd-run → env → `hive5-core sandbox-exec` → bwrap (with
+/// the seccomp fd) → `egress-bridge` → the agent, all in the session's scope with its limits.
+#[tokio::test]
+async fn systemd_scope_wraps_the_network_less_sandbox() {
+    let Some(bus) = scope_bus() else {
+        eprintln!("skipped: running as root, or systemd-run --user --scope does not work for this user (no user manager / session bus)");
+        return;
+    };
+    let mut d = TestDaemon::start_with(limits_config()).await;
+    d.crash();
+    d.extra_env.push(("HIVE5_CORE_CGROUP".into(), "systemd".into()));
+    d.extra_env.push(("DBUS_SESSION_BUS_ADDRESS".into(), bus));
+    d.spawn().await;
+    let mut c = d.client().await;
+    let st = c.call("server.status", json!({})).await.unwrap();
+    if st["isolation"]["sandbox"] != "bwrap" || !c.hello["features"].as_array().unwrap().iter().any(|f| f == "seccomp") {
+        eprintln!("skipped: bwrap or the seccomp filter is unavailable here");
+        return;
+    }
+    subscribe(&mut c, json!({"types": ["agent.turn.finished"]})).await;
+    let r = c
+        .call(
+            "session.start",
+            json!({"kind": "agent", "cwd": d.workspace, "agent": {"permissionMode": "full"},
+                   "isolation": {"sandbox": "bwrap", "required": true, "network": {"mode": "proxy"}}}),
+        )
+        .await
+        .unwrap();
+    let sid = r["session"]["id"].as_str().unwrap().to_string();
+    assert_eq!(r["session"]["isolation"]["cgroup"], "systemd_scope");
+    assert_eq!(r["session"]["isolation"]["sandbox"], "bwrap");
+    c.call("session.send", json!({"sessionId": sid, "text": "env:HTTPS_PROXY"})).await.unwrap();
+    let fin = wait_event(&mut c, T, |e| is(e, "agent.turn.finished", &sid)).await;
+    assert_eq!(fin["data"]["result"], "http://127.0.0.1:3128");
+    let pid = session_pid(&mut c, &sid).await;
+    let cg = cgroup_of(pid, &format!("hive5-{sid}-")).await;
+    assert_limits(&cg);
+    c.call("session.kill", json!({"sessionId": sid})).await.unwrap();
+    wait_gone(&cg).await;
+}

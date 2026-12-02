@@ -255,20 +255,25 @@ impl EgressProxy {
 
     /// The proxy variables of a session using this proxy (empty without a TCP listener).
     pub fn env(&self) -> Vec<(&'static str, String)> {
-        let Some(addr) = self.tcp else { return Vec::new() };
-        let http = format!("http://{addr}");
-        let socks = format!("socks5h://{addr}");
-        vec![
-            ("HTTP_PROXY", http.clone()),
-            ("HTTPS_PROXY", http.clone()),
-            ("http_proxy", http.clone()),
-            ("https_proxy", http),
-            ("ALL_PROXY", socks.clone()),
-            ("all_proxy", socks),
-            ("NO_PROXY", NO_PROXY.into()),
-            ("no_proxy", NO_PROXY.into()),
-        ]
+        self.tcp.map(proxy_env).unwrap_or_default()
     }
+}
+
+/// The proxy variables of a session whose proxy listens on `addr` (the daemon's loopback
+/// listener, or the egress bridge inside a network-less sandbox).
+pub fn proxy_env(addr: SocketAddr) -> Vec<(&'static str, String)> {
+    let http = format!("http://{addr}");
+    let socks = format!("socks5h://{addr}");
+    vec![
+        ("HTTP_PROXY", http.clone()),
+        ("HTTPS_PROXY", http.clone()),
+        ("http_proxy", http.clone()),
+        ("https_proxy", http),
+        ("ALL_PROXY", socks.clone()),
+        ("all_proxy", socks),
+        ("NO_PROXY", NO_PROXY.into()),
+        ("no_proxy", NO_PROXY.into()),
+    ]
 }
 
 impl Drop for EgressProxy {

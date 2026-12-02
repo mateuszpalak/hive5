@@ -87,7 +87,8 @@ pub fn spawn(d: Arc<Daemon>, s: Arc<Session>) -> RpcResult<Arc<Terminal>> {
         .ok_or_else(|| RpcError::spawn_failed(ErrorReason::SpawnError, format!("Program {} not found", argv[0])))?;
     let mut full = argv.clone();
     full[0] = program.to_string_lossy().into_owned();
-    let full = isolation::bwrap_argv(&plan, Path::new(&cwd), &[], std::slice::from_ref(&s.dir), &full);
+    let helpers = d.sandbox_helpers(&s.id, crate::seccomp::Profile::Strict);
+    let full = isolation::bwrap_argv(&plan, Path::new(&cwd), &[], std::slice::from_ref(&s.dir), &full, &helpers);
     let cg = d.caps.cgroup.prepare(plan.cgroup.as_ref(), &s.id, full, &env)?;
     let full = cg.argv;
     let pty = portable_pty::native_pty_system();

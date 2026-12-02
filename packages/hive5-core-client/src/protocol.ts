@@ -197,8 +197,9 @@ export interface CoreIsolationOptions {
 /**
  * `isolation.network` as an object. `proxy` starts a per-session egress proxy and sets the
  * session's `HTTP(S)_PROXY` / `ALL_PROXY`: only allowlisted domains that resolve to public
- * addresses get through. Until PLQ-551 bwrap still shares the host network, so the proxy is
- * enforced for clients that honour the proxy variables only.
+ * addresses get through. Under bwrap (capability `sandbox-network`, PLQ-551) the session has no
+ * host network and reaches the proxy only through a bridge, so the proxy is a boundary; without
+ * bwrap it is enforced for clients that honour the proxy variables only (§9.7, §9.8).
  */
 export interface CoreNetworkPolicy {
   /** `direct` = as before, `proxy` = through the egress proxy, `none` = no network inside bwrap */
@@ -489,7 +490,7 @@ export interface ServerHelloResult {
   capabilities?: string[];
 }
 
-export type CoreFeature = 'agent' | 'terminal' | 'approvals' | 'runner' | 'run_as' | 'bwrap' | 'replay' | 'herdr' | 'codex' | (string & {});
+export type CoreFeature = 'agent' | 'terminal' | 'approvals' | 'runner' | 'run_as' | 'bwrap' | 'seccomp' | 'cgroup' | 'replay' | 'herdr' | 'codex' | (string & {});
 
 /** `herdr.status` (docs/HIVE5-CORE.md §17) */
 /** which herdr speaks on a socket: `core` = herdr core (`hc`, the Herdr app), `legacy` = herdr TUI <= 0.9 */

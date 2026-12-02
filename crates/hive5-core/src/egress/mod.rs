@@ -16,7 +16,7 @@ mod proxy;
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
-pub use proxy::{BlockReason, Blocked, Dialer, DirectDialer, EgressProxy, OnBlock, ProxyPolicy, Resolver, SystemResolver};
+pub use proxy::{proxy_env, BlockReason, Blocked, BoxFuture, Dialer, DirectDialer, EgressProxy, OnBlock, ProxyPolicy, Resolver, SystemResolver};
 
 /// Default allowlist (documented in docs/HIVE5-CORE.md §9.7): the provider APIs the Claude and
 /// Codex CLIs need (API, login, token refresh), the major git hosts and the common package

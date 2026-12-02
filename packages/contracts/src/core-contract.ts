@@ -42,6 +42,8 @@ export const CORE_CAPABILITIES = [
   'egress-proxy',
   /** `isolation.limits.cpuPercent`, cgroup v2 limits per session, `isolation.cgroup` in sessions and `server.status` (PLQ-552) */
   'cgroup-limits',
+  /** bwrap sessions in network mode `proxy` / `none` have no host network (`proxy` through the egress bridge), a seccomp filter and a narrowed `/etc` (PLQ-551) */
+  'sandbox-network',
 ] as const;
 export type CoreCapability = (typeof CORE_CAPABILITIES)[number];
 
