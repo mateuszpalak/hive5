@@ -1049,6 +1049,10 @@ impl Daemon {
     /// Re-read the Orca opt-in (`runner.json` from the server, `config.json` locally).
     pub fn refresh_orca_settings(&self) {
         self.orca.set_settings(crate::workspace::orca::effective_settings(&self.paths, &self.cfg));
+        if !self.orca.settings().import {
+            // as for herdr: no live view of, or typing into, an Orca terminal outlives the import
+            self.herdr_live.close_source("orca:");
+        }
     }
 
     /// Re-read the Rex opt-in (`runner.json` from the server, `config.json` locally).

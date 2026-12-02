@@ -1,13 +1,14 @@
 #!/bin/sh
-# Fake `orca` CLI for the Orca integration tests (docs/HIVE5-CORE.md §17.9, PLQ-544).
+# Fake `orca` CLI for the Orca integration tests (docs/HIVE5-CORE.md §17.9, PLQ-544, PLQ-545).
 #
-# It answers the read-only commands the adapter uses with JSON recorded from Orca 1.4.269
-# (`tests/fixtures/orca/`, personal paths and content replaced, extra agents added in the same
-# shape, `status.json` cut to three capabilities). Anything else (create, send, close …) is refused
-# with exit code 2, so a test sees it in the log.
+# It answers the commands the adapter uses with JSON recorded from Orca 1.4.269
+# (`tests/fixtures/orca/`, personal paths and content replaced, extra agents and worktrees added in
+# the same shape, `status.json` cut to three capabilities). Anything else (close, rename …) is
+# refused with exit code 2, so a test sees it in the log.
 #
 #   FAKE_ORCA_MODE   up (default) | down (Orca not running) | stale (the terminal is gone) |
-#                    huge (prints more than the adapter reads) | garbage (not JSON)
+#                    huge (prints more than the adapter reads) | garbage (not JSON) |
+#                    exported (`terminal list` also has a terminal the export opened earlier)
 #   FAKE_ORCA_LOG    every call's argv is appended here, one line per call
 set -u
 dir=$(cd "$(dirname "$0")" && pwd)/fixtures/orca
@@ -42,7 +43,20 @@ case "$*" in
     ;;
   "terminal list --json")
     [ "$mode" = down ] && fail runtime-unavailable.json
-    cat "$dir/terminal-list.json"
+    if [ "$mode" = exported ]; then cat "$dir/terminal-list-exported.json"; else cat "$dir/terminal-list.json"; fi
+    ;;
+  "worktree list --json")
+    [ "$mode" = down ] && fail runtime-unavailable.json
+    cat "$dir/worktree-list.json"
+    ;;
+  "terminal create --worktree=path:"*" --title="*" --command="*" --json")
+    [ "$mode" = down ] && fail runtime-unavailable.json
+    cat "$dir/terminal-create.json"
+    ;;
+  "terminal send --terminal "*" --text="*" --json")
+    [ "$mode" = down ] && fail runtime-unavailable.json
+    [ "$mode" = stale ] && fail terminal-handle-stale.json
+    cat "$dir/terminal-send.json"
     ;;
   "terminal read --terminal "*" --screen --json")
     [ "$mode" = down ] && fail runtime-unavailable.json
