@@ -9,7 +9,7 @@ import { vpsMessages } from './vps.messages';
 
 const { t } = runnersMessages;
 
-/** Runners (PLAN §4a): Settings → Devices (PLQ-534: "Add server (VPS)", Tailscale); PLQ-436: "Import from Claude Code"; PLQ-470: herdr live; PLQ-544: Orca sessions. */
+/** Runners (PLAN §4a): Settings → Devices (PLQ-534: "Add server (VPS)", Tailscale); PLQ-436: "Import from Claude Code"; PLQ-470: herdr live; PLQ-544: Orca sessions; PLQ-547: Rex sessions. */
 export default defineWebModule({
   id: 'runners',
   routes: (parent) => [
@@ -18,13 +18,16 @@ export default defineWebModule({
     createRoute({ getParentRoute: () => parent, path: '/herdr/$deviceId/$sessionId', component: lazyRouteComponent(() => import('./HerdrLivePage'), 'HerdrLivePage') }),
     // PLQ-544: read-only preview of an Orca session on one of my devices
     createRoute({ getParentRoute: () => parent, path: '/orca/$deviceId/$sessionId', component: lazyRouteComponent(() => import('./OrcaPreviewPage'), 'OrcaPreviewPage') }),
+    // PLQ-547: a Rex session on one of my devices (live view or preview)
+    createRoute({ getParentRoute: () => parent, path: '/rex/$deviceId/$sessionId', component: lazyRouteComponent(() => import('./RexSessionPage'), 'RexSessionPage') }),
   ],
   sectionRoutes: [
     { path: '/import', nav: '/chat' },
     { path: '/herdr', nav: '/dashboard' },
     { path: '/orca', nav: '/dashboard' },
+    { path: '/rex', nav: '/dashboard' },
   ],
-  // "herdr: <agent> is waiting" / "Orca: <agent> is waiting" on the Notice Island
+  // "herdr: <agent> is waiting" / "Orca: …" / "Rex: …" on the Notice Island
   Background: LocalNoticeWatcher,
   settingsPanels: [
     {

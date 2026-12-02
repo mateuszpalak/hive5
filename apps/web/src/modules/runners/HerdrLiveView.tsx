@@ -3,7 +3,7 @@ import { ArrowDown, ArrowUp, CornerDownLeft, Eye, Keyboard, OctagonX, RefreshCw 
 import type { Terminal } from '@xterm/xterm';
 import type { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
-import type { LocalLiveAttachResponse, LocalLiveMode, LocalSession } from '@hive/contracts';
+import type { LocalLiveAttachResponse, LocalLiveEndReason, LocalLiveMode, LocalSession } from '@hive/contracts';
 import { useWsEvent } from '@/shell';
 import { Badge, Button, cn, Spinner, Switch, toast } from '@/ui';
 import { createXterm, decodeBase64 } from './TerminalView';
@@ -87,7 +87,16 @@ function unfit(t: Terminal, el: HTMLElement): void {
  * sends what the person types (and the quick keys) to the agent's own TUI; Hive5 never answers
  * for them.
  */
-export function HerdrLiveView({ deviceId, session }: { deviceId: string; session: Pick<LocalSession, 'id' | 'agent'> }) {
+/** what a tool other than herdr says in the live view (PLQ-547: Rex); herdr's own text otherwise */
+export interface LiveTexts {
+  connecting: string;
+  hintControl: (agent: string) => string;
+  /** the pane keeps the tool's size (a polled screen) */
+  size: string;
+  end: Partial<Record<LocalLiveEndReason, string>>;
+}
+
+export function HerdrLiveView({ deviceId, session, texts }: { deviceId: string; session: Pick<LocalSession, 'id' | 'agent'>; texts?: LiveTexts }) {
   const host = useRef<HTMLDivElement>(null);
   const term = useRef<Terminal | null>(null);
   const fit = useRef<FitAddon | null>(null);
@@ -179,7 +188,7 @@ export function HerdrLiveView({ deviceId, session }: { deviceId: string; session
     if (p.attachId !== view.current?.attachId) return;
     view.current = null;
     if (term.current) term.current.options.disableStdin = true;
-    setState({ kind: 'ended', text: endText(p.reason) });
+    setState({ kind: 'ended', text: texts?.end[p.reason] ?? endText(p.reason) });
   });
 
   useEffect(() => {
@@ -265,7 +274,7 @@ export function HerdrLiveView({ deviceId, session }: { deviceId: string; session
       <div className="flex flex-wrap items-center gap-2 text-sm">
         {state.kind === 'connecting' && (
           <span className="flex items-center gap-2 text-muted">
-            <Spinner className="size-4" /> {state.mode === 'control' ? tr('takingControl') : tr('connectingHerdr')}
+            <Spinner className="size-4" /> {state.mode === 'control' ? tr('takingControl') : (texts?.connecting ?? tr('connectingHerdr'))}
           </span>
         )}
         {attached && (control ? <Badge tone="accent">{tr('inControl')}</Badge> : <Badge tone="neutral">{tr('viewOnly')}</Badge>)}
@@ -294,9 +303,9 @@ export function HerdrLiveView({ deviceId, session }: { deviceId: string; session
         </span>
       </div>
       <p className="text-xs text-muted" data-testid="herdr-live-hint">
-        {control ? tr('hint.control', { agent: session.agent ?? tr('hint.agent') }) : tr('hint.observe')}
+        {control ? (texts ? texts.hintControl(session.agent ?? tr('hint.agent')) : tr('hint.control', { agent: session.agent ?? tr('hint.agent') })) : tr('hint.observe')}
         {fixedSize && attached?.flavor === 'legacy'
-          ? tr('hint.legacySize')
+          ? (texts?.size ?? tr('hint.legacySize'))
           : fixedSize && sizing.current.fitWidth
             ? tr('hint.fitWidth')
             : fixedSize
