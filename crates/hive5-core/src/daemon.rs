@@ -47,6 +47,8 @@ pub struct Daemon {
     sessions: Mutex<HashMap<String, Arc<Session>>>,
     agents: Mutex<HashMap<String, AgentHandle>>,
     terminals: Mutex<HashMap<String, Arc<Terminal>>>,
+    /// running egress proxies by session id (§9.7)
+    egress: Mutex<HashMap<String, crate::egress::EgressProxy>>,
     extra_roots: RwLock<Vec<PathBuf>>,
     shutdown_tx: watch::Sender<bool>,
     closed_tx: watch::Sender<bool>,
@@ -100,6 +102,7 @@ impl Daemon {
             sessions: Mutex::new(HashMap::new()),
             agents: Mutex::new(HashMap::new()),
             terminals: Mutex::new(HashMap::new()),
+            egress: Mutex::new(HashMap::new()),
             extra_roots: RwLock::new(Vec::new()),
             shutdown_tx,
             closed_tx,
@@ -216,6 +219,9 @@ impl Daemon {
         st.info.updated_at = now_iso();
         if matches!(lifecycle, Lifecycle::Exited | Lifecycle::Suspended) {
             st.info.pid = None;
+        }
+        if lifecycle == Lifecycle::Exited {
+            self.stop_egress(&s.id);
         }
         let status = st.info.status;
         let reason = st.info.status_reason.clone();
@@ -406,6 +412,11 @@ impl Daemon {
         }
         let session = Session::new(id.clone(), dir.clone(), info, private);
 
+        if let Err(e) = self.start_egress(&session) {
+            let _ = std::fs::remove_dir_all(&dir);
+            let _ = std::fs::remove_dir_all(self.paths.session_run_dir(&id));
+            return Err(e);
+        }
         let result = match kind {
             SessionKind::Agent => {
                 let prompt = p.agent.as_ref().and_then(|a| a.prompt.clone()).filter(|t| !t.is_empty());
@@ -455,10 +466,59 @@ impl Daemon {
             },
         };
         if result.is_err() && !self.sessions.lock().unwrap_or_else(|e| e.into_inner()).contains_key(&id) {
+            self.stop_egress(&id);
             let _ = std::fs::remove_dir_all(&dir);
             let _ = std::fs::remove_dir_all(self.paths.session_run_dir(&id));
         }
         result
+    }
+
+    /// Start the session's egress proxy when its plan asks for one (§9.7) and point the session's
+    /// proxy variables at it (replacing a proxy of an earlier daemon run). Refused connections
+    /// become `agent.event {thinking}` notices on agent sessions (host and port only).
+    fn start_egress(self: &Arc<Self>, s: &Arc<Session>) -> RpcResult<()> {
+        let (allow, uid) = {
+            let st = s.lock();
+            (st.private.plan.egress.clone(), st.private.plan.uid)
+        };
+        let Some(allow) = allow else { return Ok(()) };
+        let unavailable = |m: String| RpcError::spawn_failed(ErrorReason::IsolationUnavailable, format!("Cannot start the egress proxy: {m}"));
+        let allow = crate::egress::Allowlist::parse(&allow).map_err(unavailable)?;
+        #[cfg(unix)]
+        let socket = Some(crate::permission::session_socket_path(self, s, "egress.sock", "egress.sock"));
+        #[cfg(not(unix))]
+        let socket: Option<PathBuf> = None;
+        let daemon = Arc::downgrade(self);
+        let session = Arc::downgrade(s);
+        let on_block: crate::egress::OnBlock = Arc::new(move |b: &crate::egress::Blocked| {
+            let (Some(d), Some(s)) = (daemon.upgrade(), session.upgrade()) else { return };
+            let mut st = s.lock();
+            if st.info.kind != SessionKind::Agent {
+                return;
+            }
+            let turn = st.info.agent.as_ref().map_or(0, |a| a.turns);
+            d.emit(&s, &mut st, "agent.event", json!({"turn": turn, "event": AgentEvent::Thinking { text: b.message() }}));
+        });
+        // until PLQ-551 every session shares the host network namespace, and HTTP(S)_PROXY needs a
+        // host:port: the loopback listener is what the session uses; the unix socket is the
+        // channel a network-less sandbox will get bind-mounted
+        let proxy = crate::egress::EgressProxy::start(crate::egress::ProxyPolicy::new(allow), true, socket.as_deref().map(|p| (p, uid)), &s.id, on_block)
+            .map_err(|e| unavailable(e.to_string()))?;
+        {
+            let mut st = s.lock();
+            for (k, v) in proxy.env() {
+                st.private.env.insert(k.to_string(), v);
+            }
+            st.info.isolation.env_keys = st.private.env.keys().cloned().collect();
+            s.persist_locked(&st);
+        }
+        self.egress.lock().unwrap_or_else(|e| e.into_inner()).insert(s.id.clone(), proxy);
+        Ok(())
+    }
+
+    fn stop_egress(&self, id: &str) {
+        let proxy = self.egress.lock().unwrap_or_else(|e| e.into_inner()).remove(id);
+        drop(proxy);
     }
 
     /// The CLI rewrites `.credentials.json` with mode 0600 when it refreshes a token: hand the
@@ -638,6 +698,7 @@ impl Daemon {
     }
 
     fn remove_session(&self, s: &Arc<Session>) {
+        self.stop_egress(&s.id);
         {
             let mut st = s.lock();
             self.emit(s, &mut st, "session.removed", json!({}));
@@ -1042,6 +1103,11 @@ impl Daemon {
                         }
                     };
                     if let Some(recovery) = recovery {
+                        if let Err(e) = self.start_egress(&s) {
+                            // the persisted proxy variables point at the old, closed port: the
+                            // session's requests fail instead of going out directly
+                            tracing::warn!(session = %s.id, error = %e, "egress proxy could not be restarted");
+                        }
                         match agent::create(self.clone(), s.clone(), false).await {
                             Ok(h) => {
                                 self.agents.lock().unwrap_or_else(|e| e.into_inner()).insert(s.id.clone(), h);

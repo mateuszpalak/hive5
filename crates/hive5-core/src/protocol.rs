@@ -47,6 +47,8 @@ pub const CAPABILITIES: &[&str] = &[
     "herdr-live",
     // claude.sessions / claude.read (§18, PLQ-436)
     "claude-sessions",
+    // isolation.network as an object: mode direct / proxy / none and the egress allowlist (§9.7, PLQ-550)
+    "egress-proxy",
 ];
 
 /// The Hive5 server REST/WS contract revision this build was written against

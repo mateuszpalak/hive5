@@ -1,4 +1,4 @@
-//! Egress proxy of a session (docs/HIVE5-CORE.md §9.6, PLQ-550, D53).
+//! Egress proxy of a session (docs/HIVE5-CORE.md §9.7, PLQ-550, D53).
 //!
 //! With `isolation.network: {mode: "proxy"}` the daemon starts one proxy per session and points
 //! the session's `HTTP(S)_PROXY` / `ALL_PROXY` at it. The proxy speaks HTTP `CONNECT`, plain-HTTP
@@ -18,7 +18,7 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 pub use proxy::{BlockReason, Blocked, Dialer, DirectDialer, EgressProxy, OnBlock, ProxyPolicy, Resolver, SystemResolver};
 
-/// Default allowlist (documented in docs/HIVE5-CORE.md §9.6): the provider APIs the Claude and
+/// Default allowlist (documented in docs/HIVE5-CORE.md §9.7): the provider APIs the Claude and
 /// Codex CLIs need (API, login, token refresh), the major git hosts and the common package
 /// registries. `*.example.com` matches every subdomain of `example.com`, not the apex itself.
 pub const DEFAULT_ALLOWLIST: &[&str] = &[
