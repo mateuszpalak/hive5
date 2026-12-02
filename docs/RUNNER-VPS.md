@@ -60,8 +60,10 @@ target is that device (`device:<id>`), and the owner can share it with other mem
 - writes `/etc/systemd/system/hive5-runner.service` (runs as `hive5`, after `network-online.target`,
   `Restart=on-failure` except for exit codes 2/3/4, a draining stop, and sandboxing options that
   keep bubblewrap working: `NoNewPrivileges`, an empty capability set, `ProtectSystem=full`,
-  `PrivateTmp`, `ProtectControlGroups`, `ProtectKernelModules`, `RestrictSUIDSGID`, address
-  families limited to unix / IPv4 / IPv6 / netlink), enables and starts it, prints its status.
+  `PrivateTmp`, `ProtectKernelModules`, `RestrictSUIDSGID`, address families limited to unix /
+  IPv4 / IPv6 / netlink; `Delegate=yes` with `HIVE5_CORE_CGROUP=delegated` gives every agent
+  session its own cgroup with CPU, memory and pids limits, docs/HIVE5-CORE.md §9.5), enables and
+  starts it, prints its status.
 
 ### Token options
 

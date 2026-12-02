@@ -58,8 +58,18 @@ export interface CoreDaemonInfo {
   socket: string;
   sessions: { total: number; working: number; blocked: number };
   runner: CoreRunnerInfo | null;
-  isolation: { runAs: boolean; sandbox: 'none' | 'bwrap' };
+  isolation: {
+    runAs: boolean;
+    sandbox: 'none' | 'bwrap';
+    /** per-session cgroup v2 limits (HIVE5-CORE.md §9.5); absent on a daemon before PLQ-552 */
+    cgroup?: CoreCgroupKind;
+    /** why cgroup limits are unavailable on Linux (absent when they work, are off or on macOS / Windows) */
+    cgroupReason?: string;
+  };
 }
+
+/** Where a session's cgroup v2 limits live: none (rlimits only), the daemon's delegated subtree, or a `systemd-run --user --scope` unit. */
+export type CoreCgroupKind = 'none' | 'delegated' | 'systemd_scope';
 
 export type CoreRunnerState = 'disabled' | 'connecting' | 'online' | 'offline' | 'unauthorized' | 'revoked';
 

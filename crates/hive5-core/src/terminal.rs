@@ -88,6 +88,8 @@ pub fn spawn(d: Arc<Daemon>, s: Arc<Session>) -> RpcResult<Arc<Terminal>> {
     let mut full = argv.clone();
     full[0] = program.to_string_lossy().into_owned();
     let full = isolation::bwrap_argv(&plan, Path::new(&cwd), &[], std::slice::from_ref(&s.dir), &full);
+    let cg = d.caps.cgroup.prepare(plan.cgroup.as_ref(), &s.id, full, &env)?;
+    let full = cg.argv;
     let pty = portable_pty::native_pty_system();
     let pair = pty
         .openpty(PtySize { rows, cols, pixel_width: 0, pixel_height: 0 })
@@ -97,10 +99,19 @@ pub fn spawn(d: Arc<Daemon>, s: Arc<Session>) -> RpcResult<Arc<Terminal>> {
     for (k, v) in &env {
         cmd.env(k, v);
     }
+    for (k, v) in &cg.env {
+        cmd.env(k, v);
+    }
     cmd.cwd(&cwd);
     let mut child = pair.slave.spawn_command(cmd).map_err(|e| RpcError::spawn_failed(ErrorReason::SpawnError, format!("Cannot start the terminal: {e}")))?;
     drop(pair.slave);
     let pid = child.process_id();
+    if let (Some(procs), Some(pid)) = (cg.procs.as_deref(), pid) {
+        // portable-pty has no pre-exec hook: the shell joins its cgroup right after the spawn
+        if let Err(e) = crate::cgroup::Cgroups::join_pid(procs, pid) {
+            tracing::warn!(session = %s.id, error = %e, "terminal could not join its cgroup");
+        }
+    }
     let mut reader = pair.master.try_clone_reader().map_err(|e| RpcError::spawn_failed(ErrorReason::SpawnError, e.to_string()))?;
     let writer = pair.master.take_writer().map_err(|e| RpcError::spawn_failed(ErrorReason::SpawnError, e.to_string()))?;
     let t = Arc::new(Terminal {

@@ -529,7 +529,7 @@ export class FakeCore {
       socket: '/fake/hive5-core.sock',
       sessions: { total: all.length, working: all.filter((s) => s.status === 'working').length, blocked: all.filter((s) => s.status === 'blocked').length },
       runner: this.#runner.state === 'disabled' ? null : clone(this.#runner),
-      isolation: { runAs: false, sandbox: 'none' },
+      isolation: { runAs: false, sandbox: 'none', cgroup: 'none' },
     };
   }
 
@@ -569,7 +569,7 @@ export class FakeCore {
       updatedAt: ts,
       endedAt: null,
       lastSeq: 0,
-      isolation: { uid: null, sandbox: 'none', envKeys: Object.keys(p.env ?? {}).sort() },
+      isolation: { uid: null, sandbox: 'none', envKeys: Object.keys(p.env ?? {}).sort(), cgroup: 'none' },
       pendingApprovals: [],
       agent:
         p.kind === 'agent'

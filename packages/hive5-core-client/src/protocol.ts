@@ -3,6 +3,7 @@ import type {
   AgentRunEvent,
   ClaudeCliSession,
   ClaudeCliTranscript,
+  CoreCgroupKind,
   CoreDaemonInfo,
   CoreRunnerInfo,
   CoreSessionKind,
@@ -167,6 +168,8 @@ export interface CoreIsolationApplied {
   uid: number | null;
   sandbox: 'none' | 'bwrap';
   envKeys: string[];
+  /** how the CPU / memory / pids limits are enforced (HIVE5-CORE.md §9.5); `none` = rlimits only; absent before PLQ-552 */
+  cgroup?: CoreCgroupKind;
 }
 
 /** Isolation requested for a spawn (daemon config decides defaults; see HIVE5-CORE.md §7). */
@@ -184,7 +187,11 @@ export interface CoreIsolationOptions {
    * `false` = no network inside bwrap, or a policy object (needs the `egress-proxy` capability).
    */
   network?: boolean | CoreNetworkPolicy;
-  limits?: { memoryMb?: number; maxProcesses?: number; openFiles?: number };
+  /**
+   * With cgroup v2 limits (§9.5) `memoryMb` → `memory.max`, `maxProcesses` → `pids.max`, `cpuPercent` → `cpu.max`
+   * (percent of one CPU); without them `memoryMb` / `maxProcesses` are rlimits and `cpuPercent` is ignored. 0 = no limit.
+   */
+  limits?: { memoryMb?: number; maxProcesses?: number; openFiles?: number; cpuPercent?: number };
 }
 
 /**
