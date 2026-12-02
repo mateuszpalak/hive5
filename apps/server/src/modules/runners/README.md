@@ -61,8 +61,19 @@ Device registry and the `/ws/runner` endpoint (PLAN §4a, docs/HIVE5-CORE.md §1
   `runner_devices.integrations` (jsonb `{herdr: {export, import}}`, a missing tool = off) and sent
   as `Device.integrations` (and `Device.herdr`), `PATCH /devices/:id {integrations}` (the older
   `{herdr}` still works; `integrations` wins), `device.settings {integrations, herdr}`. Each tool has
-  its own experimental feature (`EXTERNAL_WORKSPACE_FEATURES`). Known gap: the in-memory snapshot
-  and the `/local-sessions` routes are herdr-only; a second tool needs them keyed by source.
+  its own experimental feature (`EXTERNAL_WORKSPACE_FEATURES`). Since PLQ-544 the in-memory
+  snapshot is keyed by device **and tool** (`RunnerHub.localSessions(deviceId, source)`; a
+  `local.sessions` replaces only its own tool's snapshot, sessions of another tool in it are
+  dropped, a disconnect clears every tool) and the routes take `source` (`?source=herdr|orca`, no
+  `source` = herdr for older clients); `runner.local_sessions.changed {deviceId, source}`.
+- **Orca** (PLQ-544, D54, §17.9, `test/runners-orca.test.ts`): import only. Behind the preview
+  feature `orca` (off by default) and the server capability `orca-import`; `PATCH /devices/:id
+  {integrations: {orca}}` stores `export: false` until PLQ-545. Runners with
+  `local_sessions_orca` report Orca's agents (`local.sessions {source: "orca", version}`);
+  `GET /local-sessions?source=orca` lists them (with `version`, and `outdated: true` for an online
+  device whose hive5-core does not know Orca), `GET /local-sessions/:id/screen?source=orca` reads
+  the terminal's screen through the device. Owner only; no live view (`POST /local-sessions/:id/live`
+  answers `orcaLiveNotSupported` for an Orca session).
 - **herdr is experimental** (PLQ-494, D46, `test/runners-herdr-experimental.test.ts`): everything
   above needs the preview feature `herdr` (off by default) for the device owner. Off: the device gets
   `device.settings` all off (after a hello, and on `user.settings.changed` / `features.changed`, only
