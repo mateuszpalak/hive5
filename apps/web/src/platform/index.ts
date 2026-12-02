@@ -11,12 +11,30 @@ import { getLocale, subscribeLocale, type Locale } from '@/lib/i18n';
 import { desktopCommands, run } from './commands';
 import { PlatformCore } from './core';
 import { PlatformLocalServer } from './local-server';
+import { PlatformVps } from './vps';
 import { installMacWindowChrome, isMacUserAgent } from './macos';
 import { platformMessages } from './messages';
 
 export { PlatformCore, runnerStateLabel } from './core';
 export { LOCAL_SERVER_UNAVAILABLE, PlatformLocalServer, localServerSetupTokenSchema, nativeLocalServerStatusSchema } from './local-server';
 export type { LocalServerState, LocalServerStatus, NativeLocalServerStatus } from './local-server';
+export {
+  PlatformVps,
+  VPS_ERROR_CODES,
+  VPS_INSTALL_EVENT,
+  VPS_INSTALL_STEPS,
+  tailscaleStatusSchema,
+  vpsErrorCode,
+  vpsErrorCodeSchema,
+  vpsHostKeySchema,
+  vpsHostSchema,
+  vpsInstallArgsSchema,
+  vpsInstallEventSchema,
+  vpsInstallResultSchema,
+  vpsLoginCheckSchema,
+  vpsProbeSchema,
+} from './vps';
+export type { TailscalePeer, TailscaleStatus, VpsErrorCode, VpsHostKey, VpsInstallArgs, VpsInstallEvent, VpsInstallResult, VpsInstallStep, VpsLoginCheck, VpsProbe } from './vps';
 export { CoreUnavailableError, PlatformCommandError, commandErrorMessage } from './commands';
 export type { CommandError, CommandErrorKind } from './commands';
 export type {
@@ -173,6 +191,8 @@ class Platform {
   readonly core = new PlatformCore(this.kind === 'desktop');
   /** Hive5 server on this computer through Docker (desktop only, `localServer.available`; PLQ-526) */
   readonly localServer = new PlatformLocalServer(this.kind === 'desktop');
+  /** runner install on a VPS over SSH and the local Tailscale status (desktop only, `vps.available`; PLQ-533) */
+  readonly vps = new PlatformVps(this.kind === 'desktop');
   #serverUrl: string | null = null;
   #token: string | null = null;
   #ready: Promise<void> | null = null;

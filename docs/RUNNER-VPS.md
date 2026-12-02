@@ -101,3 +101,16 @@ The Settings → Devices flow runs the same script, non-interactively:
    `curl -fsSL https://hive5.run/runner.sh | sudo HIVE5_PAIRING_TOKEN=hive_rpt_… sh -s -- --server https://hive.example.com`.
 3. Exit codes: 0 installed (and paired), 1 error, 2 usage, 4 the token was rejected (expired, used
    or revoked: mint a new one). The device then shows up online through `runner.device.changed`.
+
+### From the desktop app (PLQ-533)
+
+The desktop app does step 2 itself through the system `ssh` (`apps/desktop/src-tauri/src/vps.rs`,
+`platform.vps` in the web app): `vps_probe` shows the host key fingerprints (`ssh-keyscan`), the
+user confirms one, `vps_trust_host` stores exactly that key in `<app data>/ssh/known_hosts`
+(host names not hashed, mode 0600), and `vps_install_runner` connects with `BatchMode=yes`,
+`StrictHostKeyChecking=yes` and that file plus `~/.ssh/known_hosts`. The pairing token and an
+optional Tailscale auth key (`tskey-auth-…`, joined with `tailscale up --auth-key=file:/dev/stdin`
+before the runner is installed) travel on ssh's stdin, never in an argv. Root comes only from
+`sudo -n`; when sudo wants a password the app stops with `sudoPasswordRequired` and shows the
+copy-paste command instead. `tailscale_status` lists the machines of the local tailnet from
+`tailscale status --json`, without a Tailscale account in Hive5.
