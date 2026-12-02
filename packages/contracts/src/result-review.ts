@@ -71,6 +71,28 @@ export interface ResultVersion {
   decidedBy: ResultPerson | null;
   decidedAt: IsoDate | null;
   createdAt: IsoDate;
+  /** PLQ-542 (D52): the provider and model of the run that wrote this version (absent: older servers) */
+  author?: ResultModel | null;
+  /** PLQ-542 (D52): code review runs of this version the viewer may read (absent: older servers) */
+  reviewers?: ResultVersionReviewer[];
+}
+
+/** A provider and model (`model: null`: the provider's recommended model). */
+export interface ResultModel {
+  provider: string;
+  model: string | null;
+}
+
+/**
+ * PLQ-542: a code review run of a version: a run with a reviewer choice (D52) in the same task,
+ * started after this version and before the next one.
+ */
+export interface ResultVersionReviewer extends ResultModel {
+  runId: Id;
+  /** the workflow run whose review step started it (the merged findings live there) */
+  workflowRunId: Id | null;
+  /** the run's status: queued | running | blocked | waiting_for_runner | succeeded | failed | cancelled */
+  status: string;
 }
 
 export interface ResultMerge {
@@ -207,6 +229,14 @@ const versionSchema = conforms<ResultVersion>()(
     decidedBy: personSchema.nullable(),
     decidedAt: isoDateSchema.nullable(),
     createdAt: isoDateSchema,
+    author: z
+      .looseObject({ provider: z.string().max(40), model: z.string().max(80).nullable() })
+      .nullable()
+      .optional(),
+    reviewers: z
+      .array(z.looseObject({ runId: idSchema, provider: z.string().max(40), model: z.string().max(80).nullable(), workflowRunId: idSchema.nullable(), status: z.string().max(40) }))
+      .max(50)
+      .optional(),
   }),
 );
 
