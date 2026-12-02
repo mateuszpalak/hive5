@@ -1,5 +1,5 @@
 import type { Actor, AgentRunEvent, CreateTaskInput, Id, JsonObject, KnowledgeDocType, RunProvenance, Task, TasksService, WorkflowNode } from '@hive/contracts';
-import { describeProvenance, payerBlockReason, provenanceHasOwnerAuthority } from '@hive/contracts';
+import { describeProvenance, payerBlockReason, provenanceHasOwnerAuthority, reviewerNotice, reviewerSpecSchema, type AuthorModel, type ReviewerSpec } from '@hive/contracts';
 import type { AppContext, AppPlugin } from '@hive/plugin-sdk';
 import type { ModuleContext, ServerMessage } from '../../sdk.ts';
 import { renderServerMessage, sm } from '../../sdk.ts';
@@ -272,6 +272,48 @@ export function stepExecutor(context: JsonObject, nodeId: string): { executorUse
   };
 }
 
+/**
+ * PLQ-540 (D52): the step's reviewer rule. `reviewers` absent = the agent's setting (undefined),
+ * `[]` = no reviewer rule (null), otherwise the first spec (one reviewer per step until PLQ-541).
+ */
+export function stepReviewer(input: JsonObject): { ok: true; spec: ReviewerSpec | null | undefined } | { ok: false; error: string } {
+  const raw = input['reviewers'];
+  if (raw === undefined || raw === null) return { ok: true, spec: undefined };
+  if (!Array.isArray(raw)) return { ok: false, error: 'The step reviewers must be a list' };
+  if (raw.length === 0) return { ok: true, spec: null };
+  if (raw.length > 1) return { ok: false, error: 'A step has one reviewer for now' };
+  const parsed = reviewerSpecSchema.safeParse(raw[0]);
+  return parsed.success ? { ok: true, spec: parsed.data } : { ok: false, error: 'The step reviewer is not valid' };
+}
+
+/**
+ * PLQ-540 (D52): who wrote the code a review step looks at: the step named in `authorStep`, else
+ * every earlier finished agent step that worked in the task worktree and is not a review step
+ * itself. Each contributes the provider / model its run used (PLQ-539 step output).
+ */
+export function stepAuthors(ec: Pick<ExecContext, 'input' | 'scope' | 'idx' | 'node'>): AuthorModel[] {
+  const steps = (ec.scope['steps'] ?? {}) as Record<string, Record<string, unknown> | undefined>;
+  const of = (nodeId: string): AuthorModel | null => {
+    const st = steps[nodeId];
+    const out = (st?.['output'] ?? {}) as Record<string, unknown>;
+    if (st?.['status'] !== 'succeeded' || typeof out['provider'] !== 'string' || !out['provider']) return null;
+    return { provider: out['provider'], model: typeof out['model'] === 'string' ? out['model'] : null };
+  };
+  const named = s(ec.input['authorStep']);
+  if (named) {
+    const one = of(named);
+    return one ? [one] : [];
+  }
+  const out: AuthorModel[] = [];
+  for (const node of ec.idx.nodes.values()) {
+    if (node.id === ec.node.id || node.kind !== 'agent') continue;
+    if (node.config['workspace'] !== 'task_worktree' || node.config['reviewers'] !== undefined) continue;
+    const a = of(node.id);
+    if (a) out.push(a);
+  }
+  return out;
+}
+
 export const agentExecutor: Executor = async (ec) => {
   const remoteId = s(ec.input['remoteAgentId']);
   const remoteSlug = s(ec.input['remoteAgent']);
@@ -286,6 +328,9 @@ export const agentExecutor: Executor = async (ec) => {
   if (!actingUserId) return { status: 'failed', error: 'No user for the agent to act for' };
 
   const prompt = buildAgentPrompt(ec);
+  const reviewerRule = stepReviewer(ec.input);
+  if (!reviewerRule.ok) return { status: 'failed', error: reviewerRule.error };
+  const authorModels = reviewerRule.spec !== null ? stepAuthors(ec) : [];
   // runner per step (PLAN §4a), or the executor of an accepted handoff (PLAN §5a)
   const handedOff = stepExecutor(ec.run.context, ec.node.id);
   const authority = agentStepAuthority(ec.run);
@@ -318,11 +363,13 @@ export const agentExecutor: Executor = async (ec) => {
         workflowRunId: ec.run.id,
         workflowNodeId: ec.node.id,
         provenance: authority,
+        ...(authorModels.length ? { authorModels } : {}),
         ...(s(ec.input['workspace']) === 'none' || s(ec.input['workspace']) === 'task_worktree' ? { workspace: s(ec.input['workspace']) as 'none' | 'task_worktree' } : {}),
       },
       // PLQ-539: the step may run the agent on another provider / model (checked by the agents module)
       ...(s(ec.input['provider']) ? { provider: s(ec.input['provider']) } : {}),
       ...(s(ec.input['model']) ? { model: s(ec.input['model']) } : {}),
+      ...(reviewerRule.spec !== undefined ? { reviewer: reviewerRule.spec } : {}),
       ...(runnerTarget ? { runnerTarget } : {}),
       ...(handedOff ? { executorUserId: handedOff.executorUserId, ...(handedOff.maxTurns ? { maxTurns: handedOff.maxTurns } : {}) } : {}),
       signal: ec.signal,
@@ -333,6 +380,17 @@ export const agentExecutor: Executor = async (ec) => {
     });
     ec.onCancel(() => handle.cancel('Workflow run cancelled'));
     await ec.setMeta({ agentRunId: handle.runId, agentId: agent.id });
+    if (handle.reviewer) {
+      const names = Object.fromEntries(
+        (
+          (await ec.ctx.services
+            .optional('providers')
+            ?.list()
+            .catch(() => [])) ?? []
+        ).map((p) => [p.id, p.name]),
+      );
+      ec.log(reviewerNotice(handle.reviewer, names));
+    }
     let timer: ReturnType<typeof setTimeout> | undefined;
     if (timeoutMin > 0) timer = setTimeout(() => void handle.cancel('Time limit exceeded'), timeoutMin * 60_000);
     const res = await handle.done;
@@ -351,6 +409,8 @@ export const agentExecutor: Executor = async (ec) => {
         agentName: agent.name,
         provider: handle.provider ?? agent.provider,
         model: handle.provider !== undefined ? (handle.model ?? null) : agent.model,
+        // PLQ-540: how the reviewer model was chosen (steps with a reviewer rule)
+        ...(handle.reviewer ? { reviewer: handle.reviewer as unknown as JsonObject } : {}),
       };
       const spec = artifactSpec(ec.input, ec.node);
       if (spec && result.trim()) {

@@ -11,6 +11,7 @@ import type {
   ProviderInfo,
   ProviderLimits,
   ProviderLoginStart,
+  ReviewerSpec,
   UsageReport,
   UsageTotals,
 } from '@hive/contracts';
@@ -73,4 +74,6 @@ export interface AgentFormValues {
   guards: AgentGuardSettings;
   /** PLQ-433 "Plan first" default of the agent's runs */
   planFirst: boolean;
+  /** PLQ-540 (D52): the model the agent reviews code with (null = its own model) */
+  reviewModels: ReviewerSpec[] | null;
 }
