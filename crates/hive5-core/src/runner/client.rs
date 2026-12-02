@@ -201,6 +201,8 @@ struct Job {
     cwd_source: Option<String>,
     /// guard hooks (Hive5 PLAN §15.1 p.4)
     guards: Option<crate::types::GuardSpec>,
+    /// PLQ-555 (feature `egress_proxy`): the session's `isolation.network` (the egress allowlist, §9.7)
+    network: Option<crate::types::NetworkPolicy>,
 }
 
 enum Outcome {
@@ -449,7 +451,8 @@ impl Runner {
                 "claude_sessions",
                 "local_sessions_live",
                 "repo_paths",
-                "local_sessions_orca"
+                "local_sessions_orca",
+                "egress_proxy"
             ]);
             mine["activeRuns"] = json!(active);
             mine["maxConcurrentRuns"] = json!(self.cfg.max_runs());
@@ -1273,7 +1276,7 @@ async fn start_session_for_job(d: &Arc<Daemon>, job: &Job, cwd: PathBuf, server:
         labels: Some(labels),
         cwd: cwd.to_string_lossy().into_owned(),
         env: None,
-        isolation: None,
+        isolation: job_isolation(job),
         idempotency_key: Some(job.run_id.clone()),
         agent: Some(spec),
         terminal: None,
@@ -1282,6 +1285,12 @@ async fn start_session_for_job(d: &Arc<Daemon>, job: &Job, cwd: PathBuf, server:
         Ok((s, _)) => Ok(s.id),
         Err(e) => Err(("internal", rpc_message(&e))),
     }
+}
+
+/// The isolation a job asks for: only its network policy (PLQ-555); everything else stays the
+/// daemon's default, as for jobs without one.
+fn job_isolation(job: &Job) -> Option<crate::types::IsolationOptions> {
+    job.network.clone().map(|n| crate::types::IsolationOptions { network: Some(crate::types::NetworkOption::Policy(n)), ..Default::default() })
 }
 
 fn rpc_message(e: &RpcError) -> String {
@@ -1393,7 +1402,7 @@ fn hex(bytes: &[u8]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{attachment_url, device_settings_for, github_slug, mapped_path, JobRepo};
+    use super::{attachment_url, device_settings_for, github_slug, job_isolation, mapped_path, Job, JobRepo};
     use crate::workspace::IntegrationSettings;
     use serde_json::json;
     use std::collections::BTreeMap;
@@ -1465,6 +1474,23 @@ mod tests {
         assert_eq!(mp(&projects, &repos, Some("p1"), None), Ok(Some("/old".into())));
         assert_eq!(mp(&projects, &repos, Some("p9"), None), Ok(None));
         assert_eq!(mp(&projects, &repos, None, None), Ok(None));
+    }
+
+    #[test]
+    fn job_network_becomes_the_session_network() {
+        use crate::types::{NetworkMode, NetworkOption};
+        let base = json!({"runId": "r", "agentId": "a", "orgId": "o", "actingUserId": "u", "prompt": "p"});
+        let job: Job = serde_json::from_value(base.clone()).unwrap();
+        assert!(job_isolation(&job).is_none(), "no network field: the daemon default, as before");
+        let mut with = base;
+        with["network"] = json!({"mode": "proxy", "allow": ["hive.example.com", "*.corp.example"], "includeDefaults": false});
+        let job: Job = serde_json::from_value(with).unwrap();
+        let iso = job_isolation(&job).unwrap();
+        let Some(NetworkOption::Policy(p)) = iso.network else { panic!("a policy object") };
+        assert_eq!(p.mode, NetworkMode::Proxy);
+        assert_eq!(p.allow.as_deref(), Some(&["hive.example.com".to_string(), "*.corp.example".to_string()][..]));
+        assert_eq!(p.include_defaults, Some(false));
+        assert!(iso.sandbox.is_none() && iso.run_as_key.is_none() && iso.required.is_none(), "only the network changes");
     }
 
     #[test]

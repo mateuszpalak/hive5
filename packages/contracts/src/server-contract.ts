@@ -98,6 +98,8 @@ export const SERVER_CAPABILITIES = [
   'runner-install-command',
   /** PLQ-544 (D54): Orca sessions of a device (`source` on `/api/runners/local-sessions`, `integrations.orca` on devices) */
   'orca-import',
+  /** PLQ-555 (D53): the egress allowlist of agent runs per org and project (`/api/agents/egress`) */
+  'egress-allowlist',
 ] as const;
 
 export const serverCapabilitySchema = z.enum(SERVER_CAPABILITIES);
