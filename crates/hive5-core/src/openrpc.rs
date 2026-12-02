@@ -160,6 +160,10 @@ fn schemas() -> Value {
             ("required", s("boolean")),
             ("writablePaths", json!({"type": "array", "items": {"type": "string"}})),
             (
+                "readablePaths",
+                json!({"type": "array", "items": {"type": "string"}, "description": "PLQ-554: extra read-only paths inside the sandbox (absolute, existing, not /, never holding the daemon state dir)"}),
+            ),
+            (
                 "network",
                 json!({"oneOf": [
                     s("boolean"),

@@ -264,6 +264,13 @@ impl Daemon {
     // ---- session.start -----------------------------------------------------------------------
 
     pub async fn start_session(self: &Arc<Self>, p: SessionStartParams) -> RpcResult<(CoreSession, bool)> {
+        self.start_session_with(p, Vec::new()).await
+    }
+
+    /// `session.start` with notices of the caller (the runner's sandbox notices, PLQ-554): they
+    /// follow `session.created` as `agent.event {thinking}` and replace the generic "Sandbox
+    /// unavailable" notice.
+    pub async fn start_session_with(self: &Arc<Self>, p: SessionStartParams, notices: Vec<String>) -> RpcResult<(CoreSession, bool)> {
         if let Some(key) = p.idempotency_key.as_deref().filter(|k| !k.is_empty()) {
             if let Some(existing) = self.all_sessions().into_iter().find(|s| s.lock().private.idempotency_key.as_deref() == Some(key)) {
                 return Ok((existing.snapshot(), false));
@@ -293,6 +300,14 @@ impl Daemon {
             plan.exempt_codex_from_seatbelt(&self.cfg, p.isolation.as_ref())?;
         }
         isolation::require_dropped_uid(&self.caps, &plan, kind)?;
+        for extra in plan.readable.iter().chain(plan.writable.iter()) {
+            if isolation::exposes_state(extra, &self.paths.state) {
+                return Err(RpcError::invalid_params(format!(
+                    "The extra path {} holds the Hive5 Core state directory (device token, other sessions) and cannot be given to a session",
+                    extra.display()
+                )));
+            }
+        }
 
         let mut fixed: Vec<(&str, String)> = vec![("HIVE5_CORE_SESSION_ID", id.clone())];
         let ts = now_iso();
@@ -447,8 +462,11 @@ impl Daemon {
                             st.info.lifecycle = Lifecycle::Running;
                             let snap = st.info.clone();
                             self.emit(&session, &mut st, "session.created", json!({"session": snap}));
-                            if plan.sandbox_unavailable {
-                                let wanted = p.isolation.as_ref().and_then(|i| i.sandbox).unwrap_or(self.cfg.isolation.sandbox);
+                            for text in &notices {
+                                self.emit(&session, &mut st, "agent.event", json!({"turn": 0, "event": AgentEvent::Thinking { text: text.clone() }}));
+                            }
+                            if plan.sandbox_unavailable && notices.is_empty() {
+                                let wanted = p.isolation.as_ref().and_then(|i| i.sandbox).or(self.cfg.isolation.sandbox).unwrap_or_default();
                                 let name = if wanted == crate::types::SandboxMode::Seatbelt { "Seatbelt" } else { "bwrap" };
                                 self.emit(
                                     &session,

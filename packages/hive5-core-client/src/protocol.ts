@@ -179,13 +179,19 @@ export interface CoreIsolationOptions {
   runAsKey?: string;
   /**
    * 'auto' = bwrap when available, else none. 'seatbelt' = the macOS Seatbelt sandbox (needs the
-   * `seatbelt` capability; works where `features` has `seatbelt`); `auto` does not pick it yet.
+   * `seatbelt` capability; works where `features` has `seatbelt`); `auto` does not pick it (desktop
+   * runner jobs ask for it explicitly, HIVE5-CORE.md §10.9).
    */
   sandbox?: 'none' | 'bwrap' | 'seatbelt' | 'auto';
   /** fail instead of falling back when the requested isolation is not available */
   required?: boolean;
   /** extra read-write paths inside the sandbox (must be under workspace roots or the claude config dir) */
   writablePaths?: string[];
+  /**
+   * PLQ-554: extra read-only paths inside the sandbox (absolute, existing, not `/`, never a directory
+   * that holds the daemon's state dir; may lie outside the workspace roots). No effect without a sandbox.
+   */
+  readablePaths?: string[];
   /**
    * How the session reaches the network (HIVE5-CORE.md §9.7). `true` / absent = direct (as before),
    * `false` = no network inside bwrap, or a policy object (needs the `egress-proxy` capability).

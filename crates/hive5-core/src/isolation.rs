@@ -148,6 +148,29 @@ pub fn confine_config_dir(cfg: &Config, workspace_roots: &[PathBuf], state: &Pat
     }
 }
 
+/// An extra read-only path (`isolation.readablePaths`, PLQ-554): absolute and existing (resolved),
+/// never the root directory. Unlike `writablePaths` it may lie outside the workspace roots (a
+/// dataset in `/mnt`, a shared library checkout); the daemon additionally refuses one that holds
+/// its own state dir (`Daemon::check_extra_paths`).
+pub fn readable_path(path: &str) -> RpcResult<PathBuf> {
+    let p = Path::new(path);
+    if !p.is_absolute() {
+        return Err(RpcError::invalid_params(format!("isolation.readablePaths: not an absolute path: {path}")));
+    }
+    let canon = std::fs::canonicalize(p).map_err(|_| RpcError::invalid_params(format!("isolation.readablePaths: the path does not exist: {path}")))?;
+    if canon.parent().is_none() {
+        return Err(RpcError::invalid_params("isolation.readablePaths: the root directory cannot be added"));
+    }
+    Ok(canon)
+}
+
+/// `true` when `extra` (a canonical extra path) is the daemon's state dir or holds it: such a path
+/// would show the session the runner token, the journal and other sessions' files.
+pub fn exposes_state(extra: &Path, state: &Path) -> bool {
+    let state = std::fs::canonicalize(state).unwrap_or_else(|_| state.to_path_buf());
+    state.starts_with(extra)
+}
+
 /// A daemon running as root never starts a process as root: every session must run as its own
 /// uid (agents need a `runAsKey`; terminals are unavailable because the PTY cannot switch uids).
 pub fn require_dropped_uid(caps: &Caps, plan: &Plan, kind: crate::types::SessionKind) -> RpcResult<()> {
@@ -190,6 +213,9 @@ pub struct Caps {
     pub seccomp: bool,
     /// usable `sandbox-exec` (macOS Seatbelt, §9.10; probed once at startup)
     pub seatbelt: Option<PathBuf>,
+    /// why this platform's sandbox (bwrap on Linux, Seatbelt on macOS) is unavailable; None when
+    /// it works (PLQ-554: runner notices and the device's sandbox status)
+    pub sandbox_reason: Option<String>,
 }
 
 impl Caps {
@@ -198,7 +224,16 @@ impl Caps {
         let root = nix::unistd::geteuid().is_root();
         #[cfg(not(unix))]
         let root = false;
-        Self { root, bwrap: probe_bwrap(), bwrap_as: Default::default(), cgroup: Default::default(), seccomp: false, seatbelt: crate::seatbelt::probe() }
+        let bwrap = probe_bwrap();
+        let seatbelt = crate::seatbelt::probe_reason();
+        let sandbox_reason = if cfg!(target_os = "linux") {
+            bwrap.as_ref().err().cloned()
+        } else if cfg!(target_os = "macos") {
+            seatbelt.as_ref().err().cloned()
+        } else {
+            Some("this operating system has no Hive5 sandbox".into())
+        };
+        Self { root, bwrap: bwrap.ok(), bwrap_as: Default::default(), cgroup: Default::default(), seccomp: false, seatbelt: seatbelt.ok(), sandbox_reason }
     }
 
     /// The bwrap binary when it works for a session running as `uid` (None = daemon user).
@@ -257,13 +292,18 @@ pub fn resolve_program(prog: &str, path_var: Option<&str>) -> Option<PathBuf> {
     which_in(path_var?, prog)
 }
 
-fn probe_bwrap() -> Option<PathBuf> {
+fn probe_bwrap() -> Result<PathBuf, String> {
     if !cfg!(target_os = "linux") {
-        return None;
+        return Err("bubblewrap is Linux only".into());
     }
-    let path = std::env::var("PATH").ok()?;
-    let bin = which_in(&path, "bwrap")?;
-    bwrap_works(&bin, None).then_some(bin)
+    let missing = || "bubblewrap (bwrap) is not installed".to_string();
+    let path = std::env::var("PATH").map_err(|_| missing())?;
+    let bin = which_in(&path, "bwrap").ok_or_else(missing)?;
+    if bwrap_works(&bin, None) {
+        Ok(bin)
+    } else {
+        Err("bubblewrap cannot create a sandbox here (unprivileged user namespaces are blocked, e.g. by AppArmor or a container)".into())
+    }
 }
 
 /// Run a trivial bwrap sandbox with the same flags sessions get (optionally as `uid`, with
@@ -329,6 +369,9 @@ pub struct Plan {
     pub bwrap: Option<PathBuf>,
     pub network: bool,
     pub writable: Vec<PathBuf>,
+    /// extra read-only paths (`isolation.readablePaths`, PLQ-554), canonical
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub readable: Vec<PathBuf>,
     pub limits: Option<IsolationLimits>,
     /// sandbox requested but unavailable (non-required); a notice is emitted
     pub sandbox_unavailable: bool,
@@ -429,7 +472,7 @@ pub fn plan(
         }
     }
 
-    let mode = o.sandbox.unwrap_or(cfg.isolation.sandbox);
+    let mode = o.sandbox.or(cfg.isolation.sandbox).unwrap_or_default();
     match mode {
         SandboxMode::None => {}
         // `auto` stays bubblewrap only until Seatbelt has been checked on real Macs: `seatbelt`
@@ -453,6 +496,9 @@ pub fn plan(
     for w in o.writable_paths.iter().flatten() {
         let canon = confine(roots, w)?;
         plan.writable.push(canon);
+    }
+    for r in o.readable_paths.iter().flatten() {
+        plan.readable.push(readable_path(r)?);
     }
 
     // cgroup v2 limits (§9.5): memoryMb / maxProcesses become memory.max / pids.max instead of
@@ -555,6 +601,9 @@ pub fn sandbox_argv(
     helpers: &crate::sandbox::Helpers,
     env: &BTreeMap<String, String>,
 ) -> Vec<String> {
+    // `isolation.readablePaths` (PLQ-554) join the caller's read-only paths
+    let ro: Vec<PathBuf> = ro.iter().chain(plan.readable.iter()).cloned().collect();
+    let ro = ro.as_slice();
     match &plan.seatbelt {
         Some(bin) if plan.bwrap.is_none() => crate::seatbelt::argv(bin, &seatbelt_spec(plan, cwd, ro, binds, argv, helpers, env), argv),
         _ => bwrap_argv(plan, cwd, ro, binds, argv, helpers),
@@ -1002,6 +1051,31 @@ mod tests {
         assert_eq!(argv[0], "/usr/bin/bwrap");
         assert!(argv.contains(&"--share-net".to_string()));
         assert_eq!(argv.last().unwrap(), "/usr/bin/env");
+    }
+
+    #[test]
+    fn readable_paths() {
+        let tmp = tempfile::tempdir().unwrap();
+        let data = std::fs::canonicalize(tmp.path()).unwrap();
+        let caps = Caps { bwrap: Some("/usr/bin/bwrap".into()), ..Default::default() };
+        let cfg = Config::default();
+        let o = |paths: Vec<&str>| IsolationOptions {
+            sandbox: Some(SandboxMode::Bwrap),
+            readable_paths: Some(paths.into_iter().map(String::from).collect()),
+            ..Default::default()
+        };
+        let d = data.to_string_lossy().into_owned();
+        // outside the workspace roots is fine for reading
+        let p = plan(&caps, &cfg, Some(&o(vec![&d])), &[], true, |_| Ok(1)).unwrap();
+        assert_eq!(p.readable, vec![data.clone()]);
+        let argv = sandbox_argv(&p, Path::new("/tmp"), &[], &[], &["/usr/bin/env".into()], &Default::default(), &BTreeMap::new());
+        assert!(argv.windows(3).any(|w| w == ["--ro-bind", d.as_str(), d.as_str()]), "{argv:?}");
+        for bad in ["relative", "/", "/nonexistent/hive5"] {
+            assert!(plan(&caps, &cfg, Some(&o(vec![bad])), &[], true, |_| Ok(1)).is_err(), "{bad}");
+        }
+        assert!(exposes_state(&data, &data.join("state")));
+        assert!(exposes_state(&data, &data));
+        assert!(!exposes_state(&data.join("other"), &data.join("state")));
     }
 
     #[test]
