@@ -56,6 +56,70 @@ const runOf = async (runId: string, a = app) =>
   (await api<{ run: AgentRunDetails & { runtime?: string }; events: PersistedRunEvent[]; approvals: AgentApproval[] }>('GET', `/api/agents/runs/${runId}`, undefined, a)).body;
 const startParams = () => core.calls.filter((c) => c.method === 'session.start').map((c) => c.params as SessionStartParams & { kind: 'agent' });
 
+/**
+ * PLQ-531: assert the status of the run's core session; on failure the message says what the
+ * daemon and the server saw at that moment. The daemon state is captured synchronously before any
+ * await; nothing extra is computed or awaited when the assertion passes.
+ */
+async function expectCoreSessionStatus(runId: string, expected: CoreSessionStatus) {
+  const session = core.sessions().find((s) => s.labels['hive.runId'] === runId);
+  if (session?.status === expected) return session;
+  const clip = (v: unknown, max = 200) => {
+    const s = typeof v === 'string' ? v : JSON.stringify(v);
+    return s.length > max ? `${s.slice(0, max)}...` : s;
+  };
+  const tail = (xs: string[], n: number) => (xs.length === 0 ? ['  (none)'] : xs.length > n ? [`  (${xs.length - n} earlier omitted)`, ...xs.slice(-n)] : xs);
+  const lines = [
+    `core session for hive.runId=${runId}: ${session ? `found ${session.id}, status=${session.status} (${session.statusReason ?? '-'}), lifecycle=${session.lifecycle}, turnInProgress=${String(session.agent?.turnInProgress)}, pendingApprovals=${session.pendingApprovals.length}` : 'NOT FOUND'}`,
+    'all core sessions:',
+    ...tail(
+      core.sessions().map((s) => `  ${s.id} runId=${s.labels['hive.runId'] ?? '-'} status=${s.status} lifecycle=${s.lifecycle}`),
+      20,
+    ),
+    `daemon calls for this run (index in core.calls = arrival order):`,
+    ...tail(
+      core.calls
+        .map((c, i) => ({ ...c, i, p: c.params as { sessionId?: string; labels?: Record<string, string> } | null }))
+        .filter((c) => (session && c.p?.sessionId === session.id) || (c.method === 'session.start' && c.p?.labels?.['hive.runId'] === runId))
+        .map((c) => `  [${c.i}/${core.calls.length}] ${c.method} ${clip(c.params, c.method === 'session.start' ? 80 : 200)}`),
+      30,
+    ),
+  ];
+  if (session) {
+    lines.push(
+      `journal for ${session.id} (without agent.event / session.created / session.updated):`,
+      ...tail(
+        core.journal
+          .filter((e) => e.sessionId === session.id && e.type !== 'agent.event' && e.type !== 'session.created' && e.type !== 'session.updated')
+          .map((e) => {
+            const d = e.data as Record<string, unknown>;
+            const what = e.type === 'session.status' ? `${String(d['previous'])} -> ${String(d['status'])} (${String(d['reason'] ?? '-')}) lifecycle=${String(d['lifecycle'])}` : clip(e.data);
+            return `  #${e.seq} ${e.ts} ${e.type} ${what}`;
+          }),
+        40,
+      ),
+    );
+  }
+  try {
+    const r = await runOf(runId);
+    lines.push(
+      `server run: status=${r.run.status} error=${r.run.error ?? '-'}`,
+      `server approvals: ${clip(
+        r.approvals.map((a) => ({ id: a.id, status: a.status, title: a.title })),
+        600,
+      )}`,
+      `server events (last 10): ${r.events
+        .slice(-10)
+        .map((e) => e.type)
+        .join(', ')}`,
+    );
+  } catch (err) {
+    lines.push(`server run: could not read (${String(err)})`);
+  }
+  expect(session?.status, `PLQ-531 diagnostics\n${lines.join('\n')}\n`).toBe(expected);
+  return session!;
+}
+
 async function createAgent(input: Record<string, unknown> = {}): Promise<AgentDetails> {
   const res = await api<{ agent: AgentDetails }>('POST', '/api/agents', { name: 'Core', permissions: 'ask_first', ...input });
   expect(res.status).toBe(201);
@@ -247,8 +311,7 @@ describe('hive5-core server runtime', () => {
     const approval = blocked.approvals[0]!;
     expect(approval).toMatchObject({ kind: 'tool', tool: 'Bash', title: 'Run command: npm test' });
     expect(blocked.events.some((e) => e.type === 'approval_request')).toBe(true);
-    const session = core.sessions().find((s) => s.labels['hive.runId'] === runId)!;
-    expect(session.status).toBe('blocked' satisfies CoreSessionStatus);
+    const session = await expectCoreSessionStatus(runId, 'blocked');
 
     expect((await api('POST', `/api/agents/approvals/${approval.id}`, { decision: 'approve' })).status).toBe(200);
     const done = await waitFor(async () => {
