@@ -132,6 +132,7 @@ export const libMessages = defineMessages(
     'capability.runner-install-command': 'the runner install command for a VPS',
     'capability.orca-import': 'agent sessions from Orca',
     'capability.egress-allowlist': 'the network allowlist of agents',
+    'capability.rex': 'the Rex integration',
     'contract.serverOutdated': 'The server needs an update (version {server}, required {required})',
     'contract.clientOutdated': 'Update the app (server: version {server}, app: {client})',
     // shortcuts.ts
@@ -335,6 +336,7 @@ export const libMessages = defineMessages(
     'capability.runner-install-command': 'komenda instalacji runnera na VPS',
     'capability.orca-import': 'sesje agentów z Orca',
     'capability.egress-allowlist': 'lista dozwolonych adresów sieciowych agentów',
+    'capability.rex': 'integracja z Rex',
     'contract.serverOutdated': 'Serwer wymaga aktualizacji (wersja {server}, potrzebna {required})',
     'contract.clientOutdated': 'Zaktualizuj aplikację (serwer: wersja {server}, aplikacja: {client})',
     'shortcut.group.navigation': 'Nawigacja',

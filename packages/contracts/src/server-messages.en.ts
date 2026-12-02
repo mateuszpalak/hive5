@@ -374,6 +374,8 @@ export const SERVER_MESSAGES_EN = {
   orcaIntegrationOff: 'The Orca integration is turned off. Turn it on in Settings → Experimental',
   showingOrcaSessionsTurnedOffDevice: 'Showing Orca sessions is turned off for this device',
   orcaLiveNotSupported: 'Orca sessions have a read-only preview; answer the agent in Orca',
+  rexIntegrationOff: 'The Rex integration is turned off. Turn it on in Settings → Experimental',
+  showingRexSessionsTurnedOffDevice: 'Showing Rex sessions is turned off for this device',
   deviceCoreOutdatedOrca: 'The device has an older hive5-core version; update the Hive5 app to see its Orca sessions',
   deviceOfflineStartHive5App: 'The device is offline; start the Hive5 app on it',
   deviceCoreOutdatedLive: 'The device has an older hive5-core version; update the Hive5 app to work with a live session',

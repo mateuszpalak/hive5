@@ -8,6 +8,7 @@ import { detectOs, useDecidePairing, useDevices, useMembers, usePairing, useRegi
 import { AddVpsButton } from './AddVpsDialog';
 import { HerdrToggles } from './HerdrSettings';
 import { OrcaToggle } from './OrcaSettings';
+import { RexToggles } from './RexSettings';
 import { formatUserCode, pairCodeFromUrl } from './pairing';
 import { ThisDeviceCard } from './ThisDevice';
 import { runnersMessages } from './messages';
@@ -24,6 +25,8 @@ export function DevicesPanel() {
   const herdr = useFeature(PREVIEW_FEATURE_IDS.herdr);
   // D54: so is Orca (PLQ-544)
   const orca = useFeature(PREVIEW_FEATURE_IDS.orca);
+  // and Rex, an experiment (PLQ-547)
+  const rex = useFeature(PREVIEW_FEATURE_IDS.rex);
   const members = useMembers();
   const [registering, setRegistering] = useState(false);
   const [sharing, setSharing] = useState<Device | null>(null);
@@ -97,6 +100,7 @@ export function DevicesPanel() {
                     {mine && d.sharedWith.length > 0 && <p className="truncate text-xs text-muted">{t('devices.sharedWith', { names: d.sharedWith.map(memberName).join(', ') })}</p>}
                     {mine && herdr && <HerdrToggles device={d} here={here} />}
                     {mine && orca && <OrcaToggle device={d} />}
+                    {mine && rex && <RexToggles device={d} />}
                   </div>
                   {mine && (
                     <Button

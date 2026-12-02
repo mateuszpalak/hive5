@@ -1238,7 +1238,7 @@ fails with "update the Hive5 app".
 | `run.ack {runId, seq}` | drop outbox entries ≤ seq |
 | `run.resume {runId, action, lastSeq}` | `resume`: resend outbox entries with seq > lastSeq; `abandon`: kill the session, drop the outbox |
 | `device.settings {integrations: {herdr: {export, import}}, herdr: {export, import}}` (feature `local_sessions`) | store in `runner.json` → `herdr`, apply (§17); `integrations.<tool>` wins, the top-level `herdr` is what servers older than PLQ-543 send (§17.9) |
-| `local.read {requestId, sessionId, lines?}` (feature `local_sessions`) | `local.read.result {requestId, text \| error}`: recent text of a herdr pane (§17), or the screen of an Orca terminal for an `orca:` id (§17.9) |
+| `local.read {requestId, sessionId, lines?}` (feature `local_sessions`) | `local.read.result {requestId, text \| error}`: recent text of a herdr pane (§17), or the screen of an Orca terminal for an `orca:` id (§17.9), or the end of a Rex block's text for a `rex:` id (§17.10) |
 | `local.attach {attachId, sessionId, mode, cols, rows, keepSize?}` (feature `local_sessions_live`) | `herdr.attach` → `local.attach.result {attachId, flavor, cols, rows, resizable \| error, reason}`, then `local.output {attachId, seq, dataBase64}` (≤ 64 KiB each), `local.resized {attachId, cols, rows}`, `local.detached {attachId, reason}` (§17.8) |
 | `local.input {attachId, data}` / `local.resize {attachId, cols, rows}` / `local.detach {attachId}` (feature `local_sessions_live`) | `herdr.input` (refused: `local.input.rejected {attachId, error, reason}`; an unknown view: `local.detached {reason: removed}`) / `herdr.resize` / `herdr.detach` |
 | `claude.list {requestId, limit?}` (feature `claude_sessions`) | `claude.list.result {requestId, sessions \| error}`: the device's Claude Code CLI conversations (§18) |
@@ -1497,7 +1497,7 @@ both and prefers hc (§17.7); §17.1–17.4 describe the TUI path, §17.7 the hc
 drives it through the `ExternalWorkspace` trait (`crates/hive5-core/src/workspace/`, §17.9), the
 contracts and the device settings are keyed by tool, and other tools come in as further adapters,
 each behind its own experimental feature, off by default: Orca since PLQ-544 (import only, §17.9),
-Rex later.
+Rex since PLQ-547 (an experiment, §17.10).
 
 ### 17.1 What herdr offers (and what we use)
 
@@ -1772,6 +1772,74 @@ CLI, and only these read-only commands (recorded against Orca 1.4.269; the fake 
   "Show sessions from Orca" switch (Settings, Devices), the "In Orca" section on the dashboard, the
   read-only preview `/orca/<device>/<session>` and the "Orca: <agent> is waiting" notice. A device
   online without `local_sessions_orca` is listed as `outdated` (update the app).
+
+### 17.10 Rex (PLQ-547, experimental feature `rex`, an experiment)
+
+`workspace/rex.rs` is the third adapter. [Rex](https://www.superlogical.com/rex) (Superlogical,
+closed source, free public beta; GUI on macOS, server on Linux / FreeBSD / Windows) is a terminal
+multiplexer: a Rex server keeps sessions → windows (tabs) → blocks (panes) alive and GUI clients
+attach to it. The adapter runs the `rex` CLI (`rexPath` in `config.json`, else `rex` on `PATH`),
+always as `rex --autostart=false --color never --timeout 5s …` with `REX_SERVER`, `REX_BLOCK`,
+`REX_SESSION` and `REX_CLIENT` removed from its environment: only the **local** Rex server, never
+started by Hive5, never a target implied by the daemon's own environment. Exit code 4 (server
+unreachable) = "Rex is not running", 3 (target not found) = "The Rex block is gone".
+
+| command | used for |
+|---|---|
+| `rex server status --json` | probe (again after 30 s while Rex answers, every pass while it does not) |
+| `rex version --json` | the version shown in Hive5 (`version` / `rex_version`) |
+| `rex block ls -A --json`, `rex window ls -A --json` | import: blocks, their window and session, Program Status records |
+| `rex capture -b block:<id> --format text --trim` | preview (last `lines` lines) and the polled live view |
+| `rex send -b block:<id>` (bytes on stdin) | a person's typing in a `control` live view (D38) |
+| `rex ls --json`, `rex window ls -s <session> --json` | export: find the "Hive5" Rex session and the windows it already shows |
+| `rex new Hive5 -- <attach>`, `rex window new -s <session> --focus=false -c <cwd> <label> -- <attach>` | export: open a Hive5 session |
+
+**Unverified against a real Rex.** Rex documents the commands and flags above but not the JSON
+shapes of `block ls`, `window ls`, `new` or `window new`. The parsers are tolerant: a block is any
+object with `block_id` (or an `id` starting with `block:`) at any depth, with the `session_id`,
+`window_id` and labels of the objects it is nested in, `pwd` / `cwd`, `label`, `title`, a
+foreground process (`process` / `command` / `argv` …) and Program Status records under
+`program_status` / `status` / `records` (one record, a list, or a map by record id, each with
+`state`, `app`, `title`). The tests (`tests/rex.rs`, `tests/runner.rs`) use a fake CLI
+(`tests/fake_rex.sh`) with **synthetic** answers (`tests/fixtures/rex/`). Whether `block ls`
+reports program status at all is unknown; without it every imported block is `unknown`.
+
+- **Import**: a block running a known agent (Program Status `app` such as `claude-code`, `codex`,
+  `pi`, or that name as its process, label or title) becomes `LocalSession {id:
+  "rex:local:<block id without the block: prefix>", source: "rex", workspace: "local",
+  workspaceId: <Rex session label or id>, tabId: <window id>}`. The leading record (blocked, then
+  working, error, done, idle) gives `status` (`error` → `unknown`) and the title. Left out: blocks
+  running no known agent (shells, `cargo` reporting its own status), blocks reporting `app=hive5`
+  (our own export), blocks of a window labelled `… [<Hive5 session id>]`, blocks we opened, and
+  ids that are not `[A-Za-z0-9-]{1,64}` (not starting with `-`). At most 200.
+- **Export**: Hive5 sessions open in a Rex session labelled `Hive5` (created with the first one by
+  `rex new Hive5 -- …`, then `rex window new -s <it> --focus=false`), each as a window labelled
+  `<name> [<session id>]` (leading `-` removed, so a label is never read as a flag) running
+  `hive5-core --socket … --state-dir … attach <id> --control`. Once per daemon lifetime (a closed
+  window stays closed); after a restart, windows of the `Hive5` session whose label names a live
+  session count as exported. `hive.rex=off` on a session keeps it out.
+- **Status (OSC 7501)**: inside a Rex block (`REX_BLOCK` set) `hive5-core attach` reports the
+  session's state with the same `OSC 7501 ; state=…:app=hive5[:title=…][:msg=…][:kind=permission]
+  BEL` it writes for herdr core (§17.7). Rex's Program Status Protocol has the same grammar; the
+  title is cut to 192 bytes (Rex's limit). A test checks the reports against the documented
+  grammar and limits; no running Rex has displayed one yet.
+- **Live view** (D38): `local.attach` with a `rex:` id polls `capture` every 500 ms (the last `rows`
+  lines, repainted when they change) and sends a person's keys with `rex send` (stdin, never the
+  argv). `flavor: legacy`, `resizable: false`: the block keeps Rex's size. Same limits as herdr
+  (8 views, 16 KiB per input, 64 KiB/s); switching the Rex import off ends Rex views only.
+  `capture` has no line limit (it prints the whole scrollback, up to about 64 MiB): the adapter
+  reads at most 80 MiB and keeps the last 512 KiB.
+- **Daemon and runner**: `Daemon.rex` is an `ImportHub`; `runner.json` / `config.json` `rex
+  {export, import}`, either one enables; a pass every 3 s while one direction is on, nothing runs
+  while both are off. The runner announces `local_sessions_rex`; a server announcing it gets
+  `local.sessions {source: "rex", …, version}`, sends `device.settings {integrations: {rex}}`, and
+  `local.read` / `local.attach` with a `rex:` id read and watch the block.
+- **Server and web**: `integrations.rex` (both directions stored), the `rex` experimental feature
+  and the `rex` server capability gate the routes; live views of Rex sessions are audited as
+  `runner.rex.control_started` / `control_ended` (counts only, never the text). Settings, Devices
+  has "Show sessions in Rex" / "Show sessions from Rex"; the dashboard "In Rex"; the page
+  `/rex/<device>/<session>` (live view, or the preview on an older device); the "Rex: <agent> is
+  waiting" notice. Rex output is data: nothing it says is executed or grants authority.
 
 ## 18. Claude Code CLI conversations (import, PLQ-436)
 

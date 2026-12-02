@@ -528,6 +528,104 @@ async fn orca_sessions_are_imported_and_read_through_the_cli() {
     assert_eq!(off["sessions"], json!([]));
 }
 
+/// PLQ-547 (§17.10): a server announcing `local_sessions_rex` turns the Rex import on with
+/// `device.settings` (`integrations.rex`) and gets the agents of a fake `rex` CLI (synthetic
+/// answers: no real Rex); `local.read` captures one block, `local.attach` polls it live and a
+/// person's keys go to `rex send`; switching the import off ends the view and forgets the sessions.
+#[tokio::test]
+async fn rex_sessions_are_imported_read_and_watched_through_the_cli() {
+    let fake = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fake_rex.sh");
+    let mut d = TestDaemon::start_with(json!({"rexPath": fake})).await;
+    d.crash();
+    let log = d.dir.path().join("rex.log");
+    let state = d.dir.path().join("rex-state");
+    std::fs::create_dir_all(&state).unwrap();
+    d.extra_env.push(("FAKE_REX_LOG".into(), log.to_string_lossy().into_owned()));
+    d.extra_env.push(("FAKE_REX_STATE".into(), state.to_string_lossy().into_owned()));
+    // a daemon started inside a Rex block: its own REX_* never reach the calls (the fake refuses them)
+    d.extra_env.push(("REX_BLOCK".into(), "block:feed".into()));
+    d.spawn().await;
+    let server = Server::new().await;
+    let _c = configure(&d, &server, json!({})).await;
+    let (mut ws, _) = server.accept().await;
+    send(
+        &mut ws,
+        json!({"t": "hello", "deviceId": "dev-1", "protocol": 2, "features": ["seq", "resume", "approvals", "local_sessions", "local_sessions_live", "local_sessions_rex"]}),
+    )
+    .await;
+    let hello = recv(&mut ws).await;
+    assert!(hello["features"].as_array().unwrap().contains(&json!("local_sessions_rex")));
+    // off by default: an empty Rex snapshot, and the CLI is never started
+    let first = recv_until(&mut ws, |m| m["t"] == "local.sessions" && m["source"] == "rex").await.pop().unwrap();
+    assert_eq!(first, json!({"t": "local.sessions", "source": "rex", "available": false, "sessions": [], "error": null, "version": null}));
+    assert!(!log.exists(), "nothing runs while the integration is off");
+
+    let switches = |import: bool| json!({"t": "device.settings", "herdr": {"export": false, "import": false}, "integrations": {"herdr": {"export": false, "import": false}, "rex": {"export": false, "import": import}}});
+    send(&mut ws, switches(true)).await;
+    let snap = recv_until(&mut ws, |m| m["t"] == "local.sessions" && m["source"] == "rex" && m["available"] == true).await.pop().unwrap();
+    assert_eq!(snap["version"], "0.1.0");
+    let ids: Vec<&str> = snap["sessions"].as_array().unwrap().iter().map(|s| s["id"].as_str().unwrap()).collect();
+    assert_eq!(
+        ids,
+        vec![
+            "rex:local:01a10d99-0c06-7795-bf67-798ce4c36a33",
+            "rex:local:01a10d99-0c06-7795-bf67-798ce4c36a44",
+            "rex:local:01a10d99-0c06-7795-bf67-798ce4c36a88"
+        ]
+    );
+    assert_eq!((snap["sessions"][0]["status"].as_str(), snap["sessions"][0]["agent"].as_str()), (Some("blocked"), Some("claude")));
+    let saved: Value = serde_json::from_slice(&std::fs::read(d.state.join("runner.json")).unwrap()).unwrap();
+    assert_eq!(saved["rex"], json!({"export": false, "import": true}));
+
+    let claude = "rex:local:01a10d99-0c06-7795-bf67-798ce4c36a33";
+    send(&mut ws, json!({"t": "local.read", "requestId": "rq1", "sessionId": claude, "lines": 1})).await;
+    let r = recv_until(&mut ws, |m| m["t"] == "local.read.result").await.pop().unwrap();
+    assert_eq!(r["text"], "   esc to cancel", "{r}");
+    send(&mut ws, json!({"t": "local.read", "requestId": "rq2", "sessionId": "rex:local:0000"})).await;
+    let gone = recv_until(&mut ws, |m| m["t"] == "local.read.result").await.pop().unwrap();
+    assert!(gone["error"].as_str().unwrap().contains("No such Rex session"), "{gone}");
+
+    send(&mut ws, json!({"t": "local.attach", "attachId": "la_1", "sessionId": claude, "mode": "control", "cols": 100, "rows": 30})).await;
+    let res = recv_until(&mut ws, |m| m["t"] == "local.attach.result").await.pop().unwrap();
+    assert_eq!(res, json!({"t": "local.attach.result", "attachId": "la_1", "flavor": "legacy", "cols": null, "rows": null, "resizable": false}));
+    let out = recv_until(&mut ws, |m| m["t"] == "local.output").await.pop().unwrap();
+    let painted = {
+        use base64::Engine;
+        String::from_utf8(base64::engine::general_purpose::STANDARD.decode(out["dataBase64"].as_str().unwrap()).unwrap()).unwrap()
+    };
+    assert!(painted.contains("Do you want to proceed?"), "{painted}");
+    send(&mut ws, json!({"t": "local.input", "attachId": "la_1", "data": "1\r"})).await;
+    let sent = state.join("sent");
+    for _ in 0..100 {
+        if sent.exists() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(std::fs::read(&sent).unwrap(), b"1\r");
+
+    // switching the import off ends the live view and forgets the sessions at once
+    send(&mut ws, switches(false)).await;
+    let (mut ended, mut off) = (None, None);
+    while ended.is_none() || off.is_none() {
+        let m = recv(&mut ws).await;
+        if m["t"] == "local.detached" {
+            ended = Some(m);
+        } else if m["t"] == "local.sessions" && m["source"] == "rex" {
+            off = Some(m);
+        }
+    }
+    assert_eq!(ended.unwrap(), json!({"t": "local.detached", "attachId": "la_1", "reason": "removed"}));
+    assert_eq!(off.unwrap()["sessions"], json!([]));
+
+    for line in std::fs::read_to_string(&log).unwrap().lines() {
+        let ok = ["server status --json", "version --json", "block ls -A --json", "window ls -A --json"].contains(&line)
+            || line == format!("capture -b block:{} --format text --trim", &claude[10..])
+            || line == format!("send -b block:{}", &claude[10..]);
+        assert!(ok, "unexpected rex call: {line}");
+    }
+}
+
 /// PLQ-436 (§18): a server announcing `claude_sessions` lists and reads the device's Claude Code
 /// conversations through the runner (read-only), and a job with `cwdSource: claude_session`
 /// resumes one in the folder it was started in. An interrupted turn without a recovery prompt is

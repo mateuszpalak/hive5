@@ -1,0 +1,10 @@
+{
+  "windows": [
+    { "window_id": "window:01a10d98-1111-7000-8000-000000000001", "session_id": "session:01a10cf3-2655-7e48-9b9c-43dd6612bef5", "label": "shop" },
+    { "window_id": "window:01a10d98-1111-7000-8000-000000000002", "session_id": "session:01a10cf3-2655-7e48-9b9c-43dd6612bef5", "label": "api" },
+    { "window_id": "window:01a10d98-1111-7000-8000-000000000003", "session_id": "session:01a10cf3-2655-7e48-9b9c-43dd6612bef5", "label": "home" },
+    { "window_id": "window:01a10d98-1111-7000-8000-000000000004", "session_id": "session:01a10cf3-2655-7e48-9b9c-43dd6612bef5", "label": "build" },
+    { "window_id": "window:01a10d98-1111-7000-8000-000000000005", "session_id": "session:01a10cf3-2655-7e48-9b9c-43dd6612bef6", "label": "Fix session [s_existing]" },
+    { "window_id": "window:01a10d98-1111-7000-8000-000000000006", "session_id": "session:01a10cf3-2655-7e48-9b9c-43dd6612bef5", "label": "notes" }
+  ]
+}

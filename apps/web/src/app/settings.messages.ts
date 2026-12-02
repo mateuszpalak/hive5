@@ -32,6 +32,9 @@ export const settingsMessages = defineMessages(
     'exp.feature.orca.name': 'Orca integration',
     'exp.feature.orca.description':
       'Agent sessions from Orca in Hive5: the dashboard list, a read-only preview and notices, plus the switch in Settings → Devices. While off, Hive5 does not run the orca CLI.',
+    'exp.feature.rex.name': 'Rex integration',
+    'exp.feature.rex.description':
+      'An experiment: agent sessions from Rex in Hive5 (the dashboard list, preview, live view and notices) and Hive5 sessions in Rex, plus the switches in Settings → Devices. While off, Hive5 does not run the rex CLI.',
     'exp.feature.inbox.name': 'Inbox',
     'exp.feature.inbox.description': 'A dashboard tab that collects mentions, threads, decisions, agent activity, reminders and drafts. You answer every item in place, without going to the channel.',
     'exp.feature.channel-canvas.name': 'Channel document',
@@ -244,6 +247,9 @@ export const settingsMessages = defineMessages(
     'exp.feature.orca.name': 'Integracja z Orca',
     'exp.feature.orca.description':
       'Sesje agentów z Orca w Hive5: lista na Pulpicie, podgląd tylko do odczytu i powiadomienia oraz przełącznik w Ustawienia → Urządzenia. Gdy wyłączona, Hive5 nie uruchamia CLI orca.',
+    'exp.feature.rex.name': 'Integracja z Rex',
+    'exp.feature.rex.description':
+      'Eksperyment: sesje agentów z Rex w Hive5 (lista na Pulpicie, podgląd, podgląd na żywo i powiadomienia) oraz sesje Hive5 w Rex, a także przełączniki w Ustawienia → Urządzenia. Gdy wyłączona, Hive5 nie uruchamia CLI rex.',
     'exp.feature.inbox.name': 'Skrzynka',
     'exp.feature.inbox.description':
       'Zakładka na Pulpicie, która zbiera wzmianki, wątki, decyzje, aktywność agentów, przypomnienia i szkice. Na każdą pozycję odpowiadasz na miejscu, bez przechodzenia do kanału.',

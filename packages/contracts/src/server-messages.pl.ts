@@ -374,6 +374,8 @@ export const SERVER_MESSAGES_PL: ServerTranslation<typeof SERVER_MESSAGES_EN> = 
   orcaIntegrationOff: 'Integracja z Orca jest wyłączona. Włącz ją w Ustawienia → Eksperymentalne',
   showingOrcaSessionsTurnedOffDevice: 'Pokazywanie sesji Orca jest wyłączone dla tego urządzenia',
   orcaLiveNotSupported: 'Sesje Orca mają tylko podgląd; odpowiedz agentowi w Orca',
+  rexIntegrationOff: 'Integracja z Rex jest wyłączona. Włącz ją w Ustawienia → Eksperymentalne',
+  showingRexSessionsTurnedOffDevice: 'Pokazywanie sesji Rex jest wyłączone dla tego urządzenia',
   deviceCoreOutdatedOrca: 'Urządzenie ma starszą wersję hive5-core; zaktualizuj aplikację Hive5, aby zobaczyć jego sesje Orca',
   deviceOfflineStartHive5App: 'Urządzenie jest offline; uruchom na nim aplikację Hive5',
   deviceCoreOutdatedLive: 'Urządzenie ma starszą wersję hive5-core; zaktualizuj aplikację Hive5, aby pracować z sesją na żywo',
