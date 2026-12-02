@@ -91,7 +91,7 @@ function unfit(t: Terminal, el: HTMLElement): void {
 export interface LiveTexts {
   connecting: string;
   hintControl: (agent: string) => string;
-  /** the pane keeps the tool's size (a polled screen) */
+  /** the pane keeps the tool's size (a polled screen; no "fit" switch on a phone) */
   size: string;
   end: Partial<Record<LocalLiveEndReason, string>>;
 }
@@ -314,7 +314,8 @@ export function HerdrLiveView({ deviceId, session, texts }: { deviceId: string; 
                 ? tr('hint.resized')
                 : ''}
       </p>
-      {phone && (
+      {/* a tool that never resizes its pane (Rex) has nothing to switch */}
+      {phone && !texts && (
         <label className="flex min-h-control-md items-center gap-3 text-sm">
           <Switch checked={resizeOnPhone} onChange={toggleResizeOnPhone} label={tr('fitTerminal')} />
           <span>{tr('fitTerminal')}</span>
