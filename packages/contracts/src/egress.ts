@@ -133,7 +133,8 @@ export type EgressOrgPolicy = z.infer<typeof egressOrgPolicySchema>;
 /**
  * Not enforced until an admin switches it on (PLQ-555, decision for owner review): Hive5's own
  * tools reach the agent over MCP on a loopback or private address, which a session without host
- * network (bwrap, §9.8) or the proxy's private-address block cannot reach yet.
+ * network (bwrap, §9.8), Seatbelt (§9.10) or the proxy's private-address block cannot reach yet.
+ * PLQ-560 makes it reachable and then switches this on.
  */
 export const DEFAULT_EGRESS_ORG_POLICY: EgressOrgPolicy = { enforced: false, includeDefaults: true, allow: [] };
 
