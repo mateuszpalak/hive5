@@ -91,6 +91,8 @@ hive5-core runner  --server URL (--device-token T | --token-file F) [--name N] [
 hive5-core pair    --server URL [--name N] [--token-file F|-] [--project ID=/path]… [--repo ID=/path]…
                                                 # headless pairing (§10.2): device code, or a one-time token
 hive5-core mcp-permission --socket PATH         # stdio MCP server for --permission-prompt-tool (§6.4)
+hive5-core sandbox-exec --seccomp P -- bwrap …  # internal: bwrap with the seccomp filter (§9.8)
+hive5-core egress-bridge --socket S --listen A -- PROG …   # internal: in-sandbox proxy bridge (§9.8)
 hive5-core status | ls | read <id> | attach <id> [--control] | kill <id> | approve <id> <req> allow|deny
 hive5-core herdr status | ls | read <id> | set [--export on|off] [--import on|off]   # §17
 hive5-core schema [--json-schema]               # prints the OpenRPC document (or the frame JSON Schema)
@@ -216,8 +218,8 @@ enable --now hive5-core`, `loginctl enable-linger` on headless machines). Stop d
   neither field and count as revision 0 with unknown capabilities.
 - `capabilities` are stable ids of what the daemon build understands (`json-schema`,
   `session-update`, `agent-guards`, `setting-sources`, `plugin-dirs`, `herdr`, `herdr-live`,
-  `claude-sessions`, `egress-proxy`, `cgroup-limits`); never renamed.
-  `features` stays what is usable on this machine (bwrap, run_as …).
+  `claude-sessions`, `egress-proxy`, `cgroup-limits`, `sandbox-network`); never renamed.
+  `features` stays what is usable on this machine (bwrap, seccomp, cgroup, run_as …).
 - The TS client (`@hive/hive5-core-client`) sends its revision in the hello and checks the answer
   with `coreCompatibility` (`packages/contracts/src/core-contract.ts`): a daemon older than
   `CORE_MIN_CONTRACT_REVISION` (now 0: every daemon speaking protocol 1 is accepted) or another
@@ -677,10 +679,35 @@ run as the daemon user (`isolation.uid: null`); `required: true` turns that into
 `sandbox: 'bwrap'` (or `'auto'` when `bwrap` is on PATH and user namespaces work, probed at
 startup as the daemon user and, for run-as sessions, once per uid with the same uid switch and
 no-new-privs as the session, because inside docker root may create namespaces while session uids
-cannot): `bwrap --die-with-parent --unshare-all --share-net --new-session --proc /proc --dev /dev
---tmpfs /tmp --ro-bind /usr /usr --ro-bind /etc /etc (+ /bin /lib* symlinks) --bind <cwd> <cwd>
---bind <claudeConfigDir> <same> --bind <session dir> <same> [--bind writablePaths] --chdir <cwd>
--- claude …`. `network:false` drops `--share-net` (not useful for Claude itself). Unavailable +
+cannot): `hive5-core sandbox-exec --seccomp <profile> -- bwrap --seccomp <fd> --die-with-parent
+--unshare-all [--share-net] --new-session --proc /proc --dev /dev --tmpfs /tmp --ro-bind /usr /usr
+<the /etc entries below> (+ /bin /lib* symlinks) --bind <cwd> <cwd> --bind <claudeConfigDir> <same>
+--bind <session dir> <same> [--bind writablePaths] [--bind <egress socket> /run/hive5-core/egress.sock]
+--chdir <cwd> -- [hive5-core egress-bridge … --] claude …` (seccomp filter and egress bridge:
+§9.8). `--share-net` (the host network) only in network mode `direct` (the default, unchanged);
+`network: false` / `{mode: 'none'}` drop it (no network at all), `{mode: 'proxy'}` drops it and
+reaches the egress proxy through the bridge (§9.8, PLQ-551).
+
+**`/etc` is narrowed** (PLQ-551, `ETC_BINDS` in `src/isolation.rs`): only what programs need to
+start and talk to the network, each entry read-only and skipped when missing; a symlink stays a
+symlink and its target is bound too when it lies outside `/usr` (systemd-resolved's
+`resolv.conf` → `/run/systemd/resolve/…`).
+
+| entries | why |
+|---|---|
+| `resolv.conf`, `hosts`, `host.conf`, `nsswitch.conf`, `gai.conf`, `services`, `protocols`, `networks` | name resolution and service names (`direct` mode; the proxy resolves for `proxy` sessions) |
+| `passwd`, `group` | `getpwuid`: home directory and user name for git, ssh, shells |
+| `ssl`, `pki`, `ca-certificates`, `crypto-policies` | TLS trust roots (Debian / Ubuntu, Fedora / RHEL, Arch) |
+| `ld.so.cache`, `ld.so.conf`, `ld.so.conf.d` | the dynamic linker |
+| `localtime`, `timezone`, `locale.alias`, `locale.conf` | time zone and locale |
+| `os-release`, `lsb-release`, `debian_version`, `alpine-release`, `redhat-release`, `fedora-release`, `arch-release` | platform detection of runtimes and CLIs |
+| `alternatives` | Debian / Ubuntu `update-alternatives` links (`/usr/bin/editor`, `java` …) |
+| `shells`, `profile`, `profile.d`, `bash.bashrc`, `bashrc`, `inputrc`, `zsh*`, `fish`, `terminfo`, `vimrc`, `vim`, `nanorc` | shells and editors in terminal sessions |
+| `gitconfig`, `ssh/ssh_config`, `ssh/ssh_config.d`, `ssh/ssh_known_hosts`, `npmrc`, `pip.conf`, `wgetrc`, `mime.types`, `magic`, `fonts` | system configs of tools agents run |
+| `mtab` | → `/proc/self/mounts` |
+
+Everything else stays invisible, among it `shadow` / `gshadow`, `sudoers`, the ssh host keys,
+`machine-id`, NetworkManager / WireGuard / docker / cron / systemd configuration. Unavailable +
 `required:false` → runs without sandbox and emits an `agent.event {thinking: "Sandbox unavailable…"}`;
 `required:true` → `-32005 isolation_unavailable`. macOS/Windows: `sandbox` is `none` (planned by
 D53: Seatbelt on macOS; on Windows WSL2 is recommended instead of a native sandbox, see §9.6).
@@ -767,7 +794,9 @@ sessions away from another user's files.
 | clean environment (§9.2) | server secrets and unrelated env never reach a session | everywhere |
 | `cwd` / config dir confinement (§9.1, §9.3) | the daemon refuses to start a session outside the workspace roots | everywhere |
 | per-user uid (§9.3) | one user's sessions cannot read another user's files | central server only (root daemon) |
-| bubblewrap (§9.4) | writes and reads outside the binds (`$HOME`, other repositories) | VPS runners (`runner.sh` writes `sandbox: "auto"`) |
+| bubblewrap (§9.4) | writes and reads outside the binds (`$HOME`, other repositories), all of `/etc` but the listed entries | VPS runners (`runner.sh` writes `sandbox: "auto"`) |
+| bwrap without the host network + egress bridge (§9.8, PLQ-551) | direct connections (LAN, tailnet, `localhost` services, metadata, any host off the allowlist) | bwrap sessions in network mode `proxy` / `none` |
+| seccomp filter (§9.8, PLQ-551) | ptrace, kernel keyring, BPF, perf, io_uring, module and kexec calls, mounts (Claude, terminals), raw / packet / other socket families | bwrap sessions on Linux x86_64 / aarch64 |
 | rlimits, process group (§9.5) | runaway address space, fork bombs, open files; reliable kill | everywhere on unix when `limits` are set |
 | cgroup v2 limits (§9.5, PLQ-552) | CPU, memory and pids per session; leftovers killed when the session ends | Linux with a delegated cgroup (VPS runner unit, user unit) or `systemd-run --user` (desktop session) |
 | permission modes, guard hooks, approvals (§6.4, D32, D33) | policy inside the agent CLI: what it may do without asking | everywhere; this is **policy, not an OS boundary** |
@@ -780,14 +809,18 @@ sessions away from another user's files.
 2. **The network is open.** bwrap keeps `--share-net`; nothing filters egress. A prompt injection
    can exfiltrate code and tokens, and can reach the LAN, the tailnet and metadata endpoints. On the
    central server sessions share hive-server's network namespace (Postgres is reachable, protected
-   only by its generated password).
+   only by its generated password). (Closed for bwrap sessions in network mode `proxy` by PLQ-550
+   and PLQ-551, §9.7, §9.8: no host network, egress only through the allowlist proxy. `direct`, the
+   default, and sessions without bwrap keep the host network.)
 3. **The provider login is readable.** The config dir with the login is bound read-write into the
    sandbox. A container would not change this; hiding it needs credential injection, which D53
    keeps out of scope.
 4. **No CPU or memory limits.** `RLIMIT_AS` is not a resident memory limit and there is no CPU
    limit; a session can starve the machine. (Closed on Linux by PLQ-552 where the host offers
    cgroups, §9.5; macOS, Windows and the central server container keep rlimits only.)
-5. **No syscall filter.** bwrap loads no seccomp filter, and all of `/etc` is readable.
+5. **No syscall filter.** bwrap loads no seccomp filter, and all of `/etc` is readable. (Closed
+   by PLQ-551 for bwrap sessions on Linux x86_64 / aarch64: seccomp filter §9.8, narrowed `/etc`
+   §9.4.)
 6. **The central server runs unsandboxed** (`HIVE5_CORE_SANDBOX=none`, §9.4).
 7. **Windows has no sandbox at all**, and terminals never get the run-as uid (§16).
 
@@ -805,8 +838,9 @@ landed with PLQ-550, §9.7; the org / project settings for it follow in PLQ-555.
 
 - new `isolation.sandbox` values: `seatbelt` (macOS, PLQ-553) and, after the spike, `container`
   (PLQ-557);
-- bwrap without `--share-net` and with a seccomp filter (PLQ-551); the desktop default and its UI
-  messages (PLQ-554); the production server as a runner coordinator (PLQ-556).
+- the desktop default and its UI messages (PLQ-554); the production server as a runner
+  coordinator (PLQ-556). (bwrap without `--share-net` and with a seccomp filter landed with
+  PLQ-551, §9.8.)
 
 ### 9.7 Egress proxy (PLQ-550, D53)
 
@@ -821,7 +855,7 @@ network?: boolean | { mode: 'direct' | 'proxy' | 'none'; allow?: string[]; inclu
 |---|---|
 | absent, `true`, `{mode: 'direct'}` | as before: the session's own network access (bwrap keeps `--share-net`). **The default does not change.** |
 | `false`, `{mode: 'none'}` | bwrap drops `--share-net`; without bwrap nothing changes (§9.4) |
-| `{mode: 'proxy', allow?, includeDefaults?}` | a per-session egress proxy; the allowlist is the default list below (unless `includeDefaults: false`) plus `allow` |
+| `{mode: 'proxy', allow?, includeDefaults?}` | a per-session egress proxy; the allowlist is the default list below (unless `includeDefaults: false`) plus `allow`. Under bwrap the session has no host network and reaches the proxy through the egress bridge (§9.8) |
 
 **Allowlist entries** are domain names: `example.com` matches that name only, `*.example.com` every
 subdomain but not the apex. IP literals, `*` and single-label wildcards (`*.com`) are refused with
@@ -865,16 +899,16 @@ cannot swap in a private address after the check. Name resolution uses the syste
 
 **Listeners.** Every proxy listens on a unix socket `<exchange dir>/egress.sock` (the session dir,
 or `srun/<id>` for a run-as session; mode `0600`, or `0660` with the session uid's group; a short
-path as for `permission.sock` when `sun_path` is too small) **and** on an ephemeral loopback TCP
-port. The TCP listener exists because until PLQ-551 every session shares the host network
-namespace and `HTTP(S)_PROXY` / `ALL_PROXY` need a `host:port` that the CLIs (Claude Code, Codex,
-git, npm, curl, pip) understand. The unix socket is the channel a network-less sandbox gets
-bind-mounted in PLQ-551 (with a small in-sandbox forwarder); once that lands, the TCP listener is
-needed only for sessions that still share the host network.
+path as for `permission.sock` when `sun_path` is too small). A session **without bwrap** shares
+the host network namespace and `HTTP(S)_PROXY` / `ALL_PROXY` need a `host:port` that the CLIs
+(Claude Code, Codex, git, npm, curl, pip) understand, so its proxy also listens on an ephemeral
+loopback TCP port. A **bwrap** session (Linux) gets no TCP listener: it has its own network
+namespace and reaches the unix socket through the egress bridge (§9.8).
 
 **Session environment.** A `proxy` session gets `HTTP_PROXY`, `HTTPS_PROXY`, `http_proxy`,
 `https_proxy` = `http://127.0.0.1:<port>`, `ALL_PROXY`, `all_proxy` = `socks5h://127.0.0.1:<port>`
-and `NO_PROXY`, `no_proxy` = `localhost,127.0.0.1,::1`. These replace the daemon's own proxy
+and `NO_PROXY`, `no_proxy` = `localhost,127.0.0.1,::1`, where `<port>` is the loopback listener,
+or `3128` (the bridge inside the sandbox) under bwrap. These replace the daemon's own proxy
 variables and any in the request's `env` (a corporate upstream proxy is not chained yet). After a
 daemon restart the new port replaces the old one; if the proxy cannot start again the session keeps
 the old, closed port, so its requests fail instead of going out directly.
@@ -885,12 +919,99 @@ the old, closed port, so its requests fail instead of going out directly.
 The event never carries the path, query, headers or credentials of the request. The client gets
 `403 Forbidden` (HTTP) or reply `0x02` (SOCKS5); an unreachable host gets `502` / `0x04`.
 
-**What it does not do yet.** Until PLQ-551 removes `--share-net` (and sandboxes without bwrap get
-their own network restriction), the proxy is enforced only for programs that honour the proxy
-variables: a process that opens its own sockets (ssh, database drivers, a hostile script) still
-reaches the network directly. `proxy` mode is therefore a policy for cooperative tools today and
-becomes a boundary with PLQ-551. There is no TLS interception and no credential injection
-(D53: a separate decision).
+**Boundary or policy.** Under bwrap the proxy is a **boundary** (PLQ-551, §9.8): the session has
+no host network, so a process that opens its own sockets (ssh, database drivers, a hostile script)
+reaches nothing, and tools that ignore the proxy variables fail. **Without bwrap** (macOS and
+Windows today, Linux without user namespaces, `sandbox: none`) the proxy is enforced only for
+programs that honour the proxy variables: such a process still reaches the network directly, so
+`proxy` mode stays a policy for cooperative tools there until those sandboxes get their own network
+restriction (Seatbelt, PLQ-553). There is no TLS interception and no credential injection (D53: a
+separate decision).
+
+### 9.8 Sandbox network, egress bridge and seccomp (PLQ-551, D53)
+
+Capability `sandbox-network`; `features` contains `seccomp` when the filter loads on this machine
+(probed at startup with a trivial sandbox).
+
+**No host network in `proxy` mode.** A bwrap session in network mode `proxy` (and, as before,
+`none` / `false`) runs without `--share-net`: `--unshare-all` gives it its own network namespace,
+in which bwrap brings up only `lo`. The default `direct` mode keeps `--share-net` and is unchanged.
+
+**Egress bridge.** The proxy's unix socket (§9.7) is bind-mounted at
+`/run/hive5-core/egress.sock`, and the session's program is started through the hive5-core binary
+itself (no new dependency such as socat):
+
+```
+bwrap … --bind <exchange dir>/egress.sock /run/hive5-core/egress.sock … -- \
+  hive5-core egress-bridge --socket /run/hive5-core/egress.sock --listen 127.0.0.1:3128 -- claude …
+```
+
+`egress-bridge` binds `127.0.0.1:3128` inside the namespace (the port is private to the session,
+so the fixed number never collides), starts the program with the same stdio and environment and
+exits with its status (128 + signal when it was killed). Every accepted connection is copied byte
+for byte to the unix socket (one thread per direction, at most 256 at a time), so HTTP `CONNECT`,
+plain HTTP and SOCKS5 all work; the allowlist and the address checks stay in the daemon's proxy.
+The session's proxy variables point at `127.0.0.1:3128`. A `proxy` session whose proxy is not
+running (it could not start again after a daemon restart) gets no bridge and therefore no network
+at all: it fails closed. Name resolution inside the sandbox has no server to talk to; the proxy
+resolves for its clients (`socks5h://`, `CONNECT host:port`).
+
+**Seccomp filter.** Every bwrap session on Linux x86_64 / aarch64 gets a seccomp filter
+(`src/seccomp.rs`, a hand-assembled classic BPF program: no libseccomp, no new dependency). The
+daemon never loads it itself: the spawn runs `hive5-core sandbox-exec --seccomp <profile> -- bwrap
+…`, which writes the program into a pipe and `exec`s bwrap with `--seccomp <fd>`; bwrap installs it
+on the sandboxed command after its own setup, and every child inherits it (`no_new_privs`). A
+helper instead of an inherited fd because the daemon is multi-threaded (an inheritable fd would
+leak into other children) and portable-pty closes every fd above stderr before it starts a
+terminal. The filter
+
+- refuses another ABI as a whole (i386 `int 0x80` and x32 on x86_64, arm32 compat on aarch64),
+  so blocked calls cannot be reached through a second system call table;
+- answers `EPERM` for: `ptrace`, `process_vm_readv` / `process_vm_writev`, `pidfd_getfd`, `bpf`,
+  `perf_event_open`, `userfaultfd`, `io_uring_setup` / `_enter` / `_register`, `kexec_load`,
+  `kexec_file_load`, `reboot`, `init_module`, `finit_module`, `delete_module`, `keyctl`,
+  `add_key`, `request_key`, `acct`, `swapon`, `swapoff`, `quotactl`, `open_by_handle_at`,
+  `name_to_handle_at`, `settimeofday`, `clock_settime`, `clock_adjtime`, `syslog`, `vhangup`,
+  `lookup_dcookie` (x86_64 also `iopl`, `ioperm`, `uselib`);
+- in the **`strict`** profile (Claude sessions, terminals) also `mount`, `umount2`, `pivot_root`,
+  `chroot` and the new mount API (`open_tree`, `move_mount`, `fsopen`, `fsconfig`, `fsmount`,
+  `fspick`, `mount_setattr`);
+- answers `EAFNOSUPPORT` for `socket` / `socketpair` with an address family other than
+  `AF_UNIX`, `AF_INET`, `AF_INET6` and `AF_NETLINK` with protocol `NETLINK_ROUTE`. Route netlink
+  stays because `getifaddrs` needs it: Node's `os.networkInterfaces()` throws without it (Vite,
+  webpack and Next.js dev servers call it) and glibc's `getaddrinfo(AI_ADDRCONFIG)` uses it;
+  changing addresses or routes needs `CAP_NET_ADMIN`, which the session does not have. Netfilter,
+  audit, xfrm, generic netlink, packet, raw-socket families and the rest are refused.
+
+Namespace creation (`unshare`, `clone` flags) is not filtered: nested sandboxes need it, and what
+a new user namespace would unlock (mounts in `strict`, netfilter netlink, BPF, keyrings) stays
+blocked by the inherited filter.
+
+**Codex inside the sandbox (nested user namespaces).** Codex runs every command in its own
+bubblewrap sandbox, which needs `unshare(CLONE_NEWUSER)`, `mount`, `pivot_root` and a
+`NETLINK_ROUTE` socket. Nested user namespaces work inside ours (checked with `codex sandbox`,
+Codex CLI 0.171, bubblewrap 0.11.1, Linux 7.0, Ubuntu with
+`kernel.apparmor_restrict_unprivileged_userns=1`: the inner sandbox starts, its filesystem is
+read-only as Codex intends), but only without the mount block: under `strict` it fails with
+"bwrap: Failed to make / slave: Operation not permitted". Codex sessions therefore get the
+**`nested`** profile (everything above except the mount family). Hive5 does not switch Codex's own
+sandbox off, because it is what keeps Codex's commands read-only or workspace-write
+(`permission_policy`, D32, D33). Where nested user namespaces are not available (a lower
+`user.max_user_namespaces`, a stricter AppArmor profile for the inner bwrap), Codex's commands
+fail with the inner bwrap's error, which the turn shows like any failed command (seen with the
+`strict` profile above; the other causes were not reproduced); the session itself still runs
+inside ours. Claude Code's own optional bash sandbox (`sandbox.enabled` in the user's settings) is
+also bubblewrap and fails under `strict` in the same way; Hive5 does not enable it.
+
+**Fallbacks.** No filter for the architecture, or the startup probe fails (a kernel without
+seccomp filters): bwrap sessions run without one, the daemon logs a warning and `features` lacks
+`seccomp`. No bwrap at all: §9.4 (`sandbox_unavailable` notice or `isolation_unavailable`); a
+`proxy` session then keeps the loopback TCP listener and the proxy is a policy only (§9.7).
+
+**Not covered.** The filter is a deny list, not an allow list; it narrows the kernel surface, it
+does not remove it. Unix sockets are allowed (the permission relay and the egress bridge use them);
+a socket the sandbox can see is limited by the binds, not by the filter. Direct mode keeps the host
+network.
 
 ---
 
