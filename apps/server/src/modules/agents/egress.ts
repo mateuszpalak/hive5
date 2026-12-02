@@ -113,9 +113,10 @@ export function createEgress(ctx: ModuleContext): Egress {
     },
 
     async effective(orgId, projectId) {
-      const org = orgPolicy(await orgRow(orgId));
+      // no stored row: the default (PLQ-560: on), marked `restrictedBy: 'default'`
+      const stored = await orgRow(orgId);
       const [row] = projectId ? await projectRows(orgId, projectId) : [];
-      return effectiveEgress(org, row ? override(row).policy : null);
+      return effectiveEgress(stored ? orgPolicy(stored) : null, row ? override(row).policy : null);
     },
   };
 }

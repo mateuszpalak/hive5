@@ -44,10 +44,12 @@ Device registry and the `/ws/runner` endpoint (PLAN §4a, docs/HIVE5-CORE.md §1
   feature `repo_paths`; jobs carry the routed repository (`RunnerJob.repo`) and the device maps it
   through `runner.json` `repos` (the project key stays the primary repository's fallback). The
   agents module refuses to send a non-primary repository's job to a device without `repo_paths`.
-- **Egress allowlist** (PLQ-555, D53, `agents/test/egress.test.ts`): feature `egress_proxy`; a job
-  of a restricted org or project carries `RunnerJob.network`, which the device passes as the
-  session's `isolation.network`. The agents module never sends such a job to a device without the
-  feature.
+- **Egress allowlist** (PLQ-555, PLQ-560, D53, D55, `agents/test/egress.test.ts`): features
+  `egress_proxy` and `egress_mcp`; a job of a restricted org or project carries
+  `RunnerJob.network` (with `mcpOrigins`, the origin of `mcp.url`, for `egress_mcp`), which the
+  device passes as the session's `isolation.network`. The agents module never sends an explicitly
+  restricted job to a device without `egress_proxy`; the default restriction is dropped (with a
+  transcript line) on a device without `egress_mcp` (HIVE5-CORE §10.1).
 - Tests: `test/runners-v2.test.ts` (pairing, v2 protocol), `test/runners-restart.test.ts` (adoption
   after a restart); v1 flow in `agents/test/runners.test.ts`.
 - **herdr** (docs/HIVE5-CORE.md §17, migration 803, `test/runners-herdr.test.ts`): per-device opt-in

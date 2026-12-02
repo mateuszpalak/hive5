@@ -79,6 +79,8 @@ export interface FakeCoreOptions {
   extraFeatures?: string[];
   /** contract revision announced in server.hello (default CORE_CONTRACT_REVISION; null = omit it, like a daemon built before PLQ-424) */
   contractRevision?: number | null;
+  /** capabilities announced in server.hello (default: all of CORE_CAPABILITIES), e.g. to play a daemon of an older release */
+  capabilities?: readonly string[];
 }
 
 const defaultScript: FakeAgentScript = async (t) => {
@@ -162,6 +164,7 @@ export class FakeCore {
       latencyMs: options.latencyMs ?? 0,
       extraFeatures: options.extraFeatures ?? [],
       contractRevision: options.contractRevision === undefined ? CORE_CONTRACT_REVISION : options.contractRevision,
+      capabilities: options.capabilities ?? CORE_CAPABILITIES,
     };
   }
 
@@ -338,7 +341,7 @@ export class FakeCore {
           startedAt: this.#startedAt,
           features: ['agent', 'terminal', 'approvals', 'replay', 'runner', ...this.#opts.extraFeatures],
           connectionId: conn.id,
-          ...(this.#opts.contractRevision === null ? {} : { contractRevision: this.#opts.contractRevision, capabilities: [...CORE_CAPABILITIES] }),
+          ...(this.#opts.contractRevision === null ? {} : { contractRevision: this.#opts.contractRevision, capabilities: [...this.#opts.capabilities] }),
         });
       }
       case 'server.status':

@@ -183,7 +183,9 @@ describe('runs', () => {
     const agent = await createAgent(member.token, { name: 'Helper' });
     const { run, events } = await runAndWait(member.token, agent.id, 'hey');
     expect(run).toMatchObject({ status: 'succeeded', result: 'Hi! hey', actingUserId: member.user.id, usage: { inputTokens: 10, outputTokens: 3 } });
-    expect(events.map((e) => e.type)).toEqual(['status', 'message', 'usage', 'done']);
+    // PLQ-560: the built-in runtime cannot enforce the default egress allowlist and says so
+    expect(events.map((e) => e.type)).toEqual(['status', 'thinking', 'message', 'usage', 'done']);
+    expect(JSON.stringify(events[1])).toContain('Network: not restricted.');
 
     const session = fakeState().sessions[0]!;
     expect(session.configDir).toBe(join(t.config.dataDir, 'users', member.user.id, 'claude'));
@@ -260,7 +262,7 @@ describe('runs', () => {
     const done = await (t.services.agents as unknown as { getHandle(id: string): { done: Promise<{ result: string }> } }).getHandle(started.body.run.id).done;
     expect(done.result).toBe('approved');
     const detail = await api<{ events: PersistedRunEvent[] }>('GET', `/api/agents/runs/${started.body.run.id}`, member.token);
-    expect(detail.body.events.map((e) => e.type)).toEqual(['status', 'approval_request', 'status', 'status', 'message', 'done']);
+    expect(detail.body.events.map((e) => e.type)).toEqual(['status', 'thinking', 'approval_request', 'status', 'status', 'message', 'done']);
   });
 
   it('lists the approvals of a chat channel with risk chips and keeps a rejection reason as a lesson (idea F2)', async () => {
