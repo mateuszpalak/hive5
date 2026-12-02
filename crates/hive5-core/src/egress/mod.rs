@@ -11,6 +11,13 @@
 //!
 //! The proxy connects to exactly the address it checked (it never resolves twice), so DNS
 //! rebinding cannot swap a public answer for a private one between the check and the connect.
+//!
+//! One exception (PLQ-560): the **MCP origins** of the session (`isolation.network.mcpOrigins`,
+//! the exact `host:port` of the session's own HTTP MCP servers, set by the trusted client, never
+//! by the agent) pass without being on the allowlist and may resolve to loopback, private or
+//! carrier-grade NAT addresses, so Hive5's own tools stay reachable on `127.0.0.1`, a LAN or a
+//! tailnet. Every other check stays: other ports of the same host, metadata, link-local and the
+//! rest are refused as before.
 
 mod proxy;
 
@@ -129,6 +136,93 @@ pub fn session_allowlist(include_defaults: bool, allow: &[String]) -> Result<Vec
     Ok(Allowlist::parse(&entries)?.entries())
 }
 
+/// Most MCP origins a session may pin (`isolation.network.mcpOrigins`).
+pub const MAX_MCP_ORIGINS: usize = 8;
+
+/// The exact `host:port` of one of the session's own MCP servers (PLQ-560): reachable through the
+/// proxy without an allowlist entry, also on loopback, private and CGNAT addresses.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+pub struct McpOrigin {
+    /// normalized ([`normalize_host`]): lowercase name or IP literal without brackets
+    pub host: String,
+    pub port: u16,
+}
+
+impl McpOrigin {
+    /// The host is one the session reaches directly even in `proxy` mode, because it is on the
+    /// session's `NO_PROXY` list (`localhost`, `127.0.0.1`, `::1`): under bwrap the egress bridge
+    /// must listen on it inside the sandbox, under Seatbelt the profile must allow its port.
+    pub fn is_no_proxy_loopback(&self) -> bool {
+        matches!(self.host.as_str(), "localhost" | "127.0.0.1" | "::1")
+    }
+
+    /// `host:port` (`[v6]:port`)
+    pub fn authority(&self) -> String {
+        if self.host.contains(':') {
+            format!("[{}]:{}", self.host, self.port)
+        } else {
+            format!("{}:{}", self.host, self.port)
+        }
+    }
+}
+
+/// Split `http(s)://host[:port][/path…]` into the origin and whether nothing follows the
+/// authority. `None` for another scheme, userinfo, an empty or invalid host or port.
+fn parse_url_origin(url: &str) -> Option<(McpOrigin, bool)> {
+    let scheme = |prefix: &str| url.get(..prefix.len()).filter(|s| s.eq_ignore_ascii_case(prefix)).map(|_| &url[prefix.len()..]);
+    let (rest, default_port) = match (scheme("https://"), scheme("http://")) {
+        (Some(r), _) => (r, 443),
+        (None, Some(r)) => (r, 80),
+        (None, None) => return None,
+    };
+    let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let (authority, tail) = rest.split_at(end);
+    if authority.contains('@') {
+        return None;
+    }
+    let (host, port) = if let Some(v6) = authority.strip_prefix('[') {
+        let (h, after) = v6.split_once(']')?;
+        let port = match after {
+            "" => None,
+            p => Some(p.strip_prefix(':')?),
+        };
+        (h, port)
+    } else {
+        match authority.rsplit_once(':') {
+            Some((h, p)) => (h, Some(p)),
+            None => (authority, None),
+        }
+    };
+    let port = match port {
+        None => default_port,
+        Some(p) if !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()) => p.parse::<u16>().ok().filter(|p| *p != 0)?,
+        Some(_) => return None,
+    };
+    let host = normalize_host(host)?;
+    Some((McpOrigin { host, port }, tail.is_empty()))
+}
+
+/// Parse an origin as `isolation.network.mcpOrigins` takes it: `http(s)://host[:port]`, nothing
+/// after the authority (no path, query or fragment), no userinfo.
+pub fn parse_mcp_origin(raw: &str) -> Result<McpOrigin, String> {
+    match parse_url_origin(raw.trim()) {
+        Some((o, true)) => Ok(o),
+        _ => Err(format!("Invalid MCP origin (expected http(s)://host[:port]): {}", printable(raw))),
+    }
+}
+
+/// The origin of an MCP server URL (`http(s)://host[:port]/path`), `None` when it is not one.
+pub fn url_origin(url: &str) -> Option<McpOrigin> {
+    parse_url_origin(url).map(|(o, _)| o)
+}
+
+/// Whether a pinned MCP origin (PLQ-560) may resolve to `ip` even though the proxy forbids it for
+/// allowlisted hosts: loopback, private and carrier-grade NAT (LAN, tailnet, the server itself).
+/// Cloud metadata, link-local, unspecified, multicast and the reserved ranges stay refused.
+pub fn mcp_origin_may_reach(ip: IpAddr) -> bool {
+    matches!(forbidden_address(ip), None | Some("loopback" | "private" | "carrier-grade NAT"))
+}
+
 /// Lowercase a host name, drop one trailing dot and check it is a plausible DNS name (labels of
 /// 1-63 letters, digits, `-` or `_`, at most 253 bytes). IPv6 literals in brackets are returned
 /// without them. `None` when it is not a host name at all.
@@ -164,11 +258,13 @@ fn forbidden_v4(ip: Ipv4Addr) -> Option<&'static str> {
     let [a, b, c, d] = ip.octets();
     Some(match (a, b, c, d) {
         (169, 254, 169, 254) => "cloud metadata",
+        // Alibaba Cloud's metadata service, inside the shared address space below
+        (100, 100, 100, 200) => "cloud metadata",
         (0, ..) => "unspecified",
         (127, ..) => "loopback",
         (10, ..) | (172, 16..=31, ..) | (192, 168, ..) => "private",
         (169, 254, ..) => "link-local",
-        // shared address space; also holds Alibaba Cloud's metadata service (100.100.100.200)
+        // shared address space (tailnets use it)
         (100, 64..=127, ..) => "carrier-grade NAT",
         (192, 0, 0, _) | (192, 88, 99, _) => "reserved",
         (192, 0, 2, _) | (198, 51, 100, _) | (203, 0, 113, _) => "documentation",
@@ -240,7 +336,7 @@ mod tests {
             ("169.254.1.1", "link-local"),
             ("169.254.169.254", "cloud metadata"),
             ("100.64.0.1", "carrier-grade NAT"),
-            ("100.100.100.200", "carrier-grade NAT"),
+            ("100.100.100.200", "cloud metadata"),
             ("100.127.255.255", "carrier-grade NAT"),
             ("192.0.0.170", "reserved"),
             ("192.0.2.1", "documentation"),
@@ -331,6 +427,49 @@ mod tests {
         }
         assert!(!a.matches("example.com"));
         assert_eq!(session_allowlist(false, &["example.com".into()]).unwrap(), vec!["example.com"]);
+    }
+
+    #[test]
+    fn mcp_origins_parse_strictly() {
+        let o = |s: &str| parse_mcp_origin(s).map(|o| (o.host, o.port));
+        assert_eq!(o("http://127.0.0.1:8787"), Ok(("127.0.0.1".into(), 8787)));
+        assert_eq!(o("https://Hive.Example.com"), Ok(("hive.example.com".into(), 443)));
+        assert_eq!(o("http://hive.tailnet.ts.net"), Ok(("hive.tailnet.ts.net".into(), 80)));
+        assert_eq!(o("http://[::1]:3000"), Ok(("::1".into(), 3000)));
+        assert_eq!(o("HTTP://localhost:3000"), Ok(("localhost".into(), 3000)));
+        for bad in [
+            "ftp://x.com",
+            "http://x.com/mcp/run",
+            "http://x.com/",
+            "http://x.com?a",
+            "http://user@x.com",
+            "http://x.com:0",
+            "http://x.com:99999",
+            "http://x.com:",
+            "http://:80",
+            "http://bad host",
+            "x.com:80",
+            "http://[::1",
+        ] {
+            assert!(parse_mcp_origin(bad).is_err(), "{bad}");
+        }
+        assert_eq!(url_origin("http://127.0.0.1:8787/mcp/run"), Some(McpOrigin { host: "127.0.0.1".into(), port: 8787 }));
+        assert_eq!(url_origin("https://hive.example.com/mcp/run?x=1"), Some(McpOrigin { host: "hive.example.com".into(), port: 443 }));
+        assert_eq!(url_origin("https://u:p@hive.example.com/mcp/run"), None);
+        assert!(McpOrigin { host: "localhost".into(), port: 1 }.is_no_proxy_loopback());
+        assert!(McpOrigin { host: "::1".into(), port: 1 }.is_no_proxy_loopback());
+        assert!(!McpOrigin { host: "127.0.0.2".into(), port: 1 }.is_no_proxy_loopback(), "not on NO_PROXY: goes through the proxy");
+        assert_eq!(McpOrigin { host: "::1".into(), port: 3000 }.authority(), "[::1]:3000");
+    }
+
+    #[test]
+    fn mcp_origins_may_reach_loopback_lan_and_tailnet_only() {
+        for ip in ["127.0.0.1", "::1", "10.0.0.5", "192.168.1.10", "172.20.0.2", "100.101.102.103", "fd7a:115c:a1e0::1", "8.8.8.8"] {
+            assert!(mcp_origin_may_reach(ip.parse().unwrap()), "{ip}");
+        }
+        for ip in ["169.254.169.254", "100.100.100.200", "fd00:ec2::254", "169.254.1.1", "fe80::1", "0.0.0.0", "224.0.0.1", "192.0.2.1", "255.255.255.255"] {
+            assert!(!mcp_origin_may_reach(ip.parse().unwrap()), "{ip}");
+        }
     }
 
     #[test]

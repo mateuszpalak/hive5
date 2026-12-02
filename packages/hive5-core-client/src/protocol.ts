@@ -220,6 +220,15 @@ export interface CoreNetworkPolicy {
   allow?: string[];
   /** start from the built-in default allowlist (default true); `false` = only `allow` */
   includeDefaults?: boolean;
+  /**
+   * `proxy` only, capability `egress-mcp` (PLQ-560): origins `http(s)://host[:port]` of the
+   * session's own HTTP MCP servers; each must be the origin of an `http` / `sse` URL in
+   * `agent.mcpServers` (at most 8). The session reaches exactly these `host:port` pairs without an
+   * allowlist entry, also on loopback, private and CGNAT addresses (Hive5's tools on `127.0.0.1`,
+   * a LAN or a tailnet). Under bwrap a loopback origin is bridged into the sandbox; under Seatbelt
+   * its port is allowed. A daemon without the capability ignores the field.
+   */
+  mcpOrigins?: string[];
 }
 
 /** MCP servers given to the agent (`--mcp-config`). The daemon adds its own `hive5_core` server. */

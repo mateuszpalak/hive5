@@ -244,6 +244,10 @@ enum Cmd {
         socket: PathBuf,
         #[arg(long)]
         listen: std::net::SocketAddr,
+        /// `<listen>=<host:port>`: also listen on `<listen>` and tunnel it to that MCP origin
+        /// through the proxy (PLQ-560), repeatable
+        #[arg(long = "forward")]
+        forwards: Vec<hive5_core::sandbox::Forward>,
         /// the session's program and its arguments
         #[arg(last = true, required = true)]
         argv: Vec<std::ffi::OsString>,
@@ -323,7 +327,7 @@ fn main() -> ExitCode {
                 exit::USAGE
             }
         },
-        Cmd::EgressBridge { socket, listen, argv } => i32::from(hive5_core::sandbox::egress_bridge(&socket, listen, &argv)),
+        Cmd::EgressBridge { socket, listen, forwards, argv } => i32::from(hive5_core::sandbox::egress_bridge(&socket, listen, &forwards, &argv)),
         Cmd::Schema { json_schema } => {
             print!("{}", if json_schema { hive5_core::protocol::json_schema_pretty() } else { hive5_core::openrpc::pretty() });
             exit::OK
