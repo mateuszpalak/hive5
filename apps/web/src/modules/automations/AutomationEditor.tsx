@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { ArrowDown, ArrowLeft, ArrowUp, Bot, Braces, CalendarClock, ListChecks, MessageSquare, Plus, Trash2, Workflow, X } from 'lucide-react';
-import { ApiError, formatDateParts, RunnerSelect, useSession } from '@/shell';
+import { ApiError, formatDateParts, RunnerSelect, ServerSandboxWarning, useSession } from '@/shell';
 import { Button, EmptyState, Field, Input, Menu, PageHeader, Select, Spinner, Switch, Tabs, Textarea, cn, toast } from '@/ui';
 import { useAutomation, useOptions, useSaveAutomation, useSchedulePreview } from './api';
 import { EntityPicker, Section, TriggerIcon, VariableChips } from './components';
@@ -640,15 +640,18 @@ function ActionFields({ action, onChange, options, draft }: { action: Automation
           </div>
           <Field label={tr('whereTheAgentRuns')} help={tr('myDeviceTheAutomationOwner')}>
             {(p) => (
-              <RunnerSelect
-                {...p}
-                value={action.runner ?? null}
-                defaultLabel={tr('defaultAgentSetting')}
-                onChange={(runner) => {
-                  const { runner: _r, ...rest } = action;
-                  onChange(runner ? { ...rest, runner } : rest);
-                }}
-              />
+              <>
+                <RunnerSelect
+                  {...p}
+                  value={action.runner ?? null}
+                  defaultLabel={tr('defaultAgentSetting')}
+                  onChange={(runner) => {
+                    const { runner: _r, ...rest } = action;
+                    onChange(runner ? { ...rest, runner } : rest);
+                  }}
+                />
+                <ServerSandboxWarning target={action.runner ?? null} />
+              </>
             )}
           </Field>
         </>

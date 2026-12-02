@@ -1,4 +1,4 @@
-import { RunnerSelect } from '@/shell';
+import { RunnerSelect, ServerSandboxWarning } from '@/shell';
 import { DueDateField } from './DueDateField';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { ArrowDown, ArrowUp, Bot, Plus, Trash2, Workflow } from 'lucide-react';
@@ -426,7 +426,16 @@ export function AssignAgentDialog({ open, onClose, task, board }: { open: boolea
               {(p) => <RepoSelect {...p} repos={candidates.length ? candidates : repos} value={repoChoice} onChange={setRepoId} />}
             </Field>
           )}
-          {run && <Field label={tr('whereToRun')}>{(p) => <RunnerSelect {...p} value={runner} onChange={setRunner} defaultLabel={tr('defaultAgentSetting')} />}</Field>}
+          {run && (
+            <Field label={tr('whereToRun')}>
+              {(p) => (
+                <>
+                  <RunnerSelect {...p} value={runner} onChange={setRunner} defaultLabel={tr('defaultAgentSetting')} />
+                  <ServerSandboxWarning target={runner} />
+                </>
+              )}
+            </Field>
+          )}
         </div>
       )}
     </Dialog>

@@ -2,7 +2,7 @@ import { useRouter } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { UserMinus } from 'lucide-react';
 import { CHANNEL_NOTIFICATION_LEVELS, defaultNotificationLevel, type ChannelNotificationLevel } from '@hive/contracts';
-import { RunnerSelect, usePresence, useSession } from '@/shell';
+import { RunnerSelect, ServerSandboxWarning, usePresence, useSession } from '@/shell';
 import { Avatar, Badge, Button, Field, Select, StatusText, agentStatus, personStatus, toast } from '@/ui';
 import { chatApi } from '../api';
 import { AppearanceControls } from '../appearance/AppearanceControls';
@@ -107,21 +107,24 @@ export function RunnerField({ channel, autoFocus, label = tr('whereAgentsWork') 
   return (
     <Field label={label} help={direct ? tr('runner.dmHint') : tr('runner.channelHint')}>
       {(p) => (
-        <RunnerSelect
-          {...p}
-          autoFocus={autoFocus}
-          value={channel.agentRunner ?? null}
-          defaultLabel={tr('runner.default')}
-          onChange={(runner) =>
-            void chatApi
-              .setAgentRunner(channel.id, runner)
-              .then((c) => {
-                patchChannel(qc, org.id, channel.id, (x) => ({ ...x, agentRunner: c.agentRunner ?? null }));
-                toast.success(tr('runner.saved'));
-              })
-              .catch((err: Error) => toast.error(tr('saveFailed'), { description: err.message }))
-          }
-        />
+        <>
+          <RunnerSelect
+            {...p}
+            autoFocus={autoFocus}
+            value={channel.agentRunner ?? null}
+            defaultLabel={tr('runner.default')}
+            onChange={(runner) =>
+              void chatApi
+                .setAgentRunner(channel.id, runner)
+                .then((c) => {
+                  patchChannel(qc, org.id, channel.id, (x) => ({ ...x, agentRunner: c.agentRunner ?? null }));
+                  toast.success(tr('runner.saved'));
+                })
+                .catch((err: Error) => toast.error(tr('saveFailed'), { description: err.message }))
+            }
+          />
+          <ServerSandboxWarning target={channel.agentRunner ?? null} />
+        </>
       )}
     </Field>
   );

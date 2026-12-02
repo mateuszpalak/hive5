@@ -119,6 +119,13 @@ their agents.
 is offline are persisted as `waiting_for_runner` with their job (`agent_runs.runner_job`) and are
 started when the device connects (`runner.device.changed`), or moved to the server on request.
 
+**Target role of the server (D53, PLQ-556).** The production server coordinates runners; agents
+that run on the server itself have no OS sandbox (bwrap does not work in the `hive-server`
+container). `GET /api/agents/runtime` reports `sandbox: 'none' | 'bwrap'` for server runs, each
+server run records what it got in `agent_runs.sandbox`, and the web shows a "No sandbox" warning
+chip (`ServerSandboxWarning`, `NoSandboxBadge` from `@/shell`) where the server is chosen and on
+the run page. Details and the user-namespace investigation: `docs/HIVE5-CORE.md` §9.9.
+
 ### Hive5 Core (PLAN §4b)
 
 `crates/hive5-core` (Rust) is our own agent runtime daemon (no herdr dependency; an opt-in herdr

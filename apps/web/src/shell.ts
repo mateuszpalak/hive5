@@ -66,6 +66,7 @@ export { ORG_ROLE_LABEL } from './app/profile/format';
 export { InviteDialog } from './app/OrgInvites';
 export type { PublishPayload } from './lib/publish';
 export { RunnerSelect, runnerLabel, useRunnerDeviceList } from './app/RunnerSelect';
+export { NoSandboxBadge, ServerSandboxWarning, useServerSandbox } from './app/ServerSandbox';
 export { HandoffButton, HandoffDialog, availableLabel, teamKeys, useTeamLimits, type HandoffTarget } from './app/HandoffDialog';
 export type { AttachMode, CoreScreen, LocalCoreSession, LocalHerdrStatus } from './platform';
 export type { LocalServerState, LocalServerStatus } from './platform';

@@ -136,6 +136,16 @@ hive.example.com {
 covers a proxy on the host. Devices that run agents on other machines connect to this server
 as runners: [`RUNNER-VPS.md`](RUNNER-VPS.md).
 
+**Run agents on runners, not on the server (D53).** The server's job is to coordinate runners.
+Agents can still run on the server itself (the runner "Hive5 server", the default of a new agent),
+but there they have **no sandbox**: Docker's default seccomp and AppArmor profiles deny the user
+namespaces bubblewrap needs (`HIVE5_CORE_SANDBOX=none`), so the session sees what its uid can see
+and shares the server's network. Hive5 shows a **"No sandbox"** chip wherever the server is
+chosen and on the run page. For a sandbox, add a runner: on the same VPS with
+[`RUNNER-VPS.md`](RUNNER-VPS.md) (a systemd unit outside Docker, with bubblewrap, a seccomp filter
+and cgroup limits) or on another machine, and pick it as the agent's runner. Why the container
+itself does not get user namespaces: [`HIVE5-CORE.md` §9.9](HIVE5-CORE.md#99-production-server-coordinate-runners-plq-556-d53).
+
 ## Updates, logs, backups
 
 ```sh

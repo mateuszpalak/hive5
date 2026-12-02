@@ -7,6 +7,7 @@ import {
   type AgentInvocationPolicy,
   type AgentRunContext,
   type AgentRunEvent,
+  type AgentRunSandbox,
   type AgentStatus,
   type Id,
   type IsoDate,
@@ -262,6 +263,8 @@ interface RunRow {
   runner: string;
   /** who executes it: sdk (in-process), core (hive5-core daemon) or device */
   runtime: 'sdk' | 'core' | 'device';
+  /** PLQ-556: OS sandbox of a server run ('bwrap' | 'none'); null = device run or unknown */
+  sandbox: AgentRunSandbox | null;
   cwd: string | null;
   providerSessionId: string | null;
   result: string | null;
@@ -333,12 +336,14 @@ export async function updateRun(
     runner: string;
     runnerJob: RunnerJob | null;
     runtime: 'sdk' | 'core' | 'device';
+    sandbox: AgentRunSandbox | null;
     coreSessionId: string | null;
     planPhase: RunPlanPhase | null;
   }>,
 ): Promise<void> {
   const values: Record<string, unknown> = {};
   if (patch.runtime !== undefined) values['runtime'] = patch.runtime;
+  if (patch.sandbox !== undefined) values['sandbox'] = patch.sandbox;
   if (patch.planPhase !== undefined) values['planPhase'] = patch.planPhase;
   if (patch.coreSessionId !== undefined) values['coreSessionId'] = patch.coreSessionId;
   if (patch.runner !== undefined) values['runner'] = patch.runner;
@@ -357,7 +362,7 @@ export async function updateRun(
   else await db`UPDATE agent_runs SET ${db(values)} ${patch.finished ? db`, finished_at = now()` : db``} WHERE id = ${runId}`;
 }
 
-const RUN_COLS = `id, agent_id, org_id, acting_user_id, executor_user_id, status, prompt, context, provider, model, runner, runtime, cwd, provider_session_id,
+const RUN_COLS = `id, agent_id, org_id, acting_user_id, executor_user_id, status, prompt, context, provider, model, runner, runtime, sandbox, cwd, provider_session_id,
   result, error, usage, event_count, started_at, finished_at, provenance, plan_phase`;
 
 export async function getRun(db: Queryable, runId: Id): Promise<AgentRunDetails | null> {
