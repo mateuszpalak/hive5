@@ -1441,14 +1441,62 @@ export class WorkflowEngine {
             appendLog: `[${clock()}] Handed off; the step starts on the executor account\n`,
             finished: true,
           });
-          const [fresh] = await store.insertSteps(tx, run.id, [{ nodeId: step.nodeId, nodeKind: step.nodeKind, attempt: step.attempt + 1, log: `[${clock()}] Retry after the handoff\n` }]);
+          const [inserted] = await store.insertSteps(tx, run.id, [{ nodeId: step.nodeId, nodeKind: step.nodeKind, attempt: step.attempt + 1, log: `[${clock()}] Retry after the handoff\n` }]);
+          // PLQ-541: a multi-model review keeps the reviews that already finished
+          const fresh = step.meta['reviewCarry'] ? await store.updateStep(tx, inserted!.id, { meta: { reviewCarry: step.meta['reviewCarry'] } }) : inserted!;
           const updated = await store.updateRun(tx, run.id, { status: 'running' });
-          return { run: updated, changed: [closed, fresh!] };
+          return { run: updated, changed: [closed, fresh] };
         });
         if (!res) return false;
         await this.#emit(res.run, { steps: res.changed, run: true });
         await this.#advanceLocked(res.run.id);
         return true;
+      }),
+    );
+  }
+
+  /**
+   * PLQ-541 (D52): a person skips one blocked reviewer of a multi-model review. The step gets a
+   * fresh attempt that keeps the finished reviews, leaves this reviewer out and runs the others
+   * again (on the same payer: a reviewer still blocked waits again).
+   */
+  async skipReviewer(input: { runId: Id; nodeId: string; index: number; actingUserId: Id }): Promise<void> {
+    await this.#track(
+      this.#withLock(input.runId, async () => {
+        const res = await this.#ctx.db.begin(async (tx) => {
+          const run = await store.getRunRow(tx, input.runId, { forUpdate: true });
+          if (!run || TERMINAL.has(run.status)) throw conflict(sm('reviewerNotWaiting'));
+          const step = (await store.latestSteps(tx, run.id)).find((st) => st.nodeId === input.nodeId);
+          const blocked = Array.isArray(step?.meta['blockedReviewers']) ? (step.meta['blockedReviewers'] as { index?: unknown; provider?: unknown; model?: unknown }[]) : [];
+          const reviewer = blocked.find((r) => r.index === input.index);
+          if (!step || step.status !== 'blocked' || !reviewer) throw conflict(sm('reviewerNotWaiting'));
+          const carry = (step.meta['reviewCarry'] ?? {}) as { results?: unknown[]; skipped?: unknown[] };
+          const skipped = [
+            ...(Array.isArray(carry.skipped) ? carry.skipped : []),
+            { index: input.index, provider: typeof reviewer.provider === 'string' ? reviewer.provider : '', model: typeof reviewer.model === 'string' ? reviewer.model : null },
+          ];
+          const closed = await store.updateStep(tx, step.id, {
+            status: 'failed',
+            error: 'A reviewer was skipped',
+            appendLog: `[${clock()}] Reviewer ${input.index + 1} skipped by a person\n`,
+            finished: true,
+          });
+          const [inserted] = await store.insertSteps(tx, run.id, [
+            { nodeId: step.nodeId, nodeKind: step.nodeKind, attempt: step.attempt + 1, log: `[${clock()}] Continues without reviewer ${input.index + 1}\n` },
+          ]);
+          const fresh = await store.updateStep(tx, inserted!.id, { meta: { reviewCarry: { results: Array.isArray(carry.results) ? carry.results : [], skipped } as never } });
+          const updated = await store.updateRun(tx, run.id, { status: 'running' });
+          return { run: updated, changed: [closed, fresh] };
+        });
+        await this.#emit(res.run, { steps: res.changed, run: true });
+        await this.#ctx.audit({
+          orgId: res.run.orgId,
+          actor: { kind: 'user', id: input.actingUserId },
+          action: 'workflow.step.reviewer_skipped',
+          target: input.runId,
+          data: { nodeId: input.nodeId, index: input.index },
+        });
+        await this.#advanceLocked(input.runId);
       }),
     );
   }

@@ -7,7 +7,7 @@ import type { Id } from '@hive/contracts';
 import { HandoffButton, RightPanel, useRightSidebarOpen, useSession } from '@/shell';
 import { Badge, Button, Card, cn, ConfirmDialog, Dialog, EmptyState, Field, FullPageSpinner, Input, Markdown, Tabs, Textarea, toast } from '@/ui';
 import { celebrate } from '@/ui/celebrate';
-import { useAddArtifact, useCancelRun, useCatalog, useCompleteHumanTask, useRetryRun, useReviewStep, useRunDetail } from './api';
+import { useAddArtifact, useCancelRun, useCatalog, useCompleteHumanTask, useRetryRun, useReviewStep, useRunDetail, useSkipReviewer } from './api';
 import { celebrationFor, celebrationSnapshot, type CelebrationSnapshot } from './gate-decision';
 import { AUTHORITY_TEXT, provenanceView } from './gate-logic';
 import { GateDecisionCard } from './GateDecision';
@@ -452,6 +452,7 @@ function StepDetails({ detail, nodeId, catalog }: { detail: RunDetail; nodeId: s
         <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
           <span className="min-w-0 flex-1">{step.output['payerBlocked'] === 'limit' ? tr('payerBlocked.limit') : tr('payerBlocked.account')}</span>
           <HandoffButton variant="outline" target={{ kind: 'workflow_step', id: detail.run.id, nodeId, title: `${detail.run.workflowName ?? 'Workflow'}: ${node.label || nodeId}` }} />
+          {Array.isArray(step.output['blockedReviewers']) && <BlockedReviewers runId={detail.run.id} nodeId={nodeId} reviewers={step.output['blockedReviewers'] as unknown as BlockedReviewer[]} />}
         </div>
       )}
       {/* PLAN §5a: an agent step that failed (e.g. exhausted Claude limits) can run on a teammate's account */}
@@ -754,5 +755,41 @@ function AddArtifactDialog({ runId, open, onClose }: { runId: Id; open: boolean;
         <Field label={tr('contentMarkdown')}>{(p) => <Textarea {...p} rows={10} value={body} onChange={(e) => setBody(e.target.value)} className="font-mono text-[13px]" />}</Field>
       </div>
     </Dialog>
+  );
+}
+
+interface BlockedReviewer {
+  index: number;
+  provider: string;
+  model: string | null;
+  error?: string | null;
+}
+
+/**
+ * PLQ-541 (D52): the reviewers of a multi-model review that wait for the payer. A person can skip
+ * one (the step goes on with the others); "Hand off…" above runs the remaining ones on another
+ * person's account. Never automatic: no silent fallback (D9).
+ */
+function BlockedReviewers({ runId, nodeId, reviewers }: { runId: Id; nodeId: string; reviewers: BlockedReviewer[] }) {
+  const skip = useSkipReviewer(runId);
+  return (
+    <ul className="basis-full space-y-1.5">
+      {reviewers.map((r) => (
+        <li key={r.index} className="flex flex-wrap items-center justify-between gap-2">
+          <span className="min-w-0 flex-1 text-muted">
+            {tr('blockedReviewer', { n: r.index + 1, model: [r.provider, r.model].filter(Boolean).join(' ') })}
+            {r.error ? `: ${r.error}` : ''}
+          </span>
+          <Button
+            size="sm"
+            variant="outline"
+            loading={skip.isPending}
+            onClick={() => skip.mutate({ nodeId, index: r.index }, { onError: (err) => toast.error(tr('skipReviewerFailed'), { description: (err as Error).message }) })}
+          >
+            {tr('skipReviewer')}
+          </Button>
+        </li>
+      ))}
+    </ul>
   );
 }
