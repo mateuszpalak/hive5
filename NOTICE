@@ -22,7 +22,7 @@ copied into this repository; the code here is an independent implementation
   Licensed under the Apache License, Version 2.0.
   Ideas used: persistent terminal sessions, JSON-RPC daemon with an event
   stream and replay (crates/hive5-core, docs/HIVE5-CORE.md). The herdr
-  integration (crates/hive5-core/src/herdr.rs, herdr_live.rs) speaks herdr's
+  integration (crates/hive5-core/src/workspace/herdr.rs, herdr_live.rs) speaks herdr's
   public socket protocols to interoperate with a herdr installed by the user;
   herdr itself is not bundled.
 
@@ -36,7 +36,7 @@ Included code
 
 * herdr-core (https://github.com/herdrdev/herdr-core)
   Licensed under the Apache License, Version 2.0.
-  Used in: crates/hive5-core/src/herdr_live.rs, module `hc`, functions
+  Used in: crates/hive5-core/src/workspace/herdr_live.rs, module `hc`, functions
   `encode` and `read_frame`: the client side of herdr-core's framed wire
   format ([channel u32 LE][kind u8][len u32 LE][payload]), following
   crates/herdr-core/src/wire.rs. Modified: Hive5 caps the frame size with its

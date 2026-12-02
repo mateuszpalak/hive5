@@ -1,4 +1,5 @@
-//! herdr integration (docs/HIVE5-CORE.md §17), opt-in per device, both directions.
+//! herdr integration (docs/HIVE5-CORE.md §17), opt-in per device, both directions: the first
+//! [`ExternalWorkspace`] adapter (PLQ-543, [`HerdrWorkspace`]).
 //!
 //! herdr comes in two shapes and both are supported:
 //!
@@ -33,7 +34,13 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tokio::sync::watch;
 
-use crate::types::{CoreSession, Lifecycle, SessionKind};
+use super::{ExternalWorkspace, IntegrationSettings, Probe};
+use crate::types::CoreSession;
+
+pub use super::{ExportCandidate, ImportSnapshot, LocalSession};
+
+/// `LocalSession.source`, the settings key and the experimental feature id (D46)
+pub const ID: &str = "herdr";
 
 /// `--source` of our `pane report-agent` calls (legacy) and `app=` of our OSC 7501 reports (hc)
 pub const SOURCE: &str = "hive5";
@@ -65,24 +72,7 @@ pub fn hc_space_id() -> String {
 
 /// Which directions are on. Stored in `runner.json` (`herdr`, pushed by the server's
 /// `device.settings`) and/or `config.json` (`herdr`, local override); either one enables.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase", default)]
-pub struct HerdrSettings {
-    /// show Hive5 sessions in herdr ("Show sessions in herdr")
-    pub export: bool,
-    /// show herdr sessions in Hive5 ("Show sessions from herdr")
-    pub import: bool,
-}
-
-impl HerdrSettings {
-    pub fn any(self) -> bool {
-        self.export || self.import
-    }
-
-    pub fn or(self, other: Self) -> Self {
-        Self { export: self.export || other.export, import: self.import || other.import }
-    }
-}
+pub type HerdrSettings = IntegrationSettings;
 
 // ---- discovery ------------------------------------------------------------------------------------
 
@@ -448,25 +438,9 @@ pub async fn probe<A: HerdrApi>(ep: &HerdrEndpoint, api: &A) -> EndpointProbe {
 
 // ---- import (herdr → Hive5) ---------------------------------------------------------------------------
 
-/// A herdr agent, as reported to the Hive5 server (`LocalSession` in contracts).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct LocalSession {
-    /// `herdr:<endpoint name>:<pane id / hc terminal address>`
-    pub id: String,
-    pub source: String,
-    pub herdr_session: String,
-    pub pane_id: String,
-    pub workspace_id: String,
-    pub tab_id: String,
-    /// agent herdr detected (claude, codex, pi …; hc: the program's own `app`, e.g. claude-code)
-    pub agent: Option<String>,
-    pub title: Option<String>,
-    /// herdr's state: idle | working | blocked | done | unknown
-    pub status: String,
-    pub cwd: Option<String>,
-    pub focused: bool,
-}
+// A herdr agent is a [`LocalSession`] with id `herdr:<endpoint name>:<pane id / hc terminal
+// address>`, `workspace` (and, for older servers, `herdrSession`) = the endpoint name, and `agent`
+// = what herdr detected (claude, codex, pi …; hc: the program's own `app`, e.g. claude-code).
 
 pub fn local_id(session: &str, pane_id: &str) -> String {
     format!("herdr:{session}:{pane_id}")
@@ -503,8 +477,9 @@ pub fn map_agents(session: &str, result: &Value) -> Vec<LocalSession> {
         let title = opt_str(&a, "title").or_else(|| opt_str(&a, "terminal_title_stripped")).or_else(|| opt_str(&a, "label")).or_else(|| opt_str(&a, "name"));
         out.push(LocalSession {
             id: local_id(session, &pane_id),
-            source: "herdr".into(),
-            herdr_session: session.to_string(),
+            source: ID.into(),
+            workspace: session.to_string(),
+            herdr_session: Some(session.to_string()),
             workspace_id: opt_str(&a, "workspace_id").unwrap_or_default(),
             tab_id: opt_str(&a, "tab_id").unwrap_or_default(),
             agent: opt_str(&a, "display_agent").or_else(|| opt_str(&a, "agent")),
@@ -542,8 +517,9 @@ pub fn map_terminals(session: &str, result: &Value) -> Vec<LocalSession> {
         let short = |k: &str| opt_str(&labels, k).filter(|s| s.len() <= 64).unwrap_or_default();
         out.push(LocalSession {
             id: local_id(session, &address),
-            source: "herdr".into(),
-            herdr_session: session.to_string(),
+            source: ID.into(),
+            workspace: session.to_string(),
+            herdr_session: Some(session.to_string()),
             workspace_id: short("herdr.space"),
             tab_id: short("herdr.tab"),
             agent: opt_str(status, "app").map(|a| crate::util::truncate_chars(&a, 80)),
@@ -555,16 +531,6 @@ pub fn map_terminals(session: &str, result: &Value) -> Vec<LocalSession> {
         });
     }
     out
-}
-
-/// What the import found in one pass.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct ImportSnapshot {
-    /// at least one herdr server answered
-    pub available: bool,
-    pub sessions: Vec<LocalSession>,
-    pub error: Option<String>,
 }
 
 /// Collect the agents of every reachable herdr server.
@@ -593,29 +559,9 @@ pub async fn import_all<A: HerdrApi>(endpoints: &[(HerdrEndpoint, A)]) -> Import
 
 // ---- export (Hive5 → herdr) ----------------------------------------------------------------------------
 
-/// A Hive5 Core session to show in herdr.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ExportCandidate {
-    pub id: String,
-    pub name: String,
-    pub cwd: String,
-}
-
 /// Sessions to export: alive, not opted out (`hive.herdr=off`).
 pub fn candidates(sessions: &[CoreSession]) -> Vec<ExportCandidate> {
-    sessions
-        .iter()
-        .filter(|s| s.lifecycle != Lifecycle::Exited)
-        .filter(|s| s.labels.get(LABEL_NO_EXPORT).map(String::as_str) != Some("off"))
-        .map(|s| {
-            let fallback = match s.kind {
-                SessionKind::Agent => "Agent Hive5",
-                SessionKind::Terminal => "Terminal Hive5",
-            };
-            let name = s.name.clone().filter(|n| !n.trim().is_empty()).unwrap_or_else(|| fallback.to_string());
-            ExportCandidate { id: s.id.clone(), name: crate::util::truncate_chars(&name, 60), cwd: s.cwd.clone() }
-        })
-        .collect()
+    super::candidates(sessions, LABEL_NO_EXPORT)
 }
 
 /// How a herdr terminal reaches the daemon.
@@ -1131,23 +1077,33 @@ impl HerdrHub {
 
     /// Recent text of an imported agent (`herdr.read` / the server's `local.read`).
     pub async fn read(&self, env: &HerdrEnv, id: &str, lines: Option<u32>) -> Result<String, String> {
-        let (ep, pane) = self.resolve(env, id).map_err(ResolveError::message)?;
-        read_pane(ep.flavor, &SocketApi::for_endpoint(&ep), &pane, lines).await
+        self.check(id).map_err(ResolveError::message)?;
+        HerdrWorkspace::new(env.clone(), None).read(id, lines).await
     }
 
-    /// The herdr server and pane of an imported session: only while the import is on and only
-    /// ids the last import pass found (a caller can never name an arbitrary pane).
-    pub fn resolve(&self, env: &HerdrEnv, id: &str) -> Result<(HerdrEndpoint, String), ResolveError> {
+    /// An id a caller may use: only while the import is on and only ids the last import pass
+    /// found (a caller can never name an arbitrary pane).
+    fn check<'a>(&self, id: &'a str) -> Result<(&'a str, &'a str), ResolveError> {
         if !self.settings().import {
             return Err(ResolveError::ImportOff);
         }
-        let (session, pane) = parse_local_id(id).ok_or(ResolveError::BadId)?;
+        let parsed = parse_local_id(id).ok_or(ResolveError::BadId)?;
         if !self.snapshot().sessions.iter().any(|s| s.id == id) {
             return Err(ResolveError::Gone);
         }
-        let ep = discover(env).into_iter().find(|e| e.name == session).ok_or(ResolveError::NotRunning)?;
+        Ok(parsed)
+    }
+
+    /// The herdr server and pane of an imported session (see [`HerdrHub::check`]).
+    pub fn resolve(&self, env: &HerdrEnv, id: &str) -> Result<(HerdrEndpoint, String), ResolveError> {
+        let (session, pane) = self.check(id)?;
+        let ep = find_endpoint(env, session)?;
         Ok((ep, pane.to_string()))
     }
+}
+
+fn find_endpoint(env: &HerdrEnv, session: &str) -> Result<HerdrEndpoint, ResolveError> {
+    discover(env).into_iter().find(|e| e.name == session).ok_or(ResolveError::NotRunning)
 }
 
 /// Why an imported session id does not lead to a herdr pane.
@@ -1200,61 +1156,111 @@ pub fn effective_settings(paths: &crate::paths::Paths, cfg: &crate::config::Conf
     crate::runner::RunnerConfig::load(paths).herdr.or(cfg.herdr)
 }
 
+// ---- the adapter (PLQ-543) -----------------------------------------------------------------------------
+
+/// herdr as an [`ExternalWorkspace`]: discovery and handshakes, `terminal.list` / `agent.list`
+/// import, export into herdr core (or the herdr TUI), pane reads. The live view (§17.8) is
+/// [`crate::herdr_live`].
+pub struct HerdrWorkspace {
+    env: HerdrEnv,
+    /// how exported terminals reach the daemon (None: this instance only reads)
+    cmd: Option<AttachCommand>,
+    exporter: Exporter,
+    endpoints: Vec<HerdrEndpoint>,
+    probes: Vec<EndpointProbe>,
+    probed_at: Option<Instant>,
+}
+
+impl HerdrWorkspace {
+    pub fn new(env: HerdrEnv, cmd: Option<AttachCommand>) -> Self {
+        Self { env, cmd, exporter: Exporter::default(), endpoints: Vec::new(), probes: Vec::new(), probed_at: None }
+    }
+
+    /// what the last probe found, for `herdr.status`
+    fn pass_report(&self, error: Option<String>) -> Pass {
+        Pass {
+            searched: if self.endpoints.is_empty() { self.env.searched() } else { Vec::new() },
+            export_target: export_target(&self.endpoints).map(|t| t.name.clone()),
+            endpoints: self.endpoints.clone(),
+            probes: self.probes.clone(),
+            exported: self.exporter.exported_count(),
+            error,
+        }
+    }
+}
+
+impl ExternalWorkspace for HerdrWorkspace {
+    fn id(&self) -> &'static str {
+        ID
+    }
+
+    fn capabilities(&self) -> super::Capabilities {
+        super::Capabilities { live: true, handoff: false }
+    }
+
+    async fn probe(&mut self) -> Probe {
+        let endpoints = discover(&self.env);
+        // handshake again when the endpoints change, a probe failed, or every 30 s
+        let same = self.probes.len() == endpoints.len() && self.probes.iter().zip(&endpoints).all(|(p, e)| p.name == e.name && p.socket == e.socket);
+        if !same || self.probes.iter().any(|p| !p.ok) || self.probed_at.is_none_or(|t| t.elapsed() >= PROBE_EVERY) {
+            let mut probes = Vec::with_capacity(endpoints.len());
+            for ep in &endpoints {
+                probes.push(probe(ep, &SocketApi::for_endpoint(ep)).await);
+            }
+            self.probes = probes;
+            self.probed_at = Some(Instant::now());
+        }
+        self.endpoints = endpoints;
+        if self.endpoints.is_empty() {
+            Probe { found: false, error: Some(not_found_message(&self.env)) }
+        } else {
+            Probe { found: true, error: None }
+        }
+    }
+
+    async fn list(&mut self) -> ImportSnapshot {
+        let apis: Vec<(HerdrEndpoint, SocketApi)> = self.endpoints.iter().map(|e| (e.clone(), SocketApi::for_endpoint(e))).collect();
+        let mut snap = import_all(&apis).await;
+        if self.endpoints.is_empty() {
+            snap.error = Some(not_found_message(&self.env));
+        }
+        snap
+    }
+
+    fn can_export(&self) -> bool {
+        self.cmd.is_some() && export_target(&self.endpoints).is_some()
+    }
+
+    async fn export(&mut self, sessions: &[ExportCandidate]) -> Result<usize, String> {
+        let (Some(ep), Some(cmd)) = (export_target(&self.endpoints).cloned(), self.cmd.as_ref()) else { return Ok(0) };
+        self.exporter.sync(ep.flavor, &SocketApi::for_endpoint(&ep), sessions, cmd).await
+    }
+
+    fn exported_count(&self) -> usize {
+        self.exporter.exported_count()
+    }
+
+    async fn read(&self, id: &str, lines: Option<u32>) -> Result<String, String> {
+        let (session, pane) = parse_local_id(id).ok_or_else(|| ResolveError::BadId.message())?;
+        let ep = find_endpoint(&self.env, session).map_err(ResolveError::message)?;
+        read_pane(ep.flavor, &SocketApi::for_endpoint(&ep), pane, lines).await
+    }
+}
+
 /// Background loop of the daemon: import + export every 2 s while a direction is on.
 pub async fn run(d: Arc<crate::daemon::Daemon>) {
     let mut stop = d.shutdown_signal();
     let mut wake = d.herdr.wake.subscribe();
-    let mut exporter = Exporter::default();
     let cmd = AttachCommand { exe: d.self_exe.clone(), socket: d.paths.socket.clone(), state_dir: d.paths.state.clone() };
-    let env = HerdrEnv::from_process();
-    let mut probes: Vec<EndpointProbe> = Vec::new();
-    let mut probed_at: Option<Instant> = None;
+    let mut herdr = HerdrWorkspace::new(HerdrEnv::from_process(), Some(cmd));
     loop {
         let settings = d.herdr.settings();
         if settings.any() {
-            let endpoints = discover(&env);
-            // handshake again when the endpoints change, a probe failed, or every 30 s
-            let same = probes.len() == endpoints.len() && probes.iter().zip(&endpoints).all(|(p, e)| p.name == e.name && p.socket == e.socket);
-            if !same || probes.iter().any(|p| !p.ok) || probed_at.is_none_or(|t| t.elapsed() >= PROBE_EVERY) {
-                probes = Vec::with_capacity(endpoints.len());
-                for ep in &endpoints {
-                    probes.push(probe(ep, &SocketApi::for_endpoint(ep)).await);
-                }
-                probed_at = Some(Instant::now());
-            }
-            let mut error = None;
-            if endpoints.is_empty() {
-                error = Some(not_found_message(&env));
-            }
-            if settings.import {
-                let apis: Vec<(HerdrEndpoint, SocketApi)> = endpoints.iter().map(|e| (e.clone(), SocketApi::for_endpoint(e))).collect();
-                let mut snap = import_all(&apis).await;
-                if endpoints.is_empty() {
-                    snap.error = error.clone();
-                }
-                if snap.error.is_some() {
-                    error = snap.error.clone();
-                }
+            let out = super::pass(&mut herdr, settings, || candidates(&d.list(None, None, None, false))).await;
+            if let Some(snap) = out.snapshot {
                 d.herdr.set_snapshot(snap);
             }
-            let target = export_target(&endpoints).cloned();
-            if settings.export {
-                if let Some(ep) = &target {
-                    let sessions = candidates(&d.list(None, None, None, false));
-                    if let Err(e) = exporter.sync(ep.flavor, &SocketApi::for_endpoint(ep), &sessions, &cmd).await {
-                        tracing::debug!(error = %e, "herdr export");
-                        error = Some(e);
-                    }
-                }
-            }
-            d.herdr.record(Pass {
-                searched: if endpoints.is_empty() { env.searched() } else { Vec::new() },
-                export_target: target.map(|t| t.name),
-                endpoints,
-                probes: probes.clone(),
-                exported: exporter.exported_count(),
-                error,
-            });
+            d.herdr.record(herdr.pass_report(out.error));
         }
         tokio::select! {
             _ = tokio::time::sleep(TICK) => {}
@@ -1468,7 +1474,8 @@ mod tests {
         assert_eq!(s[0].title.as_deref(), Some("hive / Claude Code"));
         assert_eq!(s[0].cwd.as_deref(), Some("/Users/ala/repo"));
         assert_eq!((s[0].workspace_id.as_str(), s[0].tab_id.as_str()), ("sp9ae4", "tb8acc"));
-        assert_eq!(s[0].herdr_session, "hc");
+        assert_eq!(s[0].workspace, "hc");
+        assert_eq!(s[0].herdr_session.as_deref(), Some("hc"), "older servers read herdrSession");
         assert_eq!(s[0].pane_id, "t5t");
         assert_eq!(s[1].title.as_deref(), Some("Test session"));
         assert_eq!(s[1].status, "idle");

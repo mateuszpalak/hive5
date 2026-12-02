@@ -428,6 +428,19 @@ async fn local_sessions_and_device_settings() {
     assert_eq!(st["herdr"]["settings"], json!({"export": true, "import": true}));
     let saved: Value = serde_json::from_slice(&std::fs::read(d.state.join("runner.json")).unwrap()).unwrap();
     assert_eq!(saved["herdr"], json!({"export": true, "import": true}));
+
+    // PLQ-543: servers send the switches per tool in `integrations` (and `herdr` for older
+    // devices); `integrations` wins
+    send(&mut ws, json!({"t": "device.settings", "herdr": {"export": true, "import": true}, "integrations": {"herdr": {"export": false, "import": true}}}))
+        .await;
+    for _ in 0..100 {
+        st = c.call("herdr.status", json!({})).await.unwrap();
+        if st["herdr"]["settings"]["export"] == false {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(30)).await;
+    }
+    assert_eq!(st["herdr"]["settings"], json!({"export": false, "import": true}));
 }
 
 /// PLQ-436 (§18): a server announcing `claude_sessions` lists and reads the device's Claude Code
