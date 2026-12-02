@@ -164,7 +164,7 @@ function OrgCard({ data }: { data: EgressSettingsResponse }) {
         {draft.enforced && (
           <p className="flex gap-2 text-xs text-muted">
             <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-            <span>{t('enforceWarning')}</span>
+            <span>{t(data.updatedAt === null && !dirty ? 'enforceWarningDefault' : 'enforceWarning')}</span>
           </p>
         )}
         <SwitchRow label={t('includeDefaults')} help={t('includeDefaultsHelp')} checked={draft.includeDefaults} disabled={ro} onChange={(includeDefaults) => setDraft({ ...draft, includeDefaults })} />
@@ -179,7 +179,8 @@ function OrgCard({ data }: { data: EgressSettingsResponse }) {
               <Button variant="ghost" disabled={!dirty || save.isPending} onClick={() => setDraft(data.org)}>
                 {t('reset')}
               </Button>
-              <Button variant="primary" loading={save.isPending} disabled={!dirty} onClick={() => save.mutate(draft)}>
+              {/* PLQ-560: the unsaved default can be saved as it is, which makes it binding */}
+              <Button variant="primary" loading={save.isPending} disabled={!dirty && data.updatedAt !== null} onClick={() => save.mutate(draft)}>
                 {t('save')}
               </Button>
             </div>

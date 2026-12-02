@@ -6,16 +6,19 @@ export const egressMessages = defineMessages(
   {
     panel: 'Agent network',
     title: 'Network access of agents',
-    description: 'Agents reach the internet only through Hive5 Core’s network proxy, and only the domains on this list. Private, local and cloud metadata addresses are always blocked.',
+    description:
+      'Agents reach the internet only through Hive5 Core’s network proxy, and only the domains on this list. Private, local and cloud metadata addresses are always blocked. The one exception is the address of this Hive5 server that a run uses for Hive5’s own tools.',
     unsupported: 'This server does not support the network allowlist yet. Update Hive5.',
     loadFailed: 'Could not load the network settings.',
     adminOnly: 'Only organization admins change these settings.',
     'state.restricted': 'Restricted to the allowlist',
     'state.open': 'Not restricted',
     enforce: 'Restrict agents to the allowlist',
-    enforceHelp: 'Off: agents use the network of the machine they run on, as before.',
+    enforceHelp: 'On by default. Off: agents use the network of the machine they run on, as before.',
     enforceWarning:
-      'While this is on, a run that cannot be restricted does not start: on the built-in runtime (without Hive5 Core), and on a device whose Hive5 app is too old. Hive5’s own tools reach a run through the Hive5 server: on a device it must have a public domain, and a server run inside the sandbox (bubblewrap on Linux, Seatbelt on macOS) cannot reach it yet.',
+      'While this is on, a run that cannot be restricted does not start: on the built-in runtime (without Hive5 Core), and on a device whose Hive5 app is too old. On a device with a slightly older Hive5 app, Hive5’s own tools work only when this server has a public domain.',
+    enforceWarningDefault:
+      'This is the default and has not been saved yet. Until it is saved, a run that cannot be restricted (on the built-in runtime, or with an older Hive5 Core or Hive5 app) keeps the network of its machine, and its transcript says so. Save to make it binding: then such a run does not start.',
     includeDefaults: 'Include the default list',
     includeDefaultsHelp: 'AI providers, git hosts and package registries that agents usually need.',
     ownEntries: 'Allowed domains of the organization',
@@ -64,16 +67,19 @@ export const egressMessages = defineMessages(
   {
     panel: 'Sieć agentów',
     title: 'Dostęp agentów do sieci',
-    description: 'Agenty łączą się z internetem tylko przez proxy sieciowe Hive5 Core i tylko z domenami z tej listy. Adresy prywatne, lokalne i adresy metadanych chmury są zawsze zablokowane.',
+    description:
+      'Agenty łączą się z internetem tylko przez proxy sieciowe Hive5 Core i tylko z domenami z tej listy. Adresy prywatne, lokalne i adresy metadanych chmury są zawsze zablokowane. Jedynym wyjątkiem jest adres tego serwera Hive5, którego przebieg używa do narzędzi Hive5.',
     unsupported: 'Ten serwer nie obsługuje jeszcze listy dozwolonych adresów. Zaktualizuj Hive5.',
     loadFailed: 'Nie udało się wczytać ustawień sieci.',
     adminOnly: 'Te ustawienia zmieniają tylko administratorzy organizacji.',
     'state.restricted': 'Ograniczone do listy',
     'state.open': 'Bez ograniczeń',
     enforce: 'Ogranicz agenty do listy dozwolonych domen',
-    enforceHelp: 'Wyłączone: agenty korzystają z sieci maszyny, na której działają, jak dotąd.',
+    enforceHelp: 'Domyślnie włączone. Wyłączone: agenty korzystają z sieci maszyny, na której działają, jak dotąd.',
     enforceWarning:
-      'Gdy to jest włączone, przebieg, którego nie da się ograniczyć, nie startuje: we wbudowanym środowisku (bez Hive5 Core) i na urządzeniu ze zbyt starą aplikacją Hive5. Narzędzia Hive5 docierają do przebiegu przez serwer Hive5: na urządzeniu serwer musi mieć publiczną domenę, a przebieg na serwerze w sandboksie (bubblewrap w Linuksie, Seatbelt w macOS) nie może go jeszcze osiągnąć.',
+      'Gdy to jest włączone, przebieg, którego nie da się ograniczyć, nie startuje: we wbudowanym środowisku (bez Hive5 Core) i na urządzeniu ze zbyt starą aplikacją Hive5. Na urządzeniu z nieco starszą aplikacją Hive5 narzędzia Hive5 działają tylko wtedy, gdy ten serwer ma publiczną domenę.',
+    enforceWarningDefault:
+      'To ustawienie domyślne i nie zostało jeszcze zapisane. Dopóki nie jest zapisane, przebieg, którego nie da się ograniczyć (we wbudowanym środowisku albo ze starszym Hive5 Core lub starszą aplikacją Hive5), korzysta z sieci swojej maszyny, a jego zapis o tym informuje. Zapisz, aby było wiążące: wtedy taki przebieg nie startuje.',
     includeDefaults: 'Dołącz listę domyślną',
     includeDefaultsHelp: 'Dostawcy AI, hosty git i rejestry pakietów, których agenty zwykle potrzebują.',
     ownEntries: 'Dozwolone domeny organizacji',
