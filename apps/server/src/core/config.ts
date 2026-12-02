@@ -161,6 +161,8 @@ const envSchema = z.object({
   HIVE_RUNNER_RESUME_GRACE_MS: positiveMs,
   /** runners: lease of a live herdr view in ms (> 0; otherwise the module default) */
   HIVE_RUNNER_LIVE_LEASE_MS: positiveMs,
+  /** PLQ-546: how often open Orca handoffs are checked for their result (default 30 s) */
+  HIVE_ORCA_HANDOFF_POLL_MS: positiveMs,
   /** chat: batching window in ms (0 = off, max 30 s); unset = the module default (off in tests) */
   HIVE_CHAT_BATCH_MS: z
     .string()
@@ -278,6 +280,8 @@ export interface ModuleSettings {
   workflowGatePollMs: number;
   runnerResumeGraceMs: number | null;
   runnerLiveLeaseMs: number | null;
+  /** null = module default (30 s) */
+  orcaHandoffPollMs: number | null;
   /** null = module default (off in tests) */
   chatBatchMs: number | null;
   chatReminderTickMs: number | null;
@@ -412,6 +416,7 @@ export function loadConfig(rawEnv: NodeJS.ProcessEnv = process.env): HiveConfig 
       workflowGatePollMs: e.HIVE_WORKFLOW_GATE_POLL_MS,
       runnerResumeGraceMs: e.HIVE_RUNNER_RESUME_GRACE_MS,
       runnerLiveLeaseMs: e.HIVE_RUNNER_LIVE_LEASE_MS,
+      orcaHandoffPollMs: e.HIVE_ORCA_HANDOFF_POLL_MS,
       chatBatchMs: e.HIVE_CHAT_BATCH_MS,
       chatReminderTickMs: e.HIVE_CHAT_REMINDER_TICK_MS,
       chatTtlSweepMs: e.HIVE_CHAT_TTL_SWEEP_MS,

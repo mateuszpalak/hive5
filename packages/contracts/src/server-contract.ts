@@ -108,6 +108,8 @@ export const SERVER_CAPABILITIES = [
   'orca-live',
   /** PLQ-554 (D53): the device sandbox settings (`sandbox` on devices, `PATCH /api/runners/devices/:id {sandbox}`) */
   'device-sandbox',
+  /** PLQ-546 (D54): "Open in Orca" on a task, the result back as a comment (`/api/runners/orca/handoffs`) */
+  'orca-handoff',
 ] as const;
 
 export const serverCapabilitySchema = z.enum(SERVER_CAPABILITIES);
