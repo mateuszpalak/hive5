@@ -3,9 +3,10 @@
 //! Per-session cgroup v2 limits (§9.5, PLQ-552). The backends need a host that offers them, so
 //! these tests detect it and skip (with a note on stderr) otherwise:
 //! - `systemd_scope_*`: `systemd-run --user --scope` must work for the test user;
-//! - `delegated_*`: run the tests inside a delegated cgroup and say so, e.g.
-//!   `systemd-run --user --scope -p Delegate=yes -E HIVE5_CORE_TEST_DELEGATED=1 -- cargo test --test cgroup`
-//!   (moves the processes of that scope into a `daemon` leaf, which is what a unit gets too).
+//! - `delegated_*`: run that test alone inside a delegated cgroup and say so, e.g.
+//!   `systemd-run --user --scope -p Delegate=yes -- env HIVE5_CORE_TEST_DELEGATED=1 <test binary> delegated`
+//!   (moves the processes of that scope into a `daemon` leaf, which is what a unit gets too; one
+//!   delegated cgroup belongs to one daemon, so the other tests must not run in the same scope).
 
 mod common;
 
@@ -82,6 +83,20 @@ async fn wait_gone(p: &std::path::Path) {
     panic!("cgroup {} still exists", p.display());
 }
 
+/// The environment of a session process once its program runs (the file can briefly be empty
+/// during an exec).
+async fn environ_of(pid: u64) -> String {
+    let mut environ = String::new();
+    for _ in 0..200 {
+        environ = String::from_utf8_lossy(&std::fs::read(format!("/proc/{pid}/environ")).unwrap_or_default()).into_owned();
+        if environ.contains("HIVE5_CORE_SESSION_ID=") {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    environ
+}
+
 async fn session_pid(c: &mut hive5_core::client::Client, sid: &str) -> u64 {
     for _ in 0..200 {
         let s = c.call("session.get", json!({"sessionId": sid})).await.unwrap();
@@ -150,22 +165,33 @@ async fn systemd_scope_limits_and_cleanup() {
     assert_eq!(st["isolation"]["cgroup"], "systemd_scope", "{st}");
 
     // terminal: the shell runs in its own scope with the limits, the bus variables are gone again
-    let r = c.call("session.start", json!({"kind": "terminal", "cwd": d.workspace, "terminal": {"command": ["/bin/sh"]}})).await.unwrap();
+    // and the egress proxy variables (§9.7) still reach it through systemd-run and env
+    let r = c
+        .call(
+            "session.start",
+            json!({"kind": "terminal", "cwd": d.workspace, "terminal": {"command": ["/bin/sh"]},
+                   "isolation": {"network": {"mode": "proxy", "allow": ["allowed.test"], "includeDefaults": false}}}),
+        )
+        .await
+        .unwrap();
     let sid = r["session"]["id"].as_str().unwrap().to_string();
     assert_eq!(r["session"]["isolation"]["cgroup"], "systemd_scope");
     let pid = session_pid(&mut c, &sid).await;
     let cg = cgroup_of(pid, &format!("hive5-{sid}-")).await;
     assert_limits(&cg);
     // the same pid is systemd-run, then env, then the shell: read the environment of the shell
+    // (during an exec the file can briefly be empty)
+    let mut environ = String::new();
     for _ in 0..200 {
-        if std::fs::read_link(format!("/proc/{pid}/exe")).is_ok_and(|e| e.file_name().is_some_and(|n| n.to_string_lossy().ends_with("sh"))) {
+        let is_shell = std::fs::read_link(format!("/proc/{pid}/exe")).is_ok_and(|e| e.file_name().is_some_and(|n| n.to_string_lossy().ends_with("sh")));
+        environ = String::from_utf8_lossy(&std::fs::read(format!("/proc/{pid}/environ")).unwrap_or_default()).into_owned();
+        if is_shell && environ.contains("HIVE5_CORE_SESSION_ID=") {
             break;
         }
         tokio::time::sleep(Duration::from_millis(25)).await;
     }
-    let environ = std::fs::read(format!("/proc/{pid}/environ")).unwrap();
-    let environ = String::from_utf8_lossy(&environ);
     assert!(!environ.contains("DBUS_SESSION_BUS_ADDRESS=") && !environ.contains("XDG_RUNTIME_DIR="), "{environ}");
+    assert!(environ.contains("HTTPS_PROXY=http://127.0.0.1:") && environ.contains("ALL_PROXY=socks5h://127.0.0.1:"), "{environ}");
 
     // agent: same through the claude spawn path
     let r = c.call("session.start", json!({"kind": "agent", "cwd": d.workspace, "agent": {"prompt": "Hi", "permissionMode": "full"}})).await.unwrap();
@@ -195,12 +221,21 @@ async fn delegated_limits_and_cleanup() {
     let st = c.call("server.status", json!({})).await.unwrap();
     assert_eq!(st["isolation"]["cgroup"], "delegated", "{st} {}", d.log());
 
-    let r = c.call("session.start", json!({"kind": "agent", "cwd": d.workspace, "agent": {"prompt": "Hi", "permissionMode": "full"}})).await.unwrap();
+    let r = c
+        .call(
+            "session.start",
+            json!({"kind": "agent", "cwd": d.workspace, "agent": {"prompt": "Hi", "permissionMode": "full"},
+                   "isolation": {"network": {"mode": "proxy", "allow": ["allowed.test"], "includeDefaults": false}}}),
+        )
+        .await
+        .unwrap();
     let aid = r["session"]["id"].as_str().unwrap().to_string();
     assert_eq!(r["session"]["isolation"]["cgroup"], "delegated");
     let apid = session_pid(&mut c, &aid).await;
     let acg = cgroup_of(apid, &format!("/hive5-{aid}")).await;
     assert_limits(&acg);
+    let environ = environ_of(apid).await;
+    assert!(environ.contains("HTTPS_PROXY=http://127.0.0.1:"), "{environ}");
 
     let r = c.call("session.start", json!({"kind": "terminal", "cwd": d.workspace, "terminal": {"command": ["/bin/sh"]}})).await.unwrap();
     let tid = r["session"]["id"].as_str().unwrap().to_string();
