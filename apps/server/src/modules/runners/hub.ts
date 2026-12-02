@@ -9,7 +9,7 @@ import {
   serverContractInfo,
   type ClaudeCliSession,
   type ClaudeCliTranscript,
-  type DeviceHerdrSettings,
+  type DeviceIntegrationSettings,
   type Id,
   type LocalLiveMode,
   type LocalSession,
@@ -204,11 +204,14 @@ export class RunnerHub {
     return this.#connections.get(deviceId)?.features.has('local_sessions') ?? false;
   }
 
-  /** push the device's opt-ins (no-op for offline devices and runners without the feature) */
-  sendSettings(deviceId: Id, herdr: DeviceHerdrSettings): boolean {
+  /**
+   * push the device's opt-ins, every tool (no-op for offline devices and runners without the
+   * feature). `herdr` repeats `integrations.herdr` for devices older than PLQ-543.
+   */
+  sendSettings(deviceId: Id, integrations: Required<DeviceIntegrationSettings>): boolean {
     const conn = this.#connections.get(deviceId);
     if (!conn || !conn.features.has('local_sessions')) return false;
-    return this.#send(conn, { t: 'device.settings', herdr });
+    return this.#send(conn, { t: 'device.settings', herdr: integrations.herdr, integrations });
   }
 
   /** recent text of a local session, read on the device */

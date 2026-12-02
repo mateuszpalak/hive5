@@ -56,6 +56,7 @@ class Device2 {
 const pane: LocalSession = {
   id: 'herdr:default:w1:p1',
   source: 'herdr',
+  workspace: 'default',
   herdrSession: 'default',
   paneId: 'w1:p1',
   workspaceId: 'w1',
@@ -150,6 +151,59 @@ describe('herdr integration (local sessions)', () => {
       return r && !r.online ? r : null;
     });
     expect(after.sessions).toEqual([]);
+  });
+
+  it('PLQ-543: keeps the switches per tool in `integrations`, and the older `herdr` field still works', async () => {
+    const reg = await register();
+    expect(reg.device.integrations).toEqual({ herdr: { export: false, import: false } });
+    const dev = new Device2();
+    await dev.connect(reg.token);
+    const first = await dev.next('device.settings');
+    expect(first.integrations).toEqual({ herdr: { export: false, import: false } });
+
+    const patched = await api<{ device: Device }>('PATCH', `/api/runners/devices/${reg.device.id}`, owner.token, { integrations: { herdr: { export: true, import: false } } });
+    expect(patched.status).toBe(200);
+    expect(patched.body.device.integrations).toEqual({ herdr: { export: true, import: false } });
+    expect(patched.body.device.herdr).toEqual({ export: true, import: false });
+    // devices older than PLQ-543 read `herdr`, newer ones `integrations`: both say the same
+    const pushed = await dev.next('device.settings', (m) => m.herdr.export);
+    expect(pushed.integrations.herdr).toEqual(pushed.herdr);
+
+    // `integrations` wins over `herdr` for the same tool
+    const both = await api<{ device: Device }>('PATCH', `/api/runners/devices/${reg.device.id}`, owner.token, {
+      herdr: { export: false, import: false },
+      integrations: { herdr: { export: false, import: true } },
+    });
+    expect(both.body.device.integrations?.herdr).toEqual({ export: false, import: true });
+    const rows = await t.db<{ integrations: unknown }[]>`SELECT integrations FROM runner_devices WHERE id = ${reg.device.id}`;
+    expect(rows[0]?.integrations).toEqual({ herdr: { export: false, import: true } });
+    const audit = await t.db<{ action: string }[]>`SELECT action FROM audit_log WHERE target = ${reg.device.id} AND action = 'runner.device.herdr'`;
+    expect(audit).toHaveLength(2);
+    await dev.close();
+  });
+
+  it('PLQ-543: takes sessions from a device older than PLQ-543 (only `herdrSession`) and lists them with `workspace`', async () => {
+    const reg = await register();
+    await api('PATCH', `/api/runners/devices/${reg.device.id}`, owner.token, { herdr: { export: false, import: true } });
+    const dev = new Device2();
+    await dev.connect(reg.token);
+    await dev.next('device.settings');
+    const { workspace: _workspace, ...old } = pane;
+    dev.send({ t: 'local.sessions', source: 'herdr', available: true, sessions: [old, { ...pane, id: 'herdr:default:w1:p3', paneId: 'w1:p3', herdrSession: undefined }], error: null });
+    const list = await waitFor(async () => {
+      const r = (await api<LocalSessionsResponse>('GET', '/api/runners/local-sessions', owner.token)).body;
+      const mine = r.devices.find((d) => d.deviceId === reg.device.id);
+      return mine && mine.sessions.length > 0 ? mine : null;
+    });
+    expect(list.sessions[0]).toEqual(pane);
+    expect(list.sessions[1]).toMatchObject({ workspace: 'default', herdrSession: 'default' });
+    // a session with neither is dropped with the whole message (an invalid message)
+    dev.send({ t: 'local.sessions', source: 'herdr', available: true, sessions: [{ ...old, herdrSession: undefined }], error: null });
+    dev.send({ t: 'local.sessions', source: 'orca', available: true, sessions: [], error: null });
+    await new Promise((r) => setTimeout(r, 200));
+    const still = (await api<LocalSessionsResponse>('GET', '/api/runners/local-sessions', owner.token)).body.devices.find((d) => d.deviceId === reg.device.id);
+    expect(still?.sessions).toHaveLength(2);
+    await dev.close();
   });
 
   it('ignores local messages from runners that did not announce the feature', async () => {

@@ -31,6 +31,7 @@ async function waitFor<T>(fn: () => Promise<T | null | undefined | false> | T | 
 const agent: LocalSession = {
   id: 'herdr:hc:t5t',
   source: 'herdr',
+  workspace: 'hc',
   herdrSession: 'hc',
   paneId: 't5t',
   workspaceId: '',

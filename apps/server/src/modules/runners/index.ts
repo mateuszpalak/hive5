@@ -14,7 +14,8 @@ import {
   redeemRunnerPairingTokenBodySchema,
   RUNNER_PAIRING_TOKEN_PREFIX,
   parseRunnerTarget,
-  PREVIEW_FEATURE_IDS,
+  EXTERNAL_WORKSPACE_FEATURES,
+  EXTERNAL_WORKSPACE_SOURCES,
   registerDeviceBodySchema,
   roleAtLeast,
   shareDeviceBodySchema,
@@ -22,7 +23,9 @@ import {
   type ClaudeCliSessionsResponse,
   type ClaudeCliTranscript,
   type Device,
-  type DeviceHerdrSettings,
+  type DeviceIntegrationSettings,
+  type DeviceWorkspaceSettings,
+  type ExternalWorkspaceSource,
   type DeviceLocalSessions,
   type Id,
   type ImportClaudeSessionResponse,
@@ -127,41 +130,50 @@ export async function register(ctx: ModuleContext): Promise<void> {
     audit: ({ orgId, userId, action, target, data }) => ctx.audit({ orgId, actor: { kind: 'user', id: userId }, action, target, data }),
   });
 
-  // PLQ-494 (D46): herdr is an experimental feature, off by default (`preview-features.json`).
-  // While it is off for a device's owner the device gets herdr switched off (no discovery, no
-  // socket), the stored switches stay for when it comes back on, and no herdr route answers.
-  const HERDR_OFF: DeviceHerdrSettings = { export: false, import: false };
-  /** what each device was last told about herdr (to skip repeats on unrelated settings changes) */
-  const herdrSent = new Map<Id, string>();
+  // PLQ-494 (D46), PLQ-543 (D54): every external workspace tool (herdr …) is an experimental
+  // feature of its own, off by default (`preview-features.json`). While it is off for a device's
+  // owner the device gets that tool switched off (no discovery, no socket), the stored switches
+  // stay for when it comes back on, and none of the tool's routes answers.
+  const WORKSPACE_OFF: DeviceWorkspaceSettings = { export: false, import: false };
+  /** the refusal when a tool's feature is off */
+  const WORKSPACE_OFF_MESSAGE: Record<ExternalWorkspaceSource, ReturnType<typeof sm>> = { herdr: sm('herdrIntegrationOff') };
+  const WORKSPACE_FEATURE_IDS: readonly string[] = Object.values(EXTERNAL_WORKSPACE_FEATURES);
+  /** what each device was last told about its tools (to skip repeats on unrelated settings changes) */
+  const settingsSent = new Map<Id, string>();
 
-  async function herdrOn(orgId: Id, userId: Id): Promise<boolean> {
-    return (await ctx.services.optional('features')?.isEnabled(PREVIEW_FEATURE_IDS.herdr, { orgId, userId })) ?? false;
+  async function workspaceOn(source: ExternalWorkspaceSource, orgId: Id, userId: Id): Promise<boolean> {
+    return (await ctx.services.optional('features')?.isEnabled(EXTERNAL_WORKSPACE_FEATURES[source], { orgId, userId })) ?? false;
   }
 
-  async function effectiveHerdr(d: DeviceRecord): Promise<DeviceHerdrSettings> {
-    return (await herdrOn(d.orgId, d.ownerId)) ? (d.herdr ?? HERDR_OFF) : HERDR_OFF;
+  async function effectiveIntegrations(d: DeviceRecord): Promise<Required<DeviceIntegrationSettings>> {
+    const out = {} as Required<DeviceIntegrationSettings>;
+    for (const source of EXTERNAL_WORKSPACE_SOURCES) {
+      out[source] = (await workspaceOn(source, d.orgId, d.ownerId)) ? (d.integrations?.[source] ?? WORKSPACE_OFF) : WORKSPACE_OFF;
+    }
+    return out;
   }
 
-  /** tell the device its herdr settings (always after a hello, otherwise only when they changed) */
-  async function pushHerdr(d: DeviceRecord, force = false): Promise<void> {
-    const herdr = await effectiveHerdr(d);
-    const key = JSON.stringify(herdr);
-    if (!force && herdrSent.get(d.id) === key) return;
-    if (hub.sendSettings(d.id, herdr)) herdrSent.set(d.id, key);
-    if (!herdr.import) await live.closeDevice(d.id);
+  /** tell the device its integration settings (always after a hello, otherwise only when they changed) */
+  async function pushSettings(d: DeviceRecord, force = false): Promise<void> {
+    const integrations = await effectiveIntegrations(d);
+    const key = JSON.stringify(integrations);
+    if (!force && settingsSent.get(d.id) === key) return;
+    if (hub.sendSettings(d.id, integrations)) settingsSent.set(d.id, key);
+    // live views exist for herdr sessions only (PLQ-470)
+    if (!integrations.herdr.import) await live.closeDevice(d.id);
   }
 
-  async function assertHerdrOn(orgId: Id, userId: Id): Promise<void> {
-    if (!(await herdrOn(orgId, userId))) throw badRequest(sm('herdrIntegrationOff'));
+  async function assertWorkspaceOn(source: ExternalWorkspaceSource, orgId: Id, userId: Id): Promise<void> {
+    if (!(await workspaceOn(source, orgId, userId))) throw badRequest(WORKSPACE_OFF_MESSAGE[source]);
   }
 
   // the owner (own toggle) or an admin (org flag) switched the feature: devices follow at once
   ctx.bus.on('user.settings.changed', async ({ userId }) => {
-    for (const d of await repo.ownedBy(userId)) await pushHerdr(d);
+    for (const d of await repo.ownedBy(userId)) await pushSettings(d);
   });
   ctx.bus.on('features.changed', async ({ orgId, featureId }) => {
-    if (featureId !== PREVIEW_FEATURE_IDS.herdr) return;
-    for (const d of await repo.ofOrg(orgId)) await pushHerdr(d);
+    if (!WORKSPACE_FEATURE_IDS.includes(featureId)) return;
+    for (const d of await repo.ofOrg(orgId)) await pushSettings(d);
   });
 
   function localView(d: DeviceRecord): DeviceLocalSessions {
@@ -264,12 +276,16 @@ export async function register(ctx: ModuleContext): Promise<void> {
     if (d.ownerId !== user.id) throw forbidden(sm('deviceSettingsChangedOwner'));
     const body = updateDeviceBodySchema.parse(req.body);
     if (body.name) await repo.rename(id, body.name);
-    if (body.herdr) {
-      await assertHerdrOn(org.id, user.id);
-      await repo.setHerdr(id, body.herdr);
-      await pushHerdr((await repo.get(id))!);
-      await ctx.audit({ orgId: org.id, actor: { kind: 'user', id: user.id }, action: 'runner.device.herdr', target: id, data: body.herdr });
+    // `integrations` (PLQ-543) wins over the older `herdr` field for the same tool
+    const integrations: DeviceIntegrationSettings = { ...(body.herdr ? { herdr: body.herdr } : {}), ...body.integrations };
+    const changed = EXTERNAL_WORKSPACE_SOURCES.filter((source) => integrations[source] !== undefined);
+    for (const source of changed) await assertWorkspaceOn(source, org.id, user.id);
+    for (const source of changed) {
+      const settings = integrations[source]!;
+      await repo.setIntegration(id, source, settings);
+      await ctx.audit({ orgId: org.id, actor: { kind: 'user', id: user.id }, action: `runner.device.${source}`, target: id, data: { export: settings.export, import: settings.import } });
     }
+    if (changed.length > 0) await pushSettings((await repo.get(id))!);
     if (body.myDevice !== undefined) {
       await repo.setMyDevice(id, body.myDevice);
       await ctx.audit({ orgId: org.id, actor: { kind: 'user', id: user.id }, action: 'runner.device.my_device', target: id, data: { myDevice: body.myDevice } });
@@ -282,8 +298,8 @@ export async function register(ctx: ModuleContext): Promise<void> {
   ctx.app.get('/local-sessions', member, async (req): Promise<LocalSessionsResponse> => {
     const org = ctx.auth.org(req);
     const user = ctx.auth.user(req);
-    if (!(await herdrOn(org.id, user.id))) return { devices: [] };
-    const own = (await repo.usableBy(org.id, user.id)).filter((d) => d.ownerId === user.id && d.herdr?.import);
+    if (!(await workspaceOn('herdr', org.id, user.id))) return { devices: [] };
+    const own = (await repo.usableBy(org.id, user.id)).filter((d) => d.ownerId === user.id && d.integrations?.herdr?.import);
     return { devices: own.map(localView) };
   });
 
@@ -294,8 +310,8 @@ export async function register(ctx: ModuleContext): Promise<void> {
     const { sessionId, lines } = z.object({ sessionId: z.string().min(1).max(200), lines: z.coerce.number().int().min(1).max(400).optional() }).parse(req.query);
     const d = await loadDevice(org.id, id);
     if (d.ownerId !== user.id) throw forbidden(sm('onlyDeviceOwnerSeesLocalSessions'));
-    await assertHerdrOn(org.id, user.id);
-    if (!d.herdr?.import) throw badRequest(sm('showingHerdrSessionsTurnedOffDevice'));
+    await assertWorkspaceOn('herdr', org.id, user.id);
+    if (!d.integrations?.herdr?.import) throw badRequest(sm('showingHerdrSessionsTurnedOffDevice'));
     if (!hub.localSessions(id)?.sessions.some((s) => s.id === sessionId)) throw notFound(sm('noSuchSessionMayEnded'));
     try {
       return { text: await hub.readLocal(id, sessionId, lines) };
@@ -313,8 +329,8 @@ export async function register(ctx: ModuleContext): Promise<void> {
     const user = ctx.auth.user(req);
     const device = await loadDevice(org.id, id);
     if (device.ownerId !== user.id) throw forbidden(sm('onlyDeviceOwnerSeesLocalSessions'));
-    await assertHerdrOn(org.id, user.id);
-    if (!device.herdr?.import) throw badRequest(sm('showingHerdrSessionsTurnedOffDevice'));
+    await assertWorkspaceOn('herdr', org.id, user.id);
+    if (!device.integrations?.herdr?.import) throw badRequest(sm('showingHerdrSessionsTurnedOffDevice'));
     return { device, userId: user.id, orgId: org.id };
   }
 
@@ -737,9 +753,9 @@ export async function register(ctx: ModuleContext): Promise<void> {
         .touch(device.id, { runnerVersion: hello.runnerVersion, os: hello.os })
         .then(async () => {
           // the opt-ins live on the server; the device applies what it gets after every hello
-          // (all off while the experimental herdr feature is off for the owner, D46)
+          // (a tool is off while its experimental feature is off for the owner, D46, D54)
           const fresh = await repo.get(device.id);
-          if (fresh) await pushHerdr(fresh, true);
+          if (fresh) await pushSettings(fresh, true);
           await announce(device.id);
         })
         .catch((err) => ctx.log.warn({ err }, 'device hello failed'));
