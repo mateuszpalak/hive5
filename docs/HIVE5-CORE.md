@@ -711,7 +711,17 @@ Everything else stays invisible, among it `shadow` / `gshadow`, `sudoers`, the s
 `required:false` → runs without sandbox and emits an `agent.event {thinking: "Sandbox unavailable…"}`;
 `required:true` → `-32005 isolation_unavailable`. `auto` means bubblewrap only (Linux); macOS has
 its own value, `sandbox: 'seatbelt'` (§9.10, PLQ-553). Windows has no sandbox: WSL2 is recommended
-instead (D53, §9.6).
+instead (D53, §9.6). Desktop runner jobs get the platform's sandbox by default (§10.6, PLQ-554).
+
+`isolation.sandbox` in `config.json` is optional: absent, a session gets no sandbox unless it asks
+for one, and a runner job gets the platform's (§10.6); a value (also `none`) is the default of
+both.
+
+**Extra read-only paths** (`isolation.readablePaths`, PLQ-554): absolute, existing (resolved), never
+`/`. Unlike `writablePaths` they may lie outside the workspace roots (a dataset in `/mnt`). bwrap
+binds them `--ro-bind`; Seatbelt adds them to the readable exceptions below `/Users` and `/Volumes`.
+A `readablePaths` or `writablePaths` entry that is the daemon's state dir or holds it (`~`, `~/.local`
+on Linux) is refused (`-32602`): it would show the session the runner token and other sessions.
 
 **Production status (docker):** `HIVE5_CORE_SANDBOX=none`. bubblewrap is installed in the image, but
 unprivileged user namespaces are not available to the session uids inside the container under the
@@ -1085,13 +1095,24 @@ never looked up in `PATH`). `session.isolation.sandbox` and `server.status` → 
 say `seatbelt`.
 
 **Status.** Written and unit-tested on Linux (profile generation, `cargo check` for
-`aarch64-apple-darwin`); **not yet run on a Mac**. Until it has been checked there, `auto` keeps
-meaning bubblewrap only and Seatbelt is used only when asked for: `sandbox: 'seatbelt'` in the
-request, `isolation.sandbox: "seatbelt"` in `config.json`, `hive5-core run --sandbox seatbelt`, or
-`HIVE5_CORE_SANDBOX=seatbelt` for the server's own sessions. Making it the desktop default is
-PLQ-554. Unavailable (another OS, no `sandbox-exec`) + `required: false` → the session runs without
-it and gets `agent.event {thinking: "Sandbox unavailable: the session runs without Seatbelt."}`;
-`required: true` → `-32005 isolation_unavailable`.
+`aarch64-apple-darwin`); **not yet run on a Mac**. `auto` keeps meaning bubblewrap only; Seatbelt is
+used when asked for: `sandbox: 'seatbelt'` in the request, `isolation.sandbox: "seatbelt"` in
+`config.json`, `hive5-core run --sandbox seatbelt`, `HIVE5_CORE_SANDBOX=seatbelt` for the server's
+own sessions, and (PLQ-554) **every desktop runner job on macOS** by default (§10.6). Unavailable
+(another OS, no `sandbox-exec`) + `required: false` → the session runs without it and gets
+`agent.event {thinking: "Sandbox unavailable: the session runs without Seatbelt."}` (runner jobs:
+the runner's own notice, §10.6); `required: true` → `-32005 isolation_unavailable`.
+
+**Startup probe applies the real profiles** (PLQ-554). Because the profile has not been run on
+every macOS version, the probe does not stop at a trivial `(allow default)` profile: it applies the
+generated profile in each shape a session can get (`direct` with the keychain, `proxy` with and
+without a port, `none`) to `/usr/bin/true`. If `sandbox-exec` refuses any of them (an operation or
+filter an older or newer macOS does not know), Seatbelt counts as unavailable: `features` lacks
+`seatbelt`, `server.status` says `none`, and runs go on **without** the sandbox and say why ("the
+Hive5 Seatbelt profile does not load on this macOS version (…)") instead of failing every run. A
+profile that loads but denies something an agent needs at run time (the keychain login, a tool in
+the home) is not caught by the probe: that run fails or the agent reports a missing file, and the
+owner can add the path or switch the device's sandbox off (§10.6).
 
 **Spawn.** `sandbox-exec -p <profile> -D<KEY>=<path> … -- <program> …` (`src/seatbelt.rs`). The
 profile is generated per spawn; every path reaches it as a `-D` parameter (`(subpath (param
@@ -1138,7 +1159,7 @@ reads are not confined, and in `proxy` mode the proxy is a policy for Codex itse
 Code's own optional bash sandbox (`sandbox.enabled`) is Seatbelt as well and cannot run inside
 ours; Hive5 does not enable it.
 
-**What a session does not see** (also the list for the UI, PLQ-554): the rest of the home (other
+**What a session does not see** (also the list for the UI, §10.6): the rest of the home (other
 repositories, `~/.ssh`, `~/.aws`, `~/.gitconfig`, shell rc files, browser profiles in
 `~/Library`), other users' homes, external volumes. Tools installed in the home (nvm, pyenv,
 `~/.cargo/bin` beyond the program itself) are not readable either; install them system wide
@@ -1231,7 +1252,7 @@ fails with "update the Hive5 app".
 | server → device | runner action |
 |---|---|
 | `hello {deviceId, protocol, features, contractRevision?, capabilities?}` | negotiate `min(2, protocol)`; then (v2) send own hello. `contractRevision` (PLQ-421) is compared with `SERVER_CONTRACT_REVISION` (1): another value is logged as a warning, a missing one as info, never a reason to disconnect |
-| `run.start {job}` | validate; resolve cwd: `job.cwdSource === 'claude_session'` (feature `claude_sessions`, §18) → the folder the Claude Code conversation `job.resumeSessionId` was started in, read from its own session file (`run.rejected {invalid_job}` when it is gone; `busy` when another run works there; never a worktree), else `job.repo` (feature `repo_paths`, PLQ-455) → `repos[job.repo.id]`, for the primary repository (`job.repo.primary`) falling back to `projects[job.project.id]` unless that path's GitHub `origin` is another repository than `job.repo.githubRepo`, else `run.rejected {no_project_mapping, "No local path for the repository <name>. Set it in the Hive5 app (Device → Projects)"}` (a non-primary repository never borrows the project path), else (no `job.repo`) `job.project.id` → `projects[...]` (git repo, must exist), else if `job.workspace === 'none'` → `<state>/scratch/<agentId>`, else `run.rejected {no_project_mapping, "No local path for the project <name>: set it in the Hive5 app (Device → Projects)"}`. Busy (≥ maxConcurrentRuns) → `run.rejected {busy}`. Duplicate `idempotencyKey`/runId → `run.rejected {duplicate}` (or resume if alive). Download `job.attachments` (`GET <server><url>` with `Authorization: Bearer <device token>`, verify `sha256`) into `<state>/downloads/<runId>/`. Then `session.start {kind:'agent', cwd, labels {hive.runId, hive.agentId, hive.orgId, hive.userId, hive.source:'runner'}, idempotencyKey: runId, agent: {prompt, attachments, systemPrompt, systemPromptMode, model, permissionMode, resume: job.resumeSessionId, maxTurns, mcpServers: {hive: {type:'http', url: job.mcp.url, headers: {Authorization: 'Bearer ' + job.mcp.token}}}, recoveryPrompt (only when the job has one)}, isolation: {network: job.network} (only when the job has one, feature `egress_proxy`)}` and send `run.accepted` |
+| `run.start {job}` | validate; resolve cwd: `job.cwdSource === 'claude_session'` (feature `claude_sessions`, §18) → the folder the Claude Code conversation `job.resumeSessionId` was started in, read from its own session file (`run.rejected {invalid_job}` when it is gone; `busy` when another run works there; never a worktree), else `job.repo` (feature `repo_paths`, PLQ-455) → `repos[job.repo.id]`, for the primary repository (`job.repo.primary`) falling back to `projects[job.project.id]` unless that path's GitHub `origin` is another repository than `job.repo.githubRepo`, else `run.rejected {no_project_mapping, "No local path for the repository <name>. Set it in the Hive5 app (Device → Projects)"}` (a non-primary repository never borrows the project path), else (no `job.repo`) `job.project.id` → `projects[...]` (git repo, must exist), else if `job.workspace === 'none'` → `<state>/scratch/<agentId>`, else `run.rejected {no_project_mapping, "No local path for the project <name>: set it in the Hive5 app (Device → Projects)"}`. Busy (≥ maxConcurrentRuns) → `run.rejected {busy}`. Duplicate `idempotencyKey`/runId → `run.rejected {duplicate}` (or resume if alive). Download `job.attachments` (`GET <server><url>` with `Authorization: Bearer <device token>`, verify `sha256`) into `<state>/downloads/<runId>/`. Then `session.start {kind:'agent', cwd, labels {hive.runId, hive.agentId, hive.orgId, hive.userId, hive.source:'runner'}, idempotencyKey: runId, agent: {prompt, attachments, systemPrompt, systemPromptMode, model, permissionMode, resume: job.resumeSessionId, maxTurns, mcpServers: {hive: {type:'http', url: job.mcp.url, headers: {Authorization: 'Bearer ' + job.mcp.token}}}, recoveryPrompt (only when the job has one)}, isolation: {sandbox, readablePaths, writablePaths (§10.6, PLQ-554), network: job.network (only when the job has one, feature `egress_proxy`)}}` and send `run.accepted {sandbox}` (the session's notices: §10.6) |
 | `run.steer {runId, text}` | `session.send {mode:'steer'}` |
 | `run.interrupt {runId, reason}` | `session.interrupt` (turn ends `cancelled` → `run.done {cancelled}`) |
 | `run.approval.decision {runId, requestId, decision, message}` | `session.approve {decidedBy:'hive-server'}` |
@@ -1286,6 +1307,40 @@ the remote MCP in `job.mcp` (`/mcp/run`, run token, §11.4). No server secrets g
 GitHub access for coding on devices is the user's local git credentials.
 
 ---
+
+### 10.6 Sandbox of runner jobs (PLQ-554, D53)
+
+D53: the sandbox is **on by default on desktop runners**. For every `run.start` the runner builds
+the session's `isolation` (`src/runner/sandbox.rs`):
+
+| | |
+|---|---|
+| mode | `config.json` `isolation.sandbox` when set (a VPS runner's `auto`, or an explicit `none`), else the platform's: Linux `auto` (bubblewrap), macOS `seatbelt`, Windows none (WSL2 recommended) |
+| `job.sandbox` (feature `sandbox_settings`) | `{enabled, readPaths, writePaths}` from the device's settings on the server (`runner_devices.sandbox`, owner only, Settings → Devices → Sandbox). Absent (an older server) = on, no extra paths. `enabled: false` = `sandbox: none` |
+| extra paths | `~/…` expands to the daemon user's home. Each must be absolute, exist, not be `/` and not hold the state dir; read-write ones must be inside the workspace roots (the home on a desktop). A path that fails is **skipped** (the run still starts) and named in a notice; the rest become `readablePaths` / `writablePaths` (§9.4). Without a working sandbox they are not passed |
+| `required` | not set: `config.json` `isolation.required` decides (a runner configured `required` refuses a job it cannot sandbox instead of running it unsandboxed) |
+
+**Notices** (`agent.event {thinking}` right after `session.created`, in the run's transcript; they
+replace the daemon's generic "Sandbox unavailable" line):
+
+- on: `Sandbox on (bubblewrap|Seatbelt): the agent sees the project folder and its own agent
+  settings[, plus N extra …]. The rest of your home directory (other repositories, ~/.ssh, cloud
+  keys, browser data) and other users' files are hidden from it. If it needs a folder, add it in
+  Settings → Devices → Sandbox.` (Codex under Seatbelt gets the daemon's Codex notice instead, §9.10);
+- skipped extra paths with the reason (`does not exist on this device`, `outside the directories
+  Hive5 Core may give write access to`, `holds the Hive5 Core state directory` …);
+- unavailable: `Sandbox unavailable: <reason>. The agent runs without a sandbox …` (Linux: how to
+  install bubblewrap; macOS: the Seatbelt probe's reason, §9.10);
+- Windows: `No sandbox on Windows … Hive5 recommends running agents in WSL2`;
+- off: `Sandbox off: the owner switched it off for this device …`.
+
+**Reporting.** The runner's hello carries `sandbox {kind: bwrap|seatbelt|none, reason}`: what a
+job with the sandbox on gets on this device (the device row in Settings → Devices shows it as a
+chip; amber is never used, D15). `run.accepted` carries `sandbox`: what the run's session actually
+got (`session.isolation.sandbox`); the server stores it in `agent_runs.sandbox` and the run page
+shows `Sandbox: Seatbelt` / `Sandbox: bubblewrap` or the warning chip "No sandbox". The agent
+cannot tell a hidden file from a missing one (bwrap shows no such path, Seatbelt denies the read);
+the notice at the start of the run is how the person learns why.
 
 ## 11. Server integration
 

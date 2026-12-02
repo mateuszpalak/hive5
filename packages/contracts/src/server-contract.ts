@@ -106,6 +106,8 @@ export const SERVER_CAPABILITIES = [
   'orca-export',
   /** PLQ-545 (D38, D54): live view of and typing into Orca terminals (`/api/runners/local-sessions/:id/live` with an `orca:` session) */
   'orca-live',
+  /** PLQ-554 (D53): the device sandbox settings (`sandbox` on devices, `PATCH /api/runners/devices/:id {sandbox}`) */
+  'device-sandbox',
 ] as const;
 
 export const serverCapabilitySchema = z.enum(SERVER_CAPABILITIES);

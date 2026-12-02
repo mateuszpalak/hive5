@@ -180,6 +180,9 @@ export const shellMessages = defineMessages(
     'runner.myDeviceAny': 'My device (any online)',
     'runner.unknownDevice': 'Unknown device',
     'sandbox.none': 'No sandbox',
+    'sandbox.on': 'Sandbox: {kind}',
+    'sandbox.onHint': 'The agent ran in an OS sandbox: it saw the project, its own settings and the extra paths of the device only.',
+    'sandbox.deviceHint': 'This run had no OS sandbox on the device: the agent could read and change every file of the device user. See Settings → Devices → Sandbox.',
     'sandbox.serverHint':
       'Agents on the Hive5 server run without an OS sandbox: they can reach whatever the server lets their session user reach. Run them on a device or a VPS runner with a sandbox.',
     'contract.notWorking': 'Not working: {list}.',
@@ -386,6 +389,9 @@ export const shellMessages = defineMessages(
     'runner.myDeviceAny': 'Moje urządzenie (dowolne online)',
     'runner.unknownDevice': 'Nieznane urządzenie',
     'sandbox.none': 'Bez sandboxa',
+    'sandbox.on': 'Sandbox: {kind}',
+    'sandbox.onHint': 'Agent działał w sandboxie systemowym: widział tylko projekt, własne ustawienia i dodatkowe ścieżki urządzenia.',
+    'sandbox.deviceHint': 'Ten przebieg nie miał sandboxa systemowego na urządzeniu: agent mógł czytać i zmieniać każdy plik użytkownika urządzenia. Zobacz Ustawienia → Urządzenia → Sandbox.',
     'sandbox.serverHint':
       'Agenty na serwerze Hive5 działają bez sandboxa systemowego: sięgają wszędzie tam, dokąd serwer wpuszcza użytkownika ich sesji. Uruchamiaj je na urządzeniu lub runnerze VPS z sandboxem.',
     'contract.notWorking': 'Nie działają: {list}.',

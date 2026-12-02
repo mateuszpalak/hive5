@@ -129,6 +129,10 @@ export const runMessages = defineMessages(
     'page.waitingForYou': 'The agent is waiting for your decision',
     'page.waitingForStarter': 'The agent is waiting for a decision of the person who started it',
     'page.restricted': "Run without the agent owner's permissions: {restrictions}.",
+    'sandbox.device':
+      'The agent ran in the {kind} sandbox on the device: it saw the project folder, its own settings and the extra paths of the device only. If it could not find a file, add its folder in Settings → Devices → Sandbox.',
+    'sandbox.deviceNone': 'This run had no sandbox on the device: the agent could read and change every file of the device user.',
+    'sandbox.notices': 'What the device said:',
     'view.activity': 'Work',
     'view.raw': 'Raw log',
     'view.review': 'Result review',
@@ -287,6 +291,10 @@ export const runMessages = defineMessages(
     'page.waitingForYou': 'Agent czeka na Twoją decyzję',
     'page.waitingForStarter': 'Agent czeka na decyzję osoby, która go uruchomiła',
     'page.restricted': 'Przebieg bez uprawnień właściciela agenta: {restrictions}.',
+    'sandbox.device':
+      'Agent działał w sandboxie {kind} na urządzeniu: widział tylko folder projektu, własne ustawienia i dodatkowe ścieżki urządzenia. Jeśli nie znalazł jakiegoś pliku, dodaj jego folder w Ustawienia → Urządzenia → Sandbox.',
+    'sandbox.deviceNone': 'Ten przebieg nie miał sandboxa na urządzeniu: agent mógł czytać i zmieniać każdy plik użytkownika urządzenia.',
+    'sandbox.notices': 'Komunikaty urządzenia:',
     'view.activity': 'Przebieg pracy',
     'view.raw': 'Surowy log',
     'view.review': 'Przegląd wyniku',

@@ -203,6 +203,8 @@ struct Job {
     guards: Option<crate::types::GuardSpec>,
     /// PLQ-555 (feature `egress_proxy`): the session's `isolation.network` (the egress allowlist, §9.7)
     network: Option<crate::types::NetworkPolicy>,
+    /// PLQ-554 (D53): the device's sandbox settings; absent (older servers) = on, no extra paths
+    sandbox: Option<crate::runner::sandbox::JobSandbox>,
 }
 
 enum Outcome {
@@ -212,7 +214,8 @@ enum Outcome {
 
 struct StartDone {
     run_id: String,
-    result: Result<String, (&'static str, String)>,
+    /// the session id and the sandbox it got (`bwrap` | `seatbelt` | `none`)
+    result: Result<(String, String), (&'static str, String)>,
 }
 
 struct Runner {
@@ -462,8 +465,12 @@ impl Runner {
                 "local_sessions_orca",
                 "egress_proxy",
                 "local_sessions_rex",
-                "local_sessions_orca_live"
+                "local_sessions_orca_live",
+                "sandbox_settings"
             ]);
+            // PLQ-554: what a job with the sandbox on gets here (the device page shows it)
+            let sb = crate::runner::sandbox::status(self.d.cfg.isolation.sandbox, &self.d.caps);
+            mine["sandbox"] = json!({"kind": sb.kind, "reason": sb.reason});
             mine["activeRuns"] = json!(active);
             mine["maxConcurrentRuns"] = json!(self.cfg.max_runs());
         } else {
@@ -1249,12 +1256,13 @@ impl Runner {
     async fn on_start_done(&mut self, done: StartDone) {
         let held = self.starting.remove(&done.run_id).unwrap_or_default();
         match done.result {
-            Ok(sid) => {
+            Ok((sid, sandbox)) => {
                 if let Some(r) = self.runs.runs.get_mut(&done.run_id) {
                     r.session_id = Some(sid);
                 }
                 self.dirty = true;
-                self.send(json!({"t": "run.accepted", "runId": done.run_id}));
+                // PLQ-554: the sandbox the session actually got (the run page shows it)
+                self.send(json!({"t": "run.accepted", "runId": done.run_id, "sandbox": sandbox}));
                 for ev in &held {
                     self.on_event(ev).await;
                 }
@@ -1288,7 +1296,7 @@ async fn sleep_opt(at: Option<Instant>) {
     }
 }
 
-async fn start_session_for_job(d: &Arc<Daemon>, job: &Job, cwd: PathBuf, server: &str, token: &str) -> Result<String, (&'static str, String)> {
+async fn start_session_for_job(d: &Arc<Daemon>, job: &Job, cwd: PathBuf, server: &str, token: &str) -> Result<(String, String), (&'static str, String)> {
     let mut attachments = Vec::new();
     if let Some(list) = job.attachments.as_ref().filter(|l| !l.is_empty()) {
         let dir = d.paths.downloads().join(sanitize_name(&job.run_id));
@@ -1314,6 +1322,20 @@ async fn start_session_for_job(d: &Arc<Daemon>, job: &Job, cwd: PathBuf, server:
     if let Some(m) = &job.mcp {
         mcp.insert("hive".to_string(), json!({"type": "http", "url": m.url, "headers": {"Authorization": format!("Bearer {}", m.token)}}));
     }
+    // PLQ-554 (D53): the sandbox is on by default; the device's extra paths and the notices
+    let roots = d.workspace_roots();
+    let home = d.daemon_env.get("HOME").filter(|h| !h.is_empty()).map(PathBuf::from);
+    let (isolation, notices) = crate::runner::sandbox::plan(
+        job.sandbox.as_ref(),
+        &crate::runner::sandbox::Env {
+            configured: d.cfg.isolation.sandbox,
+            caps: &d.caps,
+            home: home.as_deref(),
+            roots: &roots,
+            state: &d.paths.state,
+            codex: job.provider.as_deref() == Some(crate::agent::PROVIDER_CODEX),
+        },
+    );
     let spec = AgentSessionSpec {
         // Codex runs use the device user's own Codex login (~/.codex)
         provider: job.provider.clone().filter(|p| p == crate::agent::PROVIDER_CODEX),
@@ -1336,13 +1358,14 @@ async fn start_session_for_job(d: &Arc<Daemon>, job: &Job, cwd: PathBuf, server:
         labels: Some(labels),
         cwd: cwd.to_string_lossy().into_owned(),
         env: None,
-        isolation: job_isolation(job),
+        // the sandbox (PLQ-554) and the job's egress allowlist (PLQ-555)
+        isolation: Some(IsolationOptions { network: job_isolation(job).and_then(|o| o.network), ..isolation }),
         idempotency_key: Some(job.run_id.clone()),
         agent: Some(spec),
         terminal: None,
     };
-    match d.start_session(params).await {
-        Ok((s, _)) => Ok(s.id),
+    match d.start_session_with(params, notices).await {
+        Ok((s, _)) => Ok((s.id, s.isolation.sandbox)),
         Err(e) => Err(("internal", rpc_message(&e))),
     }
 }

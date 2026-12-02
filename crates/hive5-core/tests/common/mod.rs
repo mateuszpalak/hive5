@@ -54,6 +54,9 @@ impl TestDaemon {
             "workspaceRoots": [self.workspace],
             "claudePath": fake_claude(),
             "agentIdleTimeoutSec": 0,
+            // runner jobs would otherwise get the platform's sandbox (PLQ-554); the fake CLI keeps
+            // its state outside the session's cwd. Sandbox tests set their own `isolation`.
+            "isolation": {"sandbox": "none"},
             "env": {"allow": ["FAKE_CLAUDE_STATE", "FAKE_CLAUDE_LOG"], "set": {"FAKE_CLAUDE_STATE": self.fake_state, "FAKE_CLAUDE_LOG": self.fake_log}},
         });
         if let (Some(base), Some(extra)) = (cfg.as_object_mut(), self.extra_config.as_object()) {

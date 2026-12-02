@@ -2146,6 +2146,13 @@
               "type": "string"
             }
           },
+          "readablePaths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "PLQ-554: extra read-only paths inside the sandbox (absolute, existing, not /, never holding the daemon state dir)"
+          },
           "network": {
             "oneOf": [
               {

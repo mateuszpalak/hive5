@@ -10,7 +10,7 @@
 //! profile text, so a path cannot change the rules.
 //!
 //! This module only builds strings; it compiles and is unit-tested on every platform. Running it
-//! needs macOS (`probe`).
+//! needs macOS (`probe`, which applies the generated profiles once at startup, PLQ-554).
 
 use std::path::{Path, PathBuf};
 
@@ -94,28 +94,73 @@ pub fn canonical(path: &Path) -> PathBuf {
     }
 }
 
-/// `true` when the probe sandbox starts: `sandbox-exec` exists and applies a profile (macOS).
-pub fn works(bin: &Path) -> bool {
-    if !cfg!(target_os = "macos") {
-        return false;
+/// `Ok` when `sandbox-exec` applies `profile` with `params` to `/usr/bin/true`, else its error.
+fn try_profile(bin: &Path, profile: &str, params: &[(String, String)]) -> Result<(), String> {
+    let mut cmd = std::process::Command::new(bin);
+    cmd.arg("-p").arg(profile);
+    for (k, v) in params {
+        cmd.arg(format!("-D{k}={v}"));
     }
-    let ok = std::process::Command::new(bin)
-        .args(["-p", "(version 1)(allow default)", "--", "/usr/bin/true"])
+    let out = cmd
+        .args(["--", "/usr/bin/true"])
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .status()
-        .is_ok_and(|s| s.success());
-    if !ok {
-        tracing::warn!("the Seatbelt sandbox (sandbox-exec) does not work here; sessions run without it");
+        .stderr(std::process::Stdio::piped())
+        .output()
+        .map_err(|e| e.to_string())?;
+    if out.status.success() {
+        return Ok(());
     }
-    ok
+    let err = String::from_utf8_lossy(&out.stderr).trim().chars().take(300).collect::<String>();
+    Err(if err.is_empty() { format!("exit status {}", out.status) } else { err })
+}
+
+/// Profiles of every shape a session can get (each network mode, with and without the keychain),
+/// for the startup probe: PLQ-554 makes Seatbelt the desktop default before it has been run on
+/// every macOS version, so a profile the system's `sandbox-exec` refuses must turn the sandbox
+/// off (with a notice per run) instead of failing every run.
+pub fn probe_specs(home: Option<&Path>) -> Vec<Spec> {
+    let tmp = canonical(Path::new("/tmp"));
+    let base = Spec {
+        deny_read: vec![PathBuf::from("/Users"), PathBuf::from("/Volumes")],
+        read_only: vec![PathBuf::from("/usr/bin")],
+        writable: vec![tmp.clone(), tmp.join(".hive5-core-probe.json")],
+        network: Network::Direct,
+        keychain_home: None,
+    };
+    vec![
+        Spec { keychain_home: home.map(Path::to_path_buf), ..base.clone() },
+        Spec { network: Network::Proxy(Some(9)), ..base.clone() },
+        Spec { network: Network::Proxy(None), ..base.clone() },
+        Spec { network: Network::None, ..base },
+    ]
+}
+
+/// The usable `sandbox-exec` (probed once at startup; macOS only), or why Seatbelt is off.
+/// The probe applies the generated profiles ([`probe_specs`]), not just a trivial one.
+pub fn probe_reason() -> Result<PathBuf, String> {
+    if !cfg!(target_os = "macos") {
+        return Err("Seatbelt is macOS only".into());
+    }
+    let bin = PathBuf::from(SANDBOX_EXEC);
+    if !bin.exists() {
+        return Err(format!("{SANDBOX_EXEC} is missing"));
+    }
+    try_profile(&bin, "(version 1)(allow default)", &[]).map_err(|e| format!("sandbox-exec does not start: {e}"))?;
+    let home = std::env::var_os("HOME").filter(|h| !h.is_empty()).map(PathBuf::from);
+    for spec in probe_specs(home.as_deref()) {
+        let (profile, params) = profile(&spec);
+        if let Err(e) = try_profile(&bin, &profile, &params) {
+            tracing::warn!("the Hive5 Seatbelt profile does not load here ({e}); sessions run without Seatbelt");
+            return Err(format!("the Hive5 Seatbelt profile does not load on this macOS version ({e})"));
+        }
+    }
+    Ok(bin)
 }
 
 /// The usable `sandbox-exec` (probed once at startup; macOS only).
 pub fn probe() -> Option<PathBuf> {
-    let bin = PathBuf::from(SANDBOX_EXEC);
-    (cfg!(target_os = "macos") && bin.exists() && works(&bin)).then_some(bin)
+    probe_reason().ok()
 }
 
 /// `sandbox-exec -p <profile> -D… -- <argv…>`.
@@ -383,7 +428,21 @@ mod tests {
     fn probe_only_on_macos() {
         if !cfg!(target_os = "macos") {
             assert_eq!(probe(), None);
-            assert!(!works(Path::new(SANDBOX_EXEC)));
+            assert_eq!(probe_reason().unwrap_err(), "Seatbelt is macOS only");
+        }
+    }
+
+    #[test]
+    fn the_probe_covers_every_profile_shape() {
+        let specs = probe_specs(Some(Path::new("/Users/me")));
+        let nets: Vec<Network> = specs.iter().map(|s| s.network).collect();
+        assert_eq!(nets, vec![Network::Direct, Network::Proxy(Some(9)), Network::Proxy(None), Network::None]);
+        assert_eq!(specs[0].keychain_home.as_deref(), Some(Path::new("/Users/me")));
+        // every rule kind appears in at least one probed profile
+        let all: String = specs.iter().map(|s| profile(s).0).collect();
+        for needle in ["(deny file-read-data", "(allow file-write*", "(regex #", "com.apple.SecurityServer", "(remote ip \"localhost:9\")", "(allow network*)"]
+        {
+            assert!(all.contains(needle), "{needle}");
         }
     }
 }

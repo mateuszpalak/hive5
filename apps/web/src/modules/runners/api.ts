@@ -6,6 +6,7 @@ import {
   importClaudeSessionResponseSchema,
   type Device,
   type DeviceHerdrSettings,
+  type DeviceSandboxSettings,
   type DevicesResponse,
   type DeviceWorkspaceSettings,
   type Id,
@@ -225,6 +226,15 @@ export function useSetRex() {
       invalidate();
       void qc.invalidateQueries({ queryKey: ['runners', 'local-sessions'] });
     },
+  });
+}
+
+/** PLQ-554 (D53): the owner's sandbox switch and extra paths of a device */
+export function useSetDeviceSandbox() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: (input: { id: string; sandbox: DeviceSandboxSettings }) => api.patch<{ device: Device }>(`/api/runners/devices/${input.id}`, { sandbox: input.sandbox }),
+    onSuccess: () => invalidate(),
   });
 }
 

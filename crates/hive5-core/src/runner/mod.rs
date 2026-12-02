@@ -4,6 +4,7 @@
 pub mod client;
 pub mod outbox;
 pub mod pairing;
+pub mod sandbox;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;

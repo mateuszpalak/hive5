@@ -70,6 +70,14 @@ Device registry and the `/ws/runner` endpoint (PLAN §4a, docs/HIVE5-CORE.md §1
   `local.sessions` replaces only its own tool's snapshot, sessions of another tool in it are
   dropped, a disconnect clears every tool) and the routes take `source` (`?source=herdr|orca|rex`, no
   `source` = herdr for older clients); `runner.local_sessions.changed {deviceId, source}`.
+- **sandbox** (PLQ-554, D53, HIVE5-CORE.md §10.6, migration 813, `test/runners-sandbox.test.ts`):
+  the owner's settings per device in `runner_devices.sandbox` (jsonb `{enabled, paths: [{path,
+  access: read|write}]}`, `NULL` = on, no extra paths), `PATCH /devices/:id {sandbox}` (owner only,
+  paths checked with `sandboxPathProblem`, audited `runner.device.sandbox`), sent as
+  `Device.sandbox` and with every job (`RunnerJob.sandbox {enabled, readPaths, writePaths}`, added
+  by `deviceRunner().start`). The runner's hello reports `sandbox {kind, reason}` (in memory,
+  `Device.sandboxStatus`, null offline); `run.accepted {sandbox}` goes to the run's sink
+  (`isolation`), which stores it in `agent_runs.sandbox`. Capability `device-sandbox`.
 - **Orca** (PLQ-544, PLQ-545, D54, §17.9, `test/runners-orca.test.ts`): behind the preview
   feature `orca` (off by default) and the server capabilities `orca-import`, `orca-export`,
   `orca-live`; `PATCH /devices/:id {integrations: {orca: {export, import}}}` stores both switches
