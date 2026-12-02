@@ -2921,7 +2921,7 @@
       "type": "object",
       "properties": {
         "settings": {
-          "$ref": "#/$defs/HerdrSettings"
+          "$ref": "#/$defs/IntegrationSettings"
         },
         "available": {
           "type": "boolean",
@@ -2984,17 +2984,17 @@
       ],
       "description": "`herdr.status`"
     },
-    "HerdrSettings": {
+    "IntegrationSettings": {
       "type": "object",
       "properties": {
         "export": {
           "type": "boolean",
-          "description": "show Hive5 sessions in herdr (\"Show sessions in herdr\")",
+          "description": "show Hive5 sessions in the tool (\"Show sessions in herdr\")",
           "default": false
         },
         "import": {
           "type": "boolean",
-          "description": "show herdr sessions in Hive5 (\"Show sessions from herdr\")",
+          "description": "show the tool's sessions in Hive5 (\"Show sessions from herdr\")",
           "default": false
         }
       },
@@ -3002,7 +3002,7 @@
         "export",
         "import"
       ],
-      "description": "Which directions are on. Stored in `runner.json` (`herdr`, pushed by the server's\n`device.settings`) and/or `config.json` (`herdr`, local override); either one enables."
+      "description": "Which directions are on for one tool. Stored in `runner.json` (pushed by the server's\n`device.settings`) and/or `config.json` (local override); either one enables."
     },
     "HerdrEndpoint": {
       "type": "object",
@@ -3088,7 +3088,7 @@
       "properties": {
         "available": {
           "type": "boolean",
-          "description": "at least one herdr server answered"
+          "description": "the tool answered"
         },
         "sessions": {
           "type": "array",
@@ -3108,20 +3108,29 @@
         "sessions",
         "error"
       ],
-      "description": "What the import found in one pass."
+      "description": "What one import pass found in a tool."
     },
     "LocalSession": {
       "type": "object",
       "properties": {
         "id": {
           "type": "string",
-          "description": "`herdr:<endpoint name>:<pane id / hc terminal address>`"
+          "description": "`<source>:<workspace>:<pane>`; unique per device"
         },
         "source": {
-          "type": "string"
+          "type": "string",
+          "description": "the tool ([`ExternalWorkspace::id`])"
+        },
+        "workspace": {
+          "type": "string",
+          "description": "the tool's own instance the session lives in (herdr: its session, `hc` / `default` …)"
         },
         "herdrSession": {
-          "type": "string"
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "herdr only, the same as `workspace`: servers and clients older than PLQ-543 read this field"
         },
         "paneId": {
           "type": "string"
@@ -3137,7 +3146,7 @@
             "string",
             "null"
           ],
-          "description": "agent herdr detected (claude, codex, pi …; hc: the program's own `app`, e.g. claude-code)"
+          "description": "agent the tool detected (claude, codex, pi …)"
         },
         "title": {
           "type": [
@@ -3147,7 +3156,7 @@
         },
         "status": {
           "type": "string",
-          "description": "herdr's state: idle | working | blocked | done | unknown"
+          "description": "the tool's state: idle | working | blocked | done | unknown"
         },
         "cwd": {
           "type": [
@@ -3162,7 +3171,7 @@
       "required": [
         "id",
         "source",
-        "herdrSession",
+        "workspace",
         "paneId",
         "workspaceId",
         "tabId",
@@ -3172,7 +3181,7 @@
         "cwd",
         "focused"
       ],
-      "description": "A herdr agent, as reported to the Hive5 server (`LocalSession` in contracts)."
+      "description": "One agent session found in a tool, as reported to the Hive5 server (`LocalSession` in contracts)."
     },
     "TextResult": {
       "type": "object",

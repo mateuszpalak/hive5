@@ -36,6 +36,7 @@ afterEach(() => {
 const pane = (extra: Partial<LocalSession> = {}): LocalSession => ({
   id: 'herdr:default:w1:p1',
   source: 'herdr',
+  workspace: 'default',
   herdrSession: 'default',
   paneId: 'w1:p1',
   workspaceId: 'w1',

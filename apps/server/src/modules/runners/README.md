@@ -57,6 +57,12 @@ Device registry and the `/ws/runner` endpoint (PLAN §4a, docs/HIVE5-CORE.md §1
   `DELETE …/live/:attachId`. Bytes reach only the owner (`runner.local_live.*` events); a view ends
   without a keep-alive for 60 s, when the device disconnects or the import is switched off. Control
   sessions are audited (`runner.herdr.control_started|control_ended`, counts only).
+- **external workspaces** (PLQ-543, D54, §17.9, migration 811): the switches are stored per tool in
+  `runner_devices.integrations` (jsonb `{herdr: {export, import}}`, a missing tool = off) and sent
+  as `Device.integrations` (and `Device.herdr`), `PATCH /devices/:id {integrations}` (the older
+  `{herdr}` still works; `integrations` wins), `device.settings {integrations, herdr}`. Each tool has
+  its own experimental feature (`EXTERNAL_WORKSPACE_FEATURES`). Known gap: the in-memory snapshot
+  and the `/local-sessions` routes are herdr-only; a second tool needs them keyed by source.
 - **herdr is experimental** (PLQ-494, D46, `test/runners-herdr-experimental.test.ts`): everything
   above needs the preview feature `herdr` (off by default) for the device owner. Off: the device gets
   `device.settings` all off (after a hello, and on `user.settings.changed` / `features.changed`, only

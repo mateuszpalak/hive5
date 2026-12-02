@@ -9,8 +9,9 @@ pub mod client;
 pub mod config;
 pub mod daemon;
 pub mod error;
-pub mod herdr;
-pub mod herdr_live;
+pub mod workspace;
+// herdr moved under `workspace` (PLQ-543); the old paths stay
+pub use workspace::{herdr, herdr_live};
 pub mod hook;
 #[allow(unsafe_code)] // FFI: fork/exec hooks (setuid, setgroups, rlimits) and fd adoption; every block has a SAFETY comment
 pub mod isolation;
