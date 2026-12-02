@@ -131,6 +131,7 @@ export function toAgentBody(v: AgentFormValues) {
     invocationPolicy: { mode: v.invocationPolicy.mode, allowlist: v.invocationPolicy.mode === 'allowlist' ? v.invocationPolicy.allowlist : [] },
     guards: v.guards,
     planFirst: v.planFirst,
+    reviewModels: v.reviewModels?.length ? v.reviewModels : null,
   };
 }
 

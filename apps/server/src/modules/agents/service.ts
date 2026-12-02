@@ -36,6 +36,8 @@ export function createAgentsService(
 
   async function validate(orgId: Id, input: Partial<AgentInputParsed>): Promise<void> {
     if (input.provider) assertProviderModel(await providers.info(), input.provider, input.model);
+    // PLQ-540 (D52): a concrete reviewer names an installed provider and one of its models
+    for (const spec of input.reviewModels ?? []) if (spec.kind === 'model') assertProviderModel(await providers.info(), spec.provider, spec.model);
     if (input.knowledgeScope?.kind === 'project') {
       const project = await ctx.identity.getProject(input.knowledgeScope.projectId);
       if (!project || project.orgId !== orgId) throw badRequest(sm('projectKnowledgeScopeDoesNotBelong'));

@@ -32,6 +32,7 @@ import type {
   SearchMode,
   Attachment,
 } from './domain.ts';
+import type { ReviewerChoice, ReviewerSpec } from './code-review.ts';
 import type { ClaudeCliTranscript, Runner, RunnerFeature, RunnerOrphanHandler } from './runners.ts';
 import type { RemoteAgent, RemoteAgentMentionable, RemoteAgentTask, SendToRemoteAgentInput } from './a2a.ts';
 import type { FilesService, StoredAttachment } from './attachments.ts';
@@ -186,6 +187,12 @@ export interface RunAgentOptions {
    */
   provider?: string;
   /**
+   * PLQ-540 (D52): review with this reviewer instead of the agent's `reviewModels`; null = no
+   * reviewer rule (the agent's own model). Ignored when `provider` or `model` is set (explicit
+   * choices win). The resolved choice lands in `context.reviewer` and on the handle.
+   */
+  reviewer?: ReviewerSpec | null;
+  /**
    * override model for this run; checked against the run provider's models (PLQ-539). Absent with
    * a `provider` other than the agent's: that provider's first (recommended) model.
    */
@@ -223,6 +230,8 @@ export interface AgentRunHandle {
   /** PLQ-539: the provider and model the run uses (absent on handles that don't know them) */
   provider?: string;
   model?: string | null;
+  /** PLQ-540: how the reviewer model was chosen (runs with a reviewer rule only) */
+  reviewer?: ReviewerChoice;
   /** live events; iterating after completion replays buffered events then ends */
   events: AsyncIterable<AgentRunEvent>;
   /** subscribe to events; returns unsubscribe */

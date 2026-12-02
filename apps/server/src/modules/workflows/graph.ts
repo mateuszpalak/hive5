@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { workflowRulesFromConfig } from './gate-rules.ts';
-import type { JsonObject, WorkflowEdge, WorkflowGraph, WorkflowNode, WorkflowNodeKind } from '@hive/contracts';
+import { reviewerSpecSchema, type JsonObject, type WorkflowEdge, type WorkflowGraph, type WorkflowNode, type WorkflowNodeKind } from '@hive/contracts';
 import { checkExpression } from './expression.ts';
 
 /**
@@ -13,7 +13,7 @@ import { checkExpression } from './expression.ts';
  * `data` instead of `config` (React-Flow style); `normalizeGraph` converts them.
  *
  * Node `config` per kind (all strings may use `{{variables}}`):
- *   agent:      { agentId? | agentSlug? | remoteAgentId? | remoteAgent? (A2A slug), instruction, provider?, model? (PLQ-539: the run's provider and model; checked by the agents module), runner? (server | my-device | device:<id>), artifact?: { name, title?, docType? }, retries?, timeoutMinutes? }
+ *   agent:      { agentId? | agentSlug? | remoteAgentId? | remoteAgent? (A2A slug), instruction, provider?, model? (PLQ-539: the run's provider and model; checked by the agents module), reviewers? (PLQ-540: [ReviewerSpec], at most one; [] = none; absent = the agent's setting), authorStep? (node id whose run wrote the code), runner? (server | my-device | device:<id>), artifact?: { name, title?, docType? }, retries?, timeoutMinutes? }
  *   approval:   { approvers: Id[] | 'project_admins' | 'org_admins' | 'starter', criteria, requiredArtifacts?: string[],
  *                 mode?: 'any' | 'all', onReject?: 'route' | 'fail', title?,
  *                 v3 rules card: requiredRoles?: OrgRole[], requiredUsers?: Id[], requiredChecks?: string[],
@@ -305,6 +305,16 @@ export function validateGraph(graph: WorkflowGraph): GraphIssue[] {
         if (!str(c['instruction'])) issues.push({ level: 'warning', nodeId: n.id, message: `Node "${name}": no instruction for the agent` });
         if (str(c['runner']) && !/^(server|my-device|device:[A-Za-z0-9_-]{1,80})$/.test(str(c['runner']))) {
           issues.push({ level: 'error', nodeId: n.id, message: `Node "${name}": invalid runner (server, my-device or device:<id>)` });
+        }
+        // PLQ-540 (D52): one reviewer per step until several reviewers land (PLQ-541)
+        if (c['reviewers'] !== undefined) {
+          const list = c['reviewers'];
+          if (!Array.isArray(list) || list.length > 1 || !list.every((r) => reviewerSpecSchema.safeParse(r).success)) {
+            issues.push({ level: 'error', nodeId: n.id, message: `Node "${name}": the reviewer must be one model or "different from the author"` });
+          }
+        }
+        if (str(c['authorStep']) && !ids.has(str(c['authorStep']))) {
+          issues.push({ level: 'error', nodeId: n.id, message: `Node "${name}": the author step "${str(c['authorStep'])}" does not exist` });
         }
         break;
       case 'approval': {
