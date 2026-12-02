@@ -18,7 +18,8 @@ use tauri::{AppHandle, Manager};
 use crate::error::{CommandError, CommandResult};
 use crate::ipc::{
     AppUpdateInfo, ApprovalDecision, AttachMode, CoreAttachment, CoreInfo, CoreRunnerInfo, DeviceHerdrSettings, HostMetrics, LocalClaudeStatus,
-    LocalCoreSession, LocalDeviceInfo, LocalHerdrStatus, LocalServerStatus, RunnerConfigureInput, SecureKey, TerminalStartInput, UpdateChannel,
+    LocalCoreSession, LocalDeviceInfo, LocalHerdrStatus, LocalServerStatus, RunnerConfigureInput, SecureKey, TailscaleStatus, TerminalStartInput,
+    UpdateChannel, VpsHostKey, VpsInstallArgs, VpsInstallResult, VpsProbe,
 };
 
 #[cfg(desktop)]
@@ -555,6 +556,91 @@ pub async fn local_server_setup_token(app: AppHandle) -> CommandResult<Option<St
     }
 }
 
+// ---- runner on a VPS over SSH, local Tailscale (PLQ-533) ---------------------------------------------
+
+/// The local Tailscale client's view of the tailnet (`tailscale status --json`). A missing CLI is
+/// `installed: false`, a stopped daemon `running: false`: neither is an error.
+#[tauri::command]
+#[specta::specta]
+pub async fn tailscale_status() -> CommandResult<TailscaleStatus> {
+    #[cfg(desktop)]
+    return Ok(crate::tailscale::status().await);
+    #[cfg(mobile)]
+    {
+        unsupported("Tailscale")
+    }
+}
+
+/// Scan the host keys of `host` (`[user@]host[:port]`), say whether one is trusted (the app's
+/// known_hosts, or the user's `~/.ssh/known_hosts`) and, for a trusted host, whether key login works.
+#[tauri::command]
+#[specta::specta]
+pub async fn vps_probe(app: AppHandle, host: String) -> CommandResult<VpsProbe> {
+    #[cfg(desktop)]
+    {
+        let known_hosts = crate::vps::known_hosts_path(&app)?;
+        crate::vps::probe(&host, &known_hosts).await
+    }
+    #[cfg(mobile)]
+    {
+        let _ = (app, host);
+        unsupported("Installing a runner over SSH")
+    }
+}
+
+/// Trust the host key with the `fingerprint` (`SHA256:...`) the user confirmed: the keys are
+/// scanned again and only the matching one is written to the app's known_hosts.
+#[tauri::command]
+#[specta::specta]
+pub async fn vps_trust_host(app: AppHandle, host: String, fingerprint: String) -> CommandResult<VpsHostKey> {
+    #[cfg(desktop)]
+    {
+        let known_hosts = crate::vps::known_hosts_path(&app)?;
+        crate::vps::trust_host(&host, &fingerprint, &known_hosts).await
+    }
+    #[cfg(mobile)]
+    {
+        let _ = (app, host, fingerprint);
+        unsupported("Installing a runner over SSH")
+    }
+}
+
+/// Install the Hive5 runner on `host` over ssh with the server's install `args`. Progress goes to
+/// the `vps://install` event (tagged with `install_id`); `vps_install_cancel` stops it. Resolves
+/// when the installer finished; failures are `CommandError::Vps` with a closed `code`.
+#[tauri::command]
+#[specta::specta]
+pub async fn vps_install_runner(app: AppHandle, host: String, install_id: String, args: VpsInstallArgs) -> CommandResult<VpsInstallResult> {
+    #[cfg(desktop)]
+    {
+        use tauri::Emitter;
+        let known_hosts = crate::vps::known_hosts_path(&app)?;
+        let emitter = app.clone();
+        let emit = move |event: crate::vps::InstallEvent| {
+            let _ = emitter.emit(crate::vps::INSTALL_EVENT, event);
+        };
+        crate::vps::install_runner(&app.state::<crate::vps::VpsManager>(), &host, &install_id, args, &known_hosts, &emit).await
+    }
+    #[cfg(mobile)]
+    {
+        let _ = (app, host, install_id, args);
+        unsupported("Installing a runner over SSH")
+    }
+}
+
+/// Cancel the running install `install_id` (kills the local ssh); false when it is not running.
+#[tauri::command]
+#[specta::specta]
+pub fn vps_install_cancel(app: AppHandle, install_id: String) -> CommandResult<bool> {
+    #[cfg(desktop)]
+    return Ok(app.state::<crate::vps::VpsManager>().cancel(&install_id));
+    #[cfg(mobile)]
+    {
+        let _ = (app, install_id);
+        Ok(false)
+    }
+}
+
 // ---- app updates (D23) --------------------------------------------------------------------------------
 
 /// Check for an app update through the configured Hive5 server (or the build-time endpoint).
@@ -627,6 +713,11 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             local_server_start,
             local_server_stop,
             local_server_setup_token,
+            tailscale_status,
+            vps_probe,
+            vps_trust_host,
+            vps_install_runner,
+            vps_install_cancel,
             app_update_check,
             app_update_install,
         ])

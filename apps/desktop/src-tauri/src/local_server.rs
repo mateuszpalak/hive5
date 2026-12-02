@@ -100,7 +100,7 @@ fn home_dir() -> Option<PathBuf> {
 /// The app's PATH, then where Docker Desktop, OrbStack, Colima (Homebrew), Rancher Desktop and
 /// Podman install their CLI. Also the child's PATH, so `docker` finds its credential helpers and
 /// the compose plugin's helpers.
-fn search_dirs() -> Vec<PathBuf> {
+pub(crate) fn search_dirs() -> Vec<PathBuf> {
     let mut dirs: Vec<PathBuf> =
         std::env::var_os("PATH").map(|p| std::env::split_paths(&p).filter(|d| !d.as_os_str().is_empty()).collect()).unwrap_or_default();
     let mut extra: Vec<PathBuf> = Vec::new();

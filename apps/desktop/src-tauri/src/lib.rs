@@ -1,6 +1,6 @@
 //! Hive5 desktop shell. The UI is the `apps/web` build; this crate only adds native glue:
 //! deep links (`hive5://`), loopback login listener, OS keychain for the session token,
-//! notifications, tray with unread badge, native strings in the app language (`i18n.rs`), single instance, auto-update through the server (`updates.rs`), a Hive5 server on this computer through Docker (`local_server.rs`), and the Hive5 Core sidecar
+//! notifications, tray with unread badge, native strings in the app language (`i18n.rs`), single instance, auto-update through the server (`updates.rs`), a Hive5 server on this computer through Docker (`local_server.rs`), runner installs on a VPS over SSH and the local Tailscale status (`vps.rs`, `tailscale.rs`), and the Hive5 Core sidecar
 //! (local agent runtime + device runner, see `core.rs`). The webview reaches Rust only through the
 //! typed commands in `commands.rs` (PLQ-423).
 
@@ -22,9 +22,13 @@ mod local_server;
 mod secure;
 mod startup;
 #[cfg(desktop)]
+mod tailscale;
+#[cfg(desktop)]
 mod tray;
 #[cfg(desktop)]
 mod updates;
+#[cfg(desktop)]
+mod vps;
 mod webview_guard;
 
 const MAIN_WINDOW: &str = "main";
@@ -67,6 +71,7 @@ pub fn run() {
             .plugin(tauri_plugin_dialog::init())
             .manage(core::CoreManager::default())
             .manage(local_server::LocalServerManager::default())
+            .manage(vps::VpsManager::default())
             .manage(updates::PendingUpdate::default());
     }
 
