@@ -66,6 +66,7 @@ follows in code and product), **links**.
 | [D49](#d49) | 2026-12-01 | Landing page languages are separate URLs, no automatic language redirect |
 | [D50](#d50) | 2026-12-01 | First run: connect, run locally or on a VPS; first admin by e-mail + password with a one-time setup token |
 | [D51](#d51) | 2026-12-01 | Tailscale integration for "Add VPS": opt-in per org, admin only, secret sealed on the server, one-time short-lived tagged auth keys |
+| [D53](#d53) | 2026-12-02 | Agent isolation: native sandbox everywhere first, containers as an opt-in runner mode later |
 
 ---
 
@@ -1115,3 +1116,50 @@ follows in code and product), **links**.
   as in D48; who pays for runs does not change (D9). A Tailscale-side change (e.g. ACL writes,
   device approval, removing devices from Hive5) needs a new decision.
 - **Links:** PLQ-532, PLQ-507, PLQ-533 (desktop), D48, D24, `docs/RUNNER-VPS.md`.
+
+<a id="d53"></a>
+## D53 (2026-12-02) Agent isolation: native sandbox everywhere first, containers as an opt-in runner mode later
+
+- **Context:** PLQ-536 (research proposal and owner answers in the issue comments). Agent sessions
+  run unsandboxed on desktop runners (macOS, Windows, Linux: the default `SandboxMode` is `none`)
+  and on the production server (`HIVE5_CORE_SANDBOX=none` in Docker), with unrestricted network
+  access and no CPU or memory limits beyond rlimits; only VPS runners use bubblewrap. The owner
+  asked whether agents should run in containers.
+- **Decision:**
+  - **Threat model:** we defend against **prompt injection** and **malicious repositories** on the
+    user's own machine (or the runner they own). Running code of several tenants on a shared host
+    is **not a goal**; microVMs stay out of scope until that changes.
+  - **Native sandbox first.** Hive5 Core gets one native sandbox per OS before any container work:
+    **bubblewrap on Linux** and **Seatbelt on macOS**, both with **no direct network access**, a
+    seccomp filter on Linux and cgroup v2 limits (CPU, memory, pids) where the host allows them.
+  - **Network: default deny with an allowlist.** Egress goes only through a daemon-side proxy with
+    a domain allowlist (provider APIs, git hosts and package registries by default); private,
+    loopback and metadata addresses are always blocked. **Org admins** edit the allowlist; a
+    **project** can narrow or extend it. No "ask on a new domain" mode for now.
+  - **On by default on desktop.** The sandbox is on by default on every desktop runner where it
+    works. Extra readable or writable paths are added **explicitly**, and the UI says clearly what
+    the agent cannot see. When the sandbox does not work, the run says so (as today) and
+    `required` refuses it.
+  - **Credential injection through the proxy is out of scope.** The agent can still read its own
+    provider login inside the sandbox; hiding it is a separate, future decision.
+  - **Containers later, opt-in.** A container mode (`sandbox: "container"`, rootless Podman first,
+    image from Hive5 or the project's `devcontainer.json`) comes only after a spike, as an
+    **opt-in per runner and project**, never a requirement. On macOS it uses only **free
+    runtimes** (Colima, Apple `container`); Docker Desktop is never required.
+  - **Windows:** no native sandbox for now; we officially recommend running agents in **WSL2**.
+  - **Production server coordinates runners.** The target is that the central server only
+    coordinates runners. Running agents on the server stays possible as an **unsandboxed mode with
+    a clear warning**; there is no container mode there (no Docker socket in hive-server).
+  - The sandbox and containers only **narrow** what an agent can reach; they never change who pays
+    (D9) or widen what an agent may do (D32, D33).
+- **Consequences:** a protocol change in three places at once (`docs/HIVE5-CORE.md`,
+  `packages/hive5-core-client/src/protocol.ts`, `crates/hive5-core/schema/hive5-core.openrpc.json`):
+  new `sandbox` values (`seatbelt`, later `container`) and an `isolation.network` allowlist. Settings
+  get an egress allowlist per org and project (en/pl). Desktop runs that relied on the whole home
+  directory (other repositories, `~/.ssh`) break visibly and need an explicit path. Tools that
+  ignore `HTTP(S)_PROXY` (ssh, database drivers) need a domain on the allowlist and proxy support
+  or fail. The threat model and the current gaps are in `docs/HIVE5-CORE.md` §9.6.
+- **Links:** PLQ-536, PLQ-549 (this decision and the threat model), PLQ-550 (egress proxy),
+  PLQ-551 (bwrap without network + seccomp), PLQ-552 (cgroup v2 limits), PLQ-553 (Seatbelt),
+  PLQ-554 (on by default on desktop), PLQ-555 (egress allowlist UI), PLQ-556 (production server
+  coordinates runners), PLQ-557 (container mode spike), D9, D32, D33, D48.
