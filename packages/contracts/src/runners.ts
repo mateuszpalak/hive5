@@ -392,7 +392,7 @@ export const localLiveResizeRequestSchema = z.object({ cols: liveSize, rows: z.n
 export interface LocalLiveAttachResponse {
   attachId: string;
   mode: LocalLiveMode;
-  /** `core` = herdr core (the Herdr app, a live stream), `legacy` = herdr TUI (polled screen) */
+  /** `core` = herdr core (the Herdr app, a live stream), `legacy` = a polled screen whose size the tool keeps (herdr TUI, Orca: PLQ-545) */
   flavor: 'core' | 'legacy';
   /** the pane's size when herdr says it (herdr core) */
   cols: number | null;
@@ -617,6 +617,8 @@ export const RUNNER_FEATURES = [
   'local_sessions_orca',
   'egress_proxy',
   'local_sessions_rex',
+  /** PLQ-545: live views of (and a person's typing into) Orca terminals (`local.attach` with an `orca:` id) */
+  'local_sessions_orca_live',
 ] as const;
 export type RunnerFeature = (typeof RUNNER_FEATURES)[number];
 

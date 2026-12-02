@@ -72,7 +72,7 @@ export type RunnersServiceImpl = RunnersService & Required<Pick<RunnersService, 
  *   DELETE /api/runners/devices/:id                revoke (owner or admin): closes the connection
  *   GET    /api/runners/local-sessions             ?source=herdr|orca (default herdr): one tool's sessions on the caller's own devices (import on)
  *   GET    /api/runners/local-sessions/:id/screen  ?sessionId=&source=, recent text of one (read on the device)
- *   POST   /api/runners/local-sessions/:id/live    open a live view {sessionId, mode, cols, rows} (PLQ-470)
+ *   POST   /api/runners/local-sessions/:id/live    open a live view {sessionId, mode, cols, rows} of a herdr (PLQ-470), Rex (PLQ-547) or Orca (PLQ-545) session
  *   POST   /api/runners/local-sessions/:id/live/:attachId/input|resize|keepalive, DELETE …/live/:attachId
  *   GET    /api/runners/devices/:id/claude-sessions                 Claude Code CLI conversations on the caller's own device (PLQ-436)
  *   POST   /api/runners/devices/:id/claude-sessions/:sessionId/import { agentId } → a read-only DM tab with the agent
@@ -200,8 +200,8 @@ export async function register(ctx: ModuleContext): Promise<void> {
       error: state?.error ?? null,
       sessions: state?.sessions ?? [],
       updatedAt: state?.updatedAt ?? null,
-      // live views and typing exist for herdr (PLQ-470) and Rex (PLQ-547); Orca has the read-only preview
-      live: (source === 'herdr' || (source === 'rex' && hub.supportsRex(d.id))) && hub.supportsLiveSessions(d.id),
+      // live views and typing: herdr (PLQ-470), Rex (PLQ-547), Orca on devices with `local_sessions_orca_live` (PLQ-545)
+      live: source === 'orca' ? hub.supportsOrcaLive(d.id) : (source === 'herdr' || (source === 'rex' && hub.supportsRex(d.id))) && hub.supportsLiveSessions(d.id),
       version: state?.version ?? null,
       outdated: online && ((source === 'orca' && !hub.supportsOrca(d.id)) || (source === 'rex' && !hub.supportsRex(d.id))),
     };
@@ -298,8 +298,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
     const changed = EXTERNAL_WORKSPACE_SOURCES.filter((source) => integrations[source] !== undefined);
     for (const source of changed) await assertWorkspaceOn(source, org.id, user.id);
     for (const source of changed) {
-      // Orca's export comes with PLQ-545: until then only its import can be switched on (Rex has both, PLQ-547)
-      const settings = source === 'orca' ? { ...integrations[source]!, export: false } : integrations[source]!;
+      const settings = integrations[source]!;
       await repo.setIntegration(id, source, settings);
       await ctx.audit({ orgId: org.id, actor: { kind: 'user', id: user.id }, action: `runner.device.${source}`, target: id, data: { export: settings.export, import: settings.import } });
     }
@@ -343,12 +342,12 @@ export async function register(ctx: ModuleContext): Promise<void> {
 
   // PLQ-470 (D38): live view of a herdr session and the person's typing, relayed to the device;
   // PLQ-547: the same for a Rex session (the device polls the block's screen and types with
-  // `rex send`). Only the device owner, only with the tool's feature and "Show <tool> sessions"
+  // `rex send`); PLQ-545: for an Orca terminal (`orca terminal read --screen` / `terminal send`). Only the device owner, only with the tool's feature and "Show <tool> sessions"
   // on, only sessions the device reported.
   const liveParams = z.object({ id: z.string().uuid(), attachId: z.string().min(1).max(100) });
 
-  /** the tool a live view's session belongs to (by its id: `rex:…`, else herdr) */
-  const liveSource = (sessionId: string): LiveSource => (sessionId.startsWith('rex:') ? 'rex' : 'herdr');
+  /** the tool a live view's session belongs to (by its id: `rex:…`, `orca:…`, else herdr) */
+  const liveSource = (sessionId: string): LiveSource => (sessionId.startsWith('rex:') ? 'rex' : sessionId.startsWith('orca:') ? 'orca' : 'herdr');
 
   async function ownLiveDevice(req: FastifyRequest, id: Id, source: LiveSource): Promise<{ device: DeviceRecord; userId: Id; orgId: Id }> {
     const org = ctx.auth.org(req);
@@ -370,11 +369,13 @@ export async function register(ctx: ModuleContext): Promise<void> {
     const { userId, orgId } = await ownLiveDevice(req, id, source);
     if (!hub.isOnline(id)) throw badRequest(sm('deviceOfflineStartHive5App'));
     if (!hub.supportsLiveSessions(id) || (source === 'rex' && !hub.supportsRex(id))) throw badRequest(sm('deviceCoreOutdatedLive'));
-    // live views are herdr's and Rex's; an Orca session has the read-only preview
-    if (hub.localSessions(id, 'orca')?.sessions.some((s) => s.id === body.sessionId)) throw badRequest(sm('orcaLiveNotSupported'));
+    // an Orca terminal needs a device that relays it (PLQ-545); older ones keep the read-only preview
+    if (source === 'orca' && !hub.supportsOrcaLive(id)) throw badRequest(sm('orcaLiveNotSupported'));
     const session = hub.localSessions(id, source)?.sessions.find((s) => s.id === body.sessionId);
     if (!session) throw notFound(sm('noSuchSessionMayEnded'));
-    return live.open({ userId, orgId, deviceId: id, sessionId: session.id, agent: session.agent, mode: body.mode, cols: body.cols, rows: body.rows, keepSize: body.keepSize, source });
+    // Orca keeps its terminal's size: never resized from Hive5
+    const keepSize = source === 'orca' ? true : body.keepSize;
+    return live.open({ userId, orgId, deviceId: id, sessionId: session.id, agent: session.agent, mode: body.mode, cols: body.cols, rows: body.rows, keepSize, source });
   });
 
   // typing: one request per keystroke burst; the route allows fast typing, the view limits bytes

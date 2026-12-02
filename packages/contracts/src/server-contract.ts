@@ -102,6 +102,10 @@ export const SERVER_CAPABILITIES = [
   'egress-allowlist',
   /** PLQ-547 (D54): Rex sessions of a device (`source=rex`, `integrations.rex`; export, import, preview and live view) */
   'rex',
+  /** PLQ-545 (D54): Hive5 sessions shown in Orca (`integrations.orca.export` is stored) */
+  'orca-export',
+  /** PLQ-545 (D38, D54): live view of and typing into Orca terminals (`/api/runners/local-sessions/:id/live` with an `orca:` session) */
+  'orca-live',
 ] as const;
 
 export const serverCapabilitySchema = z.enum(SERVER_CAPABILITIES);
