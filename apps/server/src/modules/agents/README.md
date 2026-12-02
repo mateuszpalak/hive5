@@ -39,8 +39,9 @@ Agents (PLAN §4) and users' AI accounts (PLAN §5): agent definitions, working/
   everything after the start (runtime choice, account and limit checks, the 95 % pause, plan-first support, usage,
   restarts and resumes) follows the run, not the agent. A provider session is resumed only on the provider that created
   it (`findConversationSession` / `findRunSession` filter on `provider`). The run handle carries `provider` / `model`.
-- **Reviewer models** (PLQ-540, D52): `agents.review_models` (migration 243) holds the agent's reviewer rule
-  (`ReviewerSpec[]`, one entry for now); `runAgent({ reviewer })` overrides it (`null` = none) and an explicit
+- **Reviewer models** (PLQ-540, PLQ-541, D52): `agents.review_models` (migration 243) holds the agent's reviewer rule
+  (`ReviewerSpec[]`, up to 3; a single run uses the first, a workflow review step runs all and merges them);
+  `context.otherReviewers` makes "different from the author" avoid the models other reviewers of the same review took; `runAgent({ reviewer })` overrides it (`null` = none) and an explicit
   `provider` / `model` overrides both. `#chooseReviewer` resolves "different from the author" with `chooseReviewer`
   (contracts): authors = `context.authorModels` + the runs behind the task's result versions
   (`codeAuthorsOfTask`); candidates = available providers, skipped when the payer has no account (server runs only)

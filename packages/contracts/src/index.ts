@@ -52,3 +52,4 @@ export * from './workflow-draft.ts';
 export * from './tailscale.ts';
 export * from './runner-install.ts';
 export * from './code-review.ts';
+export * from './code-review-merge.ts';

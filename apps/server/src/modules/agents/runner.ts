@@ -636,6 +636,7 @@ export class RunManager {
     const given = Array.isArray(context.authorModels) ? context.authorModels.filter((a) => a && typeof a.provider === 'string') : [];
     const fromTask = context.taskId && isUuid(context.taskId) ? await repo.codeAuthorsOfTask(ctx.db, context.taskId).catch(() => []) : [];
     const authors = [...given, ...fromTask];
+    const taken = Array.isArray(context.otherReviewers) ? context.otherReviewers.filter((a) => a && typeof a.provider === 'string') : [];
     if (spec.kind === 'model') return chooseReviewer({ spec, authors, agent, candidates: [] });
     // device runs use the device's own provider login: the server cannot see it
     const requested = options.runnerTarget?.trim() || (typeof context['runnerTarget'] === 'string' ? context['runnerTarget'] : '') || agent.runnerTarget || RUNNER_SERVER;
@@ -651,7 +652,7 @@ export class RunManager {
       }
       candidates.push({ id: p.id, models: p.models.map((m) => m.id), ...(skip ? { skip } : {}) });
     }
-    return chooseReviewer({ spec, authors, agent, candidates });
+    return chooseReviewer({ spec, authors, agent, candidates, taken });
   }
 
   // ---- PLQ-433 "Plan first" (D35) -------------------------------------------------------------

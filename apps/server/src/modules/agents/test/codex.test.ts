@@ -202,8 +202,11 @@ describe('Codex provider (PLQ-427)', () => {
       expect(agent.reviewModels).toEqual([{ kind: 'different_from_author' }]);
       const bad = await api('PATCH', `/api/agents/${agent.id}`, member.token, { reviewModels: [{ kind: 'model', provider: 'codex', model: 'opus' }] });
       expect(bad.status).toBe(400);
-      const two = await api('PATCH', `/api/agents/${agent.id}`, member.token, { reviewModels: [{ kind: 'different_from_author' }, { kind: 'model', provider: 'codex' }] });
-      expect(two.status).toBe(400);
+      // PLQ-541: up to 3 reviewers
+      const two = await api<{ agent: AgentDetails }>('PATCH', `/api/agents/${agent.id}`, member.token, { reviewModels: [{ kind: 'different_from_author' }, { kind: 'model', provider: 'codex' }] });
+      expect(two.body.agent.reviewModels).toHaveLength(2);
+      const four = await api('PATCH', `/api/agents/${agent.id}`, member.token, { reviewModels: new Array(4).fill({ kind: 'different_from_author' }) });
+      expect(four.status).toBe(400);
       const ok = await api<{ agent: AgentDetails }>('PATCH', `/api/agents/${agent.id}`, member.token, { reviewModels: [{ kind: 'model', provider: 'codex', model: 'gpt-6.2-sol' }] });
       expect(ok.body.agent.reviewModels).toEqual([{ kind: 'model', provider: 'codex', model: 'gpt-6.2-sol' }]);
       const off = await api<{ agent: AgentDetails }>('PATCH', `/api/agents/${agent.id}`, member.token, { reviewModels: null });
@@ -253,6 +256,18 @@ describe('Codex provider (PLQ-427)', () => {
       const off = await agents().runAgent(agent.id, { prompt: 'x', actingUserId: member.user.id, reviewer: null });
       expect(off).toMatchObject({ provider: 'claude', model: 'sonnet' });
       await off.done;
+    });
+
+    it('PLQ-541: a second reviewer of the same review avoids the model the first one took', async () => {
+      await setLimits('codex', 10);
+      const agent = await reviewerAgent('Reviewer second', [{ kind: 'different_from_author' }]);
+      const handle = await agents().runAgent(agent.id, {
+        prompt: 'Review',
+        actingUserId: member.user.id,
+        context: { authorModels: [{ provider: 'claude', model: 'sonnet' }], otherReviewers: [{ provider: 'codex', model: 'default' }] },
+      });
+      expect(handle).toMatchObject({ provider: 'claude', model: 'opus', reviewer: { reason: 'other_model', authors: [{ provider: 'claude', model: 'sonnet' }] } });
+      await handle.done;
     });
 
     it('the authors of a task are the runs behind its result versions (D28)', async () => {
