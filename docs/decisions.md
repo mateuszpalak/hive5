@@ -65,6 +65,7 @@ follows in code and product), **links**.
 | [D48](#d48) | 2026-12-01 | Runners on a VPS: one-time admin tokens, the device belongs to the admin |
 | [D49](#d49) | 2026-12-01 | Landing page languages are separate URLs, no automatic language redirect |
 | [D50](#d50) | 2026-12-01 | First run: connect, run locally or on a VPS; first admin by e-mail + password with a one-time setup token |
+| [D51](#d51) | 2026-12-01 | Tailscale integration for "Add VPS": opt-in per org, admin only, secret sealed on the server, one-time short-lived tagged auth keys |
 
 ---
 
@@ -1078,3 +1079,39 @@ follows in code and product), **links**.
   easier to start one. Letting invited people set a password (and resetting one) needs a follow-up.
 - **Links:** PLQ-522, PLQ-523 (server), PLQ-525 (VPS installer), PLQ-526 (desktop local server),
   PLQ-527 (web wizard).
+
+<a id="d51"></a>
+## D51 (2026-12-01) Tailscale integration for "Add VPS": opt-in per org, admin only, secret sealed on the server, one-time short-lived tagged auth keys
+
+- **Context:** PLQ-532 (server part of PLQ-507), owner request. "Add VPS" should let an admin pick
+  the machine from their tailnet instead of typing an address, and optionally put a fresh VPS into
+  the tailnet, so neither the VPS nor the Hive5 server needs a public port.
+- **Decision:**
+  - The Tailscale integration is **opt-in, off by default and per org**; only org **admins and
+    owners** connect, read and use it (`/api/runners/tailscale`). Credentials: an **OAuth client**
+    (preferred) or an **API key**, plus the tailnet (default `-`).
+  - Required scope **`devices:core:read`** (the device list). **`auth_keys`** is optional and used
+    only when the admin turns auth keys on; an OAuth client without it cannot be connected with
+    auth keys on.
+  - The secret is **sealed on the server** (AES-256-GCM, key derived from `SESSION_SECRET`) and
+    never returned by the API, logged, audited or shown in the UI after saving. Rotating
+    `SESSION_SECRET` makes it unreadable: the integration then reads as "connect again".
+  - The server calls only the fixed host **`api.tailscale.com`** (never a URL a person typed),
+    refuses redirects, bounds and validates every answer, and maps failures to closed error codes
+    (`tailscale_not_connected`, `tailscale_auth_failed`, `tailscale_scope_missing`,
+    `tailscale_unavailable`, D24).
+  - Auth keys for runners are **single use, not ephemeral, pre-authorized, valid for 1 hour at
+    most, tagged** (default **`tag:hive5-runner`**, tags validated as `tag:<name>`), shown once and
+    **never stored**; creation is audited with the key's id, tags and expiry only.
+  - The install command (`POST /api/runners/install-command`) reuses the one-time pairing token of
+    D48 and returns the command and its args (`RunnerInstallArgs`, shared with the desktop app);
+    secrets go through environment variables (copy-paste) or stdin (automation), never through
+    `runner.sh` argv flags.
+  - The suggested tailnet policy (tag owners, runner → server only) is documented in
+    `docs/RUNNER-VPS.md`.
+- **Consequences:** migration 807 (`runner_tailscale_integrations`, one row per org); capabilities
+  `tailscale` and `runner-install-command`; `runner.sh` gains `--tailscale-auth-key-stdin`
+  / `-file` / `HIVE5_TAILSCALE_AUTH_KEY` and exit code 5. Devices on the VPS are paired and owned
+  as in D48; who pays for runs does not change (D9). A Tailscale-side change (e.g. ACL writes,
+  device approval, removing devices from Hive5) needs a new decision.
+- **Links:** PLQ-532, PLQ-507, PLQ-533 (desktop), D48, D24, `docs/RUNNER-VPS.md`.
