@@ -115,8 +115,8 @@ enum Cmd {
         /// answer approvals interactively on the terminal
         #[arg(long)]
         interactive: bool,
-        /// sandbox the CLI (bwrap where available)
-        #[arg(long, value_parser = ["none", "bwrap", "auto"])]
+        /// sandbox the CLI (auto: bwrap where available; seatbelt: macOS Seatbelt)
+        #[arg(long, value_parser = ["none", "bwrap", "seatbelt", "auto"])]
         sandbox: Option<String>,
         prompt: Vec<String>,
     },

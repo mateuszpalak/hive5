@@ -1,5 +1,6 @@
 //! Spawn isolation (docs/HIVE5-CORE.md §9): allowlisted environment, cwd confinement, optional
-//! per-key uid (root daemon), optional bubblewrap sandbox, rlimits and own process group.
+//! per-key uid (root daemon), optional bubblewrap (Linux) or Seatbelt (macOS) sandbox, rlimits
+//! and own process group.
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
@@ -187,6 +188,8 @@ pub struct Caps {
     pub cgroup: crate::cgroup::Cgroups,
     /// the seccomp filter loads into a bwrap sandbox (§9.8; probed by the daemon)
     pub seccomp: bool,
+    /// usable `sandbox-exec` (macOS Seatbelt, §9.10; probed once at startup)
+    pub seatbelt: Option<PathBuf>,
 }
 
 impl Caps {
@@ -195,7 +198,7 @@ impl Caps {
         let root = nix::unistd::geteuid().is_root();
         #[cfg(not(unix))]
         let root = false;
-        Self { root, bwrap: probe_bwrap(), bwrap_as: Default::default(), cgroup: Default::default(), seccomp: false }
+        Self { root, bwrap: probe_bwrap(), bwrap_as: Default::default(), cgroup: Default::default(), seccomp: false, seatbelt: crate::seatbelt::probe() }
     }
 
     /// The bwrap binary when it works for a session running as `uid` (None = daemon user).
@@ -338,6 +341,13 @@ pub struct Plan {
     /// limits requested on Linux but no cgroup backend: a notice is emitted
     #[serde(default)]
     pub cgroup_unavailable: bool,
+    /// `sandbox-exec` of a Seatbelt session (macOS, §9.10)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seatbelt: Option<PathBuf>,
+    /// a Codex session that asked for Seatbelt keeps Codex's own Seatbelt sandbox instead
+    /// (macOS does not nest Seatbelt sandboxes, §9.10): a notice is emitted
+    #[serde(default)]
+    pub codex_own_sandbox: bool,
 }
 
 impl Plan {
@@ -348,9 +358,31 @@ impl Plan {
     pub fn sandbox_name(&self) -> &'static str {
         if self.bwrap.is_some() {
             "bwrap"
+        } else if self.seatbelt.is_some() {
+            "seatbelt"
         } else {
             "none"
         }
+    }
+
+    /// Codex runs every command in its own Seatbelt sandbox on macOS, and a process that is
+    /// already sandboxed cannot apply another Seatbelt profile (`sandbox_apply: Operation not
+    /// permitted`), so wrapping Codex in ours would break every command it runs. A Codex session
+    /// therefore keeps Codex's sandbox (writes confined to the workspace, network per permission
+    /// mode, reads not confined) and reports `sandbox: none`; with `required` it is refused.
+    pub fn exempt_codex_from_seatbelt(&mut self, cfg: &Config, opts: Option<&IsolationOptions>) -> RpcResult<()> {
+        if self.seatbelt.is_none() {
+            return Ok(());
+        }
+        if opts.and_then(|o| o.required).unwrap_or(cfg.isolation.required) {
+            return Err(RpcError::spawn_failed(
+                ErrorReason::IsolationUnavailable,
+                "The Seatbelt sandbox cannot wrap Codex (macOS does not nest Seatbelt sandboxes and Codex runs its commands in its own)",
+            ));
+        }
+        self.seatbelt = None;
+        self.codex_own_sandbox = true;
+        Ok(())
     }
 }
 
@@ -400,6 +432,15 @@ pub fn plan(
     let mode = o.sandbox.unwrap_or(cfg.isolation.sandbox);
     match mode {
         SandboxMode::None => {}
+        // `auto` stays bubblewrap only until Seatbelt has been checked on real Macs: `seatbelt`
+        // is asked for explicitly (the desktop default follows in PLQ-554)
+        SandboxMode::Seatbelt => match &caps.seatbelt {
+            Some(b) => plan.seatbelt = Some(b.clone()),
+            None if required => {
+                return Err(RpcError::spawn_failed(ErrorReason::IsolationUnavailable, "The Seatbelt sandbox is not available on this computer (macOS only)"));
+            }
+            None => plan.sandbox_unavailable = true,
+        },
         SandboxMode::Bwrap | SandboxMode::Auto => match caps.bwrap_for(plan.uid) {
             Some(b) => plan.bwrap = Some(b),
             None if required => {
@@ -501,6 +542,85 @@ pub const ETC_BINDS: &[&str] = &[
     // → /proc/self/mounts
     "mtab",
 ];
+
+/// Wrap `argv` in the session's sandbox: bwrap (§9.4) or Seatbelt (§9.10); unchanged without one.
+/// `ro` are extra read-only paths, `binds` read-write ones; `env` is the session's environment
+/// (Seatbelt reads `HOME` and `TMPDIR` from it).
+pub fn sandbox_argv(
+    plan: &Plan,
+    cwd: &Path,
+    ro: &[PathBuf],
+    binds: &[PathBuf],
+    argv: &[String],
+    helpers: &crate::sandbox::Helpers,
+    env: &BTreeMap<String, String>,
+) -> Vec<String> {
+    match &plan.seatbelt {
+        Some(bin) if plan.bwrap.is_none() => crate::seatbelt::argv(bin, &seatbelt_spec(plan, cwd, ro, binds, argv, helpers, env), argv),
+        _ => bwrap_argv(plan, cwd, ro, binds, argv, helpers),
+    }
+}
+
+/// What a Seatbelt session may touch (§9.10), mirroring the bwrap binds: the system stays
+/// readable; the home, other homes (`/Users`), external volumes (`/Volumes`) and the daemon's
+/// state dir are not, except the program's dirs (read-only) and the session's own paths
+/// (read-write: `cwd`, `binds`, `writablePaths`, the temp dirs).
+pub fn seatbelt_spec(
+    plan: &Plan,
+    cwd: &Path,
+    ro: &[PathBuf],
+    binds: &[PathBuf],
+    argv: &[String],
+    helpers: &crate::sandbox::Helpers,
+    env: &BTreeMap<String, String>,
+) -> crate::seatbelt::Spec {
+    use crate::seatbelt::{canonical, Network, Spec};
+    fn push(v: &mut Vec<PathBuf>, p: PathBuf) {
+        if p.is_absolute() && p != Path::new("/") && !v.contains(&p) {
+            v.push(p);
+        }
+    }
+    let home = env.get("HOME").filter(|h| !h.is_empty()).map(|h| canonical(Path::new(h)));
+    let mut deny = Vec::new();
+    for d in [Some(PathBuf::from("/Users")), Some(PathBuf::from("/Volumes")), home.clone(), helpers.state_dir.as_deref().map(canonical)].into_iter().flatten() {
+        push(&mut deny, d);
+    }
+    let mut read_only = Vec::new();
+    for r in ro {
+        push(&mut read_only, canonical(r));
+    }
+    // the program itself (e.g. ~/.local/bin/claude) and its resolved target, as under bwrap
+    if let Some(prog) = argv.first().map(Path::new) {
+        if let Some(parent) = prog.parent() {
+            push(&mut read_only, canonical(parent));
+        }
+        if let Some(parent) = std::fs::canonicalize(prog).ok().and_then(|r| r.parent().map(Path::to_path_buf)) {
+            push(&mut read_only, parent);
+        }
+    }
+    if let Some(parent) = helpers.exe.as_deref().and_then(Path::parent) {
+        push(&mut read_only, canonical(parent));
+    }
+    let mut writable = Vec::new();
+    for w in binds.iter().chain(plan.writable.iter()).chain(std::iter::once(&cwd.to_path_buf())) {
+        push(&mut writable, canonical(w));
+    }
+    // temp dirs: /tmp and the per-user dir behind TMPDIR (/private/var/folders/xx/yyy/T, whose
+    // parent also holds the cache dir confstr(_CS_DARWIN_USER_CACHE_DIR) points at)
+    push(&mut writable, canonical(Path::new("/tmp")));
+    if let Some(t) = env.get("TMPDIR").filter(|t| !t.is_empty()).map(|t| canonical(Path::new(t))) {
+        let per_user = t.starts_with("/private/var/folders") && t.file_name().is_some_and(|n| n == "T");
+        push(&mut writable, if per_user { t.parent().map(Path::to_path_buf).unwrap_or(t) } else { t });
+    }
+    let network = if plan.egress.is_some() {
+        Network::Proxy(helpers.egress_port)
+    } else if plan.network {
+        Network::Direct
+    } else {
+        Network::None
+    };
+    Spec { deny_read: deny, read_only, writable, network, keychain_home: if helpers.keychain { home } else { None } }
+}
 
 /// Wrap `argv` in bwrap (§9.4). `ro` are extra read-only binds, `binds` read-write ones.
 /// `helpers` adds the seccomp filter (§9.8) and, for a `proxy` session, the egress bridge: the
@@ -919,6 +1039,7 @@ mod tests {
             exe: Some("/opt/hive5/hive5-core".into()),
             egress_socket: Some("/state/sessions/s_1/egress.sock".into()),
             seccomp: Some(crate::seccomp::Profile::Strict),
+            ..Default::default()
         };
         let a = bwrap_argv(&p, Path::new("/tmp"), &[], &[], &["/usr/bin/env".into()], &helpers);
         let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
@@ -963,6 +1084,105 @@ mod tests {
         assert_eq!(o.network, policy(NetworkMode::Proxy, Some(vec!["a.com"]), Some(false)));
         assert!(serde_json::from_value::<IsolationOptions>(serde_json::json!({"network": {"mode": "open"}})).is_err());
         assert!(serde_json::from_value::<IsolationOptions>(serde_json::json!({"network": {"allow": []}})).is_err());
+    }
+
+    #[test]
+    fn seatbelt_plans() {
+        let mac = Caps { seatbelt: Some(crate::seatbelt::SANDBOX_EXEC.into()), ..Default::default() };
+        let cfg = Config::default();
+        let o = |sandbox, required| IsolationOptions { sandbox: Some(sandbox), required, ..Default::default() };
+        let p = plan(&mac, &cfg, Some(&o(SandboxMode::Seatbelt, None)), &[], true, |_| Ok(1)).unwrap();
+        assert_eq!(p.seatbelt.as_deref(), Some(Path::new("/usr/bin/sandbox-exec")));
+        assert_eq!(p.sandbox_name(), "seatbelt");
+        assert!(!p.sandbox_unavailable);
+        // `auto` stays bubblewrap only (Seatbelt is asked for explicitly until checked on Macs)
+        let p = plan(&mac, &cfg, Some(&o(SandboxMode::Auto, None)), &[], true, |_| Ok(1)).unwrap();
+        assert_eq!((p.seatbelt.clone(), p.sandbox_name()), (None, "none"));
+        // unavailable (Linux, Windows, a Mac without sandbox-exec)
+        let none = Caps::default();
+        let p = plan(&none, &cfg, Some(&o(SandboxMode::Seatbelt, None)), &[], true, |_| Ok(1)).unwrap();
+        assert!(p.sandbox_unavailable && p.seatbelt.is_none());
+        let e = plan(&none, &cfg, Some(&o(SandboxMode::Seatbelt, Some(true))), &[], true, |_| Ok(1)).unwrap_err();
+        assert_eq!(e.reason, ErrorReason::IsolationUnavailable);
+        // wire value
+        let w: IsolationOptions = serde_json::from_value(serde_json::json!({"sandbox": "seatbelt"})).unwrap();
+        assert_eq!(w.sandbox, Some(SandboxMode::Seatbelt));
+        // session.json of an older daemon has no seatbelt fields
+        let old: Plan = serde_json::from_value(
+            serde_json::json!({"uid": null, "gid": null, "bwrap": null, "network": true, "writable": [], "limits": null, "sandboxUnavailable": false}),
+        )
+        .unwrap();
+        assert_eq!((old.seatbelt, old.codex_own_sandbox), (None, false));
+    }
+
+    #[test]
+    fn codex_keeps_its_own_seatbelt() {
+        let mac = Caps { seatbelt: Some(crate::seatbelt::SANDBOX_EXEC.into()), ..Default::default() };
+        let cfg = Config::default();
+        let o = IsolationOptions { sandbox: Some(SandboxMode::Seatbelt), ..Default::default() };
+        let mut p = plan(&mac, &cfg, Some(&o), &[], true, |_| Ok(1)).unwrap();
+        p.exempt_codex_from_seatbelt(&cfg, Some(&o)).unwrap();
+        assert_eq!((p.seatbelt.clone(), p.codex_own_sandbox, p.sandbox_name()), (None, true, "none"));
+        let required = IsolationOptions { required: Some(true), ..o.clone() };
+        let mut p = plan(&mac, &cfg, Some(&required), &[], true, |_| Ok(1)).unwrap();
+        assert_eq!(p.exempt_codex_from_seatbelt(&cfg, Some(&required)).unwrap_err().reason, ErrorReason::IsolationUnavailable);
+        // nothing to do for bwrap or no sandbox
+        let mut b = Plan { bwrap: Some("/usr/bin/bwrap".into()), ..Default::default() };
+        b.exempt_codex_from_seatbelt(&cfg, Some(&required)).unwrap();
+        assert!(b.bwrap.is_some() && !b.codex_own_sandbox);
+    }
+
+    #[test]
+    fn seatbelt_spec_mirrors_the_bwrap_binds() {
+        use crate::seatbelt::{canonical, Network};
+        let home = tempfile::tempdir().unwrap();
+        let h = canonical(home.path());
+        let repo = h.join("src/repo");
+        std::fs::create_dir_all(&repo).unwrap();
+        let tmp = tempfile::tempdir().unwrap();
+        let state = h.join("Library/Application Support/hive5-core");
+        let env: BTreeMap<String, String> = [("HOME", h.to_string_lossy().into_owned()), ("TMPDIR", tmp.path().to_string_lossy().into_owned())]
+            .into_iter()
+            .map(|(k, v)| (k.to_string(), v))
+            .collect();
+        let plan = Plan { seatbelt: Some("/usr/bin/sandbox-exec".into()), network: true, egress: Some(vec!["example.com".into()]), ..Default::default() };
+        let helpers = crate::sandbox::Helpers {
+            exe: Some("/Applications/Hive5.app/Contents/MacOS/hive5-core".into()),
+            egress_port: Some(52011),
+            state_dir: Some(state.clone()),
+            keychain: true,
+            ..Default::default()
+        };
+        let session_dir = state.join("sessions/s_1");
+        let binds = vec![session_dir.clone(), h.join(".claude"), h.join(".claude.json")];
+        let prog = h.join(".local/bin/claude");
+        let spec = seatbelt_spec(&plan, &repo, &[], &binds, &[prog.to_string_lossy().into_owned()], &helpers, &env);
+        for d in [PathBuf::from("/Users"), PathBuf::from("/Volumes"), h.clone(), state.clone()] {
+            assert!(spec.deny_read.contains(&d), "{d:?} must be unreadable: {spec:?}");
+        }
+        for w in [repo.clone(), session_dir, h.join(".claude"), h.join(".claude.json"), canonical(tmp.path()), canonical(Path::new("/tmp"))] {
+            assert!(spec.writable.contains(&w), "{w:?} must be writable: {spec:?}");
+        }
+        assert!(spec.read_only.contains(&h.join(".local/bin")));
+        assert!(spec.read_only.contains(&PathBuf::from("/Applications/Hive5.app/Contents/MacOS")));
+        assert!(!spec.writable.contains(&h) && !spec.read_only.contains(&h), "never the whole home");
+        assert_eq!(spec.network, Network::Proxy(Some(52011)));
+        assert_eq!(spec.keychain_home.as_deref(), Some(h.as_path()));
+        // proxy without a running proxy: no network; direct and none as asked; no keychain for terminals
+        let closed = seatbelt_spec(&plan, &repo, &[], &[], &[], &crate::sandbox::Helpers::default(), &env);
+        assert_eq!((closed.network, closed.keychain_home), (Network::Proxy(None), None));
+        let direct = Plan { egress: None, ..plan.clone() };
+        assert_eq!(seatbelt_spec(&direct, &repo, &[], &[], &[], &helpers, &env).network, Network::Direct);
+        let off = Plan { egress: None, network: false, ..plan.clone() };
+        assert_eq!(seatbelt_spec(&off, &repo, &[], &[], &[], &helpers, &env).network, Network::None);
+
+        // sandbox_argv: sandbox-exec in front, the program last; bwrap plans are unchanged
+        let a = sandbox_argv(&plan, &repo, &[], &binds, &["/usr/bin/env".into()], &helpers, &env);
+        assert_eq!(a[..2], ["/usr/bin/sandbox-exec".to_string(), "-p".to_string()]);
+        assert!(a.contains(&format!("-DWRITE_0={}", h.join("Library/Application Support/hive5-core/sessions/s_1").display())));
+        assert_eq!(a[a.len() - 2..], ["--".to_string(), "/usr/bin/env".to_string()]);
+        let none = Plan::default();
+        assert_eq!(sandbox_argv(&none, &repo, &[], &binds, &["/usr/bin/env".into()], &helpers, &env), vec!["/usr/bin/env".to_string()]);
     }
 
     #[cfg(unix)]

@@ -284,7 +284,10 @@ impl Daemon {
         }
         let id = format!("s_{}", uuid::Uuid::new_v4());
         let dir = self.paths.session_dir(&id);
-        let plan = isolation::plan(&self.caps, &self.cfg, p.isolation.as_ref(), &roots, kind == SessionKind::Agent, |k| self.uids.uid_for(k))?;
+        let mut plan = isolation::plan(&self.caps, &self.cfg, p.isolation.as_ref(), &roots, kind == SessionKind::Agent, |k| self.uids.uid_for(k))?;
+        if p.agent.as_ref().and_then(|a| a.provider.as_deref()) == Some(agent::PROVIDER_CODEX) {
+            plan.exempt_codex_from_seatbelt(&self.cfg, p.isolation.as_ref())?;
+        }
         isolation::require_dropped_uid(&self.caps, &plan, kind)?;
 
         let mut fixed: Vec<(&str, String)> = vec![("HIVE5_CORE_SESSION_ID", id.clone())];
@@ -441,11 +444,21 @@ impl Daemon {
                             let snap = st.info.clone();
                             self.emit(&session, &mut st, "session.created", json!({"session": snap}));
                             if plan.sandbox_unavailable {
+                                let wanted = p.isolation.as_ref().and_then(|i| i.sandbox).unwrap_or(self.cfg.isolation.sandbox);
+                                let name = if wanted == crate::types::SandboxMode::Seatbelt { "Seatbelt" } else { "bwrap" };
                                 self.emit(
                                     &session,
                                     &mut st,
                                     "agent.event",
-                                    json!({"turn": 0, "event": AgentEvent::Thinking { text: "Sandbox unavailable: the session runs without bwrap.".into() }}),
+                                    json!({"turn": 0, "event": AgentEvent::Thinking { text: format!("Sandbox unavailable: the session runs without {name}.") }}),
+                                );
+                            }
+                            if plan.codex_own_sandbox {
+                                self.emit(
+                                    &session,
+                                    &mut st,
+                                    "agent.event",
+                                    json!({"turn": 0, "event": AgentEvent::Thinking { text: "Sandbox: Codex runs its commands in its own Seatbelt sandbox (macOS cannot nest a second one), so the Hive5 Seatbelt profile is not applied: writes stay in the workspace, reads outside it are not confined.".into() }}),
                                 );
                             }
                             if plan.cgroup_unavailable {
@@ -544,9 +557,21 @@ impl Daemon {
     /// The helpers a bwrap session is wrapped in (§9.8): the seccomp filter of `profile` and, for
     /// a `proxy` session whose egress proxy runs, the bridge to its unix socket. A proxy session
     /// without a running proxy gets no bridge: it then has no network at all (fails closed).
+    /// Seatbelt (§9.10) takes the proxy's loopback port instead (none: no network either) and the
+    /// state dir, which the profile keeps unreadable.
     pub fn sandbox_helpers(&self, id: &str, profile: crate::seccomp::Profile) -> crate::sandbox::Helpers {
-        let egress_socket = self.egress.lock().unwrap_or_else(|e| e.into_inner()).get(id).and_then(|p| p.socket_path().map(Path::to_path_buf));
-        crate::sandbox::Helpers { exe: Some(self.self_exe.clone()), egress_socket, seccomp: self.caps.seccomp.then_some(profile) }
+        let (egress_socket, egress_port) = match self.egress.lock().unwrap_or_else(|e| e.into_inner()).get(id) {
+            Some(p) => (p.socket_path().map(Path::to_path_buf), p.tcp_addr().map(|a| a.port())),
+            None => (None, None),
+        };
+        crate::sandbox::Helpers {
+            exe: Some(self.self_exe.clone()),
+            egress_socket,
+            seccomp: self.caps.seccomp.then_some(profile),
+            egress_port,
+            state_dir: Some(self.paths.state.clone()),
+            keychain: false,
+        }
     }
 
     fn stop_egress(&self, id: &str) {
@@ -994,7 +1019,13 @@ impl Daemon {
             runner: (runner.state != "disabled").then_some(runner),
             isolation: IsolationInfo {
                 run_as: self.cfg.isolation.run_as.enabled && self.caps.root,
-                sandbox: if self.caps.bwrap.is_some() { SandboxKind::Bwrap } else { SandboxKind::None },
+                sandbox: if self.caps.bwrap.is_some() {
+                    SandboxKind::Bwrap
+                } else if self.caps.seatbelt.is_some() {
+                    SandboxKind::Seatbelt
+                } else {
+                    SandboxKind::None
+                },
                 cgroup: self.caps.cgroup.kind(),
                 cgroup_reason: self.caps.cgroup.reason.clone().filter(|_| self.caps.cgroup.expected()),
             },
@@ -1032,6 +1063,10 @@ impl Daemon {
         if self.caps.bwrap.is_some() {
             f.push("bwrap");
         }
+        // `sandbox: seatbelt` works here (macOS, §9.10, PLQ-553)
+        if self.caps.seatbelt.is_some() {
+            f.push("seatbelt");
+        }
         // bwrap sessions get the seccomp filter (§9.8, PLQ-551)
         if self.caps.bwrap.is_some() && self.caps.seccomp {
             f.push("seccomp");
@@ -1067,7 +1102,15 @@ impl Daemon {
             #[cfg(unix)]
             let lifecycle = info.lifecycle;
             private.env.retain(|k, _| !isolation::is_denied_env(k));
-            match isolation::plan(&self.caps, &self.cfg, private.isolation.as_ref(), &roots, kind == SessionKind::Agent, |k| self.uids.uid_for(k)) {
+            let codex = private.agent_spec.as_ref().and_then(|a| a.provider.as_deref()) == Some(agent::PROVIDER_CODEX);
+            let planned = isolation::plan(&self.caps, &self.cfg, private.isolation.as_ref(), &roots, kind == SessionKind::Agent, |k| self.uids.uid_for(k))
+                .and_then(|mut plan| {
+                    if codex {
+                        plan.exempt_codex_from_seatbelt(&self.cfg, private.isolation.as_ref())?;
+                    }
+                    Ok(plan)
+                });
+            match planned {
                 Ok(plan) => {
                     if let Some(uid) = plan.uid {
                         private.env.insert("HOME".into(), self.paths.homes().join(uid.to_string()).to_string_lossy().into_owned());

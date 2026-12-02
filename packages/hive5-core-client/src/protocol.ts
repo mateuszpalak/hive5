@@ -166,7 +166,8 @@ export interface CoreSession {
 
 export interface CoreIsolationApplied {
   uid: number | null;
-  sandbox: 'none' | 'bwrap';
+  /** `seatbelt`: macOS Seatbelt profile (HIVE5-CORE.md §9.10, capability `seatbelt`, PLQ-553) */
+  sandbox: 'none' | 'bwrap' | 'seatbelt';
   envKeys: string[];
   /** how the CPU / memory / pids limits are enforced (HIVE5-CORE.md §9.5); `none` = rlimits only; absent before PLQ-552 */
   cgroup?: CoreCgroupKind;
@@ -176,8 +177,11 @@ export interface CoreIsolationApplied {
 export interface CoreIsolationOptions {
   /** run as a dedicated uid allocated for this key (e.g. the Hive5 user id); needs a root daemon */
   runAsKey?: string;
-  /** 'auto' = bwrap when available, else none */
-  sandbox?: 'none' | 'bwrap' | 'auto';
+  /**
+   * 'auto' = bwrap when available, else none. 'seatbelt' = the macOS Seatbelt sandbox (needs the
+   * `seatbelt` capability; works where `features` has `seatbelt`); `auto` does not pick it yet.
+   */
+  sandbox?: 'none' | 'bwrap' | 'seatbelt' | 'auto';
   /** fail instead of falling back when the requested isolation is not available */
   required?: boolean;
   /** extra read-write paths inside the sandbox (must be under workspace roots or the claude config dir) */
@@ -198,8 +202,10 @@ export interface CoreIsolationOptions {
  * `isolation.network` as an object. `proxy` starts a per-session egress proxy and sets the
  * session's `HTTP(S)_PROXY` / `ALL_PROXY`: only allowlisted domains that resolve to public
  * addresses get through. Under bwrap (capability `sandbox-network`, PLQ-551) the session has no
- * host network and reaches the proxy only through a bridge, so the proxy is a boundary; without
- * bwrap it is enforced for clients that honour the proxy variables only (§9.7, §9.8).
+ * host network and reaches the proxy only through a bridge, and under Seatbelt (capability
+ * `seatbelt`, PLQ-553) the profile allows only the proxy's loopback port, so the proxy is a
+ * boundary; without a sandbox it is enforced for clients that honour the proxy variables only
+ * (§9.7, §9.8, §9.10).
  */
 export interface CoreNetworkPolicy {
   /** `direct` = as before, `proxy` = through the egress proxy, `none` = no network inside bwrap */
@@ -490,7 +496,7 @@ export interface ServerHelloResult {
   capabilities?: string[];
 }
 
-export type CoreFeature = 'agent' | 'terminal' | 'approvals' | 'runner' | 'run_as' | 'bwrap' | 'seccomp' | 'cgroup' | 'replay' | 'herdr' | 'codex' | (string & {});
+export type CoreFeature = 'agent' | 'terminal' | 'approvals' | 'runner' | 'run_as' | 'bwrap' | 'seatbelt' | 'seccomp' | 'cgroup' | 'replay' | 'herdr' | 'codex' | (string & {});
 
 /** `herdr.status` (docs/HIVE5-CORE.md §17) */
 /** which herdr speaks on a socket: `core` = herdr core (`hc`, the Herdr app), `legacy` = herdr TUI <= 0.9 */

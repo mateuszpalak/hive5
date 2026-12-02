@@ -811,7 +811,13 @@ impl Actor {
         argv.extend(args);
         let mut binds = vec![dir.clone()];
         if let Some(sock_dir) = self.permission_socket.parent().filter(|p| !dir.starts_with(p) && *p != dir.as_path()) {
-            binds.push(sock_dir.to_path_buf());
+            if plan.seatbelt.is_some() {
+                // Seatbelt rules take single paths: only this session's socket, not the shared
+                // short-socket dir that also holds other sessions' sockets (§9.10)
+                binds.push(self.permission_socket.clone());
+            } else {
+                binds.push(sock_dir.to_path_buf());
+            }
         }
         if let Some(c) = &spec.claude_config_dir {
             binds.push(PathBuf::from(c));
@@ -822,8 +828,10 @@ impl Actor {
             }
         }
         let ro: Vec<PathBuf> = self.d.self_exe.parent().map(PathBuf::from).into_iter().collect();
-        let helpers = self.d.sandbox_helpers(&self.s.id, PROFILE);
-        let argv = isolation::bwrap_argv(&plan, &cwd, &ro, &binds, &argv, &helpers);
+        let mut helpers = self.d.sandbox_helpers(&self.s.id, PROFILE);
+        // Seatbelt (§9.10): Claude Code keeps its login in the macOS login keychain
+        helpers.keychain = true;
+        let argv = isolation::sandbox_argv(&plan, &cwd, &ro, &binds, &argv, &helpers, &env);
         // cgroup v2 limits (§9.5): a scope wrapper or the session cgroup to join before exec
         let cg = self.d.caps.cgroup.prepare(plan.cgroup.as_ref(), &self.s.id, argv, &env)?;
         let argv = cg.argv;
