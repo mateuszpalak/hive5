@@ -1,6 +1,6 @@
 import { defineMessages } from '@/shell';
 
-/** PLQ-544: strings of the Orca integration (import and read-only preview, `apps/web/src/modules/runners`). */
+/** PLQ-544, PLQ-545: strings of the Orca integration (import, export, preview and live view, `apps/web/src/modules/runners`). */
 export const orcaMessages = defineMessages(
   'runners.orca',
   {
@@ -10,6 +10,9 @@ export const orcaMessages = defineMessages(
     'settings.label': 'Orca integration',
     'settings.import': 'Show sessions from Orca',
     'settings.importHint': 'Agents started in Orca shown on the Dashboard (only to you)',
+    'settings.export': 'Show sessions in Orca',
+    'settings.exportHint': 'Hive5 sessions from this device as terminals in Orca, in the Orca worktree that holds their folder',
+    'settings.exportServerOld': 'The Hive5 server cannot store this yet: update the server.',
     'settings.saved': 'Saved: the device applies it within a few seconds',
     'settings.off': 'Orca sessions turned off',
     'settings.serverOld': 'The Hive5 server does not support the Orca integration yet: update the server to turn it on.',
@@ -25,7 +28,15 @@ export const orcaMessages = defineMessages(
     'preview.answer': 'Hive5 only shows what the Orca terminal shows. Answer the agent in Orca; Hive5 approves nothing for you.',
     'preview.billing': 'Agents in Orca run outside Hive5 billing, with your own accounts in Orca.',
     'preview.empty': 'Empty: Orca has no text from this terminal yet.',
+    'preview.deviceOld': 'Hive5 Core on {device} cannot show Orca terminals live yet: update the Hive5 app.',
     refresh: 'Refresh',
+    'live.connecting': 'Connecting to the Orca terminal…',
+    'live.hintControl': 'You are typing to {agent} in Orca: Enter sends. Hive5 approves nothing for you.',
+    'live.size': ' Orca sets the size (the view refreshes every ½ s).',
+    'live.billing': 'Agents in Orca run outside Hive5 billing, with your own accounts in Orca.',
+    'live.end.exited': 'The Orca terminal ended.',
+    'live.end.removed': 'Showing Orca sessions was turned off on this device.',
+    'live.end.lost': 'Orca stopped responding.',
   },
   {
     session: 'Sesja Orca',
@@ -34,6 +45,9 @@ export const orcaMessages = defineMessages(
     'settings.label': 'Integracja z Orca',
     'settings.import': 'Pokazuj sesje z Orca',
     'settings.importHint': 'Agenty uruchomione w Orca widoczne na Pulpicie (tylko dla Ciebie)',
+    'settings.export': 'Pokazuj sesje w Orca',
+    'settings.exportHint': 'Sesje Hive5 z tego urządzenia jako terminale w Orca, w worktree Orca, w którym leży ich folder',
+    'settings.exportServerOld': 'Serwer Hive5 nie umie jeszcze tego zapisać: zaktualizuj serwer.',
     'settings.saved': 'Zapisano: urządzenie zastosuje to w ciągu kilku sekund',
     'settings.off': 'Sesje z Orca wyłączone',
     'settings.serverOld': 'Serwer Hive5 nie obsługuje jeszcze integracji z Orca: zaktualizuj serwer, aby ją włączyć.',
@@ -49,6 +63,14 @@ export const orcaMessages = defineMessages(
     'preview.answer': 'Hive5 pokazuje tylko to, co widać w terminalu Orca. Odpowiedz agentowi w Orca; Hive5 niczego nie zatwierdza za Ciebie.',
     'preview.billing': 'Agenty w Orca działają poza rozliczeniem Hive5, na Twoich własnych kontach w Orca.',
     'preview.empty': 'Pusto: Orca nie ma jeszcze tekstu z tego terminala.',
+    'preview.deviceOld': 'Hive5 Core na {device} nie pokazuje jeszcze terminali Orca na żywo: zaktualizuj aplikację Hive5.',
     refresh: 'Odśwież',
+    'live.connecting': 'Łączę z terminalem w Orca…',
+    'live.hintControl': 'Piszesz do {agent} w Orca: Enter wysyła. Hive5 niczego nie zatwierdza za Ciebie.',
+    'live.size': ' Rozmiar ustala Orca (widok odświeża się co ½ s).',
+    'live.billing': 'Agenty w Orca działają poza rozliczeniem Hive5, na Twoich własnych kontach w Orca.',
+    'live.end.exited': 'Terminal w Orca się zakończył.',
+    'live.end.removed': 'Pokazywanie sesji z Orca zostało wyłączone na tym urządzeniu.',
+    'live.end.lost': 'Orca przestała odpowiadać.',
   },
 );
