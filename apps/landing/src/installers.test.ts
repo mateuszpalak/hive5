@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { buildRunnerInstallCommand, runnerInstallArgsSchema, runnerInstallEnv, runnerInstallFlags, runnerInstallStdin, runnerInstallStdinFlags, shellQuote } from '@hive/contracts';
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const read = (path: string) => readFileSync(join(repo, path), 'utf8');
@@ -66,5 +67,88 @@ describe('server.sh served by the landing page', () => {
     const r = run(...args);
     expect(r.status).toBe(2);
     expect(r.stderr).toContain(message);
+  });
+});
+
+// PLQ-506 / PLQ-532: https://hive5.run/runner.sh. Only option parsing is exercised here: every
+// case ends in a usage error (exit 2) before the script checks for Linux and root, so nothing is
+// installed even when the tests run as root.
+const runnerSh = join(repo, 'apps/landing/public/runner.sh');
+const runRunner = (args: string[], input = '', env: Record<string, string> = {}) =>
+  spawnSync('sh', [runnerSh, ...args], { encoding: 'utf8', input, env: { PATH: process.env.PATH ?? '/usr/bin:/bin', HIVE5_BASE_URL: 'http://127.0.0.1:9', ...env } });
+
+describe('runner.sh option parsing', () => {
+  const script = read('apps/landing/public/runner.sh');
+  const token = 'hive_rpt_abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG';
+  const tsKey = 'tskey-auth-kABCDEF1CNTRL-abcdefghijklmnopqrstuvwxyz012345';
+
+  it('runs nothing until the whole script is downloaded', () => {
+    expect(script.startsWith('#!/bin/sh\n')).toBe(true);
+    expect(script.trimEnd().split('\n').at(-1)).toBe('main "$@"');
+  });
+
+  it('prints its whole header with --help, including the Tailscale options', () => {
+    const r = runRunner(['--help']);
+    expect(r.status).toBe(0);
+    for (const flag of ['--token-stdin', '--tailscale-auth-key-stdin', '--tailscale-auth-key-file', 'HIVE5_TAILSCALE_AUTH_KEY', '5 joining the tailnet failed']) expect(r.stdout).toContain(flag);
+    expect(r.stdout).not.toContain('set -eu');
+  });
+
+  // `--purge` without `--uninstall` is checked after the secrets: reaching it proves they parsed
+  it('reads the pairing token and then the auth key from stdin', () => {
+    const r = runRunner(['--server', 'https://hive.example.com', '--token-stdin', '--tailscale-auth-key-stdin', '--purge'], `${token}\n${tsKey}\n`);
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain('--purge only goes with --uninstall');
+    expect(r.stdout + r.stderr).not.toContain(tsKey);
+    expect(r.stdout + r.stderr).not.toContain(token);
+  });
+
+  it('reads only the auth key from stdin when the token comes from the environment', () => {
+    const r = runRunner(['--server', 'https://hive.example.com', '--tailscale-auth-key-stdin', '--purge'], `${tsKey}\n`, { HIVE5_PAIRING_TOKEN: token });
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain('--purge only goes with --uninstall');
+  });
+
+  it.each([
+    [['--token-stdin', '--tailscale-auth-key-stdin'], `${token}\n`, 'no auth key on stdin'],
+    [['--token-stdin', '--tailscale-auth-key-stdin'], `${token}\ntskey-api-abcdefghijkl\n`, 'tskey-auth-'],
+    [['--tailscale-auth-key', 'tskey-auth-short'], '', 'tskey-auth-'],
+    [['--tailscale-auth-key', `${tsKey};reboot`], '', 'tskey-auth-'],
+    [['--tailscale-auth-key', tsKey, '--uninstall'], '', 'only with an installation'],
+    [['--tailscale-auth-key'], '', 'needs a value'],
+    [['--token-stdin'], '', 'no token on stdin'],
+  ])('rejects %j with exit code 2', (args, input, message) => {
+    const r = runRunner(args, input);
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain(message);
+  });
+
+  it('ignores an auth key in the environment for --uninstall', () => {
+    const r = runRunner(['--uninstall', '--purge', '--user', 'Bad User'], '', { HIVE5_TAILSCALE_AUTH_KEY: tsKey });
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain('invalid --user');
+  });
+
+  // the server's install command and the desktop's SSH invocation come from these helpers
+  it('accepts what the shared install args helpers produce', () => {
+    const args = runnerInstallArgsSchema.parse({ serverUrl: 'https://hive.tail1234.ts.net', pairingToken: token, tailscaleAuthKey: tsKey, name: 'Build VPS' });
+    const viaEnv = runRunner([...runnerInstallFlags(args), '--purge'], '', runnerInstallEnv(args));
+    expect(viaEnv.status).toBe(2);
+    expect(viaEnv.stderr).toContain('--purge only goes with --uninstall');
+    const viaStdin = runRunner([...runnerInstallStdinFlags(args), '--purge'], runnerInstallStdin(args));
+    expect(viaStdin.status).toBe(2);
+    expect(viaStdin.stderr).toContain('--purge only goes with --uninstall');
+    expect(buildRunnerInstallCommand(args)).toContain('| sudo HIVE5_PAIRING_TOKEN=');
+  });
+
+  it('quotes install command values for a POSIX shell', () => {
+    for (const value of ['plain', 'with space', "it's", '$(id)', 'a;b', '`x`']) {
+      expect(spawnSync('sh', ['-c', `printf '%s' ${shellQuote(value)}`], { encoding: 'utf8' }).stdout).toBe(value);
+    }
+  });
+
+  it('never passes the auth key in an argument to tailscale', () => {
+    expect(script).toContain('tailscale up --auth-key="file:$tmp/tailscale-auth-key"');
+    expect(script).not.toMatch(/tailscale up[^\n]*\$ts_key/);
   });
 });

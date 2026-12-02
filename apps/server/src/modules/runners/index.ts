@@ -36,6 +36,11 @@ import {
   type RunnerPairingTokenInfo,
   type RunnerPairingTokensResponse,
   type RunnersService,
+  buildRunnerInstallCommand,
+  runnerInstallArgsSchema,
+  runnerInstallCommandBodySchema,
+  RUNNER_INSTALL_SCRIPT_URL,
+  type RunnerInstallCommandResponse,
 } from '@hive/contracts';
 import type { FastifyRequest } from 'fastify';
 import type { ModuleContext } from '../../sdk.ts';
@@ -44,6 +49,7 @@ import { RUNNER_CLOSE, RunnerHub } from './hub.ts';
 import { LiveViews } from './live.ts';
 import { generateUserCode, PAIRING_POLL_INTERVAL_S, PAIRING_TTL_MS, pairingTokenStatus, PairingsRepo, PairingTokensRepo, TokenBox, type PairingRow, type PairingTokenRow } from './pairing.ts';
 import { DevicesRepo, type DeviceRecord } from './repo.ts';
+import { registerTailscale } from './tailscale-routes.ts';
 
 /** Runners service (contracts `RunnersService`, incl. the v2 orphan handler / protocol lookup). */
 export type RunnersServiceImpl = RunnersService & Required<Pick<RunnersService, 'devicesOf' | 'visibleDevices'>>;
@@ -73,6 +79,10 @@ export type RunnersServiceImpl = RunnersService & Required<Pick<RunnersService, 
  *   GET    /api/runners/pairing-tokens             admin: recent tokens (no secrets)
  *   DELETE /api/runners/pairing-tokens/:id         admin: revoke an unused token
  *   POST   /api/runners/pairing-tokens/redeem      runner: Authorization: Bearer hive_rpt_… → { device, token } once
+ *   POST   /api/runners/install-command            admin: pairing token (+ Tailscale auth key) → runner.sh command and args (PLQ-532)
+ *   GET|PUT|DELETE /api/runners/tailscale          admin: the org's Tailscale integration (PLQ-532, D51, tailscale-routes.ts)
+ *   GET    /api/runners/tailscale/devices          admin: the tailnet's machines
+ *   POST   /api/runners/tailscale/auth-keys        admin: a one-time auth key, shown once
  *   WS     /ws/runner                              Authorization: Bearer hive_dev_… (protocol v1 + v2)
  */
 export async function register(ctx: ModuleContext): Promise<void> {
@@ -576,30 +586,79 @@ export async function register(ctx: ModuleContext): Promise<void> {
     status: pairingTokenStatus(r),
   });
 
+  /** mint a one-time pairing token (audited); `via` says which route asked */
+  async function mintPairingToken(input: {
+    orgId: Id;
+    userId: Id;
+    ip: string | null;
+    name: string | null;
+    ttlMinutes: number;
+    useAsMyDevice: boolean;
+    via?: 'install_command';
+  }): Promise<RunnerPairingTokenCreated> {
+    const token = randomToken(32, RUNNER_PAIRING_TOKEN_PREFIX);
+    const row = await pairingTokens.create({
+      orgId: input.orgId,
+      createdBy: input.userId,
+      tokenHash: pairingTokenHash(token),
+      name: input.name,
+      myDevice: input.useAsMyDevice,
+      expiresAt: new Date(Date.now() + input.ttlMinutes * 60_000),
+    });
+    await ctx.audit({
+      orgId: input.orgId,
+      actor: { kind: 'user', id: input.userId },
+      action: 'runner.pairing_token.created',
+      target: row.id,
+      data: { name: row.name, ttlMinutes: input.ttlMinutes, myDevice: row.myDevice, ...(input.via ? { via: input.via } : {}) },
+      ip: input.ip,
+    });
+    void pairingTokens.cleanup().catch(() => {});
+    return { ...pairingTokenView(row), token };
+  }
+
   ctx.app.post('/pairing-tokens', { ...admin, config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req, reply): Promise<RunnerPairingTokenCreated> => {
     const org = ctx.auth.org(req);
     const user = ctx.auth.user(req);
     const body = createRunnerPairingTokenBodySchema.parse(req.body ?? {});
-    const token = randomToken(32, RUNNER_PAIRING_TOKEN_PREFIX);
-    const row = await pairingTokens.create({
-      orgId: org.id,
-      createdBy: user.id,
-      tokenHash: pairingTokenHash(token),
-      name: body.name ?? null,
-      myDevice: body.useAsMyDevice,
-      expiresAt: new Date(Date.now() + body.ttlMinutes * 60_000),
-    });
-    await ctx.audit({
-      orgId: org.id,
-      actor: { kind: 'user', id: user.id },
-      action: 'runner.pairing_token.created',
-      target: row.id,
-      data: { name: row.name, ttlMinutes: body.ttlMinutes, myDevice: row.myDevice },
-      ip: req.ip ?? null,
-    });
-    void pairingTokens.cleanup().catch(() => {});
+    const created = await mintPairingToken({ orgId: org.id, userId: user.id, ip: req.ip ?? null, name: body.name ?? null, ttlMinutes: body.ttlMinutes, useAsMyDevice: body.useAsMyDevice });
     reply.status(201);
-    return { ...pairingTokenView(row), token };
+    return created;
+  });
+
+  // ---- Tailscale (PLQ-532, D51) and the install command for "Add VPS" ----
+
+  const tailscale = registerTailscale(ctx);
+
+  // A new one-time pairing token (the same as POST /pairing-tokens), optionally a one-time
+  // Tailscale auth key, and the runner.sh invocation built from both. The secrets are in the
+  // answer once and stored nowhere (the token as an HMAC only, the auth key not at all).
+  ctx.app.post('/install-command', { ...admin, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req, reply): Promise<RunnerInstallCommandResponse> => {
+    const org = ctx.auth.org(req);
+    const user = ctx.auth.user(req);
+    const ip = req.ip ?? null;
+    const body = runnerInstallCommandBodySchema.parse(req.body ?? {});
+    const serverUrl = runnerInstallArgsSchema.shape.serverUrl.safeParse(body.serverUrl ?? ctx.config.baseUrl);
+    if (!serverUrl.success) throw badRequest(sm('runnerInstallServerUrlInvalid'));
+    // the auth key first: when Tailscale refuses, no pairing token is left behind
+    const authKey = body.tailscale ? await tailscale.createAuthKey({ orgId: org.id, userId: user.id, ip, tags: body.tailscale.tags, expiryMinutes: body.tailscale.expiryMinutes }) : null;
+    let pairing: RunnerPairingTokenCreated;
+    try {
+      pairing = await mintPairingToken({ orgId: org.id, userId: user.id, ip, name: body.name ?? null, ttlMinutes: body.ttlMinutes, useAsMyDevice: body.useAsMyDevice, via: 'install_command' });
+    } catch (err) {
+      if (authKey) await tailscale.discardAuthKey(org.id, authKey.id);
+      throw err;
+    }
+    const args = runnerInstallArgsSchema.parse({
+      serverUrl: serverUrl.data,
+      pairingToken: pairing.token,
+      ...(authKey ? { tailscaleAuthKey: authKey.key } : {}),
+      ...(body.name ? { name: body.name } : {}),
+    });
+    const { token: _token, ...pairingToken } = pairing;
+    const tailscaleAuthKey = authKey ? (({ key: _key, ...info }) => info)(authKey) : null;
+    reply.status(201).header('cache-control', 'no-store');
+    return { command: buildRunnerInstallCommand(args), args, scriptUrl: RUNNER_INSTALL_SCRIPT_URL, pairingToken, tailscaleAuthKey };
   });
 
   ctx.app.get('/pairing-tokens', admin, async (req): Promise<RunnerPairingTokensResponse> => {

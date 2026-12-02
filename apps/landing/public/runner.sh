@@ -11,18 +11,32 @@
 #   # or interactively (device code, confirm it in the app):
 #   curl -fsSL https://hive5.run/runner.sh | sudo sh -s -- --server https://hive.example.com
 #
+#   # join a tailnet first with a one-time Tailscale auth key, then pair (PLQ-532):
+#   printf '%s\n%s\n' "$TOKEN" "$TS_KEY" | sudo sh runner.sh --server https://hive.tail1234.ts.net \
+#     --token-stdin --tailscale-auth-key-stdin
+#
 # Options:
 #   --server URL          the Hive5 server (https://..., or http:// on a private network)
 #   --token-stdin         read the one-time pairing token (hive_rpt_...) from stdin
 #   --token-file FILE     read it from FILE
 #   --token TOKEN         the token itself (visible in the process list and shell history;
 #                         prefer --token-stdin, --token-file or HIVE5_PAIRING_TOKEN)
+#   --tailscale-auth-key-stdin
+#                         read a one-time Tailscale auth key (tskey-auth-...) from stdin (the
+#                         line after the pairing token when --token-stdin is used too) and join
+#                         the tailnet before pairing; skipped when the machine is in a tailnet
+#   --tailscale-auth-key-file FILE
+#                         read it from FILE
+#   --tailscale-auth-key KEY
+#                         the key itself (visible in the process list and shell history; prefer
+#                         --tailscale-auth-key-stdin, -file or HIVE5_TAILSCALE_AUTH_KEY)
 #   --name NAME           device name (default: the host name; a name set with the token wins)
 #   --project ID=/path    map a Hive5 project to a local checkout (repeatable)
 #   --repo ID=/path       map a project repository to a local checkout (repeatable)
 #   --repair              pair again even when this machine is already paired
-#   --install-deps        install missing git and bubblewrap with apt-get / dnf and the Claude
-#                         Code CLI for the hive5 user (otherwise only explains how)
+#   --install-deps        install missing git and bubblewrap with apt-get / dnf, the Claude
+#                         Code CLI for the hive5 user and, with an auth key, Tailscale
+#                         (https://tailscale.com/install.sh); otherwise only explains how
 #   --upgrade             only update the hive5-core binary and restart the service
 #   --uninstall           stop and remove the service and the binary (keeps the pairing and
 #                         the state in /var/lib/hive5)
@@ -33,11 +47,14 @@
 #
 # Environment:
 #   HIVE5_PAIRING_TOKEN   the one-time pairing token (instead of --token-*)
+#   HIVE5_TAILSCALE_AUTH_KEY
+#                         the one-time Tailscale auth key (instead of --tailscale-auth-key-*)
 #   HIVE5_BASE_URL        where to download hive5-core from (default https://hive5.run)
 #
 # Safe to run again: it upgrades the binary when a newer one is published, keeps an existing
-# pairing (unless --repair), rewrites the unit and restarts the service. The token is never
-# printed. Exit codes: 0 ok, 1 error, 2 usage, 4 pairing token rejected.
+# pairing (unless --repair), rewrites the unit and restarts the service. The token and the auth
+# key are never printed; the auth key reaches `tailscale up` as a file only root can read.
+# Exit codes: 0 ok, 1 error, 2 usage, 4 pairing token rejected, 5 joining the tailnet failed.
 # Nothing runs until the whole script has been downloaded: all work happens in main(), called on
 # the last line.
 
@@ -63,6 +80,11 @@ main() {
   token=${HIVE5_PAIRING_TOKEN:-}
   token_src=''
   if [ -n "$token" ]; then token_src='env'; fi
+  token_stdin=0
+  ts_key=${HIVE5_TAILSCALE_AUTH_KEY:-}
+  ts_key_src=''
+  if [ -n "$ts_key" ]; then ts_key_src='env'; fi
+  ts_key_stdin=0
   name=''
   mappings=''
   repair=0
@@ -78,7 +100,10 @@ main() {
       --server=*) server=${1#*=}; shift ;;
       --token) [ $# -ge 2 ] || usage "--token needs a value"; token=$2; token_src=arg; shift 2 ;;
       --token-file) [ $# -ge 2 ] || usage "--token-file needs a file"; [ -r "$2" ] || fail "cannot read $2"; token=$(head -c 4096 "$2"); token_src='file'; shift 2 ;;
-      --token-stdin) token=$(head -c 4096); token_src=stdin; shift ;;
+      --token-stdin) token_stdin=1; token_src=stdin; shift ;;
+      --tailscale-auth-key) [ $# -ge 2 ] || usage "--tailscale-auth-key needs a value"; ts_key=$2; ts_key_src=arg; shift 2 ;;
+      --tailscale-auth-key-file) [ $# -ge 2 ] || usage "--tailscale-auth-key-file needs a file"; [ -r "$2" ] || fail "cannot read $2"; ts_key=$(head -c 4096 "$2"); ts_key_src='file'; shift 2 ;;
+      --tailscale-auth-key-stdin) ts_key_stdin=1; ts_key_src=stdin; shift ;;
       --name) [ $# -ge 2 ] || usage "--name needs a value"; name=$2; shift 2 ;;
       --project | --repo)
         [ $# -ge 2 ] || usage "$1 needs ID=/path"
@@ -99,12 +124,24 @@ $2
       --binary) [ $# -ge 2 ] || usage "--binary needs a file"; binary=$2; shift 2 ;;
       --no-start) no_start=1; shift ;;
       --user) [ $# -ge 2 ] || usage "--user needs a name"; svc_user=$2; shift 2 ;;
-      -h | --help) sed -n '2,45p' "$0" 2>/dev/null || say "See https://hive5.run/runner.sh"; exit 0 ;;
+      -h | --help) sed -n '2,/^$/p' "$0" 2>/dev/null || say "See https://hive5.run/runner.sh"; exit 0 ;;
       *) usage "unknown option $1" ;;
     esac
   done
+  # stdin: the pairing token on the first line, then the Tailscale auth key (each flag takes one)
+  if [ "$token_stdin" = 1 ] || [ "$ts_key_stdin" = 1 ]; then
+    stdin_data=$(head -c 8192)
+    line=1
+    if [ "$token_stdin" = 1 ]; then
+      token=$(printf '%s\n' "$stdin_data" | sed -n 1p)
+      line=2
+    fi
+    if [ "$ts_key_stdin" = 1 ]; then ts_key=$(printf '%s\n' "$stdin_data" | sed -n "${line}p"); fi
+    stdin_data=''
+  fi
   # strip whitespace / newlines around the token (files and stdin end with one)
   token=$(printf '%s' "$token" | tr -d ' \t\r\n')
+  ts_key=$(printf '%s' "$ts_key" | tr -d ' \t\r\n')
   if [ -z "$token" ] && [ "$token_src" = stdin ]; then
     usage "--token-stdin: no token on stdin (with curl | sh, stdin is the script: download runner.sh first, or use HIVE5_PAIRING_TOKEN)"
   fi
@@ -114,6 +151,18 @@ $2
       *) usage "the pairing token must start with hive_rpt_ (create one in Settings -> Devices)" ;;
     esac
     printf '%s' "$token" | grep -Eq '^hive_rpt_[A-Za-z0-9_-]{16,190}$' || usage "the pairing token has unexpected characters"
+  fi
+  if [ -z "$ts_key" ] && [ "$ts_key_src" = stdin ]; then
+    usage "--tailscale-auth-key-stdin: no auth key on stdin (download runner.sh first, or use HIVE5_TAILSCALE_AUTH_KEY)"
+  fi
+  if [ -n "$ts_key" ]; then
+    if [ "$mode" != install ]; then
+      # a key from the environment is just not needed here; a flag is a mistake
+      [ "$ts_key_src" = env ] || usage "a Tailscale auth key goes only with an installation (not --upgrade or --uninstall)"
+      ts_key=''
+    else
+      printf '%s' "$ts_key" | grep -Eq '^tskey-auth-[A-Za-z0-9_-]{8,200}$' || usage "the Tailscale auth key must look like tskey-auth-... (create one in the Tailscale admin console or let Hive5 create it)"
+    fi
   fi
   if [ "$purge" = 1 ] && [ "$mode" != uninstall ]; then usage "--purge only goes with --uninstall"; fi
   printf '%s' "$svc_user" | grep -Eq '^[a-z_][a-z0-9_-]{0,31}$' || usage "invalid --user"
@@ -223,6 +272,52 @@ $2
     done
   fi
 
+  tmp=$(mktemp -d "${TMPDIR:-/tmp}/hive5-runner.XXXXXX")
+  trap 'rm -rf "$tmp"' EXIT
+  trap 'exit 130' INT TERM
+
+  # --- Tailscale (PLQ-532) --------------------------------------------------------------------
+  # Join the tailnet before pairing: the server may be reachable only through it. The key is
+  # single use and short-lived; it goes to `tailscale up` as a root-only file, never in argv.
+  ts_fail() {
+    printf 'hive5: %s\n' "$*" >&2
+    exit 5
+  }
+  tailnet_ip=''
+  if [ "$mode" = install ] && [ -n "$ts_key" ]; then
+    if ! command -v tailscale >/dev/null 2>&1; then
+      [ "$install_deps" = 1 ] || ts_fail "Tailscale is not installed: install it (https://tailscale.com/download/linux) or run again with --install-deps"
+      say "Hive5: installing Tailscale (https://tailscale.com/install.sh) ..."
+      if curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 --connect-timeout 15 https://tailscale.com/install.sh -o "$tmp/tailscale-install.sh" \
+        && sh "$tmp/tailscale-install.sh" >/dev/null 2>&1; then
+        say "Hive5: Tailscale installed"
+      else
+        warn "the Tailscale installer failed"
+      fi
+      command -v tailscale >/dev/null 2>&1 || ts_fail "could not install Tailscale automatically (https://tailscale.com/download/linux)"
+    fi
+    if tailnet_ip=$(tailscale ip -4 2>/dev/null) && [ -n "$tailnet_ip" ]; then
+      tailnet_ip=$(printf '%s\n' "$tailnet_ip" | head -n 1)
+      say "Hive5: this machine is in a tailnet already ($tailnet_ip); the Tailscale auth key was not used"
+    else
+      tailnet_ip=''
+      say "Hive5: joining the tailnet with the one-time auth key ..."
+      (
+        umask 077
+        printf '%s\n' "$ts_key" >"$tmp/tailscale-auth-key"
+      )
+      status=0
+      tailscale up --auth-key="file:$tmp/tailscale-auth-key" --timeout=90s >/dev/null 2>&1 || status=$?
+      rm -f "$tmp/tailscale-auth-key"
+      if [ "$status" != 0 ]; then
+        ts_fail "could not join the tailnet (tailscale up exit $status): the auth key may be expired or used, or tailscaled is not running (systemctl status tailscaled)"
+      fi
+      tailnet_ip=$(tailscale ip -4 2>/dev/null | head -n 1) || tailnet_ip=''
+      say "Hive5: joined the tailnet${tailnet_ip:+ as $tailnet_ip}"
+    fi
+  fi
+  ts_key=''
+
   # --- user and directories -------------------------------------------------------------------
   if ! id "$svc_user" >/dev/null 2>&1; then
     say "Hive5: creating the system user $svc_user (home $home) ..."
@@ -242,10 +337,6 @@ $2
   fi
 
   # --- hive5-core binary ----------------------------------------------------------------------
-  tmp=$(mktemp -d "${TMPDIR:-/tmp}/hive5-runner.XXXXXX")
-  trap 'rm -rf "$tmp"' EXIT
-  trap 'exit 130' INT TERM
-
   changed=0
   release=''
   if [ -n "$binary" ]; then
@@ -472,6 +563,7 @@ EOF
   else
     say "Hive5 runner is installed but not paired: run again with --server URL [--token-stdin]."
   fi
+  if [ -n "$tailnet_ip" ]; then say "  Tailnet: $tailnet_ip (tailscale status)"; fi
   say "  Status:  systemctl status $unit_name    Logs: journalctl -u $unit_name -f"
   say "  State:   $state (user $svc_user)    Checkouts: $home/repos"
   if [ "$claude_ok" = 0 ]; then

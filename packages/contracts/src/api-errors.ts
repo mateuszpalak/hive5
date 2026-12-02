@@ -85,6 +85,11 @@ export const API_ERROR_CODES = [
   // PLQ-528: workflow draft from a description
   'payer_no_account',
   'workflow_draft_failed',
+  // PLQ-532 (D51): the Tailscale integration
+  'tailscale_not_connected',
+  'tailscale_auth_failed',
+  'tailscale_scope_missing',
+  'tailscale_unavailable',
 ] as const;
 
 export const apiErrorCodeSchema = z.enum(API_ERROR_CODES);

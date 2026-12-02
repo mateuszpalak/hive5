@@ -138,6 +138,14 @@ export function errorCodeMessage(code: ErrorCode): string {
       return t('error.payerNoAccount');
     case 'workflow_draft_failed':
       return t('error.workflowDraftFailed');
+    case 'tailscale_not_connected':
+      return t('error.tailscaleNotConnected');
+    case 'tailscale_auth_failed':
+      return t('error.tailscaleAuthFailed');
+    case 'tailscale_scope_missing':
+      return t('error.tailscaleScopeMissing');
+    case 'tailscale_unavailable':
+      return t('error.tailscaleUnavailable');
     default: {
       const exhaustive: never = code;
       return exhaustive;
