@@ -9,6 +9,7 @@ import { ChatApprovals } from './ChatApprovals';
 import { AgentAutonomyPanel, ChatLimitCards, LimitGuardRealtime, LimitNoticeActions } from './limit-guard';
 import { AgentWorkBlock } from './WorkBlock';
 import { ChatReviewCard, ReviewRealtime } from './review/ReviewCards';
+import { ChatCodeReviewCard } from './review/CodeReview';
 import { ApprovalNoticeActions, ApprovalNoticeAvatar } from './notice';
 import { validateNewAgentSearch } from './new-agent';
 import { NewAgentDialogHost } from './NewAgentDialogHost';
@@ -169,6 +170,8 @@ export default defineWebModule({
       { id: 'agents.work-block', order: 10, component: AgentWorkBlock },
       // PLQ-429: the result version of this turn: "Open review" on the run page
       { id: 'agents.result-review', order: 20, component: ChatReviewCard },
+      // PLQ-542 (D52): a code review reply: reviewer and author models, findings count, "Open the findings"
+      { id: 'agents.code-review', order: 30, component: ChatCodeReviewCard },
     ],
     // idea F2: approval cards right in the chat conversation where the agent works
     'chat.message.after': [

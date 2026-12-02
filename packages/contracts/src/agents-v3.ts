@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { RunReviewLine } from './code-review-view.ts';
 import {
   AGENT_INVOCATION_MODES,
   DEFAULT_AGENT_INVOCATION_POLICY,
@@ -352,6 +353,8 @@ export interface AgentRunWorkSummary {
   current: AgentActivityRow | null;
   /** the only step when `steps === 1`: the line shows it instead of "1 step" */
   single: AgentActivityRow | null;
+  /** PLQ-542 (D52): the run is a code review: its models and findings count (chat card) */
+  review?: RunReviewLine | null;
 }
 
 const WORK_TOOL_LABELS: Record<string, string> = {

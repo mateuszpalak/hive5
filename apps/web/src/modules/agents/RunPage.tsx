@@ -20,6 +20,7 @@ import { buildTranscript, mergeEvents, splitToolName, type TranscriptItem } from
 import type { AgentApproval } from './types';
 import { ResultReviewPanel, RunReviewSummary, useRunPageReview } from './review/ReviewCards';
 import { WorktreePanel } from './review/WorktreePanel';
+import { RunCodeReview } from './review/CodeReview';
 import { runMessages } from './run.messages';
 
 const { t, rich } = runMessages;
@@ -367,6 +368,8 @@ export function RunPage() {
           <RunUsageSummary runId={run.id} />
           {/* PLQ-433: the plan waiting for approval, and the record of every version */}
           <RunPlans runId={run.id} planFirst={run.planPhase != null} />
+          {/* PLQ-542 (D52): a code review run: its models and findings, ranked */}
+          {!wideView && <RunCodeReview run={{ ...run, status }} />}
           {review && !wideView && <RunReviewSummary review={review} onOpen={() => changeView('review')} />}
           <Tabs<RunView>
             variant="pill"

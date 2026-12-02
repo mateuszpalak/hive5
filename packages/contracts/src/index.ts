@@ -53,3 +53,4 @@ export * from './tailscale.ts';
 export * from './runner-install.ts';
 export * from './code-review.ts';
 export * from './code-review-merge.ts';
+export * from './code-review-view.ts';

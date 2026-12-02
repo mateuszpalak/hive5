@@ -3,8 +3,8 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useParams, useSearch } from '@tanstack/react-router';
 import { Background, BackgroundVariant, Controls, ReactFlow, ReactFlowProvider, useNodesState, useReactFlow } from '@xyflow/react';
 import { ArrowLeft, Ban, CheckCircle2, ClipboardCheck, ExternalLink, FileText, Pencil, Plus, RotateCcw, SearchCheck, ShieldCheck, XCircle } from 'lucide-react';
-import type { Id } from '@hive/contracts';
-import { HandoffButton, RightPanel, useRightSidebarOpen, useSession } from '@/shell';
+import { reviewViewOfStepOutput, type Id } from '@hive/contracts';
+import { HandoffButton, ModelChip, ReviewFindingsPanel, RightPanel, useProviderNames, useRightSidebarOpen, useSession } from '@/shell';
 import { Badge, Button, Card, cn, ConfirmDialog, Dialog, EmptyState, Field, FullPageSpinner, Input, Markdown, Tabs, Textarea, toast } from '@/ui';
 import { celebrate } from '@/ui/celebrate';
 import { useAddArtifact, useCancelRun, useCatalog, useCompleteHumanTask, useRetryRun, useReviewStep, useRunDetail, useSkipReviewer } from './api';
@@ -380,6 +380,7 @@ function StepDetails({ detail, nodeId, catalog }: { detail: RunDetail; nodeId: s
   const [attemptNo, setAttemptNo] = useState<number | null>(null);
   const step = attempts.find((s) => s.attempt === attemptNo) ?? attempts[0];
   const logRef = useRef<HTMLPreElement>(null);
+  const providerNames = useProviderNames();
   useEffect(() => {
     const el = logRef.current;
     if (el) el.scrollTop = el.scrollHeight;
@@ -393,6 +394,10 @@ function StepDetails({ detail, nodeId, catalog }: { detail: RunDetail; nodeId: s
   const result = output && typeof output['result'] === 'string' ? output['result'] : null;
   const isCurrent = step?.id === attempts[0]?.id;
   const errorShownAbove = !!step?.error && !!detail.run.error?.includes(step.error);
+  // PLQ-542 (D52): a review step's findings with their models; the model behind any agent step (D28)
+  const review = node?.kind === 'agent' && step?.status === 'succeeded' ? reviewViewOfStepOutput(output) : null;
+  const stepModel =
+    node?.kind === 'agent' && output && typeof output['provider'] === 'string' ? { provider: output['provider'], model: typeof output['model'] === 'string' ? output['model'] : null } : null;
   return (
     <div className="space-y-4">
       <div className="flex items-start gap-3">
@@ -430,6 +435,14 @@ function StepDetails({ detail, nodeId, catalog }: { detail: RunDetail; nodeId: s
             <dt className="text-subtle">{tr('time')}</dt>
             <dd>{step.startedAt ? formatDuration(step.startedAt, step.finishedAt) : '–'}</dd>
           </div>
+          {stepModel && !review && (
+            <div className="col-span-2">
+              <dt className="text-subtle">{tr('stepRunModel')}</dt>
+              <dd className="mt-0.5">
+                <ModelChip provider={stepModel.provider} model={stepModel.model} names={providerNames} />
+              </dd>
+            </div>
+          )}
         </dl>
       )}
       {step?.error &&
@@ -464,14 +477,24 @@ function StepDetails({ detail, nodeId, catalog }: { detail: RunDetail; nodeId: s
       )}
       {node.kind === 'human_task' && step && <HumanTaskBox runId={detail.run.id} nodeId={nodeId} step={step} canComplete={isCurrent && (step.status === 'blocked' || step.status === 'running')} />}
 
-      {result !== null && (
-        <section className="space-y-1.5">
-          <h4 className="text-xs font-semibold uppercase tracking-wide text-subtle">{tr('result2')}</h4>
-          <div className="rounded-lg border border-border p-3 text-sm">
-            <Markdown>{result || tr('emptyMarkdown')}</Markdown>
-          </div>
-        </section>
-      )}
+      {review && <ReviewFindingsPanel review={review} names={providerNames} />}
+      {result !== null &&
+        (review ? (
+          // the findings above come from this text; keep the full answer one click away
+          <details>
+            <summary className="cursor-pointer text-xs font-semibold uppercase tracking-wide text-subtle">{tr('fullReviewText')}</summary>
+            <div className="mt-1.5 rounded-lg border border-border p-3 text-sm">
+              <Markdown>{result || tr('emptyMarkdown')}</Markdown>
+            </div>
+          </details>
+        ) : (
+          <section className="space-y-1.5">
+            <h4 className="text-xs font-semibold uppercase tracking-wide text-subtle">{tr('result2')}</h4>
+            <div className="rounded-lg border border-border p-3 text-sm">
+              <Markdown>{result || tr('emptyMarkdown')}</Markdown>
+            </div>
+          </section>
+        ))}
       {output && node.kind !== 'approval' && (result === null || Object.keys(output).length > 1) && (
         <details className="group" open={result === null}>
           <summary className="cursor-pointer text-xs font-semibold uppercase tracking-wide text-subtle">{tr('output')}</summary>

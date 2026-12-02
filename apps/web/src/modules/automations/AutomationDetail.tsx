@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
-import { ArrowLeft, ChevronDown, ChevronRight, History, Pencil, Play, Trash2, User as UserIcon } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, ChevronDown, ChevronRight, History, Pencil, Play, Trash2, User as UserIcon } from 'lucide-react';
 import { lazyRecord, PublishButton, RightPanel, useRightSidebarOpen, useSession } from '@/shell';
 import { runProvenanceText } from './provenance';
 import { Badge, Button, ConfirmDialog, EmptyState, PageHeader, Spinner, Switch, cn, toast } from '@/ui';
@@ -332,6 +332,8 @@ function RunRow({ run }: { run: AutomationRunRecord }) {
 
 const STEP_STATUS = lazyRecord(['succeeded', 'failed', 'no_changes', 'skipped'], (s) => t(`stepStatus.${s}`));
 
+const RUN_LINK = 'inline-flex min-h-control-sm items-center gap-1 font-medium text-link underline-offset-2 hover:text-link-hover hover:underline pointer-coarse:min-h-control-md';
+
 function StepRow({ step }: { step: RunStep }) {
   const out = step.output ?? {};
   const result = typeof out['result'] === 'string' ? out['result'] : null;
@@ -345,9 +347,22 @@ function StepRow({ step }: { step: RunStep }) {
       </div>
       {step.error && <p className="mt-1 text-xs text-danger">{step.error}</p>}
       {task?.title && <p className="mt-1 text-xs text-muted">{t('task', { number: task.number ?? '', title: task.title })}</p>}
+      {/* PLQ-542: the run behind the step is one click away (e.g. the merged code review findings of the PR review workflow) */}
       {typeof out['workflowRunId'] === 'string' && (
-        <p className="mt-1 text-xs text-muted">
-          {t('workflowRun')} <span className="font-mono">{String(out['workflowRunId']).slice(0, 8)}</span>
+        <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-muted">
+          {t('workflowRun')} <span className="font-mono">{out['workflowRunId'].slice(0, 8)}</span>
+          <Link to="/workflows/runs/$runId" params={{ runId: out['workflowRunId'] }} className={RUN_LINK}>
+            {t('openRun')}
+            <ArrowUpRight className="size-3.5" aria-hidden />
+          </Link>
+        </p>
+      )}
+      {typeof out['agentRunId'] === 'string' && (
+        <p className="mt-1 text-xs">
+          <Link to="/agents/runs/$runId" params={{ runId: out['agentRunId'] }} className={RUN_LINK}>
+            {t('openAgentRun')}
+            <ArrowUpRight className="size-3.5" aria-hidden />
+          </Link>
         </p>
       )}
       {result && <p className="mt-1 line-clamp-4 text-xs whitespace-pre-wrap text-muted">{result}</p>}

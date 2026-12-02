@@ -47,6 +47,11 @@ Agents (PLAN §4) and users' AI accounts (PLAN §5): agent definitions, working/
   (`codeAuthorsOfTask`); candidates = available providers, skipped when the payer has no account (server runs only)
   or a window is at or above 95 %. A concrete reviewer is used as is (the payer check blocks it, D9). The choice is
   stored in `context.reviewer`, put on the handle and said in the transcript (`thinking` event).
+- **Review UI data** (PLQ-542, D28, D52): result versions carry `author` (provider / model of the run that wrote
+  them) and `reviewers` (runs with `context.reviewer` in the review's task, started after the version and before the
+  next one, only those the viewer may read; partial index `agent_runs_review_task_idx`, migration 251). The batched
+  work summaries (`GET /runs/summaries`) add `review` (`reviewLineOfRun`: models, verdict, findings count) for the
+  chat card. Findings are parsed from the reviewer's answer with `reviewViewOfRun` (contracts, untrusted text).
 - **Accounts**: `CLAUDE_CONFIG_DIR = <HIVE_DATA_DIR>/users/<userId>/claude`; runs fail fast when the acting user has no connected account.
 - **Status**: raw `agents.status` + `turn`; per-user `agent_seen.seen_turn` turns `done` into `idle` (`POST /:id/seen`).
 - **Choice cards**: `ask_choices` posts a question with lettered options (A–F) into the run's conversation (read-only tool, no

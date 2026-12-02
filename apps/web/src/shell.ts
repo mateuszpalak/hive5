@@ -115,3 +115,15 @@ export {
   type Translation,
 } from './lib/i18n';
 export { composerTargetKey, composerTokens, useComposerTokens, withTokens, type ComposerTarget, type ComposerToken } from './lib/composer-tokens';
+/** PLQ-542 (D52): the code review panel with model chips (workflow and agent run pages, chat) */
+export {
+  ModelChip,
+  ReviewFindingsPanel,
+  ReviewModelsLine,
+  SeverityChip,
+  modelLabel,
+  reviewerNotices,
+  useProviderNames,
+  type ReviewFindingsPanelProps,
+} from './app/review-findings/ReviewFindingsPanel';
+export { reviewFindingsMessages } from './app/review-findings/messages';
