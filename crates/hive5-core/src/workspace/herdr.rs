@@ -742,7 +742,8 @@ pub fn hc_state(status: &str) -> &'static str {
 /// How `hive5-core attach` tells herdr about the session it shows.
 #[derive(Debug, Clone)]
 pub enum Reporter {
-    /// inside an hc terminal (`HC_TERMINAL_ID`): OSC 7501 reports on our own output
+    /// inside an hc terminal (`HC_TERMINAL_ID`) or a Rex block (`REX_BLOCK`, §17.10, Rex's
+    /// Program Status Protocol is the same OSC 7501): reports on our own output
     Core,
     /// inside a legacy herdr pane (`HERDR_ENV=1`): `herdr pane report-agent`
     Pane(PaneReporter),
@@ -754,7 +755,7 @@ impl Reporter {
         if let Some(p) = PaneReporter::from_env() {
             return Some(Self::Pane(p));
         }
-        std::env::var("HC_TERMINAL_ID").ok().filter(|v| !v.is_empty()).map(|_| Self::Core)
+        ["HC_TERMINAL_ID", "REX_BLOCK"].iter().any(|k| std::env::var(k).is_ok_and(|v| !v.is_empty())).then_some(Self::Core)
     }
 }
 
@@ -764,7 +765,9 @@ pub fn osc_report(status: &str, title: Option<&str>, message: Option<&str>) -> V
     use base64::Engine;
     let b64 = |s: &str| base64::engine::general_purpose::STANDARD.encode(s.as_bytes());
     let mut p = format!("\x1b]7501;state={}:app={SOURCE}", hc_state(status));
-    if let Some(t) = title.map(sanitize_message).filter(|t| !t.is_empty()) {
+    // Rex's Program Status Protocol (§17.10) drops a title over 192 bytes (decoded): cut it on a
+    // character boundary
+    if let Some(t) = title.map(sanitize_message).map(|t| truncate_bytes(&t, 192)).filter(|t| !t.is_empty()) {
         p.push_str(&format!(":title={}", b64(&t)));
     }
     if let Some(m) = message.map(sanitize_message).filter(|m| !m.is_empty()) {
@@ -949,6 +952,15 @@ pub fn next_seq() -> u64 {
 /// herdr rejects resume argv with apostrophes or control characters
 fn resume_safe(s: &str) -> bool {
     !s.chars().any(|c| c == '\'' || c.is_control())
+}
+
+/// At most `max` bytes of `s`, never splitting a character.
+fn truncate_bytes(s: &str, max: usize) -> String {
+    let mut end = s.len().min(max);
+    while !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    s[..end].to_string()
 }
 
 fn sanitize_message(m: &str) -> String {

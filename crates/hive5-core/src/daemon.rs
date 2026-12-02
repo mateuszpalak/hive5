@@ -59,6 +59,8 @@ pub struct Daemon {
     pub herdr_live: Arc<crate::herdr_live::LiveHub>,
     /// Orca integration state (§17.9, PLQ-544: import only)
     pub orca: crate::workspace::ImportHub,
+    /// Rex integration state (§17.10, PLQ-547: import, export, live view)
+    pub rex: crate::workspace::ImportHub,
 }
 
 fn status_name(s: SessionStatus) -> &'static str {
@@ -116,12 +118,14 @@ impl Daemon {
             herdr: crate::herdr::HerdrHub::default(),
             herdr_live: Arc::default(),
             orca: crate::workspace::ImportHub::new(crate::workspace::orca::ID),
+            rex: crate::workspace::ImportHub::new(crate::workspace::rex::ID),
             self_exe: opts.self_exe,
             paths,
             cfg,
         });
         d.refresh_herdr_settings();
         d.refresh_orca_settings();
+        d.refresh_rex_settings();
         Ok(d)
     }
 
@@ -1038,13 +1042,22 @@ impl Daemon {
         self.herdr.set_settings(crate::herdr::effective_settings(&self.paths, &self.cfg));
         if !self.herdr.settings().import {
             // the owner switched the import off: no live view or typing outlives it
-            self.herdr_live.close_all();
+            self.herdr_live.close_source("herdr:");
         }
     }
 
     /// Re-read the Orca opt-in (`runner.json` from the server, `config.json` locally).
     pub fn refresh_orca_settings(&self) {
         self.orca.set_settings(crate::workspace::orca::effective_settings(&self.paths, &self.cfg));
+    }
+
+    /// Re-read the Rex opt-in (`runner.json` from the server, `config.json` locally).
+    pub fn refresh_rex_settings(&self) {
+        self.rex.set_settings(crate::workspace::rex::effective_settings(&self.paths, &self.cfg));
+        if !self.rex.settings().import {
+            // no live view of, or typing into, a Rex block outlives the import (D38)
+            self.herdr_live.close_source("rex:");
+        }
     }
 
     pub fn runner_info(&self) -> CoreRunnerInfo {
