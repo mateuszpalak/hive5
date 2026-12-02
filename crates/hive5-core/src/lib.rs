@@ -4,6 +4,8 @@
 
 pub mod agent;
 pub mod bus;
+#[allow(unsafe_code)] // FFI: the pre-exec cgroup join, getxattr and sysconf; every block has a SAFETY comment
+pub mod cgroup;
 pub mod claude_history;
 pub mod client;
 pub mod config;

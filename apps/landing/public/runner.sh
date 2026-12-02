@@ -492,18 +492,22 @@ RestartSec=5s
 RestartPreventExitStatus=2 3 4
 LimitNOFILE=65536
 UMask=0027
+# per-session CPU, memory and pids limits (cgroup v2, docs/HIVE5-CORE.md §9.5): the daemon gets
+# its own cgroup subtree and puts every session into a child of it
+Delegate=yes
+Environment=HIVE5_CORE_CGROUP=delegated
 
 # Hardening that keeps bubblewrap (the per-session sandbox, unprivileged user namespaces)
 # working. Not set on purpose: ProtectKernelTunables / ProtectKernelLogs / ProtectProc (they
 # over-mount /proc, and bwrap in a user namespace cannot mount a fresh /proc then),
 # PrivateUsers / RestrictNamespaces / SystemCallFilter (bwrap needs user namespaces),
-# ProtectHome (projects may live in /home). NoNewPrivileges rules out a setuid bwrap, which
-# current Debian, Ubuntu and Fedora do not use.
+# ProtectHome (projects may live in /home), ProtectControlGroups (it makes the delegated cgroup
+# subtree read-only). NoNewPrivileges rules out a setuid bwrap, which current Debian, Ubuntu and
+# Fedora do not use.
 NoNewPrivileges=yes
 CapabilityBoundingSet=
 ProtectSystem=full
 PrivateTmp=yes
-ProtectControlGroups=yes
 ProtectKernelModules=yes
 RestrictRealtime=yes
 RestrictSUIDSGID=yes

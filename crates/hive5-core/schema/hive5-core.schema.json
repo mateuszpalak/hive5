@@ -13,7 +13,8 @@
     "herdr",
     "herdr-live",
     "claude-sessions",
-    "egress-proxy"
+    "egress-proxy",
+    "cgroup-limits"
   ],
   "x-results": {
     "server.hello": {
@@ -449,7 +450,8 @@
               "null"
             ],
             "format": "uint64",
-            "minimum": 0
+            "minimum": 0,
+            "description": "cgroup `memory.max` when cgroup limits are available, else `RLIMIT_AS` (0 = no limit)"
           },
           "maxProcesses": {
             "type": [
@@ -457,7 +459,8 @@
               "null"
             ],
             "format": "uint64",
-            "minimum": 0
+            "minimum": 0,
+            "description": "cgroup `pids.max` when cgroup limits are available, else `RLIMIT_NPROC` (0 = no limit)"
           },
           "openFiles": {
             "type": [
@@ -466,6 +469,15 @@
             ],
             "format": "uint64",
             "minimum": 0
+          },
+          "cpuPercent": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint64",
+            "minimum": 0,
+            "description": "cgroup `cpu.max` in percent of one CPU (150 = 1.5 CPUs; 0 = no limit); ignored without cgroups"
           }
         }
       },
@@ -1528,13 +1540,39 @@
           "items": {
             "type": "string"
           }
+        },
+        "cgroup": {
+          "$ref": "#/$defs/CgroupKind",
+          "description": "how the CPU / memory / pids limits are enforced (§9.5): `none` = rlimits only",
+          "default": "none"
         }
       },
       "required": [
         "uid",
         "sandbox",
-        "envKeys"
+        "envKeys",
+        "cgroup"
       ]
+    },
+    "CgroupKind": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "none",
+          "description": "no cgroup limits (not Linux, no cgroup v2, no delegation and no `systemd-run --user`, or off)"
+        },
+        {
+          "type": "string",
+          "const": "delegated",
+          "description": "a child cgroup in the daemon's delegated subtree (systemd `Delegate=yes`)"
+        },
+        {
+          "type": "string",
+          "const": "systemd_scope",
+          "description": "a transient `systemd-run --user --scope` unit per process"
+        }
+      ],
+      "description": "Where a session's cgroup v2 limits live (§9.5, PLQ-552)."
     },
     "CoreApproval": {
       "type": "object",
@@ -2659,11 +2697,23 @@
         },
         "sandbox": {
           "$ref": "#/$defs/SandboxKind"
+        },
+        "cgroup": {
+          "$ref": "#/$defs/CgroupKind",
+          "description": "cgroup v2 limits per session (§9.5)"
+        },
+        "cgroupReason": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "why cgroup limits are unavailable on Linux (absent when they work, off or not Linux)"
         }
       },
       "required": [
         "runAs",
-        "sandbox"
+        "sandbox",
+        "cgroup"
       ]
     },
     "SandboxKind": {

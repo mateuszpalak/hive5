@@ -80,6 +80,8 @@ impl TestDaemon {
             .env_remove("HIVE5_CORE_SOCKET")
             .env_remove("HIVE5_CORE_STATE_DIR")
             .env_remove("HIVE5_CORE_CONFIG")
+            // no cgroup limits unless a test asks for them (extra_env HIVE5_CORE_CGROUP)
+            .env("HIVE5_CORE_CGROUP", "off")
             .envs(self.extra_env.iter().map(|(k, v)| (k.as_str(), v.as_str())))
             // herdr discovery stays inside the test dir (never the developer's own herdr)
             .env("XDG_CONFIG_HOME", self.dir.path().join("xdg"))

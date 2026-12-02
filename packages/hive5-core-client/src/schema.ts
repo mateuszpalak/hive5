@@ -98,7 +98,14 @@ const terminalInfoSchema = z.looseObject({
   controller: nullableStr,
 }) satisfies z.ZodType<CoreTerminalInfo>;
 
-const isolationSchema = z.looseObject({ uid: count.nullable(), sandbox: z.enum(['none', 'bwrap']), envKeys: z.array(str) }) satisfies z.ZodType<CoreIsolationApplied>;
+const cgroupKindSchema = z.enum(['none', 'delegated', 'systemd_scope']);
+
+const isolationSchema = z.looseObject({
+  uid: count.nullable(),
+  sandbox: z.enum(['none', 'bwrap']),
+  envKeys: z.array(str),
+  cgroup: cgroupKindSchema.optional(),
+}) satisfies z.ZodType<CoreIsolationApplied>;
 
 export const coreSessionSchema = z.looseObject({
   id: str,
@@ -285,7 +292,7 @@ const daemonInfoSchema = z.looseObject({
   socket: str,
   sessions: z.looseObject({ total: count, working: count, blocked: count }),
   runner: runnerInfoSchema.nullable(),
-  isolation: z.looseObject({ runAs: z.boolean(), sandbox: z.enum(['none', 'bwrap']) }),
+  isolation: z.looseObject({ runAs: z.boolean(), sandbox: z.enum(['none', 'bwrap']), cgroup: cgroupKindSchema.optional(), cgroupReason: str.optional() }),
 }) satisfies z.ZodType<CoreDaemonInfo>;
 
 const flavorSchema = z.enum(['core', 'legacy']);

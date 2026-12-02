@@ -105,7 +105,12 @@ fn schemas() -> Value {
         &["command", "cols", "rows", "title", "exitCode", "controller"],
     );
     let isolation_applied = obj(
-        &[("uid", nullable(s("integer"))), ("sandbox", enum_of(&["none", "bwrap"])), ("envKeys", json!({"type": "array", "items": {"type": "string"}}))],
+        &[
+            ("uid", nullable(s("integer"))),
+            ("sandbox", enum_of(&["none", "bwrap"])),
+            ("envKeys", json!({"type": "array", "items": {"type": "string"}})),
+            ("cgroup", enum_of(&["none", "delegated", "systemd_scope"])),
+        ],
         &["uid", "sandbox", "envKeys"],
     );
     let session = obj(
@@ -168,7 +173,7 @@ fn schemas() -> Value {
                     ),
                 ]}),
             ),
-            ("limits", obj(&[("memoryMb", s("integer")), ("maxProcesses", s("integer")), ("openFiles", s("integer"))], &[])),
+            ("limits", obj(&[("memoryMb", s("integer")), ("maxProcesses", s("integer")), ("openFiles", s("integer")), ("cpuPercent", s("integer"))], &[])),
         ],
         &[],
     );
@@ -270,7 +275,18 @@ fn schemas() -> Value {
             ("socket", s("string")),
             ("sessions", obj(&[("total", s("integer")), ("working", s("integer")), ("blocked", s("integer"))], &["total", "working", "blocked"])),
             ("runner", nullable(r("RunnerInfo"))),
-            ("isolation", obj(&[("runAs", s("boolean")), ("sandbox", enum_of(&["none", "bwrap"]))], &["runAs", "sandbox"])),
+            (
+                "isolation",
+                obj(
+                    &[
+                        ("runAs", s("boolean")),
+                        ("sandbox", enum_of(&["none", "bwrap"])),
+                        ("cgroup", enum_of(&["none", "delegated", "systemd_scope"])),
+                        ("cgroupReason", s("string")),
+                    ],
+                    &["runAs", "sandbox"],
+                ),
+            ),
         ],
         &["version", "protocol", "pid", "startedAt", "stateDir", "socket", "sessions", "runner", "isolation"],
     );
