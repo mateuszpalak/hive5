@@ -25,11 +25,17 @@ pub const MCP_PROTOCOL: &str = "2025-06-18";
 /// into `sun_path`) a short name in the first candidate directory that fits: next to the
 /// daemon socket, `$XDG_RUNTIME_DIR/hive5-core`, `/tmp/hive5-core-<uid>` (all created 0700).
 pub fn socket_path(d: &Daemon, s: &Session) -> PathBuf {
-    let p = d.exchange_dir(s).join("permission.sock");
+    session_socket_path(d, s, "permission.sock", "sock")
+}
+
+/// A per-session socket `<exchange dir>/<file>`, or `<short id>.<short_ext>` in the first
+/// candidate directory that fits `sun_path` (see [`socket_path`]; the egress proxy uses it too).
+pub fn session_socket_path(d: &Daemon, s: &Session, file: &str, short_ext: &str) -> PathBuf {
+    let p = d.exchange_dir(s).join(file);
     if p.as_os_str().len() <= MAX_SOCKET_PATH {
         return p;
     }
-    let short = format!("{}.sock", s.id.trim_start_matches("s_").chars().filter(|c| *c != '-').take(12).collect::<String>());
+    let short = format!("{}.{short_ext}", s.id.trim_start_matches("s_").chars().filter(|c| *c != '-').take(12).collect::<String>());
     let mut dirs: Vec<PathBuf> = vec![d.paths.short_sockets()];
     if let Some(parent) = d.paths.socket.parent() {
         dirs.push(parent.join("p"));

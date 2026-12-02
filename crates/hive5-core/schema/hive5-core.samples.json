@@ -30,7 +30,8 @@
             "plugin-dirs",
             "herdr",
             "herdr-live",
-            "claude-sessions"
+            "claude-sessions",
+            "egress-proxy"
           ]
         }
       }

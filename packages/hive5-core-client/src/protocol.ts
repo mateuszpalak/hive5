@@ -179,9 +179,27 @@ export interface CoreIsolationOptions {
   required?: boolean;
   /** extra read-write paths inside the sandbox (must be under workspace roots or the claude config dir) */
   writablePaths?: string[];
-  /** network inside bwrap (default true, Claude needs the API) */
-  network?: boolean;
+  /**
+   * How the session reaches the network (HIVE5-CORE.md §9.7). `true` / absent = direct (as before),
+   * `false` = no network inside bwrap, or a policy object (needs the `egress-proxy` capability).
+   */
+  network?: boolean | CoreNetworkPolicy;
   limits?: { memoryMb?: number; maxProcesses?: number; openFiles?: number };
+}
+
+/**
+ * `isolation.network` as an object. `proxy` starts a per-session egress proxy and sets the
+ * session's `HTTP(S)_PROXY` / `ALL_PROXY`: only allowlisted domains that resolve to public
+ * addresses get through. Until PLQ-551 bwrap still shares the host network, so the proxy is
+ * enforced for clients that honour the proxy variables only.
+ */
+export interface CoreNetworkPolicy {
+  /** `direct` = as before, `proxy` = through the egress proxy, `none` = no network inside bwrap */
+  mode: 'direct' | 'proxy' | 'none';
+  /** extra allowed domains: `example.com` (exact) or `*.example.com` (its subdomains, not the apex) */
+  allow?: string[];
+  /** start from the built-in default allowlist (default true); `false` = only `allow` */
+  includeDefaults?: boolean;
 }
 
 /** MCP servers given to the agent (`--mcp-config`). The daemon adds its own `hive5_core` server. */
