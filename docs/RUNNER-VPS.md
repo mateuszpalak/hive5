@@ -100,7 +100,24 @@ The Settings → Devices flow runs the same script, non-interactively:
    or show it as a copy-paste one-liner:
    `curl -fsSL https://hive5.run/runner.sh | sudo HIVE5_PAIRING_TOKEN=hive_rpt_… sh -s -- --server https://hive.example.com`.
 3. Exit codes: 0 installed (and paired), 1 error, 2 usage, 4 the token was rejected (expired, used
-   or revoked: mint a new one). The device then shows up online through `runner.device.changed`.
+   or revoked: mint a new one), 5 joining the tailnet failed. The device then shows up online
+   through `runner.device.changed`.
+
+`POST /api/runners/install-command {name?, ttlMinutes?, useAsMyDevice?, serverUrl?, tailscale?:
+{tags?, expiryMinutes?}}` (PLQ-532, org admin) does step 1 and builds step 2: it mints the same
+one-time pairing token (and, with `tailscale`, a one-time Tailscale auth key, see below) and
+answers `{command, args, scriptUrl, pairingToken, tailscaleAuthKey}`. `command` is the copy-paste
+one-liner; `args` (`RunnerInstallArgs` in `packages/contracts/src/runner-install.ts`) is the same
+invocation as data, and the helpers there (`runnerInstallStdinFlags` + `runnerInstallStdin`)
+turn it into the SSH form with the secrets on stdin (the token line, then the auth key line).
+The secrets are in that answer once; Hive5 keeps only the token's HMAC and never the auth key.
+
+**Where the secrets go.** The copy-paste command puts the token and the auth key into `sudo`'s
+environment assignments: they stay in that shell's history and, while the installer runs, other
+local users can see them in the process list. Both are single use and short-lived (15 minutes /
+1 hour), which is accepted for a command pasted into a fresh server. Automation sends them on
+stdin, where nothing else on the machine sees them. `runner.sh` hands the auth key to
+`tailscale up --auth-key=file:…` through a root-only temporary file, never as an argument.
 
 ### From the desktop app (PLQ-533)
 
@@ -114,3 +131,51 @@ before the runner is installed) travel on ssh's stdin, never in an argv. Root co
 `sudo -n`; when sudo wants a password the app stops with `sudoPasswordRequired` and shows the
 copy-paste command instead. `tailscale_status` lists the machines of the local tailnet from
 `tailscale status --json`, without a Tailscale account in Hive5.
+
+## Tailscale (PLQ-532, D51)
+
+With Tailscale, the VPS needs no public port and the Hive5 server can stay inside the tailnet.
+The integration is **opt-in and off by default**; an org admin connects it (Settings →
+Integrations → Tailscale, API `PUT /api/runners/tailscale`):
+
+- **Credentials:** an **OAuth client** (preferred; client ID + `tskey-client-…` secret) or an
+  **API key** (`tskey-api-…`, it acts with the full rights of the person who made it and expires
+  after at most 90 days). The secret is sealed on the server (AES-256-GCM, key derived from
+  `SESSION_SECRET`; rotating it means connecting again) and never returned, logged or shown. The
+  tailnet defaults to `-` (the credential's own tailnet).
+- **Scopes** for the OAuth client: `devices:core:read` (the device list, required) and, only if
+  Hive5 should create auth keys for new runners, `auth_keys` with the tag(s) below. Hive5 calls
+  only `https://api.tailscale.com` (device list, OAuth token, auth keys).
+- **Device list** (`GET /api/runners/tailscale/devices`): name, MagicDNS name, tailnet addresses,
+  OS, online / last seen and tags, so "Add VPS" picks a machine instead of typing an address.
+- **Auth keys** (`POST /api/runners/tailscale/auth-keys` or `tailscale` in the install command):
+  single use (`reusable: false`), not ephemeral, pre-authorized, valid for 1 hour (5-60 minutes),
+  tagged `tag:hive5-runner` unless the admin picks other tags. Shown once, never stored.
+  `runner.sh --tailscale-auth-key-stdin` (or `-file`, `HIVE5_TAILSCALE_AUTH_KEY`) joins the
+  tailnet before pairing; a machine that is in a tailnet already keeps it and ignores the key.
+  `--install-deps` installs Tailscale with its official script when it is missing.
+
+Suggested tailnet policy: the OAuth client may only mint keys for the runner tag, and runners may
+only reach the Hive5 server (they connect out; nothing needs to reach them). Replace
+`tag:hive5-server` with how your Hive5 server is identified (a tag or its address) and adjust the
+owners:
+
+```jsonc
+{
+  "tagOwners": {
+    // the OAuth client is created with this tag, so it may mint keys for it
+    "tag:hive5-runner": ["autogroup:admin"],
+    "tag:hive5-server": ["autogroup:admin"]
+  },
+  "grants": [
+    // runners reach the Hive5 server's HTTPS / API port only
+    { "src": ["tag:hive5-runner"], "dst": ["tag:hive5-server"], "ip": ["tcp:443", "tcp:3560"] },
+    // admins may SSH to runners (the desktop's "Add VPS" over SSH)
+    { "src": ["autogroup:admin"], "dst": ["tag:hive5-runner"], "ip": ["tcp:22"] }
+  ]
+}
+```
+
+A tagged device has no user identity and its node key does not expire by default (Tailscale's
+rule for tagged devices); remove it in the Tailscale admin console and in Settings → Devices when
+the VPS goes away.

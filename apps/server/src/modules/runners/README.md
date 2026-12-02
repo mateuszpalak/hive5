@@ -17,6 +17,20 @@ Device registry and the `/ws/runner` endpoint (PLAN §4a, docs/HIVE5-CORE.md §1
   once at `POST /pairing-tokens/redeem` (Bearer token, no session, 10/min) for a device owned by the
   admin who minted it. Unknown / used / expired / revoked / creator no longer admin: the same 401.
   `GET /pairing-tokens` lists the last 7 days without secrets, `DELETE /pairing-tokens/:id` revokes.
+- **Install command** (PLQ-532, `test/runners-tailscale.test.ts`): `POST /install-command {name?,
+  ttlMinutes?, useAsMyDevice?, serverUrl? (default: base URL), tailscale?: {tags?, expiryMinutes?}}`
+  (admin) mints the same one-time pairing token (audited with `via: install_command`) and, with
+  `tailscale`, a Tailscale auth key first (a refused key leaves no token behind) → `{command, args,
+  scriptUrl, pairingToken, tailscaleAuthKey}`. `args` is `RunnerInstallArgs`
+  (`packages/contracts/src/runner-install.ts`, shared with the desktop app, PLQ-533).
+- **Tailscale** (PLQ-532, D51, migration 807, `tailscale.ts` client, `tailscale-routes.ts`,
+  `test/runners-tailscale.test.ts`, `test/tailscale-client.test.ts`): opt-in per org, admins only.
+  `GET|PUT|DELETE /tailscale` (status without secrets / connect with an OAuth client or API key,
+  verified by a token exchange and a device list / disconnect), `GET /tailscale/devices`,
+  `POST /tailscale/auth-keys` (one-time, pre-authorized, tagged, at most 1 h, returned once, never
+  stored). The secret is sealed with `TokenBox` (purpose `hive-runner-tailscale`); OAuth access
+  tokens are cached in memory per org until a minute before they expire. Only
+  `https://api.tailscale.com` is called (`fetch` resolved at call time; tests stub it).
 - **`/ws/runner` protocol v2** (`hub.ts`): server hello announces protocol 2 + features; runners
   without `protocol` in their hello speak v1. Per-run `seq` with `run.ack` (every 50 messages / 1 s
   / at `run.done`), duplicates ignored; `run.rejected` → failed run with a readable hint;

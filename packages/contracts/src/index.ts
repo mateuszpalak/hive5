@@ -49,3 +49,5 @@ export * from './worktree-cleanup.ts';
 export * from './server-messages.ts';
 export * from './run-events.ts';
 export * from './workflow-draft.ts';
+export * from './tailscale.ts';
+export * from './runner-install.ts';
