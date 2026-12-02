@@ -94,6 +94,19 @@ Device registry and the `/ws/runner` endpoint (PLAN §4a, docs/HIVE5-CORE.md §1
   `runner.orca.control_started|ended` (counts, never the text); switching a tool's import off ends
   only that tool's views. An older device answers `orcaLiveNotSupported` (the page keeps the
   preview).
+- **Orca handoff** (PLQ-546, D54, §17.9, `orca-handoff.ts`, migration 815,
+  `test/runners-orca-handoff.test.ts`): "Open in Orca" on a task. `GET /orca/handoffs?taskId=`
+  (the task's handoffs, the caller's own devices with `supported`, the dialog's draft: prompt, the
+  task's Linear key, its GitHub repository), `GET /orca/devices/:id/options` (Orca's repositories
+  and agents on the device), `POST /orca/handoffs {taskId, deviceId, repoId, repoName, agent,
+  prompt, linkLinear, outsideBilling: true}` (10/min), `DELETE /orca/handoffs/:id` (dismiss). Only
+  a person (an API token gets `orcaHandoffOnlyPerson`), only the device's owner, only with the
+  `orca` feature, only a device with `orca_handoff`; capability `orca-handoff`. Only the task's own
+  Linear issue is ever linked. Audit `runner.orca.handoff|handoff_failed|handoff_returned|
+  handoff_dismissed|handoff_expired` (never the prompt). A timer (`HIVE_ORCA_HANDOFF_POLL_MS`, 30 s)
+  asks the device about open handoffs; `done` becomes one untrusted system comment on the task
+  through `ctx.services.tasks.addComment` (claimed with a conditional update, reopened if the
+  comment fails), the task is never moved; open handoffs expire after 14 days.
 - **Rex** (PLQ-547, D54, §17.10, `test/runners-rex.test.ts`): an experiment, both directions.
   Behind the preview feature `rex` (off by default) and the server capability `rex`; `PATCH
   /devices/:id {integrations: {rex}}` stores export and import. Runners with `local_sessions_rex`

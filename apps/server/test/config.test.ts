@@ -61,6 +61,7 @@ describe('module settings (PLQ-530)', () => {
       workflowGatePollMs: 60_000,
       runnerResumeGraceMs: null,
       runnerLiveLeaseMs: null,
+      orcaHandoffPollMs: null,
       chatBatchMs: null,
       chatReminderTickMs: null,
       chatTtlSweepMs: null,

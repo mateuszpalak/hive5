@@ -247,6 +247,8 @@ struct Runner {
     local_rex: bool,
     /// the server relays live views of Orca terminals (`local_sessions_orca_live`, PLQ-545)
     local_orca_live: bool,
+    /// the server hands tasks to Orca when a person asks (`orca.handoff`, PLQ-546)
+    orca_handoff: bool,
     /// server attach id → daemon live attachment id (owner `runner`)
     live: Arc<std::sync::Mutex<HashMap<String, String>>>,
 }
@@ -300,6 +302,7 @@ pub async fn run(d: Arc<Daemon>, shared: Arc<RunnerShared>, mut stop: watch::Rec
         local_orca: false,
         local_rex: false,
         local_orca_live: false,
+        orca_handoff: false,
         live: Arc::default(),
     };
     r.update_active();
@@ -440,6 +443,7 @@ impl Runner {
         self.local_orca = server_has("local_sessions") && server_has("local_sessions_orca");
         self.local_rex = server_has("local_sessions") && server_has("local_sessions_rex");
         self.local_orca_live = self.local_live && self.local_orca && server_has("local_sessions_orca_live");
+        self.orca_handoff = server_has("orca_handoff");
         if let Some(id) = hello.get("deviceId").and_then(Value::as_str) {
             self.shared.set_device(id);
             if self.cfg.device_id.as_deref() != Some(id) {
@@ -468,7 +472,8 @@ impl Runner {
                 "local_sessions_rex",
                 "local_sessions_orca_live",
                 "sandbox_settings",
-                "egress_mcp"
+                "egress_mcp",
+                "orca_handoff"
             ]);
             // PLQ-554: what a job with the sandbox on gets here (the device page shows it)
             let sb = crate::runner::sandbox::status(self.d.cfg.isolation.sandbox, &self.d.caps);
@@ -890,6 +895,7 @@ impl Runner {
                 });
             }
             "claude.list" | "claude.read" => self.on_claude_request(t, &v),
+            "orca.handoff" => self.on_orca_handoff(&v),
             "local.attach" | "local.input" | "local.resize" | "local.detach" => self.on_live(t, &v),
             "hello" | "pong" => {}
             "error" => tracing::warn!(code = ?v.get("code"), message = ?v.get("message"), "runner: server error"),
@@ -1022,6 +1028,44 @@ impl Runner {
                 }
             }
         }
+    }
+
+    /// `orca.handoff` (§17.9, PLQ-546, D54): a person hands a task over to Orca (`options`,
+    /// `create`) or the server looks for the handed-off agent's result (`status`). Answered off the
+    /// event loop with `orca.handoff.result`.
+    fn on_orca_handoff(&self, v: &Value) {
+        use crate::workspace::orca_handoff;
+        let request_id = v.get("requestId").and_then(Value::as_str).unwrap_or("").to_string();
+        if !self.orca_handoff || request_id.is_empty() || request_id.len() > 100 {
+            return;
+        }
+        let op = v.get("op").and_then(Value::as_str).unwrap_or("").to_string();
+        let (d, tx, v) = (self.d.clone(), self.ws_tx.clone(), v.clone());
+        tokio::spawn(async move {
+            let env = crate::workspace::orca::OrcaEnv::from_process(d.cfg.orca_path.as_deref());
+            let answer = match env.locate() {
+                None => Err(crate::workspace::orca::not_found_message()),
+                Some(program) => match op.as_str() {
+                    "options" => orca_handoff::options(&program).await,
+                    "create" => match orca_handoff::CreateRequest::from_json(&v) {
+                        Ok(req) => orca_handoff::create(&program, &req).await,
+                        Err(e) => Err(e),
+                    },
+                    "status" => {
+                        let worktree = v.get("worktreeId").and_then(Value::as_str).unwrap_or("");
+                        orca_handoff::status(&program, worktree, v.get("paneKey").and_then(Value::as_str)).await
+                    }
+                    _ => Err("Unknown Orca handoff request".to_string()),
+                },
+            };
+            let msg = match answer {
+                Ok(result) => json!({"t": "orca.handoff.result", "requestId": request_id, "result": result}),
+                Err(e) => json!({"t": "orca.handoff.result", "requestId": request_id, "error": crate::util::truncate_chars(&e, 2000)}),
+            };
+            if let Some(tx) = tx {
+                let _ = tx.send(Message::Text(msg.to_string().into()));
+            }
+        });
     }
 
     /// `claude.list` / `claude.read` (§18): read-only, answered off the event loop.

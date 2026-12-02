@@ -3,15 +3,20 @@ import { Laptop, Network, SquareTerminal } from 'lucide-react';
 import { defineWebModule } from '@/shell';
 import { DevicesPanel } from './DevicesPanel';
 import { LocalNoticeWatcher } from './HerdrNotices';
+import { OrcaHandoffPanel } from './OrcaHandoffPanel';
 import { runnersMessages } from './messages';
 import { TailscalePanel } from './TailscaleSettings';
 import { vpsMessages } from './vps.messages';
 
 const { t } = runnersMessages;
 
-/** Runners (PLAN §4a): Settings → Devices (PLQ-534: "Add server (VPS)", Tailscale); PLQ-436: "Import from Claude Code"; PLQ-470: herdr live; PLQ-544: Orca sessions; PLQ-547: Rex sessions. */
+/** Runners (PLAN §4a): Settings → Devices (PLQ-534: "Add server (VPS)", Tailscale); PLQ-436: "Import from Claude Code"; PLQ-470: herdr live; PLQ-544: Orca sessions; PLQ-547: Rex sessions; PLQ-546: "Open in Orca" on a task. */
 export default defineWebModule({
   id: 'runners',
+  // PLQ-546 (D54): "Open in Orca" on a task (experimental feature `orca`)
+  slots: {
+    'task.panel': [{ id: 'runners.orca-handoff', order: 30, component: OrcaHandoffPanel }],
+  },
   routes: (parent) => [
     createRoute({ getParentRoute: () => parent, path: '/import/claude-code', component: lazyRouteComponent(() => import('./ClaudeImportPage'), 'ClaudeImportPage') }),
     // PLQ-470: live view of a herdr session on one of my devices

@@ -7,6 +7,7 @@ export * from './api.ts';
 export * from './api-errors.ts';
 export * from './modules.ts';
 export * from './runners.ts';
+export * from './orca-handoff.ts';
 export * from './attachments.ts';
 export * from './search.ts';
 export * from './a2a.ts';
