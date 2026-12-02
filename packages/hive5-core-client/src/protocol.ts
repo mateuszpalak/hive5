@@ -180,7 +180,7 @@ export interface CoreIsolationOptions {
   /**
    * 'auto' = bwrap when available, else none. 'seatbelt' = the macOS Seatbelt sandbox (needs the
    * `seatbelt` capability; works where `features` has `seatbelt`); `auto` does not pick it (desktop
-   * runner jobs ask for it explicitly, HIVE5-CORE.md §10.9).
+   * runner jobs ask for it explicitly, HIVE5-CORE.md §10.6).
    */
   sandbox?: 'none' | 'bwrap' | 'seatbelt' | 'auto';
   /** fail instead of falling back when the requested isolation is not available */
