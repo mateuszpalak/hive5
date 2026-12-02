@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { Agent, AgentRunHandle, AgentsService, AgentStatus, Id, JsonObject } from '@hive/contracts';
 
-import { AUTONOMY_LEVELS, agentGuardSettingsSchema, agentInvocationPolicySchema, reviewerSpecsSchema, type AgentDetails } from '@hive/contracts';
+import { AUTONOMY_LEVELS, agentGuardSettingsSchema, agentNetworkSettingSchema, agentInvocationPolicySchema, reviewerSpecsSchema, type AgentDetails } from '@hive/contracts';
 import type { AgentsUsageService } from '@hive/contracts';
 
 export type { AgentDetails, AgentRunDetails, PersistedRunEvent, AgentApproval, ProviderModel, ProviderInfo } from '@hive/contracts';
@@ -54,6 +54,8 @@ const agentFields = {
   runnerTarget: runnerTargetSchema,
   /** PLQ-540 / PLQ-541 (D52): up to 3 reviewer models; null = the agent's own model */
   reviewModels: reviewerSpecsSchema.nullable(),
+  /** PLQ-562: "Network access" (widening only within what the org permits; checked by the service) */
+  network: agentNetworkSettingSchema,
 };
 
 export const agentInputSchema = z.object({
@@ -77,6 +79,7 @@ export const agentInputSchema = z.object({
   /** PLQ-433: runs start read-only and wait for a human-approved plan */
   planFirst: z.boolean().default(false),
   reviewModels: agentFields.reviewModels.optional(),
+  network: agentFields.network.optional(),
 });
 export type AgentInput = z.input<typeof agentInputSchema>;
 export type AgentInputParsed = z.output<typeof agentInputSchema>;

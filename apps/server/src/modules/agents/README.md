@@ -592,3 +592,33 @@ Migration `235_agents_plan_first.sql`; contracts in `packages/contracts/src/plan
   while the default is unsaved) makes the restriction explicit. Without a sandbox (Windows,
   `sandbox: none`, the production server container) the proxy is a policy for tools that honour
   the proxy variables only (HIVE5-CORE §9.7).
+
+## Network access per agent (PLQ-562, D56)
+
+- **Setting** (migration 255): `agents.network_access` (`none` | `allowlist` | `allowlist_plus` |
+  `full`, default `allowlist`) and `agents.network_extra_domains` (only with `allowlist_plus`, at
+  most 50, validated like the org list). `Agent.network` on the wire; absent = `allowlist`.
+  Contracts: `packages/contracts/src/agent-network.ts`.
+- **Org permissions** (same migration): `agent_egress_settings.agent_extra_domains` and
+  `agent_full_access`, both off by default and for every existing org; part of `PUT /egress`
+  (absent = off). Org admins change them in Settings → Agent network.
+- **Combination** (`effectiveAgentEgress`, one pure function for the server and the UI):
+  - `allowlist`: `effectiveEgress(org, project)` unchanged (PLQ-555 / PLQ-560 behaviour).
+  - `allowlist_plus`: that list plus the agent's domains, when the list restricts the run at all.
+  - `full`: not restricted, also where the org or a project restricts.
+  - `none`: always restricted, `restrictedBy: 'agent'` (an explicit restriction: it fails closed
+    exactly like an admin-saved one): only the API domains of the agent's provider
+    (`EGRESS_DEFAULT_GROUPS` with the provider's id), and only those the org / project list keeps
+    when it restricts. The run's Hive5 tools come through the pinned MCP origin (`mcpOrigins`).
+  - A widening the org does not permit (any more) is applied as `allowlist` (`downgraded`).
+- **Saving** (`service.ts`): narrowing is always allowed; a new or changed `full`, or
+  `allowlist_plus` with domains, is refused with 403 `agent_network_not_permitted` unless the org
+  permits it. An unchanged setting is not checked again, so an agent whose permission was
+  withdrawn stays editable (its runs get the stricter result). Changes are audited as
+  `agent.safeguards.updated` with `fields: ['network']`.
+- **Runs**: server (hive5-core and the in-process runtime), device jobs (`RunnerJob.network`) and
+  every caller (chat, workflows, automations, reviews) go through `#egressFor`, so all of them honour
+  it. Each run records what it got in `agent_runs.network` (`AgentRunNetwork`: requested and applied
+  mode, restricted, entry count, downgrade reason) and adds a transcript line when the agent's setting
+  shaped it. The run page shows it as a chip and one line; the agent page shows the org-level result
+  (`AgentNetworkSummary`).

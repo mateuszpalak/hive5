@@ -2,7 +2,11 @@ import { z } from 'zod';
 import {
   DEFAULT_EGRESS_ORG_POLICY,
   EGRESS_DEFAULT_GROUPS,
+  effectiveAgentEgress,
   effectiveEgress,
+  type AgentEffectiveEgress,
+  type AgentNetworkPermissions,
+  type AgentNetworkSetting,
   egressOrgPolicySchema,
   egressProjectPolicySchema,
   roleAtLeast,
@@ -30,12 +34,18 @@ export interface Egress {
   removeProject(orgId: Id, userId: Id, projectId: Id): Promise<void>;
   /** what a run of this org (and project) gets */
   effective(orgId: Id, projectId: Id | null): Promise<EffectiveEgress>;
+  /** PLQ-562: what a run of this agent gets (the org / project list combined with the agent's "Network access") */
+  effectiveForAgent(orgId: Id, projectId: Id | null, agent: { provider: string; network?: AgentNetworkSetting | null }): Promise<AgentEffectiveEgress>;
+  /** PLQ-562: whether the org lets agents widen their network (both false when never saved) */
+  permissions(orgId: Id): Promise<AgentNetworkPermissions>;
 }
 
 interface OrgRow {
   enforced: boolean;
   includeDefaults: boolean;
   allow: string[];
+  agentExtraDomains: boolean;
+  agentFullAccess: boolean;
   updatedAt: IsoDate | Date;
 }
 
@@ -55,10 +65,13 @@ export function createEgress(ctx: ModuleContext): Egress {
   const { db } = ctx;
 
   async function orgRow(orgId: Id): Promise<OrgRow | null> {
-    const [row] = await db<OrgRow[]>`SELECT enforced, include_defaults, allow, updated_at FROM agent_egress_settings WHERE org_id = ${orgId}`;
+    const [row] = await db<OrgRow[]>`SELECT enforced, include_defaults, allow, agent_extra_domains, agent_full_access, updated_at FROM agent_egress_settings WHERE org_id = ${orgId}`;
     return row ?? null;
   }
-  const orgPolicy = (row: OrgRow | null): EgressOrgPolicy => (row ? { enforced: row.enforced, includeDefaults: row.includeDefaults, allow: row.allow } : { ...DEFAULT_EGRESS_ORG_POLICY });
+  const orgPolicy = (row: OrgRow | null): EgressOrgPolicy =>
+    row
+      ? { enforced: row.enforced, includeDefaults: row.includeDefaults, allow: row.allow, agentExtraDomains: row.agentExtraDomains, agentFullAccess: row.agentFullAccess }
+      : { ...DEFAULT_EGRESS_ORG_POLICY };
   const override = (r: ProjectRow): EgressProjectOverride => ({
     projectId: r.projectId,
     projectName: r.projectName,
@@ -85,10 +98,11 @@ export function createEgress(ctx: ModuleContext): Egress {
 
     async setOrg(orgId, userId, policy) {
       await db`
-        INSERT INTO agent_egress_settings (org_id, enforced, include_defaults, allow, updated_by)
-        VALUES (${orgId}, ${policy.enforced}, ${policy.includeDefaults}, ${policy.allow}, ${userId})
+        INSERT INTO agent_egress_settings (org_id, enforced, include_defaults, allow, agent_extra_domains, agent_full_access, updated_by)
+        VALUES (${orgId}, ${policy.enforced}, ${policy.includeDefaults}, ${policy.allow}, ${policy.agentExtraDomains}, ${policy.agentFullAccess}, ${userId})
         ON CONFLICT (org_id) DO UPDATE SET enforced = EXCLUDED.enforced, include_defaults = EXCLUDED.include_defaults,
-          allow = EXCLUDED.allow, updated_by = EXCLUDED.updated_by, updated_at = now()`;
+          allow = EXCLUDED.allow, agent_extra_domains = EXCLUDED.agent_extra_domains, agent_full_access = EXCLUDED.agent_full_access,
+          updated_by = EXCLUDED.updated_by, updated_at = now()`;
       await ctx.audit({ orgId, actor: { kind: 'user', id: userId }, action: 'agent.egress.org', target: orgId, data: { ...policy } });
       return policy;
     },
@@ -118,6 +132,17 @@ export function createEgress(ctx: ModuleContext): Egress {
       const [row] = projectId ? await projectRows(orgId, projectId) : [];
       return effectiveEgress(stored ? orgPolicy(stored) : null, row ? override(row).policy : null);
     },
+
+    async effectiveForAgent(orgId, projectId, agent) {
+      const stored = await orgRow(orgId);
+      const [row] = projectId ? await projectRows(orgId, projectId) : [];
+      return effectiveAgentEgress(stored ? orgPolicy(stored) : null, row ? override(row).policy : null, agent);
+    },
+
+    async permissions(orgId) {
+      const row = await orgRow(orgId);
+      return { agentExtraDomains: row?.agentExtraDomains ?? false, agentFullAccess: row?.agentFullAccess ?? false };
+    },
   };
 }
 
@@ -127,7 +152,8 @@ const projectIdParam = z.object({ projectId: z.string().uuid('Invalid identifier
  * PLQ-555 routes (mounted at /api/agents):
  * - `GET /egress`: the org policy, the project overrides and the default list (members read it:
  *   the UI says what agents cannot reach)
- * - `PUT /egress {enforced, includeDefaults, allow}`: the org policy (admins)
+ * - `PUT /egress {enforced, includeDefaults, allow, agentExtraDomains?, agentFullAccess?}`: the org policy (admins;
+ *   PLQ-562: the two agent permissions default to false when absent)
  * - `PUT /egress/projects/:projectId {enforce, add, remove}` · `DELETE …`: a project's override (admins)
  */
 export function registerEgressRoutes(ctx: ModuleContext, egress: Egress): void {

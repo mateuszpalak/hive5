@@ -1,9 +1,10 @@
 import { readFile } from 'node:fs/promises';
 import { agentManifestSchema } from '@hive/plugin-sdk';
-import { planFirstSupport, type AgentRunHandle, type Id } from '@hive/contracts';
+import { agentNetworkRefusal, planFirstSupport, type AgentNetworkSetting, type AgentRunHandle, type Id } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, HttpError, notFound, resolveItemFile, sm } from '../../sdk.ts';
 import { createRunAccess } from './access.ts';
+import type { Egress } from './egress.ts';
 import type { ProvidersServiceImpl } from './providers.ts';
 import * as repo from './repo.ts';
 import { assertProviderModel } from './run-model.ts';
@@ -11,9 +12,11 @@ import type { RunManager } from './runner.ts';
 import { createUsageService } from './usage.ts';
 import { agentInputSchema, agentPatchSchema, type AgentDetails, type AgentInput, type AgentInputParsed, type AgentPatch, type AgentsServiceImpl } from './types.ts';
 
+const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
+
 export function createAgentsService(
   ctx: ModuleContext,
-  deps: { runs: RunManager; providers: ProvidersServiceImpl },
+  deps: { runs: RunManager; providers: ProvidersServiceImpl; egress?: Egress | null },
 ): AgentsServiceImpl & {
   archiveAgent(agentId: Id): Promise<void>;
   archiveMarketplaceAgents(orgId: Id, slug: string): Promise<number>;
@@ -49,6 +52,20 @@ export function createAgentsService(
     if (planFirst !== true) return;
     const support = planFirstSupport((await providers.info()).find((p) => p.id === provider));
     if (support.status === 'unsupported') throw new HttpError(400, 'plan_first_unsupported', support.reason);
+  }
+
+  /**
+   * PLQ-562: narrowing is always allowed; widening ("allowlist + extra domains" with domains, "Full
+   * access") only when the org permits it (Settings → Agent network). An unchanged setting is not
+   * checked again, so an agent whose permission was withdrawn later can still be edited (its runs
+   * apply the stricter result).
+   */
+  async function validateNetwork(orgId: Id, setting: AgentNetworkSetting | undefined, existing?: AgentNetworkSetting): Promise<void> {
+    if (!setting || (existing && existing.mode === setting.mode && sameList(existing.extraDomains, setting.extraDomains))) return;
+    if (setting.mode !== 'full' && setting.mode !== 'allowlist_plus') return;
+    const refusal = agentNetworkRefusal(setting, (await deps.egress?.permissions(orgId)) ?? {});
+    if (refusal === 'full_access_not_permitted') throw new HttpError(403, 'agent_network_not_permitted', sm('agentFullNetworkNotPermitted'));
+    if (refusal) throw new HttpError(403, 'agent_network_not_permitted', sm('agentExtraDomainsNotPermitted'));
   }
 
   /** v3: owner / allowlist must be members of the org */
@@ -90,6 +107,7 @@ export function createAgentsService(
       await validate(orgId, input);
       await validateRunner(orgId, input.runnerTarget, actingUserId);
       await validatePlanFirst(input.provider, input.planFirst);
+      await validateNetwork(orgId, input.network);
       if (input.invocationPolicy?.allowlist.length) await validateMembers(orgId, input.invocationPolicy.allowlist, 'List of people who can call the agent');
       if (input.slug && (await repo.getAgentBySlug(ctx.db, orgId, input.slug))) input.slug = await repo.uniqueSlug(ctx.db, orgId, input.slug);
       const agent = await repo.insertAgent(ctx.db, orgId, input, {
@@ -99,7 +117,13 @@ export function createAgentsService(
         ...(source?.version ? { version: source.version } : {}),
       });
       await emitAgent('agent.created', agent);
-      await ctx.audit({ orgId, actor: actingUserId ? { kind: 'user', id: actingUserId } : { kind: 'system' }, action: 'agent.created', target: agent.id, data: { name: agent.name } });
+      await ctx.audit({
+        orgId,
+        actor: actingUserId ? { kind: 'user', id: actingUserId } : { kind: 'system' },
+        action: 'agent.created',
+        target: agent.id,
+        data: { name: agent.name, ...(input.network && input.network.mode !== 'allowlist' ? { network: input.network } : {}) },
+      });
       return agent;
     },
 
@@ -110,23 +134,25 @@ export function createAgentsService(
       await validate(existing.orgId, { ...patch, provider: patch.provider ?? existing.provider, model: patch.model ?? (patch.provider ? undefined : existing.model) });
       if (patch.runnerTarget !== undefined && patch.runnerTarget !== existing.runnerTarget) await validateRunner(existing.orgId, patch.runnerTarget, actingUserId);
       if (patch.planFirst !== undefined || patch.provider !== undefined) await validatePlanFirst(patch.provider ?? existing.provider, patch.planFirst ?? existing.planFirst);
+      await validateNetwork(existing.orgId, patch.network, existing.network);
       if (patch.ownerId) await validateMembers(existing.orgId, [patch.ownerId], 'Agent owner');
       if (patch.invocationPolicy?.allowlist.length) await validateMembers(existing.orgId, patch.invocationPolicy.allowlist, 'List of people who can call the agent');
-      const { disabled, ...fields } = patch;
-      const rowPatch: repo.AgentRowPatch = { ...fields };
+      const { disabled, network, ...fields } = patch;
+      const rowPatch: repo.AgentRowPatch = { ...fields, ...(network ? { networkAccess: network.mode, networkExtraDomains: network.extraDomains } : {}) };
       if (disabled === true && !existing.disabledAt) Object.assign(rowPatch, { disabledAt: new Date().toISOString(), disabledBy: actingUserId });
       if (disabled === false && existing.disabledAt) Object.assign(rowPatch, { disabledAt: null, disabledBy: null });
       const updated = await repo.updateAgentRow(ctx.db, agentId, rowPatch);
       if (!updated) throw notFound(sm('agentNotFound'));
       await emitAgent('agent.updated', updated);
-      const safeguards = (['ownerId', 'invocationPolicy', 'guards'] as const).filter((k) => patch[k] !== undefined);
+      const networkChanged = network !== undefined && (network.mode !== existing.network?.mode || !sameList(network.extraDomains, existing.network?.extraDomains ?? []));
+      const safeguards = [...(['ownerId', 'invocationPolicy', 'guards'] as const).filter((k) => patch[k] !== undefined), ...(networkChanged ? (['network'] as const) : [])];
       if (safeguards.length || disabled !== undefined) {
         await ctx.audit({
           orgId: existing.orgId,
           actor: actingUserId ? { kind: 'user', id: actingUserId } : { kind: 'system' },
           action: 'agent.safeguards.updated',
           target: agentId,
-          data: { fields: safeguards, ...(disabled !== undefined ? { disabled } : {}) },
+          data: { fields: safeguards, ...(disabled !== undefined ? { disabled } : {}), ...(networkChanged ? { network } : {}) },
         });
       }
       return updated;

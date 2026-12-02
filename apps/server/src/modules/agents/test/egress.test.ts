@@ -167,7 +167,7 @@ describe('egress settings and server runs (hive5-core)', () => {
   it('an enforced org list reaches the session as the proxy policy, narrowed and extended per project', async () => {
     const saved = await s.api<{ org: unknown }>('PUT', '/api/agents/egress', owner.token, { enforced: true, includeDefaults: true, allow: ['Registry.Corp.example', 'registry.corp.example'] });
     expect(saved.status).toBe(200);
-    expect(saved.body.org).toEqual({ enforced: true, includeDefaults: true, allow: ['registry.corp.example'] });
+    expect(saved.body.org).toEqual({ enforced: true, includeDefaults: true, allow: ['registry.corp.example'], agentExtraDomains: false, agentFullAccess: false });
 
     const plain = await run({});
     expect(plain.run.status).toBe('succeeded');
@@ -207,6 +207,110 @@ describe('egress settings and server runs (hive5-core)', () => {
     expect((await run({ projectId: otherProjectId })).start?.isolation?.network).toBe(true);
     expect((await s.api('DELETE', `/api/agents/egress/projects/${projectId}`, owner.token)).status).toBe(200);
     expect((await run({ projectId })).start?.isolation?.network).toBe(true);
+  });
+});
+
+describe('PLQ-562: network access per agent', () => {
+  let s: Awaited<ReturnType<typeof coreServer>>;
+  let owner: AuthTokenResponse;
+  let member: AuthTokenResponse;
+
+  beforeAll(async () => {
+    s = await coreServer();
+    owner = await s.login('owner@example.com', 'Owner');
+    member = await s.login('member@example.com', 'Member');
+  });
+  afterAll(async () => {
+    await s?.close();
+  });
+
+  const create = (token: string, network: unknown) => s.api<{ agent: AgentDetails; error?: { code: string } }>('POST', '/api/agents', token, { name: 'Net', permissions: 'ask_first', network });
+  const runOf = async (agentId: string) => {
+    const runId = (await s.api<{ run: AgentRunDetails }>('POST', `/api/agents/${agentId}/runs`, owner.token, { prompt: 'Go' })).body.run.id;
+    const done = await waitFor(async () => {
+      const r = (await s.api<{ run: AgentRunDetails; events: PersistedRunEvent[] }>('GET', `/api/agents/runs/${runId}`, owner.token)).body;
+      return r.run.finishedAt ? r : null;
+    });
+    return { ...done, start: s.starts().find((p) => p.labels?.['hive.runId'] === runId) ?? null };
+  };
+  const claude = ['anthropic.com', '*.anthropic.com', 'claude.ai', '*.claude.ai', 'claude.com', '*.claude.com'];
+
+  it('new agents get the allowlist; existing behaviour is unchanged and recorded on the run', async () => {
+    const agent = (await s.api<{ agent: AgentDetails }>('POST', '/api/agents', owner.token, { name: 'Plain' })).body.agent;
+    expect(agent.network).toEqual({ mode: 'allowlist', extraDomains: [] });
+    const r = await runOf(agent.id);
+    expect(r.start?.isolation?.network).toEqual(serverNet([]));
+    expect(r.run.network).toEqual({ requested: 'allowlist', access: 'allowlist', restricted: true, entries: EGRESS_DEFAULT_ALLOWLIST.length, downgraded: null });
+  });
+
+  it('"No network": only the provider domains and the pinned MCP origin, even where the org does not restrict', async () => {
+    const agent = (await create(member.token, { mode: 'none', extraDomains: ['ignored.example'] })).body.agent;
+    expect(agent.network).toEqual({ mode: 'none', extraDomains: [] });
+    const r = await runOf(agent.id);
+    expect(r.run.status).toBe('succeeded');
+    expect(r.start?.isolation?.network).toEqual(serverNet(claude, false));
+    expect(said(r.events, 'Network: none (the agent')).toBe(true);
+    expect(r.run.network).toMatchObject({ access: 'none', restricted: true, entries: claude.length });
+
+    // an org that switched the restriction off: the agent still narrows (an explicit restriction)
+    await s.api('PUT', '/api/agents/egress', owner.token, { enforced: false, includeDefaults: true, allow: [] });
+    expect((await runOf(agent.id)).start?.isolation?.network).toEqual(serverNet(claude, false));
+    // a project / org list without the provider: "none" never adds what the list removed
+    await s.api('PUT', '/api/agents/egress', owner.token, { enforced: true, includeDefaults: false, allow: ['claude.ai'] });
+    expect((await runOf(agent.id)).start?.isolation?.network).toEqual(serverNet(['claude.ai'], false));
+    await s.hive.db`DELETE FROM agent_egress_settings`;
+  });
+
+  it('widening is refused unless the org permits it; validation is strict', async () => {
+    expect((await create(owner.token, { mode: 'full', extraDomains: [] })).status).toBe(403);
+    const refused = await create(owner.token, { mode: 'allowlist_plus', extraDomains: ['api.partner.example'] });
+    expect(refused.status).toBe(403);
+    expect(refused.body.error?.code).toBe('agent_network_not_permitted');
+    expect((await create(owner.token, { mode: 'allowlist_plus', extraDomains: ['10.0.0.1'] })).status).toBe(400);
+    expect((await create(owner.token, { mode: 'everything', extraDomains: [] })).status).toBe(400);
+    // "allowlist + own domains" without domains widens nothing
+    expect((await create(owner.token, { mode: 'allowlist_plus', extraDomains: [] })).status).toBe(201);
+    const plain = (await create(owner.token, { mode: 'allowlist' })).body.agent;
+    expect((await s.api('PATCH', `/api/agents/${plain.id}`, owner.token, { network: { mode: 'full', extraDomains: [] } })).status).toBe(403);
+  });
+
+  it('a permitted widening reaches the run; a withdrawn permission gives the stricter result and keeps the agent editable', async () => {
+    const perms = await s.api<{ org: unknown }>('PUT', '/api/agents/egress', owner.token, {
+      enforced: true,
+      includeDefaults: true,
+      allow: ['registry.corp.example'],
+      agentExtraDomains: true,
+      agentFullAccess: true,
+    });
+    expect(perms.body.org).toMatchObject({ agentExtraDomains: true, agentFullAccess: true });
+    expect((await s.api<EgressSettingsResponse>('GET', '/api/agents/egress', member.token)).body.org).toMatchObject({ agentExtraDomains: true, agentFullAccess: true });
+
+    const plus = await create(member.token, { mode: 'allowlist_plus', extraDomains: ['API.Partner.example', 'api.partner.example'] });
+    expect(plus.status).toBe(201);
+    expect(plus.body.agent.network).toEqual({ mode: 'allowlist_plus', extraDomains: ['api.partner.example'] });
+    const p = await runOf(plus.body.agent.id);
+    expect(p.start?.isolation?.network).toEqual(serverNet(['registry.corp.example', 'api.partner.example']));
+    expect(said(p.events, "the agent's own domain (api.partner.example)")).toBe(true);
+
+    const full = (await create(owner.token, { mode: 'full', extraDomains: [] })).body.agent;
+    const f = await runOf(full.id);
+    expect(f.start?.isolation?.network).toBe(true);
+    expect(f.run.network).toMatchObject({ access: 'full', restricted: false });
+    expect(said(f.events, 'Network: not restricted (the agent')).toBe(true);
+
+    // the admin withdraws both: runs fall back to the allowlist, editing other fields still works
+    await s.api('PUT', '/api/agents/egress', owner.token, { enforced: true, includeDefaults: true, allow: ['registry.corp.example'] });
+    const down = await runOf(full.id);
+    expect(down.start?.isolation?.network).toEqual(serverNet(['registry.corp.example']));
+    expect(down.run.network).toMatchObject({ requested: 'full', access: 'allowlist', restricted: true, downgraded: 'full_access_not_permitted' });
+    expect(said(down.events, 'which the organization no longer permits')).toBe(true);
+    expect((await runOf(plus.body.agent.id)).start?.isolation?.network).toEqual(serverNet(['registry.corp.example']));
+    const edit = await s.api('PATCH', `/api/agents/${full.id}`, owner.token, { name: 'Renamed', network: { mode: 'full', extraDomains: [] } });
+    expect(edit.status).toBe(200);
+    // narrowing is always allowed
+    expect((await s.api('PATCH', `/api/agents/${full.id}`, owner.token, { network: { mode: 'none', extraDomains: [] } })).status).toBe(200);
+    // and widening back is refused again
+    expect((await s.api('PATCH', `/api/agents/${full.id}`, owner.token, { network: { mode: 'full', extraDomains: [] } })).status).toBe(403);
   });
 });
 
@@ -332,6 +436,32 @@ describe('device runs and the in-process runtime', () => {
     expect(start.job.runId).toBe(runId);
     expect(start.job.network).toEqual({ mode: 'proxy', includeDefaults: true, allow: ['registry.corp.example', 'hive.example'] });
     expect(start.job.mcp?.url).toBe('https://hive.example/mcp/run');
+    await device.close();
+  });
+
+  it('PLQ-562: a "No network" agent sends only the provider domains and the MCP origin to the device, and records it', async () => {
+    const reg = (await api<RegisterDeviceResponse>('POST', '/api/runners/devices', owner.token, { name: 'Dev none', os: 'linux' })).body;
+    const agent = (
+      await api<{ agent: AgentDetails }>('POST', '/api/agents', owner.token, {
+        name: 'Offline',
+        runnerTarget: `device:${reg.device.id}`,
+        permissions: 'ask_first',
+        network: { mode: 'none', extraDomains: [] },
+      })
+    ).body.agent;
+    const device = new FakeDevice();
+    await device.connect(base, reg.token, ['seq', 'resume', 'approvals', 'mcp', 'repo_paths', 'egress_proxy', 'egress_mcp']);
+    const runId = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, owner.token, { prompt: 'Fix' })).body.run.id;
+    const start = await runStart(device);
+    expect(start.job.runId).toBe(runId);
+    expect(start.job.network).toEqual({
+      mode: 'proxy',
+      includeDefaults: false,
+      allow: ['anthropic.com', '*.anthropic.com', 'claude.ai', '*.claude.ai', 'claude.com', '*.claude.com'],
+      mcpOrigins: ['https://hive.example'],
+    });
+    const run = await waitFor(async () => (await api<{ run: AgentRunDetails }>('GET', `/api/agents/runs/${runId}`, owner.token)).body.run.network);
+    expect(run).toMatchObject({ access: 'none', restricted: true, entries: 6 });
     await device.close();
   });
 
