@@ -15,6 +15,7 @@
 pub mod herdr;
 pub mod herdr_live;
 pub mod orca;
+pub mod orca_live;
 pub mod rex;
 
 use std::future::Future;
@@ -205,8 +206,9 @@ struct HubState {
 }
 
 /// The daemon's state of one tool (settings, last import, version): what the runner reports to the
-/// server and what an imported-session read is checked against. herdr keeps its own richer
-/// [`herdr::HerdrHub`]; Orca (and later tools) use this one.
+/// server and what an imported-session read or live view is checked against. herdr keeps its own
+/// richer [`herdr::HerdrHub`]; Orca (and later tools) use this one, whose export state stays in
+/// the adapter.
 pub struct ImportHub {
     source: &'static str,
     state: Mutex<HubState>,

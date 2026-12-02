@@ -1,15 +1,20 @@
-//! Orca integration (docs/HIVE5-CORE.md §17.9, PLQ-544, D54): the second [`ExternalWorkspace`]
-//! adapter, **import only** so far (the export of Hive5 sessions into Orca is PLQ-545).
+//! Orca integration (docs/HIVE5-CORE.md §17.9, PLQ-544, PLQ-545, D54): the second
+//! [`ExternalWorkspace`] adapter.
 //!
 //! Orca (<https://github.com/stablyai/orca>, MIT) is a desktop "IDE for agents" with a headless
 //! runtime. Its local socket protocol is undocumented, so the adapter talks to the `orca` CLI and
-//! only ever runs these read-only commands:
+//! only ever runs these commands:
 //!
 //! - `orca status --json`: is the runtime reachable, which version (the probe);
 //! - `orca agent list --json` and `orca terminal list --json`: the agents and the terminals they
 //!   run in (the import);
 //! - `orca terminal read --terminal <handle> --screen --json`: what one terminal shows (the
-//!   preview).
+//!   preview, and the polled live view in [`super::orca_live`]);
+//! - `orca worktree list --json` and `orca terminal create --worktree=path:<worktree>
+//!   --title=<title> --command=<attach line> --json`: a Hive5 session shown in Orca (the export),
+//!   recognised again after a restart by its title (`Hive5: <name> [<session id>]`);
+//! - `orca terminal send --terminal <handle> --text=<keys> --json`: what a person typed in the
+//!   live view (D38; never anything Hive5 makes up).
 //!
 //! Every call has a timeout and a cap on the output it reads, runs without a shell and without
 //! stdin, and its answer is **data**: ids are checked before they reach an argv, texts are trimmed
@@ -26,7 +31,10 @@ use std::time::{Duration, Instant};
 use serde_json::Value;
 use tokio::io::AsyncReadExt;
 
-use super::{CheckError, ExportCandidate, ExternalWorkspace, ImportHub, ImportSnapshot, IntegrationSettings, LocalSession, Probe};
+use std::collections::{HashMap, HashSet};
+
+use super::{Capabilities, CheckError, ExportCandidate, ExternalWorkspace, ImportHub, ImportSnapshot, IntegrationSettings, LocalSession, Probe};
+use crate::herdr::AttachCommand;
 
 /// `LocalSession.source`, the settings key and the experimental feature id (D54)
 pub const ID: &str = "orca";
@@ -44,6 +52,13 @@ const PROBE_EVERY: Duration = Duration::from_secs(30);
 const MAX_IMPORTED: usize = 200;
 const MAX_READ_LINES: u32 = 400;
 const MAX_HANDLE: usize = 64;
+/// label a Hive5 session carries to stay out of Orca (`hive.orca=off`)
+pub const LABEL_NO_EXPORT: &str = "hive.orca";
+/// the start of an exported terminal's title (`Hive5: <name> [<session id>]`)
+const EXPORT_TITLE_PREFIX: &str = "Hive5: ";
+/// a session outside every Orca worktree is looked at again after this long (not every pass)
+const OUTSIDE_RECHECK: Duration = Duration::from_secs(60);
+const MAX_SESSION_ID: usize = 100;
 
 /// `orca:local:<terminal handle>`
 pub fn local_id(handle: &str) -> String {
@@ -98,6 +113,8 @@ pub fn map_sessions(agents: &Value, terminals: &Value) -> Vec<LocalSession> {
         local(t, "executionHostId")
             && t.get("orphaned").and_then(Value::as_bool) != Some(true)
             && t.get("handle").and_then(Value::as_str).is_some_and(valid_handle)
+            // our own exported terminals are Hive5 sessions, not Orca's agents
+            && t.get("title").and_then(Value::as_str).and_then(exported_session).is_none()
     };
     let mut out: Vec<LocalSession> = Vec::new();
     let mut seen = std::collections::HashSet::new();
@@ -154,6 +171,148 @@ pub fn screen_text(result: &Value, lines: u32) -> String {
         .collect();
     let skip = rows.len().saturating_sub(lines as usize);
     rows[skip..].join("\n")
+}
+
+// ---- export (Hive5 → Orca) -------------------------------------------------------------------
+
+/// Sessions to export: alive, not opted out (`hive.orca=off`).
+pub fn candidates(sessions: &[crate::types::CoreSession]) -> Vec<ExportCandidate> {
+    super::candidates(sessions, LABEL_NO_EXPORT)
+}
+
+/// A Hive5 session id that may go into a title and an attach line (`s_<uuid>`; letters, digits,
+/// `-`, `_`).
+pub fn valid_session_id(id: &str) -> bool {
+    !id.is_empty() && id.len() <= MAX_SESSION_ID && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+/// The title of the Orca terminal that shows a Hive5 session; it is how the export recognises its
+/// terminals after a restart (Orca keeps a custom title over the program's own).
+pub fn export_title(name: &str, session_id: &str) -> String {
+    format!("{EXPORT_TITLE_PREFIX}{} [{session_id}]", clean(name, 40))
+}
+
+/// The Hive5 session an exported terminal's title names (`Hive5: <name> [<id>]`), if any.
+pub fn exported_session(title: &str) -> Option<&str> {
+    let inner = title.strip_prefix(EXPORT_TITLE_PREFIX)?.strip_suffix(']')?;
+    let id = &inner[inner.rfind('[')? + 1..];
+    valid_session_id(id).then_some(id)
+}
+
+/// POSIX single quotes (sh, bash, zsh and fish read `'\''` as one quote).
+fn sh_quote(s: &str) -> String {
+    format!("'{}'", s.replace('\'', "'\\''"))
+}
+
+/// The line Orca types into the terminal's login shell (`--command` is typed, not executed):
+/// `exec` so the tab ends with the session, the daemon's state dir and socket as flags (the
+/// shell's environment is Orca's, not the daemon's).
+pub fn attach_line(cmd: &AttachCommand, session_id: &str) -> String {
+    format!(
+        "exec {} --state-dir {} --socket {} attach {} --control",
+        sh_quote(&cmd.exe.to_string_lossy()),
+        sh_quote(&cmd.state_dir.to_string_lossy()),
+        sh_quote(&cmd.socket.to_string_lossy()),
+        sh_quote(session_id)
+    )
+}
+
+/// `worktree list` result → the paths of this computer's worktrees a terminal can open in.
+pub fn worktree_paths(result: &Value) -> Vec<String> {
+    let empty = Vec::new();
+    result
+        .get("worktrees")
+        .and_then(Value::as_array)
+        .unwrap_or(&empty)
+        .iter()
+        .filter(|w| w.get("hostId").and_then(Value::as_str).is_none_or(|h| h == LOCAL_HOST))
+        .filter(|w| w.get("isArchived").and_then(Value::as_bool) != Some(true) && w.get("isBare").and_then(Value::as_bool) != Some(true))
+        .filter_map(|w| w.get("path").and_then(Value::as_str))
+        .filter(|p| p.len() <= 1000 && Path::new(p).is_absolute() && !p.chars().any(char::is_control))
+        .map(str::to_string)
+        .collect()
+}
+
+/// The Orca worktree a folder belongs to (the deepest one that contains it). Orca opens a
+/// terminal only in a worktree it knows, so a session elsewhere is not exported.
+pub fn worktree_for<'a>(worktrees: &'a [String], cwd: &str) -> Option<&'a str> {
+    let cwd = Path::new(cwd);
+    worktrees.iter().filter(|w| cwd.starts_with(Path::new(w.as_str()))).max_by_key(|w| w.len()).map(String::as_str)
+}
+
+/// Opens Orca terminals for Hive5 sessions. A session is exported once per daemon lifetime:
+/// closing its terminal in Orca is respected (no reopening). After a daemon restart, terminals
+/// whose title names a live Hive5 session count as exported (no duplicates).
+#[derive(Debug, Default)]
+pub struct Exporter {
+    exported: HashSet<String>,
+    /// sessions outside every Orca worktree, and when that was found
+    outside: HashMap<String, Instant>,
+}
+
+impl Exporter {
+    pub fn exported_count(&self) -> usize {
+        self.exported.len()
+    }
+
+    /// sessions that are not exported because no Orca worktree contains their folder
+    pub fn outside_count(&self) -> usize {
+        self.outside.len()
+    }
+
+    /// One pass; returns how many terminals were opened.
+    pub async fn sync(&mut self, program: &Path, sessions: &[ExportCandidate], cmd: &AttachCommand) -> Result<usize, String> {
+        let alive: HashSet<&str> = sessions.iter().map(|s| s.id.as_str()).collect();
+        self.exported.retain(|id| alive.contains(id.as_str()));
+        self.outside.retain(|id, _| alive.contains(id.as_str()));
+        let due: Vec<&ExportCandidate> = sessions
+            .iter()
+            .filter(|s| valid_session_id(&s.id) && !self.exported.contains(&s.id))
+            .filter(|s| self.outside.get(&s.id).is_none_or(|at| at.elapsed() >= OUTSIDE_RECHECK))
+            .collect();
+        if due.is_empty() {
+            return Ok(0);
+        }
+        // terminals that already show a Hive5 session (after a daemon restart)
+        let terminals = call(program, &["terminal", "list"]).await?;
+        for t in terminals.get("terminals").and_then(Value::as_array).into_iter().flatten() {
+            if t.get("executionHostId").and_then(Value::as_str).is_some_and(|h| h != LOCAL_HOST) {
+                continue;
+            }
+            if let Some(id) = t.get("title").and_then(Value::as_str).and_then(exported_session) {
+                if alive.contains(id) {
+                    self.exported.insert(id.to_string());
+                }
+            }
+        }
+        if due.iter().all(|s| self.exported.contains(&s.id)) {
+            return Ok(0);
+        }
+        let worktrees = worktree_paths(&call(program, &["worktree", "list"]).await?);
+        let mut opened = 0;
+        for s in due {
+            if self.exported.contains(&s.id) {
+                continue;
+            }
+            let Some(worktree) = worktree_for(&worktrees, &s.cwd) else {
+                self.outside.insert(s.id.clone(), Instant::now());
+                continue;
+            };
+            self.outside.remove(&s.id);
+            let args = [
+                "terminal".to_string(),
+                "create".to_string(),
+                format!("--worktree=path:{worktree}"),
+                format!("--title={}", export_title(&s.name, &s.id)),
+                format!("--command={}", attach_line(cmd, &s.id)),
+            ];
+            let args: Vec<&str> = args.iter().map(String::as_str).collect();
+            call(program, &args).await?;
+            self.exported.insert(s.id.clone());
+            opened += 1;
+        }
+        Ok(opened)
+    }
 }
 
 // ---- the CLI ---------------------------------------------------------------------------------
@@ -283,17 +442,32 @@ pub fn parse_status(result: &Value) -> Status {
 // ---- the adapter -----------------------------------------------------------------------------
 
 /// Orca as an [`ExternalWorkspace`]: `orca status` probe, `agent list` + `terminal list` import,
-/// `terminal read --screen` reads. No export yet (PLQ-545) and no live view.
+/// `terminal read --screen` reads, `terminal create` export (PLQ-545) and a polled live view
+/// ([`super::orca_live`]).
 pub struct OrcaWorkspace {
     env: OrcaEnv,
     program: Option<PathBuf>,
     status: Status,
     probed_at: Option<Instant>,
+    /// how an exported terminal reaches the daemon (None: no export)
+    cmd: Option<AttachCommand>,
+    exporter: Exporter,
 }
 
 impl OrcaWorkspace {
     pub fn new(env: OrcaEnv) -> Self {
-        Self { env, program: None, status: Status::default(), probed_at: None }
+        Self { env, program: None, status: Status::default(), probed_at: None, cmd: None, exporter: Exporter::default() }
+    }
+
+    /// Export Hive5 sessions with this attach command (the daemon's own executable and socket).
+    pub fn with_export(mut self, cmd: AttachCommand) -> Self {
+        self.cmd = Some(cmd);
+        self
+    }
+
+    /// sessions not exported because no Orca worktree contains their folder
+    pub fn outside_count(&self) -> usize {
+        self.exporter.outside_count()
     }
 
     /// what the last probe found
@@ -309,6 +483,10 @@ impl OrcaWorkspace {
 impl ExternalWorkspace for OrcaWorkspace {
     fn id(&self) -> &'static str {
         ID
+    }
+
+    fn capabilities(&self) -> Capabilities {
+        Capabilities { live: true, handoff: false }
     }
 
     async fn probe(&mut self) -> Probe {
@@ -346,16 +524,19 @@ impl ExternalWorkspace for OrcaWorkspace {
         }
     }
 
+    /// Orca answers and there is an attach command; not on Windows, where Orca's shell is not a
+    /// POSIX one and the attach line would need other quoting.
     fn can_export(&self) -> bool {
-        false
+        cfg!(unix) && self.cmd.is_some() && self.program.is_some() && self.status.reachable
     }
 
-    async fn export(&mut self, _sessions: &[ExportCandidate]) -> Result<usize, String> {
-        Ok(0)
+    async fn export(&mut self, sessions: &[ExportCandidate]) -> Result<usize, String> {
+        let (Some(program), Some(cmd)) = (self.program.clone(), self.cmd.clone()) else { return Ok(0) };
+        self.exporter.sync(&program, sessions, &cmd).await
     }
 
     fn exported_count(&self) -> usize {
-        0
+        self.exporter.exported_count()
     }
 
     async fn read(&self, id: &str, lines: Option<u32>) -> Result<String, String> {
@@ -388,17 +569,18 @@ pub fn effective_settings(paths: &crate::paths::Paths, cfg: &crate::config::Conf
     crate::runner::RunnerConfig::load(paths).orca.or(cfg.orca)
 }
 
-/// Background loop of the daemon: an import pass every 5 s while the import is on. Nothing runs
-/// (no process is started) while it is off.
+/// Background loop of the daemon: a pass every 5 s while the import or the export is on (import:
+/// Orca's agents; export: Hive5 sessions as Orca terminals). Nothing runs (no process is started)
+/// while both are off.
 pub async fn run(d: Arc<crate::daemon::Daemon>) {
     let mut stop = d.shutdown_signal();
     let mut wake = d.orca.wake_signal();
-    let mut orca = OrcaWorkspace::new(OrcaEnv::from_process(d.cfg.orca_path.as_deref()));
+    let cmd = AttachCommand { exe: d.self_exe.clone(), socket: d.paths.socket.clone(), state_dir: d.paths.state.clone() };
+    let mut orca = OrcaWorkspace::new(OrcaEnv::from_process(d.cfg.orca_path.as_deref())).with_export(cmd);
     loop {
-        // export is PLQ-545: only the import runs, whatever the stored switch says
-        let settings = IntegrationSettings { export: false, import: d.orca.settings().import };
+        let settings = d.orca.settings();
         if settings.any() {
-            let out = super::pass(&mut orca, settings, Vec::new).await;
+            let out = super::pass(&mut orca, settings, || candidates(&d.list(None, None, None, false))).await;
             d.orca.record(out.snapshot, orca.version(), out.error);
         }
         tokio::select! {
@@ -480,6 +662,43 @@ mod tests {
         assert_eq!(down.error.as_deref(), Some("Orca is not running (start the Orca app)"));
         let odd = parse_status(&json!({"runtime": {"reachable": false, "state": "starting", "appVersion": "1.0 $(x)"}}));
         assert_eq!((odd.version, odd.error.as_deref()), (None, Some("Orca is not ready (starting)")));
+    }
+
+    #[test]
+    fn export_titles_name_the_session_and_are_recognised() {
+        let title = export_title("Fix\u{1b}[31m the [login]", "s_0b7e-11");
+        assert_eq!(title, "Hive5: Fix [31m the [login] [s_0b7e-11]");
+        assert_eq!(exported_session(&title), Some("s_0b7e-11"));
+        for other in ["Hive5: x [s 1]", "Hive5: x [s_1", "Fix [s_1]", "Hive5: [;rm]", "Hive5: x []"] {
+            assert_eq!(exported_session(other), None, "{other}");
+        }
+        assert!(!valid_session_id(&"a".repeat(101)));
+    }
+
+    #[test]
+    fn the_attach_line_quotes_every_path() {
+        let cmd = AttachCommand { exe: "/Applications/Hive 5.app/hive5-core".into(), socket: "/tmp/a'b.sock".into(), state_dir: "/st".into() };
+        assert_eq!(
+            attach_line(&cmd, "s_1"),
+            "exec '/Applications/Hive 5.app/hive5-core' --state-dir '/st' --socket '/tmp/a'\\''b.sock' attach 's_1' --control"
+        );
+    }
+
+    #[test]
+    fn a_folder_exports_into_the_deepest_worktree_that_contains_it() {
+        let wts = worktree_paths(&json!({"worktrees": [
+            {"path": "/r/shop", "hostId": "local"},
+            {"path": "/r/shop/.worktrees/fix", "hostId": "local"},
+            {"path": "/r/old", "isArchived": true},
+            {"path": "/r/remote", "hostId": "ssh-box"},
+            {"path": "relative"},
+            {"path": "/r/bare", "isBare": true},
+        ]}));
+        assert_eq!(wts, vec!["/r/shop", "/r/shop/.worktrees/fix"]);
+        assert_eq!(worktree_for(&wts, "/r/shop/src"), Some("/r/shop"));
+        assert_eq!(worktree_for(&wts, "/r/shop/.worktrees/fix/a"), Some("/r/shop/.worktrees/fix"));
+        assert_eq!(worktree_for(&wts, "/r/shop-other"), None, "a sibling with the same prefix is not inside");
+        assert_eq!(worktree_for(&wts, "/r/old"), None);
     }
 
     #[test]

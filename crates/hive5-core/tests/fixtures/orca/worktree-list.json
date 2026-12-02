@@ -1,0 +1,175 @@
+{
+  "id": "b89a5f7f-0000-4000-8000-000000000006",
+  "ok": true,
+  "result": {
+    "worktrees": [
+      {
+        "id": "11111111-1111-4111-8111-111111111111::/home/user/src/shop",
+        "identity": {
+          "key": "wt2:local:a85c7dd1-0000-4000-8000-000000000001",
+          "executionHostId": "local",
+          "instanceId": "a85c7dd1-0000-4000-8000-000000000001"
+        },
+        "instanceId": "a85c7dd1-0000-4000-8000-000000000001",
+        "repoId": "11111111-1111-4111-8111-111111111111",
+        "hostId": "local",
+        "path": "/home/user/src/shop",
+        "head": "0000000000000000000000000000000000000abc",
+        "branch": "refs/heads/main",
+        "isBare": false,
+        "isMainWorktree": true,
+        "displayName": "main",
+        "displayNameMode": "automatic",
+        "comment": "",
+        "linkedIssue": null,
+        "linkedPR": null,
+        "linkedLinearIssue": null,
+        "isArchived": false,
+        "isUnread": false,
+        "isPinned": false,
+        "sortOrder": 1795371815802,
+        "lastActivityAt": 1796083764838,
+        "workspaceStatus": "in-progress",
+        "parentWorktreeId": null,
+        "childWorktreeIds": [],
+        "lineage": null,
+        "git": {
+          "path": "/home/user/src/shop",
+          "head": "0000000000000000000000000000000000000abc",
+          "branch": "refs/heads/main",
+          "isBare": false,
+          "isMainWorktree": true
+        },
+        "linkedItems": []
+      },
+      {
+        "id": "11111111-1111-4111-8111-111111111111::/home/user/src/shop-feature",
+        "identity": {
+          "key": "wt2:local:a85c7dd1-0000-4000-8000-000000000002",
+          "executionHostId": "local",
+          "instanceId": "a85c7dd1-0000-4000-8000-000000000002"
+        },
+        "instanceId": "a85c7dd1-0000-4000-8000-000000000002",
+        "repoId": "11111111-1111-4111-8111-111111111111",
+        "hostId": "local",
+        "path": "/home/user/src/shop-feature",
+        "head": "0000000000000000000000000000000000000abc",
+        "branch": "refs/heads/main",
+        "isBare": false,
+        "isMainWorktree": false,
+        "displayName": "feature",
+        "displayNameMode": "automatic",
+        "comment": "",
+        "linkedIssue": null,
+        "linkedPR": null,
+        "linkedLinearIssue": null,
+        "isArchived": false,
+        "isUnread": false,
+        "isPinned": false,
+        "sortOrder": 1795371815802,
+        "lastActivityAt": 1796083764838,
+        "workspaceStatus": "in-progress",
+        "parentWorktreeId": null,
+        "childWorktreeIds": [],
+        "lineage": null,
+        "git": {
+          "path": "/home/user/src/shop-feature",
+          "head": "0000000000000000000000000000000000000abc",
+          "branch": "refs/heads/main",
+          "isBare": false,
+          "isMainWorktree": false
+        },
+        "linkedItems": []
+      },
+      {
+        "id": "11111111-1111-4111-8111-111111111111::/home/user/src/old",
+        "identity": {
+          "key": "wt2:local:a85c7dd1-0000-4000-8000-000000000003",
+          "executionHostId": "local",
+          "instanceId": "a85c7dd1-0000-4000-8000-000000000003"
+        },
+        "instanceId": "a85c7dd1-0000-4000-8000-000000000003",
+        "repoId": "11111111-1111-4111-8111-111111111111",
+        "hostId": "local",
+        "path": "/home/user/src/old",
+        "head": "0000000000000000000000000000000000000abc",
+        "branch": "refs/heads/main",
+        "isBare": false,
+        "isMainWorktree": true,
+        "displayName": "main",
+        "displayNameMode": "automatic",
+        "comment": "",
+        "linkedIssue": null,
+        "linkedPR": null,
+        "linkedLinearIssue": null,
+        "isArchived": true,
+        "isUnread": false,
+        "isPinned": false,
+        "sortOrder": 1795371815802,
+        "lastActivityAt": 1796083764838,
+        "workspaceStatus": "in-progress",
+        "parentWorktreeId": null,
+        "childWorktreeIds": [],
+        "lineage": null,
+        "git": {
+          "path": "/home/user/src/old",
+          "head": "0000000000000000000000000000000000000abc",
+          "branch": "refs/heads/main",
+          "isBare": false,
+          "isMainWorktree": true
+        },
+        "linkedItems": []
+      },
+      {
+        "id": "11111111-1111-4111-8111-111111111111::/home/user/src/remote",
+        "identity": {
+          "key": "wt2:ssh-box:a85c7dd1-0000-4000-8000-000000000004",
+          "executionHostId": "ssh-box",
+          "instanceId": "a85c7dd1-0000-4000-8000-000000000004"
+        },
+        "instanceId": "a85c7dd1-0000-4000-8000-000000000004",
+        "repoId": "11111111-1111-4111-8111-111111111111",
+        "hostId": "ssh-box",
+        "path": "/home/user/src/remote",
+        "head": "0000000000000000000000000000000000000abc",
+        "branch": "refs/heads/main",
+        "isBare": false,
+        "isMainWorktree": true,
+        "displayName": "main",
+        "displayNameMode": "automatic",
+        "comment": "",
+        "linkedIssue": null,
+        "linkedPR": null,
+        "linkedLinearIssue": null,
+        "isArchived": false,
+        "isUnread": false,
+        "isPinned": false,
+        "sortOrder": 1795371815802,
+        "lastActivityAt": 1796083764838,
+        "workspaceStatus": "in-progress",
+        "parentWorktreeId": null,
+        "childWorktreeIds": [],
+        "lineage": null,
+        "git": {
+          "path": "/home/user/src/remote",
+          "head": "0000000000000000000000000000000000000abc",
+          "branch": "refs/heads/main",
+          "isBare": false,
+          "isMainWorktree": true
+        },
+        "linkedItems": []
+      }
+    ],
+    "hostScope": {
+      "hostIds": [
+        "local"
+      ],
+      "omittedHostIds": []
+    },
+    "totalCount": 4,
+    "truncated": false
+  },
+  "_meta": {
+    "runtimeId": "00000000-0000-4000-8000-000000000001"
+  }
+}
