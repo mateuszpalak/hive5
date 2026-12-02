@@ -46,6 +46,8 @@ export const CORE_CAPABILITIES = [
   'sandbox-network',
   /** `isolation.sandbox: 'seatbelt'`: a macOS Seatbelt profile per session, network only through the egress proxy in `proxy` mode (PLQ-553) */
   'seatbelt',
+  /** `isolation.network.mcpOrigins`: the session's own MCP servers stay reachable in `proxy` mode, also on loopback, LAN and tailnet addresses (PLQ-560) */
+  'egress-mcp',
 ] as const;
 export type CoreCapability = (typeof CORE_CAPABILITIES)[number];
 

@@ -34,7 +34,8 @@
             "egress-proxy",
             "cgroup-limits",
             "sandbox-network",
-            "seatbelt"
+            "seatbelt",
+            "egress-mcp"
           ]
         }
       }

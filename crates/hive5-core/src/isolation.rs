@@ -378,6 +378,9 @@ pub struct Plan {
     /// `network.mode: proxy`: the session's egress allowlist (normalized; §9.7)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub egress: Option<Vec<String>>,
+    /// `network.mcpOrigins` (PLQ-560): the session's own MCP servers the proxy lets through
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mcp_origins: Vec<crate::egress::McpOrigin>,
     /// cgroup v2 limits of the session (§9.5); None = rlimits only
     #[serde(default)]
     pub cgroup: Option<crate::cgroup::CgroupPlan>,
@@ -429,6 +432,46 @@ impl Plan {
     }
 }
 
+/// Parse `isolation.network.mcpOrigins` (PLQ-560); duplicates are dropped.
+fn mcp_origins(raw: &[String]) -> RpcResult<Vec<crate::egress::McpOrigin>> {
+    if raw.len() > crate::egress::MAX_MCP_ORIGINS {
+        return Err(RpcError::invalid_params(format!("isolation.network.mcpOrigins: at most {} entries", crate::egress::MAX_MCP_ORIGINS)));
+    }
+    let mut out: Vec<crate::egress::McpOrigin> = Vec::new();
+    for r in raw {
+        let o = crate::egress::parse_mcp_origin(r).map_err(|m| RpcError::invalid_params(format!("isolation.network.mcpOrigins: {m}")))?;
+        if !out.contains(&o) {
+            out.push(o);
+        }
+    }
+    Ok(out)
+}
+
+/// Every MCP origin of a plan must be the origin of one of the session's `http` / `sse` MCP
+/// servers (PLQ-560): the exception is for the session's own tools, never a general way to a
+/// private address. Sessions without MCP servers (terminals) may pin nothing.
+pub fn check_mcp_origins(plan: &Plan, servers: Option<&BTreeMap<String, serde_json::Value>>) -> RpcResult<()> {
+    let urls: Vec<crate::egress::McpOrigin> = servers
+        .into_iter()
+        .flatten()
+        .filter(|(_, c)| matches!(c.get("type").and_then(serde_json::Value::as_str), Some("http" | "sse")))
+        .filter_map(|(_, c)| c.get("url").and_then(serde_json::Value::as_str).and_then(crate::egress::url_origin))
+        .collect();
+    match plan.mcp_origins.iter().find(|o| !urls.contains(o)) {
+        Some(o) => {
+            Err(RpcError::invalid_params(format!("isolation.network.mcpOrigins: {} is not the origin of an http MCP server of this session", o.authority())))
+        }
+        None => Ok(()),
+    }
+}
+
+/// The loopback port the egress bridge listens on for the proxy inside a bwrap sandbox: 3128,
+/// unless a bridged MCP origin (PLQ-560) needs that port, then the next free one.
+pub fn sandbox_proxy_port(plan: &Plan) -> u16 {
+    let taken = |p: u16| plan.mcp_origins.iter().any(|o| o.is_no_proxy_loopback() && o.port == p);
+    (crate::sandbox::SANDBOX_PROXY_PORT..).find(|p| !taken(*p)).unwrap_or(crate::sandbox::SANDBOX_PROXY_PORT)
+}
+
 /// Decide the isolation for a spawn. `uid_for_key` allocates a uid for a run-as key.
 pub fn plan(
     caps: &Caps,
@@ -454,8 +497,14 @@ pub fn plan(
                 let allow = crate::egress::session_allowlist(p.include_defaults.unwrap_or(true), p.allow.as_deref().unwrap_or_default())
                     .map_err(|m| RpcError::invalid_params(format!("isolation.network.allow: {m}")))?;
                 plan.egress = Some(allow);
+                plan.mcp_origins = mcp_origins(p.mcp_origins.as_deref().unwrap_or_default())?;
             }
         },
+    }
+    if let Some(NetworkOption::Policy(p)) = o.network.as_ref() {
+        if p.mode != NetworkMode::Proxy && p.mcp_origins.as_ref().is_some_and(|m| !m.is_empty()) {
+            return Err(RpcError::invalid_params("isolation.network.mcpOrigins: only in network mode proxy"));
+        }
     }
 
     if let Some(key) = o.run_as_key.as_deref().filter(|k| !k.is_empty()) {
@@ -668,7 +717,13 @@ pub fn seatbelt_spec(
     } else {
         Network::None
     };
-    Spec { deny_read: deny, read_only, writable, network, keychain_home: if helpers.keychain { home } else { None } }
+    // PLQ-560: the session's own MCP servers on loopback (on NO_PROXY, so connected directly)
+    let mcp_ports = if matches!(network, Network::Proxy(Some(_))) {
+        plan.mcp_origins.iter().filter(|o| o.is_no_proxy_loopback()).map(|o| o.port).collect()
+    } else {
+        Vec::new()
+    };
+    Spec { deny_read: deny, read_only, writable, network, mcp_ports, keychain_home: if helpers.keychain { home } else { None } }
 }
 
 /// Wrap `argv` in bwrap (§9.4). `ro` are extra read-only binds, `binds` read-write ones.
@@ -676,7 +731,7 @@ pub fn seatbelt_spec(
 /// session then has no host network (no `--share-net`, only `lo` in its own namespace) and
 /// reaches the daemon's egress proxy through the bind-mounted unix socket.
 pub fn bwrap_argv(plan: &Plan, cwd: &Path, ro: &[PathBuf], binds: &[PathBuf], argv: &[String], helpers: &crate::sandbox::Helpers) -> Vec<String> {
-    use crate::sandbox::{SANDBOX_EGRESS_SOCKET, SANDBOX_PROXY_PORT};
+    use crate::sandbox::SANDBOX_EGRESS_SOCKET;
     let Some(bwrap) = &plan.bwrap else { return argv.to_vec() };
     let exe = helpers.exe.as_ref().map(|e| e.to_string_lossy().into_owned());
     let mut a: Vec<String> = Vec::new();
@@ -754,12 +809,30 @@ pub fn bwrap_argv(plan: &Plan, cwd: &Path, ro: &[PathBuf], binds: &[PathBuf], ar
             "--socket".into(),
             SANDBOX_EGRESS_SOCKET.into(),
             "--listen".into(),
-            format!("127.0.0.1:{SANDBOX_PROXY_PORT}"),
-            "--".into(),
+            format!("127.0.0.1:{}", sandbox_proxy_port(plan)),
         ]);
+        // PLQ-560: the session's own MCP servers on the host's loopback (`http://127.0.0.1:<port>`,
+        // on NO_PROXY, so the client connects directly): the same address inside the sandbox's own
+        // loopback, tunnelled through the proxy, which lets exactly this origin through
+        for o in plan.mcp_origins.iter().filter(|o| o.is_no_proxy_loopback()) {
+            for listen in bridge_listen_addrs(o) {
+                a.extend(["--forward".into(), format!("{listen}={}", o.authority())]);
+            }
+        }
+        a.push("--".into());
     }
     a.extend(argv.iter().cloned());
     a
+}
+
+/// Where the egress bridge listens inside the sandbox for a loopback MCP origin: the address the
+/// client connects to (`localhost` may resolve to either loopback address).
+fn bridge_listen_addrs(o: &crate::egress::McpOrigin) -> Vec<String> {
+    match o.host.as_str() {
+        "::1" => vec![format!("[::1]:{}", o.port)],
+        "localhost" => vec![format!("127.0.0.1:{}", o.port), format!("[::1]:{}", o.port)],
+        _ => vec![format!("127.0.0.1:{}", o.port)],
+    }
 }
 
 /// `--ro-bind` / `--symlink` arguments for [`ETC_BINDS`] below `etc` (a parameter for tests).
@@ -1086,7 +1159,12 @@ mod tests {
         let with = |network: Option<NetworkOption>| IsolationOptions { sandbox: Some(SandboxMode::Bwrap), network, ..Default::default() };
         let run = |o: IsolationOptions| plan(&caps, &cfg, Some(&o), &[], true, |_| Ok(1));
         let policy = |mode, allow: Option<Vec<&str>>, include_defaults| {
-            Some(NetworkOption::Policy(NetworkPolicy { mode, allow: allow.map(|a| a.into_iter().map(String::from).collect()), include_defaults }))
+            Some(NetworkOption::Policy(NetworkPolicy {
+                mode,
+                allow: allow.map(|a| a.into_iter().map(String::from).collect()),
+                include_defaults,
+                mcp_origins: None,
+            }))
         };
         // unchanged default: direct network, no proxy, bwrap keeps --share-net
         for o in [with(None), with(Some(NetworkOption::Enabled(true))), with(policy(NetworkMode::Direct, None, None))] {
@@ -1137,6 +1215,72 @@ mod tests {
                 "/usr/bin/env"
             ])
         );
+        // PLQ-560: loopback MCP origins are bridged at the same address inside the sandbox (the
+        // proxy port moves when an origin needs 3128); other origins go through the proxy
+        let mcp = |origins: Vec<&str>| {
+            let mut p = with(policy(NetworkMode::Proxy, None, None));
+            if let Some(NetworkOption::Policy(n)) = p.network.as_mut() {
+                n.mcp_origins = Some(origins.into_iter().map(String::from).collect());
+            }
+            run(p)
+        };
+        let p = mcp(vec!["http://127.0.0.1:8787", "http://localhost:3128", "https://hive.example-c.ts.net", "http://[::1]:9000"]).unwrap();
+        assert_eq!(p.mcp_origins.len(), 4);
+        assert_eq!(sandbox_proxy_port(&p), 3129);
+        let a = bwrap_argv(&p, Path::new("/tmp"), &[], &[], &["/usr/bin/env".into()], &helpers);
+        let bridge = a.iter().position(|x| x == "egress-bridge").unwrap();
+        assert_eq!(
+            a[bridge..],
+            s(&[
+                "egress-bridge",
+                "--socket",
+                crate::sandbox::SANDBOX_EGRESS_SOCKET,
+                "--listen",
+                "127.0.0.1:3129",
+                "--forward",
+                "127.0.0.1:8787=127.0.0.1:8787",
+                "--forward",
+                "127.0.0.1:3128=localhost:3128",
+                "--forward",
+                "[::1]:3128=localhost:3128",
+                "--forward",
+                "[::1]:9000=[::1]:9000",
+                "--",
+                "/usr/bin/env"
+            ])
+        );
+        assert_eq!(sandbox_proxy_port(&mcp(vec!["http://127.0.0.1:8787"]).unwrap()), 3128);
+        // duplicates collapse; bad origins, too many and a non-proxy mode are refused
+        assert_eq!(mcp(vec!["http://127.0.0.1:8787", "HTTP://127.0.0.1:8787"]).unwrap().mcp_origins.len(), 1);
+        for bad in [vec!["http://127.0.0.1:8787/mcp/run"], vec!["127.0.0.1:8787"], vec!["http://u@h.example:1"]] {
+            let e = mcp(bad).unwrap_err();
+            assert!(e.message.contains("isolation.network.mcpOrigins"), "{}", e.message);
+        }
+        let many: Vec<String> = (0..=crate::egress::MAX_MCP_ORIGINS).map(|i| format!("http://127.0.0.1:{}", 9000 + i)).collect();
+        assert!(mcp(many.iter().map(String::as_str).collect()).is_err());
+        let direct_with_origins = IsolationOptions {
+            network: Some(NetworkOption::Policy(NetworkPolicy {
+                mode: NetworkMode::Direct,
+                allow: None,
+                include_defaults: None,
+                mcp_origins: Some(vec!["http://127.0.0.1:1".into()]),
+            })),
+            ..with(None)
+        };
+        assert!(run(direct_with_origins).unwrap_err().message.contains("only in network mode proxy"));
+        // the origins must belong to the session's own http MCP servers
+        let p = mcp(vec!["http://127.0.0.1:8787", "https://hive.example-c.ts.net"]).unwrap();
+        let mut servers = BTreeMap::new();
+        servers.insert("hive".to_string(), serde_json::json!({"type": "http", "url": "http://127.0.0.1:8787/mcp/run"}));
+        assert!(check_mcp_origins(&p, Some(&servers)).unwrap_err().message.contains("hive.example-c.ts.net:443"));
+        servers.insert("tail".to_string(), serde_json::json!({"type": "sse", "url": "https://hive.example-c.ts.net/mcp"}));
+        check_mcp_origins(&p, Some(&servers)).unwrap();
+        let mut stdio = BTreeMap::new();
+        stdio.insert("hive".to_string(), serde_json::json!({"type": "stdio", "command": "http://127.0.0.1:8787/x"}));
+        assert!(check_mcp_origins(&p, Some(&stdio)).is_err());
+        assert!(check_mcp_origins(&p, None).is_err(), "terminals pin nothing");
+        check_mcp_origins(&run(with(None)).unwrap(), None).unwrap();
+
         // direct sessions get the filter but neither the socket nor the bridge
         let direct = run(with(None)).unwrap();
         let a = bwrap_argv(&direct, Path::new("/tmp"), &[], &[], &["/usr/bin/env".into()], &helpers);
@@ -1249,6 +1393,11 @@ mod tests {
         assert_eq!(seatbelt_spec(&direct, &repo, &[], &[], &[], &helpers, &env).network, Network::Direct);
         let off = Plan { egress: None, network: false, ..plan.clone() };
         assert_eq!(seatbelt_spec(&off, &repo, &[], &[], &[], &helpers, &env).network, Network::None);
+        // PLQ-560: loopback MCP origins on NO_PROXY become allowed ports; others go through the proxy
+        let origin = |h: &str, p: u16| crate::egress::McpOrigin { host: h.into(), port: p };
+        let mcp = Plan { mcp_origins: vec![origin("127.0.0.1", 8787), origin("hive.example-c.ts.net", 443), origin("localhost", 3000)], ..plan.clone() };
+        assert_eq!(seatbelt_spec(&mcp, &repo, &[], &[], &[], &helpers, &env).mcp_ports, vec![8787, 3000]);
+        assert!(seatbelt_spec(&mcp, &repo, &[], &[], &[], &crate::sandbox::Helpers::default(), &env).mcp_ports.is_empty(), "no proxy: nothing");
 
         // sandbox_argv: sandbox-exec in front, the program last; bwrap plans are unchanged
         let a = sandbox_argv(&plan, &repo, &[], &binds, &["/usr/bin/env".into()], &helpers, &env);

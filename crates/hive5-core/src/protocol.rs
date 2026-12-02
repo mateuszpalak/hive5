@@ -57,6 +57,9 @@ pub const CAPABILITIES: &[&str] = &[
     // isolation.sandbox: seatbelt (macOS Seatbelt profile per session, network only through the
     // egress proxy in proxy mode; `features`: seatbelt where sandbox-exec works) (§9.10, PLQ-553)
     "seatbelt",
+    // isolation.network.mcpOrigins: the session's own MCP servers reachable in proxy mode, also on
+    // loopback / LAN / tailnet addresses (bridged into bwrap, allowed by Seatbelt) (§9.7, PLQ-560)
+    "egress-mcp",
 ];
 
 /// The Hive5 server REST/WS contract revision this build was written against

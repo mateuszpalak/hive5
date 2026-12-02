@@ -172,6 +172,8 @@ fn schemas() -> Value {
                             ("mode", enum_of(&["direct", "proxy", "none"])),
                             ("allow", json!({"type": "array", "items": {"type": "string"}})),
                             ("includeDefaults", s("boolean")),
+                            // PLQ-560 (capability egress-mcp): origins of the session's own MCP servers
+                            ("mcpOrigins", json!({"type": "array", "items": {"type": "string"}, "maxItems": 8})),
                         ],
                         &["mode"],
                     ),

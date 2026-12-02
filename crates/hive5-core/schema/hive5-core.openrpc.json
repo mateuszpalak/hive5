@@ -2177,6 +2177,13 @@
                   },
                   "includeDefaults": {
                     "type": "boolean"
+                  },
+                  "mcpOrigins": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "maxItems": 8
                   }
                 },
                 "required": [

@@ -16,7 +16,8 @@
     "egress-proxy",
     "cgroup-limits",
     "sandbox-network",
-    "seatbelt"
+    "seatbelt",
+    "egress-mcp"
   ],
   "x-results": {
     "server.hello": {
@@ -427,6 +428,16 @@
               "null"
             ],
             "description": "start from the built-in default allowlist (default true); `false` = only `allow`"
+          },
+          "mcpOrigins": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "`proxy` only (capability `egress-mcp`, PLQ-560): origins `http(s)://host[:port]` of the\nsession's own HTTP MCP servers; each must be the origin of an `http` / `sse` URL in\n`agent.mcpServers`. The session reaches exactly these `host:port` pairs without an allowlist\nentry, also on loopback, private and CGNAT addresses (Hive5's tools on `127.0.0.1`, a LAN\nor a tailnet); under bwrap a loopback origin is bridged into the sandbox, under Seatbelt\nits port is allowed (at most 8)"
           }
         },
         "required": [

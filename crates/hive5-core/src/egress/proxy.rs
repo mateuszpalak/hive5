@@ -16,7 +16,7 @@ use tokio::net::TcpStream;
 use tokio::sync::Semaphore;
 use tokio::task::JoinHandle;
 
-use super::{forbidden_address, normalize_host, Allowlist};
+use super::{forbidden_address, mcp_origin_may_reach, normalize_host, Allowlist, McpOrigin};
 
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
@@ -121,6 +121,9 @@ enum Denied {
 /// What the proxy lets through and how it reaches the network.
 pub struct ProxyPolicy {
     allow: Allowlist,
+    /// the session's own MCP servers (PLQ-560): exact `host:port`, allowed without an allowlist
+    /// entry and also on loopback, private and CGNAT addresses ([`mcp_origin_may_reach`])
+    mcp_origins: Vec<McpOrigin>,
     resolver: Arc<dyn Resolver>,
     dialer: Arc<dyn Dialer>,
 }
@@ -131,7 +134,13 @@ impl ProxyPolicy {
     }
 
     pub fn with_network(allow: Allowlist, resolver: Arc<dyn Resolver>, dialer: Arc<dyn Dialer>) -> Self {
-        Self { allow, resolver, dialer }
+        Self { allow, mcp_origins: Vec::new(), resolver, dialer }
+    }
+
+    /// Pin the session's MCP origins (PLQ-560, `isolation.network.mcpOrigins`).
+    pub fn with_mcp_origins(mut self, origins: Vec<McpOrigin>) -> Self {
+        self.mcp_origins = origins;
+        self
     }
 
     /// Check `host:port`, resolve it once, check every address and connect to a checked one.
@@ -141,7 +150,9 @@ impl ProxyPolicy {
             return Err(Denied::Invalid);
         }
         let blocked = |reason| Denied::Blocked(Blocked { host: host.clone(), port, reason });
-        if host.parse::<IpAddr>().is_ok() || !self.allow.matches(&host) {
+        // exactly the host and port of one of the session's own MCP servers (PLQ-560)
+        let pinned = self.mcp_origins.iter().any(|o| o.host == host && o.port == port);
+        if !pinned && (host.parse::<IpAddr>().is_ok() || !self.allow.matches(&host)) {
             return Err(blocked(BlockReason::NotAllowed));
         }
         let addrs = match tokio::time::timeout(RESOLVE_TIMEOUT, self.resolver.resolve(&host, port)).await {
@@ -149,7 +160,7 @@ impl ProxyPolicy {
             _ => return Err(Denied::Unreachable),
         };
         // one forbidden answer refuses the host: a name that points inside is never "mostly public"
-        if let Some(kind) = addrs.iter().find_map(|a| forbidden_address(a.ip())) {
+        if let Some(kind) = addrs.iter().filter(|a| !(pinned && mcp_origin_may_reach(a.ip()))).find_map(|a| forbidden_address(a.ip())) {
             return Err(blocked(BlockReason::ForbiddenAddress(kind)));
         }
         for addr in addrs {
@@ -472,7 +483,79 @@ where
     if !rest.is_empty() {
         up.write_all(&rest).await?;
     }
-    tokio::io::copy_bidirectional(&mut s, &mut up).await.map(|_| ())
+    if connect {
+        return tokio::io::copy_bidirectional(&mut s, &mut up).await.map(|_| ());
+    }
+    forward_one_response(s, up).await
+}
+
+/// Plain HTTP: one request per client connection. The request went upstream with `Connection:
+/// close`, but a server may still answer `keep-alive` (Node's SSE responses do, PLQ-560), and the
+/// client would then send its next request, in proxy form, on this connection straight to the
+/// upstream, which rejects it. So the response head is rewritten to `Connection: close` as well.
+/// Informational answers (`100 Continue`) pass unchanged; `101 Switching Protocols` and everything
+/// after a final head is copied as it is.
+async fn forward_one_response<S>(s: S, up: TcpStream) -> io::Result<()>
+where
+    S: AsyncRead + AsyncWrite + Unpin,
+{
+    let (mut cr, mut cw) = tokio::io::split(s);
+    let (mut ur, mut uw) = up.into_split();
+    let upload = async {
+        let _ = tokio::io::copy(&mut cr, &mut uw).await;
+        let _ = uw.shutdown().await;
+    };
+    let download = async {
+        let mut buf = Vec::new();
+        loop {
+            let Ok((head, rest)) = read_head(&mut ur, std::mem::take(&mut buf)).await else { break };
+            let (head, more) = response_head(&head);
+            if cw.write_all(&head).await.is_err() {
+                break;
+            }
+            if more {
+                buf = rest;
+                continue;
+            }
+            if cw.write_all(&rest).await.is_ok() {
+                let _ = tokio::io::copy(&mut ur, &mut cw).await;
+            }
+            break;
+        }
+        let _ = cw.shutdown().await;
+    };
+    tokio::pin!(download);
+    tokio::select! {
+        () = &mut download => {}
+        () = upload => download.await,
+    }
+    Ok(())
+}
+
+/// A response head (without the blank line) as the client gets it, with the blank line, and
+/// whether another head follows (`1xx` other than `101`). Final heads lose their `Connection`,
+/// `Keep-Alive` and `Proxy-Connection` headers and get `Connection: close`.
+fn response_head(head: &[u8]) -> (Vec<u8>, bool) {
+    let status = head.split(|b| *b == b' ').nth(1).unwrap_or_default();
+    let informational = status.len() == 3 && status[0] == b'1';
+    let mut out = Vec::with_capacity(head.len() + 24);
+    if informational || status == b"101" {
+        out.extend_from_slice(head);
+        out.extend_from_slice(b"\r\n\r\n");
+        return (out, informational && status != b"101");
+    }
+    for (i, line) in head.split(|b| *b == b'\n').enumerate() {
+        let line = line.strip_suffix(b"\r").unwrap_or(line);
+        let name = line.split(|b| *b == b':').next().unwrap_or_default();
+        let name = String::from_utf8_lossy(name);
+        if i > 0 && ["connection", "keep-alive", "proxy-connection"].iter().any(|h| name.trim().eq_ignore_ascii_case(h)) {
+            continue;
+        }
+        out.extend_from_slice(line);
+        out.extend_from_slice(b"\r\n");
+    }
+    out.extend_from_slice(b"Connection: close\r\n\r\n");
+    (out, false)
 }
 
 // ---- SOCKS5 (RFC 1928, no authentication, CONNECT only) ---------------------------------------
@@ -621,13 +704,17 @@ mod tests {
     }
 
     async fn fixture(allow: &[&str], names: &[(&str, &str)]) -> Fixture {
+        fixture_with(allow, names, vec![]).await
+    }
+
+    async fn fixture_with(allow: &[&str], names: &[(&str, &str)], mcp: Vec<McpOrigin>) -> Fixture {
         let up = upstream().await;
         let mut table: HashMap<String, Vec<IpAddr>> = HashMap::new();
         for (n, ip) in names {
             table.entry(n.to_string()).or_default().push(ip.parse().unwrap());
         }
         let dialer = Arc::new(ToUpstream { upstream: up, dialed: Mutex::new(vec![]) });
-        let policy = ProxyPolicy::with_network(Allowlist::parse(allow).unwrap(), Arc::new(FakeResolver(table)), dialer.clone());
+        let policy = ProxyPolicy::with_network(Allowlist::parse(allow).unwrap(), Arc::new(FakeResolver(table)), dialer.clone()).with_mcp_origins(mcp);
         let blocked = Arc::new(Mutex::new(Vec::new()));
         let b2 = blocked.clone();
         let proxy = EgressProxy::start(policy, true, None, "test", Arc::new(move |b: &Blocked| b2.lock().unwrap().push(b.clone()))).unwrap();
@@ -709,7 +796,8 @@ mod tests {
                 ("mapped.example.com", "::ffff:10.0.0.5"),
                 ("mixed.example.com", PUBLIC),
                 ("mixed.example.com", "192.168.0.10"),
-                ("cgnat.example.com", "100.100.100.200"),
+                ("cgnat.example.com", "100.64.0.9"),
+                ("alibaba.example.com", "100.100.100.200"),
                 ("v6.example.com", "fd00:ec2::254"),
             ],
         )
@@ -721,6 +809,7 @@ mod tests {
             ("mapped", "private"),
             ("mixed", "private"),
             ("cgnat", "carrier-grade NAT"),
+            ("alibaba", "cloud metadata"),
             ("v6", "cloud metadata"),
         ] {
             let r = roundtrip(addr, format!("CONNECT {host}.example.com:443 HTTP/1.1\r\n\r\n").as_bytes()).await;
@@ -728,6 +817,62 @@ mod tests {
             assert!(r.contains(&format!("resolves to a {why} address")), "{host}: {r}");
         }
         assert!(f.dialer.dialed.lock().unwrap().is_empty(), "a forbidden answer is never dialed");
+    }
+
+    #[tokio::test]
+    async fn the_sessions_mcp_origins_pass_on_loopback_lan_and_tailnet_and_nothing_else_does() {
+        // PLQ-560: exactly host:port of the session's own MCP servers, also on private addresses
+        let origin = |h: &str, p: u16| McpOrigin { host: h.into(), port: p };
+        let f = fixture_with(
+            &["example.com"],
+            &[
+                // the system resolver answers IP literals with themselves
+                ("127.0.0.1", "127.0.0.1"),
+                ("100.101.102.103", "100.101.102.103"),
+                ("192.168.1.20", "192.168.1.20"),
+                ("localhost", "127.0.0.1"),
+                ("hive.lan", "192.168.1.20"),
+                ("hive.example-a.ts.net", "100.101.102.103"),
+                ("meta.internal", "169.254.169.254"),
+            ],
+            vec![
+                origin("127.0.0.1", 8787),
+                origin("localhost", 8787),
+                origin("hive.lan", 3000),
+                origin("hive.example-a.ts.net", 443),
+                origin("100.101.102.103", 8080),
+                origin("meta.internal", 80),
+            ],
+        )
+        .await;
+        let addr = f.proxy.tcp_addr().unwrap();
+        for (req, dialed) in [
+            ("CONNECT 127.0.0.1:8787 HTTP/1.1\r\n\r\n", "127.0.0.1:8787"),
+            ("CONNECT localhost:8787 HTTP/1.1\r\n\r\n", "127.0.0.1:8787"),
+            ("CONNECT hive.lan:3000 HTTP/1.1\r\n\r\n", "192.168.1.20:3000"),
+            ("CONNECT hive.example-a.ts.net:443 HTTP/1.1\r\n\r\n", "100.101.102.103:443"),
+        ] {
+            f.dialer.dialed.lock().unwrap().clear();
+            let r = roundtrip(addr, req.as_bytes()).await;
+            assert!(r.starts_with("HTTP/1.1 200 Connection Established"), "{req}: {r}");
+            assert_eq!(*f.dialer.dialed.lock().unwrap(), vec![dialed.parse::<SocketAddr>().unwrap()], "{req}");
+        }
+        // plain HTTP to a pinned IP literal (a server on a tailnet address without TLS)
+        let r = roundtrip(addr, b"POST http://100.101.102.103:8080/mcp/run HTTP/1.1\r\nHost: 100.101.102.103:8080\r\nContent-Length: 0\r\n\r\n").await;
+        assert!(r.starts_with("HTTP/1.1 200 OK") && r.contains("POST /mcp/run HTTP/1.1"), "{r}");
+        f.dialer.dialed.lock().unwrap().clear();
+        // another port of the same host, another loopback port, a metadata origin: refused
+        for (req, why) in [
+            ("CONNECT 127.0.0.1:5432 HTTP/1.1\r\n\r\n", "not on the network allowlist"),
+            ("CONNECT localhost:22 HTTP/1.1\r\n\r\n", "not on the network allowlist"),
+            ("CONNECT hive.lan:22 HTTP/1.1\r\n\r\n", "not on the network allowlist"),
+            ("CONNECT 192.168.1.20:3000 HTTP/1.1\r\n\r\n", "not on the network allowlist"),
+            ("CONNECT meta.internal:80 HTTP/1.1\r\n\r\n", "resolves to a cloud metadata address"),
+        ] {
+            let r = roundtrip(addr, req.as_bytes()).await;
+            assert!(r.starts_with("HTTP/1.1 403") && r.contains(why), "{req}: {r}");
+        }
+        assert!(f.dialer.dialed.lock().unwrap().is_empty(), "nothing else was dialed");
     }
 
     #[tokio::test]
@@ -750,6 +895,55 @@ mod tests {
         // https:// in absolute form is not forwarded (clients use CONNECT for TLS)
         let r = roundtrip(addr, b"GET https://example.com/ HTTP/1.1\r\n\r\n").await;
         assert!(r.starts_with("HTTP/1.1 400"), "{r}");
+    }
+
+    #[test]
+    fn response_heads_close_the_connection() {
+        let (h, more) =
+            response_head(b"HTTP/1.1 200 OK\r\nconnection: keep-alive\r\nContent-Type: text/event-stream\r\nKeep-Alive: timeout=5\r\ncontent-length: 3");
+        assert!(!more);
+        assert_eq!(String::from_utf8(h).unwrap(), "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\ncontent-length: 3\r\nConnection: close\r\n\r\n");
+        let (h, more) = response_head(b"HTTP/1.1 100 Continue");
+        assert!(more);
+        assert_eq!(h, b"HTTP/1.1 100 Continue\r\n\r\n");
+        let (h, more) = response_head(b"HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket");
+        assert!(!more, "after 101 the bytes are the new protocol");
+        assert!(String::from_utf8(h).unwrap().contains("Connection: Upgrade"));
+    }
+
+    #[tokio::test]
+    async fn a_keep_alive_answer_to_plain_http_is_turned_into_connection_close() {
+        // an upstream that answers keep-alive (as Node's SSE responses do) and keeps the socket open
+        let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let up = l.local_addr().unwrap();
+        tokio::spawn(async move {
+            let (mut s, _) = l.accept().await.unwrap();
+            let mut buf = vec![0u8; 4096];
+            let _ = s.read(&mut buf).await;
+            s.write_all(b"HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 200 OK\r\nconnection: keep-alive\r\ncontent-length: 2\r\n\r\nok").await.unwrap();
+            // keeps reading: a second request would land here
+            while s.read(&mut buf).await.unwrap_or(0) > 0 {}
+        });
+        let dialer = Arc::new(ToUpstream { upstream: up, dialed: Mutex::new(vec![]) });
+        let mut table = HashMap::new();
+        table.insert("example.com".to_string(), vec![PUBLIC.parse().unwrap()]);
+        let policy = ProxyPolicy::with_network(Allowlist::parse(&["example.com"]).unwrap(), Arc::new(FakeResolver(table)), dialer);
+        let proxy = EgressProxy::start(policy, true, None, "test", Arc::new(|_: &Blocked| {})).unwrap();
+        let mut c = TcpStream::connect(proxy.tcp_addr().unwrap()).await.unwrap();
+        c.write_all(b"POST http://example.com/mcp HTTP/1.1\r\nHost: example.com\r\nProxy-Connection: Keep-Alive\r\nContent-Length: 2\r\n\r\n{}").await.unwrap();
+        let mut got = vec![0u8; 512];
+        let mut n = 0;
+        while !String::from_utf8_lossy(&got[..n]).ends_with("ok") {
+            let r = tokio::time::timeout(Duration::from_secs(5), c.read(&mut got[n..])).await.unwrap().unwrap();
+            assert!(r > 0, "closed early: {}", String::from_utf8_lossy(&got[..n]));
+            n += r;
+        }
+        assert_eq!(String::from_utf8_lossy(&got[..n]), "HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 200 OK\r\ncontent-length: 2\r\nConnection: close\r\n\r\nok");
+        // the client closes as told; the proxy ends both sides
+        c.shutdown().await.unwrap();
+        let mut rest = Vec::new();
+        tokio::time::timeout(Duration::from_secs(5), c.read_to_end(&mut rest)).await.unwrap().unwrap();
+        assert!(rest.is_empty());
     }
 
     #[tokio::test]
