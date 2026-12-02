@@ -1921,6 +1921,36 @@ and only these commands (recorded against Orca 1.4.269; the fake CLI of the test
   <agent> is waiting" notice. The audit of a control view is `runner.orca.control_started|ended`
   (counts, never the typed text). A device online without `local_sessions_orca` is listed as
   `outdated` (update the app).
+- **Task handoff (PLQ-546, D54, `workspace/orca_handoff.rs`)**: "Open in Orca" on a Hive5 task.
+  Only a person triggers it (a session of the Hive5 app, never an API token), only on their own
+  online device, only with the `orca` feature on, and only after confirming that the agent runs
+  **outside Hive5 billing** (on the person's own accounts in Orca, not through `resolveRunPayer`).
+  It does not need the import or export switch. The runner announces feature `orca_handoff`; a
+  server announcing it sends `orca.handoff {requestId, op}`, answered with `orca.handoff.result
+  {requestId, result | error}`:
+  - `options`: `orca repo list` + `orca agent installed` → this computer's git repositories (id,
+    name, path, remote) and the agent ids;
+  - `create {repoId, name, agent, prompt, linearIssue?}`: the repository and the agent must be in
+    those two lists, the name becomes a slug, the prompt loses control characters (at most 8000
+    characters), the Linear key must look like `PLQ-546`; then `orca worktree create
+    --repo=id:<repo> --name=<slug> --no-parent --agent=<agent> --prompt=<prompt>
+    [--linear-issue=<key>] --json` (60 s timeout; every value as `--flag=value`) → `{worktreeId,
+    worktreePath, branch, name, paneKey, linearIssue}`;
+  - `status {worktreeId, paneKey?}`: `orca agent list --worktree=id:<worktree id>` (the agent in
+    that pane, else the only one there) and, once its state is `done`, `orca agent read
+    orca_session_id:<id> --limit 40` → `{found, state, agent, title, sessionId, transcript?,
+    truncated?}`; the transcript keeps user and assistant messages only, without control
+    characters, at most 4000 characters per entry and 20,000 in all (the newest kept).
+  The server stores the handoff (`runner_orca_handoffs`, migration 815, no prompt), audits
+  `runner.orca.handoff` (agent, repository, worktree, Linear key, `outsideBilling: true`, never the
+  prompt), and while it is `open` asks the device every `HIVE_ORCA_HANDOFF_POLL_MS` (30 s; only while
+  the device is online and the person still has `orca` on). When the agent is `done` the handoff is
+  claimed (`open` → `returned`, a conditional update) and its state and transcript become **one**
+  system comment on the task, `metadata {source: "orca", untrusted: true, author: "Orca",
+  orcaHandoffId, state, agent, transcript, truncated}`: the web shows it as plain text under an
+  "untrusted" label and agent prompts mark it as data. The task is never closed or moved. A
+  handoff can be dismissed by the person who made it; after 14 days without a result it expires.
+  Verified against Orca 1.4.269 by the ignored test `real_orca_handoff_round_trip`.
 
 ### 17.10 Rex (PLQ-547, experimental feature `rex`, an experiment)
 
