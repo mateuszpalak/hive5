@@ -719,6 +719,8 @@ would refuse to start sessions). The isolation in production is the per-user uid
 allowlisted environment, the confined `cwd`/config dir and (because sessions share hive-server's
 network namespace) a mandatory, generated database password (`docker/rotate-postgres-password.sh`).
 Enabling bwrap needs a host/container that grants user namespaces (then `HIVE5_CORE_SANDBOX=auto`).
+D53 makes the server a **coordinator of runners**; agents that run on it are the unsandboxed mode
+and the UI says so (§9.9, PLQ-556).
 
 ### 9.5 Limits
 
@@ -821,7 +823,9 @@ sessions away from another user's files.
 5. **No syscall filter.** bwrap loads no seccomp filter, and all of `/etc` is readable. (Closed
    by PLQ-551 for bwrap sessions on Linux x86_64 / aarch64: seccomp filter §9.8, narrowed `/etc`
    §9.4.)
-6. **The central server runs unsandboxed** (`HIVE5_CORE_SANDBOX=none`, §9.4).
+6. **The central server runs unsandboxed** (`HIVE5_CORE_SANDBOX=none`, §9.4). (PLQ-556: by
+   D53 the server coordinates runners and server runs are the unsandboxed mode, shown as "No
+   sandbox" in the UI; why the server container does not get user namespaces: §9.9.)
 7. **Windows has no sandbox at all**, and terminals never get the run-as uid (§16).
 
 **Plan (D53).** Native sandbox on every runner first: bwrap without network plus seccomp on Linux,
@@ -838,9 +842,9 @@ landed with PLQ-550, §9.7; the org / project settings for it follow in PLQ-555.
 
 - new `isolation.sandbox` values: `seatbelt` (macOS, PLQ-553) and, after the spike, `container`
   (PLQ-557);
-- the desktop default and its UI messages (PLQ-554); the production server as a runner
-  coordinator (PLQ-556). (bwrap without `--share-net` and with a seccomp filter landed with
-  PLQ-551, §9.8.)
+- the desktop default and its UI messages (PLQ-554). (bwrap without `--share-net` and with a
+  seccomp filter landed with PLQ-551, §9.8; the production server as a runner coordinator with
+  PLQ-556, §9.9, without a protocol change.)
 
 ### 9.7 Egress proxy (PLQ-550, D53)
 
@@ -1012,6 +1016,59 @@ seccomp filters): bwrap sessions run without one, the daemon logs a warning and 
 does not remove it. Unix sockets are allowed (the permission relay and the egress bridge use them);
 a socket the sandbox can see is limited by the binds, not by the filter. Direct mode keeps the host
 network.
+
+### 9.9 Production server: coordinate runners (PLQ-556, D53)
+
+**Target role.** The central server (the `hive-server` container) **coordinates** runs: it keeps
+the database, the run pages, approvals, chat and the `/ws/runner` hub, and hands agent turns to
+**runners** that have a sandbox: a VPS runner (`runner.sh`, bwrap `auto`, delegated cgroups) or a
+desktop runner (PLQ-553, PLQ-554). Running agents on the server itself stays possible (the runner
+target `server`, the default of a new agent) as the **unsandboxed mode**: the session gets the
+per-user uid, the clean environment and the confined `cwd` (§9.2, §9.3), but no bubblewrap, no
+seccomp filter of its own, no cgroup limits and hive-server's network namespace (it can reach
+Postgres and the Hive5 API on loopback).
+
+**What the UI says.** `GET /api/agents/runtime` → `{server, sandbox: 'none' | 'bwrap'}`:
+`bwrap` only when server runs go through Hive5 Core, `HIVE5_CORE_SANDBOX` is not `none` and the
+daemon reports a working bubblewrap (`server.status` → `isolation.sandbox`); the in-process Agent
+SDK is always `none`. Every server run records what its session actually got
+(`agent_runs.sandbox`, migration `247_agents_run_sandbox.sql`; Hive5 Core: `session.isolation.sandbox`,
+Agent SDK: `none`; device runs and runs before PLQ-556: `NULL`). The web shows a `warning` chip
+**"No sandbox"** with one line of explanation wherever a runner is chosen and the choice is the
+server (agent settings, the agent page run form and details, task assignment, workflow steps,
+automations, conversations, handoffs and team request settings), and on the run page of a server
+run without a sandbox. It is a hint (D15: `tone="warning"`, not amber); it does not block a run.
+
+**User namespaces in the container (investigated, not enabled).** bwrap needs unprivileged user
+namespaces for the session uids. Measured on Docker 29 (Ubuntu host with
+`kernel.apparmor_restrict_unprivileged_userns=1`) with the `hive-server` image, running
+`bwrap --unshare-all --ro-bind / / --proc /proc --dev /dev true` as root and as a session-like uid
+with `no_new_privs` in a throwaway container:
+
+| container options | result |
+|---|---|
+| default (docker seccomp + `docker-default` AppArmor) | `No permissions to create new namespace` (root and uid) |
+| `seccomp=unconfined` | the namespace is created, then `Failed to make / slave: Permission denied` (AppArmor denies the mount) |
+| `apparmor=unconfined` | `No permissions to create new namespace` (seccomp denies `unshare` / `clone` with namespace flags) |
+| `seccomp=unconfined` + `apparmor=unconfined` | works for root and the uid without `--proc`; with `--proc /proc`: `Can't mount proc` (docker's masked `/proc` paths) |
+| the above + `systempaths=unconfined` | works, including `--proc /proc` |
+
+So bwrap in the container needs **three** relaxations at once: a seccomp profile that allows the
+namespace syscalls (Docker's default profile allows them only with `CAP_SYS_ADMIN`; a custom
+profile would be a copy of Docker's default with `clone`, `clone3`, `unshare`, `setns`, `mount`,
+`umount2` and `pivot_root` allowed; not tested, the table used `unconfined`), an AppArmor profile with `userns` and mount rules (a custom
+one must be loaded on the host with `apparmor_parser` by its administrator; otherwise
+`apparmor=unconfined`) and `systempaths=unconfined` (unmasks `/proc/kcore`, `/proc/sys` and the
+other paths Docker hides). Each of them applies to the whole container, including hive-server
+itself and the root daemon, which hold the database password and the session secret. **We do not
+ship this** (no change to the compose files): it widens the confinement of the most sensitive
+process to sandbox the agents next to it, the AppArmor part cannot be done from compose alone, and
+D53 already moves agent execution to runners. **Recommendation:** run agents on a runner. On the
+same VPS that is `runner.sh` as a systemd unit outside Docker (bwrap, seccomp, delegated cgroups,
+egress proxy), paired with this server; on a separate machine it also keeps agents away from the
+server's network. A self-hoster who still wants a sandbox inside the container does it at their
+own risk with the three options above and `HIVE5_CORE_SANDBOX=auto`; the daemon then reports
+`bwrap` and the warning disappears.
 
 ---
 

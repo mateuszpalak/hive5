@@ -27,7 +27,10 @@ tini ── hive-entrypoint (root)
   SDK of `plugins/claude`), `core` (fail runs when the daemon is down), `sdk` (never use the daemon).
 - `HIVE5_CORE_RUN_AS=0` turns off the per-user uids (the daemon then runs as `node`, sessions with the
   clean env as `node`; weaker isolation, for debugging), `HIVE5_CORE_REQUIRE_ISOLATION=1` makes runs fail instead of running
-  without a separate uid, `HIVE5_CORE_SANDBOX=none|bwrap|auto`.
+  without a separate uid, `HIVE5_CORE_SANDBOX=none|bwrap|auto`. In this container bwrap does not
+  work under Docker's default seccomp / AppArmor profiles, so server runs have no sandbox and the
+  UI says "No sandbox"; the server is meant to coordinate runners (D53). What it would take to
+  enable bwrap here and why the compose files do not do it: `docs/HIVE5-CORE.md` §9.9.
 - Repository Claude Code settings (`.claude/settings*.json` hooks, permission rules, env) are
   neutralised in the workspace before a session starts (`WorkspaceManager.neutralizeClaudeSettings`).
 - `/data` is `0711`: session uids can reach their own workspace (`/data/workspaces/...`, owned by the

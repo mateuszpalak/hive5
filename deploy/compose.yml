@@ -85,7 +85,9 @@ services:
       HIVE5_CORE_SOCKET: /run/hive5-core/hive5-core.sock
       # each Hive5 user's agent sessions run as their own unprivileged uid
       HIVE5_CORE_RUN_AS: ${HIVE5_CORE_RUN_AS:-1}
-      # bubblewrap needs unprivileged user namespaces (usually unavailable in docker); opt in with auto|bwrap
+      # bubblewrap needs unprivileged user namespaces, which docker's default seccomp/AppArmor deny, so
+      # agents on the server run without a sandbox (the UI warns). Run agents on a runner instead (D53,
+      # docs/HIVE5-CORE.md section 9.9); auto|bwrap only with a container that grants user namespaces
       HIVE5_CORE_SANDBOX: ${HIVE5_CORE_SANDBOX:-none}
     ports:
       - '${HIVE_BIND:-127.0.0.1}:${HIVE_PORT:-3000}:3560'
