@@ -74,6 +74,10 @@ pub struct Config {
     pub isolation: IsolationConfig,
     /// herdr integration enabled locally (§17; the server's device setting is in runner.json)
     pub herdr: crate::herdr::HerdrSettings,
+    /// Orca import enabled locally (§17.9, PLQ-544; the server's device setting is in runner.json)
+    pub orca: crate::workspace::IntegrationSettings,
+    /// the `orca` CLI (§17.9); default: `orca` on PATH, then `~/.orca/cli/bin/orca`
+    pub orca_path: Option<String>,
 }
 
 impl Default for Config {
@@ -91,6 +95,8 @@ impl Default for Config {
             env: EnvConfig::default(),
             isolation: IsolationConfig::default(),
             herdr: crate::herdr::HerdrSettings::default(),
+            orca: crate::workspace::IntegrationSettings::default(),
+            orca_path: None,
         }
     }
 }
