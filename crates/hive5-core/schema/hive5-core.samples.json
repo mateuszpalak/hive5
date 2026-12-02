@@ -32,7 +32,8 @@
             "herdr-live",
             "claude-sessions",
             "egress-proxy",
-            "cgroup-limits"
+            "cgroup-limits",
+            "sandbox-network"
           ]
         }
       }
