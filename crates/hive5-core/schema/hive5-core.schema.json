@@ -12,7 +12,8 @@
     "plugin-dirs",
     "herdr",
     "herdr-live",
-    "claude-sessions"
+    "claude-sessions",
+    "egress-proxy"
   ],
   "x-results": {
     "server.hello": {
@@ -349,10 +350,15 @@
             }
           },
           "network": {
-            "type": [
-              "boolean",
-              "null"
-            ]
+            "anyOf": [
+              {
+                "$ref": "#/x-requests/$defs/NetworkOption"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`true` / absent = direct network, `false` = none inside bwrap, or a `NetworkPolicy` object"
           },
           "limits": {
             "anyOf": [
@@ -373,6 +379,66 @@
           "bwrap",
           "auto"
         ]
+      },
+      "NetworkOption": {
+        "anyOf": [
+          {
+            "type": "boolean"
+          },
+          {
+            "$ref": "#/x-requests/$defs/NetworkPolicy"
+          }
+        ],
+        "description": "`isolation.network`: the original boolean or a `NetworkPolicy` object."
+      },
+      "NetworkPolicy": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "$ref": "#/x-requests/$defs/NetworkMode"
+          },
+          "allow": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "extra allowed domains (`example.com`, `*.example.com` = its subdomains); `proxy` only"
+          },
+          "includeDefaults": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "start from the built-in default allowlist (default true); `false` = only `allow`"
+          }
+        },
+        "required": [
+          "mode"
+        ],
+        "description": "`isolation.network` as an object: a mode and, for `proxy`, the allowlist."
+      },
+      "NetworkMode": {
+        "oneOf": [
+          {
+            "type": "string",
+            "const": "direct",
+            "description": "as before PLQ-550: the session's own network access (bwrap keeps `--share-net`)"
+          },
+          {
+            "type": "string",
+            "const": "proxy",
+            "description": "through the daemon's egress proxy with a domain allowlist (`HTTP(S)_PROXY`, `ALL_PROXY`)"
+          },
+          {
+            "type": "string",
+            "const": "none",
+            "description": "no network inside bwrap (same as `network: false`; without bwrap nothing changes)"
+          }
+        ],
+        "description": "How a session reaches the network (docs/HIVE5-CORE.md §9.7)."
       },
       "IsolationLimits": {
         "type": "object",

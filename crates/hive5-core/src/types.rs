@@ -281,8 +281,41 @@ pub struct IsolationOptions {
     pub sandbox: Option<SandboxMode>,
     pub required: Option<bool>,
     pub writable_paths: Option<Vec<String>>,
-    pub network: Option<bool>,
+    /// `true` / absent = direct network, `false` = none inside bwrap, or a `NetworkPolicy` object
+    pub network: Option<NetworkOption>,
     pub limits: Option<IsolationLimits>,
+}
+
+/// How a session reaches the network (docs/HIVE5-CORE.md §9.7).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum NetworkMode {
+    /// as before PLQ-550: the session's own network access (bwrap keeps `--share-net`)
+    #[default]
+    Direct,
+    /// through the daemon's egress proxy with a domain allowlist (`HTTP(S)_PROXY`, `ALL_PROXY`)
+    Proxy,
+    /// no network inside bwrap (same as `network: false`; without bwrap nothing changes)
+    None,
+}
+
+/// `isolation.network` as an object: a mode and, for `proxy`, the allowlist.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct NetworkPolicy {
+    pub mode: NetworkMode,
+    /// extra allowed domains (`example.com`, `*.example.com` = its subdomains); `proxy` only
+    pub allow: Option<Vec<String>>,
+    /// start from the built-in default allowlist (default true); `false` = only `allow`
+    pub include_defaults: Option<bool>,
+}
+
+/// `isolation.network`: the original boolean or a `NetworkPolicy` object.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum NetworkOption {
+    Enabled(bool),
+    Policy(NetworkPolicy),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]

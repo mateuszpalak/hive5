@@ -38,6 +38,8 @@ export const CORE_CAPABILITIES = [
   'herdr-live',
   /** `claude.sessions` / `claude.read` (PLQ-436) */
   'claude-sessions',
+  /** `isolation.network` as an object: mode `direct` / `proxy` / `none` and the egress allowlist (PLQ-550) */
+  'egress-proxy',
 ] as const;
 export type CoreCapability = (typeof CORE_CAPABILITIES)[number];
 
