@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { Agent, AgentRunHandle, AgentsService, AgentStatus, Id, JsonObject } from '@hive/contracts';
 
-import { AUTONOMY_LEVELS, agentGuardSettingsSchema, agentInvocationPolicySchema, type AgentDetails } from '@hive/contracts';
+import { AUTONOMY_LEVELS, agentGuardSettingsSchema, agentInvocationPolicySchema, reviewerSpecsSchema, type AgentDetails } from '@hive/contracts';
 import type { AgentsUsageService } from '@hive/contracts';
 
 export type { AgentDetails, AgentRunDetails, PersistedRunEvent, AgentApproval, ProviderModel, ProviderInfo } from '@hive/contracts';
@@ -52,6 +52,8 @@ const agentFields = {
   permissions: permissionModeSchema,
   knowledgeScope: knowledgeScopeSchema,
   runnerTarget: runnerTargetSchema,
+  /** PLQ-540 (D52): reviewer model(s); null = the agent's own model */
+  reviewModels: reviewerSpecsSchema.max(1, 'One reviewer per agent for now').nullable(),
 };
 
 export const agentInputSchema = z.object({
@@ -74,6 +76,7 @@ export const agentInputSchema = z.object({
   guards: agentGuardSettingsSchema.optional(),
   /** PLQ-433: runs start read-only and wait for a human-approved plan */
   planFirst: z.boolean().default(false),
+  reviewModels: agentFields.reviewModels.optional(),
 });
 export type AgentInput = z.input<typeof agentInputSchema>;
 export type AgentInputParsed = z.output<typeof agentInputSchema>;

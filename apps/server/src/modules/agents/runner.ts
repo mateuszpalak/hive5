@@ -10,6 +10,12 @@ import {
   exhaustedLimitWindow,
   LIMIT_PAUSE_PERCENT,
   limitPauseWindow,
+  chooseReviewer,
+  reviewerNotice,
+  type ReviewerCandidate,
+  type ReviewerChoice,
+  type ReviewerSkip,
+  type ReviewerSpec,
   normalizePlan,
   parseRunnerTarget,
   PLAN_FIRST_INSTRUCTIONS,
@@ -150,6 +156,8 @@ export class LiveRun implements AgentRunHandle {
   /** PLQ-539: the provider and model of the run (may differ from the agent's settings) */
   readonly provider?: string;
   readonly model?: string | null;
+  /** PLQ-540: how the reviewer model was chosen (runs with a reviewer rule) */
+  reviewer?: ReviewerChoice;
   readonly abort = new AbortController();
   readonly done: Promise<AgentRunResult>;
   readonly #buffer: AgentRunEvent[] = [];
@@ -459,22 +467,35 @@ export class RunManager {
     const stored = await repo.getAgent(ctx.db, agentId);
     if (!stored || stored.archivedAt) throw notFound(sm('agentNotFound'));
     const callerRole = await ctx.auth.assertOrgRole(options.actingUserId, stored.orgId);
-    // PLQ-539: the run's provider and model (an override is checked against the provider's
-    // manifest); from here on `agent` carries them, so the runtime, the account and limit checks,
-    // plan-first support and usage all follow the run, not the agent's settings
-    const runModel = await resolveRunModel({ agent: stored, provider: options.provider, model: options.model, providers: () => this.#d.providers.info() });
-    const agent = withRunModel(stored, runModel);
     // PLQ-414 "shared agent, the caller pays": the payer is the human behind the trigger (the
     // acting user) or, after an accepted handoff (PLAN §5a), the executor. Never anyone else.
     const executorId = resolveRunPayer({ actingUserId: options.actingUserId, executorUserId: options.executorUserId ?? null, context: options.context ?? null }).userId;
-    if (executorId !== options.actingUserId) await ctx.auth.assertOrgRole(executorId, agent.orgId);
+    if (executorId !== options.actingUserId) await ctx.auth.assertOrgRole(executorId, stored.orgId);
     const context: AgentRunContext = { ...(options.context ?? {}) };
+    // the reviewer is resolved here, never taken from the caller
+    delete context.reviewer;
     // a run already started with this key (re-attach after a restart) is returned as is
     const earlyKey = options.idempotencyKey?.trim().slice(0, 300);
     if (earlyKey) {
       const existing = await this.#existingRun(agentId, earlyKey);
       if (existing) return existing;
     }
+    // PLQ-540 (D52): a reviewer rule (the run's, else the agent's) picks the provider and model
+    // unless the caller chose them explicitly. Only the model changes, never the payer (D9).
+    const reviewerSpec = options.provider || options.model ? null : options.reviewer !== undefined ? options.reviewer : (stored.reviewModels?.[0] ?? null);
+    const chosen = reviewerSpec ? await this.#chooseReviewer(stored, reviewerSpec, executorId, options, context) : null;
+    // PLQ-539: the run's provider and model (an override is checked against the provider's
+    // manifest); from here on `agent` carries them, so the runtime, the account and limit checks,
+    // plan-first support and usage all follow the run, not the agent's settings
+    const runModel = await resolveRunModel({
+      agent: stored,
+      provider: options.provider ?? chosen?.provider,
+      model: options.model ?? chosen?.model ?? undefined,
+      providers: () => this.#d.providers.info(),
+    });
+    const agent = withRunModel(stored, runModel);
+    const reviewer = chosen ? { ...chosen, provider: runModel.provider, model: runModel.model } : null;
+    if (reviewer) context.reviewer = reviewer;
     // PLAN §15.1 p.3: owner chat commands, "who can call me", provenance of the run
     const chatTrigger = await this.#chatTrigger(context);
     if (chatTrigger?.authorKind === 'user') {
@@ -566,6 +587,7 @@ export class RunManager {
       if (existing) return existing;
     }
     const live = new LiveRun({ runId: run.id, agentId, orgId: agent.orgId, actingUserId: options.actingUserId, executorUserId: executorId, provider: runModel.provider, model: runModel.model });
+    if (reviewer) live.reviewer = reviewer;
     live.planPhase = planFirst ? 'planning' : null;
     this.#live.set(run.id, live);
     if (options.signal) {
@@ -598,6 +620,38 @@ export class RunManager {
       h.live.finish({ runId: run.id, status: h.run.status, result: h.run.result ?? null, error: h.run.error ?? null });
     }
     return h.live;
+  }
+
+  // ---- PLQ-540 reviewer models (D52) ----------------------------------------------------------
+
+  /**
+   * The reviewer of one run. A concrete choice is taken as is (a missing account or a used-up
+   * limit then blocks the run on the payer check with "Hand off…", D9). "Different from the
+   * author" looks at every installed provider: without the payer's account (server runs) or at
+   * or above 95 % of the payer's window it is skipped and reported. The authors are the caller's
+   * (`context.authorModels`) plus the runs behind the task's result versions (D28).
+   */
+  async #chooseReviewer(agent: AgentDetails, spec: ReviewerSpec, payerId: Id, options: RunAgentOptions, context: AgentRunContext): Promise<ReviewerChoice> {
+    const { ctx, providers } = this.#d;
+    const given = Array.isArray(context.authorModels) ? context.authorModels.filter((a) => a && typeof a.provider === 'string') : [];
+    const fromTask = context.taskId && isUuid(context.taskId) ? await repo.codeAuthorsOfTask(ctx.db, context.taskId).catch(() => []) : [];
+    const authors = [...given, ...fromTask];
+    if (spec.kind === 'model') return chooseReviewer({ spec, authors, agent, candidates: [] });
+    // device runs use the device's own provider login: the server cannot see it
+    const requested = options.runnerTarget?.trim() || (typeof context['runnerTarget'] === 'string' ? context['runnerTarget'] : '') || agent.runnerTarget || RUNNER_SERVER;
+    const onServer = parseRunnerTarget(requested)?.kind === 'server';
+    const candidates: ReviewerCandidate[] = [];
+    for (const p of (await providers.info()).filter((x) => x.available)) {
+      const limits = (await providers.latestLimits([payerId], p.id).catch(() => null))?.get(payerId) ?? null;
+      const hit = limitPauseWindow(limits);
+      let skip: ReviewerSkip | undefined = hit ? { provider: p.id, why: 'limit', window: hit.label, usedPercent: hit.usedPercent } : undefined;
+      if (!skip && onServer) {
+        const account = await providers.status(payerId, p.id).catch(() => null);
+        if (!account?.connected) skip = { provider: p.id, why: 'no_account' };
+      }
+      candidates.push({ id: p.id, models: p.models.map((m) => m.id), ...(skip ? { skip } : {}) });
+    }
+    return chooseReviewer({ spec, authors, agent, candidates });
   }
 
   // ---- PLQ-433 "Plan first" (D35) -------------------------------------------------------------
@@ -1057,6 +1111,11 @@ export class RunManager {
     const run = await repo.getRun(this.#d.ctx.db, live.runId);
     const io = this.#io(live, agent);
     this.#ios.set(live.runId, io);
+    // PLQ-540 (D52): say which model reviews and why (a fallback or a skipped provider is visible)
+    if (live.reviewer) {
+      const names = Object.fromEntries((await this.#d.providers.info().catch(() => [])).map((p) => [p.id, p.name]));
+      io.emit({ type: 'thinking', text: reviewerNotice(live.reviewer, names) });
+    }
     // PLQ-414: the payer's limit is known to be used up: fail fast (the chat / run page / workflow
     // step offer "Hand off…") instead of falling back to anybody else's account. Same rule on
     // the server (Agent SDK, Hive5 Core) and on the payer's own device (runner).
@@ -2331,6 +2390,7 @@ export class RunManager {
       live.status = run.status;
       live.startedAt = new Date(run.startedAt).getTime() || Date.now();
       live.planPhase = run.planPhase ?? null;
+      if (run.context.reviewer) live.reviewer = run.context.reviewer;
       this.#live.set(runId, live);
     }
     if (!io) {

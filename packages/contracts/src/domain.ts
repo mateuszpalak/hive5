@@ -1,4 +1,5 @@
 import type { z } from 'zod';
+import type { AuthorModel, ReviewerChoice, ReviewerSpec } from './code-review.ts';
 import type { RunPayer } from './payer.ts';
 import type { agentRunEventSchema } from './run-events.ts';
 import type { AgentStatusLine } from './statuses.ts';
@@ -460,6 +461,12 @@ export interface Agent {
   statusLine?: AgentStatusLine | null;
   /** PLQ-433: runs of this agent start read-only and wait for a human-approved plan (absent = false) */
   planFirst?: boolean;
+  /**
+   * PLQ-540 (D52): the model this agent reviews code with: a concrete provider / model or "different
+   * from the author". Null / empty = the agent's own model. Only the first entry is used until
+   * several reviewers land (PLQ-541).
+   */
+  reviewModels?: ReviewerSpec[] | null;
 }
 
 /**
@@ -484,6 +491,13 @@ export const DEFAULT_AGENT_INVOCATION_POLICY: AgentInvocationPolicy = { mode: 'c
 export type RunStatus = 'queued' | 'running' | 'blocked' | 'waiting_for_runner' | 'succeeded' | 'failed' | 'cancelled';
 
 export interface AgentRunContext {
+  /**
+   * PLQ-540 (D52): providers / models that wrote the code this run reviews (set by the caller,
+   * e.g. a workflow review step); merged with the task's recorded result versions (D28)
+   */
+  authorModels?: AuthorModel[];
+  /** PLQ-540 (D52): the resolved reviewer of this run (set by the run manager, never by callers) */
+  reviewer?: ReviewerChoice;
   projectId?: Id;
   taskId?: Id;
   workflowRunId?: Id;
