@@ -154,7 +154,20 @@ fn schemas() -> Value {
             ("sandbox", enum_of(&["none", "bwrap", "auto"])),
             ("required", s("boolean")),
             ("writablePaths", json!({"type": "array", "items": {"type": "string"}})),
-            ("network", s("boolean")),
+            (
+                "network",
+                json!({"oneOf": [
+                    s("boolean"),
+                    obj(
+                        &[
+                            ("mode", enum_of(&["direct", "proxy", "none"])),
+                            ("allow", json!({"type": "array", "items": {"type": "string"}})),
+                            ("includeDefaults", s("boolean")),
+                        ],
+                        &["mode"],
+                    ),
+                ]}),
+            ),
             ("limits", obj(&[("memoryMb", s("integer")), ("maxProcesses", s("integer")), ("openFiles", s("integer"))], &[])),
         ],
         &[],

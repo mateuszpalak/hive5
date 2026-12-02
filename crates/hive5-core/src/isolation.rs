@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::config::Config;
 use crate::error::{ErrorReason, RpcError, RpcResult};
 use crate::store;
-use crate::types::{IsolationLimits, IsolationOptions, SandboxMode};
+use crate::types::{IsolationLimits, IsolationOptions, NetworkMode, NetworkOption, SandboxMode};
 
 /// Variables passed through from the daemon's own environment.
 pub const ENV_ALLOW: &[&str] = &[
@@ -303,6 +303,9 @@ pub struct Plan {
     pub limits: Option<IsolationLimits>,
     /// sandbox requested but unavailable (non-required); a notice is emitted
     pub sandbox_unavailable: bool,
+    /// `network.mode: proxy`: the session's egress allowlist (normalized; §9.7)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub egress: Option<Vec<String>>,
 }
 
 impl Plan {
@@ -327,7 +330,22 @@ pub fn plan(
     let default = IsolationOptions::default();
     let o = opts.unwrap_or(&default);
     let required = o.required.unwrap_or(cfg.isolation.required);
-    let mut plan = Plan { network: o.network.unwrap_or(true), limits: o.limits.clone(), ..Default::default() };
+    let mut plan = Plan { network: true, limits: o.limits.clone(), ..Default::default() };
+    match o.network.as_ref() {
+        None | Some(NetworkOption::Enabled(true)) => {}
+        Some(NetworkOption::Enabled(false)) => plan.network = false,
+        Some(NetworkOption::Policy(p)) => match p.mode {
+            NetworkMode::Direct => {}
+            NetworkMode::None => plan.network = false,
+            // PLQ-550: the proxy is wired through the environment only; bwrap keeps
+            // `--share-net` until PLQ-551 takes the direct route away
+            NetworkMode::Proxy => {
+                let allow = crate::egress::session_allowlist(p.include_defaults.unwrap_or(true), p.allow.as_deref().unwrap_or_default())
+                    .map_err(|m| RpcError::invalid_params(format!("isolation.network.allow: {m}")))?;
+                plan.egress = Some(allow);
+            }
+        },
+    }
 
     if let Some(key) = o.run_as_key.as_deref().filter(|k| !k.is_empty()) {
         let possible = cfg.isolation.run_as.enabled && caps.root && allow_run_as && cfg!(unix);
@@ -694,6 +712,53 @@ mod tests {
         assert_eq!(argv[0], "/usr/bin/bwrap");
         assert!(argv.contains(&"--share-net".to_string()));
         assert_eq!(argv.last().unwrap(), "/usr/bin/env");
+    }
+
+    #[test]
+    fn network_options() {
+        use crate::types::NetworkPolicy;
+        let caps = Caps { root: false, bwrap: Some("/usr/bin/bwrap".into()), ..Default::default() };
+        let cfg = Config::default();
+        let with = |network: Option<NetworkOption>| IsolationOptions { sandbox: Some(SandboxMode::Bwrap), network, ..Default::default() };
+        let run = |o: IsolationOptions| plan(&caps, &cfg, Some(&o), &[], true, |_| Ok(1));
+        let policy = |mode, allow: Option<Vec<&str>>, include_defaults| {
+            Some(NetworkOption::Policy(NetworkPolicy { mode, allow: allow.map(|a| a.into_iter().map(String::from).collect()), include_defaults }))
+        };
+        // unchanged default: direct network, no proxy, bwrap keeps --share-net
+        for o in [with(None), with(Some(NetworkOption::Enabled(true))), with(policy(NetworkMode::Direct, None, None))] {
+            let p = run(o).unwrap();
+            assert!(p.network);
+            assert_eq!(p.egress, None);
+            assert!(bwrap_argv(&p, Path::new("/tmp"), &[], &[], &["/usr/bin/env".into()]).contains(&"--share-net".to_string()));
+        }
+        for o in [with(Some(NetworkOption::Enabled(false))), with(policy(NetworkMode::None, None, None))] {
+            let p = run(o).unwrap();
+            assert!(!p.network);
+            assert!(!bwrap_argv(&p, Path::new("/tmp"), &[], &[], &["/usr/bin/env".into()]).contains(&"--share-net".to_string()));
+        }
+        // proxy: defaults + extra entries; bwrap keeps --share-net until PLQ-551
+        let p = run(with(policy(NetworkMode::Proxy, Some(vec!["Example.com", "*.internal.example"]), None))).unwrap();
+        let allow = p.egress.clone().unwrap();
+        assert!(allow.contains(&"api.anthropic.com".to_string()) || allow.contains(&"*.anthropic.com".to_string()));
+        assert!(allow.contains(&"example.com".to_string()));
+        assert!(allow.contains(&"*.internal.example".to_string()));
+        assert!(p.network);
+        assert!(bwrap_argv(&p, Path::new("/tmp"), &[], &[], &["/usr/bin/env".into()]).contains(&"--share-net".to_string()));
+        let p = run(with(policy(NetworkMode::Proxy, Some(vec!["example.com"]), Some(false)))).unwrap();
+        assert_eq!(p.egress, Some(vec!["example.com".to_string()]));
+        let p = run(with(policy(NetworkMode::Proxy, None, Some(false)))).unwrap();
+        assert_eq!(p.egress, Some(vec![]), "an empty allowlist refuses everything");
+        let e = run(with(policy(NetworkMode::Proxy, Some(vec!["10.0.0.1"]), None))).unwrap_err();
+        assert_eq!(e.code, crate::error::code::INVALID_PARAMS);
+        assert!(e.message.contains("isolation.network.allow"), "{}", e.message);
+        // wire forms
+        let o: IsolationOptions = serde_json::from_value(serde_json::json!({"network": false})).unwrap();
+        assert_eq!(o.network, Some(NetworkOption::Enabled(false)));
+        let o: IsolationOptions =
+            serde_json::from_value(serde_json::json!({"network": {"mode": "proxy", "allow": ["a.com"], "includeDefaults": false}})).unwrap();
+        assert_eq!(o.network, policy(NetworkMode::Proxy, Some(vec!["a.com"]), Some(false)));
+        assert!(serde_json::from_value::<IsolationOptions>(serde_json::json!({"network": {"mode": "open"}})).is_err());
+        assert!(serde_json::from_value::<IsolationOptions>(serde_json::json!({"network": {"allow": []}})).is_err());
     }
 
     #[cfg(unix)]

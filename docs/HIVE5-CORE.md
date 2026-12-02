@@ -215,7 +215,8 @@ enable --now hive5-core`, `loginctl enable-linger` on headless machines). Stop d
   method gone); additive changes keep it and add a capability. Daemons built before PLQ-424 send
   neither field and count as revision 0 with unknown capabilities.
 - `capabilities` are stable ids of what the daemon build understands (`json-schema`,
-  `session-update`, `agent-guards`, `setting-sources`, `plugin-dirs`, `herdr`); never renamed.
+  `session-update`, `agent-guards`, `setting-sources`, `plugin-dirs`, `herdr`, `egress-proxy`);
+  never renamed.
   `features` stays what is usable on this machine (bwrap, run_as …).
 - The TS client (`@hive/hive5-core-client`) sends its revision in the hello and checks the answer
   with `coreCompatibility` (`packages/contracts/src/core-contract.ts`): a daemon older than
@@ -753,16 +754,98 @@ A container mode comes later, opt-in, after a spike.
 
 **Planned protocol changes (not implemented yet).** Nothing below exists in the daemon,
 `protocol.ts` or the OpenRPC schema today; each change lands in all three places at once (§3)
-together with its implementation:
+together with its implementation. (`isolation.network` as an object with the egress allowlist
+landed with PLQ-550, §9.7; the org / project settings for it follow in PLQ-555.)
 
 - new `isolation.sandbox` values: `seatbelt` (macOS, PLQ-553) and, after the spike, `container`
   (PLQ-557);
-- `isolation.network`: the egress allowlist the proxy enforces (PLQ-550, with the org / project
-  settings in PLQ-555), next to or in place of today's boolean `network` (the exact shape is
-  decided in PLQ-550);
 - bwrap without `--share-net` and with a seccomp filter (PLQ-551); cgroup v2 limits per session
   (PLQ-552); the desktop default and its UI messages (PLQ-554); the production server as a runner
   coordinator (PLQ-556).
+
+### 9.7 Egress proxy (PLQ-550, D53)
+
+`isolation.network` takes the original boolean or an object (capability `egress-proxy`; an older
+daemon refuses the object with `-32602`):
+
+```ts
+network?: boolean | { mode: 'direct' | 'proxy' | 'none'; allow?: string[]; includeDefaults?: boolean }
+```
+
+| value | effect |
+|---|---|
+| absent, `true`, `{mode: 'direct'}` | as before: the session's own network access (bwrap keeps `--share-net`). **The default does not change.** |
+| `false`, `{mode: 'none'}` | bwrap drops `--share-net`; without bwrap nothing changes (§9.4) |
+| `{mode: 'proxy', allow?, includeDefaults?}` | a per-session egress proxy; the allowlist is the default list below (unless `includeDefaults: false`) plus `allow` |
+
+**Allowlist entries** are domain names: `example.com` matches that name only, `*.example.com` every
+subdomain but not the apex. IP literals, `*` and single-label wildcards (`*.com`) are refused with
+`-32602` (at most 512 entries). An empty list (`includeDefaults: false`, no `allow`) refuses
+everything.
+
+**Default allowlist** (`DEFAULT_ALLOWLIST` in `src/egress/mod.rs`):
+
+- Claude: `anthropic.com`, `*.anthropic.com`, `claude.ai`, `*.claude.ai`, `claude.com`, `*.claude.com`
+- Codex: `openai.com`, `*.openai.com`, `chatgpt.com`, `*.chatgpt.com`
+- git hosts: `github.com`, `*.github.com`, `*.githubusercontent.com`, `gitlab.com`, `*.gitlab.com`,
+  `bitbucket.org`, `*.bitbucket.org`, `codeberg.org`
+- package registries: `registry.npmjs.org`, `registry.yarnpkg.com`, `repo.yarnpkg.com`, `pypi.org`,
+  `files.pythonhosted.org`, `crates.io`, `*.crates.io`, `proxy.golang.org`, `sum.golang.org`,
+  `rubygems.org`, `*.rubygems.org`, `repo.maven.apache.org`, `repo1.maven.org`,
+  `plugins.gradle.org`, `services.gradle.org`, `api.nuget.org`, `repo.packagist.org`
+
+An allowed git host is still a way out for data (a push to another repository, a gist): the
+allowlist narrows the destinations, it does not judge what is sent there.
+
+**The proxy** (`src/egress/`) runs inside the daemon, one per session, from `session.start` (and
+again after a daemon restart for sessions that are not exited) until the session exits or is
+removed. One listener speaks three protocols, told apart by the first byte: HTTP `CONNECT`
+(TLS tunnels), plain-HTTP forwarding of absolute-form `http://` requests (rewritten to origin form,
+`Proxy-*` headers dropped, `Connection: close`) and SOCKS5 `CONNECT` without authentication
+(`BIND` / `UDP ASSOCIATE` → reply `0x07`). A connection gets through only when
+
+1. the host is a domain on the allowlist (IP literals never match, so `socks5://` clients that
+   resolve themselves are refused: use `socks5h://`), and
+2. every address the proxy resolves for it is public. Refused (IPv4 and IPv6): unspecified,
+   loopback, private (RFC 1918, `fc00::/7`, `fec0::/10`), link-local (`169.254/16`, `fe80::/10`),
+   cloud metadata (`169.254.169.254`, `fd00:ec2::254`), carrier-grade NAT (`100.64/10`, which also
+   holds Alibaba's `100.100.100.200`), multicast, documentation, benchmarking and reserved ranges,
+   and IPv4 addresses inside IPv6 (`::ffff:a.b.c.d`, `::a.b.c.d`, NAT64 `64:ff9b::/96`, 6to4
+   `2002::/16`, Teredo). One forbidden answer refuses the host.
+
+The proxy connects to exactly the address it checked and never resolves twice, so DNS rebinding
+cannot swap in a private address after the check. Name resolution uses the system resolver, so
+`/etc/hosts` entries are checked the same way. Limits: 30 s to send the request, 10 s to resolve,
+15 s per connect attempt, 256 concurrent connections per session, a 64 KiB request head.
+
+**Listeners.** Every proxy listens on a unix socket `<exchange dir>/egress.sock` (the session dir,
+or `srun/<id>` for a run-as session; mode `0600`, or `0660` with the session uid's group; a short
+path as for `permission.sock` when `sun_path` is too small) **and** on an ephemeral loopback TCP
+port. The TCP listener exists because until PLQ-551 every session shares the host network
+namespace and `HTTP(S)_PROXY` / `ALL_PROXY` need a `host:port` that the CLIs (Claude Code, Codex,
+git, npm, curl, pip) understand. The unix socket is the channel a network-less sandbox gets
+bind-mounted in PLQ-551 (with a small in-sandbox forwarder); once that lands, the TCP listener is
+needed only for sessions that still share the host network.
+
+**Session environment.** A `proxy` session gets `HTTP_PROXY`, `HTTPS_PROXY`, `http_proxy`,
+`https_proxy` = `http://127.0.0.1:<port>`, `ALL_PROXY`, `all_proxy` = `socks5h://127.0.0.1:<port>`
+and `NO_PROXY`, `no_proxy` = `localhost,127.0.0.1,::1`. These replace the daemon's own proxy
+variables and any in the request's `env` (a corporate upstream proxy is not chained yet). After a
+daemon restart the new port replaces the old one; if the proxy cannot start again the session keeps
+the old, closed port, so its requests fail instead of going out directly.
+
+**Refusals** are logged (session, host, port, reason) and, on agent sessions, emitted as
+`agent.event {turn, event: {type: "thinking", text: "Network: blocked a connection to
+<host>:<port> (<reason>)."}}`, once per distinct host, port and reason (at most 64 per session).
+The event never carries the path, query, headers or credentials of the request. The client gets
+`403 Forbidden` (HTTP) or reply `0x02` (SOCKS5); an unreachable host gets `502` / `0x04`.
+
+**What it does not do yet.** Until PLQ-551 removes `--share-net` (and sandboxes without bwrap get
+their own network restriction), the proxy is enforced only for programs that honour the proxy
+variables: a process that opens its own sockets (ssh, database drivers, a hostile script) still
+reaches the network directly. `proxy` mode is therefore a policy for cooperative tools today and
+becomes a boundary with PLQ-551. There is no TLS interception and no credential injection
+(D53: a separate decision).
 
 ---
 
