@@ -12,6 +12,7 @@ import { registerPlanRoutes } from './plan-routes.ts';
 import { planDecisions, planWaitingRunIds } from './plans.ts';
 import { createAutonomy } from './autonomy.ts';
 import { registerAutonomyRoutes } from './autonomy-routes.ts';
+import { createEgress, registerEgressRoutes } from './egress.ts';
 import { createPermissionRules } from './permission-rules.ts';
 import { createStopRules } from './stop-rules.ts';
 import { registerPermissionRuleRoutes, registerStopRuleRoutes } from './permission-rules-routes.ts';
@@ -52,7 +53,9 @@ export async function register(ctx: ModuleContext): Promise<void> {
   const rules = createPermissionRules(ctx, stopRules, autonomy);
   // PLQ-429: versions of agent results in task worktrees, accepted / revised by people
   const reviews = new ResultReviews(ctx);
-  const runs = new RunManager({ ctx, providers, approvals, workspaces, core, runtime, tokens, rules, stopRules, reviews });
+  // PLQ-555 (D53): the egress allowlist runs get (org policy, project overrides)
+  const egress = createEgress(ctx);
+  const runs = new RunManager({ ctx, providers, approvals, workspaces, core, runtime, tokens, rules, stopRules, reviews, egress });
   const startTurn = async (request: ReviseRequest) => {
     const live = await runs.start(request.agentId, { prompt: request.prompt, actingUserId: request.actingUserId, context: request.context, idempotencyKey: request.idempotencyKey });
     return { runId: live.runId };
@@ -120,6 +123,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
     await worktreeCleanups.onIntegrationEvent(ev).catch((err: unknown) => ctx.log.warn({ err, app: ev.app, event: ev.event }, 'worktree cleanup after a merged PR failed'));
   });
   registerWorktreeCleanupRoutes(ctx, worktreeCleanups);
+  registerEgressRoutes(ctx, egress);
 
   ctx.onReady(async () => {
     ctx.services.optional('dashboard')?.register(

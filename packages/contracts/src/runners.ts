@@ -1,6 +1,7 @@
 import type { RunGuardSpec } from './agents-v3.ts';
 import { z } from 'zod';
 import type { AgentPermissionMode, AgentRunEvent, Id, IsoDate, RunStatus } from './domain.ts';
+import type { EgressNetworkPolicy } from './egress.ts';
 import type { AgentRunResult } from './services.ts';
 
 /**
@@ -77,6 +78,13 @@ export interface RunnerJob {
    * the device reads it from its own session file, the server never sends a path.
    */
   cwdSource?: 'project' | 'claude_session';
+  /**
+   * PLQ-555 (D53, feature `egress_proxy`): the run reaches the network only through the device
+   * daemon's egress proxy with this allowlist (`isolation.network`, HIVE5-CORE.md §9.7). Absent or
+   * null: direct network, as before. The server never sends a restricted job to a device without
+   * the feature (an older runner would ignore the field and run unrestricted).
+   */
+  network?: EgressNetworkPolicy | null;
 }
 
 export interface RunnerJobProject {
@@ -603,6 +611,7 @@ export const RUNNER_FEATURES = [
   'local_sessions_live',
   'repo_paths',
   'local_sessions_orca',
+  'egress_proxy',
 ] as const;
 export type RunnerFeature = (typeof RUNNER_FEATURES)[number];
 

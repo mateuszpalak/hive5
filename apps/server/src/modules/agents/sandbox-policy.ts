@@ -70,14 +70,17 @@ export function coreIsolationConfig(env: Partial<Record<ModuleEnvKey, string>>):
   };
 }
 
-/** Isolation requested for a server session acting for `userId`. */
-export function coreIsolation(userId: Id, config: CoreIsolationConfig, writablePaths: string[] = []): CoreIsolationOptions {
+/**
+ * Isolation requested for a server session acting for `userId`. `network`: `true` = direct (the
+ * default), or the egress proxy with the run's allowlist (PLQ-555, HIVE5-CORE.md §9.7).
+ */
+export function coreIsolation(userId: Id, config: CoreIsolationConfig, writablePaths: string[] = [], network: CoreIsolationOptions['network'] = true): CoreIsolationOptions {
   return {
     runAsKey: `user:${userId}`,
     sandbox: config.sandbox,
     ...(config.requireRunAs ? { required: true } : {}),
     ...(writablePaths.length ? { writablePaths } : {}),
-    network: true,
+    network,
     // no RLIMIT_AS (Node/V8 reserves huge virtual memory) and no RLIMIT_NPROC (it counts every
     // process of the uid; with a shared uid it would break the whole account)
     limits: { openFiles: 4096 },

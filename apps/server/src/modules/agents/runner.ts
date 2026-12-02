@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { chmod, mkdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import {
+  egressNetworkPolicy,
+  type EgressNetworkPolicy,
   agentReplyStyleOf,
   canUseOwnerCommands,
   CLAUDE_SESSION_ID_RE,
@@ -90,6 +92,7 @@ import { buildSystemPrompt, replyLanguageOf, type PromptInput } from './prompt.t
 import type { ProvidersServiceImpl } from './providers.ts';
 import * as repo from './repo.ts';
 import { materializeSkills, prepareSkillsPlugin, resolveSkills } from './skills.ts';
+import type { Egress } from './egress.ts';
 import { coreIsolation, coreIsolationConfig, HIVE_MCP_SERVER, readOnlyToolNames, sessionEnv } from './sandbox-policy.ts';
 import { aggregateStatus } from './status.ts';
 import { buildHiveTools, type HiveToolsContext } from './tools.ts';
@@ -369,7 +372,17 @@ export interface RunManagerDeps {
   stopRules?: StopRules | null;
   /** PLQ-429: versions of task worktree results */
   reviews?: ResultReviews | null;
+  /** PLQ-555 (D53): the egress allowlist of runs (org policy and project overrides) */
+  egress?: Egress | null;
 }
+
+/** PLQ-555: why a restricted run cannot start where it was sent (never silently unrestricted) */
+const EGRESS_CORE_TOO_OLD =
+  'The agent network is restricted to an allowlist (Settings → Agent network), but Hive5 Core on the server is too old to enforce it. Update Hive5 Core; the run does not start without the restriction.';
+const EGRESS_SDK_UNSUPPORTED =
+  'The agent network is restricted to an allowlist (Settings → Agent network), which only Hive5 Core can enforce, and this run would use the built-in runtime. Start Hive5 Core on the server; the run does not start without the restriction.';
+const EGRESS_DEVICE_TOO_OLD =
+  'The agent network is restricted to an allowlist (Settings → Agent network), but the device has an older Hive5 Core version that cannot enforce it. Update the Hive5 app on the device or move the run to the server.';
 
 /** Sink of device runs with the protocol v2 approval relay (runners hub). */
 export type ApprovalRelaySink = RunnerSink & Required<Pick<RunnerSink, 'approval'>>;
@@ -390,6 +403,21 @@ function inlinedIds(options: { context: AgentRunContext }): Id[] {
 function pendingAttachments(options: Pick<RunAgentOptions, 'attachments'> & { context: AgentRunContext }): Attachment[] {
   const skip = new Set(inlinedIds(options));
   return runAttachmentsOf(options).filter((a) => !skip.has(a.id));
+}
+
+/** PLQ-555: the transcript line of a restricted run (no domains: the list can be long) */
+function egressNote(network: EgressNetworkPolicy): string {
+  const own = network.allow.length;
+  const list = network.includeDefaults ? `the default list${own ? ` and ${own} more ${own === 1 ? 'entry' : 'entries'}` : ''}` : `${own} ${own === 1 ? 'entry' : 'entries'}`;
+  return `Network: only the allowlist (${list}; Settings → Agent network). Other connections are blocked.`;
+}
+
+function hostOf(url: string): string {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return '';
+  }
 }
 
 function withSuffix(prompt: string, suffix: string | undefined | null): string {
@@ -1620,6 +1648,8 @@ export class RunManager {
       await setStatus('running');
       // the in-process Agent SDK has no OS sandbox (only the SandboxGuard tool policy): D53, PLQ-556
       await repo.updateRun(ctx.db, runId, { runtime: 'sdk', sandbox: 'none' });
+      // PLQ-555 (D53): the in-process runtime has no egress proxy; a restricted run never starts unrestricted
+      if (await this.#egressFor(agent, options)) throw new RunError(EGRESS_SDK_UNSUPPORTED);
       const account = await providers.status(live.executorUserId, agent.provider);
       if (!account.connected) {
         throw new RunError(
@@ -1855,6 +1885,19 @@ export class RunManager {
     return set;
   }
 
+  /**
+   * PLQ-555 (D53): `isolation.network` of a run: null = direct network (the org and the project do
+   * not restrict it), else the proxy with the effective allowlist (+ `extraHosts`, the exact host of
+   * the server's MCP endpoint for device runs).
+   */
+  async #egressFor(agent: AgentDetails, options: { context: AgentRunContext }, extraHosts: string[] = []): Promise<EgressNetworkPolicy | null> {
+    const egress = this.#d.egress;
+    if (!egress) return null;
+    const ctxProject = options.context.projectId;
+    const projectId = isUuid(ctxProject) ? ctxProject : ((await planRunRepo(this.#d.ctx, agent.orgId, options.context).catch(() => null))?.project.id ?? null);
+    return egressNetworkPolicy(await egress.effective(agent.orgId, projectId), extraHosts);
+  }
+
   /** Execute a server run as a hive5-core agent session. */
   async #executeOnCore(live: LiveRun, agent: AgentDetails, options: RunAgentOptions & { context: AgentRunContext }, io: RunIO, client: Hive5CoreClient): Promise<void> {
     const { ctx, providers } = this.#d;
@@ -1905,7 +1948,11 @@ export class RunManager {
       if (!tokens) throw new Error('run tokens unavailable');
       const token = await tokens.issue(runId);
       // the session runs as the executor's uid with the executor's Claude login (PLAN §5a)
-      const isolation = coreIsolation(live.executorUserId, coreIsolationConfig(ctx.config.moduleEnv));
+      // PLQ-555 (D53): the egress allowlist; a daemon that cannot enforce it never runs the session unrestricted
+      const network = await this.#egressFor(agent, options);
+      if (network && !client.contract?.capabilities?.has('egress-proxy')) throw new RunError(EGRESS_CORE_TOO_OLD);
+      if (network) io.emit({ type: 'thinking', text: egressNote(network) });
+      const isolation = coreIsolation(live.executorUserId, coreIsolationConfig(ctx.config.moduleEnv), [], network ?? true);
       const configDir = providers.configDir(live.executorUserId, agent.provider);
       // the session's uid must be able to reach the login dir (the daemon makes the dir itself theirs)
       await mkdir(configDir, { recursive: true, mode: 0o700 });
@@ -2184,6 +2231,10 @@ export class RunManager {
       const projectId = route.note ? null : (options.context.projectId ?? project?.id ?? null);
       // the device reaches Hive5 tools through the run-scoped remote MCP
       const token = this.#d.tokens ? await this.#d.tokens.issue(live.runId) : null;
+      // PLQ-555 (D53): the device's session reaches the Hive5 MCP endpoint through the proxy too
+      const mcpUrl = runMcpUrls(ctx).public;
+      const network = await this.#egressFor(agent, options, token ? [hostOf(mcpUrl)] : []);
+      if (network) io.emit({ type: 'thinking', text: egressNote(network) });
       const job: RunnerJob = {
         runId: live.runId,
         agentId: agent.id,
@@ -2209,13 +2260,14 @@ export class RunManager {
           : null,
         ...(route.repo ? { repo: runnerJobRepo(route.repo) } : {}),
         workspace: options.context.workspace === 'none' || !project ? 'none' : 'task_worktree',
-        mcp: token ? { url: runMcpUrls(ctx).public, token: token.token, expiresAt: token.expiresAt } : null,
+        mcp: token ? { url: mcpUrl, token: token.token, expiresAt: token.expiresAt } : null,
         attachments: this.#runAttachments(pendingAttachments(options)),
         maxTurns: options.maxTurns ?? 60,
         systemPromptMode: 'append',
         idempotencyKey: live.executionKey ?? live.runId,
         guards: await this.#guards(agent, options),
         ...(claudeImport ? { cwdSource: 'claude_session' as const } : {}),
+        ...(network ? { network } : {}),
       };
       await repo.updateRun(ctx.db, live.runId, { runnerJob: job, runtime: 'device', repoId: route.repo?.id ?? null });
       await this.#dispatch(live, agent, io, job, run.runner, options);
@@ -2257,6 +2309,12 @@ export class RunManager {
       const error = `The device has an older Hive5 Core version that does not know repository paths, and this run works in the repository ${job.repo!.name}. Update the Hive5 app on the device or move the run to the server.`;
       io.emit({ type: 'error', message: error });
       await this.#finalize(live, agent, io, { status: 'failed', result: null, error, usage: null }, options);
+      return false;
+    }
+    // PLQ-555: an older device would ignore `network` and run unrestricted
+    if (job.network && !(ctx.services.optional('runners')?.supportsFeature(deviceId!, 'egress_proxy') ?? false)) {
+      io.emit({ type: 'error', message: EGRESS_DEVICE_TOO_OLD });
+      await this.#finalize(live, agent, io, { status: 'failed', result: null, error: EGRESS_DEVICE_TOO_OLD, usage: null }, options);
       return false;
     }
     await io.setStatus('running');
