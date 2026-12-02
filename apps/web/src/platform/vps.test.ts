@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PlatformCommandError, commandErrorMessage, platform } from './index';
+import { runnerInstallArgsSchema } from '@hive/contracts';
 import { PlatformVps, VPS_ERROR_CODES, VPS_INSTALL_EVENT, tailscaleStatusSchema, vpsErrorCode, vpsInstallArgsSchema, vpsInstallEventSchema, vpsProbeSchema } from './vps';
 
 const FP = 'SHA256:xshdFgDr+Ud1NdHwiwsAhbfQmP3FOC2L/7PUIuiYrec';
@@ -45,13 +46,16 @@ describe('platform.vps schemas', () => {
     expect(VPS_ERROR_CODES).toContain('sudoPasswordRequired');
   });
 
-  it('checks install args like Rust does', () => {
+  it('checks install args with the runner-install contract (PLQ-532)', () => {
+    expect(vpsInstallArgsSchema).toBe(runnerInstallArgsSchema);
     expect(vpsInstallArgsSchema.safeParse({ serverUrl: 'https://hive.example.com', pairingToken: TOKEN }).success).toBe(true);
     expect(vpsInstallArgsSchema.safeParse({ serverUrl: 'http://100.101.1.2:3000', pairingToken: TOKEN, name: 'vps 1', tailscaleAuthKey: 'tskey-auth-kAbc123CNTRL-x' }).success).toBe(true);
     expect(vpsInstallArgsSchema.safeParse({ serverUrl: 'http://hive.tail0000.ts.net', pairingToken: TOKEN }).success).toBe(true);
+    // http to a private host is fine for the contract; Rust refuses http to a public host
+    expect(vpsInstallArgsSchema.safeParse({ serverUrl: 'http://hive:3560', pairingToken: TOKEN }).success).toBe(true);
     for (const bad of [
-      { serverUrl: 'http://hive.example.com', pairingToken: TOKEN },
-      { serverUrl: 'http://100.1.2.3', pairingToken: TOKEN },
+      { serverUrl: 'ftp://hive.example.com', pairingToken: TOKEN },
+      { serverUrl: 'https://hive.example.com/?x=1', pairingToken: TOKEN },
       { serverUrl: 'https://hive.example.com', pairingToken: 'hive_rpt_short' },
       { serverUrl: 'https://hive.example.com', pairingToken: TOKEN, name: "it's" },
       { serverUrl: 'https://hive.example.com', pairingToken: TOKEN, tailscaleAuthKey: 'tskey-api-abcdefghij' },
@@ -109,7 +113,7 @@ describe('platform.vps', () => {
     await expect(vps.probe('-oProxyCommand=x')).rejects.toBeInstanceOf(PlatformCommandError);
     await expect(vps.probe('host name')).rejects.toBeInstanceOf(PlatformCommandError);
     await expect(vps.trustHost('vps.example.com', 'SHA256:short')).rejects.toBeInstanceOf(PlatformCommandError);
-    const badArgs = await vps.installRunner('vps.example.com', 'i1', { serverUrl: 'http://example.com', pairingToken: TOKEN }).catch((e: unknown) => e);
+    const badArgs = await vps.installRunner('vps.example.com', 'i1', { serverUrl: 'ftp://example.com', pairingToken: TOKEN }).catch((e: unknown) => e);
     expect(vpsErrorCode(badArgs)).toBe('invalidArgs');
     expect(calls.map((c) => c.cmd)).toEqual(['vpsProbe', 'vpsTrustHost']);
 

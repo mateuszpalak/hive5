@@ -5,6 +5,7 @@ import { PREVIEW_FEATURE_IDS, type Device } from '@hive/contracts';
 import { formatDateParts, platform, useFeature, useSession } from '@/shell';
 import { Badge, Button, Card, CardHeader, ConfirmDialog, Dialog, Field, Input, Select, Spinner, StatusDot, toast } from '@/ui';
 import { detectOs, useDecidePairing, useDevices, useMembers, usePairing, useRegisterDevice, useRevokeDevice, useSetMyDevice, useShareDevice } from './api';
+import { AddVpsButton } from './AddVpsDialog';
 import { HerdrToggles } from './HerdrSettings';
 import { formatUserCode, pairCodeFromUrl } from './pairing';
 import { ThisDeviceCard } from './ThisDevice';
@@ -51,7 +52,8 @@ export function DevicesPanel() {
           title={t('devices.title')}
           description={t('devices.description')}
           actions={
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
+              <AddVpsButton />
               <Button size="sm" variant="outline" icon={<KeyRound className="size-4" />} onClick={() => setEnteringCode(true)}>
                 {t('devices.pairCode')}
               </Button>

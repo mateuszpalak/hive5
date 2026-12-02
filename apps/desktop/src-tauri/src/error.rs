@@ -85,6 +85,9 @@ pub enum VpsErrorCode {
     CurlMissing,
     /// The server rejected the one-time pairing token (invalid, expired, used): mint a new one.
     PairingTokenRejected,
+    /// runner.sh could not join the tailnet with the one-time auth key (exit 5: expired or used
+    /// key, Tailscale missing or `tailscaled` not running).
+    TailscaleJoinFailed,
     /// Another runner install is already running in this app.
     AlreadyRunning,
     /// The user cancelled the install.

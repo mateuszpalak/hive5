@@ -15,6 +15,7 @@
  * Every reply and event is checked with zod before the UI sees it: another shape (an older or
  * newer app build) rejects with kind `Protocol` (events of another shape are dropped).
  */
+import { runnerInstallArgsSchema, type RunnerInstallArgs } from '@hive/contracts';
 import type { UnlistenFn } from '@tauri-apps/api/event';
 import { z } from 'zod';
 import type {
@@ -42,6 +43,7 @@ export const VPS_ERROR_CODES = [
   'sudoMissing',
   'curlMissing',
   'pairingTokenRejected',
+  'tailscaleJoinFailed',
   'alreadyRunning',
   'cancelled',
   'timeout',
@@ -105,28 +107,11 @@ export const vpsInstallEventSchema = z.discriminatedUnion('type', [
 ]);
 
 /**
- * Runner install arguments from the server, checked like Rust checks them (`InstallPlan` in
- * vps.rs). TODO(PLQ-532): align with the runner-install contract in `packages/contracts`.
+ * Runner install arguments from the server: `RunnerInstallArgs` of `POST /api/runners/install-command`
+ * (PLQ-532, `packages/contracts/src/runner-install.ts`). Rust checks them again (`InstallPlan` in
+ * vps.rs) and refuses plain `http://` to a public host.
  */
-export const vpsInstallArgsSchema = z
-  .object({
-    serverUrl: z
-      .string()
-      .max(300)
-      // https, or http to a tailnet address (100.64.0.0/10, fd7a:115c:a1e0::/48, *.ts.net)
-      .regex(/^(https:\/\/[^\s]+|http:\/\/(100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}|\[fd7a:115c:a1e0:[0-9a-f:]*\]|[a-z0-9.-]+\.ts\.net)([:/][^\s]*)?)$/i),
-    pairingToken: z.string().regex(/^hive_rpt_[A-Za-z0-9_-]{16,190}$/),
-    name: z
-      .string()
-      .max(64)
-      .regex(/^[A-Za-z0-9._][A-Za-z0-9._ -]*$/)
-      .optional(),
-    tailscaleAuthKey: z
-      .string()
-      .regex(/^tskey-auth-[A-Za-z0-9_-]{8,200}$/)
-      .optional(),
-  })
-  .strict();
+export const vpsInstallArgsSchema = runnerInstallArgsSchema;
 
 /** `[user@]host[:port]` as Rust accepts it (the Rust check is the one that counts) */
 export const vpsHostSchema = z
@@ -140,7 +125,7 @@ export type TailscalePeer = TailscaleStatus['peers'][number];
 export type VpsHostKey = z.infer<typeof vpsHostKeySchema>;
 export type VpsLoginCheck = z.infer<typeof vpsLoginCheckSchema>;
 export type VpsProbe = z.infer<typeof vpsProbeSchema>;
-export type VpsInstallArgs = z.infer<typeof vpsInstallArgsSchema>;
+export type VpsInstallArgs = RunnerInstallArgs;
 export type VpsInstallResult = z.infer<typeof vpsInstallResultSchema>;
 export type VpsInstallEvent = z.infer<typeof vpsInstallEventSchema>;
 export type VpsInstallStep = (typeof VPS_INSTALL_STEPS)[number];
