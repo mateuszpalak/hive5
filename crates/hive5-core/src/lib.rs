@@ -27,6 +27,8 @@ pub mod process;
 pub mod protocol;
 pub mod rpc;
 pub mod runner;
+pub mod sandbox;
+pub mod seccomp;
 pub mod session;
 pub mod store;
 pub mod terminal;

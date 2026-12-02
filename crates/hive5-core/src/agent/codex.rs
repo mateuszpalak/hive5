@@ -33,6 +33,9 @@ const MAX_STDOUT_LINE: usize = 64 * 1024 * 1024;
 /// after `turn/interrupt` Codex should end the turn quickly; then the process group is killed
 const INTERRUPT_KILL_AFTER: Duration = Duration::from_secs(10);
 const KILL_GRACE: Duration = Duration::from_secs(5);
+/// seccomp profile of Codex sessions under bwrap (§9.8): Codex runs every command in its own
+/// bubblewrap sandbox, which needs mount and pivot_root
+const PROFILE: crate::seccomp::Profile = crate::seccomp::Profile::Nested;
 /// Codex features Hive5 switches off: they would act outside the approval model
 const FEATURES_OFF: &[&str] = &["hooks", "plugins", "apps", "multi_agent", "browser_use", "computer_use", "image_generation", "in_app_browser"];
 
@@ -875,7 +878,8 @@ impl Actor {
             binds.push(PathBuf::from(home).join(".codex"));
         }
         let ro: Vec<PathBuf> = self.d.self_exe.parent().map(PathBuf::from).into_iter().collect();
-        let argv = isolation::bwrap_argv(&plan, &cwd, &ro, &binds, &argv);
+        let helpers = self.d.sandbox_helpers(&self.s.id, PROFILE);
+        let argv = isolation::bwrap_argv(&plan, &cwd, &ro, &binds, &argv, &helpers);
         // cgroup v2 limits (§9.5): a scope wrapper or the session cgroup to join before exec
         let cg = self.d.caps.cgroup.prepare(plan.cgroup.as_ref(), &self.s.id, argv, &env)?;
         let argv = cg.argv;

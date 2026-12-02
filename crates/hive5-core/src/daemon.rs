@@ -94,6 +94,7 @@ impl Daemon {
         let daemon_env: HashMap<String, String> = std::env::vars().collect();
         let mut caps = Caps::probe();
         caps.cgroup = crate::cgroup::probe(&cfg.isolation.cgroup, &daemon_env);
+        caps.seccomp = caps.bwrap.as_deref().is_some_and(|b| isolation::seccomp_works(&opts.self_exe, b));
         let d = Arc::new(Self {
             daemon_id: uuid::Uuid::new_v4().to_string(),
             started_at: now_iso(),
@@ -491,9 +492,9 @@ impl Daemon {
     /// proxy variables at it (replacing a proxy of an earlier daemon run). Refused connections
     /// become `agent.event {thinking}` notices on agent sessions (host and port only).
     fn start_egress(self: &Arc<Self>, s: &Arc<Session>) -> RpcResult<()> {
-        let (allow, uid) = {
+        let (allow, uid, sandboxed) = {
             let st = s.lock();
-            (st.private.plan.egress.clone(), st.private.plan.uid)
+            (st.private.plan.egress.clone(), st.private.plan.uid, st.private.plan.bwrap.is_some())
         };
         let Some(allow) = allow else { return Ok(()) };
         let unavailable = |m: String| RpcError::spawn_failed(ErrorReason::IsolationUnavailable, format!("Cannot start the egress proxy: {m}"));
@@ -513,14 +514,20 @@ impl Daemon {
             let turn = st.info.agent.as_ref().map_or(0, |a| a.turns);
             d.emit(&s, &mut st, "agent.event", json!({"turn": turn, "event": AgentEvent::Thinking { text: b.message() }}));
         });
-        // until PLQ-551 every session shares the host network namespace, and HTTP(S)_PROXY needs a
-        // host:port: the loopback listener is what the session uses; the unix socket is the
-        // channel a network-less sandbox will get bind-mounted
-        let proxy = crate::egress::EgressProxy::start(crate::egress::ProxyPolicy::new(allow), true, socket.as_deref().map(|p| (p, uid)), &s.id, on_block)
+        // a bwrap session has its own network namespace (§9.8): it reaches the proxy only through
+        // the unix socket, bind-mounted and bridged to SANDBOX_PROXY_PORT inside the sandbox.
+        // Without bwrap the session shares the host network and HTTP(S)_PROXY needs a host:port:
+        // the loopback listener.
+        let tcp = !(sandboxed && cfg!(target_os = "linux"));
+        let proxy = crate::egress::EgressProxy::start(crate::egress::ProxyPolicy::new(allow), tcp, socket.as_deref().map(|p| (p, uid)), &s.id, on_block)
             .map_err(|e| unavailable(e.to_string()))?;
+        let env = match proxy.tcp_addr() {
+            Some(addr) => crate::egress::proxy_env(addr),
+            None => crate::egress::proxy_env(std::net::SocketAddr::from((std::net::Ipv4Addr::LOCALHOST, crate::sandbox::SANDBOX_PROXY_PORT))),
+        };
         {
             let mut st = s.lock();
-            for (k, v) in proxy.env() {
+            for (k, v) in env {
                 st.private.env.insert(k.to_string(), v);
             }
             st.info.isolation.env_keys = st.private.env.keys().cloned().collect();
@@ -528,6 +535,14 @@ impl Daemon {
         }
         self.egress.lock().unwrap_or_else(|e| e.into_inner()).insert(s.id.clone(), proxy);
         Ok(())
+    }
+
+    /// The helpers a bwrap session is wrapped in (§9.8): the seccomp filter of `profile` and, for
+    /// a `proxy` session whose egress proxy runs, the bridge to its unix socket. A proxy session
+    /// without a running proxy gets no bridge: it then has no network at all (fails closed).
+    pub fn sandbox_helpers(&self, id: &str, profile: crate::seccomp::Profile) -> crate::sandbox::Helpers {
+        let egress_socket = self.egress.lock().unwrap_or_else(|e| e.into_inner()).get(id).and_then(|p| p.socket_path().map(Path::to_path_buf));
+        crate::sandbox::Helpers { exe: Some(self.self_exe.clone()), egress_socket, seccomp: self.caps.seccomp.then_some(profile) }
     }
 
     fn stop_egress(&self, id: &str) {
@@ -1007,6 +1022,10 @@ impl Daemon {
         }
         if self.caps.bwrap.is_some() {
             f.push("bwrap");
+        }
+        // bwrap sessions get the seccomp filter (§9.8, PLQ-551)
+        if self.caps.bwrap.is_some() && self.caps.seccomp {
+            f.push("seccomp");
         }
         if self.caps.cgroup.kind() != crate::types::CgroupKind::None {
             f.push("cgroup");

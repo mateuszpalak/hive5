@@ -14,7 +14,8 @@
     "herdr-live",
     "claude-sessions",
     "egress-proxy",
-    "cgroup-limits"
+    "cgroup-limits",
+    "sandbox-network"
   ],
   "x-results": {
     "server.hello": {
@@ -431,7 +432,7 @@
           {
             "type": "string",
             "const": "proxy",
-            "description": "through the daemon's egress proxy with a domain allowlist (`HTTP(S)_PROXY`, `ALL_PROXY`)"
+            "description": "through the daemon's egress proxy with a domain allowlist (`HTTP(S)_PROXY`, `ALL_PROXY`);\nunder bwrap without the host network, the proxy reached through a bridge (§9.8)"
           },
           {
             "type": "string",
@@ -2516,7 +2517,7 @@
           "items": {
             "type": "string"
           },
-          "description": "usable on this machine (agent, terminal, approvals, replay, runner, herdr, run_as, bwrap)"
+          "description": "usable on this machine (agent, terminal, approvals, replay, runner, herdr, codex, run_as, bwrap, seccomp, cgroup)"
         },
         "connectionId": {
           "type": "string",
