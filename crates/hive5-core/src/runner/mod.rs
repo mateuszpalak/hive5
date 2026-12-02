@@ -40,6 +40,8 @@ pub struct RunnerConfig {
     pub herdr: crate::herdr::HerdrSettings,
     /// Orca opt-in of this device, as last sent by the server (`device.settings`, §17.9)
     pub orca: crate::workspace::IntegrationSettings,
+    /// Rex opt-in of this device, as last sent by the server (`device.settings`, §17.10)
+    pub rex: crate::workspace::IntegrationSettings,
 }
 
 impl RunnerConfig {
