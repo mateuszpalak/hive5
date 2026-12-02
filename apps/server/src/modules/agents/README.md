@@ -114,10 +114,12 @@ limits arrive as `rate_limit` with provider `codex` (unknown windows `usedPercen
 "unknown"). The chain brake's percent rule reads the window of the provider of the agent that runs
 the turn (PLQ-440, D40).
 
-Routes added: `GET /api/agents/runtime` → `{ server: 'core' | 'sdk' | 'unavailable', sandbox: 'none' | 'bwrap' }`
+Routes added: `GET /api/agents/runtime` → `{ server: 'core' | 'sdk' | 'unavailable', sandbox: 'none' | 'bwrap' | 'seatbelt' }`
 (`sandbox` since PLQ-556: whether server runs get an OS sandbox; the in-process SDK never does). The run
 detail includes `run.runtime` and `run.sandbox` (PLQ-556, migration `247_agents_run_sandbox.sql`:
-what a server run's session got; `NULL` for device runs and older runs). Migration `202_agents_core_runtime.sql`. The experimental herdr runtime
+what the run's session got: `none`, `bwrap` or `seatbelt` (PLQ-554); device runs record what the
+device reports in `run.accepted.sandbox` (the device sink's `isolation`), `NULL` for older devices
+and runs). Migration `202_agents_core_runtime.sql`. The experimental herdr runtime
 was removed (Hive5 Core replaces it).
 
 ## v3 (PLAN §15.1 p.3, p.4, p.8, p.13)

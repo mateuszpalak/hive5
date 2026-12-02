@@ -5,6 +5,8 @@ import {
   egressNetworkPolicy,
   type EgressNetworkPolicy,
   agentReplyStyleOf,
+  agentRunSandbox,
+  type AgentRunSandbox,
   canUseOwnerCommands,
   CLAUDE_SESSION_ID_RE,
   CORE_LABELS,
@@ -1062,13 +1064,13 @@ export class RunManager {
    * bubblewrap (and `HIVE5_CORE_SANDBOX` not `none`) counts; the in-process Agent SDK never does.
    * A forecast for the UI: each run records what its session actually got (`agent_runs.sandbox`).
    */
-  async serverSandbox(): Promise<'none' | 'bwrap'> {
+  async serverSandbox(): Promise<AgentRunSandbox> {
     if (coreIsolationConfig(this.#d.ctx.config.moduleEnv).sandbox === 'none') return 'none';
     if ((await this.serverRuntime()) !== 'core') return 'none';
     const client = await this.#d.core?.connect();
     if (!client) return 'none';
     try {
-      return (await client.status()).isolation.sandbox === 'bwrap' ? 'bwrap' : 'none';
+      return agentRunSandbox((await client.status()).isolation.sandbox) ?? 'none';
     } catch {
       return 'none';
     }
@@ -2013,7 +2015,7 @@ export class RunManager {
       if (entry) entry.sessionId = session.id;
       core.setSession(runId, session.id);
       // PLQ-556 (D53): what the daemon actually applied, shown on the run page ("No sandbox")
-      await repo.updateRun(ctx.db, runId, { coreSessionId: session.id, sandbox: session.isolation.sandbox === 'bwrap' ? 'bwrap' : 'none' });
+      await repo.updateRun(ctx.db, runId, { coreSessionId: session.id, sandbox: agentRunSandbox(session.isolation.sandbox) ?? 'none' });
       // isolation is run metadata, not part of the agent's transcript
       if (session.isolation.uid === null) ctx.log.info({ runId, sessionId: session.id }, 'hive5-core session runs without a separate system user (isolation unavailable)');
       if (live.abort.signal.aborted) await client.interrupt(session.id, live.cancelReason ?? 'Cancelled').catch(() => {});
@@ -2330,7 +2332,12 @@ export class RunManager {
   }
 
   /** Sink of a device run: events, approvals decided by the run's requester, resume cursor. */
-  #deviceSink(live: LiveRun, agent: AgentDetails, io: RunIO, options: Pick<RunAgentOptions, 'actingUserId'> & { context: AgentRunContext }): ApprovalRelaySink & { progress(seq: number): void } {
+  #deviceSink(
+    live: LiveRun,
+    agent: AgentDetails,
+    io: RunIO,
+    options: Pick<RunAgentOptions, 'actingUserId'> & { context: AgentRunContext },
+  ): ApprovalRelaySink & { progress(seq: number): void; isolation(info: { sandbox: AgentRunSandbox }): void } {
     const { ctx } = this.#d;
     let usage: TokenUsage | null = null;
     let seqTimer: NodeJS.Timeout | null = null;
@@ -2349,6 +2356,10 @@ export class RunManager {
           decision: outcome.approved ? 'allow' : 'deny',
           message: outcome.approved ? null : outcome.comment ? `The user refused: ${outcome.comment}` : outcome.status === 'cancelled' ? 'Run interrupted' : 'The user did not allow this operation.',
         };
+      },
+      // PLQ-554: the OS sandbox the device's session got (the run page shows it)
+      isolation: ({ sandbox }) => {
+        void repo.updateRun(ctx.db, live.runId, { sandbox }).catch((err: unknown) => ctx.log.warn({ err, runId: live.runId }, 'could not record the sandbox of a device run'));
       },
       // the last stored seq survives a server restart (resume without duplicates)
       progress: (seq) => {

@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import {
+  DEFAULT_DEVICE_SANDBOX,
+  runnerJobSandbox,
   CLAUDE_SESSION_ID_RE,
   DEVICE_TOKEN_PREFIX,
   importClaudeSessionBodySchema,
@@ -94,7 +96,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
   const repo = new DevicesRepo(ctx.db);
   const hashToken = (token: string) => hmac(ctx.config.sessionSecret, `device:${token}`);
 
-  const view = (d: DeviceRecord): Device => ({ ...d, online: hub.isOnline(d.id) });
+  const view = (d: DeviceRecord): Device => ({ ...d, online: hub.isOnline(d.id), sandboxStatus: hub.sandboxStatusOf(d.id) });
 
   async function audienceOf(d: DeviceRecord): Promise<Id[]> {
     const admins = (await ctx.identity.listMembers(d.orgId)).filter((m) => m.role !== 'member').map((m) => m.userId);
@@ -227,7 +229,15 @@ export async function register(ctx: ModuleContext): Promise<void> {
       return pick ? { deviceId: pick.id, online: hub.isOnline(pick.id) } : null;
     },
     deviceRunner(deviceId) {
-      return hub.runnerFor(deviceId);
+      const runner = hub.runnerFor(deviceId);
+      return {
+        ...runner,
+        // PLQ-554 (D53): every job carries the device's sandbox settings (on by default)
+        start: async (job, sink) => {
+          const d = await repo.get(deviceId);
+          return runner.start({ ...job, sandbox: runnerJobSandbox(d?.sandbox ?? DEFAULT_DEVICE_SANDBOX) }, sink);
+        },
+      };
     },
     async onlineDeviceOf(userId, orgId) {
       const own = (await repo.usableBy(orgId, userId)).filter((d) => d.ownerId === userId && d.myDevice !== false);
@@ -303,6 +313,17 @@ export async function register(ctx: ModuleContext): Promise<void> {
       await ctx.audit({ orgId: org.id, actor: { kind: 'user', id: user.id }, action: `runner.device.${source}`, target: id, data: { export: settings.export, import: settings.import } });
     }
     if (changed.length > 0) await pushSettings((await repo.get(id))!);
+    if (body.sandbox) {
+      // PLQ-554 (D53): the owner's switch and extra paths; the device checks each path again
+      await repo.setSandbox(id, body.sandbox);
+      await ctx.audit({
+        orgId: org.id,
+        actor: { kind: 'user', id: user.id },
+        action: 'runner.device.sandbox',
+        target: id,
+        data: { enabled: body.sandbox.enabled, paths: body.sandbox.paths.map((p) => `${p.access}:${p.path}`) },
+      });
+    }
     if (body.myDevice !== undefined) {
       await repo.setMyDevice(id, body.myDevice);
       await ctx.audit({ orgId: org.id, actor: { kind: 'user', id: user.id }, action: 'runner.device.my_device', target: id, data: { myDevice: body.myDevice } });

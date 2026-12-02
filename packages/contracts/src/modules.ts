@@ -37,10 +37,18 @@ export interface AgentDetails extends Agent {
 export type AgentRunRuntime = 'sdk' | 'core' | 'device';
 
 /**
- * PLQ-556 (D53): the OS sandbox a server run got: `bwrap` (Hive5 Core with bubblewrap) or `none`
- * (Hive5 Core without a sandbox, or the in-process Agent SDK). Device runs report none (null).
+ * PLQ-556 (D53): the OS sandbox a run got: `bwrap` (Hive5 Core with bubblewrap), `seatbelt` (macOS
+ * Seatbelt, PLQ-553/PLQ-554) or `none` (Hive5 Core without a sandbox, or the in-process Agent
+ * SDK). Device runs record it since PLQ-554 (`run.accepted.sandbox`); before that null.
  */
-export type AgentRunSandbox = 'none' | 'bwrap';
+export type AgentRunSandbox = 'none' | 'bwrap' | 'seatbelt';
+
+export const AGENT_RUN_SANDBOXES = ['none', 'bwrap', 'seatbelt'] as const satisfies readonly AgentRunSandbox[];
+
+/** a sandbox value from a device or a daemon, or null when it is not one we know */
+export function agentRunSandbox(value: unknown): AgentRunSandbox | null {
+  return (AGENT_RUN_SANDBOXES as readonly unknown[]).includes(value) ? (value as AgentRunSandbox) : null;
+}
 
 /** PLQ-556: GET /api/agents/runtime: where server runs execute and whether they get an OS sandbox. */
 export interface AgentsRuntimeResponse {
@@ -57,7 +65,7 @@ export interface AgentRunDetails extends AgentRun {
   eventCount: number;
   /** v2: execution runtime (absent for runs recorded before hive5-core) */
   runtime?: AgentRunRuntime | null;
-  /** PLQ-556: OS sandbox of a server run; null / absent = a device run or not recorded (runs before PLQ-556) */
+  /** PLQ-556: OS sandbox of the run (server runs; device runs since PLQ-554); null / absent = not recorded */
   sandbox?: AgentRunSandbox | null;
   /** PLQ-433: plan-first runs: still planning (read-only) or working on the approved plan; null = not plan-first */
   planPhase?: RunPlanPhase | null;
