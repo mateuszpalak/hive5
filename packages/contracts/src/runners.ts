@@ -212,7 +212,7 @@ export interface Device {
  * External workspace tools Hive5 integrates with (PLQ-543, D54): terminal workspace managers that
  * show Hive5 sessions (export) and whose agent sessions Hive5 shows read-only (import). Each one is
  * an experimental feature of its own, off by default (D46, D54). herdr, Orca since PLQ-544
- * (import only so far: its export is PLQ-545) and Rex since PLQ-547 (an experiment: export,
+ * (import; export and live view since PLQ-545) and Rex since PLQ-547 (an experiment: export,
  * import, preview and live view).
  */
 export const EXTERNAL_WORKSPACE_SOURCES = ['herdr', 'orca', 'rex'] as const;
@@ -240,7 +240,7 @@ export type DeviceIntegrationSettings = Partial<Record<ExternalWorkspaceSource, 
 
 export const deviceIntegrationSettingsSchema = z.object({
   herdr: deviceWorkspaceSettingsSchema.optional(),
-  /** PLQ-544: Orca (https://github.com/stablyai/orca); only `import` does something so far, `export` is PLQ-545 */
+  /** PLQ-544, PLQ-545: Orca (https://github.com/stablyai/orca), both directions */
   orca: deviceWorkspaceSettingsSchema.optional(),
   /** PLQ-547: Rex (https://www.superlogical.com/rex), both directions */
   rex: deviceWorkspaceSettingsSchema.optional(),
@@ -392,7 +392,7 @@ export const localLiveResizeRequestSchema = z.object({ cols: liveSize, rows: z.n
 export interface LocalLiveAttachResponse {
   attachId: string;
   mode: LocalLiveMode;
-  /** `core` = herdr core (the Herdr app, a live stream), `legacy` = herdr TUI (polled screen) */
+  /** `core` = herdr core (the Herdr app, a live stream), `legacy` = a polled screen whose size the tool keeps (herdr TUI, Orca: PLQ-545) */
   flavor: 'core' | 'legacy';
   /** the pane's size when herdr says it (herdr core) */
   cols: number | null;
@@ -617,6 +617,8 @@ export const RUNNER_FEATURES = [
   'local_sessions_orca',
   'egress_proxy',
   'local_sessions_rex',
+  /** PLQ-545: live views of (and a person's typing into) Orca terminals (`local.attach` with an `orca:` id) */
+  'local_sessions_orca_live',
 ] as const;
 export type RunnerFeature = (typeof RUNNER_FEATURES)[number];
 

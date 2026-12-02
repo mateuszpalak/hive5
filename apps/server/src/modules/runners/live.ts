@@ -17,8 +17,8 @@ const MAX_VIEWS_PER_USER = 4;
 /** typing relayed per view: at most this many bytes per second (the device has its own limit) */
 const MAX_INPUT_BYTES_PER_SECOND = 64 * 1024;
 
-/** the tools with a live view: herdr (PLQ-470) and Rex (PLQ-547) */
-export const LIVE_SOURCES = ['herdr', 'rex'] as const satisfies readonly ExternalWorkspaceSource[];
+/** the tools with a live view: herdr (PLQ-470), Rex (PLQ-547) and Orca (PLQ-545) */
+export const LIVE_SOURCES = ['herdr', 'rex', 'orca'] as const satisfies readonly ExternalWorkspaceSource[];
 export type LiveSource = (typeof LIVE_SOURCES)[number];
 
 type LiveEventType = 'runner.local_live.output' | 'runner.local_live.resized' | 'runner.local_live.detached';

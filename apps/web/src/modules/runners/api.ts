@@ -201,12 +201,13 @@ export function useSetHerdr() {
   });
 }
 
-/** PLQ-544: "Show sessions from Orca" (only the import exists; the export is PLQ-545) */
-export function useSetOrcaImport() {
+/** PLQ-544, PLQ-545: "Show sessions from Orca" (import) and "Show sessions in Orca" (export) */
+export function useSetOrcaIntegration() {
   const invalidate = useInvalidate();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: { id: string; import: boolean }) => api.patch<{ device: Device }>(`/api/runners/devices/${input.id}`, { integrations: { orca: { export: false, import: input.import } } }),
+    mutationFn: (input: { id: string; export: boolean; import: boolean }) =>
+      api.patch<{ device: Device }>(`/api/runners/devices/${input.id}`, { integrations: { orca: { export: input.export, import: input.import } } }),
     onSuccess: () => {
       invalidate();
       void qc.invalidateQueries({ queryKey: ['runners', 'local-sessions'] });

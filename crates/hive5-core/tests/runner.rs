@@ -459,11 +459,12 @@ async fn orca_sessions_are_imported_and_read_through_the_cli() {
     let (mut ws, _) = server.accept().await;
     send(
         &mut ws,
-        json!({"t": "hello", "deviceId": "dev-1", "protocol": 2, "features": ["seq", "resume", "approvals", "local_sessions", "local_sessions_orca"]}),
+        json!({"t": "hello", "deviceId": "dev-1", "protocol": 2, "features": ["seq", "resume", "approvals", "local_sessions", "local_sessions_live", "local_sessions_orca", "local_sessions_orca_live"]}),
     )
     .await;
     let hello = recv(&mut ws).await;
     assert!(hello["features"].as_array().unwrap().contains(&json!("local_sessions_orca")));
+    assert!(hello["features"].as_array().unwrap().contains(&json!("local_sessions_orca_live")));
     // off by default: an empty Orca snapshot next to herdr's, and the CLI is never started
     let first = recv_until(&mut ws, |m| m["t"] == "local.sessions" && m["source"] == "orca").await.pop().unwrap();
     assert_eq!(first, json!({"t": "local.sessions", "source": "orca", "available": false, "sessions": [], "error": null, "version": null}));
@@ -507,6 +508,34 @@ async fn orca_sessions_are_imported_and_read_through_the_cli() {
     let gone = recv_until(&mut ws, |m| m["t"] == "local.read.result").await.pop().unwrap();
     assert!(gone["error"].as_str().unwrap().contains("No such Orca session"), "{gone}");
 
+    // PLQ-545 (D38): a live view of the terminal; only a `control` view types, with the person's keys
+    send(&mut ws, json!({"t": "local.attach", "attachId": "lo_1", "sessionId": "orca:local:term_25e1785c-2e01-455a-84a7-60ab1c48f10f", "mode": "observe"}))
+        .await;
+    let res = recv_until(&mut ws, |m| m["t"] == "local.attach.result").await.pop().unwrap();
+    assert_eq!(res, json!({"t": "local.attach.result", "attachId": "lo_1", "flavor": "legacy", "cols": null, "rows": null, "resizable": false}));
+    let out = recv_until(&mut ws, |m| m["t"] == "local.output").await.pop().unwrap();
+    let painted = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, out["dataBase64"].as_str().unwrap()).unwrap();
+    assert!(String::from_utf8_lossy(&painted).contains("esc to cancel"));
+    send(&mut ws, json!({"t": "local.input", "attachId": "lo_1", "data": "1"})).await;
+    let rejected = recv_until(&mut ws, |m| m["t"] == "local.input.rejected").await.pop().unwrap();
+    assert_eq!(rejected["reason"], "not_controller", "{rejected}");
+    send(&mut ws, json!({"t": "local.detach", "attachId": "lo_1"})).await;
+    send(&mut ws, json!({"t": "local.attach", "attachId": "lo_2", "sessionId": "orca:local:term_25e1785c-2e01-455a-84a7-60ab1c48f10f", "mode": "control"}))
+        .await;
+    let res = recv_until(&mut ws, |m| m["t"] == "local.attach.result").await.pop().unwrap();
+    assert_eq!(res["attachId"], "lo_2");
+    send(&mut ws, json!({"t": "local.input", "attachId": "lo_2", "data": "1"})).await;
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    while !std::fs::read_to_string(&log).unwrap().contains("terminal send") {
+        assert!(std::time::Instant::now() < deadline, "the keys never reached orca");
+        tokio::time::sleep(Duration::from_millis(30)).await;
+    }
+    // an id the import did not find gets no view
+    send(&mut ws, json!({"t": "local.attach", "attachId": "lo_3", "sessionId": "orca:local:term_00000000-0000-4000-8000-000000000000", "mode": "control"}))
+        .await;
+    let bad = recv_until(&mut ws, |m| m["t"] == "local.attach.result" && m["attachId"] == "lo_3").await.pop().unwrap();
+    assert!(bad["error"].as_str().unwrap().contains("No such Orca session"), "{bad}");
+
     let calls = std::fs::read_to_string(&log).unwrap();
     for line in calls.lines() {
         assert!(
@@ -514,18 +543,31 @@ async fn orca_sessions_are_imported_and_read_through_the_cli() {
                 "status --json",
                 "agent list --json",
                 "terminal list --json",
-                "terminal read --terminal term_25e1785c-2e01-455a-84a7-60ab1c48f10f --screen --json"
+                "terminal read --terminal term_25e1785c-2e01-455a-84a7-60ab1c48f10f --screen --json",
+                "terminal send --terminal term_25e1785c-2e01-455a-84a7-60ab1c48f10f --text=1 --json"
             ]
             .contains(&line),
             "unexpected orca call: {line}"
         );
     }
     assert!(calls.lines().any(|l| l.starts_with("terminal read")));
+    assert_eq!(calls.lines().filter(|l| l.starts_with("terminal send")).count(), 1, "only the control view typed");
 
-    // switching the import off forgets the sessions at once
+    // switching the import off forgets the sessions at once and ends the live view
     send(&mut ws, switches(false)).await;
-    let off = recv_until(&mut ws, |m| m["t"] == "local.sessions" && m["source"] == "orca").await.pop().unwrap();
-    assert_eq!(off["sessions"], json!([]));
+    // both arrive, in either order
+    let (mut ended, mut emptied) = (None, false);
+    let _ = recv_until(&mut ws, |m| {
+        if m["t"] == "local.detached" && m["attachId"] == "lo_2" {
+            ended = Some(m["reason"].clone());
+        }
+        if m["t"] == "local.sessions" && m["source"] == "orca" && m["sessions"] == json!([]) {
+            emptied = true;
+        }
+        ended.is_some() && emptied
+    })
+    .await;
+    assert_eq!(ended, Some(json!("removed")));
 }
 
 /// PLQ-547 (§17.10): a server announcing `local_sessions_rex` turns the Rex import on with

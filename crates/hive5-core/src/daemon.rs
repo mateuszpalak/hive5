@@ -57,7 +57,7 @@ pub struct Daemon {
     pub herdr: crate::herdr::HerdrHub,
     /// live views of / typing into imported herdr sessions (§17.8, PLQ-470)
     pub herdr_live: Arc<crate::herdr_live::LiveHub>,
-    /// Orca integration state (§17.9, PLQ-544: import only)
+    /// Orca integration state (§17.9, PLQ-544 import, PLQ-545 export and live view)
     pub orca: crate::workspace::ImportHub,
     /// Rex integration state (§17.10, PLQ-547: import, export, live view)
     pub rex: crate::workspace::ImportHub,
@@ -1049,6 +1049,10 @@ impl Daemon {
     /// Re-read the Orca opt-in (`runner.json` from the server, `config.json` locally).
     pub fn refresh_orca_settings(&self) {
         self.orca.set_settings(crate::workspace::orca::effective_settings(&self.paths, &self.cfg));
+        if !self.orca.settings().import {
+            // as for herdr: no live view of, or typing into, an Orca terminal outlives the import
+            self.herdr_live.close_source("orca:");
+        }
     }
 
     /// Re-read the Rex opt-in (`runner.json` from the server, `config.json` locally).

@@ -19,7 +19,7 @@ export const toolSessionsKey = (orgId: string, source: ExternalWorkspaceSource) 
 const TOOLS = {
   // PLQ-470: each herdr session opens its live view (the runners module's `/herdr/<device>/<session>`)
   herdr: { feature: PREVIEW_FEATURE_IDS.herdr, capability: null, url: '/api/runners/local-sessions', link: '/herdr/$deviceId/$sessionId' },
-  // PLQ-544: each Orca session opens its read-only preview (`/orca/<device>/<session>`)
+  // PLQ-544, PLQ-545: each Orca session opens `/orca/<device>/<session>` (live, or the read-only preview)
   orca: { feature: PREVIEW_FEATURE_IDS.orca, capability: 'orca-import', url: '/api/runners/local-sessions?source=orca', link: '/orca/$deviceId/$sessionId' },
   // PLQ-547: each Rex session opens its page (`/rex/<device>/<session>`): live view or preview
   rex: { feature: PREVIEW_FEATURE_IDS.rex, capability: 'rex', url: '/api/runners/local-sessions?source=rex', link: '/rex/$deviceId/$sessionId' },
@@ -78,20 +78,22 @@ export function deviceHint(d: DeviceLocalSessions, source: ExternalWorkspaceSour
  * "In herdr" / "In Orca": agents started in an external workspace tool on the user's computers.
  * A herdr session opens its live view (PLQ-470): watch, or take control and answer the agent in
  * its own TUI; devices or servers without the live relay keep the read-only preview. An Orca
- * session (PLQ-544) opens a read-only preview: the person answers in Orca. Hidden entirely until a
- * device has the tool's import switched on.
+ * session (PLQ-544) opens the same way since PLQ-545 (polled screen, the person's keys), with the
+ * read-only preview on older devices and servers. Hidden entirely until a device has the tool's
+ * import switched on.
  */
 export function LocalSessionsSection({ source = 'herdr' }: { source?: ExternalWorkspaceSource }) {
   const { t } = dashboardMessages.useT();
   const devices = useLocalSessions(source);
   const serverLive = useServerCapability('herdr-live') !== false;
+  const serverOrcaLive = useServerCapability('orca-live') === true;
   const list = devices.data ?? [];
   if (list.length === 0) return null;
   const sessions = list.flatMap((d) => d.sessions.map((s) => ({ device: d, session: s })));
   const hints = list.map((d) => deviceHint(d, source)).filter((h): h is string => h !== null);
   const many = list.length > 1;
-  // herdr (PLQ-470) and Rex (PLQ-547) have a live view; Orca a preview
-  const live = (source === 'herdr' ? serverLive : source === 'rex') && list.some((d) => d.live === true);
+  // herdr (PLQ-470), Rex (PLQ-547) and Orca (PLQ-545, with the server's `orca-live`) have a live view
+  const live = (source === 'herdr' ? serverLive : source === 'orca' ? serverOrcaLive : source === 'rex') && list.some((d) => d.live === true);
   const titleId = `local-sessions-title-${source}`;
   return (
     <section aria-labelledby={titleId} className="border-t border-border px-1.5 pt-3 pb-1.5" data-source={source}>
