@@ -211,13 +211,14 @@ pub struct VpsProbe {
     pub login: VpsLoginCheck,
 }
 
-/// Arguments of the runner installer from the server (PLQ-532 "runner install args"). Validated
-/// in Rust before anything reaches a shell (`vps::InstallPlan`). Must stay aligned with the
-/// contract in `packages/contracts` once PLQ-532 lands.
+/// Arguments of the runner installer from the server: `RunnerInstallArgs` of
+/// `packages/contracts/src/runner-install.ts` (PLQ-532), which the web app checks with
+/// `runnerInstallArgsSchema` before calling. Validated again in Rust before anything reaches a
+/// shell (`vps::InstallPlan`).
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct VpsInstallArgs {
-    /// the Hive5 server the runner pairs with: `https://...`, or `http://` to a tailnet address
+    /// the Hive5 server the runner pairs with: `https://...`, or `http://` on a private network
     pub server_url: String,
     /// one-time runner pairing token `hive_rpt_...` (D48); sent over ssh's stdin, never in an argv
     pub pairing_token: String,
