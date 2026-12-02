@@ -1,5 +1,5 @@
 #!/bin/sh
-# Fake `orca` CLI for the Orca integration tests (docs/HIVE5-CORE.md §17.9, PLQ-544, PLQ-545).
+# Fake `orca` CLI for the Orca integration tests (docs/HIVE5-CORE.md §17.9, PLQ-544, PLQ-545, PLQ-546).
 #
 # It answers the commands the adapter uses with JSON recorded from Orca 1.4.269
 # (`tests/fixtures/orca/`, personal paths and content replaced, extra agents and worktrees added in
@@ -8,7 +8,8 @@
 #
 #   FAKE_ORCA_MODE   up (default) | down (Orca not running) | stale (the terminal is gone) |
 #                    huge (prints more than the adapter reads) | garbage (not JSON) |
-#                    exported (`terminal list` also has a terminal the export opened earlier)
+#                    exported (`terminal list` also has a terminal the export opened earlier) |
+#                    working (the handed-off agent is still at work, PLQ-546)
 #   FAKE_ORCA_LOG    every call's argv is appended here, one line per call
 set -u
 dir=$(cd "$(dirname "$0")" && pwd)/fixtures/orca
@@ -62,6 +63,26 @@ case "$*" in
     [ "$mode" = down ] && fail runtime-unavailable.json
     [ "$mode" = stale ] && fail terminal-handle-stale.json
     cat "$dir/terminal-read-screen.json"
+    ;;
+  "repo list --json")
+    [ "$mode" = down ] && fail runtime-unavailable.json
+    cat "$dir/repo-list.json"
+    ;;
+  "agent installed --json")
+    [ "$mode" = down ] && fail runtime-unavailable.json
+    cat "$dir/agent-installed.json"
+    ;;
+  "worktree create --repo=id:"*" --name="*" --no-parent --agent="*" --prompt="*" --json")
+    [ "$mode" = down ] && fail runtime-unavailable.json
+    cat "$dir/worktree-create.json"
+    ;;
+  "agent list --worktree=id:"*" --json")
+    [ "$mode" = down ] && fail runtime-unavailable.json
+    if [ "$mode" = working ]; then cat "$dir/agent-list-worktree-working.json"; else cat "$dir/agent-list-worktree.json"; fi
+    ;;
+  "agent read orca_session_id:"*" --limit 40 --json")
+    [ "$mode" = down ] && fail runtime-unavailable.json
+    cat "$dir/agent-read.json"
     ;;
   *)
     echo "fake orca: refusing '$*'" >&2

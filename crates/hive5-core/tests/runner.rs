@@ -620,6 +620,58 @@ async fn orca_sessions_are_imported_and_read_through_the_cli() {
     assert_eq!(ended, Some(json!("removed")));
 }
 
+/// PLQ-546 (§17.9, D54): a server announcing `orca_handoff` asks the device for Orca's
+/// repositories and agents, hands a task over (`worktree create` with the agent and prompt) and
+/// reads the result back; a server without the feature gets no answer and the CLI never runs.
+#[tokio::test]
+async fn a_task_is_handed_to_orca_only_for_a_server_with_the_feature() {
+    let fake = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fake_orca.sh");
+    let mut d = TestDaemon::start_with(json!({"orcaPath": fake})).await;
+    d.crash();
+    let log = d.dir.path().join("orca.log");
+    d.extra_env.push(("FAKE_ORCA_LOG".into(), log.to_string_lossy().into_owned()));
+    d.spawn().await;
+    let server = Server::new().await;
+    let _c = configure(&d, &server, json!({})).await;
+
+    // an older server: the request is ignored
+    let (mut ws, _) = server.accept().await;
+    send(&mut ws, json!({"t": "hello", "deviceId": "dev-1", "protocol": 2, "features": ["seq", "resume", "approvals", "local_sessions"]})).await;
+    let hello = recv(&mut ws).await;
+    assert!(hello["features"].as_array().unwrap().contains(&json!("orca_handoff")));
+    send(&mut ws, json!({"t": "orca.handoff", "requestId": "h0", "op": "options"})).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(!log.exists(), "no Orca call without the server feature");
+    drop(ws);
+
+    let (mut ws, _) = server.accept().await;
+    send(&mut ws, json!({"t": "hello", "deviceId": "dev-1", "protocol": 2, "features": ["seq", "resume", "approvals", "local_sessions", "orca_handoff"]}))
+        .await;
+    let _ = recv(&mut ws).await;
+    send(&mut ws, json!({"t": "orca.handoff", "requestId": "h1", "op": "options"})).await;
+    let opts = recv_until(&mut ws, |m| m["t"] == "orca.handoff.result" && m["requestId"] == "h1").await.pop().unwrap();
+    assert_eq!(opts["result"]["repos"][0]["name"], "shop", "{opts}");
+    send(
+        &mut ws,
+        json!({"t": "orca.handoff", "requestId": "h2", "op": "create", "repoId": "11111111-1111-4111-8111-111111111111", "name": "HIVE-12 Fix the login", "agent": "claude", "prompt": "Fix it", "linearIssue": "PLQ-546"}),
+    )
+    .await;
+    let created = recv_until(&mut ws, |m| m["t"] == "orca.handoff.result" && m["requestId"] == "h2").await.pop().unwrap();
+    assert_eq!(created["result"]["branch"], "hive-12-fix-the-login", "{created}");
+    let worktree = created["result"]["worktreeId"].clone();
+    let pane = created["result"]["paneKey"].clone();
+    send(&mut ws, json!({"t": "orca.handoff", "requestId": "h3", "op": "status", "worktreeId": worktree, "paneKey": pane})).await;
+    let status = recv_until(&mut ws, |m| m["t"] == "orca.handoff.result" && m["requestId"] == "h3").await.pop().unwrap();
+    assert_eq!(status["result"]["state"], "done", "{status}");
+    assert_eq!(status["result"]["transcript"].as_array().unwrap().len(), 2);
+    // a request the device cannot check gets an error, not a call
+    send(&mut ws, json!({"t": "orca.handoff", "requestId": "h4", "op": "create", "repoId": "path:/etc", "name": "x", "agent": "claude", "prompt": "p"})).await;
+    let bad = recv_until(&mut ws, |m| m["t"] == "orca.handoff.result" && m["requestId"] == "h4").await.pop().unwrap();
+    assert_eq!(bad["error"], "Invalid Orca repository");
+    let calls = std::fs::read_to_string(&log).unwrap();
+    assert_eq!(calls.lines().filter(|l| l.starts_with("worktree create")).count(), 1, "{calls}");
+}
+
 /// PLQ-547 (§17.10): a server announcing `local_sessions_rex` turns the Rex import on with
 /// `device.settings` (`integrations.rex`) and gets the agents of a fake `rex` CLI (synthetic
 /// answers: no real Rex); `local.read` captures one block, `local.attach` polls it live and a
