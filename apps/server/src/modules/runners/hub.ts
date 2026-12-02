@@ -1,6 +1,7 @@
 import type { WebSocket } from 'ws';
 import {
   agentRunEventSchema,
+  agentRunSandbox,
   contractIssues,
   RUNNER_FEATURES,
   RUNNER_PROTOCOL_VERSION,
@@ -10,6 +11,7 @@ import {
   type ClaudeCliSession,
   type ClaudeCliTranscript,
   type DeviceIntegrationSettings,
+  type DeviceSandboxStatus,
   type ExternalWorkspaceSource,
   type Id,
   type LocalLiveMode,
@@ -53,6 +55,7 @@ export const SERVER_RUNNER_FEATURES: RunnerFeature[] = [
   'egress_proxy',
   'local_sessions_rex',
   'local_sessions_orca_live',
+  'sandbox_settings',
 ];
 
 /** how long a `local.read` waits for the device */
@@ -125,6 +128,8 @@ interface Connection {
   protocol: number;
   features: Set<string>;
   helloReceived: boolean;
+  /** PLQ-554: the sandbox a run gets on the device (its hello); null = not reported */
+  sandbox: DeviceSandboxStatus | null;
 }
 
 interface DeviceRun {
@@ -217,6 +222,11 @@ export class RunnerHub {
   /** one tool's sessions the device reported last (null = nothing reported / offline) */
   localSessions(deviceId: Id, source: ExternalWorkspaceSource = 'herdr'): DeviceLocalState | null {
     return this.#local.get(deviceId)?.get(source) ?? null;
+  }
+
+  /** PLQ-554: the sandbox the connected device offers (its hello); null = offline or not reported */
+  sandboxStatusOf(deviceId: Id): DeviceSandboxStatus | null {
+    return this.#connections.get(deviceId)?.sandbox ?? null;
   }
 
   /** does the connected device understand `device.settings` / `local.*` */
@@ -433,7 +443,7 @@ export class RunnerHub {
       // live views belonged to the old connection's runner session
       this.#dropLive(deviceId);
     }
-    const conn: Connection = { deviceId, socket, alive: true, protocol: 1, features: new Set(), helloReceived: false };
+    const conn: Connection = { deviceId, socket, alive: true, protocol: 1, features: new Set(), helloReceived: false, sandbox: null };
     this.#connections.set(deviceId, conn);
     socket.on('pong', () => (conn.alive = true));
     socket.on('message', (raw) => {
@@ -464,14 +474,20 @@ export class RunnerHub {
         conn.helloReceived = true;
         conn.protocol = Math.max(1, Math.min(RUNNER_PROTOCOL_VERSION, msg.protocol ?? 1));
         conn.features = new Set((msg.features ?? []).filter((f) => (RUNNER_FEATURES as readonly string[]).includes(f)));
+        conn.sandbox = msg.sandbox ? { kind: msg.sandbox.kind, reason: msg.sandbox.reason ?? null } : null;
         onHello(msg);
         if (conn.protocol >= 2) await this.#resumeAfterHello(conn, msg.activeRuns ?? []);
         return;
       case 'ping':
         this.#send(conn, { t: 'pong', ...(msg.id ? { id: msg.id } : {}) });
         return;
-      case 'run.accepted':
+      case 'run.accepted': {
+        // PLQ-554: what the run's session got on the device (shown on the run page)
+        const run = this.#runs.get(msg.runId);
+        const sandbox = agentRunSandbox(msg.sandbox);
+        if (run && run.deviceId === conn.deviceId && sandbox) run.sink.isolation?.({ sandbox });
         return;
+      }
       case 'local.sessions': {
         if (!conn.features.has('local_sessions')) return;
         if (msg.source === 'orca' && !conn.features.has('local_sessions_orca')) return;

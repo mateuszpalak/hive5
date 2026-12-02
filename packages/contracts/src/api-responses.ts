@@ -318,7 +318,7 @@ export const agentRunDetailsSchema = conforms<AgentRunDetails>()(
     /** unknown runtime → null (not shown) */
     runtime: tolerantEnum(['sdk', 'core', 'device'], null).nullable().optional(),
     /** unknown sandbox → null (the run page then does not claim a sandbox) */
-    sandbox: tolerantEnum(['none', 'bwrap'], null).nullable().optional(),
+    sandbox: tolerantEnum(['none', 'bwrap', 'seatbelt'], null).nullable().optional(),
     /** unknown phase → planning (the narrowest: the UI does not claim the plan was approved) */
     planPhase: tolerantEnum(['planning', 'approved'], 'planning').nullable().optional(),
   }),

@@ -9,6 +9,7 @@ import { AddVpsButton } from './AddVpsDialog';
 import { HerdrToggles } from './HerdrSettings';
 import { OrcaToggle } from './OrcaSettings';
 import { RexToggles } from './RexSettings';
+import { DeviceSandboxSummary } from './SandboxSettings';
 import { formatUserCode, pairCodeFromUrl } from './pairing';
 import { ThisDeviceCard } from './ThisDevice';
 import { runnersMessages } from './messages';
@@ -99,6 +100,7 @@ export function DevicesPanel() {
                       {[d.os || null, d.runnerVersion ? t('devices.runner', { version: d.runnerVersion }) : null, t('devices.lastOnline', { when: ago(d.lastSeenAt) })].filter(Boolean).join(' · ')}
                     </p>
                     {mine && d.sharedWith.length > 0 && <p className="truncate text-xs text-muted">{t('devices.sharedWith', { names: d.sharedWith.map(memberName).join(', ') })}</p>}
+                    <DeviceSandboxSummary device={d} mine={mine} />
                     {mine && herdr && <HerdrToggles device={d} here={here} />}
                     {mine && orca && <OrcaToggle device={d} />}
                     {mine && rex && <RexToggles device={d} />}

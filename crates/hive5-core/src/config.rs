@@ -50,7 +50,9 @@ impl Default for RunAsConfig {
 #[serde(rename_all = "camelCase", default)]
 pub struct IsolationConfig {
     pub run_as: RunAsConfig,
-    pub sandbox: SandboxMode,
+    /// absent: sessions get no sandbox unless they ask for one, runner jobs get the platform's
+    /// (PLQ-554, D53); a value (also `none`) is the default of both
+    pub sandbox: Option<SandboxMode>,
     pub required: bool,
     /// per-session cgroup v2 limits (§9.5, PLQ-552)
     pub cgroup: crate::cgroup::CgroupConfig,
@@ -145,7 +147,7 @@ mod tests {
         assert_eq!(c.journal.max_age_days, 14);
         assert_eq!(c.agent_idle_timeout_sec, 600);
         assert!(c.isolation.run_as.enabled);
-        assert_eq!(c.isolation.sandbox, SandboxMode::Auto);
+        assert_eq!(c.isolation.sandbox, Some(SandboxMode::Auto));
         assert_eq!(c.env.set["GIT_TERMINAL_PROMPT"], "0");
     }
 

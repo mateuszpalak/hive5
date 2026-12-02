@@ -152,7 +152,7 @@ async fn v2_run_with_approval_and_ack() {
     let run = uuid();
     send(&mut ws, json!({"t": "run.start", "job": job(&run, "tool:Bash:cargo test", Some("p1"), "ask_first", server.port)})).await;
     let acc = recv(&mut ws).await;
-    assert_eq!(acc, json!({"t": "run.accepted", "runId": run}));
+    assert_eq!(acc, json!({"t": "run.accepted", "runId": run, "sandbox": "none"}));
     let msgs = recv_until(&mut ws, |m| m["t"] == "run.approval.request").await;
     let req = msgs.last().unwrap().clone();
     assert_eq!(req["title"], "Run command: cargo test");
@@ -397,6 +397,56 @@ async fn unauthorized_close_and_cli_runner() {
 
 /// herdr (docs/HIVE5-CORE.md §17): a server announcing `local_sessions` gets the device's herdr
 /// snapshot after the hello; `device.settings` turns the integration on and is persisted;
+/// PLQ-554 (D53): without `isolation.sandbox` in config.json a runner job gets the platform's
+/// sandbox; the hello says what that is, `run.accepted` what the session got, and the run starts
+/// with notices (sandbox off, extra paths that could not be added).
+#[tokio::test]
+async fn device_sandbox_default_settings_and_notices() {
+    let d = TestDaemon::start_with(json!({"isolation": {}})).await;
+    let server = Server::new().await;
+    let _c = configure(&d, &server, json!({})).await;
+    let (mut ws, hello) = handshake(&server, 2).await;
+    assert!(hello["features"].as_array().unwrap().contains(&json!("sandbox_settings")));
+    let kind = hello["sandbox"]["kind"].as_str().unwrap().to_string();
+    eprintln!("device sandbox: {kind}");
+    if cfg!(target_os = "linux") {
+        assert!(kind == "bwrap" || kind == "none", "{kind}");
+    }
+    assert_eq!(hello["sandbox"]["reason"].is_null(), kind != "none", "{hello}");
+
+    let thinking = |msgs: &[Value]| -> Vec<String> {
+        msgs.iter()
+            .filter(|m| m["t"] == "run.event" && m["event"]["type"] == "thinking")
+            .filter_map(|m| m["event"]["text"].as_str().map(String::from))
+            .collect()
+    };
+
+    // switched off by the owner: no sandbox and a notice saying so
+    let run = uuid();
+    let mut j = job(&run, "hello", None, "full", server.port);
+    j["sandbox"] = json!({"enabled": false, "readPaths": [], "writePaths": []});
+    send(&mut ws, json!({"t": "run.start", "job": j})).await;
+    let msgs = recv_until(&mut ws, |m| m["t"] == "run.done").await;
+    assert_eq!(msgs[0], json!({"t": "run.accepted", "runId": run, "sandbox": "none"}));
+    assert!(thinking(&msgs).iter().any(|t| t.starts_with("Sandbox off")), "{msgs:?}");
+
+    // on (the default): the session gets the platform's sandbox when it works; a missing extra
+    // path is reported, not fatal
+    let run = uuid();
+    let mut j = job(&run, "hello", None, "full", server.port);
+    j["sandbox"] = json!({"enabled": true, "readPaths": ["/nonexistent/hive5-data"], "writePaths": []});
+    send(&mut ws, json!({"t": "run.start", "job": j})).await;
+    let msgs = recv_until(&mut ws, |m| m["t"] == "run.done").await;
+    assert_eq!(msgs[0], json!({"t": "run.accepted", "runId": run, "sandbox": kind}));
+    let notes = thinking(&msgs);
+    if kind == "none" {
+        assert!(notes.iter().any(|t| t.starts_with("Sandbox unavailable:")), "{notes:?}");
+    } else {
+        assert!(notes.iter().any(|t| t.starts_with("Sandbox on (")), "{notes:?}");
+        assert!(notes.iter().any(|t| t.contains("/nonexistent/hive5-data (does not exist on this device)")), "{notes:?}");
+    }
+}
+
 /// `local.read` answers with an error while the import is off.
 #[tokio::test]
 async fn local_sessions_and_device_settings() {

@@ -1,4 +1,14 @@
-import { deviceIntegrationSettingsSchema, type Device, type DeviceIntegrationSettings, type DeviceWorkspaceSettings, type ExternalWorkspaceSource, type Id } from '@hive/contracts';
+import {
+  DEFAULT_DEVICE_SANDBOX,
+  deviceIntegrationSettingsSchema,
+  deviceSandboxSettingsSchema,
+  type Device,
+  type DeviceIntegrationSettings,
+  type DeviceSandboxSettings,
+  type DeviceWorkspaceSettings,
+  type ExternalWorkspaceSource,
+  type Id,
+} from '@hive/contracts';
 import type { Queryable } from '../../sdk.ts';
 
 interface DeviceRow {
@@ -16,6 +26,15 @@ interface DeviceRow {
   myDevice: boolean;
   /** `runner_devices.integrations` (migration 811): switches per external workspace tool */
   integrations: unknown;
+  /** `runner_devices.sandbox` (migration 813): the owner's sandbox settings; null = the default */
+  sandbox: unknown;
+}
+
+/** the stored sandbox settings; missing or unreadable = the default (on, no extra paths: D53) */
+export function toSandbox(raw: unknown): DeviceSandboxSettings {
+  if (raw === null || raw === undefined) return DEFAULT_DEVICE_SANDBOX;
+  const parsed = deviceSandboxSettingsSchema.safeParse(raw);
+  return parsed.success ? parsed.data : DEFAULT_DEVICE_SANDBOX;
 }
 
 /** the stored switches, every known tool present (a missing or unreadable one = off) */
@@ -27,7 +46,7 @@ export function toIntegrations(raw: unknown): Required<DeviceIntegrationSettings
 }
 
 const SELECT = `
-  SELECT d.id, d.org_id, d.owner_id, u.name AS owner_name, d.name, d.os, d.runner_version, d.created_at, d.last_seen_at, d.revoked_at, d.my_device, d.integrations,
+  SELECT d.id, d.org_id, d.owner_id, u.name AS owner_name, d.name, d.os, d.runner_version, d.created_at, d.last_seen_at, d.revoked_at, d.my_device, d.integrations, d.sandbox,
          coalesce((SELECT array_agg(s.user_id ORDER BY s.created_at) FROM runner_device_shares s WHERE s.device_id = d.id), '{}') AS shared_with
   FROM runner_devices d JOIN users u ON u.id = d.owner_id`;
 
@@ -49,6 +68,7 @@ export function toDevice(row: DeviceRow, online: boolean): Device {
     myDevice: row.myDevice !== false,
     integrations,
     herdr: integrations.herdr,
+    sandbox: toSandbox(row.sandbox),
   };
 }
 
@@ -118,6 +138,12 @@ export class DevicesRepo {
 
   async setMyDevice(id: Id, myDevice: boolean): Promise<void> {
     await this.#db`UPDATE runner_devices SET my_device = ${myDevice} WHERE id = ${id}`;
+  }
+
+  /** PLQ-554: the owner's sandbox switch and extra paths (already validated) */
+  async setSandbox(id: Id, settings: DeviceSandboxSettings): Promise<void> {
+    const value = { enabled: settings.enabled, paths: settings.paths.map((p) => ({ path: p.path, access: p.access })) };
+    await this.#db`UPDATE runner_devices SET sandbox = ${this.#db.json(value as never)} WHERE id = ${id}`;
   }
 
   /** store one tool's switches; the other tools' stay as they are */
