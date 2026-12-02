@@ -539,7 +539,15 @@ type PanelGroup = 'account' | 'team' | 'agents' | 'integrations' | 'app';
 const GROUP_ORDER: PanelGroup[] = ['account', 'team', 'agents', 'integrations', 'app'];
 const GROUP_LABEL: Readonly<Record<PanelGroup, string>> = lazyRecord(GROUP_ORDER, (g) => settingsMessages.t(`group.${g}`));
 /** where module sections go (by what people look for, not by which module adds them); unknown → Integracje */
-const MODULE_GROUP: Record<string, PanelGroup> = { team: 'team', 'ai-accounts': 'agents', 'agents-autonomy': 'agents', devices: 'agents', a2a: 'agents', 'workflows-gate-rules': 'agents' };
+const MODULE_GROUP: Record<string, PanelGroup> = {
+  team: 'team',
+  'ai-accounts': 'agents',
+  'agents-autonomy': 'agents',
+  'agents-network': 'agents',
+  devices: 'agents',
+  a2a: 'agents',
+  'workflows-gate-rules': 'agents',
+};
 
 interface PanelDef {
   id: string;
