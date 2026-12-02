@@ -13,7 +13,7 @@ import { checkExpression } from './expression.ts';
  * `data` instead of `config` (React-Flow style); `normalizeGraph` converts them.
  *
  * Node `config` per kind (all strings may use `{{variables}}`):
- *   agent:      { agentId? | agentSlug? | remoteAgentId? | remoteAgent? (A2A slug), instruction, model?, runner? (server | my-device | device:<id>), artifact?: { name, title?, docType? }, retries?, timeoutMinutes? }
+ *   agent:      { agentId? | agentSlug? | remoteAgentId? | remoteAgent? (A2A slug), instruction, provider?, model? (PLQ-539: the run's provider and model; checked by the agents module), runner? (server | my-device | device:<id>), artifact?: { name, title?, docType? }, retries?, timeoutMinutes? }
  *   approval:   { approvers: Id[] | 'project_admins' | 'org_admins' | 'starter', criteria, requiredArtifacts?: string[],
  *                 mode?: 'any' | 'all', onReject?: 'route' | 'fail', title?,
  *                 v3 rules card: requiredRoles?: OrgRole[], requiredUsers?: Id[], requiredChecks?: string[],

@@ -14,7 +14,8 @@ export interface ActionInfo {
 
 /** What a workflow in this org can reference: the editor's catalog and the draft generator's inventory. */
 export interface WorkflowCatalog {
-  agents: { id: Id; slug: string; name: string; avatar: string | null; role: string; status: string; disabled: boolean }[];
+  /** PLQ-539: `provider` / `model` are the agent's own settings (a step may override them) */
+  agents: { id: Id; slug: string; name: string; avatar: string | null; role: string; status: string; disabled: boolean; provider: string; model: string }[];
   members: { id: Id; name: string; email: string; avatarUrl: string | null; role: OrgRole }[];
   actions: ActionInfo[];
   /** remote A2A agents can do agent steps too (config.remoteAgent = slug) */
@@ -24,7 +25,17 @@ export interface WorkflowCatalog {
 export async function loadWorkflowCatalog(ctx: ModuleContext, orgId: Id): Promise<WorkflowCatalog> {
   const agentsSvc = ctx.services.optional('agents');
   const agents = agentsSvc
-    ? (await agentsSvc.listAgents(orgId).catch(() => [])).map((a) => ({ id: a.id, slug: a.slug, name: a.name, avatar: a.avatar, role: a.role, status: a.status, disabled: !!a.disabledAt }))
+    ? (await agentsSvc.listAgents(orgId).catch(() => [])).map((a) => ({
+        id: a.id,
+        slug: a.slug,
+        name: a.name,
+        avatar: a.avatar,
+        role: a.role,
+        status: a.status,
+        disabled: !!a.disabledAt,
+        provider: a.provider,
+        model: a.model,
+      }))
     : [];
   const members = (await ctx.identity.listMembers(orgId)).map((m) => ({ id: m.userId, name: m.user.name, email: m.user.email, avatarUrl: m.user.avatarUrl, role: m.role }));
   const installedApps = new Set(

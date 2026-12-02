@@ -201,7 +201,12 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
   app.get('/catalog', member, async (req) => {
     const org = auth.org(req);
     const { agents, members, actions, remoteAgents } = await loadWorkflowCatalog(ctx, org.id);
-    return { agents: agents.map((a) => ({ id: a.id, slug: a.slug, name: a.name, avatar: a.avatar, role: a.role, status: a.status })), members, actions, remoteAgents };
+    return {
+      agents: agents.map((a) => ({ id: a.id, slug: a.slug, name: a.name, avatar: a.avatar, role: a.role, status: a.status, provider: a.provider, model: a.model })),
+      members,
+      actions,
+      remoteAgents,
+    };
   });
 
   app.get('/approvals/pending', member, async (req) => {
