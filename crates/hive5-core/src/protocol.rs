@@ -29,7 +29,7 @@ use crate::types::*;
 pub const CONTRACT_REVISION: u32 = 1;
 
 /// Stable ids of protocol capabilities this build understands. Never rename one: clients of other
-/// versions compare the strings. Unlike `features` (what is usable on this machine: bwrap, run_as),
+/// versions compare the strings. Unlike `features` (what is usable on this machine: bwrap, seatbelt, run_as),
 /// capabilities depend only on the build.
 pub const CAPABILITIES: &[&str] = &[
     // frames are described by schema/hive5-core.schema.json (PLQ-424)
@@ -54,6 +54,9 @@ pub const CAPABILITIES: &[&str] = &[
     // bwrap sessions in network mode proxy / none have no host network (proxy through the egress
     // bridge), a seccomp filter (`features`: seccomp) and a narrowed /etc (§9.8, PLQ-551)
     "sandbox-network",
+    // isolation.sandbox: seatbelt (macOS Seatbelt profile per session, network only through the
+    // egress proxy in proxy mode; `features`: seatbelt where sandbox-exec works) (§9.10, PLQ-553)
+    "seatbelt",
 ];
 
 /// The Hive5 server REST/WS contract revision this build was written against
@@ -115,7 +118,7 @@ pub struct HelloResult {
     pub version: String,
     pub daemon_id: String,
     pub started_at: String,
-    /// usable on this machine (agent, terminal, approvals, replay, runner, herdr, codex, run_as, bwrap, seccomp, cgroup)
+    /// usable on this machine (agent, terminal, approvals, replay, runner, herdr, codex, run_as, bwrap, seatbelt, seccomp, cgroup)
     pub features: Vec<String>,
     /// connection id assigned to this client (terminal controller id)
     pub connection_id: String,
@@ -361,6 +364,7 @@ pub struct SessionsCounts {
 pub enum SandboxKind {
     None,
     Bwrap,
+    Seatbelt,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]

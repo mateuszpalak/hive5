@@ -28,6 +28,7 @@ pub mod protocol;
 pub mod rpc;
 pub mod runner;
 pub mod sandbox;
+pub mod seatbelt;
 pub mod seccomp;
 pub mod session;
 pub mod store;

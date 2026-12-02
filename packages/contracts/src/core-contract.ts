@@ -44,6 +44,8 @@ export const CORE_CAPABILITIES = [
   'cgroup-limits',
   /** bwrap sessions in network mode `proxy` / `none` have no host network (`proxy` through the egress bridge), a seccomp filter and a narrowed `/etc` (PLQ-551) */
   'sandbox-network',
+  /** `isolation.sandbox: 'seatbelt'`: a macOS Seatbelt profile per session, network only through the egress proxy in `proxy` mode (PLQ-553) */
+  'seatbelt',
 ] as const;
 export type CoreCapability = (typeof CORE_CAPABILITIES)[number];
 

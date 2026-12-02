@@ -292,6 +292,8 @@ pub enum SandboxMode {
     #[default]
     None,
     Bwrap,
+    // macOS Seatbelt (`sandbox-exec`, §9.10); `auto` does not pick it yet
+    Seatbelt,
     Auto,
 }
 

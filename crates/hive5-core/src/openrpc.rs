@@ -107,7 +107,7 @@ fn schemas() -> Value {
     let isolation_applied = obj(
         &[
             ("uid", nullable(s("integer"))),
-            ("sandbox", enum_of(&["none", "bwrap"])),
+            ("sandbox", enum_of(&["none", "bwrap", "seatbelt"])),
             ("envKeys", json!({"type": "array", "items": {"type": "string"}})),
             ("cgroup", enum_of(&["none", "delegated", "systemd_scope"])),
         ],
@@ -156,7 +156,7 @@ fn schemas() -> Value {
     let isolation_opts = obj(
         &[
             ("runAsKey", s("string")),
-            ("sandbox", enum_of(&["none", "bwrap", "auto"])),
+            ("sandbox", enum_of(&["none", "bwrap", "seatbelt", "auto"])),
             ("required", s("boolean")),
             ("writablePaths", json!({"type": "array", "items": {"type": "string"}})),
             (
@@ -280,7 +280,7 @@ fn schemas() -> Value {
                 obj(
                     &[
                         ("runAs", s("boolean")),
-                        ("sandbox", enum_of(&["none", "bwrap"])),
+                        ("sandbox", enum_of(&["none", "bwrap", "seatbelt"])),
                         ("cgroup", enum_of(&["none", "delegated", "systemd_scope"])),
                         ("cgroupReason", s("string")),
                     ],

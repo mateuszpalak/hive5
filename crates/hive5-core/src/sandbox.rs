@@ -41,6 +41,12 @@ pub struct Helpers {
     pub egress_socket: Option<PathBuf>,
     /// seccomp profile (None: no filter)
     pub seccomp: Option<Profile>,
+    /// Seatbelt (§9.10): the loopback port of the session's egress proxy (`network.mode: proxy`)
+    pub egress_port: Option<u16>,
+    /// Seatbelt: the daemon's state dir (other sessions' files), never readable
+    pub state_dir: Option<PathBuf>,
+    /// Seatbelt: the session may use the login keychain of its `HOME` (Claude Code on macOS)
+    pub keychain: bool,
 }
 
 /// `sandbox-exec`: `exec` `argv` (bwrap and its arguments) with `--seccomp <fd>` inserted after
