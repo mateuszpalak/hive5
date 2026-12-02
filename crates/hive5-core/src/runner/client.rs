@@ -239,6 +239,13 @@ struct Runner {
     live: Arc<std::sync::Mutex<HashMap<String, String>>>,
 }
 
+/// One tool's switches from `device.settings`: `integrations.<tool>` (servers since PLQ-543), else
+/// the top-level `<tool>` field older servers send (herdr only).
+fn device_settings_for(msg: &Value, tool: &str) -> Option<crate::workspace::IntegrationSettings> {
+    let parse = |v: &Value| serde_json::from_value::<crate::workspace::IntegrationSettings>(v.clone()).ok();
+    msg.get("integrations").and_then(|i| i.get(tool)).and_then(parse).or_else(|| msg.get(tool).and_then(parse))
+}
+
 /// owner of the live herdr attachments the server asked for
 const LIVE_OWNER: &str = "runner";
 
@@ -493,7 +500,7 @@ impl Runner {
             return;
         }
         let snap = self.d.herdr.snapshot();
-        self.send(json!({"t": "local.sessions", "source": "herdr", "available": snap.available, "sessions": snap.sessions, "error": snap.error}));
+        self.send(json!({"t": "local.sessions", "source": crate::herdr::ID, "available": snap.available, "sessions": snap.sessions, "error": snap.error}));
     }
 
     fn send(&self, msg: Value) {
@@ -752,7 +759,7 @@ impl Runner {
                 }
             }
             "device.settings" => {
-                if let Some(h) = v.get("herdr").and_then(|h| serde_json::from_value::<crate::herdr::HerdrSettings>(h.clone()).ok()) {
+                if let Some(h) = device_settings_for(&v, crate::herdr::ID) {
                     let mut cfg = RunnerConfig::load(&self.d.paths);
                     if cfg.herdr != h {
                         cfg.herdr = h;
@@ -1338,8 +1345,21 @@ fn hex(bytes: &[u8]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{attachment_url, github_slug, mapped_path, JobRepo};
+    use super::{attachment_url, device_settings_for, github_slug, mapped_path, JobRepo};
+    use crate::workspace::IntegrationSettings;
+    use serde_json::json;
     use std::collections::BTreeMap;
+
+    #[test]
+    fn device_settings_prefer_integrations_and_fall_back_to_the_old_field() {
+        let on = |export, import| Some(IntegrationSettings { export, import });
+        let both = json!({"herdr": {"export": true, "import": true}, "integrations": {"herdr": {"export": false, "import": true}}});
+        assert_eq!(device_settings_for(&both, "herdr"), on(false, true));
+        assert_eq!(device_settings_for(&json!({"herdr": {"export": true, "import": false}}), "herdr"), on(true, false));
+        assert_eq!(device_settings_for(&json!({"integrations": {"herdr": {"import": true}}}), "herdr"), on(false, true));
+        assert_eq!(device_settings_for(&json!({"integrations": {}}), "herdr"), None);
+        assert_eq!(device_settings_for(&both, "orca"), None);
+    }
 
     fn repo(id: &str, primary: bool) -> JobRepo {
         JobRepo { id: id.into(), project_id: Some("p1".into()), name: Some(format!("Repo {id}")), slug: None, github_repo: None, primary }

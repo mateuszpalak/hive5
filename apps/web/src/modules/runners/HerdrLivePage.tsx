@@ -21,10 +21,12 @@ function safeDecode(s: string): string {
 }
 
 /** the herdr command that opens the session in a terminal (the way to answer without Hive5) */
-export function attachCommand(s: Pick<LocalSession, 'herdrSession' | 'paneId'>): string {
-  if (s.herdrSession === 'hc') return `hc attach ${s.paneId}`;
-  if (s.herdrSession.startsWith('hc-')) return `HC_SESSION=${s.herdrSession.slice(3)} hc attach ${s.paneId}`;
-  return `herdr ${s.herdrSession === 'default' ? '' : `--session ${s.herdrSession} `}agent attach ${s.paneId}`;
+export function attachCommand(s: Pick<LocalSession, 'workspace' | 'herdrSession' | 'paneId'>): string {
+  // servers older than PLQ-543 send only `herdrSession`
+  const session = (s.workspace as string | undefined) ?? s.herdrSession ?? 'default';
+  if (session === 'hc') return `hc attach ${s.paneId}`;
+  if (session.startsWith('hc-')) return `HC_SESSION=${session.slice(3)} hc attach ${s.paneId}`;
+  return `herdr ${session === 'default' ? '' : `--session ${session} `}agent attach ${s.paneId}`;
 }
 
 /**

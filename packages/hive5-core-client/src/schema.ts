@@ -1,6 +1,15 @@
 import { z } from 'zod';
-import { claudeCliSessionSchema, claudeCliTranscriptSchema } from '@hive/contracts';
-import type { AgentRunEvent, CoreDaemonInfo, CoreRunnerInfo, LocalSession, ProviderLimits, TokenUsage } from '@hive/contracts';
+import {
+  claudeCliSessionSchema,
+  claudeCliTranscriptSchema,
+  EXTERNAL_WORKSPACE_SOURCES,
+  type AgentRunEvent,
+  type CoreDaemonInfo,
+  type CoreRunnerInfo,
+  type LocalSession,
+  type ProviderLimits,
+  type TokenUsage,
+} from '@hive/contracts';
 import type {
   CoreAgentInfo,
   CoreApproval,
@@ -280,19 +289,24 @@ const daemonInfoSchema = z.looseObject({
 }) satisfies z.ZodType<CoreDaemonInfo>;
 
 const flavorSchema = z.enum(['core', 'legacy']);
-const localSessionSchema = z.looseObject({
-  id: str,
-  source: z.literal('herdr'),
-  herdrSession: str,
-  paneId: str,
-  workspaceId: str,
-  tabId: str,
-  agent: nullableStr,
-  title: nullableStr,
-  status: z.enum(['idle', 'working', 'blocked', 'done', 'unknown']),
-  cwd: nullableStr,
-  focused: z.boolean(),
-}) satisfies z.ZodType<LocalSession>;
+/** a daemon older than PLQ-543 sends only `herdrSession`; the result always has `workspace` */
+const localSessionSchema = z
+  .looseObject({
+    id: str,
+    source: z.enum(EXTERNAL_WORKSPACE_SOURCES),
+    workspace: str.optional(),
+    herdrSession: str.optional(),
+    paneId: str,
+    workspaceId: str,
+    tabId: str,
+    agent: nullableStr,
+    title: nullableStr,
+    status: z.enum(['idle', 'working', 'blocked', 'done', 'unknown']),
+    cwd: nullableStr,
+    focused: z.boolean(),
+  })
+  .refine((s) => (s.workspace ?? s.herdrSession) !== undefined, { message: 'workspace is required', path: ['workspace'] })
+  .transform((s): LocalSession => ({ ...s, workspace: s.workspace ?? s.herdrSession ?? '' })) satisfies z.ZodType<LocalSession>;
 
 const herdrStatusSchema = z.looseObject({
   settings: z.looseObject({ export: z.boolean(), import: z.boolean() }),

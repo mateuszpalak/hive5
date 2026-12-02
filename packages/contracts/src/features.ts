@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { Id, IsoDate } from './domain.ts';
+import type { ExternalWorkspaceSource } from './runners.ts';
 
 /**
  * PLAN §15.1 p.7: preview features. Descriptors live in `preview-features.json` at the repo root;
@@ -89,3 +90,9 @@ export const PREVIEW_FEATURE_IDS = {
   herdr: 'herdr',
 } as const;
 export type PreviewFeatureId = (typeof PREVIEW_FEATURE_IDS)[keyof typeof PREVIEW_FEATURE_IDS];
+
+/**
+ * PLQ-543 (D54): the experimental feature of each external workspace tool. While it is off for a
+ * device's owner, the device does not look for that tool and no route of it answers (D46).
+ */
+export const EXTERNAL_WORKSPACE_FEATURES = { herdr: PREVIEW_FEATURE_IDS.herdr } as const satisfies Record<ExternalWorkspaceSource, PreviewFeatureId>;

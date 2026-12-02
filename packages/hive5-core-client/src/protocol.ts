@@ -525,6 +525,10 @@ export interface CoreHerdrAttachResult {
 /** `herdr.sessions` */
 export interface CoreHerdrSessions {
   available: boolean;
+  /**
+   * `source: "herdr"`, `workspace` = the herdr session (PLQ-543, §17.9); `herdrSession` repeats it
+   * (a daemon older than PLQ-543 sends only `herdrSession`; the zod schema fills `workspace`)
+   */
   sessions: LocalSession[];
   error: string | null;
 }

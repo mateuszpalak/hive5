@@ -60,6 +60,7 @@ class FakeDevice {
 const agent: LocalSession = {
   id: 'herdr:hc:t5t',
   source: 'herdr',
+  workspace: 'hc',
   herdrSession: 'hc',
   paneId: 't5t',
   workspaceId: 'sp1',

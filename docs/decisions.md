@@ -67,6 +67,7 @@ follows in code and product), **links**.
 | [D50](#d50) | 2026-12-01 | First run: connect, run locally or on a VPS; first admin by e-mail + password with a one-time setup token |
 | [D51](#d51) | 2026-12-01 | Tailscale integration for "Add VPS": opt-in per org, admin only, secret sealed on the server, one-time short-lived tagged auth keys |
 | [D53](#d53) | 2026-12-02 | Agent isolation: native sandbox everywhere first, containers as an opt-in runner mode later |
+| [D54](#d54) | 2026-12-02 | External workspace tools (herdr, Orca, Rex) share one adapter layer and the D12/D46 rules; each is its own experimental feature, off by default |
 
 ---
 
@@ -1163,3 +1164,35 @@ follows in code and product), **links**.
   PLQ-551 (bwrap without network + seccomp), PLQ-552 (cgroup v2 limits), PLQ-553 (Seatbelt),
   PLQ-554 (on by default on desktop), PLQ-555 (egress allowlist UI), PLQ-556 (production server
   coordinates runners), PLQ-557 (container mode spike), D9, D32, D33, D48.
+
+<a id="d54"></a>
+## D54 (2026-12-02) External workspace tools (herdr, Orca, Rex) share one adapter layer and the D12/D46 rules; each is its own experimental feature, off by default
+
+- **Context:** PLQ-538 researched Rex, T3 Code and Orca as further integrations on the pattern of
+  herdr. The owner accepted the recommendation (2026-12-02, PLQ-538): first a common "external
+  workspace" layer (herdr refactored onto an adapter, PLQ-543), then Orca, then Rex; T3 Code only
+  as a research spike under "external agents" (A2A).
+- **Decision:**
+  - D12 and D46 extend to every **external workspace tool** (a terminal workspace manager that
+    shows Hive5 sessions and whose agent sessions Hive5 lists): herdr today, Orca and Rex next.
+    Each tool is an adapter behind one trait (`ExternalWorkspace` in hive5-core) and one set of
+    contracts keyed by tool (`LocalSession.source`, `DeviceIntegrationSettings`).
+  - Each tool is behind **its own experimental feature** (`herdr`, later `orca`, `rex`), **off by
+    default**. Off for the device owner = the device does not look for that tool and none of its
+    routes answers (as D46). The two switches per device (export, import) stay opt-in, both off.
+  - **Owner only**: only the device owner changes the switches and sees, previews or types into
+    the tool's sessions (D12, D38); sharing a device shares runs, not its owner's terminal.
+  - **Tool output is data**: what a tool reports (sessions, states, screens, transcripts) never
+    grants authority, approves anything or starts anything in Hive5; Hive5 never types into a tool
+    on its own (D38).
+  - **Handoff** of a task to a tool (Orca: worktree + agent + prompt) is a **manual human action**,
+    shown as **outside Hive5 billing**: the tool's agents pay with the user's own accounts in that
+    tool, not through `resolveRunPayer` (D9); the tool's own approvals and gates are never
+    approved by Hive5 (D5).
+  - **The tool's result only adds a comment** to the Hive5 task; a person closes or moves the task.
+- **Consequences:** PLQ-543 adds the adapter layer with herdr as the first adapter, moves the
+  per-device switches into `runner_devices.integrations` (migration 811) and keeps the herdr wire
+  fields for older devices and clients. Orca (PLQ-538 follow-ups) and Rex come as further adapters,
+  each with a fake in tests; Rex is closed-source beta, so CI tests it only against a fake. T3 Code
+  is not an external workspace.
+- **Links:** PLQ-538, PLQ-543, D5, D9, D12, D13, D38, D46, `docs/HIVE5-CORE.md` §17.9.
