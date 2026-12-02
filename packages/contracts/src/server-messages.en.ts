@@ -44,6 +44,8 @@ export const SERVER_MESSAGES_EN = {
   onlyAdminSetsLevelEveryone: 'Only an admin sets the level for everyone',
   invalidOrganization: 'Invalid organization',
   projectNotFound: 'Project not found',
+  agentFullNetworkNotPermitted: 'Your organization does not let agents have full network access (Settings → Agent network)',
+  agentExtraDomainsNotPermitted: 'Your organization does not let agents have their own extra domains (Settings → Agent network)',
   channelNotFound: 'Channel not found',
   onlyAdminSetsAutonomyLevelAutomation: 'Only an admin sets the autonomy level of an automation',
   runNotFound: 'Run not found',

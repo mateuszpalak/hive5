@@ -8,6 +8,8 @@ import {
   type AgentRunContext,
   type AgentRunEvent,
   type AgentRunSandbox,
+  type AgentNetworkMode,
+  type AgentRunNetwork,
   type AgentStatus,
   type Id,
   type IsoDate,
@@ -72,6 +74,9 @@ interface AgentRow {
   planFirst: boolean;
   // PLQ-540 (243_agents_review_models.sql)
   reviewModels: ReviewerSpec[] | null;
+  // PLQ-562 (255_agents_network_access.sql)
+  networkAccess: AgentNetworkMode;
+  networkExtraDomains: string[];
   // F11 (214_agents_status_line.sql)
   lineEmoji?: string | null;
   lineText?: string | null;
@@ -87,7 +92,7 @@ export function statusLineOf(row: Pick<AgentRow, 'lineEmoji' | 'lineText' | 'lin
 }
 
 function toAgent(row: AgentRow, forViewer: boolean): AgentDetails {
-  const { seenTurn, sessionResetAt: _r, lineEmoji: _le, lineText: _lt, lineExpiresAt: _lx, lineSetAt: _ls, lineRunId: _lr, ...rest } = row;
+  const { seenTurn, sessionResetAt: _r, lineEmoji: _le, lineText: _lt, lineExpiresAt: _lx, lineSetAt: _ls, lineRunId: _lr, networkAccess, networkExtraDomains, ...rest } = row;
   return {
     ...rest,
     statusLine: statusLineOf(row),
@@ -95,6 +100,7 @@ function toAgent(row: AgentRow, forViewer: boolean): AgentDetails {
     invocationPolicy: row.invocationPolicy ?? DEFAULT_AGENT_INVOCATION_POLICY,
     guards: guardSettingsOf(row.guards),
     reviewModels: row.reviewModels?.length ? row.reviewModels : null,
+    network: { mode: networkAccess ?? 'allowlist', extraDomains: networkAccess === 'allowlist_plus' ? (networkExtraDomains ?? []) : [] },
     status: forViewer ? viewerStatus(row.status, row.turn, seenTurn) : row.status,
   };
 }
@@ -150,13 +156,14 @@ export async function insertAgent(db: Db, orgId: Id, input: AgentInputParsed, ex
   const [row] = await db<AgentRow[]>`
     INSERT INTO agents (org_id, slug, name, avatar, role, description, persona, traits, instructions, model, provider, skills, apps,
                         permissions, knowledge_scope, runner_target, author_id, version, source, source_slug, owner_id,
-                        invocation_policy, guards, plan_first, review_models)
+                        invocation_policy, guards, plan_first, review_models, network_access, network_extra_domains)
     VALUES (${orgId}, ${slug}, ${input.name}, ${input.avatar ?? null}, ${input.role}, ${input.description}, ${input.persona},
             ${input.traits}, ${input.instructions}, ${input.model}, ${input.provider}, ${input.skills}, ${input.apps},
             ${input.permissions}, ${db.json(input.knowledgeScope)}, ${input.runnerTarget}, ${extra.authorId},
             ${extra.version ?? '1.0.0'}, ${extra.source}, ${extra.sourceSlug ?? null}, ${extra.authorId},
             ${input.invocationPolicy ? db.json(input.invocationPolicy as never) : null}, ${input.guards ? db.json(input.guards as never) : null}, ${input.planFirst},
-            ${input.reviewModels?.length ? db.json(input.reviewModels as never) : null})
+            ${input.reviewModels?.length ? db.json(input.reviewModels as never) : null},
+            ${input.network?.mode ?? 'allowlist'}, ${input.network?.extraDomains ?? []})
     RETURNING *`;
   return toAgent(row!, false);
 }
@@ -188,6 +195,8 @@ const PATCHABLE = [
   'sessionResetAt',
   'planFirst',
   'reviewModels',
+  'networkAccess',
+  'networkExtraDomains',
 ] as const;
 const JSON_COLUMNS = new Set<string>(['knowledgeScope', 'invocationPolicy', 'guards', 'reviewModels']);
 export type AgentRowPatch = Partial<Pick<AgentRow, (typeof PATCHABLE)[number]>>;
@@ -265,6 +274,8 @@ interface RunRow {
   runtime: 'sdk' | 'core' | 'device';
   /** PLQ-556: OS sandbox of a server run ('bwrap' | 'none'); null = device run or unknown */
   sandbox: AgentRunSandbox | null;
+  /** PLQ-562: the network the run got; null = not recorded */
+  network: AgentRunNetwork | null;
   cwd: string | null;
   providerSessionId: string | null;
   result: string | null;
@@ -337,6 +348,7 @@ export async function updateRun(
     runnerJob: RunnerJob | null;
     runtime: 'sdk' | 'core' | 'device';
     sandbox: AgentRunSandbox | null;
+    network: AgentRunNetwork | null;
     coreSessionId: string | null;
     planPhase: RunPlanPhase | null;
   }>,
@@ -344,6 +356,7 @@ export async function updateRun(
   const values: Record<string, unknown> = {};
   if (patch.runtime !== undefined) values['runtime'] = patch.runtime;
   if (patch.sandbox !== undefined) values['sandbox'] = patch.sandbox;
+  if (patch.network !== undefined) values['network'] = patch.network === null ? null : db.json(patch.network as never);
   if (patch.planPhase !== undefined) values['planPhase'] = patch.planPhase;
   if (patch.coreSessionId !== undefined) values['coreSessionId'] = patch.coreSessionId;
   if (patch.runner !== undefined) values['runner'] = patch.runner;
@@ -362,7 +375,7 @@ export async function updateRun(
   else await db`UPDATE agent_runs SET ${db(values)} ${patch.finished ? db`, finished_at = now()` : db``} WHERE id = ${runId}`;
 }
 
-const RUN_COLS = `id, agent_id, org_id, acting_user_id, executor_user_id, status, prompt, context, provider, model, runner, runtime, sandbox, cwd, provider_session_id,
+const RUN_COLS = `id, agent_id, org_id, acting_user_id, executor_user_id, status, prompt, context, provider, model, runner, runtime, sandbox, network, cwd, provider_session_id,
   result, error, usage, event_count, started_at, finished_at, provenance, plan_phase`;
 
 export async function getRun(db: Queryable, runId: Id): Promise<AgentRunDetails | null> {
