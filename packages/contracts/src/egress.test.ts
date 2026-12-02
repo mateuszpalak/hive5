@@ -66,7 +66,7 @@ describe('egress allowlist entries (PLQ-555)', () => {
 });
 
 describe('effectiveEgress: how the org list and a project override combine', () => {
-  const org: EgressOrgPolicy = { enforced: true, includeDefaults: true, allow: ['registry.corp.example'] };
+  const org: EgressOrgPolicy = { enforced: true, includeDefaults: true, allow: ['registry.corp.example'], agentExtraDomains: false, agentFullAccess: false };
 
   it('the org list alone: defaults + own entries, only the own ones in `allow`', () => {
     const eff = effectiveEgress(org, null);
@@ -75,7 +75,7 @@ describe('effectiveEgress: how the org list and a project override combine', () 
   });
 
   it('an org without saved settings is restricted to the default list by default (PLQ-560, D53)', () => {
-    expect(DEFAULT_EGRESS_ORG_POLICY).toEqual({ enforced: true, includeDefaults: true, allow: [] });
+    expect(DEFAULT_EGRESS_ORG_POLICY).toEqual({ enforced: true, includeDefaults: true, allow: [], agentExtraDomains: false, agentFullAccess: false });
     expect(effectiveEgress(null, null)).toMatchObject({ restricted: true, restrictedBy: 'default', includeDefaults: true, allow: [] });
     expect(egressNetworkPolicy(effectiveEgress(null, null))).toEqual({ mode: 'proxy', includeDefaults: true, allow: [] });
     // the same policy saved by an admin is explicit

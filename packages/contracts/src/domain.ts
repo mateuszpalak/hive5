@@ -5,6 +5,7 @@ import type { agentRunEventSchema } from './run-events.ts';
 import type { AgentStatusLine } from './statuses.ts';
 import type { ChannelRouterSettings } from './channel-router.ts';
 import type { ChatAppearance } from './chat-appearance.ts';
+import type { AgentNetworkSetting } from './agent-network.ts';
 /**
  * Shared domain types for Hive5.
  *
@@ -468,6 +469,11 @@ export interface Agent {
    * `run_agent`) uses the first.
    */
   reviewModels?: ReviewerSpec[] | null;
+  /**
+   * PLQ-562: "Network access" of the agent's runs (agent-network.ts). Absent = `allowlist` (the
+   * org / project allowlist, as before).
+   */
+  network?: AgentNetworkSetting;
 }
 
 /**
