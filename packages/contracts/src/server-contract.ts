@@ -96,6 +96,8 @@ export const SERVER_CAPABILITIES = [
   'tailscale',
   /** PLQ-532: the runner install command and its args for "Add VPS" (`POST /api/runners/install-command`) */
   'runner-install-command',
+  /** PLQ-544 (D54): Orca sessions of a device (`source` on `/api/runners/local-sessions`, `integrations.orca` on devices) */
+  'orca-import',
 ] as const;
 
 export const serverCapabilitySchema = z.enum(SERVER_CAPABILITIES);

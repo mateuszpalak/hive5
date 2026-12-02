@@ -29,6 +29,9 @@ export const settingsMessages = defineMessages(
     'exp.feature.herdr.name': 'herdr integration',
     'exp.feature.herdr.description':
       'Agent sessions from herdr in Hive5 and Hive5 sessions in herdr: the dashboard list, live view and notices, plus the switches in Settings → Devices. While off, Hive5 does not connect to herdr.',
+    'exp.feature.orca.name': 'Orca integration',
+    'exp.feature.orca.description':
+      'Agent sessions from Orca in Hive5: the dashboard list, a read-only preview and notices, plus the switch in Settings → Devices. While off, Hive5 does not run the orca CLI.',
     'exp.feature.inbox.name': 'Inbox',
     'exp.feature.inbox.description': 'A dashboard tab that collects mentions, threads, decisions, agent activity, reminders and drafts. You answer every item in place, without going to the channel.',
     'exp.feature.channel-canvas.name': 'Channel document',
@@ -238,6 +241,9 @@ export const settingsMessages = defineMessages(
     'exp.feature.herdr.name': 'Integracja z herdr',
     'exp.feature.herdr.description':
       'Sesje agentów z herdr w Hive5 i sesje Hive5 w herdr: lista na Pulpicie, podgląd na żywo i powiadomienia oraz przełączniki w Ustawienia → Urządzenia. Gdy wyłączona, Hive5 nie łączy się z herdr.',
+    'exp.feature.orca.name': 'Integracja z Orca',
+    'exp.feature.orca.description':
+      'Sesje agentów z Orca w Hive5: lista na Pulpicie, podgląd tylko do odczytu i powiadomienia oraz przełącznik w Ustawienia → Urządzenia. Gdy wyłączona, Hive5 nie uruchamia CLI orca.',
     'exp.feature.inbox.name': 'Skrzynka',
     'exp.feature.inbox.description':
       'Zakładka na Pulpicie, która zbiera wzmianki, wątki, decyzje, aktywność agentów, przypomnienia i szkice. Na każdą pozycję odpowiadasz na miejscu, bez przechodzenia do kanału.',

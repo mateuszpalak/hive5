@@ -261,11 +261,14 @@ export interface DecisionSlotProps {
  * Idea U4: something that needs me while I'm elsewhere, shown in the Notice Island at the top of
  * the window (app/notice-island). Decisions (`sticky`) stay until they are resolved or dismissed.
  */
-/** `herdr`: a herdr agent waits for the person (PLQ-470); answered in its live view, never by Hive5 */
-export type NoticeKind = 'mention' | 'dm' | 'thread' | 'approval' | 'handoff' | 'decision' | 'choice' | 'herdr';
+/**
+ * `herdr`: a herdr agent waits for the person (PLQ-470); answered in its live view, never by Hive5.
+ * `orca`: an Orca agent waits for the person (PLQ-544); answered in Orca, Hive5 only points at it.
+ */
+export type NoticeKind = 'mention' | 'dm' | 'thread' | 'approval' | 'handoff' | 'decision' | 'choice' | 'herdr' | 'orca';
 
 export interface IslandNotice {
-  /** dedupe key: `chat:<messageId>`, `run:<runId>`, `handoff:<id>`, `n:<notification id>`, `herdr:<device>:<session>` */
+  /** dedupe key: `chat:<messageId>`, `run:<runId>`, `handoff:<id>`, `n:<notification id>`, `herdr:<device>:<session>`, `orca:<device>:<session>` */
   key: string;
   kind: NoticeKind;
   title: string;

@@ -34,7 +34,7 @@ import type {
   ProviderLimits,
 } from './domain.ts';
 import type { AgentStatusLine } from './statuses.ts';
-import type { Device, LocalLiveEndReason } from './runners.ts';
+import type { Device, ExternalWorkspaceSource, LocalLiveEndReason } from './runners.ts';
 import type { RemoteAgent, RemoteAgentTask } from './a2a.ts';
 import type { CoreSessionSummary } from './core.ts';
 import type { Handoff, TeamSettings } from './team.ts';
@@ -147,8 +147,8 @@ export interface HiveEventMap {
   'agent.chain.continued': { brakeId: Id; orgId: Id; channelId: Id; triggerMessageId: Id; agentIds: Id[] };
   /** a device runner connected / disconnected / was registered, renamed, shared or revoked */
   'runner.device.changed': { device: Device };
-  /** herdr sessions of a device changed (audience: who sees the device) */
-  'runner.local_sessions.changed': { deviceId: Id };
+  /** the sessions of an external workspace tool on a device changed (audience: the device owner); `source` since PLQ-544 */
+  'runner.local_sessions.changed': { deviceId: Id; source?: ExternalWorkspaceSource };
   /** PLQ-470: bytes of a live herdr view (to the device owner only) */
   'runner.local_live.output': { attachId: string; seq: number; dataBase64: string };
   /** PLQ-470: the herdr pane of a live view changed size */

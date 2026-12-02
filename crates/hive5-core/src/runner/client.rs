@@ -235,6 +235,8 @@ struct Runner {
     claude_sessions: bool,
     /// the server relays live views / typing for herdr sessions (`local.attach`, §17.8)
     local_live: bool,
+    /// the server takes Orca's sessions (`local.sessions` with `source: "orca"`, §17.9)
+    local_orca: bool,
     /// server attach id → daemon live attachment id (owner `runner`)
     live: Arc<std::sync::Mutex<HashMap<String, String>>>,
 }
@@ -285,6 +287,7 @@ pub async fn run(d: Arc<Daemon>, shared: Arc<RunnerShared>, mut stop: watch::Rec
         local_sessions: false,
         claude_sessions: false,
         local_live: false,
+        local_orca: false,
         live: Arc::default(),
     };
     r.update_active();
@@ -422,6 +425,7 @@ impl Runner {
         self.local_sessions = server_has("local_sessions");
         self.claude_sessions = server_has("claude_sessions");
         self.local_live = server_has("local_sessions") && server_has("local_sessions_live");
+        self.local_orca = server_has("local_sessions") && server_has("local_sessions_orca");
         if let Some(id) = hello.get("deviceId").and_then(Value::as_str) {
             self.shared.set_device(id);
             if self.cfg.device_id.as_deref() != Some(id) {
@@ -434,8 +438,19 @@ impl Runner {
         if self.protocol >= 2 {
             let active: Vec<Value> = self.runs.runs.values().map(|r| json!({"runId": r.run_id, "lastSeq": r.seq, "finished": r.finished})).collect();
             mine["protocol"] = json!(RUNNER_PROTOCOL);
-            mine["features"] =
-                json!(["seq", "resume", "approvals", "steer", "attachments", "mcp", "local_sessions", "claude_sessions", "local_sessions_live", "repo_paths"]);
+            mine["features"] = json!([
+                "seq",
+                "resume",
+                "approvals",
+                "steer",
+                "attachments",
+                "mcp",
+                "local_sessions",
+                "claude_sessions",
+                "local_sessions_live",
+                "repo_paths",
+                "local_sessions_orca"
+            ]);
             mine["activeRuns"] = json!(active);
             mine["maxConcurrentRuns"] = json!(self.cfg.max_runs());
         } else {
@@ -449,7 +464,10 @@ impl Runner {
         self.shared.set_state("online", None);
         let mut herdr_rx = self.d.herdr.subscribe();
         herdr_rx.mark_unchanged();
+        let mut orca_rx = self.d.orca.subscribe();
+        orca_rx.mark_unchanged();
         self.send_local_sessions();
+        self.send_orca_sessions();
         let mut ping = tokio::time::interval(PING_EVERY);
         ping.tick().await;
         let outcome = loop {
@@ -476,6 +494,7 @@ impl Runner {
                 _ = sleep_opt(flush_at) => self.flush_due_text(),
                 _ = ping.tick() => self.send(json!({"t": "ping"})),
                 Ok(()) = herdr_rx.changed() => self.send_local_sessions(),
+                Ok(()) = orca_rx.changed() => self.send_orca_sessions(),
                 _ = stop.changed() => {
                     if *stop.borrow() {
                         let _ = tx.send(Message::Close(None));
@@ -501,6 +520,16 @@ impl Runner {
         }
         let snap = self.d.herdr.snapshot();
         self.send(json!({"t": "local.sessions", "source": crate::herdr::ID, "available": snap.available, "sessions": snap.sessions, "error": snap.error}));
+    }
+
+    /// Orca sessions of this computer → server (snapshot, §17.9); only to servers that know Orca
+    fn send_orca_sessions(&self) {
+        if !self.local_orca {
+            return;
+        }
+        let snap = self.d.orca.snapshot();
+        let version = self.d.orca.version();
+        self.send(json!({"t": "local.sessions", "source": crate::workspace::orca::ID, "available": snap.available, "sessions": snap.sessions, "error": snap.error, "version": version}));
     }
 
     fn send(&self, msg: Value) {
@@ -770,6 +799,19 @@ impl Runner {
                     self.cfg.herdr = h;
                     self.d.refresh_herdr_settings();
                 }
+                // Orca (§17.9): only the import exists so far (PLQ-544); a server that does not
+                // name Orca leaves it as it was
+                if let Some(o) = device_settings_for(&v, crate::workspace::orca::ID).filter(|_| v.get("integrations").is_some()) {
+                    let mut cfg = RunnerConfig::load(&self.d.paths);
+                    if cfg.orca != o {
+                        cfg.orca = o;
+                        if let Err(e) = cfg.save(&self.d.paths) {
+                            tracing::warn!(error = %e, "runner: saving device settings failed");
+                        }
+                    }
+                    self.cfg.orca = o;
+                    self.d.refresh_orca_settings();
+                }
             }
             "local.read" => {
                 let request_id = v.get("requestId").and_then(Value::as_str).unwrap_or("").to_string();
@@ -780,7 +822,13 @@ impl Runner {
                 }
                 let (d, tx) = (self.d.clone(), self.ws_tx.clone());
                 tokio::spawn(async move {
-                    let msg = match d.herdr.read(&crate::herdr::HerdrEnv::from_process(), &session_id, lines).await {
+                    let read = if session_id.starts_with("orca:") {
+                        let env = crate::workspace::orca::OrcaEnv::from_process(d.cfg.orca_path.as_deref());
+                        crate::workspace::orca::read(&d.orca, env, &session_id, lines).await
+                    } else {
+                        d.herdr.read(&crate::herdr::HerdrEnv::from_process(), &session_id, lines).await
+                    };
+                    let msg = match read {
                         Ok(text) => json!({"t": "local.read.result", "requestId": request_id, "text": crate::util::truncate_chars(&text, 200_000)}),
                         Err(e) => json!({"t": "local.read.result", "requestId": request_id, "error": e}),
                     };

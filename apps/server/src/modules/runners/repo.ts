@@ -22,7 +22,8 @@ interface DeviceRow {
 export function toIntegrations(raw: unknown): Required<DeviceIntegrationSettings> {
   const parsed = deviceIntegrationSettingsSchema.safeParse(raw ?? {});
   const stored = parsed.success ? parsed.data : {};
-  return { herdr: stored.herdr ?? { export: false, import: false } };
+  const off = { export: false, import: false };
+  return { herdr: stored.herdr ?? off, orca: stored.orca ?? off };
 }
 
 const SELECT = `

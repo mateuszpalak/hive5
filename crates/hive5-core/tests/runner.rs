@@ -443,6 +443,91 @@ async fn local_sessions_and_device_settings() {
     assert_eq!(st["herdr"]["settings"], json!({"export": false, "import": true}));
 }
 
+/// PLQ-544 (§17.9): a server announcing `local_sessions_orca` turns the Orca import on with
+/// `device.settings` (`integrations.orca`) and gets the agents of a fake `orca` CLI, built from
+/// recorded output; `local.read` shows one terminal's screen. Only read-only commands reach the CLI.
+#[tokio::test]
+async fn orca_sessions_are_imported_and_read_through_the_cli() {
+    let fake = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fake_orca.sh");
+    let mut d = TestDaemon::start_with(json!({"orcaPath": fake})).await;
+    d.crash();
+    let log = d.dir.path().join("orca.log");
+    d.extra_env.push(("FAKE_ORCA_LOG".into(), log.to_string_lossy().into_owned()));
+    d.spawn().await;
+    let server = Server::new().await;
+    let _c = configure(&d, &server, json!({})).await;
+    let (mut ws, _) = server.accept().await;
+    send(
+        &mut ws,
+        json!({"t": "hello", "deviceId": "dev-1", "protocol": 2, "features": ["seq", "resume", "approvals", "local_sessions", "local_sessions_orca"]}),
+    )
+    .await;
+    let hello = recv(&mut ws).await;
+    assert!(hello["features"].as_array().unwrap().contains(&json!("local_sessions_orca")));
+    // off by default: an empty Orca snapshot next to herdr's, and the CLI is never started
+    let first = recv_until(&mut ws, |m| m["t"] == "local.sessions" && m["source"] == "orca").await.pop().unwrap();
+    assert_eq!(first, json!({"t": "local.sessions", "source": "orca", "available": false, "sessions": [], "error": null, "version": null}));
+    send(&mut ws, json!({"t": "local.read", "requestId": "rq0", "sessionId": "orca:local:term_25e1785c-2e01-455a-84a7-60ab1c48f10f"})).await;
+    let off = recv_until(&mut ws, |m| m["t"] == "local.read.result").await.pop().unwrap();
+    assert!(off["error"].as_str().unwrap().contains("turned off"), "{off}");
+    assert!(!log.exists(), "nothing runs while the import is off");
+
+    let switches = |import: bool| json!({"t": "device.settings", "herdr": {"export": false, "import": false}, "integrations": {"herdr": {"export": false, "import": false}, "orca": {"export": false, "import": import}}});
+    send(&mut ws, switches(true)).await;
+    let snap = recv_until(&mut ws, |m| m["t"] == "local.sessions" && m["source"] == "orca" && m["available"] == true).await.pop().unwrap();
+    assert_eq!(snap["version"], "1.4.269");
+    let ids: Vec<&str> = snap["sessions"].as_array().unwrap().iter().map(|s| s["id"].as_str().unwrap()).collect();
+    assert_eq!(
+        ids,
+        vec![
+            "orca:local:term_25e1785c-2e01-455a-84a7-60ab1c48f10f",
+            "orca:local:term_7c0e4a52-9a43-4d5e-a5b1-0f1e2d3c4b5a",
+            "orca:local:term_9f8e7d6c-5b4a-4321-8fed-cba987654321"
+        ],
+        "agents in terminals; the plain shell and the chat are left out"
+    );
+    let blocked = &snap["sessions"][0];
+    assert_eq!(
+        (blocked["status"].as_str(), blocked["agent"].as_str(), blocked["title"].as_str()),
+        (Some("blocked"), Some("claude"), Some("Fix the login redirect"))
+    );
+    assert_eq!(blocked["source"], "orca");
+    assert_eq!(blocked["cwd"], "/home/user/src/shop");
+    assert!(blocked.get("herdrSession").is_none());
+    assert_eq!(snap["sessions"][1]["status"], "done");
+    assert_eq!(snap["sessions"][2]["status"], "unknown");
+    let saved: Value = serde_json::from_slice(&std::fs::read(d.state.join("runner.json")).unwrap()).unwrap();
+    assert_eq!(saved["orca"], json!({"export": false, "import": true}));
+
+    send(&mut ws, json!({"t": "local.read", "requestId": "rq1", "sessionId": "orca:local:term_25e1785c-2e01-455a-84a7-60ab1c48f10f", "lines": 3})).await;
+    let r = recv_until(&mut ws, |m| m["t"] == "local.read.result").await.pop().unwrap();
+    assert_eq!(r["text"], "  2. No, and tell Claude what to do differently\n\n  esc to cancel", "{r}");
+    // an id the import did not find never reaches the CLI
+    send(&mut ws, json!({"t": "local.read", "requestId": "rq2", "sessionId": "orca:local:term_00000000-0000-4000-8000-000000000000"})).await;
+    let gone = recv_until(&mut ws, |m| m["t"] == "local.read.result").await.pop().unwrap();
+    assert!(gone["error"].as_str().unwrap().contains("No such Orca session"), "{gone}");
+
+    let calls = std::fs::read_to_string(&log).unwrap();
+    for line in calls.lines() {
+        assert!(
+            [
+                "status --json",
+                "agent list --json",
+                "terminal list --json",
+                "terminal read --terminal term_25e1785c-2e01-455a-84a7-60ab1c48f10f --screen --json"
+            ]
+            .contains(&line),
+            "unexpected orca call: {line}"
+        );
+    }
+    assert!(calls.lines().any(|l| l.starts_with("terminal read")));
+
+    // switching the import off forgets the sessions at once
+    send(&mut ws, switches(false)).await;
+    let off = recv_until(&mut ws, |m| m["t"] == "local.sessions" && m["source"] == "orca").await.pop().unwrap();
+    assert_eq!(off["sessions"], json!([]));
+}
+
 /// PLQ-436 (§18): a server announcing `claude_sessions` lists and reads the device's Claude Code
 /// conversations through the runner (read-only), and a job with `cwdSource: claude_session`
 /// resumes one in the folder it was started in. An interrupted turn without a recovery prompt is

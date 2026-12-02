@@ -130,6 +130,7 @@ export const libMessages = defineMessages(
     'capability.workflow-draft': 'drafting a workflow from a description',
     'capability.tailscale': 'the Tailscale integration',
     'capability.runner-install-command': 'the runner install command for a VPS',
+    'capability.orca-import': 'agent sessions from Orca',
     'contract.serverOutdated': 'The server needs an update (version {server}, required {required})',
     'contract.clientOutdated': 'Update the app (server: version {server}, app: {client})',
     // shortcuts.ts
@@ -331,6 +332,7 @@ export const libMessages = defineMessages(
     'capability.workflow-draft': 'szkic workflow z opisu',
     'capability.tailscale': 'integracja z Tailscale',
     'capability.runner-install-command': 'komenda instalacji runnera na VPS',
+    'capability.orca-import': 'sesje agentów z Orca',
     'contract.serverOutdated': 'Serwer wymaga aktualizacji (wersja {server}, potrzebna {required})',
     'contract.clientOutdated': 'Zaktualizuj aplikację (serwer: wersja {server}, aplikacja: {client})',
     'shortcut.group.navigation': 'Nawigacja',

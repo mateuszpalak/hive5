@@ -1,0 +1,93 @@
+{
+  "id": "b89a5f7f-0000-4000-8000-000000000003",
+  "ok": true,
+  "result": {
+    "terminals": [
+      {
+        "handle": "term_d2383dd6-eeb2-4023-9935-b9a928769dec",
+        "ptyId": "11111111-1111-4111-8111-111111111111::/home/user/src/shop@@leaf-shell",
+        "incarnationId": "55555555-5555-4555-8555-555555555555",
+        "orphaned": false,
+        "worktreeId": "11111111-1111-4111-8111-111111111111::/home/user/src/shop",
+        "worktreePath": "/home/user/src/shop",
+        "branch": "refs/heads/main",
+        "tabId": "tab-shell",
+        "leafId": "leaf-shell",
+        "title": "user@host: ~/src/shop",
+        "connected": true,
+        "writable": true,
+        "lastOutputAt": 1796172416889,
+        "preview": "user@host:~/src/shop$ ls\nREADME.md  src\nuser@host:~/src/shop$",
+        "executionHostId": "local"
+      },
+      {
+        "handle": "term_25e1785c-2e01-455a-84a7-60ab1c48f10f",
+        "ptyId": "11111111-1111-4111-8111-111111111111::/home/user/src/shop@@leaf-claude",
+        "incarnationId": "55555555-5555-4555-8555-555555555555",
+        "orphaned": false,
+        "worktreeId": "11111111-1111-4111-8111-111111111111::/home/user/src/shop",
+        "worktreePath": "/home/user/src/shop",
+        "branch": "refs/heads/main",
+        "tabId": "tab-claude",
+        "leafId": "leaf-claude",
+        "title": "Fix the login redirect",
+        "connected": true,
+        "writable": true,
+        "lastOutputAt": 1796172416889,
+        "preview": "Do you want to proceed?",
+        "executionHostId": "local",
+        "agentIdentity": "claude"
+      },
+      {
+        "handle": "term_7c0e4a52-9a43-4d5e-a5b1-0f1e2d3c4b5a",
+        "ptyId": "11111111-1111-4111-8111-111111111111::/home/user/src/shop@@leaf-codex",
+        "incarnationId": "55555555-5555-4555-8555-555555555555",
+        "orphaned": false,
+        "worktreeId": "11111111-1111-4111-8111-111111111111::/home/user/src/shop",
+        "worktreePath": "/home/user/src/shop",
+        "branch": "refs/heads/main",
+        "tabId": "tab-codex",
+        "leafId": "leaf-codex",
+        "title": "Write release notes",
+        "connected": true,
+        "writable": true,
+        "lastOutputAt": 1796172416889,
+        "preview": "Release notes are in CHANGELOG.md.",
+        "executionHostId": "local",
+        "agentIdentity": "codex"
+      },
+      {
+        "handle": "term_9f8e7d6c-5b4a-4321-8fed-cba987654321",
+        "ptyId": "11111111-1111-4111-8111-111111111111::/home/user/src/shop@@leaf-pi",
+        "incarnationId": "55555555-5555-4555-8555-555555555555",
+        "orphaned": false,
+        "worktreeId": "11111111-1111-4111-8111-111111111111::/home/user/src/shop",
+        "worktreePath": "/home/user/src/shop",
+        "branch": "refs/heads/main",
+        "tabId": "tab-pi",
+        "leafId": "leaf-pi",
+        "title": "pi",
+        "connected": true,
+        "writable": true,
+        "lastOutputAt": 1796172416889,
+        "preview": "> ",
+        "executionHostId": "local",
+        "agentIdentity": "pi"
+      }
+    ],
+    "hostScope": {
+      "hostIds": [
+        "local"
+      ],
+      "omittedHostIds": []
+    },
+    "topologyRevisions": {
+      "11111111-1111-4111-8111-111111111111::/home/user/src/shop": 2
+    },
+    "totalCount": 4,
+    "truncated": false
+  },
+  "_meta": {
+    "runtimeId": "00000000-0000-4000-8000-000000000001"
+  }
+}

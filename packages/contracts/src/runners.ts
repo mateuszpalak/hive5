@@ -203,9 +203,10 @@ export interface Device {
 /**
  * External workspace tools Hive5 integrates with (PLQ-543, D54): terminal workspace managers that
  * show Hive5 sessions (export) and whose agent sessions Hive5 shows read-only (import). Each one is
- * an experimental feature of its own, off by default (D46, D54). Only herdr exists so far.
+ * an experimental feature of its own, off by default (D46, D54). herdr, and Orca since PLQ-544
+ * (import only so far: its export is PLQ-545).
  */
-export const EXTERNAL_WORKSPACE_SOURCES = ['herdr'] as const;
+export const EXTERNAL_WORKSPACE_SOURCES = ['herdr', 'orca'] as const;
 export type ExternalWorkspaceSource = (typeof EXTERNAL_WORKSPACE_SOURCES)[number];
 export const externalWorkspaceSourceSchema = z.enum(EXTERNAL_WORKSPACE_SOURCES);
 
@@ -228,7 +229,11 @@ export const deviceHerdrSettingsSchema = deviceWorkspaceSettingsSchema;
 /** Per-device integration switches keyed by tool (`runner_devices.integrations`); a missing tool = off. */
 export type DeviceIntegrationSettings = Partial<Record<ExternalWorkspaceSource, DeviceWorkspaceSettings>>;
 
-export const deviceIntegrationSettingsSchema = z.object({ herdr: deviceWorkspaceSettingsSchema.optional() }) satisfies z.ZodType<DeviceIntegrationSettings>;
+export const deviceIntegrationSettingsSchema = z.object({
+  herdr: deviceWorkspaceSettingsSchema.optional(),
+  /** PLQ-544: Orca (https://github.com/stablyai/orca); only `import` does something so far, `export` is PLQ-545 */
+  orca: deviceWorkspaceSettingsSchema.optional(),
+}) satisfies z.ZodType<DeviceIntegrationSettings>;
 
 // ---------------------------------------------------------------------------------------------
 // Local sessions (agent sessions running outside Hive5 on a device, read-only)
@@ -239,13 +244,16 @@ export type LocalSessionStatus = 'idle' | 'working' | 'blocked' | 'done' | 'unkn
 
 /** An agent session the device found in an external workspace tool (reported by hive5-core, kept in server memory). */
 export interface LocalSession {
-  /** `<source>:<workspace>:<pane id>` (herdr: `herdr:<herdr session>:<pane id or hc terminal address>`): unique per device */
+  /**
+   * `<source>:<workspace>:<pane id>`, unique per device (herdr: `herdr:<herdr session>:<pane id or
+   * hc terminal address>`; Orca: `orca:local:<terminal handle>`)
+   */
   id: string;
   /** the tool that runs the session (PLQ-543) */
   source: ExternalWorkspaceSource;
   /**
    * The tool's own instance the session lives in (herdr: its session, `hc` / `hc-<session>` for
-   * herdr core (the Herdr app), `default` / a name for the herdr TUI).
+   * herdr core (the Herdr app), `default` / a name for the herdr TUI; Orca: its host, `local`).
    */
   workspace: string;
   /** @deprecated herdr only, the same as `workspace`; kept for clients and devices older than PLQ-543 */
@@ -253,7 +261,7 @@ export interface LocalSession {
   paneId: string;
   workspaceId: string;
   tabId: string;
-  /** agent herdr detected: claude, codex, pi … */
+  /** agent the tool detected: claude, codex, pi … */
   agent: string | null;
   title: string | null;
   status: LocalSessionStatus;
@@ -296,8 +304,10 @@ export const localSessionSchema = z
     return rest.source === 'herdr' ? { ...rest, workspace: ws, herdrSession: ws } : { ...rest, workspace: ws };
   });
 
-/** Local sessions of one device, as the web UI gets them. */
+/** Local sessions of one device and one tool, as the web UI gets them. */
 export interface DeviceLocalSessions {
+  /** the tool (PLQ-544; absent from servers older than that = herdr) */
+  source?: ExternalWorkspaceSource;
   deviceId: Id;
   deviceName: string;
   online: boolean;
@@ -309,7 +319,22 @@ export interface DeviceLocalSessions {
   updatedAt: IsoDate | null;
   /** PLQ-470: the device relays a live view and typing (absent = an older server: preview only) */
   live?: boolean;
+  /** the tool's version the device found (Orca, PLQ-544), null when unknown */
+  version?: string | null;
+  /** PLQ-544: the device is online but its hive5-core does not report this tool (update the app) */
+  outdated?: boolean;
 }
+
+/** `GET /api/runners/local-sessions?source=` (PLQ-544): one tool's sessions; no `source` = herdr (older clients) */
+export const localSessionsQuerySchema = z.object({ source: externalWorkspaceSourceSchema.default('herdr') });
+
+/** `GET /api/runners/local-sessions/:id/screen` */
+export const localSessionScreenQuerySchema = z.object({
+  sessionId: z.string().min(1).max(200),
+  lines: z.coerce.number().int().min(1).max(400).optional(),
+  /** PLQ-544: the tool of the session; no `source` = herdr (older clients) */
+  source: externalWorkspaceSourceSchema.default('herdr'),
+});
 
 export interface LocalSessionsResponse {
   devices: DeviceLocalSessions[];
@@ -565,7 +590,20 @@ export const RUNNER_PROTOCOL_VERSION = 2;
 export const RUNNER_PROTOCOL_MIN_VERSION = 1;
 
 /** optional capabilities a runner announces in its hello (protocol ≥ 2) */
-export const RUNNER_FEATURES = ['seq', 'resume', 'approvals', 'steer', 'attachments', 'mcp', 'terminal', 'local_sessions', 'claude_sessions', 'local_sessions_live', 'repo_paths'] as const;
+export const RUNNER_FEATURES = [
+  'seq',
+  'resume',
+  'approvals',
+  'steer',
+  'attachments',
+  'mcp',
+  'terminal',
+  'local_sessions',
+  'claude_sessions',
+  'local_sessions_live',
+  'repo_paths',
+  'local_sessions_orca',
+] as const;
 export type RunnerFeature = (typeof RUNNER_FEATURES)[number];
 
 /** How long the server keeps a device run alive after the device disconnected (it may resume). */
@@ -694,6 +732,8 @@ export const runnerClientMessageSchema = z.discriminatedUnion('t', [
     available: z.boolean(),
     sessions: z.array(localSessionSchema).max(200),
     error: z.string().max(2000).nullable().optional(),
+    /** PLQ-544: the tool's version (Orca) */
+    version: z.string().max(64).nullable().optional(),
   }),
   z.object({
     t: z.literal('local.read.result'),

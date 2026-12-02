@@ -2,27 +2,30 @@ import { createRoute, lazyRouteComponent } from '@tanstack/react-router';
 import { Laptop, Network, SquareTerminal } from 'lucide-react';
 import { defineWebModule } from '@/shell';
 import { DevicesPanel } from './DevicesPanel';
-import { HerdrNoticeWatcher } from './HerdrNotices';
+import { LocalNoticeWatcher } from './HerdrNotices';
 import { runnersMessages } from './messages';
 import { TailscalePanel } from './TailscaleSettings';
 import { vpsMessages } from './vps.messages';
 
 const { t } = runnersMessages;
 
-/** Runners (PLAN §4a): Settings → Devices (PLQ-534: "Add server (VPS)", Tailscale); PLQ-436: "Import from Claude Code"; PLQ-470: herdr live. */
+/** Runners (PLAN §4a): Settings → Devices (PLQ-534: "Add server (VPS)", Tailscale); PLQ-436: "Import from Claude Code"; PLQ-470: herdr live; PLQ-544: Orca sessions. */
 export default defineWebModule({
   id: 'runners',
   routes: (parent) => [
     createRoute({ getParentRoute: () => parent, path: '/import/claude-code', component: lazyRouteComponent(() => import('./ClaudeImportPage'), 'ClaudeImportPage') }),
     // PLQ-470: live view of a herdr session on one of my devices
     createRoute({ getParentRoute: () => parent, path: '/herdr/$deviceId/$sessionId', component: lazyRouteComponent(() => import('./HerdrLivePage'), 'HerdrLivePage') }),
+    // PLQ-544: read-only preview of an Orca session on one of my devices
+    createRoute({ getParentRoute: () => parent, path: '/orca/$deviceId/$sessionId', component: lazyRouteComponent(() => import('./OrcaPreviewPage'), 'OrcaPreviewPage') }),
   ],
   sectionRoutes: [
     { path: '/import', nav: '/chat' },
     { path: '/herdr', nav: '/dashboard' },
+    { path: '/orca', nav: '/dashboard' },
   ],
-  // "herdr: <agent> is waiting" on the Notice Island
-  Background: HerdrNoticeWatcher,
+  // "herdr: <agent> is waiting" / "Orca: <agent> is waiting" on the Notice Island
+  Background: LocalNoticeWatcher,
   settingsPanels: [
     {
       id: 'devices',

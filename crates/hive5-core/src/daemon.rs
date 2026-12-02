@@ -57,6 +57,8 @@ pub struct Daemon {
     pub herdr: crate::herdr::HerdrHub,
     /// live views of / typing into imported herdr sessions (§17.8, PLQ-470)
     pub herdr_live: Arc<crate::herdr_live::LiveHub>,
+    /// Orca integration state (§17.9, PLQ-544: import only)
+    pub orca: crate::workspace::ImportHub,
 }
 
 fn status_name(s: SessionStatus) -> &'static str {
@@ -113,11 +115,13 @@ impl Daemon {
             runner: Mutex::new(None),
             herdr: crate::herdr::HerdrHub::default(),
             herdr_live: Arc::default(),
+            orca: crate::workspace::ImportHub::new(crate::workspace::orca::ID),
             self_exe: opts.self_exe,
             paths,
             cfg,
         });
         d.refresh_herdr_settings();
+        d.refresh_orca_settings();
         Ok(d)
     }
 
@@ -1005,6 +1009,11 @@ impl Daemon {
             // the owner switched the import off: no live view or typing outlives it
             self.herdr_live.close_all();
         }
+    }
+
+    /// Re-read the Orca opt-in (`runner.json` from the server, `config.json` locally).
+    pub fn refresh_orca_settings(&self) {
+        self.orca.set_settings(crate::workspace::orca::effective_settings(&self.paths, &self.cfg));
     }
 
     pub fn runner_info(&self) -> CoreRunnerInfo {
