@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { LimitVisibility, TeamSettings } from '@hive/contracts';
-import { api, RunnerSelect, useSession } from '@/shell';
+import { api, RunnerSelect, ServerSandboxWarning, useSession } from '@/shell';
 import { Button, Card, CardHeader, Field, Input, Select, Spinner, Switch, toast } from '@/ui';
 import { useQuery } from '@tanstack/react-query';
 import type { OrgMembersResponse } from '@hive/contracts';
@@ -67,7 +67,14 @@ export function TeamSettingsPanel() {
             <Switch checked={draft.acceptsRequests} onChange={(v) => set('acceptsRequests', v)} label={t('requests.switch')} />
             {t('requests.accepts')}
           </label>
-          <Field label={t('requests.defaultRunner')}>{(p) => <RunnerSelect {...p} value={draft.defaultRunner} onChange={(v) => set('defaultRunner', v ?? 'server')} />}</Field>
+          <Field label={t('requests.defaultRunner')}>
+            {(p) => (
+              <>
+                <RunnerSelect {...p} value={draft.defaultRunner} onChange={(v) => set('defaultRunner', v ?? 'server')} />
+                <ServerSandboxWarning target={draft.defaultRunner} />
+              </>
+            )}
+          </Field>
           <div>
             <p className="text-sm font-medium">{t('requests.autoFrom')}</p>
             <ul className="mt-1 grid gap-1 sm:grid-cols-2">

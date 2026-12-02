@@ -179,6 +179,9 @@ export const shellMessages = defineMessages(
     'runner.where': 'Where the agent runs',
     'runner.myDeviceAny': 'My device (any online)',
     'runner.unknownDevice': 'Unknown device',
+    'sandbox.none': 'No sandbox',
+    'sandbox.serverHint':
+      'Agents on the Hive5 server run without an OS sandbox: they can reach whatever the server lets their session user reach. Run them on a device or a VPS runner with a sandbox.',
     'contract.notWorking': 'Not working: {list}.',
     'contract.someMayFail': 'Some newer features may not work.',
     'contract.noCapabilities': 'The server does not say which features it supports, so newer ones (e.g. tabs in direct messages, the herdr integration) may report errors.',
@@ -382,6 +385,9 @@ export const shellMessages = defineMessages(
     'runner.where': 'Gdzie działa agent',
     'runner.myDeviceAny': 'Moje urządzenie (dowolne online)',
     'runner.unknownDevice': 'Nieznane urządzenie',
+    'sandbox.none': 'Bez sandboxa',
+    'sandbox.serverHint':
+      'Agenty na serwerze Hive5 działają bez sandboxa systemowego: sięgają wszędzie tam, dokąd serwer wpuszcza użytkownika ich sesji. Uruchamiaj je na urządzeniu lub runnerze VPS z sandboxem.',
     'contract.notWorking': 'Nie działają: {list}.',
     'contract.someMayFail': 'Część nowszych funkcji może nie działać.',
     'contract.noCapabilities': 'Serwer nie podaje, które funkcje obsługuje, więc nowsze (np. karty w rozmowach prywatnych, integracja z herdr) mogą zgłaszać błędy.',

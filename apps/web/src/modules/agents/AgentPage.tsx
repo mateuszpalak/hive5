@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams, useRouterState } from '@tanstack/react-router';
 import { Bot, ChevronRight, Laptop, Pencil, Play, Plug, Power, PowerOff, Server, ShieldCheck, Sparkles, UserCheck } from 'lucide-react';
 import { DEFAULT_AGENT_INVOCATION_POLICY } from '@hive/contracts';
-import { PublishButton, RightPanel, RunnerSelect, runnerLabel, useProjectRepos, useRunnerDeviceList, useServerCapability, useSession } from '@/shell';
+import { PublishButton, RightPanel, RunnerSelect, runnerLabel, ServerSandboxWarning, useProjectRepos, useRunnerDeviceList, useServerCapability, useSession } from '@/shell';
 import { Badge, Button, Card, CardHeader, cn, EmptyState, HoldButton, Kbd, Markdown, Select, Spinner, StatusText, Textarea, agentStatus, toast } from '@/ui';
 import { useAgent, useAgentOptions, useAgentRuns, useApprovals, useMarkSeen, useSetAgentDisabled, useStartRun } from './api';
 import { providerPlanSupport } from './plan-first';
@@ -245,6 +245,7 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; /** bumped 
             </Button>
           )}
         </div>
+        <ServerSandboxWarning target={runner ?? agent.runnerTarget} />
       </form>
     </Card>
   );
@@ -278,6 +279,7 @@ function Details({ agent }: { agent: AgentDetails }) {
           <dd>
             <span className="font-medium">{runnerLabel(agent.runnerTarget, devices.data ?? [])}</span>
             <span className="block text-xs text-muted">{agent.runnerTarget === 'server' ? tr('details.server') : tr('details.local')}</span>
+            <ServerSandboxWarning target={agent.runnerTarget} className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted" />
           </dd>
         </div>
         <div className="flex items-start gap-2">

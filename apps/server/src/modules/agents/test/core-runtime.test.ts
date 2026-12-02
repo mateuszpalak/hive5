@@ -172,7 +172,8 @@ afterAll(async () => {
 
 describe('hive5-core server runtime', () => {
   it('reports the runtime', async () => {
-    expect((await api<{ server: string }>('GET', '/api/agents/runtime')).body.server).toBe('core');
+    // PLQ-556 (D53): the fake daemon has no bubblewrap, so server runs get no sandbox
+    expect((await api<{ server: string; sandbox: string }>('GET', '/api/agents/runtime')).body).toEqual({ server: 'core', sandbox: 'none' });
   });
 
   it('runs a turn as an isolated hive5-core session with a clean env and the run MCP', async () => {
@@ -198,6 +199,8 @@ describe('hive5-core server runtime', () => {
     });
     expect(done.run.result).toBe('Done!');
     expect(done.run.runtime).toBe('core');
+    // PLQ-556: the run records the sandbox its session actually got
+    expect(done.run.sandbox).toBe('none');
     expect(done.run.usage).toMatchObject({ inputTokens: 5, outputTokens: 2 });
     // limits pushed by the core session become the acting user's latest limits
     const latest = await waitFor(async () => (await app.services.get('providers').latestLimits([user.user.id], 'claude')).get(user.user.id) ?? null);

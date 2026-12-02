@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Laptop, Send, Server, ShieldCheck } from 'lucide-react';
 import type { Device } from '@hive/contracts';
-import { api } from '@/shell';
+import { api, NoSandboxBadge, useServerSandbox } from '@/shell';
 import { Badge, Button, Input, toast } from '@/ui';
 import { useRunnerDevices } from './api';
 import type { AgentRunDetails } from './types';
@@ -34,15 +34,33 @@ export function describeRunLocation(run: Pick<AgentRunDetails, 'runner' | 'conte
   };
 }
 
+/**
+ * PLQ-556 (D53): did this server run get an OS sandbox? What the run recorded wins; the in-process
+ * Agent SDK never has one; otherwise (not started yet, runs before PLQ-556) the server's current
+ * state. `undefined` = a device run or not known yet (no chip).
+ */
+export function serverRunSandbox(run: Pick<AgentRunDetails, 'runner' | 'runtime' | 'sandbox'>, serverSandbox: 'none' | 'bwrap' | undefined): 'none' | 'bwrap' | undefined {
+  if (run.runner.startsWith('device:') || run.runtime === 'device') return undefined;
+  if (run.sandbox) return run.sandbox;
+  if (run.runtime === 'sdk') return 'none';
+  return serverSandbox;
+}
+
 export function RunWhereBadge({ run }: { run: AgentRunDetails }) {
   const devices = useRunnerDevices();
+  const serverSandbox = useServerSandbox();
   const where = describeRunLocation(run, devices.data ?? []);
-  const Icon = where.kind === 'server' ? (run.runtime === 'core' ? ShieldCheck : Server) : Laptop;
+  const noSandbox = where.kind === 'server' && serverRunSandbox(run, serverSandbox) === 'none';
+  // the shield means isolation: not for a server run without a sandbox
+  const Icon = where.kind === 'server' ? (run.runtime === 'core' && !noSandbox ? ShieldCheck : Server) : Laptop;
   return (
-    <span className="inline-flex items-center gap-1.5 text-xs text-muted" title={where.detail}>
-      <Icon className="size-3.5" />
-      <span className="truncate">{where.label}</span>
+    <span className="inline-flex max-w-full flex-wrap items-center gap-1.5 text-xs text-muted" title={where.detail}>
+      <span className="inline-flex min-w-0 items-center gap-1.5">
+        <Icon className="size-3.5 shrink-0" />
+        <span className="truncate">{where.label}</span>
+      </span>
       {where.online !== null && <Badge tone={where.online ? 'success' : 'neutral'}>{where.online ? 'online' : 'offline'}</Badge>}
+      {noSandbox && <NoSandboxBadge />}
     </span>
   );
 }

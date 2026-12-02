@@ -36,6 +36,19 @@ export interface AgentDetails extends Agent {
 /** where the agent process ran: in-process Agent SDK, the hive5-core daemon, or a device runner */
 export type AgentRunRuntime = 'sdk' | 'core' | 'device';
 
+/**
+ * PLQ-556 (D53): the OS sandbox a server run got: `bwrap` (Hive5 Core with bubblewrap) or `none`
+ * (Hive5 Core without a sandbox, or the in-process Agent SDK). Device runs report none (null).
+ */
+export type AgentRunSandbox = 'none' | 'bwrap';
+
+/** PLQ-556: GET /api/agents/runtime: where server runs execute and whether they get an OS sandbox. */
+export interface AgentsRuntimeResponse {
+  server: 'core' | 'sdk' | 'unavailable';
+  /** absent on a server before PLQ-556 (the UI then treats server runs as unsandboxed) */
+  sandbox?: AgentRunSandbox;
+}
+
 export interface AgentRunDetails extends AgentRun {
   provider: string;
   model: string | null;
@@ -44,6 +57,8 @@ export interface AgentRunDetails extends AgentRun {
   eventCount: number;
   /** v2: execution runtime (absent for runs recorded before hive5-core) */
   runtime?: AgentRunRuntime | null;
+  /** PLQ-556: OS sandbox of a server run; null / absent = a device run or not recorded (runs before PLQ-556) */
+  sandbox?: AgentRunSandbox | null;
   /** PLQ-433: plan-first runs: still planning (read-only) or working on the approved plan; null = not plan-first */
   planPhase?: RunPlanPhase | null;
 }
