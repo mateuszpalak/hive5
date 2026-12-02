@@ -579,10 +579,9 @@ fn probe_scope(env: &std::collections::HashMap<String, String>) -> Result<(Backe
     let systemd_run = find("systemd-run").ok_or("systemd-run is not installed")?;
     let env_bin = find("env").ok_or("env is not installed")?;
     let cat = find("cat").ok_or("cat is not installed")?;
-    let bus_env: Vec<(String, String)> = BUS_ENV.iter().filter_map(|k| env.get(*k).filter(|v| !v.is_empty()).map(|v| (k.to_string(), v.clone()))).collect();
-    if bus_env.is_empty() {
-        return Err("no user session bus (XDG_RUNTIME_DIR / DBUS_SESSION_BUS_ADDRESS not set)".into());
-    }
+    let uid = nix::unistd::geteuid().as_raw();
+    let bus_env = user_bus_env(env, uid, |p| p.exists())
+        .ok_or_else(|| format!("no user session bus (XDG_RUNTIME_DIR / DBUS_SESSION_BUS_ADDRESS not set and no /run/user/{uid}/bus)"))?;
     let mut cmd = std::process::Command::new(&systemd_run);
     cmd.args(["--user", "--scope", "--quiet", "--collect", "-p", "TasksMax=64", "--"])
         .arg(&cat)
@@ -601,6 +600,24 @@ fn probe_scope(env: &std::collections::HashMap<String, String>) -> Result<(Backe
     }
     let systemctl = find("systemctl");
     Ok((Backend::SystemdScope { systemd_run, systemctl, env_bin, bus_env }, controllers))
+}
+
+/// The variables `systemd-run --user` needs to reach the user manager: the daemon's own
+/// `XDG_RUNTIME_DIR` / `DBUS_SESSION_BUS_ADDRESS`, else the standard bus socket
+/// `/run/user/<uid>/bus` when it exists (a daemon started without a login environment, e.g. from
+/// a service manager or `su`, still has a user manager when the user is logged in or lingering).
+pub fn user_bus_env(env: &std::collections::HashMap<String, String>, uid: u32, exists: impl Fn(&Path) -> bool) -> Option<Vec<(String, String)>> {
+    let from_env: Vec<(String, String)> = BUS_ENV.iter().filter_map(|k| env.get(*k).filter(|v| !v.is_empty()).map(|v| (k.to_string(), v.clone()))).collect();
+    if !from_env.is_empty() {
+        return Some(from_env);
+    }
+    let runtime = PathBuf::from(format!("/run/user/{uid}"));
+    exists(&runtime.join("bus")).then(|| {
+        vec![
+            ("XDG_RUNTIME_DIR".to_string(), runtime.to_string_lossy().into_owned()),
+            ("DBUS_SESSION_BUS_ADDRESS".to_string(), format!("unix:path={}/bus", runtime.display())),
+        ]
+    })
 }
 
 /// stdout of a successful run, or None (failed, or still running after `timeout`: killed).
@@ -761,6 +778,22 @@ mod tests {
         // a respawn rewrites the limits of the existing cgroup
         c.prepare(Some(&CgroupPlan { kind: CgroupKind::Delegated, limits: CgroupLimits::default() }), "s_2", vec![], &BTreeMap::new()).unwrap();
         assert_eq!(std::fs::read_to_string(cg.join("memory.max")).unwrap(), "max");
+    }
+
+    #[test]
+    fn user_bus_from_env_or_the_standard_socket() {
+        let mut env = std::collections::HashMap::new();
+        assert_eq!(user_bus_env(&env, 1000, |_| false), None);
+        assert_eq!(
+            user_bus_env(&env, 1000, |p| p == Path::new("/run/user/1000/bus")).unwrap(),
+            vec![
+                ("XDG_RUNTIME_DIR".to_string(), "/run/user/1000".to_string()),
+                ("DBUS_SESSION_BUS_ADDRESS".to_string(), "unix:path=/run/user/1000/bus".to_string())
+            ]
+        );
+        env.insert("XDG_RUNTIME_DIR".to_string(), "/run/user/42".to_string());
+        env.insert("DBUS_SESSION_BUS_ADDRESS".to_string(), String::new());
+        assert_eq!(user_bus_env(&env, 1000, |_| true).unwrap(), vec![("XDG_RUNTIME_DIR".to_string(), "/run/user/42".to_string())]);
     }
 
     #[test]
