@@ -49,6 +49,9 @@ reqwest = { version = "0.13", default-features = false, features = ["rustls-no-p
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
 # random secrets for the local server's .env (local_server.rs, PLQ-526); already in Cargo.lock through tauri
 getrandom = "0.3"
+# SHA256 fingerprints of SSH host keys (vps.rs, PLQ-533); both already in Cargo.lock through tauri
+sha2 = "0.10"
+base64 = "0.23"
 
 # startup window staging (startup.rs, PLQ-469): the NSWindow's alpha, through the safe AppKit
 # bindings tao / wry already use (no new crates in Cargo.lock)
