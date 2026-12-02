@@ -55,6 +55,9 @@ const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(30);
 /// Name resolution and each connect attempt.
 const RESOLVE_TIMEOUT: Duration = Duration::from_secs(10);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
+/// Lingering close after an error answer: how long and how much client input is drained.
+const LINGER_TIMEOUT: Duration = Duration::from_secs(2);
+const LINGER_MAX_BYTES: usize = 256 * 1024;
 /// Concurrent connections per session proxy (more are closed at once).
 const MAX_CONNECTIONS: usize = 256;
 /// Distinct refusals reported per session (every one is still logged by the daemon).
@@ -333,6 +336,31 @@ async fn read_head<S: AsyncRead + Unpin>(s: &mut S, mut buf: Vec<u8>) -> io::Res
     }
 }
 
+/// Write an error answer and close politely: shut down our write half, then read and discard
+/// what the client still sends (bounded in time and bytes) before the socket is dropped. Closing
+/// with unread input makes some stacks (Windows always, Linux too) send a RST, and the client
+/// may then lose the answer.
+async fn reject<S>(s: &mut S, answer: &[u8]) -> io::Result<()>
+where
+    S: AsyncRead + AsyncWrite + Unpin,
+{
+    s.write_all(answer).await?;
+    let _ = s.flush().await;
+    let _ = s.shutdown().await;
+    let mut sink = [0u8; 4096];
+    let mut drained = 0usize;
+    let _ = tokio::time::timeout(LINGER_TIMEOUT, async {
+        while drained < LINGER_MAX_BYTES {
+            match s.read(&mut sink).await {
+                Ok(0) | Err(_) => break,
+                Ok(n) => drained += n,
+            }
+        }
+    })
+    .await;
+    Ok(())
+}
+
 fn reply(status: &str, body: &str) -> Vec<u8> {
     format!("HTTP/1.1 {status}\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).into_bytes()
 }
@@ -380,20 +408,20 @@ where
     let (head, rest) = match tokio::time::timeout(HANDSHAKE_TIMEOUT, read_head(&mut s, vec![first])).await {
         Ok(Ok(h)) => h,
         Ok(Err(e)) if e.kind() == io::ErrorKind::InvalidData => {
-            return s.write_all(&reply("431 Request Header Fields Too Large", "Request head too large\n")).await;
+            return reject(&mut s, &reply("431 Request Header Fields Too Large", "Request head too large\n")).await;
         }
         _ => return Ok(()),
     };
     let Ok(head) = String::from_utf8(head) else {
-        return s.write_all(&reply("400 Bad Request", "Malformed request\n")).await;
+        return reject(&mut s, &reply("400 Bad Request", "Malformed request\n")).await;
     };
     let mut lines = head.split("\r\n");
     let mut parts = lines.next().unwrap_or("").split(' ');
     let (Some(method), Some(target), Some(version), None) = (parts.next(), parts.next(), parts.next(), parts.next()) else {
-        return s.write_all(&reply("400 Bad Request", "Malformed request line\n")).await;
+        return reject(&mut s, &reply("400 Bad Request", "Malformed request line\n")).await;
     };
     if !version.starts_with("HTTP/1.") {
-        return s.write_all(&reply("505 HTTP Version Not Supported", "Only HTTP/1.x\n")).await;
+        return reject(&mut s, &reply("505 HTTP Version Not Supported", "Only HTTP/1.x\n")).await;
     }
     let connect = method.eq_ignore_ascii_case("CONNECT");
     let (authority, path) = if connect {
@@ -402,23 +430,23 @@ where
         match absolute_http(target) {
             Some(t) => t,
             None => {
-                return s.write_all(&reply("400 Bad Request", "The egress proxy forwards http:// URLs and CONNECT tunnels only\n")).await;
+                return reject(&mut s, &reply("400 Bad Request", "The egress proxy forwards http:// URLs and CONNECT tunnels only\n")).await;
             }
         }
     };
     let (host, port) = match split_authority(authority) {
         Some((h, Some(p))) => (h, p),
         Some((h, None)) if !connect => (h, 80),
-        _ => return s.write_all(&reply("400 Bad Request", "Malformed target host\n")).await,
+        _ => return reject(&mut s, &reply("400 Bad Request", "Malformed target host\n")).await,
     };
     let mut up = match sh.policy.open(host, port).await {
         Ok(up) => up,
-        Err(Denied::Invalid) => return s.write_all(&reply("400 Bad Request", "Malformed target host\n")).await,
-        Err(Denied::Unreachable) => return s.write_all(&reply("502 Bad Gateway", "The egress proxy could not reach the host\n")).await,
+        Err(Denied::Invalid) => return reject(&mut s, &reply("400 Bad Request", "Malformed target host\n")).await,
+        Err(Denied::Unreachable) => return reject(&mut s, &reply("502 Bad Gateway", "The egress proxy could not reach the host\n")).await,
         Err(Denied::Blocked(b)) => {
             sh.report(&b);
             let body = format!("Hive5 egress proxy: {} blocked ({})\n", host_port(&b.host, b.port), b.reason.describe());
-            return s.write_all(&reply("403 Forbidden", &body)).await;
+            return reject(&mut s, &reply("403 Forbidden", &body)).await;
         }
     };
     if connect {
@@ -464,7 +492,7 @@ where
     let mut methods = vec![0u8; n];
     s.read_exact(&mut methods).await?;
     if !methods.contains(&0x00) {
-        s.write_all(&[0x05, 0xff]).await?;
+        reject(s, &[0x05, 0xff]).await?;
         return Err(io::ErrorKind::PermissionDenied.into());
     }
     s.write_all(&[0x05, 0x00]).await?;
@@ -508,16 +536,16 @@ where
 {
     let (host, port) = match tokio::time::timeout(HANDSHAKE_TIMEOUT, socks_request(&mut s)).await {
         Ok(Ok(Ok(target))) => target,
-        Ok(Ok(Err(code))) => return s.write_all(&socks_reply(code)).await,
+        Ok(Ok(Err(code))) => return reject(&mut s, &socks_reply(code)).await,
         _ => return Ok(()),
     };
     let mut up = match sh.policy.open(&host, port).await {
         Ok(up) => up,
-        Err(Denied::Invalid) => return s.write_all(&socks_reply(SOCKS_FAILURE)).await,
-        Err(Denied::Unreachable) => return s.write_all(&socks_reply(SOCKS_HOST_UNREACHABLE)).await,
+        Err(Denied::Invalid) => return reject(&mut s, &socks_reply(SOCKS_FAILURE)).await,
+        Err(Denied::Unreachable) => return reject(&mut s, &socks_reply(SOCKS_HOST_UNREACHABLE)).await,
         Err(Denied::Blocked(b)) => {
             sh.report(&b);
-            return s.write_all(&socks_reply(SOCKS_NOT_ALLOWED)).await;
+            return reject(&mut s, &socks_reply(SOCKS_NOT_ALLOWED)).await;
         }
     };
     s.write_all(&socks_reply(SOCKS_OK)).await?;
@@ -730,7 +758,9 @@ mod tests {
         // unknown name on the allowlist: 502, nothing reported
         assert!(roundtrip(addr, b"CONNECT example.com:443 HTTP/1.1\r\n\r\n").await.starts_with("HTTP/1.1 502"));
         let mut huge = b"GET http://example.com/ HTTP/1.1\r\n".to_vec();
-        huge.extend(std::iter::repeat_n(b'a', MAX_HEAD + 10));
+        // well past the limit: the proxy stops reading with input still pending and must not
+        // reset the connection before the client got the answer (lingering close)
+        huge.extend(std::iter::repeat_n(b'a', MAX_HEAD + 64 * 1024));
         assert!(roundtrip(addr, &huge).await.starts_with("HTTP/1.1 431"));
         assert!(f.blocked.lock().unwrap().is_empty());
     }
