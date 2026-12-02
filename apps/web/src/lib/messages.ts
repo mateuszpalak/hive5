@@ -133,6 +133,8 @@ export const libMessages = defineMessages(
     'capability.orca-import': 'agent sessions from Orca',
     'capability.egress-allowlist': 'the network allowlist of agents',
     'capability.rex': 'the Rex integration',
+    'capability.orca-export': 'Hive5 sessions in Orca',
+    'capability.orca-live': 'live Orca terminals',
     'contract.serverOutdated': 'The server needs an update (version {server}, required {required})',
     'contract.clientOutdated': 'Update the app (server: version {server}, app: {client})',
     // shortcuts.ts
@@ -337,6 +339,8 @@ export const libMessages = defineMessages(
     'capability.orca-import': 'sesje agentów z Orca',
     'capability.egress-allowlist': 'lista dozwolonych adresów sieciowych agentów',
     'capability.rex': 'integracja z Rex',
+    'capability.orca-export': 'sesje Hive5 w Orca',
+    'capability.orca-live': 'terminale Orca na żywo',
     'contract.serverOutdated': 'Serwer wymaga aktualizacji (wersja {server}, potrzebna {required})',
     'contract.clientOutdated': 'Zaktualizuj aplikację (serwer: wersja {server}, aplikacja: {client})',
     'shortcut.group.navigation': 'Nawigacja',

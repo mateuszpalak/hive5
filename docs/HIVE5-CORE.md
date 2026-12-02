@@ -1496,7 +1496,7 @@ both and prefers hc (§17.7); §17.1–17.4 describe the TUI path, §17.7 the hc
 **One adapter of several (PLQ-543, D54).** herdr is the first **external workspace**: the daemon
 drives it through the `ExternalWorkspace` trait (`crates/hive5-core/src/workspace/`, §17.9), the
 contracts and the device settings are keyed by tool, and other tools come in as further adapters,
-each behind its own experimental feature, off by default: Orca since PLQ-544 (import only, §17.9),
+each behind its own experimental feature, off by default: Orca since PLQ-544 (import; export and live view since PLQ-545, §17.9),
 Rex since PLQ-547 (an experiment, §17.10).
 
 ### 17.1 What herdr offers (and what we use)
@@ -1704,7 +1704,8 @@ How Hive5 uses it (`crates/hive5-core/src/workspace/herdr_live.rs`):
   daemon lifetime, never reopened after the person closed it), `read(id, lines)` (recent text of an
   imported session; the caller has checked the import is on and the id came from the last import)
   and `capabilities()` for the optional parts: `live` (a live view and a person's typing, herdr:
-  §17.8) and `handoff` (handing a task to the tool; a manual human action outside Hive5 billing,
+  §17.8; Orca and Rex: below, a polled screen through the shared `LiveHub::attach_polled`) and
+  `handoff` (handing a task to the tool; a manual human action outside Hive5 billing,
   none yet). `workspace::pass` runs one tick: probe, import when on, export when on and there is a
   target; the error people see is the last one.
 - **Shared types**: `IntegrationSettings {export, import}` (herdr: `HerdrSettings`),
@@ -1723,15 +1724,17 @@ How Hive5 uses it (`crates/hive5-core/src/workspace/herdr_live.rs`):
   snapshot; sessions of another tool inside it are dropped) and the routes take `source`:
   `GET /api/runners/local-sessions?source=herdr|orca` and
   `GET /api/runners/local-sessions/:id/screen?sessionId=&source=` (no `source` = herdr, for older
-  clients); `runner.local_sessions.changed {deviceId, source}`. Live views stay herdr's.
+  clients); `runner.local_sessions.changed {deviceId, source}`. Live views take herdr, Rex
+  (PLQ-547) and Orca (PLQ-545) sessions.
 - **Wire compatibility**: an older device sends only `herdrSession` (the server fills
   `workspace`); an older server sends only `device.settings {herdr}` (the device reads it); the RPC
   methods (`herdr.*`) are unchanged, `herdr.sessions` gains `workspace`.
 
-**Orca (PLQ-544, experimental feature `orca`, import only).** `workspace/orca.rs` is the second
-adapter. [Orca](https://github.com/stablyai/orca) (MIT) is a desktop "IDE for agents" (Electron)
-with a headless runtime; its local socket protocol is undocumented, so the adapter runs the `orca`
-CLI, and only these read-only commands (recorded against Orca 1.4.269; the fake CLI of the tests,
+**Orca (PLQ-544 import, PLQ-545 export and live view, experimental feature `orca`).**
+`workspace/orca.rs` is the second adapter, `workspace/orca_live.rs` its live view.
+[Orca](https://github.com/stablyai/orca) (MIT) is a desktop "IDE for agents" (Electron) with a
+headless runtime; its local socket protocol is undocumented, so the adapter runs the `orca` CLI,
+and only these commands (recorded against Orca 1.4.269; the fake CLI of the tests,
 `tests/fake_orca.sh`, answers with that output, scrubbed, from `tests/fixtures/orca/`):
 
 | command | used for |
@@ -1739,7 +1742,10 @@ CLI, and only these read-only commands (recorded against Orca 1.4.269; the fake 
 | `orca status --json` | probe: `result.runtime.reachable`, `appVersion` (the version shown in Hive5), `state` (why it does not answer: `not_running` …); again after 30 s while Orca answers, every pass while it does not |
 | `orca agent list --json` | the agents: `kind` (`terminal` / `chat`), `agent`, `state` (`working`, `blocked`, `waiting`, `done`), `title`, `repo`, `hostId`, `paneKey` (`<tabId>:<leafId>` of its terminal) |
 | `orca terminal list --json` | the terminals: `handle` (`term_<uuid>`), `tabId`, `leafId`, `worktreePath`, `title`, `agentIdentity`, `executionHostId`, `orphaned` |
-| `orca terminal read --terminal <handle> --screen --json` | the preview: `result.terminal.tail` (the rendered screen, one string per row); `draft` (text typed into Orca's composer, not sent) is never shown |
+| `orca terminal read --terminal <handle> --screen --json` | the preview and the live view: `result.terminal.tail` (the rendered screen, one string per row), `status` (`exited` ends a live view); `draft` (text typed into Orca's composer, not sent) is never shown |
+| `orca worktree list --json` | export: the worktrees of this computer a terminal can open in (`path`, `hostId`, `isArchived`, `isBare`) |
+| `orca terminal create --worktree=path:<worktree> --title=<title> --command=<attach line> --json` | export: one terminal per Hive5 session (PLQ-545) |
+| `orca terminal send --terminal <handle> --text=<keys> --json` | live view: what a person typed (without `--enter` Orca writes the text verbatim, so Enter, Esc, Ctrl-C and arrows arrive as a terminal sends them) |
 
 - **Finding the CLI**: `orcaPath` in `config.json`, else `orca` on `PATH`, else the launcher the
   Orca app installs, `~/.orca/cli/bin/orca` (or under `ORCA_USER_DATA_PATH`). Not found = "no
@@ -1758,20 +1764,49 @@ CLI, and only these read-only commands (recorded against Orca 1.4.269; the fake 
   message}}`) becomes a short message (`runtime_unavailable` → "Orca is not running",
   `terminal_handle_stale` → "The Orca terminal is gone"). A read is refused unless the import is on
   and the id is one the last import found (`ImportHub::check`).
-- **Cost**: each call starts a Node process (~0.15 s here), so a pass runs every 5 s (herdr: 2 s)
-  and nothing runs while the import is off.
+- **Cost**: each call starts a Node process (~0.12 s here), so a pass runs every 5 s (herdr: 2 s)
+  and nothing runs while both directions are off.
+- **Export (PLQ-545)**: with "Show sessions in Orca" on, every pass lists the Hive5 sessions to
+  export (alive, not labelled `hive.orca=off`). For each one not exported yet: the Orca worktree
+  that holds its folder (the deepest local, non-archived, non-bare worktree whose path contains
+  the session's `cwd`) gets a terminal, `terminal create --worktree=path:<worktree>
+  --title="Hive5: <name> [<sessionId>]" --command=<attach line>`. Orca types `--command` into the
+  terminal's login shell, so the attach line is POSIX-quoted and carries the daemon's paths as
+  flags: `exec '<hive5-core>' --state-dir '<state>' --socket '<socket>' attach '<sessionId>'
+  --control` (`exec`: the tab ends with the session, like herdr's `rm`). A session whose folder is
+  in no Orca worktree is not exported (Orca refuses such a path with `selector_not_found`; Hive5
+  never adds projects to Orca) and is looked at again after 60 s, not every pass. Each session is
+  exported once per daemon lifetime (closing its tab in Orca is respected). After a daemon restart
+  the terminals whose title names a live session (`[<sessionId>]` at the end, Orca keeps a custom
+  title over the program's own) count as exported, so nothing is duplicated; those terminals are
+  never imported as Orca agents. Not on Windows (Orca's shell there is not a POSIX one).
+- **Live view and typing (PLQ-545, D38)**: the herdr TUI model. `local.attach` with an `orca:` id
+  (import on, an id the last import found) reads the screen once, then every 500 ms (each read is
+  a process; a read follows every send at once) and repaints the viewer only when it changed;
+  `local.input` (only on a `control` view) goes out as one `terminal send --text=` per burst (keys
+  queued while the CLI ran are joined, in order; NUL bytes are dropped, an argv cannot carry
+  them). The terminal keeps Orca's size (`flavor: legacy`, `resizable: false`, `local.resize` is
+  ignored). The shared `LiveHub` (`attach_polled`, also used by Rex) keeps the D38 limits for every tool (8 views per daemon, 16 KiB
+  per input, 200 inputs / 64 KiB per second and view); a tool's import switched off ends only
+  that tool's views (`removed`); a stale terminal ends the view as `exited`, 20 failed reads in a
+  row as `lost`. Hive5 never types on its own: the only input is a person's, through the owner's
+  server.
 - **Daemon and runner**: `Daemon.orca` is an `ImportHub` (settings, last snapshot, version);
-  `runner.json` / `config.json` `orca {export, import}` (either one enables; `export` is ignored
-  until PLQ-545). The runner announces feature `local_sessions_orca`; a server announcing it gets
-  `local.sessions {source: "orca", available, sessions, error, version}` after the hello and on
-  every change, sends `device.settings {integrations: {orca}}`, and `local.read` with an
-  `orca:` id reads the screen. No live view and no typing (`capabilities()` is empty); no local
-  RPC methods (`orca.*`) yet.
-- **Server and web**: `integrations.orca` (the server stores `export: false` until PLQ-545), the
-  `orca` experimental feature and the `orca-import` server capability gate the routes, the
-  "Show sessions from Orca" switch (Settings, Devices), the "In Orca" section on the dashboard, the
-  read-only preview `/orca/<device>/<session>` and the "Orca: <agent> is waiting" notice. A device
-  online without `local_sessions_orca` is listed as `outdated` (update the app).
+  `runner.json` / `config.json` `orca {export, import}` (either one enables). The runner announces
+  features `local_sessions_orca` and `local_sessions_orca_live`; a server announcing
+  `local_sessions_orca` gets `local.sessions {source: "orca", available, sessions, error,
+  version}` after the hello and on every change, sends `device.settings {integrations: {orca}}`,
+  and `local.read` with an `orca:` id reads the screen; a server that also announces
+  `local_sessions_live` and `local_sessions_orca_live` may open live views of `orca:` sessions. No
+  local RPC methods (`orca.*`) yet.
+- **Server and web**: `integrations.orca {export, import}`, the `orca` experimental feature and
+  the server capabilities `orca-import`, `orca-export`, `orca-live` gate the routes and the UI:
+  "Show sessions in Orca" and "Show sessions from Orca" (Settings, Devices), the "In Orca" section
+  on the dashboard, `/orca/<device>/<session>` (the live view with "View only" / "Take control"
+  when the server and the device relay it, otherwise the read-only preview) and the "Orca:
+  <agent> is waiting" notice. The audit of a control view is `runner.orca.control_started|ended`
+  (counts, never the typed text). A device online without `local_sessions_orca` is listed as
+  `outdated` (update the app).
 
 ### 17.10 Rex (PLQ-547, experimental feature `rex`, an experiment)
 

@@ -241,6 +241,8 @@ struct Runner {
     local_orca: bool,
     /// the server takes Rex's sessions (`local.sessions` with `source: "rex"`, §17.10)
     local_rex: bool,
+    /// the server relays live views of Orca terminals (`local_sessions_orca_live`, PLQ-545)
+    local_orca_live: bool,
     /// server attach id → daemon live attachment id (owner `runner`)
     live: Arc<std::sync::Mutex<HashMap<String, String>>>,
 }
@@ -293,6 +295,7 @@ pub async fn run(d: Arc<Daemon>, shared: Arc<RunnerShared>, mut stop: watch::Rec
         local_live: false,
         local_orca: false,
         local_rex: false,
+        local_orca_live: false,
         live: Arc::default(),
     };
     r.update_active();
@@ -432,6 +435,7 @@ impl Runner {
         self.local_live = server_has("local_sessions") && server_has("local_sessions_live");
         self.local_orca = server_has("local_sessions") && server_has("local_sessions_orca");
         self.local_rex = server_has("local_sessions") && server_has("local_sessions_rex");
+        self.local_orca_live = self.local_live && self.local_orca && server_has("local_sessions_orca_live");
         if let Some(id) = hello.get("deviceId").and_then(Value::as_str) {
             self.shared.set_device(id);
             if self.cfg.device_id.as_deref() != Some(id) {
@@ -457,7 +461,8 @@ impl Runner {
                 "repo_paths",
                 "local_sessions_orca",
                 "egress_proxy",
-                "local_sessions_rex"
+                "local_sessions_rex",
+                "local_sessions_orca_live"
             ]);
             mine["activeRuns"] = json!(active);
             mine["maxConcurrentRuns"] = json!(self.cfg.max_runs());
@@ -883,8 +888,9 @@ impl Runner {
         }
     }
 
-    /// `local.attach` / `local.input` / `local.resize` / `local.detach` (§17.8): a person's live
-    /// view of (and typing into) a herdr session, relayed by the owner's server.
+    /// `local.attach` / `local.input` / `local.resize` / `local.detach` (§17.8, §17.9): a person's
+    /// live view of (and typing into) a herdr session or an Orca terminal (`orca:` ids, PLQ-545),
+    /// relayed by the owner's server.
     fn on_live(&self, t: &str, v: &Value) {
         use crate::herdr_live::{LiveEvent, LiveMode};
         let attach_id = v.get("attachId").and_then(Value::as_str).unwrap_or("").to_string();
@@ -899,6 +905,10 @@ impl Runner {
                     return;
                 }
                 let session_id = v.get("sessionId").and_then(Value::as_str).unwrap_or("").to_string();
+                let orca = session_id.starts_with("orca:");
+                if orca && !self.local_orca_live {
+                    return;
+                }
                 let mode = match v.get("mode").and_then(Value::as_str) {
                     Some("control") => LiveMode::Control,
                     _ => LiveMode::Observe,
@@ -926,6 +936,9 @@ impl Runner {
                         }
                         let env = crate::workspace::rex::RexEnv::from_process(d.cfg.rex_path.as_deref());
                         crate::workspace::rex::attach_live(&d.rex, &d.herdr_live, &env, &session_id, req, LIVE_OWNER).await
+                    } else if orca {
+                        let env = crate::workspace::orca::OrcaEnv::from_process(d.cfg.orca_path.as_deref());
+                        crate::workspace::orca_live::attach(&d.herdr_live, &d.orca, &env, &session_id, req.mode, LIVE_OWNER).await
                     } else {
                         let env = crate::herdr::HerdrEnv::from_process();
                         d.herdr_live.attach(&d.herdr, &env, &session_id, req, LIVE_OWNER).await

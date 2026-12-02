@@ -52,6 +52,7 @@ export const SERVER_RUNNER_FEATURES: RunnerFeature[] = [
   // PLQ-555: jobs may carry `network` (the egress allowlist)
   'egress_proxy',
   'local_sessions_rex',
+  'local_sessions_orca_live',
 ];
 
 /** how long a `local.read` waits for the device */
@@ -266,6 +267,12 @@ export class RunnerHub {
     return (f?.has('local_sessions') ?? false) && (f?.has('local_sessions_rex') ?? false);
   }
 
+  /** the device relays live views of, and typing into, Orca terminals (`local_sessions_orca_live`, PLQ-545) */
+  supportsOrcaLive(deviceId: Id): boolean {
+    const f = this.#connections.get(deviceId)?.features;
+    return this.supportsLiveSessions(deviceId) && this.supportsOrca(deviceId) && (f?.has('local_sessions_orca_live') ?? false);
+  }
+
   /** the device relays live herdr views and typing (`local.attach`, PLQ-470) */
   supportsLiveSessions(deviceId: Id): boolean {
     const f = this.#connections.get(deviceId)?.features;
@@ -273,7 +280,7 @@ export class RunnerHub {
   }
 
   /**
-   * Open a live view of a herdr session on the device. Events arrive through `onEvent` until a
+   * Open a live view of a herdr session or an Orca terminal (PLQ-545) on the device. Events arrive through `onEvent` until a
    * `detached` one (also when the device disconnects: `offline`).
    */
   openLive(deviceId: Id, attachId: string, req: { sessionId: string; mode: LocalLiveMode; cols: number; rows: number; keepSize?: boolean }, onEvent: (e: LiveEvent) => void): Promise<LiveOpened> {
