@@ -320,6 +320,8 @@ export const agentExecutor: Executor = async (ec) => {
         provenance: authority,
         ...(s(ec.input['workspace']) === 'none' || s(ec.input['workspace']) === 'task_worktree' ? { workspace: s(ec.input['workspace']) as 'none' | 'task_worktree' } : {}),
       },
+      // PLQ-539: the step may run the agent on another provider / model (checked by the agents module)
+      ...(s(ec.input['provider']) ? { provider: s(ec.input['provider']) } : {}),
       ...(s(ec.input['model']) ? { model: s(ec.input['model']) } : {}),
       ...(runnerTarget ? { runnerTarget } : {}),
       ...(handedOff ? { executorUserId: handedOff.executorUserId, ...(handedOff.maxTurns ? { maxTurns: handedOff.maxTurns } : {}) } : {}),
@@ -339,7 +341,17 @@ export const agentExecutor: Executor = async (ec) => {
     if (res.status === 'succeeded') {
       const result = res.result ?? '';
       const fields = extractJsonBlock(result) ?? {};
-      const output: JsonObject = { ...fields, result, agentRunId: res.runId, agentId: agent.id, agentName: agent.name };
+      // PLQ-539: which provider and model produced the step's result (e.g. the author of a change
+      // that a later review step compares against); the run's own fields win over the agent's JSON
+      const output: JsonObject = {
+        ...fields,
+        result,
+        agentRunId: res.runId,
+        agentId: agent.id,
+        agentName: agent.name,
+        provider: handle.provider ?? agent.provider,
+        model: handle.provider !== undefined ? (handle.model ?? null) : agent.model,
+      };
       const spec = artifactSpec(ec.input, ec.node);
       if (spec && result.trim()) {
         const art = await ec.saveArtifact({ name: spec.name, title: spec.title, body: result, docType: spec.docType });

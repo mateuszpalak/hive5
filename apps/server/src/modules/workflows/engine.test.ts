@@ -471,6 +471,26 @@ describe('engine', () => {
     expect(current(run)['work']).toMatchObject({ status: 'succeeded', attempt: 2, output: expect.objectContaining({ result: 'it worked' }) });
   });
 
+  it('PLQ-539: passes the step provider and model; the step output names what produced the result', async () => {
+    const writer = agents.add(agentFixture(orgId, 'writer-539'), () => ({ result: 'code' }));
+    const checker = agents.add(agentFixture(orgId, 'checker-539'), () => ({ result: 'ok' }));
+    const id = await createWorkflow({
+      nodes: [
+        n('start', 'start'),
+        n('write', 'agent', { agentId: writer.id, instruction: 'x' }, 'Write'),
+        n('check', 'agent', { agentId: checker.id, instruction: 'y', provider: 'codex', model: 'gpt-6.2-sol' }, 'Check'),
+        n('end', 'end'),
+      ],
+      edges: [e('start', 'write'), e('write', 'check'), e('check', 'end')],
+    });
+    const run = await waitFor((await start(id)).id, settled);
+    expect(run.status).toBe('succeeded');
+    expect(agents.callsFor('writer-539').at(-1)!.options).not.toHaveProperty('provider');
+    expect(agents.callsFor('checker-539').at(-1)!.options).toMatchObject({ provider: 'codex', model: 'gpt-6.2-sol' });
+    expect(current(run)['write']!.output).toMatchObject({ provider: 'fake', model: 'test', agentRunId: expect.any(String) });
+    expect(current(run)['check']!.output).toMatchObject({ provider: 'codex', model: 'gpt-6.2-sol', agentRunId: expect.any(String) });
+  });
+
   it('passes the step runner; a step blocked on the payer waits and runs on the executor after a handoff', async () => {
     const limited = agents.add(agentFixture(orgId, 'limited'), (_o, call) => (call === 0 ? { error: 'The Claude account usage limit is used up' } : { result: 'done' }));
     const id = await createWorkflow({

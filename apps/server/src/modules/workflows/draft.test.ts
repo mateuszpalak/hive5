@@ -20,8 +20,8 @@ import { agentFixture, FakeAgents } from './test-fakes.ts';
 
 const catalog = (over: Partial<WorkflowCatalog> = {}): WorkflowCatalog => ({
   agents: [
-    { id: '11111111-1111-4111-8111-111111111111', slug: 'triager', name: 'Triager', avatar: null, role: 'triage', status: 'idle', disabled: false },
-    { id: '22222222-2222-4222-8222-222222222222', slug: 'reviewer', name: 'Code reviewer', avatar: null, role: 'review', status: 'idle', disabled: false },
+    { id: '11111111-1111-4111-8111-111111111111', slug: 'triager', name: 'Triager', avatar: null, role: 'triage', status: 'idle', disabled: false, provider: 'claude', model: 'sonnet' },
+    { id: '22222222-2222-4222-8222-222222222222', slug: 'reviewer', name: 'Code reviewer', avatar: null, role: 'review', status: 'idle', disabled: false, provider: 'claude', model: 'sonnet' },
   ],
   members: [{ id: '33333333-3333-4333-8333-333333333333', name: 'Ala', email: 'ala@example.com', avatarUrl: null, role: 'owner' }],
   actions: [

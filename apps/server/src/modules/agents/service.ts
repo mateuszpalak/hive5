@@ -6,6 +6,7 @@ import { badRequest, HttpError, notFound, resolveItemFile, sm } from '../../sdk.
 import { createRunAccess } from './access.ts';
 import type { ProvidersServiceImpl } from './providers.ts';
 import * as repo from './repo.ts';
+import { assertProviderModel } from './run-model.ts';
 import type { RunManager } from './runner.ts';
 import { createUsageService } from './usage.ts';
 import { agentInputSchema, agentPatchSchema, type AgentDetails, type AgentInput, type AgentInputParsed, type AgentPatch, type AgentsServiceImpl } from './types.ts';
@@ -34,14 +35,7 @@ export function createAgentsService(
   }
 
   async function validate(orgId: Id, input: Partial<AgentInputParsed>): Promise<void> {
-    if (input.provider) {
-      const info = (await providers.info()).find((p) => p.id === input.provider);
-      if (!info) throw badRequest(sm('unknownProviderNamed', { provider: input.provider }));
-      if (!info.available) throw badRequest(sm('providerNamedComingSoon', { name: info.name }));
-      if (input.model && info.models.length && !info.models.some((m) => m.id === input.model) && !/^claude-[a-z0-9.-]+$/.test(input.model)) {
-        throw badRequest(sm('modelNotAvailableProvider', { model: input.model, name: info.name }));
-      }
-    }
+    if (input.provider) assertProviderModel(await providers.info(), input.provider, input.model);
     if (input.knowledgeScope?.kind === 'project') {
       const project = await ctx.identity.getProject(input.knowledgeScope.projectId);
       if (!project || project.orgId !== orgId) throw badRequest(sm('projectKnowledgeScopeDoesNotBelong'));

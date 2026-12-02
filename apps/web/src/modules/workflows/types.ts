@@ -172,6 +172,9 @@ export interface CatalogAgent {
   avatar: string | null;
   role: string;
   status: string;
+  /** PLQ-539: the agent's own provider and model (what a step uses unless it overrides them) */
+  provider?: string;
+  model?: string;
 }
 
 export interface CatalogMember {
