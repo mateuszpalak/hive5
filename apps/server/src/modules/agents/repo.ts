@@ -411,23 +411,29 @@ export async function listRuns(db: Queryable, filter: { agentId?: Id; orgId?: Id
 }
 
 /**
- * Provider session id of the latest finished run of this conversation (for resuming). Runs that
- * started before the agent's `!reset` (session_reset_at) are not resumed.
+ * Provider session id of the latest finished run of this conversation on `provider` (for
+ * resuming). Runs that started before the agent's `!reset` (session_reset_at) are not resumed, and
+ * a session of another provider never is (PLQ-539: a Claude session id means nothing to Codex).
  */
-export async function findConversationSession(db: Queryable, agentId: Id, userId: Id, key: string): Promise<string | null> {
+export async function findConversationSession(db: Queryable, agentId: Id, userId: Id, key: string, provider: string): Promise<string | null> {
   const [row] = await db<{ providerSessionId: string | null }[]>`
     SELECT r.provider_session_id FROM agent_runs r JOIN agents a ON a.id = r.agent_id
     WHERE r.agent_id = ${agentId} AND r.acting_user_id = ${userId} AND r.context ? 'conversationKey' AND r.context ->> 'conversationKey' = ${key}
+      AND r.provider = ${provider}
       AND r.provider_session_id IS NOT NULL AND (a.session_reset_at IS NULL OR r.started_at > a.session_reset_at)
     ORDER BY r.started_at DESC LIMIT 1`;
   return row?.providerSessionId ?? null;
 }
 
-/** Provider session of a run when it belongs to this agent and ran on this account (not across a `!reset`). */
-export async function findRunSession(db: Queryable, runId: Id, input: { agentId: Id; executorId: Id }): Promise<string | null> {
+/**
+ * Provider session of a run when it belongs to this agent, ran on this account and on `provider`
+ * (not across a `!reset`).
+ */
+export async function findRunSession(db: Queryable, runId: Id, input: { agentId: Id; executorId: Id; provider: string }): Promise<string | null> {
   const [row] = await db<{ providerSessionId: string | null }[]>`
     SELECT r.provider_session_id FROM agent_runs r JOIN agents a ON a.id = r.agent_id
     WHERE r.id = ${runId} AND r.agent_id = ${input.agentId} AND coalesce(r.executor_user_id, r.acting_user_id) = ${input.executorId}
+      AND r.provider = ${input.provider}
       AND r.provider_session_id IS NOT NULL AND (a.session_reset_at IS NULL OR r.started_at > a.session_reset_at)`;
   return row?.providerSessionId ?? null;
 }
