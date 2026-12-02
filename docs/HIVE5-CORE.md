@@ -843,7 +843,7 @@ repository's working copy).
 | `run.approval.decision {runId, requestId, decision, message}` | `session.approve {decidedBy:'hive-server'}` |
 | `run.ack {runId, seq}` | drop outbox entries ≤ seq |
 | `run.resume {runId, action, lastSeq}` | `resume`: resend outbox entries with seq > lastSeq; `abandon`: kill the session, drop the outbox |
-| `device.settings {herdr: {export, import}}` (feature `local_sessions`) | store in `runner.json` → `herdr`, apply (§17) |
+| `device.settings {integrations: {herdr: {export, import}}, herdr: {export, import}}` (feature `local_sessions`) | store in `runner.json` → `herdr`, apply (§17); `integrations.<tool>` wins, the top-level `herdr` is what servers older than PLQ-543 send (§17.9) |
 | `local.read {requestId, sessionId, lines?}` (feature `local_sessions`) | `local.read.result {requestId, text \| error}`: recent text of a herdr pane (§17) |
 | `local.attach {attachId, sessionId, mode, cols, rows, keepSize?}` (feature `local_sessions_live`) | `herdr.attach` → `local.attach.result {attachId, flavor, cols, rows, resizable \| error, reason}`, then `local.output {attachId, seq, dataBase64}` (≤ 64 KiB each), `local.resized {attachId, cols, rows}`, `local.detached {attachId, reason}` (§17.8) |
 | `local.input {attachId, data}` / `local.resize {attachId, cols, rows}` / `local.detach {attachId}` (feature `local_sessions_live`) | `herdr.input` (refused: `local.input.rejected {attachId, error, reason}`; an unknown view: `local.detached {reason: removed}`) / `herdr.resize` / `herdr.detach` |
@@ -1099,11 +1099,16 @@ which runs every terminal and agent; the app is one client of it. hc has none of
 (written against the TUI only) found nothing on a machine running the app. `herdr.rs` now speaks
 both and prefers hc (§17.7); §17.1–17.4 describe the TUI path, §17.7 the hc one.
 
+**One adapter of several (PLQ-543, D54).** herdr is the first **external workspace**: the daemon
+drives it through the `ExternalWorkspace` trait (`crates/hive5-core/src/workspace/`, §17.9), the
+contracts and the device settings are keyed by tool, and other tools (Orca, Rex) come in as
+further adapters, each behind its own experimental feature, off by default.
+
 ### 17.1 What herdr offers (and what we use)
 
 | herdr surface | used for |
 |---|---|
-| API socket `${XDG_CONFIG_HOME:-~/.config}/herdr/herdr.sock`, named sessions `…/sessions/<name>/herdr.sock`, `HERDR_SOCKET_PATH` override; NDJSON `{id, method, params}` → `{id, result}` / `{id, error: {code, message}}` | everything below (`crates/hive5-core/src/herdr.rs`, one short connection per call) |
+| API socket `${XDG_CONFIG_HOME:-~/.config}/herdr/herdr.sock`, named sessions `…/sessions/<name>/herdr.sock`, `HERDR_SOCKET_PATH` override; NDJSON `{id, method, params}` → `{id, result}` / `{id, error: {code, message}}` | everything below (`crates/hive5-core/src/workspace/herdr.rs`, one short connection per call) |
 | `workspace.list` / `workspace.create {label, cwd, focus}` | the "Hive5" workspace for exported sessions |
 | `layout.apply {workspace_id \| tab_id, tab_label, focus, root: {type: "pane", label, cwd, command: argv, env}}` | open a tab whose pane runs `hive5-core attach <id> --control` (the only API that starts a pane on an argv) |
 | pane env `HERDR_ENV=1`, `HERDR_PANE_ID`, `HERDR_BIN_PATH`, `HERDR_SOCKET_PATH` + `herdr pane report-agent <pane> --source --agent --state --seq [--message] [--agent-session-id] [-- resume argv]`, `pane release-agent` | state of an exported session in herdr's sidebar / `herdr agent list` / notifications (herdr's documented "Add Herdr support to your agent" protocol) |
@@ -1118,10 +1123,11 @@ remote machines.
 ### 17.2 Opt-in
 
 Two switches per device in Settings → Devices (owner only): **"Show sessions in herdr"**
-(`export`) and **"Show sessions from herdr"** (`import`). Stored on the server (`runner_devices.herdr_export
-/ herdr_import`, migration 803, `PATCH /api/runners/devices/:id {herdr}`), pushed to the device as
-`device.settings` after every hello and on change, persisted by the device in `runner.json` →
-`herdr`. A device without the server (or for testing) can enable it in `config.json` → `herdr` or
+(`export`) and **"Show sessions from herdr"** (`import`). Stored on the server
+(`runner_devices.integrations` → `herdr`, migration 811; before it the columns `herdr_export /
+herdr_import` of migration 803), changed with `PATCH /api/runners/devices/:id {integrations: {herdr}}`
+(or the older `{herdr}`), pushed to the device as `device.settings` after every hello and on
+change, persisted by the device in `runner.json` → `herdr`. A device without the server (or for testing) can enable it in `config.json` → `herdr` or
 with `hive5-core herdr set --export on --import on` (written to `runner.json`; the server's setting
 replaces it on the next connect). Both off (the default): the herdr loop only sleeps: nothing is
 discovered, no socket is opened. On but herdr absent: no tabs, no sessions, `herdr.status` says why.
@@ -1159,7 +1165,8 @@ runners never see them.
 
 - Every 2 s the daemon discovers herdr sockets (default + named sessions), calls `agent.list` on
   each and maps every agent pane (not our own exports) to a `LocalSession` (contracts):
-  `id = herdr:<session>:<pane_id>`, agent, title, cwd, status (herdr's), focused. A changed snapshot
+  `id = herdr:<session>:<pane_id>`, `workspace` = the herdr session (repeated as `herdrSession`
+  for servers older than PLQ-543), agent, title, cwd, status (herdr's), focused. A changed snapshot
   goes to the server as `local.sessions {source: "herdr", available, sessions, error}` (≤ 200).
 - The server keeps the last snapshot per device **in memory** (it is live state; cleared when the
   device disconnects), emits `runner.local_sessions.changed` to the device owner, and serves
@@ -1256,7 +1263,7 @@ schema`, a real throwaway hc on macOS, and herdr 0.9.5 docs / API schema protoco
 | state | `status.state` (OSC 7501: working / blocked / idle / done) in `terminal.list` | `agent_status` in `agent.list` |
 | events | `events.subscribe` (facts, not bytes) | `events.subscribe` (`pane.output_changed` without bytes) |
 
-How Hive5 uses it (`crates/hive5-core/src/herdr_live.rs`):
+How Hive5 uses it (`crates/hive5-core/src/workspace/herdr_live.rs`):
 
 - `herdr.attach {sessionId, mode: observe|control, cols, rows}` resolves the id against the last
   import snapshot (import on, id reported, endpoint discovered) and opens a backend task:
@@ -1290,6 +1297,38 @@ How Hive5 uses it (`crates/hive5-core/src/herdr_live.rs`):
   without `herdr.*` live methods); it uses the same server relay as the browser.
 
 ---
+
+### 17.9 External workspace adapters (PLQ-543, D54)
+
+`crates/hive5-core/src/workspace/mod.rs` holds what every tool shares; `workspace/herdr.rs` and
+`workspace/herdr_live.rs` are the herdr adapter (the old `hive5_core::herdr` paths are re-exported).
+
+- **Trait `ExternalWorkspace`**: `id()` (`LocalSession.source`, the settings key and the
+  experimental feature id), `probe()` (find the tool, handshake when due), `list()` (import),
+  `can_export()` / `export(sessions)` / `exported_count()` (export: each Hive5 session once per
+  daemon lifetime, never reopened after the person closed it), `read(id, lines)` (recent text of an
+  imported session; the caller has checked the import is on and the id came from the last import)
+  and `capabilities()` for the optional parts: `live` (a live view and a person's typing, herdr:
+  §17.8) and `handoff` (handing a task to the tool; a manual human action outside Hive5 billing,
+  none yet). `workspace::pass` runs one tick: probe, import when on, export when on and there is a
+  target; the error people see is the last one.
+- **Shared types**: `IntegrationSettings {export, import}` (herdr: `HerdrSettings`),
+  `LocalSession` (`id = <source>:<workspace>:<pane>`, `source`, `workspace`; herdr adds
+  `herdrSession` for older servers), `ImportSnapshot`, `ExportCandidate` and `candidates(sessions,
+  opt_out_label)` (alive sessions without `<label>=off`; herdr: `hive.herdr`).
+- **Contracts** (`packages/contracts/src/runners.ts`): `EXTERNAL_WORKSPACE_SOURCES` (`herdr`),
+  `LocalSession.source` + `workspace` (`herdrSession` deprecated, still sent for herdr),
+  `DeviceIntegrationSettings` keyed by tool (`Device.integrations`, `Device.herdr` kept),
+  `device.settings {integrations, herdr}`, `local.sessions {source}`; `EXTERNAL_WORKSPACE_FEATURES`
+  (`features.ts`) maps a tool to its experimental feature.
+- **Server**: `runner_devices.integrations jsonb` (migration 811 moved `herdr_export /
+  herdr_import` into `integrations.herdr` and dropped the columns); a tool whose feature is off for
+  the device owner is pushed as off and its routes refuse (D46, D54). The in-memory snapshot and
+  the `/api/runners/local-sessions` routes still serve herdr only: a second tool needs the
+  snapshot keyed by source.
+- **Wire compatibility**: an older device sends only `herdrSession` (the server fills
+  `workspace`); an older server sends only `device.settings {herdr}` (the device reads it); the RPC
+  methods (`herdr.*`) are unchanged, `herdr.sessions` gains `workspace`.
 
 ## 18. Claude Code CLI conversations (import, PLQ-436)
 
