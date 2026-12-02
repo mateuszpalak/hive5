@@ -34,7 +34,10 @@ Postgres, resumed after restart), nodes `start | end | agent | approval | condit
 
 Node config: see the doc comment at the top of `graph.ts`. An agent step may set `provider` and
 `model` (PLQ-539, select fields in the editor; the agents module checks them); its output always
-carries `agentRunId`, `provider` and `model` of the run that produced the result. Edge `condition`: empty = always
+carries `agentRunId`, `provider` and `model` of the run that produced the result. A review step may set
+`reviewers` (PLQ-540, D52: one `ReviewerSpec`, `[]` = none, absent = the agent's setting) and
+`authorStep`; the run gets `context.authorModels` from that step, or from every earlier finished
+agent step that worked in the task worktree, and the step logs and outputs the `reviewer` choice. Edge `condition`: empty = always
 (from an approval: approve path), `approve`/`reject`, `true`/`false` (from conditions), `else`, or any
 expression (`output`, `decision`, `result`, `comment`, `steps.<id>.*`, `context.*`, `task.*` in scope).
 Joins: a node waits for all its non-loop incoming edges to settle (`config.join: 'any'` starts on the

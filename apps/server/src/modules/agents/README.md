@@ -39,6 +39,13 @@ Agents (PLAN §4) and users' AI accounts (PLAN §5): agent definitions, working/
   everything after the start (runtime choice, account and limit checks, the 95 % pause, plan-first support, usage,
   restarts and resumes) follows the run, not the agent. A provider session is resumed only on the provider that created
   it (`findConversationSession` / `findRunSession` filter on `provider`). The run handle carries `provider` / `model`.
+- **Reviewer models** (PLQ-540, D52): `agents.review_models` (migration 243) holds the agent's reviewer rule
+  (`ReviewerSpec[]`, one entry for now); `runAgent({ reviewer })` overrides it (`null` = none) and an explicit
+  `provider` / `model` overrides both. `#chooseReviewer` resolves "different from the author" with `chooseReviewer`
+  (contracts): authors = `context.authorModels` + the runs behind the task's result versions
+  (`codeAuthorsOfTask`); candidates = available providers, skipped when the payer has no account (server runs only)
+  or a window is at or above 95 %. A concrete reviewer is used as is (the payer check blocks it, D9). The choice is
+  stored in `context.reviewer`, put on the handle and said in the transcript (`thinking` event).
 - **Accounts**: `CLAUDE_CONFIG_DIR = <HIVE_DATA_DIR>/users/<userId>/claude`; runs fail fast when the acting user has no connected account.
 - **Status**: raw `agents.status` + `turn`; per-user `agent_seen.seen_turn` turns `done` into `idle` (`POST /:id/seen`).
 - **Choice cards**: `ask_choices` posts a question with lettered options (A–F) into the run's conversation (read-only tool, no

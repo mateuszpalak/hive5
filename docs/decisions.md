@@ -66,6 +66,7 @@ follows in code and product), **links**.
 | [D49](#d49) | 2026-12-01 | Landing page languages are separate URLs, no automatic language redirect |
 | [D50](#d50) | 2026-12-01 | First run: connect, run locally or on a VPS; first admin by e-mail + password with a one-time setup token |
 | [D51](#d51) | 2026-12-01 | Tailscale integration for "Add VPS": opt-in per org, admin only, secret sealed on the server, one-time short-lived tagged auth keys |
+| [D52](#d52) | 2026-12-02 | Code review with another model than the author: "different from the author" rule, per-provider limits, one payer |
 | [D53](#d53) | 2026-12-02 | Agent isolation: native sandbox everywhere first, containers as an opt-in runner mode later |
 | [D54](#d54) | 2026-12-02 | External workspace tools (herdr, Orca, Rex) share one adapter layer and the D12/D46 rules; each is its own experimental feature, off by default |
 
@@ -1117,6 +1118,45 @@ follows in code and product), **links**.
   as in D48; who pays for runs does not change (D9). A Tailscale-side change (e.g. ACL writes,
   device approval, removing devices from Hive5) needs a new decision.
 - **Links:** PLQ-532, PLQ-507, PLQ-533 (desktop), D48, D24, `docs/RUNNER-VPS.md`.
+
+<a id="d52"></a>
+## D52 (2026-12-02) Code review with another model than the author: "different from the author" rule, per-provider limits, one payer
+
+- **Context:** PLQ-537. A reviewer running on the same model as the author shares its blind spots.
+  The owner asked for reviews with a different model (or several), chose among the options of the
+  design proposal on the issue and accepted every recommendation.
+- **Decision:**
+  - **Where the setting lives.** The agent has a reviewer setting (`reviewModels`, default: the
+    agent's own model); a workflow review step overrides it (`reviewers`); a provider or model
+    chosen explicitly for the run or step (PLQ-539) overrides both. A reviewer is a concrete
+    provider + model or **"different from the author"**.
+  - **Who the author is.** The providers and models recorded on the runs that wrote the code: the
+    runs behind the task's result versions (D28) and, in a workflow, the earlier steps that worked
+    in the task worktree (or the step named as the author). Commit trailers of outside pull
+    requests are at most a hint, never authority (untrusted input is data). Unknown author: the
+    agent's own model, said so.
+  - **"Different from the author"** picks, in this order: **another provider** than every author,
+    then **another model of the same provider**, then the **author's model** with a visible notice.
+    The agent's own provider and model are preferred within each step.
+  - **Availability.** A provider is skipped by the automatic choice, with a notice naming it, when
+    the payer has no account with it (server runs) or its 5-hour or weekly window is at or above
+    **95 %** (the pause threshold, D19). This changes only the model, never the payer (D9).
+  - **A concrete choice never falls back.** Without an account or limit the run blocks on the
+    payer check and offers "Hand off…" (D9).
+  - **Several reviewers** (PLQ-541): one step starts one run per reviewer, in parallel; all of them
+    are paid by the **one payer** from `resolveRunPayer` (D9), each on its **own provider's window**
+    (95 % pause, D19; chain brake per provider in chat, D40); at most 3 reviewers, 1 by default.
+    Findings are structured; matching uses a file + line heuristic and a small LLM judge
+    (`quickJudge`, the payer's cheapest model) only for unclear pairs, falling back to the
+    heuristic. Ranking: **severity first, then the number of models** that found it.
+- **Consequences:** `ReviewerSpec` / `chooseReviewer` in `packages/contracts/src/code-review.ts`;
+  migration 243 (`agents.review_models`, NULL for every existing agent); runs record the choice in
+  `context.reviewer` and say it in the transcript and the workflow step log; the agent form gets
+  "Code review" and the workflow step "Code review" + "Code written by" (en/pl). Device runs use
+  the device's own provider login, so the server checks only their limits, not their accounts.
+- **Links:** PLQ-537 (proposal and the owner's choices), PLQ-539 (provider and model per run),
+  PLQ-540 (this setting and rule), PLQ-541 (several reviewers and merging), PLQ-542 (UI), D9,
+  D19, D29, D40.
 
 <a id="d53"></a>
 ## D53 (2026-12-02) Agent isolation: native sandbox everywhere first, containers as an opt-in runner mode later
