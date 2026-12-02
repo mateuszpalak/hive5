@@ -14,7 +14,10 @@
 //!   --title=<title> --command=<attach line> --json`: a Hive5 session shown in Orca (the export),
 //!   recognised again after a restart by its title (`Hive5: <name> [<session id>]`);
 //! - `orca terminal send --terminal <handle> --text=<keys> --json`: what a person typed in the
-//!   live view (D38; never anything Hive5 makes up).
+//!   live view (D38; never anything Hive5 makes up);
+//! - the handoff of a Hive5 task (PLQ-546, [`super::orca_handoff`]): `orca repo list`, `orca agent
+//!   installed`, `orca worktree create … --agent … --prompt …`, `orca agent list --worktree …` and
+//!   `orca agent read`, each only when a person asked for it (or for its result).
 //!
 //! Every call has a timeout and a cap on the output it reads, runs without a shell and without
 //! stdin, and its answer is **data**: ids are checked before they reach an argv, texts are trimmed
@@ -78,7 +81,7 @@ pub fn parse_local_id(id: &str) -> Option<&str> {
 }
 
 /// A text from Orca for people: no control characters, trimmed, bounded.
-fn clean(s: &str, max: usize) -> String {
+pub(crate) fn clean(s: &str, max: usize) -> String {
     let flat: String = s.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
     crate::util::truncate_chars(flat.trim(), max)
 }
@@ -384,6 +387,12 @@ pub fn not_found_message() -> String {
 /// Run one read-only `orca … --json` command and return its `result` (Orca's envelope is
 /// `{ok, result}` or `{ok: false, error: {code, message}}`).
 pub async fn call(program: &Path, args: &[&str]) -> Result<Value, String> {
+    call_with(program, args, CALL_TIMEOUT).await
+}
+
+/// [`call`] with its own timeout (creating a worktree and starting an agent takes longer than a
+/// read, PLQ-546).
+pub async fn call_with(program: &Path, args: &[&str], timeout: Duration) -> Result<Value, String> {
     let mut cmd = tokio::process::Command::new(program);
     cmd.args(args).arg("--json").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).kill_on_drop(true);
     let mut child = cmd.spawn().map_err(|e| format!("Cannot start the orca CLI: {e}"))?;
@@ -398,7 +407,7 @@ pub async fn call(program: &Path, args: &[&str]) -> Result<Value, String> {
         let status = child.wait().await.map_err(|e| format!("The orca CLI failed: {e}"))?;
         Ok::<_, String>((buf, status))
     };
-    let (buf, status) = match tokio::time::timeout(CALL_TIMEOUT, run).await {
+    let (buf, status) = match tokio::time::timeout(timeout, run).await {
         Ok(r) => r?,
         Err(_) => return Err("The orca CLI did not answer in time".into()),
     };
@@ -486,7 +495,7 @@ impl ExternalWorkspace for OrcaWorkspace {
     }
 
     fn capabilities(&self) -> Capabilities {
-        Capabilities { live: true, handoff: false }
+        Capabilities { live: true, handoff: true }
     }
 
     async fn probe(&mut self) -> Probe {

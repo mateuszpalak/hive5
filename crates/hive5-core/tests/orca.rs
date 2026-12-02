@@ -267,3 +267,108 @@ async fn real_orca_live_view_round_trip() {
     let _ = call(vec!["terminal".into(), "close".into(), "--terminal".into(), handle, "--tab".into()]).await;
     result.unwrap();
 }
+
+// ---- handoff (PLQ-546) ----------------------------------------------------------------------------
+
+use hive5_core::workspace::orca_handoff::{self, CreateRequest};
+
+const WORKTREE: &str = "11111111-1111-4111-8111-111111111111::/home/user/orca/workspaces/shop/hive-12-fix-the-login";
+const PANE: &str = "7dcf7e3c-a658-475c-846f-150e5168c063:3d848529-779e-49ff-94c0-db9889a9994e";
+
+#[tokio::test]
+async fn a_task_is_handed_over_and_its_result_read_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let orca = launcher(dir.path(), "up");
+    let opts = orca_handoff::options(&orca).await.unwrap();
+    assert_eq!(opts["repos"].as_array().unwrap().len(), 1, "only this computer's repositories: {opts}");
+    assert_eq!(opts["repos"][0]["remote"], "github.com/acme/shop");
+    assert_eq!(opts["agents"][1]["id"], "codex");
+
+    let req = CreateRequest::from_json(&serde_json::json!({
+        "repoId": "11111111-1111-4111-8111-111111111111", "name": "HIVE-12 Fix the login", "agent": "claude",
+        "prompt": "Fix the login redirect (HIVE-12).", "linearIssue": "PLQ-546"
+    }))
+    .unwrap();
+    let created = orca_handoff::create(&orca, &req).await.unwrap();
+    assert_eq!(created["worktreeId"], WORKTREE);
+    assert_eq!(created["branch"], "hive-12-fix-the-login");
+    assert_eq!(created["paneKey"], PANE);
+    assert_eq!(created["linearIssue"], "PLQ-546");
+
+    let status = orca_handoff::status(&orca, WORKTREE, Some(PANE)).await.unwrap();
+    assert_eq!(status["state"], "done");
+    assert_eq!(status["agent"], "claude");
+    let transcript = status["transcript"].as_array().unwrap();
+    assert_eq!(transcript.len(), 2, "tool-only entries are left out: {status}");
+    let last = transcript[1]["text"].as_str().unwrap();
+    assert!(last.starts_with("The redirect is fixed."));
+    assert!(!last.contains('\u{1b}'), "no control characters reach the server");
+
+    let calls = std::fs::read_to_string(dir.path().join("calls.log")).unwrap();
+    let create = calls.lines().find(|l| l.starts_with("worktree create")).unwrap();
+    assert_eq!(
+        create,
+        "worktree create --repo=id:11111111-1111-4111-8111-111111111111 --name=hive-12-fix-the-login --no-parent --agent=claude --prompt=Fix the login redirect (HIVE-12). --linear-issue=PLQ-546 --json"
+    );
+    assert!(calls.contains("agent read orca_session_id:6c416138-4e76-449d-8e4f-735a325b327a --limit 40 --json"));
+}
+
+#[tokio::test]
+async fn a_handoff_refuses_what_orca_does_not_list_and_waits_while_the_agent_works() {
+    let dir = tempfile::tempdir().unwrap();
+    let orca = launcher(dir.path(), "up");
+    let remote =
+        CreateRequest::from_json(&serde_json::json!({"repoId": "33333333-3333-4333-8333-333333333333", "name": "x", "agent": "claude", "prompt": "p"}))
+            .unwrap();
+    assert!(orca_handoff::create(&orca, &remote).await.unwrap_err().contains("does not know this repository"));
+    let unknown =
+        CreateRequest::from_json(&serde_json::json!({"repoId": "11111111-1111-4111-8111-111111111111", "name": "x", "agent": "gemini", "prompt": "p"}))
+            .unwrap();
+    assert!(orca_handoff::create(&orca, &unknown).await.unwrap_err().contains("not installed"));
+    let calls = std::fs::read_to_string(dir.path().join("calls.log")).unwrap();
+    assert!(!calls.contains("worktree create"), "{calls}");
+    assert!(orca_handoff::status(&orca, "../x", None).await.is_err());
+
+    let working = launcher(dir.path(), "working");
+    let status = orca_handoff::status(&working, WORKTREE, Some(PANE)).await.unwrap();
+    assert_eq!(status["state"], "working");
+    assert!(status.get("transcript").is_none(), "nothing is read before the agent is done");
+
+    let down = launcher(dir.path(), "down");
+    assert_eq!(orca_handoff::options(&down).await.unwrap_err(), "Orca is not running (start the Orca app)");
+}
+
+/// PLQ-546 against a real Orca: hand a tiny task to Claude in a throwaway repository Orca knows
+/// (`HIVE5_REAL_ORCA_REPO` = its Orca repo id), wait for `done`, read the transcript back, remove
+/// the worktree and its branch. Starts a real agent on the developer's own account.
+#[tokio::test]
+#[ignore = "needs a running Orca app, Claude in Orca and HIVE5_REAL_ORCA_REPO"]
+async fn real_orca_handoff_round_trip() {
+    let Ok(repo) = std::env::var("HIVE5_REAL_ORCA_REPO") else { return };
+    let program = OrcaEnv::from_process(None).locate().expect("the orca CLI");
+    let opts = orca_handoff::options(&program).await.unwrap();
+    assert!(opts["repos"].as_array().unwrap().iter().any(|r| r["id"] == repo.as_str()), "{opts}");
+    let req = CreateRequest::from_json(&serde_json::json!({
+        "repoId": repo, "name": "HIVE5-1 handoff test", "agent": "claude",
+        "prompt": "Reply with the single word OK and nothing else. Do not use any tools.", "linearIssue": "PLQ-546"
+    }))
+    .unwrap();
+    let created = orca_handoff::create(&program, &req).await.unwrap();
+    let worktree = created["worktreeId"].as_str().unwrap().to_string();
+    assert_eq!(created["linearIssue"], "PLQ-546");
+    let pane = created["paneKey"].as_str().map(str::to_string);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(180);
+    let status = loop {
+        let s = orca_handoff::status(&program, &worktree, pane.as_deref()).await.unwrap();
+        if s["state"] == "done" && s.get("transcript").is_some() {
+            break s;
+        }
+        assert!(std::time::Instant::now() < deadline, "the agent never finished: {s}");
+        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+    };
+    let selector = format!("--worktree=id:{worktree}");
+    let removed = hive5_core::workspace::orca::call(&program, &["worktree", "rm", &selector, "--force", "--delete-branch"]).await;
+    let transcript = status["transcript"].as_array().unwrap();
+    assert!(transcript.iter().any(|e| e["role"] == "assistant" && e["text"].as_str().unwrap().contains("OK")), "{status}");
+    removed.unwrap();
+}
