@@ -2,6 +2,7 @@ import type { RunGuardSpec } from './agents-v3.ts';
 import { z } from 'zod';
 import type { AgentPermissionMode, AgentRunEvent, Id, IsoDate, RunStatus } from './domain.ts';
 import type { EgressNetworkPolicy } from './egress.ts';
+import type { AgentRunSandbox } from './modules.ts';
 import type { AgentRunResult } from './services.ts';
 
 /**
@@ -85,6 +86,18 @@ export interface RunnerJob {
    * the feature (an older runner would ignore the field and run unrestricted).
    */
   network?: EgressNetworkPolicy | null;
+  /**
+   * PLQ-554 (D53, feature `sandbox_settings`): the device's sandbox settings (`Device.sandbox`).
+   * Absent: a device with the feature applies its default (on, no extra paths); older runners ignore it.
+   */
+  sandbox?: RunnerJobSandbox | null;
+}
+
+/** `RunnerJob.sandbox`: the owner's switch and extra paths, split by access (`~/` is the device user's home). */
+export interface RunnerJobSandbox {
+  enabled: boolean;
+  readPaths: string[];
+  writePaths: string[];
 }
 
 export interface RunnerJobProject {
@@ -154,6 +167,8 @@ export interface RunnerApprovalDecision {
 /** Events a runner reports for one execution. */
 export interface RunnerSink {
   event(event: AgentRunEvent): void;
+  /** PLQ-554: the OS sandbox the device's session got (`run.accepted.sandbox`; devices before PLQ-554 do not say) */
+  isolation?(info: { sandbox: AgentRunSandbox }): void;
   /** `interrupted: restart` (PLQ-436): the runner's daemon restarted mid-turn; the run waits for "Continue" */
   done(result: Omit<AgentRunResult, 'runId'> & { providerSessionId?: string | null; interrupted?: 'restart' }): void;
   /** answer a tool approval the runner asks for (a sink without it = the runner auto-denies) */
@@ -206,6 +221,99 @@ export interface Device {
   integrations?: DeviceIntegrationSettings;
   /** herdr integration of this device (opt-in, docs/HIVE5-CORE.md §17); absent = off. Same as `integrations.herdr` */
   herdr?: DeviceHerdrSettings;
+  /** PLQ-554 (D53): the owner's sandbox settings (on by default, extra paths); absent on older servers */
+  sandbox?: DeviceSandboxSettings;
+  /**
+   * PLQ-554: what the device's runner reported on connect: the sandbox a run gets there with the
+   * sandbox on. null = offline, or a runner older than PLQ-554 (no sandbox by default there).
+   */
+  sandboxStatus?: DeviceSandboxStatus | null;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Device sandbox (PLQ-554, D53: on by default on desktop, extra paths added explicitly)
+// ---------------------------------------------------------------------------------------------
+
+export type DeviceSandboxKind = 'bwrap' | 'seatbelt' | 'none';
+
+export interface DeviceSandboxStatus {
+  kind: DeviceSandboxKind;
+  /** why `kind` is `none` (bubblewrap missing, user namespaces blocked, Windows …), in English from the device */
+  reason: string | null;
+}
+
+export const deviceSandboxStatusSchema = z.object({
+  kind: z.enum(['bwrap', 'seatbelt', 'none']),
+  reason: z.string().max(500).nullable().optional(),
+});
+
+/** One extra path the sandboxed agent may see: read-only or read-write. */
+export interface DeviceSandboxPath {
+  path: string;
+  access: 'read' | 'write';
+}
+
+export interface DeviceSandboxSettings {
+  /** D53: on by default; the owner may switch it off for the device */
+  enabled: boolean;
+  paths: DeviceSandboxPath[];
+}
+
+export const DEFAULT_DEVICE_SANDBOX: DeviceSandboxSettings = { enabled: true, paths: [] };
+export const MAX_DEVICE_SANDBOX_PATHS = 32;
+
+/** Why an extra sandbox path is refused (the web maps each code to a message). */
+export type SandboxPathProblem = 'empty' | 'too_long' | 'control' | 'absolute' | 'root' | 'home' | 'dots';
+
+/**
+ * Checks one extra sandbox path as typed (the device checks again: existence, the state dir,
+ * write access only inside its workspace roots). Absolute (`/data`) or in the device user's home
+ * (`~/datasets`); never `/` or the whole home (it holds the device token), no `.` / `..` parts.
+ */
+export function sandboxPathProblem(raw: string): SandboxPathProblem | null {
+  const path = normalizeSandboxPath(raw);
+  if (!path) return 'empty';
+  if (path.length > 1024) return 'too_long';
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u001f\u007f]/.test(path)) return 'control';
+  if (path === '~') return 'home';
+  if (!path.startsWith('/') && !path.startsWith('~/')) return 'absolute';
+  if (path === '/') return 'root';
+  if (path.split('/').some((part) => part === '.' || part === '..')) return 'dots';
+  return null;
+}
+
+/** Trimmed, without trailing slashes (`/` and `~` stay). */
+export function normalizeSandboxPath(raw: string): string {
+  const t = raw.trim();
+  if (t === '/' || t === '~') return t;
+  return t.replace(/\/+$/, '') || (t ? '/' : '');
+}
+
+/** Paths that hold keys or tokens: allowed, but the settings show a warning. */
+export const SENSITIVE_SANDBOX_PATHS = ['~/.ssh', '~/.aws', '~/.gnupg', '~/.kube', '~/.docker', '~/.config/gcloud', '~/.azure', '~/Library/Keychains'] as const;
+
+export function isSensitiveSandboxPath(raw: string): boolean {
+  const path = normalizeSandboxPath(raw);
+  return SENSITIVE_SANDBOX_PATHS.some((s) => path === s || path.startsWith(`${s}/`) || s.startsWith(`${path}/`));
+}
+
+export const deviceSandboxPathSchema = z
+  .object({ path: z.string().max(1100), access: z.enum(['read', 'write']) })
+  .transform((p) => ({ path: normalizeSandboxPath(p.path), access: p.access }))
+  .refine((p) => sandboxPathProblem(p.path) === null, { message: 'Invalid sandbox path' });
+
+export const deviceSandboxSettingsSchema = z
+  .object({ enabled: z.boolean(), paths: z.array(deviceSandboxPathSchema).max(MAX_DEVICE_SANDBOX_PATHS) })
+  .refine((s) => new Set(s.paths.map((p) => `${p.access}:${p.path}`)).size === s.paths.length, { message: 'Duplicate sandbox path' });
+
+/** `RunnerJob.sandbox` from the stored settings. */
+export function runnerJobSandbox(settings: DeviceSandboxSettings): RunnerJobSandbox {
+  return {
+    enabled: settings.enabled,
+    readPaths: settings.paths.filter((p) => p.access === 'read').map((p) => p.path),
+    writePaths: settings.paths.filter((p) => p.access === 'write').map((p) => p.path),
+  };
 }
 
 /**
@@ -475,6 +583,8 @@ export const updateDeviceBodySchema = z.object({
   integrations: deviceIntegrationSettingsSchema.optional(),
   /** the herdr switches (before PLQ-543; still accepted) */
   herdr: deviceHerdrSettingsSchema.optional(),
+  /** PLQ-554 (D53): the sandbox switch and extra paths (owner only) */
+  sandbox: deviceSandboxSettingsSchema.optional(),
 });
 
 export interface RegisterDeviceResponse {
@@ -619,6 +729,7 @@ export const RUNNER_FEATURES = [
   'local_sessions_rex',
   /** PLQ-545: live views of (and a person's typing into) Orca terminals (`local.attach` with an `orca:` id) */
   'local_sessions_orca_live',
+  'sandbox_settings',
 ] as const;
 export type RunnerFeature = (typeof RUNNER_FEATURES)[number];
 
@@ -700,9 +811,12 @@ export const runnerClientMessageSchema = z.discriminatedUnion('t', [
     /** runs still alive (or finished but not yet reported) on the device after a reconnect */
     activeRuns: z.array(runnerActiveRunSchema).max(200).optional(),
     maxConcurrentRuns: z.number().int().min(1).max(64).optional(),
+    /** PLQ-554 (feature `sandbox_settings`): the sandbox a run gets on the device with the sandbox on */
+    sandbox: deviceSandboxStatusSchema.optional(),
   }),
   z.object({ t: z.literal('ping'), id: z.string().max(40).optional() }),
-  z.object({ t: z.literal('run.accepted'), runId: z.string().uuid() }),
+  /** `sandbox` (PLQ-554): what the run's session got; tolerant of values a newer device may add */
+  z.object({ t: z.literal('run.accepted'), runId: z.string().uuid(), sandbox: z.string().max(40).optional() }),
   /** v2: the runner cannot execute the job (no project mapping, busy, unsupported provider …) */
   z.object({
     t: z.literal('run.rejected'),
