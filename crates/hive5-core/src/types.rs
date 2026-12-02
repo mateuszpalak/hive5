@@ -314,7 +314,8 @@ pub enum NetworkMode {
     /// as before PLQ-550: the session's own network access (bwrap keeps `--share-net`)
     #[default]
     Direct,
-    /// through the daemon's egress proxy with a domain allowlist (`HTTP(S)_PROXY`, `ALL_PROXY`)
+    /// through the daemon's egress proxy with a domain allowlist (`HTTP(S)_PROXY`, `ALL_PROXY`);
+    /// under bwrap without the host network, the proxy reached through a bridge (§9.8)
     Proxy,
     /// no network inside bwrap (same as `network: false`; without bwrap nothing changes)
     None,

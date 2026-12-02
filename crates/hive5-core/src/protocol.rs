@@ -51,6 +51,9 @@ pub const CAPABILITIES: &[&str] = &[
     "egress-proxy",
     // isolation.limits.cpuPercent, cgroup v2 limits per session, isolation.cgroup (§9.5, PLQ-552)
     "cgroup-limits",
+    // bwrap sessions in network mode proxy / none have no host network (proxy through the egress
+    // bridge), a seccomp filter (`features`: seccomp) and a narrowed /etc (§9.8, PLQ-551)
+    "sandbox-network",
 ];
 
 /// The Hive5 server REST/WS contract revision this build was written against
@@ -112,7 +115,7 @@ pub struct HelloResult {
     pub version: String,
     pub daemon_id: String,
     pub started_at: String,
-    /// usable on this machine (agent, terminal, approvals, replay, runner, herdr, run_as, bwrap)
+    /// usable on this machine (agent, terminal, approvals, replay, runner, herdr, codex, run_as, bwrap, seccomp, cgroup)
     pub features: Vec<String>,
     /// connection id assigned to this client (terminal controller id)
     pub connection_id: String,

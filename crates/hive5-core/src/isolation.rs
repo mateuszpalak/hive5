@@ -185,6 +185,8 @@ pub struct Caps {
     pub bwrap_as: std::sync::Arc<Mutex<HashMap<u32, bool>>>,
     /// cgroup v2 limits per session (§9.5; probed by the daemon with its config)
     pub cgroup: crate::cgroup::Cgroups,
+    /// the seccomp filter loads into a bwrap sandbox (§9.8; probed by the daemon)
+    pub seccomp: bool,
 }
 
 impl Caps {
@@ -193,7 +195,7 @@ impl Caps {
         let root = nix::unistd::geteuid().is_root();
         #[cfg(not(unix))]
         let root = false;
-        Self { root, bwrap: probe_bwrap(), bwrap_as: Default::default(), cgroup: Default::default() }
+        Self { root, bwrap: probe_bwrap(), bwrap_as: Default::default(), cgroup: Default::default(), seccomp: false }
     }
 
     /// The bwrap binary when it works for a session running as `uid` (None = daemon user).
@@ -293,6 +295,28 @@ fn bwrap_works(bin: &Path, uid: Option<u32>) -> bool {
     ok
 }
 
+/// Whether `exe sandbox-exec` loads the seccomp filter into a trivial bwrap sandbox (§9.8). When
+/// it does not (an architecture without a filter, a kernel without seccomp filters), bwrap
+/// sessions run without one and `features` lacks `seccomp`.
+pub fn seccomp_works(exe: &Path, bwrap: &Path) -> bool {
+    if !crate::seccomp::supported() {
+        return false;
+    }
+    let ok = std::process::Command::new(exe)
+        .args(["sandbox-exec", "--seccomp", "strict", "--"])
+        .arg(bwrap)
+        .args(["--die-with-parent", "--unshare-all", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "true"])
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success());
+    if !ok {
+        tracing::warn!("the seccomp filter does not load into a bwrap sandbox here; sandboxed sessions run without it");
+    }
+    ok
+}
+
 /// What will be applied to one spawn.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -349,8 +373,8 @@ pub fn plan(
         Some(NetworkOption::Policy(p)) => match p.mode {
             NetworkMode::Direct => {}
             NetworkMode::None => plan.network = false,
-            // PLQ-550: the proxy is wired through the environment only; bwrap keeps
-            // `--share-net` until PLQ-551 takes the direct route away
+            // the proxy variables point at the egress proxy (§9.7); under bwrap the session also
+            // loses the host network and reaches the proxy only through its unix socket (§9.8)
             NetworkMode::Proxy => {
                 let allow = crate::egress::session_allowlist(p.include_defaults.unwrap_or(true), p.allow.as_deref().unwrap_or_default())
                     .map_err(|m| RpcError::invalid_params(format!("isolation.network.allow: {m}")))?;
@@ -405,16 +429,98 @@ pub fn plan(
     Ok(plan)
 }
 
+/// What a sandbox sees of the host's `/etc` (§9.4): only what programs need to resolve names,
+/// look up users, verify TLS, link and start, plus system configs of common tools. Everything
+/// else (`shadow`, `sudoers`, ssh host keys, `machine-id`, NetworkManager / WireGuard / docker
+/// configs, cron, systemd units …) stays invisible. Missing entries are skipped; a symlink stays
+/// a symlink and its target is bound too when it lies outside `/usr` (resolv.conf → /run/…).
+pub const ETC_BINDS: &[&str] = &[
+    // name resolution and the network stack
+    "resolv.conf",
+    "hosts",
+    "host.conf",
+    "nsswitch.conf",
+    "gai.conf",
+    "services",
+    "protocols",
+    "networks",
+    // users and groups (getpwuid: the home directory and user name for git, ssh, shells)
+    "passwd",
+    "group",
+    // TLS trust roots (Debian / Ubuntu, Fedora / RHEL, Arch) and crypto policies
+    "ssl",
+    "pki",
+    "ca-certificates",
+    "crypto-policies",
+    // the dynamic linker
+    "ld.so.cache",
+    "ld.so.conf",
+    "ld.so.conf.d",
+    // time zone and locale
+    "localtime",
+    "timezone",
+    "locale.alias",
+    "locale.conf",
+    // OS identification (runtimes and CLIs detect the platform)
+    "os-release",
+    "lsb-release",
+    "debian_version",
+    "alpine-release",
+    "redhat-release",
+    "fedora-release",
+    "arch-release",
+    // Debian / Ubuntu `update-alternatives` links (/usr/bin/editor, java, …)
+    "alternatives",
+    // shells and terminals
+    "shells",
+    "profile",
+    "profile.d",
+    "bash.bashrc",
+    "bashrc",
+    "inputrc",
+    "zsh",
+    "zshrc",
+    "zshenv",
+    "zprofile",
+    "fish",
+    "terminfo",
+    "vimrc",
+    "vim",
+    "nanorc",
+    // system configs of tools agents run
+    "gitconfig",
+    "ssh/ssh_config",
+    "ssh/ssh_config.d",
+    "ssh/ssh_known_hosts",
+    "npmrc",
+    "pip.conf",
+    "wgetrc",
+    "mime.types",
+    "magic",
+    "fonts",
+    // → /proc/self/mounts
+    "mtab",
+];
+
 /// Wrap `argv` in bwrap (§9.4). `ro` are extra read-only binds, `binds` read-write ones.
-pub fn bwrap_argv(plan: &Plan, cwd: &Path, ro: &[PathBuf], binds: &[PathBuf], argv: &[String]) -> Vec<String> {
+/// `helpers` adds the seccomp filter (§9.8) and, for a `proxy` session, the egress bridge: the
+/// session then has no host network (no `--share-net`, only `lo` in its own namespace) and
+/// reaches the daemon's egress proxy through the bind-mounted unix socket.
+pub fn bwrap_argv(plan: &Plan, cwd: &Path, ro: &[PathBuf], binds: &[PathBuf], argv: &[String], helpers: &crate::sandbox::Helpers) -> Vec<String> {
+    use crate::sandbox::{SANDBOX_EGRESS_SOCKET, SANDBOX_PROXY_PORT};
     let Some(bwrap) = &plan.bwrap else { return argv.to_vec() };
-    let mut a: Vec<String> = vec![bwrap.to_string_lossy().into(), "--die-with-parent".into(), "--unshare-all".into()];
-    if plan.network {
+    let exe = helpers.exe.as_ref().map(|e| e.to_string_lossy().into_owned());
+    let mut a: Vec<String> = Vec::new();
+    // the seccomp program reaches bwrap on an fd that `sandbox-exec` opens right before exec
+    if let (Some(exe), Some(profile)) = (&exe, helpers.seccomp.filter(|_| crate::seccomp::supported())) {
+        a.extend([exe.clone(), "sandbox-exec".into(), "--seccomp".into(), profile.as_str().into(), "--".into()]);
+    }
+    a.extend([bwrap.to_string_lossy().into(), "--die-with-parent".into(), "--unshare-all".into()]);
+    // `proxy`: the network only through the egress proxy (PLQ-551); `none` / `false`: none
+    if plan.network && plan.egress.is_none() {
         a.push("--share-net".into());
     }
-    a.extend(
-        ["--new-session", "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--ro-bind", "/usr", "/usr", "--ro-bind", "/etc", "/etc"].map(String::from),
-    );
+    a.extend(["--new-session", "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--ro-bind", "/usr", "/usr"].map(String::from));
     for d in ["/bin", "/sbin", "/lib", "/lib64", "/lib32", "/opt"] {
         let p = Path::new(d);
         if let Ok(meta) = std::fs::symlink_metadata(p) {
@@ -427,19 +533,11 @@ pub fn bwrap_argv(plan: &Plan, cwd: &Path, ro: &[PathBuf], binds: &[PathBuf], ar
             }
         }
     }
-    // /etc entries that are symlinks out of /etc (systemd-resolved's resolv.conf → /run/…)
-    for f in ["/etc/resolv.conf", "/etc/hosts", "/etc/localtime"] {
-        if let Ok(target) = std::fs::canonicalize(f) {
-            if !target.starts_with("/etc") && !target.starts_with("/usr") {
-                let t = target.to_string_lossy().into_owned();
-                a.extend(["--ro-bind".into(), t.clone(), t]);
-            }
-        }
-    }
+    etc_binds(Path::new("/etc"), &mut a);
     // the program itself (e.g. ~/.local/bin/claude) and its resolved target must be visible
+    let mut ro_dirs: Vec<PathBuf> = ro.to_vec();
     if let Some(prog) = argv.first() {
         let p = Path::new(prog);
-        let mut ro_dirs: Vec<PathBuf> = ro.to_vec();
         if let Some(parent) = p.parent() {
             ro_dirs.push(parent.to_path_buf());
         }
@@ -448,11 +546,22 @@ pub fn bwrap_argv(plan: &Plan, cwd: &Path, ro: &[PathBuf], binds: &[PathBuf], ar
                 ro_dirs.push(parent.to_path_buf());
             }
         }
-        for r in ro_dirs {
-            if !r.starts_with("/usr") && r.exists() {
-                let s = r.to_string_lossy().into_owned();
-                a.extend(["--ro-bind".into(), s.clone(), s]);
+    }
+    let bridge = match (&exe, &helpers.egress_socket) {
+        (Some(exe), Some(sock)) if plan.egress.is_some() => {
+            if let Some(parent) = Path::new(exe).parent() {
+                ro_dirs.push(parent.to_path_buf());
             }
+            Some((exe.clone(), sock.to_string_lossy().into_owned()))
+        }
+        _ => None,
+    };
+    let mut seen: Vec<PathBuf> = Vec::new();
+    for r in ro_dirs {
+        if !r.starts_with("/usr") && r.exists() && !seen.contains(&r) {
+            let s = r.to_string_lossy().into_owned();
+            a.extend(["--ro-bind".into(), s.clone(), s]);
+            seen.push(r);
         }
     }
     let mut all_binds: Vec<&PathBuf> = vec![];
@@ -464,10 +573,46 @@ pub fn bwrap_argv(plan: &Plan, cwd: &Path, ro: &[PathBuf], binds: &[PathBuf], ar
             a.extend(["--bind".into(), s.clone(), s]);
         }
     }
+    if let Some((_, sock)) = &bridge {
+        a.extend(["--bind".into(), sock.clone(), SANDBOX_EGRESS_SOCKET.into()]);
+    }
     let c = cwd.to_string_lossy().into_owned();
     a.extend(["--bind".into(), c.clone(), c.clone(), "--chdir".into(), c, "--".into()]);
+    if let Some((exe, _)) = bridge {
+        a.extend([
+            exe,
+            "egress-bridge".into(),
+            "--socket".into(),
+            SANDBOX_EGRESS_SOCKET.into(),
+            "--listen".into(),
+            format!("127.0.0.1:{SANDBOX_PROXY_PORT}"),
+            "--".into(),
+        ]);
+    }
     a.extend(argv.iter().cloned());
     a
+}
+
+/// `--ro-bind` / `--symlink` arguments for [`ETC_BINDS`] below `etc` (a parameter for tests).
+fn etc_binds(etc: &Path, a: &mut Vec<String>) {
+    let dest = |p: &Path| Path::new("/etc").join(p.strip_prefix(etc).unwrap_or(p)).to_string_lossy().into_owned();
+    for name in ETC_BINDS {
+        let p = etc.join(name);
+        let Ok(meta) = std::fs::symlink_metadata(&p) else { continue };
+        if !meta.file_type().is_symlink() {
+            a.extend(["--ro-bind".into(), p.to_string_lossy().into_owned(), dest(&p)]);
+            continue;
+        }
+        let Ok(link) = std::fs::read_link(&p) else { continue };
+        a.extend(["--symlink".into(), link.to_string_lossy().into_owned(), dest(&p)]);
+        // the target must exist in the sandbox as well (/usr and /proc are there already)
+        if let Ok(target) = std::fs::canonicalize(&p) {
+            if !target.starts_with("/usr") && !target.starts_with("/proc") {
+                let t = target.to_string_lossy().into_owned();
+                a.extend(["--ro-bind".into(), t.clone(), t]);
+            }
+        }
+    }
 }
 
 /// Apply uid switch, umask, no-new-privs and rlimits in the child before exec (unix).
@@ -733,7 +878,7 @@ mod tests {
         // running as a separate uid exists only on unix; elsewhere the session keeps the daemon user
         assert_eq!(p.uid, cfg!(unix).then_some(20001));
         assert_eq!(p.sandbox_name(), "bwrap");
-        let argv = bwrap_argv(&p, Path::new("/tmp"), &[], &[], &["/usr/bin/env".into()]);
+        let argv = bwrap_argv(&p, Path::new("/tmp"), &[], &[], &["/usr/bin/env".into()], &Default::default());
         assert_eq!(argv[0], "/usr/bin/bwrap");
         assert!(argv.contains(&"--share-net".to_string()));
         assert_eq!(argv.last().unwrap(), "/usr/bin/env");
@@ -754,21 +899,55 @@ mod tests {
             let p = run(o).unwrap();
             assert!(p.network);
             assert_eq!(p.egress, None);
-            assert!(bwrap_argv(&p, Path::new("/tmp"), &[], &[], &["/usr/bin/env".into()]).contains(&"--share-net".to_string()));
+            assert!(bwrap_argv(&p, Path::new("/tmp"), &[], &[], &["/usr/bin/env".into()], &Default::default()).contains(&"--share-net".to_string()));
         }
         for o in [with(Some(NetworkOption::Enabled(false))), with(policy(NetworkMode::None, None, None))] {
             let p = run(o).unwrap();
             assert!(!p.network);
-            assert!(!bwrap_argv(&p, Path::new("/tmp"), &[], &[], &["/usr/bin/env".into()]).contains(&"--share-net".to_string()));
+            assert!(!bwrap_argv(&p, Path::new("/tmp"), &[], &[], &["/usr/bin/env".into()], &Default::default()).contains(&"--share-net".to_string()));
         }
-        // proxy: defaults + extra entries; bwrap keeps --share-net until PLQ-551
+        // proxy: defaults + extra entries; under bwrap no host network (PLQ-551)
         let p = run(with(policy(NetworkMode::Proxy, Some(vec!["Example.com", "*.internal.example"]), None))).unwrap();
         let allow = p.egress.clone().unwrap();
         assert!(allow.contains(&"api.anthropic.com".to_string()) || allow.contains(&"*.anthropic.com".to_string()));
         assert!(allow.contains(&"example.com".to_string()));
         assert!(allow.contains(&"*.internal.example".to_string()));
         assert!(p.network);
-        assert!(bwrap_argv(&p, Path::new("/tmp"), &[], &[], &["/usr/bin/env".into()]).contains(&"--share-net".to_string()));
+        assert!(!bwrap_argv(&p, Path::new("/tmp"), &[], &[], &["/usr/bin/env".into()], &Default::default()).contains(&"--share-net".to_string()));
+        // with the helpers: seccomp in front of bwrap, the socket bound in and the bridge in front of the program
+        let helpers = crate::sandbox::Helpers {
+            exe: Some("/opt/hive5/hive5-core".into()),
+            egress_socket: Some("/state/sessions/s_1/egress.sock".into()),
+            seccomp: Some(crate::seccomp::Profile::Strict),
+        };
+        let a = bwrap_argv(&p, Path::new("/tmp"), &[], &[], &["/usr/bin/env".into()], &helpers);
+        let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        if crate::seccomp::supported() {
+            assert_eq!(a[..5], s(&["/opt/hive5/hive5-core", "sandbox-exec", "--seccomp", "strict", "--"]));
+            assert_eq!(a[5], "/usr/bin/bwrap");
+        }
+        let sep = a.iter().rposition(|x| x == "--").unwrap();
+        assert!(a[..sep].windows(3).any(|w| w == s(&["--bind", "/state/sessions/s_1/egress.sock", crate::sandbox::SANDBOX_EGRESS_SOCKET])));
+        assert_eq!(
+            a[a.len() - 9..],
+            s(&[
+                "--",
+                "/opt/hive5/hive5-core",
+                "egress-bridge",
+                "--socket",
+                crate::sandbox::SANDBOX_EGRESS_SOCKET,
+                "--listen",
+                "127.0.0.1:3128",
+                "--",
+                "/usr/bin/env"
+            ])
+        );
+        // direct sessions get the filter but neither the socket nor the bridge
+        let direct = run(with(None)).unwrap();
+        let a = bwrap_argv(&direct, Path::new("/tmp"), &[], &[], &["/usr/bin/env".into()], &helpers);
+        assert!(a.contains(&"--share-net".to_string()));
+        assert!(!a.iter().any(|x| x == "egress-bridge" || x == crate::sandbox::SANDBOX_EGRESS_SOCKET));
+        assert_eq!(a.iter().rposition(|x| x == "--").map(|i| &a[i + 1..]), Some(&s(&["/usr/bin/env"])[..]));
         let p = run(with(policy(NetworkMode::Proxy, Some(vec!["example.com"]), Some(false)))).unwrap();
         assert_eq!(p.egress, Some(vec!["example.com".to_string()]));
         let p = run(with(policy(NetworkMode::Proxy, None, Some(false)))).unwrap();
@@ -784,6 +963,42 @@ mod tests {
         assert_eq!(o.network, policy(NetworkMode::Proxy, Some(vec!["a.com"]), Some(false)));
         assert!(serde_json::from_value::<IsolationOptions>(serde_json::json!({"network": {"mode": "open"}})).is_err());
         assert!(serde_json::from_value::<IsolationOptions>(serde_json::json!({"network": {"allow": []}})).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn etc_is_narrowed_to_the_listed_entries() {
+        let etc = tempfile::tempdir().unwrap();
+        let e = etc.path();
+        std::fs::write(e.join("passwd"), "root:x:0:0::/root:/bin/sh\n").unwrap();
+        std::fs::write(e.join("shadow"), "root:secret\n").unwrap();
+        std::fs::create_dir_all(e.join("ssh")).unwrap();
+        std::fs::write(e.join("ssh/ssh_config"), "").unwrap();
+        std::fs::write(e.join("ssh/ssh_host_ed25519_key"), "private").unwrap();
+        std::fs::create_dir_all(e.join("ssl/certs")).unwrap();
+        std::os::unix::fs::symlink("../proc/self/mounts", e.join("mtab")).unwrap();
+        // a symlink out of /etc (systemd-resolved) keeps its target visible
+        let run = tempfile::tempdir().unwrap();
+        std::fs::write(run.path().join("stub-resolv.conf"), "nameserver 127.0.0.53\n").unwrap();
+        std::os::unix::fs::symlink(run.path().join("stub-resolv.conf"), e.join("resolv.conf")).unwrap();
+        let mut a = Vec::new();
+        etc_binds(e, &mut a);
+        let ed = |p: &str| e.join(p).to_string_lossy().into_owned();
+        let has = |w: [&str; 3]| a.windows(3).any(|x| x == w);
+        assert!(has(["--ro-bind", &ed("passwd"), "/etc/passwd"]));
+        assert!(has(["--ro-bind", &ed("ssl"), "/etc/ssl"]));
+        assert!(has(["--ro-bind", &ed("ssh/ssh_config"), "/etc/ssh/ssh_config"]));
+        assert!(has(["--symlink", "../proc/self/mounts", "/etc/mtab"]));
+        let target = std::fs::canonicalize(run.path().join("stub-resolv.conf")).unwrap().to_string_lossy().into_owned();
+        assert!(has(["--symlink", &run.path().join("stub-resolv.conf").to_string_lossy(), "/etc/resolv.conf"]));
+        assert!(has(["--ro-bind", &target, &target]));
+        for hidden in ["shadow", "ssh_host_ed25519_key"] {
+            assert!(!a.iter().any(|x| x.contains(hidden)), "{hidden} must stay invisible: {a:?}");
+        }
+        // the real argv never binds all of /etc
+        let p = Plan { bwrap: Some("/usr/bin/bwrap".into()), network: true, ..Default::default() };
+        let argv = bwrap_argv(&p, Path::new("/tmp"), &[], &[], &["/usr/bin/env".into()], &Default::default());
+        assert!(!argv.windows(3).any(|w| w[0] == "--ro-bind" && w[1] == "/etc"), "{argv:?}");
     }
 
     #[cfg(unix)]

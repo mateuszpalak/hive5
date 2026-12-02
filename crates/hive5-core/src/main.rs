@@ -227,6 +227,27 @@ enum Cmd {
         #[arg(long)]
         socket: PathBuf,
     },
+    /// internal (§9.8): exec bwrap with the session's seccomp filter on an inherited fd
+    #[command(name = "sandbox-exec", hide = true)]
+    SandboxExec {
+        /// seccomp profile: strict | nested
+        #[arg(long)]
+        seccomp: String,
+        /// bwrap and its arguments
+        #[arg(last = true, required = true)]
+        argv: Vec<std::ffi::OsString>,
+    },
+    /// internal (§9.8): inside a network-less sandbox, bridge a loopback port to the egress socket
+    #[command(name = "egress-bridge", hide = true)]
+    EgressBridge {
+        #[arg(long)]
+        socket: PathBuf,
+        #[arg(long)]
+        listen: std::net::SocketAddr,
+        /// the session's program and its arguments
+        #[arg(last = true, required = true)]
+        argv: Vec<std::ffi::OsString>,
+    },
     /// print the OpenRPC document (`--json-schema`: the JSON Schema of the frames)
     Schema {
         #[arg(long)]
@@ -295,6 +316,14 @@ fn main() -> ExitCode {
                 }
             })
         }
+        Cmd::SandboxExec { seccomp, argv } => match hive5_core::seccomp::Profile::parse(&seccomp) {
+            Some(p) => i32::from(hive5_core::sandbox::sandbox_exec(p, &argv)),
+            None => {
+                eprintln!("hive5-core sandbox-exec: unknown seccomp profile {seccomp}");
+                exit::USAGE
+            }
+        },
+        Cmd::EgressBridge { socket, listen, argv } => i32::from(hive5_core::sandbox::egress_bridge(&socket, listen, &argv)),
         Cmd::Schema { json_schema } => {
             print!("{}", if json_schema { hive5_core::protocol::json_schema_pretty() } else { hive5_core::openrpc::pretty() });
             exit::OK

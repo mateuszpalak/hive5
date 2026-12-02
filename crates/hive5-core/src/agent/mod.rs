@@ -39,6 +39,8 @@ const LONG_PROMPT: usize = 64 * 1024;
 const INTERRUPT_SIGINT_AFTER: Duration = Duration::from_secs(5);
 const INTERRUPT_KILL_AFTER: Duration = Duration::from_secs(15);
 const KILL_GRACE: Duration = Duration::from_secs(5);
+/// seccomp profile of Claude sessions under bwrap (§9.8): no mounts, no nested sandbox
+const PROFILE: crate::seccomp::Profile = crate::seccomp::Profile::Strict;
 
 /// `AgentSessionSpec.provider` of Codex sessions (absent / `claude` = Claude Code CLI)
 pub const PROVIDER_CODEX: &str = "codex";
@@ -820,7 +822,8 @@ impl Actor {
             }
         }
         let ro: Vec<PathBuf> = self.d.self_exe.parent().map(PathBuf::from).into_iter().collect();
-        let argv = isolation::bwrap_argv(&plan, &cwd, &ro, &binds, &argv);
+        let helpers = self.d.sandbox_helpers(&self.s.id, PROFILE);
+        let argv = isolation::bwrap_argv(&plan, &cwd, &ro, &binds, &argv, &helpers);
         // cgroup v2 limits (§9.5): a scope wrapper or the session cgroup to join before exec
         let cg = self.d.caps.cgroup.prepare(plan.cgroup.as_ref(), &self.s.id, argv, &env)?;
         let argv = cg.argv;
