@@ -21,7 +21,16 @@ const TOOLS = {
   herdr: { feature: PREVIEW_FEATURE_IDS.herdr, capability: null, url: '/api/runners/local-sessions', link: '/herdr/$deviceId/$sessionId' },
   // PLQ-544: each Orca session opens its read-only preview (`/orca/<device>/<session>`)
   orca: { feature: PREVIEW_FEATURE_IDS.orca, capability: 'orca-import', url: '/api/runners/local-sessions?source=orca', link: '/orca/$deviceId/$sessionId' },
-} as const satisfies Record<ExternalWorkspaceSource, { feature: string; capability: 'orca-import' | null; url: string; link: string }>;
+  // PLQ-547: each Rex session opens its page (`/rex/<device>/<session>`): live view or preview
+  rex: { feature: PREVIEW_FEATURE_IDS.rex, capability: 'rex', url: '/api/runners/local-sessions?source=rex', link: '/rex/$deviceId/$sessionId' },
+} as const satisfies Record<ExternalWorkspaceSource, { feature: string; capability: 'orca-import' | 'rex' | null; url: string; link: string }>;
+
+/** the per-tool words of the list (herdr's are the unprefixed keys) */
+const WORDS = {
+  herdr: { title: 'local.title', empty: 'local.empty', session: 'local.session', notRunning: 'local.notRunning', outdated: 'local.outdated' },
+  orca: { title: 'local.orca.title', empty: 'local.orca.empty', session: 'local.orca.session', notRunning: 'local.orca.notRunning', outdated: 'local.outdated' },
+  rex: { title: 'local.rex.title', empty: 'local.rex.empty', session: 'local.rex.session', notRunning: 'local.rex.notRunning', outdated: 'local.rex.outdated' },
+} as const satisfies Record<ExternalWorkspaceSource, Record<'title' | 'empty' | 'session' | 'notRunning' | 'outdated', string>>;
 
 /**
  * One tool's sessions of the user's own devices (only devices with "Show sessions from <tool>"
@@ -60,8 +69,8 @@ export function shortCwd(cwd: string | null): string | null {
 /** one-line explanation for a device whose tool did not answer */
 export function deviceHint(d: DeviceLocalSessions, source: ExternalWorkspaceSource = 'herdr'): string | null {
   if (!d.online) return dashboardMessages.t('local.offline', { device: d.deviceName });
-  if (d.outdated) return dashboardMessages.t('local.outdated', { device: d.deviceName });
-  if (!d.available) return d.error ? `${d.deviceName}: ${d.error}` : dashboardMessages.t(source === 'orca' ? 'local.orca.notRunning' : 'local.notRunning', { device: d.deviceName });
+  if (d.outdated) return dashboardMessages.t(WORDS[source].outdated, { device: d.deviceName });
+  if (!d.available) return d.error ? `${d.deviceName}: ${d.error}` : dashboardMessages.t(WORDS[source].notRunning, { device: d.deviceName });
   return null;
 }
 
@@ -81,17 +90,18 @@ export function LocalSessionsSection({ source = 'herdr' }: { source?: ExternalWo
   const sessions = list.flatMap((d) => d.sessions.map((s) => ({ device: d, session: s })));
   const hints = list.map((d) => deviceHint(d, source)).filter((h): h is string => h !== null);
   const many = list.length > 1;
-  const live = source === 'herdr' && serverLive && list.some((d) => d.live === true);
+  // herdr (PLQ-470) and Rex (PLQ-547) have a live view; Orca a preview
+  const live = (source === 'herdr' ? serverLive : source === 'rex') && list.some((d) => d.live === true);
   const titleId = `local-sessions-title-${source}`;
   return (
     <section aria-labelledby={titleId} className="border-t border-border px-1.5 pt-3 pb-1.5" data-source={source}>
       <h3 id={titleId} className="flex items-center gap-2 px-2.5 text-xs font-semibold text-muted">
         <SquareTerminal className="size-3.5" aria-hidden />
-        {source === 'orca' ? t('local.orca.title') : t('local.title')}
+        {t(WORDS[source].title)}
         {!live && <span className="font-normal">{t('local.previewOnly')}</span>}
       </h3>
       {sessions.length === 0 ? (
-        <p className="px-2.5 py-2 text-xs text-muted">{hints[0] ?? (source === 'orca' ? t('local.orca.empty') : t('local.empty'))}</p>
+        <p className="px-2.5 py-2 text-xs text-muted">{hints[0] ?? t(WORDS[source].empty)}</p>
       ) : (
         <ul className="mt-1">
           {sessions.map(({ device, session }) => {
@@ -107,7 +117,7 @@ export function LocalSessionsSection({ source = 'herdr' }: { source?: ExternalWo
                     <SquareTerminal className="size-4 text-muted" aria-hidden />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate font-medium">{session.title ?? session.agent ?? (source === 'orca' ? t('local.orca.session') : t('local.session'))}</span>
+                    <span className="block truncate font-medium">{session.title ?? session.agent ?? t(WORDS[source].session)}</span>
                     {where && <span className="block truncate text-xs text-muted">{where}</span>}
                   </span>
                   <Badge tone={STATUS_TONE[session.status]}>{STATUS_TEXT[session.status]}</Badge>

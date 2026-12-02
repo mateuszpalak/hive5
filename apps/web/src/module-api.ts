@@ -264,11 +264,12 @@ export interface DecisionSlotProps {
 /**
  * `herdr`: a herdr agent waits for the person (PLQ-470); answered in its live view, never by Hive5.
  * `orca`: an Orca agent waits for the person (PLQ-544); answered in Orca, Hive5 only points at it.
+ * `rex`: a Rex agent waits for the person (PLQ-547); answered in Rex or in its live view.
  */
-export type NoticeKind = 'mention' | 'dm' | 'thread' | 'approval' | 'handoff' | 'decision' | 'choice' | 'herdr' | 'orca';
+export type NoticeKind = 'mention' | 'dm' | 'thread' | 'approval' | 'handoff' | 'decision' | 'choice' | 'herdr' | 'orca' | 'rex';
 
 export interface IslandNotice {
-  /** dedupe key: `chat:<messageId>`, `run:<runId>`, `handoff:<id>`, `n:<notification id>`, `herdr:<device>:<session>`, `orca:<device>:<session>` */
+  /** dedupe key: `chat:<messageId>`, `run:<runId>`, `handoff:<id>`, `n:<notification id>`, `herdr:<device>:<session>`, `orca:<device>:<session>`, `rex:<device>:<session>` */
   key: string;
   kind: NoticeKind;
   title: string;

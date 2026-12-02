@@ -3,6 +3,7 @@ import { useRouterState } from '@tanstack/react-router';
 import { isLinkOnScreen, noticeIsland, useServerCapability, type IslandNotice } from '@/shell';
 import { blockedNotices, useLocalSessions } from './herdr-live';
 import { blockedOrcaNotices, useOrcaSessions } from './orca';
+import { blockedRexNotices, useRexSessions } from './rex';
 
 /**
  * Keep the Notice Island in step with `notices`: a new one is pushed (unless its page is already
@@ -51,12 +52,20 @@ export function OrcaNoticeWatcher() {
   return null;
 }
 
+/** PLQ-547: the same for Rex: "Rex: <agent> is waiting" opens the session page */
+export function RexNoticeWatcher() {
+  const { data } = useRexSessions();
+  useNoticeSync(useMemo(() => (data ? blockedRexNotices(data) : NONE), [data]));
+  return null;
+}
+
 /** the module's background part: notices of every external workspace tool */
 export function LocalNoticeWatcher() {
   return (
     <>
       <HerdrNoticeWatcher />
       <OrcaNoticeWatcher />
+      <RexNoticeWatcher />
     </>
   );
 }

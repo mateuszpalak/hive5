@@ -1,0 +1,13 @@
+$ claude
+
+● I changed the redirect in src/auth/login.ts.
+
+ Bash command
+   npm run db:migrate
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. No, and tell Claude what to do differently
+
+   esc to cancel
+
+

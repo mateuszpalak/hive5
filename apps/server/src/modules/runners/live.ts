@@ -1,5 +1,14 @@
 import { randomUUID } from 'node:crypto';
-import { LOCAL_LIVE_LEASE_MS, type HiveEventMap, type Id, type JsonObject, type LocalLiveAttachResponse, type LocalLiveEndReason, type LocalLiveMode } from '@hive/contracts';
+import {
+  LOCAL_LIVE_LEASE_MS,
+  type ExternalWorkspaceSource,
+  type HiveEventMap,
+  type Id,
+  type JsonObject,
+  type LocalLiveAttachResponse,
+  type LocalLiveEndReason,
+  type LocalLiveMode,
+} from '@hive/contracts';
 import { HttpError, notFound, sm } from '../../sdk.ts';
 import type { LiveEvent, RunnerHub } from './hub.ts';
 
@@ -7,6 +16,10 @@ import type { LiveEvent, RunnerHub } from './hub.ts';
 const MAX_VIEWS_PER_USER = 4;
 /** typing relayed per view: at most this many bytes per second (the device has its own limit) */
 const MAX_INPUT_BYTES_PER_SECOND = 64 * 1024;
+
+/** the tools with a live view: herdr (PLQ-470) and Rex (PLQ-547) */
+export const LIVE_SOURCES = ['herdr', 'rex'] as const satisfies readonly ExternalWorkspaceSource[];
+export type LiveSource = (typeof LIVE_SOURCES)[number];
 
 type LiveEventType = 'runner.local_live.output' | 'runner.local_live.resized' | 'runner.local_live.detached';
 
@@ -25,6 +38,8 @@ interface View {
   orgId: Id;
   deviceId: Id;
   sessionId: string;
+  /** the tool (audit action `runner.<source>.control_started`) */
+  source: LiveSource;
   mode: LocalLiveMode;
   lease: NodeJS.Timeout;
   inputs: number;
@@ -36,7 +51,7 @@ interface View {
 const rateLimited = () => new HttpError(429, 'rate_limited', sm('tooFastSlowDownTyping'));
 
 /**
- * Live views of herdr sessions relayed through the device (PLQ-470, D38): who opened which one,
+ * Live views of herdr (PLQ-470, D38) and Rex (PLQ-547) sessions relayed through the device: who opened which one,
  * a lease the page renews (a closed tab does not keep a view open), the input path and the audit
  * of control sessions. Only the device owner opens views (checked by the route); only the view's
  * owner may type into it, resize it, subscribe to it or close it.
@@ -61,6 +76,8 @@ export class LiveViews {
     cols: number;
     rows: number;
     keepSize?: boolean;
+    /** the session's tool (default herdr) */
+    source?: LiveSource;
   }): Promise<LocalLiveAttachResponse> {
     const mine = [...this.#views.values()].filter((v) => v.userId === input.userId);
     if (mine.length >= MAX_VIEWS_PER_USER) throw new HttpError(429, 'rate_limited', sm('tooManyHerdrSessionViewsOpen'));
@@ -71,6 +88,7 @@ export class LiveViews {
       orgId: input.orgId,
       deviceId: input.deviceId,
       sessionId: input.sessionId,
+      source: input.source ?? 'herdr',
       mode: input.mode,
       lease: this.#lease(attachId),
       inputs: 0,
@@ -96,7 +114,7 @@ export class LiveViews {
       await this.#deps.audit({
         orgId: view.orgId,
         userId: view.userId,
-        action: 'runner.herdr.control_started',
+        action: `runner.${view.source}.control_started`,
         target: view.deviceId,
         data: { sessionId: view.sessionId, agent: input.agent, flavor: opened.flavor },
       });
@@ -145,13 +163,18 @@ export class LiveViews {
     await this.#end(v, 'closed', false);
   }
 
-  /** a device's herdr import was switched off (or the device revoked): its views end */
-  async closeDevice(deviceId: Id, reason: LocalLiveEndReason = 'removed'): Promise<void> {
+  /** a device's import of a tool was switched off (only that tool's views end) or the device revoked (all) */
+  async closeDevice(deviceId: Id, reason: LocalLiveEndReason = 'removed', source?: LiveSource): Promise<void> {
     for (const v of [...this.#views.values()]) {
-      if (v.deviceId !== deviceId) continue;
+      if (v.deviceId !== deviceId || (source !== undefined && v.source !== source)) continue;
       this.#deps.hub.closeLive(v.attachId);
       await this.#end(v, reason, true);
     }
+  }
+
+  /** the tool of an open view (null: no such view) */
+  sourceOf(attachId: string): LiveSource | null {
+    return this.#views.get(attachId)?.source ?? null;
   }
 
   get size(): number {
@@ -204,7 +227,7 @@ export class LiveViews {
         .audit({
           orgId: v.orgId,
           userId: v.userId,
-          action: 'runner.herdr.control_ended',
+          action: `runner.${v.source}.control_ended`,
           target: v.deviceId,
           // counts only: the typed text is never stored
           data: { sessionId: v.sessionId, inputs: v.inputs, bytes: v.bytes, reason },

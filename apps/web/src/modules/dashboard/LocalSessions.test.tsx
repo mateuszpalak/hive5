@@ -8,13 +8,15 @@ let capability: boolean | null = true;
 let herdr = true;
 let orca = true;
 let orcaCapability: boolean | null = true;
+let rex = true;
+let rexCapability: boolean | null = true;
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
   api: { get: (...a: unknown[]) => get(...a) },
   useSession: () => ({ org: { id: 'org-1' } }),
   useWsEvent: vi.fn(),
-  useServerCapability: (id: string) => (id === 'orca-import' ? orcaCapability : capability),
-  useFeature: (id: string) => (id === 'herdr' && herdr) || (id === 'orca' && orca),
+  useServerCapability: (id: string) => (id === 'orca-import' ? orcaCapability : id === 'rex' ? rexCapability : capability),
+  useFeature: (id: string) => (id === 'herdr' && herdr) || (id === 'orca' && orca) || (id === 'rex' && rex),
 }));
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ to, params, children, className }: { to: string; params: Record<string, string>; children: React.ReactNode; className?: string }) => (
@@ -35,6 +37,8 @@ afterEach(() => {
   herdr = true;
   orca = true;
   orcaCapability = true;
+  rex = true;
+  rexCapability = true;
 });
 
 const pane = (extra: Partial<LocalSession> = {}): LocalSession => ({
@@ -191,5 +195,46 @@ describe('LocalSessionsSection for Orca (PLQ-544)', () => {
     get.mockResolvedValue({ devices: [device({ source: 'orca', sessions: [], available: false, error: 'Orca is not running (start the Orca app)' })] });
     wrap(<LocalSessionsSection source="orca" />);
     expect(await screen.findByText('MacBook Ali: Orca is not running (start the Orca app)')).toBeTruthy();
+  });
+});
+
+describe('LocalSessionsSection for Rex (PLQ-547)', () => {
+  const rexSession = (extra: Partial<LocalSession> = {}): LocalSession => ({
+    ...orcaSession(),
+    id: 'rex:local:01a10d99-0c06',
+    source: 'rex',
+    paneId: '01a10d99-0c06',
+    workspaceId: 'Research',
+    ...extra,
+  });
+
+  it('asks for nothing while the Rex feature is off or the server does not know Rex (D54)', async () => {
+    rex = false;
+    get.mockResolvedValue({ devices: [device({ source: 'rex', sessions: [rexSession()] })] });
+    const { container } = wrap(<LocalSessionsSection source="rex" />);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(get).not.toHaveBeenCalled();
+    expect(container.textContent).toBe('');
+    cleanup();
+    rex = true;
+    rexCapability = null;
+    wrap(<LocalSessionsSection source="rex" />);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(get).not.toHaveBeenCalled();
+  });
+
+  it('lists Rex agents under "W Rex", each linked to its page; live when the device relays it', async () => {
+    get.mockResolvedValue({ devices: [device({ source: 'rex', live: true, sessions: [rexSession()] })] });
+    wrap(<LocalSessionsSection source="rex" />);
+    expect(await screen.findByText('Fix the login redirect')).toBeTruthy();
+    expect(get).toHaveBeenCalledWith('/api/runners/local-sessions?source=rex');
+    expect(screen.getByText('W Rex')).toBeTruthy();
+    expect(screen.queryByText('· tylko podgląd')).toBeNull();
+    expect(screen.getByText('Fix the login redirect').closest('a')?.getAttribute('href')).toBe('/rex/d1/rex%3Alocal%3A01a10d99-0c06');
+  });
+
+  it('explains why a device shows no Rex sessions', () => {
+    expect(deviceHint(device({ outdated: true, sessions: [] }), 'rex')).toBe('MacBook Ali ma starszą wersję Hive5 Core: zaktualizuj aplikację, aby zobaczyć jego sesje Rex');
+    expect(deviceHint(device({ available: false, sessions: [] }), 'rex')).toBe('Rex nie działa na MacBook Ali');
   });
 });

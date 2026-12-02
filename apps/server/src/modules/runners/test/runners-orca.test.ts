@@ -126,7 +126,7 @@ describe('Orca integration (PLQ-544)', () => {
     expect(patched.status).toBe(400);
     expect(patched.body.error.key).toBe('orcaIntegrationOff');
     expect((await api<LocalSessionsResponse>('GET', '/api/runners/local-sessions?source=orca', owner.token)).body.devices).toEqual([]);
-    expect((await api('GET', '/api/runners/local-sessions?source=rex', owner.token)).status).toBe(400);
+    expect((await api('GET', '/api/runners/local-sessions?source=nope', owner.token)).status).toBe(400);
   });
 
   it('keeps herdr and Orca sessions apart per device, serves each with `source`, owner only', async () => {
@@ -144,7 +144,7 @@ describe('Orca integration (PLQ-544)', () => {
     const dev = new FakeDevice();
     await dev.connect(reg.token);
     const settings = await dev.next('device.settings');
-    expect(settings.integrations).toEqual({ herdr: { export: false, import: true }, orca: { export: false, import: true } });
+    expect(settings.integrations).toEqual({ herdr: { export: false, import: true }, orca: { export: false, import: true }, rex: { export: false, import: false } });
 
     dev.send({ t: 'local.sessions', source: 'herdr', available: true, sessions: [herdrPane], error: null });
     dev.send({ t: 'local.sessions', source: 'orca', available: true, sessions: [orcaTerm], error: null, version: '1.4.269' });

@@ -1,7 +1,7 @@
 //! External workspaces (PLQ-543, docs/HIVE5-CORE.md §17, D12, D46, D54): terminal workspace
 //! managers on the user's computer that show Hive5 sessions (**export**) and whose agent sessions
-//! Hive5 lists read-only (**import**). herdr is the first adapter ([`herdr`]); other tools (Orca,
-//! Rex) plug in behind the same [`ExternalWorkspace`] trait, each behind its own experimental
+//! Hive5 lists read-only (**import**). herdr is the first adapter ([`herdr`]); other tools ([`orca`],
+//! [`rex`]) plug in behind the same [`ExternalWorkspace`] trait, each behind its own experimental
 //! feature, off by default.
 //!
 //! What every adapter keeps true (the rules are shared, the tools are not):
@@ -15,6 +15,7 @@
 pub mod herdr;
 pub mod herdr_live;
 pub mod orca;
+pub mod rex;
 
 use std::future::Future;
 use std::sync::Mutex;

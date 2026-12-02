@@ -239,6 +239,8 @@ struct Runner {
     local_live: bool,
     /// the server takes Orca's sessions (`local.sessions` with `source: "orca"`, §17.9)
     local_orca: bool,
+    /// the server takes Rex's sessions (`local.sessions` with `source: "rex"`, §17.10)
+    local_rex: bool,
     /// server attach id → daemon live attachment id (owner `runner`)
     live: Arc<std::sync::Mutex<HashMap<String, String>>>,
 }
@@ -290,6 +292,7 @@ pub async fn run(d: Arc<Daemon>, shared: Arc<RunnerShared>, mut stop: watch::Rec
         claude_sessions: false,
         local_live: false,
         local_orca: false,
+        local_rex: false,
         live: Arc::default(),
     };
     r.update_active();
@@ -428,6 +431,7 @@ impl Runner {
         self.claude_sessions = server_has("claude_sessions");
         self.local_live = server_has("local_sessions") && server_has("local_sessions_live");
         self.local_orca = server_has("local_sessions") && server_has("local_sessions_orca");
+        self.local_rex = server_has("local_sessions") && server_has("local_sessions_rex");
         if let Some(id) = hello.get("deviceId").and_then(Value::as_str) {
             self.shared.set_device(id);
             if self.cfg.device_id.as_deref() != Some(id) {
@@ -452,7 +456,8 @@ impl Runner {
                 "local_sessions_live",
                 "repo_paths",
                 "local_sessions_orca",
-                "egress_proxy"
+                "egress_proxy",
+                "local_sessions_rex"
             ]);
             mine["activeRuns"] = json!(active);
             mine["maxConcurrentRuns"] = json!(self.cfg.max_runs());
@@ -469,8 +474,11 @@ impl Runner {
         herdr_rx.mark_unchanged();
         let mut orca_rx = self.d.orca.subscribe();
         orca_rx.mark_unchanged();
+        let mut rex_rx = self.d.rex.subscribe();
+        rex_rx.mark_unchanged();
         self.send_local_sessions();
         self.send_orca_sessions();
+        self.send_rex_sessions();
         let mut ping = tokio::time::interval(PING_EVERY);
         ping.tick().await;
         let outcome = loop {
@@ -498,6 +506,7 @@ impl Runner {
                 _ = ping.tick() => self.send(json!({"t": "ping"})),
                 Ok(()) = herdr_rx.changed() => self.send_local_sessions(),
                 Ok(()) = orca_rx.changed() => self.send_orca_sessions(),
+                Ok(()) = rex_rx.changed() => self.send_rex_sessions(),
                 _ = stop.changed() => {
                     if *stop.borrow() {
                         let _ = tx.send(Message::Close(None));
@@ -533,6 +542,16 @@ impl Runner {
         let snap = self.d.orca.snapshot();
         let version = self.d.orca.version();
         self.send(json!({"t": "local.sessions", "source": crate::workspace::orca::ID, "available": snap.available, "sessions": snap.sessions, "error": snap.error, "version": version}));
+    }
+
+    /// Rex sessions of this computer → server (snapshot, §17.10); only to servers that know Rex
+    fn send_rex_sessions(&self) {
+        if !self.local_rex {
+            return;
+        }
+        let snap = self.d.rex.snapshot();
+        let version = self.d.rex.version();
+        self.send(json!({"t": "local.sessions", "source": crate::workspace::rex::ID, "available": snap.available, "sessions": snap.sessions, "error": snap.error, "version": version}));
     }
 
     fn send(&self, msg: Value) {
@@ -815,6 +834,19 @@ impl Runner {
                     self.cfg.orca = o;
                     self.d.refresh_orca_settings();
                 }
+                // Rex (§17.10, PLQ-547): export and import; a server that does not name Rex leaves
+                // it as it was
+                if let Some(x) = device_settings_for(&v, crate::workspace::rex::ID).filter(|_| v.get("integrations").is_some()) {
+                    let mut cfg = RunnerConfig::load(&self.d.paths);
+                    if cfg.rex != x {
+                        cfg.rex = x;
+                        if let Err(e) = cfg.save(&self.d.paths) {
+                            tracing::warn!(error = %e, "runner: saving device settings failed");
+                        }
+                    }
+                    self.cfg.rex = x;
+                    self.d.refresh_rex_settings();
+                }
             }
             "local.read" => {
                 let request_id = v.get("requestId").and_then(Value::as_str).unwrap_or("").to_string();
@@ -828,6 +860,9 @@ impl Runner {
                     let read = if session_id.starts_with("orca:") {
                         let env = crate::workspace::orca::OrcaEnv::from_process(d.cfg.orca_path.as_deref());
                         crate::workspace::orca::read(&d.orca, env, &session_id, lines).await
+                    } else if session_id.starts_with("rex:") {
+                        let env = crate::workspace::rex::RexEnv::from_process(d.cfg.rex_path.as_deref());
+                        crate::workspace::rex::read(&d.rex, env, &session_id, lines).await
                     } else {
                         d.herdr.read(&crate::herdr::HerdrEnv::from_process(), &session_id, lines).await
                     };
@@ -875,15 +910,27 @@ impl Runner {
                     rows: size("rows", 32),
                     keep_size: v.get("keepSize").and_then(Value::as_bool).unwrap_or(false),
                 };
-                let (d, tx, map) = (self.d.clone(), self.ws_tx.clone(), self.live.clone());
+                let (d, tx, map, rex) = (self.d.clone(), self.ws_tx.clone(), self.live.clone(), self.local_rex);
                 tokio::spawn(async move {
                     let send = |m: Value| {
                         if let Some(tx) = &tx {
                             let _ = tx.send(Message::Text(m.to_string().into()));
                         }
                     };
-                    let env = crate::herdr::HerdrEnv::from_process();
-                    let (info, mut rx) = match d.herdr_live.attach(&d.herdr, &env, &session_id, req, LIVE_OWNER).await {
+                    let opened = if session_id.starts_with("rex:") {
+                        // Rex (§17.10): a polled screen and `rex send`, only to servers that know Rex
+                        if !rex {
+                            return send(
+                                json!({"t": "local.attach.result", "attachId": attach_id, "error": "This server does not relay Rex sessions", "reason": "invalid_params"}),
+                            );
+                        }
+                        let env = crate::workspace::rex::RexEnv::from_process(d.cfg.rex_path.as_deref());
+                        crate::workspace::rex::attach_live(&d.rex, &d.herdr_live, &env, &session_id, req, LIVE_OWNER).await
+                    } else {
+                        let env = crate::herdr::HerdrEnv::from_process();
+                        d.herdr_live.attach(&d.herdr, &env, &session_id, req, LIVE_OWNER).await
+                    };
+                    let (info, mut rx) = match opened {
                         Ok(x) => x,
                         Err(e) => return send(json!({"t": "local.attach.result", "attachId": attach_id, "error": e.message, "reason": e.reason})),
                     };

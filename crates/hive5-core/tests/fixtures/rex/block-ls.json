@@ -1,0 +1,51 @@
+{
+  "blocks": [
+    {
+      "block_id": "block:01a10d99-0c06-7795-bf67-798ce4c36a33",
+      "session_id": "session:01a10cf3-2655-7e48-9b9c-43dd6612bef5",
+      "window_id": "window:01a10d98-1111-7000-8000-000000000001",
+      "label": "shell",
+      "title": "claude",
+      "pwd": "/home/user/src/shop",
+      "program_status": {
+        "": { "state": "blocked", "kind": "permission", "app": "claude-code", "title": "Fix the login redirect" }
+      }
+    },
+    {
+      "block_id": "block:01a10d99-0c06-7795-bf67-798ce4c36a44",
+      "session_id": "session:01a10cf3-2655-7e48-9b9c-43dd6612bef5",
+      "window_id": "window:01a10d98-1111-7000-8000-000000000002",
+      "label": "shell",
+      "pwd": "/home/user/src/api",
+      "program_status": [{ "state": "working", "app": "codex", "title": "Add rate limits" }]
+    },
+    {
+      "block_id": "block:01a10d99-0c06-7795-bf67-798ce4c36a55",
+      "session_id": "session:01a10cf3-2655-7e48-9b9c-43dd6612bef5",
+      "window_id": "window:01a10d98-1111-7000-8000-000000000003",
+      "label": "zsh",
+      "pwd": "/home/user"
+    },
+    {
+      "block_id": "block:01a10d99-0c06-7795-bf67-798ce4c36a66",
+      "session_id": "session:01a10cf3-2655-7e48-9b9c-43dd6612bef5",
+      "window_id": "window:01a10d98-1111-7000-8000-000000000004",
+      "label": "build",
+      "program_status": { "state": "working", "app": "cargo" }
+    },
+    {
+      "block_id": "block:01a10d99-0c06-7795-bf67-798ce4c36a77",
+      "session_id": "session:01a10cf3-2655-7e48-9b9c-43dd6612bef6",
+      "window_id": "window:01a10d98-1111-7000-8000-000000000005",
+      "label": "shell",
+      "program_status": { "state": "working", "app": "hive5", "title": "RmlyIHNlc3Npb24=" }
+    },
+    {
+      "block_id": "block:01a10d99-0c06-7795-bf67-798ce4c36a88",
+      "session_id": "session:01a10cf3-2655-7e48-9b9c-43dd6612bef5",
+      "window_id": "window:01a10d98-1111-7000-8000-000000000006",
+      "label": "pi",
+      "pwd": "/home/user/notes"
+    }
+  ]
+}

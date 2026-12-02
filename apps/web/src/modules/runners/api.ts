@@ -7,6 +7,7 @@ import {
   type Device,
   type DeviceHerdrSettings,
   type DevicesResponse,
+  type DeviceWorkspaceSettings,
   type Id,
   type OrgMembersResponse,
   type PairingPollResponse,
@@ -206,6 +207,19 @@ export function useSetOrcaImport() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: { id: string; import: boolean }) => api.patch<{ device: Device }>(`/api/runners/devices/${input.id}`, { integrations: { orca: { export: false, import: input.import } } }),
+    onSuccess: () => {
+      invalidate();
+      void qc.invalidateQueries({ queryKey: ['runners', 'local-sessions'] });
+    },
+  });
+}
+
+/** PLQ-547: the Rex opt-in of a device (owner): Hive5 sessions in Rex / Rex sessions in Hive5 */
+export function useSetRex() {
+  const invalidate = useInvalidate();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { id: string; rex: DeviceWorkspaceSettings }) => api.patch<{ device: Device }>(`/api/runners/devices/${input.id}`, { integrations: { rex: input.rex } }),
     onSuccess: () => {
       invalidate();
       void qc.invalidateQueries({ queryKey: ['runners', 'local-sessions'] });

@@ -261,6 +261,52 @@ impl LiveHub {
         Ok((info, out_rx))
     }
 
+    /// Open a live attachment backed by a polled screen of another tool (Rex, PLQ-547): the
+    /// caller checked the session id; `backend` gets the person's commands and the viewer's side.
+    /// The pane keeps its size (`resizable: false`), like the herdr TUI.
+    pub(crate) fn attach_polled<F, Fut>(
+        self: &Arc<Self>,
+        session_id: &str,
+        mode: LiveMode,
+        owner: &str,
+        backend: F,
+    ) -> Result<(LiveAttach, mpsc::UnboundedReceiver<LiveEvent>), RpcError>
+    where
+        F: FnOnce(mpsc::UnboundedReceiver<Cmd>, mpsc::UnboundedSender<LiveEvent>) -> Fut,
+        Fut: std::future::Future<Output = Option<DetachReason>> + Send + 'static,
+    {
+        if self.count() >= MAX_LIVE {
+            return Err(RpcError::limit(ErrorReason::MaxSessions, "Too many open session views: close one"));
+        }
+        let id = crate::util::short_id("ha_");
+        let (cmd_tx, cmd_rx) = mpsc::unbounded_channel();
+        let (out_tx, out_rx) = mpsc::unbounded_channel();
+        let info = LiveAttach {
+            attachment_id: id.clone(),
+            session_id: session_id.to_string(),
+            mode,
+            flavor: Flavor::Legacy,
+            cols: None,
+            rows: None,
+            resizable: false,
+        };
+        // registered before the backend runs, so an attachment that ends at once is forgotten
+        self.lock().insert(
+            id.clone(),
+            Entry {
+                session_id: session_id.to_string(),
+                owner: owner.to_string(),
+                mode,
+                resizable: false,
+                tx: cmd_tx,
+                out: out_tx.clone(),
+                limiter: Limiter::new(Instant::now()),
+            },
+        );
+        self.spawn(id, backend(cmd_rx, out_tx.clone()), out_tx);
+        Ok((info, out_rx))
+    }
+
     /// Run a backend; when it ends on its own, forget the attachment and say why.
     fn spawn(
         self: &Arc<Self>,
@@ -347,6 +393,20 @@ impl LiveHub {
             let _ = e.tx.send(Cmd::Close);
         }
         n
+    }
+
+    /// One tool's import was switched off: its attachments end (`removed`); `prefix` is the
+    /// tool's session id prefix (`rex:`).
+    pub fn close_source(&self, prefix: &str) -> usize {
+        let mut map = self.lock();
+        let ids: Vec<String> = map.iter().filter(|(_, e)| e.session_id.starts_with(prefix)).map(|(k, _)| k.clone()).collect();
+        for id in &ids {
+            if let Some(e) = map.remove(id) {
+                let _ = e.out.send(LiveEvent::Ended(DetachReason::Removed));
+                let _ = e.tx.send(Cmd::Close);
+            }
+        }
+        ids.len()
     }
 
     /// The session id an attachment shows (for notifications).

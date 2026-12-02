@@ -78,6 +78,10 @@ pub struct Config {
     pub orca: crate::workspace::IntegrationSettings,
     /// the `orca` CLI (§17.9); default: `orca` on PATH, then `~/.orca/cli/bin/orca`
     pub orca_path: Option<String>,
+    /// Rex integration enabled locally (§17.10, PLQ-547; the server's device setting is in runner.json)
+    pub rex: crate::workspace::IntegrationSettings,
+    /// the `rex` CLI (§17.10); default: `rex` on PATH
+    pub rex_path: Option<String>,
 }
 
 impl Default for Config {
@@ -97,6 +101,8 @@ impl Default for Config {
             herdr: crate::herdr::HerdrSettings::default(),
             orca: crate::workspace::IntegrationSettings::default(),
             orca_path: None,
+            rex: crate::workspace::IntegrationSettings::default(),
+            rex_path: None,
         }
     }
 }
