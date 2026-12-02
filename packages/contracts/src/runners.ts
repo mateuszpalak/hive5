@@ -191,36 +191,65 @@ export interface Device {
   runnerVersion?: string | null;
   /** v2: may runs with runner `my-device` go here? (devices paired through a link: only after the owner confirms) */
   myDevice?: boolean;
-  /** herdr integration of this device (opt-in, docs/HIVE5-CORE.md §17); absent = off */
+  /**
+   * External workspace integrations of this device, keyed by tool (PLQ-543, D12, D54); a missing
+   * tool = off. Absent on servers older than PLQ-543 (they send only `herdr`).
+   */
+  integrations?: DeviceIntegrationSettings;
+  /** herdr integration of this device (opt-in, docs/HIVE5-CORE.md §17); absent = off. Same as `integrations.herdr` */
   herdr?: DeviceHerdrSettings;
 }
 
 /**
- * herdr (https://herdr.dev, terminal workspace manager for coding agents) on a device:
- * `export` = Hive5 sessions on the device appear in herdr ("Show sessions in herdr"),
- * `import` = herdr's agent sessions appear in Hive5 ("Show sessions from herdr").
+ * External workspace tools Hive5 integrates with (PLQ-543, D54): terminal workspace managers that
+ * show Hive5 sessions (export) and whose agent sessions Hive5 shows read-only (import). Each one is
+ * an experimental feature of its own, off by default (D46, D54). Only herdr exists so far.
  */
-export interface DeviceHerdrSettings {
+export const EXTERNAL_WORKSPACE_SOURCES = ['herdr'] as const;
+export type ExternalWorkspaceSource = (typeof EXTERNAL_WORKSPACE_SOURCES)[number];
+export const externalWorkspaceSourceSchema = z.enum(EXTERNAL_WORKSPACE_SOURCES);
+
+/**
+ * One external workspace tool on a device:
+ * `export` = Hive5 sessions on the device appear in the tool ("Show sessions in herdr"),
+ * `import` = the tool's agent sessions appear in Hive5 ("Show sessions from herdr").
+ */
+export interface DeviceWorkspaceSettings {
   export: boolean;
   import: boolean;
 }
 
-export const deviceHerdrSettingsSchema = z.object({ export: z.boolean(), import: z.boolean() }) satisfies z.ZodType<DeviceHerdrSettings>;
+export const deviceWorkspaceSettingsSchema = z.object({ export: z.boolean(), import: z.boolean() }) satisfies z.ZodType<DeviceWorkspaceSettings>;
+
+/** herdr (https://herdr.dev, terminal workspace manager for coding agents) on a device */
+export type DeviceHerdrSettings = DeviceWorkspaceSettings;
+export const deviceHerdrSettingsSchema = deviceWorkspaceSettingsSchema;
+
+/** Per-device integration switches keyed by tool (`runner_devices.integrations`); a missing tool = off. */
+export type DeviceIntegrationSettings = Partial<Record<ExternalWorkspaceSource, DeviceWorkspaceSettings>>;
+
+export const deviceIntegrationSettingsSchema = z.object({ herdr: deviceWorkspaceSettingsSchema.optional() }) satisfies z.ZodType<DeviceIntegrationSettings>;
 
 // ---------------------------------------------------------------------------------------------
 // Local sessions (agent sessions running outside Hive5 on a device, read-only)
 // ---------------------------------------------------------------------------------------------
 
-/** herdr's agent state (`done` = finished, not yet seen in herdr) */
+/** the tool's agent state (`done` = finished, not yet seen in the tool) */
 export type LocalSessionStatus = 'idle' | 'working' | 'blocked' | 'done' | 'unknown';
 
-/** An agent session the device found in herdr (reported by hive5-core, kept in server memory). */
+/** An agent session the device found in an external workspace tool (reported by hive5-core, kept in server memory). */
 export interface LocalSession {
-  /** `herdr:<herdr session>:<pane id or hc terminal address>`: unique per device */
+  /** `<source>:<workspace>:<pane id>` (herdr: `herdr:<herdr session>:<pane id or hc terminal address>`): unique per device */
   id: string;
-  source: 'herdr';
-  /** herdr session: `hc` / `hc-<session>` for herdr core (the Herdr app), `default` / a name for the herdr TUI */
-  herdrSession: string;
+  /** the tool that runs the session (PLQ-543) */
+  source: ExternalWorkspaceSource;
+  /**
+   * The tool's own instance the session lives in (herdr: its session, `hc` / `hc-<session>` for
+   * herdr core (the Herdr app), `default` / a name for the herdr TUI).
+   */
+  workspace: string;
+  /** @deprecated herdr only, the same as `workspace`; kept for clients and devices older than PLQ-543 */
+  herdrSession?: string;
   paneId: string;
   workspaceId: string;
   tabId: string;
@@ -241,28 +270,40 @@ const nullableText = (max: number) =>
     .nullable()
     .transform((v) => (v === null ? null : v.slice(0, max)));
 
-export const localSessionSchema = z.object({
-  id: z.string().min(1).max(200),
-  source: z.literal('herdr'),
-  herdrSession: z.string().min(1).max(64),
-  paneId: z.string().min(1).max(64),
-  workspaceId: z.string().max(64),
-  tabId: z.string().max(64),
-  agent: nullableText(80),
-  title: nullableText(200),
-  status: z.enum(LOCAL_SESSION_STATUSES).catch('unknown'),
-  cwd: nullableText(1000),
-  focused: z.boolean(),
-});
+/**
+ * A local session from a device. Devices older than PLQ-543 send only `herdrSession`, newer ones
+ * send `workspace` (and `herdrSession` for herdr, for older servers): the result always has
+ * `workspace`, and herdr sessions keep `herdrSession` for older clients.
+ */
+export const localSessionSchema = z
+  .object({
+    id: z.string().min(1).max(200),
+    source: externalWorkspaceSourceSchema,
+    workspace: z.string().min(1).max(64).optional(),
+    herdrSession: z.string().min(1).max(64).optional(),
+    paneId: z.string().min(1).max(64),
+    workspaceId: z.string().max(64),
+    tabId: z.string().max(64),
+    agent: nullableText(80),
+    title: nullableText(200),
+    status: z.enum(LOCAL_SESSION_STATUSES).catch('unknown'),
+    cwd: nullableText(1000),
+    focused: z.boolean(),
+  })
+  .refine((s) => (s.workspace ?? s.herdrSession) !== undefined, { message: 'workspace is required', path: ['workspace'] })
+  .transform(({ workspace, herdrSession, ...rest }): LocalSession => {
+    const ws = workspace ?? herdrSession ?? '';
+    return rest.source === 'herdr' ? { ...rest, workspace: ws, herdrSession: ws } : { ...rest, workspace: ws };
+  });
 
 /** Local sessions of one device, as the web UI gets them. */
 export interface DeviceLocalSessions {
   deviceId: Id;
   deviceName: string;
   online: boolean;
-  /** herdr answered on the device */
+  /** the tool answered on the device */
   available: boolean;
-  /** why herdr did not answer (Polish, from the device) */
+  /** why the tool did not answer (text from the device) */
   error: string | null;
   sessions: LocalSession[];
   updatedAt: IsoDate | null;
@@ -393,6 +434,9 @@ export const shareDeviceBodySchema = z.object({ userId: z.string().uuid() });
 export const updateDeviceBodySchema = z.object({
   name: z.string().trim().min(1).max(80).optional(),
   myDevice: z.boolean().optional(),
+  /** PLQ-543: the switches per tool; a tool given here wins over the older `herdr` field */
+  integrations: deviceIntegrationSettingsSchema.optional(),
+  /** the herdr switches (before PLQ-543; still accepted) */
   herdr: deviceHerdrSettingsSchema.optional(),
 });
 
@@ -551,8 +595,11 @@ export type RunnerServerMessage =
    * `lastSeq`; `abandon` = the server gave up on the run (grace expired / cancelled): stop it.
    */
   | { t: 'run.resume'; runId: Id; action: 'resume' | 'abandon'; lastSeq: number }
-  /** feature `local_sessions`: the device's opt-ins (sent after the hello and on every change) */
-  | { t: 'device.settings'; herdr: DeviceHerdrSettings }
+  /**
+   * feature `local_sessions`: the device's opt-ins (sent after the hello and on every change).
+   * `integrations` has every tool (PLQ-543); `herdr` repeats `integrations.herdr` for devices older than PLQ-543.
+   */
+  | { t: 'device.settings'; herdr: DeviceHerdrSettings; integrations: Required<DeviceIntegrationSettings> }
   /** feature `local_sessions`: recent text of a local session; answered with `local.read.result` */
   | { t: 'local.read'; requestId: string; sessionId: string; lines?: number }
   /** feature `local_sessions_live` (PLQ-470): open a live view of a herdr session; answered with `local.attach.result` */
@@ -640,10 +687,10 @@ export const runnerClientMessageSchema = z.discriminatedUnion('t', [
     /** PLQ-436: the device's hive5-core restarted mid-turn; the run waits for "Continue" */
     reason: z.enum(['restart']).optional(),
   }),
-  /** feature `local_sessions`: herdr sessions on the device (full snapshot, replaces the previous one) */
+  /** feature `local_sessions`: one tool's sessions on the device (full snapshot, replaces the previous one) */
   z.object({
     t: z.literal('local.sessions'),
-    source: z.literal('herdr'),
+    source: externalWorkspaceSourceSchema,
     available: z.boolean(),
     sessions: z.array(localSessionSchema).max(200),
     error: z.string().max(2000).nullable().optional(),

@@ -1,4 +1,4 @@
-import type { Device, Id } from '@hive/contracts';
+import { deviceIntegrationSettingsSchema, type Device, type DeviceIntegrationSettings, type DeviceWorkspaceSettings, type ExternalWorkspaceSource, type Id } from '@hive/contracts';
 import type { Queryable } from '../../sdk.ts';
 
 interface DeviceRow {
@@ -14,16 +14,24 @@ interface DeviceRow {
   revokedAt: string | null;
   sharedWith: Id[] | null;
   myDevice: boolean;
-  herdrExport: boolean;
-  herdrImport: boolean;
+  /** `runner_devices.integrations` (migration 811): switches per external workspace tool */
+  integrations: unknown;
+}
+
+/** the stored switches, every known tool present (a missing or unreadable one = off) */
+export function toIntegrations(raw: unknown): Required<DeviceIntegrationSettings> {
+  const parsed = deviceIntegrationSettingsSchema.safeParse(raw ?? {});
+  const stored = parsed.success ? parsed.data : {};
+  return { herdr: stored.herdr ?? { export: false, import: false } };
 }
 
 const SELECT = `
-  SELECT d.id, d.org_id, d.owner_id, u.name AS owner_name, d.name, d.os, d.runner_version, d.created_at, d.last_seen_at, d.revoked_at, d.my_device, d.herdr_export, d.herdr_import,
+  SELECT d.id, d.org_id, d.owner_id, u.name AS owner_name, d.name, d.os, d.runner_version, d.created_at, d.last_seen_at, d.revoked_at, d.my_device, d.integrations,
          coalesce((SELECT array_agg(s.user_id ORDER BY s.created_at) FROM runner_device_shares s WHERE s.device_id = d.id), '{}') AS shared_with
   FROM runner_devices d JOIN users u ON u.id = d.owner_id`;
 
 export function toDevice(row: DeviceRow, online: boolean): Device {
+  const integrations = toIntegrations(row.integrations);
   return {
     id: row.id,
     orgId: row.orgId,
@@ -38,7 +46,8 @@ export function toDevice(row: DeviceRow, online: boolean): Device {
     revokedAt: row.revokedAt,
     runnerVersion: row.runnerVersion,
     myDevice: row.myDevice !== false,
-    herdr: { export: row.herdrExport === true, import: row.herdrImport === true },
+    integrations,
+    herdr: integrations.herdr,
   };
 }
 
@@ -110,8 +119,10 @@ export class DevicesRepo {
     await this.#db`UPDATE runner_devices SET my_device = ${myDevice} WHERE id = ${id}`;
   }
 
-  async setHerdr(id: Id, herdr: { export: boolean; import: boolean }): Promise<void> {
-    await this.#db`UPDATE runner_devices SET herdr_export = ${herdr.export}, herdr_import = ${herdr.import} WHERE id = ${id}`;
+  /** store one tool's switches; the other tools' stay as they are */
+  async setIntegration(id: Id, source: ExternalWorkspaceSource, settings: DeviceWorkspaceSettings): Promise<void> {
+    const value = { export: settings.export, import: settings.import };
+    await this.#db`UPDATE runner_devices SET integrations = integrations || ${this.#db.json({ [source]: value } as never)} WHERE id = ${id}`;
   }
 
   async touch(id: Id, info: { runnerVersion?: string | undefined; os?: string | undefined }): Promise<void> {
