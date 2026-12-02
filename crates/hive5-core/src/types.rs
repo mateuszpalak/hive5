@@ -292,7 +292,8 @@ pub enum SandboxMode {
     #[default]
     None,
     Bwrap,
-    // macOS Seatbelt (`sandbox-exec`, §9.10); `auto` does not pick it yet
+    // macOS Seatbelt (`sandbox-exec`, §9.10); `auto` does not pick it (desktop runner jobs ask for
+    // it explicitly, PLQ-554)
     Seatbelt,
     Auto,
 }
@@ -304,6 +305,10 @@ pub struct IsolationOptions {
     pub sandbox: Option<SandboxMode>,
     pub required: Option<bool>,
     pub writable_paths: Option<Vec<String>>,
+    /// extra read-only paths inside the sandbox (PLQ-554): absolute, existing, never `/` and never
+    /// a directory that holds the daemon's state dir; without a sandbox they change nothing
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub readable_paths: Option<Vec<String>>,
     /// `true` / absent = direct network, `false` = none inside bwrap, or a `NetworkPolicy` object
     pub network: Option<NetworkOption>,
     pub limits: Option<IsolationLimits>,
