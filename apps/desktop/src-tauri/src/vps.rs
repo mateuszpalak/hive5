@@ -24,9 +24,11 @@
 //! - **Secrets over stdin.** The remote command is built only from validated values, each in POSIX
 //!   single quotes ([`shell_quote`]). The pairing token and the Tailscale auth key never appear in
 //!   an argv (local or remote): they are the first two lines on ssh's stdin, read by the remote
-//!   script and piped into `runner.sh --token-stdin` / `tailscale up --auth-key=file:/dev/stdin`.
-//!   Because `runner.sh` then reads the token from stdin, the script downloads `runner.sh` to a
-//!   private temp dir instead of `curl ... | sh` (whose stdin is the script itself).
+//!   script and piped into `runner.sh --token-stdin [--tailscale-auth-key-stdin]` (the flags of
+//!   `runnerInstallStdinFlags` in `packages/contracts/src/runner-install.ts`); runner.sh itself
+//!   joins the tailnet before pairing (PLQ-532). Because `runner.sh` then reads the secrets from
+//!   stdin, the script downloads `runner.sh` to a private temp dir instead of `curl ... | sh`
+//!   (whose stdin is the script itself).
 //! - Output lines streamed to the webview are bounded and have the token, the auth key and any
 //!   `hive_rpt_...` / `tskey-...` value masked. Cancel and the overall timeout kill the local process
 //!   group (ssh and a `ProxyCommand`); the remote installer is safe to run again.
@@ -52,7 +54,6 @@ use crate::ipc::{VpsHostKey, VpsInstallArgs, VpsInstallResult, VpsLoginCheck, Vp
 
 /// the installer every install runs (PLQ-506); `runner.sh` itself downloads `hive5-core`
 pub const RUNNER_URL: &str = "https://hive5.run/runner.sh";
-const TAILSCALE_INSTALL_URL: &str = "https://tailscale.com/install.sh";
 /// Tauri event with [`InstallEvent`]s
 pub const INSTALL_EVENT: &str = "vps://install";
 
@@ -74,6 +75,8 @@ const EXIT_CURL_MISSING: i32 = 92;
 const EXIT_SUDO_MISSING: i32 = 93;
 /// runner.sh: the server rejected the pairing token
 const EXIT_TOKEN_REJECTED: i32 = 4;
+/// runner.sh: joining the tailnet failed (PLQ-532)
+const EXIT_TAILSCALE_FAILED: i32 = 5;
 /// prefix of the remote script's own status lines (`hive5-desktop: step:download`)
 const MARKER: &str = "hive5-desktop: ";
 
@@ -636,20 +639,24 @@ fn invalid_args(why: &str) -> CommandError {
     vps_err(VpsErrorCode::InvalidArgs, why)
 }
 
-/// A tailnet address or MagicDNS name: plain http is fine there (WireGuard encrypts it).
-fn is_tailnet_host(host: &url::Host<&str>) -> bool {
+/// A private-network host: a tailnet address or MagicDNS name (WireGuard encrypts it), a
+/// private / loopback address, a single-label name (`http://hive:3560`) or a local-only domain.
+/// The contract (`RUNNER_SERVER_URL_RE`) and runner.sh allow `http://` "on a private network";
+/// the desktop refuses plain http to a public host so the pairing token never crosses the
+/// internet unencrypted.
+fn is_private_host(host: &url::Host<&str>) -> bool {
     match host {
         url::Host::Ipv4(ip) => {
             let o = ip.octets();
-            o[0] == 100 && (64..128).contains(&o[1])
+            (o[0] == 100 && (64..128).contains(&o[1])) || ip.is_private() || ip.is_loopback() || ip.is_link_local()
         }
-        url::Host::Ipv6(ip) => ip.segments()[..3] == [0xfd7a, 0x115c, 0xa1e0],
-        url::Host::Domain(d) => d.ends_with(".ts.net"),
+        url::Host::Ipv6(ip) => ip.segments()[..3] == [0xfd7a, 0x115c, 0xa1e0] || (ip.segments()[0] & 0xfe00) == 0xfc00 || ip.is_loopback(),
+        url::Host::Domain(d) => !d.contains('.') || [".ts.net", ".local", ".internal", ".lan", ".home.arpa"].iter().any(|s| d.ends_with(s)),
     }
 }
 
-/// `https://...`, or `http://` to a tailnet host; no credentials, query or fragment; characters
-/// runner.sh accepts. Returned without a trailing slash.
+/// `https://...`, or `http://` to a private-network host; no credentials, query or fragment;
+/// characters runner.sh accepts. Returned without a trailing slash.
 pub fn validate_server_url(raw: &str) -> CommandResult<String> {
     if raw.len() > 300 || raw.chars().any(|c| c.is_whitespace() || c.is_control()) {
         return Err(invalid_args("the server URL is too long or has whitespace"));
@@ -658,8 +665,8 @@ pub fn validate_server_url(raw: &str) -> CommandResult<String> {
     let host = url.host().ok_or_else(|| invalid_args("the server URL has no host"))?;
     match url.scheme() {
         "https" => {}
-        "http" if is_tailnet_host(&host) => {}
-        "http" => return Err(invalid_args("the server URL must use https:// (http:// only to a tailnet address)")),
+        "http" if is_private_host(&host) => {}
+        "http" => return Err(invalid_args("the server URL must use https:// (http:// only on a private network or a tailnet)")),
         _ => return Err(invalid_args("the server URL must start with https://")),
     }
     if !url.username().is_empty() || url.password().is_some() || url.query().is_some() || url.fragment().is_some() {
@@ -681,11 +688,10 @@ pub fn valid_auth_key(k: &str) -> bool {
     k.strip_prefix("tskey-auth-").is_some_and(|r| (8..=200).contains(&r.len()) && r.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'))
 }
 
+/// `RUNNER_DEVICE_NAME_RE` of the contract (after trimming): 1-80 of letters, digits, spaces and
+/// `. _ -`, not starting with a space.
 fn valid_device_name(n: &str) -> bool {
-    (1..=64).contains(&n.len())
-        && n.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | ' ' | '-'))
-        && !n.starts_with(['-', ' '])
-        && !n.ends_with(' ')
+    (1..=80).contains(&n.len()) && n.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | ' ' | '-')) && !n.starts_with(' ')
 }
 
 impl InstallPlan {
@@ -696,7 +702,7 @@ impl InstallPlan {
         }
         let name = args.name.map(|n| n.trim().to_string()).filter(|n| !n.is_empty());
         if name.as_deref().is_some_and(|n| !valid_device_name(n)) {
-            return Err(invalid_args("the device name may contain letters, digits, spaces and . _ - (at most 64)"));
+            return Err(invalid_args("the device name may contain letters, digits, spaces and . _ - (at most 80)"));
         }
         let tailscale_auth_key = args.tailscale_auth_key.filter(|k| !k.is_empty());
         if tailscale_auth_key.as_deref().is_some_and(|k| !valid_auth_key(k)) {
@@ -718,30 +724,22 @@ impl InstallPlan {
         format!("{}\n{}\n", self.pairing_token, self.tailscale_auth_key.as_deref().unwrap_or("")).into_bytes()
     }
 
-    /// The POSIX sh script run on the VPS. Values are single-quoted; secrets come from stdin.
+    /// The POSIX sh script run on the VPS. Values are single-quoted; secrets come from stdin and
+    /// go on to runner.sh's stdin (the token line, then the auth key line, as
+    /// `runnerInstallStdin` of the contract), with the flags of `runnerInstallStdinFlags`.
     pub fn remote_script(&self) -> String {
-        let mut runner_args = format!("--server {} --token-stdin", shell_quote(&self.server_url));
+        let mut runner_args = format!("--server {}", shell_quote(&self.server_url));
         if let Some(n) = &self.name {
             runner_args.push_str(&format!(" --name {}", shell_quote(n)));
         }
-        let tailscale = if self.tailscale_auth_key.is_some() {
-            format!(
-                "say step:tailscale
-if ! command -v tailscale >/dev/null 2>&1; then
-  curl -fsSL --proto '=https' --tlsv1.2 {ts} -o \"$d/tailscale.sh\"
-  $S sh \"$d/tailscale.sh\"
-fi
-if $S tailscale status >/dev/null 2>&1; then
-  say tailscale:already-connected
-else
-  printf '%s{nl}' \"$k\" | $S tailscale up --auth-key=file:/dev/stdin
-fi
-",
-                ts = shell_quote(TAILSCALE_INSTALL_URL),
-                nl = NEWLINE_ESCAPE,
-            )
+        runner_args.push_str(" --token-stdin");
+        // runner.sh joins the tailnet first (exit 5 when that fails); its "joined" line moves the
+        // progress on to `runner` (`runner_line_step`)
+        let (step, secrets) = if self.tailscale_auth_key.is_some() {
+            runner_args.push_str(" --tailscale-auth-key-stdin");
+            ("tailscale", format!("printf '%s{nl}%s{nl}' \"$t\" \"$k\"", nl = NEWLINE_ESCAPE))
         } else {
-            String::new()
+            ("runner", format!("printf '%s{nl}' \"$t\"", nl = NEWLINE_ESCAPE))
         };
         format!(
             "set -eu
@@ -762,8 +760,8 @@ d=$(mktemp -d)
 trap 'rm -rf \"$d\"' EXIT
 say step:download
 curl -fsSL --proto '=https' --tlsv1.2 {runner} -o \"$d/runner.sh\"
-{tailscale}say step:runner
-printf '%s{nl}' \"$t\" | $S sh \"$d/runner.sh\" {runner_args}
+say step:{step}
+{secrets} | $S sh \"$d/runner.sh\" {runner_args}
 say step:done
 ",
             marker = MARKER,
@@ -817,6 +815,12 @@ pub enum InstallEvent {
     Line { install_id: String, stream: Stream, text: String },
 }
 
+/// runner.sh's own line after the tailnet step (`Hive5: joined the tailnet ...`, or the machine
+/// was in a tailnet already): the install goes on with the runner itself.
+fn runner_line_step(line: &str) -> Option<InstallStep> {
+    (line.starts_with("Hive5: joined the tailnet") || line.starts_with("Hive5: this machine is in a tailnet already")).then_some(InstallStep::Runner)
+}
+
 fn parse_marker(line: &str) -> Option<Result<InstallStep, VpsErrorCode>> {
     let rest = line.strip_prefix(MARKER)?;
     Some(match rest {
@@ -845,6 +849,7 @@ pub fn install_failure(code: Option<i32>, marker: Option<VpsErrorCode>, stderr_t
     match code {
         Some(EXIT_SUDO_PASSWORD) => vps_err(VpsErrorCode::SudoPasswordRequired, detail),
         Some(EXIT_TOKEN_REJECTED) => vps_err(VpsErrorCode::PairingTokenRejected, detail),
+        Some(EXIT_TAILSCALE_FAILED) => vps_err(VpsErrorCode::TailscaleJoinFailed, detail),
         Some(255) => vps_err(classify_ssh(stderr_tail), detail),
         Some(c) => vps_err(VpsErrorCode::InstallFailed, format!("the installer exited with code {c}: {detail}")),
         None => vps_err(VpsErrorCode::InstallFailed, format!("the installer was stopped by a signal: {detail}")),
@@ -966,6 +971,9 @@ pub async fn run_install(
             None => {
                 if line.trim().is_empty() {
                     return;
+                }
+                if let Some(step) = runner_line_step(&line) {
+                    emit(InstallEvent::Step { install_id: install_id.into(), step });
                 }
                 if stream == Stream::Stderr {
                     stderr_tail.push_back(line.clone());
@@ -1159,12 +1167,20 @@ mod tests {
         let ok = InstallPlan::from_args(args("https://hive.example.com/", TOKEN)).unwrap();
         assert_eq!(ok.server_url, "https://hive.example.com");
         assert_eq!(InstallPlan::from_args(args("https://hive.example.com:8443/base", TOKEN)).unwrap().server_url, "https://hive.example.com:8443/base");
-        for url in ["http://100.101.102.103:3000", "http://hive.example-b.ts.net", "http://[fd7a:115c:a1e0::5]:3000"] {
+        for url in [
+            "http://100.101.102.103:3000",
+            "http://hive.example-b.ts.net",
+            "http://[fd7a:115c:a1e0::5]:3000",
+            "http://192.168.1.2:3000",
+            "http://10.0.0.5",
+            "http://hive:3560",
+            "http://hive.internal:3560",
+        ] {
             assert!(InstallPlan::from_args(args(url, TOKEN)).is_ok(), "{url}");
         }
         for url in [
             "http://hive.example.com",
-            "http://192.168.1.2:3000",
+            "http://8.8.8.8:3000",
             "ftp://hive.example.com",
             "https://user:pw@hive.example.com",
             "https://hive.example.com/?x=1",
@@ -1186,7 +1202,10 @@ mod tests {
         a.tailscale_auth_key = Some(AUTH_KEY.into());
         let plan = InstallPlan::from_args(a).unwrap();
         assert_eq!(plan.name.as_deref(), Some("vps 1.prod_x"));
-        for name in ["-x", "a'b", "a;b", "a$b", &"n".repeat(65)] {
+        let mut a = args("https://h.example.com", TOKEN);
+        a.name = Some("n".repeat(80));
+        assert!(InstallPlan::from_args(a).is_ok(), "80 characters, as RUNNER_DEVICE_NAME_RE");
+        for name in ["a'b", "a;b", "a$b", "a\tb", &"n".repeat(81)] {
             let mut a = args("https://h.example.com", TOKEN);
             a.name = Some(name.into());
             assert!(InstallPlan::from_args(a).is_err(), "{name}");
@@ -1210,14 +1229,20 @@ mod tests {
         assert!(!cmd.contains(TOKEN) && !cmd.contains(AUTH_KEY), "secrets go over stdin");
         assert!(cmd.starts_with("sh -c '"));
         let script = plan.remote_script();
-        assert!(script.contains("--server 'https://hive.example.com' --token-stdin --name 'vps 1'"));
+        // the flags of runnerInstallStdinFlags (packages/contracts/src/runner-install.ts)
+        assert!(script.contains("--server 'https://hive.example.com' --name 'vps 1' --token-stdin --tailscale-auth-key-stdin\n"), "{script}");
+        assert!(script.contains("printf '%s\\n%s\\n' \"$t\" \"$k\" | $S sh \"$d/runner.sh\""), "{script}");
         assert!(script.contains("curl -fsSL --proto '=https' --tlsv1.2 'https://hive5.run/runner.sh'"));
         assert!(script.contains("sudo -n true"));
-        assert!(script.contains("tailscale up --auth-key=file:/dev/stdin"));
+        assert!(script.contains("say step:tailscale"));
+        assert!(!script.contains("tailscale up") && !script.contains("tailscale.com"), "runner.sh joins the tailnet itself");
         assert_eq!(script.matches('\\').count(), 3, "only the printf newlines: {script}");
         assert_eq!(plan.stdin(), format!("{TOKEN}\n{AUTH_KEY}\n").into_bytes());
         let plain = InstallPlan::from_args(args("https://hive.example.com", TOKEN)).unwrap();
-        assert!(!plain.remote_script().contains("tailscale"));
+        let plain_script = plain.remote_script();
+        assert!(!plain_script.contains("tailscale"), "{plain_script}");
+        assert!(plain_script.contains("printf '%s\\n' \"$t\" | $S sh \"$d/runner.sh\" --server 'https://hive.example.com' --token-stdin\n"), "{plain_script}");
+        assert!(plain_script.contains("say step:runner"));
         assert_eq!(plain.stdin(), format!("{TOKEN}\n\n").into_bytes());
     }
 
@@ -1325,6 +1350,7 @@ mod tests {
         assert_eq!(code(install_failure(Some(1), None, "sudo: a password is required", "")), VpsErrorCode::SudoPasswordRequired);
         assert_eq!(code(install_failure(Some(90), Some(VpsErrorCode::SudoPasswordRequired), "", "")), VpsErrorCode::SudoPasswordRequired);
         assert_eq!(code(install_failure(Some(4), None, "rejected", "")), VpsErrorCode::PairingTokenRejected);
+        assert_eq!(code(install_failure(Some(5), None, "hive5: could not join the tailnet", "")), VpsErrorCode::TailscaleJoinFailed);
         assert_eq!(code(install_failure(Some(255), None, "Permission denied (publickey).", "")), VpsErrorCode::AuthFailed);
         assert_eq!(code(install_failure(Some(1), None, "", "boom")), VpsErrorCode::InstallFailed);
         assert_eq!(code(install_failure(None, None, "", "")), VpsErrorCode::InstallFailed);
@@ -1418,6 +1444,24 @@ mod tests {
         }
 
         #[tokio::test]
+        async fn runner_sh_tailnet_lines_move_the_steps_on() {
+            let script = "printf 'hive5-desktop: step:tailscale\\n'; echo 'Hive5: joined the tailnet as 100.64.0.9'; printf 'hive5-desktop: step:done\\n'";
+            let (result, ev) = run_sh(script, Duration::from_secs(20), None).await;
+            result.unwrap();
+            let steps: Vec<InstallStep> = ev
+                .iter()
+                .filter_map(|e| match e {
+                    InstallEvent::Step { step, .. } => Some(*step),
+                    InstallEvent::Line { .. } => None,
+                })
+                .collect();
+            assert_eq!(steps, [InstallStep::Connect, InstallStep::Tailscale, InstallStep::Runner, InstallStep::Done]);
+            assert!(lines(&ev).contains(&"Hive5: joined the tailnet as 100.64.0.9".to_string()));
+            let (r, _) = run_sh("echo 'hive5: could not join the tailnet' >&2; exit 5", Duration::from_secs(20), None).await;
+            assert!(matches!(r, Err(CommandError::Vps { code: VpsErrorCode::TailscaleJoinFailed, .. })), "{r:?}");
+        }
+
+        #[tokio::test]
         async fn cancel_and_timeout_kill_the_process_group() {
             let started = std::time::Instant::now();
             let (r, ev) = run_sh("echo before; sleep 30 & wait", Duration::from_secs(60), Some(Duration::from_millis(500))).await;
@@ -1453,24 +1497,24 @@ mod tests {
                 std::fs::write(&p, format!("#!/bin/sh\n{body}\n")).unwrap();
                 std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
             };
-            // curl -fsSL --proto =https --tlsv1.2 URL -o FILE: a runner.sh that reports what it got
+            // curl -fsSL --proto =https --tlsv1.2 URL -o FILE: a runner.sh that reads stdin like the
+            // real one (the token line, then the auth key line) and reports what it got
             write(
                 "curl",
                 r#"out=''; url=''; while [ $# -gt 0 ]; do case $1 in -o) out=$2; shift 2;; -*) shift;; *) url=$1; shift;; esac; done
 cat > "$out" <<'EOF'
-tok=$(head -c 4096)
+data=$(head -c 8192)
+tok=$(printf '%s\n' "$data" | sed -n 1p)
+key=$(printf '%s\n' "$data" | sed -n 2p)
 printf 'runner args:'; for a in "$@"; do printf ' [%s]' "$a"; done; printf '\n'
 [ "$tok" = "$EXPECT_TOKEN" ] && echo 'runner got the token' || echo 'runner token mismatch'
+case " $* " in *' --tailscale-auth-key-stdin '*) [ "$key" = "$EXPECT_KEY" ] && echo 'Hive5: joined the tailnet as 100.64.0.9' || echo 'runner key mismatch';; esac
 EOF
 echo "fetched $url""#,
             );
             write(
                 "sudo",
                 r#"[ "$1" = -n ] || exit 64; shift; if [ "${FAKE_SUDO:-ok}" = deny ]; then echo 'sudo: a password is required' >&2; exit 1; fi; exec "$@""#,
-            );
-            write(
-                "tailscale",
-                r#"case $1 in status) exit 1;; up) k=$(cat "${2#--auth-key=file:}"); [ "$k" = "$EXPECT_KEY" ] && echo 'tailscale got the key' || echo 'tailscale key mismatch';; esac"#,
             );
             let mut a = args("https://hive.example.com/base", TOKEN);
             a.name = Some("vps 1".into());
@@ -1507,8 +1551,14 @@ echo "fetched $url""#,
             let (r, ev) = run("ok").await;
             let all = lines(&ev);
             assert!(r.is_ok(), "{r:?} {all:?}");
-            assert!(all.contains(&"runner args: [--server] [https://hive.example.com/base] [--token-stdin] [--name] [vps 1]".to_string()), "{all:?}");
-            assert!(all.contains(&"runner got the token".to_string()) && all.contains(&"tailscale got the key".to_string()), "{all:?}");
+            // the flags of runnerInstallStdinFlags; runner.sh joins the tailnet itself
+            assert!(
+                all.contains(
+                    &"runner args: [--server] [https://hive.example.com/base] [--name] [vps 1] [--token-stdin] [--tailscale-auth-key-stdin]".to_string()
+                ),
+                "{all:?}"
+            );
+            assert!(all.contains(&"runner got the token".to_string()) && all.contains(&"Hive5: joined the tailnet as 100.64.0.9".to_string()), "{all:?}");
             assert!(all.contains(&"fetched https://hive5.run/runner.sh".to_string()), "{all:?}");
             let steps: Vec<InstallStep> = ev
                 .iter()
