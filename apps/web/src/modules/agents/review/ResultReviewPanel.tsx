@@ -11,6 +11,7 @@ import { filesLabel } from './diff-rows';
 import { AgentComposer, CommentableDiff, DiffFileList, EarlierComments } from './DiffComments';
 import type { DiffMode } from './ResultDiffView';
 import { reviewMessages } from './messages';
+import { VersionModels } from './CodeReview';
 
 const { t, rich } = reviewMessages;
 
@@ -130,6 +131,9 @@ export function ResultReviewPanel({ review, className }: { review: ResultReview;
           />
         )}
       </div>
+
+      {/* PLQ-542 (D28, D52): which model wrote this version and which ones reviewed it */}
+      <VersionModels version={version} />
 
       <DecisionBar review={review} version={version} drafts={drafts} composing={composing || drafts.length > 0} onCompose={setComposing} onShowLatest={() => setSelected(review.latestVersion)} />
 

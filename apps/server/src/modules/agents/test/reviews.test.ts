@@ -3,7 +3,17 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { reviewDiffResponseSchema, reviewResponseSchema, reviewsByRunsResponseSchema, type AuthTokenResponse, type ResultDiff, type ResultReview, type Task, type TasksService } from '@hive/contracts';
+import {
+  reviewDiffResponseSchema,
+  reviewResponseSchema,
+  reviewsByRunsResponseSchema,
+  type AgentRunWorkSummary,
+  type AuthTokenResponse,
+  type ResultDiff,
+  type ResultReview,
+  type Task,
+  type TasksService,
+} from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 import { parseHunks, ReviewGit } from '../review-git.ts';
@@ -284,6 +294,51 @@ describe('review git plumbing', () => {
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
+  });
+
+  it('PLQ-542 (D28, D52): a version names its author model and the review runs of it; a review run summary carries its findings count', async () => {
+    const agent = await createAgent();
+    const task = newTask(42);
+    const writer = await runOnTask(agent, task, write('src/pay.ts', 'export const a = 1;\nexport const b = 5;\n'));
+    const before = (await api<{ review: ResultReview }>('GET', `/api/agents/runs/${writer}/review`, owner.token)).body.review;
+    expect(before.versions[0]).toMatchObject({ author: { provider: 'claude', model: 'sonnet' }, reviewers: [] });
+
+    // a code review run of the same task (a reviewer chosen for the run, D52); the fake provider echoes the prompt
+    const block = JSON.stringify({
+      verdict: 'request_changes',
+      findings: [
+        { severity: 'blocker', title: 'Wrong constant', file: 'src/pay.ts', lineStart: 2 },
+        { severity: 'nit', title: 'Name' },
+      ],
+    });
+    const handle = await t.services.agents.runAgent(agent.id, {
+      prompt: ['Review the change', '', '```json', block, '```'].join('\n'),
+      actingUserId: owner.user.id,
+      context: { taskId: task.id, projectId },
+      reviewer: { kind: 'model', provider: 'claude', model: 'sonnet' },
+    });
+    await finish(handle.runId);
+    // an ordinary run of the same task is no review
+    await runOnTask(agent, task, 'just a question');
+
+    const after = (await api<{ review: ResultReview }>('GET', `/api/agents/reviews/${before.id}`, owner.token)).body.review;
+    expect(after.latestVersion).toBe(1);
+    expect(after.versions[0]!.reviewers).toEqual([{ runId: handle.runId, provider: 'claude', model: 'sonnet', workflowRunId: null, status: 'succeeded' }]);
+    // the wire schema accepts the new fields
+    expect(reviewResponseSchema.safeParse({ review: after }).success).toBe(true);
+
+    // the chat card reads the batched work summary: only the review run carries a review line
+    const summaries = await api<{ summaries: (AgentRunWorkSummary & { runId: string })[] }>('GET', `/api/agents/runs/summaries?ids=${handle.runId},${writer}`, owner.token);
+    expect(summaries.body.summaries.find((x) => x.runId === handle.runId)!.review).toMatchObject({
+      provider: 'claude',
+      model: 'sonnet',
+      reason: 'model',
+      verdict: 'request_changes',
+      findings: 2,
+      blockers: 1,
+      majors: 0,
+    });
+    expect(summaries.body.summaries.find((x) => x.runId === writer)!.review).toBeUndefined();
   });
 
   it('parses hunks, builds revision contexts and pull request links', () => {

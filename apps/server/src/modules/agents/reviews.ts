@@ -13,6 +13,7 @@ import {
   type ResultPerson,
   type ResultReview,
   type ResultReviewStatus,
+  type ResultVersionReviewer,
   type ResultVersionStatus,
 } from '@hive/contracts';
 import type { Localizable, ModuleContext, Queryable } from '../../sdk.ts';
@@ -334,7 +335,38 @@ export class ResultReviews {
 
   async get(reviewId: Id, viewer: ReviewActor, orgId?: Id): Promise<ResultReview | null> {
     const found = await this.#readable(reviewId, viewer.id, orgId);
-    return found ? this.#toWire(found.row, found.versions, viewer) : null;
+    if (!found) return null;
+    const reviewers = await this.#reviewerRuns(found.row, found.versions, viewer.id);
+    return this.#toWire(found.row, found.versions, viewer, found.runs, reviewers);
+  }
+
+  /**
+   * PLQ-542 (D52): code review runs of each version: runs with a reviewer choice in the review's
+   * task, started after the version and before the next one. Only runs the viewer may read are
+   * listed (D11); each is told by its provider and model, not its content.
+   */
+  async #reviewerRuns(row: ReviewRow, versions: VersionRow[], viewerId: Id): Promise<Map<number, ResultVersionReviewer[]>> {
+    const out = new Map<number, ResultVersionReviewer[]>();
+    const first = versions[0];
+    if (!row.taskId || !first) return out;
+    const ids = await this.#ctx.db<{ id: Id }[]>`
+      SELECT id FROM agent_runs
+      WHERE context ? 'reviewer' AND context ->> 'taskId' = ${row.taskId} AND org_id = ${row.orgId} AND started_at >= ${first.createdAt}
+      ORDER BY started_at LIMIT 50`;
+    if (!ids.length) return out;
+    const runs = await repo.getRuns(
+      this.#ctx.db,
+      ids.map((r) => r.id),
+    );
+    const role = await this.#ctx.auth.getOrgRole(viewerId, row.orgId);
+    const readable = await this.#access.filter(viewerId, runs, role);
+    for (const run of readable.sort((a, b) => a.startedAt.localeCompare(b.startedAt))) {
+      const version = versions.findLast((v) => new Date(v.createdAt).getTime() <= new Date(run.startedAt).getTime());
+      if (!version) continue;
+      const workflowRunId = typeof run.context.workflowRunId === 'string' ? run.context.workflowRunId : null;
+      out.set(version.version, [...(out.get(version.version) ?? []), { runId: run.id, provider: run.provider, model: run.model, workflowRunId, status: run.status }]);
+    }
+    return out;
   }
 
   /** The review a run produced a version for (or is revising). */
@@ -357,7 +389,8 @@ export class ResultReviews {
     return { runs: rows.filter((r) => visible.has(r.reviewId)), reviews };
   }
 
-  async #toWire(row: ReviewRow, versions: VersionRow[], viewer: ReviewActor): Promise<ResultReview> {
+  async #toWire(row: ReviewRow, versions: VersionRow[], viewer: ReviewActor, runs: AgentRunDetails[] = [], reviewers = new Map<number, ResultVersionReviewer[]>()): Promise<ResultReview> {
+    const runById = new Map(runs.map((r) => [r.id, r]));
     const ids = [row.acceptedBy, row.mergedBy, ...versions.flatMap((v) => [v.decidedBy, v.feedbackBy])].filter((id): id is Id => Boolean(id));
     const names = await repo.userNames(this.#ctx.db, ids);
     const person = (id: Id | null): ResultPerson | null => (id ? { id, name: names.get(id) ?? null } : null);
@@ -403,6 +436,9 @@ export class ResultReviews {
         decidedBy: person(v.decidedBy),
         decidedAt: v.decidedAt,
         createdAt: v.createdAt,
+        // PLQ-542 (D28, D52): which model wrote this version and which ones reviewed it
+        author: runById.has(v.runId) ? { provider: runById.get(v.runId)!.provider, model: runById.get(v.runId)!.model } : null,
+        reviewers: reviewers.get(v.version) ?? [],
       })),
       canDecide: viewer.client !== 'api' && row.status !== 'merged',
       createdAt: row.createdAt,

@@ -13,6 +13,9 @@ const navigate = vi.fn();
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
   ...(await vi.importActual<object>('@/lib/composer-tokens')),
+  ...(await vi.importActual<object>('@/app/review-findings/ReviewFindingsPanel')),
+  ...(await vi.importActual<object>('@/app/review-findings/messages')),
+  useProviderNames: () => ({ claude: 'Claude', codex: 'Codex' }),
   api: { get: (...args: unknown[]) => get(...args), post: (...args: unknown[]) => post(...args), delete: (...args: unknown[]) => del(...args) },
   useSession: () => ({ user: { id: 'u1', name: 'Ala' }, org: { id: 'o1' }, hasRole: () => false }),
   useWsEvent: () => undefined,

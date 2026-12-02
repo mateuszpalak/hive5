@@ -1,7 +1,7 @@
 import type { AgentApprovalsResponse, AgentDetailResponse, AgentResponse, AgentRunDetailResponse, AgentRunResponse, AgentRunsResponse, AgentsResponse, AgentsRuntimeResponse } from '@hive/contracts';
 import type { FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { approvalRisk, roleAtLeast, summarizeActivity, type AgentRunContext, type Id } from '@hive/contracts';
+import { approvalRisk, reviewLineOfRun, roleAtLeast, summarizeActivity, type AgentRunContext, type Id } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, forbidden, notFound, sm } from '../../sdk.ts';
 import { activityFromEvents, type ActivityEvent } from './activity.ts';
@@ -259,7 +259,10 @@ export function registerRoutes(
         (events.get(run.id) ?? []).map((e) => ({ seq: e.seq, data: e.data as ActivityEvent, createdAt: e.createdAt })),
         { cwd: run.cwd },
       );
-      return summarizeActivity(rows, { id: run.id, status: run.status, startedAt: run.startedAt, finishedAt: run.finishedAt });
+      const summary = summarizeActivity(rows, { id: run.id, status: run.status, startedAt: run.startedAt, finishedAt: run.finishedAt });
+      // PLQ-542 (D52): a code review run gets its models and findings count (the chat card)
+      const review = reviewLineOfRun(run);
+      return review ? { ...summary, review } : summary;
     });
     return { summaries };
   });
