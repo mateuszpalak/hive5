@@ -42,6 +42,7 @@ export function errorCodeMessage(code: ErrorCode): string {
     case 'forbidden':
     case 'owner_command_denied':
     case 'agent_invocation_denied':
+    case 'agent_network_not_permitted':
       return t('error.forbidden');
     case 'not_found':
       return t('error.notFound');

@@ -7,6 +7,7 @@ import type { CatalogItemDetail, CatalogItemView } from '@hive/contracts';
 import { defaultValues } from './AgentForm';
 import { useAgentOptions } from './api';
 import { AgentAvatar } from './components';
+import { NetworkAccessField } from './network';
 import { ProviderModelFields } from './ProviderFields';
 import { useCreateAgents } from './create-agents';
 import { missingDependencies, stashFullFormDraft, templateFields, valuesFromTemplate } from './new-agent';
@@ -329,6 +330,7 @@ function CustomizeStep({
           showProvider={choosable.length > 1}
           onChange={(patch) => setV((prev) => ({ ...prev, ...patch }))}
         />
+        <NetworkAccessField compact value={v.network} onChange={(n) => set('network', n)} provider={v.provider} />
         {missing.length > 0 && (
           <p className="flex items-start gap-2 text-xs text-muted">
             <Info className="mt-px size-3.5 shrink-0" aria-hidden />

@@ -15,6 +15,7 @@ import { RunLimitPause } from './limit-guard';
 import { RunPlans } from './plan-first';
 import { AgentAvatar, RunStatusBadge } from './components';
 import { duration, formatUsage, PAYER_RULE_LABEL, preview, pretty, relativeTime, RUN_TRIGGER_LABEL, runTitle } from './format';
+import { RunNetworkNote } from './network';
 import { RunSandboxNote, RunWhereBadge, sandboxNotices, SteerBox } from './RunWhere';
 import { buildTranscript, mergeEvents, splitToolName, type TranscriptItem } from './transcript';
 import type { AgentApproval } from './types';
@@ -365,6 +366,7 @@ export function RunPage() {
               <span>{t('page.restricted', { restrictions: restrictions.join('; ') })}</span>
             </p>
           )}
+          <RunNetworkNote network={run.network} />
           <RunSandboxNote run={run} notices={sandboxNotices(transcript.items.flatMap((i) => (i.kind === 'thinking' ? [i.text] : [])))} />
           <RunUsageSummary runId={run.id} />
           {/* PLQ-433: the plan waiting for approval, and the record of every version */}

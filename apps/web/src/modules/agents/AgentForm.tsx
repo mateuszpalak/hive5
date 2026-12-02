@@ -5,6 +5,7 @@ import { Bot, Check, Plug, Search, Sparkles, Trash2 } from 'lucide-react';
 import {
   AGENT_INVOCATION_MODES,
   DEFAULT_AGENT_GUARDS,
+  DEFAULT_AGENT_NETWORK,
   DEFAULT_AGENT_INVOCATION_POLICY,
   type AgentGuardSettings,
   type AgentInvocationMode,
@@ -15,6 +16,7 @@ import { api, coreKeys, lazyRecord, ServerSandboxWarning, useSession } from '@/s
 import { Avatar, Badge, Button, Card, CardHeader, cn, ConfirmDialog, DEFAULT_MASCOT, EmptyState, Field, Input, PageHeader, Select, Spinner, Switch, Textarea, toast } from '@/ui';
 import { useAgent, useAgentOptions, useDeleteAgent, useRunnerDevices, useSaveAgent } from './api';
 import { AgentAvatar, ChipsInput } from './components';
+import { NetworkAccessField } from './network';
 import { PlanFirstSwitch, providerPlanSupport } from './plan-first';
 import { ProviderModelFields } from './ProviderFields';
 import { ReviewModelField } from './ReviewModelField';
@@ -46,6 +48,7 @@ export function defaultValues(agent?: AgentDetails | null): AgentFormValues {
     guards: agent?.guards ?? DEFAULT_AGENT_GUARDS,
     planFirst: agent?.planFirst ?? false,
     reviewModels: agent?.reviewModels?.length ? agent.reviewModels : null,
+    network: agent?.network ?? DEFAULT_AGENT_NETWORK,
   };
 }
 
@@ -454,6 +457,7 @@ export function AgentForm({
         <PermissionsField value={v.permissions} onChange={(p) => set('permissions', p)} />
         <PlanFirstSwitch checked={v.planFirst} onChange={(on) => set('planFirst', on)} support={providerPlanSupport(providers, v.provider)} />
         <WhereFields knowledgeScope={v.knowledgeScope} runnerTarget={v.runnerTarget} onChange={(patch) => setV((prev) => ({ ...prev, ...patch }))} />
+        <NetworkAccessField value={v.network} onChange={(n) => set('network', n)} provider={v.provider} saved={agent?.network} />
       </Section>
 
       <Section title={tr('section.review')} description={tr('section.reviewHelp')}>

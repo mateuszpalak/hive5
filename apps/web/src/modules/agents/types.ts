@@ -4,6 +4,7 @@ import type {
   AgentActivityRow,
   AgentRunWorkSummary,
   AgentGuardSettings,
+  AgentNetworkSetting,
   AgentInvocationPolicy,
   AgentTurnUsage,
   RunPayer,
@@ -76,4 +77,6 @@ export interface AgentFormValues {
   planFirst: boolean;
   /** PLQ-540 (D52): the model the agent reviews code with (null = its own model) */
   reviewModels: ReviewerSpec[] | null;
+  /** PLQ-562 "Network access" */
+  network: AgentNetworkSetting;
 }

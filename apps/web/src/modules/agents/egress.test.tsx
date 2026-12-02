@@ -33,7 +33,7 @@ const wrap = (ui: React.ReactNode) => {
 beforeEach(() => {
   setLocalePreference('en');
   settings = {
-    org: { enforced: false, includeDefaults: true, allow: [] },
+    org: { enforced: false, includeDefaults: true, allow: [], agentExtraDomains: false, agentFullAccess: false },
     updatedAt: null,
     projects: [{ projectId: 'p1', projectName: 'Shop', policy: { enforce: true, add: ['api.partner.example'], remove: [] }, updatedAt: new Date().toISOString() }],
     defaults: EGRESS_DEFAULT_GROUPS,
@@ -74,7 +74,7 @@ describe('Settings > Agent network (PLQ-555)', () => {
     fireEvent.click(screen.getByRole('switch', { name: 'Restrict agents to the allowlist' }));
     expect(screen.getByText(/a run that cannot be restricted does not start/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(put).toHaveBeenCalledWith('/api/agents/egress', { enforced: true, includeDefaults: true, allow: ['*.corp.example'] }));
+    await waitFor(() => expect(put).toHaveBeenCalledWith('/api/agents/egress', { enforced: true, includeDefaults: true, allow: ['*.corp.example'], agentExtraDomains: false, agentFullAccess: false }));
   });
 
   it('narrows a project and previews what its runs may reach', async () => {
