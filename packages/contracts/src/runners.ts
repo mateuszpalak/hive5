@@ -212,7 +212,7 @@ export interface Device {
  * External workspace tools Hive5 integrates with (PLQ-543, D54): terminal workspace managers that
  * show Hive5 sessions (export) and whose agent sessions Hive5 shows read-only (import). Each one is
  * an experimental feature of its own, off by default (D46, D54). herdr, Orca since PLQ-544
- * (import only so far: its export is PLQ-545) and Rex since PLQ-547 (an experiment: export,
+ * (import; export and live view since PLQ-545) and Rex since PLQ-547 (an experiment: export,
  * import, preview and live view).
  */
 export const EXTERNAL_WORKSPACE_SOURCES = ['herdr', 'orca', 'rex'] as const;
@@ -240,7 +240,7 @@ export type DeviceIntegrationSettings = Partial<Record<ExternalWorkspaceSource, 
 
 export const deviceIntegrationSettingsSchema = z.object({
   herdr: deviceWorkspaceSettingsSchema.optional(),
-  /** PLQ-544: Orca (https://github.com/stablyai/orca); only `import` does something so far, `export` is PLQ-545 */
+  /** PLQ-544, PLQ-545: Orca (https://github.com/stablyai/orca), both directions */
   orca: deviceWorkspaceSettingsSchema.optional(),
   /** PLQ-547: Rex (https://www.superlogical.com/rex), both directions */
   rex: deviceWorkspaceSettingsSchema.optional(),
