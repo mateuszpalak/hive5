@@ -4,6 +4,8 @@ import {
   DEVICE_TOKEN_PREFIX,
   importClaudeSessionBodySchema,
   localLiveAttachRequestSchema,
+  localSessionScreenQuerySchema,
+  localSessionsQuerySchema,
   localLiveInputRequestSchema,
   localLiveResizeRequestSchema,
   pairingApproveBodySchema,
@@ -68,8 +70,8 @@ export type RunnersServiceImpl = RunnersService & Required<Pick<RunnersService, 
  *   POST   /api/runners/devices/:id/shares         share with a member (owner)
  *   DELETE /api/runners/devices/:id/shares/:userId stop sharing (owner)
  *   DELETE /api/runners/devices/:id                revoke (owner or admin): closes the connection
- *   GET    /api/runners/local-sessions             herdr sessions on the caller's own devices (import on)
- *   GET    /api/runners/local-sessions/:id/screen  ?sessionId=, recent text of one (read on the device)
+ *   GET    /api/runners/local-sessions             ?source=herdr|orca (default herdr): one tool's sessions on the caller's own devices (import on)
+ *   GET    /api/runners/local-sessions/:id/screen  ?sessionId=&source=, recent text of one (read on the device)
  *   POST   /api/runners/local-sessions/:id/live    open a live view {sessionId, mode, cols, rows} (PLQ-470)
  *   POST   /api/runners/local-sessions/:id/live/:attachId/input|resize|keepalive, DELETE …/live/:attachId
  *   GET    /api/runners/devices/:id/claude-sessions                 Claude Code CLI conversations on the caller's own device (PLQ-436)
@@ -112,11 +114,11 @@ export async function register(ctx: ModuleContext): Promise<void> {
     onStatus: (deviceId) => {
       void announce(deviceId).catch((err) => ctx.log.warn({ err, deviceId }, 'device status broadcast failed'));
     },
-    // herdr sessions are the owner's own terminal: only the owner hears about them
-    onLocalSessions: (deviceId) => {
+    // a tool's sessions are the owner's own terminal: only the owner hears about them
+    onLocalSessions: (deviceId, source) => {
       void repo
         .get(deviceId)
-        .then((d) => (d ? ctx.bus.emit('runner.local_sessions.changed', { deviceId }, { audience: { users: [d.ownerId] } }) : undefined))
+        .then((d) => (d ? ctx.bus.emit('runner.local_sessions.changed', { deviceId, source }, { audience: { users: [d.ownerId] } }) : undefined))
         .catch((err) => ctx.log.warn({ err, deviceId }, 'local sessions broadcast failed'));
     },
   });
@@ -136,7 +138,12 @@ export async function register(ctx: ModuleContext): Promise<void> {
   // stay for when it comes back on, and none of the tool's routes answers.
   const WORKSPACE_OFF: DeviceWorkspaceSettings = { export: false, import: false };
   /** the refusal when a tool's feature is off */
-  const WORKSPACE_OFF_MESSAGE: Record<ExternalWorkspaceSource, ReturnType<typeof sm>> = { herdr: sm('herdrIntegrationOff') };
+  const WORKSPACE_OFF_MESSAGE: Record<ExternalWorkspaceSource, ReturnType<typeof sm>> = { herdr: sm('herdrIntegrationOff'), orca: sm('orcaIntegrationOff') };
+  /** the refusal when a device has a tool's import off */
+  const IMPORT_OFF_MESSAGE: Record<ExternalWorkspaceSource, ReturnType<typeof sm>> = {
+    herdr: sm('showingHerdrSessionsTurnedOffDevice'),
+    orca: sm('showingOrcaSessionsTurnedOffDevice'),
+  };
   const WORKSPACE_FEATURE_IDS: readonly string[] = Object.values(EXTERNAL_WORKSPACE_FEATURES);
   /** what each device was last told about its tools (to skip repeats on unrelated settings changes) */
   const settingsSent = new Map<Id, string>();
@@ -176,9 +183,11 @@ export async function register(ctx: ModuleContext): Promise<void> {
     for (const d of await repo.ofOrg(orgId)) await pushSettings(d);
   });
 
-  function localView(d: DeviceRecord): DeviceLocalSessions {
-    const state = hub.localSessions(d.id);
+  function localView(d: DeviceRecord, source: ExternalWorkspaceSource): DeviceLocalSessions {
+    const state = hub.localSessions(d.id, source);
+    const online = hub.isOnline(d.id);
     return {
+      source,
       deviceId: d.id,
       deviceName: d.name,
       online: hub.isOnline(d.id),
@@ -186,7 +195,10 @@ export async function register(ctx: ModuleContext): Promise<void> {
       error: state?.error ?? null,
       sessions: state?.sessions ?? [],
       updatedAt: state?.updatedAt ?? null,
-      live: hub.supportsLiveSessions(d.id),
+      // live views and typing exist for herdr only (PLQ-470); Orca has the read-only preview
+      live: source === 'herdr' && hub.supportsLiveSessions(d.id),
+      version: state?.version ?? null,
+      outdated: source === 'orca' && online && !hub.supportsOrca(d.id),
     };
   }
 
@@ -281,7 +293,8 @@ export async function register(ctx: ModuleContext): Promise<void> {
     const changed = EXTERNAL_WORKSPACE_SOURCES.filter((source) => integrations[source] !== undefined);
     for (const source of changed) await assertWorkspaceOn(source, org.id, user.id);
     for (const source of changed) {
-      const settings = integrations[source]!;
+      // Orca's export comes with PLQ-545: until then only its import can be switched on
+      const settings = source === 'orca' ? { ...integrations[source]!, export: false } : integrations[source]!;
       await repo.setIntegration(id, source, settings);
       await ctx.audit({ orgId: org.id, actor: { kind: 'user', id: user.id }, action: `runner.device.${source}`, target: id, data: { export: settings.export, import: settings.import } });
     }
@@ -294,25 +307,28 @@ export async function register(ctx: ModuleContext): Promise<void> {
     return { device: view((await repo.get(id))!) };
   });
 
-  // herdr sessions of the caller's own devices (sharing a device shares runs, not its owner's terminal)
+  // one tool's sessions of the caller's own devices (sharing a device shares runs, not its
+  // owner's terminal); `source` picks the tool (PLQ-544), herdr when absent (older clients)
   ctx.app.get('/local-sessions', member, async (req): Promise<LocalSessionsResponse> => {
     const org = ctx.auth.org(req);
     const user = ctx.auth.user(req);
-    if (!(await workspaceOn('herdr', org.id, user.id))) return { devices: [] };
-    const own = (await repo.usableBy(org.id, user.id)).filter((d) => d.ownerId === user.id && d.integrations?.herdr?.import);
-    return { devices: own.map(localView) };
+    const { source } = localSessionsQuerySchema.parse(req.query);
+    if (!(await workspaceOn(source, org.id, user.id))) return { devices: [] };
+    const own = (await repo.usableBy(org.id, user.id)).filter((d) => d.ownerId === user.id && d.integrations?.[source]?.import);
+    return { devices: own.map((d) => localView(d, source)) };
   });
 
   ctx.app.get('/local-sessions/:id/screen', member, async (req): Promise<LocalSessionScreenResponse> => {
     const org = ctx.auth.org(req);
     const user = ctx.auth.user(req);
     const { id } = idParams.parse(req.params);
-    const { sessionId, lines } = z.object({ sessionId: z.string().min(1).max(200), lines: z.coerce.number().int().min(1).max(400).optional() }).parse(req.query);
+    const { sessionId, lines, source } = localSessionScreenQuerySchema.parse(req.query);
     const d = await loadDevice(org.id, id);
     if (d.ownerId !== user.id) throw forbidden(sm('onlyDeviceOwnerSeesLocalSessions'));
-    await assertWorkspaceOn('herdr', org.id, user.id);
-    if (!d.integrations?.herdr?.import) throw badRequest(sm('showingHerdrSessionsTurnedOffDevice'));
-    if (!hub.localSessions(id)?.sessions.some((s) => s.id === sessionId)) throw notFound(sm('noSuchSessionMayEnded'));
+    await assertWorkspaceOn(source, org.id, user.id);
+    if (!d.integrations?.[source]?.import) throw badRequest(IMPORT_OFF_MESSAGE[source]);
+    // only a session this tool's last snapshot has (the device checks the same again)
+    if (!hub.localSessions(id, source)?.sessions.some((s) => s.id === sessionId)) throw notFound(sm('noSuchSessionMayEnded'));
     try {
       return { text: await hub.readLocal(id, sessionId, lines) };
     } catch (err) {
@@ -340,7 +356,9 @@ export async function register(ctx: ModuleContext): Promise<void> {
     const { userId, orgId } = await ownLiveDevice(req, id);
     if (!hub.isOnline(id)) throw badRequest(sm('deviceOfflineStartHive5App'));
     if (!hub.supportsLiveSessions(id)) throw badRequest(sm('deviceCoreOutdatedLive'));
-    const session = hub.localSessions(id)?.sessions.find((s) => s.id === body.sessionId);
+    // live views are herdr's (PLQ-470); an Orca session has the read-only preview
+    if (hub.localSessions(id, 'orca')?.sessions.some((s) => s.id === body.sessionId)) throw badRequest(sm('orcaLiveNotSupported'));
+    const session = hub.localSessions(id, 'herdr')?.sessions.find((s) => s.id === body.sessionId);
     if (!session) throw notFound(sm('noSuchSessionMayEnded'));
     return live.open({ userId, orgId, deviceId: id, sessionId: session.id, agent: session.agent, mode: body.mode, cols: body.cols, rows: body.rows, keepSize: body.keepSize });
   });
