@@ -86,7 +86,8 @@ export function DevicesPanel() {
                     <Laptop className="size-5 text-muted" />
                     <StatusDot status={d.online ? 'online' : 'offline'} className="absolute -right-1 -bottom-1" />
                   </span>
-                  <div className="min-w-0 flex-1">
+                  {/* at least 12rem wide: on a phone the actions wrap below instead of squeezing the switches */}
+                  <div className="min-w-48 flex-1">
                     <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
                       {d.name}
                       <Badge tone={d.online ? 'success' : 'neutral'}>{d.online ? 'Online' : 'Offline'}</Badge>
