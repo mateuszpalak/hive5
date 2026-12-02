@@ -2,6 +2,7 @@ import type { Actor, Agent, AgentRun, AgentRunEvent, Channel, Id, IsoDate, JsonO
 import type { AgentGuardSettings, UsageTotals } from './agents-v3.ts';
 import type { ApprovalRisk } from './approval-risk.ts';
 import type { RunPlanPhase } from './plan-first.ts';
+import type { AgentRunNetwork } from './agent-network.ts';
 import type { StopRuleRef } from './stop-rules.ts';
 
 /**
@@ -67,6 +68,8 @@ export interface AgentRunDetails extends AgentRun {
   runtime?: AgentRunRuntime | null;
   /** PLQ-556: OS sandbox of the run (server runs; device runs since PLQ-554); null / absent = not recorded */
   sandbox?: AgentRunSandbox | null;
+  /** PLQ-562: the network the run got (recorded when it starts); null / absent = not recorded */
+  network?: AgentRunNetwork | null;
   /** PLQ-433: plan-first runs: still planning (read-only) or working on the approved plan; null = not plan-first */
   planPhase?: RunPlanPhase | null;
 }

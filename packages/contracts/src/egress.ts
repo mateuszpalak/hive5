@@ -127,6 +127,13 @@ export const egressOrgPolicySchema = z.object({
   includeDefaults: z.boolean(),
   /** the org's own entries */
   allow: entryListSchema,
+  /**
+   * PLQ-562: agents may get their own extra domains on top of the org / project list (agent
+   * setting "Network access: allowlist + extra domains"). Off by default; absent in a request = off.
+   */
+  agentExtraDomains: z.boolean().default(false),
+  /** PLQ-562: agents may get unrestricted network access (agent setting "Full access"). Off by default. */
+  agentFullAccess: z.boolean().default(false),
 });
 export type EgressOrgPolicy = z.infer<typeof egressOrgPolicySchema>;
 
@@ -138,7 +145,7 @@ export type EgressOrgPolicy = z.infer<typeof egressOrgPolicySchema>;
  * direct network and its transcript says so; an org or project that switched the restriction on
  * explicitly never runs unrestricted (`restrictedBy` below).
  */
-export const DEFAULT_EGRESS_ORG_POLICY: EgressOrgPolicy = { enforced: true, includeDefaults: true, allow: [] };
+export const DEFAULT_EGRESS_ORG_POLICY: EgressOrgPolicy = { enforced: true, includeDefaults: true, allow: [], agentExtraDomains: false, agentFullAccess: false };
 
 /** A project's override of the org policy (see the combination rule at the top). */
 export const egressProjectPolicySchema = z
@@ -179,9 +186,10 @@ export interface EffectiveEgress {
   /**
    * why it is restricted: the org setting an admin saved, the project's own switch, the default of
    * an org that never saved its settings (`default`, enforced only where the executor fully
-   * supports it, PLQ-560), or not at all
+   * supports it, PLQ-560), the agent's own "Network access: none" (PLQ-562, `effectiveAgentEgress`
+   * in agent-network.ts, an explicit restriction), or not at all
    */
-  restrictedBy: 'org' | 'project' | 'default' | null;
+  restrictedBy: 'org' | 'project' | 'default' | 'agent' | null;
   /** every allowed entry, normalized and without duplicates (defaults included) */
   entries: string[];
   /** `isolation.network.includeDefaults`: false when the project removed a default entry */
@@ -196,7 +204,7 @@ export interface EffectiveEgress {
  * Combine the org policy with a project's override (null = none). Pure; see the rule at the top.
  * `org: null` = the org never saved its settings: `DEFAULT_EGRESS_ORG_POLICY`, `restrictedBy: 'default'`.
  */
-export function effectiveEgress(stored: EgressOrgPolicy | null, project: EgressProjectPolicy | null): EffectiveEgress {
+export function effectiveEgress(stored: Pick<EgressOrgPolicy, 'enforced' | 'includeDefaults' | 'allow'> | null, project: EgressProjectPolicy | null): EffectiveEgress {
   const org = stored ?? DEFAULT_EGRESS_ORG_POLICY;
   const base = [...new Set([...(org.includeDefaults ? EGRESS_DEFAULT_ALLOWLIST : []), ...org.allow])];
   const removed = new Set(project?.remove ?? []);

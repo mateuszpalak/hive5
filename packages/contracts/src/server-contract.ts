@@ -110,6 +110,8 @@ export const SERVER_CAPABILITIES = [
   'device-sandbox',
   /** PLQ-546 (D54): "Open in Orca" on a task, the result back as a comment (`/api/runners/orca/handoffs`) */
   'orca-handoff',
+  /** PLQ-562: "Network access" per agent (`network` on agents and runs, `agentExtraDomains` / `agentFullAccess` on `/api/agents/egress`) */
+  'agent-network',
 ] as const;
 
 export const serverCapabilitySchema = z.enum(SERVER_CAPABILITIES);

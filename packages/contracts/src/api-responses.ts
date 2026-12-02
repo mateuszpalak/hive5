@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { reviewerSpecsSchema } from './code-review.ts';
+import { AGENT_NETWORK_MODES, type AgentNetworkSetting, type AgentRunNetwork } from './agent-network.ts';
 import type { AuthConfigResponse, MeResponse } from './api.ts';
 import type {
   Actor,
@@ -227,6 +228,20 @@ const statusLineSchema = conforms<AgentStatusLine>()(
   z.looseObject({ emoji: z.string().max(64).nullable(), text: z.string().max(1000), expiresAt: nullableDate, setAt: isoDateSchema, runId: nullableId }),
 );
 
+/** PLQ-562: an unknown mode → `none` (the narrowest: the UI does not claim more access than there is) */
+const networkModeSchema = tolerantEnum(AGENT_NETWORK_MODES, 'none');
+const agentNetworkWireSchema = conforms<AgentNetworkSetting>()(z.object({ mode: networkModeSchema, extraDomains: z.array(z.string().max(260)).max(200) }));
+const runNetworkWireSchema = conforms<AgentRunNetwork>()(
+  z.object({
+    requested: networkModeSchema,
+    access: networkModeSchema,
+    restricted: z.boolean(),
+    entries: z.number().int().nonnegative(),
+    /** an unknown reason → the generic one (the UI still says the run got less) */
+    downgraded: tolerantEnum(['extra_domains_not_permitted', 'full_access_not_permitted'], 'extra_domains_not_permitted').nullable(),
+  }),
+);
+
 export const agentDetailsSchema = conforms<AgentDetails>()(
   z.looseObject({
     id: idSchema,
@@ -270,6 +285,8 @@ export const agentDetailsSchema = conforms<AgentDetails>()(
     planFirst: z.boolean().optional(),
     /** PLQ-540: an unknown reviewer shape is dropped (the agent's own model) */
     reviewModels: droppable(reviewerSpecsSchema.nullable()),
+    /** PLQ-562: a malformed setting is dropped (shown as the default, `allowlist`) */
+    network: droppable(agentNetworkWireSchema),
   }),
 );
 
@@ -319,6 +336,8 @@ export const agentRunDetailsSchema = conforms<AgentRunDetails>()(
     runtime: tolerantEnum(['sdk', 'core', 'device'], null).nullable().optional(),
     /** unknown sandbox → null (the run page then does not claim a sandbox) */
     sandbox: tolerantEnum(['none', 'bwrap', 'seatbelt'], null).nullable().optional(),
+    /** PLQ-562: a malformed record is dropped (no network chip) */
+    network: droppable(runNetworkWireSchema.nullable()),
     /** unknown phase → planning (the narrowest: the UI does not claim the plan was approved) */
     planPhase: tolerantEnum(['planning', 'approved'], 'planning').nullable().optional(),
   }),
