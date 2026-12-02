@@ -428,6 +428,10 @@ npm run core:test
   from its own `PATH`. The bubblewrap sandbox (`HIVE5_CORE_SANDBOX=auto|bwrap`) works only where
   unprivileged user namespaces exist, not in Docker (production:
   `HIVE5_CORE_SANDBOX=none`); that is why the database password is mandatory and generated.
+  By D53 the server **coordinates runners**: agents on the server are the unsandboxed mode, and
+  the UI shows a **"No sandbox"** chip where the server is chosen as the runner and on the run
+  page (`GET /api/agents/runtime` → `sandbox`, `agent_runs.sandbox`; HIVE5-CORE.md §9.9). Run
+  agents on a VPS or desktop runner for a sandbox.
 - **Remote A2A agents** connect only to public addresses (no loopback, private networks,
   link-local, CGNAT/Tailscale), redirects outside the card's origin are blocked, and credentials go
   only to the card's origin. Exceptions: `HIVE_A2A_ALLOWED_PRIVATE_HOSTS=host1,host2`.
@@ -449,7 +453,9 @@ npm run core:test
 An agent can run on the server or on a user's device. The agent's runner (in its settings,
 overridden per workflow step / conversation): **"Server"**, **"My device"** (any online) or
 a specific device. When the device is offline the run waits (`waiting_for_runner`), with the
-device name and the buttons **"Resume"** and **"Move to server"**.
+device name and the buttons **"Resume"** and **"Move to server"**. The server is meant to
+coordinate runners (D53): when it runs an agent itself without a sandbox, the runner choice and the
+run page show **"No sandbox"**.
 
 **Desktop app (macOS / Linux):** Settings → **Devices → This device** →
 **"Pair"** (one click, code confirmation) → the **"Share this device"** toggle.

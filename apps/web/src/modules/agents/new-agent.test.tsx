@@ -109,6 +109,8 @@ vi.mock('@/shell', async () => ({
   coreKeys: { members: (id: string) => ['core', 'members', id] },
   // PLQ-433: the "Plan first" switch asks the server contract
   useServerCapability: () => true,
+  // PLQ-556: the "No sandbox" warning is covered in run-where.test.tsx
+  ServerSandboxWarning: () => null,
   api: { get: (url: string) => get(url), post: (...args: unknown[]) => post(...args) },
 }));
 

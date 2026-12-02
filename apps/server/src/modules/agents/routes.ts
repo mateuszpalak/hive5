@@ -1,4 +1,4 @@
-import type { AgentApprovalsResponse, AgentDetailResponse, AgentResponse, AgentRunDetailResponse, AgentRunResponse, AgentRunsResponse, AgentsResponse } from '@hive/contracts';
+import type { AgentApprovalsResponse, AgentDetailResponse, AgentResponse, AgentRunDetailResponse, AgentRunResponse, AgentRunsResponse, AgentsResponse, AgentsRuntimeResponse } from '@hive/contracts';
 import type { FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { approvalRisk, roleAtLeast, summarizeActivity, type AgentRunContext, type Id } from '@hive/contracts';
@@ -328,8 +328,14 @@ export function registerRoutes(
 
   // ---- runtimes / device runners (PLAN §4a, §4b) ----------------------------------------------
 
-  /** where server runs execute right now: hive5-core daemon, in-process SDK, or nowhere (core required but down) */
-  app.get('/runtime', signedIn, async () => ({ server: await runs.serverRuntime() }));
+  /**
+   * where server runs execute right now: hive5-core daemon, in-process SDK, or nowhere (core
+   * required but down), and whether they get an OS sandbox (PLQ-556, D53: the UI warns when not)
+   */
+  app.get('/runtime', signedIn, async (): Promise<AgentsRuntimeResponse> => {
+    const [server, sandbox] = await Promise.all([runs.serverRuntime(), runs.serverSandbox()]);
+    return { server, sandbox };
+  });
 
   const assertRunOwner = (run: { actingUserId: Id }, user: { id: Id }, role: string) => {
     if (run.actingUserId !== user.id && !roleAtLeast(role as 'member', 'admin')) throw forbidden(sm('decisionBelongsPersonWhoStartedRun'));

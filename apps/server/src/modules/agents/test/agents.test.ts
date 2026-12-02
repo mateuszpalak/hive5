@@ -211,6 +211,9 @@ describe('runs', () => {
 
     const history = await api<{ runs: AgentRunDetails[] }>('GET', `/api/agents/${agent.id}/runs`, member.token);
     expect(history.body.runs).toHaveLength(1);
+    // PLQ-556 (D53): the in-process Agent SDK has no OS sandbox, and the run says so
+    expect(history.body.runs[0]).toMatchObject({ runtime: 'sdk', sandbox: 'none' });
+    expect((await api<{ server: string; sandbox: string }>('GET', '/api/agents/runtime', member.token)).body).toEqual({ server: 'sdk', sandbox: 'none' });
   });
 
   it('resumes the provider session within a conversation', async () => {

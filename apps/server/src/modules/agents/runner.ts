@@ -1029,6 +1029,23 @@ export class RunManager {
     return mode === 'core' ? 'unavailable' : 'sdk';
   }
 
+  /**
+   * PLQ-556 (D53): whether server runs get an OS sandbox right now. Only Hive5 Core with a working
+   * bubblewrap (and `HIVE5_CORE_SANDBOX` not `none`) counts; the in-process Agent SDK never does.
+   * A forecast for the UI: each run records what its session actually got (`agent_runs.sandbox`).
+   */
+  async serverSandbox(): Promise<'none' | 'bwrap'> {
+    if (coreIsolationConfig(this.#d.ctx.config.moduleEnv).sandbox === 'none') return 'none';
+    if ((await this.serverRuntime()) !== 'core') return 'none';
+    const client = await this.#d.core?.connect();
+    if (!client) return 'none';
+    try {
+      return (await client.status()).isolation.sandbox === 'bwrap' ? 'bwrap' : 'none';
+    } catch {
+      return 'none';
+    }
+  }
+
   /** Recompute the agent's raw status from its active runs (serialised per agent). */
   async refreshAgentStatus(agentId: Id, input: { runId: Id; finishedTurn?: boolean; reason?: string | null }): Promise<void> {
     const { ctx } = this.#d;
@@ -1601,7 +1618,8 @@ export class RunManager {
 
     try {
       await setStatus('running');
-      await repo.updateRun(ctx.db, runId, { runtime: 'sdk' });
+      // the in-process Agent SDK has no OS sandbox (only the SandboxGuard tool policy): D53, PLQ-556
+      await repo.updateRun(ctx.db, runId, { runtime: 'sdk', sandbox: 'none' });
       const account = await providers.status(live.executorUserId, agent.provider);
       if (!account.connected) {
         throw new RunError(
@@ -1947,7 +1965,8 @@ export class RunManager {
       const entry = this.#coreRuns.get(runId);
       if (entry) entry.sessionId = session.id;
       core.setSession(runId, session.id);
-      await repo.updateRun(ctx.db, runId, { coreSessionId: session.id });
+      // PLQ-556 (D53): what the daemon actually applied, shown on the run page ("No sandbox")
+      await repo.updateRun(ctx.db, runId, { coreSessionId: session.id, sandbox: session.isolation.sandbox === 'bwrap' ? 'bwrap' : 'none' });
       // isolation is run metadata, not part of the agent's transcript
       if (session.isolation.uid === null) ctx.log.info({ runId, sessionId: session.id }, 'hive5-core session runs without a separate system user (isolation unavailable)');
       if (live.abort.signal.aborted) await client.interrupt(session.id, live.cancelReason ?? 'Cancelled').catch(() => {});

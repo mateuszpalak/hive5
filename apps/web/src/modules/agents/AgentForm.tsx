@@ -11,7 +11,7 @@ import {
   type AgentInvocationPolicy,
   type OrgMembersResponse,
 } from '@hive/contracts';
-import { api, coreKeys, lazyRecord, useSession } from '@/shell';
+import { api, coreKeys, lazyRecord, ServerSandboxWarning, useSession } from '@/shell';
 import { Avatar, Badge, Button, Card, CardHeader, cn, ConfirmDialog, DEFAULT_MASCOT, EmptyState, Field, Input, PageHeader, Select, Spinner, Switch, Textarea, toast } from '@/ui';
 import { useAgent, useAgentOptions, useDeleteAgent, useRunnerDevices, useSaveAgent } from './api';
 import { AgentAvatar, ChipsInput } from './components';
@@ -304,17 +304,20 @@ export function WhereFields({
       </Field>
       <Field label={tr('where.runs')} help={runnerTarget === 'server' ? tr('where.serverHelp') : tr('where.deviceHelp')}>
         {(p) => (
-          <Select {...p} value={runnerTarget} onChange={(e) => onChange({ runnerTarget: e.target.value })}>
-            <option value="server">{tr('where.server')}</option>
-            <option value="my-device">{tr('where.myDevice')}</option>
-            {(devices.data ?? []).map((d) => (
-              <option key={d.id} value={`device:${d.id}`}>
-                {tr('where.device', { name: d.name })}
-                {d.online ? '' : ' (offline)'}
-              </option>
-            ))}
-            {runnerTarget.startsWith('device:') && !(devices.data ?? []).some((d) => `device:${d.id}` === runnerTarget) && <option value={runnerTarget}>{tr('where.unknownDevice')}</option>}
-          </Select>
+          <>
+            <Select {...p} value={runnerTarget} onChange={(e) => onChange({ runnerTarget: e.target.value })}>
+              <option value="server">{tr('where.server')}</option>
+              <option value="my-device">{tr('where.myDevice')}</option>
+              {(devices.data ?? []).map((d) => (
+                <option key={d.id} value={`device:${d.id}`}>
+                  {tr('where.device', { name: d.name })}
+                  {d.online ? '' : ' (offline)'}
+                </option>
+              ))}
+              {runnerTarget.startsWith('device:') && !(devices.data ?? []).some((d) => `device:${d.id}` === runnerTarget) && <option value={runnerTarget}>{tr('where.unknownDevice')}</option>}
+            </Select>
+            <ServerSandboxWarning target={runnerTarget} />
+          </>
         )}
       </Field>
     </div>
