@@ -107,7 +107,7 @@ import { createPause, duePauses, getPause, openPauseOf, pauseLink, pauseNoticeLi
 import { resolveRunModel } from './run-model.ts';
 import { RUNNER_SERVER, type AgentDetails } from './types.ts';
 import { channelPlanFirst, createPlan, pendingPlanOf, planNoticeLink, settlePlan } from './plans.ts';
-import { checkLongFlowRequest, insertRunLongFlow } from './decide-and-report.ts';
+import { checkLongFlowRequest, getRunLongFlow, insertRunLongFlow, recordDecision } from './decide-and-report.ts';
 import { exitPlanModeText, guardToolsWhilePlanning, PLAN_READ_ONLY_REFUSAL, PLAN_SUBMITTED_MESSAGE, submitPlanTool } from './plan-tools.ts';
 import type { WorkspaceInfo, WorkspaceManager } from './workspace.ts';
 import { askForRepo, deviceCannotRunRepo, isUuid, planRunRepo, runnerJobRepo, type RunRepoPlan } from './repo-routing.ts';
@@ -1729,6 +1729,7 @@ export class RunManager {
         context: options.context,
         capabilities: caps,
         ...this.#statusAndQuestionTools(agent, options, runId),
+        ...(await this.#decisionTools(runId)),
         requestApproval: (r) => requestApproval({ kind: 'request', title: r.title, detail: r.detail }),
       });
       const apps = await loadAppTools(ctx, { orgId: agent.orgId, apps: agent.apps });
@@ -1737,7 +1738,7 @@ export class RunManager {
       // the Agent SDK session takes text only: images are saved into the workspace (Claude reads them with Read)
       const input = await this.#attachmentInput(runId, options, workspace.cwd, false, emit);
 
-      const systemPrompt = buildSystemPrompt(await this.#promptInput(agent, options, workspace, skills, tools));
+      const systemPrompt = buildSystemPrompt(await this.#promptInput(agent, options, workspace, skills, tools, runId));
       const resumeSessionId = live.resumeSessionId ?? (await this.#resumeSession(agent, options));
       const guards = await this.#guards(agent, options);
 
@@ -1816,6 +1817,7 @@ export class RunManager {
       context: options.context,
       capabilities: this.#caps(options),
       ...this.#statusAndQuestionTools(agent, options, live.runId),
+      ...(await this.#decisionTools(live.runId)),
       requestApproval: (r) => requestApproval({ kind: 'request', title: r.title, detail: r.detail }),
     });
     const apps = await loadAppTools(ctx, { orgId: agent.orgId, apps: agent.apps });
@@ -1828,6 +1830,13 @@ export class RunManager {
     };
     const tools = this.#planTools(live, agent, io, [...hiveTools, ...this.#remoteAgentTools(agent.orgId), ...this.#canvasTools(agent, options, this.#caps(options)), ...apps.tools]);
     return { tools, context, unavailable: apps.unavailable };
+  }
+
+  /** PLQ-561 (D57): the run's decision mode and how its tools record agent decisions. */
+  async #decisionTools(runId: Id): Promise<Pick<HiveToolsContext, 'decisionMode' | 'recordDecision'>> {
+    const { ctx } = this.#d;
+    const longFlow = await getRunLongFlow(ctx.db, runId);
+    return { decisionMode: longFlow ? 'decide_and_report' : 'ask', recordDecision: (decision) => recordDecision(ctx, { runId, decision }) };
   }
 
   /** F11 `set_status` and U5 `list_open_questions` wired to this run. */
@@ -2010,7 +2019,7 @@ export class RunManager {
       });
       const input = await this.#attachmentInput(runId, options, workspace.cwd, true, io.emit);
       const skillHints = skills.map((sk, i) => ({ name: sk.name, description: `${sk.description} (instructions: .claude/skills/${found[i]?.slug ?? sk.name}/SKILL.md)` }));
-      const systemPrompt = buildSystemPrompt(await this.#promptInput(agent, options, workspace, skillHints, set.tools));
+      const systemPrompt = buildSystemPrompt(await this.#promptInput(agent, options, workspace, skillHints, set.tools, live.runId));
       const resumeSessionId = live.resumeSessionId ?? (await this.#resumeSession(agent, options));
       const guards = await this.#guards(agent, options);
       const tokens = this.#d.tokens;
@@ -2292,6 +2301,7 @@ export class RunManager {
         context: options.context,
         capabilities: this.#caps(options),
         ...this.#statusAndQuestionTools(agent, options, live.runId),
+        ...(await this.#decisionTools(live.runId)),
         requestApproval: async () => ({ status: 'cancelled', approved: false, comment: null, decidedBy: null }),
       });
       // PLQ-455 (D36): the repository is routed here, never picked by the device
@@ -2307,7 +2317,7 @@ export class RunManager {
           ? { cwd: 'local project repository on the device', kind: 'custom', branch: null }
           : { cwd: 'agent working directory on the device', kind: 'scratch', branch: null, ...(route.note ? { note: route.note } : {}) };
       // the device reaches these through /mcp/run (#buildRunTools); here they only describe the run
-      const systemPrompt = buildSystemPrompt(await this.#promptInput(agent, options, workspace, [], this.#planTools(live, agent, io, tools)));
+      const systemPrompt = buildSystemPrompt(await this.#promptInput(agent, options, workspace, [], this.#planTools(live, agent, io, tools), live.runId));
       const claudeImport = claudeImportOf(options.context);
       const resumeSessionId = live.resumeSessionId ?? (await this.#resumeSession(agent, options)) ?? claudeImport?.sessionId ?? null;
       const project = route.project;
@@ -2828,6 +2838,7 @@ export class RunManager {
     workspace: WorkspaceInfo,
     skills: { name: string; description: string }[],
     tools: ToolDefinition[],
+    runId: Id,
   ): Promise<PromptInput> {
     const { ctx } = this.#d;
     const knowledge = ctx.services.optional('knowledge');
@@ -2842,7 +2853,7 @@ export class RunManager {
     };
     const caps = this.#caps(options);
     const stylePerson = replyStylePerson(options.context.provenance, options.actingUserId);
-    const [user, orgs, project, task, guidelines, userMemories, agentMemories, personSettings] = await Promise.all([
+    const [user, orgs, project, task, guidelines, userMemories, agentMemories, personSettings, longFlow] = await Promise.all([
       ctx.identity.getUser(options.actingUserId),
       safe(() => ctx.identity.listOrgs(options.actingUserId), []),
       projectId ? safe(() => ctx.identity.getProject(projectId), null) : Promise.resolve(null),
@@ -2862,6 +2873,8 @@ export class RunManager {
         : Promise.resolve([] as MemoryItem[]),
       // F10 + PLQ-486: settings of the person behind the run ("Simple / Technical", app language)
       stylePerson ? safe(() => ctx.identity.getSettings(stylePerson), null) : Promise.resolve(null),
+      // PLQ-561 (D57): the decision mode changes how the agent's own questions work
+      safe(() => getRunLongFlow(ctx.db, runId), null),
     ]);
     // U5: what agents already asked the person this run works for (only what the acting user may read)
     const openQuestions = stylePerson
@@ -2898,6 +2911,7 @@ export class RunManager {
       replyStyle: agentReplyStyleOf(personSettings),
       // PLQ-486 (D42): the person's language, English when there is no person (webhook, event)
       replyLanguage: replyLanguageOf(personSettings),
+      decisionMode: longFlow ? 'decide_and_report' : 'ask',
       openQuestions: openQuestions.length ? { personName: person?.name || 'this person', text: openQuestionsText(openQuestions, { selfAgentId: agent.id }) } : null,
     };
   }
