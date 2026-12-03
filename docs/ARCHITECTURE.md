@@ -229,6 +229,12 @@ option and a reason, and each answer is recorded as an agent decision for people
   `getRunLongFlow`; events `agent.decision.recorded` and `agent.decision.changed` go to the
   conversation (when there is one) and the person reported to. Options, reasons and context are
   agent output: bounded, shown as data.
+- **"Change to…":** `POST /api/agents/decisions/:id/change` (app session only, first click wins,
+  idempotent by `requestId`, a changed-again decision gets a new record with `supersedes`). The
+  person who clicks pays (D9, refused up front without an account or limit); the agent gets a steer
+  of the running turn, the change queued for the end of the run, the next turn of the same session
+  or a new run with context; a worktree with a result review goes through "Revise" (new version,
+  D28). Details in the agents README.
 - Never an approval (D5): gates, tool approvals, stop rules, plan approval, result acceptance, the
   payer, DM privacy and lessons are unchanged.
 - **Refuse and continue** (`toolApprovalPolicy: 'refuse_after_15m'`, part 8): a tool approval nobody
