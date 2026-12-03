@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
-import { Bot, Plus, Search } from 'lucide-react';
-import { Button, Card, EmptyState, ILLUSTRATIONS, Input, PageHeader, Spinner } from '@/ui';
+import { Bot, Plus } from 'lucide-react';
+import { Button, Card, EmptyState, ILLUSTRATIONS, PageHeader, Spinner } from '@/ui';
 import { useAgents, useApprovals } from './api';
 import { ApprovalCard } from './ApprovalCard';
 import { AgentGroups } from './AgentGroups';
@@ -19,6 +19,16 @@ export function AgentsPage() {
     for (const a of approvals ?? []) m.set(a.agentId, (m.get(a.agentId) ?? 0) + 1);
     return m;
   }, [approvals]);
+  const waiting = approvals && approvals.length > 0 && (
+    <section className="space-y-2">
+      <h2 className="text-sm font-semibold text-muted uppercase">{t('list.waiting')}</h2>
+      <div className="grid gap-3 lg:grid-cols-2">
+        {approvals.map((a) => (
+          <ApprovalCard key={a.id} approval={a} showAgent />
+        ))}
+      </div>
+    </section>
+  );
 
   return (
     <div className="flex h-full flex-col">
@@ -33,56 +43,42 @@ export function AgentsPage() {
         }
       />
       <AgentsTabs value="overview" />
-      <div className="flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-6xl space-y-6 p-4 sm:p-6">
-          {approvals && approvals.length > 0 && (
-            <section className="space-y-2">
-              <h2 className="text-sm font-semibold text-muted uppercase">{t('list.waiting')}</h2>
-              <div className="grid gap-3 lg:grid-cols-2">
-                {approvals.map((a) => (
-                  <ApprovalCard key={a.id} approval={a} showAgent />
-                ))}
+      {agents?.length ? (
+        <AgentGroups
+          agents={agents}
+          pending={pending}
+          query={query}
+          onQueryChange={setQuery}
+          lead={waiting}
+          noMatch={<EmptyState icon={<Bot />} title={t('list.noMatch')} description={t('list.noMatchHint')} />}
+        />
+      ) : (
+        <div className="flex-1 overflow-y-auto">
+          <div className="mx-auto w-full max-w-6xl space-y-6 p-4 sm:p-6">
+            {waiting}
+            {isLoading ? (
+              <div className="grid place-items-center py-16">
+                <Spinner className="size-6" />
               </div>
-            </section>
-          )}
-
-          {isLoading ? (
-            <div className="grid place-items-center py-16">
-              <Spinner className="size-6" />
-            </div>
-          ) : error ? (
-            <Card className="p-6 text-sm text-danger">{(error as Error).message}</Card>
-          ) : !agents?.length ? (
-            <EmptyState
-              icon={<Bot />}
-              illustration={ILLUSTRATIONS.bee}
-              size="lg"
-              title={t('list.empty')}
-              description={t('list.emptyHint')}
-              action={
-                <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => openNewAgent()}>
-                  {t('newAgent')}
-                </Button>
-              }
-            />
-          ) : (
-            <AgentGroups
-              agents={agents}
-              pending={pending}
-              query={query}
-              toolbar={
-                agents.length > 4 && (
-                  <div className="relative max-w-sm">
-                    <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-subtle" />
-                    <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('list.search')} className="pl-9" aria-label={t('list.searchLabel')} />
-                  </div>
-                )
-              }
-              noMatch={<EmptyState icon={<Bot />} title={t('list.noMatch')} description={t('list.noMatchHint')} />}
-            />
-          )}
+            ) : error ? (
+              <Card className="p-6 text-sm text-danger">{(error as Error).message}</Card>
+            ) : (
+              <EmptyState
+                icon={<Bot />}
+                illustration={ILLUSTRATIONS.bee}
+                size="lg"
+                title={t('list.empty')}
+                description={t('list.emptyHint')}
+                action={
+                  <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => openNewAgent()}>
+                    {t('newAgent')}
+                  </Button>
+                }
+              />
+            )}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }
