@@ -25,7 +25,7 @@ import {
 } from '@hive/contracts';
 import { badRequest, forbidden, HttpError, notFound, sm, type ModuleContext, type Queryable } from '../../sdk.ts';
 import * as repo from './repo.ts';
-import { ReviewGit } from './review-git.ts';
+import { reviewGitFor, type ReviewGit } from './review-git.ts';
 
 /**
  * PLQ-561 (D57) "Decide and report": the run's long-flow settings (`agent_run_long_flow`) and the
@@ -258,7 +258,7 @@ export async function recordDecision(ctx: ModuleContext, input: { runId: Id; dec
   // the checkpoint: the caller's turn / step attempt when it knows them, else the run's current
   // turn; the worktree snapshot and the review version always come from the server
   const id = randomUUID();
-  const git = deps.git ?? new ReviewGit();
+  const git = deps.git ?? reviewGitFor(ctx);
   const point = await decisionCheckpoint(ctx, git, { runId: run.id, orgId: run.orgId, decisionId: id });
   const checkpoint: AgentDecisionCheckpoint = { turn: point.turn, ...d.checkpoint, ...point.worktree };
   let saved: { id: Id; supersededFrom: AgentDecisionStatus | null };
@@ -317,9 +317,11 @@ async function insertDecision(
  * `refs/hive/decisions/<decision id>` (the same plumbing as result versions: a temporary index and
  * a commit only that ref points to; the branch, index and files stay untouched).
  *
- * Only runs with a server-side worktree get a snapshot: those are the runs `ResultReviews.beginRun`
- * gave a start snapshot (`agent_runs.start_commit`). Device runs and runs without a git worktree
- * get none (`worktreeRef` stays empty). A failing snapshot never blocks the decision.
+ * Only runs with a start snapshot (`agent_runs.start_commit`) get one: server runs in a task
+ * worktree (`ResultReviews.beginRun`) and, since PLQ-572, device runs in a mapped repository
+ * (`ResultReviews.beginDeviceRun`; the snapshot and the ref are made on the device). Runs without a
+ * git worktree get none (`worktreeRef` stays empty). A failing snapshot (an offline device) never
+ * blocks the decision.
  */
 async function decisionCheckpoint(
   ctx: ModuleContext,

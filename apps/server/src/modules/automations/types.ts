@@ -89,7 +89,11 @@ export interface RunAgentAction extends ActionBase {
   wait?: boolean;
   /** an answer starting with this text also means "no changes" (besides [[brak-zmian]]) */
   noChangesMarker?: string;
-  /** v2: where the agent runs (server | my-device | device:<id>); default: the agent's runner */
+  /**
+   * v2: where the agent runs (server | my-device | device:<id>); default: the agent's runner. Only
+   * for runs started by hand with the owner's authority: automatic starts use the automation's
+   * "Where to run" (`AutomationDef.runWhere`, PLQ-574, D60)
+   */
   runner?: string;
 }
 
@@ -146,6 +150,8 @@ export interface AutomationDef extends Omit<Automation, 'trigger' | 'actions'> {
   /** marketplace automations: labels of required settings that are not filled in yet */
   configMissing?: string[];
   lastStatus: AutomationRunStatus | null;
+  /** PLQ-574 (D60, b2): "Where to run" for automatic starts (`device:<id>` of the owner; null = any online device of the owner) */
+  runWhere: string | null;
   /** next scheduled fire time (schedule triggers only, computed) */
   nextRunAt?: IsoDate | null;
 }
@@ -184,6 +190,8 @@ export interface AutomationInput {
   ownerId?: Id;
   dedupeKey?: string;
   catalogSlug?: string | null;
+  /** PLQ-574 (D60, b2): `device:<id>` of the owner; null / absent / 'my-device' = any online device of the owner */
+  runWhere?: string | null;
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -17,10 +17,10 @@ import type {
   WorkflowRunRunningDetails,
   WorkflowStepReview,
 } from '@hive/contracts';
-import { toJson, toJsonObject, workflowStepIdempotencyKey } from '@hive/contracts';
+import { expiredRunnerHold, parseRunnerHold, toJson, toJsonObject, workflowStepIdempotencyKey, type RunnerHold } from '@hive/contracts';
 import type { ModuleContext, Queryable } from '../../sdk.ts';
 import { badRequest, conflict, forbidden, HttpError, notFound, renderServerMessage, sm } from '../../sdk.ts';
-import { actionParams, artifactSpec, checkActionEffect, EXECUTORS, extractJsonBlock, rejectPathExists, renderInput, type ExecContext } from './executors.ts';
+import { actionParams, artifactSpec, checkActionEffect, EXECUTORS, extractJsonBlock, notifyRunnerBlocked, rejectPathExists, renderInput, type ExecContext } from './executors.ts';
 import { decisionOptions, hasErrors, indexGraph, validateGraph, type GraphIndex } from './graph.ts';
 import { deriveRunStatus, edgesFrom, evaluateEdges, loopBody, plan, type NodeRuntime } from './planner.ts';
 import * as store from './store.ts';
@@ -154,6 +154,7 @@ export class WorkflowEngine {
   #closed = false;
   readonly #ci: CiStatusCache;
   #gateTimer: ReturnType<typeof setInterval> | null = null;
+  #holdTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor(ctx: ModuleContext) {
     this.#ctx = ctx;
@@ -192,6 +193,7 @@ export class WorkflowEngine {
   async close(): Promise<void> {
     this.#closed = true;
     if (this.#gateTimer) clearInterval(this.#gateTimer);
+    if (this.#holdTimer) clearInterval(this.#holdTimer);
     for (const a of this.#active.values()) a.controller.abort();
     for (const [stepId, buf] of this.#logBuffers) {
       if (buf.timer) clearTimeout(buf.timer);
@@ -374,6 +376,12 @@ export class WorkflowEngine {
     });
     if (!mode.ok) throw forbidden(LONG_FLOW_REFUSALS[mode.reason]);
     const modeLog = mode.note ? `[${clock()}] ${describeLongFlowNote(mode.note)}\n` : mode.longFlow ? `[${clock()}] "Decide and report": the agents decide their own questions and report them\n` : '';
+    // PLQ-574 (D60, a1): a schedule occurrence while an earlier one still waits for the author's
+    // device folds into it (missed occurrences collapse into one run)
+    if (provenance.kind === 'schedule') {
+      const folded = await this.#foldIntoWaitingRun(def.id, provenance.sourceId ?? null);
+      if (folded) return folded;
+    }
 
     const run = await this.#ctx.db.begin(async (tx) => {
       const row = await store.insertRun(tx, {
@@ -1744,6 +1752,128 @@ export class WorkflowEngine {
     );
   }
 
+  // -------------------------------------------------------------------------------------------
+  // PLQ-574 (D60, a1): unattended steps waiting for the author's device
+  // -------------------------------------------------------------------------------------------
+
+  /** A newer schedule occurrence joins the waiting run of the same schedule (no second run). */
+  async #foldIntoWaitingRun(workflowId: Id, sourceId: string | null): Promise<WorkflowRunView | null> {
+    const res = await this.#ctx.db.begin(async (tx) => {
+      const waiting = await store.scheduleRunWaitingForRunner(tx, workflowId, sourceId);
+      if (!waiting) return null;
+      const run = await store.getRunRow(tx, waiting.runId, { forUpdate: true });
+      const hold = parseRunnerHold(waiting.meta['runnerHold']);
+      if (!run || TERMINAL.has(run.status) || !hold || hold.state !== 'waiting') return null;
+      const next: RunnerHold = { ...hold, coalesced: (hold.coalesced ?? 0) + 1 };
+      const info = { runnerHold: next as unknown as JsonObject };
+      const step = await store.updateStep(tx, waiting.stepId, {
+        meta: info,
+        output: { ...((await store.getStep(tx, waiting.stepId))?.output ?? {}), ...info },
+        appendLog: `[${clock()}] Another scheduled occurrence came while this run waits for a device: it runs once, here\n`,
+      });
+      return { run, step };
+    });
+    if (!res) return null;
+    await this.#emit(res.run, { steps: [res.step], run: false });
+    return (await this.view(res.run.id))!;
+  }
+
+  /**
+   * A device of `ownerId` came online: every step of their runs in the org that waits for a runner
+   * (this device, or any of theirs) gets a fresh attempt; the executor resolves the runner again
+   * (the device now reports its sandbox and network restriction, b1). The first deadline and the
+   * folded occurrences carry over.
+   */
+  async resumeRunnerHolds(device: { id: Id; ownerId: Id; orgId: Id }): Promise<number> {
+    const held = await store.runnerHeldSteps(this.#ctx.db, { orgId: device.orgId, payerId: device.ownerId });
+    let resumed = 0;
+    for (const h of held) {
+      const hold = parseRunnerHold(h.hold);
+      if (!hold || hold.state !== 'waiting' || (!hold.anyDevice && hold.deviceId !== device.id)) continue;
+      const ok = await this.#restartHeldStep(h.runId, h.nodeId, {
+        reason: 'A device of the author came online',
+        log: 'The device is online: the step starts again',
+        carry: { runnerDeadline: hold.deadline, ...(hold.coalesced ? { runnerCoalesced: hold.coalesced } : {}) },
+        only: 'waiting',
+      });
+      if (ok) resumed++;
+    }
+    return resumed;
+  }
+
+  /** Waits past their deadline become `blocked` (`timeout`) and the payer is told (Notice Island). */
+  async expireRunnerHolds(at: Date = new Date()): Promise<number> {
+    let expired = 0;
+    for (const h of await store.runnerHeldSteps(this.#ctx.db)) {
+      const blocked = expiredRunnerHold(parseRunnerHold(h.hold), at);
+      if (!blocked) continue;
+      const res = await this.#withLock(h.runId, () =>
+        this.#ctx.db.begin(async (tx) => {
+          const run = await store.getRunRow(tx, h.runId, { forUpdate: true });
+          const step = await store.getStep(tx, h.stepId);
+          if (!run || TERMINAL.has(run.status) || !step || step.status !== 'blocked' || !expiredRunnerHold(parseRunnerHold(step.meta['runnerHold']), at)) return null;
+          const info = { runnerHold: blocked as unknown as JsonObject };
+          const updated = await store.updateStep(tx, step.id, {
+            meta: info,
+            output: { ...(step.output ?? {}), ...info },
+            appendLog: `[${clock()}] No device of the author came online within 24 hours: the step is blocked; hand it off or try again\n`,
+          });
+          return { run, step: updated };
+        }),
+      );
+      if (!res) continue;
+      expired++;
+      await this.#emit(res.run, { steps: [res.step], run: false });
+      if (res.run.actingUserId) {
+        const def = await store.getDefinition(this.#ctx.db, res.run.workflowId);
+        const node = def?.graph.nodes.find((n) => n.id === h.nodeId);
+        await notifyRunnerBlocked(this.#ctx, { runId: res.run.id, payerId: res.run.actingUserId, title: `${def?.name ?? 'Workflow'}: ${node?.label || h.nodeId}`, hold: blocked });
+      }
+    }
+    return expired;
+  }
+
+  /** "Try again" on a step blocked without a runner (after adding a device or changing "Where to run"). */
+  async retryRunnerHold(input: { runId: Id; nodeId: string; actingUserId: Id }): Promise<boolean> {
+    const ok = await this.#restartHeldStep(input.runId, input.nodeId, { reason: 'Tried again', log: 'Tried again by a person', carry: {}, only: 'any' });
+    if (ok) {
+      const run = await store.getRunRow(this.#ctx.db, input.runId);
+      if (run) await this.#ctx.audit({ orgId: run.orgId, actor: { kind: 'user', id: input.actingUserId }, action: 'workflow.step.runner_retried', target: run.id, data: { nodeId: input.nodeId } });
+    }
+    return ok;
+  }
+
+  /** The periodic deadline sweep (a1); `intervalMs <= 0` = off. */
+  startRunnerHoldSweep(intervalMs: number): void {
+    if (this.#holdTimer || intervalMs <= 0) return;
+    this.#holdTimer = setInterval(() => void this.#track(this.expireRunnerHolds()).catch(() => {}), intervalMs);
+    this.#holdTimer.unref?.();
+  }
+
+  async #restartHeldStep(runId: Id, nodeId: string, opts: { reason: string; log: string; carry: JsonObject; only: 'waiting' | 'any' }): Promise<boolean> {
+    return this.#track(
+      this.#withLock(runId, async () => {
+        const res = await this.#ctx.db.begin(async (tx) => {
+          const run = await store.getRunRow(tx, runId, { forUpdate: true });
+          if (!run || TERMINAL.has(run.status)) return null;
+          const step = (await store.latestSteps(tx, run.id)).find((st) => st.nodeId === nodeId);
+          const hold = step ? parseRunnerHold(step.meta['runnerHold']) : null;
+          if (!step || step.status !== 'blocked' || !hold || (opts.only === 'waiting' && hold.state !== 'waiting')) return null;
+          const closed = await store.updateStep(tx, step.id, { status: 'failed', error: opts.reason, appendLog: `[${clock()}] ${opts.log}\n`, finished: true });
+          const [inserted] = await store.insertSteps(tx, run.id, [{ nodeId: step.nodeId, nodeKind: step.nodeKind, attempt: step.attempt + 1, log: `[${clock()}] ${opts.log}\n` }]);
+          const meta: JsonObject = { ...opts.carry, ...(step.meta['reviewCarry'] ? { reviewCarry: step.meta['reviewCarry'] } : {}) };
+          const fresh = Object.keys(meta).length ? await store.updateStep(tx, inserted!.id, { meta }) : inserted!;
+          const updated = await store.updateRun(tx, run.id, { status: 'running' });
+          return { run: updated, changed: [closed, fresh] };
+        });
+        if (!res) return false;
+        await this.#emit(res.run, { steps: res.changed, run: true });
+        await this.#advanceLocked(res.run.id);
+        return true;
+      }),
+    );
+  }
+
   async resumePayerBlockedStep(input: { runId: Id; nodeId: string; actingUserId: Id }): Promise<boolean> {
     return this.#track(
       this.#withLock(input.runId, async () => {
@@ -1751,7 +1881,8 @@ export class WorkflowEngine {
           const run = await store.getRunRow(tx, input.runId, { forUpdate: true });
           if (!run || TERMINAL.has(run.status)) return null;
           const step = (await store.latestSteps(tx, run.id)).find((st) => st.nodeId === input.nodeId);
-          if (!step || step.status !== 'blocked' || !step.meta?.['payerBlocked']) return null;
+          // PLQ-574: a step waiting for the author's device may be handed off too (a1)
+          if (!step || step.status !== 'blocked' || (!step.meta?.['payerBlocked'] && !step.meta?.['runnerHold'])) return null;
           const closed = await store.updateStep(tx, step.id, {
             status: 'failed',
             error: 'Handed off to another person',

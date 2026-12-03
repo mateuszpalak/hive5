@@ -36,6 +36,7 @@ import type {
 import type { ReviewerChoice, ReviewerSpec } from './code-review.ts';
 import type { ClaudeCliTranscript, Runner, RunnerFeature, RunnerJudgeInput, RunnerJudgeOutcome, RunnerOrphanHandler } from './runners.ts';
 import type { RunRunnerDevice } from './run-runner.ts';
+import type { DeviceReviewOp, DeviceReviewResult } from './device-review.ts';
 import type { RemoteAgent, RemoteAgentMentionable, RemoteAgentTask, SendToRemoteAgentInput } from './a2a.ts';
 import type { FilesService, StoredAttachment } from './attachments.ts';
 import type { QuickJudgeInput, QuickJudgeResult } from './channel-router.ts';
@@ -649,11 +650,8 @@ export interface RunnersService {
   resolveDevice(userId: Id, orgId: Id, target: string): Promise<{ deviceId: Id; online: boolean } | null>;
   /** the runner of a device (null when unknown/revoked); `isAvailable()` = connected now */
   deviceRunner(deviceId: Id): Runner | null;
-  /**
-   * D60 (PLQ-573): the inputs of `resolveRunRunner` for a payer: their own devices (most recently
-   * seen first, with online state, sandbox and network restriction) and their preferred device.
-   */
-  runCandidates?(userId: Id, orgId: Id): Promise<{ devices: RunRunnerDevice[]; preferredDeviceId: Id | null }>;
+  /** D60 (PLQ-573, d1): the person's preferred device in the org (`resolveRunRunner`'s `preferredDeviceId`); null = none */
+  preferredDeviceOf?(userId: Id, orgId: Id): Promise<Id | null>;
   /** first online device of the user in the org, if any */
   onlineDeviceOf(userId: Id, orgId: Id): Promise<Id | null>;
   /**
@@ -673,8 +671,19 @@ export interface RunnersService {
   judge?(input: RunnerJudgeInput): Promise<RunnerJudgeOutcome>;
   /** v2: a user's own devices in the org (team limits: who is online) */
   devicesOf?(userId: Id, orgId: Id): Promise<{ id: Id; name: string; online: boolean; myDevice: boolean }[]>;
+  /**
+   * PLQ-574 (D60): the user's own devices in the org as `resolveRunRunner` inputs (online state,
+   * sandbox switch, reported sandbox, network restriction), most recently seen first
+   */
+  runRunnerDevices?(userId: Id, orgId: Id): Promise<RunRunnerDevice[]>;
   /** v2: devices visible to the user (own + shared; admins: all): dashboard counters */
   visibleDevices?(userId: Id, orgId: Id): Promise<{ id: Id; name: string; online: boolean; ownerId: Id }[]>;
+  /**
+   * PLQ-572 (feature `result_snapshots`): a git operation of a result review in a repository on the
+   * device. Resolves with the device's answer checked against `deviceReviewResultSchemas[op]`;
+   * rejects when the device is offline, too old, does not answer in `timeoutMs` or reports an error.
+   */
+  reviewGit?<T extends DeviceReviewOp>(deviceId: Id, request: T & { cwd: string }, timeoutMs?: number): Promise<DeviceReviewResult<T['op']>>;
 }
 
 // ---------------------------------------------------------------------------------------------

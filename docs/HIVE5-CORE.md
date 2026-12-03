@@ -220,7 +220,8 @@ enable --now hive5-core`, `loginctl enable-linger` on headless machines). Stop d
   neither field and count as revision 0 with unknown capabilities.
 - `capabilities` are stable ids of what the daemon build understands (`json-schema`,
   `session-update`, `agent-guards`, `setting-sources`, `plugin-dirs`, `herdr`, `herdr-live`,
-  `claude-sessions`, `egress-proxy`, `cgroup-limits`, `sandbox-network`, `seatbelt`, `egress-mcp`);
+  `claude-sessions`, `egress-proxy`, `cgroup-limits`, `sandbox-network`, `seatbelt`, `egress-mcp`,
+  `review-git`);
   never renamed.
   `features` stays what is usable on this machine (bwrap, seatbelt, seccomp, cgroup, run_as …).
 - The TS client (`@hive/hive5-core-client`) sends its revision in the hello and checks the answer
@@ -328,6 +329,7 @@ Params/results exactly as `CoreMethods` in `protocol.ts`. Summary and semantics:
 | `herdr.attach {sessionId, mode?, cols?, rows?, keepSize?}` / `herdr.input {attachmentId, data? \| dataBase64? \| keys?}` / `herdr.resize {attachmentId, cols, rows}` / `herdr.detach {attachmentId}` | live view of / typing into an imported herdr session (§17.8, capability `herdr-live`); output as `terminal.output`, the end as `session.detached` (`lost` = herdr went away) |
 | `claude.sessions {limit?}` / `claude.read {sessionId}` | Claude Code CLI conversations on this device, read-only (§18) |
 | `judge.run {provider?, model?, system, prompt, timeoutMs?}` | one short, tool-less model turn on this device's own Claude login, no session (§10.7, capability `judge`); returns `{text, model, truncated, durationMs}` |
+| `review.git {cwd, op, …}` | a git operation of a result review in a repository inside the workspace roots (§10.8, capability `review-git`) |
 
 Method calls are cheap and idempotent where possible (`ack`, `detach`, `kill` of an exited
 session return the current state).
@@ -1445,6 +1447,64 @@ method `judge.run` (§5) runs the same job (`src/judge.rs`).
 | server side | `RunnersService.judge` (runners module) picks the payer's own online devices with feature `judge` (the ones marked "my device" first), tries the next one on `busy` or a disconnect, and waits at most `timeoutMs` + 5 s; a disconnect or a cancelled caller ends the wait at once (the device stops its CLI at its own timeout). `agents.quickJudge` checks the payer's last known limit first (nothing is sent when it is used up) |
 | offline | no online device of the payer: the router does not answer (decision log `payer_skipped`, "None of the author devices is online"), the workflow draft answers 409 `payer_no_device` ("connect a device", `details.reason`: `no_device` or `device_outdated`), the multi-review judge merges with its heuristic (D52) |
 | transitional | only with `HIVE_LEGACY_SERVER_RUNTIME=1` (D60 h2, off by default; PLQ-575 finishes the mode) a payer without an online device falls back to the old in-process call on the login stored on the server |
+
+### 10.8 Result reviews of device runs (PLQ-572, D60 option i1; D28, D52, D57)
+
+A device run's worktree stays on the device. The server keeps the result review (versions,
+acceptance, commit, line comments, decision checkpoints) exactly as for a server run; every git
+operation of it runs on the device. Code leaves the device only as the bounded diff a review shows.
+Both sides announce feature `result_snapshots`; without it on either side nothing below happens and a
+device run has no review (as before).
+
+**Start snapshot.** For a job whose working directory is a mapped repository itself (`repos` /
+`projects` of runner.json; not a parallel run's temporary worktree, not an imported conversation's
+folder, not `workspace: 'none'`) the runner snapshots the repository before it starts the session:
+the worktree is written into a temporary index (`git add -A`, .gitignore honoured, `skip-worktree`
+paths keep their HEAD content) and committed on `refs/hive/runs/<runId>` (a run continued after a
+pause keeps the existing ref). Right after `run.accepted` it sends
+`run.snapshot {runId, cwd, commit, head, branch}`. The server stores the run's worktree as
+`device:<deviceId>:<cwd>` with `commit` as its start commit (`ResultReviews.beginDeviceRun`); only the
+run's own device can report it. A failing snapshot only logs a warning (the run starts anyway).
+
+**`review.git`** (server → device, answered off the event loop with
+`review.git.result {requestId, result | error}`), `{requestId, cwd, op, …}`:
+
+| op | fields | result |
+|---|---|---|
+| `snapshot` | | `{head, tree}` (objects only, nothing else is written) |
+| `commit` | `tree, parent, message, ref` | `{sha}`: a commit pinned by the hidden `ref` |
+| `updateRef` / `deleteRef` | `ref`, `sha` | `{}` |
+| `branch` | | `{branch?}` (absent when HEAD is detached) |
+| `tree` | `commit` | `{tree}` |
+| `hasCommit` | `sha` | `{exists}` |
+| `files` | `from, to` | `{files}` (`ResultFileChange`, at most 300) |
+| `patches` | `from, to, paths [{path, oldPath?}]` (1–300) | `{patches [{path, patch \| null}]}`: a prefix of `paths` in order, at most 640 KiB of serialized patch text (the server's websocket takes 1 MiB a message); a file over 256 KiB has `patch: null` (too large). The server asks again for the rest, up to its 2 MB total |
+| `commitToBranch` | `tree, message` | `{sha, branch}`: the accepted version becomes the next commit of the checked-out branch, the index follows |
+| `push` | `branch` | `{}`: only the checked-out branch, to `origin`, with the person's own git credentials (the server's GitHub token never goes to the device) |
+| `origin` | | `{url?}` without credentials |
+
+The runner refuses a `cwd` that is not one of its mapped repositories (compared canonical), refs
+outside `refs/hive/runs|results|decisions/…`, and anything that is not a 40–64 hex sha where a sha
+is expected. Repository configuration is the agent's to write, so no program the repository names
+runs: `core.hooksPath=/dev/null`, `core.fsmonitor=false`, `commit.gpgSign=false` (and
+`--no-gpg-sign`), `--no-ext-diff --no-textconv`, and the clean / process filters of the repository's
+own config are switched off (`GIT_CONFIG_COUNT`); filters from the person's global config (git-lfs)
+stay. `push` uses the repository's remote and credential setup, as the person's own `git push`
+would.
+
+**Server side.** The device's answers are untrusted: the runners service checks each against
+`deviceReviewResultSchemas[op]` (`packages/contracts/src/device-review.ts`: sha / path formats,
+300 files, 256 KiB per patch, 640 KiB per page) and `ReviewGit` checks that patches come back for the
+paths it asked, in order. Requests wait at most 120 s. An offline device (or one without the
+feature) answers nothing: the review and its versions stay, its diff answers 503 with "The device
+… is offline", line comments are not marked outdated, the live "File changes" panel says why. The
+same daemon method `review.git` serves local clients (the desktop app), confined to the workspace
+roots.
+
+The device keeps the review's refs (`refs/hive/results/<reviewId>/base|v<N>`,
+`refs/hive/decisions/<id>`) in its repository. Known gap: a device works in the mapped repository
+itself, so device runs in the same repository share one open review until it is committed (server
+runs get a worktree per task).
 
 ## 11. Server integration
 

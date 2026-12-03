@@ -5,6 +5,7 @@ import {
   parseCiCheckRef,
   resolveRunPayer,
   roleAtLeast,
+  runWhereSchema,
   workflowDraftRequestSchema,
   workflowLongFlowBodySchema,
   type Id,
@@ -605,6 +606,38 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
     const settings = longFlow.mode === 'decide_and_report' ? longFlow : null;
     const workflow = await mod.setLongFlow(id, settings, user.id);
     return { workflow };
+  });
+
+  /**
+   * PLQ-574 (D60, b2): "Where to run" for event / schedule / webhook starts: one device of the
+   * author, or null = any online device of the author. Only the author or an admin; a device must
+   * be the author's own (c1), even when an admin sets it.
+   */
+  app.put('/:id/run-where', member, async (req) => {
+    const { id } = idParams.parse(req.params);
+    const user = auth.user(req);
+    const org = auth.org(req);
+    const def = await loadDefinition(req, id);
+    if (def.createdBy !== user.id && !isAdmin(org.role)) throw forbidden(sm('workflowRunWhereAuthorOrAdmin'));
+    const { runWhere } = z.object({ runWhere: runWhereSchema }).parse(req.body ?? {});
+    const deviceId = runWhere?.startsWith('device:') ? runWhere.slice('device:'.length) : null;
+    if (deviceId) {
+      const runners = ctx.services.optional('runners');
+      const own = def.createdBy && runners?.runRunnerDevices ? await runners.runRunnerDevices(def.createdBy, def.orgId) : [];
+      if (!own.some((d) => d.id === deviceId)) throw badRequest(sm('runWhereDeviceNotAuthor'));
+    }
+    const workflow = await mod.setRunWhere(id, runWhere === 'my-device' ? null : runWhere, user.id);
+    return { workflow };
+  });
+
+  /** PLQ-574 (D60, a1): "Try again" on an agent step blocked without the author's device. */
+  app.post('/runs/:runId/steps/:nodeId/retry-runner', member, async (req) => {
+    const { runId, nodeId } = nodeParams.parse(req.params);
+    const user = auth.user(req);
+    const { run, role } = await loadRun(req, runId);
+    if (!isRunPrincipal(run, user.id) && !isAdmin(role)) throw forbidden(sm('onlyStarterOrAdminRetries'));
+    if (!(await mod.engine.retryRunnerHold({ runId, nodeId, actingUserId: user.id }))) throw new HttpError(409, 'not_waiting', sm('stepNotWaitingRunner'));
+    return runDetail(runId, user.id);
   });
 
   app.post('/:id/duplicate', member, async (req, reply) => {

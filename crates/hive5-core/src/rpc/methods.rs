@@ -359,6 +359,17 @@ pub async fn dispatch(d: &Arc<Daemon>, conn: &Arc<ConnHandle>, method: &str, par
             let p: crate::judge::JudgeParams = parse(params)?;
             serde_json::to_value(crate::judge::run(d, p).await?).map_err(|e| RpcError::internal(e.to_string()))?
         }
+        "review.git" => {
+            // PLQ-572 (§10.8): a result review's git operation in a directory inside the workspace roots
+            let cwd = params.get("cwd").and_then(Value::as_str).unwrap_or("").to_string();
+            let dir = crate::isolation::confine(&d.workspace_roots(), &cwd)?;
+            if !crate::review_git::is_repository(&dir) {
+                return Err(RpcError::invalid_params_reason(ErrorReason::InvalidCwd, "The directory is not a git repository"));
+            }
+            let op: crate::review_git::ReviewOp = parse(params)?;
+            let result = crate::review_git::execute(&dir, op).await.map_err(RpcError::internal)?;
+            serde_json::to_value(result).map_err(|e| RpcError::internal(e.to_string()))?
+        }
         other => return Err(RpcError::method_not_found(other)),
     };
     Ok(Some(v))
@@ -468,4 +479,5 @@ pub const METHODS: &[&str] = &[
     "claude.sessions",
     "claude.read",
     "judge.run",
+    "review.git",
 ];

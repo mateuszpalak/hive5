@@ -387,6 +387,28 @@ export const CORE_RESULT_SCHEMAS = {
   'claude.sessions': z.looseObject({ sessions: z.array(claudeCliSessionSchema) }),
   'claude.read': z.looseObject({ transcript: claudeCliTranscriptSchema }),
   'judge.run': z.looseObject({ text: z.string(), model: z.string().nullable(), truncated: z.boolean(), durationMs: count }),
+  // PLQ-572: fields per `op`; the server checks a device's answer again with `deviceReviewResultSchemas`
+  'review.git': z.looseObject({
+    head: str.optional(),
+    tree: str.optional(),
+    sha: str.optional(),
+    branch: str.optional(),
+    exists: z.boolean().optional(),
+    files: z
+      .array(
+        z.looseObject({
+          path: str,
+          oldPath: str.nullable(),
+          change: z.enum(['added', 'modified', 'deleted', 'renamed']),
+          additions: count,
+          deletions: count,
+          binary: z.boolean(),
+        }),
+      )
+      .optional(),
+    patches: z.array(z.looseObject({ path: str, patch: str.nullable() })).optional(),
+    url: str.optional(),
+  }),
 } as const satisfies { [M in Exclude<CoreMethod, 'session.read'>]: z.ZodType<CoreResult<M>> } & { 'session.read': z.ZodType };
 
 const isCoreMethod = (m: string): m is CoreMethod => Object.hasOwn(CORE_RESULT_SCHEMAS, m);

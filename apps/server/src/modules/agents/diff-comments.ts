@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {
   boundQuote,
   diffCommentsMessage,
+  parseDeviceWorkspace,
   type DiffComment,
   type DiffCommentSentVia,
   type DiffCommentState,
@@ -15,7 +16,7 @@ import type { ModuleContext } from '../../sdk.ts';
 import { forbidden, HttpError, notFound, sm } from '../../sdk.ts';
 import { createRunAccess } from './access.ts';
 import * as repo from './repo.ts';
-import { ReviewGit, ReviewGitError } from './review-git.ts';
+import { ReviewGit, ReviewGitError, reviewGitFor } from './review-git.ts';
 import { followUpContext, type PromptComment, type ResultReviews, type ReviewActor, type ReviseRequest } from './reviews.ts';
 import type { AgentRunDetails } from './types.ts';
 
@@ -104,7 +105,7 @@ export class DiffComments {
   constructor(ctx: ModuleContext, reviews: ResultReviews, opts: { git?: ReviewGit } = {}) {
     this.#ctx = ctx;
     this.#reviews = reviews;
-    this.#git = opts.git ?? new ReviewGit();
+    this.#git = opts.git ?? reviewGitFor(ctx);
     this.#access = createRunAccess(ctx);
   }
 
@@ -124,9 +125,13 @@ export class DiffComments {
     return run;
   }
 
-  /** a server run whose working directory is a git repository (device runs live on the device) */
+  /**
+   * the run's worktree: a server git repository, or (PLQ-572) the device repository the device took
+   * the run's snapshot in (`device:<id>:<path>`); other device runs have none on record
+   */
   #localCwd(run: AgentRunDetails): string | null {
-    if (run.runner.startsWith('device:') || !run.cwd) return null;
+    if (!run.cwd) return null;
+    if (run.runner.startsWith('device:') !== Boolean(parseDeviceWorkspace(run.cwd))) return null;
     return this.#git.isRepository(run.cwd) ? run.cwd : null;
   }
 
@@ -148,8 +153,9 @@ export class DiffComments {
     const run = await this.#readableRun(runId, viewer, orgId);
     const checkedAt = new Date().toISOString();
     const empty = { runId, base: null, reviewId: null, latestVersion: null, files: [], truncated: false, checkedAt };
-    if (run.runner.startsWith('device:')) return { ...empty, available: false, reason: 'The agent works in a repository on a device; the changes are visible there, not on the server.' };
     const cwd = this.#localCwd(run);
+    if (!cwd && run.runner.startsWith('device:'))
+      return { ...empty, available: false, reason: 'The agent works on a device outside a mapped repository; the changes are visible there, not on the server.' };
     if (!cwd) return { ...empty, available: false, reason: 'This run does not work in a git repository on the server; there are no file changes to show.' };
     try {
       const live = await this.#liveBase(run, cwd);
@@ -205,7 +211,9 @@ export class DiffComments {
       const key = `${from}\0${path}`;
       let found = diffs.get(key);
       if (!found) {
-        found = cwd && now ? this.#git.pathHunks(cwd, from, now.tree, path).catch(() => null) : Promise.resolve(null);
+        // PLQ-572: an offline device says nothing about the lines (not "outdated")
+        found =
+          cwd && now ? this.#git.pathHunks(cwd, from, now.tree, path).catch((err: unknown) => (err instanceof ReviewGitError && err.code === 'device-unavailable' ? [] : null)) : Promise.resolve(null);
         diffs.set(key, found);
       }
       return found;
@@ -267,6 +275,7 @@ export class DiffComments {
 
   async #quote(cwd: string, base: string, snapshot: string, anchor: Anchor): Promise<string> {
     const h = await this.#git.pathHunks(cwd, base, snapshot, anchor.path).catch((err: unknown) => {
+      if (err instanceof ReviewGitError && err.code === 'device-unavailable') throw new HttpError(503, 'unavailable', err.message);
       throw new HttpError(410, 'gone', err instanceof Error ? `Could not read the changes: ${err.message.slice(0, 200)}` : 'Could not read the changes');
     });
     const quote = h ? quoteOf(h, anchor) : null;

@@ -3,11 +3,11 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useParams, useSearch } from '@tanstack/react-router';
 import { Background, BackgroundVariant, Controls, ReactFlow, ReactFlowProvider, useNodesState, useReactFlow } from '@xyflow/react';
 import { ArrowLeft, Ban, CheckCircle2, ClipboardCheck, ExternalLink, FileText, Pencil, Plus, RotateCcw, SearchCheck, ShieldCheck, XCircle } from 'lucide-react';
-import { reviewViewOfStepOutput, type Id } from '@hive/contracts';
+import { parseRunnerHold, reviewViewOfStepOutput, type Id, type RunnerHold } from '@hive/contracts';
 import { HandoffButton, ModelChip, ModuleSlot, ReviewFindingsPanel, slotEntries, useProviderNames, useSession } from '@/shell';
 import { Badge, Button, Card, cn, ConfirmDialog, Dialog, EmptyState, Field, FullPageSpinner, Input, Markdown, Tabs, Textarea, toast } from '@/ui';
 import { celebrate } from '@/ui/celebrate';
-import { useAddArtifact, useCancelRun, useCatalog, useCompleteHumanTask, useRetryRun, useReviewStep, useRunDetail, useSkipReviewer } from './api';
+import { useAddArtifact, useCancelRun, useCatalog, useCompleteHumanTask, useRetryRun, useRetryRunnerHold, useReviewStep, useRunDetail, useSkipReviewer } from './api';
 import { celebrationFor, celebrationSnapshot, type CelebrationSnapshot } from './gate-decision';
 import { DecisionBox } from './DecisionBox';
 import { LongFlowChip } from './LongFlowSettings';
@@ -500,6 +500,15 @@ function StepDetails({ detail, nodeId, catalog }: { detail: RunDetail; nodeId: s
           {Array.isArray(step.output['blockedReviewers']) && <BlockedReviewers runId={detail.run.id} nodeId={nodeId} reviewers={step.output['blockedReviewers'] as unknown as BlockedReviewer[]} />}
         </div>
       )}
+      {/* PLQ-574 (D60, a1): an automatic start waits for, or has no, device of the author; "Hand off…" right away */}
+      {node.kind === 'agent' && step && isCurrent && step.status === 'blocked' && parseRunnerHold(step.output?.['runnerHold']) && (
+        <RunnerHoldBox
+          runId={detail.run.id}
+          nodeId={nodeId}
+          hold={parseRunnerHold(step.output?.['runnerHold'])!}
+          handoff={<HandoffButton variant="outline" target={{ kind: 'workflow_step', id: detail.run.id, nodeId, title: `${detail.run.workflowName ?? 'Workflow'}: ${node.label || nodeId}` }} />}
+        />
+      )}
       {/* PLAN §5a: an agent step that failed (e.g. exhausted Claude limits) can run on a teammate's account */}
       {node.kind === 'agent' && step && isCurrent && step.status === 'failed' && !node.config['remoteAgent'] && !node.config['remoteAgentId'] && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed border-border px-3 py-2 text-sm">
@@ -848,5 +857,39 @@ function BlockedReviewers({ runId, nodeId, reviewers }: { runId: Id; nodeId: str
         </li>
       ))}
     </ul>
+  );
+}
+
+/** PLQ-574 (D60, a1): the step has no runner: waiting for the author's device (until the deadline) or blocked. */
+function RunnerHoldBox({ runId, nodeId, hold, handoff }: { runId: Id; nodeId: string; hold: RunnerHold; handoff: ReactNode }) {
+  const retry = useRetryRunnerHold(runId);
+  const text = hold.state === 'waiting' ? tr('runnerHold.waiting', { deadline: formatDateTime(hold.deadline) }) : tr(`runnerHold.${hold.reason}`);
+  return (
+    <div role="status" className="space-y-2 rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm" data-testid="runner-hold">
+      <div className="flex flex-wrap items-center gap-2">
+        <Badge tone={hold.state === 'waiting' ? 'info' : 'warning'}>{hold.state === 'waiting' ? tr('runnerHold.chipWaiting') : tr('runnerHold.chipBlocked')}</Badge>
+        <span className="min-w-0 flex-1">{text}</span>
+      </div>
+      {hold.state === 'waiting' && hold.coalesced ? <p className="text-xs text-muted">{tr('runnerHold.coalesced', { count: hold.coalesced })}</p> : null}
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {hold.state === 'blocked' && (
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={<RotateCcw className="size-4" />}
+            loading={retry.isPending}
+            onClick={() =>
+              retry.mutate(nodeId, {
+                onSuccess: () => toast.success(tr('runnerHold.retried')),
+                onError: (err) => toast.error((err as Error).message),
+              })
+            }
+          >
+            {tr('runnerHold.retry')}
+          </Button>
+        )}
+        {handoff}
+      </div>
+    </div>
   );
 }
