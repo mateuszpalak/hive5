@@ -8,7 +8,9 @@ clients over **JSON-RPC 2.0 on a per-user unix socket**. The same binary is
 - the **desktop sidecar** (local runner of the Tauri app, user's own Claude login and limits),
 - the **headless device runner** (`hive5-core runner` on any machine),
 - the **server runtime** (a second process inside the `hive-server` container, started by
-  `docker/hive-entrypoint.sh`, so runs survive hive-server restarts, §11.1).
+  `docker/hive-entrypoint.sh`, so runs survive hive-server restarts, §11.1). **Transitional
+  (D60):** agents run only on runners their payer owns; this role becomes an opt-in, off by
+  default, in PLQ-575 and is removed one release later (§9.9, §11).
 
 It borrows ideas from herdr-core (Apache-2.0): persistent terminals, an
 NDJSON JSON-RPC socket, an OpenRPC schema, seq-numbered events, status model. The only code that
@@ -1091,6 +1093,27 @@ network.
 
 ### 9.9 Production server: coordinate runners (PLQ-556, D53)
 
+**D60 (PLQ-568): the server stops running agents.** Target state: the organization server never
+runs an agent session or a model call for a person; each runs on a runner the run's payer owns
+(the desktop sidecar or their VPS, §10), with that runner's sandbox (§9.4, §9.8, §9.10, §10.6). A
+device runs only its owner's runs. Event, schedule and webhook starts run on the author's runner
+and only with a working sandbox and the network restriction. A self-hosted install pairs its own
+host as one person's runner (`runner.sh` as a systemd unit outside Docker, where bubblewrap,
+seccomp and delegated cgroups work; `docs/SELF-HOSTING.md`). The rest of this section describes
+the server runtime **as it is today**; it is transitional:
+
+| part | lands in |
+|---|---|
+| runner choice (`resolveRunRunner`), a device runs only its owner's runs, no "Move to the server", `server` targets migrated to `my-device` | PLQ-570, PLQ-573 |
+| unattended starts on the author's runner with a required sandbox (no forced `server`) | PLQ-574 |
+| judge calls and result snapshots on the device (protocol additions, §11) | PLQ-571, PLQ-572 |
+| server runtime off by default behind a transitional opt-in (`HIVE_AGENT_RUNTIME`), no session daemon in the entrypoint, no `HIVE5_CORE_SANDBOX` in compose, the "No sandbox" chip for the server removed | PLQ-575 |
+| no provider logins on the server | PLQ-576 |
+
+Until PLQ-575 lands, everything below (the `server` target, `GET /api/agents/runtime`, the
+"No sandbox" chip) still works as described. While the transitional opt-in exists, a server run
+keeps exactly the isolation described here (no OS sandbox).
+
 **Target role.** The central server (the `hive-server` container) **coordinates** runs: it keeps
 the database, the run pages, approvals, chat and the `/ws/runner` hub, and hands agent turns to
 **runners** that have a sandbox: a VPS runner (`runner.sh`, bwrap `auto`, delegated cgroups) or a
@@ -1403,6 +1426,26 @@ cannot tell a hidden file from a missing one (bwrap shows no such path, Seatbelt
 the notice at the start of the run is how the person learns why.
 
 ## 11. Server integration
+
+**D60 (PLQ-568).** §11.1 to §11.3 describe the **server runtime as built today**; it is
+transitional: off by default behind an opt-in in PLQ-575 and removed one release later (§9.9).
+What stays on the server is the coordination side: the `/ws/runner` hub (§10), run tokens and
+`POST /mcp/run` for device jobs (§11.4), and the run, approval and review records. Two protocol
+additions for runners are planned so that nothing needs the server runtime; each changes this
+document, `protocol.ts` and the OpenRPC schema in its own PR, and until it lands the behaviour
+below is what runs:
+
+- **Judge job (PLQ-571, f2):** a short tool-less model call (router judge D18, workflow draft
+  PLQ-528, multi-review judge D52) runs on the payer's device instead of `agents.quickJudge` in
+  the server process. Without an online device the router does not answer, multi-review uses its
+  heuristic, the draft asks for a device.
+- **Result snapshots (PLQ-572, i1):** the device snapshots the run's worktree (hidden refs, as
+  the server's review code does today) and sends a bounded diff (300 files, 2 MB) for result
+  review (D28, D52, D57); commit and push after acceptance run on the device. Today
+  `reviews.beginRun` is called only for server runs.
+
+Provider logins (`claudeConfigDir: providers.configDir(user)` in §11.2) leave the server in
+PLQ-576; a device always uses its own user's login.
 
 ### 11.1 Deployment
 
