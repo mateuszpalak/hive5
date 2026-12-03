@@ -483,7 +483,7 @@ describe('what the agent does', () => {
     await waitFor(async () => (await runRow(h.runId)).status === 'running');
     const d = await decide(h.runId);
     const steered: { runId: Id; text: string; author: Id }[] = [];
-    const ctx = { db: t.db, bus: t.bus, auth: t.auth, identity: t.identity, services: t.services, log: { warn: () => {} }, audit: async () => {} } as unknown as ModuleContext;
+    const ctx = { db: t.db, bus: t.bus, auth: t.auth, identity: t.identity, services: t.services, config: t.config, log: { warn: () => {} }, audit: async () => {} } as unknown as ModuleContext;
     const changes = new DecisionChanges(ctx, {
       start: async () => {
         throw new Error('no new run while steering');
@@ -508,7 +508,7 @@ describe('what the agent does', () => {
     const h = await longRun('hi');
     await settled(h);
     const d = await decide(h.runId);
-    const ctx = { db: t.db, bus: t.bus, auth: t.auth, identity: t.identity, services: t.services, log: { warn: () => {} }, audit: async () => {} } as unknown as ModuleContext;
+    const ctx = { db: t.db, bus: t.bus, auth: t.auth, identity: t.identity, services: t.services, config: t.config, log: { warn: () => {} }, audit: async () => {} } as unknown as ModuleContext;
     const changes = new DecisionChanges(ctx, {
       start: async () => {
         throw new Error('runner refused');

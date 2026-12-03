@@ -111,6 +111,8 @@ vi.mock('@/shell', async () => ({
   useServerCapability: () => true,
   // PLQ-556: the "No sandbox" warning is covered in run-where.test.tsx
   ServerSandboxWarning: () => null,
+  // PLQ-575: the transitional server mode is off (the default); the server is not offered
+  useServerAgents: () => false,
   api: { get: (url: string) => get(url), post: (...args: unknown[]) => post(...args) },
 }));
 
