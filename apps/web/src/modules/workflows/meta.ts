@@ -9,7 +9,9 @@ import {
   ClipboardCheck,
   GitBranch,
   Hand,
+  Laptop,
   LoaderCircle,
+  TriangleAlert,
   Signpost,
   SearchCheck,
   ShieldCheck,
@@ -96,6 +98,40 @@ export const STEP_STATUS_META: Record<WorkflowStepStatus, { label: string; tone:
   failed: labelled('stepStatus.failed', { tone: 'danger', ring: 'border-danger ring-4 ring-danger/15', dot: 'bg-danger', icon: CircleX, text: 'text-danger' }),
   skipped: labelled('stepStatus.skipped', { tone: 'neutral', ring: 'border-dashed border-border opacity-60', dot: 'bg-surface-3', icon: CircleMinus, text: 'text-subtle' }),
 };
+
+/**
+ * PLQ-577 (D60, a1): a `blocked` agent step that waits for, or has no, device of the author is not
+ * waiting for a person, so it never shows the amber hand (D15): a laptop ("Waiting for a device",
+ * `info`) or the caution mark ("No device", neutral `warning`).
+ */
+export type StepDeviceHold = 'waiting' | 'blocked';
+export const STEP_DEVICE_HOLD_META: Record<StepDeviceHold, (typeof STEP_STATUS_META)[WorkflowStepStatus]> = {
+  waiting: {
+    get label() {
+      return t('stepStatus.deviceWaiting');
+    },
+    tone: 'info',
+    ring: 'border-status-working ring-4 ring-status-working/15',
+    dot: 'bg-status-working',
+    icon: Laptop,
+    text: 'text-muted',
+  },
+  blocked: {
+    get label() {
+      return t('stepStatus.deviceBlocked');
+    },
+    tone: 'warning',
+    ring: 'border-border ring-4 ring-border/40',
+    dot: 'bg-subtle',
+    icon: TriangleAlert,
+    text: 'text-muted',
+  },
+};
+
+/** The status look of a step: its device hold (a blocked step without a runner) wins over `blocked`. */
+export function stepStatusMeta(status: WorkflowStepStatus, deviceHold?: StepDeviceHold | null): (typeof STEP_STATUS_META)[WorkflowStepStatus] {
+  return status === 'blocked' && deviceHold ? STEP_DEVICE_HOLD_META[deviceHold] : STEP_STATUS_META[status];
+}
 
 export const RUN_STATUS_META: Record<WorkflowRunStatus, { label: string; tone: BadgeTone }> = {
   pending: labelled('runStatus.pending', { tone: 'neutral' }),

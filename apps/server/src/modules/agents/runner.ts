@@ -459,6 +459,9 @@ function egressNote(network: EgressNetworkPolicy): string {
 }
 
 /** PLQ-562: the transcript line about the agent's own "Network access" (null = nothing to add) */
+/** D60 (b1, PLQ-577): the transcript line of an unattended start whose network was restricted regardless of the agent's setting. */
+const FORCED_NETWORK_NOTE = 'Network: restricted to the allowlist, because a schedule, webhook or event started this run (automatic starts always run with the network restriction).';
+
 function agentNetworkNote(eff: AgentEffectiveEgress, applied: boolean): string | null {
   if (eff.downgraded === 'full_access_not_permitted')
     return 'Network: this agent asks for full network access, which the organization no longer permits (Settings → Agent network); the run uses the org and project allowlist.';
@@ -2182,7 +2185,7 @@ export class RunManager {
    * PLQ-562: record the network a run got (`agent_runs.network`, the run page's chip) and say in the
    * transcript how the agent's setting shaped it. `applied` = the run goes through the proxy.
    */
-  async #recordNetwork(runId: Id, agent: AgentDetails, options: { context: AgentRunContext }, applied: boolean, emit: (e: AgentRunEvent) => void): Promise<void> {
+  async #recordNetwork(runId: Id, agent: AgentDetails, options: { context: AgentRunContext }, applied: boolean, emit: (e: AgentRunEvent) => void, onDevice = false): Promise<void> {
     const egress = this.#d.egress;
     if (!egress) return;
     const ctx = this.#d.ctx;
@@ -2190,9 +2193,11 @@ export class RunManager {
       const ctxProject = options.context.projectId;
       const projectId = isUuid(ctxProject) ? ctxProject : ((await planRunRepo(ctx, agent.orgId, options.context).catch(() => null))?.project.id ?? null);
       const eff = await egress.effectiveForAgent(agent.orgId, projectId, agent);
-      const note = agentNetworkNote(eff, applied);
+      // D60 (b1): an unattended start on a device is restricted whatever the agent asks for (`#egressFor`)
+      const forced = applied && onDevice && isUnattendedStart(options.context);
+      const note = forced && (!eff.restricted || eff.access === 'full') ? FORCED_NETWORK_NOTE : agentNetworkNote(eff, applied);
       if (note) emit({ type: 'thinking', text: note });
-      await repo.updateRun(ctx.db, runId, { network: agentRunNetwork(eff, applied) });
+      await repo.updateRun(ctx.db, runId, { network: agentRunNetwork(eff, applied, forced) });
     } catch (err) {
       ctx.log.warn({ err, runId }, 'could not record the network of a run');
     }
@@ -2657,7 +2662,7 @@ export class RunManager {
       }
       if (job.network) io.emit({ type: 'thinking', text: egressNote(job.network) });
     }
-    await this.#recordNetwork(live.runId, agent, options, Boolean(job.network), io.emit);
+    await this.#recordNetwork(live.runId, agent, options, Boolean(job.network), io.emit, true);
     await io.setStatus('running');
     const sink = this.#deviceSink(live, agent, io, options);
     // PLQ-434: a protocol v2 device relays approvals, so "full" runs there as ask_first and the

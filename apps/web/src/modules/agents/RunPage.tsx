@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from '@tanstack/react-router';
-import { AlertTriangle, ArrowLeft, Brain, CheckCircle2, ChevronDown, CircleSlash, Hand, Laptop, Server, ShieldAlert, ShieldCheck, Sparkles, Square, Wrench } from 'lucide-react';
-import type { AgentActivityRow, AgentRunEvent, AgentsRuntimeResponse } from '@hive/contracts';
-import { api, formatDateParts, HandoffButton, useSession, useWsEvent, useWsTopic } from '@/shell';
+import { AlertTriangle, ArrowLeft, Brain, CheckCircle2, ChevronDown, CircleSlash, Hand, Server, ShieldAlert, ShieldCheck, Sparkles, Square, Wrench } from 'lucide-react';
+import { payerBlockReason, type AgentActivityRow, type AgentRunEvent, type AgentsRuntimeResponse } from '@hive/contracts';
+import { api, DeviceWaitNotice, HandoffButton, useSession, useWsEvent, useWsTopic } from '@/shell';
 import { Avatar, Badge, Button, cn, Collapse, EmptyState, Markdown, Spinner, Tabs, toast } from '@/ui';
 import { mergeActivity } from './activity';
 import { ActivityView } from './ActivityView';
@@ -344,6 +344,14 @@ export function RunPage() {
           agentId={run.agentId}
         />
       )}
+      {/* PLQ-577 (D60, a1): no device of the payer could run it; the payer without any device sees how to add one */}
+      {status === 'failed' && run.actingUserId === user.id && payerBlockReason(run.error) === 'no_runner' && (
+        <div className="border-b border-border px-3 py-2.5 sm:px-6">
+          <DeviceWaitNotice state="blocked" noDevice data-testid="run-no-device">
+            {t('runner.blocked')}
+          </DeviceWaitNotice>
+        </div>
+      )}
       {/* F7: the run stopped at 95 % of its payer's limit and waits for a decision */}
       {status === 'blocked' && data.approvals.length === 0 && <RunLimitPause runId={run.id} blocked className="border-b border-border px-3 py-3 sm:px-6" />}
       {status === 'blocked' && data.approvals.length > 0 && (
@@ -373,7 +381,7 @@ export function RunPage() {
               <span>{t('page.restricted', { restrictions: restrictions.join('; ') })}</span>
             </p>
           )}
-          <RunNetworkNote network={run.network} />
+          <RunNetworkNote network={run.network} unattended={run.context['runnerStart'] === 'unattended'} />
           <RunSandboxNote run={run} notices={sandboxNotices(transcript.items.flatMap((i) => (i.kind === 'thinking' ? [i.text] : [])))} />
           <RunUsageSummary runId={run.id} />
           {/* PLQ-433: the plan waiting for approval, and the record of every version */}
@@ -484,27 +492,38 @@ function WaitingForRunner({
       },
     );
   return (
-    <div role="status" className="flex flex-wrap items-center gap-3 border-b border-border bg-surface-2 px-3 py-2.5 text-sm sm:px-6">
-      <Laptop className="size-4 shrink-0 text-muted" />
-      <p className="min-w-0 flex-1">
+    // PLQ-577 (D60, a1): the same notice as chat, workflow steps and automations, with the countdown
+    <div className="border-b border-border px-3 py-2.5 sm:px-6">
+      <DeviceWaitNotice
+        state="waiting"
+        deadline={waitUntil}
+        data-testid="run-waiting-for-device"
+        actions={
+          canAct || canHandOff ? (
+            <>
+              {canAct && serverAgents && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  icon={<Server className="size-3.5" />}
+                  loading={action.isPending && action.variables?.action === 'move-to-server'}
+                  onClick={() => run('move-to-server')}
+                >
+                  {t('runner.moveToServer')}
+                </Button>
+              )}
+              {canAct && (
+                <Button size="sm" variant="outline" loading={action.isPending && action.variables?.action === 'resume'} onClick={() => run('resume')}>
+                  {t('runner.resume')}
+                </Button>
+              )}
+              {canHandOff && <HandoffButton size="sm" variant="primary" target={{ kind: 'run', id: runId, title: handoffTitle }} agentId={agentId} />}
+            </>
+          ) : null
+        }
+      >
         {device ? t('runner.deviceOffline', { name: device.name }) : t('runner.someDeviceOffline')} {t('runner.hint')}
-        {waitUntil && <> {t('runner.waitUntil', { time: formatDateParts(waitUntil, { dateStyle: 'short', timeStyle: 'short' }) })}</>}
-      </p>
-      {(canAct || canHandOff) && (
-        <div className="flex flex-wrap gap-2">
-          {canHandOff && <HandoffButton size="sm" variant="primary" target={{ kind: 'run', id: runId, title: handoffTitle }} agentId={agentId} />}
-          {canAct && (
-            <Button size="sm" variant="outline" loading={action.isPending && action.variables?.action === 'resume'} onClick={() => run('resume')}>
-              {t('runner.resume')}
-            </Button>
-          )}
-          {canAct && serverAgents && (
-            <Button size="sm" variant="ghost" icon={<Server className="size-3.5" />} loading={action.isPending && action.variables?.action === 'move-to-server'} onClick={() => run('move-to-server')}>
-              {t('runner.moveToServer')}
-            </Button>
-          )}
-        </div>
-      )}
+      </DeviceWaitNotice>
     </div>
   );
 }

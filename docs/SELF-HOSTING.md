@@ -157,7 +157,9 @@ login, inside bubblewrap with a seccomp filter, cgroup limits and the egress pro
 one-person install that person is you; on a team install every member adds their own desktop app
 or VPS (under D60 a device runs only its owner's runs; enforced from PLQ-573). Steps:
 [`RUNNER-VPS.md` → Runner on the server's own host](RUNNER-VPS.md#runner-on-the-servers-own-host).
-The setup wizard will offer this step after the first admin is created (PLQ-577).
+Right after the first admin is created, Hive5 offers this step on the first screen (the "Add a
+device" card on the Dashboard, "Run agents on this server's host", with the command for this
+server's address; PLQ-577). It stays there for every admin without a device of their own.
 
 **The server runtime is transitional.** Until PLQ-575, agents whose runner is "Hive5 server" (today
 still the default of a new agent; `my-device` from PLQ-573) run inside the `hive-server`
