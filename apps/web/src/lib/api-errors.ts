@@ -155,6 +155,8 @@ export function errorCodeMessage(code: ErrorCode): string {
       return t('error.workflowDraftFailed');
     case 'payer_no_device':
       return t('error.payerNoDevice');
+    case 'server_login_disabled':
+      return t('error.serverLoginDisabled');
     case 'tailscale_not_connected':
       return t('error.tailscaleNotConnected');
     case 'tailscale_auth_failed':

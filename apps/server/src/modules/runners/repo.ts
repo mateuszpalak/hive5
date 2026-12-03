@@ -4,6 +4,7 @@ import {
   deviceSandboxSettingsSchema,
   type Device,
   type DeviceIntegrationSettings,
+  type DeviceProviderReport,
   type DeviceSandboxSettings,
   type DeviceWorkspaceSettings,
   type ExternalWorkspaceSource,
@@ -28,6 +29,15 @@ interface DeviceRow {
   integrations: unknown;
   /** `runner_devices.sandbox` (migration 813): the owner's sandbox settings; null = the default */
   sandbox: unknown;
+}
+
+/** PLQ-576: one provider login as stored in `runner_devices.provider_logins` */
+export interface StoredProviderLogin {
+  loggedIn: boolean | null;
+  email?: string;
+  plan?: string;
+  error?: string;
+  checkedAt: string;
 }
 
 /** the stored sandbox settings; missing or unreadable = the default (on, no extra paths: D53) */
@@ -150,6 +160,22 @@ export class DevicesRepo {
   async setIntegration(id: Id, source: ExternalWorkspaceSource, settings: DeviceWorkspaceSettings): Promise<void> {
     const value = { export: settings.export, import: settings.import };
     await this.#db`UPDATE runner_devices SET integrations = integrations || ${this.#db.json({ [source]: value } as never)} WHERE id = ${id}`;
+  }
+
+  /** PLQ-576: what the device reported about its provider logins (merged per provider) */
+  async setProviderLogins(id: Id, reports: DeviceProviderReport[]): Promise<void> {
+    if (!reports.length) return;
+    const checkedAt = new Date().toISOString();
+    const value = Object.fromEntries(
+      reports.map((r) => [r.id, { loggedIn: r.loggedIn, ...(r.email ? { email: r.email } : {}), ...(r.plan ? { plan: r.plan } : {}), ...(r.error ? { error: r.error } : {}), checkedAt }]),
+    );
+    await this.#db`UPDATE runner_devices SET provider_logins = coalesce(provider_logins, '{}'::jsonb) || ${this.#db.json(value as never)} WHERE id = ${id}`;
+  }
+
+  /** PLQ-576: a person's own devices (every org, not revoked) with their reported provider logins */
+  async providerLoginsOf(userId: Id): Promise<{ id: Id; name: string; providerLogins: Record<string, StoredProviderLogin> | null }[]> {
+    return this.#db<{ id: Id; name: string; providerLogins: Record<string, StoredProviderLogin> | null }[]>`
+      SELECT id, name, provider_logins FROM runner_devices WHERE owner_id = ${userId} AND revoked_at IS NULL ORDER BY last_seen_at DESC NULLS LAST, created_at`;
   }
 
   async touch(id: Id, info: { runnerVersion?: string | undefined; os?: string | undefined }): Promise<void> {

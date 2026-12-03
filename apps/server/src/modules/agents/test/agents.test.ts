@@ -367,29 +367,14 @@ describe('runs', () => {
 });
 
 describe('providers (AI accounts)', () => {
-  it('lists, logs in, reads limits, logs out and updates the plugin', async () => {
+  it('lists the providers, refuses a server sign-in and updates the plugin', async () => {
     const list = await api<{ providers: ProviderInfo[] }>('GET', '/api/agents/providers', member.token);
     // without the marketplace module every provider plugin on the server counts as installed
     expect(list.body.providers[0]).toMatchObject({ id: 'claude', version: '1.0.0', updateAvailable: false, available: true, installed: true });
     expect(list.body.providers.find((p) => p.id === 'codex')).toMatchObject({ available: false, installed: false });
 
-    fakeState().connected = false;
-    const start = await api<{ login: { loginId: string; url: string } }>('POST', '/api/agents/providers/claude/login', member.token);
-    expect(start.body.login.url).toMatch(/^https:\/\/claude\.ai/);
-    const bad = await api<{ error: { code: string; message: string } }>('POST', '/api/agents/providers/claude/login/complete', member.token, { loginId: start.body.login.loginId, code: 'bad' });
-    expect(bad.status).toBe(400);
-    expect(bad.body.error).toMatchObject({ code: 'provider_refused', message: 'The code was refused' });
-    const changed = t.bus.waitFor('agent.provider.changed', (p) => p.userId === member.user.id);
-    const ok = await api<{ status: { connected: boolean } }>('POST', '/api/agents/providers/claude/login/complete', member.token, { loginId: start.body.login.loginId, code: 'ok#state' });
-    expect(ok.body.status.connected).toBe(true);
-    await changed;
-
-    const limits = await api<{ limits: { windows: { id: string; usedPercent: number }[] } }>('GET', '/api/agents/providers/claude/limits?force=1', member.token);
-    expect(limits.body.limits.windows[0]).toMatchObject({ id: 'five_hour', usedPercent: 37 });
-
-    const out = await api<{ status: { connected: boolean } }>('POST', '/api/agents/providers/claude/logout', member.token);
-    expect(out.body.status.connected).toBe(false);
-    expect(fakeState().loggedOut).toContain(member.user.id);
+    // PLQ-576 (D60): signing in, limits and "Remove server login": provider-logins.test.ts
+    expect((await api<{ error: { code: string } }>('POST', '/api/agents/providers/claude/login', member.token)).body.error.code).toBe('server_login_disabled');
 
     expect((await api('GET', '/api/agents/providers/codex/status', member.token)).body).toMatchObject({ status: { connected: false } });
     expect((await api('POST', '/api/agents/providers/codex/login', member.token)).status).toBe(400);

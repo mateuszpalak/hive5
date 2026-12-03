@@ -161,8 +161,10 @@ container with **no sandbox**: Docker's default seccomp and AppArmor profiles de
 namespaces bubblewrap needs (`HIVE5_CORE_SANDBOX=none`), so the session sees what its uid can see
 and shares the server's network. Hive5 shows a **"No sandbox"** chip wherever the server is chosen
 and on the run page. From PLQ-575 this runtime is an opt-in, off by default, kept for one release
-for existing installs and then removed; provider logins leave the server in PLQ-576 (log in on
-your runner instead). Why the container itself does not get user namespaces:
+for existing installs and then removed. Provider logins left the server in PLQ-576: sign in on
+your runner (in a terminal: `claude`); outside the transitional mode the server offers no sign-in and
+reads limits only from your devices. Logins stored on the server earlier stay until someone removes
+them (Settings → AI accounts → "Remove server login"; admins can remove every member's). Why the container itself does not get user namespaces:
 [`HIVE5-CORE.md` §9.9](HIVE5-CORE.md#99-production-server-coordinate-runners-plq-556-d53).
 
 ## Updates, logs, backups

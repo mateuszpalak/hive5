@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { ProviderAccountStatus, ProviderInfo } from '@hive/contracts';
+import type { ProviderAccountStatus, ProviderInfo, ProviderLimits } from '@hive/contracts';
 
 const base: ProviderInfo = {
   id: 'claude',
@@ -22,6 +22,8 @@ const base: ProviderInfo = {
 };
 let providers: ProviderInfo[] = [];
 let statuses: Record<string, ProviderAccountStatus> = {};
+let limits: ProviderLimits | null = null;
+let serverLogins: { provider: string; members: number }[] = [];
 
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
@@ -37,10 +39,12 @@ vi.mock('@/shell', async () => ({
       if (url === '/api/agents/providers') return { providers };
       const status = /\/providers\/([^/]+)\/status$/.exec(url)?.[1];
       if (status) return { status: statuses[status] ?? { provider: status, connected: false, checkedAt: '' } };
-      if (url.endsWith('/limits')) return { limits: { provider: 'claude', windows: [], fetchedAt: '' } };
+      if (url.endsWith('/limits')) return { limits: limits ?? { provider: 'claude', windows: [], fetchedAt: '' } };
+      if (url === '/api/agents/providers/server-logins') return { serverLogins };
       return {};
     },
     post: async () => ({}),
+    delete: async () => ({ removed: true }),
   },
 }));
 
@@ -67,6 +71,8 @@ function renderPanel() {
 afterEach(() => {
   cleanup();
   statuses = {};
+  limits = null;
+  serverLogins = [];
 });
 
 describe('Settings → Konta AI', () => {
@@ -86,12 +92,78 @@ describe('Settings → Konta AI', () => {
 
   it('keeps a connected account of an uninstalled provider manageable', async () => {
     providers = [{ ...base, installed: false }];
-    statuses = { claude: { provider: 'claude', connected: true, account: { email: 'ala@smoke.test' }, checkedAt: '' } };
+    statuses = {
+      claude: { provider: 'claude', connected: true, account: { email: 'ala@smoke.test' }, checkedAt: '', source: 'server', devices: [], serverLogin: { stored: true, allowed: true } },
+    };
     renderPanel();
     expect(await screen.findByRole('heading', { name: 'Claude' })).toBeTruthy();
     expect(screen.getByText('Niezainstalowany')).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Wyloguj/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Usuń login z serwera/ })).toBeTruthy();
     expect(screen.getByText(/nie jest zainstalowany w organizacji/)).toBeTruthy();
+  });
+
+  // PLQ-576 (D60): the server keeps no login; the person's devices answer
+  it('without a device: no server sign-in, "Add device" instead', async () => {
+    providers = [base];
+    statuses = { claude: { provider: 'claude', connected: false, checkedAt: '', source: 'devices', devices: [], serverLogin: { stored: false, allowed: false } } };
+    renderPanel();
+    expect(await screen.findByRole('button', { name: /Dodaj urządzenie/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Połącz konto/ })).toBeNull();
+    expect(screen.queryByTestId('server-login-notice')).toBeNull();
+  });
+
+  it('lists the devices with their login and says where the limits come from', async () => {
+    providers = [base];
+    const at = new Date(Date.now() - 5 * 60_000).toISOString();
+    statuses = {
+      claude: {
+        provider: 'claude',
+        connected: true,
+        account: { email: 'ala@smoke.test', plan: 'max' },
+        checkedAt: '',
+        source: 'devices',
+        devices: [
+          { deviceId: 'd1', name: 'Ala MacBook', online: true, loggedIn: true, account: { email: 'ala@smoke.test', plan: 'max' }, checkedAt: at },
+          { deviceId: 'd2', name: 'Stary laptop', online: false, loggedIn: null, checkedAt: null },
+        ],
+        serverLogin: { stored: false, allowed: false },
+      },
+    };
+    limits = {
+      provider: 'claude',
+      windows: [{ id: 'five_hour', label: 'Sesja (5 godzin)', usedPercent: 40, resetsAt: null }],
+      fetchedAt: at,
+      stale: false,
+      origin: { kind: 'device', deviceId: 'd1', deviceName: 'Ala MacBook' },
+    };
+    renderPanel();
+    const list = await screen.findByTestId('device-logins');
+    expect(list.textContent).toContain('Ala MacBook');
+    expect(list.textContent).toContain('Zalogowane');
+    expect(list.textContent).toContain('Brak zgłoszenia');
+    expect(await screen.findByText(/Z Twojego urządzenia Ala MacBook, 5 min temu/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Połącz konto/ })).toBeNull();
+  });
+
+  it('marks a stored server login as deprecated with "Remove server login"', async () => {
+    providers = [base];
+    statuses = {
+      claude: { provider: 'claude', connected: false, checkedAt: '', source: 'devices', devices: [], serverLogin: { stored: true, allowed: false } },
+    };
+    renderPanel();
+    const notice = await screen.findByTestId('server-login-notice');
+    expect(notice.textContent).toContain('Przestarzałe');
+    expect(notice.textContent).toContain('Hive5 nie usuwa ich samo');
+    expect(screen.getByRole('button', { name: /Usuń login z serwera/ })).toBeTruthy();
+  });
+
+  it('shows admins how many members still keep a server login', async () => {
+    providers = [base];
+    serverLogins = [{ provider: 'claude', members: 3 }];
+    renderPanel();
+    const card = await screen.findByTestId('members-server-logins');
+    expect(card.textContent).toContain('3 członków nadal ma login zapisany na serwerze.');
+    expect(screen.getByRole('button', { name: /Usuń wszystkie loginy z serwera/ })).toBeTruthy();
   });
 
   it('shows an empty state pointing to the marketplace when nothing is installed', async () => {

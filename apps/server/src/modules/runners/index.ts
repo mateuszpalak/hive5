@@ -66,7 +66,7 @@ import { registerTailscale } from './tailscale-routes.ts';
 const REVIEW_GIT_TIMEOUT_MS = 120_000;
 
 /** Runners service (contracts `RunnersService`, incl. the v2 orphan handler / protocol lookup). */
-export type RunnersServiceImpl = RunnersService & Required<Pick<RunnersService, 'devicesOf' | 'visibleDevices'>>;
+export type RunnersServiceImpl = RunnersService & Required<Pick<RunnersService, 'devicesOf' | 'visibleDevices' | 'providerLogins'>>;
 
 /**
  * Runners module (PLAN §4a): device registry (name, OS, owner, device token, online status,
@@ -130,6 +130,10 @@ export async function register(ctx: ModuleContext): Promise<void> {
         .get(deviceId)
         .then((d) => (d ? ctx.bus.emit('runner.local_sessions.changed', { deviceId, source }, { audience: { users: [d.ownerId] } }) : undefined))
         .catch((err) => ctx.log.warn({ err, deviceId }, 'local sessions broadcast failed'));
+    },
+    // PLQ-576 (D60): the device's own provider logins answer "has an account" for its owner
+    onProviders: (deviceId, reports) => {
+      void repo.setProviderLogins(deviceId, reports).catch((err) => ctx.log.warn({ err, deviceId }, 'storing the device provider logins failed'));
     },
   });
 
@@ -271,6 +275,22 @@ export async function register(ctx: ModuleContext): Promise<void> {
         if (answer.code !== 'busy' && answer.code !== 'offline') break;
       }
       return last;
+    },
+    async providerLogins(userId, provider) {
+      const rows = await repo.providerLoginsOf(userId);
+      return rows.map((d) => {
+        const r = d.providerLogins?.[provider];
+        const account = r && (r.email || r.plan) ? { ...(r.email ? { email: r.email } : {}), ...(r.plan ? { plan: r.plan } : {}) } : undefined;
+        return {
+          deviceId: d.id,
+          name: d.name,
+          online: hub.isOnline(d.id),
+          loggedIn: typeof r?.loggedIn === 'boolean' ? r.loggedIn : null,
+          ...(account ? { account } : {}),
+          ...(r?.error ? { error: r.error } : {}),
+          checkedAt: r?.checkedAt ?? null,
+        };
+      });
     },
     async devicesOf(userId, orgId) {
       const own = (await repo.usableBy(orgId, userId)).filter((d) => d.ownerId === userId);
