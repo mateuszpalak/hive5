@@ -13,6 +13,7 @@ import {
   type OrgMembersResponse,
   type PairingPollResponse,
   type PairingStartResponse,
+  type PreferredDeviceResponse,
   type ProjectRepo,
   type ProjectReposResponse,
   type ProjectsResponse,
@@ -27,6 +28,7 @@ export const runnerKeys = {
   localClaude: ['runners', 'local', 'claude'] as const,
   localRunner: ['runners', 'local', 'runner'] as const,
   pairing: (code: string) => ['runners', 'pairing', code] as const,
+  preferred: (orgId: string) => ['runners', 'preferred', orgId] as const,
   projects: (orgId: string) => ['runners', 'projects', orgId] as const,
   repos: (orgId: string) => ['runners', 'repos', orgId] as const,
 };
@@ -238,12 +240,18 @@ export function useSetDeviceSandbox() {
   });
 }
 
-export function useShareDevice() {
-  const invalidate = useInvalidate();
+/** D60 (PLQ-573, d1): the person's preferred device (runs without a device choice go there first) */
+export function usePreferredDevice() {
+  const { org } = useSession();
+  return useQuery({ queryKey: runnerKeys.preferred(org.id), queryFn: async () => (await api.get<PreferredDeviceResponse>('/api/runners/preferred-device')).deviceId, staleTime: 30_000 });
+}
+
+export function useSetPreferredDevice() {
+  const { org } = useSession();
+  const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: { id: string; userId: string; share: boolean }) =>
-      input.share ? api.post<{ device: Device }>(`/api/runners/devices/${input.id}/shares`, { userId: input.userId }) : api.delete(`/api/runners/devices/${input.id}/shares/${input.userId}`),
-    onSuccess: invalidate,
+    mutationFn: (deviceId: Id | null) => api.put<PreferredDeviceResponse>('/api/runners/preferred-device', { deviceId }),
+    onSuccess: (res) => qc.setQueryData(runnerKeys.preferred(org.id), res.deviceId),
   });
 }
 

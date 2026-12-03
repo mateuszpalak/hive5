@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from '@tanstack/react-router';
 import { AlertTriangle, ArrowLeft, Brain, CheckCircle2, ChevronDown, CircleSlash, Hand, Laptop, Server, ShieldAlert, ShieldCheck, Sparkles, Square, Wrench } from 'lucide-react';
-import type { AgentActivityRow, AgentRunEvent } from '@hive/contracts';
-import { HandoffButton, RightPanel, useRightSidebarOpen, useSession, useWsEvent, useWsTopic } from '@/shell';
+import type { AgentActivityRow, AgentRunEvent, AgentsRuntimeResponse } from '@hive/contracts';
+import { api, formatDateParts, HandoffButton, RightPanel, useRightSidebarOpen, useSession, useWsEvent, useWsTopic } from '@/shell';
 import { Avatar, Badge, Button, cn, Collapse, EmptyState, Markdown, Spinner, Tabs, toast } from '@/ui';
 import { mergeActivity } from './activity';
 import { ActivityView } from './ActivityView';
 import { agentKeys, useCancelRun, useMarkSeen, useRun, useRunActivity, useRunnerAction, useRunnerDevices } from './api';
 import { RunUsageSummary } from './UsagePanel';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApprovalCard } from './ApprovalCard';
 import { AutonomyButton } from './autonomy';
 import { RunLimitPause } from './limit-guard';
@@ -340,7 +340,17 @@ export function RunPage() {
         )}
       </div>
 
-      {status === 'waiting_for_runner' && <WaitingForRunner runId={run.id} runner={run.runner} canAct={run.actingUserId === user.id || hasRole('admin')} />}
+      {status === 'waiting_for_runner' && (
+        <WaitingForRunner
+          runId={run.id}
+          runner={run.runner}
+          waitUntil={run.runnerWaitUntil ?? null}
+          canAct={run.actingUserId === user.id || hasRole('admin')}
+          canHandOff={run.actingUserId === user.id && !run.executorUserId}
+          handoffTitle={runTitle(run, 80)}
+          agentId={run.agentId}
+        />
+      )}
       {/* F7: the run stopped at 95 % of its payer's limit and waits for a decision */}
       {status === 'blocked' && data.approvals.length === 0 && <RunLimitPause runId={run.id} blocked className="border-b border-border px-3 py-3 sm:px-6" />}
       {status === 'blocked' && data.approvals.length > 0 && (
@@ -430,10 +440,47 @@ export function RunPage() {
   );
 }
 
-/** PLAN §4a: the run targets a device that is offline. */
-function WaitingForRunner({ runId, runner, canAct }: { runId: string; runner: string; canAct: boolean }) {
+/** D60 (PLQ-573, h2): the transitional server mode is on (absent on older servers: on) */
+function useServerAgents(): boolean {
+  const q = useQuery({
+    queryKey: ['agents', 'runtime', 'serverAgents'],
+    queryFn: async (): Promise<boolean> => {
+      try {
+        return (await api.get<AgentsRuntimeResponse>('/api/agents/runtime')).serverAgents ?? true;
+      } catch {
+        return false;
+      }
+    },
+    staleTime: 60_000,
+  });
+  return q.data ?? false;
+}
+
+/**
+ * PLAN §4a, D60 (PLQ-573, a1): the run waits for one of its payer's devices until `waitUntil`, then
+ * it is blocked. "Hand off…" is offered right away; "Move to the server" only in the transitional
+ * server mode.
+ */
+function WaitingForRunner({
+  runId,
+  runner,
+  waitUntil,
+  canAct,
+  canHandOff,
+  handoffTitle,
+  agentId,
+}: {
+  runId: string;
+  runner: string;
+  waitUntil: string | null;
+  canAct: boolean;
+  canHandOff: boolean;
+  handoffTitle: string;
+  agentId: string;
+}) {
   const action = useRunnerAction();
   const devices = useRunnerDevices();
+  const serverAgents = useServerAgents();
   const device = runner.startsWith('device:') ? devices.data?.find((d) => d.id === runner.slice('device:'.length)) : undefined;
   const run = (a: 'resume' | 'move-to-server') =>
     action.mutate(
@@ -448,15 +495,21 @@ function WaitingForRunner({ runId, runner, canAct }: { runId: string; runner: st
       <Laptop className="size-4 shrink-0 text-muted" />
       <p className="min-w-0 flex-1">
         {device ? t('runner.deviceOffline', { name: device.name }) : t('runner.someDeviceOffline')} {t('runner.hint')}
+        {waitUntil && <> {t('runner.waitUntil', { time: formatDateParts(waitUntil, { dateStyle: 'short', timeStyle: 'short' }) })}</>}
       </p>
-      {canAct && (
-        <div className="flex gap-2">
-          <Button size="sm" variant="outline" loading={action.isPending && action.variables?.action === 'resume'} onClick={() => run('resume')}>
-            {t('runner.resume')}
-          </Button>
-          <Button size="sm" variant="primary" icon={<Server className="size-3.5" />} loading={action.isPending && action.variables?.action === 'move-to-server'} onClick={() => run('move-to-server')}>
-            {t('runner.moveToServer')}
-          </Button>
+      {(canAct || canHandOff) && (
+        <div className="flex flex-wrap gap-2">
+          {canHandOff && <HandoffButton size="sm" variant="primary" target={{ kind: 'run', id: runId, title: handoffTitle }} agentId={agentId} />}
+          {canAct && (
+            <Button size="sm" variant="outline" loading={action.isPending && action.variables?.action === 'resume'} onClick={() => run('resume')}>
+              {t('runner.resume')}
+            </Button>
+          )}
+          {canAct && serverAgents && (
+            <Button size="sm" variant="ghost" icon={<Server className="size-3.5" />} loading={action.isPending && action.variables?.action === 'move-to-server'} onClick={() => run('move-to-server')}>
+              {t('runner.moveToServer')}
+            </Button>
+          )}
         </div>
       )}
     </div>

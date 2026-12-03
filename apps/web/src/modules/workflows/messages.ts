@@ -366,6 +366,8 @@ export const workflowsMessages = defineMessages(
       'The step is waiting: the Claude limit of the person whose limit this workflow runs on has run out. Hand it off to someone with limit left and it continues on their account.',
     'payerBlocked.account':
       'The step is waiting: the person whose limit this workflow runs on has no connected Claude account. Hand it off to someone with limit left and it continues on their account.',
+    'payerBlocked.runner':
+      'The step is waiting: no device of the person whose limit this workflow runs on could run it (none, or none came online in time). Hand it off and it continues on their devices and account.',
     idempotencyKey: 'Idempotency key: {key}. The integration marks its comments and changes with it.',
     taskOnBoard: 'Task #{number} on the board',
     fieldsHelp: 'Steps see these fields as {context}, and the selected task as {task}.',
@@ -977,6 +979,8 @@ export const workflowsMessages = defineMessages(
     cause: 'przyczyna: {cause}',
     'payerBlocked.limit': 'Krok czeka: wyczerpany limit Claude osoby, na której limicie działa ten workflow. Zleć go komuś z wolnym limitem, a ruszy na jej koncie.',
     'payerBlocked.account': 'Krok czeka: brak połączonego konta Claude osoby, na której limicie działa ten workflow. Zleć go komuś z wolnym limitem, a ruszy na jej koncie.',
+    'payerBlocked.runner':
+      'Krok czeka: żadne urządzenie osoby, na której limicie działa ten workflow, nie mogło go uruchomić (brak urządzenia albo żadne nie połączyło się na czas). Zleć go komuś, a ruszy na jej urządzeniach i koncie.',
     idempotencyKey: 'Klucz idempotencji: {key}. Integracja oznacza nim swoje komentarze i zmiany.',
     taskOnBoard: 'Zadanie #{number} na tablicy',
     fieldsHelp: 'Kroki widzą te pola jako {context}, a wybrane zadanie jako {task}.',

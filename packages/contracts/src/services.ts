@@ -35,6 +35,7 @@ import type {
 } from './domain.ts';
 import type { ReviewerChoice, ReviewerSpec } from './code-review.ts';
 import type { ClaudeCliTranscript, Runner, RunnerFeature, RunnerOrphanHandler } from './runners.ts';
+import type { RunRunnerDevice } from './run-runner.ts';
 import type { RemoteAgent, RemoteAgentMentionable, RemoteAgentTask, SendToRemoteAgentInput } from './a2a.ts';
 import type { FilesService, StoredAttachment } from './attachments.ts';
 import type { QuickJudgeInput, QuickJudgeResult } from './channel-router.ts';
@@ -641,12 +642,18 @@ export interface CodeReadInput {
 
 export interface RunnersService {
   /**
-   * Resolve a runner target for a user: `device:<id>` (own or shared device) or `my-device`
-   * (any online device of the user). null = the user may not use that device / has none.
+   * Resolve a runner target for a user: `device:<id>` (one of their own devices) or `my-device`
+   * (an online device of the user, else their most recently seen one). null = not their device /
+   * none. D60 (c1): a device runs only its owner's runs; a share no longer counts.
    */
   resolveDevice(userId: Id, orgId: Id, target: string): Promise<{ deviceId: Id; online: boolean } | null>;
   /** the runner of a device (null when unknown/revoked); `isAvailable()` = connected now */
   deviceRunner(deviceId: Id): Runner | null;
+  /**
+   * D60 (PLQ-573): the inputs of `resolveRunRunner` for a payer: their own devices (most recently
+   * seen first, with online state, sandbox and network restriction) and their preferred device.
+   */
+  runCandidates?(userId: Id, orgId: Id): Promise<{ devices: RunRunnerDevice[]; preferredDeviceId: Id | null }>;
   /** first online device of the user in the org, if any */
   onlineDeviceOf(userId: Id, orgId: Id): Promise<Id | null>;
   /**

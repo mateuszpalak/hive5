@@ -37,7 +37,8 @@ export const DEFAULT_TEAM_SETTINGS: TeamSettings = {
   autoAcceptFrom: [],
   autoAcceptMinFree5h: 50,
   autoAcceptMaxTurns: null,
-  defaultRunner: 'server',
+  // D60 (PLQ-573): the executor's own devices (preferred first); no device choice by default
+  defaultRunner: 'my-device',
 };
 
 const runnerTarget = z

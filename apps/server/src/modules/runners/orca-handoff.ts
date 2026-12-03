@@ -205,7 +205,7 @@ export function registerOrcaHandoffs(ctx: ModuleContext, deps: OrcaHandoffDeps):
     const task = await taskOf(taskId, user.id, org.id);
     const rows = await repo.ofTask(task.id);
     const names = await deviceNames(rows.map((r) => r.deviceId));
-    const own = (await devices.usableBy(org.id, user.id)).filter((d) => d.ownerId === user.id);
+    const own = (await devices.ownIn(org.id, user.id)).filter((d) => d.ownerId === user.id);
     const deviceList: OrcaHandoffDevice[] = own.map((d) => ({ id: d.id, name: d.name, online: hub.isOnline(d.id), supported: hub.supportsOrcaHandoff(d.id) }));
     const key = await taskKey(task);
     const repoRow = task.repoId ? await ctx.identity.getProjectRepo(task.repoId) : null;
