@@ -36,7 +36,8 @@
             "sandbox-network",
             "seatbelt",
             "egress-mcp",
-            "judge"
+            "judge",
+            "review-git"
           ]
         }
       }

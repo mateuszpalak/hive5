@@ -424,6 +424,23 @@ def run_turn(msg):
                     save_turns(TURNS)
                 emit(m)
         return
+    if text.startswith("write:"):
+        # PLQ-572: "write:<relative path> <JSON string>" (one per line) edits files in the session's
+        # working directory, like an agent turn that changes the repository
+        written = []
+        for line in text.splitlines():
+            if not line.startswith("write:"):
+                continue
+            rel, _, content = line[6:].partition(" ")
+            path = os.path.join(os.getcwd(), rel)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w") as f:
+                f.write(json.loads(content))
+            written.append(rel)
+        reply = "Wrote " + ", ".join(written)
+        say(reply)
+        result(reply)
+        return
     if text.startswith("exists:"):
         reply = "yes" if os.path.exists(text[7:]) else "no"
         say(reply)

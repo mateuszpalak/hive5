@@ -35,6 +35,7 @@ import type {
 } from './domain.ts';
 import type { ReviewerChoice, ReviewerSpec } from './code-review.ts';
 import type { ClaudeCliTranscript, Runner, RunnerFeature, RunnerJudgeInput, RunnerJudgeOutcome, RunnerOrphanHandler } from './runners.ts';
+import type { DeviceReviewOp, DeviceReviewResult } from './device-review.ts';
 import type { RemoteAgent, RemoteAgentMentionable, RemoteAgentTask, SendToRemoteAgentInput } from './a2a.ts';
 import type { FilesService, StoredAttachment } from './attachments.ts';
 import type { QuickJudgeInput, QuickJudgeResult } from './channel-router.ts';
@@ -668,6 +669,12 @@ export interface RunnersService {
   devicesOf?(userId: Id, orgId: Id): Promise<{ id: Id; name: string; online: boolean; myDevice: boolean }[]>;
   /** v2: devices visible to the user (own + shared; admins: all): dashboard counters */
   visibleDevices?(userId: Id, orgId: Id): Promise<{ id: Id; name: string; online: boolean; ownerId: Id }[]>;
+  /**
+   * PLQ-572 (feature `result_snapshots`): a git operation of a result review in a repository on the
+   * device. Resolves with the device's answer checked against `deviceReviewResultSchemas[op]`;
+   * rejects when the device is offline, too old, does not answer in `timeoutMs` or reports an error.
+   */
+  reviewGit?<T extends DeviceReviewOp>(deviceId: Id, request: T & { cwd: string }, timeoutMs?: number): Promise<DeviceReviewResult<T['op']>>;
 }
 
 // ---------------------------------------------------------------------------------------------
