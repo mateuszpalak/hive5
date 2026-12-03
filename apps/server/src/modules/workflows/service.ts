@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
-import type { Id, JsonObject, WorkflowDefinition, WorkflowGraph, WorkflowRun, WorkflowsService } from '@hive/contracts';
+import type { DecideAndReportSettings, Id, JsonObject, WorkflowDefinition, WorkflowGraph, WorkflowRun, WorkflowsService } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, notFound, resolveItemFile, sm } from '../../sdk.ts';
 import { WorkflowEngine } from './engine.ts';
@@ -17,6 +17,8 @@ export interface WorkflowsModule {
   createDefinition(input: { orgId: Id; projectId?: Id | null; name: string; description?: string; graph?: unknown; templateId?: string; createdBy: Id | null }): Promise<DefinitionView>;
   updateDefinition(id: Id, patch: { name?: string; description?: string; projectId?: Id | null; graph?: unknown; note?: string }, userId: Id): Promise<DefinitionView>;
   archiveDefinition(id: Id, userId: Id): Promise<DefinitionView>;
+  /** PLQ-561 (D57): set (settings) or clear (null) the workflow's "Decide and report" default; callers check who may */
+  setLongFlow(id: Id, settings: DecideAndReportSettings | null, userId: Id): Promise<DefinitionView>;
   syncMarketplaceWorkflow(orgId: Id, slug: string): Promise<DefinitionView | null>;
 }
 
@@ -145,6 +147,20 @@ export function createWorkflowsModule(ctx: ModuleContext): WorkflowsModule {
           userId,
         ),
       );
+      await emitDefinition(def, 'updated');
+      return def;
+    },
+
+    async setLongFlow(id, settings, userId) {
+      const def = await store.setDefinitionLongFlow(ctx.db, id, settings, userId);
+      if (!def) throw notFound(sm('workflowNotFound'));
+      await ctx.audit({
+        orgId: def.orgId,
+        actor: { kind: 'user', id: userId },
+        action: settings ? 'workflow.long_flow.set' : 'workflow.long_flow.cleared',
+        target: id,
+        ...(settings ? { data: { budget: settings.budget as never, toolApprovalPolicy: settings.toolApprovalPolicy, planFirstAtStart: settings.planFirstAtStart } } : {}),
+      });
       await emitDefinition(def, 'updated');
       return def;
     },

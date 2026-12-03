@@ -155,6 +155,44 @@ export function canEnableDecideAndReport(input: { enabledBy: Id; via: LongFlowRe
   return { ok: false, reason: 'not_payer_or_admin' };
 }
 
+// ---- workflows (PLQ-561 PR 5) ----------------------------------------------------------------
+
+/**
+ * A workflow's "Decide and report" default (`WorkflowDefinition.longFlow`, set with
+ * `PUT /api/workflows/:id/long-flow`). Only the workflow author or an org admin sets it, in an app
+ * session (never a personal API token). How a run uses it (`WorkflowRunLongFlow`):
+ * - a person starting the workflow by hand gets it pre-filled and may switch it off for their run
+ *   (or on, as the payer of their own run, in the app);
+ * - an event / schedule / webhook start uses it only when the workflow author set it, because the
+ *   author pays (D9); such a run still has no owner authority (D5);
+ * - a run started by an agent never uses it.
+ */
+export interface WorkflowLongFlowDefault {
+  settings: DecideAndReportSettings;
+  /** who set it (the author or an admin); null when that user was deleted */
+  setBy: Id | null;
+  setAt: IsoDate;
+}
+
+/** Where a workflow run's mode came from. */
+export type WorkflowLongFlowSource = 'workflow_default' | 'start';
+
+/**
+ * The mode of one workflow run (`WorkflowRun.longFlow`), fixed when it starts. Every agent step
+ * (and the advisory node `decision`) passes it to its agent run as a `LongFlowRequest` with
+ * `flowId` = the workflow run id, so the agents module checks it like any run.
+ */
+export interface WorkflowRunLongFlow {
+  settings: DecideAndReportSettings;
+  /** the person who switched it on for this run (the payer of the run) */
+  enabledBy: Id;
+  via: LongFlowRequestVia;
+  source: WorkflowLongFlowSource;
+}
+
+/** `PUT /api/workflows/:id/long-flow` body: `{ mode: 'ask' }` clears the default. */
+export const workflowLongFlowBodySchema = z.strictObject({ longFlow: longFlowSettingsSchema });
+
 // ---- agent decision records -----------------------------------------------------------------
 
 export const AGENT_DECISION_SOURCES = ['request_decision', 'ask_choices', 'workflow_node'] as const;
