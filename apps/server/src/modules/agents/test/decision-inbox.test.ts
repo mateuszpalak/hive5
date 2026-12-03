@@ -231,6 +231,17 @@ describe('dashboard counter and Notice Island', () => {
     await new Promise((r) => setTimeout(r, 100));
     expect(notifications.filter((n) => n.notification.link === `/agents/runs/${runId}#agent-decisions`)).toHaveLength(1);
 
+    // the flow budget parks a flow (PR 7): one "paused" notice per stop
+    const parked = await longRun(cezary, null);
+    await agents().recordDecision({ runId: parked, decision: decision() });
+    const flow = { flowId: parked, orgId, status: 'parked', stop: { at: new Date().toISOString() } } as unknown as HiveEventMap['agent.flow_budget.changed']['flow'];
+    await t.bus.emit('agent.flow_budget.changed', { flow });
+    await t.bus.emit('agent.flow_budget.changed', { flow });
+    await new Promise((r) => setTimeout(r, 100));
+    const paused = notifications.filter((n) => n.notification.link === `/agents/runs/${parked}#agent-decisions`);
+    expect(paused).toHaveLength(1);
+    expect(paused[0]!.users).toEqual([cezary.user.id]);
+
     // a flow whose decisions were all reviewed ends quietly
     const quiet = await longRun(bartek, null);
     const d = await agents().recordDecision({ runId: quiet, decision: decision() });

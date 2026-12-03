@@ -32,7 +32,10 @@ of the dashboard. `GET /api/dashboard/inbox?filter=&projectId=&before=&limit=` m
 | `drafts` | unsent replies typed in the details panel | `dashboard_inbox_drafts` |
 | `reminders` | fired reminders | `chat.reminders` service, else the event mirror (`dashboard_reminder_mirror`) |
 
-Modules can add items through the `inbox` service (`register(InboxContributor)`). A registered
+Modules can add items through the `inbox` service (`register(InboxContributor)`); e.g. the agents
+module's `agents.decisions` adds one `agent_decision` item per "Decide and report" flow
+(`flow:<flowId>`, PLQ-561, D57: filter `agent_decisions`, also `agent_activity`, never
+`needs_action`; the web renders its decisions in the `dashboard.decision` slot). A registered
 contributor with the id of a built-in source replaces it (`chat.reminders` replaces `reminders`).
 Contributors always get `filter: 'all'`; filtering, unread counts and paging happen here.
 
