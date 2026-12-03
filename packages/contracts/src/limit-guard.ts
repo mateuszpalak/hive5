@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { Id, IsoDate, ProviderLimits } from './domain.ts';
+import type { FlowBudgetStop } from './agent-decisions.ts';
 
 /**
  * Two brakes that protect the payer's Claude limit (PLQ-414 "the caller pays").
@@ -48,7 +49,8 @@ export function limitPauseWindow(limits: Pick<ProviderLimits, 'windows'> | null 
   return hit;
 }
 
-export type LimitPauseReason = 'limit' | 'restart';
+/** `flow_budget` (PLQ-561 PR 7, D57): the run's decide-and-report flow reached its budget */
+export type LimitPauseReason = 'limit' | 'restart' | 'flow_budget';
 
 /** the placeholder window of a `restart` pause */
 export const RESTART_PAUSE_WINDOW: LimitPauseWindow = { id: 'restart', label: 'Restart', usedPercent: 0, resetsAt: null };
@@ -62,8 +64,12 @@ export interface LimitPause {
    * PLQ-436: `limit` = stopped at 95 % of the payer's window; `restart` = a server / Hive5 Core
    * restart interrupted the run ("Interrupted by a restart"); it waits for "Continue" instead of
    * resuming by itself (the window fields are then `restart` / 0 and mean nothing).
+   * PLQ-561 PR 7: `flow_budget` = the decide-and-report flow reached its budget (`flowBudget`); the
+   * payer or an admin decides "Continue (+N)" (`continue`) or "End" (`cancel`).
    */
   reason: LimitPauseReason;
+  /** `flow_budget` pauses: the flow and why it stopped (absent on other pauses) */
+  flowBudget?: { flowId: Id; stop: FlowBudgetStop } | null;
   runId: Id;
   agentId: Id;
   agentName: string;
@@ -186,6 +192,37 @@ export interface ChainBrake {
 
 export const chainBrakeDecisionSchema = z.object({ action: z.enum(['continue', 'stop']) });
 export type ChainBrakeDecision = z.input<typeof chainBrakeDecisionSchema>;
+
+/**
+ * PLQ-561 PR 7: the share of a provider's 5-hour window a long flow used, summed over every window
+ * it spans (D57: "counted from the flow's start across windows"). `base` is the reading the current
+ * window is counted from (the flow's first reading, then 0 after each reset), `last` the latest
+ * reading and `done` what earlier windows added up to (each one counted up to its last reading, so
+ * usage between the last reading and the reset is not counted; readings come at every step).
+ */
+export interface WindowTally {
+  done: number;
+  base: { usedPercent: number; resetsAt: string | null };
+  last: { usedPercent: number; resetsAt: string | null };
+}
+
+/** Add one reading to a tally (a later reset time, or a drop in use, means the window reset). */
+export function tallyWindowShare(tally: WindowTally | null | undefined, now: { usedPercent: number; resetsAt: string | null }): WindowTally {
+  const reading = { usedPercent: now.usedPercent, resetsAt: now.resetsAt };
+  if (!tally) return { done: 0, base: reading, last: reading };
+  const later = tally.last.resetsAt && now.resetsAt && new Date(now.resetsAt).getTime() > new Date(tally.last.resetsAt).getTime() + 60_000;
+  const dropped = now.usedPercent < tally.last.usedPercent - 0.5;
+  if (later || dropped) {
+    const done = tally.done + Math.max(0, tally.last.usedPercent - tally.base.usedPercent);
+    return { done, base: { usedPercent: 0, resetsAt: now.resetsAt }, last: reading };
+  }
+  return { done: tally.done, base: tally.base, last: reading };
+}
+
+/** The share a tally adds up to (percentage points of a 5-hour window; may exceed 100). */
+export function tallyShare(tally: WindowTally): number {
+  return Math.round((tally.done + Math.max(0, tally.last.usedPercent - tally.base.usedPercent)) * 10) / 10;
+}
 
 /** Used share of a window between two readings (a reset in between counts what was left before it). */
 export function windowShareUsed(start: { usedPercent: number; resetsAt: string | null }, now: { usedPercent: number; resetsAt: string | null }): number {

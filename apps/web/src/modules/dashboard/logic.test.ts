@@ -158,4 +158,14 @@ describe('limit decisions', () => {
     expect(decisionActions(b).map((a) => a.label)).toEqual(['Kontynuuj (+6)', 'Zatrzymaj łańcuch']);
     expect(actionRequest(b, 'stop')).toEqual({ path: '/api/agents/chain-brakes/b1/decide', body: { action: 'stop' } });
   });
+
+  it('offers "Continue (+N)" and "End" for a flow that reached its budget (PLQ-561 PR 7)', () => {
+    const f = { kind: 'flow_budget' as const, ref: { flowId: 'f1', pauseId: 'p1', runId: 'r1', grant: '10', limit: 'decisions' } };
+    expect(decisionActions(f).map((a) => a.label)).toEqual(['Kontynuuj (+10)', 'Zakończ flow']);
+    expect(decisionActions({ ...f, ref: { ...f.ref, grant: '25', limit: 'window' } }).map((a) => a.label)).toEqual(['Kontynuuj (+25%)', 'Zakończ flow']);
+    // at the 7-day maximum only "End" is left
+    expect(decisionActions({ ...f, ref: { ...f.ref, grant: '0', limit: 'duration' } }).map((a) => a.id)).toEqual(['end']);
+    expect(actionRequest(f, 'continue')).toEqual({ path: '/api/agents/flow-budgets/f1/decide', body: { action: 'continue' } });
+    expect(actionRequest(f, 'end')).toEqual({ path: '/api/agents/flow-budgets/f1/decide', body: { action: 'end' } });
+  });
 });

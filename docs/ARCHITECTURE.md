@@ -235,6 +235,12 @@ option and a reason, and each answer is recorded as an agent decision for people
   of the running turn, the change queued for the end of the run, the next turn of the same session
   or a new run with context; a worktree with a result review goes through "Revise" (new version,
   D28). Details in the agents README.
+- **Flow budget** (PLQ-561 PR 7, `agents/flow-budget.ts`, `agent_flow_budgets`): unreviewed
+  decisions, runs, the payer's 5-hour window share per provider summed across windows since the
+  flow started (`tallyWindowShare`, D40) and duration. A chat / task run parks after the current
+  step on a `flow_budget` pause; a workflow asks `AgentsService.checkFlowBudget` before each agent
+  step and waits for `agent.flow_budget.decided`. The payer or an admin decides "Continue (+N)" /
+  "End" in an app session; the 95 % pause (D19) and restarts (D31) are unchanged.
 - Never an approval (D5): gates, tool approvals, stop rules, plan approval, result acceptance, the
   payer, DM privacy and lessons are unchanged.
 - **Refuse and continue** (`toolApprovalPolicy: 'refuse_after_15m'`, part 8): a tool approval nobody
@@ -551,7 +557,7 @@ What each service offers beyond the basics (all typed in contracts):
 | service | notable methods used across modules |
 |---|---|
 | `chat` | `postMessage`, `getThreadTranscript`, `ensureDirectChannel`, `getChannel`, `getMessage`, `addMembers`, `canRead`, `listChannels` |
-| `agents` | `runAgent` (handle with events / cancel; idempotent per `idempotencyKey`; `longFlow` for "Decide and report"), `getAgent(BySlug)`, `listAgents`, `getRun`, `recordDecision` / `listDecisions` / `getRunLongFlow` (D57) |
+| `agents` | `runAgent` (handle with events / cancel; idempotent per `idempotencyKey`; `longFlow` for "Decide and report"), `getAgent(BySlug)`, `listAgents`, `getRun`, `recordDecision` / `listDecisions` / `getRunLongFlow` (D57), `checkFlowBudget` / `getFlowBudget` (D57 flow budget) |
 | `providers` | account status, login start/complete, limits per user |
 | `marketplace` | `install`/`uninstall`/`getInstalled(Item)`, `getAppSettings` (decrypted), `getAppTools`, `runAppAction`, `getWorkflowGraph`, `updateSettings`, `setEnabled` |
 | `tasks` | `createTask`/`updateTask`/`getTask`, `listTasks`, `moveTask`, `createFromConversation`, `assignToAgent`, `runWorkflow`, comments, activity |

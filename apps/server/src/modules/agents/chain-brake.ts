@@ -11,12 +11,12 @@ import {
   type DashboardDecision,
   type Id,
   type OrgRole,
-  type ProviderLimits,
   type ProvidersService,
 } from '@hive/contracts';
 import { randomUUID } from 'node:crypto';
 import type { ModuleContext, Queryable, Localizable, ServerLocale } from '../../sdk.ts';
 import { conflict, forbidden, notFound, sm, renderLocalizable, renderServerMessage } from '../../sdk.ts';
+import { createWindowReader, DEFAULT_PROVIDER, type FiveHourReading } from './window-share.ts';
 
 /**
  * F12: the autonomy brake of agent ↔ agent chains (packages/contracts/src/limit-guard.ts).
@@ -72,12 +72,6 @@ interface BrakeRow {
   payerId: Id;
 }
 
-interface FiveHourReading {
-  usedPercent: number;
-  resetsAt: string | null;
-}
-
-const DEFAULT_PROVIDER = 'claude';
 const num = (v: string | number | null): number | null => (v === null || v === undefined ? null : Number(v));
 
 export function createChainBrakes(ctx: ModuleContext, deps: { providers: ProvidersService }) {
@@ -91,30 +85,8 @@ export function createChainBrakes(ctx: ModuleContext, deps: { providers: Provide
     return row ? { maxRuns: row.maxRuns, maxFiveHourPercent: row.maxFiveHourPercent } : { ...DEFAULT_AGENT_CHAIN_LIMITS };
   }
 
-  /**
-   * The payer's 5-hour window of `provider`: the stored reading, or (when there is none, or it is
-   * stale) a fresh one from the provider (cached by the plugin), so a chain gets its baseline at
-   * the start. Null: unknown.
-   */
-  async function fiveHour(payerId: Id, provider: string, opts: { fetch?: boolean } = {}): Promise<FiveHourReading | null> {
-    const pick = (l: ProviderLimits | null | undefined) => {
-      const w = l?.windows.find((x) => x.id === 'five_hour' && typeof x.usedPercent === 'number');
-      return w ? { usedPercent: w.usedPercent!, resetsAt: w.resetsAt } : null;
-    };
-    const stored = (await deps.providers.latestLimits([payerId], provider).catch(() => null))?.get(payerId);
-    const reading = pick(stored);
-    if (reading && !stored?.stale) return reading;
-    if (opts.fetch === false) return reading;
-    const fresh = await deps.providers.limits(payerId, provider).catch(() => null);
-    return pick(fresh) ?? reading;
-  }
-
-  /** the providers of the agents about to run (first-seen order; an unknown agent counts as Claude) */
-  async function providersOf(agentIds: Id[]): Promise<string[]> {
-    const rows = await db<{ id: Id; provider: string | null }[]>`SELECT id, provider FROM agents WHERE id = ANY(${agentIds}::uuid[])`;
-    const byId = new Map(rows.map((r) => [r.id, r.provider || DEFAULT_PROVIDER]));
-    return [...new Set(agentIds.map((id) => byId.get(id) ?? DEFAULT_PROVIDER))];
-  }
+  // PLQ-561 PR 7: the window readings are shared with the flow budget (window-share.ts)
+  const { fiveHour, providersOf } = createWindowReader(db, deps.providers);
 
   /** the chain's share of `provider`'s window since its baseline (null: unknown) and the allowed share */
   function share(chain: Pick<ChainRow, 'startWindows' | 'extraPercents'>, provider: string, now: FiveHourReading | null, limits: AgentChainLimits) {
