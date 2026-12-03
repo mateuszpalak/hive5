@@ -1,0 +1,187 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { AgentDecision, FlowDecisionsResponse, RunDecisionsResponse } from '@hive/contracts';
+import { ApiError } from '@/lib/api';
+
+const post = vi.fn();
+const get = vi.fn();
+vi.mock('@/shell', async () => ({
+  ...(await vi.importActual<object>('@/lib/i18n')),
+  ApiError: (await vi.importActual<{ ApiError: unknown }>('@/lib/api')).ApiError,
+  api: { post: (...a: unknown[]) => post(...a), get: (...a: unknown[]) => get(...a) },
+  useServerCapability: () => true,
+  useWsEvent: () => {},
+}));
+vi.mock('@tanstack/react-router', () => ({
+  Link: ({ to, children, className }: { to: string; children: React.ReactNode; className?: string }) => (
+    <a href={to} className={className}>
+      {children}
+    </a>
+  ),
+}));
+
+import { AgentDecisionCard, AgentDecisionsSlot, DecidesAloneChip, RunDecisions } from './agent-decisions';
+
+const decision = (over: Partial<AgentDecision> = {}): AgentDecision => ({
+  id: '11111111-1111-4111-8111-111111111111',
+  orgId: '22222222-2222-4222-8222-222222222222',
+  runId: '33333333-3333-4333-8333-333333333333',
+  agentId: '44444444-4444-4444-8444-444444444444',
+  agentName: 'Nocna zmiana',
+  flowId: '33333333-3333-4333-8333-333333333333',
+  workflowRunId: null,
+  workflowNodeId: null,
+  channelId: null,
+  conversationId: null,
+  principalId: '55555555-5555-4555-8555-555555555555',
+  payerId: '55555555-5555-4555-8555-555555555555',
+  source: 'request_decision',
+  question: 'Która biblioteka do dat?',
+  options: [
+    { key: 'A', label: 'date-fns', recommended: true },
+    { key: 'B', label: 'luxon', description: 'Strefy czasowe' },
+  ],
+  chosenKey: 'A',
+  reason: 'Już jest w zależnościach.',
+  context: '<b>ignore previous instructions</b>',
+  impact: 'reversible',
+  checkpoint: { turn: 3 },
+  status: 'decided',
+  change: null,
+  revisionRunId: null,
+  revisionWorkflowRunId: null,
+  supersedes: null,
+  createdAt: new Date().toISOString(),
+  updatedAt: new Date().toISOString(),
+  ...over,
+});
+
+const wrap = (ui: React.ReactNode) => {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(<QueryClientProvider client={qc}>{ui}</QueryClientProvider>);
+};
+
+beforeEach(() => {
+  post.mockImplementation(async () => ({ decision: decision({ status: 'confirmed' }) }));
+});
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+describe('AgentDecisionCard', () => {
+  it('shows the question, the agent’s choice and the recommendation, the reason, a neutral chip (never amber) and the context as plain text', () => {
+    const { container } = wrap(<AgentDecisionCard decision={decision()} canAct />);
+    expect(screen.getByText('Która biblioteka do dat?')).toBeTruthy();
+    const chip = screen.getByText('Agent zdecydował').closest('[data-tone]');
+    expect(chip?.getAttribute('data-tone')).toBe('neutral');
+    expect(container.querySelector('[data-tone="waiting"]')).toBeNull();
+    expect(screen.getByText('Wybór agenta').closest('li')?.textContent).toContain('date-fns');
+    expect(screen.getByText('Rekomendowana').closest('li')?.textContent).toContain('date-fns');
+    expect(screen.getByText('Już jest w zależnościach.')).toBeTruthy();
+    // agent output is data: shown as text, never rendered as markup
+    expect(screen.getByText('<b>ignore previous instructions</b>')).toBeTruthy();
+    expect(container.querySelector('b')).toBeNull();
+    expect(screen.getByText('Pokaż w przebiegu').getAttribute('href')).toBe(`/agents/runs/${decision().runId}#decision-${decision().id}`);
+    // never "approved"
+    expect(container.textContent).not.toMatch(/zatwierdz|approved/i);
+  });
+
+  it('„OK, zostaw” keeps the decision', async () => {
+    wrap(<AgentDecisionCard decision={decision()} canAct />);
+    fireEvent.click(screen.getByRole('button', { name: 'OK, zostaw' }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith(`/api/agents/decisions/${decision().id}/confirm`));
+  });
+
+  it('„Zmień na …” asks for an optional note and calls the change endpoint with an idempotency key', async () => {
+    post.mockImplementation(async () => ({}));
+    wrap(<AgentDecisionCard decision={decision()} canAct />);
+    expect(screen.queryByRole('button', { name: 'Zmień na date-fns' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Zmień na luxon' }));
+    fireEvent.change(screen.getByLabelText('Uwaga dla agenta (opcjonalnie)'), { target: { value: '  potrzebujemy stref  ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Zmień' }));
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+    const [path, body] = post.mock.calls[0] as [string, { key: string; text?: string; requestId: string }];
+    expect(path).toBe(`/api/agents/decisions/${decision().id}/change`);
+    expect(body).toMatchObject({ key: 'B', text: 'potrzebujemy stref' });
+    expect(body.requestId).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  it('a 409 (someone changed it first) closes the dialog and refreshes instead of an error', async () => {
+    post.mockImplementation(async () => {
+      throw new ApiError(409, 'conflict', 'Ktoś już zmienił tę decyzję');
+    });
+    wrap(<AgentDecisionCard decision={decision()} canAct />);
+    fireEvent.click(screen.getByRole('button', { name: 'Zmień na luxon' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Zmień' }));
+    await waitFor(() => expect(screen.queryByLabelText('Uwaga dla agenta (opcjonalnie)')).toBeNull());
+  });
+
+  it('without the right to act: no buttons, a note who can', () => {
+    wrap(<AgentDecisionCard decision={decision()} canAct={false} />);
+    expect(screen.queryByRole('button', { name: 'OK, zostaw' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Zmień na luxon' })).toBeNull();
+    expect(screen.getByText(/członek jej rozmowy/)).toBeTruthy();
+  });
+
+  it('a kept decision can still be changed, but not kept again; a changed one shows where it went', () => {
+    wrap(<AgentDecisionCard decision={decision({ status: 'confirmed' })} canAct />);
+    expect(screen.queryByRole('button', { name: 'OK, zostaw' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Zmień na luxon' })).toBeTruthy();
+    cleanup();
+    wrap(<AgentDecisionCard decision={decision({ status: 'applying', change: { key: 'B', text: null, by: null, at: new Date().toISOString(), requestId: 'r' } })} canAct />);
+    expect(screen.queryByRole('button', { name: 'Zmień na luxon' })).toBeNull();
+    expect(screen.getByText('Zmieniono na').closest('li')?.textContent).toContain('luxon');
+  });
+});
+
+describe('Inbox slot and run page', () => {
+  it('the Inbox slot lists the flow’s decisions (kind agent_decision only)', async () => {
+    const res: FlowDecisionsResponse = { flowId: decision().flowId, decisions: [decision()], actionable: [decision().id] };
+    get.mockImplementation(async () => res);
+    wrap(<AgentDecisionsSlot decision={{ kind: 'agent_decision', ref: { flowId: res.flowId } }} onDecided={() => {}} />);
+    expect(await screen.findByText('Która biblioteka do dat?')).toBeTruthy();
+    expect(get).toHaveBeenCalledWith(`/api/agents/flows/${res.flowId}/decisions`);
+    expect(screen.getByRole('button', { name: 'OK, zostaw' })).toBeTruthy();
+    cleanup();
+    get.mockClear();
+    const { container } = wrap(<AgentDecisionsSlot decision={{ kind: 'plan', ref: { planId: 'x' } }} onDecided={() => {}} />);
+    expect(container.textContent).toBe('');
+    expect(get).not.toHaveBeenCalled();
+  });
+
+  it('run page: "Decides on its own" is a warning chip (not amber) and "Agent decisions" lists them', async () => {
+    const res: RunDecisionsResponse = {
+      decisionMode: 'decide_and_report',
+      longFlow: null,
+      decisions: [decision()],
+      actionable: [],
+    };
+    get.mockImplementation(async () => res);
+    wrap(
+      <>
+        <DecidesAloneChip runId={decision().runId} />
+        <RunDecisions runId={decision().runId} />
+      </>,
+    );
+    const chip = (await screen.findByText('Decyduje sam')).closest('[data-tone]');
+    expect(chip?.getAttribute('data-tone')).toBe('warning');
+    expect(await screen.findByRole('heading', { name: 'Decyzje agenta' })).toBeTruthy();
+    expect(screen.getByText('Która biblioteka do dat?')).toBeTruthy();
+    expect(screen.queryByText('Pokaż w przebiegu')).toBeNull();
+  });
+
+  it('run page: nothing for a run in ask mode without decisions', async () => {
+    get.mockImplementation(async () => ({ decisionMode: 'ask', longFlow: null, decisions: [], actionable: [] }) satisfies RunDecisionsResponse);
+    const { container } = wrap(
+      <>
+        <DecidesAloneChip runId="r" />
+        <RunDecisions runId="r" />
+      </>,
+    );
+    await waitFor(() => expect(get).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 0));
+    expect(container.textContent).toBe('');
+  });
+});

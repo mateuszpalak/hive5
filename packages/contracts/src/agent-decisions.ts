@@ -307,6 +307,24 @@ export interface RunDecisionsResponse {
   decisionMode: DecisionMode;
   longFlow: RunLongFlow | null;
   decisions: AgentDecision[];
+  /** PLQ-561 PR 3: ids of the decisions the viewer may keep or change */
+  actionable?: Id[];
+}
+
+/**
+ * `GET /api/agents/flows/:flowId/decisions` (PLQ-561 PR 3): the agent decisions of a flow the
+ * viewer may see (Inbox details panel), oldest first, with what the viewer may do with them.
+ */
+export interface FlowDecisionsResponse {
+  flowId: Id;
+  decisions: AgentDecision[];
+  /** ids of the decisions the viewer may keep ("OK, keep it") or change ("Change to…") */
+  actionable: Id[];
+}
+
+/** `POST /api/agents/decisions/:id/confirm` ("OK, keep it", PLQ-561 PR 3): idempotent */
+export interface ConfirmDecisionResponse {
+  decision: AgentDecision;
 }
 
 /** decisions that still count against `maxUnreviewedDecisions` */
