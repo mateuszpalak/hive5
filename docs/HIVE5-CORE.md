@@ -1433,7 +1433,8 @@ for nothing; it never calls the server).
 
 - `start(job, sink)`: the agents module prepares the run exactly as now (workspace worktree,
   skills materialized into the workspace, system prompt, guidelines, memories), issues a run
-  token (§11.4) and calls `session.start {kind:'agent', cwd: workspace, idempotencyKey: runId,
+  token (§11.4) and calls `session.start {kind:'agent', cwd: workspace, idempotencyKey: the run's execution key
+  (`runId`, or `runId:<suffix>` for a run continued after a pause, so it gets a new session),
   labels {hive.runId, hive.agentId, hive.orgId, hive.userId, hive.source:'server'},
   isolation {runAsKey: 'user:' + actingUserId, sandbox:'auto'}, env: workspace.env (e.g. GH_TOKEN
   for git push), agent {prompt, attachments (paths of stored chat attachments copied into the

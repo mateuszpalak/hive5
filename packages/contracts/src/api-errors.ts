@@ -90,8 +90,6 @@ export const API_ERROR_CODES = [
   'flow_budget_parked',
   // PLQ-561 PR 7: the reached flow budget limit cannot be raised any more (only "End")
   'flow_budget_at_maximum',
-  // PLQ-561 PR 3: someone already kept or changed an agent decision ("Change to…", "OK, keep it")
-  'agent_decision_changed',
   // PLQ-561 part 6: a revision run needs the running runs of its flow stopped first
   'workflow_run_running',
   // PLQ-562: an agent's network access wider than the org permits

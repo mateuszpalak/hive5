@@ -130,7 +130,7 @@ export function createDecisionReport(ctx: ModuleContext) {
     const now = (await getDecision(db, decision.id))!;
     if (!row) {
       if (now.status === 'confirmed') return now;
-      throw new HttpError(409, 'agent_decision_changed', sm('agentDecisionAlreadyChanged'));
+      throw new HttpError(409, 'decision_already_changed', sm('agentDecisionAlreadyChanged'));
     }
     await ctx.bus.emit('agent.decision.changed', { decision: now, previousStatus: 'decided' satisfies AgentDecisionStatus }, { audience: decisionAudience(now) });
     return now;

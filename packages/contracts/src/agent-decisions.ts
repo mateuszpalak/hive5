@@ -5,7 +5,7 @@ import { roleAtLeast, type Id, type IsoDate, type OrgRole } from './domain.ts';
 /**
  * PLQ-561 (D57): "Decide and report" for very long flows.
  *
- * A run (later also a workflow, PLQ-561 PR 5) can work in one of two decision modes:
+ * A run (and a workflow, PLQ-561 PR 5) can work in one of two decision modes:
  * - `ask` (default, everywhere): an agent's own question (`request_decision`, `ask_choices`, the
  *   advisory workflow node `decision`) waits for a person, as before;
  * - `decide_and_report`: the agent picks the option it marked as recommended, gives a reason and
@@ -35,7 +35,7 @@ export type DecisionMode = (typeof DECISION_MODES)[number];
  * - `wait`: it waits for a person, as in every other run (default);
  * - `refuse_after_15m`: after 15 minutes without an answer it is refused and the agent looks for
  *   another way; the refusal is reported with "Approve and finish". Stop rules (D33) always wait.
- * (Behaviour lands in PLQ-561 PR 8; the option is part of the settings from the start.)
+ * (Behaviour: `apps/server/src/modules/agents/refuse-and-continue.ts`, PLQ-561 part 8.)
  */
 export const TOOL_APPROVAL_POLICIES = ['wait', 'refuse_after_15m'] as const;
 export type ToolApprovalPolicy = (typeof TOOL_APPROVAL_POLICIES)[number];

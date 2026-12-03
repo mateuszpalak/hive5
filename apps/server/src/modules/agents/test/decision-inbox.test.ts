@@ -194,7 +194,7 @@ describe('"OK, keep it"', () => {
     await t.db`UPDATE agent_run_decisions SET status = 'change_requested', change_key = 'B', change_at = now() WHERE id = ${other.id}`;
     const late = await api<{ error: { code: string } }>('POST', `/api/agents/decisions/${other.id}/confirm`, bartek.token);
     expect(late.status).toBe(409);
-    expect(late.body.error.code).toBe('agent_decision_changed');
+    expect(late.body.error.code).toBe('decision_already_changed');
 
     // reviewed decisions no longer make the item unread; the counter drops to zero for this flow
     const item = (await flowItem(bartek.token, runId))!;
