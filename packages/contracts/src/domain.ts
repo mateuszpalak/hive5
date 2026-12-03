@@ -911,6 +911,43 @@ export interface WorkflowRun {
   provenance?: RunProvenance | null;
   /** PLQ-561 (D57): the run works in "Decide and report" mode (absent / null: `ask`) */
   longFlow?: WorkflowRunLongFlow | null;
+  /**
+   * PLQ-561 part 6 (D57): the "Decide and report" flow the run belongs to: the first run of a
+   * revision chain (a revision keeps counting against the same flow budget), else the run itself.
+   */
+  flowId?: Id;
+  /** PLQ-561 part 6: this run revises another one from a decision point (absent / null: not a revision) */
+  revisionOf?: WorkflowRunRevision | null;
+  /** PLQ-561 part 6: the runs that revise this one, oldest first */
+  revisions?: WorkflowRunRevisionRef[];
+}
+
+/**
+ * PLQ-561 part 6 (D57): a revision run of a workflow run. A person changed the choice of a decision
+ * point ("Change to…"); the revision copies the steps before that point (results, artifacts by
+ * reference), takes the changed option there and runs on from it. The original run stays as the record.
+ */
+export interface WorkflowRunRevision {
+  /** the run this one revises */
+  runId: Id;
+  /** the decision point the revision starts from */
+  nodeId: string;
+  /** the option taken there now, and the one taken in the original run */
+  key: string;
+  previousKey: string | null;
+  /** the agent decision record that was changed (null when the change did not come from one) */
+  decisionId: Id | null;
+  /** the person who clicked: started the revision and pays for it (D9) */
+  requestedBy: Id;
+  comment: string | null;
+}
+
+/** PLQ-561 part 6: a run that revises this one ("Revised in …"). */
+export interface WorkflowRunRevisionRef {
+  id: Id;
+  nodeId: string;
+  status: WorkflowRunStatus;
+  startedAt: IsoDate;
 }
 
 export type ApprovalDecision = 'approve' | 'reject';

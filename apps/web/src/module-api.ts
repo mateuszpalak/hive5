@@ -247,9 +247,17 @@ export interface AgentProfileSlotProps {
  * - `notice.avatar` / `notice.actions`: the face and in-place actions of a Notice Island notice
  * - `chat.dm.top`: pinned above the messages of a DM with an agent (new agent's setup checklist)
  * - `profile.agent`: an agent's profile outside the agent page (chat's right sidebar, PLQ-463)
+ * - `workflow.run.decisions`: the agent decisions of a workflow run (run page, PLQ-561 part 6)
  * - `catalog.icon`   : the marketplace's logo of an app/provider (Settings → AI accounts, Integrations); render
  *   only the first entry (`slotEntries('catalog.icon')[0]`) and keep a fallback
  */
+/** Props of `workflow.run.decisions`: the "Agent decisions" section of a workflow run page (PLQ-561, D57). */
+export interface WorkflowRunDecisionsSlotProps {
+  workflowRunId: Id;
+  /** the "Decide and report" flow of the run (the first run of its revision chain) */
+  flowId: Id;
+}
+
 /** Props of `dashboard.decision`: extra content of a decision in the Skrzynka details panel. */
 export interface DecisionSlotProps {
   decision: { kind: string; ref: Record<string, string> };
@@ -307,6 +315,7 @@ export interface ModuleSlotProps {
   'chat.dm.top': AgentDmSlotProps;
   'profile.agent': AgentProfileSlotProps;
   'dashboard.decision': DecisionSlotProps;
+  'workflow.run.decisions': WorkflowRunDecisionsSlotProps;
 }
 export type ModuleSlotName = keyof ModuleSlotProps;
 

@@ -24,6 +24,7 @@ Postgres, resumed after restart), nodes `start | end | agent | approval | condit
 | `catalog.ts` | what a workflow in the org can reference (agents, members, actions, remote agents): `GET /catalog` and the draft inventory |
 | `draft.ts` | PLQ-528: workflow draft from a plain-language description (prompt, parsing, sanitizing, bounded repairs) |
 | `long-flow.ts` | PLQ-561 (D57): which "Decide and report" mode a run uses (`resolveRunLongFlow`), the request its agent steps get |
+| `revision.ts` | PLQ-561 part 6 (D57): revision runs from a decision point (what is copied, the flow id, repeated external effects) |
 
 ## Graph format (`WorkflowGraph` from contracts)
 
@@ -298,3 +299,47 @@ allowed: the step waits `blocked` with `meta.flowBudgetParked` (the agents modul
 (`getFlowBudget`: `active` → continue, `ended` → end). The workflow default and the start dialog
 carry `resumeAfterReset` (D19 "Resume after reset", chosen up front).
 
+
+## Revision runs from a decision point (PLQ-561 part 6, D57)
+
+Migration `511_workflows_revision_runs.sql`: `workflow_runs.revision_of`, `from_node`, `flow_id`,
+`revision` (the change: key, previous key, decision id, who, comment); existing rows stay NULL.
+
+`WorkflowsService.startRevision({ runId, nodeId, key, actingUserId, via, requestId, decisionId?,
+comment?, stopRunning? })`, called by the agents module when a person changes a workflow node's agent
+decision ("Change to…", `POST /api/agents/decisions/:id/change`). Only `via: 'app'` (403
+`revisionApiToken`). The original run stays as the record; the revision is a new run:
+- **Who pays:** the person who clicked starts it (`startedBy` / `acting_user_id`), so `resolveRunPayer`
+  names them as for any manual start (D9). Accepted handoffs of the original (`context.stepExecutors`)
+  are dropped. Its provenance never has more authority than the original's (a webhook-started flow
+  stays without the owner's authority, D5).
+- **What is copied** (`revisionPlan`): every node the decision point does not lead to (forward edges)
+  whose latest step `succeeded` or was `skipped`: status, input, output, log, times, `meta.copiedFrom`;
+  no idempotency key. Decided gates of copied approval steps come along (`approvals.*` in templates);
+  artifacts of copied steps (and the run's own) by reference (same `doc_id` and body). The context is
+  the start step's context plus copied `hive.set` values. Edge states of copied steps' forward edges.
+- **From the node:** the decision step gets the changed option (`decidedBy: 'person'`,
+  `previousChoice`, `revisionOf`; kept in `meta.revisionChoice` so `recover()` applies it after a
+  restart), and the run continues along that edge. Everything the point leads to, and anything open
+  or failed in the original, runs again with new idempotency keys (`<revision run id>:<node>:<attempt>`).
+- **Repeated external effects:** an action step (not `hive.set` / `hive.save_artifact`) whose action
+  reached its integration in an earlier run of the chain (`meta.actionStartedAt`) does not run on
+  its own: it goes to `needs_review` ("This step already ran the action X in run N. Run it again?"),
+  output = the earlier output + `repeatOf`. "Retry" runs it with the revision's key, "Mark as done"
+  keeps the earlier effect (the existing review mechanism of migration 502).
+- **Gates wait again (D7):** gates the revision reaches open fresh; an open gate is never inherited
+  (the stopped original cancels its own).
+- **One run per flow at a time:** runs of the same flow still `running` / `blocked` (the original, an
+  earlier revision; they share the task worktree) answer 409 `workflow_run_running`
+  (`WorkflowRunRunningDetails`: run ids, node, label) unless `stopRunning`, which cancels them first.
+- **Idempotent click:** `workflow_runs.idempotency_key = revision:<run>:<node>:<requestId>`; the same
+  request returns the same run (`replayed: true`).
+- **Flow budget:** the revision belongs to the original's flow (`flow_id` = the first run of the
+  chain, `flowIdOf`). Its agent steps and decision points ask `checkFlowBudget` with that flow id
+  (and the revision as `workflowRunId`, so a park points at it), its agent runs get
+  `LongFlowRequest.flowId` = the flow, so the runs and decisions of every revision count against one
+  budget. The mode carries on switched on by the clicker (`enabledBy`, `via: 'app'`), without a second
+  "plan first".
+- **Views:** `WorkflowRun.flowId`, `revisionOf`, `revisions` ("Revision of run #…" / "Revised in run
+  #…" on the run page); the run page's "Agent decisions" tab is the `workflow.run.decisions` slot
+  (filled by the agents module).

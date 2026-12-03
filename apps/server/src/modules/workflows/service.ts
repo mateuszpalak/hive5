@@ -54,6 +54,8 @@ export function createWorkflowsModule(ctx: ModuleContext): WorkflowsModule {
 
   const service: WorkflowsService = {
     startRun: (input) => engine.startRun(input),
+    // PLQ-561 part 6 (D57): a revision run from a decision point (the agents module's "Change to…")
+    startRevision: (input) => engine.startRevision(input),
     approveGate: (input) => engine.approveGate(input),
     decideGateAsAgent: (input) => engine.decideGateAsAgent(input),
     async gateCardsForTask(taskId) {

@@ -234,7 +234,11 @@ option and a reason, and each answer is recorded as an agent decision for people
   person who clicks pays (D9, refused up front without an account or limit); the agent gets a steer
   of the running turn, the change queued for the end of the run, the next turn of the same session
   or a new run with context; a worktree with a result review goes through "Revise" (new version,
-  D28). Details in the agents README.
+  D28). A workflow decision point's change starts a revision run of the workflow from that node
+  (PLQ-561 part 6, `WorkflowsService.startRevision`: earlier steps copied, the changed option taken,
+  repeated external effects to `needs_review`, gates wait again, the same flow budget; a running
+  flow is stopped first only with `stopRunning`, else 409 `workflow_run_running`). Details in the
+  agents and workflows READMEs.
 - **Flow budget** (PLQ-561 PR 7, `agents/flow-budget.ts`, `agent_flow_budgets`): unreviewed
   decisions, runs, the payer's 5-hour window share per provider summed across windows since the
   flow started (`tallyWindowShare`, D40) and duration. A chat / task run parks after the current

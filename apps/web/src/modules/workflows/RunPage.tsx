@@ -4,7 +4,7 @@ import { Link, useParams, useSearch } from '@tanstack/react-router';
 import { Background, BackgroundVariant, Controls, ReactFlow, ReactFlowProvider, useNodesState, useReactFlow } from '@xyflow/react';
 import { ArrowLeft, Ban, CheckCircle2, ClipboardCheck, ExternalLink, FileText, Pencil, Plus, RotateCcw, SearchCheck, ShieldCheck, XCircle } from 'lucide-react';
 import { reviewViewOfStepOutput, type Id } from '@hive/contracts';
-import { HandoffButton, ModelChip, ReviewFindingsPanel, RightPanel, useProviderNames, useRightSidebarOpen, useSession } from '@/shell';
+import { HandoffButton, ModelChip, ModuleSlot, ReviewFindingsPanel, RightPanel, slotEntries, useProviderNames, useRightSidebarOpen, useSession } from '@/shell';
 import { Badge, Button, Card, cn, ConfirmDialog, Dialog, EmptyState, Field, FullPageSpinner, Input, Markdown, Tabs, Textarea, toast } from '@/ui';
 import { celebrate } from '@/ui/celebrate';
 import { useAddArtifact, useCancelRun, useCatalog, useCompleteHumanTask, useRetryRun, useReviewStep, useRunDetail, useSkipReviewer } from './api';
@@ -180,6 +180,7 @@ function RunView({ detail, catalog, initialNode }: { detail: RunDetail; catalog:
             <ProvenanceInline run={run} catalog={catalog} />
             {task?.title && <span className="truncate">{tr('taskRef', { task: `${task.number ? `#${task.number} ` : ''}${task.title}` })}</span>}
           </div>
+          <RevisionLinks run={run} graph={graph} />
         </div>
         <div className="flex items-center gap-2">
           {detail.workflow && (
@@ -301,6 +302,35 @@ function RunView({ detail, catalog, initialNode }: { detail: RunDetail; catalog:
   );
 }
 
+/** PLQ-561 part 6 (D57): "Revision of run …" / "Revised in run …" (the original stays as the record). */
+export function RevisionLinks({ run, graph }: { run: RunDetail['run']; graph: RunDetail['graph'] }) {
+  const of = run.revisionOf ?? null;
+  const revisions = run.revisions ?? [];
+  if (!of && !revisions.length) return null;
+  const label = (nodeId: string) => graph.nodes.find((n) => n.id === nodeId)?.label || nodeId;
+  const link = 'font-medium text-fg underline underline-offset-2 hover:no-underline';
+  return (
+    <div className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted" data-testid="revision-links">
+      {of && (
+        <span>
+          <Link to="/workflows/runs/$runId" params={{ runId: of.runId }} className={link}>
+            {tr('revision.of', { run: `#${of.runId.slice(0, 8)}` })}
+          </Link>{' '}
+          {tr('revision.from', { step: label(of.nodeId) })}
+        </span>
+      )}
+      {revisions.map((r) => (
+        <span key={r.id}>
+          <Link to="/workflows/runs/$runId" params={{ runId: r.id }} className={link}>
+            {tr('revision.in', { run: `#${r.id.slice(0, 8)}` })}
+          </Link>{' '}
+          {tr('revision.from', { step: label(r.nodeId) })}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 /** Why the run started (PLAN §15.1 p.3b) and whether it acts with the owner's authority. */
 export function ProvenanceInline({ run, catalog }: { run: RunDetail['run']; catalog: Catalog | undefined }) {
   const p = run.provenance;
@@ -345,13 +375,16 @@ export function Legend() {
   );
 }
 
-type PanelTab = 'step' | 'artifacts' | 'context';
+type PanelTab = 'step' | 'artifacts' | 'context' | 'decisions';
 
 function SidePanel({ detail, nodeId, catalog }: { detail: RunDetail; nodeId: string | null; catalog: Catalog | undefined }) {
   const [tab, setTab] = useState<PanelTab>('step');
   useEffect(() => {
     if (nodeId) setTab('step');
   }, [nodeId]);
+  const run = detail.run;
+  // PLQ-561 part 6 (D57): the agent decisions of a "Decide and report" run (the agents module fills the slot)
+  const decisions = Boolean(run.longFlow || run.revisionOf) && slotEntries('workflow.run.decisions').length > 0;
   return (
     <>
       <Tabs<PanelTab>
@@ -362,12 +395,14 @@ function SidePanel({ detail, nodeId, catalog }: { detail: RunDetail; nodeId: str
           { id: 'step', label: tr('step') },
           { id: 'artifacts', label: tr('artifactsCount', { count: detail.artifacts.length }) },
           { id: 'context', label: tr('context') },
+          ...(decisions ? [{ id: 'decisions' as const, label: tr('agentDecisions') }] : []),
         ]}
       />
       <div className="min-h-0 flex-1 overflow-y-auto p-4 scrollbar-thin">
         {tab === 'step' && (nodeId ? <StepDetails key={nodeId} detail={detail} nodeId={nodeId} catalog={catalog} /> : <p className="text-sm text-muted">{tr('clickANodeOnThe')}</p>)}
         {tab === 'artifacts' && <ArtifactsTab detail={detail} />}
         {tab === 'context' && <JsonBlock value={detail.run.context} />}
+        {tab === 'decisions' && decisions && <ModuleSlot name="workflow.run.decisions" props={{ workflowRunId: run.id, flowId: run.flowId ?? run.id }} />}
       </div>
     </>
   );
@@ -413,6 +448,7 @@ function StepDetails({ detail, nodeId, catalog }: { detail: RunDetail; nodeId: s
         </div>
         <Badge tone={status.tone}>{status.label}</Badge>
       </div>
+      {step?.meta?.['copiedFrom'] ? <p className="text-xs text-muted">{tr('revision.copied')}</p> : null}
       {attempts.length > 1 && (
         <div className="flex flex-wrap items-center gap-1.5 text-xs">
           <span className="text-muted">{tr('attempts')}</span>

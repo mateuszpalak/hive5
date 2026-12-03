@@ -27,6 +27,7 @@ const empty = (): Registry => ({
   'chat.dm.top': [],
   'profile.agent': [],
   'dashboard.decision': [],
+  'workflow.run.decisions': [],
 });
 let registry: Registry = empty();
 let menus: Record<ModuleMenuName, ModuleMenuItem[]> = { 'channel.create': [] };
