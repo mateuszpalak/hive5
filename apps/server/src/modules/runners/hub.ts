@@ -14,6 +14,7 @@ import {
   type DeviceReviewRequest,
   type DeviceIntegrationSettings,
   type DeviceSandboxStatus,
+  type DeviceProviderReport,
   type ExternalWorkspaceSource,
   type Id,
   type LocalLiveMode,
@@ -68,6 +69,8 @@ export const SERVER_RUNNER_FEATURES: RunnerFeature[] = [
   'judge',
   // PLQ-572 (D60 i1): result reviews of device runs (`run.snapshot`, `review.git`)
   'result_snapshots',
+  // PLQ-576 (D60): the device reports its own provider logins (`device.providers`)
+  'provider_status',
 ];
 
 /** how long a `local.read` waits for the device */
@@ -214,14 +217,23 @@ export class RunnerHub {
   readonly #log: Logger;
   readonly #onStatus: (deviceId: Id, online: boolean) => void;
   readonly #onLocalSessions: (deviceId: Id, source: ExternalWorkspaceSource) => void;
+  readonly #onProviders: (deviceId: Id, reports: DeviceProviderReport[]) => void;
   readonly #graceMs: number;
   #orphanHandler: OrphanHandler | null = null;
   #heartbeat: NodeJS.Timeout | null = null;
 
-  constructor(opts: { log: Logger; onStatus: (deviceId: Id, online: boolean) => void; onLocalSessions?: (deviceId: Id, source: ExternalWorkspaceSource) => void; graceMs?: number }) {
+  constructor(opts: {
+    log: Logger;
+    onStatus: (deviceId: Id, online: boolean) => void;
+    onLocalSessions?: (deviceId: Id, source: ExternalWorkspaceSource) => void;
+    /** PLQ-576 (feature `provider_status`): the device reported its own provider logins */
+    onProviders?: (deviceId: Id, reports: DeviceProviderReport[]) => void;
+    graceMs?: number;
+  }) {
     this.#log = opts.log;
     this.#onStatus = opts.onStatus;
     this.#onLocalSessions = opts.onLocalSessions ?? (() => {});
+    this.#onProviders = opts.onProviders ?? (() => {});
     this.#graceMs = opts.graceMs ?? RUNNER_RESUME_GRACE_MS;
     this.#heartbeat = setInterval(() => {
       for (const conn of this.#connections.values()) {
@@ -655,6 +667,12 @@ export class RunnerHub {
         clearTimeout(pending.timer);
         if (msg.error !== undefined || msg.result === undefined) pending.reject(new Error(msg.error ?? 'The device returned no answer'));
         else pending.resolve(msg.result);
+        return;
+      }
+      case 'device.providers': {
+        // PLQ-576 (D60): untrusted; it only tells whether the owner can run on this device
+        if (!conn.features.has('provider_status')) return;
+        this.#onProviders(conn.deviceId, msg.providers);
         return;
       }
       case 'run.snapshot': {

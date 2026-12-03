@@ -787,14 +787,15 @@ export class RunManager {
     if (spec.kind === 'model') return chooseReviewer({ spec, authors, agent, candidates: [] });
     // device runs use the device's own provider login: the server cannot see it
     const requested = options.runnerTarget?.trim() || (typeof context['runnerTarget'] === 'string' ? context['runnerTarget'] : '') || agent.runnerTarget || RUNNER_SERVER;
-    const onServer = parseRunnerTarget(requested)?.kind === 'server';
+    // PLQ-575: a `server` target means the server only in the transitional mode (else the payer's device)
+    const onServer = this.serverAgents && parseRunnerTarget(requested)?.kind === 'server';
     const candidates: ReviewerCandidate[] = [];
     for (const p of (await providers.info()).filter((x) => x.available)) {
       const limits = (await providers.latestLimits([payerId], p.id).catch(() => null))?.get(payerId) ?? null;
       const hit = limitPauseWindow(limits);
       let skip: ReviewerSkip | undefined = hit ? { provider: p.id, why: 'limit', window: hit.label, usedPercent: hit.usedPercent } : undefined;
       if (!skip && onServer) {
-        const account = await providers.status(payerId, p.id).catch(() => null);
+        const account = await providers.serverStatus(payerId, p.id).catch(() => null);
         if (!account?.connected) skip = { provider: p.id, why: 'no_account' };
       }
       candidates.push({ id: p.id, models: p.models.map((m) => m.id), ...(skip ? { skip } : {}) });
@@ -1167,8 +1168,9 @@ export class RunManager {
     await Promise.race([Promise.all(rest.map((r) => r.done)), new Promise((r) => setTimeout(r, 10_000))]);
   }
 
-  /** runtime of server runs right now (for the UI / diagnostics) */
-  async serverRuntime(): Promise<'core' | 'sdk' | 'unavailable'> {
+  /** runtime of server runs right now (for the UI / diagnostics); `off` = the server runs no agents (D60, PLQ-575) */
+  async serverRuntime(): Promise<'core' | 'sdk' | 'unavailable' | 'off'> {
+    if (!this.serverAgents) return 'off';
     const mode = this.#d.runtime ?? 'sdk';
     if (mode === 'sdk' || !this.#d.core) return 'sdk';
     const client = await this.#d.core.connect();
@@ -1240,7 +1242,7 @@ export class RunManager {
         // limits pushed by the CLI (hive5-core / device / SDK runs) feed the executor's limits
         if (event.type === 'rate_limit') {
           void this.#d.providers
-            .recordLimits(live.executorUserId, event.limits.provider || 'claude', event.limits)
+            .recordLimits(live.executorUserId, event.limits.provider || 'claude', event.limits, { runId })
             .catch((err: unknown) => ctx.log.warn({ err, runId }, 'recording pushed limits failed'));
           this.#noteLimits(live, event.limits);
         }
@@ -1403,8 +1405,21 @@ export class RunManager {
     }, KEEP_FINISHED_MS).unref?.();
   }
 
-  /** Server runner: hive5-core when available (or required), else the in-process Agent SDK. */
+  /**
+   * Server runner: hive5-core when available (or required), else the in-process Agent SDK. The one
+   * entry to both server runtimes (start, "Continue", "Resume", "Move to the server").
+   *
+   * PLQ-575 (D60 h2): with the transitional server mode off (the default) the server starts no
+   * agent session at all: a run that still reaches here (a run recorded with the `server` runner
+   * before the mode was turned off, continued or resumed now) is blocked with "Hand off…".
+   */
   async #executeOnServer(live: LiveRun, agent: AgentDetails, options: RunAgentOptions & { context: AgentRunContext }, io: RunIO): Promise<void> {
+    if (!this.serverAgents) {
+      const error = runnerBlockedError('server_disabled', runQueue(options.context));
+      io.emit({ type: 'error', message: error });
+      await this.#finalize(live, agent, io, { status: 'failed', result: null, error, usage: null }, options);
+      return;
+    }
     const mode = this.#d.runtime ?? 'sdk';
     if (mode !== 'sdk' && this.#d.core && !options.cwd) {
       const client = await this.#d.core.ready();
@@ -1913,7 +1928,7 @@ export class RunManager {
       if (egress && !egress.byDefault) throw new RunError(EGRESS_SDK_UNSUPPORTED);
       if (egress) emit({ type: 'thinking', text: EGRESS_DEFAULT_SDK });
       await this.#recordNetwork(runId, agent, options, false, emit);
-      const account = await providers.status(live.executorUserId, agent.provider);
+      const account = await providers.serverStatus(live.executorUserId, agent.provider);
       if (!account.connected) {
         throw new RunError(
           account.error && account.error !== 'Soon'
@@ -2213,7 +2228,7 @@ export class RunManager {
       await repo.updateRun(ctx.db, runId, { runtime: 'core' });
       const codex = agent.provider === 'codex';
       if (agent.provider !== 'claude' && !codex) throw new RunError(`Hive5 Core does not support the provider "${agent.provider}".`);
-      const account = await providers.status(live.executorUserId, agent.provider);
+      const account = await providers.serverStatus(live.executorUserId, agent.provider);
       if (!account.connected) {
         throw new RunError(
           account.error && account.error !== 'Soon'

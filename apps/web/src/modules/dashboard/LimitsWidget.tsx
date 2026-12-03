@@ -14,6 +14,10 @@ export function LimitsWidget({ limits, team, now }: { limits: ProviderLimits | n
   const { t } = dashboardMessages.useT();
   const router = useRouter();
   const windows = limits?.windows ?? [];
+  // PLQ-576 (D60): where the reading came from (limits come from the person's devices)
+  const origin = windows.length ? limits?.origin : undefined;
+  const when = limits ? relativeTime(limits.fetchedAt, now) : '';
+  const source = origin?.kind === 'device' && origin.deviceName ? t('limits.fromDevice', { device: origin.deviceName, when }) : origin?.kind === 'server' ? t('limits.fromServer', { when }) : null;
   return (
     <Card>
       <CardHeader title={t('widget.limits')} />
@@ -36,8 +40,9 @@ export function LimitsWidget({ limits, team, now }: { limits: ProviderLimits | n
           ))}
         </div>
       )}
-      {(limits?.stale || (team && team.visible > 0)) && (
+      {(limits?.stale || source || (team && team.visible > 0)) && (
         <div className="space-y-1 border-t border-border px-4 py-3 text-xs text-muted">
+          {source && <p>{source}</p>}
           {limits?.stale && <p>{t('limits.stale', { when: relativeTime(limits.fetchedAt, now) })}</p>}
           {team && team.visible > 0 && (
             <p className="tabular-nums">

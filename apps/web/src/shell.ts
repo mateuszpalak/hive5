@@ -67,7 +67,7 @@ export { RunnerSelect, RunWhereField, RunWhereSelect, runnerLabel, useRunnerDevi
 /** PLQ-577 (D60): "Add a device", this host as a runner (h3) and the "waiting for a device" notice (a1) */
 export { AddDeviceActions, AddDeviceCard, HostRunnerSteps, NoDeviceHint, useMyDevices } from './app/AddDevice';
 export { DeviceWaitNotice, formatTimeLeft, useTimeLeft, WaitCountdown } from './app/DeviceWait';
-export { NoSandboxBadge, SandboxBadge, ServerSandboxWarning, useServerSandbox } from './app/ServerSandbox';
+export { NoSandboxBadge, SandboxBadge, ServerSandboxWarning, useServerAgents, useServerSandbox } from './app/ServerSandbox';
 export { HandoffButton, HandoffDialog, availableLabel, teamKeys, useTeamLimits, type HandoffTarget } from './app/HandoffDialog';
 export type { AttachMode, CoreScreen, LocalCoreSession, LocalHerdrStatus } from './platform';
 export type { LocalServerState, LocalServerStatus } from './platform';

@@ -23,11 +23,17 @@ tini ── hive-entrypoint (root)
   the events it missed from the persisted cursor (`agent_core_cursor`, `agent_runs.core_last_seq`).
   Pending tool approvals stay pending. A container restart / image update restarts the daemon too:
   running turns end `interrupted` and are resumed by the daemon with the recovery prompt (`--resume`).
-- `HIVE_AGENT_RUNTIME`: `auto` (default: hive5-core when its socket answers, else the in-process Agent
-  SDK of `plugins/claude`), `core` (fail runs when the daemon is down), `sdk` (never use the daemon).
+- D60 (PLQ-575): by default the entrypoint does **not** start the hive5-core session daemon and
+  hive-server starts no agent session; agents run on the payer's devices. `HIVE_LEGACY_SERVER_RUNTIME=1`
+  (exactly `1`) is the transitional server mode, removed one release later: the entrypoint starts the
+  daemon (as described above) and logs a warning, admins see a strip in the app.
+- `HIVE_AGENT_RUNTIME` (transitional server mode only): `auto` (default: hive5-core when its socket
+  answers, else the in-process Agent SDK of `plugins/claude`), `core` (fail runs when the daemon is
+  down), `sdk` (never use the daemon).
 - `HIVE5_CORE_RUN_AS=0` turns off the per-user uids (the daemon then runs as `node`, sessions with the
   clean env as `node`; weaker isolation, for debugging), `HIVE5_CORE_REQUIRE_ISOLATION=1` makes runs fail instead of running
-  without a separate uid, `HIVE5_CORE_SANDBOX=none|bwrap|auto`. In this container bwrap does not
+  without a separate uid, `HIVE5_CORE_SANDBOX=none|bwrap|auto` (not set by the compose files; the
+  entrypoint's default is `none`). In this container bwrap does not
   work under Docker's default seccomp / AppArmor profiles, so server runs have no sandbox and the
   UI says "No sandbox"; the server is meant to coordinate runners (D53). What it would take to
   enable bwrap here and why the compose files do not do it: `docs/HIVE5-CORE.md` §9.9.

@@ -752,6 +752,8 @@ export const RUNNER_FEATURES = [
   'judge',
   /** PLQ-572 (D60 i1): result reviews of device runs: `run.snapshot` and `review.git` (device-review.ts) */
   'result_snapshots',
+  /** PLQ-576 (D60): the device reports its own provider logins (`device.providers`); the server keeps none */
+  'provider_status',
 ] as const;
 export type RunnerFeature = (typeof RUNNER_FEATURES)[number];
 
@@ -793,6 +795,18 @@ export interface RunnerJudgeInput {
  */
 export type RunnerJudgeOutcome =
   { ok: true; text: string; model: string | null; deviceId: Id } | { ok: false; reason: 'no_device' | 'outdated' | 'error'; code?: Extract<RunnerJudgeAnswer, { ok: false }>['code']; error?: string };
+
+/** PLQ-576 (D60): one provider login as a device reports it (`device.providers`) */
+export const deviceProviderReportSchema = z.object({
+  /** provider slug (`claude`) */
+  id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/),
+  /** null: the device could not tell (`error` says why) */
+  loggedIn: z.boolean().nullable(),
+  email: z.string().max(320).optional(),
+  plan: z.string().max(80).optional(),
+  error: z.string().max(500).optional(),
+});
+export type DeviceProviderReport = z.infer<typeof deviceProviderReportSchema>;
 
 /** How long the server keeps a device run alive after the device disconnected (it may resume). */
 export const RUNNER_RESUME_GRACE_MS = 120_000;
@@ -1006,6 +1020,15 @@ export const runnerClientMessageSchema = z.discriminatedUnion('t', [
     /** tolerant of codes a newer device may add (an unknown one counts as `failed`) */
     code: z.string().max(40).optional(),
     error: z.string().max(2000).optional(),
+  }),
+  /**
+   * feature `provider_status` (PLQ-576, D60): the device's own provider logins (after the hello and
+   * again when they may have changed). Untrusted: it only says whether the person can run on this
+   * device; it never grants anything.
+   */
+  z.object({
+    t: z.literal('device.providers'),
+    providers: z.array(deviceProviderReportSchema).max(10),
   }),
 ]);
 export type RunnerClientMessage = z.infer<typeof runnerClientMessageSchema>;

@@ -1017,6 +1017,21 @@ async fn review(ws: &mut Ws, id: &str, req: Value) -> Value {
     recv_until(ws, |m| m["t"] == "review.git.result" && m["requestId"] == id).await.pop().unwrap()
 }
 
+/// PLQ-576 (§10.9, D60): a server announcing `provider_status` gets this device's provider logins
+/// (`device.providers`) right after the hello; a server without it gets none.
+#[tokio::test]
+async fn provider_logins_reported_to_the_server() {
+    let d = TestDaemon::start().await;
+    let server = Server::new().await;
+    let _c = configure(&d, &server, json!({})).await;
+    let (mut ws, _) = server.accept().await;
+    send(&mut ws, json!({"t": "hello", "deviceId": "dev-1", "protocol": 2, "features": ["seq", "resume", "provider_status"]})).await;
+    let hello = recv(&mut ws).await;
+    assert!(hello["features"].as_array().unwrap().contains(&json!("provider_status")), "{hello}");
+    let report = recv_until(&mut ws, |m| m["t"] == "device.providers").await.pop().unwrap();
+    assert_eq!(report["providers"], json!([{"id": "claude", "loggedIn": true, "email": "fake@example.com", "plan": "max"}]));
+}
+
 /// PLQ-572 (§10.8, D60 i1): a server announcing `result_snapshots` gets the worktree snapshot taken
 /// before the run (`run.snapshot`, after `run.accepted`), drives versions, bounded diffs and the
 /// accepted commit with `review.git` in the mapped repository, and never in any other directory.

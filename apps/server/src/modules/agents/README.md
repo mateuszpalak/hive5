@@ -52,8 +52,19 @@ Agents (PLAN §4) and users' AI accounts (PLAN §5): agent definitions, working/
   next one, only those the viewer may read; partial index `agent_runs_review_task_idx`, migration 251). The batched
   work summaries (`GET /runs/summaries`) add `review` (`reviewLineOfRun`: models, verdict, findings count) for the
   chat card. Findings are parsed from the reviewer's answer with `reviewViewOfRun` (contracts, untrusted text).
-- **Accounts**: `CLAUDE_CONFIG_DIR = <HIVE_DATA_DIR>/users/<userId>/claude`; runs fail fast when the acting user has no connected account.
-  Transitional under D60: provider logins leave the server in PLQ-576 (limits only from devices).
+- **Accounts** (PLQ-576, D60, `providers.ts`): the server keeps no provider login. Outside the transitional
+  server mode (`HIVE_LEGACY_SERVER_RUNTIME=1`) `providers.status` answers "has an account" from the person's own
+  devices (`RunnersService.providerLogins`, the device's `device.providers` report, HIVE5-CORE.md §10.9): a device
+  reporting `loggedIn: true` counts, so does one that never reported (older app; the device checks its login when
+  the run starts); `source: 'devices'`, `devices`, `serverLogin {stored, allowed}`. Sign-in on the server
+  (`/login`, `/login/complete`) answers 409 `server_login_disabled`; `limits` returns only the stored readings
+  pushed by device runs (`rate_limit` events), never a CLI read; each reading carries `origin` (`device` with its
+  name, from the run's `runner`, or `server`). With the transitional mode on, today's server login
+  (`CLAUDE_CONFIG_DIR = <HIVE_DATA_DIR>/users/<userId>/claude`) and CLI limit reads stay. Stored server logins are
+  never deleted automatically while the transitional mode exists: `DELETE /providers/:provider/server-login`
+  (the person's own; `/logout` does the same) and, for org admins, `GET|DELETE /providers/server-logins`
+  (counts per provider; removes every org member's, audited `provider.server_logins_removed`). The payer check of
+  a decision change (`decision-changes.ts`) then covers device runs too.
 - **Status**: raw `agents.status` + `turn`; per-user `agent_seen.seen_turn` turns `done` into `idle` (`POST /:id/seen`).
 - **Choice cards**: `ask_choices` posts a question with lettered options (A–F) into the run's conversation (read-only tool, no
   approval); the person's answer comes back as their chat reply and starts the next turn (see `chat/README.md`).
@@ -97,11 +108,15 @@ as described in the rest of this section; overview in `docs/ARCHITECTURE.md` "Wh
 - PLQ-571: `quickJudge` (`quick-judge.ts`) becomes a tool-less job on the payer's device.
 - PLQ-572: `reviews.beginRun` and the result snapshots work for device runs (today only the
   `core` and `sdk` paths call it), so D28 / D52 / D57 review works on devices.
-- PLQ-575: `HIVE_AGENT_RUNTIME` gets a transitional opt-in, off by default; `GET /runtime`,
-  `agent_runs.sandbox` for server runs and the "No sandbox" chip for the server follow.
-- PLQ-576: no provider login routes on the server, no `users/<id>/<provider>`.
+- PLQ-575 (done): without `HIVE_LEGACY_SERVER_RUNTIME=1` no server runtime exists: `index.ts`
+  builds no `CoreBridge`, `RunManager.#executeOnServer` (the one entry to `#executeOnCore` and
+  `#executeOnSdk`) blocks the run with `runnerBlockedError('server_disabled')`, `GET /runtime`
+  answers `server: 'off'`. `HIVE_AGENT_RUNTIME` stays a separate setting that only picks the server
+  runtime inside the mode. Test: `test/server-runtime-off.test.ts`.
+- PLQ-576 (done): no sign-in on the server outside the transitional mode, limits only from devices, "Remove
+  server login" (the stored logins go with the server runtime, not automatically).
 
-Server runs execute in one of two runtimes (`agent_runs.runtime`):
+Server runs (transitional server mode only, `HIVE_LEGACY_SERVER_RUNTIME=1`, D60 h2) execute in one of two runtimes (`agent_runs.runtime`):
 
 - **`core`**: a session of the **hive5-core** daemon (`core-bridge.ts`, `RunManager.#executeOnCore`).
   `HIVE_AGENT_RUNTIME=core|sdk|auto` (default `auto`: core when `HIVE5_CORE_SOCKET` /
@@ -158,8 +173,8 @@ which runs one tool-less Claude Code turn on its own login (the Claude plugin's 
 the alias `haiku`; a draft gets the CLI default). No online own device → `no_device`, only older
 devices → `device_outdated`; CLI errors map to `limit` / `no_account` (`payerBlockReason`),
 `timeout` and `busy` / `unavailable`. The old in-process call (`createServerQuickJudge`) stays only
-behind the transitional server mode `HIVE_LEGACY_SERVER_RUNTIME=1` (D60 h2, off by default; PLQ-575
-finishes the mode), for a payer without an online device. Tests: `test/quick-judge-device.test.ts`
+behind the transitional server mode `HIVE_LEGACY_SERVER_RUNTIME=1` (D60 h2, off by default,
+PLQ-575), for a payer without an online device. Tests: `test/quick-judge-device.test.ts`
 (fake device), `test/quick-judge.test.ts` (the transitional path).
 
 ## v3 (PLAN §15.1 p.3, p.4, p.8, p.13)

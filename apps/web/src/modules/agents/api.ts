@@ -40,6 +40,7 @@ export const agentKeys = {
   providers: ['agents', 'providers'] as const,
   providerStatus: (provider: string) => ['agents', 'provider-status', provider] as const,
   providerLimits: (provider: string) => ['agents', 'provider-limits', provider] as const,
+  serverLogins: ['agents', 'server-logins'] as const,
   usage: (agentId: Id, days: number) => ['agents', 'usage', agentId, days] as const,
   runUsage: (runId: Id) => ['agents', 'run-usage', runId] as const,
   activity: (runId: Id) => ['agents', 'activity', runId] as const,
@@ -324,8 +325,38 @@ export function useProviderLogin(provider: string) {
       mutationFn: async (input: { loginId: string; code: string }) => (await api.post<{ status: ProviderAccountStatus }>(`/api/agents/providers/${provider}/login/complete`, input)).status,
       onSettled: refresh,
     }),
-    logout: useMutation({ mutationFn: () => api.post(`/api/agents/providers/${provider}/logout`), onSettled: refresh }),
+    /** PLQ-576 (D60): delete the deprecated login stored on the server */
+    removeServerLogin: useMutation({
+      mutationFn: async () => await api.delete<{ removed: boolean; status: ProviderAccountStatus }>(`/api/agents/providers/${provider}/server-login`),
+      onSettled: refresh,
+    }),
   };
+}
+
+/** PLQ-576 (D60): org members who still have a login stored on the server, per provider (admins) */
+export interface ServerLoginsCount {
+  provider: string;
+  members: number;
+}
+
+export function useServerLogins(enabled: boolean) {
+  const { org } = useSession();
+  return useQuery({
+    queryKey: [...agentKeys.serverLogins, org.id],
+    enabled,
+    queryFn: async () => (await api.get<{ serverLogins: ServerLoginsCount[] }>('/api/agents/providers/server-logins')).serverLogins,
+  });
+}
+
+export function useRemoveServerLogins() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async () => await api.delete<{ removed: number; serverLogins: ServerLoginsCount[] }>('/api/agents/providers/server-logins'),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: agentKeys.serverLogins });
+      void qc.invalidateQueries({ queryKey: ['agents', 'provider-status'] });
+    },
+  });
 }
 
 export function useUpdateProvider() {

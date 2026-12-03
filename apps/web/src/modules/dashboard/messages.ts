@@ -51,7 +51,10 @@ export const dashboardMessages = defineMessages(
     'customize.show': 'Show widget {label}',
     // limits
     'limits.unknown': 'Limits unknown',
-    'limits.unknownHint': 'Once you connect an account in Settings → AI accounts, you will see here how much limit you have left and when it resets.',
+    'limits.unknownHint':
+      'Your device reports your limits when it runs an agent. Then you will see here how much limit you have left and when it resets. Settings → AI accounts shows your devices and their logins.',
+    'limits.fromDevice': 'From your device {device}, {when}.',
+    'limits.fromServer': 'From the server login, {when}.',
     'limits.stale': 'The data may be out of date: last read {when}.',
     'limits.sharers': { one: '{count} person shares their limits with you', other: '{count} people share their limits with you' },
     'limits.mostFree': ', most free: {percent}%',
@@ -102,8 +105,7 @@ export const dashboardMessages = defineMessages(
     'ask.changeAgent': 'Agent: {name}. Change agent',
     'ask.pickAgent': 'Choose an agent',
     'ask.agents': 'Agents…',
-    'ask.hint': '{key} to start · on your limit',
-    'ask.inProject': '· in project {name}',
+    'ask.hint': '{key} to start',
     'ask.stay': 'Stay on the Dashboard',
     'ask.sendTo': 'Send to {name}',
     'ask.send': 'Send',
@@ -413,7 +415,10 @@ export const dashboardMessages = defineMessages(
     'customize.down': 'Przesuń niżej: {label}',
     'customize.show': 'Pokaż widżet {label}',
     'limits.unknown': 'Limity nieznane',
-    'limits.unknownHint': 'Po połączeniu konta w Ustawienia → Konta AI zobaczysz tu, ile limitu Ci zostało i kiedy się odnowi.',
+    'limits.unknownHint':
+      'Twoje urządzenie zgłasza limity, gdy uruchamia agenta. Wtedy zobaczysz tu, ile limitu Ci zostało i kiedy się odnowi. Ustawienia → Konta AI pokazują Twoje urządzenia i ich loginy.',
+    'limits.fromDevice': 'Z Twojego urządzenia {device}, {when}.',
+    'limits.fromServer': 'Z loginu na serwerze, {when}.',
     'limits.stale': 'Dane mogą być nieaktualne: ostatnio odczytane {when}.',
     'limits.sharers': {
       one: '{count} osoba udostępnia Ci limity',
@@ -466,8 +471,7 @@ export const dashboardMessages = defineMessages(
     'ask.changeAgent': 'Agent: {name}. Zmień agenta',
     'ask.pickAgent': 'Wybierz agenta',
     'ask.agents': 'Agenty…',
-    'ask.hint': '{key} aby zacząć · na Twoim limicie',
-    'ask.inProject': '· w projekcie {name}',
+    'ask.hint': '{key} aby zacząć',
     'ask.stay': 'Zostań na Pulpicie',
     'ask.sendTo': 'Wyślij do {name}',
     'ask.send': 'Wyślij',
