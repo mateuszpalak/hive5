@@ -1,15 +1,18 @@
 import { Globe, GlobeLock, Unplug } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
 import {
   AGENT_NETWORK_MODES,
   DEFAULT_AGENT_NETWORK,
   effectiveAgentEgress,
   providerEgressDomains,
   type AgentNetworkMode,
+  type AgentEffectiveEgress,
   type AgentNetworkSetting,
   type AgentRunNetwork,
+  type AgentsRuntimeResponse,
   type EgressSettingsResponse,
 } from '@hive/contracts';
-import { useServerCapability } from '@/shell';
+import { api, useServerCapability } from '@/shell';
 import { Badge, cn, Field, Select } from '@/ui';
 import { EntryAdder, EntryChips, useEgressSettings } from './egress';
 import { networkMessages } from './network.messages';
@@ -161,19 +164,73 @@ function lineOf(t: ReturnType<typeof networkMessages.useT>['t'], access: AgentNe
   return t('line.allowlist', { count: entries });
 }
 
-/** The agent page: the agent's effective network outside a project (chip + one line). */
-export function AgentNetworkSummary({ agent }: { agent: Pick<AgentDetails, 'provider' | 'network'> }) {
+/**
+ * PLQ-558: why a restriction the agent page shows does not hold for runs on the server, mirroring
+ * `agents/runner.ts`: the built-in runtime (SDK) has no egress proxy, so a default restriction (D55)
+ * runs unrestricted and an explicit one refuses to start; Hive5 Core without an OS sandbox only sets
+ * the proxy variables, which the agent can go around (HIVE5-CORE.md §9.7). null = nothing to add
+ * (not restricted, not the server, a sandboxed server, or not known yet).
+ */
+export type ServerNetworkGap = 'open' | 'refused' | 'bypass';
+export function serverNetworkGap(
+  eff: Pick<AgentEffectiveEgress, 'restricted' | 'restrictedBy'>,
+  target: string | null | undefined,
+  runtime: AgentsRuntimeResponse | null | undefined,
+): ServerNetworkGap | null {
+  if (!eff.restricted || target !== 'server' || !runtime) return null;
+  if (runtime.server === 'sdk') return eff.restrictedBy === 'default' ? 'open' : 'refused';
+  // a server before PLQ-556 does not report its sandbox: treated as none (as `useServerSandbox`)
+  if (runtime.server === 'core' && (runtime.sandbox ?? 'none') === 'none') return 'bypass';
+  return null;
+}
+
+/** GET /api/agents/runtime, only while the agent's runs go to the server (null = unknown / no agents module) */
+function useServerRuntime(enabled: boolean): AgentsRuntimeResponse | null {
+  const q = useQuery({
+    queryKey: ['agents', 'runtime', 'network'],
+    queryFn: async (): Promise<AgentsRuntimeResponse | null> => {
+      try {
+        return await api.get<AgentsRuntimeResponse>('/api/agents/runtime');
+      } catch {
+        return null;
+      }
+    },
+    enabled,
+    staleTime: 60_000,
+  });
+  return q.data ?? null;
+}
+
+/**
+ * The agent page: the agent's effective network outside a project (chip + one line). `target` is the
+ * runner the next run goes to (`server` | `my-device` | `device:<id>`); on the server without a
+ * sandbox the line says the restriction does not hold there (PLQ-558, a neutral warning chip, D15).
+ */
+export function AgentNetworkSummary({ agent, target }: { agent: Pick<AgentDetails, 'provider' | 'network'>; target?: string | null | undefined }) {
   const { t } = networkMessages.useT();
   const supported = useServerCapability('agent-network') !== false;
   const { query } = useEgressSettings();
+  const runtime = useServerRuntime(supported && target === 'server');
   if (!supported || !query.data) return null;
   const eff = effectiveAgentEgress(query.data.org, null, { provider: agent.provider, network: agent.network ?? DEFAULT_AGENT_NETWORK });
+  // the response carries the defaults when the org never saved its settings; the server then counts
+  // the restriction as the default one (D55), which the built-in runtime skips instead of refusing
+  const restrictedBy = eff.restrictedBy === 'org' && query.data.updatedAt === null ? 'default' : eff.restrictedBy;
+  const gap = serverNetworkGap({ restricted: eff.restricted, restrictedBy }, target, runtime);
   return (
-    <div className="flex min-w-0 flex-col gap-1 text-xs text-muted sm:flex-row sm:items-center sm:gap-2" data-testid="agent-network">
-      <NetworkChip access={eff.access} restricted={eff.restricted} downgraded={eff.downgraded !== null} />
-      <span className="min-w-0 [overflow-wrap:anywhere]">
-        {lineOf(t, eff.access, eff.restricted, eff.entries.length)} {eff.downgraded ? t('line.downgraded', { mode: t(`mode.${eff.requested}`) }) : eff.restricted ? t('line.orgOnly') : ''}
-      </span>
+    <div className="flex min-w-0 flex-col gap-1 text-xs text-muted" data-testid="agent-network">
+      <div className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
+        <NetworkChip access={eff.access} restricted={eff.restricted} downgraded={eff.downgraded !== null} />
+        <span className="min-w-0 [overflow-wrap:anywhere]">
+          {lineOf(t, eff.access, eff.restricted, eff.entries.length)} {eff.downgraded ? t('line.downgraded', { mode: t(`mode.${eff.requested}`) }) : eff.restricted ? t('line.orgOnly') : ''}
+        </span>
+      </div>
+      {gap && (
+        <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1" data-testid="agent-network-server">
+          <Badge tone="warning">{t(gap === 'refused' ? 'server.chipRefused' : 'server.chip')}</Badge>
+          <span className="min-w-0 [overflow-wrap:anywhere]">{t(`server.${gap}`)}</span>
+        </p>
+      )}
     </div>
   );
 }
