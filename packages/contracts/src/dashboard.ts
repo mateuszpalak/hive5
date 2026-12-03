@@ -9,7 +9,7 @@ import type { ServerLocale } from './server-messages.ts';
  */
 
 export type DashboardDecisionKind =
-  'workflow_gate' | 'workflow_review' | 'human_task' | 'tool_approval' | 'handoff' | 'mention' | 'dm' | 'instructions_proposal' | 'limit_pause' | 'chain_brake' | 'choice' | 'plan';
+  'workflow_gate' | 'workflow_review' | 'human_task' | 'tool_approval' | 'handoff' | 'mention' | 'dm' | 'instructions_proposal' | 'limit_pause' | 'chain_brake' | 'choice' | 'plan' | 'flow_budget';
 
 /** Something waiting for the viewer, with actions available right on the dashboard. */
 export interface DashboardDecision {
@@ -28,7 +28,8 @@ export interface DashboardDecision {
    *  handoff: handoffId · human_task: runId, nodeId, taskId · mention / dm: channelId, messageId ·
    *  instructions_proposal: proposalId, agentId · limit_pause: pauseId, runId · chain_brake: brakeId, channelId ·
    *  choice: channelId, messageId (+ decisionId for a decision request) ·
-   *  plan: planId, runId, agentId, version (PLQ-438, "Plan first")
+   *  plan: planId, runId, agentId, version (PLQ-438, "Plan first") ·
+   *  flow_budget: flowId, grant (+ pauseId, runId for a chat / task run; workflowRunId for a workflow) (PLQ-561 PR 7)
    */
   ref: Record<string, string>;
   /** who asks (agent / person name) */

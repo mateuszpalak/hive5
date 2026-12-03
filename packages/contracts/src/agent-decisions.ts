@@ -94,6 +94,12 @@ export const longFlowSettingsSchema = z.discriminatedUnion('mode', [
     budget: flowBudgetSchema,
     toolApprovalPolicy: z.enum(TOOL_APPROVAL_POLICIES).default(DEFAULT_TOOL_APPROVAL_POLICY),
     planFirstAtStart: z.boolean(),
+    /**
+     * PLQ-561 PR 7 (D57, proposal 3.7 C): "Resume after reset" chosen up front. When the 95 % pause
+     * (D19) stops a run of this flow, it is scheduled to resume after the window resets instead of
+     * waiting for a click. Off by default; restarts still wait for "Continue" (D31).
+     */
+    resumeAfterReset: z.boolean().default(false),
   }),
 ]);
 export type LongFlowSettings = z.infer<typeof longFlowSettingsSchema>;
@@ -110,6 +116,8 @@ export interface RunLongFlow {
   budget: FlowBudget;
   toolApprovalPolicy: ToolApprovalPolicy;
   planFirstAtStart: boolean;
+  /** PLQ-561 PR 7: a 95 % pause of the run resumes by itself after the window resets (chosen up front) */
+  resumeAfterReset: boolean;
   /** the person who switched the mode on (the payer or an admin); null when that user was deleted */
   enabledBy: Id | null;
   createdAt: IsoDate;
@@ -310,3 +318,136 @@ export function isUnreviewedDecision(status: AgentDecisionStatus): boolean {
 export function chosenOption(d: Pick<AgentDecision, 'options' | 'chosenKey'>): AgentDecisionOption | null {
   return d.options.find((o) => o.key === d.chosenKey) ?? null;
 }
+
+// ---- flow budget: enforcement (PLQ-561 PR 7) -------------------------------------------------
+
+/**
+ * The four limits of a flow budget. Reaching one parks the flow (D57): a chat / task run waits on a
+ * pause with reason `flow_budget` after the current step; a workflow waits `blocked` before its
+ * next agent step. The payer or an admin decides "Continue (+N)" or "End" (app session only).
+ */
+export const FLOW_BUDGET_LIMITS = ['decisions', 'runs', 'window', 'duration'] as const;
+export type FlowBudgetLimit = (typeof FLOW_BUDGET_LIMITS)[number];
+
+/** the budget field behind each limit */
+export const FLOW_BUDGET_FIELD = {
+  decisions: 'maxUnreviewedDecisions',
+  runs: 'maxRuns',
+  window: 'maxWindowSharePercent',
+  duration: 'maxDurationHours',
+} as const satisfies Record<FlowBudgetLimit, keyof FlowBudget>;
+
+/** "Continue (+N)": how much one click raises a limit that was reached (bounded by `FLOW_BUDGET_BOUNDS`) */
+export const FLOW_BUDGET_GRANT = {
+  maxUnreviewedDecisions: 10,
+  maxRuns: 10,
+  maxWindowSharePercent: 20,
+  maxDurationHours: 6,
+} as const satisfies FlowBudget;
+
+/** What a flow used so far. */
+export interface FlowBudgetUsage {
+  /** agent decisions of the flow nobody has reviewed yet (`decided`) */
+  unreviewedDecisions: number;
+  /** agent runs in the flow (each run in decide-and-report mode with this flow id) */
+  runs: number;
+  /** per provider: share of the payer's 5-hour window used since the flow started, summed over windows; null: unknown */
+  windowShares: Record<string, number | null>;
+  /** wall time since the flow started */
+  elapsedHours: number;
+}
+
+/** One limit the flow reached. */
+export interface FlowBudgetHit {
+  limit: FlowBudgetLimit;
+  /** `window`: whose 5-hour window (`claude`, `codex`) */
+  provider: string | null;
+  /** used (runs: including the runs about to start) / allowed */
+  used: number;
+  allowed: number;
+}
+
+/** Why a flow parked: the limits it reached (the first is the one the card names). */
+export interface FlowBudgetStop {
+  hits: FlowBudgetHit[];
+  /** "Continue (+N)": N for the first hit; 0 when no limit can be raised any more (only "End") */
+  grant: number;
+  at: IsoDate;
+}
+
+/**
+ * The limits `usage` reached. `startingRuns`: runs about to start (a workflow asks before each agent
+ * step: 1); a running run is measured with 0, so a flow with exactly `maxRuns` runs keeps working.
+ * A provider whose share is unknown never brakes.
+ */
+export function flowBudgetHits(budget: FlowBudget, usage: FlowBudgetUsage, startingRuns = 0): FlowBudgetHit[] {
+  const hits: FlowBudgetHit[] = [];
+  if (usage.unreviewedDecisions >= budget.maxUnreviewedDecisions) hits.push({ limit: 'decisions', provider: null, used: usage.unreviewedDecisions, allowed: budget.maxUnreviewedDecisions });
+  if (usage.runs + startingRuns > budget.maxRuns) hits.push({ limit: 'runs', provider: null, used: usage.runs + startingRuns, allowed: budget.maxRuns });
+  const windows = Object.entries(usage.windowShares)
+    .filter((e): e is [string, number] => typeof e[1] === 'number' && e[1] >= budget.maxWindowSharePercent)
+    .sort((a, b) => b[1] - a[1]);
+  for (const [provider, used] of windows) hits.push({ limit: 'window', provider, used, allowed: budget.maxWindowSharePercent });
+  if (usage.elapsedHours >= budget.maxDurationHours) hits.push({ limit: 'duration', provider: null, used: Math.round(usage.elapsedHours * 10) / 10, allowed: budget.maxDurationHours });
+  return hits;
+}
+
+/**
+ * "Continue (+N)": the budget with every reached limit raised past what is used by its grant
+ * (bounded by `FLOW_BUDGET_BOUNDS`, e.g. 7 days). Null when a reached limit cannot be raised past
+ * its use any more: then only "End" is left.
+ */
+export function raisedFlowBudget(budget: FlowBudget, hits: readonly FlowBudgetHit[]): FlowBudget | null {
+  const next: FlowBudget = { ...budget };
+  for (const hit of hits) {
+    const field = FLOW_BUDGET_FIELD[hit.limit];
+    const used = Math.ceil(hit.used);
+    const raised = Math.min(FLOW_BUDGET_BOUNDS[field].max, Math.max(next[field], used) + FLOW_BUDGET_GRANT[field]);
+    // runs: `used` already counts the run about to start, so the limit may equal it; the rest must exceed it
+    if (hit.limit === 'runs' ? raised < used : raised <= used) return null;
+    next[field] = raised;
+  }
+  return next;
+}
+
+/** N of "Continue (+N)" for a stop: what the first hit's limit grows by (0: cannot continue) */
+export function flowBudgetGrant(budget: FlowBudget, hits: readonly FlowBudgetHit[]): number {
+  const first = hits[0];
+  const raised = first ? raisedFlowBudget(budget, hits) : null;
+  if (!first || !raised) return 0;
+  const field = FLOW_BUDGET_FIELD[first.limit];
+  return raised[field] - budget[field];
+}
+
+export const FLOW_BUDGET_ACTIONS = ['continue', 'end'] as const;
+export type FlowBudgetAction = (typeof FLOW_BUDGET_ACTIONS)[number];
+export const flowBudgetDecisionSchema = z.strictObject({ action: z.enum(FLOW_BUDGET_ACTIONS) });
+export type FlowBudgetDecision = z.infer<typeof flowBudgetDecisionSchema>;
+
+export type FlowBudgetStatus = 'active' | 'parked' | 'ended';
+
+/** A flow's budget, what it used and (when parked) why: `GET /api/agents/flow-budgets/:flowId`. */
+export interface FlowBudgetState {
+  flowId: Id;
+  orgId: Id;
+  /** whose limit pays (D9): decides the stop with the admins */
+  payerId: Id;
+  payerName: string | null;
+  status: FlowBudgetStatus;
+  /** the limits in force (raised by "Continue (+N)") */
+  budget: FlowBudget;
+  startedAt: IsoDate;
+  usage: FlowBudgetUsage;
+  /** the last stop (kept after the decision, for the outcome line) */
+  stop: FlowBudgetStop | null;
+  /** the chat / task run that waits on a `flow_budget` pause, when the flow parked inside a run */
+  runId: Id | null;
+  pauseId: Id | null;
+  /** the workflow run that waits before its next agent step (PLQ-561 PR 5 wiring) */
+  workflowRunId: Id | null;
+  decidedBy: Id | null;
+  decidedAt: IsoDate | null;
+}
+
+/** `AgentsService.checkFlowBudget`: may the flow start one more agent run? */
+export type FlowBudgetCheck = { allowed: true; flow: FlowBudgetState } | { allowed: false; flow: FlowBudgetState };

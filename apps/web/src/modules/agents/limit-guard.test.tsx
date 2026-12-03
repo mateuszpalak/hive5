@@ -106,6 +106,7 @@ describe('limit guard helpers', () => {
     expect(limitNoticeRef({ kind: 'decision', link: `/chat/c1?limitPause=${P}` })).toEqual({ kind: 'pause', id: P });
     expect(limitNoticeRef({ kind: 'approval', link: `/agents/runs/r1?limitPause=${P}` })).toEqual({ kind: 'pause', id: P });
     expect(limitNoticeRef({ kind: 'decision', link: `/chat/c1?chainBrake=${P}` })).toEqual({ kind: 'brake', id: P });
+    expect(limitNoticeRef({ kind: 'approval', link: `/workflows/runs/w1?flowBudget=${P}` })).toEqual({ kind: 'flow', id: P });
     expect(limitNoticeRef({ kind: 'approval', link: '/agents/runs/r1' })).toBeNull();
     expect(limitNoticeRef({ kind: 'mention', link: `/chat/c1?limitPause=${P}` })).toBeNull();
   });
@@ -114,6 +115,50 @@ describe('limit guard helpers', () => {
     const reply = { messageId: 'm9', author: { kind: 'agent' as const, id: 'ag1' }, metadata: { runId: 'r1' } };
     expect(limitCardsFor(reply, [pause, { ...pause, id: 'p2', runId: 'other' }], [brake])).toEqual({ pauses: [pause], brakes: [brake] });
     expect(limitCardsFor({ ...reply, author: { kind: 'user', id: 'u1' } }, [pause], [brake])).toEqual({ pauses: [], brakes: [] });
+  });
+});
+
+describe('flow budget card (PLQ-561 PR 7)', () => {
+  const flowPause: LimitPause = {
+    ...pause,
+    reason: 'flow_budget',
+    windowId: 'flow_budget',
+    windowLabel: 'Flow budget',
+    usedPercent: 0,
+    resetsAt: null,
+    payerId: 'u2',
+    payerName: 'Bartek',
+    flowBudget: { flowId: 'f1', stop: { hits: [{ limit: 'decisions', provider: null, used: 20, allowed: 20 }], grant: 10, at: new Date(now).toISOString() } },
+  };
+
+  it('the payer continues with a larger budget or ends the flow', async () => {
+    session = { user: { id: 'u2' }, org: { id: 'o1' }, admin: false };
+    wrap(<LimitPauseCard pause={flowPause} inChat />);
+    expect(screen.getByText('Flow osiągnął budżet')).toBeTruthy();
+    expect(screen.getByText('Decyzje agentów, których nikt nie przejrzał: 20 (budżet 20)')).toBeTruthy();
+    expect(screen.getByText('Czeka na Ciebie')).toBeTruthy();
+    // no "Resume after renewal" or "Hand off…" on a budget stop
+    expect(screen.queryByText('Wznów po odnowieniu')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Kontynuuj \(\+10\)/ }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents/limit-pauses/p1/decide', { action: 'continue' }));
+    fireEvent.click(screen.getByRole('button', { name: /Zakończ/ }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents/limit-pauses/p1/decide', { action: 'cancel' }));
+  });
+
+  it('the person behind the run who does not pay only sees who decides', () => {
+    wrap(<LimitPauseCard pause={flowPause} />);
+    expect(screen.getByText('Czeka na decyzję')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Kontynuuj/ })).toBeNull();
+    expect(screen.getByText('Decyduje Bartek albo administrator.')).toBeTruthy();
+  });
+
+  it('a limit at its maximum leaves only "End"', () => {
+    session = { user: { id: 'u1' }, org: { id: 'o1' }, admin: true };
+    const week = { ...flowPause, flowBudget: { flowId: 'f1', stop: { hits: [{ limit: 'duration' as const, provider: null, used: 168, allowed: 168 }], grant: 0, at: flowPause.createdAt } } };
+    wrap(<LimitPauseCard pause={week} />);
+    expect(screen.getByText('Ten limit jest na maksimum: flow można tylko zakończyć.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Kontynuuj/ })).toBeNull();
+    expect(screen.getByRole('button', { name: /Zakończ/ })).toBeTruthy();
   });
 });
 

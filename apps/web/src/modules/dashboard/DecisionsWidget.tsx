@@ -9,6 +9,7 @@ import {
   ClipboardCheck,
   ClipboardList,
   Eye,
+  Gauge,
   FileDiff,
   Handshake,
   KeyRound,
@@ -38,6 +39,7 @@ const DECISION_ICON: Record<DashboardDecision['kind'], ReactNode> = {
   instructions_proposal: <FileDiff />,
   limit_pause: <PauseCircle />,
   chain_brake: <Waypoints />,
+  flow_budget: <Gauge />,
   choice: <ListChecks />,
   plan: <ClipboardList />,
 };
@@ -132,7 +134,7 @@ function DecisionHero({ decide, failed }: { decide: DashboardDecision[]; failed:
   );
 }
 
-const URGENT_KINDS: DashboardDecision['kind'][] = ['handoff', 'tool_approval', 'workflow_gate', 'limit_pause', 'chain_brake', 'plan'];
+const URGENT_KINDS: DashboardDecision['kind'][] = ['handoff', 'tool_approval', 'workflow_gate', 'limit_pause', 'chain_brake', 'plan', 'flow_budget'];
 
 function DecisionRow({ d }: { d: DashboardDecision }) {
   const { t } = dashboardMessages.useT();

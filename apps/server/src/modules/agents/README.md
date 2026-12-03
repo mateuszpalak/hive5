@@ -564,10 +564,42 @@ storage and the switch-on check in `decide-and-report.ts`.
   without a git worktree get no `worktreeRef`. A failing snapshot is logged and never blocks the
   decision; a failed insert deletes the ref. Like result version refs, decision refs are not pruned
   yet (they live in the repository, not in the worktree).
+- **Flow budget (PR 7):** `flow-budget.ts`, migration `264_agents_flow_budget.sql`
+  (`agent_flow_budgets`: one row per flow with the limits in force, start, per-provider window
+  tally, status `active | parked | ended` and the last stop; `agent_run_pauses.reason =
+  'flow_budget'` with `flow_id` / `flow_stop`; `agent_run_long_flow.resume_after_reset`).
+  - *Counting:* unreviewed decisions = `agent_run_decisions.status = 'decided'` of the flow; runs =
+    `agent_run_long_flow` rows of the flow; window = per provider, `tallyWindowShare` over every
+    reading since the flow's first one (a later reset time or a drop in use starts a new window;
+    each window counts up to its last reading), read with the chain brake's `createWindowReader`
+    (`window-share.ts`, D40); duration = since the flow's first run. `flowBudgetHits`: decisions and
+    window at `>=` the limit, duration at `>=`, runs when the runs about to start would exceed it.
+  - *Chat / task runs:* `RunManager.#flowAtStepBoundary` runs next to the 95 % check after every
+    tool result / usage event; a reached limit (or a flow another run parked) interrupts the run and
+    `#finalize` parks it on a `flow_budget` pause (`blocked`, the payer and the acting user get an
+    `approval` notification linking `limitPause=<id>`). Open pauses survive restarts as before
+    (`pausedRunIds`). An ended flow cancels its running runs at their next step.
+  - *Workflows:* `AgentsService.checkFlowBudget({orgId, flowId, payerId, budget, providers,
+    workflowRunId})` before each agent step (counts the step as a run). Not allowed: the flow is
+    parked with `workflow_run_id`, the payer gets a notification (`flowBudget=<flowId>`) and a
+    Dashboard decision; the engine waits for `agent.flow_budget.decided` (server only). The engine
+    side is wired by PLQ-561 PR 5.
+  - *Deciding:* `POST /flow-budgets/:flowId/decide {continue | end}` or, for a parked run, `POST
+    /limit-pauses/:id/decide {continue | cancel}` (`after_reset` / `handed_off` are 400). Only the
+    payer or an admin (not the person behind the run unless they pay), never an API token
+    (`flowBudgetAppOnly`). "Continue (+N)" raises every limit reached now by `FLOW_BUDGET_GRANT`
+    (10 decisions, 10 runs, 20 points of window share, 6 h) past its use, within
+    `FLOW_BUDGET_BOUNDS` (409 `flow_budget_at_maximum` when that is impossible, e.g. 7 days); the
+    waiting run continues in its session (`FLOW_BUDGET_RESUME_PROMPT`; the 95 % guard keeps
+    watching). "End" cancels every waiting run of the flow. Dashboard / Inbox: `flow_budget`
+    decisions for the payer (`flowBudgets.decisionsFor`); `limit_pause` decisions skip these pauses.
+  - *Resume after reset chosen up front* (`longFlow.resumeAfterReset`, default off): a 95 % pause
+    of such a run is scheduled right away (`resume_at` = reset + 1 min, `decided_by` = the person
+    who switched the mode on). The budget stop itself always waits for a person; restarts stay D31.
 - **Not yet (later PLQ-561 PRs):** Inbox / run page / notices
   (PR 3), "Change to…" with a revision paid by the clicker (PR 4), the workflow node and the
-  per-workflow default (PR 5), revision runs (PR 6), the flow budget counter and parking (PR 7),
-  refuse-and-continue for tool approvals (PR 8, below). Until PR 7 the budget is stored but not enforced.
+  per-workflow default (PR 5, including the engine call to `checkFlowBudget`), revision runs
+  (PR 6). Refuse-and-continue for tool approvals (PR 8) is below.
 
 ### Refuse after 15 minutes and continue (PLQ-561 part 8, D57 answer c)
 

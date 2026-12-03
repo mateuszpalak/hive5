@@ -115,7 +115,7 @@ export function positionLabel(list: { id: string; label: string; visible: boolea
   return w && i >= 0 ? t('customize.position', { label: w.label, index: i + 1, total: visible.length }) : '';
 }
 
-export type DecisionAction = { id: 'approve' | 'reject' | 'accept' | 'decline' | 'complete' | 'continue' | 'after_reset' | 'stop'; label: string; tone: 'primary' | 'ghost' };
+export type DecisionAction = { id: 'approve' | 'reject' | 'accept' | 'decline' | 'complete' | 'continue' | 'after_reset' | 'stop' | 'end'; label: string; tone: 'primary' | 'ghost' };
 
 /** buttons offered right on the dashboard for a decision (the rest: "Open") */
 export function decisionActions(d: Pick<DashboardDecision, 'kind'> & { ref?: DashboardDecision['ref'] }): DecisionAction[] {
@@ -147,6 +147,13 @@ export function decisionActions(d: Pick<DashboardDecision, 'kind'> & { ref?: Das
         { id: 'continue', label: d.ref?.['grant'] ? t('action.continueGrant', { grant: d.ref['grant'] }) : t('action.continueChain'), tone: 'primary' },
         { id: 'stop', label: t('action.stopChain'), tone: 'ghost' },
       ];
+    // PLQ-561 PR 7 (D57): a decide-and-report flow reached its budget (the payer decides)
+    case 'flow_budget': {
+      const grant = Number(d.ref?.['grant'] ?? 0);
+      const unit = d.ref?.['limit'] === 'window' ? 'action.continueFlowPercent' : d.ref?.['limit'] === 'duration' ? 'action.continueFlowHours' : 'action.continueGrant';
+      const end: DecisionAction = { id: 'end', label: t('action.endFlow'), tone: 'ghost' };
+      return grant > 0 ? [{ id: 'continue', label: t(unit, { grant }), tone: 'primary' }, end] : [end];
+    }
     default:
       return [];
   }
@@ -195,6 +202,8 @@ export function actionRequest(d: Pick<DashboardDecision, 'kind' | 'ref'>, action
       return r['pauseId'] ? { path: `/api/agents/limit-pauses/${r['pauseId']}/decide`, body: { action: action === 'after_reset' ? 'after_reset' : 'continue' } } : null;
     case 'chain_brake':
       return r['brakeId'] ? { path: `/api/agents/chain-brakes/${r['brakeId']}/decide`, body: { action: action === 'stop' ? 'stop' : 'continue' } } : null;
+    case 'flow_budget':
+      return r['flowId'] ? { path: `/api/agents/flow-budgets/${r['flowId']}/decide`, body: { action: action === 'end' ? 'end' : 'continue' } } : null;
     default:
       return null;
   }
@@ -211,6 +220,7 @@ const DECISION_KINDS = [
   'instructions_proposal',
   'limit_pause',
   'chain_brake',
+  'flow_budget',
   'choice',
   'plan',
 ] as const satisfies readonly DashboardDecision['kind'][];
@@ -224,6 +234,7 @@ export const DASHBOARD_EVENTS = [
   'agent.proposal.changed',
   'agent.limit_pause.changed',
   'agent.chain_brake.changed',
+  'agent.flow_budget.changed',
   'agent.plan.changed',
   'agent.status.changed',
   'agent.run.finished',

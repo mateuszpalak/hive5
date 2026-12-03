@@ -17,6 +17,8 @@ export function agentsDashboard(
     proposals?: DecisionSource;
     limitPauses?: DecisionSource;
     chainBrakes?: DecisionSource;
+    /** PLQ-561 PR 7: decide-and-report flows parked at their budget */
+    flowBudgets?: DecisionSource;
     plans?: DecisionSource;
     autoDecided?: (orgId: Id, userId: Id) => Promise<{ today: number; since: string }>;
   } = {},
@@ -50,6 +52,7 @@ export function agentsDashboard(
       // F7: runs paused at 95 % of the person's limit · F12: agent chains waiting for them
       if (extra.limitPauses) decisions.push(...(await extra.limitPauses(q.orgId, q.userId, locale)));
       if (extra.chainBrakes) decisions.push(...(await extra.chainBrakes(q.orgId, q.userId, locale)));
+      if (extra.flowBudgets) decisions.push(...(await extra.flowBudgets(q.orgId, q.userId, locale)));
       // PLQ-438: "Plan first" plans waiting for the person behind the run (D35)
       if (extra.plans) decisions.push(...(await extra.plans(q.orgId, q.userId, locale)));
 
