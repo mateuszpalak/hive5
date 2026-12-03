@@ -99,6 +99,8 @@ export const API_ERROR_CODES = [
   // PLQ-528: workflow draft from a description
   'payer_no_account',
   'workflow_draft_failed',
+  // PLQ-571 (D60 f2): a model call made for a person needs an online device of their own
+  'payer_no_device',
   // PLQ-532 (D51): the Tailscale integration
   'tailscale_not_connected',
   'tailscale_auth_failed',

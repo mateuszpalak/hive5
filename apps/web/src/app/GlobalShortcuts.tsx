@@ -14,7 +14,6 @@ import { nextWaiting } from './next-waiting';
 import { useChatChannels, useMarkChannelRead } from './palette-data';
 import { useSession } from './session';
 import { toggleSidebarCollapsed } from './shell-layout';
-import { toggleRightSidebar } from './right-panel';
 import { fetchStatusDashboard, statusDashboardKey } from './status-bar/data';
 import { shellMessages } from './messages';
 
@@ -23,7 +22,7 @@ const IS_MAC = detectMac();
 /**
  * Global keyboard shortcuts of the shell (PLAN §15.1 p.1):
  * ⌘K palette · ⇧⌘K new message · Alt+↑/↓ previous/next unread conversation · Esc mark the open
- * conversation as read · ⌘J next item waiting for me (cycling) · ⌘\ expand / collapse the sidebar · ⌥⌘\ show / hide the screen's right panel · ⌘/ shortcuts help. On Windows/Linux ⌘ is Ctrl.
+ * conversation as read · ⌘J next item waiting for me (cycling) · ⌘\ expand / collapse the sidebar · ⌘/ shortcuts help. On Windows/Linux ⌘ is Ctrl.
  */
 export function GlobalShortcuts() {
   const { org, project, user } = useSession();
@@ -58,11 +57,6 @@ export function GlobalShortcuts() {
         return;
       }
       if (isModalOpen()) return;
-      if (matchesShortcut(e, 'mod+alt+\\', IS_MAC)) {
-        e.preventDefault();
-        toggleRightSidebar(s.userId);
-        return;
-      }
       if (matchesShortcut(e, 'mod+\\', IS_MAC)) {
         e.preventDefault();
         toggleSidebarCollapsed(s.userId);

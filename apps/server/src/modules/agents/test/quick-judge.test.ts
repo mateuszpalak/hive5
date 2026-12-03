@@ -5,7 +5,11 @@ import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import { cheapestModel } from '../quick-judge.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 
-/** Idea F3: the chat router's one small scoring call, paid by the message author. */
+/**
+ * Idea F3: the chat router's one small scoring call, paid by the message author. Here the
+ * transitional server path (D60 h2, `HIVE_LEGACY_SERVER_RUNTIME=1`, no device): PLQ-571 moved the
+ * call to the payer's device (`quick-judge-device.test.ts`).
+ */
 
 describe('cheapestModel', () => {
   it('prefers Haiku, then a small/fast model, else the provider default', () => {
@@ -32,7 +36,7 @@ let orgId: Id;
 
 beforeAll(async () => {
   pluginsDir = await writeFakePlugins();
-  t = await createTestApp({ modules: ['agents'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'sdk' } });
+  t = await createTestApp({ modules: ['agents'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'sdk', HIVE_LEGACY_SERVER_RUNTIME: '1' } });
   ala = await t.login('ala@judge.test', 'Ala');
   orgId = (await t.identity.listOrgs(ala.user.id))[0]!.id;
 });

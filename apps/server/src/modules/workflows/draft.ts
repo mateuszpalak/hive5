@@ -66,7 +66,11 @@ const ASSIGNEE_KEYWORDS = new Set(['starter', 'workflow_starter', 'task_assignee
 const APPROVAL_WORDS_RE = /\b(approv\w*|sign[\s-]?off|zatwierd\w*|akceptuj\w*|akceptacj\w*|zaakceptuj\w*)/i;
 
 export type DraftFailure =
-  { kind: 'payer'; reason: 'no_account' | 'limit' } | { kind: 'provider'; reason: 'unavailable' | 'error'; error?: string } | { kind: 'invalid'; errors: string[]; attempts: number };
+  | { kind: 'payer'; reason: 'no_account' | 'limit' }
+  /** PLQ-571 (D60 f2): the draft runs on the person's own device, and none is online (or it is too old) */
+  | { kind: 'device'; reason: 'no_device' | 'device_outdated' }
+  | { kind: 'provider'; reason: 'unavailable' | 'error'; error?: string }
+  | { kind: 'invalid'; errors: string[]; attempts: number };
 
 export type DraftOutcome = { ok: true; draft: WorkflowDraftResponse } | { ok: false; failure: DraftFailure };
 
@@ -532,6 +536,7 @@ export async function generateDraft(judge: Judge, req: DraftRequest, opts: { sig
     });
     if (!res.ok) {
       if (res.reason === 'no_account' || res.reason === 'limit') return { ok: false, failure: { kind: 'payer', reason: res.reason } };
+      if (res.reason === 'no_device' || res.reason === 'device_outdated') return { ok: false, failure: { kind: 'device', reason: res.reason } };
       return { ok: false, failure: { kind: 'provider', reason: res.reason, ...(res.error ? { error: res.error } : {}) } };
     }
     const checked = checkAnswer(res.text, req);

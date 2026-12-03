@@ -122,10 +122,13 @@ file, so they are never in the server's process environment. Keep it `chmod 600`
 | `POSTGRES_USER`, `POSTGRES_DB` | no | `hive` | database user and name (set before the first start) |
 
 Optional, with defaults in `compose.yml`: `HIVE_LOG_LEVEL` (`info`), `HIVE_TRUST_PROXY`
-(`loopback,uniquelocal`), `HIVE_AGENT_RUNTIME` (`auto`), `HIVE_SERVER_AGENTS` (`1`),
+(`loopback,uniquelocal`), `HIVE_AGENT_RUNTIME` (`auto`), `HIVE_LEGACY_SERVER_RUNTIME` (`0`),
 `HIVE5_CORE_RUN_AS` (`1`), `HIVE5_CORE_SANDBOX` (`none`), `HIVE_DESKTOP_UPDATE_MANIFEST_URL`. The
-agent runtime settings belong to the transitional server runtime (D60) and change in PLQ-575;
-`HIVE_SERVER_AGENTS=0` already turns it off: agents then run only on their payer's own devices. Other server settings
+agent runtime settings belong to the transitional server runtime (D60) and change in PLQ-575.
+With `HIVE_LEGACY_SERVER_RUNTIME=0` (the default) agents run only on the devices of the person who
+pays for the run (the Hive5 app or a VPS runner, `RUNNER-VPS.md`); a person without a device gets
+"Add device" / "Hand off...". `HIVE_LEGACY_SERVER_RUNTIME=1` keeps running agents on the server
+when the person has no online device (transitional, unsandboxed). Other server settings
 (`HIVE_SUPPORT_URL`, `HIVE_SUPPORT_EMAIL`, `HIVE_CORS_ORIGINS`, ...) are passed through from `.env`.
 Test login (`ALLOW_DEV_LOGIN`) is always off in this stack.
 

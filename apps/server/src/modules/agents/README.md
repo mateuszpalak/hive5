@@ -84,7 +84,7 @@ as described in the rest of this section; overview in `docs/ARCHITECTURE.md` "Wh
   `RunManager.#placeRun`, when a run starts and again in `resume` (a waiting run's device
   connected): the run's choice (`runner-choice.ts`), else the payer's preferred device, else any of
   their online devices; only the payer's own devices (c1). The transitional server mode
-  (`HIVE_SERVER_AGENTS`, on by default until PLQ-575) takes a run without a fixed device when no own
+  (`HIVE_LEGACY_SERVER_RUNTIME=1`, PLQ-571; off by default) takes a run without a fixed device when no own
   device is online, keeps a stored `server` (agent, conversation, team default) and offers
   "Move to the server"; with it off a stored or attended `server` means "no choice" and
   `moveToServer` answers 409 `server_disabled`. While the mode is on, unattended starts run on the
@@ -148,6 +148,19 @@ what the run's session got: `none`, `bwrap` or `seatbelt` (PLQ-554); device runs
 device reports in `run.accepted.sandbox` (the device sink's `isolation`), `NULL` for older devices
 and runs). Migration `202_agents_core_runtime.sql`. The experimental herdr runtime
 was removed (Hive5 Core replaces it).
+
+## Model calls for a person: `quickJudge` on the payer's device (PLQ-571, D60 f2)
+
+`agents.quickJudge` (`quick-judge.ts`; router scoring D18, workflow draft PLQ-528, review judge D52)
+does not call a model in the server process any more: it checks the payer's last known limit and
+sends a judge job (`RunnersService.judge`, HIVE5-CORE §10.7) to an online device the payer owns,
+which runs one tool-less Claude Code turn on its own login (the Claude plugin's cheapest model, else
+the alias `haiku`; a draft gets the CLI default). No online own device → `no_device`, only older
+devices → `device_outdated`; CLI errors map to `limit` / `no_account` (`payerBlockReason`),
+`timeout` and `busy` / `unavailable`. The old in-process call (`createServerQuickJudge`) stays only
+behind the transitional server mode `HIVE_LEGACY_SERVER_RUNTIME=1` (D60 h2, off by default; PLQ-575
+finishes the mode), for a payer without an online device. Tests: `test/quick-judge-device.test.ts`
+(fake device), `test/quick-judge.test.ts` (the transitional path).
 
 ## v3 (PLAN §15.1 p.3, p.4, p.8, p.13)
 

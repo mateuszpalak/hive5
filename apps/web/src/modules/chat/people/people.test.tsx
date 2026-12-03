@@ -1,9 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MessageSquare } from 'lucide-react';
 import type { OrgMemberProfile, PresenceStatus } from '@hive/contracts';
-import type { NavItem } from '@/module-api';
 import type { ChannelSummary, DirectoryAgent } from '../types';
 
 const navigate = vi.hoisted(() => vi.fn());
@@ -21,20 +19,16 @@ vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => navigate,
   useRouterState: ({ select }: { select: (s: unknown) => unknown }) => select({ location: { pathname: '/chat/people' } }),
 }));
-vi.mock('@/app/session', () => ({ useSession: () => ({ user: { id: 'me' } }) }));
-vi.mock('@/app/modules', () => ({ rightSidebarSections: [] }));
 vi.mock('../hooks', () => ({
   useDirectory: () => ({ data: { users: [], agents: state.agents }, isLoading: false, isError: false, error: null, refetch: vi.fn() }),
   useChannels: () => ({ data: state.channels }),
 }));
 vi.mock('../api', () => ({ chatApi: { openDm }, chatKeys: { channels: (org: string) => ['chat', 'channels', org] } }));
 vi.mock('@/shell', async () => {
-  const panel = await import('@/app/right-panel');
   const { roleAtLeast } = await import('@hive/contracts');
   return {
     ...(await vi.importActual<object>('@/lib/i18n')),
     ...(await vi.importActual<object>('@/lib/fuzzy')),
-    ...panel,
     useSession: () => ({ user: { id: 'me' }, org: { id: 'org1', name: 'Ul' }, hasRole: (r: 'member' | 'admin' | 'owner') => roleAtLeast(state.role, r) }),
     useOrgMembers: () =>
       state.membersError
@@ -49,13 +43,9 @@ vi.mock('@/shell', async () => {
   };
 });
 
-import { resetRightPanelState } from '@/app/right-panel';
-import { RightSidebar } from '@/app/RightSidebar';
 import { closeChatProfile } from '../profile-panel';
 import { PeoplePage } from './PeoplePage';
 import { agentRows, existingDm, groupRows, matchesQuery, personRows } from './people';
-
-const CHAT: NavItem = { to: '/chat', label: 'Czat', icon: MessageSquare, order: 0 };
 
 const member = (id: string, name: string, patch: { email?: string; title?: string; role?: 'owner' | 'admin' | 'member' } = {}): OrgMemberProfile =>
   ({
@@ -76,7 +66,6 @@ function renderPage() {
   return render(
     <QueryClientProvider client={qc}>
       <PeoplePage />
-      <RightSidebar section={CHAT} />
     </QueryClientProvider>,
   );
 }
@@ -86,7 +75,6 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   localStorage.clear();
-  resetRightPanelState();
   navigate.mockReset();
   openDm.mockReset();
   Object.assign(state, { members: [], agents: [], channels: [], online: new Map(), role: 'member', membersError: null });
@@ -192,12 +180,11 @@ describe('Chat → People page (PLQ-498)', () => {
     expect(screen.getByRole('button', { name: 'Profil: Bartek' })).toBeTruthy();
   });
 
-  it('a row opens the profile in the right sidebar', () => {
-    vi.stubGlobal('matchMedia', (query: string) => ({ matches: true, media: query, addEventListener: () => {}, removeEventListener: () => {} }));
+  it('a row opens the profile dialog (D61)', () => {
     seed();
     renderPage();
     fireEvent.click(screen.getByRole('button', { name: 'Profil: Ala' }));
-    expect(screen.getByText('Karta osoby u1')).toBeTruthy();
+    expect(within(screen.getByRole('dialog', { name: 'Profil' })).getByText('Karta osoby u1')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Profil: Ala' }).getAttribute('aria-current')).toBe('true');
     expect(navigate).not.toHaveBeenCalled();
   });

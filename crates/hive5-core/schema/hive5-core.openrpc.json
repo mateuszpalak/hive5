@@ -1707,6 +1707,101 @@
           "$ref": "#/components/errors/InvalidState"
         }
       ]
+    },
+    {
+      "name": "judge.run",
+      "summary": "One short, tool-less model turn on this device's own provider login (§10.7, PLQ-571): no workspace, no tools, no MCP, bounded prompt (system 32 000, prompt 200 000 characters) and answer (100 000 characters), timeout 1 s to 5 min (default 45 s), at most 4 at once. The /ws/runner judge.start job runs the same.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "provider",
+          "schema": {
+            "type": "string",
+            "enum": [
+              "claude"
+            ]
+          },
+          "required": false
+        },
+        {
+          "name": "model",
+          "schema": {
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "name": "system",
+          "schema": {
+            "type": "string"
+          },
+          "required": true
+        },
+        {
+          "name": "prompt",
+          "schema": {
+            "type": "string"
+          },
+          "required": true
+        },
+        {
+          "name": "timeoutMs",
+          "schema": {
+            "type": "integer"
+          },
+          "required": false
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string"
+            },
+            "model": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "truncated": {
+              "type": "boolean"
+            },
+            "durationMs": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "text",
+            "model",
+            "truncated",
+            "durationMs"
+          ]
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/InvalidParams"
+        },
+        {
+          "$ref": "#/components/errors/InvalidState"
+        },
+        {
+          "$ref": "#/components/errors/Limit"
+        },
+        {
+          "$ref": "#/components/errors/SpawnFailed"
+        },
+        {
+          "$ref": "#/components/errors/Timeout"
+        }
+      ]
     }
   ],
   "components": {

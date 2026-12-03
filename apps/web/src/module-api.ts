@@ -22,6 +22,12 @@ import type { Id, OrgRole } from '@hive/contracts';
  * shows icons only. A module whose routes have no nav item of their own attaches them to a section
  * with `sectionRoutes`.
  *
+ * D61: there is no right sidebar. A screen's details and secondary content sit on the page itself
+ * (its header, a details card or an aside), actions and settings go in a "…" menu in the page
+ * header (`Menu` from '@/ui'), longer forms in a `Dialog` opened from that menu. A module that adds
+ * content to another module's screen does it through a slot (e.g. `channel.options`), which keeps
+ * working wherever that screen puts it.
+ *
  * PLQ-478: user-facing strings in these static definitions (nav labels, settings panel labels,
  * palette commands, slot titles) must follow the app language. Read them from the module's catalog
  * with a getter so they are translated when the shell renders them, never once at import:
@@ -113,27 +119,6 @@ export interface SidebarSection {
    * more". A section shows the switch only when one of its blocks declares filters.
    */
   filters?: readonly SidebarFilter[];
-}
-
-/**
- * A block of the right sidebar (PLQ-444): the hideable panel on the right of every screen, for the
- * screen's more advanced functions, details and editing. Registered per section like the left
- * sidebar's blocks; `match` narrows it to some paths of the section (an agent's page, a document).
- * Blocks derive what they show from the route (`useRouterState`); content that needs the page's own
- * state comes from the page itself through `<RightPanel title>` from '@/shell'. A screen with neither
- * shows a neutral empty state. Pages keep an in-page stand-in while `useRightSidebarOpen()` is false.
- */
-export interface RightSidebarSection {
-  id: string;
-  /** the section (`NavItem.to`) the block belongs to */
-  nav: string;
-  /** order inside the right sidebar */
-  order: number;
-  /** only on these paths of the section (default: the whole section) */
-  match?: (pathname: string) => boolean;
-  /** heading of the sidebar while this block is the first one shown (default: the section's label) */
-  title?: string;
-  component: ComponentType;
 }
 
 export interface SettingsPanel {
@@ -243,13 +228,13 @@ export interface AgentProfileSlotProps {
  * - `chat.agent-reply`: under an agent's reply in chat (the agents module's work block, idea W1)
  * - `channel.header`: buttons / chips in a channel header (canvas button, pinned workflows)
  * - `channel.panel`: side dock next to the messages (channel canvas)
- * - `channel.options`: sections of the channel's options in the right sidebar (autonomy level, PLQ-464)
+ * - `channel.options`: sections of the channel's options dialog (header "…" → Channel details; autonomy level, PLQ-464, D61)
  * - `project.settings`: sections of a project's settings dialog (autonomy level, PLQ-430)
  * - `task.panel`: cards on the task page (gate rules card)
  * - `chat.message.after`: cards under a chat message (agent approvals, workflow gate summary)
  * - `notice.avatar` / `notice.actions`: the face and in-place actions of a Notice Island notice
  * - `chat.dm.top`: pinned above the messages of a DM with an agent (new agent's setup checklist)
- * - `profile.agent`: an agent's profile outside the agent page (chat's right sidebar, PLQ-463)
+ * - `profile.agent`: an agent's profile outside the agent page (the chat's profile dialog, PLQ-463, D61)
  * - `workflow.run.decisions`: the agent decisions of a workflow run (run page, PLQ-561 part 6)
  * - `dashboard.limits`: cards below "My limits" on the Dashboard's Overview (team limits, D59)
  * - `catalog.icon`   : the marketplace's logo of an app/provider (Settings → AI accounts, Integrations); render
@@ -360,8 +345,6 @@ export interface WebModule {
    * entity lists stay open): `{ path: '/team', nav: '/dashboard' }` (prefix match like `NavItem.match`)
    */
   sectionRoutes?: { path: string; nav: string }[];
-  /** blocks of the right sidebar (advanced functions, details, editing) of a section */
-  rightSidebarSections?: RightSidebarSection[];
   /** hook: how many items need attention under each sidebar filter (summed across modules, shown on the switch) */
   useSidebarCounts?: () => Partial<Record<SidebarFilter, number>>;
   settingsPanels?: SettingsPanel[];

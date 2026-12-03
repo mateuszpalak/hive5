@@ -25,7 +25,7 @@ export interface RunnerChoiceInput {
   agent: string | null | undefined;
   /** the payer's own devices (c1): a carried or stored device of someone else is not a choice */
   ownDeviceIds: ReadonlySet<Id>;
-  /** the transitional server mode (h2, HIVE_SERVER_AGENTS) is on */
+  /** the transitional server mode (h2, HIVE_LEGACY_SERVER_RUNTIME) is on */
   serverMode: boolean;
   /** an unattended start (schedule, webhook, event without owner authority) */
   unattended: boolean;

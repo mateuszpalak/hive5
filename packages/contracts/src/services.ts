@@ -34,7 +34,7 @@ import type {
   Attachment,
 } from './domain.ts';
 import type { ReviewerChoice, ReviewerSpec } from './code-review.ts';
-import type { ClaudeCliTranscript, Runner, RunnerFeature, RunnerOrphanHandler } from './runners.ts';
+import type { ClaudeCliTranscript, Runner, RunnerFeature, RunnerJudgeInput, RunnerJudgeOutcome, RunnerOrphanHandler } from './runners.ts';
 import type { RunRunnerDevice } from './run-runner.ts';
 import type { RemoteAgent, RemoteAgentMentionable, RemoteAgentTask, SendToRemoteAgentInput } from './a2a.ts';
 import type { FilesService, StoredAttachment } from './attachments.ts';
@@ -665,6 +665,12 @@ export interface RunnersService {
   protocolOf(deviceId: Id): number | null;
   /** PLQ-455: the connected device announced this runner feature in its hello (false when offline) */
   supportsFeature(deviceId: Id, feature: RunnerFeature): boolean;
+  /**
+   * PLQ-571 (D60 f2): one short tool-less model turn (router judge, workflow draft, review judge)
+   * on an online device **the payer owns** (never a shared one), on that device's own provider
+   * login. Never throws for an offline or outdated device: see `RunnerJudgeOutcome`.
+   */
+  judge?(input: RunnerJudgeInput): Promise<RunnerJudgeOutcome>;
   /** v2: a user's own devices in the org (team limits: who is online) */
   devicesOf?(userId: Id, orgId: Id): Promise<{ id: Id; name: string; online: boolean; myDevice: boolean }[]>;
   /** v2: devices visible to the user (own + shared; admins: all): dashboard counters */

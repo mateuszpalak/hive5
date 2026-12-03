@@ -505,6 +505,8 @@ export const SERVER_MESSAGES_PL: ServerTranslation<typeof SERVER_MESSAGES_EN> = 
   workflowNotFound: 'Nie znaleziono workflow',
   workflowDraftNoAccount: 'Nie masz połączonego konta AI. Szkic workflow jest płacony z Twojego konta: połącz je w Ustawieniach, Konta AI.',
   workflowDraftLimit: 'Limit Twojego konta AI jest wyczerpany. Szkic workflow jest płacony z Twojego limitu; spróbuj ponownie po jego odnowieniu.',
+  workflowDraftNoDevice: 'Najpierw połącz urządzenie. Szkic workflow powstaje na Twoim urządzeniu (aplikacja Hive5 albo Twój VPS) z Twoim kontem AI, a żadne z Twoich urządzeń nie jest online.',
+  workflowDraftDeviceOutdated: 'Zaktualizuj aplikację Hive5 na swoim urządzeniu. Szkic workflow powstaje na Twoim urządzeniu, a wersja na nim jeszcze tego nie potrafi.',
   workflowDraftFailed: 'Nie udało się zbudować poprawnego szkicu workflow z tego opisu. Opisz kroki dokładniej i spróbuj ponownie.',
   workflowDraftProviderFailed: 'Dostawca AI nie odpowiedział na prośbę o szkic. Spróbuj ponownie.',
   workflowDraftUnavailable: 'Szkice workflow wymagają modułu agentów, który nie jest dostępny na tym serwerze.',

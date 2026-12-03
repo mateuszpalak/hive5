@@ -505,6 +505,8 @@ export const SERVER_MESSAGES_EN = {
   workflowNotFound: 'Workflow not found',
   workflowDraftNoAccount: 'You have no connected AI account. A workflow draft is paid from your own account: connect one in Settings, AI accounts.',
   workflowDraftLimit: 'Your AI account limit is used up. A workflow draft is paid from your own limit; try again after it resets.',
+  workflowDraftNoDevice: 'Connect a device first. A workflow draft is written on your own device (the Hive5 app or your VPS) with your AI account, and none of your devices is online.',
+  workflowDraftDeviceOutdated: 'Update the Hive5 app on your device. A workflow draft is written on your own device, and the version on it cannot do that yet.',
   workflowDraftFailed: 'Could not build a valid workflow draft from this description. Describe the steps more precisely and try again.',
   workflowDraftProviderFailed: 'The AI provider did not answer the draft request. Try again.',
   workflowDraftUnavailable: 'Workflow drafts need the agents module, which is not available on this server.',
