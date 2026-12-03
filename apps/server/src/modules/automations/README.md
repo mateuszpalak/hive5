@@ -78,9 +78,24 @@ Migration `603_automations_reliability.sql`. Tests: `reliability.test.ts`.
   webhook / poll → `webhook` (`sourceId = <source>:<event>`), event → `event`. Shown in the run
   history (Cause, "without owner authority").
 - **Least privilege:** a run without the owner's authority passes `context.provenance` with
-  `onBehalfOfOwner: false` to `run_agent` (and forces the `server` runner, never the owner's device)
-  and `StartWorkflowRunInput.provenance` to `run_workflow` (the workflow's agent steps inherit the
-  restriction). The agents module gives such runs the least-privileged identity.
+  `onBehalfOfOwner: false` to `run_agent` and `StartWorkflowRunInput.provenance` to `run_workflow`
+  (the workflow's agent steps inherit the restriction). The agents module gives such runs the
+  least-privileged identity.
+- **Where automatic starts run (PLQ-574, D60 b2 with b1, a1).** Migration
+  `612_automations_run_where.sql`: `automations.run_where` (null = any online device of the owner;
+  an agent action pinned to a device keeps it), run statuses `waiting` / `blocked` with
+  `automation_runs.runner_hold` (`RunnerHold`), and a waiting run keeps its dedupe key. An automatic
+  start (`needsUnattendedRunner`: a `run_agent` action and `isUnattendedProvenance`) is placed
+  before any action runs: `resolveRunRunner` (start `unattended`, queue `workflow`) through
+  `unattendedRunnerOf` with the owner's devices and `agentServerMode`; only a device with a working
+  sandbox and the network restriction (b1), never the server; no owner authority as before (D5).
+  The action's own `runner` is used only for runs started by hand with the owner's authority.
+  No device: the run is `waiting` (24 h; `runner.device.changed` online → `resumeWaiting` runs
+  it) or `blocked` (the owner gets a Notice Island notification, kind `approval`). Missed schedule
+  occurrences fold into the waiting run (`repeat_count`, `runnerHold.coalesced`). The watchdog
+  (every minute) turns passed deadlines into `blocked` (`timeout`, `expireWaiting`). A new owner does
+  not move the device (`device_unavailable` until someone picks again; `runWhere` is checked against
+  the owner only when it is sent).
 - **`ciChecks(orgId, { repo?, ref?, pullNumber?, projectId?, repoId? })`** (`ci-checks.ts`): GitHub check
   runs + commit statuses of a commit (or a PR's head) with the org's GitHub token, merged by name;
   `configured: false` without an enabled GitHub integration. Used by workflow gates with required CI

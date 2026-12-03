@@ -11,6 +11,7 @@ import {
   type WorkflowNodeKind,
 } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../test/helpers.ts';
+import { FakeRunners } from '../../../test/fake-runners.ts';
 import { workflowsInternals } from './index.ts';
 import { agentFixture, FakeAgents, FakeChat, FakeTasks } from './test-fakes.ts';
 import type { WorkflowRunView } from './types.ts';
@@ -84,6 +85,8 @@ const settled = (r: WorkflowRunView) => ['succeeded', 'failed', 'cancelled', 'bl
 const step = (run: WorkflowRunView, nodeId: string) => run.steps.filter((s) => s.nodeId === nodeId).sort((a, b) => b.attempt - a.attempt)[0]!;
 const callsOf = (runId: Id) => agents.calls.filter((c) => c.options.context?.workflowRunId === runId);
 
+const runners = new FakeRunners();
+
 beforeAll(async () => {
   t = await createTestApp({ modules: ['workflows'] });
   t.services.provide('agents', agents as unknown as AgentsService);
@@ -97,6 +100,10 @@ beforeAll(async () => {
   const b = await t.login('bob@example.com', 'Bob');
   bob = { token: b.token, id: b.user.id };
   orgId = (await api<{ orgs: { id: Id }[] }>('GET', '/api/orgs', ala.token)).body.orgs[0]!.id;
+  // PLQ-574 (D60): automatic starts run on the author's sandboxed device
+  runners.add(ala.id, orgId);
+  runners.add(bob.id, orgId);
+  t.services.provide('runners', runners.service());
   agents.add(agentFixture(orgId, 'chooser', 'Chooser'), (opts) =>
     opts.prompt.includes('decision point') && pick ? { result: `I looked at it.\n\n\`\`\`json\n${JSON.stringify(pick)}\n\`\`\`` } : { result: 'Work done' },
   );

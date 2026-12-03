@@ -131,6 +131,8 @@ export function errorCodeMessage(code: ErrorCode): string {
       return t('error.notWaiting');
     case 'no_job':
       return t('error.noJob');
+    case 'server_disabled':
+      return t('error.serverDisabled');
     case 'plan_first_unsupported':
       return t('error.planFirstUnsupported');
     case 'plan_not_waiting':

@@ -19,6 +19,8 @@ export interface WorkflowsModule {
   archiveDefinition(id: Id, userId: Id): Promise<DefinitionView>;
   /** PLQ-561 (D57): set (settings) or clear (null) the workflow's "Decide and report" default; callers check who may */
   setLongFlow(id: Id, settings: DecideAndReportSettings | null, userId: Id): Promise<DefinitionView>;
+  /** PLQ-574 (D60, b2): "Where to run" for automatic starts (null = any online device of the author) */
+  setRunWhere(id: Id, runWhere: string | null, userId: Id): Promise<DefinitionView>;
   syncMarketplaceWorkflow(orgId: Id, slug: string): Promise<DefinitionView | null>;
 }
 
@@ -163,6 +165,14 @@ export function createWorkflowsModule(ctx: ModuleContext): WorkflowsModule {
         target: id,
         ...(settings ? { data: { budget: settings.budget as never, toolApprovalPolicy: settings.toolApprovalPolicy, planFirstAtStart: settings.planFirstAtStart } } : {}),
       });
+      await emitDefinition(def, 'updated');
+      return def;
+    },
+
+    async setRunWhere(id, runWhere, userId) {
+      const def = await store.setDefinitionRunWhere(ctx.db, id, runWhere);
+      if (!def) throw notFound(sm('workflowNotFound'));
+      await ctx.audit({ orgId: def.orgId, actor: { kind: 'user', id: userId }, action: 'workflow.run_where.set', target: id, data: { runWhere } });
       await emitDefinition(def, 'updated');
       return def;
     },

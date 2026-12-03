@@ -25,6 +25,10 @@ import {
   type ReviewerSpec,
   normalizePlan,
   parseRunnerTarget,
+  RUN_RUNNER_WAIT_MS,
+  resolveRunRunner,
+  type RunRunnerBlockReason,
+  type RunRunnerResolution,
   PLAN_FIRST_INSTRUCTIONS,
   planFirstSupport,
   resolvePlanFirst,
@@ -64,8 +68,9 @@ import {
 import type { CoreApproval, Hive5CoreClient } from '@hive/hive5-core-client';
 import type { ProviderSession, ToolCallContext, ToolDefinition } from '@hive/plugin-sdk';
 import type { Localizable, ModuleContext, Tx } from '../../sdk.ts';
-import { badRequest, HttpError, notFound, REPO_ROOT, sm, renderLocalizable } from '../../sdk.ts';
+import { agentServerMode, badRequest, HttpError, notFound, REPO_ROOT, sm, renderLocalizable } from '../../sdk.ts';
 import { ActivityTracker, type ActivityEvent } from './activity.ts';
+import { isUnattendedStart, markStartMode, runnerBlockedError, runnerChoice, runQueue } from './runner-choice.ts';
 import type { ApprovalCenter, ApprovalOutcome } from './approvals.ts';
 import type { PermissionRules } from './permission-rules.ts';
 import type { StopRules } from './stop-rules.ts';
@@ -577,6 +582,9 @@ export class RunManager {
       if (command) return this.#ownerCommand(agent, { ...options, context }, command, callerRole);
     }
     await this.#assertInvocation(agent, options.actingUserId, callerRole, context, chatTrigger);
+    // D60 (b1): unattended or not, from the provenance the caller gave (workflows, automations),
+    // before it is derived for the agent below; kept on the run for `resume`
+    markStartMode(context, { handedOff: executorId !== options.actingUserId });
     const parent = chatTrigger?.parentRunId ? await repo.getRun(ctx.db, chatTrigger.parentRunId).catch(() => null) : null;
     context.provenance = deriveProvenance({
       agentOwnerId: agentOwnerId(agent),
@@ -585,24 +593,21 @@ export class RunManager {
       chatTrigger,
       parentProvenance: parent && parent.orgId === agent.orgId ? (parent.provenance ?? null) : null,
     });
-    // runner: per run (option / context) → the agent's default (PLAN §4a)
-    const fromContext = typeof context['runnerTarget'] === 'string' && context['runnerTarget'] ? context['runnerTarget'] : null;
-    const requested = options.runnerTarget?.trim() || fromContext || agent.runnerTarget || RUNNER_SERVER;
-    const target = parseRunnerTarget(requested);
-    if (!target) throw badRequest(sm('invalidRunnerAllowedServerMyDevice'));
-    if (options.runnerTarget) context['runnerTarget'] = requested;
+    // D60 (PLQ-573): the runner is decided by `resolveRunRunner` from the payer's own devices (c1),
+    // the run's choice (d3), the payer's preferred device (d1) and the transitional server mode (h2)
+    if (options.runnerTarget?.trim() && !parseRunnerTarget(options.runnerTarget.trim())) throw badRequest(sm('invalidRunnerAllowedServerMyDevice'));
+    if (options.runnerTarget?.trim()) context['runnerTarget'] = options.runnerTarget.trim();
     if (options.maxTurns) context['maxTurns'] = options.maxTurns;
-    let runner = RUNNER_SERVER;
-    if (target.kind !== 'server') {
-      const runners = ctx.services.optional('runners');
-      if (!runners) throw badRequest(sm('runningDevicesUnavailableServerSetRunner'));
-      const resolved = await runners.resolveDevice(executorId, agent.orgId, requested);
-      if (!resolved) {
-        throw badRequest(target.kind === 'my-device' ? sm('noRegisteredDevice') : sm('noAccessDeviceRemoved'));
-      }
-      runner = `device:${resolved.deviceId}`;
-      if (target.kind === 'my-device') context['requestedRunner'] = 'my-device';
+    const placed = await this.#placeRun({ payerId: executorId, orgId: agent.orgId, agent, option: options.runnerTarget, context });
+    if (placed.kind === 'blocked' && (placed.reason === 'invalid_choice' || placed.reason === 'device_unavailable')) {
+      // a choice that can never work is the caller's mistake: refused before a run exists
+      throw badRequest(placed.reason === 'invalid_choice' ? sm('invalidRunnerAllowedServerMyDevice') : sm('noAccessDeviceRemoved'));
     }
+    // `requestedRunner: my-device`: any own device that comes online may take the waiting run
+    delete context['requestedRunner'];
+    if (placed.kind === 'wait' && placed.anyDevice) context['requestedRunner'] = 'my-device';
+    const runner = placed.kind === 'server' ? RUNNER_SERVER : placed.kind === 'blocked' ? (placed.choice ?? 'my-device') : `device:${placed.deviceId}`;
+    const blocked = placed.kind === 'blocked' ? placed.reason : null;
     // PLQ-436: an imported Claude Code conversation exists only on the device it came from
     const claudeImport = claudeImportOf(context);
     if (claudeImport && runner !== `device:${claudeImport.deviceId}`) throw badRequest(sm('claudeCodeConversationContinuedOnlyDevice'));
@@ -647,7 +652,7 @@ export class RunManager {
     else delete context.planFirst;
 
     // the runtime is known before the row exists: clients never see a provisional value
-    const runtime: 'sdk' | 'core' | 'device' = runner.startsWith('device:') ? 'device' : options.cwd ? 'sdk' : (await this.serverRuntime()) === 'sdk' ? 'sdk' : 'core';
+    const runtime: 'sdk' | 'core' | 'device' = runner !== RUNNER_SERVER ? 'device' : options.cwd ? 'sdk' : (await this.serverRuntime()) === 'sdk' ? 'sdk' : 'core';
     const run = await repo.insertRun(ctx.db, {
       agentId,
       orgId: agent.orgId,
@@ -688,8 +693,59 @@ export class RunManager {
       { audience: { org: agent.orgId } },
     );
     const runOptions = { ...options, prompt, context, provider: runModel.provider, ...(runModel.model ? { model: runModel.model } : {}) };
-    void this.#execute(live, agent, runOptions).catch((err: unknown) => ctx.log.error({ err, runId: run.id }, 'agent run crashed'));
+    void this.#execute(live, agent, runOptions, blocked).catch((err: unknown) => ctx.log.error({ err, runId: run.id }, 'agent run crashed'));
     return live;
+  }
+
+  // ---- D60 (PLQ-573): the payer's runner ------------------------------------------------------------
+
+  /** h2: the transitional server mode (HIVE_LEGACY_SERVER_RUNTIME, PLQ-571; off by default) */
+  get serverAgents(): boolean {
+    return this.#d.ctx.config.modules.legacyServerRuntime;
+  }
+
+  /**
+   * Where a run goes: `resolveRunRunner` over the payer's own devices (c1), the run's choice (d3,
+   * see `runnerChoice`), the payer's preferred device (d1) and the server mode (h2). Called when a
+   * run starts and again when a waiting run's device connects, before dispatching.
+   */
+  async #placeRun(input: {
+    payerId: Id;
+    orgId: Id;
+    agent: Pick<AgentDetails, 'runnerTarget'>;
+    option: string | null | undefined;
+    context: AgentRunContext;
+  }): Promise<RunRunnerResolution & { choice: string | null }> {
+    const runners = this.#d.ctx.services.optional('runners');
+    const devices = runners?.runRunnerDevices ? await runners.runRunnerDevices(input.payerId, input.orgId) : [];
+    const preferredDeviceId = runners?.preferredDeviceOf ? await runners.preferredDeviceOf(input.payerId, input.orgId) : null;
+    const serverMode = this.serverAgents;
+    const unattended = isUnattendedStart(input.context);
+    // h2: an unattended start whose caller chose no runner (workflows and automations always
+    // choose one since PLQ-574) stays on the server while the transitional mode is on, as before
+    // D60, and never lands on a device without the b1 check
+    if (unattended && serverMode && !input.option?.trim()) return { kind: 'server', pick: 'server_mode', choice: null };
+    const carried = typeof input.context['runnerTarget'] === 'string' ? input.context['runnerTarget'] : null;
+    const choice = runnerChoice({
+      option: input.option,
+      // the option was copied into the context above: only a carried value counts as carried
+      context: input.option?.trim() ? null : carried,
+      agent: input.agent.runnerTarget,
+      ownDeviceIds: new Set(devices.filter((d) => d.ownerId === input.payerId).map((d) => d.id)),
+      serverMode,
+      unattended,
+    });
+    const resolution = resolveRunRunner({
+      payerUserId: input.payerId,
+      choice,
+      preferredDeviceId,
+      devices,
+      // b1: the same check workflows and automations made before they chose the device (PLQ-574)
+      start: unattended ? 'unattended' : 'attended',
+      queue: runQueue(input.context),
+      serverMode: agentServerMode(this.#d.ctx.config),
+    });
+    return { ...resolution, choice };
   }
 
   /**
@@ -1217,10 +1273,18 @@ export class RunManager {
     return io;
   }
 
-  async #execute(live: LiveRun, agent: AgentDetails, options: RunAgentOptions & { context: AgentRunContext }): Promise<void> {
+  async #execute(live: LiveRun, agent: AgentDetails, options: RunAgentOptions & { context: AgentRunContext }, blocked: RunRunnerBlockReason | null = null): Promise<void> {
     const run = await repo.getRun(this.#d.ctx.db, live.runId);
     const io = this.#io(live, agent);
     this.#ios.set(live.runId, io);
+    // D60 (PLQ-573, a1): no device of the payer may run it (none at all, none with the sandbox an
+    // unattended start needs, the server mode is off): blocked at once with "Hand off…"
+    if (blocked) {
+      const error = runnerBlockedError(blocked, runQueue(options.context));
+      io.emit({ type: 'error', message: error });
+      await this.#finalize(live, agent, io, { status: 'failed', result: null, error, usage: null }, options);
+      return;
+    }
     // PLQ-540 (D52): say which model reviews and why (a fallback or a skipped provider is visible)
     if (live.reviewer) {
       const names = Object.fromEntries((await this.#d.providers.info().catch(() => [])).map((p) => [p.id, p.name]));
@@ -2095,15 +2159,23 @@ export class RunManager {
    * not restrict it), else the proxy with the effective allowlist and (PLQ-560) the origins of the
    * run's Hive5 MCP URLs (`mcpOrigins`).
    */
-  async #egressFor(agent: AgentDetails, options: { context: AgentRunContext }, mcpUrls: string[] = []): Promise<RunEgress | null> {
+  async #egressFor(agent: AgentDetails, options: { context: AgentRunContext }, mcpUrls: string[] = [], onDevice = false): Promise<RunEgress | null> {
     const egress = this.#d.egress;
-    if (!egress) return null;
+    // D60 (b1, PLQ-573): an unattended start on a device runs only with the network restriction,
+    // whatever the org, the project or the agent's "Network access" allow (the org / project
+    // allowlist and the default entries; never dropped for an older device)
+    const forced = onDevice && isUnattendedStart(options.context);
+    if (!egress) {
+      const defaults = { restricted: true, restrictedBy: null, entries: [], includeDefaults: true, allow: [], unmatchedRemovals: [] };
+      return forced ? { network: egressNetworkPolicy(defaults, mcpUrls)!, byDefault: false } : null;
+    }
     const ctxProject = options.context.projectId;
     const projectId = isUuid(ctxProject) ? ctxProject : ((await planRunRepo(this.#d.ctx, agent.orgId, options.context).catch(() => null))?.project.id ?? null);
     // PLQ-562: combined with the agent's own "Network access"
     const eff = await egress.effectiveForAgent(agent.orgId, projectId, agent);
+    if (forced && !eff.restricted) return { network: egressNetworkPolicy({ ...eff, restricted: true, includeDefaults: true }, mcpUrls)!, byDefault: false };
     const network = egressNetworkPolicy(eff, mcpUrls);
-    return network ? { network, byDefault: eff.restrictedBy === 'default' } : null;
+    return network ? { network, byDefault: forced ? false : eff.restrictedBy === 'default' } : null;
   }
 
   /**
@@ -2481,7 +2553,7 @@ export class RunManager {
       // PLQ-555 (D53): the device's session reaches the Hive5 MCP endpoint through the proxy too
       // (PLQ-560: its origin is pinned; #dispatch adapts the policy to what the device supports)
       const mcpUrl = runMcpUrls(ctx).public;
-      const network = (await this.#egressFor(agent, options, token ? [mcpUrl] : []))?.network ?? null;
+      const network = (await this.#egressFor(agent, options, token ? [mcpUrl] : [], true))?.network ?? null;
       const job: RunnerJob = {
         runId: live.runId,
         agentId: agent.id,
@@ -2540,8 +2612,14 @@ export class RunManager {
     const runner = deviceId ? (ctx.services.optional('runners')?.deviceRunner(deviceId) ?? null) : null;
     if (!runner || !runner.isAvailable()) {
       if (live.status !== 'waiting_for_runner') {
+        // D60 (PLQ-573, a1): it waits with a deadline (chat 30 min, workflows 24 h), then it is blocked
+        const queue = runQueue(options.context);
+        await repo.setRunnerWaitUntil(ctx.db, live.runId, new Date(Date.now() + RUN_RUNNER_WAIT_MS[queue]));
         await io.setStatus('waiting_for_runner');
-        io.emit({ type: 'thinking', text: 'The device is offline; the run starts when it is back online (or move it to the server).' });
+        io.emit({
+          type: 'thinking',
+          text: `The device is offline; the run starts when it is back online. It waits up to ${queue === 'workflow' ? '24 hours' : '30 minutes'}; meanwhile you can hand it off ("Hand off…").`,
+        });
         await this.#notify(live.executorUserId, {
           kind: 'agent',
           title: sm('notify.waitingDevice', { agent: agent.name }),
@@ -2564,7 +2642,7 @@ export class RunManager {
       const supports = (f: 'egress_proxy' | 'egress_mcp') => ctx.services.optional('runners')?.supportsFeature(deviceId!, f) ?? false;
       const [proxy, mcp] = [supports('egress_proxy'), supports('egress_mcp')];
       if (!proxy || !mcp) {
-        const byDefault = (await this.#egressFor(agent, options))?.byDefault ?? false;
+        const byDefault = (await this.#egressFor(agent, options, [], true))?.byDefault ?? false;
         if (byDefault) {
           job = { ...job, network: null };
           io.emit({ type: 'thinking', text: EGRESS_DEFAULT_DEVICE_OLD });
@@ -2758,24 +2836,63 @@ export class RunManager {
     return { live, agent, run, io };
   }
 
-  /** Waiting run → its device (or, for `my-device`, any online device of the user). */
+  /**
+   * Waiting run → its device (or, for `my-device`, any online device of the payer). D60
+   * (PLQ-573): the runner is resolved again first (`resolveRunRunner`): only the payer's own
+   * devices, the sandbox an unattended start needs is checked now that the device reports it, and
+   * a run no device may take any more is blocked with "Hand off…".
+   */
   async resume(runId: Id): Promise<boolean> {
     const { ctx } = this.#d;
     const h = await this.#rehydrate(runId);
     if (!h || h.run.status !== 'waiting_for_runner') throw new HttpError(409, 'not_waiting', sm('runNotWaitingDevice'));
     const job = await repo.getRunnerJob(ctx.db, runId);
     if (!job) throw new HttpError(409, 'no_job', sm('noJobDataMoveRunServer'));
+    const options = { actingUserId: h.run.actingUserId, context: h.run.context };
+    const anyDevice = h.run.context['requestedRunner'] === 'my-device';
+    const placed = await this.#placeRun({
+      payerId: resolveRunPayer(h.run).userId,
+      orgId: h.run.orgId,
+      agent: h.agent,
+      // the device it waits for, or any own device (`my-device`) when it waits for any
+      option: anyDevice ? 'my-device' : h.run.runner,
+      context: h.run.context,
+    });
+    if (placed.kind === 'blocked') {
+      const error = runnerBlockedError(placed.reason, runQueue(h.run.context));
+      h.io.emit({ type: 'error', message: error });
+      await this.#finalize(h.live, h.agent, h.io, { status: 'failed', result: null, error, usage: null }, options);
+      return false;
+    }
+    // the server mode (h2) never takes a waiting run by itself: that is "Move to the server"
+    if (placed.kind === 'server') return false;
     let target = h.run.runner;
-    if (h.run.context['requestedRunner'] === 'my-device') {
-      const online = await ctx.services.optional('runners')?.onlineDeviceOf(h.live.executorUserId, h.run.orgId);
-      if (online && `device:${online}` !== target) {
-        target = `device:${online}`;
-        await repo.updateRun(ctx.db, runId, { runner: target });
-      }
+    if (`device:${placed.deviceId}` !== target) {
+      target = `device:${placed.deviceId}`;
+      await repo.updateRun(ctx.db, runId, { runner: target });
     }
     // signed download links expire (1 h): fresh ones for the attachments of a job that waited
     const fresh: RunnerJob = job.attachments?.length ? { ...job, attachments: this.#runAttachments(job.attachments.map((a) => ({ ...a, url: a.url.split('?')[0]! }))) } : job;
-    return this.#dispatch(h.live, h.agent, h.io, fresh, target, { actingUserId: h.run.actingUserId, context: h.run.context });
+    return this.#dispatch(h.live, h.agent, h.io, fresh, target, options);
+  }
+
+  /** D60 (PLQ-573, a1): waiting runs past their deadline are blocked with "Hand off…" (sweeper). */
+  async expireRunnerWaits(now: Date = new Date()): Promise<number> {
+    const { ctx } = this.#d;
+    let blocked = 0;
+    for (const runId of await repo.expiredRunnerWaits(ctx.db, now)) {
+      try {
+        const h = await this.#rehydrate(runId);
+        if (!h || h.run.status !== 'waiting_for_runner' || h.live.finished) continue;
+        const error = runnerBlockedError('wait_expired', runQueue(h.run.context));
+        h.io.emit({ type: 'error', message: error });
+        await this.#finalize(h.live, h.agent, h.io, { status: 'failed', result: null, error, usage: null }, { actingUserId: h.run.actingUserId, context: h.run.context });
+        blocked++;
+      } catch (err) {
+        ctx.log.warn({ err, runId }, 'blocking a run that waited for a device failed');
+      }
+    }
+    return blocked;
   }
 
   /** `RunnerJob.attachments`: signed download URLs the device fetches (files module). */
@@ -2785,9 +2902,10 @@ export class RunManager {
     return files ? files.toRunAttachments(attachments) : [];
   }
 
-  /** Waiting run → execute it on the server runner instead. */
+  /** Waiting run → execute it on the server runner instead (only in the transitional server mode, D60 h2). */
   async moveToServer(runId: Id): Promise<void> {
     const { ctx } = this.#d;
+    if (!this.serverAgents) throw new HttpError(409, 'server_disabled', sm('serverAgentsOff'));
     const h = await this.#rehydrate(runId);
     if (!h || h.run.status !== 'waiting_for_runner') throw new HttpError(409, 'not_waiting', sm('runNotWaitingDevice'));
     await repo.updateRun(ctx.db, runId, { runner: RUNNER_SERVER });

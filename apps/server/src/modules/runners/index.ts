@@ -25,6 +25,8 @@ import {
   registerDeviceBodySchema,
   roleAtLeast,
   shareDeviceBodySchema,
+  preferredDeviceBodySchema,
+  type PreferredDeviceResponse,
   updateDeviceBodySchema,
   type ClaudeCliSessionsResponse,
   type ClaudeCliTranscript,
@@ -66,7 +68,7 @@ import { registerTailscale } from './tailscale-routes.ts';
 const REVIEW_GIT_TIMEOUT_MS = 120_000;
 
 /** Runners service (contracts `RunnersService`, incl. the v2 orphan handler / protocol lookup). */
-export type RunnersServiceImpl = RunnersService & Required<Pick<RunnersService, 'devicesOf' | 'visibleDevices' | 'providerLogins'>>;
+export type RunnersServiceImpl = RunnersService & Required<Pick<RunnersService, 'devicesOf' | 'visibleDevices' | 'runRunnerDevices' | 'preferredDeviceOf' | 'providerLogins'>>;
 
 /**
  * Runners module (PLAN §4a): device registry (name, OS, owner, device token, online status,
@@ -74,9 +76,10 @@ export type RunnersServiceImpl = RunnersService & Required<Pick<RunnersService, 
  * agents module uses to execute runs on `device:<id>` / `my-device`.
  *
  *   POST   /api/runners/devices                    register → { device, token } (token shown once)
- *   GET    /api/runners/devices                    own + shared (admins: all of the org)
+ *   GET    /api/runners/devices                    own (admins: all of the org)
  *   PATCH  /api/runners/devices/:id                rename (owner)
- *   POST   /api/runners/devices/:id/shares         share with a member (owner)
+ *   POST   /api/runners/devices/:id/shares         refused since D60 (c1): a device runs only its owner's runs
+ *   GET|PUT /api/runners/preferred-device          the caller's preferred device { deviceId | null } (D60, d1)
  *   DELETE /api/runners/devices/:id/shares/:userId stop sharing (owner)
  *   DELETE /api/runners/devices/:id                revoke (owner or admin): closes the connection
  *   GET    /api/runners/local-sessions             ?source=herdr|orca (default herdr): one tool's sessions on the caller's own devices (import on)
@@ -108,7 +111,8 @@ export async function register(ctx: ModuleContext): Promise<void> {
 
   async function audienceOf(d: DeviceRecord): Promise<Id[]> {
     const admins = (await ctx.identity.listMembers(d.orgId)).filter((m) => m.role !== 'member').map((m) => m.userId);
-    return [...new Set([d.ownerId, ...d.sharedWith, ...admins])];
+    // D60 (c1): the owner and the admins; a share no longer shows the device to anyone
+    return [...new Set([d.ownerId, ...admins])];
   }
 
   async function announce(deviceId: Id): Promise<void> {
@@ -225,21 +229,23 @@ export async function register(ctx: ModuleContext): Promise<void> {
     setOrphanHandler: (handler) => hub.setOrphanHandler(handler),
     protocolOf: (deviceId) => hub.protocolOf(deviceId),
     supportsFeature: (deviceId, feature) => hub.supportsFeature(deviceId, feature),
+    // D60 (c1): only the person's own devices; a share no longer lets anyone run on a device
     async resolveDevice(userId, orgId, target) {
       const parsed = parseRunnerTarget(target);
       if (!parsed || parsed.kind === 'server') return null;
-      const usable = await repo.usableBy(orgId, userId);
+      const own = await repo.ownIn(orgId, userId);
       if (parsed.kind === 'device') {
-        const d = usable.find((x) => x.id === parsed.deviceId);
+        const d = own.find((x) => x.id === parsed.deviceId);
         return d ? { deviceId: d.id, online: hub.isOnline(d.id) } : null;
       }
-      // my-device: an online device of the user (own first), else their most recently seen one:
-      // only devices the owner confirmed as theirs (not ones freshly paired through a link)
-      const own = usable.filter((d) => d.ownerId === userId && d.myDevice !== false);
-      const online = own.find((d) => hub.isOnline(d.id));
-      const pick = online ?? own[0];
+      // my-device: an online device of the user, else their most recently seen one: only devices
+      // the owner confirmed as theirs (not ones freshly paired through a link)
+      const mine = own.filter((d) => d.myDevice !== false);
+      const pick = mine.find((d) => hub.isOnline(d.id)) ?? mine[0];
       return pick ? { deviceId: pick.id, online: hub.isOnline(pick.id) } : null;
     },
+    // D60 (PLQ-573, d1): the person's preferred device
+    preferredDeviceOf: (userId, orgId) => repo.preferred(orgId, userId),
     deviceRunner(deviceId) {
       const runner = hub.runnerFor(deviceId);
       return {
@@ -252,13 +258,13 @@ export async function register(ctx: ModuleContext): Promise<void> {
       };
     },
     async onlineDeviceOf(userId, orgId) {
-      const own = (await repo.usableBy(orgId, userId)).filter((d) => d.ownerId === userId && d.myDevice !== false);
+      const own = (await repo.ownIn(orgId, userId)).filter((d) => d.myDevice !== false);
       return own.find((d) => hub.isOnline(d.id))?.id ?? null;
     },
     async judge(input) {
       // D9 / D60 c1: only the payer's own devices (shared ones run nobody else's model calls);
       // the ones they confirmed as theirs first
-      const own = (await repo.usableBy(input.orgId, input.userId)).filter((d) => d.ownerId === input.userId && hub.isOnline(d.id));
+      const own = (await repo.ownIn(input.orgId, input.userId)).filter((d) => hub.isOnline(d.id));
       if (!own.length) return { ok: false, reason: 'no_device' };
       const able = own.filter((d) => hub.supportsFeature(d.id, 'judge')).sort((a, b) => Number(b.myDevice !== false) - Number(a.myDevice !== false));
       if (!able.length) return { ok: false, reason: 'outdated', code: 'outdated', error: 'Your device runs an older Hive5 app; update it' };
@@ -293,8 +299,24 @@ export async function register(ctx: ModuleContext): Promise<void> {
       });
     },
     async devicesOf(userId, orgId) {
-      const own = (await repo.usableBy(orgId, userId)).filter((d) => d.ownerId === userId);
+      const own = await repo.ownIn(orgId, userId);
       return own.map((d) => ({ id: d.id, name: d.name, online: hub.isOnline(d.id), myDevice: d.myDevice !== false }));
+    },
+    // PLQ-574 (D60): resolveRunRunner inputs; the sandbox and network restriction are known only while online
+    async runRunnerDevices(userId, orgId) {
+      const own = await repo.ownIn(orgId, userId);
+      return own.map((d) => {
+        const online = hub.isOnline(d.id);
+        return {
+          id: d.id,
+          ownerId: d.ownerId,
+          online,
+          myDevice: d.myDevice !== false,
+          sandboxEnabled: (d.sandbox ?? DEFAULT_DEVICE_SANDBOX).enabled,
+          sandboxKind: online ? (hub.sandboxStatusOf(d.id)?.kind ?? null) : null,
+          networkRestriction: online ? hub.supportsFeature(d.id, 'egress_proxy') : null,
+        };
+      });
     },
     async visibleDevices(userId, orgId) {
       const role = await ctx.auth.getOrgRole(userId, orgId);
@@ -401,7 +423,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
     const user = ctx.auth.user(req);
     const { source } = localSessionsQuerySchema.parse(req.query);
     if (!(await workspaceOn(source, org.id, user.id))) return { devices: [] };
-    const own = (await repo.usableBy(org.id, user.id)).filter((d) => d.ownerId === user.id && d.integrations?.[source]?.import);
+    const own = (await repo.ownIn(org.id, user.id)).filter((d) => d.ownerId === user.id && d.integrations?.[source]?.import);
     return { devices: own.map((d) => localView(d, source)) };
   });
 
@@ -535,19 +557,36 @@ export async function register(ctx: ModuleContext): Promise<void> {
     },
   );
 
+  // D60 (c1): a device runs only its owner's runs, so sharing one is no longer offered. Existing
+  // shares grant nothing; the owner (or the person) can still remove them.
   ctx.app.post('/devices/:id/shares', member, async (req) => {
     const org = ctx.auth.org(req);
     const user = ctx.auth.user(req);
     const { id } = idParams.parse(req.params);
     const d = await loadDevice(org.id, id);
     if (d.ownerId !== user.id) throw forbidden(sm('onlyDeviceOwnerShare'));
-    const { userId } = shareDeviceBodySchema.parse(req.body);
-    if (userId === user.id) throw badRequest(sm('thisIsYourDevice'));
-    if (!(await ctx.identity.getOrgRole(userId, org.id))) throw badRequest(sm('personNotMemberOrganization'));
-    await repo.share(id, userId, user.id);
-    await ctx.audit({ orgId: org.id, actor: { kind: 'user', id: user.id }, action: 'runner.device.shared', target: id, data: { userId } });
-    await announce(id);
-    return { device: view((await repo.get(id))!) };
+    shareDeviceBodySchema.parse(req.body);
+    throw badRequest(sm('deviceSharingEnded'));
+  });
+
+  // D60 (d1): the person's preferred device (runs without a device choice go there when it is online)
+  ctx.app.get('/preferred-device', member, async (req): Promise<PreferredDeviceResponse> => {
+    const org = ctx.auth.org(req);
+    const user = ctx.auth.user(req);
+    return { deviceId: await repo.preferred(org.id, user.id) };
+  });
+
+  ctx.app.put('/preferred-device', member, async (req): Promise<PreferredDeviceResponse> => {
+    const org = ctx.auth.org(req);
+    const user = ctx.auth.user(req);
+    const { deviceId } = preferredDeviceBodySchema.parse(req.body);
+    if (deviceId) {
+      const d = await repo.get(deviceId);
+      if (!d || d.orgId !== org.id || d.revokedAt || d.ownerId !== user.id) throw badRequest(sm('preferredDeviceNotYours'));
+    }
+    await repo.setPreferred(org.id, user.id, deviceId);
+    await ctx.audit({ orgId: org.id, actor: { kind: 'user', id: user.id }, action: 'runner.device.preferred', target: deviceId ?? user.id, data: { deviceId } });
+    return { deviceId };
   });
 
   ctx.app.delete('/devices/:id/shares/:userId', member, async (req) => {

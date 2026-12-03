@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Copy, KeyRound, Laptop, Plus, Share2, Trash2 } from 'lucide-react';
+import { Copy, KeyRound, Laptop, Plus, Star, Trash2 } from 'lucide-react';
 import { PREVIEW_FEATURE_IDS, type Device } from '@hive/contracts';
 import { formatDateParts, platform, useFeature, useSession } from '@/shell';
 import { Badge, Button, Card, CardHeader, ConfirmDialog, Dialog, Field, Input, Select, Spinner, StatusDot, toast } from '@/ui';
-import { detectOs, useDecidePairing, useDevices, useMembers, usePairing, useRegisterDevice, useRevokeDevice, useSetMyDevice, useShareDevice } from './api';
+import { detectOs, useDecidePairing, useDevices, usePairing, usePreferredDevice, useRegisterDevice, useRevokeDevice, useSetMyDevice, useSetPreferredDevice } from './api';
 import { AddVpsButton } from './AddVpsDialog';
 import { HerdrToggles } from './HerdrSettings';
 import { OrcaToggle } from './OrcaSettings';
@@ -28,9 +28,7 @@ export function DevicesPanel() {
   const orca = useFeature(PREVIEW_FEATURE_IDS.orca);
   // and Rex, an experiment (PLQ-547)
   const rex = useFeature(PREVIEW_FEATURE_IDS.rex);
-  const members = useMembers();
   const [registering, setRegistering] = useState(false);
-  const [sharing, setSharing] = useState<Device | null>(null);
   const [revoking, setRevoking] = useState<Device | null>(null);
   // headless runners: `hive5-core pair` prints a link with ?pair=CODE
   const [pairCode, setPairCode] = useState<string | null>(() => pairCodeFromUrl(window.location.search));
@@ -38,9 +36,11 @@ export function DevicesPanel() {
   const [codeFromLink, setCodeFromLink] = useState(() => pairCodeFromUrl(window.location.search) !== null);
   const [enteringCode, setEnteringCode] = useState(false);
   const setMyDevice = useSetMyDevice();
+  // D60 (PLQ-573, d1): runs without a device choice go to the preferred device first
+  const preferred = usePreferredDevice();
+  const setPreferred = useSetPreferredDevice();
   const revoke = useRevokeDevice();
   const localDevice = useQuery({ queryKey: ['runners', 'local', 'binding'], queryFn: () => platform.localDevice(), enabled: platform.kind === 'desktop', staleTime: 30_000 });
-  const memberName = (id: string) => members.data?.members.find((m) => m.userId === id)?.user.name ?? t('someone');
 
   const closePairing = () => {
     setPairCode(null);
@@ -53,7 +53,7 @@ export function DevicesPanel() {
 
   return (
     <div className="space-y-4">
-      <ThisDeviceCard devices={devices.data ?? []} memberName={memberName} />
+      <ThisDeviceCard devices={devices.data ?? []} />
       <Card>
         <CardHeader
           title={t('devices.title')}
@@ -81,6 +81,7 @@ export function DevicesPanel() {
             {(devices.data ?? []).map((d) => {
               const mine = d.ownerId === user.id;
               const here = localDevice.data?.deviceId === d.id;
+              const isPreferred = mine && preferred.data === d.id;
               return (
                 <li key={d.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
                   <span className="relative">
@@ -93,13 +94,19 @@ export function DevicesPanel() {
                       {d.name}
                       <Badge tone={d.online ? 'success' : 'neutral'}>{d.online ? 'Online' : 'Offline'}</Badge>
                       {here && <Badge tone="accent">{t('devices.thisDevice')}</Badge>}
-                      {!mine && <Badge>{d.ownerName ? t('devices.sharedBy', { name: d.ownerName }) : t('devices.shared')}</Badge>}
+                      {isPreferred && (
+                        <Badge tone="accent">
+                          <Star aria-hidden />
+                          {t('devices.preferred')}
+                        </Badge>
+                      )}
+                      {/* D60 (c1): only admins see other people's devices; nobody else runs on them */}
+                      {!mine && <Badge>{d.ownerName ? t('devices.ownedBy', { name: d.ownerName }) : t('devices.otherPerson')}</Badge>}
                       {mine && d.myDevice === false && <Badge tone="warning">{t('devices.notMyDevice')}</Badge>}
                     </p>
                     <p className="truncate text-xs text-muted">
                       {[d.os || null, d.runnerVersion ? t('devices.runner', { version: d.runnerVersion }) : null, t('devices.lastOnline', { when: ago(d.lastSeenAt) })].filter(Boolean).join(' · ')}
                     </p>
-                    {mine && d.sharedWith.length > 0 && <p className="truncate text-xs text-muted">{t('devices.sharedWith', { names: d.sharedWith.map(memberName).join(', ') })}</p>}
                     <DeviceSandboxSummary device={d} mine={mine} />
                     {mine && herdr && <HerdrToggles device={d} here={here} />}
                     {mine && orca && <OrcaToggle device={d} />}
@@ -115,9 +122,14 @@ export function DevicesPanel() {
                       {d.myDevice === false ? t('devices.useAsMine') : t('devices.dontUseAsMine')}
                     </Button>
                   )}
-                  {mine && (
-                    <Button size="icon-sm" variant="ghost" aria-label={t('devices.share')} onClick={() => setSharing(d)}>
-                      <Share2 className="size-4" />
+                  {mine && d.myDevice !== false && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      loading={setPreferred.isPending && setPreferred.variables === (isPreferred ? null : d.id)}
+                      onClick={() => setPreferred.mutate(isPreferred ? null : d.id, { onError: (err) => toast.error(t('saveFailed'), { description: (err as Error).message }) })}
+                    >
+                      {isPreferred ? t('devices.unsetPreferred') : t('devices.setPreferred')}
                     </Button>
                   )}
                   <Button size="icon-sm" variant="ghost" aria-label={t('devices.remove')} onClick={() => setRevoking(d)}>
@@ -130,7 +142,6 @@ export function DevicesPanel() {
         )}
       </Card>
       {registering && <RegisterDialog onClose={() => setRegistering(false)} />}
-      {sharing && <ShareDialog device={(devices.data ?? []).find((d) => d.id === sharing.id) ?? sharing} onClose={() => setSharing(null)} />}
       {enteringCode && (
         <EnterCodeDialog
           onClose={() => setEnteringCode(false)}
@@ -375,44 +386,6 @@ function RegisterDialog({ onClose }: { onClose: () => void }) {
           )}
         </Field>
       </div>
-    </Dialog>
-  );
-}
-
-function ShareDialog({ device, onClose }: { device: Device; onClose: () => void }) {
-  const { user } = useSession();
-  const members = useMembers();
-  const share = useShareDevice();
-  const others = (members.data?.members ?? []).filter((m) => m.userId !== user.id);
-  return (
-    <Dialog open onClose={onClose} title={t('share.title', { name: device.name })} description={t('share.description')}>
-      {members.isLoading ? (
-        <Spinner />
-      ) : others.length === 0 ? (
-        <p className="text-sm text-muted">{t('share.nobody')}</p>
-      ) : (
-        <ul className="divide-y divide-border">
-          {others.map((m) => {
-            const shared = device.sharedWith.includes(m.userId);
-            return (
-              <li key={m.userId} className="flex items-center gap-3 py-2">
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">{m.user.name}</p>
-                  <p className="truncate text-xs text-muted">{m.user.email}</p>
-                </div>
-                <Button
-                  size="sm"
-                  variant={shared ? 'outline' : 'primary'}
-                  loading={share.isPending && share.variables?.userId === m.userId}
-                  onClick={() => share.mutate({ id: device.id, userId: m.userId, share: !shared }, { onError: (err) => toast.error(t('changeFailed'), { description: (err as Error).message }) })}
-                >
-                  {shared ? t('share.revoke') : t('share.share')}
-                </Button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
     </Dialog>
   );
 }

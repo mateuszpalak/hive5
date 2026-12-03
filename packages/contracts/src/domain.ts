@@ -18,6 +18,7 @@ import type { AgentNetworkSetting } from './agent-network.ts';
 
 import type { GateRulesCard } from './gates.ts';
 import type { WorkflowLongFlowDefault, WorkflowRunLongFlow } from './agent-decisions.ts';
+import type { RunnerHold } from './run-where.ts';
 
 export type Id = string;
 export type IsoDate = string;
@@ -881,6 +882,11 @@ export interface WorkflowDefinition {
   updatedAt: IsoDate;
   /** PLQ-561 (D57): the workflow's "Decide and report" default (absent / null: `ask`) */
   longFlow?: WorkflowLongFlowDefault | null;
+  /**
+   * PLQ-574 (D60, b2): "Where to run" for event / schedule / webhook starts: `device:<id>` of the
+   * author, or null / absent = any online device of the author (`run-where.ts`)
+   */
+  runWhere?: string | null;
 }
 
 export type WorkflowRunStatus = 'pending' | 'running' | 'blocked' | 'succeeded' | 'failed' | 'cancelled';
@@ -1054,6 +1060,8 @@ export interface Automation {
   actions: AutomationAction[];
   /** user on whose behalf actions run (their Claude account etc.) */
   ownerId: Id;
+  /** PLQ-574 (D60, b2): "Where to run" for automatic starts: `device:<id>` of the owner, or null = any online device of the owner */
+  runWhere?: string | null;
   createdAt: IsoDate;
   updatedAt: IsoDate;
   lastRunAt: IsoDate | null;
@@ -1062,7 +1070,13 @@ export interface Automation {
 export interface AutomationRun {
   id: Id;
   automationId: Id;
-  status: 'running' | 'succeeded' | 'failed' | 'no_changes';
+  /**
+   * PLQ-574 (D60, a1): `waiting` = an automatic start waits up to 24 h for an online device of the
+   * owner; `blocked` = it cannot run on any (no device, no sandbox, the wait ran out): see `runnerHold`
+   */
+  status: 'running' | 'succeeded' | 'failed' | 'no_changes' | 'waiting' | 'blocked';
+  /** PLQ-574: why a `waiting` / `blocked` run has no runner (`RunnerHold`, run-where.ts) */
+  runnerHold?: RunnerHold | null;
   triggerPayload: JsonObject;
   /** v2: delivery/poll item key; a trigger with an already-run key is skipped */
   idempotencyKey?: string | null;

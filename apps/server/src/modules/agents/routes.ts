@@ -387,7 +387,7 @@ export function registerRoutes(
    */
   app.get('/runtime', signedIn, async (): Promise<AgentsRuntimeResponse> => {
     const [server, sandbox] = await Promise.all([runs.serverRuntime(), runs.serverSandbox()]);
-    return { server, sandbox };
+    return { server, sandbox, serverAgents: runs.serverAgents };
   });
 
   const assertRunOwner = (run: { actingUserId: Id }, user: { id: Id }, role: string) => {

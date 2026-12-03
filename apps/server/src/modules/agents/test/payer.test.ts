@@ -261,7 +261,7 @@ describe('shared agent, the caller pays (server)', () => {
     const reg = await api<{ device: { id: string } }>('POST', '/api/runners/devices', bartek.token, { name: 'Bartek laptop', os: 'linux' });
     expect(reg.status).toBe(201);
     await t.services.get('providers').recordLimits(bartek.user.id, 'claude', limitsAt(100));
-    const h = await agents().runAgent(agentId, { prompt: 'hey', actingUserId: bartek.user.id, runnerTarget: 'my-device' });
+    const h = await agents().runAgent(agentId, { prompt: 'hey', actingUserId: bartek.user.id, runnerTarget: `device:${reg.body.device.id}` });
     const done = await h.done;
     // blocked at once, not left waiting for the device, not moved to the server
     expect(done.status).toBe('failed');

@@ -174,7 +174,7 @@ describe('step logic', () => {
       permissions: 'full',
       skills: ['review-checklist', 'security-review'],
       apps: ['github'],
-      runnerTarget: 'server',
+      runnerTarget: 'my-device',
     });
     // instructions fall back to the entry file; unknown permissions keep the safe default
     const bare = valuesFromTemplate(detail({ manifest: { agent: { permissions: 'root' } } }));

@@ -296,7 +296,8 @@ function RunRow({ run }: { run: AutomationRunRecord }) {
               </Badge>
             )}
           </span>
-          {run.error ? <span className="block truncate text-xs text-danger">{run.error}</span> : <span className="block truncate text-xs text-muted">{summary(run)}</span>}
+          {/* PLQ-574: a run without the owner's device shows the translated reason, not the stored English one */}
+          {run.error && !run.runnerHold ? <span className="block truncate text-xs text-danger">{run.error}</span> : <span className="block truncate text-xs text-muted">{summary(run)}</span>}
         </span>
         <span className="hidden text-xs text-subtle sm:block">{duration(run.startedAt, run.finishedAt)}</span>
         {open ? <ChevronDown className="size-4 text-subtle" /> : <ChevronRight className="size-4 text-subtle" />}
@@ -373,6 +374,13 @@ function StepRow({ step }: { step: RunStep }) {
 
 function summary(run: AutomationRunRecord): string {
   if (run.status === 'running') return t('inProgress');
+  // PLQ-574 (D60, a1): an automatic start without the owner's device
+  const hold = run.runnerHold;
+  if (run.status === 'waiting' && hold?.state === 'waiting') {
+    const waits = t('runnerHold.waiting', { deadline: formatDateTime(hold.deadline) });
+    return hold.coalesced ? `${waits} ${t('runnerHold.coalesced', { count: hold.coalesced })}` : waits;
+  }
+  if (run.status === 'blocked' && hold?.state === 'blocked') return t(`runnerHold.${hold.reason}`);
   if (run.status === 'no_changes') return run.output && 'reason' in run.output && run.output['reason'] === 'duplicate' ? t('alreadyHandledBefore') : t('noChangesNothingWasPublished');
   const done = run.steps.filter((s) => s.status === 'succeeded').length;
   return t('actionsDone', { done, count: run.steps.length });
