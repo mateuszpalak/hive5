@@ -85,8 +85,8 @@ function ChannelSettingsForm({ channel }: { channel: ChannelSummary }) {
 }
 
 /**
- * The channel's options in the right sidebar (PLQ-464): what used to hide under the header's "⋯"
- * menu and the "Channel details" dialog: notifications, members, the channel's settings, how its
+ * The channel's options (PLQ-464), in the "Channel details" dialog opened from the header's name
+ * and its "…" menu (D61): notifications, members, the channel's settings, how its
  * agents work (answers without an @mention, autonomy, runner), the person's chat look, and leaving
  * or archiving (both confirmed).
  */

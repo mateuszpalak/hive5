@@ -650,7 +650,7 @@ without a reply, with "Approve/Reject/Accept/Open" right from the dashboard), **
 with a 7-day trend, my/team tasks per status, PRs and tasks waiting for review, workflows in
 progress/blocked/failed, agents working now, automations with errors, online devices),
 **my Claude limits** with a shortcut to "Team limits" and **recent activity**. It updates
-live (WebSocket); widgets can be turned on/off and reordered ("Customize dashboard" in the right panel, ⌥⌘\\), the
+live (WebSocket); widgets can be turned on/off and reordered ("Customize the dashboard" in the page's "…" menu), the
 project filter is remembered.
 
 ## What's new in v3

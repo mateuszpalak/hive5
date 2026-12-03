@@ -36,6 +36,11 @@ export function DraftErrorNote({ error, onNavigate }: { error: DraftErrorView; o
             {tr('draft.error.openAiAccounts')}
           </Link>
         )}
+        {error.devicesLink && (
+          <Link to="/settings" search={{ tab: 'devices' } as never} onClick={onNavigate} className="inline-flex font-medium text-link hover:text-link-hover hover:underline">
+            {tr('draft.error.openDevices')}
+          </Link>
+        )}
       </div>
     </div>
   );

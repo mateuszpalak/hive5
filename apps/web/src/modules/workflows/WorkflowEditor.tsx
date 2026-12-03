@@ -1,11 +1,11 @@
 import '@xyflow/react/dist/style.css';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useBlocker, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { Background, BackgroundVariant, Controls, MiniMap, ReactFlow, ReactFlowProvider, useEdgesState, useNodesState, useReactFlow, type Connection } from '@xyflow/react';
 import { AlertTriangle, ArrowLeft, CheckCircle2, Gauge, History, Laptop, Play, Save, Sparkles, Store } from 'lucide-react';
 import type { Id, JsonObject, WorkflowDraftResponse, WorkflowGraph, WorkflowNodeKind } from '@hive/contracts';
-import { api, RightPanel, useRightSidebarOpen, useServerCapability, useSession } from '@/shell';
-import { Badge, Button, cn, ConfirmDialog, Dialog, EmptyState, FullPageSpinner, Input, Menu, toast } from '@/ui';
+import { api, useServerCapability, useSession } from '@/shell';
+import { Badge, Button, cn, ConfirmDialog, Dialog, EmptyState, FullPageSpinner, Input, Menu, toast, usePresence } from '@/ui';
 import { useCatalog, useCreateWorkflow, useSaveWorkflow, useWorkflow, validateGraph, wfKeys } from './api';
 import { draftStore, keepNodePositions, mergeGateChanges, useDraftSession, type DraftSession } from './draft';
 import { DraftPanel, GateChangeList, type DraftView } from './DraftPanel';
@@ -417,7 +417,6 @@ function Editor({ detail, catalog, draft }: { detail: WorkflowDetail; catalog: C
   const selectedNode = selection?.type === 'node' ? nodes.find((n) => n.id === selection.id) : undefined;
   const selectedEdge = selection?.type === 'edge' ? edges.find((e) => e.id === selection.id) : undefined;
   const panelOpen = !!(selectedNode || selectedEdge);
-  const inSidebar = useRightSidebarOpen();
   const draftPanel =
     draft && view ? (
       <DraftPanel
@@ -428,10 +427,14 @@ function Editor({ detail, catalog, draft }: { detail: WorkflowDetail; catalog: C
         onSelectNode={focusNode}
         currentGraph={() => graph}
         onRefined={applyRefinement}
-        {...(inSidebar ? {} : { onClose: () => setShowDraft(false) })}
+        onClose={() => setShowDraft(false)}
       />
     ) : null;
   const draftPanelOpen = !!draftPanel && showDraft && !panelOpen;
+  // the editor's own side panel (D61) slides in and out; while it leaves it keeps showing what it had
+  const sidePanelOpen = panelOpen || draftPanelOpen;
+  const sidePanel = usePresence<HTMLElement>(sidePanelOpen);
+  const sidePanelLabel = selectedEdge ? tr('connection') : panelOpen ? tr('stepSettings') : tr('draft.panelTitle');
 
   const configPanels = (
     <>
@@ -486,7 +489,7 @@ function Editor({ detail, catalog, draft }: { detail: WorkflowDetail; catalog: C
           {errors.length ? tr('errorsCount', { count: errors.length }) : issues.length ? tr('issuesCount', { count: issues.length }) : tr('valid')}
         </button>
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-          {isDraft && !inSidebar && !draftPanelOpen && (
+          {isDraft && !draftPanelOpen && (
             <Button variant="ghost" size="sm" icon={<Sparkles className="size-4" />} onClick={() => (setSelection(null), setShowDraft(true))}>
               {tr('draft.panelTitle')}
             </Button>
@@ -620,18 +623,22 @@ function Editor({ detail, catalog, draft }: { detail: WorkflowDetail; catalog: C
           </ReactFlow>
         </div>
 
-        {/* the selected step's / connection's settings: in the right sidebar while it's open (PLQ-444),
-            otherwise beside the canvas (a bottom sheet on phones) */}
-        {inSidebar ? (
-          <RightPanel title={selectedEdge ? tr('connection') : panelOpen || !draftPanel ? tr('stepSettings') : tr('draft.panelTitle')}>
-            {panelOpen ? <div className="-m-4">{configPanels}</div> : draftPanel ? <div className="-m-4">{draftPanel}</div> : <p className="text-sm text-muted">{tr('selectAStepOrA')}</p>}
-          </RightPanel>
-        ) : (
-          (panelOpen || draftPanelOpen) && (
-            <aside className="absolute inset-x-0 bottom-0 z-10 max-h-[65%] overflow-hidden rounded-t-2xl border-t border-border bg-surface shadow-pop md:static md:max-h-none md:w-96 md:rounded-none md:border-t-0 md:border-l md:shadow-none">
-              {panelOpen ? configPanels : draftPanel}
-            </aside>
-          )
+        {/* the selected step's / connection's settings: the editor's own panel docked beside the canvas
+            (a bottom sheet on phones); it belongs to the editor, not to the shell (D61) */}
+        {sidePanel.mounted && (
+          <SidePanelContent open={sidePanelOpen} content={panelOpen ? configPanels : draftPanel}>
+            {(content) => (
+              <aside
+                ref={sidePanel.ref}
+                data-state={sidePanel.state}
+                inert={!sidePanelOpen}
+                aria-label={sidePanelLabel}
+                className="absolute inset-x-0 bottom-0 z-10 max-h-[65%] overflow-hidden rounded-t-2xl border-t border-border bg-surface shadow-pop max-md:motion-sheet md:static md:max-h-none md:w-96 md:motion-drawer-right md:rounded-none md:border-t-0 md:border-l md:shadow-none"
+              >
+                {content}
+              </aside>
+            )}
+          </SidePanelContent>
         )}
       </div>
 
@@ -729,4 +736,11 @@ function Editor({ detail, catalog, draft }: { detail: WorkflowDetail; catalog: C
       )}
     </div>
   );
+}
+
+/** The side panel's content: the current one while open, the last one while it slides out. */
+function SidePanelContent({ open, content, children }: { open: boolean; content: ReactNode; children: (content: ReactNode) => ReactNode }) {
+  const [kept, setKept] = useState<ReactNode>(content);
+  if (open && kept !== content) setKept(content);
+  return children(open ? content : kept);
 }

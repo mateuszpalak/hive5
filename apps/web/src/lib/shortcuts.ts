@@ -24,8 +24,6 @@ export const SHELL_SHORTCUTS = [
   { id: 'mark-read', keys: 'escape', group: 'chat' },
   // ⌘B stays free for bold in text fields (and is Firefox's bookmarks sidebar)
   { id: 'toggle-sidebar', keys: 'mod+\\', group: 'navigation' },
-  // ⇧⌘\ is Safari's tab overview; ⌥⌘\ mirrors ⌘\ for the panel on the other side
-  { id: 'toggle-right-panel', keys: 'mod+alt+\\', group: 'navigation' },
   { id: 'help', keys: 'mod+/', group: 'general' },
 ] as const satisfies readonly ShortcutDef[];
 

@@ -386,6 +386,7 @@ export const CORE_RESULT_SCHEMAS = {
   'herdr.detach': okResult,
   'claude.sessions': z.looseObject({ sessions: z.array(claudeCliSessionSchema) }),
   'claude.read': z.looseObject({ transcript: claudeCliTranscriptSchema }),
+  'judge.run': z.looseObject({ text: z.string(), model: z.string().nullable(), truncated: z.boolean(), durationMs: count }),
 } as const satisfies { [M in Exclude<CoreMethod, 'session.read'>]: z.ZodType<CoreResult<M>> } & { 'session.read': z.ZodType };
 
 const isCoreMethod = (m: string): m is CoreMethod => Object.hasOwn(CORE_RESULT_SCHEMAS, m);

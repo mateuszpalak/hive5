@@ -205,6 +205,8 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
     if (f.kind === 'payer') {
       throw f.reason === 'limit' ? new HttpError(409, 'limit_exhausted', sm('workflowDraftLimit')) : new HttpError(409, 'payer_no_account', sm('workflowDraftNoAccount'));
     }
+    // PLQ-571 (D60 f2): the model call runs on the person's own device
+    if (f.kind === 'device') throw new HttpError(409, 'payer_no_device', sm(f.reason === 'device_outdated' ? 'workflowDraftDeviceOutdated' : 'workflowDraftNoDevice'), { reason: f.reason });
     if (f.kind === 'provider') {
       ctx.log.warn({ reason: f.reason, error: f.error }, 'workflow draft: provider call failed');
       throw new HttpError(f.reason === 'unavailable' ? 503 : 502, f.reason === 'unavailable' ? 'provider_unavailable' : 'provider_error', sm('workflowDraftProviderFailed'));

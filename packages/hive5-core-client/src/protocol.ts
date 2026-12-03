@@ -642,6 +642,32 @@ export interface CoreMethods {
   /** Claude Code CLI conversations on the device (§18): read-only list and bounded transcript */
   'claude.sessions': { params: { limit?: number } | undefined; result: { sessions: ClaudeCliSession[] } };
   'claude.read': { params: { sessionId: string }; result: { transcript: ClaudeCliTranscript } };
+
+  /** PLQ-571 (§10.7): one short, tool-less model turn on this device's own provider login */
+  'judge.run': { params: CoreJudgeParams; result: CoreJudgeResult };
+}
+
+/** `judge.run` params (the `/ws/runner` `judge.start` job carries the same fields, §10.7) */
+export interface CoreJudgeParams {
+  /** only `claude` (the default) */
+  provider?: 'claude';
+  /** model id; absent = the CLI's default model */
+  model?: string;
+  /** replaces the CLI's system prompt (≤ 32 000 characters) */
+  system: string;
+  /** the one user message (≤ 200 000 characters) */
+  prompt: string;
+  /** default 45 s, clamped to 1 s … 5 min */
+  timeoutMs?: number;
+}
+
+export interface CoreJudgeResult {
+  /** the answer (≤ 100 000 characters) */
+  text: string;
+  model: string | null;
+  /** the answer was longer and was cut */
+  truncated: boolean;
+  durationMs: number;
 }
 
 export type CoreMethod = keyof CoreMethods & string;

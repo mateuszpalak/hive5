@@ -19,6 +19,8 @@ pub mod hook;
 #[allow(unsafe_code)] // FFI: fork/exec hooks (setuid, setgroups, rlimits) and fd adoption; every block has a SAFETY comment
 pub mod isolation;
 pub mod journal;
+// judge jobs: one tool-less model turn on the device user's login (§10.7, PLQ-571)
+pub mod judge;
 pub mod openrpc;
 pub mod paths;
 pub mod permission;
