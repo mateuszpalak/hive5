@@ -1420,7 +1420,8 @@ follows in code and product), **links**.
     per browser. "Team limits" is on the Overview right below "My limits" (slot
     `dashboard.limits`); `/team` stays as the full page and a deep link.
   - Agents: Overview (lists every agent with a link, counts my approvals) / What Hive5 decided.
-    The per-agent list (with agent groups, idea U8) left the sidebar with the rest.
+    The per-agent list left the sidebar with the rest; its agent groups (idea U8) moved onto the
+    Overview.
   - Workflows: Definitions / Runs / To approve (counted). Automations: All / On / Failing.
     Files: All / Images / Documents / Media / Other. Marketplace: its categories (Installed counts
     updates). Support: Help / Report a problem (`?tab=report`).
@@ -1433,6 +1434,8 @@ follows in code and product), **links**.
 - **Consequences:** `useSectionSidebarOpen()` and the core sidebar blocks (`settings.tabs`,
   `support.nav`) are gone; pages no longer hide their tabs on desktop. `SidebarSection` is
   documented as Chat / Tasks only. The phone drawer shows the active section's entity lists or,
-  elsewhere, Chat's, as before. Agent groups are no longer shown anywhere (the saved layouts stay on
-  the server, `/api/sidebar-layouts/agents`).
+  elsewhere, Chat's, as before. Agent groups (idea U8) now live on Agents → Overview: "Working now" on
+  top, the person's groups (collapsible, drag-and-drop or "Move to a group", publishable as the
+  org default by admins), then the ungrouped agents, on the same saved layouts
+  (`/api/sidebar-layouts/agents`).
 - **Links:** D44, PLQ-445, PLQ-493, D45 (Polish wording of the new strings).
