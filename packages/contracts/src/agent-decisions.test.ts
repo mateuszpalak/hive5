@@ -52,6 +52,8 @@ describe('long-flow settings', () => {
       budget: DEFAULT_FLOW_BUDGET,
       planFirstAtStart: true,
       toolApprovalPolicy: 'wait',
+      // PLQ-561 PR 7: "Resume after reset" chosen up front, off by default
+      resumeAfterReset: false,
     });
     expect(longFlowSettingsSchema.safeParse({ mode: 'decide_and_report', budget: DEFAULT_FLOW_BUDGET, planFirstAtStart: false, toolApprovalPolicy: 'approve' }).success).toBe(false);
     expect(longFlowSettingsSchema.safeParse({ mode: 'auto' }).success).toBe(false);

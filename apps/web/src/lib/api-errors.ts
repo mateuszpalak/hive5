@@ -139,6 +139,8 @@ export function errorCodeMessage(code: ErrorCode): string {
       return t('error.notDecideAndReport');
     case 'irreversible_decision':
       return t('error.irreversibleDecision');
+    case 'flow_budget_at_maximum':
+      return t('error.flowBudgetAtMaximum');
     case 'payer_no_account':
       return t('error.payerNoAccount');
     case 'workflow_draft_failed':

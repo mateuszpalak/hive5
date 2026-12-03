@@ -85,6 +85,8 @@ export const API_ERROR_CODES = [
   // PLQ-561 (D57): decide and report
   'not_decide_and_report',
   'irreversible_decision',
+  // PLQ-561 PR 7: the reached flow budget limit cannot be raised any more (only "End")
+  'flow_budget_at_maximum',
   // PLQ-562: an agent's network access wider than the org permits
   'agent_network_not_permitted',
   // PLQ-528: workflow draft from a description

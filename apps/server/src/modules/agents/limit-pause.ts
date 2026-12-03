@@ -1,4 +1,4 @@
-import type { DashboardDecision, Id, LimitPause, LimitPauseReason, LimitPauseStatus, LimitPauseWindow } from '@hive/contracts';
+import type { DashboardDecision, FlowBudgetStop, Id, LimitPause, LimitPauseReason, LimitPauseStatus, LimitPauseWindow } from '@hive/contracts';
 import type { Queryable, ServerLocale, ServerMessage } from '../../sdk.ts';
 import { renderServerMessage, sm } from '../../sdk.ts';
 
@@ -16,6 +16,9 @@ export interface PauseRow {
   payerId: Id;
   actingUserId: Id;
   reason: LimitPauseReason | null;
+  /** PLQ-561 PR 7: `flow_budget` pauses: the flow and the stop */
+  flowId: Id | null;
+  flowStop: FlowBudgetStop | null;
   windowId: string;
   windowLabel: string;
   usedPercent: string | number;
@@ -30,6 +33,17 @@ export interface PauseRow {
   payerName: string | null;
   context: Record<string, unknown>;
   prompt: string;
+}
+
+/** "Resume after reset" starts a minute after the window resets (the next limits reading is fresh) */
+export const AFTER_RESET_MS = 60_000;
+/** a pause whose reset time is unknown is retried after this */
+export const UNKNOWN_RESET_MS = 60 * 60_000;
+
+/** PLQ-561 PR 7: the window fields of a `flow_budget` pause (the stop itself is in `flow_stop`) */
+export function flowPauseWindow(stop: FlowBudgetStop): LimitPauseWindow {
+  const window = stop.hits.find((h) => h.limit === 'window');
+  return { id: 'flow_budget', label: 'Flow budget', usedPercent: window ? Math.min(999, window.used) : 0, resetsAt: null };
 }
 
 export const OPEN_PAUSE_STATUSES: readonly LimitPauseStatus[] = ['pending', 'scheduled'];
@@ -56,7 +70,8 @@ export function pauseView(row: PauseRow): LimitPause {
     payerId: row.payerId,
     payerName: row.payerName,
     actingUserId: row.actingUserId,
-    reason: row.reason === 'restart' ? 'restart' : 'limit',
+    reason: row.reason === 'restart' || row.reason === 'flow_budget' ? row.reason : 'limit',
+    ...(row.reason === 'flow_budget' && row.flowId && row.flowStop ? { flowBudget: { flowId: row.flowId, stop: row.flowStop } } : {}),
     windowId: row.windowId,
     windowLabel: row.windowLabel,
     usedPercent: Math.round(Number(row.usedPercent)),
@@ -73,13 +88,14 @@ export function pauseView(row: PauseRow): LimitPause {
 
 export async function createPause(
   db: Queryable,
-  input: { runId: Id; orgId: Id; agentId: Id; payerId: Id; actingUserId: Id; window: LimitPauseWindow; reason?: LimitPauseReason },
+  input: { runId: Id; orgId: Id; agentId: Id; payerId: Id; actingUserId: Id; window: LimitPauseWindow; reason?: LimitPauseReason; flow?: { flowId: Id; stop: FlowBudgetStop } | null },
 ): Promise<LimitPause> {
   // a run has at most one open pause (a second one replaces nothing: it is the same stop)
   const [row] = await db<{ id: Id }[]>`
-    INSERT INTO agent_run_pauses (run_id, org_id, agent_id, payer_id, acting_user_id, window_id, window_label, used_percent, resets_at, reason)
+    INSERT INTO agent_run_pauses (run_id, org_id, agent_id, payer_id, acting_user_id, window_id, window_label, used_percent, resets_at, reason, flow_id, flow_stop)
     VALUES (${input.runId}, ${input.orgId}, ${input.agentId}, ${input.payerId}, ${input.actingUserId}, ${input.window.id}, ${input.window.label},
-            ${input.window.usedPercent}, ${input.window.resetsAt}, ${input.reason ?? 'limit'})
+            ${input.window.usedPercent}, ${input.window.resetsAt}, ${input.reason ?? 'limit'}, ${input.flow?.flowId ?? null},
+            ${input.flow ? db.json(input.flow.stop as never) : null})
     ON CONFLICT (run_id) WHERE status IN ('pending', 'scheduled') DO UPDATE SET used_percent = EXCLUDED.used_percent, resets_at = EXCLUDED.resets_at
     RETURNING id`;
   return (await getPause(db, row!.id))!;
@@ -150,10 +166,13 @@ export function pauseNoticeLink(p: Pick<LimitPause, 'chat' | 'runId' | 'id'>): s
   return `${base}${base.includes('?') ? '&' : '?'}limitPause=${p.id}`;
 }
 
-/** Dashboard / Inbox: open pauses of runs the person started or pays for. */
+/**
+ * Dashboard / Inbox: open pauses of runs the person started or pays for. Flow budget pauses are
+ * listed by the flow budget (`flow_budget` decisions, payer only).
+ */
 export async function pauseDecisions(db: Queryable, orgId: Id, userId: Id, locale: ServerLocale = 'en'): Promise<DashboardDecision[]> {
   const rows = await db<PauseRow[]>`
-    ${SELECT(db)} WHERE p.org_id = ${orgId} AND p.status = 'pending' AND (p.acting_user_id = ${userId} OR p.payer_id = ${userId})
+    ${SELECT(db)} WHERE p.org_id = ${orgId} AND p.status = 'pending' AND p.reason <> 'flow_budget' AND (p.acting_user_id = ${userId} OR p.payer_id = ${userId})
     ORDER BY p.created_at DESC LIMIT 20`;
   return rows.map((r) => {
     const p = pauseView(r);
@@ -173,5 +192,6 @@ export async function pauseDecisions(db: Queryable, orgId: Id, userId: Id, local
 
 /** PLQ-485 / PLQ-490: the title of the pause card, notification and Dashboard row, rendered in the reader's language */
 export function pauseTitleMessage(p: Pick<LimitPause, 'agentName' | 'reason' | 'usedPercent'>): ServerMessage {
+  if (p.reason === 'flow_budget') return sm('notify.flowBudgetReached', { agent: p.agentName });
   return p.reason === 'restart' ? sm('notify.interruptedByRestart', { agent: p.agentName }) : sm('notify.pausedAtLimit', { agent: p.agentName, percent: p.usedPercent });
 }
