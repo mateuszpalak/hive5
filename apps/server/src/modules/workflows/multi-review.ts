@@ -17,6 +17,7 @@ import {
   type MergedReview,
   type ReviewerResult,
   type ReviewerSpec,
+  type LongFlowRequest,
   type RunProvenance,
 } from '@hive/contracts';
 import { artifactSpec, describeEvent, extractJsonBlock, type ExecContext } from './executors.ts';
@@ -71,6 +72,8 @@ export interface MultiReviewInput {
   authorModels: AuthorModel[];
   timeoutMin: number;
   workspace: 'none' | 'task_worktree' | null;
+  /** PLQ-561 (D57): the workflow run's "Decide and report" mode for the reviewer runs */
+  longFlow?: LongFlowRequest | undefined;
 }
 
 export async function multiReviewStep(ec: ExecContext, input: MultiReviewInput): Promise<StepOutcome> {
@@ -106,6 +109,7 @@ export async function multiReviewStep(ec: ExecContext, input: MultiReviewInput):
         ...(input.workspace ? { workspace: input.workspace } : {}),
       },
       reviewer: specs[i]!,
+      ...(input.longFlow ? { longFlow: input.longFlow } : {}),
       ...(input.runnerTarget ? { runnerTarget: input.runnerTarget } : {}),
       ...(handedOff ? { executorUserId: handedOff.executorUserId, ...(handedOff.maxTurns ? { maxTurns: handedOff.maxTurns } : {}) } : {}),
       signal: ec.signal,

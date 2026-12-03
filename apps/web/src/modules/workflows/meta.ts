@@ -10,6 +10,7 @@ import {
   GitBranch,
   Hand,
   LoaderCircle,
+  Signpost,
   SearchCheck,
   ShieldCheck,
   Zap,
@@ -56,10 +57,12 @@ export const NODE_KIND_META: Record<WorkflowNodeKind, NodeKindMeta> = {
   condition: kindMeta('condition', GitBranch, 'bg-surface-3 text-fg'),
   action: kindMeta('action', Zap, 'bg-danger-soft text-danger'),
   human_task: kindMeta('human_task', ClipboardCheck, 'bg-success-soft text-success'),
+  // PLQ-561: advisory, never a gate: a neutral chip, not the gate's honey
+  decision: kindMeta('decision', Signpost, 'bg-surface-3 text-fg'),
 };
 
 /** Order in the editor palette. */
-export const PALETTE: WorkflowNodeKind[] = ['agent', 'approval', 'condition', 'action', 'human_task', 'end', 'start'];
+export const PALETTE: WorkflowNodeKind[] = ['agent', 'approval', 'condition', 'decision', 'action', 'human_task', 'end', 'start'];
 
 /**
  * Step states in the live diagram. Each has its own icon (shape) as well as a colour, so states

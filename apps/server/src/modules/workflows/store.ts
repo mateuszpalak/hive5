@@ -1,4 +1,19 @@
-import type { Actor, GateRuleSet, Id, JsonObject, RunProvenance, WorkflowDefinition, WorkflowGraph, WorkflowRun, WorkflowStep, WorkflowStepStatus } from '@hive/contracts';
+import type {
+  Actor,
+  DecideAndReportSettings,
+  GateRuleSet,
+  Id,
+  JsonObject,
+  RunProvenance,
+  WorkflowDefinition,
+  WorkflowGraph,
+  WorkflowLongFlowDefault,
+  WorkflowRun,
+  WorkflowRunLongFlow,
+  WorkflowStep,
+  WorkflowStepStatus,
+} from '@hive/contracts';
+import { parseRunLongFlow, parseStoredSettings } from './long-flow.ts';
 import type { AgentOpinion, ChecklistItem, GateCard, GateRuleLevels } from './gate-rules.ts';
 import type { Queryable } from '../../sdk.ts';
 import { slugify } from '../../sdk.ts';
@@ -24,9 +39,13 @@ const j = (db: Queryable, v: unknown) => db.json(v as never);
 // definitions
 // ---------------------------------------------------------------------------------------------
 
-interface DefinitionRow extends Omit<WorkflowDefinition, never> {
+interface DefinitionRow extends Omit<WorkflowDefinition, 'longFlow'> {
   sourceRef: string | null;
   archivedAt: string | null;
+  /** PLQ-561 (D57): the workflow's "Decide and report" default */
+  longFlow: unknown;
+  longFlowSetBy: Id | null;
+  longFlowSetAt: string | null;
 }
 
 export type DefinitionView = WorkflowDefinition & { sourceRef: string | null; archivedAt: string | null };
@@ -47,7 +66,26 @@ function toDefinition(row: DefinitionRow): DefinitionView {
     updatedAt: row.updatedAt,
     sourceRef: row.sourceRef,
     archivedAt: row.archivedAt,
+    longFlow: longFlowDefaultOf(row),
   };
+}
+
+function longFlowDefaultOf(row: DefinitionRow): WorkflowLongFlowDefault | null {
+  const settings = parseStoredSettings(row.longFlow);
+  if (!settings) return null;
+  return { settings, setBy: row.longFlowSetBy, setAt: row.longFlowSetAt ? new Date(row.longFlowSetAt).toISOString() : new Date(0).toISOString() };
+}
+
+/** PLQ-561 (D57): set (settings) or clear (null) a workflow's "Decide and report" default. */
+export async function setDefinitionLongFlow(db: Queryable, id: Id, settings: DecideAndReportSettings | null, userId: Id): Promise<DefinitionView | null> {
+  const [row] = settings
+    ? await db<DefinitionRow[]>`
+        UPDATE workflows SET long_flow = ${j(db, settings)}, long_flow_set_by = ${userId}, long_flow_set_at = now()
+        WHERE id = ${id} RETURNING *`
+    : await db<DefinitionRow[]>`
+        UPDATE workflows SET long_flow = NULL, long_flow_set_by = NULL, long_flow_set_at = NULL
+        WHERE id = ${id} RETURNING *`;
+  return row ? toDefinition(row) : null;
 }
 
 export async function listDefinitions(db: Queryable, orgId: Id, opts: { projectId?: Id | null; includeArchived?: boolean } = {}): Promise<DefinitionView[]> {
@@ -186,15 +224,16 @@ export async function insertRun(
     actingUserId: Id | null;
     idempotencyKey?: string | null;
     provenance?: RunProvenance | null;
+    longFlow?: WorkflowRunLongFlow | null;
   },
 ): Promise<RunRow | null> {
   // with a key: a concurrent start with the same key loses the race and gets null (→ existing run)
   const [row] = await db<RunRow[]>`
     INSERT INTO workflow_runs (workflow_id, workflow_version, org_id, project_id, task_id, status, context, state,
-                               started_by_kind, started_by_id, acting_user_id, idempotency_key, provenance)
+                               started_by_kind, started_by_id, acting_user_id, idempotency_key, provenance, long_flow)
     VALUES (${input.workflowId}, ${input.workflowVersion}, ${input.orgId}, ${input.projectId}, ${input.taskId}, 'running',
             ${j(db, input.context)}, ${j(db, { edges: {} })}, ${input.startedBy.kind}, ${input.startedBy.id ?? null}, ${input.actingUserId},
-            ${input.idempotencyKey ?? null}, ${input.provenance ? j(db, input.provenance) : null})
+            ${input.idempotencyKey ?? null}, ${input.provenance ? j(db, input.provenance) : null}, ${input.longFlow ? j(db, input.longFlow) : null})
     ON CONFLICT (org_id, idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING
     RETURNING *`;
   return row ?? null;
@@ -251,6 +290,18 @@ export async function findArtifactByStepKey(db: Queryable, runId: Id, key: strin
     WHERE a.run_id = ${runId} AND s.idempotency_key = ${key} AND a.name = ${name}
     ORDER BY a.created_at DESC LIMIT 1`;
   return row ? toArtifact(row) : null;
+}
+
+/**
+ * PLQ-561 (D57 answer a): "plan first" is one stop at the start of the flow. The first agent step
+ * run of a decide-and-report workflow run claims it (atomically); every later one gets false.
+ */
+export async function claimPlanStop(db: Queryable, runId: Id): Promise<boolean> {
+  const rows = await db<{ id: Id }[]>`
+    UPDATE workflow_runs SET long_flow = long_flow || '{"planStopClaimed": true}'::jsonb
+    WHERE id = ${runId} AND long_flow IS NOT NULL AND coalesce((long_flow->>'planStopClaimed')::boolean, false) = false
+    RETURNING id`;
+  return rows.length > 0;
 }
 
 export async function activeRunIds(db: Queryable): Promise<Id[]> {
@@ -366,7 +417,15 @@ export function toRunView(row: RunRow, steps: StepRow[], workflowName: string): 
     updatedAt: row.updatedAt,
     idempotencyKey: row.idempotencyKey ?? null,
     provenance: row.provenance ?? null,
+    longFlow: runLongFlowOf(row),
   };
+}
+
+/** the run's mode (null: `ask`), without internal flags */
+export function runLongFlowOf(row: Pick<RunRow, 'longFlow'>): WorkflowRunLongFlow | null {
+  const lf = parseRunLongFlow(row.longFlow);
+  if (!lf) return null;
+  return { settings: lf.settings, enabledBy: lf.enabledBy, via: lf.via, source: lf.source };
 }
 
 // ---------------------------------------------------------------------------------------------

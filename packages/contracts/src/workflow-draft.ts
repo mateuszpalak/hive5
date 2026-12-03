@@ -25,7 +25,7 @@ export const WORKFLOW_DRAFT_INSTRUCTION_MAX = 2000;
 export const WORKFLOW_DRAFT_TRIGGER_KINDS = ['manual', 'task', 'schedule', 'event', 'webhook'] as const;
 export type WorkflowDraftTriggerKind = (typeof WORKFLOW_DRAFT_TRIGGER_KINDS)[number];
 
-const NODE_KINDS = ['start', 'end', 'agent', 'approval', 'condition', 'action', 'human_task'] as const satisfies readonly WorkflowNodeKind[];
+const NODE_KINDS = ['start', 'end', 'agent', 'approval', 'condition', 'action', 'human_task', 'decision'] as const satisfies readonly WorkflowNodeKind[];
 
 /** Wire shape of a graph (the server's `graphSchema` in the workflows module is the strict one). */
 export const workflowGraphWireSchema = conforms<WorkflowGraph>()(
