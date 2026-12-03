@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { ArrowDown, ArrowLeft, ArrowUp, Bot, Braces, CalendarClock, ListChecks, MessageSquare, Plus, Trash2, Workflow, X } from 'lucide-react';
-import { ApiError, formatDateParts, RunnerSelect, ServerSandboxWarning, useSession } from '@/shell';
+import { ApiError, formatDateParts, RunnerSelect, RunWhereField, ServerSandboxWarning, useSession } from '@/shell';
 import { Button, EmptyState, Field, Input, Menu, PageHeader, Select, Spinner, Switch, Tabs, Textarea, cn, toast } from '@/ui';
 import { useAutomation, useOptions, useSaveAutomation, useSchedulePreview } from './api';
 import { EntityPicker, Section, TriggerIcon, VariableChips } from './components';
@@ -153,6 +153,8 @@ function Editor({ initial, id }: { initial?: Draft; id?: string }) {
                 )}
               </Field>
             </div>
+            {/* PLQ-574 (D60, b2): automatic starts run on a device of the owner */}
+            <RunWhereField value={draft.runWhere ?? null} onChange={(runWhere) => update({ runWhere })} authorId={draft.ownerId} disabled={draft.ownerId !== user.id && !hasRole('admin')} />
             <label className="flex items-center gap-3 text-sm">
               <Switch checked={draft.enabled} onChange={(enabled) => update({ enabled })} label={tr('on')} />
               {tr('on')}

@@ -2598,7 +2598,7 @@ export class RunManager {
     agent: AgentDetails,
     io: RunIO,
     options: Pick<RunAgentOptions, 'actingUserId'> & { context: AgentRunContext },
-  ): ApprovalRelaySink & { progress(seq: number): void; isolation(info: { sandbox: AgentRunSandbox }): void } {
+  ): ApprovalRelaySink & { progress(seq: number): void; isolation(info: { sandbox: AgentRunSandbox }): void; snapshot: NonNullable<RunnerSink['snapshot']> } {
     const { ctx } = this.#d;
     let usage: TokenUsage | null = null;
     let seqTimer: NodeJS.Timeout | null = null;
@@ -2623,6 +2623,12 @@ export class RunManager {
       // PLQ-554: the OS sandbox the device's session got (the run page shows it)
       isolation: ({ sandbox }) => {
         void repo.updateRun(ctx.db, live.runId, { sandbox }).catch((err: unknown) => ctx.log.warn({ err, runId: live.runId }, 'could not record the sandbox of a device run'));
+      },
+      // PLQ-572 (D28, D60 i1): the device's snapshot before the run starts its result review
+      snapshot: (info) => {
+        void (this.#d.reviews?.beginDeviceRun(live.runId, info) ?? Promise.resolve()).catch((err: unknown) =>
+          ctx.log.warn({ err, runId: live.runId }, 'could not record the snapshot of a device run'),
+        );
       },
       // the last stored seq survives a server restart (resume without duplicates)
       progress: (seq) => {

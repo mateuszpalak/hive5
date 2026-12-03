@@ -249,8 +249,43 @@ run neither. Shown in the run header and the runs list.
 **The least-privilege rule.** A run whose provenance has `onBehalfOfOwner: false` still executes on
 the acting user's account, but: every agent step gets `context.provenance = { kind: 'workflow',
 sourceId: runId, onBehalfOfOwner: false }` (the agents module must then drop owner-private knowledge,
-memories, personal integrations and auto-approved tools), and runs on the **server** runner,
-never on the owner's device, whatever the node or a handoff asks for. The step log says so.
+memories, personal integrations and auto-approved tools). Where it runs is the next section.
+
+## Where automatic starts run (PLQ-574, D60 b2 with b1, a1)
+
+Migration `515_workflows_run_where.sql`: `workflows.run_where` (null = any online device of the
+author, `device:<id>` = one device of the author; a step pinned to a device keeps it) and an index
+on held steps.
+
+- **Which runs.** A run started by a schedule, a webhook or an event, or without the owner's
+  authority (`isUnattendedRun`: `isUnattendedProvenance` or `startedByKind = 'system'`). A run started
+  by hand with the owner's authority keeps the step's runner / the agent's default; a handed-off
+  step uses the executor's choice.
+- **Where.** `stepRunner` (executors.ts) passes the workflow's "Where to run" as `choice` to
+  `resolveRunRunner` (through `unattendedRunnerOf`, contracts `run-where.ts`) with start
+  `unattended`, queue `workflow`, the author's devices (`RunnersService.runRunnerDevices`) and
+  `agentServerMode` (sdk, the one place for the transitional server mode, `HIVE_LEGACY_SERVER_RUNTIME`). b1: only a device with a
+  working sandbox and the network restriction; the server runtime has neither, so it never takes such
+  a run. Still no owner authority (D5); only the place changed (it used to be forced to `server`).
+  Agent steps, multi-model reviews (the same runner for every reviewer) and decision points (no
+  runner: a person chooses) use it.
+- **No runner (a1).** The step is `blocked` with `meta.runnerHold` / `output.runnerHold`
+  (`RunnerHold`): `waiting` (deadline 24 h) or `blocked` (`no_device`, `device_unavailable`,
+  `needs_sandbox`, `needs_network_restriction`, `timeout`, ...). "Hand off…" is offered at once
+  (`resumePayerBlockedStep` accepts a hold); a blocked hold also tells the payer on the Notice
+  Island (`notification` kind `approval`) and offers "Try again" (`POST
+  /runs/:runId/steps/:nodeId/retry-runner`, `retryRunnerHold`).
+- **Resume.** `runner.device.changed` (online) → `resumeRunnerHolds`: a fresh attempt of every
+  waiting step of that payer for this device (or any of theirs); the first deadline and the folded
+  occurrences carry over (`meta.runnerDeadline`, `meta.runnerCoalesced`). A sweep (every minute,
+  `expireRunnerHolds`) turns a passed deadline into `blocked` (`timeout`).
+- **Missed schedule occurrences** fold into one: `startRun` with a `schedule` provenance whose
+  source already has a waiting run returns that run and counts `runnerHold.coalesced`.
+- **Author changes** do not move the device: a chosen device of the old author no longer
+  resolves (`device_unavailable`, c1) until someone picks again (`PUT /:id/run-where`, author or
+  admin, a device of the author only).
+- **Known gap.** The device must support the network restriction; whether the job applies one
+  still follows the agent's "Network access" (PLQ-555 / PLQ-562), not this module.
 
 ## Decision points and "Decide and report" per workflow (PLQ-561 part 5, D57)
 
