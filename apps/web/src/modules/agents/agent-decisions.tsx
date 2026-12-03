@@ -102,7 +102,7 @@ function useDecisionActions(onDone?: () => void) {
         return;
       }
       // first click wins: someone else kept or changed it meanwhile (409)
-      if (err.code === 'decision_already_changed' || err.code === 'agent_decision_changed' || err.code === 'conflict') {
+      if (err.code === 'decision_already_changed' || err.code === 'conflict') {
         toast.info(t('alreadyChanged'));
         refresh();
         return;
