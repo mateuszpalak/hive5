@@ -28,3 +28,5 @@ export type { ItemFileResult } from './core/item-path.ts';
 export { slugify } from './core/identity.ts';
 export { randomToken, hmac } from './core/auth/tokens.ts';
 export { REPO_ROOT } from './core/config.ts';
+// PLQ-574 (D60, h2): the transitional server mode as a `resolveRunRunner` input (one place)
+export { agentServerMode } from './core/server-mode.ts';

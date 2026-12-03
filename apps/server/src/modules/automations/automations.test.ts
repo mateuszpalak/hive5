@@ -17,6 +17,7 @@ import type {
   WorkflowsService,
 } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../test/helpers.ts';
+import { FakeRunners } from '../../../test/fake-runners.ts';
 import { automationsInternals } from './index.ts';
 import type { AutomationDef, AutomationRunRecord, IntegrationSummary } from './types.ts';
 
@@ -218,6 +219,10 @@ beforeAll(async () => {
   member = { token: b.token, id: b.user.id };
   orgId = (await t.identity.listOrgs(owner.id))[0]!.id;
   installFakes(t);
+  // PLQ-574 (D60): automatic starts run on the owner's device (sandboxed, network restricted)
+  const runners = new FakeRunners();
+  runners.add(owner.id, orgId);
+  t.services.provide('runners', runners.service());
   const res = await t.app.inject({
     method: 'POST',
     url: '/api/projects',

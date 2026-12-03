@@ -55,11 +55,10 @@ paragraph below says what works today. A self-hosted server registers its own ho
 The device appears in Settings → Devices, owned by the admin who created the token (with
 interactive pairing: owned by the person who confirmed the code). It is not a `my-device` target
 unless the token or the confirmation said so (`useAsMyDevice`, also switchable later in Settings →
-Devices): agents run there when their run target is that device (`device:<id>`). Today the owner
-can also share it with other members, and shared members' runs use the owner's login there. D60
-ends that: a device runs only its owner's runs, shares no longer grant runs (PLQ-573), and the
-owner's preferred device becomes the default target (PLQ-573). A team VPS on which every member
-runs under their own uid with their own provider login is a later step (D60, option c3).
+Devices): agents run there when their run target is that device (`device:<id>`), or when it is
+the owner's preferred device (Settings → Devices → "Make preferred"). Under D60 a device runs only
+its owner's runs: it cannot be shared with other members (PLQ-573). A team VPS on which every
+member runs under their own uid with their own provider login is a later step (D60, option c3).
 
 **Unattended starts.** Event, schedule and webhook starts of a workflow or automation will run on
 the author's runner chosen in its settings, and only where the sandbox works (bubblewrap here)

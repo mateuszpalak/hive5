@@ -231,7 +231,7 @@ function HandoffDetailDialog({ id, onClose }: { id: string; onClose: () => void 
   const pending = h?.status === 'pending';
   const act = (decision: 'accept' | 'reject') =>
     decide.mutate(
-      { id, decision, ...(decision === 'accept' ? { runnerTarget: runner ?? 'server', maxTurns: maxTurns ? Number(maxTurns) : null } : comment.trim() ? { comment: comment.trim() } : {}) },
+      { id, decision, ...(decision === 'accept' ? { runnerTarget: runner ?? 'my-device', maxTurns: maxTurns ? Number(maxTurns) : null } : comment.trim() ? { comment: comment.trim() } : {}) },
       {
         onSuccess: ({ handoff }) => {
           toast.success(decision === 'accept' ? t('accepted') : t('rejected'));
@@ -314,7 +314,7 @@ function HandoffDetailDialog({ id, onClose }: { id: string; onClose: () => void 
               <Field label={t('detail.where')}>
                 {(p) => (
                   <>
-                    <RunnerSelect {...p} value={runner} onChange={(v) => setRunner(v ?? 'server')} />
+                    <RunnerSelect {...p} value={runner} onChange={(v) => setRunner(v ?? 'my-device')} />
                     <ServerSandboxWarning target={runner} />
                   </>
                 )}

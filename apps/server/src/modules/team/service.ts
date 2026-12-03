@@ -156,7 +156,10 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
         const run = await agents.getRun(src.id);
         if (!run || run.orgId !== orgId) throw notFound(sm('runNotFound'));
         if (run.actingUserId !== requesterId) throw forbidden(sm('onlyPersonWhoStartedRunHand'));
-        const { runnerTarget: _r, requestedRunner: _q, idempotencyKey: _i, handoffId: _h, ...context } = run.context as Record<string, unknown>;
+        const { runnerTarget: _r, requestedRunner: _q, idempotencyKey: _i, handoffId: _h, handedOffRunId: _w, ...rest } = run.context as Record<string, unknown>;
+        // D60 (PLQ-573, a1): a run still waiting for the requester's device is cancelled once the
+        // executor's run starts (it would otherwise run twice, or end blocked after its wait)
+        const context = run.status === 'waiting_for_runner' ? { ...rest, handedOffRunId: run.id } : rest;
         const agent = await agents.getAgent(run.agentId);
         const title = src.title || `Agent run ${agent?.name ?? ''}`.trim();
         // PLQ-414: a chat turn that could not run on the caller's limit: the executor's answer
@@ -248,7 +251,8 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
   }
 
   async function start(row: repo.HandoffRow): Promise<repo.HandoffRow> {
-    const runnerTarget = row.runnerTarget ?? 'server';
+    // D60 (PLQ-573): the executor's own devices unless the handoff chose one
+    const runnerTarget = row.runnerTarget ?? 'my-device';
     if (row.source.kind === 'workflow_step') {
       const workflows = ctx.services.optional('workflows');
       if (!workflows?.handoffStep || !row.source.id || !row.source.nodeId) throw badRequest(sm('workflowModuleUnavailable'));
@@ -268,6 +272,8 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
       context,
       idempotencyKey: `handoff:${row.id}`,
     });
+    const waiting = typeof row.context['handedOffRunId'] === 'string' ? row.context['handedOffRunId'] : null;
+    if (waiting) await agents.cancelRun?.(waiting, 'Handed off').catch((err: unknown) => ctx.log.warn({ err, runId: waiting }, 'cancelling the handed-off waiting run failed'));
     const deadline = row.maxMinutes ? new Date(Date.now() + row.maxMinutes * 60_000) : null;
     return (await repo.transition(db, row.id, ['accepted'], 'running', { runId: handle.runId, deadlineAt: deadline })) ?? row;
   }
@@ -275,7 +281,9 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
   async function accept(row: repo.HandoffRow, input: { runnerTarget: string; maxTurns: number | null; auto: boolean; actor: Id }): Promise<Handoff> {
     const target = parseRunnerTarget(input.runnerTarget);
     if (!target) throw badRequest(sm('invalidRunner'));
-    if (target.kind !== 'server') {
+    // D60 (c1): a fixed device must be the executor's own; `my-device` is resolved when the run
+    // starts (no device at all → the run is blocked with "Hand off…", a1)
+    if (target.kind === 'device') {
       const runners = ctx.services.optional('runners');
       const resolved = runners ? await runners.resolveDevice(row.executorId, row.orgId, input.runnerTarget) : null;
       if (!resolved) throw badRequest(sm('noAccessChosenDeviceChooseServer'));
@@ -530,7 +538,7 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
       const { suggestedUserId, members } = await service.limits(run.orgId, run.actingUserId);
       const best = members.find((m) => m.userId === suggestedUserId);
       await notify(run.actingUserId, {
-        title: blocked === 'limit' ? sm('notify.limitUsedUp') : sm('notify.noClaudeAccount'),
+        title: blocked === 'limit' ? sm('notify.limitUsedUp') : blocked === 'no_runner' ? sm('notify.noRunner') : sm('notify.noClaudeAccount'),
         body: best ? sm('notify.handoffSuggest', { name: best.name, available: best.available ?? 0 }) : sm('notify.handoffCheckTeam'),
         // a workflow step waits on its own page, where "Hand off…" hands off the step
         link: typeof run.context.workflowRunId === 'string' && run.context.workflowRunId ? `/workflows/runs/${run.context.workflowRunId}` : `/agents/runs/${run.id}?handoff=1`,

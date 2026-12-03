@@ -1,13 +1,13 @@
 import '@xyflow/react/dist/style.css';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useParams, useSearch } from '@tanstack/react-router';
-import { Background, BackgroundVariant, Controls, ReactFlow, ReactFlowProvider, useNodesState, useReactFlow } from '@xyflow/react';
+import { Background, BackgroundVariant, ReactFlow, ReactFlowProvider, useNodesState, useReactFlow, useViewportStore } from '@xyflow/react';
 import { ArrowLeft, Ban, CheckCircle2, ClipboardCheck, ExternalLink, FileText, Pencil, Plus, RotateCcw, SearchCheck, ShieldCheck, XCircle } from 'lucide-react';
-import { reviewViewOfStepOutput, type Id } from '@hive/contracts';
+import { parseRunnerHold, reviewViewOfStepOutput, type Id, type RunnerHold } from '@hive/contracts';
 import { HandoffButton, ModelChip, ModuleSlot, ReviewFindingsPanel, slotEntries, useProviderNames, useSession } from '@/shell';
 import { Badge, Button, Card, cn, ConfirmDialog, Dialog, EmptyState, Field, FullPageSpinner, Input, Markdown, Tabs, Textarea, toast } from '@/ui';
 import { celebrate } from '@/ui/celebrate';
-import { useAddArtifact, useCancelRun, useCatalog, useCompleteHumanTask, useRetryRun, useReviewStep, useRunDetail, useSkipReviewer } from './api';
+import { useAddArtifact, useCancelRun, useCatalog, useCompleteHumanTask, useRetryRun, useRetryRunnerHold, useReviewStep, useRunDetail, useSkipReviewer } from './api';
 import { celebrationFor, celebrationSnapshot, type CelebrationSnapshot } from './gate-decision';
 import { DecisionBox } from './DecisionBox';
 import { LongFlowChip } from './LongFlowSettings';
@@ -18,6 +18,7 @@ import { nodeTypes } from './FlowNode';
 import { graphToFlow, latestSteps, type HiveFlowNode } from './graph-utils';
 import { formatDateTime, formatDuration, localizeLog, NODE_KIND_META, STEP_STATUS_META } from './meta';
 import { RunStatusBadge } from './RunsList';
+import { GraphControls, GRAPH_MIN_ZOOM, useFitGraph } from './graph-view';
 import type { Artifact, Catalog, RunDetail, RunStep } from './types';
 import { workflowsMessages } from './messages';
 
@@ -90,14 +91,16 @@ function useRunCelebrations(detail: RunDetail) {
  */
 function ReadableFit({ focus }: { focus: string | null }) {
   const flow = useReactFlow<HiveFlowNode>();
+  const fit = useFitGraph({ minimap: false, controlButtons: 3 });
+  const width = useViewportStore((s) => s.width);
   const done = useRef(false);
   useEffect(() => {
-    if (done.current) return;
+    if (done.current || !width) return;
     const id = requestAnimationFrame(() => {
       const nodes = flow.getNodes();
       if (!nodes.length || !nodes.every((n) => n.measured?.width)) return;
       done.current = true;
-      void flow.fitView({ padding: 0.2, maxZoom: 1.1 }).then(() => {
+      void fit().then(() => {
         if (flow.getZoom() >= READABLE_ZOOM) return;
         const target = nodes.find((n) => n.id === focus) ?? nodes.find((n) => n.data.kind === 'start') ?? nodes[0]!;
         const w = target.measured?.width ?? 240;
@@ -108,6 +111,11 @@ function ReadableFit({ focus }: { focus: string | null }) {
     return () => cancelAnimationFrame(id);
   });
   return null;
+}
+
+function RunGraphControls() {
+  const fit = useFitGraph({ minimap: false, controlButtons: 3 });
+  return <GraphControls fit={() => void fit({ duration: 300 })} />;
 }
 
 function pickFocus(detail: RunDetail): string | null {
@@ -256,15 +264,13 @@ function RunView({ detail, catalog, initialNode }: { detail: RunDetail; catalog:
               elementsSelectable
               onNodeClick={(_, n) => setSelected(n.id)}
               onPaneClick={() => setSelected(null)}
-              fitView
-              fitViewOptions={{ padding: 0.25, maxZoom: 1.1 }}
-              minZoom={0.2}
+              minZoom={GRAPH_MIN_ZOOM}
               deleteKeyCode={null}
               proOptions={{ hideAttribution: true }}
               className="bg-bg"
             >
               <Background variant={BackgroundVariant.Dots} gap={18} size={1.2} />
-              <Controls showInteractive={false} position="bottom-left" />
+              <RunGraphControls />
               <ReadableFit focus={selected} />
             </ReactFlow>
           </div>
@@ -493,10 +499,21 @@ function StepDetails({ detail, nodeId, catalog }: { detail: RunDetail; nodeId: s
       {/* PLQ-414: the step waits; its payer (the workflow's acting user) has no account / limit; no fallback */}
       {node.kind === 'agent' && step && isCurrent && step.status === 'blocked' && typeof step.output?.['payerBlocked'] === 'string' && (
         <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
-          <span className="min-w-0 flex-1">{step.output['payerBlocked'] === 'limit' ? tr('payerBlocked.limit') : tr('payerBlocked.account')}</span>
+          <span className="min-w-0 flex-1">
+            {step.output['payerBlocked'] === 'limit' ? tr('payerBlocked.limit') : step.output['payerBlocked'] === 'no_runner' ? tr('payerBlocked.runner') : tr('payerBlocked.account')}
+          </span>
           <HandoffButton variant="outline" target={{ kind: 'workflow_step', id: detail.run.id, nodeId, title: `${detail.run.workflowName ?? 'Workflow'}: ${node.label || nodeId}` }} />
           {Array.isArray(step.output['blockedReviewers']) && <BlockedReviewers runId={detail.run.id} nodeId={nodeId} reviewers={step.output['blockedReviewers'] as unknown as BlockedReviewer[]} />}
         </div>
+      )}
+      {/* PLQ-574 (D60, a1): an automatic start waits for, or has no, device of the author; "Hand off…" right away */}
+      {node.kind === 'agent' && step && isCurrent && step.status === 'blocked' && parseRunnerHold(step.output?.['runnerHold']) && (
+        <RunnerHoldBox
+          runId={detail.run.id}
+          nodeId={nodeId}
+          hold={parseRunnerHold(step.output?.['runnerHold'])!}
+          handoff={<HandoffButton variant="outline" target={{ kind: 'workflow_step', id: detail.run.id, nodeId, title: `${detail.run.workflowName ?? 'Workflow'}: ${node.label || nodeId}` }} />}
+        />
       )}
       {/* PLAN §5a: an agent step that failed (e.g. exhausted Claude limits) can run on a teammate's account */}
       {node.kind === 'agent' && step && isCurrent && step.status === 'failed' && !node.config['remoteAgent'] && !node.config['remoteAgentId'] && (
@@ -846,5 +863,39 @@ function BlockedReviewers({ runId, nodeId, reviewers }: { runId: Id; nodeId: str
         </li>
       ))}
     </ul>
+  );
+}
+
+/** PLQ-574 (D60, a1): the step has no runner: waiting for the author's device (until the deadline) or blocked. */
+function RunnerHoldBox({ runId, nodeId, hold, handoff }: { runId: Id; nodeId: string; hold: RunnerHold; handoff: ReactNode }) {
+  const retry = useRetryRunnerHold(runId);
+  const text = hold.state === 'waiting' ? tr('runnerHold.waiting', { deadline: formatDateTime(hold.deadline) }) : tr(`runnerHold.${hold.reason}`);
+  return (
+    <div role="status" className="space-y-2 rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm" data-testid="runner-hold">
+      <div className="flex flex-wrap items-center gap-2">
+        <Badge tone={hold.state === 'waiting' ? 'info' : 'warning'}>{hold.state === 'waiting' ? tr('runnerHold.chipWaiting') : tr('runnerHold.chipBlocked')}</Badge>
+        <span className="min-w-0 flex-1">{text}</span>
+      </div>
+      {hold.state === 'waiting' && hold.coalesced ? <p className="text-xs text-muted">{tr('runnerHold.coalesced', { count: hold.coalesced })}</p> : null}
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {hold.state === 'blocked' && (
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={<RotateCcw className="size-4" />}
+            loading={retry.isPending}
+            onClick={() =>
+              retry.mutate(nodeId, {
+                onSuccess: () => toast.success(tr('runnerHold.retried')),
+                onError: (err) => toast.error((err as Error).message),
+              })
+            }
+          >
+            {tr('runnerHold.retry')}
+          </Button>
+        )}
+        {handoff}
+      </div>
+    </div>
   );
 }

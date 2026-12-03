@@ -146,6 +146,8 @@ beforeAll(async () => {
     HIVE_CATALOG_DIR: catalogDir,
     LOG_LEVEL: 'silent',
     HIVE_AGENT_RUNTIME: 'core',
+    // D60 (PLQ-573): server runs need the transitional server mode
+    HIVE_LEGACY_SERVER_RUNTIME: '1',
     HIVE5_CORE_SOCKET: socketPath,
   });
   app = await startApp();
@@ -173,7 +175,7 @@ afterAll(async () => {
 describe('hive5-core server runtime', () => {
   it('reports the runtime', async () => {
     // PLQ-556 (D53): the fake daemon has no bubblewrap, so server runs get no sandbox
-    expect((await api<{ server: string; sandbox: string }>('GET', '/api/agents/runtime')).body).toEqual({ server: 'core', sandbox: 'none' });
+    expect((await api<{ server: string; sandbox: string }>('GET', '/api/agents/runtime')).body).toEqual({ server: 'core', sandbox: 'none', serverAgents: true });
   });
 
   it('runs a turn as an isolated hive5-core session with a clean env and the run MCP', async () => {

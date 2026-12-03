@@ -22,3 +22,48 @@
     animation: none;
   }
 }
+
+/* The graph canvas's overlays (graph-view.tsx): themed with the app's tokens (xyflow's own colours
+   follow the OS scheme, not the app theme), the minimap a little see-through so it reads as an
+   overlay. */
+.wf-flow-controls {
+  --xy-controls-button-background-color: var(--color-surface);
+  --xy-controls-button-background-color-hover: var(--color-surface-2);
+  --xy-controls-button-color: var(--color-muted);
+  --xy-controls-button-color-hover: var(--color-fg);
+  --xy-controls-button-border-color: var(--color-border);
+  --xy-controls-box-shadow: var(--shadow-raised);
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.wf-flow-controls .react-flow__controls-button svg.lucide {
+  fill: none;
+  max-width: 14px;
+  max-height: 14px;
+}
+.wf-flow-controls .react-flow__controls-button[data-pressed] {
+  color: var(--color-accent-hover);
+}
+.wf-minimap {
+  --xy-minimap-background-color: var(--color-surface);
+  --xy-minimap-mask-background-color: color-mix(in srgb, var(--color-bg) 70%, transparent);
+  --xy-minimap-mask-stroke-color: var(--color-border);
+  --xy-minimap-node-background-color: var(--color-surface-3);
+  --xy-minimap-node-stroke-color: var(--color-border);
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  overflow: hidden;
+  opacity: 0.85;
+  box-shadow: var(--shadow-raised);
+  transition: opacity 150ms ease;
+}
+.wf-minimap:hover,
+.wf-minimap:focus-within {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .wf-minimap {
+    transition: none;
+  }
+}

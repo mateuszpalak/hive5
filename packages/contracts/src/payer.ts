@@ -48,18 +48,25 @@ export function resolveRunPayer(run: { actingUserId: Id; executorUserId?: Id | n
   return { userId: run.actingUserId, rule: 'caller' };
 }
 
-/** Why the payer could not pay: no connected AI account, or the limit is used up. */
-export type PayerBlockReason = 'no_account' | 'limit';
+/**
+ * Why the payer could not pay: no connected AI account, the limit is used up, or (D60, PLQ-573)
+ * none of the payer's own devices could run it (no device, none came online in time, none with
+ * the sandbox an unattended start needs).
+ */
+export type PayerBlockReason = 'no_account' | 'limit' | 'no_runner';
 
 // the Polish alternatives match errors stored by older server versions
 const LIMIT_RE = /limit użycia|rate.?limit|usage limit|used up|wyczerpan|hit your limit|limit reached/i;
 const NO_ACCOUNT_RE = /has no connected .*account|nie ma połączonego konta|not logged in|niezalogowan/i;
+/** every `runnerBlockedError` text (agents module) contains this phrase */
+export const NO_RUNNER_MARK = 'Agents run only on the devices of the person who pays for the run';
 
 /** Classify a run error: was it the payer's account / limit (→ offer a handoff)? */
 export function payerBlockReason(error: string | null | undefined): PayerBlockReason | null {
   if (!error) return null;
   if (NO_ACCOUNT_RE.test(error)) return 'no_account';
   if (LIMIT_RE.test(error)) return 'limit';
+  if (error.includes(NO_RUNNER_MARK)) return 'no_runner';
   return null;
 }
 

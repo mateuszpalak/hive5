@@ -91,11 +91,19 @@ no model call for a person runs in or next to the server; `core` and `sdk` below
 **transitional server runtime**. What changes here, and where (until a part lands, the code works
 as described in the rest of this section; overview in `docs/ARCHITECTURE.md` "Where agents run"):
 
-- PLQ-570 / PLQ-573: the runner is chosen by `resolveRunRunner` (contracts): the run's choice, else
-  the payer's preferred device, else any of their online devices; only the payer's own devices
-  (c1). The final `server` fallback in `runner.ts`, `moveToServer` / "Move to the server" and the
-  `server` default of new agents (`types.ts`) go; a migration moves `server` to `my-device`.
-  Waiting runs are blocked after 30 min (chat) / 24 h (workflows) with "Hand off...".
+- PLQ-570 / PLQ-573 (done): the runner is chosen by `resolveRunRunner` (contracts) in
+  `RunManager.#placeRun`, when a run starts and again in `resume` (a waiting run's device
+  connected): the run's choice (`runner-choice.ts`), else the payer's preferred device, else any of
+  their online devices; only the payer's own devices (c1). The transitional server mode
+  (`HIVE_LEGACY_SERVER_RUNTIME=1`, PLQ-571; off by default) takes a run without a fixed device when no own
+  device is online, keeps a stored `server` (agent, conversation, team default) and offers
+  "Move to the server"; with it off a stored or attended `server` means "no choice" and
+  `moveToServer` answers 409 `server_disabled`. While the mode is on, unattended starts run on the
+  server as before (PLQ-574 moves them). No usable device at all: the run is created and fails at
+  once with a `no_runner` reason (`runnerBlockedError`, `payerBlockReason`), so the caller gets
+  "Hand off..."; an offline device: `waiting_for_runner` until `runner_wait_until` (chat 30 min,
+  workflows / automations 24 h, migration 279), then the same `no_runner` failure
+  (`expireRunnerWaits`, on the limit-pause sweeper). New agents default to `my-device`.
 - PLQ-574: unattended workflow and automation starts stop forcing `server`.
 - PLQ-571: `quickJudge` (`quick-judge.ts`) becomes a tool-less job on the payer's device.
 - PLQ-572: `reviews.beginRun` and the result snapshots work for device runs (today only the

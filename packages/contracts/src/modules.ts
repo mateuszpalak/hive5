@@ -56,6 +56,11 @@ export interface AgentsRuntimeResponse {
   server: 'core' | 'sdk' | 'unavailable';
   /** absent on a server before PLQ-556 (the UI then treats server runs as unsandboxed) */
   sandbox?: AgentRunSandbox;
+  /**
+   * D60 (PLQ-573): the transitional server mode (h2, `HIVE_LEGACY_SERVER_RUNTIME`): the server still runs
+   * agents and offers "Move to the server". Absent on older servers (treated as on).
+   */
+  serverAgents?: boolean;
 }
 
 export interface AgentRunDetails extends AgentRun {
@@ -72,6 +77,8 @@ export interface AgentRunDetails extends AgentRun {
   network?: AgentRunNetwork | null;
   /** PLQ-433: plan-first runs: still planning (read-only) or working on the approved plan; null = not plan-first */
   planPhase?: RunPlanPhase | null;
+  /** D60 (PLQ-573, a1): a run waiting for a device is blocked with "Hand off…" after this; null / absent = not waiting */
+  runnerWaitUntil?: IsoDate | null;
 }
 
 /** v2 (PLAN §5a): last known limits of a user (team limits view, handoff suggestions) */

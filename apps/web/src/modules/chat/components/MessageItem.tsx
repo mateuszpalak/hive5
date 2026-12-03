@@ -158,15 +158,17 @@ function PayerLabel({ payerId, lookup, me }: { payerId: Id; lookup: NameLookup; 
 }
 
 /**
- * PLQ-414: the agent did not run: the caller has no Claude account or no limit left. There is no
+ * PLQ-414: the agent did not run: the caller has no Claude account, no limit left or (D60) no device
+ * that could run it. There is no
  * fallback to another account: the caller may hand the turn to someone with free limits.
  */
 function PayerBlocked({ m, payerId, lookup, me }: { m: ChatMessage; payerId: Id | null; lookup: NameLookup; me: Id }) {
   const reason = m.metadata?.['payerBlocked'];
   const runId = m.metadata?.['runId'];
-  if ((reason !== 'limit' && reason !== 'no_account') || typeof runId !== 'string') return null;
+  if ((reason !== 'limit' && reason !== 'no_account' && reason !== 'no_runner') || typeof runId !== 'string') return null;
   const mine = payerId === me;
-  const what = reason === 'limit' ? tr('message.limitExhausted') : tr('message.noAccount');
+  // D60 (PLQ-573): agents run only on the devices of the person who pays
+  const what = reason === 'limit' ? tr('message.limitExhausted') : reason === 'no_runner' ? tr('message.noRunner') : tr('message.noAccount');
   return (
     <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
       <Gauge className="size-4 shrink-0 text-warning" aria-hidden />
