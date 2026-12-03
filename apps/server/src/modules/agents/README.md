@@ -640,7 +640,7 @@ storage and the switch-on check in `decide-and-report.ts`.
   `GET /api/agents/flows/:flowId/decisions` (the details panel; decisions on readable runs plus
   `actionable` ids), `GET /api/agents/runs/:runId/decisions` (also `actionable`),
   `POST /api/agents/decisions/:id/confirm` ("OK, keep it": `decided` → `confirmed`, app session
-  only, idempotent, 409 `agent_decision_changed` after a change, emits `agent.decision.changed`).
+  only, idempotent, 409 `decision_already_changed` after a change, emits `agent.decision.changed`).
   Dashboard counter `agentDecisions` ("Agents decided for you": unreviewed decisions reported to
   the viewer). When a flow ends (a single run's `agent.run.finished`, a workflow run's terminal
   `workflow.run.updated`) or parks (95 % pause, flow budget stop) with unreviewed decisions, each
