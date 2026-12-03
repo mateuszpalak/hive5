@@ -1,7 +1,7 @@
 # Web module: `agents`
 
 **Owner:** the `agents` module agent. `module.tsx` (currently a stub) default-exports
-`defineWebModule({ id: 'agents', routes, navItems, sidebarSections, settingsPanels, Provider, Background })`
+`defineWebModule({ id: 'agents', routes, navItems, settingsPanels, Provider, Background })`
 and is auto-registered by `import.meta.glob('./modules/*/module.tsx')`.
 
 - UI kit: `@/ui` (Button, Input, Dialog, Menu, Avatar, Badge, StatusDot, Tabs, Markdown, EmptyState, toast …).

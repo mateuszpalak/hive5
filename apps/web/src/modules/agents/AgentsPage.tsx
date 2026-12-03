@@ -8,6 +8,7 @@ import { AgentAvatar, AgentStatusBadge } from './components';
 import { PERMISSIONS, relativeTime } from './format';
 import type { AgentDetails } from './types';
 import { openNewAgent } from './team-templates';
+import { AgentsTabs } from './tabs';
 import { agentsMessages } from './messages';
 
 const { t } = agentsMessages;
@@ -79,6 +80,7 @@ export function AgentsPage() {
           </Button>
         }
       />
+      <AgentsTabs value="overview" />
       <div className="flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-6xl space-y-6 p-4 sm:p-6">
           {approvals && approvals.length > 0 && (

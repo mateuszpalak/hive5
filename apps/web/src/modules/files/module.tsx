@@ -2,7 +2,7 @@ import { createRoute, lazyRouteComponent } from '@tanstack/react-router';
 import { Paperclip } from 'lucide-react';
 import { defineWebModule } from '@/shell';
 import { filesMessages } from './messages';
-import { FileKindsSection, validateFilesSearch } from './Sidebar';
+import { validateFilesSearch } from './tabs';
 
 /** Files: browser of chat attachments the user can read. */
 export default defineWebModule({
@@ -18,5 +18,4 @@ export default defineWebModule({
       order: 55,
     },
   ],
-  sidebarSections: [{ id: 'files.kinds', nav: '/files', order: 10, component: FileKindsSection }],
 });
