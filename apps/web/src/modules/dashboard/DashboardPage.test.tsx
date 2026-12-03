@@ -31,7 +31,7 @@ vi.mock('@/shell', async () => ({
   isModalOpen: () => false,
   matchesShortcut: () => false,
 }));
-vi.mock('@tanstack/react-router', () => ({ useRouter: () => ({ history: { push: vi.fn() } }) }));
+vi.mock('@tanstack/react-router', () => ({ useRouter: () => ({ history: { push: vi.fn() } }), useRouterState: () => '' }));
 // the widgets have their own tests; here only the page's project scope matters
 vi.mock('./OnboardingBar', () => ({ OnboardingBar: () => null }));
 vi.mock('./DashboardGrid', () => ({ DashboardGrid: ({ after }: { after?: ReactNode }) => <div data-testid="grid">{after}</div> }));

@@ -6,13 +6,13 @@ const { t } = dashboardMessages;
 
 /** Pure helpers of the Inbox tab (PLAN §15.1 p.9). */
 
-export const INBOX_TABS: InboxFilter[] = ['all', 'mentions', 'threads', 'needs_action', 'agent_activity', 'reminders', 'drafts', 'project'];
+export const INBOX_TABS: InboxFilter[] = ['all', 'mentions', 'threads', 'needs_action', 'agent_activity', 'agent_decisions', 'reminders', 'drafts', 'project'];
 
 export function tabLabel(f: InboxFilter): string {
   return t(`inbox.filter.${f}`);
 }
 
-const ITEM_KINDS = ['mention', 'dm', 'thread_reply', 'decision', 'agent_activity', 'reminder', 'draft'] as const satisfies readonly InboxItemKind[];
+const ITEM_KINDS = ['mention', 'dm', 'thread_reply', 'decision', 'agent_activity', 'agent_decision', 'reminder', 'draft'] as const satisfies readonly InboxItemKind[];
 
 export const KIND_LABEL: Readonly<Record<InboxItemKind, string>> = lazyRecord(ITEM_KINDS, (k) => t(`inbox.kind.${k}`));
 
@@ -67,6 +67,22 @@ export const INBOX_SHORTCUTS: { keys: string; readonly label: string }[] = [
   shortcut('o', 'open'),
   shortcut('Enter', 'send'),
 ];
+
+/**
+ * PLQ-561 (D57): the agent decisions of a flow, rendered by the agents module in the
+ * `dashboard.decision` slot (kind `agent_decision`, `ref.flowId`). Nothing waits on them.
+ */
+export function agentDecisionsOf(item: Pick<InboxItem, 'kind' | 'ref'>): { kind: 'agent_decision'; ref: Record<string, string> } | null {
+  return item.kind === 'agent_decision' && item.ref?.['flowId'] ? { kind: 'agent_decision', ref: item.ref } : null;
+}
+
+/** A link's Inbox filter and item (`/dashboard?tab=inbox&filter=agent_decisions&item=flow:<id>`), when valid. */
+export function inboxLinkParams(search: string): { filter: InboxFilter | null; item: string | null } {
+  const q = new URLSearchParams(search);
+  const f = q.get('filter');
+  const item = q.get('item');
+  return { filter: f && (INBOX_TABS as string[]).includes(f) ? (f as InboxFilter) : null, item: item && item.length <= 300 ? item : null };
+}
 
 /** The dashboard decision behind a `decision` item (for approve / reject in place). */
 export function decisionOf(item: Pick<InboxItem, 'reply'>): Pick<DashboardDecision, 'kind' | 'ref'> | null {

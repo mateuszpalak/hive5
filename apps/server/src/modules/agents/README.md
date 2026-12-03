@@ -625,8 +625,22 @@ storage and the switch-on check in `decide-and-report.ts`.
   - *Resume after reset chosen up front* (`longFlow.resumeAfterReset`, default off): a 95 % pause
     of such a run is scheduled right away (`resume_at` = reset + 1 min, `decided_by` = the person
     who switched the mode on). The budget stop itself always waits for a person; restarts stay D31.
-- **Not yet (later PLQ-561 PRs):** Inbox / run page / notices
-  (PR 3), the workflow node and the
+- **Reporting (PR 3, `decision-report.ts`):** who sees a decision: the person it is reported to
+  (the run's acting user) and the members of the run's conversation, only while they may read the
+  run (`access.ts`: a DM's decisions never reach an admin outside it, D11). Admins who may read the
+  run may act on it from the run page. Inbox contributor `agents.decisions`: one `agent_decision`
+  item per flow (`flow:<flowId>`, filters "Agent decisions" and "Agent activity", never "Needs a
+  decision"), timed by the newest decision so it comes back unread on a new one.
+  `GET /api/agents/flows/:flowId/decisions` (the details panel; decisions on readable runs plus
+  `actionable` ids), `GET /api/agents/runs/:runId/decisions` (also `actionable`),
+  `POST /api/agents/decisions/:id/confirm` ("OK, keep it": `decided` → `confirmed`, app session
+  only, idempotent, 409 `agent_decision_changed` after a change, emits `agent.decision.changed`).
+  Dashboard counter `agentDecisions` ("Agents decided for you": unreviewed decisions reported to
+  the viewer). When a flow ends (a single run's `agent.run.finished`, a workflow run's terminal
+  `workflow.run.updated`) or parks (95 % pause, flow budget stop) with unreviewed decisions, each
+  person they were reported to gets one notification of kind `agent` whose link ends in
+  `#agent-decisions`: a plain (non-sticky) Notice Island notice without the decision sound.
+- **Not yet (later PLQ-561 PRs):** the workflow node and the
   per-workflow default (PR 5, including the engine call to `checkFlowBudget`), revision runs
   (PR 6). Refuse-and-continue for tool approvals (PR 8) is below.
 

@@ -229,7 +229,7 @@ describe('who may change a decision', () => {
     const token = await t.auth.createApiToken(bartek.user.id, 'script');
     const byToken = await change(token.token, d.id, { key: 'B' });
     expect(byToken.status).toBe(403);
-    expect(byToken.body.error?.key).toBe('decisionChangeApiToken');
+    expect(byToken.body.error?.key).toBe('agentDecisionAppOnly');
     // the org owner is not a member of the DM: the decision does not exist for them
     expect((await change(ala.token, d.id, { key: 'B' })).status).toBe(404);
     expect((await change(dorota.token, d.id, { key: 'B' })).status).toBe(404);
@@ -250,7 +250,7 @@ describe('who may change a decision', () => {
     // dorota reads the public channel but cannot write there
     const reader = await change(dorota.token, d1.id, { key: 'B' });
     expect(reader.status).toBe(403);
-    expect(reader.body.error?.key).toBe('decisionChangeNotAllowed');
+    expect(reader.body.error?.key).toBe('agentDecisionNotYours');
     const admin = await change(ala.token, d1.id, { key: 'B' });
     expect(admin.status).toBe(200);
     await settled(agents().getHandle(admin.body.revisionRunId!)!);
