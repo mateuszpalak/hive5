@@ -3,7 +3,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { ChevronDown, Coins } from 'lucide-react';
 import type { RunTriggerKind } from '@hive/contracts';
 import { formatDate, formatNumber } from '@/shell';
-import { Card, CardHeader, cn, Select, Spinner } from '@/ui';
+import { Card, CardHeader, cn, Collapse, Select, Spinner } from '@/ui';
 import { useAgentUsage, useRunUsage } from './api';
 import { formatCost, formatTokens, formatTotals, preview, relativeTime, RUN_TRIGGER_LABEL, totalTokens } from './format';
 import type { AgentDetails, UsageTotals } from './types';
@@ -157,7 +157,7 @@ export function RunUsageSummary({ runId }: { runId: string }) {
         </span>
         <ChevronDown className={cn('size-4 shrink-0 text-subtle transition-transform', open && 'rotate-180')} aria-hidden />
       </button>
-      {open && (
+      <Collapse open={open}>
         <div className="overflow-x-auto border-t border-border">
           <table className="w-full text-xs tabular-nums">
             <thead className="text-muted">
@@ -184,7 +184,7 @@ export function RunUsageSummary({ runId }: { runId: string }) {
             </tbody>
           </table>
         </div>
-      )}
+      </Collapse>
     </div>
   );
 }

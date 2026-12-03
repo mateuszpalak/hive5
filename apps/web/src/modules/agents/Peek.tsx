@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useNavigate } from '@tanstack/react-router';
 import { Check, ExternalLink } from 'lucide-react';
 import { useWsEvent, useWsTopic } from '@/shell';
-import { Button, Markdown, Spinner, StatusText, agentStatus } from '@/ui';
+import { Button, Markdown, Spinner, StatusText, agentStatus, usePresence } from '@/ui';
 import { useAgentRuns, useMarkSeen } from './api';
 import { RunStatusBadge } from './components';
 import { relativeTime } from './format';
@@ -60,6 +60,7 @@ export function AgentPeek({ agent, children }: { agent: AgentDetails; children: 
     closeTimer.current = window.setTimeout(() => setOpen(false), CLOSE_DELAY_MS);
   };
   useEffect(() => clear, []);
+  const presence = usePresence<HTMLDivElement>(open);
 
   return (
     <div
@@ -93,13 +94,16 @@ export function AgentPeek({ agent, children }: { agent: AgentDetails; children: 
       }}
     >
       {children}
-      {open &&
+      {presence.mounted &&
         pos &&
         createPortal(
           <div
+            ref={presence.ref}
             role="dialog"
+            data-state={presence.state}
+            inert={!open}
             aria-label={t('peek.label', { name: agent.name })}
-            className="fixed z-50 w-[min(22rem,calc(100vw-24px))] rounded-xl border border-border bg-surface p-3 text-fg shadow-pop"
+            className="fixed z-50 w-[min(22rem,calc(100vw-24px))] motion-pop rounded-xl border border-border bg-surface p-3 text-fg shadow-pop"
             style={{ top: pos.top, left: pos.left }}
             onMouseEnter={clear}
             onMouseLeave={scheduleClose}

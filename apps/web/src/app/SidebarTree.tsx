@@ -17,7 +17,7 @@ import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } 
 import { CSS } from '@dnd-kit/utilities';
 import { Building2, ChevronDown, ChevronRight, Ellipsis, Folder, FolderInput, FolderMinus, FolderPlus, MoveDown, MoveUp, Pencil, RotateCcw, Trash2 } from 'lucide-react';
 import type { SidebarGroup } from '@hive/contracts';
-import { CountBadge, Menu, cn, toast, type MenuItem } from '@/ui';
+import { Collapse, CountBadge, Menu, cn, toast, type MenuItem } from '@/ui';
 import { createGroup, deleteGroup, moveGroup, moveItem, newGroupId, renameGroup, type ItemPlace, type SidebarGroupsApi } from './sidebar-groups';
 import { shellMessages } from './messages';
 
@@ -347,8 +347,8 @@ export function SidebarTreeGroup(props: SidebarTreeGroupProps) {
           </span>
         )}
       </div>
-      {!collapsed && (
-        <div role="group" className="mt-1 space-y-px">
+      <Collapse open={!collapsed}>
+        <div role="group" className="space-y-px pt-1">
           <SortableContext items={ids.map((i) => ITEM + i)} strategy={verticalListSortingStrategy}>
             {children}
           </SortableContext>
@@ -358,7 +358,7 @@ export function SidebarTreeGroup(props: SidebarTreeGroupProps) {
             </p>
           )}
         </div>
-      )}
+      </Collapse>
     </div>
   );
 }
