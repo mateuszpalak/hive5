@@ -296,7 +296,8 @@ function RunRow({ run }: { run: AutomationRunRecord }) {
               </Badge>
             )}
           </span>
-          {run.error ? <span className="block truncate text-xs text-danger">{run.error}</span> : <span className="block truncate text-xs text-muted">{summary(run)}</span>}
+          {/* PLQ-574: a run without the owner's device shows the translated reason, not the stored English one */}
+          {run.error && !run.runnerHold ? <span className="block truncate text-xs text-danger">{run.error}</span> : <span className="block truncate text-xs text-muted">{summary(run)}</span>}
         </span>
         <span className="hidden text-xs text-subtle sm:block">{duration(run.startedAt, run.finishedAt)}</span>
         {open ? <ChevronDown className="size-4 text-subtle" /> : <ChevronRight className="size-4 text-subtle" />}
