@@ -201,6 +201,14 @@ export function routable(message: Message, channel: Pick<ChannelRow, 'kind' | 'a
   return opts.words === false || routerWords(text).length > 0;
 }
 
+/** why the author's scoring call did not run (`payer_skipped`, shown in the router log) */
+const PAYER_SKIPPED = {
+  no_account: 'The author has no connected account',
+  limit: 'The author limit is used up',
+  no_device: 'None of the author devices is online',
+  device_outdated: 'The author device runs an older Hive5 app',
+} as const;
+
 export class ChannelRouter {
   readonly #ctx: ModuleContext;
   readonly #chat: Chat;
@@ -287,8 +295,9 @@ export class ChannelRouter {
       .quickJudge({ orgId: channel.orgId, payerUserId: authorId, provider, system: JUDGE_SYSTEM, prompt })
       .catch((err: Error) => ({ ok: false as const, reason: 'error' as const, error: err.message }));
     if (!judged.ok) {
-      if (judged.reason === 'no_account' || judged.reason === 'limit')
-        await log('payer_skipped', { reason: judged.reason === 'no_account' ? 'The author has no connected account' : 'The author limit is used up', candidates });
+      // PLQ-571 (D60 f2): the scoring runs on the author's own device; none online = no answer
+      if (judged.reason === 'no_account' || judged.reason === 'limit' || judged.reason === 'no_device' || judged.reason === 'device_outdated')
+        await log('payer_skipped', { reason: PAYER_SKIPPED[judged.reason], candidates });
       else await log('judge_failed', { reason: judged.error ?? 'Judging failed', candidates });
       return null;
     }

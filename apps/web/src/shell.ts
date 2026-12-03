@@ -9,7 +9,6 @@ export { useSidebarFilter } from './app/sidebar-filter';
 export { REST_GROUP, arrangeGroups, createGroup, deleteGroup, groupOf, moveGroup, moveItem, newGroupId, nudgeItem, renameGroup, useSidebarGroups, type SidebarGroupsApi } from './app/sidebar-groups';
 export { SidebarTree, SidebarTreeGroup, SidebarTreeItem, SidebarTreeMore, SidebarTreeOverlay, itemMoveMenu, useGroupActions, type GroupCopy, type TreeContainer } from './app/SidebarTree';
 export { TopBarSlot, TopBarButton, type TopBarSlotName } from './app/top-bar-slots';
-export { RightPanel, useRightPanel, useRightSidebarOpen, type RightPanelProps, type RightPanelState } from './app/right-panel';
 export { CreateProjectDialog } from './app/CreateProjectDialog';
 export { PickProjectState } from './app/PickProjectState';
 export { useProjectRepos } from './app/use-project-repos';
@@ -20,7 +19,6 @@ export {
   type NavItem,
   type SidebarSection,
   type SidebarFilter,
-  type RightSidebarSection,
   type SettingsPanel,
   type SettingsCard,
   type SettingsCardSlot,

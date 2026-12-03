@@ -159,4 +159,9 @@ export interface QuickJudgeInput {
   timeoutMs?: number;
 }
 
-export type QuickJudgeResult = { ok: true; text: string; model: string | null } | { ok: false; reason: 'no_account' | 'limit' | 'unavailable' | 'error'; error?: string };
+/**
+ * PLQ-571 (D60 f2): the call runs on an online device the payer owns. `no_device`: they have none
+ * online; `device_outdated`: their online devices run a Hive5 app without judge jobs.
+ */
+export type QuickJudgeResult =
+  { ok: true; text: string; model: string | null } | { ok: false; reason: 'no_account' | 'limit' | 'unavailable' | 'error' | 'no_device' | 'device_outdated'; error?: string };

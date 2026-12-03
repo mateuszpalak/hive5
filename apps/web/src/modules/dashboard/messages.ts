@@ -6,6 +6,7 @@ export const dashboardMessages = defineMessages(
   {
     nav: 'Dashboard',
     customize: 'Customize the dashboard',
+    more: 'More',
     'view.overview': 'Overview',
     'view.inbox': 'Inbox',
     'widget.ask': 'Ask an agent',
@@ -370,6 +371,7 @@ export const dashboardMessages = defineMessages(
   {
     nav: 'Pulpit',
     customize: 'Dostosuj pulpit',
+    more: 'Więcej',
     'view.overview': 'Przegląd',
     'view.inbox': 'Skrzynka',
     'widget.ask': 'Poproś agenta',

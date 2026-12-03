@@ -78,6 +78,8 @@ export interface DraftErrorView {
   hint: string | null;
   /** a link to the AI accounts settings (no account connected) */
   settingsLink: boolean;
+  /** PLQ-571: a link to Settings, Devices (the draft runs on the person's own device, none is online) */
+  devicesLink?: boolean;
 }
 
 export function isAbort(err: unknown): boolean {
@@ -89,6 +91,10 @@ export function draftErrorView(err: unknown): DraftErrorView {
   switch (err.code) {
     case 'payer_no_account':
       return { message: tr('draft.error.noAccount'), hint: tr('draft.error.noAccountHint'), settingsLink: true };
+    case 'payer_no_device':
+      return (err.details as { reason?: unknown } | undefined)?.reason === 'device_outdated'
+        ? { message: tr('draft.error.deviceOutdated'), hint: tr('draft.error.deviceOutdatedHint'), settingsLink: false, devicesLink: true }
+        : { message: tr('draft.error.noDevice'), hint: tr('draft.error.noDeviceHint'), settingsLink: false, devicesLink: true };
     case 'limit_exhausted':
       return { message: tr('draft.error.limit'), hint: tr('draft.error.limitHint'), settingsLink: false };
     case 'workflow_draft_failed': {

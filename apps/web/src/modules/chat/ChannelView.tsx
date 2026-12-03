@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { Navigate, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Archive, ArchiveRestore, Hash, Lock, MessageCircle, Search, Users } from 'lucide-react';
+import { Archive, ArchiveRestore, Forward, Hash, Info, Lock, MessageCircle, MoreHorizontal, Search, Users } from 'lucide-react';
 import type { ChatConversationSummary, Id } from '@hive/contracts';
-import { HandoffDialog, ModuleSlot, platform, TopBarSlot, useRightPanel, useServerCapability, useSession, useTyping, useWsTopic, detectMac, isModalOpen, matchesShortcut } from '@/shell';
-import { Avatar, Button, ConfirmDialog, EmptyState, FullPageSpinner, ILLUSTRATIONS, PlushArt, StatusText, agentStatus, personStatus, resolveAgentAvatar, toast } from '@/ui';
+import { HandoffDialog, ModuleSlot, platform, TopBarSlot, useServerCapability, useSession, useTyping, useWsTopic, detectMac, isModalOpen, matchesShortcut } from '@/shell';
+import { Avatar, Button, ConfirmDialog, Dialog, EmptyState, FullPageSpinner, ILLUSTRATIONS, Menu, PlushArt, StatusText, agentStatus, personStatus, resolveAgentAvatar, toast } from '@/ui';
 import { ApiError } from '@/shell';
 import { chatApi, chatKeys } from './api';
 import { patchChannel } from './cache';
@@ -18,7 +18,7 @@ import { NotificationMenu } from './components/NotificationMenu';
 import { TtlCountdown } from './components/TtlCountdown';
 import { ThreadPanel } from './components/ThreadPanel';
 import { ChatProfileLink } from './components/ProfileLink';
-import { ChatRightPanel } from './components/ChatRightPanel';
+import { ChatProfileDialog } from './components/ChatProfileDialog';
 import { TypingLine } from './components/TypingLine';
 import { ChannelOptions } from './panel/ChannelOptions';
 import { DmOptions } from './panel/DmOptions';
@@ -97,8 +97,9 @@ function ChannelView({ channelId }: { channelId: Id }) {
   const typing = useTyping(channelId);
   const batching = useAgentBatching(channelId, null, conversationId);
   const send = useSendMessage(channelId, null, { conversationId });
-  // the conversation's options live in the right sidebar (channels PLQ-464, DMs PLQ-465)
-  const rightPanel = useRightPanel();
+  // the conversation's options (channels PLQ-464, DMs PLQ-465): a dialog from the header's name and "…" menu (D61)
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  useEffect(() => setDetailsOpen(false), [channelId]);
   const [handoff, setHandoff] = useState<{ prompt: string; agentId: Id | null } | null>(null);
   const post = usePostMessage(channelId, null, { conversationId });
   const [searching, setSearching] = useState(false);
@@ -472,7 +473,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
             </div>
           </div>
         )}
-        <header className="flex h-14 shrink-0 items-center gap-3 border-b border-border px-4 md:px-5">
+        <header className="flex h-14 shrink-0 items-center gap-2 border-b border-border px-3 sm:gap-3 sm:px-4 md:px-5">
           {peer ? (
             <ChatProfileLink target={peer} name={title} className="flex shrink-0 items-center rounded-full transition-[filter] hover:brightness-95">
               <ChannelIcon channel={channel} me={user.id} />
@@ -484,11 +485,11 @@ function ChannelView({ channelId }: { channelId: Id }) {
           )}
           <button
             type="button"
-            className="min-w-24 flex-1 text-left"
-            // opens the right sidebar with the conversation's options (PLQ-464 / PLQ-465)
-            onClick={() => rightPanel.setOpen(true)}
+            className="min-w-16 flex-1 text-left sm:min-w-24"
+            // opens the conversation's options (PLQ-464 / PLQ-465, D61)
+            onClick={() => setDetailsOpen(true)}
             title={direct ? t('dmDetails') : t('channelDetails')}
-            aria-controls="right-sidebar"
+            aria-haspopup="dialog"
           >
             <h1 className="truncate text-[15px] font-semibold">{title}</h1>
             {peerStatus ? (
@@ -507,9 +508,23 @@ function ChannelView({ channelId }: { channelId: Id }) {
               />
             )}
             {isMember && <NotificationMenu channel={channel} />}
-            <Button variant="ghost" size="icon-sm" aria-label={t('search')} title={t('search')} onClick={() => setSearching(true)}>
+            {/* phones: in the "…" menu, so the header fits */}
+            <Button variant="ghost" size="icon-sm" className="max-sm:hidden" aria-label={t('search')} title={t('search')} onClick={() => setSearching(true)}>
               <Search className="size-4" />
             </Button>
+            <Menu
+              align="end"
+              items={[
+                { label: direct ? t('dmDetails') : t('channelDetails'), icon: <Info />, onSelect: () => setDetailsOpen(true) },
+                { label: t('search'), icon: <Search />, onSelect: () => setSearching(true) },
+                ...(agentPeer && isMember ? [{ label: t('handoff'), icon: <Forward />, onSelect: () => setHandoff({ prompt: '', agentId: agentPeer.id }) }] : []),
+              ]}
+              trigger={(p) => (
+                <Button {...p} ref={p.ref as never} variant="ghost" size="icon-sm" aria-label={t('more')} title={t('more')}>
+                  <MoreHorizontal className="size-4" />
+                </Button>
+              )}
+            />
           </div>
         </header>
         {!direct && <TtlCountdown channel={channel} canExtend={isMember && canWrite} className="mx-4 mt-2 self-start" />}
@@ -619,46 +634,47 @@ function ChannelView({ channelId }: { channelId: Id }) {
         />
       )}
 
-      {/* the right sidebar: the profile clicked in the conversation (PLQ-463) on top of the channel's options (PLQ-464) */}
-      <ChatRightPanel
-        channelId={channel.id}
-        options={
-          direct
-            ? {
-                title: t('dmDetails'),
-                content: (
-                  <DmOptions
-                    channel={channel}
-                    title={title}
-                    agentId={agentPeer?.id ?? null}
-                    showRunner={showRunner}
-                    tabs={
-                      tabsEnabled
-                        ? {
-                            list: tabList,
-                            current: currentTab,
-                            canWrite: tabsProps.canWrite,
-                            creating: createTab.isPending,
-                            onNew: tabsProps.onNew,
-                            onSelect: selectTab,
-                            onClose: closeTab,
-                            onArchive: archiveTab,
-                            onReopen: reopenTab,
-                          }
-                        : null
-                    }
-                    imported={
-                      tabImport && currentTab
-                        ? { meta: tabImport, mine: tabImport.importedBy === user.id, busy: continueImport.isPending, onContinue: () => continueImport.mutate(currentTab.id) }
-                        : null
-                    }
-                    onHandoff={agentPeer && isMember ? () => setHandoff({ prompt: '', agentId: agentPeer.id }) : null}
-                  />
-                ),
-              }
-            : { title: t('channelDetails'), content: <ChannelOptions channel={channel} canManage={canManage} showRunner={showRunner} canWrite={canWrite && isMember} /> }
-        }
-      />
+      {/* the conversation's options (PLQ-464 / PLQ-465) as a dialog (D61); a profile clicked in it stacks on top */}
+      <Dialog open={detailsOpen} onClose={() => setDetailsOpen(false)} title={direct ? t('dmDetails') : t('channelDetails')} size="md">
+        {direct ? (
+          <DmOptions
+            channel={channel}
+            title={title}
+            agentId={agentPeer?.id ?? null}
+            showRunner={showRunner}
+            tabs={
+              tabsEnabled
+                ? {
+                    list: tabList,
+                    current: currentTab,
+                    canWrite: tabsProps.canWrite,
+                    creating: createTab.isPending,
+                    onNew: tabsProps.onNew,
+                    onSelect: selectTab,
+                    onClose: closeTab,
+                    onArchive: archiveTab,
+                    onReopen: reopenTab,
+                  }
+                : null
+            }
+            imported={
+              tabImport && currentTab ? { meta: tabImport, mine: tabImport.importedBy === user.id, busy: continueImport.isPending, onContinue: () => continueImport.mutate(currentTab.id) } : null
+            }
+            onHandoff={
+              agentPeer && isMember
+                ? () => {
+                    setDetailsOpen(false);
+                    setHandoff({ prompt: '', agentId: agentPeer.id });
+                  }
+                : null
+            }
+          />
+        ) : (
+          <ChannelOptions channel={channel} canManage={canManage} showRunner={showRunner} canWrite={canWrite && isMember} />
+        )}
+      </Dialog>
+      {/* the profile clicked in the conversation (PLQ-463) */}
+      <ChatProfileDialog resetKey={channel.id} />
 
       {!direct && (
         <ModuleSlot

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams, useRouterState } from '@tanstack/react-router';
 import { Bot, ChevronRight, Laptop, Pencil, Play, Plug, Power, PowerOff, Server, ShieldCheck, Sparkles, UserCheck } from 'lucide-react';
 import { DEFAULT_AGENT_INVOCATION_POLICY } from '@hive/contracts';
-import { PublishButton, RightPanel, RunnerSelect, runnerLabel, ServerSandboxWarning, useProjectRepos, useRunnerDeviceList, useServerCapability, useSession } from '@/shell';
+import { PublishButton, RunnerSelect, runnerLabel, ServerSandboxWarning, useProjectRepos, useRunnerDeviceList, useServerCapability, useSession } from '@/shell';
 import { Badge, Button, Card, CardHeader, cn, EmptyState, HoldButton, Kbd, Markdown, Select, Spinner, StatusText, Textarea, agentStatus, toast } from '@/ui';
 import { useAgent, useAgentOptions, useAgentRuns, useApprovals, useMarkSeen, useSetAgentDisabled, useStartRun } from './api';
 import { AgentNetworkSummary } from './network';
@@ -357,8 +357,9 @@ function Details({ agent }: { agent: AgentDetails }) {
 }
 
 /**
- * The "Agent profile" block: the agent page's right sidebar, and the agent profile other screens
- * show through the `profile.agent` slot (the chat's right sidebar, PLQ-463).
+ * The "Agent profile" block: the agent page's profile column (beside the runs on wide screens, below
+ * them on narrow ones, D61), and the agent profile other screens show through the `profile.agent`
+ * slot (the chat's profile dialog, PLQ-463).
  */
 export function AgentProfileBlock({ agent, canManage }: { agent: AgentDetails; canManage: boolean }) {
   return (
@@ -461,29 +462,34 @@ export function AgentPage() {
         </div>
       )}
       <div className="flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-4xl space-y-4 p-4 sm:p-6">
-          {pending.map((a) => (
-            <ApprovalCard key={a.id} approval={a} />
-          ))}
-          <AgentProposals agent={agent} canManage={canManage} />
-          {canManage && <AgentSetupCard agent={agent} onFirstTask={() => setTaskFocus((n) => n + 1)} />}
-          <StartRun agent={agent} focusSignal={taskFocus} />
-          <Card>
-            <CardHeader title={tr('page.history')} description={list.length ? undefined : tr('page.noHistory')} />
-            {list.length > 0 && (
-              <ul className="divide-y divide-border">
-                {list.map((r) => (
-                  <RunRow key={r.id} run={r} />
-                ))}
-              </ul>
-            )}
-          </Card>
+        <div className="mx-auto grid w-full max-w-6xl gap-4 p-4 sm:p-6 xl:grid-cols-[minmax(0,1fr)_22rem] xl:items-start">
+          <div className="min-w-0 space-y-4">
+            {pending.map((a) => (
+              <ApprovalCard key={a.id} approval={a} />
+            ))}
+            <AgentProposals agent={agent} canManage={canManage} />
+            {canManage && <AgentSetupCard agent={agent} onFirstTask={() => setTaskFocus((n) => n + 1)} />}
+            <StartRun agent={agent} focusSignal={taskFocus} />
+            <Card>
+              <CardHeader title={tr('page.history')} description={list.length ? undefined : tr('page.noHistory')} />
+              {list.length > 0 && (
+                <ul className="divide-y divide-border">
+                  {list.map((r) => (
+                    <RunRow key={r.id} run={r} />
+                  ))}
+                </ul>
+              )}
+            </Card>
+          </div>
+          {/* the agent's profile (details, usage, feedback, memory, autonomy, permission rules): beside the runs on wide screens, below them otherwise (D61) */}
+          <aside aria-labelledby="agent-profile-heading" className="min-w-0 space-y-4">
+            <h2 id="agent-profile-heading" className="px-1 text-sm font-semibold text-muted">
+              {tr('page.profile')}
+            </h2>
+            <AgentProfileBlock agent={agent} canManage={canManage} />
+          </aside>
         </div>
       </div>
-      {/* the right sidebar (PLQ-444): ⌥⌘\ / the top bar on desktop, the header's button on phones */}
-      <RightPanel title={tr('page.profile')}>
-        <AgentProfileBlock agent={agent} canManage={canManage} />
-      </RightPanel>
     </div>
   );
 }
