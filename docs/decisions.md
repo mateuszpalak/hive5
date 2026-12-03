@@ -69,6 +69,9 @@ follows in code and product), **links**.
 | [D52](#d52) | 2026-12-02 | Code review with another model than the author: "different from the author" rule, per-provider limits, one payer |
 | [D53](#d53) | 2026-12-02 | Agent isolation: native sandbox everywhere first, containers as an opt-in runner mode later |
 | [D54](#d54) | 2026-12-02 | External workspace tools (herdr, Orca, Rex) share one adapter layer and the D12/D46 rules; each is its own experimental feature, off by default |
+| [D55](#d55) | 2026-12-02 | Agent network allowlist on by default; Hive5's own tools through a pinned MCP origin |
+| [D56](#d56) | 2026-12-02 | Network access per agent: narrow freely, widen only where the org admin permits |
+| [D57](#d57) | 2026-12-03 | "Decide and report" for very long flows: the agent picks its recommended option, people review and change it on a click |
 | [D58](#d58) | 2026-12-03 | Merging a pull request and pushing to the default branch are stop rules |
 
 ---
@@ -1271,6 +1274,7 @@ follows in code and product), **links**.
   `docs/HIVE5-CORE.md` §9.7, §9.8, §9.10, §10.1, `protocol.ts` and the OpenRPC schema.
 - **Links:** PLQ-560, PLQ-555, PLQ-536, D53, `docs/HIVE5-CORE.md` §9.7.
 
+<a id="d56"></a>
 ## D56 (2026-12-02) Network access per agent: narrow freely, widen only where the org admin permits
 
 - **Context:** the owner asked (PLQ-562) that network access depend on the agent and be chosen when
@@ -1301,6 +1305,7 @@ follows in code and product), **links**.
   Supersedes nothing; extends D53 and D55.
 - **Links:** PLQ-562, PLQ-536, PLQ-555, PLQ-560, D5, D53, D55.
 
+<a id="d57"></a>
 ## D57 (2026-12-03) "Decide and report" for very long flows: the agent picks its recommended option, people review and change it on a click
 
 - **Context:** very long flows (overnight work, long workflows) stop at every question an agent
@@ -1360,6 +1365,8 @@ follows in code and product), **links**.
   default branch was a separate task (answer e, D58). Extends D19 and D30; does not change D5, D7, D17,
   D28, D31, D33, D35.
 - **Links:** PLQ-561, D5, D7, D9, D10, D11, D16, D17, D19, D28, D30, D31, D32, D33, D35, D40.
+  Delivered in PRs #209-#218 with migrations 259, 264, 268, 271, 274 (agents) and 507, 511
+  (workflows).
 
 <a id="d58"></a>
 ## D58 (2026-12-03) Merging a pull request and pushing to the default branch are stop rules
