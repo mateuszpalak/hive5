@@ -2,7 +2,7 @@ import '@xyflow/react/dist/style.css';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useBlocker, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { Background, BackgroundVariant, Controls, MiniMap, ReactFlow, ReactFlowProvider, useEdgesState, useNodesState, useReactFlow, type Connection } from '@xyflow/react';
-import { AlertTriangle, ArrowLeft, CheckCircle2, Gauge, History, Play, Save, Sparkles, Store } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, CheckCircle2, Gauge, History, Laptop, Play, Save, Sparkles, Store } from 'lucide-react';
 import type { Id, JsonObject, WorkflowDraftResponse, WorkflowGraph, WorkflowNodeKind } from '@hive/contracts';
 import { api, RightPanel, useRightSidebarOpen, useServerCapability, useSession } from '@/shell';
 import { Badge, Button, cn, ConfirmDialog, Dialog, EmptyState, FullPageSpinner, Input, Menu, toast } from '@/ui';
@@ -32,6 +32,7 @@ import { formatDateTime, NODE_KIND_META, PALETTE } from './meta';
 import { RunsList } from './RunsList';
 import { StartRunDialog } from './StartRunDialog';
 import { LongFlowChip, LongFlowDialog } from './LongFlowSettings';
+import { RunWhereDialog } from './RunWhereSettings';
 import type { Catalog, GraphIssue, WorkflowDetail } from './types';
 import { useQueryClient } from '@tanstack/react-query';
 import { PublishButton } from '@/shell';
@@ -180,6 +181,8 @@ function Editor({ detail, catalog, draft }: { detail: WorkflowDetail; catalog: C
   const decideSupported = useServerCapability('workflow-decide-and-report') === true;
   const [showLongFlow, setShowLongFlow] = useState(false);
   const canSetLongFlow = detail.workflow.createdBy === user.id || hasRole('admin');
+  // PLQ-574 (D60, b2): "Where to run" for automatic starts (same people as the long flow default)
+  const [showRunWhere, setShowRunWhere] = useState(false);
   // a draft has no saved gates yet: the person edits their own draft freely until it is saved
   const lockedGates = useMemo(() => (isDraft ? new Set<string>() : lockedApprovalIds(detail.workflow.graph, hasRole('admin'))), [isDraft, detail.workflow.graph, hasRole]);
   const savedEdgeIds = useMemo(() => (isDraft ? new Set<string>() : new Set(detail.workflow.graph.edges.map((e) => e.id))), [isDraft, detail.workflow.graph]);
@@ -516,6 +519,9 @@ function Editor({ detail, catalog, draft }: { detail: WorkflowDetail; catalog: C
                   )}
                 </Button>
               )}
+              <Button variant="ghost" size="sm" icon={<Laptop className="size-4" />} onClick={() => setShowRunWhere(true)} title={tr('runWhere.title')}>
+                <span className="hidden md:inline">{tr('runWhere.button')}</span>
+              </Button>
               <Button variant="ghost" size="sm" onClick={() => setShowRuns(true)}>
                 {tr('runs')}
               </Button>
@@ -657,6 +663,16 @@ function Editor({ detail, catalog, draft }: { detail: WorkflowDetail; catalog: C
       </Dialog>
       {showLongFlow && !isDraft && (
         <LongFlowDialog open onClose={() => setShowLongFlow(false)} workflowId={detail.workflow.id as Id} current={detail.workflow.longFlow ?? null} canEdit={canSetLongFlow} />
+      )}
+      {showRunWhere && !isDraft && (
+        <RunWhereDialog
+          open
+          onClose={() => setShowRunWhere(false)}
+          workflowId={detail.workflow.id as Id}
+          authorId={detail.workflow.createdBy}
+          current={detail.workflow.runWhere ?? null}
+          canEdit={canSetLongFlow}
+        />
       )}
       <Dialog open={showRuns} onClose={() => setShowRuns(false)} title={tr('runs2', { name: detail.workflow.name })} size="lg">
         <RunsList filter={{ workflowId: detail.workflow.id }} showWorkflow={false} />

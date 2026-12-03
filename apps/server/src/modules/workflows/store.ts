@@ -41,7 +41,9 @@ const j = (db: Queryable, v: unknown) => db.json(v as never);
 // definitions
 // ---------------------------------------------------------------------------------------------
 
-interface DefinitionRow extends Omit<WorkflowDefinition, 'longFlow'> {
+interface DefinitionRow extends Omit<WorkflowDefinition, 'longFlow' | 'runWhere'> {
+  /** PLQ-574 (D60, b2): "Where to run" for automatic starts (null = any device of the author) */
+  runWhere: string | null;
   sourceRef: string | null;
   archivedAt: string | null;
   /** PLQ-561 (D57): the workflow's "Decide and report" default */
@@ -69,6 +71,7 @@ function toDefinition(row: DefinitionRow): DefinitionView {
     sourceRef: row.sourceRef,
     archivedAt: row.archivedAt,
     longFlow: longFlowDefaultOf(row),
+    runWhere: row.runWhere ?? null,
   };
 }
 
@@ -88,6 +91,42 @@ export async function setDefinitionLongFlow(db: Queryable, id: Id, settings: Dec
         UPDATE workflows SET long_flow = NULL, long_flow_set_by = NULL, long_flow_set_at = NULL
         WHERE id = ${id} RETURNING *`;
   return row ? toDefinition(row) : null;
+}
+
+/** PLQ-574 (D60, b2): set a workflow's "Where to run" (null = any online device of the author). */
+export async function setDefinitionRunWhere(db: Queryable, id: Id, runWhere: string | null): Promise<DefinitionView | null> {
+  const [row] = await db<DefinitionRow[]>`UPDATE workflows SET run_where = ${runWhere} WHERE id = ${id} RETURNING *`;
+  return row ? toDefinition(row) : null;
+}
+
+/**
+ * PLQ-574 (D60, a1): runs whose latest step of a node is parked without a runner
+ * (`meta.runnerHold`), optionally only those whose payer is `payerId` in `orgId`.
+ */
+export async function runnerHeldSteps(db: Queryable, opts: { orgId?: Id; payerId?: Id } = {}): Promise<{ runId: Id; orgId: Id; actingUserId: Id | null; stepId: Id; nodeId: string; hold: unknown }[]> {
+  return db<{ runId: Id; orgId: Id; actingUserId: Id | null; stepId: Id; nodeId: string; hold: unknown }[]>`
+    SELECT r.id AS run_id, r.org_id, r.acting_user_id, s.id AS step_id, s.node_id, s.meta->'runnerHold' AS hold
+    FROM workflow_steps s JOIN workflow_runs r ON r.id = s.run_id
+    WHERE s.status = 'blocked' AND s.meta ? 'runnerHold' AND r.status NOT IN ('succeeded', 'failed', 'cancelled')
+      ${opts.orgId ? db`AND r.org_id = ${opts.orgId}` : db``}
+      ${opts.payerId ? db`AND r.acting_user_id = ${opts.payerId}` : db``}
+      AND s.attempt = (SELECT max(attempt) FROM workflow_steps x WHERE x.run_id = s.run_id AND x.node_id = s.node_id)
+    ORDER BY r.started_at`;
+}
+
+/**
+ * PLQ-574 (D60, b2): a waiting run of this workflow started by the same schedule (provenance kind
+ * `schedule`, same source) whose step waits for a runner: a newer occurrence folds into it.
+ */
+export async function scheduleRunWaitingForRunner(db: Queryable, workflowId: Id, sourceId: string | null): Promise<{ runId: Id; stepId: Id; meta: JsonObject } | null> {
+  const [row] = await db<{ runId: Id; stepId: Id; meta: JsonObject }[]>`
+    SELECT r.id AS run_id, s.id AS step_id, s.meta
+    FROM workflow_runs r JOIN workflow_steps s ON s.run_id = r.id
+    WHERE r.workflow_id = ${workflowId} AND r.status NOT IN ('succeeded', 'failed', 'cancelled')
+      AND r.provenance->>'kind' = 'schedule' AND coalesce(r.provenance->>'sourceId', '') = ${sourceId ?? ''}
+      AND s.status = 'blocked' AND s.meta->'runnerHold'->>'state' = 'waiting'
+    ORDER BY r.started_at LIMIT 1`;
+  return row ?? null;
 }
 
 export async function listDefinitions(db: Queryable, orgId: Id, opts: { projectId?: Id | null; includeArchived?: boolean } = {}): Promise<DefinitionView[]> {

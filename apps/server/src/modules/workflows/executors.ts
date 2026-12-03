@@ -2,6 +2,9 @@ import type { Actor, Agent, AgentRunEvent, CreateTaskInput, Id, JsonObject, Know
 import {
   AGENT_DECISION_IMPACTS,
   describeProvenance,
+  describeRunnerHold,
+  isUnattendedProvenance,
+  parseRunnerHold,
   payerBlockReason,
   provenanceHasOwnerAuthority,
   MAX_AGENT_DECISION_QUESTION_CHARS,
@@ -14,10 +17,12 @@ import {
   type AuthorModel,
   type ChoiceKey,
   type ReviewerSpec,
+  type RunnerHold,
+  unattendedRunnerOf,
 } from '@hive/contracts';
 import type { AppContext, AppPlugin } from '@hive/plugin-sdk';
 import type { ModuleContext, ServerMessage } from '../../sdk.ts';
-import { renderServerMessage, sm } from '../../sdk.ts';
+import { agentServerMode, renderServerMessage, sm } from '../../sdk.ts';
 import { evaluate, toStr, truthy } from './expression.ts';
 import { classifyEdge, decisionOptions, type DecisionOption, type GraphIndex } from './graph.ts';
 import { stepLongFlowRequest } from './long-flow.ts';
@@ -270,10 +275,97 @@ async function remoteAgentStep(ec: ExecContext, ref: { id: string; slug: string 
 /**
  * Provenance of an agent step (PLAN §15.1 p.3b): kind `workflow`, source = the run. The step acts
  * with the owner's authority only when the run itself does: a run started by a webhook, an
- * event or a third person never does; such steps also never run on a person's device.
+ * event or a third person never does. Where such a step runs is `stepRunner` (D60).
  */
 export function agentStepAuthority(run: Pick<RunRow, 'id' | 'provenance'>): RunProvenance {
   return { kind: 'workflow', sourceId: run.id, onBehalfOfOwner: provenanceHasOwnerAuthority(run.provenance) };
+}
+
+/** started by an event, a schedule, a webhook or without the owner's authority (D60, b1) */
+export function isUnattendedRun(run: Pick<RunRow, 'provenance' | 'startedByKind'>): boolean {
+  return isUnattendedProvenance(run.provenance) || run.startedByKind === 'system';
+}
+
+/**
+ * PLQ-574 (D60, b2 with b1): where an agent step runs.
+ *
+ * - a handed-off step: the executor's choice (they accepted it, so it is attended);
+ * - a run started by hand with the owner's authority: the step's runner (PLAN §4a), else the
+ *   agent's default, as before;
+ * - an unattended run (event, schedule, webhook, or no owner authority): the workflow's "Where to
+ *   run" on the author's (payer's) devices through `resolveRunRunner` (start `unattended`, queue
+ *   `workflow`): a device with a working sandbox and the network restriction, never the
+ *   organization server (the transitional server mode has neither, so it never takes such a run).
+ *   No such device online: a hold (`waiting` up to 24 h, or `blocked`). Still no owner authority
+ *   (D5): only the place changes.
+ *
+ * A step that waited before (a device came online, `runnerDeadline` in its meta) keeps the first
+ * deadline, so waking up does not restart the 24 h.
+ */
+export async function stepRunner(
+  ec: Pick<ExecContext, 'ctx' | 'run' | 'step' | 'input'>,
+  handedOff: { runnerTarget?: string } | null,
+): Promise<{ ok: true; runnerTarget: string; unattended: boolean } | { ok: false; hold: RunnerHold }> {
+  if (handedOff) return { ok: true, runnerTarget: handedOff.runnerTarget ?? '', unattended: false };
+  if (!isUnattendedRun(ec.run)) return { ok: true, runnerTarget: s(ec.input['runner']), unattended: false };
+  const payerId = ec.run.actingUserId;
+  if (!payerId) return { ok: false, hold: { state: 'blocked', reason: 'no_device' } };
+  const def = await store.getDefinition(ec.ctx.db, ec.run.workflowId);
+  const runners = ec.ctx.services.optional('runners');
+  const devices = runners?.runRunnerDevices ? await runners.runRunnerDevices(payerId, ec.run.orgId) : null;
+  const placed = unattendedRunnerOf({ payerUserId: payerId, runWhere: def?.runWhere ?? null, devices, serverMode: agentServerMode(ec.ctx.config) });
+  if (placed.kind === 'run') return { ok: true, runnerTarget: placed.runnerTarget, unattended: true };
+  const hold = placed.hold;
+  if (hold.state !== 'waiting') return { ok: false, hold };
+  // a1: the wait keeps the deadline of the first attempt; past it, the step is blocked
+  const first = typeof ec.step.meta['runnerDeadline'] === 'string' ? ec.step.meta['runnerDeadline'] : null;
+  const coalesced = typeof ec.step.meta['runnerCoalesced'] === 'number' ? ec.step.meta['runnerCoalesced'] : 0;
+  if (first && new Date(first).getTime() <= Date.now()) return { ok: false, hold: { state: 'blocked', reason: 'timeout', deviceId: hold.deviceId } };
+  return { ok: false, hold: { ...hold, ...(first ? { deadline: new Date(first).toISOString() } : {}), ...(coalesced ? { coalesced } : {}) } };
+}
+
+/**
+ * PLQ-574 (D60, a1): park an agent step without a runner. The step is `blocked` with
+ * `runnerHold` (meta and output: the run page shows it with "Hand off…"); a device of the payer
+ * coming online starts it again (`WorkflowEngine.resumeRunnerHolds`), the sweep turns a passed
+ * deadline into `blocked` (`timeout`). A blocked hold tells the payer on the Notice Island.
+ */
+export async function parkForRunner(ec: Pick<ExecContext, 'ctx' | 'run' | 'node' | 'workflowName' | 'log'>, hold: RunnerHold): Promise<StepOutcome> {
+  const payerId = ec.run.actingUserId;
+  ec.log(describeRunnerHold(hold));
+  if (hold.state === 'blocked' && payerId) await notifyRunnerBlocked(ec.ctx, { runId: ec.run.id, payerId, title: `${ec.workflowName}: ${ec.node.label || ec.node.id}`, hold });
+  const info: JsonObject = { runnerHold: hold as unknown as JsonObject, ...(payerId ? { payerId } : {}) };
+  return { status: 'blocked', output: info, meta: info };
+}
+
+/** The payer's Notice Island entry for a step that cannot run on any of their devices (a1). */
+export async function notifyRunnerBlocked(ctx: ModuleContext, input: { runId: Id; payerId: Id; title: string; hold: RunnerHold }): Promise<void> {
+  if (input.hold.state !== 'blocked') return;
+  try {
+    const locale = await ctx.identity.localeOf(input.payerId);
+    await ctx.bus.emit(
+      'notification',
+      {
+        notification: {
+          id: crypto.randomUUID(),
+          // waiting for a person (hand off, add a device): the Notice Island keeps it until handled
+          kind: 'approval',
+          title: renderServerMessage(locale, sm('notify.workflowNoRunner', { title: input.title.slice(0, 200) })),
+          body: renderServerMessage(locale, sm(`runnerHold.${input.hold.reason}`)),
+          link: `/workflows/runs/${input.runId}`,
+          createdAt: new Date().toISOString(),
+        },
+      },
+      { audience: { users: [input.payerId] } },
+    );
+  } catch (err) {
+    ctx.log.warn({ err, runId: input.runId }, 'runner hold notification failed');
+  }
+}
+
+/** The stored hold of a step (meta), or null. */
+export function stepRunnerHold(step: Pick<StepRow, 'meta'>): RunnerHold | null {
+  return parseRunnerHold(step.meta['runnerHold']);
 }
 
 /** `context.stepExecutors[nodeId]` set by an accepted handoff (WorkflowsService.handoffStep) */
@@ -397,12 +489,15 @@ export const agentExecutor: Executor = async (ec) => {
   // runner per step (PLAN §4a), or the executor of an accepted handoff (PLAN §5a)
   const handedOff = stepExecutor(ec.run.context, ec.node.id);
   const authority = agentStepAuthority(ec.run);
-  const requestedRunner = handedOff?.runnerTarget || s(ec.input['runner']) || '';
-  const runnerTarget = authority.onBehalfOfOwner ? requestedRunner : 'server';
   if (handedOff) ec.log('Another person runs the step (handoff)');
   if (!authority.onBehalfOfOwner) {
-    ec.log(`Run started without the owner permissions (${describeProvenance(ec.run.provenance)}); the agent runs on the server with the least permissions`);
+    ec.log(`Run started without the owner permissions (${describeProvenance(ec.run.provenance)}); the agent runs with the least permissions`);
   }
+  // PLQ-574 (D60): an unattended start runs on the author's device chosen in "Where to run"
+  const placed = await stepRunner(ec, handedOff);
+  if (!placed.ok) return parkForRunner(ec, placed.hold);
+  const runnerTarget = placed.runnerTarget;
+  if (placed.unattended) ec.log(`Automatic start: the agent runs on the author's device (${runnerTarget.slice('device:'.length) || runnerTarget})`);
   const retries = Math.min(Math.max(num(ec.input['retries'], 0), 0), 5);
   const timeoutMin = num(ec.input['timeoutMinutes'], 0);
   const workspace = s(ec.input['workspace']) === 'none' || s(ec.input['workspace']) === 'task_worktree' ? (s(ec.input['workspace']) as 'none' | 'task_worktree') : null;
@@ -596,6 +691,9 @@ export const decisionExecutor: Executor = async (ec) => {
   const actingUserId = ec.run.actingUserId;
   if (!actingUserId) return waitForPerson('No person whose account the agent could use: waiting for a person to choose');
   const authority = agentStepAuthority(ec.run);
+  // PLQ-574 (D60): an unattended start asks the agent on the author's device; without one a person chooses
+  const placed = await stepRunner(ec, null);
+  if (!placed.ok) return waitForPerson(`${describeRunnerHold(placed.hold)}: waiting for a person to choose`, { runnerHold: placed.hold as unknown as JsonObject });
   // the pick is not work: it never takes the flow's "plan first" stop
   const mode = decides ? await stepLongFlow(ec, { planStop: false, providers: [agent.provider] }) : ({ ok: true, request: undefined } as const);
   if (!mode.ok) return mode.outcome;
@@ -616,7 +714,7 @@ export const decisionExecutor: Executor = async (ec) => {
       provenance: authority,
       ...(workspace === 'none' || workspace === 'task_worktree' ? { workspace } : {}),
     },
-    ...(authority.onBehalfOfOwner ? {} : { runnerTarget: 'server' }),
+    ...(placed.runnerTarget ? { runnerTarget: placed.runnerTarget } : {}),
     ...(longFlow ? { longFlow } : {}),
     signal: ec.signal,
   });

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Agent, AgentsService, RunAgentOptions, StartWorkflowRunInput, WorkflowRun, WorkflowsService } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../test/helpers.ts';
+import { FakeRunners } from '../../../test/fake-runners.ts';
 import { checkRunState, commitStatusState, fetchCiChecks, mergeChecks } from './ci-checks.ts';
 import { automationsInternals } from './index.ts';
 import { actionProvenance, automationRunProvenance } from './provenance.ts';
@@ -104,6 +105,8 @@ describe('provenance of automation runs (integration)', () => {
   const agentId = randomUUID();
   const agentCalls: RunAgentOptions[] = [];
   const workflowStarts: StartWorkflowRunInput[] = [];
+  const runners = new FakeRunners();
+  let ownerDevice: string;
 
   beforeAll(async () => {
     t = await createTestApp({ modules: ['automations'], env: { HIVE_AUTOMATIONS_BACKGROUND: '0' } });
@@ -173,6 +176,9 @@ describe('provenance of automation runs (integration)', () => {
     const orgs = (await t.app.inject({ method: 'GET', url: '/api/orgs', headers: t.bearer(owner.token) })).json() as { orgs: { id: string }[] };
     orgId = orgs.orgs[0]!.id;
     await t.app.inject({ method: 'PATCH', url: `/api/orgs/${orgId}/members/${admin.id}`, headers: t.bearer(owner.token), payload: { role: 'admin' } });
+    // PLQ-574 (D60): the owner's sandboxed device with the network restriction
+    ownerDevice = runners.add(owner.id, orgId).id;
+    t.services.provide('runners', runners.service());
   });
 
   afterAll(() => t.close());
@@ -204,7 +210,7 @@ describe('provenance of automation runs (integration)', () => {
     return again.run;
   }
 
-  it('a webhook run records its provenance and runs the agent and workflow without owner authority', async () => {
+  it("a webhook run records its provenance and runs the agent (on the owner's device, D60) and workflow without owner authority", async () => {
     const automation = await create({ kind: 'webhook', source: 'github', event: 'pull_request.opened' });
     const { runIds } = await t.services.automations.emitTrigger({ orgId, kind: 'webhook', source: 'github', event: 'pull_request.opened', payload: { repo: 'acme/app' } });
     expect(runIds).toHaveLength(1);
@@ -212,7 +218,8 @@ describe('provenance of automation runs (integration)', () => {
     const run = await lastRun(automation.id);
     expect(run.provenance).toEqual({ kind: 'webhook', sourceId: 'github:pull_request.opened', onBehalfOfOwner: false });
     const call = agentCalls.at(-1)!;
-    expect(call.runnerTarget).toBe('server');
+    // PLQ-574: no longer forced to the server: the owner's device from "Where to run" (any of theirs)
+    expect(call.runnerTarget).toBe(`device:${ownerDevice}`);
     expect(call.context?.provenance).toEqual({ kind: 'webhook', sourceId: `automation:${automation.id}`, onBehalfOfOwner: false });
     expect(workflowStarts.at(-1)!.provenance).toEqual({ kind: 'webhook', sourceId: `automation:${automation.id}`, onBehalfOfOwner: false });
   });
@@ -228,6 +235,7 @@ describe('provenance of automation runs (integration)', () => {
     expect(theirs.statusCode, theirs.body).toBeLessThan(300);
     run = await lastRun(automation.id);
     expect(run.provenance).toMatchObject({ kind: 'user', actorId: admin.id, onBehalfOfOwner: false });
-    expect(agentCalls.at(-1)!.runnerTarget).toBe('server');
+    // without the owner's authority it is unattended for the owner: their device, sandboxed (D60, b1)
+    expect(agentCalls.at(-1)!.runnerTarget).toBe(`device:${ownerDevice}`);
   });
 });
