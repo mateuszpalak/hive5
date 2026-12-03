@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { CalendarDays, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { dateTimeFormat } from '@/shell';
-import { Button, cn } from '@/ui';
+import { Button, cn, usePresence } from '@/ui';
 import { tasksMessages } from './messages';
 
 const { t } = tasksMessages;
@@ -56,6 +56,7 @@ export function DueDateField({
   'aria-describedby'?: string;
 }) {
   const [open, setOpen] = useState(false);
+  const presence = usePresence<HTMLDivElement>(open);
   const selected = parseYmd(value);
   const today = useMemo(() => new Date(), [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const [month, setMonth] = useState(() => selected ?? today);
@@ -141,12 +142,15 @@ export function DueDateField({
           <X className="size-3.5" />
         </button>
       )}
-      {open && (
+      {presence.mounted && (
         <div
+          ref={presence.ref}
           id={dialogId}
           role="dialog"
+          data-state={presence.state}
+          inert={!open}
           aria-label={t('pickADueDate')}
-          className="absolute top-full right-0 z-40 mt-1 w-72 max-w-[calc(100vw-2rem)] animate-pop-in rounded-xl border border-border bg-surface p-3 shadow-pop"
+          className="absolute top-full right-0 z-40 mt-1 w-72 max-w-[calc(100vw-2rem)] motion-drop rounded-xl border border-border bg-surface p-3 shadow-pop"
         >
           <div className="mb-3 flex flex-wrap gap-1.5">
             {quick.map((q) => (
