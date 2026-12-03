@@ -1,7 +1,8 @@
-import { renderServerMessage, sm } from '../../sdk.ts';
+import { agentServerMode, renderServerMessage, sm } from '../../sdk.ts';
 import { actionProvenance, automationRunProvenance } from './provenance.ts';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import type { Actor, CreateTaskInput, EmitTriggerInput, HiveEventType, Id, Json, JsonObject, Task, TaskSourceKind } from '@hive/contracts';
+import type { Actor, CreateTaskInput, EmitTriggerInput, HiveEventType, Id, Json, JsonObject, RunnerHold, RunProvenance, Task, TaskSourceKind } from '@hive/contracts';
+import { describeRunnerHold, expiredRunnerHold, isUnattendedProvenance, unattendedRunnerOf } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import { INTERNAL_EVENTS } from './catalog.ts';
 import { matchesEventName, matchesFilter } from './filter.ts';
@@ -30,6 +31,14 @@ export function isNoChangesResult(result: string | null | undefined, customMarke
     .replace(/[\s.!…-]+/g, ' ')
     .trim();
   return rest.length <= 80;
+}
+
+/**
+ * PLQ-574 (D60, b2 with b1): does this start need the owner's runner? Only an automatic start
+ * (schedule, webhook, poll, event, or no owner authority) of an automation that runs an agent.
+ */
+export function needsUnattendedRunner(automation: Pick<AutomationDef, 'actions'>, provenance: RunProvenance | null): boolean {
+  return automation.actions.some((a) => a.kind === 'run_agent') && isUnattendedProvenance(provenance);
 }
 
 /** Events never used as triggers (too chatty or would loop). */
@@ -336,6 +345,17 @@ export class AutomationEngine {
       // v3 (PLAN §15.1 p.3b): why the run exists, and whether it acts with the owner's authority
       provenance: automationRunProvenance(automation, opts),
     };
+    // PLQ-574 (D60, b2 with b1): an automatic start of an agent action runs on the owner's device
+    const unattended = needsUnattendedRunner(automation, base.provenance);
+    if (unattended && opts.triggerKind === 'schedule') {
+      // a1: a missed occurrence folds into the run that already waits for the device
+      const waiting = await this.#runs.waitingOf(automation.id);
+      const folded = waiting ? await this.#runs.foldInto(waiting.id) : null;
+      if (folded) {
+        await this.#ctx.bus.emit('automation.run.finished', { run: redactRun(folded) }, { audience: { org: automation.orgId } });
+        return folded.id;
+      }
+    }
     let run: AutomationRunRecord;
     if (dedupeKey) {
       const res = await this.#runs.startDeduped({ ...base, dedupeKey });
@@ -348,12 +368,27 @@ export class AutomationEngine {
       run = await this.#runs.start({ ...base, dedupeKey: null });
     }
 
-    if (opts.triggerKind === 'schedule') this.#runningScheduled.add(automation.id);
     await this.#ctx.bus.emit('automation.run.started', { run: redactRun(run) }, { audience: { org: automation.orgId } });
+    let runnerTarget: string | null = null;
+    if (unattended) {
+      const placed = await this.#placeUnattended(automation);
+      if (placed.kind === 'hold') {
+        await this.#holdRun(automation, run, placed.hold);
+        return run.id;
+      }
+      runnerTarget = placed.runnerTarget;
+    }
+    this.#launch(automation, run, vars, opts, runnerTarget);
+    return run.id;
+  }
+
+  /** Execute a created run in the background (its runner is already decided). */
+  #launch(automation: AutomationDef, run: AutomationRunRecord, vars: JsonObject, opts: StartOptions, runnerTarget: string | null): void {
+    if (opts.triggerKind === 'schedule') this.#runningScheduled.add(automation.id);
     const parent = this.#chain.getStore();
     const chain: Chain = { automationIds: [...(parent?.automationIds ?? []), automation.id] };
     const p = this.#chain
-      .run(chain, () => this.#execute(automation, run, vars, opts))
+      .run(chain, () => this.#execute(automation, run, vars, opts, runnerTarget))
       .catch((err) => this.#ctx.log.error({ err, automationId: automation.id, runId: run.id }, 'automation run crashed'))
       .finally(() => {
         this.#inflight.delete(p);
@@ -362,10 +397,95 @@ export class AutomationEngine {
       });
     this.#inflight.add(p);
     this.#runPromises.set(run.id, p);
-    return run.id;
   }
 
-  async #execute(automation: AutomationDef, run: AutomationRunRecord, vars: JsonObject, opts: StartOptions): Promise<void> {
+  // ---------------------------------------------------------------------------------------------
+  // PLQ-574 (D60, b2 with b1, a1): automatic starts on the owner's device
+  // ---------------------------------------------------------------------------------------------
+
+  /** The owner's runner for an automatic start (`resolveRunRunner` through `unattendedRunnerOf`). */
+  async #placeUnattended(automation: AutomationDef): Promise<ReturnType<typeof unattendedRunnerOf>> {
+    const runners = this.#ctx.services.optional('runners');
+    const devices = runners?.runRunnerDevices ? await runners.runRunnerDevices(automation.ownerId, automation.orgId) : null;
+    return unattendedRunnerOf({ payerUserId: automation.ownerId, runWhere: automation.runWhere, devices, serverMode: agentServerMode(this.#ctx.config) });
+  }
+
+  /** Park a run without a runner: `waiting` (nothing executed yet) or `blocked` (owner told on the Notice Island). */
+  async #holdRun(automation: AutomationDef, run: AutomationRunRecord, hold: RunnerHold): Promise<void> {
+    const held = await this.#runs.hold(run.id, hold, describeRunnerHold(hold));
+    this.#ctx.log.info({ automationId: automation.id, runId: run.id, hold }, "automatic start waits for the owner's device");
+    await this.#afterRun(automation, held);
+    if (hold.state === 'blocked') await this.#notifyNoRunner(automation, hold);
+  }
+
+  async #notifyNoRunner(automation: AutomationDef, hold: RunnerHold): Promise<void> {
+    if (hold.state !== 'blocked') return;
+    const locale = await this.#ctx.identity.localeOf(automation.ownerId);
+    await this.#ctx.bus.emit(
+      'notification',
+      {
+        notification: {
+          id: crypto.randomUUID(),
+          // waiting for the owner (add a device, hand it off, "Where to run"): the Notice Island keeps it
+          kind: 'approval',
+          title: renderServerMessage(locale, sm('notify.automationNoRunner', { name: automation.name })),
+          body: renderServerMessage(locale, sm(`runnerHold.${hold.reason}`)),
+          link: `/automations/${automation.id}`,
+          createdAt: new Date().toISOString(),
+        },
+      },
+      { audience: { users: [automation.ownerId] } },
+    );
+  }
+
+  /**
+   * A device of `ownerId` came online: their waiting runs in the org (for this device, or for any
+   * of theirs) are placed again; the device now reports its sandbox and network restriction (b1).
+   */
+  async resumeWaiting(device: { id: Id; ownerId: Id; orgId: Id }): Promise<number> {
+    if (this.#closed) return 0;
+    let started = 0;
+    for (const waiting of await this.#runs.waiting({ orgId: device.orgId, ownerId: device.ownerId })) {
+      const hold = waiting.runnerHold;
+      if (!hold || hold.state !== 'waiting' || (!hold.anyDevice && hold.deviceId !== device.id)) continue;
+      const automation = await this.#repo.get(waiting.automationId);
+      if (!automation) continue;
+      const placed = await this.#placeUnattended(automation);
+      if (placed.kind === 'hold') {
+        // still waiting (keeps the first deadline), or now blocked (e.g. the device has no sandbox)
+        if (placed.hold.state === 'blocked') await this.#holdRun(automation, waiting, placed.hold);
+        continue;
+      }
+      const run = await this.#runs.unhold(waiting.id);
+      if (!run) continue; // another instance / event took it
+      const opts: StartOptions = {
+        triggerKind: run.triggerKind,
+        triggerEvent: run.triggerEvent,
+        source: automation.trigger.kind === 'webhook' || automation.trigger.kind === 'poll' ? automation.trigger.source : null,
+        payload: run.triggerPayload,
+      };
+      await this.#ctx.bus.emit('automation.run.started', { run: redactRun(run) }, { audience: { org: automation.orgId } });
+      this.#launch(automation, run, this.#vars(automation, opts), opts, placed.runnerTarget);
+      started++;
+    }
+    return started;
+  }
+
+  /** Waits past their deadline (24 h) become `blocked` (`timeout`) and the owner is told (a1). */
+  async expireWaiting(now: Date = new Date()): Promise<number> {
+    let expired = 0;
+    for (const waiting of await this.#runs.waiting()) {
+      const blocked = expiredRunnerHold(waiting.runnerHold ?? null, now);
+      if (!blocked) continue;
+      const automation = await this.#repo.get(waiting.automationId);
+      if (!automation) continue;
+      await this.#holdRun(automation, waiting, blocked);
+      expired++;
+    }
+    return expired;
+  }
+
+  async #execute(automation: AutomationDef, run: AutomationRunRecord, vars: JsonObject, opts: StartOptions, runnerTarget: string | null): Promise<void> {
     const steps: RunStep[] = [];
     let status: Exclude<AutomationRunStatus, 'running'> = 'succeeded';
     let error: string | null = null;
@@ -392,7 +512,7 @@ export class AutomationEngine {
         continue;
       }
       try {
-        const output = await this.#runAction(automation, run, action, vars);
+        const output = await this.#runAction(automation, run, action, vars, runnerTarget);
         record(index, action, output);
         if (output['task'] && typeof output['task'] === 'object') vars['task'] = output['task'];
         steps.push({ index, kind: action.kind, status: 'succeeded', output, error: null, startedAt, finishedAt: new Date().toISOString() });
@@ -457,7 +577,7 @@ export class AutomationEngine {
   // Actions
   // ---------------------------------------------------------------------------------------------
 
-  async #runAction(automation: AutomationDef, run: AutomationRunRecord, action: AutomationActionDef, vars: JsonObject): Promise<JsonObject> {
+  async #runAction(automation: AutomationDef, run: AutomationRunRecord, action: AutomationActionDef, vars: JsonObject, unattendedRunner: string | null): Promise<JsonObject> {
     const owner: Actor = { kind: 'user', id: automation.ownerId };
     const services = this.#ctx.services;
     switch (action.kind) {
@@ -476,9 +596,10 @@ export class AutomationEngine {
         const prompt = `${instruction}\n\n<trigger_data>\n${payloadText}\n</trigger_data>` + NO_CHANGES_HINT;
         const projectId = typeof vars['projectId'] === 'string' && vars['projectId'] ? vars['projectId'] : undefined;
         const taskId = typeof getPath(vars, 'task.id') === 'string' ? (getPath(vars, 'task.id') as string) : undefined;
-        // least privilege for webhook / event / third-person runs: server runner, no owner authority
+        // webhook / event / third-person runs: no owner authority (D5). PLQ-574 (D60): an automatic
+        // start runs on the owner's device placed at the run's start ("Where to run", b1)
         const provenance = actionProvenance(automation.id, run);
-        const runnerTarget = provenance.onBehalfOfOwner ? action.runner : 'server';
+        const runnerTarget = unattendedRunner ?? action.runner;
         // PLQ-457 (D36): the repository the webhook named (GitHub repo / Sentry project) is the run's repository
         const repoId = await this.#repoOf(automation.orgId, projectId, vars);
         const handle = await agents.runAgent(agentId, {

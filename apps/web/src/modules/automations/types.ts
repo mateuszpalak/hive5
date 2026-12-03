@@ -78,6 +78,8 @@ export interface AutomationInput {
   actions: AutomationActionDef[];
   ownerId?: Id;
   dedupeKey?: string;
+  /** PLQ-574 (D60, b2): `device:<id>` of the owner, or null = any online device of the owner */
+  runWhere?: string | null;
 }
 
 export interface EventOption {

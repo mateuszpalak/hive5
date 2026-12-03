@@ -15,8 +15,10 @@ import type { RunTriggerKind } from './types.ts';
  * THE RULE: a run without the owner's authority still uses the owner's account to execute, but
  * its agent steps get `context.provenance.onBehalfOfOwner = false` (the agents module then gives
  * them the least-privileged identity: no owner-private knowledge or memories, no auto-approved
- * tools) and always run on the server, never on the owner's device. Workflows started by such a
- * run inherit the provenance (and with it the restriction).
+ * tools). PLQ-574 (D60): automatic starts (schedule, webhook, poll, event, or no owner authority)
+ * run on the owner's device chosen in "Where to run", only with a working sandbox and the network
+ * restriction, never on the server. Workflows started by such a run inherit the provenance (and
+ * with it the restriction).
  */
 export function automationRunProvenance(
   automation: { id: Id; ownerId: Id },

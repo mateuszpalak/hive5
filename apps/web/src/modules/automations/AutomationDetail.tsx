@@ -372,6 +372,13 @@ function StepRow({ step }: { step: RunStep }) {
 
 function summary(run: AutomationRunRecord): string {
   if (run.status === 'running') return t('inProgress');
+  // PLQ-574 (D60, a1): an automatic start without the owner's device
+  const hold = run.runnerHold;
+  if (run.status === 'waiting' && hold?.state === 'waiting') {
+    const waits = t('runnerHold.waiting', { deadline: formatDateTime(hold.deadline) });
+    return hold.coalesced ? `${waits} ${t('runnerHold.coalesced', { count: hold.coalesced })}` : waits;
+  }
+  if (run.status === 'blocked' && hold?.state === 'blocked') return t(`runnerHold.${hold.reason}`);
   if (run.status === 'no_changes') return run.output && 'reason' in run.output && run.output['reason'] === 'duplicate' ? t('alreadyHandledBefore') : t('noChangesNothingWasPublished');
   const done = run.steps.filter((s) => s.status === 'succeeded').length;
   return t('actionsDone', { done, count: run.steps.length });

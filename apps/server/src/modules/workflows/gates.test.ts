@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { FakeRunners } from '../../../test/fake-runners.ts';
 import type { AgentsService, AutomationsService, ChatService, Id, TasksService, WorkflowEdge, WorkflowGraph, WorkflowNode, WorkflowNodeKind, WorkflowRun } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../test/helpers.ts';
 import type { WorkflowEngine } from './engine.ts';
@@ -80,6 +81,9 @@ function decide(runId: Id, token: string, decision: 'approve' | 'reject', extra:
 
 const req = (d: Detail, id: string) => d.approvals.at(-1)!.card!.requirements.find((r) => r.id === id);
 
+const runners = new FakeRunners();
+let ownerDevice: Id;
+
 beforeAll(async () => {
   t = await createTestApp({ modules: ['workflows'], env: {} });
   tasks = new FakeTasks(t.bus);
@@ -103,6 +107,9 @@ beforeAll(async () => {
   cara = { token: c.token, id: c.user.id };
   const orgs = (await t.app.inject({ method: 'GET', url: '/api/orgs', headers: t.bearer(owner.token) })).json() as { orgs: { id: Id }[] };
   orgId = orgs.orgs[0]!.id;
+  // PLQ-574 (D60): automatic starts run on the author's sandboxed device
+  ownerDevice = runners.add(owner.id, orgId).id;
+  t.services.provide('runners', runners.service());
   const p = await t.app.inject({ method: 'POST', url: '/api/projects', headers: t.bearer(owner.token), payload: { name: 'Gates' } });
   projectId = (p.json() as { project: { id: Id } }).project.id;
   const reviewer = agents.add({ ...agentFixture(orgId, 'reviewer', 'Reviewer'), ownerId: bob.id }, () => ({ result: 'LGTM' }));
@@ -406,7 +413,8 @@ describe('run provenance (p.3b)', () => {
     expect(trusted.runnerTarget).toBe('my-device');
     expect(trusted.context?.provenance).toEqual({ kind: 'workflow', sourceId: mine.id, onBehalfOfOwner: true });
 
-    // started for a webhook (e.g. by an automation): no owner authority, server runner only
+    // started for a webhook (e.g. by an automation): no owner authority; PLQ-574 (D60): on the
+    // author's device from "Where to run" (sandboxed, network restricted), no longer the server
     const hook = await t.services.workflows.startRun({
       workflowId: id,
       orgId,
@@ -416,7 +424,7 @@ describe('run provenance (p.3b)', () => {
     const done = await waitFor(hook.id, (r) => r.status === 'succeeded');
     expect(done.provenance).toEqual({ kind: 'webhook', sourceId: 'github:pull_request.opened', onBehalfOfOwner: false });
     const untrusted = agents.callsFor('worker').at(-1)!.options;
-    expect(untrusted.runnerTarget).toBe('server');
+    expect(untrusted.runnerTarget).toBe(`device:${ownerDevice}`);
     expect(untrusted.context?.provenance).toEqual({ kind: 'workflow', sourceId: hook.id, onBehalfOfOwner: false });
     expect(done.steps.find((s) => s.nodeId === 'work')!.log).toContain('without the owner permissions (Webhook)');
     // listed runs carry provenance too
