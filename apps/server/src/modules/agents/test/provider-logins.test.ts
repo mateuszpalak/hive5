@@ -53,7 +53,7 @@ async function waitFor<T>(fn: () => Promise<T | null | undefined | false> | T | 
 }
 
 async function startApp(env: Record<string, string>): Promise<{ t: TestApp; base: string }> {
-  const t = await createTestApp({ modules: ['agents', 'runners'], env: { HIVE_AGENT_RUNTIME: 'sdk', ...env } });
+  const t = await createTestApp({ modules: ['agents', 'runners', 'dashboard'], env: { HIVE_AGENT_RUNTIME: 'sdk', HIVE_DASHBOARD_BACKGROUND: '0', ...env } });
   await t.app.listen({ host: '127.0.0.1', port: 0 });
   const addr = t.app.server.address();
   return { t, base: `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 0}` };
@@ -100,7 +100,7 @@ describe('without the transitional server mode (default)', () => {
   const devices: FakeDevice[] = [];
 
   beforeAll(async () => {
-    ({ t, base } = await startApp({ HIVE_PLUGINS_DIR: pluginsDir }));
+    ({ t, base } = await startApp({ HIVE_PLUGINS_DIR: pluginsDir, HIVE_LEGACY_SERVER_RUNTIME: '0' }));
     ala = await t.login('ala@provider-logins.test', 'Ala');
     bob = await t.login('bob@provider-logins.test', 'Bob');
     orgId = (await t.identity.listOrgs(ala.user.id))[0]!.id;
@@ -197,6 +197,10 @@ describe('without the transitional server mode (default)', () => {
     const limits = await api<{ limits: ProviderLimits }>('GET', '/api/agents/providers/claude/limits', ala.token);
     expect(limits.body.limits).toMatchObject({ windows: [{ id: 'five_hour', usedPercent: 41 }], origin: { kind: 'device', deviceId: dev!.id, deviceName: 'Ala laptop' } });
     expect((await providers.latestLimits([ala.user.id], 'claude')).get(ala.user.id)?.origin).toMatchObject({ kind: 'device', deviceName: 'Ala laptop' });
+    // the dashboard's "My limits" shows the same reading, never a server CLI read
+    const dash = await api<{ limits: ProviderLimits | null }>('GET', '/api/dashboard', ala.token);
+    expect(dash.body.limits).toMatchObject({ windows: [{ usedPercent: 41 }], origin: { kind: 'device', deviceName: 'Ala laptop' } });
+    expect((await api<{ limits: ProviderLimits | null }>('GET', '/api/dashboard', bob.token)).body.limits).toBeNull();
   });
 
   it('a stored server login is shown as deprecated and removed only on request', async () => {
