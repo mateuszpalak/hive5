@@ -21,6 +21,7 @@ export function agentsDashboard(
     flowBudgets?: DecisionSource;
     plans?: DecisionSource;
     autoDecided?: (orgId: Id, userId: Id) => Promise<{ today: number; since: string }>;
+    agentDecisions?: (orgId: Id, userId: Id) => Promise<{ unreviewed: number; today: number; latestRunId: Id | null }>;
   } = {},
 ): DashboardContributor {
   const usage = createUsageService(db);
@@ -90,6 +91,7 @@ export function agentsDashboard(
       const usageCounters = await usage.dashboard({ orgId: q.orgId, userId: q.userId, isAdmin: roleAtLeast(q.role, 'admin') });
       // PLQ-430: tool calls allowed without asking the viewer today (rules + autonomy levels)
       const autoDecided = extra.autoDecided ? await extra.autoDecided(q.orgId, q.userId).catch(() => null) : null;
+      const agentDecisions = extra.agentDecisions ? await extra.agentDecisions(q.orgId, q.userId).catch(() => null) : null;
 
       return {
         decisions,
@@ -97,6 +99,7 @@ export function agentsDashboard(
         counters: {
           usage: usageCounters,
           ...(extra.autoDecided ? { autoDecided } : {}),
+          ...(extra.agentDecisions ? { agentDecisions } : {}),
           agents: {
             working: busy.filter((b) => b.status === 'working').length,
             blocked: busy.filter((b) => b.status === 'blocked').length,

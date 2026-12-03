@@ -2,7 +2,6 @@ import {
   changeAgentDecisionSchema,
   exhaustedLimitWindow,
   resolveRunPayer,
-  roleAtLeast,
   type AgentDecision,
   type AgentDecisionChangeConflict,
   type AgentDecisionChangeDelivery,
@@ -18,7 +17,8 @@ import {
 import type { FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { badRequest, conflict, forbidden, HttpError, notFound, sm, type ModuleContext } from '../../sdk.ts';
-import { createRunAccess, runChannelId } from './access.ts';
+import { createRunAccess } from './access.ts';
+import { canActOnDecision } from './decision-report.ts';
 import { decisionAudience, getDecision, getRunLongFlow } from './decide-and-report.ts';
 import * as repo from './repo.ts';
 import { followUpContext, type ResultReviews, type ReviewActor } from './reviews.ts';
@@ -33,9 +33,9 @@ import type { AgentRunDetails } from './types.ts';
  * `changeAgentDecisionSchema` / `ChangeAgentDecisionResponse` in `@hive/contracts`).
  *
  * - Who: an app session (never a personal API token, like D28 / D35) of the person the decision is
- *   reported to, or of someone who could have answered the question (people who can write in its
- *   conversation; DMs: only the members). An admin only where they may read the run's content:
- *   never in someone else's DM (D11). Others get 403, people who cannot see the run 404.
+ *   reported to, a member of its conversation, or an admin, and only while they may read the run's
+ *   content (never someone else's DM, D11): the same rule as "OK, keep it" (`canActOnDecision`).
+ *   Others get 403, people who cannot see the run 404.
  * - First click wins (like D30): a conditional UPDATE `decided | confirmed → change_requested`;
  *   a second, different click gets 409 `decision_already_changed` with who changed it; the same
  *   `requestId` returns the stored result. A decision whose revision already ended (`applied` /
@@ -139,7 +139,7 @@ export class DecisionChanges {
   // ---- the click -------------------------------------------------------------------------------
 
   async change(id: Id, actor: ReviewActor, orgId: Id, body: ChangeAgentDecisionRequest): Promise<ChangeAgentDecisionResponse> {
-    if (actor.client === 'api') throw forbidden(sm('decisionChangeApiToken'));
+    if (actor.client === 'api') throw forbidden(sm('agentDecisionAppOnly'));
     const { db } = this.#ctx;
     const decision = await getDecision(db, id);
     if (!decision || decision.orgId !== orgId) throw notFound(sm('agentDecisionNotFound'));
@@ -147,7 +147,7 @@ export class DecisionChanges {
     if (!run) throw notFound(sm('agentDecisionNotFound'));
     const may = await this.#mayChange(actor.id, decision, run);
     if (may === 'hidden') throw notFound(sm('agentDecisionNotFound'));
-    if (may === 'forbidden') throw forbidden(sm('decisionChangeNotAllowed'));
+    if (may === 'forbidden') throw forbidden(sm('agentDecisionNotYours'));
 
     const replay = await this.#replay(id, actor, orgId, body.requestId);
     if (replay) return replay;
@@ -195,26 +195,16 @@ export class DecisionChanges {
   }
 
   /**
-   * Who may click: the person the decision is reported to; in a conversation the people who could
-   * answer there (DM: members only; other channels: who can write, and admins, who may read it);
-   * without a conversation admins. Nobody who cannot read the run's content (D11).
+   * Who may click: the same rule as "OK, keep it" and the `actionable` ids the UI gets
+   * (`canActOnDecision`, PR 3): readers of the run's content (D11: never someone else's DM, admins
+   * included) who are the person it is reported to, a member of its conversation, or an admin.
    */
   async #mayChange(userId: Id, d: AgentDecision, run: AgentRunDetails): Promise<'ok' | 'forbidden' | 'hidden'> {
     const role = await this.#ctx.auth.getOrgRole(userId, d.orgId);
     if (!role || !(await this.#access.canRead(userId, run, role))) return 'hidden';
-    if (userId === d.principalId) return 'ok';
-    const channelId = runChannelId(run) ?? d.channelId;
-    const admin = roleAtLeast(role, 'admin');
-    if (!channelId) return admin ? 'ok' : 'forbidden';
     const chat = this.#ctx.services.optional('chat');
-    const channel = chat ? await chat.getChannel(channelId).catch(() => null) : null;
-    if (!chat || !channel) return 'forbidden';
-    if (channel.kind === 'dm' || channel.kind === 'group_dm') {
-      const members = await chat.getChannelUserIds(channelId).catch(() => [] as Id[]);
-      return members.includes(userId) ? 'ok' : 'forbidden';
-    }
-    if (await chat.canWrite(userId, channelId).catch(() => false)) return 'ok';
-    return admin ? 'ok' : 'forbidden';
+    const members = async (channelId: Id) => new Set(chat ? await chat.getChannelUserIds(channelId).catch(() => [] as Id[]) : []);
+    return (await canActOnDecision({ decision: d, run, viewer: { userId, role } }, { access: this.#access, members })) ? 'ok' : 'forbidden';
   }
 
   /** the same request id: the stored result (only for the same person and the same decision) */
@@ -461,7 +451,7 @@ export class DecisionChanges {
     // the click came from an app session; the person is re-checked against the run before it starts
     const actor: ReviewActor = { id: d.change.by.id, name: user?.name || user?.email || d.change.by.name, client: 'web' };
     try {
-      if ((await this.#mayChange(actor.id, d, run)) !== 'ok') throw forbidden(sm('decisionChangeNotAllowed'));
+      if ((await this.#mayChange(actor.id, d, run)) !== 'ok') throw forbidden(sm('agentDecisionNotYours'));
       await this.#assertPayer(actor.id, run);
       await this.#assertFlowOpen(d);
       await this.#startRevision(d, run, actor, d.change.requestId || d.id);
@@ -523,7 +513,7 @@ export function registerDecisionChangeRoutes(ctx: ModuleContext, changes: Decisi
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
     const actor = actorOf(req);
     // refused before the body is even looked at: a token never changes a decision
-    if (actor.client === 'api') throw forbidden(sm('decisionChangeApiToken'));
+    if (actor.client === 'api') throw forbidden(sm('agentDecisionAppOnly'));
     const body = changeAgentDecisionSchema.parse(req.body);
     return changes.change(id, actor, auth.org(req).id, body);
   });

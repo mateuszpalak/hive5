@@ -215,6 +215,18 @@ export async function listDecisions(db: Queryable, query: { runId: Id } | { orgI
   return rows.map(decisionView);
 }
 
+/**
+ * PLQ-561 PR 3: recent decisions (newest first) the Inbox looks at for a person: those reported to
+ * them and those of conversations (the caller checks membership and run access).
+ */
+export async function listRecentDecisions(db: Queryable, query: { orgId: Id; userId: Id; days: number; limit: number }): Promise<AgentDecision[]> {
+  const rows = await db<DecisionRow[]>`${SELECT(db)}
+    WHERE d.org_id = ${query.orgId} AND d.created_at > now() - make_interval(days => ${query.days}) AND d.status <> 'superseded'
+      AND (d.principal_id = ${query.userId} OR d.channel_id IS NOT NULL)
+    ORDER BY d.created_at DESC, d.id DESC LIMIT ${query.limit}`;
+  return rows.map(decisionView);
+}
+
 const str = (v: unknown): string | null => (typeof v === 'string' && /^[0-9a-f-]{36}$/i.test(v) ? v : null);
 
 /** the audience of a decision's events: its conversation (D11: only its members) and the person reported to */

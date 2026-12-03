@@ -255,6 +255,7 @@ describe('collapse, state, response', () => {
       threads: 2,
       needs_action: 1,
       agent_activity: 0,
+      agent_decisions: 0,
       reminders: 0,
       drafts: 0,
     });
