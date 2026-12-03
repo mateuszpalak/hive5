@@ -303,7 +303,7 @@ export function usePaletteItems(open: boolean, query: string, extraCommands: Pal
         hint: 'Support',
         keywords: ['support', 'pomoc', 'help', 'błąd', 'bug', 'zgłoszenie', 'kontakt'],
         icon: LifeBuoy,
-        to: '/support#zglos-problem',
+        to: '/support?tab=report#zglos-problem',
       }),
     );
     out.push(

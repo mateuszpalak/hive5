@@ -354,7 +354,7 @@ function BarMenu({
       document.removeEventListener('keydown', onKey);
       window.removeEventListener('blur', onClose);
     };
-  }, [onClose]);
+  }, [onClose, ref]);
 
   const move = (e: React.KeyboardEvent) => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;

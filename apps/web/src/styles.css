@@ -835,8 +835,8 @@ details[open] > :not(summary) {
 }
 
 /*
- * Page components placed on the dark window chrome (a section's sub-items in the sidebar, e.g. the
- * Wiedza tree): the page tokens they use map to the sidebar palette, in both themes.
+ * Page components placed on the dark window chrome (e.g. the Notice Island's actions): the page
+ * tokens they use map to the sidebar palette, in both themes.
  */
 .on-chrome {
   --color-fg: #ffffff;

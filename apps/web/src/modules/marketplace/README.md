@@ -1,7 +1,7 @@
 # Web module: `marketplace`
 
 **Owner:** the `marketplace` module agent. `module.tsx` (currently a stub) default-exports
-`defineWebModule({ id: 'marketplace', routes, navItems, sidebarSections, settingsPanels, Provider, Background })`
+`defineWebModule({ id: 'marketplace', routes, navItems, settingsPanels, Provider, Background })`
 and is auto-registered by `import.meta.glob('./modules/*/module.tsx')`.
 
 - UI kit: `@/ui` (Button, Input, Dialog, Menu, Avatar, Badge, StatusDot, Tabs, Markdown, EmptyState, toast …).

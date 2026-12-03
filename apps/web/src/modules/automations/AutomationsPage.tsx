@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
-import { Bug, GitPullRequest, Newspaper, Plus, Search, Settings2, Zap } from 'lucide-react';
-import { useSectionSidebarOpen, useSession } from '@/shell';
-import { Avatar, Badge, Button, EmptyState, ILLUSTRATIONS, Input, PageHeader, Spinner, Switch, cn, toast } from '@/ui';
+import { Bug, CircleAlert, GitPullRequest, ListChecks, Newspaper, Plus, Power, Search, Settings2, Zap } from 'lucide-react';
+import { useSession } from '@/shell';
+import { Avatar, Badge, Button, EmptyState, ILLUSTRATIONS, Input, NavTabs, PageHeader, Spinner, Switch, cn, toast } from '@/ui';
 import { useAutomations, useOptions, useSaveAutomation } from './api';
 import { NextRun, RunStatusIcon, TriggerIcon } from './components';
 import { RUN_STATUS, TEMPLATES, describeTrigger, timeAgo, type TemplateId } from './logic';
-import type { AutomationsFilter } from './Sidebar';
+import type { AutomationsFilter } from './views';
 import type { AutomationDef } from './types';
 import { automationsMessages } from './messages';
 
@@ -23,11 +23,9 @@ export function AutomationsPage() {
   const options = useOptions();
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
-  // the view is in the URL (`?filter=`): the Automatyzacje section sidebar sets it on desktop (PLQ-445)
+  // the view is in the URL (`?filter=`): a tab of the screen (D59)
   const search = useSearch({ strict: false }) as { filter?: Filter };
   const filter: Filter = search.filter ?? 'all';
-  const setFilter = (f: Filter) => void navigate({ to: '/automations', search: (f === 'all' ? {} : { filter: f }) as never, replace: true });
-  const sidebarOpen = useSectionSidebarOpen();
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -37,7 +35,8 @@ export function AutomationsPage() {
       .filter((a) => !q || a.name.toLowerCase().includes(q) || a.description.toLowerCase().includes(q));
   }, [automations.data, project, filter, query]);
 
-  const failing = (automations.data ?? []).filter((a) => a.lastStatus === 'failed').length;
+  // the same project scope as the list
+  const failing = (automations.data ?? []).filter((a) => (!project || !a.projectId || a.projectId === project.id) && a.lastStatus === 'failed').length;
   const memberName = (id: string) => options.data?.members.find((m) => m.id === id)?.name;
 
   return (
@@ -60,6 +59,15 @@ export function AutomationsPage() {
             </Button>
           </>
         }
+      />
+      <NavTabs<Filter>
+        label={tr('automations')}
+        value={filter}
+        items={[
+          { id: 'all', label: tr('all'), icon: <ListChecks />, to: '/automations' },
+          { id: 'enabled', label: tr('on2'), icon: <Power />, to: '/automations', search: { filter: 'enabled' } },
+          { id: 'failing', label: tr('failing', { value: failing ? ` (${failing})` : '' }), icon: <CircleAlert />, to: '/automations', search: { filter: 'failing' } },
+        ]}
       />
 
       <div className="flex-1 overflow-y-auto">
@@ -86,25 +94,6 @@ export function AutomationsPage() {
                 <div className="relative min-w-48 flex-1">
                   <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-subtle" aria-hidden />
                   <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tr('searchAutomations')} className="pl-9" aria-label={tr('search')} />
-                </div>
-                <div className={cn('flex gap-1 rounded-lg bg-surface-2 p-1', sidebarOpen && 'md:hidden')} role="group" aria-label={tr('filter')}>
-                  {(
-                    [
-                      ['all', tr('all')],
-                      ['enabled', tr('on2')],
-                      ['failing', tr('failing', { value: failing ? ` (${failing})` : '' })],
-                    ] as const
-                  ).map(([id, label]) => (
-                    <button
-                      key={id}
-                      type="button"
-                      aria-pressed={filter === id}
-                      onClick={() => setFilter(id)}
-                      className={cn('rounded-md px-2.5 py-1 text-sm font-medium transition-colors', filter === id ? 'bg-surface text-fg shadow-sm' : 'text-muted hover:text-fg')}
-                    >
-                      {label}
-                    </button>
-                  ))}
                 </div>
               </div>
               {project && <p className="text-xs text-muted">{tr('showingAutomationsOfTheProject', { name: project.name })}</p>}

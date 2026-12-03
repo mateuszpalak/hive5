@@ -4,8 +4,9 @@ import { defineMessages } from '@/shell';
 export const teamMessages = defineMessages(
   'team',
   {
-    'nav.group': 'Team',
     teamLimits: 'Team limits',
+    'card.open': 'Open',
+    'card.pending': { one: '{count} request waits for your decision', other: '{count} requests wait for your decision' },
     'status.pending': 'Waiting for a decision',
     'status.accepted': 'Accepted',
     'status.running': 'In progress',
@@ -98,8 +99,14 @@ export const teamMessages = defineMessages(
     'detail.rejectComment': 'Comment when declining',
   },
   {
-    'nav.group': 'Zespół',
     teamLimits: 'Limity zespołu',
+    'card.open': 'Otwórz',
+    'card.pending': {
+      one: '{count} prośba czeka na Twoją decyzję',
+      few: '{count} prośby czekają na Twoją decyzję',
+      many: '{count} próśb czeka na Twoją decyzję',
+      other: '{count} prośby czekają na Twoją decyzję',
+    },
     'status.pending': 'Czeka na decyzję',
     'status.accepted': 'Przyjęte',
     'status.running': 'W toku',

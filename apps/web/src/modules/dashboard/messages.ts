@@ -49,7 +49,6 @@ export const dashboardMessages = defineMessages(
     'customize.down': 'Move down: {label}',
     'customize.show': 'Show widget {label}',
     // limits
-    'limits.teamLimits': 'Team limits',
     'limits.unknown': 'Limits unknown',
     'limits.unknownHint': 'Once you connect an account in Settings → AI accounts, you will see here how much limit you have left and when it resets.',
     'limits.stale': 'The data may be out of date: last read {when}.',
@@ -411,7 +410,6 @@ export const dashboardMessages = defineMessages(
     'customize.up': 'Przesuń wyżej: {label}',
     'customize.down': 'Przesuń niżej: {label}',
     'customize.show': 'Pokaż widżet {label}',
-    'limits.teamLimits': 'Limity zespołu',
     'limits.unknown': 'Limity nieznane',
     'limits.unknownHint': 'Po połączeniu konta w Ustawienia → Konta AI zobaczysz tu, ile limitu Ci zostało i kiedy się odnowi.',
     'limits.stale': 'Dane mogą być nieaktualne: ostatnio odczytane {when}.',

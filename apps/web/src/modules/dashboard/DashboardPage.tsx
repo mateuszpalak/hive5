@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRouter, useRouterState } from '@tanstack/react-router';
+import { useNavigate, useRouter, useRouterState } from '@tanstack/react-router';
 import { Activity, AlertTriangle, Bot, CheckCircle2, Inbox, LayoutDashboard, Rocket, Users, Workflow, XCircle } from 'lucide-react';
 import { PREVIEW_FEATURE_IDS, type DashboardActivityItem, type DashboardData, type DashboardSettings, type HiveEventType } from '@hive/contracts';
-import { api, useFeature, useRightPanel, useSectionSidebarOpen, useSession, ws, detectMac, isEditableTarget, isModalOpen, matchesShortcut } from '@/shell';
-import { Button, Card, CardHeader, EmptyState, PageHeader, Spinner, Tabs, cn, toast } from '@/ui';
+import { api, ModuleSlot, useFeature, useRightPanel, useSession, ws, detectMac, isEditableTarget, isModalOpen, matchesShortcut } from '@/shell';
+import { Button, Card, CardHeader, EmptyState, NavTabs, PageHeader, Spinner, toast } from '@/ui';
 import { InboxView } from './InboxView';
 import { relativeTime } from './inbox-logic';
 import { dashboardMessages } from './messages';
@@ -19,7 +19,7 @@ import { LimitsWidget } from './LimitsWidget';
 import { AskAgentWidget } from './AskAgentWidget';
 import { RecapWidget } from './RecapWidget';
 import { OnboardingBar } from './OnboardingBar';
-import { setDashboardTab, syncDashboardTabFromUrl, useDashboardTab, type DashboardTab } from './tab';
+import { dashboardTab, type DashboardTab } from './tab';
 
 const IS_MAC = detectMac();
 
@@ -65,14 +65,12 @@ export function DashboardPage() {
   const panel = useRightPanel();
   const openCustomize = () => panel.setOpen(true);
   const inboxOn = useFeature(PREVIEW_FEATURE_IDS.inbox);
-  // the view is shared with the Dashboard section sidebar, where its switch lives on desktop (PLQ-445)
-  const tabChoice = useDashboardTab();
-  // a link with `?tab=` (notification, the "Agents decided for you" counter) also works while the page is open
-  const search = useRouterState({ select: (s) => s.location.searchStr });
-  useEffect(() => syncDashboardTabFromUrl(), [search]);
-  const tab: DashboardTab = inboxOn ? tabChoice : 'overview';
-  const chooseTab = setDashboardTab;
-  const sidebarOpen = useSectionSidebarOpen();
+  // the view is in the URL (D59): /dashboard is the Overview, `?tab=inbox` the Inbox (tab bar, links from
+  // notifications and the status bar, back / forward)
+  const tabParam = useRouterState({ select: (s) => (s.location.search as Record<string, unknown>)['tab'] });
+  const tab: DashboardTab = dashboardTab(tabParam, inboxOn);
+  const navigate = useNavigate();
+  const openInbox = () => void navigate({ to: '/dashboard', search: { tab: 'inbox' } as never });
   const data = q.data;
   // what the decision hero already lists is not repeated by the counters (one signal per problem)
   const heroOn = widgets.some((w) => w.id === 'decisions' && w.visible);
@@ -111,13 +109,19 @@ export function DashboardPage() {
       case 'usage':
         return <UsageWidget key={id} />;
       case 'decisions':
-        return <DecisionsWidget key={id} decisions={data.decisions} activity={data.activity} {...(inboxOn ? { onOpenInbox: () => chooseTab('inbox') } : {})} />;
+        return <DecisionsWidget key={id} decisions={data.decisions} activity={data.activity} {...(inboxOn ? { onOpenInbox: openInbox } : {})} />;
       case 'counters':
         return <CountersWidget key={id} data={data} shownElsewhere={heroShows} inboxOn={inboxOn} />;
       case 'agents':
         return <AgentsWidget key={id} data={data} />;
       case 'limits':
-        return <LimitsWidget key={id} limits={data.limits} team={data.teamLimits} />;
+        // "Team limits" right below "My limits" (team module, D59)
+        return (
+          <div key={id} className="space-y-4 sm:space-y-5">
+            <LimitsWidget limits={data.limits} team={data.teamLimits} />
+            <ModuleSlot name="dashboard.limits" props={{}} />
+          </div>
+        );
       case 'activity':
         return <ActivityWidget key={id} items={data.activity} />;
     }
@@ -126,19 +130,18 @@ export function DashboardPage() {
   return (
     <div className="flex h-full flex-col">
       <PageHeader icon={<LayoutDashboard />} title={t('page.title', { name: user.name.split(' ')[0] || user.email })} description={t('page.description')} />
+      {inboxOn && (
+        <NavTabs<DashboardTab>
+          label={t('nav')}
+          value={tab}
+          items={[
+            { id: 'overview', label: t('view.overview'), icon: <LayoutDashboard />, to: '/dashboard' },
+            { id: 'inbox', label: t('view.inbox'), icon: <Inbox />, to: '/dashboard', search: { tab: 'inbox' }, count: data ? splitDecisions(data.decisions).decide.length : 0 },
+          ]}
+        />
+      )}
       <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
         <OnboardingBar />
-        {inboxOn && (
-          <Tabs<DashboardTab>
-            className={cn('mx-auto mb-4 max-w-6xl', sidebarOpen && 'md:hidden')}
-            value={tab}
-            onChange={chooseTab}
-            items={[
-              { id: 'overview', label: t('nav'), icon: <LayoutDashboard /> },
-              { id: 'inbox', label: t('view.inbox'), icon: <Inbox /> },
-            ]}
-          />
-        )}
         {tab === 'inbox' ? (
           <InboxView />
         ) : (

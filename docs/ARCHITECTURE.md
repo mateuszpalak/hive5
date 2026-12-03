@@ -750,7 +750,7 @@ export default defineWebModule({
     createRoute({ getParentRoute: () => parent, path: '/tasks/$taskId', component: TaskPage }),
   ],
   navItems: [{ to: '/tasks', label: 'Tasks', icon: KanbanSquare, order: 20 }],
-  sidebarSections: [],      // { id, nav: '/tasks', order, component, filters? }: the section's sub-items in the sidebar
+  sidebarSections: [],      // { id, nav: '/tasks', order, component, filters? }: entity lists in the sidebar (Chat, Tasks; D59)
   settingsPanels: [],       // { id, label, icon, order, minRole?, component }: tabs in /settings
   Provider: undefined,      // context provider around the authenticated app
   Background: undefined,    // mounted once (global listeners, badge sync …)
@@ -761,13 +761,14 @@ export default defineWebModule({
   For heavy pages (React Flow, kanban) lazy-load components: `component: lazyRouteComponent(() => import('./WorkflowEditor'))`.
 - Route params: `const { taskId } = useParams({ strict: false }) as { taskId: string }`.
   Links: `<Link to="/tasks/$taskId" params={{ taskId }}>`.
-- Desktop shell (PLQ-493, D44): one sidebar lists every nav item by name (badges from `useBadge`); the
-  active section's sub-items (the `sidebarSections` whose `nav` is the active item) are nested right
-  below its row; `placement: 'footer'` items (Marketplace, Support, Settings) and the user menu sit at
-  the bottom. ⌘\ collapses it to icons with tooltips (remembered per user/device). A top bar holds the
-  sidebar toggle, org / project switcher, search, and `<TopBarSlot name="center|actions|panel">` for
-  screens. `NavItem.match` adds path prefixes to a section; `useSectionSidebarOpen()` tells a page the
-  sidebar shows its section's sub-items.
+- Desktop shell (PLQ-493, D44, D59): one sidebar lists every nav item by name (badges from
+  `useBadge`) and only the sections; `placement: 'footer'` items (Marketplace, Support, Settings) and
+  the user menu sit at the bottom. ⌘\ collapses it to icons with tooltips (remembered per user/device).
+  A section's sub-pages, views and categories are tabs at the top of its screen: `<NavTabs>` from
+  `@/ui`, one link per tab to its own route (path or `?tab=`), counters on the tab (`count`). Only Chat
+  (channels, DMs) and Tasks (boards) nest entity lists (`sidebarSections`) below their row. A top bar
+  holds the sidebar toggle, org / project switcher, search, and `<TopBarSlot name="center|actions|panel">`
+  for screens. `NavItem.match` adds path prefixes to a section.
 - Nav order: Dashboard 1, Chat 10, Agents 15, Tasks 20, Workflows 30, Automations 40, Knowledge 50, Files 55, Marketplace 60
   (Settings is core). Chat sidebar order: Unread 5, Channels 10, Messages 20.
 - **Import only from `@/shell`, `@/ui`, `@hive/contracts` and your own module.** `@/shell` exports:
