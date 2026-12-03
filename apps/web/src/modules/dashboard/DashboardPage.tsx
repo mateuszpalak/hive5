@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useRouter, useRouterState } from '@tanstack/react-router';
-import { Activity, AlertTriangle, Bot, CheckCircle2, Inbox, LayoutDashboard, Rocket, Users, Workflow, XCircle } from 'lucide-react';
+import { Activity, AlertTriangle, Bot, CheckCircle2, Inbox, LayoutDashboard, MoreHorizontal, Rocket, SlidersHorizontal, Users, Workflow, XCircle } from 'lucide-react';
 import { PREVIEW_FEATURE_IDS, type DashboardActivityItem, type DashboardData, type DashboardSettings, type HiveEventType } from '@hive/contracts';
-import { api, ModuleSlot, useFeature, useRightPanel, useSession, ws, detectMac, isEditableTarget, isModalOpen, matchesShortcut } from '@/shell';
-import { Button, Card, CardHeader, EmptyState, NavTabs, PageHeader, Spinner, toast } from '@/ui';
+import { api, ModuleSlot, useFeature, useSession, ws, detectMac, isEditableTarget, isModalOpen, matchesShortcut } from '@/shell';
+import { Button, Card, CardHeader, Dialog, EmptyState, Menu, NavTabs, PageHeader, Spinner, toast } from '@/ui';
+import { DashboardCustomizePanel } from './CustomizePanel';
 import { InboxView } from './InboxView';
 import { relativeTime } from './inbox-logic';
 import { dashboardMessages } from './messages';
@@ -60,10 +61,10 @@ export function DashboardPage() {
   const saved = resolveWidgets(dash);
   const q = useDashboard(projectId);
   const widgets = saved;
-  // customisation lives only in the right sidebar ("Customize the dashboard", PLQ-443; no header opener since PLQ-461);
-  // the all-hidden empty state still opens it there (desktop) or as the sheet (phones)
-  const panel = useRightPanel();
-  const openCustomize = () => panel.setOpen(true);
+  // "Customize the dashboard" (PLQ-443): a dialog from the header's "…" menu (D61); the all-hidden
+  // empty state opens it too
+  const [customizing, setCustomizing] = useState(false);
+  const openCustomize = () => setCustomizing(true);
   const inboxOn = useFeature(PREVIEW_FEATURE_IDS.inbox);
   // the view is in the URL (D59): /dashboard is the Overview, `?tab=inbox` the Inbox (tab bar, links from
   // notifications and the status bar, back / forward)
@@ -129,7 +130,25 @@ export function DashboardPage() {
 
   return (
     <div className="flex h-full flex-col">
-      <PageHeader icon={<LayoutDashboard />} title={t('page.title', { name: user.name.split(' ')[0] || user.email })} description={t('page.description')} />
+      <PageHeader
+        icon={<LayoutDashboard />}
+        title={t('page.title', { name: user.name.split(' ')[0] || user.email })}
+        description={t('page.description')}
+        actions={
+          <Menu
+            align="end"
+            items={[{ label: t('customize'), icon: <SlidersHorizontal />, onSelect: openCustomize }]}
+            trigger={(p) => (
+              <Button {...p} ref={p.ref as never} variant="ghost" size="icon" aria-label={t('more')} title={t('more')}>
+                <MoreHorizontal className="size-4" />
+              </Button>
+            )}
+          />
+        }
+      />
+      <Dialog open={customizing} onClose={() => setCustomizing(false)} title={t('customize')} description={t('customize.hint')} size="md">
+        <DashboardCustomizePanel />
+      </Dialog>
       {inboxOn && (
         <NavTabs<DashboardTab>
           label={t('nav')}

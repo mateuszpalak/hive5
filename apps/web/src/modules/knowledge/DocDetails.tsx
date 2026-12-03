@@ -1,6 +1,4 @@
-import { useNavigate, useRouterState } from '@tanstack/react-router';
-import { Spinner } from '@/ui';
-import { useDoc } from './api';
+import { useNavigate } from '@tanstack/react-router';
 import { DocMiniList, SectionTitle } from './components';
 import { formatDateTime, TYPE_LABEL } from './labels';
 import type { DocDetail } from './types';
@@ -8,7 +6,7 @@ import { knowledgeMessages } from './messages';
 
 const { t } = knowledgeMessages;
 
-/** A document's links, backlinks and metadata: the doc page's details (right sidebar or in place). */
+/** A document's links, backlinks and metadata: the doc page's details, beside the document (D61). */
 export function DocDetails({ detail }: { detail: DocDetail }) {
   const navigate = useNavigate();
   const open = (id: string) => void navigate({ to: '/knowledge/doc/$docId', params: { docId: id } as never });
@@ -31,16 +29,4 @@ export function DocDetails({ detail }: { detail: DocDetail }) {
       </div>
     </>
   );
-}
-
-const DOC_PATH = /^\/knowledge\/doc\/([^/]+)$/;
-export const isDocPath = (pathname: string): boolean => DOC_PATH.test(pathname);
-
-/** The Wiedza right sidebar on a document (PLQ-444): its details, from the route's doc id. */
-export function DocDetailsSection() {
-  const docId = useRouterState({ select: (s) => DOC_PATH.exec(s.location.pathname)?.[1] });
-  const detail = useDoc(docId);
-  if (detail.isLoading) return <Spinner />;
-  if (!detail.data) return null;
-  return <DocDetails detail={detail.data} />;
 }

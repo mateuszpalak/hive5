@@ -12,7 +12,6 @@ vi.mock('@tanstack/react-router', () => ({
   useRouterState: ({ select }: { select: (s: unknown) => unknown }) => select({ location: { pathname: nav.pathname } }),
 }));
 vi.mock('./session', () => ({ useSession: () => ({ user: { id: 'me', name: 'Ala Smoke', email: 'ala@smoke.test', avatarUrl: null } }) }));
-vi.mock('./RightSidebar', () => ({ RightSidebarPhoneButton: () => null }));
 vi.mock('./modules', async () => {
   const { Bot, Book, House, MessageSquare, Paperclip, Store, Workflow } = await import('lucide-react');
   const navItems = [

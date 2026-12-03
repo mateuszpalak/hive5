@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { ArrowLeft, ArrowUpRight, ChevronDown, ChevronRight, History, Pencil, Play, Trash2, User as UserIcon } from 'lucide-react';
-import { lazyRecord, PublishButton, RightPanel, useRightSidebarOpen, useSession } from '@/shell';
+import { lazyRecord, PublishButton, useSession } from '@/shell';
 import { runProvenanceText } from './provenance';
 import { Badge, Button, cn, Collapse, ConfirmDialog, EmptyState, PageHeader, Spinner, Switch, toast } from '@/ui';
 import { useAutomation, useAutomationPoll, useDeleteAutomation, useOptions, usePollAutomationNow, useRunNow, useRuns, useSaveAutomation } from './api';
@@ -74,7 +74,6 @@ function Detail({ automation: a }: { automation: AutomationDef }) {
     project: (id: string) => projects.find((p) => p.id === id)?.name,
   };
 
-  const inSidebar = useRightSidebarOpen();
   const definition = (
     <>
       <Section title={t('definition')}>
@@ -212,12 +211,14 @@ function Detail({ automation: a }: { automation: AutomationDef }) {
             </div>
           </div>
         )}
-        <div className={cn('mx-auto grid w-full max-w-5xl gap-4 p-4 sm:p-6', !inSidebar && 'lg:grid-cols-[minmax(0,1fr)_320px]')}>
+        <div className="mx-auto grid w-full max-w-5xl gap-4 p-4 sm:p-6 lg:grid-cols-[minmax(0,1fr)_320px]">
           <div className="order-2 min-w-0 lg:order-1">
             <RunHistory automationId={a.id} />
           </div>
-          {/* the definition: in the right sidebar while it's open (PLQ-444), beside the history otherwise */}
-          {inSidebar ? <RightPanel title={t('automationDefinition')}>{definition}</RightPanel> : <aside className="order-1 space-y-4 lg:order-2">{definition}</aside>}
+          {/* the definition: beside the history (above it on narrow screens), D61 */}
+          <aside aria-label={t('automationDefinition')} className="order-1 space-y-4 lg:order-2">
+            {definition}
+          </aside>
         </div>
       </div>
       <ConfirmDialog
