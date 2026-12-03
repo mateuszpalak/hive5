@@ -81,6 +81,9 @@ services:
       HIVE_WEB_DIST: /app/apps/web/dist
       # agents: the hive5-core daemon in this container (sessions survive hive-server restarts)
       HIVE_AGENT_RUNTIME: ${HIVE_AGENT_RUNTIME:-auto}
+      # PLQ-571 (D60 h2, transitional): 1 = the server may still call a model itself (router judge,
+      # workflow draft, review judge) for a person without an online device; off by default
+      HIVE_LEGACY_SERVER_RUNTIME: ${HIVE_LEGACY_SERVER_RUNTIME:-0}
       HIVE5_CORE_STATE_DIR: /data/core
       HIVE5_CORE_SOCKET: /run/hive5-core/hive5-core.sock
       # each Hive5 user's agent sessions run as their own unprivileged uid
