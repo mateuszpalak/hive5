@@ -1,7 +1,7 @@
 import '@xyflow/react/dist/style.css';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useParams, useSearch } from '@tanstack/react-router';
-import { Background, BackgroundVariant, Controls, ReactFlow, ReactFlowProvider, useNodesState, useReactFlow } from '@xyflow/react';
+import { Background, BackgroundVariant, ReactFlow, ReactFlowProvider, useNodesState, useReactFlow, useViewportStore } from '@xyflow/react';
 import { ArrowLeft, Ban, CheckCircle2, ClipboardCheck, ExternalLink, FileText, Pencil, Plus, RotateCcw, SearchCheck, ShieldCheck, XCircle } from 'lucide-react';
 import { parseRunnerHold, reviewViewOfStepOutput, type Id, type RunnerHold } from '@hive/contracts';
 import { HandoffButton, ModelChip, ModuleSlot, ReviewFindingsPanel, slotEntries, useProviderNames, useSession } from '@/shell';
@@ -18,6 +18,7 @@ import { nodeTypes } from './FlowNode';
 import { graphToFlow, latestSteps, type HiveFlowNode } from './graph-utils';
 import { formatDateTime, formatDuration, localizeLog, NODE_KIND_META, STEP_STATUS_META } from './meta';
 import { RunStatusBadge } from './RunsList';
+import { GraphControls, GRAPH_MIN_ZOOM, useFitGraph } from './graph-view';
 import type { Artifact, Catalog, RunDetail, RunStep } from './types';
 import { workflowsMessages } from './messages';
 
@@ -90,14 +91,16 @@ function useRunCelebrations(detail: RunDetail) {
  */
 function ReadableFit({ focus }: { focus: string | null }) {
   const flow = useReactFlow<HiveFlowNode>();
+  const fit = useFitGraph({ minimap: false, controlButtons: 3 });
+  const width = useViewportStore((s) => s.width);
   const done = useRef(false);
   useEffect(() => {
-    if (done.current) return;
+    if (done.current || !width) return;
     const id = requestAnimationFrame(() => {
       const nodes = flow.getNodes();
       if (!nodes.length || !nodes.every((n) => n.measured?.width)) return;
       done.current = true;
-      void flow.fitView({ padding: 0.2, maxZoom: 1.1 }).then(() => {
+      void fit().then(() => {
         if (flow.getZoom() >= READABLE_ZOOM) return;
         const target = nodes.find((n) => n.id === focus) ?? nodes.find((n) => n.data.kind === 'start') ?? nodes[0]!;
         const w = target.measured?.width ?? 240;
@@ -108,6 +111,11 @@ function ReadableFit({ focus }: { focus: string | null }) {
     return () => cancelAnimationFrame(id);
   });
   return null;
+}
+
+function RunGraphControls() {
+  const fit = useFitGraph({ minimap: false, controlButtons: 3 });
+  return <GraphControls fit={() => void fit({ duration: 300 })} />;
 }
 
 function pickFocus(detail: RunDetail): string | null {
@@ -256,15 +264,13 @@ function RunView({ detail, catalog, initialNode }: { detail: RunDetail; catalog:
               elementsSelectable
               onNodeClick={(_, n) => setSelected(n.id)}
               onPaneClick={() => setSelected(null)}
-              fitView
-              fitViewOptions={{ padding: 0.25, maxZoom: 1.1 }}
-              minZoom={0.2}
+              minZoom={GRAPH_MIN_ZOOM}
               deleteKeyCode={null}
               proOptions={{ hideAttribution: true }}
               className="bg-bg"
             >
               <Background variant={BackgroundVariant.Dots} gap={18} size={1.2} />
-              <Controls showInteractive={false} position="bottom-left" />
+              <RunGraphControls />
               <ReadableFit focus={selected} />
             </ReactFlow>
           </div>
