@@ -9,6 +9,9 @@ import type { IslandNotice, NoticeKind } from '../../module-api';
  * modules (`noticeIsland` from '@/shell') feed it.
  */
 
+/** the link fragment of "N agent decisions to review" (the agents module's flow report) */
+export const AGENT_DECISIONS_HASH = '#agent-decisions';
+
 /** a non-decision notice leaves this long after it was shown, unless I'm reading it */
 export const NOTICE_AUTO_DISMISS_MS = 8000;
 const MAX_NOTICES = 12;
@@ -55,6 +58,8 @@ export function noticeFromNotification(n: Pick<HiveNotification, 'id' | 'kind' |
     const messageId = link && path.startsWith('/chat/') ? query(link).get('message') : null;
     return { ...base, key: messageId ? `chat:${messageId}` : `n:${n.id}`, kind: n.kind, sticky: false };
   }
+  // PLQ-561 (D57): a "Decide and report" flow ended or parked with decisions to review: a plain notice
+  if (n.kind === 'agent' && link?.endsWith(AGENT_DECISIONS_HASH)) return { ...base, key: `agent-decisions:${path}${query(link).get('item') ?? ''}`, kind: 'agent_decisions', sticky: false };
   if (n.kind !== 'approval') return null;
   // PLQ-432: a choice card / decision request waiting for me: the same key as the chat watcher's notice
   const choiceMessage = link && path.startsWith('/chat/') ? query(link).get('message') : null;

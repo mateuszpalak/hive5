@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRouter } from '@tanstack/react-router';
+import { useRouter, useRouterState } from '@tanstack/react-router';
 import { Activity, AlertTriangle, Bot, CheckCircle2, Inbox, LayoutDashboard, Rocket, Users, Workflow, XCircle } from 'lucide-react';
 import { PREVIEW_FEATURE_IDS, type DashboardActivityItem, type DashboardData, type DashboardSettings, type HiveEventType } from '@hive/contracts';
 import { api, useFeature, useRightPanel, useSectionSidebarOpen, useSession, ws, detectMac, isEditableTarget, isModalOpen, matchesShortcut } from '@/shell';
@@ -67,7 +67,9 @@ export function DashboardPage() {
   const inboxOn = useFeature(PREVIEW_FEATURE_IDS.inbox);
   // the view is shared with the Dashboard section sidebar, where its switch lives on desktop (PLQ-445)
   const tabChoice = useDashboardTab();
-  useEffect(() => syncDashboardTabFromUrl(), []);
+  // a link with `?tab=` (notification, the "Agents decided for you" counter) also works while the page is open
+  const search = useRouterState({ select: (s) => s.location.searchStr });
+  useEffect(() => syncDashboardTabFromUrl(), [search]);
   const tab: DashboardTab = inboxOn ? tabChoice : 'overview';
   const chooseTab = setDashboardTab;
   const sidebarOpen = useSectionSidebarOpen();
@@ -111,7 +113,7 @@ export function DashboardPage() {
       case 'decisions':
         return <DecisionsWidget key={id} decisions={data.decisions} activity={data.activity} {...(inboxOn ? { onOpenInbox: () => chooseTab('inbox') } : {})} />;
       case 'counters':
-        return <CountersWidget key={id} data={data} shownElsewhere={heroShows} />;
+        return <CountersWidget key={id} data={data} shownElsewhere={heroShows} inboxOn={inboxOn} />;
       case 'agents':
         return <AgentsWidget key={id} data={data} />;
       case 'limits':

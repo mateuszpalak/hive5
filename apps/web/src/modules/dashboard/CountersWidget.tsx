@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
-import { AlertTriangle, Bot, CheckCircle2, ChevronDown, GitPullRequest, KanbanSquare, Laptop, Sparkles, Workflow, Zap } from 'lucide-react';
+import { AlertTriangle, Bot, CheckCircle2, ChevronDown, GitPullRequest, KanbanSquare, Laptop, Signpost, Sparkles, Workflow, Zap } from 'lucide-react';
 import type { DashboardData } from '@hive/contracts';
 import { Badge, cn, type BadgeTone } from '@/ui';
 import { countersHealth, type HealthIssue } from './logic';
@@ -45,6 +45,13 @@ function PrimaryTile({ icon, label, metric, tone = 'neutral', footer, to }: { ic
       {footer && <div className="min-w-0 text-xs text-muted">{footer}</div>}
     </Link>
   );
+}
+
+/** where "Agents decided for you" leads: the Inbox filter, else the run of the newest unreviewed decision */
+export function agentDecisionsTarget(c: { latestRunId: string | null } | null, inboxOn: boolean): string | null {
+  if (!c) return null;
+  if (inboxOn) return '/dashboard?tab=inbox&filter=agent_decisions';
+  return c.latestRunId ? `/agents/runs/${c.latestRunId}` : null;
 }
 
 /** new errors per day (7 days); hidden when there were none: an all-zero row used to render as a red dashed line */
@@ -103,7 +110,16 @@ function SecondaryItem({ icon, label, children, to, tone }: { icon: ReactNode; l
   );
 }
 
-export function CountersWidget({ data, shownElsewhere = {} }: { data: DashboardData; shownElsewhere?: { failedRuns?: boolean; workflowDecisions?: boolean } }) {
+export function CountersWidget({
+  data,
+  shownElsewhere = {},
+  inboxOn = false,
+}: {
+  data: DashboardData;
+  shownElsewhere?: { failedRuns?: boolean; workflowDecisions?: boolean };
+  /** the Inbox preview feature is on: "Agents decided for you" opens its filter */
+  inboxOn?: boolean;
+}) {
   const { t } = dashboardMessages.useT();
   const c = data.counters;
   const [more, setMore] = useState(false);
@@ -187,6 +203,21 @@ export function CountersWidget({ data, shownElsewhere = {} }: { data: DashboardD
         to="/agents/decided"
         metric={{ value: c.autoDecided.today, caption: t('counters.autoDecidedCaption', { count: c.autoDecided.today }) }}
         footer={<span>{t('counters.autoDecidedFooter')}</span>}
+      />,
+    );
+
+  // PLQ-561 (D57): choices agents made on their own in "Decide and report" that nobody reviewed yet
+  // (a neutral tile: nothing waits on them, they are reported)
+  const agentDecisionsLink = agentDecisionsTarget(c.agentDecisions ?? null, inboxOn);
+  if (c.agentDecisions?.unreviewed && agentDecisionsLink)
+    tiles.push(
+      <PrimaryTile
+        key="agent-decisions"
+        icon={<Signpost />}
+        label={t('counters.agentDecisions')}
+        to={agentDecisionsLink}
+        metric={{ value: c.agentDecisions.unreviewed, caption: t('counters.agentDecisionsCaption', { count: c.agentDecisions.unreviewed }) }}
+        footer={<span>{t('counters.agentDecisionsFooter')}</span>}
       />,
     );
 

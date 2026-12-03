@@ -7,6 +7,7 @@ import { createChainBrakes } from './chain-brake.ts';
 import { createFlowBudgets } from './flow-budget.ts';
 import { CoreBridge, coreSocketPath } from './core-bridge.ts';
 import { agentsDashboard } from './dashboard.ts';
+import { createDecisionReport } from './decision-report.ts';
 import { createLearning, registerLearningRoutes } from './learning.ts';
 import { pauseDecisions, pausedRunIds } from './limit-pause.ts';
 import { registerLimitRoutes } from './limit-routes.ts';
@@ -114,7 +115,10 @@ export async function register(ctx: ModuleContext): Promise<void> {
     if (device.online && !device.revokedAt) await runs.onDeviceOnline(device);
   });
 
-  registerRoutes(ctx, { service, runs, approvals, providers, rules, comments });
+  // PLQ-561 PR 3 (D57): agent decisions in Inbox, on the run page, the dashboard and the Notice Island
+  const decisionReport = createDecisionReport(ctx);
+  decisionReport.listen();
+  registerRoutes(ctx, { service, runs, approvals, providers, rules, comments, decisionReport });
   registerPermissionRuleRoutes(ctx, rules);
   registerStopRuleRoutes(ctx, stopRules);
   registerAutonomyRoutes(ctx, autonomy);
@@ -147,8 +151,11 @@ export async function register(ctx: ModuleContext): Promise<void> {
         plans: (orgId, userId, locale) => planDecisions(ctx.db, orgId, userId, locale),
         // PLQ-430: "Hive5 decided for you N times today"
         autoDecided: (orgId, userId) => autonomy.today(orgId, userId),
+        // PLQ-561 (D57): "Agents decided for you": decisions of decide-and-report runs to review
+        agentDecisions: (orgId, userId) => decisionReport.counter(orgId, userId),
       }),
     );
+    ctx.services.optional('inbox')?.register(decisionReport.inbox);
     // hive5-core sessions survived the restart: re-attach them before failing the rest
     const kept = await runs.reattachCoreRuns().catch((err: unknown) => {
       ctx.log.error({ err }, 're-attaching hive5-core runs failed');
