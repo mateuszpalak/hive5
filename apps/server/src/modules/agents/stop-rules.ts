@@ -10,6 +10,8 @@ import {
   type StopRuleRef,
   type StopRulesListing,
 } from '@hive/contracts';
+import { readFile } from 'node:fs/promises';
+import { isAbsolute, join, resolve } from 'node:path';
 import { z } from 'zod';
 import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, conflict, notFound, sm } from '../../sdk.ts';
@@ -52,6 +54,31 @@ interface RunRow {
   actingUserId: Id;
   cwd: string | null;
   context: AgentRunContext | null;
+  /** D58: the configured default branch of the run's repository */
+  defaultBranch: string | null;
+}
+
+/**
+ * D58: the branch checked out in a workspace on this server (`.git/HEAD`, or the `gitdir:` file of
+ * a worktree), so a plain `git push` on the default branch stops. Null when it can't be read: a
+ * device's workspace, no repository, a detached HEAD.
+ */
+export async function checkedOutBranch(cwd: string | null): Promise<string | null> {
+  if (!cwd || !isAbsolute(cwd)) return null;
+  try {
+    let gitDir = join(cwd, '.git');
+    const dotGit = await readFile(gitDir, 'utf8').catch((err: NodeJS.ErrnoException) => (err.code === 'EISDIR' ? null : Promise.reject(err)));
+    if (dotGit !== null) {
+      const m = /^gitdir:\s*(.+)$/m.exec(dotGit);
+      if (!m) return null;
+      gitDir = resolve(cwd, m[1]!.trim());
+    }
+    const head = await readFile(join(gitDir, 'HEAD'), 'utf8');
+    const ref = /^ref:\s*refs\/heads\/(.+)$/m.exec(head);
+    return ref ? ref[1]!.trim() : null;
+  } catch {
+    return null;
+  }
 }
 
 const CACHE_MS = 5_000;
@@ -99,11 +126,15 @@ export function createStopRules(ctx: ModuleContext) {
      * effect (the agent's mode is `full` and the person started the run themselves, D25).
      */
     async check(input: { runId: Id; agentPermissions: string; tool: string; toolInput: unknown; title: string; detail: string }): Promise<{ stopRule: StopRuleRef | null; fullAccess: boolean }> {
-      const [run] = await db<RunRow[]>`SELECT org_id, acting_user_id, cwd, context FROM agent_runs WHERE id = ${input.runId}`;
+      const [run] = await db<RunRow[]>`
+        SELECT r.org_id, r.acting_user_id, r.cwd, r.context, pr.default_branch
+        FROM agent_runs r LEFT JOIN project_repos pr ON pr.id = r.repo_id
+        WHERE r.id = ${input.runId}`;
       if (!run) return { stopRule: null, fullAccess: false };
       const projectId = typeof run.context?.projectId === 'string' && run.context.projectId ? run.context.projectId : null;
       const custom = await customFor(run.orgId, projectId);
-      const stopRule = matchStopRule({ kind: 'tool', tool: input.tool, input: input.toolInput, title: input.title, detail: input.detail }, { cwd: run.cwd }, custom);
+      const env = { cwd: run.cwd, defaultBranch: run.defaultBranch, currentBranch: await checkedOutBranch(run.cwd) };
+      const stopRule = matchStopRule({ kind: 'tool', tool: input.tool, input: input.toolInput, title: input.title, detail: input.detail }, env, custom);
       const fullAccess = input.agentPermissions === 'full' && capabilitiesFor(run.context?.provenance, run.actingUserId).autoApproveTools;
       return { stopRule, fullAccess };
     },

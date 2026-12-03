@@ -17,6 +17,8 @@ import { analyzeShellCommand, patternWords, shellProgramName, type ShellAnalysis
 export type BuiltinStopRuleId =
   | 'git_force_push'
   | 'git_push_delete'
+  | 'git_push_default_branch'
+  | 'pr_merge'
   | 'git_reset_hard'
   | 'git_clean'
   | 'git_branch_delete_protected'
@@ -78,7 +80,7 @@ export interface StopRule {
   readonly description: string;
   readonly examples: readonly string[];
   readonly matchCommand?: (cmd: ShellCommand, env: PermissionEnv) => boolean;
-  readonly matchAnalysis?: (analysis: ShellAnalysis) => boolean;
+  readonly matchAnalysis?: (analysis: ShellAnalysis, env: PermissionEnv) => boolean;
   /** non-shell tools (database MCP tools) */
   readonly matchTool?: (call: PermissionToolCall) => boolean;
 }
@@ -402,6 +404,238 @@ const PUBLISHERS: Record<string, readonly string[][]> = {
   hatch: [['publish']],
 };
 
+// ---- pushes to the default branch and pull request merges (D58) ---------------------------------
+
+/** the branch names that are always treated as a repository's default branch */
+const DEFAULT_BRANCH_NAMES = ['main', 'master'];
+
+function defaultBranches(env: PermissionEnv): string[] {
+  const names = [...DEFAULT_BRANCH_NAMES];
+  const configured = env.defaultBranch?.trim().replace(/^refs\/heads\//, '');
+  if (configured && !names.includes(configured)) names.push(configured);
+  return names;
+}
+
+/** a branch name (or `refs/heads/…`) is one of the default branches */
+function isDefaultBranch(name: string | null | undefined, env: PermissionEnv): boolean {
+  if (!name) return false;
+  const short = name.replace(/^refs\/heads\//, '');
+  if (short.startsWith('refs/')) return false;
+  return defaultBranches(env).some((b) => b.toLowerCase() === short.toLowerCase());
+}
+
+/** a destination with a glob (`refs/heads/*`) that covers a default branch */
+function globCoversDefault(dst: string, env: PermissionEnv): boolean {
+  const full = dst.startsWith('refs/') ? dst : `refs/heads/${dst}`;
+  if (!full.startsWith('refs/heads/')) return false;
+  const re = new RegExp(`^${full.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')}$`, 'i');
+  return defaultBranches(env).some((b) => re.test(`refs/heads/${b}`));
+}
+
+/** options of `git push` that take the next word as their value */
+const PUSH_VALUE_OPTS = new Set(['-o', '--push-option', '--repo', '--receive-pack', '--exec']);
+
+interface PushShape {
+  /** refspecs after the repository */
+  refspecs: string[];
+  /** `--all` / `--branches`: every local branch */
+  allBranches: boolean;
+  /** `--tags` with no refspecs pushes tags only */
+  tagsOnly: boolean;
+  deletes: boolean;
+  dryRun: boolean;
+}
+
+function pushShape(args: readonly string[]): PushShape {
+  const words: string[] = [];
+  let allBranches = false;
+  let tags = false;
+  let deletes = false;
+  let dryRun = false;
+  let repoOption = false;
+  let ended = false;
+  for (let i = 0; i < args.length; i += 1) {
+    const a = args[i]!;
+    if (!ended && a === '--') {
+      ended = true;
+      continue;
+    }
+    if (!ended && a.startsWith('-') && a !== '-') {
+      if (a === '--repo' || a.startsWith('--repo=')) repoOption = true;
+      if (PUSH_VALUE_OPTS.has(a)) i += 1;
+      else if (a === '--all' || a === '--branches') allBranches = true;
+      else if (a === '--tags') tags = true;
+      else if (a === '--delete' || (SHORT.test(a) && a.slice(1).includes('d'))) deletes = true;
+      else if (a === '--dry-run' || (SHORT.test(a) && a.slice(1).includes('n'))) dryRun = true;
+      continue;
+    }
+    words.push(a);
+  }
+  // `--repo=origin` names the repository, so every word is a refspec
+  const refspecs = repoOption ? words : words.slice(1);
+  return { refspecs, allBranches, tagsOnly: tags && refspecs.length === 0, deletes, dryRun };
+}
+
+/**
+ * The branch a refspec updates on the remote: the part after `:`, else the name itself.
+ * `HEAD` / `@` without a destination mean the current branch (`current`, null when unknown).
+ */
+function refspecTargetsDefault(spec: string, current: string | null, env: PermissionEnv): boolean {
+  const s = spec.replace(/^\+/, '');
+  const colon = s.indexOf(':');
+  const src = colon >= 0 ? s.slice(0, colon) : s;
+  const dst = colon >= 0 ? s.slice(colon + 1) : s;
+  if (!dst) return false;
+  if (dst.includes('*')) return globCoversDefault(dst, env);
+  if (colon < 0 && (src === 'HEAD' || src === '@')) return isDefaultBranch(current, env);
+  return isDefaultBranch(dst, env);
+}
+
+/** a `git push` that updates a default branch, given the current branch when it is known */
+function pushesToDefault(cmd: ShellCommand, current: string | null, env: PermissionEnv): boolean {
+  const g = git(cmd);
+  if (!g || g.sub !== 'push') return false;
+  const shape = pushShape(g.args);
+  if (shape.deletes || shape.dryRun) return false;
+  if (shape.allBranches) return true;
+  if (shape.tagsOnly) return false;
+  if (!shape.refspecs.length) return isDefaultBranch(current, env);
+  return shape.refspecs.some((r) => refspecTargetsDefault(r, current, env));
+}
+
+/** git global options that point the command at another repository */
+function otherRepository(cmd: ShellCommand): boolean {
+  for (const a of cmd.argv.slice(1)) {
+    if (a === '-C' || a === '--git-dir' || a === '--work-tree' || a.startsWith('--git-dir=') || a.startsWith('--work-tree=')) return true;
+    if (!a.startsWith('-')) return false;
+  }
+  return false;
+}
+
+/** the branch a `git checkout` / `git switch` moves to; undefined when the command does not switch branches */
+function switchedBranch(cmd: ShellCommand): string | null | undefined {
+  const g = git(cmd);
+  if (!g || (g.sub !== 'checkout' && g.sub !== 'switch')) return undefined;
+  if (g.args.includes('--')) return undefined;
+  const create = g.sub === 'checkout' ? new Set(['-b', '-B', '--orphan']) : new Set(['-c', '-C', '--create', '--force-create', '--orphan']);
+  for (let i = 0; i < g.args.length; i += 1) {
+    const a = g.args[i]!;
+    if (create.has(a)) return g.args[i + 1] ?? null;
+    const eq = /^(--create|--force-create|--orphan)=(.+)$/.exec(a);
+    if (eq) return eq[2]!;
+  }
+  const words = g.args.filter((a) => !a.startsWith('-') || a === '-');
+  if (words.length !== 1) return words.length ? undefined : null;
+  const target = words[0]!;
+  if (target === '-') return null;
+  // `--track origin/main` creates and checks out the local branch `main`
+  if (g.args.includes('-t') || g.args.includes('--track') || g.args.some((a) => a.startsWith('--track='))) return target.replace(/^(refs\/remotes\/)?[^/]+\//, '');
+  return target;
+}
+
+/**
+ * A push without a destination (`git push`, `git push origin`, `git push origin HEAD`) goes to the
+ * current branch. It is known from the environment (`env.currentBranch`, the workspace's checked
+ * out branch) or from a `git checkout` / `git switch` earlier in the same call; a `cd` or a git
+ * command aimed at another repository makes it unknown, and an unknown branch does not stop.
+ */
+function implicitPushToDefault(analysis: ShellAnalysis, env: PermissionEnv): boolean {
+  let current: string | null = env.currentBranch ?? null;
+  for (const cmd of analysis.commands) {
+    const p = prog(cmd);
+    if (p === 'cd' || p === 'pushd' || p === 'popd') {
+      current = null;
+      continue;
+    }
+    const switched = switchedBranch(cmd);
+    if (switched !== undefined) {
+      current = switched;
+      continue;
+    }
+    if (pushesToDefault(cmd, otherRepository(cmd) ? null : current, env)) return true;
+  }
+  return false;
+}
+
+/** options of `gh` (and `glab`) that take the next word as their value */
+const GH_VALUE_OPTS = new Set([
+  '-R',
+  '--repo',
+  '--hostname',
+  '-X',
+  '--method',
+  '-H',
+  '--header',
+  '-f',
+  '--raw-field',
+  '-F',
+  '--field',
+  '--input',
+  '-q',
+  '--jq',
+  '-t',
+  '--template',
+  '-p',
+  '--preview',
+  '--cache',
+]);
+
+const MERGE_MUTATION = /\b(mergePullRequest|enablePullRequestAutoMerge|mergeBranch)\b/;
+const MERGE_PATH = /(^|\/)repos\/[^/\s]+\/[^/\s]+\/(pulls\/[^/\s]+\/merge|merges)\/?(\?.*)?$/i;
+
+/** the HTTP method of a `gh api` call: `-X`, else POST when fields are sent, else GET */
+function ghApiMethod(args: readonly string[]): string {
+  let fields = false;
+  for (let i = 0; i < args.length; i += 1) {
+    const a = args[i]!;
+    if (a === '-X' || a === '--method') return (args[i + 1] ?? 'GET').toUpperCase();
+    const m = /^(?:-X|--method=)(.+)$/.exec(a);
+    if (m) return m[1]!.toUpperCase();
+    if (['-f', '-F', '--field', '--raw-field', '--input'].includes(a) || /^(--field|--raw-field|--input)=/.test(a)) fields = true;
+  }
+  return fields ? 'POST' : 'GET';
+}
+
+/** the HTTP method of a `curl` call: `-X`, else POST when data is sent, else GET */
+function curlMethod(args: readonly string[]): string {
+  let data = false;
+  for (let i = 0; i < args.length; i += 1) {
+    const a = args[i]!;
+    if (a === '-X' || a === '--request') return (args[i + 1] ?? 'GET').toUpperCase();
+    const m = /^(?:-X|--request=)(.+)$/.exec(a);
+    if (m) return m[1]!.toUpperCase();
+    if (/^(-d|--data|--data-\w+|--json|-F|--form)(=|$)/.test(a) || /^-d./.test(a)) data = true;
+    if (a === '-T' || a === '--upload-file') return 'PUT';
+  }
+  return data ? 'POST' : 'GET';
+}
+
+function mergesPullRequest(cmd: ShellCommand): boolean {
+  const p = prog(cmd);
+  const args = cmd.argv.slice(1);
+  if (p === 'gh' || p === 'glab') {
+    const first = subcommand(cmd.argv, 1, GH_VALUE_OPTS);
+    if (!first) return false;
+    const second = subcommand(cmd.argv, first.at + 1, GH_VALUE_OPTS);
+    if (args.includes('--help') || args.includes('-h')) return false;
+    if (p === 'glab') return first.sub === 'mr' && second?.sub === 'merge';
+    if (first.sub === 'pr' && second?.sub === 'merge') return !args.includes('--disable-auto');
+    if (first.sub !== 'api' || !second) return false;
+    const path = cmd.argv[second.at]!;
+    if (path.toLowerCase() === 'graphql') return MERGE_MUTATION.test(commandText(cmd));
+    return MERGE_PATH.test(path) && ghApiMethod(args) !== 'GET';
+  }
+  if (p === 'curl' || p === 'http' || p === 'https' || p === 'xh') {
+    const urls = args.filter((a) => /(^|\/)repos\//i.test(a)).map((a) => a.replace(/^https?:\/\/[^/]+/i, '').replace(/^\/api\/v3/i, ''));
+    if (/\/graphql\b/i.test(args.join(' ')) && MERGE_MUTATION.test(commandText(cmd))) return true;
+    if (!urls.some((u) => MERGE_PATH.test(u))) return false;
+    if (p === 'curl') return curlMethod(args) !== 'GET';
+    const method = args.find((a) => /^[A-Z]+$/.test(a));
+    return method !== undefined ? method !== 'GET' : args.some((a) => /^[\w-]+(:?=|:=)/.test(a) && !a.includes('://'));
+  }
+  return false;
+}
+
 // ---- the registry -----------------------------------------------------------------------------
 
 export const STOP_RULES: readonly StopRule[] = [
@@ -428,6 +662,22 @@ export const STOP_RULES: readonly StopRule[] = [
       if (hasFlag(g.args, 'd', ['--delete', '--prune'])) return true;
       return positional(g.args).some((a) => a.startsWith(':') && a.length > 1);
     },
+  },
+  {
+    id: 'git_push_default_branch',
+    label: 'Pushing to the default branch (git push origin main)',
+    description:
+      'Updates main, master or the repository\'s default branch on the server: "git push origin main", "HEAD:main", "x:refs/heads/main", --all, or a plain "git push" while main is checked out (when Hive5 can tell). Changes reach the default branch through a reviewed pull request.',
+    examples: ['git push origin main', 'git push origin HEAD:main', 'git push origin feature:refs/heads/master', 'git checkout main && git push'],
+    matchCommand: (cmd, env) => pushesToDefault(cmd, null, env),
+    matchAnalysis: (analysis, env) => implicitPushToDefault(analysis, env),
+  },
+  {
+    id: 'pr_merge',
+    label: 'Merging a pull request (gh pr merge)',
+    description: 'Merges a pull request (or turns on auto-merge): gh pr merge, glab mr merge, and the GitHub merge endpoints called through gh api or curl.',
+    examples: ['gh pr merge 42 --squash', 'gh pr merge --auto --merge', 'gh api -X PUT repos/acme/app/pulls/42/merge', 'glab mr merge 7'],
+    matchCommand: (cmd) => mergesPullRequest(cmd),
   },
   {
     id: 'git_reset_hard',
@@ -599,7 +849,7 @@ export const STOP_RULES: readonly StopRule[] = [
 ];
 
 /** program names tried when a command's program cannot be known (`$X -rf /`, `$(echo git) push -f`) */
-const DYNAMIC_CANDIDATES = ['rm', 'git', 'chmod', 'kubectl', 'terraform', 'npm', 'psql', 'sh', 'prisma'];
+const DYNAMIC_CANDIDATES = ['rm', 'git', 'gh', 'chmod', 'kubectl', 'terraform', 'npm', 'psql', 'sh', 'prisma'];
 
 function ruleMatches(rule: StopRule, cmd: ShellCommand, env: PermissionEnv): boolean {
   if (!rule.matchCommand) return false;
@@ -717,7 +967,7 @@ export function matchStopRule(call: PermissionToolCall, env: PermissionEnv, cust
   }
   const analysis = analyzeShellCommand(command);
   for (const rule of STOP_RULES) {
-    if (rule.matchAnalysis?.(analysis)) return ref(rule);
+    if (rule.matchAnalysis?.(analysis, env)) return ref(rule);
     if (analysis.commands.some((c) => ruleMatches(rule, c, env))) return ref(rule);
   }
   for (const c of custom) {
