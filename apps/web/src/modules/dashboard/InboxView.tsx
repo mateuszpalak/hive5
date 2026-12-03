@@ -22,6 +22,7 @@ import {
   stateRef,
   tabLabel,
 } from './inbox-logic';
+import { invalidateInbox } from './inbox-count';
 import type { ConversationResponse } from './types';
 import { dashboardMessages } from './messages';
 
@@ -69,7 +70,7 @@ function useInboxState() {
       toast.error(tr('saveFailed'), {
         description: (err as Error).message,
       }),
-    onSettled: () => void qc.invalidateQueries({ queryKey: ['dashboard', org.id, 'inbox'] }),
+    onSettled: () => void invalidateInbox(qc, org.id),
   });
 }
 
@@ -184,7 +185,7 @@ export function InboxView() {
       }),
     onSuccess: (r) => {
       toast.success(r.marked ? t('inbox.markedRead', { count: r.marked }) : t('inbox.allRead'));
-      void qc.invalidateQueries({ queryKey: ['dashboard', org.id, 'inbox'] });
+      void invalidateInbox(qc, org.id);
     },
     onError: (err) => toast.error(t('failed'), { description: (err as Error).message }),
   });
@@ -637,7 +638,7 @@ export function ReplyComposer({
       saveDraft('');
       toast.success(t('inbox.replySent'));
       onSent();
-      void qc.invalidateQueries({ queryKey: ['dashboard', org.id, 'inbox'] });
+      void invalidateInbox(qc, org.id);
     },
     onError: (err) =>
       toast.error(t('inbox.sendFailed'), {
