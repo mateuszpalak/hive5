@@ -132,6 +132,15 @@ const envSchema = z.object({
       const t = (v ?? '').trim().toLowerCase();
       return t === 'core' || t === 'sdk' ? t : 'auto';
     }),
+  /**
+   * PLQ-571 (D60 h2, transitional): '1' = the server may still make model calls itself (the
+   * router judge, the workflow draft, the review judge) on the logins stored on the server when
+   * the payer has no online device. Off by default; PLQ-575 finishes the transitional server mode.
+   */
+  HIVE_LEGACY_SERVER_RUNTIME: z
+    .string()
+    .optional()
+    .transform((v) => v?.trim() === '1'),
   /** agents: '0' = never pause a run at 95 % of the payer's limit */
   HIVE_LIMIT_PAUSE: offWhenZero,
   /** agents: '0' = no "Resume after reset" sweeper */
@@ -268,6 +277,8 @@ export interface HiveConfig {
 
 export interface ModuleSettings {
   agentRuntime: AgentRuntimeMode;
+  /** PLQ-571 (D60 h2): transitional server mode; false = model calls only on the payer's devices */
+  legacyServerRuntime: boolean;
   limitPause: boolean;
   limitPauseSweep: boolean;
   /** null = module default */
@@ -406,6 +417,7 @@ export function loadConfig(rawEnv: NodeJS.ProcessEnv = process.env): HiveConfig 
     support: { ...(e.HIVE_SUPPORT_URL ? { url: e.HIVE_SUPPORT_URL } : {}), ...(e.HIVE_SUPPORT_EMAIL ? { email: e.HIVE_SUPPORT_EMAIL } : {}) },
     modules: {
       agentRuntime: e.HIVE_AGENT_RUNTIME,
+      legacyServerRuntime: e.HIVE_LEGACY_SERVER_RUNTIME,
       limitPause: e.HIVE_LIMIT_PAUSE,
       limitPauseSweep: e.HIVE_LIMIT_PAUSE_SWEEP,
       limitPauseSweepMs: e.HIVE_LIMIT_PAUSE_SWEEP_MS,

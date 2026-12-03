@@ -141,6 +141,19 @@ device reports in `run.accepted.sandbox` (the device sink's `isolation`), `NULL`
 and runs). Migration `202_agents_core_runtime.sql`. The experimental herdr runtime
 was removed (Hive5 Core replaces it).
 
+## Model calls for a person: `quickJudge` on the payer's device (PLQ-571, D60 f2)
+
+`agents.quickJudge` (`quick-judge.ts`; router scoring D18, workflow draft PLQ-528, review judge D52)
+does not call a model in the server process any more: it checks the payer's last known limit and
+sends a judge job (`RunnersService.judge`, HIVE5-CORE §10.7) to an online device the payer owns,
+which runs one tool-less Claude Code turn on its own login (the Claude plugin's cheapest model, else
+the alias `haiku`; a draft gets the CLI default). No online own device → `no_device`, only older
+devices → `device_outdated`; CLI errors map to `limit` / `no_account` (`payerBlockReason`),
+`timeout` and `busy` / `unavailable`. The old in-process call (`createServerQuickJudge`) stays only
+behind the transitional server mode `HIVE_LEGACY_SERVER_RUNTIME=1` (D60 h2, off by default; PLQ-575
+finishes the mode), for a payer without an online device. Tests: `test/quick-judge-device.test.ts`
+(fake device), `test/quick-judge.test.ts` (the transitional path).
+
 ## v3 (PLAN §15.1 p.3, p.4, p.8, p.13)
 
 Migrations `205_agents_safeguards.sql` (agents: `owner_id`, `invocation_policy`, `disabled_at/by`,

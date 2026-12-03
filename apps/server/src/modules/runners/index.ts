@@ -42,6 +42,7 @@ import {
   type RunnerPairingTokenCreated,
   type RunnerPairingTokenInfo,
   type RunnerPairingTokensResponse,
+  type RunnerJudgeOutcome,
   type RunnersService,
   buildRunnerInstallCommand,
   runnerInstallArgsSchema,
@@ -244,6 +245,27 @@ export async function register(ctx: ModuleContext): Promise<void> {
     async onlineDeviceOf(userId, orgId) {
       const own = (await repo.usableBy(orgId, userId)).filter((d) => d.ownerId === userId && d.myDevice !== false);
       return own.find((d) => hub.isOnline(d.id))?.id ?? null;
+    },
+    async judge(input) {
+      // D9 / D60 c1: only the payer's own devices (shared ones run nobody else's model calls);
+      // the ones they confirmed as theirs first
+      const own = (await repo.usableBy(input.orgId, input.userId)).filter((d) => d.ownerId === input.userId && hub.isOnline(d.id));
+      if (!own.length) return { ok: false, reason: 'no_device' };
+      const able = own.filter((d) => hub.supportsFeature(d.id, 'judge')).sort((a, b) => Number(b.myDevice !== false) - Number(a.myDevice !== false));
+      if (!able.length) return { ok: false, reason: 'outdated', code: 'outdated', error: 'Your device runs an older Hive5 app; update it' };
+      let last: RunnerJudgeOutcome = { ok: false, reason: 'no_device' };
+      for (const d of able) {
+        const answer = await hub.judge(
+          d.id,
+          { provider: 'claude', ...(input.model ? { model: input.model } : {}), system: input.system, prompt: input.prompt, timeoutMs: input.timeoutMs },
+          input.signal,
+        );
+        if (answer.ok) return { ok: true, text: answer.text, model: answer.model, deviceId: d.id };
+        last = { ok: false, reason: answer.code === 'offline' ? 'no_device' : 'error', code: answer.code, error: answer.error };
+        // another own device may take it when this one is busy or went away
+        if (answer.code !== 'busy' && answer.code !== 'offline') break;
+      }
+      return last;
     },
     async devicesOf(userId, orgId) {
       const own = (await repo.usableBy(orgId, userId)).filter((d) => d.ownerId === userId);
