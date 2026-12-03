@@ -1,13 +1,13 @@
 import { agentsResponseSchema } from '@hive/contracts';
-import { useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type Ref } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useRouter } from '@tanstack/react-router';
 import { ArrowUp, Check, ChevronDown, MessageSquareText, X } from 'lucide-react';
 import type { DashboardSettings, Id, Message } from '@hive/contracts';
-import { api, lazyRecord, useSession, useWsEvent } from '@/shell';
+import { api, isModalOpen, isTypingEvent, lazyRecord, useSession, useWsEvent } from '@/shell';
 import { Avatar, Button, Card, cn, Kbd, Menu, Spinner, Switch, toast } from '@/ui';
 import './hive-alive.css';
-import { askableAgents, askBody, askLink, askOnMessage, defaultAgent, type AskAgent, type AskProgress } from './ask';
+import { askableAgents, askBody, askLink, askOnMessage, defaultAgent, isAskKey, type AskAgent, type AskProgress } from './ask';
 import { dashboardMessages } from './messages';
 
 const STATUS_TEXT = lazyRecord(['sending', 'sent', 'working', 'done', 'failed'] as const satisfies readonly AskProgress['status'][], (s) => dashboardMessages.t(`ask.${s}`));
@@ -19,7 +19,7 @@ const STATUS_TEXT = lazyRecord(['sending', 'sent', 'working', 'done', 'failed'] 
  * follows the run here. The project is the app's context from the top bar (none = "All projects");
  * the composer has no project picker of its own.
  */
-export function AskAgentWidget({ settings, onSave, inputRef }: { settings: DashboardSettings; onSave: (patch: Partial<DashboardSettings>) => void; inputRef?: Ref<HTMLTextAreaElement> }) {
+export function AskAgentWidget({ settings, onSave }: { settings: DashboardSettings; onSave: (patch: Partial<DashboardSettings>) => void }) {
   const { t, rich } = dashboardMessages.useT();
   const { org, project } = useSession();
   const router = useRouter();
@@ -37,6 +37,22 @@ export function AskAgentWidget({ settings, onSave, inputRef }: { settings: Dashb
   const [runs, setRuns] = useState<AskProgress[]>([]);
   const busy = runs.some((r) => r.status === 'sending');
   const local = useRef<HTMLTextAreaElement | null>(null);
+
+  // "/" puts the cursor in the composer (listed in the shortcuts help as `ask-agent`). The widget is mounted
+  // only on the Dashboard's Overview, so the key is free everywhere else. Not while typing (a field,
+  // contenteditable, IME composition), not with ⌘ / Ctrl / ⌥, not while a dialog, menu or the palette is open.
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      const box = local.current;
+      if (!box || e.defaultPrevented || !isAskKey(e) || isTypingEvent(e) || isModalOpen()) return;
+      // the "/" is not typed into the composer
+      e.preventDefault();
+      box.focus();
+      box.setSelectionRange(box.value.length, box.value.length);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, []);
 
   const patchRun = (id: string, patch: Partial<AskProgress> | ((p: AskProgress) => AskProgress)) =>
     setRuns((list) => list.map((r) => (r.id === id ? (typeof patch === 'function' ? patch(r) : { ...r, ...patch }) : r)));
@@ -79,12 +95,6 @@ export function AskAgentWidget({ settings, onSave, inputRef }: { settings: Dashb
     } else if (e.key === 'Escape' && !text) e.currentTarget.blur();
   };
 
-  const setRefs = (el: HTMLTextAreaElement | null) => {
-    local.current = el;
-    if (typeof inputRef === 'function') inputRef(el);
-    else if (inputRef) (inputRef as { current: HTMLTextAreaElement | null }).current = el;
-  };
-
   if (agentsQ.isSuccess && agents.length === 0) {
     return (
       <Card className="flex flex-wrap items-center gap-3 px-4 py-3">
@@ -111,7 +121,7 @@ export function AskAgentWidget({ settings, onSave, inputRef }: { settings: Dashb
           </label>
           <textarea
             id={`${ids}-text`}
-            ref={setRefs}
+            ref={local}
             rows={1}
             value={text}
             onChange={(e) => setText(e.target.value)}
@@ -150,7 +160,6 @@ export function AskAgentWidget({ settings, onSave, inputRef }: { settings: Dashb
             <span className="flex-1" />
             <span id={`${ids}-hint`} className="hidden items-center gap-1.5 text-xs text-muted md:inline-flex">
               {rich('ask.hint', { key: <Kbd>/</Kbd> })}
-              {project && <span className="max-w-48 truncate">{t('ask.inProject', { name: project.name })}</span>}
             </span>
             {/* the switch and "Send" stay together on the right when the row wraps on a phone */}
             <span className="ml-auto inline-flex items-center gap-1.5">
