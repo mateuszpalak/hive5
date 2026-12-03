@@ -27,18 +27,20 @@ export interface LongFlowDraft {
   budget: FlowBudget;
   toolApprovalPolicy: ToolApprovalPolicy;
   planFirstAtStart: boolean;
+  /** D19: when the flow parks at the payer's limit, resume by itself after the window resets */
+  resumeAfterReset: boolean;
 }
 
 export function longFlowDraft(settings: DecideAndReportSettings | null | undefined): LongFlowDraft {
   return settings
-    ? { on: true, budget: { ...settings.budget }, toolApprovalPolicy: settings.toolApprovalPolicy, planFirstAtStart: settings.planFirstAtStart }
-    : { on: false, budget: { ...DEFAULT_FLOW_BUDGET }, toolApprovalPolicy: DEFAULT_TOOL_APPROVAL_POLICY, planFirstAtStart: true };
+    ? { on: true, budget: { ...settings.budget }, toolApprovalPolicy: settings.toolApprovalPolicy, planFirstAtStart: settings.planFirstAtStart, resumeAfterReset: settings.resumeAfterReset }
+    : { on: false, budget: { ...DEFAULT_FLOW_BUDGET }, toolApprovalPolicy: DEFAULT_TOOL_APPROVAL_POLICY, planFirstAtStart: true, resumeAfterReset: false };
 }
 
 /** the request body for the draft: `{ mode: 'ask' }` when off */
 export function longFlowSettingsOf(draft: LongFlowDraft): LongFlowSettingsInput {
   if (!draft.on) return { mode: 'ask' };
-  return { mode: 'decide_and_report', budget: draft.budget, toolApprovalPolicy: draft.toolApprovalPolicy, planFirstAtStart: draft.planFirstAtStart };
+  return { mode: 'decide_and_report', budget: draft.budget, toolApprovalPolicy: draft.toolApprovalPolicy, planFirstAtStart: draft.planFirstAtStart, resumeAfterReset: draft.resumeAfterReset };
 }
 
 /** budget fields outside their bounds (the server refuses them too) */
@@ -119,6 +121,19 @@ export function LongFlowFields({ value, onChange, disabled }: { value: LongFlowD
               </Select>
             )}
           </Field>
+          <label className="flex min-h-control-md items-start gap-2.5 text-sm">
+            <input
+              type="checkbox"
+              className="mt-1 size-4 shrink-0 accent-accent"
+              disabled={disabled}
+              checked={value.resumeAfterReset}
+              onChange={(e) => onChange({ ...value, resumeAfterReset: e.target.checked })}
+            />
+            <span>
+              <span className="block font-medium text-fg">{tr('longFlow.resumeAfterReset')}</span>
+              <span className="block text-xs text-muted">{tr('longFlow.resumeAfterResetHelp')}</span>
+            </span>
+          </label>
         </div>
       )}
     </div>

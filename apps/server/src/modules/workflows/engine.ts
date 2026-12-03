@@ -1550,6 +1550,43 @@ export class WorkflowEngine {
    * or no limit left; an accepted handoff (`stepExecutors[nodeId]`) starts it again: a fresh
    * attempt with a new idempotency key (the blocked agent run is finished).
    */
+  /**
+   * PLQ-561 PR 7 (D57): the payer or an admin decided the flow budget stop of this workflow run
+   * (`agent.flow_budget.decided`). `continue`: every step parked at the budget starts again as a
+   * new attempt (it checks the raised budget first); `end`: the run is cancelled.
+   */
+  async onFlowBudgetDecided(input: { workflowRunId: Id; action: 'continue' | 'end'; decidedBy: Id | null }): Promise<void> {
+    if (input.action === 'end') {
+      const run = await store.getRunRow(this.#ctx.db, input.workflowRunId);
+      if (!run || TERMINAL.has(run.status)) return;
+      await this.cancelRun({ runId: run.id, actingUserId: input.decidedBy, reason: 'The flow reached its "Decide and report" budget and was ended' });
+      return;
+    }
+    await this.#track(
+      this.#withLock(input.workflowRunId, async () => {
+        const res = await this.#ctx.db.begin(async (tx) => {
+          const run = await store.getRunRow(tx, input.workflowRunId, { forUpdate: true });
+          if (!run || TERMINAL.has(run.status)) return null;
+          const parked = (await store.latestSteps(tx, run.id)).filter((st) => st.status === 'blocked' && st.meta?.['flowBudgetParked'] === true);
+          if (!parked.length) return null;
+          const changed: StepRow[] = [];
+          for (const step of parked) {
+            changed.push(await store.updateStep(tx, step.id, { status: 'failed', error: 'Parked at the flow budget', appendLog: `[${clock()}] The flow continues\n`, finished: true }));
+            const [fresh] = await store.insertSteps(tx, run.id, [
+              { nodeId: step.nodeId, nodeKind: step.nodeKind, attempt: step.attempt + 1, log: `[${clock()}] Continued after the flow budget stop\n` },
+            ]);
+            changed.push(step.meta['reviewCarry'] ? await store.updateStep(tx, fresh!.id, { meta: { reviewCarry: step.meta['reviewCarry'] } }) : fresh!);
+          }
+          const updated = await store.updateRun(tx, run.id, { status: 'running' });
+          return { run: updated, changed };
+        });
+        if (!res) return;
+        await this.#emit(res.run, { steps: res.changed, run: true });
+        await this.#advanceLocked(res.run.id);
+      }),
+    );
+  }
+
   async resumePayerBlockedStep(input: { runId: Id; nodeId: string; actingUserId: Id }): Promise<boolean> {
     return this.#track(
       this.#withLock(input.runId, async () => {
@@ -1761,6 +1798,16 @@ export class WorkflowEngine {
           await this.#advanceLocked(runId);
         }),
       );
+      // PLQ-561 PR 7: a flow budget stop decided while we were down
+      const parked = (await store.latestSteps(this.#ctx.db, runId)).some((s) => s.status === 'blocked' && s.meta['flowBudgetParked'] === true);
+      if (parked) {
+        const flow = await this.#ctx.services
+          .optional('agents')
+          ?.getFlowBudget?.(runId)
+          .catch(() => null);
+        if (flow?.status === 'active') await this.onFlowBudgetDecided({ workflowRunId: runId, action: 'continue', decidedBy: null });
+        else if (flow?.status === 'ended') await this.onFlowBudgetDecided({ workflowRunId: runId, action: 'end', decidedBy: null });
+      }
       // blocked human tasks whose task finished while we were down
       const blocked = (await store.latestSteps(this.#ctx.db, runId)).filter((s) => s.status === 'blocked' && s.nodeKind === 'human_task' && typeof s.meta['taskId'] === 'string');
       for (const st of blocked) {

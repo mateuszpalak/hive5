@@ -10,7 +10,7 @@ import { evaluateEdges } from './planner.ts';
 const AUTHOR = '11111111-1111-4111-8111-111111111111';
 const ADMIN = '22222222-2222-4222-8222-222222222222';
 const MEMBER = '33333333-3333-4333-8333-333333333333';
-const SETTINGS = { mode: 'decide_and_report', budget: DEFAULT_FLOW_BUDGET, toolApprovalPolicy: 'wait', planFirstAtStart: true } as const;
+const SETTINGS = { mode: 'decide_and_report', budget: DEFAULT_FLOW_BUDGET, toolApprovalPolicy: 'wait', planFirstAtStart: true, resumeAfterReset: false } as const;
 const byAuthor: WorkflowLongFlowDefault = { settings: SETTINGS, setBy: AUTHOR, setAt: '2026-12-03T00:00:00.000Z' };
 const byAdmin: WorkflowLongFlowDefault = { ...byAuthor, setBy: ADMIN };
 

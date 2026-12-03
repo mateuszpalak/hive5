@@ -40,6 +40,10 @@ export async function register(ctx: ModuleContext): Promise<void> {
     await mod.engine.onTaskChanged(task);
   });
   ctx.bus.on('task.deleted', async ({ taskId }) => mod.engine.onTaskDeleted(taskId));
+  // PLQ-561 PR 7 (D57): the payer or an admin decided a parked flow of a workflow run
+  ctx.bus.on('agent.flow_budget.decided', async ({ workflowRunId, action, decidedBy }) => {
+    if (workflowRunId) await mod.engine.onFlowBudgetDecided({ workflowRunId, action, decidedBy });
+  });
 
   // workflows installed from the marketplace become definitions (source: marketplace)
   const sync = async (orgId: string, slug: string) => {

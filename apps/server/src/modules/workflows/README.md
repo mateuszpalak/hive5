@@ -288,3 +288,13 @@ enabledBy, via, flowId: run id }` to `runAgent`, so the agents module checks it 
 is one stop per workflow run: the first agent step claims it (`claimPlanStop`), later ones get
 `planFirstAtStart: false`; a decision point never plans. A step handed off to another person asks.
 
+**Flow budget (PLQ-561 PR 7).** In a decide-and-report run every agent step and decision point asks
+`agents.checkFlowBudget({ orgId, flowId: run id, payerId, budget, providers, workflowRunId,
+startingRuns })` before its agent run(s) start (a multi-model review counts its reviewers). Not
+allowed: the step waits `blocked` with `meta.flowBudgetParked` (the agents module adds the
+`flow_budget` Dashboard decision and notifies the payer). `agent.flow_budget.decided` (server only):
+`continue` starts every parked step again as a new attempt (it checks the raised budget first),
+`end` cancels the run. A decision taken while the server was down is picked up by `recover()`
+(`getFlowBudget`: `active` → continue, `ended` → end). The workflow default and the start dialog
+carry `resumeAfterReset` (D19 "Resume after reset", chosen up front).
+
