@@ -1425,8 +1425,9 @@ follows in code and product), **links**.
     back / forward and ⌘K commands work. Counters that sat on a sidebar row move to the tab.
   - Dashboard: opens the Overview; tabs Overview / Inbox (`?tab=inbox`, while the Inbox preview
     is on), the Inbox tab counts the decisions waiting for me. The view is no longer remembered
-    per browser. "Team limits" is on the Overview right below "My limits" (slot
-    `dashboard.limits`); `/team` stays as the full page and a deep link.
+    per browser. "Team limits" is not a card on the Overview: the header of "My limits" has a
+    compact "Team limits" link to `/team` (the full page and a deep link), with the number of
+    handoff requests waiting for me as a badge (slot `dashboard.limits`, filled by the team module).
   - Agents: Overview (lists every agent with a link, counts my approvals) / What Hive5 decided.
     The per-agent list left the sidebar with the rest; its agent groups (idea U8) moved onto the
     Overview.
