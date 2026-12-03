@@ -2,6 +2,7 @@ import { RUNNER_RESUME_GRACE_MS } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import { createRunAccess } from './access.ts';
 import { ApprovalCenter } from './approvals.ts';
+import { registerToolRefusalRoutes } from './refuse-and-continue.ts';
 import { createChainBrakes } from './chain-brake.ts';
 import { CoreBridge, coreSocketPath } from './core-bridge.ts';
 import { agentsDashboard } from './dashboard.ts';
@@ -115,6 +116,10 @@ export async function register(ctx: ModuleContext): Promise<void> {
   registerLearningRoutes(ctx, learning);
   registerLimitRoutes(ctx, { runs, chains });
   registerPlanRoutes(ctx, { runs });
+  // PLQ-561 part 8: refused tool calls and "Approve and finish" (the clicker runs and pays, D9)
+  registerToolRefusalRoutes(ctx, {
+    start: async (agentId, o) => ({ runId: (await runs.start(agentId, o)).runId }),
+  });
   registerReviewRoutes(ctx, reviews, comments);
 
   // PLQ-437: a merged PR (GitHub webhook) → remove / offer to remove its task worktree; the branch stays

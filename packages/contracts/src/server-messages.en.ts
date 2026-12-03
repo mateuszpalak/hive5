@@ -101,6 +101,14 @@ export const SERVER_MESSAGES_EN = {
   decideAndReportAgent: 'An agent cannot switch "Decide and report" on; the person who starts the run does',
   decideAndReportPayerOrAdmin: '"Decide and report" is switched on by the person whose limit pays for the run, or an admin',
   decideAndReportBudgetRequired: '"Decide and report" needs a flow budget (decisions, runs, window share, duration)',
+  // PLQ-561 part 8: "Approve and finish" of a tool call refused while nobody was available
+  toolRefusalNotFound: 'Refused tool call not found',
+  approveAndFinishApiToken: '"Approve and finish" is clicked by a person in the Hive5 app; an API token (script, MCP, agent) cannot do it',
+  approveAndFinishNotAllowed: '"Approve and finish" belongs to the person the agent asked, or an admin',
+  approveAndFinishTaken: 'Someone already clicked "Approve and finish" for this call',
+  approveAndFinishRunActive: 'The run is still working; "Approve and finish" is available when it ends',
+  approveAndFinishSessionGone:
+    "The agent session of this run cannot be continued (it is gone, was reset, or ran on another person's account), so nothing was started. Start a new run if the call is still needed.",
   runNotDecideAndReport: 'This run does not work in "Decide and report" mode: its questions wait for a person',
   irreversibleDecisionWaits: 'An irreversible choice is not decided by the agent: it waits for a person',
   invalidAgentDecision: 'Invalid agent decision',
@@ -608,6 +616,7 @@ export const SERVER_MESSAGES_EN = {
   'notify.pausedAtLimitOf': 'The limit of {payer} for Claude ({window}) is almost used up. {title}',
   'notify.pausedAtLimitExecutor': 'The limit of the executor for Claude ({window}) is almost used up. {title}',
   'notify.waitingDecision': '{name} is waiting for your decision',
+  'notify.toolRefused': '{name}: nobody approved a tool call in time, so it was refused',
   'notify.waitingDecisionIn': '{name} is waiting for your decision in #{channel}',
   'notify.waitingDevice': '{agent} is waiting for your device',
   'notify.waitingDeviceBody': 'Start the Hive5 app on the device or move the run to the server.',

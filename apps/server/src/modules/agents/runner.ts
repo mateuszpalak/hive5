@@ -108,6 +108,7 @@ import { resolveRunModel } from './run-model.ts';
 import { RUNNER_SERVER, type AgentDetails } from './types.ts';
 import { channelPlanFirst, createPlan, pendingPlanOf, planNoticeLink, settlePlan } from './plans.ts';
 import { checkLongFlowRequest, getRunLongFlow, insertRunLongFlow, recordDecision } from './decide-and-report.ts';
+import { bindFinishRun, recordRefusal, refusalFor, takeGrant } from './refuse-and-continue.ts';
 import { exitPlanModeText, guardToolsWhilePlanning, PLAN_READ_ONLY_REFUSAL, PLAN_SUBMITTED_MESSAGE, submitPlanTool } from './plan-tools.ts';
 import type { WorkspaceInfo, WorkspaceManager } from './workspace.ts';
 import { askForRepo, deviceCannotRunRepo, isUuid, planRunRepo, runnerJobRepo, type RunRepoPlan } from './repo-routing.ts';
@@ -652,6 +653,8 @@ export class RunManager {
       const existing = idempotencyKey ? await this.#existingRun(agentId, idempotencyKey) : null;
       if (existing) return existing;
     }
+    // PLQ-561 part 8: "Approve and finish" (only the refusal the acting user claimed binds)
+    if (options.approveOnce && isUuid(options.approveOnce)) await bindFinishRun(ctx.db, options.approveOnce, { runId: run.id, actingUserId: options.actingUserId });
     if (longFlow && options.longFlow) {
       const flowId = options.longFlow.flowId && isUuid(options.longFlow.flowId) ? options.longFlow.flowId : run.id;
       await insertRunLongFlow(ctx.db, { runId: run.id, orgId: agent.orgId, flowId, settings: longFlow, enabledBy: options.longFlow.enabledBy });
@@ -1558,7 +1561,12 @@ export class RunManager {
       if (!stop.stopRule) {
         const auto = await this.#autoAllow(live, agent, io, actingUserId, input);
         if (auto) return auto;
+        // PLQ-561 part 8: "Approve and finish" allowed exactly this call once in this run
+        const granted = await this.#approvedOnce(live, agent, io, actingUserId, input);
+        if (granted) return granted;
       }
+      // PLQ-561 part 8 (D57 answer c): "refuse after 15 minutes and continue" (never for stop rules)
+      const refuse = await this.#refusal(live, agent, io, { kind: input.kind, stopRule: Boolean(stop.stopRule) });
       live.blocked += 1;
       try {
         return await approvals.request(
@@ -1577,6 +1585,7 @@ export class RunManager {
           },
           {
             signal: live.abort.signal,
+            refuse,
             onCreated: async (approval) => {
               io.emit({ type: 'approval_request', requestId: approval.id, title: approval.title, ...(approval.detail ? { detail: approval.detail } : {}) });
               if (live.blocked === 1) await io.setStatus('blocked');
@@ -1589,6 +1598,63 @@ export class RunManager {
         if (live.blocked === 0 && !live.abort.signal.aborted && !live.finished) await io.setStatus('running');
       }
     };
+  }
+
+  /**
+   * PLQ-561 part 8: the "refuse when unanswered" timer of a tool approval in a run with
+   * `refuse_after_15m`; null otherwise (stop rules, `request_approval`, policy `wait`). A refusal
+   * is recorded, written to the transcript and notified to the person the run asked.
+   */
+  async #refusal(live: LiveRun, agent: AgentDetails, io: RunIO, input: { kind: 'tool' | 'request'; stopRule: boolean; askedAt?: number }) {
+    const { ctx } = this.#d;
+    return refusalFor(ctx.db, { runId: live.runId, ...input }, async (approval, waitedMs) => {
+      await recordRefusal(ctx.db, approval, waitedMs);
+      io.emit({
+        type: 'thinking',
+        text: `Nobody approved "${approval.title.slice(0, 200)}" within ${Math.round(waitedMs / 60_000)} minutes: refused ("refuse after 15 minutes and continue"); the agent looks for another way. "Approve and finish" is on the run page.`,
+      });
+      await this.#notify(approval.actingUserId, { kind: 'agent', title: sm('notify.toolRefused', { name: agent.name }), body: approval.title, link: `/agents/runs/${live.runId}` });
+    }).catch((err: unknown) => {
+      // fails safe: without the settings the approval simply waits (the default)
+      ctx.log.warn({ err, runId: live.runId }, 'reading the tool approval policy failed: waiting');
+      return null;
+    });
+  }
+
+  /**
+   * PLQ-561 part 8: "Approve and finish" started this run for one refused call; that call (same
+   * tool, same input) is allowed once, recorded as an approval decided by the person who clicked.
+   */
+  async #approvedOnce(
+    live: LiveRun,
+    agent: AgentDetails,
+    io: RunIO,
+    actingUserId: Id,
+    input: { kind: 'tool' | 'request'; title: string; detail: string; tool?: string | null; toolInput?: unknown; externalId?: string | null },
+  ): Promise<ApprovalOutcome | null> {
+    if (input.kind !== 'tool' || !input.tool) return null;
+    const { db } = this.#d.ctx;
+    const grant = await takeGrant(db, live.runId, { tool: input.tool, input: input.toolInput }).catch((err: unknown) => {
+      this.#d.ctx.log.warn({ err, runId: live.runId }, 'checking "Approve and finish" failed: asking instead');
+      return null;
+    });
+    if (!grant) return null;
+    const decidedBy = grant.finish?.by?.id ?? null;
+    const row = await repo.insertApproval(db, {
+      runId: live.runId,
+      agentId: agent.id,
+      orgId: agent.orgId,
+      actingUserId,
+      kind: 'tool',
+      title: input.title,
+      detail: input.detail,
+      tool: input.tool,
+      input: input.toolInput ?? null,
+      ...(input.externalId ? { externalId: input.externalId } : {}),
+    });
+    await repo.decideApprovalRow(db, row.id, { status: 'approved', decidedBy, comment: 'Approve and finish (allowed once)' });
+    io.emit({ type: 'thinking', text: `Allowed once by "Approve and finish"${grant.finish?.by?.name ? ` (${grant.finish.by.name})` : ''}: "${input.title.slice(0, 200)}".` });
+    return { approved: true, status: 'approved', comment: null, decidedBy };
   }
 
   /**
@@ -2142,7 +2208,9 @@ export class RunManager {
           sessionId,
           requestId,
           decision: outcome.approved ? 'allow' : 'deny',
-          ...(outcome.approved ? {} : { message: outcome.comment ? `The user refused: ${outcome.comment}` : 'The user did not allow this operation. Propose another solution or finish.' }),
+          ...(outcome.approved
+            ? {}
+            : { message: outcome.agentMessage ?? (outcome.comment ? `The user refused: ${outcome.comment}` : 'The user did not allow this operation. Propose another solution or finish.') }),
           ...(outcome.decidedBy ? { decidedBy: `user:${outcome.decidedBy}` } : {}),
         })
         .catch((err: unknown) => ctx.log.warn({ err, runId, requestId }, 'sending approval decision to hive5-core failed'));
@@ -2173,7 +2241,9 @@ export class RunManager {
             live.blocked += 1;
             try {
               if (live.status !== 'blocked') await io.setStatus('blocked');
-              outcome = await approvals.adopt(row, { signal: live.abort.signal });
+              // PLQ-561 part 8: the refusal timer counts from when the call was asked, restart or not
+              const refuse = await this.#refusal(live, agent, io, { kind: row.kind, stopRule: Boolean(row.stopRule), askedAt: new Date(row.createdAt).getTime() });
+              outcome = await approvals.adopt(row, { signal: live.abort.signal, refuse });
             } finally {
               live.blocked -= 1;
               if (live.blocked === 0 && !live.abort.signal.aborted && !live.finished) await io.setStatus('running');
@@ -2461,7 +2531,9 @@ export class RunManager {
         const outcome = await requestApproval({ kind: 'tool', title: req.title, detail: req.detail ?? '', tool: req.tool, toolInput: req.input, externalId: req.requestId });
         return {
           decision: outcome.approved ? 'allow' : 'deny',
-          message: outcome.approved ? null : outcome.comment ? `The user refused: ${outcome.comment}` : outcome.status === 'cancelled' ? 'Run interrupted' : 'The user did not allow this operation.',
+          message: outcome.approved
+            ? null
+            : (outcome.agentMessage ?? (outcome.comment ? `The user refused: ${outcome.comment}` : outcome.status === 'cancelled' ? 'Run interrupted' : 'The user did not allow this operation.')),
         };
       },
       // PLQ-554: the OS sandbox the device's session got (the run page shows it)
