@@ -1,6 +1,16 @@
+import { readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import semver from 'semver';
-import { isApiErrorCode, type ApiErrorCode, type Id, type ProviderAccountStatus, type ProviderLimits, type ProvidersService } from '@hive/contracts';
+import {
+  isApiErrorCode,
+  type ApiErrorCode,
+  type Id,
+  type ProviderAccountStatus,
+  type ProviderDeviceLogin,
+  type ProviderLimits,
+  type ProviderLimitsOrigin,
+  type ProvidersService,
+} from '@hive/contracts';
 import type { ProviderManifest, ProviderPlugin, ProviderUserContext } from '@hive/plugin-sdk';
 import type { ModuleContext } from '../../sdk.ts';
 import { HttpError, notFound, sm } from '../../sdk.ts';
@@ -33,6 +43,14 @@ export interface ProvidersServiceImpl extends ProvidersService {
   /** activate the newest available plugin version (hot swap) */
   update(provider: string, actingUserId: Id, orgId: Id): Promise<ProviderInfo>;
   userContext(userId: Id, provider: string, signal?: AbortSignal): ProviderUserContext;
+  /**
+   * PLQ-576: the login stored on the server (the provider plugin's own check). Only for runs that
+   * execute on the server (the transitional server runtime, removed with PLQ-575); everything else
+   * asks `status`, which outside the transitional mode answers from the person's devices.
+   */
+  serverStatus(userId: Id, provider: string): Promise<ProviderAccountStatus>;
+  /** PLQ-576 (D60): who of these people still has a login stored on the server, per installed provider */
+  serverLoginsOf(userIds: Id[]): Promise<{ provider: string; userIds: Id[] }[]>;
   plugin(provider: string): Promise<ProviderPlugin>;
 }
 
@@ -54,7 +72,63 @@ function providerErrorCode(code: unknown): ApiErrorCode {
 /** a stored snapshot older than this is shown as stale */
 const SNAPSHOT_FRESH_MS = 30 * 60_000;
 
+/** Name of a provider in messages (the same as `providerLabel` in runner.ts). */
+const label = (provider: string): string => (provider === 'codex' ? 'Codex' : provider === 'claude' ? 'Claude' : provider);
+
+/**
+ * PLQ-576 (D60): "has an account" from the person's own devices. A device that reported a login
+ * counts; one that never reported (a Hive5 app older than PLQ-576) counts too, because the device
+ * checks its own login when the run starts there (as device runs always did). No `error` text: the
+ * UI says why from `devices` (none, or none signed in) in the viewer's language. Pure: tested alone.
+ */
+export function accountFromDevices(provider: string, devices: ProviderDeviceLogin[], checkedAt: string): ProviderAccountStatus {
+  const loggedIn = devices.find((d) => d.loggedIn === true);
+  const unknown = devices.find((d) => d.loggedIn === null);
+  const connected = Boolean(loggedIn ?? unknown);
+  const account = loggedIn?.account;
+  return {
+    provider,
+    connected,
+    ...(account ? { account } : {}),
+    checkedAt,
+    source: 'devices',
+    devices,
+  };
+}
+
 export function createProvidersService(ctx: ModuleContext): ProvidersServiceImpl {
+  /** D60 h2: the transitional server mode keeps today's server logins; otherwise the server keeps none */
+  const legacy = (): boolean => ctx.config.modules.legacyServerRuntime;
+
+  async function deviceLogins(userId: Id, provider: string): Promise<ProviderDeviceLogin[]> {
+    const runners = ctx.services.optional('runners');
+    if (!runners?.providerLogins) return [];
+    return runners.providerLogins(userId, provider).catch((err: unknown) => {
+      ctx.log.warn({ err, userId, provider }, 'reading the device provider logins failed');
+      return [];
+    });
+  }
+
+  /** a login is stored on the server: the provider's folder of this person has anything in it (never runs the provider) */
+  async function hasServerLogin(userId: Id, provider: string): Promise<boolean> {
+    try {
+      return (await readdir(configDir(userId, provider))).length > 0;
+    } catch {
+      return false;
+    }
+  }
+
+  /** PLQ-576: which device a pushed reading came from (the run's runner), or the server */
+  async function originOf(userId: Id, runId: Id | undefined): Promise<ProviderLimitsOrigin | undefined> {
+    if (!runId || !UUID_RE.test(runId)) return undefined;
+    const [row] = await ctx.db<{ runner: string }[]>`SELECT runner FROM agent_runs WHERE id = ${runId}`.catch(() => []);
+    if (!row) return undefined;
+    if (!row.runner.startsWith('device:')) return { kind: 'server' };
+    const deviceId = row.runner.slice('device:'.length);
+    const name = (await deviceLogins(userId, 'claude')).find((d) => d.deviceId === deviceId)?.name ?? '';
+    return { kind: 'device', deviceId, deviceName: name };
+  }
+
   async function saveSnapshot(userId: Id, provider: string, limits: ProviderLimits, source: 'pull' | 'push'): Promise<void> {
     await ctx.db`
       INSERT INTO provider_limit_snapshots (user_id, provider, limits, source, updated_at)
@@ -94,6 +168,53 @@ export function createProvidersService(ctx: ModuleContext): ProvidersServiceImpl
 
   function userContext(userId: Id, provider: string, signal?: AbortSignal): ProviderUserContext {
     return { userId, configDir: configDir(userId, provider), log: ctx.log.child({ provider, userId }), ...(signal ? { signal } : {}) };
+  }
+
+  async function statusOf(userId: Id, provider: string): Promise<ProviderAccountStatus> {
+    if (isKnownSoon(provider)) return { provider, connected: false, error: 'Soon', checkedAt: new Date().toISOString() };
+    const [devices, stored] = await Promise.all([deviceLogins(userId, provider), hasServerLogin(userId, provider)]);
+    const serverLogin = { stored, allowed: legacy() };
+    // D60: outside the transitional mode the server never asks the provider; the devices answer
+    if (!legacy()) {
+      await plugin(provider);
+      return { ...accountFromDevices(provider, devices, new Date().toISOString()), serverLogin };
+    }
+    return { ...(await serverStatus(userId, provider)), source: 'server', devices, serverLogin };
+  }
+
+  async function serverStatus(userId: Id, provider: string): Promise<ProviderAccountStatus> {
+    if (isKnownSoon(provider)) return { provider, connected: false, error: 'Soon', checkedAt: new Date().toISOString() };
+    const p = await plugin(provider);
+    try {
+      return await p.status(userContext(userId, provider));
+    } catch (err) {
+      throw providerError(err, 500);
+    }
+  }
+
+  /**
+   * PLQ-576 (D60): delete the person's server login. In the transitional mode the plugin signs
+   * out first (cancels a pending sign-in, resets its limits cache); otherwise the server does not
+   * run the provider and only deletes the files.
+   */
+  async function removeServerLogin(userId: Id, provider: string): Promise<{ removed: boolean }> {
+    if (!SLUG_RE.test(provider)) throw notFound(sm('unknownProvider'));
+    const stored = await hasServerLogin(userId, provider);
+    if (legacy()) {
+      const p = await plugin(provider).catch(() => null);
+      if (p) {
+        try {
+          await p.logout(userContext(userId, provider));
+        } catch (err) {
+          ctx.log.warn({ err, provider }, 'provider sign-out failed; deleting the server login anyway');
+        }
+      }
+    }
+    await rm(configDir(userId, provider), { recursive: true, force: true });
+    if (stored) ctx.log.info({ userId, provider }, 'removed the server login (D60)');
+    const now = await statusOf(userId, provider).catch(() => ({ provider, connected: false, checkedAt: new Date().toISOString() }));
+    await notifyChanged(userId, provider, now);
+    return { removed: stored };
   }
 
   async function notifyChanged(userId: Id, provider: string, status: ProviderAccountStatus): Promise<void> {
@@ -160,17 +281,11 @@ export function createProvidersService(ctx: ModuleContext): ProvidersServiceImpl
     plugin,
     userContext,
     configDir,
-    async status(userId, provider) {
-      if (isKnownSoon(provider)) return { provider, connected: false, error: 'Soon', checkedAt: new Date().toISOString() };
-      const p = await plugin(provider);
-      try {
-        return await p.status(userContext(userId, provider));
-      } catch (err) {
-        throw providerError(err, 500);
-      }
-    },
+    status: statusOf,
+    serverStatus,
     async startLogin(userId, provider) {
       const p = await plugin(provider);
+      if (!legacy()) throw new HttpError(409, 'server_login_disabled', sm('serverLoginDisabled', { provider: label(provider) }));
       try {
         return await p.login.start(userContext(userId, provider));
       } catch (err) {
@@ -179,6 +294,7 @@ export function createProvidersService(ctx: ModuleContext): ProvidersServiceImpl
     },
     async completeLogin(userId, provider, input) {
       const p = await plugin(provider);
+      if (!legacy()) throw new HttpError(409, 'server_login_disabled', sm('serverLoginDisabled', { provider: label(provider) }));
       let status: ProviderAccountStatus;
       try {
         status = await p.login.complete(userContext(userId, provider), input);
@@ -189,18 +305,28 @@ export function createProvidersService(ctx: ModuleContext): ProvidersServiceImpl
       return status;
     },
     async logout(userId, provider) {
-      const p = await plugin(provider);
-      try {
-        await p.logout(userContext(userId, provider));
-      } catch (err) {
-        throw providerError(err);
+      await removeServerLogin(userId, provider);
+    },
+    removeServerLogin,
+    async serverLoginsOf(userIds) {
+      const out: { provider: string; userIds: Id[] }[] = [];
+      for (const p of await info()) {
+        if (!p.available) continue;
+        const flags = await Promise.all(userIds.map((u) => hasServerLogin(u, p.id)));
+        out.push({ provider: p.id, userIds: userIds.filter((_, i) => flags[i]) });
       }
-      await notifyChanged(userId, provider, { provider, connected: false, checkedAt: new Date().toISOString() });
+      return out;
     },
     async limits(userId, provider, options): Promise<ProviderLimits> {
+      // D60: limits come only from devices (pushed by their runs); the server reads no CLI login
+      if (!legacy()) {
+        await plugin(provider);
+        return (await snapshotOf(userId, provider)) ?? { provider, windows: [], fetchedAt: new Date().toISOString(), stale: false };
+      }
       const p = await plugin(provider);
       try {
-        const limits = await p.limits(userContext(userId, provider), options);
+        const pulled = await p.limits(userContext(userId, provider), options);
+        const limits: ProviderLimits = pulled.windows.length ? { ...pulled, origin: { kind: 'server' } } : pulled;
         if (limits.windows.length && !limits.stale) await saveSnapshot(userId, provider, limits, 'pull');
         // a pull that came back empty (e.g. credentials not readable) → the pushed limits
         if (!limits.windows.length) return (await snapshotOf(userId, provider)) ?? limits;
@@ -212,17 +338,28 @@ export function createProvidersService(ctx: ModuleContext): ProvidersServiceImpl
         throw providerError(err, 503);
       }
     },
-    async recordLimits(userId, provider, pushed) {
+    async recordLimits(userId, provider, pushed, from) {
       const prev = await snapshotOf(userId, provider);
       const byId = new Map((prev?.windows ?? []).map((w) => [w.id, w]));
       for (const w of pushed.windows) byId.set(w.id, w);
-      const merged: ProviderLimits = { provider, windows: [...byId.values()], fetchedAt: pushed.fetchedAt || new Date().toISOString(), stale: false };
+      // the reading names its source; whatever a device put into it is replaced (untrusted)
+      const origin = await originOf(userId, from?.runId);
+      const merged: ProviderLimits = {
+        provider,
+        windows: [...byId.values()],
+        fetchedAt: pushed.fetchedAt || new Date().toISOString(),
+        stale: false,
+        ...(origin ? { origin } : {}),
+      };
       await saveSnapshot(userId, provider, merged, 'push');
-      const p = await plugin(provider).catch(() => null);
-      try {
-        p?.pushLimits?.(userContext(userId, provider), merged);
-      } catch (err) {
-        ctx.log.warn({ err, provider }, 'feeding pushed limits to the provider failed');
+      // the server-side plugin's cache matters only where the server reads its own login (D60 h2)
+      if (legacy()) {
+        const p = await plugin(provider).catch(() => null);
+        try {
+          p?.pushLimits?.(userContext(userId, provider), merged);
+        } catch (err) {
+          ctx.log.warn({ err, provider }, 'feeding pushed limits to the provider failed');
+        }
       }
       await ctx.bus.emit('agent.provider.limits', { userId, provider, limits: merged }, { audience: { users: [userId] } });
     },

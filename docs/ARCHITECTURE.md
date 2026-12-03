@@ -147,7 +147,7 @@ their desktop app or their VPS. The server keeps no provider login.
 | judge calls (router D18, workflow draft, multi-review D52) | a tool-less job on the payer's device | `agents.quickJudge` in the server process | PLQ-571 |
 | result review (D28, D52, D57) | snapshots and bounded diffs taken on the device | server runs only | PLQ-572 |
 | server runtime (`core` / `sdk`) | off by default, transitional opt-in for one release, then removed | `HIVE_AGENT_RUNTIME=auto` | PLQ-575 |
-| provider logins and limits | on devices only | `<HIVE_DATA_DIR>/users/<id>/<provider>` on the server | PLQ-576 |
+| provider logins and limits | on devices only | landed (PLQ-576): devices report their logins (`device.providers`), limits only from device runs; the server login stays only in the transitional mode (`HIVE_LEGACY_SERVER_RUNTIME=1`) and is removed by "Remove server login", never automatically | PLQ-576 |
 | UI | "Where to run" for a person, a workflow and an automation; "Add device"; the self-host wizard offers `runner.sh` on the same host | runner pickers with `server` | PLQ-577 |
 | end to end | `npm run smoke` with a fake device runner and no server runtime; post-merge verification (D21) | smoke covers both | PLQ-578 |
 

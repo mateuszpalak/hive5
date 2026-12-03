@@ -178,13 +178,15 @@ describe('dashboard', () => {
         throw new Error('nope');
       },
     });
+    // PLQ-576 (D60): the server reads no CLI login; the dashboard shows what device runs pushed
+    await t.services.get('providers').recordLimits(ala.user.id, 'claude', limits(30));
     const res = await api<DashboardData>('GET', '/api/dashboard', ala.token);
     expect(res.status).toBe(200);
     expect(res.body.unavailable).toEqual(['broken']);
     expect(res.body.counters.devices).toEqual({ online: 0, total: 0 });
     expect(res.body.counters.agents).toMatchObject({ working: expect.any(Number) });
     expect(res.body.activity.some((a) => a.kind === 'agent_finished')).toBe(true);
-    expect(res.body.limits?.windows[0]).toMatchObject({ id: 'five_hour' });
+    expect(res.body.limits?.windows[0]).toMatchObject({ id: 'five_hour', usedPercent: 30 });
     expect(res.body.teamLimits).toMatchObject({ visible: 2 });
     expect((await api('GET', '/api/dashboard?projectId=00000000-0000-4000-8000-000000000000', ala.token)).status).toBe(400);
   });

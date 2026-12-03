@@ -1111,7 +1111,7 @@ the server runtime **as it is today**; it is transitional:
 | unattended starts on the author's runner with a required sandbox (no forced `server`) | PLQ-574 |
 | judge calls and result snapshots on the device (protocol additions, §11) | PLQ-571, PLQ-572 |
 | server runtime off by default behind a transitional opt-in (`HIVE_AGENT_RUNTIME`), no session daemon in the entrypoint, no `HIVE5_CORE_SANDBOX` in compose, the "No sandbox" chip for the server removed | PLQ-575 |
-| no provider logins on the server | PLQ-576 |
+| no provider logins on the server (landed: §10.9; the server login stays only in the transitional mode) | PLQ-576 |
 
 Until PLQ-575 lands, everything below (the `server` target, `GET /api/agents/runtime`, the
 "No sandbox" chip) still works as described. While the transitional opt-in exists, a server run
@@ -1506,6 +1506,28 @@ The device keeps the review's refs (`refs/hive/results/<reviewId>/base|v<N>`,
 itself, so device runs in the same repository share one open review until it is committed (server
 runs get a worktree per task).
 
+### 10.9 Provider logins of the device (PLQ-576, D60)
+
+The server keeps no provider login (D60): agents and judge jobs run on the device's own login. So
+the device tells the server whether its owner is signed in there. Both sides announce feature
+`provider_status`; then the runner sends, right after the hello and every 15 minutes while
+connected,
+
+`device.providers {providers: [{id, loggedIn, email?, plan?, error?}]}`
+
+with one entry per provider it can run (today `claude`, from `claude auth status --json` in the
+daemon user's clean environment, §9.2; at most 20 s). `loggedIn: null` means the device could not
+tell (the CLI is missing or did not answer; `error` says why). A daemon running as root serves
+other uids (§9.3), has no login of its own and sends nothing. Nothing secret leaves the device:
+the login state, the account email and the plan name.
+
+The server stores the last report per device (`runner_devices.provider_logins`) and answers "has
+an account" for a payer from it (`RunnersService.providerLogins`, `ProvidersService.status`): a
+device of the payer that reports `loggedIn: true` counts, and so does a device that never reported
+(a runner older than PLQ-576; it checks its own login when a run starts there). The report is
+untrusted: it only decides whether a run is offered "Hand off…" up front instead of failing on the
+device, and never grants anything.
+
 ## 11. Server integration
 
 **D60 (PLQ-568).** §11.1 to §11.3 describe the **server runtime as built today**; it is
@@ -1525,8 +1547,10 @@ below is what runs:
   review (D28, D52, D57); commit and push after acceptance run on the device. Today
   `reviews.beginRun` is called only for server runs.
 
-Provider logins (`claudeConfigDir: providers.configDir(user)` in §11.2) leave the server in
-PLQ-576; a device always uses its own user's login.
+Provider logins (`claudeConfigDir: providers.configDir(user)` in §11.2) are used only in the
+transitional server mode (`HIVE_LEGACY_SERVER_RUNTIME=1`); otherwise the server keeps none and
+learns from the device whether its owner is signed in (§10.9, PLQ-576). A device always uses its
+own user's login.
 
 ### 11.1 Deployment
 

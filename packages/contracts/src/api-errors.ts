@@ -58,6 +58,8 @@ export const API_ERROR_CODES = [
   'provider_no_link',
   'provider_bad_code',
   'provider_not_waiting',
+  // PLQ-576 (D60): signing in on the server is off outside the transitional server mode
+  'server_login_disabled',
   'provider_expired',
   'provider_refused',
   'provider_not_saved',

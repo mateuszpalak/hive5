@@ -614,6 +614,38 @@ export interface ProviderAccountStatus {
   pendingLogin?: boolean;
   error?: string;
   checkedAt: IsoDate;
+  /**
+   * PLQ-576 (D60): where `connected` comes from. `devices`: the person's own devices report their
+   * provider login (`devices`); `server`: a login stored on the server (the transitional server
+   * mode only). Absent on older servers (= `server`).
+   */
+  source?: 'server' | 'devices';
+  /** PLQ-576: the person's own devices and what each reported about this provider's login */
+  devices?: ProviderDeviceLogin[];
+  /** PLQ-576 (D60): the deprecated login stored on the server */
+  serverLogin?: ProviderServerLogin;
+}
+
+/** PLQ-576 (D60): one of the person's own devices and its provider login (reported by the device) */
+export interface ProviderDeviceLogin {
+  deviceId: Id;
+  name: string;
+  online: boolean;
+  /** null: the device never reported it (a Hive5 app older than PLQ-576) */
+  loggedIn: boolean | null;
+  account?: { email?: string; plan?: string };
+  /** the device could not read its login (e.g. the CLI is missing) */
+  error?: string;
+  /** when the device last reported it */
+  checkedAt: IsoDate | null;
+}
+
+/** PLQ-576 (D60): the server-side provider login, deprecated and removed with the server runtime */
+export interface ProviderServerLogin {
+  /** a login is stored on the server for this person (`<HIVE_DATA_DIR>/users/<id>/<provider>`) */
+  stored: boolean;
+  /** signing in on the server is offered (only the transitional server mode, `HIVE_LEGACY_SERVER_RUNTIME=1`) */
+  allowed: boolean;
 }
 
 export interface ProviderLimitWindow {
@@ -631,7 +663,14 @@ export interface ProviderLimits {
   fetchedAt: IsoDate;
   /** served from cache after a failed refresh */
   stale: boolean;
+  /**
+   * PLQ-576 (D60): where the reading came from: a run on one of the person's devices (`device`),
+   * or the server (its own login, the transitional server mode). Absent: unknown (older readings).
+   */
+  origin?: ProviderLimitsOrigin;
 }
+
+export type ProviderLimitsOrigin = { kind: 'device'; deviceId: Id; deviceName: string } | { kind: 'server' };
 
 export interface ProviderLoginStart {
   loginId: string;

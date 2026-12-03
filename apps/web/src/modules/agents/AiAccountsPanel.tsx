@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import { useQueries, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { ArrowRight, Check, Copy, Download, ExternalLink, LogOut, RefreshCw, Sparkles, Store } from 'lucide-react';
+import { ArrowRight, Check, Copy, Download, ExternalLink, Laptop, RefreshCw, Server, Sparkles, Store, Trash2 } from 'lucide-react';
 import { platform, slotEntries, useSession } from '@/shell';
 import { Badge, Button, Card, CardHeader, ConfirmDialog, Dialog, EmptyState, Field, Input, LimitMeter, Spinner, toast } from '@/ui';
-import { agentKeys, providerStatusQuery, refreshLimits, useProviderLimits, useProviderLogin, useProviders, useProviderStatus, useUpdateProvider } from './api';
+import { agentKeys, providerStatusQuery, refreshLimits, useProviderLimits, useProviderLogin, useProviders, useProviderStatus, useRemoveServerLogins, useServerLogins, useUpdateProvider } from './api';
 import { relativeTime } from './format';
-import type { ProviderInfo, ProviderLoginStart } from './types';
+import type { ProviderAccountStatus, ProviderInfo, ProviderLimits, ProviderLoginStart } from './types';
 import { profileMessages } from './profile.messages';
 
 const { t: tr, rich } = profileMessages;
@@ -190,7 +190,15 @@ export function LoginDialog({ provider, open, onClose }: { provider: ProviderInf
   );
 }
 
-function Limits({ provider }: { provider: ProviderInfo }) {
+/** PLQ-576 (D60): where the reading came from ("From your device X, 5 min ago") */
+export function limitsSource(limits: ProviderLimits): string {
+  const when = relativeTime(limits.fetchedAt);
+  if (limits.origin?.kind === 'device' && limits.origin.deviceName) return tr('accounts.fromDevice', { device: limits.origin.deviceName, when });
+  if (limits.origin?.kind === 'server') return tr('accounts.fromServer', { when });
+  return tr('accounts.readAt', { when });
+}
+
+function Limits({ provider, fromDevices }: { provider: ProviderInfo; fromDevices: boolean }) {
   const qc = useQueryClient();
   const limits = useProviderLimits(provider.id, true);
   const [refreshing, setRefreshing] = useState(false);
@@ -217,7 +225,7 @@ function Limits({ provider }: { provider: ProviderInfo }) {
       ) : limits.error ? (
         <p className="text-sm text-muted">{(limits.error as Error).message}</p>
       ) : !limits.data || limits.data.windows.length === 0 ? (
-        <p className="text-sm text-muted">{tr('accounts.noLimits')}</p>
+        <p className="text-sm text-muted">{fromDevices ? tr('accounts.noDeviceLimits') : tr('accounts.noLimits')}</p>
       ) : (
         <>
           <div className="grid gap-4 sm:grid-cols-2">
@@ -226,7 +234,7 @@ function Limits({ provider }: { provider: ProviderInfo }) {
             ))}
           </div>
           <p className="text-xs text-subtle">
-            {tr('accounts.readAt', { when: relativeTime(limits.data.fetchedAt) })}
+            {limitsSource(limits.data)}
             {limits.data.stale && <span className="text-warning">{tr('accounts.stale')}</span>}
           </p>
         </>
@@ -235,15 +243,118 @@ function Limits({ provider }: { provider: ProviderInfo }) {
   );
 }
 
+const DEVICES_SETTINGS = { to: '/settings', search: { tab: 'devices' } as never };
+
+/** PLQ-576 (D60): the person's own devices and what each reported about its provider login */
+function DeviceLogins({ provider, status }: { provider: ProviderInfo; status: ProviderAccountStatus }) {
+  const navigate = useNavigate();
+  const devices = status.devices ?? [];
+  const anySignedIn = devices.some((d) => d.loggedIn !== false);
+  return (
+    <div className="space-y-3 border-t border-border p-4">
+      <div className="space-y-1">
+        <h4 className="text-sm font-semibold">{tr('accounts.devicesTitle')}</h4>
+        <p className="text-sm text-pretty text-muted">{tr('accounts.devicesHelp', { provider: provider.name })}</p>
+      </div>
+      {devices.length === 0 ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <p className="min-w-0 flex-1 text-sm text-pretty text-muted">{tr('accounts.noDevice', { provider: provider.name })}</p>
+          <Button variant="primary" icon={<Laptop className="size-4" />} onClick={() => void navigate(DEVICES_SETTINGS)}>
+            {tr('accounts.addDevice')}
+          </Button>
+        </div>
+      ) : (
+        <>
+          <ul className="divide-y divide-border rounded-lg border border-border bg-surface" data-testid="device-logins">
+            {devices.map((d) => (
+              <li key={d.deviceId} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5">
+                <Laptop className="size-4 shrink-0 text-muted" aria-hidden />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium">{d.name}</p>
+                  <p className="truncate text-xs text-subtle">
+                    {[
+                      d.account?.email,
+                      d.account?.plan ? tr('accounts.planOnly', { plan: d.account.plan }) : null,
+                      d.loggedIn === null ? tr('accounts.deviceUnknownHint') : d.error,
+                      d.checkedAt ? tr('accounts.deviceChecked', { when: relativeTime(d.checkedAt) }) : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {d.loggedIn === true ? (
+                    <Badge tone="success">{tr('accounts.deviceSignedIn')}</Badge>
+                  ) : d.loggedIn === false ? (
+                    <Badge tone="warning">{tr('accounts.deviceSignedOut')}</Badge>
+                  ) : (
+                    <Badge>{tr('accounts.deviceUnknown')}</Badge>
+                  )}
+                  <Badge tone={d.online ? 'info' : 'neutral'}>{d.online ? tr('accounts.deviceOnline') : tr('accounts.deviceOffline')}</Badge>
+                </div>
+              </li>
+            ))}
+          </ul>
+          {!anySignedIn && <p className="text-sm text-pretty text-muted">{tr('accounts.notOnDevice', { provider: provider.name })}</p>}
+        </>
+      )}
+    </div>
+  );
+}
+
+/**
+ * PLQ-576 (D60): a login stored on the server is deprecated. Nothing deletes it on its own while
+ * the transitional server mode exists; the person removes it here.
+ */
+function ServerLoginNotice({ provider, status }: { provider: ProviderInfo; status: ProviderAccountStatus }) {
+  const { removeServerLogin } = useProviderLogin(provider.id);
+  const [confirm, setConfirm] = useState(false);
+  const server = status.serverLogin;
+  if (!server || (!server.stored && !server.allowed)) return null;
+  return (
+    <div className="space-y-2 border-t border-border bg-surface-2 px-4 py-3 text-sm" data-testid="server-login-notice">
+      <div className="flex flex-wrap items-center gap-2">
+        <Server className="size-4 text-muted" aria-hidden />
+        <span className="font-medium">{server.stored ? tr('accounts.serverLoginStored', { provider: provider.name }) : tr('accounts.serverLoginAllowed')}</span>
+        <Badge tone="warning">{tr('accounts.deprecated')}</Badge>
+      </div>
+      <p className="text-pretty text-muted">{tr('accounts.serverLoginNote')}</p>
+      {server.stored && (
+        <Button size="sm" variant="outline" icon={<Trash2 className="size-4" />} onClick={() => setConfirm(true)}>
+          {tr('accounts.removeServerLogin')}
+        </Button>
+      )}
+      <ConfirmDialog
+        open={confirm}
+        onClose={() => setConfirm(false)}
+        danger
+        loading={removeServerLogin.isPending}
+        title={tr('accounts.removeServerLoginTitle', { provider: provider.name })}
+        description={tr('accounts.removeServerLoginDescription')}
+        confirmLabel={tr('accounts.removeServerLogin')}
+        onConfirm={() =>
+          removeServerLogin.mutate(undefined, {
+            onSuccess: (res) => {
+              setConfirm(false);
+              toast.success(res.removed ? tr('accounts.serverLoginRemoved') : tr('accounts.serverLoginNotFound'));
+            },
+            onError: (err) => toast.error(tr('accounts.removeServerLoginFailed'), { description: (err as Error).message }),
+          })
+        }
+      />
+    </div>
+  );
+}
+
 /** `uninstalled`: the org removed the provider from the marketplace, but this user's account is still connected. */
 function ProviderCard({ provider, uninstalled = false }: { provider: ProviderInfo; uninstalled?: boolean }) {
   const { hasRole } = useSession();
   const status = useProviderStatus(provider.id, provider.available);
-  const { logout } = useProviderLogin(provider.id);
   const update = useUpdateProvider();
   const [loggingIn, setLoggingIn] = useState(false);
-  const [confirmLogout, setConfirmLogout] = useState(false);
   const s = status.data;
+  /** D60: the person's devices answer; the server keeps no login (outside the transitional mode) */
+  const fromDevices = s?.source === 'devices';
 
   if (!provider.available) {
     return (
@@ -282,21 +393,20 @@ function ProviderCard({ provider, uninstalled = false }: { provider: ProviderInf
               {s.account?.plan && tr('accounts.plan', { plan: s.account.plan })}
               {s.account?.organization && <> · {s.account.organization}</>}
             </p>
-          ) : (
+          ) : fromDevices ? null : (
             <p className="mt-1 text-sm text-muted">{s?.error ?? tr('accounts.notConnected')}</p>
           )}
         </div>
-        <div className="flex w-full flex-wrap gap-2 sm:w-auto">
-          {s?.connected ? (
-            <Button variant="outline" icon={<LogOut className="size-4" />} onClick={() => setConfirmLogout(true)}>
-              {tr('accounts.logout')}
-            </Button>
-          ) : (
-            <Button variant="primary" onClick={() => setLoggingIn(true)} disabled={status.isLoading}>
-              {tr('accounts.connectAccount', { provider: provider.name })}
-            </Button>
-          )}
-        </div>
+        {!fromDevices && (
+          <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+            {/* signing out of the server login is "Remove server login" below (PLQ-576) */}
+            {!s?.connected && (
+              <Button variant="primary" onClick={() => setLoggingIn(true)} disabled={status.isLoading}>
+                {tr('accounts.connectAccount', { provider: provider.name })}
+              </Button>
+            )}
+          </div>
+        )}
       </div>
 
       {uninstalled && (
@@ -340,24 +450,57 @@ function ProviderCard({ provider, uninstalled = false }: { provider: ProviderInf
         </div>
       )}
 
-      {s?.connected && <Limits provider={provider} />}
+      {s && (fromDevices || (s.devices?.length ?? 0) > 0) && <DeviceLogins provider={provider} status={s} />}
 
-      <LoginDialog provider={provider} open={loggingIn} onClose={() => setLoggingIn(false)} />
+      {s?.connected && <Limits provider={provider} fromDevices={fromDevices} />}
+
+      {s && <ServerLoginNotice provider={provider} status={s} />}
+
+      {!fromDevices && <LoginDialog provider={provider} open={loggingIn} onClose={() => setLoggingIn(false)} />}
+    </Card>
+  );
+}
+
+/** PLQ-576 (D60): admins see how many members still keep a server login and can remove them all */
+function MembersServerLogins() {
+  const { hasRole } = useSession();
+  const admin = hasRole('admin');
+  const logins = useServerLogins(admin);
+  const removeAll = useRemoveServerLogins();
+  const [confirm, setConfirm] = useState(false);
+  const count = Math.max(0, ...(logins.data ?? []).map((l) => l.members));
+  if (!admin || count === 0) return null;
+  return (
+    <Card data-testid="members-server-logins">
+      <div className="flex flex-wrap items-start gap-3 p-4">
+        <Server className="mt-0.5 size-5 shrink-0 text-muted" aria-hidden />
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="font-semibold">{tr('accounts.adminTitle')}</h3>
+            <Badge tone="warning">{tr('accounts.deprecated')}</Badge>
+          </div>
+          <p className="text-sm text-muted">{tr('accounts.adminCount', { count })}</p>
+          <p className="text-sm text-pretty text-muted">{tr('accounts.serverLoginNote')}</p>
+        </div>
+        <Button variant="outline" icon={<Trash2 className="size-4" />} onClick={() => setConfirm(true)}>
+          {tr('accounts.adminRemoveAll')}
+        </Button>
+      </div>
       <ConfirmDialog
-        open={confirmLogout}
-        onClose={() => setConfirmLogout(false)}
+        open={confirm}
+        onClose={() => setConfirm(false)}
         danger
-        loading={logout.isPending}
-        title={tr('accounts.logoutTitle', { provider: provider.name })}
-        description={tr('accounts.logoutDescription')}
-        confirmLabel={tr('accounts.logout')}
+        loading={removeAll.isPending}
+        title={tr('accounts.adminRemoveTitle')}
+        description={tr('accounts.adminRemoveDescription')}
+        confirmLabel={tr('accounts.adminRemoveAll')}
         onConfirm={() =>
-          logout.mutate(undefined, {
-            onSuccess: () => {
-              setConfirmLogout(false);
-              toast.success(tr('accounts.loggedOut'));
+          removeAll.mutate(undefined, {
+            onSuccess: (res) => {
+              setConfirm(false);
+              toast.success(tr('accounts.adminRemoved', { count: res.removed }));
             },
-            onError: (err) => toast.error(tr('accounts.logoutFailed'), { description: (err as Error).message }),
+            onError: (err) => toast.error(tr('accounts.removeServerLoginFailed'), { description: (err as Error).message }),
           })
         }
       />
@@ -409,7 +552,11 @@ export function AiAccountsPanel() {
   const installed = list.filter((p) => p.installed !== false && p.available);
   const others = list.filter((p) => p.installed === false && p.available);
   const otherStatus = useQueries({ queries: others.map((p) => providerStatusQuery(p.id)) });
-  const stillConnected = others.filter((_, i) => otherStatus[i]?.data?.connected);
+  // a server login left behind (to remove it), or the transitional mode's connected server login
+  const stillConnected = others.filter((_, i) => {
+    const st = otherStatus[i]?.data;
+    return Boolean(st?.serverLogin?.stored || (st?.source !== 'devices' && st?.connected));
+  });
   const checkingOthers = installed.length === 0 && otherStatus.some((q) => q.isLoading);
 
   return (
@@ -433,6 +580,7 @@ export function AiAccountsPanel() {
           {stillConnected.map((p) => (
             <ProviderCard key={p.id} provider={p} uninstalled />
           ))}
+          <MembersServerLogins />
           <MoreInMarketplace />
         </>
       )}
