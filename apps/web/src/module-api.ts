@@ -265,8 +265,10 @@ export interface DecisionSlotProps {
  * `herdr`: a herdr agent waits for the person (PLQ-470); answered in its live view, never by Hive5.
  * `orca`: an Orca agent waits for the person (PLQ-544); answered in Orca, Hive5 only points at it.
  * `rex`: a Rex agent waits for the person (PLQ-547); answered in Rex or in its live view.
+ * `agent_decisions`: a "Decide and report" flow ended or parked with agent decisions to review
+ * (PLQ-561, D57); nothing waits on them, so it is never sticky and makes no decision sound.
  */
-export type NoticeKind = 'mention' | 'dm' | 'thread' | 'approval' | 'handoff' | 'decision' | 'choice' | 'herdr' | 'orca' | 'rex';
+export type NoticeKind = 'mention' | 'dm' | 'thread' | 'approval' | 'handoff' | 'decision' | 'choice' | 'herdr' | 'orca' | 'rex' | 'agent_decisions';
 
 export interface IslandNotice {
   /** dedupe key: `chat:<messageId>`, `run:<runId>`, `handoff:<id>`, `n:<notification id>`, `herdr:<device>:<session>`, `orca:<device>:<session>`, `rex:<device>:<session>` */

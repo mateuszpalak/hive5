@@ -14,6 +14,7 @@ import { AutonomyButton } from './autonomy';
 import { RunLimitPause } from './limit-guard';
 import { RunPlans } from './plan-first';
 import { RunToolRefusals } from './tool-refusals';
+import { DecidesAloneChip, RunDecisions } from './agent-decisions';
 import { AgentAvatar, RunStatusBadge } from './components';
 import { duration, formatUsage, PAYER_RULE_LABEL, preview, pretty, relativeTime, RUN_TRIGGER_LABEL, runTitle } from './format';
 import { RunNetworkNote } from './network';
@@ -315,6 +316,8 @@ export function RunPage() {
         </div>
         {/* PLQ-430: the run's autonomy level and where it comes from; its person (or an admin) changes it for this run */}
         {(run.actingUserId === user.id || hasRole('admin')) && <AutonomyButton place={{ runId: run.id }} title={t('page.autonomy')} />}
+        {/* PLQ-561 (D57): "Decide and report": the agent picks its recommended option and reports it */}
+        <DecidesAloneChip runId={run.id} />
         <RunStatusBadge status={status} />
         {/* PLAN §5a: work that did not run (e.g. exhausted limits) can go to someone with free limits */}
         {!active && run.actingUserId === user.id && !run.executorUserId && (status === 'failed' || status === 'cancelled') && (
@@ -374,6 +377,8 @@ export function RunPage() {
           <RunPlans runId={run.id} planFirst={run.planPhase != null} />
           {/* PLQ-561 part 8: tool calls refused while nobody was available, with "Approve and finish" */}
           <RunToolRefusals runId={run.id} runActive={active} />
+          {/* PLQ-561 (D57): the choices the agent made on its own, to keep or change */}
+          {!wideView && <RunDecisions runId={run.id} />}
           {/* PLQ-542 (D52): a code review run: its models and findings, ranked */}
           {!wideView && <RunCodeReview run={{ ...run, status }} />}
           {review && !wideView && <RunReviewSummary review={review} onOpen={() => changeView('review')} />}

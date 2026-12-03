@@ -36,6 +36,7 @@ const KIND_PRIORITY: Record<InboxItemKind, number> = {
   dm: 4,
   reminder: 3,
   thread_reply: 2,
+  agent_decision: 1,
   agent_activity: 1,
   draft: 0,
 };
