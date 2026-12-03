@@ -146,6 +146,9 @@ export const SERVER_MESSAGES_EN = {
   agentDecisionAppOnly: 'An agent decision is kept or changed by a person in the Hive5 app; an API token (script, MCP, agent) cannot do it',
   agentDecisionNotYours: 'An agent decision is kept or changed by the person it was reported to, a member of its conversation or an admin',
   agentDecisionAlreadyChanged: 'Someone already changed this decision',
+  // PLQ-576 (D60): provider logins live on the person's devices, not on the server
+  serverLoginDisabled:
+    'Signing in on the server is off: agents run on your own devices, on the {provider} login of that device. Sign in there (in a terminal: claude) and pair the device in Settings → Devices.',
   unknownProvider: 'Unknown provider',
   providerNotInstalled: 'Provider "{provider}" is not installed',
   providerWillAvailableSoon: 'This provider will be available soon',

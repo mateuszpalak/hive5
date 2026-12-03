@@ -27,6 +27,8 @@ pub mod permission;
 #[allow(unsafe_code)] // FFI: flock, the daemonizing double fork, dup2; every block has a SAFETY comment
 pub mod process;
 pub mod protocol;
+// the device's own provider logins for the server (§10.9, PLQ-576)
+pub mod provider_status;
 pub mod review_git;
 pub mod rpc;
 pub mod runner;

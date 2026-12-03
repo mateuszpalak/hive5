@@ -253,6 +253,8 @@ struct Runner {
     orca_handoff: bool,
     /// the server keeps result reviews of device runs (`run.snapshot`, `review.git`, PLQ-572)
     result_snapshots: bool,
+    /// PLQ-576: the server takes `device.providers` (this device's provider logins)
+    provider_status: bool,
     /// server attach id → daemon live attachment id (owner `runner`)
     live: Arc<std::sync::Mutex<HashMap<String, String>>>,
 }
@@ -308,6 +310,7 @@ pub async fn run(d: Arc<Daemon>, shared: Arc<RunnerShared>, mut stop: watch::Rec
         local_orca_live: false,
         orca_handoff: false,
         result_snapshots: false,
+        provider_status: false,
         live: Arc::default(),
     };
     r.update_active();
@@ -450,6 +453,7 @@ impl Runner {
         self.local_orca_live = self.local_live && self.local_orca && server_has("local_sessions_orca_live");
         self.orca_handoff = server_has("orca_handoff");
         self.result_snapshots = server_has("result_snapshots");
+        self.provider_status = server_has("provider_status");
         if let Some(id) = hello.get("deviceId").and_then(Value::as_str) {
             self.shared.set_device(id);
             if self.cfg.device_id.as_deref() != Some(id) {
@@ -481,7 +485,8 @@ impl Runner {
                 "egress_mcp",
                 "orca_handoff",
                 "judge",
-                "result_snapshots"
+                "result_snapshots",
+                "provider_status"
             ]);
             // PLQ-554: what a job with the sandbox on gets here (the device page shows it)
             let sb = crate::runner::sandbox::status(self.d.cfg.isolation.sandbox, &self.d.caps);
@@ -508,6 +513,8 @@ impl Runner {
         self.send_rex_sessions();
         let mut ping = tokio::time::interval(PING_EVERY);
         ping.tick().await;
+        // PLQ-576: the provider logins right away (the first tick), then every 15 minutes
+        let mut providers = tokio::time::interval(crate::provider_status::REPORT_EVERY);
         let outcome = loop {
             let flush_at = self.pending_text.values().map(|(_, at)| *at).min();
             tokio::select! {
@@ -531,6 +538,7 @@ impl Runner {
                 Some(done) = start_rx.recv() => self.on_start_done(done).await,
                 _ = sleep_opt(flush_at) => self.flush_due_text(),
                 _ = ping.tick() => self.send(json!({"t": "ping"})),
+                _ = providers.tick(), if self.provider_status => self.report_providers(),
                 Ok(()) = herdr_rx.changed() => self.send_local_sessions(),
                 Ok(()) = orca_rx.changed() => self.send_orca_sessions(),
                 Ok(()) = rex_rx.changed() => self.send_rex_sessions(),
@@ -550,6 +558,17 @@ impl Runner {
         drop(tx);
         let _ = tokio::time::timeout(Duration::from_secs(2), writer).await;
         outcome
+    }
+
+    /// PLQ-576 (§10.9): this device's provider logins → server, off the event loop (the CLI may
+    /// take a while); the task holds the sender only until it answers (at most 20 s)
+    fn report_providers(&self) {
+        let (d, tx) = (self.d.clone(), self.ws_tx.clone());
+        tokio::spawn(async move {
+            if let (Some(msg), Some(tx)) = (crate::provider_status::report(&d).await, tx) {
+                let _ = tx.send(Message::Text(msg.to_string().into()));
+            }
+        });
     }
 
     /// herdr sessions of this computer → server (snapshot, §17)

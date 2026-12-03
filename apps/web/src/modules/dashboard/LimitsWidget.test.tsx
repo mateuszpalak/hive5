@@ -39,6 +39,24 @@ describe('LimitsWidget', () => {
     expect(screen.getByText('Kończy się')).toBeTruthy();
   });
 
+  // PLQ-576 (D60): limits come from the person's devices; the widget says which one
+  it('says which device the limits came from', () => {
+    render(
+      <LimitsWidget
+        now={NOW}
+        team={null}
+        limits={{
+          provider: 'claude',
+          fetchedAt: new Date(NOW - 12 * 60_000).toISOString(),
+          stale: false,
+          windows: [{ id: 'five_hour', label: 'Sesja (5 godzin)', usedPercent: 10, resetsAt: null }],
+          origin: { kind: 'device', deviceId: 'd1', deviceName: 'Ala MacBook' },
+        }}
+      />,
+    );
+    expect(screen.getByText(/^Z Twojego urządzenia Ala MacBook, /)).toBeTruthy();
+  });
+
   it('keeps an empty state that leads to AI accounts', () => {
     render(<LimitsWidget now={NOW} team={null} limits={null} />);
     expect(screen.getByText('Limity nieznane')).toBeTruthy();

@@ -86,7 +86,7 @@ export function createServerQuickJudge(ctx: ModuleContext, providers: ProvidersS
     const provider = input.provider ?? 'claude';
     const payer = input.payerUserId;
     try {
-      const account = await providers.status(payer, provider);
+      const account = await providers.serverStatus(payer, provider);
       if (!account.connected) return { ok: false, reason: 'no_account' };
     } catch (err) {
       return { ok: false, reason: 'unavailable', error: (err as Error).message };
