@@ -1,7 +1,7 @@
 import '@xyflow/react/dist/style.css';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useBlocker, useNavigate, useParams, useSearch } from '@tanstack/react-router';
-import { Background, BackgroundVariant, Controls, MiniMap, ReactFlow, ReactFlowProvider, useEdgesState, useNodesState, useReactFlow, type Connection } from '@xyflow/react';
+import { Background, BackgroundVariant, ReactFlow, ReactFlowProvider, useEdgesState, useNodesState, useReactFlow, type Connection } from '@xyflow/react';
 import { AlertTriangle, ArrowLeft, CheckCircle2, Gauge, History, Laptop, Play, Save, Sparkles, Store } from 'lucide-react';
 import type { Id, JsonObject, WorkflowDraftResponse, WorkflowGraph, WorkflowNodeKind } from '@hive/contracts';
 import { api, useServerCapability, useSession } from '@/shell';
@@ -29,6 +29,7 @@ import {
   graphToWorkflowFile,
 } from './graph-utils';
 import { formatDateTime, NODE_KIND_META, PALETTE } from './meta';
+import { GraphControls, GraphMinimap, GRAPH_MIN_ZOOM, InitialFit, useFitGraph, useKeepInView, useMinimapFits, useMinimapPreference } from './graph-view';
 import { RunsList } from './RunsList';
 import { StartRunDialog } from './StartRunDialog';
 import { LongFlowChip, LongFlowDialog } from './LongFlowSettings';
@@ -177,6 +178,12 @@ function Editor({ detail, catalog, draft }: { detail: WorkflowDetail; catalog: C
   const errors = issues.filter((i) => i.level === 'error');
   // saved gates are the team's control points: members may not weaken them (server enforces it)
   const { hasRole, user } = useSession();
+  // the minimap: the person's choice, and only where the canvas is wide enough (not on phones, not
+  // beside the open panel at laptop widths); the fit keeps every step clear of it and the controls
+  const [minimapPref, setMinimapPref] = useMinimapPreference(user.id);
+  const minimapFits = useMinimapFits();
+  const minimapShown = minimapPref && minimapFits;
+  const fit = useFitGraph({ minimap: minimapShown, controlButtons: minimapFits ? 4 : 3 });
   // PLQ-561 (D57): decision points and the workflow's "Decide and report" default
   const decideSupported = useServerCapability('workflow-decide-and-report') === true;
   const [showLongFlow, setShowLongFlow] = useState(false);
@@ -381,7 +388,7 @@ function Editor({ detail, catalog, draft }: { detail: WorkflowDetail; catalog: C
       setNodes(next.nodes);
       setEdges(next.edges);
       setSelection(null);
-      window.requestAnimationFrame(() => void flow.fitView({ padding: 0.2, duration: 300 }));
+      window.requestAnimationFrame(() => void fit({ duration: 300 }));
       toast.info(tr('versionLoaded', { version }), { description: tr('saveToCreateANew') });
     } catch (err) {
       toast.error(tr('couldNotLoadTheVersion'), { description: (err as Error).message });
@@ -417,6 +424,8 @@ function Editor({ detail, catalog, draft }: { detail: WorkflowDetail; catalog: C
   const selectedNode = selection?.type === 'node' ? nodes.find((n) => n.id === selection.id) : undefined;
   const selectedEdge = selection?.type === 'edge' ? edges.find((e) => e.id === selection.id) : undefined;
   const panelOpen = !!(selectedNode || selectedEdge);
+  // the selected step stays in view when the panel narrows the canvas, and never under the minimap
+  useKeepInView(selectedNode?.id ?? null, minimapShown);
   const draftPanel =
     draft && view ? (
       <DraftPanel
@@ -608,9 +617,7 @@ function Editor({ detail, catalog, draft }: { detail: WorkflowDetail; catalog: C
             onEdgeClick={(_, e) => setSelection({ type: 'edge', id: e.id })}
             onPaneClick={() => setSelection(null)}
             onNodesDelete={(del) => del.some((d) => d.id === selection?.id) && setSelection(null)}
-            fitView
-            fitViewOptions={{ padding: 0.2, maxZoom: 1.1 }}
-            minZoom={0.2}
+            minZoom={GRAPH_MIN_ZOOM}
             snapToGrid
             snapGrid={[10, 10]}
             deleteKeyCode={['Delete', 'Backspace']}
@@ -618,8 +625,9 @@ function Editor({ detail, catalog, draft }: { detail: WorkflowDetail; catalog: C
             className="bg-bg"
           >
             <Background variant={BackgroundVariant.Dots} gap={18} size={1.2} />
-            <Controls showInteractive={false} position="bottom-left" />
-            <MiniMap pannable zoomable className="!hidden md:!block" nodeStrokeWidth={2} />
+            <GraphControls fit={() => void fit({ duration: 300 })} minimap={minimapFits ? { shown: minimapPref, onToggle: () => setMinimapPref(!minimapPref) } : undefined} />
+            {minimapShown && <GraphMinimap />}
+            <InitialFit fit={fit} />
           </ReactFlow>
         </div>
 
