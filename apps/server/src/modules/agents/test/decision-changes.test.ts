@@ -15,6 +15,7 @@ import {
   type ChatService,
   type HiveEventMap,
   type Id,
+  type FlowBudgetState,
   type Message,
   type ResultReview,
   type Task,
@@ -111,7 +112,11 @@ type ChangeReply = ChangeAgentDecisionResponse & { error?: { code: string; key?:
 const change = (token: string, id: Id, body: { key: string; text?: string; requestId?: string }) =>
   api<ChangeReply>('POST', `/api/agents/decisions/${id}/change`, token, { requestId: crypto.randomUUID(), ...body });
 
-const longFlow = (by: Id) => ({ settings: { mode: 'decide_and_report', budget: { ...DEFAULT_FLOW_BUDGET }, toolApprovalPolicy: 'wait', planFirstAtStart: false }, enabledBy: by, via: 'app' });
+const longFlow = (by: Id) => ({
+  settings: { mode: 'decide_and_report', budget: { ...DEFAULT_FLOW_BUDGET }, toolApprovalPolicy: 'wait', planFirstAtStart: false, resumeAfterReset: true },
+  enabledBy: by,
+  via: 'app',
+});
 
 /** a decide-and-report run of bartek (optionally in a conversation) */
 async function longRun(prompt: string, context: Record<string, unknown> = {}, by: AuthTokenResponse = bartek): Promise<Handle> {
@@ -395,6 +400,39 @@ describe('what the agent does', () => {
       { flowId: Id; enabledBy: Id; planFirstAtStart: boolean }[]
     >`SELECT flow_id, enabled_by, plan_first_at_start FROM agent_run_long_flow WHERE run_id = ${res.body.revisionRunId}`;
     expect(flow).toEqual({ flowId: h.runId, enabledBy: bartek.user.id, planFirstAtStart: false });
+  });
+
+  it('the revision counts toward the flow budget (runs); a flow parked on its budget refuses the click', async () => {
+    const svc = t.services.agents as unknown as {
+      checkFlowBudget(input: { orgId: Id; flowId: Id; payerId: Id; budget: typeof DEFAULT_FLOW_BUDGET; startingRuns?: number }): Promise<{ allowed: boolean; flow: FlowBudgetState }>;
+      getFlowBudget(flowId: Id): Promise<FlowBudgetState | null>;
+    };
+    const h = await longRun('hi');
+    await settled(h);
+    const flowId = h.runId;
+    const before = await svc.checkFlowBudget({ orgId, flowId, payerId: bartek.user.id, budget: { ...DEFAULT_FLOW_BUDGET } });
+    expect(before).toMatchObject({ allowed: true, flow: { usage: { runs: 1 } } });
+    const d = await decide(h.runId);
+    const res = await change(bartek.token, d.id, { key: 'B' });
+    expect(res.status).toBe(200);
+    await settled(agents().getHandle(res.body.revisionRunId!)!);
+    // one more run of the same flow, with the flow's "Resume after reset" choice carried over
+    expect((await svc.getFlowBudget(flowId))!.usage.runs).toBe(2);
+    const [row] = await t.db<{ resumeAfterReset: boolean }[]>`SELECT resume_after_reset FROM agent_run_long_flow WHERE run_id = ${res.body.revisionRunId}`;
+    expect(row!.resumeAfterReset).toBe(true);
+    // with a budget of 2 runs, the flow cannot start a third: the revision used one
+    await t.db`UPDATE agent_flow_budgets SET budget = jsonb_set(budget, '{maxRuns}', '2') WHERE flow_id = ${flowId}`;
+    const after = await svc.checkFlowBudget({ orgId, flowId, payerId: bartek.user.id, budget: { ...DEFAULT_FLOW_BUDGET } });
+    expect(after.allowed).toBe(false);
+    expect(after.flow.status).toBe('parked');
+    // parked on its budget: a change waits for "Continue" / "End", it never starts silently
+    const d2 = await decide(h.runId);
+    const runsBefore = (await t.db<{ n: number }[]>`SELECT count(*)::int AS n FROM agent_runs`)[0]!.n;
+    const parked = await change(bartek.token, d2.id, { key: 'B' });
+    expect(parked.status).toBe(409);
+    expect(parked.body.error).toMatchObject({ code: 'flow_budget_parked', key: 'decisionChangeFlowParked' });
+    expect((await decisionNow(d2.id, h.runId)).status).toBe('decided');
+    expect((await t.db<{ n: number }[]>`SELECT count(*)::int AS n FROM agent_runs`)[0]!.n).toBe(runsBefore);
   });
 
   it('without the session (another account): a new run with the context', async () => {

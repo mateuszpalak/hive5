@@ -1,18 +1,25 @@
 import { z } from 'zod';
-import { chainBrakeDecisionSchema, limitPauseDecisionSchema, roleAtLeast, type Id, type LimitPause } from '@hive/contracts';
+import {
+  chainBrakeDecisionSchema,
+  flowBudgetDecisionSchema,
+  limitPauseDecisionSchema,
+  roleAtLeast,
+  type FlowBudgetAction,
+  type FlowBudgetState,
+  type Id,
+  type LimitPause,
+  type OrgRole,
+} from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, conflict, forbidden, HttpError, notFound, sm } from '../../sdk.ts';
 import { createRunAccess } from './access.ts';
 import type { ChainBrakes } from './chain-brake.ts';
-import { getPause, latestPauseOf, listChannelPauses, settlePause } from './limit-pause.ts';
+import type { FlowBudgets } from './flow-budget.ts';
+import { AFTER_RESET_MS, getPause, latestPauseOf, listChannelPauses, settlePause, UNKNOWN_RESET_MS } from './limit-pause.ts';
 import * as repo from './repo.ts';
 import type { RunManager } from './runner.ts';
 
 const uuid = z.string().uuid('Invalid identifier');
-/** "Resume after reset" starts a minute after the window resets (the next limits reading is fresh) */
-const AFTER_RESET_MS = 60_000;
-/** a pause whose reset time is unknown is retried after this */
-const UNKNOWN_RESET_MS = 60 * 60_000;
 
 /**
  * F7 / F12 routes (mounted at /api/agents):
@@ -20,10 +27,12 @@ const UNKNOWN_RESET_MS = 60 * 60_000;
  * - `POST /limit-pauses/:id/decide {action: continue | after_reset | handed_off | cancel, handoffId?}`
  * - `GET /chain-brakes/channel/:channelId`, `POST /chain-brakes/:id/decide {action: continue | stop}`
  * - `GET /chain-settings` (members: the limits in force), `PUT /chain-settings` (admins)
+ * - PLQ-561 PR 7: `GET /flow-budgets/:flowId`, `POST /flow-budgets/:flowId/decide {action: continue | end}`;
+ *   a `flow_budget` pause is decided through the same rules (`continue` = "Continue (+N)", `cancel` = "End")
  */
-export function registerLimitRoutes(ctx: ModuleContext, deps: { runs: RunManager; chains: ChainBrakes }): void {
+export function registerLimitRoutes(ctx: ModuleContext, deps: { runs: RunManager; chains: ChainBrakes; flows: FlowBudgets }): void {
   const { app, auth, db } = ctx;
-  const { runs, chains } = deps;
+  const { runs, chains, flows } = deps;
   const member = { preHandler: auth.requireOrgRole('member') };
   const admin = { preHandler: auth.requireOrgRole('admin') };
   const access = createRunAccess(ctx);
@@ -65,6 +74,19 @@ export function registerLimitRoutes(ctx: ModuleContext, deps: { runs: RunManager
     const org = auth.org(req);
     const pause = await getPause(db, id);
     if (!pause || pause.orgId !== org.id) throw notFound(sm('pausedWorkNotFound'));
+    // PLQ-561 PR 7 (D57): a flow budget stop: "Continue (+N)" or "End", the payer or an admin only
+    if (pause.reason === 'flow_budget') {
+      if (body.action !== 'continue' && body.action !== 'cancel') throw badRequest(sm('flowBudgetContinueOrEnd'));
+      if (pause.payerId !== user.id && !roleAtLeast(org.role, 'admin')) throw forbidden(sm('flowBudgetPayerOrAdmin'));
+      if (user.client === 'api') throw forbidden(sm('flowBudgetAppOnly'));
+      if (pause.status !== 'pending') throw conflict(sm('decisionAlreadyMade'));
+      const action = body.action === 'continue' ? 'continue' : 'end';
+      const flow = pause.flowBudget ? await flows.get(pause.flowBudget.flowId) : null;
+      if (flow?.status === 'parked') await decideFlow(flow.flowId, user, org.role, action);
+      // the flow was decided already (this run waited on the same stop): this run follows the person's click
+      else if (!(await settleFlowPause(pause, flow?.status === 'ended' ? 'end' : action, user.id))) throw conflict(sm('decisionAlreadyMade'));
+      return { pause: (await getPause(db, id))! };
+    }
     // the person behind the run, the payer (their limit), or an admin
     if (pause.actingUserId !== user.id && pause.payerId !== user.id && !roleAtLeast(org.role, 'admin')) throw forbidden(sm('decisionBelongsPersonWhoStartedAgent'));
     if (pause.status !== 'pending' && !(pause.status === 'scheduled' && body.action !== 'after_reset')) throw conflict(sm('decisionAlreadyMade'));
@@ -105,6 +127,81 @@ export function registerLimitRoutes(ctx: ModuleContext, deps: { runs: RunManager
     const fresh = (await getPause(db, id))!;
     await runs.emitPause(fresh);
     return { pause: fresh };
+  });
+
+  // ---- PLQ-561 PR 7 (D57): flow budget stops ------------------------------------------------------
+
+  /** Continue or end one run that waits on a `flow_budget` pause (the flow's decision is already made). */
+  async function settleFlowPause(pause: LimitPause, action: FlowBudgetAction, userId: Id): Promise<boolean> {
+    if (action === 'continue') {
+      const settled = await settlePause(db, pause.id, 'continued', { by: userId });
+      if (!settled) return false;
+      try {
+        await runs.continuePaused(pause.runId, 'now', 'flow_budget');
+      } catch (err) {
+        await settlePause(db, pause.id, 'pending', { by: null, from: ['continued'] });
+        throw err;
+      }
+    } else {
+      const settled = await settlePause(db, pause.id, 'cancelled', { by: userId });
+      if (!settled) return false;
+      await runs.endPaused(pause.runId, 'Ended at the flow budget');
+    }
+    await ctx.audit({
+      orgId: pause.orgId,
+      actor: { kind: 'user', id: userId },
+      action: `agent.limit_pause.${action === 'continue' ? 'continue' : 'cancel'}`,
+      target: pause.runId,
+      data: { pauseId: pause.id, flowId: pause.flowBudget?.flowId ?? null },
+    });
+    await runs.emitPause((await getPause(db, pause.id))!);
+    return true;
+  }
+
+  /**
+   * "Continue (+N)" / "End" of a parked flow: the payer or an admin, in an app session (never an
+   * API token or an agent, D5). Every run of the flow that waits on the stop goes on (or ends) with it.
+   */
+  async function decideFlow(flowId: Id, user: { id: Id; client?: string }, role: OrgRole | null, action: FlowBudgetAction): Promise<FlowBudgetState> {
+    if (user.client === 'api') throw forbidden(sm('flowBudgetAppOnly'));
+    const decided = await flows.decide(flowId, { userId: user.id, role }, action);
+    const waiting = await db<{ id: Id }[]>`
+      SELECT id FROM agent_run_pauses WHERE flow_id = ${flowId} AND reason = 'flow_budget' AND status = 'pending' ORDER BY created_at`;
+    for (const w of waiting) {
+      const pause = await getPause(db, w.id);
+      if (!pause) continue;
+      try {
+        await settleFlowPause(pause, action, user.id);
+      } catch (err) {
+        // the run cannot go on (e.g. the payer's limit is used up): the flow waits again
+        if (action === 'continue' && pause.runId === decided.parkedRunId) await flows.revert(flowId, decided.previous);
+        throw err;
+      }
+    }
+    return (await flows.get(flowId)) ?? decided.flow;
+  }
+
+  async function readableFlow(flowId: Id, user: { id: Id }, org: { id: Id; role: OrgRole | null }): Promise<FlowBudgetState> {
+    const flow = await flows.get(flowId);
+    if (!flow || flow.orgId !== org.id) throw notFound(sm('flowNotFound'));
+    if (flow.payerId === user.id || (org.role && roleAtLeast(org.role, 'admin')) || flow.workflowRunId) return flow;
+    const run = flow.runId ? await repo.getRun(db, flow.runId) : null;
+    if (run && (await access.canRead(user.id, run))) return flow;
+    throw notFound(sm('flowNotFound'));
+  }
+
+  app.get('/flow-budgets/:flowId', member, async (req) => {
+    const { flowId } = z.object({ flowId: uuid }).parse(req.params);
+    return { flow: await readableFlow(flowId, auth.user(req), auth.org(req)) };
+  });
+
+  app.post('/flow-budgets/:flowId/decide', member, async (req) => {
+    const { flowId } = z.object({ flowId: uuid }).parse(req.params);
+    const body = flowBudgetDecisionSchema.parse(req.body);
+    const org = auth.org(req);
+    const flow = await flows.get(flowId);
+    if (!flow || flow.orgId !== org.id) throw notFound(sm('flowNotFound'));
+    return { flow: await decideFlow(flowId, auth.user(req), org.role, body.action) };
   });
 
   app.get('/chain-brakes/channel/:channelId', member, async (req) => {

@@ -8,6 +8,7 @@ import { Badge, Button, Card, CardHeader, cn, Field, formatRenewsAt, formatRenew
 import { formatCost, relativeTime } from './format';
 import { OrgAutonomyCard } from './autonomy';
 import { guardMessages } from './guard.messages';
+import { flowBudgetKeys, FlowBudgetPauseCard, NoticeFlowBudget } from './flow-budget';
 
 const { t } = guardMessages;
 
@@ -65,6 +66,7 @@ function useInvalidateLimitCards() {
     void qc.invalidateQueries({ queryKey: limitKeys.channelPausesAll });
     void qc.invalidateQueries({ queryKey: limitKeys.runPauseAll });
     void qc.invalidateQueries({ queryKey: limitKeys.channelBrakesAll });
+    void qc.invalidateQueries({ queryKey: flowBudgetKeys.all });
     void qc.invalidateQueries({ queryKey: ['dashboard'] });
   };
 }
@@ -74,6 +76,8 @@ export function LimitGuardRealtime() {
   const invalidate = useInvalidateLimitCards();
   useWsEvent('agent.limit_pause.changed', invalidate);
   useWsEvent('agent.chain_brake.changed', invalidate);
+  // PLQ-561 PR 7: a decide-and-report flow parked at its budget, or the stop was decided
+  useWsEvent('agent.flow_budget.changed', invalidate);
   return null;
 }
 
@@ -160,7 +164,12 @@ export function pauseLimitLine(pause: Pick<LimitPause, 'usedPercent' | 'resetsAt
   ].join(' · ');
 }
 
-export function LimitPauseCard({ pause, inChat = false, onDecided }: { pause: LimitPause; inChat?: boolean; onDecided?: () => void }) {
+export function LimitPauseCard(props: { pause: LimitPause; inChat?: boolean; onDecided?: () => void }) {
+  // PLQ-561 PR 7 (D57): a decide-and-report flow reached its budget: "Continue (+N)" / "End"
+  return props.pause.reason === 'flow_budget' ? <FlowBudgetPauseCard {...props} /> : <WindowPauseCard {...props} />;
+}
+
+function WindowPauseCard({ pause, inChat = false, onDecided }: { pause: LimitPause; inChat?: boolean; onDecided?: () => void }) {
   const { user } = useSession();
   const decide = useDecidePause();
   const canDecide = useCanDecidePause(pause);
@@ -506,19 +515,22 @@ function ChatLimitCardsFor(props: ChatMessageSlotProps) {
 
 // ---- Notice Island (slot `notice.actions`): the same cards where the notification pops up ----------------
 
-/** `limitPause=<id>` / `chainBrake=<id>` in the link of a decision notification */
-export function limitNoticeRef(notice: Pick<NoticeSlotProps['notice'], 'kind' | 'link'>): { kind: 'pause' | 'brake'; id: string } | null {
+/** `limitPause=<id>` / `chainBrake=<id>` / `flowBudget=<flowId>` (PLQ-561 PR 7) in the link of a decision notification */
+export function limitNoticeRef(notice: Pick<NoticeSlotProps['notice'], 'kind' | 'link'>): { kind: 'pause' | 'brake' | 'flow'; id: string } | null {
   // chat links come in as `decision`, run-page links as `approval` (notice-island/store.ts)
   if ((notice.kind !== 'approval' && notice.kind !== 'decision') || !notice.link) return null;
   const pause = /[?&]limitPause=([0-9a-f-]{36})/i.exec(notice.link);
   if (pause) return { kind: 'pause', id: pause[1]! };
   const brake = /[?&]chainBrake=([0-9a-f-]{36})/i.exec(notice.link);
-  return brake ? { kind: 'brake', id: brake[1]! } : null;
+  if (brake) return { kind: 'brake', id: brake[1]! };
+  const flow = /[?&]flowBudget=([0-9a-f-]{36})/i.exec(notice.link);
+  return flow ? { kind: 'flow', id: flow[1]! } : null;
 }
 
 export function LimitNoticeActions({ notice, onResolved }: NoticeSlotProps) {
   const ref = limitNoticeRef(notice);
   if (!ref) return null;
+  if (ref.kind === 'flow') return <NoticeFlowBudget flowId={ref.id} onResolved={onResolved} />;
   return ref.kind === 'pause' ? <NoticePause id={ref.id} onResolved={onResolved} /> : <NoticeBrake id={ref.id} onResolved={onResolved} />;
 }
 

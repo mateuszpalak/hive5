@@ -143,6 +143,10 @@ export function errorCodeMessage(code: ErrorCode): string {
       return t('error.decisionAlreadyChanged');
     case 'decision_change_unsupported':
       return t('error.decisionChangeUnsupported');
+    case 'flow_budget_parked':
+      return t('error.flowBudgetParked');
+    case 'flow_budget_at_maximum':
+      return t('error.flowBudgetAtMaximum');
     case 'payer_no_account':
       return t('error.payerNoAccount');
     case 'workflow_draft_failed':

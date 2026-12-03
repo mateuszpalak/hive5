@@ -42,7 +42,7 @@ const KIND_PRIORITY: Record<InboxItemKind, number> = {
 
 const DECISION_KINDS_AS_CHAT = new Set<DashboardDecision['kind']>(['mention', 'dm']);
 /** decisions an agent asks for (its name is the sender; tagged as agent activity) */
-const AGENT_DECISION_KINDS = new Set<DashboardDecision['kind']>(['tool_approval', 'instructions_proposal', 'limit_pause', 'chain_brake', 'plan']);
+const AGENT_DECISION_KINDS = new Set<DashboardDecision['kind']>(['tool_approval', 'instructions_proposal', 'limit_pause', 'chain_brake', 'plan', 'flow_budget']);
 
 export function messageLink(channelId: Id, messageId: Id, threadId: Id | null | undefined): string {
   return threadId ? `/chat/${channelId}?message=${messageId}&thread=${threadId}` : `/chat/${channelId}?message=${messageId}`;

@@ -22,6 +22,7 @@ import { createRunAccess, runChannelId } from './access.ts';
 import { decisionAudience, getDecision, getRunLongFlow } from './decide-and-report.ts';
 import * as repo from './repo.ts';
 import { followUpContext, type ResultReviews, type ReviewActor } from './reviews.ts';
+import type { FlowBudgets } from './flow-budget.ts';
 import { providerLabel } from './runner.ts';
 import type { AgentRunDetails } from './types.ts';
 
@@ -71,6 +72,8 @@ export interface DecisionChangeDeps {
   steer(runId: Id, text: string, author: { id: Id; name: string }): Promise<void>;
   providers: Pick<ProvidersService, 'status' | 'latestLimits'>;
   reviews: Pick<ResultReviews, 'openFor' | 'revise'>;
+  /** PLQ-561 PR 7: the flow budget (a parked or ended flow takes no revision) */
+  flowBudgets?: Pick<FlowBudgets, 'get'> | null;
 }
 
 type Person = { id: Id; name: string };
@@ -157,6 +160,8 @@ export class DecisionChanges {
 
     // D9: the person who clicks pays; checked before anything changes, no fallback
     await this.#assertPayer(actor.id, run);
+    // PLQ-561 PR 7: a flow parked on its budget waits for the payer's "Continue" / "End"
+    await this.#assertFlowOpen(decision);
 
     let claimed: { decision: AgentDecision; previous: AgentDecisionStatus; created: boolean };
     try {
@@ -380,15 +385,29 @@ export class DecisionChanges {
   }
 
   /**
+   * A revision never starts silently past the flow budget: while the flow is parked on it (or was
+   * ended there) the click is refused with 409 and the person decides the budget first (the payer
+   * or an admin: "Continue (+N)" / "End"). In an active flow the revision is one more run of the
+   * flow (its `agent_run_long_flow` row) and parks at its next step like any other run when that
+   * reaches a limit.
+   */
+  async #assertFlowOpen(d: AgentDecision): Promise<void> {
+    const flow = await this.#deps.flowBudgets?.get(d.flowId).catch(() => null);
+    if (flow?.status === 'parked') throw new HttpError(409, 'flow_budget_parked', sm('decisionChangeFlowParked'), { flowId: flow.flowId });
+    if (flow?.status === 'ended') throw new HttpError(409, 'flow_budget_parked', sm('decisionChangeFlowEnded'), { flowId: flow.flowId });
+  }
+
+  /**
    * PLQ-561 PR 7 hook: the revision of a decide-and-report run joins the decision's flow with the
-   * same budget and tool approval policy, switched on by the clicker (its payer, in an app session);
-   * no second "plan first" (the plan was the one stop at the start).
+   * same budget, tool approval policy and "Resume after reset" choice, switched on by the clicker
+   * (its payer, in an app session); no second "plan first" (the plan was the one stop at the start).
+   * The flow budget counts it as a run of the flow.
    */
   async #flowOf(d: AgentDecision, runId: Id, clickerId: Id): Promise<LongFlowRequest | null> {
     const flow = await getRunLongFlow(this.#ctx.db, runId);
     if (!flow) return null;
     return {
-      settings: { mode: 'decide_and_report', budget: flow.budget, toolApprovalPolicy: flow.toolApprovalPolicy, planFirstAtStart: false },
+      settings: { mode: 'decide_and_report', budget: flow.budget, toolApprovalPolicy: flow.toolApprovalPolicy, planFirstAtStart: false, resumeAfterReset: flow.resumeAfterReset },
       enabledBy: clickerId,
       via: 'app',
       flowId: d.flowId,
@@ -444,6 +463,7 @@ export class DecisionChanges {
     try {
       if ((await this.#mayChange(actor.id, d, run)) !== 'ok') throw forbidden(sm('decisionChangeNotAllowed'));
       await this.#assertPayer(actor.id, run);
+      await this.#assertFlowOpen(d);
       await this.#startRevision(d, run, actor, d.change.requestId || d.id);
     } catch (err) {
       log.warn({ err, decisionId: id }, 'agent decision: the queued change could not start');
