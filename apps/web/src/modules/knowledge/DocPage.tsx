@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, useParams } from '@tanstack/react-router';
 import { ArrowLeft, Bot, Copy, FileText, History, Link2, MoreHorizontal, Pencil, Store, Trash2 } from 'lucide-react';
-import { ApiError, platform, useRightSidebarOpen } from '@/shell';
+import { ApiError, platform } from '@/shell';
 import { Badge, Button, ConfirmDialog, EmptyState, FullPageSpinner, Markdown, Menu, Tabs, toast } from '@/ui';
 import { useDeleteDoc, useDoc } from './api';
 import { ScopeBadge, TagList, TypeBadge, useInternalLinkHandler } from './components';
@@ -23,7 +23,6 @@ export function DocPage() {
   const [tab, setTab] = useState<Tab>('content');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const onLinkClick = useInternalLinkHandler();
-  const inSidebar = useRightSidebarOpen();
 
   if (detail.isLoading) return <FullPageSpinner />;
   if (detail.error || !detail.data) {
@@ -130,12 +129,10 @@ export function DocPage() {
                 <p className="text-sm text-subtle italic">{t('theDocumentIsEmpty')}</p>
               )}
             </article>
-            {/* links, backlinks and metadata: in the right sidebar while it's open (PLQ-444, DocDetailsSection) */}
-            {!inSidebar && (
-              <aside className="w-full shrink-0 space-y-5 lg:w-72">
-                <DocDetails detail={detail.data} />
-              </aside>
-            )}
+            {/* links, backlinks and metadata: beside the document (below it on narrow screens), D60 */}
+            <aside aria-label={t('docDetails')} className="w-full shrink-0 space-y-5 lg:w-72">
+              <DocDetails detail={detail.data} />
+            </aside>
           </div>
         ) : (
           <HistoryPanel docId={doc.id} currentVersion={doc.version} canRestore={detail.data.canEdit} />

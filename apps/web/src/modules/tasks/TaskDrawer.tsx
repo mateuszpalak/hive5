@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
 import { Bot, ExternalLink, History, Link2, MessageSquare, MessageSquareText, MoreHorizontal, Pencil, Trash2, Workflow, X } from 'lucide-react';
 import { HandoffButton, ModuleSlot, platform, useSession } from '@/shell';
-import { Avatar, Badge, Button, ConfirmDialog, EmptyState, Markdown, Menu, Select, Spinner, Tabs, Textarea, cn, toast } from '@/ui';
+import { Avatar, Badge, Button, ConfirmDialog, EmptyState, Markdown, Menu, Select, Spinner, Tabs, Textarea, toast } from '@/ui';
 import { useCommentMutations, useDeleteTask, useTaskDetail, useUpdateTask } from './api';
 import { CommentBody } from './CommentBody';
 import { AssignAgentDialog, RunWorkflowDialog } from './dialogs';
@@ -17,10 +17,9 @@ import { tasksMessages } from './messages';
 const { t } = tasksMessages;
 
 /**
- * The task's details and editing. `embedded`: inside the app's right sidebar (PLQ-444, while it's
- * open); otherwise the board's own right-side panel (full screen on phones).
+ * The task's details and editing: the board's own panel beside its columns (full screen on phones).
  */
-export function TaskDrawer({ taskId, onClose, labelSuggestions, embedded = false }: { taskId: string; onClose: () => void; labelSuggestions: string[]; embedded?: boolean }) {
+export function TaskDrawer({ taskId, onClose, labelSuggestions }: { taskId: string; onClose: () => void; labelSuggestions: string[] }) {
   const { data, isLoading, error } = useTaskDetail(taskId);
 
   useEffect(() => {
@@ -37,7 +36,7 @@ export function TaskDrawer({ taskId, onClose, labelSuggestions, embedded = false
     </div>
   ) : error || !data ? (
     <div className="flex flex-1 flex-col">
-      <div className={cn('flex justify-end p-2', embedded && 'hidden')}>
+      <div className="flex justify-end p-2">
         <Button variant="ghost" size="icon" onClick={onClose} aria-label={t('close')}>
           <X className="size-4" />
         </Button>
@@ -45,10 +44,9 @@ export function TaskDrawer({ taskId, onClose, labelSuggestions, embedded = false
       <EmptyState title={t('taskNotFound')} description={error instanceof Error ? error.message : t('theTaskMayHaveBeen')} />
     </div>
   ) : (
-    <DrawerContent detail={data} onClose={onClose} labelSuggestions={labelSuggestions} embedded={embedded} />
+    <DrawerContent detail={data} onClose={onClose} labelSuggestions={labelSuggestions} />
   );
 
-  if (embedded) return <div className="-m-4 flex min-h-full flex-col bg-surface">{body}</div>;
   return (
     <div className="fixed inset-0 z-40 flex justify-end md:static md:inset-auto md:z-auto md:h-full">
       <div className="absolute inset-0 animate-fade-in bg-black/40 md:hidden" onClick={onClose} aria-hidden />
@@ -62,7 +60,7 @@ export function TaskDrawer({ taskId, onClose, labelSuggestions, embedded = false
   );
 }
 
-function DrawerContent({ detail, onClose, labelSuggestions, embedded }: { detail: TaskDetailResponse; onClose: () => void; labelSuggestions: string[]; embedded: boolean }) {
+function DrawerContent({ detail, onClose, labelSuggestions }: { detail: TaskDetailResponse; onClose: () => void; labelSuggestions: string[] }) {
   const { task, columns, key } = detail;
   const update = useUpdateTask(task);
   const del = useDeleteTask();
@@ -102,8 +100,6 @@ function DrawerContent({ detail, onClose, labelSuggestions, embedded }: { detail
           align="end"
           items={[
             { label: t('copyLink'), icon: <Link2 />, onSelect: () => void copyLink() },
-            // in the right sidebar its own ✕ hides the sidebar; closing the task is here (PLQ-443)
-            ...(embedded ? [{ label: t('closeTask'), icon: <X />, onSelect: onClose }] : []),
             { type: 'separator' },
             { label: t('deleteTask'), icon: <Trash2 />, danger: true, onSelect: () => setConfirmDelete(true) },
           ]}
@@ -113,11 +109,9 @@ function DrawerContent({ detail, onClose, labelSuggestions, embedded }: { detail
             </Button>
           )}
         />
-        {!embedded && (
-          <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label={t('close')}>
-            <X className="size-4" />
-          </Button>
-        )}
+        <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label={t('close')}>
+          <X className="size-4" />
+        </Button>
       </header>
 
       <div className="min-h-0 flex-1 overflow-y-auto scrollbar-thin">

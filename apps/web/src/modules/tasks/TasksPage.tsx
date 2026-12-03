@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from '@tanstack/react-router';
 import { Columns3, FolderKanban, KanbanSquare, Layers, Plus, RefreshCw, Search, X } from 'lucide-react';
 import type { Id, Task } from '@hive/contracts';
-import { ApiError, PickProjectState, RightPanel, useRightSidebarOpen, useSession } from '@/shell';
+import { ApiError, PickProjectState, useSession } from '@/shell';
 import { Button, EmptyState, HiveScene, Input, Select, Spinner, celebrate, cn, toast } from '@/ui';
 import { useBoard, useLinearStatus, useLinearSync, useMoveTask, useTaskDetail, useTasksRealtime } from './api';
 import { Board } from './Board';
@@ -22,7 +22,6 @@ export function TasksPage() {
   const { taskId } = useParams({ strict: false }) as { taskId?: string };
   const navigate = useNavigate();
   const { project, projects, setProject, user } = useSession();
-  const inSidebar = useRightSidebarOpen();
   const detail = useTaskDetail(taskId ?? null);
   // D36: the top bar is the only project context (no project select here). A deep link to a task
   // shows its project and selects it in the top bar; "All projects" asks to pick one.
@@ -193,14 +192,8 @@ export function TasksPage() {
             </div>
           ) : null}
         </div>
-        {/* the open task: in the right sidebar while it's open (PLQ-444), the board's own panel otherwise */}
-        {inSidebar ? (
-          <RightPanel title={tr('task')}>
-            {taskId ? <TaskDrawer embedded taskId={taskId} onClose={close} labelSuggestions={labels} /> : <p className="text-sm text-muted">{tr('openATaskOnThe')}</p>}
-          </RightPanel>
-        ) : (
-          taskId && <TaskDrawer taskId={taskId} onClose={close} labelSuggestions={labels} />
-        )}
+        {/* the open task: the board's own panel beside the columns (full screen on phones), D60 */}
+        {taskId && <TaskDrawer taskId={taskId} onClose={close} labelSuggestions={labels} />}
       </div>
 
       {board.data && projectId && (

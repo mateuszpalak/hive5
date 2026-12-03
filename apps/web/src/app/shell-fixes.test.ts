@@ -138,6 +138,11 @@ describe('collapsed sidebar', () => {
     expect(matchesShortcut(ev({ metaKey: true, key: 'b', code: 'KeyB' }), 'mod+\\', true)).toBe(false);
     expect(SHELL_SHORTCUTS.map((s) => s.keys as string)).not.toContain('mod+b');
   });
+
+  it('D60: there is no right sidebar, so no ⌥⌘\\ shortcut for it', () => {
+    expect(SHELL_SHORTCUTS.map((s) => s.keys as string)).not.toContain('mod+alt+\\');
+    expect(SHELL_SHORTCUTS.map((s) => s.id as string)).not.toContain('toggle-right-panel');
+  });
 });
 
 describe('project edit dialog', () => {

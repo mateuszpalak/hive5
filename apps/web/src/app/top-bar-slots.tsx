@@ -7,8 +7,8 @@ import { cn } from '@/ui';
  * are mounted with `<TopBarSlot name="…">`:
  *  - `center`:      title / tabs of the open screen (e.g. DM conversation tabs, browser-tab style);
  *  - `actions`:     page actions on the right.
- * The far-right toggle belongs to the shell's right sidebar (RightSidebar, PLQ-444): screens put
- * their side content into `<RightPanel>`, not into a slot.
+ * There is no right sidebar (D60): a screen's secondary content lives on the page, in its "…" menu
+ * or in a dialog, not in a slot.
  * The bar is desktop-only (md+): on phones nothing renders, so keep a phone fallback in the page.
  * NOTE: no import of './modules' here: '@/shell' re-exports it.
  */

@@ -11,7 +11,7 @@ import { dashboardMessages } from './messages';
 const key = (list: ResolvedWidget[]) => list.map((w) => `${w.id}:${w.visible ? 1 : 0}`).join(',');
 
 /**
- * "Customize the dashboard" (PLQ-443): the dashboard's customisation in the right sidebar: which widgets
+ * "Customize the dashboard" (PLQ-443): the body of the dialog the dashboard's "…" menu opens (D60): which widgets
  * show and in what order. Every change applies to the dashboard at once and is saved to
  * `UserSettings.dashboard`; "Default layout" brings back the default. Reorder: drag the handle,
  * ↑ / ↓ on it, or the arrow buttons.
@@ -55,13 +55,7 @@ export function DashboardCustomizePanel() {
   const allHidden = !list.some((w) => w.visible);
 
   return (
-    <section aria-labelledby="dashboard-customize-title" className="space-y-3">
-      <div>
-        <h3 id="dashboard-customize-title" className="text-sm font-semibold">
-          {t('customize.title')}
-        </h3>
-        <p className="text-xs text-muted">{t('customize.hint')}</p>
-      </div>
+    <section aria-label={t('customize.title')} className="space-y-3">
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
         <SortableContext items={list.map((w) => w.id)} strategy={verticalListSortingStrategy}>
           <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface">
