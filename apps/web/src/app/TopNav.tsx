@@ -3,7 +3,7 @@ import { Link, useRouterState } from '@tanstack/react-router';
 import { ChevronRight, Ellipsis, LifeBuoy, Menu as MenuIcon, Search, Settings, SquarePen } from 'lucide-react';
 import type { NavItem } from '@/module-api';
 import { openCommandPalette } from '@/lib/commands';
-import { Avatar, Button, CountBadge, cn } from '@/ui';
+import { Avatar, Button, CountBadge, cn, usePresence } from '@/ui';
 import { navItems, sectionRoutes } from './modules';
 import { RightSidebarPhoneButton } from './RightSidebar';
 import { useSession } from './session';
@@ -107,16 +107,22 @@ export function splitBottomNav(items: NavItem[], primary = BOTTOM_NAV_PRIMARY): 
   return { primary: items.slice(0, primary), more: items.slice(primary) };
 }
 
-function MoreSheet({ items, onClose }: { items: NavItem[]; onClose: () => void }) {
+function MoreSheet({ items, open, onClose }: { items: NavItem[]; open: boolean; onClose: () => void }) {
+  const presence = usePresence(open);
   useEffect(() => {
+    if (!open) return;
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, [open, onClose]);
+  if (!presence.mounted) return null;
   return (
-    <div className="fixed inset-0 z-50 md:hidden" role="dialog" aria-modal="true" aria-label={shellMessages.t('nav.more')}>
-      <button type="button" aria-label={shellMessages.t('close')} className="absolute inset-0 bg-black/40" onClick={onClose} />
-      <div className="absolute inset-x-0 bottom-0 rounded-t-2xl border-t border-border bg-surface p-2 pb-[calc(env(safe-area-inset-bottom)+0.5rem)] shadow-pop">
+    <div ref={presence.ref} inert={!open} className="fixed inset-0 z-50 md:hidden" role="dialog" aria-modal="true" aria-label={shellMessages.t('nav.more')}>
+      <button type="button" data-state={presence.state} aria-label={shellMessages.t('close')} className="absolute inset-0 motion-fade bg-black/40" onClick={onClose} />
+      <div
+        data-state={presence.state}
+        className="absolute inset-x-0 bottom-0 motion-sheet rounded-t-2xl border-t border-border bg-surface p-2 pb-[calc(env(safe-area-inset-bottom)+0.5rem)] shadow-pop"
+      >
         <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-border" />
         <ProfileLink onNavigate={onClose} />
         <div className="mx-3 mb-1 h-px bg-border" />
@@ -201,7 +207,7 @@ export function BottomNav() {
           </button>
         )}
       </nav>
-      {open && <MoreSheet items={more} onClose={() => setOpen(false)} />}
+      <MoreSheet items={more} open={open} onClose={() => setOpen(false)} />
     </>
   );
 }

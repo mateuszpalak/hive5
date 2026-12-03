@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { Bot, Building2, ChevronDown, FolderKanban, Plus, ScrollText, Store } from 'lucide-react';
 import { PickProjectState, useSession, useWsEvent, queryClient } from '@/shell';
-import { Badge, Button, Card, CardHeader, EmptyState, Markdown, Spinner, Switch, cn, toast } from '@/ui';
+import { Badge, Button, Card, Collapse, CardHeader, EmptyState, Markdown, Spinner, Switch, cn, toast } from '@/ui';
 import { kKeys, useRules, useSetDisabledGuidelines } from './api';
 import { KnowledgeHeader } from './components';
 import { timeAgo } from './labels';
@@ -181,7 +181,9 @@ function PreviewCard({ text }: { text: string }) {
         </span>
         <ChevronDown className={cn('size-4 text-muted transition-transform', open && 'rotate-180')} />
       </button>
-      {open && <div className="border-t border-border p-4">{text ? <Markdown>{text}</Markdown> : <p className="text-sm text-muted">{tr('noRulesAgentsGetNo')}</p>}</div>}
+      <Collapse open={open}>
+        <div className="border-t border-border p-4">{text ? <Markdown>{text}</Markdown> : <p className="text-sm text-muted">{tr('noRulesAgentsGetNo')}</p>}</div>
+      </Collapse>
     </Card>
   );
 }
