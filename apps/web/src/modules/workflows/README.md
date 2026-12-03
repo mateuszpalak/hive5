@@ -29,3 +29,14 @@ the summary, assumptions, unknowns (warning chips), the suggested trigger as tex
 created), validation issues linked to their nodes and "Change something" (a refinement with the
 current graph as `previous`; nodes that stay keep their position). Gates a refinement removed or
 changed add up (`mergeGateChanges`), are marked on the node and listed again before saving.
+
+PLQ-561 (D57) part 5, shown only when the server has the `workflow-decide-and-report` capability:
+the **Decision point** node (palette, neutral chip: advisory, never a gate; inspector `DecisionForm`
+with question, recommending agent and context; its outgoing connections are its options and their
+panel asks for the option name, not a condition), `DecisionBox.tsx` on the run page (options with the
+agent's recommendation as a chip, never preselected; "Waiting for your choice" lets the run principal
+or an admin choose; an agent's pick says "chose … (recommended); it can be changed", never
+"approved"), and `LongFlowSettings.tsx`: the workflow's "Decide and report" default (toolbar button,
+author or admin), the same fields in the run launcher (pre-filled from the default, can be switched
+off for one run; `startLongFlow` sends nothing when the default is kept) and the "Decides on its own"
+chip (`tone="warning"`, never amber) in the editor and the run header.

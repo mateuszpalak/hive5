@@ -305,6 +305,18 @@ export function sanitizeDraftGraph(graph: WorkflowGraph, catalog: WorkflowCatalo
         }
         break;
       }
+      case 'decision': {
+        // PLQ-561: only kept from the previous draft (checkAnswer refuses new ones); never a gate
+        copy('question', isStr);
+        copy('context', isStr);
+        const ref = str(c['agentSlug']) || str(c['agentId']);
+        if (ref) {
+          const agent = findAgent(ref);
+          if (agent) out['agentSlug'] = agent.slug;
+          else unknowns.push(`Decision point "${name}": there is no agent "${ref.slice(0, 80)}" in this organization; choose one in the editor.`);
+        }
+        break;
+      }
     }
     return { id: n.id, kind: n.kind, label: n.label, position: n.position, config: toJson(out) as JsonObject };
   });
@@ -439,6 +451,18 @@ export function checkAnswer(text: string, req: DraftRequest): Checked {
   if (!out.success) return { ok: false, errors: zodErrors(out.error, '') };
   const parsedGraph = graphSchema.safeParse(out.data.graph);
   if (!parsedGraph.success) return { ok: false, errors: zodErrors(parsedGraph.error, 'graph') };
+  // PLQ-561 (D57): a draft never adds an advisory decision point, so it can never replace a gate
+  // with one (a gate stays a gate, D7); decision points the person already had are kept
+  const earlierDecisions = new Set((req.previous?.nodes ?? []).filter((n) => n.kind === 'decision').map((n) => n.id));
+  const addedDecisions = normalizeGraph(out.data.graph).nodes.filter((n) => n.kind === 'decision' && !earlierDecisions.has(n.id));
+  if (addedDecisions.length) {
+    return {
+      ok: false,
+      errors: addedDecisions
+        .slice(0, 20)
+        .map((n) => `node ${n.id}: a draft cannot add a "decision" node (people add decision points in the editor). Use an "approval" node for a person's approval, or a "condition" node.`),
+    };
+  }
   const clean = sanitizeDraftGraph(normalizeGraph(out.data.graph), req.catalog);
   const graph = layoutGraph(clean.graph, req.previous);
   const issues: GraphIssue[] = validateGraph(graph);

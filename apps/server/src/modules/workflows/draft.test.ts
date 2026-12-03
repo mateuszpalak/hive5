@@ -315,6 +315,44 @@ describe('POST /api/workflows/draft', () => {
     expect(body.unknowns.join('\n')).toContain('removes the gate "gate"');
   });
 
+  it('PLQ-561: a refinement never turns a gate into a decision point, and a draft never adds one', async () => {
+    const previous = bugGraph();
+    // the model "softens" the gate into an advisory decision point with the same id
+    const softened: WorkflowGraph = {
+      nodes: previous.nodes.map((n) => (n.id === 'gate' ? { ...n, kind: 'decision', config: { question: 'Ship it?' } } : n)),
+      edges: previous.edges.map((e) => (e.source === 'gate' ? { id: e.id, source: e.source, target: e.target, label: e.condition === 'reject' ? 'Fix more' : 'Ship' } : e)),
+    };
+    const added: WorkflowGraph = { nodes: [...previous.nodes, node('pick', 'decision', { question: 'Which fix?' })], edges: previous.edges };
+    agents.answers = [answer(softened), answer(added), answer(previous)];
+    const res = await draft({ description: 'Triage, fix and review a bug.', previous: { graph: previous }, instruction: 'Let the agent decide instead of the approval' });
+    expect(res.statusCode, res.body).toBe(200);
+    const body = workflowDraftResponseSchema.parse(res.json());
+    expect(body.attempts).toBe(3);
+    expect(agents.judgeCalls[1]!.prompt).toContain('node gate: a draft cannot add a "decision" node');
+    expect(agents.judgeCalls[2]!.prompt).toContain('node pick: a draft cannot add a "decision" node');
+    expect(body.definition.graph.nodes.find((n) => n.id === 'gate')!.kind).toBe('approval');
+    expect(body.definition.graph.nodes.some((n) => n.kind === 'decision')).toBe(false);
+    expect(body.gateChanges).toEqual([]);
+  });
+
+  it('PLQ-561: a decision point the person already had is kept in a refinement', async () => {
+    const previous = bugGraph();
+    const withPoint: WorkflowGraph = {
+      nodes: [...previous.nodes.filter((n) => n.id !== 'end'), node('pick', 'decision', { question: 'Close or escalate?', agentSlug: 'code-reviewer' }), node('end', 'end'), node('esc', 'end')],
+      edges: [
+        ...previous.edges.map((e) => (e.id === 'e5' ? { ...e, target: 'pick' } : e)),
+        { id: 'p1', source: 'pick', target: 'end', label: 'Close' },
+        { id: 'p2', source: 'pick', target: 'esc', label: 'Escalate' },
+      ],
+    };
+    agents.answers = [answer(withPoint)];
+    const res = await draft({ description: 'Triage, fix and review a bug.', previous: { graph: withPoint }, instruction: 'Rename the review step' });
+    expect(res.statusCode, res.body).toBe(200);
+    const pick = workflowDraftResponseSchema.parse(res.json()).definition.graph.nodes.find((n) => n.id === 'pick')!;
+    expect(pick.kind).toBe('decision');
+    expect(pick.config).toEqual({ question: 'Close or escalate?', agentSlug: 'code-reviewer' });
+  });
+
   it('an instruction needs the previous draft; the description is bounded', async () => {
     expect((await draft({ description: 'x', instruction: 'add tests' })).statusCode).toBe(400);
     expect((await draft({ description: 'x'.repeat(4001) })).statusCode).toBe(400);

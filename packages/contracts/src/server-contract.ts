@@ -114,6 +114,8 @@ export const SERVER_CAPABILITIES = [
   'agent-network',
   /** PLQ-561 (D57): "Decide and report" per run (`longFlow` on manual runs, `GET /api/agents/runs/:runId/decisions`) */
   'decide-and-report',
+  /** PLQ-561 (D57) PR 5: the advisory workflow node `decision` and the workflow's "Decide and report" default (`PUT /api/workflows/:id/long-flow`) */
+  'workflow-decide-and-report',
 ] as const;
 
 export const serverCapabilitySchema = z.enum(SERVER_CAPABILITIES);

@@ -86,6 +86,8 @@ export interface RunRow {
   idempotencyKey: string | null;
   /** v3: why the run started (null before v3) */
   provenance: RunProvenance | null;
+  /** PLQ-561 (D57): the run's "Decide and report" mode (stored WorkflowRunLongFlow; null: `ask`), read with `runLongFlowOf` */
+  longFlow: unknown;
   error: string | null;
   startedAt: IsoDate;
   finishedAt: IsoDate | null;

@@ -1,4 +1,4 @@
-import type { AgentDecision, AgentDecisionInput, FlowBudget, FlowBudgetCheck, FlowBudgetState, LongFlowRequest, RunLongFlow } from './agent-decisions.ts';
+import type { AgentDecision, AgentDecisionInput, FlowBudget, FlowBudgetCheck, FlowBudgetState, LongFlowRequest, LongFlowRequestVia, LongFlowSettingsInput, RunLongFlow } from './agent-decisions.ts';
 import type {
   Actor,
   Agent,
@@ -406,6 +406,13 @@ export interface StartWorkflowRunInput {
    * it; otherwise it is derived from `startedBy`. It can only lower authority, never raise it.
    */
   provenance?: RunProvenance;
+  /**
+   * PLQ-561 (D57): a person's start by hand. `via` is the client the person used (only `app`
+   * may switch "Decide and report" on or keep the workflow's default on); `settings` is their
+   * choice for this run (`{ mode: 'ask' }` switches the default off). Absent: the workflow's
+   * default applies only to event / schedule / webhook starts the author set it for.
+   */
+  longFlow?: { settings?: LongFlowSettingsInput; via: LongFlowRequestVia };
 }
 
 export interface WorkflowsService {
