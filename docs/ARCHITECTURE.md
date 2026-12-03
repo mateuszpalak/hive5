@@ -211,6 +211,27 @@ page); **menu items** `WebModule.menuItems['channel.create']` ("New channel from
 `profile`, `notifications`, `app`, `experimental`) and **⌘K commands** (`NavItem.commands`,
 `WebModule.paletteCommands`, `usePaletteCommands()` for the screen that is mounted).
 
+### Decide and report (PLQ-561, D57)
+
+A run works in one of two decision modes (`DecisionMode` in `packages/contracts/src/agent-decisions.ts`):
+`ask` (default) or `decide_and_report`, where the agent answers its own questions with its recommended
+option and a reason, and each answer is recorded as an agent decision for people to review and change.
+
+- **Switching it on:** only through `RunAgentOptions.longFlow` (`LongFlowRequest`: settings, who,
+  `via`), built by routes from the authenticated person. `RunManager.start` checks
+  `canEnableDecideAndReport` (the payer or an org admin, `via: 'app'`; never `api` tokens, never
+  agents or agent-started runs) and drops any `longFlow` / `decisionMode` a caller put into the
+  context. The settings (`longFlowSettingsSchema`: budget required, `toolApprovalPolicy`,
+  `planFirstAtStart`) are stored in `agent_run_long_flow`; no row = `ask`. `planFirstAtStart: true`
+  makes the run plan first (one human stop at the start, D35).
+- **Records:** `agent_run_decisions` (agents module; flows, workflow runs, channels and
+  conversations are plain uuids). `AgentsService.recordDecision` / `listDecisions` /
+  `getRunLongFlow`; events `agent.decision.recorded` and `agent.decision.changed` go to the
+  conversation (when there is one) and the person reported to. Options, reasons and context are
+  agent output: bounded, shown as data.
+- Never an approval (D5): gates, tool approvals, stop rules, plan approval, result acceptance, the
+  payer, DM privacy and lessons are unchanged.
+
 ### Agent sandbox
 
 Agent tool calls pass `SandboxGuard` (plugin `claude`): only the run's workspace is reachable;
@@ -519,7 +540,7 @@ What each service offers beyond the basics (all typed in contracts):
 | service | notable methods used across modules |
 |---|---|
 | `chat` | `postMessage`, `getThreadTranscript`, `ensureDirectChannel`, `getChannel`, `getMessage`, `addMembers`, `canRead`, `listChannels` |
-| `agents` | `runAgent` (handle with events / cancel; idempotent per `idempotencyKey`), `getAgent(BySlug)`, `listAgents`, `getRun` |
+| `agents` | `runAgent` (handle with events / cancel; idempotent per `idempotencyKey`; `longFlow` for "Decide and report"), `getAgent(BySlug)`, `listAgents`, `getRun`, `recordDecision` / `listDecisions` / `getRunLongFlow` (D57) |
 | `providers` | account status, login start/complete, limits per user |
 | `marketplace` | `install`/`uninstall`/`getInstalled(Item)`, `getAppSettings` (decrypted), `getAppTools`, `runAppAction`, `getWorkflowGraph`, `updateSettings`, `setEnabled` |
 | `tasks` | `createTask`/`updateTask`/`getTask`, `listTasks`, `moveTask`, `createFromConversation`, `assignToAgent`, `runWorkflow`, comments, activity |

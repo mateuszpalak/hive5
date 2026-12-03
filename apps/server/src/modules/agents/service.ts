@@ -3,6 +3,7 @@ import { agentManifestSchema } from '@hive/plugin-sdk';
 import { agentNetworkRefusal, planFirstSupport, type AgentNetworkSetting, type AgentRunHandle, type Id } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, HttpError, notFound, resolveItemFile, sm } from '../../sdk.ts';
+import { getRunLongFlow, listDecisions, recordDecision } from './decide-and-report.ts';
 import { createRunAccess } from './access.ts';
 import type { Egress } from './egress.ts';
 import type { ProvidersServiceImpl } from './providers.ts';
@@ -93,6 +94,10 @@ export function createAgentsService(
       return run !== null && (await access.canRead(userId, run));
     },
     getHandle: (runId: Id) => runs.get(runId),
+    // PLQ-561 (D57) "Decide and report"
+    getRunLongFlow: (runId: Id) => getRunLongFlow(ctx.db, runId),
+    recordDecision: (input) => recordDecision(ctx, input),
+    listDecisions: (query) => listDecisions(ctx.db, query),
     /** PLAN §15.1 p.8: `ctx.services.agents.usage` */
     usage: createUsageService(ctx.db),
     async cancelRun(runId: Id, reason?: string) {

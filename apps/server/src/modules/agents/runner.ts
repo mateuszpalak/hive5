@@ -107,6 +107,7 @@ import { createPause, duePauses, getPause, openPauseOf, pauseLink, pauseNoticeLi
 import { resolveRunModel } from './run-model.ts';
 import { RUNNER_SERVER, type AgentDetails } from './types.ts';
 import { channelPlanFirst, createPlan, pendingPlanOf, planNoticeLink, settlePlan } from './plans.ts';
+import { checkLongFlowRequest, insertRunLongFlow } from './decide-and-report.ts';
 import { exitPlanModeText, guardToolsWhilePlanning, PLAN_READ_ONLY_REFUSAL, PLAN_SUBMITTED_MESSAGE, submitPlanTool } from './plan-tools.ts';
 import type { WorkspaceInfo, WorkspaceManager } from './workspace.ts';
 import { askForRepo, deviceCannotRunRepo, isUuid, planRunRepo, runnerJobRepo, type RunRepoPlan } from './repo-routing.ts';
@@ -616,6 +617,14 @@ export class RunManager {
       if (existing) return existing;
     }
 
+    // PLQ-561 (D57) "Decide and report": only from a person's request (`options.longFlow`, built by
+    // routes), checked here; whatever the context claims is dropped. The payer or an admin, never
+    // an agent or an API token. "Plan first at the start" makes the run plan first (one human stop).
+    delete context['longFlow'];
+    delete context['decisionMode'];
+    const longFlow = await checkLongFlowRequest(ctx, { request: options.longFlow, orgId: agent.orgId, payerId: executorId, provenanceKind: context.provenance?.kind });
+    if (longFlow?.planFirstAtStart) context.planFirst = true;
+
     // PLQ-433 "Plan first": the run's option, the conversation's default or the agent's default
     const planFirst = await this.#planFirstFor(agent, context);
     if (planFirst) context.planFirst = true;
@@ -642,6 +651,10 @@ export class RunManager {
       // a concurrent start with the same key won the insert
       const existing = idempotencyKey ? await this.#existingRun(agentId, idempotencyKey) : null;
       if (existing) return existing;
+    }
+    if (longFlow && options.longFlow) {
+      const flowId = options.longFlow.flowId && isUuid(options.longFlow.flowId) ? options.longFlow.flowId : run.id;
+      await insertRunLongFlow(ctx.db, { runId: run.id, orgId: agent.orgId, flowId, settings: longFlow, enabledBy: options.longFlow.enabledBy });
     }
     const live = new LiveRun({ runId: run.id, agentId, orgId: agent.orgId, actingUserId: options.actingUserId, executorUserId: executorId, provider: runModel.provider, model: runModel.model });
     if (reviewer) live.reviewer = reviewer;
