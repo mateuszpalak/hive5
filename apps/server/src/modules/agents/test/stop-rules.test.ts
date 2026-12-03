@@ -1,9 +1,12 @@
-import { rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { AgentPermissionRule, AgentStopRule, AuthTokenResponse, PermissionRuleOptions, StopRulesListing } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 import type { AgentApproval, AgentDetails, AgentRunDetails } from '../types.ts';
+import { checkedOutBranch } from '../stop-rules.ts';
 
 let t: TestApp;
 let admin: AuthTokenResponse;
@@ -102,6 +105,46 @@ describe('Stop rules (PLQ-434)', { timeout: 30_000 }, () => {
     // only the stopped call left an approval row: the rest ran as before
     const rows = await t.db<{ n: number }[]>`SELECT count(*)::int AS n FROM agent_approvals WHERE run_id = ${runId}`;
     expect(rows[0]!.n).toBe(1);
+  });
+
+  it('merging a pull request and pushing to the default branch wait for a person even with "full access" (D58)', async () => {
+    const agent = await newAgent(ala.token, 'Merger', 'full');
+    const runId = await start(ala.token, agent.id, [bash('git push origin feature'), bash('gh pr merge 42 --squash'), bash('git push origin HEAD:main')]);
+    const merge = await asked(runId);
+    expect(merge.stopRule).toMatchObject({ id: 'pr_merge', builtin: true });
+    expect((await decide(ala.token, merge.id, { decision: 'approve' })).status).toBe(200);
+    const push = await asked(runId);
+    expect(push.stopRule).toMatchObject({ id: 'git_push_default_branch', builtin: true });
+    expect((await decide(ala.token, push.id, { decision: 'reject' })).status).toBe(200);
+    expect(await finished(runId)).toEqual([true, true, false]);
+    // the feature branch push ran without asking
+    const rows = await t.db<{ n: number }[]>`SELECT count(*)::int AS n FROM agent_approvals WHERE run_id = ${runId}`;
+    expect(rows[0]!.n).toBe(2);
+  });
+
+  it('reads the branch checked out in a workspace on the server (D58)', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'hive-head-'));
+    try {
+      const repo = join(root, 'repo');
+      await mkdir(join(repo, '.git'), { recursive: true });
+      await writeFile(join(repo, '.git', 'HEAD'), 'ref: refs/heads/main\n');
+      expect(await checkedOutBranch(repo)).toBe('main');
+      // a worktree: .git is a file naming the real git directory
+      const wt = join(root, 'wt');
+      await mkdir(join(root, 'gitdirs', 'wt'), { recursive: true });
+      await mkdir(wt);
+      await writeFile(join(wt, '.git'), 'gitdir: ../gitdirs/wt\n');
+      await writeFile(join(root, 'gitdirs', 'wt', 'HEAD'), 'ref: refs/heads/hive/agent/task-1\n');
+      expect(await checkedOutBranch(wt)).toBe('hive/agent/task-1');
+      // detached HEAD, no repository, a device's description instead of a path
+      await writeFile(join(repo, '.git', 'HEAD'), '4b825dc642cb6eb9a060e54bf8d69288fbee4904\n');
+      expect(await checkedOutBranch(repo)).toBeNull();
+      expect(await checkedOutBranch(root)).toBeNull();
+      expect(await checkedOutBranch('local repository app on the device')).toBeNull();
+      expect(await checkedOutBranch(null)).toBeNull();
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 
   it('a full-access run started by a webhook still asks for everything (D25 provenance)', async () => {
