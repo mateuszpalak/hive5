@@ -18,6 +18,14 @@ every agent session to its own uid) and the server as `node` ([`docker/README.md
 Migrations run when the server starts. Both containers restart `unless-stopped` and have
 healthchecks (`pg_isready`, `GET /api/health`).
 
+**Where agents run (D60).** The target is that agents run only on runners their payer owns (a
+desktop app or a VPS) and the server keeps the data, chat, knowledge, embeddings, the code index and
+the reviews, and coordinates the runners. To run agents on this machine, register the host as
+your runner: [Agents on this host](#agents-on-this-host). The agent runtime inside the server
+image (the `hive5-core` daemon above, or the in-process Agent SDK) is **transitional**: it still
+runs agents whose runner is "Hive5 server" today, becomes an opt-in, off by default, in PLQ-575
+and is removed one release later.
+
 ## Requirements
 
 - Docker with the `docker compose` plugin (Compose 2.24 or newer), on Linux x86_64 or aarch64, or
@@ -115,7 +123,8 @@ file, so they are never in the server's process environment. Keep it `chmod 600`
 
 Optional, with defaults in `compose.yml`: `HIVE_LOG_LEVEL` (`info`), `HIVE_TRUST_PROXY`
 (`loopback,uniquelocal`), `HIVE_AGENT_RUNTIME` (`auto`), `HIVE5_CORE_RUN_AS` (`1`),
-`HIVE5_CORE_SANDBOX` (`none`), `HIVE_DESKTOP_UPDATE_MANIFEST_URL`. Other server settings
+`HIVE5_CORE_SANDBOX` (`none`), `HIVE_DESKTOP_UPDATE_MANIFEST_URL`. The three agent runtime
+settings belong to the transitional server runtime (D60) and change in PLQ-575. Other server settings
 (`HIVE_SUPPORT_URL`, `HIVE_SUPPORT_EMAIL`, `HIVE_CORS_ORIGINS`, ...) are passed through from `.env`.
 Test login (`ALLOW_DEV_LOGIN`) is always off in this stack.
 
@@ -136,15 +145,25 @@ hive.example.com {
 covers a proxy on the host. Devices that run agents on other machines connect to this server
 as runners: [`RUNNER-VPS.md`](RUNNER-VPS.md).
 
-**Run agents on runners, not on the server (D53).** The server's job is to coordinate runners.
-Agents can still run on the server itself (the runner "Hive5 server", the default of a new agent),
-but there they have **no sandbox**: Docker's default seccomp and AppArmor profiles deny the user
+## Agents on this host
+
+Register the host as **one person's runner** (D60, D53): install `runner.sh` on the host, outside
+Docker, and pair it as that person's device. It runs that person's runs with their own provider
+login, inside bubblewrap with a seccomp filter, cgroup limits and the egress proxy. On a
+one-person install that person is you; on a team install every member adds their own desktop app
+or VPS (under D60 a device runs only its owner's runs; enforced from PLQ-573). Steps:
+[`RUNNER-VPS.md` → Runner on the server's own host](RUNNER-VPS.md#runner-on-the-servers-own-host).
+The setup wizard will offer this step after the first admin is created (PLQ-577).
+
+**The server runtime is transitional.** Until PLQ-575, agents whose runner is "Hive5 server" (today
+still the default of a new agent; `my-device` from PLQ-573) run inside the `hive-server`
+container with **no sandbox**: Docker's default seccomp and AppArmor profiles deny the user
 namespaces bubblewrap needs (`HIVE5_CORE_SANDBOX=none`), so the session sees what its uid can see
-and shares the server's network. Hive5 shows a **"No sandbox"** chip wherever the server is
-chosen and on the run page. For a sandbox, add a runner: on the same VPS with
-[`RUNNER-VPS.md`](RUNNER-VPS.md) (a systemd unit outside Docker, with bubblewrap, a seccomp filter
-and cgroup limits) or on another machine, and pick it as the agent's runner. Why the container
-itself does not get user namespaces: [`HIVE5-CORE.md` §9.9](HIVE5-CORE.md#99-production-server-coordinate-runners-plq-556-d53).
+and shares the server's network. Hive5 shows a **"No sandbox"** chip wherever the server is chosen
+and on the run page. From PLQ-575 this runtime is an opt-in, off by default, kept for one release
+for existing installs and then removed; provider logins leave the server in PLQ-576 (log in on
+your runner instead). Why the container itself does not get user namespaces:
+[`HIVE5-CORE.md` §9.9](HIVE5-CORE.md#99-production-server-coordinate-runners-plq-556-d53).
 
 ## Updates, logs, backups
 
