@@ -48,6 +48,8 @@ export const CORE_CAPABILITIES = [
   'seatbelt',
   /** `isolation.network.mcpOrigins`: the session's own MCP servers stay reachable in `proxy` mode, also on loopback, LAN and tailnet addresses (PLQ-560) */
   'egress-mcp',
+  /** `judge.run` and the runner's `judge.start`: one short tool-less model turn on the device user's login (PLQ-571) */
+  'judge',
 ] as const;
 export type CoreCapability = (typeof CORE_CAPABILITIES)[number];
 

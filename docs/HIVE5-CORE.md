@@ -327,6 +327,7 @@ Params/results exactly as `CoreMethods` in `protocol.ts`. Summary and semantics:
 | `herdr.status` / `herdr.sessions` / `herdr.read {sessionId, lines?}` / `herdr.configure {export?, import?}` | herdr integration (§17) |
 | `herdr.attach {sessionId, mode?, cols?, rows?, keepSize?}` / `herdr.input {attachmentId, data? \| dataBase64? \| keys?}` / `herdr.resize {attachmentId, cols, rows}` / `herdr.detach {attachmentId}` | live view of / typing into an imported herdr session (§17.8, capability `herdr-live`); output as `terminal.output`, the end as `session.detached` (`lost` = herdr went away) |
 | `claude.sessions {limit?}` / `claude.read {sessionId}` | Claude Code CLI conversations on this device, read-only (§18) |
+| `judge.run {provider?, model?, system, prompt, timeoutMs?}` | one short, tool-less model turn on this device's own Claude login, no session (§10.7, capability `judge`); returns `{text, model, truncated, durationMs}` |
 
 Method calls are cheap and idempotent where possible (`ack`, `detach`, `kill` of an exited
 session return the current state).
@@ -1347,6 +1348,7 @@ server sends depends on the device (`agents/runner.ts`, `#dispatch`):
 | `local.input {attachId, data}` / `local.resize {attachId, cols, rows}` / `local.detach {attachId}` (feature `local_sessions_live`) | `herdr.input` (refused: `local.input.rejected {attachId, error, reason}`; an unknown view: `local.detached {reason: removed}`) / `herdr.resize` / `herdr.detach` |
 | `claude.list {requestId, limit?}` (feature `claude_sessions`) | `claude.list.result {requestId, sessions \| error}`: the device's Claude Code CLI conversations (§18) |
 | `claude.read {requestId, sessionId}` (feature `claude_sessions`) | `claude.read.result {requestId, transcript \| error}`: one conversation's bounded transcript (§18) |
+| `judge.start {requestId, provider, model?, system, prompt, timeoutMs}` (feature `judge`, PLQ-571) | `judge.result {requestId, text, model, truncated, durationMs}` or `judge.result {requestId, code, error}`: one tool-less model turn on the device user's login (§10.7) |
 
 | session event | device → server |
 |---|---|
@@ -1424,6 +1426,25 @@ got (`session.isolation.sandbox`); the server stores it in `agent_runs.sandbox` 
 shows `Sandbox: Seatbelt` / `Sandbox: bubblewrap` or the warning chip "No sandbox". The agent
 cannot tell a hidden file from a missing one (bwrap shows no such path, Seatbelt denies the read);
 the notice at the start of the run is how the person learns why.
+
+### 10.7 Judge jobs (PLQ-571, D60 f2)
+
+The server does not call a model itself. A short model call made **for a person** (the channel
+router's scoring, D18; the workflow draft, PLQ-528; the multi-review judge, D52) runs as a judge
+job on an online device that **person owns** (the run's payer, D9; a device shared with them is
+never used), on that device's own Claude Code login (`~/.claude` of the daemon user). The local
+method `judge.run` (§5) runs the same job (`src/judge.rs`).
+
+| | |
+|---|---|
+| request | `judge.start {requestId, provider: 'claude', model?, system, prompt, timeoutMs}`; `model` absent = the CLI's default model (the server sends the Claude plugin's cheapest model, else the alias `haiku`, for router and review scoring, and none for a workflow draft) |
+| bounds | `system` ≤ 32 000 and `prompt` ≤ 200 000 characters (else `invalid`), `timeoutMs` clamped to 1 s … 5 min (default 45 s), answer cut at 100 000 characters (`truncated: true`), at most 4 judge jobs at once per daemon (else `busy`); a model name must look like a model id (no leading `-`) |
+| process | `claude -p --verbose --output-format stream-json --input-format stream-json --max-turns 1 --tools "" --strict-mcp-config --mcp-config <empty> --setting-sources user --system-prompt-file <file> [--model m]` with the clean environment of §9.2, cwd = a fresh empty folder `<state>/judge/<id>` that is removed afterwards. The prompt goes in as one stream-json user message; stdin stays open until the turn's `result`, then the process is killed. No session, no journal entry, no transcript, no Hive5 MCP, no permission tool, no workspace; with no tools there is nothing to sandbox, so no bwrap / Seatbelt wrapper. A daemon running as root refuses (`unavailable`): a judge never runs as root |
+| answer | the turn's `result` text (else the assistant text); `model` from the CLI's `system/init`. A failed turn: `code: failed` with the CLI's error text (the server maps "usage limit" / "not logged in" texts to the payer's `limit` / `no_account`, `payerBlockReason`) |
+| codes | `invalid` (bounds, a malformed job), `unsupported` (a provider other than `claude`: Codex has no judge jobs yet), `busy`, `timeout` (the CLI was killed), `unavailable` (no `claude` binary, a root daemon), `failed`; an unknown code counts as `failed` |
+| server side | `RunnersService.judge` (runners module) picks the payer's own online devices with feature `judge` (the ones marked "my device" first), tries the next one on `busy` or a disconnect, and waits at most `timeoutMs` + 5 s; a disconnect or a cancelled caller ends the wait at once (the device stops its CLI at its own timeout). `agents.quickJudge` checks the payer's last known limit first (nothing is sent when it is used up) |
+| offline | no online device of the payer: the router does not answer (decision log `payer_skipped`, "None of the author devices is online"), the workflow draft answers 409 `payer_no_device` ("connect a device", `details.reason`: `no_device` or `device_outdated`), the multi-review judge merges with its heuristic (D52) |
+| transitional | only with `HIVE_LEGACY_SERVER_RUNTIME=1` (D60 h2, off by default; PLQ-575 finishes the mode) a payer without an online device falls back to the old in-process call on the login stored on the server |
 
 ## 11. Server integration
 
