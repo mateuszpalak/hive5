@@ -5,7 +5,7 @@ import type { NavItem, SidebarSection } from '@/module-api';
 import { openCommandPalette } from '@/lib/commands';
 import { useWsStatus } from '@/lib/hooks';
 import { detectMac, formatShortcut } from '@/lib/shortcuts';
-import { CountBadge, cn, Menu } from '@/ui';
+import { afterMotion, CountBadge, cn, Menu } from '@/ui';
 export { SidebarHeading, SidebarItem, SidebarAddButton, SidebarMore, collapseList, useSidebarExpanded } from './sidebar-parts';
 export { CreateProjectDialog } from './CreateProjectDialog';
 import { CreateProjectDialog } from './CreateProjectDialog';
@@ -270,21 +270,37 @@ const FOOTER_ITEMS = footerNavItems();
  * sub-items nested right below it, then (pushed to the bottom) Marketplace, Support and Settings,
  * and the account menu. ⌘\ / the top-bar button collapse it to icons with tooltips (remembered per
  * user, `useSidebarCollapsed`); collapsed, a section's sub-items are reached on its pages.
+ *
+ * Motion: only the width moves (the motion layout token). The content keeps its full-width layout
+ * while the column narrows or widens, so the edge clips the labels instead of reflowing them; the
+ * icon-only layout takes over once the column has finished narrowing. A restored state renders
+ * at its final width, with no animation.
  */
 export function Sidebar({ active, collapsed }: { active: NavItem | null; collapsed: boolean }) {
   const [listRef, moreBelow] = useMoreBelow<HTMLElement>();
+  const rootRef = useRef<HTMLDivElement>(null);
+  // the content's layout: icon-only (`iconsOnly`) lags `collapsed` until the width transition ends
+  const [iconsOnly, setIconsOnly] = useState(collapsed);
+  if (!collapsed && iconsOnly) setIconsOnly(false);
+  useLayoutEffect(() => {
+    if (!collapsed || iconsOnly) return;
+    return afterMotion(rootRef.current, () => setIconsOnly(true), false);
+  }, [collapsed, iconsOnly]);
   // keep the active row in view when the window is short enough for the list to scroll
   useLayoutEffect(() => {
     listRef.current?.querySelector('[data-nav-item][aria-current="page"]')?.scrollIntoView({ block: 'nearest' });
   }, [active?.to, listRef]);
-  const entry = (item: NavItem) => <SectionEntry key={item.to} item={item} active={active?.to === item.to} collapsed={collapsed} />;
+  const entry = (item: NavItem) => <SectionEntry key={item.to} item={item} active={active?.to === item.to} collapsed={iconsOnly} />;
+  // full-width content while the column is (or is becoming) wide: clipped by the moving edge
+  const fixedWidth = !iconsOnly && 'w-68 shrink-0';
   return (
     <div
+      ref={rootRef}
       id={SECTION_SIDEBAR_ID}
       data-collapsed={collapsed || undefined}
       onKeyDown={onNavKeyDown}
       className={cn(
-        'flex h-full shrink-0 flex-col overflow-hidden text-sidebar-fg transition-[width] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
+        'flex h-full shrink-0 flex-col overflow-hidden text-sidebar-fg transition-[width] duration-(--motion-layout) ease-layout motion-reduce:transition-none',
         collapsed ? 'w-14' : 'w-68',
       )}
     >
@@ -292,17 +308,17 @@ export function Sidebar({ active, collapsed }: { active: NavItem | null; collaps
         ref={listRef}
         aria-label={shellMessages.t('sidebar.sections')}
         data-more-below={moreBelow || undefined}
-        className={cn('min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-2 py-2', collapsed ? '[scrollbar-width:none]' : 'scrollbar-thin', fadeWhenMoreBelow(moreBelow))}
+        className={cn('min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-2 py-2', fixedWidth, iconsOnly ? '[scrollbar-width:none]' : 'scrollbar-thin', fadeWhenMoreBelow(moreBelow))}
       >
-        <div className={cn('flex min-h-full flex-col', collapsed ? 'items-center gap-1' : 'gap-0.5')}>
+        <div className={cn('flex min-h-full flex-col', iconsOnly ? 'items-center gap-1' : 'gap-0.5')}>
           {MAIN_ITEMS.map(entry)}
           {/* Marketplace, Support, Settings: at the bottom while there is room, scrolled to otherwise */}
-          <div className={cn('mt-auto flex w-full flex-col border-t border-white/10 pt-2', collapsed ? 'items-center gap-1' : 'gap-0.5')}>{FOOTER_ITEMS.map(entry)}</div>
+          <div className={cn('mt-auto flex w-full flex-col border-t border-white/10 pt-2', iconsOnly ? 'items-center gap-1' : 'gap-0.5')}>{FOOTER_ITEMS.map(entry)}</div>
         </div>
       </nav>
-      <div className={cn('flex shrink-0 flex-col gap-1 border-t border-white/10 p-2', collapsed && 'items-center')}>
-        <ConnectionWarning collapsed={collapsed} />
-        <UserMenu collapsed={collapsed} />
+      <div className={cn('flex shrink-0 flex-col gap-1 border-t border-white/10 p-2', fixedWidth, iconsOnly && 'items-center')}>
+        <ConnectionWarning collapsed={iconsOnly} />
+        <UserMenu collapsed={iconsOnly} />
       </div>
     </div>
   );
@@ -315,12 +331,12 @@ export function Sidebar({ active, collapsed }: { active: NavItem | null; collaps
  * when the section has none (the drawer is how phones reach conversations; the bottom bar has the
  * sections).
  */
-export function DrawerSidebar({ item, chat, className }: { item: NavItem | null; chat: NavItem | null; className?: string }) {
+export function DrawerSidebar({ item, chat, state, className }: { item: NavItem | null; chat: NavItem | null; state?: 'open' | 'closed'; className?: string }) {
   const [listRef, moreBelow] = useMoreBelow<HTMLElement>();
   const own = sectionBlocks(item?.to);
   const [shownItem, blocks] = item && own.length ? [item, own] : chat ? [chat, sectionBlocks(chat.to)] : [null, []];
   return (
-    <aside aria-label={shellMessages.t('sidebar.panel')} className={cn('flex h-full w-64 flex-col bg-sidebar text-sidebar-fg', className)}>
+    <aside aria-label={shellMessages.t('sidebar.panel')} data-state={state} className={cn('flex h-full w-64 flex-col bg-sidebar text-sidebar-fg', className)}>
       {/* macOS phone-width window: room for the traffic lights */}
       <div className="titlebar-inset" data-tauri-drag-region />
       <OrgProjectSwitcher variant="panel" />

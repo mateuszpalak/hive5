@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
 import { Bot, ExternalLink, History, Link2, MessageSquare, MessageSquareText, MoreHorizontal, Pencil, Trash2, Workflow, X } from 'lucide-react';
 import { HandoffButton, ModuleSlot, platform, useSession } from '@/shell';
-import { Avatar, Badge, Button, ConfirmDialog, EmptyState, Markdown, Menu, Select, Spinner, Tabs, Textarea, cn, toast } from '@/ui';
+import { Avatar, Badge, Button, ConfirmDialog, EmptyState, Markdown, Menu, Select, Spinner, Tabs, Textarea, cn, toast, type PresenceState } from '@/ui';
 import { useCommentMutations, useDeleteTask, useTaskDetail, useUpdateTask } from './api';
 import { CommentBody } from './CommentBody';
 import { AssignAgentDialog, RunWorkflowDialog } from './dialogs';
@@ -18,18 +18,33 @@ const { t } = tasksMessages;
 
 /**
  * The task's details and editing. `embedded`: inside the app's right sidebar (PLQ-444, while it's
- * open); otherwise the board's own right-side panel (full screen on phones).
+ * open); otherwise the board's own right-side panel (full screen on phones, sliding in from the
+ * right edge; `state` 'closed' while it slides out).
  */
-export function TaskDrawer({ taskId, onClose, labelSuggestions, embedded = false }: { taskId: string; onClose: () => void; labelSuggestions: string[]; embedded?: boolean }) {
+export function TaskDrawer({
+  taskId,
+  onClose,
+  labelSuggestions,
+  embedded = false,
+  state = 'open',
+}: {
+  taskId: string;
+  onClose: () => void;
+  labelSuggestions: string[];
+  embedded?: boolean;
+  state?: PresenceState;
+}) {
   const { data, isLoading, error } = useTaskDetail(taskId);
+  const open = state === 'open';
 
   useEffect(() => {
+    if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !document.querySelector('[role="dialog"][aria-modal="true"]')) onClose();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, [onClose, open]);
 
   const body = isLoading ? (
     <div className="flex flex-1 items-center justify-center">
@@ -50,11 +65,12 @@ export function TaskDrawer({ taskId, onClose, labelSuggestions, embedded = false
 
   if (embedded) return <div className="-m-4 flex min-h-full flex-col bg-surface">{body}</div>;
   return (
-    <div className="fixed inset-0 z-40 flex justify-end md:static md:inset-auto md:z-auto md:h-full">
-      <div className="absolute inset-0 animate-fade-in bg-black/40 md:hidden" onClick={onClose} aria-hidden />
+    <div inert={!open} className="fixed inset-0 z-40 flex justify-end md:static md:inset-auto md:z-auto md:h-full">
+      <div data-state={state} className="absolute inset-0 motion-fade bg-black/40 md:hidden" onClick={onClose} aria-hidden />
       <aside
         aria-label={t('taskDetails')}
-        className="relative flex h-full w-full animate-pop-in flex-col border-l border-border bg-surface shadow-pop safe-area-pad sm:max-w-xl md:w-[34rem] md:max-w-none md:animate-none md:shadow-none"
+        data-state={state}
+        className="relative flex h-full w-full flex-col max-md:motion-drawer-right border-l border-border bg-surface shadow-pop safe-area-pad sm:max-w-xl md:w-[34rem] md:max-w-none md:shadow-none"
       >
         {body}
       </aside>

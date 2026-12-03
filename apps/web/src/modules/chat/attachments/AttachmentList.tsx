@@ -1,7 +1,7 @@
 import { memo, useState } from 'react';
 import { Download, ExternalLink, ImageOff } from 'lucide-react';
 import type { Attachment, Id } from '@hive/contracts';
-import { Button, cn } from '@/ui';
+import { Button, cn, usePresence } from '@/ui';
 import { downloadAttachment, openAttachment } from './actions';
 import { FileIcon } from './FileIcon';
 import { formatBytes, isPlayable, isPreviewableImage, kindLabel } from './files';
@@ -14,6 +14,10 @@ const { t: tr } = chatAttachmentMessages;
 /** Files of a message: image tiles (lightbox), inline players for audio/video, cards for the rest. */
 export const AttachmentList = memo(function AttachmentList({ attachments, highlightIds, className }: { attachments: Attachment[]; highlightIds?: Id[]; className?: string }) {
   const [open, setOpen] = useState<number | null>(null);
+  // the viewer keeps its image while it fades out
+  const [shownIndex, setShownIndex] = useState(0);
+  if (open !== null && open !== shownIndex) setShownIndex(open);
+  const lightbox = usePresence(open !== null);
   if (!attachments.length) return null;
   const images = attachments.filter(isPreviewableImage);
   const others = attachments.filter((a) => !isPreviewableImage(a));
@@ -31,7 +35,7 @@ export const AttachmentList = memo(function AttachmentList({ attachments, highli
         const play = isPlayable(a);
         return play ? <MediaPlayer key={a.id} attachment={a} kind={play} /> : <FileCard key={a.id} attachment={a} highlighted={highlighted.has(a.id)} />;
       })}
-      {open !== null && <Lightbox images={images} index={open} onIndex={setOpen} onClose={() => setOpen(null)} />}
+      {lightbox.mounted && <Lightbox images={images} index={open ?? shownIndex} onIndex={setOpen} onClose={() => setOpen(null)} state={lightbox.state} presenceRef={lightbox.ref} />}
     </div>
   );
 });

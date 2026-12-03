@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight, Download, ExternalLink, X } from 'lucide-react';
 import type { Attachment } from '@hive/contracts';
-import { Button, Spinner } from '@/ui';
+import { Button, Spinner, type PresenceState } from '@/ui';
 import { downloadAttachment, openAttachment } from './actions';
 import { formatBytes } from './files';
 import { useAttachmentSrc } from './useAttachmentSrc';
@@ -15,10 +15,15 @@ export interface LightboxProps {
   index: number;
   onIndex: (i: number) => void;
   onClose: () => void;
+  /** 'closed' while it fades out (inert, focus already given back) */
+  state?: PresenceState;
+  /** the element `usePresence` watches (the viewer renders in a portal) */
+  presenceRef?: Ref<HTMLDivElement>;
 }
 
 /** Full-screen image viewer: ←/→ (or swipe) between images, Esc closes, download / open original. */
-export function Lightbox({ images, index, onIndex, onClose }: LightboxProps) {
+export function Lightbox({ images, index, onIndex, onClose, state = 'open', presenceRef }: LightboxProps) {
+  const open = state === 'open';
   const current = images[index];
   const closeRef = useRef<HTMLButtonElement>(null);
   const touch = useRef<{ x: number; y: number } | null>(null);
@@ -31,8 +36,10 @@ export function Lightbox({ images, index, onIndex, onClose }: LightboxProps) {
     latest.current = { go, onClose };
   });
 
+  // the opener, read on the first render (before focus moves in)
+  const [previous] = useState(() => document.activeElement as HTMLElement | null);
   useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null;
+    if (!open) return;
     closeRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -49,15 +56,18 @@ export function Lightbox({ images, index, onIndex, onClose }: LightboxProps) {
       document.body.style.overflow = overflow;
       previous?.focus?.();
     };
-  }, []);
+  }, [open, previous]);
 
   if (!current) return null;
   return createPortal(
     <div
+      ref={presenceRef}
       role="dialog"
       aria-modal="true"
+      data-state={state}
+      inert={!open}
       aria-label={tr('lightbox.label', { name: current.name })}
-      className="fixed inset-0 z-[60] flex flex-col bg-black/90 text-white animate-pop-in"
+      className="fixed inset-0 z-[60] flex motion-fade flex-col bg-black/90 text-white"
       onClick={(e) => e.target === e.currentTarget && onClose()}
       onTouchStart={(e) => {
         const t = e.touches[0];

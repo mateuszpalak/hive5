@@ -9,7 +9,7 @@ import { installAudioUnlock } from '@/lib/sounds';
 import { useSyncedTheme } from '@/lib/theme';
 import { useSyncedLocale } from '@/lib/i18n';
 import { platform } from '@/platform';
-import { toast } from '@/ui';
+import { toast, usePresence } from '@/ui';
 import { moduleBackgrounds } from './modules';
 import { useSession } from './session';
 import { DrawerSidebar, Sidebar } from './Sidebar';
@@ -100,6 +100,7 @@ export function Shell() {
   useSyncedTheme(settings.theme);
   useSyncedLocale(settings.locale);
   const [drawer, setDrawer] = useState(false);
+  const drawerPresence = usePresence(drawer);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   useEffect(() => setDrawer(false), [pathname]);
   const active = activeNavItem(pathname, allNavItems);
@@ -126,10 +127,10 @@ export function Shell() {
           <div className="hidden h-full text-sidebar-fg md:flex">
             <Sidebar active={active} collapsed={collapsed} />
           </div>
-          {drawer && (
-            <div className="fixed inset-0 z-40 md:hidden">
-              <div className="absolute inset-0 animate-fade-in bg-black/50" onClick={() => setDrawer(false)} />
-              <DrawerSidebar item={active} chat={CHAT_ITEM} className="relative z-10 animate-pop-in shadow-pop safe-area-pad" />
+          {drawerPresence.mounted && (
+            <div ref={drawerPresence.ref} inert={!drawer} className="fixed inset-0 z-40 md:hidden">
+              <div data-state={drawerPresence.state} className="absolute inset-0 motion-fade bg-black/50" onClick={() => setDrawer(false)} />
+              <DrawerSidebar item={active} chat={CHAT_ITEM} state={drawerPresence.state} className="relative z-10 motion-drawer-left shadow-pop safe-area-pad" />
             </div>
           )}
           {/* the content sheet: opaque, its top-left corner rounded against the chrome */}

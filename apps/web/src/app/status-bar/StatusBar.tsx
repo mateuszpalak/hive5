@@ -24,7 +24,7 @@ import { useFeature } from '@/lib/features';
 import { useWsStatus } from '@/lib/hooks';
 import { useContractState, type ContractState } from '@/lib/server-contract';
 import { platform, type HostMetrics } from '@/platform';
-import { cn, toast, type LimitLevel } from '@/ui';
+import { cn, toast, usePresence, type LimitLevel, type Presence } from '@/ui';
 import { useSession } from '../session';
 import { useAppVersion, useBrowserOnline, useCodeSync, useHostMetrics, useServerHealth, useStatusDashboard } from './data';
 import {
@@ -310,9 +310,23 @@ function ConnectionItem({
 
 // ---- context menu ----------------------------------------------------------------------------------
 
-function BarMenu({ at, prefs, onChange, onClose }: { at: { x: number; y: number }; prefs: StatusBarSettings; onChange: (next: StatusBarSettings) => void; onClose: () => void }) {
+function BarMenu({
+  at,
+  prefs,
+  onChange,
+  onClose,
+  presence,
+}: {
+  at: { x: number; y: number };
+  prefs: StatusBarSettings;
+  onChange: (next: StatusBarSettings) => void;
+  onClose: () => void;
+  /** it stays mounted (inert) while it animates out */
+  presence: Presence<HTMLDivElement>;
+}) {
   const router = useRouter();
-  const ref = useRef<HTMLDivElement>(null);
+  const ref = presence.ref;
+  const open = presence.state === 'open';
   const [pos, setPos] = useState({ left: at.x, top: at.y });
   const resolved = resolveStatusBar(prefs);
   const items = availableItems(platform.hostMetricsAvailable);
@@ -323,7 +337,7 @@ function BarMenu({ at, prefs, onChange, onClose }: { at: { x: number; y: number 
     const { offsetWidth: w, offsetHeight: h } = el;
     setPos({ left: Math.max(8, Math.min(at.x, window.innerWidth - w - 8)), top: Math.max(8, at.y - h - 4) });
     el.querySelector<HTMLElement>('[role^="menuitem"]')?.focus();
-  }, [at]);
+  }, [at, ref]);
 
   useEffect(() => {
     const onDown = (e: globalThis.MouseEvent) => {
@@ -358,7 +372,9 @@ function BarMenu({ at, prefs, onChange, onClose }: { at: { x: number; y: number 
       aria-label={statusBarMessages.t('menu.label')}
       onKeyDown={move}
       style={pos}
-      className="fixed z-50 min-w-60 animate-pop-in rounded-xl border border-border bg-surface p-1 shadow-pop"
+      data-state={presence.state}
+      inert={!open}
+      className="fixed z-50 min-w-60 motion-pop rounded-xl border border-border bg-surface p-1 shadow-pop"
     >
       <div className="px-2.5 pt-1.5 pb-1 text-xs font-medium text-subtle">{statusBarMessages.t('menu.showOnBar')}</div>
       {items.map((it) => (
@@ -422,6 +438,9 @@ export function StatusBar() {
   const online = useBrowserOnline();
   const inbox = useFeature(PREVIEW_FEATURE_IDS.inbox);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const [menuAt, setMenuAt] = useState(menu);
+  if (menu && menu !== menuAt) setMenuAt(menu);
+  const menuPresence = usePresence(menu !== null);
 
   // limits re-render once a minute so "resets in …" stays right
   const [now, setNow] = useState(() => Date.now());
@@ -497,7 +516,7 @@ export function StatusBar() {
       <div role="status" aria-live="polite" className="sr-only">
         {said}
       </div>
-      {menu && <BarMenu at={menu} prefs={prefs} onChange={save} onClose={closeMenu} />}
+      {menuPresence.mounted && menuAt && <BarMenu at={menuAt} prefs={prefs} onChange={save} onClose={closeMenu} presence={menuPresence} />}
     </footer>
   );
 }
