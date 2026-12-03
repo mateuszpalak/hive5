@@ -13,6 +13,11 @@ vi.mock('@/shell', async () => ({
   useServerCapability: () => true,
   useWsEvent: () => {},
 }));
+const toasts = { success: vi.fn(), error: vi.fn(), info: vi.fn() };
+vi.mock('@/ui', async () => ({
+  ...(await vi.importActual<object>('@/ui')),
+  toast: { success: (...a: unknown[]) => toasts.success(...a), error: (...a: unknown[]) => toasts.error(...a), info: (...a: unknown[]) => toasts.info(...a) },
+}));
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ to, children, className }: { to: string; children: React.ReactNode; className?: string }) => (
     <a href={to} className={className}>
@@ -116,6 +121,49 @@ describe('AgentDecisionCard', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Zmień na luxon' }));
     fireEvent.click(screen.getByRole('button', { name: 'Zmień' }));
     await waitFor(() => expect(screen.queryByLabelText('Uwaga dla agenta (opcjonalnie)')).toBeNull());
+  });
+
+  it('the change reports how it reaches the agent (on your limit)', async () => {
+    post.mockImplementation(async () => ({ decision: decision({ status: 'change_requested' }), delivery: 'queued', revisionRunId: null, payer: { id: 'u', name: 'Ola' }, replayed: false }));
+    wrap(<AgentDecisionCard decision={decision()} canAct />);
+    fireEvent.click(screen.getByRole('button', { name: 'Zmień na luxon' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Zmień' }));
+    await waitFor(() => expect(toasts.success).toHaveBeenCalledWith('Zmiana zlecona', { description: expect.stringContaining('na Twoim limicie') }));
+  });
+
+  it('a blocked payer or a parked flow shows why (the server message), not "someone changed it"', async () => {
+    post.mockImplementation(async () => {
+      throw new ApiError(409, 'limit_exhausted', 'Twój limit Claude jest wykorzystany');
+    });
+    wrap(<AgentDecisionCard decision={decision()} canAct />);
+    fireEvent.click(screen.getByRole('button', { name: 'Zmień na luxon' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Zmień' }));
+    await waitFor(() => expect(toasts.error).toHaveBeenCalledWith('Zmiana działa na Twoim limicie', { description: 'Twój limit Claude jest wykorzystany' }));
+    expect(toasts.info).not.toHaveBeenCalled();
+    cleanup();
+    post.mockImplementation(async () => {
+      throw new ApiError(409, 'flow_budget_parked', 'Flow czeka');
+    });
+    wrap(<AgentDecisionCard decision={decision()} canAct />);
+    fireEvent.click(screen.getByRole('button', { name: 'Zmień na luxon' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Zmień' }));
+    await waitFor(() => expect(toasts.error).toHaveBeenCalledWith('Flow czeka na decyzję o budżecie', { description: 'Flow czeka' }));
+  });
+
+  it('an applied change can be changed again, to an option other than the one in force; a failed one says why', () => {
+    const change = { key: 'B' as const, text: null, by: null, at: new Date().toISOString(), requestId: 'r' };
+    const three = [
+      { key: 'A' as const, label: 'date-fns', recommended: true },
+      { key: 'B' as const, label: 'luxon' },
+      { key: 'C' as const, label: 'dayjs' },
+    ];
+    wrap(<AgentDecisionCard decision={decision({ status: 'applied', options: three, change })} canAct />);
+    expect(screen.queryByRole('button', { name: 'Zmień na luxon' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Zmień na date-fns' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Zmień na dayjs' })).toBeTruthy();
+    cleanup();
+    wrap(<AgentDecisionCard decision={decision({ status: 'failed', change: { ...change, error: 'Brak konta' } })} canAct />);
+    expect(screen.getByText(/Brak konta/)).toBeTruthy();
   });
 
   it('without the right to act: no buttons, a note who can', () => {

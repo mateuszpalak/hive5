@@ -25,6 +25,7 @@ import * as repo from './repo.ts';
 import { registerReviewRoutes } from './review-routes.ts';
 import { ResultReviews, type ReviseRequest } from './reviews.ts';
 import { DiffComments } from './diff-comments.ts';
+import { DecisionChanges, registerDecisionChangeRoutes } from './decision-changes.ts';
 import { registerRoutes } from './routes.ts';
 import { RunManager } from './runner.ts';
 import { registerRunMcp, RunTokens } from './run-mcp.ts';
@@ -62,13 +63,30 @@ export async function register(ctx: ModuleContext): Promise<void> {
   const flowBudgets = createFlowBudgets(ctx, { providers });
   const runs = new RunManager({ ctx, providers, approvals, workspaces, core, runtime, tokens, rules, stopRules, reviews, egress, flowBudgets });
   const startTurn = async (request: ReviseRequest) => {
-    const live = await runs.start(request.agentId, { prompt: request.prompt, actingUserId: request.actingUserId, context: request.context, idempotencyKey: request.idempotencyKey });
+    const live = await runs.start(request.agentId, {
+      prompt: request.prompt,
+      actingUserId: request.actingUserId,
+      context: request.context,
+      idempotencyKey: request.idempotencyKey,
+      ...(request.longFlow ? { longFlow: request.longFlow } : {}),
+    });
     return { runId: live.runId };
   };
   reviews.setRunStarter(startTurn);
   // PLQ-431: line comments on versions and on the live worktree ("Send to the agent")
   const comments = new DiffComments(ctx, reviews);
   comments.setDeps({ start: startTurn, steer: (runId, text, author) => runs.steer(runId, text, author) });
+  // PLQ-561 PR 4 (D57): "Change to…" on an agent decision (revision on the clicker's limit)
+  const decisionChanges = new DecisionChanges(ctx, {
+    start: async (agentId, options) => ({ runId: (await runs.start(agentId, options)).runId }),
+    steer: (runId, text, author) => runs.steer(runId, text, author),
+    providers,
+    reviews,
+    flowBudgets,
+  });
+  ctx.bus.on('agent.run.finished', async ({ runId, status, error }) => {
+    await decisionChanges.onRunFinished(runId, status, error).catch((err: unknown) => ctx.log.warn({ err, runId }, 'agent decision changes after a run failed'));
+  });
   registerRunMcp(ctx, { tokens, toolsFor: (runId) => runs.toolsForRun(runId) });
   const service = createAgentsService(ctx, { runs, providers, egress });
   // agents learn from people: feedback on replies, lessons, instruction proposals (learning.ts)
@@ -130,6 +148,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
     start: async (agentId, o) => ({ runId: (await runs.start(agentId, o)).runId }),
   });
   registerReviewRoutes(ctx, reviews, comments);
+  registerDecisionChangeRoutes(ctx, decisionChanges);
 
   // PLQ-437: a merged PR (GitHub webhook) → remove / offer to remove its task worktree; the branch stays
   const worktreeCleanups = createWorktreeCleanups(ctx, { workspaces });
@@ -180,6 +199,8 @@ export async function register(ctx: ModuleContext): Promise<void> {
       await runs.announceRestartPauses(recovered.pauseIds).catch((err: unknown) => ctx.log.warn({ err }, 'announcing restart pauses failed'));
     }
     await tokens.cleanup().catch(() => 0);
+    // PLQ-561 PR 4: changes queued for runs that ended during the restart, revisions that ended unnoticed
+    await decisionChanges.sweep().catch((err: unknown) => ctx.log.warn({ err }, 'agent decision changes: sweep failed'));
     // F7: "Resume after reset": continue the paused runs whose window has reset
     if (ctx.config.modules.limitPauseSweep) {
       let sweeping = false;

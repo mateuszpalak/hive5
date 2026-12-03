@@ -8,6 +8,7 @@ import {
   type AgentDecision,
   type AgentDecisionOption,
   type AgentDecisionStatus,
+  type ChangeAgentDecisionResponse,
   type ConfirmDecisionResponse,
   type FlowDecisionsResponse,
   type Id,
@@ -48,8 +49,16 @@ const STATUS_TONE: Record<AgentDecisionStatus, BadgeTone> = {
   superseded: 'neutral',
 };
 
-/** statuses a person may still change (PR 4 decides on the server; a failed revision may be retried) */
-const CHANGEABLE: ReadonlySet<AgentDecisionStatus> = new Set(['decided', 'confirmed', 'failed']);
+/**
+ * statuses a person may still change (PR 4 decides on the server): a kept one too; after a finished
+ * revision (`applied` / `failed`) a change becomes a new record that supersedes this one
+ */
+const CHANGEABLE: ReadonlySet<AgentDecisionStatus> = new Set(['decided', 'confirmed', 'applied', 'failed']);
+
+/** the option in force now: the agent's choice, or the change once its revision applied */
+function currentKey(d: AgentDecision): AgentDecisionOption['key'] {
+  return d.status === 'applied' && d.change ? d.change.key : d.chosenKey;
+}
 
 /** Keep the lists fresh: a decision recorded or changed anywhere refreshes every list of decisions. */
 export function DecisionsRealtime() {
@@ -76,11 +85,23 @@ function useDecisionActions(onDone?: () => void) {
     onDone?.();
   };
   const failed = (title: string) => (err: unknown) => {
-    // first click wins: someone else kept or changed it meanwhile (409)
-    if (err instanceof ApiError && err.status === 409) {
-      toast.info(t('alreadyChanged'));
-      refresh();
-      return;
+    if (err instanceof ApiError) {
+      // the change runs on the clicker's limit (D9): no account / limit, never someone else's
+      if (err.code === 'payer_no_account' || err.code === 'limit_exhausted') {
+        toast.error(t('changePayerBlocked'), { description: err.message });
+        return;
+      }
+      if (err.code === 'flow_budget_parked') {
+        toast.error(t('changeFlowParked'), { description: err.message });
+        refresh();
+        return;
+      }
+      // first click wins: someone else kept or changed it meanwhile (409)
+      if (err.code === 'decision_already_changed' || err.code === 'agent_decision_changed' || err.code === 'conflict') {
+        toast.info(t('alreadyChanged'));
+        refresh();
+        return;
+      }
     }
     toast.error(title, { description: (err as Error).message });
   };
@@ -94,9 +115,13 @@ function useDecisionActions(onDone?: () => void) {
   });
   const change = useMutation({
     mutationFn: (input: { decision: AgentDecision; key: AgentDecisionOption['key']; text: string; requestId: string }) =>
-      api.post(`/api/agents/decisions/${input.decision.id}/change`, { key: input.key, ...(input.text ? { text: input.text } : {}), requestId: input.requestId }),
-    onSuccess: () => {
-      toast.success(t('changeStarted'));
+      api.post<ChangeAgentDecisionResponse>(`/api/agents/decisions/${input.decision.id}/change`, {
+        key: input.key,
+        ...(input.text ? { text: input.text } : {}),
+        requestId: input.requestId,
+      }),
+    onSuccess: (res) => {
+      toast.success(t('changeStarted'), res?.delivery ? { description: t(`delivery.${res.delivery}`) } : undefined);
       refresh();
     },
     onError: failed(t('changeFailed')),
@@ -109,7 +134,7 @@ export function AgentDecisionCard({ decision, canAct, showRunLink = true, onDone
   const { keep, change } = useDecisionActions(onDone);
   const [changing, setChanging] = useState<AgentDecisionOption | null>(null);
   const changedKey = decision.change?.key ?? null;
-  const others = decision.options.filter((o) => o.key !== decision.chosenKey);
+  const others = decision.options.filter((o) => o.key !== currentKey(decision));
   const busy = keep.isPending || change.isPending;
   return (
     <article id={`decision-${decision.id}`} aria-label={decision.question} className="scroll-mt-4 rounded-xl border border-border bg-surface p-3 sm:p-4">
@@ -173,6 +198,7 @@ export function AgentDecisionCard({ decision, canAct, showRunLink = true, onDone
           </Link>
         )}
       </div>
+      {decision.status === 'failed' && decision.change?.error && <p className="mt-2 text-xs break-words text-muted">{t('changeError', { error: decision.change.error })}</p>}
       {!canAct && decision.status === 'decided' && <p className="mt-2 text-xs text-muted">{t('othersDecide')}</p>}
       {changing && (
         <ChangeDialog
@@ -184,7 +210,8 @@ export function AgentDecisionCard({ decision, canAct, showRunLink = true, onDone
               { decision, key: changing.key, text, requestId },
               {
                 onSettled: (_r, err) => {
-                  if (!err || (err instanceof ApiError && err.status === 409)) setChanging(null);
+                  // keep the dialog (and its request id) for a retry only after a network-like failure
+                  if (!err || (err instanceof ApiError && err.status >= 400 && err.status < 500)) setChanging(null);
                 },
               },
             )
