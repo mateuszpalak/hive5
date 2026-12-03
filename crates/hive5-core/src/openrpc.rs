@@ -392,6 +392,33 @@ fn schemas() -> Value {
             &["session", "messages", "truncated"],
         ),
         "DaemonInfo": daemon_info,
+        // PLQ-572 (§10.8): the answer to review.git; which fields are set depends on `op`
+        "ReviewGitResult": obj(
+            &[
+                ("head", s("string")),
+                ("tree", s("string")),
+                ("sha", s("string")),
+                ("branch", s("string")),
+                ("exists", s("boolean")),
+                (
+                    "files",
+                    json!({"type": "array", "maxItems": 300, "items": obj(
+                        &[
+                            ("path", s("string")),
+                            ("oldPath", nullable(s("string"))),
+                            ("change", enum_of(&["added", "modified", "deleted", "renamed"])),
+                            ("additions", s("integer")),
+                            ("deletions", s("integer")),
+                            ("binary", s("boolean")),
+                        ],
+                        &["path", "oldPath", "change", "additions", "deletions", "binary"],
+                    )}),
+                ),
+                ("patches", json!({"type": "array", "items": obj(&[("path", s("string")), ("patch", nullable(s("string")))], &["path", "patch"])})),
+                ("url", s("string")),
+            ],
+            &[],
+        ),
         "ErrorReason": error_reason(),
     })
 }
@@ -702,6 +729,30 @@ pub fn document() -> Value {
             ],
             obj(&[("text", s("string")), ("model", nullable(s("string"))), ("truncated", s("boolean")), ("durationMs", s("integer"))], &["text", "model", "truncated", "durationMs"]),
             &["InvalidParams", "InvalidState", "Limit", "SpawnFailed", "Timeout"],
+        ),
+        method(
+            "review.git",
+            "A git operation of a result review (§10.8, PLQ-572) in a repository inside the workspace roots: `snapshot` (the worktree as a tree, nothing written but objects), `commit` (a commit of `tree` on `parent` pinned by a hidden ref), `updateRef` / `deleteRef` (only refs/hive/runs|results|decisions/…), `branch`, `tree`, `hasCommit`, `files` (at most 300), `patches` (a prefix of `paths` fitting 640 KiB of serialized patch text, a file over 256 KiB has `patch: null`), `commitToBranch` (the accepted version becomes the next commit of the checked-out branch), `push` (only the checked-out branch, to origin), `origin`. No hooks, fsmonitor, external diff, textconv, signing or repository-defined clean filters run.",
+            vec![
+                param("cwd", s("string"), true),
+                param(
+                    "op",
+                    enum_of(&["snapshot", "commit", "updateRef", "deleteRef", "branch", "tree", "hasCommit", "files", "patches", "commitToBranch", "push", "origin"]),
+                    true,
+                ),
+                param("tree", s("string"), false),
+                param("parent", s("string"), false),
+                param("message", s("string"), false),
+                param("ref", s("string"), false),
+                param("sha", s("string"), false),
+                param("commit", s("string"), false),
+                param("from", s("string"), false),
+                param("to", s("string"), false),
+                param("paths", json!({"type": "array", "maxItems": 300, "items": obj(&[("path", s("string")), ("oldPath", s("string"))], &["path"])}), false),
+                param("branch", s("string"), false),
+            ],
+            r("ReviewGitResult"),
+            &["InvalidParams", "ForbiddenPath", "Internal"],
         ),
     ];
     json!({
