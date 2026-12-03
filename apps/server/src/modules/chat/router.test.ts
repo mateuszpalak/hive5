@@ -241,6 +241,20 @@ describe('channel router (idea F3)', () => {
     expect((await log(ch))[0]).toMatchObject({ outcome: 'payer_skipped' });
   });
 
+  it('PLQ-571 (D60 f2): no online device of the author: no answer, logged as payer_skipped', async () => {
+    const ch = await channelWithAgent('router-no-device', { enabled: true });
+    judge = () => ({ ok: false, reason: 'no_device' });
+    const before = (await messages(ch)).length;
+    await post(ch, bob.token, 'Czy ktoś odpali testy regresji?');
+    expect(runs).toHaveLength(0);
+    expect((await messages(ch)).length).toBe(before + 1);
+    expect((await log(ch))[0]).toMatchObject({ outcome: 'payer_skipped', reason: 'None of the author devices is online' });
+    judge = () => ({ ok: false, reason: 'device_outdated', error: 'update' });
+    await post(ch, bob.token, 'A ktoś inny odpali testy regresji?');
+    expect(runs).toHaveLength(0);
+    expect((await log(ch))[0]).toMatchObject({ outcome: 'payer_skipped', reason: 'The author device runs an older Hive5 app' });
+  });
+
   it('mentions keep the old behaviour and never reach the router', async () => {
     const ch = await channelWithAgent('router-mention', { enabled: true });
     await post(ch, bob.token, `${mentionMarkup('user', ala.id, 'Ala Router')} odpalisz testy regresji?`);

@@ -46,7 +46,7 @@ order, so "different from the author" avoids the models already taken: `context.
 all on the same payer (D9), each on its own provider's window; the reviewers are told not to
 publish anything. Their JSON blocks' `findings` are merged (`mergeReviews` in contracts: same file,
 lines within 3 and similar titles; unclear pairs go to one `agents.quickJudge` call, the heuristic
-decides when the judge is unavailable), ranked by severity, then by the number of models. Output:
+decides when the judge is unavailable, e.g. when the payer has no online device, PLQ-571), ranked by severity, then by the number of models. Output:
 `verdict` (`request_changes` when any reviewer has a blocker / major), `blockers`, `majors`,
 `securityRisk` (any), `findings`, `reviewers`, `authors`, `judge` and the Markdown `result`. A
 reviewer blocked on the payer makes the step wait (`payerBlocked`, `blockedReviewers`): "Hand off…"
@@ -123,7 +123,10 @@ step that led here), `artifacts.<name>` (content) + `artifactDocs.<name>.{title,
 `POST /draft` (`workflowDraftRequestSchema` → `workflowDraftResponseSchema`, `packages/contracts/src/workflow-draft.ts`;
 capability `workflow-draft`). One tool-less model call through `agents.quickJudge` on the provider's
 default model, paid by the person asking (`resolveRunPayer`, D9; no account → 409 `payer_no_account`,
-limit → 409 `limit_exhausted`, never another account). The answer is parsed with `graphSchema`; schema
+limit → 409 `limit_exhausted`, never another account). PLQ-571 (D60 f2): the call is a judge job on
+an online device the person owns (HIVE5-CORE §10.7); none online → 409 `payer_no_device`
+(`details.reason`: `no_device` / `device_outdated`; the dialog says "Connect a device" and links
+Settings → Devices). The answer is parsed with `graphSchema`; schema
 or `validateGraph` errors go back to the model with the list, at most `MAX_REPAIRS` (2) times, then
 422 `workflow_draft_failed` (`details.errors`). Enforced in code (`sanitizeDraftGraph`), not only in
 the prompt: unknown agents / remote agents / actions / people are removed and listed in `unknowns`
