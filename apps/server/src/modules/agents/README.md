@@ -591,7 +591,13 @@ storage and the switch-on check in `decide-and-report.ts`.
   budget (PR 7) counts it as a run of the flow. A flow parked on its budget (or ended there)
   refuses the click with 409 `flow_budget_parked` (`decisionChangeFlowParked` / `...Ended`); a
   queued change meeting a parked flow at the end of its run becomes `failed`. Workflow
-  node decisions: 409 `decision_change_unsupported` until PR 6. "Start from the decision point"
+  node decisions (part 6, migration `274_agents_decision_workflow_revision.sql`): the change
+  calls `WorkflowsService.startRevision` (a revision run of the workflow from the decision point,
+  started and paid by the clicker), delivery `workflow_revision`, `revision_workflow_run_id`;
+  `stopRunning` in the body stops the flow's running run(s) first, otherwise 409
+  `workflow_run_running` undoes the claim. `workflow.run.updated` of the revision run (and the
+  startup sweep) settles it: `applied` when it succeeds, else `failed`. Without the workflows
+  service: 409 `decision_change_unsupported`. "Start from the decision point"
   (worktree reset to `checkpoint.worktreeRef`) is not implemented.
 - **Flow budget (PR 7):** `flow-budget.ts`, migration `264_agents_flow_budget.sql`
   (`agent_flow_budgets`: one row per flow with the limits in force, start, per-provider window
@@ -640,9 +646,8 @@ storage and the switch-on check in `decide-and-report.ts`.
   `workflow.run.updated`) or parks (95 % pause, flow budget stop) with unreviewed decisions, each
   person they were reported to gets one notification of kind `agent` whose link ends in
   `#agent-decisions`: a plain (non-sticky) Notice Island notice without the decision sound.
-- **Not yet (later PLQ-561 PRs):** the workflow node and the
-  per-workflow default (PR 5, including the engine call to `checkFlowBudget`), revision runs
-  (PR 6). Refuse-and-continue for tool approvals (PR 8) is below.
+- The workflow node and the per-workflow default (PR 5) and workflow revision runs (part 6) are in
+  the workflows module README. Refuse-and-continue for tool approvals (PR 8) is below.
 
 ### Refuse after 15 minutes and continue (PLQ-561 part 8, D57 answer c)
 

@@ -14,8 +14,8 @@ import {
   type Id,
   type RunDecisionsResponse,
 } from '@hive/contracts';
-import { api, ApiError, lazyRecord, useServerCapability, useWsEvent, type DecisionSlotProps } from '@/shell';
-import { Badge, Button, cn, Dialog, Spinner, Textarea, toast, type BadgeTone } from '@/ui';
+import { api, ApiError, lazyRecord, useServerCapability, useWsEvent, type DecisionSlotProps, type WorkflowRunDecisionsSlotProps } from '@/shell';
+import { Badge, Button, cn, Dialog, Spinner, Switch, Textarea, toast, type BadgeTone } from '@/ui';
 import { relativeTime } from './format';
 import { decisionsMessages } from './decisions.messages';
 
@@ -91,6 +91,11 @@ function useDecisionActions(onDone?: () => void) {
         toast.error(t('changePayerBlocked'), { description: err.message });
         return;
       }
+      // PLQ-561 part 6: the workflow still runs and the person chose not to stop it
+      if (err.code === 'workflow_run_running') {
+        toast.error(t('workflowRunRunning'), { description: err.message });
+        return;
+      }
       if (err.code === 'flow_budget_parked') {
         toast.error(t('changeFlowParked'), { description: err.message });
         refresh();
@@ -114,11 +119,13 @@ function useDecisionActions(onDone?: () => void) {
     onError: failed(t('keepFailed')),
   });
   const change = useMutation({
-    mutationFn: (input: { decision: AgentDecision; key: AgentDecisionOption['key']; text: string; requestId: string }) =>
+    mutationFn: (input: { decision: AgentDecision; key: AgentDecisionOption['key']; text: string; requestId: string; stopRunning?: boolean }) =>
       api.post<ChangeAgentDecisionResponse>(`/api/agents/decisions/${input.decision.id}/change`, {
         key: input.key,
         ...(input.text ? { text: input.text } : {}),
         requestId: input.requestId,
+        // PLQ-561 part 6: a workflow decision point (stop the running run first, default yes)
+        ...(input.stopRunning !== undefined ? { stopRunning: input.stopRunning } : {}),
       }),
     onSuccess: (res) => {
       toast.success(t('changeStarted'), res?.delivery ? { description: t(`delivery.${res.delivery}`) } : undefined);
@@ -193,8 +200,16 @@ export function AgentDecisionCard({ decision, canAct, showRunLink = true, onDone
             </Button>
           ))}
         {showRunLink && (
-          <Link to={`/agents/runs/${decision.runId}#decision-${decision.id}` as never} className="text-xs text-muted underline-offset-2 hover:text-fg hover:underline">
-            {t('showInRun')}
+          <Link
+            to={(decision.workflowRunId ? `/workflows/runs/${decision.workflowRunId}` : `/agents/runs/${decision.runId}#decision-${decision.id}`) as never}
+            className="text-xs text-muted underline-offset-2 hover:text-fg hover:underline"
+          >
+            {decision.workflowRunId ? t('showWorkflowRun') : t('showInRun')}
+          </Link>
+        )}
+        {decision.revisionWorkflowRunId && (
+          <Link to={`/workflows/runs/${decision.revisionWorkflowRunId}` as never} className="text-xs text-muted underline-offset-2 hover:text-fg hover:underline">
+            {t('showRevision')}
           </Link>
         )}
       </div>
@@ -203,11 +218,12 @@ export function AgentDecisionCard({ decision, canAct, showRunLink = true, onDone
       {changing && (
         <ChangeDialog
           option={changing}
+          workflowStep={decision.source === 'workflow_node' ? (decision.workflowNodeId ?? '') : null}
           loading={change.isPending}
           onClose={() => setChanging(null)}
-          onConfirm={(text, requestId) =>
+          onConfirm={(text, requestId, stopRunning) =>
             change.mutate(
-              { decision, key: changing.key, text, requestId },
+              { decision, key: changing.key, text, requestId, ...(stopRunning !== undefined ? { stopRunning } : {}) },
               {
                 onSettled: (_r, err) => {
                   // keep the dialog (and its request id) for a retry only after a network-like failure
@@ -222,8 +238,23 @@ export function AgentDecisionCard({ decision, canAct, showRunLink = true, onDone
   );
 }
 
-function ChangeDialog({ option, loading, onClose, onConfirm }: { option: AgentDecisionOption; loading: boolean; onClose: () => void; onConfirm: (text: string, requestId: string) => void }) {
+function ChangeDialog({
+  option,
+  workflowStep,
+  loading,
+  onClose,
+  onConfirm,
+}: {
+  option: AgentDecisionOption;
+  /** PLQ-561 part 6: the decision point of a workflow decision (null: an agent run's decision) */
+  workflowStep: string | null;
+  loading: boolean;
+  onClose: () => void;
+  onConfirm: (text: string, requestId: string, stopRunning?: boolean) => void;
+}) {
   const [text, setText] = useState('');
+  // "Stop the current run and start the revision from step X?": yes by default
+  const [stopRunning, setStopRunning] = useState(true);
   // one key per click: a retry of the same click returns the same result (idempotent)
   const [requestId] = useState(() => crypto.randomUUID());
   const fieldId = useId();
@@ -232,13 +263,13 @@ function ChangeDialog({ option, loading, onClose, onConfirm }: { option: AgentDe
       open
       onClose={onClose}
       title={t('changeTitle', { option: option.label })}
-      description={t('changeDescription')}
+      description={workflowStep !== null ? t('workflowChangeDescription') : t('changeDescription')}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
             {t('cancel')}
           </Button>
-          <Button variant="primary" loading={loading} onClick={() => onConfirm(text.trim(), requestId)}>
+          <Button variant="primary" loading={loading} onClick={() => onConfirm(text.trim(), requestId, workflowStep !== null ? stopRunning : undefined)}>
             {t('changeConfirm')}
           </Button>
         </>
@@ -248,6 +279,15 @@ function ChangeDialog({ option, loading, onClose, onConfirm }: { option: AgentDe
         {t('changeNote')}
       </label>
       <Textarea id={fieldId} rows={3} maxLength={MAX_AGENT_DECISION_CHANGE_TEXT_CHARS} placeholder={t('changeNotePlaceholder')} value={text} onChange={(e) => setText(e.target.value)} />
+      {workflowStep !== null && (
+        <div className="mt-3 flex items-start gap-3">
+          <Switch checked={stopRunning} onChange={setStopRunning} label={t('stopRunning', { step: workflowStep })} />
+          <div className="min-w-0 text-sm">
+            <p className="break-words">{t('stopRunning', { step: workflowStep })}</p>
+            <p className="mt-0.5 text-xs text-muted">{t('stopRunningHint')}</p>
+          </div>
+        </div>
+      )}
     </Dialog>
   );
 }
@@ -333,6 +373,40 @@ export function RunDecisions({ runId, className }: { runId: Id; className?: stri
         </>
       ) : (
         <p className="text-xs text-muted">{t('none')}</p>
+      )}
+    </section>
+  );
+}
+
+/**
+ * PLQ-561 part 6 (D57): "Agent decisions" on a workflow run page (`workflow.run.decisions`): the
+ * decisions its decision points and agent steps made in "Decide and report", with "OK, keep it" and
+ * "Change to…" (a decision point's change starts a revision run of the workflow, on the clicker's limit).
+ */
+export function WorkflowRunDecisionsSlot({ workflowRunId, flowId }: WorkflowRunDecisionsSlotProps) {
+  const supported = useServerCapability('decide-and-report');
+  const q = useQuery({
+    queryKey: decisionKeys.flow(flowId),
+    enabled: supported !== false,
+    queryFn: () => api.get<FlowDecisionsResponse>(`/api/agents/flows/${flowId}/decisions`),
+  });
+  if (q.isLoading) return <Spinner />;
+  if (q.error || !q.data) return <p className="text-sm text-muted">{t('loadFailed')}</p>;
+  // the flow holds the decisions of every run of its revision chain: this page shows its own run's
+  const decisions = q.data.decisions.filter((d) => d.workflowRunId === workflowRunId);
+  const unreviewed = decisions.filter((d) => d.status === 'decided').length;
+  return (
+    <section aria-label={t('title')} className="space-y-3">
+      {decisions.length ? (
+        <>
+          <p className="text-sm text-muted">
+            {t('intro')} {t('count', { count: decisions.length })}
+            {unreviewed > 0 ? `, ${t('toReview', { count: unreviewed })}` : ''}.
+          </p>
+          <AgentDecisionList decisions={decisions} actionable={q.data.actionable} showRunLink={false} />
+        </>
+      ) : (
+        <p className="text-sm text-muted">{t('none')}</p>
       )}
     </section>
   );

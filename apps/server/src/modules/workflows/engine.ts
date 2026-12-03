@@ -4,17 +4,22 @@ import type {
   LongFlowRefusal,
   RunProvenance,
   StartWorkflowRunInput,
+  StartWorkflowRevisionInput,
+  StartWorkflowRevisionResult,
   JsonObject,
   KnowledgeDocType,
   Task,
   WorkflowGraph,
   WorkflowNode,
   WorkflowRun,
+  WorkflowRunLongFlow,
+  WorkflowRunRevision,
+  WorkflowRunRunningDetails,
   WorkflowStepReview,
 } from '@hive/contracts';
 import { toJson, toJsonObject, workflowStepIdempotencyKey } from '@hive/contracts';
 import type { ModuleContext, Queryable } from '../../sdk.ts';
-import { badRequest, conflict, forbidden, notFound, renderServerMessage, sm } from '../../sdk.ts';
+import { badRequest, conflict, forbidden, HttpError, notFound, renderServerMessage, sm } from '../../sdk.ts';
 import { actionParams, artifactSpec, checkActionEffect, EXECUTORS, extractJsonBlock, rejectPathExists, renderInput, type ExecContext } from './executors.ts';
 import { decisionOptions, hasErrors, indexGraph, validateGraph, type GraphIndex } from './graph.ts';
 import { deriveRunStatus, edgesFrom, evaluateEdges, loopBody, plan, type NodeRuntime } from './planner.ts';
@@ -22,6 +27,8 @@ import * as store from './store.ts';
 import { approversNeeded, cardSummary, excludedAuthors, gateDeciders, waitingFor, type AgentOpinion, type ChecklistItem, type GateCard } from './gate-rules.ts';
 import { CiStatusCache, TRUSTED_CI_KEY, ciTargetOfTask, evaluateStored, gateAuthors, gateEnv, levelsOf, memberMaps, pullRequestOfTask, resolveCiTarget, runProvenance, type GateEnv } from './gates.ts';
 import { describeLongFlowNote, resolveRunLongFlow, type WorkflowStartKind } from './long-flow.ts';
+import { flowIdOf, revisionContext, revisionIdempotencyKey, revisionPlan } from './revision.ts';
+import { runLongFlowOf } from './store.ts';
 import type { ApprovalDecisionEntry, EdgeStateMap, RunRow, StepOutcome, StepRow, WorkflowApproval, WorkflowArtifact, WorkflowRunView } from './types.ts';
 
 const TERMINAL = new Set<WorkflowRun['status']>(['succeeded', 'failed', 'cancelled']);
@@ -228,7 +235,7 @@ export class WorkflowEngine {
     const run = await store.getRunRow(db, runId);
     if (!run) return null;
     const steps = await store.allSteps(db, runId);
-    const view = store.toRunView(run, steps, workflowName ?? (await this.#workflowName(run.workflowId)));
+    const view = store.toRunView(run, steps, workflowName ?? (await this.#workflowName(run.workflowId)), await store.listRevisions(db, runId));
     // v3: rules card of every approval step
     const cards = new Map((await store.listApprovals(db, runId)).filter((a) => a.card).map((a) => [a.stepId, a.card!]));
     if (cards.size) view.steps = view.steps.map((st) => (cards.has(st.id) ? { ...st, rules: cards.get(st.id)! } : st));
@@ -889,6 +896,156 @@ export class WorkflowEngine {
       data: { nodeId: input.nodeId, key: input.key },
     });
     return (await this.view(input.runId))!;
+  }
+
+  /**
+   * PLQ-561 part 6 (D57): a revision run from a decision point (see revision.ts). The person who
+   * clicked starts it (and pays: D9, the starter of a manual start); only from the app. The same
+   * `requestId` returns the same revision. Runs of the flow that still run are stopped first when
+   * `stopRunning` is set, else 409 `workflow_run_running`: two runs of one flow never work at once.
+   */
+  async startRevision(input: StartWorkflowRevisionInput): Promise<StartWorkflowRevisionResult> {
+    if (input.via !== 'app') throw forbidden(sm('revisionApiToken'));
+    const original = await store.getRunRow(this.#ctx.db, input.runId);
+    if (!original) throw notFound(sm('runNotFound'));
+    const role = await this.#ctx.identity.getOrgRole(input.actingUserId, original.orgId);
+    if (!role) throw forbidden(sm('noAccessRun'));
+    const key = revisionIdempotencyKey(original.id, input.nodeId, input.requestId);
+    const existing = await store.getRunByIdempotencyKey(this.#ctx.db, original.orgId, key);
+    if (existing) return { run: (await this.view(existing.id))!, stoppedRunIds: [], replayed: true };
+
+    const graph = await this.graphFor(original.workflowId, original.workflowVersion);
+    const idx = indexGraph(graph);
+    const node = idx.nodes.get(input.nodeId);
+    if (!node || node.kind !== 'decision') throw badRequest(sm('revisionNotDecisionPoint'));
+    const option = decisionOptions(graph, input.nodeId).find((o) => o.key === input.key);
+    if (!option) throw badRequest(sm('unknownDecisionOption'));
+    const decided = (await store.latestSteps(this.#ctx.db, original.id)).find((st) => st.nodeId === input.nodeId);
+    const previousKey = typeof decided?.output?.['choice'] === 'string' ? decided.output['choice'] : null;
+    if (!decided || decided.status !== 'succeeded' || !previousKey) throw conflict(sm('revisionStepNotDecided'));
+    if (previousKey === input.key) throw badRequest(sm('revisionSameOption'));
+    const nodeLabel = node.label || node.id;
+
+    // two runs of one flow never work at once (the task worktree): stop the running ones first
+    const flowId = flowIdOf(original);
+    const running = await store.activeFlowRuns(this.#ctx.db, flowId);
+    if (running.length && !input.stopRunning) {
+      const details: WorkflowRunRunningDetails = { runIds: running.map((r) => r.id), nodeId: input.nodeId, nodeLabel };
+      throw new HttpError(409, 'workflow_run_running', sm('revisionRunRunning', { step: nodeLabel }), details);
+    }
+    const user = await this.#ctx.identity.getUser(input.actingUserId);
+    const who = user?.name ?? input.actingUserId;
+    const stoppedRunIds: Id[] = [];
+    for (const r of running) {
+      try {
+        await this.cancelRun({ runId: r.id, actingUserId: input.actingUserId, reason: `Stopped by ${who} for a revision from "${nodeLabel}"` });
+        stoppedRunIds.push(r.id);
+      } catch (err) {
+        // finished meanwhile: nothing to stop
+        if (!(err instanceof HttpError && err.status === 409)) throw err;
+      }
+    }
+
+    const def = await store.getDefinition(this.#ctx.db, original.workflowId);
+    const latest = await store.latestSteps(this.#ctx.db, original.id);
+    const planned = revisionPlan(idx, input.nodeId, latest, original.state.edges);
+    const context = revisionContext(original, planned.copy);
+    const comment = input.comment?.trim() || null;
+    const info: WorkflowRunRevision = { runId: original.id, nodeId: input.nodeId, key: input.key, previousKey, decisionId: input.decisionId ?? null, requestedBy: input.actingUserId, comment };
+    // D9: a person's start: they act and pay. The authority never rises above the original's (a
+    // webhook-started flow keeps working without the owner's authority, D5).
+    const derived = runProvenance({ startedBy: { kind: 'user', id: input.actingUserId } }, input.actingUserId);
+    const provenance = { ...derived, sourceId: original.id, onBehalfOfOwner: derived.onBehalfOfOwner && original.provenance?.onBehalfOfOwner !== false };
+    // the flow's mode carries on, switched on by the person who clicked (its payer, in the app);
+    // the flow's one "plan first" stop was at its start
+    const lf = runLongFlowOf(original);
+    const longFlow: WorkflowRunLongFlow | null = lf ? { settings: { ...lf.settings, planFirstAtStart: false }, enabledBy: input.actingUserId, via: 'app', source: lf.source } : null;
+    const clockNow = clock();
+    const short = original.id.slice(0, 8);
+    const choice: JsonObject = {
+      ...(decided.output ?? {}),
+      waiting: false,
+      choice: option.key,
+      choiceLabel: option.label,
+      edgeId: option.edgeId,
+      decidedBy: 'person',
+      decidedById: input.actingUserId,
+      decidedByName: user?.name ?? null,
+      previousChoice: previousKey,
+      revisionOf: original.id,
+      ...(comment ? { comment } : { comment: null }),
+    };
+
+    const created = await this.#ctx.db.begin(async (tx) => {
+      const row = await store.insertRun(tx, {
+        workflowId: original.workflowId,
+        workflowVersion: original.workflowVersion,
+        orgId: original.orgId,
+        projectId: original.projectId,
+        taskId: original.taskId,
+        context,
+        startedBy: { kind: 'user', id: input.actingUserId },
+        actingUserId: input.actingUserId,
+        idempotencyKey: key,
+        provenance,
+        longFlow,
+        edges: planned.edges,
+        revision: { of: original.id, fromNode: input.nodeId, flowId, info },
+      });
+      if (!row) return null; // a concurrent click with the same key won
+      const stepMap = new Map<Id, Id>();
+      for (const st of planned.copy) {
+        const copy = await store.copyStep(tx, row.id, st, `[${clockNow}] Copied from run ${short} (revision from "${nodeLabel}")\n`);
+        stepMap.set(st.id, copy.id);
+        if (st.nodeKind === 'approval') await store.copyDecidedApproval(tx, st.id, row.id, copy.id);
+      }
+      await store.insertSteps(
+        tx,
+        row.id,
+        planned.fresh.map((nodeId) => ({ nodeId, nodeKind: idx.nodes.get(nodeId)!.kind, attempt: 1 })),
+      );
+      const [point] = await store.insertSteps(tx, row.id, [
+        {
+          nodeId: input.nodeId,
+          nodeKind: 'decision',
+          attempt: 1,
+          status: 'running',
+          log: `[${clockNow}] Revision of run ${short}: ${who} changed the choice from ${previousKey} to ${option.key}. ${option.label}${comment ? `: ${comment}` : ''}\n`,
+        },
+      ]);
+      // kept in meta, so a restart before the choice is applied finishes it (#recoveryPlan)
+      await store.updateStep(tx, point!.id, { input: decided.input, started: true, meta: { revisionChoice: choice } });
+      await store.copyArtifacts(tx, original.id, row.id, stepMap, planned.rerun);
+      return { row, pointId: point!.id };
+    });
+    if (!created) {
+      const again = await store.getRunByIdempotencyKey(this.#ctx.db, original.orgId, key);
+      if (!again) throw conflict(sm('couldNotStartRun'));
+      return { run: (await this.view(again.id))!, stoppedRunIds, replayed: true };
+    }
+    await this.#ctx.audit({
+      orgId: original.orgId,
+      actor: { kind: 'user', id: input.actingUserId },
+      action: 'workflow.run.revision_started',
+      target: created.row.id,
+      data: {
+        revisionOf: original.id,
+        nodeId: input.nodeId,
+        from: previousKey,
+        to: option.key,
+        flowId,
+        copiedSteps: planned.copy.length,
+        stoppedRunIds,
+        ...(input.decisionId ? { decisionId: input.decisionId } : {}),
+      },
+    });
+    if (created.row.taskId) void this.#track(this.#linkRunToTask(created.row.taskId, created.row.id));
+    const name = def?.name ?? 'Workflow';
+    await this.#emit(created.row, { steps: [], run: true }, name);
+    // the original's page shows "Revised in …"
+    await this.#emit(original, { steps: [], run: true }, name);
+    await this.completeStep(created.pointId, { status: 'succeeded', output: choice, log: `Continues along ${option.key}. ${option.label}` });
+    return { run: (await this.view(created.row.id, name))!, stoppedRunIds, replayed: false };
   }
 
   /** Mark running/blocked steps (except `exceptId`) as interrupted; returns changed rows. */
@@ -1711,6 +1868,10 @@ export class WorkflowEngine {
       if (agentRun && LIVE_AGENT_RUN.has(String(agentRun.status))) return { kind: 'requeue', inheritKey: true, log: 'Resumed after a server restart; joining the running agent run' };
       return { kind: 'requeue', inheritKey: false, log: 'Resumed after a server restart' };
     }
+    if (st.nodeKind === 'decision' && st.meta['revisionChoice'] && typeof st.meta['revisionChoice'] === 'object') {
+      // PLQ-561 part 6: the changed choice of a revision run, not applied before the restart
+      return { kind: 'complete', outcome: { status: 'succeeded', output: st.meta['revisionChoice'] as JsonObject, log: 'The changed choice applied after a restart' } };
+    }
     if (st.nodeKind === 'decision' && typeof st.meta['agentRunId'] === 'string') {
       // PLQ-561: re-attach to the recommending agent run (same key returns it), then decide again
       return { kind: 'requeue', inheritKey: true, log: 'Resumed after a server restart; joining the agent run that recommends' };
@@ -1803,7 +1964,7 @@ export class WorkflowEngine {
       if (parked) {
         const flow = await this.#ctx.services
           .optional('agents')
-          ?.getFlowBudget?.(runId)
+          ?.getFlowBudget?.(flowIdOf((await store.getRunRow(this.#ctx.db, runId)) ?? { id: runId, flowId: null }))
           .catch(() => null);
         if (flow?.status === 'active') await this.onFlowBudgetDecided({ workflowRunId: runId, action: 'continue', decidedBy: null });
         else if (flow?.status === 'ended') await this.onFlowBudgetDecided({ workflowRunId: runId, action: 'end', decidedBy: null });

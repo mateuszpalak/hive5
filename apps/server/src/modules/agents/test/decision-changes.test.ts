@@ -18,13 +18,16 @@ import {
   type FlowBudgetState,
   type Message,
   type ResultReview,
+  type StartWorkflowRevisionInput,
+  type WorkflowRun,
+  type WorkflowsService,
   type Task,
   type TasksService,
 } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 import { DecisionChanges, decisionChangeMessage } from '../decision-changes.ts';
-import type { ModuleContext } from '../../../sdk.ts';
+import { HttpError, type ModuleContext } from '../../../sdk.ts';
 
 /** PLQ-561 PR 4 (D57): "Change to…" on an agent decision: who, first click wins, the clicker pays, what the agent gets. */
 
@@ -109,7 +112,7 @@ async function api<T = unknown>(method: string, url: string, token: string, payl
 }
 
 type ChangeReply = ChangeAgentDecisionResponse & { error?: { code: string; key?: string; details?: AgentDecisionChangeConflict } };
-const change = (token: string, id: Id, body: { key: string; text?: string; requestId?: string }) =>
+const change = (token: string, id: Id, body: { key: string; text?: string; requestId?: string; stopRunning?: boolean }) =>
   api<ChangeReply>('POST', `/api/agents/decisions/${id}/change`, token, { requestId: crypto.randomUUID(), ...body });
 
 const longFlow = (by: Id) => ({
@@ -273,7 +276,7 @@ describe('who may change a decision', () => {
     await settled(agents().getHandle(admin.body.revisionRunId!)!);
   });
 
-  it('a workflow node decision is refused until workflow revision runs exist', async () => {
+  it('a workflow node decision is refused while no workflows service can start a revision run', async () => {
     const h = await longRun('hi');
     await settled(h);
     const d = await decide(h.runId, { source: 'workflow_node', workflowNodeId: 'pick-lib' });
@@ -596,5 +599,108 @@ describe('the change message', () => {
     expect(long).toContain('B: Postgres (no new service)');
     expect(long).toContain('(none recorded)');
     expect(long.length).toBeLessThan(3000);
+  });
+});
+
+describe('a workflow decision point: a revision run of the workflow (PLQ-561 part 6)', () => {
+  const calls: StartWorkflowRevisionInput[] = [];
+  const revisions = new Map<string, WorkflowRun>();
+  let running = true;
+  const workflowRunId = crypto.randomUUID();
+  const fakeWorkflows: Pick<WorkflowsService, 'startRevision' | 'getRun'> = {
+    async startRevision(input) {
+      calls.push(input);
+      if (running && !input.stopRunning) {
+        throw new HttpError(409, 'workflow_run_running', 'The workflow run still runs', { runIds: [input.runId], nodeId: input.nodeId, nodeLabel: 'Pick a library' });
+      }
+      const existing = revisions.get(input.requestId);
+      if (existing) return { run: existing, stoppedRunIds: [], replayed: true };
+      const run = {
+        id: crypto.randomUUID(),
+        status: 'running',
+        revisionOf: {
+          runId: input.runId,
+          nodeId: input.nodeId,
+          key: input.key,
+          previousKey: 'A',
+          decisionId: input.decisionId ?? null,
+          requestedBy: input.actingUserId,
+          comment: input.comment ?? null,
+        },
+      } as unknown as WorkflowRun;
+      revisions.set(input.requestId, run);
+      return { run, stoppedRunIds: running ? [input.runId] : [], replayed: false };
+    },
+    async getRun(id) {
+      return [...revisions.values()].find((r) => r.id === id) ?? null;
+    },
+  };
+
+  beforeAll(() => {
+    t.services.provide('workflows', fakeWorkflows as unknown as WorkflowsService);
+  });
+
+  it('starts the revision on the clicker, asks to stop a running flow first, settles when the revision ends', async () => {
+    const h = await longRun('pick a library', { workflowRunId, workflowNodeId: 'pick-lib' });
+    await settled(h);
+    const d = await decide(h.runId, { source: 'workflow_node', workflowNodeId: 'pick-lib' });
+    expect(d.workflowRunId).toBe(workflowRunId);
+
+    // the flow still runs: 409 with the workflow's answer, the claim is undone (the next click may try)
+    const refused = await change(bartek.token, d.id, { key: 'B' });
+    expect(refused.status).toBe(409);
+    expect(refused.body.error?.code).toBe('workflow_run_running');
+    expect((await decisionNow(d.id, h.runId)).status).toBe('decided');
+
+    // "Stop the current run and start the revision from step X?" yes
+    const requestId = crypto.randomUUID();
+    const res = await change(bartek.token, d.id, { key: 'B', text: 'luxon has time zones', requestId, stopRunning: true });
+    expect(res.status).toBe(200);
+    expect(res.body.delivery).toBe('workflow_revision');
+    expect(res.body.revisionRunId).toBeNull();
+    expect(res.body.payer).toEqual({ id: bartek.user.id, name: 'Bartek' });
+    const started = calls.at(-1)!;
+    expect(started).toMatchObject({
+      runId: workflowRunId,
+      nodeId: 'pick-lib',
+      key: 'B',
+      actingUserId: bartek.user.id,
+      via: 'app',
+      requestId,
+      decisionId: d.id,
+      comment: 'luxon has time zones',
+      stopRunning: true,
+    });
+    const revisionId = res.body.revisionWorkflowRunId!;
+    expect(revisionId).toBeTruthy();
+    const applying = await decisionNow(d.id, h.runId);
+    expect(applying).toMatchObject({ status: 'applying', revisionWorkflowRunId: revisionId, change: { key: 'B', delivery: 'workflow_revision' } });
+
+    // the same click again: the same answer, no second revision
+    const replay = await change(bartek.token, d.id, { key: 'B', requestId, stopRunning: true });
+    expect(replay.status).toBe(200);
+    expect(replay.body).toMatchObject({ replayed: true, delivery: 'workflow_revision', revisionWorkflowRunId: revisionId });
+    expect(calls.filter((c) => c.requestId === requestId)).toHaveLength(1);
+
+    // the revision run ends: the decision is applied
+    const finished = { ...revisions.get(requestId)!, status: 'succeeded' } as WorkflowRun;
+    await t.bus.emit('workflow.run.updated', { run: finished });
+    await t.bus.idle();
+    expect((await decisionNow(d.id, h.runId)).status).toBe('applied');
+  });
+
+  it('a failed revision run marks the decision failed', async () => {
+    running = false;
+    const h = await longRun('pick again', { workflowRunId, workflowNodeId: 'pick-lib' });
+    await settled(h);
+    const d = await decide(h.runId, { source: 'workflow_node', workflowNodeId: 'pick-lib' });
+    const res = await change(bartek.token, d.id, { key: 'C' });
+    expect(res.status).toBe(200);
+    const run = (await fakeWorkflows.getRun(res.body.revisionWorkflowRunId!))!;
+    await t.bus.emit('workflow.run.updated', { run: { ...run, status: 'cancelled' } as WorkflowRun });
+    await t.bus.idle();
+    const failed = await decisionNow(d.id, h.runId);
+    expect(failed.status).toBe('failed');
+    expect(failed.change?.error).toContain('cancelled');
   });
 });
