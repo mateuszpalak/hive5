@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Activity, CalendarClock, CheckCircle2, CircleDashed, Clock, Loader2, MinusCircle, RefreshCw, Webhook, XCircle } from 'lucide-react';
+import { Activity, CalendarClock, CheckCircle2, CircleDashed, Clock, Laptop, Loader2, MinusCircle, RefreshCw, TriangleAlert, Webhook, XCircle } from 'lucide-react';
 import { formatDateParts } from '@/shell';
 import { Badge, Input, Select, cn, toast } from '@/ui';
 import { RUN_STATUS } from './logic';
@@ -20,6 +20,8 @@ export function RunStatusIcon({ status, className }: { status: RunStatus | null;
     succeeded: <CheckCircle2 className={cn('size-4 text-success', className)} aria-label={RUN_STATUS.succeeded.label} />,
     failed: <XCircle className={cn('size-4 text-danger', className)} aria-label={RUN_STATUS.failed.label} />,
     no_changes: <MinusCircle className={cn('size-4 text-subtle', className)} aria-label={RUN_STATUS.no_changes.label} />,
+    waiting: <Laptop className={cn('size-4 text-muted', className)} aria-label={RUN_STATUS.waiting.label} />,
+    blocked: <TriangleAlert className={cn('size-4 text-muted', className)} aria-label={RUN_STATUS.blocked.label} />,
   } satisfies Record<RunStatus, ReactNode>;
   return map[status];
 }

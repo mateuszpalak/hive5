@@ -82,6 +82,20 @@ export function createAutomationsService(deps: {
     }
   }
 
+  /**
+   * PLQ-574 (D60, b2, c1): "Where to run" names a device of the automation's owner (or none = any
+   * of the owner's online devices). Stored without 'my-device' (null is the default).
+   */
+  async function checkRunWhere(orgId: Id, ownerId: Id, runWhere: string | null | undefined): Promise<string | null | undefined> {
+    if (runWhere === undefined) return undefined;
+    if (runWhere === null || runWhere === 'my-device') return null;
+    const deviceId = runWhere.slice('device:'.length);
+    const runners = ctx.services.optional('runners');
+    const own = runners?.runRunnerDevices ? await runners.runRunnerDevices(ownerId, orgId) : [];
+    if (!own.some((d) => d.id === deviceId)) throw badRequest(sm('runWhereDeviceNotAuthor'));
+    return runWhere;
+  }
+
   async function sync(automation: AutomationDef): Promise<void> {
     scheduler.sync(automation.id, automation.trigger.kind === 'schedule' ? automation.trigger : null, automation.enabled);
     engine.invalidateEventCache();
@@ -102,6 +116,7 @@ export function createAutomationsService(deps: {
       if (ownerId !== actingUserId && !roleAtLeast(actingRole, 'admin')) throw forbidden(sm('onlyAdminSetAnotherOwner'));
       const trigger = normalizeTrigger(input.trigger);
       await validateRefs(orgId, { projectId: input.projectId, trigger, actions: input.actions, ownerId }, ownerId);
+      const runWhere = await checkRunWhere(orgId, ownerId, input.runWhere);
       const automation = await repo.insert({
         orgId,
         projectId: input.projectId ?? null,
@@ -114,6 +129,7 @@ export function createAutomationsService(deps: {
         ownerId,
         createdBy: actingUserId,
         catalogSlug: input.catalogSlug ?? null,
+        runWhere: runWhere ?? null,
       });
       await sync(automation);
       await ctx.audit({ orgId, actor: { kind: 'user', id: actingUserId }, action: 'automations.created', target: automation.id, data: { name: automation.name } });
@@ -136,7 +152,10 @@ export function createAutomationsService(deps: {
         actions: patch.actions ?? current.actions,
       };
       await validateRefs(current.orgId, { ...merged, ownerId: patch.ownerId }, patch.ownerId ?? current.ownerId);
+      // a new owner does not move the device (D60): only a "Where to run" sent now is checked
+      const runWhere = await checkRunWhere(current.orgId, patch.ownerId ?? current.ownerId, patch.runWhere);
       const updated = await repo.update(id, {
+        ...(runWhere !== undefined ? { runWhere } : {}),
         ...(patch.name !== undefined ? { name: patch.name.trim() } : {}),
         ...(patch.description !== undefined ? { description: patch.description } : {}),
         ...(patch.projectId !== undefined ? { projectId: patch.projectId } : {}),

@@ -66,7 +66,7 @@ import { registerTailscale } from './tailscale-routes.ts';
 const REVIEW_GIT_TIMEOUT_MS = 120_000;
 
 /** Runners service (contracts `RunnersService`, incl. the v2 orphan handler / protocol lookup). */
-export type RunnersServiceImpl = RunnersService & Required<Pick<RunnersService, 'devicesOf' | 'visibleDevices'>>;
+export type RunnersServiceImpl = RunnersService & Required<Pick<RunnersService, 'devicesOf' | 'visibleDevices' | 'runRunnerDevices'>>;
 
 /**
  * Runners module (PLAN §4a): device registry (name, OS, owner, device token, online status,
@@ -275,6 +275,22 @@ export async function register(ctx: ModuleContext): Promise<void> {
     async devicesOf(userId, orgId) {
       const own = (await repo.usableBy(orgId, userId)).filter((d) => d.ownerId === userId);
       return own.map((d) => ({ id: d.id, name: d.name, online: hub.isOnline(d.id), myDevice: d.myDevice !== false }));
+    },
+    // PLQ-574 (D60): resolveRunRunner inputs; the sandbox and network restriction are known only while online
+    async runRunnerDevices(userId, orgId) {
+      const own = (await repo.usableBy(orgId, userId)).filter((d) => d.ownerId === userId);
+      return own.map((d) => {
+        const online = hub.isOnline(d.id);
+        return {
+          id: d.id,
+          ownerId: d.ownerId,
+          online,
+          myDevice: d.myDevice !== false,
+          sandboxEnabled: (d.sandbox ?? DEFAULT_DEVICE_SANDBOX).enabled,
+          sandboxKind: online ? (hub.sandboxStatusOf(d.id)?.kind ?? null) : null,
+          networkRestriction: online ? hub.supportsFeature(d.id, 'egress_proxy') : null,
+        };
+      });
     },
     async visibleDevices(userId, orgId) {
       const role = await ctx.auth.getOrgRole(userId, orgId);
