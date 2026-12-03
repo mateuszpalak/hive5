@@ -50,7 +50,7 @@ afterEach(() => {
   navigate.mockReset();
 });
 
-describe('chat profile dialog (PLQ-463, D60)', () => {
+describe('chat profile dialog (PLQ-463, D61)', () => {
   it('a plain click opens the person profile in a dialog and keeps the conversation', () => {
     render(<Chat />);
     const link = screen.getByRole('link', { name: 'Ala' });

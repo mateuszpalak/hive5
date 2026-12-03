@@ -18,7 +18,7 @@ const PANEL_KEY = 'people';
 
 /**
  * /chat/people (PLQ-498): everyone in the organization, people and agents, with presence. A row
- * opens the profile dialog (as a name in chat does, PLQ-463, D60); "Message" opens or
+ * opens the profile dialog (as a name in chat does, PLQ-463, D61); "Message" opens or
  * creates the DM. Data: the org member list and the chat directory, which every member already sees.
  */
 export function PeoplePage() {

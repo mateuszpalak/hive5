@@ -6,7 +6,7 @@ import { knowledgeMessages } from './messages';
 
 const { t } = knowledgeMessages;
 
-/** A document's links, backlinks and metadata: the doc page's details, beside the document (D60). */
+/** A document's links, backlinks and metadata: the doc page's details, beside the document (D61). */
 export function DocDetails({ detail }: { detail: DocDetail }) {
   const navigate = useNavigate();
   const open = (id: string) => void navigate({ to: '/knowledge/doc/$docId', params: { docId: id } as never });

@@ -32,7 +32,7 @@ describe('DashboardGrid', () => {
   });
 });
 
-describe('„Dostosuj pulpit” dialog body (PLQ-443, D60)', () => {
+describe('„Dostosuj pulpit” dialog body (PLQ-443, D61)', () => {
   const savedWidgets = () => (session.updateSettings.mock.calls.at(-1)?.[0] as { dashboard: DashboardSettings } | undefined)?.dashboard.widgets?.map((w) => `${w.id}${w.visible ? '' : '-'}`);
   const setup = () => {
     session.settings = { dashboard: { askStay: true, widgets: START.map(({ id, visible }) => ({ id, visible })) } };

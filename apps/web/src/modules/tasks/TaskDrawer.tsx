@@ -18,7 +18,7 @@ const { t } = tasksMessages;
 
 /**
  * The task's details and editing: the board's own panel beside its columns (full screen on phones,
- * sliding in from the right edge; `state` 'closed' while it slides out). D60: no right sidebar.
+ * sliding in from the right edge; `state` 'closed' while it slides out). D61: no right sidebar.
  */
 export function TaskDrawer({ taskId, onClose, labelSuggestions, state = 'open' }: { taskId: string; onClose: () => void; labelSuggestions: string[]; state?: PresenceState }) {
   const { data, isLoading, error } = useTaskDetail(taskId);

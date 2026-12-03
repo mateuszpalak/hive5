@@ -69,7 +69,9 @@ run detail / lists, `perRun[].payer` and `perUser` in usage reports):
 The payer is a property of the triggering message, not of the conversation structure (DM tabs /
 threads). An unattended workflow start whose author is not the person who set up the trigger gets
 no owner authority (`onBehalfOfOwner: false` → server runner, least privilege); an author outside
-the org fails the agent step instead of falling back to anyone.
+the org fails the agent step instead of falling back to anyone. D60 moves such starts from the
+server to the author's runner with a required sandbox, still without owner authority (PLQ-574,
+see "Where agents run" below).
 
 **No silent fallback.** Before any run executes (server (Agent SDK, Hive5 Core) or the payer's
 own device), the payer's last limit snapshot is checked (`exhaustedLimitWindow`); an exhausted
@@ -108,7 +110,8 @@ workflow agent nodes (`config.runner`), automations (`run_agent.runner`), tasks 
 (`chat_channel_members.agent_runner`, `PUT /api/chat/channels/:id/agent-runner`). Fixed devices
 are validated when saved (agent, conversation, team settings) and when a run starts. Device shares
 are per person: an agent always runs as some person, so sharing a device with that person covers
-their agents.
+their agents. Under D60 a device runs only its owner's runs, so shares stop granting runs and an
+agent's runner setting becomes requirements instead of a device (PLQ-573).
 
 ### Runners (PLAN §4a)
 
@@ -117,14 +120,40 @@ their agents.
 (instructions, guidelines, memories, tools) and executes it through a runner: `ServerRunner`
 (provider session in this process) or a device runner from the `runners` service. Runs whose device
 is offline are persisted as `waiting_for_runner` with their job (`agent_runs.runner_job`) and are
-started when the device connects (`runner.device.changed`), or moved to the server on request.
+started when the device connects (`runner.device.changed`), or moved to the server on request
+(until PLQ-573: then they wait with "Hand off..." and are blocked after a time limit, D60).
 
-**Target role of the server (D53, PLQ-556).** The production server coordinates runners; agents
-that run on the server itself have no OS sandbox (bwrap does not work in the `hive-server`
-container). `GET /api/agents/runtime` reports `sandbox: 'none' | 'bwrap'` for server runs, each
-server run records what it got in `agent_runs.sandbox`, and the web shows a "No sandbox" warning
-chip (`ServerSandboxWarning`, `NoSandboxBadge` from `@/shell`) where the server is chosen and on
-the run page. Details and the user-namespace investigation: `docs/HIVE5-CORE.md` §9.9.
+**Server runs today (D53, PLQ-556).** Agents that run on the server itself have no OS sandbox
+(bwrap does not work in the `hive-server` container). `GET /api/agents/runtime` reports
+`sandbox: 'none' | 'bwrap'` for server runs, each server run records what it got in
+`agent_runs.sandbox`, and the web shows a "No sandbox" warning chip (`ServerSandboxWarning`,
+`NoSandboxBadge` from `@/shell`) where the server is chosen and on the run page. Details and the
+user-namespace investigation: `docs/HIVE5-CORE.md` §9.9. D60 replaces this mode (below).
+
+### Where agents run (D60, PLQ-568)
+
+**Target state.** The server keeps the database, chat, knowledge, embeddings (local model), the
+code index, decisions, result reviews and the `/ws/runner` hub. Every agent session and every
+model call made for a person runs on a runner the run's **payer** (`resolveRunPayer`, D9) owns:
+their desktop app or their VPS. The server keeps no provider login.
+
+| rule | target | today | lands in |
+|---|---|---|---|
+| runner choice | the run's choice, else the payer's preferred device, else any of their online devices; one pure function `resolveRunRunner` in contracts next to `resolveRunPayer` | run option, context, agent setting, else `server` (`agents/runner.ts`) | PLQ-570, PLQ-573 |
+| whose device | a device runs only its owner's runs (DM runs therefore stay with a member, D11, D14) | shared devices run other people's runs | PLQ-573 |
+| defaults | agents and team `defaultRunner`: `my-device`; an agent names requirements, not a device | `server` | PLQ-573 (migrations in the agents and team ranges) |
+| no online device | `waiting_for_runner` with "Hand off...", blocked after 30 min (chat) / 24 h (workflows); no device at all: blocked at once with "Add device" | waits, or "Move to the server" | PLQ-573 |
+| event / schedule / webhook starts | the author's runner chosen in the workflow or automation, without owner authority (D5), only with a working sandbox and the network restriction; offline queue up to 24 h | forced `server` (`workflows/executors.ts`, `automations/engine.ts`) | PLQ-574 |
+| judge calls (router D18, workflow draft, multi-review D52) | a tool-less job on the payer's device | `agents.quickJudge` in the server process | PLQ-571 |
+| result review (D28, D52, D57) | snapshots and bounded diffs taken on the device | server runs only | PLQ-572 |
+| server runtime (`core` / `sdk`) | off by default, transitional opt-in for one release, then removed | `HIVE_AGENT_RUNTIME=auto` | PLQ-575 |
+| provider logins and limits | on devices only | `<HIVE_DATA_DIR>/users/<id>/<provider>` on the server | PLQ-576 |
+| UI | "Where to run" for a person, a workflow and an automation; "Add device"; the self-host wizard offers `runner.sh` on the same host | runner pickers with `server` | PLQ-577 |
+| end to end | `npm run smoke` with a fake device runner and no server runtime; post-merge verification (D21) | smoke covers both | PLQ-578 |
+
+Until a part has landed, the code behaves as in the "today" column; module READMEs say the same.
+A self-hosted install registers its host as one person's runner (`docs/SELF-HOSTING.md`,
+`docs/RUNNER-VPS.md`).
 
 ### Hive5 Core (PLAN §4b)
 
@@ -135,7 +164,8 @@ integration shows Hive5 sessions in herdr and herdr sessions in Hive5, HIVE5-COR
 `claude -p --input-format stream-json` per session (steer, interrupt, `--resume`, approvals through
 a per-session permission MCP server), terminal sessions = PTY + vt100 screen.
 
-- Server runs: `agents` module → `CoreBridge` (one subscription, cursor in the DB) →
+- Server runs (transitional under D60, off by default from PLQ-575): `agents` module →
+  `CoreBridge` (one subscription, cursor in the DB) →
   `session.start` with `runAsKey: user:<id>`, an allowlisted env, `settingSources: []` and the
   agent's Hive5 skills as `pluginDirs`; tools through `POST /mcp/run` (run tokens `hive_run_…`).
   `HIVE_AGENT_RUNTIME=auto|core|sdk` (`sdk` = in-process Agent SDK fallback via the provider plugin).

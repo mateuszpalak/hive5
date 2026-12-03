@@ -269,7 +269,7 @@ function RunView({ detail, catalog, initialNode }: { detail: RunDetail; catalog:
             </ReactFlow>
           </div>
         </div>
-        {/* the step's details and decisions: the run page's own panel next to the graph (below it on narrow screens), D60 */}
+        {/* the step's details and decisions: the run page's own panel next to the graph (below it on narrow screens), D61 */}
         <aside aria-label={tr('stepDetails')} className="flex max-h-[55%] min-h-0 flex-col border-t border-border bg-surface lg:max-h-none lg:w-[26rem] lg:border-t-0 lg:border-l">
           <SidePanel detail={detail} nodeId={selected} catalog={catalog} />
         </aside>

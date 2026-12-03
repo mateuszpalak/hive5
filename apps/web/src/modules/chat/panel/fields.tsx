@@ -18,7 +18,7 @@ import { chatPanelMessages } from './messages';
 
 const { t: tr } = chatPanelMessages;
 
-/** One member of a conversation: opens their profile dialog (PLQ-463, D60); managers can remove them. */
+/** One member of a conversation: opens their profile dialog (PLQ-463, D61); managers can remove them. */
 export function MemberRow({
   m,
   canRemove,

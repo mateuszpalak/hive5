@@ -77,7 +77,7 @@ describe('DashboardPage project scope (PLQ-441)', () => {
   });
 });
 
-describe('DashboardPage customisation entry points (PLQ-461, D60)', () => {
+describe('DashboardPage customisation entry points (PLQ-461, D61)', () => {
   it("the header's „…” menu opens „Dostosuj pulpit” as a dialog", async () => {
     get.mockResolvedValue(data);
     renderPage();

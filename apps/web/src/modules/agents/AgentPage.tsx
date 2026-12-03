@@ -358,7 +358,7 @@ function Details({ agent }: { agent: AgentDetails }) {
 
 /**
  * The "Agent profile" block: the agent page's profile column (beside the runs on wide screens, below
- * them on narrow ones, D60), and the agent profile other screens show through the `profile.agent`
+ * them on narrow ones, D61), and the agent profile other screens show through the `profile.agent`
  * slot (the chat's profile dialog, PLQ-463).
  */
 export function AgentProfileBlock({ agent, canManage }: { agent: AgentDetails; canManage: boolean }) {
@@ -481,7 +481,7 @@ export function AgentPage() {
               )}
             </Card>
           </div>
-          {/* the agent's profile (details, usage, feedback, memory, autonomy, permission rules): beside the runs on wide screens, below them otherwise (D60) */}
+          {/* the agent's profile (details, usage, feedback, memory, autonomy, permission rules): beside the runs on wide screens, below them otherwise (D61) */}
           <aside aria-labelledby="agent-profile-heading" className="min-w-0 space-y-4">
             <h2 id="agent-profile-heading" className="px-1 text-sm font-semibold text-muted">
               {tr('page.profile')}

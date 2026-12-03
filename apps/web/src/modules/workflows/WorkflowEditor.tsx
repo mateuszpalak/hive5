@@ -428,7 +428,7 @@ function Editor({ detail, catalog, draft }: { detail: WorkflowDetail; catalog: C
       />
     ) : null;
   const draftPanelOpen = !!draftPanel && showDraft && !panelOpen;
-  // the editor's own side panel (D60) slides in and out; while it leaves it keeps showing what it had
+  // the editor's own side panel (D61) slides in and out; while it leaves it keeps showing what it had
   const sidePanelOpen = panelOpen || draftPanelOpen;
   const sidePanel = usePresence<HTMLElement>(sidePanelOpen);
   const sidePanelLabel = selectedEdge ? tr('connection') : panelOpen ? tr('stepSettings') : tr('draft.panelTitle');
@@ -618,7 +618,7 @@ function Editor({ detail, catalog, draft }: { detail: WorkflowDetail; catalog: C
         </div>
 
         {/* the selected step's / connection's settings: the editor's own panel docked beside the canvas
-            (a bottom sheet on phones); it belongs to the editor, not to the shell (D60) */}
+            (a bottom sheet on phones); it belongs to the editor, not to the shell (D61) */}
         {sidePanel.mounted && (
           <SidePanelContent open={sidePanelOpen} content={panelOpen ? configPanels : draftPanel}>
             {(content) => (

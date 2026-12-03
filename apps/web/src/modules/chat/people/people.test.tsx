@@ -180,7 +180,7 @@ describe('Chat → People page (PLQ-498)', () => {
     expect(screen.getByRole('button', { name: 'Profil: Bartek' })).toBeTruthy();
   });
 
-  it('a row opens the profile dialog (D60)', () => {
+  it('a row opens the profile dialog (D61)', () => {
     seed();
     renderPage();
     fireEvent.click(screen.getByRole('button', { name: 'Profil: Ala' }));
