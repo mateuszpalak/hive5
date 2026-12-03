@@ -1301,6 +1301,66 @@ follows in code and product), **links**.
   Supersedes nothing; extends D53 and D55.
 - **Links:** PLQ-562, PLQ-536, PLQ-555, PLQ-560, D5, D53, D55.
 
+## D57 (2026-12-03) "Decide and report" for very long flows: the agent picks its recommended option, people review and change it on a click
+
+- **Context:** very long flows (overnight work, long workflows) stop at every question an agent
+  asks itself (`request_decision`, `ask_choices`) and wait for a person for hours. After a
+  `request_decision` times out the agent already picks on its own, but nothing records what it
+  picked or why. The owner accepted every recommendation of the PLQ-561 proposal on 2026-12-03
+  (answers a-e in the PLQ-561 comments).
+- **Decision:**
+  - A new decision mode **"Decide and report"** (`DecisionMode = 'ask' | 'decide_and_report'`),
+    opt-in **per run** and (PLQ-561 PR 5) **per workflow**, off by default, never org-wide, never
+    per agent or per channel, and not an autonomy level (D32 stays about tool approvals).
+  - **Who switches it on:** the person who starts the run (the payer, D9) or an org admin, in an
+    app session. Agents (tools, agent-started runs) and personal API tokens never can (like D28,
+    D35); the context of a run cannot claim it. A workflow default is set by the workflow author or
+    an admin; the person starting a workflow by hand may switch it off for their run (switching off
+    is always allowed). Event / schedule / webhook starts use it only when the workflow author set
+    it, because the author pays (D9); a webhook start still has no owner authority (D5).
+  - **A flow budget is required** to switch it on. Defaults: **20** agent decisions nobody has
+    reviewed, **50** agent runs, **60 %** of the payer's 5-hour window per provider (D40), counted
+    from the flow's start across windows, and **24 h** (at most 7 days). Reaching a limit parks
+    the flow like the 95 % pause (D19), which stays unchanged; the payer or an admin decides
+    "Continue (+N)" or "End".
+  - **What it answers:** only questions the agent asked itself about *how* to do the work
+    (`request_decision`, `ask_choices`, the advisory workflow node `decision`). The agent picks the
+    option it marked as recommended, gives a reason (at most 2000 characters) and goes on. Each pick
+    is recorded (`agent_run_decisions`: options, reason, checkpoint with a worktree snapshot ref)
+    and reported (Inbox: one item per flow, neutral chip, not "needs a decision"; a notice when the
+    flow ends or parks). The UI never says "approved": it says "The agent chose (recommended), you
+    can change it". An `irreversible` choice is never decided by the agent: it waits as in `ask`
+    mode. The agent's impact estimate may only make things stricter.
+  - **What stays a human decision:** workflow gates (D7), tool approvals and stop rules (D17, D32,
+    D33), result acceptance and commit / PR (D28), the payer and "Hand off…" (D9, D19), DM privacy
+    (D11), memory sharing (D10), lessons (D16), permissions and autonomy levels, secrets, merges and
+    deploys. A decision only chooses a direction within the permissions the run already has; it
+    never grants a permission and is never an approval (D5).
+  - **Plan first (answer a):** plan approval stays a hard human approval (D35); an agent never
+    approves its own plan. In this mode it is **one stop at the start**: switching the mode on asks
+    "Plan first (one approval at the start), then no stops?" (`planFirstAtStart`). A conversation's
+    or agent's "Plan first" default still applies when the answer is no (D35: a run cannot switch a
+    default off).
+  - **"Change to…" (answer b):** app session only, the first click wins (409 for the second). It
+    starts a revision paid by **the person who clicks** (D9: no silent fallback; without an account
+    or limit the click is blocked and offers "Hand off…"): the next turn of the same session, or a
+    new run with context when the session is gone; in workflows a revision run from the deciding
+    node, where action steps that already had an external effect go to `needs_review`. Every
+    revision produces a new result version (D28).
+  - **Tool approvals (answer c):** by default they wait as in every run. When switching the mode on
+    the person may choose **"refuse after 15 minutes and continue"** (`toolApprovalPolicy:
+    'refuse_after_15m'`): an unanswered approval is refused, the agent looks for another way and the
+    refusal is reported with "Approve and finish". Stop rules always wait.
+  - Restart behaviour stays D31; "Resume after reset" (D19) may be chosen up front.
+- **Consequences:** migration 259 (`agent_run_long_flow`, `agent_run_decisions`; no existing row
+  changes). Contracts in `packages/contracts/src/agent-decisions.ts`, events
+  `agent.decision.recorded` / `agent.decision.changed`, capability `decide-and-report`. Delivered in
+  PLQ-561 PRs 1-9 (contracts and storage, tools, Inbox, change on click, workflow node, revision
+  runs, flow budget, refuse-and-continue, smoke). A stop rule for merging a PR and pushing to the
+  default branch was a separate task (answer e, D58). Extends D19 and D30; does not change D5, D7, D17,
+  D28, D31, D33, D35.
+- **Links:** PLQ-561, D5, D7, D9, D10, D11, D16, D17, D19, D28, D30, D31, D32, D33, D35, D40.
+
 <a id="d58"></a>
 ## D58 (2026-12-03) Merging a pull request and pushing to the default branch are stop rules
 

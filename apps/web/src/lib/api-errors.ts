@@ -135,6 +135,10 @@ export function errorCodeMessage(code: ErrorCode): string {
       return t('error.planFirstUnsupported');
     case 'plan_not_waiting':
       return t('error.planNotWaiting');
+    case 'not_decide_and_report':
+      return t('error.notDecideAndReport');
+    case 'irreversible_decision':
+      return t('error.irreversibleDecision');
     case 'payer_no_account':
       return t('error.payerNoAccount');
     case 'workflow_draft_failed':

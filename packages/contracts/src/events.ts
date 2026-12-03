@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { ChainBrake, LimitPause } from './limit-guard.ts';
 import type { ResultReviewStatus } from './result-review.ts';
 import type { PlanFirstChannelSetting, RunPlan } from './plan-first.ts';
+import type { AgentDecision, AgentDecisionStatus } from './agent-decisions.ts';
 import type {
   Agent,
   AgentRunEvent,
@@ -139,6 +140,10 @@ export interface HiveEventMap {
   'agent.plan.changed': { plan: RunPlan };
   /** PLQ-433: a conversation's "Plan first" default changed */
   'agent.plan_first.channel_changed': { orgId: Id; setting: PlanFirstChannelSetting };
+  /** PLQ-561 (D57): a decide-and-report run recorded an agent decision (the conversation + the person reported to) */
+  'agent.decision.recorded': { decision: AgentDecision };
+  /** PLQ-561 (D57): an agent decision changed status (confirmed, change requested, revision applied …) */
+  'agent.decision.changed': { decision: AgentDecision; previousStatus: AgentDecisionStatus };
   /** F12: an agent ↔ agent chain waits for a person, or it was decided */
   'agent.chain_brake.changed': { brake: ChainBrake };
   /** PLQ-429: a result review got a new version or a decision (same audience as the run) */
