@@ -4,6 +4,7 @@ import { X } from 'lucide-react';
 import { cn } from './cn';
 import { uiMessages } from './messages';
 import { Button } from './Button';
+import { usePresence } from './motion';
 
 export interface DialogProps {
   open: boolean;
@@ -19,7 +20,10 @@ export interface DialogProps {
 
 const widths = { sm: 'max-w-sm', md: 'max-w-lg', lg: 'max-w-2xl', xl: 'max-w-4xl' };
 
-/** Modal dialog (full-screen sheet on phones). Esc / overlay closes; focus is trapped inside. */
+/**
+ * Modal dialog (a sheet from the bottom edge on phones). Esc / overlay closes; focus is trapped
+ * inside. Closing gives focus back at once; the panel stays mounted (inert) while it animates out.
+ */
 export function Dialog({ open, onClose, title, description, children, footer, size = 'md', persistent }: DialogProps) {
   const panel = useRef<HTMLDivElement>(null);
   const titleId = useId();
@@ -27,10 +31,11 @@ export function Dialog({ open, onClose, title, description, children, footer, si
   // Callers pass inline `onClose` callbacks, so they change on every render. The focus effect
   // below must run only when the dialog opens: re-running it on each keystroke moved focus out
   // of the field being typed in (PLQ-497). The handlers read the latest values from this ref.
-  const latest = useRef({ onClose, persistent });
+  const latest = useRef({ onClose, persistent, open });
   useLayoutEffect(() => {
-    latest.current = { onClose, persistent };
+    latest.current = { onClose, persistent, open };
   });
+  const presence = usePresence(open);
   // the element to give focus back to: read while rendering the open dialog, before a field in it
   // takes focus with `autoFocus` (an effect would already see that field)
   const opener = useRef<HTMLElement | null>(null);
@@ -71,23 +76,29 @@ export function Dialog({ open, onClose, title, description, children, footer, si
     return () => {
       document.removeEventListener('keydown', onKey, true);
       document.body.style.overflow = overflow;
-      // only when the dialog really closed (StrictMode re-runs the effect with the panel still open)
-      if (!panelEl?.isConnected) previous?.focus?.();
+      // only when the dialog really closed or went away (StrictMode re-runs the effect while it is
+      // still open); a closed dialog may still be animating out, so `open` decides, not the DOM
+      if (!latest.current.open || !panelEl?.isConnected) previous?.focus?.();
     };
   }, [open]);
 
-  if (!open) return null;
+  if (!presence.mounted) return null;
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4">
-      <div className="absolute inset-0 animate-fade-in bg-overlay backdrop-blur-[3px]" onClick={persistent ? undefined : onClose} aria-hidden />
+    <div ref={presence.ref} className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4">
+      <div data-state={presence.state} className="absolute inset-0 motion-fade bg-overlay backdrop-blur-[3px]" onClick={persistent || !open ? undefined : onClose} aria-hidden />
       <div
         ref={panel}
+        data-state={presence.state}
+        inert={!open}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={description ? descId : undefined}
         tabIndex={-1}
-        className={cn('relative flex max-h-[92dvh] w-full animate-pop-in flex-col rounded-t-2xl border border-border bg-surface bg-(image:--surface-sheen) shadow-pop sm:rounded-2xl', widths[size])}
+        className={cn(
+          'relative flex max-h-[92dvh] w-full motion-sheet flex-col rounded-t-2xl border border-border bg-surface bg-(image:--surface-sheen) shadow-pop sm:rounded-2xl sm:motion-pop',
+          widths[size],
+        )}
       >
         <header className="flex items-start gap-3 px-5 pt-5 pb-3">
           <div className="min-w-0 flex-1">

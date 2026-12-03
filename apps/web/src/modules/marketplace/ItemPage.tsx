@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { ArrowLeft, ArrowUpCircle, CheckCircle2, Download, FileText, History, LayoutTemplate, Layers, Pencil, Settings2, Trash2, TriangleAlert } from 'lucide-react';
 import { ApiError, useSession } from '@/shell';
-import { Badge, Button, ConfirmDialog, EmptyState, FullPageSpinner, Select, Switch, Tabs, cn, toast, type TabItem } from '@/ui';
+import { Badge, Button, Collapse, ConfirmDialog, EmptyState, FullPageSpinner, Select, Switch, Tabs, cn, toast, type TabItem } from '@/ui';
 import { useItem, usePatchInstallation, useUninstall } from './api';
 import { ItemBadges, ItemIcon, KindBadge } from './components';
 import { ContentView } from './ContentView';
@@ -307,7 +307,9 @@ function FilesTab({ item }: { item: CatalogItemDetail }) {
               <span className="flex-1 truncate font-mono text-sm">{f.path}</span>
               <span className="text-xs text-muted">{formatBytes(f.size)}</span>
             </button>
-            {open === f.path && f.content !== null && <pre className="max-h-[60vh] overflow-auto border-t border-border bg-surface-2 p-3 font-mono text-xs scrollbar-thin">{f.content}</pre>}
+            <Collapse open={open === f.path && f.content !== null}>
+              <pre className="max-h-[60vh] overflow-auto border-t border-border bg-surface-2 p-3 font-mono text-xs scrollbar-thin">{f.content}</pre>
+            </Collapse>
           </li>
         ))}
       </ul>

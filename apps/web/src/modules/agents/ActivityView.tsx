@@ -20,7 +20,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import type { AgentActivityRow, AgentActivityVerb } from '@hive/contracts';
-import { cn, Spinner } from '@/ui';
+import { cn, Collapse, Spinner } from '@/ui';
 import { foldActivity, type ActivityItem } from './activity';
 import { activityObject, activityOutcome, activityVerbText } from './format';
 import { agentsMessages } from './messages';
@@ -119,13 +119,13 @@ function Group({ item }: { item: Extract<ActivityItem, { kind: 'group' }> }) {
         </span>
         <ChevronRight className={cn('size-4 shrink-0 text-subtle transition-transform', open && 'rotate-90')} aria-hidden />
       </button>
-      {open && (
+      <Collapse open={open}>
         <div className="ml-5 border-l border-border pl-2">
           {item.rows.map((r) => (
             <RowLine key={r.id} row={r} nested />
           ))}
         </div>
-      )}
+      </Collapse>
     </div>
   );
 }
