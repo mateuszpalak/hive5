@@ -333,19 +333,43 @@ export function stepAuthors(ec: Pick<ExecContext, 'input' | 'scope' | 'idx' | 'n
 
 /**
  * PLQ-561 (D57): the "Decide and report" request for an agent run of this step, from the workflow
- * run's mode (undefined: `ask`). `flowId` is the workflow run, so its decisions form one flow.
+ * run's mode (`request` undefined: `ask`). `flowId` is the workflow run, so its decisions form one flow.
  * `planStop`: this run may take the flow's one "plan first" stop (claimed once per workflow run).
  * A step handed off to another person asks: that person did not switch the mode on and now pays.
+ * PLQ-561 PR 7: before the agent run(s) start, the flow budget is checked (`checkFlowBudget`, the
+ * step counts as `startingRuns` runs); a reached limit parks the step (`blocked`, `meta.flowBudgetParked`)
+ * until the payer or an admin decides (`agent.flow_budget.decided`).
  */
-export async function stepLongFlow(ec: Pick<ExecContext, 'ctx' | 'run' | 'log'>, opts: { planStop: boolean; executorUserId?: Id | null }): Promise<LongFlowRequest | undefined> {
+export async function stepLongFlow(
+  ec: Pick<ExecContext, 'ctx' | 'run' | 'log'>,
+  opts: { planStop: boolean; executorUserId?: Id | null; startingRuns?: number; providers?: string[] },
+): Promise<{ ok: true; request: LongFlowRequest | undefined } | { ok: false; outcome: StepOutcome }> {
   const longFlow = runLongFlowOf(ec.run);
-  if (!longFlow) return undefined;
+  if (!longFlow) return { ok: true, request: undefined };
   if (opts.executorUserId && opts.executorUserId !== longFlow.enabledBy) {
     ec.log('Another person runs this step (handoff): "Decide and report" is off for it, the agent asks');
-    return undefined;
+    return { ok: true, request: undefined };
+  }
+  const agents = ec.ctx.services.optional('agents');
+  if (agents?.checkFlowBudget) {
+    const check = await agents.checkFlowBudget({
+      orgId: ec.run.orgId,
+      flowId: ec.run.id,
+      payerId: ec.run.actingUserId ?? longFlow.enabledBy,
+      budget: longFlow.settings.budget,
+      ...(opts.providers?.length ? { providers: opts.providers } : {}),
+      workflowRunId: ec.run.id,
+      startingRuns: Math.max(1, opts.startingRuns ?? 1),
+    });
+    if (!check.allowed) {
+      const hits = (check.flow.stop?.hits ?? []).map((h) => h.limit);
+      ec.log(`The flow reached its "Decide and report" budget${hits.length ? ` (${hits.join(', ')})` : ''}: the run waits for the payer or an admin ("Continue" or "End")`);
+      const info: JsonObject = { flowBudgetParked: true, flowId: ec.run.id };
+      return { ok: false, outcome: { status: 'blocked', output: info, meta: info } };
+    }
   }
   const planStop = opts.planStop && longFlow.settings.planFirstAtStart ? await store.claimPlanStop(ec.ctx.db, ec.run.id) : false;
-  return stepLongFlowRequest(ec.run.id, longFlow, planStop);
+  return { ok: true, request: stepLongFlowRequest(ec.run.id, longFlow, planStop) };
 }
 
 export const agentExecutor: Executor = async (ec) => {
@@ -380,7 +404,14 @@ export const agentExecutor: Executor = async (ec) => {
   const retries = Math.min(Math.max(num(ec.input['retries'], 0), 0), 5);
   const timeoutMin = num(ec.input['timeoutMinutes'], 0);
   const workspace = s(ec.input['workspace']) === 'none' || s(ec.input['workspace']) === 'task_worktree' ? (s(ec.input['workspace']) as 'none' | 'task_worktree') : null;
-  const longFlow = await stepLongFlow(ec, { planStop: reviewers.length <= 1, executorUserId: handedOff?.executorUserId ?? null });
+  const mode = await stepLongFlow(ec, {
+    planStop: reviewers.length <= 1,
+    executorUserId: handedOff?.executorUserId ?? null,
+    startingRuns: Math.max(1, reviewers.length),
+    providers: [s(ec.input['provider']) || agent.provider],
+  });
+  if (!mode.ok) return mode.outcome;
+  const longFlow = mode.request;
   if (longFlow) ec.log('"Decide and report": the agent decides its own questions and reports them');
   if (reviewers.length > 1) {
     return multiReviewStep(ec, { agents, agent, specs: reviewers, prompt, actingUserId, authority, runnerTarget, handedOff, authorModels, timeoutMin, workspace, longFlow });
@@ -564,7 +595,9 @@ export const decisionExecutor: Executor = async (ec) => {
   if (!actingUserId) return waitForPerson('No person whose account the agent could use: waiting for a person to choose');
   const authority = agentStepAuthority(ec.run);
   // the pick is not work: it never takes the flow's "plan first" stop
-  const longFlow = decides ? await stepLongFlow(ec, { planStop: false }) : undefined;
+  const mode = decides ? await stepLongFlow(ec, { planStop: false, providers: [agent.provider] }) : ({ ok: true, request: undefined } as const);
+  if (!mode.ok) return mode.outcome;
+  const longFlow = mode.request;
   const prev = ec.scope['prev'] as Record<string, unknown> | null | undefined;
   const workspace = s(ec.input['workspace']);
   ec.log(`Asking the agent ${agent.name} to recommend an option`);

@@ -38,7 +38,7 @@ afterEach(() => {
   admin = false;
 });
 
-const SETTINGS = { mode: 'decide_and_report', budget: { ...DEFAULT_FLOW_BUDGET }, toolApprovalPolicy: 'wait', planFirstAtStart: true } as const;
+const SETTINGS = { mode: 'decide_and_report', budget: { ...DEFAULT_FLOW_BUDGET }, toolApprovalPolicy: 'wait', planFirstAtStart: true, resumeAfterReset: false } as const;
 
 const graph: WorkflowGraph = {
   nodes: [
@@ -125,6 +125,8 @@ describe('"Decide and report" settings', () => {
     rerender(<LongFlowFields value={{ ...longFlowDraft(null), on: true }} onChange={onChange} />);
     expect(screen.getByText('Agent runs')).toBeTruthy();
     expect(screen.getByText('Plan first (one approval at the start), then no stops?')).toBeTruthy();
+    fireEvent.click(screen.getByRole('checkbox', { name: /Resume after the limit resets/ }));
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ on: true, resumeAfterReset: true }));
   });
 });
 

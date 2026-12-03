@@ -106,6 +106,7 @@ const decideSettingsSchema = z.object({
   budget: flowBudgetSchema,
   toolApprovalPolicy: z.enum(TOOL_APPROVAL_POLICIES),
   planFirstAtStart: z.boolean(),
+  resumeAfterReset: z.boolean().default(false),
 });
 
 const runLongFlowSchema = z.object({

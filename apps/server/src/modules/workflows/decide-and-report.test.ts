@@ -32,7 +32,7 @@ let pick: { choice: string; reason?: string; impact?: string } | null = { choice
 const n = (id: string, kind: WorkflowNodeKind, config: WorkflowNode['config'] = {}, label = id): WorkflowNode => ({ id, kind, label, position: { x: 0, y: 0 }, config });
 const e = (source: string, target: string, label?: string): WorkflowEdge => ({ id: `${source}->${target}`, source, target, ...(label ? { label } : {}) });
 
-const SETTINGS = { mode: 'decide_and_report', budget: DEFAULT_FLOW_BUDGET, toolApprovalPolicy: 'wait', planFirstAtStart: true } as const;
+const SETTINGS = { mode: 'decide_and_report', budget: DEFAULT_FLOW_BUDGET, toolApprovalPolicy: 'wait', planFirstAtStart: true, resumeAfterReset: false } as const;
 
 /** start → work (chooser) → pick (decision) → A: after → end, B: other → end2 */
 function pickGraph(decision: WorkflowNode['config'] = { question: 'Which way?' }): WorkflowGraph {
@@ -235,6 +235,45 @@ describe('decision point in "Decide and report" mode', () => {
     // a person still decides
     expect((await api('POST', `/api/workflows/runs/${run2.id}/steps/pick/choose`, ala.token, { key: 'B' })).status).toBe(200);
     expect((await waitFor(run2.id, settled)).status).toBe('succeeded');
+  });
+});
+
+describe('flow budget (PLQ-561 PR 7)', () => {
+  it('each agent step asks the budget first; a reached limit parks the run until the payer continues or ends it', async () => {
+    const id = await createWorkflow(pickGraph());
+    await setDefault(id, ala.token);
+    agents.budgetAllowed = false;
+    const started = await startRun(id, ala.token);
+    const parked = await waitFor(started.body.run.id, settled);
+    expect(parked.status).toBe('blocked');
+    expect(step(parked, 'work').status).toBe('blocked');
+    expect(step(parked, 'work').output).toMatchObject({ flowBudgetParked: true, flowId: parked.id });
+    expect(step(parked, 'work').log).toContain('budget');
+    expect(callsOf(parked.id)).toEqual([]);
+    expect(agents.budgetChecks.at(-1)).toMatchObject({ orgId, flowId: parked.id, workflowRunId: parked.id, payerId: ala.id, budget: DEFAULT_FLOW_BUDGET, startingRuns: 1, providers: ['fake'] });
+
+    // "Continue (+N)": the parked step starts again (checking the raised budget first)
+    agents.budgetAllowed = true;
+    await t.bus.emit('agent.flow_budget.decided', { flowId: parked.id, orgId, workflowRunId: parked.id, action: 'continue', decidedBy: ala.id });
+    const done = await waitFor(parked.id, (r) => r.status === 'succeeded' || r.status === 'failed');
+    expect(done.status).toBe('succeeded');
+    expect(step(done, 'work').attempt).toBe(2);
+
+    // "End": the run is cancelled
+    agents.budgetAllowed = false;
+    const second = await waitFor((await startRun(id, ala.token)).body.run.id, settled);
+    expect(second.status).toBe('blocked');
+    await t.bus.emit('agent.flow_budget.decided', { flowId: second.id, orgId, workflowRunId: second.id, action: 'end', decidedBy: ala.id });
+    expect((await waitFor(second.id, (r) => r.status === 'cancelled')).status).toBe('cancelled');
+    agents.budgetAllowed = true;
+  });
+
+  it('a run that asks never checks the budget', async () => {
+    const before = agents.budgetChecks.length;
+    const id = await createWorkflow(pickGraph());
+    const run = await waitFor((await startRun(id, ala.token)).body.run.id, settled);
+    expect(run.longFlow).toBeNull();
+    expect(agents.budgetChecks.length).toBe(before);
   });
 });
 
