@@ -196,7 +196,7 @@ export function AgentSetupEditor({ agent, step, onClose, onSaved }: { agent: Age
     case 'project':
       body = (
         <div className="space-y-3">
-          <WhereFields knowledgeScope={v.knowledgeScope} runnerTarget={v.runnerTarget} onChange={(patch) => setV({ ...v, ...patch })} />
+          <WhereFields knowledgeScope={v.knowledgeScope} storedRunner={agent.runnerTarget} onChange={(patch) => setV({ ...v, ...patch })} />
           <p className="text-xs text-muted">
             {rich(projects.length === 0 ? (hasRole('admin') ? 'setup.noProjectAdmin' : 'setup.noProject') : 'setup.assignRepo', {
               link: (

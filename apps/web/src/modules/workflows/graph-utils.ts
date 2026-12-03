@@ -1,5 +1,5 @@
 import { MarkerType, type Edge, type Node } from '@xyflow/react';
-import type { JsonObject, WorkflowEdge, WorkflowGraph, WorkflowNode, WorkflowNodeKind, WorkflowStepStatus } from '@hive/contracts';
+import { parseRunnerHold, type JsonObject, type WorkflowEdge, type WorkflowGraph, type WorkflowNode, type WorkflowNodeKind, type WorkflowStepStatus } from '@hive/contracts';
 import { EDGE_COLORS, NODE_KIND_META } from './meta';
 import { workflowsMessages } from './messages';
 import type { EdgeStateMap, GraphIssue, RunStep } from './types';
@@ -14,6 +14,8 @@ export type FlowNodeData = {
   /** run view only */
   status?: WorkflowStepStatus;
   attempt?: number;
+  /** PLQ-577 (D60, a1): a blocked step that waits for, or has no, device of the author */
+  deviceHold?: 'waiting' | 'blocked';
   /** short secondary line (agent name, action, approvers …) */
   subtitle?: string;
   issues?: { level: 'error' | 'warning'; message: string }[];
@@ -153,6 +155,12 @@ export interface FlowOptions {
   agentNames?: Map<string, string>;
 }
 
+/** PLQ-577 (D60, a1): `deviceHold` of a blocked step without a runner (its `runnerHold`), else nothing. */
+export function deviceHoldOf(step: Pick<RunStep, 'status' | 'output'> | undefined): { deviceHold?: 'waiting' | 'blocked' } {
+  const hold = step?.status === 'blocked' ? parseRunnerHold(step.output?.['runnerHold']) : null;
+  return hold ? { deviceHold: hold.state } : {};
+}
+
 export function graphToFlow(graph: WorkflowGraph, opts: FlowOptions = {}): { nodes: HiveFlowNode[]; edges: HiveFlowEdge[] } {
   const kinds = new Map(graph.nodes.map((n) => [n.id, n.kind]));
   const nodes: HiveFlowNode[] = graph.nodes.map((n) => {
@@ -168,6 +176,7 @@ export function graphToFlow(graph: WorkflowGraph, opts: FlowOptions = {}): { nod
         config: n.config,
         subtitle: nodeSubtitle(n, { ...(opts.agentNames ? { agents: opts.agentNames } : {}) }),
         ...(step ? { status: step.status, attempt: step.attempt } : opts.steps ? { status: 'pending' as const } : {}),
+        ...deviceHoldOf(step),
         ...(issues.length ? { issues } : {}),
       },
     };

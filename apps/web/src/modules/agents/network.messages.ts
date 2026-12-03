@@ -36,6 +36,7 @@ export const networkMessages = defineMessages(
     'line.open': 'Network: not restricted (the organization does not restrict agents).',
     'line.downgraded': 'The agent asks for “{mode}”, which the organization does not permit, so it gets the allowlist.',
     'line.orgOnly': 'For runs outside a project; a project can change the list.',
+    'line.forced': 'Started by a schedule, a webhook or an event: automatic starts always run with the network restricted, whatever the agent’s setting.',
     // PLQ-558: the restriction on the server without a sandbox
     'server.chip': 'Not enforced on the server',
     'server.chipRefused': 'Server runs blocked',
@@ -97,6 +98,7 @@ export const networkMessages = defineMessages(
     'line.open': 'Sieć: bez ograniczeń (organizacja nie ogranicza agentów).',
     'line.downgraded': 'Agent prosi o „{mode}”, na co organizacja nie pozwala, więc dostaje listę dozwolonych.',
     'line.orgOnly': 'Dla uruchomień poza projektem; projekt może zmienić listę.',
+    'line.forced': 'Uruchomione przez harmonogram, webhook lub zdarzenie: starty automatyczne zawsze mają ograniczoną sieć, niezależnie od ustawienia agenta.',
     'server.chip': 'Niewymuszane na serwerze',
     'server.chipRefused': 'Uruchomienia na serwerze blokowane',
     'server.open': 'Uruchomienia na tym serwerze używają wbudowanego runtime, który nie może tego wymusić: dostają pełny dostęp do sieci. Uruchomienia na urządzeniu z sandboxem są ograniczone.',
