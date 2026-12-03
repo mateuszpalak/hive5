@@ -13,8 +13,15 @@ import {
   decisionOptionInputSchema,
   decisionOutcome,
   parseDurationSeconds,
+  MAX_AGENT_DECISION_CONTEXT_CHARS,
+  MAX_AGENT_DECISION_REASON_CHARS,
+  type AgentDecision,
+  type AgentDecisionInput,
+  type AgentDecisionOption,
+  type AgentDecisionSource,
   type AgentStatusLine,
   type Decision,
+  type DecisionMode,
   type MessageChoices,
   type OpenQuestion,
 } from '@hive/contracts';
@@ -48,6 +55,70 @@ export interface HiveToolsContext {
    * absent = the person the run works for), filtered to what the acting user may read.
    */
   listOpenQuestions?(person: string | null): Promise<{ person: { id: Id; name: string } | null; questions: OpenQuestion[] }>;
+  /**
+   * PLQ-561 (D57): the run's decision mode (default `ask`). In `decide_and_report`
+   * `request_decision` and `ask_choices` don't wait: the agent's recommended option is recorded
+   * (`recordDecision`) and returned at once; an `irreversible` choice still waits for a person.
+   */
+  decisionMode?: DecisionMode;
+  /** PLQ-561: record an agent decision of this run (absent: the mode is unavailable, the tools ask) */
+  recordDecision?(decision: AgentDecisionInput): Promise<AgentDecision>;
+}
+
+/** PLQ-561 (D57): what the agent hands over when it decides on its own (agent output: bounded data) */
+interface DecideInput {
+  source: AgentDecisionSource;
+  question: string;
+  options: readonly { label: string; description?: string | undefined; recommended?: boolean | undefined }[];
+  reason: string | undefined;
+  context?: string | undefined;
+}
+
+const DECIDE_RULES =
+  'In this run you decide on your own ("Decide and report"): give 2-6 options, mark exactly one as recommended, and give a reason. The recommended option is recorded, returned at once and reported to people, who may change it later; continue the work with it. If the choice cannot be undone (deleting data, sending something outside, spending money), set impact "irreversible": then the question waits for a person as usual.';
+
+/** Check and record an agent decision; the tool result the agent gets (the chosen option) or an error to fix the call. */
+async function decideAndReport(record: (d: AgentDecisionInput) => Promise<AgentDecision>, input: DecideInput): Promise<ToolResult> {
+  const { options } = input;
+  const recommended = options.flatMap((o, i) => (o.recommended ? [i] : []));
+  const reason = input.reason?.trim() ?? '';
+  const missing = [
+    options.length < 2 ? 'give 2-6 options' : '',
+    recommended.length !== 1 ? 'mark exactly one option as recommended' : '',
+    !reason ? 'give a reason for the recommended option' : '',
+  ].filter(Boolean);
+  if (missing.length)
+    return fail(`In "Decide and report" mode you decide on your own: ${missing.join(', ')}, then call again. If the choice cannot be undone, set impact "irreversible" to wait for a person instead.`);
+  const keyed: AgentDecisionOption[] = options.map((o, i) => ({
+    key: CHOICE_KEYS[i]!,
+    label: o.label,
+    ...(o.description ? { description: o.description } : {}),
+    ...(i === recommended[0] ? { recommended: true } : {}),
+  }));
+  const chosen = keyed[recommended[0]!]!;
+  let decision: AgentDecision;
+  try {
+    decision = await record({
+      source: input.source,
+      question: input.question,
+      options: keyed,
+      chosenKey: chosen.key,
+      reason: reason.slice(0, MAX_AGENT_DECISION_REASON_CHARS),
+      impact: 'reversible',
+      ...(input.context?.trim() ? { context: input.context.slice(0, MAX_AGENT_DECISION_CONTEXT_CHARS) } : {}),
+    });
+  } catch (err) {
+    return fail(err instanceof Error ? err.message : String(err));
+  }
+  return ok({
+    status: 'decided',
+    decided_by: 'agent',
+    decision_id: decision.id,
+    key: chosen.key,
+    choice: chosen.label,
+    reason: decision.reason,
+    note: 'Your recommended option is recorded and reported to the people you work for; they may change it later, and then you get a new turn with their choice. Continue the work with this option now, without waiting or ending the turn.',
+  });
 }
 
 const NO_AGENT_MEMORY = 'This run has no access to the agent memory or its private knowledge; it was started by a webhook, an event or someone other than the agent owner.';
@@ -103,6 +174,21 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
       case 'agent':
         return { kind: 'agent', orgId: c.orgId, agentId: c.agent.id };
     }
+  };
+
+  // PLQ-561 (D57): in "Decide and report" the agent's own questions decide instead of waiting
+  const recordDecision = c.recordDecision;
+  const decide = c.decisionMode === 'decide_and_report' && Boolean(recordDecision);
+  const decideFields = decide
+    ? {
+        reason: z.string().max(MAX_AGENT_DECISION_REASON_CHARS).optional().describe('why the recommended option (required unless impact is "irreversible"); shown to people as your reasoning'),
+        impact: z.enum(['reversible', 'irreversible']).default('reversible').describe('"irreversible" when the choice cannot be undone: then a person decides and the call waits as usual'),
+      }
+    : {};
+  const isIrreversible = (input: object): boolean => (input as { impact?: unknown }).impact === 'irreversible';
+  const reasonOf = (input: object): string | undefined => {
+    const r = (input as { reason?: unknown }).reason;
+    return typeof r === 'string' ? r : undefined;
   };
 
   const tools: ToolDefinition[] = [
@@ -497,14 +583,21 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
     }),
     defineTool({
       name: 'ask_choices',
-      description:
-        'Ask the person in this conversation a question with ready answers (a choice card A-F, max 6 options, optionally "Other answer…"). Use it when you need a decision between a few clear options, instead of a numbered list in the text. After the call end the turn and do not repeat the options in the reply: the choice comes as an ordinary message from that person and starts you again.',
+      description: decide
+        ? `Choose between a few clear options (2-6, letters A-F) and keep working. ${DECIDE_RULES} Only with impact "irreversible" a choice card goes to the person in this conversation and you end the turn as usual.`
+        : 'Ask the person in this conversation a question with ready answers (a choice card A-F, max 6 options, optionally "Other answer…"). Use it when you need a decision between a few clear options, instead of a numbered list in the text. After the call end the turn and do not repeat the options in the reply: the choice comes as an ordinary message from that person and starts you again.',
       // asking is not a side effect; it must never itself require an approval
       readOnly: true,
       inputSchema: z.object({
         question: z.string().min(1).max(500).describe('the question, briefly'),
         options: z
-          .array(z.object({ label: z.string().min(1).max(120).describe('a short label'), description: z.string().max(300).optional().describe('one sentence of explanation') }))
+          .array(
+            z.object({
+              label: z.string().min(1).max(120).describe('a short label'),
+              description: z.string().max(300).optional().describe('one sentence of explanation'),
+              ...(decide ? { recommended: z.boolean().optional().describe('your recommendation: exactly one option') } : {}),
+            }),
+          )
           .min(2)
           .max(MAX_CHOICE_OPTIONS)
           .describe('2-6 options; they get the letters A-F in this order'),
@@ -512,8 +605,13 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
         multiple: z.boolean().default(false).describe('several options can be chosen'),
         answerBy: z.enum(['requester', 'anyone']).default('requester').describe('requester: the person you work for answers; anyone: anyone who can write in the conversation'),
         expiresInMinutes: z.number().int().min(1).max(MAX_CHOICE_EXPIRY_MINUTES).optional().describe('after this time the card stops accepting answers'),
+        ...decideFields,
       }),
       handler: async (input) => {
+        if (decide && recordDecision && !isIrreversible(input)) {
+          const options = input.options as { label: string; description?: string; recommended?: boolean }[];
+          return decideAndReport(recordDecision, { source: 'ask_choices', question: input.question, options, reason: reasonOf(input) });
+        }
         const chat = c.services.optional('chat');
         if (!chat) return unavailable('chat');
         const channelId = c.context.channelId;
@@ -546,8 +644,9 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
     }),
     defineTool({
       name: 'request_decision',
-      description:
-        'Ask a person for a decision and WAIT for the answer (this call blocks until the answer or until the time runs out). The question goes as a choice card to this conversation (without a conversation: to a direct message with the person you work for), to the Notice Island and to the Inbox, with a waiting sound. Returns {status: "answered", choice, key, text, answered_by, answered_at} or {status: "timed_out"} / {status: "cancelled"}. Without options the question is Yes / No. Use it when you cannot go on without this decision; when you can end the turn and wait for a message, use ask_choices. A person decision does not replace a required approval (gates, tool permissions).',
+      description: decide
+        ? `Decide a question you cannot go on without and keep working. ${DECIDE_RULES} Returns {status: "decided", decided_by: "agent", key, choice, reason, decision_id}. With impact "irreversible" the question goes to a person as a choice card and this call WAITS for the answer (default 30m, max 24h): {status: "answered", choice, key, …} or {status: "timed_out"} / {status: "cancelled"}. A decision never replaces a required approval (gates, tool permissions).`
+        : 'Ask a person for a decision and WAIT for the answer (this call blocks until the answer or until the time runs out). The question goes as a choice card to this conversation (without a conversation: to a direct message with the person you work for), to the Notice Island and to the Inbox, with a waiting sound. Returns {status: "answered", choice, key, text, answered_by, answered_at} or {status: "timed_out"} / {status: "cancelled"}. Without options the question is Yes / No. Use it when you cannot go on without this decision; when you can end the turn and wait for a message, use ask_choices. A person decision does not replace a required approval (gates, tool permissions).',
       // asking is not a side effect; it must never itself require an approval
       readOnly: true,
       inputSchema: z.object({
@@ -568,8 +667,12 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
         timeout: z.string().trim().max(20).optional().describe('how long to wait, e.g. "10m", "2h" (default 30m, max 24h)'),
         expires_at: z.iso.datetime({ offset: true }).optional().describe('or the exact answer deadline (ISO 8601), max 24 h from now'),
         context: z.string().max(MAX_DECISION_CONTEXT).optional().describe('markdown context under the question: what happens after each answer'),
+        ...decideFields,
       }),
       handler: async (input, call) => {
+        if (decide && recordDecision && !isIrreversible(input)) {
+          return decideAndReport(recordDecision, { source: 'request_decision', question: input.question, options: input.options, reason: reasonOf(input), context: input.context });
+        }
         const decisions = c.services.optional('chat')?.decisions;
         if (!decisions) return unavailable('chat');
         const now = Date.now();
@@ -606,7 +709,15 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
           await decisions.cancel(final.id).catch(() => undefined);
           return fail('Waiting for the decision was stopped; the run was stopped.');
         }
-        return ok(decisionOutcome(final));
+        const outcome = decisionOutcome(final);
+        if (outcome.status !== 'timed_out') return ok(outcome);
+        // PLQ-561: nobody answered; whatever the agent does next must leave a trace in the transcript
+        const recommended = input.options.findIndex((o) => o.recommended);
+        return ok({
+          ...outcome,
+          ...(recommended >= 0 ? { recommended: { key: CHOICE_KEYS[recommended], choice: input.options[recommended]!.label } } : {}),
+          note: 'Nobody answered in time. If you go on without the answer, state in your reply which option you took and why, so people can see and change it; do not take an irreversible step without an answer.',
+        });
       },
     }),
     defineTool({
