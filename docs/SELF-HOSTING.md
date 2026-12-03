@@ -122,13 +122,13 @@ file, so they are never in the server's process environment. Keep it `chmod 600`
 | `POSTGRES_USER`, `POSTGRES_DB` | no | `hive` | database user and name (set before the first start) |
 
 Optional, with defaults in `compose.yml`: `HIVE_LOG_LEVEL` (`info`), `HIVE_TRUST_PROXY`
-(`loopback,uniquelocal`), `HIVE_AGENT_RUNTIME` (`auto`), `HIVE_LEGACY_SERVER_RUNTIME` (`0`),
-`HIVE5_CORE_RUN_AS` (`1`), `HIVE5_CORE_SANDBOX` (`none`), `HIVE_DESKTOP_UPDATE_MANIFEST_URL`. The
-agent runtime settings belong to the transitional server runtime (D60) and change in PLQ-575.
-With `HIVE_LEGACY_SERVER_RUNTIME=0` (the default) agents run only on the devices of the person who
-pays for the run (the Hive5 app or a VPS runner, `RUNNER-VPS.md`); a person without a device gets
-"Add device" / "Hand off...". `HIVE_LEGACY_SERVER_RUNTIME=1` keeps running agents on the server
-when the person has no online device (transitional, unsandboxed). Other server settings
+(`loopback,uniquelocal`), `HIVE_LEGACY_SERVER_RUNTIME` (`0`), `HIVE_AGENT_RUNTIME` (`auto`),
+`HIVE5_CORE_RUN_AS` (`1`), `HIVE_DESKTOP_UPDATE_MANIFEST_URL`. Agents run only on the devices of
+the person who pays for the run (the Hive5 app or a VPS runner, `RUNNER-VPS.md`, D60); a person
+without a device gets "Add device" / "Hand off...". The server starts no agent session: the
+container does not even start the Hive5 Core session daemon. `HIVE_LEGACY_SERVER_RUNTIME=1` is the
+transitional server mode (see "The server runtime is transitional" below); `HIVE_AGENT_RUNTIME`
+and `HIVE5_CORE_RUN_AS` matter only in that mode. Other server settings
 (`HIVE_SUPPORT_URL`, `HIVE_SUPPORT_EMAIL`, `HIVE_CORS_ORIGINS`, ...) are passed through from `.env`.
 Test login (`ALLOW_DEV_LOGIN`) is always off in this stack.
 
@@ -161,15 +161,41 @@ Right after the first admin is created, Hive5 offers this step on the first scre
 device" card on the Dashboard, "Run agents on this server's host", with the command for this
 server's address; PLQ-577). It stays there for every admin without a device of their own.
 
-**The server runtime is transitional.** Until PLQ-575, agents whose runner is "Hive5 server" (today
-still the default of a new agent; `my-device` from PLQ-573) run inside the `hive-server`
-container with **no sandbox**: Docker's default seccomp and AppArmor profiles deny the user
-namespaces bubblewrap needs (`HIVE5_CORE_SANDBOX=none`), so the session sees what its uid can see
-and shares the server's network. Hive5 shows a **"No sandbox"** chip wherever the server is chosen
-and on the run page. From PLQ-575 this runtime is an opt-in, off by default, kept for one release
-for existing installs and then removed; provider logins leave the server in PLQ-576 (log in on
-your runner instead). Why the container itself does not get user namespaces:
-[`HIVE5-CORE.md` §9.9](HIVE5-CORE.md#99-production-server-coordinate-runners-plq-556-d53).
+**The server runtime is transitional (D60, PLQ-575).** By default the `hive-server` container
+runs no agents: its entrypoint does not start the Hive5 Core session daemon and hive-server
+starts no in-process Agent SDK session either. An existing install that still needs agents on the
+server while its people pair their devices can turn on the **transitional server mode** for one
+release; it is then removed. In `.env`:
+
+```sh
+HIVE_LEGACY_SERVER_RUNTIME=1   # exactly 1; anything else is off
+```
+
+and `docker compose up -d`. The entrypoint then starts the session daemon, agents whose runner is
+"Hive5 server" (and runs of a person with no online device) run inside the container with **no
+sandbox**: Docker's default seccomp and AppArmor profiles deny the user namespaces bubblewrap
+needs, so the session sees what its uid can see and shares the server's network. Hive5 shows a
+**"No sandbox"** chip wherever the server is chosen and on the run page, and admins see a strip
+saying the mode is transitional. `HIVE_AGENT_RUNTIME` picks the server runtime: `auto` (Hive5 Core, else
+the in-process Agent SDK), `core` or `sdk`. The daemon's sandbox setting (`HIVE5_CORE_SANDBOX`) is
+no longer in `compose.yml` and defaults to `none` in the container; a container that grants user
+namespaces can set it in a `compose.override.yml` next to `compose.yml`:
+
+```yaml
+services:
+  hive-server:
+    environment:
+      HIVE5_CORE_SANDBOX: auto
+```
+
+Why the container itself does not get user namespaces:
+[`HIVE5-CORE.md` §9.9](HIVE5-CORE.md#99-production-server-coordinate-runners-plq-556-d53). With the
+mode off again, a run recorded on the server before (for example one interrupted by the restart)
+is blocked with "Hand off..." when someone continues it. Provider logins left the server in
+PLQ-576: sign in on your runner (in a terminal: `claude`); outside the transitional mode the server
+offers no sign-in and reads limits only from your devices. Logins stored on the server earlier stay
+until someone removes them (Settings → AI accounts → "Remove server login"; admins can remove every
+member's).
 
 ## Updates, logs, backups
 

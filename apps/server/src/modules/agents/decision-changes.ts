@@ -76,7 +76,8 @@ export interface DecisionChangeDeps {
   start(agentId: Id, options: RunAgentOptions): Promise<{ runId: Id }>;
   /** steer a running turn (RunManager.steer); throws `not_steerable` / `run_paused` when it cannot */
   steer(runId: Id, text: string, author: { id: Id; name: string }): Promise<void>;
-  providers: Pick<ProvidersService, 'status' | 'latestLimits'>;
+  /** `serverStatus` (PLQ-576): the server login, for runs on the server only; `status` answers from devices outside the transitional mode */
+  providers: Pick<ProvidersService, 'status' | 'latestLimits'> & { serverStatus?: ProvidersService['status'] };
   reviews: Pick<ResultReviews, 'openFor' | 'revise'>;
   /** PLQ-561 PR 7: the flow budget (a parked or ended flow takes no revision) */
   flowBudgets?: Pick<FlowBudgets, 'get'> | null;
@@ -265,9 +266,14 @@ export class DecisionChanges {
     const payer = resolveRunPayer({ actingUserId: clickerId, executorUserId: null, context: followUpContext(run) }).userId;
     const provider = run.provider || 'claude';
     const { providers } = this.#deps;
-    // device runs use the account on the device; the server knows only its limits
-    if (!run.runner.startsWith('device:')) {
-      const status = await providers.status(payer, provider).catch(() => null);
+    // server runs need the payer's server login (the transitional server runtime); device runs the
+    // login on a device of the payer: `status` answers that from the devices (PLQ-576, D60), except
+    // in the transitional mode, where it is the server login and device runs were never checked
+    const onDevice = run.runner.startsWith('device:');
+    if (!onDevice || !this.#ctx.config.modules.legacyServerRuntime) {
+      // PLQ-575: outside the transitional mode a run recorded on the server revises on a device too
+      const check = !onDevice && providers.serverStatus && this.#ctx.config.modules.legacyServerRuntime ? providers.serverStatus : providers.status;
+      const status = await check(payer, provider).catch(() => null);
       if (!status?.connected) throw new HttpError(409, 'payer_no_account', sm('decisionChangeNoAccount', { provider: providerLabel(provider) }));
     }
     const limits = (await providers.latestLimits([payer], provider).catch(() => null))?.get(payer) ?? null;

@@ -23,6 +23,8 @@ Behaviour is chosen by the user text:
                         line `wait:<sec>` then works like slow:<sec> (interruptible)
   ...reply:<text>...  → a line `reply:<text>` anywhere in the text: answers <text> (`\\n` = newline)
 
+`auth status --json` answers a signed-in account (PLQ-576).
+
 Hooks: command hooks of `--settings <file>` (UserPromptSubmit, PostToolUse, Stop, SessionStart)
 are run like the real CLI does (JSON on stdin, JSON answer on stdout).
 """
@@ -39,6 +41,11 @@ import urllib.request
 import uuid
 
 ARGS = sys.argv[1:]
+
+# `claude auth status --json` (PLQ-576: the device reports its login to the server)
+if ARGS[:2] == ["auth", "status"]:
+    print(json.dumps({"loggedIn": True, "authMethod": "claude.ai", "email": "fake@example.com", "subscriptionType": "max"}))
+    sys.exit(0)
 
 
 def arg(name):

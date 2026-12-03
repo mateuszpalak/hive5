@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useRouter, useRouterState } from '@tanstack/react-router';
 import { Activity, AlertTriangle, Bot, CheckCircle2, Inbox, LayoutDashboard, MoreHorizontal, Rocket, SlidersHorizontal, Users, Workflow, XCircle } from 'lucide-react';
 import { PREVIEW_FEATURE_IDS, type DashboardActivityItem, type DashboardData, type DashboardSettings, type HiveEventType } from '@hive/contracts';
-import { AddDeviceCard, api, ModuleSlot, useFeature, useSession, ws, detectMac, isEditableTarget, isModalOpen, matchesShortcut } from '@/shell';
+import { AddDeviceCard, api, ModuleSlot, useFeature, useSession, ws } from '@/shell';
 import { Button, Card, CardHeader, Dialog, EmptyState, Menu, NavTabs, PageHeader, Spinner, toast } from '@/ui';
 import { DashboardCustomizePanel } from './CustomizePanel';
 import { InboxView } from './InboxView';
@@ -21,8 +21,6 @@ import { AskAgentWidget } from './AskAgentWidget';
 import { RecapWidget } from './RecapWidget';
 import { OnboardingBar } from './OnboardingBar';
 import { dashboardTab, type DashboardTab } from './tab';
-
-const IS_MAC = detectMac();
 
 const when = (iso: string) => relativeTime(iso);
 
@@ -83,26 +81,11 @@ export function DashboardPage() {
   const saveDash = (patch: Partial<DashboardSettings>) =>
     void updateSettings({ dashboard: { ...dash, ...patch } }).catch((err: unknown) => toast.error(t('saveFailed'), { description: (err as Error).message }));
 
-  // "/" on the dashboard puts the cursor in "Ask an agent" (outside text fields and dialogs)
-  const askInput = useRef<HTMLTextAreaElement | null>(null);
-  const askOn = tab === 'overview' && widgets.some((w) => w.id === 'ask' && w.visible);
-  useEffect(() => {
-    if (!askOn) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.isComposing || !matchesShortcut(e, '/', IS_MAC) || isEditableTarget(e.target) || isModalOpen()) return;
-      if (!askInput.current) return;
-      e.preventDefault();
-      askInput.current.focus();
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [askOn]);
-
   const render = (id: WidgetId): ReactNode => {
     if (!data) return null;
     switch (id) {
       case 'ask':
-        return <AskAgentWidget key={id} settings={dash} onSave={saveDash} inputRef={askInput} />;
+        return <AskAgentWidget key={id} settings={dash} onSave={saveDash} />;
       case 'recap':
         return <RecapWidget key={id} data={data} settings={dash} onSave={saveDash} />;
       case 'reminders':

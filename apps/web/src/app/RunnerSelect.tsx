@@ -3,6 +3,7 @@ import type { Device, DevicesResponse } from '@hive/contracts';
 import { api } from '@/lib/api';
 import { Field, Select } from '@/ui';
 import { useSession } from './session';
+import { useServerAgents } from './ServerSandbox';
 import { shellMessages } from './messages';
 
 /** same key as the runners module (shared cache of GET /api/runners/devices) */
@@ -34,7 +35,9 @@ export function runnerLabel(target: string | null | undefined, devices: Device[]
 
 /**
  * Where an agent run executes (PLAN §4a): server | my-device | device:<id>. With `defaultLabel`
- * the empty value means "the agent's / step's default".
+ * the empty value means "the agent's / step's default". The server is offered only in the
+ * transitional server mode (D60 h2, PLQ-575); a stored `server` value then shows as such and
+ * means "no choice" (the payer's device runs it).
  */
 export function RunnerSelect({
   value,
@@ -57,6 +60,7 @@ export function RunnerSelect({
   autoFocus?: boolean;
 }) {
   const devices = useRunnerDeviceList();
+  const serverAgents = useServerAgents();
   const list = devices.data ?? [];
   const v = value ?? '';
   const unknown = v.startsWith('device:') && !list.some((d) => `device:${d.id}` === v);
@@ -72,7 +76,7 @@ export function RunnerSelect({
       onChange={(e) => onChange(e.target.value || null)}
     >
       {defaultLabel !== undefined && <option value="">{defaultLabel}</option>}
-      <option value="server">{shellMessages.t('runner.server')}</option>
+      {(serverAgents || v === 'server') && <option value="server">{shellMessages.t(serverAgents ? 'runner.server' : 'runner.serverOff')}</option>}
       <option value="my-device">{shellMessages.t('runner.myDeviceAny')}</option>
       {list.map((d) => (
         <option key={d.id} value={`device:${d.id}`}>
