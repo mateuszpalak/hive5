@@ -112,6 +112,8 @@ export const SERVER_CAPABILITIES = [
   'orca-handoff',
   /** PLQ-562: "Network access" per agent (`network` on agents and runs, `agentExtraDomains` / `agentFullAccess` on `/api/agents/egress`) */
   'agent-network',
+  /** PLQ-561 (D57): "Decide and report" per run (`longFlow` on manual runs, `GET /api/agents/runs/:runId/decisions`) */
+  'decide-and-report',
 ] as const;
 
 export const serverCapabilitySchema = z.enum(SERVER_CAPABILITIES);

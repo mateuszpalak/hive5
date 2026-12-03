@@ -520,6 +520,35 @@ Migration `235_agents_plan_first.sql`; contracts in `packages/contracts/src/plan
 - **Known gaps:** hive5-core and device runs get no Claude plan mode of their own (they plan
   read-only and hand over with `submit_plan`).
 
+## Decide and report (PLQ-561, D57)
+
+Migration `259_agents_decide_and_report.sql`; contracts in `packages/contracts/src/agent-decisions.ts`;
+storage and the switch-on check in `decide-and-report.ts`.
+
+- **Switching it on:** `POST /:agentId/runs {longFlow}` (`longFlowSettingsSchema`:
+  `{mode: 'ask'}` or `{mode: 'decide_and_report', budget, toolApprovalPolicy = 'wait',
+  planFirstAtStart}`; every budget limit is required and bounded). The route builds
+  `RunAgentOptions.longFlow = {settings, enabledBy: <the person>, via: 'app' | 'api'}`;
+  `RunManager.start` calls `checkLongFlowRequest` before the run exists: `canEnableDecideAndReport`
+  allows the run's payer or an org admin in an app session, refuses API tokens
+  (`decideAndReportApiToken`), agents and agent-started runs (`provenance.kind = 'agent'`) and
+  anyone else (403). A `longFlow` / `decisionMode` in the run context is dropped. The settings land
+  in `agent_run_long_flow` (`flow_id` = the run, or the workflow run a caller passes as `flowId`).
+  `planFirstAtStart: true` sets `context.planFirst` (a provider without plan mode refuses the run).
+- **Records:** `recordDecision(ctx, {runId, decision})` validates `agentDecisionInputSchema` (2-6
+  options, exactly one `recommended`, `chosenKey` = the recommended one, reason 1-2000 characters,
+  checkpoint ref under `refs/hive/decisions/`), refuses runs in `ask` mode (409
+  `not_decide_and_report`) and `impact: 'irreversible'` (400 `irreversible_decision`: such a
+  question waits for a person), stores principal (acting user) and payer (`resolveRunPayer`),
+  channel / conversation / workflow ids from the run context, and emits `agent.decision.recorded`.
+  `supersedes` marks the older record `superseded` and emits `agent.decision.changed`.
+- **Routes:** `GET /runs/:runId/decisions` (`RunDecisionsResponse`: mode, settings, decisions), same
+  visibility as the run (D11).
+- **Not yet (later PLQ-561 PRs):** the tools deciding in the mode (PR 2), Inbox / run page / notices
+  (PR 3), "Change to…" with a revision paid by the clicker (PR 4), the workflow node and the
+  per-workflow default (PR 5), revision runs (PR 6), the flow budget counter and parking (PR 7),
+  refuse-and-continue for tool approvals (PR 8). Until PR 7 the budget is stored but not enforced.
+
 ## Worktree cleanup after a merged PR (PLQ-437)
 
 `worktree-cleanup.ts`, migration `241_agents_worktree_cleanup.sql`, capability `worktree-cleanup`.

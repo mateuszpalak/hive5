@@ -1,10 +1,21 @@
-import type { AgentApprovalsResponse, AgentDetailResponse, AgentResponse, AgentRunDetailResponse, AgentRunResponse, AgentRunsResponse, AgentsResponse, AgentsRuntimeResponse } from '@hive/contracts';
+import type {
+  RunDecisionsResponse,
+  AgentApprovalsResponse,
+  AgentDetailResponse,
+  AgentResponse,
+  AgentRunDetailResponse,
+  AgentRunResponse,
+  AgentRunsResponse,
+  AgentsResponse,
+  AgentsRuntimeResponse,
+} from '@hive/contracts';
 import type { FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { approvalRisk, reviewLineOfRun, roleAtLeast, summarizeActivity, type AgentRunContext, type Id } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, forbidden, notFound, sm } from '../../sdk.ts';
 import { activityFromEvents, type ActivityEvent } from './activity.ts';
+import { getRunLongFlow, listDecisions } from './decide-and-report.ts';
 import { createRunAccess } from './access.ts';
 import { agentOwnerId, capabilitiesFor, describeRestrictions, invocationPolicyOf } from './policy.ts';
 import { lastDays, runTotals, usageReport } from './usage.ts';
@@ -201,6 +212,8 @@ export function registerRoutes(
       },
       ...(body.model ? { model: body.model } : {}),
       ...(body.runnerTarget ? { runnerTarget: body.runnerTarget } : {}),
+      // PLQ-561 (D57): the run manager checks who may switch it on (payer or admin, app session)
+      ...(body.longFlow ? { longFlow: { settings: body.longFlow, enabledBy: user.id, via: user.client === 'api' ? ('api' as const) : ('app' as const) } } : {}),
     });
     const run = await repo.getRun(db, handle.runId);
     if (!run) throw notFound(sm('runNotFound'));
@@ -265,6 +278,16 @@ export function registerRoutes(
       return review ? { ...summary, review } : summary;
     });
     return { summaries };
+  });
+
+  /**
+   * PLQ-561 (D57): the run's decision mode, its long-flow settings and its agent decisions. Same
+   * visibility as the run's content (D11: a DM's run only for its members, admins included).
+   */
+  app.get('/runs/:runId/decisions', signedIn, async (req) => {
+    const { run } = await runFor(req);
+    const [longFlow, decisions] = await Promise.all([getRunLongFlow(db, run.id), listDecisions(db, { runId: run.id })]);
+    return { decisionMode: longFlow ? 'decide_and_report' : 'ask', longFlow, decisions } satisfies RunDecisionsResponse;
   });
 
   app.get('/runs/:runId', signedIn, async (req) => {

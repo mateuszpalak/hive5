@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { Agent, AgentRunHandle, AgentsService, AgentStatus, Id, JsonObject } from '@hive/contracts';
 
-import { AUTONOMY_LEVELS, agentGuardSettingsSchema, agentNetworkSettingSchema, agentInvocationPolicySchema, reviewerSpecsSchema, type AgentDetails } from '@hive/contracts';
+import { AUTONOMY_LEVELS, agentGuardSettingsSchema, longFlowSettingsSchema, agentNetworkSettingSchema, agentInvocationPolicySchema, reviewerSpecsSchema, type AgentDetails } from '@hive/contracts';
 import type { AgentsUsageService } from '@hive/contracts';
 
 export type { AgentDetails, AgentRunDetails, PersistedRunEvent, AgentApproval, ProviderModel, ProviderInfo } from '@hive/contracts';
@@ -119,6 +119,8 @@ export const startRunBodySchema = z.object({
   autonomyLevel: z.enum(AUTONOMY_LEVELS).optional(),
   /** PLQ-453 (D36): the repository the run works in (a repository of the run's project) */
   repoId: z.string().uuid().optional(),
+  /** PLQ-561 (D57): "Decide and report" for this run (budget required); absent = `ask` */
+  longFlow: longFlowSettingsSchema.optional(),
 });
 
 /** PLQ-428 "Always allow…": the proposal picked on the card (recomputed and checked by the server) */
