@@ -2,8 +2,9 @@
 # Build from the repo root: docker compose build hive-server
 #
 # Processes at runtime (docker/hive-entrypoint.sh, PID 1 = tini):
-#   hive5-core daemon  root, empty environment, drops every agent session to its own uid
 #   hive-server       node user; restarted on exit while the daemon (and agent sessions) keep running
+#   hive5-core daemon  only with HIVE_LEGACY_SERVER_RUNTIME=1 (D60 transitional server mode, PLQ-575):
+#                     root, empty environment, drops every agent session to its own uid
 
 # ---- hive5-core (Rust) ------------------------------------------------------------------------
 FROM rust:1-bookworm AS core

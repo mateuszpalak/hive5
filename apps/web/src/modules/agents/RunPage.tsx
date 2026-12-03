@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from '@tanstack/react-router';
 import { AlertTriangle, ArrowLeft, Brain, CheckCircle2, ChevronDown, CircleSlash, Hand, Laptop, Server, ShieldAlert, ShieldCheck, Sparkles, Square, Wrench } from 'lucide-react';
-import type { AgentActivityRow, AgentRunEvent, AgentsRuntimeResponse } from '@hive/contracts';
-import { api, formatDateParts, HandoffButton, useSession, useWsEvent, useWsTopic } from '@/shell';
+import type { AgentActivityRow, AgentRunEvent } from '@hive/contracts';
+import { formatDateParts, HandoffButton, useServerAgents, useSession, useWsEvent, useWsTopic } from '@/shell';
 import { Avatar, Badge, Button, cn, Collapse, EmptyState, Markdown, Spinner, Tabs, toast } from '@/ui';
 import { mergeActivity } from './activity';
 import { ActivityView } from './ActivityView';
 import { agentKeys, useCancelRun, useMarkSeen, useRun, useRunActivity, useRunnerAction, useRunnerDevices } from './api';
 import { RunUsageSummary } from './UsagePanel';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { ApprovalCard } from './ApprovalCard';
 import { AutonomyButton } from './autonomy';
 import { RunLimitPause } from './limit-guard';
@@ -431,22 +431,6 @@ export function RunPage() {
       {(status === 'running' || status === 'blocked') && run.actingUserId === user.id && (run.runner.startsWith('device:') || run.runtime === 'core') && <SteerBox runId={run.id} />}
     </div>
   );
-}
-
-/** D60 (PLQ-573, h2): the transitional server mode is on (absent on older servers: on) */
-function useServerAgents(): boolean {
-  const q = useQuery({
-    queryKey: ['agents', 'runtime', 'serverAgents'],
-    queryFn: async (): Promise<boolean> => {
-      try {
-        return (await api.get<AgentsRuntimeResponse>('/api/agents/runtime')).serverAgents ?? true;
-      } catch {
-        return false;
-      }
-    },
-    staleTime: 60_000,
-  });
-  return q.data ?? false;
 }
 
 /**
