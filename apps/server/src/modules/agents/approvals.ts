@@ -8,11 +8,43 @@ export interface ApprovalOutcome {
   status: AgentApproval['status'];
   comment: string | null;
   decidedBy: Id | null;
+  /**
+   * PLQ-561 part 8: what the agent is told instead of the default "The user refused…" text
+   * (a call refused because nobody answered in time)
+   */
+  agentMessage?: string;
 }
+
+/**
+ * PLQ-561 part 8 (D57 answer c): refuse the approval when nobody answered it by `at` (epoch ms).
+ * Only narrows: the approval is rejected (`decided_by` NULL), never approved. A person's answer
+ * that lands first wins (the row is decided only while it is still pending).
+ */
+export interface RefuseWhenUnanswered {
+  at: number;
+  /** stored on the approval (the reason people read) */
+  comment: string;
+  /** what the agent is told */
+  agentMessage: string;
+  /** runs after the row was refused and before the waiting call returns (record, report) */
+  onRefused?: (approval: AgentApproval) => Promise<void> | void;
+}
+
+/** The timer of `RefuseWhenUnanswered` (tests swap it for a fake clock). */
+export const approvalClock = {
+  now: (): number => Date.now(),
+  schedule(ms: number, fn: () => void): () => void {
+    const timer = setTimeout(fn, Math.max(0, ms));
+    timer.unref?.();
+    return () => clearTimeout(timer);
+  },
+};
 
 interface Waiter {
   approval: AgentApproval;
   resolve: (outcome: ApprovalOutcome) => void;
+  /** clears the refusal timer, if any */
+  stopTimer?: () => void;
 }
 
 /**
@@ -37,10 +69,11 @@ export class ApprovalCenter {
   /** Create an approval request; `onCreated` runs before waiting (emit events, set status). */
   async request(
     input: Pick<AgentApproval, 'runId' | 'agentId' | 'orgId' | 'actingUserId' | 'kind' | 'title' | 'detail' | 'tool' | 'input'> & { externalId?: string | null; stopRule?: StopRuleRef | null },
-    hooks: { onCreated?: (a: AgentApproval) => Promise<void> | void; signal?: AbortSignal } = {},
+    hooks: { onCreated?: (a: AgentApproval) => Promise<void> | void; signal?: AbortSignal; refuse?: RefuseWhenUnanswered | null } = {},
   ): Promise<ApprovalOutcome> {
     const approval = await insertApproval(this.#db, input);
     const outcome = new Promise<ApprovalOutcome>((resolve) => this.#waiters.set(approval.id, { approval, resolve }));
+    this.#armRefusal(approval.id, hooks.refuse);
     const onAbort = () => void this.cancel(approval.id);
     hooks.signal?.addEventListener('abort', onAbort, { once: true });
     if (hooks.signal?.aborted) void this.cancel(approval.id);
@@ -58,9 +91,12 @@ export class ApprovalCenter {
    * Wait again for an approval that is still pending in the database (asked before a server
    * restart by a run that survived it, hive5-core session / device). No events are emitted.
    */
-  adopt(approval: AgentApproval, hooks: { signal?: AbortSignal } = {}): Promise<ApprovalOutcome> {
+  adopt(approval: AgentApproval, hooks: { signal?: AbortSignal; refuse?: RefuseWhenUnanswered | null } = {}): Promise<ApprovalOutcome> {
     const existing = this.#waiters.get(approval.id);
-    if (existing) this.#waiters.delete(approval.id);
+    if (existing) {
+      existing.stopTimer?.();
+      this.#waiters.delete(approval.id);
+    }
     const outcome = new Promise<ApprovalOutcome>((resolve) => {
       this.#waiters.set(approval.id, {
         approval,
@@ -70,6 +106,7 @@ export class ApprovalCenter {
         },
       });
     });
+    this.#armRefusal(approval.id, hooks.refuse);
     const onAbort = () => void this.cancel(approval.id);
     hooks.signal?.addEventListener('abort', onAbort, { once: true });
     if (hooks.signal?.aborted) void this.cancel(approval.id);
@@ -81,7 +118,30 @@ export class ApprovalCenter {
    * approvals stay pending in the database and are adopted again after the restart).
    */
   detachRun(runId: Id): void {
-    for (const [id, w] of this.#waiters) if (w.approval.runId === runId) this.#waiters.delete(id);
+    for (const [id, w] of this.#waiters)
+      if (w.approval.runId === runId) {
+        w.stopTimer?.();
+        this.#waiters.delete(id);
+      }
+  }
+
+  /** PLQ-561 part 8: start the "refuse when unanswered" timer of a waiting approval. */
+  #armRefusal(id: Id, refuse: RefuseWhenUnanswered | null | undefined): void {
+    const w = this.#waiters.get(id);
+    if (!w || !refuse) return;
+    w.stopTimer = approvalClock.schedule(refuse.at - approvalClock.now(), () => void this.#refuseUnanswered(id, refuse));
+  }
+
+  async #refuseUnanswered(id: Id, refuse: RefuseWhenUnanswered): Promise<void> {
+    // decided only while still pending: a person who answered first wins
+    const row = await decideApprovalRow(this.#db, id, { status: 'rejected', decidedBy: null, comment: refuse.comment }).catch(() => null);
+    if (!row) return;
+    try {
+      await refuse.onRefused?.(row);
+    } finally {
+      this.#settle(row, { agentMessage: refuse.agentMessage });
+      await this.#bus.emit('agent.approval.decided', { approval: row }, { audience: { org: row.orgId } });
+    }
   }
 
   /** Record a human decision. Returns null when the approval is not pending anymore. */
@@ -113,11 +173,12 @@ export class ApprovalCenter {
     await Promise.all(this.pendingForRun(runId).map((a) => this.cancel(a.id)));
   }
 
-  #settle(row: AgentApproval): void {
+  #settle(row: AgentApproval, extra: { agentMessage?: string } = {}): void {
     const w = this.#waiters.get(row.id);
     if (!w) return;
+    w.stopTimer?.();
     this.#waiters.delete(row.id);
-    w.resolve({ approved: row.status === 'approved', status: row.status, comment: row.comment, decidedBy: row.decidedBy });
+    w.resolve({ approved: row.status === 'approved', status: row.status, comment: row.comment, decidedBy: row.decidedBy, ...extra });
   }
 
   async close(): Promise<void> {
