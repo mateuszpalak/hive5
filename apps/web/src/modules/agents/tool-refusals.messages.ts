@@ -1,0 +1,40 @@
+import { defineMessages } from '@/shell';
+
+/** PLQ-561 part 8: tool calls refused because nobody answered in time, and "Approve and finish" (run page). */
+export const toolRefusalMessages = defineMessages(
+  'agents.toolRefusals',
+  {
+    title: 'Refused while nobody was available',
+    help: 'Nobody answered these approvals within {minutes} minutes, so they were refused and the agent looked for another way. Refusing never approves anything.',
+    chip: 'Refused',
+    waited: 'Waited {minutes} min',
+    finish: 'Approve and finish',
+    finishHelp: 'Starts the next turn of the same session on your limit, where this one call is allowed once.',
+    finishDone: 'The next turn started',
+    finishFailed: 'Could not start "Approve and finish"',
+    finishedBy: 'Approved and finished by {who}',
+    you: 'you',
+    someone: 'someone',
+    used: 'the call ran once',
+    notUsed: 'the call has not run again yet',
+    openRun: 'Open the turn',
+    runActive: 'Available when the run ends.',
+  },
+  {
+    title: 'Odmówione, gdy nikt nie był dostępny',
+    help: 'Nikt nie odpowiedział na te zgody w ciągu {minutes} minut, więc zostały odmówione, a agent szukał innej drogi. Odmowa nigdy niczego nie zatwierdza.',
+    chip: 'Odmówione',
+    waited: 'Czekało {minutes} min',
+    finish: 'Zatwierdź i dokończ',
+    finishHelp: 'Uruchamia następną turę tej samej sesji na Twoim limicie; to jedno wywołanie jest w niej dozwolone raz.',
+    finishDone: 'Następna tura ruszyła',
+    finishFailed: 'Nie udało się uruchomić „Zatwierdź i dokończ”',
+    finishedBy: 'Zatwierdzono i dokończono ({who})',
+    you: 'Ty',
+    someone: 'ktoś',
+    used: 'wywołanie wykonało się raz',
+    notUsed: 'wywołanie jeszcze się nie powtórzyło',
+    openRun: 'Otwórz turę',
+    runActive: 'Dostępne, gdy przebieg się zakończy.',
+  },
+);
