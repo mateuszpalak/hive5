@@ -196,7 +196,7 @@ export function TasksPage() {
             </div>
           ) : null}
         </div>
-        {/* the open task: the board's own panel beside the columns (full screen on phones), D60 */}
+        {/* the open task: the board's own panel beside the columns (full screen on phones), D61 */}
         {drawer.mounted && drawerTaskId && (
           <div ref={drawer.ref} className="contents">
             <TaskDrawer taskId={drawerTaskId} state={drawer.state} onClose={close} labelSuggestions={labels} />

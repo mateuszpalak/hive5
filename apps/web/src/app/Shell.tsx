@@ -86,7 +86,7 @@ const CHAT_ITEM = allNavItems.find((i) => i.to === '/chat') ?? null;
  * Tasks' entity lists (`sidebarSections`) nested below their row while active, Marketplace / Support /
  * Settings and the account menu at the bottom. ⌘\ collapses it to icons with tooltips (remembered per
  * user, `useSidebarCollapsed`). A section's sub-pages and views are tabs on its screen (`NavTabs`,
- * D59), never sidebar rows. There is no right column (D60, supersedes PLQ-444's right sidebar): a
+ * D59), never sidebar rows. There is no right column (D61, supersedes PLQ-444's right sidebar): a
  * screen's secondary content lives on the page itself (a header area, a details card or aside), its
  * actions and settings in the page header's "…" menu, longer forms in a dialog opened from there.
  * Only the workflow editor keeps a panel of its own next to the graph.

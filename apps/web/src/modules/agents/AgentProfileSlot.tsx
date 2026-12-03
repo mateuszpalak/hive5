@@ -21,7 +21,7 @@ function Loading() {
 }
 
 /**
- * `profile.agent`: an agent's profile outside its page (the chat's profile dialog, PLQ-463, D60): the
+ * `profile.agent`: an agent's profile outside its page (the chat's profile dialog, PLQ-463, D61): the
  * header with "Write a message" / "Open the full profile" and the agent page's "Agent profile" block.
  */
 export function AgentProfileSlot({ agentId, titleId }: AgentProfileSlotProps) {

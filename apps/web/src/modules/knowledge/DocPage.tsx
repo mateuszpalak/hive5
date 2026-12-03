@@ -129,7 +129,7 @@ export function DocPage() {
                 <p className="text-sm text-subtle italic">{t('theDocumentIsEmpty')}</p>
               )}
             </article>
-            {/* links, backlinks and metadata: beside the document (below it on narrow screens), D60 */}
+            {/* links, backlinks and metadata: beside the document (below it on narrow screens), D61 */}
             <aside aria-label={t('docDetails')} className="w-full shrink-0 space-y-5 lg:w-72">
               <DocDetails detail={detail.data} />
             </aside>

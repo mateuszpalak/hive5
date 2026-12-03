@@ -239,7 +239,7 @@ describe('global shortcuts', () => {
     expect(await screen.findByText('Skróty klawiaturowe')).toBeTruthy();
     expect(screen.getByText('Poprzedni nieprzeczytany kanał')).toBeTruthy();
     expect(screen.getAllByText('Ctrl').length).toBeGreaterThan(0);
-    // D60: no right sidebar, so no "show / hide the options panel" shortcut in the help
+    // D61: no right sidebar, so no "show / hide the options panel" shortcut in the help
     expect(screen.queryByText(/panel opcji/)).toBeNull();
   });
 });

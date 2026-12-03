@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 import type { ProfileTarget } from '@/shell';
 
 /**
- * PLQ-463: the profile the chat shows in a dialog over the conversation (`ChatProfileDialog`, D60).
+ * PLQ-463: the profile the chat shows in a dialog over the conversation (`ChatProfileDialog`, D61).
  * A name, avatar or @mention in chat selects it (`ChatProfileLink`); closing the dialog (Esc, ✕) or a
  * channel change clears it.
  */

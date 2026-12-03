@@ -11,7 +11,7 @@ import { dashboardMessages } from './messages';
 const key = (list: ResolvedWidget[]) => list.map((w) => `${w.id}:${w.visible ? 1 : 0}`).join(',');
 
 /**
- * "Customize the dashboard" (PLQ-443): the body of the dialog the dashboard's "…" menu opens (D60): which widgets
+ * "Customize the dashboard" (PLQ-443): the body of the dialog the dashboard's "…" menu opens (D61): which widgets
  * show and in what order. Every change applies to the dashboard at once and is saved to
  * `UserSettings.dashboard`; "Default layout" brings back the default. Reorder: drag the handle,
  * ↑ / ↓ on it, or the arrow buttons.

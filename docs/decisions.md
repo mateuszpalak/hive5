@@ -74,7 +74,8 @@ follows in code and product), **links**.
 | [D57](#d57) | 2026-12-03 | "Decide and report" for very long flows: the agent picks its recommended option, people review and change it on a click |
 | [D58](#d58) | 2026-12-03 | Merging a pull request and pushing to the default branch are stop rules |
 | [D59](#d59) | 2026-12-03 | The sidebar lists only sections; a section's sub-pages and views are tabs on its screen (Chat and Tasks keep their entity lists) |
-| [D60](#d60) | 2026-12-03 | No right sidebar: secondary content lives on the page, in a "…" menu or a dialog; the workflow editor keeps its own panel |
+| [D60](#d60) | 2026-12-03 | Agents run only on the payer's own runners; the server coordinates and syncs |
+| [D61](#d61) | 2026-12-03 | No right sidebar: secondary content lives on the page, in a "…" menu or a dialog; the workflow editor keeps its own panel |
 
 ---
 
@@ -122,6 +123,7 @@ follows in code and product), **links**.
   separate uid with a clean environment. The original "no herdr integration" stance is superseded
   for integration only by D12.
 - **Links:** `docs/PLAN.md` §4b, §11; `docs/HIVE5-CORE.md`; commit `5052c79`.
+- Superseded in part by D60 (the organization server is no longer an agent runtime; the binary stays the desktop sidecar and the device / VPS runner).
 
 <a id="d4"></a>
 ## D4 (2026-11-26) Modular monolith: auto-registered modules, typed services, migration ranges
@@ -978,7 +980,7 @@ follows in code and product), **links**.
   bar are unchanged. Pages outside every section have no sub-items (the sidebar lists every section).
 - **Links:** PLQ-493, PLQ-445, PLQ-446, PLQ-447, PLQ-466, PLQ-467, PR #28.
 - Superseded in part by D59 (sub-items are tabs on the section's screen; only Chat and Tasks nest entity lists).
-- Superseded in part by D60 (there is no right sidebar).
+- Superseded in part by D61 (there is no right sidebar).
 
 <a id="d45"></a>
 ## D45 (2026-11-30) Polish: an agent is not a person, the plural is "agenty"
@@ -1051,6 +1053,7 @@ follows in code and product), **links**.
   for runs on the VPS does not change (D9: the run's payer; the Claude login on the VPS is the
   `hive5` user's own). Leaked tokens are worthless after one use or 15 minutes.
 - **Links:** PLQ-506, PLQ-507, `docs/RUNNER-VPS.md`.
+- Superseded in part by D60 (a VPS runs only its owner's runs; sharing a device no longer lets other people run on it).
 
 <a id="d49"></a>
 ## D49 (2026-12-01) Landing page languages are separate URLs, no automatic language redirect
@@ -1212,6 +1215,7 @@ follows in code and product), **links**.
   PLQ-551 (bwrap without network + seccomp), PLQ-552 (cgroup v2 limits), PLQ-553 (Seatbelt),
   PLQ-554 (on by default on desktop), PLQ-555 (egress allowlist UI), PLQ-556 (production server
   coordinates runners), PLQ-557 (container mode spike), D9, D32, D33, D48.
+- Superseded in part by D60 (the server no longer runs agents; the unsandboxed server mode stays only as a transitional opt-in for one release).
 
 <a id="d54"></a>
 ## D54 (2026-12-02) External workspace tools (herdr, Orca, Rex) share one adapter layer and the D12/D46 rules; each is its own experimental feature, off by default
@@ -1277,6 +1281,7 @@ follows in code and product), **links**.
   allowlist; an admin who does not want the restriction switches it off. Protocol change in
   `docs/HIVE5-CORE.md` §9.7, §9.8, §9.10, §10.1, `protocol.ts` and the OpenRPC schema.
 - **Links:** PLQ-560, PLQ-555, PLQ-536, D53, `docs/HIVE5-CORE.md` §9.7.
+- Superseded in part by D60 (the built-in runtime exception goes away with the server runtime).
 
 <a id="d56"></a>
 ## D56 (2026-12-02) Network access per agent: narrow freely, widen only where the org admin permits
@@ -1422,7 +1427,8 @@ follows in code and product), **links**.
     per browser. "Team limits" is on the Overview right below "My limits" (slot
     `dashboard.limits`); `/team` stays as the full page and a deep link.
   - Agents: Overview (lists every agent with a link, counts my approvals) / What Hive5 decided.
-    The per-agent list (with agent groups, idea U8) left the sidebar with the rest.
+    The per-agent list left the sidebar with the rest; its agent groups (idea U8) moved onto the
+    Overview.
   - Workflows: Definitions / Runs / To approve (counted). Automations: All / On / Failing.
     Files: All / Images / Documents / Media / Other. Marketplace: its categories (Installed counts
     updates). Support: Help / Report a problem (`?tab=report`).
@@ -1435,12 +1441,94 @@ follows in code and product), **links**.
 - **Consequences:** `useSectionSidebarOpen()` and the core sidebar blocks (`settings.tabs`,
   `support.nav`) are gone; pages no longer hide their tabs on desktop. `SidebarSection` is
   documented as Chat / Tasks only. The phone drawer shows the active section's entity lists or,
-  elsewhere, Chat's, as before. Agent groups are no longer shown anywhere (the saved layouts stay on
-  the server, `/api/sidebar-layouts/agents`).
+  elsewhere, Chat's, as before. Agent groups (idea U8) now live on Agents → Overview: "Working now" on
+  top, the person's groups (collapsible, drag-and-drop or "Move to a group", publishable as the
+  org default by admins), then the ungrouped agents, on the same saved layouts
+  (`/api/sidebar-layouts/agents`).
 - **Links:** D44, PLQ-445, PLQ-493, D45 (Polish wording of the new strings).
 
 <a id="d60"></a>
-## D60 (2026-12-03) No right sidebar: secondary content lives on the page, in a "…" menu or a dialog; the workflow editor keeps its own panel
+## D60 (2026-12-03) Agents run only on the payer's own runners; the server coordinates and syncs
+
+- **Context:** PLQ-568, owner request. Agents ran on the shared organization server (Hive5 Core in
+  the `hive-server` container or the in-process Agent SDK, both without an OS sandbox,
+  `docs/HIVE5-CORE.md` §9.9) and the server kept every member's provider login
+  (`<HIVE_DATA_DIR>/users/<userId>/<provider>`). Unattended starts (event, schedule, webhook) were
+  pinned to the server as "least privilege", the server made its own model calls (`quickJudge`:
+  channel router D18, workflow draft PLQ-528, multi-review judge D52), result review (D28, D52,
+  D57) worked only for server runs, and a shared device ran person B's run on owner A's login while
+  B's limits were checked (inconsistent with D9). The owner wants the server to be only the
+  central place for data and knowledge. The research proposal (options a-i) is in the PLQ-568
+  comments; the owner accepted the recommendation ("według rekomendacji", 2026-12-03): a1, b2
+  with b1, c1 (c3 later), d1 + d3, e1, f2, g1, h3 (h2 for one release), i1.
+- **Decision:**
+  - **Where agents run.** An agent session, and every model call made for a person (router judge,
+    workflow draft, review judge), runs only on a runner the run's payer (D9) owns: their desktop
+    app or their VPS. The organization server never runs an agent and keeps no provider login.
+  - **One person's devices (c1, e1).** A device runs only its owner's runs. Sharing a device no
+    longer lets other people run on it (an admin may still see it). A DM run therefore runs only on
+    a device of its payer, who is always a member of the conversation (D11, D14). A multi-person
+    team VPS where each payer has their own uid and their own provider login (c3) is a later step,
+    not part of this decision.
+  - **Runner choice (d1, d3).** The run's choice, else the person's preferred device, else any of
+    their online devices. An agent names requirements (a repository, a sandbox, an OS), not a
+    device.
+  - **No online device (a1).** The run waits in `waiting_for_runner` with "Hand off..." offered
+    (chat 30 min, workflows 24 h), then it is blocked. A person without any device is blocked at
+    once with "Add device" and "Hand off...". No silent move to another person or to the server
+    ("Move to the server" goes away).
+  - **Unattended starts (b2 with b1).** Event, schedule and webhook starts run on the workflow or
+    automation author's runner chosen in its settings (a device of the author, or "any of my
+    online devices"), still without owner authority (D5), and only with a working sandbox and the
+    network restriction; without them the run does not start (Windows needs WSL2). Offline: a
+    queue of up to 24 h (missed schedule occurrences collapse into one), then blocked with a
+    Notice Island notice to the author. Changing the author does not move the device.
+  - **Model calls without tools (f2).** The judge calls run as a short tool-less job on the payer's
+    device. Without one: the router does not answer (logged as skipped), multi-review uses its
+    heuristic, the workflow draft asks to connect a device. Provider limits come only from devices.
+  - **Result review on the device (i1).** Hive5 Core takes the worktree snapshots on the device and
+    sends a bounded diff (today's limits: 300 files, 2 MB); commit and push after acceptance run on
+    the device. Code does not leave the device except as the diff for review.
+  - **What the server keeps (g1).** The database, chat, knowledge, embeddings (the local model),
+    the code index, decisions, result reviews and the `/ws/runner` hub.
+  - **Self-hosting and migration (h3, h2).** A self-hosted install registers its host as one
+    person's runner (`runner.sh` on the host, where bubblewrap works, paired as that person's
+    device). The old server runtime stays for one release behind an opt-in switch, off by default
+    for new installs, with a warning; then it is removed. Agents and team settings whose runner is
+    `server` move to `my-device`.
+- **Consequences:** protocol changes in three places (judge job, result snapshots on devices);
+  migrations of agent and team defaults from `server` to `my-device`; device sharing no longer lets
+  other people run on a device; Windows needs WSL2 for unattended runs; automations stop while the
+  author's laptop sleeps (teams will want a VPS, later c3). Device and run tokens on a laptop give
+  access to that person's Hive5 tools, so revoking a device must be easy. Delivered in parts, each
+  its own PR; until a part lands, the docs describe today's behaviour as current and the target as
+  planned:
+  - PLQ-569: this entry and the docs.
+  - PLQ-570: `resolveRunRunner` in contracts (next to `resolveRunPayer`): payer, device, the c1
+    rule, the sandbox requirement of unattended starts.
+  - PLQ-573: runners + agents: only the payer's devices (c1), preferred device (d1), wait then
+    blocked without "Move to the server" (a1), migrations `server` -> `my-device`.
+  - PLQ-574: workflows + automations: unattended starts on the author's runner (b2, b1), offline
+    queue with a time limit, no forced `server`.
+  - PLQ-571: judge calls on the payer's device (f2), `quickJudge` switched.
+  - PLQ-572: result snapshots and diffs on the device (i1) for D28, D52, D57.
+  - PLQ-575: server runtime off by default, transitional opt-in (h2); entrypoint and compose
+    without the session daemon; the "No sandbox" chip for the server goes.
+  - PLQ-576: no provider logins on the server; limits only from devices; cleanup of
+    `users/<id>/<provider>`.
+  - PLQ-577: web and onboarding: "Where to run" (person, workflow, automation), "Add device",
+    the self-host wizard offers `runner.sh` on the same host (h3), en/pl.
+  - PLQ-578: smoke without the server runtime and the post-merge verification (D21).
+  PLQ-571 and PLQ-572 must land before PLQ-575 and PLQ-576, or the router and code result review
+  stop working.
+- Supersedes the server-runtime part of D3 and the "running agents on the server stays possible"
+  bullet of D53; narrows D48 (a VPS runs its owner's runs) and D55 (no built-in runtime exception).
+  D9 (the caller pays) is unchanged; this decision also removes the shared-device mismatch with it.
+- **Links:** PLQ-568, PLQ-569 to PLQ-578, D2, D3, D5, D9, D11, D14, D18, D19, D28, D48, D50, D52,
+  D53, D55, D57; `docs/HIVE5-CORE.md` §9.9, §11; `docs/RUNNER-VPS.md`; `docs/SELF-HOSTING.md`.
+
+<a id="d61"></a>
+## D61 (2026-12-03) No right sidebar: secondary content lives on the page, in a "…" menu or a dialog; the workflow editor keeps its own panel
 
 - **Context:** the owner, 2026-12-03 (chat, no Linear issue: the workspace hit its issue limit):
   "I also want to get rid of the right sidebar, so whatever is in it has to be moved, e.g. add a

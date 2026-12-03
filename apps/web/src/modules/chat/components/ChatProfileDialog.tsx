@@ -10,7 +10,7 @@ const { t: tr } = chatComponentMessages;
 
 /**
  * The profile someone clicked in chat (a name, an avatar, an @mention, a member row; PLQ-463), as a
- * dialog over the conversation (D60: there is no right sidebar). An agent's profile comes from the
+ * dialog over the conversation (D61: there is no right sidebar). An agent's profile comes from the
  * `profile.agent` slot. Opened from the conversation's details dialog, it stacks on top of it and
  * Esc goes back there. `resetKey` (the channel id, or the page's own key) forgets the profile when it
  * changes.

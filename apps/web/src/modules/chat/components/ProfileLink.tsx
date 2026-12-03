@@ -20,7 +20,7 @@ export interface ChatProfileLinkProps {
 
 /**
  * A name, avatar or @mention in chat (PLQ-463). A plain click shows the profile in a dialog over the
- * conversation (`ChatProfileDialog`, D60); Cmd/Ctrl-click, Shift-click
+ * conversation (`ChatProfileDialog`, D61); Cmd/Ctrl-click, Shift-click
  * and middle click keep the link's own behaviour: the full profile page in a new view.
  */
 export function ChatProfileLink({ target, name, children, className, labelled = false, pointerOnly = false, onOpen }: ChatProfileLinkProps) {

@@ -22,7 +22,7 @@ import type { Id, OrgRole } from '@hive/contracts';
  * shows icons only. A module whose routes have no nav item of their own attaches them to a section
  * with `sectionRoutes`.
  *
- * D60: there is no right sidebar. A screen's details and secondary content sit on the page itself
+ * D61: there is no right sidebar. A screen's details and secondary content sit on the page itself
  * (its header, a details card or an aside), actions and settings go in a "…" menu in the page
  * header (`Menu` from '@/ui'), longer forms in a `Dialog` opened from that menu. A module that adds
  * content to another module's screen does it through a slot (e.g. `channel.options`), which keeps
@@ -228,13 +228,13 @@ export interface AgentProfileSlotProps {
  * - `chat.agent-reply`: under an agent's reply in chat (the agents module's work block, idea W1)
  * - `channel.header`: buttons / chips in a channel header (canvas button, pinned workflows)
  * - `channel.panel`: side dock next to the messages (channel canvas)
- * - `channel.options`: sections of the channel's options dialog (header "…" → Channel details; autonomy level, PLQ-464, D60)
+ * - `channel.options`: sections of the channel's options dialog (header "…" → Channel details; autonomy level, PLQ-464, D61)
  * - `project.settings`: sections of a project's settings dialog (autonomy level, PLQ-430)
  * - `task.panel`: cards on the task page (gate rules card)
  * - `chat.message.after`: cards under a chat message (agent approvals, workflow gate summary)
  * - `notice.avatar` / `notice.actions`: the face and in-place actions of a Notice Island notice
  * - `chat.dm.top`: pinned above the messages of a DM with an agent (new agent's setup checklist)
- * - `profile.agent`: an agent's profile outside the agent page (the chat's profile dialog, PLQ-463, D60)
+ * - `profile.agent`: an agent's profile outside the agent page (the chat's profile dialog, PLQ-463, D61)
  * - `workflow.run.decisions`: the agent decisions of a workflow run (run page, PLQ-561 part 6)
  * - `dashboard.limits`: cards below "My limits" on the Dashboard's Overview (team limits, D59)
  * - `catalog.icon`   : the marketplace's logo of an app/provider (Settings → AI accounts, Integrations); render

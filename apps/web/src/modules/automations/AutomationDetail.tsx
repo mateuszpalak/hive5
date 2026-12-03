@@ -215,7 +215,7 @@ function Detail({ automation: a }: { automation: AutomationDef }) {
           <div className="order-2 min-w-0 lg:order-1">
             <RunHistory automationId={a.id} />
           </div>
-          {/* the definition: beside the history (above it on narrow screens), D60 */}
+          {/* the definition: beside the history (above it on narrow screens), D61 */}
           <aside aria-label={t('automationDefinition')} className="order-1 space-y-4 lg:order-2">
             {definition}
           </aside>

@@ -97,7 +97,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
   const typing = useTyping(channelId);
   const batching = useAgentBatching(channelId, null, conversationId);
   const send = useSendMessage(channelId, null, { conversationId });
-  // the conversation's options (channels PLQ-464, DMs PLQ-465): a dialog from the header's name and "…" menu (D60)
+  // the conversation's options (channels PLQ-464, DMs PLQ-465): a dialog from the header's name and "…" menu (D61)
   const [detailsOpen, setDetailsOpen] = useState(false);
   useEffect(() => setDetailsOpen(false), [channelId]);
   const [handoff, setHandoff] = useState<{ prompt: string; agentId: Id | null } | null>(null);
@@ -486,7 +486,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
           <button
             type="button"
             className="min-w-16 flex-1 text-left sm:min-w-24"
-            // opens the conversation's options (PLQ-464 / PLQ-465, D60)
+            // opens the conversation's options (PLQ-464 / PLQ-465, D61)
             onClick={() => setDetailsOpen(true)}
             title={direct ? t('dmDetails') : t('channelDetails')}
             aria-haspopup="dialog"
@@ -634,7 +634,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
         />
       )}
 
-      {/* the conversation's options (PLQ-464 / PLQ-465) as a dialog (D60); a profile clicked in it stacks on top */}
+      {/* the conversation's options (PLQ-464 / PLQ-465) as a dialog (D61); a profile clicked in it stacks on top */}
       <Dialog open={detailsOpen} onClose={() => setDetailsOpen(false)} title={direct ? t('dmDetails') : t('channelDetails')} size="md">
         {direct ? (
           <DmOptions

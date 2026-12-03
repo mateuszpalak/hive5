@@ -36,7 +36,7 @@ export interface PersonProfileCardProps {
 /**
  * A person's compact profile: avatar, name, title, presence and local time, status, e-mail, org
  * role, "Write a message" and the full profile. The body of the profile popover and of the chat's
- * profile dialog (PLQ-463, D60); draws no surface of its own.
+ * profile dialog (PLQ-463, D61); draws no surface of its own.
  */
 export function PersonProfileCard({ userId, titleId, onAction, fullProfileLabel, heading: Heading = 'h2' }: PersonProfileCardProps) {
   const q = useMemberProfile(userId);

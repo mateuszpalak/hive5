@@ -61,7 +61,7 @@ export function DashboardPage() {
   const saved = resolveWidgets(dash);
   const q = useDashboard(projectId);
   const widgets = saved;
-  // "Customize the dashboard" (PLQ-443): a dialog from the header's "…" menu (D60); the all-hidden
+  // "Customize the dashboard" (PLQ-443): a dialog from the header's "…" menu (D61); the all-hidden
   // empty state opens it too
   const [customizing, setCustomizing] = useState(false);
   const openCustomize = () => setCustomizing(true);
