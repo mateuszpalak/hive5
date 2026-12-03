@@ -4,7 +4,7 @@
 `apps/web/src/modules/workflows/` for the UI). Shared files are read-only. See `docs/ARCHITECTURE.md`.
 
 Workflows with approval gates (PLAN §8): versioned graph definitions, a durable engine (state in
-Postgres, resumed after restart), nodes `start | end | agent | approval | condition | action | human_task`,
+Postgres, resumed after restart), nodes `start | end | agent | approval | condition | action | human_task | decision`,
 `{{variable}}` templating, live run diagram via WS topic `workflow.run:<id>`.
 
 ## Files
@@ -23,6 +23,7 @@ Postgres, resumed after restart), nodes `start | end | agent | approval | condit
 | `templates.ts` | built-in starting templates (Empty, Agent + approval, Feature delivery, Bugfix from Sentry, Code review PR) |
 | `catalog.ts` | what a workflow in the org can reference (agents, members, actions, remote agents): `GET /catalog` and the draft inventory |
 | `draft.ts` | PLQ-528: workflow draft from a plain-language description (prompt, parsing, sanitizing, bounded repairs) |
+| `long-flow.ts` | PLQ-561 (D57): which "Decide and report" mode a run uses (`resolveRunLongFlow`), the request its agent steps get |
 
 ## Graph format (`WorkflowGraph` from contracts)
 
@@ -246,3 +247,44 @@ the acting user's account, but: every agent step gets `context.provenance = { ki
 sourceId: runId, onBehalfOfOwner: false }` (the agents module must then drop owner-private knowledge,
 memories, personal integrations and auto-approved tools), and runs on the **server** runner,
 never on the owner's device, whatever the node or a handoff asks for. The step log says so.
+
+## Decision points and "Decide and report" per workflow (PLQ-561 part 5, D57)
+
+Migration `507_workflows_long_flow.sql`: `workflows.long_flow` (+ `long_flow_set_by`, `long_flow_set_at`)
+and `workflow_runs.long_flow`; existing rows stay NULL (`ask`).
+
+**Decision point** (`kind: 'decision'`, advisory, never a gate, D7). Config `{ question, agentSlug? |
+agentId?, context?, workspace? }`. Its options are its outgoing edges in graph order, lettered A-F
+(`decisionOptions`); the label is the edge's, else the target's. Edge conditions are ignored
+(`classifyEdge` → `option`: taken when it is the chosen `edgeId`). Validation: 2-6 edges (error),
+unlabelled edges, conditions and no recommending agent (warnings). The recommending agent is the
+node's agent, else the agent of the step that led here (`prev.agentId`); it gets one agent run
+(idempotency key of the step) and ends with `{"choice","reason","impact"}`, parsed as data.
+- `ask` mode (default): the step is `blocked` with `options`, `recommendation` and `waiting: true`;
+  the run principal and admins get a notification. `POST /runs/:runId/steps/:nodeId/choose {key,
+  comment?}` (run principal or admin, app session only, 403 for an API token) completes it with
+  `decidedBy: 'person'`; only an option of the node (400), only while it waits (409).
+- "Decide and report" mode: the recommendation is taken, recorded with
+  `agents.recordDecision` on the deciding agent run (`source: 'workflow_node'`, `workflowNodeId`,
+  checkpoint `stepAttempt`; flow = the workflow run) and the run continues on that edge
+  (`decidedBy: 'agent'`, `agentDecisionId`). An `irreversible` estimate, a missing / unknown option
+  or reason, a failed agent run or a refused record make the point wait for a person instead.
+- Turning a gate into a decision point is a removed gate (`approvalChanges`): 403 for a non-admin.
+  A draft (PLQ-528) never adds a decision point (repair error), so it never replaces a gate with one;
+  decision points already in the previous draft are kept.
+
+**Mode per workflow.** `PUT /:id/long-flow {longFlow: LongFlowSettings}`: the author or an admin
+(403 `workflowLongFlowAuthorOrAdmin`), switched on only in an app session (403
+`decideAndReportApiToken`); `{mode: 'ask'}` clears it. `resolveRunLongFlow` fixes the run's mode at
+start (`workflow_runs.long_flow`, `WorkflowRun.longFlow`; the reason when the default is not used
+goes to the start step's log):
+- by hand (`POST /:id/runs`, optional `longFlow`): the person's choice (`ask` always; on only in the
+  app as the payer or an admin), else the default when started in the app; an API token start asks;
+- event / schedule / webhook: the default only when the author set it (`long_flow_set_by`) and the
+  author pays (D9); still no owner authority (D5);
+- started by an agent: never. Service starts without `longFlow.via` do not get the default.
+Agent steps (single, multi-review) and decision points pass `LongFlowRequest { settings,
+enabledBy, via, flowId: run id }` to `runAgent`, so the agents module checks it again. "Plan first"
+is one stop per workflow run: the first agent step claims it (`claimPlanStop`), later ones get
+`planFirstAtStart: false`; a decision point never plans. A step handed off to another person asks.
+

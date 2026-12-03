@@ -5,6 +5,8 @@
 import type {
   Actor,
   Agent,
+  AgentDecision,
+  AgentDecisionInput,
   AgentRun,
   AgentRunEvent,
   AgentRunHandle,
@@ -73,7 +75,7 @@ function fakeRunModel(options: RunAgentOptions, agent: Agent | undefined): Pick<
   return { provider, model, reviewer: { spec, provider, model, reason: spec.kind === 'model' ? 'model' : 'other_provider', authors: options.context?.authorModels ?? [], skipped: [] } };
 }
 
-export class FakeAgents implements Pick<AgentsService, 'runAgent' | 'getAgent' | 'getAgentBySlug' | 'listAgents' | 'getRun'> {
+export class FakeAgents implements Pick<AgentsService, 'runAgent' | 'getAgent' | 'getAgentBySlug' | 'listAgents' | 'getRun' | 'recordDecision'> {
   agents: Agent[] = [];
   calls: { agentId: Id; options: RunAgentOptions; runId: Id }[] = [];
   runs = new Map<Id, AgentRun>();
@@ -190,6 +192,16 @@ export class FakeAgents implements Pick<AgentsService, 'runAgent' | 'getAgent' |
   }
   async getRun(runId: Id) {
     return this.runs.get(runId) ?? null;
+  }
+
+  /** PLQ-561: decisions recorded by decision points (like the agents module: only decide-and-report runs) */
+  decisions: { id: Id; runId: Id; flowId: Id; decision: AgentDecisionInput }[] = [];
+  async recordDecision(input: { runId: Id; decision: AgentDecisionInput }): Promise<AgentDecision> {
+    const call = this.calls.find((c) => c.runId === input.runId);
+    if (!call?.options.longFlow || call.options.longFlow.settings.mode !== 'decide_and_report') throw new Error('The run is not in "Decide and report" mode');
+    const id = crypto.randomUUID();
+    this.decisions.push({ id, runId: input.runId, flowId: call.options.longFlow.flowId ?? input.runId, decision: input.decision });
+    return { id } as AgentDecision;
   }
 }
 

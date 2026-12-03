@@ -1,13 +1,27 @@
-import type { Actor, Id, RunProvenance, JsonObject, KnowledgeDocType, Task, WorkflowGraph, WorkflowNode, WorkflowRun, WorkflowStepReview } from '@hive/contracts';
+import type {
+  Actor,
+  Id,
+  LongFlowRefusal,
+  RunProvenance,
+  StartWorkflowRunInput,
+  JsonObject,
+  KnowledgeDocType,
+  Task,
+  WorkflowGraph,
+  WorkflowNode,
+  WorkflowRun,
+  WorkflowStepReview,
+} from '@hive/contracts';
 import { toJson, toJsonObject, workflowStepIdempotencyKey } from '@hive/contracts';
 import type { ModuleContext, Queryable } from '../../sdk.ts';
 import { badRequest, conflict, forbidden, notFound, renderServerMessage, sm } from '../../sdk.ts';
 import { actionParams, artifactSpec, checkActionEffect, EXECUTORS, extractJsonBlock, rejectPathExists, renderInput, type ExecContext } from './executors.ts';
-import { hasErrors, indexGraph, validateGraph, type GraphIndex } from './graph.ts';
+import { decisionOptions, hasErrors, indexGraph, validateGraph, type GraphIndex } from './graph.ts';
 import { deriveRunStatus, edgesFrom, evaluateEdges, loopBody, plan, type NodeRuntime } from './planner.ts';
 import * as store from './store.ts';
 import { approversNeeded, cardSummary, excludedAuthors, gateDeciders, waitingFor, type AgentOpinion, type ChecklistItem, type GateCard } from './gate-rules.ts';
 import { CiStatusCache, TRUSTED_CI_KEY, ciTargetOfTask, evaluateStored, gateAuthors, gateEnv, levelsOf, memberMaps, pullRequestOfTask, resolveCiTarget, runProvenance, type GateEnv } from './gates.ts';
+import { describeLongFlowNote, resolveRunLongFlow, type WorkflowStartKind } from './long-flow.ts';
 import type { ApprovalDecisionEntry, EdgeStateMap, RunRow, StepOutcome, StepRow, WorkflowApproval, WorkflowArtifact, WorkflowRunView } from './types.ts';
 
 const TERMINAL = new Set<WorkflowRun['status']>(['succeeded', 'failed', 'cancelled']);
@@ -18,6 +32,13 @@ const LIVE_AGENT_RUN = new Set<string>(['pending', 'running', 'blocked', 'waitin
 /** max attempts of a node inside loops (protects against endless reject → redo cycles) */
 export const DEFAULT_MAX_ITERATIONS = 20;
 const LOG_FLUSH_MS = 600;
+
+/** PLQ-561 (D57): why a start by hand may not switch "Decide and report" on */
+const LONG_FLOW_REFUSALS: Record<LongFlowRefusal, ReturnType<typeof sm>> = {
+  api_token: sm('decideAndReportApiToken'),
+  agent: sm('decideAndReportAgent'),
+  not_payer_or_admin: sm('decideAndReportPayerOrAdmin'),
+};
 
 /** started by an event, a schedule or a webhook (also through a person's automation), not by hand */
 function isUnattendedStart(input: Pick<StartRunInput, 'startedBy' | 'provenance'>): boolean {
@@ -37,6 +58,8 @@ export interface StartRunInput {
   idempotencyKey?: string;
   /** v3: why the run starts (derived from `startedBy` when absent) */
   provenance?: RunProvenance;
+  /** PLQ-561 (D57): a start by hand: the person's client and choice ("Decide and report") */
+  longFlow?: StartWorkflowRunInput['longFlow'];
 }
 
 /** A gate's rules card as shown in the task panel / PR context. */
@@ -329,6 +352,21 @@ export class WorkflowEngine {
     // PLQ-414: an event / schedule start pays from the workflow author's limit, but the author did
     // not set up that trigger (e.g. someone else's automation): no owner authority then
     const provenance = isUnattendedStart(input) && input.startedBy.kind === 'user' && input.startedBy.id !== actingUserId ? { ...derived, onBehalfOfOwner: false } : derived;
+    // PLQ-561 (D57): the run's "Decide and report" mode, fixed now (see long-flow.ts)
+    const startKind: WorkflowStartKind = input.startedBy.kind === 'agent' || input.provenance?.kind === 'agent' ? 'agent' : isUnattendedStart(input) ? 'unattended' : 'manual';
+    const starterId = input.startedBy.kind === 'user' ? input.startedBy.id : null;
+    const mode = resolveRunLongFlow({
+      workflowDefault: def.longFlow ?? null,
+      start: startKind,
+      authorId: def.createdBy,
+      payerId: actingUserId,
+      starterId,
+      starterRole: starterId && startKind === 'manual' ? await this.#ctx.identity.getOrgRole(starterId, input.orgId) : null,
+      via: input.longFlow?.via ?? null,
+      requested: input.longFlow?.settings ?? null,
+    });
+    if (!mode.ok) throw forbidden(LONG_FLOW_REFUSALS[mode.reason]);
+    const modeLog = mode.note ? `[${clock()}] ${describeLongFlowNote(mode.note)}\n` : mode.longFlow ? `[${clock()}] "Decide and report": the agents decide their own questions and report them\n` : '';
 
     const run = await this.#ctx.db.begin(async (tx) => {
       const row = await store.insertRun(tx, {
@@ -342,12 +380,13 @@ export class WorkflowEngine {
         actingUserId,
         idempotencyKey: key,
         provenance,
+        longFlow: mode.longFlow,
       });
       if (!row) return null; // lost a race against a start with the same key
       await store.insertSteps(
         tx,
         row.id,
-        graph.nodes.map((n) => ({ nodeId: n.id, nodeKind: n.kind, attempt: 1 })),
+        graph.nodes.map((n) => ({ nodeId: n.id, nodeKind: n.kind, attempt: 1, ...(n.kind === 'start' && modeLog ? { log: modeLog } : {}) })),
       );
       return row;
     });
@@ -361,7 +400,13 @@ export class WorkflowEngine {
       actor: input.startedBy,
       action: 'workflow.run.started',
       target: run.id,
-      data: { workflowId: def.id, version: def.version, provenance: toJsonObject(provenance) },
+      data: {
+        workflowId: def.id,
+        version: def.version,
+        provenance: toJsonObject(provenance),
+        decisionMode: mode.longFlow ? 'decide_and_report' : 'ask',
+        ...(mode.longFlow ? { longFlowSource: mode.longFlow.source } : {}),
+      },
     });
     if (taskId) void this.#track(this.#linkRunToTask(taskId, run.id));
     await this.#emit(run, { steps: [], run: true }, def.name);
@@ -610,7 +655,9 @@ export class WorkflowEngine {
         const runtime = new Map<string, NodeRuntime>(latest.map((s) => [s.nodeId, { status: s.id === stepId ? 'blocked' : s.status, attempt: s.attempt }]));
         const status = deriveRunStatus(runtime) === 'running' ? 'running' : 'blocked';
         const updatedRun = status !== run.status ? await store.updateRun(tx, run.id, { status }) : run;
-        return { run: updatedRun, changed, runChanged: status !== run.status, advance: false };
+        // PLQ-561: a decision point waits for a person to choose an option
+        const choice = node?.kind === 'decision' ? { nodeId: step.nodeId, title: node.label || step.nodeId, question: String(outcome.output?.['question'] ?? '') } : undefined;
+        return { run: updatedRun, changed, runChanged: status !== run.status, advance: false, ...(choice ? { choice } : {}) };
       }
 
       if (outcome.status === 'needs_review') {
@@ -722,6 +769,7 @@ export class WorkflowEngine {
     for (const id of toAbort) await this.#abortStep(id);
     await this.#emit(result.run, { steps: result.changed, run: result.runChanged });
     if ('review' in result && result.review) await this.#requestReview(result.run, result.review);
+    if ('choice' in result && result.choice) await this.#requestChoice(result.run, result.choice);
     if (result.advance) await this.#advanceLocked(result.run.id);
   }
 
@@ -766,6 +814,81 @@ export class WorkflowEngine {
     } catch (err) {
       this.#ctx.log.warn({ err, runId: run.id }, 'review request notification failed');
     }
+  }
+
+  /** PLQ-561 (D57): a decision point waits for a person: the people who may choose get a notification. */
+  async #requestChoice(run: RunRow, choice: { nodeId: string; title: string; question: string }): Promise<void> {
+    try {
+      const userIds = await this.reviewersOf(run);
+      const workflowName = await this.#workflowName(run.workflowId);
+      for (const userId of userIds) {
+        const locale = await this.#ctx.identity.localeOf(userId);
+        await this.#ctx.bus.emit(
+          'notification',
+          {
+            notification: {
+              id: crypto.randomUUID(),
+              // waiting for a person (PLQ-411): like a gate or a review
+              kind: 'approval',
+              title: renderServerMessage(locale, sm('notify.workflowChoice', { title: choice.title })),
+              body: `${workflowName}: ${choice.question.slice(0, 200)}`,
+              link: `/workflows/runs/${run.id}`,
+              createdAt: now(),
+            },
+          },
+          { audience: { users: [userId] } },
+        );
+      }
+    } catch (err) {
+      this.#ctx.log.warn({ err, runId: run.id }, 'decision point notification failed');
+    }
+  }
+
+  /**
+   * PLQ-561 (D57): a person chooses an option of a decision point that waits (`ask` mode, or an
+   * agent that could not or may not decide). Not a gate (D7): no rules card, no approvers list;
+   * the caller checks who may choose. The option must be one of the node's outgoing edges.
+   */
+  async chooseOption(input: { runId: Id; nodeId: string; key: string; actingUserId: Id; comment?: string }): Promise<WorkflowRunView> {
+    const user = await this.#ctx.identity.getUser(input.actingUserId);
+    const who = user?.name ?? input.actingUserId;
+    const comment = input.comment?.trim() || null;
+    const orgId = await this.#track(
+      this.#withLock(input.runId, async () => {
+        const run = await store.getRunRow(this.#ctx.db, input.runId);
+        if (!run) throw notFound(sm('runNotFound'));
+        if (TERMINAL.has(run.status)) throw conflict(sm('runAlreadyFinished'));
+        const step = (await store.latestSteps(this.#ctx.db, run.id)).find((st) => st.nodeId === input.nodeId);
+        if (!step || step.nodeKind !== 'decision' || step.status !== 'blocked') throw conflict(sm('stepNotWaitingChoice'));
+        const graph = await this.graphFor(run.workflowId, run.workflowVersion);
+        const option = decisionOptions(graph, input.nodeId).find((o) => o.key === input.key);
+        if (!option) throw badRequest(sm('unknownDecisionOption'));
+        await this.#completeLocked(step.id, {
+          status: 'succeeded',
+          output: {
+            ...(step.output ?? {}),
+            waiting: false,
+            choice: option.key,
+            choiceLabel: option.label,
+            edgeId: option.edgeId,
+            decidedBy: 'person',
+            decidedById: input.actingUserId,
+            decidedByName: user?.name ?? null,
+            ...(comment ? { comment } : {}),
+          },
+          log: `${who} chose ${option.key}. ${option.label}${comment ? `: ${comment}` : ''}`,
+        });
+        return run.orgId;
+      }),
+    );
+    await this.#ctx.audit({
+      orgId,
+      actor: { kind: 'user', id: input.actingUserId },
+      action: 'workflow.decision.chosen',
+      target: input.runId,
+      data: { nodeId: input.nodeId, key: input.key },
+    });
+    return (await this.view(input.runId))!;
   }
 
   /** Mark running/blocked steps (except `exceptId`) as interrupted; returns changed rows. */
@@ -1550,6 +1673,10 @@ export class WorkflowEngine {
       }
       if (agentRun && LIVE_AGENT_RUN.has(String(agentRun.status))) return { kind: 'requeue', inheritKey: true, log: 'Resumed after a server restart; joining the running agent run' };
       return { kind: 'requeue', inheritKey: false, log: 'Resumed after a server restart' };
+    }
+    if (st.nodeKind === 'decision' && typeof st.meta['agentRunId'] === 'string') {
+      // PLQ-561: re-attach to the recommending agent run (same key returns it), then decide again
+      return { kind: 'requeue', inheritKey: true, log: 'Resumed after a server restart; joining the agent run that recommends' };
     }
     if (st.nodeKind === 'approval' && typeof st.meta['approvalId'] === 'string') {
       // approval row exists → the gate was opened, just mark it blocked

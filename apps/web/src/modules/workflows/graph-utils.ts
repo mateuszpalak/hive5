@@ -53,6 +53,12 @@ export function nodeSubtitle(node: Pick<WorkflowNode, 'kind' | 'config'>, names:
       return str(c['action']) || tr('subtitle.pickAction');
     case 'human_task':
       return str(c['title']) || tr('subtitle.task');
+    case 'decision': {
+      const id = str(c['agentId']);
+      const slug = str(c['agentSlug']);
+      const agent = names.agents?.get(id) ?? names.agents?.get(slug) ?? slug;
+      return agent ? tr('subtitle.decisionAgent', { agent }) : tr('subtitle.decisionPrevAgent');
+    }
     case 'end':
       return c['outcome'] === 'failed' ? tr('subtitle.endsWithError') : '';
     default:
@@ -73,10 +79,12 @@ export function latestSteps(steps: RunStep[]): Record<string, RunStep> {
 const APPROVE = new Set(['approve', 'approved', 'zatwierdzono', 'tak', 'yes']);
 const REJECT = new Set(['reject', 'rejected', 'odrzucono', 'nie', 'no']);
 
-export type EdgeKind = 'approve' | 'reject' | 'true' | 'false' | 'else' | 'always' | 'expression';
+export type EdgeKind = 'approve' | 'reject' | 'true' | 'false' | 'else' | 'always' | 'expression' | 'option';
 
 /** Mirror of the server's edge shorthand classification (graph.ts → classifyEdge). */
 export function edgeKind(edge: Pick<WorkflowEdge, 'condition'>, sourceKind: WorkflowNodeKind | undefined): EdgeKind {
+  // PLQ-561: every edge leaving a decision point is one of its options
+  if (sourceKind === 'decision') return 'option';
   const raw = (edge.condition ?? '').trim().toLowerCase();
   if (!raw) return sourceKind === 'approval' ? 'approve' : 'always';
   if (['else', 'inaczej', 'default'].includes(raw)) return 'else';
@@ -131,6 +139,8 @@ export function edgeLabel(edge: WorkflowEdge, sourceKind: WorkflowNodeKind | und
       return tr('edge.else');
     case 'expression':
       return edge.condition && edge.condition.length > 28 ? `${edge.condition.slice(0, 26)}…` : edge.condition;
+    case 'option':
+      return tr('edge.option');
     default:
       return undefined;
   }
@@ -281,6 +291,7 @@ export function defaultNode(kind: WorkflowNodeKind, id: string, position: { x: n
     condition: { expression: '' },
     action: { action: '', params: {} },
     human_task: { title: '', instruction: '', assignee: 'starter' },
+    decision: { question: '' },
   };
   return { id, kind, label: NODE_KIND_META[kind].label, position, config: configs[kind] };
 }
@@ -323,6 +334,19 @@ export function graphToWorkflowFile(graph: WorkflowGraph, agentSlugById: Readonl
       ...(e.label !== undefined ? { label: e.label } : {}),
     })),
   };
+}
+
+/**
+ * PLQ-561 (D57): the options of a decision point, as the server letters them (graph.ts →
+ * decisionOptions): its outgoing edges in graph order, A-F, labelled by the edge or its target.
+ */
+export const DECISION_KEYS = ['A', 'B', 'C', 'D', 'E', 'F'] as const;
+export function decisionOptions(graph: WorkflowGraph, nodeId: string): { key: (typeof DECISION_KEYS)[number]; label: string; edgeId: string; target: string }[] {
+  const labels = new Map(graph.nodes.map((n) => [n.id, n.label || n.id]));
+  return graph.edges
+    .filter((e) => e.source === nodeId && labels.has(e.target))
+    .slice(0, DECISION_KEYS.length)
+    .map((e, i) => ({ key: DECISION_KEYS[i]!, label: (e.label?.trim() || labels.get(e.target) || e.target).slice(0, 120), edgeId: e.id, target: e.target }));
 }
 
 /** Approval gates a non-admin may not change (every gate of the saved definition). */

@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { ChevronRight, Play, Plus, Trash2 } from 'lucide-react';
-import { jsonObjectSchema, jsonValueSchema, type Id, type Json, type JsonObject, type WorkflowGraph } from '@hive/contracts';
-import { useSession } from '@/shell';
+import { jsonObjectSchema, jsonValueSchema, type Id, type Json, type JsonObject, type LongFlowSettingsInput, type WorkflowGraph, type WorkflowLongFlowDefault } from '@hive/contracts';
+import { useServerCapability, useSession } from '@/shell';
 import { Button, Dialog, Field, Input, Select, Textarea, toast } from '@/ui';
 import { useProjectTasks, useStartRun } from './api';
+import { invalidBudgetFields, LongFlowFields, longFlowDraft, longFlowSettingsOf, type LongFlowDraft } from './LongFlowSettings';
 import { workflowsMessages } from './messages';
 
 const { t: tr, rich } = workflowsMessages;
@@ -72,6 +73,17 @@ export function parseContextJson(text: string): { ok: true; context: JsonObject 
   return object.success ? { ok: true, context: object.data } : { ok: false, error: tr('invalidJson', { message: tr('expectedObject') }) };
 }
 
+/**
+ * PLQ-561 (D57): what the start sends about "Decide and report". Nothing when the person kept the
+ * workflow's default as it is (the server applies it); `{ mode: 'ask' }` to switch it off for this
+ * run; the settings when they switched it on or changed them.
+ */
+export function startLongFlow(draft: LongFlowDraft, workflowDefault: WorkflowLongFlowDefault | null | undefined): LongFlowSettingsInput | undefined {
+  const chosen = longFlowSettingsOf(draft);
+  const fallback = longFlowSettingsOf(longFlowDraft(workflowDefault?.settings));
+  return JSON.stringify(chosen) === JSON.stringify(fallback) ? undefined : chosen;
+}
+
 export function rowsToContext(rows: Row[]): JsonObject {
   const out: JsonObject = {};
   for (const r of rows) if (r.key.trim()) out[r.key.trim()] = parseContextValue(r.value);
@@ -87,9 +99,11 @@ export function StartRunDialog({
 }: {
   open: boolean;
   onClose: () => void;
-  workflow: { id: Id; name: string; projectId: Id | null; graph?: WorkflowGraph };
+  workflow: { id: Id; name: string; projectId: Id | null; graph?: WorkflowGraph; longFlow?: WorkflowLongFlowDefault | null };
   initialTaskId?: string | undefined;
 }) {
+  const longFlowSupported = useServerCapability('workflow-decide-and-report') === true;
+  const [longFlow, setLongFlow] = useState<LongFlowDraft>(() => longFlowDraft(workflow.longFlow?.settings));
   const inputs = startInputs(workflow.graph);
   const { projects, project } = useSession();
   const navigate = useNavigate();
@@ -108,8 +122,9 @@ export function StartRunDialog({
       setProjectId(workflow.projectId ?? project?.id ?? '');
       setTaskId(initialTaskId ?? '');
       setRows(initialRows(startInputs(workflow.graph)));
+      setLongFlow(longFlowDraft(workflow.longFlow?.settings));
     }
-  }, [open, workflow.projectId, project?.id, initialTaskId, workflow.graph]);
+  }, [open, workflow.projectId, project?.id, initialTaskId, workflow.graph, workflow.longFlow]);
 
   const submit = async () => {
     let context: JsonObject;
@@ -127,8 +142,19 @@ export function StartRunDialog({
       toast.error(tr('fillInTheRequiredData'), { description: missing.map((i) => i.label).join(', ') });
       return;
     }
+    if (longFlow.on && invalidBudgetFields(longFlow.budget).length) {
+      toast.error(tr('longFlow.fixBudget'));
+      return;
+    }
+    const chosenLongFlow = longFlowSupported ? startLongFlow(longFlow, workflow.longFlow) : undefined;
     try {
-      const run = await start.mutateAsync({ workflowId: workflow.id, projectId: projectId || null, taskId: taskId.trim() || null, context });
+      const run = await start.mutateAsync({
+        workflowId: workflow.id,
+        projectId: projectId || null,
+        taskId: taskId.trim() || null,
+        context,
+        ...(chosenLongFlow ? { longFlow: chosenLongFlow } : {}),
+      });
       toast.success(tr('workflowStarted'), { description: workflow.name });
       onClose();
       void navigate({ to: '/workflows/runs/$runId', params: { runId: run.id } });
@@ -194,6 +220,12 @@ export function StartRunDialog({
               </Field>
             ) : null,
           )}
+        {longFlowSupported && (
+          <section className="rounded-lg border border-border p-3" aria-label={tr('longFlow.switch')}>
+            <LongFlowFields value={longFlow} onChange={setLongFlow} />
+            {workflow.longFlow && !longFlow.on && <p className="mt-2 text-xs text-muted">{tr('longFlow.offForThisRun')}</p>}
+          </section>
+        )}
         {/* the raw key/value context is for people who write workflows, so out of the way by default */}
         <details className="group rounded-lg border border-border" open={advanced} onToggle={(e) => setAdvanced((e.currentTarget as HTMLDetailsElement).open)}>
           <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-muted hover:text-fg focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
