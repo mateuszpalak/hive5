@@ -8,6 +8,7 @@ const push = vi.fn();
 const session = vi.fn();
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
+  ...(await vi.importActual<object>('@/lib/shortcuts')),
   api: { get: (...a: unknown[]) => get(...a), post: (...a: unknown[]) => post(...a) },
   useSession: () => session(),
   useWsEvent: vi.fn(),
@@ -60,7 +61,6 @@ describe('AskAgentWidget', () => {
     await screen.findByRole('button', { name: 'Agent: Bug Triager. Zmień agenta' });
     expect(screen.queryByRole('combobox')).toBeNull();
     expect(screen.queryByText('Bez projektu')).toBeNull();
-    expect(screen.getByText(/w projekcie Projekt testowy/)).toBeTruthy();
     expect(await send('Sprawdź zgłoszenie')).toBe('Sprawdź zgłoszenie\n\n_Projekt: Projekt testowy_');
   });
 
@@ -69,5 +69,71 @@ describe('AskAgentWidget', () => {
     renderWidget();
     expect(await send('Sprawdź zgłoszenie')).toBe('Sprawdź zgłoszenie');
     expect(screen.queryByText(/w projekcie/)).toBeNull();
+  });
+});
+
+describe('AskAgentWidget hint', () => {
+  it('says only "/ to start": no limit and no project', async () => {
+    session.mockReturnValue({ org: { id: 'org-1' }, projects: PROJECTS, project: PROJECTS[1] });
+    renderWidget();
+    const box = await screen.findByPlaceholderText('Poproś Bug Triager o…');
+    const hint = document.getElementById(box.getAttribute('aria-describedby')!)!;
+    expect(hint.textContent).toBe('/ aby zacząć');
+    expect(screen.queryByText(/limicie|w projekcie|Projekt testowy/)).toBeNull();
+  });
+});
+
+describe('AskAgentWidget "/" shortcut', () => {
+  const press = (target: EventTarget, init: KeyboardEventInit = {}) => {
+    const e = new KeyboardEvent('keydown', { key: '/', code: 'Slash', bubbles: true, cancelable: true, ...init });
+    target.dispatchEvent(e);
+    return e;
+  };
+
+  beforeEach(() => session.mockReturnValue({ org: { id: 'org-1' }, projects: PROJECTS, project: null }));
+
+  it('puts the cursor in the composer without typing the "/"', async () => {
+    renderWidget();
+    const box = (await screen.findByPlaceholderText('Poproś Bug Triager o…')) as HTMLTextAreaElement;
+    fireEvent.change(box, { target: { value: 'draft' } });
+    box.blur();
+    const e = press(document.body);
+    expect(document.activeElement).toBe(box);
+    expect(e.defaultPrevented).toBe(true);
+    expect(box.value).toBe('draft');
+    expect(box.selectionStart).toBe(5);
+  });
+
+  it('leaves "/" alone while typing in another field', async () => {
+    renderWidget();
+    await screen.findByPlaceholderText('Poproś Bug Triager o…');
+    const other = document.createElement('input');
+    document.body.append(other);
+    other.focus();
+    const e = press(other);
+    expect(document.activeElement).toBe(other);
+    expect(e.defaultPrevented).toBe(false);
+    other.remove();
+  });
+
+  it('leaves "/" alone during IME composition, with ⌘ / Ctrl / ⌥, for "?" and while a menu or dialog is open', async () => {
+    renderWidget();
+    await screen.findByPlaceholderText('Poproś Bug Triager o…');
+    for (const init of [{ isComposing: true }, { keyCode: 229 }, { metaKey: true }, { ctrlKey: true }, { altKey: true }, { key: '?', shiftKey: true }]) {
+      const e = press(document.body, init);
+      expect(e.defaultPrevented, JSON.stringify(init)).toBe(false);
+      expect(document.activeElement).toBe(document.body);
+    }
+    const menu = document.createElement('div');
+    menu.setAttribute('role', 'menu');
+    document.body.append(menu);
+    expect(press(document.body).defaultPrevented).toBe(false);
+    menu.remove();
+    const dialog = document.createElement('div');
+    dialog.setAttribute('aria-modal', 'true');
+    document.body.append(dialog);
+    expect(press(document.body).defaultPrevented).toBe(false);
+    dialog.remove();
+    expect(document.activeElement).toBe(document.body);
   });
 });
