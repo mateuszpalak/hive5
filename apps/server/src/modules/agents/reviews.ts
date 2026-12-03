@@ -16,12 +16,14 @@ import {
   type ResultReviewStatus,
   type ResultVersionReviewer,
   type ResultVersionStatus,
+  type RunSnapshot,
+  deviceWorkspace,
 } from '@hive/contracts';
 import type { Localizable, ModuleContext, Queryable } from '../../sdk.ts';
 import { conflict, forbidden, HttpError, notFound, sm } from '../../sdk.ts';
 import { createRunAccess } from './access.ts';
 import * as repo from './repo.ts';
-import { ReviewGit, ReviewGitError, resultRef } from './review-git.ts';
+import { ReviewGit, ReviewGitError, resultRef, reviewGitFor } from './review-git.ts';
 import type { AgentRunDetails } from './types.ts';
 import type { WorkspaceInfo } from './workspace.ts';
 
@@ -29,7 +31,9 @@ import type { WorkspaceInfo } from './workspace.ts';
  * PLQ-429 result reviews (see `packages/contracts/src/result-review.ts`).
  *
  * The run manager calls `beginRun` once the task worktree of a server run is ready (snapshot
- * before the turn, kept in `agent_runs.start_commit`) and `completeRun` when the run ends: a turn
+ * before the turn, kept in `agent_runs.start_commit`), `beginDeviceRun` when a device reports the
+ * snapshot it took before a device run (PLQ-572: the worktree and every git operation stay on the
+ * device, `ReviewGit` reaches them there), and `completeRun` when the run ends: a turn
  * that changed the worktree adds the next version to the worktree's open review (or opens one with
  * the start snapshot as its base). People accept the latest version, ask for a revision (the
  * agent's next turn in the same session, paid by the person who asks, PLQ-414) or, after
@@ -157,7 +161,7 @@ export class ResultReviews {
 
   constructor(ctx: ModuleContext, opts: { git?: ReviewGit } = {}) {
     this.#ctx = ctx;
-    this.#git = opts.git ?? new ReviewGit();
+    this.#git = opts.git ?? reviewGitFor(ctx);
     this.#access = createRunAccess(ctx);
   }
 
@@ -192,6 +196,18 @@ export class ResultReviews {
     } catch (err) {
       this.#ctx.log.warn({ err, runId }, 'result review: snapshot before the turn failed');
     }
+  }
+
+  /**
+   * PLQ-572 (D60 i1): the device took the snapshot before a device run (`run.snapshot`): the run's
+   * worktree becomes `device:<deviceId>:<path>` and the snapshot its start commit. A run continued
+   * after a pause keeps its first snapshot. Only the run's own device can report it.
+   */
+  async beginDeviceRun(runId: Id, snapshot: Omit<RunSnapshot, 't' | 'runId'>): Promise<void> {
+    const [run] = await this.#ctx.db<{ runner: string; startCommit: string | null }[]>`SELECT runner, start_commit FROM agent_runs WHERE id = ${runId}`;
+    if (!run?.runner.startsWith('device:') || run.startCommit) return;
+    const workspace = deviceWorkspace(run.runner.slice('device:'.length), snapshot.cwd);
+    await this.#ctx.db`UPDATE agent_runs SET cwd = ${workspace}, start_commit = ${snapshot.commit} WHERE id = ${runId} AND start_commit IS NULL`;
   }
 
   /** After the run: a new version when the turn changed the worktree. */
@@ -460,8 +476,7 @@ export class ResultReviews {
       const result = await this.#git.diff(found.row.workspace, from ? from.commitSha : found.row.baseSha, to.commitSha);
       return { reviewId, from: from ? from.version : null, to: to.version, ...result };
     } catch (err) {
-      if (err instanceof ReviewGitError) throw new HttpError(410, 'gone', err.message);
-      throw err;
+      throw reviewGitHttpError(err);
     }
   }
 
@@ -570,7 +585,9 @@ export class ResultReviews {
     if (active) refuse(sm('agentWorkingInDirectory'));
     if (!this.#git.isRepository(row.workspace)) throw new HttpError(410, 'gone', sm('workingDirectoryTaskNoLongerExists'));
     const merged = await this.#locked(row.workspace, async () => {
-      const now = await this.#git.snapshot(row.workspace);
+      const now = await this.#git.snapshot(row.workspace).catch((err: unknown) => {
+        throw reviewGitHttpError(err);
+      });
       if (now.tree !== latest.treeSha) refuse(sm('workingDirectoryChanged'));
       const message = `${row.agentName}: result v${version} (accepted by ${actor.name})\n\nHive5 result review ${reviewId}`;
       const commit = await this.#git.commitToBranch(row.workspace, { tree: latest.treeSha, message });
@@ -622,6 +639,12 @@ export class ResultReviews {
       { audience: direct ? { users: people } : { org: row.orgId } },
     );
   }
+}
+
+/** a git failure of a review as an HTTP error: the worktree is gone (410) or its device is out of reach (503, PLQ-572) */
+export function reviewGitHttpError(err: unknown): unknown {
+  if (!(err instanceof ReviewGitError)) return err;
+  return err.code === 'device-unavailable' ? new HttpError(503, 'unavailable', err.message) : new HttpError(410, 'gone', err.message);
 }
 
 const CARRIED_CONTEXT_KEYS = ['projectId', 'taskId', 'workspace', 'channelId', 'threadId', 'conversationId', 'conversationKey', 'workflowRunId', 'acceptanceCriteria'] as const;

@@ -1,6 +1,7 @@
 import {
   changeAgentDecisionSchema,
   exhaustedLimitWindow,
+  parseDeviceWorkspace,
   resolveRunPayer,
   type AgentDecision,
   type AgentDecisionChangeConflict,
@@ -375,7 +376,8 @@ export class DecisionChanges {
     const provider = run.provider || 'claude';
     const sameSession = await this.#sessionOf(run, actor.id, provider);
     const delivery: AgentDecisionChangeDelivery = sameSession ? 'turn' : 'new_run';
-    const cwd = !run.runner.startsWith('device:') && run.cwd ? run.cwd : null;
+    // a server worktree, or (PLQ-572) the device repository a device run's review is kept for
+    const cwd = run.cwd && run.runner.startsWith('device:') === Boolean(parseDeviceWorkspace(run.cwd)) ? run.cwd : null;
     const review = cwd ? await this.#deps.reviews.openFor(d.orgId, cwd) : null;
     const message = this.#message(d, actor.name, sameSession ? null : { run, review: review ? { id: review.id, version: review.latestVersion } : null });
     const longFlow = await this.#flowOf(d, run.id, actor.id);

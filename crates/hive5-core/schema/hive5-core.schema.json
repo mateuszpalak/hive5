@@ -18,7 +18,8 @@
     "sandbox-network",
     "seatbelt",
     "egress-mcp",
-    "judge"
+    "judge",
+    "review-git"
   ],
   "x-results": {
     "server.hello": {
@@ -122,6 +123,9 @@
     },
     "judge.run": {
       "$ref": "#/$defs/JudgeResult"
+    },
+    "review.git": {
+      "$ref": "#/$defs/ReviewGitResult"
     }
   },
   "x-notifications": {
@@ -3613,6 +3617,133 @@
         "durationMs"
       ],
       "description": "`judge.run` result"
+    },
+    "ReviewGitResult": {
+      "type": "object",
+      "properties": {
+        "head": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tree": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sha": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "branch": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "exists": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "files": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/ReviewFileChange"
+          }
+        },
+        "patches": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/ReviewPatch"
+          }
+        },
+        "url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "description": "The answer to a `review.git` request; which fields are set depends on `op` ([`ReviewOp`])."
+    },
+    "ReviewFileChange": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "oldPath": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "change": {
+          "$ref": "#/$defs/ReviewFileChangeKind"
+        },
+        "additions": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "deletions": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "binary": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "path",
+        "oldPath",
+        "change",
+        "additions",
+        "deletions",
+        "binary"
+      ],
+      "description": "`ResultFileChange` in `@hive/contracts`."
+    },
+    "ReviewFileChangeKind": {
+      "type": "string",
+      "enum": [
+        "added",
+        "modified",
+        "deleted",
+        "renamed"
+      ]
+    },
+    "ReviewPatch": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "patch": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "null: larger than 256 KiB (the review shows \"too large\")"
+        }
+      },
+      "required": [
+        "path",
+        "patch"
+      ]
     }
   },
   "$ref": "#/$defs/ServerFrame"

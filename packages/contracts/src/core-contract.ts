@@ -50,6 +50,8 @@ export const CORE_CAPABILITIES = [
   'egress-mcp',
   /** `judge.run` and the runner's `judge.start`: one short tool-less model turn on the device user's login (PLQ-571) */
   'judge',
+  /** `review.git`: result review snapshots, bounded diffs and the accepted commit in a repository on the device (PLQ-572) */
+  'review-git',
 ] as const;
 export type CoreCapability = (typeof CORE_CAPABILITIES)[number];
 
