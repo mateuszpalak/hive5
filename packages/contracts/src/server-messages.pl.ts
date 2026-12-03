@@ -146,6 +146,9 @@ export const SERVER_MESSAGES_PL: ServerTranslation<typeof SERVER_MESSAGES_EN> = 
   agentDecisionAppOnly: 'Decyzję agenta zostawia lub zmienia osoba w aplikacji Hive5; token API (skrypt, MCP, agent) nie może tego zrobić',
   agentDecisionNotYours: 'Decyzję agenta zostawia lub zmienia osoba, której ją zgłoszono, członek jej rozmowy lub administrator',
   agentDecisionAlreadyChanged: 'Ktoś już zmienił tę decyzję',
+  // PLQ-576 (D60): loginy dostawców są na urządzeniach osoby, nie na serwerze
+  serverLoginDisabled:
+    'Logowanie na serwerze jest wyłączone: agenty działają na Twoich urządzeniach, na loginie {provider} tego urządzenia. Zaloguj się tam (w terminalu: claude) i sparuj urządzenie w Ustawienia → Urządzenia.',
   unknownProvider: 'Nieznany dostawca',
   providerNotInstalled: 'Dostawca "{provider}" nie jest zainstalowany',
   providerWillAvailableSoon: 'Ten dostawca będzie wkrótce dostępny',

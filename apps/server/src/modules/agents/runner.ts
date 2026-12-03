@@ -784,14 +784,15 @@ export class RunManager {
     if (spec.kind === 'model') return chooseReviewer({ spec, authors, agent, candidates: [] });
     // device runs use the device's own provider login: the server cannot see it
     const requested = options.runnerTarget?.trim() || (typeof context['runnerTarget'] === 'string' ? context['runnerTarget'] : '') || agent.runnerTarget || RUNNER_SERVER;
-    const onServer = parseRunnerTarget(requested)?.kind === 'server';
+    // PLQ-575: a `server` target means the server only in the transitional mode (else the payer's device)
+    const onServer = this.serverAgents && parseRunnerTarget(requested)?.kind === 'server';
     const candidates: ReviewerCandidate[] = [];
     for (const p of (await providers.info()).filter((x) => x.available)) {
       const limits = (await providers.latestLimits([payerId], p.id).catch(() => null))?.get(payerId) ?? null;
       const hit = limitPauseWindow(limits);
       let skip: ReviewerSkip | undefined = hit ? { provider: p.id, why: 'limit', window: hit.label, usedPercent: hit.usedPercent } : undefined;
       if (!skip && onServer) {
-        const account = await providers.status(payerId, p.id).catch(() => null);
+        const account = await providers.serverStatus(payerId, p.id).catch(() => null);
         if (!account?.connected) skip = { provider: p.id, why: 'no_account' };
       }
       candidates.push({ id: p.id, models: p.models.map((m) => m.id), ...(skip ? { skip } : {}) });
@@ -1238,7 +1239,7 @@ export class RunManager {
         // limits pushed by the CLI (hive5-core / device / SDK runs) feed the executor's limits
         if (event.type === 'rate_limit') {
           void this.#d.providers
-            .recordLimits(live.executorUserId, event.limits.provider || 'claude', event.limits)
+            .recordLimits(live.executorUserId, event.limits.provider || 'claude', event.limits, { runId })
             .catch((err: unknown) => ctx.log.warn({ err, runId }, 'recording pushed limits failed'));
           this.#noteLimits(live, event.limits);
         }
@@ -1924,7 +1925,7 @@ export class RunManager {
       if (egress && !egress.byDefault) throw new RunError(EGRESS_SDK_UNSUPPORTED);
       if (egress) emit({ type: 'thinking', text: EGRESS_DEFAULT_SDK });
       await this.#recordNetwork(runId, agent, options, false, emit);
-      const account = await providers.status(live.executorUserId, agent.provider);
+      const account = await providers.serverStatus(live.executorUserId, agent.provider);
       if (!account.connected) {
         throw new RunError(
           account.error && account.error !== 'Soon'
@@ -2222,7 +2223,7 @@ export class RunManager {
       await repo.updateRun(ctx.db, runId, { runtime: 'core' });
       const codex = agent.provider === 'codex';
       if (agent.provider !== 'claude' && !codex) throw new RunError(`Hive5 Core does not support the provider "${agent.provider}".`);
-      const account = await providers.status(live.executorUserId, agent.provider);
+      const account = await providers.serverStatus(live.executorUserId, agent.provider);
       if (!account.connected) {
         throw new RunError(
           account.error && account.error !== 'Soon'

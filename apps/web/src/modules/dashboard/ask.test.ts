@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { askableAgents, askBody, askLink, askOnMessage, defaultAgent, type AskAgent, type AskProgress } from './ask';
+import { askableAgents, askBody, askLink, askOnMessage, defaultAgent, isAskKey, type AskAgent, type AskProgress } from './ask';
 
 const agent = (id: string, p: Partial<AskAgent> = {}): AskAgent => ({ id, slug: id, name: id.toUpperCase(), avatar: null, role: '', ...p });
 
@@ -64,5 +64,20 @@ describe('progress from chat events', () => {
       note: 'Agent jest wyłączony.',
     });
     expect(askOnMessage(base, msg({ metadata: { streaming: false, payerBlocked: 'no_account' } }))).toMatchObject({ status: 'failed' });
+  });
+});
+
+describe('the "/" key', () => {
+  const key = (init: Partial<KeyboardEvent>) => ({ key: '/', code: 'Slash', metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, ...init });
+  it('is the typed "/", also when the layout needs Shift for it', () => {
+    expect(isAskKey(key({}))).toBe(true);
+    expect(isAskKey(key({ code: 'Digit7', shiftKey: true }))).toBe(true);
+    expect(isAskKey(key({ key: '.', code: 'Slash' }))).toBe(true);
+  });
+  it('is not ⌘/ (help), Ctrl/, ⌥/ or "?"', () => {
+    expect(isAskKey(key({ metaKey: true }))).toBe(false);
+    expect(isAskKey(key({ ctrlKey: true }))).toBe(false);
+    expect(isAskKey(key({ altKey: true }))).toBe(false);
+    expect(isAskKey(key({ key: '?', shiftKey: true }))).toBe(false);
   });
 });

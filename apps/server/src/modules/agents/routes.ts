@@ -512,6 +512,37 @@ export function registerRoutes(
     return { status: await providers.status(auth.user(req).id, provider) };
   });
 
+  // PLQ-576 (D60): server logins are deprecated: the person removes their own, an admin removes the org members'
+  async function serverLoginsOfOrg(orgId: Id): Promise<{ provider: string; userIds: Id[] }[]> {
+    const members = await ctx.identity.listMembers(orgId);
+    return providers.serverLoginsOf(members.map((m) => m.userId));
+  }
+
+  app.delete('/providers/:provider/server-login', signedIn, async (req) => {
+    const { provider } = providerParam.parse(req.params);
+    const user = auth.user(req).id;
+    const { removed } = await providers.removeServerLogin(user, provider);
+    return { removed, status: await providers.status(user, provider) };
+  });
+
+  app.get('/providers/server-logins', { preHandler: auth.requireOrgRole('admin') }, async (req) => {
+    return { serverLogins: (await serverLoginsOfOrg(auth.org(req).id)).map((e) => ({ provider: e.provider, members: e.userIds.length })) };
+  });
+
+  app.delete('/providers/server-logins', { preHandler: auth.requireOrgRole('admin') }, async (req) => {
+    const org = auth.org(req).id;
+    const actor = auth.user(req).id;
+    const before = await serverLoginsOfOrg(org);
+    let removed = 0;
+    for (const entry of before) {
+      for (const userId of entry.userIds) {
+        if ((await providers.removeServerLogin(userId, entry.provider)).removed) removed++;
+      }
+    }
+    await ctx.audit({ orgId: org, actor: { kind: 'user', id: actor }, action: 'provider.server_logins_removed', target: org, data: { removed } });
+    return { removed, serverLogins: (await serverLoginsOfOrg(org)).map((e) => ({ provider: e.provider, members: e.userIds.length })) };
+  });
+
   app.get('/providers/:provider/limits', signedIn, async (req) => {
     const { provider } = providerParam.parse(req.params);
     const q = z.object({ force: z.enum(['0', '1']).optional() }).parse(req.query);

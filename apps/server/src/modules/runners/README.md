@@ -92,6 +92,13 @@ Device registry and the `/ws/runner` endpoint (PLAN §4a, docs/HIVE5-CORE.md §1
   disconnect) and waits for `judge.result` (job timeout + 5 s; a disconnect or an aborted caller ends
   the wait). No online own device → `no_device`; only older ones → `outdated`. Used by
   `agents.quickJudge` (router, workflow draft, review judge).
+- **provider logins** (PLQ-576, D60, HIVE5-CORE.md §10.9, migration 821,
+  `test/runners-provider-logins.test.ts`): feature `provider_status`; the device sends
+  `device.providers {providers: [{id, loggedIn, email?, plan?, error?}]}` after the hello and every
+  15 minutes; the hub stores it in `runner_devices.provider_logins` (jsonb per provider, merged,
+  with `checkedAt`). `RunnersService.providerLogins(userId, provider)` lists the person's own
+  devices (every org, not revoked) with what each reported (`loggedIn: null` = never reported);
+  `ProvidersService.status` answers "has an account" from it outside the transitional server mode.
 - **sandbox** (PLQ-554, D53, HIVE5-CORE.md §10.6, migration 813, `test/runners-sandbox.test.ts`):
   the owner's settings per device in `runner_devices.sandbox` (jsonb `{enabled, paths: [{path,
   access: read|write}]}`, `NULL` = on, no extra paths), `PATCH /devices/:id {sandbox}` (owner only,

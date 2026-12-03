@@ -189,8 +189,11 @@ services:
 Why the container itself does not get user namespaces:
 [`HIVE5-CORE.md` §9.9](HIVE5-CORE.md#99-production-server-coordinate-runners-plq-556-d53). With the
 mode off again, a run recorded on the server before (for example one interrupted by the restart)
-is blocked with "Hand off..." when someone continues it. Provider logins leave the server in
-PLQ-576 (log in on your runner instead).
+is blocked with "Hand off..." when someone continues it. Provider logins left the server in
+PLQ-576: sign in on your runner (in a terminal: `claude`); outside the transitional mode the server
+offers no sign-in and reads limits only from your devices. Logins stored on the server earlier stay
+until someone removes them (Settings → AI accounts → "Remove server login"; admins can remove every
+member's).
 
 ## Updates, logs, backups
 

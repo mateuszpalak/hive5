@@ -20,6 +20,7 @@ import type {
   MemoryVisibility,
   Message,
   ProviderAccountStatus,
+  ProviderDeviceLogin,
   ProviderLimits,
   ProviderLoginStart,
   RunStatus,
@@ -332,8 +333,16 @@ export interface ProvidersService {
   limits(userId: Id, provider: string, options?: { force?: boolean }): Promise<ProviderLimits>;
   /** per-user config dir for the provider CLI (e.g. data/users/<id>/claude) */
   configDir(userId: Id, provider: string): string;
-  /** v2: limits pushed by a run (rate_limit events); merged into the user's latest limits and persisted */
-  recordLimits(userId: Id, provider: string, limits: ProviderLimits): Promise<void>;
+  /**
+   * v2: limits pushed by a run (rate_limit events); merged into the user's latest limits and
+   * persisted. PLQ-576: `origin.runId` names the run, so the reading says which device it came from.
+   */
+  recordLimits(userId: Id, provider: string, limits: ProviderLimits, origin?: { runId?: Id }): Promise<void>;
+  /**
+   * PLQ-576 (D60): delete the person's login stored on the server (`<HIVE_DATA_DIR>/users/<id>/<provider>`).
+   * Works with and without the transitional server mode; `removed: false` when there was none.
+   */
+  removeServerLogin(userId: Id, provider: string): Promise<{ removed: boolean }>;
   /** v2: last known limits of these users (pulled or pushed; no CLI call): team limits view */
   latestLimits(userIds: Id[], provider: string): Promise<Map<Id, ProviderLimits>>;
 }
@@ -669,6 +678,11 @@ export interface RunnersService {
    * login. Never throws for an offline or outdated device: see `RunnerJudgeOutcome`.
    */
   judge?(input: RunnerJudgeInput): Promise<RunnerJudgeOutcome>;
+  /**
+   * PLQ-576 (D60): the user's own devices (every org, revoked ones left out) and what each last
+   * reported about its `provider` login (`device.providers`, feature `provider_status`).
+   */
+  providerLogins?(userId: Id, provider: string): Promise<ProviderDeviceLogin[]>;
   /** v2: a user's own devices in the org (team limits: who is online) */
   devicesOf?(userId: Id, orgId: Id): Promise<{ id: Id; name: string; online: boolean; myDevice: boolean }[]>;
   /**
