@@ -1,4 +1,6 @@
+import { randomUUID } from 'node:crypto';
 import {
+  AGENT_DECISION_REF_PREFIX,
   agentDecisionInputSchema,
   canEnableDecideAndReport,
   flowBudgetSchema,
@@ -10,6 +12,7 @@ import {
   type AgentDecisionCheckpoint,
   type AgentDecisionImpact,
   type AgentDecisionInput,
+  type AgentDecisionInputParsed,
   type AgentDecisionOption,
   type AgentDecisionSource,
   type AgentDecisionStatus,
@@ -21,6 +24,7 @@ import {
 } from '@hive/contracts';
 import { badRequest, forbidden, HttpError, notFound, sm, type ModuleContext, type Queryable } from '../../sdk.ts';
 import * as repo from './repo.ts';
+import { ReviewGit } from './review-git.ts';
 
 /**
  * PLQ-561 (D57) "Decide and report": the run's long-flow settings (`agent_run_long_flow`) and the
@@ -216,7 +220,7 @@ export function decisionAudience(d: AgentDecision): Audience {
  * Store an agent decision of a decide-and-report run and emit `agent.decision.recorded`.
  * Refused for runs in `ask` mode and for `irreversible` choices (those wait for a person).
  */
-export async function recordDecision(ctx: ModuleContext, input: { runId: Id; decision: AgentDecisionInput }): Promise<AgentDecision> {
+export async function recordDecision(ctx: ModuleContext, input: { runId: Id; decision: AgentDecisionInput }, deps: { git?: ReviewGit } = {}): Promise<AgentDecision> {
   const { db } = ctx;
   const parsed = agentDecisionInputSchema.safeParse(input.decision);
   if (!parsed.success) throw badRequest(parsed.error.issues[0]?.message ?? sm('invalidAgentDecision'));
@@ -232,15 +236,50 @@ export async function recordDecision(ctx: ModuleContext, input: { runId: Id; dec
     const [old] = await db<{ orgId: Id }[]>`SELECT org_id FROM agent_run_decisions WHERE id = ${d.supersedes}`;
     if (!old || old.orgId !== run.orgId) throw badRequest(sm('invalidAgentDecision'));
   }
-  const saved = await db.begin(async (tx) => {
+  // the checkpoint: the caller's turn / step attempt when it knows them, else the run's current
+  // turn; the worktree snapshot and the review version always come from the server
+  const id = randomUUID();
+  const git = deps.git ?? new ReviewGit();
+  const point = await decisionCheckpoint(ctx, git, { runId: run.id, orgId: run.orgId, decisionId: id });
+  const checkpoint: AgentDecisionCheckpoint = { turn: point.turn, ...d.checkpoint, ...point.worktree };
+  let saved: { id: Id; supersededFrom: AgentDecisionStatus | null };
+  try {
+    saved = await insertDecision(db, { id, run, longFlow, context, payerId: payer.userId, d, checkpoint });
+  } catch (err) {
+    if (point.cwd && checkpoint.worktreeRef) await git.deleteRef(point.cwd, checkpoint.worktreeRef).catch(() => {});
+    throw err;
+  }
+  const decision = (await getDecision(db, saved.id))!;
+  await ctx.bus.emit('agent.decision.recorded', { decision }, { audience: decisionAudience(decision) });
+  if (d.supersedes && saved.supersededFrom) {
+    const previous = await getDecision(db, d.supersedes);
+    if (previous) await ctx.bus.emit('agent.decision.changed', { decision: previous, previousStatus: saved.supersededFrom }, { audience: decisionAudience(previous) });
+  }
+  return decision;
+}
+
+async function insertDecision(
+  db: Queryable,
+  input: {
+    id: Id;
+    run: { id: Id; orgId: Id; agentId: Id; actingUserId: Id };
+    longFlow: RunLongFlow;
+    context: Record<string, unknown>;
+    payerId: Id;
+    d: AgentDecisionInputParsed;
+    checkpoint: AgentDecisionCheckpoint;
+  },
+): Promise<{ id: Id; supersededFrom: AgentDecisionStatus | null }> {
+  const { run, longFlow, context, d, checkpoint } = input;
+  return db.begin(async (tx) => {
     const [row] = await tx<{ id: Id }[]>`
-      INSERT INTO agent_run_decisions (org_id, run_id, agent_id, flow_id, workflow_run_id, workflow_node_id, channel_id, conversation_id,
+      INSERT INTO agent_run_decisions (id, org_id, run_id, agent_id, flow_id, workflow_run_id, workflow_node_id, channel_id, conversation_id,
                                        principal_id, payer_id, source, question, options, chosen_key, reason, context, impact, checkpoint, supersedes)
-      VALUES (${run.orgId}, ${run.id}, ${run.agentId}, ${longFlow.flowId}, ${str(context['workflowRunId'])},
+      VALUES (${input.id}, ${run.orgId}, ${run.id}, ${run.agentId}, ${longFlow.flowId}, ${str(context['workflowRunId'])},
               ${d.workflowNodeId ?? (typeof context['workflowNodeId'] === 'string' ? context['workflowNodeId'].slice(0, 200) : null)},
-              ${str(context['channelId'])}, ${str(context['conversationId'])}, ${run.actingUserId}, ${payer.userId},
+              ${str(context['channelId'])}, ${str(context['conversationId'])}, ${run.actingUserId}, ${input.payerId},
               ${d.source}, ${d.question}, ${tx.json(d.options as never)}, ${d.chosenKey}, ${d.reason}, ${d.context ?? null}, ${d.impact},
-              ${tx.json(d.checkpoint as never)}, ${d.supersedes ?? null})
+              ${tx.json(checkpoint as never)}, ${d.supersedes ?? null})
       RETURNING id`;
     const [old] = d.supersedes
       ? await tx<{ previous: AgentDecisionStatus }[]>`
@@ -251,11 +290,46 @@ export async function recordDecision(ctx: ModuleContext, input: { runId: Id; dec
       : [];
     return { id: row!.id, supersededFrom: old?.previous ?? null };
   });
-  const decision = (await getDecision(db, saved.id))!;
-  await ctx.bus.emit('agent.decision.recorded', { decision }, { audience: decisionAudience(decision) });
-  if (d.supersedes && saved.supersededFrom) {
-    const previous = await getDecision(db, d.supersedes);
-    if (previous) await ctx.bus.emit('agent.decision.changed', { decision: previous, previousStatus: saved.supersededFrom }, { audience: decisionAudience(previous) });
+}
+
+/**
+ * Where the work was at the decision: the run's current turn, the open result review (D28) of its
+ * worktree and its latest version, and a snapshot of the worktree on the hidden ref
+ * `refs/hive/decisions/<decision id>` (the same plumbing as result versions: a temporary index and
+ * a commit only that ref points to; the branch, index and files stay untouched).
+ *
+ * Only runs with a server-side worktree get a snapshot: those are the runs `ResultReviews.beginRun`
+ * gave a start snapshot (`agent_runs.start_commit`). Device runs and runs without a git worktree
+ * get none (`worktreeRef` stays empty). A failing snapshot never blocks the decision.
+ */
+async function decisionCheckpoint(
+  ctx: ModuleContext,
+  git: ReviewGit,
+  input: { runId: Id; orgId: Id; decisionId: Id },
+): Promise<{ turn: number; worktree: Pick<AgentDecisionCheckpoint, 'worktreeRef' | 'reviewId' | 'version'>; cwd: string | null }> {
+  const { db } = ctx;
+  const [done] = await db<{ n: number }[]>`SELECT coalesce(max(turn), 0)::int AS n FROM agent_turn_usage WHERE run_id = ${input.runId}`;
+  // usage rows are written when a turn ends: the decision happens in the next one
+  const turn = Math.min((done?.n ?? 0) + 1, 100_000);
+  const checkpoint: Pick<AgentDecisionCheckpoint, 'worktreeRef' | 'reviewId' | 'version'> = {};
+  const [run] = await db<{ startCommit: string | null; cwd: string | null }[]>`SELECT start_commit, cwd FROM agent_runs WHERE id = ${input.runId}`;
+  const cwd = run?.startCommit && run.cwd && git.isRepository(run.cwd) ? run.cwd : null;
+  if (!cwd) return { turn, worktree: checkpoint, cwd: null };
+  const [review] = await db<{ id: Id; version: number | null }[]>`
+    SELECT r.id, (SELECT max(v.version) FROM agent_result_versions v WHERE v.review_id = r.id) AS version
+    FROM agent_result_reviews r WHERE r.org_id = ${input.orgId} AND r.workspace = ${cwd} AND r.status <> 'merged'
+    ORDER BY r.created_at DESC LIMIT 1`;
+  if (review) {
+    checkpoint.reviewId = review.id;
+    if (review.version) checkpoint.version = review.version;
   }
-  return decision;
+  try {
+    const snap = await git.snapshot(cwd);
+    const ref = `${AGENT_DECISION_REF_PREFIX}${input.decisionId}`;
+    await git.commit(cwd, { tree: snap.tree, parent: snap.head, message: `Hive5: worktree at agent decision ${input.decisionId}`, ref });
+    checkpoint.worktreeRef = ref;
+  } catch (err) {
+    ctx.log.warn({ err, runId: input.runId }, 'agent decision: worktree snapshot failed');
+  }
+  return { turn, worktree: checkpoint, cwd };
 }

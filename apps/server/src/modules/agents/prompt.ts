@@ -4,6 +4,7 @@ import {
   type AgentPermissionMode,
   type AgentReplyStyle,
   type AgentRunContext,
+  type DecisionMode,
   type Id,
   type MemoryItem,
   type ProjectRepo,
@@ -57,6 +58,8 @@ export interface PromptInput {
   replyLanguage?: AgentReplyLanguage | null;
   /** U5: questions agents already asked the person behind the run (compact list), null = none */
   openQuestions?: { personName: string; text: string } | null;
+  /** PLQ-561 (D57): the run's decision mode (absent = `ask`) */
+  decisionMode?: DecisionMode;
   now?: Date;
 }
 
@@ -65,6 +68,14 @@ const PERMISSION_TEXT: Record<AgentPermissionMode, string> = {
   ask_first: 'You work in **ask first** mode: operations with side effects (writing files, commands, changes in tasks or integrations) need a person to approve; they are asked automatically.',
   full: 'You have **full permissions** in your workspace. Act responsibly and describe what you change.',
 };
+
+/** PLQ-561 (D57): how the agent's own questions work in a "Decide and report" run */
+const DECIDE_AND_REPORT_TEXT = [
+  'This run works in **Decide and report** mode: nobody waits at the screen, so you decide your own questions about *how* to do the work instead of waiting.',
+  'When you would ask a person to choose (`request_decision`, `ask_choices`): give 2-6 options, mark exactly one as `recommended`, give a `reason`. The tool records your choice, returns it at once and you continue in the same turn. Your choice is reported to the people you work for, who may change it later (you then get a new turn with their choice), so pick what you can defend and keep the work easy to change.',
+  'Set `impact: "irreversible"` when the choice cannot be undone (deleting data, sending something outside the team, publishing, spending money): such a question waits for a person as usual. Never mark a choice reversible to avoid waiting.',
+  'This mode does not approve anything: tool approvals, workflow gates, plan approval, accepting results and commits / pull requests still need people.',
+].join(' ');
 
 const MAX_MEMORIES = 20;
 const MAX_TRANSCRIPT = 30_000;
@@ -120,14 +131,16 @@ export function buildSystemPrompt(input: PromptInput): string {
       ? `Workspace: git worktree of the ${workRepo ? `**${workRepo.name}** (\`${workRepo.slug}\`) repository` : 'project repository'} in \`${ws.cwd}\`${ws.branch ? ` on the branch \`${ws.branch}\`` : ''}. Commit on this branch; do not push changes unless told to.`
       : `Workspace: \`${ws.cwd}\`.`,
   );
+  const decide = input.decisionMode === 'decide_and_report';
   if (input.context.channelId) {
     ctxLines.push('Started from a chat conversation; your reply goes to that conversation.');
-    if (input.tools.some((t) => t.name === 'ask_choices'))
+    if (!decide && input.tools.some((t) => t.name === 'ask_choices'))
       ctxLines.push(
         'When you need a person to decide between a few clear options, ask with the `ask_choices` tool (a card with A-F buttons) instead of a list in the text, and end the turn. Do not use it for open questions or when you can reasonably decide yourself.',
       );
   }
-  if (input.tools.some((t) => t.name === 'request_decision'))
+  if (decide && input.tools.some((t) => t.name === 'request_decision' || t.name === 'ask_choices')) ctxLines.push(DECIDE_AND_REPORT_TEXT);
+  else if (input.tools.some((t) => t.name === 'request_decision'))
     ctxLines.push(
       'When you cannot continue the work without a person decision (e.g. before an irreversible step), use `request_decision`: the tool waits for the answer and returns it or `timed_out`. A person decision does not replace the required approvals.',
     );
