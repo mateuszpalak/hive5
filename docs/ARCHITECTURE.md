@@ -879,7 +879,13 @@ a document, a document conflict (409) and the Inbox. On the test instance set
 `HIVE_CHAT_REMINDER_TICK_MS=1000 HIVE_CHAT_TTL_SWEEP_MS=1000`. Agent governance (PLQ-439): consent
 rules (D25), stop rules (D33), autonomy levels (D32), plan-first (D35) and decision requests with a
 decision token (D30) over the API; with the fake device CLI also on real tool calls (a rule created
-from an approval, autonomy Auto, a stop rule that waits even with Full, a read-only plan-first run).
+from an approval, autonomy Auto, a stop rule that waits even with Full, a read-only plan-first run) and
+"Decide and report" (D57, PLQ-561): the fake CLI calls `request_decision` / `ask_choices` through the
+run-scoped MCP (`hive:<tool>:<json>` lines), the recommended options are recorded and reported (one
+Inbox item per flow under "Agent decisions"), "OK, keep it", "Change to" (a revision turn paid by the
+clicker, a second click 409), a flow budget park with "Continue", a workflow decision point that
+takes the recommended edge (the fake CLI answers a `reply:` line) and its "Change to" revision run, and
+a personal API token refused (403).
 Parts that cannot run are printed as skipped (`N ok, M skipped, K failed`), never as passed.
 `--screenshots <dir>` adds Playwright screenshots (system Chrome, light/dark, desktop/phone) and
 fails on page errors or horizontal overflow. The A2A part registers a peer on 127.0.0.1, which the

@@ -18,6 +18,10 @@ Behaviour is chosen by the user text:
   todo:fix            → TodoWrite with an open item, finished after the first Stop objection
   silent              → ends the turn without text (reply guard), then answers when told to
   compact             → runs the SessionStart(compact) hooks and echoes the injected context
+  hive:<tool>:<json>  → calls a Hive5 tool through the run-scoped MCP server `hive` of
+                        `--mcp-config` (streamable HTTP), one call per line; an optional last
+                        line `wait:<sec>` then works like slow:<sec> (interruptible)
+  ...reply:<text>...  → a line `reply:<text>` anywhere in the text: answers <text> (`\\n` = newline)
 
 Hooks: command hooks of `--settings <file>` (UserPromptSubmit, PostToolUse, Stop, SessionStart)
 are run like the real CLI does (JSON on stdin, JSON answer on stdout).
@@ -31,6 +35,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.request
 import uuid
 
 ARGS = sys.argv[1:]
@@ -231,6 +236,54 @@ def interrupted():
     result(subtype="error_during_execution")
 
 
+def hive_call(tool, args):
+    """Call a Hive5 tool on the run-scoped MCP (`hive` in --mcp-config); returns the tool's text."""
+    with open(arg("--mcp-config")) as f:
+        server = json.load(f)["mcpServers"].get("hive")
+    if not server:
+        return "error: no hive MCP server"
+    body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": tool, "arguments": args}}
+    headers = dict(server.get("headers", {}))
+    headers.update({"content-type": "application/json", "accept": "application/json, text/event-stream"})
+    req = urllib.request.Request(server["url"], data=json.dumps(body).encode(), headers=headers, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=120) as r:
+            raw = r.read().decode()
+    except Exception as e:  # noqa: BLE001 (reported to the test as the tool result)
+        return "error: " + str(e)
+    # a JSON response, or an SSE stream (tools that may wait for a person)
+    msgs = [raw] if raw.lstrip().startswith("{") else [l[5:].strip() for l in raw.splitlines() if l.startswith("data:")]
+    for m in reversed(msgs):
+        try:
+            msg = json.loads(m)
+        except Exception:
+            continue
+        if msg.get("id") == 1:
+            if "error" in msg:
+                return "error: " + json.dumps(msg["error"])
+            return "".join(c.get("text", "") for c in msg.get("result", {}).get("content", []))
+    return "error: no answer"
+
+
+def work(secs):
+    """Work for `secs` seconds; True when interrupted (the turn already ended)."""
+    deadline = time.time() + secs
+    while time.time() < deadline:
+        try:
+            m = inbox.get(timeout=0.05)
+        except queue.Empty:
+            continue
+        if m is None:
+            sys.exit(0)
+        if m.get("type") == "control_request":
+            emit({"type": "control_response", "response": {"subtype": "success", "request_id": m.get("request_id"), "response": {}}})
+            interrupted()
+            return True
+        if m.get("type") == "user":
+            ack(m)
+    return False
+
+
 pending = []
 
 
@@ -303,6 +356,32 @@ def run_turn(msg):
         say(reply)
         result(reply)
         return
+    if text.startswith("hive:"):
+        answers = []
+        wait = 0.0
+        for line in text.splitlines():
+            line = line.strip()
+            if line.startswith("wait:"):
+                wait = float(line[5:] or "1")
+                continue
+            if not line.startswith("hive:"):
+                continue
+            _, tool, raw_args = line.split(":", 2)
+            tid = "toolu_" + uuid.uuid4().hex[:8]
+            args = json.loads(raw_args or "{}")
+            emit({"type": "assistant", "session_id": SESSION, "parent_tool_use_id": None,
+                  "message": {"role": "assistant", "content": [{"type": "tool_use", "id": tid, "name": "mcp__hive__" + tool, "input": args}]}})
+            answer = hive_call(tool, args)
+            emit({"type": "user", "session_id": SESSION, "parent_tool_use_id": None,
+                  "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": tid, "is_error": answer.startswith("error:"), "content": answer}]}})
+            answers.append(answer)
+        say("Working with the decisions")
+        if wait and work(wait):
+            return
+        reply = "hive: " + " | ".join(answers)
+        say(reply)
+        result(reply)
+        return
     if text.startswith("tool:"):
         _, tool, rest = text.split(":", 2)
         tool_input = {"command": rest} if tool == "Bash" else {"file_path": rest}
@@ -352,6 +431,12 @@ def run_turn(msg):
         return
     if text.startswith("env:"):
         reply = os.environ.get(text[4:], "<unset>")
+        say(reply)
+        result(reply)
+        return
+    m = re.search(r"^reply:(.*)$", text, re.M)
+    if m:
+        reply = m.group(1).replace("\\n", "\n")
         say(reply)
         result(reply)
         return
