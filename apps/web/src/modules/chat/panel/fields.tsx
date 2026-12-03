@@ -18,7 +18,7 @@ import { chatPanelMessages } from './messages';
 
 const { t: tr } = chatPanelMessages;
 
-/** One member of a conversation: opens their profile in the right sidebar (PLQ-463); managers can remove them. */
+/** One member of a conversation: opens their profile dialog (PLQ-463, D60); managers can remove them. */
 export function MemberRow({
   m,
   canRemove,
@@ -30,7 +30,7 @@ export function MemberRow({
   canRemove: boolean;
   onRemove: () => void;
   isMe: boolean;
-  /** after a plain click opened the profile (a dialog closes so the sidebar is visible) */
+  /** after a plain click opened the profile */
   onOpenProfile?: () => void;
 }) {
   const presence = usePresence(m.kind === 'user' ? m.id : null);

@@ -2,9 +2,9 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { AlertCircle, MessageSquare, Search, UserPlus, Users } from 'lucide-react';
 import type { Id } from '@hive/contracts';
-import { InviteDialog, ORG_ROLE_LABEL, compareText, useOnlineUsers, useOrgMembers, useRightPanel, useServerCapability, useSession, type ProfileTarget } from '@/shell';
+import { InviteDialog, ORG_ROLE_LABEL, compareText, useOnlineUsers, useOrgMembers, useServerCapability, useSession, type ProfileTarget } from '@/shell';
 import { Avatar, Button, EmptyState, FullPageSpinner, Input, PageHeader, STATUS_LABEL, cn } from '@/ui';
-import { ChatRightPanel } from '../components/ChatRightPanel';
+import { ChatProfileDialog } from '../components/ChatProfileDialog';
 import { useOpenDm } from '../dm';
 import { useChannels, useDirectory } from '../hooks';
 import { showChatProfile, useChatProfile } from '../profile-panel';
@@ -13,12 +13,12 @@ import { chatPeopleMessages } from './messages';
 
 const { t } = chatPeopleMessages;
 
-/** the right sidebar of this page shows only the clicked profile: its own reset key, like a channel id */
+/** the profile dialog's reset key on this page (a channel id elsewhere) */
 const PANEL_KEY = 'people';
 
 /**
  * /chat/people (PLQ-498): everyone in the organization, people and agents, with presence. A row
- * opens the profile in the right sidebar (as a name in chat does, PLQ-463); "Message" opens or
+ * opens the profile dialog (as a name in chat does, PLQ-463, D60); "Message" opens or
  * creates the DM. Data: the org member list and the chat directory, which every member already sees.
  */
 export function PeoplePage() {
@@ -133,7 +133,7 @@ export function PeoplePage() {
         </div>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">{body}</div>
-      <ChatRightPanel channelId={PANEL_KEY} />
+      <ChatProfileDialog resetKey={PANEL_KEY} />
       {canInvite && <InviteDialog open={inviting} onClose={() => setInviting(false)} orgId={org.id} orgName={org.name} />}
     </div>
   );
@@ -162,7 +162,6 @@ function RowList({ rows }: { rows: readonly PeopleRow[] }) {
 }
 
 function PeopleRowItem({ row }: { row: PeopleRow }) {
-  const panel = useRightPanel();
   const shown = useChatProfile();
   const target: ProfileTarget = { kind: row.kind, id: row.id };
   const current = shown?.target.kind === row.kind && shown.target.id === row.id;
@@ -177,7 +176,6 @@ function PeopleRowItem({ row }: { row: PeopleRow }) {
         data-profile-trigger=""
         onClick={(e) => {
           showChatProfile(target, e.currentTarget);
-          panel.setOpen(true);
         }}
         className="flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-lg py-2 pl-3 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
       >

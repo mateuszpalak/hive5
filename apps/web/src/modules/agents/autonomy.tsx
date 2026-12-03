@@ -390,7 +390,7 @@ export function ChannelAutonomySlot({ channelId, channelName, archived }: Channe
   return <AutonomyButton place={{ channelId }} title={t('autonomy.channel', { channel: channelName })} />;
 }
 
-/** `channel.options`: the channel's level in its options (right sidebar, PLQ-464); the chip says it while folded. */
+/** `channel.options`: the channel's level in its options (the "Channel details" dialog, PLQ-464, D60); the chip says it while folded. */
 export function ChannelAutonomyOptions({ channelId, archived }: ChannelSlotProps) {
   const supported = useAutonomySupported();
   const query = useAutonomy({ channelId }, supported && !archived);

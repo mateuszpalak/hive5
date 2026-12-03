@@ -193,7 +193,7 @@ export default defineWebModule({
     ],
     // U6: what is left to set up, pinned at the top of a new agent's DM
     'chat.dm.top': [{ id: 'agents.setup', order: 10, component: AgentSetupDmSlot }],
-    // PLQ-463: the agent page's "Agent profile" block where a name opens a profile in place (chat's right sidebar)
+    // PLQ-463: the agent page's "Agent profile" block where a name opens a profile in place (the chat's profile dialog, D60)
     'profile.agent': [{ id: 'agents.profile', order: 10, component: AgentProfileSlot }],
     // PLQ-430: the autonomy level of a channel (chip in the header) and of a project (Settings → Projekty)
     // PLQ-433: the conversation's "Plan first" default, next to its autonomy level
@@ -201,7 +201,7 @@ export default defineWebModule({
       { id: 'agents.plan-first', order: 85, component: ChannelPlanFirstToggle },
       { id: 'agents.autonomy', order: 90, component: ChannelAutonomySlot },
     ],
-    // PLQ-464: the same level with its picker in the channel's options (right sidebar)
+    // PLQ-464: the same level with its picker in the channel's options (the "Channel details" dialog, D60)
     'channel.options': [{ id: 'agents.autonomy', order: 10, component: ChannelAutonomyOptions }],
     'project.settings': [{ id: 'agents.autonomy', order: 10, component: ProjectAutonomySlot }],
     // F8: the diff of an agent's instruction proposal in Skrzynka

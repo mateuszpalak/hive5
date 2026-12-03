@@ -13,11 +13,9 @@ import { toast } from '@/ui';
 import { moduleBackgrounds } from './modules';
 import { useSession } from './session';
 import { DrawerSidebar, Sidebar } from './Sidebar';
-import { FALLBACK_NAV_ITEM } from './core-sections';
 import { allNavItems, BottomNav, TopNav } from './TopNav';
 import { TopBar } from './TopBar';
 import { shellMessages } from './messages';
-import { RightSidebar } from './RightSidebar';
 import { activeNavItem, useSidebarCollapsed } from './shell-layout';
 import { CommandPaletteHost } from './CommandPalette';
 import { ProfileCardHost } from './profile/ProfileCardHost';
@@ -79,19 +77,19 @@ const CHAT_ITEM = allNavItems.find((i) => i.to === '/chat') ?? null;
  *
  * Desktop / tablet (md+), drawn on window chrome (translucent on macOS):
  *
- *   ┌──────────────────── TopBar (title bar row, slots) ─────────────────────┐
- *   │ Sidebar (sections + the active one's │ content: <main> │ RightSidebar │
- *   │ sub-items, collapsible to icons)     │           StatusBar            │
- *   └────────────────────────────────────────────────────────────────────────┘
+ *   ┌──────────────── TopBar (title bar row, slots) ────────────────┐
+ *   │ Sidebar (sections + the active one's │ content: <main>         │
+ *   │ sub-items, collapsible to icons)     │ StatusBar               │
+ *   └───────────────────────────────────────────────────────────────┘
  *
  * The left column (Sidebar, PLQ-493 / D44, D59) is one menu: every section by name, Chat's and
  * Tasks' entity lists (`sidebarSections`) nested below their row while active, Marketplace / Support /
  * Settings and the account menu at the bottom. ⌘\ collapses it to icons with tooltips (remembered per
  * user, `useSidebarCollapsed`). A section's sub-pages and views are tabs on its screen (`NavTabs`,
- * D59), never sidebar rows. The right
- * column (RightSidebar, PLQ-444) mirrors it: on every screen, ⌥⌘\ hides it (remembered per user),
- * sections register blocks (`rightSidebarSections`), screens add their own `<RightPanel>` content
- * and read `useRightSidebarOpen()` for in-page stand-ins; phones get it as a sheet.
+ * D59), never sidebar rows. There is no right column (D60, supersedes PLQ-444's right sidebar): a
+ * screen's secondary content lives on the page itself (a header area, a details card or aside), its
+ * actions and settings in the page header's "…" menu, longer forms in a dialog opened from there.
+ * Only the workflow editor keeps a panel of its own next to the graph.
  *
  * Phones: TopNav header + content + BottomNav; the drawer shows the active section's lists.
  */
@@ -103,8 +101,6 @@ export function Shell() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   useEffect(() => setDrawer(false), [pathname]);
   const active = activeNavItem(pathname, allNavItems);
-  // pages outside every section get the fallback (top bar, right sidebar)
-  const section = active ?? FALLBACK_NAV_ITEM;
   const [collapsed, toggleCollapsed] = useSidebarCollapsed();
 
   return (
@@ -119,7 +115,7 @@ export function Shell() {
       >
         {shellMessages.t('shell.skip')}
       </a>
-      <TopBar section={section} collapsed={collapsed} onToggleSidebar={toggleCollapsed} />
+      <TopBar collapsed={collapsed} onToggleSidebar={toggleCollapsed} />
       <div className="flex min-h-0 flex-1">
         <div className="hidden h-full text-sidebar-fg md:flex">
           <Sidebar active={active} collapsed={collapsed} />
@@ -134,12 +130,10 @@ export function Shell() {
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-bg md:rounded-tl-xl md:border-t md:border-l md:border-border/60">
           <TopNav onOpenSidebar={() => setDrawer(true)} />
           <ServerContractBanner />
-          {/* <main> and the screen's right panel (RightPanel: overlay, or its own column on xl+) */}
           <div className="relative flex min-h-0 flex-1 overflow-hidden">
             <main id="main" tabIndex={-1} className="min-w-0 flex-1 overflow-auto bg-honeycomb outline-none [view-transition-name:hive-page]">
               <Outlet />
             </main>
-            <RightSidebar section={section} />
           </div>
           <StatusBar />
           <BottomNav />

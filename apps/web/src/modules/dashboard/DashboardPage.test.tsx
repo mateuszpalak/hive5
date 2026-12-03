@@ -4,7 +4,6 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 
 const get = vi.fn();
-const setPanelOpen = vi.fn();
 const PROJECT = { id: 'p1', name: 'Płatności' };
 // the app's project context (top bar); null = all projects
 let currentProject: typeof PROJECT | null = null;
@@ -14,8 +13,6 @@ vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
   api: { get: (...a: unknown[]) => get(...a) },
   ModuleSlot: () => null,
-  useRightSidebarOpen: () => false,
-  useRightPanel: () => ({ open: false, desktop: true, setOpen: setPanelOpen, toggle: () => {} }),
   useSession: () => ({
     user: { name: 'Ala Smoke', email: 'ala@smoke.test' },
     org: { id: 'org-1' },
@@ -52,7 +49,6 @@ function renderPage() {
 afterEach(() => {
   cleanup();
   get.mockReset();
-  setPanelOpen.mockReset();
   currentProject = null;
   settings = { dashboard: { projectId: 'p-old', widgets: [] } };
 });
@@ -81,20 +77,24 @@ describe('DashboardPage project scope (PLQ-441)', () => {
   });
 });
 
-describe('DashboardPage customisation entry points (PLQ-461)', () => {
-  it('has no „Dostosuj” button in the page header: customisation lives in the right sidebar', async () => {
+describe('DashboardPage customisation entry points (PLQ-461, D60)', () => {
+  it("the header's „…” menu opens „Dostosuj pulpit” as a dialog", async () => {
     get.mockResolvedValue(data);
     renderPage();
     await screen.findByTestId('grid');
-    expect(screen.queryByRole('button', { name: /^Dostosuj/ })).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Więcej' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Dostosuj pulpit' }));
+    expect(screen.getByRole('dialog', { name: 'Dostosuj pulpit' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Domyślny układ' })).toBeTruthy();
   });
 
-  it('the all-hidden empty state still opens the right sidebar', async () => {
+  it('the all-hidden empty state opens the same dialog', async () => {
     settings = { dashboard: { widgets: WIDGETS.map((w) => ({ id: w.id, visible: false })) } };
     get.mockResolvedValue(data);
     renderPage();
     await screen.findByText(/Wszystkie widżety są ukryte/);
     fireEvent.click(screen.getByRole('button', { name: 'Dostosuj pulpit' }));
-    expect(setPanelOpen).toHaveBeenCalledWith(true);
+    expect(screen.getByRole('dialog', { name: 'Dostosuj pulpit' })).toBeTruthy();
   });
 });

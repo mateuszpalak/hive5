@@ -15,8 +15,6 @@ vi.mock('@/shell', async () => {
     ApiError: apiModule.ApiError,
     useServerCapability: () => true,
     useSession: () => ({ projects: [], project: null, org: { id: 'org-1' }, user: { id: 'u1' }, hasRole: env.hasRole }),
-    useRightSidebarOpen: () => false,
-    RightPanel: ({ children }: { children: ReactNode }) => <div>{children}</div>,
     PublishButton: () => null,
     useWsEvent: () => {},
     useWsTopic: () => {},

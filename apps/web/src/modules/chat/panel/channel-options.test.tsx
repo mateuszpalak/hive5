@@ -20,7 +20,6 @@ vi.mock('@/shell', async () => ({
   useSession: () => ({ user: { id: 'u-me' }, org: { id: 'o1' }, projects: [], settings: {}, updateSettings }),
   useServerCapability: () => true,
   usePresence: () => null,
-  useRightPanel: () => ({ open: true, setOpen: vi.fn(), toggle: vi.fn(), desktop: true }),
   RunnerSelect: () => <select aria-label="runner" />,
   ModuleSlot: ({ name }: { name: string }) => <div data-testid={`slot-${name}`} />,
   slotEntries: () => [{ id: 'agents.autonomy' }],

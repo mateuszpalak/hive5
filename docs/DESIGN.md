@@ -45,7 +45,7 @@ Every clickable control is one of three heights, defined once in `styles.css`:
 
 ## Chat appearance (per person)
 
-- Settings → Appearance (and "Conversation appearance" in the conversation's options in the right sidebar) set the layout (Flat / Bubbles),
+- Settings → Appearance (and "Conversation appearance" in the conversation's details dialog) set the layout (Flat / Bubbles),
   text size (S / M / L), density and wallpaper. Stored in `UserSettings.chatAppearance`, read with
   `chatAppearanceOf()`; it changes only what this person sees, on every device.
 - `MessageList` puts the choice on its box as `data-chat-*`; `MessageItem` marks its parts

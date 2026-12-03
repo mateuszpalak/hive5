@@ -2,9 +2,9 @@ import { useSyncExternalStore } from 'react';
 import type { ProfileTarget } from '@/shell';
 
 /**
- * PLQ-463: the profile the chat's right sidebar shows on top of the conversation's own content.
- * A name, avatar or @mention in chat selects it (`ChatProfileLink`); "Back", Esc inside the panel, a
- * channel change or closing the sidebar clears it.
+ * PLQ-463: the profile the chat shows in a dialog over the conversation (`ChatProfileDialog`, D60).
+ * A name, avatar or @mention in chat selects it (`ChatProfileLink`); closing the dialog (Esc, ✕) or a
+ * channel change clears it.
  */
 export interface ChatProfileState {
   target: ProfileTarget;
@@ -21,7 +21,7 @@ export function showChatProfile(target: ProfileTarget, opener: HTMLElement | nul
   emit();
 }
 
-/** back to the conversation's own right-sidebar content; `restoreFocus` returns focus to the name that opened it */
+/** closes the profile; `restoreFocus` returns focus to the name that opened it */
 export function closeChatProfile(restoreFocus = false): void {
   if (!state) return;
   const { opener } = state;
@@ -46,7 +46,7 @@ export function profileHref(target: ProfileTarget): string {
   return target.kind === 'agent' ? `/agents/${encodeURIComponent(target.id)}` : `/people/${encodeURIComponent(target.id)}`;
 }
 
-/** a plain left click without modifiers: the one that opens the profile in the sidebar; anything else keeps the link's native behaviour */
+/** a plain left click without modifiers: the one that opens the profile dialog; anything else keeps the link's native behaviour */
 export function isPlainClick(e: Pick<MouseEvent, 'button' | 'metaKey' | 'ctrlKey' | 'shiftKey' | 'altKey'>): boolean {
   return e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
 }

@@ -5,7 +5,6 @@ import type { NavItem } from '@/module-api';
 import { openCommandPalette } from '@/lib/commands';
 import { Avatar, Button, CountBadge, cn } from '@/ui';
 import { navItems, sectionRoutes } from './modules';
-import { RightSidebarPhoneButton } from './RightSidebar';
 import { useSession } from './session';
 import { shellMessages } from './messages';
 
@@ -78,7 +77,6 @@ export function TopNav({ onOpenSidebar }: { onOpenSidebar: () => void }) {
       <Button variant="ghost" size="icon" aria-label={shellMessages.t('nav.newMessage')} onClick={() => openCommandPalette('new-message')}>
         <SquarePen className="size-5" />
       </Button>
-      <RightSidebarPhoneButton />
     </header>
   );
 }

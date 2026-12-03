@@ -26,7 +26,7 @@ export interface DisclosureProps {
 }
 
 /**
- * A titled section that folds (the right sidebar's option groups). The whole heading row is the
+ * A titled section that folds (the option groups of a conversation's details dialog). The whole heading row is the
  * toggle; `trailing` keeps the section's state readable while it is folded.
  */
 export function Disclosure({ title, trailing, children, defaultOpen = false, storageKey, className }: DisclosureProps) {
