@@ -473,7 +473,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
             </div>
           </div>
         )}
-        <header className="flex h-14 shrink-0 items-center gap-3 border-b border-border px-4 md:px-5">
+        <header className="flex h-14 shrink-0 items-center gap-2 border-b border-border px-3 sm:gap-3 sm:px-4 md:px-5">
           {peer ? (
             <ChatProfileLink target={peer} name={title} className="flex shrink-0 items-center rounded-full transition-[filter] hover:brightness-95">
               <ChannelIcon channel={channel} me={user.id} />
@@ -485,7 +485,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
           )}
           <button
             type="button"
-            className="min-w-24 flex-1 text-left"
+            className="min-w-16 flex-1 text-left sm:min-w-24"
             // opens the conversation's options (PLQ-464 / PLQ-465, D60)
             onClick={() => setDetailsOpen(true)}
             title={direct ? t('dmDetails') : t('channelDetails')}
@@ -508,13 +508,15 @@ function ChannelView({ channelId }: { channelId: Id }) {
               />
             )}
             {isMember && <NotificationMenu channel={channel} />}
-            <Button variant="ghost" size="icon-sm" aria-label={t('search')} title={t('search')} onClick={() => setSearching(true)}>
+            {/* phones: in the "…" menu, so the header fits */}
+            <Button variant="ghost" size="icon-sm" className="max-sm:hidden" aria-label={t('search')} title={t('search')} onClick={() => setSearching(true)}>
               <Search className="size-4" />
             </Button>
             <Menu
               align="end"
               items={[
                 { label: direct ? t('dmDetails') : t('channelDetails'), icon: <Info />, onSelect: () => setDetailsOpen(true) },
+                { label: t('search'), icon: <Search />, onSelect: () => setSearching(true) },
                 ...(agentPeer && isMember ? [{ label: t('handoff'), icon: <Forward />, onSelect: () => setHandoff({ prompt: '', agentId: agentPeer.id }) }] : []),
               ]}
               trigger={(p) => (

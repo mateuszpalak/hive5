@@ -482,7 +482,10 @@ export function AgentPage() {
             </Card>
           </div>
           {/* the agent's profile (details, usage, feedback, memory, autonomy, permission rules): beside the runs on wide screens, below them otherwise (D60) */}
-          <aside aria-label={tr('page.profile')} className="min-w-0 space-y-4">
+          <aside aria-labelledby="agent-profile-heading" className="min-w-0 space-y-4">
+            <h2 id="agent-profile-heading" className="px-1 text-sm font-semibold text-muted">
+              {tr('page.profile')}
+            </h2>
             <AgentProfileBlock agent={agent} canManage={canManage} />
           </aside>
         </div>
