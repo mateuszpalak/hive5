@@ -1,9 +1,25 @@
 import { memo, useEffect, useRef, useState } from 'react';
-import { AlarmClock, BookmarkPlus, CircleStop, Copy, CornerDownRight, Gauge, ListChecks, ListTodo, MessageSquareReply, MoreHorizontal, PauseCircle, Pencil, SmilePlus, Trash2 } from 'lucide-react';
+import {
+  AlarmClock,
+  BookmarkPlus,
+  CircleStop,
+  ClipboardCopy,
+  Copy,
+  CornerDownRight,
+  Gauge,
+  ListChecks,
+  ListTodo,
+  MessageSquareReply,
+  MoreHorizontal,
+  PauseCircle,
+  Pencil,
+  SmilePlus,
+  Trash2,
+} from 'lucide-react';
 import type { Id } from '@hive/contracts';
-import { HandoffButton, ModuleSlot, systemMessageBody, useServerCapability, useSession } from '@/shell';
+import { HandoffButton, markdownToPlain, ModuleSlot, systemMessageBody, useServerCapability, useSession } from '@/shell';
 import { ChatProfileLink } from './ProfileLink';
-import { Avatar, Button, cn, Menu, type MenuItem } from '@/ui';
+import { Avatar, Button, cn, Menu, toast, type MenuItem } from '@/ui';
 import { fullDateLabel, replyLabel, timeLabel, type NameLookup } from '../format';
 import { fromMarkup } from '../mentions';
 import { AttachmentList } from '../attachments/AttachmentList';
@@ -18,6 +34,8 @@ import { SteerMark, steerMark } from './SteerMark';
 import { MessageBody } from './MessageBody';
 import { RoutedNote } from './RoutedNote';
 import { chatComponentMessages } from './messages';
+import { MessageActionsSheet } from './MessageActionsSheet';
+import { useLongPress } from './long-press';
 
 const { t: tr } = chatComponentMessages;
 
@@ -194,6 +212,8 @@ export const MessageItem = memo(function MessageItem({
   const { user } = useSession();
   const [editing, setEditing] = useState(false);
   const [picker, setPicker] = useState(false);
+  // touch screens: reactions and actions in a sheet instead of the hover toolbar
+  const [sheet, setSheet] = useState(false);
   const mine = m.author.kind === 'user' && m.author.id === user.id;
   const streaming = m.metadata?.['streaming'] === true;
   // F7: the run behind this reply is paused at 95 % of the payer's limit
@@ -232,6 +252,8 @@ export const MessageItem = memo(function MessageItem({
   const runId = typeof m.metadata?.['runId'] === 'string' ? (m.metadata['runId'] as Id) : null;
   // an agent's question with lettered options (hive tool `ask_choices`) or a decision request; the body is its text fallback
   const choices = cardChoices(m);
+  const hasActions = !m.deletedAt && m.author.kind !== 'system' && !editing && !m.pending && !preview;
+  const longPress = useLongPress(() => setSheet(true), hasActions);
   const avatarSrc = m.author.kind === 'user' ? (directory?.users.find((u) => u.id === m.author.id)?.avatarUrl ?? null) : (authorAgent?.avatar ?? null);
 
   if (m.deletedAt) {
@@ -271,6 +293,16 @@ export const MessageItem = memo(function MessageItem({
     ...((mine || canModerate) && !m.pending ? [{ label: tr('message.delete'), icon: <Trash2 />, danger: true, onSelect: () => actions.onDelete(m) }] : []),
   ];
 
+  const copyText = () => {
+    void navigator.clipboard
+      ?.writeText(fromMarkup(m.body).text)
+      .then(() => toast.success(tr('message.textCopied')))
+      .catch(() => toast.error(tr('message.textCopyFailed')));
+  };
+  // the sheet also offers "Copy text": a long press there cannot select it
+  const sheetItems: MenuItem[] = m.body ? [{ label: tr('message.copyText'), icon: <ClipboardCopy />, onSelect: copyText }, ...menu] : menu;
+  const myReactions = reactions.filter((r) => r.userIds.includes(user.id)).map((r) => r.emoji);
+
   return (
     <div
       data-message-id={m.id}
@@ -279,8 +311,12 @@ export const MessageItem = memo(function MessageItem({
       {...(compact ? { 'data-grouped': '' } : {})}
       {...(highlighted ? { 'data-highlighted': '' } : {})}
       {...(editing ? { 'data-editing': '' } : {})}
+      {...longPress}
       className={cn(
         'group relative px-4 transition-colors hover:bg-surface-2/60 md:px-5',
+        // a long press opens the actions sheet, not the text selection callout (the sheet has "Copy text")
+        hasActions && 'pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none]',
+        sheet && 'bg-surface-2/60',
         compact ? 'py-0.5' : 'pt-2 pb-0.5',
         highlighted && 'bg-accent-soft/60 hover:bg-accent-soft/60 dark:bg-accent/10',
         m.pending && 'opacity-60',
@@ -418,7 +454,8 @@ export const MessageItem = memo(function MessageItem({
           data-chat-part="tools"
           className={cn(
             'absolute -top-3 right-3 flex items-center gap-0.5 rounded-lg border border-border bg-surface p-0.5 shadow-sm transition-opacity',
-            'opacity-0 group-hover:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100',
+            // touch screens have no hover: the toolbar would sit on the text, so they use the sheet below
+            'opacity-0 group-hover:opacity-100 focus-within:opacity-100 pointer-coarse:hidden',
             (picker || highlighted || improve) && 'opacity-100',
           )}
         >
@@ -458,6 +495,43 @@ export const MessageItem = memo(function MessageItem({
             )}
           />
         </div>
+      )}
+      {hasActions && (
+        // screen readers and keyboards on touch screens: shown only while focused, so it never covers the text
+        <div className="absolute top-1 right-3 hidden pointer-coarse:block">
+          <div className="sr-only focus-within:not-sr-only">
+            <Button variant="outline" size="icon-sm" className="bg-surface shadow-sm" aria-haspopup="dialog" aria-expanded={sheet} aria-label={tr('message.actions')} onClick={() => setSheet(true)}>
+              <MoreHorizontal className="size-4" />
+            </Button>
+          </div>
+        </div>
+      )}
+      {hasActions && (
+        <MessageActionsSheet
+          open={sheet}
+          onClose={() => setSheet(false)}
+          summary={m.body ? `${name}: ${markdownToPlain(m.body).slice(0, 140)}` : name}
+          quickReactions={canWrite ? QUICK_REACTIONS.filter((e) => !(rateable && e === '👍')) : []}
+          allReactions={EMOJIS}
+          mine={myReactions}
+          onReact={react}
+          lead={
+            rateable ? (
+              <FeedbackButtons
+                rating={rating}
+                onUp={() => {
+                  setSheet(false);
+                  rateUp();
+                }}
+                onDown={() => {
+                  setSheet(false);
+                  rateDown();
+                }}
+              />
+            ) : undefined
+          }
+          items={sheetItems}
+        />
       )}
     </div>
   );
