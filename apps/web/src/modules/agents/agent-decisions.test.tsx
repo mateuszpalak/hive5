@@ -26,7 +26,7 @@ vi.mock('@tanstack/react-router', () => ({
   ),
 }));
 
-import { AgentDecisionCard, AgentDecisionsSlot, DecidesAloneChip, RunDecisions } from './agent-decisions';
+import { AgentDecisionCard, AgentDecisionsSlot, DecidesAloneChip, RunDecisions, WorkflowRunDecisionsSlot } from './agent-decisions';
 
 const decision = (over: Partial<AgentDecision> = {}): AgentDecision => ({
   id: '11111111-1111-4111-8111-111111111111',
@@ -181,6 +181,63 @@ describe('AgentDecisionCard', () => {
     wrap(<AgentDecisionCard decision={decision({ status: 'applying', change: { key: 'B', text: null, by: null, at: new Date().toISOString(), requestId: 'r' } })} canAct />);
     expect(screen.queryByRole('button', { name: 'Zmień na luxon' })).toBeNull();
     expect(screen.getByText('Zmieniono na').closest('li')?.textContent).toContain('luxon');
+  });
+});
+
+describe('a workflow decision point (PLQ-561 part 6)', () => {
+  const wfRun = '66666666-6666-4666-8666-666666666666';
+  const wf = (over: Partial<AgentDecision> = {}) => decision({ source: 'workflow_node', workflowRunId: wfRun, workflowNodeId: 'pick', ...over });
+
+  it('"Change to…" explains the revision run and asks to stop the current run (yes by default)', async () => {
+    post.mockImplementation(async () => ({
+      decision: wf({ status: 'applying' }),
+      delivery: 'workflow_revision',
+      revisionRunId: null,
+      revisionWorkflowRunId: wfRun,
+      payer: { id: 'u', name: 'Ola' },
+      replayed: false,
+    }));
+    wrap(<AgentDecisionCard decision={wf()} canAct />);
+    fireEvent.click(screen.getByRole('button', { name: 'Zmień na luxon' }));
+    expect(screen.getByText(/Przebieg rewizji workflow ruszy od tego punktu decyzji/)).toBeTruthy();
+    const toggle = screen.getByRole('switch', { name: 'Zatrzymaj bieżący przebieg i uruchom rewizję od kroku „pick”' });
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'Zmień' }));
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+    expect((post.mock.calls[0] as [string, { stopRunning?: boolean }])[1]).toMatchObject({ key: 'B', stopRunning: true });
+    await waitFor(() => expect(toasts.success).toHaveBeenCalledWith('Zmiana zlecona', { description: expect.stringContaining('Przebieg rewizji workflow') }));
+  });
+
+  it('switched off: a running flow refuses the change with the server message', async () => {
+    post.mockImplementation(async () => {
+      throw new ApiError(409, 'workflow_run_running', 'Przebieg workflow nadal trwa. Zatrzymać go?');
+    });
+    wrap(<AgentDecisionCard decision={wf()} canAct />);
+    fireEvent.click(screen.getByRole('button', { name: 'Zmień na luxon' }));
+    fireEvent.click(screen.getByRole('switch'));
+    fireEvent.click(screen.getByRole('button', { name: 'Zmień' }));
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+    expect((post.mock.calls[0] as [string, { stopRunning?: boolean }])[1]).toMatchObject({ stopRunning: false });
+    await waitFor(() => expect(toasts.error).toHaveBeenCalledWith('Przebieg workflow nadal trwa', { description: 'Przebieg workflow nadal trwa. Zatrzymać go?' }));
+  });
+
+  it('links to the workflow run and to its revision run; an agent run decision gets no switch', () => {
+    wrap(<AgentDecisionCard decision={wf({ status: 'applying', revisionWorkflowRunId: '77777777-7777-4777-8777-777777777777' })} canAct />);
+    expect(screen.getByText('Pokaż przebieg workflow').closest('a')?.getAttribute('href')).toBe(`/workflows/runs/${wfRun}`);
+    expect(screen.getByText('Pokaż przebieg rewizji').closest('a')?.getAttribute('href')).toBe('/workflows/runs/77777777-7777-4777-8777-777777777777');
+    cleanup();
+    wrap(<AgentDecisionCard decision={decision()} canAct />);
+    fireEvent.click(screen.getByRole('button', { name: 'Zmień na luxon' }));
+    expect(screen.queryByRole('switch')).toBeNull();
+  });
+
+  it('the workflow run page slot lists only that run’s decisions of the flow', async () => {
+    const other = wf({ id: '88888888-8888-4888-8888-888888888888', question: 'Inna rewizja?', workflowRunId: '99999999-9999-4999-8999-999999999999' });
+    get.mockImplementation(async () => ({ flowId: wfRun, decisions: [wf(), other], actionable: [] }) satisfies FlowDecisionsResponse);
+    wrap(<WorkflowRunDecisionsSlot workflowRunId={wfRun} flowId={wfRun} />);
+    expect(await screen.findByText('Która biblioteka do dat?')).toBeTruthy();
+    expect(screen.queryByText('Inna rewizja?')).toBeNull();
+    expect(get).toHaveBeenCalledWith(`/api/agents/flows/${wfRun}/decisions`);
   });
 });
 

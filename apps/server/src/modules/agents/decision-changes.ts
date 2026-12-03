@@ -53,9 +53,14 @@ import type { AgentRunDetails } from './types.ts';
  * - Flow budget (PLQ-561 PR 7): a revision of a decide-and-report run joins the same flow
  *   (`agent_run_long_flow` with the decision's `flow_id`, same budget and tool approval policy, no
  *   second "plan first"), so whatever counts the runs of a flow counts the revision as well.
- * - Not here: workflow node decisions (revision runs of workflows, PLQ-561 PR 6: refused with 409
- *   `decision_change_unsupported`) and "Start from the decision point" (worktree reset to the
- *   checkpoint, a later explicit option).
+ * - Workflow decision points (PLQ-561 part 6): the change starts a revision run of the workflow from
+ *   that point (`WorkflowsService.startRevision`, delivery `workflow_revision`,
+ *   `revision_workflow_run_id`), started and paid by the person who clicked. A flow that still runs
+ *   answers 409 `workflow_run_running` (and the claim is undone) unless the click says
+ *   `stopRunning`. The record becomes `applied` / `failed` when the revision run ends
+ *   (`onWorkflowRunEnded`, `workflow.run.updated`).
+ * - Not here: "Start from the decision point" (worktree reset to the checkpoint, a later explicit
+ *   option).
  */
 
 const ACTIVE_RUN: readonly RunStatus[] = ['queued', 'running', 'blocked', 'waiting_for_runner'];
@@ -152,7 +157,10 @@ export class DecisionChanges {
     const replay = await this.#replay(id, actor, orgId, body.requestId);
     if (replay) return replay;
 
-    if (decision.source === 'workflow_node') throw new HttpError(409, 'decision_change_unsupported', sm('decisionChangeWorkflowLater'));
+    // PLQ-561 part 6: a workflow decision point is changed through a revision run of the workflow
+    if (decision.source === 'workflow_node' && (!decision.workflowRunId || !decision.workflowNodeId || !this.#ctx.services.optional('workflows')?.startRevision)) {
+      throw new HttpError(409, 'decision_change_unsupported', sm('decisionChangeWorkflowLater'));
+    }
     if (!decision.options.some((o) => o.key === body.key)) throw badRequest(sm('decisionChangeUnknownOption', { key: body.key }));
     // first click wins: a change in flight (or a newer record) answers like the second click it is
     if (decision.status === 'change_requested' || decision.status === 'applying' || decision.status === 'superseded') throw await this.#lost(decision.id);
@@ -176,9 +184,12 @@ export class DecisionChanges {
     }
     await this.#emitChanged(claimed.decision, claimed.previous, claimed.created ? decision : null);
 
-    let delivered: { delivery: AgentDecisionChangeDelivery; revisionRunId: Id | null };
+    let delivered: { delivery: AgentDecisionChangeDelivery; revisionRunId: Id | null; revisionWorkflowRunId?: Id | null };
     try {
-      delivered = await this.#deliver(claimed.decision, run, actor, body.requestId);
+      delivered =
+        decision.source === 'workflow_node'
+          ? await this.#startWorkflowRevision(claimed.decision, actor, body.requestId, body.stopRunning === true)
+          : await this.#deliver(claimed.decision, run, actor, body.requestId);
     } catch (err) {
       await this.#revert(claimed, decision);
       throw err;
@@ -189,9 +200,24 @@ export class DecisionChanges {
       actor: { kind: 'user', id: actor.id },
       action: 'agent.decision.change_requested',
       target: after.id,
-      data: { runId: after.runId, from: currentChoice(decision), to: body.key, delivery: delivered.delivery, revisionRunId: delivered.revisionRunId, supersedes: claimed.created ? decision.id : null },
+      data: {
+        runId: after.runId,
+        from: currentChoice(decision),
+        to: body.key,
+        delivery: delivered.delivery,
+        revisionRunId: delivered.revisionRunId,
+        ...(delivered.revisionWorkflowRunId ? { revisionWorkflowRunId: delivered.revisionWorkflowRunId } : {}),
+        supersedes: claimed.created ? decision.id : null,
+      },
     });
-    return { decision: after, delivery: delivered.delivery, revisionRunId: delivered.revisionRunId, payer: { id: actor.id, name: actor.name }, replayed: false };
+    return {
+      decision: after,
+      delivery: delivered.delivery,
+      revisionRunId: delivered.revisionRunId,
+      revisionWorkflowRunId: delivered.revisionWorkflowRunId ?? null,
+      payer: { id: actor.id, name: actor.name },
+      replayed: false,
+    };
   }
 
   /**
@@ -223,7 +249,14 @@ export class DecisionChanges {
       d = now;
     }
     const by = d.change?.by ?? { id: actor.id, name: actor.name };
-    return { decision: d, delivery: d.change?.delivery ?? 'queued', revisionRunId: d.revisionRunId, payer: { id: by.id, name: by.name }, replayed: true };
+    return {
+      decision: d,
+      delivery: d.change?.delivery ?? 'queued',
+      revisionRunId: d.revisionRunId,
+      revisionWorkflowRunId: d.revisionWorkflowRunId,
+      payer: { id: by.id, name: by.name },
+      replayed: true,
+    };
   }
 
   async #assertPayer(clickerId: Id, run: AgentRunDetails): Promise<void> {
@@ -366,6 +399,56 @@ export class DecisionChanges {
     return { delivery, revisionRunId: runId };
   }
 
+  /**
+   * PLQ-561 part 6 (D57): a workflow decision point. The workflows module starts the revision run
+   * from the node (the person who clicked starts and pays for it, D9); the same request id returns
+   * the same run. A refusal (e.g. 409 `workflow_run_running`) propagates and the claim is undone.
+   */
+  async #startWorkflowRevision(
+    d: AgentDecision,
+    actor: ReviewActor,
+    requestId: string,
+    stopRunning: boolean,
+  ): Promise<{ delivery: AgentDecisionChangeDelivery; revisionRunId: null; revisionWorkflowRunId: Id }> {
+    const workflows = this.#ctx.services.optional('workflows');
+    if (!workflows?.startRevision || !d.workflowRunId || !d.workflowNodeId || !d.change) throw new HttpError(409, 'decision_change_unsupported', sm('decisionChangeWorkflowLater'));
+    const { run } = await workflows.startRevision({
+      runId: d.workflowRunId,
+      nodeId: d.workflowNodeId,
+      key: d.change.key,
+      actingUserId: actor.id,
+      via: actor.client === 'api' ? 'api' : 'app',
+      requestId,
+      decisionId: d.id,
+      comment: d.change.text,
+      stopRunning,
+    });
+    const { db } = this.#ctx;
+    const [row] = await db<{ id: Id }[]>`
+      UPDATE agent_run_decisions SET status = 'applying', change_delivery = 'workflow_revision', revision_workflow_run_id = ${run.id}, updated_at = now()
+      WHERE id = ${d.id} AND status = 'change_requested' RETURNING id`;
+    if (row) {
+      const now = (await getDecision(db, d.id))!;
+      await this.#ctx.bus.emit('agent.decision.changed', { decision: now, previousStatus: 'change_requested' }, { audience: decisionAudience(now) });
+    }
+    // a revision that ended before the record pointed at it
+    if (run.status === 'succeeded' || run.status === 'failed' || run.status === 'cancelled') await this.onWorkflowRunEnded(run.id, run.status, null);
+    return { delivery: 'workflow_revision', revisionRunId: null, revisionWorkflowRunId: run.id };
+  }
+
+  /** PLQ-561 part 6: a workflow revision run ended: its decision is `applied` (succeeded) or `failed`. */
+  async onWorkflowRunEnded(workflowRunId: Id, status: 'succeeded' | 'failed' | 'cancelled', error: string | null): Promise<void> {
+    const ok = status === 'succeeded';
+    const rows = await this.#ctx.db<{ id: Id }[]>`
+      UPDATE agent_run_decisions SET status = ${ok ? 'applied' : 'failed'},
+        change_error = ${ok ? null : clip(error?.trim() || `The revision run of the workflow ended: ${status}`, MAX_ERROR_CHARS)}, updated_at = now()
+      WHERE revision_workflow_run_id = ${workflowRunId} AND status = 'applying' RETURNING id`;
+    for (const r of rows) {
+      const d = await getDecision(this.#ctx.db, r.id);
+      if (d) await this.#ctx.bus.emit('agent.decision.changed', { decision: d, previousStatus: 'applying' }, { audience: decisionAudience(d) });
+    }
+  }
+
   /** is there a provider session the clicker's revision would continue (same rules as the run manager)? */
   async #sessionOf(run: AgentRunDetails, clickerId: Id, provider: string): Promise<boolean> {
     const { db } = this.#ctx;
@@ -472,6 +555,14 @@ export class DecisionChanges {
       SELECT DISTINCT r.id AS run_id, r.status, r.error FROM agent_run_decisions d JOIN agent_runs r ON r.id = d.revision_run_id
       WHERE d.status = 'applying' AND r.status IN ('succeeded', 'failed', 'cancelled')`;
     for (const a of applying) await this.#settle(a.runId, a.status, a.error);
+    // PLQ-561 part 6: workflow revision runs that ended while we were down
+    const workflows = this.#ctx.services.optional('workflows');
+    const wf = await db<{ revisionWorkflowRunId: Id }[]>`
+      SELECT DISTINCT revision_workflow_run_id FROM agent_run_decisions WHERE status = 'applying' AND revision_workflow_run_id IS NOT NULL`;
+    for (const w of wf) {
+      const run = workflows ? await workflows.getRun(w.revisionWorkflowRunId).catch(() => null) : null;
+      if (run && (run.status === 'succeeded' || run.status === 'failed' || run.status === 'cancelled')) await this.onWorkflowRunEnded(run.id, run.status, null);
+    }
     const queued = await db<{ id: Id }[]>`
       SELECT d.id FROM agent_run_decisions d JOIN agent_runs r ON r.id = d.run_id
       WHERE d.status = 'change_requested' AND r.status IN ('succeeded', 'failed', 'cancelled') ORDER BY d.change_at`;

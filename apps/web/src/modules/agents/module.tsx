@@ -20,7 +20,7 @@ import { PermissionRulesPanel } from './permission-rules';
 import { ChannelPlanFirstToggle, ChatPlanCards, PlanDecisionSlot, PlanNoticeActions, PlanRealtime } from './plan-first';
 import { ChannelAutonomyOptions, ChannelAutonomySlot, ProjectAutonomySlot } from './autonomy';
 import { StopRulesPanel } from './stop-rules';
-import { AgentDecisionsSlot, DecisionsRealtime } from './agent-decisions';
+import { AgentDecisionsSlot, DecisionsRealtime, WorkflowRunDecisionsSlot } from './agent-decisions';
 import { WorktreeCleanupPanel } from './worktree-cleanup';
 import { AgentNetworkPanel } from './egress';
 import { egressMessages } from './egress.messages';
@@ -216,6 +216,8 @@ export default defineWebModule({
       // PLQ-561 (D57): the agent decisions of a "Decide and report" flow: keep or change each one
       { id: 'agents.agent-decisions', order: 30, component: AgentDecisionsSlot },
     ],
+    // PLQ-561 part 6 (D57): "Agent decisions" on a workflow run page
+    'workflow.run.decisions': [{ id: 'agents.workflow-run-decisions', order: 10, component: WorkflowRunDecisionsSlot }],
     // idea U4: approve / reject an agent's request right in the Notice Island
     'notice.avatar': [{ id: 'agents.approval', order: 20, component: ApprovalNoticeAvatar }],
     'notice.actions': [

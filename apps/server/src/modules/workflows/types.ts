@@ -88,6 +88,14 @@ export interface RunRow {
   provenance: RunProvenance | null;
   /** PLQ-561 (D57): the run's "Decide and report" mode (stored WorkflowRunLongFlow; null: `ask`), read with `runLongFlowOf` */
   longFlow: unknown;
+  /** PLQ-561 part 6 (D57): the run this one revises (migration 511) */
+  revisionOf: Id | null;
+  /** PLQ-561 part 6: the decision point the revision starts from */
+  fromNode: string | null;
+  /** PLQ-561 part 6: the flow the run belongs to (null: the run itself), read with `flowIdOf` */
+  flowId: Id | null;
+  /** PLQ-561 part 6: the change that started the revision (stored RevisionInfo) */
+  revision: unknown;
   error: string | null;
   startedAt: IsoDate;
   finishedAt: IsoDate | null;

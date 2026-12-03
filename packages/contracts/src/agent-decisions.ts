@@ -293,6 +293,9 @@ export type AgentDecisionInputParsed = z.infer<typeof agentDecisionInputSchema>;
 
 const personSchema = z.strictObject({ id: z.string().max(100), name: z.string().max(200) });
 
+/** how a change reaches the agent (see `AgentDecisionChangeDelivery` below) */
+const AGENT_DECISION_CHANGE_DELIVERIES_LIST = ['steer', 'queued', 'turn', 'new_run', 'workflow_revision'] as const;
+
 /** A person's "Change to…" on a decision (PLQ-561 PR 4 fills it). */
 export const agentDecisionChangeSchema = z.strictObject({
   key: z.enum(CHOICE_KEYS),
@@ -304,7 +307,7 @@ export const agentDecisionChangeSchema = z.strictObject({
   /** idempotency key of the click (the same key returns the same result) */
   requestId: z.string().max(120),
   /** PLQ-561 PR 4: how the change reached the agent (absent on records written before it) */
-  delivery: z.enum(['steer', 'queued', 'turn', 'new_run']).nullable().optional(),
+  delivery: z.enum(AGENT_DECISION_CHANGE_DELIVERIES_LIST).nullable().optional(),
   /** PLQ-561 PR 4: why the revision failed (status `failed`), shown as data */
   error: z.string().max(500).nullable().optional(),
 });
@@ -321,9 +324,11 @@ export type AgentDecisionChange = z.infer<typeof agentDecisionChangeSchema>;
  * - `turn`:    the next turn of the same provider session (like "Revise", D28 / D34);
  * - `new_run`: the session is gone (expired, another account): a new run with the context
  *              (summary, result versions, the decision).
+ * - `workflow_revision` (PLQ-561 part 6): a workflow decision point: a revision run of the workflow
+ *              from that point (`revisionWorkflowRunId`), started by the person who clicked.
  */
-export const AGENT_DECISION_CHANGE_DELIVERIES = ['steer', 'queued', 'turn', 'new_run'] as const;
-export type AgentDecisionChangeDelivery = (typeof AGENT_DECISION_CHANGE_DELIVERIES)[number];
+export { AGENT_DECISION_CHANGE_DELIVERIES_LIST as AGENT_DECISION_CHANGE_DELIVERIES };
+export type AgentDecisionChangeDelivery = (typeof AGENT_DECISION_CHANGE_DELIVERIES_LIST)[number];
 
 /**
  * `POST /api/agents/decisions/:id/change`: "Change to…" on an agent decision. App session only
@@ -340,6 +345,12 @@ export const changeAgentDecisionSchema = z.strictObject({
   /** optional note for the agent ("why") */
   text: z.string().trim().max(MAX_AGENT_DECISION_CHANGE_TEXT_CHARS).optional(),
   requestId: z.string().uuid(),
+  /**
+   * PLQ-561 part 6: a workflow decision point whose flow still runs: stop the running run(s) first
+   * and start the revision ("Stop the current run and start the revision from step X?"). Without it
+   * such a click gets 409 `workflow_run_running` and nothing changes.
+   */
+  stopRunning: z.boolean().optional(),
 });
 export type ChangeAgentDecisionRequest = z.infer<typeof changeAgentDecisionSchema>;
 
@@ -419,6 +430,8 @@ export interface ChangeAgentDecisionResponse {
   delivery: AgentDecisionChangeDelivery;
   /** the run that applies the change (the deciding run itself for `steer`; null while `queued`) */
   revisionRunId: string | null;
+  /** PLQ-561 part 6: the workflow revision run (delivery `workflow_revision`) */
+  revisionWorkflowRunId?: string | null;
   /** who pays for the revision: always the person who clicked (D9), "on your limit" */
   payer: { id: string; name: string };
   /** true when this `requestId` was already handled and the stored result is returned */

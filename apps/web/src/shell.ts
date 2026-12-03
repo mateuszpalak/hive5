@@ -33,6 +33,7 @@ export {
   type TaskSlotProps,
   type CatalogIconSlotProps,
   type DecisionSlotProps,
+  type WorkflowRunDecisionsSlotProps,
   type IslandNotice,
   type NoticeKind,
   type NoticeSlotProps,
