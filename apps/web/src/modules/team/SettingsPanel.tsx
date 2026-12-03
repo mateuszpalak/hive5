@@ -70,7 +70,7 @@ export function TeamSettingsPanel() {
           <Field label={t('requests.defaultRunner')}>
             {(p) => (
               <>
-                <RunnerSelect {...p} value={draft.defaultRunner} onChange={(v) => set('defaultRunner', v ?? 'server')} />
+                <RunnerSelect {...p} value={draft.defaultRunner} onChange={(v) => set('defaultRunner', v ?? 'my-device')} />
                 <ServerSandboxWarning target={draft.defaultRunner} />
               </>
             )}

@@ -43,7 +43,7 @@ export function defaultValues(agent?: AgentDetails | null): AgentFormValues {
     apps: agent?.apps ?? [],
     permissions: agent?.permissions ?? 'ask_first',
     knowledgeScope: agent?.knowledgeScope ?? { kind: 'org' },
-    runnerTarget: agent?.runnerTarget ?? 'server',
+    runnerTarget: agent?.runnerTarget ?? 'my-device',
     invocationPolicy: agent?.invocationPolicy ?? DEFAULT_AGENT_INVOCATION_POLICY,
     guards: agent?.guards ?? DEFAULT_AGENT_GUARDS,
     planFirst: agent?.planFirst ?? false,

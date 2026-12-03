@@ -340,6 +340,8 @@ export const agentRunDetailsSchema = conforms<AgentRunDetails>()(
     network: droppable(runNetworkWireSchema.nullable()),
     /** unknown phase → planning (the narrowest: the UI does not claim the plan was approved) */
     planPhase: tolerantEnum(['planning', 'approved'], 'planning').nullable().optional(),
+    /** D60 (PLQ-573): until when a waiting run waits for a device */
+    runnerWaitUntil: nullableDate.optional(),
   }),
 );
 

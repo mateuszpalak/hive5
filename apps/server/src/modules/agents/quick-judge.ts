@@ -73,13 +73,14 @@ export function createQuickJudge(ctx: ModuleContext, providers: ProvidersService
       if (abort.signal.aborted) return { ok: false, reason: 'error', error: 'Judging timed out' };
       if (failed) {
         const blocked = payerBlockReason(error);
-        return blocked ? { ok: false, reason: blocked } : { ok: false, reason: 'error', error: error ?? 'Judging failed' };
+        // the judge runs in the server process: `no_runner` (D60) cannot happen here (PLQ-571 moves it)
+        return blocked && blocked !== 'no_runner' ? { ok: false, reason: blocked } : { ok: false, reason: 'error', error: error ?? 'Judging failed' };
       }
       return { ok: true, text: text || deltas, model: model ?? null };
     } catch (err) {
       const message = (err as Error).message;
       const blocked = payerBlockReason(message);
-      return blocked ? { ok: false, reason: blocked } : { ok: false, reason: 'error', error: message };
+      return blocked && blocked !== 'no_runner' ? { ok: false, reason: blocked } : { ok: false, reason: 'error', error: message };
     } finally {
       clearTimeout(timer);
       input.signal?.removeEventListener('abort', onOuterAbort);

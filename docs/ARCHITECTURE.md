@@ -108,10 +108,11 @@ and org-level runs stay readable for admins.
 workflow agent nodes (`config.runner`), automations (`run_agent.runner`), tasks (assign-agent
 `runnerTarget`) and chat (a per-member override per conversation
 (`chat_channel_members.agent_runner`, `PUT /api/chat/channels/:id/agent-runner`). Fixed devices
-are validated when saved (agent, conversation, team settings) and when a run starts. Device shares
-are per person: an agent always runs as some person, so sharing a device with that person covers
-their agents. Under D60 a device runs only its owner's runs, so shares stop granting runs and an
-agent's runner setting becomes requirements instead of a device (PLQ-573).
+are validated when saved (agent, conversation, team settings) and when a run starts: a fixed device
+must be the person's own (D60, c1; device shares no longer grant runs and new shares are refused).
+Every start path (manual run, chat mentions / DMs / D14 guests, D19 chains, tasks, handoffs, A2A
+inbound, marketplace template channels, reviews) goes through `runAgent`, which decides the runner
+with `resolveRunRunner` (below, PLQ-573).
 
 ### Runners (PLAN §4a)
 
@@ -120,8 +121,11 @@ agent's runner setting becomes requirements instead of a device (PLQ-573).
 (instructions, guidelines, memories, tools) and executes it through a runner: `ServerRunner`
 (provider session in this process) or a device runner from the `runners` service. Runs whose device
 is offline are persisted as `waiting_for_runner` with their job (`agent_runs.runner_job`) and are
-started when the device connects (`runner.device.changed`), or moved to the server on request
-(until PLQ-573: then they wait with "Hand off..." and are blocked after a time limit, D60).
+started when the device connects (`runner.device.changed`; the runner is resolved again first). A
+waiting run has a deadline (`agent_runs.runner_wait_until`: chat 30 min, workflow steps and
+automations 24 h); "Hand off..." is offered right away, and after the deadline the run fails with
+a `no_runner` reason (`payerBlockReason`), so the chat, the run page and workflow steps offer
+"Hand off..." (D60, a1). "Move to the server" exists only in the transitional server mode.
 
 **Server runs today (D53, PLQ-556).** Agents that run on the server itself have no OS sandbox
 (bwrap does not work in the `hive-server` container). `GET /api/agents/runtime` reports
@@ -139,14 +143,14 @@ their desktop app or their VPS. The server keeps no provider login.
 
 | rule | target | today | lands in |
 |---|---|---|---|
-| runner choice | the run's choice, else the payer's preferred device, else any of their online devices; one pure function `resolveRunRunner` in contracts next to `resolveRunPayer` | run option, context, agent setting, else `server` (`agents/runner.ts`) | PLQ-570, PLQ-573 |
-| whose device | a device runs only its owner's runs (DM runs therefore stay with a member, D11, D14) | shared devices run other people's runs | PLQ-573 |
-| defaults | agents and team `defaultRunner`: `my-device`; an agent names requirements, not a device | `server` | PLQ-573 (migrations in the agents and team ranges) |
-| no online device | `waiting_for_runner` with "Hand off...", blocked after 30 min (chat) / 24 h (workflows); no device at all: blocked at once with "Add device" | waits, or "Move to the server" | PLQ-573 |
+| runner choice | the run's choice, else the payer's preferred device, else any of their online devices; one pure function `resolveRunRunner` in contracts next to `resolveRunPayer` | done (PLQ-573): `agents/runner.ts` `#placeRun` + `runner-choice.ts`; preferred device: `GET/PUT /api/runners/preferred-device` | PLQ-570, PLQ-573 |
+| whose device | a device runs only its owner's runs (DM runs therefore stay with a member, D11, D14) | done (PLQ-573) | PLQ-573 |
+| defaults | agents and team `defaultRunner`: `my-device`; an agent names requirements, not a device | new rows `my-device` (migrations 279, 875); stored `server` values mean the server while `HIVE_SERVER_AGENTS` is on and "no choice" once it is off | PLQ-573 |
+| no online device | `waiting_for_runner` with "Hand off...", blocked after 30 min (chat) / 24 h (workflows); no device at all: blocked at once with "Add device" | done (PLQ-573); while the server mode is on, a run without a fixed device goes to the server instead of waiting | PLQ-573 |
 | event / schedule / webhook starts | the author's runner chosen in the workflow or automation, without owner authority (D5), only with a working sandbox and the network restriction; offline queue up to 24 h | forced `server` (`workflows/executors.ts`, `automations/engine.ts`) | PLQ-574 |
 | judge calls (router D18, workflow draft, multi-review D52) | a tool-less job on the payer's device | `agents.quickJudge` in the server process | PLQ-571 |
 | result review (D28, D52, D57) | snapshots and bounded diffs taken on the device | server runs only | PLQ-572 |
-| server runtime (`core` / `sdk`) | off by default, transitional opt-in for one release, then removed | `HIVE_AGENT_RUNTIME=auto` | PLQ-575 |
+| server runtime (`core` / `sdk`) | off by default, transitional opt-in for one release, then removed | `HIVE_SERVER_AGENTS` (PLQ-573) on by default; `HIVE_AGENT_RUNTIME=auto` | PLQ-575 |
 | provider logins and limits | on devices only | `<HIVE_DATA_DIR>/users/<id>/<provider>` on the server | PLQ-576 |
 | UI | "Where to run" for a person, a workflow and an automation; "Add device"; the self-host wizard offers `runner.sh` on the same host | runner pickers with `server` | PLQ-577 |
 | end to end | `npm run smoke` with a fake device runner and no server runtime; post-merge verification (D21) | smoke covers both | PLQ-578 |

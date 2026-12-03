@@ -109,7 +109,7 @@ beforeEach(() => {
 describe('agent definitions', () => {
   it('creates, lists, updates and archives agents with permission checks', async () => {
     const agent = await createAgent(member.token);
-    expect(agent).toMatchObject({ slug: 'code-reviewer', source: 'custom', status: 'idle', traits: ['thorough', 'concise'], authorId: member.user.id, runnerTarget: 'server' });
+    expect(agent).toMatchObject({ slug: 'code-reviewer', source: 'custom', status: 'idle', traits: ['thorough', 'concise'], authorId: member.user.id, runnerTarget: 'my-device' });
 
     const second = await createAgent(member.token);
     expect(second.slug).toBe('code-reviewer-2');
@@ -215,7 +215,7 @@ describe('runs', () => {
     expect(history.body.runs).toHaveLength(1);
     // PLQ-556 (D53): the in-process Agent SDK has no OS sandbox, and the run says so
     expect(history.body.runs[0]).toMatchObject({ runtime: 'sdk', sandbox: 'none' });
-    expect((await api<{ server: string; sandbox: string }>('GET', '/api/agents/runtime', member.token)).body).toEqual({ server: 'sdk', sandbox: 'none' });
+    expect((await api<{ server: string; sandbox: string }>('GET', '/api/agents/runtime', member.token)).body).toEqual({ server: 'sdk', sandbox: 'none', serverAgents: true });
   });
 
   it('resumes the provider session within a conversation', async () => {
@@ -358,11 +358,14 @@ describe('runs', () => {
     expect(await t.bus.authorizeTopic(owner.user.id, 'agent.run:nope')).toBe(false);
   });
 
-  it('rejects device runners when the runners module is not loaded', async () => {
+  it('without the runners module: the server mode takes "my-device" runs, a fixed device is refused (D60)', async () => {
     const agent = await createAgent(member.token, { name: 'Local', runnerTarget: 'my-device' });
-    const res = await api<{ error: { message: string } }>('POST', `/api/agents/${agent.id}/runs`, member.token, { prompt: 'x' });
+    const ok = await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, member.token, { prompt: 'x' });
+    expect(ok.status).toBe(201);
+    expect(ok.body.run.runner).toBe('server');
+    const res = await api<{ error: { message: string } }>('POST', `/api/agents/${agent.id}/runs`, member.token, { prompt: 'x', runnerTarget: 'device:abc' });
     expect(res.status).toBe(400);
-    expect(res.body.error.message).toMatch(/unavailable/);
+    expect(res.body.error.message).toMatch(/device/);
   });
 });
 

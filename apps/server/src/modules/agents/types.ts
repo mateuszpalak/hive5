@@ -8,6 +8,8 @@ export type { AgentDetails, AgentRunDetails, PersistedRunEvent, AgentApproval, P
 
 export const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,62}$/;
 export const RUNNER_SERVER = 'server';
+/** D60: the payer's own devices (preferred first, then any online one) */
+export const RUNNER_MY_DEVICE = 'my-device';
 
 export type { AgentApprovalStatus as ApprovalStatus } from '@hive/contracts';
 
@@ -73,7 +75,8 @@ export const agentInputSchema = z.object({
   apps: agentFields.apps.default([]),
   permissions: agentFields.permissions.default('ask_first'),
   knowledgeScope: agentFields.knowledgeScope.default({ kind: 'org' }),
-  runnerTarget: agentFields.runnerTarget.default(RUNNER_SERVER),
+  // D60 (PLQ-573, d1): a new agent names no device; each run goes to its payer's own devices
+  runnerTarget: agentFields.runnerTarget.default(RUNNER_MY_DEVICE),
   invocationPolicy: agentInvocationPolicySchema.optional(),
   guards: agentGuardSettingsSchema.optional(),
   /** PLQ-433: runs start read-only and wait for a human-approved plan */
