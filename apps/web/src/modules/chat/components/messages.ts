@@ -34,10 +34,9 @@ export const chatComponentMessages = defineMessages(
     send: 'Send',
     save: 'Save',
     retry: 'Try again',
-    // ChatRightPanel
+    // ChatProfileDialog
     'profile.agent': 'Agent profile',
     'profile.person': 'Profile',
-    'profile.back': 'Back: {name}',
     'profile.full': 'Open the full profile',
     // ChoiceCard
     'choice.sendFailed': 'Could not send the answer',
@@ -263,7 +262,6 @@ export const chatComponentMessages = defineMessages(
     retry: 'Spróbuj ponownie',
     'profile.agent': 'Profil agenta',
     'profile.person': 'Profil',
-    'profile.back': 'Wróć: {name}',
     'profile.full': 'Otwórz pełny profil',
     'choice.sendFailed': 'Nie udało się wysłać odpowiedzi',
     'choice.cancelled': 'Pytanie zostało wycofane.',

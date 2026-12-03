@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from '@tanstack/react-router';
 import { AlertTriangle, ArrowLeft, Brain, CheckCircle2, ChevronDown, CircleSlash, Hand, Laptop, Server, ShieldAlert, ShieldCheck, Sparkles, Square, Wrench } from 'lucide-react';
 import type { AgentActivityRow, AgentRunEvent } from '@hive/contracts';
-import { HandoffButton, RightPanel, useRightSidebarOpen, useSession, useWsEvent, useWsTopic } from '@/shell';
+import { HandoffButton, useSession, useWsEvent, useWsTopic } from '@/shell';
 import { Avatar, Badge, Button, cn, Collapse, EmptyState, Markdown, Spinner, Tabs, toast } from '@/ui';
 import { mergeActivity } from './activity';
 import { ActivityView } from './ActivityView';
@@ -169,7 +169,6 @@ export function RunPage() {
   const { runId } = useParams({ strict: false }) as { runId: string };
   const navigate = useNavigate();
   const { user, hasRole } = useSession();
-  const inSidebar = useRightSidebarOpen();
   const query = useRun(runId);
   const cancel = useCancelRun();
   const seen = useMarkSeen();
@@ -305,14 +304,8 @@ export function RunPage() {
             {relativeTime(run.startedAt)} · {duration(run.startedAt, run.finishedAt)}
             {usage ? ` · ${formatUsage(usage)}` : ''}
           </p>
-          {/* where it runs, who started it and who pays: in the right sidebar while it's open (PLQ-444) */}
-          {inSidebar ? (
-            <RightPanel title={t('page.details')}>
-              <div className="space-y-1.5 [&_p]:whitespace-normal">{runDetails}</div>
-            </RightPanel>
-          ) : (
-            runDetails
-          )}
+          {/* where it runs, who started it and who pays */}
+          {runDetails}
         </div>
         {/* PLQ-430: the run's autonomy level and where it comes from; its person (or an admin) changes it for this run */}
         {(run.actingUserId === user.id || hasRole('admin')) && <AutonomyButton place={{ runId: run.id }} title={t('page.autonomy')} />}
