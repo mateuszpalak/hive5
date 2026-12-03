@@ -129,14 +129,16 @@ export function unattendedRunnerOf(input: {
   payerUserId: Id;
   runWhere: string | null | undefined;
   devices: readonly RunRunnerDevice[] | null;
+  /** the author's preferred device (d1, `RunnersService.preferredDeviceOf`, PLQ-573); null = none */
+  preferredDeviceId?: Id | null;
   serverMode?: RunRunnerServerMode | null;
   now?: Date;
 }): UnattendedRunner {
   const res = resolveRunRunner({
     payerUserId: input.payerUserId,
     choice: runWhereChoice(input.runWhere),
-    // the author's preferred device (d1) is a person setting added by PLQ-573; "any of mine" until then
-    preferredDeviceId: null,
+    // "any of mine": the author's preferred device first (d1), then any of their online devices
+    preferredDeviceId: input.preferredDeviceId ?? null,
     devices: input.devices ?? [],
     start: 'unattended',
     queue: 'workflow',

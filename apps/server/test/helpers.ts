@@ -49,6 +49,10 @@ export async function createTestApp(opts: TestAppOptions = {}): Promise<TestApp>
     HIVE_DATA_DIR: `data/test/${databaseName(databaseUrl)}`,
     HIVE_WEB_DIST: 'does-not-exist',
     LOG_LEVEL: 'silent',
+    // D60 (PLQ-573): most server tests run agents on the server's in-process runtime, i.e. in the
+    // transitional server mode (h2, off by default in production). Tests of the device-only
+    // behaviour pass HIVE_LEGACY_SERVER_RUNTIME: '0' (PLQ-578 moves the rest to fake devices).
+    HIVE_LEGACY_SERVER_RUNTIME: '1',
     ...opts.env,
   });
   const hive = await buildApp({

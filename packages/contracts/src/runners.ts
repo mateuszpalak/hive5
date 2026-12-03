@@ -581,6 +581,16 @@ export const registerDeviceBodySchema = z.object({
 
 export const shareDeviceBodySchema = z.object({ userId: z.string().uuid() });
 
+/**
+ * D60 (PLQ-573, d1): GET / PUT /api/runners/preferred-device: the person's preferred device in the
+ * org. Runs without a device choice go there when it is online, else to any of their online
+ * devices. null = no preference.
+ */
+export interface PreferredDeviceResponse {
+  deviceId: Id | null;
+}
+export const preferredDeviceBodySchema = z.object({ deviceId: z.string().uuid().nullable() });
+
 export const updateDeviceBodySchema = z.object({
   name: z.string().trim().min(1).max(80).optional(),
   myDevice: z.boolean().optional(),

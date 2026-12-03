@@ -74,7 +74,7 @@ describe('format', () => {
 
   it('serialises the agent form', () => {
     const body = toAgentBody({ ...defaultValues(), name: '  Reviewer ', avatar: '  ' });
-    expect(body).toMatchObject({ name: 'Reviewer', avatar: null, provider: 'claude', model: 'sonnet', permissions: 'ask_first', knowledgeScope: { kind: 'org' }, runnerTarget: 'server' });
+    expect(body).toMatchObject({ name: 'Reviewer', avatar: null, provider: 'claude', model: 'sonnet', permissions: 'ask_first', knowledgeScope: { kind: 'org' }, runnerTarget: 'my-device' });
   });
 });
 

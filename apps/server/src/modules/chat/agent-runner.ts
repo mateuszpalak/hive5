@@ -151,6 +151,8 @@ export function buildAgentPrompt(input: {
 
 /** Reply text of a chat turn that could not run on the caller's account (PLQ-414). */
 export function payerBlockedText(reason: PayerBlockReason, callerName: string): string {
+  // D60 (PLQ-573): agents run only on the devices of the person who called them
+  if (reason === 'no_runner') return `I did not reply: no device of ${callerName} could run me, and I run only on the devices of the person who called me.`;
   return reason === 'no_account'
     ? `I did not reply: ${callerName} has no connected Claude account, and I reply on the limit of the person who called me.`
     : `I did not reply: the Claude limit of ${callerName} is used up, and I reply on the limit of the person who called me.`;

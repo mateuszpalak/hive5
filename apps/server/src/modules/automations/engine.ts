@@ -407,7 +407,8 @@ export class AutomationEngine {
   async #placeUnattended(automation: AutomationDef): Promise<ReturnType<typeof unattendedRunnerOf>> {
     const runners = this.#ctx.services.optional('runners');
     const devices = runners?.runRunnerDevices ? await runners.runRunnerDevices(automation.ownerId, automation.orgId) : null;
-    return unattendedRunnerOf({ payerUserId: automation.ownerId, runWhere: automation.runWhere, devices, serverMode: agentServerMode(this.#ctx.config) });
+    const preferredDeviceId = runners?.preferredDeviceOf ? await runners.preferredDeviceOf(automation.ownerId, automation.orgId) : null;
+    return unattendedRunnerOf({ payerUserId: automation.ownerId, runWhere: automation.runWhere, devices, preferredDeviceId, serverMode: agentServerMode(this.#ctx.config) });
   }
 
   /** Park a run without a runner: `waiting` (nothing executed yet) or `blocked` (owner told on the Notice Island). */

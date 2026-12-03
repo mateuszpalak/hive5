@@ -499,7 +499,9 @@ function StepDetails({ detail, nodeId, catalog }: { detail: RunDetail; nodeId: s
       {/* PLQ-414: the step waits; its payer (the workflow's acting user) has no account / limit; no fallback */}
       {node.kind === 'agent' && step && isCurrent && step.status === 'blocked' && typeof step.output?.['payerBlocked'] === 'string' && (
         <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
-          <span className="min-w-0 flex-1">{step.output['payerBlocked'] === 'limit' ? tr('payerBlocked.limit') : tr('payerBlocked.account')}</span>
+          <span className="min-w-0 flex-1">
+            {step.output['payerBlocked'] === 'limit' ? tr('payerBlocked.limit') : step.output['payerBlocked'] === 'no_runner' ? tr('payerBlocked.runner') : tr('payerBlocked.account')}
+          </span>
           <HandoffButton variant="outline" target={{ kind: 'workflow_step', id: detail.run.id, nodeId, title: `${detail.run.workflowName ?? 'Workflow'}: ${node.label || nodeId}` }} />
           {Array.isArray(step.output['blockedReviewers']) && <BlockedReviewers runId={detail.run.id} nodeId={nodeId} reviewers={step.output['blockedReviewers'] as unknown as BlockedReviewer[]} />}
         </div>
