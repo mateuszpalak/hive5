@@ -7,6 +7,12 @@ and starts Claude Code sessions in checkouts on that machine. One command instal
 itself on a VPS, see [`SELF-HOSTING.md`](SELF-HOSTING.md#one-command-on-a-vps)
 (`curl -fsSL https://hive5.run/server.sh | sudo sh`, published image + `compose.yml`).
 
+**One person's runner (D60).** Agents run only on runners their payer owns; the organization
+server does not run them. A VPS runner is therefore **one person's** machine: it runs that
+person's runs, with that person's provider login. Parts of this are still being built; each
+paragraph below says what works today. A self-hosted server registers its own host this way:
+[Runner on the server's own host](#runner-on-the-servers-own-host).
+
 ## Requirements
 
 - **Linux** on x86_64 or aarch64 with **systemd** (Debian, Ubuntu, Fedora and others; the
@@ -16,6 +22,8 @@ itself on a VPS, see [`SELF-HOSTING.md`](SELF-HOSTING.md#one-command-on-a-vps)
   same private network, e.g. **Tailscale** (`--server http://hive:3560` or the MagicDNS name).
 - **Claude Code CLI**, installed for the `hive5` user and **logged in once as that user** (the
   sessions run as `hive5`, with its `~/.claude` login, and the usage is billed to that account).
+  Log in with the account of the person who owns the device: under D60 the device runs only its
+  owner's runs, so its login is the payer's own (D9).
 - **git** (agents commit in the checkouts) and **bubblewrap** (`bwrap`: each agent session runs in
   a sandbox where only its checkout is writable; without it sessions run unsandboxed and the
   installer says so). `--install-deps` installs git and bubblewrap with apt-get / dnf and the
@@ -44,9 +52,19 @@ itself on a VPS, see [`SELF-HOSTING.md`](SELF-HOSTING.md#one-command-on-a-vps)
    Hive5 projects: `--project <projectId>=/path` (or `--repo <repoId>=/path` for a project's other
    repositories) when you run the installer again, or in the Hive5 app.
 
-The device appears in Settings → Devices, owned by the admin who created the token. It is not a
-`my-device` target unless the token said so (`useAsMyDevice`): agents run there when their run
-target is that device (`device:<id>`), and the owner can share it with other members.
+The device appears in Settings → Devices, owned by the admin who created the token (with
+interactive pairing: owned by the person who confirmed the code). It is not a `my-device` target
+unless the token or the confirmation said so (`useAsMyDevice`, also switchable later in Settings →
+Devices): agents run there when their run target is that device (`device:<id>`). Today the owner
+can also share it with other members, and shared members' runs use the owner's login there. D60
+ends that: a device runs only its owner's runs, shares no longer grant runs (PLQ-573), and the
+owner's preferred device becomes the default target (PLQ-573). A team VPS on which every member
+runs under their own uid with their own provider login is a later step (D60, option c3).
+
+**Unattended starts.** Event, schedule and webhook starts of a workflow or automation will run on
+the author's runner chosen in its settings, and only where the sandbox works (bubblewrap here)
+together with the network restriction (D60, PLQ-574; until then they run on the server). Install
+bubblewrap (`--install-deps`) on a VPS that should take them.
 
 ### What the installer does
 
@@ -70,6 +88,25 @@ target is that device (`device:<id>`), and the owner can share it with other mem
 `--token-stdin` (best: also what an SSH automation uses), `--token-file FILE`, the environment
 variable `HIVE5_PAIRING_TOKEN`, or `--token TOKEN` (visible in the process list and the shell
 history while it runs; the token is single use and short-lived, but prefer the others).
+
+## Runner on the server's own host
+
+A self-hosted Hive5 server (Docker, [`SELF-HOSTING.md`](SELF-HOSTING.md)) can run agents on the
+same machine through a runner installed **on the host, outside Docker** (D60, option h3). On the
+host bubblewrap, the seccomp filter and the delegated cgroups work, which they do not inside the
+`hive-server` container (`HIVE5-CORE.md` §9.9). This works today with the steps above:
+
+1. Sign in to Hive5 as the person whose runs this host should take (on a one-person install: you).
+2. On the host: `curl -fsSL https://hive5.run/runner.sh | sudo sh -s -- --server <HIVE_PUBLIC_URL>
+   --install-deps`, then confirm the printed code in Settings → Devices as that person with
+   Use as "My device" (or mint a one-time token with `useAsMyDevice` as an admin who is that
+   person). Use the address people open (`HIVE_PUBLIC_URL`): device jobs call the run tools at
+   `<HIVE_PUBLIC_URL>/mcp/run`, so the runner must reach it.
+3. `sudo -iu hive5 claude` and log in with that person's own account.
+4. Pick the device as the runner (or `my-device`). Until PLQ-575 the server runtime still runs
+   agents whose target is `server`; from then it is an opt-in, off by default, for one release.
+
+The setup wizard will offer this step itself (PLQ-577).
 
 ## Upgrade, re-run, uninstall
 
