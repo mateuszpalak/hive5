@@ -184,4 +184,29 @@ describe('decision point on the run page', () => {
     expect(screen.getByText('Planner chose B (recommended); it can be changed')).toBeTruthy();
     expect(screen.queryByText(/approved/i)).toBeNull();
   });
+
+  it('PLQ-561 part 6: points to "Change to…" in Agent decisions; a revision says which choice it replaced', () => {
+    render(
+      <DecisionBox
+        runId="r1"
+        nodeId="pick"
+        step={stepWith({ ...waitingOutput, waiting: false, choice: 'B', decidedBy: 'agent', reason: 'Safer', mode: 'decide_and_report' }, 'succeeded')}
+        run={run}
+        current
+      />,
+    );
+    expect(screen.getByText(/use "Change to…" in "Agent decisions": a revision run starts from this step/)).toBeTruthy();
+    cleanup();
+    render(
+      <DecisionBox
+        runId="r1"
+        nodeId="pick"
+        step={stepWith({ ...waitingOutput, waiting: false, choice: 'A', decidedBy: 'person', decidedByName: 'Bob', previousChoice: 'B', revisionOf: 'r0' }, 'succeeded')}
+        run={run}
+        current
+      />,
+    );
+    expect(screen.getByText('Bob chose A')).toBeTruthy();
+    expect(screen.getByText(/Changed from B for this revision/)).toBeTruthy();
+  });
 });

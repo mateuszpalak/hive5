@@ -18,6 +18,8 @@ export interface DecisionStepView {
   recommendation: { key: string; reason: string; irreversible: boolean } | null;
   choice: { key: string; by: 'agent' | 'person'; name: string | null; reason: string | null; comment: string | null } | null;
   agentName: string | null;
+  /** PLQ-561 part 6: a revision run took another option here (the original run's choice) */
+  previousChoice: string | null;
 }
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
@@ -51,6 +53,7 @@ export function decisionStepView(output: JsonObject | null | undefined): Decisio
         }
       : null,
     agentName: str(output['agentName']) || null,
+    previousChoice: str(output['previousChoice']) || null,
   };
 }
 
@@ -126,6 +129,8 @@ export function DecisionBox({ runId, nodeId, step, run, current }: { runId: Id; 
           {view.choice.comment ? `: ${view.choice.comment}` : ''}
         </p>
       )}
+      {view.previousChoice && <p className="text-xs text-muted">{tr('decisionBox.revised', { from: view.previousChoice })}</p>}
+      {view.choice?.by === 'agent' && current && <p className="text-xs text-muted">{tr('decisionBox.changeHint')}</p>}
       {!view.choice && view.recommendation && (
         <div className="space-y-1 rounded-lg bg-surface-2 p-2.5 text-sm">
           <p className="font-medium">{tr('decisionBox.agentRecommends', { agent: view.agentName ?? tr('decisionBox.theAgent'), key: view.recommendation.key })}</p>

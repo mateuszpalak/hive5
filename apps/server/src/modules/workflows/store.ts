@@ -10,6 +10,8 @@ import type {
   WorkflowLongFlowDefault,
   WorkflowRun,
   WorkflowRunLongFlow,
+  WorkflowRunRevision,
+  WorkflowRunRevisionRef,
   WorkflowStep,
   WorkflowStepStatus,
 } from '@hive/contracts';
@@ -225,15 +227,21 @@ export async function insertRun(
     idempotencyKey?: string | null;
     provenance?: RunProvenance | null;
     longFlow?: WorkflowRunLongFlow | null;
+    /** PLQ-561 part 6: a revision run (its copied edge states, the run it revises, its flow) */
+    edges?: EdgeStateMap;
+    revision?: { of: Id; fromNode: string; flowId: Id; info: WorkflowRunRevision } | null;
   },
 ): Promise<RunRow | null> {
   // with a key: a concurrent start with the same key loses the race and gets null (→ existing run)
+  const rev = input.revision ?? null;
   const [row] = await db<RunRow[]>`
     INSERT INTO workflow_runs (workflow_id, workflow_version, org_id, project_id, task_id, status, context, state,
-                               started_by_kind, started_by_id, acting_user_id, idempotency_key, provenance, long_flow)
+                               started_by_kind, started_by_id, acting_user_id, idempotency_key, provenance, long_flow,
+                               revision_of, from_node, flow_id, revision)
     VALUES (${input.workflowId}, ${input.workflowVersion}, ${input.orgId}, ${input.projectId}, ${input.taskId}, 'running',
-            ${j(db, input.context)}, ${j(db, { edges: {} })}, ${input.startedBy.kind}, ${input.startedBy.id ?? null}, ${input.actingUserId},
-            ${input.idempotencyKey ?? null}, ${input.provenance ? j(db, input.provenance) : null}, ${input.longFlow ? j(db, input.longFlow) : null})
+            ${j(db, input.context)}, ${j(db, { edges: input.edges ?? {} })}, ${input.startedBy.kind}, ${input.startedBy.id ?? null}, ${input.actingUserId},
+            ${input.idempotencyKey ?? null}, ${input.provenance ? j(db, input.provenance) : null}, ${input.longFlow ? j(db, input.longFlow) : null},
+            ${rev?.of ?? null}, ${rev?.fromNode ?? null}, ${rev?.flowId ?? null}, ${rev ? j(db, rev.info) : null})
     ON CONFLICT (org_id, idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING
     RETURNING *`;
   return row ?? null;
@@ -327,6 +335,59 @@ export async function insertSteps(
   return db<StepRow[]>`INSERT INTO workflow_steps ${db(rows, 'runId', 'nodeId', 'nodeKind', 'attempt', 'status', 'log', 'idempotencyKey')} RETURNING *`;
 }
 
+/**
+ * PLQ-561 part 6: copy a settled step of the original run into a revision run (status, input,
+ * output, log, times), noting where it came from. The copy gets no idempotency key: it never runs.
+ */
+export async function copyStep(db: Queryable, runId: Id, source: StepRow, note: string): Promise<StepRow> {
+  const [row] = await db<StepRow[]>`
+    INSERT INTO workflow_steps (run_id, node_id, node_kind, attempt, status, input, output, log, error, meta, started_at, finished_at)
+    SELECT ${runId}, node_id, node_kind, attempt, status, input, output, log || ${note}, error,
+           meta || ${j(db, { copiedFrom: { runId: source.runId, stepId: source.id } })}, started_at, finished_at
+    FROM workflow_steps WHERE id = ${source.id}
+    RETURNING *`;
+  return row!;
+}
+
+/** PLQ-561 part 6: the decided gate of a copied approval step comes along (templates read `approvals.*`). */
+export async function copyDecidedApproval(db: Queryable, fromStepId: Id, runId: Id, stepId: Id): Promise<void> {
+  await db`
+    INSERT INTO workflow_approvals (run_id, step_id, org_id, node_id, title, criteria, approver_ids, mode, min_approvals, required_artifacts,
+                                    status, decisions, decided_by, comment, created_at, decided_at, rule_levels, checklist, agent_opinions, card, ci_target, decider_ids)
+    SELECT ${runId}, ${stepId}, org_id, node_id, title, criteria, approver_ids, mode, min_approvals, required_artifacts,
+           status, decisions, decided_by, comment, created_at, decided_at, rule_levels, checklist, agent_opinions, card, ci_target, decider_ids
+    FROM workflow_approvals WHERE step_id = ${fromStepId} AND status IN ('approved', 'rejected')`;
+}
+
+/**
+ * PLQ-561 part 6: artifacts of the copied steps (and the run's own, saved without a step) come
+ * along by reference: the same knowledge document and content, a row of the revision run.
+ */
+export async function copyArtifacts(db: Queryable, fromRunId: Id, runId: Id, stepMap: ReadonlyMap<Id, Id>, skipNodes: ReadonlySet<string>): Promise<number> {
+  let n = 0;
+  for (const a of await db<ArtifactRow[]>`SELECT * FROM workflow_artifacts WHERE run_id = ${fromRunId} ORDER BY created_at`) {
+    const stepId = a.stepId ? (stepMap.get(a.stepId) ?? null) : null;
+    if (a.stepId ? !stepId : a.nodeId !== null && skipNodes.has(a.nodeId)) continue;
+    await db`
+      INSERT INTO workflow_artifacts (run_id, step_id, node_id, name, title, doc_id, body, created_by_kind, created_by_id, created_at)
+      VALUES (${runId}, ${stepId}, ${a.nodeId}, ${a.name}, ${a.title}, ${a.docId}, ${a.body}, ${a.createdByKind}, ${a.createdById}, ${a.createdAt})`;
+    n++;
+  }
+  return n;
+}
+
+/** PLQ-561 part 6: the runs of a flow that still run (the original, earlier revisions). */
+export async function activeFlowRuns(db: Queryable, flowId: Id): Promise<RunRow[]> {
+  return db<RunRow[]>`
+    SELECT * FROM workflow_runs WHERE (id = ${flowId} OR flow_id = ${flowId}) AND status IN ('pending', 'running', 'blocked') ORDER BY started_at`;
+}
+
+/** PLQ-561 part 6: the runs that revise this one ("Revised in …"), oldest first. */
+export async function listRevisions(db: Queryable, runId: Id): Promise<WorkflowRunRevisionRef[]> {
+  return db<WorkflowRunRevisionRef[]>`
+    SELECT id, from_node AS node_id, status, started_at FROM workflow_runs WHERE revision_of = ${runId} ORDER BY started_at`;
+}
+
 /** Latest attempt of every node of a run. */
 export async function latestSteps(db: Queryable, runId: Id): Promise<StepRow[]> {
   return db<StepRow[]>`
@@ -397,7 +458,7 @@ export function toStep(row: StepRow): WorkflowStep & { nodeKind: string; meta: J
   };
 }
 
-export function toRunView(row: RunRow, steps: StepRow[], workflowName: string): WorkflowRunView {
+export function toRunView(row: RunRow, steps: StepRow[], workflowName: string, revisions: WorkflowRunRevisionRef[] = []): WorkflowRunView {
   return {
     id: row.id,
     workflowId: row.workflowId,
@@ -418,6 +479,24 @@ export function toRunView(row: RunRow, steps: StepRow[], workflowName: string): 
     idempotencyKey: row.idempotencyKey ?? null,
     provenance: row.provenance ?? null,
     longFlow: runLongFlowOf(row),
+    flowId: row.flowId ?? row.id,
+    revisionOf: revisionOfRow(row),
+    revisions,
+  };
+}
+
+/** PLQ-561 part 6: the stored revision info of a run (null: not a revision) */
+export function revisionOfRow(row: Pick<RunRow, 'revisionOf' | 'fromNode' | 'revision'>): WorkflowRunRevision | null {
+  if (!row.revisionOf || !row.fromNode) return null;
+  const info = (row.revision && typeof row.revision === 'object' ? row.revision : {}) as Partial<WorkflowRunRevision>;
+  return {
+    runId: row.revisionOf,
+    nodeId: row.fromNode,
+    key: typeof info.key === 'string' ? info.key : '',
+    previousKey: typeof info.previousKey === 'string' ? info.previousKey : null,
+    decisionId: typeof info.decisionId === 'string' ? info.decisionId : null,
+    requestedBy: typeof info.requestedBy === 'string' ? info.requestedBy : '',
+    comment: typeof info.comment === 'string' ? info.comment : null,
   };
 }
 

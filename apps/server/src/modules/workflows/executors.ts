@@ -24,6 +24,7 @@ import { stepLongFlowRequest } from './long-flow.ts';
 import { renderDeep } from './template.ts';
 import type { ActionCheckResult, RunRow, StepOutcome, StepRow, WorkflowArtifact } from './types.ts';
 import * as store from './store.ts';
+import { flowIdOf, repeatedEffect } from './revision.ts';
 import { runLongFlowOf } from './store.ts';
 import { multiReviewStep } from './multi-review.ts';
 import { parseCriteriaChecklist } from './gate-rules.ts';
@@ -354,7 +355,7 @@ export async function stepLongFlow(
   if (agents?.checkFlowBudget) {
     const check = await agents.checkFlowBudget({
       orgId: ec.run.orgId,
-      flowId: ec.run.id,
+      flowId: flowIdOf(ec.run),
       payerId: ec.run.actingUserId ?? longFlow.enabledBy,
       budget: longFlow.settings.budget,
       ...(opts.providers?.length ? { providers: opts.providers } : {}),
@@ -364,12 +365,13 @@ export async function stepLongFlow(
     if (!check.allowed) {
       const hits = (check.flow.stop?.hits ?? []).map((h) => h.limit);
       ec.log(`The flow reached its "Decide and report" budget${hits.length ? ` (${hits.join(', ')})` : ''}: the run waits for the payer or an admin ("Continue" or "End")`);
-      const info: JsonObject = { flowBudgetParked: true, flowId: ec.run.id };
+      const info: JsonObject = { flowBudgetParked: true, flowId: flowIdOf(ec.run) };
       return { ok: false, outcome: { status: 'blocked', output: info, meta: info } };
     }
   }
   const planStop = opts.planStop && longFlow.settings.planFirstAtStart ? await store.claimPlanStop(ec.ctx.db, ec.run.id) : false;
-  return { ok: true, request: stepLongFlowRequest(ec.run.id, longFlow, planStop) };
+  // PLQ-561 part 6: a revision run counts in the flow of the run it revises
+  return { ok: true, request: stepLongFlowRequest(flowIdOf(ec.run), longFlow, planStop) };
 }
 
 export const agentExecutor: Executor = async (ec) => {
@@ -903,6 +905,19 @@ export const actionExecutor: Executor = async (ec) => {
   if (!action) return { status: 'failed', error: 'No action chosen' };
   const params = actionParams(ec.input);
   const builtin = BUILTIN_ACTIONS[action];
+  // PLQ-561 part 6 (D57): in a revision run an action that already had its effect in an earlier run
+  // of the flow does not run on its own: a person decides ("Run again" = Retry, or "Mark as done")
+  if (ec.run.revisionOf && !ec.recovered) {
+    const earlier = await repeatedEffect(ec.ctx.db, ec.run, ec.node.id, action);
+    if (earlier) {
+      const when = earlier.at ? ` (${earlier.at.slice(0, 16).replace('T', ' ')} UTC)` : '';
+      return {
+        status: 'needs_review',
+        reason: `This step already ran the action ${earlier.action} in run ${earlier.runId.slice(0, 8)}${when}. Run it again? "Retry" runs it again in this revision, "Mark as done" keeps the earlier effect.`,
+        output: { ...(earlier.output ?? {}), repeatOf: { runId: earlier.runId, stepId: earlier.stepId } },
+      };
+    }
+  }
   const retries = Math.min(Math.max(num(ec.input['retries'], 0), 0), 5);
   let lastError = '';
   for (let attempt = 0; attempt <= retries && !ec.signal.aborted; attempt++) {

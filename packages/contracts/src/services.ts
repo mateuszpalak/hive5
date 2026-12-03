@@ -415,8 +415,54 @@ export interface StartWorkflowRunInput {
   longFlow?: { settings?: LongFlowSettingsInput; via: LongFlowRequestVia };
 }
 
+/**
+ * PLQ-561 part 6 (D57): a revision run from a decision point (`WorkflowsService.startRevision`).
+ * The person who clicked "Change to…" starts it, so the payer follows the usual rule (D9: the
+ * starter pays); only from the app (`via: 'app'`), never an API token or an agent.
+ */
+export interface StartWorkflowRevisionInput {
+  /** the run whose decision point changes (a revision of a revision is fine) */
+  runId: Id;
+  /** the decision point */
+  nodeId: string;
+  /** the option to take there now */
+  key: string;
+  actingUserId: Id;
+  via: LongFlowRequestVia;
+  /** the click's idempotency key: the same key returns the same revision */
+  requestId: string;
+  /** the agent decision record that is changed */
+  decisionId?: Id | null;
+  comment?: string | null;
+  /**
+   * Stop the runs of the flow that still run (the original, an earlier revision) first. Two runs
+   * of one flow never work at once (they share the task worktree): without it a running flow
+   * answers 409 `workflow_run_running` (`WorkflowRunRunningDetails` in `error.details`).
+   */
+  stopRunning?: boolean;
+}
+
+/** `error.details` of 409 `workflow_run_running`. */
+export interface WorkflowRunRunningDetails {
+  /** the runs of the flow that still run */
+  runIds: Id[];
+  nodeId: string;
+  /** the decision point's label ("Stop the current run and start the revision from step X?") */
+  nodeLabel: string;
+}
+
+export interface StartWorkflowRevisionResult {
+  run: WorkflowRun;
+  /** runs stopped for it (`stopRunning`) */
+  stoppedRunIds: Id[];
+  /** true when this `requestId` already started the revision (the same run is returned) */
+  replayed: boolean;
+}
+
 export interface WorkflowsService {
   startRun(input: StartWorkflowRunInput): Promise<WorkflowRun>;
+  /** PLQ-561 part 6 (D57): a revision run from a decision point (see `StartWorkflowRevisionInput`) */
+  startRevision?(input: StartWorkflowRevisionInput): Promise<StartWorkflowRevisionResult>;
   approveGate(input: { runId: Id; nodeId: string; decision: ApprovalDecision; comment?: string; actingUserId: Id }): Promise<WorkflowRun>;
   /** v2: decide a `needs_review` step (accept → continue, retry → run the step again, reject → fail) */
   reviewStep(input: { runId: Id; nodeId: string; decision: 'accept' | 'reject' | 'retry'; comment?: string; actingUserId: Id }): Promise<WorkflowRun>;

@@ -87,6 +87,13 @@ export async function register(ctx: ModuleContext): Promise<void> {
   ctx.bus.on('agent.run.finished', async ({ runId, status, error }) => {
     await decisionChanges.onRunFinished(runId, status, error).catch((err: unknown) => ctx.log.warn({ err, runId }, 'agent decision changes after a run failed'));
   });
+  // PLQ-561 part 6: a workflow revision run of a changed decision point ended
+  ctx.bus.on('workflow.run.updated', async ({ run }) => {
+    if (!run.revisionOf || (run.status !== 'succeeded' && run.status !== 'failed' && run.status !== 'cancelled')) return;
+    await decisionChanges
+      .onWorkflowRunEnded(run.id, run.status, (run as { error?: string | null }).error ?? null)
+      .catch((err: unknown) => ctx.log.warn({ err, workflowRunId: run.id }, 'agent decision changes after a workflow revision failed'));
+  });
   registerRunMcp(ctx, { tokens, toolsFor: (runId) => runs.toolsForRun(runId) });
   const service = createAgentsService(ctx, { runs, providers, egress });
   // agents learn from people: feedback on replies, lessons, instruction proposals (learning.ts)

@@ -149,6 +149,8 @@ export function errorCodeMessage(code: ErrorCode): string {
       return t('error.flowBudgetAtMaximum');
     case 'agent_decision_changed':
       return t('error.agentDecisionChanged');
+    case 'workflow_run_running':
+      return t('error.workflowRunRunning');
     case 'payer_no_account':
       return t('error.payerNoAccount');
     case 'workflow_draft_failed':
