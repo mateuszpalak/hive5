@@ -1,5 +1,16 @@
 import { z } from 'zod';
-import { parseCiCheckRef, resolveRunPayer, roleAtLeast, workflowDraftRequestSchema, type Id, type ProjectRepo, type WorkflowDraftResponse } from '@hive/contracts';
+import {
+  CHOICE_KEYS,
+  longFlowSettingsSchema,
+  parseCiCheckRef,
+  resolveRunPayer,
+  roleAtLeast,
+  workflowDraftRequestSchema,
+  workflowLongFlowBodySchema,
+  type Id,
+  type ProjectRepo,
+  type WorkflowDraftResponse,
+} from '@hive/contracts';
 import type { FastifyRequest } from 'fastify';
 import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, forbidden, HttpError, notFound, sm } from '../../sdk.ts';
@@ -39,6 +50,8 @@ const startBody = z.object({
   context: contextSchema,
   /** e.g. a client-generated id: a double click / retried request starts one run */
   idempotencyKey: z.string().trim().min(1).max(200).optional(),
+  /** PLQ-561 (D57): "Decide and report" for this run (absent: the workflow's default; `{ mode: 'ask' }`: off) */
+  longFlow: longFlowSettingsSchema.optional(),
 });
 
 const reviewBody = z.object({
@@ -426,6 +439,22 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
     return runDetail(runId, auth.user(req).id);
   });
 
+  /**
+   * PLQ-561 (D57): choose an option of a decision point that waits for a person. Not a gate (D7):
+   * the run principal or an admin chooses, in an app session (an API token could let an agent
+   * answer its own question while the run asks).
+   */
+  app.post('/runs/:runId/steps/:nodeId/choose', member, async (req) => {
+    const { runId, nodeId } = nodeParams.parse(req.params);
+    const user = auth.user(req);
+    const { run, role } = await loadRun(req, runId);
+    if (user.client === 'api') throw forbidden(sm('decisionChosenInApp'));
+    if (!isRunPrincipal(run, user.id) && !isAdmin(role)) throw forbidden(sm('decisionChosenByStarterOrAdmin'));
+    const body = z.object({ key: z.enum(CHOICE_KEYS), comment: z.string().max(2000).optional() }).parse(req.body ?? {});
+    await mod.engine.chooseOption({ runId, nodeId, key: body.key, actingUserId: user.id, ...(body.comment ? { comment: body.comment } : {}) });
+    return runDetail(runId, user.id);
+  });
+
   /** PLQ-541 (D52): "Skip this reviewer" on a multi-model review step that waits for a blocked reviewer. */
   app.post('/runs/:runId/steps/:nodeId/skip-reviewer', member, async (req) => {
     const { runId, nodeId } = nodeParams.parse(req.params);
@@ -558,6 +587,24 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
     return { workflow, issues: validateGraph(workflow.graph) };
   });
 
+  /**
+   * PLQ-561 (D57): the workflow's "Decide and report" default. Only the author or an admin, and
+   * switching it on only in an app session (a personal API token never can); `{ mode: 'ask' }`
+   * clears it. Event / schedule / webhook starts use it only when the author set it (D9).
+   */
+  app.put('/:id/long-flow', member, async (req) => {
+    const { id } = idParams.parse(req.params);
+    const user = auth.user(req);
+    const org = auth.org(req);
+    const def = await loadDefinition(req, id);
+    if (def.createdBy !== user.id && !isAdmin(org.role)) throw forbidden(sm('workflowLongFlowAuthorOrAdmin'));
+    const { longFlow } = workflowLongFlowBodySchema.parse(req.body);
+    if (longFlow.mode === 'decide_and_report' && user.client === 'api') throw forbidden(sm('decideAndReportApiToken'));
+    const settings = longFlow.mode === 'decide_and_report' ? longFlow : null;
+    const workflow = await mod.setLongFlow(id, settings, user.id);
+    return { workflow };
+  });
+
   app.post('/:id/duplicate', member, async (req, reply) => {
     const { id } = idParams.parse(req.params);
     const user = auth.user(req);
@@ -597,6 +644,8 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
       context: body.context as never,
       startedBy: { kind: 'user', id: user.id },
       ...(body.idempotencyKey ? { idempotencyKey: `user:${user.id}:${body.idempotencyKey}` } : {}),
+      // PLQ-561 (D57): the client decides whether the workflow's default may apply (only the app)
+      longFlow: { via: user.client === 'api' ? 'api' : 'app', ...(body.longFlow ? { settings: body.longFlow } : {}) },
     });
     reply.code(201);
     return { run };

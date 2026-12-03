@@ -9,6 +9,8 @@ import { Badge, Button, Card, cn, ConfirmDialog, Dialog, EmptyState, Field, Full
 import { celebrate } from '@/ui/celebrate';
 import { useAddArtifact, useCancelRun, useCatalog, useCompleteHumanTask, useRetryRun, useReviewStep, useRunDetail, useSkipReviewer } from './api';
 import { celebrationFor, celebrationSnapshot, type CelebrationSnapshot } from './gate-decision';
+import { DecisionBox } from './DecisionBox';
+import { LongFlowChip } from './LongFlowSettings';
 import { AUTHORITY_TEXT, provenanceView } from './gate-logic';
 import { GateDecisionCard } from './GateDecision';
 import { defaultEdgeOptions, edgeTypes } from './FlowEdge';
@@ -170,6 +172,7 @@ function RunView({ detail, catalog, initialNode }: { detail: RunDetail; catalog:
             <h1 className="truncate text-base font-semibold">{run.workflowName}</h1>
             <RunStatusBadge status={run.status} />
             <Badge>v{run.workflowVersion}</Badge>
+            {run.longFlow && <LongFlowChip />}
           </div>
           <div className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-muted">
             <span>{tr('start', { dateTime: formatDateTime(run.startedAt) })}</span>
@@ -475,6 +478,7 @@ function StepDetails({ detail, nodeId, catalog }: { detail: RunDetail; nodeId: s
           <HandoffButton variant="outline" target={{ kind: 'workflow_step', id: detail.run.id, nodeId, title: `${detail.run.workflowName ?? 'Workflow'}: ${node.label || nodeId}` }} />
         </div>
       )}
+      {node.kind === 'decision' && step && <DecisionBox runId={detail.run.id} nodeId={nodeId} step={step} run={detail.run} current={isCurrent} />}
       {node.kind === 'human_task' && step && <HumanTaskBox runId={detail.run.id} nodeId={nodeId} step={step} canComplete={isCurrent && (step.status === 'blocked' || step.status === 'running')} />}
 
       {review && <ReviewFindingsPanel review={review} names={providerNames} />}
@@ -496,7 +500,8 @@ function StepDetails({ detail, nodeId, catalog }: { detail: RunDetail; nodeId: s
           </section>
         ))}
       {output && node.kind !== 'approval' && (result === null || Object.keys(output).length > 1) && (
-        <details className="group" open={result === null}>
+        // a decision point's output is shown in its box above; the raw JSON stays one click away
+        <details className="group" open={result === null && node.kind !== 'decision'}>
           <summary className="cursor-pointer text-xs font-semibold uppercase tracking-wide text-subtle">{tr('output')}</summary>
           <div className="mt-1.5">
             <JsonBlock value={result !== null ? Object.fromEntries(Object.entries(output).filter(([k]) => k !== 'result')) : output} />

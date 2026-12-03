@@ -1,6 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import './types';
-import { workflowDraftResponseSchema, type GateRuleSet, type Id, type JsonObject, type ProviderInfo, type WorkflowDraftRequest, type WorkflowDraftResponse, type WorkflowGraph } from '@hive/contracts';
+import {
+  workflowDraftResponseSchema,
+  type GateRuleSet,
+  type Id,
+  type JsonObject,
+  type LongFlowSettingsInput,
+  type ProviderInfo,
+  type WorkflowDraftRequest,
+  type WorkflowDraftResponse,
+  type WorkflowGraph,
+} from '@hive/contracts';
 import { api, useSession, useWsEvent, useWsTopic } from '@/shell';
 import type { Catalog, GateRulesResponse, GateRulesRow, GraphIssue, PendingApproval, RunDetail, RunStep, RunView, TaskOption, WorkflowDetail, WorkflowListItem, WorkflowTemplate } from './types';
 
@@ -161,6 +171,18 @@ export function useSaveWorkflow(id: Id) {
   });
 }
 
+/** PLQ-561 (D57): the workflow's "Decide and report" default (`{ mode: 'ask' }` clears it); author or admin */
+export function useSetWorkflowLongFlow(id: Id) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (longFlow: LongFlowSettingsInput) => api.put<{ workflow: WorkflowDetail['workflow'] }>(`${BASE}/${id}/long-flow`, { longFlow }).then((r) => r.workflow),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: wfKeys.detail(id) });
+      void qc.invalidateQueries({ queryKey: ['workflows', 'list'] });
+    },
+  });
+}
+
 export function useDuplicateWorkflow() {
   const qc = useQueryClient();
   return useMutation({
@@ -193,8 +215,15 @@ export function requestWorkflowDraft(body: WorkflowDraftRequest, signal?: AbortS
 export function useStartRun() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: { workflowId: Id; projectId?: Id | null; taskId?: Id | null; context?: JsonObject }) =>
-      api.post<{ run: RunView }>(`${BASE}/${input.workflowId}/runs`, { projectId: input.projectId ?? null, taskId: input.taskId ?? null, context: input.context ?? {} }).then((r) => r.run),
+    mutationFn: (input: { workflowId: Id; projectId?: Id | null; taskId?: Id | null; context?: JsonObject; longFlow?: LongFlowSettingsInput }) =>
+      api
+        .post<{ run: RunView }>(`${BASE}/${input.workflowId}/runs`, {
+          projectId: input.projectId ?? null,
+          taskId: input.taskId ?? null,
+          context: input.context ?? {},
+          ...(input.longFlow ? { longFlow: input.longFlow } : {}),
+        })
+        .then((r) => r.run),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: wfKeys.runsAll });
       void qc.invalidateQueries({ queryKey: ['workflows', 'list'] });
@@ -261,6 +290,11 @@ export function useCompleteHumanTask(runId: Id) {
 /** "Review manually": accept (Mark as done), retry (Retry) or reject a needs_review step. */
 export function useReviewStep(runId: Id) {
   return useRunAction<{ nodeId: string; decision: 'accept' | 'retry' | 'reject'; comment?: string }>(runId, (b) => `/steps/${encodeURIComponent(b.nodeId)}/review`);
+}
+
+/** PLQ-561 (D57): a person chooses an option of a decision point that waits */
+export function useChooseOption(runId: Id) {
+  return useRunAction<{ nodeId: string; key: string; comment?: string }>(runId, (b) => `/steps/${encodeURIComponent(b.nodeId)}/choose`);
 }
 
 /** PLQ-541: "Skip this reviewer" on a multi-model review step that waits for a blocked reviewer */

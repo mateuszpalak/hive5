@@ -17,6 +17,7 @@ import type { AgentNetworkSetting } from './agent-network.ts';
  */
 
 import type { GateRulesCard } from './gates.ts';
+import type { WorkflowLongFlowDefault, WorkflowRunLongFlow } from './agent-decisions.ts';
 
 export type Id = string;
 export type IsoDate = string;
@@ -791,7 +792,7 @@ export type UpdateTaskInput = Partial<Pick<Task, 'title' | 'description' | 'stat
 // Workflows
 // ---------------------------------------------------------------------------------------------
 
-export type WorkflowNodeKind = 'start' | 'end' | 'agent' | 'approval' | 'condition' | 'action' | 'human_task';
+export type WorkflowNodeKind = 'start' | 'end' | 'agent' | 'approval' | 'condition' | 'action' | 'human_task' | 'decision';
 
 export interface WorkflowNode {
   id: string;
@@ -804,6 +805,10 @@ export interface WorkflowNode {
    * condition: { expression }
    * action: { action: 'github.comment' | 'linear.update' | …, params }
    * human_task: { assignee, instruction }
+   * decision: { question, agentSlug | agentId (default: the agent of the step that led here), context? }
+   *   PLQ-561 (D57): advisory decision point; its options are its outgoing edges (each labelled).
+   *   An agent recommends one with a reason; in `ask` mode a person picks, in "Decide and report"
+   *   mode the recommendation is taken and recorded as an agent decision. Never a gate (D7).
    */
   config: JsonObject;
 }
@@ -835,6 +840,8 @@ export interface WorkflowDefinition {
   createdBy: Id | null;
   createdAt: IsoDate;
   updatedAt: IsoDate;
+  /** PLQ-561 (D57): the workflow's "Decide and report" default (absent / null: `ask`) */
+  longFlow?: WorkflowLongFlowDefault | null;
 }
 
 export type WorkflowRunStatus = 'pending' | 'running' | 'blocked' | 'succeeded' | 'failed' | 'cancelled';
@@ -902,6 +909,8 @@ export interface WorkflowRun {
   idempotencyKey?: string | null;
   /** v3: why the run started (absent for runs recorded before v3) */
   provenance?: RunProvenance | null;
+  /** PLQ-561 (D57): the run works in "Decide and report" mode (absent / null: `ask`) */
+  longFlow?: WorkflowRunLongFlow | null;
 }
 
 export type ApprovalDecision = 'approve' | 'reject';

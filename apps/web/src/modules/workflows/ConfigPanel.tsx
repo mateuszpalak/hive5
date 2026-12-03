@@ -713,6 +713,44 @@ function HumanTaskForm({ config, set, catalog, nodeIds }: FormProps) {
   );
 }
 
+/** PLQ-561 (D57): the advisory decision point. Its options are its outgoing connections. */
+function DecisionForm({ config, set, catalog, nodeIds }: FormProps) {
+  const agents = catalog?.agents ?? [];
+  const current = str(config['agentId']) || str(config['agentSlug']);
+  const known = agents.find((a) => a.id === current || a.slug === current);
+  return (
+    <>
+      <Section title={tr('decision.section')}>
+        <TemplateArea label={tr('decision.question')} value={str(config['question'])} onChange={(v) => set('question', v || undefined)} nodeIds={nodeIds} rows={2} />
+        <Field label={tr('decision.agent')} help={tr('decision.agentHelp')}>
+          {(p) => (
+            <Select
+              {...p}
+              value={known?.slug ?? ''}
+              onChange={(e) => {
+                set('agentSlug', e.target.value || undefined);
+                set('agentId', undefined);
+              }}
+            >
+              <option value="">{tr('decision.prevAgent')}</option>
+              {agents.map((a) => (
+                <option key={a.id} value={a.slug}>
+                  {a.name}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+        <TemplateArea label={tr('decision.context')} value={str(config['context'])} onChange={(v) => set('context', v || undefined)} nodeIds={nodeIds} rows={3} />
+      </Section>
+      <Section title={tr('decision.options')}>
+        <p className="text-xs leading-relaxed text-muted">{tr('decision.optionsHelp')}</p>
+        <p className="text-xs leading-relaxed text-muted">{tr('decision.notAGate')}</p>
+      </Section>
+    </>
+  );
+}
+
 function EndForm({ config, set }: FormProps) {
   return (
     <Section title={tr('end')}>
@@ -744,6 +782,7 @@ const FORMS: Partial<Record<WorkflowNodeKind, (p: FormProps) => ReactNode>> = {
   condition: ConditionForm,
   action: ActionForm,
   human_task: HumanTaskForm,
+  decision: DecisionForm,
   end: EndForm,
 };
 
@@ -886,33 +925,42 @@ export function EdgeConfigPanel({
       </header>
       <fieldset disabled={readOnly || locked} className="space-y-4 overflow-y-auto p-4">
         {locked && <LockNote>{approvalLockMessage()}</LockNote>}
-        <Section title={tr('whenToGoOn')}>
-          <div className="flex flex-wrap gap-1.5">
-            {presets.map((p) => (
-              <Button
-                key={p.value || 'always'}
-                size="sm"
-                variant={condition === p.value || (p.value === 'approve' && kind === 'approve' && condition === '') ? 'primary' : 'outline'}
-                onClick={() => onChange({ condition: p.value })}
-              >
-                {p.label}
-              </Button>
-            ))}
-            <Button size="sm" variant={!isPreset ? 'primary' : 'outline'} onClick={() => onChange({ condition: isPreset ? 'context.x == 1' : condition })}>
-              {tr('expression2')}
-            </Button>
-          </div>
-          {!isPreset && (
-            <Field label={tr('expression')} help={tr('availableOutputDecisionResultComment')}>
-              {(p) => <Input {...p} className="font-mono text-[13px]" value={condition} onChange={(e) => onChange({ condition: e.target.value })} />}
-            </Field>
-          )}
-        </Section>
-        <Section title={tr('label')}>
-          <Field label={tr('customLabel')} help={tr('byDefaultItFollowsFrom')}>
-            {(p) => <Input {...p} value={edge.data?.customLabel ?? ''} onChange={(e) => onChange({ customLabel: e.target.value })} />}
-          </Field>
-        </Section>
+        {sourceKind === 'decision' ? (
+          <Section title={tr('decision.optionEdge')}>
+            <p className="text-xs leading-relaxed text-muted">{tr('decision.optionEdgeHelp')}</p>
+            <Field label={tr('decision.optionName')}>{(p) => <Input {...p} value={edge.data?.customLabel ?? ''} onChange={(e) => onChange({ customLabel: e.target.value })} />}</Field>
+          </Section>
+        ) : (
+          <>
+            <Section title={tr('whenToGoOn')}>
+              <div className="flex flex-wrap gap-1.5">
+                {presets.map((p) => (
+                  <Button
+                    key={p.value || 'always'}
+                    size="sm"
+                    variant={condition === p.value || (p.value === 'approve' && kind === 'approve' && condition === '') ? 'primary' : 'outline'}
+                    onClick={() => onChange({ condition: p.value })}
+                  >
+                    {p.label}
+                  </Button>
+                ))}
+                <Button size="sm" variant={!isPreset ? 'primary' : 'outline'} onClick={() => onChange({ condition: isPreset ? 'context.x == 1' : condition })}>
+                  {tr('expression2')}
+                </Button>
+              </div>
+              {!isPreset && (
+                <Field label={tr('expression')} help={tr('availableOutputDecisionResultComment')}>
+                  {(p) => <Input {...p} className="font-mono text-[13px]" value={condition} onChange={(e) => onChange({ condition: e.target.value })} />}
+                </Field>
+              )}
+            </Section>
+            <Section title={tr('label')}>
+              <Field label={tr('customLabel')} help={tr('byDefaultItFollowsFrom')}>
+                {(p) => <Input {...p} value={edge.data?.customLabel ?? ''} onChange={(e) => onChange({ customLabel: e.target.value })} />}
+              </Field>
+            </Section>
+          </>
+        )}
       </fieldset>
     </div>
   );
