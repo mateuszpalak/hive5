@@ -164,6 +164,7 @@ export const shellMessages = defineMessages(
     'handoff.noLimit': 'no limit',
     'runner.default': 'Default',
     'runner.server': 'Hive5 server',
+    'runner.serverOff': 'Hive5 server (off: runs on your device instead)',
     'runner.myDevice': 'My device',
     'runner.device': 'Device: {name}',
     'runner.unknownName': 'unknown',
@@ -177,6 +178,10 @@ export const shellMessages = defineMessages(
     'runWhere.offline': 'offline',
     'runWhere.help':
       'Automatic starts (schedule, webhook, event) run on this device of the author, only with a working sandbox and the network restriction. Offline: they wait up to 24 hours, then they are blocked and the author is told. Changing the author does not move the device.',
+    'serverMode.title': 'Agents can run on this server (transitional mode)',
+    'serverMode.body':
+      'HIVE_LEGACY_SERVER_RUNTIME=1 lets agents run on the Hive5 server without an OS sandbox. The mode is transitional and will be removed in the next release: give everyone a device or a VPS runner, then turn it off.',
+    'serverMode.hide': 'Hide',
     'sandbox.none': 'No sandbox',
     'sandbox.on': 'Sandbox: {kind}',
     'sandbox.onHint': 'The agent ran in an OS sandbox: it saw the project, its own settings and the extra paths of the device only.',
@@ -371,6 +376,7 @@ export const shellMessages = defineMessages(
     'handoff.noLimit': 'bez limitu',
     'runner.default': 'Domyślnie',
     'runner.server': 'Serwer Hive5',
+    'runner.serverOff': 'Serwer Hive5 (wyłączony: zamiast niego Twoje urządzenie)',
     'runner.myDevice': 'Moje urządzenie',
     'runner.device': 'Urządzenie: {name}',
     'runner.unknownName': 'nieznane',
@@ -384,6 +390,10 @@ export const shellMessages = defineMessages(
     'runWhere.offline': 'offline',
     'runWhere.help':
       'Starty automatyczne (harmonogram, webhook, zdarzenie) działają na tym urządzeniu autora, tylko z działającym sandboxem i ograniczeniem sieci. Offline: czekają do 24 godzin, potem są zablokowane, a autor dostaje powiadomienie. Zmiana autora nie przenosi urządzenia.',
+    'serverMode.title': 'Agenty mogą działać na tym serwerze (tryb przejściowy)',
+    'serverMode.body':
+      'HIVE_LEGACY_SERVER_RUNTIME=1 pozwala agentom działać na serwerze Hive5 bez sandboxa systemowego. To tryb przejściowy, który zniknie w następnym wydaniu: daj każdemu urządzenie lub runner VPS, a potem go wyłącz.',
+    'serverMode.hide': 'Ukryj',
     'sandbox.none': 'Bez sandboxa',
     'sandbox.on': 'Sandbox: {kind}',
     'sandbox.onHint': 'Agent działał w sandboxie systemowym: widział tylko projekt, własne ustawienia i dodatkowe ścieżki urządzenia.',

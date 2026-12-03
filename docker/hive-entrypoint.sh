@@ -6,8 +6,11 @@
 #   hive-server       - Node, as the `node` user, restarted on its own when it exits, so agent
 #                       sessions in the daemon survive hive-server restarts (and are re-attached).
 #
-# docs/HIVE5-CORE.md §11. Without the hive5-core binary (or HIVE5_CORE_ENABLED=0) only hive-server
-# runs and agents use the in-process Agent SDK fallback.
+# docs/HIVE5-CORE.md §11. D60 (PLQ-575): agents run on the devices of the people who pay for them,
+# so by default the daemon is NOT started and the server starts no agent session. Only the
+# transitional server mode (HIVE_LEGACY_SERVER_RUNTIME=1, to be removed one release later) starts
+# it; without the hive5-core binary (or with HIVE5_CORE_ENABLED=0) that mode uses the in-process
+# Agent SDK fallback.
 set -eu
 
 DATA=${HIVE_DATA_DIR:-/data}
@@ -70,7 +73,14 @@ fi
 
 core_enabled=1
 case "${HIVE5_CORE_ENABLED:-1}" in 0 | false | no | off) core_enabled=0 ;; esac
-[ -x "$CORE_BIN" ] || { [ "$core_enabled" = 1 ] && log "hive5-core binary not found at $CORE_BIN; agents use the in-process runtime"; core_enabled=0; }
+# D60 h2: the same rule as hive-server's config (apps/server/src/core/config.ts): only `1` turns it on
+if [ "$(printf '%s' "${HIVE_LEGACY_SERVER_RUNTIME:-}" | tr -d '[:space:]')" = 1 ]; then
+  log "WARNING: HIVE_LEGACY_SERVER_RUNTIME=1: agents may run on this server without an OS sandbox (transitional mode, D60; it will be removed)"
+  [ -x "$CORE_BIN" ] || { [ "$core_enabled" = 1 ] && log "hive5-core binary not found at $CORE_BIN; agents use the in-process runtime"; core_enabled=0; }
+else
+  log "agents run on the devices of the people who pay for them (D60); the hive5-core session daemon is not started"
+  core_enabled=0
+fi
 
 core_pid=""
 server_pid=""
@@ -101,7 +111,7 @@ start_core() {
   "env": { "allow": [], "set": { "GIT_TERMINAL_PROMPT": "0", "DISABLE_AUTOUPDATER": "1" } },
   "isolation": {
     "runAs": { "enabled": $run_as, "uidRange": [20000, 29999], "sharedGid": $NODE_GID, "configRoots": ["$DATA/users"] },
-    "sandbox": "${HIVE5_CORE_SANDBOX:-auto}",
+    "sandbox": "${HIVE5_CORE_SANDBOX:-none}",
     "required": $required
   }
 }

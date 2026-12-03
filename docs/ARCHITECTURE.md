@@ -150,7 +150,7 @@ their desktop app or their VPS. The server keeps no provider login.
 | event / schedule / webhook starts | the author's runner chosen in the workflow or automation, without owner authority (D5), only with a working sandbox and the network restriction; offline queue up to 24 h | forced `server` (`workflows/executors.ts`, `automations/engine.ts`) | PLQ-574 |
 | judge calls (router D18, workflow draft, multi-review D52) | a tool-less job on the payer's device | `agents.quickJudge` in the server process | PLQ-571 |
 | result review (D28, D52, D57) | snapshots and bounded diffs taken on the device | server runs only | PLQ-572 |
-| server runtime (`core` / `sdk`) | off by default, transitional opt-in for one release, then removed | `HIVE_LEGACY_SERVER_RUNTIME=1` (PLQ-571, PLQ-573) opts in, off by default; `HIVE_AGENT_RUNTIME=auto` | PLQ-575 |
+| server runtime (`core` / `sdk`) | off by default, transitional opt-in for one release, then removed | done (PLQ-575): off by default, the server starts no agent session (no `CoreBridge`, `RunManager.#executeOnServer` blocks a server run with "Hand off...", `GET /api/agents/runtime` says `server: 'off'`), the container starts no session daemon, compose files without `HIVE5_CORE_SANDBOX`, the server option and its "No sandbox" chip only in the mode; `HIVE_LEGACY_SERVER_RUNTIME=1` opts in (admins see a transitional-mode strip), `HIVE_AGENT_RUNTIME` then picks `core` / `sdk` | PLQ-575 |
 | provider logins and limits | on devices only | landed (PLQ-576): devices report their logins (`device.providers`), limits only from device runs; the server login stays only in the transitional mode (`HIVE_LEGACY_SERVER_RUNTIME=1`) and is removed by "Remove server login", never automatically | PLQ-576 |
 | UI | "Where to run" for a person, a workflow and an automation; "Add device"; the self-host wizard offers `runner.sh` on the same host | runner pickers with `server` | PLQ-577 |
 | end to end | `npm run smoke` with a fake device runner and no server runtime; post-merge verification (D21) | smoke covers both | PLQ-578 |
@@ -172,7 +172,8 @@ a per-session permission MCP server), terminal sessions = PTY + vt100 screen.
   `CoreBridge` (one subscription, cursor in the DB) →
   `session.start` with `runAsKey: user:<id>`, an allowlisted env, `settingSources: []` and the
   agent's Hive5 skills as `pluginDirs`; tools through `POST /mcp/run` (run tokens `hive_run_…`).
-  `HIVE_AGENT_RUNTIME=auto|core|sdk` (`sdk` = in-process Agent SDK fallback via the provider plugin).
+  `HIVE_AGENT_RUNTIME=auto|core|sdk` (`sdk` = in-process Agent SDK fallback via the provider plugin),
+  read only with `HIVE_LEGACY_SERVER_RUNTIME=1`; without it neither runtime exists.
   Steering (`AgentsService.steerRun`, `POST /runs/:id/steer`) works for core and device runs; SDK
   runs are turn based (409 `not_steerable`); the chat then queues the message for the next turn
   (idea F4, `apps/server/src/modules/chat/README.md` "A burst of messages").

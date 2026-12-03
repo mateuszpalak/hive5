@@ -271,7 +271,8 @@ export class DecisionChanges {
     // in the transitional mode, where it is the server login and device runs were never checked
     const onDevice = run.runner.startsWith('device:');
     if (!onDevice || !this.#ctx.config.modules.legacyServerRuntime) {
-      const check = !onDevice && providers.serverStatus ? providers.serverStatus : providers.status;
+      // PLQ-575: outside the transitional mode a run recorded on the server revises on a device too
+      const check = !onDevice && providers.serverStatus && this.#ctx.config.modules.legacyServerRuntime ? providers.serverStatus : providers.status;
       const status = await check(payer, provider).catch(() => null);
       if (!status?.connected) throw new HttpError(409, 'payer_no_account', sm('decisionChangeNoAccount', { provider: providerLabel(provider) }));
     }

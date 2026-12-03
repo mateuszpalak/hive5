@@ -12,7 +12,7 @@ import {
   type AgentInvocationPolicy,
   type OrgMembersResponse,
 } from '@hive/contracts';
-import { api, coreKeys, lazyRecord, ServerSandboxWarning, useSession } from '@/shell';
+import { api, coreKeys, lazyRecord, ServerSandboxWarning, useServerAgents, useSession } from '@/shell';
 import { Avatar, Badge, Button, Card, CardHeader, cn, ConfirmDialog, DEFAULT_MASCOT, EmptyState, Field, Input, PageHeader, Select, Spinner, Switch, Textarea, toast } from '@/ui';
 import { useAgent, useAgentOptions, useDeleteAgent, useRunnerDevices, useSaveAgent } from './api';
 import { AgentAvatar, ChipsInput } from './components';
@@ -287,6 +287,8 @@ export function WhereFields({
 }) {
   const { projects } = useSession();
   const devices = useRunnerDevices();
+  // D60 h2 (PLQ-575): the server is a choice only in the transitional server mode
+  const serverAgents = useServerAgents();
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       <Field label={tr('where.scope')} help={tr('where.scopeHelp')}>
@@ -305,11 +307,11 @@ export function WhereFields({
           </Select>
         )}
       </Field>
-      <Field label={tr('where.runs')} help={runnerTarget === 'server' ? tr('where.serverHelp') : tr('where.deviceHelp')}>
+      <Field label={tr('where.runs')} help={!serverAgents ? tr('where.deviceHelpNoServer') : runnerTarget === 'server' ? tr('where.serverHelp') : tr('where.deviceHelp')}>
         {(p) => (
           <>
             <Select {...p} value={runnerTarget} onChange={(e) => onChange({ runnerTarget: e.target.value })}>
-              <option value="server">{tr('where.server')}</option>
+              {(serverAgents || runnerTarget === 'server') && <option value="server">{tr(serverAgents ? 'where.server' : 'where.serverOff')}</option>}
               <option value="my-device">{tr('where.myDevice')}</option>
               {(devices.data ?? []).map((d) => (
                 <option key={d.id} value={`device:${d.id}`}>

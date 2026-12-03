@@ -53,7 +53,11 @@ export function agentRunSandbox(value: unknown): AgentRunSandbox | null {
 
 /** PLQ-556: GET /api/agents/runtime: where server runs execute and whether they get an OS sandbox. */
 export interface AgentsRuntimeResponse {
-  server: 'core' | 'sdk' | 'unavailable';
+  /**
+   * `off` (PLQ-575, D60 h2): the transitional server mode is off, the server starts no agent session
+   * (neither Hive5 Core nor the in-process Agent SDK). Absent on servers before PLQ-575.
+   */
+  server: 'core' | 'sdk' | 'unavailable' | 'off';
   /** absent on a server before PLQ-556 (the UI then treats server runs as unsandboxed) */
   sandbox?: AgentRunSandbox;
   /**

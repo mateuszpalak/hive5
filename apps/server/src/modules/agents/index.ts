@@ -47,9 +47,14 @@ export async function register(ctx: ModuleContext): Promise<void> {
   const providers = createProvidersService(ctx);
   const approvals = new ApprovalCenter(ctx.db, ctx.bus);
   const workspaces = new WorkspaceManager({ dataDir: ctx.config.dataDir });
-  // PLAN §4b: server runs execute in the hive5-core daemon (HIVE_AGENT_RUNTIME=core|sdk|auto)
+  // PLAN §4b: server runs execute in the hive5-core daemon (HIVE_AGENT_RUNTIME=core|sdk|auto), but only
+  // in the transitional server mode (D60 h2, HIVE_LEGACY_SERVER_RUNTIME=1). PLQ-575: off (the default),
+  // no bridge to the session daemon exists and the run manager never starts a server session.
   const runtime = ctx.config.modules.agentRuntime;
-  const core = runtime === 'sdk' ? null : new CoreBridge({ socketPath: coreSocketPath(ctx.config.dataDir, ctx.config.moduleEnv), db: ctx.db, log: ctx.log.child({ component: 'hive5-core' }) });
+  const core =
+    !ctx.config.modules.legacyServerRuntime || runtime === 'sdk'
+      ? null
+      : new CoreBridge({ socketPath: coreSocketPath(ctx.config.dataDir, ctx.config.moduleEnv), db: ctx.db, log: ctx.log.child({ component: 'hive5-core' }) });
   const tokens = new RunTokens(ctx);
   const stopRules = createStopRules(ctx);
   // PLQ-430: autonomy levels are checked together with the rules at every tool approval (after the stops)
