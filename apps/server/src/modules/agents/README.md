@@ -544,7 +544,27 @@ storage and the switch-on check in `decide-and-report.ts`.
   `supersedes` marks the older record `superseded` and emits `agent.decision.changed`.
 - **Routes:** `GET /runs/:runId/decisions` (`RunDecisionsResponse`: mode, settings, decisions), same
   visibility as the run (D11).
-- **Not yet (later PLQ-561 PRs):** the tools deciding in the mode (PR 2), Inbox / run page / notices
+- **Tools (PR 2):** the runner passes `decisionMode` and `recordDecision` to `buildHiveTools`
+  (`#decisionTools`, every runtime: SDK, Hive5 Core, device through `/mcp/run`). In
+  `decide_and_report` `request_decision` and `ask_choices` take `options[].recommended`, `reason`
+  and `impact` (`reversible` default); the handler checks 2-6 options, exactly one recommended and
+  a non-empty reason (else a tool error telling the agent what to fix, nothing recorded or asked),
+  records the decision (source per tool) and returns `{status: 'decided', decided_by: 'agent', key,
+  choice, reason, decision_id}` at once; the turn goes on, no card is posted. `impact:
+  'irreversible'` takes the `ask` path unchanged (the card, the wait / end of turn). The tool
+  descriptions and the system prompt (`prompt.ts`, `decisionMode`) explain the rules; in `ask` mode
+  schemas, descriptions and prompt are unchanged. In both modes a `request_decision` that times
+  out now returns the recommended option (when one was marked) and a note asking the agent to say
+  in its reply what it took and why (no DB record in `ask` mode).
+- **Checkpoint (PR 2):** `recordDecision` fills `checkpoint.turn` (the caller's, else the run's
+  current turn from `agent_turn_usage`) and, for a run with a server worktree (`agent_runs.start_commit`
+  set by `ResultReviews.beginRun`), the open review and its latest version and a snapshot of the
+  worktree on `refs/hive/decisions/<decision id>` (`ReviewGit.snapshot` + `commit`: a temporary
+  index, a commit only that ref points to; branch, index and files untouched). Device runs and runs
+  without a git worktree get no `worktreeRef`. A failing snapshot is logged and never blocks the
+  decision; a failed insert deletes the ref. Like result version refs, decision refs are not pruned
+  yet (they live in the repository, not in the worktree).
+- **Not yet (later PLQ-561 PRs):** Inbox / run page / notices
   (PR 3), "Change to…" with a revision paid by the clicker (PR 4), the workflow node and the
   per-workflow default (PR 5), revision runs (PR 6), the flow budget counter and parking (PR 7),
   refuse-and-continue for tool approvals (PR 8). Until PR 7 the budget is stored but not enforced.
