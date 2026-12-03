@@ -247,7 +247,7 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; /** bumped 
           )}
         </div>
         <ServerSandboxWarning target={runner ?? agent.runnerTarget} />
-        <AgentNetworkSummary agent={agent} />
+        <AgentNetworkSummary agent={agent} target={runner ?? agent.runnerTarget} />
       </form>
     </Card>
   );
