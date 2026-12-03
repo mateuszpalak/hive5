@@ -231,6 +231,11 @@ option and a reason, and each answer is recorded as an agent decision for people
   agent output: bounded, shown as data.
 - Never an approval (D5): gates, tool approvals, stop rules, plan approval, result acceptance, the
   payer, DM privacy and lessons are unchanged.
+- **Refuse and continue** (`toolApprovalPolicy: 'refuse_after_15m'`, part 8): a tool approval nobody
+  answered in 15 minutes is refused (never approved), recorded in `agent_tool_refusals` and shown on
+  the run page with "Approve and finish" (the next turn of the same session, paid by the clicker,
+  where that one call is allowed once; first click wins). Stop rules and `request_approval` always
+  wait. Details: `apps/server/src/modules/agents/README.md`.
 
 ### Agent sandbox
 

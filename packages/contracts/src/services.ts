@@ -223,6 +223,12 @@ export interface RunAgentOptions {
    * `{ settings: { mode: 'ask' } }` or absent: the default `ask` mode.
    */
   longFlow?: LongFlowRequest;
+  /**
+   * PLQ-561 part 8 (D57): "Approve and finish" of a refused tool call (`ToolRefusal.id`). Set only
+   * by that route for the person who clicked; the run manager binds the refusal to the new run
+   * (only when that person claimed it), and exactly that call is then allowed once in the run.
+   */
+  approveOnce?: Id;
 }
 
 export interface AgentRunResult {

@@ -13,6 +13,7 @@ import { ApprovalCard } from './ApprovalCard';
 import { AutonomyButton } from './autonomy';
 import { RunLimitPause } from './limit-guard';
 import { RunPlans } from './plan-first';
+import { RunToolRefusals } from './tool-refusals';
 import { AgentAvatar, RunStatusBadge } from './components';
 import { duration, formatUsage, PAYER_RULE_LABEL, preview, pretty, relativeTime, RUN_TRIGGER_LABEL, runTitle } from './format';
 import { RunNetworkNote } from './network';
@@ -371,6 +372,8 @@ export function RunPage() {
           <RunUsageSummary runId={run.id} />
           {/* PLQ-433: the plan waiting for approval, and the record of every version */}
           <RunPlans runId={run.id} planFirst={run.planPhase != null} />
+          {/* PLQ-561 part 8: tool calls refused while nobody was available, with "Approve and finish" */}
+          <RunToolRefusals runId={run.id} runActive={active} />
           {/* PLQ-542 (D52): a code review run: its models and findings, ranked */}
           {!wideView && <RunCodeReview run={{ ...run, status }} />}
           {review && !wideView && <RunReviewSummary review={review} onOpen={() => changeView('review')} />}

@@ -567,7 +567,39 @@ storage and the switch-on check in `decide-and-report.ts`.
 - **Not yet (later PLQ-561 PRs):** Inbox / run page / notices
   (PR 3), "Change to…" with a revision paid by the clicker (PR 4), the workflow node and the
   per-workflow default (PR 5), revision runs (PR 6), the flow budget counter and parking (PR 7),
-  refuse-and-continue for tool approvals (PR 8). Until PR 7 the budget is stored but not enforced.
+  refuse-and-continue for tool approvals (PR 8, below). Until PR 7 the budget is stored but not enforced.
+
+### Refuse after 15 minutes and continue (PLQ-561 part 8, D57 answer c)
+
+Migration `268_agents_tool_refusals.sql`; contracts in `packages/contracts/src/tool-refusals.ts`;
+code in `refuse-and-continue.ts` (+ `ApprovalCenter` `refuse` hook, `RunManager` approval path).
+
+- **When:** the run's `agent_run_long_flow.tool_approval_policy = 'refuse_after_15m'` and a **tool**
+  approval goes to a person (after stop check, plan-first, rules, autonomy level, "Approve and
+  finish" grant). `wait` (default) and runs without the mode are unchanged: no timer.
+- **Never:** stop rules (D33, D58) keep waiting, and `request_approval` (the agent asking a person)
+  keeps waiting. A refusal only narrows: the approval becomes `rejected` with `decided_by` NULL;
+  nothing is ever approved by the timer (D5). A person's answer that lands first wins (the row is
+  decided only while `pending`; answering clears the timer).
+- **Timer:** `approvalClock` (tests swap it for a fake clock), counted from when the call was
+  asked; a hive5-core approval adopted after a restart keeps its original deadline.
+- **What the agent hears:** `ApprovalOutcome.agentMessage` ("Nobody was available … find another
+  way, or finish and say which step still needs this call"), sent as the deny message to
+  hive5-core and devices. The in-process SDK runtime only gets "denied" (its provider callback is
+  a boolean).
+- **Report:** a row in `agent_tool_refusals`, a `thinking` line in the transcript, a notification
+  to the person the run asked, and the run page card (`GET /runs/:runId/tool-refusals`, same
+  visibility as the run, D11).
+- **"Approve and finish":** `POST /tool-refusals/:id/finish {requestId}`. The person the run asked
+  or an admin, app session only (API tokens 403), when the run has ended (409 while active). The
+  next turn must resume the refused run's provider session **on the clicker's account** (D9:
+  the clicker runs and pays): otherwise (session gone, reset, or on another person's account) 410
+  `approveAndFinishSessionGone` and nothing is started or claimed. The first click wins (409 for
+  any other click; the same `requestId` returns the same turn). The follow-up run gets
+  `RunAgentOptions.approveOnce`, bound only when its acting user claimed the refusal; there the same
+  tool with the same input (the free-text `description` aside) is allowed once, recorded as an
+  approval decided by the clicker. Any other call asks as usual; stop rules still stop. When
+  starting the turn fails (e.g. the clicker's limit), the claim is released.
 
 ## Worktree cleanup after a merged PR (PLQ-437)
 

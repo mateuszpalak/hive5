@@ -10,6 +10,7 @@ import type { ProviderSessionOptions } from '@hive/plugin-sdk';
  *   lines "write:<path> <json string>" → writes those files into the session's cwd (PLQ-429)
  *   "approve"             → asks for a tool approval and answers with the decision
  *   "calls:<json>"        → asks for approval of each `{tool, input, title}` ("{cwd}" = workspace); result = JSON booleans
+ *   "…tool `<name>` with the input <json>." (an "Approve and finish" turn) → asks twice for that call; result = JSON booleans
  *   "wait"                → runs until cancelled
  *   "fail"                → reports an error
  *   "long"                → many tool steps (40 ms apart) until done or interrupted (F7 pause)
@@ -141,6 +142,15 @@ export default defineProviderPlugin((host) => ({
           }
           yield { type: 'message', text: 'Waiting for plan approval.' };
           yield { type: 'done', result: 'Waiting for plan approval.', status: 'succeeded' };
+          return;
+        }
+        // PLQ-561 part 8: "Approve and finish": repeat the refused call twice (only the first is allowed once)
+        const once = /tool \`([^\`]*)\` with the input (.*)\\.$/m.exec(prompt);
+        if (once) {
+          const results = [];
+          for (let i = 0; i < 2; i++) results.push(await options.requestApproval({ tool: once[1], input: JSON.parse(once[2]), title: 'again ' + once[1] }));
+          yield { type: 'message', text: JSON.stringify(results) };
+          yield { type: 'done', result: JSON.stringify(results), status: 'succeeded' };
           return;
         }
         if (prompt === 'approve') {

@@ -101,6 +101,14 @@ export const SERVER_MESSAGES_PL: ServerTranslation<typeof SERVER_MESSAGES_EN> = 
   decideAndReportAgent: 'Agent nie może włączyć trybu „Decyduj i raportuj”; włącza go osoba, która uruchamia przebieg',
   decideAndReportPayerOrAdmin: 'Tryb „Decyduj i raportuj” włącza osoba, której limit płaci za przebieg, lub administrator',
   decideAndReportBudgetRequired: 'Tryb „Decyduj i raportuj” wymaga budżetu flow (decyzje, przebiegi, udział w oknie, czas)',
+  // PLQ-561 part 8: "Zatwierdź i dokończ" wywołania narzędzia odmówionego, gdy nikt nie odpowiedział
+  toolRefusalNotFound: 'Nie znaleziono odmówionego wywołania narzędzia',
+  approveAndFinishApiToken: '„Zatwierdź i dokończ” klika osoba w aplikacji Hive5; token API (skrypt, MCP, agent) nie może tego zrobić',
+  approveAndFinishNotAllowed: '„Zatwierdź i dokończ” należy do osoby, którą agent pytał, lub administratora',
+  approveAndFinishTaken: 'Ktoś już kliknął „Zatwierdź i dokończ” dla tego wywołania',
+  approveAndFinishRunActive: 'Przebieg wciąż pracuje; „Zatwierdź i dokończ” będzie dostępne, gdy się zakończy',
+  approveAndFinishSessionGone:
+    'Sesji agenta z tego przebiegu nie da się kontynuować (nie istnieje, została zresetowana albo działała na koncie innej osoby), więc nic nie zostało uruchomione. Uruchom nowy przebieg, jeśli to wywołanie jest nadal potrzebne.',
   runNotDecideAndReport: 'Ten przebieg nie działa w trybie „Decyduj i raportuj”: jego pytania czekają na osobę',
   irreversibleDecisionWaits: 'Nieodwracalnego wyboru agent nie podejmuje sam: czeka na osobę',
   invalidAgentDecision: 'Nieprawidłowa decyzja agenta',
@@ -612,6 +620,7 @@ export const SERVER_MESSAGES_PL: ServerTranslation<typeof SERVER_MESSAGES_EN> = 
   'notify.pausedAtLimitOf': 'Limit Claude osoby {payer} ({window}) jest prawie wykorzystany. {title}',
   'notify.pausedAtLimitExecutor': 'Limit Claude wykonawcy ({window}) jest prawie wykorzystany. {title}',
   'notify.waitingDecision': '{name} czeka na Twoją decyzję',
+  'notify.toolRefused': '{name}: nikt nie zatwierdził na czas wywołania narzędzia, więc zostało odmówione',
   'notify.waitingDecisionIn': '{name} czeka na Twoją decyzję na #{channel}',
   'notify.waitingDevice': '{agent} czeka na Twoje urządzenie',
   'notify.waitingDeviceBody': 'Uruchom aplikację Hive5 na urządzeniu albo przenieś przebieg na serwer.',
