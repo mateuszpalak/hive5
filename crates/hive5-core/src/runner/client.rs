@@ -1325,6 +1325,13 @@ impl Runner {
     }
 }
 
+/// The session's idempotency key: the job's execution key. A run continued after a pause (95 %
+/// limit, flow budget, restart) is a new execution of the same run id; keyed by the run id it would
+/// get the first execution's session back (killed when that turn ended) and never start.
+fn session_idempotency_key(job: &Job) -> String {
+    job.idempotency_key.clone().filter(|k| !k.is_empty()).unwrap_or_else(|| job.run_id.clone())
+}
+
 fn close_outcome(code: u16, reason: &str) -> Outcome {
     match code {
         4401 => Outcome::Stop("unauthorized", Some("The server rejected the device token".into())),
@@ -1406,7 +1413,7 @@ async fn start_session_for_job(d: &Arc<Daemon>, job: &Job, cwd: PathBuf, server:
         env: None,
         // the sandbox (PLQ-554) and the job's egress allowlist (PLQ-555)
         isolation: Some(IsolationOptions { network: job_isolation(job).and_then(|o| o.network), ..isolation }),
-        idempotency_key: Some(job.run_id.clone()),
+        idempotency_key: Some(session_idempotency_key(job)),
         agent: Some(spec),
         terminal: None,
     };
@@ -1531,7 +1538,7 @@ fn hex(bytes: &[u8]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{attachment_url, device_settings_for, github_slug, job_isolation, mapped_path, Job, JobRepo};
+    use super::{attachment_url, device_settings_for, github_slug, job_isolation, mapped_path, session_idempotency_key, Job, JobRepo};
     use crate::workspace::IntegrationSettings;
     use serde_json::json;
     use std::collections::BTreeMap;
@@ -1627,6 +1634,21 @@ mod tests {
         let job: Job = serde_json::from_value(pinned).unwrap();
         let Some(NetworkOption::Policy(p)) = job_isolation(&job).unwrap().network else { panic!("a policy object") };
         assert_eq!(p.mcp_origins.as_deref(), Some(&["https://hive.tail1.ts.net".to_string()][..]));
+    }
+
+    #[test]
+    fn a_continued_run_gets_a_new_session() {
+        let base = json!({"runId": "r", "agentId": "a", "orgId": "o", "actingUserId": "u", "prompt": "p"});
+        let job: Job = serde_json::from_value(base.clone()).unwrap();
+        assert_eq!(session_idempotency_key(&job), "r", "without an execution key: the run id, as before");
+        let mut first = base.clone();
+        first["idempotencyKey"] = json!("r");
+        let mut continued = base;
+        continued["idempotencyKey"] = json!("r:mx7b7zcl");
+        let first: Job = serde_json::from_value(first).unwrap();
+        let continued: Job = serde_json::from_value(continued).unwrap();
+        assert_eq!(session_idempotency_key(&first), "r");
+        assert_eq!(session_idempotency_key(&continued), "r:mx7b7zcl", "the continuation must not get the first session back");
     }
 
     #[test]
