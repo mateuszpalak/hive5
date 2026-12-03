@@ -564,6 +564,35 @@ storage and the switch-on check in `decide-and-report.ts`.
   without a git worktree get no `worktreeRef`. A failing snapshot is logged and never blocks the
   decision; a failed insert deletes the ref. Like result version refs, decision refs are not pruned
   yet (they live in the repository, not in the worktree).
+- **"Change to…" (PR 4):** `decision-changes.ts`, migration `271_agents_decision_changes.sql`
+  (`change_delivery`, `change_error`). `POST /decisions/:id/change {key, text?, requestId}`
+  (`changeAgentDecisionSchema` → `ChangeAgentDecisionResponse {decision, delivery, revisionRunId,
+  payer, replayed}`). App session only (API tokens 403 `decisionChangeApiToken`). Who: the person
+  reported to; in a conversation who can write there (DM: members only, an admin outside the DM
+  gets 404, D11; other channels also admins); without a conversation admins; anyone else who can
+  read the run 403. A conditional UPDATE `decided | confirmed → change_requested` makes the first
+  click win; a later different click gets 409 `decision_already_changed` with
+  `AgentDecisionChangeConflict` (who changed it, or the newer record) in `error.details`; the same
+  `requestId` (same person, same decision) returns the stored result (`replayed: true`, a
+  concurrent duplicate waits up to 10 s for the first one's delivery). `applied | failed` records
+  are changed through a new record with `supersedes` (the old one `superseded`, `chosen_key` = the
+  choice in force). The clicker pays (D9): checked up front with `resolveRunPayer` (acting user =
+  clicker): no connected account (server runs) → 409 `payer_no_account`, a used-up window → 409
+  `limit_exhausted`, nothing changes, no fallback ("Hand off…" in the UI). Delivery: the deciding
+  run still active → `steer` when the clicker is its payer and the runtime takes it, else `queued`
+  (delivered on `agent.run.finished`, and by a sweep at startup); after the run → `turn` (the
+  clicker's provider session of the conversation or of the run exists) or `new_run` (prompt with
+  the original instruction, result, review version and the decision). A server worktree with an
+  open review and a version goes through `ResultReviews.revise` (new version, acceptance
+  withdrawn, D28). `applying` → `applied` when the revision run succeeds, else `failed` with
+  `change_error`; a start that fails at once undoes the claim. The revision of a decide-and-report
+  run joins the decision's flow (`agent_run_long_flow`, same budget and tool approval policy,
+  `planFirstAtStart: false`, `resumeAfterReset` carried over, enabled by the clicker), so the flow
+  budget (PR 7) counts it as a run of the flow. A flow parked on its budget (or ended there)
+  refuses the click with 409 `flow_budget_parked` (`decisionChangeFlowParked` / `...Ended`); a
+  queued change meeting a parked flow at the end of its run becomes `failed`. Workflow
+  node decisions: 409 `decision_change_unsupported` until PR 6. "Start from the decision point"
+  (worktree reset to `checkpoint.worktreeRef`) is not implemented.
 - **Flow budget (PR 7):** `flow-budget.ts`, migration `264_agents_flow_budget.sql`
   (`agent_flow_budgets`: one row per flow with the limits in force, start, per-provider window
   tally, status `active | parked | ended` and the last stop; `agent_run_pauses.reason =
@@ -611,7 +640,7 @@ storage and the switch-on check in `decide-and-report.ts`.
   `workflow.run.updated`) or parks (95 % pause, flow budget stop) with unreviewed decisions, each
   person they were reported to gets one notification of kind `agent` whose link ends in
   `#agent-decisions`: a plain (non-sticky) Notice Island notice without the decision sound.
-- **Not yet (later PLQ-561 PRs):** "Change to…" with a revision paid by the clicker (PR 4), the workflow node and the
+- **Not yet (later PLQ-561 PRs):** the workflow node and the
   per-workflow default (PR 5, including the engine call to `checkFlowBudget`), revision runs
   (PR 6). Refuse-and-continue for tool approvals (PR 8) is below.
 

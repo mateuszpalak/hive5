@@ -229,6 +229,12 @@ option and a reason, and each answer is recorded as an agent decision for people
   `getRunLongFlow`; events `agent.decision.recorded` and `agent.decision.changed` go to the
   conversation (when there is one) and the person reported to. Options, reasons and context are
   agent output: bounded, shown as data.
+- **"Change to…":** `POST /api/agents/decisions/:id/change` (app session only, first click wins,
+  idempotent by `requestId`, a changed-again decision gets a new record with `supersedes`). The
+  person who clicks pays (D9, refused up front without an account or limit); the agent gets a steer
+  of the running turn, the change queued for the end of the run, the next turn of the same session
+  or a new run with context; a worktree with a result review goes through "Revise" (new version,
+  D28). Details in the agents README.
 - **Flow budget** (PLQ-561 PR 7, `agents/flow-budget.ts`, `agent_flow_budgets`): unreviewed
   decisions, runs, the payer's 5-hour window share per provider summed across windows since the
   flow started (`tallyWindowShare`, D40) and duration. A chat / task run parks after the current
