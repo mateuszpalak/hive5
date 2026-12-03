@@ -19,6 +19,8 @@ import { duration, INVOCATION_MODE_LABEL, PERMISSIONS, relativeTime, RUN_TRIGGER
 import type { AgentDetails, AgentRunDetails } from './types';
 import type { PublishPayload } from '@/shell';
 import { profileMessages } from './profile.messages';
+import { checkDecideAndReport, DecideAndReportFields, decideAndReportError, initialDecideAndReportDraft, useDecideAndReportAvailable, type PlanContext } from './start-flow';
+import { startFlowMessages } from './start-flow.messages';
 
 const { t: tr } = profileMessages;
 
@@ -113,6 +115,13 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; /** bumped 
   const providerName = providers?.find((p) => p.id === agent.provider)?.name ?? null;
   const planFirstOn = Boolean(agent.planFirst) || planFirst;
   const planServer = useServerCapability('plan-first') !== false;
+  // PLQ-561 (D57): "Decide and report" for this run (off by default; the server checks who may)
+  const decideAvailable = useDecideAndReportAvailable();
+  const [decide, setDecide] = useState(initialDecideAndReportDraft);
+  const decideOn = decideAvailable && decide.on;
+  const planContext: PlanContext = { defaultOn: planFirstOn, locked: Boolean(agent.planFirst), unsupported: planSupport.status === 'unsupported' };
+  const decideCheck = checkDecideAndReport({ ...decide, on: decideOn }, planContext);
+  const decideInvalid = decideOn && !decideCheck.settings;
   // PLQ-430: the level of this one run (empty = inherited); Full asks for press-and-hold on "Run"
   const [autonomy, setAutonomy] = useState<RunAutonomyChoice>('');
   // "Assign a task" on a profile card opens the agent with ?task=1: start typing right away
@@ -125,6 +134,10 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; /** bumped 
   }, [wantsTask, focusSignal]);
   const launch = () => {
     if (!prompt.trim()) return;
+    if (decideInvalid) {
+      toast.error(startFlowMessages.t('invalid'));
+      return;
+    }
     start.mutate(
       {
         prompt: prompt.trim(),
@@ -132,14 +145,20 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; /** bumped 
         ...(projectId && repoValue ? { repoId: repoValue } : {}),
         ...(runner ? { runnerTarget: runner } : {}),
         ...(autonomy ? { autonomyLevel: autonomy } : {}),
-        ...(planFirst && !agent.planFirst ? { planFirst: true } : {}),
+        // with "Decide and report" the plan question of the mode decides (`planFirstAtStart`)
+        ...(!decideOn && planFirst && !agent.planFirst ? { planFirst: true } : {}),
+        ...(decideOn && decideCheck.settings ? { longFlow: decideCheck.settings } : {}),
       },
       {
         onSuccess: (run) => {
           setPrompt('');
           void navigate({ to: '/agents/runs/$runId', params: { runId: run.id } });
         },
-        onError: (err) => toast.error(tr('start.failed'), { description: (err as Error).message }),
+        onError: (err) => {
+          const refusal = decideOn ? decideAndReportError(err) : null;
+          if (refusal) toast.error(refusal.title, { description: refusal.description });
+          else toast.error(tr('start.failed'), { description: (err as Error).message });
+        },
       },
     );
   };
@@ -175,6 +194,7 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; /** bumped 
           className="min-h-28"
           aria-label={tr('start.label')}
         />
+        {decideAvailable && <DecideAndReportFields draft={decide} onChange={setDecide} plan={planContext} errors={decideCheck.errors} />}
         <div className="flex flex-wrap items-center gap-2">
           <Select value={projectId} onChange={(e) => setProjectId(e.target.value)} className="w-auto max-w-full min-w-40 flex-1 sm:flex-none" aria-label={tr('start.project')}>
             <option value="">{tr('start.noProject')}</option>
@@ -209,7 +229,7 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; /** bumped 
             aria-label={tr('start.where')}
           />
           <RunAutonomySelect value={autonomy} onChange={setAutonomy} place={{ agentId: agent.id, ...(projectId ? { projectId } : {}) }} />
-          {planServer && (
+          {planServer && !decideOn && (
             <label
               className={cn('inline-flex h-control-md items-center gap-2 rounded-lg px-1 text-sm', planSupport.status === 'unsupported' && 'text-muted')}
               title={planSupport.status === 'unsupported' ? planSupport.reason : agent.planFirst ? tr('start.alwaysPlan') : tr('start.planHint')}
@@ -235,13 +255,13 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; /** bumped 
               hint={tr('start.holdFull')}
               confirmLabel={tr('start.confirmFull')}
               loading={start.isPending}
-              disabled={!prompt.trim()}
+              disabled={!prompt.trim() || decideInvalid}
               onConfirm={launch}
             >
               {tr('start.holdButton')}
             </HoldButton>
           ) : (
-            <Button type="submit" variant="primary" className="ml-auto" icon={<Play className="size-4" />} loading={start.isPending} disabled={!prompt.trim()}>
+            <Button type="submit" variant="primary" className="ml-auto" icon={<Play className="size-4" />} loading={start.isPending} disabled={!prompt.trim() || decideInvalid}>
               {tr('start.run')}
             </Button>
           )}
