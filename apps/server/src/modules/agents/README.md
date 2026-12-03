@@ -680,6 +680,8 @@ code in `refuse-and-continue.ts` (+ `ApprovalCenter` `refuse` hook, `RunManager`
   tool with the same input (the free-text `description` aside) is allowed once, recorded as an
   approval decided by the clicker. Any other call asks as usual; stop rules still stop. When
   starting the turn fails (e.g. the clicker's limit), the claim is released.
+  The follow-up turn runs without the long-flow settings: it is one explicit human approval, so it
+  works in `ask` mode and outside the flow budget (D57).
 
 ## Worktree cleanup after a merged PR (PLQ-437)
 
