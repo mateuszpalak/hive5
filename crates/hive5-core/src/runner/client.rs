@@ -217,6 +217,8 @@ struct StartDone {
     run_id: String,
     /// the session id and the sandbox it got (`bwrap` | `seatbelt` | `none`)
     result: Result<(String, String), (&'static str, String)>,
+    /// PLQ-572: the worktree snapshot taken before the session started (`run.snapshot`)
+    snapshot: Option<(String, crate::review_git::StartSnapshot)>,
 }
 
 struct Runner {
@@ -249,6 +251,8 @@ struct Runner {
     local_orca_live: bool,
     /// the server hands tasks to Orca when a person asks (`orca.handoff`, PLQ-546)
     orca_handoff: bool,
+    /// the server keeps result reviews of device runs (`run.snapshot`, `review.git`, PLQ-572)
+    result_snapshots: bool,
     /// server attach id → daemon live attachment id (owner `runner`)
     live: Arc<std::sync::Mutex<HashMap<String, String>>>,
 }
@@ -303,6 +307,7 @@ pub async fn run(d: Arc<Daemon>, shared: Arc<RunnerShared>, mut stop: watch::Rec
         local_rex: false,
         local_orca_live: false,
         orca_handoff: false,
+        result_snapshots: false,
         live: Arc::default(),
     };
     r.update_active();
@@ -444,6 +449,7 @@ impl Runner {
         self.local_rex = server_has("local_sessions") && server_has("local_sessions_rex");
         self.local_orca_live = self.local_live && self.local_orca && server_has("local_sessions_orca_live");
         self.orca_handoff = server_has("orca_handoff");
+        self.result_snapshots = server_has("result_snapshots");
         if let Some(id) = hello.get("deviceId").and_then(Value::as_str) {
             self.shared.set_device(id);
             if self.cfg.device_id.as_deref() != Some(id) {
@@ -474,7 +480,8 @@ impl Runner {
                 "sandbox_settings",
                 "egress_mcp",
                 "orca_handoff",
-                "judge"
+                "judge",
+                "result_snapshots"
             ]);
             // PLQ-554: what a job with the sandbox on gets here (the device page shows it)
             let sb = crate::runner::sandbox::status(self.d.cfg.isolation.sandbox, &self.d.caps);
@@ -898,6 +905,7 @@ impl Runner {
             "claude.list" | "claude.read" => self.on_claude_request(t, &v),
             "judge.start" => self.on_judge(&v),
             "orca.handoff" => self.on_orca_handoff(&v),
+            "review.git" => self.on_review_git(&v),
             "local.attach" | "local.input" | "local.resize" | "local.detach" => self.on_live(t, &v),
             "hello" | "pong" => {}
             "error" => tracing::warn!(code = ?v.get("code"), message = ?v.get("message"), "runner: server error"),
@@ -1096,6 +1104,36 @@ impl Runner {
         });
     }
 
+    /// `review.git` (§10.8, PLQ-572): a git operation of a result review in one of this device's
+    /// mapped repositories (never another directory), answered off the event loop with
+    /// `review.git.result`.
+    fn on_review_git(&self, v: &Value) {
+        let request_id = v.get("requestId").and_then(Value::as_str).unwrap_or("").to_string();
+        if !self.result_snapshots || request_id.is_empty() || request_id.len() > 100 {
+            return;
+        }
+        let cwd = v.get("cwd").and_then(Value::as_str).unwrap_or("").to_string();
+        let cfg = RunnerConfig::load(&self.d.paths);
+        let mapped: Vec<String> = cfg.projects.values().chain(cfg.repos.values()).cloned().collect();
+        let (tx, v) = (self.ws_tx.clone(), v.clone());
+        tokio::spawn(async move {
+            let answer = match review_cwd(&cwd, &mapped) {
+                None => Err("The directory is not a repository mapped on this device".to_string()),
+                Some(dir) => match serde_json::from_value::<crate::review_git::ReviewOp>(v) {
+                    Ok(op) => crate::review_git::execute(&dir, op).await,
+                    Err(e) => Err(format!("Invalid review request: {}", crate::util::truncate_chars(&e.to_string(), 200))),
+                },
+            };
+            let msg = match answer {
+                Ok(result) => json!({"t": "review.git.result", "requestId": request_id, "result": result}),
+                Err(e) => json!({"t": "review.git.result", "requestId": request_id, "error": crate::util::truncate_chars(&e, 2000)}),
+            };
+            if let Some(tx) = tx {
+                let _ = tx.send(Message::Text(msg.to_string().into()));
+            }
+        });
+    }
+
     /// `claude.list` / `claude.read` (§18): read-only, answered off the event loop.
     fn on_claude_request(&self, t: &str, v: &Value) {
         let request_id = v.get("requestId").and_then(Value::as_str).unwrap_or("").to_string();
@@ -1286,6 +1324,9 @@ impl Runner {
         self.starting.insert(run_id.clone(), Vec::new());
         self.dirty = true;
         self.update_active();
+        // PLQ-572 (D28, D60 i1): a run in a mapped repository itself (not a parallel run's
+        // temporary worktree, not an imported conversation's folder) gets a start snapshot
+        let snapshot = self.result_snapshots && !from_claude && worktree.is_none() && mapped.is_some() && job.workspace.as_deref() != Some("none");
         let d = self.d.clone();
         let tx = self.start_tx.clone();
         let server = self.conn.server.clone();
@@ -1298,14 +1339,26 @@ impl Runner {
                         let _ = tx.send(StartDone {
                             run_id: job.run_id.clone(),
                             result: Err(("internal", format!("Cannot create a git worktree for a parallel run: {e}"))),
+                            snapshot: None,
                         });
                         return;
                     }
                 },
                 None => cwd,
             };
+            let snap = if snapshot && crate::review_git::is_repository(&cwd) {
+                match crate::review_git::start_snapshot(&cwd, &job.run_id).await {
+                    Ok(s) => Some((cwd.to_string_lossy().into_owned(), s)),
+                    Err(e) => {
+                        tracing::warn!(error = %e, run = %job.run_id, "runner: worktree snapshot before the run failed");
+                        None
+                    }
+                }
+            } else {
+                None
+            };
             let result = start_session_for_job(&d, &job, cwd, &server, &token).await;
-            let _ = tx.send(StartDone { run_id: job.run_id.clone(), result });
+            let _ = tx.send(StartDone { run_id: job.run_id.clone(), result, snapshot: snap });
         });
     }
 
@@ -1337,6 +1390,10 @@ impl Runner {
                 self.dirty = true;
                 // PLQ-554: the sandbox the session actually got (the run page shows it)
                 self.send(json!({"t": "run.accepted", "runId": done.run_id, "sandbox": sandbox}));
+                // PLQ-572: where the result review of the run starts (the server keeps the review)
+                if let Some((cwd, s)) = &done.snapshot {
+                    self.send(json!({"t": "run.snapshot", "runId": done.run_id, "cwd": cwd, "commit": s.commit, "head": s.head, "branch": s.branch}));
+                }
                 for ev in &held {
                     self.on_event(ev).await;
                 }
@@ -1533,6 +1590,13 @@ async fn download(client: &reqwest::Client, server: &str, token: &str, a: &JobAt
     }
     crate::store::write_private(&path, &bytes)?;
     Ok(path)
+}
+
+/// The directory a `review.git` request names, when it is one of the mapped repositories
+/// (`projects` / `repos` of runner.json, compared canonical); anything else is refused.
+fn review_cwd(cwd: &str, mapped: &[String]) -> Option<PathBuf> {
+    let want = crate::review_git::canonical(cwd)?;
+    mapped.iter().filter_map(|m| crate::review_git::canonical(m)).find(|m| *m == want)
 }
 
 /// `git worktree add --detach <wt> HEAD` in the mapped repository.

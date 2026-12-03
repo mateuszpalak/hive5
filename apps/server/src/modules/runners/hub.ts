@@ -11,6 +11,7 @@ import {
   serverContractInfo,
   type ClaudeCliSession,
   type ClaudeCliTranscript,
+  type DeviceReviewRequest,
   type DeviceIntegrationSettings,
   type DeviceSandboxStatus,
   type ExternalWorkspaceSource,
@@ -65,6 +66,8 @@ export const SERVER_RUNNER_FEATURES: RunnerFeature[] = [
   'orca_handoff',
   // PLQ-571 (D60 f2): judge jobs (`judge.start`) on the payer's own device
   'judge',
+  // PLQ-572 (D60 i1): result reviews of device runs (`run.snapshot`, `review.git`)
+  'result_snapshots',
 ];
 
 /** how long a `local.read` waits for the device */
@@ -203,6 +206,8 @@ export class RunnerHub {
   readonly #claude = new Map<string, PendingClaude>();
   readonly #handoffs = new Map<string, PendingHandoff>();
   readonly #judges = new Map<string, PendingJudge>();
+  /** PLQ-572: `review.git` requests waiting for their device */
+  readonly #reviews = new Map<string, PendingHandoff>();
   /** live herdr views (attach id → device), PLQ-470 */
   readonly #live = new Map<string, LiveLink>();
   #readSeq = 0;
@@ -329,6 +334,30 @@ export class RunnerHub {
       if (!this.#send(conn, { t: 'orca.handoff', requestId, ...ask } as RunnerServerMessage)) {
         clearTimeout(timer);
         this.#handoffs.delete(requestId);
+        reject(new Error('Could not send the request to the device'));
+      }
+    });
+  }
+
+  /**
+   * PLQ-572 (feature `result_snapshots`): a git operation of a result review on the device. The
+   * answer is the device's `result`, unchecked: the runners service validates it per `op`.
+   */
+  reviewGit(deviceId: Id, request: DeviceReviewRequest, timeoutMs: number): Promise<unknown> {
+    const conn = this.#connections.get(deviceId);
+    if (!conn) return Promise.reject(new Error('The device is offline; the changes are on it. Start the Hive5 app on the device and try again.'));
+    if (!conn.features.has('result_snapshots')) return Promise.reject(new Error('The device has an older Hive5 Core version without result reviews; update the Hive5 app.'));
+    const requestId = `rg_${++this.#readSeq}`;
+    return new Promise<unknown>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.#reviews.delete(requestId);
+        reject(new Error('The device did not answer'));
+      }, timeoutMs);
+      timer.unref?.();
+      this.#reviews.set(requestId, { deviceId, resolve, reject, timer });
+      if (!this.#send(conn, { t: 'review.git', requestId, ...request } as RunnerServerMessage)) {
+        clearTimeout(timer);
+        this.#reviews.delete(requestId);
         reject(new Error('Could not send the request to the device'));
       }
     });
@@ -619,6 +648,22 @@ export class RunnerHub {
         else pending.resolve(msg.result);
         return;
       }
+      case 'review.git.result': {
+        const pending = this.#reviews.get(msg.requestId);
+        if (!pending || pending.deviceId !== conn.deviceId) return;
+        this.#reviews.delete(msg.requestId);
+        clearTimeout(pending.timer);
+        if (msg.error !== undefined || msg.result === undefined) pending.reject(new Error(msg.error ?? 'The device returned no answer'));
+        else pending.resolve(msg.result);
+        return;
+      }
+      case 'run.snapshot': {
+        // PLQ-572: only for a run of this device, and only when both sides negotiated the feature
+        const run = this.#own(conn, msg.runId);
+        if (!run || !conn.features.has('result_snapshots')) return;
+        run.sink.snapshot?.({ cwd: msg.cwd, commit: msg.commit, head: msg.head, branch: msg.branch ?? null });
+        return;
+      }
       case 'claude.list.result':
         this.#settleClaude(conn, msg.requestId, 'list', msg.error, msg.sessions ? { kind: 'list', sessions: msg.sessions } : null);
         return;
@@ -816,6 +861,12 @@ export class RunnerHub {
     }
     for (const pending of [...this.#judges.values()]) {
       if (pending.deviceId === conn.deviceId) pending.resolve({ ok: false, code: 'offline', error: 'The device disconnected' });
+    }
+    for (const [id, pending] of [...this.#reviews]) {
+      if (pending.deviceId !== conn.deviceId) continue;
+      this.#reviews.delete(id);
+      clearTimeout(pending.timer);
+      pending.reject(new Error('The device disconnected'));
     }
     for (const [id, pending] of [...this.#claude]) {
       if (pending.deviceId !== conn.deviceId) continue;

@@ -2,6 +2,7 @@ import type { RunGuardSpec } from './agents-v3.ts';
 import { z } from 'zod';
 import type { AgentPermissionMode, AgentRunEvent, Id, IsoDate, RunStatus } from './domain.ts';
 import type { EgressNetworkPolicy } from './egress.ts';
+import { runSnapshotSchema, type DeviceReviewRequest, type RunSnapshot } from './device-review.ts';
 import type { AgentRunSandbox } from './modules.ts';
 import type { AgentRunResult } from './services.ts';
 
@@ -177,6 +178,8 @@ export interface RunnerSink {
   approval?(request: RunnerApprovalRequest): Promise<RunnerApprovalDecision>;
   /** highest event seq persisted for the run (v2; used to resume after a server restart) */
   progress?(seq: number): void;
+  /** PLQ-572: the device's snapshot of the run's repository before the run (`run.snapshot`) */
+  snapshot?(info: Omit<RunSnapshot, 't' | 'runId'>): void;
 }
 
 export interface RunnerExecution {
@@ -737,6 +740,8 @@ export const RUNNER_FEATURES = [
   'orca_handoff',
   /** PLQ-571 (D60 f2): one short tool-less model turn on the device owner's login (`judge.start`) */
   'judge',
+  /** PLQ-572 (D60 i1): result reviews of device runs: `run.snapshot` and `review.git` (device-review.ts) */
+  'result_snapshots',
 ] as const;
 export type RunnerFeature = (typeof RUNNER_FEATURES)[number];
 
@@ -836,6 +841,8 @@ export type RunnerServerMessage =
    * provider login (no workspace, no tools, bounds in `RUNNER_JUDGE_LIMITS`); answered with `judge.result`
    */
   | { t: 'judge.start'; requestId: string; provider: 'claude'; model?: string; system: string; prompt: string; timeoutMs: number }
+  /** feature `result_snapshots` (PLQ-572): a git operation of a result review in a mapped repository; answered with `review.git.result` */
+  | ({ t: 'review.git'; requestId: string } & DeviceReviewRequest)
   | { t: 'pong'; id?: string }
   | { t: 'error'; code: string; message: string };
 
@@ -955,6 +962,15 @@ export const runnerClientMessageSchema = z.discriminatedUnion('t', [
   /** feature `orca_handoff`: the answer to `orca.handoff` (`result` is checked per `op` by the server) */
   z.object({
     t: z.literal('orca.handoff.result'),
+    requestId: z.string().min(1).max(100),
+    result: z.unknown().optional(),
+    error: z.string().max(2000).optional(),
+  }),
+  /** feature `result_snapshots` (PLQ-572): the start snapshot of a run, right after `run.accepted` */
+  runSnapshotSchema,
+  /** feature `result_snapshots`: the answer to `review.git` (`result` is checked per `op` by the server) */
+  z.object({
+    t: z.literal('review.git.result'),
     requestId: z.string().min(1).max(100),
     result: z.unknown().optional(),
     error: z.string().max(2000).optional(),
