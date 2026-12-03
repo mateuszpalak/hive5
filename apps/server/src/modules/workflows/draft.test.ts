@@ -11,7 +11,7 @@ import {
 } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../test/helpers.ts';
 import type { WorkflowCatalog } from './catalog.ts';
-import { extractJson, layoutGraph, MAX_REPAIRS, sanitizeDraftGraph } from './draft.ts';
+import { extractJson, generateDraft, layoutGraph, MAX_REPAIRS, sanitizeDraftGraph } from './draft.ts';
 import { agentFixture, FakeAgents } from './test-fakes.ts';
 
 /** PLQ-528: workflow draft from a description (fake provider through `quickJudge`, no network). */
@@ -378,6 +378,31 @@ describe('POST /api/workflows/draft', () => {
     expect(none.statusCode).toBe(409);
     expect(apiErrorBodyStrictSchema.parse(none.json()).error.code).toBe('payer_no_account');
     expect(agents.judgeCalls.map((c) => c.payerUserId)).toEqual([owner.id, owner.id]);
+  });
+
+  it('PLQ-571 (D60 f2): no online device of the person gives the typed "connect a device" error', async () => {
+    agents.answers = [{ ok: false, reason: 'no_device' }];
+    // another client address: the endpoint allows 20 drafts a minute per address, the other tests use them
+    const none = await t.app.inject({ method: 'POST', url: '/api/workflows/draft', remoteAddress: '10.0.0.71', headers: t.bearer(owner.token), payload: { description: BUG_FLOW } });
+    expect(none.statusCode).toBe(409);
+    const body = apiErrorBodyStrictSchema.parse(none.json());
+    expect(body.error.code).toBe('payer_no_device');
+    expect(body.error.details).toEqual({ reason: 'no_device' });
+    expect(body.error.message).toMatch(/Connect a device/);
+    // nothing is retried and no other account or device is tried
+    expect(agents.judgeCalls).toHaveLength(1);
+    // an outdated device is the same typed failure (the route adds `details.reason`)
+    const outdated = await generateDraft(async () => ({ ok: false, reason: 'device_outdated', error: 'old' }), {
+      orgId,
+      requester: { id: owner.id, name: 'Ala' },
+      payerUserId: owner.id,
+      description: BUG_FLOW,
+      project: null,
+      previous: null,
+      instruction: null,
+      catalog: { agents: [], members: [], actions: [], remoteAgents: [] },
+    });
+    expect(outdated).toEqual({ ok: false, failure: { kind: 'device', reason: 'device_outdated' } });
   });
 
   it('a provider failure is not retried', async () => {

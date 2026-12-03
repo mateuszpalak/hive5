@@ -51,6 +51,7 @@ describe('module settings (PLQ-530)', () => {
     const { modules, moduleEnv } = loadConfig({});
     expect(modules).toEqual({
       agentRuntime: 'auto',
+      legacyServerRuntime: false,
       limitPause: true,
       limitPauseSweep: true,
       limitPauseSweepMs: null,
@@ -86,6 +87,8 @@ describe('module settings (PLQ-530)', () => {
     expect(m({ HIVE_WORKFLOW_GATE_POLL_MS: 'x' }).workflowGatePollMs).toBe(0);
     expect(m({ HIVE_RUNNER_RESUME_GRACE_MS: '600', HIVE_RUNNER_LIVE_LEASE_MS: '-1' })).toMatchObject({ runnerResumeGraceMs: 600, runnerLiveLeaseMs: null });
     expect(m({ HIVE_CHAT_REMINDER_TICK_MS: '1000', HIVE_CHAT_TTL_SWEEP_MS: '999' })).toMatchObject({ chatReminderTickMs: 1000, chatTtlSweepMs: null });
+    expect(m({ HIVE_LEGACY_SERVER_RUNTIME: '1' }).legacyServerRuntime).toBe(true);
+    expect(m({ HIVE_LEGACY_SERVER_RUNTIME: 'true' }).legacyServerRuntime).toBe(false);
     expect(m({ HIVE_A2A_ALLOWED_PRIVATE_HOSTS: ' 127.0.0.1, LocalHost ,' }).a2aAllowedPrivateHosts).toEqual(['127.0.0.1', 'localhost']);
   });
 

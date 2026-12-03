@@ -17,7 +17,8 @@
     "cgroup-limits",
     "sandbox-network",
     "seatbelt",
-    "egress-mcp"
+    "egress-mcp",
+    "judge"
   ],
   "x-results": {
     "server.hello": {
@@ -118,6 +119,9 @@
     },
     "claude.read": {
       "$ref": "#/$defs/ClaudeReadResult"
+    },
+    "judge.run": {
+      "$ref": "#/$defs/JudgeResult"
     }
   },
   "x-notifications": {
@@ -200,6 +204,9 @@
       },
       "runner.configure": {
         "$ref": "#/x-requests/$defs/ConfigureParams"
+      },
+      "judge.run": {
+        "$ref": "#/x-requests/$defs/JudgeParams"
       }
     },
     "$defs": {
@@ -1029,6 +1036,49 @@
           "server",
           "deviceToken"
         ]
+      },
+      "JudgeParams": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`claude` (the default); other providers are refused (`invalid_provider`)",
+            "default": null
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "model id for `--model`; absent = the CLI's default model",
+            "default": null
+          },
+          "system": {
+            "type": "string",
+            "description": "replaces the CLI's system prompt"
+          },
+          "prompt": {
+            "type": "string"
+          },
+          "timeoutMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint64",
+            "minimum": 0,
+            "description": "abandon the turn after this many ms (default 45 s, 1 s to 5 min)",
+            "default": null
+          }
+        },
+        "required": [
+          "system",
+          "prompt"
+        ],
+        "description": "`judge.run` params; the `/ws/runner` `judge.start` message carries the same fields."
       }
     }
   },
@@ -3531,6 +3581,38 @@
         "assistant"
       ],
       "description": "who wrote a message of an imported conversation"
+    },
+    "JudgeResult": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "the answer (at most 100 000 characters)"
+        },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "the model the CLI reported, else the requested one"
+        },
+        "truncated": {
+          "type": "boolean",
+          "description": "the answer was longer than the limit and was cut"
+        },
+        "durationMs": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "text",
+        "model",
+        "truncated",
+        "durationMs"
+      ],
+      "description": "`judge.run` result"
     }
   },
   "$ref": "#/$defs/ServerFrame"
