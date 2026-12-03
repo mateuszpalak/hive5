@@ -53,6 +53,7 @@ Agents (PLAN §4) and users' AI accounts (PLAN §5): agent definitions, working/
   work summaries (`GET /runs/summaries`) add `review` (`reviewLineOfRun`: models, verdict, findings count) for the
   chat card. Findings are parsed from the reviewer's answer with `reviewViewOfRun` (contracts, untrusted text).
 - **Accounts**: `CLAUDE_CONFIG_DIR = <HIVE_DATA_DIR>/users/<userId>/claude`; runs fail fast when the acting user has no connected account.
+  Transitional under D60: provider logins leave the server in PLQ-576 (limits only from devices).
 - **Status**: raw `agents.status` + `turn`; per-user `agent_seen.seen_turn` turns `done` into `idle` (`POST /:id/seen`).
 - **Choice cards**: `ask_choices` posts a question with lettered options (A–F) into the run's conversation (read-only tool, no
   approval); the person's answer comes back as their chat reply and starts the next turn (see `chat/README.md`).
@@ -73,6 +74,24 @@ Agents (PLAN §4) and users' AI accounts (PLAN §5): agent definitions, working/
 - Routes: `/api/agents` (CRUD, `/options`, `/:id/runs`, `/runs/:runId[/cancel]`, `/approvals`, `/providers/:provider/{status,login,login/complete,logout,limits,update}`).
 
 ## Runtimes (PLAN §4a/§4b, docs/HIVE5-CORE.md §11)
+
+**D60 (PLQ-568): agents run only on the payer's own runners.** Target state: no agent session and
+no model call for a person runs in or next to the server; `core` and `sdk` below are the
+**transitional server runtime**. What changes here, and where (until a part lands, the code works
+as described in the rest of this section; overview in `docs/ARCHITECTURE.md` "Where agents run"):
+
+- PLQ-570 / PLQ-573: the runner is chosen by `resolveRunRunner` (contracts): the run's choice, else
+  the payer's preferred device, else any of their online devices; only the payer's own devices
+  (c1). The final `server` fallback in `runner.ts`, `moveToServer` / "Move to the server" and the
+  `server` default of new agents (`types.ts`) go; a migration moves `server` to `my-device`.
+  Waiting runs are blocked after 30 min (chat) / 24 h (workflows) with "Hand off...".
+- PLQ-574: unattended workflow and automation starts stop forcing `server`.
+- PLQ-571: `quickJudge` (`quick-judge.ts`) becomes a tool-less job on the payer's device.
+- PLQ-572: `reviews.beginRun` and the result snapshots work for device runs (today only the
+  `core` and `sdk` paths call it), so D28 / D52 / D57 review works on devices.
+- PLQ-575: `HIVE_AGENT_RUNTIME` gets a transitional opt-in, off by default; `GET /runtime`,
+  `agent_runs.sandbox` for server runs and the "No sandbox" chip for the server follow.
+- PLQ-576: no provider login routes on the server, no `users/<id>/<provider>`.
 
 Server runs execute in one of two runtimes (`agent_runs.runtime`):
 
