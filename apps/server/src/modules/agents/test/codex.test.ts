@@ -6,7 +6,6 @@ import { approvalRisk, type AgentsService, type AuthTokenResponse } from '@hive/
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 import * as repo from '../repo.ts';
-import type { ProvidersServiceImpl } from '../providers.ts';
 import type { AgentApproval, AgentDetails, AgentRunDetails, PersistedRunEvent, ProviderInfo } from '../types.ts';
 
 /**
@@ -66,9 +65,8 @@ describe('Codex provider (PLQ-427)', () => {
     ]);
     expect(list.body.providers[1]!.models[0]).toEqual({ id: 'default', label: 'Default Codex model (recommended)' });
     await fakeScenario(member.user.id, 'text');
-    // the server login the transitional server runtime uses (PLQ-576: `status` answers from devices)
-    const status = await (t.services.get('providers') as unknown as ProvidersServiceImpl).serverStatus(member.user.id, 'codex');
-    expect(status).toMatchObject({ connected: true, account: { plan: 'ChatGPT Plus' } });
+    const status = await api<{ status: { connected: boolean; account?: { plan?: string } } }>('GET', '/api/agents/providers/codex/status', member.token);
+    expect(status.body.status).toMatchObject({ connected: true, account: { plan: 'ChatGPT Plus' } });
   });
 
   it('runs a Codex agent: the command waits for the person on an approval card, then the reply and usage land', async () => {

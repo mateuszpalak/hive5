@@ -271,7 +271,7 @@ function DeviceLogins({ provider, status }: { provider: ProviderInfo; status: Pr
                 <Laptop className="size-4 shrink-0 text-muted" aria-hidden />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium">{d.name}</p>
-                  <p className="truncate text-xs text-subtle">
+                  <p className="text-xs text-pretty break-words text-subtle">
                     {[
                       d.account?.email,
                       d.account?.plan ? tr('accounts.planOnly', { plan: d.account.plan }) : null,
@@ -282,7 +282,7 @@ function DeviceLogins({ provider, status }: { provider: ProviderInfo; status: Pr
                       .join(' · ')}
                   </p>
                 </div>
-                <div className="flex flex-wrap gap-1.5">
+                <div className="flex w-full flex-wrap gap-1.5 pl-7 sm:w-auto sm:pl-0">
                   {d.loggedIn === true ? (
                     <Badge tone="success">{tr('accounts.deviceSignedIn')}</Badge>
                   ) : d.loggedIn === false ? (
