@@ -23,10 +23,6 @@ vi.mock('@/shell', async () => ({
   }),
   useFeature: () => false,
   ws: { on: () => () => {} },
-  detectMac: () => true,
-  isEditableTarget: () => false,
-  isModalOpen: () => false,
-  matchesShortcut: () => false,
 }));
 vi.mock('@tanstack/react-router', () => ({ useRouter: () => ({ history: { push: vi.fn() } }), useRouterState: () => undefined, useNavigate: () => vi.fn() }));
 // the widgets have their own tests; here only the page's project scope matters

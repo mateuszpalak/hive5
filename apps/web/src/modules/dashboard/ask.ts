@@ -29,6 +29,16 @@ export function defaultAgent(list: AskAgent[], lastId: Id | undefined, projectId
 }
 
 /**
+ * The "/" that puts the cursor in the composer: the typed character "/" (layouts that need Shift for it
+ * still work), or the Slash key without Shift on layouts where it types something else. No ⌘, Ctrl or ⌥
+ * (⌘/ is the shortcuts help), and Shift+Slash on a US layout ("?") is not it.
+ */
+export function isAskKey(e: Pick<KeyboardEvent, 'key' | 'code' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'>): boolean {
+  if (e.metaKey || e.ctrlKey || e.altKey) return false;
+  return e.key === '/' || (e.code === 'Slash' && !e.shiftKey);
+}
+
+/**
  * The message sent to the agent. A DM has no project of its own, so a chosen project travels as a short
  * context line under the request (the tab still takes its title from the request's first line).
  */
