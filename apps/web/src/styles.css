@@ -748,7 +748,15 @@ details[open] > :not(summary) {
   }
 }
 
-/* route transitions: only the routed page cross-fades (View Transitions API, see router.tsx) */
+/*
+ * route transitions: only the routed page cross-fades (View Transitions API, see router.tsx). The page
+ * gets its name only while a transition runs: a view-transition-name makes an element a stacking
+ * context, and a permanent one on <main> kept the pages' full-screen phone panels (the open task,
+ * a chat thread, the channel canvas; `fixed inset-0 z-*`) under the bottom navigation.
+ */
+:root:active-view-transition #main {
+  view-transition-name: hive-page;
+}
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation: none;
