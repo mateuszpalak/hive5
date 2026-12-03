@@ -1,3 +1,4 @@
+import type { AgentDecision, AgentDecisionInput, LongFlowRequest, RunLongFlow } from './agent-decisions.ts';
 import type {
   Actor,
   Agent,
@@ -215,6 +216,13 @@ export interface RunAgentOptions {
    * Only the handoff flow sets it.
    */
   executorUserId?: Id;
+  /**
+   * PLQ-561 (D57): start the run in "Decide and report" mode. Built only by routes from the
+   * authenticated person (never from the run context, never by an agent tool); the run manager
+   * checks `canEnableDecideAndReport` (the payer or an admin, app session) and refuses otherwise.
+   * `{ settings: { mode: 'ask' } }` or absent: the default `ask` mode.
+   */
+  longFlow?: LongFlowRequest;
 }
 
 export interface AgentRunResult {
@@ -275,6 +283,20 @@ export interface AgentsService {
    * "Continue" emits `agent.chain.continued` with the runs to start.
    */
   checkChain?(input: { orgId: Id; channelId: Id; chainId: Id; payerId: Id; triggerMessageId: Id; agentIds: Id[] }): Promise<{ allowed: boolean }>;
+  /**
+   * PLQ-561 (D57): the run's decision mode and its long-flow settings (null: `ask`, the default).
+   */
+  getRunLongFlow?(runId: Id): Promise<RunLongFlow | null>;
+  /**
+   * PLQ-561 (D57): record an agent decision of a decide-and-report run (the tools, the advisory
+   * workflow node). Validated with `agentDecisionInputSchema`; refused (HTTP 409
+   * `not_decide_and_report`) when the run is not in that mode, and (HTTP 400
+   * `irreversible_decision`) for an `irreversible` choice, which waits for a person instead.
+   * Emits `agent.decision.recorded`.
+   */
+  recordDecision?(input: { runId: Id; decision: AgentDecisionInput }): Promise<AgentDecision>;
+  /** PLQ-561 (D57): agent decisions of one run, or of every run of a flow, oldest first (no access check: callers check) */
+  listDecisions?(query: { runId: Id } | { orgId: Id; flowId: Id }): Promise<AgentDecision[]>;
 }
 
 // ---------------------------------------------------------------------------------------------

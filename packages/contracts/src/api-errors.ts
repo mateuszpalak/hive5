@@ -82,6 +82,9 @@ export const API_ERROR_CODES = [
   // agents: plan-first (PLQ-433)
   'plan_first_unsupported',
   'plan_not_waiting',
+  // PLQ-561 (D57): decide and report
+  'not_decide_and_report',
+  'irreversible_decision',
   // PLQ-562: an agent's network access wider than the org permits
   'agent_network_not_permitted',
   // PLQ-528: workflow draft from a description
