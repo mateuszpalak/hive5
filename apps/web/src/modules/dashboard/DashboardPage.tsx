@@ -8,6 +8,7 @@ import { Button, Card, CardHeader, Dialog, EmptyState, Menu, NavTabs, PageHeader
 import { DashboardCustomizePanel } from './CustomizePanel';
 import { InboxView } from './InboxView';
 import { relativeTime } from './inbox-logic';
+import { useInboxCount } from './inbox-count';
 import { dashboardMessages } from './messages';
 
 import { CountersWidget } from './CountersWidget';
@@ -64,6 +65,8 @@ export function DashboardPage() {
   const [customizing, setCustomizing] = useState(false);
   const openCustomize = () => setCustomizing(true);
   const inboxOn = useFeature(PREVIEW_FEATURE_IDS.inbox);
+  // the Inbox tab's counter: unread items plus the ones still waiting for me (server-counted, live)
+  const inboxCount = useInboxCount(projectId, inboxOn);
   // the view is in the URL (D59): /dashboard is the Overview, `?tab=inbox` the Inbox (tab bar, links from
   // notifications and the status bar, back / forward)
   const tabParam = useRouterState({ select: (s) => (s.location.search as Record<string, unknown>)['tab'] });
@@ -138,7 +141,7 @@ export function DashboardPage() {
           value={tab}
           items={[
             { id: 'overview', label: t('view.overview'), icon: <LayoutDashboard />, to: '/dashboard' },
-            { id: 'inbox', label: t('view.inbox'), icon: <Inbox />, to: '/dashboard', search: { tab: 'inbox' }, count: data ? splitDecisions(data.decisions).decide.length : 0 },
+            { id: 'inbox', label: t('view.inbox'), icon: <Inbox />, to: '/dashboard', search: { tab: 'inbox' }, count: inboxCount },
           ]}
         />
       )}
