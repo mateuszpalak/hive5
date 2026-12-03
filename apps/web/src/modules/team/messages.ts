@@ -5,8 +5,7 @@ export const teamMessages = defineMessages(
   'team',
   {
     teamLimits: 'Team limits',
-    'card.open': 'Open',
-    'card.pending': { one: '{count} request waits for your decision', other: '{count} requests wait for your decision' },
+    'link.pending': { one: '{count} request waits for your decision', other: '{count} requests wait for your decision' },
     'status.pending': 'Waiting for a decision',
     'status.accepted': 'Accepted',
     'status.running': 'In progress',
@@ -100,8 +99,7 @@ export const teamMessages = defineMessages(
   },
   {
     teamLimits: 'Limity zespołu',
-    'card.open': 'Otwórz',
-    'card.pending': {
+    'link.pending': {
       one: '{count} prośba czeka na Twoją decyzję',
       few: '{count} prośby czekają na Twoją decyzję',
       many: '{count} próśb czeka na Twoją decyzję',
