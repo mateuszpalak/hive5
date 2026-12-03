@@ -4,6 +4,15 @@ Device registry and the `/ws/runner` endpoint (PLAN §4a, docs/HIVE5-CORE.md §1
 
 - **Devices**: `POST/GET/PATCH/DELETE /api/runners/devices`, shares (`/devices/:id/shares`). Tokens
   `hive_dev_…` (HMAC stored). Online status = live `/ws/runner` connection (`runner.device.changed`).
+- **D60 (PLQ-568): a device runs only its owner's runs.** Target state: agents run only on
+  runners their payer owns, the server never runs them. Today `resolveDevice` also picks devices
+  shared through `runner_device_shares` (`repo.usableBy`), so person B's run uses owner A's login
+  there; PLQ-573 restricts it to the payer's own devices, adds the preferred device (then any of
+  the owner's online devices) and shares no longer grant runs (an admin can still see the device). Unattended workflow and
+  automation starts go to the author's chosen device and need a working sandbox (`sandboxStatus`)
+  and the network restriction (PLQ-574). The judge job (PLQ-571) and result snapshots (PLQ-572)
+  add `/ws/runner` messages (HIVE5-CORE §11). A self-hosted server's own host is paired like any
+  VPS, as one person's device (`docs/RUNNER-VPS.md` "Runner on the server's own host").
 - **Pairing** (device-code flow, `pairing.ts`, migration 801): `POST /pairings` (no auth, 10/min) →
   user code + poll token; the logged-in user confirms in Settings → Devices
   (`/settings?tab=devices&pair=CODE`, `GET /pairings/:code`, `POST /pairings/approve|deny`); the runner
