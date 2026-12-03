@@ -24,7 +24,7 @@ import {
 } from 'lucide-react';
 import { BACKGROUND_RUN_MS, summarizeActivity, type AgentActivityRow, type AgentActivityVerb, type AgentRunWorkSummary, type AgentWorkTool, type RunStatus } from '@hive/contracts';
 import { lazyRecord, useWsEvent, useWsTopic, type AgentReplySlotProps } from '@/shell';
-import { cn, Spinner } from '@/ui';
+import { cn, Collapse, Spinner } from '@/ui';
 import { foldActivity, mergeActivity, type ActivityItem } from './activity';
 import { ICONS } from './ActivityView';
 import { agentKeys, useRun, useRunActivity, useWorkSummary } from './api';
@@ -128,8 +128,8 @@ function WorkBlock({ runId, streaming }: { runId: string; streaming: boolean }) 
     <div className="mt-1 max-w-2xl" data-testid="agent-work-block">
       <SummaryLine summary={summary} active={active} open={open} now={now} panelId={panelId} onToggle={() => setOpen((o) => !o)} />
       <Announcer summary={summary} active={active} />
-      {open && (
-        <div id={panelId} className="mt-1 animate-pop-in rounded-lg border border-border bg-surface px-1 py-1 shadow-sm">
+      <Collapse open={open}>
+        <div id={panelId} className="mt-1 rounded-lg border border-border bg-surface px-1 py-1 shadow-sm">
           {activityQ.isLoading && !rows.length ? (
             <p className="flex items-center gap-2 px-2 py-1.5 text-xs text-muted">
               <Spinner className="size-3.5" label={tr('work.loadingSteps')} /> {tr('work.loadingSteps')}…
@@ -166,7 +166,7 @@ function WorkBlock({ runId, streaming }: { runId: string; streaming: boolean }) 
             </span>
           </div>
         </div>
-      )}
+      </Collapse>
     </div>
   );
 }

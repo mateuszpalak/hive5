@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { ArrowLeft, ArrowUpRight, ChevronDown, ChevronRight, History, Pencil, Play, Trash2, User as UserIcon } from 'lucide-react';
 import { lazyRecord, PublishButton, useSession } from '@/shell';
 import { runProvenanceText } from './provenance';
-import { Badge, Button, ConfirmDialog, EmptyState, PageHeader, Spinner, Switch, cn, toast } from '@/ui';
+import { Badge, Button, cn, Collapse, ConfirmDialog, EmptyState, PageHeader, Spinner, Switch, toast } from '@/ui';
 import { useAutomation, useAutomationPoll, useDeleteAutomation, useOptions, usePollAutomationNow, useRunNow, useRuns, useSaveAutomation } from './api';
 import { NextRun, RunStatusBadge, RunStatusIcon, Section, TriggerIcon } from './components';
 import { ACTION_LABEL, CATCH_UP_OPTIONS, RUN_TRIGGER_LABEL, TRIGGER_LABEL, automationToCatalogFile, describeAction, describePoller, describeTrigger, duration, formatDateTime, timeAgo } from './logic';
@@ -301,7 +301,7 @@ function RunRow({ run }: { run: AutomationRunRecord }) {
         <span className="hidden text-xs text-subtle sm:block">{duration(run.startedAt, run.finishedAt)}</span>
         {open ? <ChevronDown className="size-4 text-subtle" /> : <ChevronRight className="size-4 text-subtle" />}
       </button>
-      {open && (
+      <Collapse open={open}>
         <div className="space-y-3 bg-surface-2/40 px-4 py-3">
           <div className="flex flex-wrap items-center gap-2">
             <RunStatusBadge status={run.status} />
@@ -326,7 +326,7 @@ function RunRow({ run }: { run: AutomationRunRecord }) {
             <pre className="mt-2 max-h-72 overflow-auto rounded-lg bg-surface p-2 font-mono text-[11px] whitespace-pre-wrap">{JSON.stringify(run.triggerPayload, null, 2)}</pre>
           </details>
         </div>
-      )}
+      </Collapse>
     </li>
   );
 }

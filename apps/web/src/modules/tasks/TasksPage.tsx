@@ -3,7 +3,7 @@ import { useNavigate, useParams } from '@tanstack/react-router';
 import { Columns3, FolderKanban, KanbanSquare, Layers, Plus, RefreshCw, Search, X } from 'lucide-react';
 import type { Id, Task } from '@hive/contracts';
 import { ApiError, PickProjectState, useSession } from '@/shell';
-import { Button, EmptyState, HiveScene, Input, Select, Spinner, celebrate, cn, toast } from '@/ui';
+import { Button, EmptyState, HiveScene, Input, Select, Spinner, celebrate, cn, toast, usePresence } from '@/ui';
 import { useBoard, useLinearStatus, useLinearSync, useMoveTask, useTaskDetail, useTasksRealtime } from './api';
 import { Board } from './Board';
 import { BoardsDialog, BoardSwitcher } from './boards';
@@ -86,6 +86,10 @@ export function TasksPage() {
 
   const open = useCallback((task: Task) => void navigate({ to: `/tasks/${task.id}` }), [navigate]);
   const close = useCallback(() => void navigate({ to: '/tasks' }), [navigate]);
+  // the board's own panel keeps the last task while it slides out (phones)
+  const [drawerTaskId, setDrawerTaskId] = useState(taskId);
+  if (taskId && taskId !== drawerTaskId) setDrawerTaskId(taskId);
+  const drawer = usePresence(!!taskId);
 
   if (projects.length === 0) {
     return <EmptyState className="h-full" icon={<FolderKanban />} illustration={<HiveScene />} title={tr('startWithAProject')} description={tr('aTaskBoardBelongsTo')} />;
@@ -193,7 +197,11 @@ export function TasksPage() {
           ) : null}
         </div>
         {/* the open task: the board's own panel beside the columns (full screen on phones), D60 */}
-        {taskId && <TaskDrawer taskId={taskId} onClose={close} labelSuggestions={labels} />}
+        {drawer.mounted && drawerTaskId && (
+          <div ref={drawer.ref} className="contents">
+            <TaskDrawer taskId={drawerTaskId} state={drawer.state} onClose={close} labelSuggestions={labels} />
+          </div>
+        )}
       </div>
 
       {board.data && projectId && (

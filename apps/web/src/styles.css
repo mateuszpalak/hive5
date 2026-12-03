@@ -140,8 +140,20 @@
   /* quick settle for popovers: decelerates, never overshoots */
   --ease-out-pop: cubic-bezier(0.16, 1, 0.3, 1);
 
-  --animate-fade-in: fade-in 120ms ease-out;
-  --animate-pop-in: pop-in 160ms var(--ease-out-pop);
+  /*
+   * Motion tokens (one set for the whole app; utilities below and `ui/motion.tsx`):
+   *   enter  ~200 ms, decelerating (things arrive and settle);
+   *   exit   ~140 ms, accelerating (things get out of the way faster than they came);
+   *   layout ~220 ms for size changes (sidebar width, folds), same curve both ways.
+   * Reduced motion: the global rule at the end of this file cuts every animation and transition
+   * to 1 ms, and the `motion-*` utilities drop their movement, so state changes are instant.
+   */
+  --ease-enter: var(--ease-out-pop);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --ease-layout: var(--ease-out-soft);
+
+  --animate-fade-in: fade-in var(--motion-enter) var(--ease-enter);
+  --animate-pop-in: pop-in var(--motion-enter) var(--ease-enter);
   --animate-rise-in: rise-in 320ms var(--ease-out-soft) backwards;
   @keyframes fade-in {
     from {
@@ -225,6 +237,10 @@
  * almost nothing in the reading area so text contrast never depends on it. Plus two warm glows.
  */
 :root {
+  /* motion durations (see the motion tokens in @theme) */
+  --motion-enter: 200ms;
+  --motion-exit: 140ms;
+  --motion-layout: 220ms;
   --surface-sheen: linear-gradient(180deg, rgb(255 255 255 / 0.6), rgb(255 255 255 / 0) 48px);
   --honeycomb: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='45.033' height='78' viewBox='0 0 45.033 78'%3E%3Cpath d='M22.517 1.5 43.733 13.75v24.5L22.517 50.5 1.3 38.25v-24.5z' fill='rgba(214,150,40,0.045)'/%3E%3Cpath d='M22.517 0 45.033 13v26L22.517 52 0 39V13zM22.517 52v26' fill='none' stroke='rgba(166,104,14,0.16)' stroke-width='1.5' stroke-linejoin='round'/%3E%3C/svg%3E");
   --page-glow: radial-gradient(1100px 420px at 88% -140px, rgb(251 191 36 / 0.16), transparent 70%), radial-gradient(900px 520px at -8% 112%, rgb(234 150 30 / 0.1), transparent 70%);
@@ -552,6 +568,186 @@
   --av-fg: #e4d78d;
 }
 
+/*
+ * Presence motion (ui/motion.tsx `usePresence`): an overlay gets `data-state="open"` while shown and
+ * `data-state="closed"` while it leaves; it stays mounted until the exit animation ends. One
+ * keyframe pair, the start / end offset set per utility. Reduced motion: no movement, a short
+ * opacity change only (it carries the state change).
+ */
+@keyframes motion-in {
+  from {
+    opacity: 0;
+    transform: translate(var(--motion-x), var(--motion-y)) scale(var(--motion-scale));
+  }
+}
+@keyframes motion-out {
+  to {
+    opacity: 0;
+    transform: translate(var(--motion-x), var(--motion-y)) scale(var(--motion-scale));
+  }
+}
+/* opacity only: tooltips, backdrops */
+@utility motion-fade {
+  --motion-x: 0px;
+  --motion-y: 0px;
+  --motion-scale: 1;
+  &:not([data-state='closed']) {
+    animation: motion-in var(--motion-enter) var(--ease-enter) both;
+  }
+  &[data-state='closed'] {
+    animation: motion-out var(--motion-exit) var(--ease-exit) both;
+    pointer-events: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    --motion-x: 0px;
+    --motion-y: 0px;
+    --motion-scale: 1;
+    animation-duration: 120ms !important;
+  }
+}
+/* a panel that rises into place: dialogs (sm+), the palette, popovers above their trigger, toasts */
+@utility motion-pop {
+  --motion-x: 0px;
+  --motion-y: 6px;
+  --motion-scale: 0.97;
+  &:not([data-state='closed']) {
+    animation: motion-in var(--motion-enter) var(--ease-enter) both;
+  }
+  &[data-state='closed'] {
+    animation: motion-out var(--motion-exit) var(--ease-exit) both;
+    pointer-events: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    --motion-x: 0px;
+    --motion-y: 0px;
+    --motion-scale: 1;
+    animation-duration: 120ms !important;
+  }
+}
+/* a dropdown that falls out of its trigger: menus, pickers */
+@utility motion-drop {
+  --motion-x: 0px;
+  --motion-y: -4px;
+  --motion-scale: 0.98;
+  &:not([data-state='closed']) {
+    animation: motion-in var(--motion-enter) var(--ease-enter) both;
+  }
+  &[data-state='closed'] {
+    animation: motion-out var(--motion-exit) var(--ease-exit) both;
+    pointer-events: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    --motion-x: 0px;
+    --motion-y: 0px;
+    --motion-scale: 1;
+    animation-duration: 120ms !important;
+  }
+}
+/* a phone sheet from the bottom edge */
+@utility motion-sheet {
+  --motion-x: 0px;
+  --motion-y: 100%;
+  --motion-scale: 1;
+  &:not([data-state='closed']) {
+    animation: motion-in var(--motion-enter) var(--ease-enter) both;
+  }
+  &[data-state='closed'] {
+    animation: motion-out var(--motion-exit) var(--ease-exit) both;
+    pointer-events: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    --motion-x: 0px;
+    --motion-y: 0px;
+    --motion-scale: 1;
+    animation-duration: 120ms !important;
+  }
+}
+/* a drawer from the left edge */
+@utility motion-drawer-left {
+  --motion-x: -100%;
+  --motion-y: 0px;
+  --motion-scale: 1;
+  &:not([data-state='closed']) {
+    animation: motion-in var(--motion-enter) var(--ease-enter) both;
+  }
+  &[data-state='closed'] {
+    animation: motion-out var(--motion-exit) var(--ease-exit) both;
+    pointer-events: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    --motion-x: 0px;
+    --motion-y: 0px;
+    --motion-scale: 1;
+    animation-duration: 120ms !important;
+  }
+}
+/* a drawer from the right edge */
+@utility motion-drawer-right {
+  --motion-x: 100%;
+  --motion-y: 0px;
+  --motion-scale: 1;
+  &:not([data-state='closed']) {
+    animation: motion-in var(--motion-enter) var(--ease-enter) both;
+  }
+  &[data-state='closed'] {
+    animation: motion-out var(--motion-exit) var(--ease-exit) both;
+    pointer-events: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    --motion-x: 0px;
+    --motion-y: 0px;
+    --motion-scale: 1;
+    animation-duration: 120ms !important;
+  }
+}
+
+/*
+ * Height folds (ui/motion.tsx `Collapse`): grid rows 0fr <-> 1fr, never `height: auto`. The single
+ * child clips only while folded or moving (`Collapse` sets that), so focus rings and shadows show
+ * once it is open.
+ */
+@utility motion-collapse {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition:
+    grid-template-rows var(--motion-layout) var(--ease-layout),
+    opacity var(--motion-layout) var(--ease-layout);
+  & > * {
+    min-height: 0;
+  }
+  &[data-state='closed'] {
+    grid-template-rows: 0fr;
+    opacity: 0;
+    transition-duration: var(--motion-exit), var(--motion-exit);
+  }
+}
+
+/*
+ * Native <details>: the content unfolds where the engine can interpolate to `height: auto`
+ * (Chromium); elsewhere it opens at once and fades in. No markup change needed.
+ */
+details[open] > :not(summary) {
+  animation: fade-in var(--motion-enter) var(--ease-enter);
+}
+@supports (interpolate-size: allow-keywords) {
+  details {
+    interpolate-size: allow-keywords;
+  }
+  details::details-content {
+    height: 0;
+    overflow: clip;
+    transition:
+      height var(--motion-exit) var(--ease-exit),
+      content-visibility var(--motion-exit) var(--ease-exit) allow-discrete;
+  }
+  details[open]::details-content {
+    height: auto;
+    transition-duration: var(--motion-layout);
+    transition-timing-function: var(--ease-layout);
+  }
+}
+
 /* route transitions: only the routed page cross-fades (View Transitions API, see router.tsx) */
 ::view-transition-old(root),
 ::view-transition-new(root) {
@@ -654,8 +850,9 @@
  * Idea U4. The Notice Island (app/notice-island): md+ it hangs just under the window's top bar
  * (never over it: the DM tabs in the bar stay usable), on phones it is a banner at the top.
  * One authored moment: the pill drops out of the title bar and comes into focus; opening it
- * unrolls the card downward from the pill. Reduced motion: a plain fade (the global rule above
- * would otherwise cut it to 1 ms).
+ * unrolls the card downward from the pill (a `Collapse` fold, ui/motion.tsx), collapsing rolls it
+ * back up; when the last notice leaves, the pill rises back into the title bar (exit token).
+ * Reduced motion: a plain fade (the global rule above would otherwise cut it to 1 ms).
  */
 .notice-island-anchor {
   top: calc(env(safe-area-inset-top) + 0.5rem);
@@ -669,8 +866,8 @@
   transform-origin: top center;
   animation: notice-island-in 340ms var(--ease-out-pop) both;
 }
-.notice-sheet {
-  animation: notice-sheet-in 260ms var(--ease-out-pop) both;
+.notice-island[data-state='closed'] {
+  animation: notice-island-out var(--motion-exit) var(--ease-exit) both;
 }
 @keyframes notice-island-in {
   from {
@@ -679,14 +876,11 @@
     filter: blur(3px);
   }
 }
-@keyframes notice-sheet-in {
-  from {
-    opacity: 0.3;
-    clip-path: inset(0 0 100% 0);
-  }
+@keyframes notice-island-out {
   to {
-    opacity: 1;
-    clip-path: inset(0 0 0 0);
+    opacity: 0;
+    transform: translateY(-12px) scale(0.9);
+    filter: blur(3px);
   }
 }
 @keyframes notice-fade {
@@ -694,10 +888,17 @@
     opacity: 0;
   }
 }
+@keyframes notice-fade-out {
+  to {
+    opacity: 0;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
-  .notice-island,
-  .notice-sheet {
+  .notice-island {
     animation: notice-fade 160ms ease-out both !important;
+  }
+  .notice-island[data-state='closed'] {
+    animation: notice-fade-out 120ms ease-in both !important;
   }
 }
 
