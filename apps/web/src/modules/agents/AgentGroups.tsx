@@ -21,7 +21,7 @@ import { CSS } from '@dnd-kit/utilities';
 import { Bot, ChevronRight, Ellipsis, FolderPlus, ShieldCheck, Sparkles } from 'lucide-react';
 import type { SidebarGroup } from '@hive/contracts';
 import { REST_GROUP, arrangeGroups, compareText, moveGroup, moveItem, nudgeItem, useGroupActions, useSidebarGroups, type GroupCopy } from '@/shell';
-import { Badge, Button, CountBadge, Menu, StatusText, agentStatus, cn, type MenuItem } from '@/ui';
+import { Badge, Button, Collapse, CountBadge, Menu, StatusText, agentStatus, cn, type MenuItem } from '@/ui';
 import { AgentAvatar, AgentStatusBadge } from './components';
 import { PERMISSIONS, relativeTime } from './format';
 import type { AgentDetails } from './types';
@@ -314,18 +314,25 @@ export function AgentGroups({ agents, pending, query, toolbar, noMatch }: AgentG
                         ? { menu: layoutMenu }
                         : {})}
                   >
-                    {items.map((agent) => (
-                      <SortableAgentCard
-                        key={agent.id}
-                        agent={agent}
-                        groupId={b.id}
-                        kind={b.kind}
-                        pending={pending.get(agent.id) ?? 0}
-                        onOpen={() => open(agent.id)}
-                        menu={actions.itemMenu(agent.id, [{ label: t('open'), icon: <Bot />, onSelect: () => open(agent.id) }])}
-                        {...(b.kind === 'custom' ? { onMove: (delta: -1 | 1) => sg.setGroups((cur) => nudgeItem(cur, agent.id, delta)) } : {})}
-                      />
-                    ))}
+                    {b.collapsed
+                      ? // folding away (Collapse keeps it mounted while it moves): still cards, not drop targets
+                        b.members.map((agent) => (
+                          <li key={agent.id} className="min-w-0">
+                            <AgentCard agent={agent} pending={pending.get(agent.id) ?? 0} />
+                          </li>
+                        ))
+                      : items.map((agent) => (
+                          <SortableAgentCard
+                            key={agent.id}
+                            agent={agent}
+                            groupId={b.id}
+                            kind={b.kind}
+                            pending={pending.get(agent.id) ?? 0}
+                            onOpen={() => open(agent.id)}
+                            menu={actions.itemMenu(agent.id, [{ label: t('open'), icon: <Bot />, onSelect: () => open(agent.id) }])}
+                            {...(b.kind === 'custom' ? { onMove: (delta: -1 | 1) => sg.setGroups((cur) => nudgeItem(cur, agent.id, delta)) } : {})}
+                          />
+                        ))}
                   </GroupSection>
                 );
               })}
@@ -395,7 +402,7 @@ function GroupSection({ block, ids, dragging, onCollapsedChange, menu, renaming,
   };
 
   return (
-    <section ref={setNodeRef} data-group={id} aria-label={name} style={{ transform: CSS.Translate.toString(transform), transition }} className={cn('space-y-2', isDragging && 'opacity-40')}>
+    <section ref={setNodeRef} data-group={id} aria-label={name} style={{ transform: CSS.Translate.toString(transform), transition }} className={cn(isDragging && 'opacity-40')}>
       <div
         {...(kind === 'custom' && !renaming ? listeners : {})}
         onContextMenu={(e) => {
@@ -460,18 +467,18 @@ function GroupSection({ block, ids, dragging, onCollapsedChange, menu, renaming,
           </span>
         )}
       </div>
-      <div id={bodyId} hidden={collapsed}>
-        {!collapsed && (
+      <Collapse open={!collapsed} id={bodyId}>
+        <div className="pt-2">
           <SortableContext items={ids.map((i) => ITEM + i)} strategy={rectSortingStrategy}>
             <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{children}</ul>
-            {ids.length === 0 && kind === 'custom' && (
+            {!collapsed && ids.length === 0 && kind === 'custom' && (
               <p className={cn('rounded-xl border border-dashed px-4 py-6 text-center text-sm transition-colors', dragging ? 'border-accent/60 text-fg' : 'border-border text-muted')}>
                 {t('group.emptyHint')}
               </p>
             )}
           </SortableContext>
-        )}
-      </div>
+        </div>
+      </Collapse>
     </section>
   );
 }
