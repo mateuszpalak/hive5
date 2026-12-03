@@ -4,7 +4,7 @@ import { defineWebModule } from '@/shell';
 import { automationsMessages } from './messages';
 import { AutomationsRealtime } from './AutomationsRealtime';
 import { IntegrationsPanel } from './IntegrationsPanel';
-import { AutomationViewsSection, validateAutomationsSearch } from './Sidebar';
+import { validateAutomationsSearch } from './views';
 
 /** Automations (PLAN §9) + Settings → Integrations (GitHub, Sentry). */
 export default defineWebModule({
@@ -28,7 +28,6 @@ export default defineWebModule({
       order: 40,
     },
   ],
-  sidebarSections: [{ id: 'automations.views', nav: '/automations', order: 10, component: AutomationViewsSection }],
   settingsPanels: [
     {
       id: 'automations-integrations',

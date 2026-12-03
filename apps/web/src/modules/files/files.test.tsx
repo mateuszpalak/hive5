@@ -4,13 +4,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { FileItem } from './types';
 
 const get = vi.fn();
-// the type filter lives in `?kind=` (PLQ-445): a tiny router stand-in that re-renders on navigate
+// the type filter lives in `?kind=` (a tab, D59): a tiny router stand-in that re-renders on navigate
 const route = vi.hoisted(() => ({ search: {} as Record<string, unknown>, listeners: new Set<() => void>() }));
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
-  useSectionSidebarOpen: () => false,
-  SidebarLink: () => null,
-  SidebarNavGroup: () => null,
   api: { get: (...a: unknown[]) => get(...a), post: vi.fn() },
   apiUrl: (p: string) => `http://hive.test${p}`,
   platform: { isNative: false, token: () => null, openExternal: vi.fn() },
@@ -32,9 +29,23 @@ vi.mock('@tanstack/react-router', async () => {
         route.search = search;
         route.listeners.forEach((l) => l());
       },
-    Link: ({ children, params, search }: { children: React.ReactNode; params: { channelId: string }; search: Record<string, string> }) => (
-      <a href={`/chat/${params.channelId}?${new URLSearchParams(search).toString()}`}>{children}</a>
-    ),
+    // the message links (params) and the type tabs (NavTabs: `to` + `search`, navigate on click)
+    Link: ({ children, params, search, to, ...rest }: { children: React.ReactNode; params?: { channelId: string }; search?: Record<string, string>; to: string } & Record<string, unknown>) =>
+      params ? (
+        <a href={`/chat/${params.channelId}?${new URLSearchParams(search).toString()}`}>{children}</a>
+      ) : (
+        <a
+          {...rest}
+          href={to}
+          onClick={(e) => {
+            e.preventDefault();
+            route.search = search ?? {};
+            route.listeners.forEach((l) => l());
+          }}
+        >
+          {children}
+        </a>
+      ),
   };
 });
 

@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
-import { ArrowRight, CircleDashed, Copy, MoreHorizontal, Pencil, Play, Plus, ShieldCheck, Store, Trash2, Workflow } from 'lucide-react';
+import { ArrowRight, CircleDashed, History, ListChecks, Copy, MoreHorizontal, Pencil, Play, Plus, ShieldCheck, Store, Trash2, Workflow } from 'lucide-react';
 import type { Id, WorkflowNodeKind } from '@hive/contracts';
-import { useSectionSidebarOpen, useSession } from '@/shell';
-import { Badge, Button, Card, cn, ConfirmDialog, CountBadge, Dialog, EmptyState, HiveScene, ILLUSTRATIONS, Field, Input, Menu, PageHeader, Select, Spinner, Tabs, Textarea, toast } from '@/ui';
+import { useSession } from '@/shell';
+import { Badge, Button, Card, cn, ConfirmDialog, Dialog, EmptyState, HiveScene, ILLUSTRATIONS, Field, Input, Menu, NavTabs, PageHeader, Select, Spinner, Textarea, toast } from '@/ui';
 import { useCatalog, useCreateWorkflow, useDeleteWorkflow, useDuplicateWorkflow, usePendingApprovals, useTemplates, useWorkflows } from './api';
 import { DescribeWorkflowButton } from './DescribeWorkflowDialog';
 import { gateSummary } from './gate-decision';
@@ -282,8 +282,7 @@ export function ApprovalCard({ approval, memberName, viewerId }: { approval: Pen
 
 export function WorkflowsPage() {
   const search = useSearch({ strict: false }) as { tab?: Tab; status?: string };
-  const navigate = useNavigate();
-  const tab: Tab = search.tab ?? 'workflows';
+  const tab: Tab = search.tab === 'runs' || search.tab === 'approvals' ? search.tab : 'workflows';
   const workflows = useWorkflows();
   const { user } = useSession();
   const approvals = usePendingApprovals();
@@ -293,9 +292,6 @@ export function WorkflowsPage() {
   const [running, setRunning] = useState<WorkflowListItem | null>(null);
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState(search.status ?? '');
-  const setTab = (t: Tab) => void navigate({ to: '/workflows', search: t === 'workflows' ? {} : { tab: t } } as never);
-  // desktop: the views live in the Workflow section sidebar (PLQ-445); the tabs stand in while it's hidden
-  const sidebarOpen = useSectionSidebarOpen();
   const filtered = (workflows.data ?? []).filter((w) => !query || `${w.name} ${w.description}`.toLowerCase().includes(query.toLowerCase()));
 
   return (
@@ -314,19 +310,15 @@ export function WorkflowsPage() {
           </div>
         }
       />
-      <div className={cn('border-b border-border bg-surface px-2 sm:px-4', sidebarOpen && 'md:hidden')}>
-        <Tabs<Tab>
-          variant="underline"
-          className="border-b-0"
-          value={tab}
-          onChange={setTab}
-          items={[
-            { id: 'workflows', label: tr('definitions') },
-            { id: 'runs', label: tr('runs') },
-            { id: 'approvals', label: tr('toApprove'), badge: <CountBadge count={approvals.data?.length ?? 0} /> },
-          ]}
-        />
-      </div>
+      <NavTabs<Tab>
+        label={tr('nav')}
+        value={tab}
+        items={[
+          { id: 'workflows', label: tr('definitions'), icon: <Workflow />, to: '/workflows' },
+          { id: 'runs', label: tr('runs'), icon: <History />, to: '/workflows', search: { tab: 'runs' } },
+          { id: 'approvals', label: tr('toApprove'), icon: <ListChecks />, to: '/workflows', search: { tab: 'approvals' }, count: approvals.data?.length ?? 0 },
+        ]}
+      />
       <div className="mx-auto w-full max-w-6xl flex-1 p-4 sm:p-6">
         {tab === 'workflows' &&
           (workflows.isLoading ? (

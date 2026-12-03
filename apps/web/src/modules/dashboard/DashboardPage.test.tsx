@@ -13,7 +13,7 @@ let settings: Record<string, unknown> = { dashboard: { projectId: 'p-old', widge
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
   api: { get: (...a: unknown[]) => get(...a) },
-  useSectionSidebarOpen: () => false,
+  ModuleSlot: () => null,
   useRightSidebarOpen: () => false,
   useRightPanel: () => ({ open: false, desktop: true, setOpen: setPanelOpen, toggle: () => {} }),
   useSession: () => ({
@@ -31,7 +31,7 @@ vi.mock('@/shell', async () => ({
   isModalOpen: () => false,
   matchesShortcut: () => false,
 }));
-vi.mock('@tanstack/react-router', () => ({ useRouter: () => ({ history: { push: vi.fn() } }), useRouterState: () => '' }));
+vi.mock('@tanstack/react-router', () => ({ useRouter: () => ({ history: { push: vi.fn() } }), useRouterState: () => undefined, useNavigate: () => vi.fn() }));
 // the widgets have their own tests; here only the page's project scope matters
 vi.mock('./OnboardingBar', () => ({ OnboardingBar: () => null }));
 vi.mock('./DashboardGrid', () => ({ DashboardGrid: ({ after }: { after?: ReactNode }) => <div data-testid="grid">{after}</div> }));

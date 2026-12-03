@@ -13,11 +13,14 @@ import type { Id, OrgRole } from '@hive/contracts';
  *     sidebarSections: [{ id: 'tasks.boards', nav: '/tasks', order: 10, component: BoardsSection }],
  *   });
  *
- * Desktop shell (PLQ-493, D44): one sidebar lists every nav item as a labeled section; the active
- * section's `sidebarSections` (`SidebarSection.nav`) are its sub-items, nested right below its row.
- * Every section has sub-items (PLQ-445): its sub-pages, views and categories live there. Collapsed
- * (⌘\), the sidebar shows icons only. A module whose routes have no nav item of their own attaches
- * them to a section with `sectionRoutes`.
+ * Desktop shell (PLQ-493, D44, D59): one sidebar lists every nav item as a labeled section, and only
+ * the sections. A section's sub-pages, views and categories are tabs at the top of its screen:
+ * `<NavTabs>` from '@/ui', one link per tab to the tab's own route (path or `?tab=`), so deep links,
+ * back / forward and ⌘K commands keep working; counters that need attention go on the tab (`count`).
+ * Only sections whose sub-items are a list of entities (Chat: channels and DMs; Tasks: boards)
+ * register `sidebarSections`, nested below the active section's row. Collapsed (⌘\), the sidebar
+ * shows icons only. A module whose routes have no nav item of their own attaches them to a section
+ * with `sectionRoutes`.
  *
  * PLQ-478: user-facing strings in these static definitions (nav labels, settings panel labels,
  * palette commands, slot titles) must follow the app language. Read them from the module's catalog
@@ -38,7 +41,7 @@ export interface NavItem {
   useBadge?: () => number;
   /**
    * extra path prefixes that belong to this section besides `to`: the sidebar highlights the item and
-   * keeps its sub-items open there (chat: `['/channels', '/canvas']`)
+   * keeps its entity lists open there (chat: `['/channels', '/canvas']`)
    */
   match?: readonly string[];
   /**
@@ -90,12 +93,12 @@ export interface PaletteCommand {
 export type SidebarFilter = 'all' | 'unread' | 'mentions' | 'dm' | 'agents';
 
 /**
- * A block of a section's sub-items: the lists and navigation the sidebar nests below the active
- * section's row (Chat: Unread / Channels / Messages; Agents: views and the agents; Workflow:
- * Definitions / Runs / To approve …). Every section registers at least one block (PLQ-445).
- * Navigation that moved here stays reachable in the page while the sidebar is collapsed to icons:
- * pages show their in-page tabs only when `useSectionSidebarOpen()` is false.
- * Modules may add blocks to another module's section (`nav`), e.g. team's "Team limits" on the Dashboard.
+ * A block of entity lists the sidebar nests below the active section's row (Chat: Unread / Channels
+ * / Messages; Tasks: boards). D59 (supersedes the sub-item part of D44 / PLQ-445): only sections whose
+ * sub-items are a list of entities register blocks; views and sub-pages (Workflow's Definitions /
+ * Runs / To approve, Settings' panels, Marketplace's categories …) are `<NavTabs>` on the section's
+ * screen instead. The entities stay reachable without the sidebar (the phone drawer shows the same
+ * blocks; collapsed to icons, the section's own screen lists them).
  */
 export interface SidebarSection {
   id: string;
@@ -248,6 +251,7 @@ export interface AgentProfileSlotProps {
  * - `chat.dm.top`: pinned above the messages of a DM with an agent (new agent's setup checklist)
  * - `profile.agent`: an agent's profile outside the agent page (chat's right sidebar, PLQ-463)
  * - `workflow.run.decisions`: the agent decisions of a workflow run (run page, PLQ-561 part 6)
+ * - `dashboard.limits`: cards below "My limits" on the Dashboard's Overview (team limits, D59)
  * - `catalog.icon`   : the marketplace's logo of an app/provider (Settings → AI accounts, Integrations); render
  *   only the first entry (`slotEntries('catalog.icon')[0]`) and keep a fallback
  */
@@ -257,6 +261,12 @@ export interface WorkflowRunDecisionsSlotProps {
   /** the "Decide and report" flow of the run (the first run of its revision chain) */
   flowId: Id;
 }
+
+/**
+ * Props of `dashboard.limits`: cards right below "My limits" on the Dashboard's Overview (the team
+ * module's "Team limits", D59). Nothing to pass: entries read their own data.
+ */
+export type DashboardLimitsSlotProps = Record<string, never>;
 
 /** Props of `dashboard.decision`: extra content of a decision in the Skrzynka details panel. */
 export interface DecisionSlotProps {
@@ -315,6 +325,7 @@ export interface ModuleSlotProps {
   'chat.dm.top': AgentDmSlotProps;
   'profile.agent': AgentProfileSlotProps;
   'dashboard.decision': DecisionSlotProps;
+  'dashboard.limits': DashboardLimitsSlotProps;
   'workflow.run.decisions': WorkflowRunDecisionsSlotProps;
 }
 export type ModuleSlotName = keyof ModuleSlotProps;
@@ -345,8 +356,8 @@ export interface WebModule {
   navItems?: NavItem[];
   sidebarSections?: SidebarSection[];
   /**
-   * routes without a nav item of their own that belong to a section (its sub-items show, its
-   * row is highlighted): `{ path: '/team', nav: '/dashboard' }` (prefix match like `NavItem.match`)
+   * routes without a nav item of their own that belong to a section (its row is highlighted, its
+   * entity lists stay open): `{ path: '/team', nav: '/dashboard' }` (prefix match like `NavItem.match`)
    */
   sectionRoutes?: { path: string; nav: string }[];
   /** blocks of the right sidebar (advanced functions, details, editing) of a section */

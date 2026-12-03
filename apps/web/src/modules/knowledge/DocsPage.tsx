@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { Code2, Library, ListFilter, Plus, Search, Store } from 'lucide-react';
-import { formatDateTime, useSectionSidebarOpen, useSession } from '@/shell';
-import { Badge, Button, Dialog, EmptyState, ILLUSTRATIONS, Input, Spinner, cn } from '@/ui';
+import { formatDateTime, useSession } from '@/shell';
+import { Badge, Button, Dialog, EmptyState, ILLUSTRATIONS, Input, Spinner } from '@/ui';
 import { useCodeIndex, useCodeSearch, useDocs, useSearch, useTree } from './api';
 import { CodeHitRow } from './code';
 import { Highlight, KnowledgeHeader, ScopeBadge, TagList, TypeBadge, useSearchParams } from './components';
@@ -21,7 +21,6 @@ export function DocsPage() {
   const navigate = useNavigate();
   const [query, setQuery] = useState(filters.q ?? '');
   const [treeOpen, setTreeOpen] = useState(false);
-  const treeInSidebar = useSectionSidebarOpen();
 
   const setFilters = (next: DocFilters, replace = false) => void navigate({ to: '/knowledge', search: clean(next) as never, replace });
 
@@ -64,6 +63,10 @@ export function DocsPage() {
         }
       />
       <div className="flex min-h-0 flex-1">
+        {/* wide screens: the tree (scope / project / type / tags) is a pane of the screen (D59); narrower ones open it from "Filters" */}
+        <aside aria-label={t('filterDocuments')} className="hidden w-64 shrink-0 overflow-y-auto border-r border-border bg-surface px-2 py-3 lg:block">
+          {tree$}
+        </aside>
         <section className="min-w-0 flex-1 overflow-y-auto">
           <div className="sticky top-0 z-10 space-y-2 border-b border-border bg-bg/95 px-4 py-3 backdrop-blur sm:px-6">
             <div className="flex gap-2">
@@ -72,8 +75,7 @@ export function DocsPage() {
                 <Input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('searchKnowledgeWordsOrA')} className="pl-8" aria-label={t('searchKnowledge')} />
               </div>
               <SearchModeSelect value={filters.mode} onChange={(mode) => setFilters({ ...filters, mode }, true)} className="hidden sm:block" />
-              {/* desktop: the tree lives in the Knowledge section sidebar: this button stands in while it's hidden */}
-              <Button variant="outline" className={cn(treeInSidebar && 'md:hidden')} icon={<ListFilter className="size-4" />} onClick={() => setTreeOpen(true)} aria-label={t('filters')} />
+              <Button variant="outline" className="lg:hidden" icon={<ListFilter className="size-4" />} onClick={() => setTreeOpen(true)} aria-label={t('filters')} />
             </div>
             <ActiveFilters filters={filters} onChange={setFilters} />
           </div>

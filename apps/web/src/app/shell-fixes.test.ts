@@ -48,8 +48,8 @@ describe('sidebar sections (PLQ-493)', () => {
     // …and keeps its place everywhere else: the phone "More" sheet, the palette pages, the active state
     expect(splitBottomNav(allNavItems).more.map((i) => i.to)).toEqual(expect.arrayContaining(['/marketplace', '/support']));
     expect(activeNavItem('/support', allNavItems)?.to).toBe('/support');
-    // PLQ-445: the Support section has its own sidebar block
-    expect(sectionBlocks('/support').map((b) => b.id)).toEqual(['support.nav']);
+    // D59: Support's pages are tabs on its screen, not sidebar rows
+    expect(sectionBlocks('/support')).toEqual([]);
     expect(activeNavItem('/marketplace/item/agent/x', allNavItems)?.to).toBe('/marketplace');
     expect(main.indexOf('/chat')).toBeLessThan(main.indexOf('/agents'));
     // phone: Chat stays in the bottom bar (no conversation list without opening the drawer)
@@ -93,13 +93,10 @@ describe('section sub-items', () => {
     expect(sectionBlocks(null, blocks)).toEqual([]);
   });
 
-  it('gives every section sub-items (PLQ-445), Settings and Support included', () => {
+  it('nests entity lists only under Chat and Tasks; every other section has tabs on its screen (D59)', () => {
     expect(sectionBlocks('/chat').map((b) => b.id)).toEqual(['chat.people', 'chat.unread', 'chat.channels', 'chat.dms']);
-    expect(sectionBlocks('/agents').map((b) => b.id)).toEqual(['agents.views', 'agents.list']);
-    expect(sectionBlocks('/knowledge').map((b) => b.id)).toEqual(['knowledge.pages', 'knowledge.tree']);
-    expect(sectionBlocks('/dashboard').map((b) => b.id)).toEqual(['dashboard.views', 'team.link']);
-    expect(sectionBlocks('/settings').map((b) => b.id)).toEqual(['settings.tabs']);
-    for (const item of allNavItems) expect(sectionBlocks(item.to).length, item.to).toBeGreaterThan(0);
+    expect(sectionBlocks('/tasks').map((b) => b.id)).toEqual(['tasks.boards']);
+    for (const item of allNavItems.filter((i) => i.to !== '/chat' && i.to !== '/tasks')) expect(sectionBlocks(item.to), item.to).toEqual([]);
     // pages outside every section have none: the sidebar lists every section anyway
     expect(sectionBlocks(FALLBACK_NAV_ITEM.to)).toEqual([]);
   });

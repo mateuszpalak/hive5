@@ -1,0 +1,15 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "border-accent-on-rounded",
+        "value": "*",
+        "files": ["apps/web/src/ui/NavTabs.tsx"],
+        "createdAt": "2026-12-03T19:59:14.410Z",
+        "reason": "Claude triage: underline tab bar uses border-b-2 with no radius; rounded-md applies only on focus-visible for the focus ring, so the border and radius never meet"
+      }
+    ]
+  }
+}
