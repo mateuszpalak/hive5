@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { ArrowUpCircle, PackageCheck, Pencil, Plus, Search, Store, Trash2, Users, X } from 'lucide-react';
-import { useSectionSidebarOpen, useSession } from '@/shell';
-import { Badge, Button, ConfirmDialog, CountBadge, EmptyState, HiveScene, Input, Menu, PageHeader, Spinner, Switch, Tabs, cn, toast, type TabItem } from '@/ui';
+import { useSession } from '@/shell';
+import { Badge, Button, ConfirmDialog, EmptyState, HiveScene, Input, Menu, NavTabs, PageHeader, Spinner, Switch, toast, type NavTabItem } from '@/ui';
 import { useDeleteOrgItem, useInstallations, useItems, useNewOrgItemVersion, useOrgItems, usePatchInstallation } from './api';
-import { ItemCard, ItemIcon, ScrollFade, SectionTitle } from './components';
+import { ItemCard, ItemIcon, SectionTitle } from './components';
 import { InstallDialog } from './InstallDialog';
 import { filterItems, isEditableKind, KIND_META, KIND_ORDER } from './lib';
-import { useMarketplaceTabs, type MarketplaceTab } from './Sidebar';
+import { useMarketplaceTabs, type MarketplaceTab } from './tabs';
 import { NewChannelFromTemplateButton } from './templates/NewChannelFromTemplate';
 import type { InstallationView, OrgItemSummary, CatalogKind } from './types';
 import { marketplaceMessages } from './messages';
@@ -44,21 +44,23 @@ export function MarketplacePage() {
   const [query, setQuery] = useState(search.q ?? '');
   const debounced = useDebounced(query.trim(), 250);
   const installations = useInstallations();
-  // desktop: the categories live in the Marketplace section sidebar (PLQ-445); the tabs stand in while it's hidden
-  const sidebarOpen = useSectionSidebarOpen();
 
   useEffect(() => {
     if ((search.q ?? '') !== debounced) void navigate({ to: '/marketplace', search: { ...search, ...(debounced ? { q: debounced } : { q: undefined }) }, replace: true });
   }, [debounced]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const setTab = (t: MarketplaceTab) => void navigate({ to: '/marketplace', search: { ...(t !== 'all' ? { tab: t } : {}), ...(search.q ? { q: search.q } : {}) } });
-
-  const tabs: TabItem<MarketplaceTab>[] = useMarketplaceTabs().map(({ count, ...t }) => ({ ...t, badge: count ? <CountBadge count={count} /> : undefined }));
+  // each category keeps the search (`?q=`)
+  const tabs: NavTabItem<MarketplaceTab>[] = useMarketplaceTabs().map((t) => ({
+    ...t,
+    to: '/marketplace',
+    search: { ...(t.id !== 'all' ? { tab: t.id } : {}), ...(search.q ? { q: search.q } : {}) },
+  }));
 
   return (
     <div className="flex min-h-full flex-col">
       <PageHeader icon={<Store />} title="Marketplace" description={tr('agentsSkillsAppsWorkflowsAutomations')} actions={<CreateMenu />} />
-      <div className="sticky top-0 z-10 border-b border-border bg-bg/95 px-4 pt-3 backdrop-blur sm:px-6">
+      <NavTabs<MarketplaceTab> label={tr('categories')} value={tab} items={tabs} />
+      <div className="sticky top-0 z-10 border-b border-border bg-bg/95 px-4 py-3 backdrop-blur sm:px-6">
         <div className="relative max-w-xl">
           <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-subtle" />
           <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tr('searchByNameDescriptionOr')} aria-label={tr('searchTheMarketplace')} className="pr-9 pl-9" />
@@ -68,9 +70,6 @@ export function MarketplacePage() {
             </button>
           )}
         </div>
-        <ScrollFade className={cn('mt-2', sidebarOpen && 'md:hidden')} watch={tab}>
-          <Tabs className="border-b-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" items={tabs} value={tab} onChange={setTab} />
-        </ScrollFade>
       </div>
       <div className="mx-auto w-full max-w-6xl flex-1 px-4 py-5 sm:px-6">
         {tab === 'installed' ? (

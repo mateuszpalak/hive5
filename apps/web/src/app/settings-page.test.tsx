@@ -12,8 +12,9 @@ vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => (opts: { search: Record<string, unknown> }) => {
     nav.search = opts.search;
   },
-  Link: ({ children, search, ...rest }: { children: React.ReactNode; search?: unknown; 'aria-current'?: 'page' }) => (
-    <a data-search={JSON.stringify(search)} aria-current={rest['aria-current']}>
+  // NavTabs: a link that "navigates" by setting the search
+  Link: ({ children, search, to, ...rest }: { children: React.ReactNode; search?: Record<string, unknown>; to: string } & Record<string, unknown>) => (
+    <a {...rest} href={to} data-search={JSON.stringify(search)} onClick={() => (nav.search = search ?? {})}>
       {children}
     </a>
   ),
@@ -66,7 +67,7 @@ vi.mock('./modules', () => {
   };
 });
 
-import { SettingsPage, SettingsSectionNav } from './SettingsPage';
+import { SettingsPage } from './SettingsPage';
 import { collectSettingsCards } from './settings-cards';
 import { setLocalePreference } from '@/lib/i18n';
 
@@ -114,7 +115,7 @@ describe('settings page', () => {
     session.settings = {};
   });
 
-  it('switches sections from the in-page tabs (phones, hidden sidebar) through ?tab=', () => {
+  it('switches sections through the tabs (D59): a group tab opens its first panel through ?tab=', () => {
     const { rerender } = renderPage();
     fireEvent.click(screen.getByRole('tab', { name: 'Integracje' }));
     expect(nav.search).toEqual({ tab: 'integrations' });
@@ -126,13 +127,15 @@ describe('settings page', () => {
     expect(screen.getByText('Panel integracji')).toBeTruthy();
   });
 
-  it('puts the grouped tabs into the section sidebar (PLQ-445), marking the open one', () => {
+  it('shows the groups as the tab bar and the open group panels as a second row, marking the open ones', () => {
     nav.search = { tab: 'notifications' };
-    render(<SettingsSectionNav />);
-    expect(screen.getByText('Twoje konto')).toBeTruthy();
-    expect(screen.getAllByText('Integracje')).toHaveLength(2); // the group and the module panel
-    expect(screen.getByText('Powiadomienia').closest('[aria-current="page"]')).toBeTruthy();
-    expect(screen.getByText('Wygląd').closest('[aria-current="page"]')).toBeNull();
+    renderPage();
+    const [groups, panels] = screen.getAllByRole('tablist');
+    expect(within(groups!).getByRole('tab', { name: 'Twoje konto' }).getAttribute('aria-selected')).toBe('true');
+    expect(within(groups!).getByRole('tab', { name: 'Integracje' }).getAttribute('aria-selected')).toBe('false');
+    expect(within(panels!).getByRole('tab', { name: 'Powiadomienia' }).getAttribute('aria-selected')).toBe('true');
+    expect(within(panels!).getByRole('tab', { name: 'Wygląd' }).getAttribute('aria-selected')).toBe('false');
+    expect(within(panels!).queryByRole('tab', { name: 'Integracje' })).toBeNull();
   });
 
   it('shows the role as a neutral chip in the „Twój profil” header (PLQ-468)', () => {

@@ -1,17 +1,16 @@
 import { useEffect, useId, useState, type MouseEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useRouterState } from '@tanstack/react-router';
-import { Bug, Copy, ExternalLink, Keyboard, LifeBuoy, Mail, RotateCcw, Search } from 'lucide-react';
+import { Bug, Copy, ExternalLink, Keyboard, LifeBuoy, Mail, RotateCcw } from 'lucide-react';
 import type { SupportContact } from '@hive/contracts';
-import { openCommandPalette, openShortcutsHelp } from '@/lib/commands';
+import { openShortcutsHelp } from '@/lib/commands';
 import { useWsStatus } from '@/lib/hooks';
 import { useServerContract } from '@/lib/server-contract';
 import { fetchServerHealth, SERVER_HEALTH_KEY } from '@/lib/server-health';
 import type { WsStatus } from '@/lib/ws';
 import { platform } from '@/platform';
-import { Button, Card, CardHeader, PageHeader, Textarea, toast } from '@/ui';
+import { Button, Card, CardHeader, NavTabs, PageHeader, Textarea, toast } from '@/ui';
 import { ShortcutKeys } from '../CommandPalette';
-import { SidebarItem, SidebarNavGroup } from '../sidebar-parts';
 import { buildReport } from './report';
 import { supportMessages } from './messages';
 
@@ -180,17 +179,37 @@ function ReportCard({ serverVersion, email }: { serverVersion: string | null; em
   );
 }
 
+type SupportTab = 'help' | 'report';
+
+/**
+ * /support: two tabs (D59): Help (the support contact and the key shortcuts) and Report a problem
+ * (`?tab=report`; `#zglos-problem` also opens it and puts the cursor in the report).
+ */
 export function SupportPage() {
   const health = useQuery({ queryKey: SERVER_HEALTH_KEY, queryFn: fetchServerHealth, retry: false, staleTime: 30_000 });
   const support = health.data?.support ?? null;
+  const tab: SupportTab = useRouterState({ select: (s) => ((s.location.search as Record<string, unknown>)['tab'] === 'report' || s.location.hash === REPORT_ID ? 'report' : 'help') });
   return (
     <div className="flex h-full min-h-0 flex-col bg-surface">
       <PageHeader icon={<LifeBuoy />} title={supportMessages.t('page.title')} description={supportMessages.t('page.description')} />
+      <NavTabs<SupportTab>
+        label={supportMessages.t('page.title')}
+        value={tab}
+        items={[
+          { id: 'help', label: supportMessages.t('nav.help'), icon: <Keyboard />, to: '/support' },
+          { id: 'report', label: supportMessages.t('nav.report'), icon: <Bug />, to: '/support', search: { tab: 'report' } },
+        ]}
+      />
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
         <div className="mx-auto max-w-3xl space-y-4">
-          {support && <ContactCard support={support} />}
-          <ShortcutsCard />
-          <ReportCard serverVersion={health.data?.version ?? null} email={support?.email ?? null} />
+          {tab === 'report' ? (
+            <ReportCard serverVersion={health.data?.version ?? null} email={support?.email ?? null} />
+          ) : (
+            <>
+              {support && <ContactCard support={support} />}
+              <ShortcutsCard />
+            </>
+          )}
         </div>
       </div>
     </div>
@@ -201,15 +220,4 @@ function focusReport() {
   const card = document.getElementById(REPORT_ID);
   card?.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   card?.querySelector('textarea')?.focus({ preventScroll: true });
-}
-
-/** the Support section's sidebar block (PLQ-445: every section has one) */
-export function SupportSectionNav() {
-  return (
-    <SidebarNavGroup label={supportMessages.t('nav.help')}>
-      <SidebarItem icon={<Keyboard />} label={supportMessages.t('nav.shortcuts')} onClick={() => openShortcutsHelp()} />
-      <SidebarItem icon={<Search />} label={supportMessages.t('nav.palette')} onClick={() => openCommandPalette('search')} />
-      <SidebarItem icon={<Bug />} label={supportMessages.t('nav.report')} onClick={focusReport} />
-    </SidebarNavGroup>
-  );
 }

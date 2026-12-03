@@ -2,7 +2,6 @@ import { createRoute, lazyRouteComponent } from '@tanstack/react-router';
 import { LayoutDashboard } from 'lucide-react';
 import { defineWebModule } from '@/shell';
 import { dashboardMessages } from './messages';
-import { DashboardViewsSection } from './Sidebar';
 import { DashboardCustomizePanel } from './CustomizePanel';
 
 /** Dashboard (PLAN §14): the start page, first nav item, also on phones. */
@@ -32,5 +31,4 @@ export default defineWebModule({
       component: DashboardCustomizePanel,
     },
   ],
-  sidebarSections: [{ id: 'dashboard.views', nav: '/dashboard', order: 10, component: DashboardViewsSection }],
 });

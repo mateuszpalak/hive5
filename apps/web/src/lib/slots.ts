@@ -27,6 +27,7 @@ const empty = (): Registry => ({
   'chat.dm.top': [],
   'profile.agent': [],
   'dashboard.decision': [],
+  'dashboard.limits': [],
   'workflow.run.decisions': [],
 });
 let registry: Registry = empty();

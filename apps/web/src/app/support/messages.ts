@@ -58,8 +58,6 @@ export const supportMessages = defineMessages(
     'page.title': 'Support',
     'page.description': 'How to get help and report a problem with Hive5',
     'nav.help': 'Help',
-    'nav.shortcuts': 'Keyboard shortcuts',
-    'nav.palette': 'Quick switcher',
     'nav.report': 'Report a problem',
   },
   {
@@ -117,8 +115,6 @@ export const supportMessages = defineMessages(
     'page.title': 'Support',
     'page.description': 'Jak uzyskać pomoc i zgłosić problem z Hive5',
     'nav.help': 'Pomoc',
-    'nav.shortcuts': 'Skróty klawiaturowe',
-    'nav.palette': 'Szybki przełącznik',
     'nav.report': 'Zgłoś problem',
   },
 );

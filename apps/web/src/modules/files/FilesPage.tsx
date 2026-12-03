@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useSearch } from '@tanstack/react-router';
+import { Link, useSearch } from '@tanstack/react-router';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Download, ExternalLink, File, FileArchive, FileAudio, FileCode, FileImage, FileSpreadsheet, FileText, FileVideo, MessageSquare, Paperclip, Search } from 'lucide-react';
 import type { Attachment } from '@hive/contracts';
-import { apiUrl, platform, useSectionSidebarOpen, useSession, useWsEvent } from '@/shell';
-import { Button, cn, Dialog, EmptyState, Input, PageHeader, Spinner, Tabs, toast } from '@/ui';
+import { apiUrl, platform, useSession, useWsEvent } from '@/shell';
+import { Button, cn, Dialog, EmptyState, Input, NavTabs, PageHeader, Spinner, toast } from '@/ui';
 import { filesApi, filesKeys, type FilesFilter } from './api';
 import { formatBytes, isImage, messageSearch, placeLabel, postedLabel } from './format';
 import { filesMessages } from './messages';
-import { FILE_TABS, type FilesTab } from './Sidebar';
+import { FILE_TABS, type FilesTab } from './tabs';
 import type { FileItem } from './types';
 import { useFileSrc } from './useFileSrc';
 
@@ -74,12 +74,9 @@ export function FilesPage() {
   const { org } = useSession();
   const qc = useQueryClient();
   const [text, setText] = useState('');
-  // the type filter is in the URL (`?kind=`): the Pliki section sidebar sets it on desktop (PLQ-445)
+  // the type filter is in the URL (`?kind=`): the screen's tabs set it (D59)
   const search = useSearch({ strict: false }) as { kind?: FilesTab };
   const tab: FilesTab = search.kind ?? 'all';
-  const navigate = useNavigate();
-  const setTab = (next: FilesTab) => void navigate({ to: '/files', search: (next === 'all' ? {} : { kind: next }) as never, replace: true });
-  const sidebarOpen = useSectionSidebarOpen();
   const [preview, setPreview] = useState<FileItem | null>(null);
   const q = useDebounced(text.trim(), 250);
   const filter: FilesFilter = { q, kind: tab === 'all' ? null : tab };
@@ -109,13 +106,11 @@ export function FilesPage() {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <PageHeader icon={<Paperclip />} title={t('nav')} description={t('page.description')} />
+      <NavTabs<FilesTab> label={t('tabs.label')} value={tab} items={FILE_TABS.map(({ id, label, icon }) => ({ id, label, icon, to: '/files', ...(id === 'all' ? {} : { search: { kind: id } }) }))} />
       <div className="space-y-3 border-b border-border bg-surface px-4 py-3 sm:px-6">
         <div className="relative max-w-xl">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-subtle" />
           <Input value={text} onChange={(e) => setText(e.target.value)} placeholder={t('search.placeholder')} className="pl-9" aria-label={t('search.label')} />
-        </div>
-        <div className={cn('-mx-1 overflow-x-auto', sidebarOpen && 'md:hidden')}>
-          <Tabs items={FILE_TABS.map(({ id, label }) => ({ id, label }))} value={tab} onChange={setTab} variant="pill" />
         </div>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
