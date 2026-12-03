@@ -20,7 +20,7 @@ use tokio_tungstenite::tungstenite::Message;
 
 use crate::agent::input::sanitize_name;
 use crate::daemon::{ApproveParams, Daemon};
-use crate::error::RpcError;
+use crate::error::{ErrorReason, RpcError};
 use crate::protocol::{ServerContract, SERVER_CONTRACT_REVISION};
 use crate::runner::outbox::{Outbox, RunState, RunsFile};
 use crate::runner::{RunnerConfig, RunnerShared, RUNNER_PROTOCOL};
@@ -473,7 +473,8 @@ impl Runner {
                 "local_sessions_orca_live",
                 "sandbox_settings",
                 "egress_mcp",
-                "orca_handoff"
+                "orca_handoff",
+                "judge"
             ]);
             // PLQ-554: what a job with the sandbox on gets here (the device page shows it)
             let sb = crate::runner::sandbox::status(self.d.cfg.isolation.sandbox, &self.d.caps);
@@ -895,6 +896,7 @@ impl Runner {
                 });
             }
             "claude.list" | "claude.read" => self.on_claude_request(t, &v),
+            "judge.start" => self.on_judge(&v),
             "orca.handoff" => self.on_orca_handoff(&v),
             "local.attach" | "local.input" | "local.resize" | "local.detach" => self.on_live(t, &v),
             "hello" | "pong" => {}
@@ -1061,6 +1063,32 @@ impl Runner {
             let msg = match answer {
                 Ok(result) => json!({"t": "orca.handoff.result", "requestId": request_id, "result": result}),
                 Err(e) => json!({"t": "orca.handoff.result", "requestId": request_id, "error": crate::util::truncate_chars(&e, 2000)}),
+            };
+            if let Some(tx) = tx {
+                let _ = tx.send(Message::Text(msg.to_string().into()));
+            }
+        });
+    }
+
+    /// `judge.start` (§10.7, PLQ-571): one tool-less model turn on this device's login, answered
+    /// off the event loop with `judge.result` (the answer or an error with a `code`).
+    fn on_judge(&self, v: &Value) {
+        let request_id = v.get("requestId").and_then(Value::as_str).unwrap_or("").to_string();
+        if request_id.is_empty() || request_id.len() > 100 {
+            return;
+        }
+        let params = serde_json::from_value::<crate::judge::JudgeParams>(v.clone());
+        let (d, tx) = (self.d.clone(), self.ws_tx.clone());
+        tokio::spawn(async move {
+            let out = match params {
+                Ok(p) => crate::judge::run(&d, p).await,
+                Err(e) => Err(RpcError::invalid_params(format!("Invalid judge job: {e}"))),
+            };
+            let msg = match out {
+                Ok(r) => {
+                    json!({"t": "judge.result", "requestId": request_id, "text": r.text, "model": r.model, "truncated": r.truncated, "durationMs": r.duration_ms})
+                }
+                Err(e) => json!({"t": "judge.result", "requestId": request_id, "code": judge_code(&e), "error": crate::util::truncate_chars(&e.message, 2000)}),
             };
             if let Some(tx) = tx {
                 let _ = tx.send(Message::Text(msg.to_string().into()));
@@ -1427,6 +1455,18 @@ async fn start_session_for_job(d: &Arc<Daemon>, job: &Job, cwd: PathBuf, server:
 /// daemon's default, as for jobs without one.
 fn job_isolation(job: &Job) -> Option<crate::types::IsolationOptions> {
     job.network.clone().map(|n| crate::types::IsolationOptions { network: Some(crate::types::NetworkOption::Policy(n)), ..Default::default() })
+}
+
+/// `judge.result.code` of a failed judge job (`packages/contracts/src/runners.ts`)
+fn judge_code(e: &RpcError) -> &'static str {
+    match e.reason {
+        ErrorReason::InvalidProvider => "unsupported",
+        ErrorReason::InvalidParams => "invalid",
+        ErrorReason::MaxSessions => "busy",
+        ErrorReason::Timeout => "timeout",
+        ErrorReason::ClaudeNotFound | ErrorReason::IsolationRequired => "unavailable",
+        _ => "failed",
+    }
 }
 
 fn rpc_message(e: &RpcError) -> String {

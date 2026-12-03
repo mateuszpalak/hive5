@@ -130,6 +130,24 @@ describe('DescribeWorkflowDialog', () => {
     expect(draftStore.get()).toBeNull();
   });
 
+  it('PLQ-571: says to connect a device when none of the person devices is online', async () => {
+    stubFetch(() => apiError(409, 'payer_no_device', 'Connect a device first.', { reason: 'no_device' }));
+    const view = render(<DescribeWorkflowDialog open onClose={vi.fn()} />);
+    describeAndGenerate();
+    expect(await screen.findByText('Połącz urządzenie, aby utworzyć szkic workflow.')).toBeTruthy();
+    expect(screen.getByText(/dodaj urządzenie w Ustawienia → Urządzenia/)).toBeTruthy();
+    expect(screen.getByText('Otwórz Urządzenia')).toBeTruthy();
+    expect(screen.queryByText('Otwórz Konta AI')).toBeNull();
+    expect(draftStore.get()).toBeNull();
+    view.unmount();
+
+    stubFetch(() => apiError(409, 'payer_no_device', 'Update the Hive5 app.', { reason: 'device_outdated' }));
+    render(<DescribeWorkflowDialog open onClose={vi.fn()} />);
+    describeAndGenerate();
+    expect(await screen.findByText('Zaktualizuj aplikację Hive5 na swoim urządzeniu.')).toBeTruthy();
+    expect(screen.getByText('Otwórz Urządzenia')).toBeTruthy();
+  });
+
   it('says to wait for the limit, and maps the other error codes', async () => {
     stubFetch(() => apiError(409, 'limit_exhausted', 'limit'));
     const view = render(<DescribeWorkflowDialog open onClose={vi.fn()} />);
