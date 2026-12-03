@@ -1,6 +1,17 @@
 import { z } from 'zod';
 import { workflowRulesFromConfig } from './gate-rules.ts';
-import { MAX_REVIEWERS, reviewerSpecSchema, type JsonObject, type WorkflowEdge, type WorkflowGraph, type WorkflowNode, type WorkflowNodeKind } from '@hive/contracts';
+import {
+  CHOICE_KEYS,
+  MAX_CHOICE_OPTIONS,
+  MAX_REVIEWERS,
+  reviewerSpecSchema,
+  type ChoiceKey,
+  type JsonObject,
+  type WorkflowEdge,
+  type WorkflowGraph,
+  type WorkflowNode,
+  type WorkflowNodeKind,
+} from '@hive/contracts';
 import { checkExpression } from './expression.ts';
 
 /**
@@ -21,6 +32,11 @@ import { checkExpression } from './expression.ts';
  *   condition:  { expression }
  *   action:     { action: 'github.comment' | 'hive.post_message' | …, params: {…}, retries?, artifact? }
  *   human_task: { title?, instruction, assignee?: Actor | 'starter', projectId?, doneStatuses?: string[] }
+ *   decision:   { question, agentSlug? | agentId? (default: the agent of the step that led here), context? }
+ *               PLQ-561 (D57): advisory decision point. Its options are its outgoing edges (2-6, each
+ *               labelled; edge conditions are ignored). An agent recommends one with a reason; in
+ *               `ask` mode a person picks it on the run page, in "Decide and report" mode the
+ *               recommendation is taken and recorded as an agent decision. Never a gate (D7).
  *   start:      {}
  *   end:        { outcome?: 'succeeded' | 'failed', message? }
  *   any node:   { join?: 'all' | 'any' }   (how to merge several incoming edges; default all)
@@ -31,7 +47,7 @@ import { checkExpression } from './expression.ts';
  * evaluated with the source step's output (`output`, `decision`, `result`, `comment` + run scope).
  */
 
-export const NODE_KINDS = ['start', 'end', 'agent', 'approval', 'condition', 'action', 'human_task'] as const satisfies readonly WorkflowNodeKind[];
+export const NODE_KINDS = ['start', 'end', 'agent', 'approval', 'condition', 'action', 'human_task', 'decision'] as const satisfies readonly WorkflowNodeKind[];
 
 const idSchema = z.string().trim().min(1).max(80);
 
@@ -129,7 +145,7 @@ export function emptyGraph(): WorkflowGraph {
 // ---------------------------------------------------------------------------------------------
 
 export type EdgeConditionKind =
-  { kind: 'always' } | { kind: 'else' } | { kind: 'decision'; decision: 'approve' | 'reject' } | { kind: 'bool'; value: boolean } | { kind: 'expression'; expression: string };
+  { kind: 'option' } | { kind: 'always' } | { kind: 'else' } | { kind: 'decision'; decision: 'approve' | 'reject' } | { kind: 'bool'; value: boolean } | { kind: 'expression'; expression: string };
 
 const APPROVE_WORDS = new Set(['approve', 'approved', 'zatwierdzono', 'zatwierdź', 'zatwierdz', 'akceptacja', 'tak', 'yes']);
 const REJECT_WORDS = new Set(['reject', 'rejected', 'odrzucono', 'odrzuć', 'odrzuc', 'odrzucenie', 'nie', 'no']);
@@ -139,6 +155,8 @@ const ELSE_WORDS = new Set(['else', 'inaczej', 'default', 'w przeciwnym razie'])
 
 /** Classify an edge condition given the kind of its source node. */
 export function classifyEdge(edge: Pick<WorkflowEdge, 'condition'>, sourceKind: WorkflowNodeKind): EdgeConditionKind {
+  // every edge leaving a decision point is one of its options (taken when it is the one chosen)
+  if (sourceKind === 'decision') return { kind: 'option' };
   const raw = (edge.condition ?? '').trim();
   const word = raw.toLowerCase();
   if (raw === '') return sourceKind === 'approval' ? { kind: 'decision', decision: 'approve' } : { kind: 'always' };
@@ -152,6 +170,30 @@ export function classifyEdge(edge: Pick<WorkflowEdge, 'condition'>, sourceKind: 
     if (FALSE_WORDS.has(word)) return { kind: 'bool', value: false };
   }
   return { kind: 'expression', expression: raw };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Decision points (PLQ-561, D57)
+// ---------------------------------------------------------------------------------------------
+
+export interface DecisionOption {
+  key: ChoiceKey;
+  label: string;
+  edgeId: string;
+  target: string;
+}
+
+/**
+ * The options of a decision node: its outgoing edges in graph order, lettered A-F. The label is
+ * the edge's label, else the target node's label. More than six edges: only the first six count
+ * (validation reports it as an error).
+ */
+export function decisionOptions(graph: WorkflowGraph, nodeId: string): DecisionOption[] {
+  const labels = new Map(graph.nodes.map((n) => [n.id, n.label || n.id]));
+  return graph.edges
+    .filter((e) => e.source === nodeId && labels.has(e.target))
+    .slice(0, MAX_CHOICE_OPTIONS)
+    .map((e, i) => ({ key: CHOICE_KEYS[i]!, label: (e.label?.trim() || labels.get(e.target) || e.target).slice(0, 120), edgeId: e.id, target: e.target }));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -350,6 +392,22 @@ export function validateGraph(graph: WorkflowGraph): GraphIssue[] {
       case 'human_task':
         if (!str(c['title']) && !n.label) issues.push({ level: 'warning', nodeId: n.id, message: 'Human task without a title' });
         break;
+      case 'decision': {
+        if (!str(c['question'])) issues.push({ level: 'warning', nodeId: n.id, message: `Decision point "${name}": no question; the node name is asked` });
+        if (outgoing.length < 2 || outgoing.length > MAX_CHOICE_OPTIONS) {
+          issues.push({ level: 'error', nodeId: n.id, message: `Decision point "${name}": give it 2 to ${MAX_CHOICE_OPTIONS} outgoing edges (its options)` });
+        }
+        for (const e of outgoing) {
+          if (!e.label?.trim()) issues.push({ level: 'warning', edgeId: e.id, message: `Decision point "${name}": label this option; the next step's name is used` });
+          if (e.condition?.trim()) issues.push({ level: 'warning', edgeId: e.id, message: `Decision point "${name}": edge conditions are ignored; the chosen option decides the path` });
+        }
+        const hasAgent = !!(str(c['agentId']) || str(c['agentSlug']));
+        const agentBefore = incoming.some((e) => idx.nodes.get(e.source)?.kind === 'agent');
+        if (!hasAgent && !agentBefore) {
+          issues.push({ level: 'warning', nodeId: n.id, message: `Decision point "${name}": no agent recommends an option (choose one, or put it after an agent step); a person picks` });
+        }
+        break;
+      }
     }
   }
   for (const e of graph.edges) {

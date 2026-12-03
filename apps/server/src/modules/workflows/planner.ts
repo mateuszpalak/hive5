@@ -107,6 +107,12 @@ export function evaluateEdges(idx: GraphIndex, nodeId: string, scope: Record<str
       case 'else':
         elseEdges.push(e.id);
         continue;
+      case 'option': {
+        // a decision point: only the chosen option's edge is taken
+        const output = scope['output'];
+        taken = !!output && typeof output === 'object' && (output as Record<string, unknown>)['edgeId'] === e.id;
+        break;
+      }
       case 'always':
         taken = true;
         break;

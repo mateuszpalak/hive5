@@ -2,9 +2,9 @@ import '@xyflow/react/dist/style.css';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useBlocker, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { Background, BackgroundVariant, Controls, MiniMap, ReactFlow, ReactFlowProvider, useEdgesState, useNodesState, useReactFlow, type Connection } from '@xyflow/react';
-import { AlertTriangle, ArrowLeft, CheckCircle2, History, Play, Save, Sparkles, Store } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, CheckCircle2, Gauge, History, Play, Save, Sparkles, Store } from 'lucide-react';
 import type { Id, JsonObject, WorkflowDraftResponse, WorkflowGraph, WorkflowNodeKind } from '@hive/contracts';
-import { api, RightPanel, useRightSidebarOpen, useSession } from '@/shell';
+import { api, RightPanel, useRightSidebarOpen, useServerCapability, useSession } from '@/shell';
 import { Badge, Button, cn, ConfirmDialog, Dialog, EmptyState, FullPageSpinner, Input, Menu, toast } from '@/ui';
 import { useCatalog, useCreateWorkflow, useSaveWorkflow, useWorkflow, validateGraph, wfKeys } from './api';
 import { draftStore, keepNodePositions, mergeGateChanges, useDraftSession, type DraftSession } from './draft';
@@ -31,6 +31,7 @@ import {
 import { formatDateTime, NODE_KIND_META, PALETTE } from './meta';
 import { RunsList } from './RunsList';
 import { StartRunDialog } from './StartRunDialog';
+import { LongFlowChip, LongFlowDialog } from './LongFlowSettings';
 import type { Catalog, GraphIssue, WorkflowDetail } from './types';
 import { useQueryClient } from '@tanstack/react-query';
 import { PublishButton } from '@/shell';
@@ -174,7 +175,11 @@ function Editor({ detail, catalog, draft }: { detail: WorkflowDetail; catalog: C
   const dirty = sig !== savedSig || name !== savedName;
   const errors = issues.filter((i) => i.level === 'error');
   // saved gates are the team's control points: members may not weaken them (server enforces it)
-  const { hasRole } = useSession();
+  const { hasRole, user } = useSession();
+  // PLQ-561 (D57): decision points and the workflow's "Decide and report" default
+  const decideSupported = useServerCapability('workflow-decide-and-report') === true;
+  const [showLongFlow, setShowLongFlow] = useState(false);
+  const canSetLongFlow = detail.workflow.createdBy === user.id || hasRole('admin');
   // a draft has no saved gates yet: the person edits their own draft freely until it is saved
   const lockedGates = useMemo(() => (isDraft ? new Set<string>() : lockedApprovalIds(detail.workflow.graph, hasRole('admin'))), [isDraft, detail.workflow.graph, hasRole]);
   const savedEdgeIds = useMemo(() => (isDraft ? new Set<string>() : new Set(detail.workflow.graph.edges.map((e) => e.id))), [isDraft, detail.workflow.graph]);
@@ -477,7 +482,7 @@ function Editor({ detail, catalog, draft }: { detail: WorkflowDetail; catalog: C
           {issues.length ? <AlertTriangle className="size-3.5" /> : <CheckCircle2 className="size-3.5" />}
           {errors.length ? tr('errorsCount', { count: errors.length }) : issues.length ? tr('issuesCount', { count: issues.length }) : tr('valid')}
         </button>
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
           {isDraft && !inSidebar && !draftPanelOpen && (
             <Button variant="ghost" size="sm" icon={<Sparkles className="size-4" />} onClick={() => (setSelection(null), setShowDraft(true))}>
               {tr('draft.panelTitle')}
@@ -501,6 +506,16 @@ function Editor({ detail, catalog, draft }: { detail: WorkflowDetail; catalog: C
                   })),
                 ]}
               />
+              {decideSupported && (
+                <Button variant="ghost" size="sm" icon={<Gauge className="size-4" />} onClick={() => setShowLongFlow(true)} title={tr('longFlow.dialogTitle')}>
+                  <span className="hidden md:inline">{tr('longFlow.button')}</span>
+                  {detail.workflow.longFlow && (
+                    <span className="hidden sm:inline-flex">
+                      <LongFlowChip />
+                    </span>
+                  )}
+                </Button>
+              )}
               <Button variant="ghost" size="sm" onClick={() => setShowRuns(true)}>
                 {tr('runs')}
               </Button>
@@ -548,7 +563,7 @@ function Editor({ detail, catalog, draft }: { detail: WorkflowDetail; catalog: C
         {/* palette */}
         <div className="flex shrink-0 gap-1.5 overflow-x-auto border-b border-border bg-surface p-2 scrollbar-thin md:w-48 md:flex-col md:overflow-y-auto md:border-r md:border-b-0">
           <p className="hidden px-1 pb-1 text-xs font-semibold uppercase tracking-wide text-subtle md:block">{tr('addStep')}</p>
-          {PALETTE.map((kind) => {
+          {PALETTE.filter((kind) => kind !== 'decision' || decideSupported).map((kind) => {
             const meta = NODE_KIND_META[kind];
             const Icon = meta.icon;
             return (
@@ -640,6 +655,9 @@ function Editor({ detail, catalog, draft }: { detail: WorkflowDetail; catalog: C
           </ul>
         )}
       </Dialog>
+      {showLongFlow && !isDraft && (
+        <LongFlowDialog open onClose={() => setShowLongFlow(false)} workflowId={detail.workflow.id as Id} current={detail.workflow.longFlow ?? null} canEdit={canSetLongFlow} />
+      )}
       <Dialog open={showRuns} onClose={() => setShowRuns(false)} title={tr('runs2', { name: detail.workflow.name })} size="lg">
         <RunsList filter={{ workflowId: detail.workflow.id }} showWorkflow={false} />
       </Dialog>
@@ -647,7 +665,7 @@ function Editor({ detail, catalog, draft }: { detail: WorkflowDetail; catalog: C
         <StartRunDialog
           open={launch}
           onClose={() => setLaunch(false)}
-          workflow={{ id: detail.workflow.id as Id, name: savedName, projectId: detail.workflow.projectId, graph: detail.workflow.graph }}
+          workflow={{ id: detail.workflow.id as Id, name: savedName, projectId: detail.workflow.projectId, graph: detail.workflow.graph, longFlow: detail.workflow.longFlow ?? null }}
           initialTaskId={search.taskId}
         />
       )}
