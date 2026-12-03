@@ -1,12 +1,27 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
-import { AlarmClock, ArrowLeft, Bot, CheckCheck, CheckCircle2, Clock, ExternalLink, FileText, GitBranch, Keyboard, MailOpen, Mail, MessageSquare, Send, ShieldAlert } from 'lucide-react';
+import { AlarmClock, ArrowLeft, Bot, CheckCheck, CheckCircle2, Clock, ExternalLink, FileText, GitBranch, Keyboard, MailOpen, Mail, MessageSquare, Send, ShieldAlert, Signpost } from 'lucide-react';
 import { riskFromRef, type InboxFilter, type InboxItem, type InboxResponse } from '@hive/contracts';
 import { api, isTypingEvent, ModuleSlot, useSession, useWsEvent } from '@/shell';
 import { Badge, Button, Dialog, EmptyState, HoldButton, ILLUSTRATIONS, Input, Kbd, Markdown, Menu, RiskChips, Spinner, Tabs, Textarea, cn, toast } from '@/ui';
 import { actionRequest, DECIDED_IN_SLOT, decisionActions, gateDecisionLink, type DecisionAction } from './logic';
-import { INBOX_SHORTCUTS, INBOX_TABS, KIND_LABEL, SNOOZE_PRESETS, customSnoozeTime, decisionOf, inboxKeyAction, moveSelection, relativeTime, snoozeTime, stateRef, tabLabel } from './inbox-logic';
+import {
+  INBOX_SHORTCUTS,
+  INBOX_TABS,
+  KIND_LABEL,
+  SNOOZE_PRESETS,
+  agentDecisionsOf,
+  customSnoozeTime,
+  decisionOf,
+  inboxKeyAction,
+  inboxLinkParams,
+  moveSelection,
+  relativeTime,
+  snoozeTime,
+  stateRef,
+  tabLabel,
+} from './inbox-logic';
 import type { ConversationResponse } from './types';
 import { dashboardMessages } from './messages';
 
@@ -67,11 +82,13 @@ export function InboxView() {
   const { org, project } = useSession();
   const projectId = project?.id ?? null;
   const qc = useQueryClient();
-  const [filterChoice, setFilter] = useState<InboxFilter>('all');
+  // a link (notification, dashboard counter) may open a filter and an item: `?filter=&item=`
+  const [linked] = useState(() => (typeof window === 'undefined' ? { filter: null, item: null } : inboxLinkParams(window.location.search)));
+  const [filterChoice, setFilter] = useState<InboxFilter>(linked.filter ?? 'all');
   // "Project" without a project in the context falls back to "All" (e.g. after switching to all projects)
   const filter: InboxFilter = filterChoice === 'project' && !projectId ? 'all' : filterChoice;
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [detailOpen, setDetailOpen] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(linked.item);
+  const [detailOpen, setDetailOpen] = useState(linked.item !== null);
   const [shortcuts, setShortcuts] = useState(false);
   const replyRef = useRef<HTMLTextAreaElement | null>(null);
   const listRef = useRef<HTMLUListElement | null>(null);
@@ -96,9 +113,11 @@ export function InboxView() {
 
   // keep a selection on wide screens; drop it when the item left the list
   useEffect(() => {
+    // not before the list is loaded: a linked item (`?item=`) would be dropped
+    if (!query.data) return;
     if (selectedId && !items.some((i) => i.id === selectedId)) setSelectedId(items[0]?.id ?? null);
     else if (!selectedId && items.length && window.matchMedia?.('(min-width: 1024px)').matches) setSelectedId(items[0]!.id);
-  }, [items, selectedId]);
+  }, [items, selectedId, query.data]);
 
   const select = useCallback(
     (id: string | null, open = true) => {
@@ -254,6 +273,7 @@ const KIND_ICON: Record<InboxItem['kind'], React.ReactNode> = {
   thread_reply: <GitBranch />,
   decision: <ShieldAlert />,
   agent_activity: <Bot />,
+  agent_decision: <Signpost />,
   reminder: <AlarmClock />,
   draft: <FileText />,
 };
@@ -275,7 +295,10 @@ function InboxRow({ item, selected, onSelect }: { item: InboxItem; selected: boo
           </span>
           {item.preview && <span className="mt-0.5 block truncate text-xs text-muted">{item.preview}</span>}
           <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted">
-            <Badge tone={item.needsAction ? 'warning' : 'neutral'}>{item.needsAction ? t('inbox.needsDecision') : KIND_LABEL[item.kind]}</Badge>
+            <Badge tone={item.needsAction ? 'warning' : 'neutral'}>
+              {item.kind === 'agent_decision' && <Signpost aria-hidden />}
+              {item.needsAction ? t('inbox.needsDecision') : KIND_LABEL[item.kind]}
+            </Badge>
             {item.from && <span className="truncate">{item.from.name}</span>}
             <span>· {relativeTime(item.at)}</span>
           </span>
@@ -355,6 +378,7 @@ export function InboxDetail({
   const qc = useQueryClient();
   const { org } = useSession();
   const decision = decisionOf(item);
+  const agentDecisions = agentDecisionsOf(item);
   const reminderId = item.kind === 'reminder' ? item.ref?.['reminderId'] : undefined;
 
   const act = useMutation({
@@ -393,7 +417,10 @@ export function InboxDetail({
           </Button>
           <div className="min-w-0 flex-1">
             <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
-              <Badge tone={item.needsAction ? 'warning' : 'neutral'}>{KIND_LABEL[item.kind]}</Badge>
+              <Badge tone={item.needsAction ? 'warning' : 'neutral'}>
+                {item.kind === 'agent_decision' && <Signpost aria-hidden />}
+                {KIND_LABEL[item.kind]}
+              </Badge>
               {item.from && <span>{item.from.name}</span>}
               <span className="whitespace-nowrap">· {relativeTime(item.at)}</span>
             </p>
@@ -435,7 +462,9 @@ export function InboxDetail({
           <Conversation item={item} channelId={item.reply.channelId} threadId={item.reply.threadId} replyRef={replyRef} />
         ) : (
           <div className="space-y-4 p-4 text-sm">
-            {decision && DECIDED_IN_SLOT.has(decision.kind) ? null : item.preview ? (
+            {/* PLQ-561 (D57): the agents module lists the flow's decisions: keep or change each one */}
+            {agentDecisions && <ModuleSlot name="dashboard.decision" props={{ decision: agentDecisions, onDecided: () => void qc.invalidateQueries({ queryKey: ['dashboard', org.id] }) }} />}
+            {agentDecisions || (decision && DECIDED_IN_SLOT.has(decision.kind)) ? null : item.preview ? (
               <p className="whitespace-pre-wrap break-words">{item.preview}</p>
             ) : (
               <p className="text-muted">{t('inbox.noDetails')}</p>

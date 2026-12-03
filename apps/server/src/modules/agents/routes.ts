@@ -1,4 +1,6 @@
 import type {
+  ConfirmDecisionResponse,
+  FlowDecisionsResponse,
   RunDecisionsResponse,
   AgentApprovalsResponse,
   AgentDetailResponse,
@@ -16,6 +18,7 @@ import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, forbidden, notFound, sm } from '../../sdk.ts';
 import { activityFromEvents, type ActivityEvent } from './activity.ts';
 import { getRunLongFlow, listDecisions } from './decide-and-report.ts';
+import type { DecisionReport } from './decision-report.ts';
 import { createRunAccess } from './access.ts';
 import { agentOwnerId, capabilitiesFor, describeRestrictions, invocationPolicyOf } from './policy.ts';
 import { lastDays, runTotals, usageReport } from './usage.ts';
@@ -63,10 +66,18 @@ const providerParam = z.object({ provider: z.string().regex(/^[a-z0-9][a-z0-9-]{
 
 export function registerRoutes(
   ctx: ModuleContext,
-  deps: { service: Service; runs: RunManager; approvals: ApprovalCenter; providers: ProvidersServiceImpl; rules: PermissionRules; comments: Pick<DiffComments, 'hasWorktree'> },
+  deps: {
+    service: Service;
+    runs: RunManager;
+    approvals: ApprovalCenter;
+    providers: ProvidersServiceImpl;
+    rules: PermissionRules;
+    comments: Pick<DiffComments, 'hasWorktree'>;
+    decisionReport: DecisionReport;
+  },
 ): void {
   const { app, auth, db } = ctx;
-  const { service, runs, approvals, providers, rules, comments } = deps;
+  const { service, runs, approvals, providers, rules, comments, decisionReport } = deps;
   const member = { preHandler: auth.requireOrgRole('member') };
   const signedIn = { preHandler: auth.requireUser };
   const access = createRunAccess(ctx);
@@ -285,9 +296,25 @@ export function registerRoutes(
    * visibility as the run's content (D11: a DM's run only for its members, admins included).
    */
   app.get('/runs/:runId/decisions', signedIn, async (req) => {
-    const { run } = await runFor(req);
+    const { run, role, user } = await runFor(req);
     const [longFlow, decisions] = await Promise.all([getRunLongFlow(db, run.id), listDecisions(db, { runId: run.id })]);
-    return { decisionMode: longFlow ? 'decide_and_report' : 'ask', longFlow, decisions } satisfies RunDecisionsResponse;
+    const actionable = await decisionReport.actionable(decisions, { userId: user.id, role });
+    return { decisionMode: longFlow ? 'decide_and_report' : 'ask', longFlow, decisions, actionable } satisfies RunDecisionsResponse;
+  });
+
+  /** PLQ-561 PR 3: the decisions of a flow (the Inbox item), only those on runs the viewer may read (D11) */
+  app.get('/flows/:flowId/decisions', member, async (req) => {
+    const { flowId } = idParam('flowId').parse(req.params) as { flowId: Id };
+    const org = auth.org(req);
+    const res = await decisionReport.flowDecisions(org.id, flowId, { userId: auth.user(req).id, role: org.role });
+    return { flowId, ...res } satisfies FlowDecisionsResponse;
+  });
+
+  /** PLQ-561 PR 3: "OK, keep it" on an agent decision (app session only, idempotent; 409 when someone changed it) */
+  app.post('/decisions/:id/confirm', member, async (req) => {
+    const { id } = idParam('id').parse(req.params) as { id: Id };
+    const org = auth.org(req);
+    return { decision: await decisionReport.confirm({ id, orgId: org.id, user: auth.user(req), role: org.role }) } satisfies ConfirmDecisionResponse;
   });
 
   app.get('/runs/:runId', signedIn, async (req) => {

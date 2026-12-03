@@ -67,6 +67,12 @@ export interface DashboardCounters {
   reminders?: { due: number; next: IsoDate | null } | null;
   /** PLQ-430: tool calls Hive5 allowed without asking the viewer today (their time zone): rules and autonomy levels */
   autoDecided?: { today: number; since: IsoDate } | null;
+  /**
+   * PLQ-561 (D57): agent decisions of decide-and-report runs reported to the viewer: `unreviewed`
+   * nobody kept or changed yet (status `decided`), `today` made today (server day), `latestRunId`
+   * the run of the newest unreviewed one (where to look when Inbox is off)
+   */
+  agentDecisions?: { unreviewed: number; today: number; latestRunId: Id | null } | null;
 }
 
 export type DashboardActivityKind = 'deploy' | 'workflow_finished' | 'agent_finished' | 'artifact' | 'knowledge' | 'task_done' | 'handoff';

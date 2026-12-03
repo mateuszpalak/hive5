@@ -7,12 +7,16 @@ import type { ServerLocale } from './server-messages.ts';
  * from the details panel. Modules contribute items like they do for the dashboard.
  */
 
-export type InboxItemKind = 'mention' | 'dm' | 'thread_reply' | 'decision' | 'agent_activity' | 'reminder' | 'draft';
-export const INBOX_ITEM_KINDS = ['mention', 'dm', 'thread_reply', 'decision', 'agent_activity', 'reminder', 'draft'] as const satisfies readonly InboxItemKind[];
+/**
+ * `agent_decision` (PLQ-561, D57): the agent decisions of one decide-and-report flow, one item per
+ * flow. Nothing waits on it (never "Needs a decision"); people review and may change each choice.
+ */
+export type InboxItemKind = 'mention' | 'dm' | 'thread_reply' | 'decision' | 'agent_activity' | 'agent_decision' | 'reminder' | 'draft';
+export const INBOX_ITEM_KINDS = ['mention', 'dm', 'thread_reply', 'decision', 'agent_activity', 'agent_decision', 'reminder', 'draft'] as const satisfies readonly InboxItemKind[];
 
 /** Filter tabs; `project` is combined with `projectId` in the query. */
-export type InboxFilter = 'all' | 'mentions' | 'threads' | 'needs_action' | 'agent_activity' | 'reminders' | 'drafts' | 'project';
-export const INBOX_FILTERS = ['all', 'mentions', 'threads', 'needs_action', 'agent_activity', 'reminders', 'drafts', 'project'] as const satisfies readonly InboxFilter[];
+export type InboxFilter = 'all' | 'mentions' | 'threads' | 'needs_action' | 'agent_activity' | 'agent_decisions' | 'reminders' | 'drafts' | 'project';
+export const INBOX_FILTERS = ['all', 'mentions', 'threads', 'needs_action', 'agent_activity', 'agent_decisions', 'reminders', 'drafts', 'project'] as const satisfies readonly InboxFilter[];
 
 export const INBOX_FILTER_LABELS: Record<InboxFilter, string> = {
   all: 'All',
@@ -20,6 +24,7 @@ export const INBOX_FILTER_LABELS: Record<InboxFilter, string> = {
   threads: 'Threads',
   needs_action: 'Needs a decision',
   agent_activity: 'Agent activity',
+  agent_decisions: 'Agent decisions',
   reminders: 'Reminders',
   drafts: 'Drafts',
   project: 'Project',
@@ -32,6 +37,8 @@ export const INBOX_KIND_TAGS: Record<InboxItemKind, InboxFilter[]> = {
   thread_reply: ['threads'],
   decision: ['needs_action'],
   agent_activity: ['agent_activity'],
+  // PLQ-561 (D57): reported, not waiting: also under "Agent activity", never under "Needs a decision"
+  agent_decision: ['agent_decisions', 'agent_activity'],
   reminder: ['reminders'],
   draft: ['drafts'],
 };
@@ -44,6 +51,8 @@ export const inboxConversationId = {
   approval: (approvalId: Id) => `approval:${approvalId}`,
   handoff: (handoffId: Id) => `handoff:${handoffId}`,
   agentRun: (runId: Id) => `run:${runId}`,
+  /** PLQ-561 (D57): the agent decisions of a decide-and-report flow (a run, or a workflow run) */
+  agentDecisionFlow: (flowId: Id) => `flow:${flowId}`,
   reminder: (reminderId: Id) => `reminder:${reminderId}`,
   draft: (channelId: Id, threadId: Id | null) => (threadId ? `draft:${channelId}:${threadId}` : `draft:${channelId}`),
 };
