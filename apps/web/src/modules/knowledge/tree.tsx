@@ -72,8 +72,8 @@ function TreeNode({
   );
 }
 
-/** Scope / project / type / tag tree of the docs (Knowledge section sidebar; the "Filters" dialog when it's hidden). */
-export function DocTree({ counts, filters, onSelect, idle }: { counts: TreeCount[]; filters: DocFilters; onSelect: (f: DocFilters) => void; idle?: boolean }) {
+/** Scope / project / type / tag tree of the docs (the docs screen's left pane on wide screens, the "Filters" dialog otherwise; D59). */
+export function DocTree({ counts, filters, onSelect }: { counts: TreeCount[]; filters: DocFilters; onSelect: (f: DocFilters) => void }) {
   const { projects } = useSession();
   const tags = useTags();
 
@@ -83,8 +83,7 @@ export function DocTree({ counts, filters, onSelect, idle }: { counts: TreeCount
     ));
 
   const isScope = (s: ScopeKind) => filters.scope === s && !filters.projectId;
-  // idle: shown outside the docs list (e.g. on /knowledge/code); nothing is the current filter
-  const all = !idle && filters.scope === undefined && !filters.projectId && !filters.type && !filters.tag;
+  const all = filters.scope === undefined && !filters.projectId && !filters.type && !filters.tag;
 
   return (
     <nav aria-label={tr('knowledgeTree')} className="space-y-4">

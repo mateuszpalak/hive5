@@ -33,13 +33,11 @@ import { parseUpdateChannel, UPDATE_CHANNEL_LABEL, UPDATE_CHANNELS, useUpdateCha
 import { useServerCapability } from '@/lib/server-contract';
 import { platform } from '@/platform';
 import type { SettingsCardSlot } from '@/module-api';
-import { Avatar, Badge, Button, Card, CardHeader, ConfirmDialog, Dialog, Input, PageHeader, Select, StatusMark, Switch, Tabs, cn, personStatus, toast, type TabItem } from '@/ui';
+import { Avatar, Badge, Button, Card, CardHeader, ConfirmDialog, Dialog, Input, NavTabs, PageHeader, Select, StatusMark, Switch, cn, personStatus, toast, type NavTabItem } from '@/ui';
 import { settingsPanels } from './modules';
 import { settingsCardsFor } from './settings-cards';
 import { DeviceNotificationsCard, NotificationKindsCard, NotificationSoundCard } from './NotificationsSettings';
 import { useSession } from './session';
-import { useSectionSidebarOpen } from './shell-layout';
-import { SidebarHeading, SidebarLink } from './sidebar-parts';
 import { CreateProjectDialog } from './CreateProjectDialog';
 import { EditProjectDialog } from './EditProjectDialog';
 import { InviteDialog, PendingInvites } from './OrgInvites';
@@ -639,48 +637,30 @@ function useSettingsTab() {
   return { panels, current, setTab };
 }
 
-/** The Settings section sidebar (PLQ-445): the settings tabs, grouped (Your account, Team …). */
-export function SettingsSectionNav() {
-  const { panels, current } = useSettingsTab();
-  return (
-    <>
-      {GROUP_ORDER.map((group) => {
-        const list = panels.filter((p) => p.group === group);
-        if (!list.length) return null;
-        return (
-          <div key={group}>
-            <SidebarHeading>{GROUP_LABEL[group]}</SidebarHeading>
-            <div className="space-y-px">
-              {list.map((p) => (
-                <SidebarLink key={p.id} to="/settings" search={{ tab: p.id }} active={p.id === current.id} icon={<p.icon />} label={p.label} />
-              ))}
-            </div>
-          </div>
-        );
-      })}
-    </>
-  );
-}
-
 /**
- * /settings: core panels + panels contributed by modules (AI accounts, Integrations …). Tab in `?tab=`.
- * Desktop: the tabs live in the section sidebar (`SettingsSectionNav`); phones and a hidden sidebar
- * get them as horizontal tabs above the panel.
+ * /settings: core panels + panels contributed by modules (AI accounts, Integrations …). Panel in `?tab=`.
+ * The panels are tabs on the screen (D59), two levels so twenty panels stay findable at any width:
+ * the groups (Your account, Team, Agents …) as the section's tab bar, then the open group's panels
+ * as a segmented row. A group's tab opens its first panel.
  */
 export function SettingsPage() {
   const { panels, current, setTab } = useSettingsTab();
-  const sidebarOpen = useSectionSidebarOpen();
   const Panel = current.component;
-  const items: TabItem[] = panels.map((p) => ({ id: p.id, label: p.label, icon: <p.icon /> }));
+  const groups = GROUP_ORDER.map((group) => ({ group, list: panels.filter((p) => p.group === group) })).filter((g) => g.list.length > 0);
+  const inGroup = groups.find((g) => g.group === current.group)?.list ?? [];
+  const groupTabs: NavTabItem<PanelGroup>[] = groups.map(({ group, list }) => ({ id: group, label: GROUP_LABEL[group], to: '/settings', search: { tab: list[0]!.id } }));
+  const panelTabs: NavTabItem[] = inGroup.map((p) => ({ id: p.id, label: p.label, icon: <p.icon />, to: '/settings', search: { tab: p.id } }));
   return (
     <div className="flex h-full flex-col">
       <PageHeader title={settingsMessages.t('title')} />
-      <div className={cn('border-b border-border bg-surface px-2', sidebarOpen && 'md:hidden')}>
-        <Tabs items={items} value={current.id} onChange={setTab} className="border-b-0" />
-      </div>
+      <NavTabs<PanelGroup> label={settingsMessages.t('title')} value={current.group} items={groupTabs} />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-3xl p-4 sm:p-6">
-          <h2 className="mb-4 hidden text-base font-semibold md:block">{current.label}</h2>
+          {panelTabs.length > 1 ? (
+            <NavTabs variant="pill" className="mb-5" label={GROUP_LABEL[current.group]} value={current.id} items={panelTabs} />
+          ) : (
+            <h2 className="mb-4 text-base font-semibold">{current.label}</h2>
+          )}
           <OpenSection.Provider value={setTab}>
             <Panel key={current.id} />
           </OpenSection.Provider>

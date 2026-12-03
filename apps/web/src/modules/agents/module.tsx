@@ -1,7 +1,7 @@
 import { createRoute, lazyRouteComponent } from '@tanstack/react-router';
 import { Bot, FolderGit2, Gauge, Globe, LayoutTemplate, OctagonPause, ShieldCheck, Sparkles, Users } from 'lucide-react';
 import { defineWebModule } from '@/shell';
-import { AgentsSection, AgentViewsSection, useAgentsWaiting } from './Sidebar';
+import { useAgentsWaiting } from './tabs';
 import { AgentsRealtime } from './Realtime';
 import { AiAccountsPanel } from './AiAccountsPanel';
 import { LearningRealtime, ProposalDecisionSlot, ReplyStyleSettingsCard } from './learning';
@@ -50,10 +50,6 @@ export default defineWebModule({
       order: 15,
       useBadge: useAgentsWaiting,
     },
-  ],
-  sidebarSections: [
-    { id: 'agents.views', nav: '/agents', order: 5, component: AgentViewsSection },
-    { id: 'agents.list', nav: '/agents', order: 10, component: AgentsSection },
   ],
   settingsPanels: [
     {

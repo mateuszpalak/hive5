@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useSyncExternalStore } from 'react';
+import { useCallback, useSyncExternalStore } from 'react';
 import type { NavItem } from '@/module-api';
 import { useSession } from './session';
 
@@ -57,15 +57,6 @@ export function useSidebarCollapsed(): [boolean, () => void] {
   const toggle = useCallback(() => toggleSidebarCollapsed(user.id), [user.id]);
   return [collapsed, toggle];
 }
-
-/**
- * Does the desktop sidebar show the active section's sub-items (false while collapsed to icons with ⌘\)?
- * Pages use it to avoid doubling what the sidebar shows: in-page tabs / filters that moved into the
- * sidebar render with `md:hidden` while it is open (Knowledge's tree, Workflow's tabs, Settings …).
- * Phones never show it docked; pair it with `md:` classes.
- */
-export const SectionSidebarContext = createContext(false);
-export const useSectionSidebarOpen = (): boolean => useContext(SectionSidebarContext);
 
 /** test helper */
 export function resetSidebarCollapsedCache(): void {

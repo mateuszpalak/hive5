@@ -10,7 +10,6 @@ export { SidebarHeading, SidebarItem, SidebarAddButton, SidebarMore, collapseLis
 export { CreateProjectDialog } from './CreateProjectDialog';
 import { CreateProjectDialog } from './CreateProjectDialog';
 import { sidebarSections } from './modules';
-import { CORE_SIDEBAR_SECTIONS } from './core-sections';
 import { useSession } from './session';
 import { Logo } from './Logo';
 import { useSidebarFilter } from './sidebar-filter';
@@ -20,10 +19,11 @@ import { NavTip } from './NavTip';
 import { UserMenu } from './UserMenu';
 import { shellMessages } from './messages';
 
-const ALL_SECTIONS: readonly SidebarSection[] = [...sidebarSections, ...CORE_SIDEBAR_SECTIONS].sort((a, b) => a.order - b.order);
-
-/** The sub-items of a section (`SidebarSection.nav`), in order (module blocks and the app's own). */
-export function sectionBlocks(nav: string | null | undefined, sections: readonly SidebarSection[] = ALL_SECTIONS): SidebarSection[] {
+/**
+ * The entity lists nested below a section's row (`SidebarSection.nav`), in order. Only Chat and Tasks
+ * register them (D59): every other section shows its sub-pages and views as tabs on its screen.
+ */
+export function sectionBlocks(nav: string | null | undefined, sections: readonly SidebarSection[] = sidebarSections): SidebarSection[] {
   return nav ? sections.filter((s) => s.nav === nav) : [];
 }
 
@@ -215,8 +215,8 @@ function BadgedSectionRow({ useBadge, ...props }: SectionRowProps & { useBadge: 
 
 /**
  * One section of the sidebar: its row (icon, label, badge) and, while it is the active section and
- * the sidebar is expanded, its sub-items nested right below it (the `sidebarSections` whose `nav` is
- * the section). The badge hook is fixed per item, so a dedicated component keeps hook order stable.
+ * the sidebar is expanded, its entity lists nested right below it (the `sidebarSections` whose `nav`
+ * is the section: only Chat and Tasks, D59). The badge hook is fixed per item, so a dedicated component keeps hook order stable.
  */
 function SectionEntry({ item, active, collapsed }: { item: NavItem; active: boolean; collapsed: boolean }) {
   const blocks = active && !collapsed ? sectionBlocks(item.to) : [];
@@ -266,10 +266,11 @@ const MAIN_ITEMS = mainNavItems();
 const FOOTER_ITEMS = footerNavItems();
 
 /**
- * The desktop sidebar (PLQ-493, D44): one menu with every section by name, the active section's
- * sub-items nested right below it, then (pushed to the bottom) Marketplace, Support and Settings,
- * and the account menu. ⌘\ / the top-bar button collapse it to icons with tooltips (remembered per
- * user, `useSidebarCollapsed`); collapsed, a section's sub-items are reached on its pages.
+ * The desktop sidebar (PLQ-493, D44, D59): one menu with every section by name (Chat's and Tasks'
+ * entity lists nested right below their row while active), then (pushed to the bottom) Marketplace,
+ * Support and Settings, and the account menu. ⌘\ / the top-bar button collapse it to icons with
+ * tooltips (remembered per user, `useSidebarCollapsed`). Sub-pages and views of a section are tabs
+ * on its screen (`NavTabs`), never rows here.
  */
 export function Sidebar({ active, collapsed }: { active: NavItem | null; collapsed: boolean }) {
   const [listRef, moreBelow] = useMoreBelow<HTMLElement>();

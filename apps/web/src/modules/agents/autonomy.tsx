@@ -1,11 +1,12 @@
 import { useId, useState } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { Gauge, ShieldAlert, ShieldCheck, Sparkles, Undo2 } from 'lucide-react';
+import { Bot, Gauge, ShieldAlert, ShieldCheck, Sparkles, Undo2 } from 'lucide-react';
 import { AUTONOMY_LEVEL_LABEL, type AutoDecisionEntry, type AutoDecisionsResponse, type AutonomyLevel, type AutonomySetting, type AutonomyView, type Id } from '@hive/contracts';
 import { api, lazyRecord, useServerCapability, useSession, type ChannelSlotProps, type ProjectSlotProps } from '@/shell';
 import { Badge, Button, Card, CardHeader, cn, Dialog, Disclosure, HoldButton, PageHeader, Select, Spinner, Tabs, toast } from '@/ui';
 import { relativeTime } from './format';
+import { AgentsTabs } from './tabs';
 import { guardMessages } from './guard.messages';
 
 const { t } = guardMessages;
@@ -326,53 +327,56 @@ export function AutoDecisionsPage() {
   const entries = pages.flatMap((p) => p.entries);
   const today = pages[0]?.today;
   return (
-    <div className="flex h-full flex-col overflow-y-auto">
-      <div className="mx-auto w-full max-w-3xl space-y-4 p-4 sm:p-6">
-        <PageHeader title={t('decided.title')} description={t('decided.description')} />
-        {!supported ? (
-          <p className="text-sm text-muted">{t('decided.unsupported')}</p>
-        ) : (
-          <Card>
-            <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-3">
-              <Tabs
-                variant="pill"
-                value={tab}
-                onChange={setTab}
-                items={[
-                  { id: 'today', label: t('decided.today') },
-                  { id: 'all', label: t('decided.all') },
-                ]}
-              />
-              {today && (
-                <p className="text-sm text-muted tabular-nums" aria-live="polite">
-                  {t('decided.todayCount')} <span className="font-semibold text-fg">{today.count}</span> {timesLabel(today.count)}
-                </p>
-              )}
-            </div>
-            <div className="px-4 pb-3">
-              {query.isLoading ? (
-                <div className="py-6">
-                  <Spinner />
-                </div>
-              ) : query.error ? (
-                <p className="py-4 text-sm text-muted">{t('decided.loadFailed')}</p>
-              ) : entries.length === 0 ? (
-                <p className="py-4 text-sm text-muted">{tab === 'today' ? t('decided.emptyToday') : t('decided.empty')}</p>
-              ) : (
-                <ul className="divide-y divide-border" aria-label={t('decided.list')}>
-                  {entries.map((e) => (
-                    <DecisionRow key={e.approvalId} entry={e} />
-                  ))}
-                </ul>
-              )}
-              {query.hasNextPage && (
-                <Button size="sm" variant="ghost" className="mt-2" loading={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>
-                  {t('decided.older')}
-                </Button>
-              )}
-            </div>
-          </Card>
-        )}
+    <div className="flex h-full flex-col">
+      <PageHeader icon={<Bot />} title={t('decided.title')} description={t('decided.description')} />
+      <AgentsTabs value="decided" />
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto w-full max-w-3xl space-y-4 p-4 sm:p-6">
+          {!supported ? (
+            <p className="text-sm text-muted">{t('decided.unsupported')}</p>
+          ) : (
+            <Card>
+              <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-3">
+                <Tabs
+                  variant="pill"
+                  value={tab}
+                  onChange={setTab}
+                  items={[
+                    { id: 'today', label: t('decided.today') },
+                    { id: 'all', label: t('decided.all') },
+                  ]}
+                />
+                {today && (
+                  <p className="text-sm text-muted tabular-nums" aria-live="polite">
+                    {t('decided.todayCount')} <span className="font-semibold text-fg">{today.count}</span> {timesLabel(today.count)}
+                  </p>
+                )}
+              </div>
+              <div className="px-4 pb-3">
+                {query.isLoading ? (
+                  <div className="py-6">
+                    <Spinner />
+                  </div>
+                ) : query.error ? (
+                  <p className="py-4 text-sm text-muted">{t('decided.loadFailed')}</p>
+                ) : entries.length === 0 ? (
+                  <p className="py-4 text-sm text-muted">{tab === 'today' ? t('decided.emptyToday') : t('decided.empty')}</p>
+                ) : (
+                  <ul className="divide-y divide-border" aria-label={t('decided.list')}>
+                    {entries.map((e) => (
+                      <DecisionRow key={e.approvalId} entry={e} />
+                    ))}
+                  </ul>
+                )}
+                {query.hasNextPage && (
+                  <Button size="sm" variant="ghost" className="mt-2" loading={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>
+                    {t('decided.older')}
+                  </Button>
+                )}
+              </div>
+            </Card>
+          )}
+        </div>
       </div>
     </div>
   );
