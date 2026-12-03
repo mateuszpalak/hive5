@@ -146,6 +146,8 @@ beforeAll(async () => {
     HIVE_CATALOG_DIR: catalogDir,
     LOG_LEVEL: 'silent',
     HIVE_AGENT_RUNTIME: 'core',
+    // D60 (PLQ-573): server runs need the transitional server mode
+    HIVE_LEGACY_SERVER_RUNTIME: '1',
     HIVE5_CORE_SOCKET: socketPath,
   });
   app = await startApp();

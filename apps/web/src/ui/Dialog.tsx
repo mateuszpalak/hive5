@@ -52,6 +52,9 @@ export function Dialog({ open, onClose, title, description, children, footer, si
       (focusables().find((el) => el.dataset['autofocus'] !== undefined) ?? focusables()[0] ?? panel.current)?.focus();
     }
     const onKey = (e: KeyboardEvent) => {
+      // a dialog opened from inside this one (a confirmation, a profile) handles the keys first
+      const modals = document.querySelectorAll('[role="dialog"][aria-modal="true"]:not([data-state="closed"])');
+      if (panelEl && modals.length > 1 && modals[modals.length - 1] !== panelEl) return;
       if (e.key === 'Escape' && !latest.current.persistent) {
         e.stopPropagation();
         latest.current.onClose();

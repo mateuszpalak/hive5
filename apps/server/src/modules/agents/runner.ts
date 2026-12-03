@@ -696,9 +696,9 @@ export class RunManager {
 
   // ---- D60 (PLQ-573): the payer's runner ------------------------------------------------------------
 
-  /** h2: the transitional server mode (HIVE_SERVER_AGENTS, on until PLQ-575 flips the default) */
+  /** h2: the transitional server mode (HIVE_LEGACY_SERVER_RUNTIME, PLQ-571; off by default) */
   get serverAgents(): boolean {
-    return this.#d.ctx.config.modules.serverAgents;
+    return this.#d.ctx.config.modules.legacyServerRuntime;
   }
 
   /**

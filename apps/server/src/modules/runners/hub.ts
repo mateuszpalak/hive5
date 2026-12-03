@@ -4,6 +4,7 @@ import {
   agentRunSandbox,
   contractIssues,
   RUNNER_FEATURES,
+  RUNNER_JUDGE_ERROR_CODES,
   RUNNER_PROTOCOL_VERSION,
   RUNNER_RESUME_GRACE_MS,
   runnerClientMessageSchema,
@@ -21,6 +22,8 @@ import {
   type RunnerExecution,
   type RunnerFeature,
   type RunnerJob,
+  type RunnerJudgeAnswer,
+  type RunnerJudgeErrorCode,
   type RunnerOrphanHandler,
   type RunnerServerMessage,
   type RunnerSink,
@@ -60,6 +63,8 @@ export const SERVER_RUNNER_FEATURES: RunnerFeature[] = [
   'egress_mcp',
   // PLQ-546 (D54): "Open in Orca" on a task and its result back as a comment
   'orca_handoff',
+  // PLQ-571 (D60 f2): judge jobs (`judge.start`) on the payer's own device
+  'judge',
 ];
 
 /** how long a `local.read` waits for the device */
@@ -117,6 +122,17 @@ interface PendingHandoff {
 
 /** answers of `claude.list` / `claude.read` (PLQ-436) */
 type ClaudeAnswer = { kind: 'list'; sessions: ClaudeCliSession[] } | { kind: 'read'; transcript: ClaudeCliTranscript };
+
+/** a judge job waiting for the device (PLQ-571) */
+interface PendingJudge {
+  deviceId: Id;
+  resolve: (answer: RunnerJudgeAnswer) => void;
+  timer: NodeJS.Timeout;
+  cleanup: () => void;
+}
+
+/** what the server waits beyond the job's own timeout (the device answers `timeout` itself) */
+const JUDGE_GRACE_MS = 5_000;
 
 interface PendingClaude {
   deviceId: Id;
@@ -186,6 +202,7 @@ export class RunnerHub {
   readonly #reads = new Map<string, PendingRead>();
   readonly #claude = new Map<string, PendingClaude>();
   readonly #handoffs = new Map<string, PendingHandoff>();
+  readonly #judges = new Map<string, PendingJudge>();
   /** live herdr views (attach id → device), PLQ-470 */
   readonly #live = new Map<string, LiveLink>();
   #readSeq = 0;
@@ -425,6 +442,35 @@ export class RunnerHub {
     }
   }
 
+  /**
+   * PLQ-571 (D60 f2, HIVE5-CORE §10.7): one tool-less model turn on the device (`judge.start`).
+   * Never rejects: an offline / outdated device, a timeout or the device's refusal is an answer
+   * with `ok: false`. The caller picks the device (the payer's own) and bounds the input.
+   */
+  judge(deviceId: Id, ask: Omit<Extract<RunnerServerMessage, { t: 'judge.start' }>, 't' | 'requestId'>, signal?: AbortSignal): Promise<RunnerJudgeAnswer> {
+    const conn = this.#connections.get(deviceId);
+    if (!conn) return Promise.resolve({ ok: false, code: 'offline', error: 'The device is offline' });
+    if (!conn.features.has('judge')) return Promise.resolve({ ok: false, code: 'outdated', error: 'The device has an older hive5-core version; update the Hive5 app' });
+    if (signal?.aborted) return Promise.resolve({ ok: false, code: 'cancelled', error: 'Cancelled' });
+    const requestId = `jg_${++this.#readSeq}`;
+    return new Promise<RunnerJudgeAnswer>((resolve) => {
+      const settle = (answer: RunnerJudgeAnswer) => {
+        const pending = this.#judges.get(requestId);
+        if (!pending) return;
+        this.#judges.delete(requestId);
+        clearTimeout(pending.timer);
+        pending.cleanup();
+        resolve(answer);
+      };
+      const timer = setTimeout(() => settle({ ok: false, code: 'timeout', error: 'The device did not answer in time' }), ask.timeoutMs + JUDGE_GRACE_MS);
+      timer.unref?.();
+      const onAbort = () => settle({ ok: false, code: 'cancelled', error: 'Cancelled' });
+      signal?.addEventListener('abort', onAbort, { once: true });
+      this.#judges.set(requestId, { deviceId, resolve: settle, timer, cleanup: () => signal?.removeEventListener('abort', onAbort) });
+      if (!this.#send(conn, { t: 'judge.start', requestId, ...ask })) settle({ ok: false, code: 'offline', error: 'Could not send the job to the device' });
+    });
+  }
+
   /** PLQ-436: the device's Claude Code CLI conversations (asked when the person opens the import) */
   async claudeSessions(deviceId: Id): Promise<ClaudeCliSession[]> {
     const answer = await this.#askClaude(deviceId, { kind: 'list' });
@@ -579,6 +625,13 @@ export class RunnerHub {
       case 'claude.read.result':
         this.#settleClaude(conn, msg.requestId, 'read', msg.error, msg.transcript ? { kind: 'read', transcript: msg.transcript } : null);
         return;
+      case 'judge.result': {
+        const pending = this.#judges.get(msg.requestId);
+        if (!pending || pending.deviceId !== conn.deviceId) return;
+        if (msg.text !== undefined && msg.code === undefined && msg.error === undefined) pending.resolve({ ok: true, text: msg.text, model: msg.model ?? null });
+        else pending.resolve({ ok: false, code: judgeCode(msg.code), error: msg.error ?? 'The device returned no answer' });
+        return;
+      }
       case 'run.rejected': {
         const run = this.#own(conn, msg.runId);
         if (!run) return;
@@ -761,6 +814,9 @@ export class RunnerHub {
       clearTimeout(pending.timer);
       pending.reject(new Error('The device disconnected'));
     }
+    for (const pending of [...this.#judges.values()]) {
+      if (pending.deviceId === conn.deviceId) pending.resolve({ ok: false, code: 'offline', error: 'The device disconnected' });
+    }
     for (const [id, pending] of [...this.#claude]) {
       if (pending.deviceId !== conn.deviceId) continue;
       this.#claude.delete(id);
@@ -840,6 +896,7 @@ export class RunnerHub {
     if (this.#heartbeat) clearInterval(this.#heartbeat);
     for (const pending of this.#reads.values()) clearTimeout(pending.timer);
     this.#reads.clear();
+    for (const pending of [...this.#judges.values()]) pending.resolve({ ok: false, code: 'offline', error: 'The server is shutting down' });
     for (const link of this.#live.values()) if (link.pending) clearTimeout(link.pending.timer);
     this.#live.clear();
     for (const run of this.#runs.values()) {
@@ -849,6 +906,11 @@ export class RunnerHub {
     for (const conn of this.#connections.values()) conn.socket.close(RUNNER_CLOSE.shutdown, 'server shutdown');
     this.#connections.clear();
   }
+}
+
+/** `judge.result.code` → the hub's code (an unknown one from a newer device counts as `failed`) */
+function judgeCode(code: string | undefined): Extract<RunnerJudgeAnswer, { ok: false }>['code'] {
+  return (RUNNER_JUDGE_ERROR_CODES as readonly string[]).includes(code ?? '') ? (code as RunnerJudgeErrorCode) : 'failed';
 }
 
 /** Polish message for a rejected job. */

@@ -10,7 +10,7 @@ import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 
 /**
  * PLQ-573 (D60): runs go only to the payer's own devices once the transitional server mode is off
- * (HIVE_SERVER_AGENTS=0): no device → blocked at once with "Hand off…"; an offline device → wait
+ * (HIVE_LEGACY_SERVER_RUNTIME=0, the default): no device → blocked at once with "Hand off…"; an offline device → wait
  * with a deadline, then blocked; a preferred device first (d1); stored `server` values mean "no
  * choice"; "Move to the server" is refused. Fake provider plugin + fake /ws/runner devices.
  */
@@ -76,7 +76,7 @@ beforeAll(async () => {
   catalogDir = await mkdtemp(join(tmpdir(), 'hive-device-routing-'));
   t = await createTestApp({
     modules: ['agents', 'runners'],
-    env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_CATALOG_DIR: catalogDir, HIVE_AGENT_RUNTIME: 'sdk', HIVE_SERVER_AGENTS: '0', HIVE_LIMIT_PAUSE_SWEEP_MS: '100' },
+    env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_CATALOG_DIR: catalogDir, HIVE_AGENT_RUNTIME: 'sdk', HIVE_LEGACY_SERVER_RUNTIME: '0', HIVE_LIMIT_PAUSE_SWEEP_MS: '100' },
   });
   await t.app.listen({ host: '127.0.0.1', port: 0 });
   const addr = t.app.server.address();

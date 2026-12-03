@@ -95,8 +95,10 @@ on, a person's message in the channel without any mention (neither of a person n
    (`canInvokeAgent`, `!off`), with signals: the agent's topic set in the channel, words from the name / role /
    description / skills (a simple 5-letter stem for inflection), recent participation in the thread or conversation.
    At most 3. No signals = no candidates, nothing is called.
-2. **Scoring:** one `agents.quickJudge` call (the provider's cheapest model, no tools, 1 turn) on
-   the message author's account (PLQ-414). No account or an exhausted limit → a silent `payer_skipped`.
+2. **Scoring:** one `agents.quickJudge` call (the cheapest model, no tools, 1 turn) on the message
+   author's account (PLQ-414), as a judge job on an online device the author owns (PLQ-571, D60 f2,
+   HIVE5-CORE §10.7). No account, an exhausted limit or no online device of the author → a silent
+   `payer_skipped` (no answer).
 3. **Choice:** the best candidate with a score ≥ `ROUTER_SCORE_THRESHOLD` (0.6) gets a normal turn with
    `metadata.routed {score, reason, decisionId}` (in the UI "Replying without an @mention, because: …"). The prompt tells
    it that it may pass: a `[PASS]` reply removes the placeholder and publishes nothing (nothing is

@@ -57,7 +57,7 @@ export interface AgentsRuntimeResponse {
   /** absent on a server before PLQ-556 (the UI then treats server runs as unsandboxed) */
   sandbox?: AgentRunSandbox;
   /**
-   * D60 (PLQ-573): the transitional server mode (h2, `HIVE_SERVER_AGENTS`): the server still runs
+   * D60 (PLQ-573): the transitional server mode (h2, `HIVE_LEGACY_SERVER_RUNTIME`): the server still runs
    * agents and offers "Move to the server". Absent on older servers (treated as on).
    */
   serverAgents?: boolean;

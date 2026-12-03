@@ -745,8 +745,49 @@ export const RUNNER_FEATURES = [
   'egress_mcp',
   /** PLQ-546 (D54): a person hands a task over to Orca and the server reads the result back (`orca.handoff`) */
   'orca_handoff',
+  /** PLQ-571 (D60 f2): one short tool-less model turn on the device owner's login (`judge.start`) */
+  'judge',
 ] as const;
 export type RunnerFeature = (typeof RUNNER_FEATURES)[number];
+
+/**
+ * PLQ-571 (D60 f2, docs/HIVE5-CORE.md §10.7): bounds of a judge job (`judge.start`), the same on
+ * the device (`crates/hive5-core/src/judge.rs`). Characters, not bytes.
+ */
+export const RUNNER_JUDGE_LIMITS = {
+  systemChars: 32_000,
+  promptChars: 200_000,
+  outputChars: 100_000,
+  minTimeoutMs: 1_000,
+  maxTimeoutMs: 300_000,
+} as const;
+
+/** why a device did not answer a judge job (`judge.result.code`) */
+export const RUNNER_JUDGE_ERROR_CODES = ['invalid', 'unsupported', 'busy', 'timeout', 'unavailable', 'failed'] as const;
+export type RunnerJudgeErrorCode = (typeof RUNNER_JUDGE_ERROR_CODES)[number];
+
+/** a judge job's outcome on one device (runners hub; `offline` / `outdated` / `cancelled` are the server's own) */
+export type RunnerJudgeAnswer = { ok: true; text: string; model: string | null } | { ok: false; code: RunnerJudgeErrorCode | 'offline' | 'outdated' | 'cancelled'; error: string };
+
+/** PLQ-571: a judge job for a person (`RunnersService.judge`); runs only on a device that person owns */
+export interface RunnerJudgeInput {
+  orgId: Id;
+  /** the payer (D9): the device must be theirs */
+  userId: Id;
+  /** model id (the provider's cheapest, or absent = the CLI default) */
+  model?: string | null;
+  system: string;
+  prompt: string;
+  timeoutMs: number;
+  signal?: AbortSignal;
+}
+
+/**
+ * `no_device`: the person has no online device of their own; `outdated`: their online devices run
+ * a hive5-core without judge jobs; `error`: the device tried and failed (`code` says why).
+ */
+export type RunnerJudgeOutcome =
+  { ok: true; text: string; model: string | null; deviceId: Id } | { ok: false; reason: 'no_device' | 'outdated' | 'error'; code?: Extract<RunnerJudgeAnswer, { ok: false }>['code']; error?: string };
 
 /** How long the server keeps a device run alive after the device disconnected (it may resume). */
 export const RUNNER_RESUME_GRACE_MS = 120_000;
@@ -800,6 +841,11 @@ export type RunnerServerMessage =
   | { t: 'orca.handoff'; requestId: string; op: 'options' }
   | { t: 'orca.handoff'; requestId: string; op: 'create'; repoId: string; name: string; agent: string; prompt: string; linearIssue?: string }
   | { t: 'orca.handoff'; requestId: string; op: 'status'; worktreeId: string; paneKey?: string }
+  /**
+   * feature `judge` (PLQ-571, D60 f2): one short tool-less model turn on the device owner's own
+   * provider login (no workspace, no tools, bounds in `RUNNER_JUDGE_LIMITS`); answered with `judge.result`
+   */
+  | { t: 'judge.start'; requestId: string; provider: 'claude'; model?: string; system: string; prompt: string; timeoutMs: number }
   | { t: 'pong'; id?: string }
   | { t: 'error'; code: string; message: string };
 
@@ -927,6 +973,22 @@ export const runnerClientMessageSchema = z.discriminatedUnion('t', [
     t: z.literal('claude.read.result'),
     requestId: z.string().min(1).max(100),
     transcript: claudeCliTranscriptSchema.optional(),
+    error: z.string().max(2000).optional(),
+  }),
+  /** feature `judge` (PLQ-571): the answer of `judge.start` (`text`), or why there is none (`code`, `error`) */
+  z.object({
+    t: z.literal('judge.result'),
+    requestId: z.string().min(1).max(100),
+    /** UTF-16 units: a character outside the BMP counts twice */
+    text: z
+      .string()
+      .max(RUNNER_JUDGE_LIMITS.outputChars * 2)
+      .optional(),
+    model: z.string().max(200).nullable().optional(),
+    truncated: z.boolean().optional(),
+    durationMs: z.number().int().nonnegative().optional(),
+    /** tolerant of codes a newer device may add (an unknown one counts as `failed`) */
+    code: z.string().max(40).optional(),
     error: z.string().max(2000).optional(),
   }),
 ]);

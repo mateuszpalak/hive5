@@ -690,6 +690,19 @@ pub fn document() -> Value {
             obj(&[("transcript", r("ClaudeCliTranscript"))], &["transcript"]),
             &["InvalidState"],
         ),
+        method(
+            "judge.run",
+            "One short, tool-less model turn on this device's own provider login (§10.7, PLQ-571): no workspace, no tools, no MCP, bounded prompt (system 32 000, prompt 200 000 characters) and answer (100 000 characters), timeout 1 s to 5 min (default 45 s), at most 4 at once. The /ws/runner judge.start job runs the same.",
+            vec![
+                param("provider", enum_of(&["claude"]), false),
+                param("model", s("string"), false),
+                param("system", s("string"), true),
+                param("prompt", s("string"), true),
+                param("timeoutMs", s("integer"), false),
+            ],
+            obj(&[("text", s("string")), ("model", nullable(s("string"))), ("truncated", s("boolean")), ("durationMs", s("integer"))], &["text", "model", "truncated", "durationMs"]),
+            &["InvalidParams", "InvalidState", "Limit", "SpawnFailed", "Timeout"],
+        ),
     ];
     json!({
         "openrpc": "1.3.2",

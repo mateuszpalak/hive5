@@ -145,12 +145,12 @@ their desktop app or their VPS. The server keeps no provider login.
 |---|---|---|---|
 | runner choice | the run's choice, else the payer's preferred device, else any of their online devices; one pure function `resolveRunRunner` in contracts next to `resolveRunPayer` | done (PLQ-573): `agents/runner.ts` `#placeRun` + `runner-choice.ts`; preferred device: `GET/PUT /api/runners/preferred-device` | PLQ-570, PLQ-573 |
 | whose device | a device runs only its owner's runs (DM runs therefore stay with a member, D11, D14) | done (PLQ-573) | PLQ-573 |
-| defaults | agents and team `defaultRunner`: `my-device`; an agent names requirements, not a device | new rows `my-device` (migrations 279, 875); stored `server` values mean the server while `HIVE_SERVER_AGENTS` is on and "no choice" once it is off | PLQ-573 |
-| no online device | `waiting_for_runner` with "Hand off...", blocked after 30 min (chat) / 24 h (workflows); no device at all: blocked at once with "Add device" | done (PLQ-573); while the server mode is on, a run without a fixed device goes to the server instead of waiting | PLQ-573 |
+| defaults | agents and team `defaultRunner`: `my-device`; an agent names requirements, not a device | new rows `my-device` (migrations 279, 875); stored `server` values mean the server while `HIVE_LEGACY_SERVER_RUNTIME=1` and "no choice" once it is off | PLQ-573 |
+| no online device | `waiting_for_runner` with "Hand off...", blocked after 30 min (chat) / 24 h (workflows); no device at all: blocked at once with "Add device" | done (PLQ-573); with `HIVE_LEGACY_SERVER_RUNTIME=1` a run without a fixed device goes to the server instead of waiting | PLQ-573 |
 | event / schedule / webhook starts | the author's runner chosen in the workflow or automation, without owner authority (D5), only with a working sandbox and the network restriction; offline queue up to 24 h | forced `server` (`workflows/executors.ts`, `automations/engine.ts`) | PLQ-574 |
 | judge calls (router D18, workflow draft, multi-review D52) | a tool-less job on the payer's device | `agents.quickJudge` in the server process | PLQ-571 |
 | result review (D28, D52, D57) | snapshots and bounded diffs taken on the device | server runs only | PLQ-572 |
-| server runtime (`core` / `sdk`) | off by default, transitional opt-in for one release, then removed | `HIVE_SERVER_AGENTS` (PLQ-573) on by default; `HIVE_AGENT_RUNTIME=auto` | PLQ-575 |
+| server runtime (`core` / `sdk`) | off by default, transitional opt-in for one release, then removed | `HIVE_LEGACY_SERVER_RUNTIME=1` (PLQ-571, PLQ-573) opts in, off by default; `HIVE_AGENT_RUNTIME=auto` | PLQ-575 |
 | provider logins and limits | on devices only | `<HIVE_DATA_DIR>/users/<id>/<provider>` on the server | PLQ-576 |
 | UI | "Where to run" for a person, a workflow and an automation; "Add device"; the self-host wizard offers `runner.sh` on the same host | runner pickers with `server` | PLQ-577 |
 | end to end | `npm run smoke` with a fake device runner and no server runtime; post-merge verification (D21) | smoke covers both | PLQ-578 |

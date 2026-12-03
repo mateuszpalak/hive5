@@ -1213,6 +1213,26 @@ async function devicePart(ala: Client): Promise<void> {
       return real ? `Claude Code: ${claude}` : 'fake Claude CLI';
     });
     if (!online) return;
+    await check('device: workflow draft written by a judge job on the device (PLQ-571)', async () => {
+      // the fake CLI answers the `reply:` line of the prompt (the description is part of it)
+      const graph = {
+        nodes: [
+          { id: 'start', kind: 'start', label: 'Start', position: { x: 0, y: 0 }, config: {} },
+          { id: 'gate', kind: 'approval', label: 'Approve', position: { x: 0, y: 0 }, config: { approvers: ['starter'], criteria: 'Looks right' } },
+          { id: 'end', kind: 'end', label: 'End', position: { x: 0, y: 0 }, config: {} },
+        ],
+        edges: [
+          { id: 'e1', source: 'start', target: 'gate' },
+          { id: 'e2', source: 'gate', target: 'end', condition: 'approve' },
+        ],
+      };
+      const answer = { name: 'Smoke approval', summary: 'One approval by the starter.', assumptions: [], unknowns: [], trigger: { kind: 'manual', detail: 'by hand' }, graph };
+      const description = real ? 'When I start it, I approve the result and the workflow ends.' : `When I start it, I approve the result and the workflow ends.\nreply:${JSON.stringify(answer)}`;
+      const draft = await ala.post('/api/workflows/draft', { description });
+      const kinds = (((draft['definition'] as Json)['graph'] as Json)['nodes'] as Json[]).map((n) => n['kind']);
+      assert(kinds.includes('approval'), `draft nodes: ${kinds.join(',')}`);
+      return `${kinds.length} nodes, ${draft['attempts']} attempt(s)`;
+    });
     const { agent } = await ala.post('/api/agents', { name: `Device ${RUN}`, role: 'e2e test agent on the device', permissions: 'ask_first', runnerTarget: `device:${deviceId}` }, 201);
     const runOf = async (runId: string) => ala.get(`/api/agents/runs/${runId}`);
     await check('device: agent turn on the device', async () => {

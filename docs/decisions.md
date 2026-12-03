@@ -75,6 +75,7 @@ follows in code and product), **links**.
 | [D58](#d58) | 2026-12-03 | Merging a pull request and pushing to the default branch are stop rules |
 | [D59](#d59) | 2026-12-03 | The sidebar lists only sections; a section's sub-pages and views are tabs on its screen (Chat and Tasks keep their entity lists) |
 | [D60](#d60) | 2026-12-03 | Agents run only on the payer's own runners; the server coordinates and syncs |
+| [D61](#d61) | 2026-12-03 | No right sidebar: secondary content lives on the page, in a "…" menu or a dialog; the workflow editor keeps its own panel |
 
 ---
 
@@ -979,6 +980,7 @@ follows in code and product), **links**.
   bar are unchanged. Pages outside every section have no sub-items (the sidebar lists every section).
 - **Links:** PLQ-493, PLQ-445, PLQ-446, PLQ-447, PLQ-466, PLQ-467, PR #28.
 - Superseded in part by D59 (sub-items are tabs on the section's screen; only Chat and Tasks nest entity lists).
+- Superseded in part by D61 (there is no right sidebar).
 
 <a id="d45"></a>
 ## D45 (2026-11-30) Polish: an agent is not a person, the plural is "agenty"
@@ -1425,7 +1427,8 @@ follows in code and product), **links**.
     per browser. "Team limits" is on the Overview right below "My limits" (slot
     `dashboard.limits`); `/team` stays as the full page and a deep link.
   - Agents: Overview (lists every agent with a link, counts my approvals) / What Hive5 decided.
-    The per-agent list (with agent groups, idea U8) left the sidebar with the rest.
+    The per-agent list left the sidebar with the rest; its agent groups (idea U8) moved onto the
+    Overview.
   - Workflows: Definitions / Runs / To approve (counted). Automations: All / On / Failing.
     Files: All / Images / Documents / Media / Other. Marketplace: its categories (Installed counts
     updates). Support: Help / Report a problem (`?tab=report`).
@@ -1438,8 +1441,10 @@ follows in code and product), **links**.
 - **Consequences:** `useSectionSidebarOpen()` and the core sidebar blocks (`settings.tabs`,
   `support.nav`) are gone; pages no longer hide their tabs on desktop. `SidebarSection` is
   documented as Chat / Tasks only. The phone drawer shows the active section's entity lists or,
-  elsewhere, Chat's, as before. Agent groups are no longer shown anywhere (the saved layouts stay on
-  the server, `/api/sidebar-layouts/agents`).
+  elsewhere, Chat's, as before. Agent groups (idea U8) now live on Agents → Overview: "Working now" on
+  top, the person's groups (collapsible, drag-and-drop or "Move to a group", publishable as the
+  org default by admins), then the ungrouped agents, on the same saved layouts
+  (`/api/sidebar-layouts/agents`).
 - **Links:** D44, PLQ-445, PLQ-493, D45 (Polish wording of the new strings).
 
 <a id="d60"></a>
@@ -1521,3 +1526,44 @@ follows in code and product), **links**.
   D9 (the caller pays) is unchanged; this decision also removes the shared-device mismatch with it.
 - **Links:** PLQ-568, PLQ-569 to PLQ-578, D2, D3, D5, D9, D11, D14, D18, D19, D28, D48, D50, D52,
   D53, D55, D57; `docs/HIVE5-CORE.md` §9.9, §11; `docs/RUNNER-VPS.md`; `docs/SELF-HOSTING.md`.
+
+<a id="d61"></a>
+## D61 (2026-12-03) No right sidebar: secondary content lives on the page, in a "…" menu or a dialog; the workflow editor keeps its own panel
+
+- **Context:** the owner, 2026-12-03 (chat, no Linear issue: the workspace hit its issue limit):
+  "I also want to get rid of the right sidebar, so whatever is in it has to be moved, e.g. add a
+  '…' menu in the views where needed." PLQ-444 had given every screen a hideable right column
+  (`RightSidebar`, ⌥⌘\, a phone sheet, `rightSidebarSections`, `<RightPanel>`), the mirror of the
+  left sidebar (D44 kept it "unchanged"). Most screens kept an in-page stand-in for when it was
+  closed, so the content lived in two places. Supersedes PLQ-444's right sidebar and the right
+  sidebar part of D44.
+- **Decision:**
+  - The shell has no right column: no toggle in the top bar, no ⌥⌘\ shortcut (and no entry in the
+    shortcuts help), no phone button or sheet, no remembered open state, no `rightSidebarSections`
+    in the module API and no `<RightPanel>` / `useRightPanel` / `useRightSidebarOpen` in `@/shell`.
+  - A screen's details and secondary content sit **on the page**: in its header, a details card or
+    an aside next to the main content (below it on narrow screens). Where a page had an in-page
+    stand-in for the closed sidebar, that is now the permanent place.
+  - Actions and settings go in a **"…" (more) menu** in the page header (`Menu` from `@/ui`);
+    longer forms open as a **dialog** from that menu (or from the element that names them, e.g. the
+    channel name).
+  - The **workflow editor** keeps its own panel for the selected step or connection, docked beside
+    the graph (a bottom sheet on phones). It belongs to the editor, not to the shell. The workflow
+    run page keeps its step panel next to the graph in the same way.
+  - Where things went: Dashboard "Customize the dashboard": "…" menu → dialog (the all-hidden empty
+    state opens it too). Knowledge document links, backlinks and metadata: the aside beside the
+    document. Agent profile (details, usage, feedback, memory, autonomy, permission rules): a column
+    beside the runs on wide screens (xl+), below them otherwise. Agent run details (where it runs,
+    who started it, who pays): the run header. Automation definition: the aside beside the run
+    history. Chat channel / conversation options (notifications, members, settings, the
+    `channel.options` slot with the autonomy level, runner, appearance, leave / archive): a
+    "Channel details" / "Conversation details" dialog from the channel name and the header's "…"
+    menu (which also offers "Hand off…" in a DM with an agent). A profile clicked in chat or on
+    People: a profile dialog (the `profile.agent` slot for agents), stacked over the details dialog
+    when opened from it. Tasks: the open task in the board's own panel (full screen on phones).
+- **Consequences:** `app/RightSidebar.tsx` and `app/right-panel.tsx` are gone; `ChatRightPanel`
+  became `ChatProfileDialog`. Slots keep their names and props (`channel.options`,
+  `profile.agent`); only their host changed. A dialog opened from inside another dialog now handles
+  Esc and Tab first (`ui/Dialog.tsx`), so Esc closes one layer at a time. The
+  `hive.rightSidebar.open.<user>` key left in a browser's storage is no longer read.
+- **Links:** PLQ-444, PLQ-443, PLQ-461, PLQ-463, PLQ-464, PLQ-465, D44, D59.
