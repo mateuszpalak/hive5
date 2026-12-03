@@ -4,7 +4,7 @@ import { AtSign, ChevronLeft, ChevronRight, ChevronUp, ExternalLink, Hand, Hands
 import { isLinkOnScreen } from '@/lib/links';
 import { detectMac, isEditableTarget, matchesShortcut } from '@/lib/shortcuts';
 import { ModuleSlot } from '@/lib/slots';
-import { Badge, Button, cn, CountBadge } from '@/ui';
+import { Badge, Button, cn, Collapse, CountBadge, usePresence } from '@/ui';
 import type { NoticeKind, NoticeSlotProps } from '../../module-api';
 import { clearNotices, currentNotice, dismissNotice, NOTICE_AUTO_DISMISS_MS, setNoticeEngaged, stepNotice, useNoticeState } from './store';
 import { formatTime, lazyRecord } from '@/lib/i18n';
@@ -64,7 +64,12 @@ export function NoticeIsland() {
   const state = useNoticeState();
   const router = useRouter();
   const here = useRouterState({ select: (s) => s.location.pathname + s.location.searchStr });
-  const notice = currentNotice(state);
+  // the island keeps the last notice while it animates away (inert)
+  const liveNotice = currentNotice(state);
+  const [lastNotice, setLastNotice] = useState(liveNotice);
+  if (liveNotice && liveNotice !== lastNotice) setLastNotice(liveNotice);
+  const island = usePresence<HTMLDivElement>(liveNotice !== null);
+  const notice = liveNotice ?? (island.mounted ? lastNotice : null);
   const count = state.list.length;
   const index = notice ? state.list.findIndex((n) => n.key === notice.key) : -1;
 
@@ -230,9 +235,10 @@ export function NoticeIsland() {
         {state.announce && <span key={state.announce.seq}>{noticeMessages.t('announce', { text: state.announce.text })}</span>}
       </div>
       {notice && slotProps && (
-        <div className="notice-island-anchor pointer-events-none fixed inset-x-2 z-[45] flex justify-center md:inset-x-0">
+        <div ref={island.ref} inert={!liveNotice} className="notice-island-anchor pointer-events-none fixed inset-x-2 z-[45] flex justify-center md:inset-x-0">
           <section
             ref={rootRef}
+            data-state={island.state}
             aria-labelledby={titleId}
             data-notice-island={mode}
             data-notice-kind={notice.kind}
@@ -322,13 +328,13 @@ export function NoticeIsland() {
               )}
             </div>
 
-            {open && (
+            <Collapse open={open}>
               <div
                 ref={bodyRef}
                 id={bodyId}
                 tabIndex={-1}
                 aria-label={notice.title}
-                className="notice-sheet max-h-[min(32rem,calc(100dvh-6rem))] overflow-y-auto bg-surface p-3 text-fg outline-none scrollbar-thin"
+                className="max-h-[min(32rem,calc(100dvh-6rem))] overflow-y-auto bg-surface p-3 text-fg outline-none scrollbar-thin"
               >
                 <div className="mb-2 flex items-start gap-2">
                   <p className="min-w-0 flex-1 text-sm leading-5 font-semibold text-balance break-words text-fg">{notice.title}</p>
@@ -357,7 +363,7 @@ export function NoticeIsland() {
                   <span className="ml-auto text-xs text-subtle pointer-coarse:hidden">{noticeMessages.t('escCollapses')}</span>
                 </div>
               </div>
-            )}
+            </Collapse>
           </section>
         </div>
       )}

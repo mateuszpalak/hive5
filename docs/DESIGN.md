@@ -33,6 +33,30 @@ Every clickable control is one of three heights, defined once in `styles.css`:
 - On touch screens (`pointer: coarse`) `sm` grows to 40 px, so nothing tappable is under 40 px.
 - Pills (`rounded-full`) are for non-clickable labels; clickable chips use `h-control-sm`.
 
+## Motion: everything that opens also closes smoothly
+
+One set of tokens in `styles.css`, used everywhere:
+
+| Token | Value | Use |
+| --- | --- | --- |
+| `--motion-enter` + `ease-enter` | 200 ms, decelerating (`--ease-out-pop`) | something arrives: dialog, menu, popover, sheet, toast, tooltip |
+| `--motion-exit` + `ease-exit` | 140 ms, accelerating (`cubic-bezier(0.4, 0, 1, 1)`) | it leaves: faster than it came |
+| `--motion-layout` + `ease-layout` | 220 ms (`--ease-out-soft`) | a size changes: sidebar width, folds |
+
+- Overlays use `usePresence(open)` from `@/ui` (it keeps the element mounted until its exit
+  animation ends) plus a `motion-*` utility with `data-state`: `motion-fade` (backdrops,
+  tooltips), `motion-pop` (dialogs on sm+, the palette, things rising from below), `motion-drop`
+  (dropdowns), `motion-sheet` (phone sheets), `motion-drawer-left` / `motion-drawer-right`.
+  Opacity plus a small translate or scale; nothing bounces.
+- Height changes use `<Collapse open>` from `@/ui` (grid rows 0fr to 1fr), never `height: auto`.
+  `Disclosure`, sidebar groups and the Notice Island card use it; native `<details>` unfold on
+  engines that interpolate `height: auto` and fade in elsewhere.
+- The left sidebar animates only its width; its content keeps the wide layout while the edge moves
+  (clipped, no reflow) and switches to icons once it has narrowed. A restored state renders at its
+  final size: nothing animates on page load.
+- Closing gives focus back at once; the leaving element is `inert` while it animates out.
+- Reduced motion: no movement; overlays change with a short opacity fade, sizes change instantly.
+
 ## The living mascot
 
 - An agent's plush bee follows its state: idle breathes and blinks, thinking tilts its head, working
@@ -84,4 +108,5 @@ Every clickable control is one of three heights, defined once in `styles.css`:
   stage; plain messages queue behind it. Messages leave 8 s after being shown (never while hovered,
   focused or in a hidden window); decisions stay until resolved or put off with "Later".
 - Esc collapses and returns focus; each arrival is announced once (polite). Motion: the pill drops
-  out of the title bar, the card unrolls downward; reduced motion: a plain fade.
+  out of the title bar, the card unrolls downward and rolls back up on collapse, the pill rises away
+  when the last notice leaves; reduced motion: a plain fade.

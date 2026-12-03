@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type Ref } from 'react';
 import { createPortal } from 'react-dom';
 import { Command } from 'cmdk';
 import { useRouter, useRouterState } from '@tanstack/react-router';
@@ -11,7 +11,7 @@ import { loadRecents, recordRecent, type RecentEntry, type RecentKind } from '@/
 import { detectMac, shortcutKeys } from '@/lib/shortcuts';
 import { chipAriaLabel, chipKey, type ChipContext, type ChipSuggestion } from '@/lib/search-chips';
 import { HAS_ICON, IS_ICON, SearchChipPill, useSearchChips } from '@/lib/search-chips-ui';
-import { Avatar, CountBadge, Spinner, cn, toast } from '@/ui';
+import { Avatar, CountBadge, Spinner, cn, toast, usePresence, type PresenceState } from '@/ui';
 import { useChatChannels, useChatDirectory, useMarkChannelRead, useNewMessageItems, usePaletteItems } from './palette-data';
 import { useSession } from './session';
 import { shellMessages } from './messages';
@@ -40,8 +40,12 @@ export function useNavigateTo(): (to: string) => void {
 export function CommandPaletteHost() {
   const [mode, setMode] = useState<PaletteMode | null>(null);
   useEffect(() => onOpenCommandPalette((m) => setMode((cur) => (cur === m ? null : m))), []);
-  if (!mode) return null;
-  return <CommandPalette mode={mode} onModeChange={setMode} onClose={() => setMode(null)} />;
+  // the palette stays mounted (inert, in its last mode) while it animates out
+  const [lastMode, setLastMode] = useState<PaletteMode>('search');
+  if (mode && mode !== lastMode) setLastMode(mode);
+  const presence = usePresence(mode !== null);
+  if (!presence.mounted) return null;
+  return <CommandPalette mode={mode ?? lastMode} state={presence.state} presenceRef={presence.ref} onModeChange={setMode} onClose={() => setMode(null)} />;
 }
 
 const RECENT_KIND: Partial<Record<PaletteItem['kind'], RecentKind>> = {
@@ -54,7 +58,21 @@ const RECENT_KIND: Partial<Record<PaletteItem['kind'], RecentKind>> = {
   page: 'page',
 };
 
-export function CommandPalette({ mode, onModeChange, onClose }: { mode: PaletteMode; onModeChange: (m: PaletteMode) => void; onClose: () => void }) {
+export function CommandPalette({
+  mode,
+  state = 'open',
+  presenceRef,
+  onModeChange,
+  onClose,
+}: {
+  mode: PaletteMode;
+  /** the element `usePresence` watches for the exit animation (the palette renders in a portal) */
+  presenceRef?: Ref<HTMLDivElement>;
+  /** 'closed' while it animates out (inert) */
+  state?: PresenceState;
+  onModeChange: (m: PaletteMode) => void;
+  onClose: () => void;
+}) {
   const { org, user } = useSession();
   const navigateTo = useNavigateTo();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
@@ -80,16 +98,19 @@ export function CommandPalette({ mode, onModeChange, onClose }: { mode: PaletteM
     inputRef.current?.focus();
   }, [mode, clearChips]);
 
-  // restore focus to where it was when the palette closes
+  // restore focus to where it was as soon as the palette closes (not after its exit animation);
+  // the opener is read on the first render, before the input's autoFocus moves focus
+  const [opener] = useState(() => document.activeElement as HTMLElement | null);
+  const open = state === 'open';
   useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null;
+    if (!open) return;
     const overflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     return () => {
       document.body.style.overflow = overflow;
-      previous?.focus?.();
+      opener?.focus?.();
     };
-  }, []);
+  }, [open, opener]);
 
   const currentChannelId = channelIdFromPath(pathname);
   const contextCommands = useMemo<PaletteItem[]>(() => {
@@ -199,13 +220,15 @@ export function CommandPalette({ mode, onModeChange, onClose }: { mode: PaletteM
   const placeholder = mode === 'search' ? (filtered ? t('palette.searchMessages') : t('palette.searchAll')) : t('palette.whoTo');
 
   return createPortal(
-    <div className="fixed inset-0 z-[60] flex items-start justify-center p-0 sm:px-4 sm:pt-[12vh]">
-      <div className="absolute inset-0 animate-fade-in bg-black/50 backdrop-blur-[2px]" onClick={onClose} aria-hidden />
+    <div ref={presenceRef} className="fixed inset-0 z-[60] flex items-start justify-center p-0 sm:px-4 sm:pt-[12vh]">
+      <div data-state={state} className="absolute inset-0 motion-fade bg-black/50 backdrop-blur-[2px]" onClick={open ? onClose : undefined} aria-hidden />
       <div
         role="dialog"
+        data-state={state}
+        inert={!open}
         aria-modal="true"
         aria-label={mode === 'search' ? t('palette.quickSwitcher') : t('palette.newMessage')}
-        className="relative flex h-dvh w-full animate-pop-in flex-col overflow-hidden border-border bg-surface shadow-pop sm:h-auto sm:max-h-[70vh] sm:max-w-xl sm:rounded-2xl sm:border"
+        className="relative flex h-dvh w-full motion-sheet flex-col overflow-hidden border-border bg-surface shadow-pop sm:h-auto sm:max-h-[70vh] sm:max-w-xl sm:rounded-2xl sm:border sm:motion-pop"
       >
         <Command
           label={t('palette.quickSwitcher')}
