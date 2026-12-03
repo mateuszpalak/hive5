@@ -139,6 +139,10 @@ export function errorCodeMessage(code: ErrorCode): string {
       return t('error.notDecideAndReport');
     case 'irreversible_decision':
       return t('error.irreversibleDecision');
+    case 'decision_already_changed':
+      return t('error.decisionAlreadyChanged');
+    case 'decision_change_unsupported':
+      return t('error.decisionChangeUnsupported');
     case 'payer_no_account':
       return t('error.payerNoAccount');
     case 'workflow_draft_failed':

@@ -257,8 +257,45 @@ export const agentDecisionChangeSchema = z.strictObject({
   at: z.string().max(40),
   /** idempotency key of the click (the same key returns the same result) */
   requestId: z.string().max(120),
+  /** PLQ-561 PR 4: how the change reached the agent (absent on records written before it) */
+  delivery: z.enum(['steer', 'queued', 'turn', 'new_run']).nullable().optional(),
+  /** PLQ-561 PR 4: why the revision failed (status `failed`), shown as data */
+  error: z.string().max(500).nullable().optional(),
 });
 export type AgentDecisionChange = z.infer<typeof agentDecisionChangeSchema>;
+
+// ---- "Change to…" (PLQ-561 PR 4) -------------------------------------------------------------
+
+/**
+ * How a change reaches the agent:
+ * - `steer`:   the deciding run still works, takes steering and the person who clicked pays for it:
+ *              the change goes into the running turn;
+ * - `queued`:  the deciding run still works but cannot take it now (no steering, paid by someone
+ *              else, paused): the change waits for the end of the run, then becomes a `turn` / `new_run`;
+ * - `turn`:    the next turn of the same provider session (like "Revise", D28 / D34);
+ * - `new_run`: the session is gone (expired, another account): a new run with the context
+ *              (summary, result versions, the decision).
+ */
+export const AGENT_DECISION_CHANGE_DELIVERIES = ['steer', 'queued', 'turn', 'new_run'] as const;
+export type AgentDecisionChangeDelivery = (typeof AGENT_DECISION_CHANGE_DELIVERIES)[number];
+
+/**
+ * `POST /api/agents/decisions/:id/change`: "Change to…" on an agent decision. App session only
+ * (personal API tokens are refused, like D28 / D35). The first click wins: a second, different click
+ * while the change is pending gets 409 `decision_already_changed` with who changed it
+ * (`AgentDecisionChangeConflict` in `error.details`); the same `requestId` returns the same result.
+ * Changing a decision whose revision already finished (`applied` / `failed`) creates a new decision
+ * record with `supersedes`. The person who clicks pays for the revision (D9): without a connected
+ * account or with a used-up limit the click is refused (409 `payer_no_account` / `limit_exhausted`)
+ * and the UI offers "Hand off…"; nobody else's account is used.
+ */
+export const changeAgentDecisionSchema = z.strictObject({
+  key: z.enum(CHOICE_KEYS),
+  /** optional note for the agent ("why") */
+  text: z.string().trim().max(MAX_AGENT_DECISION_CHANGE_TEXT_CHARS).optional(),
+  requestId: z.string().uuid(),
+});
+export type ChangeAgentDecisionRequest = z.infer<typeof changeAgentDecisionSchema>;
 
 /** One agent decision as the API returns it. */
 export const agentDecisionSchema = z.strictObject({
@@ -309,4 +346,26 @@ export function isUnreviewedDecision(status: AgentDecisionStatus): boolean {
 /** the option the agent chose (null when the record is inconsistent) */
 export function chosenOption(d: Pick<AgentDecision, 'options' | 'chosenKey'>): AgentDecisionOption | null {
   return d.options.find((o) => o.key === d.chosenKey) ?? null;
+}
+
+/** The answer to `POST /api/agents/decisions/:id/change`. */
+export interface ChangeAgentDecisionResponse {
+  /** the changed record (a new one with `supersedes` when an already revised decision was changed again) */
+  decision: AgentDecision;
+  delivery: AgentDecisionChangeDelivery;
+  /** the run that applies the change (the deciding run itself for `steer`; null while `queued`) */
+  revisionRunId: string | null;
+  /** who pays for the revision: always the person who clicked (D9), "on your limit" */
+  payer: { id: string; name: string };
+  /** true when this `requestId` was already handled and the stored result is returned */
+  replayed: boolean;
+}
+
+/** `error.details` of 409 `decision_already_changed`: the change that won. */
+export interface AgentDecisionChangeConflict {
+  decisionId: string;
+  status: AgentDecisionStatus;
+  change: AgentDecisionChange | null;
+  /** the newer record that replaced this one (status `superseded`) */
+  supersededBy: string | null;
 }

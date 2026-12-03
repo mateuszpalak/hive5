@@ -9,6 +9,7 @@ import {
   type AgentDecision,
   type Audience,
   type AgentDecisionChange,
+  type AgentDecisionChangeDelivery,
   type AgentDecisionCheckpoint,
   type AgentDecisionImpact,
   type AgentDecisionInput,
@@ -140,6 +141,8 @@ interface DecisionRow {
   changeByName: string | null;
   changeAt: string | null;
   changeRequestId: string | null;
+  changeDelivery: AgentDecisionChangeDelivery | null;
+  changeError: string | null;
   revisionRunId: Id | null;
   revisionWorkflowRunId: Id | null;
   supersedes: Id | null;
@@ -162,6 +165,8 @@ function decisionView(row: DecisionRow): AgentDecision {
           by: row.changeBy ? { id: row.changeBy, name: row.changeByName ?? 'someone outside the team' } : null,
           at: new Date(row.changeAt).toISOString(),
           requestId: row.changeRequestId ?? '',
+          delivery: row.changeDelivery,
+          error: row.changeError,
         }
       : null;
   return {

@@ -7,6 +7,7 @@ import {
   type AgentRunContext,
   type Id,
   type IsoDate,
+  type LongFlowRequest,
   type ResultDiff,
   type ResultFileChange,
   type ResultMerge,
@@ -41,6 +42,8 @@ export interface ReviseRequest {
   prompt: string;
   context: AgentRunContext;
   idempotencyKey: string;
+  /** PLQ-561 PR 4: a revision of a decide-and-report run joins its flow (checked by the run manager) */
+  longFlow?: LongFlowRequest;
 }
 
 /** who decides: `client: 'api'` (personal API tokens: scripts, MCP, agents) may read but never decide */
@@ -504,7 +507,7 @@ export class ResultReviews {
     reviewId: Id,
     actor: ReviewActor,
     orgId: Id,
-    input: { version: number; feedback: string; requestId?: string | undefined; comments?: readonly PromptComment[] },
+    input: { version: number; feedback: string; requestId?: string | undefined; comments?: readonly PromptComment[]; longFlow?: LongFlowRequest },
   ): Promise<{ review: ResultReview; runId: Id }> {
     const comments = input.comments ?? [];
     if (!input.feedback.trim() && !comments.length) throw new HttpError(400, 'validation_failed', sm('writeWhatAgentShouldFix'));
@@ -535,6 +538,7 @@ export class ResultReviews {
         prompt: revisionPrompt({ version: input.version, feedback: input.feedback, by: actor.name, comments }),
         context: revisionContext(source, { reviewId, version: input.version, feedback }),
         idempotencyKey: `result-review:${reviewId}:${input.requestId ?? randomUUID()}`,
+        ...(input.longFlow ? { longFlow: input.longFlow } : {}),
       }));
     } catch (err) {
       await this.revisionFailed(reviewId, null);
