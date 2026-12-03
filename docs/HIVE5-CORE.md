@@ -1110,12 +1110,21 @@ the server runtime **as it is today**; it is transitional:
 | runner choice (`resolveRunRunner`), a device runs only its owner's runs, no "Move to the server", `server` targets migrated to `my-device` | PLQ-570, PLQ-573 |
 | unattended starts on the author's runner with a required sandbox (no forced `server`) | PLQ-574 |
 | judge calls and result snapshots on the device (protocol additions, §11) | PLQ-571, PLQ-572 |
-| server runtime off by default behind a transitional opt-in (`HIVE_AGENT_RUNTIME`), no session daemon in the entrypoint, no `HIVE5_CORE_SANDBOX` in compose, the "No sandbox" chip for the server removed | PLQ-575 |
+| server runtime off by default behind the transitional opt-in `HIVE_LEGACY_SERVER_RUNTIME=1` (done: no session daemon in the entrypoint, no `HIVE5_CORE_SANDBOX` in compose, no server option and no "No sandbox" chip for the server while it is off, an admin strip while it is on) | PLQ-575 |
 | no provider logins on the server | PLQ-576 |
 
-Until PLQ-575 lands, everything below (the `server` target, `GET /api/agents/runtime`, the
-"No sandbox" chip) still works as described. While the transitional opt-in exists, a server run
-keeps exactly the isolation described here (no OS sandbox).
+**Since PLQ-575** the server runtime is off unless `HIVE_LEGACY_SERVER_RUNTIME=1` (exactly `1`):
+`docker/hive-entrypoint.sh` does not start the session daemon, hive-server builds no `CoreBridge`
+and starts no in-process Agent SDK session (a server run that is continued or resumed is blocked
+with "Hand off..."; `test/server-runtime-off.test.ts` proves it for every start source),
+`GET /api/agents/runtime` answers `{server: 'off', sandbox: 'none', serverAgents: false}`, and the
+web offers no `server` runner and shows no server "No sandbox" chip (a stored `server` value shows as
+"Hive5 server (off: runs on your device instead)"). With the transitional opt-in everything below
+(the `server` target, `GET /api/agents/runtime`, the "No sandbox" chip) works as described, a
+server run keeps exactly the isolation described here (no OS sandbox), and admins see a strip
+saying the mode is transitional and will be removed. The compose files no longer set
+`HIVE5_CORE_SANDBOX`; the entrypoint's default for the daemon is `none` (an operator sets it in a
+compose override, `docs/SELF-HOSTING.md`).
 
 **Target role.** The central server (the `hive-server` container) **coordinates** runs: it keeps
 the database, the run pages, approvals, chat and the `/ws/runner` hub, and hands agent turns to
@@ -1446,7 +1455,7 @@ method `judge.run` (§5) runs the same job (`src/judge.rs`).
 | codes | `invalid` (bounds, a malformed job), `unsupported` (a provider other than `claude`: Codex has no judge jobs yet), `busy`, `timeout` (the CLI was killed), `unavailable` (no `claude` binary, a root daemon), `failed`; an unknown code counts as `failed` |
 | server side | `RunnersService.judge` (runners module) picks the payer's own online devices with feature `judge` (the ones marked "my device" first), tries the next one on `busy` or a disconnect, and waits at most `timeoutMs` + 5 s; a disconnect or a cancelled caller ends the wait at once (the device stops its CLI at its own timeout). `agents.quickJudge` checks the payer's last known limit first (nothing is sent when it is used up) |
 | offline | no online device of the payer: the router does not answer (decision log `payer_skipped`, "None of the author devices is online"), the workflow draft answers 409 `payer_no_device` ("connect a device", `details.reason`: `no_device` or `device_outdated`), the multi-review judge merges with its heuristic (D52) |
-| transitional | only with `HIVE_LEGACY_SERVER_RUNTIME=1` (D60 h2, off by default; PLQ-575 finishes the mode) a payer without an online device falls back to the old in-process call on the login stored on the server |
+| transitional | only with `HIVE_LEGACY_SERVER_RUNTIME=1` (D60 h2, off by default, PLQ-575) a payer without an online device falls back to the old in-process call on the login stored on the server |
 
 ### 10.8 Result reviews of device runs (PLQ-572, D60 option i1; D28, D52, D57)
 
@@ -1531,11 +1540,12 @@ PLQ-576; a device always uses its own user's login.
 ### 11.1 Deployment
 
 As built: the daemon runs **inside the `hive-server` container** as a second process
-(`docker/hive-entrypoint.sh`, PID 1 = tini): `hive5-core daemon --foreground` as root with an empty
+(`docker/hive-entrypoint.sh`, PID 1 = tini), **only in the transitional server mode**
+(`HIVE_LEGACY_SERVER_RUNTIME=1`, D60 h2; PLQ-575: otherwise the entrypoint starts hive-server alone): `hive5-core daemon --foreground` as root with an empty
 environment (`env -i`, no `DATABASE_URL`/`SESSION_SECRET`/`GOOGLE_*`) and a managed
 `/data/core/config.json` (`workspaceRoots: [/data/workspaces]`, `allowUids: [node]`,
 `isolation.runAs {enabled, uidRange [20000, 29999], sharedGid: node}`, `sandbox` from
-`HIVE5_CORE_SANDBOX`); hive-server runs as `node` and is restarted by the entrypoint when it exits,
+`HIVE5_CORE_SANDBOX`, default `none`); hive-server runs as `node` and is restarted by the entrypoint when it exits,
 while the daemon (and every session) keeps running. Socket `/run/hive5-core/hive5-core.sock`
 (dir `root:node 0750`, peer uid checked). Container stop: hive-server first, then the daemon with
 SIGTERM (drain: running turns end `interrupted` and wait for "Continue" after the next
@@ -1546,7 +1556,7 @@ share `/data` permissions and need no second image.)
 
 `hive-server` gets `HIVE5_CORE_SOCKET` (docker: `/run/hive5-core/hive5-core.sock`; default `<data>/core/run/hive5-core.sock`) and
 `HIVE_AGENT_RUNTIME=core|sdk|auto` (default `auto`: core when the socket answers, else the
-in-process Agent SDK runner as today). The Dockerfile builds the daemon in a `rust` stage
+in-process Agent SDK runner), read only in the transitional server mode. The Dockerfile builds the daemon in a `rust` stage
 (`cargo build --release --locked --manifest-path crates/hive5-core/Cargo.toml`) and copies it to
 `/usr/local/bin/hive5-core`. The daemon container has network access (Claude API, `hive-server`
 for nothing; it never calls the server).

@@ -394,7 +394,9 @@ disconnect and a Hive5 server restart; events have a global `seq` and are replay
 reconnect. Protocol: JSON-RPC 2.0 over a unix socket (OpenRPC schema:
 `crates/hive5-core/schema/hive5-core.openrpc.json`), TS client: `packages/hive5-core-client`.
 
-- **On the server** (Docker): agent runs go through the daemon in the `hive-server` container
+- **On the server** (Docker, only in the transitional server mode `HIVE_LEGACY_SERVER_RUNTIME=1`,
+  D60; by default the server runs no agents and the container starts no daemon): agent runs go
+  through the daemon in the `hive-server` container
   (`HIVE_AGENT_RUNTIME=auto|core|sdk`; `auto` = the daemon when it answers, otherwise the built-in Agent SDK).
   Every user has a separate session uid (`HIVE5_CORE_RUN_AS=1`), a clean environment without server
   secrets, their own workspace; the repository's `.claude/` settings are not loaded (`--setting-sources`
@@ -426,7 +428,7 @@ npm run core:test
   running as root never starts a process as root (server terminals are off),
   does not treat session state that the session uid could reach as trusted, and picks `claude`
   from its own `PATH`. The bubblewrap sandbox (`HIVE5_CORE_SANDBOX=auto|bwrap`) works only where
-  unprivileged user namespaces exist, not in Docker (production:
+  unprivileged user namespaces exist, not in Docker (the container's default:
   `HIVE5_CORE_SANDBOX=none`); that is why the database password is mandatory and generated.
   By D53 the server **coordinates runners**: agents on the server are the unsandboxed mode, and
   the UI shows a **"No sandbox"** chip where the server is chosen as the runner and on the run

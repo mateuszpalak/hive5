@@ -97,11 +97,14 @@ as described in the rest of this section; overview in `docs/ARCHITECTURE.md` "Wh
 - PLQ-571: `quickJudge` (`quick-judge.ts`) becomes a tool-less job on the payer's device.
 - PLQ-572: `reviews.beginRun` and the result snapshots work for device runs (today only the
   `core` and `sdk` paths call it), so D28 / D52 / D57 review works on devices.
-- PLQ-575: `HIVE_AGENT_RUNTIME` gets a transitional opt-in, off by default; `GET /runtime`,
-  `agent_runs.sandbox` for server runs and the "No sandbox" chip for the server follow.
+- PLQ-575 (done): without `HIVE_LEGACY_SERVER_RUNTIME=1` no server runtime exists: `index.ts`
+  builds no `CoreBridge`, `RunManager.#executeOnServer` (the one entry to `#executeOnCore` and
+  `#executeOnSdk`) blocks the run with `runnerBlockedError('server_disabled')`, `GET /runtime`
+  answers `server: 'off'`. `HIVE_AGENT_RUNTIME` stays a separate setting that only picks the server
+  runtime inside the mode. Test: `test/server-runtime-off.test.ts`.
 - PLQ-576: no provider login routes on the server, no `users/<id>/<provider>`.
 
-Server runs execute in one of two runtimes (`agent_runs.runtime`):
+Server runs (transitional server mode only, `HIVE_LEGACY_SERVER_RUNTIME=1`, D60 h2) execute in one of two runtimes (`agent_runs.runtime`):
 
 - **`core`**: a session of the **hive5-core** daemon (`core-bridge.ts`, `RunManager.#executeOnCore`).
   `HIVE_AGENT_RUNTIME=core|sdk|auto` (default `auto`: core when `HIVE5_CORE_SOCKET` /
@@ -158,8 +161,8 @@ which runs one tool-less Claude Code turn on its own login (the Claude plugin's 
 the alias `haiku`; a draft gets the CLI default). No online own device → `no_device`, only older
 devices → `device_outdated`; CLI errors map to `limit` / `no_account` (`payerBlockReason`),
 `timeout` and `busy` / `unavailable`. The old in-process call (`createServerQuickJudge`) stays only
-behind the transitional server mode `HIVE_LEGACY_SERVER_RUNTIME=1` (D60 h2, off by default; PLQ-575
-finishes the mode), for a payer without an online device. Tests: `test/quick-judge-device.test.ts`
+behind the transitional server mode `HIVE_LEGACY_SERVER_RUNTIME=1` (D60 h2, off by default,
+PLQ-575), for a payer without an online device. Tests: `test/quick-judge-device.test.ts`
 (fake device), `test/quick-judge.test.ts` (the transitional path).
 
 ## v3 (PLAN §15.1 p.3, p.4, p.8, p.13)

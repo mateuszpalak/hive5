@@ -1164,8 +1164,9 @@ export class RunManager {
     await Promise.race([Promise.all(rest.map((r) => r.done)), new Promise((r) => setTimeout(r, 10_000))]);
   }
 
-  /** runtime of server runs right now (for the UI / diagnostics) */
-  async serverRuntime(): Promise<'core' | 'sdk' | 'unavailable'> {
+  /** runtime of server runs right now (for the UI / diagnostics); `off` = the server runs no agents (D60, PLQ-575) */
+  async serverRuntime(): Promise<'core' | 'sdk' | 'unavailable' | 'off'> {
+    if (!this.serverAgents) return 'off';
     const mode = this.#d.runtime ?? 'sdk';
     if (mode === 'sdk' || !this.#d.core) return 'sdk';
     const client = await this.#d.core.connect();
@@ -1400,8 +1401,21 @@ export class RunManager {
     }, KEEP_FINISHED_MS).unref?.();
   }
 
-  /** Server runner: hive5-core when available (or required), else the in-process Agent SDK. */
+  /**
+   * Server runner: hive5-core when available (or required), else the in-process Agent SDK. The one
+   * entry to both server runtimes (start, "Continue", "Resume", "Move to the server").
+   *
+   * PLQ-575 (D60 h2): with the transitional server mode off (the default) the server starts no
+   * agent session at all: a run that still reaches here (a run recorded with the `server` runner
+   * before the mode was turned off, continued or resumed now) is blocked with "Hand off…".
+   */
   async #executeOnServer(live: LiveRun, agent: AgentDetails, options: RunAgentOptions & { context: AgentRunContext }, io: RunIO): Promise<void> {
+    if (!this.serverAgents) {
+      const error = runnerBlockedError('server_disabled', runQueue(options.context));
+      io.emit({ type: 'error', message: error });
+      await this.#finalize(live, agent, io, { status: 'failed', result: null, error, usage: null }, options);
+      return;
+    }
     const mode = this.#d.runtime ?? 'sdk';
     if (mode !== 'sdk' && this.#d.core && !options.cwd) {
       const client = await this.#d.core.ready();

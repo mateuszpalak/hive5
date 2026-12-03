@@ -64,7 +64,7 @@ export { ORG_ROLE_LABEL } from './app/profile/format';
 export { InviteDialog } from './app/OrgInvites';
 export type { PublishPayload } from './lib/publish';
 export { RunnerSelect, RunWhereField, RunWhereSelect, runnerLabel, useRunnerDeviceList } from './app/RunnerSelect';
-export { NoSandboxBadge, SandboxBadge, ServerSandboxWarning, useServerSandbox } from './app/ServerSandbox';
+export { NoSandboxBadge, SandboxBadge, ServerSandboxWarning, useServerAgents, useServerSandbox } from './app/ServerSandbox';
 export { HandoffButton, HandoffDialog, availableLabel, teamKeys, useTeamLimits, type HandoffTarget } from './app/HandoffDialog';
 export type { AttachMode, CoreScreen, LocalCoreSession, LocalHerdrStatus } from './platform';
 export type { LocalServerState, LocalServerStatus } from './platform';

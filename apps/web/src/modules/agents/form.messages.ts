@@ -33,6 +33,8 @@ export const formMessages = defineMessages(
     'where.serverHelp': 'On the Hive5 server: it keeps working after you close your laptop.',
     'where.deviceHelp': 'On a device from Settings → Devices; when it is offline, the run waits (or move it to the server).',
     'where.server': 'Hive5 server',
+    'where.serverOff': 'Hive5 server (off: runs on your device instead)',
+    'where.deviceHelpNoServer': 'On a device from Settings → Devices (the Hive5 app or a VPS runner) of the person who starts the run; when it is offline, the run waits for it or you hand it off.',
     'where.myDevice': 'My device (any online)',
     'where.device': 'Device: {name}',
     'where.unknownDevice': 'Unknown device',
@@ -269,6 +271,9 @@ export const formMessages = defineMessages(
     'where.serverHelp': 'Na serwerze Hive5: działa także po zamknięciu laptopa.',
     'where.deviceHelp': 'Na urządzeniu z Ustawienia → Urządzenia; gdy jest offline, przebieg czeka (albo przenieś go na serwer).',
     'where.server': 'Serwer Hive5',
+    'where.serverOff': 'Serwer Hive5 (wyłączony: zamiast niego Twoje urządzenie)',
+    'where.deviceHelpNoServer':
+      'Na urządzeniu z Ustawienia → Urządzenia (aplikacja Hive5 lub runner VPS) osoby, która uruchamia przebieg; gdy jest offline, przebieg na nie czeka albo go przekazujesz.',
     'where.myDevice': 'Moje urządzenie (dowolne online)',
     'where.device': 'Urządzenie: {name}',
     'where.unknownDevice': 'Nieznane urządzenie',
