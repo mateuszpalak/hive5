@@ -3,7 +3,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { AlertCircle, MessageSquare, Search, UserPlus, Users } from 'lucide-react';
 import type { Id } from '@hive/contracts';
 import { InviteDialog, ORG_ROLE_LABEL, compareText, useOnlineUsers, useOrgMembers, useServerCapability, useSession, type ProfileTarget } from '@/shell';
-import { Avatar, Button, EmptyState, FullPageSpinner, Input, PageHeader, STATUS_LABEL, cn } from '@/ui';
+import { Avatar, Button, EmptyState, FullPageSpinner, PageHeader, SectionToolbar, STATUS_LABEL, cn } from '@/ui';
 import { ChatProfileDialog } from '../components/ChatProfileDialog';
 import { useOpenDm } from '../dm';
 import { useChannels, useDirectory } from '../hooks';
@@ -126,12 +126,7 @@ export function PeoplePage() {
           )
         }
       />
-      <div className="border-b border-border px-4 py-3 sm:px-6">
-        <div className="relative mx-auto max-w-3xl">
-          <Search className="pointer-events-none absolute top-3 left-2.5 size-4 text-subtle" aria-hidden />
-          <Input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('search')} aria-label={t('search')} className="pl-8" autoComplete="off" />
-        </div>
-      </div>
+      <SectionToolbar width="narrow" search={{ value: query, onChange: setQuery, placeholder: t('searchPlaceholder'), label: t('searchLabel'), hint: t('search') }} />
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">{body}</div>
       <ChatProfileDialog resetKey={PANEL_KEY} />
       {canInvite && <InviteDialog open={inviting} onClose={() => setInviting(false)} orgId={org.id} orgName={org.name} />}

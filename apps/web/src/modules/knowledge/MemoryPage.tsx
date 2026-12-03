@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Brain, Check, Pencil, Search, Trash2, X } from 'lucide-react';
-import { Button, Card, ConfirmDialog, EmptyState, Input, Spinner, Textarea, toast } from '@/ui';
+import { Brain, Check, Pencil, Trash2, X } from 'lucide-react';
+import { Button, Card, ConfirmDialog, EmptyState, SectionToolbar, Spinner, Textarea, toast } from '@/ui';
 import { useMemories, useMemoryMutations } from './api';
 import { KnowledgeHeader, TagList, TagsInput } from './components';
 import { formatDateTime, timeAgo } from './labels';
@@ -42,6 +42,18 @@ export function MemoryPage() {
   return (
     <div className="flex h-full flex-col">
       <KnowledgeHeader section="memory" title={t('myMemory')} description={t('yourAgreementsAndPreferencesAgents')} />
+      <SectionToolbar
+        width="narrow"
+        search={{ value: q, onChange: setQ, placeholder: t('searchMemoryPlaceholder'), label: t('searchMemory'), hint: t('searchMemoryWordsOrMeaning') }}
+        below={
+          debounced &&
+          memories.data && (
+            <p className="text-xs text-muted">
+              <SearchModeNote mode={memories.data.mode} fallback={memories.data.fallback} />
+            </p>
+          )
+        }
+      />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-3xl space-y-4 p-4 sm:p-6">
           <Card className="p-4">
@@ -75,16 +87,6 @@ export function MemoryPage() {
               </div>
             </form>
           </Card>
-
-          <div className="relative">
-            <Search className="pointer-events-none absolute top-2.5 left-2.5 size-4 text-subtle" />
-            <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('searchMemoryWordsOrMeaning')} className="pl-8" aria-label={t('searchMemory')} />
-          </div>
-          {debounced && memories.data && (
-            <p className="text-xs text-muted">
-              <SearchModeNote mode={memories.data.mode} fallback={memories.data.fallback} />
-            </p>
-          )}
 
           {memories.isLoading ? (
             <Spinner className="mx-auto my-8 size-5" />

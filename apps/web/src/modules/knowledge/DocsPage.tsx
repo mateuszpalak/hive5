@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { Code2, Library, ListFilter, Plus, Search, Store } from 'lucide-react';
 import { formatDateTime, useSession } from '@/shell';
-import { Badge, Button, Dialog, EmptyState, ILLUSTRATIONS, Input, Spinner } from '@/ui';
+import { Badge, Button, Dialog, EmptyState, ILLUSTRATIONS, SectionToolbar, Spinner } from '@/ui';
 import { useCodeIndex, useCodeSearch, useDocs, useSearch, useTree } from './api';
 import { CodeHitRow } from './code';
 import { Highlight, KnowledgeHeader, ScopeBadge, TagList, TypeBadge, useSearchParams } from './components';
@@ -62,23 +62,19 @@ export function DocsPage() {
           </Button>
         }
       />
+      <SectionToolbar
+        width="full"
+        search={{ value: query, onChange: setQuery, placeholder: t('searchKnowledgePlaceholder'), label: t('searchKnowledge'), hint: t('searchKnowledgeWordsOrA') }}
+        filters={<SearchModeSelect value={filters.mode} onChange={(mode) => setFilters({ ...filters, mode }, true)} controlSize="sm" className="hidden sm:block" />}
+        actions={<Button variant="outline" size="sm" className="lg:hidden" icon={<ListFilter className="size-4" />} onClick={() => setTreeOpen(true)} aria-label={t('filters')} />}
+        below={<ActiveFilters filters={filters} onChange={setFilters} />}
+      />
       <div className="flex min-h-0 flex-1">
         {/* wide screens: the tree (scope / project / type / tags) is a pane of the screen (D59); narrower ones open it from "Filters" */}
         <aside aria-label={t('filterDocuments')} className="hidden w-64 shrink-0 overflow-y-auto border-r border-border bg-surface px-2 py-3 lg:block">
           {tree$}
         </aside>
         <section className="min-w-0 flex-1 overflow-y-auto">
-          <div className="sticky top-0 z-10 space-y-2 border-b border-border bg-bg/95 px-4 py-3 backdrop-blur sm:px-6">
-            <div className="flex gap-2">
-              <div className="relative flex-1">
-                <Search className="pointer-events-none absolute top-2.5 left-2.5 size-4 text-subtle" />
-                <Input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('searchKnowledgeWordsOrA')} className="pl-8" aria-label={t('searchKnowledge')} />
-              </div>
-              <SearchModeSelect value={filters.mode} onChange={(mode) => setFilters({ ...filters, mode }, true)} className="hidden sm:block" />
-              <Button variant="outline" className="lg:hidden" icon={<ListFilter className="size-4" />} onClick={() => setTreeOpen(true)} aria-label={t('filters')} />
-            </div>
-            <ActiveFilters filters={filters} onChange={setFilters} />
-          </div>
           <div className="px-4 py-3 sm:px-6">
             {searching ? (
               <>

@@ -4,7 +4,7 @@ import { Link } from '@tanstack/react-router';
 import { Bot, Gauge, ShieldAlert, ShieldCheck, Sparkles, Undo2 } from 'lucide-react';
 import { AUTONOMY_LEVEL_LABEL, type AutoDecisionEntry, type AutoDecisionsResponse, type AutonomyLevel, type AutonomySetting, type AutonomyView, type Id } from '@hive/contracts';
 import { api, lazyRecord, useServerCapability, useSession, type ChannelSlotProps, type ProjectSlotProps } from '@/shell';
-import { Badge, Button, Card, CardHeader, cn, Dialog, Disclosure, HoldButton, PageHeader, Select, Spinner, Tabs, toast } from '@/ui';
+import { Badge, Button, Card, CardHeader, cn, Dialog, Disclosure, HoldButton, PageHeader, SectionToolbar, Select, Spinner, Tabs, toast } from '@/ui';
 import { relativeTime } from './format';
 import { AgentsTabs } from './tabs';
 import { guardMessages } from './guard.messages';
@@ -330,29 +330,36 @@ export function AutoDecisionsPage() {
     <div className="flex h-full flex-col">
       <PageHeader icon={<Bot />} title={t('decided.title')} description={t('decided.description')} />
       <AgentsTabs value="decided" />
+      {supported && (
+        <SectionToolbar
+          width="narrow"
+          filters={
+            <Tabs
+              variant="pill"
+              value={tab}
+              onChange={setTab}
+              items={[
+                { id: 'today', label: t('decided.today') },
+                { id: 'all', label: t('decided.all') },
+              ]}
+            />
+          }
+          actions={
+            today && (
+              <p className="text-sm text-muted tabular-nums" aria-live="polite">
+                {t('decided.todayCount')} <span className="font-semibold text-fg">{today.count}</span> {timesLabel(today.count)}
+              </p>
+            )
+          }
+        />
+      )}
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-3xl space-y-4 p-4 sm:p-6">
           {!supported ? (
             <p className="text-sm text-muted">{t('decided.unsupported')}</p>
           ) : (
             <Card>
-              <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-3">
-                <Tabs
-                  variant="pill"
-                  value={tab}
-                  onChange={setTab}
-                  items={[
-                    { id: 'today', label: t('decided.today') },
-                    { id: 'all', label: t('decided.all') },
-                  ]}
-                />
-                {today && (
-                  <p className="text-sm text-muted tabular-nums" aria-live="polite">
-                    {t('decided.todayCount')} <span className="font-semibold text-fg">{today.count}</span> {timesLabel(today.count)}
-                  </p>
-                )}
-              </div>
-              <div className="px-4 pb-3">
+              <div className="px-4 py-1">
                 {query.isLoading ? (
                   <div className="py-6">
                     <Spinner />

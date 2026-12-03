@@ -8,6 +8,7 @@ export { CATALOG_MASCOTS, DEFAULT_MASCOT, MASCOT_ART, isImageAvatar, mascotRig, 
 export { Badge, badgeVariant, CountBadge, StatusDot, STATUS_LABEL, type BadgeProps, type BadgeTone, type BadgeVariant } from './Badge';
 export { Tabs, type TabItem } from './Tabs';
 export { NavTabs, type NavTabItem } from './NavTabs';
+export { SearchField, SectionToolbar, type SearchFieldProps, type SectionToolbarProps, type SectionToolbarWidth } from './SectionToolbar';
 export { Disclosure, type DisclosureProps } from './Disclosure';
 export { Markdown } from './Markdown';
 export { EmptyState, HiveScene, ILLUSTRATIONS, PlushArt, type EmptyStateProps } from './EmptyState';

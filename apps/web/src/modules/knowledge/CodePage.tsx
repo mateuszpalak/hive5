@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { AlertTriangle, Code2, ExternalLink, FolderKanban, GitBranch, RefreshCw, Search, Settings, Star } from 'lucide-react';
 import { compareText } from '@/shell';
-import { Badge, Button, Card, Dialog, EmptyState, Input, Select, Spinner, Switch, toast } from '@/ui';
+import { Badge, Button, Card, Dialog, EmptyState, SectionToolbar, Select, Spinner, Switch, toast } from '@/ui';
 import { codeRepoKey, useCodeFile, useCodeIndex, useCodeMutations, useCodeSearch } from './api';
 import { CodeHitRow, CodeLines, CodeStatusBadge, CoverageList, embeddedProgress, formatBytes, repoSentence, skippedSummary } from './code';
 import { KnowledgeHeader, SectionTitle, useSearchParams } from './components';
@@ -52,26 +52,24 @@ export function CodePage() {
   return (
     <div className="flex h-full flex-col">
       <KnowledgeHeader section="code" description={t('codeFromTheRepositoriesConnected')} />
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="sticky top-0 z-10 border-b border-border bg-bg/95 px-4 py-3 backdrop-blur sm:px-6">
-          <div className="mx-auto flex max-w-5xl flex-wrap gap-2">
-            <div className="relative min-w-0 flex-1 basis-64">
-              <Search className="pointer-events-none absolute top-2.5 left-2.5 size-4 text-subtle" />
-              <Input
-                type="search"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder={t('searchTheCodeAFunction')}
-                className="pl-8"
-                aria-label={t('searchTheCode')}
-                disabled={indexedRepos.length === 0 && !searching}
-              />
-            </div>
+      <SectionToolbar
+        width="medium"
+        search={{
+          value: query,
+          onChange: setQuery,
+          placeholder: t('searchCodePlaceholder'),
+          label: t('searchTheCode'),
+          hint: t('searchTheCodeAFunction'),
+          disabled: indexedRepos.length === 0 && !searching,
+        }}
+        filters={
+          <>
             <Select
               value={filters.projectId ?? ''}
               onChange={(e) => setFilters({ ...filters, projectId: e.target.value || undefined, repoId: undefined }, true)}
               aria-label={t('project')}
-              className="w-auto max-w-48 shrink-0"
+              controlSize="sm"
+              className="w-auto max-w-48"
             >
               <option value="">{t('allProjects')}</option>
               {indexedProjects.map(([id, name]) => (
@@ -85,7 +83,8 @@ export function CodePage() {
                 value={filters.repoId ?? ''}
                 onChange={(e) => setFilters({ ...filters, repoId: e.target.value || undefined }, true)}
                 aria-label={t('repository')}
-                className="w-auto max-w-56 shrink-0"
+                controlSize="sm"
+                className="w-auto max-w-56"
               >
                 <option value="">{t('allRepositories')}</option>
                 {repoChoices.map((r) => (
@@ -95,9 +94,11 @@ export function CodePage() {
                 ))}
               </Select>
             )}
-            <SearchModeSelect value={filters.mode} onChange={(mode) => setFilters({ ...filters, mode }, true)} />
-          </div>
-        </div>
+            <SearchModeSelect value={filters.mode} onChange={(mode) => setFilters({ ...filters, mode }, true)} controlSize="sm" />
+          </>
+        }
+      />
+      <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto max-w-5xl space-y-8 px-4 py-5 sm:px-6">
           {searching ? (
             <CodeResults loading={search.isLoading} result={search.data} query={filters.q ?? ''} onOpen={setOpen} />
