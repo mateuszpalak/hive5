@@ -183,6 +183,27 @@ export function useSetWorkflowLongFlow(id: Id) {
   });
 }
 
+/** PLQ-574 (D60, b2): "Where to run" for automatic starts (null = any online device of the author) */
+export function useSetWorkflowRunWhere(id: Id) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (runWhere: string | null) => api.put<{ workflow: WorkflowDetail['workflow'] }>(`${BASE}/${id}/run-where`, { runWhere }).then((r) => r.workflow),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: wfKeys.detail(id) });
+      void qc.invalidateQueries({ queryKey: ['workflows', 'list'] });
+    },
+  });
+}
+
+/** PLQ-574 (D60, a1): "Try again" on a step blocked without the author's device */
+export function useRetryRunnerHold(runId: Id) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (nodeId: string) => api.post<RunDetail>(`${BASE}/runs/${runId}/steps/${encodeURIComponent(nodeId)}/retry-runner`),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['workflows', 'run', runId] }),
+  });
+}
+
 export function useDuplicateWorkflow() {
   const qc = useQueryClient();
   return useMutation({

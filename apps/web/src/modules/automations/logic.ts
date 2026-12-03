@@ -41,8 +41,8 @@ export function describeIntervalSeconds(seconds: number): string {
   return seconds % 60 === 0 ? describeInterval(seconds / 60) : t('interval.seconds', { count: seconds });
 }
 export const ACTION_LABEL: Readonly<Record<ActionKind, string>> = lazyRecord(['run_agent', 'run_workflow', 'create_task', 'post_message'], (k) => t(`action.${k}`));
-const RUN_TONE = { running: 'info', succeeded: 'success', failed: 'danger', no_changes: 'neutral' } as const;
-export const RUN_STATUS: Readonly<Record<RunStatus, { readonly label: string; readonly tone: 'info' | 'success' | 'danger' | 'neutral' }>> = {
+const RUN_TONE = { running: 'info', succeeded: 'success', failed: 'danger', no_changes: 'neutral', waiting: 'info', blocked: 'warning' } as const;
+export const RUN_STATUS: Readonly<Record<RunStatus, { readonly label: string; readonly tone: 'info' | 'success' | 'danger' | 'neutral' | 'warning' }>> = {
   running: {
     get label() {
       return t('runStatus.running');
@@ -66,6 +66,19 @@ export const RUN_STATUS: Readonly<Record<RunStatus, { readonly label: string; re
       return t('runStatus.no_changes');
     },
     tone: RUN_TONE.no_changes,
+  },
+  // PLQ-574 (D60, a1): an automatic start waits for, or has no, device of the owner
+  waiting: {
+    get label() {
+      return t('runStatus.waiting');
+    },
+    tone: RUN_TONE.waiting,
+  },
+  blocked: {
+    get label() {
+      return t('runStatus.blocked');
+    },
+    tone: RUN_TONE.blocked,
   },
 };
 export const RUN_TRIGGER_LABEL = lazyRecord(['schedule', 'webhook', 'event', 'manual', 'poll'], (k) => t(`runTrigger.${k}`));
@@ -296,6 +309,8 @@ export interface Draft {
   filterJson: string | null;
   dedupeKey: string;
   actions: AutomationActionDef[];
+  /** PLQ-574 (D60, b2): "Where to run" for automatic starts (null = any online device of the owner; absent = not loaded / unchanged) */
+  runWhere?: string | null;
 }
 
 export const DEFAULT_TIMEZONE = 'Europe/Warsaw';
@@ -340,6 +355,7 @@ export function draftFromAutomation(a: AutomationDef): Draft {
   d.enabled = a.enabled;
   d.dedupeKey = a.dedupeKey;
   d.actions = a.actions.map((x) => ({ ...x }));
+  d.runWhere = a.runWhere ?? null;
   d.triggerKind = a.trigger.kind;
   const t = a.trigger;
   if (t.kind === 'schedule') {
@@ -464,6 +480,7 @@ export function draftToInput(d: Draft): AutomationInput {
     actions: d.actions.map(cleanAction),
     ownerId: d.ownerId,
     dedupeKey: d.dedupeKey.trim(),
+    ...(d.runWhere !== undefined ? { runWhere: d.runWhere } : {}),
   };
 }
 

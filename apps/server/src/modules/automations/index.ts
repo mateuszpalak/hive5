@@ -58,6 +58,11 @@ export async function register(ctx: ModuleContext): Promise<void> {
     if (type.startsWith('marketplace.')) await bridge.onEvent(type, payload);
     await engine.onBusEvent(type, payload);
   });
+  // PLQ-574 (D60, a1): a device of the owner came online: automatic starts waiting for it run now
+  const offDevice = ctx.bus.on('runner.device.changed', async ({ device }) => {
+    if (!device.online || device.revokedAt) return;
+    await engine.resumeWaiting(device).catch((err: unknown) => ctx.log.warn({ err, deviceId: device.id }, 'resuming automation runs waiting for a device failed'));
+  });
 
   ctx.onReady(async () => {
     ctx.services.optional('dashboard')?.register(automationsDashboard(ctx.db));
@@ -71,7 +76,11 @@ export async function register(ctx: ModuleContext): Promise<void> {
     // ticks missed while the server was down, then a watchdog for sleep / clock jumps
     if (ctx.config.modules.automationsBackground) {
       void engine.catchUpAll().catch((err) => ctx.log.warn({ err }, 'schedule catch-up failed'));
-      watchdog = setInterval(() => void engine.catchUpAll().catch((err) => ctx.log.warn({ err }, 'schedule catch-up failed')), 60_000);
+      watchdog = setInterval(() => {
+        void engine.catchUpAll().catch((err) => ctx.log.warn({ err }, 'schedule catch-up failed'));
+        // PLQ-574 (a1): waits for the owner's device end after 24 h
+        void engine.expireWaiting().catch((err) => ctx.log.warn({ err }, 'automation runner hold sweep failed'));
+      }, 60_000);
       watchdog.unref?.();
       polls.start();
     }
@@ -80,6 +89,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
   let watchdog: ReturnType<typeof setInterval> | null = null;
   ctx.onClose(async () => {
     offBus();
+    offDevice();
     if (watchdog) clearInterval(watchdog);
     scheduler.stop();
     await polls.stop();
