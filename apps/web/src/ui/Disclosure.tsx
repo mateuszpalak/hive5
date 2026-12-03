@@ -1,6 +1,7 @@
 import { useId, useState, type ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { cn } from './cn';
+import { Collapse } from './motion';
 
 const KEY = 'hive.disclosure.';
 
@@ -52,14 +53,17 @@ export function Disclosure({ title, trailing, children, defaultOpen = false, sto
           onClick={toggle}
           className="group flex min-h-control-md w-full items-center gap-2 rounded-lg text-left text-sm font-semibold text-fg outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <ChevronRight aria-hidden className={cn('size-4 shrink-0 text-subtle transition-transform duration-150 group-hover:text-fg motion-reduce:transition-none', open && 'rotate-90')} />
+          <ChevronRight
+            aria-hidden
+            className={cn('size-4 shrink-0 text-subtle transition-transform duration-(--motion-layout) ease-layout group-hover:text-fg motion-reduce:transition-none', open && 'rotate-90')}
+          />
           <span className="min-w-0 flex-1 truncate">{title}</span>
           {trailing && <span className="flex shrink-0 items-center gap-1 text-xs font-normal text-muted">{trailing}</span>}
         </button>
       </h3>
-      <div id={id} hidden={!open} className="pt-1 pb-3">
-        {open && children}
-      </div>
+      <Collapse id={id} open={open}>
+        <div className="pt-1 pb-3">{children}</div>
+      </Collapse>
     </section>
   );
 }

@@ -3,7 +3,7 @@ import { useLocation, useNavigate, useParams } from '@tanstack/react-router';
 import { AlertTriangle, ArrowLeft, Brain, CheckCircle2, ChevronDown, CircleSlash, Hand, Laptop, Server, ShieldAlert, ShieldCheck, Sparkles, Square, Wrench } from 'lucide-react';
 import type { AgentActivityRow, AgentRunEvent } from '@hive/contracts';
 import { HandoffButton, useSession, useWsEvent, useWsTopic } from '@/shell';
-import { Avatar, Badge, Button, cn, EmptyState, Markdown, Spinner, Tabs, toast } from '@/ui';
+import { Avatar, Badge, Button, cn, Collapse, EmptyState, Markdown, Spinner, Tabs, toast } from '@/ui';
 import { mergeActivity } from './activity';
 import { ActivityView } from './ActivityView';
 import { agentKeys, useCancelRun, useMarkSeen, useRun, useRunActivity, useRunnerAction, useRunnerDevices } from './api';
@@ -41,7 +41,7 @@ function ToolCall({ item }: { item: Extract<TranscriptItem, { kind: 'tool' }> })
         <span className="min-w-0 flex-1 truncate text-xs text-muted">{preview(item.input, 100)}</span>
         <ChevronDown className={cn('size-4 shrink-0 text-subtle transition-transform', open && 'rotate-180')} />
       </button>
-      {open && (
+      <Collapse open={open}>
         <div className="space-y-2 border-t border-border px-3 py-2">
           <div>
             <p className="mb-1 text-xs font-medium text-muted">{t('input')}</p>
@@ -54,7 +54,7 @@ function ToolCall({ item }: { item: Extract<TranscriptItem, { kind: 'tool' }> })
             </div>
           )}
         </div>
-      )}
+      </Collapse>
     </div>
   );
 }

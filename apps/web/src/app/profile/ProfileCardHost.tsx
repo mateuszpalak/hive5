@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import { createPortal } from 'react-dom';
 import { useRouterState } from '@tanstack/react-router';
 import { ShieldCheck, Sparkles, UserCheck, Wrench } from 'lucide-react';
 import type { AgentDetails, Id } from '@hive/contracts';
 import { useAgentMood } from '@/lib/agent-mood';
-import { Avatar, Badge, StatusDot, StatusText, STATUS_LABEL, agentStatus, cn } from '@/ui';
+import { Avatar, Badge, StatusDot, StatusText, STATUS_LABEL, agentStatus, cn, usePresence, type PresenceState } from '@/ui';
 import { useAgentProfile, useOrgMembers } from './api';
 import { AgentActions, InfoRow, SlugBadges } from './parts';
 import { CardState, PersonProfileCard } from './PersonProfile';
@@ -24,8 +24,13 @@ export function ProfileCardHost() {
   const card = useProfileCard();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   useEffect(() => closeProfileCard(), [pathname]);
-  if (!card) return null;
-  return <ProfileCardPopover key={`${card.target.kind}:${card.target.id}`} anchor={card.anchor} kind={card.target.kind} id={card.target.id} />;
+  // the last card stays mounted (inert) while it animates out
+  const [last, setLast] = useState(card);
+  if (card && card !== last) setLast(card);
+  const presence = usePresence(card !== null);
+  const shown = card ?? last;
+  if (!presence.mounted || !shown) return null;
+  return <ProfileCardPopover key={`${shown.target.kind}:${shown.target.id}`} anchor={shown.anchor} kind={shown.target.kind} id={shown.target.id} state={presence.state} presenceRef={presence.ref} />;
 }
 
 function useNarrow(): boolean {
@@ -39,7 +44,7 @@ function useNarrow(): boolean {
   return narrow;
 }
 
-function ProfileCardPopover({ anchor, kind, id }: { anchor: HTMLElement; kind: 'user' | 'agent'; id: Id }) {
+function ProfileCardPopover({ anchor, kind, id, state, presenceRef }: { anchor: HTMLElement; kind: 'user' | 'agent'; id: Id; state: PresenceState; presenceRef: Ref<HTMLDivElement> }) {
   const panel = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const narrow = useNarrow();
@@ -81,8 +86,10 @@ function ProfileCardPopover({ anchor, kind, id }: { anchor: HTMLElement; kind: '
     };
   }, [place]);
 
-  // focus in, Tab trap, Esc, outside click
+  // focus in, Tab trap, Esc, outside click (none of it while the card animates out)
+  const open = state === 'open';
   useEffect(() => {
+    if (!open) return;
     const el = panel.current;
     el?.focus({ preventScroll: true });
     const focusables = () => [...(el?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])];
@@ -119,15 +126,17 @@ function ProfileCardPopover({ anchor, kind, id }: { anchor: HTMLElement; kind: '
       window.removeEventListener('keydown', onKey, true);
       document.removeEventListener('pointerdown', onDown, true);
     };
-  }, [anchor]);
+  }, [anchor, open]);
 
   const body = kind === 'user' ? <PersonProfileCard userId={id} titleId={titleId} onAction={closeProfileCard} /> : <AgentCard agentId={id} titleId={titleId} anchor={anchor} />;
 
   return createPortal(
-    <>
-      {narrow && <div aria-hidden className="fixed inset-0 z-[60] animate-fade-in bg-black/40" />}
+    <div ref={presenceRef}>
+      {narrow && <div aria-hidden data-state={state} className="fixed inset-0 z-[60] motion-fade bg-black/40" />}
       <div
         ref={panel}
+        data-state={state}
+        inert={!open}
         role="dialog"
         aria-labelledby={titleId}
         tabIndex={-1}
@@ -135,15 +144,15 @@ function ProfileCardPopover({ anchor, kind, id }: { anchor: HTMLElement; kind: '
         className={cn(
           'fixed z-[60] border border-border bg-surface text-fg shadow-pop outline-none',
           narrow
-            ? 'inset-x-0 bottom-0 max-h-[85dvh] animate-rise-in overflow-y-auto rounded-t-2xl pb-[max(env(safe-area-inset-bottom),12px)]'
-            : 'w-[22rem] max-w-[calc(100vw-24px)] animate-pop-in rounded-2xl',
+            ? 'inset-x-0 bottom-0 max-h-[85dvh] motion-sheet overflow-y-auto rounded-t-2xl pb-[max(env(safe-area-inset-bottom),12px)]'
+            : 'w-[22rem] max-w-[calc(100vw-24px)] motion-drop rounded-2xl',
         )}
         style={narrow ? undefined : { top: pos?.top ?? -9999, left: pos?.left ?? -9999 }}
       >
         {narrow && <div aria-hidden className="mx-auto mt-2 h-1 w-10 rounded-full bg-border" />}
         {body}
       </div>
-    </>,
+    </div>,
     document.body,
   );
 }

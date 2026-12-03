@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { cn } from './cn';
+import { usePresence } from './motion';
 
 export type MenuItem =
   { type?: 'item'; label: ReactNode; icon?: ReactNode; onSelect: () => void; danger?: boolean; disabled?: boolean; hint?: ReactNode } | { type: 'separator' } | { type: 'label'; label: ReactNode };
@@ -13,13 +14,14 @@ export interface MenuProps {
   className?: string;
 }
 
-/** Dropdown menu with keyboard navigation (↑/↓/Enter/Esc), rendered in a portal. */
+/** Dropdown menu with keyboard navigation (↑/↓/Enter/Esc), rendered in a portal; it drops out of its trigger (or rises, when it opens above it). */
 export function Menu({ trigger, items, align = 'start', className }: MenuProps) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
-  const [pos, setPos] = useState<{ top: number; left: number; minWidth: number }>({ top: 0, left: 0, minWidth: 0 });
+  const [pos, setPos] = useState<{ top: number; left: number; minWidth: number; above: boolean }>({ top: 0, left: 0, minWidth: 0, above: false });
   const triggerEl = useRef<HTMLElement | null>(null);
-  const menuEl = useRef<HTMLDivElement>(null);
+  const presence = usePresence<HTMLDivElement>(open);
+  const menuEl = presence.ref;
   const actionable = items.map((it, i) => ((it.type ?? 'item') === 'item' && !(it as { disabled?: boolean }).disabled ? i : -1)).filter((i) => i >= 0);
 
   useLayoutEffect(() => {
@@ -28,9 +30,10 @@ export function Menu({ trigger, items, align = 'start', className }: MenuProps) 
     const width = menuEl.current?.offsetWidth ?? 200;
     const left = align === 'end' ? Math.max(8, r.right - width) : Math.min(r.left, window.innerWidth - width - 8);
     const height = menuEl.current?.offsetHeight ?? 0;
-    const top = r.bottom + 4 + height > window.innerHeight ? Math.max(8, r.top - height - 4) : r.bottom + 4;
-    setPos({ top, left, minWidth: r.width });
-  }, [open, align]);
+    const above = r.bottom + 4 + height > window.innerHeight;
+    const top = above ? Math.max(8, r.top - height - 4) : r.bottom + 4;
+    setPos({ top, left, minWidth: r.width, above });
+  }, [open, align, menuEl]);
 
   useEffect(() => {
     if (!open) return;
@@ -61,7 +64,7 @@ export function Menu({ trigger, items, align = 'start', className }: MenuProps) 
       document.removeEventListener('mousedown', onDown);
       document.removeEventListener('keydown', onKey);
     };
-  }, [open, active, actionable, items]);
+  }, [open, active, actionable, items, menuEl]);
 
   return (
     <>
@@ -74,13 +77,15 @@ export function Menu({ trigger, items, align = 'start', className }: MenuProps) 
         'aria-expanded': open,
         ref: (el) => (triggerEl.current = el),
       })}
-      {open &&
+      {presence.mounted &&
         createPortal(
           <div
             ref={menuEl}
             role="menu"
+            data-state={presence.state}
+            inert={!open}
             style={{ top: pos.top, left: pos.left, minWidth: Math.max(180, pos.minWidth) }}
-            className={cn('fixed z-50 animate-pop-in rounded-xl border border-border bg-surface p-1 text-sm shadow-pop', className)}
+            className={cn('fixed z-50 rounded-xl border border-border bg-surface p-1 text-sm shadow-pop', pos.above ? 'motion-pop' : 'motion-drop', className)}
           >
             {items.map((it, i) => {
               if (it.type === 'separator') return <div key={i} className="my-1 h-px bg-border" />;

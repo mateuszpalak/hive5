@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 import type { DiffHunk, DiffLine, DiffLineRange, ResultFileDiff } from '@hive/contracts';
-import { Badge, cn } from '@/ui';
+import { Badge, cn, Collapse } from '@/ui';
 import { FILE_CHANGE_LABELS, fileAnchor, inRange, lineAddress, nextSelection, rangeBetween, splitRows } from './diff-rows';
 import { reviewMessages } from './messages';
 
@@ -128,7 +128,7 @@ function FileSection({
           </span>
         </button>
       </h4>
-      {open && (
+      <Collapse open={open}>
         <div id={bodyId}>
           {file.binary ? (
             <p className="px-3 py-2 text-xs text-muted">{t('diff.binary')}</p>
@@ -144,7 +144,7 @@ function FileSection({
             </div>
           )}
         </div>
-      )}
+      </Collapse>
     </section>
   );
 }
