@@ -383,7 +383,9 @@ Migration `215_agents_limit_pause_chain_brake.sql`; contracts in `packages/contr
 
 - **Registry:** `STOP_RULES` in `packages/contracts/src/stop-rules.ts` (id, label,
   description, examples, matcher): force push (incl. `+ref`, `--force-with-lease`, `--mirror`),
-  remote branch deletion, `git reset --hard`, `git clean -f`, `git branch -D` on protected
+  remote branch deletion, a push to the default branch (`main`, `master` or the repository's
+  configured one; D58), merging a pull request (`gh pr merge`, `glab mr merge`, the merge
+  endpoints through `gh api` / `curl`; D58), `git reset --hard`, `git clean -f`, `git branch -D` on protected
   branches, history rewrite, `rm -rf` / `rm -r` beyond the workspace, destructive SQL and DB
   resets, production migrations, `kubectl delete` / `helm uninstall`, `terraform apply|destroy`
   (and tofu / terragrunt / pulumi / cdk), package publishing, `chmod -R 777`, `curl … | sh`,
@@ -409,7 +411,11 @@ Migration `215_agents_limit_pause_chain_brake.sql`; contracts in `packages/contr
 - **Known gaps:** protocol v1 devices still get `full` (they decide locally); scripts run from a
   file (`bash deploy.sh`, `make`, `npm run x` whose script is destructive) and git aliases from the
   user's own git config are not seen; obfuscation the analyser can't resolve (`eval "$X"` with an
-  unknown `X`) is not stopped.
+  unknown `X`) is not stopped. A push without a destination (`git push`) stops only when the
+  checked-out branch is known to be a default branch: `StopRules.check` reads `HEAD` of a
+  workspace on the server (`checkedOutBranch`), and a `git checkout` / `git switch` earlier in
+  the call counts too; on a device's workspace or after a `cd` it is unknown and does not stop.
+  A merge through a script, `--input file` or an HTTP client other than curl / HTTPie is not seen.
 
 ## Result review: versioned diff, "Accept this version" / "Revise" (PLQ-429, D28)
 

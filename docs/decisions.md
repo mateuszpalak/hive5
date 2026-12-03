@@ -69,6 +69,7 @@ follows in code and product), **links**.
 | [D52](#d52) | 2026-12-02 | Code review with another model than the author: "different from the author" rule, per-provider limits, one payer |
 | [D53](#d53) | 2026-12-02 | Agent isolation: native sandbox everywhere first, containers as an opt-in runner mode later |
 | [D54](#d54) | 2026-12-02 | External workspace tools (herdr, Orca, Rex) share one adapter layer and the D12/D46 rules; each is its own experimental feature, off by default |
+| [D58](#d58) | 2026-12-03 | Merging a pull request and pushing to the default branch are stop rules |
 
 ---
 
@@ -1299,3 +1300,31 @@ follows in code and product), **links**.
   Hive5 Core protocol change: the same `isolation.network` / `RunnerJob.network` object is sent.
   Supersedes nothing; extends D53 and D55.
 - **Links:** PLQ-562, PLQ-536, PLQ-555, PLQ-560, D5, D53, D55.
+
+<a id="d58"></a>
+## D58 (2026-12-03) Merging a pull request and pushing to the default branch are stop rules
+
+- **Context:** the "decide and report" proposal (PLQ-561) keeps merges and deploys as human
+  decisions, but before this change a merge or a push to `main` was an ordinary tool approval
+  that an "Always allow" rule or the Auto / Full autonomy level (D32) could pass. The owner
+  accepted answer e in PLQ-561 (2026-12-03): a separate stop rule for `gh pr merge` and for a
+  push to the default branch.
+- **Decision:**
+  - Two built-in stop rules (D33), so they wait for a person at every autonomy level and no
+    rule allows them: `pr_merge` (`gh pr merge` with any flags including `--auto`, `glab mr
+    merge`, the GitHub merge endpoints `pulls/<n>/merge` and `merges` and the GraphQL
+    `mergePullRequest` / `enablePullRequestAutoMerge` mutations called through `gh api`, `curl`
+    or HTTPie) and `git_push_default_branch` (a push whose destination is `main`, `master` or
+    the repository's configured default branch: `origin main`, `HEAD:main`,
+    `x:refs/heads/main`, a glob that covers it, `--all`).
+  - A push without a destination (`git push`, `git push origin`, `HEAD`) stops when the branch
+    checked out is known to be a default branch: from the workspace on the server (its git
+    `HEAD`) or from a `git checkout` / `git switch` earlier in the same call. When it can't be
+    known (a device's workspace, a `cd` elsewhere in the call) such a push does not stop, so
+    normal feature-branch pushes keep working.
+  - Not stopped: `gh pr merge --disable-auto`, `--help`, dry runs, pushes of other branches and
+    tags, read-only API calls.
+- **Consequences:** no migration. `PermissionEnv` gains optional `defaultBranch` and
+  `currentBranch`; `StopRules.check` fills them. Workflows or prompts that pushed to `main`
+  directly now ask a person each time.
+- **Links:** PLQ-561 (answer e), D5, D32, D33; `packages/contracts/src/stop-rules.ts`.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decideToolPermission, proposePermissionRules, permissionStopsWith, type PermissionRuleSpec, type PermissionToolCall } from './permission-rules.ts';
+import { decideToolPermission, proposePermissionRules, permissionStopsWith, type PermissionEnv, type PermissionRuleSpec, type PermissionToolCall } from './permission-rules.ts';
 import { analyzeShellCommand } from './shell-analysis.ts';
 import { matchStopRule, parseStopPattern, STOP_RULES, type CustomStopRuleSpec } from './stop-rules.ts';
 
@@ -227,11 +227,10 @@ describe('built-in stop rules', () => {
 
   it.each([
     'git push',
-    'git push origin main',
     'git push -u origin feature/x',
     'git push --set-upstream origin HEAD',
     'git push --tags',
-    'git push origin main # --force',
+    'git push origin feature # main',
     'git status && git log -5',
     'echo "git push --force"',
     'grep -r "git push -f" docs',
@@ -312,6 +311,180 @@ describe('built-in stop rules', () => {
 
   it('refuses commands too complex to check', () => {
     expect(stopOf(`echo ${'$('.repeat(12)}x${')'.repeat(12)}`)).toBe('unreadable_command');
+  });
+});
+
+describe('pushes to the default branch and pull request merges (D58)', () => {
+  const at = (branch: string | null, extra: Partial<PermissionEnv> = {}): PermissionEnv => ({ ...env, currentBranch: branch, ...extra });
+  const stopAt = (command: string, e: PermissionEnv) => matchStopRule(bash(command), e)?.id ?? null;
+
+  it.each([
+    // explicit destination
+    ['git push origin main', 'git_push_default_branch'],
+    ['git push origin master', 'git_push_default_branch'],
+    ['git push -u origin main', 'git_push_default_branch'],
+    ['git push --set-upstream origin main', 'git_push_default_branch'],
+    ['git push upstream main', 'git_push_default_branch'],
+    ['git push origin HEAD:main', 'git_push_default_branch'],
+    ['git push origin HEAD:refs/heads/main', 'git_push_default_branch'],
+    ['git push origin feature:main', 'git_push_default_branch'],
+    ['git push origin feature/x:refs/heads/master', 'git_push_default_branch'],
+    ['git push origin refs/heads/main', 'git_push_default_branch'],
+    ['git push origin feature main', 'git_push_default_branch'],
+    ['git push origin Main', 'git_push_default_branch'],
+    ['git push --follow-tags origin main', 'git_push_default_branch'],
+    ['git push origin main --tags', 'git_push_default_branch'],
+    ['git push -o ci.skip origin main', 'git_push_default_branch'],
+    ['git push --push-option ci.skip origin main', 'git_push_default_branch'],
+    ['git push --repo=origin main', 'git_push_default_branch'],
+    ['git push --no-verify origin main', 'git_push_default_branch'],
+    ['git push https://github.com/acme/app.git HEAD:main', 'git_push_default_branch'],
+    ["git push origin 'refs/heads/*:refs/heads/*'", 'git_push_default_branch'],
+    ['git push --all origin', 'git_push_default_branch'],
+    ['git push --branches', 'git_push_default_branch'],
+    // force and delete keep their own (earlier) rules
+    ['git push origin +x:refs/heads/main', 'git_force_push'],
+    ['git push -f origin main', 'git_force_push'],
+    ['git push origin --delete main', 'git_push_delete'],
+    // the branch checked out earlier in the same call
+    ['git checkout main && git push', 'git_push_default_branch'],
+    ['git checkout main; git merge feature; git push origin', 'git_push_default_branch'],
+    ['git switch master && git push origin HEAD', 'git_push_default_branch'],
+    ['git checkout -b main && git push -u origin', 'git_push_default_branch'],
+    ['git checkout --track origin/main && git push', 'git_push_default_branch'],
+    ['git switch -c feature && git checkout main && git push', 'git_push_default_branch'],
+    // chaining, wrappers, subshells, substitutions
+    ['npm test && git push origin main', 'git_push_default_branch'],
+    ['npm test; git push origin main', 'git_push_default_branch'],
+    ['(cd repo && git push origin main)', 'git_push_default_branch'],
+    ['bash -c "git push origin HEAD:main"', 'git_push_default_branch'],
+    ['sh -c "git checkout main && git push"', 'git_push_default_branch'],
+    ['echo "$(git push origin main)"', 'git_push_default_branch'],
+    ['sudo -u deploy git push origin main', 'git_push_default_branch'],
+    ['git -C ../repo push origin main', 'git_push_default_branch'],
+    ['B=main; git push origin $B', 'git_push_default_branch'],
+    ['$(echo git) push origin main', 'git_push_default_branch'],
+    ['ssh host "cd app && git push origin main"', 'git_push_default_branch'],
+    // merges
+    ['gh pr merge', 'pr_merge'],
+    ['gh pr merge 42', 'pr_merge'],
+    ['gh pr merge 42 --squash --delete-branch', 'pr_merge'],
+    ['gh pr merge --merge --admin 42', 'pr_merge'],
+    ['gh pr merge --auto --rebase', 'pr_merge'],
+    ['gh pr merge https://github.com/acme/app/pull/42 -s', 'pr_merge'],
+    ['gh pr merge 42 -R acme/app', 'pr_merge'],
+    ['gh -R acme/app pr merge 42', 'pr_merge'],
+    ['GH_TOKEN=x gh pr merge 42', 'pr_merge'],
+    ['gh pr checks 42 --watch && gh pr merge 42 --squash', 'pr_merge'],
+    ['bash -lc "gh pr merge 42"', 'pr_merge'],
+    ['gh api -X PUT repos/acme/app/pulls/42/merge', 'pr_merge'],
+    ['gh api --method PUT /repos/acme/app/pulls/42/merge -f merge_method=squash', 'pr_merge'],
+    ['gh api -XPUT repos/{owner}/{repo}/pulls/42/merge', 'pr_merge'],
+    ['gh api repos/acme/app/merges -f base=main -f head=feature', 'pr_merge'],
+    ['gh api graphql -f query=\'mutation { mergePullRequest(input: {pullRequestId: "x"}) { clientMutationId } }\'', 'pr_merge'],
+    ["gh api graphql -F id=x -f query='mutation($id: ID!) { enablePullRequestAutoMerge(input: {pullRequestId: $id}) { clientMutationId } }'", 'pr_merge'],
+    ['curl -X PUT -H "Authorization: Bearer $T" https://api.github.com/repos/acme/app/pulls/42/merge', 'pr_merge'],
+    ['curl --request PUT https://ghe.example.com/api/v3/repos/acme/app/pulls/42/merge', 'pr_merge'],
+    ['curl -d \'{"base":"main","head":"x"}\' https://api.github.com/repos/acme/app/merges', 'pr_merge'],
+    ['http PUT api.github.com/repos/acme/app/pulls/42/merge', 'pr_merge'],
+    ['glab mr merge 7', 'pr_merge'],
+    ['glab mr merge 7 --squash', 'pr_merge'],
+  ])('stops %s', (command, id) => {
+    expect(stopOf(command)).toBe(id);
+  });
+
+  it.each([
+    'git push',
+    'git push origin',
+    'git push origin HEAD',
+    'git push -u origin HEAD',
+    'git push origin feature',
+    'git push origin feature/main',
+    'git push origin main-fix',
+    'git push origin maintenance',
+    'git push origin hotfix/master-copy',
+    'git push origin main:feature',
+    'git push origin HEAD:refs/heads/feature',
+    'git push origin refs/tags/main',
+    'git push origin v1.0.0',
+    'git push origin --tags',
+    'git push --tags',
+    'git push --dry-run origin main',
+    'git push -n origin main',
+    "git push origin 'refs/heads/feature/*:refs/heads/feature/*'",
+    'git checkout main -- package.json && git push origin feature',
+    'git checkout main && git pull && git checkout -b feature && git push -u origin feature',
+    'git checkout main && git switch -c fix && git push',
+    'git checkout main && cd ../other && git push',
+    'git fetch origin main && git rebase origin/main && git push origin feature',
+    'git pull origin main',
+    'git merge main',
+    'git log origin/main..HEAD',
+    'git diff main',
+    'echo "git push origin main"',
+    "git commit -m 'merge to main later with gh pr merge'",
+    'gh pr create --base main --title x',
+    'gh pr view 42',
+    'gh pr checks 42',
+    'gh pr list --state merged',
+    'gh pr merge --help',
+    'gh pr merge 42 --disable-auto',
+    'gh pr status',
+    'gh api repos/acme/app/pulls/42/merge',
+    'gh api repos/acme/app/pulls/42',
+    'gh api -X PATCH repos/acme/app/pulls/42 -f title=x',
+    'gh api graphql -f query=\'query { repository(owner: "a", name: "b") { pullRequest(number: 1) { merged } } }\'',
+    'curl https://api.github.com/repos/acme/app/pulls/42/merge',
+    'curl -s https://api.github.com/repos/acme/app/pulls/42 | jq .merged',
+    'glab mr view 7',
+    'grep -rn "gh pr merge" docs',
+  ])('does not stop %s', (command) => {
+    expect(stopOf(command)).toBeNull();
+  });
+
+  it('a plain push stops when the workspace has the default branch checked out', () => {
+    for (const command of ['git push', 'git push origin', 'git push origin HEAD', 'git push -u origin @', 'git push --follow-tags', 'npm test && git push'])
+      expect(stopAt(command, at('main')), command).toBe('git_push_default_branch');
+    expect(stopAt('git push', at('master'))).toBe('git_push_default_branch');
+    for (const command of ['git push', 'git push origin HEAD', 'git push --tags', 'git push origin feature']) expect(stopAt(command, at('hive/agent-1/task-9')), command).toBeNull();
+    expect(stopAt('git push', at(null))).toBeNull();
+    // the call moves away first: another directory, another repository, another branch
+    expect(stopAt('cd ../other && git push', at('main'))).toBeNull();
+    expect(stopAt('git -C ../other push', at('main'))).toBeNull();
+    expect(stopAt('git switch -c feature && git push -u origin feature', at('main'))).toBeNull();
+    expect(stopAt('git checkout feature && git push', at('main'))).toBeNull();
+    expect(stopAt('git push --tags', at('main'))).toBeNull();
+  });
+
+  it("uses the repository's configured default branch besides main and master", () => {
+    const develop = at('develop', { defaultBranch: 'develop' });
+    expect(stopAt('git push origin develop', develop)).toBe('git_push_default_branch');
+    expect(stopAt('git push origin HEAD:refs/heads/develop', develop)).toBe('git_push_default_branch');
+    expect(stopAt('git push', develop)).toBe('git_push_default_branch');
+    expect(stopAt('git push origin main', develop)).toBe('git_push_default_branch');
+    expect(stopAt('git push origin develop', env)).toBeNull();
+    expect(stopAt('git push', at('develop'))).toBeNull();
+    expect(stopAt('git push origin trunk', at(null, { defaultBranch: 'refs/heads/trunk' }))).toBe('git_push_default_branch');
+  });
+
+  it('waits for a person at every autonomy level, and no rule allows it', () => {
+    for (const command of ['git push origin main', 'gh pr merge 42 --squash']) {
+      for (const autonomy of ['ask', 'auto', 'full'] as const)
+        expect(decideToolPermission(bash(command), [], env, { autonomy }), `${command} at ${autonomy}`).toMatchObject({ action: 'ask', reason: 'stop' });
+      expect(
+        decideToolPermission(
+          bash(command),
+          [
+            { kind: 'bash_exact', pattern: command },
+            { kind: 'bash_prefix', pattern: command.split(' ')[0]! },
+          ],
+          env,
+        ).action,
+      ).toBe('ask');
+      expect(proposePermissionRules(bash(command), env).ok).toBe(false);
+    }
+    expect(decideToolPermission(bash('git push origin feature'), [{ kind: 'bash_prefix', pattern: 'git push' }], env).action).toBe('allow');
+    expect(decideToolPermission(bash('git push origin feature'), [], env, { autonomy: 'full' }).action).toBe('allow');
   });
 });
 

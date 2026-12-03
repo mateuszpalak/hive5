@@ -113,6 +113,17 @@ export interface PermissionEnv {
   repoId?: Id | null;
   /** PLQ-458: the repository's name, used in the proposals' text */
   repoName?: string | null;
+  /**
+   * D58: the repository's configured default branch (besides main and master, which always count).
+   * Absent: only main and master count.
+   */
+  defaultBranch?: string | null;
+  /**
+   * D58: the branch checked out in `cwd` when the check runs. Absent or null: not known; a push
+   * without a destination (`git push`) then stops only when the call itself switched to the
+   * default branch first.
+   */
+  currentBranch?: string | null;
 }
 
 export const MAX_RULE_PATTERN = 2000;
