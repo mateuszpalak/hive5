@@ -1802,6 +1802,143 @@
           "$ref": "#/components/errors/Timeout"
         }
       ]
+    },
+    {
+      "name": "review.git",
+      "summary": "A git operation of a result review (§10.8, PLQ-572) in a repository inside the workspace roots: `snapshot` (the worktree as a tree, nothing written but objects), `commit` (a commit of `tree` on `parent` pinned by a hidden ref), `updateRef` / `deleteRef` (only refs/hive/runs|results|decisions/…), `branch`, `tree`, `hasCommit`, `files` (at most 300), `patches` (a prefix of `paths` fitting 640 KiB of serialized patch text, a file over 256 KiB has `patch: null`), `commitToBranch` (the accepted version becomes the next commit of the checked-out branch), `push` (only the checked-out branch, to origin), `origin`. No hooks, fsmonitor, external diff, textconv, signing or repository-defined clean filters run.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "cwd",
+          "schema": {
+            "type": "string"
+          },
+          "required": true
+        },
+        {
+          "name": "op",
+          "schema": {
+            "type": "string",
+            "enum": [
+              "snapshot",
+              "commit",
+              "updateRef",
+              "deleteRef",
+              "branch",
+              "tree",
+              "hasCommit",
+              "files",
+              "patches",
+              "commitToBranch",
+              "push",
+              "origin"
+            ]
+          },
+          "required": true
+        },
+        {
+          "name": "tree",
+          "schema": {
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "name": "parent",
+          "schema": {
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "name": "message",
+          "schema": {
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "name": "ref",
+          "schema": {
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "name": "sha",
+          "schema": {
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "name": "commit",
+          "schema": {
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "name": "from",
+          "schema": {
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "name": "to",
+          "schema": {
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "name": "paths",
+          "schema": {
+            "type": "array",
+            "maxItems": 300,
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "oldPath": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "path"
+              ]
+            }
+          },
+          "required": false
+        },
+        {
+          "name": "branch",
+          "schema": {
+            "type": "string"
+          },
+          "required": false
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/ReviewGitResult"
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/InvalidParams"
+        },
+        {
+          "$ref": "#/components/errors/ForbiddenPath"
+        },
+        {
+          "$ref": "#/components/errors/Internal"
+        }
+      ]
     }
   ],
   "components": {
@@ -3222,6 +3359,103 @@
           "runner",
           "isolation"
         ]
+      },
+      "ReviewGitResult": {
+        "type": "object",
+        "properties": {
+          "head": {
+            "type": "string"
+          },
+          "tree": {
+            "type": "string"
+          },
+          "sha": {
+            "type": "string"
+          },
+          "branch": {
+            "type": "string"
+          },
+          "exists": {
+            "type": "boolean"
+          },
+          "files": {
+            "type": "array",
+            "maxItems": 300,
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "oldPath": {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "change": {
+                  "type": "string",
+                  "enum": [
+                    "added",
+                    "modified",
+                    "deleted",
+                    "renamed"
+                  ]
+                },
+                "additions": {
+                  "type": "integer"
+                },
+                "deletions": {
+                  "type": "integer"
+                },
+                "binary": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "path",
+                "oldPath",
+                "change",
+                "additions",
+                "deletions",
+                "binary"
+              ]
+            }
+          },
+          "patches": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "patch": {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "path",
+                "patch"
+              ]
+            }
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": []
       },
       "ErrorReason": {
         "type": "string",

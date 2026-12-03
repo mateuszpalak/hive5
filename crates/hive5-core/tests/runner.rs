@@ -993,3 +993,124 @@ async fn judge_jobs_answer_by_request_id() {
     assert_eq!(failed["code"], "failed");
     assert!(failed["error"].as_str().unwrap().contains("boom"), "{failed}");
 }
+
+fn git_in(dir: &std::path::Path, args: &[&str]) -> String {
+    let out = std::process::Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(args)
+        .env("GIT_AUTHOR_NAME", "t")
+        .env("GIT_AUTHOR_EMAIL", "t@t")
+        .env("GIT_COMMITTER_NAME", "t")
+        .env("GIT_COMMITTER_EMAIL", "t@t")
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    String::from_utf8_lossy(&out.stdout).trim().to_string()
+}
+
+async fn review(ws: &mut Ws, id: &str, req: Value) -> Value {
+    let mut msg = req;
+    msg["t"] = json!("review.git");
+    msg["requestId"] = json!(id);
+    send(ws, msg).await;
+    recv_until(ws, |m| m["t"] == "review.git.result" && m["requestId"] == id).await.pop().unwrap()
+}
+
+/// PLQ-572 (§10.8, D60 i1): a server announcing `result_snapshots` gets the worktree snapshot taken
+/// before the run (`run.snapshot`, after `run.accepted`), drives versions, bounded diffs and the
+/// accepted commit with `review.git` in the mapped repository, and never in any other directory.
+#[tokio::test]
+async fn result_snapshots_on_the_device() {
+    let d = TestDaemon::start().await;
+    let server = Server::new().await;
+    let repo = d.path("shop");
+    std::fs::create_dir_all(&repo).unwrap();
+    git_in(&repo, &["init", "-q", "-b", "main"]);
+    std::fs::write(repo.join("pay.ts"), "export const a = 1;\n").unwrap();
+    git_in(&repo, &["add", "."]);
+    git_in(&repo, &["commit", "-q", "--no-gpg-sign", "-m", "init"]);
+    let head = git_in(&repo, &["rev-parse", "HEAD"]);
+    let mut c = configure(&d, &server, json!({"projects": {"p1": repo}})).await;
+    let (mut ws, _) = server.accept().await;
+    send(&mut ws, json!({"t": "hello", "deviceId": "dev-1", "protocol": 2, "features": ["seq", "resume", "approvals", "result_snapshots"]})).await;
+    let hello = recv(&mut ws).await;
+    assert!(hello["features"].as_array().unwrap().contains(&json!("result_snapshots")));
+
+    let run = uuid();
+    send(&mut ws, json!({"t": "run.start", "job": job(&run, "Hello", Some("p1"), "full", server.port)})).await;
+    let msgs = recv_until(&mut ws, |m| m["t"] == "run.done").await;
+    let kinds: Vec<&str> = msgs.iter().filter_map(|m| m["t"].as_str()).collect();
+    let accepted = kinds.iter().position(|k| *k == "run.accepted").unwrap();
+    let at = kinds.iter().position(|k| *k == "run.snapshot").expect("run.snapshot");
+    assert!(accepted < at, "{kinds:?}");
+    let snap = &msgs[at];
+    assert_eq!(snap["runId"], json!(run));
+    assert_eq!(snap["head"], json!(head));
+    assert_eq!(snap["branch"], "main");
+    let cwd = snap["cwd"].as_str().unwrap().to_string();
+    let start = snap["commit"].as_str().unwrap().to_string();
+    assert_eq!(git_in(&repo, &["rev-parse", &format!("refs/hive/runs/{run}")]), start);
+
+    // the agent's turn changed the worktree: the server records a version and reads its diff
+    std::fs::write(repo.join("pay.ts"), "export const a = 2;\n").unwrap();
+    let now = review(&mut ws, "r1", json!({"op": "snapshot", "cwd": cwd})).await;
+    let tree = now["result"]["tree"].as_str().unwrap().to_string();
+    let v1 = review(
+        &mut ws,
+        "r2",
+        json!({"op": "commit", "cwd": cwd, "tree": tree, "parent": head, "message": "Hive5: agent result v1", "ref": "refs/hive/results/rv/v1"}),
+    )
+    .await;
+    let v1 = v1["result"]["sha"].as_str().unwrap().to_string();
+    let files = review(&mut ws, "r3", json!({"op": "files", "cwd": cwd, "from": start, "to": v1})).await;
+    assert_eq!(files["result"]["files"], json!([{"path": "pay.ts", "oldPath": null, "change": "modified", "additions": 1, "deletions": 1, "binary": false}]));
+    let patches = review(&mut ws, "r4", json!({"op": "patches", "cwd": cwd, "from": start, "to": v1, "paths": [{"path": "pay.ts"}]})).await;
+    assert!(patches["result"]["patches"][0]["patch"].as_str().unwrap().contains("+export const a = 2;"));
+    assert_eq!(git_in(&repo, &["rev-parse", "HEAD"]), head, "the branch stays where it was");
+
+    // accepted: the version becomes the next commit of the checked-out branch
+    let done = review(&mut ws, "r5", json!({"op": "commitToBranch", "cwd": cwd, "tree": tree, "message": "Agent: result v1 (accepted by Ola)"})).await;
+    assert_eq!(done["result"]["branch"], "main");
+    assert_eq!(git_in(&repo, &["rev-parse", "HEAD"]), done["result"]["sha"].as_str().unwrap());
+    assert!(git_in(&repo, &["status", "--porcelain"]).is_empty());
+
+    // anything but a mapped repository, or a ref outside refs/hive, is refused
+    let other = d.path("other");
+    std::fs::create_dir_all(&other).unwrap();
+    git_in(&other, &["init", "-q"]);
+    let refused = review(&mut ws, "r6", json!({"op": "snapshot", "cwd": other})).await;
+    assert!(refused["error"].as_str().unwrap().contains("not a repository mapped"), "{refused}");
+    let refused = review(&mut ws, "r7", json!({"op": "updateRef", "cwd": cwd, "ref": "refs/heads/main", "sha": head})).await;
+    assert!(refused["error"].as_str().unwrap().contains("refs/hive"), "{refused}");
+
+    // the daemon method does the same for local clients (inside the workspace roots)
+    let local = c.call("review.git", json!({"op": "branch", "cwd": cwd})).await.unwrap();
+    assert_eq!(local["branch"], "main");
+    let err = c.call("review.git", json!({"op": "branch", "cwd": "/"})).await.unwrap_err();
+    assert!(err.to_string().contains("outside") || err.to_string().contains("not a git"), "{err}");
+}
+
+/// A server without `result_snapshots` gets no `run.snapshot` and no answer to `review.git`.
+#[tokio::test]
+async fn no_snapshot_for_older_servers() {
+    let d = TestDaemon::start().await;
+    let server = Server::new().await;
+    let repo = d.path("shop2");
+    std::fs::create_dir_all(&repo).unwrap();
+    git_in(&repo, &["init", "-q", "-b", "main"]);
+    git_in(&repo, &["commit", "-q", "--no-gpg-sign", "--allow-empty", "-m", "init"]);
+    let _c = configure(&d, &server, json!({"projects": {"p1": repo}})).await;
+    let (mut ws, _) = handshake(&server, 2).await;
+    let run = uuid();
+    send(&mut ws, json!({"t": "run.start", "job": job(&run, "Hello", Some("p1"), "full", server.port)})).await;
+    let msgs = recv_until(&mut ws, |m| m["t"] == "run.done").await;
+    assert!(msgs.iter().all(|m| m["t"] != "run.snapshot"));
+    send(&mut ws, json!({"t": "review.git", "requestId": "x", "op": "branch", "cwd": repo})).await;
+    let next = tokio::time::timeout(Duration::from_millis(800), ws.next()).await;
+    if let Ok(Some(Ok(Message::Text(t)))) = next {
+        let v: Value = serde_json::from_str(&t).unwrap();
+        assert_ne!(v["t"], "review.git.result", "{v}");
+    }
+    assert!(git_in(&repo, &["for-each-ref", "refs/hive"]).is_empty());
+}

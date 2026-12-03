@@ -62,6 +62,9 @@ pub const CAPABILITIES: &[&str] = &[
     "egress-mcp",
     // judge.run and the runner's judge.start: one short tool-less model turn (§10.7, PLQ-571)
     "judge",
+    // review.git: result review snapshots, bounded diffs and the accepted commit in a repository
+    // on this device (§10.8, PLQ-572)
+    "review-git",
 ];
 
 /// The Hive5 server REST/WS contract revision this build was written against
@@ -605,6 +608,7 @@ fn results(g: &mut SchemaGenerator) -> Map<String, Value> {
     put("claude.sessions", g.subschema_for::<ClaudeSessionsResult>().to_value());
     put("claude.read", g.subschema_for::<ClaudeReadResult>().to_value());
     put("judge.run", g.subschema_for::<crate::judge::JudgeResult>().to_value());
+    put("review.git", g.subschema_for::<crate::review_git::ReviewGitResult>().to_value());
     m
 }
 

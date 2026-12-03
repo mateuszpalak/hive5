@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import {
   DEFAULT_DEVICE_SANDBOX,
+  contractIssues,
+  deviceReviewResultSchemas,
   runnerJobSandbox,
   CLAUDE_SESSION_ID_RE,
   DEVICE_TOKEN_PREFIX,
@@ -59,6 +61,9 @@ import { generateUserCode, PAIRING_POLL_INTERVAL_S, PAIRING_TTL_MS, pairingToken
 import { DevicesRepo, type DeviceRecord } from './repo.ts';
 import { registerOrcaHandoffs } from './orca-handoff.ts';
 import { registerTailscale } from './tailscale-routes.ts';
+
+/** PLQ-572: how long a `review.git` request waits for the device (a snapshot of a large repository, a push) */
+const REVIEW_GIT_TIMEOUT_MS = 120_000;
 
 /** Runners service (contracts `RunnersService`, incl. the v2 orphan handler / protocol lookup). */
 export type RunnersServiceImpl = RunnersService & Required<Pick<RunnersService, 'devicesOf' | 'visibleDevices' | 'runRunnerDevices'>>;
@@ -292,6 +297,16 @@ export async function register(ctx: ModuleContext): Promise<void> {
       if (!role) return [];
       const list = await repo.listVisible(orgId, userId, roleAtLeast(role, 'admin'));
       return list.map((d) => ({ id: d.id, name: d.name, online: hub.isOnline(d.id), ownerId: d.ownerId }));
+    },
+    // PLQ-572 (D60 i1): result reviews of device runs; the device's answer is untrusted data
+    async reviewGit(deviceId, request, timeoutMs = REVIEW_GIT_TIMEOUT_MS) {
+      const raw = await hub.reviewGit(deviceId, request, timeoutMs);
+      const parsed = deviceReviewResultSchemas[request.op].safeParse(raw);
+      if (!parsed.success) {
+        ctx.log.warn({ deviceId, op: request.op, issues: contractIssues(parsed.error) }, 'dropped an invalid review.git answer from a runner');
+        throw new Error('The device sent an invalid answer');
+      }
+      return parsed.data as never;
     },
   };
   ctx.services.provide('runners', service);
