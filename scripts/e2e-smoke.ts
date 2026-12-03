@@ -34,7 +34,12 @@
  *   CLI, tests/fake_claude.py; `claude` = the real local Claude Code login, uses 2 real turns).
  *   With the fake CLI the device also checks the permission decisions on real tool calls: a
  *   "Always allow" rule created from an approval (D25), autonomy Auto (D32), a stop rule that
- *   waits for a person even with Full (D33) and a read-only plan-first run (D35).
+ *   waits for a person even with Full (D33) and a read-only plan-first run (D35), and "Decide and
+ *   report" (D57): the fake CLI calls request_decision / ask_choices through the run-scoped MCP, the
+ *   recommended options are recorded and reported (Inbox "Agent decisions"), "OK, keep it",
+ *   "Change to" (revision turn paid by the clicker, a second click 409), a flow budget park with
+ *   "Continue", a workflow decision point that takes the recommended edge and its "Change to"
+ *   revision run, and a personal API token refused (403).
  *
  * v3 parts (PLAN §15.1):
  * - reminders: create → fired (due) with a `reminder` notification; start the server with
@@ -1262,8 +1267,10 @@ async function devicePart(ala: Client): Promise<void> {
     });
     if (real) {
       skip('device: consent rule, autonomy Auto, stop rule over Full, plan-first', 'they need the fake CLI (SMOKE_CLAUDE points to the real Claude Code)');
+      skip('device: "Decide and report" (D57)', 'it needs the fake CLI (SMOKE_CLAUDE points to the real Claude Code)');
     } else {
       await deviceGovernance(ala, agent as Json, runOf);
+      await deviceDecideAndReport(ala, agent as Json, runOf);
     }
   } finally {
     const r = runner as ChildProcess | null;
@@ -1381,6 +1388,213 @@ async function deviceGovernance(ala: Client, agent: Json, runOf: (runId: string)
     if (!d['run']['finishedAt']) await ala.post(`/api/agents/runs/${run['id']}/cancel`, {}).catch(() => {});
     const refusal = eventsOf(d, 'thinking').find((e) => String(e['text'] ?? '').startsWith('"Plan first"'));
     return `run ${d['run']['status']}, ${refusal ? 'refused by the server' : 'refused by the runner (read-only)'}`;
+  });
+}
+
+/**
+ * PLQ-561 (D57) "Decide and report" on a device run. The fake CLI calls Hive5 tools through the
+ * run-scoped MCP (`hive:<tool>:<json>` lines, `wait:<sec>` keeps the turn open): the agent's own
+ * questions are decided with its recommended option, recorded and reported (Inbox), "OK, keep it"
+ * and "Change to" (first click wins, the clicker pays), the flow budget parks the run and
+ * "Continue" resumes it, and a personal API token cannot switch the mode on.
+ */
+async function deviceDecideAndReport(ala: Client, agent: Json, runOf: (runId: string) => Promise<Json>): Promise<void> {
+  const budget = { maxUnreviewedDecisions: 20, maxRuns: 50, maxWindowSharePercent: 60, maxDurationHours: 24 };
+  const longFlow = (b: Json = budget) => ({ mode: 'decide_and_report', budget: b, toolApprovalPolicy: 'wait', planFirstAtStart: false });
+  const hive = (tool: string, args: Json) => `hive:${tool}:${JSON.stringify(args)}`;
+  const finished = (runId: string, timeoutMs = 180_000) =>
+    waitUntil(
+      'device run finished',
+      async () => {
+        const d = await runOf(runId);
+        return d['run']['finishedAt'] ? d : null;
+      },
+      timeoutMs,
+    );
+  const decisionsOf = async (runId: string) => ala.get(`/api/agents/runs/${runId}/decisions`);
+  await ala.put('/api/me/features/inbox', { enabled: true }).catch(() => {});
+
+  let runId = '';
+  const decided = await check('decide and report: the agent decides its own questions, the run does not wait', async () => {
+    const prompt = [
+      hive('request_decision', {
+        question: `Which cache for the smoke (${RUN})?`,
+        options: [{ label: 'Redis' }, { label: 'In memory', recommended: true }],
+        reason: 'Enough for one process; no new service to run.',
+      }),
+      hive('ask_choices', {
+        question: 'Which log format?',
+        options: [{ label: 'JSON', recommended: true }, { label: 'Plain text' }],
+        reason: 'Machine readable, the rest of Hive5 logs JSON.',
+      }),
+    ].join('\n');
+    const { run } = await ala.post(`/api/agents/${agent['id']}/runs`, { prompt, longFlow: longFlow() }, 201);
+    runId = run.id;
+    const d = await finished(run.id);
+    assert(d['run']['status'] === 'succeeded', `run ${d['run']['status']}: ${d['run']['error'] ?? ''}`);
+    const result = String(d['run']['result'] ?? '');
+    assert((result.match(/"status":\s*"decided"/g) ?? []).length === 2, `the tools did not decide: ${result.slice(0, 400)}`);
+    assert(!(d['approvals'] as Json[]).length, 'the run asked for an approval');
+    const statuses = (d['events'] as Json[]).filter((e) => e['type'] === 'status').map((e) => (e['data'] ?? e)['status']);
+    assert(!statuses.includes('blocked'), `the run waited: ${statuses.join(',')}`);
+    const info = await decisionsOf(run.id);
+    assert(info['decisionMode'] === 'decide_and_report', `mode ${info['decisionMode']}`);
+    const list = info['decisions'] as Json[];
+    assert(list.length === 2, `${list.length} decisions recorded`);
+    const bySource = Object.fromEntries(list.map((x) => [x['source'], x])) as Record<string, Json>;
+    assert(bySource['request_decision']?.['chosenKey'] === 'B' && bySource['ask_choices']?.['chosenKey'] === 'A', `chosen ${list.map((x) => `${x['source']}=${x['chosenKey']}`).join(', ')}`);
+    assert(
+      list.every((x) => x['status'] === 'decided' && String(x['reason']).length > 0),
+      'a decision without a reason or not "decided"',
+    );
+    pages.push(['decide-and-report-run', `/agents/runs/${run.id}`]);
+    return `${list.map((x) => `${x['source']} → ${x['chosenKey']}`).join(', ')}, mode ${info['decisionMode']}`;
+  });
+  if (!decided) return;
+  const decisions = (await decisionsOf(runId))['decisions'] as Json[];
+  const keep = decisions.find((x) => x['source'] === 'ask_choices')!;
+  const change = decisions.find((x) => x['source'] === 'request_decision')!;
+
+  await check('decide and report: one Inbox item per flow under "Agent decisions", not under "Needs a decision"', async () => {
+    const conversationId = `flow:${runId}`;
+    const items = await waitUntil('agent decisions in the Inbox', async () => {
+      const r = (await ala.get('/api/dashboard/inbox?filter=agent_decisions'))['items'] as Json[];
+      const mine = r.filter((i) => i['conversationId'] === conversationId);
+      return mine.length ? mine : null;
+    });
+    assert(items.length === 1 && items[0]!['kind'] === 'agent_decision', `${items.length} items: ${items.map((i) => i['kind']).join(',')}`);
+    assert(items[0]!['needsAction'] === false, 'the item needs action');
+    const needs = (await ala.get('/api/dashboard/inbox?filter=needs_action'))['items'] as Json[];
+    assert(!needs.some((i) => i['conversationId'] === conversationId), 'the flow is listed under "Needs a decision"');
+    return String(items[0]!['title']);
+  });
+
+  await check('decide and report: "OK, keep it" confirms a decision', async () => {
+    const { decision } = await ala.post(`/api/agents/decisions/${keep['id']}/confirm`, {});
+    assert(decision['status'] === 'confirmed', `status ${decision['status']}`);
+    return `${keep['source']} ${decision['chosenKey']} → confirmed`;
+  });
+
+  await check('decide and report: "Change to" delivers a revision turn paid by the clicker, a second click gets 409', async () => {
+    const res = await ala.post(`/api/agents/decisions/${change['id']}/change`, { key: 'A', text: 'We already run Redis.', requestId: crypto.randomUUID() });
+    // first click wins: a different second click, while the revision runs, is refused
+    await ala.post(`/api/agents/decisions/${change['id']}/change`, { key: 'B', requestId: crypto.randomUUID() }, 409);
+    assert(res['payer']?.['id'] === ala.user['id'], `payer ${JSON.stringify(res['payer'])}`);
+    assert(['turn', 'new_run'].includes(res['delivery']), `delivery ${res['delivery']}`);
+    const revisionRunId = res['revisionRunId'] as string;
+    assert(revisionRunId, 'no revision run');
+    const after = await waitUntil(
+      'the change applied',
+      async () => {
+        const d = ((await decisionsOf(runId))['decisions'] as Json[]).find((x) => x['id'] === change['id']);
+        if (d?.['status'] === 'failed') throw new Error(`revision failed: ${JSON.stringify(d['change'] ?? {}).slice(0, 300)}`);
+        return d?.['status'] === 'applied' ? d : null;
+      },
+      180_000,
+    );
+    const revision = (await runOf(revisionRunId))['run'] as Json;
+    assert(revision['actingUserId'] === ala.user['id'], `revision acting user ${revision['actingUserId']}`);
+    assert(String(revision['prompt'] ?? '').includes('changed your decision'), `revision prompt: ${String(revision['prompt']).slice(0, 200)}`);
+    return `${res['delivery']} (run ${revisionRunId.slice(0, 8)}), ${after['change']?.['key'] ?? 'A'} applied, payer ${res['payer']['name']}`;
+  });
+
+  await check('decide and report: the flow budget parks the run (flow_budget), "Continue" resumes it', async () => {
+    const prompt = [hive('request_decision', { question: 'Which port?', options: [{ label: '8080', recommended: true }, { label: '9090' }], reason: 'The default of the tool.' }), 'wait:60'].join(
+      '\n',
+    );
+    const { run } = await ala.post(`/api/agents/${agent['id']}/runs`, { prompt, longFlow: longFlow({ ...budget, maxUnreviewedDecisions: 1 }) }, 201);
+    const pause = await waitUntil(
+      'flow budget pause',
+      async () => {
+        const d = await runOf(run.id);
+        if (d['run']['finishedAt']) throw new Error(`run finished: ${d['run']['status']} ${d['run']['result'] ?? d['run']['error'] ?? ''}`);
+        if (d['run']['status'] !== 'blocked') return null;
+        const p = (await ala.get(`/api/agents/runs/${run.id}/limit-pause`))['pause'] as Json | null;
+        return p && p['status'] === 'pending' ? p : null;
+      },
+      90_000,
+    );
+    assert(pause['reason'] === 'flow_budget', `pause reason ${pause['reason']}`);
+    await ala.post(`/api/agents/limit-pauses/${pause['id']}/decide`, { action: 'continue' });
+    const d = await finished(run.id);
+    assert(d['run']['status'] === 'succeeded', `resumed run ${d['run']['status']}: ${d['run']['error'] ?? ''}`);
+    const settled = (await ala.get(`/api/agents/limit-pauses/${pause['id']}`))['pause'] as Json;
+    assert(settled['status'] === 'continued', `pause ${settled['status']}`);
+    return `blocked on flow_budget → continued → ${d['run']['status']}`;
+  });
+
+  await check('decide and report: a workflow decision point takes the recommended edge and records a workflow_node decision', async () => {
+    const node = (id: string, kind: string, config: Json = {}, label = id) => ({ id, kind, label, position: { x: 0, y: 0 }, config });
+    const edge = (source: string, target: string, label?: string) => ({ id: `${source}->${target}`, source, target, ...(label ? { label } : {}) });
+    // the fake CLI answers the `reply:` line of the context (`\\n` = newline): the recommendation of option B
+    const recommendation = `reply:Checked both ways.\\n\`\`\`json\\n${JSON.stringify({ choice: 'B', reason: 'The careful path fits a release day.', impact: 'reversible' })}\\n\`\`\``;
+    const graph = {
+      nodes: [
+        node('start', 'start'),
+        node('pick', 'decision', { question: `Which way for the release (${RUN})?`, agentId: agent['id'], context: recommendation }, 'Pick a way'),
+        node('end_a', 'end', {}, 'Simple path done'),
+        node('end_b', 'end', {}, 'Careful path done'),
+      ],
+      edges: [edge('start', 'pick'), edge('pick', 'end_a', 'Keep it simple'), edge('pick', 'end_b', 'Be careful')],
+    };
+    const { workflow } = await ala.post('/api/workflows', { name: `Decide ${RUN}`, graph }, 201);
+    await ala.put(`/api/workflows/${workflow.id}/long-flow`, { longFlow: longFlow() });
+    const { run } = await ala.post(`/api/workflows/${workflow.id}/runs`, {}, 201);
+    const runOfWf = (id: string) => ala.get(`/api/workflows/runs/${id}`);
+    const stepOf = (d: Json, nodeId: string) =>
+      ((d['run']['steps'] as Json[]).filter((x) => x['nodeId'] === nodeId).sort((a, b) => Number(b['attempt']) - Number(a['attempt']))[0] ?? null) as Json | null;
+    const done = await waitUntil(
+      'workflow run settled',
+      async () => {
+        const d = await runOfWf(run.id);
+        return ['succeeded', 'failed', 'cancelled', 'blocked'].includes(d['run']['status']) ? d : null;
+      },
+      120_000,
+    );
+    const pick = stepOf(done, 'pick');
+    assert(done['run']['status'] === 'succeeded', `workflow run ${done['run']['status']}: ${JSON.stringify(pick?.['output'] ?? {}).slice(0, 300)}`);
+    const out = (pick?.['output'] ?? {}) as Json;
+    assert(out['decidedBy'] === 'agent' && out['choice'] === 'B' && out['mode'] === 'decide_and_report', `decision step ${JSON.stringify(out).slice(0, 300)}`);
+    assert(out['edgeId'] === 'pick->end_b', `the run took the edge ${String(out['edgeId'])}`);
+    const recorded = ((await decisionsOf(String(out['agentRunId'])))['decisions'] as Json[]).find((x) => x['id'] === out['agentDecisionId']);
+    assert(recorded?.['source'] === 'workflow_node' && recorded['workflowRunId'] === run.id && recorded['chosenKey'] === 'B', `decision ${JSON.stringify(recorded).slice(0, 300)}`);
+    pages.push(['decide-and-report-workflow', `/workflows/runs/${run.id}`]);
+
+    // "Change to" on the node's decision: a revision run of the workflow, started (and paid) by the clicker
+    const res = await ala.post(`/api/agents/decisions/${recorded['id']}/change`, { key: 'A', requestId: crypto.randomUUID() });
+    assert(res['delivery'] === 'workflow_revision' && res['revisionWorkflowRunId'], `delivery ${res['delivery']} ${res['revisionWorkflowRunId']}`);
+    assert(res['payer']?.['id'] === ala.user['id'], `payer ${JSON.stringify(res['payer'])}`);
+    const revision = await waitUntil(
+      'revision run settled',
+      async () => {
+        const d = await runOfWf(String(res['revisionWorkflowRunId']));
+        return ['succeeded', 'failed', 'cancelled', 'blocked'].includes(d['run']['status']) ? d : null;
+      },
+      120_000,
+    );
+    assert(revision['run']['status'] === 'succeeded', `revision ${revision['run']['status']}`);
+    const revOf = (revision['run']['revisionOf'] ?? {}) as Json;
+    assert(revOf['runId'] === run.id && revOf['nodeId'] === 'pick' && revOf['key'] === 'A' && revOf['previousKey'] === 'B', `revisionOf ${JSON.stringify(revOf)}`);
+    assert(revision['run']['startedBy']?.['id'] === ala.user['id'], `revision started by ${JSON.stringify(revision['run']['startedBy'])}`);
+    const revPick = (stepOf(revision, 'pick')?.['output'] ?? {}) as Json;
+    assert(revPick['choice'] === 'A' && revPick['decidedBy'] === 'person' && revPick['edgeId'] === 'pick->end_a', `revision decision step ${JSON.stringify(revPick).slice(0, 300)}`);
+    const applied = await waitUntil('the workflow change applied', async () => {
+      const d = ((await decisionsOf(String(out['agentRunId'])))['decisions'] as Json[]).find((x) => x['id'] === recorded['id']);
+      return d?.['status'] === 'applied' ? d : null;
+    });
+    return `B (recommended) recorded as workflow_node, changed to A → revision run ${String(res['revisionWorkflowRunId']).slice(0, 8)} (${applied['status']})`;
+  });
+
+  await check('decide and report: a personal API token cannot switch the mode on (403)', async () => {
+    const { token } = await ala.post('/api/me/tokens', { name: `decide ${RUN}` });
+    const res = await fetch(`${BASE}/api/agents/${agent['id']}/runs`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, 'x-hive-org': ala.orgId, 'content-type': 'application/json' },
+      body: JSON.stringify({ prompt: 'hi', longFlow: longFlow() }),
+    });
+    const text = await res.text();
+    assert(res.status === 403, `HTTP ${res.status}: ${text.slice(0, 200)}`);
+    return '403';
   });
 }
 
