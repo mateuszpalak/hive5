@@ -18,6 +18,7 @@ import type {
   WorkflowRun,
 } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../test/helpers.ts';
+import { FakeRunners } from '../../../test/fake-runners.ts';
 import { WorkflowEngine } from './engine.ts';
 import { normalizeGraph, validateGraph } from './graph.ts';
 import { workflowsInternals } from './index.ts';
@@ -90,6 +91,9 @@ async function decide(runId: Id, nodeId: string, decision: 'approve' | 'reject',
   return t.app.inject({ method: 'POST', url: `/api/workflows/runs/${runId}/approvals/${nodeId}`, headers: t.bearer(token), payload: { decision, ...(comment ? { comment } : {}) } });
 }
 
+const runners = new FakeRunners();
+let memberDevice: Id;
+
 beforeAll(async () => {
   t = await createTestApp({ modules: ['workflows'] });
   tasks = new FakeTasks(t.bus);
@@ -108,6 +112,10 @@ beforeAll(async () => {
   member = { token: b.token, id: b.user.id };
   const orgs = (await t.app.inject({ method: 'GET', url: '/api/orgs', headers: t.bearer(owner.token) })).json() as { orgs: { id: Id }[] };
   orgId = orgs.orgs[0]!.id;
+  // PLQ-574 (D60): automatic starts run on the author's sandboxed device
+  memberDevice = runners.add(member.id, orgId).id;
+  runners.add(owner.id, orgId);
+  t.services.provide('runners', runners.service());
   const p = await t.app.inject({ method: 'POST', url: '/api/projects', headers: t.bearer(owner.token), payload: { name: 'Hive5' } });
   projectId = (p.json() as { project: { id: Id } }).project.id;
   agents.add(agentFixture(orgId, 'writer', 'Writer'), (opts) => ({ result: `Document for: ${opts.prompt.split('\n')[0]}` }));
@@ -688,7 +696,8 @@ describe('engine', () => {
     const run = await waitFor(bySchedule.id, settled);
     expect(run.status).toBe('succeeded');
     expect(run.provenance?.onBehalfOfOwner).toBe(false);
-    expect(agents.callsFor('author-pays').at(-1)!.options).toMatchObject({ actingUserId: member.id, runnerTarget: 'server' });
+    // PLQ-574 (D60): on the author's device (any online one), no longer the server
+    expect(agents.callsFor('author-pays').at(-1)!.options).toMatchObject({ actingUserId: member.id, runnerTarget: `device:${memberDevice}` });
 
     // started by hand: the person who started it
     await waitFor((await start(workflowId)).id, settled);

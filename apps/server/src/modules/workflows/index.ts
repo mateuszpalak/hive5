@@ -45,6 +45,12 @@ export async function register(ctx: ModuleContext): Promise<void> {
     if (workflowRunId) await mod.engine.onFlowBudgetDecided({ workflowRunId, action, decidedBy });
   });
 
+  // PLQ-574 (D60, a1): a device of the author came online: steps waiting for it start again
+  ctx.bus.on('runner.device.changed', async ({ device }) => {
+    if (!device.online || device.revokedAt) return;
+    await mod.engine.resumeRunnerHolds(device).catch((err: unknown) => ctx.log.warn({ err, deviceId: device.id }, 'resuming steps waiting for a device failed'));
+  });
+
   // workflows installed from the marketplace become definitions (source: marketplace)
   const sync = async (orgId: string, slug: string) => {
     try {
@@ -72,6 +78,9 @@ export async function register(ctx: ModuleContext): Promise<void> {
     // v3: CI checks of open gates change without a decision: re-check them periodically
     const pollMs = ctx.config.modules.workflowGatePollMs;
     if (pollMs > 0) mod.engine.startGatePolling(pollMs);
+    // PLQ-574 (D60, a1): waits for the author's device end after 24 h (checked every minute)
+    mod.engine.startRunnerHoldSweep(60_000);
+    void mod.engine.expireRunnerHolds().catch((err: unknown) => ctx.log.warn({ err }, 'runner hold sweep failed'));
     if (resumed) ctx.log.info({ runs: resumed }, 'workflow runs resumed');
     // catch up with marketplace installs made while the module was down
     const marketplace = ctx.services.optional('marketplace');

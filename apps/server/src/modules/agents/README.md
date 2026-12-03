@@ -470,7 +470,7 @@ git plumbing in `review-git.ts`, service in `reviews.ts`, routes in `review-rout
   `refs/hive/results/<review>/v<n>` (the agent's branch, index and files are never touched). The
   first version opens the worktree's review with the start snapshot as its base, so files that were
   already dirty are not attributed to the agent. A run continued after a limit pause keeps its
-  first start snapshot. Device runs have no versions.
+  first start snapshot. Device runs: see below (PLQ-572).
 - **Decisions** (`POST /reviews/:id/accept|revise|merge {version}`) name the version; anything but
   the latest one is a 409. Accepting needs an app session (`client !== 'api'`: personal API tokens
   are refused) and read access to every run of the review. "Revise" (`revise {version, feedback,
@@ -489,6 +489,19 @@ git plumbing in `review-git.ts`, service in `reviews.ts`, routes in `review-rout
 - **Web**: run page tab "Result review" (`#przeglad`), the card under the agent's chat reply
   (slot `chat.agent-reply`), `review/ResultDiffView.tsx` (unified / side by side; accepts
   `selection` + `onSelectLines` for PLQ-431 line comments).
+- **Device runs (PLQ-572, D60 option i1)**: the device takes the start snapshot (`run.snapshot`,
+  feature `result_snapshots`, docs/HIVE5-CORE.md §10.8); `ResultReviews.beginDeviceRun` stores the
+  run's worktree as `device:<deviceId>:<path on the device>` (`deviceWorkspace` in contracts) with
+  the snapshot as `start_commit`. From then on everything above works unchanged: `ReviewGit`
+  (`reviewGitFor(ctx)`) sends each operation of such a worktree to the device through the runners
+  service (`review.git`, answers checked with `deviceReviewResultSchemas`) and pages the diff's
+  patches (640 KiB per answer, same 300 files / 256 KB / 2 MB limits). Decision checkpoints (D57,
+  `refs/hive/decisions/<id>`), line comments and the live "File changes" panel use the same path.
+  `merge` commits and pushes on the device with the person's own git credentials (the org's GitHub
+  token stays on the server). Offline device: the review stays, the diff answers 503
+  (`unavailable`). Known gaps: device runs in one mapped repository share its open review (no
+  worktree per task on a device); a parallel run in a temporary worktree and an imported Claude Code
+  conversation's folder get no review.
 
 ## Line comments → "Send to agent", live worktree changes (PLQ-431, D34)
 

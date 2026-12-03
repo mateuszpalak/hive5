@@ -68,9 +68,9 @@ import {
 import type { CoreApproval, Hive5CoreClient } from '@hive/hive5-core-client';
 import type { ProviderSession, ToolCallContext, ToolDefinition } from '@hive/plugin-sdk';
 import type { Localizable, ModuleContext, Tx } from '../../sdk.ts';
-import { badRequest, HttpError, notFound, REPO_ROOT, sm, renderLocalizable } from '../../sdk.ts';
+import { agentServerMode, badRequest, HttpError, notFound, REPO_ROOT, sm, renderLocalizable } from '../../sdk.ts';
 import { ActivityTracker, type ActivityEvent } from './activity.ts';
-import { isUnattended, runnerBlockedError, runnerChoice, runQueue, runStartMode } from './runner-choice.ts';
+import { isUnattendedStart, markStartMode, runnerBlockedError, runnerChoice, runQueue } from './runner-choice.ts';
 import type { ApprovalCenter, ApprovalOutcome } from './approvals.ts';
 import type { PermissionRules } from './permission-rules.ts';
 import type { StopRules } from './stop-rules.ts';
@@ -582,6 +582,9 @@ export class RunManager {
       if (command) return this.#ownerCommand(agent, { ...options, context }, command, callerRole);
     }
     await this.#assertInvocation(agent, options.actingUserId, callerRole, context, chatTrigger);
+    // D60 (b1): unattended or not, from the provenance the caller gave (workflows, automations),
+    // before it is derived for the agent below; kept on the run for `resume`
+    markStartMode(context, { handedOff: executorId !== options.actingUserId });
     const parent = chatTrigger?.parentRunId ? await repo.getRun(ctx.db, chatTrigger.parentRunId).catch(() => null) : null;
     context.provenance = deriveProvenance({
       agentOwnerId: agentOwnerId(agent),
@@ -714,30 +717,33 @@ export class RunManager {
     context: AgentRunContext;
   }): Promise<RunRunnerResolution & { choice: string | null }> {
     const runners = this.#d.ctx.services.optional('runners');
-    const candidates = runners?.runCandidates ? await runners.runCandidates(input.payerId, input.orgId) : { devices: [], preferredDeviceId: null };
+    const devices = runners?.runRunnerDevices ? await runners.runRunnerDevices(input.payerId, input.orgId) : [];
+    const preferredDeviceId = runners?.preferredDeviceOf ? await runners.preferredDeviceOf(input.payerId, input.orgId) : null;
     const serverMode = this.serverAgents;
-    const unattended = isUnattended(input.context.provenance);
+    const unattended = isUnattendedStart(input.context);
+    // h2: an unattended start whose caller chose no runner (workflows and automations always
+    // choose one since PLQ-574) stays on the server while the transitional mode is on, as before
+    // D60, and never lands on a device without the b1 check
+    if (unattended && serverMode && !input.option?.trim()) return { kind: 'server', pick: 'server_mode', choice: null };
     const carried = typeof input.context['runnerTarget'] === 'string' ? input.context['runnerTarget'] : null;
     const choice = runnerChoice({
       option: input.option,
       // the option was copied into the context above: only a carried value counts as carried
       context: input.option?.trim() ? null : carried,
       agent: input.agent.runnerTarget,
-      ownDeviceIds: new Set(candidates.devices.filter((d) => d.ownerId === input.payerId).map((d) => d.id)),
+      ownDeviceIds: new Set(devices.filter((d) => d.ownerId === input.payerId).map((d) => d.id)),
       serverMode,
       unattended,
     });
-    const start = runStartMode(unattended, choice, serverMode);
-    // the server runtime's own sandbox only matters for unattended starts (b1)
-    const server = serverMode ? (start === 'unattended' ? { sandbox: (await this.serverSandbox()) !== 'none', networkRestriction: false } : { sandbox: false, networkRestriction: false }) : null;
     const resolution = resolveRunRunner({
       payerUserId: input.payerId,
       choice,
-      preferredDeviceId: candidates.preferredDeviceId,
-      devices: candidates.devices,
-      start,
+      preferredDeviceId,
+      devices,
+      // b1: the same check workflows and automations made before they chose the device (PLQ-574)
+      start: unattended ? 'unattended' : 'attended',
       queue: runQueue(input.context),
-      serverMode: server,
+      serverMode: agentServerMode(this.#d.ctx.config),
     });
     return { ...resolution, choice };
   }
@@ -2153,15 +2159,23 @@ export class RunManager {
    * not restrict it), else the proxy with the effective allowlist and (PLQ-560) the origins of the
    * run's Hive5 MCP URLs (`mcpOrigins`).
    */
-  async #egressFor(agent: AgentDetails, options: { context: AgentRunContext }, mcpUrls: string[] = []): Promise<RunEgress | null> {
+  async #egressFor(agent: AgentDetails, options: { context: AgentRunContext }, mcpUrls: string[] = [], onDevice = false): Promise<RunEgress | null> {
     const egress = this.#d.egress;
-    if (!egress) return null;
+    // D60 (b1, PLQ-573): an unattended start on a device runs only with the network restriction,
+    // whatever the org, the project or the agent's "Network access" allow (the org / project
+    // allowlist and the default entries; never dropped for an older device)
+    const forced = onDevice && isUnattendedStart(options.context);
+    if (!egress) {
+      const defaults = { restricted: true, restrictedBy: null, entries: [], includeDefaults: true, allow: [], unmatchedRemovals: [] };
+      return forced ? { network: egressNetworkPolicy(defaults, mcpUrls)!, byDefault: false } : null;
+    }
     const ctxProject = options.context.projectId;
     const projectId = isUuid(ctxProject) ? ctxProject : ((await planRunRepo(this.#d.ctx, agent.orgId, options.context).catch(() => null))?.project.id ?? null);
     // PLQ-562: combined with the agent's own "Network access"
     const eff = await egress.effectiveForAgent(agent.orgId, projectId, agent);
+    if (forced && !eff.restricted) return { network: egressNetworkPolicy({ ...eff, restricted: true, includeDefaults: true }, mcpUrls)!, byDefault: false };
     const network = egressNetworkPolicy(eff, mcpUrls);
-    return network ? { network, byDefault: eff.restrictedBy === 'default' } : null;
+    return network ? { network, byDefault: forced ? false : eff.restrictedBy === 'default' } : null;
   }
 
   /**
@@ -2539,7 +2553,7 @@ export class RunManager {
       // PLQ-555 (D53): the device's session reaches the Hive5 MCP endpoint through the proxy too
       // (PLQ-560: its origin is pinned; #dispatch adapts the policy to what the device supports)
       const mcpUrl = runMcpUrls(ctx).public;
-      const network = (await this.#egressFor(agent, options, token ? [mcpUrl] : []))?.network ?? null;
+      const network = (await this.#egressFor(agent, options, token ? [mcpUrl] : [], true))?.network ?? null;
       const job: RunnerJob = {
         runId: live.runId,
         agentId: agent.id,
@@ -2628,7 +2642,7 @@ export class RunManager {
       const supports = (f: 'egress_proxy' | 'egress_mcp') => ctx.services.optional('runners')?.supportsFeature(deviceId!, f) ?? false;
       const [proxy, mcp] = [supports('egress_proxy'), supports('egress_mcp')];
       if (!proxy || !mcp) {
-        const byDefault = (await this.#egressFor(agent, options))?.byDefault ?? false;
+        const byDefault = (await this.#egressFor(agent, options, [], true))?.byDefault ?? false;
         if (byDefault) {
           job = { ...job, network: null };
           io.emit({ type: 'thinking', text: EGRESS_DEFAULT_DEVICE_OLD });
@@ -2662,7 +2676,7 @@ export class RunManager {
     agent: AgentDetails,
     io: RunIO,
     options: Pick<RunAgentOptions, 'actingUserId'> & { context: AgentRunContext },
-  ): ApprovalRelaySink & { progress(seq: number): void; isolation(info: { sandbox: AgentRunSandbox }): void } {
+  ): ApprovalRelaySink & { progress(seq: number): void; isolation(info: { sandbox: AgentRunSandbox }): void; snapshot: NonNullable<RunnerSink['snapshot']> } {
     const { ctx } = this.#d;
     let usage: TokenUsage | null = null;
     let seqTimer: NodeJS.Timeout | null = null;
@@ -2687,6 +2701,12 @@ export class RunManager {
       // PLQ-554: the OS sandbox the device's session got (the run page shows it)
       isolation: ({ sandbox }) => {
         void repo.updateRun(ctx.db, live.runId, { sandbox }).catch((err: unknown) => ctx.log.warn({ err, runId: live.runId }, 'could not record the sandbox of a device run'));
+      },
+      // PLQ-572 (D28, D60 i1): the device's snapshot before the run starts its result review
+      snapshot: (info) => {
+        void (this.#d.reviews?.beginDeviceRun(live.runId, info) ?? Promise.resolve()).catch((err: unknown) =>
+          ctx.log.warn({ err, runId: live.runId }, 'could not record the snapshot of a device run'),
+        );
       },
       // the last stored seq survives a server restart (resume without duplicates)
       progress: (seq) => {

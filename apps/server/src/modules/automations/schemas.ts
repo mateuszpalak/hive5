@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { AUTOMATION_POLL_MAX_INTERVAL_SECONDS, AUTOMATION_POLL_MIN_INTERVAL_SECONDS, jsonObjectSchema } from '@hive/contracts';
+import { AUTOMATION_POLL_MAX_INTERVAL_SECONDS, AUTOMATION_POLL_MIN_INTERVAL_SECONDS, jsonObjectSchema, runWhereSchema } from '@hive/contracts';
 import { INTERNAL_EVENTS } from './catalog.ts';
 import { validateFilter } from './filter.ts';
 import { validateSchedule } from './schedule.ts';
@@ -166,6 +166,8 @@ export const automationInputSchema: z.ZodType<AutomationInput> = z.object({
   ownerId: uuid.optional(),
   dedupeKey: z.string().max(500).optional(),
   catalogSlug: z.string().max(64).nullable().optional(),
+  /** PLQ-574 (D60, b2): one device of the owner, or null / 'my-device' = any online device of the owner */
+  runWhere: runWhereSchema.optional(),
 });
 
 export const automationPatchSchema = z.object({
@@ -177,5 +179,7 @@ export const automationPatchSchema = z.object({
   actions: z.array(actionSchema).min(1).max(10).superRefine(uniqueIds).optional(),
   ownerId: uuid.optional(),
   dedupeKey: z.string().max(500).optional(),
+  /** PLQ-574 (D60, b2): one device of the owner, or null / 'my-device' = any online device of the owner */
+  runWhere: runWhereSchema.optional(),
 });
 export type AutomationPatch = z.infer<typeof automationPatchSchema>;

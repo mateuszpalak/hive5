@@ -1,0 +1,733 @@
+//! Result reviews on the device (PLQ-572, D60 option i1; D28, D52, D57).
+//!
+//! The same git plumbing as the server's `apps/server/src/modules/agents/review-git.ts`, run in a
+//! repository on this device: a snapshot is the worktree written into a temporary index
+//! (`git add -A` honours .gitignore and info/exclude) and turned into a commit that only a hidden
+//! ref (`refs/hive/runs|results|decisions/…`) points to. The branch, the index and the files are
+//! never touched, except by `commitToBranch` (the accepted version) and `push` after a person
+//! accepted the result on the server.
+//!
+//! The server asks for each operation (`review.git` on `/ws/runner`, the daemon method of the same
+//! name, docs/HIVE5-CORE.md §10.8); the code never leaves the device except as the bounded diff a
+//! review shows (at most [`MAX_DIFF_FILES`] files, [`MAX_FILE_PATCH_BYTES`] per file, and
+//! [`MAX_PAGE_BYTES`] of serialized patch text per answer).
+//!
+//! Repository configuration is the agent's to write (it works in the repository), so nothing here
+//! runs a program the repository names: no hooks (`core.hooksPath=/dev/null`), no fsmonitor, no
+//! external diff or textconv, no commit signing, and the clean / process filters the repository's
+//! own config defines are switched off for the snapshot. Filters from the person's global config
+//! (git-lfs) stay. `push` uses the repository's remote and the person's credentials, as their own
+//! `git push` would.
+
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::time::Duration;
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use tokio::io::AsyncReadExt;
+
+/// files a diff lists at most (the server's limit, `MAX_DIFF_FILES` in review-git.ts)
+pub const MAX_DIFF_FILES: usize = 300;
+/// a file's patch above this is `tooLarge` (no hunks)
+pub const MAX_FILE_PATCH_BYTES: usize = 256 * 1024;
+/// serialized patch text in one `patches` answer (the server's websocket takes 1 MiB a message);
+/// the server asks again for the rest, up to its 2 MB total
+pub const MAX_PAGE_BYTES: usize = 640 * 1024;
+const MAX_MESSAGE_BYTES: usize = 4000;
+const MAX_PATH_BYTES: usize = 4096;
+const MAX_OUTPUT_BYTES: usize = 16 * 1024 * 1024;
+const GIT_TIMEOUT: Duration = Duration::from_secs(120);
+const PUSH_TIMEOUT: Duration = Duration::from_secs(180);
+const MAX_ERROR_CHARS: usize = 300;
+
+const IDENTITY: [(&str, &str); 4] =
+    [("GIT_AUTHOR_NAME", "Hive5"), ("GIT_AUTHOR_EMAIL", "hive5@localhost"), ("GIT_COMMITTER_NAME", "Hive5"), ("GIT_COMMITTER_EMAIL", "hive5@localhost")];
+/// config that keeps the repository's own programs out of every call
+const HARDEN: [&str; 8] = ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "commit.gpgSign=false", "-c", "core.quotePath=false"];
+const SAFE_DIFF: [&str; 5] = ["diff", "--no-ext-diff", "--no-textconv", "--no-color", "-M"];
+
+/// One `review.git` request (`op` names it; field names as on the wire).
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+#[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum ReviewOp {
+    /// the worktree as a tree (nothing is written but objects): `{head, tree}`
+    Snapshot,
+    /// a commit of `tree` on `parent`, pinned by the hidden `ref`: `{sha}`
+    Commit { tree: String, parent: String, message: String, r#ref: String },
+    /// point a hidden ref at a commit: `{}`
+    UpdateRef { r#ref: String, sha: String },
+    /// remove a hidden ref: `{}`
+    DeleteRef { r#ref: String },
+    /// the checked-out branch: `{branch}` (absent when HEAD is detached)
+    Branch,
+    /// the tree of a commit: `{tree}`
+    Tree { commit: String },
+    /// is the commit here: `{exists}`
+    HasCommit { sha: String },
+    /// changed files between two commits / trees: `{files}` (at most 300)
+    Files { from: String, to: String },
+    /// unified patches (3 lines of context) of some of those files: `{patches}`, a prefix of
+    /// `paths` that fits [`MAX_PAGE_BYTES`] (at least one)
+    Patches { from: String, to: String, paths: Vec<PatchPath> },
+    /// the accepted version: `tree` becomes the next commit of the checked-out branch: `{sha, branch}`
+    CommitToBranch { tree: String, message: String },
+    /// push the checked-out branch to `origin` (only that branch): `{}`
+    Push { branch: String },
+    /// the `origin` URL without credentials: `{url}` (absent without an origin)
+    Origin,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PatchPath {
+    pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub old_path: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum ReviewFileChangeKind {
+    Added,
+    Modified,
+    Deleted,
+    Renamed,
+}
+
+/// `ResultFileChange` in `@hive/contracts`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewFileChange {
+    pub path: String,
+    pub old_path: Option<String>,
+    pub change: ReviewFileChangeKind,
+    pub additions: u64,
+    pub deletions: u64,
+    pub binary: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewPatch {
+    pub path: String,
+    /// null: larger than 256 KiB (the review shows "too large")
+    pub patch: Option<String>,
+}
+
+/// The answer to a `review.git` request; which fields are set depends on `op` ([`ReviewOp`]).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewGitResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub head: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tree: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sha: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub branch: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exists: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub files: Option<Vec<ReviewFileChange>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub patches: Option<Vec<ReviewPatch>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+}
+
+/// The run's start snapshot (`run.snapshot`): the commit `refs/hive/runs/<runId>` points to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StartSnapshot {
+    pub commit: String,
+    pub head: String,
+    pub branch: Option<String>,
+}
+
+pub fn is_sha(s: &str) -> bool {
+    (40..=64).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+/// `refs/hive/runs|results|decisions/<id>[/<name>]`: the only refs a request may write.
+pub fn is_hidden_ref(r: &str) -> bool {
+    let Some(rest) = r.strip_prefix("refs/hive/") else { return false };
+    let mut parts = rest.split('/');
+    let kind_ok = matches!(parts.next(), Some("runs" | "results" | "decisions"));
+    let segs: Vec<&str> = parts.collect();
+    kind_ok
+        && r.len() <= 200
+        && (1..=2).contains(&segs.len())
+        && segs.iter().all(|s| {
+            !s.is_empty() && !s.starts_with('.') && !s.ends_with(".lock") && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || b == b'.')
+        })
+        && !r.contains("..")
+}
+
+fn check_sha(s: &str, what: &str) -> Result<(), String> {
+    if is_sha(s) {
+        Ok(())
+    } else {
+        Err(format!("Invalid {what}"))
+    }
+}
+
+fn check_ref(r: &str) -> Result<(), String> {
+    if is_hidden_ref(r) {
+        Ok(())
+    } else {
+        Err("Only Hive5 review refs (refs/hive/…) may be written".into())
+    }
+}
+
+fn check_message(m: &str) -> Result<(), String> {
+    if m.trim().is_empty() || m.len() > MAX_MESSAGE_BYTES || m.contains('\0') {
+        Err("Invalid commit message".into())
+    } else {
+        Ok(())
+    }
+}
+
+fn check_path(p: &str) -> Result<(), String> {
+    if p.is_empty() || p.len() > MAX_PATH_BYTES || p.contains('\0') {
+        Err("Invalid path".into())
+    } else {
+        Ok(())
+    }
+}
+
+fn clean_error(s: &str) -> String {
+    // never hand credentials of a remote URL back (`https://user:token@host`)
+    let mut out = String::new();
+    let mut rest = s.trim();
+    while let Some(i) = rest.find("://") {
+        let (head, tail) = rest.split_at(i + 3);
+        out.push_str(head);
+        let end = tail.find(|c: char| c.is_whitespace() || c == '/' || c == '\'' || c == '"').unwrap_or(tail.len());
+        let host = &tail[..end];
+        out.push_str(host.rsplit_once('@').map_or(host, |(_, h)| h));
+        rest = &tail[end..];
+    }
+    out.push_str(rest);
+    crate::util::truncate_chars(&out, MAX_ERROR_CHARS)
+}
+
+/// A repository on this device, with the overrides every git call there gets: the clean /
+/// process filters its own config names are switched off (`GIT_CONFIG_COUNT`, so they cover every
+/// command that may read the worktree: add, write-tree, reset …).
+pub struct Repo {
+    cwd: PathBuf,
+    env: Vec<(String, String)>,
+}
+
+impl Repo {
+    pub async fn open(cwd: &Path) -> Result<Repo, String> {
+        if !is_repository(cwd) {
+            return Err("The working directory is not a git repository".into());
+        }
+        let mut repo = Repo { cwd: cwd.to_path_buf(), env: Vec::new() };
+        let out = repo.run(&["config", "--local", "--name-only", "--get-regexp", r"^filter\..*\.(clean|process)$"], &[]).await.unwrap_or_default();
+        let keys: Vec<&str> = out.lines().filter(|l| !l.is_empty() && !l.contains('=') && l.len() < 300).take(50).collect();
+        let mut env = vec![("GIT_CONFIG_COUNT".to_string(), keys.len().to_string())];
+        for (i, k) in keys.iter().enumerate() {
+            env.push((format!("GIT_CONFIG_KEY_{i}"), (*k).to_string()));
+            env.push((format!("GIT_CONFIG_VALUE_{i}"), String::new()));
+        }
+        repo.env = env;
+        Ok(repo)
+    }
+
+    /// `git -C <cwd> <hardening> <args>`; stdout trimmed. `cap` bounds what is read: a longer
+    /// output gives `Ok(None)` (the process is killed).
+    async fn capped(&self, args: &[&str], env: &[(&str, &str)], cap: usize, timeout: Duration) -> Result<Option<String>, String> {
+        let mut cmd = tokio::process::Command::new("git");
+        cmd.arg("-C").arg(&self.cwd).args(HARDEN).args(args);
+        for k in [
+            "GIT_DIR",
+            "GIT_WORK_TREE",
+            "GIT_INDEX_FILE",
+            "GIT_OBJECT_DIRECTORY",
+            "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+            "GIT_CONFIG_PARAMETERS",
+            "GIT_EXTERNAL_DIFF",
+        ] {
+            cmd.env_remove(k);
+        }
+        cmd.env("GIT_TERMINAL_PROMPT", "0").env("GIT_OPTIONAL_LOCKS", "0").env("LC_ALL", "C");
+        for (k, v) in &self.env {
+            cmd.env(k, v);
+        }
+        for (k, v) in env {
+            cmd.env(k, v);
+        }
+        cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
+        let mut child = cmd.spawn().map_err(|e| format!("Cannot run git: {e}"))?;
+        let mut stdout = child.stdout.take().ok_or("git without stdout")?;
+        let mut stderr = child.stderr.take().ok_or("git without stderr")?;
+        let work = async {
+            let mut out = Vec::new();
+            let mut buf = vec![0u8; 64 * 1024];
+            loop {
+                let n = stdout.read(&mut buf).await.map_err(|e| e.to_string())?;
+                if n == 0 {
+                    break;
+                }
+                out.extend_from_slice(&buf[..n]);
+                if out.len() > cap {
+                    return Ok::<_, String>((out, true, String::new(), true));
+                }
+            }
+            let mut err = Vec::new();
+            let _ = (&mut stderr).take(64 * 1024).read_to_end(&mut err).await;
+            let status = child.wait().await.map_err(|e| e.to_string())?;
+            Ok((out, false, String::from_utf8_lossy(&err).into_owned(), status.success()))
+        };
+        let (out, over, err, ok) = tokio::time::timeout(timeout, work).await.map_err(|_| "git took too long".to_string())??;
+        if over {
+            return Ok(None);
+        }
+        if !ok {
+            let msg = clean_error(&err);
+            return Err(if msg.is_empty() { format!("git {} failed", args.first().copied().unwrap_or("")) } else { msg });
+        }
+        Ok(Some(String::from_utf8_lossy(&out).trim().to_string()))
+    }
+
+    async fn run(&self, args: &[&str], env: &[(&str, &str)]) -> Result<String, String> {
+        self.capped(args, env, MAX_OUTPUT_BYTES, GIT_TIMEOUT).await?.ok_or_else(|| "git output too large".to_string())
+    }
+
+    async fn head(&self) -> Result<String, String> {
+        self.run(&["rev-parse", "--verify", "HEAD^{commit}"], &[]).await.map_err(|_| "The repository has no commits".to_string())
+    }
+
+    /// The worktree as a tree: `(head, tree)`.
+    pub async fn snapshot(&self) -> Result<(String, String), String> {
+        let head = self.head().await?;
+        let index = std::env::temp_dir().join(format!("hive-review-{}.index", crate::util::uuid()));
+        let index_s = index.to_string_lossy().into_owned();
+        let env = [("GIT_INDEX_FILE", index_s.as_str())];
+        let result = async {
+            self.run(&["read-tree", &head], &env).await?;
+            self.run(&["add", "-A", "--", "."], &env).await?;
+            let hidden = self.skip_worktree_paths().await;
+            if !hidden.is_empty() {
+                let mut args = vec!["reset", "-q", head.as_str(), "--"];
+                args.extend(hidden.iter().map(String::as_str));
+                let _ = self.run(&args, &env).await;
+            }
+            self.run(&["write-tree"], &env).await
+        }
+        .await;
+        let _ = tokio::fs::remove_file(&index).await;
+        Ok((head, result?))
+    }
+
+    async fn skip_worktree_paths(&self) -> Vec<String> {
+        let out = self.run(&["ls-files", "-v", "-z"], &[]).await.unwrap_or_default();
+        out.split('\0').filter_map(|l| l.strip_prefix("S ")).map(str::to_string).collect()
+    }
+
+    async fn commit_on_ref(&self, tree: &str, parent: &str, message: &str, r: &str) -> Result<String, String> {
+        let sha = self.run(&["commit-tree", "--no-gpg-sign", tree, "-p", parent, "-m", message], &IDENTITY).await?;
+        self.run(&["update-ref", r, &sha], &[]).await?;
+        Ok(sha)
+    }
+
+    async fn branch(&self) -> Option<String> {
+        self.run(&["symbolic-ref", "--short", "-q", "HEAD"], &[]).await.ok().filter(|b| !b.is_empty())
+    }
+
+    async fn files(&self, from: &str, to: &str) -> Result<Vec<ReviewFileChange>, String> {
+        let mut a: Vec<&str> = SAFE_DIFF.to_vec();
+        a.extend(["--numstat", "-z", from, to]);
+        let numstat = self.run(&a, &[]).await?;
+        let mut b: Vec<&str> = SAFE_DIFF.to_vec();
+        b.extend(["--name-status", "-z", from, to]);
+        let status = self.run(&b, &[]).await?;
+        let stats = parse_numstat(&numstat);
+        let mut out: Vec<ReviewFileChange> = parse_name_status(&status)
+            .into_iter()
+            .map(|(path, change, old_path)| {
+                let (additions, deletions, binary) = stats.get(&path).copied().unwrap_or((0, 0, false));
+                ReviewFileChange { path, old_path, change, additions, deletions, binary }
+            })
+            .collect();
+        out.sort_by(|x, y| x.path.cmp(&y.path));
+        out.truncate(MAX_DIFF_FILES);
+        Ok(out)
+    }
+
+    async fn patches(&self, from: &str, to: &str, paths: &[PatchPath]) -> Result<Vec<ReviewPatch>, String> {
+        let mut out = Vec::new();
+        let mut used = 0usize;
+        for p in paths {
+            let mut args: Vec<&str> = SAFE_DIFF.to_vec();
+            args.extend(["-U3", from, to, "--"]);
+            if let Some(o) = &p.old_path {
+                args.push(o);
+            }
+            args.push(&p.path);
+            let raw = self.capped(&args, &[], MAX_FILE_PATCH_BYTES, GIT_TIMEOUT).await.unwrap_or(Some(String::new()));
+            // what the answer carries: JSON escaping can grow a patch, so it is measured serialized
+            let patch = raw.filter(|s| s.len() <= MAX_FILE_PATCH_BYTES).filter(|s| serde_json::to_string(s).map_or(0, |j| j.len()) <= 2 * MAX_FILE_PATCH_BYTES);
+            let size = patch.as_ref().map_or(0, |s| serde_json::to_string(s).map_or(0, |j| j.len())) + p.path.len() + 32;
+            if !out.is_empty() && used + size > MAX_PAGE_BYTES {
+                break;
+            }
+            used += size;
+            out.push(ReviewPatch { path: p.path.clone(), patch });
+        }
+        Ok(out)
+    }
+}
+
+pub fn is_repository(cwd: &Path) -> bool {
+    cwd.join(".git").exists()
+}
+
+/// The worktree of the repository at `cwd` as a tree: `(head, tree)`.
+pub async fn snapshot(cwd: &Path) -> Result<(String, String), String> {
+    Repo::open(cwd).await?.snapshot().await
+}
+
+/// The snapshot before a device run's first turn, kept on `refs/hive/runs/<runId>` (a run
+/// continued after a pause keeps the one from before its first turn).
+pub async fn start_snapshot(cwd: &Path, run_id: &str) -> Result<StartSnapshot, String> {
+    let r = format!("refs/hive/runs/{run_id}");
+    check_ref(&r)?;
+    let repo = Repo::open(cwd).await?;
+    if let Ok(commit) = repo.run(&["rev-parse", "--verify", "-q", &format!("{r}^{{commit}}")], &[]).await {
+        if is_sha(&commit) {
+            let head = repo.run(&["rev-parse", &format!("{commit}^")], &[]).await?;
+            return Ok(StartSnapshot { commit, head, branch: repo.branch().await });
+        }
+    }
+    let (head, tree) = repo.snapshot().await?;
+    let commit = repo.commit_on_ref(&tree, &head, "Hive5: state before the agent turn", &r).await?;
+    Ok(StartSnapshot { commit, head, branch: repo.branch().await })
+}
+
+/// Run one request in the repository at `cwd` (the caller checked that the server may name it).
+pub async fn execute(cwd: &Path, op: ReviewOp) -> Result<ReviewGitResult, String> {
+    let repo = Repo::open(cwd).await?;
+    let mut out = ReviewGitResult::default();
+    match op {
+        ReviewOp::Snapshot => {
+            let (h, t) = repo.snapshot().await?;
+            out.head = Some(h);
+            out.tree = Some(t);
+        }
+        ReviewOp::Commit { tree, parent, message, r#ref } => {
+            check_sha(&tree, "tree")?;
+            check_sha(&parent, "parent")?;
+            check_message(&message)?;
+            check_ref(&r#ref)?;
+            out.sha = Some(repo.commit_on_ref(&tree, &parent, &message, &r#ref).await?);
+        }
+        ReviewOp::UpdateRef { r#ref, sha } => {
+            check_ref(&r#ref)?;
+            check_sha(&sha, "commit")?;
+            repo.run(&["update-ref", &r#ref, &sha], &[]).await?;
+        }
+        ReviewOp::DeleteRef { r#ref } => {
+            check_ref(&r#ref)?;
+            repo.run(&["update-ref", "-d", &r#ref], &[]).await?;
+        }
+        ReviewOp::Branch => out.branch = repo.branch().await,
+        ReviewOp::Tree { commit } => {
+            check_sha(&commit, "commit")?;
+            out.tree = Some(repo.run(&["rev-parse", &format!("{commit}^{{tree}}")], &[]).await?);
+        }
+        ReviewOp::HasCommit { sha } => {
+            out.exists = Some(is_sha(&sha) && repo.run(&["cat-file", "-e", &format!("{sha}^{{commit}}")], &[]).await.is_ok());
+        }
+        ReviewOp::Files { from, to } => {
+            check_sha(&from, "base")?;
+            check_sha(&to, "version")?;
+            out.files = Some(repo.files(&from, &to).await?);
+        }
+        ReviewOp::Patches { from, to, paths } => {
+            check_sha(&from, "base")?;
+            check_sha(&to, "version")?;
+            if paths.is_empty() || paths.len() > MAX_DIFF_FILES {
+                return Err("Ask for 1 to 300 files".into());
+            }
+            for p in &paths {
+                check_path(&p.path)?;
+                if let Some(o) = &p.old_path {
+                    check_path(o)?;
+                }
+            }
+            out.patches = Some(repo.patches(&from, &to, &paths).await?);
+        }
+        ReviewOp::CommitToBranch { tree, message } => {
+            check_sha(&tree, "tree")?;
+            check_message(&message)?;
+            let branch = repo.branch().await.ok_or("The working directory is not on a branch")?;
+            let head = repo.run(&["rev-parse", "HEAD"], &[]).await?;
+            let sha = repo.run(&["commit-tree", "--no-gpg-sign", &tree, "-p", &head, "-m", &message], &IDENTITY).await?;
+            repo.run(&["update-ref", &format!("refs/heads/{branch}"), &sha, &head], &[]).await?;
+            repo.run(&["reset", "-q"], &[]).await?;
+            out.sha = Some(sha);
+            out.branch = Some(branch);
+        }
+        ReviewOp::Push { branch } => {
+            // only the branch the accepted version was committed to: the checked-out one
+            if repo.branch().await.as_deref() != Some(branch.as_str()) {
+                return Err("Only the checked-out branch can be pushed".into());
+            }
+            let spec = format!("refs/heads/{branch}:refs/heads/{branch}");
+            repo.capped(&["push", "origin", &spec], &[], MAX_OUTPUT_BYTES, PUSH_TIMEOUT).await.map_err(|e| format!("Could not push the branch: {e}"))?;
+        }
+        ReviewOp::Origin => {
+            out.url = repo.run(&["remote", "get-url", "origin"], &[]).await.ok().filter(|u| !u.is_empty()).map(|u| clean_error(&u));
+        }
+    }
+    Ok(out)
+}
+
+fn parse_name_status(raw: &str) -> Vec<(String, ReviewFileChangeKind, Option<String>)> {
+    let parts: Vec<&str> = raw.split('\0').filter(|s| !s.is_empty()).collect();
+    let mut out: Vec<(String, ReviewFileChangeKind, Option<String>)> = Vec::new();
+    let mut i = 0;
+    while i < parts.len() {
+        let code = parts[i];
+        i += 1;
+        if code.starts_with('R') || code.starts_with('C') {
+            let old = parts.get(i).copied().unwrap_or("").to_string();
+            let path = parts.get(i + 1).copied().unwrap_or("").to_string();
+            i += 2;
+            let renamed = code.starts_with('R');
+            out.retain(|(p, _, _)| *p != path);
+            out.push((path, if renamed { ReviewFileChangeKind::Renamed } else { ReviewFileChangeKind::Added }, renamed.then_some(old)));
+            continue;
+        }
+        let path = parts.get(i).copied().unwrap_or("").to_string();
+        i += 1;
+        let kind = match code {
+            "A" => ReviewFileChangeKind::Added,
+            "D" => ReviewFileChangeKind::Deleted,
+            _ => ReviewFileChangeKind::Modified,
+        };
+        out.retain(|(p, _, _)| *p != path);
+        out.push((path, kind, None));
+    }
+    out
+}
+
+/// `--numstat -z`: "<add>\t<del>\t<path>\0" or, for renames, "<add>\t<del>\t\0<old>\0<new>\0".
+fn parse_numstat(raw: &str) -> std::collections::HashMap<String, (u64, u64, bool)> {
+    let parts: Vec<&str> = raw.split('\0').collect();
+    let mut out = std::collections::HashMap::new();
+    let mut i = 0;
+    while i < parts.len() {
+        let entry = parts[i];
+        if entry.is_empty() {
+            i += 1;
+            continue;
+        }
+        let mut f = entry.splitn(3, '\t');
+        let (add, del, path) = (f.next().unwrap_or(""), f.next().unwrap_or(""), f.next().unwrap_or(""));
+        let target = if path.is_empty() {
+            i += 2;
+            parts.get(i).copied().unwrap_or("")
+        } else {
+            path
+        };
+        let binary = add == "-" && del == "-";
+        out.insert(target.to_string(), if binary { (0, 0, true) } else { (add.parse().unwrap_or(0), del.parse().unwrap_or(0), false) });
+        i += 1;
+    }
+    out
+}
+
+/// Canonical form of a mapped repository path (for comparing what the server names).
+pub fn canonical(p: &str) -> Option<PathBuf> {
+    let path = Path::new(p);
+    if !path.is_absolute() {
+        return None;
+    }
+    std::fs::canonicalize(path).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::process::Command;
+
+    fn sh(cwd: &Path, args: &[&str]) -> String {
+        let out = Command::new("git")
+            .arg("-C")
+            .arg(cwd)
+            .args(args)
+            .env("GIT_AUTHOR_NAME", "t")
+            .env("GIT_AUTHOR_EMAIL", "t@t")
+            .env("GIT_COMMITTER_NAME", "t")
+            .env("GIT_COMMITTER_EMAIL", "t@t")
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    }
+
+    fn repo() -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path();
+        sh(p, &["init", "-q", "-b", "main"]);
+        std::fs::create_dir_all(p.join("src")).unwrap();
+        std::fs::write(p.join("src/pay.ts"), "export const a = 1;\nexport const b = 2;\n").unwrap();
+        std::fs::write(p.join("README.md"), "hello\n").unwrap();
+        sh(p, &["add", "."]);
+        sh(p, &["commit", "-q", "-m", "init"]);
+        dir
+    }
+
+    #[test]
+    fn hidden_refs_and_shas_are_checked() {
+        assert!(is_hidden_ref("refs/hive/runs/1b2c-3d"));
+        assert!(is_hidden_ref("refs/hive/results/0f0e/v12"));
+        assert!(is_hidden_ref("refs/hive/decisions/abc"));
+        for bad in [
+            "refs/heads/main",
+            "refs/hive/other/x",
+            "refs/hive/runs/",
+            "refs/hive/runs/a/../b",
+            "refs/hive/runs/a b",
+            "refs/hive/runs/.x",
+            "refs/hive/runs/a/b/c",
+            "refs/hive/runs/x.lock",
+        ] {
+            assert!(!is_hidden_ref(bad), "{bad}");
+        }
+        assert!(is_sha(&"a".repeat(40)));
+        assert!(!is_sha("HEAD"));
+        assert!(!is_sha(&"g".repeat(40)));
+    }
+
+    #[test]
+    fn credentials_never_leave_in_errors() {
+        assert_eq!(
+            clean_error("fatal: unable to access 'https://bob:ghp_x@github.com/o/r.git/': 403"),
+            "fatal: unable to access 'https://github.com/o/r.git/': 403"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_run_snapshot_versions_and_a_bounded_diff_leave_the_branch_alone() {
+        let dir = repo();
+        let p = dir.path();
+        let before = sh(p, &["rev-parse", "HEAD"]);
+        let start = start_snapshot(p, "run-1").await.unwrap();
+        assert_eq!(start.head, before);
+        assert_eq!(start.branch.as_deref(), Some("main"));
+        // a second start (a run continued after a pause) keeps the first snapshot
+        std::fs::write(p.join("README.md"), "changed before resume\n").unwrap();
+        assert_eq!(start_snapshot(p, "run-1").await.unwrap().commit, start.commit);
+
+        std::fs::write(p.join("src/pay.ts"), "export const a = 1;\nexport const b = 3;\n").unwrap();
+        std::fs::write(p.join("src/new.ts"), "export {};\n").unwrap();
+        let snap = execute(p, ReviewOp::Snapshot).await.unwrap();
+        let (head, tree) = (snap.head.unwrap(), snap.tree.unwrap());
+        assert_eq!(head, before);
+        let v1 = execute(
+            p,
+            ReviewOp::Commit { tree: tree.clone(), parent: head, message: "Hive5: agent result v1".into(), r#ref: "refs/hive/results/r1/v1".into() },
+        )
+        .await
+        .unwrap()
+        .sha
+        .unwrap();
+        // the agent's branch and index are untouched
+        assert_eq!(sh(p, &["rev-parse", "HEAD"]), before);
+        assert!(sh(p, &["status", "--porcelain"]).contains("src/new.ts"));
+        assert_eq!(execute(p, ReviewOp::Tree { commit: v1.clone() }).await.unwrap().tree.unwrap(), tree);
+        assert_eq!(execute(p, ReviewOp::HasCommit { sha: v1.clone() }).await.unwrap().exists, Some(true));
+        assert_eq!(execute(p, ReviewOp::HasCommit { sha: "0".repeat(40) }).await.unwrap().exists, Some(false));
+
+        let files = execute(p, ReviewOp::Files { from: start.commit.clone(), to: v1.clone() }).await.unwrap().files.unwrap();
+        let names: Vec<(&str, ReviewFileChangeKind)> = files.iter().map(|f| (f.path.as_str(), f.change)).collect();
+        assert_eq!(
+            names,
+            vec![("README.md", ReviewFileChangeKind::Modified), ("src/new.ts", ReviewFileChangeKind::Added), ("src/pay.ts", ReviewFileChangeKind::Modified)]
+        );
+        assert_eq!((files[2].additions, files[2].deletions), (1, 1));
+        let paths: Vec<PatchPath> = files.iter().map(|f| PatchPath { path: f.path.clone(), old_path: f.old_path.clone() }).collect();
+        let patches = execute(p, ReviewOp::Patches { from: start.commit.clone(), to: v1.clone(), paths }).await.unwrap().patches.unwrap();
+        assert_eq!(patches.len(), 3);
+        assert!(patches[2].patch.as_deref().unwrap().contains("+export const b = 3;"));
+
+        // refs the server may not write
+        let refused = execute(p, ReviewOp::UpdateRef { r#ref: "refs/heads/main".into(), sha: v1.clone() }).await.unwrap_err();
+        assert!(refused.contains("refs/hive"));
+        execute(p, ReviewOp::DeleteRef { r#ref: "refs/hive/runs/run-1".into() }).await.unwrap();
+        assert!(sh(p, &["for-each-ref", "refs/hive/runs"]).is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_large_file_is_too_large_and_pages_stay_bounded() {
+        let dir = repo();
+        let p = dir.path();
+        let start = start_snapshot(p, "run-2").await.unwrap();
+        let line = "x".repeat(100);
+        std::fs::write(p.join("big.txt"), format!("{line}\n").repeat(4000)).unwrap();
+        for i in 0..6 {
+            std::fs::write(p.join(format!("mid{i}.txt")), format!("{line}\n").repeat(2000)).unwrap();
+        }
+        let repo = Repo::open(p).await.unwrap();
+        let (head, tree) = repo.snapshot().await.unwrap();
+        let v = repo.commit_on_ref(&tree, &head, "v1", "refs/hive/results/r2/v1").await.unwrap();
+        let files = repo.files(&start.commit, &v).await.unwrap();
+        let paths: Vec<PatchPath> = files.iter().map(|f| PatchPath { path: f.path.clone(), old_path: None }).collect();
+        let page = repo.patches(&start.commit, &v, &paths).await.unwrap();
+        assert_eq!(page[0].path, "big.txt");
+        assert!(page[0].patch.is_none(), "a 400 KB patch is too large");
+        assert!(page.len() < paths.len(), "a page stops before {MAX_PAGE_BYTES} bytes");
+        let carried: usize = page.iter().map(|x| x.patch.as_ref().map_or(0, String::len)).sum();
+        assert!(carried <= MAX_PAGE_BYTES);
+    }
+
+    #[tokio::test]
+    async fn the_accepted_version_becomes_the_next_commit_and_only_that_branch_is_pushed() {
+        let remote = tempfile::tempdir().unwrap();
+        sh(remote.path(), &["init", "-q", "--bare", "-b", "main"]);
+        let dir = repo();
+        let p = dir.path();
+        sh(p, &["remote", "add", "origin", &remote.path().to_string_lossy()]);
+        std::fs::write(p.join("src/pay.ts"), "export const a = 2;\n").unwrap();
+        let (_, tree) = snapshot(p).await.unwrap();
+        let done = execute(p, ReviewOp::CommitToBranch { tree: tree.clone(), message: "Agent: result v1 (accepted by Ola)".into() }).await.unwrap();
+        assert_eq!(done.branch.as_deref(), Some("main"));
+        assert_eq!(sh(p, &["rev-parse", "HEAD"]), done.sha.clone().unwrap());
+        assert!(sh(p, &["status", "--porcelain"]).is_empty(), "the index follows the commit");
+        assert!(execute(p, ReviewOp::Push { branch: "other".into() }).await.is_err());
+        execute(p, ReviewOp::Push { branch: "main".into() }).await.unwrap();
+        assert_eq!(sh(remote.path(), &["rev-parse", "main"]), done.sha.unwrap());
+        assert!(execute(p, ReviewOp::Origin).await.unwrap().url.is_some());
+    }
+
+    #[tokio::test]
+    async fn repository_programs_do_not_run() {
+        let dir = repo();
+        let p = dir.path();
+        let marker = p.join("..").join(format!("hive-filter-ran-{}", crate::util::uuid()));
+        let cmd = format!("sh -c 'touch {}; cat'", marker.display());
+        sh(p, &["config", "filter.evil.clean", &cmd]);
+        std::fs::write(p.join(".gitattributes"), "*.txt filter=evil\n").unwrap();
+        std::fs::write(p.join("a.txt"), "data\n").unwrap();
+        snapshot(p).await.unwrap();
+        assert!(!marker.exists(), "the repository's clean filter ran");
+    }
+
+    #[test]
+    fn requests_parse_from_the_wire() {
+        let op: ReviewOp =
+            serde_json::from_value(serde_json::json!({"op": "commit", "tree": "t", "parent": "p", "message": "m", "ref": "refs/hive/runs/x"})).unwrap();
+        assert_eq!(op, ReviewOp::Commit { tree: "t".into(), parent: "p".into(), message: "m".into(), r#ref: "refs/hive/runs/x".into() });
+        let op: ReviewOp =
+            serde_json::from_value(serde_json::json!({"op": "patches", "from": "a", "to": "b", "paths": [{"path": "x", "oldPath": "y"}]})).unwrap();
+        assert!(matches!(op, ReviewOp::Patches { .. }));
+        assert!(serde_json::from_value::<ReviewOp>(serde_json::json!({"op": "commitToBranch", "tree": "t", "message": "m"})).is_ok());
+        assert!(serde_json::from_value::<ReviewOp>(serde_json::json!({"op": "rm"})).is_err());
+    }
+}

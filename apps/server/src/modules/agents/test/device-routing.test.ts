@@ -187,4 +187,66 @@ describe('server mode off (D60)', () => {
     expect(blocked.run.error).toMatch(/came online within 30 minutes/);
     expect(payerBlockReason(blocked.run.error)).toBe('no_runner');
   });
+
+  it('runs an unattended start only with the sandbox and always with the network restriction (b1)', async () => {
+    const zofia = await t.login('zofia@example.com', 'Zofia');
+    // the org lets runs reach the network directly: an unattended start is restricted anyway
+    expect((await api('PUT', '/api/agents/egress', ola.token, { enforced: false, includeDefaults: true, allow: [], agentExtraDomains: false, agentFullAccess: false })).status).toBe(200);
+    const agent = (await api<{ agent: AgentDetails }>('POST', '/api/agents', ola.token, { name: 'Hooked', permissions: 'full' })).body.agent;
+    const agents = t.services.get('agents');
+    const webhook = { provenance: { kind: 'webhook' as const, onBehalfOfOwner: false } };
+
+    // a device that reports no sandbox: refused for the webhook start, before anything runs
+    const bare = await register(zofia.token, 'Bare');
+    const ws1 = new WebSocket(`${base.replace('http', 'ws')}/ws/runner`, { headers: { authorization: `Bearer ${bare.token}` } });
+    await new Promise<void>((resolve) => ws1.once('open', () => resolve()));
+    ws1.send(
+      JSON.stringify({
+        t: 'hello',
+        runnerVersion: '0.3.0',
+        os: 'linux',
+        protocol: 2,
+        features: ['seq', 'resume', 'approvals', 'egress_proxy', 'egress_mcp'],
+        sandbox: { kind: 'none', reason: 'test' },
+      }),
+    );
+    await online(zofia.token, bare.device.id, true);
+    const refused = await agents.runAgent(agent.id, { prompt: 'hook', actingUserId: zofia.user.id, runnerTarget: `device:${bare.device.id}`, context: webhook });
+    const r1 = await refused.done;
+    expect(r1.status).toBe('failed');
+    expect(r1.error).toMatch(/working sandbox/);
+    ws1.close();
+    await online(zofia.token, bare.device.id, false);
+
+    // a sandboxed device with the egress proxy: it runs, and the job carries the restriction
+    const boxed = await register(zofia.token, 'Boxed');
+    const messages: RunnerServerMessage[] = [];
+    const ws2 = new WebSocket(`${base.replace('http', 'ws')}/ws/runner`, { headers: { authorization: `Bearer ${boxed.token}` } });
+    ws2.on('message', (raw) => messages.push(JSON.parse(raw.toString()) as RunnerServerMessage));
+    await new Promise<void>((resolve) => ws2.once('open', () => resolve()));
+    ws2.send(
+      JSON.stringify({
+        t: 'hello',
+        runnerVersion: '0.3.0',
+        os: 'linux',
+        protocol: 2,
+        features: ['seq', 'resume', 'approvals', 'egress_proxy', 'egress_mcp'],
+        sandbox: { kind: 'bwrap', reason: null },
+      }),
+    );
+    await online(zofia.token, boxed.device.id, true);
+    const ran = await agents.runAgent(agent.id, { prompt: 'hook', actingUserId: zofia.user.id, runnerTarget: `device:${boxed.device.id}`, context: webhook });
+    const start = await waitFor(async () => messages.find((m): m is Extract<RunnerServerMessage, { t: 'run.start' }> => m.t === 'run.start' && m.job.runId === ran.runId));
+    expect(start.job.network).toMatchObject({ mode: 'proxy', includeDefaults: true });
+    ws2.send(JSON.stringify({ t: 'run.done', runId: ran.runId, status: 'succeeded', result: 'ok', error: null }));
+    expect((await ran.done).status).toBe('succeeded');
+
+    // the same person's attended run in an unrestricted org: no restriction forced
+    const attended = await agents.runAgent(agent.id, { prompt: 'me', actingUserId: zofia.user.id, runnerTarget: `device:${boxed.device.id}` });
+    const start2 = await waitFor(async () => messages.find((m): m is Extract<RunnerServerMessage, { t: 'run.start' }> => m.t === 'run.start' && m.job.runId === attended.runId));
+    expect(start2.job.network ?? null).toBeNull();
+    ws2.send(JSON.stringify({ t: 'run.done', runId: attended.runId, status: 'succeeded', result: 'ok', error: null }));
+    await attended.done;
+    ws2.close();
+  });
 });

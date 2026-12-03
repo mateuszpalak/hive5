@@ -10,8 +10,10 @@ import type {
   CoreSessionLifecycle,
   CoreSessionStatus,
   DeviceHerdrSettings,
+  DeviceReviewRequest,
   IsoDate,
   LocalSession,
+  ResultFileChange,
   RunGuardSpec,
   TokenUsage,
 } from '@hive/contracts';
@@ -645,6 +647,13 @@ export interface CoreMethods {
 
   /** PLQ-571 (§10.7): one short, tool-less model turn on this device's own provider login */
   'judge.run': { params: CoreJudgeParams; result: CoreJudgeResult };
+
+  /**
+   * PLQ-572 (§10.8): a git operation of a result review in a repository inside the workspace roots
+   * (snapshot on a hidden ref, bounded diff, the accepted commit, push); which result fields are set
+   * depends on `op`
+   */
+  'review.git': { params: DeviceReviewRequest; result: CoreReviewGitResult };
 }
 
 /** `judge.run` params (the `/ws/runner` `judge.start` job carries the same fields, §10.7) */
@@ -668,6 +677,18 @@ export interface CoreJudgeResult {
   /** the answer was longer and was cut */
   truncated: boolean;
   durationMs: number;
+}
+
+/** the answer to `review.git` (`ReviewGitResult` in the schema); fields per `op` (`deviceReviewResultSchemas` in contracts) */
+export interface CoreReviewGitResult {
+  head?: string;
+  tree?: string;
+  sha?: string;
+  branch?: string;
+  exists?: boolean;
+  files?: ResultFileChange[];
+  patches?: { path: string; patch: string | null }[];
+  url?: string;
 }
 
 export type CoreMethod = keyof CoreMethods & string;
