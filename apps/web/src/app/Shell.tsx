@@ -132,7 +132,8 @@ export function Shell() {
           <TopNav onOpenSidebar={() => setDrawer(true)} />
           <ServerContractBanner />
           <div className="relative flex min-h-0 flex-1 overflow-hidden">
-            <main id="main" tabIndex={-1} className="min-w-0 flex-1 overflow-auto bg-honeycomb outline-none [view-transition-name:hive-page]">
+            {/* no permanent view-transition-name: styles.css names it `hive-page` only during a route transition */}
+            <main id="main" tabIndex={-1} className="min-w-0 flex-1 overflow-auto bg-honeycomb outline-none">
               <Outlet />
             </main>
           </div>
