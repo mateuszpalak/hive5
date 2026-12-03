@@ -236,7 +236,7 @@ export interface AgentProfileSlotProps {
  * - `chat.dm.top`: pinned above the messages of a DM with an agent (new agent's setup checklist)
  * - `profile.agent`: an agent's profile outside the agent page (the chat's profile dialog, PLQ-463, D61)
  * - `workflow.run.decisions`: the agent decisions of a workflow run (run page, PLQ-561 part 6)
- * - `dashboard.limits`: cards below "My limits" on the Dashboard's Overview (team limits, D59)
+ * - `dashboard.limits`: actions in the header of the Dashboard's "My limits" card (the link to team limits, D59)
  * - `catalog.icon`   : the marketplace's logo of an app/provider (Settings → AI accounts, Integrations); render
  *   only the first entry (`slotEntries('catalog.icon')[0]`) and keep a fallback
  */
@@ -248,8 +248,9 @@ export interface WorkflowRunDecisionsSlotProps {
 }
 
 /**
- * Props of `dashboard.limits`: cards right below "My limits" on the Dashboard's Overview (the team
- * module's "Team limits", D59). Nothing to pass: entries read their own data.
+ * Props of `dashboard.limits`: compact actions in the header of the Dashboard's "My limits" card (the
+ * team module's "Team limits" link with its pending-requests badge, D59). Nothing to pass: entries read
+ * their own data.
  */
 export type DashboardLimitsSlotProps = Record<string, never>;
 
