@@ -39,6 +39,7 @@ import {
   type AgentRunResult,
   type Attachment,
   type Id,
+  type FlowBudgetStop,
   type LimitPause,
   type LimitPauseReason,
   type LimitPauseWindow,
@@ -103,12 +104,14 @@ import { aggregateStatus } from './status.ts';
 import { buildHiveTools, type HiveToolsContext } from './tools.ts';
 import { listOpenQuestions, MAX_OPEN_QUESTIONS, openQuestionsText } from './open-questions.ts';
 import { isPendingSuggestion, replyStylePerson } from './learning.ts';
-import { createPause, duePauses, getPause, openPauseOf, pauseLink, pauseNoticeLink, pauseTitleMessage, settlePause } from './limit-pause.ts';
+import { AFTER_RESET_MS, createPause, duePauses, flowPauseWindow, getPause, openPauseOf, pauseLink, pauseNoticeLink, pauseTitleMessage, settlePause, UNKNOWN_RESET_MS } from './limit-pause.ts';
 import { resolveRunModel } from './run-model.ts';
 import { RUNNER_SERVER, type AgentDetails } from './types.ts';
 import { channelPlanFirst, createPlan, pendingPlanOf, planNoticeLink, settlePlan } from './plans.ts';
 import { checkLongFlowRequest, getRunLongFlow, insertRunLongFlow, recordDecision } from './decide-and-report.ts';
 import { bindFinishRun, recordRefusal, refusalFor, takeGrant } from './refuse-and-continue.ts';
+import type { FlowBudgets } from './flow-budget.ts';
+import { flowHitMessage } from './flow-budget.ts';
 import { exitPlanModeText, guardToolsWhilePlanning, PLAN_READ_ONLY_REFUSAL, PLAN_SUBMITTED_MESSAGE, submitPlanTool } from './plan-tools.ts';
 import type { WorkspaceInfo, WorkspaceManager } from './workspace.ts';
 import { askForRepo, deviceCannotRunRepo, isUuid, planRunRepo, runnerJobRepo, type RunRepoPlan } from './repo-routing.ts';
@@ -140,6 +143,10 @@ export const LIMIT_RESUME_PROMPT =
 function limitRestartPrompt(prompt: string): string {
   return `${prompt}\n\n(Note: the previous attempt at this work was paused at 95% of the Claude limit. Check what was already done in the working directory and finish the task.)`;
 }
+
+/** PLQ-561 PR 7 (D57): "Continue (+N)" of a run parked at its flow budget */
+export const FLOW_BUDGET_RESUME_PROMPT =
+  'Your work was paused because the long flow reached its budget (agent decisions nobody has reviewed, runs, share of the limit or time). The person whose limit pays raised the budget: continue the task from where it stopped (check the state of the working directory and what was already done).';
 
 /** PLQ-436: "Continue" of a run a restart interrupted (its provider session is resumed) */
 export const RESTART_RESUME_PROMPT =
@@ -192,6 +199,12 @@ export class LiveRun implements AgentRunHandle {
   /** F7: "Continue now": the person accepted spending the rest of the window */
   limitOverride = false;
   limitCheckedAt = 0;
+  /** PLQ-561 PR 7 (D57): the run's flow reached its budget; the run parks after the current step */
+  flowPausing: { flowId: Id; stop: FlowBudgetStop } | null = null;
+  /** PLQ-561 PR 7: a flow budget check is in flight (step boundaries come faster than the check) */
+  flowChecking = false;
+  /** PLQ-561 PR 7: not a decide-and-report run (no flow budget to check) */
+  noFlow = false;
   /** F7: provider session a continued run resumes, and the key of its new execution */
   resumeSessionId: string | null = null;
   executionKey: string | null = null;
@@ -381,6 +394,8 @@ export interface RunManagerDeps {
   reviews?: ResultReviews | null;
   /** PLQ-555 (D53): the egress allowlist of runs (org policy and project overrides) */
   egress?: Egress | null;
+  /** PLQ-561 PR 7 (D57): the flow budget of decide-and-report runs */
+  flowBudgets?: FlowBudgets | null;
 }
 
 /** PLQ-555: why a restricted run cannot start where it was sent (never silently unrestricted) */
@@ -1179,7 +1194,11 @@ export class RunManager {
         persistChain = persistChain.then(() => repo.insertRunEvent(ctx.db, runId, n, event)).catch((err: unknown) => ctx.log.warn({ err, runId }, 'persisting run event failed'));
         this.#trackActivity(runId, agent.id, n, event);
         // F7: a finished tool call or turn is a safe place to stop when the payer's limit is nearly gone
-        if (event.type === 'tool_result' || event.type === 'usage') void this.#atStepBoundary(live, agent);
+        if (event.type === 'tool_result' || event.type === 'usage') {
+          void this.#atStepBoundary(live, agent);
+          // PLQ-561 PR 7 (D57): the same place stops a decide-and-report flow at its budget
+          void this.#flowAtStepBoundary(live, agent);
+        }
       },
       setStatus: async (status: RunStatus, alongside?: (tx: Tx) => Promise<void>) => {
         live.status = status;
@@ -1237,6 +1256,9 @@ export class RunManager {
     if (live.planSubmitted && !live.abort.signal.aborted) return this.#parkForPlan(live, agent, io, out);
     // F7: the run was stopped at a step boundary near the payer's limit: it waits instead of ending
     if (live.limitPausing && !live.abort.signal.aborted && out.status !== 'succeeded') return this.#park(live, agent, io, out);
+    // PLQ-561 PR 7 (D57): the run's flow reached its budget: it waits for the payer or an admin
+    if (live.flowPausing && !live.abort.signal.aborted && out.status !== 'succeeded') return this.#park(live, agent, io, out, 'flow_budget');
+    live.flowPausing = null;
     // PLQ-436: a Hive5 Core / device restart interrupted the turn; it waits for "Continue"
     if (out.interrupted === 'restart' && !live.abort.signal.aborted && out.status !== 'succeeded') return this.#park(live, agent, io, out, 'restart');
     live.limitPausing = null;
@@ -1376,20 +1398,75 @@ export class RunManager {
     await live.execution?.interrupt(`Paused at ${LIMIT_PAUSE_PERCENT}% of the limit`).catch(() => {});
   }
 
+  /**
+   * PLQ-561 PR 7 (D57): after a tool result or a finished turn of a decide-and-report run: when its
+   * flow reached a limit of its budget (unreviewed decisions, runs, window share, duration), or
+   * another run of the flow parked it, stop the run here; `#finalize` parks it on a `flow_budget`
+   * pause. A flow that was ended stops the run for good.
+   */
+  async #flowAtStepBoundary(live: LiveRun, agent: Pick<AgentDetails, 'id' | 'provider'>): Promise<void> {
+    const flows = this.#d.flowBudgets;
+    const idle = () => live.noFlow || live.flowChecking || live.flowPausing !== null || live.limitPausing !== null || live.parked || live.finished || live.abort.signal.aborted;
+    if (!flows || idle()) return;
+    live.flowChecking = true;
+    let verdict: Awaited<ReturnType<FlowBudgets['checkRun']>>;
+    try {
+      verdict = await flows.checkRun(live.runId, { payerId: live.executorUserId, provider: agent.provider || 'claude' });
+    } catch (err) {
+      this.#d.ctx.log.warn({ err, runId: live.runId }, 'checking the flow budget failed');
+      return;
+    } finally {
+      live.flowChecking = false;
+    }
+    if (verdict === null) {
+      live.noFlow = true;
+      return;
+    }
+    if (verdict.kind === 'ok' || live.flowPausing !== null || live.limitPausing !== null || live.parked || live.finished || live.abort.signal.aborted) return;
+    if (verdict.kind === 'ended') {
+      await live.cancel('The flow was ended at its budget');
+      return;
+    }
+    live.flowPausing = { flowId: verdict.flowId, stop: verdict.stop };
+    this.#ios.get(live.runId)?.emit({ type: 'thinking', text: 'The flow reached its budget; pausing the work after the finished step.' });
+    await live.session?.interrupt().catch(() => {});
+    await live.execution?.interrupt('Paused at the flow budget').catch(() => {});
+  }
+
   /** The stopped run waits for a person: no session, status `blocked`, a pause card. */
   async #park(live: LiveRun, agent: AgentDetails, io: RunIO, out: { providerSessionId?: string | null }, reason: LimitPauseReason = 'limit'): Promise<void> {
     const { runId } = live;
-    const hit = reason === 'restart' ? RESTART_PAUSE_WINDOW : live.limitPausing!;
+    const flow = reason === 'flow_budget' ? live.flowPausing : null;
+    const hit = reason === 'restart' ? RESTART_PAUSE_WINDOW : flow ? flowPauseWindow(flow.stop) : live.limitPausing!;
     live.limitPausing = null;
+    live.flowPausing = null;
     await this.#detachParked(live, out);
     // PLQ-520: the pause card and the `blocked` status are written together. Before, the card was
     // visible (listed, decidable) for a moment while the run still read `running`, and a
     // "Continue now" in that gap was refused with `not_paused`.
     const parked: { pause?: LimitPause } = {};
     await io.setStatus('blocked', async (tx) => {
-      parked.pause = await createPause(tx, { runId, orgId: agent.orgId, agentId: agent.id, payerId: live.executorUserId, actingUserId: live.actingUserId, window: hit, reason });
+      parked.pause = await createPause(tx, { runId, orgId: agent.orgId, agentId: agent.id, payerId: live.executorUserId, actingUserId: live.actingUserId, window: hit, reason, flow });
     });
-    const pause = parked.pause!;
+    let pause = parked.pause!;
+    if (flow) {
+      // the flow waits on this run's pause; the payer (or an admin) decides "Continue (+N)" or "End"
+      await this.#d.flowBudgets?.markRunParked(flow.flowId, flow.stop, runId).catch((err: unknown) => this.#d.ctx.log.warn({ err, runId }, 'parking the flow failed'));
+      const first = flow.stop.hits[0];
+      io.emit({ type: 'thinking', text: 'Paused at the flow budget. The work waits for a decision: continue with a larger budget, or end the flow.' });
+      await io.flush();
+      await this.emitPause(pause);
+      for (const userId of new Set([live.executorUserId, live.actingUserId])) {
+        await this.#notify(userId, { kind: 'approval', title: pauseTitleMessage(pause), body: first ? flowHitMessage(first) : pause.title, link: pauseNoticeLink(pause) });
+      }
+      return;
+    }
+    // PLQ-561 PR 7 (proposal 3.7 C): "Resume after reset" chosen up front when the flow was started
+    const longFlow = reason === 'limit' ? await getRunLongFlow(this.#d.ctx.db, runId).catch(() => null) : null;
+    if (longFlow?.resumeAfterReset) {
+      const at = pause.resetsAt ? new Date(new Date(pause.resetsAt).getTime() + AFTER_RESET_MS) : new Date(Date.now() + UNKNOWN_RESET_MS);
+      pause = (await settlePause(this.#d.ctx.db, pause.id, 'scheduled', { by: longFlow.enabledBy, resumeAt: at.toISOString() })) ?? pause;
+    }
     if (reason === 'restart') {
       io.emit({ type: 'thinking', text: 'Interrupted by a Hive5 restart. The work waits until you resume it ("Continue") or cancel it.' });
       await io.flush();
@@ -1501,6 +1578,13 @@ export class RunManager {
     live.limitHit = null;
     live.limitCheckedAt = Date.now();
     const restart = reason === 'restart';
+    if (reason === 'flow_budget') {
+      // PLQ-561 PR 7: the payer (or an admin) raised the flow budget; the 95 % guard keeps watching
+      live.limitOverride = false;
+      const prompt = row?.providerSessionId ? FLOW_BUDGET_RESUME_PROMPT : `${run.prompt}\n\n(Note: ${FLOW_BUDGET_RESUME_PROMPT})`;
+      await this.#resumeParked(h, prompt, 'Continuing the work with a larger flow budget.');
+      return;
+    }
     const prompt = row?.providerSessionId ? (restart ? RESTART_RESUME_PROMPT : LIMIT_RESUME_PROMPT) : restart ? restartRestartPrompt(run.prompt) : limitRestartPrompt(run.prompt);
     await this.#resumeParked(
       h,

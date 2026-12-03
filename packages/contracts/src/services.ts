@@ -1,4 +1,4 @@
-import type { AgentDecision, AgentDecisionInput, LongFlowRequest, RunLongFlow } from './agent-decisions.ts';
+import type { AgentDecision, AgentDecisionInput, FlowBudget, FlowBudgetCheck, FlowBudgetState, LongFlowRequest, RunLongFlow } from './agent-decisions.ts';
 import type {
   Actor,
   Agent,
@@ -303,6 +303,18 @@ export interface AgentsService {
   recordDecision?(input: { runId: Id; decision: AgentDecisionInput }): Promise<AgentDecision>;
   /** PLQ-561 (D57): agent decisions of one run, or of every run of a flow, oldest first (no access check: callers check) */
   listDecisions?(query: { runId: Id } | { orgId: Id; flowId: Id }): Promise<AgentDecision[]>;
+  /**
+   * PLQ-561 PR 7 (D57): may a decide-and-report flow start one more agent run? A workflow engine
+   * asks before each agent step of a flow (`flowId` = the workflow run id), with the flow's budget
+   * and the step's provider. When a limit is reached (or the flow is parked or ended) the answer is
+   * `allowed: false`: the flow is parked (a `flow_budget` decision on the Dashboard for the payer,
+   * `agent.flow_budget.changed`), the engine sets the workflow run `blocked`, and waits for
+   * `agent.flow_budget.decided` (`continue`: start the step; `end`: end the run). The 95 % pause
+   * (D19) stays as it is. The first call starts the flow's clock and window baselines.
+   */
+  checkFlowBudget?(input: { orgId: Id; flowId: Id; payerId: Id; budget: FlowBudget; providers?: string[]; workflowRunId?: Id | null; startingRuns?: number }): Promise<FlowBudgetCheck>;
+  /** PLQ-561 PR 7: a flow's budget, use and stop (null: the flow never ran in decide-and-report mode) */
+  getFlowBudget?(flowId: Id): Promise<FlowBudgetState | null>;
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -32,7 +32,7 @@ import { ReviewGit } from './review-git.ts';
  *
  * This file is the storage and the rules for switching the mode on. What the tools do in the mode
  * (PR 2), Inbox (PR 3), "Change to…" (PR 4), the workflow node (PR 5) and the flow budget (PR 7)
- * build on it.
+ * build on it. The flow budget is enforced in flow-budget.ts.
  */
 
 // ---- long-flow settings --------------------------------------------------------------------
@@ -45,6 +45,7 @@ interface LongFlowRow {
   budget: unknown;
   toolApprovalPolicy: ToolApprovalPolicy;
   planFirstAtStart: boolean;
+  resumeAfterReset: boolean | null;
   enabledBy: Id | null;
   createdAt: string;
 }
@@ -58,6 +59,7 @@ function longFlowView(row: LongFlowRow): RunLongFlow {
     budget: flowBudgetSchema.parse(row.budget),
     toolApprovalPolicy: row.toolApprovalPolicy,
     planFirstAtStart: row.planFirstAtStart,
+    resumeAfterReset: row.resumeAfterReset === true,
     enabledBy: row.enabledBy,
     createdAt: new Date(row.createdAt).toISOString(),
   };
@@ -71,9 +73,9 @@ export async function getRunLongFlow(db: Queryable, runId: Id): Promise<RunLongF
 export async function insertRunLongFlow(db: Queryable, input: { runId: Id; orgId: Id; flowId: Id; settings: DecideAndReportSettings; enabledBy: Id }): Promise<RunLongFlow> {
   const { settings } = input;
   await db`
-    INSERT INTO agent_run_long_flow (run_id, org_id, flow_id, mode, budget, tool_approval_policy, plan_first_at_start, enabled_by)
+    INSERT INTO agent_run_long_flow (run_id, org_id, flow_id, mode, budget, tool_approval_policy, plan_first_at_start, resume_after_reset, enabled_by)
     VALUES (${input.runId}, ${input.orgId}, ${input.flowId}, 'decide_and_report', ${db.json(settings.budget as never)},
-            ${settings.toolApprovalPolicy}, ${settings.planFirstAtStart}, ${input.enabledBy})
+            ${settings.toolApprovalPolicy}, ${settings.planFirstAtStart}, ${settings.resumeAfterReset ?? false}, ${input.enabledBy})
     ON CONFLICT (run_id) DO NOTHING`;
   return (await getRunLongFlow(db, input.runId))!;
 }

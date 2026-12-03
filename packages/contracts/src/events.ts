@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { ChainBrake, LimitPause } from './limit-guard.ts';
 import type { ResultReviewStatus } from './result-review.ts';
 import type { PlanFirstChannelSetting, RunPlan } from './plan-first.ts';
-import type { AgentDecision, AgentDecisionStatus } from './agent-decisions.ts';
+import type { AgentDecision, AgentDecisionStatus, FlowBudgetAction, FlowBudgetState } from './agent-decisions.ts';
 import type {
   Agent,
   AgentRunEvent,
@@ -144,6 +144,14 @@ export interface HiveEventMap {
   'agent.decision.recorded': { decision: AgentDecision };
   /** PLQ-561 (D57): an agent decision changed status (confirmed, change requested, revision applied …) */
   'agent.decision.changed': { decision: AgentDecision; previousStatus: AgentDecisionStatus };
+  /** PLQ-561 PR 7 (D57): a decide-and-report flow parked at its budget, or the stop was decided (payer + the conversation) */
+  'agent.flow_budget.changed': { flow: FlowBudgetState };
+  /**
+   * PLQ-561 PR 7 (server only): the payer or an admin decided a flow's budget stop. A workflow engine
+   * that parked a workflow run (`workflowRunId`) starts its next agent step on `continue` and ends
+   * the run on `end`; chat / task runs are continued or ended by the agents module itself.
+   */
+  'agent.flow_budget.decided': { flowId: Id; orgId: Id; workflowRunId: Id | null; action: FlowBudgetAction; decidedBy: Id };
   /** F12: an agent ↔ agent chain waits for a person, or it was decided */
   'agent.chain_brake.changed': { brake: ChainBrake };
   /** PLQ-429: a result review got a new version or a decision (same audience as the run) */

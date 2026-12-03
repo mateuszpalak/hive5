@@ -4,6 +4,7 @@ import { createRunAccess } from './access.ts';
 import { ApprovalCenter } from './approvals.ts';
 import { registerToolRefusalRoutes } from './refuse-and-continue.ts';
 import { createChainBrakes } from './chain-brake.ts';
+import { createFlowBudgets } from './flow-budget.ts';
 import { CoreBridge, coreSocketPath } from './core-bridge.ts';
 import { agentsDashboard } from './dashboard.ts';
 import { createLearning, registerLearningRoutes } from './learning.ts';
@@ -56,7 +57,9 @@ export async function register(ctx: ModuleContext): Promise<void> {
   const reviews = new ResultReviews(ctx);
   // PLQ-555 (D53): the egress allowlist runs get (org policy, project overrides)
   const egress = createEgress(ctx);
-  const runs = new RunManager({ ctx, providers, approvals, workspaces, core, runtime, tokens, rules, stopRules, reviews, egress });
+  // PLQ-561 PR 7 (D57): the flow budget of decide-and-report flows (runs park at it; workflows ask before steps)
+  const flowBudgets = createFlowBudgets(ctx, { providers });
+  const runs = new RunManager({ ctx, providers, approvals, workspaces, core, runtime, tokens, rules, stopRules, reviews, egress, flowBudgets });
   const startTurn = async (request: ReviseRequest) => {
     const live = await runs.start(request.agentId, { prompt: request.prompt, actingUserId: request.actingUserId, context: request.context, idempotencyKey: request.idempotencyKey });
     return { runId: live.runId };
@@ -73,6 +76,8 @@ export async function register(ctx: ModuleContext): Promise<void> {
   // F12: the autonomy brake of agent ↔ agent chains (asked by the chat before agent-triggered runs)
   const chains = createChainBrakes(ctx, { providers });
   service.checkChain = (input) => chains.check(input).then((r) => ({ allowed: r.allowed }));
+  service.checkFlowBudget = (input) => flowBudgets.checkStart(input);
+  service.getFlowBudget = (flowId) => flowBudgets.get(flowId);
   // idea F3: the chat router's scoring call (cheapest model, paid by the message author)
   service.quickJudge = createQuickJudge(ctx, providers);
 
@@ -114,7 +119,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
   registerStopRuleRoutes(ctx, stopRules);
   registerAutonomyRoutes(ctx, autonomy);
   registerLearningRoutes(ctx, learning);
-  registerLimitRoutes(ctx, { runs, chains });
+  registerLimitRoutes(ctx, { runs, chains, flows: flowBudgets });
   registerPlanRoutes(ctx, { runs });
   // PLQ-561 part 8: refused tool calls and "Approve and finish" (the clicker runs and pays, D9)
   registerToolRefusalRoutes(ctx, {
@@ -137,6 +142,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
         // F7 / F12: paused runs and braked agent chains wait for the person
         limitPauses: (orgId, userId, locale) => pauseDecisions(ctx.db, orgId, userId, locale),
         chainBrakes: (orgId, userId, locale) => chains.decisionsFor(orgId, userId, locale),
+        flowBudgets: (orgId, userId, locale) => flowBudgets.decisionsFor(orgId, userId, locale),
         // PLQ-438: plans of "Plan first" runs wait for the person behind the run
         plans: (orgId, userId, locale) => planDecisions(ctx.db, orgId, userId, locale),
         // PLQ-430: "Hive5 decided for you N times today"
