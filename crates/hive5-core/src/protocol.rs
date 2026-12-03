@@ -60,6 +60,8 @@ pub const CAPABILITIES: &[&str] = &[
     // isolation.network.mcpOrigins: the session's own MCP servers reachable in proxy mode, also on
     // loopback / LAN / tailnet addresses (bridged into bwrap, allowed by Seatbelt) (§9.7, PLQ-560)
     "egress-mcp",
+    // judge.run and the runner's judge.start: one short tool-less model turn (§10.7, PLQ-571)
+    "judge",
 ];
 
 /// The Hive5 server REST/WS contract revision this build was written against
@@ -602,6 +604,7 @@ fn results(g: &mut SchemaGenerator) -> Map<String, Value> {
     put("herdr.attach", g.subschema_for::<crate::herdr_live::LiveAttach>().to_value());
     put("claude.sessions", g.subschema_for::<ClaudeSessionsResult>().to_value());
     put("claude.read", g.subschema_for::<ClaudeReadResult>().to_value());
+    put("judge.run", g.subschema_for::<crate::judge::JudgeResult>().to_value());
     m
 }
 
@@ -651,6 +654,7 @@ fn requests() -> Value {
     m.insert("session.approve".into(), g.subschema_for::<crate::daemon::ApproveParams>().to_value());
     m.insert("events.subscribe".into(), g.subschema_for::<EventFilter>().to_value());
     m.insert("runner.configure".into(), g.subschema_for::<crate::runner::ConfigureParams>().to_value());
+    m.insert("judge.run".into(), g.subschema_for::<crate::judge::JudgeParams>().to_value());
     let defs = g.take_definitions(true);
     json!({"methods": m, "$defs": defs})
 }

@@ -961,3 +961,35 @@ async fn no_live_view_without_the_feature() {
         assert!(!v["t"].as_str().unwrap_or("").starts_with("local.attach"), "{v}");
     }
 }
+
+/// PLQ-571 (§10.7): the server asks the device for one tool-less model turn (`judge.start`); the
+/// answer comes back as `judge.result` by its request id, an error with a `code`.
+#[tokio::test]
+async fn judge_jobs_answer_by_request_id() {
+    let d = TestDaemon::start().await;
+    let server = Server::new().await;
+    let _c = configure(&d, &server, json!({})).await;
+    let (mut ws, hello) = handshake(&server, 2).await;
+    assert!(hello["features"].as_array().unwrap().contains(&json!("judge")), "{hello}");
+
+    send(&mut ws, json!({"t": "judge.start", "requestId": "j1", "provider": "claude", "model": "claude-haiku-4-5", "system": "Router", "prompt": "reply:{\"a1\":7}", "timeoutMs": 20000})).await;
+    let ok = recv_until(&mut ws, |m| m["t"] == "judge.result").await.pop().unwrap();
+    assert_eq!(ok["requestId"], "j1");
+    assert_eq!(ok["text"], "{\"a1\":7}");
+    assert_eq!(ok["model"], "claude-haiku-4-5");
+    assert!(ok.get("error").is_none());
+
+    send(&mut ws, json!({"t": "judge.start", "requestId": "j2", "provider": "codex", "system": "s", "prompt": "x", "timeoutMs": 1000})).await;
+    let refused = recv_until(&mut ws, |m| m["t"] == "judge.result").await.pop().unwrap();
+    assert_eq!(refused["requestId"], "j2");
+    assert_eq!(refused["code"], "unsupported");
+
+    send(&mut ws, json!({"t": "judge.start", "requestId": "j3", "system": "s", "prompt": "slow:20", "timeoutMs": 1000})).await;
+    let late = recv_until(&mut ws, |m| m["t"] == "judge.result").await.pop().unwrap();
+    assert_eq!(late["code"], "timeout");
+
+    send(&mut ws, json!({"t": "judge.start", "requestId": "j4", "system": "s", "prompt": "fail"})).await;
+    let failed = recv_until(&mut ws, |m| m["t"] == "judge.result").await.pop().unwrap();
+    assert_eq!(failed["code"], "failed");
+    assert!(failed["error"].as_str().unwrap().contains("boom"), "{failed}");
+}

@@ -354,6 +354,11 @@ pub async fn dispatch(d: &Arc<Daemon>, conn: &Arc<ConnHandle>, method: &str, par
             .map_err(|e| RpcError::internal(e.to_string()))?;
             out.map_err(|e| RpcError::invalid_state(ErrorReason::ClaudeUnavailable, e))?
         }
+        // PLQ-571 (§10.7): one tool-less model turn on this device's login
+        "judge.run" => {
+            let p: crate::judge::JudgeParams = parse(params)?;
+            serde_json::to_value(crate::judge::run(d, p).await?).map_err(|e| RpcError::internal(e.to_string()))?
+        }
         other => return Err(RpcError::method_not_found(other)),
     };
     Ok(Some(v))
@@ -462,4 +467,5 @@ pub const METHODS: &[&str] = &[
     "herdr.configure",
     "claude.sessions",
     "claude.read",
+    "judge.run",
 ];

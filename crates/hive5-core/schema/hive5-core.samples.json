@@ -35,7 +35,8 @@
             "cgroup-limits",
             "sandbox-network",
             "seatbelt",
-            "egress-mcp"
+            "egress-mcp",
+            "judge"
           ]
         }
       }
