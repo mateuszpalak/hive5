@@ -79,6 +79,8 @@ export const API_ERROR_CODES = [
   'run_paused',
   'not_waiting',
   'no_job',
+  // D60 (PLQ-573): the transitional server mode is off
+  'server_disabled',
   // agents: plan-first (PLQ-433)
   'plan_first_unsupported',
   'plan_not_waiting',

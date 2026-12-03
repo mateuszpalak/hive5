@@ -208,7 +208,8 @@ export async function register(ctx: ModuleContext): Promise<void> {
     await tokens.cleanup().catch(() => 0);
     // PLQ-561 PR 4: changes queued for runs that ended during the restart, revisions that ended unnoticed
     await decisionChanges.sweep().catch((err: unknown) => ctx.log.warn({ err }, 'agent decision changes: sweep failed'));
-    // F7: "Resume after reset": continue the paused runs whose window has reset
+    // F7: "Resume after reset": continue the paused runs whose window has reset; D60 (PLQ-573): block
+    // the runs whose wait for a device ran out (same sweeper, HIVE_LIMIT_PAUSE_SWEEP)
     if (ctx.config.modules.limitPauseSweep) {
       let sweeping = false;
       pauseTimer = setInterval(() => {
@@ -218,6 +219,10 @@ export async function register(ctx: ModuleContext): Promise<void> {
           .resumeDuePauses()
           .then((n) => n && ctx.log.info({ resumed: n }, 'paused runs resumed after the limit reset'))
           .catch((err: unknown) => ctx.log.warn({ err }, 'resuming paused runs failed'))
+          // D60 (PLQ-573, a1): runs that waited too long for a device are blocked with "Hand off…"
+          .then(() => runs.expireRunnerWaits())
+          .then((n) => n && ctx.log.info({ blocked: n }, 'runs that waited for a device were blocked'))
+          .catch((err: unknown) => ctx.log.warn({ err }, 'blocking runs that waited for a device failed'))
           .finally(() => (sweeping = false));
       }, ctx.config.modules.limitPauseSweepMs ?? PAUSE_SWEEP_MS);
       pauseTimer.unref();

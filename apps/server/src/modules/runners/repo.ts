@@ -98,26 +98,46 @@ export class DevicesRepo {
     return rows[0] ? toDevice(rows[0], false) : null;
   }
 
-  /** devices a user may see: own + shared with them; admins: every device of the org */
+  /**
+   * devices a user may see: their own; admins: every device of the org. D60 (c1): a share no
+   * longer lets anyone run on (or see) another person's device; the rows stay, unused.
+   */
   async listVisible(orgId: Id, userId: Id, admin: boolean): Promise<DeviceRecord[]> {
     const rows = await this.#db.unsafe<DeviceRow[]>(
-      `${SELECT} WHERE d.org_id = $1 AND d.revoked_at IS NULL
-         AND ($3::boolean OR d.owner_id = $2 OR EXISTS (SELECT 1 FROM runner_device_shares s WHERE s.device_id = d.id AND s.user_id = $2))
+      `${SELECT} WHERE d.org_id = $1 AND d.revoked_at IS NULL AND ($3::boolean OR d.owner_id = $2)
        ORDER BY d.owner_id = $2 DESC, d.created_at`,
       [orgId, userId, admin],
     );
     return rows.map((r) => toDevice(r, false));
   }
 
-  /** devices a user may run on (own + shared), oldest first */
-  async usableBy(orgId: Id, userId: Id): Promise<DeviceRecord[]> {
+  /** D60 (c1): the devices a user may run on: only their own, most recently seen first */
+  async ownIn(orgId: Id, userId: Id): Promise<DeviceRecord[]> {
     const rows = await this.#db.unsafe<DeviceRow[]>(
-      `${SELECT} WHERE d.org_id = $1 AND d.revoked_at IS NULL
-         AND (d.owner_id = $2 OR EXISTS (SELECT 1 FROM runner_device_shares s WHERE s.device_id = d.id AND s.user_id = $2))
-       ORDER BY d.owner_id = $2 DESC, d.last_seen_at DESC NULLS LAST, d.created_at`,
+      `${SELECT} WHERE d.org_id = $1 AND d.revoked_at IS NULL AND d.owner_id = $2
+       ORDER BY d.last_seen_at DESC NULLS LAST, d.created_at`,
       [orgId, userId],
     );
     return rows.map((r) => toDevice(r, false));
+  }
+
+  /** D60 (d1): the person's preferred device in the org (null = none, or it was revoked) */
+  async preferred(orgId: Id, userId: Id): Promise<Id | null> {
+    const [row] = await this.#db<{ deviceId: Id }[]>`
+      SELECT p.device_id FROM runner_preferred_devices p JOIN runner_devices d ON d.id = p.device_id
+      WHERE p.org_id = ${orgId} AND p.user_id = ${userId} AND d.revoked_at IS NULL AND d.owner_id = ${userId}`;
+    return row?.deviceId ?? null;
+  }
+
+  /** D60 (d1): set or clear the preferred device (the caller checked it is the person's own) */
+  async setPreferred(orgId: Id, userId: Id, deviceId: Id | null): Promise<void> {
+    if (!deviceId) {
+      await this.#db`DELETE FROM runner_preferred_devices WHERE org_id = ${orgId} AND user_id = ${userId}`;
+      return;
+    }
+    await this.#db`
+      INSERT INTO runner_preferred_devices (org_id, user_id, device_id) VALUES (${orgId}, ${userId}, ${deviceId})
+      ON CONFLICT (org_id, user_id) DO UPDATE SET device_id = excluded.device_id, updated_at = now()`;
   }
 
   /** a person's devices in every org (not revoked) */

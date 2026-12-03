@@ -313,7 +313,8 @@ export async function stepRunner(
   const def = await store.getDefinition(ec.ctx.db, ec.run.workflowId);
   const runners = ec.ctx.services.optional('runners');
   const devices = runners?.runRunnerDevices ? await runners.runRunnerDevices(payerId, ec.run.orgId) : null;
-  const placed = unattendedRunnerOf({ payerUserId: payerId, runWhere: def?.runWhere ?? null, devices, serverMode: agentServerMode(ec.ctx.config) });
+  const preferredDeviceId = runners?.preferredDeviceOf ? await runners.preferredDeviceOf(payerId, ec.run.orgId) : null;
+  const placed = unattendedRunnerOf({ payerUserId: payerId, runWhere: def?.runWhere ?? null, devices, preferredDeviceId, serverMode: agentServerMode(ec.ctx.config) });
   if (placed.kind === 'run') return { ok: true, runnerTarget: placed.runnerTarget, unattended: true };
   const hold = placed.hold;
   if (hold.state !== 'waiting') return { ok: false, hold };

@@ -81,7 +81,7 @@ afterAll(async () => {
 });
 
 describe('device registry', () => {
-  it('registers, lists, shares and revokes devices', async () => {
+  it('registers, lists and revokes devices; sharing is refused (D60, c1)', async () => {
     const reg = await api<RegisterDeviceResponse>('POST', '/api/runners/devices', owner.token, { name: 'MacBook', os: 'macos' });
     expect(reg.status).toBe(201);
     expect(reg.body.token).toMatch(/^hive_dev_/);
@@ -90,8 +90,11 @@ describe('device registry', () => {
 
     expect((await api<{ devices: Device[] }>('GET', '/api/runners/devices', other.token)).body.devices).toHaveLength(0);
     expect((await api('POST', `/api/runners/devices/${id}/shares`, other.token, { userId: other.user.id })).status).toBe(403);
-    expect((await api('POST', `/api/runners/devices/${id}/shares`, owner.token, { userId: other.user.id })).status).toBe(200);
-    expect((await api<{ devices: Device[] }>('GET', '/api/runners/devices', other.token)).body.devices.map((d) => d.id)).toEqual([id]);
+    // D60 (c1): a device runs only its owner's runs, so it can no longer be shared
+    const shared = await api<{ error: { message: string } }>('POST', `/api/runners/devices/${id}/shares`, owner.token, { userId: other.user.id });
+    expect(shared.status).toBe(400);
+    expect(shared.body.error.message).toMatch(/only its owner's agent runs/);
+    expect((await api<{ devices: Device[] }>('GET', '/api/runners/devices', other.token)).body.devices).toHaveLength(0);
     expect((await api('DELETE', `/api/runners/devices/${id}/shares/${other.user.id}`, owner.token)).status).toBe(200);
 
     // a revoked token cannot connect
@@ -107,17 +110,25 @@ describe('runs on devices', () => {
     const reg = await api<RegisterDeviceResponse>('POST', '/api/runners/devices', owner.token, { name: 'Laptop', os: 'linux' });
     const agent = (await api<{ agent: AgentDetails }>('POST', '/api/agents', owner.token, { name: 'Local', runnerTarget: 'my-device', permissions: 'full' })).body.agent;
 
-    // someone without a device cannot use "my-device"
-    const denied = await api<{ error: { message: string } }>('POST', `/api/agents/${agent.id}/runs`, other.token, { prompt: 'hi' });
-    expect(denied.status).toBe(400);
-    expect(denied.body.error.message).toMatch(/device/);
+    // D60 (h2): while the transitional server mode is on, someone without a device runs on the server
+    const onServer = await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, other.token, { prompt: 'hi' });
+    expect(onServer.status).toBe(201);
+    expect((await waitFor(async () => ((await runOf(onServer.body.run.id, other.token)).run.finishedAt ? runOf(onServer.body.run.id, other.token) : null))).run.runner).toBe('server');
+    // ... and never on another person's device (c1)
+    const foreign = await api<{ error: { message: string } }>('POST', `/api/agents/${agent.id}/runs`, other.token, { prompt: 'hi', runnerTarget: `device:${reg.body.device.id}` });
+    expect(foreign.status).toBe(400);
+    expect(foreign.body.error.message).toMatch(/device/);
 
-    // device offline → waiting_for_runner
-    const started = await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, owner.token, { prompt: 'Fix the test' });
+    // the chosen device is offline → waiting_for_runner with a deadline (a1: chat 30 min)
+    const before = Date.now();
+    const started = await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, owner.token, { prompt: 'Fix the test', runnerTarget: `device:${reg.body.device.id}` });
     expect(started.status).toBe(201);
     const runId = started.body.run.id;
     await waitFor(async () => (await runOf(runId)).run.status === 'waiting_for_runner');
     expect((await runOf(runId)).run.runner).toBe(`device:${reg.body.device.id}`);
+    const until = new Date((await runOf(runId)).run.runnerWaitUntil!).getTime();
+    expect(until - before).toBeGreaterThanOrEqual(30 * 60_000 - 5_000);
+    expect(until - before).toBeLessThanOrEqual(30 * 60_000 + 60_000);
     expect((await api('POST', `/api/agents/runs/${runId}/resume`, owner.token)).status).toBe(400);
     // other users cannot see / control the run
     expect((await api('POST', `/api/agents/runs/${runId}/resume`, other.token)).status).toBe(404);
@@ -147,7 +158,7 @@ describe('runs on devices', () => {
     // offline again → a new run waits; "move to server" runs it with the server runner
     await device.close();
     await waitFor(async () => (await api<{ devices: Device[] }>('GET', '/api/runners/devices', owner.token)).body.devices.every((d) => !d.online));
-    const second = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, owner.token, { prompt: 'Second' })).body.run.id;
+    const second = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, owner.token, { prompt: 'Second', runnerTarget: `device:${reg.body.device.id}` })).body.run.id;
     await waitFor(async () => (await runOf(second)).run.status === 'waiting_for_runner');
     expect((await api('POST', `/api/agents/runs/${second}/move-to-server`, owner.token)).status).toBe(200);
     const moved = await waitFor(async () => {
@@ -158,7 +169,7 @@ describe('runs on devices', () => {
     expect(moved.run.status).toBe('succeeded');
 
     // a waiting run can be cancelled
-    const third = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, owner.token, { prompt: 'Third' })).body.run.id;
+    const third = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, owner.token, { prompt: 'Third', runnerTarget: `device:${reg.body.device.id}` })).body.run.id;
     await waitFor(async () => (await runOf(third)).run.status === 'waiting_for_runner');
     expect((await api('POST', `/api/agents/runs/${third}/cancel`, owner.token)).status).toBe(200);
     await waitFor(async () => (await runOf(third)).run.status === 'cancelled');

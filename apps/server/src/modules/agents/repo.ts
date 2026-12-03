@@ -286,6 +286,8 @@ interface RunRow {
   finishedAt: IsoDate | null;
   provenance: RunProvenance | null;
   planPhase: RunPlanPhase | null;
+  /** D60 (PLQ-573): until when a waiting run waits for a device (migration 279) */
+  runnerWaitUntil: IsoDate | null;
 }
 
 function toRun(row: RunRow): AgentRunDetails {
@@ -376,7 +378,7 @@ export async function updateRun(
 }
 
 const RUN_COLS = `id, agent_id, org_id, acting_user_id, executor_user_id, status, prompt, context, provider, model, runner, runtime, sandbox, network, cwd, provider_session_id,
-  result, error, usage, event_count, started_at, finished_at, provenance, plan_phase`;
+  result, error, usage, event_count, started_at, finished_at, provenance, plan_phase, runner_wait_until`;
 
 export async function getRun(db: Queryable, runId: Id): Promise<AgentRunDetails | null> {
   const [row] = await db<RunRow[]>`SELECT ${db.unsafe(RUN_COLS)} FROM agent_runs WHERE id = ${runId}`;
@@ -392,6 +394,19 @@ export async function getRunnerJob(db: Queryable, runId: Id): Promise<RunnerJob 
 export async function maxEventSeq(db: Queryable, runId: Id): Promise<number> {
   const [row] = await db<{ next: number }[]>`SELECT coalesce(max(seq) + 1, 0)::int AS next FROM agent_run_events WHERE run_id = ${runId}`;
   return row?.next ?? 0;
+}
+
+/** D60 (PLQ-573, a1): until when a run waits for a device (kept when it is already set) */
+export async function setRunnerWaitUntil(db: Queryable, runId: Id, until: Date): Promise<void> {
+  await db`UPDATE agent_runs SET runner_wait_until = coalesce(runner_wait_until, ${until}) WHERE id = ${runId}`;
+}
+
+/** D60 (PLQ-573, a1): waiting runs whose deadline passed */
+export async function expiredRunnerWaits(db: Queryable, now: Date = new Date()): Promise<Id[]> {
+  const rows = await db<{ id: Id }[]>`
+    SELECT id FROM agent_runs WHERE status = 'waiting_for_runner' AND runner_wait_until IS NOT NULL AND runner_wait_until <= ${now}
+    ORDER BY runner_wait_until LIMIT 200`;
+  return rows.map((r) => r.id);
 }
 
 /** runs waiting for this device, or for any device of its owner (`my-device`) */

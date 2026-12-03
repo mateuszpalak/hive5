@@ -57,7 +57,8 @@ export function createQuickJudge(ctx: ModuleContext, providers: ProvidersService
       return outcome.reason === 'outdated' ? { ok: false, reason: 'device_outdated', error: outcome.error ?? 'Update the Hive5 app on your device' } : { ok: false, reason: 'no_device' };
     }
     const blocked = payerBlockReason(outcome.error);
-    if (blocked) return { ok: false, reason: blocked };
+    // `no_runner` (D60, PLQ-573) is a run's reason; a judge without a device says `no_device`
+    if (blocked) return blocked === 'no_runner' ? { ok: false, reason: 'no_device' } : { ok: false, reason: blocked };
     if (outcome.code === 'timeout') return { ok: false, reason: 'error', error: 'Judging timed out' };
     if (outcome.code === 'busy' || outcome.code === 'unavailable') return { ok: false, reason: 'unavailable', error: outcome.error ?? 'The device cannot judge now' };
     return { ok: false, reason: 'error', error: outcome.error ?? 'Judging failed' };
@@ -132,13 +133,14 @@ export function createServerQuickJudge(ctx: ModuleContext, providers: ProvidersS
       if (abort.signal.aborted) return { ok: false, reason: 'error', error: 'Judging timed out' };
       if (failed) {
         const blocked = payerBlockReason(error);
-        return blocked ? { ok: false, reason: blocked } : { ok: false, reason: 'error', error: error ?? 'Judging failed' };
+        // the server path (transitional mode) runs in this process: `no_runner` (D60) cannot happen here
+        return blocked && blocked !== 'no_runner' ? { ok: false, reason: blocked } : { ok: false, reason: 'error', error: error ?? 'Judging failed' };
       }
       return { ok: true, text: text || deltas, model: model ?? null };
     } catch (err) {
       const message = (err as Error).message;
       const blocked = payerBlockReason(message);
-      return blocked ? { ok: false, reason: blocked } : { ok: false, reason: 'error', error: message };
+      return blocked && blocked !== 'no_runner' ? { ok: false, reason: blocked } : { ok: false, reason: 'error', error: message };
     } finally {
       clearTimeout(timer);
       input.signal?.removeEventListener('abort', onOuterAbort);

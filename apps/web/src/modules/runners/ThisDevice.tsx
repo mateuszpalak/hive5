@@ -22,7 +22,7 @@ const copy = (text: string) =>
  * Settings → Devices → "This device" (desktop app only): one-click pairing, sharing the
  * device as a runner, local Claude Code login, repository → local path mapping, background mode.
  */
-export function ThisDeviceCard({ devices, memberName }: { devices: Device[]; memberName: (id: string) => string }) {
+export function ThisDeviceCard({ devices }: { devices: Device[] }) {
   const local = useLocalCore();
   const qc = useQueryClient();
   const [pairing, setPairing] = useState(false);
@@ -87,13 +87,7 @@ export function ThisDeviceCard({ devices, memberName }: { devices: Device[]; mem
             </Button>
           </div>
         ) : (
-          <PairedSettings
-            device={device!}
-            shareDevice={info?.settings.shareDevice ?? false}
-            keepRunning={info?.settings.keepRunning ?? true}
-            memberName={memberName}
-            onUnpair={() => setUnpairing(true)}
-          />
+          <PairedSettings device={device!} shareDevice={info?.settings.shareDevice ?? false} keepRunning={info?.settings.keepRunning ?? true} onUnpair={() => setUnpairing(true)} />
         )}
         <LocalClaude />
         {info?.connected && <LocalSessions />}
@@ -124,19 +118,7 @@ export function ThisDeviceCard({ devices, memberName }: { devices: Device[]; mem
   );
 }
 
-function PairedSettings({
-  device,
-  shareDevice,
-  keepRunning,
-  memberName,
-  onUnpair,
-}: {
-  device: Device;
-  shareDevice: boolean;
-  keepRunning: boolean;
-  memberName: (id: string) => string;
-  onUnpair: () => void;
-}) {
+function PairedSettings({ device, shareDevice, keepRunning, onUnpair }: { device: Device; shareDevice: boolean; keepRunning: boolean; onUnpair: () => void }) {
   const qc = useQueryClient();
   const runner = useLocalRunner(true);
   const [busy, setBusy] = useState(false);
@@ -169,7 +151,6 @@ function PairedSettings({
             {shareDevice && runner.data?.activeRuns ? <Badge tone="info">{t('this.activeRuns', { count: runner.data.activeRuns })}</Badge> : null}
             {shareDevice && runner.data?.lastError && <span className="text-xs text-danger">{runner.data.lastError}</span>}
           </p>
-          {device.sharedWith.length > 0 && <p className="mt-1 text-xs text-muted">{t('this.alsoShared', { names: device.sharedWith.map(memberName).join(', ') })}</p>}
         </div>
       </div>
       <div className="flex items-start gap-3">

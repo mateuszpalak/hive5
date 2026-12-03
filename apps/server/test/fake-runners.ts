@@ -11,6 +11,8 @@ import type { EventBus } from '../src/sdk.ts';
  */
 export class FakeRunners {
   devices: RunRunnerDevice[] = [];
+  /** PLQ-573 (d1): the preferred device per person */
+  readonly preferred = new Map<Id, Id>();
   readonly #orgOf = new Map<Id, Id>();
 
   /** a device of `ownerId`: online, bubblewrap and the egress proxy unless overridden */
@@ -52,6 +54,7 @@ export class FakeRunners {
 
   service(): RunnersService {
     return {
+      preferredDeviceOf: async (userId: Id) => this.preferred.get(userId) ?? null,
       runRunnerDevices: async (userId: Id, orgId: Id) => this.devices.filter((d) => d.ownerId === userId && this.#orgOf.get(d.id) === orgId).map((d) => ({ ...d })),
       resolveDevice: async () => null,
       deviceRunner: () => null,

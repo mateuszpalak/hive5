@@ -90,7 +90,7 @@ describe('quickJudge on the payer device (default: no server model calls)', () =
   const devices: FakeDevice[] = [];
 
   beforeAll(async () => {
-    ({ t, base } = await startApp({ HIVE_PLUGINS_DIR: pluginsDir }));
+    ({ t, base } = await startApp({ HIVE_PLUGINS_DIR: pluginsDir, HIVE_LEGACY_SERVER_RUNTIME: '0' }));
     ala = await t.login('ala@judge-device.test', 'Ala');
     bob = await t.login('bob@judge-device.test', 'Bob');
     orgId = (await t.identity.listOrgs(ala.user.id))[0]!.id;
@@ -121,8 +121,8 @@ describe('quickJudge on the payer device (default: no server model calls)', () =
 
   it('a device shared with the payer is never used (only the payer own devices)', async () => {
     const shared = await device(bob, 'Bob laptop');
-    const res = await t.app.inject({ method: 'POST', url: `/api/runners/devices/${shared.id}/shares`, headers: t.bearer(bob.token), payload: { userId: ala.user.id } });
-    expect(res.statusCode).toBe(200);
+    // PLQ-573 refuses new shares; a share row from before D60 still grants nothing
+    await t.db`INSERT INTO runner_device_shares (device_id, user_id, created_by) VALUES (${shared.id}, ${ala.user.id}, ${bob.user.id})`;
     expect(await judge()).toEqual({ ok: false, reason: 'no_device' });
     expect(shared.fake.jobs).toHaveLength(0);
     await shared.fake.close();

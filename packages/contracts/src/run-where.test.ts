@@ -67,4 +67,12 @@ describe('"Where to run" (PLQ-574, D60 b2)', () => {
     expect(expiredRunnerHold(hold, new Date('2026-12-04T10:00:00.000Z'))).toEqual({ state: 'blocked', reason: 'timeout', deviceId: 'd1' });
     expect(expiredRunnerHold({ state: 'blocked', reason: 'no_device' }, NOW)).toBeNull();
   });
+
+  it('"any of mine" takes the author\'s preferred device first (d1, PLQ-573)', () => {
+    const base = { payerUserId: AUTHOR, runWhere: null, now: NOW, devices: [dev('d1'), dev('d2')] };
+    expect(unattendedRunnerOf(base)).toEqual({ kind: 'run', runnerTarget: 'device:d1' });
+    expect(unattendedRunnerOf({ ...base, preferredDeviceId: 'd2' })).toEqual({ kind: 'run', runnerTarget: 'device:d2' });
+    // a preferred device that cannot run it (no sandbox) is passed over
+    expect(unattendedRunnerOf({ ...base, devices: [dev('d1'), dev('d2', { sandboxKind: 'none' })], preferredDeviceId: 'd2' })).toEqual({ kind: 'run', runnerTarget: 'device:d1' });
+  });
 });
