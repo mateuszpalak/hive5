@@ -73,6 +73,7 @@ follows in code and product), **links**.
 | [D56](#d56) | 2026-12-02 | Network access per agent: narrow freely, widen only where the org admin permits |
 | [D57](#d57) | 2026-12-03 | "Decide and report" for very long flows: the agent picks its recommended option, people review and change it on a click |
 | [D58](#d58) | 2026-12-03 | Merging a pull request and pushing to the default branch are stop rules |
+| [D59](#d59) | 2026-12-03 | The sidebar lists only sections; a section's sub-pages and views are tabs on its screen (Chat and Tasks keep their entity lists) |
 
 ---
 
@@ -975,6 +976,7 @@ follows in code and product), **links**.
   top bar (org / project switcher, search, slots), the right sidebar, the phone drawer and bottom
   bar are unchanged. Pages outside every section have no sub-items (the sidebar lists every section).
 - **Links:** PLQ-493, PLQ-445, PLQ-446, PLQ-447, PLQ-466, PLQ-467, PR #28.
+- Superseded in part by D59 (sub-items are tabs on the section's screen; only Chat and Tasks nest entity lists).
 
 <a id="d45"></a>
 ## D45 (2026-11-30) Polish: an agent is not a person, the plural is "agenty"
@@ -1395,3 +1397,42 @@ follows in code and product), **links**.
   `currentBranch`; `StopRules.check` fills them. Workflows or prompts that pushed to `main`
   directly now ask a person each time.
 - **Links:** PLQ-561 (answer e), D5, D32, D33; `packages/contracts/src/stop-rules.ts`.
+
+<a id="d59"></a>
+## D59 (2026-12-03) The sidebar lists only sections; a section's sub-pages and views are tabs on its screen (Chat and Tasks keep their entity lists)
+
+- **Context:** the owner, 2026-12-03 (chat, no Linear issue: the workspace hit its issue limit):
+  the menu should not split Dashboard into Overview, Inbox and Team limits, and every section's
+  views (Agents, Workflows, Automations, Knowledge, Files, Marketplace, Support, Settings) should
+  move out of the menu onto the section's own screen. Supersedes the sub-item part of D44 (and
+  PLQ-445's "every section has sidebar sub-items").
+- **Decision:**
+  - The left sidebar shows one row per section (icon, name, badge) and nothing nested below it,
+    except **Chat** (unread, channels, DMs, people) and **Tasks** (boards): their sub-items are
+    lists of entities, so they stay in the sidebar (and the phone drawer).
+  - Every other section has a tab bar at the top of its screen, right under the page header: one
+    shared `NavTabs` component (`apps/web/src/ui/NavTabs.tsx`; `role="tablist"`, roving focus with
+    ←/→/Home/End, Enter or Space opens a tab, sideways scrolling with a fade at narrow widths).
+    Each tab is a link to its own route (a path or `?tab=` / `?filter=` / `?kind=`), so deep links,
+    back / forward and ⌘K commands work. Counters that sat on a sidebar row move to the tab.
+  - Dashboard: opens the Overview; tabs Overview / Inbox (`?tab=inbox`, while the Inbox preview
+    is on), the Inbox tab counts the decisions waiting for me. The view is no longer remembered
+    per browser. "Team limits" is on the Overview right below "My limits" (slot
+    `dashboard.limits`); `/team` stays as the full page and a deep link.
+  - Agents: Overview (lists every agent with a link, counts my approvals) / What Hive5 decided.
+    The per-agent list (with agent groups, idea U8) left the sidebar with the rest.
+  - Workflows: Definitions / Runs / To approve (counted). Automations: All / On / Failing.
+    Files: All / Images / Documents / Media / Other. Marketplace: its categories (Installed counts
+    updates). Support: Help / Report a problem (`?tab=report`).
+  - Knowledge: tabs Documents / Code / My memory / Project rules / MCP; on Documents the scope /
+    project / type / tag tree is a pane on the left of the list on wide screens (lg+) and the
+    "Filters" dialog on narrower ones.
+  - Settings: two levels so about twenty panels stay findable: the groups (Your account, Team,
+    Agents, Integrations, App) as the tab bar, the open group's panels as a segmented row below
+    it; a group's tab opens its first panel. `?tab=<panel>` is unchanged.
+- **Consequences:** `useSectionSidebarOpen()` and the core sidebar blocks (`settings.tabs`,
+  `support.nav`) are gone; pages no longer hide their tabs on desktop. `SidebarSection` is
+  documented as Chat / Tasks only. The phone drawer shows the active section's entity lists or,
+  elsewhere, Chat's, as before. Agent groups are no longer shown anywhere (the saved layouts stay on
+  the server, `/api/sidebar-layouts/agents`).
+- **Links:** D44, PLQ-445, PLQ-493, D45 (Polish wording of the new strings).

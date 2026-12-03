@@ -32,11 +32,10 @@ vi.mock('./TopNav', async () => {
 });
 vi.mock('./modules', () => ({
   sidebarSections: [
-    { id: 'dashboard.views', nav: '/dashboard', order: 10, component: () => <a href="/dashboard">Przegląd</a> },
-    { id: 'team.link', nav: '/dashboard', order: 20, component: () => <a href="/team">Limity zespołu</a> },
+    { id: 'chat.channels', nav: '/chat', order: 10, component: () => <a href="/chat/c1">ogólny</a> },
+    { id: 'chat.dms', nav: '/chat', order: 20, component: () => <a href="/chat/d1">Ola</a> },
   ] satisfies SidebarSection[],
 }));
-vi.mock('./core-sections', () => ({ CORE_SIDEBAR_SECTIONS: [] }));
 vi.mock('./SidebarFilters', () => ({ SIDEBAR_PANEL_ID: 'p', SidebarFilters: () => null, sidebarTabId: () => 't' }));
 vi.mock('@/lib/hooks', () => ({ usePresence: () => 'online', useWsStatus: () => 'open', useWsEvent: () => {} }));
 vi.mock('@/lib/ws', () => ({ ws: { on: () => () => {}, stop: vi.fn() } }));
@@ -46,6 +45,7 @@ vi.mock('@/lib/theme', () => ({ useTheme: () => ['system', vi.fn()] }));
 import { Sidebar } from './Sidebar';
 
 const DASHBOARD: NavItem = { to: '/dashboard', label: 'Pulpit', icon: () => null, order: 1 } as unknown as NavItem;
+const CHAT: NavItem = { to: '/chat', label: 'Czat', icon: () => null, order: 10 } as unknown as NavItem;
 
 function renderSidebar({ active = DASHBOARD as NavItem | null, collapsed = false } = {}) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -60,25 +60,33 @@ describe('<Sidebar> (PLQ-493)', () => {
   beforeEach(() => h.navigate.mockClear());
   afterEach(cleanup);
 
-  it('lists every section by name and nests the active section’s sub-items right below its row', () => {
+  it('lists every section by name and nothing below a section without entity lists (D59)', () => {
     renderSidebar();
     const nav = screen.getByRole('navigation', { name: 'Sekcje' });
     const dashboard = within(nav).getByRole('link', { name: 'Pulpit' });
     const chat = within(nav).getByRole('link', { name: /Czat/ });
     expect(dashboard.getAttribute('aria-current')).toBe('page');
     expect(chat.textContent).toContain('3');
-    const group = within(nav).getByRole('group', { name: 'Pulpit' });
-    expect(within(group).getByRole('link', { name: 'Przegląd' })).toBeTruthy();
-    expect(within(group).getByRole('link', { name: 'Limity zespołu' })).toBeTruthy();
-    // the sub-items sit between the active row and the next section
-    expect(dashboard.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(group.compareDocumentPosition(chat) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(nav).queryByRole('group')).toBeNull();
   });
 
-  it('collapsed: icons only (names as accessible labels and tooltips), no sub-items', () => {
-    renderSidebar({ collapsed: true });
+  it('nests Chat’s entity lists right below its row while it is active', () => {
+    renderSidebar({ active: CHAT });
+    const nav = screen.getByRole('navigation', { name: 'Sekcje' });
+    const chat = within(nav).getByRole('link', { name: /Czat/ });
+    const marketplace = within(nav).getByRole('link', { name: /Marketplace/ });
+    const group = within(nav).getByRole('group', { name: 'Czat' });
+    expect(within(group).getByRole('link', { name: 'ogólny' })).toBeTruthy();
+    expect(within(group).getByRole('link', { name: 'Ola' })).toBeTruthy();
+    // the lists sit between the active row and the next section
+    expect(chat.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(group.compareDocumentPosition(marketplace) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('collapsed: icons only (names as accessible labels and tooltips), no entity lists', () => {
+    renderSidebar({ active: CHAT, collapsed: true });
     expect(screen.queryByRole('group')).toBeNull();
-    expect(screen.queryByText('Przegląd')).toBeNull();
+    expect(screen.queryByText('ogólny')).toBeNull();
     expect(screen.getByRole('link', { name: 'Czat (3)' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Marketplace (2)' })).toBeTruthy();
     expect(screen.queryByText('Ala Smoke')).toBeNull();

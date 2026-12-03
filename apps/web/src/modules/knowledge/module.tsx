@@ -3,7 +3,6 @@ import { BookOpen, Sparkles } from 'lucide-react';
 import { defineWebModule } from '@/shell';
 import { knowledgeMessages } from './messages';
 import { KnowledgeRealtime } from './KnowledgeRealtime';
-import { KnowledgePagesSection, KnowledgeTreeSection } from './Sidebar';
 import { DocDetailsSection, isDocPath } from './DocDetails';
 import { SemanticSettingsPanel } from './SemanticSettingsPanel';
 
@@ -29,10 +28,6 @@ export default defineWebModule({
       icon: BookOpen,
       order: 50,
     },
-  ],
-  sidebarSections: [
-    { id: 'knowledge.pages', nav: '/knowledge', order: 5, component: KnowledgePagesSection },
-    { id: 'knowledge.tree', nav: '/knowledge', order: 10, component: KnowledgeTreeSection },
   ],
   rightSidebarSections: [
     {

@@ -64,7 +64,7 @@ export function Menu({ trigger, items, align = 'start', className }: MenuProps) 
       document.removeEventListener('mousedown', onDown);
       document.removeEventListener('keydown', onKey);
     };
-  }, [open, active, actionable, items]);
+  }, [open, active, actionable, items, menuEl]);
 
   return (
     <>

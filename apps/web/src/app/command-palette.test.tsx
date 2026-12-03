@@ -134,7 +134,7 @@ describe('⌘K palette', () => {
     press('k', { ctrlKey: true });
     fireEvent.change(await screen.findByPlaceholderText('Szukaj kanałów, osób, zadań, dokumentów…'), { target: { value: 'pomoc' } });
     fireEvent.click(await screen.findByText('Zgłoś problem'));
-    expect(nav.push).toHaveBeenCalledWith('/support#zglos-problem');
+    expect(nav.push).toHaveBeenCalledWith('/support?tab=report#zglos-problem');
 
     press('k', { ctrlKey: true });
     fireEvent.change(await screen.findByPlaceholderText('Szukaj kanałów, osób, zadań, dokumentów…'), { target: { value: 'support' } });
