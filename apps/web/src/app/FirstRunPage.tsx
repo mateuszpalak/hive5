@@ -5,6 +5,7 @@ import { ChoiceStep, type FirstRunPath } from './first-run/ChoiceStep';
 import { ConnectStep } from './first-run/ConnectStep';
 import { LocalStep } from './first-run/LocalStep';
 import { firstRunMessages } from './first-run/messages';
+import { savePendingSetupToken } from './first-run/setup-token';
 import { VpsStep } from './first-run/VpsStep';
 import { Logo } from './Logo';
 
@@ -27,6 +28,17 @@ export function FirstRunPage({ onDone, onCancel, initial, pollMs = 3000 }: { onD
     () =>
       platform.onJoinLink((joined) => {
         setUrl(joined);
+        setStep('connect');
+      }),
+    [],
+  );
+  // PLQ-583 (D64): the installer's hive5://setup link fills in the server; the sign-in page after
+  // connecting finds the token for that server (only for that server: an edited address asks again)
+  useEffect(
+    () =>
+      platform.onSetupLink((link) => {
+        savePendingSetupToken(link.serverUrl, link.token, 'link');
+        setUrl(link.serverUrl);
         setStep('connect');
       }),
     [],
