@@ -274,7 +274,7 @@ function Tab(props: {
             'flex h-7 items-center gap-1.5 rounded-md pr-2.5 pl-1.5 text-[13px] whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring',
             selected ? 'max-w-[18rem]' : 'max-w-[11rem]',
             onClose && selected && 'pr-7',
-            selected ? 'text-white' : showUnread ? 'font-medium text-sidebar-fg' : 'text-sidebar-muted group-hover:text-sidebar-fg',
+            selected ? 'text-sidebar-ink' : showUnread ? 'font-medium text-sidebar-fg' : 'text-sidebar-muted group-hover:text-sidebar-fg',
           )}
         >
           {peer && (
@@ -302,7 +302,7 @@ function Tab(props: {
             onClick={onClose}
             tabIndex={selected ? 0 : -1}
             className={cn(
-              'absolute top-1/2 right-1 grid size-5 -translate-y-1/2 place-items-center rounded text-sidebar-muted transition-opacity hover:bg-white/10 hover:text-white focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+              'absolute top-1/2 right-1 grid size-5 -translate-y-1/2 place-items-center rounded text-sidebar-muted transition-opacity hover:bg-sidebar-ink/10 hover:text-sidebar-ink focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
               selected ? 'opacity-100' : 'bg-sidebar-hover opacity-0 group-hover:opacity-100',
             )}
           >
@@ -385,7 +385,7 @@ function RenameInput({ initial, bar, onDone }: { initial: string; bar: boolean; 
       className={cn(
         'shrink-0 outline-none',
         bar
-          ? 'h-7 w-44 rounded-md border border-accent bg-sidebar-hover px-2 text-[13px] text-white placeholder:text-sidebar-muted selection:bg-accent/40 focus-visible:ring-2 focus-visible:ring-accent/40'
+          ? 'h-7 w-44 rounded-md border border-accent bg-sidebar-hover px-2 text-[13px] text-sidebar-ink placeholder:text-sidebar-muted selection:bg-accent/40 focus-visible:ring-2 focus-visible:ring-accent/40'
           : 'h-8 w-44 rounded-lg border border-accent bg-surface px-2.5 text-[13px] font-semibold text-fg focus-visible:ring-2 focus-visible:ring-accent/40',
       )}
     />

@@ -80,7 +80,7 @@ export function UserMenu({ collapsed }: { collapsed: boolean }) {
             data-nav-item
             aria-label={t('account.label', { name: user.name })}
             className={cn(
-              'flex min-w-0 items-center rounded-lg text-left text-sidebar-fg transition-colors hover:bg-sidebar-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none',
+              'flex min-w-0 items-center rounded-lg text-left text-sidebar-fg transition-colors hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none',
               collapsed ? 'size-10 shrink-0 justify-center' : 'h-control-md w-full gap-2.5 px-2',
             )}
           >

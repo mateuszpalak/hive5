@@ -337,7 +337,7 @@ function Editor({ kind, item }: { kind: EditableKind; item?: OrgItemEditable }) 
         />
       ) : (
         <PageHeader
-          icon={
+          back={
             <Link to="/marketplace" search={{ tab: 'mine' }} aria-label={tr('myItems')} title={tr('myItems')}>
               <ArrowLeft />
             </Link>

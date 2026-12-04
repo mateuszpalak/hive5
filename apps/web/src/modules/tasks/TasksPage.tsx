@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from '@tanstack/react-router';
-import { Columns3, FolderKanban, KanbanSquare, Layers, Plus, RefreshCw, X } from 'lucide-react';
+import { Columns3, FolderKanban, Layers, Plus, RefreshCw, X } from 'lucide-react';
 import type { Id, Task } from '@hive/contracts';
 import { ApiError, PickProjectState, useSession } from '@/shell';
 import { Button, EmptyState, HiveScene, SectionToolbar, Select, Spinner, celebrate, cn, toast, usePresence } from '@/ui';
@@ -108,10 +108,9 @@ export function TasksPage() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <header className="flex flex-col gap-2 border-b border-border bg-surface px-4 py-3 sm:px-6">
+      <header data-page-header className="flex flex-col gap-2 px-4 pt-4 pb-3 sm:px-6 sm:pt-6">
         <div className="flex flex-wrap items-center gap-2">
-          <KanbanSquare className="size-5 text-muted" aria-hidden />
-          <h1 className="min-w-0 truncate pl-1 text-lg font-semibold" title={tr('youPickTheProjectIn')}>
+          <h1 className="min-w-0 truncate text-lg sm:text-xl" title={tr('youPickTheProjectIn')}>
             {projectName}
           </h1>
           <span className="flex-1" />
@@ -140,7 +139,7 @@ export function TasksPage() {
           <Button variant="ghost" size="icon" aria-label={tr('columns')} onClick={() => setColumnsOpen(true)} disabled={!board.data || allBoards} className="sm:hidden">
             <Columns3 className="size-4" />
           </Button>
-          <Button variant="primary" size="sm" icon={<Plus className="size-4" />} onClick={() => setCreateFor(null)} disabled={!board.data}>
+          <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setCreateFor(null)} disabled={!board.data}>
             {tr('newTask')}
           </Button>
         </div>

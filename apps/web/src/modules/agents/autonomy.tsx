@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { Bot, Gauge, ShieldAlert, ShieldCheck, Sparkles, Undo2 } from 'lucide-react';
+import { Gauge, ShieldAlert, ShieldCheck, Sparkles, Undo2 } from 'lucide-react';
 import { AUTONOMY_LEVEL_LABEL, type AutoDecisionEntry, type AutoDecisionsResponse, type AutonomyLevel, type AutonomySetting, type AutonomyView, type Id } from '@hive/contracts';
 import { api, lazyRecord, useServerCapability, useSession, type ChannelSlotProps, type ProjectSlotProps } from '@/shell';
 import { Badge, Button, Card, CardHeader, cn, Dialog, Disclosure, HoldButton, PageHeader, SectionToolbar, Select, Spinner, Tabs, toast } from '@/ui';
@@ -328,8 +328,8 @@ export function AutoDecisionsPage() {
   const today = pages[0]?.today;
   return (
     <div className="flex h-full flex-col">
-      <PageHeader icon={<Bot />} title={t('decided.title')} description={t('decided.description')} />
-      <AgentsTabs value="decided" />
+      <PageHeader width="narrow" title={t('decided.title')} description={t('decided.description')} />
+      <AgentsTabs value="decided" width="narrow" />
       {supported && (
         <SectionToolbar
           width="narrow"

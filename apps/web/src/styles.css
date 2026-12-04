@@ -51,8 +51,9 @@
    * The sidebar and the window chrome follow the theme (D68): in light mode one step darker than
    * the page (the page ink at 4 % over bg), with no border between them and the content; hover and
    * the selected row are the ink at ~6 % / ~9 %, mixed solid so drag overlays stay opaque.
-   * `sidebar-ink` is the strongest text on it (white in dark mode); inside `.chrome` the white /
-   * black utilities the sidebar markup uses (text-white, bg-white/5, border-white/10) resolve to it.
+   * `sidebar-ink` is the strongest text on it (white in dark mode): the active row's label, names;
+   * its alpha steps are the chrome's own strokes and fills (`border-sidebar-ink/10`,
+   * `bg-sidebar-ink/5`). The sidebar and top bar markup uses only these semantic tokens.
    */
   --color-sidebar: color-mix(in srgb, #1c1914 4.5%, #f7f5f0);
   --color-sidebar-fg: color-mix(in srgb, #1c1914 86%, #f7f5f0);
@@ -296,16 +297,6 @@
 }
 
 /*
- * The theme-following window chrome (D68): the docked sidebar, the phone drawer and the top bar
- * carry `.chrome`. Their markup uses white / black for "the strongest ink" and its alpha overlays
- * (text-white, bg-white/5, border-white/10, bg-black/20); here those resolve to the chrome's ink,
- * so the same markup works on the light and the dark sidebar.
- */
-.chrome {
-  --color-white: var(--color-sidebar-ink);
-  --color-black: var(--color-surface);
-}
-/*
  * The Notice Island stays a dark pill in both themes (DESIGN.md "Notice Island"): in light mode
  * it gets the dark chrome palette back.
  */
@@ -319,7 +310,8 @@
 }
 
 /*
- * Page atmosphere behind routed pages ("the hive comes alive"): large, soft felt-like honeycomb cells
+ * Brand-moment atmosphere (login, first run; `bg-honeycomb`), never behind ordinary app pages, whose
+ * content plane is flat `bg` (docs/DESIGN.md "Shell"): large, soft felt-like honeycomb cells
  * (a faint warm fill per cell + a soft seam), strongest at the edges and in empty space, veiled to
  * almost nothing in the reading area so text contrast never depends on it. Plus two warm glows.
  */
@@ -486,7 +478,7 @@
 }
 
 /*
- * Honeycomb + warm glow behind routed pages. Layers (top → bottom): glows, reading veil, comb. The
+ * Honeycomb + warm glow behind a brand moment (login, first run). Layers (top → bottom): glows, reading veil, comb. The
  * background stays put while the page scrolls (scroll container), so the veil always guards the
  * reading area and dense content (cards are opaque surfaces) simply sits over it.
  */

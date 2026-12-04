@@ -212,7 +212,7 @@ export function SidebarTree({ label, groups, onGroupsChange, containers, renderO
         </SortableContext>
       </div>
       <DragOverlay dropAnimation={{ duration: 160, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1)' }}>
-        {active ? <div className="rounded-md bg-sidebar-active text-sidebar-fg shadow-pop ring-1 ring-white/10">{renderOverlay(active)}</div> : null}
+        {active ? <div className="rounded-md bg-sidebar-active text-sidebar-fg shadow-pop ring-1 ring-sidebar-ink/10">{renderOverlay(active)}</div> : null}
       </DragOverlay>
     </DndContext>
   );
@@ -333,7 +333,7 @@ export function SidebarTreeGroup(props: SidebarTreeGroupProps) {
                   tabIndex={-1}
                   aria-label={shellMessages.t('tree.optionsOf', { name })}
                   title={shellMessages.t('tree.options')}
-                  className="grid size-5 place-items-center rounded text-sidebar-muted opacity-0 transition-opacity group-hover/head:opacity-100 hover:bg-sidebar-hover hover:text-white aria-expanded:opacity-100 pointer-coarse:opacity-100"
+                  className="grid size-5 place-items-center rounded text-sidebar-muted opacity-0 transition-opacity group-hover/head:opacity-100 hover:bg-sidebar-hover hover:text-sidebar-ink aria-expanded:opacity-100 pointer-coarse:opacity-100"
                 >
                   <Ellipsis className="size-3.5" />
                 </button>
@@ -353,7 +353,7 @@ export function SidebarTreeGroup(props: SidebarTreeGroupProps) {
             {children}
           </SortableContext>
           {empty && kind === 'custom' && (
-            <p className={cn('rounded-md border border-dashed px-2 py-1 text-xs transition-colors', dragging ? 'border-accent/60 text-sidebar-fg' : 'border-white/10 text-sidebar-muted')}>
+            <p className={cn('rounded-md border border-dashed px-2 py-1 text-xs transition-colors', dragging ? 'border-accent/60 text-sidebar-fg' : 'border-sidebar-ink/10 text-sidebar-muted')}>
               {emptyHint}
             </p>
           )}
@@ -386,7 +386,7 @@ function RenameInput({ initial, onDone }: { initial: string; onDone: (name: stri
         else if (e.key === 'Escape') finish(null);
       }}
       onBlur={() => finish(value.trim() || null)}
-      className="h-6 min-w-0 flex-1 rounded border border-white/15 bg-black/20 px-1.5 text-xs font-semibold tracking-normal text-white normal-case outline-none focus:border-accent"
+      className="h-6 min-w-0 flex-1 rounded border border-sidebar-ink/15 bg-surface px-1.5 text-xs font-semibold tracking-normal text-sidebar-ink normal-case outline-none focus:border-accent"
     />
   );
 }
@@ -455,7 +455,7 @@ export function SidebarTreeItem({ id, groupId, kind, active, icon, label, name, 
       }}
       className={cn(
         'group/row flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-[3px] text-left text-sm transition-colors outline-none select-none focus-visible:ring-2 focus-visible:ring-ring',
-        active ? 'bg-sidebar-active text-white' : 'hover:bg-sidebar-hover',
+        active ? 'bg-sidebar-active text-sidebar-ink' : 'hover:bg-sidebar-hover',
         muted && !active && 'text-sidebar-muted',
         isDragging && 'opacity-30',
       )}
@@ -479,7 +479,7 @@ export function SidebarTreeItem({ id, groupId, kind, active, icon, label, name, 
                 tabIndex={-1}
                 aria-label={shellMessages.t('tree.optionsOf', { name })}
                 title={shellMessages.t('tree.options')}
-                className="hidden size-5 place-items-center rounded text-sidebar-muted group-hover/row:grid hover:bg-white/10 hover:text-white aria-expanded:grid pointer-coarse:grid"
+                className="hidden size-5 place-items-center rounded text-sidebar-muted group-hover/row:grid hover:bg-sidebar-ink/10 hover:text-sidebar-ink aria-expanded:grid pointer-coarse:grid"
               >
                 <Ellipsis className="size-3.5" />
               </button>
@@ -494,7 +494,7 @@ export function SidebarTreeItem({ id, groupId, kind, active, icon, label, name, 
 /** The row (or group heading) following the pointer while dragging. */
 export function SidebarTreeOverlay({ icon, label, heading }: { icon?: ReactNode; label: ReactNode; heading?: boolean }) {
   return (
-    <div className={cn('flex w-60 cursor-grabbing items-center gap-2 px-2', heading ? 'h-7 text-xs font-semibold tracking-wide text-sidebar-fg uppercase' : 'py-[3px] text-sm text-white')}>
+    <div className={cn('flex w-60 cursor-grabbing items-center gap-2 px-2', heading ? 'h-7 text-xs font-semibold tracking-wide text-sidebar-fg uppercase' : 'py-[3px] text-sm text-sidebar-ink')}>
       {heading ? (
         <ChevronDown aria-hidden className="size-3.5 text-sidebar-muted" />
       ) : (

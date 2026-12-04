@@ -80,7 +80,7 @@ export function PeoplePage() {
     );
   else
     body = (
-      <div className="mx-auto max-w-3xl space-y-6">
+      <div className="mx-auto max-w-3xl space-y-6 px-4 sm:px-6">
         {(shown.people.length > 0 || !searching) && (
           <Group title={t('people')} count={all.people.length ? t('peopleCount', { count: shown.people.length }) : null}>
             {all.people.length === 0 ? (
@@ -111,23 +111,23 @@ export function PeoplePage() {
     );
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-surface">
+    <div className="flex h-full min-h-0 flex-col">
       <PageHeader
-        icon={<Users />}
+        width="narrow"
         title={t('title')}
         description={t('description', { org: org.name })}
         actions={
           canInvite &&
           !loading &&
           all.people.length > 0 && (
-            <Button variant="outline" size="sm" icon={<UserPlus className="size-4" />} onClick={() => setInviting(true)}>
+            <Button variant="outline" icon={<UserPlus className="size-4" />} onClick={() => setInviting(true)}>
               <span className="max-sm:sr-only">{t('invite')}</span>
             </Button>
           )
         }
       />
       <SectionToolbar width="narrow" search={{ value: query, onChange: setQuery, placeholder: t('searchPlaceholder'), label: t('searchLabel'), hint: t('search') }} />
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">{body}</div>
+      <div className="min-h-0 flex-1 overflow-y-auto py-4">{body}</div>
       <ChatProfileDialog resetKey={PANEL_KEY} />
       {canInvite && <InviteDialog open={inviting} onClose={() => setInviting(false)} orgId={org.id} orgName={org.name} />}
     </div>

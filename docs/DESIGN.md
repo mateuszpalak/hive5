@@ -39,14 +39,64 @@ touch screens, flat surfaces with hairline strokes.
   under the pointer, `bg-selected` (~8 %) for the selected row. A clickable card answers with a
   stronger stroke and the hover overlay, and presses in slightly; it does not lift.
 - **The sidebar follows the theme.** In light mode it is one step darker than the page (the ink at
-  ~4.5 % over `bg`), in dark mode it stays near-black; there is no border between it and the content.
-  The sidebar, the phone drawer and the top bar carry `.chrome`: there `text-white`, `bg-white/5`,
-  `border-white/10` mean "the chrome's strongest ink" (`--color-sidebar-ink`) and its overlays, so the
-  same markup works on both. The Notice Island stays a dark pill in both themes.
+  ~4.5 % over `bg`), in dark mode it stays near-black; there is no border between it and the content
+  (see "Shell"). Its markup uses only semantic tokens: `text-sidebar-fg` / `text-sidebar-muted` /
+  `text-sidebar-ink` (the strongest ink: the active label, names) and the ink's alpha steps
+  (`border-sidebar-ink/10`, `bg-sidebar-ink/5`); never `white` / `black` utilities. The Notice Island
+  stays a dark pill in both themes.
 - **Radii:** `rounded-xs` 2, `sm` 4, `md` 6, `lg` 8 (controls), `xl` 12 (cards, grouped lists),
   `2xl` 14 (dialogs), `3xl` 16 (menus, whose rows are 32 px with a 10 px radius), `4xl` 20; chat
   bubbles 18.
 - Colours are unchanged by this (D68): the palette, honey and the warm neutrals stay as they are.
+
+## Shell: two flat planes
+
+The app window is two planes, nothing more (D68, a code editor / a chat app):
+
+- **The chrome**: the sidebar, the top bar (the macOS title bar row) and the status bar, on
+  `bg-sidebar`. On phones the top bar, the bottom tab bar and the drawer use the same tone.
+- **The content plane**: `<main>` on flat `bg`, one step lighter than the chrome. That tone step is
+  the only separation: no border, no rounded "sheet" outline, no shadow, no gap frame around the
+  content.
+- **Sidebar rows** (sections): ~260 px wide (`w-65`), rows `h-control-md` (28 px, 40 on touch),
+  `rounded-lg` (8), inset 8 px from the sidebar edge, 16 px icons in `text-sidebar-muted`, 13 px
+  labels in `text-sidebar-fg`. Hover is the `bg-hover` overlay; the active row is `bg-selected` with
+  `text-sidebar-ink` (medium weight) and its icon in honey ink (`text-accent-hover`, ≥3:1 on the
+  selected row in both themes; the bright `accent` is ~1.5:1 on the light sidebar). Counters are
+  small and quiet: `<CountBadge tone="quiet">` (honey ink on honey-soft, 16 px). Section labels are
+  small and muted. Marketplace, Support and Settings sit at the bottom, the account row under a
+  hairline. Collapsed (⌘\): 56 px wide, 32 px icon tiles with tooltips.
+- **The status bar** keeps its items but stays quiet: 24 px, 11 px `text-sidebar-muted`, the chrome
+  tone, no top stroke.
+- **The honeycomb is a brand moment**, not a page background: `bg-honeycomb` belongs to the login and
+  first-run screens (the splash has its own scene, empty states their plush art). Ordinary app pages
+  are flat `bg`.
+
+## Page header
+
+Every section screen starts with `<PageHeader>` from `@/ui` (Dashboard, Agents, Workflows,
+Automations, Knowledge, Files, Marketplace, Support, Settings, Team, People, Reminders, and detail
+pages that use it). Screens with a header of their own (the Tasks board with its board switcher, the
+agent page with its live avatar) follow the same rules:
+
+- **A title and one short line**: the title is 17 px on phones, 19 px from `sm` (`text-lg sm:text-xl`),
+  semibold, system face; the description is one muted 13 px line that truncates. No icon tile next
+  to the title: the sidebar already shows the section's icon. A detail page may put a back link
+  before the title (`back`), never a decorative icon. The agent page keeps its live avatar (a mascot
+  moment).
+- **The screen's main action on the right** (`actions`): the honey primary `Button` (default size),
+  plus at most a secondary and the "…" menu (D61). On a phone the actions wrap under the title.
+- **Flat, on the content plane**: no band, no surface fill, no bottom border. 16 px top padding on
+  phones, 24 px from `sm`; 12 / 16 px down to the tabs.
+- **One left edge**: the header, `NavTabs`, `SectionToolbar` and the content share the content's max
+  width (`width`: `narrow` 3xl, `medium` 5xl, `wide` 6xl by default, `full`; `PAGE_WIDTH` in
+  `ui/page-width.ts`), with the side padding inside it (`mx-auto max-w-* px-4 sm:px-6`, like the
+  content's `mx-auto max-w-* p-4 sm:p-6`). So the title, the first tab, the search field and the list
+  start at the same x. A page whose content is narrower passes the same `width` to all of them.
+- **Tabs** (`NavTabs`, D59) sit flush under the header: underline tabs on the content plane, 13 px
+  labels, 20 px apart with no side padding (the first label starts at the title's edge), a hairline
+  at the content width, honey underline on the selected tab, a quiet counter (`CountBadge
+  tone="quiet"`). Pill tabs and filters are a later PR of D68.
 
 ## State lives in a chip, never in the card
 
@@ -90,10 +140,11 @@ depend on the pointer: compact with a mouse (`pointer: fine`), touch-sized on to
 Every list view under a section's tab bar (`NavTabs`, D59) has the same row for search, filters and
 actions: `<SectionToolbar>` from `@/ui` (`ui/SectionToolbar.tsx`). Don't build a search field by hand.
 
-- **Place:** directly under the tabs, a full-width band (`bg-surface/95`, bottom border, `px-4 py-2.5
-  sm:px-6`). It is `sticky top-0`, so it stays visible while the list scrolls on every screen; a screen
-  whose list scrolls in its own box puts the toolbar above that box. The row's max width matches the
-  list below it (`width`: `narrow` 3xl, `medium` 5xl, `wide` 6xl by default, `full`).
+- **Place:** directly under the tabs, a full-width band on the content plane (`bg-bg/95`, no border
+  of its own, `py-3`). It is `sticky top-0`, so it stays visible while the list scrolls on every
+  screen; a screen whose list scrolls in its own box puts the toolbar above that box. The row's max
+  width matches the list below it and the page header (`width`: `narrow` 3xl, `medium` 5xl, `wide`
+  6xl by default, `full`), with `px-4 sm:px-6` inside it (see "Page header").
 - **Search on the left:** `search={{ value, onChange, placeholder, label, hint? }}` renders
   `SearchField`: `h-control-sm` (24 px, 40 on touch), a magnifier, the placeholder **"Search
   &lt;things&gt;…"** (`Search agents…`, PL `Szukaj agentów…`), a clear button while there is text, and
