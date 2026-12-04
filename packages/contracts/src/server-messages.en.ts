@@ -155,6 +155,7 @@ export const SERVER_MESSAGES_EN = {
   couldNotLoadPlugin: 'Could not load the plugin "{provider}"',
   couldNotActivateVersion: 'Could not activate version {latest}',
   versionAcceptedApprovedPersonHive5App: 'A version is accepted and approved by a person in the Hive5 app; an API token (script, MCP, agent) cannot make this decision',
+  resultAcceptStarterOnly: 'Only the person who started this run, or took it over, can accept its result or create the commit',
   reviewNoVersionYet: 'This review has no version yet',
   runVersionNotFound: 'The run of this version was not found',
   workingDirectoryGoneNoDiff: 'The working directory of this task no longer exists; the diff is unavailable',
