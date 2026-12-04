@@ -46,8 +46,10 @@ describe('platform.vps schemas', () => {
     expect(VPS_ERROR_CODES).toContain('sudoPasswordRequired');
   });
 
-  it('checks install args with the runner-install contract (PLQ-532)', () => {
-    expect(vpsInstallArgsSchema).toBe(runnerInstallArgsSchema);
+  it('checks install args with the runner-install contract (PLQ-532) plus installDeps (PLQ-584)', () => {
+    expect(Object.keys(vpsInstallArgsSchema.shape).sort()).toEqual([...Object.keys(runnerInstallArgsSchema.shape), 'installDeps'].sort());
+    expect(vpsInstallArgsSchema.safeParse({ serverUrl: 'https://hive.example.com', pairingToken: TOKEN, installDeps: true }).success).toBe(true);
+    expect(vpsInstallArgsSchema.safeParse({ serverUrl: 'https://hive.example.com', pairingToken: TOKEN, installDeps: 'yes' }).success).toBe(false);
     expect(vpsInstallArgsSchema.safeParse({ serverUrl: 'https://hive.example.com', pairingToken: TOKEN }).success).toBe(true);
     expect(vpsInstallArgsSchema.safeParse({ serverUrl: 'http://100.101.1.2:3000', pairingToken: TOKEN, name: 'vps 1', tailscaleAuthKey: 'tskey-auth-kAbc123CNTRL-x' }).success).toBe(true);
     expect(vpsInstallArgsSchema.safeParse({ serverUrl: 'http://hive.tail0000.ts.net', pairingToken: TOKEN }).success).toBe(true);

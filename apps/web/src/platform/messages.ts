@@ -33,6 +33,8 @@ export const platformMessages = defineMessages(
     'vps.code.sudoPasswordRequired': 'sudo on the server needs a password. Run the install command on the server yourself',
     'vps.code.sudoMissing': 'The user is not root and the server has no sudo',
     'vps.code.curlMissing': 'The server has no curl. Install curl and try again',
+    'vps.code.installerUnavailable':
+      'The server could not download the runner installer or hive5-core from hive5.run: it is not published there yet, or the server cannot reach it. Nothing was installed and the pairing token was not used. Details: {message}',
     'vps.code.pairingTokenRejected': 'The server rejected the pairing token (expired or used). Start again to get a new one',
     'vps.code.tailscaleJoinFailed': 'The server could not join the tailnet: the auth key expired or was used, or Tailscale is not installed or not running there',
     'vps.code.alreadyRunning': 'Another install is still running',
@@ -71,6 +73,8 @@ export const platformMessages = defineMessages(
     'vps.code.sudoPasswordRequired': 'sudo na serwerze wymaga hasła. Uruchom polecenie instalacji na serwerze samodzielnie',
     'vps.code.sudoMissing': 'Użytkownik nie jest rootem, a na serwerze nie ma sudo',
     'vps.code.curlMissing': 'Na serwerze nie ma curl. Zainstaluj curl i spróbuj ponownie',
+    'vps.code.installerUnavailable':
+      'Serwer nie pobrał instalatora runnera ani hive5-core z hive5.run: nie są tam jeszcze opublikowane albo serwer nie ma do nich dostępu. Nic nie zainstalowano, a token parowania nie został użyty. Szczegóły: {message}',
     'vps.code.pairingTokenRejected': 'Serwer odrzucił token parowania (wygasł albo został użyty). Zacznij od nowa, aby dostać nowy',
     'vps.code.tailscaleJoinFailed': 'Serwer nie dołączył do tailnetu: klucz wygasł albo został użyty albo Tailscale nie jest tam zainstalowany lub uruchomiony',
     'vps.code.alreadyRunning': 'Inna instalacja jeszcze trwa',

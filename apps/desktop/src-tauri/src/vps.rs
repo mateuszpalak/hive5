@@ -33,6 +33,12 @@
 //!   `hive_rpt_...` / `tskey-...` value masked. Cancel and the overall timeout kill the local process
 //!   group (ssh and a `ProxyCommand`); the remote installer is safe to run again.
 //!
+//! - **Installer not published.** When the VPS cannot download `runner.sh` (or runner.sh cannot
+//!   download `hive5-core`) from hive5.run, the install stops with `installerUnavailable` before
+//!   the pairing token is used (PLQ-584; publishing is PLQ-579). The app does not upload a
+//!   `runner.sh` of its own: it ships no Linux `hive5-core`, so runner.sh would fail on the next
+//!   download anyway.
+//!
 //! The remote side runs `sh -c '<script>'` through the user's login shell, which must accept POSIX
 //! single quotes (sh, bash, zsh, dash, fish). A host that is only an alias in `~/.ssh/config`
 //! cannot be scanned (ssh-keyscan does not read the config): use its real name or address.
@@ -73,6 +79,8 @@ const TAIL_LINES: usize = 20;
 const EXIT_SUDO_PASSWORD: i32 = 90;
 const EXIT_CURL_MISSING: i32 = 92;
 const EXIT_SUDO_MISSING: i32 = 93;
+/// runner.sh could not be downloaded (PLQ-584: hive5.run does not serve it yet, or is unreachable)
+const EXIT_INSTALLER_UNAVAILABLE: i32 = 94;
 /// runner.sh: the server rejected the pairing token
 const EXIT_TOKEN_REJECTED: i32 = 4;
 /// runner.sh: joining the tailnet failed (PLQ-532)
@@ -633,6 +641,8 @@ pub struct InstallPlan {
     pub pairing_token: String,
     pub name: Option<String>,
     pub tailscale_auth_key: Option<String>,
+    /// `--install-deps` (PLQ-584: "this host as a runner" installs git, bubblewrap and Claude Code)
+    pub install_deps: bool,
 }
 
 fn invalid_args(why: &str) -> CommandError {
@@ -708,7 +718,7 @@ impl InstallPlan {
         if tailscale_auth_key.as_deref().is_some_and(|k| !valid_auth_key(k)) {
             return Err(invalid_args("the Tailscale auth key must look like tskey-auth-..."));
         }
-        Ok(Self { server_url, pairing_token: args.pairing_token, name, tailscale_auth_key })
+        Ok(Self { server_url, pairing_token: args.pairing_token, name, tailscale_auth_key, install_deps: args.install_deps.unwrap_or(false) })
     }
 
     fn secrets(&self) -> Vec<&str> {
@@ -733,6 +743,9 @@ impl InstallPlan {
             runner_args.push_str(&format!(" --name {}", shell_quote(n)));
         }
         runner_args.push_str(" --token-stdin");
+        if self.install_deps {
+            runner_args.push_str(" --install-deps");
+        }
         // runner.sh joins the tailnet first (exit 5 when that fails); its "joined" line moves the
         // progress on to `runner` (`runner_line_step`)
         let (step, secrets) = if self.tailscale_auth_key.is_some() {
@@ -759,7 +772,7 @@ fi
 d=$(mktemp -d)
 trap 'rm -rf \"$d\"' EXIT
 say step:download
-curl -fsSL --proto '=https' --tlsv1.2 {runner} -o \"$d/runner.sh\"
+curl -fsSL --proto '=https' --tlsv1.2 {runner} -o \"$d/runner.sh\" || {{ say error:installerUnavailable; exit {unavailable}; }}
 say step:{step}
 {secrets} | $S sh \"$d/runner.sh\" {runner_args}
 say step:done
@@ -769,6 +782,7 @@ say step:done
             curl = EXIT_CURL_MISSING,
             nosudo = EXIT_SUDO_MISSING,
             sudo = EXIT_SUDO_PASSWORD,
+            unavailable = EXIT_INSTALLER_UNAVAILABLE,
             runner = shell_quote(RUNNER_URL),
         )
     }
@@ -815,6 +829,12 @@ pub enum InstallEvent {
     Line { install_id: String, stream: Stream, text: String },
 }
 
+/// runner.sh's own error when it cannot download `hive5-core` from hive5.run (`could not read
+/// .../download/core/LATEST`, `download failed: ...`): before pairing, so the token is unused.
+fn runner_line_unavailable(line: &str) -> bool {
+    (line.starts_with("hive5: could not read ") && line.contains("/download/core/")) || line.starts_with("hive5: download failed: ")
+}
+
 /// runner.sh's own line after the tailnet step (`Hive5: joined the tailnet ...`, or the machine
 /// was in a tailnet already): the install goes on with the runner itself.
 fn runner_line_step(line: &str) -> Option<InstallStep> {
@@ -832,6 +852,7 @@ fn parse_marker(line: &str) -> Option<Result<InstallStep, VpsErrorCode>> {
         "error:sudoPasswordRequired" => Err(VpsErrorCode::SudoPasswordRequired),
         "error:sudoMissing" => Err(VpsErrorCode::SudoMissing),
         "error:curlMissing" => Err(VpsErrorCode::CurlMissing),
+        "error:installerUnavailable" => Err(VpsErrorCode::InstallerUnavailable),
         _ => return None,
     })
 }
@@ -848,6 +869,7 @@ pub fn install_failure(code: Option<i32>, marker: Option<VpsErrorCode>, stderr_t
     }
     match code {
         Some(EXIT_SUDO_PASSWORD) => vps_err(VpsErrorCode::SudoPasswordRequired, detail),
+        Some(EXIT_INSTALLER_UNAVAILABLE) => vps_err(VpsErrorCode::InstallerUnavailable, detail),
         Some(EXIT_TOKEN_REJECTED) => vps_err(VpsErrorCode::PairingTokenRejected, detail),
         Some(EXIT_TAILSCALE_FAILED) => vps_err(VpsErrorCode::TailscaleJoinFailed, detail),
         Some(255) => vps_err(classify_ssh(stderr_tail), detail),
@@ -974,6 +996,9 @@ pub async fn run_install(
                 }
                 if let Some(step) = runner_line_step(&line) {
                     emit(InstallEvent::Step { install_id: install_id.into(), step });
+                }
+                if runner_line_unavailable(&line) {
+                    marker_error = Some(VpsErrorCode::InstallerUnavailable);
                 }
                 if stream == Stream::Stderr {
                     stderr_tail.push_back(line.clone());
@@ -1156,7 +1181,7 @@ mod tests {
     }
 
     fn args(server: &str, token: &str) -> VpsInstallArgs {
-        VpsInstallArgs { server_url: server.into(), pairing_token: token.into(), name: None, tailscale_auth_key: None }
+        VpsInstallArgs { server_url: server.into(), pairing_token: token.into(), name: None, tailscale_auth_key: None, install_deps: None }
     }
 
     const TOKEN: &str = "hive_rpt_AbCdEf0123456789_-xyz";
@@ -1244,6 +1269,17 @@ mod tests {
         assert!(plain_script.contains("printf '%s\\n' \"$t\" | $S sh \"$d/runner.sh\" --server 'https://hive.example.com' --token-stdin\n"), "{plain_script}");
         assert!(plain_script.contains("say step:runner"));
         assert_eq!(plain.stdin(), format!("{TOKEN}\n\n").into_bytes());
+        assert!(!plain_script.contains("--install-deps"), "{plain_script}");
+        assert!(plain_script.contains("-o \"$d/runner.sh\" || { say error:installerUnavailable; exit 94; }\n"), "{plain_script}");
+        // PLQ-584: "this host as a runner" asks runner.sh to install git, bubblewrap and Claude Code
+        let mut a = args("https://hive.example.com", TOKEN);
+        a.install_deps = Some(true);
+        let deps = InstallPlan::from_args(a).unwrap().remote_script();
+        assert!(deps.contains("| $S sh \"$d/runner.sh\" --server 'https://hive.example.com' --token-stdin --install-deps\n"), "{deps}");
+        // the webview sends it as installDeps
+        let wire: VpsInstallArgs =
+            serde_json::from_value(serde_json::json!({"serverUrl": "https://h.example.com", "pairingToken": TOKEN, "installDeps": true})).unwrap();
+        assert_eq!(wire.install_deps, Some(true));
     }
 
     #[test]
@@ -1441,6 +1477,18 @@ mod tests {
             let (r, _) = run_sh(&format!("echo 'failed with {TOKEN}' >&2; exit 3"), Duration::from_secs(20), None).await;
             let Err(CommandError::Vps { code: VpsErrorCode::InstallFailed, message }) = r else { panic!("{r:?}") };
             assert!(message.contains("code 3") && !message.contains(TOKEN), "{message}");
+            // PLQ-584: runner.sh could not be downloaded, or it could not download hive5-core
+            let (r, _) = run_sh("printf 'hive5-desktop: error:installerUnavailable\\n'; exit 94", Duration::from_secs(20), None).await;
+            assert!(matches!(r, Err(CommandError::Vps { code: VpsErrorCode::InstallerUnavailable, .. })), "{r:?}");
+            let (r, _) = run_sh("echo 'hive5: could not read https://hive5.run/download/core/LATEST' >&2; exit 1", Duration::from_secs(20), None).await;
+            assert!(matches!(r, Err(CommandError::Vps { code: VpsErrorCode::InstallerUnavailable, .. })), "{r:?}");
+            let (r, _) = run_sh(
+                "echo 'hive5: download failed: https://hive5.run/download/core/0.3.0/hive5-core-x86_64-unknown-linux-musl' >&2; exit 1",
+                Duration::from_secs(20),
+                None,
+            )
+            .await;
+            assert!(matches!(r, Err(CommandError::Vps { code: VpsErrorCode::InstallerUnavailable, .. })), "{r:?}");
         }
 
         #[tokio::test]
@@ -1501,7 +1549,8 @@ mod tests {
             // real one (the token line, then the auth key line) and reports what it got
             write(
                 "curl",
-                r#"out=''; url=''; while [ $# -gt 0 ]; do case $1 in -o) out=$2; shift 2;; -*) shift;; *) url=$1; shift;; esac; done
+                r#"[ "${FAKE_CURL:-ok}" = 404 ] && { echo 'curl: (22) The requested URL returned error: 404' >&2; exit 22; }
+out=''; url=''; while [ $# -gt 0 ]; do case $1 in -o) out=$2; shift 2;; -*) shift;; *) url=$1; shift;; esac; done
 cat > "$out" <<'EOF'
 data=$(head -c 8192)
 tok=$(printf '%s\n' "$data" | sed -n 1p)
@@ -1520,9 +1569,9 @@ echo "fetched $url""#,
             a.name = Some("vps 1".into());
             a.tailscale_auth_key = Some(AUTH_KEY.into());
             let plan = InstallPlan::from_args(a).unwrap();
-            let run = |sudo: &'static str| {
+            let run = |sudo: &'static str, curl: &'static str| {
                 let shell = format!(
-                    "PATH={}:$PATH FAKE_SUDO={sudo} EXPECT_TOKEN={TOKEN} EXPECT_KEY={AUTH_KEY}; export PATH FAKE_SUDO EXPECT_TOKEN EXPECT_KEY; {}",
+                    "PATH={}:$PATH FAKE_SUDO={sudo} FAKE_CURL={curl} EXPECT_TOKEN={TOKEN} EXPECT_KEY={AUTH_KEY}; export PATH FAKE_SUDO FAKE_CURL EXPECT_TOKEN EXPECT_KEY; {}",
                     bin.display(),
                     plan.remote_command()
                 );
@@ -1548,7 +1597,7 @@ echo "fetched $url""#,
                 }
             };
             // root needs no sudo: the fake sudo is only used when the test runs as a normal user
-            let (r, ev) = run("ok").await;
+            let (r, ev) = run("ok", "ok").await;
             let all = lines(&ev);
             assert!(r.is_ok(), "{r:?} {all:?}");
             // the flags of runnerInstallStdinFlags; runner.sh joins the tailnet itself
@@ -1574,9 +1623,13 @@ echo "fetched $url""#,
 
             let is_root = std::process::Command::new("id").arg("-u").output().map(|o| o.stdout.starts_with(b"0\n")).unwrap_or(false);
             if !is_root {
-                let (r, _) = run("deny").await;
+                let (r, _) = run("deny", "ok").await;
                 assert!(matches!(r, Err(CommandError::Vps { code: VpsErrorCode::SudoPasswordRequired, .. })), "{r:?}");
             }
+            // PLQ-584: hive5.run answers 404 for runner.sh: a clear error, runner.sh never ran
+            let (r, ev) = run("ok", "404").await;
+            assert!(matches!(r, Err(CommandError::Vps { code: VpsErrorCode::InstallerUnavailable, .. })), "{r:?}");
+            assert!(!lines(&ev).iter().any(|l| l.contains("runner got the token")), "{:?}", lines(&ev));
             let _ = std::fs::remove_dir_all(&dir);
         }
     }
@@ -1629,5 +1682,37 @@ echo "fetched $url""#,
         let ok = result.unwrap();
         assert!(ok.tail.iter().any(|l| l == "pairing with ***"), "{:?}", ok.tail);
         assert!(ok.tail.iter().all(|l| !l.contains(TOKEN)));
+    }
+
+    /// PLQ-584: the real installer path ("this host as a runner": `--install-deps`) through the
+    /// real `ssh`, `sudo -n` and `curl` of a **throwaway** container (key login, passwordless
+    /// sudo), with a fake pairing token:
+    /// `HIVE_VPS_IT_REAL_REMOTE=user@127.0.0.1:port cargo test real_install_from_hive5_run -- --ignored --nocapture`.
+    /// While hive5.run does not serve runner.sh or hive5-core (PLQ-579) it must end in
+    /// `installerUnavailable`; once it does, the fake token is rejected (`pairingTokenRejected`).
+    #[tokio::test]
+    #[ignore = "needs a throwaway sshd with curl, sudo and internet"]
+    async fn real_install_from_hive5_run() {
+        let host = std::env::var("HIVE_VPS_IT_REAL_REMOTE").expect("HIVE_VPS_IT_REAL_REMOTE");
+        let dir = std::env::temp_dir().join(format!("hive-vps-it-real-{}", std::process::id()));
+        let kh = dir.join("ssh").join("known_hosts");
+        let first = probe(&host, &kh).await.unwrap();
+        trust_host(&host, &first.keys[0].fingerprint, &kh).await.unwrap();
+        assert_eq!(probe(&host, &kh).await.unwrap().login, VpsLoginCheck::Ok);
+        let events = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let sink = events.clone();
+        let emit = move |e: InstallEvent| sink.lock().unwrap().push(e);
+        let mut a = args("https://hive.example.com", TOKEN);
+        a.install_deps = Some(true);
+        let result = install_runner(&VpsManager::default(), &host, "it-real", a, &kh, &emit).await;
+        for e in events.lock().unwrap().iter() {
+            println!("event: {}", serde_json::to_string(e).unwrap());
+        }
+        println!("result: {result:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+        let Err(CommandError::Vps { code, message }) = result else { panic!("{result:?}") };
+        assert!(matches!(code, VpsErrorCode::InstallerUnavailable | VpsErrorCode::PairingTokenRejected), "{code:?}: {message}");
+        assert!(!message.contains(TOKEN));
+        assert!(events.lock().unwrap().iter().all(|e| !serde_json::to_string(e).unwrap().contains(TOKEN)));
     }
 }
