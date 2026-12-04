@@ -3,7 +3,7 @@ import { Handle, Position, type NodeProps } from '@xyflow/react';
 import { AlertTriangle, RotateCcw } from 'lucide-react';
 import { Badge, cn, DEFAULT_MASCOT } from '@/ui';
 import type { HiveFlowNode } from './graph-utils';
-import { NODE_KIND_META, STEP_STATUS_META } from './meta';
+import { NODE_KIND_META, stepStatusMeta } from './meta';
 import { workflowsMessages } from './messages';
 
 const { t: tr } = workflowsMessages;
@@ -14,7 +14,7 @@ const handleClass = '!size-3 !border-2 !border-surface !bg-subtle hover:!bg-acce
 export const FlowNode = memo(function FlowNode({ data, selected }: NodeProps<HiveFlowNode>) {
   const meta = NODE_KIND_META[data.kind];
   const Icon = meta.icon;
-  const status = data.status ? STEP_STATUS_META[data.status] : null;
+  const status = data.status ? stepStatusMeta(data.status, data.deviceHold) : null;
   const StatusIcon = status?.icon;
   const errors = data.issues?.filter((i) => i.level === 'error') ?? [];
   const warnings = data.issues?.filter((i) => i.level === 'warning') ?? [];

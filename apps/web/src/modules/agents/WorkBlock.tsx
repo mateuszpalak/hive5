@@ -23,12 +23,12 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { BACKGROUND_RUN_MS, summarizeActivity, type AgentActivityRow, type AgentActivityVerb, type AgentRunWorkSummary, type AgentWorkTool, type RunStatus } from '@hive/contracts';
-import { lazyRecord, useWsEvent, useWsTopic, type AgentReplySlotProps } from '@/shell';
+import { DeviceWaitNotice, HandoffButton, lazyRecord, useSession, useWsEvent, useWsTopic, type AgentReplySlotProps } from '@/shell';
 import { cn, Collapse, Spinner } from '@/ui';
 import { foldActivity, mergeActivity, type ActivityItem } from './activity';
 import { ICONS } from './ActivityView';
 import { agentKeys, useRun, useRunActivity, useWorkSummary } from './api';
-import { ACTIVITY_VERB_LABEL, activityObject, activityOutcome, activityVerbText, clockTime, pretty, shortDuration, spanMs, workToolLabel } from './format';
+import { ACTIVITY_VERB_LABEL, activityObject, activityOutcome, activityVerbText, clockTime, pretty, runTitle, shortDuration, spanMs, workToolLabel } from './format';
 import { buildTranscript } from './transcript';
 import { runMessages } from './run.messages';
 
@@ -120,6 +120,8 @@ function WorkBlock({ runId, streaming }: { runId: string; streaming: boolean }) 
 
   const now = useNow(active);
   if (!base) return null;
+  // PLQ-577 (D60, a1): the run waits for a device of its payer: say so (with the countdown and "Hand off…")
+  if (status === 'waiting_for_runner') return <WaitingForDevice runId={runId} />;
   const summary: AgentRunWorkSummary = activityQ.data || liveRows.size ? summarizeActivity(rows, { id: runId, status, startedAt: base.startedAt, finishedAt: base.finishedAt }) : { ...base, status };
   // a plain answer without any step needs no block; while the agent works the reply shows "Writing…"
   if (summary.steps === 0) return null;
@@ -507,5 +509,37 @@ function Clipped({ label, text, error = false }: { label: string; text: string; 
         </button>
       )}
     </div>
+  );
+}
+
+/** PLQ-577 (D60, a1): a chat reply whose run waits for a device of its payer (the run page shows the same notice). */
+function WaitingForDevice({ runId }: { runId: string }) {
+  const { user } = useSession();
+  const q = useRun(runId);
+  const run = q.data?.run;
+  const mine = run?.actingUserId === user.id;
+  return (
+    <DeviceWaitNotice
+      state="waiting"
+      compact
+      deadline={run?.runnerWaitUntil ?? null}
+      className="mt-1 max-w-2xl"
+      data-testid="chat-waiting-for-device"
+      actions={
+        <>
+          <Link
+            to="/agents/runs/$runId"
+            params={{ runId }}
+            className="inline-flex min-h-control-sm items-center gap-1 text-xs font-medium text-link underline-offset-2 hover:underline pointer-coarse:min-h-control-md"
+          >
+            {tr('chatWait.open')}
+            <ArrowUpRight className="size-3.5" aria-hidden />
+          </Link>
+          {run && mine && !run.executorUserId && <HandoffButton size="sm" variant="outline" target={{ kind: 'run', id: runId, title: runTitle(run, 80) }} agentId={run.agentId} />}
+        </>
+      }
+    >
+      {mine ? tr('chatWait.mine') : tr('chatWait.other')}
+    </DeviceWaitNotice>
   );
 }

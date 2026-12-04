@@ -101,6 +101,10 @@ export function VpsStep({ onBack, onConnected, pollMs }: { onBack: () => void; o
         <li>
           <p>{t('vps.step2')}</p>
         </li>
+        {/* PLQ-577 (D60, h3): the server does not run agents; the host becomes the admin's runner after setup */}
+        <li>
+          <p>{t('vps.step3')}</p>
+        </li>
       </ol>
       <Field label={t('vps.address')} help={t('vps.addressHelp')} error={urlError}>
         {(p) => (

@@ -748,7 +748,7 @@ pub fn document() -> Value {
                 param("commit", s("string"), false),
                 param("from", s("string"), false),
                 param("to", s("string"), false),
-                param("paths", json!({"type": "array", "maxItems": 300, "items": obj(&[("path", s("string")), ("oldPath", s("string"))], &["path"])}), false),
+                param("paths", json!({"type": "array", "minItems": 1, "maxItems": 300, "items": obj(&[("path", s("string")), ("oldPath", s("string"))], &["path"])}), false),
                 param("branch", s("string"), false),
             ],
             r("ReviewGitResult"),

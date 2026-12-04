@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { WorkflowGraph } from '@hive/contracts';
-import { defaultNode, edgeKind, edgeLabel, flowToGraph, graphToFlow, latestSteps, newEdgeId, newNodeId, nextPosition, nodeSubtitle, restyleEdge, runEdgeVisual } from './graph-utils';
-import { EDGE_COLORS } from './meta';
+import { defaultNode, deviceHoldOf, edgeKind, edgeLabel, flowToGraph, graphToFlow, latestSteps, newEdgeId, newNodeId, nextPosition, nodeSubtitle, restyleEdge, runEdgeVisual } from './graph-utils';
+import { EDGE_COLORS, stepStatusMeta } from './meta';
 import { parseContextValue, rowsToContext, startInputs } from './StartRunDialog';
 import type { RunStep } from './types';
 
@@ -187,5 +187,21 @@ describe('loop-back edges', () => {
     expect(loop!.label.x).toBeGreaterThan(200);
     expect(loop!.label.y).toBe(250);
     expect(loop!.path.startsWith('M 100,400')).toBe(true);
+  });
+});
+
+describe('a step without a device (PLQ-577, D60 a1)', () => {
+  const hold = { state: 'waiting', deviceId: 'd1', anyDevice: true, deadline: '2026-12-04T12:00:00.000Z' };
+  it('marks a blocked step with a runner hold as waiting for a device, not for a person', () => {
+    expect(deviceHoldOf({ status: 'blocked', output: { runnerHold: hold } })).toEqual({ deviceHold: 'waiting' });
+    expect(deviceHoldOf({ status: 'blocked', output: { runnerHold: { state: 'blocked', reason: 'no_device' } } })).toEqual({ deviceHold: 'blocked' });
+    // a blocked step waiting for a person (an approval, a payer's limit) keeps the amber hand
+    expect(deviceHoldOf({ status: 'blocked', output: { payerBlocked: 'limit' } })).toEqual({});
+    expect(deviceHoldOf({ status: 'running', output: { runnerHold: hold } })).toEqual({});
+    expect(stepStatusMeta('blocked', 'waiting').tone).toBe('info');
+    expect(stepStatusMeta('blocked', 'blocked').tone).toBe('warning');
+    expect(stepStatusMeta('blocked').tone).toBe('waiting');
+    const steps = { work: { id: 's1', nodeId: 'work', status: 'blocked', attempt: 1, output: { runnerHold: hold } } as unknown as RunStep };
+    expect(graphToFlow(graph, { steps }).nodes.find((n) => n.id === 'work')?.data.deviceHold).toBe('waiting');
   });
 });
