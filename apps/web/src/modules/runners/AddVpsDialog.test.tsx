@@ -120,7 +120,7 @@ describe('AddVpsDialog (PLQ-534)', () => {
 
     await waitFor(() => expect(vps.installRunner).toHaveBeenCalled());
     expect(vps.trustHost).toHaveBeenCalledWith('root@vps-1.example.com', FP);
-    expect(post).toHaveBeenCalledWith('/api/runners/install-command', { name: 'vps 1' });
+    expect(post).toHaveBeenCalledWith('/api/runners/install-command', { useAsMyDevice: true, name: 'vps 1' });
     const [host, installId, args] = vps.installRunner.mock.calls[0] as [string, string, unknown];
     expect(host).toBe('root@vps-1.example.com');
     expect(args).toEqual(minted().args);
@@ -213,7 +213,7 @@ describe('AddVpsDialog (PLQ-534)', () => {
     wrap(<AddVpsDialog onClose={() => {}} desktop={false} />);
     fireEvent.click(await screen.findByRole('switch', { name: 'Add the server to your tailnet' }));
     fireEvent.click(screen.getByRole('button', { name: 'Create the command' }));
-    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/runners/install-command', { tailscale: {} }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/runners/install-command', { useAsMyDevice: true, tailscale: {} }));
     expect(await screen.findByText(/one-time Tailscale auth key/)).toBeTruthy();
   });
 });

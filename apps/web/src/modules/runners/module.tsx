@@ -3,6 +3,7 @@ import { Laptop, Network, SquareTerminal } from 'lucide-react';
 import { defineWebModule } from '@/shell';
 import { DevicesPanel } from './DevicesPanel';
 import { LocalNoticeWatcher } from './HerdrNotices';
+import { HostRunnerSteps } from './HostRunner';
 import { OrcaHandoffPanel } from './OrcaHandoffPanel';
 import { runnersMessages } from './messages';
 import { TailscalePanel } from './TailscaleSettings';
@@ -16,6 +17,8 @@ export default defineWebModule({
   // PLQ-546 (D54): "Open in Orca" on a task (experimental feature `orca`)
   slots: {
     'task.panel': [{ id: 'runners.orca-handoff', order: 30, component: OrcaHandoffPanel }],
+    // PLQ-580 (D60 h3): this server's host as the admin's runner, with a one-time pairing token
+    'devices.hostRunner': [{ id: 'runners.host-runner', order: 10, component: HostRunnerSteps }],
   },
   routes: (parent) => [
     createRoute({ getParentRoute: () => parent, path: '/import/claude-code', component: lazyRouteComponent(() => import('./ClaudeImportPage'), 'ClaudeImportPage') }),
