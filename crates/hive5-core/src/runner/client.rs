@@ -216,6 +216,17 @@ struct Job {
     /// PLQ-617: this job continues that run in the same session: it works in the worktree the run
     /// kept, when there is one (otherwise where any job of its project works)
     continues_run_id: Option<String>,
+    /// PLQ-595 (feature `private_retention`, D11, D67 c1): the run belongs to a private
+    /// conversation (DM / group DM): it works in the conversation's own scratch folder and its
+    /// content on the device (session, scratch folder, worktree) goes when its resume window ends
+    private_conversation: Option<JobPrivateConversation>,
+}
+
+/// PLQ-595: `RunnerJob.privateConversation`
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct JobPrivateConversation {
+    channel_id: String,
 }
 
 enum Outcome {
@@ -269,6 +280,8 @@ struct Runner {
     provider_login: bool,
     /// PLQ-617: the server sends resume windows and `run.release` (§10.3)
     resume_window: bool,
+    /// PLQ-595: the server marks runs of private conversations (`job.privateConversation`)
+    private_retention: bool,
     /// the provider login running on this device (at most one; it ends with the connection)
     logins: Arc<crate::provider_login::Logins>,
     /// server attach id → daemon live attachment id (owner `runner`)
@@ -329,6 +342,7 @@ pub async fn run(d: Arc<Daemon>, shared: Arc<RunnerShared>, mut stop: watch::Rec
         provider_status: false,
         provider_login: false,
         resume_window: false,
+        private_retention: false,
         logins: Arc::default(),
         live: Arc::default(),
     };
@@ -479,6 +493,7 @@ impl Runner {
         self.provider_status = server_has("provider_status");
         self.provider_login = server_has("provider_login");
         self.resume_window = server_has("resume_window");
+        self.private_retention = server_has("private_retention");
         if let Some(id) = hello.get("deviceId").and_then(Value::as_str) {
             self.shared.set_device(id);
             if self.cfg.device_id.as_deref() != Some(id) {
@@ -513,7 +528,8 @@ impl Runner {
                 "result_snapshots",
                 "provider_status",
                 "provider_login",
-                "resume_window"
+                "resume_window",
+                "private_retention"
             ]);
             // PLQ-554: what a job with the sandbox on gets here (the device page shows it)
             let sb = crate::runner::sandbox::status(self.d.cfg.isolation.sandbox, &self.d.caps);
@@ -1293,8 +1309,9 @@ impl Runner {
         if let Some(r) = self.runs.runs.remove(run_id) {
             if let Some(sid) = r.session_id {
                 let alive = self.d.get(&sid).map(|s| s.lock().info.lifecycle != Lifecycle::Exited).unwrap_or(false);
-                if alive {
-                    let _ = self.d.kill(&sid, None, false).await;
+                // PLQ-595: an abandoned run of a private conversation leaves no session behind
+                if alive || r.private {
+                    let _ = self.d.kill(&sid, None, r.private).await;
                 }
             }
         }
@@ -1336,6 +1353,9 @@ impl Runner {
         let project_id = job.project.as_ref().map(|p| p.id.clone()).or(job.project_id.clone());
         let mut project_path: Option<String> = None;
         let from_claude = job.cwd_source.as_deref() == Some("claude_session");
+        // PLQ-595 (D11): a run of a private conversation; its own scratch folder, when it gets one
+        let private = self.private_retention && job.private_conversation.is_some() && !from_claude;
+        let mut private_scratch: Option<String> = None;
         let claude_cwd = if from_claude {
             let resume = job.resume_session_id.clone().unwrap_or_default();
             let found = crate::claude_history::projects_dir(&self.d.daemon_env)
@@ -1395,7 +1415,17 @@ impl Runner {
                     p
                 }
                 None if job.workspace.as_deref() == Some("none") || project_id.is_none() => {
-                    let dir = self.d.paths.scratch().join(sanitize_name(&job.agent_id));
+                    let shared_dir = self.d.paths.scratch().join(sanitize_name(&job.agent_id));
+                    // PLQ-595: a private conversation works in its own folder (never the agent's
+                    // folder other conversations use), unless its provider session began there
+                    let dir = match job.private_conversation.as_ref().filter(|_| private) {
+                        Some(pc) if !self.resumes_in(&job, &shared_dir) => {
+                            let own = self.d.paths.scratch().join("private").join(sanitize_name(&pc.channel_id)).join(sanitize_name(&job.agent_id));
+                            private_scratch = Some(own.to_string_lossy().into_owned());
+                            own
+                        }
+                        _ => shared_dir,
+                    };
                     if let Err(e) = std::fs::create_dir_all(&dir) {
                         self.reject(&run_id, "internal", format!("Cannot create the working directory: {e}"));
                         return;
@@ -1441,6 +1471,8 @@ impl Runner {
                 project_path: project_path.clone(),
                 worktree: worktree.as_ref().map(|w| w.to_string_lossy().into_owned()),
                 keep_ms: job.resume_window_ms.filter(|ms| self.resume_window && *ms > 0).map(|ms| ms.min(MAX_RESUME_WINDOW_MS)),
+                private,
+                scratch: private_scratch,
                 ..Default::default()
             },
         );
@@ -1489,40 +1521,96 @@ impl Runner {
     /// Remove what a finished run left on disk: downloaded attachments and its git worktree (whose
     /// state is kept on a hidden ref first, PLQ-611). With a resume window (`keep`, PLQ-617) the
     /// worktree stays until the window ends, `run.release` comes or a continuation takes it over.
+    /// PLQ-595 (D11): a run of a private conversation is kept for its window even without a
+    /// worktree; when the window ends (or at once, without one) its hive5-core session (state,
+    /// transcript, logs) and its private scratch folder go too.
     fn cleanup_run(&mut self, run_id: &str, kill_session: Option<String>, keep: bool) {
         let d = self.d.clone();
         let downloads = d.paths.downloads().join(sanitize_name(run_id));
-        let mut worktree = self.runs.runs.get(run_id).and_then(|r| r.worktree.clone().zip(r.project_path.clone()));
-        let keep_ms = self.runs.runs.get(run_id).and_then(|r| r.keep_ms).filter(|_| keep);
-        if let (Some(ms), Some((wt, repo))) = (keep_ms, worktree.clone()) {
-            tracing::info!(run = %run_id, worktree = %wt, "runner: a parallel run's worktree stays for its resume window");
-            self.runs.kept.insert(run_id.to_string(), KeptRun { project_path: repo, worktree: wt, until_ms: now_ms().saturating_add(ms) });
+        let state = self.runs.runs.get(run_id).cloned().unwrap_or_default();
+        let mut worktree = state.worktree.clone().zip(state.project_path.clone());
+        let keep_ms = state.keep_ms.filter(|_| keep);
+        let session = kill_session.clone().or_else(|| state.session_id.clone());
+        let mut remove_session = false;
+        let mut scratch = None;
+        if let Some(ms) = keep_ms.filter(|_| state.private || worktree.is_some()) {
+            tracing::info!(run = %run_id, private = state.private, "runner: the run's folder stays for its resume window");
+            let (repo, wt) = worktree.take().map(|(wt, repo)| (repo, wt)).unwrap_or_default();
+            self.runs.kept.insert(
+                run_id.to_string(),
+                KeptRun {
+                    project_path: repo,
+                    worktree: wt,
+                    until_ms: now_ms().saturating_add(ms),
+                    private: state.private,
+                    session_id: session.clone().filter(|_| state.private),
+                    scratch: state.scratch.clone().filter(|_| state.private),
+                },
+            );
             self.dirty = true;
-            worktree = None;
+        } else if state.private {
+            // no window (none asked, or the start failed): the content goes now
+            remove_session = true;
+            scratch = self.scratch_to_remove(run_id, state.scratch.as_deref());
         }
         let run_id = run_id.to_string();
+        let kill = if remove_session { session } else { kill_session };
         tokio::spawn(async move {
-            if let Some(sid) = kill_session {
-                let _ = d.kill(&sid, None, false).await;
+            if let Some(sid) = kill {
+                let _ = d.kill(&sid, None, remove_session).await;
             }
             let _ = tokio::fs::remove_dir_all(&downloads).await;
             if let Some((wt, repo)) = worktree {
                 finish_worktree(std::path::Path::new(&repo), std::path::Path::new(&wt), &run_id).await;
             }
+            if let Some(dir) = scratch {
+                let _ = tokio::fs::remove_dir_all(&dir).await;
+            }
         });
+    }
+
+    /// PLQ-595: the private scratch folder `run_id` worked in, moved out of the way now (so a run
+    /// that starts next in the same conversation gets a fresh folder) when no active run and no
+    /// other kept run of the conversation uses it; the moved folder is then removed in the background.
+    fn scratch_to_remove(&self, run_id: &str, scratch: Option<&str>) -> Option<PathBuf> {
+        let dir = scratch?;
+        let in_use = self.runs.runs.values().any(|r| r.run_id != run_id && !r.finished && r.scratch.as_deref() == Some(dir))
+            || self.runs.kept.iter().any(|(id, k)| id != run_id && k.scratch.as_deref() == Some(dir));
+        if in_use || !std::path::Path::new(dir).exists() {
+            return None;
+        }
+        let trash = self.d.paths.runner_dir().join("trash");
+        let _ = std::fs::create_dir_all(&trash);
+        let target = trash.join(format!("{}-{}", sanitize_name(run_id), uuid::Uuid::new_v4()));
+        match std::fs::rename(dir, &target) {
+            Ok(()) => Some(target),
+            Err(e) => {
+                tracing::warn!(run = %run_id, error = %e, "runner: cannot move the private scratch folder away; removing it in place");
+                let _ = std::fs::remove_dir_all(dir);
+                None
+            }
+        }
     }
 
     /// PLQ-617: the worktree `run_id` kept for its resume window, taken over by a continuation in
     /// the same repository (it is no longer kept: the continuation's own end decides about it).
+    /// PLQ-595: a private run's session goes now (the continuation has its own); its scratch
+    /// folder is the continuation's too.
     fn take_kept(&mut self, run_id: Option<&str>, project_path: Option<&str>) -> Option<PathBuf> {
         let id = run_id?;
         let k = self.runs.kept.get(id)?;
-        if Some(k.project_path.as_str()) != project_path || !std::path::Path::new(&k.worktree).is_dir() {
+        if !k.has_worktree() || Some(k.project_path.as_str()) != project_path || !std::path::Path::new(&k.worktree).is_dir() {
             return None;
         }
         let k = self.runs.kept.remove(id)?;
         self.dirty = true;
         tracing::info!(run = %id, worktree = %k.worktree, "runner: a continuation resumes in the kept worktree");
+        if let Some(sid) = k.session_id.clone() {
+            let d = self.d.clone();
+            tokio::spawn(async move {
+                let _ = d.kill(&sid, None, true).await;
+            });
+        }
         Some(PathBuf::from(k.worktree))
     }
 
@@ -1530,7 +1618,8 @@ impl Runner {
     fn release_kept(&mut self, run_id: &str) {
         if let Some(k) = self.runs.kept.remove(run_id) {
             self.dirty = true;
-            spawn_finish_kept(run_id.to_string(), k);
+            let scratch = if k.private { self.scratch_to_remove(run_id, k.scratch.as_deref()) } else { None };
+            spawn_finish_kept(self.d.clone(), run_id.to_string(), k, scratch);
         }
     }
 
@@ -1541,6 +1630,19 @@ impl Runner {
         for id in due {
             self.release_kept(&id);
         }
+    }
+
+    /// PLQ-595: a private conversation that began before it had its own scratch folder: its
+    /// provider session (Claude) lives in `dir`, the agent's shared folder, and `--resume` finds it
+    /// only there. Without a readable session file (another provider, run-as homes) it is not.
+    fn resumes_in(&self, job: &Job, dir: &std::path::Path) -> bool {
+        let Some(id) = job.resume_session_id.as_deref().filter(|id| crate::claude_history::valid_session_id(id)) else {
+            return false;
+        };
+        let Some(root) = crate::claude_history::projects_dir(&self.d.daemon_env) else { return false };
+        let Ok(cwd) = crate::claude_history::session_cwd(&root, id) else { return false };
+        let canon = |p: &std::path::Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+        canon(&cwd) == canon(dir)
     }
 
     /// The session of a job started (or not): `run.accepted` goes out before any message of the
@@ -1770,10 +1872,20 @@ fn now_ms() -> u64 {
 }
 
 /// PLQ-617: the end of a kept worktree's window: its state on `refs/hive/runs/<runId>`, then removed.
-fn spawn_finish_kept(run_id: String, k: KeptRun) {
+fn spawn_finish_kept(d: Arc<Daemon>, run_id: String, k: KeptRun, scratch: Option<PathBuf>) {
     tokio::spawn(async move {
-        tracing::info!(run = %run_id, "runner: the resume window ended; the worktree is saved and removed");
-        finish_worktree(std::path::Path::new(&k.project_path), std::path::Path::new(&k.worktree), &run_id).await;
+        if k.has_worktree() {
+            tracing::info!(run = %run_id, "runner: the resume window ended; the worktree is saved and removed");
+            finish_worktree(std::path::Path::new(&k.project_path), std::path::Path::new(&k.worktree), &run_id).await;
+        }
+        // PLQ-595 (D11): a private conversation's run leaves no session and no scratch folder
+        if let Some(sid) = k.session_id.as_deref().filter(|_| k.private) {
+            tracing::info!(run = %run_id, "runner: the resume window of a private conversation's run ended; its session is removed");
+            let _ = d.kill(sid, None, true).await;
+        }
+        if let Some(dir) = scratch {
+            let _ = tokio::fs::remove_dir_all(&dir).await;
+        }
     });
 }
 

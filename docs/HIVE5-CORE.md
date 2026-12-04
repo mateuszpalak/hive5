@@ -98,7 +98,7 @@ hive5-core egress-bridge --socket S --listen A -- PROG …   # internal: in-sand
 hive5-core status | ls | read <id> | attach <id> [--control] | kill <id> | approve <id> <req> allow|deny
 hive5-core herdr status | ls | read <id> | set [--export on|off] [--import on|off]   # §17
 hive5-core schema [--json-schema]               # prints the OpenRPC document (or the frame JSON Schema)
-hive5-core --version                            # "hive5-core 0.5.0 (protocol 1)"
+hive5-core --version                            # "hive5-core 0.6.0 (protocol 1)"
 ```
 
 - `daemon` without `--foreground` daemonizes (unix: double fork + `setsid`, stdio to
@@ -560,6 +560,11 @@ daemons: the in-process provider plugin `plugins/codex`).
   homes/<uid>/                        # HOME of run-as sessions (owned by the uid)
   runner/outbox/<runId>.ndjson        # unacked runner messages (§10.4)
   downloads/<runId>/…                 # runner attachment downloads
+  scratch/<agentId>/                  # runner working folder of runs without a project
+  scratch/private/<channelId>/<agentId>/  # the same for a DM / group DM conversation (PLQ-595, §10.3)
+  worktrees/<runId>/                  # parallel runs' temporary worktrees (§10.3)
+  runner/runs.json                    # runner run state, kept runs of resume windows (§10.3)
+  runner/trash/                       # private scratch folders being removed (PLQ-595)
   logs/daemon.log                     # rotated
   uids.json                           # run-as allocations (§9.3)
 ```
@@ -574,6 +579,14 @@ daemons: the in-process provider plugin `plugins/codex`).
 
 Exited sessions are removed 14 days after `endedAt` (`config.sessionRetentionDays`), suspended
 agent sessions with no activity for 30 days are exited. Journal: §4.4.
+
+Runs of private conversations (DM / group DM, D11) are kept shorter in runner mode (PLQ-595, D67
+c1): their session (`sessions/<id>/`, `srun/<id>/`: state, transcript, raw output, logs), their
+scratch folder and their kept worktree are removed when the run's resume window ends or on
+`run.release` ("End"), and at once when the job has no window (§10.3). What stays: the global
+journal (§4.4, its own size and age limits; the session's events are not cut out of it) and the
+provider's own conversation files (Claude Code: `~/.claude/projects`), which a later message in
+the same DM resumes.
 
 ### 8.3 Daemon restart
 
@@ -1432,6 +1445,30 @@ its session as gone once the window ends. Without the feature (older server, or 
 workspace root like the scratch folder, so a parallel run also starts when the state directory is
 outside the configured roots.
 
+**Private conversations (PLQ-595, D11, D67 c1).** Both sides announce feature
+`private_retention` (daemon capability `private-retention`, hive5-core 0.6.0). The server puts
+`privateConversation: {channelId}` on a job from a DM or group DM (a channel it cannot check
+counts as private) and only for a device with the feature. Such a run:
+
+- without a project works in its conversation's own scratch folder,
+  `<state>/scratch/private/<channelId>/<agentId>`, never in the agent's shared
+  `<state>/scratch/<agentId>` that its other conversations and channel runs use. A conversation
+  that began before (its Claude session file says it started in the shared folder) stays there, so
+  `--resume` still finds it; that folder is not removed;
+- is kept for its window even without a worktree: `kept: {<runId>: {…, private: true, sessionId,
+  scratch}}` in `runner/runs.json`. When the window ends or on `run.release`, its worktree is saved
+  and removed as above, its hive5-core session is removed (`session.kill {remove: true}`:
+  `sessions/<id>/` with transcript and logs, `srun/<id>/`) and its private scratch folder is moved
+  to `runner/trash/` and removed, unless an active run or another kept run of the conversation
+  still uses that folder (the last one removes it). A same-session continuation that takes the
+  worktree over removes the old session at once (it has its own);
+- without a window (none asked, or a server without `resume_window`) loses all of it right after
+  `run.done`; an abandoned run (`run.resume {abandon}`) loses its session too.
+
+Attachments (`downloads/<runId>`) go after every run as before. A result review never needs what
+is removed: reviews work in mapped repositories only (§10.8), which are never removed, and "Revise"
+starts a new session. Runs outside private conversations keep the retention of §8.2.
+
 ### 10.4 Reconnect & resume
 
 - Outbox: every `run.*` message the runner sends with a seq is appended to
@@ -1736,7 +1773,7 @@ URL (`http://hive-server:3560/mcp/run`).
 - Version: the sidecar is built from `crates/hive5-core` at the desktop build's commit, so it has
   that commit's crate version. Because a running daemon with the same or a newer version is reused
   (below, and `process.rs` `take_over`), the crate's minor version is bumped with every protocol
-  change (0.3.0: D60, PLQ-579; 0.4.0: `provider_login`, PLQ-589; 0.5.0: `resume_window`, PLQ-617). Headless runners get the same crate as static musl binaries from
+  change (0.3.0: D60, PLQ-579; 0.4.0: `provider_login`, PLQ-589; 0.5.0: `resume_window`, PLQ-617; 0.6.0: `private_retention`, PLQ-595). Headless runners get the same crate as static musl binaries from
   `packaging/core/release.sh` (`docs/RUNNER-VPS.md`, "Releasing hive5-core").
 - `scripts/build-core-sidecar.ts [--target <triple>] [--debug]` (`npm run core:sidecar`, release by
   default; the desktop wrapper `apps/desktop/scripts/tauri.ts` does the same for `desktop:dev|build`): `cargo build --manifest-path

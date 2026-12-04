@@ -136,6 +136,12 @@ content: prompt, transcript, events, tool calls and output, result, diffs and re
   participants, the Dashboard and chat summaries show no result of someone else's run, and the
   automation trigger "agent run finished" fires only on runs the automation owner may read.
 - Existing runs follow the rule at once (D66 g1); no run content changes.
+- DM content on the device (D11, D67 c1, PLQ-595): a DM / group DM run executes on the payer's
+  device (D60), who is a member (D14). The job carries `privateConversation` (runner feature
+  `private_retention`): without a project it works in that conversation's own scratch folder, and
+  its hive5-core session (transcript, logs), that folder and a kept worktree are removed when the
+  resume window ends or on "End" (`run.release`), never right after the run. Other runs keep the
+  device's 14-day session retention. What stays on the device and why: HIVE5-CORE.md §8.2, §10.3.
 - Projects (D66 e2): a run has `agent_runs.project_id` (migration 284, backfilled from the run's
   context, channel, task or workflow run). Lists of runs, tasks, workflows, workflow runs,
   automations and the Inbox follow the current project with "All projects" and "No project". In

@@ -71,6 +71,10 @@ pub const CAPABILITIES: &[&str] = &[
     // the runner's resume window: a parallel run's worktree stays after the run for a same-session
     // continuation (`job.resumeWindowMs`, `job.continuesRunId`, `run.release`) (§10.3, PLQ-617)
     "resume-window",
+    // the runner's retention of private conversations: a DM / group DM run's session, scratch
+    // folder and worktree are removed when its resume window ends (`job.privateConversation`,
+    // feature `private_retention`) (§10.3, PLQ-595, D11)
+    "private-retention",
 ];
 
 /// The Hive5 server REST/WS contract revision this build was written against

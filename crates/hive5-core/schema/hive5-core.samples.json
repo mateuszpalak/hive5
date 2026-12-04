@@ -39,7 +39,8 @@
             "judge",
             "review-git",
             "provider-login",
-            "resume-window"
+            "resume-window",
+            "private-retention"
           ]
         }
       }
