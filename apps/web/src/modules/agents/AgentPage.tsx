@@ -2,7 +2,21 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams, useRouterState } from '@tanstack/react-router';
 import { Bot, ChevronRight, Laptop, Pencil, Play, Plug, Power, PowerOff, Server, ShieldCheck, Sparkles, UserCheck } from 'lucide-react';
 import { DEFAULT_AGENT_INVOCATION_POLICY } from '@hive/contracts';
-import { PublishButton, RunnerSelect, runnerLabel, ServerSandboxWarning, useProjectRepos, useRunnerDeviceList, useServerCapability, useSession } from '@/shell';
+import {
+  checkDecideAndReport,
+  decideAndReportDraft,
+  DecideAndReportFields,
+  decideAndReportMessages,
+  PublishButton,
+  RunnerSelect,
+  runnerLabel,
+  ServerSandboxWarning,
+  useProjectRepos,
+  useRunnerDeviceList,
+  useServerCapability,
+  useSession,
+  type PlanContext,
+} from '@/shell';
 import { Badge, Button, Card, CardHeader, cn, EmptyState, shortcutTooltip, HoldButton, Markdown, Select, Spinner, StatusText, Textarea, agentStatus, toast } from '@/ui';
 import { useAgent, useAgentOptions, useAgentRuns, useApprovals, useMarkSeen, useSetAgentDisabled, useStartRun } from './api';
 import { AgentNetworkSummary } from './network';
@@ -19,8 +33,7 @@ import { duration, INVOCATION_MODE_LABEL, PERMISSIONS, relativeTime, RUN_TRIGGER
 import type { AgentDetails, AgentRunDetails } from './types';
 import type { PublishPayload } from '@/shell';
 import { profileMessages } from './profile.messages';
-import { checkDecideAndReport, DecideAndReportFields, decideAndReportError, initialDecideAndReportDraft, useDecideAndReportAvailable, type PlanContext } from './start-flow';
-import { startFlowMessages } from './start-flow.messages';
+import { decideAndReportError, useDecideAndReportAvailable } from './start-flow';
 
 const { t: tr } = profileMessages;
 
@@ -117,9 +130,9 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; /** bumped 
   const planServer = useServerCapability('plan-first') !== false;
   // PLQ-561 (D57): "Decide and report" for this run (off by default; the server checks who may)
   const decideAvailable = useDecideAndReportAvailable();
-  const [decide, setDecide] = useState(initialDecideAndReportDraft);
+  const [decide, setDecide] = useState(() => decideAndReportDraft());
   const decideOn = decideAvailable && decide.on;
-  const planContext: PlanContext = { defaultOn: planFirstOn, locked: Boolean(agent.planFirst), unsupported: planSupport.status === 'unsupported' };
+  const planContext: PlanContext = { locked: Boolean(agent.planFirst), unsupported: planSupport.status === 'unsupported' };
   const decideCheck = checkDecideAndReport({ ...decide, on: decideOn }, planContext);
   const decideInvalid = decideOn && !decideCheck.settings;
   // PLQ-430: the level of this one run (empty = inherited); Full asks for press-and-hold on "Run"
@@ -135,7 +148,7 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; /** bumped 
   const launch = () => {
     if (!prompt.trim()) return;
     if (decideInvalid) {
-      toast.error(startFlowMessages.t('invalid'));
+      toast.error(decideAndReportMessages.t('invalid'));
       return;
     }
     start.mutate(

@@ -10,6 +10,7 @@ export { REST_GROUP, arrangeGroups, createGroup, deleteGroup, groupOf, moveGroup
 export { SidebarTree, SidebarTreeGroup, SidebarTreeItem, SidebarTreeMore, SidebarTreeOverlay, itemMoveMenu, useGroupActions, type GroupCopy, type TreeContainer } from './app/SidebarTree';
 export { TopBarSlot, TopBarButton, type TopBarSlotName } from './app/top-bar-slots';
 export { CreateProjectDialog } from './app/CreateProjectDialog';
+export { ProjectOverrideRow } from './app/ProjectOverrideRow';
 export { PickProjectState } from './app/PickProjectState';
 export { useProjectRepos } from './app/use-project-repos';
 export { ComingSoon } from './app/ComingSoon';
@@ -130,3 +131,6 @@ export {
   type ReviewFindingsPanelProps,
 } from './app/review-findings/ReviewFindingsPanel';
 export { reviewFindingsMessages } from './app/review-findings/messages';
+/** PLQ-600 (PLQ-596 e1, D57): the one "Decide and report" form (agent start, workflow default and start) */
+export { checkDecideAndReport, decideAndReportDraft, DecideAndReportFields, planAnswer, type DecideAndReportCheck, type DecideAndReportDraft, type PlanContext } from './app/DecideAndReport';
+export { decideAndReportMessages } from './app/decide-and-report.messages';

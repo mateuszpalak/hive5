@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useRouterState } from '@tanstack/react-router';
 import { ShieldCheck, Trash2 } from 'lucide-react';
 import type { Id, OrgRole } from '@hive/contracts';
-import { useSession } from '@/shell';
+import { ProjectOverrideRow, useSession, type ProjectSlotProps } from '@/shell';
 import { Badge, Button, Card, Field, Input, Select, Spinner, Switch, toast } from '@/ui';
 import { useCatalog, useDeleteProjectGateRules, useGateRules, useSaveGateRules } from './api';
 import { formFromRules, ROLE_OPTIONS, rulesFromForm, rulesSummary, type RuleForm } from './gate-logic';
@@ -19,7 +20,14 @@ const { t } = workflowsMessages;
 export function GateRulesSettings() {
   const { projects } = useSession();
   const q = useGateRules();
-  const [projectId, setProjectId] = useState<Id | ''>('');
+  // PLQ-602: the project dialog links here with `?project=` to open that project's rules
+  const linked = useRouterState({ select: (s) => (s.location.search as Record<string, unknown>)['project'] });
+  const [picked, setProjectId] = useState<Id | ''>(() => (typeof linked === 'string' ? linked : ''));
+  useEffect(() => {
+    if (typeof linked === 'string') setProjectId(linked);
+  }, [linked]);
+  // checked on every render: the session's project list may still be loading when the tab opens
+  const projectId = projects.some((p) => p.id === picked) ? picked : '';
   if (q.isLoading) {
     return (
       <div className="grid place-items-center py-12">
@@ -203,4 +211,26 @@ function RuleSetEditor({
     </div>
   );
   return embedded ? body : <Card className="p-4">{body}</Card>;
+}
+
+/** PLQ-602 `project.settings`: the project's extra gate rules, read only, with a link to Settings → Gate rules. */
+export function ProjectGateRulesSummary({ projectId }: ProjectSlotProps) {
+  const q = useGateRules();
+  const catalog = useCatalog();
+  const members = catalog.data?.members ?? [];
+  const rules = q.data?.projects.find((r) => r.projectId === projectId)?.rules;
+  const summary = rulesSummary(rules, (id) => members.find((m) => m.id === id)?.name ?? t('user'));
+  return (
+    <ProjectOverrideRow icon={ShieldCheck} title={t('settingsPanel')} tab="workflows-gate-rules" search={{ project: projectId }} state={q.isLoading ? 'loading' : q.data ? 'ready' : 'error'}>
+      {summary.length ? (
+        <div className="flex flex-wrap gap-1">
+          {summary.map((line) => (
+            <Badge key={line}>{line}</Badge>
+          ))}
+        </div>
+      ) : (
+        <p className="text-xs text-muted">{t('projectNoExtraRules')}</p>
+      )}
+    </ProjectOverrideRow>
+  );
 }
