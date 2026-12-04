@@ -146,6 +146,15 @@ fenced in the prompt as data. Nothing is written to the database.
 (topic), `workflow.approval.requested|decided`, plus `workflow.definition.changed` (org) and
 `workflow.artifact.created` (topic). Topic authorizer `workflow.run` = member of the run's org.
 
+**Who reads a workflow run (D66 c1, planned in PLQ-608).** Today `GET /runs`, `GET /runs/:runId` and
+the `workflow.run:<id>` topic are open to every member of the run's org. With PLQ-608 the run list
+shows existence and status per project (D66 e2, the project filter itself lands with PLQ-609),
+while the run page (step outputs, artifacts) and the live topic are only for participants: the
+starter, the workflow author, people with a gate role on that run (D17) and step executors. A
+step's transcript follows the agents rule (payer and executor, PLQ-607). Admins see status, usage
+and cost. Gates are still decided only on the run page (D7), so every gate decider is a
+participant.
+
 ## Dependencies on other modules (all optional, resolved at call time)
 
 agents (`runAgent`, `getAgent(BySlug)`, `listAgents`, `getRun`), chat (`ensureDirectChannel`,

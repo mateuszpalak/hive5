@@ -189,6 +189,25 @@ admin; `PATCH /:agentId` compares with the stored values, so the form may re-sen
 Usage is visible to the owner and admins; `GET /:agentId/usage` → `perRun` withholds the prompt
 (`private: true`, cost only) of runs the viewer may not open (another member's DM or manual run).
 
+**Who reads a run (D66, planned).** Today `access.ts` lets DM / group DM members read DM runs (D11),
+people who read the channel and admins read channel runs, every org member read task, workflow and
+automation runs (`isOrgLevelRun`), and the acting user, the executor and admins read the rest. D66
+changes this (rule table in `docs/ARCHITECTURE.md` "Who reads a run"):
+- PLQ-607: run content (prompt, events, result, tools, diffs, reviews, decisions, plans, activity,
+  the `agent.run:<id>` topic) only for the acting user, the handoff executor and DM members; no
+  admin override and no `isOrgLevelRun`. Usage, cost, status and error for the acting user, the
+  executor, the agent owner and admins; others who see the run in a list get a metadata-only view
+  ("Private: you see usage and cost"). `agent.run.finished` and the status line go only to
+  participants; `dashboard.ts` and chat summaries carry no result of someone else's run; the
+  automation trigger "agent run finished" uses the same rule for the automation owner. One shared
+  hook in `access.ts` so sharing can be added.
+- Later PR: sharing a run with a person or a channel (migration 285) through that hook.
+- PLQ-609: `agent_runs.project_id` (migration 284, backfilled) and `listRuns` filtered by project.
+- Later PR: in a project run the task tools act only in that project and `post_message` only in
+  the run's conversation and channels of that project or without one.
+- PLQ-610: `remember` / `recall` store and rank by project and source run; a `remember about=agent`
+  from a DM waits for the requester's confirmation (amends D10).
+
 **"Who can call me" (p.3c)**: `invocationPolicy {mode, allowlist}` checked in `RunManager.start`
 (`policy.ts` `decideInvocation`) for every run, so chat (@mention, DM, agent → agent chains: the
 human of the chain is the caller), workflow steps, automations, tasks, handoffs, A2A and manual runs

@@ -79,6 +79,8 @@ follows in code and product), **links**.
 | [D62](#d62) | 2026-12-03 | The Dashboard's Inbox tab counts unread items plus the ones still waiting for me |
 | [D63](#d63) | 2026-12-04 | One form pattern: actions in the header, one primary, Delete in "…", a leave guard, no shortcut hints |
 | [D64](#d64) | 2026-12-04 | Setup without copying secrets: SSH from the desktop app is the trust anchor, a setup link as fallback, pairing and provider login without a pasted secret |
+| [D65](#d65) | 2026-12-04 | One default for where a person's runs go: the preferred device; a device is chosen only per start |
+| [D66](#d66) | 2026-12-04 | Run content belongs to its participants; work is split by project, knowledge stays shared |
 
 ---
 
@@ -234,6 +236,7 @@ follows in code and product), **links**.
 - **Consequences:** `knowledge_memories.visibility`; `recall({ sharedOnly })`; owner-only WS events
   go only to the owner.
 - **Links:** PR #20; `docs/ARCHITECTURE.md` "Agent memory".
+- Amended by D66 (a memory about the agent written in a DM / group DM waits for the requester's confirmation before it is shared with the team; memories record their project and source run).
 
 <a id="d11"></a>
 ## D11 (2026-11-27) DM privacy: admins see usage and cost, never content
@@ -249,6 +252,7 @@ follows in code and product), **links**.
   search PR #41) applies the same filter. The README line "Agent security" that still says
   admins see private runs is outdated.
 - **Links:** PR #20, PR #53 (cross-PR review).
+- Superseded in part by D66 (admins see usage and cost of every run, never content; channel and org-level runs are no longer readable for admins; run content belongs to its participants).
 
 <a id="d12"></a>
 ## D12 (2026-11-27) herdr integration, opt-in per device, both directions
@@ -1768,3 +1772,80 @@ follows in code and product), **links**.
 - Amends D60 ("Runner choice (d1, d3)": "the run's choice" is a per-start choice or "Where to
   run", never a conversation's, step's or action's setting). D9 and D60 c1 are unchanged.
 - **Links:** PLQ-596, PLQ-597, D9, D60.
+
+<a id="d66"></a>
+## D66 (2026-12-04) Run content belongs to its participants; work is split by project, knowledge stays shared
+
+- **Context:** PLQ-604, owner request (2026-12-04): everyone in the org could read the history of
+  agent work, but only the people who asked for it should, and work should be split by project
+  while knowledge stays common. The audit (`origin/main` cd72bc36) found one read rule
+  (`agents/access.ts`) that let anyone who reads a channel, and every org member for task,
+  workflow and automation runs (`isOrgLevelRun`), read prompt, transcript, tools and result; admins
+  read everything outside DMs (D11). Outside that rule: `agent.run.finished` with the result went
+  to the whole org for every non-DM run, the agent status line went to the whole org (DM runs
+  too), the workflow run page with step outputs was open to every member, the Dashboard showed
+  result snippets of other people's runs, and an agent memory written in a DM became a team
+  memory. A run kept its project only in its JSON context: no column, no filter, and an agent in
+  a run of project A could read and change tasks of project B. The owner accepted the
+  recommendation a2, b1, c1, d1, e2, f1, g1, h1 ("według rekomendacji", 2026-12-04, PLQ-604).
+- **Decision:**
+  - **Participants read run content (a2).** The content of a run (prompt, transcript, events,
+    tool calls and output, result, diffs and review versions, plans, decisions, live stream and
+    activity) is readable only by its participants: the person who started or triggered it (the
+    acting user, who is the payer under D9 for every human start), the executor of an accepted
+    handoff, the members of a DM / group DM for a DM run (D11, D14, unchanged), and people the run
+    is explicitly shared with ("Share" with a person or a channel). The agent's owner sees usage
+    and cost of the agent's runs, the content only when shared.
+  - **Channel replies (b1).** The agent's message in a channel stays a channel message for
+    everyone who reads the channel. Its transcript, tools and diff stay with the participants;
+    others see the work block as "Worked 12 s" without steps.
+  - **Workflows, tasks, automations (c1).** A project's lists show that a run exists and its
+    status. A workflow run page (step outputs, artifacts) and its live topic are for its
+    participants: the starter, the workflow author, the people with a gate role on that run (D17)
+    and the step executors; a step's transcript follows the run rule above (payer and executor).
+    A task keeps its comments as today; the transcript of a task run is for its requester. An
+    automation's runs are for the automation owner.
+  - **Admins see usage, never content (d1).** Admins see usage, cost, status and error of every
+    run, never its content, for every kind of run, not only DMs. There is no admin override and
+    no "org-level run". An audited emergency view (d3) is not part of this decision.
+  - **Nothing outside the rule.** Every way run content leaves the server follows the same rule:
+    `agent.run.finished` and the agent status line go only to participants, the Dashboard and chat
+    summaries show no result of someone else's run, and the automation trigger "agent run
+    finished" fires for an automation owner only on runs that owner may read.
+  - **Work split by project (e2).** A run has a project (`agent_runs.project_id`). Every list of
+    runs, tasks, workflows, workflow runs, automations and the Inbox follows the current project,
+    with "All projects" and a "No project" bucket. In a project run the agent's task tools work
+    only in that project, and it writes only in the run's own conversation and in channels of
+    that project or without a project. People still see every project: there is no project
+    membership (e3 is not taken).
+  - **Knowledge stays shared (f1).** Knowledge documents, rules and the code index stay org-wide.
+    An agent memory stays shared with the team (D10) but records its project and source run, and
+    recall ranks the current project higher (no hard filter). A memory about the agent written in
+    a DM / group DM is not shared directly: it waits for the requester to confirm "Save for the
+    team" (or keep it personal).
+  - **Existing runs (g1).** The rule applies at once to every run, old ones included. A migration
+    fills in the run's project from its context, channel, task or workflow run; no run content
+    changes.
+- **Consequences:** admins lose the content of channel, task, workflow and automation runs they
+  did not take part in, and channel members no longer see an agent's steps; sharing a run is the
+  way to show it. Automations triggered by "agent run finished" fire less often. The project
+  boundary in agent tools can stop flows that join projects; such a flow runs without a project
+  or in each project. D28 reviews follow the run rule ("anyone who may read every run of the
+  review"). D9, D14 and D36 are unchanged. Delivered in parts, each its own PR; until a part
+  lands, the docs describe today's behaviour as current and the part as planned:
+  - PLQ-606: this entry and the docs.
+  - PLQ-607: the participant rule on the server (without sharing), admins usage only,
+    `agent.run.finished`, status line, Dashboard and chat summaries, automation trigger, the
+    "Private: you see usage and cost" state in the web.
+  - PLQ-608: workflow run list per project, run page and live topic for participants.
+  - PLQ-609: `agent_runs.project_id` (migration 284) with backfill and the project filter on
+    every list.
+  - PLQ-610: memories with project and source run, the DM confirmation (migration 708).
+  - Later PRs: sharing a run (migration 285) and the project boundary in agent tools.
+  - Post-merge verification together with PLQ-605 (D21).
+- Supersedes in part D11 (admins see usage and cost of every run, not only of DM runs; "Channel
+  and org-level runs stay readable for admins" no longer holds). Amends D10 (a memory from a DM
+  needs the requester's confirmation before it is shared with the team).
+- **Links:** PLQ-604, PLQ-606 to PLQ-610, D9, D10, D11, D14, D17, D21, D28, D36;
+  `docs/ARCHITECTURE.md` "Who reads a run", `apps/server/src/modules/agents/README.md`,
+  `apps/server/src/modules/workflows/README.md`.
