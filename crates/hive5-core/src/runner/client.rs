@@ -22,7 +22,7 @@ use crate::agent::input::sanitize_name;
 use crate::daemon::{ApproveParams, Daemon};
 use crate::error::{ErrorReason, RpcError};
 use crate::protocol::{ServerContract, SERVER_CONTRACT_REVISION};
-use crate::runner::outbox::{Outbox, RunState, RunsFile};
+use crate::runner::outbox::{KeptRun, Outbox, RunState, RunsFile};
 use crate::runner::{RunnerConfig, RunnerShared, RUNNER_PROTOCOL};
 use crate::types::*;
 
@@ -30,6 +30,10 @@ const TEXT_COALESCE: Duration = Duration::from_millis(50);
 const PING_EVERY: Duration = Duration::from_secs(25);
 const HELLO_TIMEOUT: Duration = Duration::from_secs(15);
 const MAX_DOWNLOAD: usize = 25 * 1024 * 1024;
+/// PLQ-617: how often kept worktrees are checked for the end of their resume window
+const KEPT_SWEEP_EVERY: Duration = Duration::from_secs(5);
+/// PLQ-617: the longest resume window a job may ask for (the longest choice is 7 days)
+const MAX_RESUME_WINDOW_MS: u64 = 8 * 24 * 3_600_000;
 
 /// Log what the server announced about its REST/WS contract (PLQ-421 / PLQ-424). A mismatch is
 /// a warning only: the runner protocol (`protocol` / `features`) is what the runner relies on.
@@ -206,6 +210,12 @@ struct Job {
     network: Option<crate::types::NetworkPolicy>,
     /// PLQ-554 (D53): the device's sandbox settings; absent (older servers) = on, no extra paths
     sandbox: Option<crate::runner::sandbox::JobSandbox>,
+    /// PLQ-617 (feature `resume_window`, D67 c1): how long a parallel run's worktree stays after
+    /// the run ends (the payer's resume window); absent or 0 = removed at once, as before
+    resume_window_ms: Option<u64>,
+    /// PLQ-617: this job continues that run in the same session: it works in the worktree the run
+    /// kept, when there is one (otherwise where any job of its project works)
+    continues_run_id: Option<String>,
 }
 
 enum Outcome {
@@ -257,6 +267,8 @@ struct Runner {
     provider_status: bool,
     /// PLQ-589: the server drives a provider login on this device (`provider.login.*`, §10.10)
     provider_login: bool,
+    /// PLQ-617: the server sends resume windows and `run.release` (§10.3)
+    resume_window: bool,
     /// the provider login running on this device (at most one; it ends with the connection)
     logins: Arc<crate::provider_login::Logins>,
     /// server attach id → daemon live attachment id (owner `runner`)
@@ -316,12 +328,16 @@ pub async fn run(d: Arc<Daemon>, shared: Arc<RunnerShared>, mut stop: watch::Rec
         result_snapshots: false,
         provider_status: false,
         provider_login: false,
+        resume_window: false,
         logins: Arc::default(),
         live: Arc::default(),
     };
     r.update_active();
+    // PLQ-617: windows that ended while the daemon was down
+    r.sweep_kept();
     let mut backoff = Duration::from_secs(1);
     let mut parked: Option<(&'static str, Option<String>)> = None;
+    let mut sweep = tokio::time::interval(KEPT_SWEEP_EVERY);
     loop {
         if *stop.borrow() {
             break;
@@ -332,6 +348,7 @@ pub async fn run(d: Arc<Daemon>, shared: Arc<RunnerShared>, mut stop: watch::Rec
             tokio::select! {
                 Some(ev) = bus_rx.recv() => r.on_event(&ev).await,
                 Some(done) = start_rx.recv() => r.on_start_done(done).await,
+                _ = sweep.tick() => r.sweep_kept(),
                 _ = stop.changed() => {}
             }
             r.save_if_dirty();
@@ -461,6 +478,7 @@ impl Runner {
         self.result_snapshots = server_has("result_snapshots");
         self.provider_status = server_has("provider_status");
         self.provider_login = server_has("provider_login");
+        self.resume_window = server_has("resume_window");
         if let Some(id) = hello.get("deviceId").and_then(Value::as_str) {
             self.shared.set_device(id);
             if self.cfg.device_id.as_deref() != Some(id) {
@@ -494,7 +512,8 @@ impl Runner {
                 "judge",
                 "result_snapshots",
                 "provider_status",
-                "provider_login"
+                "provider_login",
+                "resume_window"
             ]);
             // PLQ-554: what a job with the sandbox on gets here (the device page shows it)
             let sb = crate::runner::sandbox::status(self.d.cfg.isolation.sandbox, &self.d.caps);
@@ -523,6 +542,8 @@ impl Runner {
         ping.tick().await;
         // PLQ-576: the provider logins right away (the first tick), then every 15 minutes
         let mut providers = tokio::time::interval(crate::provider_status::REPORT_EVERY);
+        // PLQ-617: kept worktrees whose resume window ended
+        let mut sweep = tokio::time::interval(KEPT_SWEEP_EVERY);
         // PLQ-587: and whenever `providers.report` asks (the desktop app just signed in)
         let shared = self.shared.clone();
         let outcome = loop {
@@ -548,6 +569,7 @@ impl Runner {
                 Some(done) = start_rx.recv() => self.on_start_done(done).await,
                 _ = sleep_opt(flush_at) => self.flush_due_text(),
                 _ = ping.tick() => self.send(json!({"t": "ping"})),
+                _ = sweep.tick() => self.sweep_kept(),
                 _ = providers.tick(), if self.provider_status => self.report_providers(),
                 _ = shared.report_providers.notified(), if self.provider_status => self.report_providers(),
                 Ok(()) = herdr_rx.changed() => self.send_local_sessions(),
@@ -762,7 +784,7 @@ impl Runner {
         }
         self.dirty = true;
         self.update_active();
-        self.cleanup_run(run_id, kill_session);
+        self.cleanup_run(run_id, kill_session, true);
     }
 
     fn flush_text(&mut self, run_id: &str) {
@@ -813,6 +835,8 @@ impl Runner {
                     }
                 }
             }
+            // PLQ-617 (§10.3): "End": the run's resume window ends now
+            "run.release" => self.release_kept(&run_id),
             "run.interrupt" => {
                 if let Some(sid) = session_of(self) {
                     let _ = self.d.interrupt(&sid, v.get("reason").and_then(Value::as_str).map(str::to_string)).await;
@@ -1385,11 +1409,17 @@ impl Runner {
                 }
             }
         };
+        // PLQ-617: a same-session continuation of a parallel run works on in the worktree that run
+        // kept for its resume window (the provider finds its session only in that folder)
+        let resumed = if from_claude { None } else { self.take_kept(job.continues_run_id.as_deref(), project_path.as_deref()) };
         // two runs must never edit the same working copy at once: a run that shares its project
         // with an active run works in its own git worktree (or waits when the dir is no repo)
         let shared = !from_claude
+            && resumed.is_none()
             && project_path.as_ref().is_some_and(|pp| self.runs.runs.values().any(|r| !r.finished && r.project_path.as_deref() == Some(pp.as_str())));
-        let worktree = if shared {
+        let worktree = if let Some(wt) = resumed.clone() {
+            Some(wt)
+        } else if shared {
             if !cwd.join(".git").exists() {
                 self.reject(
                     &run_id,
@@ -1410,6 +1440,7 @@ impl Runner {
                 recovery: job.recovery_prompt.as_deref().is_some_and(|p| !p.trim().is_empty()),
                 project_path: project_path.clone(),
                 worktree: worktree.as_ref().map(|w| w.to_string_lossy().into_owned()),
+                keep_ms: job.resume_window_ms.filter(|ms| self.resume_window && *ms > 0).map(|ms| ms.min(MAX_RESUME_WINDOW_MS)),
                 ..Default::default()
             },
         );
@@ -1425,6 +1456,7 @@ impl Runner {
         let token = self.conn.token.clone();
         tokio::spawn(async move {
             let cwd = match &worktree {
+                Some(wt) if resumed.is_some() => wt.clone(),
                 Some(wt) => match add_worktree(&cwd, wt).await {
                     Ok(()) => wt.clone(),
                     Err(e) => {
@@ -1455,11 +1487,19 @@ impl Runner {
     }
 
     /// Remove what a finished run left on disk: downloaded attachments and its git worktree (whose
-    /// state is kept on a hidden ref first, PLQ-611).
-    fn cleanup_run(&self, run_id: &str, kill_session: Option<String>) {
+    /// state is kept on a hidden ref first, PLQ-611). With a resume window (`keep`, PLQ-617) the
+    /// worktree stays until the window ends, `run.release` comes or a continuation takes it over.
+    fn cleanup_run(&mut self, run_id: &str, kill_session: Option<String>, keep: bool) {
         let d = self.d.clone();
         let downloads = d.paths.downloads().join(sanitize_name(run_id));
-        let worktree = self.runs.runs.get(run_id).and_then(|r| r.worktree.clone().zip(r.project_path.clone()));
+        let mut worktree = self.runs.runs.get(run_id).and_then(|r| r.worktree.clone().zip(r.project_path.clone()));
+        let keep_ms = self.runs.runs.get(run_id).and_then(|r| r.keep_ms).filter(|_| keep);
+        if let (Some(ms), Some((wt, repo))) = (keep_ms, worktree.clone()) {
+            tracing::info!(run = %run_id, worktree = %wt, "runner: a parallel run's worktree stays for its resume window");
+            self.runs.kept.insert(run_id.to_string(), KeptRun { project_path: repo, worktree: wt, until_ms: now_ms().saturating_add(ms) });
+            self.dirty = true;
+            worktree = None;
+        }
         let run_id = run_id.to_string();
         tokio::spawn(async move {
             if let Some(sid) = kill_session {
@@ -1470,6 +1510,37 @@ impl Runner {
                 finish_worktree(std::path::Path::new(&repo), std::path::Path::new(&wt), &run_id).await;
             }
         });
+    }
+
+    /// PLQ-617: the worktree `run_id` kept for its resume window, taken over by a continuation in
+    /// the same repository (it is no longer kept: the continuation's own end decides about it).
+    fn take_kept(&mut self, run_id: Option<&str>, project_path: Option<&str>) -> Option<PathBuf> {
+        let id = run_id?;
+        let k = self.runs.kept.get(id)?;
+        if Some(k.project_path.as_str()) != project_path || !std::path::Path::new(&k.worktree).is_dir() {
+            return None;
+        }
+        let k = self.runs.kept.remove(id)?;
+        self.dirty = true;
+        tracing::info!(run = %id, worktree = %k.worktree, "runner: a continuation resumes in the kept worktree");
+        Some(PathBuf::from(k.worktree))
+    }
+
+    /// PLQ-617: `run.release` ("End"): the run's resume window ends now.
+    fn release_kept(&mut self, run_id: &str) {
+        if let Some(k) = self.runs.kept.remove(run_id) {
+            self.dirty = true;
+            spawn_finish_kept(run_id.to_string(), k);
+        }
+    }
+
+    /// PLQ-617: kept worktrees whose resume window ended are saved on their ref and removed.
+    fn sweep_kept(&mut self) {
+        let now = now_ms();
+        let due: Vec<String> = self.runs.kept.iter().filter(|(_, k)| k.until_ms <= now).map(|(id, _)| id.clone()).collect();
+        for id in due {
+            self.release_kept(&id);
+        }
     }
 
     /// The session of a job started (or not): `run.accepted` goes out before any message of the
@@ -1493,7 +1564,7 @@ impl Runner {
                 }
             }
             Err((code, message)) => {
-                self.cleanup_run(&done.run_id, None);
+                self.cleanup_run(&done.run_id, None, false);
                 self.runs.runs.remove(&done.run_id);
                 self.outbox.remove(&done.run_id);
                 self.dirty = true;
@@ -1691,6 +1762,19 @@ async fn download(client: &reqwest::Client, server: &str, token: &str, a: &JobAt
 fn review_cwd(cwd: &str, mapped: &[String]) -> Option<PathBuf> {
     let want = crate::review_git::canonical(cwd)?;
     mapped.iter().filter_map(|m| crate::review_git::canonical(m)).find(|m| *m == want)
+}
+
+/// unix time in milliseconds (the end of a resume window survives a daemon restart)
+fn now_ms() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+}
+
+/// PLQ-617: the end of a kept worktree's window: its state on `refs/hive/runs/<runId>`, then removed.
+fn spawn_finish_kept(run_id: String, k: KeptRun) {
+    tokio::spawn(async move {
+        tracing::info!(run = %run_id, "runner: the resume window ended; the worktree is saved and removed");
+        finish_worktree(std::path::Path::new(&k.project_path), std::path::Path::new(&k.worktree), &run_id).await;
+    });
 }
 
 /// `git worktree add --detach <wt> HEAD` in the mapped repository.
