@@ -6,7 +6,7 @@ vi.mock('@tanstack/react-router', () => ({ Link: () => null, useRouter: () => ({
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
   HandoffDialog: () => null,
-  RunnerSelect: () => null,
+  RunnerField: () => null,
   useSession: () => ({ user: { id: 'me' } }),
   useTeamLimits: () => ({}),
   api: {},

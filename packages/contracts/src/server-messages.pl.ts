@@ -313,7 +313,6 @@ export const SERVER_MESSAGES_PL: ServerTranslation<typeof SERVER_MESSAGES_EN> = 
   defaultChannelCannotTemporary: 'Kanał domyślny nie może być tymczasowy',
   defaultChannelCannotArchived: 'Kanału domyślnego nie można zarchiwizować',
   noAccessChosenDevice: 'Nie masz dostępu do wybranego urządzenia',
-  joinConversationChooseWhereAgentsRun: 'Dołącz do rozmowy, aby wybrać, gdzie działają agenty',
   channelArchivedChannelOwnerAdminRestore: 'Kanał jest zarchiwizowany; przywrócić go może właściciel kanału lub administrator',
   notTemporaryChannel: 'To nie jest kanał tymczasowy',
   joinChannelExtend: 'Dołącz do kanału, aby go przedłużyć',

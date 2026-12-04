@@ -61,7 +61,7 @@ The `ctx` context provides: `db`, `bus` (internal events + WS broadcast to autho
 - Programming tasks: workspace = a git worktree of the project repo in `data/workspaces/<task>`.
 
 ## 4a. Runners: where an agent runs (the server or the user's device)
-- The **Runner** abstraction: every agent run (chat turn, workflow step, automation) has a `runnerTarget`: `server` | `device:<deviceId>` | `my-device` (any online device of the caller). Default setting per agent, overridden per workflow step / conversation.
+- The **Runner** abstraction: every agent run (chat turn, workflow step, automation) has a `runnerTarget`: `server` | `device:<deviceId>` | `my-device` (any online device of the caller). Without a choice for the start the payer's preferred device decides (Settings → Devices, the only default, D60 / D65); a single start (agent page, task, handoff acceptance) may pick one of the payer's devices; unattended starts use the workflow's or automation's "Where to run".
 - **Server runner**: a process in the server container (works after the laptop is closed).
 - **Local runner** (in the Tauri desktop app, as a Node/Bun sidecar): registers the device (name, OS, owner, device token), keeps a WS to the server (`/ws/runner`), receives `run.start/steer/interrupt` jobs, runs them with the local Claude Code (Agent SDK, the user's local login and limits) on local repositories (project → local path mapping in the device settings), streams events back in THE SAME format as the server runner. Hive tools (knowledge, tasks, chat) are available locally through the server's remote MCP `/mcp` with a token.
 - Permissions: the device's owner may run on it; they may share it with selected people/agents. Device list and online status in Settings.

@@ -18,8 +18,6 @@ vi.mock('@/shell', async () => ({
   ...(await vi.importActual<typeof import('@/app/DecideAndReport')>('@/app/DecideAndReport')),
   ...(await vi.importActual<object>('@/app/decide-and-report.messages')),
   useSession: () => ({ user: { id: 'u1' }, hasRole: () => admin }),
-  RunnerSelect: () => null,
-  ServerSandboxWarning: () => null,
 }));
 
 const { setLocalePreference } = await import('@/lib/i18n');

@@ -9,6 +9,7 @@ import {
   decideAndReportMessages,
   PublishButton,
   RunnerSelect,
+  RunnerSettingsLink,
   runnerLabel,
   ServerSandboxWarning,
   useProjectRepos,
@@ -234,13 +235,7 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; /** bumped 
               ))}
             </Select>
           )}
-          <RunnerSelect
-            value={runner}
-            onChange={setRunner}
-            defaultLabel={tr('start.default', { runner: runnerLabel('my-device') })}
-            className="w-auto max-w-full min-w-40 flex-1 sm:flex-none"
-            aria-label={tr('start.where')}
-          />
+          <RunnerSelect value={runner} onChange={setRunner} className="w-auto max-w-full min-w-40 flex-1 sm:flex-none" aria-label={tr('start.where')} />
           <RunAutonomySelect value={autonomy} onChange={setAutonomy} place={{ agentId: agent.id, ...(projectId ? { projectId } : {}) }} />
           {planServer && !decideOn && (
             <label
@@ -284,6 +279,12 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; /** bumped 
             </Button>
           )}
         </div>
+        {/* D65: the only default for where a run goes is the preferred device in Settings → Devices */}
+        {!runner && (
+          <p className="text-xs text-muted">
+            {tr('start.whereHelp')} <RunnerSettingsLink />.
+          </p>
+        )}
         <ServerSandboxWarning target={runner ?? agent.runnerTarget} />
         <AgentNetworkSummary agent={agent} target={runner ?? agent.runnerTarget} />
       </form>

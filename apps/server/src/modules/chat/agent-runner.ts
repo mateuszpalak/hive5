@@ -664,9 +664,9 @@ export class AgentRunner {
     let runId: Id | null = null;
     let off: (() => void) | null = null;
     try {
-      // the member's per-conversation runner (PLAN §4a), else the agent's default
+      // D65: a conversation has no runner of its own; the payer's preferred device decides (D60 d1).
       // PLQ-436: a continued Claude Code conversation runs on the importer's device, where it lives
-      const runnerTarget = claudeImport ? `device:${claudeImport.deviceId}` : await this.#chat.agentRunnerFor(actingUserId, channel.id).catch(() => null);
+      const runnerTarget = claudeImport ? `device:${claudeImport.deviceId}` : null;
       const handle = await agents.runAgent(agentId, {
         prompt,
         actingUserId,

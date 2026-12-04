@@ -290,8 +290,9 @@ export function isUnattendedRun(run: Pick<RunRow, 'provenance' | 'startedByKind'
  * PLQ-574 (D60, b2 with b1): where an agent step runs.
  *
  * - a handed-off step: the executor's choice (they accepted it, so it is attended);
- * - a run started by hand with the owner's authority: the step's runner (PLAN §4a), else the
- *   agent's default, as before;
+ * - a run started by hand with the owner's authority: no choice, so the payer's preferred device
+ *   decides (D60 d1). D65: a step no longer names a device; a stored `runner` of an older
+ *   definition is ignored (it may name the author's device, which another starter cannot use, c1);
  * - an unattended run (event, schedule, webhook, or no owner authority): the workflow's "Where to
  *   run" on the author's (payer's) devices through `resolveRunRunner` (start `unattended`, queue
  *   `workflow`): a device with a working sandbox and the network restriction, never the
@@ -307,7 +308,7 @@ export async function stepRunner(
   handedOff: { runnerTarget?: string } | null,
 ): Promise<{ ok: true; runnerTarget: string; unattended: boolean } | { ok: false; hold: RunnerHold }> {
   if (handedOff) return { ok: true, runnerTarget: handedOff.runnerTarget ?? '', unattended: false };
-  if (!isUnattendedRun(ec.run)) return { ok: true, runnerTarget: s(ec.input['runner']), unattended: false };
+  if (!isUnattendedRun(ec.run)) return { ok: true, runnerTarget: '', unattended: false };
   const payerId = ec.run.actingUserId;
   if (!payerId) return { ok: false, hold: { state: 'blocked', reason: 'no_device' } };
   const def = await store.getDefinition(ec.ctx.db, ec.run.workflowId);

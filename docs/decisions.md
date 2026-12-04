@@ -1533,6 +1533,7 @@ follows in code and product), **links**.
   D9 (the caller pays) is unchanged; this decision also removes the shared-device mismatch with it.
 - **Links:** PLQ-568, PLQ-569 to PLQ-578, D2, D3, D5, D9, D11, D14, D18, D19, D28, D48, D50, D52,
   D53, D55, D57; `docs/HIVE5-CORE.md` §9.9, §11; `docs/RUNNER-VPS.md`; `docs/SELF-HOSTING.md`.
+- Amended by D65 (where the run-location choice lives).
 
 <a id="d61"></a>
 ## D61 (2026-12-03) No right sidebar: secondary content lives on the page, in a "…" menu or a dialog; the workflow editor keeps its own panel
@@ -1728,3 +1729,42 @@ follows in code and product), **links**.
   form). D60 is unchanged: the server gets no access to its host beyond what any runner gives.
 - **Links:** PLQ-581, PLQ-582 to PLQ-591, PLQ-533, PLQ-580, D9, D21, D48, D50, D51, D53, D60;
   `docs/SELF-HOSTING.md`, `docs/RUNNER-VPS.md`, `docs/HIVE5-CORE.md` §10.2.
+
+<a id="d65"></a>
+## D65 (2026-12-04) One default for where a person's runs go: the preferred device; a device is chosen only per start
+
+- **Context:** PLQ-596, owner request (2026-12-04): settings repeated across views. The audit
+  found eight places that chose "where the agent runs": the channel ("Where the agents work"),
+  the DM ("Computer"), the agent page start bar, the task run dialog, a workflow step, an
+  automation action, accepting a handoff and Settings → Team (default handoff runner), next to the
+  real default in Settings → Devices ("Preferred"). The empty option had three labels, one of them
+  ("Default (agent setting)") pointing to an agent setting that D60 removed. The channel picker
+  listed other people's devices, which `resolveRunRunner` never uses for the payer (D60 c1), and a
+  step or action pinned to the author's device blocked a start by anyone else. The owner accepted
+  the recommendation a1 ("według rekomendacji", 2026-12-04, PLQ-597).
+- **Decision:**
+  - **One default.** The preferred device in Settings → Devices is the only default for where a
+    person's runs go (then any of their online devices, D60 d1). No conversation, step or action
+    keeps its own device.
+  - **A choice per start.** A person may pick one of their own devices for one start: the agent
+    page start bar, the task run dialog and accepting a handoff. Settings → Team keeps the
+    executor's default for handoffs they accept (their own devices only; it is about the
+    executor's runs, not a second default for everything).
+  - **Unattended starts.** Workflows and automations keep "Where to run" (D60 b2): it is the only
+    device choice for event, schedule and webhook starts.
+  - **Removed.** The channel and DM pickers, and the per-step (workflow) and per-action
+    (automation) device pickers: a start by hand runs on the starter's (for an automation: the
+    owner's) preferred device, an unattended one on "Where to run". Stored values
+    (`chat_channel_members.agent_runner`, a step's `config.runner`, an action's `runner`) are
+    ignored, never used to run on someone else's device; no data migration is needed because
+    nothing reads them. `PUT /api/chat/channels/:id/agent-runner` is removed.
+  - **Pickers.** Every per-start picker lists only the viewer's (payer's) own devices. The empty
+    option reads "Default: your preferred device" everywhere, with a link to Settings → Devices.
+    The transitional server option (D60 h2) stays while that mode is on.
+- **Consequences:** someone who pinned a conversation, a step or an action to a device now gets
+  their preferred device instead; to run elsewhere they set the preferred device or pick a device
+  for one start. The unused column stays until a later cleanup. `docs/ARCHITECTURE.md`
+  ("Runner per run") and `docs/PLAN.md` §4a describe the rule.
+- Amends D60 ("Runner choice (d1, d3)": "the run's choice" is a per-start choice or "Where to
+  run", never a conversation's, step's or action's setting). D9 and D60 c1 are unchanged.
+- **Links:** PLQ-596, PLQ-597, D9, D60.

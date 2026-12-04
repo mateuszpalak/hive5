@@ -117,7 +117,7 @@ export const actionSchema: z.ZodType<AutomationActionDef> = z
       postToChannelId: idOrTemplate.optional(),
       wait: z.boolean().optional(),
       noChangesMarker: z.string().max(100).optional(),
-      /** where the agent runs (PLAN §4a); default: the agent's runner */
+      /** ignored since D65 (accepted so older definitions and catalog items still parse) */
       runner: z
         .string()
         .trim()
