@@ -253,9 +253,14 @@ describe('how a continuation would go (GET, PLQ-613)', () => {
     const runId = await finishedRun('Draft the release notes', bartek);
     expect((await preview(bartek.token, runId)).body).toEqual({ runId, mode: 'same_session', payer: true, outsideWorkflow: false, direct: false });
 
-    const ch = channel('public', [bartek.user.id, cezary.user.id]);
-    const inChannel = await finishedRun('Sum up the thread', bartek, ch);
-    expect((await preview(cezary.token, inChannel)).body).toMatchObject({ mode: 'new_session', payer: false, direct: false });
+    // D66 (PLQ-607): another participant (a group DM member) gets a new session; a public channel
+    // reader who is no participant sees the status only, so cannot continue (404)
+    const group = channel('group_dm', [bartek.user.id, cezary.user.id]);
+    const inGroup = await finishedRun('Sum up the thread', bartek, group);
+    expect((await preview(cezary.token, inGroup)).body).toMatchObject({ mode: 'new_session', payer: false, direct: true });
+    const pub = channel('public', [bartek.user.id, cezary.user.id]);
+    const inChannel = await finishedRun('Sum up the channel', bartek, pub);
+    expect((await preview(cezary.token, inChannel)).status).toBe(404);
 
     const dm = channel('dm', [bartek.user.id, cezary.user.id]);
     const inDm = await finishedRun('hello', bartek, dm);
