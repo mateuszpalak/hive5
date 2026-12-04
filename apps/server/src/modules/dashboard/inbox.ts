@@ -5,6 +5,7 @@ import {
   inboxItemMatches,
   type DashboardDecision,
   type Id,
+  type InboxCountResponse,
   type InboxFilter,
   type InboxItem,
   type InboxItemKind,
@@ -228,6 +229,16 @@ export function countUnread(items: readonly InboxItem[], projectId: Id | null): 
     counts[f] = items.filter((i) => (i.unread || (f === 'needs_action' && i.needsAction)) && inboxItemMatches(i, f, projectId)).length;
   }
   return counts;
+}
+
+/** The Inbox tab's counter: items that are unread or need action (each once), in the project scope. */
+export function countBadge(items: readonly InboxItem[], projectId: Id | null): InboxCountResponse {
+  const shown = items.filter((i) => inboxItemMatches(i, 'all', projectId));
+  return {
+    count: shown.filter((i) => i.unread || i.needsAction).length,
+    unread: shown.filter((i) => i.unread).length,
+    needsAction: shown.filter((i) => i.needsAction).length,
+  };
 }
 
 /** Filter, count and page the aggregated items into the API response. */

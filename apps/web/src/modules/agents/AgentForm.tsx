@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useNavigate, useParams } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
-import { Bot, Check, Plug, Search, Sparkles, Trash2 } from 'lucide-react';
+import { Bot, Check, Laptop, Plug, Search, Sparkles, Trash2 } from 'lucide-react';
 import {
   AGENT_INVOCATION_MODES,
   DEFAULT_AGENT_GUARDS,
@@ -12,7 +12,7 @@ import {
   type AgentInvocationPolicy,
   type OrgMembersResponse,
 } from '@hive/contracts';
-import { api, coreKeys, lazyRecord, ServerSandboxWarning, useLeaveGuard, useServerAgents, useSession } from '@/shell';
+import { api, coreKeys, lazyRecord, useLeaveGuard, useSession } from '@/shell';
 import { Avatar, Badge, Card, CardHeader, cn, ConfirmDialog, DEFAULT_MASCOT, EmptyState, Field, FormHeader, Input, Select, Spinner, Switch, Textarea, toast } from '@/ui';
 import { useAgent, useAgentOptions, useDeleteAgent, useRunnerDevices, useSaveAgent } from './api';
 import { AgentAvatar, ChipsInput } from './components';
@@ -43,7 +43,8 @@ export function defaultValues(agent?: AgentDetails | null): AgentFormValues {
     apps: agent?.apps ?? [],
     permissions: agent?.permissions ?? 'ask_first',
     knowledgeScope: agent?.knowledgeScope ?? { kind: 'org' },
-    runnerTarget: agent?.runnerTarget ?? 'my-device',
+    // D60 (d1, PLQ-577): an agent names no device; a pre-D60 pin is cleared on save
+    runnerTarget: 'my-device',
     invocationPolicy: agent?.invocationPolicy ?? DEFAULT_AGENT_INVOCATION_POLICY,
     guards: agent?.guards ?? DEFAULT_AGENT_GUARDS,
     planFirst: agent?.planFirst ?? false,
@@ -275,20 +276,29 @@ export function PermissionsField({ value, onChange }: { value: AgentFormValues['
   );
 }
 
-/** "Knowledge scope" + "Where it runs" (shared by the form and the setup checklist). */
+/**
+ * "Knowledge scope" + "Where it runs" (shared by the form and the setup checklist).
+ *
+ * D60 (d1, PLQ-577): an agent is shared by the team (D9) and runs on a device of the person who
+ * pays for the run, so it no longer names a device. The runner choice (`resolveRunRunner`) does not
+ * take agent requirements yet (a repository, a sandbox, an OS), so this is information, not a
+ * setting; a stored device or `server` from before D60 is shown as such and cleared on save
+ * (`defaultValues` saves `my-device`).
+ */
 export function WhereFields({
   knowledgeScope,
-  runnerTarget,
+  storedRunner,
   onChange,
 }: {
   knowledgeScope: AgentFormValues['knowledgeScope'];
-  runnerTarget: string;
-  onChange: (patch: Partial<Pick<AgentFormValues, 'knowledgeScope' | 'runnerTarget'>>) => void;
+  /** the agent's stored `runnerTarget` before this edit (a pre-D60 pin is shown until saved) */
+  storedRunner?: string | null | undefined;
+  onChange: (patch: Partial<Pick<AgentFormValues, 'knowledgeScope'>>) => void;
 }) {
   const { projects } = useSession();
   const devices = useRunnerDevices();
-  // D60 h2 (PLQ-575): the server is a choice only in the transitional server mode
-  const serverAgents = useServerAgents();
+  const legacy = storedRunner && storedRunner !== 'my-device' ? storedRunner : null;
+  const legacyName = legacy?.startsWith('device:') ? (devices.data ?? []).find((d) => `device:${d.id}` === legacy)?.name : null;
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       <Field label={tr('where.scope')} help={tr('where.scopeHelp')}>
@@ -307,24 +317,19 @@ export function WhereFields({
           </Select>
         )}
       </Field>
-      <Field label={tr('where.runs')} help={!serverAgents ? tr('where.deviceHelpNoServer') : runnerTarget === 'server' ? tr('where.serverHelp') : tr('where.deviceHelp')}>
-        {(p) => (
-          <>
-            <Select {...p} value={runnerTarget} onChange={(e) => onChange({ runnerTarget: e.target.value })}>
-              {(serverAgents || runnerTarget === 'server') && <option value="server">{tr(serverAgents ? 'where.server' : 'where.serverOff')}</option>}
-              <option value="my-device">{tr('where.myDevice')}</option>
-              {(devices.data ?? []).map((d) => (
-                <option key={d.id} value={`device:${d.id}`}>
-                  {tr('where.device', { name: d.name })}
-                  {d.online ? '' : ' (offline)'}
-                </option>
-              ))}
-              {runnerTarget.startsWith('device:') && !(devices.data ?? []).some((d) => `device:${d.id}` === runnerTarget) && <option value={runnerTarget}>{tr('where.unknownDevice')}</option>}
-            </Select>
-            <ServerSandboxWarning target={runnerTarget} />
-          </>
+      <div className="space-y-1.5" data-testid="agent-runs-on">
+        <p className="text-sm font-medium">{tr('where.runs')}</p>
+        <p className="flex items-start gap-2 rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm">
+          <Laptop className="mt-0.5 size-4 shrink-0 text-muted" aria-hidden />
+          <span>{tr('where.payerDevice')}</span>
+        </p>
+        <p className="text-xs text-muted">{tr('where.payerDeviceHelp')}</p>
+        {legacy && (
+          <p className="text-xs text-muted" data-testid="agent-legacy-runner">
+            {legacy === 'server' ? tr('where.legacyServer') : tr('where.legacyDevice', { name: legacyName ?? tr('where.unknownDevice') })}
+          </p>
         )}
-      </Field>
+      </div>
     </div>
   );
 }
@@ -477,7 +482,7 @@ export function AgentForm({
         </div>
         <PermissionsField value={v.permissions} onChange={(p) => set('permissions', p)} />
         <PlanFirstSwitch checked={v.planFirst} onChange={(on) => set('planFirst', on)} support={providerPlanSupport(providers, v.provider)} />
-        <WhereFields knowledgeScope={v.knowledgeScope} runnerTarget={v.runnerTarget} onChange={(patch) => setV((prev) => ({ ...prev, ...patch }))} />
+        <WhereFields knowledgeScope={v.knowledgeScope} storedRunner={agent?.runnerTarget} onChange={(patch) => setV((prev) => ({ ...prev, ...patch }))} />
         <NetworkAccessField value={v.network} onChange={(n) => set('network', n)} provider={v.provider} saved={agent?.network} />
       </Section>
 

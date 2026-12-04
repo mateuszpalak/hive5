@@ -1,14 +1,15 @@
 import { useRouter } from '@tanstack/react-router';
 import { Gauge } from 'lucide-react';
 import type { DashboardData, ProviderLimits } from '@hive/contracts';
+import { ModuleSlot } from '@/shell';
 import { Button, Card, CardHeader, EmptyState, LimitMeter } from '@/ui';
 import { relativeTime } from './inbox-logic';
 import { dashboardMessages } from './messages';
 
 /**
  * "My Claude limits": each usage window (5 h session, weekly …) as a bar of what is still left,
- * coloured by `limitLevel` (> 50 % green, 20–50 % amber, < 20 % red) with text + icon alongside. The
- * team's limits sit right below it (`dashboard.limits` slot, D59).
+ * coloured by `limitLevel` (> 50 % green, 20–50 % amber, < 20 % red) with text + icon alongside. Its
+ * header links to the team's limits (/team): the team module fills the `dashboard.limits` slot (D59).
  */
 export function LimitsWidget({ limits, team, now }: { limits: ProviderLimits | null; team: DashboardData['teamLimits']; now?: number }) {
   const { t } = dashboardMessages.useT();
@@ -20,7 +21,7 @@ export function LimitsWidget({ limits, team, now }: { limits: ProviderLimits | n
   const source = origin?.kind === 'device' && origin.deviceName ? t('limits.fromDevice', { device: origin.deviceName, when }) : origin?.kind === 'server' ? t('limits.fromServer', { when }) : null;
   return (
     <Card>
-      <CardHeader title={t('widget.limits')} />
+      <CardHeader title={t('widget.limits')} actions={<ModuleSlot name="dashboard.limits" props={{}} />} />
       {windows.length === 0 ? (
         <EmptyState
           size="sm"

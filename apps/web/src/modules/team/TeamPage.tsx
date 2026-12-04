@@ -111,17 +111,7 @@ export function TeamPage() {
 }
 
 /** One person: who they are and whether they take requests, then every usage window as a bar (`LimitMeter`). */
-export function MemberRow({
-  m,
-  suggested,
-  onAsk,
-  compact = false,
-}: {
-  m: TeamMemberLimits;
-  suggested: boolean;
-  onAsk: () => void;
-  /** narrow card (Dashboard): at most two meters per row */ compact?: boolean;
-}) {
+export function MemberRow({ m, suggested, onAsk }: { m: TeamMemberLimits; suggested: boolean; onAsk: () => void }) {
   const { t } = teamMessages.useT();
   const windows = memberWindows(m);
   const state = memberLimitState(windows);
@@ -159,7 +149,7 @@ export function MemberRow({
           </Button>
         )}
       </div>
-      <div className={compact ? 'grid gap-x-6 gap-y-4 sm:grid-cols-2 sm:pl-11' : 'grid gap-x-6 gap-y-4 sm:grid-cols-2 sm:pl-11 xl:grid-cols-3'}>
+      <div className="grid gap-x-6 gap-y-4 sm:grid-cols-2 sm:pl-11 xl:grid-cols-3">
         {windows.map((w) => (
           <LimitMeter key={w.id} label={w.label} usedPercent={w.usedPercent} resetsAt={w.resetsAt} />
         ))}

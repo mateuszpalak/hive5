@@ -56,12 +56,22 @@
  * level, no org-wide Full, "for everyone" only by admins), plan-first (D35: conversation and agent
  * defaults) and decision requests (D30: decision token, first answer wins, the token is no session).
  *
+ * D60 (PLQ-578): the mode of the server decides what agent steps expect (`GET /api/agents/runtime`;
+ * SMOKE_SERVER_RUNTIME=on|off fails on a mismatch). Without HIVE_LEGACY_SERVER_RUNTIME (the default)
+ * the device part also checks "agents only on devices": the device's provider login report, a chat
+ * run on the device, a webhook-started workflow on the author's device with the network restriction
+ * forced, a code result reviewed and accepted on the device (mapped repository + bare origin), a
+ * person without a device blocked at once, and an offline device: wait with a deadline, then
+ * `no_runner` (the deadline is moved through SMOKE_DATABASE_URL; start the server with
+ * HIVE_LIMIT_PAUSE_SWEEP_MS=1000).
+ *
  * Exit code 0 = all checks passed. Every check prints one line.
  */
 
-import { spawn, type ChildProcess } from 'node:child_process';
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
+import { createHmac } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -88,6 +98,8 @@ type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-ex
 let failures = 0;
 let passed = 0;
 let skipped = 0;
+/** D60: the server runs agents itself (the transitional mode, HIVE_LEGACY_SERVER_RUNTIME=1) */
+let SERVER_AGENTS = false;
 
 function ok(name: string, detail = ''): void {
   passed++;
@@ -289,6 +301,13 @@ async function main(): Promise<void> {
   assert(role === 'owner' || role === 'admin', `${ADMIN_EMAIL} must be an org admin (is ${role}); use a fresh database`);
   ok('dev login (3 users)', `${ala.name} = ${role}`);
 
+  // D60 (PLQ-578): the server runtime is off unless the server runs with HIVE_LEGACY_SERVER_RUNTIME=1
+  const runtime = await ala.get('/api/agents/runtime');
+  SERVER_AGENTS = runtime['serverAgents'] === true;
+  const wanted = env('SMOKE_SERVER_RUNTIME');
+  assert(!wanted || wanted === (SERVER_AGENTS ? 'on' : 'off'), `SMOKE_SERVER_RUNTIME=${wanted} but the server runtime is ${SERVER_AGENTS ? 'on (HIVE_LEGACY_SERVER_RUNTIME=1)' : 'off'}`);
+  ok('server runtime (D60)', SERVER_AGENTS ? 'on: transitional mode, HIVE_LEGACY_SERVER_RUNTIME=1' : 'off: agents run only on devices');
+
   await ala.connect();
   await bartek.connect();
   ok('websocket connected (2 users)');
@@ -396,7 +415,9 @@ async function main(): Promise<void> {
     pages.push(['workflow-run', `/workflows/runs/${run.id}`], ['workflow-editor', `/workflows/${def['id']}`], ['task', `/tasks/${runTask['id']}`]);
     const stepOf = (d: Json, nodeId: string) => (d['run']['steps'] as Json[]).find((s) => s['nodeId'] === nodeId);
     /** PLQ-414 / D9: without a Claude account the agent step does not fail and does not fall back to
-     * another account; it waits (`blocked`, `payerBlocked: no_account`) for "Hand off…" */
+     * another account; it waits (`blocked`, `payerBlocked: no_account`) for "Hand off…". D60 with the
+     * server runtime off: the payer has no device yet, so the step waits with `payerBlocked: no_runner` */
+    const expectBlocked = SERVER_AGENTS ? 'no_account' : 'no_runner';
     const payerBlocked = (step: Json | undefined) => (step?.['status'] === 'blocked' ? ((step['output'] ?? {}) as Json) : null);
     // 1) the first agent step: the payer (Ala) has no Claude account
     const waiting = await waitUntil('requirements step waiting on the payer', async () => {
@@ -406,7 +427,7 @@ async function main(): Promise<void> {
       return payerBlocked(step) && d['run']['status'] === 'blocked' ? d : null;
     });
     const info = payerBlocked(stepOf(waiting, 'requirements'))!;
-    assert(info['payerBlocked'] === 'no_account', `payerBlocked ${JSON.stringify(info['payerBlocked'])} (expected no_account)`);
+    assert(info['payerBlocked'] === expectBlocked, `payerBlocked ${JSON.stringify(info['payerBlocked'])} (expected ${expectBlocked})`);
     assert(info['payerId'] === ala.user['id'], `the payer should be the run's author (is ${info['payerId']})`);
     ok('  agent step waits on the payer', `payerBlocked: ${info['payerBlocked']}, ${String(info['error'] ?? '').slice(0, 70)}`);
     // 2) a human completes the step by hand → the run continues to the first gate
@@ -434,9 +455,9 @@ async function main(): Promise<void> {
       const d = await ala.get(`/api/workflows/runs/${run.id}`);
       const plan = stepOf(d, 'plan');
       if (plan?.['status'] === 'failed') throw new Error(`plan step failed instead of waiting: ${String(plan['error']).slice(0, 200)}`);
-      return stepOf(d, 'gate_requirements')?.['status'] === 'succeeded' && payerBlocked(plan)?.['payerBlocked'] === 'no_account' && d['run']['status'] === 'blocked' ? d : null;
+      return stepOf(d, 'gate_requirements')?.['status'] === 'succeeded' && payerBlocked(plan)?.['payerBlocked'] === expectBlocked && d['run']['status'] === 'blocked' ? d : null;
     });
-    return `run ${after['run']['status']} (plan: payerBlocked no_account), ${after['artifacts']?.length ?? 0} artifact(s)`;
+    return `run ${after['run']['status']} (plan: payerBlocked ${expectBlocked}), ${after['artifacts']?.length ?? 0} artifact(s)`;
   });
 
   // ---- knowledge + MCP --------------------------------------------------------------------
@@ -506,7 +527,7 @@ async function main(): Promise<void> {
   await attachmentsPart(ala, bartek, cezary, project);
   await semanticPart(ala, bartek);
   await a2aPart(ala, bartek);
-  await devicePart(ala);
+  await devicePart(ala, bartek, project);
   // ---- v3 (PLAN §15.1) ----------------------------------------------------------------------
   await v3Part(ala, bartek, project);
   // ---- agent governance: consent rules, stop rules, autonomy, plan-first, decisions ----------
@@ -1171,7 +1192,7 @@ function hive5CoreBin(): string | null {
   return null;
 }
 
-async function devicePart(ala: Client): Promise<void> {
+async function devicePart(ala: Client, bartek: Client, project: Json): Promise<void> {
   const bin = hive5CoreBin();
   if (!bin || env('SMOKE_DEVICE') === '0') {
     skip('device runner', bin ? 'SMOKE_DEVICE=0' : 'no hive5-core binary: cargo build --manifest-path crates/hive5-core/Cargo.toml or SMOKE_HIVE5_CORE_BIN');
@@ -1186,6 +1207,7 @@ async function devicePart(ala: Client): Promise<void> {
   if (process.env['LANG']) childEnv['LANG'] = process.env['LANG'];
   let runner: ChildProcess | null = null;
   let deviceId = '';
+  let repoDir = '';
   try {
     deviceId =
       (await check('device: hive5-core pair (device code approved in Hive5)', async () => {
@@ -1197,12 +1219,29 @@ async function devicePart(ala: Client): Promise<void> {
         const code = await waitUntil('pairing code printed', async () => /(?:kod|code):\s*(\S+)/.exec(out)?.[1], 15_000);
         const { pairing } = await ala.get(`/api/runners/pairings/${encodeURIComponent(code)}`);
         assert(pairing['status'] === 'pending', `pairing ${pairing['status']}`);
-        const { device } = await ala.post('/api/runners/pairings/approve', { userCode: code });
+        // D60: only devices the owner uses as their own take runs without an explicit choice
+        const { device } = await ala.post('/api/runners/pairings/approve', { userCode: code, useAsMyDevice: true });
         const exit = await Promise.race([exited, sleep(20_000).then(() => -2)]);
         assert(exit === 0, `hive5-core pair exited with ${exit}: ${out.slice(-300)}`);
         return device['id'] as string;
       })) ?? '';
     if (!deviceId) return;
+    // PLQ-578 (D60, i1): a git repository mapped to the smoke project on the device (Device → Projects),
+    // with a bare `origin`, for the result review that is accepted and committed on the device
+    repoDir = await mkdtemp(join(tmpdir(), 'hive-smoke-repo-'));
+    const repo = join(repoDir, 'shop');
+    const gitIn = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=Smoke', '-c', 'user.email=smoke@localhost', ...args], { cwd, encoding: 'utf8' }).trim();
+    await mkdir(join(repo, 'src'), { recursive: true });
+    gitIn(repoDir, 'init', '-q', '--bare', '-b', 'main', 'remote.git');
+    gitIn(repo, 'init', '-q', '-b', 'main');
+    await writeFile(join(repo, 'src', 'pay.ts'), 'export const fee = 1;\n');
+    gitIn(repo, 'add', '.');
+    gitIn(repo, 'commit', '-q', '--no-gpg-sign', '-m', 'init');
+    gitIn(repo, 'remote', 'add', 'origin', join(repoDir, 'remote.git'));
+    const runnerJson = join(state, 'runner.json');
+    const cfg = JSON.parse(await readFile(runnerJson, 'utf8')) as Json;
+    cfg['projects'] = { ...(cfg['projects'] ?? {}), [project['id']]: repo };
+    await writeFile(runnerJson, JSON.stringify(cfg, null, 2), { mode: 0o600 });
     const online = await check('device: hive5-core runner connects (/ws/runner v2)', async () => {
       runner = spawn(bin, ['runner', '--state-dir', state, '--socket', socket, '--foreground'], { env: childEnv, stdio: ['ignore', 'ignore', 'pipe'] });
       let err = '';
@@ -1292,15 +1331,242 @@ async function devicePart(ala: Client): Promise<void> {
       await deviceGovernance(ala, agent as Json, runOf);
       await deviceDecideAndReport(ala, agent as Json, runOf);
     }
+    if (SERVER_AGENTS) {
+      skip('D60: agents only on devices', 'the server runtime is on (HIVE_LEGACY_SERVER_RUNTIME=1); start the server without it');
+    } else {
+      const stopRunner = async () => {
+        const r = runner as ChildProcess | null;
+        if (r && r.exitCode === null && r.signalCode === null) {
+          r.kill('SIGTERM');
+          await Promise.race([new Promise((res) => r.on('exit', res)), sleep(10_000)]);
+        }
+      };
+      await d60Part({ ala, bartek, project, agent: agent as Json, deviceId, repo, real, runOf, stopRunner });
+    }
   } finally {
     const r = runner as ChildProcess | null;
-    if (r && r.exitCode === null) {
+    if (r && r.exitCode === null && r.signalCode === null) {
       r.kill('SIGTERM');
       await Promise.race([new Promise((res) => r.on('exit', res)), sleep(10_000)]);
     }
     if (deviceId) await ala.del(`/api/runners/devices/${deviceId}`).catch(() => {});
     await rm(state, { recursive: true, force: true }).catch(() => {});
+    if (repoDir) await rm(repoDir, { recursive: true, force: true }).catch(() => {});
   }
+}
+
+/**
+ * PLQ-578 (D60): with the server runtime off (HIVE_LEGACY_SERVER_RUNTIME unset) every agent session
+ * and every model call runs on the payer's own device. Real `hive5-core` paired as Ala's device
+ * (fake or real Claude CLI): the device reports its provider login, a chat run lands on it, a
+ * webhook-started workflow runs on the author's device with the network restriction forced (b1), a
+ * code result is reviewed and accepted on the device (i1), a person without a device is blocked at
+ * once and an offline device makes a run wait with a deadline, then blocks it with "Hand off..." (a1).
+ * (The judge job on the device is the "workflow draft" check above.)
+ */
+async function d60Part(c: {
+  ala: Client;
+  bartek: Client;
+  project: Json;
+  agent: Json;
+  deviceId: string;
+  repo: string;
+  real: boolean;
+  runOf: (runId: string) => Promise<Json>;
+  stopRunner: () => Promise<void>;
+}): Promise<void> {
+  const { ala, bartek, project, agent, deviceId, repo, real, runOf } = c;
+  const finished = (runId: string, timeoutMs = 180_000) =>
+    waitUntil(
+      'run finished',
+      async () => {
+        const d = await runOf(runId);
+        return d['run']['finishedAt'] ? d : null;
+      },
+      timeoutMs,
+    );
+  const onDevice = (run: Json) => run['runtime'] === 'device' && run['runner'] === `device:${deviceId}`;
+  const gitIn = (...args: string[]) => execFileSync('git', args, { cwd: repo, encoding: 'utf8' }).trim();
+  let waitingRunId = '';
+
+  await check('D60: the device reports its provider login (device.providers), the server keeps none', async () => {
+    const status = await waitUntil(
+      'device login reported',
+      async () => {
+        const s = (await ala.get('/api/agents/providers/claude/status'))['status'] as Json;
+        const d = ((s['devices'] ?? []) as Json[]).find((x) => x['deviceId'] === deviceId);
+        return d && d['loggedIn'] !== null && d['loggedIn'] !== undefined ? s : null;
+      },
+      30_000,
+    );
+    assert(status['source'] === 'devices', `status source ${status['source']}`);
+    assert(status['serverLogin']?.['allowed'] === false, `the server login is offered: ${JSON.stringify(status['serverLogin'])}`);
+    const d = ((status['devices'] as Json[]) ?? []).find((x) => x['deviceId'] === deviceId)!;
+    if (!real) assert(d['loggedIn'] === true && status['connected'] === true, `fake CLI login not reported: loggedIn ${d['loggedIn']}`);
+    // never print the account (email) of a real login
+    return `loggedIn ${d['loggedIn']}, connected ${status['connected']}`;
+  });
+
+  if (real) skip('D60: chat run on the device', 'covered by "agent turn on the device"; saves a real turn');
+  else
+    await check("D60: an @mention in a channel runs on the payer's device", async () => {
+      const { channel } = await ala.post('/api/chat/channels', { name: `d60-${RUN}`, kind: 'public' }, 201);
+      const since = new Date().toISOString();
+      await ala.post(`/api/chat/channels/${channel.id}/messages`, { body: `${mentionOf('agent', agent['id'], agent['name'])} hello from the D60 smoke` }, 201);
+      const reply = await agentReply(ala, channel.id, agent['id'], since, 60_000);
+      const runId = String(reply['metadata']?.['runId'] ?? '');
+      assert(runId, 'the reply has no run');
+      const run = (await finished(runId))['run'] as Json;
+      assert(run['status'] === 'succeeded' && onDevice(run), `run ${run['status']} on ${run['runner']} (${run['runtime']}): ${run['error'] ?? ''}`);
+      return `reply "${String(reply['body']).slice(0, 40)}", ${run['runner']}`;
+    });
+
+  await check("D60: a webhook start runs the workflow on the author's device with the network restriction forced (b1)", async () => {
+    const secret = `whsec-${RUN}`;
+    await ala.put('/api/automations/integrations/github', { enabled: true, settings: { token: `ghp_smoke_${RUN}`, webhookSecret: secret } });
+    const node = (id: string, kind: string, config: Json = {}, label = id) => ({ id, kind, label, position: { x: 0, y: 0 }, config });
+    const prompt = real ? 'Reply with exactly one word: OK' : `webhook step ${RUN}`;
+    const graph = {
+      nodes: [node('start', 'start'), node('work', 'agent', { agentId: agent['id'], instruction: prompt }, 'Work'), node('end', 'end')],
+      edges: [
+        { id: 'e1', source: 'start', target: 'work' },
+        { id: 'e2', source: 'work', target: 'end' },
+      ],
+    };
+    const { workflow } = await ala.post('/api/workflows', { name: `Webhook ${RUN}`, graph }, 201);
+    const { automation } = await ala.post(
+      '/api/automations',
+      { name: `PR → workflow ${RUN}`, enabled: true, trigger: { kind: 'webhook', source: 'github', event: 'pull_request.*' }, actions: [{ kind: 'run_workflow', workflowId: workflow.id }] },
+      201,
+    );
+    const body = JSON.stringify({
+      action: 'opened',
+      repository: { full_name: `smoke/repo-${RUN}` },
+      pull_request: {
+        number: 7,
+        title: 'D60 smoke',
+        body: null,
+        html_url: 'https://example.invalid/pr/7',
+        state: 'open',
+        user: { login: 'smoke' },
+        head: { ref: 'feat', sha: 'a'.repeat(40) },
+        base: { ref: 'main' },
+      },
+      sender: { login: 'smoke' },
+    });
+    // unsigned: refused before anything starts
+    const unsigned = await fetch(`${BASE}/api/plugins/github/webhook?org=${ala.orgId}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-github-event': 'pull_request' }, body });
+    assert(unsigned.status === 401, `unsigned webhook HTTP ${unsigned.status}`);
+    const res = await fetch(`${BASE}/api/plugins/github/webhook?org=${ala.orgId}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-github-event': 'pull_request', 'x-hub-signature-256': `sha256=${createHmac('sha256', secret).update(body).digest('hex')}` },
+      body,
+    });
+    assert(res.status === 202, `webhook HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
+    const wfRun = await waitUntil(
+      'webhook workflow run settled',
+      async () => {
+        const runs = (await ala.get(`/api/workflows/runs?workflowId=${workflow.id}`))['runs'] as Json[];
+        const r = runs[0];
+        return r && ['succeeded', 'failed', 'cancelled', 'blocked'].includes(r['status']) ? r : null;
+      },
+      180_000,
+    );
+    const detail = await ala.get(`/api/workflows/runs/${wfRun['id']}`);
+    const step = (detail['run']['steps'] as Json[]).find((x) => x['nodeId'] === 'work');
+    assert(detail['run']['status'] === 'succeeded', `workflow run ${detail['run']['status']}: ${detail['run']['error'] ?? ''} ${JSON.stringify(step?.['output'] ?? {}).slice(0, 300)}`);
+    assert(detail['run']['provenance']?.['kind'] === 'webhook' && detail['run']['provenance']?.['onBehalfOfOwner'] === false, `provenance ${JSON.stringify(detail['run']['provenance'])}`);
+    const agentRunId = String(step?.['meta']?.['agentRunId'] ?? step?.['output']?.['agentRunId'] ?? '');
+    assert(agentRunId, `the step has no agent run: ${JSON.stringify(step).slice(0, 300)}`);
+    const run = (await runOf(agentRunId))['run'] as Json;
+    assert(onDevice(run), `the step ran on ${run['runner']} (${run['runtime']})`);
+    assert(run['actingUserId'] === ala.user['id'], `the step was paid by ${run['actingUserId']} (the author pays, D9)`);
+    assert(run['network']?.['restricted'] === true && run['network']?.['forced'] === true, `network ${JSON.stringify(run['network'])}`);
+    const autoRuns = (await ala.get(`/api/automations/${automation.id}/runs`))['runs'] as Json[];
+    assert(autoRuns[0]?.['status'] === 'succeeded', `automation run ${autoRuns[0]?.['status']}: ${autoRuns[0]?.['error'] ?? ''}`);
+    await ala.patch(`/api/automations/${automation.id}`, { enabled: false }).catch(() => {});
+    return `${run['runner']}, network ${run['network']['access']} (forced), sandbox ${run['sandbox'] ?? '?'}`;
+  });
+
+  if (real) skip('D60: code result review accepted on the device', 'it needs the fake CLI (it edits the repository by a `write:` line)');
+  else
+    await check('D60: a code result is reviewed and accepted on the device, then committed and pushed there (i1)', async () => {
+      const head = gitIn('rev-parse', 'HEAD');
+      const { run } = await ala.post(`/api/agents/${agent['id']}/runs`, { prompt: `write:src/pay.ts ${JSON.stringify('export const fee = 2;\n')}`, projectId: project['id'] }, 201);
+      const d = await finished(run.id);
+      assert(d['run']['status'] === 'succeeded' && onDevice(d['run']), `run ${d['run']['status']} on ${d['run']['runner']}: ${d['run']['error'] ?? ''}`);
+      const review = await waitUntil('result review of the device run', async () => (await ala.get(`/api/agents/runs/${run.id}/review`))['review'] as Json | null, 30_000);
+      assert(review['latestVersion'] === 1, `latest version ${review['latestVersion']}`);
+      const files = ((review['versions'] as Json[])[0]!['files'] as Json[]).map((f) => `${f['path']}:${f['change']}`);
+      assert(files.join(',') === 'src/pay.ts:modified', `files ${files.join(',')}`);
+      const { diff } = await ala.get(`/api/agents/reviews/${review['id']}/diff?version=1`);
+      const lines = ((diff['files'] as Json[])[0]!['hunks'] as Json[]).flatMap((h) => h['lines'] as Json[]);
+      assert(
+        lines.some((l) => l['kind'] === 'add' && l['text'] === 'export const fee = 2;'),
+        `diff ${JSON.stringify(lines).slice(0, 300)}`,
+      );
+      assert(gitIn('rev-parse', 'HEAD') === head, 'the branch moved before acceptance');
+      await ala.post(`/api/agents/reviews/${review['id']}/accept`, { version: 1 });
+      const merged = (await ala.post(`/api/agents/reviews/${review['id']}/merge`, { version: 1 }))['review'] as Json;
+      assert(merged['status'] === 'merged' && merged['merge']?.['pushed'] === true, `merge ${JSON.stringify(merged['merge'] ?? merged['status'])}`);
+      const sha = gitIn('rev-parse', 'HEAD');
+      assert(sha === merged['merge']['commitSha'] && sha !== head, `HEAD ${sha} vs commit ${merged['merge']['commitSha']}`);
+      assert(execFileSync('git', ['--git-dir', join(repo, '..', 'remote.git'), 'rev-parse', 'main'], { encoding: 'utf8' }).trim() === sha, 'origin/main was not pushed');
+      return `v1 accepted, commit ${sha.slice(0, 8)} on ${merged['merge']['branch']}, pushed`;
+    });
+
+  await check('D60: a person without a device is blocked at once with "Hand off..."', async () => {
+    const { run } = await bartek.post(`/api/agents/${agent['id']}/runs`, { prompt: 'no device here' }, 201);
+    const d = await waitUntil(
+      'blocked run',
+      async () => {
+        const x = await bartek.get(`/api/agents/runs/${run.id}`);
+        return x['run']['finishedAt'] ? x : null;
+      },
+      15_000,
+    );
+    assert(d['run']['status'] === 'failed' && /no device to run it on/.test(String(d['run']['error'])), `run ${d['run']['status']}: ${d['run']['error']}`);
+    assert(!String(d['run']['runner'] ?? '').startsWith('device:'), `ran on ${d['run']['runner']}`);
+    return `failed (no_runner): ${String(d['run']['error']).slice(0, 60)}`;
+  });
+
+  await c.stopRunner();
+  await check('D60: an offline device: the run waits with a deadline, "Move to the server" is refused', async () => {
+    await waitUntil('device offline', async () => !((await ala.get('/api/runners/devices'))['devices'] as Json[]).find((d) => d['id'] === deviceId)?.['online'], 20_000);
+    const { run } = await ala.post(`/api/agents/${agent['id']}/runs`, { prompt: 'waiting for my device' }, 201);
+    const waiting = await waitUntil('waiting_for_runner', async () => {
+      const x = (await runOf(run.id))['run'] as Json;
+      if (x['finishedAt']) throw new Error(`run finished: ${x['status']} ${x['error'] ?? ''}`);
+      return x['status'] === 'waiting_for_runner' ? x : null;
+    });
+    assert(waiting['runnerWaitUntil'], 'no deadline');
+    const minutes = Math.round((Date.parse(waiting['runnerWaitUntil']) - Date.now()) / 60_000);
+    assert(minutes > 25 && minutes <= 30, `deadline in ${minutes} min (expected 30, chat queue)`);
+    const move = await ala.req('POST', `/api/agents/runs/${run.id}/move-to-server`, {}, 409);
+    assert(move['error']?.['code'] === 'server_disabled', `move-to-server ${JSON.stringify(move)}`);
+    waitingRunId = run.id;
+    return `waits until ${waiting['runnerWaitUntil']} (${minutes} min)`;
+  });
+  const dbUrl = env('SMOKE_DATABASE_URL');
+  if (!waitingRunId) return;
+  if (!dbUrl) {
+    skip('D60: the deadline passes: blocked with "Hand off..."', 'no SMOKE_DATABASE_URL to move the deadline');
+    await ala.post(`/api/agents/runs/${waitingRunId}/cancel`, {}).catch(() => {});
+    return;
+  }
+  await check('D60: the deadline passes: the run is blocked (no_runner) with "Hand off..."', async () => {
+    const { default: postgres } = await import('postgres');
+    const sql = postgres(dbUrl, { max: 1, onnotice: () => {} });
+    try {
+      const res = await sql`UPDATE agent_runs SET runner_wait_until = now() - interval '1 second' WHERE id = ${waitingRunId} AND status = 'waiting_for_runner'`;
+      assert(res.count === 1, 'the deadline shift did not hit the run');
+    } finally {
+      await sql.end();
+    }
+    const d = await finished(waitingRunId, 30_000);
+    assert(d['run']['status'] === 'failed' && /came online within 30 minutes/.test(String(d['run']['error'])), `run ${d['run']['status']}: ${d['run']['error']}`);
+    return String(d['run']['error']).slice(0, 80);
+  });
 }
 
 /**

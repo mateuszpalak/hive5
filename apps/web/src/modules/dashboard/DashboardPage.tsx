@@ -3,11 +3,12 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useRouter, useRouterState } from '@tanstack/react-router';
 import { Activity, AlertTriangle, Bot, CheckCircle2, Inbox, LayoutDashboard, MoreHorizontal, Rocket, SlidersHorizontal, Users, Workflow, XCircle } from 'lucide-react';
 import { PREVIEW_FEATURE_IDS, type DashboardActivityItem, type DashboardData, type DashboardSettings, type HiveEventType } from '@hive/contracts';
-import { api, ModuleSlot, useFeature, useSession, ws } from '@/shell';
+import { AddDeviceCard, api, useFeature, useSession, ws } from '@/shell';
 import { Button, Card, CardHeader, Dialog, EmptyState, Menu, NavTabs, PageHeader, Spinner, toast } from '@/ui';
 import { DashboardCustomizePanel } from './CustomizePanel';
 import { InboxView } from './InboxView';
 import { relativeTime } from './inbox-logic';
+import { useInboxCount } from './inbox-count';
 import { dashboardMessages } from './messages';
 
 import { CountersWidget } from './CountersWidget';
@@ -64,6 +65,8 @@ export function DashboardPage() {
   const [customizing, setCustomizing] = useState(false);
   const openCustomize = () => setCustomizing(true);
   const inboxOn = useFeature(PREVIEW_FEATURE_IDS.inbox);
+  // the Inbox tab's counter: unread items plus the ones still waiting for me (server-counted, live)
+  const inboxCount = useInboxCount(projectId, inboxOn);
   // the view is in the URL (D59): /dashboard is the Overview, `?tab=inbox` the Inbox (tab bar, links from
   // notifications and the status bar, back / forward)
   const tabParam = useRouterState({ select: (s) => (s.location.search as Record<string, unknown>)['tab'] });
@@ -99,13 +102,7 @@ export function DashboardPage() {
       case 'agents':
         return <AgentsWidget key={id} data={data} />;
       case 'limits':
-        // "Team limits" right below "My limits" (team module, D59)
-        return (
-          <div key={id} className="space-y-4 sm:space-y-5">
-            <LimitsWidget limits={data.limits} team={data.teamLimits} />
-            <ModuleSlot name="dashboard.limits" props={{}} />
-          </div>
-        );
+        return <LimitsWidget key={id} limits={data.limits} team={data.teamLimits} />;
       case 'activity':
         return <ActivityWidget key={id} items={data.activity} />;
     }
@@ -138,12 +135,14 @@ export function DashboardPage() {
           value={tab}
           items={[
             { id: 'overview', label: t('view.overview'), icon: <LayoutDashboard />, to: '/dashboard' },
-            { id: 'inbox', label: t('view.inbox'), icon: <Inbox />, to: '/dashboard', search: { tab: 'inbox' }, count: data ? splitDecisions(data.decisions).decide.length : 0 },
+            { id: 'inbox', label: t('view.inbox'), icon: <Inbox />, to: '/dashboard', search: { tab: 'inbox' }, count: inboxCount },
           ]}
         />
       )}
       <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
         <OnboardingBar />
+        {/* PLQ-577 (D60): agents run only on the person's own devices; without one, say how to add one */}
+        <AddDeviceCard />
         {tab === 'inbox' ? (
           <InboxView />
         ) : (
