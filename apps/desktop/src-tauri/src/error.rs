@@ -83,6 +83,10 @@ pub enum VpsErrorCode {
     SudoMissing,
     /// The VPS has no `curl`.
     CurlMissing,
+    /// The VPS could not download the runner installer (`runner.sh`) or `hive5-core` from
+    /// hive5.run: not published there (yet), or not reachable from the VPS (PLQ-584). Nothing was
+    /// installed and the pairing token was not used.
+    InstallerUnavailable,
     /// The server rejected the one-time pairing token (invalid, expired, used): mint a new one.
     PairingTokenRejected,
     /// runner.sh could not join the tailnet with the one-time auth key (exit 5: expired or used

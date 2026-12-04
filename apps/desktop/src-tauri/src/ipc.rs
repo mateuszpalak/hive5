@@ -213,7 +213,7 @@ pub struct VpsProbe {
 
 /// Arguments of the runner installer from the server: `RunnerInstallArgs` of
 /// `packages/contracts/src/runner-install.ts` (PLQ-532), which the web app checks with
-/// `runnerInstallArgsSchema` before calling. Validated again in Rust before anything reaches a
+/// `runnerInstallArgsSchema` before calling, plus the app's own `installDeps`. Validated again in Rust before anything reaches a
 /// shell (`vps::InstallPlan`).
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -230,6 +230,11 @@ pub struct VpsInstallArgs {
     #[serde(default)]
     #[specta(optional)]
     pub tailscale_auth_key: Option<String>,
+    /// pass `--install-deps` to runner.sh: install missing git, bubblewrap and the Claude Code CLI
+    /// (PLQ-584, "this host as a runner"); not part of the server's `RunnerInstallArgs`
+    #[serde(default)]
+    #[specta(optional)]
+    pub install_deps: Option<bool>,
 }
 
 /// A finished runner install (`vps_install_runner`); failures are `CommandError::Vps`.

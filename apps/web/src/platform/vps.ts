@@ -42,6 +42,7 @@ export const VPS_ERROR_CODES = [
   'sudoPasswordRequired',
   'sudoMissing',
   'curlMissing',
+  'installerUnavailable',
   'pairingTokenRejected',
   'tailscaleJoinFailed',
   'alreadyRunning',
@@ -108,10 +109,11 @@ export const vpsInstallEventSchema = z.discriminatedUnion('type', [
 
 /**
  * Runner install arguments from the server: `RunnerInstallArgs` of `POST /api/runners/install-command`
- * (PLQ-532, `packages/contracts/src/runner-install.ts`). Rust checks them again (`InstallPlan` in
- * vps.rs) and refuses plain `http://` to a public host.
+ * (PLQ-532, `packages/contracts/src/runner-install.ts`), plus the app's own `installDeps`
+ * (runner.sh `--install-deps`, PLQ-584). Rust checks them again (`InstallPlan` in vps.rs) and
+ * refuses plain `http://` to a public host.
  */
-export const vpsInstallArgsSchema = runnerInstallArgsSchema;
+export const vpsInstallArgsSchema = runnerInstallArgsSchema.extend({ installDeps: z.boolean().optional() });
 
 /** `[user@]host[:port]` as Rust accepts it (the Rust check is the one that counts) */
 export const vpsHostSchema = z
@@ -125,7 +127,7 @@ export type TailscalePeer = TailscaleStatus['peers'][number];
 export type VpsHostKey = z.infer<typeof vpsHostKeySchema>;
 export type VpsLoginCheck = z.infer<typeof vpsLoginCheckSchema>;
 export type VpsProbe = z.infer<typeof vpsProbeSchema>;
-export type VpsInstallArgs = RunnerInstallArgs;
+export type VpsInstallArgs = RunnerInstallArgs & { installDeps?: boolean };
 export type VpsInstallResult = z.infer<typeof vpsInstallResultSchema>;
 export type VpsInstallEvent = z.infer<typeof vpsInstallEventSchema>;
 export type VpsInstallStep = (typeof VPS_INSTALL_STEPS)[number];

@@ -833,6 +833,12 @@ export type VpsErrorCode =
 "sudoMissing" | 
 /**  The VPS has no `curl`. */
 "curlMissing" | 
+/**
+ *  The VPS could not download the runner installer (`runner.sh`) or `hive5-core` from
+ *  hive5.run: not published there (yet), or not reachable from the VPS (PLQ-584). Nothing was
+ *  installed and the pairing token was not used.
+ */
+"installerUnavailable" | 
 /**  The server rejected the one-time pairing token (invalid, expired, used): mint a new one. */
 "pairingTokenRejected" | 
 /**
@@ -862,7 +868,7 @@ export type VpsHostKey = {
 /**
  *  Arguments of the runner installer from the server: `RunnerInstallArgs` of
  *  `packages/contracts/src/runner-install.ts` (PLQ-532), which the web app checks with
- *  `runnerInstallArgsSchema` before calling. Validated again in Rust before anything reaches a
+ *  `runnerInstallArgsSchema` before calling, plus the app's own `installDeps`. Validated again in Rust before anything reaches a
  *  shell (`vps::InstallPlan`).
  */
 export type VpsInstallArgs = VpsInstallArgs_Serialize | VpsInstallArgs_Deserialize;
@@ -870,7 +876,7 @@ export type VpsInstallArgs = VpsInstallArgs_Serialize | VpsInstallArgs_Deseriali
 /**
  *  Arguments of the runner installer from the server: `RunnerInstallArgs` of
  *  `packages/contracts/src/runner-install.ts` (PLQ-532), which the web app checks with
- *  `runnerInstallArgsSchema` before calling. Validated again in Rust before anything reaches a
+ *  `runnerInstallArgsSchema` before calling, plus the app's own `installDeps`. Validated again in Rust before anything reaches a
  *  shell (`vps::InstallPlan`).
  */
 export type VpsInstallArgs_Deserialize = {
@@ -882,12 +888,17 @@ export type VpsInstallArgs_Deserialize = {
 	name?: string | null,
 	/**  Tailscale auth key `tskey-auth-...`: join the tailnet first; sent over stdin like the token */
 	tailscaleAuthKey?: string | null,
+	/**
+	 *  pass `--install-deps` to runner.sh: install missing git, bubblewrap and the Claude Code CLI
+	 *  (PLQ-584, "this host as a runner"); not part of the server's `RunnerInstallArgs`
+	 */
+	installDeps?: boolean | null,
 };
 
 /**
  *  Arguments of the runner installer from the server: `RunnerInstallArgs` of
  *  `packages/contracts/src/runner-install.ts` (PLQ-532), which the web app checks with
- *  `runnerInstallArgsSchema` before calling. Validated again in Rust before anything reaches a
+ *  `runnerInstallArgsSchema` before calling, plus the app's own `installDeps`. Validated again in Rust before anything reaches a
  *  shell (`vps::InstallPlan`).
  */
 export type VpsInstallArgs_Serialize = {
@@ -899,6 +910,11 @@ export type VpsInstallArgs_Serialize = {
 	name?: string | null,
 	/**  Tailscale auth key `tskey-auth-...`: join the tailnet first; sent over stdin like the token */
 	tailscaleAuthKey?: string | null,
+	/**
+	 *  pass `--install-deps` to runner.sh: install missing git, bubblewrap and the Claude Code CLI
+	 *  (PLQ-584, "this host as a runner"); not part of the server's `RunnerInstallArgs`
+	 */
+	installDeps?: boolean | null,
 };
 
 /**  A finished runner install (`vps_install_runner`); failures are `CommandError::Vps`. */
