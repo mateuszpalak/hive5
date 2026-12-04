@@ -108,6 +108,7 @@ import type { Egress } from './egress.ts';
 import { coreIsolation, coreIsolationConfig, HIVE_MCP_SERVER, readOnlyToolNames, sessionEnv } from './sandbox-policy.ts';
 import { aggregateStatus } from './status.ts';
 import { buildHiveTools, type HiveToolsContext } from './tools.ts';
+import { runProjectLoader } from './tool-project.ts';
 import { listOpenQuestions, MAX_OPEN_QUESTIONS, openQuestionsText } from './open-questions.ts';
 import { isPendingSuggestion, replyStylePerson } from './learning.ts';
 import { AFTER_RESET_MS, createPause, duePauses, flowPauseWindow, getPause, openPauseOf, pauseLink, pauseNoticeLink, pauseTitleMessage, settlePause, UNKNOWN_RESET_MS } from './limit-pause.ts';
@@ -1958,6 +1959,7 @@ export class RunManager {
         capabilities: caps,
         ...this.#statusAndQuestionTools(agent, options, runId),
         ...(await this.#decisionTools(runId)),
+        runProject: runProjectLoader(ctx, runId, agent.orgId),
         requestApproval: (r) => requestApproval({ kind: 'request', title: r.title, detail: r.detail }),
       });
       const apps = await loadAppTools(ctx, { orgId: agent.orgId, apps: agent.apps });
@@ -2046,6 +2048,7 @@ export class RunManager {
       capabilities: this.#caps(options),
       ...this.#statusAndQuestionTools(agent, options, live.runId),
       ...(await this.#decisionTools(live.runId)),
+      runProject: runProjectLoader(ctx, live.runId, agent.orgId),
       requestApproval: (r) => requestApproval({ kind: 'request', title: r.title, detail: r.detail }),
     });
     const apps = await loadAppTools(ctx, { orgId: agent.orgId, apps: agent.apps });
