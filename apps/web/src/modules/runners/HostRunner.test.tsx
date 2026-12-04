@@ -37,7 +37,7 @@ vi.mock('@/shell', async () => {
 });
 
 const { PlatformCommandError } = await import('@/platform');
-const { HostRunnerSteps, hostRunnerCommand } = await import('./HostRunner');
+const { HostRunnerSteps, hostPairCommand, hostRunnerCommand } = await import('./HostRunner');
 const { sshHostFromServerUrl } = await import('./ssh-install');
 
 const TOKEN = 'hive_rpt_AbCdEf0123456789xyz';
@@ -75,6 +75,11 @@ function routes(path: string): unknown {
 
 const wrap = (desktop = false) =>
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{<HostRunnerSteps desktop={desktop} />}</QueryClientProvider>);
+/** PLQ-586: the token variant is an explicit choice */
+const wrapToken = async () => {
+  wrap();
+  fireEvent.click(await screen.findByRole('button', { name: 'Use a one-time token instead' }));
+};
 
 beforeEach(() => {
   setLocalePreference('en');
@@ -95,6 +100,26 @@ afterEach(() => {
 });
 
 describe('This host as a runner (PLQ-580, D60 h3)', () => {
+  it('PLQ-586: first shows a command without any secret and mints no token', async () => {
+    wrap();
+    const cmd = await screen.findByTestId('pair-command');
+    expect(cmd.textContent).toBe('curl -fsSL https://hive5.run/runner.sh | sudo sh -s -- --server https://hive.example.com --install-deps');
+    expect(hostPairCommand('https://hive.example.com')).toBe(cmd.textContent);
+    expect(cmd.textContent).not.toMatch(/hive_rpt_|token/i);
+    expect(post).not.toHaveBeenCalled();
+    expect(screen.getByText('Waiting for you to approve the machine…')).toBeTruthy();
+  });
+
+  it('PLQ-586: a device approved by code continues with the provider login', async () => {
+    wrap();
+    expect(await screen.findByTestId('pair-command')).toBeTruthy();
+    // the person approves the link in another tab; the device list shows the new, online device
+    device = { online: true };
+    login = { loggedIn: false };
+    expect(await screen.findByTestId('host-runner-connected', {}, { timeout: 7_000 })).toBeTruthy();
+    expect(screen.getByText('minipc')).toBeTruthy();
+  }, 10_000);
+
   it('the command carries no token: it asks for it and pipes it to --token-stdin', () => {
     const cmd = hostRunnerCommand(minted());
     expect(cmd).toBe(
@@ -104,7 +129,7 @@ describe('This host as a runner (PLQ-580, D60 h3)', () => {
   });
 
   it("mints a one-time token as the admin's own device and shows the command and the token apart", async () => {
-    wrap();
+    await wrapToken();
     expect(await screen.findByTestId('host-runner-command')).toBeTruthy();
     expect(post).toHaveBeenCalledWith('/api/runners/install-command', { useAsMyDevice: true });
     expect(screen.getByTestId('host-runner-command').textContent).not.toContain(TOKEN);
@@ -114,7 +139,7 @@ describe('This host as a runner (PLQ-580, D60 h3)', () => {
 
   it('an expired or used token offers a new command', async () => {
     token = { status: 'used', deviceId: null };
-    wrap();
+    await wrapToken();
     expect(await screen.findByText('This token was already used.')).toBeTruthy();
     expect(screen.queryByTestId('host-runner-token')).toBeNull();
     token = null;
@@ -125,7 +150,7 @@ describe('This host as a runner (PLQ-580, D60 h3)', () => {
 
   it('a token that runs out on the screen turns into "expired" without the server saying so', async () => {
     post.mockImplementation(async () => minted(1_000));
-    wrap();
+    await wrapToken();
     expect(await screen.findByTestId('host-runner-token')).toBeTruthy();
     await act(async () => {
       await new Promise((r) => setTimeout(r, 1_700));
@@ -136,7 +161,7 @@ describe('This host as a runner (PLQ-580, D60 h3)', () => {
 
   it('a failed mint says why and tries again', async () => {
     post.mockRejectedValueOnce(new Error('Only org admins can do this'));
-    wrap();
+    await wrapToken();
     expect(await screen.findByText('Could not create a pairing token: Only org admins can do this')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByTestId('host-runner-token')).toBeTruthy();
@@ -146,7 +171,7 @@ describe('This host as a runner (PLQ-580, D60 h3)', () => {
     token = { status: 'used', deviceId: 'dev-1' };
     device = { online: true };
     login = { loggedIn: false };
-    wrap();
+    await wrapToken();
     expect(await screen.findByTestId('host-runner-connected')).toBeTruthy();
     expect(screen.getByText('minipc')).toBeTruthy();
     expect(screen.getByText('sudo -iu hive5 claude')).toBeTruthy();
@@ -161,7 +186,7 @@ describe('This host as a runner (PLQ-580, D60 h3)', () => {
   it('paired but not online yet: waits for it by name', async () => {
     token = { status: 'used', deviceId: 'dev-1' };
     device = { online: false };
-    wrap();
+    await wrapToken();
     expect(await screen.findByText('Paired as minipc. Waiting for it to come online…')).toBeTruthy();
   });
 });
@@ -277,11 +302,18 @@ describe('This host as a runner over SSH on the desktop (PLQ-584, D64 b1)', () =
     expect(vps.probe).not.toHaveBeenCalled();
   });
 
-  it('"Show the command instead" is the copy-paste path of PLQ-580', async () => {
+  it('"Show the command instead" shows the command without a secret (PLQ-586); the token stays one click away', async () => {
     wrap(true);
     fireEvent.click(screen.getByRole('button', { name: 'Show the command instead' }));
+    expect((await screen.findByTestId('pair-command')).textContent).toBe('curl -fsSL https://hive5.run/runner.sh | sudo sh -s -- --server https://hive.example.com --install-deps');
+    expect(post).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Use a one-time token instead' }));
     expect(await screen.findByTestId('host-runner-command')).toBeTruthy();
     expect(post).toHaveBeenCalledWith('/api/runners/install-command', { useAsMyDevice: true });
     expect(vps.probe).not.toHaveBeenCalled();
+    // and back to the SSH install
+    fireEvent.click(screen.getByRole('button', { name: 'Use the command without a secret' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Install over SSH instead' }));
+    expect(await screen.findByTestId('host-runner-ssh-host')).toBeTruthy();
   });
 });

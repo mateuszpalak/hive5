@@ -2,12 +2,14 @@ import { useEffect, useReducer, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Copy, RefreshCw } from 'lucide-react';
-import { buildRunnerInstallPromptCommand, type ProviderAccountStatus, type RunnerInstallCommandResponse } from '@hive/contracts';
+import { buildRunnerInstallPromptCommand, buildRunnerPairCommand, type Device, type ProviderAccountStatus, type RunnerInstallCommandResponse } from '@hive/contracts';
 import { api, formatTime, platform, useSession, vpsHostSchema, type HostRunnerSlotProps } from '@/shell';
 import { Badge, Button, cn, Field, Input, Spinner, toast } from '@/ui';
 import { addVpsReducer, pairedDevice, tokenProblem, type AddVpsState } from './add-vps';
 import { useDevices } from './api';
 import { hostRunnerMessages } from './host-runner.messages';
+import { pairCodeMessages } from './pair-code.messages';
+import { PairByCodeSteps } from './PairByCode';
 import { HostKeyChoice, InstallProgress, ProblemBox, problemText, sshHostFromServerUrl, useSshInstall } from './ssh-install';
 import { mintInstallCommand, usePairingTokens } from './vps-api';
 import { vpsMessages as vps } from './vps.messages';
@@ -26,6 +28,14 @@ export function hostRunnerCommand(install: Pick<RunnerInstallCommandResponse, 'a
   return buildRunnerInstallPromptCommand({ serverUrl, ...(name ? { name } : {}) }, ['--install-deps'], install.scriptUrl);
 }
 
+/**
+ * PLQ-586 (D64 c1): the default copy-paste command for this host: no secret at all. runner.sh pairs
+ * by device code and prints an "Approve in Hive5" link; the admin approves it as their own device.
+ */
+export function hostPairCommand(serverUrl: string): string {
+  return buildRunnerPairCommand({ serverUrl }, ['--install-deps']);
+}
+
 /** the command minted on this page stays while the card is closed and opened again (one token, not one per open) */
 const installKey = (orgId: string, userId: string) => ['runners', 'host-install', orgId, userId] as const;
 
@@ -39,7 +49,11 @@ const installKey = (orgId: string, userId: string) => ['runners', 'host-install'
  * Desktop (PLQ-584, D64 b1): the SSH install of "Add server (VPS)" (`useSshInstall`), with the host
  * filled in from the server address. The person confirms the host key; the token goes over ssh's
  * stdin to `runner.sh --token-stdin --install-deps` and is never shown. Browser, or when SSH or
- * passwordless sudo is not there (D64 e1: no sudo passwords): the copy-paste command (PLQ-580).
+ * passwordless sudo is not there (D64 e1: no sudo passwords): the copy-paste command.
+ *
+ * PLQ-586 (D64 c1): the copy-paste command carries no secret by default: runner.sh pairs by device
+ * code and the admin approves it here (`PairByCodeSteps`) as their own device. The one-time token
+ * command (PLQ-580) stays on request ("Use a one-time token instead") and after an SSH problem.
  */
 export function HostRunnerSteps({ className, desktop = platform.vps.available }: HostRunnerSlotProps & { desktop?: boolean }) {
   const { org, user } = useSession();
@@ -52,8 +66,12 @@ export function HostRunnerSteps({ className, desktop = platform.vps.available }:
   const [state, dispatch] = useReducer(addVpsReducer, undefined, (): AddVpsState => {
     if (desktop) return { kind: 'pick' };
     const cached = cachedCommand();
-    return cached ? { kind: 'command', install: cached, reason: null } : { kind: 'minting', host: null };
+    // PLQ-586: no token until the person asks for one (the command without a secret comes first)
+    return cached ? { kind: 'command', install: cached, reason: null } : { kind: 'pick' };
   });
+  /** the command without a secret is on screen (browser default, or chosen on the desktop) */
+  const [byCode, setByCode] = useState(() => !desktop && cachedCommand() === null);
+  const [codeDevice, setCodeDevice] = useState<Device | null>(null);
   const [host, setHost] = useState(() => sshHostFromServerUrl(platform.serverUrl() || window.location.origin));
   const [touched, setTouched] = useState(false);
   const hostOk = vpsHostSchema.safeParse(host.trim()).success;
@@ -103,9 +121,56 @@ export function HostRunnerSteps({ className, desktop = platform.vps.available }:
     </Button>
   );
 
+  const codeButton = (
+    <Button
+      size="sm"
+      variant="ghost"
+      onClick={() => {
+        setByCode(true);
+        dispatch({ type: 'back' });
+      }}
+    >
+      {pairCodeMessages.t('useCode')}
+    </Button>
+  );
+
   let body: React.ReactNode;
-  if (install && device?.online) {
+  if (codeDevice) {
+    body = <Connected deviceId={codeDevice.id} name={codeDevice.name} os={codeDevice.os} />;
+  } else if (install && device?.online) {
     body = <Connected deviceId={device.id} name={device.name} os={device.os} />;
+  } else if (byCode) {
+    let command: string | null = null;
+    try {
+      command = hostPairCommand(platform.serverUrl() || window.location.origin);
+    } catch {
+      command = null;
+    }
+    body = (
+      <>
+        {command && <PairByCodeSteps command={command} onOnline={setCodeDevice} />}
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                setByCode(false);
+                dispatch({ type: 'wantCommand' });
+              }}
+            >
+              {pairCodeMessages.t('useToken')}
+            </Button>
+            {desktop && (
+              <Button size="sm" variant="ghost" onClick={() => setByCode(false)}>
+                {t('ssh.instead')}
+              </Button>
+            )}
+          </div>
+          <p className="text-xs text-muted">{pairCodeMessages.t('useTokenHint')}</p>
+        </div>
+      </>
+    );
   } else if (state.kind === 'pick') {
     body = (
       <div className="space-y-3">
@@ -131,7 +196,7 @@ export function HostRunnerSteps({ className, desktop = platform.vps.available }:
           <Button size="sm" variant="primary" onClick={connect} disabled={touched && !hostOk}>
             {t('ssh.install')}
           </Button>
-          <Button size="sm" variant="outline" onClick={() => dispatch({ type: 'wantCommand' })}>
+          <Button size="sm" variant="outline" onClick={() => setByCode(true)}>
             {t('ssh.command')}
           </Button>
         </div>
@@ -234,6 +299,7 @@ export function HostRunnerSteps({ className, desktop = platform.vps.available }:
           </li>
         </ol>
         {!problem && <StatusLine text={device ? t('wait.online', { name: device.name }) : t('wait.device')} />}
+        {!device && codeButton}
         {sshInstead}
       </>
     );
