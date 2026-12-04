@@ -37,10 +37,10 @@ describe('AppearanceControls', () => {
     const onChange = vi.fn();
     render(<AppearanceControls value={CHAT_APPEARANCE_DEFAULTS} onChange={onChange} />);
     for (const name of ['Układ', 'Rozmiar tekstu', 'Gęstość', 'Tapeta']) expect(screen.getByRole('radiogroup', { name })).toBeTruthy();
-    expect((screen.getByRole('radio', { name: 'Płasko' }) as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByRole('radio', { name: 'Dymki' }) as HTMLInputElement).checked).toBe(true);
     expect((screen.getByRole('radio', { name: 'Średni tekst' }) as HTMLInputElement).checked).toBe(true);
-    fireEvent.click(screen.getByRole('radio', { name: 'Dymki' }));
-    expect(onChange).toHaveBeenLastCalledWith({ layout: 'bubbles' });
+    fireEvent.click(screen.getByRole('radio', { name: 'Płasko' }));
+    expect(onChange).toHaveBeenLastCalledWith({ layout: 'flat' });
     fireEvent.click(screen.getByRole('radio', { name: 'Duży tekst' }));
     expect(onChange).toHaveBeenLastCalledWith({ textSize: 'l' });
     fireEvent.click(screen.getByRole('radio', { name: 'Kompaktowo' }));

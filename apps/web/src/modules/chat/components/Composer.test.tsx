@@ -258,7 +258,7 @@ describe('Composer „/” commands and stop (U1, U2)', () => {
 describe('Composer attach menu', () => {
   it('opens a menu with the ways to attach; "Prześlij plik" and "Zdjęcie lub wideo" open their pickers', () => {
     render(<Composer channelId="am1" onSubmit={vi.fn()} />);
-    const trigger = screen.getByRole('button', { name: 'Załącz' });
+    const trigger = screen.getByRole('button', { name: 'Dodaj' });
     expect(trigger.getAttribute('aria-haspopup')).toBe('menu');
     fireEvent.click(trigger);
     const labels = screen.getAllByRole('menuitem').map((i) => i.textContent);
@@ -281,7 +281,7 @@ describe('Composer attach menu', () => {
     vi.stubGlobal('fetch', fetchMock);
     try {
       render(<Composer channelId="am2" onSubmit={vi.fn()} />);
-      fireEvent.click(screen.getByRole('button', { name: 'Załącz' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Dodaj' }));
       fireEvent.click(screen.getByRole('menuitem', { name: 'Z Plików' }));
       const row = await screen.findByRole('button', { name: /^plan\.md/ });
       expect(row.textContent).toContain('#design');
@@ -300,7 +300,7 @@ describe('Composer attach menu', () => {
     Object.defineProperty(navigator, 'clipboard', { value: { read }, configurable: true });
     try {
       render(<Composer channelId="am3" onSubmit={vi.fn()} />);
-      fireEvent.click(screen.getByRole('button', { name: 'Załącz' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Dodaj' }));
       fireEvent.click(screen.getByRole('menuitem', { name: 'Obraz ze schowka' }));
       await vi.waitFor(() => expect(toastInfo).toHaveBeenCalledWith('W schowku nie ma obrazu', expect.anything()));
       expect(uploads.some((u) => u.file.name.startsWith('Wklejony'))).toBe(false);
@@ -308,5 +308,46 @@ describe('Composer attach menu', () => {
       vi.unstubAllGlobals();
       Reflect.deleteProperty(navigator, 'clipboard');
     }
+  });
+});
+
+describe('Composer field and keyboard help (D70)', () => {
+  it('has no hint line under the field: the keys are in the "+" menu and read out with the field', () => {
+    const cmd = [{ name: 'zadanie', title: 'Utwórz zadanie', description: 'z tekstu', group: 'actions' as const, run: vi.fn() }];
+    render(<Composer channelId="h1" onSubmit={vi.fn()} commands={cmd} />);
+    const box = screen.getByRole('textbox');
+    expect(screen.queryByTestId('composer-hints')).toBeNull();
+    // the spoken hint is tied to the field, visually hidden
+    const hint = document.getElementById(box.getAttribute('aria-describedby') ?? '');
+    expect(hint?.className).toContain('sr-only');
+    expect(hint?.textContent).toContain('Shift+Enter');
+    fireEvent.click(screen.getByRole('button', { name: 'Dodaj' }));
+    const hints = screen.getByTestId('composer-hints');
+    for (const text of ['Wyślij', 'Nowa linia', 'Wspomnij osobę lub agenta', 'Polecenia']) expect(hints.textContent).toContain(text);
+    expect(hints.textContent).toContain('Pliki możesz wkleić lub upuścić');
+  });
+
+  it('keeps the keys: Enter sends, Shift+Enter does not; the round send button turns honey once there is text', async () => {
+    const onSubmit = vi.fn();
+    render(<Composer channelId="h2" onSubmit={onSubmit} />);
+    const box = screen.getByRole('textbox') as HTMLTextAreaElement;
+    const send = screen.getByTestId('composer-send') as HTMLButtonElement;
+    expect(send.disabled).toBe(true);
+    expect(send.className).toContain('rounded-full');
+    expect(send.className).not.toContain('btn-felt');
+    expect(send.className).toContain('bg-hover');
+    fireEvent.change(box, { target: { value: 'pierwsza linia', selectionStart: 14 } });
+    expect(send.disabled).toBe(false);
+    expect(send.className).toContain('btn-felt');
+    fireEvent.keyDown(box, { key: 'Enter', shiftKey: true });
+    expect(onSubmit).not.toHaveBeenCalled();
+    fireEvent.keyDown(box, { key: 'Enter' });
+    await vi.waitFor(() => expect(onSubmit).toHaveBeenCalledWith('pierwsza linia', []));
+  });
+
+  it('an edited message (compact) has no "+" menu and no spoken hint', () => {
+    render(<Composer channelId="h3" onSubmit={vi.fn()} initial={{ text: 'stare', mentions: [] }} compact onCancel={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: 'Dodaj' })).toBeNull();
+    expect(screen.getByRole('textbox').getAttribute('aria-describedby')).toBeNull();
   });
 });
