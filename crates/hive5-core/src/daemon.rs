@@ -1093,6 +1093,18 @@ impl Daemon {
         }
     }
 
+    /// `providers.report`: the running runner connection sends `device.providers` now; false when
+    /// no runner task is running (nothing to report to).
+    pub fn report_providers(&self) -> bool {
+        match self.runner.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+            Some(r) => {
+                r.report_providers();
+                true
+            }
+            None => false,
+        }
+    }
+
     pub fn features(&self) -> Vec<&'static str> {
         // `codex`: agent sessions with `agent.provider = "codex"` (PLQ-427)
         let mut f = vec!["agent", "terminal", "approvals", "replay", "runner", "herdr", "codex"];

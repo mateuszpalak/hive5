@@ -236,6 +236,8 @@ pub async fn dispatch(d: &Arc<Daemon>, conn: &Arc<ConnHandle>, method: &str, par
             let p: P = parse(params)?;
             json!({"runner": crate::runner::disable(d, p.forget.unwrap_or(false)).await?})
         }
+        // PLQ-587: report this device's provider logins to the server now (after a desktop login)
+        "providers.report" => json!({"requested": d.report_providers()}),
         "herdr.status" => json!({"herdr": d.herdr.status()}),
         "herdr.sessions" => serde_json::to_value(d.herdr.snapshot()).unwrap_or(Value::Null),
         "herdr.read" => {
@@ -468,6 +470,7 @@ pub const METHODS: &[&str] = &[
     "runner.status",
     "runner.configure",
     "runner.disable",
+    "providers.report",
     "herdr.status",
     "herdr.sessions",
     "herdr.read",

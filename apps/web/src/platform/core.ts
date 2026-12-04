@@ -127,6 +127,20 @@ export class PlatformCore {
     return this.#cmd('claudeStatus');
   }
 
+  /**
+   * "Log in to Claude" on this computer (PLQ-587): the desktop runs `claude auth login` (a fixed
+   * command, nothing passed from here), which opens the system browser. Resolves with the new
+   * status once the CLI is done (at most 5 minutes); Hive5 Core then reports it to the server.
+   */
+  claudeLogin(): Promise<LocalClaudeStatus> {
+    return this.#cmd('claudeLogin');
+  }
+
+  /** stop a running `claudeLogin` (it then rejects); false when none runs */
+  cancelClaudeLogin(): Promise<boolean> {
+    return this.#cmd('claudeLoginCancel');
+  }
+
   pickFolder(title?: string): Promise<string | null> {
     return this.#cmd('pickFolder', title || null);
   }

@@ -1,11 +1,11 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { CheckCircle2, Copy, Cpu, FileText, FolderOpen, Link2, Link2Off, RefreshCw, Sparkles, SquareTerminal, TriangleAlert } from 'lucide-react';
+import { CheckCircle2, Copy, Cpu, FileText, FolderOpen, Link2, Link2Off, LogIn, RefreshCw, Sparkles, SquareTerminal, TriangleAlert } from 'lucide-react';
 import type { Device, PairingStartResponse } from '@hive/contracts';
 import { platform, useSession, runnerStateLabel, type LocalCoreSession } from '@/shell';
 import { Badge, Button, Card, CardHeader, ConfirmDialog, Dialog, Field, Input, Markdown, Select, Spinner, StatusDot, Switch, toast } from '@/ui';
-import { pairingApi, runnerKeys, useDeviceRepos, useLocalClaude, useLocalCore, useLocalRunner, useProjects, useRevokeDevice } from './api';
+import { pairingApi, runnerKeys, useClaudeLogin, useDeviceRepos, useLocalClaude, useLocalCore, useLocalRunner, useProjects, useRevokeDevice } from './api';
 import { devicePathGroups, mappedDirectories, pathPatch, type DeviceMapping, type DevicePathRow } from './repo-paths';
 import { osLabel, pairThisDevice, PairingCancelled } from './pairing';
 import { runnersMessages } from './messages';
@@ -283,13 +283,15 @@ function ProjectPaths({ mapping, enabled }: { mapping: DeviceMapping; enabled: b
   );
 }
 
-/** Local Claude Code login (`claude auth status`) */
-function LocalClaude() {
+/** Local Claude Code login (`claude auth status`); "Log in to Claude" runs `claude auth login` here (PLQ-587) */
+export function LocalClaude() {
   const status = useLocalClaude();
+  const login = useClaudeLogin();
   const qc = useQueryClient();
   const s = status.data;
+  const installCommand = 'npm install -g @anthropic-ai/claude-code && claude auth login';
   return (
-    <div className="rounded-lg bg-surface-2/60 p-3 text-sm">
+    <div className="rounded-lg bg-surface-2/60 p-3 text-sm" data-testid="local-claude">
       <div className="flex flex-wrap items-center gap-2">
         <Sparkles className="size-4 text-muted" />
         <span className="font-medium">{t('claude.title')}</span>
@@ -306,28 +308,70 @@ function LocalClaude() {
           <Badge tone={s?.installed ? 'warning' : 'danger'}>{s?.installed ? t('claude.notLoggedIn') : t('claude.notInstalled')}</Badge>
         )}
         {s?.version && <span className="text-xs text-muted">v{s.version}</span>}
-        <Button size="icon-sm" variant="ghost" aria-label={t('claude.recheck')} className="ml-auto" onClick={() => void qc.invalidateQueries({ queryKey: runnerKeys.localClaude })}>
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          aria-label={t('claude.recheck')}
+          className="ml-auto"
+          disabled={login.running}
+          onClick={() => void qc.invalidateQueries({ queryKey: runnerKeys.localClaude })}
+        >
           <RefreshCw className="size-3.5" />
         </Button>
       </div>
-      {s && !s.loggedIn && (
-        <div className="mt-2 space-y-1 text-muted">
-          {s.error && <p className="text-xs">{s.error}</p>}
-          <p>{s.installed ? t('claude.login') : t('claude.install')} </p>
-          <div className="flex items-center gap-2">
-            <code className="rounded bg-surface px-2 py-1 font-mono text-xs">{s.installed ? 'claude auth login' : 'npm install -g @anthropic-ai/claude-code && claude auth login'}</code>
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              aria-label={t('claude.copyCommand')}
-              onClick={() => copy(s.installed ? 'claude auth login' : 'npm install -g @anthropic-ai/claude-code && claude auth login')}
-            >
-              <Copy className="size-3.5" />
-            </Button>
-          </div>
+      {s && !s.loggedIn && s.installed && (
+        <div className="mt-2 space-y-2 text-muted">
+          {s.error && !login.error && <p className="text-xs">{s.error}</p>}
+          {login.running ? (
+            <div className="flex flex-wrap items-center gap-2" role="status">
+              <Spinner className="size-4" />
+              <span className="min-w-0 flex-1">{t('claude.loginWaiting')}</span>
+              <Button size="sm" variant="outline" onClick={login.cancel}>
+                {t('claude.loginCancel')}
+              </Button>
+            </div>
+          ) : (
+            <>
+              <p>{t('claude.loginHint')}</p>
+              <Button size="sm" onClick={login.start}>
+                <LogIn className="size-4" />
+                {t('claude.loginButton')}
+              </Button>
+            </>
+          )}
+          {login.error && (
+            <div className="space-y-1" role="alert">
+              <p className="flex items-start gap-2 text-xs">
+                <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-warning" />
+                <span className="min-w-0 flex-1">{t('claude.loginFailed', { message: login.error })}</span>
+              </p>
+              <p className="text-xs">{t('claude.loginTerminal')}</p>
+              <CommandLine command="claude auth login" />
+            </div>
+          )}
           <p className="text-xs">{t('claude.limits')}</p>
         </div>
       )}
+      {s && !s.installed && (
+        <div className="mt-2 space-y-1 text-muted">
+          {s.error && <p className="text-xs">{s.error}</p>}
+          <p>{t('claude.install')}</p>
+          <CommandLine command={installCommand} />
+          <p className="text-xs">{t('claude.limits')}</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** a terminal command with a copy button (the fallback when the app cannot do it itself) */
+function CommandLine({ command }: { command: string }) {
+  return (
+    <div className="flex items-center gap-2">
+      <code className="min-w-0 break-all rounded bg-surface px-2 py-1 font-mono text-xs">{command}</code>
+      <Button size="icon-sm" variant="ghost" aria-label={t('claude.copyCommand')} onClick={() => copy(command)}>
+        <Copy className="size-3.5" />
+      </Button>
     </div>
   );
 }

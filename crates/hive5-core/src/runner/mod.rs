@@ -89,6 +89,8 @@ pub fn ws_url(server: &str) -> RpcResult<String> {
 /// Shared, observable runner state.
 pub struct RunnerShared {
     pub info: Mutex<CoreRunnerInfo>,
+    /// `providers.report` (PLQ-587): send `device.providers` now, not at the next 15-minute tick
+    pub report_providers: tokio::sync::Notify,
 }
 
 impl RunnerShared {
@@ -129,6 +131,13 @@ impl RunnerHandle {
         let _ = self.stop.send(true);
     }
 
+    /// Ask the connection to report this device's provider logins now (`providers.report`, e.g.
+    /// right after the desktop app signed in to Claude). Asked while offline, it adds at most one
+    /// extra report after the next hello (which reports on its first tick anyway).
+    pub fn report_providers(&self) {
+        self.shared.report_providers.notify_one();
+    }
+
     /// Runner info when no runner task is running.
     pub fn info_from_disk(paths: &Paths) -> CoreRunnerInfo {
         let cfg = RunnerConfig::load(paths);
@@ -158,7 +167,7 @@ pub fn start(d: &Arc<Daemon>) -> RpcResult<CoreRunnerInfo> {
         repos: cfg.repos.clone(),
         ..CoreRunnerInfo::disabled()
     };
-    let shared = Arc::new(RunnerShared { info: Mutex::new(info.clone()) });
+    let shared = Arc::new(RunnerShared { info: Mutex::new(info.clone()), report_providers: tokio::sync::Notify::new() });
     let (stop_tx, stop_rx) = watch::channel(false);
     let handle = RunnerHandle { shared: shared.clone(), stop: stop_tx };
     *d.runner.lock().unwrap_or_else(|e| e.into_inner()) = Some(handle);

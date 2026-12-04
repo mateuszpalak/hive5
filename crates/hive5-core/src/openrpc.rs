@@ -648,6 +648,13 @@ pub fn document() -> Value {
             obj(&[("runner", r("RunnerInfo"))], &["runner"]),
             &[],
         ),
+        method(
+            "providers.report",
+            "Send this device's provider logins (`device.providers`, §10.9) to the server now instead of at the next 15-minute tick, e.g. right after the desktop app signed in to Claude (PLQ-587). `requested` is false when no runner connection is running; nothing else is sent.",
+            vec![],
+            obj(&[("requested", s("boolean"))], &["requested"]),
+            &[],
+        ),
         method("herdr.status", "herdr integration state (§17): opt-in, reachable herdr servers, exported / imported counts.", vec![], obj(&[("herdr", r("HerdrStatus"))], &["herdr"]), &[]),
         method(
             "herdr.sessions",
