@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
-import { ArrowDown, ArrowLeft, ArrowUp, Bot, Braces, CalendarClock, ListChecks, MessageSquare, Plus, Trash2, Workflow, X } from 'lucide-react';
-import { ApiError, formatDateParts, RunnerSelect, RunWhereField, ServerSandboxWarning, useSession } from '@/shell';
-import { Button, EmptyState, Field, Input, Menu, PageHeader, Select, Spinner, Switch, Tabs, Textarea, cn, toast } from '@/ui';
+import { ArrowDown, ArrowUp, Bot, Braces, CalendarClock, ListChecks, MessageSquare, Plus, Trash2, Workflow, X } from 'lucide-react';
+import { ApiError, formatDateParts, RunnerSelect, RunWhereField, ServerSandboxWarning, useLeaveGuard, useSession } from '@/shell';
+import { Button, EmptyState, Field, FormHeader, Input, Menu, Select, Spinner, Switch, Tabs, Textarea, cn, toast } from '@/ui';
 import { useAutomation, useOptions, useSaveAutomation, useSchedulePreview } from './api';
 import { EntityPicker, Section, TriggerIcon, VariableChips } from './components';
 import {
@@ -59,12 +59,16 @@ function Editor({ initial, id }: { initial?: Draft; id?: string }) {
   const navigate = useNavigate();
   const options = useOptions();
   const save = useSaveAutomation();
-  const [draft, setDraft] = useState<Draft>(() => {
+  const [baseline] = useState<Draft>(() => {
     if (initial) return initial;
     const base = { ...emptyDraft(user.id), projectId: project?.id ?? '' };
     const template = new URLSearchParams(window.location.search).get('template') as TemplateId | null;
     return template && template in TEMPLATES ? TEMPLATES[template].apply(base) : base;
   });
+  const [draft, setDraft] = useState<Draft>(baseline);
+  const dirty = useMemo(() => JSON.stringify(draft) !== JSON.stringify(baseline), [draft, baseline]);
+  const guard = useLeaveGuard(dirty);
+  const leave = () => void navigate(id ? { to: '/automations/$automationId', params: { automationId: id } } : { to: '/automations' });
   const [submitted, setSubmitted] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
   const errors = useMemo(() => validateDraft(draft), [draft]);
@@ -82,6 +86,7 @@ function Editor({ initial, id }: { initial?: Draft; id?: string }) {
     try {
       const saved = await save.mutateAsync({ id, input: draftToInput(draft) });
       toast.success(id ? tr('changesSaved') : tr('automationCreated'));
+      guard.allowLeave();
       void navigate({ to: '/automations/$automationId', params: { automationId: saved.id } });
     } catch (err) {
       const message = err instanceof ApiError ? formatApiError(err) : (err as Error).message;
@@ -92,28 +97,21 @@ function Editor({ initial, id }: { initial?: Draft; id?: string }) {
 
   return (
     <div className="flex h-full flex-col">
-      <PageHeader
-        icon={
-          <Link to={id ? '/automations/$automationId' : '/automations'} params={id ? { automationId: id } : (undefined as never)} aria-label={tr('back')}>
-            <ArrowLeft />
-          </Link>
-        }
+      <FormHeader
         title={id ? tr('editAutomation') : tr('newAutomation')}
         description={draft.name || tr('triggerActions')}
-        actions={
-          <Button variant="primary" size="sm" loading={save.isPending} onClick={() => void submit()}>
-            {id ? tr('save') : tr('create')}
-          </Button>
-        }
+        onCancel={leave}
+        primary={{ label: id ? tr('save') : tr('createAutomation'), form: AUTOMATION_FORM_ID, loading: save.isPending, disabled: !!id && !dirty }}
       />
       <form
+        id={AUTOMATION_FORM_ID}
         className="flex-1 overflow-y-auto"
         onSubmit={(e) => {
           e.preventDefault();
           void submit();
         }}
       >
-        <div className="mx-auto w-full max-w-3xl space-y-4 p-4 sm:p-6">
+        <div className="mx-auto w-full max-w-3xl space-y-4 p-4 sm:p-6 sm:pb-12">
           {serverError && (
             <p className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger" role="alert">
               {serverError}
@@ -221,20 +219,14 @@ function Editor({ initial, id }: { initial?: Draft; id?: string }) {
               </Field>
             </Section>
           )}
-
-          <div className="flex justify-end gap-2 pb-8">
-            <Button variant="ghost" onClick={() => void navigate(id ? { to: '/automations/$automationId', params: { automationId: id } } : { to: '/automations' })}>
-              {tr('cancel')}
-            </Button>
-            <Button type="submit" variant="primary" loading={save.isPending}>
-              {id ? tr('saveChanges') : tr('createAutomation')}
-            </Button>
-          </div>
         </div>
       </form>
+      {guard.dialog}
     </div>
   );
 }
+
+const AUTOMATION_FORM_ID = 'automation-form';
 
 function formatApiError(err: ApiError): string {
   const issues = Array.isArray(err.details) ? (err.details as { path?: (string | number)[]; message?: string }[]) : [];

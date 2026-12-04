@@ -15,9 +15,23 @@ vi.mock('@/shell', async () => ({
   platform: { isNative: false, token: () => null },
   ApiError: class extends Error {},
 }));
+const sharedFiles = vi.fn(async (_q: string) => ({
+  hasMore: false,
+  attachments: [
+    {
+      attachment: { id: 'f1', name: 'plan.md', mimeType: 'text/markdown', size: 12, url: '/api/chat/attachments/f1/plan.md' },
+      kind: 'document',
+      messageId: 'm-old',
+      threadId: null,
+      channel: { id: 'c-other', name: 'design', kind: 'public' },
+      author: { kind: 'user', id: 'u1' },
+      postedAt: '2026-12-01T10:00:00Z',
+    },
+  ],
+}));
 vi.mock('../api', () => ({
-  chatKeys: { attachmentConfig: () => ['chat', 'attachments', 'config'] },
-  chatApi: { attachmentConfig: async () => ({ maxBytes: 1000, perMessage: 2 }), discardAttachment: (id: string) => discard(id) },
+  chatKeys: { attachmentConfig: () => ['chat', 'attachments', 'config'], sharedFiles: (org: string, q: string) => ['chat', 'attachments', 'shared', org, q] },
+  chatApi: { attachmentConfig: async () => ({ maxBytes: 1000, perMessage: 2 }), discardAttachment: (id: string) => discard(id), sharedFiles: (q: string) => sharedFiles(q) },
 }));
 const uploads: { file: File; resolve: (a: Attachment) => void; reject: (e: Error) => void; onProgress?: (f: number) => void }[] = [];
 vi.mock('../attachments/upload', () => ({
@@ -25,7 +39,8 @@ vi.mock('../attachments/upload', () => ({
     new Promise<Attachment>((resolve, reject) => uploads.push({ file, resolve, reject, ...(opts.onProgress ? { onProgress: opts.onProgress } : {}) })),
 }));
 const toastError = vi.fn();
-vi.mock('@/ui', async (orig) => ({ ...(await orig<typeof import('@/ui')>()), toast: { error: (...a: unknown[]) => toastError(...a), success: vi.fn(), info: vi.fn() } }));
+const toastInfo = vi.fn();
+vi.mock('@/ui', async (orig) => ({ ...(await orig<typeof import('@/ui')>()), toast: { error: (...a: unknown[]) => toastError(...a), success: vi.fn(), info: (...a: unknown[]) => toastInfo(...a) } }));
 
 function render(ui: ReactElement) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -57,6 +72,14 @@ describe('Composer', () => {
     fireEvent.keyDown(box, { key: 'Enter' });
     await vi.waitFor(() => expect(onSubmit).toHaveBeenCalledWith('hej @[Code Reviewer](agent:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa) zobacz', []));
     await vi.waitFor(() => expect(box.value).toBe(''));
+  });
+
+  it('has no mention button: typing „@” is the way to mention', () => {
+    render(<Composer channelId="c-at" onSubmit={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: /Wspomnij/ })).toBeNull();
+    const box = screen.getByRole('textbox');
+    fireEvent.change(box, { target: { value: '@', selectionStart: 1 } });
+    expect(screen.getAllByRole('option')).toHaveLength(2);
   });
 
   it('keeps newlines with Shift+Enter and ignores empty messages', () => {
@@ -229,5 +252,61 @@ describe('Composer „/” commands and stop (U1, U2)', () => {
     expect(onStop).toHaveBeenCalledTimes(2);
     fireEvent.keyDown(box, { key: 'Enter' });
     await vi.waitFor(() => expect(onSubmit).toHaveBeenCalledWith('jeszcze jedno', []));
+  });
+});
+
+describe('Composer attach menu', () => {
+  it('opens a menu with the ways to attach; "Prześlij plik" and "Zdjęcie lub wideo" open their pickers', () => {
+    render(<Composer channelId="am1" onSubmit={vi.fn()} />);
+    const trigger = screen.getByRole('button', { name: 'Załącz' });
+    expect(trigger.getAttribute('aria-haspopup')).toBe('menu');
+    fireEvent.click(trigger);
+    const labels = screen.getAllByRole('menuitem').map((i) => i.textContent);
+    expect(labels.slice(0, 3)).toEqual(['Prześlij plik', 'Zdjęcie lub wideo', 'Z Plików']);
+    const anyFile = screen.getByTestId('composer-file-input') as HTMLInputElement;
+    const media = screen.getByTestId('composer-media-input') as HTMLInputElement;
+    expect(media.accept).toBe('image/*,video/*');
+    const clickAny = vi.spyOn(anyFile, 'click');
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Prześlij plik' }));
+    expect(clickAny).toHaveBeenCalled();
+    fireEvent.click(trigger);
+    const clickMedia = vi.spyOn(media, 'click');
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Zdjęcie lub wideo' }));
+    expect(clickMedia).toHaveBeenCalled();
+  });
+
+  it('"Z Plików" lists shared files and attaches a fresh copy of the picked one', async () => {
+    uploads.length = 0;
+    const fetchMock = vi.fn(async () => new Response(new Blob(['# plan'], { type: 'text/markdown' })));
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      render(<Composer channelId="am2" onSubmit={vi.fn()} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Załącz' }));
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Z Plików' }));
+      const row = await screen.findByRole('button', { name: /^plan\.md/ });
+      expect(row.textContent).toContain('#design');
+      fireEvent.click(row);
+      await vi.waitFor(() => expect(uploads.map((u) => u.file.name)).toEqual(['plan.md']));
+      expect(fetchMock).toHaveBeenCalledWith('/api/chat/attachments/f1/plan.md', expect.objectContaining({ credentials: 'include' }));
+      expect(uploads[0]!.file.type).toBe('text/markdown');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('offers the clipboard only where the browser can read images, and says when there is none', async () => {
+    const read = vi.fn(async () => [{ types: ['text/plain'], getType: vi.fn() }]);
+    vi.stubGlobal('ClipboardItem', class {});
+    Object.defineProperty(navigator, 'clipboard', { value: { read }, configurable: true });
+    try {
+      render(<Composer channelId="am3" onSubmit={vi.fn()} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Załącz' }));
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Obraz ze schowka' }));
+      await vi.waitFor(() => expect(toastInfo).toHaveBeenCalledWith('W schowku nie ma obrazu', expect.anything()));
+      expect(uploads.some((u) => u.file.name.startsWith('Wklejony'))).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+      Reflect.deleteProperty(navigator, 'clipboard');
+    }
   });
 });

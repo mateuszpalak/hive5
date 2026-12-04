@@ -76,6 +76,7 @@ export { VPS_INSTALL_STEPS, commandErrorMessage, vpsErrorCode, vpsHostSchema } f
 export type { TailscalePeer, TailscaleStatus as LocalTailscaleStatus, VpsErrorCode, VpsHostKey, VpsInstallEvent, VpsInstallStep, VpsProbe } from './platform';
 export { detectMac, formatShortcut, isEditableTarget, isModalOpen, isTypingEvent, matchesShortcut, shortcutKeys } from './lib/shortcuts';
 export { isLinkOnScreen } from './lib/links';
+export { useLeaveGuard, type LeaveGuard } from './app/leave-guard';
 export { markdownToPlain } from './lib/plain-text';
 export { chipAriaLabel, chipKey, hasSearchInput, OPERATOR_HELP, type ChipContext, type SearchChip } from './lib/search-chips';
 export { filterMenuItems, SearchChipPill, SuggestionContent, useSearchChips } from './lib/search-chips-ui';

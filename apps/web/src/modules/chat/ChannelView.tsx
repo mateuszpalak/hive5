@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { Navigate, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Archive, ArchiveRestore, Forward, Hash, Info, Lock, MessageCircle, MoreHorizontal, Search, Users } from 'lucide-react';
+import { Archive, ArchiveRestore, Hash, Lock, MessageCircle, MoreHorizontal, Search, Users } from 'lucide-react';
 import type { ChatConversationSummary, Id } from '@hive/contracts';
 import { HandoffDialog, ModuleSlot, platform, TopBarSlot, useServerCapability, useSession, useTyping, useWsTopic, detectMac, isModalOpen, matchesShortcut } from '@/shell';
 import { Avatar, Button, ConfirmDialog, Dialog, EmptyState, FullPageSpinner, ILLUSTRATIONS, Menu, PlushArt, StatusText, agentStatus, personStatus, resolveAgentAvatar, toast } from '@/ui';
@@ -33,6 +33,7 @@ import type { ChannelSummary, ChatMessage, ConversationList } from './types';
 import { useChatActions, usePostMessage, useSendMessage } from './useChatActions';
 import { stoppableRuns, stopTitle, useComposerCommands } from './composer-commands';
 import { chatViewMessages } from './view.messages';
+import { headerMenuItems, usePhoneWidth } from './header-menu';
 
 const { t, rich } = chatViewMessages;
 
@@ -99,6 +100,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
   const send = useSendMessage(channelId, null, { conversationId });
   // the conversation's options (channels PLQ-464, DMs PLQ-465): a dialog from the header's name and "…" menu (D61)
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const phone = usePhoneWidth();
   useEffect(() => setDetailsOpen(false), [channelId]);
   const [handoff, setHandoff] = useState<{ prompt: string; agentId: Id | null } | null>(null);
   const post = usePostMessage(channelId, null, { conversationId });
@@ -508,17 +510,19 @@ function ChannelView({ channelId }: { channelId: Id }) {
               />
             )}
             {isMember && <NotificationMenu channel={channel} />}
-            {/* phones: in the "…" menu, so the header fits */}
+            {/* phones: in the "…" menu instead, so the header fits (headerMenuItems) */}
             <Button variant="ghost" size="icon-sm" className="max-sm:hidden" aria-label={t('search')} title={t('search')} onClick={() => setSearching(true)}>
               <Search className="size-4" />
             </Button>
             <Menu
               align="end"
-              items={[
-                { label: direct ? t('dmDetails') : t('channelDetails'), icon: <Info />, onSelect: () => setDetailsOpen(true) },
-                { label: t('search'), icon: <Search />, onSelect: () => setSearching(true) },
-                ...(agentPeer && isMember ? [{ label: t('handoff'), icon: <Forward />, onSelect: () => setHandoff({ prompt: '', agentId: agentPeer.id }) }] : []),
-              ]}
+              items={headerMenuItems({
+                direct,
+                phone,
+                openDetails: () => setDetailsOpen(true),
+                search: () => setSearching(true),
+                ...(agentPeer && isMember ? { handoff: () => setHandoff({ prompt: '', agentId: agentPeer.id }) } : {}),
+              })}
               trigger={(p) => (
                 <Button {...p} ref={p.ref as never} variant="ghost" size="icon-sm" aria-label={t('more')} title={t('more')}>
                   <MoreHorizontal className="size-4" />
@@ -561,7 +565,8 @@ function ChannelView({ channelId }: { channelId: Id }) {
           />
         )}
 
-        <div className="shrink-0 px-3 pb-3 md:px-5" style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}>
+        {/* phones: the bottom tab bar under it already clears the home indicator, so no second safe-area gap */}
+        <div className="shrink-0 px-3 pb-3 md:px-5 md:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           {channel.archivedAt ? (
             <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-border bg-surface-2 px-4 py-3 text-center text-sm text-muted sm:flex-row">
               <span className="flex items-center gap-2">

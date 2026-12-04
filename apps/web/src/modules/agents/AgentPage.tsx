@@ -3,7 +3,7 @@ import { useNavigate, useParams, useRouterState } from '@tanstack/react-router';
 import { Bot, ChevronRight, Laptop, Pencil, Play, Plug, Power, PowerOff, Server, ShieldCheck, Sparkles, UserCheck } from 'lucide-react';
 import { DEFAULT_AGENT_INVOCATION_POLICY } from '@hive/contracts';
 import { PublishButton, RunnerSelect, runnerLabel, ServerSandboxWarning, useProjectRepos, useRunnerDeviceList, useServerCapability, useSession } from '@/shell';
-import { Badge, Button, Card, CardHeader, cn, EmptyState, HoldButton, Kbd, Markdown, Select, Spinner, StatusText, Textarea, agentStatus, toast } from '@/ui';
+import { Badge, Button, Card, CardHeader, cn, EmptyState, shortcutTooltip, HoldButton, Markdown, Select, Spinner, StatusText, Textarea, agentStatus, toast } from '@/ui';
 import { useAgent, useAgentOptions, useAgentRuns, useApprovals, useMarkSeen, useSetAgentDisabled, useStartRun } from './api';
 import { AgentNetworkSummary } from './network';
 import { providerPlanSupport } from './plan-first';
@@ -244,9 +244,6 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; /** bumped 
               {tr('start.planFirst')}
             </label>
           )}
-          <span className="hidden text-xs text-subtle sm:inline">
-            <Kbd>Ctrl</Kbd> + <Kbd>Enter</Kbd>
-          </span>
           {autonomy === 'full' ? (
             <HoldButton
               size="md"
@@ -261,7 +258,15 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; /** bumped 
               {tr('start.holdButton')}
             </HoldButton>
           ) : (
-            <Button type="submit" variant="primary" className="ml-auto" icon={<Play className="size-4" />} loading={start.isPending} disabled={!prompt.trim() || decideInvalid}>
+            <Button
+              type="submit"
+              variant="primary"
+              className="ml-auto"
+              icon={<Play className="size-4" />}
+              loading={start.isPending}
+              disabled={!prompt.trim() || decideInvalid}
+              title={shortcutTooltip(tr('start.run'), 'mod+enter')}
+            >
               {tr('start.run')}
             </Button>
           )}

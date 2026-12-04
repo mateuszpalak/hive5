@@ -77,6 +77,7 @@ follows in code and product), **links**.
 | [D60](#d60) | 2026-12-03 | Agents run only on the payer's own runners; the server coordinates and syncs |
 | [D61](#d61) | 2026-12-03 | No right sidebar: secondary content lives on the page, in a "…" menu or a dialog; the workflow editor keeps its own panel |
 | [D62](#d62) | 2026-12-03 | The Dashboard's Inbox tab counts unread items plus the ones still waiting for me |
+| [D63](#d63) | 2026-12-04 | One form pattern: actions in the header, one primary, Delete in "…", a leave guard, no shortcut hints |
 
 ---
 
@@ -1592,3 +1593,34 @@ follows in code and product), **links**.
 - **Consequences:** the "All" filter inside the Inbox still counts unread items only, and "Needs
   action" counts every item that needs action; the tab's number is the union of the two.
 - **Links:** D59, D15 (honey for unread counters).
+
+<a id="d63"></a>
+## D63 (2026-12-04) One form pattern: actions in the header, one primary, Delete in "…", a leave guard, no shortcut hints
+
+- **Context:** the owner, 2026-12-03 (chat, no Linear issue: the workspace hit its issue limit):
+  "When editing an agent there is no back / cancel, only Delete, and 'Save changes' is pinned at
+  the very bottom. On New automation there is 'Create' at the top and 'Create automation' at the
+  bottom, i.e. duplicated. I want to unify all forms: the same options in the same places, so it
+  is consistent and intuitive. And on New document the Ctrl+S shortcut is still shown."
+- **Decision:**
+  - Full-page create / edit forms use `FormHeader` (`@/ui`): back arrow and title on the left;
+    on the right, in this order, the "…" menu, Cancel, an optional secondary action, and the one
+    primary ("Create …" for a new item, "Save" for an edit). No second submit under the form and
+    no sticky bottom bar (the header does not scroll away).
+  - The primary is off while saving and, on an edit, until something changed. Short forms also
+    until their required fields are filled; long forms keep it on and mark the fields to fix.
+  - Destructive actions go in the header's "…" menu (or, in a dialog or a settings card, at the
+    far left of the footer row), never next to Save.
+  - Leaving a form with unsaved changes asks first (`useLeaveGuard` in `@/shell`, built on the
+    router's blocker; reload and closing the window get the browser's prompt).
+  - Dialog forms use the `Dialog` footer: [Cancel] (ghost) [Primary], right-aligned.
+  - Keyboard shortcuts (⌘/Ctrl+S, ⌘/Ctrl+Enter) still work where they did, but are not written
+    on the form; they are in the shortcuts help and the primary's tooltip (⌘ on macOS, Ctrl
+    elsewhere).
+- **Consequences:** the rules are in `docs/DESIGN.md` ("Forms: one pattern"). Agent edit gained
+  back / Cancel and moved Delete into "…"; New automation and the agent form lost their bottom
+  buttons; the knowledge document, agent run prompt, task comment and channel document lost their
+  shortcut hints. The marketplace item editor moved "Delete draft" into "…". "New channel from a
+  template" puts its actions in the dialog footer or the page header. The workflow editor now
+  also asks before leaving a saved workflow with unsaved edits.
+- **Links:** D44, D61.
