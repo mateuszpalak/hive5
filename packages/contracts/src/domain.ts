@@ -547,6 +547,8 @@ export interface AgentRunContext {
    * a git worktree of that repository.
    */
   repoId?: Id;
+  /** PLQ-612 (D67): this run continues a finished run (set by the server only, `RunContinuation`) */
+  continuation?: { runId: Id; session: 'same' | 'new' };
   [key: string]: unknown;
 }
 
