@@ -36,6 +36,8 @@ export interface RunsFilter {
   workflowId?: Id;
   taskId?: Id;
   status?: string;
+  /** PLQ-609: a project's id or `none` (runs without a project); absent = all projects */
+  projectId?: string;
   limit?: number;
 }
 
@@ -87,7 +89,7 @@ export function useRuns(filter: RunsFilter = {}) {
     queryFn: () =>
       api
         .get<{ runs: RunView[] }>(`${BASE}/runs`, {
-          query: { workflowId: filter.workflowId, taskId: filter.taskId, status: filter.status, limit: filter.limit ?? 50 },
+          query: { workflowId: filter.workflowId, taskId: filter.taskId, status: filter.status, projectId: filter.projectId, limit: filter.limit ?? 50 },
         })
         .then((r) => r.runs),
   });

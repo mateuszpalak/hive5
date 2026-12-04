@@ -63,10 +63,11 @@ export function useAgent(agentId: Id | undefined) {
   });
 }
 
-export function useAgentRuns(agentId: Id) {
+/** PLQ-609: `projectId` = a project's id, `none` (runs without a project) or undefined (all projects) */
+export function useAgentRuns(agentId: Id, projectId?: string) {
   return useQuery({
-    queryKey: agentKeys.runs(agentId),
-    queryFn: async () => (await api.get(`/api/agents/${agentId}/runs`, agentRunsResponseSchema, { query: { limit: 50 } })).runs,
+    queryKey: [...agentKeys.runs(agentId), projectId ?? 'all'],
+    queryFn: async () => (await api.get(`/api/agents/${agentId}/runs`, agentRunsResponseSchema, { query: { limit: 50, projectId } })).runs,
   });
 }
 

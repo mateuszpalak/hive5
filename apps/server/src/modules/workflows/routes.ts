@@ -320,7 +320,8 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
       .object({
         workflowId: uuid.optional(),
         taskId: uuid.optional(),
-        projectId: uuid.optional(),
+        // PLQ-609: `none` = the runs without a project
+        projectId: z.union([z.literal('none'), uuid]).optional(),
         status: z.enum(['pending', 'running', 'blocked', 'succeeded', 'failed', 'cancelled', 'active']).optional(),
         limit: z.coerce.number().int().min(1).max(200).optional(),
         before: z.string().datetime({ offset: true }).optional(),

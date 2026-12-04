@@ -12,7 +12,9 @@ import {
   RunnerSettingsLink,
   runnerLabel,
   ServerSandboxWarning,
+  ProjectScopeSelect,
   useProjectRepos,
+  useProjectScope,
   useRunnerDeviceList,
   useServerCapability,
   useSession,
@@ -396,8 +398,10 @@ export function AgentPage() {
   const { agentId } = useParams({ strict: false }) as { agentId: string };
   const navigate = useNavigate();
   const { data, isLoading, error } = useAgent(agentId);
-  const runs = useAgentRuns(agentId);
   const { user, hasRole } = useSession();
+  // PLQ-609: the run history follows the current project ("All projects", "No project")
+  const scope = useProjectScope();
+  const runs = useAgentRuns(agentId, scope.query);
   const toggle = useSetAgentDisabled();
   const setDisabled = (disabled: boolean) =>
     toggle.mutate(
@@ -429,8 +433,9 @@ export function AgentPage() {
   if (error || !agent) return <EmptyState className="h-full" icon={<Bot />} title={tr('page.notFound')} description={(error as Error | null)?.message ?? tr('page.maybeDeleted')} />;
 
   const pending = (approvals ?? []).filter((a) => a.agentId === agent.id);
-  const list = runs.data ?? data.runs;
-  const activeRunId = list.find((r) => r.status === 'running' || r.status === 'blocked')?.id ?? null;
+  // the agent's own recent runs (unfiltered) are the fallback only while the list shows all projects
+  const list = runs.data ?? (scope.scope === 'all' ? data.runs : []);
+  const activeRunId = [...list, ...data.runs].find((r) => r.status === 'running' || r.status === 'blocked')?.id ?? null;
   const canManage = (agent.ownerId ?? agent.authorId) === user.id || hasRole('admin');
 
   return (
@@ -489,7 +494,11 @@ export function AgentPage() {
             {canManage && <AgentSetupCard agent={agent} onFirstTask={() => setTaskFocus((n) => n + 1)} />}
             <StartRun agent={agent} focusSignal={taskFocus} />
             <Card>
-              <CardHeader title={tr('page.history')} description={list.length ? undefined : tr('page.noHistory')} />
+              <CardHeader
+                title={tr('page.history')}
+                description={list.length ? undefined : scope.scope === 'all' ? tr('page.noHistory') : tr('page.noHistoryInScope')}
+                actions={<ProjectScopeSelect state={scope} />}
+              />
               {list.length > 0 && (
                 <ul className="divide-y divide-border">
                   {list.map((r) => (

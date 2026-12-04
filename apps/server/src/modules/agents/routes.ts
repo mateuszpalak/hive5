@@ -112,6 +112,8 @@ export function registerRoutes(
   const canEdit = (agent: AgentDetails, userId: Id, role: string) => agent.authorId === userId || agentOwnerId(agent) === userId || roleAtLeast(role as 'member', 'admin');
   /** PLAN §15.1 p.8: usage (cost) of an agent is visible to its owner and admins */
   const canSeeUsage = (agent: AgentDetails, userId: Id, role: string) => agentOwnerId(agent) === userId || roleAtLeast(role as 'member', 'admin');
+  /** PLQ-609: `?projectId=<uuid>` = runs of that project, `none` = runs without a project, absent = all */
+  const runProjectFilter = z.union([z.literal('none'), z.string().uuid('Invalid identifier')]).optional();
   const daysQuery = z.object({ days: z.coerce.number().int().min(1).max(366).default(30) });
 
   // ---- agents ----------------------------------------------------------------------------------
@@ -233,8 +235,10 @@ export function registerRoutes(
 
   app.get('/:agentId/runs', signedIn, async (req) => {
     const { agent, role } = await agentFor(req, false);
-    const q = z.object({ limit: z.coerce.number().int().min(1).max(100).default(30), before: z.string().datetime({ offset: true }).optional() }).parse(req.query);
-    return { runs: await visibleRuns(auth.user(req).id, role, { agentId: agent.id, limit: q.limit, ...(q.before ? { before: q.before } : {}) }) } satisfies AgentRunsResponse;
+    const q = z.object({ limit: z.coerce.number().int().min(1).max(100).default(30), before: z.string().datetime({ offset: true }).optional(), projectId: runProjectFilter }).parse(req.query);
+    return {
+      runs: await visibleRuns(auth.user(req).id, role, { agentId: agent.id, limit: q.limit, ...(q.before ? { before: q.before } : {}), ...(q.projectId ? { projectId: q.projectId } : {}) }),
+    } satisfies AgentRunsResponse;
   });
 
   /** usage sum: the viewer's own turns, or the org (admins, `scope=org`) (dashboard and settings) */
@@ -248,9 +252,11 @@ export function registerRoutes(
 
   app.get('/runs', member, async (req) => {
     const org = auth.org(req);
-    const q = z.object({ mine: z.enum(['0', '1']).optional(), limit: z.coerce.number().int().min(1).max(100).default(30) }).parse(req.query);
+    const q = z.object({ mine: z.enum(['0', '1']).optional(), limit: z.coerce.number().int().min(1).max(100).default(30), projectId: runProjectFilter }).parse(req.query);
     const userId = auth.user(req).id;
-    return { runs: await visibleRuns(userId, org.role, { orgId: org.id, limit: q.limit, ...(q.mine === '1' ? { actingUserId: userId } : {}) }) } satisfies AgentRunsResponse;
+    return {
+      runs: await visibleRuns(userId, org.role, { orgId: org.id, limit: q.limit, ...(q.mine === '1' ? { actingUserId: userId } : {}), ...(q.projectId ? { projectId: q.projectId } : {}) }),
+    } satisfies AgentRunsResponse;
   });
 
   /**

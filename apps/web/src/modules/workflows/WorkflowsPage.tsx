@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { ArrowRight, CircleDashed, History, ListChecks, Copy, MoreHorizontal, Pencil, Play, Plus, ShieldCheck, Store, Trash2, Workflow } from 'lucide-react';
 import type { Id, WorkflowNodeKind } from '@hive/contracts';
-import { useSession } from '@/shell';
+import { ProjectScopeSelect, useProjectScope, useSession } from '@/shell';
 import { Badge, Button, Card, cn, ConfirmDialog, Dialog, EmptyState, HiveScene, ILLUSTRATIONS, Field, Input, Menu, NavTabs, PageHeader, SectionToolbar, Select, Spinner, Textarea, toast } from '@/ui';
 import { useCatalog, useCreateWorkflow, useDeleteWorkflow, useDuplicateWorkflow, usePendingApprovals, useTemplates, useWorkflows } from './api';
 import { DescribeWorkflowButton } from './DescribeWorkflowDialog';
@@ -292,7 +292,11 @@ export function WorkflowsPage() {
   const [running, setRunning] = useState<WorkflowListItem | null>(null);
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState(search.status ?? '');
-  const filtered = (workflows.data ?? []).filter((w) => !query || `${w.name} ${w.description}`.toLowerCase().includes(query.toLowerCase()));
+  // PLQ-609: both tabs follow the current project; a workflow without a project belongs to every project
+  const scope = useProjectScope();
+  const filtered = (workflows.data ?? [])
+    .filter((w) => scope.matches(w.projectId, { withUnscoped: true }))
+    .filter((w) => !query || `${w.name} ${w.description}`.toLowerCase().includes(query.toLowerCase()));
 
   return (
     <div className="flex min-h-full flex-col">
@@ -319,18 +323,23 @@ export function WorkflowsPage() {
           { id: 'approvals', label: tr('toApprove'), icon: <ListChecks />, to: '/workflows', search: { tab: 'approvals' }, count: approvals.data?.length ?? 0 },
         ]}
       />
-      {tab === 'workflows' && !!workflows.data?.length && <SectionToolbar search={{ value: query, onChange: setQuery, placeholder: tr('searchWorkflows'), label: tr('searchWorkflows2') }} />}
+      {tab === 'workflows' && !!workflows.data?.length && (
+        <SectionToolbar search={{ value: query, onChange: setQuery, placeholder: tr('searchWorkflows'), label: tr('searchWorkflows2') }} filters={<ProjectScopeSelect state={scope} />} />
+      )}
       {tab === 'runs' && (
         <SectionToolbar
           filters={
-            <Select aria-label={tr('filterStatus')} controlSize="sm" className="w-auto" value={status} onChange={(e) => setStatus(e.target.value)}>
-              <option value="">{tr('allStatuses')}</option>
-              <option value="active">{tr('active')}</option>
-              <option value="blocked">{tr('waitingForADecision3')}</option>
-              <option value="succeeded">{tr('finished')}</option>
-              <option value="failed">{tr('error')}</option>
-              <option value="cancelled">{tr('cancelled')}</option>
-            </Select>
+            <>
+              <ProjectScopeSelect state={scope} />
+              <Select aria-label={tr('filterStatus')} controlSize="sm" className="w-auto" value={status} onChange={(e) => setStatus(e.target.value)}>
+                <option value="">{tr('allStatuses')}</option>
+                <option value="active">{tr('active')}</option>
+                <option value="blocked">{tr('waitingForADecision3')}</option>
+                <option value="succeeded">{tr('finished')}</option>
+                <option value="failed">{tr('error')}</option>
+                <option value="cancelled">{tr('cancelled')}</option>
+              </Select>
+            </>
           }
         />
       )}
@@ -347,7 +356,7 @@ export function WorkflowsPage() {
                   <WorkflowCard key={w.id} workflow={w} onRun={() => setRunning(w)} />
                 ))}
               </div>
-              {filtered.length === 0 && <p className="text-sm text-muted">{tr('noWorkflowsMatch', { query })}</p>}
+              {filtered.length === 0 && <p className="text-sm text-muted">{query ? tr('noWorkflowsMatch', { query }) : tr('noWorkflowsInScope')}</p>}
             </div>
           ) : (
             <EmptyState
@@ -367,7 +376,7 @@ export function WorkflowsPage() {
           ))}
         {tab === 'runs' && (
           <div className="space-y-4">
-            <RunsList filter={status ? { status } : {}} />
+            <RunsList filter={{ ...(status ? { status } : {}), ...(scope.query ? { projectId: scope.query } : {}) }} />
           </div>
         )}
         {tab === 'approvals' &&

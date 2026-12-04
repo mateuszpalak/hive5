@@ -316,14 +316,14 @@ export async function updateRun(
 
 export async function listRunRows(
   db: Queryable,
-  input: { orgId: Id; workflowId?: Id; taskId?: Id; status?: string; statuses?: string[]; projectId?: Id; limit?: number; before?: string },
+  input: { orgId: Id; workflowId?: Id; taskId?: Id; status?: string; statuses?: string[]; projectId?: Id | 'none'; limit?: number; before?: string },
 ): Promise<(RunRow & { workflowName: string })[]> {
   return db<(RunRow & { workflowName: string })[]>`
     SELECT r.*, w.name AS workflow_name FROM workflow_runs r JOIN workflows w ON w.id = r.workflow_id
     WHERE r.org_id = ${input.orgId}
       ${input.workflowId ? db`AND r.workflow_id = ${input.workflowId}` : db``}
       ${input.taskId ? db`AND r.task_id = ${input.taskId}` : db``}
-      ${input.projectId ? db`AND r.project_id = ${input.projectId}` : db``}
+      ${input.projectId === 'none' ? db`AND r.project_id IS NULL` : input.projectId ? db`AND r.project_id = ${input.projectId}` : db``}
       ${input.status ? db`AND r.status = ${input.status}` : db``}
       ${input.statuses ? db`AND r.status IN ${db(input.statuses)}` : db``}
       ${input.before ? db`AND r.started_at < ${input.before}` : db``}

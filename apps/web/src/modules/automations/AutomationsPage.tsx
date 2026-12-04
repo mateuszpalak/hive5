@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { Bug, CircleAlert, GitPullRequest, ListChecks, Newspaper, Plus, Power, Settings2, Zap } from 'lucide-react';
-import { useSession } from '@/shell';
+import { ProjectScopeSelect, useProjectScope, useSession } from '@/shell';
 import { Avatar, Badge, Button, EmptyState, ILLUSTRATIONS, NavTabs, PageHeader, SectionToolbar, Spinner, Switch, cn, toast } from '@/ui';
 import { useAutomations, useOptions, useSaveAutomation } from './api';
 import { NextRun, RunStatusIcon, TriggerIcon } from './components';
@@ -26,17 +26,19 @@ export function AutomationsPage() {
   // the view is in the URL (`?filter=`): a tab of the screen (D59)
   const search = useSearch({ strict: false }) as { filter?: Filter };
   const filter: Filter = search.filter ?? 'all';
+  // PLQ-609: the current project (an automation without a project belongs to every project), all projects or no project
+  const scope = useProjectScope();
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
     return (automations.data ?? [])
-      .filter((a) => !project || !a.projectId || a.projectId === project.id)
+      .filter((a) => scope.matches(a.projectId, { withUnscoped: true }))
       .filter((a) => (filter === 'enabled' ? a.enabled : filter === 'failing' ? a.lastStatus === 'failed' : true))
       .filter((a) => !q || a.name.toLowerCase().includes(q) || a.description.toLowerCase().includes(q));
-  }, [automations.data, project, filter, query]);
+  }, [automations.data, scope, filter, query]);
 
   // the same project scope as the list
-  const failing = (automations.data ?? []).filter((a) => (!project || !a.projectId || a.projectId === project.id) && a.lastStatus === 'failed').length;
+  const failing = (automations.data ?? []).filter((a) => scope.matches(a.projectId, { withUnscoped: true }) && a.lastStatus === 'failed').length;
   const memberName = (id: string) => options.data?.members.find((m) => m.id === id)?.name;
 
   return (
@@ -72,7 +74,8 @@ export function AutomationsPage() {
       {(automations.data ?? []).length > 0 && (
         <SectionToolbar
           search={{ value: query, onChange: setQuery, placeholder: tr('searchAutomations'), label: tr('search') }}
-          below={project && <p className="text-xs text-muted">{tr('showingAutomationsOfTheProject', { name: project.name })}</p>}
+          filters={<ProjectScopeSelect state={scope} />}
+          below={project && scope.scope === 'current' && <p className="text-xs text-muted">{tr('showingAutomationsOfTheProject', { name: project.name })}</p>}
         />
       )}
 
