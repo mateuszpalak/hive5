@@ -38,7 +38,8 @@
             "egress-mcp",
             "judge",
             "review-git",
-            "provider-login"
+            "provider-login",
+            "resume-window"
           ]
         }
       }

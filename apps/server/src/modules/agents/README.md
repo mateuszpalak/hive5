@@ -629,6 +629,38 @@ continuesRunId}` (capability `run-continue`). A continuation is a **new run** li
   works), with the same access rules; nothing is started. The run page uses it for "same session" /
   "new session with context" and "Start fresh" (payer only).
 
+## "End by itself / Wait for me" and the resume window (PLQ-617, D67 b1 c1 e1)
+
+Migration `287_agents_resume_window.sql` (`agent_runs.resume_window_ms`, `resume_released_at`;
+NULL for every older row, so they keep the old rule). Capability `run-resume-window`.
+
+- **Window.** Every device run sent to a device with runner feature `resume_window` gets
+  `job.resumeWindowMs` = the payer's `runEnd.window` (`runEndOf`, Settings → Agents → "When a run
+  ends": 1 h / 24 h / 7 days, default 24 h) and records it in `resume_window_ms` (`#dispatch`); an
+  older device gets neither field nor a recorded window. The window ends at `finished_at + window`
+  (`resumeWindowEndsAt`) or when `resume_released_at` is set. For the payer, `same_session` needs
+  the window open (else `new_session`); a run without a recorded window keeps the old rule (the
+  provider session is there).
+- **"Wait for me"** (`waitForMe` on `POST /:agentId/runs` and on the task's `assign-agent`; the UI
+  prefills it from `runEnd.mode`) becomes `context.waitForMe` only for a person's start by hand
+  (never from the context, never for a workflow step, an automation or an unattended start). When
+  such a run ends with its window open: the "waiting for you" notification (link
+  `/agents/runs/:id#waiting`, the Notice Island's `agent_waiting`) instead of "finished", and the
+  dashboard's agent activity item says "finished, waiting for you" (`ref.waiting`, neutral chip, not
+  "needs a decision") until the window ends or is released.
+- **"End"**: `POST /runs/:runId/release` → `{runId, deviceNotified}`: only the run's payer, only in
+  the app, only while the window is open (else 409 `runEndNoWindow`; someone else 403
+  `runEndOnlyPayer`). Sets `resume_released_at` and sends `run.release` to the device
+  (`RunnersService.releaseRun`); an offline device lets its window run out by itself. Audit
+  `agent.run.released`. It never accepts a result review (f1).
+- **Same-session continuation**: the job carries `continuesRunId` (the device works on in the
+  worktree the source kept); the source's window is released (the continuation took the session
+  over), and a continuation of a "Wait for me" run waits too.
+- `ContinueRunPreview` adds `windowEndsAt` (payer only, while open), `waiting`, `canEnd`.
+- Not done: parallel runs still get no start snapshot / result review. The worktree now outlives the
+  run for the window, but `review.git` only works in mapped repositories and the review would lose
+  its worktree when the window ends; it needs its own design (follow-up).
+
 ## Plan first: plan-first runs (PLQ-433, D35)
 
 Migration `235_agents_plan_first.sql`; contracts in `packages/contracts/src/plan-first.ts`; store in

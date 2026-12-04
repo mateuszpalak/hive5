@@ -98,7 +98,7 @@ hive5-core egress-bridge --socket S --listen A -- PROG …   # internal: in-sand
 hive5-core status | ls | read <id> | attach <id> [--control] | kill <id> | approve <id> <req> allow|deny
 hive5-core herdr status | ls | read <id> | set [--export on|off] [--import on|off]   # §17
 hive5-core schema [--json-schema]               # prints the OpenRPC document (or the frame JSON Schema)
-hive5-core --version                            # "hive5-core 0.4.0 (protocol 1)"
+hive5-core --version                            # "hive5-core 0.5.0 (protocol 1)"
 ```
 
 - `daemon` without `--foreground` daemonizes (unix: double fork + `setsid`, stdio to
@@ -221,7 +221,7 @@ enable --now hive5-core`, `loginctl enable-linger` on headless machines). Stop d
 - `capabilities` are stable ids of what the daemon build understands (`json-schema`,
   `session-update`, `agent-guards`, `setting-sources`, `plugin-dirs`, `herdr`, `herdr-live`,
   `claude-sessions`, `egress-proxy`, `cgroup-limits`, `sandbox-network`, `seatbelt`, `egress-mcp`,
-  `review-git`, `judge`, `provider-login`);
+  `review-git`, `judge`, `provider-login`, `resume-window`);
   never renamed.
   `features` stays what is usable on this machine (bwrap, seatbelt, seccomp, cgroup, run_as …).
 - The TS client (`@hive/hive5-core-client`) sends its revision in the hello and checks the answer
@@ -1362,6 +1362,8 @@ server sends depends on the device (`agents/runner.ts`, `#dispatch`):
 |---|---|
 | `hello {deviceId, protocol, features, contractRevision?, capabilities?}` | negotiate `min(2, protocol)`; then (v2) send own hello. `contractRevision` (PLQ-421) is compared with `SERVER_CONTRACT_REVISION` (1): another value is logged as a warning, a missing one as info, never a reason to disconnect |
 | `run.start {job}` | validate; resolve cwd: `job.cwdSource === 'claude_session'` (feature `claude_sessions`, §18) → the folder the Claude Code conversation `job.resumeSessionId` was started in, read from its own session file (`run.rejected {invalid_job}` when it is gone; `busy` when another run works there; never a worktree), else `job.repo` (feature `repo_paths`, PLQ-455) → `repos[job.repo.id]`, for the primary repository (`job.repo.primary`) falling back to `projects[job.project.id]` unless that path's GitHub `origin` is another repository than `job.repo.githubRepo`, else `run.rejected {no_project_mapping, "No local path for the repository <name>. Set it in the Hive5 app (Device → Projects)"}` (a non-primary repository never borrows the project path), else (no `job.repo`) `job.project.id` → `projects[...]` (git repo, must exist), else if `job.workspace === 'none'` → `<state>/scratch/<agentId>`, else `run.rejected {no_project_mapping, "No local path for the project <name>: set it in the Hive5 app (Device → Projects)"}`. Busy (≥ maxConcurrentRuns) → `run.rejected {busy}`. Duplicate `idempotencyKey`/runId → `run.rejected {duplicate}` (or resume if alive). Download `job.attachments` (`GET <server><url>` with `Authorization: Bearer <device token>`, verify `sha256`) into `<state>/downloads/<runId>/`. Then `session.start {kind:'agent', cwd, labels {hive.runId, hive.agentId, hive.orgId, hive.userId, hive.source:'runner'}, idempotencyKey: job.idempotencyKey ?? runId (a run continued after a pause is a new execution with its own key, so it gets a new session instead of the first one's, which ended with its turn), agent: {prompt, attachments, systemPrompt, systemPromptMode, model, permissionMode, resume: job.resumeSessionId, maxTurns, mcpServers: {hive: {type:'http', url: job.mcp.url, headers: {Authorization: 'Bearer ' + job.mcp.token}}}, recoveryPrompt (only when the job has one)}, isolation: {sandbox, readablePaths, writablePaths (§10.6, PLQ-554), network: job.network (only when the job has one, feature `egress_proxy`; with `mcpOrigins` pinning the origin of `job.mcp.url`, feature `egress_mcp`, PLQ-560)}}` and send `run.accepted {sandbox}` (the session's notices: §10.6) |
+| `run.start` with `job.resumeWindowMs` / `job.continuesRunId` (feature `resume_window`, PLQ-617) | `resumeWindowMs` (capped at 8 days): a parallel run's temporary worktree stays that long after the run ends instead of being removed (§10.3 "Resume window"). `continuesRunId`: a same-session continuation; when that run kept a worktree of the same mapped repository, the job works in it (no new worktree, no start snapshot) and the worktree becomes this run's |
+| `run.release {runId}` (feature `resume_window`, PLQ-617) | "End": the ended run's window ends now: its kept worktree is saved on `refs/hive/runs/<runId>` and removed; nothing for a run that kept none |
 | `run.steer {runId, text}` | `session.send {mode:'steer'}` |
 | `run.interrupt {runId, reason}` | `session.interrupt` (turn ends `cancelled` → `run.done {cancelled}`) |
 | `run.approval.decision {runId, requestId, decision, message}` | `session.approve {decidedBy:'hive-server'}` |
@@ -1411,7 +1413,24 @@ branch, tag or remote-tracking ref contains that HEAD). Only then is the worktre
 warning names it. The person recovers the work with `git checkout refs/hive/runs/<runId> -- .` or
 `git switch -c <branch> refs/hive/runs/<runId>`; the ref is kept until they delete it
 (`git update-ref -d`). A parallel run has no start snapshot and no result review (§10.8): the
-review needs the worktree to outlive the run, which comes with the resume window (PLQ-605).
+worktree outlives the run only for its resume window and `review.git` works in mapped repositories
+only, so a review of a parallel run still needs its own design (PLQ-617 follow-up).
+
+**Resume window (PLQ-617, D67 c1).** Both sides announce feature `resume_window` (daemon
+capability `resume-window`, hive5-core 0.5.0). A job's `resumeWindowMs` (the payer's window: 1 h,
+24 h or 7 days; capped at 8 days) keeps a parallel run's worktree after `run.done` instead of the
+steps above: it is recorded in `runner/runs.json` (`kept: {<runId>: {projectPath, worktree,
+untilMs}}`, survives a daemon restart). The session itself still ends with its turn; the provider
+session (Claude: in the folder) is what a continuation resumes. A job with `continuesRunId` of a
+run that kept a worktree of the same mapped repository works in that worktree, and the worktree
+becomes the new run's (its own window starts when it ends). The window ends when its time is up
+(checked every 5 s and at start), on `run.release {runId}` ("End"), and in both cases the
+worktree is saved on `refs/hive/runs/<runId>` and removed as above. A run in the mapped repository
+itself or in the scratch folder has nothing to keep: its folder stays anyway, and the server treats
+its session as gone once the window ends. Without the feature (older server, or a job without
+`resumeWindowMs`) nothing changes. The runner's worktrees directory (`<state>/worktrees`) is a
+workspace root like the scratch folder, so a parallel run also starts when the state directory is
+outside the configured roots.
 
 ### 10.4 Reconnect & resume
 
@@ -1717,7 +1736,7 @@ URL (`http://hive-server:3560/mcp/run`).
 - Version: the sidecar is built from `crates/hive5-core` at the desktop build's commit, so it has
   that commit's crate version. Because a running daemon with the same or a newer version is reused
   (below, and `process.rs` `take_over`), the crate's minor version is bumped with every protocol
-  change (0.3.0: D60, PLQ-579; 0.4.0: `provider_login`, PLQ-589). Headless runners get the same crate as static musl binaries from
+  change (0.3.0: D60, PLQ-579; 0.4.0: `provider_login`, PLQ-589; 0.5.0: `resume_window`, PLQ-617). Headless runners get the same crate as static musl binaries from
   `packaging/core/release.sh` (`docs/RUNNER-VPS.md`, "Releasing hive5-core").
 - `scripts/build-core-sidecar.ts [--target <triple>] [--debug]` (`npm run core:sidecar`, release by
   default; the desktop wrapper `apps/desktop/scripts/tauri.ts` does the same for `desktop:dev|build`): `cargo build --manifest-path

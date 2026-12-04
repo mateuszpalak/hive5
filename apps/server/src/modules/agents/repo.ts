@@ -405,6 +405,24 @@ export async function setRunnerWaitUntil(db: Queryable, runId: Id, until: Date):
   await db`UPDATE agent_runs SET runner_wait_until = coalesce(runner_wait_until, ${until}) WHERE id = ${runId}`;
 }
 
+/** PLQ-617 (D67 c1): the run went to a device that keeps its session folder for this long */
+export async function setResumeWindow(db: Queryable, runId: Id, windowMs: number): Promise<void> {
+  await db`UPDATE agent_runs SET resume_window_ms = ${Math.max(0, Math.round(windowMs))} WHERE id = ${runId}`;
+}
+
+/** PLQ-617: the run's resume window (null: no such run) */
+export async function getResumeWindow(db: Queryable, runId: Id): Promise<{ finishedAt: IsoDate | null; windowMs: number | null; releasedAt: IsoDate | null } | null> {
+  const [row] = await db<{ finishedAt: IsoDate | null; windowMs: number | null; releasedAt: IsoDate | null }[]>`
+    SELECT finished_at, resume_window_ms AS window_ms, resume_released_at AS released_at FROM agent_runs WHERE id = ${runId}`;
+  return row ?? null;
+}
+
+/** PLQ-617: "End" (or a same-session continuation took the session over): the window ends now; false when it already had */
+export async function releaseResumeWindow(db: Queryable, runId: Id): Promise<boolean> {
+  const rows = await db`UPDATE agent_runs SET resume_released_at = now() WHERE id = ${runId} AND resume_released_at IS NULL RETURNING id`;
+  return rows.length > 0;
+}
+
 /** D60 (PLQ-573, a1): waiting runs whose deadline passed */
 export async function expiredRunnerWaits(db: Queryable, now: Date = new Date()): Promise<Id[]> {
   const rows = await db<{ id: Id }[]>`

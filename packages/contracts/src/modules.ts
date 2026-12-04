@@ -334,6 +334,8 @@ export interface AssignAgentInput {
   runnerTarget?: string;
   /** PLQ-453 (D36): the repository chosen before the start; it is also saved as the task's repository */
   repoId?: Id;
+  /** PLQ-617 (D67 b1): "Wait for me" for this run (the person's choice in the run dialog) */
+  waitForMe?: boolean;
 }
 
 // ---------------------------------------------------------------------------------------------

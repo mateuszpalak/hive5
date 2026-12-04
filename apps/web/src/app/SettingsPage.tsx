@@ -531,6 +531,7 @@ const GROUP_LABEL: Readonly<Record<PanelGroup, string>> = lazyRecord(GROUP_ORDER
 const MODULE_GROUP: Record<string, PanelGroup> = {
   team: 'team',
   'ai-accounts': 'agents',
+  'agents-run-end': 'agents',
   'agents-autonomy': 'agents',
   'agents-chain-brake': 'agents',
   'agents-network': 'agents',

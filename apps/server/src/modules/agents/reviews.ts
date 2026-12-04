@@ -48,6 +48,8 @@ export interface ReviseRequest {
   idempotencyKey: string;
   /** PLQ-561 PR 4: a revision of a decide-and-report run joins its flow (checked by the run manager) */
   longFlow?: LongFlowRequest;
+  /** PLQ-617: a continuation of a "Wait for me" run waits for the person too */
+  waitForMe?: boolean;
 }
 
 /** who decides: `client: 'api'` (personal API tokens: scripts, MCP, agents) may read but never decide */

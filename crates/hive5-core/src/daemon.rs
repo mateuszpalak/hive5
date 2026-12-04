@@ -144,7 +144,8 @@ impl Daemon {
         *self.shutdown_tx.borrow()
     }
 
-    /// Workspace roots: config (or a default) + runner project paths + scratch + downloads.
+    /// Workspace roots: config (or a default) + runner project paths + scratch + the runner's
+    /// worktrees of parallel runs (PLQ-617: a state dir outside the configured roots refused them).
     pub fn workspace_roots(&self) -> Vec<PathBuf> {
         let mut roots = self.cfg.workspace_roots.clone();
         if roots.is_empty() {
@@ -153,6 +154,7 @@ impl Daemon {
             }
         }
         roots.push(self.paths.scratch());
+        roots.push(self.paths.worktrees());
         roots.extend(self.extra_roots.read().unwrap_or_else(|e| e.into_inner()).iter().cloned());
         roots
     }

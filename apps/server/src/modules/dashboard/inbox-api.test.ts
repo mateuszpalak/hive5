@@ -375,6 +375,32 @@ describe('agent activity and usage', () => {
   });
 });
 
+describe('"Wait for me" runs (PLQ-617, D67 e1)', () => {
+  it('say "finished, waiting for you" with a neutral item while the window is open; then they are ordinary activity', async () => {
+    const c = await t.login('cara@example.com', 'Cara');
+    const org = (await t.identity.listOrgs(c.user.id))[0]!.id;
+    const [a] = await t.db<{ id: Id }[]>`INSERT INTO agents (org_id, slug, name) VALUES (${org}, 'builder', 'Builder') RETURNING id`;
+    const wait = t.db.json({ waitForMe: true });
+    const rows = await t.db<{ id: Id; prompt: string }[]>`
+      INSERT INTO agent_runs (agent_id, org_id, acting_user_id, status, prompt, provider, result, started_at, finished_at, context, resume_window_ms, resume_released_at) VALUES
+        (${a!.id}, ${org}, ${c.user.id}, 'succeeded', 'open', 'claude', 'ok', now(), now(), ${wait}, 3600000, NULL),
+        (${a!.id}, ${org}, ${c.user.id}, 'succeeded', 'ended', 'claude', 'ok', now() - interval '2 hours', now() - interval '2 hours', ${wait}, 3600000, NULL),
+        (${a!.id}, ${org}, ${c.user.id}, 'succeeded', 'released', 'claude', 'ok', now(), now(), ${wait}, 3600000, now()),
+        (${a!.id}, ${org}, ${c.user.id}, 'succeeded', 'no window', 'claude', 'ok', now(), now(), ${wait}, NULL, NULL),
+        (${a!.id}, ${org}, ${c.user.id}, 'succeeded', 'ends by itself', 'claude', 'ok', now(), now(), '{}'::jsonb, 3600000, NULL)
+      RETURNING id, prompt`;
+    await api('PUT', '/api/me/features/inbox', c.token, { enabled: true });
+    const items = (await inbox(c.token, '?filter=agent_activity')).body.items;
+    const byPrompt = (p: string) => items.find((i) => i.ref?.['runId'] === rows.find((r) => r.prompt === p)!.id)!;
+    expect(byPrompt('open')).toMatchObject({ title: 'Builder finished, waiting for you', needsAction: false, ref: { waiting: '1' } });
+    for (const p of ['ended', 'released', 'no window', 'ends by itself']) {
+      expect(byPrompt(p).title).toBe('Builder finished the work');
+      expect(byPrompt(p).ref?.['waiting']).toBeUndefined();
+    }
+    expect((await inbox(c.token, '?filter=needs_action')).body.items).toHaveLength(0);
+  });
+});
+
 describe('reminders (chat module service)', () => {
   it('shows fired reminders of the owner; snooze and done go to the chat module', async () => {
     const created = await api<{ reminder: Reminder }>('POST', '/api/chat/reminders', ala.token, {

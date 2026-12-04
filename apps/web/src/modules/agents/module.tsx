@@ -1,5 +1,5 @@
 import { createRoute, lazyRouteComponent } from '@tanstack/react-router';
-import { Bot, FolderGit2, Gauge, Globe, LayoutTemplate, OctagonPause, ShieldCheck, SlidersHorizontal, Sparkles, Users } from 'lucide-react';
+import { Bot, FolderGit2, Gauge, Globe, Hourglass, LayoutTemplate, OctagonPause, ShieldCheck, SlidersHorizontal, Sparkles, Users } from 'lucide-react';
 import { defineWebModule } from '@/shell';
 import { useAgentsWaiting } from './tabs';
 import { AgentsRealtime } from './Realtime';
@@ -26,6 +26,8 @@ import { AgentNetworkPanel, ProjectNetworkSummary } from './egress';
 import { egressMessages } from './egress.messages';
 import './types';
 import { agentsMessages } from './messages';
+import { continueMessages } from './continue.messages';
+import { RunEndPanel } from './RunEndPanel';
 
 const { t } = agentsMessages;
 
@@ -60,6 +62,16 @@ export default defineWebModule({
       icon: Sparkles,
       order: 10,
       component: AiAccountsPanel,
+    },
+    // PLQ-617 (D67 b1 c1): the person's default "End by itself / Wait for me" and resume window
+    {
+      id: 'agents-run-end',
+      get label() {
+        return continueMessages.t('settings.panel');
+      },
+      icon: Hourglass,
+      order: 12,
+      component: RunEndPanel,
     },
     // PLQ-430: the org autonomy level: admins (PLQ-601: the chain brake has its own tab)
     {
