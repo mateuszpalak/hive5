@@ -341,6 +341,8 @@ export const agentRunDetailsSchema = conforms<AgentRunDetails>()(
     planPhase: tolerantEnum(['planning', 'approved'], 'planning').nullable().optional(),
     /** D60 (PLQ-573): until when a waiting run waits for a device */
     runnerWaitUntil: nullableDate.optional(),
+    /** PLQ-609: the run's project (null = no project; absent on older servers) */
+    projectId: nullableId.optional(),
   }),
 );
 

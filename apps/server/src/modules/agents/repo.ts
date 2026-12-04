@@ -288,6 +288,8 @@ interface RunRow {
   planPhase: RunPlanPhase | null;
   /** D60 (PLQ-573): until when a waiting run waits for a device (migration 279) */
   runnerWaitUntil: IsoDate | null;
+  /** PLQ-609: the run's project (migration 284) */
+  projectId: Id | null;
 }
 
 function toRun(row: RunRow): AgentRunDetails {
@@ -311,13 +313,15 @@ export async function insertRun(
     idempotencyKey?: string | null;
     provenance?: RunProvenance | null;
     planPhase?: RunPlanPhase | null;
+    /** PLQ-609: the run's project (runner.ts `resolveRunProject`) */
+    projectId?: Id | null;
   },
 ): Promise<AgentRunDetails & { created: boolean }> {
   const key = input.idempotencyKey ?? null;
   const [row] = await db<RunRow[]>`
-    INSERT INTO agent_runs (agent_id, org_id, acting_user_id, executor_user_id, prompt, context, provider, model, runner, runtime, idempotency_key, provenance, plan_phase)
+    INSERT INTO agent_runs (agent_id, org_id, acting_user_id, executor_user_id, prompt, context, provider, model, runner, runtime, idempotency_key, provenance, plan_phase, project_id)
     VALUES (${input.agentId}, ${input.orgId}, ${input.actingUserId}, ${input.executorUserId ?? null}, ${input.prompt}, ${db.json(input.context as never)}, ${input.provider}, ${input.model}, ${input.runner}, ${input.runtime ?? 'sdk'}, ${key},
-            ${input.provenance ? db.json(input.provenance as never) : null}, ${input.planPhase ?? null})
+            ${input.provenance ? db.json(input.provenance as never) : null}, ${input.planPhase ?? null}, ${input.projectId ?? null})
     ON CONFLICT (agent_id, idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING
     RETURNING ${db.unsafe(RUN_COLS)}`;
   if (row) return { ...toRun(row), created: true };
@@ -378,7 +382,7 @@ export async function updateRun(
 }
 
 const RUN_COLS = `id, agent_id, org_id, acting_user_id, executor_user_id, status, prompt, context, provider, model, runner, runtime, sandbox, network, cwd, provider_session_id,
-  result, error, usage, event_count, started_at, finished_at, provenance, plan_phase, runner_wait_until`;
+  result, error, usage, event_count, started_at, finished_at, provenance, plan_phase, runner_wait_until, project_id`;
 
 export async function getRun(db: Queryable, runId: Id): Promise<AgentRunDetails | null> {
   const [row] = await db<RunRow[]>`SELECT ${db.unsafe(RUN_COLS)} FROM agent_runs WHERE id = ${runId}`;
@@ -438,10 +442,17 @@ export async function withPayers<T extends Pick<AgentRunDetails, 'actingUserId' 
   return runs.map((r, i) => ({ ...r, payer: { ...payers[i]!, name: names.get(payers[i]!.userId) ?? null } }));
 }
 
-export async function listRuns(db: Queryable, filter: { agentId?: Id; orgId?: Id; actingUserId?: Id; limit?: number; before?: IsoDate; includeOwnerCommands?: boolean }): Promise<AgentRunDetails[]> {
+/** PLQ-609: a run list's project filter: one project, or the runs without a project */
+export type RunProjectFilter = Id | 'none';
+
+export async function listRuns(
+  db: Queryable,
+  filter: { agentId?: Id; orgId?: Id; actingUserId?: Id; projectId?: RunProjectFilter; limit?: number; before?: IsoDate; includeOwnerCommands?: boolean },
+): Promise<AgentRunDetails[]> {
   const rows = await db<RunRow[]>`
     SELECT ${db.unsafe(RUN_COLS)} FROM agent_runs WHERE true
     ${filter.includeOwnerCommands ? db`` : db`AND NOT (context ? 'ownerCommand')`}
+    ${filter.projectId === 'none' ? db`AND project_id IS NULL` : filter.projectId ? db`AND project_id = ${filter.projectId}` : db``}
     ${filter.agentId ? db`AND agent_id = ${filter.agentId}` : db``}
     ${filter.orgId ? db`AND org_id = ${filter.orgId}` : db``}
     ${filter.actingUserId ? db`AND acting_user_id = ${filter.actingUserId}` : db``}
