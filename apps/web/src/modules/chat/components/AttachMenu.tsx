@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react';
-import { ClipboardPaste, FolderOpen, Image, Paperclip, Upload } from 'lucide-react';
+import { useRef, useState, type ReactNode } from 'react';
+import { ClipboardPaste, FolderOpen, Image, Plus, Upload } from 'lucide-react';
 import { Button, Menu, toast, type MenuItem } from '@/ui';
 import { canReadClipboardImages, clipboardImages } from '../attachments/files';
 import { FilePickerDialog } from '../attachments/FilePickerDialog';
@@ -8,12 +8,13 @@ import { chatComponentMessages } from './messages';
 const { t: tr } = chatComponentMessages;
 
 /**
- * The composer's paperclip: a menu of the ways to attach a file that the app supports. Upload
+ * The composer's "+" (D70): a menu of the ways to attach a file that the app supports. Upload
  * (any file), Photo or video (the media picker; the photo library or camera on phones), From
  * Files (a file already shared in a conversation) and, where the browser can read it, an image
- * from the clipboard. Paste and drag & drop keep working on the field itself.
+ * from the clipboard. Paste and drag & drop keep working on the field itself. `hints` (the
+ * composer's keyboard help) closes the menu under a separator.
  */
-export function AttachMenu({ disabled, onFiles }: { disabled?: boolean; onFiles: (files: File[]) => void }) {
+export function AttachMenu({ disabled, onFiles, hints }: { disabled?: boolean; onFiles: (files: File[]) => void; hints?: ReactNode }) {
   const anyFile = useRef<HTMLInputElement>(null);
   const media = useRef<HTMLInputElement>(null);
   const [picking, setPicking] = useState(false);
@@ -33,6 +34,7 @@ export function AttachMenu({ disabled, onFiles }: { disabled?: boolean; onFiles:
     { label: tr('composer.attachMedia'), icon: <Image />, onSelect: () => media.current?.click() },
     { label: tr('composer.attachFromFiles'), icon: <FolderOpen />, onSelect: () => setPicking(true) },
     ...(canReadClipboardImages() ? [{ label: tr('composer.attachClipboard'), icon: <ClipboardPaste />, onSelect: () => void fromClipboard() }] : []),
+    ...(hints ? ([{ type: 'separator' }, { type: 'label', label: tr('composer.hintsTitle') }, { type: 'label', label: hints }] satisfies MenuItem[]) : []),
   ];
 
   const input = (ref: typeof anyFile, testId: string, accept?: string) => (
@@ -62,13 +64,14 @@ export function AttachMenu({ disabled, onFiles }: { disabled?: boolean; onFiles:
             ref={ref}
             {...props}
             variant="ghost"
-            size="icon-sm"
+            size="icon"
             aria-label={tr('composer.attach')}
             title={tr('composer.attachTitle')}
             disabled={disabled}
-            className="shrink-0 aria-expanded:bg-surface-2 aria-expanded:text-fg"
+            data-testid="composer-plus"
+            className="shrink-0 rounded-full text-muted aria-expanded:bg-selected aria-expanded:text-fg"
           >
-            <Paperclip className="size-4" />
+            <Plus className="size-4.5" strokeWidth={2} />
           </Button>
         )}
       />

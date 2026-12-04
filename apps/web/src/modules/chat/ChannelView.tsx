@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { Navigate, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Archive, ArchiveRestore, Hash, Lock, MessageCircle, MoreHorizontal, Search, Users } from 'lucide-react';
+import { Archive, ArchiveRestore, ChevronDown, Hash, Lock, MessageCircle, MoreHorizontal, Search, Users } from 'lucide-react';
 import type { ChatConversationSummary, Id } from '@hive/contracts';
 import { HandoffDialog, ModuleSlot, platform, TopBarSlot, useServerCapability, useSession, useTyping, useWsTopic, detectMac, isModalOpen, matchesShortcut } from '@/shell';
-import { Avatar, Button, ConfirmDialog, Dialog, EmptyState, FullPageSpinner, ILLUSTRATIONS, Menu, PlushArt, StatusText, agentStatus, personStatus, resolveAgentAvatar, toast } from '@/ui';
+import { Avatar, Button, cn, ConfirmDialog, Dialog, EmptyState, FullPageSpinner, ILLUSTRATIONS, Menu, PlushArt, StatusText, agentStatus, personStatus, resolveAgentAvatar, toast } from '@/ui';
 import { ApiError } from '@/shell';
 import { chatApi, chatKeys } from './api';
 import { patchChannel } from './cache';
@@ -34,6 +34,7 @@ import { useChatActions, usePostMessage, useSendMessage } from './useChatActions
 import { stoppableRuns, stopTitle, useComposerCommands } from './composer-commands';
 import { chatViewMessages } from './view.messages';
 import { headerMenuItems, usePhoneWidth } from './header-menu';
+import { CHAT_COLUMN } from './appearance/appearance';
 
 const { t, rich } = chatViewMessages;
 
@@ -61,9 +62,9 @@ export function ChannelPage() {
   return <ChannelView key={channelId} channelId={channelId} />;
 }
 
-function ChannelIcon({ channel, me, size = 'sm' }: { channel: ChannelSummary; me: Id; size?: 'xs' | 'sm' }) {
+function ChannelIcon({ channel, me, size = 'sm' }: { channel: ChannelSummary; me: Id; size?: 'xs' | 'sm' | 'xl' }) {
   const { data } = useDirectory();
-  const icon = size === 'xs' ? 'size-4 text-current' : 'size-5 text-muted';
+  const icon = size === 'xs' ? 'size-4 text-current' : size === 'xl' ? 'size-7 text-muted' : 'size-5 text-muted';
   if (channel.kind === 'public') return <Hash className={icon} />;
   if (channel.kind === 'private') return <Lock className={icon} />;
   const peer = dmPeer(channel, me);
@@ -421,7 +422,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
     <div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 py-10 text-center">
       <PlushArt src={agentArt?.startsWith('/mascots/') ? agentArt : ILLUSTRATIONS.bee} className="mb-1" />
       <div className="space-y-1">
-        <h2 className="text-base font-semibold text-balance">
+        <h2 className="text-lg font-semibold text-balance">
           {conversationId
             ? t('welcome.newTab', { name: title })
             : agentPeer
@@ -444,13 +445,18 @@ function ChannelView({ channelId }: { channelId: Id }) {
       </div>
     </div>
   );
+  // D70: the start of the conversation, centred in the column: a big avatar (the agent's bee) or #, the name, one line
   const intro = (
-    <div className="px-5 pt-8 pb-4">
-      <div className="mb-3 grid size-12 place-items-center rounded-xl bg-surface-2">
-        <ChannelIcon channel={channel} me={user.id} />
-      </div>
-      <h2 className="text-xl font-bold">{currentTab ? conversationLabel(currentTab) : direct ? title : `#${channel.name}`}</h2>
-      <p className="mt-1 text-sm text-muted">
+    <div className="flex flex-col items-center px-6 pt-10 pb-6 text-center" data-testid="chat-intro">
+      {peer ? (
+        <ChannelIcon channel={channel} me={user.id} size="xl" />
+      ) : (
+        <span className="grid size-16 place-items-center rounded-2xl bg-hover">
+          <ChannelIcon channel={channel} me={user.id} size="xl" />
+        </span>
+      )}
+      <h2 className="mt-3 text-lg font-semibold text-balance">{currentTab ? conversationLabel(currentTab) : direct ? title : `#${channel.name}`}</h2>
+      <p className="mt-1 max-w-md text-sm text-pretty text-muted">
         {currentTab
           ? t('intro.tab', { name: title, agent: agentPeer ? t('intro.tabAgent') : '' })
           : agentPeer
@@ -464,7 +470,8 @@ function ChannelView({ channelId }: { channelId: Id }) {
 
   return (
     <div className="flex h-full min-h-0">
-      <section className="@container relative flex min-w-0 flex-1 flex-col bg-surface" aria-label={title} {...dropZone}>
+      {/* D70: the conversation sits on the content plane itself: no fill of its own, no header bar */}
+      <section className="@container relative flex min-w-0 flex-1 flex-col" aria-label={title} {...dropZone}>
         {dropping && (
           <div className="pointer-events-none absolute inset-2 z-30 grid place-items-center rounded-2xl border-2 border-dashed border-accent bg-surface/85 text-center backdrop-blur-sm">
             <div>
@@ -473,34 +480,43 @@ function ChannelView({ channelId }: { channelId: Id }) {
             </div>
           </div>
         )}
-        <header className="flex h-14 shrink-0 items-center gap-2 border-b border-border px-3 sm:gap-3 sm:px-4 md:px-5">
-          {peer ? (
-            <ChatProfileLink target={peer} name={title} className="flex shrink-0 items-center rounded-full transition-[filter] hover:brightness-95">
-              <ChannelIcon channel={channel} me={user.id} />
-            </ChatProfileLink>
-          ) : (
-            <span className="flex shrink-0 items-center">
-              <ChannelIcon channel={channel} me={user.id} />
-            </span>
-          )}
-          <button
-            type="button"
-            className="min-w-16 flex-1 text-left sm:min-w-24"
-            // opens the conversation's options (PLQ-464 / PLQ-465, D61)
-            onClick={() => setDetailsOpen(true)}
-            title={direct ? t('dmDetails') : t('channelDetails')}
-            aria-haspopup="dialog"
-          >
-            <h1 className="truncate text-[15px] font-semibold">{title}</h1>
-            {peerStatus ? (
-              <p className="flex text-xs text-muted">
-                <StatusText status={peerStatus} until />
-              </p>
+        {/*
+          D70: a minimal header on the plane: the conversation in a centred pill (its avatar or #, the name,
+          the status in small muted type; the pill opens the details, D61) and quiet 28 px icon buttons on
+          the right. The two flexible sides keep the pill centred while there is room.
+        */}
+        <header className="flex h-12 shrink-0 items-center gap-2 px-2 sm:px-3 pointer-coarse:h-14" data-testid="chat-header">
+          <div className="min-w-0 flex-1 basis-0 max-sm:hidden" aria-hidden />
+          <div className="flex h-control-lg min-w-0 shrink items-center rounded-full transition-colors duration-150 has-[button:hover]:bg-hover">
+            {peer ? (
+              <ChatProfileLink target={peer} name={title} className="flex shrink-0 items-center rounded-full p-0.5 transition-[filter] hover:brightness-95 pointer-coarse:p-1.5">
+                <ChannelIcon channel={channel} me={user.id} />
+              </ChatProfileLink>
             ) : (
-              (channel.topic || agentPeer) && <p className="truncate text-xs text-muted">{channel.topic || agentPeer?.role}</p>
+              <span className="grid size-7 shrink-0 place-items-center rounded-full bg-hover text-muted">
+                <ChannelIcon channel={channel} me={user.id} size="xs" />
+              </span>
             )}
-          </button>
-          <div className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              className="flex h-full min-w-0 items-center gap-2 rounded-full pr-2.5 pl-2 text-left"
+              // opens the conversation's options (PLQ-464 / PLQ-465, D61)
+              onClick={() => setDetailsOpen(true)}
+              title={channel.topic ? `${direct ? t('dmDetails') : t('channelDetails')}: ${channel.topic}` : direct ? t('dmDetails') : t('channelDetails')}
+              aria-haspopup="dialog"
+            >
+              <h1 className="min-w-0 truncate text-sm font-semibold">{title}</h1>
+              {peerStatus ? (
+                <span className="flex shrink-0 text-xs text-muted max-sm:hidden">
+                  <StatusText status={peerStatus} until />
+                </span>
+              ) : (
+                (channel.topic || agentPeer?.role) && <span className="max-w-60 min-w-0 truncate text-xs text-muted max-md:hidden">{channel.topic || agentPeer?.role}</span>
+              )}
+              <ChevronDown className="size-3.5 shrink-0 text-subtle max-sm:hidden" aria-hidden />
+            </button>
+          </div>
+          <div className="flex flex-1 basis-0 items-center justify-end gap-0.5">
             {!direct && (
               <ModuleSlot
                 name="channel.header"
@@ -509,7 +525,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
             )}
             {isMember && <NotificationMenu channel={channel} />}
             {/* phones: in the "…" menu instead, so the header fits (headerMenuItems) */}
-            <Button variant="ghost" size="icon-sm" className="max-sm:hidden" aria-label={t('search')} title={t('search')} onClick={() => setSearching(true)}>
+            <Button variant="ghost" size="icon" className="text-muted max-sm:hidden" aria-label={t('search')} title={t('search')} onClick={() => setSearching(true)}>
               <Search className="size-4" />
             </Button>
             <Menu
@@ -522,14 +538,18 @@ function ChannelView({ channelId }: { channelId: Id }) {
                 ...(agentPeer && isMember ? { handoff: () => setHandoff({ prompt: '', agentId: agentPeer.id }) } : {}),
               })}
               trigger={(p) => (
-                <Button {...p} ref={p.ref as never} variant="ghost" size="icon-sm" aria-label={t('more')} title={t('more')}>
+                <Button {...p} ref={p.ref as never} variant="ghost" size="icon" className="text-muted" aria-label={t('more')} title={t('more')}>
                   <MoreHorizontal className="size-4" />
                 </Button>
               )}
             />
           </div>
         </header>
-        {!direct && <TtlCountdown channel={channel} canExtend={isMember && canWrite} className="mx-4 mt-2 self-start" />}
+        {!direct && (
+          <div className={cn(CHAT_COLUMN, 'flex px-4 md:px-5')}>
+            <TtlCountdown channel={channel} canExtend={isMember && canWrite} className="mt-1" />
+          </div>
+        )}
         {tabsEnabled && (
           <>
             {/* desktop: browser-style tabs in the window's title bar; phones (no top bar): a strip above the messages */}
@@ -539,7 +559,11 @@ function ChannelView({ channelId }: { channelId: Id }) {
             <ConversationTabs className="md:hidden" {...tabsProps} />
           </>
         )}
-        {agentPeer && isMember && !channel.archivedAt && <ModuleSlot name="chat.dm.top" props={{ channelId: channel.id, agentId: agentPeer.id, focusComposer: () => composerRef.current?.focus() }} />}
+        {agentPeer && isMember && !channel.archivedAt && (
+          <div className={CHAT_COLUMN}>
+            <ModuleSlot name="chat.dm.top" props={{ channelId: channel.id, agentId: agentPeer.id, focusComposer: () => composerRef.current?.focus() }} />
+          </div>
+        )}
 
         {messages.isLoading || (conversationId && tabsEnabled && !tabList) ? (
           <div className="grid flex-1 place-items-center">
@@ -565,57 +589,59 @@ function ChannelView({ channelId }: { channelId: Id }) {
 
         {/* phones: the bottom tab bar under it already clears the home indicator, so no second safe-area gap */}
         <div className="shrink-0 px-3 pb-3 md:px-5 md:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-          {channel.archivedAt ? (
-            <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-border bg-surface-2 px-4 py-3 text-center text-sm text-muted sm:flex-row">
-              <span className="flex items-center gap-2">
-                <Archive className="size-4 shrink-0" />
-                {channel.archiveReason === 'ttl' && channel.ttlDays ? t('archived.ttl', { after: afterDaysLabel(channel.ttlDays) }) : t('archived.channel')}
-              </span>
-              {canManage && !channel.isDefault && (
-                <Button variant="outline" size="sm" loading={restore.isPending} onClick={() => restore.mutate()}>
-                  {t('restoreChannel')}
+          <div className={CHAT_COLUMN}>
+            {channel.archivedAt ? (
+              <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-border bg-surface-2 px-4 py-3 text-center text-sm text-muted sm:flex-row">
+                <span className="flex items-center gap-2">
+                  <Archive className="size-4 shrink-0" />
+                  {channel.archiveReason === 'ttl' && channel.ttlDays ? t('archived.ttl', { after: afterDaysLabel(channel.ttlDays) }) : t('archived.channel')}
+                </span>
+                {canManage && !channel.isDefault && (
+                  <Button variant="outline" size="sm" loading={restore.isPending} onClick={() => restore.mutate()}>
+                    {t('restoreChannel')}
+                  </Button>
+                )}
+              </div>
+            ) : tabArchived && currentTab ? (
+              <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-border bg-surface-2 px-4 py-3 text-center text-sm text-muted sm:flex-row">
+                <span className="flex items-center gap-2">
+                  <Archive className="size-4 shrink-0" />
+                  {t('archived.tab')}
+                </span>
+                {canWrite && (
+                  <Button variant="outline" size="sm" loading={updateTab.isPending} onClick={() => reopenTab(currentTab)}>
+                    <ArchiveRestore className="size-4" />
+                    {t('reopen')}
+                  </Button>
+                )}
+              </div>
+            ) : tabImport && !tabImport.continuedAt && currentTab ? (
+              <ImportedConversationBar meta={tabImport} mine={tabImport.importedBy === user.id} busy={continueImport.isPending} onContinue={() => continueImport.mutate(currentTab.id)} />
+            ) : !isMember && channel.kind === 'public' ? (
+              <div className="flex flex-col items-center justify-between gap-2 rounded-xl border border-border bg-surface-2 px-4 py-3 text-sm sm:flex-row">
+                <span className="text-muted">{rich('browsing', { name: <span className="font-medium text-fg">#{channel.name}</span> })}</span>
+                <Button variant="primary" size="sm" loading={join.isPending} onClick={() => join.mutate()}>
+                  {t('join')}
                 </Button>
-              )}
-            </div>
-          ) : tabArchived && currentTab ? (
-            <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-border bg-surface-2 px-4 py-3 text-center text-sm text-muted sm:flex-row">
-              <span className="flex items-center gap-2">
-                <Archive className="size-4 shrink-0" />
-                {t('archived.tab')}
-              </span>
-              {canWrite && (
-                <Button variant="outline" size="sm" loading={updateTab.isPending} onClick={() => reopenTab(currentTab)}>
-                  <ArchiveRestore className="size-4" />
-                  {t('reopen')}
-                </Button>
-              )}
-            </div>
-          ) : tabImport && !tabImport.continuedAt && currentTab ? (
-            <ImportedConversationBar meta={tabImport} mine={tabImport.importedBy === user.id} busy={continueImport.isPending} onContinue={() => continueImport.mutate(currentTab.id)} />
-          ) : !isMember && channel.kind === 'public' ? (
-            <div className="flex flex-col items-center justify-between gap-2 rounded-xl border border-border bg-surface-2 px-4 py-3 text-sm sm:flex-row">
-              <span className="text-muted">{rich('browsing', { name: <span className="font-medium text-fg">#{channel.name}</span> })}</span>
-              <Button variant="primary" size="sm" loading={join.isPending} onClick={() => join.mutate()}>
-                {t('join')}
-              </Button>
-            </div>
-          ) : (
-            <>
-              {tabImport?.continuedAt && <ContinuedImportLine meta={tabImport} />}
-              <TypingLine entries={typing} lookup={lookup} waiting={batching} />
-              <Composer
-                ref={composerRef}
-                channelId={channelId}
-                conversationId={conversationId}
-                placeholder={placeholder}
-                disabled={!canWrite}
-                onSubmit={send}
-                autoFocus={!search.thread && isWide()}
-                commands={commands}
-                stop={stop}
-              />
-            </>
-          )}
+              </div>
+            ) : (
+              <>
+                {tabImport?.continuedAt && <ContinuedImportLine meta={tabImport} />}
+                <TypingLine entries={typing} lookup={lookup} waiting={batching} />
+                <Composer
+                  ref={composerRef}
+                  channelId={channelId}
+                  conversationId={conversationId}
+                  placeholder={placeholder}
+                  disabled={!canWrite}
+                  onSubmit={send}
+                  autoFocus={!search.thread && isWide()}
+                  commands={commands}
+                  stop={stop}
+                />
+              </>
+            )}
+          </div>
         </div>
       </section>
 

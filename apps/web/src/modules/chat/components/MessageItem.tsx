@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
 import { CornerDownRight, Gauge, ListChecks, MessageSquareReply, MoreHorizontal, PauseCircle, SmilePlus } from 'lucide-react';
 import type { Id } from '@hive/contracts';
 import { DeviceWaitNotice, HandoffButton, markdownToPlain, ModuleSlot, systemMessageBody, useServerCapability, useSession } from '@/shell';
@@ -94,26 +94,36 @@ function EmojiPicker({ onPick, onClose }: { onPick: (e: string) => void; onClose
   );
 }
 
-/** `withTool: false`: the work block under the reply already shows the current step (idea W1) */
+/**
+ * `withTool: false`: the work block under the reply already shows the current step (idea W1).
+ * D70: a shimmering status word ("Working…" before the first word, "Drafting…" while the text
+ * streams), with the agent's small bee when the row has no avatar of its own (`avatar`).
+ */
 function StreamingIndicator({
   messageId,
   withTool = true,
   paused = false,
   restart = false,
   planWaiting = false,
+  drafting = false,
+  avatar,
+  className,
 }: {
   messageId: Id;
   withTool?: boolean;
   paused?: boolean;
   restart?: boolean;
   planWaiting?: boolean;
+  drafting?: boolean;
+  avatar?: ReactNode;
+  className?: string;
 }) {
   const tool = useAgentActivity(messageId);
   const activity = withTool ? tool : null;
   // PLQ-433: a plan-first run waits for its plan to be approved (plan card under the reply)
   if (planWaiting) {
     return (
-      <span className="inline-flex items-center gap-1.5 text-sm text-muted">
+      <span className={cn('inline-flex items-center gap-1.5 text-sm text-muted', className)}>
         <ListChecks className="size-4 text-waiting-ink" aria-hidden />
         {tr('message.planWaiting')}
       </span>
@@ -122,20 +132,16 @@ function StreamingIndicator({
   // F7: the run stopped at 95 % of the payer's limit and waits for a decision (card under the reply)
   if (paused) {
     return (
-      <span className="inline-flex items-center gap-1.5 text-sm text-muted">
+      <span className={cn('inline-flex items-center gap-1.5 text-sm text-muted', className)}>
         <PauseCircle className="size-4 text-waiting-ink" aria-hidden />
         {restart ? tr('message.restartPaused') : tr('message.limitPaused')}
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-2 text-sm text-muted">
-      <span className="inline-flex gap-0.5" aria-hidden>
-        <span className="size-1.5 animate-bounce rounded-full bg-current [animation-delay:-0.3s]" />
-        <span className="size-1.5 animate-bounce rounded-full bg-current [animation-delay:-0.15s]" />
-        <span className="size-1.5 animate-bounce rounded-full bg-current" />
-      </span>
-      {activity ? tr('message.usingTool', { tool: activity }) : tr('message.writing')}
+    <span className={cn('inline-flex max-w-full min-w-0 items-center gap-2 text-sm', className)} data-testid="agent-working">
+      {avatar}
+      <span className="text-shimmer min-w-0 truncate font-medium">{activity ? tr('message.usingTool', { tool: activity }) : drafting ? tr('message.drafting') : tr('message.working')}</span>
     </span>
   );
 }
@@ -251,6 +257,8 @@ export const MessageItem = memo(function MessageItem({
   const hasActions = !m.deletedAt && m.author.kind !== 'system' && !editing && !m.pending && !preview;
   const longPress = useLongPress(() => setSheet(true), hasActions);
   const avatarSrc = m.author.kind === 'user' ? (directory?.users.find((u) => u.id === m.author.id)?.avatarUrl ?? null) : (authorAgent?.avatar ?? null);
+  // D70: the reply being written is the agent in focus, so its bee moves (DESIGN.md "The living mascot")
+  const mood = m.author.kind === 'agent' && streaming ? (limitPaused || planWaiting ? 'waiting' : m.body ? 'typing' : 'working') : undefined;
 
   if (m.deletedAt) {
     return (
@@ -299,6 +307,60 @@ export const MessageItem = memo(function MessageItem({
   const sheetItems = messageMenuItems(menuActions, 'sheet');
   const myReactions = reactions.filter((r) => r.userIds.includes(user.id)).map((r) => r.emoji);
 
+  // hover / focus on mouse devices; touch screens use the long-press sheet instead
+  const tools =
+    !editing && !m.pending && !preview ? (
+      <div
+        data-chat-part="tools"
+        className={cn(
+          // D70: a small floating toolbar at the bubble's top corner (right for others, left for mine: appearance.css)
+          // it rises above the bubble so its lower edge only covers the bubble's padding, never the text
+          'absolute -top-[1.375rem] -right-2 z-10 flex items-center gap-0.5 rounded-xl border border-border bg-surface p-0.5 shadow-lifted transition-opacity duration-150',
+          // touch screens have no hover: the toolbar would sit on the text, so they use the sheet below
+          'opacity-0 group-hover:opacity-100 focus-within:opacity-100 pointer-coarse:hidden',
+          (picker || highlighted || improve) && 'opacity-100',
+        )}
+      >
+        {rateable && <FeedbackButtons rating={rating} onUp={rateUp} onDown={rateDown} />}
+        {canWrite &&
+          (rateable ? QUICK_REACTIONS.slice(1, 3) : QUICK_REACTIONS.slice(0, 3)).map((e) => (
+            <button
+              key={e}
+              type="button"
+              className="hidden size-control-sm place-items-center rounded-md text-sm hover:bg-hover sm:grid"
+              onClick={() => react(e)}
+              aria-label={tr('message.reaction', { emoji: e })}
+            >
+              {e}
+            </button>
+          ))}
+        {canWrite && (
+          <div className="relative">
+            <Button variant="ghost" size="icon-sm" aria-label={tr('message.addReaction')} title={tr('message.addReaction')} onClick={() => setPicker((p) => !p)}>
+              <SmilePlus className="size-4" />
+            </Button>
+            {picker && <EmojiPicker onPick={react} onClose={() => setPicker(false)} />}
+          </div>
+        )}
+        {actions.onReply && !inThread && (
+          <Button variant="ghost" size="icon-sm" aria-label={tr('message.replyInThread')} title={tr('message.replyInThread')} onClick={() => actions.onReply?.(m)}>
+            <MessageSquareReply className="size-4" />
+          </Button>
+        )}
+        <Menu
+          align="end"
+          items={menu}
+          trigger={(p) => (
+            <Button {...p} variant="ghost" size="icon-sm" aria-label={tr('message.more')} title={tr('message.moreTitle')}>
+              <MoreHorizontal className="size-4" />
+            </Button>
+          )}
+        />
+      </div>
+    ) : null;
+  // the actions sit on the bubble; a message without one (a choice card, files only, a reply still starting) carries them on its content
+  const toolsOnBubble = !choices && !!m.body;
+
   return (
     <div
       data-message-id={m.id}
@@ -309,10 +371,10 @@ export const MessageItem = memo(function MessageItem({
       {...(editing ? { 'data-editing': '' } : {})}
       {...longPress}
       className={cn(
-        'group relative px-4 transition-colors hover:bg-surface-2/60 md:px-5',
+        'group relative px-4 transition-colors hover:bg-hover md:px-5',
         // a long press opens the actions sheet, not the text selection callout (the sheet has "Copy text")
         hasActions && 'pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none]',
-        sheet && 'bg-surface-2/60',
+        sheet && 'bg-hover',
         compact ? 'py-0.5' : 'pt-2 pb-0.5',
         highlighted && 'bg-accent-soft/60 hover:bg-accent-soft/60 dark:bg-accent/10',
         m.pending && 'opacity-60',
@@ -331,11 +393,12 @@ export const MessageItem = memo(function MessageItem({
               pointerOnly
               className="block rounded-[inherit] transition-[filter] hover:brightness-95"
             >
-              <Avatar name={name} src={avatarSrc} slug={authorAgent?.slug ?? null} kind={m.author.kind === 'agent' ? 'agent' : 'user'} size="md" />
+              <Avatar name={name} src={avatarSrc} slug={authorAgent?.slug ?? null} kind={m.author.kind === 'agent' ? 'agent' : 'user'} size="md" {...(mood ? { mood } : {})} />
             </ChatProfileLink>
           )}
         </div>
-        <div className="min-w-0 flex-1" data-chat-part="content">
+        <div className="relative min-w-0 flex-1" data-chat-part="content">
+          {!toolsOnBubble && tools}
           {m.alsoSentToChannel && m.threadId && !inThread && (
             <button type="button" onClick={() => actions.onReply?.(m)} title={tr('message.showThread')} className="mb-0.5 inline-flex max-w-full items-center gap-1 text-xs text-subtle hover:text-fg">
               <CornerDownRight className="size-3 shrink-0" />
@@ -348,11 +411,11 @@ export const MessageItem = memo(function MessageItem({
                 target={{ kind: m.author.kind === 'agent' ? 'agent' : 'user', id: m.author.id! }}
                 name={name}
                 labelled
-                className="min-w-0 truncate font-semibold text-fg underline-offset-2 hover:underline"
+                className="min-w-0 truncate text-[13px] font-semibold text-fg underline-offset-2 hover:underline"
               >
                 {name}
               </ChatProfileLink>
-              {m.author.kind === 'agent' && <span className="rounded bg-info-soft px-1 text-[10px] font-semibold tracking-wide text-info uppercase">{tr('message.agentBadge')}</span>}
+              {m.author.kind === 'agent' && <span className="rounded-sm bg-hover px-1 text-[10px] leading-4 font-medium text-muted">{tr('message.agentBadge')}</span>}
               {guest && <GuestBadge />}
               <time className="shrink-0 text-xs text-subtle" dateTime={m.createdAt} title={fullDateLabel(m.createdAt)}>
                 {timeLabel(m.createdAt)}
@@ -384,13 +447,32 @@ export const MessageItem = memo(function MessageItem({
                 <div className="relative" data-chat-part="bubble">
                   <MessageBody body={m.body} className="chat-msg-text" />
                   {streaming && !limitPaused && !planWaiting && <span className="ml-0.5 inline-block h-4 w-1.5 translate-y-0.5 animate-pulse rounded-sm bg-accent align-baseline" aria-hidden />}
+                  {compact && (
+                    <time
+                      data-chat-part="hover-time"
+                      dateTime={m.createdAt}
+                      title={fullDateLabel(m.createdAt)}
+                      className="absolute top-1/2 right-full mr-2 -translate-y-1/2 text-[10px] whitespace-nowrap text-subtle opacity-0 transition-opacity group-hover:opacity-100"
+                    >
+                      {timeLabel(m.createdAt)}
+                    </time>
+                  )}
+                  {tools}
                 </div>
               ) : streaming ? (
-                <StreamingIndicator messageId={m.id} withTool={!runId} paused={limitPaused} restart={restartPaused} planWaiting={planWaiting} />
+                <StreamingIndicator
+                  className="px-1 pt-0.5"
+                  messageId={m.id}
+                  withTool={!runId}
+                  paused={limitPaused}
+                  restart={restartPaused}
+                  planWaiting={planWaiting}
+                  avatar={compact && m.author.kind === 'agent' ? <Avatar name={name} src={avatarSrc} slug={authorAgent?.slug ?? null} kind="agent" size="xs" /> : undefined}
+                />
               ) : null}
               {streaming && m.body && (
-                <div className="mt-0.5">
-                  <StreamingIndicator messageId={m.id} withTool={!runId} paused={limitPaused} restart={restartPaused} planWaiting={planWaiting} />
+                <div className="mt-1 px-1">
+                  <StreamingIndicator messageId={m.id} withTool={!runId} paused={limitPaused} restart={restartPaused} planWaiting={planWaiting} drafting />
                 </div>
               )}
               {m.attachments.length > 0 && <AttachmentList attachments={m.attachments} />}
@@ -418,7 +500,7 @@ export const MessageItem = memo(function MessageItem({
           )}
           {improve && rateable && <FeedbackPanel m={m} agentName={name} onClose={() => setImprove(false)} />}
           {reactions.length > 0 && (
-            <div className="mt-1 flex flex-wrap gap-1">
+            <div className="mt-1 flex flex-wrap gap-1 px-0.5 pointer-coarse:gap-1.5">
               {reactions.map((r) => {
                 const reacted = r.userIds.includes(user.id);
                 const who = r.userIds.map((id) => lookup.userName(id)).join(', ');
@@ -430,8 +512,10 @@ export const MessageItem = memo(function MessageItem({
                     title={who}
                     onClick={() => actions.onReact(m, r.emoji)}
                     className={cn(
-                      'inline-flex h-6 items-center gap-1 rounded-full border px-2 text-xs transition-colors',
-                      reacted ? 'border-accent/60 bg-accent-soft text-fg dark:bg-accent/15' : 'border-border bg-surface hover:bg-surface-2',
+                      // 24 px pills; on touch screens an invisible 40 px hit area around each
+                      'relative inline-flex h-6 items-center gap-1 rounded-full border px-2 text-xs tabular-nums transition-colors',
+                      'pointer-coarse:after:absolute pointer-coarse:after:-inset-x-0.5 pointer-coarse:after:-inset-y-2 pointer-coarse:after:content-[""]',
+                      reacted ? 'border-accent/60 bg-accent-soft text-fg dark:bg-accent/15' : 'border-border-faint bg-hover text-muted hover:border-border hover:text-fg',
                     )}
                   >
                     <span>{r.emoji}</span>
@@ -445,53 +529,6 @@ export const MessageItem = memo(function MessageItem({
         </div>
       </div>
 
-      {!editing && !m.pending && !preview && (
-        <div
-          data-chat-part="tools"
-          className={cn(
-            'absolute -top-3 right-3 flex items-center gap-0.5 rounded-lg border border-border bg-surface p-0.5 shadow-sm transition-opacity',
-            // touch screens have no hover: the toolbar would sit on the text, so they use the sheet below
-            'opacity-0 group-hover:opacity-100 focus-within:opacity-100 pointer-coarse:hidden',
-            (picker || highlighted || improve) && 'opacity-100',
-          )}
-        >
-          {rateable && <FeedbackButtons rating={rating} onUp={rateUp} onDown={rateDown} />}
-          {canWrite &&
-            (rateable ? QUICK_REACTIONS.slice(1, 3) : QUICK_REACTIONS.slice(0, 3)).map((e) => (
-              <button
-                key={e}
-                type="button"
-                className="hidden size-7 place-items-center rounded-md text-base hover:bg-surface-2 sm:grid"
-                onClick={() => react(e)}
-                aria-label={tr('message.reaction', { emoji: e })}
-              >
-                {e}
-              </button>
-            ))}
-          {canWrite && (
-            <div className="relative">
-              <Button variant="ghost" size="icon-sm" aria-label={tr('message.addReaction')} title={tr('message.addReaction')} onClick={() => setPicker((p) => !p)}>
-                <SmilePlus className="size-4" />
-              </Button>
-              {picker && <EmojiPicker onPick={react} onClose={() => setPicker(false)} />}
-            </div>
-          )}
-          {actions.onReply && !inThread && (
-            <Button variant="ghost" size="icon-sm" aria-label={tr('message.replyInThread')} title={tr('message.replyInThread')} onClick={() => actions.onReply?.(m)}>
-              <MessageSquareReply className="size-4" />
-            </Button>
-          )}
-          <Menu
-            align="end"
-            items={menu}
-            trigger={(p) => (
-              <Button {...p} variant="ghost" size="icon-sm" aria-label={tr('message.more')} title={tr('message.moreTitle')}>
-                <MoreHorizontal className="size-4" />
-              </Button>
-            )}
-          />
-        </div>
-      )}
       {hasActions && (
         // screen readers and keyboards on touch screens: shown only while focused, so it never covers the text
         <div className="absolute top-1 right-3 hidden pointer-coarse:block">

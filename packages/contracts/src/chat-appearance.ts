@@ -22,8 +22,8 @@ export const CHAT_TEXT_SIZES = ['s', 'm', 'l'] as const satisfies readonly ChatT
 export const CHAT_DENSITIES = ['comfortable', 'compact'] as const satisfies readonly ChatDensity[];
 export const CHAT_WALLPAPERS = ['none', 'honeycomb', 'meadow'] as const satisfies readonly ChatWallpaper[];
 
-/** what everyone sees until they change it: today's flat rows */
-export const CHAT_APPEARANCE_DEFAULTS: ChatAppearance = { layout: 'flat', textSize: 'm', density: 'comfortable', wallpaper: 'none' };
+/** what everyone sees until they change it: bubbles on the flat plane (D70) */
+export const CHAT_APPEARANCE_DEFAULTS: ChatAppearance = { layout: 'bubbles', textSize: 'm', density: 'comfortable', wallpaper: 'none' };
 
 export const CHAT_LAYOUT_LABELS: Record<ChatLayout, string> = { flat: 'Flat', bubbles: 'Bubbles' };
 export const CHAT_TEXT_SIZE_LABELS: Record<ChatTextSize, string> = { s: 'S', m: 'M', l: 'L' };
