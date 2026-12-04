@@ -2002,3 +2002,38 @@ follows in code and product), **links**.
   header toggle is an icon (its state in the tooltip and a honey tint); the autonomy chip keeps its
   label, since the level must stay visible.
 - **Links:** D68, D61, D15.
+
+<a id="d71"></a>
+## D71 (2026-12-04) Pinned agents on top of the chat sidebar, conversation rows with a preview, quiet counters and sentence-case headings
+
+- **Context:** the owner, 2026-12-04 (chat, no Linear issue: the workspace hit its issue limit),
+  PR 5 of the D68 series: the chat sidebar like a chat app's (pinned Bots as large mascot tiles, then a
+  messages-app list of conversations). Hive5 agents already have plush bees. There was no way to pin
+  or favourite an agent, the channel list carried no message text, sidebar headings were uppercase and
+  every unread count in the chat list was a solid honey pill.
+- **Decision:**
+  - **Pinned agents.** A person pins agents to the top of the chat sidebar ("Pin to sidebar" /
+    "Unpin from sidebar" in the tile's and the DM row's "…", the agent card's "…" and on the agent
+    page). Stored per person and org in `UserSettings.pinnedAgents` (org id → agent ids, at most 9,
+    in pin order), validated on `PATCH /api/me/settings`; no new table. Pins are personal: nobody
+    else sees them and they grant nothing.
+  - **Tiles.** Three per row, the still mascot at 56 px, the name under it, a dot while the agent
+    works or waits, a quiet unread counter (honey for mentions); a click opens the DM. With nothing
+    pinned the grid shows the agents of my most recent agent DMs (up to 6); without any, no grid.
+  - **Last-message preview.** `GET /api/chat/channels` returns `lastMessage` per conversation: the
+    newest top-level message (a thread reply only when also sent to the channel) of a person or
+    agent, cut to one plain line of at most 120 characters on the server, in one query for the list.
+    The list has only conversations I am a member of, so it carries nothing I could not open (D11:
+    DM text reaches only DM members). Live updates follow `chat.message.*` events.
+  - **Rows.** Unread and Messages are two-line rows (face, name, compact time, a muted preview with
+    "You: …" for mine, the counter); channels in categories stay compact one-line rows.
+  - **Headings** in the sidebar are sentence case and muted, never uppercase.
+  - **Counters** in the sidebar are the quiet counter; solid honey only for @mentions. Amber stays
+    "waiting for a person" (D15).
+- **Consequences:** the rules are in `docs/DESIGN.md` ("Sidebar: pinned agents, conversation rows,
+  headings, counters"). `markdownToPlain` moved to `@hive/contracts` (one copy for the server's
+  preview and the web). `Avatar` has a `tile` size (56 px). An agent with no avatar at all (no image,
+  no emoji, no catalog art) gets one of six default plush bees (`/mascots/default-<n>.webp`, picked
+  from its slug, so always the same one) instead of initials; uploaded avatars, chosen emoji and the
+  catalog mascots are unchanged.
+- **Links:** D11, D15, D59, D68, D69, D70.
