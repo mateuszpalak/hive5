@@ -1849,3 +1849,50 @@ follows in code and product), **links**.
 - **Links:** PLQ-604, PLQ-606 to PLQ-610, D9, D10, D11, D14, D17, D21, D28, D36;
   `docs/ARCHITECTURE.md` "Who reads a run", `apps/server/src/modules/agents/README.md`,
   `apps/server/src/modules/workflows/README.md`.
+
+<a id="d67"></a>
+## D67 (2026-12-04) Continue a finished run: a new linked run, the caller pays; "End by itself" or "Wait for me"
+
+- **Context:** PLQ-605, owner request (2026-12-04): when an agent finishes, its session is gone
+  and there is no way to add something more; there should be a way to continue a run and a
+  choice whether it ends by itself. Today one run is one turn: Hive5 Core closes the session at
+  `run.done`, the run page only takes a correction while the run works, and outside DMs there is
+  no "add one more thing". The owner accepted the recommendation ("według rekomendacji",
+  2026-12-04): a1, b1, c1, d1, e1, f1, g1.
+- **Decision:**
+  - **A continuation is a new run (a1)** linked to its source (`context.continuation`): the same
+    device, folder and provider session when they still exist, labelled "Continuation of run …";
+    otherwise a new run with the context (instruction, result, changed files), marked "new
+    session". Cost and result review count as for any run.
+  - **Ends by itself by default (b1).** "Add an instruction" works as long as the session exists.
+    A "Wait for me" switch at the start (agent page, task) plus the person's own default in
+    Settings; DMs have no setting; workflows and starts without a person always end by
+    themselves.
+  - **How long the session and folder stay (c1):** a 24 h window (1 h / 24 h / 7 days to choose);
+    "End" cleans up at once. Before a temporary worktree is removed its changes go to a hidden ref
+    `refs/hive/runs/<runId>`. DM sessions (PLQ-595) are removed after the window, not at once.
+  - **Who continues and who pays (d1):** only the source run's payer resumes the same session (on
+    their device and account, D9, D60 c1). Anyone else who may read the run gets a new run with
+    the context on their own devices and limit; the source's device is never carried to another
+    person. Only people in the app: not agents, not personal API tokens.
+  - **UI (e1):** the run page gets "Add an instruction" after the end, saying "same session (until
+    18:40)" or "new session with context"; with "Wait for me" also "End". A channel's agent work
+    block gets "Add an instruction"; a task links to the run page; a workflow moves on and a
+    continued step runs outside the workflow. Inbox and the Notice Island only for "Wait for me".
+  - **Result review (f1):** on a run with an open review, "Add an instruction" is "Revise" (D28).
+    "End" never accepts anything.
+  - **Offline device (g1):** a continuation waits as in D60 (chat: 30 min), then is blocked with
+    "Hand off…" and the option to start fresh on another of the person's devices.
+- **Delivered in parts:** PLQ-612 (this entry and `POST /api/agents/runs/:id/continue`,
+  capability `run-continue`; whoever may read the run may continue it, so the readers follow D66
+  once PLQ-607 lands), PLQ-611 (Hive5 Core: a parallel run's changes are kept on the c1 ref), the
+  "Add an instruction" UI, "End by itself / Wait for me" with the window and `run.release`,
+  PLQ-595 matched to the window, and a post-merge verification together with PLQ-604 (D21). Until a part lands the docs describe
+  today's behaviour as current.
+- **Consequences:** a continued run is a separate run with its own cost, status and review
+  version, so lists and usage need no new shape. A session resumed after the provider cache
+  expired costs more; a provider that dropped the session (Claude: about 30 days) gives a new
+  session with context. Worktrees kept during the window use disk.
+- Extends D28 (Revise) and D57 (continuations through `followUpContext`); D9 and D60 c1 are
+  unchanged; who may read (and so continue) a run is D11 as amended by D66.
+- **Links:** PLQ-605, PLQ-611, PLQ-612, D9, D11, D28, D57, D60, D66.

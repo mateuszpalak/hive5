@@ -95,7 +95,7 @@ const waitLabel = (queue: RunRunnerQueue) => (RUN_RUNNER_WAIT_MS[queue] >= 60 * 
  * `payerBlockReason` says `no_runner` and the chat, the run page and workflow steps offer
  * "Hand off…" (D9: never a silent move to someone else or to the server).
  */
-export function runnerBlockedError(reason: RunRunnerBlockReason | 'wait_expired', queue: RunRunnerQueue = 'chat'): string {
+export function runnerBlockedError(reason: RunRunnerBlockReason | 'wait_expired', queue: RunRunnerQueue = 'chat', opts: { continuation?: boolean } = {}): string {
   const why: Record<RunRunnerBlockReason | 'wait_expired', string> = {
     no_device: 'You have no device to run it on: add one in Settings → Devices (the Hive5 app or a VPS), or hand it off ("Hand off…").',
     wait_expired: `None of your devices came online within ${waitLabel(queue)}, so the run did not start. Start the Hive5 app on a device and run it again, or hand it off ("Hand off…").`,
@@ -105,5 +105,7 @@ export function runnerBlockedError(reason: RunRunnerBlockReason | 'wait_expired'
     device_unavailable: 'The chosen device is not one of yours (or it was removed). Choose one of your devices, or hand it off ("Hand off…").',
     invalid_choice: 'The chosen runner is not valid. Choose one of your devices, or hand it off ("Hand off…").',
   };
-  return `${why[reason]} ${NO_RUNNER_MARK}.`;
+  // PLQ-612 (D67, g1): a continuation that waited for its source's device can start over elsewhere
+  const fresh = opts.continuation && reason === 'wait_expired' ? ' To continue now, start it fresh in a new session on another of your devices.' : '';
+  return `${why[reason]}${fresh} ${NO_RUNNER_MARK}.`;
 }

@@ -567,6 +567,28 @@ service `diff-comments.ts` (`DiffComments`), routes in `review-routes.ts`.
   the chat work block); a chat turn's comments go to the chat composer as tokens
   (`composerTokens` in `@/shell`).
 
+## Continue a finished run (PLQ-612, D67)
+
+`continue-run.ts`: `POST /runs/:runId/continue {text, requestId?, fresh?}` → `201 {run, mode,
+continuesRunId}` (capability `run-continue`). A continuation is a **new run** linked to its source
+(`context.continuation = {runId, session: 'same' | 'new'}`), never more turns of the same run.
+
+- **Who**: whoever may read the source run (`canReadRunWith`; a DM run only its members, D11),
+  only in an app session (a personal API token, a script, MCP or an agent: 403
+  `runContinueAppOnly`). A run that still works answers 409 (`runContinueStillWorking`): it takes a
+  steer instead. The caller is always the acting user and payer of the continuation (D9).
+- **How** (`continueRunMode`, contracts): an open result review with a version in the run's
+  worktree → `revise` ("Revise", D28: the next version needs a new acceptance); the source's payer
+  with the provider session still there → `same_session` (`followUpContext`: same device, folder
+  and session; the instruction goes in as it is); otherwise `new_session`: the prompt carries the
+  original instruction, how it ended, the result and the files it changed (`continuationPrompt`).
+  The payer keeps the source's device unless they ask for `fresh`; anyone else never gets the
+  source's device, session or conversation session (D60 c1): the run goes to their own devices.
+- **Offline device** (g1): a same-device continuation waits like a chat run (D60 a1, 30 min), then
+  is blocked with "Hand off…" and the hint to start it fresh on another device (`fresh: true`).
+- A continued workflow step runs outside the workflow (`workflowRunId` is not carried).
+- Audit: `agent.run.continued` (target: the source run, data: the new run and the mode).
+
 ## Plan first: plan-first runs (PLQ-433, D35)
 
 Migration `235_agents_plan_first.sql`; contracts in `packages/contracts/src/plan-first.ts`; store in

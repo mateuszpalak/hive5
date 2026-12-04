@@ -27,6 +27,7 @@ import { ResultReviews, type ReviseRequest } from './reviews.ts';
 import { DiffComments } from './diff-comments.ts';
 import { DecisionChanges, registerDecisionChangeRoutes } from './decision-changes.ts';
 import { registerRoutes } from './routes.ts';
+import { createRunContinuation, registerContinueRunRoutes } from './continue-run.ts';
 import { RunManager } from './runner.ts';
 import { registerRunMcp, RunTokens } from './run-mcp.ts';
 import { createAgentsService } from './service.ts';
@@ -161,6 +162,8 @@ export async function register(ctx: ModuleContext): Promise<void> {
   });
   registerReviewRoutes(ctx, reviews, comments);
   registerDecisionChangeRoutes(ctx, decisionChanges);
+  // PLQ-612 (D67): "Add an instruction" to a finished run (a new linked run; the caller pays, D9)
+  registerContinueRunRoutes(ctx, createRunContinuation(ctx, { start: startTurn, reviews }));
 
   // PLQ-437: a merged PR (GitHub webhook) → remove / offer to remove its task worktree; the branch stays
   const worktreeCleanups = createWorktreeCleanups(ctx, { workspaces });

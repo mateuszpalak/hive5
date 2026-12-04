@@ -167,6 +167,8 @@ export const SERVER_MESSAGES_EN = {
   invalidListRuns: 'Invalid list of runs',
   runCancelledPersonWhoStartedExecutor: 'A run can be cancelled by the person who started it, the executor or an admin',
   runAlreadyEnded: 'This run has already ended',
+  runContinueAppOnly: 'A run is continued by a person in the Hive5 app; an API token (script, MCP, agent) cannot do it',
+  runContinueStillWorking: 'The agent is still working on this run: send it a correction while it works instead',
   decisionBelongsPersonWhoStartedRun: 'The decision belongs to the person who started the run, or an admin',
   deviceStillOfflineStartHive5App: 'The device is still offline; start the Hive5 app on the device or hand the run off',
   onlyPersonWhoStartedRunSteer: 'Only the person who started the run can steer it',
