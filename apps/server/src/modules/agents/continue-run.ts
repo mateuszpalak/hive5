@@ -7,6 +7,7 @@ import {
   resolveRunPayer,
   type AgentRunContext,
   type ContinueRunMode,
+  type ContinueRunPreview,
   type ContinueRunRequest,
   type ContinueRunResponse,
   type Id,
@@ -100,19 +101,17 @@ export function createRunContinuation(ctx: ModuleContext, deps: ContinueRunDeps)
   /** a server worktree, or (PLQ-572) the device repository a device run's review is kept for */
   const reviewCwd = (run: AgentRunDetails) => (run.cwd && run.runner.startsWith('device:') === Boolean(parseDeviceWorkspace(run.cwd)) ? run.cwd : null);
 
-  async function continueRun(runId: Id, actor: ReviewActor, body: ContinueRunRequest): Promise<ContinueRunResponse> {
+  /** the readable source run and how a continuation by `actor` would go (`null` mode: still working) */
+  async function plan(runId: Id, actor: ReviewActor, fresh: boolean) {
     if (actor.client === 'api') throw forbidden(sm('runContinueAppOnly'));
     const source = await repo.getRun(db, runId);
     // until PLQ-607: whoever may read the run may continue it (D11: a DM run only its members)
     if (!source || !(await access.canRead(actor.id, source))) throw notFound(sm('runNotFound'));
-    if (!(CONTINUABLE_RUN_STATUSES as readonly string[]).includes(source.status)) throw conflict(sm('runContinueStillWorking'));
-    const requestId = body.requestId ?? randomUUID();
-
+    const payerId = resolveRunPayer(source).userId;
+    const isPayer = actor.id === payerId;
+    if (!(CONTINUABLE_RUN_STATUSES as readonly string[]).includes(source.status)) return { source, payerId, isPayer, review: null, mode: null };
     const cwd = reviewCwd(source);
     const review = cwd ? await deps.reviews.openFor(source.orgId, cwd) : null;
-    const payerId = resolveRunPayer(source).userId;
-    const fresh = body.fresh === true;
-    const isPayer = actor.id === payerId;
     const mode: ContinueRunMode = continueRunMode({
       callerId: actor.id,
       payerId,
@@ -120,6 +119,34 @@ export function createRunContinuation(ctx: ModuleContext, deps: ContinueRunDeps)
       fresh,
       sessionExists: isPayer && !fresh && !review?.latestVersion ? await sessionExists(source, payerId) : false,
     });
+    return { source, payerId, isPayer, review, mode };
+  }
+
+  /** PLQ-613: what "Add an instruction" would do now, for the run page (nothing is started) */
+  async function preview(runId: Id, actor: ReviewActor): Promise<ContinueRunPreview> {
+    const { source, isPayer, mode } = await plan(runId, actor, false);
+    const channelId = source.context['channelId'];
+    const channel =
+      typeof channelId === 'string' && channelId
+        ? await ctx.services
+            .optional('chat')
+            ?.getChannel(channelId)
+            .catch(() => null)
+        : null;
+    return {
+      runId: source.id,
+      mode,
+      payer: isPayer,
+      outsideWorkflow: typeof source.context['workflowRunId'] === 'string',
+      direct: channel?.kind === 'dm' || channel?.kind === 'group_dm',
+    };
+  }
+
+  async function continueRun(runId: Id, actor: ReviewActor, body: ContinueRunRequest): Promise<ContinueRunResponse> {
+    const fresh = body.fresh === true;
+    const { source, isPayer, review, mode } = await plan(runId, actor, fresh);
+    if (!mode) throw conflict(sm('runContinueStillWorking'));
+    const requestId = body.requestId ?? randomUUID();
 
     let newRunId: Id;
     if (mode === 'revise' && review?.latestVersion) {
@@ -149,12 +176,21 @@ export function createRunContinuation(ctx: ModuleContext, deps: ContinueRunDeps)
     return { run, mode, continuesRunId: source.id };
   }
 
-  return { continueRun };
+  return { continueRun, preview };
 }
 
-/** `POST /api/agents/runs/:runId/continue {text, requestId?, fresh?}` (signed-in people in the app) */
+/**
+ * `POST /api/agents/runs/:runId/continue {text, requestId?, fresh?}` and (PLQ-613) `GET` of the same
+ * path: how it would go (signed-in people in the app)
+ */
 export function registerContinueRunRoutes(ctx: ModuleContext, continuation: ReturnType<typeof createRunContinuation>): void {
   const { app, auth } = ctx;
+  app.get('/runs/:runId/continue', { preHandler: auth.requireUser }, async (req) => {
+    const { runId } = z.object({ runId: z.string().uuid('Invalid identifier') }).parse(req.params);
+    const user = auth.user(req);
+    if (user.client === 'api') throw forbidden(sm('runContinueAppOnly'));
+    return continuation.preview(runId, { id: user.id, name: user.name || user.email, client: user.client });
+  });
   app.post('/runs/:runId/continue', { preHandler: auth.requireUser }, async (req, reply) => {
     const { runId } = z.object({ runId: z.string().uuid('Invalid identifier') }).parse(req.params);
     const user = auth.user(req);
