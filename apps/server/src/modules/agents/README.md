@@ -216,6 +216,12 @@ trigger "agent run finished", other modules). Rule table: `docs/ARCHITECTURE.md`
   only (`agent.status.changed` carries no content and still goes to the org). A status line set by
   a run is shown in the agent list, agent page and chat directory only to who may read that run.
 - `dashboard.ts`: the result / error snippet of a finished run only for its participants.
+- Tool approvals (PLQ-616): `agent.approval.requested` / `.decided` with the tool input go to
+  `runParticipants` only; org admins (who may decide, D5 / D17 unchanged) and the members of the
+  conversation the run answered in get the same event through `redactApproval` (tool, title, risk
+  chips; no `input`, no `detail`); nobody else in the org hears about it. `GET /approvals?all=1`,
+  `GET /approvals/channel/:id` and the answer of `POST /approvals/:id` show the input only to who
+  may read the run's content.
 - `runSharedWith(db, run, userId)` is the one hook for explicit shares (later PR, migration 285).
 - Later PR: sharing a run with a person or a channel (migration 285) through that hook.
 - PLQ-609: `agent_runs.project_id` (migration 284, backfilled) and `listRuns` filtered by project.
@@ -318,8 +324,8 @@ and agent pages and in the agents overview; Dashboard and Inbox show the same ri
 - **In the chat**: `GET /api/agents/approvals/channel/:channelId` lists the approvals (pending and decided, newest
   100) of runs whose `context.channelId` is the channel, with `chat: {threadId, triggerMessageId, conversationId}`.
   The web slot `chat.message.after` renders them under the agent's reply to that trigger. Every reader of the
-  channel sees the card and its outcome; `input` and `detail` are withheld from people who may not decide (the run
-  may have used the acting user's private memory). Decided cards collapse to a one-line outcome.
+  channel sees the card and its outcome; `input` and `detail` are withheld from people who may not read the run's
+  content, admins included (PLQ-616, D66). Decided cards collapse to a one-line outcome.
 - **Workflow gates** posted into a chat (`metadata.kind = 'workflow_approval'`) get only a summary card with
   "Open and decide": gates are decided on their run page (rules, checklist, other approvers).
 - **Risk traits** (`@hive/contracts` `approvalRisk`, computed by the server for chat cards and dashboard refs):

@@ -1,6 +1,7 @@
-import type { Id, StopRuleRef } from '@hive/contracts';
-import type { Db, EventBus } from '../../sdk.ts';
-import { decideApprovalRow, insertApproval } from './repo.ts';
+import { approvalRisk, roleAtLeast, type HiveEventType, type Id, type StopRuleRef, type WsServerMessage } from '@hive/contracts';
+import type { Db, EventBus, ModuleContext } from '../../sdk.ts';
+import { runChannelId, runParticipants } from './access.ts';
+import { decideApprovalRow, getRun, insertApproval } from './repo.ts';
 import type { AgentApproval } from './types.ts';
 
 export interface ApprovalOutcome {
@@ -40,6 +41,49 @@ export const approvalClock = {
   },
 };
 
+/**
+ * PLQ-616 (D66): who hears about an approval. `full`: the run's participants, who get the request
+ * with the tool input and the detail. `redacted`: everyone else who should see that something
+ * waits (the people who may decide it, readers of the conversation the run answered in), without
+ * the input and the detail (`redactApproval`). Never the whole org.
+ */
+export interface ApprovalAudience {
+  full: Id[];
+  redacted: Id[];
+}
+
+export type ApprovalAudienceResolver = (approval: AgentApproval) => Promise<ApprovalAudience>;
+
+/**
+ * An approval as someone who is not a participant of its run sees it (D66): the tool, the title
+ * (the one-line summary of the call) and the risk chips, which is what deciding needs; never the
+ * tool input or the request detail, which are run content.
+ */
+export function redactApproval<T extends AgentApproval>(approval: T): T {
+  return { ...approval, input: null, detail: '', risk: approval.risk ?? approvalRisk(approval) };
+}
+
+/**
+ * The audience of an approval's events (PLQ-616): the input goes to the run's participants (the
+ * acting user and the executor, `runParticipants`); org admins (they may decide, D5 / D17
+ * unchanged) and the members of the conversation the run answered in get the redacted copy, so
+ * their Inbox, Dashboard and chat cards update without the call's input.
+ */
+export function createApprovalAudience(ctx: Pick<ModuleContext, 'db' | 'identity' | 'services'>): ApprovalAudienceResolver {
+  return async (approval) => {
+    const run = await getRun(ctx.db, approval.runId).catch(() => null);
+    const full = runParticipants(run ?? { actingUserId: approval.actingUserId });
+    const members = await ctx.identity.listMembers(approval.orgId);
+    const inOrg = new Set(members.map((m) => m.userId));
+    const deciders = members.filter((m) => roleAtLeast(m.role, 'admin')).map((m) => m.userId);
+    const channelId = run ? runChannelId(run) : null;
+    const chat = channelId ? ctx.services.optional('chat') : undefined;
+    const readers = chat && channelId ? await chat.getChannelUserIds(channelId).catch(() => [] as Id[]) : [];
+    const redacted = [...new Set([...deciders, ...readers])].filter((id) => inOrg.has(id) && !full.includes(id));
+    return { full, redacted };
+  };
+}
+
 interface Waiter {
   approval: AgentApproval;
   resolve: (outcome: ApprovalOutcome) => void;
@@ -56,10 +100,28 @@ export class ApprovalCenter {
   readonly #db: Db;
   readonly #bus: EventBus;
   readonly #waiters = new Map<Id, Waiter>();
+  readonly #audience: ApprovalAudienceResolver;
 
-  constructor(db: Db, bus: EventBus) {
+  constructor(db: Db, bus: EventBus, audience?: ApprovalAudienceResolver) {
     this.#db = db;
     this.#bus = bus;
+    // without a resolver (tests): only the person the agent acts for
+    this.#audience = audience ?? ((a) => Promise.resolve({ full: [a.actingUserId], redacted: [] }));
+  }
+
+  /**
+   * PLQ-616 (D66): the event with the tool input goes to the run's participants only; the others
+   * who may decide or who see the card get the same event without the input and the detail.
+   */
+  async #announce(type: Extract<HiveEventType, 'agent.approval.requested' | 'agent.approval.decided'>, approval: AgentApproval): Promise<void> {
+    const audience = await this.#audience(approval).catch(() => ({ full: [approval.actingUserId], redacted: [] as Id[] }));
+    const full = new Set(audience.full);
+    await this.#bus.emit(type, { approval }, { audience: { users: [...full] } });
+    const redacted = audience.redacted.filter((id) => !full.has(id));
+    if (redacted.length === 0) return;
+    // WebSocket only: in-process listeners already got the event above
+    const frame = { t: 'event', type, payload: { approval: redactApproval(approval) }, ts: new Date().toISOString() } as WsServerMessage;
+    await this.#bus.deliver({ users: redacted }, frame);
   }
 
   pendingForRun(runId: Id): AgentApproval[] {
@@ -79,7 +141,7 @@ export class ApprovalCenter {
     if (hooks.signal?.aborted) void this.cancel(approval.id);
     // run status first, so observers of the event already see the agent as blocked
     await hooks.onCreated?.(approval);
-    await this.#bus.emit('agent.approval.requested', { approval }, { audience: { org: approval.orgId } });
+    await this.#announce('agent.approval.requested', approval);
     try {
       return await outcome;
     } finally {
@@ -140,7 +202,7 @@ export class ApprovalCenter {
       await refuse.onRefused?.(row);
     } finally {
       this.#settle(row, { agentMessage: refuse.agentMessage });
-      await this.#bus.emit('agent.approval.decided', { approval: row }, { audience: { org: row.orgId } });
+      await this.#announce('agent.approval.decided', row);
     }
   }
 
@@ -153,7 +215,7 @@ export class ApprovalCenter {
     });
     if (!row) return null;
     this.#settle(row);
-    await this.#bus.emit('agent.approval.decided', { approval: row }, { audience: { org: row.orgId } });
+    await this.#announce('agent.approval.decided', row);
     return row;
   }
 
@@ -161,7 +223,7 @@ export class ApprovalCenter {
     const row = await decideApprovalRow(this.#db, id, { status: 'cancelled', decidedBy: null, comment: null });
     if (row) {
       this.#settle(row);
-      await this.#bus.emit('agent.approval.decided', { approval: row }, { audience: { org: row.orgId } });
+      await this.#announce('agent.approval.decided', row);
     } else {
       // already decided elsewhere, or the row vanished: release the waiter anyway
       const w = this.#waiters.get(id);
