@@ -628,6 +628,8 @@ export interface CoreMethods {
   'runner.status': { params: undefined; result: { runner: CoreRunnerInfo } };
   'runner.configure': { params: RunnerConfigureParams; result: { runner: CoreRunnerInfo } };
   'runner.disable': { params: { forget?: boolean } | undefined; result: { runner: CoreRunnerInfo } };
+  /** PLQ-587: send `device.providers` (§10.9) now; `requested` is false without a running runner connection */
+  'providers.report': { params: undefined; result: { requested: boolean } };
 
   /** herdr integration (§17): Hive5 sessions in herdr (export), herdr sessions in Hive5 (import) */
   'herdr.status': { params: undefined; result: { herdr: CoreHerdrStatus } };

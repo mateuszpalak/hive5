@@ -100,6 +100,9 @@
     "runner.disable": {
       "$ref": "#/$defs/RunnerResult"
     },
+    "providers.report": {
+      "$ref": "#/$defs/ProvidersReportResult"
+    },
     "herdr.status": {
       "$ref": "#/$defs/HerdrResult"
     },
@@ -3100,6 +3103,18 @@
       "required": [
         "runner"
       ]
+    },
+    "ProvidersReportResult": {
+      "type": "object",
+      "properties": {
+        "requested": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "requested"
+      ],
+      "description": "`providers.report` (PLQ-587): whether a runner connection was asked to report now"
     },
     "HerdrResult": {
       "type": "object",
