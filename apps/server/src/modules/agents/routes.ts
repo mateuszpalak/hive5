@@ -22,7 +22,7 @@ import type { DecisionReport } from './decision-report.ts';
 import { createRunAccess, redactRun } from './access.ts';
 import { agentOwnerId, capabilitiesFor, describeRestrictions, invocationPolicyOf } from './policy.ts';
 import { lastDays, runTotals, usageReport } from './usage.ts';
-import type { ApprovalCenter } from './approvals.ts';
+import { redactApproval, type ApprovalCenter } from './approvals.ts';
 import { pickerOptions } from './catalog.ts';
 import type { ProvidersServiceImpl } from './providers.ts';
 import * as repo from './repo.ts';
@@ -475,19 +475,32 @@ export function registerRoutes(
 
   // ---- approvals -------------------------------------------------------------------------------
 
+  /** runs of these approvals whose content the viewer may read (participants, DM members, shared) */
+  const readableApprovalRuns = async (userId: Id, rows: { runId: Id; actingUserId: Id }[], role: OrgRole): Promise<Set<Id>> => {
+    const others = [...new Set(rows.filter((a) => a.actingUserId !== userId).map((a) => a.runId))];
+    const runsOf = others.length ? await repo.getRuns(db, others) : [];
+    const readable = await access.filter(userId, runsOf, role);
+    return new Set([...rows.filter((a) => a.actingUserId === userId).map((a) => a.runId), ...readable.map((r) => r.id)]);
+  };
+
   app.get('/approvals', member, async (req) => {
     const org = auth.org(req);
     const q = z.object({ all: z.enum(['0', '1']).optional() }).parse(req.query);
     const user = auth.user(req);
     const showAll = q.all === '1' && roleAtLeast(org.role, 'admin');
-    return { approvals: await repo.listApprovals(db, { orgId: org.id, status: 'pending', ...(showAll ? {} : { actingUserId: user.id }) }) } satisfies AgentApprovalsResponse;
+    const rows = await repo.listApprovals(db, { orgId: org.id, status: 'pending', ...(showAll ? {} : { actingUserId: user.id }) });
+    // PLQ-616 (D66): admins list every pending approval (they may decide it), the tool input and the
+    // detail only of runs they take part in
+    const mine = await readableApprovalRuns(user.id, rows, org.role);
+    return { approvals: rows.map((a) => (mine.has(a.runId) ? a : redactApproval(a))) } satisfies AgentApprovalsResponse;
   });
 
   /**
    * Approvals of agent turns started in a chat channel (idea F2: the card lives in the
    * conversation). Every reader of the channel sees the card and its outcome; the tool arguments
-   * and the request details only the people who may decide (the acting user, admins); the run
-   * may have used that person's private memory. Risk chips are computed here so they survive.
+   * and the request details only the people who may read the run's content (PLQ-616, D66: its
+   * participants, the members of a DM, people it is shared with), not admins. Risk chips are
+   * computed here so they survive.
    */
   app.get('/approvals/channel/:channelId', member, async (req) => {
     const { channelId } = idParam('channelId').parse(req.params) as { channelId: Id };
@@ -495,12 +508,12 @@ export function registerRoutes(
     const user = auth.user(req);
     const chat = ctx.services.optional('chat');
     if (!chat || !(await chat.canRead(user.id, channelId))) throw notFound(sm('channelNotFound'));
-    const isAdmin = roleAtLeast(org.role, 'admin');
     const rows = await repo.listChannelApprovals(db, { orgId: org.id, channelId });
+    const readable = await readableApprovalRuns(user.id, rows, org.role);
     return {
       approvals: rows.map((a) => {
         const risk = approvalRisk(a);
-        return a.actingUserId === user.id || isAdmin ? { ...a, risk } : { ...a, input: null, detail: '', risk };
+        return readable.has(a.runId) ? { ...a, risk } : redactApproval({ ...a, risk });
       }),
     } satisfies AgentApprovalsResponse;
   });
@@ -538,7 +551,9 @@ export function registerRoutes(
           return null;
         });
     }
-    return { approval: decided, lesson, ...(rule ? { rule } : {}) };
+    // PLQ-616: an admin deciding a run they do not take part in gets the decision without the input
+    const shown = (await readableApprovalRuns(user.id, [decided], role)).has(decided.runId) ? decided : redactApproval(decided);
+    return { approval: shown, lesson, ...(rule ? { rule } : {}) };
   });
 
   // ---- providers (Settings → AI accounts) -----------------------------------------------------
