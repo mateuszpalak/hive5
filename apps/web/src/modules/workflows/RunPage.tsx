@@ -177,7 +177,7 @@ function RunView({ detail, catalog, initialNode }: { detail: RunDetail; catalog:
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="truncate text-base font-semibold">{run.workflowName}</h1>
-            <RunStatusBadge status={run.status} />
+            <RunStatusBadge status={run.status} deviceHold={run.deviceHold} />
             <Badge>v{run.workflowVersion}</Badge>
             {run.longFlow && <LongFlowChip />}
           </div>

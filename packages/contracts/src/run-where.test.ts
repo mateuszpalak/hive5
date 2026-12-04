@@ -1,6 +1,7 @@
+import type { JsonObject, WorkflowStepStatus } from './domain.ts';
 import { describe, expect, it } from 'vitest';
 import type { RunRunnerDevice } from './run-runner.ts';
-import { expiredRunnerHold, isUnattendedProvenance, parseRunnerHold, runWhereChoice, runWhereDeviceId, runWhereSchema, unattendedRunnerOf } from './run-where.ts';
+import { expiredRunnerHold, isUnattendedProvenance, parseRunnerHold, runDeviceHold, runWhereChoice, runWhereDeviceId, runWhereSchema, unattendedRunnerOf } from './run-where.ts';
 
 const NOW = new Date('2026-12-03T10:00:00.000Z');
 const AUTHOR = 'author-1';
@@ -74,5 +75,25 @@ describe('"Where to run" (PLQ-574, D60 b2)', () => {
     expect(unattendedRunnerOf({ ...base, preferredDeviceId: 'd2' })).toEqual({ kind: 'run', runnerTarget: 'device:d2' });
     // a preferred device that cannot run it (no sandbox) is passed over
     expect(unattendedRunnerOf({ ...base, devices: [dev('d1'), dev('d2', { sandboxKind: 'none' })], preferredDeviceId: 'd2' })).toEqual({ kind: 'run', runnerTarget: 'device:d1' });
+  });
+});
+
+describe('runDeviceHold (PLQ-578, D15: a run held only by a device is not amber)', () => {
+  const waitHold = { state: 'waiting', deviceId: 'd1', anyDevice: true, deadline: '2026-12-04T10:00:00.000Z' };
+  const step = (nodeId: string, status: WorkflowStepStatus, output: JsonObject | null = null, attempt = 1) => ({ nodeId, status, output, attempt });
+
+  it('is waiting / blocked only when every open step is held by a device', () => {
+    expect(runDeviceHold('blocked', [step('a', 'succeeded'), step('b', 'blocked', { runnerHold: waitHold })])).toBe('waiting');
+    expect(runDeviceHold('blocked', [step('b', 'blocked', { runnerHold: { state: 'blocked', reason: 'no_device' } })])).toBe('blocked');
+    expect(runDeviceHold('blocked', [step('b', 'blocked', { runnerHold: { state: 'blocked', reason: 'timeout' } }), step('c', 'blocked', { runnerHold: waitHold })])).toBe('waiting');
+  });
+
+  it('is null when a person is needed, the run is not blocked or the hold is an older attempt', () => {
+    expect(runDeviceHold('blocked', [step('b', 'blocked', { runnerHold: waitHold }), step('gate', 'blocked')])).toBeNull();
+    expect(runDeviceHold('blocked', [step('b', 'blocked', { runnerHold: waitHold }), step('r', 'needs_review')])).toBeNull();
+    expect(runDeviceHold('blocked', [step('b', 'blocked', { payerBlocked: 'no_account' })])).toBeNull();
+    expect(runDeviceHold('running', [step('b', 'blocked', { runnerHold: waitHold })])).toBeNull();
+    expect(runDeviceHold('blocked', [])).toBeNull();
+    expect(runDeviceHold('blocked', [step('b', 'blocked', { runnerHold: waitHold }, 1), step('b', 'blocked', null, 2)])).toBeNull();
   });
 });
