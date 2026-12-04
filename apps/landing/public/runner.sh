@@ -22,6 +22,10 @@
 #   --token-file FILE     read it from FILE
 #   --token TOKEN         the token itself (visible in the process list and shell history;
 #                         prefer --token-stdin, --token-file or HIVE5_PAIRING_TOKEN)
+#   --host-secret-stdin   (server.sh, PLQ-590) read this server's host secret (hive_host_...) from
+#                         stdin and install the runner unpaired: it waits in Hive5 as "this
+#                         server's host" until the server's first admin claims it with one click
+#                         ("Run my agents on this host"), then pairs as that admin's own device
 #   --tailscale-auth-key-stdin
 #                         read a one-time Tailscale auth key (tskey-auth-...) from stdin (the
 #                         line after the pairing token when --token-stdin is used too) and join
@@ -76,6 +80,149 @@ main() {
     exit 2
   }
 
+  # --- host runner set up by server.sh (PLQ-590, D64 2b) ---------------------------------------
+  # server.sh (root) generates the host secret and pipes it here; it is kept only in the runner's
+  # state (0600, the service user) and never printed or put in an argv. Until the runner is paired
+  # the unit runs $claim_helper, which presents the secret to the server and waits for the claim.
+  claim_helper=/usr/local/lib/hive5/hive5-host-claim
+  read_host_secret() {
+    [ "$token_stdin" = 0 ] && [ "$ts_key_stdin" = 0 ] || usage "--host-secret-stdin cannot be combined with another -stdin option"
+    [ -z "$token" ] || usage "--host-secret-stdin pairs without a pairing token: leave the token out"
+    [ "$mode" = install ] || usage "--host-secret-stdin goes only with an installation"
+    host_secret=$(head -c 4096 | sed -n 1p | tr -d ' \t\r\n')
+    [ -n "$host_secret" ] || usage "--host-secret-stdin: no host secret on stdin"
+    printf '%s' "$host_secret" | grep -Eq '^hive_host_[A-Za-z0-9_-]{22,190}$' || usage "the host secret must look like hive_host_..."
+  }
+  # write the secret and the claim settings for the service user (keeps an existing pairing)
+  store_host_secret() {
+    if [ -s "$state/runner.token" ]; then
+      say "Hive5: this runner is paired already; the host secret was not stored"
+      return 0
+    fi
+    [ -n "$server" ] || usage "--host-secret-stdin needs --server"
+    host_name=${name:-$(hostname 2>/dev/null || echo host)}
+    host_name=$(printf '%s' "$host_name" | tr -cd 'A-Za-z0-9._ -' | cut -c1-80)
+    (
+      umask 077
+      printf '%s\n' "$host_secret" >"$state/host.secret.new"
+      printf 'server=%s\nname=%s\n' "$server" "${host_name:-host}" >"$state/host-claim.conf.new"
+    )
+    chown "$svc_user:" "$state/host.secret.new" "$state/host-claim.conf.new"
+    chmod 0600 "$state/host.secret.new" "$state/host-claim.conf.new"
+    mv -f "$state/host.secret.new" "$state/host.secret"
+    mv -f "$state/host-claim.conf.new" "$state/host-claim.conf"
+    say "Hive5: stored this host's secret for $server (unpaired; the first admin claims it in Hive5)"
+    changed=1
+  }
+  # host_claim=1 while the runner is unpaired and has a host secret; a pairing (token or code)
+  # makes the secret pointless, so it is removed then
+  host_claim_files() {
+    host_claim=0
+    if [ -s "$state/runner.token" ]; then
+      if [ -e "$state/host.secret" ] || [ -e "$state/host-claim.conf" ]; then
+        rm -f "$state/host.secret" "$state/host-claim.conf"
+        say "Hive5: the runner is paired; removed the unused host secret"
+      fi
+    elif [ -s "$state/host.secret" ] && [ -s "$state/host-claim.conf" ]; then
+      host_claim=1
+    fi
+    if [ "$host_claim" = 1 ]; then
+      mkdir -p "${claim_helper%/*}"
+      write_claim_helper >"$tmp/host-claim"
+      if ! [ -f "$claim_helper" ] || ! cmp -s "$tmp/host-claim" "$claim_helper"; then
+        cp "$tmp/host-claim" "$claim_helper.new"
+        chmod 0755 "$claim_helper.new"
+        mv -f "$claim_helper.new" "$claim_helper"
+        changed=1
+      fi
+    fi
+  }
+  write_claim_helper() {
+    cat <<'HELPER'
+#!/bin/sh
+# Hive5 host runner claim (written by https://hive5.run/runner.sh --host-secret-stdin, PLQ-590,
+# D64 2b). Runs as the service user under hive5-runner.service while the runner is unpaired: it
+# presents this host's secret to the Hive5 server and waits until the server's first admin claims
+# the host ("Run my agents on this host"). Then it pairs with the one-time pairing token it gets
+# once, removes the secret and becomes the runner daemon. The secret is read from a 0600 file and
+# reaches curl only in its config on stdin: never in an argv, a log or the journal.
+set -eu
+bin=/usr/local/bin/hive5-core
+state=${HIVE5_CORE_STATE_DIR:?HIVE5_CORE_STATE_DIR is not set}
+secret_file=$state/host.secret
+conf=$state/host-claim.conf
+if [ -s "$state/runner.token" ]; then exec "$bin" daemon --foreground --runner; fi
+if ! [ -s "$secret_file" ] || ! [ -s "$conf" ]; then
+  echo "hive5-host-claim: this runner is not paired; pair it with runner.sh --server URL" >&2
+  exit 2
+fi
+server=$(sed -n 's/^server=//p' "$conf" | head -n 1)
+name=$(sed -n 's/^name=//p' "$conf" | head -n 1 | tr -cd 'A-Za-z0-9._ -')
+version=$("$bin" --version 2>/dev/null | awk '{ print $NF; exit }' | tr -cd 'A-Za-z0-9.+-') || version=''
+body=$(printf '{"name":"%s","os":"Linux","runnerVersion":"%s"}' "${name:-host}" "$version")
+pid=''
+trap 'if [ -n "$pid" ]; then kill "$pid" 2>/dev/null; fi; exit 0' TERM INT
+nap() {
+  sleep "$1" &
+  pid=$!
+  wait "$pid" || true
+  pid=''
+}
+echo "hive5-host-claim: waiting until the first admin of $server claims this host in Hive5 (\"Run my agents on this host\")"
+last=''
+interval=10
+while :; do
+  secret=$(cat "$secret_file")
+  out=$(printf 'header = "Authorization: Bearer %s"\n' "$secret" | curl -sS --max-time 20 -K - -X POST -H 'Content-Type: application/json' --data "$body" -w '\n%{http_code}' "$server/api/runners/host/poll" 2>/dev/null) || out='000'
+  secret=''
+  code=$(printf '%s\n' "$out" | tail -n 1)
+  resp=$(printf '%s\n' "$out" | sed '$d')
+  case $code in
+    200)
+      n=$(printf '%s' "$resp" | sed -n 's/.*"intervalSeconds":\([0-9][0-9]*\).*/\1/p')
+      if [ -n "$n" ] && [ "$n" -ge 5 ] && [ "$n" -le 60 ]; then interval=$n; fi
+      token=$(printf '%s' "$resp" | sed -n 's/.*"pairingToken":"\(hive_rpt_[A-Za-z0-9_-]*\)".*/\1/p')
+      if [ -n "$token" ]; then
+        echo "hive5-host-claim: claimed in Hive5; pairing with the one-time token"
+        st=0
+        printf '%s\n' "$token" | "$bin" pair --server "$server" --token-file - || st=$?
+        token=''
+        if [ "$st" = 0 ] && [ -s "$state/runner.token" ]; then
+          rm -f "$secret_file" "$conf"
+          echo "hive5-host-claim: paired; starting the runner"
+          exec "$bin" daemon --foreground --runner
+        fi
+        echo "hive5-host-claim: pairing failed (exit $st); waiting for the claim to be made again" >&2
+        last=''
+      elif [ "$last" != waiting ]; then
+        echo "hive5-host-claim: connected to $server; not claimed yet"
+        last=waiting
+      fi
+      ;;
+    410)
+      rm -f "$secret_file" "$conf"
+      echo "hive5-host-claim: this host's runner was removed in Hive5; stopping (uninstall: sh runner.sh --uninstall --purge)" >&2
+      exit 4
+      ;;
+    401)
+      if [ "$last" != refused ]; then
+        echo "hive5-host-claim: the server does not know this host's secret (HIVE_HOST_RUNNER_SECRET_HASH in its .env); asking again every minute" >&2
+        last=refused
+      fi
+      interval=60
+      ;;
+    *)
+      if [ "$last" != "http-$code" ]; then
+        echo "hive5-host-claim: cannot reach $server yet (HTTP $code); trying again" >&2
+        last=http-$code
+      fi
+      ;;
+  esac
+  nap "$interval"
+done
+HELPER
+  }
+
   # --- options --------------------------------------------------------------------------------
   server=''
   token=${HIVE5_PAIRING_TOKEN:-}
@@ -86,6 +233,8 @@ main() {
   ts_key_src=''
   if [ -n "$ts_key" ]; then ts_key_src='env'; fi
   ts_key_stdin=0
+  host_secret=''
+  host_secret_stdin=0
   name=''
   mappings=''
   repair=0
@@ -105,6 +254,7 @@ main() {
       --tailscale-auth-key) [ $# -ge 2 ] || usage "--tailscale-auth-key needs a value"; ts_key=$2; ts_key_src=arg; shift 2 ;;
       --tailscale-auth-key-file) [ $# -ge 2 ] || usage "--tailscale-auth-key-file needs a file"; [ -r "$2" ] || fail "cannot read $2"; ts_key=$(head -c 4096 "$2"); ts_key_src='file'; shift 2 ;;
       --tailscale-auth-key-stdin) ts_key_stdin=1; ts_key_src=stdin; shift ;;
+      --host-secret-stdin) host_secret_stdin=1; shift ;;
       --name) [ $# -ge 2 ] || usage "--name needs a value"; name=$2; shift 2 ;;
       --project | --repo)
         [ $# -ge 2 ] || usage "$1 needs ID=/path"
@@ -129,6 +279,7 @@ $2
       *) usage "unknown option $1" ;;
     esac
   done
+  if [ "$host_secret_stdin" = 1 ]; then read_host_secret; fi
   # stdin: the pairing token on the first line, then the Tailscale auth key (each flag takes one)
   if [ "$token_stdin" = 1 ] || [ "$ts_key_stdin" = 1 ]; then
     stdin_data=$(head -c 8192)
@@ -231,7 +382,8 @@ $2
     fi
     rm -f "$unit"
     systemctl_ daemon-reload || true
-    rm -f "$bin" "$release_file"
+    rm -f "$bin" "$release_file" /usr/local/lib/hive5/hive5-host-claim
+    rmdir /usr/local/lib/hive5 2>/dev/null || true
     if [ "$purge" = 1 ]; then
       if id "$svc_user" >/dev/null 2>&1; then
         pkill -u "$svc_user" >/dev/null 2>&1 || true
@@ -414,6 +566,8 @@ $2
     if [ "$paired" = 1 ] && [ "$repair" = 0 ] && [ "$paired_server" = "$server" ]; then
       say "Hive5: already paired with $server (use --repair to pair again)"
       if [ -n "$token" ]; then say "  The pairing token was not used; it expires on its own."; fi
+    elif [ -n "$host_secret" ] && [ "$paired" = 0 ]; then
+      say "Hive5: not pairing now: the server's first admin claims this host in Hive5 (PLQ-590)"
     else
       if [ "$paired" = 1 ] && [ "$paired_server" != "$server" ]; then say "Hive5: paired with $paired_server so far; pairing with $server"; fi
       set -- --server "$server"
@@ -467,6 +621,13 @@ EOF
     [ "$paired" = 1 ] || warn "this machine is not paired yet: run it again with --server URL"
   fi
 
+  # --- host runner waiting to be claimed (PLQ-590) ----------------------------------------------
+  exec_start="$bin daemon --foreground --runner"
+  if [ "$mode" = install ] && [ -n "$host_secret" ]; then store_host_secret; fi
+  host_secret=''
+  host_claim_files
+  if [ "$host_claim" = 1 ]; then exec_start=$claim_helper; fi
+
   # --- systemd unit ---------------------------------------------------------------------------
   cat >"$tmp/unit" <<EOF
 # Hive5 runner: hive5-core as a headless device runner (written by https://hive5.run/runner.sh,
@@ -490,7 +651,7 @@ Environment=HOME=$home
 Environment=HIVE5_CORE_STATE_DIR=$state
 # the user's own tools: claude (Claude Code CLI), git, gh; the daemon resolves claude on this PATH
 Environment=PATH=$user_path
-ExecStart=$bin daemon --foreground --runner
+ExecStart=$exec_start
 # drain: running agent turns get up to 60 s, then the daemon exits on its own
 ExecStop=/bin/sh -c '"$bin" server stop --drain --timeout 60 || exit 0; i=0; while [ "\$i" -lt 75 ] && kill -0 "\$MAINPID" 2>/dev/null; do sleep 1; i=\$((i+1)); done'
 TimeoutStopSec=90
@@ -555,7 +716,7 @@ EOF
   if [ "$have_systemd" = 1 ]; then
     systemctl daemon-reload
     systemctl enable "$unit_name" >/dev/null 2>&1
-    if [ -s "$state/runner.token" ]; then
+    if [ -s "$state/runner.token" ] || [ "$host_claim" = 1 ]; then
       if [ "$changed" = 1 ] || ! systemctl is-active --quiet "$unit_name"; then
         say "Hive5: (re)starting $unit_name ..."
         systemctl restart "$unit_name"
@@ -573,6 +734,10 @@ EOF
   say ""
   if [ -s "$state/runner.token" ]; then
     say "Hive5 runner is installed and paired."
+  elif [ "$host_claim" = 1 ]; then
+    say "Hive5 runner is installed on this server's host and waits to be claimed: the server's first admin"
+    say "  opens Hive5 and clicks \"Run my agents on this host\" (Dashboard, or Settings -> Devices). Until then it"
+    say "  has no device and gets no runs. The host secret is in $state/host.secret (only $svc_user can read it)."
   else
     say "Hive5 runner is installed but not paired: run again with --server URL [--token-stdin]."
   fi

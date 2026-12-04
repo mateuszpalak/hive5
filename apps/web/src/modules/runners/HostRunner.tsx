@@ -1,10 +1,10 @@
 import { useEffect, useReducer, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Copy, RefreshCw } from 'lucide-react';
-import { buildRunnerInstallPromptCommand, buildRunnerPairCommand, type Device, type ProviderAccountStatus, type RunnerInstallCommandResponse } from '@hive/contracts';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Check, Copy, RefreshCw, Server } from 'lucide-react';
+import { buildRunnerInstallPromptCommand, buildRunnerPairCommand, type Device, type HostRunnerInfo, type ProviderAccountStatus, type RunnerInstallCommandResponse } from '@hive/contracts';
 import { api, formatTime, platform, useSession, vpsHostSchema, type HostRunnerSlotProps } from '@/shell';
-import { Badge, Button, cn, Field, Input, Spinner, toast } from '@/ui';
+import { Badge, Button, Card, cn, ConfirmDialog, Field, Input, Spinner, toast } from '@/ui';
 import { addVpsReducer, pairedDevice, tokenProblem, type AddVpsState } from './add-vps';
 import { useDevices } from './api';
 import { hostRunnerMessages } from './host-runner.messages';
@@ -39,6 +39,159 @@ export function hostPairCommand(serverUrl: string): string {
 /** the command minted on this page stays while the card is closed and opened again (one token, not one per open) */
 const installKey = (orgId: string, userId: string) => ['runners', 'host-install', orgId, userId] as const;
 
+/** `GET /api/runners/host` (PLQ-590): the runner server.sh set up on this host; null when there is none or the server has no such route */
+const hostKey = (orgId: string) => ['runners', 'host', orgId] as const;
+
+function useHostRunner() {
+  const { org, hasRole } = useSession();
+  return useQuery({
+    queryKey: hostKey(org.id),
+    queryFn: async (): Promise<HostRunnerInfo | null> => {
+      try {
+        return await api.get<HostRunnerInfo>('/api/runners/host');
+      } catch {
+        return null; // an older server, or no runners module: the install paths below
+      }
+    },
+    enabled: hasRole('admin'),
+    retry: false,
+    // the runner asks every 10 s; after the claim it pairs within one poll
+    refetchInterval: (q) => (q.state.data?.state === 'connecting' ? 3_000 : q.state.data?.state === 'unclaimed' ? 10_000 : false),
+  });
+}
+
+/** the claim view replaces the install paths: the first admin sees an unclaimed host runner, or their claim is in progress */
+export function showsHostClaim(info: HostRunnerInfo | null | undefined, userId: string): boolean {
+  if (!info) return false;
+  if (info.state === 'unclaimed') return info.online && info.canClaim;
+  return (info.state === 'connecting' || info.state === 'claimed') && info.claimedBy === userId;
+}
+
+/**
+ * D60 (h3), PLQ-577, PLQ-580, PLQ-584, PLQ-590: register this server's host as the signed-in
+ * admin's own runner. When the server installer already set up a runner on this host (PLQ-590,
+ * D64 2b) and it waits unclaimed, the server's first admin sees "Run my agents on this host"
+ * instead of the install paths: one click, and it pairs as their own device. "Install another way"
+ * leads to the paths below.
+ */
+export function HostRunnerSteps(props: HostRunnerSlotProps & { desktop?: boolean }) {
+  const { user, hasRole } = useSession();
+  const host = useHostRunner();
+  const [other, setOther] = useState(false);
+  if (hasRole('admin') && host.isPending) {
+    return (
+      <div className={cn('space-y-3 text-sm', props.className)} data-testid="host-runner-steps">
+        <StatusLine text={t('claim.checking')} />
+      </div>
+    );
+  }
+  const info = host.data;
+  if (!other && info && showsHostClaim(info, user.id)) return <ClaimHost info={info} className={props.className} onOther={() => setOther(true)} />;
+  const othersHost = info?.state === 'unclaimed' && info.online && !info.canClaim;
+  return <HostRunnerInstall {...props} note={othersHost ? t('claim.otherAdmin') : null} />;
+}
+
+/**
+ * PLQ-590: Settings → Devices offers the waiting host runner too (the Dashboard card is gone once
+ * the admin has any device, e.g. the desktop app that paired itself). Nothing while there is none.
+ */
+export function HostClaimCard() {
+  const { user } = useSession();
+  const host = useHostRunner();
+  const info = host.data;
+  if (!info || info.state === 'claimed' || !showsHostClaim(info, user.id)) return null;
+  return (
+    <Card data-testid="host-claim-card">
+      <div className="space-y-2 p-4">
+        <h2 className="font-display text-[15px] font-bold">{t('claim.cardTitle')}</h2>
+        <ClaimHost info={info} />
+      </div>
+    </Card>
+  );
+}
+
+/** PLQ-590: the host runner the installer set up, waiting for the first admin (or claimed by them) */
+function ClaimHost({ info, className, onOther }: { info: HostRunnerInfo; className?: string | undefined; onOther?: () => void }) {
+  const { org } = useSession();
+  const qc = useQueryClient();
+  const devices = useDevices();
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  const act = useMutation({
+    mutationFn: (what: 'claim' | 'remove') => api.post<HostRunnerInfo>(`/api/runners/host/${what}`, {}),
+    onSuccess: (next, what) => {
+      qc.setQueryData(hostKey(org.id), next);
+      setConfirmRemove(false);
+      if (what === 'remove') toast.success(t('claim.removed'));
+    },
+    onError: () => void qc.invalidateQueries({ queryKey: hostKey(org.id) }),
+  });
+  const device = info.deviceId ? devices.data?.find((d) => d.id === info.deviceId) : undefined;
+  const refetchDevices = devices.refetch;
+  const missingDevice = Boolean(info.deviceId && !device);
+  useEffect(() => {
+    if (missingDevice) void refetchDevices();
+  }, [missingDevice, info.deviceId, refetchDevices]);
+
+  let body: React.ReactNode;
+  if (device?.online) {
+    body = <Connected deviceId={device.id} name={device.name} os={device.os} />;
+  } else if (info.state === 'claimed') {
+    body = <StatusLine text={t('wait.online', { name: device?.name ?? info.name ?? '' })} />;
+  } else if (info.state === 'connecting') {
+    body = <StatusLine text={t('claim.connecting')} />;
+  } else {
+    body = (
+      <div className="space-y-3" data-testid="host-runner-claim">
+        <div className="flex items-start gap-3 rounded-lg border border-border bg-surface-2 p-3">
+          <Server className="mt-0.5 size-4 shrink-0 text-muted" aria-hidden />
+          <div className="min-w-0 flex-1 space-y-1">
+            <p className="flex flex-wrap items-center gap-2">
+              <span className="font-medium">{info.name ?? t('claim.unnamed')}</span>
+              <Badge tone="success">{t('online')}</Badge>
+              {info.os && <Badge>{info.os}</Badge>}
+              <Badge tone="neutral">{t('claim.unclaimed')}</Badge>
+            </p>
+            <p className="text-muted">{t('claim.intro')}</p>
+          </div>
+        </div>
+        {act.error && (
+          <p className="text-danger" role="alert">
+            {t('claim.failed', { error: act.error instanceof Error ? act.error.message : String(act.error) })}
+          </p>
+        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="md" variant="primary" loading={act.isPending && act.variables === 'claim'} disabled={act.isPending} onClick={() => act.mutate('claim')}>
+            {t('claim.button')}
+          </Button>
+          <Button size="md" variant="outline" disabled={act.isPending} onClick={() => setConfirmRemove(true)}>
+            {t('claim.remove')}
+          </Button>
+          {onOther && (
+            <Button size="md" variant="ghost" onClick={onOther}>
+              {t('claim.other')}
+            </Button>
+          )}
+        </div>
+        <ConfirmDialog
+          open={confirmRemove}
+          onClose={() => setConfirmRemove(false)}
+          onConfirm={() => act.mutate('remove')}
+          title={t('claim.removeTitle')}
+          description={t('claim.removeBody')}
+          confirmLabel={t('claim.remove')}
+          danger
+          loading={act.isPending && act.variables === 'remove'}
+        />
+      </div>
+    );
+  }
+  return (
+    <div className={cn('space-y-3 text-sm', className)} data-testid="host-runner-steps">
+      {body}
+    </div>
+  );
+}
+
 /**
  * D60 (h3), PLQ-577, PLQ-580, PLQ-584: register this server's host as the signed-in admin's own
  * runner. The same one-time pairing token and state machine as "Add server (VPS)"
@@ -55,7 +208,7 @@ const installKey = (orgId: string, userId: string) => ['runners', 'host-install'
  * code and the admin approves it here (`PairByCodeSteps`) as their own device. The one-time token
  * command (PLQ-580) stays on request ("Use a one-time token instead") and after an SSH problem.
  */
-export function HostRunnerSteps({ className, desktop = platform.vps.available }: HostRunnerSlotProps & { desktop?: boolean }) {
+function HostRunnerInstall({ className, desktop = platform.vps.available, note }: HostRunnerSlotProps & { desktop?: boolean; note: string | null }) {
   const { org, user } = useSession();
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -310,6 +463,7 @@ export function HostRunnerSteps({ className, desktop = platform.vps.available }:
   return (
     <div className={cn('space-y-3 text-sm', className)} data-testid="host-runner-steps">
       <p className="text-muted">{t('intro')}</p>
+      {note && <p className="text-muted">{note}</p>}
       {body}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <Button size="sm" variant="outline" onClick={() => void navigate({ to: '/settings', search: { tab: 'devices' } as never })}>

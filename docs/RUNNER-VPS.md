@@ -148,9 +148,26 @@ asks for a sudo password). While hive5.run does not serve `runner.sh` or `hive5-
 used; the command fails the same way, so try again once they are published.
 
 Planned (D64): the desktop app can read the setup token for the first admin over the same SSH
-session (PLQ-585). Later the server installer sets up this host's runner itself, unpaired, with a
-host secret that never leaves the host, and the first admin claims it with one click (PLQ-590,
-extends D48).
+session (PLQ-585).
+
+**Set up by the server installer, claimed with one click (PLQ-590, D64 2b, extends D48).** On a new
+install `server.sh` runs this installer itself with the host secret on stdin:
+
+```sh
+printf '%s\n' "$HOST_SECRET" | sh runner.sh --server http://127.0.0.1:3000 --host-secret-stdin --install-deps
+```
+
+`--host-secret-stdin` stores the secret in `/var/lib/hive5/core/host.secret` (0600, user
+`hive5`) and the server address in `host-claim.conf`, skips the pairing, and writes the unit with
+`ExecStart=/usr/local/lib/hive5/hive5-host-claim`. That helper (same hardened unit, user `hive5`)
+asks `POST /api/runners/host/poll` every 10 seconds with the secret in curl's config on stdin
+(never an argv or the journal). When the server's first admin clicks "Run my agents on this
+host", the next answer carries a one-time pairing token; the helper pairs with it
+(`hive5-core pair --token-file -`), deletes the secret and starts the daemon, now the admin's own
+device. "Remove the host runner" in Hive5 makes the helper delete the secret and stop (exit 4,
+no restart); remove the files with `--uninstall --purge`. Running this installer again with a
+pairing token (or a device code) pairs the host the usual way and deletes an unused host secret.
+`journalctl -u hive5-runner` shows the helper's state without the secret.
 
 ## Upgrade, re-run, uninstall
 
