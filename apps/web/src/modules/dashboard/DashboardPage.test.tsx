@@ -13,6 +13,7 @@ vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
   api: { get: (...a: unknown[]) => get(...a) },
   ModuleSlot: () => null,
+  AddDeviceCard: () => null,
   useSession: () => ({
     user: { name: 'Ala Smoke', email: 'ala@smoke.test' },
     org: { id: 'org-1' },

@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useRouter, useRouterState } from '@tanstack/react-router';
 import { Activity, AlertTriangle, Bot, CheckCircle2, Inbox, LayoutDashboard, MoreHorizontal, Rocket, SlidersHorizontal, Users, Workflow, XCircle } from 'lucide-react';
 import { PREVIEW_FEATURE_IDS, type DashboardActivityItem, type DashboardData, type DashboardSettings, type HiveEventType } from '@hive/contracts';
-import { api, useFeature, useSession, ws } from '@/shell';
+import { AddDeviceCard, api, useFeature, useSession, ws } from '@/shell';
 import { Button, Card, CardHeader, Dialog, EmptyState, Menu, NavTabs, PageHeader, Spinner, toast } from '@/ui';
 import { DashboardCustomizePanel } from './CustomizePanel';
 import { InboxView } from './InboxView';
@@ -138,6 +138,8 @@ export function DashboardPage() {
       )}
       <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
         <OnboardingBar />
+        {/* PLQ-577 (D60): agents run only on the person's own devices; without one, say how to add one */}
+        <AddDeviceCard />
         {tab === 'inbox' ? (
           <InboxView />
         ) : (
