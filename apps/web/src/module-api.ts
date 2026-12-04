@@ -155,7 +155,7 @@ export interface ChannelSlotProps {
   projectId?: Id | null;
 }
 
-/** Props of `project.settings`: sections of a project's settings dialog (Settings → Projekty), e.g. the autonomy level. */
+/** Props of `project.settings`: sections of a project's settings dialog (Settings → Projekty): the autonomy level, and read-only summaries of the project's overrides kept in other tabs (PLQ-602). */
 export interface ProjectSlotProps {
   projectId: Id;
   projectName: string;
@@ -229,7 +229,7 @@ export interface AgentProfileSlotProps {
  * - `channel.header`: buttons / chips in a channel header (canvas button, pinned workflows)
  * - `channel.panel`: side dock next to the messages (channel canvas)
  * - `channel.options`: sections of the channel's options dialog (header "…" → Channel details; autonomy level, PLQ-464, D61)
- * - `project.settings`: sections of a project's settings dialog (autonomy level, PLQ-430)
+ * - `project.settings`: sections of a project's settings dialog (autonomy level, PLQ-430; read-only override summaries with `ProjectOverrideRow`, PLQ-602)
  * - `task.panel`: cards on the task page (gate rules card)
  * - `chat.message.after`: cards under a chat message (agent approvals, workflow gate summary)
  * - `notice.avatar` / `notice.actions`: the face and in-place actions of a Notice Island notice

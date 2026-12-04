@@ -1,8 +1,8 @@
 import { useEffect, useId, useMemo, useState, type FormEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Pencil, Plus, Trash2, TriangleAlert, X } from 'lucide-react';
+import { Globe, Pencil, Plus, Trash2, TriangleAlert, X } from 'lucide-react';
 import { effectiveEgress, parseEgressEntry, type EgressOrgPolicy, type EgressProjectOverride, type EgressProjectPolicy, type EgressSettingsResponse, type Id } from '@hive/contracts';
-import { api, useServerCapability, useSession } from '@/shell';
+import { api, ProjectOverrideRow, useServerCapability, useSession, type ProjectSlotProps } from '@/shell';
 import { Badge, Button, Card, CardHeader, Disclosure, Field, Input, Select, Spinner, Switch, toast } from '@/ui';
 import { egressMessages } from './egress.messages';
 import { networkMessages } from './network.messages';
@@ -432,5 +432,27 @@ export function AgentNetworkPanel() {
       <DefaultsCard data={data} />
       <ProjectsCard data={data} />
     </div>
+  );
+}
+
+/** PLQ-602 `project.settings`: the project's network override, read only, with a link to Settings → Agent network. */
+export function ProjectNetworkSummary({ projectId }: ProjectSlotProps) {
+  const { t } = egressMessages.useT();
+  const { supported, query } = useEgressSettings();
+  if (!supported) return null;
+  const data = query.data;
+  const override = data?.projects.find((p) => p.projectId === projectId) ?? null;
+  const eff = data ? effectiveEgress(data.org, override?.policy ?? null) : null;
+  const p = override?.policy;
+  return (
+    <ProjectOverrideRow icon={Globe} title={t('panel')} tab="agents-network" state={query.isLoading ? 'loading' : data ? 'ready' : 'error'}>
+      <div className="flex flex-wrap items-center gap-1">
+        {eff && <Badge tone="neutral">{eff.restricted ? t('state.restricted') : t('state.open')}</Badge>}
+        {p?.enforce && !data?.org.enforced && <Badge tone="success">{t('summary.enforce')}</Badge>}
+        {p && p.add.length > 0 && <Badge tone="neutral">{t('summary.added', { count: p.add.length })}</Badge>}
+        {p && p.remove.length > 0 && <Badge tone="neutral">{t('summary.removed', { count: p.remove.length })}</Badge>}
+        {!override && <span className="text-xs text-muted">{t('projectNoOverride')}</span>}
+      </div>
+    </ProjectOverrideRow>
   );
 }
