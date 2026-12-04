@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { ArrowUpCircle, PackageCheck, Pencil, Plus, Search, Trash2, Users } from 'lucide-react';
 import { useSession } from '@/shell';
-import { Badge, Button, ConfirmDialog, EmptyState, HiveScene, Menu, NavTabs, PageHeader, SectionToolbar, Spinner, Switch, toast, type NavTabItem } from '@/ui';
+import { Badge, Button, ConfirmDialog, EmptyState, HiveScene, ListEmpty, ListGroup, ListRow, Menu, NavTabs, PageHeader, SectionToolbar, Spinner, Switch, Tabs, toast, type NavTabItem } from '@/ui';
 import { useDeleteOrgItem, useInstallations, useItems, useNewOrgItemVersion, useOrgItems, usePatchInstallation } from './api';
 import { ItemCard, ItemIcon, SectionTitle } from './components';
 import { InstallDialog } from './InstallDialog';
@@ -108,9 +108,9 @@ function BrowseTab({ kind, query, liveQuery }: { kind: CatalogKind | undefined; 
         <Spinner />
       </div>
     );
-  if (items.error) return <EmptyState title={tr('couldNotLoadTheMarketplace')} description={(items.error as Error).message} />;
+  if (items.error) return <ListEmpty>{`${tr('couldNotLoadTheMarketplace')}: ${(items.error as Error).message}`}</ListEmpty>;
   if (shown.length === 0) {
-    return <EmptyState icon={<Search />} title={query ? tr('noResults') : tr('empty')} description={query ? tr('nothingMatches', { query }) : kind ? KIND_META[kind].description : undefined} />;
+    return <ListEmpty icon={<Search />}>{query ? tr('nothingMatches', { query }) : kind ? KIND_META[kind].description : tr('empty')}</ListEmpty>;
   }
 
   if (!kind && !query) {
@@ -205,48 +205,59 @@ function InstalledTab({ query, installations, loading }: { query: string; instal
           {tr('updatesAvailable')} {updates.length}
         </div>
       )}
-      <div className="flex flex-wrap gap-1.5">
-        {(['all', ...KIND_ORDER] as const).map((k) => {
+      <Tabs
+        variant="pill"
+        className="flex-wrap"
+        value={kindFilter}
+        onChange={setKindFilter}
+        items={(['all', ...KIND_ORDER] as const).flatMap((k) => {
           const count = k === 'all' ? installations.length : installations.filter((i) => i.kind === k).length;
-          if (k !== 'all' && count === 0) return null;
-          return (
-            <Button key={k} size="sm" variant={kindFilter === k ? 'secondary' : 'ghost'} onClick={() => setKindFilter(k)}>
-              {k === 'all' ? tr('all2') : KIND_META[k].plural} <span className="text-subtle">{count}</span>
-            </Button>
-          );
+          if (k !== 'all' && count === 0) return [];
+          return [{ id: k, label: k === 'all' ? tr('all2') : KIND_META[k].plural, badge: <span className="text-subtle tabular-nums">{count}</span> }];
         })}
-      </div>
-      <ul className="divide-y divide-border rounded-xl border border-border bg-surface">
-        {list.map((i) => (
-          <li key={i.id} className="flex flex-wrap items-center gap-3 px-3 py-3 sm:flex-nowrap">
-            <ItemIcon kind={i.kind} icon={i.icon} slug={i.slug} size="sm" />
-            <Link to="/marketplace/item/$kind/$slug" params={{ kind: i.kind, slug: i.slug }} className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium hover:underline">{i.name}</p>
-              <p className="truncate text-xs text-muted">
-                {KIND_META[i.kind].label} · <span className="font-mono">{i.version}</span>
-                {!i.explicit && tr('dependency')}
-                {i.source === 'org' && tr('organization')}
-              </p>
-            </Link>
-            {i.updateAvailable &&
-              (isAdmin ? (
-                <Button size="sm" variant="outline" icon={<ArrowUpCircle className="size-4" />} onClick={() => setUpdate(i)}>
-                  {i.latestVersion}
-                </Button>
-              ) : (
-                <Badge tone="warning">
-                  {tr('update')} {i.latestVersion}
-                </Badge>
-              ))}
-            <Switch
-              checked={i.enabled}
-              label={i.enabled ? tr('turnOff') : tr('turnOn')}
-              disabled={!isAdmin || patch.isPending}
-              onChange={(enabled) => patch.mutate({ kind: i.kind, slug: i.slug, enabled }, { onError: (err) => toast.error(tr('couldNotChange'), { description: (err as Error).message }) })}
+      />
+      {list.length === 0 ? (
+        <ListEmpty>{tr('noResults')}</ListEmpty>
+      ) : (
+        <ListGroup>
+          {list.map((i) => (
+            <ListRow
+              key={i.id}
+              to="/marketplace/item/$kind/$slug"
+              params={{ kind: i.kind, slug: i.slug }}
+              leading={<ItemIcon kind={i.kind} icon={i.icon} slug={i.slug} size="sm" />}
+              title={i.name}
+              description={
+                <>
+                  {KIND_META[i.kind].label} · <span className="font-mono">{i.version}</span>
+                  {!i.explicit && tr('dependency')}
+                  {i.source === 'org' && tr('organization')}
+                </>
+              }
+              meta={
+                <>
+                  {i.updateAvailable &&
+                    (isAdmin ? (
+                      <Button size="sm" variant="outline" icon={<ArrowUpCircle className="size-4" />} onClick={() => setUpdate(i)}>
+                        {i.latestVersion}
+                      </Button>
+                    ) : (
+                      <Badge tone="warning">
+                        {tr('update')} {i.latestVersion}
+                      </Badge>
+                    ))}
+                  <Switch
+                    checked={i.enabled}
+                    label={i.enabled ? tr('turnOff') : tr('turnOn')}
+                    disabled={!isAdmin || patch.isPending}
+                    onChange={(enabled) => patch.mutate({ kind: i.kind, slug: i.slug, enabled }, { onError: (err) => toast.error(tr('couldNotChange'), { description: (err as Error).message }) })}
+                  />
+                </>
+              }
             />
-          </li>
-        ))}
-      </ul>
+          ))}
+        </ListGroup>
+      )}
       {update && <InstallDialog open onClose={() => setUpdate(null)} kind={update.kind} slug={update.slug} name={update.name} mode="update" />}
     </div>
   );
@@ -287,7 +298,7 @@ function MineTab({ query }: { query: string }) {
               key={k}
               to="/marketplace/create/$kind"
               params={{ kind: k }}
-              className="flex items-center gap-3 rounded-xl border border-dashed border-border p-4 transition-colors hover:border-accent hover:bg-surface"
+              className="flex items-center gap-3 rounded-xl border border-dashed border-border p-4 transition-colors hover:border-border-strong hover:bg-hover"
             >
               <span className="grid size-10 place-items-center rounded-xl bg-accent-soft text-accent-hover dark:text-accent">
                 <Icon className="size-5" />
@@ -302,47 +313,49 @@ function MineTab({ query }: { query: string }) {
       </div>
 
       {list.length === 0 ? (
-        <EmptyState icon={<Users />} title={tr('noItemsOfYourOwn')} description={tr('itemsCreatedInTheOrganization')} />
+        <ListEmpty icon={<Users />}>{tr('itemsCreatedInTheOrganization')}</ListEmpty>
       ) : (
-        <ul className="divide-y divide-border rounded-xl border border-border bg-surface">
+        <ListGroup>
           {list.map((i) => (
-            <li key={`${i.kind}:${i.slug}`} className="flex flex-wrap items-center gap-3 px-3 py-3 sm:flex-nowrap">
-              <ItemIcon kind={i.kind} icon={i.icon} slug={i.slug} size="sm" />
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium">{i.name}</p>
-                <p className="truncate text-xs text-muted">
+            <ListRow
+              key={`${i.kind}:${i.slug}`}
+              {...(i.latestPublished ? ({ to: '/marketplace/item/$kind/$slug', params: { kind: i.kind, slug: i.slug } } as { to: string; params: Record<string, string> }) : ({} as { to?: never }))}
+              leading={<ItemIcon kind={i.kind} icon={i.icon} slug={i.slug} size="sm" />}
+              title={i.name}
+              description={
+                <>
                   {KIND_META[i.kind].label} · <span className="font-mono">{i.slug}</span>
                   {i.latestPublished ? tr('publishedVersion', { version: i.latestPublished }) : tr('unpublished')}
                   {i.installedVersion ? tr('installedVersionSuffix', { version: i.installedVersion }) : ''}
-                </p>
-              </div>
-              {i.draft && (
-                <Badge>
-                  {tr('draft')} {i.draft.version}
-                </Badge>
-              )}
-              <div className="flex gap-1">
-                {i.draft && isEditableKind(i.kind) ? (
-                  <Button size="sm" variant="outline" icon={<Pencil className="size-4" />} onClick={() => void navigate({ to: '/marketplace/edit/$id', params: { id: i.draft!.id } })}>
-                    {tr('edit')}
+                </>
+              }
+              meta={
+                i.draft && (
+                  <Badge>
+                    {tr('draft')} {i.draft.version}
+                  </Badge>
+                )
+              }
+              actionsVisible
+              actions={
+                <>
+                  {i.draft && isEditableKind(i.kind) ? (
+                    <Button size="sm" variant="outline" icon={<Pencil className="size-4" />} onClick={() => void navigate({ to: '/marketplace/edit/$id', params: { id: i.draft!.id } })}>
+                      {tr('edit')}
+                    </Button>
+                  ) : i.latestPublished && isEditableKind(i.kind) ? (
+                    <Button size="sm" variant="outline" icon={<Plus className="size-4" />} loading={newVersion.isPending} onClick={() => startNewVersion(i)}>
+                      {tr('newVersion')}
+                    </Button>
+                  ) : null}
+                  <Button size="icon-sm" variant="ghost" aria-label={tr('delete')} onClick={() => setToDelete(i)}>
+                    <Trash2 className="size-4" />
                   </Button>
-                ) : i.latestPublished && isEditableKind(i.kind) ? (
-                  <Button size="sm" variant="outline" icon={<Plus className="size-4" />} loading={newVersion.isPending} onClick={() => startNewVersion(i)}>
-                    {tr('newVersion')}
-                  </Button>
-                ) : null}
-                {i.latestPublished && (
-                  <Button size="sm" variant="ghost" onClick={() => void navigate({ to: '/marketplace/item/$kind/$slug', params: { kind: i.kind, slug: i.slug } })}>
-                    {tr('open')}
-                  </Button>
-                )}
-                <Button size="icon-sm" variant="ghost" aria-label={tr('delete')} onClick={() => setToDelete(i)}>
-                  <Trash2 className="size-4" />
-                </Button>
-              </div>
-            </li>
+                </>
+              }
+            />
           ))}
-        </ul>
+        </ListGroup>
       )}
       <ConfirmDialog
         open={!!toDelete}

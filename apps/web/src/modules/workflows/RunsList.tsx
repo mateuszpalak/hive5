@@ -1,6 +1,5 @@
-import { Link } from '@tanstack/react-router';
 import { ChevronRight, History, Lock } from 'lucide-react';
-import { Badge, EmptyState, Spinner } from '@/ui';
+import { Badge, ListEmpty, ListGroup, ListRow, Spinner } from '@/ui';
 import { useRuns, type RunsFilter } from './api';
 import { provenanceView } from './gate-logic';
 import { formatDateTime, formatDuration, relativeTime, RUN_STATUS_META, STEP_DEVICE_HOLD_META } from './meta';
@@ -61,47 +60,53 @@ export function RunsList({ filter, showWorkflow = true, emptyText }: { filter: R
     );
   }
   if (!runs.data?.length) {
-    return <EmptyState icon={<History />} title={t('noRuns')} description={emptyText ?? t('runAWorkflowToSee')} />;
+    return <ListEmpty icon={<History />}>{emptyText ?? t('runAWorkflowToSee')}</ListEmpty>;
   }
+  // a grouped list (D69): the whole row opens the run; the status chip sits after the name
   return (
-    <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface">
+    <ListGroup aria-label={t('runs')}>
       {runs.data.map((run) => {
         const progress = stepProgress(run);
+        const task = typeof run.context['task'] === 'object' && run.context['task'] ? String((run.context['task'] as Record<string, unknown>)['title'] ?? '') : '';
+        const details = [
+          t('duration', { duration: formatDuration(run.startedAt, run.finishedAt) }),
+          `v${run.workflowVersion}`,
+          ...(progress ? [t('steps', { progress })] : []),
+          ...(run.provenance ? [t('cause', { cause: provenanceView(run.provenance).label }) + (run.provenance.onBehalfOfOwner ? '' : t('withoutOwnerPermissions2'))] : []),
+        ];
         return (
-          <li key={run.id}>
-            <Link
-              to="/workflows/runs/$runId"
-              params={{ runId: run.id }}
-              className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:outline-none"
-            >
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  {showWorkflow && <span className="truncate font-medium">{run.workflowName}</span>}
-                  <RunStatusBadge status={run.status} deviceHold={run.deviceHold} />
-                  {run.restricted && <PrivateRunChip />}
-                  {typeof run.context['task'] === 'object' && run.context['task'] && (
-                    <span className="truncate text-sm text-muted">· {String((run.context['task'] as Record<string, unknown>)['title'] ?? '')}</span>
-                  )}
-                </div>
-                <div className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-subtle">
-                  <span title={formatDateTime(run.startedAt)}>{relativeTime(run.startedAt)}</span>
-                  <span>{t('duration', { duration: formatDuration(run.startedAt, run.finishedAt) })}</span>
-                  <span>v{run.workflowVersion}</span>
-                  {progress && <span>{t('steps', { progress })}</span>}
-                  {run.provenance && (
-                    <span>
-                      {t('cause', { cause: provenanceView(run.provenance).label })}
-                      {run.provenance.onBehalfOfOwner ? '' : t('withoutOwnerPermissions2')}
-                    </span>
-                  )}
-                </div>
-                {run.error && <div className="mt-1 truncate text-xs text-danger">{run.error}</div>}
-              </div>
-              <ChevronRight className="size-4 shrink-0 text-subtle" />
-            </Link>
-          </li>
+          <ListRow
+            key={run.id}
+            to="/workflows/runs/$runId"
+            params={{ runId: run.id }}
+            title={showWorkflow ? run.workflowName : <span title={formatDateTime(run.startedAt)}>{relativeTime(run.startedAt)}</span>}
+            {...(showWorkflow ? {} : { label: `${relativeTime(run.startedAt)} · ${RUN_STATUS_META[run.status].label}` })}
+            titleExtra={
+              <>
+                <RunStatusBadge status={run.status} deviceHold={run.deviceHold} />
+                {run.restricted && <PrivateRunChip />}
+              </>
+            }
+            description={
+              <>
+                {task && <>{task} · </>}
+                {details.join(' · ')}
+                {run.error && <span className="block truncate text-danger">{run.error}</span>}
+              </>
+            }
+            meta={
+              <>
+                {showWorkflow && (
+                  <span className="max-sm:hidden" title={formatDateTime(run.startedAt)}>
+                    {relativeTime(run.startedAt)}
+                  </span>
+                )}
+                <ChevronRight className="size-4 text-subtle" aria-hidden />
+              </>
+            }
+          />
         );
       })}
-    </ul>
+    </ListGroup>
   );
 }

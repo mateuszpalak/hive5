@@ -37,7 +37,6 @@ export const a2aMessages = defineMessages(
     'published.description':
       "Published agents are available to other systems that support the Agent2Agent protocol. The client authenticates with a personal API token (Settings → API tokens), and the agent acts on behalf of the token's owner, on their Claude account and with their permissions.",
     'published.publicHint': ' "Public card" lets anyone fetch the agent card (name, description, skills) without a token; sending a message always needs a token.',
-    'published.empty': 'No agents',
     'published.emptyHint': 'Create an agent or install one from the Marketplace to publish it.',
     'published.badge': 'Published',
     'published.private': 'Private',
@@ -66,7 +65,6 @@ export const a2aMessages = defineMessages(
     'remote.descriptionBefore': 'External A2A agents that Hive5 talks to. Mention',
     'remote.descriptionAfter': 'in the chat to send them a message: the reply shows up in the thread, and further messages in that thread continue the conversation.',
     'remote.add': 'Add agent',
-    'remote.empty': 'No remote agents',
     'remote.emptyAdmin': 'Add an agent by entering the address of its card (…/.well-known/agent-card.json) or its base URL.',
     'remote.emptyMember': 'An organization admin can add remote agents.',
     'remote.disabled': 'Disabled',
@@ -157,7 +155,6 @@ export const a2aMessages = defineMessages(
     'published.description':
       'Opublikowane agenty są dostępne dla innych systemów zgodnych z protokołem Agent2Agent. Klient uwierzytelnia się osobistym tokenem API (Ustawienia → Tokeny API), a agent działa w imieniu właściciela tokenu: na jego koncie Claude i z jego uprawnieniami.',
     'published.publicHint': ' „Karta publiczna” pozwala pobrać kartę agenta (nazwę, opis, umiejętności) bez tokenu; wysłanie wiadomości zawsze wymaga tokenu.',
-    'published.empty': 'Brak agentów',
     'published.emptyHint': 'Utwórz agenta lub zainstaluj go z Marketplace, aby móc go opublikować.',
     'published.badge': 'Opublikowany',
     'published.private': 'Prywatny',
@@ -186,7 +183,6 @@ export const a2aMessages = defineMessages(
     'remote.descriptionBefore': 'Zewnętrzne agenty A2A, z którymi rozmawia Hive5. Wspomnij',
     'remote.descriptionAfter': 'w czacie, aby wysłać im wiadomość: odpowiedź pojawi się w wątku, a kolejne wiadomości w tym wątku kontynuują rozmowę.',
     'remote.add': 'Dodaj agenta',
-    'remote.empty': 'Brak zdalnych agentów',
     'remote.emptyAdmin': 'Dodaj agenta, podając adres jego karty (…/.well-known/agent-card.json) lub bazowy adres URL.',
     'remote.emptyMember': 'Administrator organizacji może dodać zdalne agenty.',
     'remote.disabled': 'Wyłączony',

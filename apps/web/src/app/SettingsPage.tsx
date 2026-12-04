@@ -32,7 +32,28 @@ import { parseUpdateChannel, UPDATE_CHANNEL_LABEL, UPDATE_CHANNELS, useUpdateCha
 import { useServerCapability } from '@/lib/server-contract';
 import { platform } from '@/platform';
 import type { SettingsCardSlot } from '@/module-api';
-import { Avatar, Badge, Button, Card, CardHeader, ConfirmDialog, Dialog, Input, NavTabs, PageHeader, Select, StatusMark, cn, personStatus, toast, type NavTabItem } from '@/ui';
+import {
+  Avatar,
+  Badge,
+  Button,
+  Card,
+  CardHeader,
+  ConfirmDialog,
+  Dialog,
+  Input,
+  ListEmpty,
+  ListGroup,
+  ListRow,
+  ListSection,
+  NavTabs,
+  PageHeader,
+  Select,
+  StatusMark,
+  cn,
+  personStatus,
+  toast,
+  type NavTabItem,
+} from '@/ui';
 import { settingsPanels } from './modules';
 import { settingsCardsFor } from './settings-cards';
 import { DeviceNotificationsCard, NotificationKindsCard, NotificationSoundCard } from './NotificationsSettings';
@@ -179,24 +200,25 @@ function ProfilePanel() {
     <div className="space-y-4">
       <OwnProfileCard />
       {sections.length > 0 && (
-        <Card>
-          <CardHeader title={t('overview.title')} />
-          <ul className="divide-y divide-border">
+        <ListSection title={t('overview.title')}>
+          <ListGroup>
             {sections.map((p) => (
-              <li key={p.id}>
-                <button type="button" onClick={() => openSection(p.id)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-surface-2">
-                  <p.icon className="size-4 shrink-0 text-muted" aria-hidden />
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-medium">{p.label}</span>
-                    <span className="block truncate text-xs text-muted">{SECTION_HINT[p.id as (typeof SECTION_IDS)[number]]}</span>
-                  </span>
-                  {meta[p.id] && <span className="shrink-0 text-xs text-subtle tabular-nums">{meta[p.id]}</span>}
-                  <ChevronRight className="size-4 shrink-0 text-subtle" aria-hidden />
-                </button>
-              </li>
+              <ListRow
+                key={p.id}
+                onClick={() => openSection(p.id)}
+                leading={<p.icon className="text-muted" aria-hidden />}
+                title={p.label}
+                description={SECTION_HINT[p.id as (typeof SECTION_IDS)[number]]}
+                meta={
+                  <>
+                    {meta[p.id] && <span className="text-subtle tabular-nums">{meta[p.id]}</span>}
+                    <ChevronRight className="size-4 text-subtle" aria-hidden />
+                  </>
+                }
+              />
             ))}
-          </ul>
-        </Card>
+          </ListGroup>
+        </ListSection>
       )}
     </div>
   );
@@ -222,9 +244,9 @@ function MemberRow({ m, canEdit, isOwner, canRemove }: { m: OrgMembersResponse['
     onError: (err) => toast.error(settingsMessages.t('org.roleFailed'), { description: (err as Error).message }),
   });
   return (
-    <li className="flex items-center gap-3 px-4 py-2.5">
-      <ProfileTrigger target={{ kind: 'user', id: m.userId }} name={m.user.name} labelled className="flex min-w-0 flex-1 items-center gap-3 rounded-lg p-0.5 -m-0.5 hover:bg-surface-2">
-        <Avatar name={m.user.name} src={m.user.avatarUrl} size="sm" status={presence} />
+    <li className="flex min-h-12 items-center gap-3 px-4 py-2">
+      <ProfileTrigger target={{ kind: 'user', id: m.userId }} name={m.user.name} labelled className="-m-1 flex min-w-0 flex-1 items-center gap-3 rounded-lg p-1 transition-colors hover:bg-hover">
+        <Avatar name={m.user.name} src={m.user.avatarUrl} size="md" status={presence} />
         <span className="min-w-0 flex-1">
           <span className="flex min-w-0 items-center gap-1.5 text-sm font-medium">
             <span className="min-w-0 truncate">{m.user.name}</span>
@@ -276,27 +298,28 @@ function OrgPanel() {
   const [inviting, setInviting] = useState(false);
   const members = useQuery({ queryKey: coreKeys.members(org.id), queryFn: () => api.get<OrgMembersResponse>(`/api/orgs/${org.id}/members`) });
   return (
-    <Card>
-      <CardHeader
+    <div className="space-y-6">
+      <ListSection
         title={org.name}
         description={isAdmin && invitesSupported ? settingsMessages.t('org.descriptionInvite') : settingsMessages.t('org.description')}
         actions={
           isAdmin &&
           invitesSupported && (
-            <Button size="sm" variant="primary" icon={<UserPlus className="size-4" />} onClick={() => setInviting(true)}>
+            <Button variant="primary" icon={<UserPlus className="size-4" />} onClick={() => setInviting(true)}>
               {settingsMessages.t('org.invite')}
             </Button>
           )
         }
-      />
-      <ul className="divide-y divide-border">
-        {members.data?.members.map((m) => (
-          <MemberRow key={m.userId} m={m} canEdit={isAdmin} isOwner={isOwner} canRemove={isAdmin && invitesSupported && m.userId !== user.id && (isOwner || m.role !== 'owner')} />
-        ))}
-      </ul>
+      >
+        <ListGroup aria-label={settingsMessages.t('org.members')}>
+          {members.data?.members.map((m) => (
+            <MemberRow key={m.userId} m={m} canEdit={isAdmin} isOwner={isOwner} canRemove={isAdmin && invitesSupported && m.userId !== user.id && (isOwner || m.role !== 'owner')} />
+          ))}
+        </ListGroup>
+      </ListSection>
       {isAdmin && invitesSupported && <PendingInvites orgId={org.id} orgName={org.name} />}
       {isAdmin && invitesSupported && <InviteDialog open={inviting} onClose={() => setInviting(false)} orgId={org.id} orgName={org.name} />}
-    </Card>
+    </div>
   );
 }
 
@@ -314,63 +337,49 @@ function ProjectsPanel() {
   });
   const list = showArchived && all.data ? all.data.projects : projects;
   return (
-    <Card>
-      <CardHeader
-        title={t('projects.title')}
-        description={isAdmin ? t('projects.description') : undefined}
-        actions={
-          isAdmin && (
-            <div className="flex items-center gap-2">
-              <Button size="sm" variant="ghost" onClick={() => setShowArchived((v) => !v)}>
-                {showArchived ? t('projects.hideArchived') : t('projects.showArchived')}
-              </Button>
-              <Button size="sm" variant="primary" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
-                {t('projects.new')}
-              </Button>
-            </div>
-          )
-        }
-      />
+    <ListSection
+      title={t('projects.title')}
+      description={isAdmin ? t('projects.description') : undefined}
+      actions={
+        isAdmin && (
+          <div className="flex items-center gap-2">
+            <Button variant="ghost" onClick={() => setShowArchived((v) => !v)}>
+              {showArchived ? t('projects.hideArchived') : t('projects.showArchived')}
+            </Button>
+            <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
+              {t('projects.new')}
+            </Button>
+          </div>
+        )
+      }
+    >
       {list.length === 0 ? (
-        <p className="p-4 text-sm text-muted">{t('projects.empty')}</p>
+        <ListEmpty>{t('projects.empty')}</ListEmpty>
       ) : (
-        <ul className="divide-y divide-border">
+        <ListGroup>
           {list.map((p) => {
-            const content = (
-              <>
-                <FolderKanban className="size-4 shrink-0 text-muted" />
-                <div className="min-w-0 flex-1">
-                  <p className="flex items-center gap-2 text-sm font-medium">
-                    {p.name}
-                    {p.archivedAt && <Badge>{t('projects.archived')}</Badge>}
-                  </p>
-                  <p className="truncate text-xs text-muted">
-                    {[p.settings.githubRepo ? `GitHub: ${p.settings.githubRepo}` : null, p.settings.sentryProject ? `Sentry: ${p.settings.sentryProject}` : null, p.description || null]
-                      .filter(Boolean)
-                      .join(' · ') || t('projects.noRepo')}
-                  </p>
-                </div>
-                <code className="hidden text-xs text-subtle sm:block">{p.slug}</code>
-                {isAdmin && <Pencil className="size-4 text-subtle" />}
-              </>
-            );
-            return (
-              <li key={p.id}>
-                {isAdmin ? (
-                  <button type="button" className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-surface-2" onClick={() => setEditing(p)}>
-                    {content}
-                  </button>
-                ) : (
-                  <div className="flex items-center gap-3 px-4 py-2.5">{content}</div>
-                )}
-              </li>
-            );
+            const row = {
+              leading: <FolderKanban className="text-muted" aria-hidden />,
+              title: p.name,
+              titleExtra: p.archivedAt ? <Badge>{t('projects.archived')}</Badge> : undefined,
+              description:
+                [p.settings.githubRepo ? `GitHub: ${p.settings.githubRepo}` : null, p.settings.sentryProject ? `Sentry: ${p.settings.sentryProject}` : null, p.description || null]
+                  .filter(Boolean)
+                  .join(' · ') || t('projects.noRepo'),
+              meta: (
+                <>
+                  <code className="hidden text-subtle sm:block">{p.slug}</code>
+                  {isAdmin && <Pencil className="size-4 text-subtle" aria-hidden />}
+                </>
+              ),
+            };
+            return isAdmin ? <ListRow key={p.id} {...row} onClick={() => setEditing(p)} /> : <ListRow key={p.id} {...row} />;
           })}
-        </ul>
+        </ListGroup>
       )}
       <CreateProjectDialog open={creating} onClose={() => setCreating(false)} />
       <EditProjectDialog project={editing} onClose={() => setEditing(null)} />
-    </Card>
+    </ListSection>
   );
 }
 
@@ -397,10 +406,9 @@ function TokensPanel() {
     },
   });
   return (
-    <Card>
-      <CardHeader title={t('tokens.title')} description={t('tokens.description')} />
+    <ListSection title={t('tokens.title')} description={t('tokens.description')}>
       <form
-        className="flex flex-wrap gap-2 border-b border-border p-4"
+        className="flex flex-wrap gap-2"
         onSubmit={(e) => {
           e.preventDefault();
           create.mutate();
@@ -411,23 +419,25 @@ function TokensPanel() {
           {t('tokens.create')}
         </Button>
       </form>
-      <ul className="divide-y divide-border">
-        {tokens.data?.tokens.map((tk) => (
-          <li key={tk.id} className="flex items-center gap-3 px-4 py-2.5">
-            <KeyRound className="size-4 text-muted" />
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium">{tk.name}</p>
-              <p className="text-xs text-muted">
-                {t('tokens.created', { date: formatDate(tk.createdAt) })} · {tk.lastUsedAt ? t('tokens.lastUsed', { date: formatDateTime(tk.lastUsedAt) }) : t('tokens.unused')}
-              </p>
-            </div>
-            <Button variant="ghost" size="icon-sm" aria-label={t('tokens.revoke')} onClick={() => setRevoking(tk)}>
-              <Trash2 className="size-4" />
-            </Button>
-          </li>
-        ))}
-        {tokens.data?.tokens.length === 0 && <li className="p-4 text-sm text-muted">{t('tokens.empty')}</li>}
-      </ul>
+      {tokens.data?.tokens.length === 0 ? (
+        <ListEmpty>{t('tokens.empty')}</ListEmpty>
+      ) : (
+        <ListGroup>
+          {tokens.data?.tokens.map((tk) => (
+            <ListRow
+              key={tk.id}
+              leading={<KeyRound className="text-muted" aria-hidden />}
+              title={tk.name}
+              description={`${t('tokens.created', { date: formatDate(tk.createdAt) })} · ${tk.lastUsedAt ? t('tokens.lastUsed', { date: formatDateTime(tk.lastUsedAt) }) : t('tokens.unused')}`}
+              actions={
+                <Button variant="ghost" size="icon-sm" aria-label={t('tokens.revoke')} onClick={() => setRevoking(tk)}>
+                  <Trash2 className="size-4" />
+                </Button>
+              }
+            />
+          ))}
+        </ListGroup>
+      )}
       <Dialog open={created !== null} onClose={() => setCreated(null)} title={t('tokens.newTitle')} description={t('tokens.newDescription')}>
         <div className="flex gap-2">
           <Input readOnly value={created ?? ''} onFocus={(e) => e.currentTarget.select()} className="font-mono text-xs" />
@@ -444,7 +454,7 @@ function TokensPanel() {
         description={t('tokens.revokeBody', { name: revoking?.name ?? '' })}
         confirmLabel={t('tokens.revoke')}
       />
-    </Card>
+    </ListSection>
   );
 }
 

@@ -41,8 +41,8 @@ export interface NavTabItem<T extends string = string> {
  *
  * a11y: `role="tablist"` with `aria-selected` tabs and a roving tab stop. ←/→ (Home/End) move the
  * focus, Enter or Space opens the focused tab (manual activation: arrowing through never navigates).
- * More pills than the width holds (phones) scroll sideways, with a fade and a chevron at the clipped
- * edge and the selected pill kept in view.
+ * On a phone a row wider than the screen scrolls sideways, with a fade and a chevron at the clipped
+ * edge and the selected pill kept in view; from `sm` up the pills wrap, nothing scrolls sideways.
  *
  * `bar` (default): the section's row flush under the `PageHeader`, inside the section's max width
  * (`width`: the same as the header's and the same on every tab of the section);
@@ -113,7 +113,12 @@ export function NavTabs<T extends string>({
   const row = (
     <div className="relative">
       {/* -m-1 p-1: room for the focus ring inside the scroll box, the first pill still on the edge */}
-      <div ref={listRef} role="tablist" aria-label={label} className="relative -m-1 flex gap-1.5 overflow-x-auto p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <div
+        ref={listRef}
+        role="tablist"
+        aria-label={label}
+        className="relative -m-1 flex gap-1.5 overflow-x-auto p-1 [scrollbar-width:none] sm:flex-wrap sm:overflow-x-visible [&::-webkit-scrollbar]:hidden"
+      >
         {items.map((it, i) => {
           const selected = i === selectedIndex;
           return (

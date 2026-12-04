@@ -264,7 +264,7 @@ export function AgentGroups({ agents, pending, query, onQueryChange, lead, noMat
         {...(onQueryChange ? { search: { value: query, onChange: onQueryChange, placeholder: t('list.search'), label: t('list.searchLabel') } } : {})}
         actions={
           <>
-            <Button size="sm" icon={<FolderPlus className="size-4" />} onClick={() => actions.create()}>
+            <Button icon={<FolderPlus className="size-4" />} onClick={() => actions.create()}>
               {t('group.create')}
             </Button>
             {layoutMenu.length > 1 && (
@@ -272,7 +272,7 @@ export function AgentGroups({ agents, pending, query, onQueryChange, lead, noMat
                 align="end"
                 items={layoutMenu.slice(1).filter((it, i) => i > 0 || it.type !== 'separator')}
                 trigger={(p) => (
-                  <Button {...p} size="icon-sm" variant="ghost" aria-label={t('group.layout')} title={t('group.layout')}>
+                  <Button {...p} size="icon" variant="ghost" aria-label={t('group.layout')} title={t('group.layout')}>
                     <Ellipsis className="size-4" />
                   </Button>
                 )}
@@ -584,7 +584,7 @@ export function AgentCard({
         e.preventDefault();
         menuButton.current?.click();
       }}
-      className="group relative flex h-full flex-col gap-3 rounded-xl border border-border bg-surface p-4 text-left transition-colors hover:border-accent/60 hover:bg-surface-2/40"
+      className="group relative flex h-full flex-col gap-3 rounded-xl border border-border-faint bg-surface p-4 text-left transition-colors hover:border-border hover:bg-hover"
     >
       <div className="flex items-start gap-3">
         <AgentAvatar agent={agent} size="lg" />

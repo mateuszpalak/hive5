@@ -1,10 +1,10 @@
 import { useState, type ReactNode } from 'react';
-import { Link, useNavigate } from '@tanstack/react-router';
+import { useNavigate } from '@tanstack/react-router';
 import { Bot, Building2, ChevronDown, FolderKanban, Plus, ScrollText, Store } from 'lucide-react';
 import { PickProjectState, useSession, useWsEvent, queryClient } from '@/shell';
-import { Badge, Button, Card, Collapse, CardHeader, EmptyState, Markdown, Spinner, Switch, cn, toast } from '@/ui';
+import { Badge, Button, Card, Collapse, EmptyState, ListEmpty, ListGroup, ListRow, Markdown, Spinner, Switch, cn, toast } from '@/ui';
 import { kKeys, useRules, useSetDisabledGuidelines } from './api';
-import { KnowledgeHeader } from './components';
+import { KNOWLEDGE_CONTENT, KnowledgeHeader, ListSection } from './components';
 import { timeAgo } from './labels';
 import type { DocSummary } from './types';
 import { knowledgeMessages } from './messages';
@@ -42,19 +42,18 @@ export function RulesPage() {
         {rules.isLoading || !rules.data ? (
           <Spinner className="mx-auto my-10 size-5" />
         ) : (
-          <div className="mx-auto w-full max-w-3xl space-y-4 p-4 sm:p-6">
-            <Card>
-              <CardHeader
+          <div className={KNOWLEDGE_CONTENT}>
+            <div className="max-w-3xl space-y-6">
+              <ListSection
                 title={
-                  <span className="inline-flex items-center gap-2">
-                    <FolderKanban className="size-4 text-muted" /> {tr('projectRules')}
-                  </span>
+                  <>
+                    <FolderKanban /> {tr('projectRules')}
+                  </>
                 }
                 description={tr('specificToThisProjectThey')}
                 actions={
                   rules.data.canManage && (
                     <Button
-                      size="sm"
                       variant="primary"
                       icon={<Plus className="size-4" />}
                       onClick={() => void navigate({ to: '/knowledge/new', search: { scope: 'project', projectId: effective, type: 'guideline' } as never })}
@@ -63,13 +62,14 @@ export function RulesPage() {
                     </Button>
                   )
                 }
-              />
-              <RuleList docs={rules.data.projectRules} empty={tr('thisProjectHasNoRules')} />
-            </Card>
+              >
+                <RuleList docs={rules.data.projectRules} empty={tr('thisProjectHasNoRules')} label={tr('projectRules')} />
+              </ListSection>
 
-            <OrgGuidelines projectId={effective} rules={rules.data.orgGuidelines} canManage={rules.data.canManage} />
+              <OrgGuidelines projectId={effective} rules={rules.data.orgGuidelines} canManage={rules.data.canManage} />
 
-            <PreviewCard text={rules.data.text} />
+              <PreviewCard text={rules.data.text} />
+            </div>
           </div>
         )}
       </div>
@@ -77,41 +77,40 @@ export function RulesPage() {
   );
 }
 
-function RuleList({ docs, empty }: { docs: DocSummary[]; empty: string }) {
-  if (docs.length === 0) return <p className="px-4 py-6 text-center text-sm text-muted">{empty}</p>;
+function RuleList({ docs, empty, label }: { docs: DocSummary[]; empty: string; label: string }) {
+  if (docs.length === 0) return <ListEmpty>{empty}</ListEmpty>;
   return (
-    <ul className="divide-y divide-border">
+    <ListGroup aria-label={label}>
       {docs.map((d) => (
-        <li key={d.id}>
-          <RuleRow doc={d} />
-        </li>
+        <RuleRow key={d.id} doc={d} />
       ))}
-    </ul>
+    </ListGroup>
   );
 }
 
+/** one rule as a row of a grouped list (D69): the whole row opens the rule document */
 function RuleRow({ doc, trailing, muted }: { doc: DocSummary; trailing?: ReactNode; muted?: boolean }) {
   return (
-    <div className={cn('flex items-center gap-3 px-4 py-3', muted && 'opacity-60')}>
-      <ScrollText className="size-4 shrink-0 text-muted" />
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <Link to="/knowledge/doc/$docId" params={{ docId: doc.id } as never} className="font-medium hover:underline">
-            {doc.title}
-          </Link>
-          {doc.source === 'marketplace' && (
-            <Badge>
-              <Store className="size-3" /> Marketplace
-            </Badge>
-          )}
-        </div>
-        <p className="line-clamp-1 text-xs text-muted">{doc.excerpt || tr('noContent')}</p>
-        <p className="text-xs text-subtle">
-          {doc.authorName} · {timeAgo(doc.updatedAt)}
-        </p>
-      </div>
-      {trailing}
-    </div>
+    <ListRow
+      to="/knowledge/doc/$docId"
+      params={{ docId: doc.id }}
+      className={cn(muted && 'opacity-60')}
+      leading={<ScrollText className="text-muted" />}
+      title={doc.title}
+      titleExtra={
+        doc.source === 'marketplace' && (
+          <Badge>
+            <Store className="size-3" /> Marketplace
+          </Badge>
+        )
+      }
+      description={
+        <>
+          {doc.authorName} · {timeAgo(doc.updatedAt)} · {doc.excerpt || tr('noContent')}
+        </>
+      }
+      meta={trailing}
+    />
   );
 }
 
@@ -124,48 +123,46 @@ function OrgGuidelines({ projectId, rules, canManage }: { projectId: string; rul
     setDisabled.mutate(disabled, { onError: (err) => toast.error(tr('couldNotChange'), { description: (err as Error).message }) });
   };
   return (
-    <Card>
-      <CardHeader
-        title={
-          <span className="inline-flex items-center gap-2">
-            <Building2 className="size-4 text-muted" /> {tr('organizationRules')}
-          </span>
-        }
-        description={tr('rulesOfTheWholeOrganization')}
-        actions={
-          <div className="flex gap-2">
-            <Button size="sm" variant="outline" icon={<Store className="size-4" />} onClick={() => void navigate({ to: '/marketplace' })}>
-              Marketplace
+    <ListSection
+      title={
+        <>
+          <Building2 /> {tr('organizationRules')}
+        </>
+      }
+      description={tr('rulesOfTheWholeOrganization')}
+      actions={
+        <>
+          <Button variant="outline" icon={<Store className="size-4" />} onClick={() => void navigate({ to: '/marketplace' })}>
+            Marketplace
+          </Button>
+          {hasRole('admin') && (
+            <Button variant="outline" icon={<Plus className="size-4" />} onClick={() => void navigate({ to: '/knowledge/new', search: { scope: 'org', type: 'guideline' } as never })}>
+              {tr('new')}
             </Button>
-            {hasRole('admin') && (
-              <Button size="sm" variant="outline" icon={<Plus className="size-4" />} onClick={() => void navigate({ to: '/knowledge/new', search: { scope: 'org', type: 'guideline' } as never })}>
-                {tr('new')}
-              </Button>
-            )}
-          </div>
-        }
-      />
+          )}
+        </>
+      }
+    >
       {rules.length === 0 ? (
-        <p className="px-4 py-6 text-center text-sm text-muted">{tr('noOrganizationRulesInstallRules')}</p>
+        <ListEmpty>{tr('noOrganizationRulesInstallRules')}</ListEmpty>
       ) : (
-        <ul className="divide-y divide-border">
+        <ListGroup aria-label={tr('organizationRules')}>
           {rules.map((r) => (
-            <li key={r.id}>
-              <RuleRow
-                doc={r}
-                muted={!r.enabled}
-                trailing={
-                  <label className="flex items-center gap-2 text-xs text-muted">
-                    <span className="hidden sm:inline">{r.enabled ? tr('on') : tr('off')}</span>
-                    <Switch checked={r.enabled} onChange={(v) => toggle(r.id, v)} disabled={!canManage || setDisabled.isPending} label={tr('theRuleInTheProject', { title: r.title })} />
-                  </label>
-                }
-              />
-            </li>
+            <RuleRow
+              key={r.id}
+              doc={r}
+              muted={!r.enabled}
+              trailing={
+                <label className="flex items-center gap-2 text-xs text-muted">
+                  <span className="hidden sm:inline">{r.enabled ? tr('on') : tr('off')}</span>
+                  <Switch checked={r.enabled} onChange={(v) => toggle(r.id, v)} disabled={!canManage || setDisabled.isPending} label={tr('theRuleInTheProject', { title: r.title })} />
+                </label>
+              }
+            />
           ))}
-        </ul>
+        </ListGroup>
       )}
-    </Card>
+    </ListSection>
   );
 }
 

@@ -71,7 +71,7 @@ export function useProjectScope(): ProjectScopeState {
 export function ProjectScopeSelect({ state, className }: { state: ProjectScopeState; className?: string }) {
   const { project } = useSession();
   return (
-    <Select aria-label={messages.t('label')} controlSize="sm" className={className ?? 'w-auto'} value={state.scope} onChange={(e) => state.setScope(e.target.value as ProjectScope)}>
+    <Select aria-label={messages.t('label')} className={className ?? 'w-auto'} value={state.scope} onChange={(e) => state.setScope(e.target.value as ProjectScope)}>
       {project && <option value="current">{messages.t('current', { name: project.name })}</option>}
       <option value="all">{messages.t('all')}</option>
       <option value="none">{messages.t('none')}</option>
