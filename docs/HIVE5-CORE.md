@@ -1317,10 +1317,12 @@ server sends depends on the device (`agents/runner.ts`, `#dispatch`):
 - **Headless** (`hive5-core pair --server URL`): device-code flow, schemas in contracts:
   1. `POST /api/runners/pairings {name, os, runnerVersion}` (no auth, rate limited) →
      `{pairingId, userCode "KQ7M-4XPD", verificationUrl, pollToken, intervalSeconds, expiresAt}`
-     (10 min). The CLI prints the code and URL.
+     (10 min). The CLI prints `Approve in Hive5: <verificationUrl>` and the code (PLQ-586; `runner.sh` without a token says the same before it).
   2. The user opens the URL (Settings → Devices → "Pair device", code pre-filled)
-     and approves: `POST /api/runners/pairings/approve {userCode, name?}` (session auth) → device
-     registered for that user/org, `runner.pairing.decided` event.
+     and approves: `POST /api/runners/pairings/approve {userCode, name?, useAsMyDevice?}` (session
+     auth) → device registered for that user/org, owned by the approver, `runner.pairing.decided`
+     event. The approve screen shows the name, system, runner version, requesting address and time;
+     a code that came in a link must be retyped from the machine's screen.
   3. The CLI polls `POST /api/runners/pairings/:pairingId/poll {pollToken}` →
      `pending | approved {device, token} (once) | denied | expired`, stores the token, enables the runner.
 - **Headless with a one-time pairing token** (PLQ-506, D48; a VPS installed with

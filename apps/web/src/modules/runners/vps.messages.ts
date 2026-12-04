@@ -20,7 +20,7 @@ export const vpsMessages = defineMessages(
     'admin.who': 'Admins: {names}',
     'pick.introDesktop':
       'Hive5 connects to the server over SSH with your keys, installs the runner and pairs it. Passwords are never used: the SSH user needs key login and root or passwordless sudo.',
-    'pick.introBrowser': 'You get one command to run on the server. It installs the runner as a system service and pairs it with this org.',
+    'pick.introBrowser': 'You get one command to run on the server. It contains no secret: it installs the runner as a system service, and you approve the server here as your own device.',
     'pick.tailnet': 'Machines in your tailnet',
     'pick.tailnetHint': 'Pick one, or type the address below.',
     'pick.localTailscaleOff': 'Tailscale on this computer is not running, so its machines are not listed.',
@@ -140,7 +140,7 @@ export const vpsMessages = defineMessages(
     'admin.who': 'Administratorzy: {names}',
     'pick.introDesktop':
       'Hive5 połączy się z serwerem przez SSH Twoimi kluczami, zainstaluje runner i go sparuje. Hasła nie są używane: użytkownik SSH potrzebuje logowania kluczem oraz roota albo sudo bez hasła.',
-    'pick.introBrowser': 'Dostaniesz jedno polecenie do uruchomienia na serwerze. Instaluje runner jako usługę systemową i paruje go z tą organizacją.',
+    'pick.introBrowser': 'Dostaniesz jedno polecenie do uruchomienia na serwerze. Nie zawiera sekretu: instaluje runner jako usługę systemową, a serwer zatwierdzasz tutaj jako własne urządzenie.',
     'pick.tailnet': 'Maszyny w Twoim tailnecie',
     'pick.tailnetHint': 'Wybierz jedną albo wpisz adres poniżej.',
     'pick.localTailscaleOff': 'Tailscale na tym komputerze nie działa, więc jego maszyny nie są pokazane.',
