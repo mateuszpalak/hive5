@@ -55,7 +55,8 @@ export function registerLimitRoutes(ctx: ModuleContext, deps: { runs: RunManager
     const user = auth.user(req);
     const pause = await getPause(db, id);
     const run = pause && pause.orgId === org.id ? await repo.getRun(db, pause.runId) : null;
-    if (!pause || !run || !(await access.canRead(user.id, run))) throw notFound(sm('pausedWorkNotFound'));
+    // a pause is about limits and money, not the run's content: whoever may see the run (PLQ-607)
+    if (!pause || !run || (await access.level(user.id, run)) === 'none') throw notFound(sm('pausedWorkNotFound'));
     return { pause };
   });
 
@@ -63,7 +64,7 @@ export function registerLimitRoutes(ctx: ModuleContext, deps: { runs: RunManager
     const { runId } = z.object({ runId: uuid }).parse(req.params);
     const user = auth.user(req);
     const run = await repo.getRun(db, runId);
-    if (!run || !(await access.canRead(user.id, run))) throw notFound(sm('runNotFound'));
+    if (!run || (await access.level(user.id, run)) === 'none') throw notFound(sm('runNotFound'));
     return { pause: await latestPauseOf(db, runId) };
   });
 

@@ -10,6 +10,7 @@ import {
   type AgentInvocationMode,
   type AgentPermissionMode,
   type RunPayerRule,
+  type RunPrivateView,
   type RunStatus,
   type RunTriggerKind,
   type TokenUsage,
@@ -125,8 +126,17 @@ export function formatUsage(u: TokenUsage | null): string {
 }
 
 /** Short preview of a tool input / output for the transcript. */
-/** List title of a run: its `context.runTitle` (e.g. "Mention in #channel: …"), else the prompt. */
-export function runTitle(run: { prompt: string; context?: { runTitle?: unknown } | null }, max = 140): string {
+/** PLQ-607: what a viewer who is not a participant of a run is told about it */
+export function privateRunLabel(view: RunPrivateView): string {
+  return view === 'usage' ? t('run.privateUsage') : t('run.privateStatus');
+}
+
+/**
+ * List title of a run: its `context.runTitle` (e.g. "Mention in #channel: …"), else the prompt;
+ * "Private: …" for a run the viewer sees without its content (PLQ-607).
+ */
+export function runTitle(run: { prompt: string; context?: { runTitle?: unknown } | null; privateView?: RunPrivateView | undefined }, max = 140): string {
+  if (run.privateView) return privateRunLabel(run.privateView);
   const title = run.context?.runTitle;
   return preview(typeof title === 'string' && title.trim() ? title : run.prompt, max);
 }

@@ -154,20 +154,19 @@ describe('agent decisions in Inbox', () => {
     expect(again.ref?.['count']).toBe('2');
   });
 
-  it('a channel run: an admin who may read it is not addressed in Inbox but may act on the run page', async () => {
+  it('a channel run: its decisions are for its participants only (PLQ-607), not for readers of the channel or admins', async () => {
     const channel = (await api<{ channel: ChannelSummary }>('POST', '/api/chat/channels', bartek.token, { name: `dinbox-${Date.now()}`, kind: 'public' })).body.channel;
     const runId = await longRun(bartek, channel.id);
     const d = await agents().recordDecision({ runId, decision: decision() });
-    // dorota is not a member of the channel: not addressed, may read the run, may not act
-    expect(await flowItem(dorota.token, runId)).toBeNull();
-    const asDorota = await api<RunDecisionsResponse>('GET', `/api/agents/runs/${runId}/decisions`, dorota.token);
-    expect(asDorota.status).toBe(200);
-    expect(asDorota.body.actionable).toEqual([]);
-    expect((await api('POST', `/api/agents/decisions/${d.id}/confirm`, dorota.token)).status).toBe(403);
-    // ala (admin) reads it and may act
-    expect(await flowItem(ala.token, runId)).toBeNull();
-    const asAla = await api<RunDecisionsResponse>('GET', `/api/agents/runs/${runId}/decisions`, ala.token);
-    expect(asAla.body.actionable).toEqual([d.id]);
+    // dorota reads the channel, ala is an admin: neither is addressed nor reads the decisions
+    for (const who of [dorota, ala]) {
+      expect(await flowItem(who.token, runId)).toBeNull();
+      expect((await api('GET', `/api/agents/runs/${runId}/decisions`, who.token)).status).toBe(404);
+      expect((await api('POST', `/api/agents/decisions/${d.id}/confirm`, who.token)).status).toBe(404);
+    }
+    // bartek started it: he reads and acts
+    const asBartek = await api<RunDecisionsResponse>('GET', `/api/agents/runs/${runId}/decisions`, bartek.token);
+    expect(asBartek.body.actionable).toEqual([d.id]);
   });
 });
 

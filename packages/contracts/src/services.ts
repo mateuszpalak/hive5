@@ -263,8 +263,9 @@ export interface AgentsService {
   getAgent(agentId: Id): Promise<Agent | null>;
   getAgentBySlug(orgId: Id, slug: string): Promise<Agent | null>;
   /**
-   * May this user see the run (prompt, transcript, result)? The acting user and org admins always;
-   * runs started from a channel/DM only for people who can read that channel.
+   * May this user read the run's content (prompt, transcript, result)? Only its participants
+   * (PLQ-607, D11): the acting user, the executor, the members of the DM it ran in, and people it
+   * was shared with. Org admins and channel readers do not.
    */
   canReadRun(userId: Id, runId: Id): Promise<boolean>;
   listAgents(orgId: Id): Promise<Agent[]>;

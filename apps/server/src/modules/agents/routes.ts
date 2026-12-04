@@ -13,13 +13,13 @@ import type {
 } from '@hive/contracts';
 import type { FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { approvalRisk, reviewLineOfRun, roleAtLeast, summarizeActivity, type AgentRunContext, type Id } from '@hive/contracts';
+import { approvalRisk, reviewLineOfRun, roleAtLeast, summarizeActivity, type AgentRunContext, type Id, type OrgRole } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, forbidden, notFound, sm } from '../../sdk.ts';
 import { activityFromEvents, type ActivityEvent } from './activity.ts';
 import { getRunLongFlow, listDecisions } from './decide-and-report.ts';
 import type { DecisionReport } from './decision-report.ts';
-import { createRunAccess } from './access.ts';
+import { createRunAccess, redactRun } from './access.ts';
 import { agentOwnerId, capabilitiesFor, describeRestrictions, invocationPolicyOf } from './policy.ts';
 import { lastDays, runTotals, usageReport } from './usage.ts';
 import type { ApprovalCenter } from './approvals.ts';
@@ -81,12 +81,30 @@ export function registerRoutes(
   const member = { preHandler: auth.requireOrgRole('member') };
   const signedIn = { preHandler: auth.requireUser };
   const access = createRunAccess(ctx);
-  /** over-fetch so that filtering out private runs still fills a page */
+  /**
+   * over-fetch so that filtering out runs the viewer may not see still fills a page; runs they see
+   * without being a participant come without their content (PLQ-607, `privateView`)
+   */
   const visibleRuns = async (userId: Id, role: Parameters<typeof access.filter>[2], filter: Parameters<typeof repo.listRuns>[1]) => {
     const limit = filter.limit ?? 30;
     const rows = await repo.listRuns(db, { ...filter, limit: Math.min(limit * 4, 200) });
-    return repo.withPayers(db, (await access.filter(userId, rows, role)).slice(0, limit));
+    const seen = (await access.levels(userId, rows, role)).slice(0, limit);
+    return repo.withPayers(
+      db,
+      seen.map(({ run, level }) => (level === 'content' ? run : redactRun(run, level))),
+    );
   };
+
+  /** PLQ-607: a status line a run set (`set_status`) is part of its work: only who may read that run sees it */
+  const withVisibleStatusLines = <A extends { statusLine?: { runId: Id | null } | null }>(agents: A[], userId: Id, role: OrgRole | null): Promise<A[]> =>
+    Promise.all(
+      agents.map(async (a) => {
+        const runId = a.statusLine?.runId;
+        if (!runId) return a;
+        const run = await repo.getRun(db, runId);
+        return run && (await access.canRead(userId, run, role)) ? a : { ...a, statusLine: null };
+      }),
+    );
 
   /** Load an agent and check the caller belongs to its org. */
   async function agentFor(req: FastifyRequest, viewer = true): Promise<{ agent: AgentDetails; role: Awaited<ReturnType<typeof auth.assertOrgRole>> }> {
@@ -99,14 +117,23 @@ export function registerRoutes(
     return { agent, role };
   }
 
+  /** a run whose content the caller may read (PLQ-607: its participants), else 404 */
   async function runFor(req: FastifyRequest) {
+    const found = await runSeenBy(req);
+    if (found.level !== 'content') throw notFound(sm('runNotFound'));
+    return found;
+  }
+
+  /** a run the caller may see at all, with what they may see of it (content or a private view) */
+  async function runSeenBy(req: FastifyRequest) {
     const { runId } = idParam('runId').parse(req.params) as { runId: Id };
     const user = auth.user(req);
     const run = await repo.getRun(db, runId);
     if (!run) throw notFound(sm('runNotFound'));
     const role = await auth.getOrgRole(user.id, run.orgId);
-    if (!role || !(await access.canRead(user.id, run, role))) throw notFound(sm('runNotFound'));
-    return { run, role, user };
+    const level = role ? await access.level(user.id, run, role) : 'none';
+    if (!role || level === 'none') throw notFound(sm('runNotFound'));
+    return { run, role, user, level };
   }
 
   const canEdit = (agent: AgentDetails, userId: Id, role: string) => agent.authorId === userId || agentOwnerId(agent) === userId || roleAtLeast(role as 'member', 'admin');
@@ -120,7 +147,8 @@ export function registerRoutes(
 
   app.get('/', member, async (req) => {
     const org = auth.org(req);
-    return { agents: await repo.listAgents(db, org.id, auth.user(req).id) } satisfies AgentsResponse;
+    const userId = auth.user(req).id;
+    return { agents: await withVisibleStatusLines(await repo.listAgents(db, org.id, userId), userId, org.role) } satisfies AgentsResponse;
   });
 
   app.post('/', member, async (req, reply) => {
@@ -140,7 +168,8 @@ export function registerRoutes(
     const userId = auth.user(req).id;
     const recentRuns = await visibleRuns(userId, role, { agentId: agent.id, limit: 10 });
     const usage30d = canSeeUsage(agent, userId, role) ? await service.usage.totals({ orgId: agent.orgId, agentId: agent.id, ...lastDays(30) }) : null;
-    return { agent: { ...agent, usage30d }, runs: recentRuns } satisfies AgentDetailResponse;
+    const [shown] = await withVisibleStatusLines([agent], userId, role);
+    return { agent: { ...(shown ?? agent), usage30d }, runs: recentRuns } satisfies AgentDetailResponse;
   });
 
   /** PLAN §15.1 p.8: usage of the agent per day and per run (owner and admins) */
@@ -261,8 +290,9 @@ export function registerRoutes(
 
   /**
    * Idea W1: one-line summaries ("5 steps · Files, Terminal · 12 s") of the runs behind agent
-   * replies on a chat page. Same visibility as reading the run (access.ts: a DM's runs only for
-   * its members, admins included); runs the viewer may not read are simply left out.
+   * replies on a chat page. Steps and tools only for those who may read the run (access.ts, its
+   * participants); a reader of the channel who is not one gets "worked 12 s" without the steps
+   * (`private: true`, PLQ-607 b1); runs the viewer may not see at all are left out.
    */
   app.get('/runs/summaries', member, async (req) => {
     const q = z.object({ ids: z.string().max(40 * 60) }).parse(req.query);
@@ -278,12 +308,16 @@ export function registerRoutes(
     const org = auth.org(req);
     const userId = auth.user(req).id;
     const inOrg = (await repo.getRuns(db, ids)).filter((r) => r.orgId === org.id);
-    const visible = await access.filter(userId, inOrg, org.role);
+    const seen = await access.levels(userId, inOrg, org.role);
+    const visible = seen.filter((s) => s.level === 'content').map((s) => s.run);
     const events = await repo.listSummaryEvents(
       db,
       visible.map((r) => r.id),
     );
-    const summaries = visible.map((run) => {
+    const privateSummaries = seen
+      .filter((s) => s.level !== 'content')
+      .map(({ run }) => ({ ...summarizeActivity([], { id: run.id, status: run.status, startedAt: run.startedAt, finishedAt: run.finishedAt }), private: true }));
+    const readable = visible.map((run) => {
       const rows = activityFromEvents(
         run.id,
         (events.get(run.id) ?? []).map((e) => ({ seq: e.seq, data: e.data as ActivityEvent, createdAt: e.createdAt })),
@@ -294,7 +328,7 @@ export function registerRoutes(
       const review = reviewLineOfRun(run);
       return review ? { ...summary, review } : summary;
     });
-    return { summaries };
+    return { summaries: [...readable, ...privateSummaries] };
   });
 
   /**
@@ -324,7 +358,20 @@ export function registerRoutes(
   });
 
   app.get('/runs/:runId', signedIn, async (req) => {
-    const { run } = await runFor(req);
+    const { run, level, role } = await runSeenBy(req);
+    // PLQ-607: someone who may see the run but not its content gets its status (and, admins and the
+    // agent's owner, its error and usage): no events, approvals, restrictions or worktree
+    if (level !== 'content') {
+      const [agent, [withPayer]] = await Promise.all([repo.getAgent(db, run.agentId, auth.user(req).id), repo.withPayers(db, [run])]);
+      const [shown] = agent ? await withVisibleStatusLines([agent], auth.user(req).id, role) : [null];
+      return {
+        run: redactRun(withPayer ?? run, level),
+        agent: shown ?? null,
+        events: [],
+        approvals: [],
+        live: runs.get(run.id)?.finished === false,
+      } satisfies AgentRunDetailResponse;
+    }
     const q = z.object({ after: z.coerce.number().int().min(-1).default(-1) }).parse(req.query);
     const [events, agent, pending] = await Promise.all([
       repo.listRunEvents(db, run.id, q.after),
@@ -333,9 +380,10 @@ export function registerRoutes(
     ]);
     const restrictions = describeRestrictions(capabilitiesFor(run.provenance, run.actingUserId));
     const [withPayer] = await repo.withPayers(db, [run]);
+    const [shown] = agent ? await withVisibleStatusLines([agent], auth.user(req).id, role) : [null];
     return {
       run: withPayer ?? run,
-      agent,
+      agent: shown ?? null,
       events,
       approvals: pending,
       live: runs.get(run.id)?.finished === false,
@@ -375,7 +423,8 @@ export function registerRoutes(
   });
 
   app.post('/runs/:runId/cancel', signedIn, async (req) => {
-    const { run, role, user } = await runFor(req);
+    // an admin stops a run without reading it (PLQ-607: admins see usage and status, not content)
+    const { run, role, user } = await runSeenBy(req);
     // the executor of a handed-off run may stop work on their account at any time (PLAN §5a)
     if (run.actingUserId !== user.id && run.executorUserId !== user.id && !roleAtLeast(role, 'admin')) {
       throw forbidden(sm('runCancelledPersonWhoStartedExecutor'));

@@ -15,6 +15,7 @@ import {
   Globe,
   Hand,
   ListChecks,
+  Lock,
   NotebookPen,
   Search,
   SquareTerminal,
@@ -38,8 +39,9 @@ const { t: tr } = runMessages;
  * Idea W1. Under an agent's reply in chat: the run behind it in one collapsed line
  * ("5 steps · Files, Terminal · 12 s"), live while the agent works. The disclosure opens the
  * steps (the activity rows of the run page) with times and the tool inputs / outputs, and links
- * to the full run. Visibility is the server's: a run the viewer may not read has no summary and
- * the block is not shown.
+ * to the full run. Visibility is the server's: a run the viewer may not see has no summary and
+ * the block is not shown; a reader of the channel who is not a participant of the run gets
+ * "Worked 12 s" without the steps (PLQ-607, `private`).
  */
 
 const ACTIVE: readonly RunStatus[] = ['queued', 'running', 'blocked', 'waiting_for_runner'];
@@ -94,9 +96,11 @@ function WorkBlock({ runId, streaming }: { runId: string; streaming: boolean }) 
   const [liveStatus, setLiveStatus] = useState<RunStatus | null>(null);
   const status: RunStatus = liveStatus ?? base?.status ?? 'running';
   const active = base !== null && (streaming || ACTIVE.includes(status));
+  // PLQ-607: not a participant of the run: its status and time only, no stream and no steps
+  const hidden = base?.private === true;
 
   // live: the run's own stream (the same topic and access rule as the run page)
-  useWsTopic(active ? `agent.run:${runId}` : null);
+  useWsTopic(active && !hidden ? `agent.run:${runId}` : null);
   useWsEvent('agent.activity.row', (p) => {
     if (p.runId === runId) setLiveRows((m) => new Map(m).set(p.row.id, p.row));
   });
@@ -106,7 +110,7 @@ function WorkBlock({ runId, streaming }: { runId: string; streaming: boolean }) 
   });
 
   // rows: fetched while the run is live (counts stay right) or once the steps are opened
-  const activityQ = useRunActivity(runId, base !== null && (active || open));
+  const activityQ = useRunActivity(runId, base !== null && !hidden && (active || open));
   const rows = useMemo(() => mergeActivity(activityQ.data ?? [], liveRows), [activityQ.data, liveRows]);
 
   // the reply finished streaming: the final rows and times come from the server
@@ -120,6 +124,7 @@ function WorkBlock({ runId, streaming }: { runId: string; streaming: boolean }) 
 
   const now = useNow(active);
   if (!base) return null;
+  if (hidden) return <PrivateWorkLine summary={{ ...base, status }} active={active} now={now} />;
   // PLQ-577 (D60, a1): the run waits for a device of its payer: say so (with the countdown and "Hand off…")
   if (status === 'waiting_for_runner') return <WaitingForDevice runId={runId} />;
   const summary: AgentRunWorkSummary = activityQ.data || liveRows.size ? summarizeActivity(rows, { id: runId, status, startedAt: base.startedAt, finishedAt: base.finishedAt }) : { ...base, status };
@@ -229,6 +234,30 @@ function SummaryLine({ summary: s, active, open, now, panelId, onToggle }: { sum
       {time && <Sep className="tabular-nums">{time}</Sep>}
       <ChevronRight className={cn('size-3.5 shrink-0 text-subtle transition-transform duration-150', open && 'rotate-90')} aria-hidden />
     </button>
+  );
+}
+
+/** PLQ-607 (PLQ-604 b1): "Worked 12 s" under a reply for someone who is not a participant of the run */
+function PrivateWorkLine({ summary: s, active, now }: { summary: AgentRunWorkSummary; active: boolean; now: number }) {
+  const failed = !active && s.status === 'failed';
+  const cancelled = !active && s.status === 'cancelled';
+  const time = shortDuration(spanMs(s.startedAt, active ? null : s.finishedAt, now));
+  return (
+    <div className="mt-1 max-w-2xl" data-testid="agent-work-private">
+      <p className="-ml-1.5 inline-flex max-w-full min-w-0 items-center gap-1.5 px-1.5 py-0.5 text-xs text-muted" title={tr('work.privateHint')}>
+        <StateIcon active={active} blocked={false} failed={failed} cancelled={cancelled} errors={0} />
+        <span className="min-w-0 truncate font-medium text-fg">{active ? tr('work.working') : time ? tr('work.worked', { time }) : tr('work.workedNoTime')}</span>
+        {failed && <Sep className="text-danger">{tr('work.failed')}</Sep>}
+        {cancelled && <Sep>{tr('work.cancelled')}</Sep>}
+        <Sep>
+          <span className="inline-flex items-center gap-1">
+            <Lock className="size-3 shrink-0" aria-hidden />
+            {tr('work.private')}
+          </span>
+        </Sep>
+        <span className="sr-only">{tr('work.privateHint')}</span>
+      </p>
+    </div>
   );
 }
 
