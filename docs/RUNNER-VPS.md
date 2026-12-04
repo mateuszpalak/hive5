@@ -239,3 +239,87 @@ owners:
 A tagged device has no user identity and its node key does not expire by default (Tailscale's
 rule for tagged devices); remove it in the Tailscale admin console and in Settings → Devices when
 the VPS goes away.
+
+## Releasing hive5-core (maintainers, PLQ-579)
+
+What the installer downloads, and how a new hive5-core reaches it. Settings → Devices → "Add VPS",
+the self-host card "Run agents on this server's host" and `runner.sh` without `--binary` all get
+the binary this way; nothing else publishes it.
+
+### Where it is published
+
+`https://hive5.run` is the Cloudflare Worker `hive5-landing` (`apps/landing`, `wrangler.toml`).
+`runner.sh` itself is a static file of that site (`apps/landing/public/runner.sh`, published by
+`npm run landing:deploy`); `/download/*` is served from the R2 bucket `hive5-downloads`
+(`apps/landing/src/downloads.ts`). `runner.sh` reads:
+
+| URL | content |
+|---|---|
+| `/download/core/LATEST` | one line: the release name `<crate version>-g<commit>`, e.g. `0.3.0-g1a2b3c4d5e` (cached 60 s) |
+| `/download/core/<release>/hive5-core-x86_64-unknown-linux-musl` | static binary for x86_64 (cached as immutable) |
+| `/download/core/<release>/hive5-core-aarch64-unknown-linux-musl` | static binary for aarch64 / arm64 (cached as immutable) |
+| `/download/core/<release>/SHA256SUMS` | `sha256sum` lines for both binaries (cached as immutable) |
+
+`HIVE5_BASE_URL` points `runner.sh` at another origin (a local mirror in tests).
+
+### How the checksum is checked
+
+`runner.sh` accepts only a release name of the form `<semver>[-<build>]`, downloads the binary
+for `uname -m` and `SHA256SUMS` into a temporary directory, takes the one line for that file
+(`<64 hex>  hive5-core-<triple>`), compares it with `sha256sum` of the download and stops with
+"checksum mismatch ... nothing was installed" when they differ. Then the binary must run
+(`--version`) before it replaces `/usr/local/bin/hive5-core`. The checksum guards against a
+broken or swapped file on the way; the binary and `SHA256SUMS` come from the same origin, so the
+trust anchor is the hive5.run domain (HTTPS) and the R2 bucket's credentials.
+
+### Versions
+
+- The version lives in `crates/hive5-core/Cargo.toml` (mirrored in `Cargo.lock` and
+  `schema/hive5-core.openrpc.json`, which a test compares). Bump the minor version whenever the
+  runner protocol or the daemon's JSON-RPC gains something a server or the desktop relies on;
+  0.3.0 is the D60 protocol (`judge`, `result_snapshots` with `review.git` / `run.snapshot`,
+  `provider_status` with `device.providers`).
+- A bump matters beyond the label: a starting daemon (and the desktop app) reuses a running
+  hive5-core whose version is the same or newer (`process.rs` `take_over`, `HIVE5-CORE.md` §12),
+  so without a bump a new sidecar keeps an old daemon running.
+- The server does not compare version numbers: it uses what the device announces in its hello
+  (`RUNNER_FEATURES`). A device without a D60 feature gets "update the Hive5 app" answers (the
+  judge: `device_outdated`; a result review: an error naming the older version), and Settings →
+  Devices shows "runner <version>" from the hello.
+- The desktop sidecar is built from `crates/hive5-core` at the commit of the desktop build
+  (`scripts/build-core-sidecar.ts`, `.github/workflows/release.yml`, `packaging/arch/release.sh`),
+  so it always has the crate version of that commit. A desktop device gets a new hive5-core only
+  with a new desktop build; bump the desktop version (`apps/desktop/package.json`,
+  `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`) when the sidecar changes.
+
+### Who builds and how
+
+The owner (or a maintainer with the Cloudflare account), on a Linux machine with Docker and a
+logged-in Wrangler (`npx wrangler login` or `CLOUDFLARE_API_TOKEN`), from a clean checkout of
+`origin/main` after the change is merged. Not GitHub Actions: `.github/workflows/release.yml`
+(a `v*` tag or a manual run) builds the desktop bundles and attaches glibc `hive5-core-<triple>.tar.gz`
+archives to a draft GitHub release; it does not write the R2 files `runner.sh` reads.
+
+```bash
+cd ~/plq/hive && git fetch origin && git checkout --detach origin/main
+# 1. build both architectures (one container, no emulation needed) and check them,
+#    into ~/plq/hive-dist/core/<release>/ and ~/plq/hive-dist/core/LATEST
+sg docker -c 'packaging/core/release.sh'
+# 2. optional: the installer end to end against a throwaway server (never a real one),
+#    see apps/landing/README.md
+HIVE5_TEST_SERVER=http://127.0.0.1:3591 packaging/core/test-runner-sh.sh ~/plq/hive-dist/core
+# 3. publish: both binaries and SHA256SUMS, then core/LATEST last
+sg docker -c 'packaging/core/release.sh --upload-only'
+# 4. when runner.sh (or anything else in apps/landing) changed since the last deploy
+npm run landing:deploy
+# 5. check what a VPS will get
+curl -fsSL https://hive5.run/download/core/LATEST
+curl -fsSL "https://hive5.run/download/core/$(curl -fsSL https://hive5.run/download/core/LATEST)/SHA256SUMS"
+curl -fsSL https://hive5.run/runner.sh | head -n 3
+```
+
+`release.sh --upload-only` refuses a commit that is not on `origin/main`, a build that is not the
+one in `LATEST`, a `.dirty` build and a release name already published with other checksums.
+
+Existing runners do not update themselves: run `sudo sh runner.sh --upgrade` on each VPS (or the
+"Add VPS" command again; it keeps the pairing). Desktop devices update with the desktop app.

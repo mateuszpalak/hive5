@@ -15,6 +15,10 @@
 #   HIVE5_TEST_SERVER_IN_DOCKER  the same server as a container reaches it
 #                                (default: HIVE5_TEST_SERVER with host.docker.internal)
 #   HIVE5_TEST_MIRROR_PORT       port of the local download mirror (default 3592)
+#   HIVE5_TEST_DOCKER_NETWORK    a docker network for the test containers instead of reaching the
+#                                host (for a host whose firewall drops container -> host traffic):
+#                                the mirror then runs as a container on it, and the server must be
+#                                reachable on it too (set HIVE5_TEST_SERVER_IN_DOCKER)
 #   DOCKER                       docker command (default docker)
 # shellcheck disable=SC2015,SC2001 # `A && ok || die` pairs; indented output
 set -euo pipefail
@@ -28,6 +32,14 @@ server=${HIVE5_TEST_SERVER:-http://127.0.0.1:3591}
 server_in=${HIVE5_TEST_SERVER_IN_DOCKER:-$(printf '%s' "$server" | sed -E 's#//(127\.0\.0\.1|localhost)#//host.docker.internal#')}
 mirror_port=${HIVE5_TEST_MIRROR_PORT:-3592}
 mirror_in=http://host.docker.internal:$mirror_port
+net=${HIVE5_TEST_DOCKER_NETWORK:-}
+net_args=(--add-host host.docker.internal:host-gateway)
+mirror_c=''
+if [[ -n "$net" ]]; then
+  net_args=(--network "$net")
+  mirror_c=hive5-runner-e2e-mirror-$$
+  mirror_in=http://$mirror_c:$mirror_port
+fi
 docker=${DOCKER:-docker}
 release=$(head -n1 "$dist/LATEST")
 
@@ -71,10 +83,19 @@ wait_online() { # <name> <want true|false>
 # --- download mirror: <mirror>/download/core/... --------------------------------------------------
 mkdir -p "$work/mirror/download"
 cp -R "$dist" "$work/mirror/download/core"
-python3 -m http.server "$mirror_port" --bind 127.0.0.1 --directory "$work/mirror" >"$work/mirror.log" 2>&1 &
-mirror_pid=$!
-for _ in $(seq 1 20); do curl -fsS "http://127.0.0.1:$mirror_port/download/core/LATEST" >/dev/null 2>&1 && break; sleep 0.25; done
-curl -fsS "http://127.0.0.1:$mirror_port/download/core/LATEST" >/dev/null || die "mirror did not start"
+if [[ -n "$net" ]]; then
+  chmod -R a+rX "$work"
+  containers+=("$mirror_c")
+  $docker run -d --name "$mirror_c" --network "$net" -v "$work/mirror:/srv:ro" python:3-alpine \
+    python3 -m http.server "$mirror_port" --directory /srv >/dev/null
+  mirror_get() { $docker exec "$mirror_c" wget -q -O- "http://127.0.0.1:$mirror_port/download/core/LATEST"; }
+else
+  python3 -m http.server "$mirror_port" --bind 127.0.0.1 --directory "$work/mirror" >"$work/mirror.log" 2>&1 &
+  mirror_pid=$!
+  mirror_get() { curl -fsS "http://127.0.0.1:$mirror_port/download/core/LATEST"; }
+fi
+for _ in $(seq 1 20); do mirror_get >/dev/null 2>&1 && break; sleep 0.25; done
+mirror_get >/dev/null || die "mirror did not start"
 
 # --- images ---------------------------------------------------------------------------------------
 step "images"
@@ -96,7 +117,7 @@ ok "debian:bookworm image with systemd, git, bubblewrap"
 c=hive5-runner-e2e-$$
 containers+=("$c")
 $docker run -d --name "$c" --privileged --cgroupns=host --tmpfs /run --tmpfs /run/lock \
-  --add-host host.docker.internal:host-gateway -v "$script:/runner.sh:ro" hive5-runner-e2e-systemd >/dev/null
+  "${net_args[@]}" -v "$script:/runner.sh:ro" hive5-runner-e2e-systemd >/dev/null
 for _ in $(seq 1 40); do
   state=$($docker exec "$c" systemctl is-system-running 2>/dev/null || true)
   [[ "$state" == running || "$state" == degraded ]] && break
@@ -195,7 +216,7 @@ fi
 step "ubuntu:24.04 without systemd (--no-start), $other, token via HIVE5_PAIRING_TOKEN"
 c2=hive5-runner-e2e-ubuntu-$$
 containers+=("$c2")
-$docker run -d --name "$c2" --platform "$other" --add-host host.docker.internal:host-gateway -v "$script:/runner.sh:ro" ubuntu:24.04 sleep infinity >/dev/null
+$docker run -d --name "$c2" --platform "$other" "${net_args[@]}" -v "$script:/runner.sh:ro" ubuntu:24.04 sleep infinity >/dev/null
 $docker exec "$c2" sh -c 'apt-get update -q >/dev/null && DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends curl ca-certificates >/dev/null'
 token2=$(mint "e2e-ubuntu")
 out=$($docker exec -e HIVE5_BASE_URL="$mirror_in" -e HIVE5_PAIRING_TOKEN="$token2" "$c2" sh /runner.sh --server "$server_in" --no-start --name ignored-name 2>&1) || { echo "$out"; die "install failed"; }
@@ -218,7 +239,7 @@ mkdir -p "$work/mirror/download/core/9.9.9"
 cp "$dist/$release"/hive5-core-* "$work/mirror/download/core/9.9.9/"
 sed 's/^./0/' "$dist/$release/SHA256SUMS" | sed 's/^0/f/' >"$work/mirror/download/core/9.9.9/SHA256SUMS"
 echo 9.9.9 >"$work/mirror/download/core/LATEST"
-$docker run -d --name "$c3" --add-host host.docker.internal:host-gateway -v "$script:/runner.sh:ro" ubuntu:24.04 sleep infinity >/dev/null
+$docker run -d --name "$c3" "${net_args[@]}" -v "$script:/runner.sh:ro" ubuntu:24.04 sleep infinity >/dev/null
 $docker exec "$c3" sh -c 'apt-get update -q >/dev/null && DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends curl ca-certificates >/dev/null'
 set +e
 out=$($docker exec -e HIVE5_BASE_URL="$mirror_in" "$c3" sh /runner.sh --server "$server_in" --no-start 2>&1)

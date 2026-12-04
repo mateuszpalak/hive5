@@ -3,6 +3,9 @@
 # Every bundle contains the Hive5 Core sidecar (crates/hive5-core, built per target first and passed
 # as `bundle.externalBin` through src-tauri/tauri.sidecar.conf.json, docs/HIVE5-CORE.md §12); the
 # plain hive5-core binaries are attached too (headless runners: `hive5-core pair --server …`).
+# The binaries https://hive5.run/runner.sh installs (static musl, R2 core/<release>/) do not come
+# from this workflow: packaging/core/release.sh builds and uploads them (docs/RUNNER-VPS.md,
+# "Releasing hive5-core").
 # Windows: hive5-core talks over a per-user named pipe (owner-only DACL, remote clients rejected)
 # and runs terminals through ConPTY, so the Windows app ships the sidecar too.
 #
