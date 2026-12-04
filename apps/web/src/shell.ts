@@ -130,3 +130,6 @@ export {
   type ReviewFindingsPanelProps,
 } from './app/review-findings/ReviewFindingsPanel';
 export { reviewFindingsMessages } from './app/review-findings/messages';
+/** PLQ-600 (PLQ-596 e1, D57): the one "Decide and report" form (agent start, workflow default and start) */
+export { checkDecideAndReport, decideAndReportDraft, DecideAndReportFields, planAnswer, type DecideAndReportCheck, type DecideAndReportDraft, type PlanContext } from './app/DecideAndReport';
+export { decideAndReportMessages } from './app/decide-and-report.messages';
