@@ -604,6 +604,11 @@ export interface AgentRun {
   provenance?: RunProvenance | null;
   /** PLQ-414: whose Claude limit pays for the run ("on the limit of: …"), filled by the API */
   payer?: RunPayer;
+  /**
+   * PLQ-609: the project the run worked for (its own `projectId`, else its task's, workflow run's
+   * or channel's project; null = no project). Run lists filter by it. Absent on older servers.
+   */
+  projectId?: Id | null;
 }
 
 /** one item of a run's stream; inferred from `agentRunEventSchema` (run-events.ts, PLQ-515) */
