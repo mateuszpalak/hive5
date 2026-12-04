@@ -142,18 +142,31 @@ fenced in the prompt as data. Nothing is written to the database.
 ## Service & events
 
 `WorkflowsService`: `startRun`, `approveGate`, `getRun` (+ merged: `cancelRun`, `getDefinition`,
-`getDefinitionBySlug`, `listRuns`). Events: `workflow.run.updated` (topic + org), `workflow.step.updated`
-(topic), `workflow.approval.requested|decided`, plus `workflow.definition.changed` (org) and
-`workflow.artifact.created` (topic). Topic authorizer `workflow.run` = member of the run's org.
+`getDefinitionBySlug`, `listRuns`). Events: `workflow.run.updated` (topic; the org gets a status-only
+copy), `workflow.step.updated` (topic), `workflow.approval.requested|decided` and
+`workflow.review.decided` (topic; the org gets a copy without the comment), plus
+`workflow.definition.changed` (org) and `workflow.artifact.created` (topic). Topic authorizer
+`workflow.run` = a participant of the run (`participants.ts`).
 
-**Who reads a workflow run (D66 c1, planned in PLQ-608).** Today `GET /runs`, `GET /runs/:runId` and
-the `workflow.run:<id>` topic are open to every member of the run's org. With PLQ-608 the run list
-shows existence and status per project (D66 e2, the project filter itself lands with PLQ-609),
-while the run page (step outputs, artifacts) and the live topic are only for participants: the
-starter, the workflow author, people with a gate role on that run (D17) and step executors. A
-step's transcript follows the agents rule (payer and executor, PLQ-607). Admins see status, usage
-and cost. Gates are still decided only on the run page (D7), so every gate decider is a
-participant.
+**Who reads a workflow run (D66 c1, PLQ-608).** `GET /runs` lists every run of the org (filter
+`projectId=<id>` or `projectId=none`; the web defaults to the current project, D66 e2) and every
+member sees that a run exists and its status. The run page (`GET /runs/:runId`: context, step input,
+output and log, gates, artifacts), the `workflow.run:<id>` topic and adding an artifact are only for
+participants (`participants.ts`, one SQL predicate `store.participantSql` plus live checks):
+
+- the starter and the acting user (payer, D9);
+- the workflow author;
+- people with a gate role on the run (D17): approvers, deciders the gate rules name (people and
+  roles, stored when the gate opened or matching now) and anyone who decided a gate;
+- step executors: the executor of a handed-off step, a step's payer, the assignee of a human task
+  step (stored `assigneeId` or the task's current assignee) and whoever completed a step by hand.
+
+Everyone else (admins included, d1) gets `restricted: true` with the run's status, timing and step
+statuses only; admins also see the error and may still cancel. The admin override (an admin may
+decide any gate) is not a gate role: an admin the gate does not name sees the status only, like
+for any other run (D66 "no admin override"). A step's transcript follows the agents rule (payer and
+executor, PLQ-607). The Dashboard shows a finished run's error only to participants and admins and
+new artifacts only to participants. The service `listRuns` (server-side callers) is unchanged.
 
 ## Dependencies on other modules (all optional, resolved at call time)
 

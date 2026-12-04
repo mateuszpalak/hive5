@@ -148,6 +148,19 @@ export function canAgentRead(doc: KnowledgeDoc, orgId: Id, agentId: Id, actingUs
   return true;
 }
 
+/**
+ * PLQ-610: is the run in a private conversation (DM / group DM)? When the channel cannot be
+ * checked (no chat module, channel gone) it counts as private: an agent memory then waits for the
+ * person instead of reaching the team (safe default).
+ */
+async function isPrivateConversation(c: HiveToolsContext): Promise<boolean> {
+  const channelId = c.context.channelId;
+  if (!channelId) return false;
+  const chat = c.services.optional('chat');
+  const channel = chat ? await chat.getChannel(channelId).catch(() => null) : null;
+  return !channel || channel.kind === 'dm' || channel.kind === 'group_dm';
+}
+
 export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
   const agentActor: Actor = { kind: 'agent', id: c.agent.id };
   const caps = c.capabilities ?? FULL_CAPABILITIES;
@@ -378,7 +391,7 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
     defineTool({
       name: 'remember',
       description:
-        'Remember a lasting fact: about the user you act for (about=user, e.g. preferences), or your own conclusion for the future (about=agent: the shared agent memory, visible to the whole team that talks to you; do not save private matters from a private conversation there).',
+        'Remember a lasting fact: about the user you act for (about=user, e.g. preferences), or your own conclusion for the future (about=agent: the shared agent memory, visible to the whole team that talks to you). In a private conversation (DM / group DM) an about=agent memory is only a suggestion: the person you talk to decides whether the team sees it, keeps it personal or drops it.',
       // internal memory only: no external side effects, so it never needs an approval
       readOnly: true,
       inputSchema: z.object({
@@ -392,13 +405,28 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
         const refused = memoryRefusal(input.about);
         if (refused) return fail(refused);
         const owner = input.about === 'user' ? { kind: 'user' as const, id: c.actingUserId } : { kind: 'agent' as const, id: c.agent.id };
-        const item = await knowledge.remember({ orgId: c.orgId, owner, content: input.content, tags: input.tags });
+        // PLQ-610 (D66, amends D10): from a private conversation the shared memory waits for the person who asked
+        const pending = owner.kind === 'agent' && (await isPrivateConversation(c));
+        const item = await knowledge.remember({
+          orgId: c.orgId,
+          owner,
+          content: input.content,
+          tags: input.tags,
+          projectId: c.context.projectId ?? null,
+          sourceRunId: c.runId,
+          ...(pending ? { pendingFor: c.actingUserId } : {}),
+        });
+        if (pending)
+          return ok({
+            remembered: { id: item.id, about: input.about, status: 'waiting_for_person' },
+            note: 'This conversation is private, so the memory is not shared yet: the person you talk to decides on your profile, under Memory ("Save for the team", "Keep personal" or "Discard"). Tell them briefly. Until then no run uses it.',
+          });
         return ok({ remembered: { id: item.id, about: input.about } });
       },
     }),
     defineTool({
       name: 'recall',
-      description: 'Recall remembered facts about the user and/or your own conclusions (optionally filtered by a query).',
+      description: 'Recall remembered facts about the user and/or your own conclusions (optionally filtered by a query). Memories from the current project come first.',
       readOnly: true,
       inputSchema: z.object({
         query: z.string().max(500).optional(),
@@ -417,11 +445,19 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
         const items = (
           await Promise.all(
             owners.map((owner) =>
-              knowledge.recall({ orgId: c.orgId, owner, limit: input.limit, ...(input.query ? { query: input.query } : {}), ...(owner.kind === 'agent' && sharedOnly ? { sharedOnly } : {}) }),
+              knowledge.recall({
+                orgId: c.orgId,
+                owner,
+                limit: input.limit,
+                ...(input.query ? { query: input.query } : {}),
+                ...(owner.kind === 'agent' && sharedOnly ? { sharedOnly } : {}),
+                // PLQ-610: the current project ranks first (no filter)
+                ...(defaultProjectId ? { projectId: defaultProjectId } : {}),
+              }),
             ),
           )
         ).flat();
-        return ok({ memories: items.map((m) => ({ id: m.id, about: m.owner.kind, content: m.content, tags: m.tags, createdAt: m.createdAt })) });
+        return ok({ memories: items.map((m) => ({ id: m.id, about: m.owner.kind, content: m.content, tags: m.tags, createdAt: m.createdAt, ...(m.projectId ? { projectId: m.projectId } : {}) })) });
       },
     }),
     defineTool({

@@ -554,6 +554,7 @@ export const SERVER_MESSAGES_PL: ServerTranslation<typeof SERVER_MESSAGES_EN> = 
   taskMarkedAssigneePersonWhoStarted: 'Zadanie może oznaczyć osoba przypisana, osoba, która uruchomiła workflow, lub administrator',
   stepReviewedPersonWhoStartedRun: 'Krok może przejrzeć osoba, która uruchomiła workflow, lub administrator',
   onlyStarterOrAdminCancels: 'Anulować może tylko osoba, która uruchomiła workflow, lub administrator',
+  runPrivateParticipantsOnly: 'Do tego przebiegu mogą dodawać tylko osoby, które biorą w nim udział',
   onlyStarterOrAdminRetries: 'Ponowić może tylko osoba, która uruchomiła workflow, lub administrator',
   onlyStarterOrAdminSkipsReviewer: 'Recenzenta może pominąć tylko osoba, która uruchomiła przebieg, albo administrator',
   reviewerSkippedInApp: 'Recenzenta pomija człowiek w aplikacji Hive5, nie przez token API',

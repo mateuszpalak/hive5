@@ -314,16 +314,58 @@ export async function updateRun(
   return row!;
 }
 
+/**
+ * PLQ-608 (D66, PLQ-604 c1): who takes part in a workflow run. Only participants read the run page
+ * (context, step input / output / log, artifacts, gate comments) and subscribe to the live topic
+ * `workflow.run:<id>`; everyone else in the org (admins included, d1) sees that the run exists and
+ * its status. Admins also see the run's error.
+ *
+ * A participant is:
+ * - the person who started the run, or the person whose account its agent steps use (`acting_user_id`);
+ * - the workflow's author (`workflows.created_by`);
+ * - a person with a gate role on the run: an approver or decider of one of its gates (stored when
+ *   the gate opened, or named now by the gate's rules) or anyone who decided one. The admin
+ *   override (an admin may decide any gate) is not a gate role;
+ * - a step executor: the executor of a handed-off step, the payer of a step, the assignee of a
+ *   human task step (stored `assigneeId`, or the task's current assignee), or whoever completed
+ *   a step by hand.
+ */
+export function participantSql(db: Queryable, userId: Id) {
+  return db`(
+    (r.started_by_kind = 'user' AND r.started_by_id = ${userId}::uuid)
+    OR r.acting_user_id = ${userId}::uuid
+    OR EXISTS (SELECT 1 FROM workflows pw WHERE pw.id = r.workflow_id AND pw.created_by = ${userId}::uuid)
+    OR EXISTS (
+      SELECT 1 FROM workflow_approvals pa
+      WHERE pa.run_id = r.id
+        AND (${userId}::uuid = ANY(pa.approver_ids) OR ${userId}::uuid = ANY(pa.decider_ids) OR pa.decided_by = ${userId}::uuid
+             OR EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(pa.decisions) = 'array' THEN pa.decisions ELSE '[]'::jsonb END) pd
+                        WHERE pd ->> 'userId' = ${userId}::text)))
+    OR EXISTS (
+      SELECT 1 FROM jsonb_each(CASE WHEN jsonb_typeof(r.context -> 'stepExecutors') = 'object' THEN r.context -> 'stepExecutors' ELSE '{}'::jsonb END) pe
+      WHERE pe.value ->> 'executorUserId' = ${userId}::text)
+    OR EXISTS (
+      SELECT 1 FROM workflow_steps ps
+      WHERE ps.run_id = r.id
+        AND (ps.meta ->> 'assigneeId' = ${userId}::text OR ps.meta ->> 'payerId' = ${userId}::text OR ps.output ->> 'completedBy' = ${userId}::text))
+  )`;
+}
+
+/**
+ * `projectId: null` = runs without a project. `participant`: whether `viewerId` takes part in the
+ * run (`participantSql`; without a viewer: false).
+ */
 export async function listRunRows(
   db: Queryable,
-  input: { orgId: Id; workflowId?: Id; taskId?: Id; status?: string; statuses?: string[]; projectId?: Id | 'none'; limit?: number; before?: string },
-): Promise<(RunRow & { workflowName: string })[]> {
-  return db<(RunRow & { workflowName: string })[]>`
-    SELECT r.*, w.name AS workflow_name FROM workflow_runs r JOIN workflows w ON w.id = r.workflow_id
+  input: { orgId: Id; workflowId?: Id; taskId?: Id; status?: string; statuses?: string[]; projectId?: Id | null; limit?: number; before?: string; viewerId?: Id },
+): Promise<(RunRow & { workflowName: string; participant: boolean })[]> {
+  return db<(RunRow & { workflowName: string; participant: boolean })[]>`
+    SELECT r.*, w.name AS workflow_name, ${input.viewerId ? participantSql(db, input.viewerId) : db`false`} AS participant
+    FROM workflow_runs r JOIN workflows w ON w.id = r.workflow_id
     WHERE r.org_id = ${input.orgId}
       ${input.workflowId ? db`AND r.workflow_id = ${input.workflowId}` : db``}
       ${input.taskId ? db`AND r.task_id = ${input.taskId}` : db``}
-      ${input.projectId === 'none' ? db`AND r.project_id IS NULL` : input.projectId ? db`AND r.project_id = ${input.projectId}` : db``}
+      ${input.projectId ? db`AND r.project_id = ${input.projectId}` : input.projectId === null ? db`AND r.project_id IS NULL` : db``}
       ${input.status ? db`AND r.status = ${input.status}` : db``}
       ${input.statuses ? db`AND r.status IN ${db(input.statuses)}` : db``}
       ${input.before ? db`AND r.started_at < ${input.before}` : db``}

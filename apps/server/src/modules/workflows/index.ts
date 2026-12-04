@@ -2,6 +2,7 @@ import type { ModuleContext } from '../../sdk.ts';
 import './types.ts';
 import { workflowsDashboard } from './dashboard.ts';
 import { registerRoutes } from './routes.ts';
+import { isRunParticipant } from './participants.ts';
 import { createWorkflowsModule } from './service.ts';
 import * as store from './store.ts';
 import type { WorkflowEngine } from './engine.ts';
@@ -24,12 +25,13 @@ export async function register(ctx: ModuleContext): Promise<void> {
   ctx.services.provide('workflows', mod.service);
   workflowsInternals.set(ctx.services, { engine: mod.engine, ctx });
 
-  // live run diagram subscription: any member of the run's org
+  // live run diagram subscription: only the run's participants (PLQ-608, D66; admins included only as participants)
   ctx.bus.registerTopicAuthorizer('workflow.run', async (userId, topic) => {
     const runId = topic.slice('workflow.run:'.length);
     if (!/^[0-9a-f-]{36}$/i.test(runId)) return false;
     const run = await store.getRunRow(ctx.db, runId);
-    return !!run && (await ctx.auth.getOrgRole(userId, run.orgId)) !== null;
+    if (!run || (await ctx.auth.getOrgRole(userId, run.orgId)) === null) return false;
+    return isRunParticipant(ctx, run, userId);
   });
 
   registerRoutes(ctx, mod);
