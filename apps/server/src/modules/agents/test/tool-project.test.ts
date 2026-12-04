@@ -67,7 +67,7 @@ async function messagesIn(channelId: Id): Promise<string[]> {
 
 beforeAll(async () => {
   pluginsDir = await writeFakePlugins();
-  t = await createTestApp({ modules: ['chat', 'agents'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'sdk' } });
+  t = await createTestApp({ modules: ['chat', 'agents', 'dashboard'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'sdk' } });
   t.services.provide('tasks', fakeTasks);
   ala = await t.login('ala@example.com', 'Ala Kowalska');
   orgId = (await t.identity.listOrgs(ala.user.id))[0]!.id;
@@ -146,6 +146,19 @@ describe('PLQ-614: agent tools stay inside the run project', () => {
     const ownById = await callTool({ projectId: shopId, channelId: docsChannel }, 'post_message', { body: 'reply by id', channelId: docsChannel });
     expect(ownById.error).toBe(false);
     expect(await messagesIn(docsChannel)).toEqual(expect.arrayContaining(['reply here', 'reply by id']));
+  });
+
+  it('the Dashboard filters runs by the run project column, not only the context', async () => {
+    // a channel run has no projectId in its context: the column (from the channel) puts it in Shop
+    const channelRun = await callTool({ channelId: shopChannel }, 'get_task', { taskId: shopTask.id });
+    expect(channelRun.run.projectId).toBe(shopId);
+    const activity = async (projectId: Id) => {
+      const res = await t.app.inject({ method: 'GET', url: `/api/dashboard?projectId=${projectId}`, headers: t.bearer(ala.token) });
+      expect(res.statusCode).toBe(200);
+      return res.json<{ activity: { key: string; projectId: Id | null }[] }>().activity;
+    };
+    expect(await activity(shopId)).toContainEqual(expect.objectContaining({ key: `agent_run:${channelRun.run.id}`, projectId: shopId }));
+    expect((await activity(docsId)).map((a) => a.key)).not.toContain(`agent_run:${channelRun.run.id}`);
   });
 
   it('a run without a project keeps the old behaviour', async () => {
