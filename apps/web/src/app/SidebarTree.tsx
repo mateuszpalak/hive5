@@ -304,8 +304,8 @@ export function SidebarTreeGroup(props: SidebarTreeGroupProps) {
           menuButton.current?.click();
         }}
         className={cn(
-          'group/head flex h-6 cursor-pointer items-center gap-1 rounded-md pr-1 pl-0.5 text-xs font-semibold tracking-wide text-sidebar-muted uppercase transition-colors select-none hover:text-sidebar-fg',
-          rowDrag && isOver && kind !== 'auto' && 'bg-sidebar-hover text-sidebar-fg ring-1 ring-accent/60',
+          'group/head flex h-6 cursor-pointer items-center gap-1 rounded-md pr-1 pl-0.5 text-xs font-medium text-sidebar-muted transition-colors select-none hover:text-sidebar-fg',
+          rowDrag && isOver && kind !== 'auto' && 'bg-hover text-sidebar-fg ring-1 ring-accent/60',
         )}
       >
         <span aria-hidden className="grid size-4 shrink-0 place-items-center">
@@ -314,7 +314,7 @@ export function SidebarTreeGroup(props: SidebarTreeGroupProps) {
         {renaming && onRename ? <RenameInput initial={name} onDone={onRename} /> : <span className="min-w-0 flex-1 truncate">{name}</span>}
         {collapsed && badge > 0 && (
           <span aria-hidden>
-            <CountBadge count={badge} className="h-4 min-w-4 px-1 text-[10px] shadow-none" />
+            <CountBadge count={badge} tone="quiet" />
           </span>
         )}
         {menu && menu.length > 0 && !renaming && (
@@ -333,7 +333,7 @@ export function SidebarTreeGroup(props: SidebarTreeGroupProps) {
                   tabIndex={-1}
                   aria-label={shellMessages.t('tree.optionsOf', { name })}
                   title={shellMessages.t('tree.options')}
-                  className="grid size-5 place-items-center rounded text-sidebar-muted opacity-0 transition-opacity group-hover/head:opacity-100 hover:bg-sidebar-hover hover:text-sidebar-ink aria-expanded:opacity-100 pointer-coarse:opacity-100"
+                  className="grid size-5 place-items-center rounded text-sidebar-muted opacity-0 transition-opacity group-hover/head:opacity-100 hover:bg-hover hover:text-sidebar-ink aria-expanded:opacity-100 pointer-coarse:opacity-100"
                 >
                   <Ellipsis className="size-3.5" />
                 </button>
@@ -454,8 +454,8 @@ export function SidebarTreeItem({ id, groupId, kind, active, icon, label, name, 
         menuButton.current?.click();
       }}
       className={cn(
-        'group/row flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-[3px] text-left text-sm transition-colors outline-none select-none focus-visible:ring-2 focus-visible:ring-ring',
-        active ? 'bg-sidebar-active text-sidebar-ink' : 'hover:bg-sidebar-hover',
+        'group/row flex w-full cursor-pointer items-center gap-2 min-h-control-md rounded-lg px-2 py-0.5 text-left text-sm transition-colors outline-none select-none focus-visible:ring-2 focus-visible:ring-ring',
+        active ? 'bg-selected text-sidebar-ink' : 'hover:bg-hover',
         muted && !active && 'text-sidebar-muted',
         isDragging && 'opacity-30',
       )}
@@ -494,7 +494,7 @@ export function SidebarTreeItem({ id, groupId, kind, active, icon, label, name, 
 /** The row (or group heading) following the pointer while dragging. */
 export function SidebarTreeOverlay({ icon, label, heading }: { icon?: ReactNode; label: ReactNode; heading?: boolean }) {
   return (
-    <div className={cn('flex w-60 cursor-grabbing items-center gap-2 px-2', heading ? 'h-7 text-xs font-semibold tracking-wide text-sidebar-fg uppercase' : 'py-[3px] text-sm text-sidebar-ink')}>
+    <div className={cn('flex w-60 cursor-grabbing items-center gap-2 px-2', heading ? 'h-7 text-xs font-medium text-sidebar-fg' : 'py-1 text-sm text-sidebar-ink')}>
       {heading ? (
         <ChevronDown aria-hidden className="size-3.5 text-sidebar-muted" />
       ) : (
@@ -521,7 +521,7 @@ export function SidebarTreeMore({ hidden, expanded, onToggle }: { hidden: number
       tabIndex={-1}
       onClick={onToggle}
       onKeyDown={toggle}
-      className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-[3px] text-left text-sm text-sidebar-muted transition-colors outline-none hover:bg-sidebar-hover hover:text-sidebar-fg focus-visible:ring-2 focus-visible:ring-ring"
+      className="flex w-full cursor-pointer items-center gap-2 min-h-control-md rounded-lg px-2 py-0.5 text-left text-sm text-sidebar-muted transition-colors outline-none hover:bg-hover hover:text-sidebar-fg focus-visible:ring-2 focus-visible:ring-ring"
     >
       <span className="flex size-5 shrink-0 items-center justify-center">
         <ChevronDown className={cn('size-4 transition-transform', expanded && 'rotate-180')} />

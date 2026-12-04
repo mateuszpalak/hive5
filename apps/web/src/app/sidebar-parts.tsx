@@ -7,7 +7,7 @@ import { shellMessages } from './messages';
 /** Building blocks for module sidebar sections (consistent look). */
 export function SidebarHeading({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (
-    <div className="group flex items-center justify-between px-2 pb-1 text-xs font-semibold tracking-wide text-sidebar-muted uppercase">
+    <div className="group flex items-center justify-between px-2 pb-1 text-xs font-medium text-sidebar-muted">
       <span>{children}</span>
       {action}
     </div>
@@ -20,7 +20,7 @@ export function SidebarItem({ active, icon, label, trailing, onClick, muted }: {
       type="button"
       onClick={onClick}
       className={cn(
-        'flex w-full items-center gap-2 rounded-md px-2 py-[3px] text-left text-sm transition-colors',
+        'flex w-full items-center gap-2 min-h-control-md rounded-lg px-2 py-0.5 text-left text-sm transition-colors',
         active ? 'bg-selected text-sidebar-ink' : 'hover:bg-hover',
         muted && !active && 'text-sidebar-muted',
       )}
@@ -50,7 +50,7 @@ export function SidebarLink({
   active: boolean;
   icon?: ReactNode;
   label: ReactNode;
-  /** honey counter on the right (unread, waiting, updates); hidden at 0 */
+  /** quiet honey counter on the right (unread, waiting, updates); hidden at 0 */
   count?: number;
   onClick?: () => void;
 }) {
@@ -61,13 +61,13 @@ export function SidebarLink({
       {...(onClick ? { onClick } : {})}
       aria-current={active ? 'page' : undefined}
       className={cn(
-        'flex w-full items-center gap-2 rounded-md px-2 py-[3px] text-left text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+        'flex w-full items-center gap-2 min-h-control-md rounded-lg px-2 py-0.5 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
         active ? 'bg-selected text-sidebar-ink' : 'hover:bg-hover',
       )}
     >
       {icon && <span className="flex size-5 shrink-0 items-center justify-center text-sidebar-muted [&>svg]:size-4">{icon}</span>}
       <span className="min-w-0 flex-1 truncate">{label}</span>
-      {count ? <CountBadge count={count} /> : null}
+      {count ? <CountBadge count={count} tone="quiet" /> : null}
     </Link>
   );
 }
@@ -162,7 +162,7 @@ export function SidebarMore({ hidden, expanded, onToggle }: { hidden: number; ex
       type="button"
       aria-expanded={expanded}
       onClick={onToggle}
-      className="flex w-full items-center gap-2 rounded-md px-2 py-[3px] text-left text-sm text-sidebar-muted transition-colors hover:bg-hover hover:text-sidebar-fg"
+      className="flex w-full items-center gap-2 min-h-control-md rounded-lg px-2 py-0.5 text-left text-sm text-sidebar-muted transition-colors hover:bg-hover hover:text-sidebar-fg"
     >
       <span className="flex size-5 shrink-0 items-center justify-center">
         <ChevronDown className={cn('size-4 transition-transform', expanded && 'rotate-180')} />
