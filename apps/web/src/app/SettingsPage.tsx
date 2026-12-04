@@ -541,6 +541,7 @@ const MODULE_GROUP: Record<string, PanelGroup> = {
   team: 'team',
   'ai-accounts': 'agents',
   'agents-autonomy': 'agents',
+  'agents-chain-brake': 'agents',
   'agents-network': 'agents',
   devices: 'agents',
   a2a: 'agents',

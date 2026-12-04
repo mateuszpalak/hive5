@@ -1,12 +1,12 @@
 import { createRoute, lazyRouteComponent } from '@tanstack/react-router';
-import { Bot, FolderGit2, Gauge, Globe, LayoutTemplate, OctagonPause, ShieldCheck, Sparkles, Users } from 'lucide-react';
+import { Bot, FolderGit2, Gauge, Globe, LayoutTemplate, OctagonPause, ShieldCheck, SlidersHorizontal, Sparkles, Users } from 'lucide-react';
 import { defineWebModule } from '@/shell';
 import { useAgentsWaiting } from './tabs';
 import { AgentsRealtime } from './Realtime';
 import { AiAccountsPanel } from './AiAccountsPanel';
 import { LearningRealtime, ProposalDecisionSlot, ReplyStyleSettingsCard } from './learning';
 import { ChatApprovals } from './ChatApprovals';
-import { AgentAutonomyPanel, ChatLimitCards, LimitGuardRealtime, LimitNoticeActions } from './limit-guard';
+import { AgentAutonomyPanel, CHAIN_BRAKE_TAB, ChainBrakePanel, ChannelChainBrakeRow, ChatLimitCards, LimitGuardRealtime, LimitNoticeActions } from './limit-guard';
 import { AgentWorkBlock } from './WorkBlock';
 import { ChatReviewCard, ReviewRealtime } from './review/ReviewCards';
 import { ChatCodeReviewCard } from './review/CodeReview';
@@ -61,16 +61,27 @@ export default defineWebModule({
       order: 10,
       component: AiAccountsPanel,
     },
-    // F12 / F7: the chain brake (org default, channel overrides) and the limit pause: admins
+    // PLQ-430: the org autonomy level: admins (PLQ-601: the chain brake has its own tab)
     {
       id: 'agents-autonomy',
       get label() {
         return t('settings.autonomy');
       },
-      icon: Gauge,
+      icon: SlidersHorizontal,
       order: 15,
       minRole: 'admin',
       component: AgentAutonomyPanel,
+    },
+    // F12 / F7: the chain brake (org default, channel exceptions) and the limit pause note: admins
+    {
+      id: CHAIN_BRAKE_TAB,
+      get label() {
+        return t('settings.chainBrake');
+      },
+      icon: Gauge,
+      order: 15,
+      minRole: 'admin',
+      component: ChainBrakePanel,
     },
     // PLQ-555 (D53): the egress allowlist of agent runs (org list, project overrides): admins
     {
@@ -202,7 +213,11 @@ export default defineWebModule({
       { id: 'agents.autonomy', order: 90, component: ChannelAutonomySlot },
     ],
     // PLQ-464: the same level with its picker in the channel's options (the "Channel details" dialog, D61)
-    'channel.options': [{ id: 'agents.autonomy', order: 10, component: ChannelAutonomyOptions }],
+    'channel.options': [
+      { id: 'agents.autonomy', order: 10, component: ChannelAutonomyOptions },
+      // PLQ-601: the channel's chain brake, read-only, with the link to Settings → Chain brake
+      { id: 'agents.chain-brake', order: 12, component: ChannelChainBrakeRow },
+    ],
     'project.settings': [{ id: 'agents.autonomy', order: 10, component: ProjectAutonomySlot }],
     // F8: the diff of an agent's instruction proposal in Skrzynka
     // PLQ-438: a "Plan first" plan, decided in place (approve / revise / reject)
