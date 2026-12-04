@@ -15,6 +15,7 @@ import type {
   WorkflowStep,
   WorkflowStepStatus,
 } from '@hive/contracts';
+import { runDeviceHold } from '@hive/contracts';
 import { parseRunLongFlow, parseStoredSettings } from './long-flow.ts';
 import type { AgentOpinion, ChecklistItem, GateCard, GateRuleLevels } from './gate-rules.ts';
 import type { Queryable } from '../../sdk.ts';
@@ -427,6 +428,19 @@ export async function listRevisions(db: Queryable, runId: Id): Promise<WorkflowR
     SELECT id, from_node AS node_id, status, started_at FROM workflow_runs WHERE revision_of = ${runId} ORDER BY started_at`;
 }
 
+/** PLQ-578: the latest attempt of every node of these runs that is blocked or waits for a review, by run. */
+export async function openStepsOfRuns(db: Queryable, runIds: Id[]): Promise<Map<Id, StepRow[]>> {
+  const out = new Map<Id, StepRow[]>();
+  if (!runIds.length) return out;
+  const rows = await db<StepRow[]>`
+    SELECT * FROM (
+      SELECT DISTINCT ON (run_id, node_id) * FROM workflow_steps WHERE run_id IN ${db(runIds)}
+      ORDER BY run_id, node_id, attempt DESC
+    ) latest WHERE status IN ('blocked', 'needs_review')`;
+  for (const r of rows) out.set(r.runId, [...(out.get(r.runId) ?? []), r]);
+  return out;
+}
+
 /** Latest attempt of every node of a run. */
 export async function latestSteps(db: Queryable, runId: Id): Promise<StepRow[]> {
   return db<StepRow[]>`
@@ -497,7 +511,11 @@ export function toStep(row: StepRow): WorkflowStep & { nodeKind: string; meta: J
   };
 }
 
-export function toRunView(row: RunRow, steps: StepRow[], workflowName: string, revisions: WorkflowRunRevisionRef[] = []): WorkflowRunView {
+/**
+ * `holdSteps`: the steps `deviceHold` is computed from (default: `steps`); run lists pass no steps
+ * but the open steps of their blocked runs (`openStepsOfRuns`).
+ */
+export function toRunView(row: RunRow, steps: StepRow[], workflowName: string, revisions: WorkflowRunRevisionRef[] = [], holdSteps: StepRow[] = steps): WorkflowRunView {
   return {
     id: row.id,
     workflowId: row.workflowId,
@@ -521,6 +539,7 @@ export function toRunView(row: RunRow, steps: StepRow[], workflowName: string, r
     flowId: row.flowId ?? row.id,
     revisionOf: revisionOfRow(row),
     revisions,
+    deviceHold: runDeviceHold(row.status, holdSteps),
   };
 }
 
