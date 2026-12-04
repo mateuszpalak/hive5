@@ -126,8 +126,14 @@ export interface ResultReview {
   revisionRunId: Id | null;
   merge: ResultMerge | null;
   versions: ResultVersion[];
-  /** can the viewer accept / revise / commit (a person in the app who may read the runs) */
+  /** can the viewer comment on lines and revise (a person in the app who may read the runs) */
   canDecide: boolean;
+  /**
+   * PLQ-618 (D28, D66): can the viewer accept the latest version and create the commit: a person in
+   * the app who started a run of the review or took it over in a handoff. Others who may read it
+   * (DM members, people it is shared with) comment and revise only.
+   */
+  canAccept: boolean;
   createdAt: IsoDate;
   updatedAt: IsoDate;
 }
@@ -270,6 +276,7 @@ export const resultReviewSchema = conforms<ResultReview>()(
       .nullable(),
     versions: z.array(versionSchema).max(10_000),
     canDecide: z.boolean(),
+    canAccept: z.boolean(),
     createdAt: isoDateSchema,
     updatedAt: isoDateSchema,
   }),

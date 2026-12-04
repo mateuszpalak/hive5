@@ -21,7 +21,7 @@ import {
 } from '@hive/contracts';
 import type { Localizable, ModuleContext, Queryable } from '../../sdk.ts';
 import { conflict, forbidden, HttpError, notFound, sm } from '../../sdk.ts';
-import { createRunAccess } from './access.ts';
+import { createRunAccess, runParticipants } from './access.ts';
 import * as repo from './repo.ts';
 import { ReviewGit, ReviewGitError, resultRef, reviewGitFor } from './review-git.ts';
 import type { AgentRunDetails } from './types.ts';
@@ -462,6 +462,7 @@ export class ResultReviews {
         reviewers: reviewers.get(v.version) ?? [],
       })),
       canDecide: viewer.client !== 'api' && row.status !== 'merged',
+      canAccept: viewer.client !== 'api' && row.status !== 'merged' && isReviewStarter(runs, viewer.id),
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
     };
@@ -499,8 +500,15 @@ export class ResultReviews {
     return { row: found.row, latest, runs: found.runs };
   }
 
+  /** PLQ-618: accepting and committing write to the payer's branch: only a run's starter or executor */
+  async #acceptable(reviewId: Id, actor: ReviewActor, orgId: Id, version: number): Promise<{ row: ReviewRow; latest: VersionRow }> {
+    const found = await this.#decidable(reviewId, actor, orgId, version);
+    if (!isReviewStarter(found.runs, actor.id)) throw forbidden(sm('resultAcceptStarterOnly'));
+    return found;
+  }
+
   async accept(reviewId: Id, actor: ReviewActor, orgId: Id, version: number): Promise<ResultReview> {
-    const { row, latest } = await this.#decidable(reviewId, actor, orgId, version);
+    const { row, latest } = await this.#acceptable(reviewId, actor, orgId, version);
     if (row.status === 'revising') refuse(sm('agentRevisingWait'));
     if (row.status === 'accepted') refuse(sm('versionAlreadyAccepted', { version }));
     const { db } = this.#ctx;
@@ -579,7 +587,7 @@ export class ResultReviews {
 
   /** Commit the accepted latest version to the task branch, push it for a pull request when it has a remote. */
   async merge(reviewId: Id, actor: ReviewActor, orgId: Id, version: number): Promise<ResultReview> {
-    const { row, latest } = await this.#decidable(reviewId, actor, orgId, version);
+    const { row, latest } = await this.#acceptable(reviewId, actor, orgId, version);
     const versionCount = latest.version;
     if (!canMergeResult({ status: row.status, acceptedVersion: row.acceptedVersion, latestVersion: versionCount })) refuse(sm('acceptLatestFirst'));
     const { db } = this.#ctx;
@@ -641,6 +649,18 @@ export class ResultReviews {
       { audience: direct ? { users: people } : { org: row.orgId } },
     );
   }
+}
+
+/**
+ * PLQ-618 (D28, D66 a2): who accepts a review's result and creates its commit, which writes to the
+ * payer's repository and branch: the person who started (pays for, D9) a run that worked in the
+ * review's worktree, or the executor of a handed-off one. A "Revise" turn (`context.review`) does
+ * not count: whoever may read the review (DM / group DM members, people or channels it is shared
+ * with) can ask for one ("Add an instruction", D67 f1) without becoming able to accept. They read,
+ * comment on lines and revise.
+ */
+export function isReviewStarter(runs: readonly { actingUserId: Id; executorUserId?: Id | null; context: AgentRunContext }[], userId: Id): boolean {
+  return runs.some((run) => !run.context.review && runParticipants(run).includes(userId));
 }
 
 /** a git failure of a review as an HTTP error: the worktree is gone (410) or its device is out of reach (503, PLQ-572) */
