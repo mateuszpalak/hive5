@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Lock, OctagonPause, Plus, Trash2 } from 'lucide-react';
 import { parseStopPattern, type AgentStopRule, type Id, type StopRuleInfo, type StopRulesListing } from '@hive/contracts';
-import { api, useServerCapability, useSession } from '@/shell';
+import { api, ProjectOverrideRow, useServerCapability, useSession, type ProjectSlotProps } from '@/shell';
 import { Badge, Button, Card, CardHeader, Field, Input, Select, Spinner, toast } from '@/ui';
 import { relativeTime } from './format';
 import { rulesMessages } from './rules.messages';
@@ -242,5 +242,30 @@ export function StopRulesPanel() {
         </Card>
       )}
     </div>
+  );
+}
+
+/** PLQ-602 `project.settings`: the project's own stop rules, read only, with a link to Settings → Stop rules. */
+export function ProjectStopRulesSummary({ projectId }: ProjectSlotProps) {
+  const supported = useServerCapability('stop-rules') !== false;
+  const query = useStopRules();
+  if (!supported) return null;
+  const own = query.data?.custom.filter((r) => r.projectId === projectId) ?? [];
+  return (
+    <ProjectOverrideRow icon={OctagonPause} title={t('stop.title')} tab="agents-stop-rules" state={query.isLoading ? 'loading' : query.data ? 'ready' : 'error'}>
+      {own.length ? (
+        <ul className="flex flex-wrap gap-1">
+          {own.map((r) => (
+            <li key={r.id} className="min-w-0">
+              <Badge tone="neutral" title={r.pattern} className="max-w-full [overflow-wrap:anywhere]">
+                {r.label}
+              </Badge>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-xs text-muted">{t('stop.projectNone')}</p>
+      )}
+    </ProjectOverrideRow>
   );
 }

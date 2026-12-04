@@ -3,7 +3,7 @@ import { ShieldCheck, Workflow } from 'lucide-react';
 import { defineWebModule } from '@/shell';
 import { usePendingApprovals, useWorkflowsRealtime } from './api';
 import { ChatGateCard } from './ChatGateCard';
-import { GateRulesSettings } from './GateRulesSettings';
+import { GateRulesSettings, ProjectGateRulesSummary } from './GateRulesSettings';
 import { workflowsMessages } from './messages';
 import { TaskGateRules } from './TaskGateRules';
 import { validateWorkflowsSearch, WorkflowsPage } from './WorkflowsPage';
@@ -25,6 +25,8 @@ export default defineWebModule({
     'task.panel': [{ id: 'workflows.gate-rules', order: 10, component: TaskGateRules }],
     // a gate posted into the chat: summary + "Open and decide" (decided on the run page)
     'chat.message.after': [{ id: 'workflows.gate-summary', order: 20, component: ChatGateCard }],
+    // PLQ-602: the project's extra gate rules, read only, in the project dialog (edited in Settings → Gate rules)
+    'project.settings': [{ id: 'workflows.gate-rules', order: 40, component: ProjectGateRulesSummary }],
   },
   routes: (parent) => [
     createRoute({ getParentRoute: () => parent, path: '/workflows', component: WorkflowsPage, validateSearch: validateWorkflowsSearch }),
