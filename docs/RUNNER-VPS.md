@@ -44,11 +44,20 @@ paragraph below says what works today. A self-hosted server registers its own ho
      --project <projectId>=/var/lib/hive5/repos/<repo>
    ```
 
-   Without a token it pairs interactively: `curl -fsSL https://hive5.run/runner.sh | sudo sh -s --
-   --server https://hive.example.com` prints a code that you confirm in Settings → Devices.
-   Planned (D64, PLQ-586): this becomes the browser's default, a command with no secret in it
-   that prints an "Approve in Hive5" link; the device code is not a secret, it grants nothing
-   without a signed-in approval.
+   **Without any secret** (PLQ-586, the default of "Add server (VPS)" in the browser and of the
+   host card): `curl -fsSL https://hive5.run/runner.sh | sudo sh -s -- --server
+   https://hive.example.com [--name N]` starts the device-code pairing (`HIVE5-CORE.md` §10.2)
+   and prints an **"Approve in Hive5"** link and a short code. Open the link signed in to Hive5
+   (or type the code into the dialog that showed the command), check the name, system and
+   requesting address, retype the code when you came through the link, and approve: the machine
+   becomes **your** device. Approved from the dialog or card that showed the command, it is also
+   your `my-device` target (`useAsMyDevice`, you just ran the command yourself); approved through
+   the link or Settings → Devices → "Pair with a code" alone, "Use it as my device" is off by
+   default (someone could talk you into typing their code).
+   Neither the command nor the code is a secret: approving needs a signed-in person, codes expire
+   after 10 minutes, and runner.sh waits for the approval. The one-time token stays as an explicit
+   fallback ("Use a one-time token instead") for a machine where nobody can open the link, and for
+   joining a tailnet (the auth key must travel with the token).
 3. Log in to Claude Code as the service user, once: `sudo -iu hive5 claude` (then `/login`).
    Planned (D64, PLQ-589): "Log in to Claude" in Hive5 starts the login on the device through a
    runner job; you open claude.ai and paste the code it shows into Hive5. The credentials are
@@ -59,7 +68,7 @@ paragraph below says what works today. A self-hosted server registers its own ho
    repositories) when you run the installer again, or in the Hive5 app.
 
 The device appears in Settings → Devices, owned by the admin who created the token (with
-interactive pairing: owned by the person who confirmed the code). It is not a `my-device` target
+device-code pairing: owned by the person who approved the code). It is not a `my-device` target
 unless the token or the confirmation said so (`useAsMyDevice`, also switchable later in Settings →
 Devices): agents run there when their run target is that device (`device:<id>`), or when it is
 the owner's preferred device (Settings → Devices → "Make preferred"). Under D60 a device runs only

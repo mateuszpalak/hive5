@@ -121,3 +121,23 @@ export function buildRunnerInstallPromptCommand(
     `printf '%s\\n' "$HIVE5_TOKEN" | sudo sh runner.sh --token-stdin ${flags}; unset HIVE5_TOKEN`,
   ].join(' && ');
 }
+
+/**
+ * PLQ-586 (D64, option c1): the arguments of the command that pairs a machine by **device code**,
+ * without any token: what the browser builds on its own for "Add server (VPS)" and the host card.
+ */
+export const runnerPairArgsSchema = z.strictObject({ serverUrl: serverUrlSchema, name: deviceNameSchema.optional() });
+export type RunnerPairArgs = z.input<typeof runnerPairArgsSchema>;
+
+/**
+ * PLQ-586: the copy-paste command without any secret. runner.sh starts the device-code pairing
+ * (docs/HIVE5-CORE.md §10.2) and prints an "Approve in Hive5" link and a short code; a signed-in
+ * person approves it in the app, and the device becomes theirs. The code alone grants nothing, so
+ * the command may sit in a shell history or a chat. Throws on a server URL or name runner.sh would
+ * refuse (the browser builds this command itself).
+ */
+export function buildRunnerPairCommand(args: RunnerPairArgs, extraFlags: readonly string[] = [], scriptUrl: string = RUNNER_INSTALL_SCRIPT_URL): string {
+  const parsed = runnerPairArgsSchema.parse(args);
+  const flags = ['--server', parsed.serverUrl, ...(parsed.name ? ['--name', parsed.name] : []), ...extraFlags].map(shellQuote);
+  return [`curl -fsSL ${shellQuote(scriptUrl)} | sudo sh -s --`, ...flags].join(' ');
+}

@@ -1,11 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Copy, KeyRound, Laptop, Plus, Star, Trash2 } from 'lucide-react';
 import { PREVIEW_FEATURE_IDS, type Device } from '@hive/contracts';
 import { formatDateParts, platform, useFeature, useSession } from '@/shell';
 import { Badge, Button, Card, CardHeader, ConfirmDialog, Dialog, Field, Input, Select, Spinner, StatusDot, toast } from '@/ui';
-import { detectOs, useDecidePairing, useDevices, usePairing, usePreferredDevice, useRegisterDevice, useRevokeDevice, useSetMyDevice, useSetPreferredDevice } from './api';
+import { detectOs, useDevices, usePreferredDevice, useRegisterDevice, useRevokeDevice, useSetMyDevice, useSetPreferredDevice } from './api';
 import { AddVpsButton } from './AddVpsDialog';
+import { ApprovePairingDialog } from './ApprovePairing';
 import { HerdrToggles } from './HerdrSettings';
 import { OrcaToggle } from './OrcaSettings';
 import { RexToggles } from './RexSettings';
@@ -201,101 +202,6 @@ function EnterCodeDialog({ onClose, onCode }: { onClose: () => void; onCode: (co
       <Field label={t('enterCode.code')}>
         {(p) => <Input {...p} value={code} onChange={(e) => setCode(formatUserCode(e.target.value))} placeholder="KQ7M-4XPD" className="font-mono tracking-widest" data-autofocus />}
       </Field>
-    </Dialog>
-  );
-}
-
-/** Confirm a pairing requested by a headless runner (or another app instance). */
-function ApprovePairingDialog({ code, requireRetype, onClose }: { code: string; requireRetype: boolean; onClose: () => void }) {
-  const { user } = useSession();
-  const pairing = usePairing(code);
-  const decide = useDecidePairing();
-  const [name, setName] = useState('');
-  const [typed, setTyped] = useState('');
-  const [myDevice, setMyDevice] = useState(false);
-  useEffect(() => {
-    if (pairing.data) setName(pairing.data.name);
-  }, [pairing.data]);
-  const p = pairing.data;
-  const pending = p?.status === 'pending';
-  // a link can come from anyone: the code must be the one shown on the device in front of you
-  const codeOk = !requireRetype || formatUserCode(typed) === p?.userCode;
-  const act = (approve: boolean) =>
-    decide.mutate(
-      { userCode: code, approve, useAsMyDevice: approve && myDevice, ...(approve && name.trim() && name.trim() !== p?.name ? { name: name.trim() } : {}) },
-      {
-        onSuccess: () => {
-          toast.success(approve ? t('approve.paired') : t('approve.rejected'));
-          onClose();
-        },
-        onError: (err) => toast.error(t('decisionFailed'), { description: (err as Error).message }),
-      },
-    );
-  return (
-    <Dialog
-      open
-      onClose={onClose}
-      title={t('approve.title')}
-      footer={
-        pending ? (
-          <>
-            <Button variant="ghost" loading={decide.isPending && decide.variables?.approve === false} onClick={() => act(false)}>
-              {t('approve.reject')}
-            </Button>
-            <Button variant="primary" disabled={!name.trim() || !codeOk} loading={decide.isPending && decide.variables?.approve === true} onClick={() => act(true)}>
-              {t('approve.confirm')}
-            </Button>
-          </>
-        ) : (
-          <Button variant="primary" onClick={onClose}>
-            {t('close')}
-          </Button>
-        )
-      }
-    >
-      {pairing.isLoading ? (
-        <Spinner />
-      ) : pairing.error || !p ? (
-        <p className="text-sm text-danger">{(pairing.error as Error | null)?.message ?? t('approve.notFound')}</p>
-      ) : !pending ? (
-        <p className="text-sm text-muted">{p.status === 'expired' ? t('approve.expired') : t('approve.decided')}</p>
-      ) : (
-        <div className="space-y-3 text-sm">
-          <p>
-            {rich('approve.wants', {
-              name: <span className="font-medium">{p.name}</span>,
-              details: p.os ? ` (${p.os}${p.runnerVersion ? `, hive5-core ${p.runnerVersion}` : ''})` : '',
-              email: <span className="font-medium">{user.email}</span>,
-            })}
-          </p>
-          <div className="rounded-md border border-warning/40 bg-warning/10 p-3 text-xs">
-            <p className="font-medium text-fg">{t('approve.warning')}</p>
-            <p className="mt-1 text-muted">
-              {rich('approve.from', {
-                ip: <span className="font-mono">{p.requesterIp ?? t('approve.unknownIp')}</span>,
-                when: p.createdAt ? `, ${formatDateParts(p.createdAt, { dateStyle: 'short', timeStyle: 'medium' })}` : '',
-                agent: p.requesterAgent ? ` (${p.requesterAgent})` : '',
-              })}
-            </p>
-          </div>
-          {requireRetype ? (
-            <Field label={t('approve.retype')} help={t('approve.retypeHelp')}>
-              {(fp) => <Input {...fp} value={typed} onChange={(e) => setTyped(formatUserCode(e.target.value))} placeholder="KQ7M-4XPD" className="font-mono tracking-widest" data-autofocus />}
-            </Field>
-          ) : (
-            <p className="text-center font-mono text-xl font-semibold tracking-widest">{p.userCode}</p>
-          )}
-          <p className="text-xs text-muted">{t('approve.check')}</p>
-          <Field label={t('deviceName')}>{(fp) => <Input {...fp} value={name} onChange={(e) => setName(e.target.value)} />}</Field>
-          <label className="flex items-start gap-2 text-sm">
-            <input type="checkbox" className="mt-0.5" checked={myDevice} onChange={(e) => setMyDevice(e.target.checked)} />
-            <span>
-              {t('approve.myComputer')}
-              <span className="block text-xs text-muted">{t('approve.myComputerHint')}</span>
-            </span>
-          </label>
-        </div>
-      )}
     </Dialog>
   );
 }

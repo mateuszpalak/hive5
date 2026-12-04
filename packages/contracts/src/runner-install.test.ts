@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildRunnerInstallCommand,
   buildRunnerInstallPromptCommand,
+  buildRunnerPairCommand,
   runnerInstallArgsSchema,
   runnerInstallCommandBodySchema,
   runnerInstallEnv,
@@ -95,5 +96,18 @@ describe('runner install command without the secret (PLQ-580)', () => {
     );
     expect(cmd).not.toContain('hive_rpt_');
     expect(cmd).not.toContain('HIVE5_PAIRING_TOKEN');
+  });
+});
+
+describe('device-code pair command (PLQ-586)', () => {
+  it('carries no secret and starts runner.sh with the server and name only', () => {
+    expect(buildRunnerPairCommand({ serverUrl: 'https://hive.example.com/' })).toBe('curl -fsSL https://hive5.run/runner.sh | sudo sh -s -- --server https://hive.example.com');
+    const cmd = buildRunnerPairCommand({ serverUrl: 'http://10.0.0.5:3560', name: 'Build VPS' }, ['--install-deps']);
+    expect(cmd).toBe("curl -fsSL https://hive5.run/runner.sh | sudo sh -s -- --server http://10.0.0.5:3560 --name 'Build VPS' --install-deps");
+    expect(cmd).not.toMatch(/hive_rpt_|HIVE5_PAIRING_TOKEN|--token/);
+  });
+
+  it.each([{ serverUrl: 'https://hive.example.com/$(id)' }, { serverUrl: 'ftp://hive.example.com' }, { serverUrl: 'https://hive.example.com', name: "vps'1" }])('refuses %j', (args) => {
+    expect(() => buildRunnerPairCommand(args)).toThrow();
   });
 });

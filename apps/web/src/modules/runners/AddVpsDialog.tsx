@@ -1,14 +1,18 @@
 import { useEffect, useMemo, useReducer, useState } from 'react';
 import { Copy, Server } from 'lucide-react';
+import { buildRunnerPairCommand, type Device } from '@hive/contracts';
 import { formatTime, platform } from '@/shell';
 import { Badge, Button, cn, Dialog, Disclosure, Field, Input, Spinner, Switch, toast } from '@/ui';
 import { addVpsReducer, deviceNameFrom, installCommandBody, pairedDevice, sshAddressFor, validatePick, vpsCandidates, type PickForm } from './add-vps';
 import { HostKeyChoice, InstallProgress, ProblemBox, problemText, useSshInstall } from './ssh-install';
 import { useDevices, useMembers } from './api';
+import { pairCodeMessages } from './pair-code.messages';
+import { PairByCodeSteps } from './PairByCode';
 import { mintInstallCommand, useCanAddVps, useLocalTailscale, usePairingTokens, useTailscaleDevices, useTailscaleIntegration } from './vps-api';
 import { vpsMessages } from './vps.messages';
 
 const { t, rich } = vpsMessages;
+const pc = pairCodeMessages.t;
 
 /** Settings → Devices header button (PLQ-534): admins get the dialog, members are told to ask one. */
 /** `initialOpen`: opened from a link (PLQ-577: "Add server (VPS)" in the "Add a device" card, `?addVps=1`). */
@@ -51,14 +55,19 @@ function AskAdminDialog({ onClose }: { onClose: () => void }) {
 
 /**
  * "Add server (VPS)" (PLQ-534, PLQ-507). Desktop: SSH install with an explicit host key check and
- * live progress (`platform.vps`, PLQ-533). Browser, or when SSH cannot do it: the one-time
- * copy-paste command. Both wait until the paired device shows up.
+ * live progress (`platform.vps`, PLQ-533). Browser (PLQ-586, D64 c1): a command without any secret
+ * that pairs by device code, approved here; the one-time token command stays as an explicit
+ * fallback (and for joining a tailnet, whose auth key must travel with it). Desktop, when SSH
+ * cannot do it: the one-time copy-paste command. All of them wait until the paired device shows up.
  */
 export function AddVpsDialog({ onClose, desktop = platform.vps.available }: { onClose: () => void; desktop?: boolean }) {
   const [state, dispatch] = useReducer(addVpsReducer, { kind: 'pick' });
   const [form, setForm] = useState<PickForm>({ host: '', name: '', serverUrl: '', joinTailnet: false });
   const [picked, setPicked] = useState<string | null>(null);
   const [touched, setTouched] = useState(false);
+  /** browser: the command without a secret is on screen (PLQ-586) */
+  const [byCode, setByCode] = useState(false);
+  const [codeDevice, setCodeDevice] = useState<Device | null>(null);
 
   const integration = useTailscaleIntegration();
   const status = integration.data;
@@ -94,20 +103,49 @@ export function AddVpsDialog({ onClose, desktop = platform.vps.available }: { on
   const start = (commandOnly: boolean) => {
     setTouched(true);
     if (!formOk) return;
+    // browser: no secret unless a tailnet auth key has to go along
+    if (!desktop && !(allowTailnet && form.joinTailnet)) return setByCode(true);
     dispatch(commandOnly || !desktop ? { type: 'wantCommand' } : { type: 'connect', host: form.host.trim() });
   };
+  const switchToToken = () => {
+    setByCode(false);
+    if (state.kind === 'pick') dispatch({ type: 'wantCommand' });
+  };
+  const pairCommand = byCode ? pairCommandFor(form, defaultServer) : null;
 
   const busy = state.kind === 'installing' || state.kind === 'probing' || state.kind === 'trusting' || state.kind === 'minting';
   const finished = device?.online === true;
 
   let body: React.ReactNode;
   let footer: React.ReactNode;
-  if (finished && device) {
+  if (codeDevice) {
+    body = <DoneView name={codeDevice.name} os={codeDevice.os} />;
+    footer = (
+      <Button variant="primary" onClick={onClose}>
+        {t('done')}
+      </Button>
+    );
+  } else if (finished && device) {
     body = <DoneView name={device.name} os={device.os} />;
     footer = (
       <Button variant="primary" onClick={onClose}>
         {t('done')}
       </Button>
+    );
+  } else if (byCode) {
+    body = pairCommand ? <PairByCodeSteps command={pairCommand} onOnline={setCodeDevice} /> : <p className="text-sm text-danger">{t('pick.serverUrlInvalid')}</p>;
+    footer = (
+      <>
+        <Button variant="ghost" onClick={() => setByCode(false)}>
+          {t('back')}
+        </Button>
+        <Button variant="outline" onClick={switchToToken} title={pc('useTokenHint')}>
+          {pc('useToken')}
+        </Button>
+        <Button variant="primary" onClick={onClose}>
+          {t('close')}
+        </Button>
+      </>
     );
   } else if (state.kind === 'pick') {
     body = (
@@ -268,6 +306,11 @@ export function AddVpsDialog({ onClose, desktop = platform.vps.available }: { on
     );
     footer = (
       <>
+        {!desktop && !cmd.args.tailscaleAuthKey && (
+          <Button variant="ghost" onClick={() => setByCode(true)}>
+            {pc('useCode')}
+          </Button>
+        )}
         <Button variant="ghost" onClick={() => dispatch({ type: 'wantCommand' })}>
           {t('command.new')}
         </Button>
@@ -290,6 +333,16 @@ export function AddVpsDialog({ onClose, desktop = platform.vps.available }: { on
       {body}
     </Dialog>
   );
+}
+
+/** the device-code pair command for the form (null when the server URL is not one runner.sh takes) */
+function pairCommandFor(form: PickForm, defaultServer: string): string | null {
+  const name = form.name.trim();
+  try {
+    return buildRunnerPairCommand({ serverUrl: form.serverUrl.trim() || defaultServer, ...(name ? { name } : {}) });
+  } catch {
+    return null;
+  }
 }
 
 function CommandBox({ command }: { command: string }) {

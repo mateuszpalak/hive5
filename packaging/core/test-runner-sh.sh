@@ -2,7 +2,8 @@
 # End-to-end test of apps/landing/public/runner.sh (PLQ-506) in containers against a running
 # throwaway Hive5 server: install + pairing with a one-time token + the systemd service, re-run,
 # upgrade, a rejected token, uninstall (keep / purge), a tampered checksum, and an installation
-# without systemd (--no-start) on the other CPU architecture.
+# without systemd (--no-start) on the other CPU architecture, and pairing without any secret
+# (device code, approved through the API as the approve screen does, PLQ-586).
 #
 #   HIVE5_TEST_SERVER=http://127.0.0.1:3591 packaging/core/test-runner-sh.sh <dist dir>
 #
@@ -231,6 +232,59 @@ $docker exec "$c2" sh -c 'command -v git || command -v bwrap' >/dev/null && die 
 # start the daemon the way the unit does, check that the server sees it
 $docker exec -d "$c2" runuser -u hive5 -- env -i HOME=/var/lib/hive5 HIVE5_CORE_STATE_DIR=/var/lib/hive5/core PATH=/usr/local/bin:/usr/bin:/bin /usr/local/bin/hive5-core daemon --foreground --runner
 wait_online e2e-ubuntu true && ok "device online with the unit's ExecStart" || die "ubuntu device not online"
+
+step "pair without any secret (device code, PLQ-586): curl | sh, approve in Hive5"
+c4=hive5-runner-e2e-code-$$
+containers+=("$c4")
+$docker run -d --name "$c4" "${net_args[@]}" -v "$script:/runner.sh:ro" ubuntu:24.04 sleep infinity >/dev/null
+$docker exec "$c4" sh -c 'apt-get update -q >/dev/null && DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends curl ca-certificates >/dev/null'
+# the browser's command is `curl -fsSL .../runner.sh | sudo sh -s -- --server URL [--name N]`: the
+# script arrives on stdin, as here (root in the container, so no sudo)
+# shellcheck disable=SC2016 # expanded inside the container
+$docker exec -d -e HIVE5_BASE_URL="$mirror_in" -e SERVER="$server_in" "$c4" \
+  sh -c 'cat /runner.sh | sh -s -- --server "$SERVER" --name e2e-code --no-start >/tmp/pair.log 2>&1; echo $? >/tmp/pair.exit'
+code=''
+for _ in $(seq 1 120); do
+  code=$($docker exec "$c4" sh -c 'cat /tmp/pair.log 2>/dev/null' | grep -oE '[A-Z0-9]{4}-[A-Z0-9]{4}' | tail -n1 || true)
+  [[ -n "$code" ]] && break
+  sleep 0.5
+done
+log=$($docker exec "$c4" cat /tmp/pair.log)
+echo "$log" | sed 's/^/    | /'
+[[ -n "$code" ]] || die "no pairing code printed"
+{ grep -q 'approve this machine in Hive5' <<<"$log"; } || die "runner.sh asks to approve in Hive5"; ok "runner.sh asks to approve in Hive5 (code $code)"
+{ grep -qE "(Approve in Hive5: |open:).*/settings\?tab=devices&pair=$code" <<<"$log" || grep -qF "pair=$code" <<<"$log"; } || die "the approve link carries the code"; ok "the approve link carries the code"
+grep -qE 'hive_(rpt|dev|pair)_' <<<"$log" && die "a token was printed" || ok "no token in the output"
+# what the approve screen shows: name, system, requesting address
+info=$(curl -fsS "$server/api/runners/pairings/$code" -H "authorization: Bearer $admin")
+python3 -c '
+import json, sys
+p = json.loads(sys.argv[1])["pairing"]
+assert p["name"] == "e2e-code" and p["os"] == "Linux" and p["status"] == "pending" and p["requesterIp"], p
+print("    | approve screen: %s, %s, hive5-core %s, from %s" % (p["name"], p["os"], p["runnerVersion"], p["requesterIp"]))' "$info" || die "pairing details"
+ok "the approve screen gets name, OS and the requester address"
+# approving needs a signed-in person
+anon=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$server/api/runners/pairings/approve" -H 'content-type: application/json' -d "{\"userCode\":\"$code\"}")
+[[ "$anon" == 401 || "$anon" == 403 ]] && ok "approving without a session is refused ($anon)" || die "anonymous approve answered $anon"
+curl -fsS -X POST "$server/api/runners/pairings/approve" -H "authorization: Bearer $admin" -H 'content-type: application/json' \
+  -d "{\"userCode\":\"$code\",\"useAsMyDevice\":true}" >/dev/null || die "approve failed"
+for _ in $(seq 1 60); do
+  [[ -n "$($docker exec "$c4" sh -c 'cat /tmp/pair.exit 2>/dev/null' || true)" ]] && break
+  sleep 0.5
+done
+[[ "$($docker exec "$c4" cat /tmp/pair.exit)" == 0 ]] || { $docker exec "$c4" cat /tmp/pair.log; die "runner.sh did not finish after the approval"; }
+ok "runner.sh finished after the approval"
+{ [[ "$($docker exec "$c4" stat -c '%U %a' /var/lib/hive5/core/runner.token)" == "hive5 600" ]]; } || die "device token stored for hive5, 0600"; ok "device token stored for hive5, 0600"
+$docker exec -d "$c4" runuser -u hive5 -- env -i HOME=/var/lib/hive5 HIVE5_CORE_STATE_DIR=/var/lib/hive5/core PATH=/usr/local/bin:/usr/bin:/bin /usr/local/bin/hive5-core daemon --foreground --runner
+wait_online e2e-code true || die "device-code device not online"
+owner=$(curl -fsS "$server/api/runners/devices" -H "authorization: Bearer $admin" | python3 -c '
+import json, sys
+ds = json.load(sys.stdin)["devices"]
+code = [d for d in ds if d["name"] == "e2e-code"][-1]
+admin = [d for d in ds if d["name"] == "e2e-ubuntu"][-1]  # paired with the admin'"'"'s token: owned by the admin
+assert code["ownerId"] == admin["ownerId"] and code.get("myDevice") is not False, code
+print(code.get("ownerName") or code["ownerId"])') || die "owner of the device-code device"
+ok "device 'e2e-code' is online and belongs to the approver ($owner), as their own device"
 
 step "tampered download is refused"
 c3=hive5-runner-e2e-bad-$$
