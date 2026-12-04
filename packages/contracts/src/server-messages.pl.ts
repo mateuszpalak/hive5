@@ -167,6 +167,8 @@ export const SERVER_MESSAGES_PL: ServerTranslation<typeof SERVER_MESSAGES_EN> = 
   invalidListRuns: 'Nieprawidłowa lista przebiegów',
   runCancelledPersonWhoStartedExecutor: 'Przebieg może anulować osoba, która go uruchomiła, wykonawca lub administrator',
   runAlreadyEnded: 'Ten przebieg już się zakończył',
+  runContinueAppOnly: 'Przebieg kontynuuje osoba w aplikacji Hive5; token API (skrypt, MCP, agent) nie może tego zrobić',
+  runContinueStillWorking: 'Agent wciąż pracuje nad tym przebiegiem: zamiast tego wyślij mu poprawkę w trakcie pracy',
   decisionBelongsPersonWhoStartedRun: 'Decyzja należy do osoby, która uruchomiła przebieg, lub administratora',
   deviceStillOfflineStartHive5App: 'Urządzenie jest wciąż offline; uruchom na nim aplikację Hive5 albo przekaż przebieg',
   onlyPersonWhoStartedRunSteer: 'Tylko osoba, która uruchomiła przebieg, może nim sterować',
