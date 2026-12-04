@@ -12,7 +12,7 @@ import { RouterSettings } from '../dialogs/RouterSettings';
 import { TtlField } from '../dialogs/TtlField';
 import { useMentionCandidates } from '../hooks';
 import type { ChannelSummary } from '../types';
-import { AppearanceSection, kindSentence, MemberRow, NotificationLevelField, RunnerField } from './fields';
+import { AppearanceSection, kindSentence, MemberRow, NotificationLevelField } from './fields';
 import { chatPanelMessages } from './messages';
 
 const { t: tr } = chatPanelMessages;
@@ -90,7 +90,7 @@ function ChannelSettingsForm({ channel }: { channel: ChannelSummary }) {
  * agents work (answers without an @mention, autonomy, runner), the person's chat look, and leaving
  * or archiving (both confirmed).
  */
-export function ChannelOptions({ channel, canManage, showRunner, canWrite }: { channel: ChannelSummary; canManage: boolean; showRunner: boolean; canWrite: boolean }) {
+export function ChannelOptions({ channel, canManage, canWrite }: { channel: ChannelSummary; canManage: boolean; canWrite: boolean }) {
   const { org, user, projects } = useSession();
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -226,12 +226,6 @@ export function ChannelOptions({ channel, canManage, showRunner, canWrite }: { c
 
         {/* other modules' sections (the agents module: the channel's autonomy level) */}
         {slotEntries('channel.options').length > 0 && <ModuleSlot name="channel.options" props={slotProps} />}
-
-        {showRunner && (
-          <Disclosure title={tr('whereAgentsWork')} trailing={channel.agentRunner ? tr('pickedComputer') : tr('byDefault')} storageKey="chat.options.runner">
-            <RunnerField channel={channel} label={tr('computer')} />
-          </Disclosure>
-        )}
 
         <Disclosure title={tr('appearance')} storageKey="chat.options.appearance">
           <AppearanceSection />

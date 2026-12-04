@@ -65,7 +65,7 @@ export { useOrgMembers, useStartDm } from './app/profile/api';
 export { ORG_ROLE_LABEL } from './app/profile/format';
 export { InviteDialog } from './app/OrgInvites';
 export type { PublishPayload } from './lib/publish';
-export { RunnerSelect, RunWhereField, RunWhereSelect, runnerLabel, useRunnerDeviceList } from './app/RunnerSelect';
+export { RunnerField, RunnerSelect, RunnerSettingsLink, RunWhereField, RunWhereSelect, runnerLabel, useRunnerDeviceList } from './app/RunnerSelect';
 /** PLQ-577 (D60): "Add a device", this host as a runner (h3) and the "waiting for a device" notice (a1) */
 export { AddDeviceActions, AddDeviceCard, NoDeviceHint, useMyDevices } from './app/AddDevice';
 export { DeviceWaitNotice, formatTimeLeft, useTimeLeft, WaitCountdown } from './app/DeviceWait';

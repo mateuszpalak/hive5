@@ -573,21 +573,6 @@ export class Chat implements ChatService {
     return (await this.summaryFor(userId, channelId))!;
   }
 
-  /**
-   * Per-conversation runner (PLAN §4a): agents answering this member here run on `runner`
-   * (null = the agent's default). A fixed device must be usable by the member.
-   */
-  async setAgentRunner(userId: Id, channelId: Id, runner: string | null): Promise<ChannelSummary> {
-    const a = await this.requireRead(userId, channelId);
-    if (runner?.startsWith('device:')) {
-      const runners = this.#ctx.services.optional('runners');
-      if (!runners || !(await runners.resolveDevice(userId, a.channel.orgId, runner))) throw badRequest(sm('noAccessChosenDevice'));
-    }
-    const res = await this.db`UPDATE chat_channel_members SET agent_runner = ${runner} WHERE channel_id = ${channelId} AND member_kind = 'user' AND member_id = ${userId}`;
-    if (!res.count) throw badRequest(sm('joinConversationChooseWhereAgentsRun'));
-    return (await this.summaryFor(userId, channelId))!;
-  }
-
   // ------------------------------------------------------------------------------------------
   // temporary channels (PLAN §15.1 p.5)
   // ------------------------------------------------------------------------------------------
@@ -658,13 +643,6 @@ export class Chat implements ChatService {
     const message = (await this.getMessage(row!.id))!;
     await this.#ctx.bus.emit('chat.message.created', { message }, { audience: this.audience(channel) });
     return message;
-  }
-
-  /** the member's runner override for agents in this conversation (null = agent default) */
-  async agentRunnerFor(userId: Id, channelId: Id): Promise<string | null> {
-    const [row] = await this.db<{ agentRunner: string | null }[]>`
-      SELECT agent_runner FROM chat_channel_members WHERE channel_id = ${channelId} AND member_kind = 'user' AND member_id = ${userId}`;
-    return row?.agentRunner ?? null;
   }
 
   /** Channels the user is a member of (sidebar), with unread / mention counts. */
@@ -1477,7 +1455,6 @@ export class Chat implements ChatService {
 // ---------------------------------------------------------------------------------------------
 
 interface SummaryExtra {
-  agentRunner: string | null;
   notificationLevel: ChannelNotificationLevel | null;
   isMember: boolean;
   myRole: ChannelMemberRole | null;
@@ -1519,7 +1496,6 @@ export function messageLink(m: Pick<Message, 'id' | 'channelId' | 'threadId' | '
 const SUMMARY_SELECT = `SELECT ${CHANNEL_COLS},
   (cm.member_id IS NOT NULL) AS is_member,
   cm.role AS my_role,
-  cm.agent_runner,
   cm.notification_level,
   cm.last_read_at,
   CASE WHEN cm.member_id IS NULL THEN 0 ELSE (
@@ -1550,7 +1526,6 @@ function toSummary(r: ChannelRow & SummaryExtra): ChannelSummary {
     mentions: r.mentions,
     lastMessageAt: r.lastMessageAt,
     memberCount: r.memberCount,
-    agentRunner: r.agentRunner ?? null,
     notificationLevel: r.notificationLevel ?? defaultNotificationLevel(r.kind),
     notificationLevelExplicit: r.notificationLevel != null,
   };

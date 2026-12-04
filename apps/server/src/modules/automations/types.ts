@@ -90,9 +90,9 @@ export interface RunAgentAction extends ActionBase {
   /** an answer starting with this text also means "no changes" (besides [[brak-zmian]]) */
   noChangesMarker?: string;
   /**
-   * v2: where the agent runs (server | my-device | device:<id>); default: the agent's runner. Only
-   * for runs started by hand with the owner's authority: automatic starts use the automation's
-   * "Where to run" (`AutomationDef.runWhere`, PLQ-574, D60)
+   * v2: where the agent runs (server | my-device | device:<id>). Ignored since D65 (kept so older
+   * definitions still parse): a start by hand runs on the owner's preferred device, automatic
+   * starts on the automation's "Where to run" (`AutomationDef.runWhere`, PLQ-574, D60).
    */
   runner?: string;
 }
