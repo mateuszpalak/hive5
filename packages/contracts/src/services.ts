@@ -588,10 +588,36 @@ export interface KnowledgeService {
   readDoc(input: { docId: Id; viewer: Actor; actingUserId?: Id }): Promise<KnowledgeDoc | null>;
   /** delete one of the owner's memories; `sharedOnly`: only a `team` memory. False when nothing was deleted. */
   forget(input: { orgId: Id; owner: { kind: 'user' | 'agent'; id: Id }; memoryId: Id; sharedOnly?: boolean }): Promise<boolean>;
-  /** agent memories are shared with the team (`visibility: 'team'`) unless stated otherwise (PLQ-414) */
-  remember(input: { orgId: Id; owner: { kind: 'user' | 'agent'; id: Id }; content: string; tags?: string[]; visibility?: MemoryVisibility }): Promise<MemoryItem>;
-  /** `sharedOnly`: only `team` memories (a run of someone other than the agent's owner, PLQ-414) */
-  recall(input: { orgId: Id; owner: { kind: 'user' | 'agent'; id: Id }; query?: string; limit?: number; mode?: SearchMode; sharedOnly?: boolean }): Promise<MemoryItem[]>;
+  /**
+   * Agent memories are shared with the team (`visibility: 'team'`) unless stated otherwise (PLQ-414).
+   * PLQ-610: `projectId` / `sourceRunId` record where the memory came from; `pendingFor` stores an
+   * agent memory as `pending` for that person to decide (a memory from a DM / group DM, D66).
+   */
+  remember(input: {
+    orgId: Id;
+    owner: { kind: 'user' | 'agent'; id: Id };
+    content: string;
+    tags?: string[];
+    visibility?: MemoryVisibility;
+    projectId?: Id | null;
+    sourceRunId?: Id | null;
+    pendingFor?: Id;
+  }): Promise<MemoryItem>;
+  /**
+   * `sharedOnly`: only `team` memories (a run of someone other than the agent's owner, PLQ-414).
+   * PLQ-610: `projectId` ranks that project's memories first (no filter); `pendingFor` also returns
+   * the `pending` memories that person still has to decide (never anyone else's).
+   */
+  recall(input: {
+    orgId: Id;
+    owner: { kind: 'user' | 'agent'; id: Id };
+    query?: string;
+    limit?: number;
+    mode?: SearchMode;
+    sharedOnly?: boolean;
+    projectId?: Id;
+    pendingFor?: Id;
+  }): Promise<MemoryItem[]>;
   /** org + project guidelines merged into one markdown block for agent instructions */
   guidelinesFor(projectId: Id | null, orgId: Id): Promise<{ docs: KnowledgeDoc[]; text: string }>;
   /**

@@ -10,6 +10,7 @@ import type {
   KnowledgeWriteInput,
   MemoryItem,
   MemoryVisibility,
+  PendingMemoryChoice,
   SearchMode,
 } from '@hive/contracts';
 import type { ModuleContext, Queryable } from '../../sdk.ts';
@@ -31,9 +32,21 @@ const DOC_COLS = `d.id, d.org_id, d.scope_kind, d.project_id, d.user_id, d.agent
   d.author_kind, d.author_id, d.version, d.source, d.source_slug, d.source_version, d.created_at, d.updated_at,
   coalesce(ARRAY(SELECT l.to_doc_id FROM knowledge_links l WHERE l.from_doc_id = d.id ORDER BY l.created_at, l.to_doc_id), '{}') AS links`;
 const SUMMARY_COLS = DOC_COLS.replace('d.body,', 'left(d.body, 800) AS body,');
-const MEMORY_COLS = 'id, org_id, owner_kind, owner_id, content, tags, created_at, visibility';
+const MEMORY_COLS = 'id, org_id, owner_kind, owner_id, content, tags, created_at, visibility, project_id, source_run_id, pending_user_id';
 
-type MemoryRow = { id: Id; orgId: Id; ownerKind: 'user' | 'agent'; ownerId: Id; content: string; tags: string[]; createdAt: string; visibility: MemoryVisibility };
+type MemoryRow = {
+  id: Id;
+  orgId: Id;
+  ownerKind: 'user' | 'agent';
+  ownerId: Id;
+  content: string;
+  tags: string[];
+  createdAt: string;
+  visibility: MemoryVisibility;
+  projectId: Id | null;
+  sourceRunId: Id | null;
+  pendingUserId: Id | null;
+};
 
 export interface ListDocsInput {
   orgId: Id;
@@ -71,7 +84,31 @@ export interface RulesOverview {
 export type Knowledge = ReturnType<typeof createKnowledgeService>;
 
 function toMemory(r: MemoryRow): MemoryItem {
-  return { id: r.id, orgId: r.orgId, owner: { kind: r.ownerKind, id: r.ownerId }, content: r.content, tags: r.tags, createdAt: r.createdAt, visibility: r.visibility };
+  return {
+    id: r.id,
+    orgId: r.orgId,
+    owner: { kind: r.ownerKind, id: r.ownerId },
+    content: r.content,
+    tags: r.tags,
+    createdAt: r.createdAt,
+    visibility: r.visibility,
+    projectId: r.projectId,
+    sourceRunId: r.sourceRunId,
+    pendingFor: r.pendingUserId,
+  };
+}
+
+/**
+ * PLQ-610: recall ranks the current project's memories first, then memories without a project,
+ * then other projects' (a ranking, never a filter). Stable: keeps the relevance order inside a tier.
+ */
+export function rankByProject<T extends { projectId?: Id | null }>(items: T[], projectId: Id | undefined): T[] {
+  if (!projectId) return items;
+  const tier = (m: T) => (m.projectId === projectId ? 0 : m.projectId ? 2 : 1);
+  return items
+    .map((m, i) => ({ m, i }))
+    .sort((a, b) => tier(a.m) - tier(b.m) || a.i - b.i)
+    .map((x) => x.m);
 }
 
 function scopeColumns(scope: KnowledgeScope): { scopeKind: ScopeKind; projectId: Id | null; userId: Id | null; agentId: Id | null } {
@@ -274,6 +311,8 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
 
   /** PLQ-414: an owner-only agent memory goes only to the agent's owner (not the whole org) */
   async function memoryAudienceOf(m: MemoryItem): Promise<Audience> {
+    // PLQ-610: a memory from a private conversation is seen only by the person who decides it
+    if (m.visibility === 'pending') return { users: m.pendingFor ? [m.pendingFor] : [] };
     if (m.owner.kind !== 'agent' || m.visibility !== 'owner') return memoryAudience(m);
     const agent = await ctx.services
       .optional('agents')
@@ -509,24 +548,46 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
 
     // ---- memories --------------------------------------------------------------------------------
 
-    async remember(input: { orgId: Id; owner: { kind: 'user' | 'agent'; id: Id }; content: string; tags?: string[]; visibility?: MemoryVisibility }): Promise<MemoryItem> {
+    async remember(input: {
+      orgId: Id;
+      owner: { kind: 'user' | 'agent'; id: Id };
+      content: string;
+      tags?: string[];
+      visibility?: MemoryVisibility;
+      projectId?: Id | null;
+      sourceRunId?: Id | null;
+      pendingFor?: Id;
+    }): Promise<MemoryItem> {
       const content = input.content.trim();
       if (!content) throw badRequest(sm('contentRequired'));
       if (content.length > MAX_MEMORY) throw badRequest(sm('entryMostCharacters', { MAX_MEMORY }));
       if (!UUID_RE.test(input.owner.id)) throw badRequest(sm('invalidMemoryOwner'));
+      const uuidOrNull = (v: Id | null | undefined): Id | null => (v && UUID_RE.test(v) ? v : null);
+      const pendingFor = input.owner.kind === 'agent' ? uuidOrNull(input.pendingFor) : null;
       const tags = normalizeTags(input.tags);
-      // PLQ-414: a new agent memory is shared with the team; a person's memory stays theirs
-      const visibility: MemoryVisibility = input.owner.kind === 'agent' ? (input.visibility ?? 'team') : 'owner';
+      // PLQ-414: a new agent memory is shared with the team; a person's memory stays theirs.
+      // PLQ-610: an agent memory from a private conversation waits for the person who asked.
+      const visibility: MemoryVisibility = pendingFor ? 'pending' : input.owner.kind === 'agent' ? (input.visibility === 'pending' ? 'owner' : (input.visibility ?? 'team')) : 'owner';
       const [row] = await db<MemoryRow[]>`
-        INSERT INTO knowledge_memories (org_id, owner_kind, owner_id, content, tags, visibility)
-        VALUES (${input.orgId}, ${input.owner.kind}, ${input.owner.id}, ${content}, ${tags}::text[], ${visibility})
+        INSERT INTO knowledge_memories (org_id, owner_kind, owner_id, content, tags, visibility, project_id, source_run_id, pending_user_id)
+        VALUES (${input.orgId}, ${input.owner.kind}, ${input.owner.id}, ${content}, ${tags}::text[], ${visibility},
+          ${uuidOrNull(input.projectId)}, ${uuidOrNull(input.sourceRunId)}, ${pendingFor})
         RETURNING ${db.unsafe(MEMORY_COLS)}`;
       const memory = toMemory(row!);
       await ctx.bus.emit('knowledge.memory.changed', { memory, change: 'created' }, { audience: await memoryAudienceOf(memory) });
       return memory;
     },
 
-    async recall(input: { orgId: Id; owner: { kind: 'user' | 'agent'; id: Id }; query?: string; limit?: number; mode?: SearchMode; sharedOnly?: boolean }): Promise<MemoryItem[]> {
+    async recall(input: {
+      orgId: Id;
+      owner: { kind: 'user' | 'agent'; id: Id };
+      query?: string;
+      limit?: number;
+      mode?: SearchMode;
+      sharedOnly?: boolean;
+      projectId?: Id;
+      pendingFor?: Id;
+    }): Promise<MemoryItem[]> {
       return (await service.recallDetailed(input)).memories;
     },
 
@@ -540,8 +601,19 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
       minScore?: number;
       /** PLQ-414: only memories shared with the team (`visibility = 'team'`) */
       sharedOnly?: boolean;
+      /** PLQ-610: rank this project's memories first (no filter) */
+      projectId?: Id;
+      /** PLQ-610: also the `pending` memories this person decides (nobody else ever gets them) */
+      pendingFor?: Id;
     }): Promise<RecallResult> {
-      const shared = input.sharedOnly ? db`AND m.visibility = 'team'` : db``;
+      const pendingFor = input.pendingFor && UUID_RE.test(input.pendingFor) ? input.pendingFor : null;
+      const projectId = input.projectId && UUID_RE.test(input.projectId) ? input.projectId : undefined;
+      // PLQ-610: a pending memory only for the person who decides it
+      const shared = input.sharedOnly
+        ? db`AND (m.visibility = 'team' OR (m.visibility = 'pending' AND m.pending_user_id = ${pendingFor}))`
+        : db`AND (m.visibility <> 'pending' OR m.pending_user_id = ${pendingFor})`;
+      // current project first, then no project, then other projects (PLQ-610)
+      const projectTier = projectId ? db`CASE WHEN m.project_id = ${projectId} THEN 0 WHEN m.project_id IS NULL THEN 1 ELSE 2 END,` : db``;
       const requested = await requestedMode(input.orgId, input.mode);
       if (!UUID_RE.test(input.owner.id)) return { memories: [], mode: requested, fallback: null };
       const limit = clampLimit(input.limit, 20, 200);
@@ -550,7 +622,7 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
         const rows = await db<MemoryRow[]>`
           SELECT ${db.unsafe(MEMORY_COLS)} FROM knowledge_memories m
           WHERE org_id = ${input.orgId} AND owner_kind = ${input.owner.kind} AND owner_id = ${input.owner.id} ${shared}
-          ORDER BY created_at DESC LIMIT ${limit}`;
+          ORDER BY ${projectTier} created_at DESC LIMIT ${limit}`;
         return { memories: rows.map(toMemory), mode: requested, fallback: null };
       }
       const plan = await retrievalPlan(input.orgId, query, requested);
@@ -562,7 +634,7 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
           SELECT ${db.unsafe(MEMORY_COLS)} FROM knowledge_memories m, q
           WHERE m.org_id = ${input.orgId} AND m.owner_kind = ${input.owner.kind} AND m.owner_id = ${input.owner.id} ${shared}
             AND (m.search @@ q.web OR (numnode(q.pre) > 0 AND m.search @@ q.pre))
-          ORDER BY ts_rank_cd(m.search, q.web) * 2 + ts_rank(m.search, q.pre) DESC, m.created_at DESC
+          ORDER BY ${projectTier} ts_rank_cd(m.search, q.web) * 2 + ts_rank(m.search, q.pre) DESC, m.created_at DESC
           LIMIT ${pool}`;
       };
       if (!plan.vector) return { memories: (await fulltext()).map(toMemory), mode: plan.mode, fallback: plan.fallback };
@@ -576,7 +648,12 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
               SELECT ch.memory_id, ch.embedding <=> ${vector}::vector AS dist
               FROM knowledge_chunks ch JOIN knowledge_memories m ON m.id = ch.memory_id
               WHERE ch.org_id = ${input.orgId} AND ch.memory_id IS NOT NULL
-                AND m.org_id = ${input.orgId} AND m.owner_kind = ${input.owner.kind} AND m.owner_id = ${input.owner.id} ${input.sharedOnly ? tx`AND m.visibility = 'team'` : tx``}
+                AND m.org_id = ${input.orgId} AND m.owner_kind = ${input.owner.kind} AND m.owner_id = ${input.owner.id}
+                ${
+                  input.sharedOnly
+                    ? tx`AND (m.visibility = 'team' OR (m.visibility = 'pending' AND m.pending_user_id = ${pendingFor}))`
+                    : tx`AND (m.visibility <> 'pending' OR m.pending_user_id = ${pendingFor})`
+                }
               ORDER BY ch.embedding <=> ${vector}::vector
               LIMIT ${pool * 2}
             ), best AS (
@@ -592,7 +669,7 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
             ORDER BY best.dist, m.created_at DESC
             LIMIT ${pool}`;
         });
-      if (plan.mode === 'semantic') return { memories: (await semanticRows()).slice(0, limit).map(toMemory), mode: 'semantic', fallback: null };
+      if (plan.mode === 'semantic') return { memories: rankByProject((await semanticRows()).map(toMemory), projectId).slice(0, limit), mode: 'semantic', fallback: null };
       const [ft, sem] = await Promise.all([fulltext(), semanticRows()]);
       const byId = new Map<Id, MemoryRow>();
       for (const r of [...ft, ...sem]) if (!byId.has(r.id)) byId.set(r.id, r);
@@ -600,7 +677,11 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
         { retriever: 'fulltext', ids: ft.map((r) => r.id) },
         { retriever: 'semantic', ids: sem.map((r) => r.id) },
       ]);
-      return { memories: fused.slice(0, limit).map((f) => toMemory(byId.get(f.id)!)), mode: 'hybrid', fallback: null };
+      const ranked = rankByProject(
+        fused.map((f) => toMemory(byId.get(f.id)!)),
+        projectId,
+      );
+      return { memories: ranked.slice(0, limit), mode: 'hybrid', fallback: null };
     },
 
     async forget(input: { orgId: Id; owner: { kind: 'user' | 'agent'; id: Id }; memoryId: Id; sharedOnly?: boolean }): Promise<boolean> {
@@ -608,7 +689,7 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
       const [row] = await db<MemoryRow[]>`
         DELETE FROM knowledge_memories
         WHERE id = ${input.memoryId} AND org_id = ${input.orgId} AND owner_kind = ${input.owner.kind} AND owner_id = ${input.owner.id}
-          ${input.sharedOnly ? db`AND visibility = 'team'` : db``}
+          AND visibility <> 'pending' ${input.sharedOnly ? db`AND visibility = 'team'` : db``}
         RETURNING ${db.unsafe(MEMORY_COLS)}`;
       if (!row) return false;
       const memory = toMemory(row);
@@ -638,12 +719,53 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
           tags = coalesce(${tags ? tags : null}::text[], tags),
           visibility = CASE WHEN owner_kind = 'agent' THEN coalesce(${input.visibility ?? null}, visibility) ELSE visibility END
         WHERE id = ${input.memoryId} AND org_id = ${input.orgId} AND owner_kind = ${input.owner.kind} AND owner_id = ${input.owner.id}
-          ${input.sharedOnly ? db`AND visibility = 'team'` : db``}
+          AND visibility <> 'pending' ${input.sharedOnly ? db`AND visibility = 'team'` : db``}
         RETURNING ${db.unsafe(MEMORY_COLS)}`;
       if (!row) return null;
       const memory = toMemory(row);
       await ctx.bus.emit('knowledge.memory.changed', { memory, change: 'updated' }, { audience: await memoryAudienceOf(memory) });
       return memory;
+    },
+
+    /**
+     * PLQ-610 (D66): the person decides a memory an agent kept from their private conversation:
+     * `team` shares it with everyone who calls the agent, `personal` moves it into that person's
+     * own memory (the agent uses it only in their runs), `discard` deletes it. Only the person it
+     * waits for may decide (null for anyone else and for an unknown id).
+     */
+    async resolvePendingMemory(input: { orgId: Id; userId: Id; memoryId: Id; choice: PendingMemoryChoice }): Promise<{ memory: MemoryItem; previous: MemoryItem } | null> {
+      if (!UUID_RE.test(input.memoryId) || !UUID_RE.test(input.userId)) return null;
+      const result = await db.begin(async (tx) => {
+        const [before] = await tx<MemoryRow[]>`
+          SELECT ${tx.unsafe(MEMORY_COLS)} FROM knowledge_memories
+          WHERE id = ${input.memoryId} AND org_id = ${input.orgId} AND visibility = 'pending' AND pending_user_id = ${input.userId}
+          FOR UPDATE`;
+        if (!before) return null;
+        const previous = toMemory(before);
+        const [row] =
+          input.choice === 'discard'
+            ? await tx<MemoryRow[]>`DELETE FROM knowledge_memories WHERE id = ${input.memoryId} RETURNING ${tx.unsafe(MEMORY_COLS)}`
+            : input.choice === 'team'
+              ? await tx<MemoryRow[]>`
+                  UPDATE knowledge_memories SET visibility = 'team', pending_user_id = NULL
+                  WHERE id = ${input.memoryId} RETURNING ${tx.unsafe(MEMORY_COLS)}`
+              : await tx<MemoryRow[]>`
+                  UPDATE knowledge_memories SET owner_kind = 'user', owner_id = ${input.userId}, visibility = 'owner', pending_user_id = NULL
+                  WHERE id = ${input.memoryId} RETURNING ${tx.unsafe(MEMORY_COLS)}`;
+        return row ? { memory: toMemory(row), previous } : null;
+      });
+      if (!result) return null;
+      // the pending memory leaves its only viewer's list; a shared or moved one appears where it now lives
+      await ctx.bus.emit('knowledge.memory.changed', { memory: result.previous, change: 'deleted' }, { audience: { users: [input.userId] } });
+      if (input.choice !== 'discard') await ctx.bus.emit('knowledge.memory.changed', { memory: result.memory, change: 'created' }, { audience: await memoryAudienceOf(result.memory) });
+      await ctx.audit({
+        orgId: input.orgId,
+        actor: { kind: 'user', id: input.userId },
+        action: 'knowledge.memory.pending_resolved',
+        target: input.memoryId,
+        data: { choice: input.choice, agentId: result.previous.owner.id },
+      });
+      return result;
     },
 
     canAccessMemories,

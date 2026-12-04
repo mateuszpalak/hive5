@@ -1152,11 +1152,24 @@ export interface MemoryItem {
   /**
    * PLQ-414. Agent memories: `team` = shared with everyone who calls the agent, `owner` = private
    * to the agent's owner (all memories written before PLQ-414). User memories are always `owner`.
+   * PLQ-610 (D66): `pending` = written by the agent in a private conversation (DM / group DM);
+   * only `pendingFor` (the person who asked) sees it and decides: "Save for the team" or "Keep
+   * personal". No run recalls it for anyone else.
    */
   visibility?: MemoryVisibility;
+  /** PLQ-610: project of the run that wrote the memory (null: no project, or written by a person) */
+  projectId?: Id | null;
+  /** PLQ-610: the run that wrote the memory (null: written by a person or before PLQ-610) */
+  sourceRunId?: Id | null;
+  /** PLQ-610: who decides a `pending` memory (null otherwise) */
+  pendingFor?: Id | null;
 }
 
-export type MemoryVisibility = 'owner' | 'team';
+export type MemoryVisibility = 'owner' | 'team' | 'pending';
+
+/** PLQ-610: what the person decides about a memory an agent kept from a private conversation */
+export type PendingMemoryChoice = 'team' | 'personal' | 'discard';
+export const PENDING_MEMORY_CHOICES = ['team', 'personal', 'discard'] as const satisfies readonly PendingMemoryChoice[];
 
 // ---------------------------------------------------------------------------------------------
 // Notifications (rendered as toast in web and as a native notification on desktop/mobile)

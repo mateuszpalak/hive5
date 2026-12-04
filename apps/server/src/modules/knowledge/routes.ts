@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { searchOptionsSchema, type Actor, type KnowledgeScope } from '@hive/contracts';
+import { PENDING_MEMORY_CHOICES, searchOptionsSchema, type Actor, type KnowledgeScope } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, forbidden, notFound, sm } from '../../sdk.ts';
 import { MCP_TOOLS } from './mcp.ts';
@@ -208,6 +208,8 @@ export function registerRoutes(ctx: ModuleContext, k: Knowledge, semantic: Seman
       orgId: org.id,
       owner,
       ...(isOwner ? {} : { sharedOnly: true }),
+      // PLQ-610: memories from the viewer's own private conversations that wait for their decision
+      ...(owner.kind === 'agent' ? { pendingFor: auth.user(req).id } : {}),
       ...(q.q ? { query: q.q } : {}),
       limit: q.limit ?? 200,
       ...(q.mode ? { mode: q.mode } : {}),
@@ -225,6 +227,15 @@ export function registerRoutes(ctx: ModuleContext, k: Knowledge, semantic: Seman
     if (!k.canAccessMemories(owner, viewer, 'write') && !(owner.kind === 'agent' && (await agentOwnerSees(owner, auth.user(req).id)))) throw forbidden(sm('noPermissionMemory'));
     const memory = await k.remember({ orgId: org.id, owner, content: body.content, tags: body.tags });
     return reply.status(201).send({ memory });
+  });
+
+  /** PLQ-610 (D66): "Save for the team" / "Keep personal" / "Discard"; only the person it waits for decides */
+  app.post('/memories/:id/resolve', member, async (req) => {
+    const id = idParam(req);
+    const body = z.object({ choice: z.enum(PENDING_MEMORY_CHOICES) }).parse(req.body);
+    const result = await k.resolvePendingMemory({ orgId: auth.org(req).id, userId: auth.user(req).id, memoryId: id, choice: body.choice });
+    if (!result) throw notFound(sm('entryDoesNotExist'));
+    return { memory: body.choice === 'discard' ? null : result.memory };
   });
 
   app.patch('/memories/:id', member, async (req) => {
