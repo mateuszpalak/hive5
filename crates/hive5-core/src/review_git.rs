@@ -408,6 +408,30 @@ pub async fn start_snapshot(cwd: &Path, run_id: &str) -> Result<StartSnapshot, S
     Ok(StartSnapshot { commit, head, branch: repo.branch().await })
 }
 
+/// PLQ-611: before a parallel run's temporary worktree (§10.3) is removed, what it holds is kept
+/// on `refs/hive/runs/<runId>`: the worktree written into a temporary index (uncommitted and
+/// untracked files, .gitignore honoured) committed on the worktree's HEAD, so commits the agent made
+/// on the detached HEAD stay reachable too. Nothing is written when nothing would be lost (the
+/// worktree equals its HEAD and a branch, tag or remote-tracking ref already contains that HEAD):
+/// `Ok(None)`. A parallel run has no start snapshot, so the ref is free; an existing one is
+/// replaced. Refs live in the shared repository, so the ref outlives the worktree.
+pub async fn keep_worktree_state(cwd: &Path, run_id: &str) -> Result<Option<String>, String> {
+    let r = format!("refs/hive/runs/{run_id}");
+    check_ref(&r)?;
+    let repo = Repo::open(cwd).await?;
+    let (head, tree) = repo.snapshot().await?;
+    let head_tree = repo.run(&["rev-parse", &format!("{head}^{{tree}}")], &[]).await?;
+    if tree == head_tree {
+        let containing =
+            repo.run(&["for-each-ref", "--count=1", "--contains", &head, "--format=%(refname)", "refs/heads", "refs/tags", "refs/remotes"], &[]).await?;
+        if !containing.is_empty() {
+            return Ok(None);
+        }
+    }
+    let message = format!("Hive5: parallel run {run_id}, its worktree at the end of the run");
+    repo.commit_on_ref(&tree, &head, &message, &r).await.map(Some)
+}
+
 /// Run one request in the repository at `cwd` (the caller checked that the server may name it).
 pub async fn execute(cwd: &Path, op: ReviewOp) -> Result<ReviewGitResult, String> {
     let repo = Repo::open(cwd).await?;
@@ -704,6 +728,54 @@ mod tests {
         execute(p, ReviewOp::Push { branch: "main".into() }).await.unwrap();
         assert_eq!(sh(remote.path(), &["rev-parse", "main"]), done.sha.unwrap());
         assert!(execute(p, ReviewOp::Origin).await.unwrap().url.is_some());
+    }
+
+    #[tokio::test]
+    async fn a_parallel_worktree_keeps_its_changes_on_a_hidden_ref() {
+        let dir = repo();
+        let p = dir.path();
+        let base = sh(p, &["rev-parse", "HEAD"]);
+        let wts = tempfile::tempdir().unwrap();
+        let wt = wts.path().join("run-7");
+        sh(p, &["worktree", "add", "-q", "--detach", &wt.to_string_lossy(), "HEAD"]);
+
+        // an untouched worktree on a commit the branch contains: nothing to keep
+        assert_eq!(keep_worktree_state(&wt, "run-7").await.unwrap(), None);
+        assert!(sh(p, &["for-each-ref", "refs/hive/runs"]).is_empty());
+
+        // a commit on the detached HEAD, an uncommitted change, an untracked file and an ignored one
+        std::fs::write(wt.join("README.md"), "committed in the worktree\n").unwrap();
+        sh(&wt, &["commit", "-q", "-am", "agent commit"]);
+        let agent_commit = sh(&wt, &["rev-parse", "HEAD"]);
+        std::fs::write(wt.join("src/pay.ts"), "export const a = 9;\n").unwrap();
+        std::fs::write(wt.join("src/new.ts"), "export const fresh = true;\n").unwrap();
+        std::fs::write(wt.join(".gitignore"), "*.log\n").unwrap();
+        std::fs::write(wt.join("debug.log"), "noise\n").unwrap();
+        let sha = keep_worktree_state(&wt, "run-7").await.unwrap().expect("changes are kept");
+
+        // the worktree is gone; the shared repository still has everything on the ref
+        sh(p, &["worktree", "remove", "--force", &wt.to_string_lossy()]);
+        assert!(!wt.exists());
+        assert_eq!(sh(p, &["rev-parse", "refs/hive/runs/run-7"]), sha);
+        assert_eq!(sh(p, &["rev-parse", "refs/hive/runs/run-7^"]), agent_commit);
+        assert_eq!(sh(p, &["show", "refs/hive/runs/run-7:src/pay.ts"]), "export const a = 9;");
+        assert_eq!(sh(p, &["show", "refs/hive/runs/run-7:src/new.ts"]), "export const fresh = true;");
+        assert_eq!(sh(p, &["show", "refs/hive/runs/run-7:README.md"]), "committed in the worktree");
+        assert!(!sh(p, &["ls-tree", "-r", "--name-only", "refs/hive/runs/run-7"]).contains("debug.log"));
+        // the person's branch, index and files are untouched
+        assert_eq!(sh(p, &["rev-parse", "HEAD"]), base);
+        assert!(sh(p, &["status", "--porcelain"]).is_empty());
+
+        // a worktree whose only change is a commit no branch contains is kept too
+        let wt2 = wts.path().join("run-8");
+        sh(p, &["worktree", "add", "-q", "--detach", &wt2.to_string_lossy(), "HEAD"]);
+        std::fs::write(wt2.join("README.md"), "only a commit\n").unwrap();
+        sh(&wt2, &["commit", "-q", "-am", "agent commit 2"]);
+        let only_commit = sh(&wt2, &["rev-parse", "HEAD"]);
+        let sha2 = keep_worktree_state(&wt2, "run-8").await.unwrap().expect("an unreachable commit is kept");
+        assert_eq!(sh(p, &["rev-parse", &format!("{sha2}^")]), only_commit);
+
+        assert!(keep_worktree_state(&wt2, "../escape").await.is_err(), "only a hidden ref is written");
     }
 
     #[tokio::test]

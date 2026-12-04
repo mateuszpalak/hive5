@@ -1397,6 +1397,22 @@ after `run.accepted`, in their order (PLQ-519). A duplicate `run.start` for a ru
 starting gets no second `run.accepted`. After a reconnect the runner does not repeat
 `run.accepted`; `run.resume` resends only the outbox (seq'd messages).
 
+**Parallel runs (PLQ-611).** Two runs never edit one working copy at once: a job whose mapped
+repository already has an active run gets its own temporary worktree,
+`git worktree add --detach <state>/worktrees/<runId> HEAD` (a directory that is no git repository
+answers `run.rejected {busy}`). When the run ends (after `run.done` and the session kill, or when its
+start fails) the runner first keeps what the worktree holds on the hidden ref
+`refs/hive/runs/<runId>` of the shared repository: the worktree written into a temporary index
+(uncommitted and untracked files, .gitignore honoured, the same plumbing and hardening as §10.8)
+committed with the worktree's HEAD as parent, so commits the agent made on the detached HEAD stay
+reachable too. Nothing is written when nothing would be lost (the worktree equals its HEAD and a
+branch, tag or remote-tracking ref contains that HEAD). Only then is the worktree removed
+(`git worktree remove --force`). When the state cannot be saved, the worktree stays on disk and a
+warning names it. The person recovers the work with `git checkout refs/hive/runs/<runId> -- .` or
+`git switch -c <branch> refs/hive/runs/<runId>`; the ref is kept until they delete it
+(`git update-ref -d`). A parallel run has no start snapshot and no result review (§10.8): the
+review needs the worktree to outlive the run, which comes with the resume window (PLQ-605).
+
 ### 10.4 Reconnect & resume
 
 - Outbox: every `run.*` message the runner sends with a seq is appended to
@@ -1484,8 +1500,9 @@ Both sides announce feature `result_snapshots`; without it on either side nothin
 device run has no review (as before).
 
 **Start snapshot.** For a job whose working directory is a mapped repository itself (`repos` /
-`projects` of runner.json; not a parallel run's temporary worktree, not an imported conversation's
-folder, not `workspace: 'none'`) the runner snapshots the repository before it starts the session:
+`projects` of runner.json; not a parallel run's temporary worktree (removed at the end of the run,
+its state kept on `refs/hive/runs/<runId>` instead, §10.3), not an imported conversation's folder,
+not `workspace: 'none'`) the runner snapshots the repository before it starts the session:
 the worktree is written into a temporary index (`git add -A`, .gitignore honoured, `skip-worktree`
 paths keep their HEAD content) and committed on `refs/hive/runs/<runId>` (a run continued after a
 pause keeps the existing ref). Right after `run.accepted` it sends
