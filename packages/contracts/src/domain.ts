@@ -609,7 +609,19 @@ export interface AgentRun {
    * or channel's project; null = no project). Run lists filter by it. Absent on older servers.
    */
   projectId?: Id | null;
+  /**
+   * PLQ-607 (D66): the viewer is not a participant of the run and sees it without its
+   * content (empty prompt, no result, no title). Absent = the viewer reads the whole run.
+   */
+  privateView?: RunPrivateView;
 }
+
+/**
+ * PLQ-607: what a viewer who is not a participant of a run sees of it. `usage`: status, error,
+ * usage and cost (org admins, the agent's owner); `status`: only that it ran and its status
+ * (readers of the channel it answered in, org members for task / workflow / automation runs).
+ */
+export type RunPrivateView = 'usage' | 'status';
 
 /** one item of a run's stream; inferred from `agentRunEventSchema` (run-events.ts, PLQ-515) */
 export type AgentRunEvent = z.infer<typeof agentRunEventSchema>;
