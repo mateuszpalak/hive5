@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { ReactElement } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import type { ChannelMemberInfo, ChannelSummary } from '../types';
 
 const CH = '11111111-1111-4111-8111-111111111111';
@@ -14,10 +14,24 @@ const members: ChannelMemberInfo[] = [
   { kind: 'agent', id: 'a1', name: 'Tester', avatarUrl: null, role: 'member', joinedAt: '' },
 ];
 
-vi.mock('@tanstack/react-router', () => ({ useNavigate: () => navigate, useRouter: () => ({ history: { push: vi.fn() } }) }));
+vi.mock('@tanstack/react-router', () => ({
+  useNavigate: () => navigate,
+  useRouter: () => ({ history: { push: vi.fn() } }),
+  Link: ({ to, search, children, className }: { to: string; search?: { tab?: string }; children: ReactNode; className?: string }) => (
+    <a href={search?.tab ? `${to}?tab=${search.tab}` : to} className={className}>
+      {children}
+    </a>
+  ),
+}));
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
-  useSession: () => ({ user: { id: 'u-me' }, org: { id: 'o1' }, projects: [], settings: {}, updateSettings }),
+  useSession: () => ({
+    user: { id: 'u-me' },
+    org: { id: 'o1' },
+    projects: [],
+    settings: { chatAppearance: { layout: 'bubbles', textSize: 'l', density: 'compact', wallpaper: 'meadow' } },
+    updateSettings,
+  }),
   useServerCapability: () => true,
   usePresence: () => null,
   ModuleSlot: ({ name }: { name: string }) => <div data-testid={`slot-${name}`} />,
@@ -72,14 +86,14 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('ChannelOptions (PLQ-464)', () => {
-  it('lists what the „⋯” menu had: notifications, members, router, other modules, appearance (no runner: D65)', async () => {
+  it('lists what the „⋯” menu had: notifications, members, router, other modules (no runner: D65)', async () => {
     wrap(<ChannelOptions channel={channel()} canManage canWrite />);
     expect(screen.getByText('#qa')).toBeTruthy();
     expect(screen.getByText('Testy i release')).toBeTruthy();
     // open by default: notifications and members
     expect(screen.getByLabelText('Powiadamiaj mnie o')).toBeTruthy();
     expect(await screen.findByText('Tester')).toBeTruthy();
-    for (const title of ['Ustawienia kanału', 'Odpowiedzi bez @wzmianki', 'Wygląd rozmowy']) {
+    for (const title of ['Ustawienia kanału', 'Odpowiedzi bez @wzmianki']) {
       expect(screen.getByRole('button', { name: new RegExp(title) }).getAttribute('aria-expanded')).toBe('false');
     }
     // the router's state reads while folded
@@ -87,8 +101,17 @@ describe('ChannelOptions (PLQ-464)', () => {
     // D65: where the agents run is not a channel option (Settings → Devices, per start)
     expect(screen.queryByRole('button', { name: /Gdzie pracują agenty/ })).toBeNull();
     expect(screen.getByTestId('slot-channel.options')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /Wygląd rozmowy/ }));
-    expect(screen.getByRole('radiogroup', { name: 'Układ' })).toBeTruthy();
+  });
+
+  it("the chat appearance is the person's setting for every conversation: read-only, changed in Settings → Appearance (PLQ-603)", () => {
+    wrap(<ChannelOptions channel={channel()} canManage canWrite />);
+    const row = screen.getByRole('region', { name: 'Wygląd rozmowy' });
+    expect(within(row).getByText('Dymki · Duży tekst · Kompaktowo · Łąka')).toBeTruthy();
+    expect(within(row).getByRole('link', { name: 'Zmień w Ustawieniach → Wygląd' }).getAttribute('href')).toBe('/settings?tab=appearance');
+    // no controls here any more
+    expect(screen.queryByRole('radiogroup', { name: 'Układ' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Wygląd rozmowy/ })).toBeNull();
+    expect(updateSettings).not.toHaveBeenCalled();
   });
 
   it('archiving and leaving wait for a confirmation', async () => {
@@ -117,10 +140,10 @@ describe('ChannelOptions (PLQ-464)', () => {
   it('remembers which sections are open', () => {
     const { unmount } = wrap(<ChannelOptions channel={channel()} canManage canWrite />);
     fireEvent.click(screen.getByRole('button', { name: /Członkowie/ }));
-    fireEvent.click(screen.getByRole('button', { name: /Wygląd rozmowy/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Odpowiedzi bez @wzmianki/ }));
     unmount();
     wrap(<ChannelOptions channel={channel()} canManage canWrite />);
     expect(screen.getByRole('button', { name: /Członkowie/ }).getAttribute('aria-expanded')).toBe('false');
-    expect(screen.getByRole('button', { name: /Wygląd rozmowy/ }).getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByRole('button', { name: /Odpowiedzi bez @wzmianki/ }).getAttribute('aria-expanded')).toBe('true');
   });
 });
