@@ -82,6 +82,27 @@ Pick one:
 Until the app's wizard is available, the first admin can also be created with the API:
 `POST /api/setup/admin` with `{ "token", "email", "name", "password" }` (PLQ-523).
 
+### Setup without copying secrets (D64, planned)
+
+Today the setup token above is copied from the installer output (or `.env` / the server log) into
+the first-admin form, and the host runner needs a pairing token pasted into a terminal. D64 makes
+these steps clicks; each part lands in its own PR, and until then the steps above are current:
+
+| step | planned | PR |
+|---|---|---|
+| setup token | `server.sh` prints a **setup link** instead of the bare token: `https://<server>/#setup=…` and `hive5://setup?server=…#token=…`. The token is in the fragment (never sent to the server or a proxy) and the app removes it from the address at once | PLQ-583 |
+| Docker on a clean VPS | `server.sh --install-docker` installs Docker and Compose from the distribution's packages, only when asked; without it the installer still never installs Docker | PLQ-583 |
+| first admin from the desktop app | "Set up over SSH": the app confirms the host key, runs `server.sh --print-setup-token` (works only while the server has no admin) and puts the token straight into the form, never on screen or the clipboard | PLQ-585 |
+| this host as a runner | the desktop app installs `runner.sh` over the same SSH session, the pairing token on stdin | PLQ-584 |
+| the whole install from the desktop app | "Set up on your own server (VPS)" runs `server.sh` over SSH, then the first admin and the host runner, in one pass | PLQ-588 |
+| host runner from a browser | `server.sh` also installs the host runner unpaired, with a host secret that never leaves the host; the first admin claims it with one click | PLQ-590 |
+
+SSH from the desktop app uses keys only and root only through `sudo -n`; the app never asks for
+a sudo password. Without a key or with a password-protected sudo, the one step in a terminal stays
+`curl -fsSL https://hive5.run/server.sh | sudo sh`, which ends with the setup link. The server
+itself never gets SSH or root access to its host (D60); trusting `localhost` or tailnet identity
+instead of the setup token is rejected (D64).
+
 ## Quick start
 
 By hand, without the installer:
@@ -163,6 +184,10 @@ server's address; PLQ-577). It stays there for every admin without a device of t
 screen mints a one-time pairing token that pairs the host as the admin's own device; the command
 asks for the token on the terminal, so it stays out of the shell history (PLQ-580). After the host
 connects, the screen shows the provider login step and when the host reports the login.
+Planned (D64): in the desktop app the card installs the runner over SSH instead (PLQ-584), and
+later the installer sets up the host runner itself for the first admin to claim with one click
+(PLQ-590); the copy-paste command stays as the fallback. See
+[Setup without copying secrets](#setup-without-copying-secrets-d64-planned).
 
 **The server runtime is transitional (D60, PLQ-575).** By default the `hive-server` container
 runs no agents: its entrypoint does not start the Hive5 Core session daemon and hive-server
@@ -195,8 +220,9 @@ Why the container itself does not get user namespaces:
 [`HIVE5-CORE.md` §9.9](HIVE5-CORE.md#99-production-server-coordinate-runners-plq-556-d53). With the
 mode off again, a run recorded on the server before (for example one interrupted by the restart)
 is blocked with "Hand off..." when someone continues it. Provider logins left the server in
-PLQ-576: sign in on your runner (in a terminal: `claude`); outside the transitional mode the server
-offers no sign-in and reads limits only from your devices. Logins stored on the server earlier stay
+PLQ-576: sign in on your runner (in a terminal: `claude`; D64 plans signing in from the app:
+this computer from the desktop app in PLQ-587, remote runners through a runner job in PLQ-589);
+outside the transitional mode the server offers no sign-in and reads limits only from your devices. Logins stored on the server earlier stay
 until someone removes them (Settings → AI accounts → "Remove server login"; admins can remove every
 member's).
 

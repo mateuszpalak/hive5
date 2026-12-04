@@ -46,7 +46,13 @@ paragraph below says what works today. A self-hosted server registers its own ho
 
    Without a token it pairs interactively: `curl -fsSL https://hive5.run/runner.sh | sudo sh -s --
    --server https://hive.example.com` prints a code that you confirm in Settings → Devices.
+   Planned (D64, PLQ-586): this becomes the browser's default, a command with no secret in it
+   that prints an "Approve in Hive5" link; the device code is not a secret, it grants nothing
+   without a signed-in approval.
 3. Log in to Claude Code as the service user, once: `sudo -iu hive5 claude` (then `/login`).
+   Planned (D64, PLQ-589): "Log in to Claude" in Hive5 starts the login on the device through a
+   runner job; you open claude.ai and paste the code it shows into Hive5. The credentials are
+   created and stay on the device (D60).
 4. Clone the repositories the agents should work in as `hive5` (for example into
    `/var/lib/hive5/repos/`, with the user's own git credentials or a deploy key) and map them to
    Hive5 projects: `--project <projectId>=/path` (or `--repo <repoId>=/path` for a project's other
@@ -122,6 +128,13 @@ and turns to "Signed in" when the host reports its Claude login (on connect and 
 `sudo systemctl restart hive5-runner` reports it at once). An expired or used token gets a new
 command.
 
+Planned (D64): in the desktop app the card does this over SSH like "Add VPS" (confirm the host
+key, the pairing token on stdin, nothing to paste; PLQ-584), and the desktop app can read the
+setup token for the first admin over the same session (PLQ-585). Later the server installer sets
+up this host's runner itself, unpaired, with a host secret that never leaves the host, and the
+first admin claims it with one click (PLQ-590, extends D48). The command above stays as the
+fallback (for example when `sudo` asks for a password: the app never takes sudo passwords).
+
 ## Upgrade, re-run, uninstall
 
 - Running the installer again is safe: it upgrades the binary when a newer release is published,
@@ -189,7 +202,7 @@ and `runner.sh` joins the tailnet itself (exit 5 → `tailscaleJoinFailed`). Wit
 desktop accepts `http://` for the server only on a private network (tailnet, private or loopback
 addresses, single-label and `.internal` / `.local` / `.lan` / `.home.arpa` names). Root comes
 only from `sudo -n`; when sudo wants a password the app stops with `sudoPasswordRequired` and
-shows the copy-paste command instead. `tailscale_status` lists the machines of the local tailnet from
+shows the copy-paste command instead (D64 keeps this: no sudo passwords in the app). `tailscale_status` lists the machines of the local tailnet from
 `tailscale status --json`, without a Tailscale account in Hive5.
 
 ## Tailscale (PLQ-532, D51)
