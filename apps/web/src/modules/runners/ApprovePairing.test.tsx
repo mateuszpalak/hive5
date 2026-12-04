@@ -65,9 +65,19 @@ describe('approving a device-code pairing (PLQ-586)', () => {
     fireEvent.change(screen.getByLabelText('Retype the code shown on the device'), { target: { value: 'kq7m4xpd' } });
     expect(approve.disabled).toBe(false);
     fireEvent.click(approve);
-    // the device becomes the approver's own (my-device by default, as "Add server (VPS)")
-    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/runners/pairings/approve', { userCode: 'KQ7M-4XPD', useAsMyDevice: true }));
+    // the device becomes the approver's own, but not their "My device" target unless they tick it:
+    // someone could have talked them into typing this code (PLQ-580)
+    expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false);
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/runners/pairings/approve', { userCode: 'KQ7M-4XPD', useAsMyDevice: false }));
     await waitFor(() => expect(onApproved).toHaveBeenCalledWith({ id: 'dev-1', name: 'vps-1' }));
+  });
+
+  it('inside a flow the person started for their own machine, it is their "My device" too', async () => {
+    wrap(<ApprovePairingDialog code="KQ7M-4XPD" requireRetype={false} ownMachine onClose={() => {}} />);
+    expect(await screen.findByText('KQ7M-4XPD')).toBeTruthy();
+    expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Pair with my account' }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/runners/pairings/approve', { userCode: 'KQ7M-4XPD', useAsMyDevice: true }));
   });
 
   it('rejecting denies the request', async () => {

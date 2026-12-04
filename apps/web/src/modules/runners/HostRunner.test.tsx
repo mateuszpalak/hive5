@@ -58,6 +58,22 @@ let device: { online: boolean } | null = null;
 let login: Partial<ProviderDeviceLogin> | null = null;
 
 function routes(path: string): unknown {
+  if (path === '/api/runners/pairings/KQ7M-4XPD')
+    return {
+      pairing: {
+        id: 'p1',
+        userCode: 'KQ7M-4XPD',
+        name: 'minipc',
+        os: 'Linux',
+        runnerVersion: '0.3.0',
+        status: 'pending',
+        expiresAt: '',
+        createdAt: null,
+        requesterIp: '203.0.113.7',
+        requesterAgent: null,
+        deviceId: null,
+      },
+    };
   if (path === '/api/runners/devices') return { devices: device ? [{ id: 'dev-1', name: 'minipc', os: 'linux', ownerId: 'u1', sharedWith: [], ...device }] : [] };
   if (path === '/api/runners/pairing-tokens') return { tokens: token ? [{ id: `tok-${n}`, deviceId: null, status: 'active', ...token }] : [] };
   if (path === '/api/agents/providers/claude/status')
@@ -108,6 +124,14 @@ describe('This host as a runner (PLQ-580, D60 h3)', () => {
     expect(cmd.textContent).not.toMatch(/hive_rpt_|token/i);
     expect(post).not.toHaveBeenCalled();
     expect(screen.getByText('Waiting for you to approve the machine…')).toBeTruthy();
+  });
+
+  it('PLQ-586: the code typed into the card is approved as the admin\'s own "My device"', async () => {
+    wrap();
+    fireEvent.change(await screen.findByLabelText('Code shown on the machine'), { target: { value: 'kq7m4xpd' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Check the request' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Pair with my account' }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/runners/pairings/approve', { userCode: 'KQ7M-4XPD', useAsMyDevice: true }));
   });
 
   it('PLQ-586: a device approved by code continues with the provider login', async () => {
