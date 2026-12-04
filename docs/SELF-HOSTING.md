@@ -76,6 +76,19 @@ images are pulled and the containers recreated. `--url`, `--port`, `--bind` and 
 change only those keys in `.env`; secrets are never regenerated. A hand-written `.env` without a
 `HIVE_SETUP_TOKEN` gets one, so the token stays the same across restarts.
 
+**The setup token later** (PLQ-585). `sh server.sh --print-setup-token [--dir DIR]` prints only
+the setup token of the Hive5 server running on this machine, and only while it still waits for its
+first admin. It finds the running `hive-server` container of any Docker Compose install (this
+installer's `/opt/hive5` or a repository checkout started with `docker compose up`) and reads the
+token the way the server does: `HIVE_SETUP_TOKEN` in the container, else in its secrets file (the
+mounted `.env`), else the last one the server logged. `--dir` picks one install when several run on
+the machine. The desktop app runs exactly this over SSH ("Read the token over SSH" on the
+first-admin form, after "Connect to a server"): you confirm the host key fingerprint, it logs in
+with your SSH key (never a password), uses root, `sudo -n` or the `docker` group, and puts the
+token straight into the form without showing it. When sudo needs a password, paste the token or
+use the setup link instead. Exit codes: 3 no Hive5 server, 4 the first admin exists, 5 no token
+found, 6 several servers (pass `--dir`), 7 the server is stopped or not answering.
+
 **Reaching the server.** By default the port is open only on the VPS itself (`127.0.0.1:3000`).
 Pick one:
 

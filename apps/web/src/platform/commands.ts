@@ -84,6 +84,16 @@ function vpsErrorMessage(code: Extract<CommandError, { kind: 'Vps' }>['code'], m
       return platformMessages.t('vps.code.sshFailed', { message });
     case 'installFailed':
       return platformMessages.t('vps.code.installFailed', { message });
+    case 'noHive5Server':
+      return platformMessages.t('vps.code.noHive5Server', { message });
+    case 'alreadySetUp':
+      return platformMessages.t('vps.code.alreadySetUp');
+    case 'setupTokenNotFound':
+      return platformMessages.t('vps.code.setupTokenNotFound', { message });
+    case 'severalServers':
+      return platformMessages.t('vps.code.severalServers');
+    case 'serverNotReady':
+      return platformMessages.t('vps.code.serverNotReady', { message });
     default:
       return unreachable(code);
   }

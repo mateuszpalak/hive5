@@ -141,6 +141,43 @@ describe('platform.vps', () => {
     expect((protocol as PlatformCommandError).kind).toBe('Protocol');
   });
 
+  it('reads a setup token over SSH (PLQ-585): checks the host and directory first, and never echoes a bad reply', async () => {
+    const SETUP = 'hive_setup_0123456789abcdef0123456789abcdef';
+    let reply: unknown = ok(SETUP);
+    const calls: unknown[][] = [];
+    const vps = new PlatformVps(true, {
+      commands: async () =>
+        ({
+          vpsReadSetupToken: async (...args: unknown[]) => {
+            calls.push(args);
+            return reply;
+          },
+        }) as never,
+    });
+    expect(await vps.readSetupToken('admin@hive.example.com', '  ')).toBe(SETUP);
+    expect(await vps.readSetupToken('admin@hive.example.com', '/home/alice/hive5')).toBe(SETUP);
+    expect(calls).toEqual([
+      ['admin@hive.example.com', null],
+      ['admin@hive.example.com', '/home/alice/hive5'],
+    ]);
+    for (const dir of ['relative', '/opt/../etc', '/opt/$(id)', '/opt/a b']) {
+      expect(vpsErrorCode(await vps.readSetupToken('admin@hive.example.com', dir).catch((e: unknown) => e))).toBe('invalidArgs');
+    }
+    await expect(vps.readSetupToken('-oProxyCommand=x')).rejects.toBeInstanceOf(PlatformCommandError);
+    expect(calls).toHaveLength(2);
+
+    reply = ok('hive_rpt_not_a_setup_token_but_secret');
+    const bad = (await vps.readSetupToken('admin@hive.example.com').catch((e: unknown) => e)) as PlatformCommandError;
+    expect(bad.kind).toBe('Protocol');
+    expect(bad.message).not.toContain('hive_rpt_');
+
+    reply = { status: 'error', error: { kind: 'Vps', code: 'alreadySetUp', message: 'already has its first admin' } };
+    expect(vpsErrorCode(await vps.readSetupToken('admin@hive.example.com').catch((e: unknown) => e))).toBe('alreadySetUp');
+
+    const browser = await new PlatformVps(false).readSetupToken('admin@hive.example.com').catch((e: unknown) => e);
+    expect((browser as PlatformCommandError).kind).toBe('Unsupported');
+  });
+
   it('has a message for every error code', () => {
     for (const code of VPS_ERROR_CODES) {
       const text = commandErrorMessage({ kind: 'Vps', code, message: 'detail' });

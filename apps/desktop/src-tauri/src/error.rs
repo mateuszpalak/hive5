@@ -48,9 +48,10 @@ pub enum CommandError {
     #[cfg_attr(desktop, allow(dead_code))]
     #[error("{message}")]
     Unsupported { message: String },
-    /// Probing a VPS, trusting its host key or installing the runner over SSH failed (PLQ-533,
-    /// `vps.rs`). `code` is a closed set the UI branches on; `message` is English detail with the
-    /// pairing token and the Tailscale auth key masked.
+    /// Probing a VPS, trusting its host key, installing the runner or reading a server's setup
+    /// token over SSH failed (PLQ-533, `vps.rs`; PLQ-585, `setup_token_ssh.rs`). `code` is a closed
+    /// set the UI branches on; `message` is English detail with the pairing token, the Tailscale
+    /// auth key and any setup token masked.
     #[error("{message}")]
     Vps { code: VpsErrorCode, message: String },
 }
@@ -102,6 +103,17 @@ pub enum VpsErrorCode {
     SshFailed,
     /// The installer on the VPS failed (see `message`: its last lines, secrets masked).
     InstallFailed,
+    /// Reading the setup token over SSH (PLQ-585): no running Hive5 server on that host (in that
+    /// directory, when one was given).
+    NoHive5Server,
+    /// Reading the setup token: the server already has its first admin, so there is no token to read.
+    AlreadySetUp,
+    /// Reading the setup token: neither the server's settings nor its log have one.
+    SetupTokenNotFound,
+    /// Reading the setup token: several Hive5 servers run on that host; name the install directory.
+    SeveralServers,
+    /// Reading the setup token: the Hive5 server is stopped or not answering yet.
+    ServerNotReady,
 }
 
 impl CommandError {

@@ -28,6 +28,8 @@ export {
   vpsErrorCode,
   vpsErrorCodeSchema,
   vpsHostKeySchema,
+  setupTokenDirSchema,
+  sshSetupTokenSchema,
   vpsHostSchema,
   vpsInstallArgsSchema,
   vpsInstallEventSchema,

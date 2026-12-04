@@ -672,6 +672,27 @@ pub fn vps_install_cancel(app: AppHandle, install_id: String) -> CommandResult<b
     }
 }
 
+/// Read the one-time setup token of the Hive5 server on `host` over ssh (PLQ-585): its host key
+/// must be trusted already (`vps_probe` / `vps_trust_host`). Runs the fixed `server.sh
+/// --print-setup-token` (the copy bundled with the app, sent on stdin), optionally `--dir` an install
+/// directory. Resolves with the token only while the server still needs its first admin; the token
+/// is for the first-admin form only (never shown, copied or logged). Failures are
+/// `CommandError::Vps` (`alreadySetUp`, `noHive5Server`, `severalServers`, `sudoPasswordRequired`, ...).
+#[tauri::command]
+#[specta::specta]
+pub async fn vps_read_setup_token(app: AppHandle, host: String, dir: Option<String>) -> CommandResult<String> {
+    #[cfg(desktop)]
+    {
+        let known_hosts = crate::vps::known_hosts_path(&app)?;
+        crate::setup_token_ssh::read_setup_token(&host, dir, &known_hosts).await
+    }
+    #[cfg(mobile)]
+    {
+        let _ = (app, host, dir);
+        unsupported("Reading the setup token over SSH")
+    }
+}
+
 // ---- app updates (D23) --------------------------------------------------------------------------------
 
 /// Check for an app update through the configured Hive5 server (or the build-time endpoint).
@@ -751,6 +772,7 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             vps_trust_host,
             vps_install_runner,
             vps_install_cancel,
+            vps_read_setup_token,
             app_update_check,
             app_update_install,
         ])
