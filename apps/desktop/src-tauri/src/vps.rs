@@ -181,13 +181,15 @@ pub async fn run_capture(bin: &Path, args: &[OsString], stdin: Option<Vec<u8>>, 
 // redaction
 // ---------------------------------------------------------------------------------------------
 
-/// Mask every secret (8+ characters) and any `hive_rpt_...` / `tskey-...` / `hive_setup_...` value in `text`.
+/// Mask every secret (8+ characters) and any `hive_rpt_...` / `tskey-...` / `hive_setup_...` /
+/// `hive_host_...` value in `text` (the host secret is never printed by server.sh or runner.sh; masked
+/// anyway, PLQ-591).
 pub fn redact(text: &str, secrets: &[&str]) -> String {
     let mut out = text.to_string();
     for s in secrets.iter().filter(|s| s.len() >= 8) {
         out = out.replace(s, "***");
     }
-    for prefix in ["hive_rpt_", "tskey-", "hive_setup_"] {
+    for prefix in ["hive_rpt_", "tskey-", "hive_setup_", "hive_host_"] {
         let mut result = String::with_capacity(out.len());
         let mut rest = out.as_str();
         while let Some(i) = rest.find(prefix) {
@@ -962,7 +964,8 @@ async fn pump_lines<R: AsyncRead + Unpin>(mut reader: R, stream: Stream, tx: tok
 }
 
 /// Run `bin args` (ssh in the app; `sh` in tests) feeding `stdin`, stream its output as
-/// [`InstallEvent`]s, stop on `cancel` or after `timeout`.
+/// [`InstallEvent`]s, stop on `cancel` or after `timeout`. runner.sh's own lines (the tailnet step,
+/// "could not download hive5-core") count as markers: this is a runner install.
 #[allow(clippy::too_many_arguments)] // one call site plus tests; a struct would only rename them
 pub async fn run_install(
     bin: &Path,
@@ -972,6 +975,25 @@ pub async fn run_install(
     install_id: &str,
     cancel: Arc<tokio::sync::Notify>,
     timeout: Duration,
+    emit: &(dyn Fn(InstallEvent) + Send + Sync),
+) -> CommandResult<VpsInstallResult> {
+    run_install_with(bin, args, stdin, secrets, install_id, cancel, timeout, true, emit).await
+}
+
+/// [`run_install`] with `runner_lines` choosing whether runner.sh's own lines are markers. The
+/// server install (PLQ-588) passes false: server.sh runs runner.sh for the host runner (PLQ-590)
+/// and only warns when that fails, so a runner.sh download error there must not turn a server
+/// that installed fine into "installer unavailable" (PLQ-591).
+#[allow(clippy::too_many_arguments)]
+pub async fn run_install_with(
+    bin: &Path,
+    args: &[OsString],
+    stdin: Vec<u8>,
+    secrets: &[&str],
+    install_id: &str,
+    cancel: Arc<tokio::sync::Notify>,
+    timeout: Duration,
+    runner_lines: bool,
     emit: &(dyn Fn(InstallEvent) + Send + Sync),
 ) -> CommandResult<VpsInstallResult> {
     emit(InstallEvent::Step { install_id: install_id.into(), step: InstallStep::Connect });
@@ -1006,10 +1028,10 @@ pub async fn run_install(
                 if line.trim().is_empty() {
                     return;
                 }
-                if let Some(step) = runner_line_step(&line) {
+                if let Some(step) = runner_line_step(&line).filter(|_| runner_lines) {
                     emit(InstallEvent::Step { install_id: install_id.into(), step });
                 }
-                if runner_line_unavailable(&line) {
+                if runner_lines && runner_line_unavailable(&line) {
                     marker_error = Some(VpsErrorCode::InstallerUnavailable);
                 }
                 if stream == Stream::Stderr {
@@ -1372,6 +1394,7 @@ mod tests {
         assert!(!red.contains(TOKEN) && !red.contains(AUTH_KEY) && !red.contains("zzzz") && !red.contains("other-123"), "{red}");
         assert_eq!(redact("hive_rpt_ alone", &[]), "hive_rpt_ alone");
         assert_eq!(redact("x hive_rpt_abc.y", &[]), "x hive_rpt_***.y");
+        assert_eq!(redact("secret hive_host_0123456789abcdef end", &[]), "secret hive_host_*** end");
         assert_eq!(redact("short", &["ab"]), "short");
         let long = "x".repeat(MAX_LINE + 50);
         assert!(bound_line(&long).ends_with(" [...]"));
