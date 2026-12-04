@@ -4,7 +4,7 @@ import { Users } from 'lucide-react';
 import { defineWebModule, useWsEvent } from '@/shell';
 import { teamMessages } from './messages';
 import { TeamSettingsPanel } from './SettingsPanel';
-import { TeamLimitsCard } from './TeamLimitsCard';
+import { TeamLimitsLink } from './TeamLimitsLink';
 import { HandoffNoticeActions, HandoffNoticeAvatar } from './notice';
 
 /** keep team views fresh: handoff requests and limit changes arrive over WS */
@@ -20,8 +20,8 @@ function TeamRealtime() {
 export default defineWebModule({
   id: 'team',
   routes: (parent) => [createRoute({ getParentRoute: () => parent, path: '/team', component: lazyRouteComponent(() => import('./TeamPage'), 'TeamPage') })],
-  // "Team limits" has no nav item of its own: it belongs to the Dashboard, whose Overview shows it next to
-  // "My limits" (`dashboard.limits`, D59); /team stays the full page and a deep link
+  // "Team limits" has no nav item of its own: it belongs to the Dashboard, whose "My limits" card links to it
+  // (`dashboard.limits`, D59)
   sectionRoutes: [{ path: '/team', nav: '/dashboard' }],
   settingsPanels: [
     {
@@ -34,9 +34,9 @@ export default defineWebModule({
       component: TeamSettingsPanel,
     },
   ],
-  // idea U4: accept / decline a handoff request in the Notice Island
   slots: {
-    'dashboard.limits': [{ id: 'team.limits', order: 10, component: TeamLimitsCard }],
+    'dashboard.limits': [{ id: 'team.limits', order: 10, component: TeamLimitsLink }],
+    // idea U4: accept / decline a handoff request in the Notice Island
     'notice.avatar': [{ id: 'team.handoff', order: 30, component: HandoffNoticeAvatar }],
     'notice.actions': [{ id: 'team.handoff', order: 30, component: HandoffNoticeActions }],
   },
