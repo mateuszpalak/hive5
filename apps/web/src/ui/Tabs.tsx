@@ -1,5 +1,6 @@
 import { useRef, type ReactNode } from 'react';
 import { cn } from './cn';
+import { pillClass } from './NavTabs';
 
 export interface TabItem<T extends string = string> {
   id: T;
@@ -8,7 +9,11 @@ export interface TabItem<T extends string = string> {
   badge?: ReactNode;
 }
 
-/** Controlled tab bar (roving focus with ←/→). Render the panel yourself based on `value`. */
+/**
+ * Controlled tab bar (roving focus with ←/→). Render the panel yourself based on `value`.
+ * `pill` is the same pill as the section tabs (`NavTabs`, D69); it also serves small sets of filter
+ * choices in a `SectionToolbar`.
+ */
 export function Tabs<T extends string>({
   items,
   value,
@@ -24,7 +29,7 @@ export function Tabs<T extends string>({
 }) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   return (
-    <div role="tablist" className={cn('flex gap-1 overflow-x-auto scrollbar-thin', variant === 'underline' && 'border-b border-border', className)}>
+    <div role="tablist" className={cn('flex overflow-x-auto scrollbar-thin', variant === 'underline' ? 'gap-1 border-b border-border' : 'gap-1.5', className)}>
       {items.map((it, i) => {
         const selected = it.id === value;
         return (
@@ -44,12 +49,15 @@ export function Tabs<T extends string>({
               refs.current[next]?.focus();
               onChange(items[next]!.id);
             }}
-            className={cn(
-              'flex shrink-0 items-center gap-1.5 text-sm font-medium whitespace-nowrap transition-colors [&>svg]:size-4',
+            className={
               variant === 'underline'
-                ? cn('-mb-px h-control-lg border-b-2 px-3 pointer-coarse:h-control-md', selected ? 'border-accent text-fg' : 'border-transparent text-muted hover:text-fg')
-                : cn('h-control-md rounded-lg px-2.5', selected ? 'bg-surface text-fg ring-1 ring-border' : 'text-muted hover:bg-hover hover:text-fg'),
-            )}
+                ? cn(
+                    'flex shrink-0 items-center gap-1.5 text-sm font-medium whitespace-nowrap transition-colors [&>svg]:size-4',
+                    '-mb-px h-control-lg border-b-2 px-3 pointer-coarse:h-control-md',
+                    selected ? 'border-accent text-fg' : 'border-transparent text-muted hover:text-fg',
+                  )
+                : pillClass(selected)
+            }
           >
             {it.icon}
             {it.label}
