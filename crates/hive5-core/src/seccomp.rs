@@ -88,11 +88,18 @@ const AUDIT_ARCH: u32 = 0xC000_00B7; // AUDIT_ARCH_AARCH64
 #[cfg(target_arch = "x86_64")]
 const X32_SYSCALL_BIT: u32 = 0x4000_0000;
 
+/// `kexec_file_load`: the libc crate has no constant for it on aarch64 (asm-generic number 294)
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+const SYS_KEXEC_FILE_LOAD: libc::c_long = libc::SYS_kexec_file_load;
+#[cfg(all(target_os = "linux", target_arch = "aarch64"))]
+const SYS_KEXEC_FILE_LOAD: libc::c_long = 294;
+
 /// Blocked in every profile: debugging other processes, kernel and keyring interfaces, module
 /// loading, BPF, perf, io_uring, userfaultfd, clock and swap changes, handle-based opens.
 #[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
 fn common_blocked() -> Vec<i64> {
     #[allow(clippy::useless_conversion)] // SYS_* are c_long (i64 on both arches)
+    #[cfg_attr(not(target_arch = "x86_64"), allow(unused_mut))] // extended on x86_64 only
     let mut v: Vec<i64> = [
         libc::SYS_ptrace,
         libc::SYS_process_vm_readv,
@@ -105,7 +112,7 @@ fn common_blocked() -> Vec<i64> {
         libc::SYS_io_uring_enter,
         libc::SYS_io_uring_register,
         libc::SYS_kexec_load,
-        libc::SYS_kexec_file_load,
+        SYS_KEXEC_FILE_LOAD,
         libc::SYS_reboot,
         libc::SYS_init_module,
         libc::SYS_finit_module,
@@ -179,6 +186,8 @@ pub fn blocked(profile: Profile) -> Vec<i64> {
 enum Ins {
     Ld(u32),
     Jeq(u32, Option<Label>, Option<Label>),
+    /// only the x32 check on x86_64 uses it
+    #[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
     Jge(u32, Option<Label>, Option<Label>),
     Ret(u32),
     Mark(Label),
