@@ -229,7 +229,7 @@ function Editor({ kind, item }: { kind: EditableKind; item?: OrgItemEditable }) 
   const dirty = useMemo(() => JSON.stringify(state) !== JSON.stringify(initialEditorState(kind, item)), [state, kind, item]);
   const set = <K extends keyof EditorState>(key: K, value: EditorState[K]) => setState((s) => ({ ...s, [key]: value }));
   const meta = KIND_META[kind];
-  // D62: leaving with unsaved changes asks first
+  // D63: leaving with unsaved changes asks first
   const guard = useLeaveGuard(!readOnly && canEdit && dirty);
   const leave = () => void navigate({ to: '/marketplace', search: { tab: 'mine' } });
 

@@ -278,8 +278,8 @@ describe('NewAgentPage (full form, „Wszystkie ustawienia”)', () => {
   });
 });
 
-/** D62: one form pattern. The header holds back / Cancel and the one primary; Delete sits in the "…" menu. */
-describe('AgentEditorPage (D62 form header)', () => {
+/** D63: one form pattern. The header holds back / Cancel and the one primary; Delete sits in the "…" menu. */
+describe('AgentEditorPage (D63 form header)', () => {
   const renderEditor = () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     return render(

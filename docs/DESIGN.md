@@ -124,7 +124,7 @@ One set of tokens in `styles.css`, used everywhere:
   out of the title bar, the card unrolls downward and rolls back up on collapse, the pill rises away
   when the last notice leaves; reduced motion: a plain fade.
 
-## Forms: one pattern (D62)
+## Forms: one pattern (D63)
 
 Every create / edit form puts the same actions in the same places.
 

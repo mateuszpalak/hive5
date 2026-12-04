@@ -66,7 +66,7 @@ export function NewChannelFromTemplate({
   onDone?: (channelId: Id) => void;
   onCancel?: () => void;
   /**
-   * D62: where [Cancel] [Create channel] go: the dialog footer or the page header (a portal). Left out,
+   * D63: where [Cancel] [Create channel] go: the dialog footer or the page header (a portal). Left out,
    * they follow the form; `null` while the target is not mounted yet.
    */
   actionsTarget?: HTMLElement | null;
@@ -376,7 +376,7 @@ export function NewChannelFromTemplatePage() {
   const navigate = useNavigate();
   const [actions, setActions] = useState<HTMLElement | null>(null);
   const leave = () => void navigate({ to: '/chat' });
-  // D62: a full-page form: back and the actions in the header
+  // D63: a full-page form: back and the actions in the header
   return (
     <div className="flex h-full flex-col">
       <FormHeader title={tr('newChannelFromATemplate')} description={tr('theTemplatePreparesTheChannel')} onCancel={leave} actionsSlot={setActions} />

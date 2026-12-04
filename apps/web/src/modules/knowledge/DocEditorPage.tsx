@@ -83,7 +83,7 @@ function Editor({ existing }: { existing: DocDetail | undefined }) {
     [doc, title, body, type, scope, tags],
   );
 
-  // leaving with unsaved changes asks first (D62)
+  // leaving with unsaved changes asks first (D63)
   const guard = useLeaveGuard(dirty);
 
   // someone else saved the doc while we are editing
@@ -132,7 +132,7 @@ function Editor({ existing }: { existing: DocDetail | undefined }) {
     );
   }
 
-  // Ctrl/Cmd+S saves (listed in the shortcuts help and the Save button's tooltip, D62)
+  // Ctrl/Cmd+S saves (listed in the shortcuts help and the Save button's tooltip, D63)
   const submitRef = useRef(submit);
   submitRef.current = submit;
   useEffect(() => {

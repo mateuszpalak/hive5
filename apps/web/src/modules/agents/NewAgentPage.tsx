@@ -49,7 +49,7 @@ export function NewAgentPage() {
   const step = newAgentStep(search);
   const go = (next: NewAgentSearch) => void navigate({ to: '/agents/new', search: { ...next, full: true } });
   const back = previousSearch(step);
-  // D62: the form steps (template, blank) get the form header: back / Cancel and one "Create the agent"
+  // D63: the form steps (template, blank) get the form header: back / Cancel and one "Create the agent"
   const formStep = step === 'template' || step === 'blank';
   const [status, setStatus] = useState<AgentFormStatus | null>(null);
   const guard = useLeaveGuard(formStep && !!status?.dirty);
