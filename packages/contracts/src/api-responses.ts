@@ -343,6 +343,8 @@ export const agentRunDetailsSchema = conforms<AgentRunDetails>()(
     runnerWaitUntil: nullableDate.optional(),
     /** PLQ-609: the run's project (null = no project; absent on older servers) */
     projectId: nullableId.optional(),
+    /** PLQ-607: unknown view → status (the narrowest: the UI claims the least) */
+    privateView: tolerantEnum(['usage', 'status'], 'status').optional(),
   }),
 );
 

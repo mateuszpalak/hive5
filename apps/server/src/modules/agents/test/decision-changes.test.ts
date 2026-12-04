@@ -245,35 +245,44 @@ describe('who may change a decision', () => {
     await settled(agents().getHandle(ok.body.revisionRunId!)!);
   });
 
-  it('in a channel: people who can write there and admins; readers who cannot answer get 403', async () => {
+  it("in a channel: only the run's participants (PLQ-607); readers, writers and admins do not see the decision", async () => {
     const ch = channel('public', [bartek.user.id, cezary.user.id]);
     const h = await chatRun(ch, bartek, 'hi');
     await settled(h);
     const d1 = await decide(h.runId);
-    // dorota reads the public channel but cannot write there
-    const reader = await change(dorota.token, d1.id, { key: 'B' });
-    expect(reader.status).toBe(403);
-    expect(reader.body.error?.key).toBe('agentDecisionNotYours');
-    const admin = await change(ala.token, d1.id, { key: 'B' });
-    expect(admin.status).toBe(200);
-    await settled(agents().getHandle(admin.body.revisionRunId!)!);
-    const d2 = await decide(h.runId);
-    const writer = await change(cezary.token, d2.id, { key: 'C' });
-    expect(writer.status).toBe(200);
-    await settled(agents().getHandle(writer.body.revisionRunId!)!);
+    // the agent's reply is a channel message, the work behind it (its decisions) is not
+    expect((await change(dorota.token, d1.id, { key: 'B' })).status).toBe(404);
+    expect((await change(cezary.token, d1.id, { key: 'B' })).status).toBe(404);
+    expect((await change(ala.token, d1.id, { key: 'B' })).status).toBe(404);
+    expect((await decisionNow(d1.id, h.runId)).status).toBe('decided');
+    const own = await change(bartek.token, d1.id, { key: 'C' });
+    expect(own.status).toBe(200);
+    await settled(agents().getHandle(own.body.revisionRunId!)!);
   });
 
-  it('without a conversation: the person reported to and admins; other members get 403', async () => {
+  it('in a group DM: its other members may change it (they could have answered)', async () => {
+    const ch = channel('group_dm', [bartek.user.id, cezary.user.id, dorota.user.id]);
+    const h = await chatRun(ch, bartek, 'hi');
+    await settled(h);
+    const d = await decide(h.runId);
+    expect((await change(ala.token, d.id, { key: 'B' })).status).toBe(404);
+    const member = await change(cezary.token, d.id, { key: 'C' });
+    expect(member.status).toBe(200);
+    await settled(agents().getHandle(member.body.revisionRunId!)!);
+  });
+
+  it("without a conversation: only the run's participants; other members and admins do not see it (PLQ-607)", async () => {
     const task = { id: crypto.randomUUID(), number: 1, title: 'T', description: '', status: 'todo', orgId, projectId: null } as unknown as Task;
     tasks.set(task.id, task);
     const h = await longRun('hi', { taskId: task.id });
     await settled(h);
     const d = await decide(h.runId);
-    // a task run is visible to the org, but cezary could not answer the question
-    expect((await change(cezary.token, d.id, { key: 'B' })).status).toBe(403);
-    const admin = await change(ala.token, d.id, { key: 'B' });
-    expect(admin.status).toBe(200);
-    await settled(agents().getHandle(admin.body.revisionRunId!)!);
+    // the org sees that a task run ran, not its decisions
+    expect((await change(cezary.token, d.id, { key: 'B' })).status).toBe(404);
+    expect((await change(ala.token, d.id, { key: 'B' })).status).toBe(404);
+    const own = await change(bartek.token, d.id, { key: 'B' });
+    expect(own.status).toBe(200);
+    await settled(agents().getHandle(own.body.revisionRunId!)!);
   });
 
   it('a workflow node decision is refused while no workflows service can start a revision run', async () => {
@@ -299,7 +308,8 @@ describe('who may change a decision', () => {
 
 describe('first click wins, the same request id returns the same result', () => {
   it('a second click gets 409 with who changed it; a replay is idempotent; a reused request id is refused', async () => {
-    const ch = channel('public', [bartek.user.id, cezary.user.id]);
+    // a group DM: cezary reads the run too (PLQ-607: a public channel's readers do not)
+    const ch = channel('group_dm', [bartek.user.id, cezary.user.id]);
     // the run still works (and takes no steering): the change waits, so it is in flight for a while
     const h = await chatRun(ch, bartek, 'wait');
     await waitFor(async () => (await runRow(h.runId)).status === 'running');
@@ -337,7 +347,7 @@ describe('first click wins, the same request id returns the same result', () => 
 
 describe('the person who clicks pays (D9)', () => {
   it('the revision runs on the clicker; a used-up limit or no account blocks the click, nothing changes', async () => {
-    const ch = channel('public', [bartek.user.id, cezary.user.id]);
+    const ch = channel('group_dm', [bartek.user.id, cezary.user.id]);
     const h = await chatRun(ch, bartek, 'hi');
     await settled(h);
     const d = await decide(h.runId);
@@ -439,7 +449,7 @@ describe('what the agent does', () => {
   });
 
   it('without the session (another account): a new run with the context', async () => {
-    const ch = channel('public', [bartek.user.id, cezary.user.id]);
+    const ch = channel('group_dm', [bartek.user.id, cezary.user.id]);
     const h = await chatRun(ch, bartek, 'Refactor the date helpers');
     await settled(h);
     const d = await decide(h.runId);

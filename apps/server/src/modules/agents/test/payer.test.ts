@@ -315,10 +315,19 @@ describe('admins and private conversations (PLQ-414)', () => {
     const inDm = await chatTurn(dm, bartek.user.id, 'usage');
     expect((await inDm.done).status).toBe('succeeded');
     await t.bus.idle();
-    // Ala is the org owner (admin): no prompt / transcript / activity of Bartek's DM
-    expect((await api('GET', `/api/agents/runs/${inDm.runId}`, ala.token)).status).toBe(404);
+    // Ala is the org owner (admin): no prompt / transcript / activity of Bartek's DM (PLQ-607:
+    // she sees that it ran, its status and usage, as `privateView: 'usage'`)
+    const asAdmin = await api<{ run: AgentRunDetails; events: unknown[]; approvals: unknown[] }>('GET', `/api/agents/runs/${inDm.runId}`, ala.token);
+    expect(asAdmin.status).toBe(200);
+    expect(asAdmin.body.run).toMatchObject({ privateView: 'usage', prompt: '', result: null, cwd: null, status: 'succeeded' });
+    // where the run belongs stays, what it was about (title, transcript, attachments) does not
+    expect(asAdmin.body.run.context['channelId']).toBe(dm.id);
+    expect(Object.keys(asAdmin.body.run.context).filter((k) => !['channelId', 'threadId', 'trigger', 'provenance', 'projectId', 'taskId'].includes(k))).toEqual([]);
+    expect(asAdmin.body.events).toEqual([]);
+    expect(asAdmin.body.approvals).toEqual([]);
     expect((await api('GET', `/api/agents/runs/${inDm.runId}/activity`, ala.token)).status).toBe(404);
-    expect((await api<{ runs: { id: string }[] }>('GET', `/api/agents/${agentId}/runs`, ala.token)).body.runs.map((r) => r.id)).not.toContain(inDm.runId);
+    const listed = (await api<{ runs: AgentRunDetails[] }>('GET', `/api/agents/${agentId}/runs`, ala.token)).body.runs.find((r) => r.id === inDm.runId);
+    expect(listed).toMatchObject({ privateView: 'usage', prompt: '', result: null });
     // …but usage and cost stay visible to her
     const usage = await api<{ totals: { turns: number } }>('GET', `/api/agents/runs/${inDm.runId}/usage`, ala.token);
     expect(usage.status).toBe(200);
@@ -332,14 +341,17 @@ describe('admins and private conversations (PLQ-414)', () => {
     expect((await api('GET', `/api/agents/runs/${inDm.runId}`, cezary.token)).status).toBe(404);
     expect((await api('GET', `/api/agents/runs/${inDm.runId}/usage`, cezary.token)).status).toBe(404);
 
-    // channel runs stay readable for admins, also of a private channel she is not in
+    // PLQ-607 (D11 generalised): channel runs the same: an admin sees status and usage, not content
     const priv = channel('private', [bartek.user.id]);
     const inChannel = await chatTurn(priv, bartek.user.id, 'hey');
     await inChannel.done;
-    expect((await api('GET', `/api/agents/runs/${inChannel.runId}`, ala.token)).status).toBe(200);
+    const channelRun = await api<{ run: AgentRunDetails }>('GET', `/api/agents/runs/${inChannel.runId}`, ala.token);
+    expect(channelRun.status).toBe(200);
+    expect(channelRun.body.run).toMatchObject({ privateView: 'usage', prompt: '' });
+    expect((await api('GET', `/api/agents/runs/${inChannel.runId}/activity`, ala.token)).status).toBe(404);
   });
 
-  it('W1: work summaries of chat replies follow the same rule (DM runs only for members)', async () => {
+  it("W1: work summaries of chat replies: steps only for the run's participants (PLQ-607)", async () => {
     const dm = channel('dm', [bartek.user.id]);
     const inDm = await chatTurn(dm, bartek.user.id, 'activity');
     const pub = channel('public', [bartek.user.id]);
@@ -358,11 +370,15 @@ describe('admins and private conversations (PLQ-414)', () => {
       ['tests', 1],
     ]);
     expect(mine.body.summaries.find((s) => s.runId === inChannel.runId)).toMatchObject({ steps: 0, tools: [] });
-    // the admin sees the public channel's run, never the DM's; another member the same
-    for (const token of [ala.token, cezary.token]) {
-      const other = await api<Res>('GET', `/api/agents/runs/summaries?ids=${ids}`, token);
-      expect(other.body.summaries.map((s) => s.runId)).toEqual([inChannel.runId]);
-    }
+    // a reader of the public channel sees that the agent worked (and for how long), not its steps;
+    // the DM's run does not exist for them
+    const reader = (await api<Res>('GET', `/api/agents/runs/summaries?ids=${ids}`, cezary.token)).body.summaries;
+    expect(reader.map((s) => s.runId)).toEqual([inChannel.runId]);
+    expect(reader[0]).toMatchObject({ private: true, steps: 0, errors: 0, tools: [], current: null, single: null, status: 'succeeded' });
+    // the admin sees the status of both (d1), the steps of neither
+    const admin = (await api<Res>('GET', `/api/agents/runs/summaries?ids=${ids}`, ala.token)).body.summaries;
+    expect(admin.map((s) => s.runId).sort()).toEqual([inDm.runId, inChannel.runId].sort());
+    expect(admin.every((s) => s.private === true && s.steps === 0 && s.tools.length === 0)).toBe(true);
     expect((await api('GET', '/api/agents/runs/summaries?ids=not-uuid', bartek.token)).status).toBe(400);
   });
 });

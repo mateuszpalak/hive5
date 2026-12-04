@@ -76,13 +76,20 @@ beforeEach(() => {
 describe('F11: agent status line (set_status)', () => {
   it('lasts only while the run that set it runs, unless it has an expiry', async () => {
     const events: unknown[] = [];
-    const off = t.bus.on('agent.status_line.changed', (p) => void events.push(p.statusLine));
+    const audiences: unknown[] = [];
+    const off = t.bus.on('agent.status_line.changed', (p, meta) => {
+      events.push(p.statusLine);
+      audiences.push(meta.audience);
+    });
 
     const run = await runAndWait(ala.token, reviewer.id, 'tool:set_status {"emoji":"🔍","text":"Reviewing PR #42"}');
     expect(run.status).toBe('succeeded');
     // set during the run, cleared when it ended
     expect(events[0]).toMatchObject({ emoji: '🔍', text: 'Reviewing PR #42', expiresAt: null, runId: run.id });
     expect(events.at(-1)).toBeNull();
+    // PLQ-607: set and cleared for the run's participants only, not the whole org
+    expect(audiences.length).toBeGreaterThan(0);
+    expect(audiences.every((a) => JSON.stringify(a) === JSON.stringify({ users: [ala.user.id] }))).toBe(true);
     let agent = (await api<{ agent: AgentDetails }>('GET', `/api/agents/${reviewer.id}`, ala.token)).body.agent;
     expect(agent.statusLine).toBeNull();
 
@@ -91,11 +98,16 @@ describe('F11: agent status line (set_status)', () => {
     agent = (await api<{ agent: AgentDetails }>('GET', `/api/agents/${reviewer.id}`, ala.token)).body.agent;
     expect(agent.statusLine).toMatchObject({ emoji: '⏳', text: 'Waiting for CI' });
     expect(new Date(agent.statusLine!.expiresAt!).getTime()).toBeGreaterThan(Date.now() + 25 * 60_000);
-    // the agent list and the chat directory carry it too
-    const list = (await api<{ agents: AgentDetails[] }>('GET', '/api/agents', bob.token)).body.agents;
+    // the agent list and the chat directory carry it too, for the run's participants only (PLQ-607):
+    // bob did not start the run that set it
+    type Dir = { agents: { id: string; statusLine?: { text: string } | null }[] };
+    const list = (await api<{ agents: AgentDetails[] }>('GET', '/api/agents', ala.token)).body.agents;
     expect(list.find((a) => a.id === reviewer.id)?.statusLine?.text).toBe('Waiting for CI');
-    const dir = (await api<{ agents: { id: string; statusLine?: { text: string } | null }[] }>('GET', '/api/chat/directory', bob.token)).body;
+    const dir = (await api<Dir>('GET', '/api/chat/directory', ala.token)).body;
     expect(dir.agents.find((a) => a.id === reviewer.id)?.statusLine?.text).toBe('Waiting for CI');
+    expect((await api<{ agents: AgentDetails[] }>('GET', '/api/agents', bob.token)).body.agents.find((a) => a.id === reviewer.id)?.statusLine ?? null).toBeNull();
+    expect((await api<{ agent: AgentDetails }>('GET', `/api/agents/${reviewer.id}`, bob.token)).body.agent.statusLine ?? null).toBeNull();
+    expect((await api<Dir>('GET', '/api/chat/directory', bob.token)).body.agents.find((a) => a.id === reviewer.id)?.statusLine ?? null).toBeNull();
 
     // an expired line reads as none
     await t.db`UPDATE agents SET line_expires_at = now() - interval '1 minute' WHERE id = ${reviewer.id}`;

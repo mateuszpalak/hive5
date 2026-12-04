@@ -63,8 +63,23 @@ function newTask(n: number): Task {
   return task;
 }
 
-async function runOnTask(agent: AgentDetails, task: Task, prompt: string): Promise<string> {
-  const handle = await t.services.agents.runAgent(agent.id, { prompt, actingUserId: owner.user.id, context: { taskId: task.id, projectId } });
+/**
+ * PLQ-607: a run's content (its result review, diffs and line comments) is for its participants
+ * only. The owner and the reviewer work in one group DM, so both read the owner's task runs (D11).
+ */
+function groupDmOfOwnerAndReviewer(): string {
+  const id = crypto.randomUUID();
+  const members = [owner.user.id, member.user.id];
+  t.services.provide('chat', {
+    getChannel: async (c: string) => (c === id ? { id, kind: 'group_dm' } : null),
+    getChannelUserIds: async (c: string) => (c === id ? members : []),
+    canRead: async (userId: string, c: string) => c === id && members.includes(userId),
+  } as never);
+  return id;
+}
+
+async function runOnTask(agent: AgentDetails, task: Task, prompt: string, channelId?: string): Promise<string> {
+  const handle = await t.services.agents.runAgent(agent.id, { prompt, actingUserId: owner.user.id, context: { taskId: task.id, projectId, ...(channelId ? { channelId } : {}) } });
   await finish(handle.runId);
   return handle.runId;
 }
@@ -110,7 +125,7 @@ describe('line comments on a result version', () => {
   it('drafts, edits, sends them with "Revise" as the next turn and marks them outdated when the lines change', async () => {
     const agent = await createAgent();
     const task = newTask(11);
-    const run1 = await runOnTask(agent, task, write('src/pay.ts', 'export const a = 1;\nexport const b = 3;\nexport const c = 4;\n'));
+    const run1 = await runOnTask(agent, task, write('src/pay.ts', 'export const a = 1;\nexport const b = 3;\nexport const c = 4;\n'), groupDmOfOwnerAndReviewer());
     const review = (await api<{ review: ResultReview }>('GET', `/api/agents/runs/${run1}/review`, owner.token)).body.review;
     expect(review.latestVersion).toBe(1);
 

@@ -159,7 +159,8 @@ describe('plan-first runs', () => {
     await expect(
       (t.services.agents as unknown as { steerRun(id: string, text: string, a: { id: string; name: string }): Promise<void> }).steerRun(run.runId, 'and this too', { id: ala.user.id, name: 'Ala' }),
     ).rejects.toMatchObject({ code: 'run_paused' });
-    expect((await api('POST', `/api/agents/plans/${v1.id}/decide`, bartek.token, { action: 'approve', version: 1 })).status).toBe(403);
+    // PLQ-607: a reader of the conversation is not a participant of the run: its plan is not theirs to see
+    expect((await api('POST', `/api/agents/plans/${v1.id}/decide`, bartek.token, { action: 'approve', version: 1 })).status).toBe(404);
     // an agent (personal API token: scripts, MCP, agents) can never approve a plan
     const apiToken = await t.auth.createApiToken(ala.user.id, 'agent');
     expect((await api('POST', `/api/agents/plans/${v1.id}/decide`, apiToken.token, { action: 'approve', version: 1 })).status).toBe(403);

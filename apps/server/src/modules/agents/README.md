@@ -19,6 +19,31 @@ Agents (PLAN §4) and users' AI accounts (PLAN §5): agent definitions, working/
 - Tests: `*.test.ts` next to the code, using `createTestApp({ modules: ['agents'] })` from
   `apps/server/test/helpers.ts`.
 
+## Who sees a run (PLQ-607, PLQ-604; D11 generalised)
+
+One rule in `access.ts` (`runAccessLevelWith`), used by every route, the live topic, summaries and
+`AgentsService.canReadRun` (automation trigger "agent finished", other modules):
+
+| viewer | level | what they get |
+|---|---|---|
+| acting user, executor, members of the DM / group DM it ran in, `runSharedWith` | `content` | everything |
+| org admins, the agent's owner | `usage` | the run without content (`privateView: 'usage'`): status, error, usage, cost |
+| readers of the (non-private) channel it answered in; org members for task / workflow / automation runs | `status` | `privateView: 'status'`: that it ran and its status |
+| anyone else | `none` | 404 |
+
+- Content = prompt, title, result, events, activity, tool calls, approvals on the run page, diffs,
+  result reviews, line comments, decisions, plans, tool refusals, the `agent.run:<id>` topic.
+  These routes answer 404 below `content`. `GET /runs/:id` and the run lists return a redacted run
+  (`redactRun`: empty prompt, no result, context reduced to where it belongs, no `cwd`; the error
+  only for `usage`). `GET /runs/summaries` returns `private: true` summaries without steps
+  ("Worked 12 s" under a channel reply). Limit pauses (`/runs/:id/limit-pause`) and cancelling
+  (admins) need only some access; usage (`/runs/:id/usage`) stays for the participant, admins and
+  the agent's owner.
+- `agent.run.finished` (with the result) and the status line a run sets go to `runParticipants`
+  only; `agent.status.changed` (no content) still goes to the org.
+- The dashboard's "agent finished" items carry the result snippet only for the run's participants.
+- `runSharedWith(db, run, userId)` is the one hook for explicit shares (PLQ-604 PR 3, migration 285).
+
 ## Implementation notes (v1)
 
 - **Services**: `agents` (base `AgentsService` + module extras in `AgentsServiceImpl`: `getAgentDetails`, `createAgent`, `updateAgent`,
@@ -371,7 +396,8 @@ Migration `215_agents_limit_pause_chain_brake.sql`; contracts in `packages/contr
 
 - **`set_status`** (hive tool, read-only): `{text, emoji?, expiresInMinutes?}` sets the agent's one-line
   status (`agents.line_*`, migration `214_agents_status_line.sql`) → `Agent.statusLine`, chat directory,
-  WS `agent.status_line.changed` (org). Without an expiry the line belongs to the run that set it and
+  WS `agent.status_line.changed` (PLQ-607: to the run's participants; the agent list, agent page and
+  chat directory show a line set by a run only to who may read that run). Without an expiry the line belongs to the run that set it and
   `#finalize` clears it; with one it stays until then. Expired lines read as none (`statusLineOf`).
   People's statuses expire too: `users.status_expires_at` (core `004_core_status_expiry.sql`), masked on read.
 - **Open questions** (`open-questions.ts`): choice cards and "?" messages agents addressed to a person

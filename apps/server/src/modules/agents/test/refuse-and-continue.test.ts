@@ -244,7 +244,8 @@ describe('"Approve and finish" (PLQ-561 part 8)', { timeout: 30_000 }, () => {
     expect(retry.status).toBe(200);
     expect(retry.body.runId).toBe(followUp);
     expect((await finish(bartek.token, refusalId, 'click-bartek-2')).status).toBe(409);
-    expect((await finish(ala.token, refusalId, 'click-ala-1')).status).toBe(409);
+    // PLQ-607: an admin is not a participant of bartek's run and does not see its refused calls
+    expect((await finish(ala.token, refusalId, 'click-ala-1')).status).toBe(404);
 
     // the clicker runs and pays (D9), resuming the refused run's provider session
     const [row] = await t.db<{ actingUserId: Id; executorUserId: Id | null }[]>`SELECT acting_user_id, executor_user_id FROM agent_runs WHERE id = ${followUp}`;
@@ -274,10 +275,9 @@ describe('"Approve and finish" (PLQ-561 part 8)', { timeout: 30_000 }, () => {
     expect(byToken.body.error?.key).toBe('approveAndFinishApiToken');
     const byOther = await finish(cezary.token, refusalId, 'click-cezary-1');
     expect([403, 404]).toContain(byOther.status);
-    // an admin may click, but the session is on bartek's account: say so, start nothing, claim nothing
+    // PLQ-607: an admin is not a participant of bartek's run: its refused calls are not theirs to see
     const byAdmin = await finish(ala.token, refusalId, 'click-ala-2');
-    expect(byAdmin.status).toBe(410);
-    expect(byAdmin.body.error?.key).toBe('approveAndFinishSessionGone');
+    expect(byAdmin.status).toBe(404);
     expect(await runs()).toBe(before);
     expect((await refusals(runId))[0]!.finish).toBeNull();
     // a reset session is gone too
