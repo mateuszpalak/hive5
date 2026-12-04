@@ -74,6 +74,8 @@
   --color-border-strong: color-mix(in srgb, var(--color-fg) 16%, transparent);
   --color-hover: color-mix(in srgb, var(--color-fg) 6%, transparent);
   --color-selected: color-mix(in srgb, var(--color-fg) 8%, transparent);
+  /* the very faint well of a grouped list and its empty state, and the search field's fill (~3 %) */
+  --color-fill: color-mix(in srgb, var(--color-fg) 3%, transparent);
   --color-ring: #c97a08;
   --color-accent: #f59e0b;
   --color-accent-hover: #a14a06;
@@ -242,7 +244,8 @@
   --color-surface: #171613;
   --color-surface-2: #1e1c18;
   --color-surface-3: #2a2722;
-  --color-sidebar: #0c0b09;
+  /* one clear step darker than the content (#0f0e0c): OKLCH L ~0.12 vs ~0.16, like a code editor's 0.17 vs 0.21 */
+  --color-sidebar: #060504;
   --color-sidebar-fg: #cfc9bd;
   --color-sidebar-muted: #8a8377;
   --color-sidebar-hover: #1b1915;
@@ -256,6 +259,7 @@
   --color-border-strong: color-mix(in srgb, var(--color-fg) 18%, transparent);
   --color-hover: color-mix(in srgb, var(--color-fg) 7%, transparent);
   --color-selected: color-mix(in srgb, var(--color-fg) 10%, transparent);
+  --color-fill: color-mix(in srgb, var(--color-fg) 3.5%, transparent);
   --color-ring: #fbbf24;
   --color-accent-hover: #fbbf24;
   --color-accent-soft: #33260b;

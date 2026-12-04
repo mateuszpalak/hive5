@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Brain, Check, Pencil, Trash2, X } from 'lucide-react';
-import { Button, Card, ConfirmDialog, EmptyState, SectionToolbar, Spinner, Textarea, toast } from '@/ui';
+import { Button, Card, ConfirmDialog, ListEmpty, ListGroup, SectionToolbar, Spinner, Textarea, toast } from '@/ui';
 import { useMemories, useMemoryMutations } from './api';
-import { KnowledgeHeader, TagList, TagsInput } from './components';
+import { KNOWLEDGE_CONTENT, KNOWLEDGE_WIDTH, KnowledgeHeader, TagList, TagsInput } from './components';
 import { formatDateTime, timeAgo } from './labels';
 import { SearchModeNote } from './semantic';
 import type { MemoryItem } from './types';
@@ -43,7 +43,7 @@ export function MemoryPage() {
     <div className="flex h-full flex-col">
       <KnowledgeHeader section="memory" title={t('myMemory')} description={t('yourAgreementsAndPreferencesAgents')} />
       <SectionToolbar
-        width="narrow"
+        width={KNOWLEDGE_WIDTH}
         search={{ value: q, onChange: setQ, placeholder: t('searchMemoryPlaceholder'), label: t('searchMemory'), hint: t('searchMemoryWordsOrMeaning') }}
         below={
           debounced &&
@@ -55,50 +55,52 @@ export function MemoryPage() {
         }
       />
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-3xl space-y-4 p-4 sm:p-6">
-          <Card className="p-4">
-            <form
-              className="space-y-3"
-              onSubmit={(e) => {
-                e.preventDefault();
-                submit();
-              }}
-            >
-              <Textarea
-                value={content}
-                onChange={(e) => setContent(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-                    e.preventDefault();
-                    submit();
-                  }
+        <div className={KNOWLEDGE_CONTENT}>
+          <div className="max-w-3xl space-y-4">
+            <Card className="p-4">
+              <form
+                className="space-y-3"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  submit();
                 }}
-                placeholder={t('whatShouldIRememberE')}
-                aria-label={t('newMemoryEntry')}
-                maxLength={20000}
-              />
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                <div className="flex-1">
-                  <TagsInput value={tags} onChange={setTags} />
+              >
+                <Textarea
+                  value={content}
+                  onChange={(e) => setContent(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+                      e.preventDefault();
+                      submit();
+                    }
+                  }}
+                  placeholder={t('whatShouldIRememberE')}
+                  aria-label={t('newMemoryEntry')}
+                  maxLength={20000}
+                />
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                  <div className="flex-1">
+                    <TagsInput value={tags} onChange={setTags} />
+                  </div>
+                  <Button type="submit" variant="primary" icon={<Brain className="size-4" />} loading={add.isPending} disabled={!content.trim()}>
+                    {t('remember')}
+                  </Button>
                 </div>
-                <Button type="submit" variant="primary" icon={<Brain className="size-4" />} loading={add.isPending} disabled={!content.trim()}>
-                  {t('remember')}
-                </Button>
-              </div>
-            </form>
-          </Card>
+              </form>
+            </Card>
 
-          {memories.isLoading ? (
-            <Spinner className="mx-auto my-8 size-5" />
-          ) : (memories.data?.memories.length ?? 0) === 0 ? (
-            <EmptyState icon={<Brain />} title={debounced ? t('nothingFound') : t('memoryIsEmpty')} description={debounced ? t('tryOtherWords') : t('addFactsPreferencesAndDecisions')} />
-          ) : (
-            <ul className="space-y-2">
-              {memories.data!.memories.map((m) => (
-                <MemoryRow key={m.id} memory={m} saving={update.isPending} onSave={(next) => update.mutateAsync({ id: m.id, ...next })} onDelete={() => setDeleting(m)} />
-              ))}
-            </ul>
-          )}
+            {memories.isLoading ? (
+              <Spinner className="mx-auto my-8 size-5" />
+            ) : (memories.data?.memories.length ?? 0) === 0 ? (
+              <ListEmpty icon={<Brain />}>{debounced ? t('nothingFoundTryOtherWords') : t('addFactsPreferencesAndDecisions')}</ListEmpty>
+            ) : (
+              <ListGroup aria-label={t('myMemory')}>
+                {memories.data!.memories.map((m) => (
+                  <MemoryRow key={m.id} memory={m} saving={update.isPending} onSave={(next) => update.mutateAsync({ id: m.id, ...next })} onDelete={() => setDeleting(m)} />
+                ))}
+              </ListGroup>
+            )}
+          </div>
         </div>
       </div>
       <ConfirmDialog
@@ -133,7 +135,7 @@ function MemoryRow({ memory, onSave, onDelete, saving }: { memory: MemoryItem; o
   }, [memory, editing]);
 
   return (
-    <li className="group rounded-xl border border-border bg-surface p-3">
+    <li className="group px-4 py-3 transition-colors hover:bg-hover">
       {editing ? (
         <div className="space-y-2">
           <Textarea value={content} onChange={(e) => setContent(e.target.value)} aria-label={t('entryContent')} autoFocus />
@@ -167,7 +169,7 @@ function MemoryRow({ memory, onSave, onDelete, saving }: { memory: MemoryItem; o
               <TagList tags={memory.tags} />
             </div>
           </div>
-          <div className="flex shrink-0 gap-0.5 sm:opacity-0 sm:transition-opacity sm:group-focus-within:opacity-100 sm:group-hover:opacity-100">
+          <div className="flex shrink-0 gap-0.5 transition-opacity pointer-fine:opacity-0 pointer-fine:group-focus-within:opacity-100 pointer-fine:group-hover:opacity-100">
             <Button size="icon-sm" variant="ghost" aria-label={t('edit2')} onClick={() => setEditing(true)}>
               <Pencil className="size-4" />
             </Button>

@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Copy, KeyRound, Laptop, Plus, Star, Trash2 } from 'lucide-react';
 import { PREVIEW_FEATURE_IDS, type Device } from '@hive/contracts';
 import { formatDateParts, platform, useFeature, useSession } from '@/shell';
-import { Badge, Button, Card, CardHeader, ConfirmDialog, Dialog, Field, Input, Select, Spinner, StatusDot, toast } from '@/ui';
+import { Badge, Button, ConfirmDialog, Dialog, Field, Input, ListEmpty, Select, Spinner, StatusDot, toast } from '@/ui';
 import { detectOs, useDevices, usePreferredDevice, useRegisterDevice, useRevokeDevice, useSetMyDevice, useSetPreferredDevice } from './api';
 import { AddVpsButton } from './AddVpsDialog';
 import { ApprovePairingDialog } from './ApprovePairing';
@@ -63,38 +63,38 @@ export function DevicesPanel() {
     <div className="space-y-4">
       <ThisDeviceCard devices={devices.data ?? []} />
       <HostClaimCard />
-      <Card>
-        <CardHeader
-          title={t('devices.title')}
-          description={t('devices.description')}
-          actions={
-            <div className="flex flex-wrap gap-2">
-              <AddVpsButton initialOpen={addVpsFromLink} />
-              <Button size="sm" variant="outline" icon={<KeyRound className="size-4" />} onClick={() => setEnteringCode(true)}>
-                {t('devices.pairCode')}
-              </Button>
-              <Button size="sm" variant="ghost" icon={<Plus className="size-4" />} onClick={() => setRegistering(true)}>
-                {t('devices.manualToken')}
-              </Button>
-            </div>
-          }
-        />
+      {/* the device list is a grouped list (D69): a heading, then one faint well with hairlines */}
+      <section className="space-y-3 pt-2">
+        {/* three actions: the long description gets the full width under them */}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <h3 className="min-w-0 flex-1 text-sm font-semibold">{t('devices.title')}</h3>
+          <p className="order-last basis-full text-sm text-muted">{t('devices.description')}</p>
+          <div className="flex flex-wrap gap-2">
+            <AddVpsButton initialOpen={addVpsFromLink} />
+            <Button size="sm" variant="outline" icon={<KeyRound className="size-4" />} onClick={() => setEnteringCode(true)}>
+              {t('devices.pairCode')}
+            </Button>
+            <Button size="sm" variant="ghost" icon={<Plus className="size-4" />} onClick={() => setRegistering(true)}>
+              {t('devices.manualToken')}
+            </Button>
+          </div>
+        </div>
         {devices.isLoading ? (
-          <div className="flex justify-center p-6">
+          <div className="flex justify-center rounded-xl bg-fill p-6">
             <Spinner />
           </div>
         ) : (devices.data ?? []).length === 0 ? (
-          <p className="p-4 text-sm text-muted">{rich('devices.empty', { command: <code className="font-mono text-xs">hive5-core pair --server {platform.absoluteUrl('/')}</code> })}</p>
+          <ListEmpty>{rich('devices.empty', { command: <code className="font-mono text-xs">hive5-core pair --server {platform.absoluteUrl('/')}</code> })}</ListEmpty>
         ) : (
-          <ul className="divide-y divide-border">
+          <ul role="list" aria-label={t('devices.title')} className="divide-y divide-border-faint overflow-hidden rounded-xl bg-fill">
             {(devices.data ?? []).map((d) => {
               const mine = d.ownerId === user.id;
               const here = localDevice.data?.deviceId === d.id;
               const isPreferred = mine && preferred.data === d.id;
               return (
-                <li key={d.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
-                  <span className="relative">
-                    <Laptop className="size-5 text-muted" />
+                <li key={d.id} className="flex flex-wrap items-center gap-3 px-4 py-2.5">
+                  <span className="relative grid size-8 shrink-0 place-items-center">
+                    <Laptop className="size-4 text-muted" />
                     <StatusDot status={d.online ? 'online' : 'offline'} className="absolute -right-1 -bottom-1" />
                   </span>
                   {/* at least 12rem wide: on a phone the actions wrap below instead of squeezing the switches */}
@@ -152,8 +152,8 @@ export function DevicesPanel() {
           </ul>
         )}
         {/* PLQ-595 (D11, D67 c1): what a device keeps of a DM run */}
-        <p className="border-t border-border px-4 py-3 text-xs text-muted">{t('devices.privateRetention')}</p>
-      </Card>
+        <p className="text-xs text-muted">{t('devices.privateRetention')}</p>
+      </section>
       {registering && <RegisterDialog onClose={() => setRegistering(false)} />}
       {enteringCode && (
         <EnterCodeDialog

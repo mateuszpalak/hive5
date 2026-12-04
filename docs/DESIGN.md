@@ -39,7 +39,8 @@ touch screens, flat surfaces with hairline strokes.
   under the pointer, `bg-selected` (~8 %) for the selected row. A clickable card answers with a
   stronger stroke and the hover overlay, and presses in slightly; it does not lift.
 - **The sidebar follows the theme.** In light mode it is one step darker than the page (the ink at
-  ~4.5 % over `bg`), in dark mode it stays near-black; there is no border between it and the content
+  ~4.5 % over `bg`), in dark mode one clear step darker than the content (OKLCH L ~0.12 against
+  ~0.16, the step a code editor uses; warm hue kept, its text AA); there is no border between it and the content
   (see "Shell"). Its markup uses only semantic tokens: `text-sidebar-fg` / `text-sidebar-muted` /
   `text-sidebar-ink` (the strongest ink: the active label, names) and the ink's alpha steps
   (`border-sidebar-ink/10`, `bg-sidebar-ink/5`); never `white` / `black` utilities. The Notice Island
@@ -88,15 +89,22 @@ agent page with its live avatar) follow the same rules:
   plus at most a secondary and the "…" menu (D61). On a phone the actions wrap under the title.
 - **Flat, on the content plane**: no band, no surface fill, no bottom border. 16 px top padding on
   phones, 24 px from `sm`; 12 / 16 px down to the tabs.
-- **One left edge**: the header, `NavTabs`, `SectionToolbar` and the content share the content's max
-  width (`width`: `narrow` 3xl, `medium` 5xl, `wide` 6xl by default, `full`; `PAGE_WIDTH` in
+- **One left edge**: the header, `NavTabs`, `SectionToolbar` and the content share one max width
+  (`width`: `narrow` 3xl, `medium` 5xl, `wide` 6xl by default, `full`; `PAGE_WIDTH` in
   `ui/page-width.ts`), with the side padding inside it (`mx-auto max-w-* px-4 sm:px-6`, like the
   content's `mx-auto max-w-* p-4 sm:p-6`). So the title, the first tab, the search field and the list
-  start at the same x. A page whose content is narrower passes the same `width` to all of them.
-- **Tabs** (`NavTabs`, D59) sit flush under the header: underline tabs on the content plane, 13 px
-  labels, 20 px apart with no side padding (the first label starts at the title's edge), a hairline
-  at the content width, honey underline on the selected tab, a quiet counter (`CountBadge
-  tone="quiet"`). Pill tabs and filters are a later PR of D68.
+  start at the same x.
+- **One width per section** (D69): the header and the tab row have the same width on every tab of a
+  section, the section's widest (Agents `wide`, Knowledge `full`, Settings and Support `narrow`), so
+  the title never jumps when you switch tabs. A tab whose content is narrower (Agents → What Hive5
+  decided, Knowledge → My memory) keeps the section's frame and **left-aligns** its narrower column
+  in it: `<div className={cn('mx-auto w-full p-4 sm:p-6', PAGE_WIDTH[section])}><div
+  className="max-w-3xl">…`. Never centre a narrower column under a wider header.
+- **Tabs** (`NavTabs`, D59) sit flush under the header as a row of **pills** (D69, see "Tabs and
+  filters are pills"): the first pill starts at the title's edge, no hairline under the row, a quiet
+  counter inside the pill (`CountBadge tone="quiet"`, e.g. the Inbox badge, D62). On a phone a row
+  wider than the screen scrolls sideways with a fade and a chevron at the clipped edge; from `sm` up
+  the pills wrap, nothing scrolls sideways.
 
 ## State lives in a chip, never in the card
 
@@ -123,17 +131,37 @@ depend on the pointer: compact with a mouse (`pointer: fine`), touch-sized on to
 | --- | --- | --- | --- |
 | `--control-sm` (`h-control-sm`) | 24 px | 40 px | dense toolbars, filters, secondary actions in rows |
 | `--control-md` (`h-control-md`) | 28 px | 40 px | the default: buttons, inputs, selects, pill tabs and filters |
-| `--control-lg` (`h-control-lg`) | 32 px | 48 px | the screen's main action, underline tab bars |
+| `--control-lg` (`h-control-lg`) | 32 px | 48 px | the screen's main action, in-page underline tab bars |
 | `--control-field` (`min-h-control-field`) | 44 px | 48 px | the big input boxes: the chat composer, the command palette |
 
 - `Button` (`sm` / `md` / `lg`, `icon-sm` / `icon`), `Input` / `Select` (`controlSize`) and `Tabs` /
-  `NavTabs` (underline = lg on a mouse and md on touch, pill = md) already follow it. Don't set
+  `NavTabs` (pills = md; the in-page underline `Tabs` = lg on a mouse and md on touch) already follow it. Don't set
   `h-7` / `h-8` / `h-9` on them; pick a size. Icons in controls are 14 to 16 px (`size-3.5` / `size-4`).
 - The touch values come from the tokens themselves (a `pointer: coarse` media query in `styles.css`),
   so a component needs no `pointer-coarse:` override to stay tappable.
 - Menu rows are 32 px (40 on touch).
-- Pills (`rounded-full`) are for non-clickable labels; clickable chips use `h-control-sm`. (A later
-  PR of D68 revisits pill filters and tabs.)
+- **Pills (`rounded-full`) are section tabs and filter choices** (D69, see below). A static label
+  (a state, a type, a scope) is not a pill: it is a chip with an icon (`<Badge>`, "State lives in a
+  chip").
+
+## Tabs and filters are pills
+
+One pill style for everything you pick from a small row (D69, like a code editor's Automations and
+Customize screens): `pillClass(selected)` from `@/ui`, used by `NavTabs` (both variants) and the pill
+`Tabs`.
+
+- 28 px high (`h-control-md`, 40 on touch), fully rounded, a 13 px medium label, 10 px side padding,
+  6 px between pills, 14 px icons.
+- **Inactive:** secondary text (`text-muted`), no fill, the default hairline (`border-border`);
+  hover adds `bg-hover` and the primary text.
+- **Active:** the `selected` fill (`bg-selected`), the primary text and the stronger stroke
+  (`border-border-strong`). No honey underline, no honey fill: honey stays for the counter.
+- **Counters** stay quiet inside the pill (`CountBadge tone="quiet"`), hidden at 0, "99+" above 99.
+- **Section tabs** (`NavTabs`, D59) are links (`role="tab"`, `aria-selected`, roving tab stop with
+  ←/→/Home/End, Enter or Space opens); the URL keeps the state. The settings group's panels are a
+  second row of the same pills (`variant="pill"`).
+- **Filter choices** with a small fixed set of options (Today / All, a status, a mode) are pill
+  `Tabs` in the toolbar's `filters`. Longer or open-ended choices stay a `Select`.
 
 ## The search and filter row of a list view
 
@@ -146,14 +174,16 @@ actions: `<SectionToolbar>` from `@/ui` (`ui/SectionToolbar.tsx`). Don't build a
   width matches the list below it and the page header (`width`: `narrow` 3xl, `medium` 5xl, `wide`
   6xl by default, `full`), with `px-4 sm:px-6` inside it (see "Page header").
 - **Search on the left:** `search={{ value, onChange, placeholder, label, hint? }}` renders
-  `SearchField`: `h-control-sm` (24 px, 40 on touch), a magnifier, the placeholder **"Search
+  `SearchField`: `h-control-md` (28 px, 40 on touch) with a faint fill (`bg-fill`) and a hairline
+  (`border-border`; the stronger stroke on hover, the surface and a honey ring on focus), a magnifier, the placeholder **"Search
   &lt;things&gt;…"** (`Search agents…`, PL `Szukaj agentów…`), a clear button while there is text, and
   Esc clears it (a second Esc on the empty field goes on to the dialog or page). A longer explanation
   of what the search looks at goes into `hint` (the tooltip), not the placeholder. It is 20 rem wide
   at most on sm+ and takes the row on a phone.
-- **Filters after it, actions on the right:** `filters` (`Select controlSize="sm"`, pill `Tabs`, a
-  search mode) and `actions` (`Button size="sm"` / `icon-sm`, a "…" `Menu`, a result count).
-  Everything is `h-control-sm` (24 px, 40 on touch) and wraps at narrow widths; nothing scrolls sideways.
+- **Filters after it, actions on the right:** `filters` (a default `Select`, pill `Tabs` for a small
+  set of choices, a search mode) and `actions` (a default `Button` / `size="icon"`, a "…" `Menu`, a
+  result count). The whole row is one height, `h-control-md` (28 px, 40 on touch), and wraps at
+  narrow widths; nothing scrolls sideways.
 - **A second row:** `below` for active filter chips or a note about the search; it disappears when
   it renders nothing.
 - The view keeps its own behaviour: what the text filters, the debounce, the URL params (`?q=`,
@@ -161,6 +191,41 @@ actions: `<SectionToolbar>` from `@/ui` (`ui/SectionToolbar.tsx`). Don't build a
   `search`.
 - The page header keeps the screen's main action ("New agent"); the toolbar holds the list's own
   actions ("New group", layout "…").
+
+## Grouped lists for row-shaped data
+
+Data that reads as rows (workflow definitions and runs, automations, documents, files, installed
+items, inbox items, devices, tokens, members, people) is **one grouped list**, not a card per item
+(D69, like a code editor's Automations list): `<ListGroup>` with `<ListRow>`s from `@/ui` (`ui/List.tsx`).
+
+- **The group:** one container, radius 12 (`rounded-xl`), a very faint fill (`bg-fill`, the ink at
+  ~3 %), no shadow, no outer stroke; rows are separated by hairlines (`border-border-faint`). An
+  optional small muted heading above it (`label`, e.g. "Installed", a date) with small actions.
+  A list that needs a real title and an explanation (a settings list, "Your tokens") goes in
+  `<ListSection title description actions>`: the heading starts at the list's left edge, no card
+  header around it.
+- **A row:** at least 48 px (`min-h-12`), 16 px side padding: an optional 32 px leading tile (icon,
+  avatar, a still mascot), the title (13 px, medium) with small extras after it (`titleExtra`: a
+  version, a chip), one muted second line (`description`, truncated), then trailing `meta` (chips,
+  a time) and `actions`. Hover is `bg-hover`, the selected row `bg-selected`.
+- **Row actions** ("…", Edit) appear on hover or focus with a mouse and stay visible on touch;
+  a primary row action ("Run") passes `actionsVisible`. An open menu keeps them shown.
+- **The whole row is the click target** when it opens something: pass `to` (+ `params` / `search`),
+  `href` or `onClick`. The title becomes the real link or button and its hit area stretches over the
+  row; meta and actions sit above it, so nothing interactive is nested inside a link.
+- State chips stay as they are ("State lives in a chip"); a row is never tinted by its state.
+- **Card grids stay where the picture is the point:** the Agents overview (mascot cards), the
+  Marketplace browse tiles, image grids in Files. They take the token look: `bg-surface`, a faint
+  stroke (`border-border-faint`, the default stroke on hover), radius 12, no shadow.
+
+## Empty states
+
+- **Inside a list** (no items, nothing matches the filter): `<ListEmpty action={…}>` from `@/ui`:
+  one sentence and at most one button, centred in the same faint well as the list (`bg-fill`, radius
+  12), `font-sans`. Like a code editor's "No Automations Yet".
+- **A brand moment** (the very first run of a section, a whole empty screen): `<EmptyState>` with
+  the plush art and the Nunito title (D68). Use it sparingly; a filtered list that comes back empty
+  is never a brand moment.
 
 ## Cursors: the hand means "clickable"
 

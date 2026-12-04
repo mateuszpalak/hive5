@@ -221,7 +221,7 @@ describe('Chat → People page (PLQ-498)', () => {
     state.members = [member('me', 'Ja')];
     state.role = 'admin';
     const view = renderPage();
-    expect(screen.getByText('Na razie jesteś tu tylko Ty')).toBeTruthy();
+    expect(screen.getByText(/Zaproś osoby z zespołu/)).toBeTruthy();
     const people = screen.getByRole('region', { name: 'Ludzie' });
     fireEvent.click(within(people).getByRole('button', { name: 'Zaproś osoby' }));
     expect(screen.getByRole('dialog')).toBeTruthy();

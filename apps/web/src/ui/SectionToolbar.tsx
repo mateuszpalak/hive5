@@ -20,7 +20,7 @@ export interface SearchFieldProps {
 }
 
 /**
- * The one search field of a list view (`h-control-sm`, 40 px on touch): a magnifier, the
+ * The one search field of a list view (`h-control-md`: 28 px, 40 on touch; a faint fill and a hairline): a magnifier, the
  * placeholder "Search <things>…", a clear button while there is text, and Esc clears it (a second
  * Esc, on an empty field, goes on to whatever else listens: a dialog, the page). Filtering, the
  * debounce and the URL stay with the view: this field only reports the text.
@@ -43,7 +43,7 @@ export function SearchField({ value, onChange, placeholder, label, hint, disable
       <Input
         ref={ref}
         type="search"
-        controlSize="sm"
+        controlSize="md"
         value={value}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={onKeyDown}
@@ -54,7 +54,7 @@ export function SearchField({ value, onChange, placeholder, label, hint, disable
         autoFocus={autoFocus}
         autoComplete="off"
         spellCheck={false}
-        className="pr-8 pl-8 [&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-decoration]:appearance-none"
+        className="border-border bg-fill pr-8 pl-8 hover:border-border-strong focus:bg-surface [&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-decoration]:appearance-none"
       />
       {value && !disabled && (
         <button
@@ -78,9 +78,9 @@ const WIDTH = PAGE_WIDTH;
 export interface SectionToolbarProps {
   /** the search field on the left (omit on a view that only filters) */
   search?: SearchFieldProps;
-  /** filters and segmented controls after the search (`Select controlSize="sm"`, pill `Tabs`) */
+  /** filters and segmented controls after the search (a default `Select`, pill `Tabs` for a small set of choices) */
   filters?: ReactNode;
-  /** actions on the right (`Button size="sm"` / `size="icon-sm"`, a "…" `Menu`) */
+  /** actions on the right (a default `Button` / `size="icon"`, a "…" `Menu`): the row is one height (`h-control-md`) */
   actions?: ReactNode;
   /** a second row: active filter chips, a result count, a note about the search mode */
   below?: ReactNode;

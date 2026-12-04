@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { ArrowLeft, ArrowUpCircle, ArrowUpRight, CheckCircle2, Download, FileText, History, LayoutTemplate, Layers, Pencil, Settings2, Trash2, TriangleAlert } from 'lucide-react';
 import { ApiError, useSession } from '@/shell';
-import { Badge, Button, Collapse, ConfirmDialog, EmptyState, FullPageSpinner, Select, Switch, Tabs, cn, toast, type TabItem } from '@/ui';
+import { Badge, Button, Collapse, ConfirmDialog, EmptyState, FullPageSpinner, ListGroup, ListRow, Select, Switch, Tabs, cn, toast, type TabItem } from '@/ui';
 import { useItem, usePatchInstallation, useUninstall } from './api';
 import { ItemBadges, ItemIcon, KindBadge } from './components';
 import { ContentView } from './ContentView';
@@ -242,22 +242,19 @@ function DependenciesTab({ item }: { item: CatalogItemDetail }) {
         {item.dependencies.length === 0 ? (
           <p className="text-sm text-muted">{tr('noDependencies')}</p>
         ) : (
-          <ul className="divide-y divide-border rounded-xl border border-border bg-surface">
+          <ListGroup>
             {item.dependencies.map((d) => (
-              <li key={`${d.kind}:${d.slug}`}>
-                <Link to="/marketplace/item/$kind/$slug" params={{ kind: d.kind, slug: d.slug }} className="flex items-center gap-3 px-3 py-2.5 hover:bg-surface-2">
-                  <ItemIcon kind={d.kind} icon={null} slug={d.slug} size="sm" />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">{d.name ?? d.slug}</p>
-                    <p className="text-xs text-muted">
-                      {KIND_META[d.kind].label} · {d.range === '*' ? tr('anyVersion') : d.range}
-                    </p>
-                  </div>
-                  {!d.available ? <Badge tone="danger">{tr('notInTheCatalog')}</Badge> : d.installedVersion ? <Badge tone="success">{d.installedVersion}</Badge> : <Badge>{tr('toInstall')}</Badge>}
-                </Link>
-              </li>
+              <ListRow
+                key={`${d.kind}:${d.slug}`}
+                to="/marketplace/item/$kind/$slug"
+                params={{ kind: d.kind, slug: d.slug }}
+                leading={<ItemIcon kind={d.kind} icon={null} slug={d.slug} size="sm" />}
+                title={d.name ?? d.slug}
+                description={`${KIND_META[d.kind].label} · ${d.range === '*' ? tr('anyVersion') : d.range}`}
+                meta={!d.available ? <Badge tone="danger">{tr('notInTheCatalog')}</Badge> : d.installedVersion ? <Badge tone="success">{d.installedVersion}</Badge> : <Badge>{tr('toInstall')}</Badge>}
+              />
             ))}
-          </ul>
+          </ListGroup>
         )}
       </section>
       <section>
@@ -265,17 +262,18 @@ function DependenciesTab({ item }: { item: CatalogItemDetail }) {
         {item.dependents.length === 0 ? (
           <p className="text-sm text-muted">{tr('noneOfTheInstalledItems')}</p>
         ) : (
-          <ul className="divide-y divide-border rounded-xl border border-border bg-surface">
+          <ListGroup>
             {item.dependents.map((d) => (
-              <li key={`${d.kind}:${d.slug}`}>
-                <Link to="/marketplace/item/$kind/$slug" params={{ kind: d.kind, slug: d.slug }} className="flex items-center gap-3 px-3 py-2.5 hover:bg-surface-2">
-                  <ItemIcon kind={d.kind} icon={null} slug={d.slug} size="sm" />
-                  <span className="flex-1 truncate text-sm">{d.slug}</span>
-                  <span className="font-mono text-xs text-muted">{d.version}</span>
-                </Link>
-              </li>
+              <ListRow
+                key={`${d.kind}:${d.slug}`}
+                to="/marketplace/item/$kind/$slug"
+                params={{ kind: d.kind, slug: d.slug }}
+                leading={<ItemIcon kind={d.kind} icon={null} slug={d.slug} size="sm" />}
+                title={d.slug}
+                meta={<span className="font-mono">{d.version}</span>}
+              />
             ))}
-          </ul>
+          </ListGroup>
         )}
       </section>
     </div>

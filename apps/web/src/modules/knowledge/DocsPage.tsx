@@ -2,10 +2,10 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { Code2, Library, ListFilter, Plus, Search, Store } from 'lucide-react';
 import { formatDateTime, useSession } from '@/shell';
-import { Badge, Button, Dialog, EmptyState, ILLUSTRATIONS, SectionToolbar, Spinner } from '@/ui';
+import { Badge, Button, Dialog, EmptyState, ILLUSTRATIONS, ListEmpty, ListGroup, SectionToolbar, Spinner } from '@/ui';
 import { useCodeIndex, useCodeSearch, useDocs, useSearch, useTree } from './api';
 import { CodeHitRow } from './code';
-import { Highlight, KnowledgeHeader, ScopeBadge, TagList, TypeBadge, useSearchParams } from './components';
+import { Highlight, KNOWLEDGE_WIDTH, KnowledgeHeader, ScopeBadge, TagList, TypeBadge, useSearchParams } from './components';
 import { SCOPE_LABEL, TYPE_SHORT, timeAgo } from './labels';
 import { MatchBadges, SearchModeNote, SearchModeSelect } from './semantic';
 import { clean, DocTree, parseFilters } from './tree';
@@ -63,10 +63,10 @@ export function DocsPage() {
         }
       />
       <SectionToolbar
-        width="full"
+        width={KNOWLEDGE_WIDTH}
         search={{ value: query, onChange: setQuery, placeholder: t('searchKnowledgePlaceholder'), label: t('searchKnowledge'), hint: t('searchKnowledgeWordsOrA') }}
-        filters={<SearchModeSelect value={filters.mode} onChange={(mode) => setFilters({ ...filters, mode }, true)} controlSize="sm" className="hidden sm:block" />}
-        actions={<Button variant="outline" size="sm" className="lg:hidden" icon={<ListFilter className="size-4" />} onClick={() => setTreeOpen(true)} aria-label={t('filters')} />}
+        filters={<SearchModeSelect value={filters.mode} onChange={(mode) => setFilters({ ...filters, mode }, true)} className="hidden sm:block" />}
+        actions={<Button variant="outline" size="icon" className="lg:hidden" icon={<ListFilter className="size-4" />} onClick={() => setTreeOpen(true)} aria-label={t('filters')} />}
         below={<ActiveFilters filters={filters} onChange={setFilters} />}
       />
       <div className="flex min-h-0 flex-1">
@@ -82,7 +82,13 @@ export function DocsPage() {
                 <CodeTeaser q={filters.q ?? ''} mode={filters.mode} />
               </>
             ) : (
-              <DocList docs={docs.data} loading={docs.isLoading} onTag={(tag) => setFilters({ ...filters, tag })} />
+              <DocList
+                docs={docs.data}
+                loading={docs.isLoading}
+                filtered={!!(filters.scope || filters.projectId || filters.type || filters.tag)}
+                onClear={() => setFilters({ mode: filters.mode })}
+                onTag={(tag) => setFilters({ ...filters, tag })}
+              />
             )}
           </div>
         </section>
@@ -125,10 +131,24 @@ function ActiveFilters({ filters, onChange }: { filters: DocFilters; onChange: (
   );
 }
 
-function DocList({ docs, loading, onTag }: { docs: DocSummary[] | undefined; loading: boolean; onTag: (tag: string) => void }) {
+function DocList({ docs, loading, filtered, onClear, onTag }: { docs: DocSummary[] | undefined; loading: boolean; filtered: boolean; onClear: () => void; onTag: (tag: string) => void }) {
   const navigate = useNavigate();
   if (loading) return <Spinner className="mx-auto my-10 size-5" />;
+  if ((!docs || docs.length === 0) && filtered) {
+    return (
+      <ListEmpty
+        action={
+          <Button variant="outline" onClick={onClear}>
+            {t('clear')}
+          </Button>
+        }
+      >
+        {t('noDocumentsMatch')}
+      </ListEmpty>
+    );
+  }
   if (!docs || docs.length === 0) {
+    // the first document of the org: a brand moment (D68 / D69)
     return (
       <EmptyState
         icon={<Library />}
@@ -144,13 +164,13 @@ function DocList({ docs, loading, onTag }: { docs: DocSummary[] | undefined; loa
     );
   }
   return (
-    <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface">
+    <ListGroup aria-label={t('knowledge')}>
       {docs.map((d) => (
         <li key={d.id}>
           <DocRow doc={d} snippet={<span className="line-clamp-2">{d.excerpt}</span>} onTag={onTag} />
         </li>
       ))}
-    </ul>
+    </ListGroup>
   );
 }
 
@@ -162,7 +182,7 @@ export function SearchResults({ result, loading }: { result: SearchResponse | un
     return (
       <>
         {result?.fallback && <p className="mb-2 text-xs">{note}</p>}
-        <EmptyState icon={<Search />} title={t('nothingFound')} description={t('tryOtherWordsRephraseThe')} />
+        <ListEmpty icon={<Search />}>{t('nothingFoundTryOther')}</ListEmpty>
       </>
     );
   }
@@ -172,7 +192,7 @@ export function SearchResults({ result, loading }: { result: SearchResponse | un
         <span>{t('results', { length: hits.length })}</span>
         {note}
       </p>
-      <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface">
+      <ListGroup aria-label={t('results', { length: hits.length })}>
         {hits.map((h) => (
           <li key={h.doc.id}>
             <DocRow
@@ -182,7 +202,7 @@ export function SearchResults({ result, loading }: { result: SearchResponse | un
             />
           </li>
         ))}
-      </ul>
+      </ListGroup>
     </>
   );
 }
@@ -218,22 +238,26 @@ function CodeTeaser({ q, mode }: { q: string; mode: DocFilters['mode'] }) {
           {t('allResultsInTheCode')}
         </Link>
       </div>
-      <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface">
+      <ListGroup aria-label={t('inTheCode')}>
         {hits.map((h) => (
           <li key={h.id}>
             <CodeHitRow hit={h} query={q} compact />
           </li>
         ))}
-      </ul>
+      </ListGroup>
     </section>
   );
 }
 
 function DocRow({ doc, snippet, onTag, badges }: { doc: DocSummary; snippet: ReactNode; onTag?: (tag: string) => void; badges?: ReactNode }) {
   return (
-    <div className="group relative flex flex-col gap-1.5 px-4 py-3 transition-colors hover:bg-surface-2">
+    <div className="group relative flex flex-col gap-1.5 px-4 py-3 transition-colors hover:bg-hover">
       <div className="flex flex-wrap items-center gap-2">
-        <Link to="/knowledge/doc/$docId" params={{ docId: doc.id } as never} className="min-w-0 font-medium after:absolute after:inset-0 hover:underline">
+        <Link
+          to="/knowledge/doc/$docId"
+          params={{ docId: doc.id } as never}
+          className="min-w-0 font-medium outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
+        >
           <span className="line-clamp-1">{doc.title}</span>
         </Link>
         <TypeBadge type={doc.type} />

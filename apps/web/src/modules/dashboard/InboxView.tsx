@@ -22,7 +22,7 @@ import {
 } from 'lucide-react';
 import { riskFromRef, type InboxFilter, type InboxItem, type InboxResponse } from '@hive/contracts';
 import { api, isTypingEvent, ModuleSlot, useSession, useWsEvent } from '@/shell';
-import { Badge, Button, Dialog, EmptyState, HoldButton, ILLUSTRATIONS, Input, Kbd, Markdown, Menu, RiskChips, SectionToolbar, Spinner, Tabs, Textarea, cn, toast } from '@/ui';
+import { Badge, Button, CountBadge, Dialog, EmptyState, HoldButton, Input, ListEmpty, Kbd, Markdown, Menu, RiskChips, SectionToolbar, Spinner, Tabs, Textarea, cn, toast } from '@/ui';
 import { actionRequest, DECIDED_IN_SLOT, decisionActions, gateDecisionLink, type DecisionAction } from './logic';
 import {
   INBOX_SHORTCUTS,
@@ -215,7 +215,7 @@ export function InboxView({ lead }: { lead?: ReactNode } = {}) {
         filters={
           <Tabs
             variant="pill"
-            className="min-w-0 max-w-full"
+            className="max-w-full min-w-0 flex-wrap gap-y-1.5"
             value={filter}
             onChange={(f) => {
               setFilter(f);
@@ -225,16 +225,16 @@ export function InboxView({ lead }: { lead?: ReactNode } = {}) {
             items={INBOX_TABS.filter((f) => f !== 'project' || projectId !== null).map((f) => ({
               id: f,
               label: tabLabel(f),
-              badge: counts[f] ? <span className="rounded-full bg-accent/15 px-1.5 text-xs text-accent-hover">{counts[f]}</span> : undefined,
+              badge: counts[f] ? <CountBadge count={counts[f]} tone="quiet" /> : undefined,
             }))}
           />
         }
         actions={
           <>
-            <Button size="sm" variant="ghost" icon={<CheckCheck className="size-4" />} loading={readAll.isPending} onClick={() => readAll.mutate()}>
+            <Button variant="ghost" icon={<CheckCheck className="size-4" />} loading={readAll.isPending} onClick={() => readAll.mutate()}>
               {t('inbox.markAllRead')}
             </Button>
-            <Button size="icon-sm" variant="ghost" aria-label={t('inbox.shortcuts')} onClick={() => setShortcuts(true)}>
+            <Button size="icon" variant="ghost" aria-label={t('inbox.shortcuts')} onClick={() => setShortcuts(true)}>
               <Keyboard className="size-4" />
             </Button>
           </>
@@ -252,18 +252,19 @@ export function InboxView({ lead }: { lead?: ReactNode } = {}) {
             <EmptyState icon={<ShieldAlert />} title={t('inbox.loadFailed')} description={(query.error as Error).message} action={<Button onClick={() => void query.refetch()}>{t('retry')}</Button>} />
           ) : (
             <div className="grid min-h-[60vh] gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-              <section aria-label={t('inbox.list')} className={cn('min-w-0 rounded-xl border border-border bg-surface', detailOpen && selected ? 'hidden lg:block' : '')}>
+              {/* a grouped list (D69): one faint well, hairlines between rows; a listbox for j / k selection */}
+              <section aria-label={t('inbox.list')} className={cn('min-w-0 self-start overflow-hidden rounded-xl bg-fill', detailOpen && selected ? 'hidden lg:block' : '')}>
                 {items.length === 0 ? (
-                  <EmptyState illustration={ILLUSTRATIONS.bee} title={t('inbox.emptyTitle')} description={t('inbox.emptyHint')} />
+                  <ListEmpty icon={<CheckCheck />}>{t('inbox.emptyTitle')}</ListEmpty>
                 ) : (
-                  <ul ref={listRef} role="listbox" aria-label={t('inbox.items')} className="divide-y divide-border">
+                  <ul ref={listRef} role="listbox" aria-label={t('inbox.items')} className="divide-y divide-border-faint">
                     {items.map((it) => (
                       <InboxRow key={it.id} item={it} selected={it.id === selectedId} onSelect={() => select(it.id)} />
                     ))}
                   </ul>
                 )}
                 {query.hasNextPage && (
-                  <div className="p-2 text-center">
+                  <div className="border-t border-border-faint p-2 text-center">
                     <Button size="sm" variant="ghost" loading={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>
                       {t('inbox.older')}
                     </Button>
@@ -271,7 +272,7 @@ export function InboxView({ lead }: { lead?: ReactNode } = {}) {
                 )}
                 {first && first.unavailable.length > 0 && <p className="px-4 py-2 text-xs text-muted">{t('inbox.unavailable', { list: first.unavailable.join(', ') })}</p>}
               </section>
-              <section aria-label={t('inbox.details')} className={cn('min-w-0 rounded-xl border border-border bg-surface', !(detailOpen && selected) ? 'hidden lg:block' : '')}>
+              <section aria-label={t('inbox.details')} className={cn('min-w-0 rounded-xl border border-border-faint bg-surface', !(detailOpen && selected) ? 'hidden lg:block' : '')}>
                 {selected ? (
                   <InboxDetail key={selected.id} item={selected} replyRef={replyRef} onBack={() => setDetailOpen(false)} onState={(patch) => setState.mutate({ items: [selected], patch })} />
                 ) : (
@@ -316,9 +317,12 @@ function InboxRow({ item, selected, onSelect }: { item: InboxItem; selected: boo
       <button
         type="button"
         onClick={onSelect}
-        className={cn('flex w-full items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-surface-2', selected && 'bg-surface-2 ring-1 ring-inset ring-accent/40')}
+        className={cn(
+          'flex w-full items-start gap-3 px-4 py-2.5 text-left transition-colors duration-(--motion-exit) hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset motion-reduce:transition-none',
+          selected && 'bg-selected hover:bg-selected',
+        )}
       >
-        <span className={cn('mt-0.5 shrink-0 [&>svg]:size-4', item.needsAction ? 'text-warning' : 'text-muted')}>{KIND_ICON[item.kind]}</span>
+        <span className={cn('grid size-8 shrink-0 place-items-center rounded-lg bg-surface [&>svg]:size-4', item.needsAction ? 'text-warning' : 'text-muted')}>{KIND_ICON[item.kind]}</span>
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-2">
             {item.unread && <span className="size-2 shrink-0 rounded-full bg-accent" aria-label={t('inbox.unread')} />}
