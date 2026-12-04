@@ -1,11 +1,12 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
-import { Check, ChevronDown, Copy, Download, Laptop, Server, Terminal, X } from 'lucide-react';
+import { ChevronDown, Download, Laptop, Server, Terminal, X } from 'lucide-react';
 import type { Device, DevicesResponse } from '@hive/contracts';
 import { api } from '@/lib/api';
 import { platform } from '@/platform';
-import { Badge, Button, Card, cn, Collapse, toast } from '@/ui';
+import { ModuleSlot } from '@/lib/slots';
+import { Badge, Button, Card, cn, Collapse } from '@/ui';
 import { useSession } from './session';
 import { deviceSetupMessages } from './devices.messages';
 
@@ -64,68 +65,6 @@ export function useMyDevices(): Device[] | null {
     staleTime: 30_000,
   });
   return q.data ? ownDevices(q.data, user.id) : null;
-}
-
-/** The runner install command for this server's host (docs/RUNNER-VPS.md, "Runner on the server's own host"). */
-export function hostRunnerCommand(serverUrl: string): string {
-  const url = serverUrl.replace(/\/+$/, '');
-  return `curl -fsSL https://hive5.run/runner.sh | sudo sh -s -- --server ${url} --install-deps`;
-}
-
-export const HOST_LOGIN_COMMAND = 'sudo -iu hive5 claude';
-
-function CopyLine({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <div className="flex min-w-0 items-center gap-2 rounded-lg border border-border bg-surface-2 py-1 pr-1 pl-3">
-      <code className="min-w-0 flex-1 font-mono text-xs break-all">{text}</code>
-      <Button
-        size="sm"
-        variant="ghost"
-        icon={copied ? <Check className="size-4" /> : <Copy className="size-4" />}
-        onClick={() =>
-          void navigator.clipboard?.writeText(text).then(
-            () => {
-              setCopied(true);
-              window.setTimeout(() => setCopied(false), 1500);
-            },
-            () => toast.error(t('copy')),
-          )
-        }
-      >
-        {copied ? t('copied') : t('copy')}
-      </Button>
-    </div>
-  );
-}
-
-/** h3: the steps that register this server's host as the person's own runner. */
-export function HostRunnerSteps({ className }: { className?: string }) {
-  const navigate = useNavigate();
-  const command = hostRunnerCommand(platform.absoluteUrl('/'));
-  return (
-    <div className={cn('space-y-3 text-sm', className)} data-testid="host-runner-steps">
-      <p className="text-muted">{t('host.intro')}</p>
-      <ol className="list-decimal space-y-3 pl-5">
-        <li className="space-y-1.5">
-          <p>{t('host.step1')}</p>
-          <CopyLine text={command} />
-        </li>
-        <li>{t('host.step2')}</li>
-        <li className="space-y-1.5">
-          <p>{t('host.step3')}</p>
-          <CopyLine text={HOST_LOGIN_COMMAND} />
-        </li>
-        <li>{t('host.step4')}</li>
-      </ol>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <Button size="sm" variant="outline" onClick={() => void navigate({ to: '/settings', search: { tab: 'devices' } as never })}>
-          {t('host.openDevices')}
-        </Button>
-        <span className="text-xs text-muted">{t('host.docs')}</span>
-      </div>
-    </div>
-  );
 }
 
 /** The two ways to add a device: the desktop app (or this computer, in the app) and "Add server (VPS)". */
@@ -193,11 +132,31 @@ export function AddDeviceCard({ className }: { className?: string }) {
   const [hidden, setHidden] = useState(() => readStorage('local', hiddenKey(org.id, user.id)) === '1');
   const [hostOpen, setHostOpen] = useState(fresh && admin);
   const hasDevice = Boolean(mine && mine.length > 0);
+  // PLQ-580: the host steps stay on screen after the host connects (the provider login comes next)
+  const [keepHost, setKeepHost] = useState(false);
+  useEffect(() => {
+    if (admin && hostOpen && mine && !hasDevice) setKeepHost(true);
+  }, [admin, hostOpen, mine, hasDevice]);
   // the offer is shown once: a device was added, or the person saw it
   useEffect(() => {
     if (fresh && hasDevice) writeStorage('session', OFFER_HOST_KEY, null);
   }, [fresh, hasDevice]);
-  if (!mine || hasDevice || (hidden && !fresh)) return null;
+  if (!mine) return null;
+  if (hasDevice) {
+    if (!keepHost) return null;
+    return (
+      <Card className="mb-4 sm:mb-5" data-testid="add-device-card">
+        <div className={cn('space-y-2 p-4', className)}>
+          <div className="flex items-start gap-3">
+            <h2 className="min-w-0 flex-1 font-display text-[15px] font-bold">{t('host.title')}</h2>
+            <Button size="icon-sm" variant="ghost" aria-label={t('card.hideLabel')} title={t('card.hide')} icon={<X className="size-4" />} onClick={() => setKeepHost(false)} />
+          </div>
+          <ModuleSlot name="devices.hostRunner" props={{}} />
+        </div>
+      </Card>
+    );
+  }
+  if (hidden && !fresh) return null;
   const desktop = platform.kind === 'desktop';
   const hide = () => {
     writeStorage('local', hiddenKey(org.id, user.id), '1');
@@ -275,7 +234,7 @@ export function AddDeviceCard({ className }: { className?: string }) {
           <Collapse open={hostOpen}>
             <div id="host-runner" className="rounded-lg border border-border p-3">
               <h3 className="mb-2 text-sm font-semibold">{t('host.title')}</h3>
-              <HostRunnerSteps />
+              <ModuleSlot name="devices.hostRunner" props={{}} />
             </div>
           </Collapse>
         )}

@@ -23,7 +23,10 @@ vi.mock('@/lib/api', () => ({
 }));
 vi.mock('@/platform', () => ({ platform: { kind: 'web', openExternal: (u: string) => openExternal(u), absoluteUrl: (p: string) => new URL(p, 'https://hive.example.com').toString() } }));
 
-const { AddDeviceCard, DESKTOP_DOWNLOAD_URL, hostRunnerCommand, markOfferHostRunner, NoDeviceHint, ownDevices } = await import('./AddDevice');
+const { registerModuleSlots } = await import('@/lib/slots');
+// the host steps come from the runners module through the `devices.hostRunner` slot (PLQ-580)
+registerModuleSlots([{ id: 'runners', slots: { 'devices.hostRunner': [{ id: 'host', order: 10, component: () => <div data-testid="host-runner-steps">host steps</div> }] } } as never]);
+const { AddDeviceCard, DESKTOP_DOWNLOAD_URL, markOfferHostRunner, NoDeviceHint, ownDevices } = await import('./AddDevice');
 const { DeviceWaitNotice, formatTimeLeft } = await import('./DeviceWait');
 
 const wrap = (ui: React.ReactNode) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>);
@@ -51,10 +54,6 @@ describe('Add a device (PLQ-577, D60)', () => {
       { id: 'c', ownerId: 'u-ola', revokedAt: '2026-12-01T00:00:00Z' },
     ] as Device[];
     expect(ownDevices(list, 'u-ola').map((d) => d.id)).toEqual(['a']);
-  });
-
-  it('builds the runner command for this host from the server address (h3)', () => {
-    expect(hostRunnerCommand('https://hive.example.com/')).toBe('curl -fsSL https://hive5.run/runner.sh | sudo sh -s -- --server https://hive.example.com --install-deps');
   });
 
   it('shows the card without own devices: the desktop app and "Add server (VPS)"', async () => {
@@ -95,10 +94,39 @@ describe('Add a device (PLQ-577, D60)', () => {
     markOfferHostRunner();
     wrap(<AddDeviceCard />);
     expect(await screen.findByText('Your Hive5 server is ready')).toBeTruthy();
-    const steps = screen.getByTestId('host-runner-steps');
-    expect(steps.textContent).toContain('curl -fsSL https://hive5.run/runner.sh | sudo sh -s -- --server https://hive.example.com --install-deps');
-    expect(steps.textContent).toContain('sudo -iu hive5 claude');
+    expect(screen.getByTestId('host-runner-steps')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Register this host as your runner' }).getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('keeps the host steps on screen after the host connected (the provider login is next)', async () => {
+    role = 'admin';
+    markOfferHostRunner();
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <AddDeviceCard />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByTestId('host-runner-steps')).toBeTruthy();
+    devices = [{ id: 'a', ownerId: 'u-ola', revokedAt: null }];
+    await act(async () => {
+      await qc.invalidateQueries();
+    });
+    expect(screen.getByTestId('host-runner-steps')).toBeTruthy();
+    // the "No device" chip and the other options are gone
+    expect(screen.queryByText('No device')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add server (VPS)' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Hide "Add a device"' }));
+    expect(screen.queryByTestId('add-device-card')).toBeNull();
+  });
+
+  it('a person who already has a device does not get the card back by opening nothing', async () => {
+    role = 'admin';
+    devices = [{ id: 'a', ownerId: 'u-ola', revokedAt: null }];
+    markOfferHostRunner();
+    wrap(<AddDeviceCard />);
+    await act(async () => {});
+    expect(screen.queryByTestId('add-device-card')).toBeNull();
   });
 
   it('NoDeviceHint appears only for a person without a device', async () => {

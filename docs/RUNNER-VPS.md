@@ -107,7 +107,20 @@ host bubblewrap, the seccomp filter and the delegated cgroups work, which they d
 
 Hive5 offers this step itself (PLQ-577): right after the first admin is created, and for every admin
 without a device of their own, the Dashboard's "Add a device" card has "Run agents on this server's
-host" with the command for this server's address.
+host" with the command for this server's address. It mints a one-time pairing token for the admin
+(`useAsMyDevice`, no code to confirm, PLQ-580) and shows it next to a command that contains no
+secret:
+
+```sh
+curl -fsSL https://hive5.run/runner.sh -o runner.sh && printf 'Pairing token: ' && read -r HIVE5_TOKEN \
+  && printf '%s\n' "$HIVE5_TOKEN" | sudo sh runner.sh --token-stdin --server <HIVE_PUBLIC_URL> --install-deps; unset HIVE5_TOKEN
+```
+
+The person pastes the token when asked; `read` and `printf` are shell builtins, so the token is in
+neither the shell history nor a process's arguments. Once the host is online the card shows step 3
+and turns to "Signed in" when the host reports its Claude login (on connect and every 15 minutes;
+`sudo systemctl restart hive5-runner` reports it at once). An expired or used token gets a new
+command.
 
 ## Upgrade, re-run, uninstall
 

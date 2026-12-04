@@ -159,7 +159,10 @@ or VPS (under D60 a device runs only its owner's runs; enforced from PLQ-573). S
 [`RUNNER-VPS.md` → Runner on the server's own host](RUNNER-VPS.md#runner-on-the-servers-own-host).
 Right after the first admin is created, Hive5 offers this step on the first screen (the "Add a
 device" card on the Dashboard, "Run agents on this server's host", with the command for this
-server's address; PLQ-577). It stays there for every admin without a device of their own.
+server's address; PLQ-577). It stays there for every admin without a device of their own. The
+screen mints a one-time pairing token that pairs the host as the admin's own device; the command
+asks for the token on the terminal, so it stays out of the shell history (PLQ-580). After the host
+connects, the screen shows the provider login step and when the host reports the login.
 
 **The server runtime is transitional (D60, PLQ-575).** By default the `hive-server` container
 runs no agents: its entrypoint does not start the Hive5 Core session daemon and hive-server
