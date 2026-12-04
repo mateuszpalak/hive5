@@ -103,7 +103,10 @@ Migration `603_automations_reliability.sql`. Tests: `reliability.test.ts`.
   `projectId`, in that project) names the GitHub repository, then the project's primary one.
 - **Webhook → project repository (PLQ-457, D36):** `Integrations.withProject` sets `projectId` and
   `repoId` from the payload's GitHub `repo` or Sentry `sentryProject` (`project_repos.github_repo` /
-  `sentry_project`, primary repositories first). A plugin-given `projectId` is kept (only a
+  `sentry_project`, primary repositories first). GitHub: a plugin-given `projectId` is kept (only a
   repository of that project fills `repoId`); a plugin-given `repoId` is always dropped. Sentry
-  projects no repository names fall back to `projects.settings.sentryProject` (project only).
+  (PLQ-599) has one order and ignores the plugin's `projectId`: an older explicit row
+  (`settings.projects`, read-only, only removable; migration 616 moved the unambiguous ones), then a
+  repository with that Sentry project, then `projects.settings.sentryProject` (project only). A
+  Sentry `projects` patch that adds or changes a row is refused (`sentryMappingInProjects`).
   `run_agent` and `create_task` use the payload's `repoId` when it belongs to their project.

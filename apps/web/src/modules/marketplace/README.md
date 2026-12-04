@@ -14,12 +14,13 @@ and is auto-registered by `import.meta.glob('./modules/*/module.tsx')`.
 ## Implementation
 
 - Routes: `/marketplace?tab=all|agent|skill|app|workflow|automation|guideline|provider|installed|mine&q=…`,
-  `/marketplace/item/$kind/$slug` (detail: description, dependencies, changes, files, app settings),
+  `/marketplace/item/$kind/$slug` (detail: description, dependencies, changes, files, settings of providers and automations),
   `/marketplace/create/$kind` and `/marketplace/edit/$id` (markdown editors for skill / guideline,
   "Publish to the organization marketplace").
-- Nav badge = number of available updates (admins). App settings (secrets write-only, webhook URL, test
-  connection) are on the item page (tab "Settings"); the Settings → "Integrations" panel belongs to the
-  automations module (it reads/writes the same marketplace installation settings). `MarketplaceRealtime` invalidates queries on
+- Nav badge = number of available updates (admins). An app's item page keeps install, uninstall,
+  on/off and the version; its settings (secrets write-only, webhook URL, test connection, project
+  mapping) live only in Settings → "Integrations" (automations module), and the item page links there
+  instead of a "Settings" tab (PLQ-599, PLQ-596 d1). Providers and automations keep the "Settings" tab. `MarketplaceRealtime` invalidates queries on
   `marketplace.*` WS events.
 - Files: `api.ts` (TanStack Query hooks, keys `['marketplace', orgId, …]`), `lib.ts` (labels, helpers),
   `MarketplacePage.tsx`, `ItemPage.tsx`, `ContentView.tsx` (SKILL.md / AGENT.md / workflow / automation
