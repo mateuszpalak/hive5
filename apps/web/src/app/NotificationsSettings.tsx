@@ -3,6 +3,7 @@ import { BellRing, MonitorSmartphone, Play, Volume1, Volume2, VolumeX } from 'lu
 import type { NotificationSoundSettings, UserSettings } from '@hive/contracts';
 import { MIN_GAP_MS, SOUND_TOGGLE, soundPrefs } from '@/lib/notification-sound';
 import { previewSound, type SoundEvent } from '@/lib/sounds';
+import { useSplashSound } from '@/lib/splash-sound';
 import { platform } from '@/platform';
 import { Badge, Button, Card, CardHeader, cn, Switch, toast } from '@/ui';
 import { useSession } from './session';
@@ -67,6 +68,7 @@ export function NotificationSoundCard() {
   const [playing, setPlaying] = useState<SoundEvent | null>(null);
   const [blocked, setBlocked] = useState(false);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [splashSound, setSplashSound] = useSplashSound();
   // a delayed volume save must not undo a switch flipped in the meantime
   const latest = useRef(settings.notificationSound);
   latest.current = settings.notificationSound;
@@ -152,6 +154,16 @@ export function NotificationSoundCard() {
           );
         })}
       </ul>
+      {platform.kind === 'desktop' && (
+        // PLQ-598: the startup bees live with the other sounds; a per-device preference, not muted by the switch above
+        <div className="flex items-center gap-3 border-t border-border px-4 py-3">
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-medium">{t('sound.splash')}</p>
+            <p className="text-sm text-muted">{t('sound.splashBody')}</p>
+          </div>
+          <Switch checked={splashSound} label={t('sound.splashToggle', { action: splashSound ? t('turnOff') : t('turnOn') })} onChange={setSplashSound} />
+        </div>
+      )}
     </Card>
   );
 }

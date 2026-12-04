@@ -30,7 +30,7 @@ vi.mock('@/ui', async () => ({
   toast: { success: (...a: unknown[]) => h.success(...a), error: vi.fn() },
 }));
 vi.mock('@tanstack/react-router', () => ({
-  Link: ({ children }: { children: React.ReactNode }) => <a>{children}</a>,
+  Link: ({ children, to, search }: { children: React.ReactNode; to?: string; search?: { tab?: string } }) => <a href={search?.tab ? `${to}?tab=${search.tab}` : to}>{children}</a>,
   useParams: () => ({ deviceId: 'd1', sessionId: 'rex:local:01a10d99-0c06' }),
   useRouterState: () => '/dashboard',
 }));
@@ -130,6 +130,9 @@ describe('RexSessionPage', () => {
     wrap(<RexSessionPage />);
     expect(await screen.findByText('Integracja z Rex jest wyłączona')).toBeTruthy();
     expect(get).not.toHaveBeenCalled();
+    // PLQ-598: both steps to turn it on: the experimental feature, then the switch for a device
+    expect(screen.getByRole('link', { name: 'Otwórz funkcje eksperymentalne' }).getAttribute('href')).toBe('/settings?tab=experimental');
+    expect(screen.getByRole('link', { name: 'Otwórz urządzenia' }).getAttribute('href')).toBe('/settings?tab=devices');
   });
 
   it('a device that relays the live view gets it, with Rex words', async () => {

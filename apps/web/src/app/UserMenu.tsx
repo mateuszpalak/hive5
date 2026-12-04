@@ -4,6 +4,7 @@ import { Check, ChevronsUpDown, ListChecks, LogOut, Monitor, Moon, Sun } from 'l
 import { logout } from '@/lib/auth';
 import { usePresence } from '@/lib/hooks';
 import { coreKeys } from '@/lib/query';
+import type { ThemePreference } from '@hive/contracts';
 import { useTheme } from '@/lib/theme';
 import { ws } from '@/lib/ws';
 import { Avatar, cn, Menu } from '@/ui';
@@ -20,6 +21,12 @@ export function UserMenu({ collapsed }: { collapsed: boolean }) {
   const { user, org, settings, updateSettings } = useSession();
   const presence = usePresence(user.id);
   const [theme, setTheme] = useTheme();
+  // PLQ-598: save like Settings -> Appearance and the command palette, so the choice survives a reload
+  // (useSyncedTheme would otherwise put the saved server value back) and follows me to other devices
+  const chooseTheme = (next: ThemePreference) => {
+    setTheme(next);
+    void updateSettings({ theme: next });
+  };
   const qc = useQueryClient();
   const navigate = useNavigate();
   const { t } = shellMessages;
@@ -49,9 +56,9 @@ export function UserMenu({ collapsed }: { collapsed: boolean }) {
           },
         },
         { type: 'separator' },
-        { label: t('account.themeLight'), icon: theme === 'light' ? <Check /> : <Sun />, onSelect: () => setTheme('light') },
-        { label: t('account.themeDark'), icon: theme === 'dark' ? <Check /> : <Moon />, onSelect: () => setTheme('dark') },
-        { label: t('account.themeSystem'), icon: theme === 'system' ? <Check /> : <Monitor />, onSelect: () => setTheme('system') },
+        { label: t('account.themeLight'), icon: theme === 'light' ? <Check /> : <Sun />, onSelect: () => chooseTheme('light') },
+        { label: t('account.themeDark'), icon: theme === 'dark' ? <Check /> : <Moon />, onSelect: () => chooseTheme('dark') },
+        { label: t('account.themeSystem'), icon: theme === 'system' ? <Check /> : <Monitor />, onSelect: () => chooseTheme('system') },
         { type: 'separator' },
         {
           label: t('account.logout'),
