@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { ArrowUpRight, Check, Copy, Plug, Plus, Store, Trash2, TriangleAlert, Wrench, X } from 'lucide-react';
+import { ArrowUpRight, Check, Copy, Plug, Store, Trash2, TriangleAlert, Wrench, X } from 'lucide-react';
 import type { Json, JsonObject } from '@hive/contracts';
 import { compareText, slotEntries, useSession } from '@/shell';
 import { DeliveryBadge, DeliveryPanel } from './DeliveryPanel';
 import { Badge, Button, Card, ConfirmDialog, EmptyState, Field, Input, Select, Spinner, Switch, cn, toast } from '@/ui';
 import { useIntegrations, useOrgRepos, useRemoveIntegration, useSaveIntegration, useTestIntegration } from './api';
-import { buildSettingsPatch, githubRepoRows, MAPPINGS, mappingRows, type MappingRow } from './integration-logic';
+import { buildSettingsPatch, githubRepoRows, legacySentryRows, sentryMappingRows } from './integration-logic';
 import type { IntegrationField, IntegrationSummary } from './types';
 import { automationsMessages } from './messages';
 
@@ -87,14 +87,11 @@ export function IntegrationsPanel() {
 }
 
 function IntegrationCard({ integration: i, canEdit }: { integration: IntegrationSummary; canEdit: boolean }) {
-  const { projects } = useSession();
   const save = useSaveIntegration();
   const test = useTestIntegration();
   const remove = useRemoveIntegration();
   const [values, setValues] = useState<Record<string, Json>>({});
   const [cleared, setCleared] = useState<Set<string>>(new Set());
-  const mapping = MAPPINGS[i.slug];
-  const [rows, setRows] = useState<MappingRow[]>(() => mappingRows(i.slug, i.settings));
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [copied, setCopied] = useState(false);
 
@@ -102,12 +99,10 @@ function IntegrationCard({ integration: i, canEdit }: { integration: Integration
   useEffect(() => {
     setValues({});
     setCleared(new Set());
-    setRows(mappingRows(i.slug, i.settings));
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- reset only when the server state changes, not when the parent re-renders
   }, [i.updatedAt, i.slug]);
 
-  const dirty = Object.keys(values).length > 0 || cleared.size > 0 || JSON.stringify(rows) !== JSON.stringify(mappingRows(i.slug, i.settings));
-  const patch = useMemo(() => buildSettingsPatch(i, values, cleared, rows), [i, values, cleared, rows]);
+  const dirty = Object.keys(values).length > 0 || cleared.size > 0;
+  const patch = useMemo(() => buildSettingsPatch(i, values, cleared), [i, values, cleared]);
 
   const status = !i.available
     ? { label: tr('unavailable'), tone: 'danger' as const }
@@ -212,39 +207,7 @@ function IntegrationCard({ integration: i, canEdit }: { integration: Integration
             ))}
           </div>
 
-          {mapping && (
-            <div className="space-y-2 rounded-lg border border-border p-3">
-              <div>
-                <p className="text-sm font-medium">{mapping.title}</p>
-                <p className="text-xs text-muted">{mapping.help}</p>
-              </div>
-              {rows.map((r, idx) => (
-                <div key={idx} className="grid grid-cols-[1fr_1fr_auto] gap-2">
-                  <Select value={r.projectId} onChange={(e) => setRows(rows.map((x, j) => (j === idx ? { ...x, projectId: e.target.value } : x)))} aria-label={tr('hive5Project')}>
-                    <option value="">{tr('project2')}</option>
-                    {projects.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </Select>
-                  <Input
-                    value={r.value}
-                    onChange={(e) => setRows(rows.map((x, j) => (j === idx ? { ...x, value: e.target.value } : x)))}
-                    placeholder={mapping.placeholder}
-                    aria-label={mapping.valueLabel}
-                    className="font-mono text-sm"
-                  />
-                  <Button variant="ghost" size="icon" aria-label={tr('removeTheLink')} onClick={() => setRows(rows.filter((_, j) => j !== idx))}>
-                    <X className="size-4" />
-                  </Button>
-                </div>
-              ))}
-              <Button size="sm" variant="outline" icon={<Plus className="size-4" />} onClick={() => setRows([...rows, { projectId: '', value: '' }])} disabled={projects.length === 0}>
-                {tr('addALink')}
-              </Button>
-            </div>
-          )}
+          {i.slug === 'sentry' && <SentryProjectsList integration={i} />}
 
           {i.slug === 'github' && <GithubReposList />}
 
@@ -450,6 +413,68 @@ function GithubReposList() {
           ))}
         </ul>
       )}
+      <Link to="/settings" search={{ tab: 'projects' } as never} className="inline-flex items-center gap-1 text-sm font-medium text-link hover:text-link-hover hover:underline">
+        {tr('projectSettings')} <ArrowUpRight className="size-3.5" aria-hidden />
+      </Link>
+    </div>
+  );
+}
+
+/**
+ * PLQ-599 (PLQ-596 c1): Sentry maps through the projects, like GitHub. The list is read-only: a
+ * repository's Sentry project first, then a project's own; older explicit rows (made here before
+ * the move) still go first until they are removed, and removing them is all this list can do.
+ */
+function SentryProjectsList({ integration: i }: { integration: IntegrationSummary }) {
+  const { projects } = useSession();
+  const repos = useOrgRepos();
+  const save = useSaveIntegration();
+  const legacy = legacySentryRows(i.settings);
+  const rows = sentryMappingRows(legacy, repos.data ?? [], projects);
+  function removeOlder(index: number) {
+    save.mutate(
+      { slug: i.slug, settings: { projects: legacy.filter((_, j) => j !== index) } },
+      {
+        onSuccess: () => toast.success(tr('sentry.olderRemoved')),
+        onError: (err) => toast.error(tr('sentry.couldNotRemoveOlder'), { description: (err as Error).message }),
+      },
+    );
+  }
+  return (
+    <div className="space-y-2 rounded-lg border border-border p-3">
+      <div>
+        <p className="text-sm font-medium">{tr('sentry.title')}</p>
+        <p className="text-xs text-muted">{tr('sentry.help')}</p>
+      </div>
+      {repos.isLoading ? (
+        <Spinner className="size-4" />
+      ) : rows.length === 0 ? (
+        <p className="text-sm text-muted">{tr('sentry.empty')}</p>
+      ) : (
+        <ul className="divide-y divide-border">
+          {rows.map((r, idx) => (
+            <li key={`${r.source}:${r.projectId}:${r.repoName ?? ''}:${r.sentryProject}:${idx}`} className="flex flex-wrap items-center gap-2 py-1.5 text-sm">
+              <code className="font-mono text-xs">{r.sentryProject}</code>
+              <span className="text-muted">
+                {r.projectName}
+                {r.source === 'older' ? '' : ` · ${r.repoName ? tr('sentry.repository', { name: r.repoName }) : tr('sentry.wholeProject')}`}
+              </span>
+              {r.source === 'older' && <Badge tone="warning">{tr('sentry.older')}</Badge>}
+              {!r.used && (
+                <Badge tone="neutral" title={tr('sentry.notUsedHint')}>
+                  {tr('sentry.notUsed')}
+                </Badge>
+              )}
+              {r.source === 'older' && (
+                <Button variant="ghost" size="icon" className="ml-auto" loading={save.isPending} aria-label={tr('sentry.removeOlder', { sentry: r.sentryProject })} onClick={() => removeOlder(idx)}>
+                  <X className="size-4" />
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {legacy.length > 0 && <p className="text-xs text-muted">{tr('sentry.olderHelp')}</p>}
       <Link to="/settings" search={{ tab: 'projects' } as never} className="inline-flex items-center gap-1 text-sm font-medium text-link hover:text-link-hover hover:underline">
         {tr('projectSettings')} <ArrowUpRight className="size-3.5" aria-hidden />
       </Link>

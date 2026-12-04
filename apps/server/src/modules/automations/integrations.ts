@@ -153,13 +153,15 @@ export class Integrations {
 
   /**
    * Merge explicit mapping entries with the ones derived from core data (explicit wins). An
-   * explicit entry hides the derived ones of its project (Sentry) or of its repository (GitHub).
+   * explicit entry hides the derived ones for the same external name (GitHub repository, Sentry
+   * project). Since PLQ-599 explicit Sentry entries are only older rows nobody can add any more
+   * (Settings → Integrations shows them read-only); `withProject` applies the same order.
    */
   async #withMapping(orgId: Id, slug: string, settings: JsonObject): Promise<JsonObject> {
     const m = CORE_PROJECT_KEYS[slug];
     if (!m) return settings;
     const explicit = Array.isArray(settings[m.mappingKey]) ? (settings[m.mappingKey] as JsonObject[]) : [];
-    const keyOf = (e: JsonObject) => (slug === 'github' ? String(e[m.valueKey] ?? '').toLowerCase() : e['projectId']);
+    const keyOf = (e: JsonObject) => String(e[m.valueKey] ?? '').toLowerCase();
     const known = new Set(explicit.map(keyOf));
     const derived = (await this.#coreMapping(orgId, slug)).filter((d) => !known.has(keyOf(d)));
     return { ...settings, [m.mappingKey]: [...explicit, ...derived] };
@@ -356,6 +358,7 @@ export class Integrations {
     const secretKeys = new Set(fields.filter((f) => f.type === 'secret').map((f) => f.key));
     const current = (await this.rawSettings(orgId, slug))?.settings ?? {};
     const row = await this.#row(orgId, slug);
+    if (slug === 'sentry' && input.settings && input.settings['projects'] !== undefined) await this.#checkSentryMappingPatch(orgId, input.settings['projects']);
 
     // apply the patch on a copy to validate the result before writing anything
     const next: Record<string, unknown> = { ...current };
@@ -564,28 +567,75 @@ export class Integrations {
   }
 
   /**
+   * Older explicit Sentry rows (`automation_integrations.settings.projects`) that migration 616
+   * could not move into Projects. Read-only since PLQ-599: they can only be removed.
+   */
+  async #legacySentryRows(orgId: Id): Promise<{ projectId: string; sentryProject: string }[]> {
+    const raw = (await this.#row(orgId, 'sentry'))?.settings['projects'];
+    if (!Array.isArray(raw)) return [];
+    return raw.flatMap((e) => {
+      if (!e || typeof e !== 'object' || Array.isArray(e)) return [];
+      const projectId = e['projectId'];
+      const sentryProject = e['sentryProject'];
+      return typeof projectId === 'string' && typeof sentryProject === 'string' && sentryProject.trim() ? [{ projectId, sentryProject: sentryProject.trim() }] : [];
+    });
+  }
+
+  /**
+   * PLQ-599 (PLQ-596 c1): a `projects` patch for Sentry may only remove older rows. The mapping is
+   * set in Projects (repository, then project), never here.
+   */
+  async #checkSentryMappingPatch(orgId: Id, value: unknown): Promise<void> {
+    if (value === null) return;
+    const current = await this.#legacySentryRows(orgId);
+    const known = new Set(current.map((r) => `${r.projectId}:${r.sentryProject.toLowerCase()}`));
+    const ok =
+      Array.isArray(value) &&
+      value.every((e) => {
+        if (!e || typeof e !== 'object' || Array.isArray(e)) return false;
+        const r = e as Record<string, unknown>;
+        return typeof r['projectId'] === 'string' && typeof r['sentryProject'] === 'string' && known.has(`${r['projectId']}:${r['sentryProject'].trim().toLowerCase()}`);
+      });
+    if (!ok) throw badRequest(sm('sentryMappingInProjects'));
+  }
+
+  /**
    * Fill `projectId` and `repoId` from core data (PLQ-451, PLQ-457, D36): the payload's GitHub
    * `repo` or Sentry `sentryProject` names a project repository, and the repository decides the
-   * project. When the plugin already set `projectId` (its own mapping), a repository of that
-   * project wins; a repository of another project never overrides the plugin's project, the
-   * payload then only keeps the plugin's `projectId`. Sentry projects that no repository names
-   * fall back to the project-level `projects.settings.sentryProject` (project only, no `repoId`).
-   * A `repoId` the plugin sent is never trusted: it is recomputed here.
+   * project. GitHub: when the plugin already set `projectId`, a repository of that project wins;
+   * a repository of another project never overrides the plugin's project, the payload then only
+   * keeps the plugin's `projectId`. Sentry (PLQ-599) has one order, the one the project dialog
+   * describes: an older explicit row for that Sentry project (if one is left), then a repository
+   * with that Sentry project (primary first), then a project with that project-level Sentry
+   * project. The plugin's own `projectId` is not used for Sentry. A `repoId` the plugin sent is
+   * never trusted: it is recomputed here.
    */
   async withProject(orgId: Id, slug: string, payload: JsonObject): Promise<JsonObject> {
     const mapping = CORE_PROJECT_KEYS[slug];
     const base: JsonObject = { ...payload };
     delete base['repoId'];
     if (!mapping) return base;
-    const given = typeof payload['projectId'] === 'string' && payload['projectId'] ? payload['projectId'] : null;
     const value = payload[mapping.payloadKey];
+    if (slug === 'sentry') {
+      delete base['projectId'];
+      if (typeof value !== 'string' || !value.trim()) return base;
+      return this.#withSentryProject(orgId, base, value.trim());
+    }
+    const given = typeof payload['projectId'] === 'string' && payload['projectId'] ? payload['projectId'] : null;
     if (typeof value !== 'string' || !value.trim()) return base;
-    const repos = slug === 'github' ? await this.#ctx.identity.findReposByGithub(orgId, value.trim()) : await this.#ctx.identity.findReposBySentry(orgId, value.trim());
+    const repos = await this.#ctx.identity.findReposByGithub(orgId, value.trim());
     const repo = given ? repos.find((r) => r.projectId === given) : repos[0];
+    return repo ? { ...base, projectId: repo.projectId, repoId: repo.id } : base;
+  }
+
+  async #withSentryProject(orgId: Id, base: JsonObject, sentryProject: string): Promise<JsonObject> {
+    const legacy = (await this.#legacySentryRows(orgId)).find((r) => r.sentryProject.toLowerCase() === sentryProject.toLowerCase())?.projectId ?? null;
+    const repos = await this.#ctx.identity.findReposBySentry(orgId, sentryProject);
+    const repo = legacy ? repos.find((r) => r.projectId === legacy) : repos[0];
     if (repo) return { ...base, projectId: repo.projectId, repoId: repo.id };
-    if (given || slug === 'github') return base;
+    if (legacy) return { ...base, projectId: legacy };
     const [row] = await this.#ctx.db<{ id: Id }[]>`
-      SELECT id FROM projects WHERE org_id = ${orgId} AND archived_at IS NULL AND lower(settings ->> ${mapping.settingsKey}) = lower(${value.trim()})
+      SELECT id FROM projects WHERE org_id = ${orgId} AND archived_at IS NULL AND lower(btrim(settings ->> 'sentryProject')) = lower(${sentryProject})
       ORDER BY created_at LIMIT 1`;
     return row ? { ...base, projectId: row.id } : base;
   }

@@ -409,9 +409,13 @@ describe('integrations + webhooks', () => {
 
     const saved = await api<{ integration: IntegrationSummary }>('PUT', '/api/automations/integrations/sentry', owner.token, {
       enabled: true,
-      settings: { authToken: 'sntrys_secret_token', org: 'acme', webhookSecret: secret, projects: [{ projectId, sentryProject: 'backend' }] },
+      settings: { authToken: 'sntrys_secret_token', org: 'acme', webhookSecret: secret },
     });
     expect(saved.status).toBe(200);
+    // PLQ-599 (c1): the Sentry project of a Hive5 project is set in Projects, not here
+    const mapped = await api('PUT', '/api/automations/integrations/sentry', owner.token, { settings: { projects: [{ projectId, sentryProject: 'backend' }] } });
+    expect(mapped.status).toBe(400);
+    expect((await api('PATCH', `/api/projects/${projectId}`, owner.token, { settings: { sentryProject: 'backend' } })).status).toBe(200);
     expect(saved.body.integration).toMatchObject({ slug: 'sentry', configured: true, enabled: true, secrets: { authToken: true, webhookSecret: true }, settings: { org: 'acme' } });
     expect(JSON.stringify(saved.body)).not.toContain('sntrys_secret_token');
     expect(saved.body.integration.webhookUrl).toBe(`http://localhost:3560/api/plugins/sentry/webhook?org=${orgId}`);
@@ -616,6 +620,62 @@ describe('integrations + webhooks', () => {
     const cleared = await api<{ repo: { sentryProject: string | null } }>('PATCH', `/api/projects/${projectId}/repos/${paymentsId}`, owner.token, { sentryProject: '' });
     expect(cleared.body.repo.sentryProject).toBeNull();
     expect(await integrations.withProject(orgId, 'sentry', { sentryProject: 'payments-api' })).toEqual({ sentryProject: 'payments-api' });
+  });
+
+  it('PLQ-599: one Sentry order (older row, repository, project); older rows are read-only and can only be removed', async () => {
+    const integrations = automationsInternals(t.services.automations)!.integrations;
+    const other = await t.app.inject({
+      method: 'POST',
+      url: '/api/projects',
+      headers: { ...t.bearer(owner.token), 'x-hive-org': orgId },
+      payload: { name: 'Sentry other', settings: { sentryProject: 'shared' } },
+    });
+    expect(other.statusCode).toBe(201);
+    const otherId = other.json<{ project: { id: string } }>().project.id;
+    const repoRes = await api<{ repo: { id: string } }>('POST', `/api/projects/${projectId}/repos`, owner.token, { name: 'web', sourceKind: 'github', source: 'acme/web', sentryProject: 'web-app' });
+    expect(repoRes.status).toBe(201);
+    const webId = repoRes.body.repo.id;
+
+    // repository first, then the project-level setting; a plugin-given projectId is not used for Sentry
+    expect(await integrations.withProject(orgId, 'sentry', { sentryProject: 'WEB-APP', projectId: otherId })).toEqual({ sentryProject: 'WEB-APP', projectId, repoId: webId });
+    expect(await integrations.withProject(orgId, 'sentry', { sentryProject: 'shared' })).toEqual({ sentryProject: 'shared', projectId: otherId });
+    expect(await integrations.withProject(orgId, 'sentry', { sentryProject: 'nothing', projectId: otherId })).toEqual({ sentryProject: 'nothing' });
+
+    // an older explicit row (one migration 616 could not move) still wins for its Sentry project
+    await t.db`UPDATE automation_integrations SET settings = settings || ${t.db.json({
+      projects: [
+        { projectId, sentryProject: 'shared' },
+        { projectId: otherId, sentryProject: 'web-app' },
+      ],
+    } as never)} WHERE org_id = ${orgId} AND slug = 'sentry'`;
+    expect(await integrations.withProject(orgId, 'sentry', { sentryProject: 'shared' })).toEqual({ sentryProject: 'shared', projectId });
+    expect(await integrations.withProject(orgId, 'sentry', { sentryProject: 'web-app' })).toEqual({ sentryProject: 'web-app', projectId: otherId });
+    const listed = await api<{ integrations: IntegrationSummary[] }>('GET', '/api/automations/integrations', owner.token);
+    expect(listed.body.integrations.find((i) => i.slug === 'sentry')!.settings['projects']).toHaveLength(2);
+
+    // rows cannot be added or changed, only removed
+    const added = await api('PUT', '/api/automations/integrations/sentry', owner.token, {
+      settings: {
+        projects: [
+          { projectId, sentryProject: 'shared' },
+          { projectId, sentryProject: 'new-one' },
+        ],
+      },
+    });
+    expect(added.status).toBe(400);
+    const changed = await api('PUT', '/api/automations/integrations/sentry', owner.token, { settings: { projects: [{ projectId: otherId, sentryProject: 'shared' }] } });
+    expect(changed.status).toBe(400);
+    const removed = await api<{ integration: IntegrationSummary }>('PUT', '/api/automations/integrations/sentry', owner.token, {
+      settings: { projects: [{ projectId: otherId, sentryProject: 'web-app' }] },
+    });
+    expect(removed.status).toBe(200);
+    expect(removed.body.integration.settings['projects']).toEqual([{ projectId: otherId, sentryProject: 'web-app' }]);
+    expect(await integrations.withProject(orgId, 'sentry', { sentryProject: 'shared' })).toEqual({ sentryProject: 'shared', projectId: otherId });
+    expect((await api('PUT', '/api/automations/integrations/sentry', owner.token, { settings: { projects: null } })).status).toBe(200);
+    expect(await integrations.withProject(orgId, 'sentry', { sentryProject: 'web-app' })).toEqual({ sentryProject: 'web-app', projectId, repoId: webId });
+
+    await api('PATCH', `/api/projects/${projectId}/repos/${webId}`, owner.token, { sentryProject: '' });
+    await api('PATCH', `/api/projects/${otherId}`, owner.token, { archived: true });
   });
 });
 

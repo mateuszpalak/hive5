@@ -92,12 +92,6 @@ export function useInstallationSettings(kind: CatalogKind, slug: string, enabled
   });
 }
 
-export function useTestConnection() {
-  return useMutation({
-    mutationFn: (slug: string) => api.post<{ result: { ok: boolean; message: string } }>(`${BASE}/installations/app/${slug}/test`).then((r) => r.result),
-  });
-}
-
 export function useOrgItems() {
   const { org } = useSession();
   return useQuery({

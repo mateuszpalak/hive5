@@ -1,10 +1,10 @@
 import { chatChannelsResponseSchema } from '@hive/contracts';
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Copy, KeyRound, PlugZap, Save } from 'lucide-react';
+import { Copy, KeyRound, Save } from 'lucide-react';
 import { api, useSession } from '@/shell';
 import { Button, Field, Input, Select, Spinner, Switch, toast } from '@/ui';
-import { useInstallationSettings, usePatchInstallation, useTestConnection } from './api';
+import { useInstallationSettings, usePatchInstallation } from './api';
 import type { SettingsFieldView, CatalogKind } from './types';
 import { marketplaceMessages } from './messages';
 
@@ -38,12 +38,12 @@ function useChannelOptions(enabled: boolean) {
   });
 }
 
-export function SettingsForm({ kind, slug, canTest }: { kind: CatalogKind; slug: string; canTest: boolean }) {
+/** Settings of an installed provider or automation. App settings live in Settings → Integrations (PLQ-599). */
+export function SettingsForm({ kind, slug }: { kind: CatalogKind; slug: string }) {
   const { projects } = useSession();
   const q = useInstallationSettings(kind, slug, true);
   const channels = useChannelOptions(Boolean(q.data?.fields.some((f) => f.type === 'channel')));
   const patch = usePatchInstallation();
-  const test = useTestConnection();
   const [draft, setDraft] = useState<Record<string, Value | undefined>>({});
   useEffect(() => setDraft({}), [q.data]);
 
@@ -188,21 +188,6 @@ export function SettingsForm({ kind, slug, canTest }: { kind: CatalogKind; slug:
         <Button variant="primary" icon={<Save className="size-4" />} onClick={save} loading={patch.isPending} disabled={Object.keys(changes).length === 0}>
           {t('saveSettings')}
         </Button>
-        {canTest && (
-          <Button
-            variant="outline"
-            icon={<PlugZap className="size-4" />}
-            loading={test.isPending}
-            onClick={() =>
-              test.mutate(slug, {
-                onSuccess: (r) => (r.ok ? toast.success(t('theConnectionWorks'), { description: r.message }) : toast.error(t('theConnectionDoesNotWork'), { description: r.message })),
-                onError: (err) => toast.error(t('theTestFailed'), { description: (err as Error).message }),
-              })
-            }
-          >
-            {t('testTheConnection')}
-          </Button>
-        )}
       </div>
     </div>
   );
