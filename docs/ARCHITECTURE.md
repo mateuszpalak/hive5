@@ -113,7 +113,7 @@ content) and the per-run / per-person usage reports (prompt hidden, `private: tr
 
 ### Who reads a run (D66, PLQ-604)
 
-The rule (D66, supersedes in part D11; server and web since PLQ-607, sharing still planned). One rule in `agents/access.ts` decides every view of run
+The rule (D66, supersedes in part D11; server and web since PLQ-607, sharing since PLQ-615). One rule in `agents/access.ts` decides every view of run
 content: prompt, transcript, events, tool calls and output, result, diffs and review versions
 (D28), plans, decisions, activity, the live topic `agent.run:<id>` and summaries.
 
@@ -150,7 +150,7 @@ content: prompt, transcript, events, tool calls and output, result, diffs and re
 | workflow run list per project, run page and live topic for participants | done (status-only view and "Private" chip for everyone else; admins also see the error) | PLQ-608 |
 | `agent_runs.project_id` and the project filter on every list | planned; today the project is only in `context` | PLQ-609 |
 | memories with project and source run, DM confirmation | done (migration 708) | PLQ-610 |
-| sharing a run (migration 285) | planned | later PR |
+| sharing a run (migration 285) | done (`agent_run_shares`; "Share" on the run page: a person, or the readers of a channel now; the person who started the run or its executor shares and unshares, both audited; never a DM run) | PLQ-615 |
 | project boundary in agent tools (`get_task`, `create_task`, `update_task`, `post_message`) | done | PLQ-614 |
 | post-merge verification with PLQ-605 (D21) | planned | later PR |
 

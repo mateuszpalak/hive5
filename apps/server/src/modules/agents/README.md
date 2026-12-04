@@ -216,8 +216,17 @@ trigger "agent run finished", other modules). Rule table: `docs/ARCHITECTURE.md`
   only (`agent.status.changed` carries no content and still goes to the org). A status line set by
   a run is shown in the agent list, agent page and chat directory only to who may read that run.
 - `dashboard.ts`: the result / error snippet of a finished run only for its participants.
-- `runSharedWith(db, run, userId)` is the one hook for explicit shares (later PR, migration 285).
-- Later PR: sharing a run with a person or a channel (migration 285) through that hook.
+- `runSharedWith` is the one hook for explicit shares. PLQ-615 (migration 285, `run-shares.ts`):
+  `agent_run_shares` holds one row per target, a person (`shared_with_user_id`) or a channel
+  (`channel_id`). A person share grants that person the content; a channel share grants whoever
+  reads that channel at the time of the check (leaving the channel ends it). A run from a DM /
+  group DM is never shared: the routes refuse it and `runAccessLevelWith` ignores a share there
+  (D11). Lists load the shares of a page in one query. Routes: `GET /runs/:id/shares` (anyone with
+  the content; `canShare`, `blocked: 'direct'`, the run's own channel for "Share with #channel"),
+  `POST /runs/:id/shares {userId} | {channelId}` (a person of the org, or a channel of the org the
+  sharer reads; idempotent per target) and `DELETE /runs/:id/shares/:shareId`, both only for the
+  acting user or the executor, audited as `agent.run.shared` / `agent.run.unshared`. Web:
+  `run-share.tsx`, "Share" in the run page header.
 - PLQ-609: `agent_runs.project_id` (migration 284, backfilled) and `listRuns` filtered by project.
 - PLQ-614: in a project run (`agent_runs.project_id`, read once per run by `tool-project.ts`
   `runProjectLoader`) `get_task`, `create_task` and `update_task` act only on tasks of that project
