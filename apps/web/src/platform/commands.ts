@@ -94,6 +94,16 @@ function vpsErrorMessage(code: Extract<CommandError, { kind: 'Vps' }>['code'], m
       return platformMessages.t('vps.code.severalServers');
     case 'serverNotReady':
       return platformMessages.t('vps.code.serverNotReady', { message });
+    case 'dockerMissing':
+      return platformMessages.t('vps.code.dockerMissing');
+    case 'tailscaleUnavailable':
+      return platformMessages.t('vps.code.tailscaleUnavailable');
+    case 'tailscaleHttpsDisabled':
+      return platformMessages.t('vps.code.tailscaleHttpsDisabled');
+    case 'tailscaleServeBusy':
+      return platformMessages.t('vps.code.tailscaleServeBusy');
+    case 'tailscaleServeFailed':
+      return platformMessages.t('vps.code.tailscaleServeFailed', { message });
     default:
       return unreachable(code);
   }

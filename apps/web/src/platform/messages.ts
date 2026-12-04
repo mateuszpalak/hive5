@@ -47,6 +47,11 @@ export const platformMessages = defineMessages(
     'vps.code.setupTokenNotFound': 'The server has no setup token to read: {message}',
     'vps.code.severalServers': 'Several Hive5 servers run on that host. Enter the install directory of this one',
     'vps.code.serverNotReady': 'The Hive5 server on that host is stopped or not answering yet: {message}',
+    'vps.code.dockerMissing': 'Docker or its compose plugin is not installed on the server. Tick "Install Docker" and try again, or install Docker yourself',
+    'vps.code.tailscaleUnavailable': 'Tailscale is not installed, not running or not logged in on the server. Set it up there (tailscale up) or use your own HTTPS address',
+    'vps.code.tailscaleHttpsDisabled': 'Your tailnet has no HTTPS certificates. Turn on HTTPS in the Tailscale admin console (DNS page) and try again',
+    'vps.code.tailscaleServeBusy': 'tailscale serve on the server already publishes something else. Hive5 did not change it: publish 127.0.0.1:3000 yourself, or use your own HTTPS address',
+    'vps.code.tailscaleServeFailed': 'tailscale serve failed on the server: {message}',
     'vps.readSetupTokenUnavailable': 'Reading the setup token over SSH is available only in the Hive5 desktop app',
   },
   {
@@ -93,6 +98,11 @@ export const platformMessages = defineMessages(
     'vps.code.setupTokenNotFound': 'Serwer nie ma tokenu konfiguracji do odczytania: {message}',
     'vps.code.severalServers': 'Na tym hoście działa kilka serwerów Hive5. Podaj katalog instalacji tego serwera',
     'vps.code.serverNotReady': 'Serwer Hive5 na tym hoście jest zatrzymany albo jeszcze nie odpowiada: {message}',
+    'vps.code.dockerMissing': 'Na serwerze nie ma Dockera albo jego wtyczki compose. Zaznacz „Zainstaluj Dockera” i spróbuj ponownie albo zainstaluj Dockera samodzielnie',
+    'vps.code.tailscaleUnavailable': 'Tailscale na serwerze nie jest zainstalowany, uruchomiony albo zalogowany. Skonfiguruj go tam (tailscale up) albo użyj własnego adresu HTTPS',
+    'vps.code.tailscaleHttpsDisabled': 'Twój tailnet nie ma certyfikatów HTTPS. Włącz HTTPS w konsoli administracyjnej Tailscale (strona DNS) i spróbuj ponownie',
+    'vps.code.tailscaleServeBusy': 'tailscale serve na serwerze publikuje już coś innego. Hive5 tego nie zmienił: opublikuj 127.0.0.1:3000 samodzielnie albo użyj własnego adresu HTTPS',
+    'vps.code.tailscaleServeFailed': 'tailscale serve na serwerze się nie powiódł: {message}',
     'vps.readSetupTokenUnavailable': 'Odczyt tokenu konfiguracji po SSH działa tylko w aplikacji desktopowej Hive5',
   },
 );

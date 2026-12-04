@@ -56,7 +56,8 @@ export function LoginPage({ onChangeServer }: { onChangeServer?: () => void }) {
   };
   const afterSetup = async () => {
     // PLQ-577 (D60, h3): the first screen after setup offers this server's host as the admin's runner
-    markOfferHostRunner();
+    // (PLQ-588: over SSH to the host the VPS wizard installed the server on, its key already trusted)
+    markOfferHostRunner(token.data?.from === 'ssh' ? token.data.host : undefined);
     await qc.invalidateQueries({ queryKey: coreKeys.setupStatus });
     await qc.invalidateQueries({ queryKey: coreKeys.authConfig });
     await afterLogin();

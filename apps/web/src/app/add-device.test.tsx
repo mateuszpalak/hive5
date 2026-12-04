@@ -25,7 +25,12 @@ vi.mock('@/platform', () => ({ platform: { kind: 'web', openExternal: (u: string
 
 const { registerModuleSlots } = await import('@/lib/slots');
 // the host steps come from the runners module through the `devices.hostRunner` slot (PLQ-580)
-registerModuleSlots([{ id: 'runners', slots: { 'devices.hostRunner': [{ id: 'host', order: 10, component: () => <div data-testid="host-runner-steps">host steps</div> }] } } as never]);
+registerModuleSlots([
+  {
+    id: 'runners',
+    slots: { 'devices.hostRunner': [{ id: 'host', order: 10, component: ({ sshHost }: { sshHost?: string }) => <div data-testid="host-runner-steps">host steps {sshHost ?? 'guess'}</div> }] },
+  } as never,
+]);
 const { AddDeviceCard, DESKTOP_DOWNLOAD_URL, markOfferHostRunner, NoDeviceHint, ownDevices } = await import('./AddDevice');
 const { DeviceWaitNotice, formatTimeLeft } = await import('./DeviceWait');
 
@@ -96,6 +101,14 @@ describe('Add a device (PLQ-577, D60)', () => {
     expect(await screen.findByText('Your Hive5 server is ready')).toBeTruthy();
     expect(screen.getByTestId('host-runner-steps')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Register this host as your runner' }).getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('PLQ-588: after the VPS wizard the host steps get the SSH host it installed the server on', async () => {
+    role = 'admin';
+    markOfferHostRunner('root@203.0.113.10');
+    wrap(<AddDeviceCard />);
+    expect(await screen.findByText('Your Hive5 server is ready')).toBeTruthy();
+    expect(screen.getByTestId('host-runner-steps').textContent).toBe('host steps root@203.0.113.10');
   });
 
   it('keeps the host steps on screen after the host connected (the provider login is next)', async () => {

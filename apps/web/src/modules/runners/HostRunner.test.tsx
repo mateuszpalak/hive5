@@ -371,6 +371,12 @@ describe('This host as a runner over SSH on the desktop (PLQ-584, D64 b1)', () =
     expect(vps.probe).not.toHaveBeenCalled();
   });
 
+  it('PLQ-588: the SSH host the VPS wizard installed the server on comes first', async () => {
+    serverUrl = 'https://hive.tail1234.ts.net';
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{<HostRunnerSteps desktop sshHost="root@203.0.113.10" />}</QueryClientProvider>);
+    expect((await screen.findByTestId<HTMLInputElement>('host-runner-ssh-host')).value).toBe('root@203.0.113.10');
+  });
+
   it('"Show the command instead" shows the command without a secret (PLQ-586); the token stays one click away', async () => {
     await wrap(true);
     fireEvent.click(screen.getByRole('button', { name: 'Show the command instead' }));
@@ -432,6 +438,16 @@ describe('the host runner the installer set up (PLQ-590, D64 2b)', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Remove the host runner' }));
     expect(await screen.findByTestId('host-runner-ssh-host')).toBeTruthy();
     expect(screen.queryByTestId('host-runner-claim')).toBeNull();
+  });
+
+  it('PLQ-588: after the VPS wizard the claim comes first; "Install another way" has the wizard\'s SSH host', async () => {
+    host = hostInfo();
+    serverUrl = 'https://hive.tail1234.ts.net';
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{<HostRunnerSteps desktop sshHost="root@203.0.113.10" />}</QueryClientProvider>);
+    expect(await screen.findByTestId('host-runner-claim')).toBeTruthy();
+    expect(screen.queryByTestId('host-runner-ssh-host')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Install another way' }));
+    expect(screen.getByTestId<HTMLInputElement>('host-runner-ssh-host').value).toBe('root@203.0.113.10');
   });
 
   it('"Install another way" shows the usual paths', async () => {

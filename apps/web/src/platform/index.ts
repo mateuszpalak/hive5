@@ -36,8 +36,23 @@ export {
   vpsInstallResultSchema,
   vpsLoginCheckSchema,
   vpsProbeSchema,
+  vpsServerInstallArgsSchema,
+  vpsServerInstallResultSchema,
 } from './vps';
-export type { TailscalePeer, TailscaleStatus, VpsErrorCode, VpsHostKey, VpsInstallArgs, VpsInstallEvent, VpsInstallResult, VpsInstallStep, VpsLoginCheck, VpsProbe } from './vps';
+export type {
+  TailscalePeer,
+  TailscaleStatus,
+  VpsErrorCode,
+  VpsHostKey,
+  VpsInstallArgs,
+  VpsInstallEvent,
+  VpsInstallResult,
+  VpsInstallStep,
+  VpsLoginCheck,
+  VpsProbe,
+  VpsServerInstallArgs,
+  VpsServerInstallResult,
+} from './vps';
 export { CoreUnavailableError, PlatformCommandError, commandErrorMessage } from './commands';
 export type { CommandError, CommandErrorKind } from './commands';
 export type {

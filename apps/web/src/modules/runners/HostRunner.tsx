@@ -209,7 +209,7 @@ function ClaimHost({ info, className, onOther }: { info: HostRunnerInfo; classNa
  * code and the admin approves it here (`PairByCodeSteps`) as their own device. The one-time token
  * command (PLQ-580) stays on request ("Use a one-time token instead") and after an SSH problem.
  */
-function HostRunnerInstall({ className, desktop = platform.vps.available, note }: HostRunnerSlotProps & { desktop?: boolean; note: string | null }) {
+function HostRunnerInstall({ className, sshHost, desktop = platform.vps.available, note }: HostRunnerSlotProps & { desktop?: boolean; note: string | null }) {
   const { org, user } = useSession();
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -226,7 +226,8 @@ function HostRunnerInstall({ className, desktop = platform.vps.available, note }
   /** the command without a secret is on screen (browser default, or chosen on the desktop) */
   const [byCode, setByCode] = useState(() => !desktop && cachedCommand() === null);
   const [codeDevice, setCodeDevice] = useState<Device | null>(null);
-  const [host, setHost] = useState(() => sshHostFromServerUrl(platform.serverUrl() || window.location.origin));
+  // PLQ-588: the host the VPS wizard installed the server on, else a guess from the server address
+  const [host, setHost] = useState(() => sshHost || sshHostFromServerUrl(platform.serverUrl() || window.location.origin));
   const [touched, setTouched] = useState(false);
   const hostOk = vpsHostSchema.safeParse(host.trim()).success;
 

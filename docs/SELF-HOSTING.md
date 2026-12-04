@@ -65,6 +65,7 @@ never printed.
 | `--tag TAG` | `latest` | `HIVE_IMAGE_TAG`, e.g. a release version `0.1.0` |
 | `--no-pull` | | use images already on the machine |
 | `--timeout SEC` | `300` | how long to wait for the healthcheck |
+| `--compose-file FILE` | | use this Hive5 compose file instead of downloading `compose.yml` (the desktop app sends the one it was built with, PLQ-588) |
 | `--install-docker` | | when Docker or the compose plugin is missing, install them from the distribution's packages (apt: `docker.io` + `docker-compose-v2` or Compose 2.x `docker-compose`; dnf: `moby-engine docker-compose`; pacman: `docker docker-compose`) and start the service; needs root. Never Docker's convenience script |
 | `--no-host-runner` | | do not set up the runner on this host ([below](#agents-on-this-host)) |
 | `--host-runner` | | set up the host runner on an existing install too (a new host secret; re-enables one that was removed) |
@@ -104,6 +105,32 @@ token straight into the form without showing it. When sudo needs a password, pas
 use the setup link instead. Exit codes: 3 no Hive5 server, 4 the first admin exists, 5 no token
 found, 6 several servers (pass `--dir`), 7 the server is stopped or not answering.
 
+**From the desktop app over SSH** (PLQ-588, D64). On first run, "Set up on your own server
+(VPS)" does all of the above without a terminal: you enter the SSH host (`user@host`), how your
+computer will reach the server, and whether Docker may be installed. The app confirms the host key
+fingerprint with you, logs in with your SSH key (never a password), and as root or through
+`sudo -n` runs the `server.sh` and `compose.yml` it was built with (sent over SSH, nothing
+downloaded from hive5.run; `--install-docker` only when you tick it). Then it reads the setup token
+over SSH as above, waits until the server answers at its address from your computer, and connects
+to it: the first-admin form has the token filled in (never shown). `server.sh` sets up the runner
+on this host as on any new install (PLQ-590), so the next screen offers "Run my agents on this
+host" (one click); when that runner could not be set up, or under "Install another way", the SSH
+install of the host runner is prefilled with the same SSH host. How the address is chosen:
+
+- **Tailscale** (recommended): the server must be in a tailnet with HTTPS certificates turned on
+  (Tailscale admin console, DNS page), and your computer in the same tailnet. The app reads the
+  server's certificate name from `tailscale status --json`, installs with
+  `--url https://<machine>.<tailnet>.ts.net` and runs `tailscale serve --bg http://127.0.0.1:3000`
+  there, so TLS ends at Tailscale with the tailnet's Let's Encrypt certificate and nothing is
+  exposed to the internet. An existing `tailscale serve` setup for something else is left alone
+  (the install stops and says so).
+- **Your own HTTPS address**: `--url https://hive.example.com`; your DNS and reverse proxy (Caddy
+  below) forward it to `127.0.0.1:3000` on the server. The app keeps trying until it answers.
+
+The server always listens on `127.0.0.1` only; plain HTTP is never published. When SSH cannot do it
+(no key login, sudo that wants a password), the wizard switches to "the only step in a terminal":
+the one command above, which ends with the setup link.
+
 **Reaching the server.** By default the port is open only on the VPS itself (`127.0.0.1:3000`).
 Pick one:
 
@@ -128,7 +155,7 @@ these steps clicks; each part lands in its own PR, and until then the steps abov
 | Docker on a clean VPS | `server.sh --install-docker` installs Docker and Compose from the distribution's packages, only when asked; without it the installer still never installs Docker | PLQ-583 |
 | first admin from the desktop app | "Set up over SSH": the app confirms the host key, runs `server.sh --print-setup-token` (works only while the server has no admin) and puts the token straight into the form, never on screen or the clipboard | PLQ-585 |
 | this host as a runner | the desktop app installs `runner.sh` over the same SSH session, the pairing token on stdin | PLQ-584 |
-| the whole install from the desktop app | "Set up on your own server (VPS)" runs `server.sh` over SSH, then the first admin and the host runner, in one pass | PLQ-588 |
+| the whole install from the desktop app | **done**: "From the desktop app over SSH" above (the server over SSH, the setup token, the address, the first admin, then the host runner claim or an SSH install) | PLQ-588 |
 | host runner from a browser | **done** (see [Agents on this host](#agents-on-this-host)): `server.sh` also installs the host runner unpaired, with a host secret that never leaves the host; the first admin claims it with one click | PLQ-590 |
 
 SSH from the desktop app uses keys only and root only through `sudo -n`; the app never asks for

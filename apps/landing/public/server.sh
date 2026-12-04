@@ -22,6 +22,8 @@
 #                    distribution's packages (apt, dnf or pacman) first; needs root
 #   --no-host-runner do not set up the runner on this host (see below)
 #   --host-runner    set up the host runner on an existing install too (a new host secret)
+#   --compose-file FILE  use this Hive5 compose file instead of downloading compose.yml (the
+#                    desktop app sends the one it was built with over SSH, PLQ-588)
 #
 # Host runner (PLQ-590, D64): on a new install (as root) the installer also installs the Hive5
 # runner on this host, outside Docker (https://hive5.run/runner.sh: user hive5, a hardened systemd
@@ -166,6 +168,7 @@ main() {
   timeout=300
   install_docker=0
   host_runner=auto
+  compose_src=''
   while [ $# -gt 0 ]; do
     case $1 in
       --dir) [ $# -ge 2 ] || usage "--dir needs a directory"; dir=$2; shift 2 ;;
@@ -184,6 +187,8 @@ main() {
       --install-docker) install_docker=1; shift ;;
       --no-host-runner) host_runner=0; shift ;;
       --host-runner) host_runner=1; shift ;;
+      --compose-file) [ $# -ge 2 ] || usage "--compose-file needs a file"; compose_src=$2; shift 2 ;;
+      --compose-file=*) compose_src=${1#*=}; shift ;;
       -h | --help) awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0" 2>/dev/null || say "See https://hive5.run/server.sh"; exit 0 ;;
       *) usage "unknown option $1" ;;
     esac
@@ -313,9 +318,18 @@ main() {
     fetch() { curl -fsSL --retry 3 -o "$2" "$1"; }
   elif command -v wget >/dev/null 2>&1; then
     fetch() { wget -q -O "$2" "$1"; }
-  else
+  elif [ -z "$compose_src" ]; then
     fail "this installer needs curl or wget"
   fi
+  # --compose-file (PLQ-588): a compose file that came with the installer instead of a download
+  get_compose() {
+    if [ -n "$compose_src" ]; then
+      if [ ! -f "$compose_src" ] || [ ! -r "$compose_src" ]; then fail "--compose-file $compose_src is not a readable file"; fi
+      cp "$compose_src" "$1" || fail "could not copy $compose_src"
+      return 0
+    fi
+    fetch "$base_url/compose.yml" "$1" || fail "could not download $base_url/compose.yml"
+  }
 
   # --- install directory and compose.yml -------------------------------------------------------
   if ! mkdir -p "$dir" 2>/dev/null || [ ! -w "$dir" ]; then
@@ -325,8 +339,8 @@ main() {
   env_file=$dir/.env
   tmp=$dir/.compose.yml.download
   trap 'rm -f "$tmp" "$env_file.new" "$dir/.runner.sh.download"' EXIT
-  fetch "$base_url/compose.yml" "$tmp" || fail "could not download $base_url/compose.yml"
-  grep -q 'ghcr.io/mateuszpalak/hive5-server' "$tmp" || fail "$base_url/compose.yml is not a Hive5 compose file"
+  get_compose "$tmp"
+  grep -q 'ghcr.io/mateuszpalak/hive5-server' "$tmp" || fail "${compose_src:-$base_url/compose.yml} is not a Hive5 compose file"
   if [ -f "$compose_file" ]; then
     if cmp -s "$tmp" "$compose_file"; then
       rm -f "$tmp"

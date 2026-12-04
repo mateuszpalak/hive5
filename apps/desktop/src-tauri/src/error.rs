@@ -114,6 +114,20 @@ pub enum VpsErrorCode {
     SeveralServers,
     /// Reading the setup token: the Hive5 server is stopped or not answering yet.
     ServerNotReady,
+    /// Installing the server over SSH (PLQ-588): Docker or its compose plugin is missing and
+    /// "Install Docker" was not ticked (`server.sh --install-docker` runs only when asked, D64 d1).
+    DockerMissing,
+    /// Installing the server with a tailnet address: Tailscale is not installed, not running or
+    /// not logged in on the host.
+    TailscaleUnavailable,
+    /// Installing the server with a tailnet address: the tailnet has no HTTPS certificates
+    /// (enable HTTPS in the Tailscale admin console, DNS page).
+    TailscaleHttpsDisabled,
+    /// Installing the server with a tailnet address: `tailscale serve` on the host already
+    /// publishes something else; the app does not replace it.
+    TailscaleServeBusy,
+    /// Installing the server with a tailnet address: `tailscale serve` failed (see `message`).
+    TailscaleServeFailed,
 }
 
 impl CommandError {
