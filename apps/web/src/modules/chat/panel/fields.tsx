@@ -1,10 +1,10 @@
-import { useRouter } from '@tanstack/react-router';
-import { UserMinus } from 'lucide-react';
-import { CHANNEL_NOTIFICATION_LEVELS, defaultNotificationLevel, type ChannelNotificationLevel } from '@hive/contracts';
-import { usePresence } from '@/shell';
+import type { ReactNode } from 'react';
+import { Link } from '@tanstack/react-router';
+import { MessageSquareText, Palette, UserMinus } from 'lucide-react';
+import { agentReplyStyleOf, CHANNEL_NOTIFICATION_LEVELS, chatAppearanceOf, defaultNotificationLevel, type ChannelNotificationLevel } from '@hive/contracts';
+import { usePresence, useSession } from '@/shell';
 import { Avatar, Badge, Button, Field, Select, StatusText, agentStatus, personStatus } from '@/ui';
-import { AppearanceControls } from '../appearance/AppearanceControls';
-import { useChatAppearance } from '../appearance/appearance';
+import { chatAppearanceMessages } from '../appearance/messages';
 import { ChatProfileLink } from '../components/ProfileLink';
 import { effectiveLevel, LEVEL_HINTS, useSetNotificationLevel, LEVEL_LABELS } from '../components/NotificationMenu';
 import { useDirectory } from '../hooks';
@@ -75,14 +75,7 @@ export function NotificationLevelField({ channel, label = tr('myNotifications') 
   return (
     <Field label={label} help={LEVEL_HINTS[current]}>
       {(p) => (
-        <Select
-          {...p}
-          value={current}
-          onChange={(e) => {
-            const level = e.target.value as ChannelNotificationLevel;
-            setLevel(level === def ? null : level);
-          }}
-        >
+        <Select {...p} value={current} onChange={(e) => setLevel(e.target.value as ChannelNotificationLevel)}>
           {CHANNEL_NOTIFICATION_LEVELS.map((l) => (
             <option key={l} value={l}>
               {LEVEL_LABELS[l]}
@@ -103,17 +96,52 @@ export function kindSentence(channel: ChannelSummary): string {
   return parts.join(' ');
 }
 
-/** "Conversation appearance": the person's own chat look, applied to the conversation next to the panel. */
-export function AppearanceSection() {
-  const [appearance, set] = useChatAppearance();
-  const router = useRouter();
+/**
+ * A per-person setting that holds for every conversation, shown read-only in a conversation's
+ * options with the link to where it is changed (PLQ-603, g1 of PLQ-596). Same shape as the
+ * channel's chain brake row.
+ */
+function GlobalSettingRow({ icon, title, value, hint, tab, change }: { icon: ReactNode; title: string; value: string; hint: string; tab: string; change: string }) {
   return (
-    <div className="space-y-3">
-      <p className="text-xs text-muted">{tr('appearance.hint')}</p>
-      <AppearanceControls value={appearance} onChange={set} />
-      <Button variant="ghost" size="sm" className="-ml-2.5" onClick={() => router.history.push('/settings?tab=appearance')}>
-        {tr('appearance.openSettings')}
-      </Button>
-    </div>
+    <section aria-label={title} className="pb-3 text-sm">
+      <h3 className="flex min-h-control-md items-center gap-2 font-semibold text-fg">
+        <span aria-hidden className="text-subtle [&_svg]:size-4 [&_svg]:shrink-0">
+          {icon}
+        </span>
+        <span className="min-w-0 flex-1 truncate">{title}</span>
+      </h3>
+      <p className="pl-6 text-fg">{value}</p>
+      <p className="mt-0.5 pl-6 text-xs text-muted">
+        {hint}{' '}
+        <Link to="/settings" search={{ tab } as never} className="font-medium text-link hover:text-link-hover hover:underline">
+          {change}
+        </Link>
+      </p>
+    </section>
+  );
+}
+
+/** "Conversation appearance": the person's own chat look (all conversations), changed in Settings → Appearance. */
+export function AppearanceRow() {
+  const { settings } = useSession();
+  const a = chatAppearanceOf(settings);
+  const at = chatAppearanceMessages.t;
+  const value = [at(`layout.${a.layout}`), at(`size.${a.textSize}`), at(`density.${a.density}`), at(`wallpaper.${a.wallpaper}`)].join(' · ');
+  return <GlobalSettingRow icon={<Palette />} title={tr('appearance')} value={value} hint={tr('appearance.hint')} tab="appearance" change={tr('appearance.change')} />;
+}
+
+/** "How agents reply to me": the person's reply style for every agent, changed in Settings → Overview and profile. */
+export function ReplyStyleRow() {
+  const { settings } = useSession();
+  const style = agentReplyStyleOf(settings);
+  return (
+    <GlobalSettingRow
+      icon={<MessageSquareText />}
+      title={tr('dm.howReply')}
+      value={style ? tr(`dm.style.${style}`) : tr('dm.replyStyleAuto')}
+      hint={tr('dm.replyStyleHint')}
+      tab="profile"
+      change={tr('dm.replyStyleChange')}
+    />
   );
 }

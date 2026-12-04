@@ -26,10 +26,21 @@ export function effectiveLevel(channel: Pick<ChannelSummary, 'notificationLevel'
   return channel.notificationLevel ?? defaultNotificationLevel(channel.kind);
 }
 
+/**
+ * Choosing a level. The kind's default level means "follow the default" in every place that sets it
+ * (header bell, channel and DM options, Settings → Notifications; PLQ-603, i1 of PLQ-596): the
+ * explicit choice is cleared instead of being saved, so the option labelled "(default)" really is
+ * the default. Any other level is saved as an explicit choice.
+ */
+export function chosenLevel(kind: ChannelSummary['kind'], level: ChannelNotificationLevel | null): ChannelNotificationLevel | null {
+  return level === null || level === defaultNotificationLevel(kind) ? null : level;
+}
+
 export function useSetNotificationLevel(channel: ChannelSummary) {
   const qc = useQueryClient();
   const { org } = useSession();
-  return (level: ChannelNotificationLevel | null) => {
+  return (choice: ChannelNotificationLevel | null) => {
+    const level = chosenLevel(channel.kind, choice);
     const before = { notificationLevel: channel.notificationLevel, notificationLevelExplicit: channel.notificationLevelExplicit };
     patchChannel(qc, org.id, channel.id, (c) => ({ ...c, notificationLevel: level ?? defaultNotificationLevel(c.kind), notificationLevelExplicit: level !== null }));
     void chatApi
@@ -59,7 +70,7 @@ export function NotificationMenu({ channel }: { channel: ChannelSummary }) {
         </span>
       ),
       icon: level === current ? <Check /> : level === 'mentions' ? <AtSign /> : levelIcon(level),
-      onSelect: () => set(level === def ? null : level),
+      onSelect: () => set(level),
     })),
   ];
   return (
