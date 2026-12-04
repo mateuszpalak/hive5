@@ -515,6 +515,8 @@ impl Runner {
         ping.tick().await;
         // PLQ-576: the provider logins right away (the first tick), then every 15 minutes
         let mut providers = tokio::time::interval(crate::provider_status::REPORT_EVERY);
+        // PLQ-587: and whenever `providers.report` asks (the desktop app just signed in)
+        let shared = self.shared.clone();
         let outcome = loop {
             let flush_at = self.pending_text.values().map(|(_, at)| *at).min();
             tokio::select! {
@@ -539,6 +541,7 @@ impl Runner {
                 _ = sleep_opt(flush_at) => self.flush_due_text(),
                 _ = ping.tick() => self.send(json!({"t": "ping"})),
                 _ = providers.tick(), if self.provider_status => self.report_providers(),
+                _ = shared.report_providers.notified(), if self.provider_status => self.report_providers(),
                 Ok(()) = herdr_rx.changed() => self.send_local_sessions(),
                 Ok(()) = orca_rx.changed() => self.send_orca_sessions(),
                 Ok(()) = rex_rx.changed() => self.send_rex_sessions(),

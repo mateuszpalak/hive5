@@ -479,6 +479,12 @@ pub struct RunnerResult {
     pub runner: CoreRunnerInfo,
 }
 
+/// `providers.report` (PLQ-587): whether a runner connection was asked to report now
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ProvidersReportResult {
+    pub requested: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct HerdrResult {
     pub herdr: HerdrStatus,
@@ -599,6 +605,7 @@ fn results(g: &mut SchemaGenerator) -> Map<String, Value> {
     for method in ["runner.status", "runner.configure", "runner.disable"] {
         put(method, runner.clone());
     }
+    put("providers.report", g.subschema_for::<ProvidersReportResult>().to_value());
     let herdr = g.subschema_for::<HerdrResult>().to_value();
     put("herdr.status", herdr.clone());
     put("herdr.configure", herdr);
@@ -744,6 +751,7 @@ pub fn conform_result(method: &str, result: &Value) -> Result<(), String> {
         }
         "events.subscribe" => round_trip::<EventsSubscribeResult>(method, result),
         "runner.status" | "runner.configure" | "runner.disable" => round_trip::<RunnerResult>(method, result),
+        "providers.report" => round_trip::<ProvidersReportResult>(method, result),
         "herdr.status" | "herdr.configure" => round_trip::<HerdrResult>(method, result),
         "herdr.sessions" => round_trip::<ImportSnapshot>(method, result),
         "herdr.read" => round_trip::<TextResult>(method, result),

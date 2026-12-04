@@ -516,6 +516,8 @@ export class FakeCore {
         this.#runner = { ...this.#runner, state: 'disabled', connectedAt: null, ...(p['forget'] === true ? { server: null, deviceId: null, projects: {}, repos: {} } : {}) };
         return r('runner.disable', { runner: clone(this.#runner) });
       }
+      case 'providers.report':
+        return r('providers.report', { requested: this.#runner.state !== 'disabled' });
       default:
         throw new RpcFailure(CORE_ERROR.methodNotFound, 'method_not_found', `Method not found: ${method}`);
     }
