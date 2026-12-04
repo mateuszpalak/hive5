@@ -15,6 +15,8 @@ let admin = false;
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
   ...(await vi.importActual<typeof import('@/lib/shortcuts')>('@/lib/shortcuts')),
+  ...(await vi.importActual<typeof import('@/app/DecideAndReport')>('@/app/DecideAndReport')),
+  ...(await vi.importActual<object>('@/app/decide-and-report.messages')),
   useSession: () => ({ user: { id: 'u1' }, hasRole: () => admin }),
   RunnerSelect: () => null,
   ServerSandboxWarning: () => null,
@@ -22,7 +24,7 @@ vi.mock('@/shell', async () => ({
 
 const { setLocalePreference } = await import('@/lib/i18n');
 const { DecisionBox, decisionStepView } = await import('./DecisionBox');
-const { invalidBudgetFields, longFlowDraft, longFlowSettingsOf, LongFlowFields } = await import('./LongFlowSettings');
+const { longFlowDraft, longFlowSettingsOf, LongFlowDialog } = await import('./LongFlowSettings');
 const { startLongFlow } = await import('./StartRunDialog');
 const { decisionOptions, defaultNode, edgeKind, edgeLabel, graphToFlow } = await import('./graph-utils');
 const { NODE_KIND_META, PALETTE } = await import('./meta');
@@ -99,12 +101,12 @@ describe('decision point in the editor', () => {
 });
 
 describe('"Decide and report" settings', () => {
-  it('pre-fills the D57 budget, sends ask when off and flags limits out of bounds', () => {
+  it('pre-fills the D57 budget with "plan first" on, sends ask when off and nothing when a limit is out of bounds', () => {
     const off = longFlowDraft(null);
-    expect(off).toMatchObject({ on: false, budget: DEFAULT_FLOW_BUDGET, toolApprovalPolicy: 'wait', planFirstAtStart: true });
+    expect(off).toMatchObject({ on: false, toolApprovalPolicy: 'wait', planFirst: true });
     expect(longFlowSettingsOf(off)).toEqual({ mode: 'ask' });
     expect(longFlowSettingsOf({ ...off, on: true })).toEqual(SETTINGS);
-    expect(invalidBudgetFields({ ...DEFAULT_FLOW_BUDGET, maxDurationHours: 24 * 8, maxRuns: 0 })).toEqual(['maxRuns', 'maxDurationHours']);
+    expect(longFlowSettingsOf({ ...off, on: true, budget: { ...off.budget, maxRuns: '0' } })).toBeNull();
   });
 
   it('a start keeps the default (sends nothing), switches it off, or switches it on', () => {
@@ -113,20 +115,24 @@ describe('"Decide and report" settings', () => {
     expect(startLongFlow(longFlowDraft(null), workflowDefault)).toEqual({ mode: 'ask' });
     expect(startLongFlow(longFlowDraft(null), null)).toBeUndefined();
     expect(startLongFlow({ ...longFlowDraft(null), on: true }, null)).toEqual(SETTINGS);
-    expect(startLongFlow({ ...longFlowDraft(SETTINGS), planFirstAtStart: false }, workflowDefault)).toEqual({ ...SETTINGS, planFirstAtStart: false });
+    expect(startLongFlow({ ...longFlowDraft(SETTINGS), planFirst: false }, workflowDefault)).toEqual({ ...SETTINGS, planFirstAtStart: false });
   });
 
-  it('the form asks the plan-first question and shows the budget only when on', () => {
-    const onChange = vi.fn();
-    const { rerender } = render(<LongFlowFields value={longFlowDraft(null)} onChange={onChange} />);
-    expect(screen.queryByText('Agent runs')).toBeNull();
-    fireEvent.click(screen.getByRole('switch'));
-    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ on: true }));
-    rerender(<LongFlowFields value={{ ...longFlowDraft(null), on: true }} onChange={onChange} />);
+  it('the workflow default uses the shared form; it is read only for someone who is not the author or an admin', () => {
+    const workflowDefault: WorkflowLongFlowDefault = { settings: { ...SETTINGS, planFirstAtStart: false }, setBy: 'u1', setAt: '2026-12-03T00:00:00.000Z' };
+    const { unmount } = render(<LongFlowDialog open onClose={() => {}} workflowId="w1" current={workflowDefault} canEdit />);
     expect(screen.getByText('Agent runs')).toBeTruthy();
     expect(screen.getByText('Plan first (one approval at the start), then no stops?')).toBeTruthy();
-    fireEvent.click(screen.getByRole('checkbox', { name: /Resume after the limit resets/ }));
-    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ on: true, resumeAfterReset: true }));
+    expect((screen.getByLabelText('No') as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(screen.getByLabelText('Yes, plan first'));
+    fireEvent.click(screen.getByRole('checkbox', { name: /Resume after the limit renews/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(mutateAsync).toHaveBeenCalledWith({ ...SETTINGS, resumeAfterReset: true });
+    unmount();
+    render(<LongFlowDialog open onClose={() => {}} workflowId="w1" current={workflowDefault} canEdit={false} />);
+    expect((screen.getByRole('switch', { name: 'Decide and report' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByLabelText('Agent runs') as HTMLInputElement).disabled).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
   });
 });
 
