@@ -104,7 +104,7 @@ export function HostClaimCard() {
   return (
     <Card data-testid="host-claim-card">
       <div className="space-y-2 p-4">
-        <h2 className="font-display text-[15px] font-bold">{t('claim.cardTitle')}</h2>
+        <h2 className="text-[15px] font-semibold">{t('claim.cardTitle')}</h2>
         <ClaimHost info={info} />
       </div>
     </Card>

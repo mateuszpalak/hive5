@@ -159,7 +159,7 @@ export function AddDeviceCard({ className }: { className?: string }) {
       <Card className="mb-4 sm:mb-5" data-testid="add-device-card">
         <div className={cn('space-y-2 p-4', className)}>
           <div className="flex items-start gap-3">
-            <h2 className="min-w-0 flex-1 font-display text-[15px] font-bold">{t('host.title')}</h2>
+            <h2 className="min-w-0 flex-1 text-[15px] font-semibold">{t('host.title')}</h2>
             <Button size="icon-sm" variant="ghost" aria-label={t('card.hideLabel')} title={t('card.hide')} icon={<X className="size-4" />} onClick={() => setKeepHost(false)} />
           </div>
           <ModuleSlot name="devices.hostRunner" props={sshHost ? { sshHost } : {}} />
@@ -179,7 +179,7 @@ export function AddDeviceCard({ className }: { className?: string }) {
       <div className={cn('space-y-4 p-4', className)}>
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
-            <h2 className="flex flex-wrap items-center gap-2 font-display text-[15px] font-bold">
+            <h2 className="flex flex-wrap items-center gap-2 text-[15px] font-semibold">
               {fresh ? t('card.readyTitle') : t('card.title')}
               <Badge tone="warning">{t('wait.chipBlocked')}</Badge>
             </h2>

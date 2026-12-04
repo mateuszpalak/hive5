@@ -153,8 +153,11 @@ export function NavTabs<T extends string>({
               className={cn(
                 'flex shrink-0 items-center gap-1.5 text-sm font-medium whitespace-nowrap transition-colors duration-(--motion-exit) focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none [&>svg]:size-4',
                 bar
-                  ? cn('h-control-md border-b-2 px-3 focus-visible:rounded-md', selected ? cn(line ? 'border-transparent' : 'border-accent', 'text-fg') : 'border-transparent text-muted hover:text-fg')
-                  : cn('h-control-sm rounded-md px-3 pointer-coarse:h-control-md', selected ? 'bg-surface text-fg shadow-raised ring-1 ring-border' : 'text-muted hover:bg-surface hover:text-fg'),
+                  ? cn(
+                      'h-control-lg border-b-2 px-3 focus-visible:rounded-md pointer-coarse:h-control-md',
+                      selected ? cn(line ? 'border-transparent' : 'border-accent', 'text-fg') : 'border-transparent text-muted hover:text-fg',
+                    )
+                  : cn('h-control-md rounded-md px-2.5', selected ? 'bg-surface text-fg ring-1 ring-border' : 'text-muted hover:bg-hover hover:text-fg'),
               )}
             >
               {it.icon}

@@ -47,8 +47,8 @@ export function Tabs<T extends string>({
             className={cn(
               'flex shrink-0 items-center gap-1.5 text-sm font-medium whitespace-nowrap transition-colors [&>svg]:size-4',
               variant === 'underline'
-                ? cn('-mb-px h-control-md border-b-2 px-3', selected ? 'border-accent text-fg' : 'border-transparent text-muted hover:text-fg')
-                : cn('h-control-sm rounded-lg px-3 pointer-coarse:h-control-md', selected ? 'bg-surface text-fg shadow-raised ring-1 ring-border' : 'text-muted hover:bg-surface-2 hover:text-fg'),
+                ? cn('-mb-px h-control-lg border-b-2 px-3 pointer-coarse:h-control-md', selected ? 'border-accent text-fg' : 'border-transparent text-muted hover:text-fg')
+                : cn('h-control-md rounded-lg px-2.5', selected ? 'bg-surface text-fg ring-1 ring-border' : 'text-muted hover:bg-hover hover:text-fg'),
             )}
           >
             {it.icon}

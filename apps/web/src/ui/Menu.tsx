@@ -85,7 +85,7 @@ export function Menu({ trigger, items, align = 'start', className }: MenuProps) 
             data-state={presence.state}
             inert={!open}
             style={{ top: pos.top, left: pos.left, minWidth: Math.max(180, pos.minWidth) }}
-            className={cn('fixed z-50 rounded-xl border border-border bg-surface p-1 text-sm shadow-pop', pos.above ? 'motion-pop' : 'motion-drop', className)}
+            className={cn('fixed z-50 rounded-3xl border border-border bg-surface p-1.5 text-sm shadow-pop', pos.above ? 'motion-pop' : 'motion-drop', className)}
           >
             {items.map((it, i) => {
               if (it.type === 'separator') return <div key={i} className="my-1 h-px bg-border" />;
@@ -106,7 +106,11 @@ export function Menu({ trigger, items, align = 'start', className }: MenuProps) 
                     setOpen(false);
                     it.onSelect();
                   }}
-                  className={cn('flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left disabled:opacity-50', active === i && 'bg-surface-2', it.danger ? 'text-danger' : 'text-fg')}
+                  className={cn(
+                    'flex min-h-8 w-full items-center gap-2 rounded-[10px] px-2.5 py-1 text-left disabled:opacity-50 pointer-coarse:min-h-control-md',
+                    active === i && 'bg-hover',
+                    it.danger ? 'text-danger' : 'text-fg',
+                  )}
                 >
                   {it.icon && <span className="text-muted [&>svg]:size-4">{it.icon}</span>}
                   <span className="flex-1">{it.label}</span>
