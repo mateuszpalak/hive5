@@ -98,14 +98,11 @@ export function Dialog({ open, onClose, title, description, children, footer, si
         aria-labelledby={titleId}
         aria-describedby={description ? descId : undefined}
         tabIndex={-1}
-        className={cn(
-          'relative flex max-h-[92dvh] w-full motion-sheet flex-col rounded-t-2xl border border-border bg-surface bg-(image:--surface-sheen) shadow-pop sm:rounded-2xl sm:motion-pop',
-          widths[size],
-        )}
+        className={cn('relative flex max-h-[92dvh] w-full motion-sheet flex-col rounded-t-2xl border border-border bg-surface shadow-pop sm:rounded-2xl sm:motion-pop', widths[size])}
       >
         <header className="flex items-start gap-3 px-5 pt-5 pb-3">
           <div className="min-w-0 flex-1">
-            <h2 id={titleId} className="font-display text-lg leading-snug font-bold">
+            <h2 id={titleId} className="text-base leading-snug font-semibold">
               {title}
             </h2>
             {description && (

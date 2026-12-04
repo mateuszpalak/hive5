@@ -1,16 +1,16 @@
 import { forwardRef, useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
 import { cn } from './cn';
 
-/** W4: the control ruler (32 / 40 / 48 px); `sm` grows to 40 on touch screens */
+/** W4 / D68: the control ruler (24 / 28 / 32 px with a mouse, 40 / 40 / 48 on touch screens) */
 export type ControlSize = 'sm' | 'md' | 'lg';
 const HEIGHT: Record<ControlSize, string> = {
-  sm: 'h-control-sm pointer-coarse:h-control-md',
+  sm: 'h-control-sm px-2',
   md: 'h-control-md',
-  lg: 'h-control-lg text-base',
+  lg: 'h-control-lg',
 };
 
 const control =
-  'w-full rounded-lg border border-border bg-surface px-3 text-sm text-fg placeholder:text-subtle transition-colors focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 disabled:opacity-60 aria-[invalid=true]:border-danger';
+  'w-full rounded-lg border border-border-strong bg-surface px-2.5 text-sm text-fg placeholder:text-subtle transition-colors focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 disabled:opacity-60 aria-[invalid=true]:border-danger';
 
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement> & { controlSize?: ControlSize }>(function Input({ className, controlSize = 'md', ...rest }, ref) {
   return <input ref={ref} className={cn(control, HEIGHT[controlSize], className)} {...rest} />;

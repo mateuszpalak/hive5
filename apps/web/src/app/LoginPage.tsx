@@ -125,7 +125,7 @@ export function LoginPage({ onChangeServer }: { onChangeServer?: () => void }) {
         <div className="flex flex-col items-center gap-3 text-center">
           <Logo className="size-14" />
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight">{needsSetup ? fr('title') : t('login.title')}</h1>
+            <h1 className="font-display text-2xl font-extrabold">{needsSetup ? fr('title') : t('login.title')}</h1>
             <p className="mt-1 text-sm text-muted">{t('login.tagline')}</p>
           </div>
         </div>

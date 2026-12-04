@@ -339,8 +339,8 @@ export function Composer({
       )}
       <div
         className={cn(
-          // 7 px inset on every side: a 32 px button row makes the 48 px (control-lg) field, buttons sit square in its corners
-          'min-h-control-lg rounded-xl border border-border bg-surface p-[7px] shadow-raised transition-[border-color,box-shadow] duration-150 focus-within:border-accent focus-within:ring-[3px] focus-within:ring-ring/15',
+          // 7 px inset on every side around the button row makes the big input box (control-field: 44 px, 48 on touch)
+          'min-h-control-field rounded-xl border border-border-strong bg-surface p-[7px] shadow-raised transition-[border-color,box-shadow] duration-150 focus-within:border-accent focus-within:ring-[3px] focus-within:ring-ring/15',
           disabled ? 'opacity-60' : 'hover:border-subtle/50',
           dragging && 'border-accent bg-accent-soft/40 ring-2 ring-ring/25',
         )}
