@@ -12,7 +12,7 @@ import { RouterSettings } from '../dialogs/RouterSettings';
 import { TtlField } from '../dialogs/TtlField';
 import { useMentionCandidates } from '../hooks';
 import type { ChannelSummary } from '../types';
-import { AppearanceSection, kindSentence, MemberRow, NotificationLevelField } from './fields';
+import { AppearanceRow, kindSentence, MemberRow, NotificationLevelField } from './fields';
 import { chatPanelMessages } from './messages';
 
 const { t: tr } = chatPanelMessages;
@@ -227,9 +227,8 @@ export function ChannelOptions({ channel, canManage, canWrite }: { channel: Chan
         {/* other modules' sections (the agents module: the channel's autonomy level) */}
         {slotEntries('channel.options').length > 0 && <ModuleSlot name="channel.options" props={slotProps} />}
 
-        <Disclosure title={tr('appearance')} storageKey="chat.options.appearance">
-          <AppearanceSection />
-        </Disclosure>
+        {/* PLQ-603 (g1): the person's chat look for every conversation, read-only here; changed in Settings → Appearance */}
+        <AppearanceRow />
       </div>
 
       {(canLeave || canArchive) && (

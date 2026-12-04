@@ -126,7 +126,7 @@ function ItemDetail({ item, onVersion }: { item: CatalogItemDetail; onVersion: (
             {item.versions.map((v) => (
               <option key={v} value={v}>
                 {v}
-                {v === item.latestVersion ? ' (najnowsza)' : ''}
+                {v === item.latestVersion ? tr('latestSuffix') : ''}
                 {v === installed?.version ? ' ✓' : ''}
               </option>
             ))}
