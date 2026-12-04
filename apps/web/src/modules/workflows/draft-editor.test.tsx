@@ -18,6 +18,7 @@ vi.mock('@/shell', async () => {
     PublishButton: () => null,
     useWsEvent: () => {},
     useWsTopic: () => {},
+    useLeaveGuard: () => ({ allowLeave: () => {}, dialog: null }),
   };
 });
 vi.mock('@tanstack/react-router', () => ({

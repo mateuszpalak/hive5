@@ -301,7 +301,7 @@ function IntegrationCard({ integration: i, canEdit }: { integration: Integration
 
           <div className="flex flex-wrap justify-end gap-2">
             {(i.configured || i.enabled) && (
-              <Button variant="ghost" icon={<Trash2 className="size-4" />} onClick={() => setConfirmRemove(true)}>
+              <Button variant="ghost" className="mr-auto" icon={<Trash2 className="size-4" />} onClick={() => setConfirmRemove(true)}>
                 {tr('disconnect')}
               </Button>
             )}

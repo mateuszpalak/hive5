@@ -12,8 +12,8 @@ import {
   type AgentInvocationPolicy,
   type OrgMembersResponse,
 } from '@hive/contracts';
-import { api, coreKeys, lazyRecord, ServerSandboxWarning, useServerAgents, useSession } from '@/shell';
-import { Avatar, Badge, Button, Card, CardHeader, cn, ConfirmDialog, DEFAULT_MASCOT, EmptyState, Field, Input, PageHeader, Select, Spinner, Switch, Textarea, toast } from '@/ui';
+import { api, coreKeys, lazyRecord, ServerSandboxWarning, useLeaveGuard, useServerAgents, useSession } from '@/shell';
+import { Avatar, Badge, Card, CardHeader, cn, ConfirmDialog, DEFAULT_MASCOT, EmptyState, Field, FormHeader, Input, Select, Spinner, Switch, Textarea, toast } from '@/ui';
 import { useAgent, useAgentOptions, useDeleteAgent, useRunnerDevices, useSaveAgent } from './api';
 import { AgentAvatar, ChipsInput } from './components';
 import { NetworkAccessField } from './network';
@@ -329,23 +329,41 @@ export function WhereFields({
   );
 }
 
+/** What the page header needs to draw the form's actions (D62: they live in the header, not under the form). */
+export interface AgentFormStatus {
+  dirty: boolean;
+  pending: boolean;
+}
+
 export function AgentForm({
+  id,
   agent,
   initial,
   onSaved,
+  onStatus,
 }: {
+  /** the form's id: the header's primary button submits it with `form={id}` */
+  id: string;
   agent?: AgentDetails | null;
   /** pre-filled values for a new agent (e.g. from a template) */ initial?: AgentFormValues;
   onSaved: (a: AgentDetails) => void;
+  onStatus: (status: AgentFormStatus) => void;
 }) {
   const { user } = useSession();
   const options = useAgentOptions();
   const save = useSaveAgent(agent?.id);
-  const [v, setV] = useState<AgentFormValues>(() => (agent ? defaultValues(agent) : (initial ?? defaultValues())));
+  const [baseline, setBaseline] = useState<AgentFormValues>(() => (agent ? defaultValues(agent) : (initial ?? defaultValues())));
+  const [v, setV] = useState<AgentFormValues>(baseline);
   const [nameError, setNameError] = useState<string | null>(null);
   // reset only when switching agents (status updates refetch the agent and must not wipe edits)
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => setV(agent ? defaultValues(agent) : (initial ?? defaultValues())), [agent?.id]);
+  useEffect(() => {
+    const next = agent ? defaultValues(agent) : (initial ?? defaultValues());
+    setBaseline(next);
+    setV(next);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [agent?.id]);
+  const dirty = JSON.stringify(v) !== JSON.stringify(baseline);
+  useEffect(() => onStatus({ dirty, pending: save.isPending }), [onStatus, dirty, save.isPending]);
   const set = <K extends keyof AgentFormValues>(key: K, value: AgentFormValues[K]) => setV((prev) => ({ ...prev, [key]: value }));
 
   const providers = options.data?.providers ?? [];
@@ -368,7 +386,8 @@ export function AgentForm({
 
   return (
     <form
-      className="space-y-4"
+      id={id}
+      className="space-y-4 pb-8"
       onSubmit={(e) => {
         e.preventDefault();
         submit();
@@ -486,12 +505,6 @@ export function AgentForm({
           <Picker options={options.data?.apps ?? []} value={v.apps} onChange={(a) => set('apps', a)} icon={<Plug />} emptyText={tr('apps.empty')} kindLabel={tr('apps.kind')} />
         )}
       </Section>
-
-      <div className="sticky bottom-0 -mx-4 flex justify-end gap-2 border-t border-border bg-bg/90 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6">
-        <Button type="submit" variant="primary" loading={save.isPending}>
-          {agent ? tr('save.saveChanges') : tr('save.create')}
-        </Button>
-      </div>
     </form>
   );
 }
@@ -503,6 +516,8 @@ export function AgentEditorPage() {
   const { data, isLoading, error } = useAgent(params.agentId);
   const remove = useDeleteAgent();
   const [confirm, setConfirm] = useState(false);
+  const [status, setStatus] = useState<AgentFormStatus>({ dirty: false, pending: false });
+  const guard = useLeaveGuard(status.dirty);
   const agent = params.agentId ? data?.agent : null;
 
   if (params.agentId && isLoading)
@@ -513,24 +528,34 @@ export function AgentEditorPage() {
     );
   if (params.agentId && (error || !agent)) return <EmptyState className="h-full" icon={<Bot />} title={tr('editor.notFound')} description={(error as Error | null)?.message} />;
 
+  const leave = () => void (agent ? navigate({ to: '/agents/$agentId', params: { agentId: agent.id } }) : navigate({ to: '/agents' }));
   return (
     <div className="flex h-full flex-col">
-      <PageHeader
+      <FormHeader
         title={agent ? tr('editor.title', { name: agent.name }) : tr('newAgent')}
-        icon={<Bot />}
-        actions={
-          agent && (
-            <Button variant="ghost" icon={<Trash2 className="size-4" />} onClick={() => setConfirm(true)}>
-              <span className="hidden sm:inline">{tr('delete')}</span>
-            </Button>
-          )
-        }
+        onCancel={leave}
+        primary={{
+          label: agent ? tr('save.save') : tr('save.create'),
+          form: AGENT_FORM_ID,
+          loading: status.pending,
+          disabled: !!agent && !status.dirty,
+        }}
+        more={agent ? [{ label: tr('delete'), icon: <Trash2 className="size-4" />, danger: true, onSelect: () => setConfirm(true) }] : undefined}
       />
       <div className="flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-3xl px-4 pt-4 sm:px-6 sm:pt-6">
-          <AgentForm agent={agent} onSaved={(a) => void navigate({ to: '/agents/$agentId', params: { agentId: a.id } })} />
+          <AgentForm
+            id={AGENT_FORM_ID}
+            agent={agent}
+            onStatus={setStatus}
+            onSaved={(a) => {
+              guard.allowLeave();
+              void navigate({ to: '/agents/$agentId', params: { agentId: a.id } });
+            }}
+          />
         </div>
       </div>
+      {guard.dialog}
       {agent && (
         <ConfirmDialog
           open={confirm}
@@ -544,6 +569,7 @@ export function AgentEditorPage() {
             remove.mutate(agent, {
               onSuccess: () => {
                 toast.success(tr('delete.done'));
+                guard.allowLeave();
                 void navigate({ to: '/agents' });
               },
               onError: (err) => toast.error(tr('delete.failed'), { description: (err as Error).message }),
@@ -554,3 +580,5 @@ export function AgentEditorPage() {
     </div>
   );
 }
+
+export const AGENT_FORM_ID = 'agent-form';

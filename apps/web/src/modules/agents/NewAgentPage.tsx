@@ -2,12 +2,12 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, ArrowRight, Bot, Check, Download, ExternalLink, PencilLine, Plug, ScrollText, Sparkles, Store } from 'lucide-react';
-import { lazyRecord, useCatalogItem, useCatalogItems, useSession } from '@/shell';
-import { Badge, Button, cn, DEFAULT_MASCOT, EmptyState, PageHeader, Spinner } from '@/ui';
+import { lazyRecord, useCatalogItem, useCatalogItems, useLeaveGuard, useSession } from '@/shell';
+import { Badge, Button, cn, DEFAULT_MASCOT, EmptyState, FormHeader, PageHeader, Spinner } from '@/ui';
 // eslint-disable-next-line hive/module-boundaries -- the catalog agent install reuses the marketplace dependency-plan dialog; moving it behind the shell is a follow-up
 import { InstallDialog } from '../marketplace/InstallDialog';
 import type { CatalogItemDetail, CatalogItemView, CatalogKind, DependencyView } from '@hive/contracts';
-import { AgentForm } from './AgentForm';
+import { AGENT_FORM_ID, AgentForm, type AgentFormStatus } from './AgentForm';
 import { AgentsPage } from './AgentsPage';
 import { agentKeys, useAgents } from './api';
 import { AgentAvatar } from './components';
@@ -49,31 +49,49 @@ export function NewAgentPage() {
   const step = newAgentStep(search);
   const go = (next: NewAgentSearch) => void navigate({ to: '/agents/new', search: { ...next, full: true } });
   const back = previousSearch(step);
-  const onSaved = (a: AgentDetails) => void navigate({ to: '/agents/$agentId', params: { agentId: a.id } });
+  // D62: the form steps (template, blank) get the form header: back / Cancel and one "Create the agent"
+  const formStep = step === 'template' || step === 'blank';
+  const [status, setStatus] = useState<AgentFormStatus | null>(null);
+  const guard = useLeaveGuard(formStep && !!status?.dirty);
+  const onSaved = (a: AgentDetails) => {
+    guard.allowLeave();
+    void navigate({ to: '/agents/$agentId', params: { agentId: a.id } });
+  };
 
   return (
     <div className="flex h-full flex-col">
-      <PageHeader title={tr('newAgent')} description={STEP_TEXT[step]} icon={<Bot />} />
+      {formStep ? (
+        <FormHeader
+          title={tr('newAgent')}
+          description={STEP_TEXT[step]}
+          backLabel={BACK_LABEL[step]}
+          onCancel={() => go(back ?? {})}
+          primary={{ label: tr('save.create'), form: AGENT_FORM_ID, loading: !!status?.pending, disabled: !status }}
+        />
+      ) : (
+        <PageHeader title={tr('newAgent')} description={STEP_TEXT[step]} icon={<Bot />} />
+      )}
       <div className="flex-1 overflow-y-auto">
         <div className={cn('mx-auto w-full px-4 pt-4 pb-6 sm:px-6 sm:pt-6', step === 'gallery' ? 'max-w-5xl' : 'max-w-3xl')}>
-          {back && (
+          {back && !formStep && (
             <Button variant="ghost" size="sm" className="-ml-2 mb-3" icon={<ArrowLeft className="size-4" />} onClick={() => go(back)}>
               {BACK_LABEL[step]}
             </Button>
           )}
           {step === 'choose' && <StartChooser onPick={(s) => go(searchFor(s))} />}
           {step === 'gallery' && <TemplateGallery onPick={(slug) => go(searchFor('template', slug))} />}
-          {step === 'template' && search.template && <TemplateReview key={search.template} slug={search.template} onSaved={onSaved} />}
-          {step === 'blank' && <BlankForm onSaved={onSaved} />}
+          {step === 'template' && search.template && <TemplateReview key={search.template} slug={search.template} onSaved={onSaved} onStatus={setStatus} />}
+          {step === 'blank' && <BlankForm onSaved={onSaved} onStatus={setStatus} />}
         </div>
       </div>
+      {guard.dialog}
     </div>
   );
 }
 
-function BlankForm({ onSaved }: { onSaved: (a: AgentDetails) => void }) {
+function BlankForm({ onSaved, onStatus }: { onSaved: (a: AgentDetails) => void; onStatus: (s: AgentFormStatus) => void }) {
   const [draft] = useState(() => takeFullFormDraft(null));
-  return <AgentForm {...(draft ? { initial: draft } : {})} onSaved={onSaved} />;
+  return <AgentForm id={AGENT_FORM_ID} {...(draft ? { initial: draft } : {})} onSaved={onSaved} onStatus={onStatus} />;
 }
 
 /** Three catalog mascots peeking out of the "From a template" option. */
@@ -234,7 +252,7 @@ function DependencyRow({ dep, canInstall, onInstall }: { dep: DependencyView; ca
   );
 }
 
-function TemplateReview({ slug, onSaved }: { slug: string; onSaved: (a: AgentDetails) => void }) {
+function TemplateReview({ slug, onSaved, onStatus }: { slug: string; onSaved: (a: AgentDetails) => void; onStatus: (s: AgentFormStatus) => void }) {
   const { org, hasRole } = useSession();
   const qc = useQueryClient();
   const item = useCatalogItem('agent', slug);
@@ -294,7 +312,7 @@ function TemplateReview({ slug, onSaved }: { slug: string; onSaved: (a: AgentDet
         )}
       </section>
 
-      <AgentForm initial={draft ?? valuesFromTemplate(detail)} onSaved={onSaved} />
+      <AgentForm id={AGENT_FORM_ID} initial={draft ?? valuesFromTemplate(detail)} onSaved={onSaved} onStatus={onStatus} />
 
       {installing && (
         <InstallDialog
