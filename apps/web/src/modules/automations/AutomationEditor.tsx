@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { ArrowDown, ArrowUp, Bot, Braces, CalendarClock, ListChecks, MessageSquare, Plus, Trash2, Workflow, X } from 'lucide-react';
-import { ApiError, formatDateParts, RunnerSelect, RunWhereField, ServerSandboxWarning, useLeaveGuard, useSession } from '@/shell';
+import { ApiError, formatDateParts, RunWhereField, useLeaveGuard, useSession } from '@/shell';
 import { Button, EmptyState, Field, FormHeader, Input, Menu, Select, Spinner, Switch, Tabs, Textarea, cn, toast } from '@/ui';
 import { useAutomation, useOptions, useSaveAutomation, useSchedulePreview } from './api';
 import { EntityPicker, Section, TriggerIcon, VariableChips } from './components';
@@ -632,22 +632,6 @@ function ActionFields({ action, onChange, options, draft }: { action: Automation
               {tr('waitForTheAgentS')}
             </label>
           </div>
-          <Field label={tr('whereTheAgentRuns')} help={tr('myDeviceTheAutomationOwner')}>
-            {(p) => (
-              <>
-                <RunnerSelect
-                  {...p}
-                  value={action.runner ?? null}
-                  defaultLabel={tr('defaultAgentSetting')}
-                  onChange={(runner) => {
-                    const { runner: _r, ...rest } = action;
-                    onChange(runner ? { ...rest, runner } : rest);
-                  }}
-                />
-                <ServerSandboxWarning target={action.runner ?? null} />
-              </>
-            )}
-          </Field>
         </>
       );
     case 'run_workflow':

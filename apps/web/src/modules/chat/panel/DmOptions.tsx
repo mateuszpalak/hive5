@@ -12,7 +12,7 @@ import { conversationLabel, mainTabLabel } from '../conversations';
 import { fullDateLabel } from '../format';
 import { useLookup } from '../hooks';
 import type { ChannelSummary, ConversationList } from '../types';
-import { AppearanceSection, kindSentence, MemberRow, NotificationLevelField, RunnerField } from './fields';
+import { AppearanceSection, kindSentence, MemberRow, NotificationLevelField } from './fields';
 import { chatPanelMessages } from './messages';
 
 const { t: tr, rich } = chatPanelMessages;
@@ -184,7 +184,6 @@ export function DmOptions({
   channel,
   title,
   agentId,
-  showRunner,
   tabs,
   imported,
   onHandoff,
@@ -194,7 +193,6 @@ export function DmOptions({
   title: string;
   /** a 1:1 DM with an agent: its id */
   agentId: Id | null;
-  showRunner: boolean;
   tabs: DmTabsOptions | null;
   imported: DmImportOptions | null;
   /** "Hand off…" to the agent (null: not offered) */
@@ -277,12 +275,6 @@ export function DmOptions({
         {agentId && (
           <Disclosure title={tr('dm.howReply')} storageKey="chat.dm-options.reply-style">
             <ReplyStyleField />
-          </Disclosure>
-        )}
-
-        {showRunner && (
-          <Disclosure title={tr('whereAgentWorks')} trailing={channel.agentRunner ? tr('pickedComputer') : tr('byDefault')} storageKey="chat.dm-options.runner">
-            <RunnerField channel={channel} label={tr('computer')} />
           </Disclosure>
         )}
 

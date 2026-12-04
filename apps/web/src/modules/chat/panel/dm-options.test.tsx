@@ -21,7 +21,6 @@ vi.mock('@/shell', async () => ({
   useSession: () => ({ user: { id: 'u-me' }, org: { id: 'o1' }, projects: [], settings: {}, updateSettings }),
   useServerCapability: () => true,
   usePresence: () => null,
-  RunnerSelect: () => <select aria-label="runner" />,
 }));
 vi.mock('../api', () => ({
   chatKeys: { channels: (id: string) => ['chat', 'channels', id], members: (id: string) => ['chat', 'members', id] },
@@ -33,7 +32,7 @@ vi.mock('../hooks', () => ({
 }));
 
 const channel = (over: Partial<ChannelSummary> = {}) =>
-  ({ id: CH, kind: 'dm', name: '', topic: '', isMember: true, isDefault: false, memberCount: 2, archivedAt: null, notificationLevel: null, agentRunner: null, ...over }) as unknown as ChannelSummary;
+  ({ id: CH, kind: 'dm', name: '', topic: '', isMember: true, isDefault: false, memberCount: 2, archivedAt: null, notificationLevel: null, ...over }) as unknown as ChannelSummary;
 
 const tab = (id: string, over: Partial<ChatConversationSummary> = {}) => ({ id, title: `Karta ${id}`, hidden: false, archivedAt: null, ...over }) as unknown as ChatConversationSummary;
 
@@ -55,7 +54,7 @@ const importMeta = (over: Partial<ChatConversationImport> = {}) =>
   }) as ChatConversationImport;
 
 const wrap = (ui: ReactElement) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>);
-const base = { title: 'Tester', agentId: null, showRunner: false, tabs: null, imported: null, onHandoff: null };
+const base = { title: 'Tester', agentId: null, tabs: null, imported: null, onHandoff: null };
 
 beforeEach(() => {
   localStorage.clear();
@@ -64,9 +63,9 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('DmOptions (PLQ-465)', () => {
-  it('a 1:1 DM with an agent: handoff, members without „add” (D14), privacy (D11), reply style, runner, and no leave', async () => {
+  it('a 1:1 DM with an agent: handoff, members without „add” (D14), privacy (D11), reply style, no runner (D65), and no leave', async () => {
     const onHandoff = vi.fn();
-    wrap(<DmOptions {...base} channel={channel()} agentId="a1" showRunner onHandoff={onHandoff} />);
+    wrap(<DmOptions {...base} channel={channel()} agentId="a1" onHandoff={onHandoff} />);
     fireEvent.click(screen.getByRole('button', { name: 'Zleć wykonanie…' }));
     expect(onHandoff).toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: /Członkowie/ }));
@@ -76,7 +75,7 @@ describe('DmOptions (PLQ-465)', () => {
     expect(screen.getByText(/odpowiada tu jako gość/)).toBeTruthy();
     expect(screen.getByText(/Administratorzy widzą wyłącznie użycie i koszt/)).toBeTruthy();
     expect(screen.getByRole('button', { name: /Jak agent ma Ci odpowiadać/ })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Gdzie pracuje agent/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Gdzie pracuje agent/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Opuść rozmowę' })).toBeNull();
   });
 

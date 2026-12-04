@@ -600,7 +600,8 @@ export class AutomationEngine {
         // webhook / event / third-person runs: no owner authority (D5). PLQ-574 (D60): an automatic
         // start runs on the owner's device placed at the run's start ("Where to run", b1)
         const provenance = actionProvenance(automation.id, run);
-        const runnerTarget = unattendedRunner ?? action.runner;
+        // D65: an action names no device; a start by hand runs on the owner's preferred device (D60 d1)
+        const runnerTarget = unattendedRunner;
         // PLQ-457 (D36): the repository the webhook named (GitHub repo / Sentry project) is the run's repository
         const repoId = await this.#repoOf(automation.orgId, projectId, vars);
         const handle = await agents.runAgent(agentId, {

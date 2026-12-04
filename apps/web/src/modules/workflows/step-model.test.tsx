@@ -32,8 +32,6 @@ vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
   ...(await vi.importActual<typeof import('@/lib/shortcuts')>('@/lib/shortcuts')),
   useSession: () => ({ user: { id: 'u1' }, hasRole: () => true }),
-  RunnerSelect: () => null,
-  ServerSandboxWarning: () => null,
 }));
 
 const { NodeConfigPanel } = await import('./ConfigPanel');

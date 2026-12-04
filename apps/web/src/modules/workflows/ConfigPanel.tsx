@@ -1,4 +1,3 @@
-import { RunnerSelect, ServerSandboxWarning } from '@/shell';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Lock, Plus, Trash2, X } from 'lucide-react';
 import { MAX_REVIEWERS, type Json, type JsonObject, type WorkflowNodeKind } from '@hive/contracts';
@@ -374,16 +373,6 @@ function AgentForm({ config, set, catalog, nodeIds }: FormProps) {
             {(p) => <Input {...p} type="number" min={0} value={num(config['timeoutMinutes'])} onChange={(e) => set('timeoutMinutes', e.target.value === '' ? undefined : Number(e.target.value))} />}
           </Field>
         </div>
-        {!remote && (
-          <Field label={tr('whereTheAgentRuns')} help={tr('overridesTheAgentSDefault')}>
-            {(p) => (
-              <>
-                <RunnerSelect {...p} value={str(config['runner']) || null} defaultLabel={tr('defaultAgentSetting')} onChange={(v) => set('runner', v ?? undefined)} />
-                <ServerSandboxWarning target={str(config['runner']) || null} />
-              </>
-            )}
-          </Field>
-        )}
       </Section>
     </>
   );

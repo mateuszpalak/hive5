@@ -241,12 +241,12 @@ describe('where automatic automation starts run (PLQ-574, D60)', () => {
     expect(callsOf(runId!).at(-1)!.runnerTarget).toBe(`device:${theirs.id}`);
   });
 
-  it('a run by hand of the owner keeps the action runner (attended, unchanged)', async () => {
+  it("a run by hand of the owner ignores the action runner (D65): the owner's preferred device decides", async () => {
     runners.add(owner.id, orgId, { sandboxKind: 'none' });
     const automation = await create({ kind: 'event', event: 'task.created' });
     const res = await t.app.inject({ method: 'POST', url: `/api/automations/${automation.id}/run`, headers: t.bearer(owner.token), payload: {} });
     const { runId } = res.json() as { runId: Id };
     expect((await run(runId)).status).toBe('succeeded');
-    expect(callsOf(runId).at(-1)!.runnerTarget).toBe('server');
+    expect(callsOf(runId).at(-1)!.runnerTarget).toBeUndefined();
   });
 });
