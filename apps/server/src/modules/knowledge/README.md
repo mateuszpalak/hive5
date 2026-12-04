@@ -28,6 +28,13 @@ Knowledge: the organization's "second brain" (PLAN §10). Owner: knowledge modul
   PLQ-414 (migration 703): `visibility`: new agent memories are `team` (shared with everyone who
   calls the agent), memories from before are `owner` (the agent's owner only, until shared);
   `recall({ sharedOnly })` for runs of other people. User memories are always `owner`.
+  PLQ-610 (migration 708, D66, amends D10): every memory may carry `project_id` and
+  `source_run_id` (plain uuids, old rows NULL); `recall({ projectId })` ranks that project first,
+  then memories without a project, then other projects (a ranking, never a filter). An agent memory
+  written in a DM / group DM is `pending` with `pending_user_id` = the person who asked: only that
+  person sees it (list, events), no run recalls it, the agent's owner and admins can't edit or
+  delete it; `resolvePendingMemory` decides it (`team` / `personal` = moved into that person's own
+  memory / `discard`). Knowledge documents, rules and the code index stay org-wide.
 - **Guidelines**: installed marketplace guidelines (`marketplace.getInstalled({kind:'guideline'})`)
   are materialized as read-only org guideline docs (`source='marketplace'`), synced on
   `marketplace.installed|updated|uninstalled`, on startup and lazily in `guidelinesFor`. Projects
@@ -61,6 +68,7 @@ into instructions.
 | POST | `/docs/:id/versions/:v/restore` | saves the old content as a new version |
 | GET/POST | `/memories[?agentId&q&mode&minScore]` | own memories (or an agent's: read for members, write for admins and the agent's owner; owner-only agent memories only for the owner); GET → `{ memories, mode, fallback, canShare }` |
 | PATCH/DELETE | `/memories/:id[?agentId]` | PATCH `{ visibility: 'team' }` = "Share with team" (the agent's owner only) |
+| POST | `/memories/:id/resolve` | `{ choice: 'team' \| 'personal' \| 'discard' }` for a `pending` memory, only by the person it waits for (404 for anyone else); → `{ memory }` (null after discard) |
 | GET | `/projects/:projectId/rules` | org guidelines (+enabled), project rules, merged text, `canManage` |
 | PUT | `/projects/:projectId/rules/disabled` | `{ ids }` (admin) |
 | GET | `/guidelines?projectId` | exactly what agents get |

@@ -3166,7 +3166,14 @@ export class RunManager {
       // PLQ-414: the owner's runs see every agent memory, everyone else only the shared ones
       knowledge && caps.agentMemory
         ? safe(async () => {
-            const items = await knowledge.recall({ orgId: agent.orgId, owner: { kind: 'agent', id: agent.id }, limit: 30, ...(caps.agentPrivateMemory ? {} : { sharedOnly: true }) });
+            // PLQ-610: the run's project first; a memory waiting for a person's decision is never preloaded
+            const items = await knowledge.recall({
+              orgId: agent.orgId,
+              owner: { kind: 'agent', id: agent.id },
+              limit: 30,
+              ...(caps.agentPrivateMemory ? {} : { sharedOnly: true }),
+              ...(projectId ? { projectId } : {}),
+            });
             // lessons suggested by others wait for the owner: no run uses them before (learning.ts)
             return items.filter((m) => !isPendingSuggestion(m)).slice(0, 20);
           }, [] as MemoryItem[])

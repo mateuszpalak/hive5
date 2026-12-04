@@ -331,7 +331,7 @@ describe('hive tools', () => {
   const services = {
     optional: (name: string) =>
       name === 'chat'
-        ? { postMessage: record('postMessage') }
+        ? { postMessage: record('postMessage'), getChannel: async (id: string) => (id === 'gone' ? null : { id, kind: id.startsWith('dm') ? 'dm' : 'public' }) }
         : name === 'tasks'
           ? { createTask: record('createTask'), updateTask: record('updateTask'), getTask: record('getTask') }
           : name === 'knowledge'
@@ -417,9 +417,43 @@ describe('hive tools', () => {
 
   it('remembers about the user by default and writes knowledge with the agent as author', async () => {
     await run('remember', { content: 'Likes TS' });
-    expect(calls['remember']![0]).toEqual([{ orgId: 'org', owner: { kind: 'user', id: 'u1' }, content: 'Likes TS', tags: [] }]);
+    expect(calls['remember']![0]).toEqual([{ orgId: 'org', owner: { kind: 'user', id: 'u1' }, content: 'Likes TS', tags: [], projectId: null, sourceRunId: 'r1' }]);
     await run('write_knowledge', { title: 'ADR', body: 'content', type: 'adr' });
     expect(calls['write']![0]).toMatchObject([{ scope: { kind: 'project', orgId: 'org', projectId: 'p1' }, type: 'adr', author: { kind: 'agent', id: 'agent1' }, actingUserId: 'u1' }]);
+  });
+
+  it('PLQ-610: an agent memory from a DM waits for the person; from a channel it goes to the team', async () => {
+    const before = calls['remember']?.length ?? 0;
+    // the shared fixture runs in channel c1: straight to the team, with the run as the source
+    expect(await run('remember', { content: 'Deploys go through CI', about: 'agent' })).toEqual({ content: { remembered: { id: 'x', about: 'agent' } } });
+    expect(calls['remember']![before]).toEqual([{ orgId: 'org', owner: { kind: 'agent', id: 'agent1' }, content: 'Deploys go through CI', tags: [], projectId: null, sourceRunId: 'r1' }]);
+    const inPlace = (channelId: string) =>
+      buildHiveTools({
+        services,
+        agent: { id: 'agent1', name: 'A', orgId: 'org', knowledgeScope: { kind: 'org' } },
+        orgId: 'org',
+        actingUserId: 'u1',
+        runId: 'r2',
+        context: { channelId, projectId: 'p9' },
+        requestApproval: async () => ({ approved: true, status: 'approved', comment: null, decidedBy: null }),
+      }).find((t) => t.name === 'remember')!;
+    for (const channelId of ['dm1', 'gone']) {
+      const remember = inPlace(channelId);
+      const res = await remember.handler(remember.inputSchema.parse({ content: 'Bob moves to Berlin', about: 'agent' }), { orgId: 'org', actingUserId: 'u1' });
+      expect(res).toMatchObject({ content: { remembered: { status: 'waiting_for_person' } } });
+      expect(calls['remember']!.at(-1)).toEqual([
+        { orgId: 'org', owner: { kind: 'agent', id: 'agent1' }, content: 'Bob moves to Berlin', tags: [], projectId: 'p9', sourceRunId: 'r2', pendingFor: 'u1' },
+      ]);
+    }
+    // about=user in a DM is the person's own memory: never pending
+    const remember = inPlace('dm1');
+    await remember.handler(remember.inputSchema.parse({ content: 'Likes tea' }), { orgId: 'org', actingUserId: 'u1' });
+    expect((calls['remember']!.at(-1) as unknown[])[0]).not.toHaveProperty('pendingFor');
+  });
+
+  it('PLQ-610: recall ranks the run project first', async () => {
+    await run('recall', { about: 'agent' });
+    expect(calls['recall']!.at(-1)).toEqual([{ orgId: 'org', owner: { kind: 'agent', id: 'agent1' }, limit: 15, projectId: 'p1' }]);
   });
 
   it('returns the human decision from request_approval', async () => {
