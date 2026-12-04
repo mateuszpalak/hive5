@@ -95,6 +95,7 @@ const reviewOf = (extra: Partial<ResultReview> = {}): ResultReview => ({
   merge: null,
   versions: [version(1, { status: 'superseded' }), version(2, { feedback: 'Dodaj c', feedbackBy: { id: 'u2', name: 'Jan' } })],
   canDecide: true,
+  canAccept: true,
   createdAt: '2026-11-29T10:00:00Z',
   updatedAt: '2026-11-29T10:00:00Z',
   ...extra,
@@ -315,6 +316,16 @@ describe('ResultReviewPanel', () => {
     await waitFor(() => expect(del).toHaveBeenCalledWith('/api/agents/diff-comments/c1'));
   });
 
+  it('PLQ-618: a reader who did not start the run comments and revises, but sees no accept or commit', async () => {
+    render(wrap(<ResultReviewPanel review={reviewOf({ canAccept: false })} />));
+    expect(screen.queryByRole('button', { name: 'Przyjmij tę wersję' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Utwórz commit i PR' })).toBeNull();
+    expect(screen.queryByText('Dostępne po przyjęciu najnowszej wersji.')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Popraw' })).toBeTruthy();
+    expect(screen.getByText(/Wynik przyjmuje i commit tworzy osoba, która uruchomiła ten przebieg/)).toBeTruthy();
+    expect(await screen.findAllByRole('button', { name: /Zaznacz linię/ })).not.toHaveLength(0);
+  });
+
   it('offers no line comments while comparing versions', async () => {
     render(wrap(<ResultReviewPanel review={reviewOf()} />));
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Porównaj z v1' }));
@@ -329,6 +340,7 @@ describe('ResultReviewPanel', () => {
           review={reviewOf({
             status: 'merged',
             canDecide: false,
+            canAccept: false,
             merge: {
               at: new Date().toISOString(),
               by: { id: 'u1', name: 'Ala' },

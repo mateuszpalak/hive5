@@ -296,7 +296,7 @@ function DecisionBar({
 
       {latest && review.canDecide && review.status !== 'revising' && (
         <div className="flex flex-wrap items-center gap-2">
-          {review.status === 'pending' && (
+          {review.canAccept && review.status === 'pending' && (
             <Button
               variant="primary"
               size="sm"
@@ -310,23 +310,25 @@ function DecisionBar({
           <Button variant="outline" size="sm" icon={<PencilLine className="size-4" />} aria-expanded={composing} aria-controls={feedbackId} onClick={() => onCompose(!composing)}>
             {t('panel.revise')}
           </Button>
-          <Button
-            variant={mergeable ? 'primary' : 'secondary'}
-            size="sm"
-            icon={<GitPullRequest className="size-4" />}
-            disabled={!mergeable}
-            aria-describedby={mergeable ? undefined : `${feedbackId}-merge`}
-            loading={merge.isPending}
-            onClick={() =>
-              merge.mutate(
-                { reviewId: review.id, version: version.version },
-                { onSuccess: (r) => toast.success(r.merge?.pushed ? t('panel.pushed') : t('panel.committed')), onError: fail(t('panel.mergeFailed')) },
-              )
-            }
-          >
-            {t('panel.commitPr')}
-          </Button>
-          {!mergeable && (
+          {review.canAccept && (
+            <Button
+              variant={mergeable ? 'primary' : 'secondary'}
+              size="sm"
+              icon={<GitPullRequest className="size-4" />}
+              disabled={!mergeable}
+              aria-describedby={mergeable ? undefined : `${feedbackId}-merge`}
+              loading={merge.isPending}
+              onClick={() =>
+                merge.mutate(
+                  { reviewId: review.id, version: version.version },
+                  { onSuccess: (r) => toast.success(r.merge?.pushed ? t('panel.pushed') : t('panel.committed')), onError: fail(t('panel.mergeFailed')) },
+                )
+              }
+            >
+              {t('panel.commitPr')}
+            </Button>
+          )}
+          {review.canAccept && !mergeable && (
             <span id={`${feedbackId}-merge`} className="text-xs text-muted">
               {t('panel.afterAccept')}
             </span>
@@ -364,6 +366,7 @@ function DecisionBar({
       )}
 
       {!review.canDecide && latest && <p className="text-xs text-muted">{t('panel.humanDecides')}</p>}
+      {review.canDecide && !review.canAccept && latest && <p className="text-xs text-muted">{t('panel.starterAccepts')}</p>}
     </div>
   );
 }
