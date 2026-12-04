@@ -54,6 +54,8 @@ export const CORE_CAPABILITIES = [
   'review-git',
   /** the runner's `provider.login.*`: the owner signs the device in to Claude from Hive5; credentials stay on the device (PLQ-589) */
   'provider-login',
+  /** the runner's resume window: a parallel run's worktree stays for a same-session continuation; `run.release` ends it (PLQ-617) */
+  'resume-window',
 ] as const;
 export type CoreCapability = (typeof CORE_CAPABILITIES)[number];
 

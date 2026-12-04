@@ -87,6 +87,22 @@ pub struct RunState {
     pub project_path: Option<String>,
     /// git worktree created for this run (a concurrent run already used the project's checkout)
     pub worktree: Option<String>,
+    /// PLQ-617 (feature `resume_window`): how long the worktree stays after the run ends, for a
+    /// continuation in the same session (`job.resumeWindowMs`); `None` = removed at once
+    pub keep_ms: Option<u64>,
+}
+
+/// PLQ-617 (D67 c1): a parallel run's worktree kept after the run ended, for its resume window.
+/// It is saved on `refs/hive/runs/<runId>` and removed when the window ends, on `run.release`, or
+/// handed to the continuation that resumes the run (`job.continuesRunId`).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct KeptRun {
+    /// the mapped repository the worktree belongs to
+    pub project_path: String,
+    pub worktree: String,
+    /// end of the window, unix milliseconds
+    pub until_ms: u64,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -96,6 +112,8 @@ pub struct RunsFile {
     pub cursor: u64,
     pub daemon_id: Option<String>,
     pub runs: BTreeMap<String, RunState>,
+    /// PLQ-617: worktrees of ended runs kept for their resume window (run id → worktree)
+    pub kept: BTreeMap<String, KeptRun>,
 }
 
 impl RunsFile {

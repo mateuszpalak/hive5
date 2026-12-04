@@ -625,6 +625,10 @@ export interface CoreMethods {
   'events.subscribe': { params: EventsSubscribeParams | undefined; result: EventsSubscribeResult };
   'events.unsubscribe': { params: { subscriptionId: string }; result: { ok: true } };
 
+  /**
+   * The runner's own `/ws/runner` protocol (jobs, `run.release` and the resume window of PLQ-617,
+   * capability `resume-window`) is typed in `@hive/contracts` (`runners.ts`), HIVE5-CORE.md §10.
+   */
   'runner.status': { params: undefined; result: { runner: CoreRunnerInfo } };
   'runner.configure': { params: RunnerConfigureParams; result: { runner: CoreRunnerInfo } };
   'runner.disable': { params: { forget?: boolean } | undefined; result: { runner: CoreRunnerInfo } };

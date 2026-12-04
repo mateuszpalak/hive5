@@ -1218,3 +1218,99 @@ async fn no_snapshot_for_older_servers() {
     }
     assert!(git_in(&repo, &["for-each-ref", "refs/hive"]).is_empty());
 }
+
+async fn wait_until(what: &str, mut f: impl FnMut() -> bool) {
+    for _ in 0..150 {
+        if f() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    panic!("timed out waiting: {what}");
+}
+
+/// A repository with one commit, a busy run holding it and a connection announcing `features`.
+async fn parallel_setup(d: &TestDaemon, server: &Server, name: &str, features: Value) -> (Ws, hive5_core::client::Client, std::path::PathBuf, String) {
+    let repo = d.path(name);
+    std::fs::create_dir_all(&repo).unwrap();
+    git_in(&repo, &["init", "-q", "-b", "main"]);
+    git_in(&repo, &["commit", "-q", "--no-gpg-sign", "--allow-empty", "-m", "init"]);
+    let c = configure(d, server, json!({"projects": {"p1": repo}, "maxConcurrentRuns": 3})).await;
+    let (mut ws, _) = server.accept().await;
+    send(&mut ws, json!({"t": "hello", "deviceId": "dev-1", "protocol": 2, "features": features})).await;
+    let hello = recv(&mut ws).await;
+    assert!(hello["features"].as_array().unwrap().contains(&json!("resume_window")));
+    // a long run holds the repository: the next one gets a temporary worktree
+    let busy = uuid();
+    send(&mut ws, json!({"t": "run.start", "job": job(&busy, "slow:60", Some("p1"), "full", server.port)})).await;
+    recv_until(&mut ws, |m| m["t"] == "run.accepted" && m["runId"] == busy.as_str()).await;
+    (ws, c, repo, busy)
+}
+
+/// PLQ-617 (D67 c1): a parallel run's worktree stays for its resume window; a same-session
+/// continuation works on in it; `run.release` ("End") saves it on the ref and removes it at once;
+/// a window that ends by itself does the same.
+#[tokio::test]
+async fn a_parallel_run_keeps_its_worktree_for_the_resume_window() {
+    let d = TestDaemon::start().await;
+    let server = Server::new().await;
+    let (mut ws, mut c, repo, busy) = parallel_setup(&d, &server, "shop3", json!(["seq", "resume", "approvals", "resume_window"])).await;
+
+    let par = uuid();
+    let mut j = job(&par, "write:notes.txt \"hello\"", Some("p1"), "full", server.port);
+    j["resumeWindowMs"] = json!(3_600_000);
+    send(&mut ws, json!({"t": "run.start", "job": j})).await;
+    let done = recv_until(&mut ws, |m| m["t"] == "run.done" && m["runId"] == par.as_str()).await;
+    assert_eq!(done.last().unwrap()["status"], "succeeded");
+    let wt = d.state.join("worktrees").join(&par);
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(wt.join("notes.txt").is_file(), "the worktree stays for the window");
+
+    // "Add an instruction" in the same session: the continuation works in the kept worktree
+    let cont = uuid();
+    let mut j = job(&cont, "exists:notes.txt", Some("p1"), "full", server.port);
+    j["resumeWindowMs"] = json!(3_600_000);
+    j["continuesRunId"] = json!(par);
+    send(&mut ws, json!({"t": "run.start", "job": j})).await;
+    let done = recv_until(&mut ws, |m| m["t"] == "run.done" && m["runId"] == cont.as_str()).await;
+    assert_eq!(done.last().unwrap()["result"], "yes");
+    assert_eq!(session_cwd(&mut c, &cont).await, json!(std::fs::canonicalize(&wt).unwrap()));
+
+    // "End": the window of the continuation (which now owns the worktree) ends at once
+    send(&mut ws, json!({"t": "run.release", "runId": cont})).await;
+    wait_until("the released worktree is removed", || !wt.exists()).await;
+    assert_eq!(git_in(&repo, &["show", &format!("refs/hive/runs/{cont}:notes.txt")]), "hello");
+    assert!(!git_in(&repo, &["worktree", "list"]).contains(&par));
+
+    // a window that ends by itself
+    let short = uuid();
+    let mut j = job(&short, "write:short.txt \"bye\"", Some("p1"), "full", server.port);
+    j["resumeWindowMs"] = json!(1);
+    send(&mut ws, json!({"t": "run.start", "job": j})).await;
+    recv_until(&mut ws, |m| m["t"] == "run.done" && m["runId"] == short.as_str()).await;
+    let short_wt = d.state.join("worktrees").join(&short);
+    wait_until("the expired worktree is removed", || !short_wt.exists()).await;
+    assert_eq!(git_in(&repo, &["show", &format!("refs/hive/runs/{short}:short.txt")]), "bye");
+
+    send(&mut ws, json!({"t": "run.interrupt", "runId": busy, "reason": "user"})).await;
+    recv_until(&mut ws, |m| m["t"] == "run.done" && m["runId"] == busy.as_str()).await;
+}
+
+/// PLQ-617: a server without `resume_window` keeps today's behaviour: the worktree goes at once.
+#[tokio::test]
+async fn no_resume_window_for_older_servers() {
+    let d = TestDaemon::start().await;
+    let server = Server::new().await;
+    let (mut ws, _c, repo, busy) = parallel_setup(&d, &server, "shop4", json!(["seq", "resume", "approvals"])).await;
+    let par = uuid();
+    let mut j = job(&par, "write:notes.txt \"hello\"", Some("p1"), "full", server.port);
+    j["resumeWindowMs"] = json!(3_600_000);
+    send(&mut ws, json!({"t": "run.start", "job": j})).await;
+    let msgs = recv_until(&mut ws, |m| (m["t"] == "run.done" || m["t"] == "run.rejected") && m["runId"] == par.as_str()).await;
+    assert_eq!(msgs.last().unwrap()["t"], "run.done", "{msgs:?}");
+    let wt = d.state.join("worktrees").join(&par);
+    wait_until("the worktree is removed at once", || !wt.exists()).await;
+    assert_eq!(git_in(&repo, &["show", &format!("refs/hive/runs/{par}:notes.txt")]), "hello");
+    send(&mut ws, json!({"t": "run.interrupt", "runId": busy, "reason": "user"})).await;
+    recv_until(&mut ws, |m| m["t"] == "run.done" && m["runId"] == busy.as_str()).await;
+}
