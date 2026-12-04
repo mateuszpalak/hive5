@@ -56,6 +56,8 @@ export const CORE_CAPABILITIES = [
   'provider-login',
   /** the runner's resume window: a parallel run's worktree stays for a same-session continuation; `run.release` ends it (PLQ-617) */
   'resume-window',
+  /** the runner removes a DM / group DM run's session, scratch folder and worktree when its resume window ends (PLQ-595, D11) */
+  'private-retention',
 ] as const;
 export type CoreCapability = (typeof CORE_CAPABILITIES)[number];
 

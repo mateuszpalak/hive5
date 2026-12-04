@@ -2629,6 +2629,8 @@ export class RunManager {
         // worktree its run kept (#dispatch drops both for a device without `resume_window`)
         resumeWindowMs: await this.#resumeWindowMs(live.executorUserId),
         ...(options.context.continuation?.session === 'same' ? { continuesRunId: options.context.continuation.runId } : {}),
+        // PLQ-595 (D11): a DM / group DM run's content leaves the device when its window ends
+        ...(await this.#privateConversation(options.context)),
       };
       await repo.updateRun(ctx.db, live.runId, { runnerJob: job, runtime: 'device', repoId: route.repo?.id ?? null });
       await this.#dispatch(live, agent, io, job, run.runner, options);
@@ -2706,6 +2708,11 @@ export class RunManager {
       await repo.setResumeWindow(ctx.db, live.runId, job.resumeWindowMs);
     } else {
       const { resumeWindowMs: _window, continuesRunId: _continues, ...older } = job;
+      job = older;
+    }
+    // PLQ-595: an older device would run a DM job in the agent's shared folder anyway; keep its job as it knows it
+    if (job.privateConversation && !ctx.services.optional('runners')?.supportsFeature(deviceId!, 'private_retention')) {
+      const { privateConversation: _private, ...older } = job;
       job = older;
     }
     await io.setStatus('running');
@@ -3013,6 +3020,19 @@ export class RunManager {
   async #resumeWindowMs(payerId: Id): Promise<number> {
     const settings = await this.#d.ctx.identity.getSettings(payerId).catch(() => null);
     return RESUME_WINDOW_MS[runEndOf(settings).window];
+  }
+
+  /**
+   * PLQ-595 (D11): `privateConversation` of a device job from a DM / group DM. A channel that
+   * cannot be checked (no chat module, channel gone) counts as private: its content then goes
+   * from the device sooner (safe default, as for agent memories in PLQ-610).
+   */
+  async #privateConversation(context: AgentRunContext): Promise<Pick<RunnerJob, 'privateConversation'>> {
+    const channelId = uuidOrNull(context.channelId);
+    if (!channelId) return {};
+    const chat = this.#d.ctx.services.optional('chat');
+    const channel = chat ? await chat.getChannel(channelId).catch(() => null) : null;
+    return !channel || channel.kind === 'dm' || channel.kind === 'group_dm' ? { privateConversation: { channelId } } : {};
   }
 
   /** PLQ-617: the ended run's resume window is open (a device with `resume_window` kept it) */

@@ -90,19 +90,46 @@ pub struct RunState {
     /// PLQ-617 (feature `resume_window`): how long the worktree stays after the run ends, for a
     /// continuation in the same session (`job.resumeWindowMs`); `None` = removed at once
     pub keep_ms: Option<u64>,
+    /// PLQ-595 (feature `private_retention`, D11): a run of a private conversation (DM / group DM):
+    /// its content on the device goes when the resume window ends (`KeptRun.private`)
+    pub private: bool,
+    /// PLQ-595: the private conversation's own scratch folder the run works in
+    /// (`<state>/scratch/private/<channelId>/<agentId>`), removed with the run's content
+    pub scratch: Option<String>,
 }
 
 /// PLQ-617 (D67 c1): a parallel run's worktree kept after the run ended, for its resume window.
 /// It is saved on `refs/hive/runs/<runId>` and removed when the window ends, on `run.release`, or
 /// handed to the continuation that resumes the run (`job.continuesRunId`).
+///
+/// PLQ-595: a run of a private conversation (DM / group DM) is kept too, with or without a
+/// worktree: when its window ends its hive5-core session (state, transcript, logs) and its private
+/// scratch folder are removed as well.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct KeptRun {
-    /// the mapped repository the worktree belongs to
+    /// the mapped repository the worktree belongs to (empty: no worktree)
     pub project_path: String,
+    /// the run's temporary worktree (empty: none, e.g. a private run in its scratch folder)
     pub worktree: String,
     /// end of the window, unix milliseconds
     pub until_ms: u64,
+    /// PLQ-595: a private conversation's run: its session and scratch folder go with the window
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub private: bool,
+    /// PLQ-595: the hive5-core session removed when the window ends (private runs only)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<String>,
+    /// PLQ-595: the private scratch folder removed when the window ends, unless another run uses it
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scratch: Option<String>,
+}
+
+impl KeptRun {
+    /// the run kept a temporary worktree (a parallel run)
+    pub fn has_worktree(&self) -> bool {
+        !self.worktree.is_empty() && !self.project_path.is_empty()
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
