@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { ArrowLeft, ArrowUpRight, ChevronDown, ChevronRight, History, Pencil, Play, Trash2, User as UserIcon } from 'lucide-react';
-import { lazyRecord, PublishButton, useSession } from '@/shell';
+import { DeviceWaitNotice, lazyRecord, PublishButton, useSession, WaitCountdown } from '@/shell';
 import { runProvenanceText } from './provenance';
 import { Badge, Button, cn, Collapse, ConfirmDialog, EmptyState, PageHeader, Spinner, Switch, toast } from '@/ui';
 import { useAutomation, useAutomationPoll, useDeleteAutomation, useOptions, usePollAutomationNow, useRunNow, useRuns, useSaveAutomation } from './api';
 import { NextRun, RunStatusBadge, RunStatusIcon, Section, TriggerIcon } from './components';
 import { ACTION_LABEL, CATCH_UP_OPTIONS, RUN_TRIGGER_LABEL, TRIGGER_LABEL, automationToCatalogFile, describeAction, describePoller, describeTrigger, duration, formatDateTime, timeAgo } from './logic';
+import type { RunnerHold } from '@hive/contracts';
 import type { AutomationDef, AutomationRunRecord, RunStep } from './types';
 import { automationsMessages } from './messages';
 
@@ -278,6 +279,7 @@ function RunRow({ run }: { run: AutomationRunRecord }) {
   const [open, setOpen] = useState(false);
   const { user } = useSession();
   const provenance = runProvenanceText(run.provenance, { actor: run.provenance?.actorId === user.id ? t('you') : undefined });
+  const hold = (run.status === 'waiting' || run.status === 'blocked') && run.runnerHold ? run.runnerHold : null;
   return (
     <li>
       <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-surface-2/60">
@@ -297,7 +299,16 @@ function RunRow({ run }: { run: AutomationRunRecord }) {
             )}
           </span>
           {/* PLQ-574: a run without the owner's device shows the translated reason, not the stored English one */}
-          {run.error && !run.runnerHold ? <span className="block truncate text-xs text-danger">{run.error}</span> : <span className="block truncate text-xs text-muted">{summary(run)}</span>}
+          {run.error && !run.runnerHold ? (
+            <span className="block truncate text-xs text-danger">{run.error}</span>
+          ) : run.status === 'waiting' && run.runnerHold?.state === 'waiting' ? (
+            // PLQ-577 (D60, a1): the countdown to the deadline, as on the run page and in chat
+            <span className="block truncate text-xs text-muted">
+              {t('runStatus.waiting')} · <WaitCountdown deadline={run.runnerHold.deadline} short />
+            </span>
+          ) : (
+            <span className="block truncate text-xs text-muted">{summary(run)}</span>
+          )}
         </span>
         <span className="hidden text-xs text-subtle sm:block">{duration(run.startedAt, run.finishedAt)}</span>
         {open ? <ChevronDown className="size-4 text-subtle" /> : <ChevronRight className="size-4 text-subtle" />}
@@ -305,9 +316,11 @@ function RunRow({ run }: { run: AutomationRunRecord }) {
       <Collapse open={open}>
         <div className="space-y-3 bg-surface-2/40 px-4 py-3">
           <div className="flex flex-wrap items-center gap-2">
-            <RunStatusBadge status={run.status} />
+            {/* PLQ-577: the device notice below carries the state */}
+            {!hold && <RunStatusBadge status={run.status} />}
             {run.dedupeKey && <span className="font-mono text-[11px] text-muted">{t('key', { dedupeKey: run.dedupeKey })}</span>}
           </div>
+          {hold && <RunnerHoldNotice automationId={run.automationId} hold={hold} />}
           {provenance && (
             <p className="text-xs text-muted" data-testid="run-provenance">
               <span className="font-medium text-fg">{t('cause')}</span> {provenance.label}
@@ -416,5 +429,34 @@ function PollStatus({ automation, canPoll }: { automation: AutomationDef; canPol
         </Button>
       )}
     </div>
+  );
+}
+
+/**
+ * PLQ-577 (D60, a1): an automatic start without a device of the owner, in the same notice as the run
+ * page, chat and workflow steps. An automation run has no agent run yet, so there is nothing to hand
+ * off: the way out is a device of the owner or another "Where to run".
+ */
+function RunnerHoldNotice({ automationId, hold }: { automationId: string; hold: RunnerHold }) {
+  const where = hold.state === 'blocked' && hold.reason !== 'no_device' && hold.reason !== 'timeout';
+  return (
+    <DeviceWaitNotice
+      state={hold.state}
+      deadline={hold.state === 'waiting' ? hold.deadline : null}
+      noDevice={hold.state === 'blocked' && hold.reason === 'no_device'}
+      handOff={false}
+      data-testid="automation-runner-hold"
+      actions={
+        where ? (
+          <Link to="/automations/$automationId/edit" params={{ automationId }} className={RUN_LINK}>
+            {t('runnerHold.changeWhere')}
+            <ArrowUpRight className="size-3.5" aria-hidden />
+          </Link>
+        ) : null
+      }
+    >
+      {hold.state === 'waiting' ? t('runnerHold.waitingShort') : t(`runnerHold.${hold.reason}`)}
+      {hold.state === 'waiting' && hold.coalesced ? <span className="block text-xs text-muted">{t('runnerHold.coalesced', { count: hold.coalesced })}</span> : null}
+    </DeviceWaitNotice>
   );
 }

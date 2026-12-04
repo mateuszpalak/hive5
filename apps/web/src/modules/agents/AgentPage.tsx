@@ -224,7 +224,7 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; /** bumped 
           <RunnerSelect
             value={runner}
             onChange={setRunner}
-            defaultLabel={tr('start.default', { runner: runnerLabel(agent.runnerTarget) })}
+            defaultLabel={tr('start.default', { runner: runnerLabel('my-device') })}
             className="w-auto max-w-full min-w-40 flex-1 sm:flex-none"
             aria-label={tr('start.where')}
           />
@@ -275,7 +275,6 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; /** bumped 
 
 function Details({ agent }: { agent: AgentDetails }) {
   const [showInstructions, setShowInstructions] = useState(false);
-  const devices = useRunnerDeviceList();
   return (
     <Card>
       <dl className="space-y-3 p-4 text-sm">
@@ -296,12 +295,12 @@ function Details({ agent }: { agent: AgentDetails }) {
           </dd>
         </div>
         <div className="flex items-start gap-2">
-          {agent.runnerTarget === 'server' ? <Server className="mt-0.5 size-4 text-muted" /> : <Laptop className="mt-0.5 size-4 text-muted" />}
+          {/* D60 (d1, PLQ-577): an agent names no device; it runs on a device of the person who pays */}
+          <Laptop className="mt-0.5 size-4 text-muted" />
           <dt className="sr-only">{tr('details.where')}</dt>
           <dd>
-            <span className="font-medium">{runnerLabel(agent.runnerTarget, devices.data ?? [])}</span>
-            <span className="block text-xs text-muted">{agent.runnerTarget === 'server' ? tr('details.server') : tr('details.local')}</span>
-            <ServerSandboxWarning target={agent.runnerTarget} className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted" />
+            <span className="font-medium">{tr('details.payerDevice')}</span>
+            <span className="block text-xs text-muted">{tr('details.payerDeviceHelp')}</span>
           </dd>
         </div>
         <div className="flex items-start gap-2">

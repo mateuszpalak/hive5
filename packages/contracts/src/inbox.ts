@@ -115,6 +115,19 @@ export interface InboxResponse {
   unavailable: string[];
 }
 
+/**
+ * GET /api/dashboard/inbox/count?projectId=: the counter on the Dashboard's Inbox tab. `count` is
+ * every visible item that is unread or still needs action (a decision waiting for the person stays
+ * counted after it was opened, until it is decided, done or snoozed); each item counts once.
+ */
+export interface InboxCountResponse {
+  count: number;
+  /** of which unread */
+  unread: number;
+  /** of which need action (read or not) */
+  needsAction: number;
+}
+
 /** Merge contributions: one item per id (latest wins), newest first. */
 export function mergeInboxItems(lists: readonly InboxItem[][]): InboxItem[] {
   const byId = new Map<string, InboxItem>();

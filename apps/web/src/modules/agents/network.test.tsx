@@ -161,6 +161,24 @@ describe('Network access of an agent (PLQ-562)', () => {
     expect(screen.getByText(/only the AI provider \(6 domains\)/)).toBeTruthy();
   });
 
+  it('the run page shows the forced restriction of an unattended start (D60, b1, PLQ-577)', () => {
+    const { unmount } = wrap(<RunNetworkNote network={{ requested: 'full', access: 'allowlist', restricted: true, entries: 12, downgraded: null, forced: true }} />);
+    expect(screen.getByText('Allowlist')).toBeTruthy();
+    expect(screen.getByTestId('run-network-forced').textContent).toMatch(/automatic starts always run with the network restricted/);
+    unmount();
+    // a record from before PLQ-577 (no `forced`, "Full access" although the proxy was on): known from the run's start mode
+    wrap(<RunNetworkNote network={{ requested: 'full', access: 'full', restricted: true, entries: 12, downgraded: null }} unattended />);
+    expect(screen.queryByText('Full access')).toBeNull();
+    expect(screen.getByText('Allowlist')).toBeTruthy();
+    expect(screen.getByTestId('run-network-forced')).toBeTruthy();
+  });
+
+  it('an attended run is not marked as forced', () => {
+    wrap(<RunNetworkNote network={{ requested: 'full', access: 'full', restricted: false, entries: 0, downgraded: null }} unattended />);
+    expect(screen.getByText('Full access')).toBeTruthy();
+    expect(screen.queryByTestId('run-network-forced')).toBeNull();
+  });
+
   it('Settings > Agent network saves the two permissions', async () => {
     wrap(<AgentNetworkPanel />);
     fireEvent.click(await screen.findByRole('switch', { name: 'Agents may have full network access' }));

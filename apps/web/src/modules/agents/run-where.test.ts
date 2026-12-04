@@ -24,6 +24,12 @@ describe('run location', () => {
     expect(describeRunLocation({ runner: 'device:d1', context: { requestedRunner: 'my-device' } }, [device])).toMatchObject({ kind: 'device', label: 'Moje urządzenie: MacBook Oli', online: true });
     expect(describeRunLocation({ runner: 'device:zz', context: {} }, [device])).toMatchObject({ label: 'Urządzenie: nieznane', online: false });
   });
+
+  it('a run no device of the payer could take is not "the server" (PLQ-577, D60)', () => {
+    const error = 'You have no device to run it on. Agents run only on the devices of the person who pays for the run.';
+    expect(describeRunLocation({ runner: 'my-device', context: {}, runtime: 'device', error }, [])).toMatchObject({ kind: 'device', label: 'Żadne urządzenie go nie przyjęło' });
+    expect(describeRunLocation({ runner: 'server', context: {}, runtime: 'core', error: 'boom' }, [])).toMatchObject({ kind: 'server' });
+  });
 });
 
 describe('sandbox of a server run (PLQ-556, D53)', () => {

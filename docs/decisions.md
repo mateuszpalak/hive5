@@ -76,6 +76,7 @@ follows in code and product), **links**.
 | [D59](#d59) | 2026-12-03 | The sidebar lists only sections; a section's sub-pages and views are tabs on its screen (Chat and Tasks keep their entity lists) |
 | [D60](#d60) | 2026-12-03 | Agents run only on the payer's own runners; the server coordinates and syncs |
 | [D61](#d61) | 2026-12-03 | No right sidebar: secondary content lives on the page, in a "…" menu or a dialog; the workflow editor keeps its own panel |
+| [D62](#d62) | 2026-12-03 | The Dashboard's Inbox tab counts unread items plus the ones still waiting for me |
 
 ---
 
@@ -1424,8 +1425,9 @@ follows in code and product), **links**.
     back / forward and ⌘K commands work. Counters that sat on a sidebar row move to the tab.
   - Dashboard: opens the Overview; tabs Overview / Inbox (`?tab=inbox`, while the Inbox preview
     is on), the Inbox tab counts the decisions waiting for me. The view is no longer remembered
-    per browser. "Team limits" is on the Overview right below "My limits" (slot
-    `dashboard.limits`); `/team` stays as the full page and a deep link.
+    per browser. "Team limits" is not a card on the Overview: the header of "My limits" has a
+    compact "Team limits" link to `/team` (the full page and a deep link), with the number of
+    handoff requests waiting for me as a badge (slot `dashboard.limits`, filled by the team module).
   - Agents: Overview (lists every agent with a link, counts my approvals) / What Hive5 decided.
     The per-agent list left the sidebar with the rest; its agent groups (idea U8) moved onto the
     Overview.
@@ -1446,6 +1448,7 @@ follows in code and product), **links**.
   org default by admins), then the ungrouped agents, on the same saved layouts
   (`/api/sidebar-layouts/agents`).
 - **Links:** D44, PLQ-445, PLQ-493, D45 (Polish wording of the new strings).
+- Superseded in part by D62 (what the Inbox tab counts).
 
 <a id="d60"></a>
 ## D60 (2026-12-03) Agents run only on the payer's own runners; the server coordinates and syncs
@@ -1567,3 +1570,25 @@ follows in code and product), **links**.
   Esc and Tab first (`ui/Dialog.tsx`), so Esc closes one layer at a time. The
   `hive.rightSidebar.open.<user>` key left in a browser's storage is no longer read.
 - **Links:** PLQ-444, PLQ-443, PLQ-461, PLQ-463, PLQ-464, PLQ-465, D44, D59.
+
+<a id="d62"></a>
+## D62 (2026-12-03) The Dashboard's Inbox tab counts unread items plus the ones still waiting for me
+
+- **Context:** the owner, 2026-12-03 (chat, no Linear issue: the workspace hit its issue limit):
+  the Dashboard's Inbox tab should show a badge with the number of unread items in the Inbox.
+  D59 gave the tab the count of dashboard decisions waiting for me, which ignores unread mentions,
+  DMs, thread replies, reminders and agent activity, and is computed from different data than the
+  Inbox list. Supersedes the Inbox counter part of D59.
+- **Decision:**
+  - The Inbox tab's badge is the number of visible Inbox items (same sources, read / done / snooze
+    state and project context as the list) that are **unread or need action**, each item once. A
+    decision waiting for me stays counted after I open it, until it is decided, done or snoozed; a
+    read conversation drops out. Drafts never count (they are never unread).
+  - The server counts it: `GET /api/dashboard/inbox/count?projectId=` (`InboxCountResponse`:
+    `count`, plus its `unread` and `needsAction` parts). The web refetches it on `inbox.changed`
+    and the dashboard's live events, hides the badge at 0 and shows "99+" above 99.
+  - Only while the Inbox preview feature is on (the tab and the route exist only then). The sidebar's
+    Dashboard row keeps no badge (D59: counters live on the tabs).
+- **Consequences:** the "All" filter inside the Inbox still counts unread items only, and "Needs
+  action" counts every item that needs action; the tab's number is the union of the two.
+- **Links:** D59, D15 (honey for unread counters).

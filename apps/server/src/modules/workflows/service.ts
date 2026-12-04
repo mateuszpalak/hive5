@@ -81,7 +81,11 @@ export function createWorkflowsModule(ctx: ModuleContext): WorkflowsModule {
         ...(input.status ? { status: input.status } : {}),
         ...(input.limit ? { limit: input.limit } : {}),
       });
-      return rows.map((r): WorkflowRunView => store.toRunView(r, [], r.workflowName));
+      const open = await store.openStepsOfRuns(
+        ctx.db,
+        rows.filter((r) => r.status === 'blocked').map((r) => r.id),
+      );
+      return rows.map((r): WorkflowRunView => store.toRunView(r, [], r.workflowName, [], open.get(r.id) ?? []));
     },
     async handoffStep(input) {
       const run = await store.getRunRow(ctx.db, input.runId);
