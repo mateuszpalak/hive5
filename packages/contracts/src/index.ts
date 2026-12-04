@@ -36,6 +36,7 @@ export * from './statuses.ts';
 export * from './channel-router.ts';
 export * from './chat-appearance.ts';
 export * from './sidebar-groups.ts';
+export * from './chat-sidebar.ts';
 export * from './marketplace-catalog.ts';
 export * from './server-contract.ts';
 export * from './core-contract.ts';

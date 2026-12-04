@@ -165,6 +165,23 @@ describe('dev login, sessions and guards', () => {
     expect(res.json().settings).toEqual({ theme: 'dark', currentOrgId: 'x' });
   });
 
+  it('stores the pinned agents of the chat sidebar per org and refuses a malformed value (D71)', async () => {
+    const h = t.bearer(member.token);
+    const org = '11111111-1111-4111-8111-111111111111';
+    const agents = ['22222222-2222-4222-8222-222222222222', '33333333-3333-4333-8333-333333333333'];
+    const ok = await t.app.inject({ method: 'PATCH', url: '/api/me/settings', headers: h, payload: { pinnedAgents: { [org]: agents } } });
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json().settings.pinnedAgents).toEqual({ [org]: agents });
+    for (const bad of [{ [org]: 'x' }, { 'not-an-org': agents }, { [org]: ['nope'] }, { [org]: Array.from({ length: 10 }, () => agents[0]) }, [agents]]) {
+      const res = await t.app.inject({ method: 'PATCH', url: '/api/me/settings', headers: h, payload: { pinnedAgents: bad } });
+      expect(res.statusCode).toBe(400);
+    }
+    const kept = await t.app.inject({ url: '/api/me', headers: h });
+    expect(kept.json().settings.pinnedAgents).toEqual({ [org]: agents });
+    const cleared = await t.app.inject({ method: 'PATCH', url: '/api/me/settings', headers: h, payload: { pinnedAgents: null } });
+    expect(cleared.json().settings.pinnedAgents).toBeUndefined();
+  });
+
   it('drops the retired dashboard.projectId from every settings write (PLQ-460)', async () => {
     const h = t.bearer(owner.token);
     const first = await t.app.inject({ method: 'PATCH', url: '/api/me/settings', headers: h, payload: { dashboard: { projectId: 'p-old', askStay: true } } });

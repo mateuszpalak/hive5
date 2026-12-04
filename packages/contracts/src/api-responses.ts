@@ -28,6 +28,7 @@ import type { ApprovalRisk } from './approval-risk.ts';
 import type { StopRuleRef } from './stop-rules.ts';
 import type { AgentStatusLine } from './statuses.ts';
 import type { ChannelRouterSettings } from './channel-router.ts';
+import type { ChatLastMessage } from './chat-sidebar.ts';
 import type { RunPayer, RunPayerRule } from './payer.ts';
 import type { Handoff, HandoffSource, HandoffStatus, TeamLimitsResponse, TeamMemberLimits, TeamSettings } from './team.ts';
 import { conforms, droppable, idSchema, isoDateSchema, knownKindArray, tolerantEnum, unvalidatedObject } from './wire-schema.ts';
@@ -168,6 +169,8 @@ export interface ChatChannelView extends Channel {
   notificationLevel?: 'all' | 'mentions' | 'none';
   /** v3: true when the level was chosen by me (false = default for the kind) */
   notificationLevelExplicit?: boolean;
+  /** D71: the newest top-level message (sidebar preview); only in GET /channels, null when there is none */
+  lastMessage?: ChatLastMessage | null;
 }
 
 export const chatChannelSchema = conforms<ChatChannelView>()(
@@ -203,6 +206,18 @@ export const chatChannelSchema = conforms<ChatChannelView>()(
     /** unknown level → mentions (the default for channels) */
     notificationLevel: tolerantEnum(['all', 'mentions', 'none'], 'mentions').optional(),
     notificationLevelExplicit: z.boolean().optional(),
+    /** a preview the client cannot read is dropped (the row shows without it), never a failed list */
+    lastMessage: droppable(
+      z
+        .looseObject({
+          id: idSchema,
+          author: actorSchema,
+          text: z.string().max(2000),
+          attachments: z.number().int().nonnegative(),
+          createdAt: isoDateSchema,
+        })
+        .nullable(),
+    ),
   }),
 );
 
