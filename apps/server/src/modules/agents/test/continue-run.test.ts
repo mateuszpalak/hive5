@@ -170,7 +170,8 @@ describe('how a continuation runs', () => {
   });
 
   it('another reader: a new session with the context, on their own limit and devices (D9, D60 c1)', async () => {
-    const ch = channel('public', [bartek.user.id, cezary.user.id]);
+    // a group DM: cezary reads the run (D66: a public channel's readers do not, PLQ-607)
+    const ch = channel('group_dm', [bartek.user.id, cezary.user.id]);
     const runId = await finishedRun('Refactor the date helpers', bartek, ch);
     // the source ran on Bartek's device
     const dev = await api<{ device: { id: string } }>('POST', '/api/runners/devices', bartek.token, { name: 'Bartek laptop', os: 'linux' });

@@ -67,8 +67,29 @@ function newTask(n: number): Task {
   return task;
 }
 
-async function runOnTask(agent: AgentDetails, task: Task, prompt: string, by: AuthTokenResponse = owner): Promise<string> {
-  const handle = await t.services.agents.runAgent(agent.id, { prompt, actingUserId: by.user.id, context: { taskId: task.id, projectId } });
+/**
+ * PLQ-607: a run's content (its result review, diffs and line comments) is for its participants
+ * only. The owner and the reviewer work in one group DM, so both read the owner's task runs (D11).
+ */
+const chatChannels = new Map<string, { kind: string; members: string[] }>();
+let chatProvided = false;
+function fakeChannel(kind: string, members: string[]): string {
+  if (!chatProvided) {
+    t.services.provide('chat', {
+      getChannel: async (c: string) => (chatChannels.has(c) ? { id: c, kind: chatChannels.get(c)!.kind } : null),
+      getChannelUserIds: async (c: string) => chatChannels.get(c)?.members ?? [],
+      canRead: async (userId: string, c: string) => chatChannels.get(c)?.members.includes(userId) ?? false,
+    } as never);
+    chatProvided = true;
+  }
+  const id = crypto.randomUUID();
+  chatChannels.set(id, { kind, members });
+  return id;
+}
+const groupDmOfOwnerAndReviewer = () => fakeChannel('group_dm', [owner.user.id, member.user.id]);
+
+async function runOnTask(agent: AgentDetails, task: Task, prompt: string, by: AuthTokenResponse = owner, channelId?: string): Promise<string> {
+  const handle = await t.services.agents.runAgent(agent.id, { prompt, actingUserId: by.user.id, context: { taskId: task.id, projectId, ...(channelId ? { channelId } : {}) } });
   await finish(handle.runId);
   return handle.runId;
 }
@@ -115,12 +136,13 @@ describe('result review: versions, accept gate, revise, commit', () => {
   it('records v1, gates the commit on acceptance, revises into v2 and commits the accepted version', async () => {
     const agent = await createAgent();
     const task = newTask(7);
+    const dm = groupDmOfOwnerAndReviewer();
 
     // a turn without file changes makes no version
-    const idle = await runOnTask(agent, task, 'hi');
+    const idle = await runOnTask(agent, task, 'hi', owner, dm);
     expect((await api<{ review: ResultReview | null }>('GET', `/api/agents/runs/${idle}/review`, owner.token)).body.review).toBeNull();
 
-    const run1 = await runOnTask(agent, task, [write('src/pay.ts', 'export const a = 1;\nexport const b = 3;\n'), write('src/new.ts', 'export {};\n')].join('\n'));
+    const run1 = await runOnTask(agent, task, [write('src/pay.ts', 'export const a = 1;\nexport const b = 3;\n'), write('src/new.ts', 'export {};\n')].join('\n'), owner, dm);
     const first = await api<{ review: ResultReview }>('GET', `/api/agents/runs/${run1}/review`, owner.token);
     expect(first.status).toBe(200);
     const review = first.body.review;
@@ -241,12 +263,7 @@ describe('result review: versions, accept gate, revise, commit', () => {
   it('keeps the review of a DM run to its members (D11) and tells only them about it', async () => {
     const agent = await createAgent();
     const task = newTask(9);
-    const dm = crypto.randomUUID();
-    t.services.provide('chat', {
-      getChannel: async (id: string) => (id === dm ? { id, kind: 'dm' } : null),
-      getChannelUserIds: async () => [owner.user.id],
-      canRead: async (userId: string, id: string) => id === dm && userId === owner.user.id,
-    } as never);
+    const dm = fakeChannel('dm', [owner.user.id]);
     const changed: unknown[] = [];
     const off = t.bus.on('agent.review.changed', (_p, meta) => void changed.push(meta.audience));
     const handle = await t.services.agents.runAgent(agent.id, { prompt: write('a.txt', 'x\n'), actingUserId: owner.user.id, context: { taskId: task.id, projectId, channelId: dm } });
