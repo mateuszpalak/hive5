@@ -1142,6 +1142,7 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
         prompt,
         actingUserId: input.actingUserId,
         ...(input.runnerTarget ? { runnerTarget: input.runnerTarget } : {}),
+        ...(input.waitForMe ? { waitForMe: true } : {}),
         context: {
           projectId: task.projectId,
           taskId: task.id,

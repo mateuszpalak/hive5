@@ -79,6 +79,8 @@ export const SERVER_RUNNER_FEATURES: RunnerFeature[] = [
   'provider_status',
   // PLQ-589 (D64 f1 4a): the owner signs the device in to a provider from Hive5 (`provider.login.*`)
   'provider_login',
+  // PLQ-617 (D67 c1): jobs carry the resume window; "End" sends `run.release`
+  'resume_window',
 ];
 
 /** how long a `local.read` waits for the device */
@@ -660,6 +662,13 @@ export class RunnerHub {
     const answer = await this.#askClaude(deviceId, { kind: 'read', sessionId });
     if (answer.kind !== 'read' || answer.transcript.session.id !== sessionId) throw new Error('The device returned a different conversation');
     return answer.transcript;
+  }
+
+  /** PLQ-617 (feature `resume_window`): "End": the ended run's window on the device ends now */
+  releaseRun(deviceId: Id, runId: Id): boolean {
+    const conn = this.#connections.get(deviceId);
+    if (!conn || !conn.features.has('resume_window')) return false;
+    return this.#send(conn, { t: 'run.release', runId });
   }
 
   /** PLQ-455: a feature the connected device announced in its hello */

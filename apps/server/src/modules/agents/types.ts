@@ -124,6 +124,8 @@ export const startRunBodySchema = z.object({
   repoId: z.string().uuid().optional(),
   /** PLQ-561 (D57): "Decide and report" for this run (budget required); absent = `ask` */
   longFlow: longFlowSettingsSchema.optional(),
+  /** PLQ-617 (D67 b1): "Wait for me" after the run ends (the start bar's switch; absent = ends by itself) */
+  waitForMe: z.boolean().optional(),
 });
 
 /** PLQ-428 "Always allow…": the proposal picked on the card (recomputed and checked by the server) */

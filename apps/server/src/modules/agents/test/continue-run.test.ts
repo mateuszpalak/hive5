@@ -251,7 +251,7 @@ describe('how a continuation would go (GET, PLQ-613)', () => {
 
   it('tells the payer "same session", another reader "new session", a DM, a workflow step and a working run; refuses tokens and outsiders', async () => {
     const runId = await finishedRun('Draft the release notes', bartek);
-    expect((await preview(bartek.token, runId)).body).toEqual({ runId, mode: 'same_session', payer: true, outsideWorkflow: false, direct: false });
+    expect((await preview(bartek.token, runId)).body).toEqual({ runId, mode: 'same_session', payer: true, outsideWorkflow: false, direct: false, windowEndsAt: null, waiting: false, canEnd: false });
 
     // D66 (PLQ-607): another participant (a group DM member) gets a new session; a public channel
     // reader who is no participant sees the status only, so cannot continue (404)

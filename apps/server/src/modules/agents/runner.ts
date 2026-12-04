@@ -26,6 +26,10 @@ import {
   normalizePlan,
   parseRunnerTarget,
   RUN_RUNNER_WAIT_MS,
+  RESUME_WINDOW_MS,
+  RUN_WAITING_HASH,
+  resumeWindowEndsAt,
+  runEndOf,
   resolveRunRunner,
   type RunRunnerBlockReason,
   type RunRunnerResolution,
@@ -650,6 +654,10 @@ export class RunManager {
     delete context['decisionMode'];
     const longFlow = await checkLongFlowRequest(ctx, { request: options.longFlow, orgId: agent.orgId, payerId: executorId, provenanceKind: context.provenance?.kind });
     if (longFlow?.planFirstAtStart) context.planFirst = true;
+    // PLQ-617 (D67 b1): "Wait for me" only from a person's start by hand (`options.waitForMe`, set
+    // by routes), never from the context; workflow, automation and unattended starts end by themselves
+    delete context.waitForMe;
+    if (options.waitForMe === true && runQueue(context) === 'chat' && !isUnattendedStart(context)) context.waitForMe = true;
 
     // PLQ-433 "Plan first": the run's option, the conversation's default or the agent's default
     const planFirst = await this.#planFirstFor(agent, context);
@@ -1376,6 +1384,14 @@ export class RunManager {
     const fromChat = (Boolean(options.context.channelId) && !background) || Boolean(options.context.workflowRunId);
     if (status === 'failed') {
       await this.#notify(options.actingUserId, { kind: 'agent', title: sm('notify.agentError', { agent: agent.name }), body: error ?? '', link: `/agents/runs/${runId}` });
+    } else if (options.context.waitForMe && (await this.#waitsForPerson(runId))) {
+      // PLQ-617 (D67 e1): "Wait for me": the Notice Island tells the person the agent waits for them
+      await this.#notify(options.actingUserId, {
+        kind: 'agent',
+        title: sm('notify.agentWaiting', { agent: agent.name }),
+        body: (result ?? error ?? '').slice(0, 200),
+        link: `/agents/runs/${runId}${RUN_WAITING_HASH}`,
+      });
     } else if (status === 'succeeded' && !fromChat) {
       const link =
         background && channelId
@@ -2606,6 +2622,10 @@ export class RunManager {
         guards: await this.#guards(agent, options),
         ...(claudeImport ? { cwdSource: 'claude_session' as const } : {}),
         ...(network ? { network } : {}),
+        // PLQ-617 (D67 c1): the payer's resume window; a same-session continuation works on in the
+        // worktree its run kept (#dispatch drops both for a device without `resume_window`)
+        resumeWindowMs: await this.#resumeWindowMs(live.executorUserId),
+        ...(options.context.continuation?.session === 'same' ? { continuesRunId: options.context.continuation.runId } : {}),
       };
       await repo.updateRun(ctx.db, live.runId, { runnerJob: job, runtime: 'device', repoId: route.repo?.id ?? null });
       await this.#dispatch(live, agent, io, job, run.runner, options);
@@ -2677,6 +2697,14 @@ export class RunManager {
       if (job.network) io.emit({ type: 'thinking', text: egressNote(job.network) });
     }
     await this.#recordNetwork(live.runId, agent, options, Boolean(job.network), io.emit, true);
+    // PLQ-617 (D67 c1): only a device with `resume_window` keeps the session's folder for the
+    // window; for an older one the run keeps today's behaviour (no window recorded)
+    if (ctx.services.optional('runners')?.supportsFeature(deviceId!, 'resume_window') && job.resumeWindowMs) {
+      await repo.setResumeWindow(ctx.db, live.runId, job.resumeWindowMs);
+    } else {
+      const { resumeWindowMs: _window, continuesRunId: _continues, ...older } = job;
+      job = older;
+    }
     await io.setStatus('running');
     const sink = this.#deviceSink(live, agent, io, options);
     // PLQ-434: a protocol v2 device relays approvals, so "full" runs there as ask_first and the
@@ -2978,6 +3006,19 @@ export class RunManager {
   }
 
   /** PLQ-485 (D42): title and body in the recipient's language */
+  /** PLQ-617 (D67 c1): the payer's resume window in milliseconds (their Settings choice, 24 h by default) */
+  async #resumeWindowMs(payerId: Id): Promise<number> {
+    const settings = await this.#d.ctx.identity.getSettings(payerId).catch(() => null);
+    return RESUME_WINDOW_MS[runEndOf(settings).window];
+  }
+
+  /** PLQ-617: the ended run's resume window is open (a device with `resume_window` kept it) */
+  async #waitsForPerson(runId: Id): Promise<boolean> {
+    const w = await repo.getResumeWindow(this.#d.ctx.db, runId).catch(() => null);
+    const end = w ? resumeWindowEndsAt(w) : null;
+    return Boolean(end && end.getTime() > Date.now());
+  }
+
   async #notify(userId: Id, n: { kind: 'approval' | 'agent'; title: Localizable; body: Localizable; link: string }): Promise<void> {
     const locale = await this.#d.ctx.identity.localeOf(userId);
     await this.#d.ctx.bus.emit(

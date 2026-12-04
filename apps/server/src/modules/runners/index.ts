@@ -243,6 +243,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
     setOrphanHandler: (handler) => hub.setOrphanHandler(handler),
     protocolOf: (deviceId) => hub.protocolOf(deviceId),
     supportsFeature: (deviceId, feature) => hub.supportsFeature(deviceId, feature),
+    releaseRun: (deviceId, runId) => hub.releaseRun(deviceId, runId),
     // D60 (c1): only the person's own devices; a share no longer lets anyone run on a device
     async resolveDevice(userId, orgId, target) {
       const parsed = parseRunnerTarget(target);
