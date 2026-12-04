@@ -1234,7 +1234,9 @@ export const humanTaskExecutor: Executor = async (ec): Promise<StepOutcome> => {
     `workflow:${ec.idempotencyKey}`,
     { kind: 'system' },
   );
-  await ec.setMeta({ taskId: task.id });
+  // PLQ-608: the assignee takes part in the run (reads the run page, `participants.ts`)
+  const assigneeMeta: JsonObject = assignee?.kind === 'user' ? { assigneeId: assignee.id } : {};
+  await ec.setMeta({ taskId: task.id, ...assigneeMeta });
   ec.log(`Created the task #${task.number}: ${task.title}`);
   if (assignee?.kind === 'user') {
     // PLQ-485 (D42): in the assignee's language
@@ -1254,7 +1256,7 @@ export const humanTaskExecutor: Executor = async (ec): Promise<StepOutcome> => {
       { audience: { users: [assignee.id] } },
     );
   }
-  return { status: 'blocked', output: { taskId: task.id, taskNumber: task.number, title }, meta: { taskId: task.id } };
+  return { status: 'blocked', output: { taskId: task.id, taskNumber: task.number, title }, meta: { taskId: task.id, ...assigneeMeta } };
 };
 
 export const EXECUTORS: Record<WorkflowNode['kind'], Executor> = {

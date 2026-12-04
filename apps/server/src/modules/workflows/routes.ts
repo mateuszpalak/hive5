@@ -19,6 +19,7 @@ import { loadWorkflowCatalog } from './catalog.ts';
 import { generateDraft } from './draft.ts';
 import { cleanRuleSet, gateRuleSetSchema } from './gate-rules.ts';
 import { approvalChanges, normalizeGraph, validateGraph } from './graph.ts';
+import { isRunParticipant, restrictRunView } from './participants.ts';
 import type { WorkflowsModule } from './service.ts';
 import * as store from './store.ts';
 import { TEMPLATES } from './templates.ts';
@@ -104,9 +105,27 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
   const isRunPrincipal = (run: { startedByKind: string; startedById: Id | null; actingUserId: Id | null }, userId: Id) =>
     (run.startedByKind === 'user' && run.startedById === userId) || run.actingUserId === userId;
 
-  async function runDetail(runId: Id, viewerId?: Id) {
+  /**
+   * PLQ-608 (D66, PLQ-604 c1): the run page for a participant; everyone else in the org (admins
+   * included) gets the run's existence and status only (`restricted`), admins also its error.
+   */
+  async function runDetail(req: FastifyRequest, runId: Id) {
+    const viewerId = auth.user(req).id;
+    const { run: row0, role } = await loadRun(req, runId);
     const view = await mod.engine.view(runId);
     if (!view) throw notFound(sm('runNotFound'));
+    if (!(await isRunParticipant(ctx, row0, viewerId))) {
+      const def = await store.getDefinition(ctx.db, view.workflowId);
+      return {
+        run: restrictRunView(view, { showError: isAdmin(role) }),
+        graph: await mod.engine.graphFor(view.workflowId, view.workflowVersion),
+        approvals: [],
+        artifacts: [],
+        gateAccess: {},
+        workflow: def ? { id: def.id, name: def.name, version: def.version, slug: def.slug } : null,
+        restricted: true as const,
+      };
+    }
     const [graph, approvals, artifacts, versions, row] = await Promise.all([
       mod.engine.graphFor(view.workflowId, view.workflowVersion),
       store.listApprovals(ctx.db, runId),
@@ -116,7 +135,7 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
     ]);
     // v3: why the viewer may (not) decide on each open gate: the UI explains it
     const gateAccess: Record<Id, { canDecide: boolean; canApprove: boolean; reason: string | null }> = {};
-    if (viewerId && row) {
+    if (row) {
       for (const a of approvals) if (a.status === 'pending') gateAccess[a.id] = await mod.engine.gateAccess(a, row, viewerId);
     }
     return { run: view, graph, approvals, artifacts, gateAccess, workflow: versions ? { id: versions.id, name: versions.name, version: versions.version, slug: versions.slug } : null };
@@ -316,11 +335,13 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
 
   app.get('/runs', member, async (req) => {
     const org = auth.org(req);
+    const viewerId = auth.user(req).id;
     const q = z
       .object({
         workflowId: uuid.optional(),
         taskId: uuid.optional(),
-        projectId: uuid.optional(),
+        /** PLQ-608 (D66 e2): a project, or `none` = runs without a project */
+        projectId: z.union([uuid, z.literal('none')]).optional(),
         status: z.enum(['pending', 'running', 'blocked', 'succeeded', 'failed', 'cancelled', 'active']).optional(),
         limit: z.coerce.number().int().min(1).max(200).optional(),
         before: z.string().datetime({ offset: true }).optional(),
@@ -330,22 +351,28 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
       orgId: org.id,
       ...(q.workflowId ? { workflowId: q.workflowId } : {}),
       ...(q.taskId ? { taskId: q.taskId } : {}),
-      ...(q.projectId ? { projectId: q.projectId } : {}),
+      ...(q.projectId ? { projectId: q.projectId === 'none' ? null : q.projectId } : {}),
       ...(q.status === 'active' ? { statuses: ['pending', 'running', 'blocked'] } : q.status ? { status: q.status } : {}),
       ...(q.limit ? { limit: q.limit } : {}),
       ...(q.before ? { before: q.before } : {}),
+      viewerId,
     });
     const open = await store.openStepsOfRuns(
       ctx.db,
       rows.filter((r) => r.status === 'blocked').map((r) => r.id),
     );
-    return { runs: rows.map((r) => store.toRunView(r, [], r.workflowName, [], open.get(r.id) ?? [])) };
+    // PLQ-608 (D66, c1): every member sees that a run exists and its status; the rest only participants
+    return {
+      runs: rows.map((r) => {
+        const view = store.toRunView(r, [], r.workflowName, [], open.get(r.id) ?? []);
+        return r.participant ? view : restrictRunView(view, { showError: isAdmin(org.role) });
+      }),
+    };
   });
 
   app.get('/runs/:runId', member, async (req) => {
     const { runId } = runParams.parse(req.params);
-    await loadRun(req, runId);
-    return runDetail(runId, auth.user(req).id);
+    return runDetail(req, runId);
   });
 
   app.post('/runs/:runId/approvals/:nodeId', member, async (req) => {
@@ -361,7 +388,7 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
       ...(body.checkedCriteria ? { checkedCriteria: body.checkedCriteria } : {}),
       actingUserId: user.id,
     });
-    return runDetail(runId, user.id);
+    return runDetail(req, runId);
   });
 
   /** v3: tick / untick an acceptance criterion of the gate's checklist. */
@@ -371,7 +398,7 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
     await loadRun(req, runId);
     const body = criterionBody.parse(req.body);
     await mod.engine.setGateCriterion({ runId, nodeId, itemId: body.itemId, checked: body.checked, actingUserId: user.id });
-    return runDetail(runId, user.id);
+    return runDetail(req, runId);
   });
 
   /**
@@ -393,16 +420,15 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
     const ownerId = agent.ownerId ?? agent.authorId ?? null;
     if (ownerId !== user.id && !roleAtLeast(org.role, 'admin')) throw forbidden(sm('onlyAgentOwnerAdminRecordAgent'));
     await mod.engine.decideGateAsAgent({ runId, nodeId, agentId: agent.id, decision: body.decision, ...(body.comment ? { comment: body.comment } : {}) });
-    return runDetail(runId, user.id);
+    return runDetail(req, runId);
   });
 
   /** v3: re-evaluate the gate's rules card now (fresh CI status). */
   app.post('/runs/:runId/approvals/:nodeId/rules/refresh', member, async (req) => {
     const { runId, nodeId } = nodeParams.parse(req.params);
-    const user = auth.user(req);
     await loadRun(req, runId);
     await mod.engine.refreshGate({ runId, nodeId, freshCi: true });
-    return runDetail(runId, user.id);
+    return runDetail(req, runId);
   });
 
   app.post('/runs/:runId/steps/:nodeId/complete', member, async (req) => {
@@ -431,7 +457,7 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
     } else {
       await mod.engine.completeHumanTask({ runId, nodeId, actingUserId: user.id, ...(body.comment ? { comment: body.comment } : {}), ...(body.failed ? { failed: true } : {}) });
     }
-    return runDetail(runId, auth.user(req).id);
+    return runDetail(req, runId);
   });
 
   /** "Review manually": decide a needs_review step (Retry / Mark as done / Reject). */
@@ -443,7 +469,7 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
     if (!isRunPrincipal(run, user.id) && !isAdmin(role)) throw forbidden(sm('stepReviewedPersonWhoStartedRun'));
     const body = reviewBody.parse(req.body ?? {});
     await mod.engine.reviewStep({ runId, nodeId, decision: body.decision, ...(body.comment ? { comment: body.comment } : {}), actingUserId: user.id });
-    return runDetail(runId, auth.user(req).id);
+    return runDetail(req, runId);
   });
 
   /**
@@ -459,7 +485,7 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
     if (!isRunPrincipal(run, user.id) && !isAdmin(role)) throw forbidden(sm('decisionChosenByStarterOrAdmin'));
     const body = z.object({ key: z.enum(CHOICE_KEYS), comment: z.string().max(2000).optional() }).parse(req.body ?? {});
     await mod.engine.chooseOption({ runId, nodeId, key: body.key, actingUserId: user.id, ...(body.comment ? { comment: body.comment } : {}) });
-    return runDetail(runId, user.id);
+    return runDetail(req, runId);
   });
 
   /** PLQ-541 (D52): "Skip this reviewer" on a multi-model review step that waits for a blocked reviewer. */
@@ -472,7 +498,7 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
     if (!isRunPrincipal(run, user.id) && !isAdmin(role)) throw forbidden(sm('onlyStarterOrAdminSkipsReviewer'));
     const body = z.object({ index: z.number().int().min(0).max(2) }).parse(req.body ?? {});
     await mod.engine.skipReviewer({ runId, nodeId, index: body.index, actingUserId: user.id });
-    return runDetail(runId, user.id);
+    return runDetail(req, runId);
   });
 
   app.post('/runs/:runId/cancel', member, async (req) => {
@@ -483,7 +509,7 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
     if (!isStarter && role === 'member') throw forbidden(sm('onlyStarterOrAdminCancels'));
     const body = z.object({ reason: z.string().max(500).optional() }).parse(req.body ?? {});
     await mod.engine.cancelRun({ runId, actingUserId: user.id, ...(body.reason ? { reason: body.reason } : {}) });
-    return runDetail(runId, auth.user(req).id);
+    return runDetail(req, runId);
   });
 
   app.post('/runs/:runId/retry', member, async (req) => {
@@ -492,13 +518,15 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
     const { run, role } = await loadRun(req, runId);
     if (!isRunPrincipal(run, user.id) && !isAdmin(role)) throw forbidden(sm('onlyStarterOrAdminRetries'));
     await mod.engine.retryRun({ runId, actingUserId: user.id });
-    return runDetail(runId, auth.user(req).id);
+    return runDetail(req, runId);
   });
 
   app.post('/runs/:runId/artifacts', member, async (req, reply) => {
     const { runId } = runParams.parse(req.params);
     const user = auth.user(req);
-    await loadRun(req, runId);
+    const { run } = await loadRun(req, runId);
+    // PLQ-608 (D66): only a participant adds to what the run produced
+    if (!(await isRunParticipant(ctx, run, user.id))) throw forbidden(sm('runPrivateParticipantsOnly'));
     const body = z.object({ name: z.string().trim().min(1).max(80), title: z.string().trim().min(1).max(200).optional(), body: z.string().min(1).max(200_000) }).parse(req.body);
     const artifact = await mod.engine.saveArtifact({
       runId,
@@ -641,7 +669,7 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
     const { run, role } = await loadRun(req, runId);
     if (!isRunPrincipal(run, user.id) && !isAdmin(role)) throw forbidden(sm('onlyStarterOrAdminRetries'));
     if (!(await mod.engine.retryRunnerHold({ runId, nodeId, actingUserId: user.id }))) throw new HttpError(409, 'not_waiting', sm('stepNotWaitingRunner'));
-    return runDetail(runId, user.id);
+    return runDetail(req, runId);
   });
 
   app.post('/:id/duplicate', member, async (req, reply) => {

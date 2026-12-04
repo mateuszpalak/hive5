@@ -143,7 +143,7 @@ content: prompt, transcript, events, tool calls and output, result, diffs and re
 |---|---|---|
 | decision and docs | done | PLQ-606 |
 | participant rule (no admin or org-level access), `agent.run.finished`, status line, Dashboard / chat summaries, automation trigger, "Private: you see usage and cost" in the web | planned; today `access.ts` still lets channel readers, admins and (for task, workflow and automation runs) every org member read content | PLQ-607 |
-| workflow run list per project, run page and live topic for participants | planned; today every org member | PLQ-608 |
+| workflow run list per project, run page and live topic for participants | done (status-only view and "Private" chip for everyone else; admins also see the error) | PLQ-608 |
 | `agent_runs.project_id` and the project filter on every list | planned; today the project is only in `context` | PLQ-609 |
 | memories with project and source run, DM confirmation | planned | PLQ-610 |
 | sharing a run (migration 285) | planned | later PR |

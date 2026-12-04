@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { ArrowRight, CircleDashed, History, ListChecks, Copy, MoreHorizontal, Pencil, Play, Plus, ShieldCheck, Store, Trash2, Workflow } from 'lucide-react';
 import type { Id, WorkflowNodeKind } from '@hive/contracts';
@@ -284,7 +284,7 @@ export function WorkflowsPage() {
   const search = useSearch({ strict: false }) as { tab?: Tab; status?: string };
   const tab: Tab = search.tab === 'runs' || search.tab === 'approvals' ? search.tab : 'workflows';
   const workflows = useWorkflows();
-  const { user } = useSession();
+  const { user, project, projects } = useSession();
   const approvals = usePendingApprovals();
   const catalog = useCatalog();
   const memberName = (id: string) => catalog.data?.members.find((m) => m.id === id)?.name ?? tr('user');
@@ -292,6 +292,9 @@ export function WorkflowsPage() {
   const [running, setRunning] = useState<WorkflowListItem | null>(null);
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState(search.status ?? '');
+  // PLQ-608 (D66, e1): the run list shows the current project by default
+  const [runsProject, setRunsProject] = useState<Id | 'none' | ''>(project?.id ?? '');
+  useEffect(() => setRunsProject(project?.id ?? ''), [project?.id]);
   const filtered = (workflows.data ?? []).filter((w) => !query || `${w.name} ${w.description}`.toLowerCase().includes(query.toLowerCase()));
 
   return (
@@ -323,14 +326,27 @@ export function WorkflowsPage() {
       {tab === 'runs' && (
         <SectionToolbar
           filters={
-            <Select aria-label={tr('filterStatus')} controlSize="sm" className="w-auto" value={status} onChange={(e) => setStatus(e.target.value)}>
-              <option value="">{tr('allStatuses')}</option>
-              <option value="active">{tr('active')}</option>
-              <option value="blocked">{tr('waitingForADecision3')}</option>
-              <option value="succeeded">{tr('finished')}</option>
-              <option value="failed">{tr('error')}</option>
-              <option value="cancelled">{tr('cancelled')}</option>
-            </Select>
+            <>
+              {projects.length > 0 && (
+                <Select aria-label={tr('filterProject')} controlSize="sm" className="w-auto" value={runsProject} onChange={(e) => setRunsProject(e.target.value)}>
+                  <option value="">{tr('allProjects')}</option>
+                  <option value="none">{tr('noProjectRuns')}</option>
+                  {projects.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </Select>
+              )}
+              <Select aria-label={tr('filterStatus')} controlSize="sm" className="w-auto" value={status} onChange={(e) => setStatus(e.target.value)}>
+                <option value="">{tr('allStatuses')}</option>
+                <option value="active">{tr('active')}</option>
+                <option value="blocked">{tr('waitingForADecision3')}</option>
+                <option value="succeeded">{tr('finished')}</option>
+                <option value="failed">{tr('error')}</option>
+                <option value="cancelled">{tr('cancelled')}</option>
+              </Select>
+            </>
           }
         />
       )}
@@ -367,7 +383,7 @@ export function WorkflowsPage() {
           ))}
         {tab === 'runs' && (
           <div className="space-y-4">
-            <RunsList filter={status ? { status } : {}} />
+            <RunsList filter={{ ...(status ? { status } : {}), ...(runsProject ? { projectId: runsProject } : {}) }} />
           </div>
         )}
         {tab === 'approvals' &&
