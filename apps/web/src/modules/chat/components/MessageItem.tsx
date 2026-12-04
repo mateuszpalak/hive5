@@ -1,25 +1,9 @@
 import { memo, useEffect, useRef, useState } from 'react';
-import {
-  AlarmClock,
-  BookmarkPlus,
-  CircleStop,
-  ClipboardCopy,
-  Copy,
-  CornerDownRight,
-  Gauge,
-  ListChecks,
-  ListTodo,
-  MessageSquareReply,
-  MoreHorizontal,
-  PauseCircle,
-  Pencil,
-  SmilePlus,
-  Trash2,
-} from 'lucide-react';
+import { CornerDownRight, Gauge, ListChecks, MessageSquareReply, MoreHorizontal, PauseCircle, SmilePlus } from 'lucide-react';
 import type { Id } from '@hive/contracts';
 import { HandoffButton, markdownToPlain, ModuleSlot, systemMessageBody, useServerCapability, useSession } from '@/shell';
 import { ChatProfileLink } from './ProfileLink';
-import { Avatar, Button, cn, Menu, toast, type MenuItem } from '@/ui';
+import { Avatar, Button, cn, Menu, toast } from '@/ui';
 import { fullDateLabel, replyLabel, timeLabel, type NameLookup } from '../format';
 import { fromMarkup } from '../mentions';
 import { AttachmentList } from '../attachments/AttachmentList';
@@ -35,6 +19,7 @@ import { MessageBody } from './MessageBody';
 import { RoutedNote } from './RoutedNote';
 import { chatComponentMessages } from './messages';
 import { MessageActionsSheet } from './MessageActionsSheet';
+import { messageMenuItems, type MessageMenuActions } from './message-menu';
 import { useLongPress } from './long-press';
 
 const { t: tr } = chatComponentMessages;
@@ -283,26 +268,26 @@ export const MessageItem = memo(function MessageItem({
     );
   }
 
-  const menu: MenuItem[] = [
-    ...(actions.onReply && !inThread ? [{ label: tr('message.replyInThread'), icon: <MessageSquareReply />, onSelect: () => actions.onReply!(m) }] : []),
-    ...(actions.onRemind ? [{ label: tr('message.remind'), icon: <AlarmClock />, onSelect: () => actions.onRemind!(m) }] : []),
-    { label: tr('message.createTask'), icon: <ListTodo />, onSelect: () => actions.onCreateTask(m) },
-    { label: tr('message.saveKnowledge'), icon: <BookmarkPlus />, onSelect: () => actions.onSaveKnowledge(m) },
-    { label: tr('message.copyLink'), icon: <Copy />, onSelect: () => actions.onCopyLink(m) },
-    ...(streaming && canWrite ? [{ label: tr('message.stopReply'), icon: <CircleStop />, onSelect: () => actions.onCancelAgent(m) }] : []),
-    ...(mine || canModerate ? [{ type: 'separator' as const }] : []),
-    ...(mine && !m.pending ? [{ label: tr('message.edit'), icon: <Pencil />, onSelect: () => setEditing(true) }] : []),
-    ...((mine || canModerate) && !m.pending ? [{ label: tr('message.delete'), icon: <Trash2 />, danger: true, onSelect: () => actions.onDelete(m) }] : []),
-  ];
-
   const copyText = () => {
     void navigator.clipboard
       ?.writeText(fromMarkup(m.body).text)
       .then(() => toast.success(tr('message.textCopied')))
       .catch(() => toast.error(tr('message.textCopyFailed')));
   };
-  // the sheet also offers "Copy text": a long press there cannot select it
-  const sheetItems: MenuItem[] = m.body ? [{ label: tr('message.copyText'), icon: <ClipboardCopy />, onSelect: copyText }, ...menu] : menu;
+  const menuActions: MessageMenuActions = {
+    ...(m.body ? { copyText } : {}),
+    ...(actions.onReply && !inThread ? { replyInThread: () => actions.onReply!(m) } : {}),
+    ...(actions.onRemind ? { remind: () => actions.onRemind!(m) } : {}),
+    createTask: () => actions.onCreateTask(m),
+    saveKnowledge: () => actions.onSaveKnowledge(m),
+    copyLink: () => actions.onCopyLink(m),
+    ...(streaming && canWrite ? { stopReply: () => actions.onCancelAgent(m) } : {}),
+    ...(mine && !m.pending ? { edit: () => setEditing(true) } : {}),
+    ...((mine || canModerate) && !m.pending ? { delete: () => actions.onDelete(m) } : {}),
+  };
+  // the hover toolbar has its own "Reply in thread"; the touch sheet has no toolbar, so it holds everything
+  const menu = messageMenuItems(menuActions, 'menu');
+  const sheetItems = messageMenuItems(menuActions, 'sheet');
   const myReactions = reactions.filter((r) => r.userIds.includes(user.id)).map((r) => r.emoji);
 
   return (
