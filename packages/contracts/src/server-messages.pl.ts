@@ -209,6 +209,7 @@ export const SERVER_MESSAGES_PL: ServerTranslation<typeof SERVER_MESSAGES_EN> = 
   couldNotRemoveWorktree: 'Nie udało się usunąć worktree: {error}',
   pollingUnavailable: 'Odpytywanie jest niedostępne',
   integrationNotAvailable: 'Integracja "{slug}" jest niedostępna',
+  sentryMappingInProjects: 'Projekt Sentry dla projektu Hive5 ustawisz w Projektach (w repozytorium albo w samym projekcie). Starsze powiązania tutaj można tylko usunąć',
   installedVersionAppDoesNotSupport: 'Zainstalowana wersja aplikacji "{name}" nie obsługuje odpytywania; zaktualizuj ją w Marketplace',
   fieldMustText: 'Pole "{key}" musi być tekstem',
   invalidIntegrationSettings: 'Nieprawidłowe ustawienia integracji',

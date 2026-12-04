@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
-import { ArrowLeft, ArrowUpCircle, CheckCircle2, Download, FileText, History, LayoutTemplate, Layers, Pencil, Settings2, Trash2, TriangleAlert } from 'lucide-react';
+import { ArrowLeft, ArrowUpCircle, ArrowUpRight, CheckCircle2, Download, FileText, History, LayoutTemplate, Layers, Pencil, Settings2, Trash2, TriangleAlert } from 'lucide-react';
 import { ApiError, useSession } from '@/shell';
 import { Badge, Button, Collapse, ConfirmDialog, EmptyState, FullPageSpinner, Select, Switch, Tabs, cn, toast, type TabItem } from '@/ui';
 import { useItem, usePatchInstallation, useUninstall } from './api';
@@ -45,14 +45,19 @@ function ItemDetail({ item, onVersion }: { item: CatalogItemDetail; onVersion: (
   const { hasRole } = useSession();
   const navigate = useNavigate();
   const isAdmin = hasRole('admin');
+  // PLQ-599 (PLQ-596 d1): an app's settings live only in Settings → Integrations; its page keeps
+  // install, uninstall, on/off and the version, and links there instead of a "Settings" tab
+  const appSettingsElsewhere = item.kind === 'app';
   // ?tab=settings (link from the "needs configuration" banner of an automation)
-  const [tab, setTab] = useState<Tab>(() => (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('tab') === 'settings' ? 'settings' : 'overview'));
+  const [tab, setTab] = useState<Tab>(() =>
+    typeof window !== 'undefined' && !appSettingsElsewhere && new URLSearchParams(window.location.search).get('tab') === 'settings' ? 'settings' : 'overview',
+  );
   const [dialog, setDialog] = useState<null | 'install' | 'update' | 'uninstall' | 'channel'>(null);
   const uninstall = useUninstall();
   const patch = usePatchInstallation();
   const installed = item.installed;
   const viewingOther = item.version !== item.latestVersion;
-  const hasSettings = installed && (item.kind === 'app' || item.kind === 'provider' || item.kind === 'automation');
+  const hasSettings = installed && (item.kind === 'provider' || item.kind === 'automation');
 
   const tabs: TabItem<Tab>[] = [
     { id: 'overview', label: tr('description'), icon: <FileText /> },
@@ -153,6 +158,17 @@ function ItemDetail({ item, onVersion }: { item: CatalogItemDetail; onVersion: (
                   />
                 </div>
               )}
+              {isAdmin && appSettingsElsewhere && (
+                <Link
+                  to="/settings"
+                  search={{ tab: 'automations-integrations' } as never}
+                  className="inline-flex items-center justify-center gap-1.5 text-sm font-medium text-link hover:text-link-hover hover:underline"
+                >
+                  <Settings2 className="size-3.5" aria-hidden />
+                  {tr('appSettingsInIntegrations')}
+                  <ArrowUpRight className="size-3.5" aria-hidden />
+                </Link>
+              )}
               {isAdmin && (
                 <Button variant="ghost" className="text-danger" icon={<Trash2 className="size-4" />} onClick={() => setDialog('uninstall')}>
                   {tr('uninstall')}
@@ -186,7 +202,7 @@ function ItemDetail({ item, onVersion }: { item: CatalogItemDetail; onVersion: (
         {tab === 'deps' && <DependenciesTab item={item} />}
         {tab === 'changelog' && <ChangelogTab item={item} />}
         {tab === 'files' && <FilesTab item={item} />}
-        {tab === 'settings' && hasSettings && <SettingsForm kind={item.kind} slug={item.slug} canTest={item.kind === 'app'} />}
+        {tab === 'settings' && hasSettings && <SettingsForm kind={item.kind} slug={item.slug} />}
       </div>
 
       {(dialog === 'install' || dialog === 'update') && (

@@ -209,6 +209,7 @@ export const SERVER_MESSAGES_EN = {
   couldNotRemoveWorktree: 'Could not remove the worktree: {error}',
   pollingUnavailable: 'Polling is unavailable',
   integrationNotAvailable: 'Integration "{slug}" is not available',
+  sentryMappingInProjects: 'The Sentry project of a Hive5 project is set in Projects (a repository or the project itself). Older mappings here can only be removed',
   installedVersionAppDoesNotSupport: 'The installed version of the app "{name}" does not support polling; update it in the Marketplace',
   fieldMustText: 'The field "{key}" must be text',
   invalidIntegrationSettings: 'Invalid integration settings',

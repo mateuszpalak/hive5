@@ -32,8 +32,9 @@ export const projectMessages = defineMessages(
     'edit.linearTeamHelp': 'A legacy setting. You now assign a Linear team to a board (Tasks → Boards); this field only works when no board has this team.',
     'edit.linearProject': 'Linear: project (ID)',
     'edit.sentryProject': 'Sentry: project (slug)',
-    'edit.sentryHelpRepos': 'For the whole project. You set the Sentry project of a single repository in the Repositories section; that one wins.',
-    'edit.sentryHelp': 'Errors from this Sentry project go to this Hive5 project',
+    'edit.sentryHelpRepos':
+      'For the whole project. Order for a Sentry project: a repository with that Sentry project (Repositories section) first, then this setting. An older mapping left in Settings → Integrations goes before both until it is removed.',
+    'edit.sentryHelp': 'Errors from this Sentry project go to this Hive5 project. An older mapping left in Settings → Integrations goes first until it is removed.',
     'edit.linearBoardsNote': 'You assign a Linear team to a board in Tasks → Boards: issues of that team land on that board.',
     'edit.githubTokenNote': 'You set the GitHub token (for private repositories and pushing branches) in Integrations → GitHub.',
     'edit.archiveConfirm': 'Archive project “{name}”?',
@@ -125,8 +126,9 @@ export const projectMessages = defineMessages(
     'edit.linearTeamHelp': 'Dawne ustawienie. Zespół Linear przypisujesz teraz do tablicy (Zadania → Tablice); to pole działa tylko, gdy żadna tablica nie ma tego zespołu.',
     'edit.linearProject': 'Linear: projekt (ID)',
     'edit.sentryProject': 'Sentry: projekt (slug)',
-    'edit.sentryHelpRepos': 'Dla całego projektu. Projekt Sentry jednego repozytorium ustawisz w sekcji Repozytoria; ma on pierwszeństwo.',
-    'edit.sentryHelp': 'Błędy z tego projektu Sentry trafiają do tego projektu Hive5',
+    'edit.sentryHelpRepos':
+      'Dla całego projektu. Kolejność dla projektu Sentry: najpierw repozytorium z tym projektem Sentry (sekcja Repozytoria), potem to ustawienie. Starsze powiązanie pozostawione w Ustawienia → Integracje ma pierwszeństwo przed oboma, dopóki go nie usuniesz.',
+    'edit.sentryHelp': 'Błędy z tego projektu Sentry trafiają do tego projektu Hive5. Starsze powiązanie pozostawione w Ustawienia → Integracje ma pierwszeństwo, dopóki go nie usuniesz.',
     'edit.linearBoardsNote': 'Zespół Linear przypisujesz do tablicy w Zadania → Tablice: zgłoszenia tego zespołu trafiają na tę tablicę.',
     'edit.githubTokenNote': 'Token GitHub (dla prywatnych repozytoriów i wypychania gałęzi) ustawisz w Integracje → GitHub.',
     'edit.archiveConfirm': 'Zarchiwizować projekt „{name}”?',
