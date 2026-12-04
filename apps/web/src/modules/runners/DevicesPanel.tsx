@@ -12,6 +12,7 @@ import { OrcaToggle } from './OrcaSettings';
 import { RexToggles } from './RexSettings';
 import { DeviceSandboxSummary } from './SandboxSettings';
 import { formatUserCode, pairCodeFromUrl } from './pairing';
+import { DeviceLoginRow, useDeviceProviderLogins } from './ProviderLogin';
 import { ThisDeviceCard } from './ThisDevice';
 import { HostClaimCard } from './HostRunner';
 import { runnersMessages } from './messages';
@@ -44,6 +45,9 @@ export function DevicesPanel() {
   const preferred = usePreferredDevice();
   const setPreferred = useSetPreferredDevice();
   const revoke = useRevokeDevice();
+  // PLQ-589: the Claude login of the person's own remote devices (and a button to log them in)
+  const remoteLogin = (devices.data ?? []).some((d) => d.ownerId === user.id && d.online && d.providerLogin !== undefined);
+  const providerLogins = useDeviceProviderLogins(remoteLogin);
   const localDevice = useQuery({ queryKey: ['runners', 'local', 'binding'], queryFn: () => platform.localDevice(), enabled: platform.kind === 'desktop', staleTime: 30_000 });
 
   const closePairing = () => {
@@ -113,6 +117,8 @@ export function DevicesPanel() {
                       {[d.os || null, d.runnerVersion ? t('devices.runner', { version: d.runnerVersion }) : null, t('devices.lastOnline', { when: ago(d.lastSeenAt) })].filter(Boolean).join(' · ')}
                     </p>
                     <DeviceSandboxSummary device={d} mine={mine} />
+                    {/* this computer logs in with its own button (This device card, PLQ-587) */}
+                    {mine && !here && <DeviceLoginRow device={d} login={providerLogins.data?.find((l) => l.deviceId === d.id)} />}
                     {mine && herdr && <HerdrToggles device={d} here={here} />}
                     {mine && orca && <OrcaToggle device={d} />}
                     {mine && rex && <RexToggles device={d} />}

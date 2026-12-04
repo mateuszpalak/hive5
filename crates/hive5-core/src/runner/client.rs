@@ -255,6 +255,10 @@ struct Runner {
     result_snapshots: bool,
     /// PLQ-576: the server takes `device.providers` (this device's provider logins)
     provider_status: bool,
+    /// PLQ-589: the server drives a provider login on this device (`provider.login.*`, §10.10)
+    provider_login: bool,
+    /// the provider login running on this device (at most one; it ends with the connection)
+    logins: Arc<crate::provider_login::Logins>,
     /// server attach id → daemon live attachment id (owner `runner`)
     live: Arc<std::sync::Mutex<HashMap<String, String>>>,
 }
@@ -311,6 +315,8 @@ pub async fn run(d: Arc<Daemon>, shared: Arc<RunnerShared>, mut stop: watch::Rec
         orca_handoff: false,
         result_snapshots: false,
         provider_status: false,
+        provider_login: false,
+        logins: Arc::default(),
         live: Arc::default(),
     };
     r.update_active();
@@ -454,6 +460,7 @@ impl Runner {
         self.orca_handoff = server_has("orca_handoff");
         self.result_snapshots = server_has("result_snapshots");
         self.provider_status = server_has("provider_status");
+        self.provider_login = server_has("provider_login");
         if let Some(id) = hello.get("deviceId").and_then(Value::as_str) {
             self.shared.set_device(id);
             if self.cfg.device_id.as_deref() != Some(id) {
@@ -486,7 +493,8 @@ impl Runner {
                 "orca_handoff",
                 "judge",
                 "result_snapshots",
-                "provider_status"
+                "provider_status",
+                "provider_login"
             ]);
             // PLQ-554: what a job with the sandbox on gets here (the device page shows it)
             let sb = crate::runner::sandbox::status(self.d.cfg.isolation.sandbox, &self.d.caps);
@@ -555,6 +563,8 @@ impl Runner {
             self.save_if_dirty();
         };
         self.ws_tx = None;
+        // a provider login belongs to this connection: nobody can finish it once the server is gone
+        self.logins.cancel_all();
         // live herdr views belong to this connection: the server forgets them when it drops
         self.d.herdr_live.close_owner(LIVE_OWNER);
         self.live.lock().unwrap_or_else(|e| e.into_inner()).clear();
@@ -926,6 +936,7 @@ impl Runner {
             }
             "claude.list" | "claude.read" => self.on_claude_request(t, &v),
             "judge.start" => self.on_judge(&v),
+            "provider.login.start" | "provider.login.complete" | "provider.login.cancel" => self.on_provider_login(t, &v),
             "orca.handoff" => self.on_orca_handoff(&v),
             "review.git" => self.on_review_git(&v),
             "local.attach" | "local.input" | "local.resize" | "local.detach" => self.on_live(t, &v),
@@ -1124,6 +1135,65 @@ impl Runner {
                 let _ = tx.send(Message::Text(msg.to_string().into()));
             }
         });
+    }
+
+    /// `provider.login.start` / `complete` / `cancel` (§10.10, PLQ-589): the owner signs this
+    /// device in to a provider from Hive5. Only the sign-in URL goes out (`provider.login.url`) and
+    /// only the claude.ai code comes in; the credentials stay on the device. The outcome is one
+    /// `provider.login.done`, then (on success) the provider report of §10.9.
+    fn on_provider_login(&self, t: &str, v: &Value) {
+        use crate::provider_login::{done_error, valid_login_id, Code, LoginError};
+        let login_id = v.get("loginId").and_then(Value::as_str).unwrap_or("").to_string();
+        if !self.provider_login || !valid_login_id(&login_id) {
+            return;
+        }
+        let Some(tx) = self.ws_tx.clone() else { return };
+        let send = |tx: &mpsc::UnboundedSender<Message>, msg: Value| {
+            let _ = tx.send(Message::Text(msg.to_string().into()));
+        };
+        match t {
+            "provider.login.start" => {
+                let provider = v.get("provider").and_then(Value::as_str).unwrap_or("claude").to_string();
+                let (d, logins, report) = (self.d.clone(), self.logins.clone(), self.provider_status);
+                tokio::spawn(async move {
+                    let (d2, tx2, id2) = (d.clone(), tx.clone(), login_id.clone());
+                    let on_done = move |outcome: crate::provider_login::Outcome| {
+                        let msg = match &outcome {
+                            Ok(()) => json!({"t": "provider.login.done", "loginId": id2, "ok": true}),
+                            Err(e) => done_error(&id2, e),
+                        };
+                        let _ = tx2.send(Message::Text(msg.to_string().into()));
+                        if outcome.is_ok() && report {
+                            // the server sees the new login at once (§10.9)
+                            tokio::spawn(async move {
+                                if let Some(msg) = crate::provider_status::report(&d2).await {
+                                    let _ = tx2.send(Message::Text(msg.to_string().into()));
+                                }
+                            });
+                        }
+                    };
+                    match logins.start(&d, &login_id, &provider, on_done).await {
+                        Ok(s) => send(&tx, json!({"t": "provider.login.url", "loginId": login_id, "url": s.url, "expiresAt": s.expires_at})),
+                        Err(e) => send(&tx, done_error(&login_id, &e)),
+                    }
+                });
+            }
+            "provider.login.complete" => {
+                let code = v.get("code").and_then(Value::as_str).unwrap_or("");
+                if let Err(e) = self.logins.complete(&login_id, code) {
+                    // a code that never reached the CLI ends the login: the owner starts again
+                    if e.code != Code::NotWaiting {
+                        self.logins.cancel(&login_id);
+                    }
+                    send(&tx, done_error(&login_id, &e));
+                }
+            }
+            _ => {
+                if !self.logins.cancel(&login_id) {
+                    send(&tx, done_error(&login_id, &LoginError { code: Code::NotWaiting, message: "No login with this id is running".into() }));
+                }
+            }
+        }
     }
 
     /// `review.git` (§10.8, PLQ-572): a git operation of a result review in one of this device's

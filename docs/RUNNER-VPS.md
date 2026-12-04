@@ -325,7 +325,8 @@ trust anchor is the hive5.run domain (HTTPS) and the R2 bucket's credentials.
   `schema/hive5-core.openrpc.json`, which a test compares). Bump the minor version whenever the
   runner protocol or the daemon's JSON-RPC gains something a server or the desktop relies on;
   0.3.0 is the D60 protocol (`judge`, `result_snapshots` with `review.git` / `run.snapshot`,
-  `provider_status` with `device.providers`).
+  `provider_status` with `device.providers`); 0.4.0 adds `provider_login` (`provider.login.*`, the
+  owner signs the device in to Claude from Hive5, PLQ-589, HIVE5-CORE.md §10.10).
 - A bump matters beyond the label: a starting daemon (and the desktop app) reuses a running
   hive5-core whose version is the same or newer (`process.rs` `take_over`, `HIVE5-CORE.md` §12),
   so without a bump a new sidecar keeps an old daemon running.

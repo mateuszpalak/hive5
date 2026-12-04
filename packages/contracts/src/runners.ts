@@ -233,6 +233,11 @@ export interface Device {
    * sandbox on. null = offline, or a runner older than PLQ-554 (no sandbox by default there).
    */
   sandboxStatus?: DeviceSandboxStatus | null;
+  /**
+   * PLQ-589: can the owner sign this device in to a provider from Hive5 (`provider_login`)?
+   * null = offline (unknown); false = its hive5-core is older (update the device). Absent on older servers.
+   */
+  providerLogin?: boolean | null;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -803,6 +808,8 @@ export const RUNNER_FEATURES = [
   'result_snapshots',
   /** PLQ-576 (D60): the device reports its own provider logins (`device.providers`); the server keeps none */
   'provider_status',
+  /** PLQ-589 (D64 f1, 4a): the owner signs the device in to a provider from Hive5 (`provider.login.*`); credentials stay on the device */
+  'provider_login',
 ] as const;
 export type RunnerFeature = (typeof RUNNER_FEATURES)[number];
 
@@ -856,6 +863,107 @@ export const deviceProviderReportSchema = z.object({
   error: z.string().max(500).optional(),
 });
 export type DeviceProviderReport = z.infer<typeof deviceProviderReportSchema>;
+
+// ---------------------------------------------------------------------------------------------
+// Provider login on a device, driven from Hive5 (PLQ-589, D64 f1 step 4a, D60; HIVE5-CORE.md §10.10)
+// ---------------------------------------------------------------------------------------------
+
+/** providers a device can sign in to from Hive5 */
+export const DEVICE_PROVIDER_LOGIN_PROVIDERS = ['claude'] as const;
+export type DeviceProviderLoginProvider = (typeof DEVICE_PROVIDER_LOGIN_PROVIDERS)[number];
+
+/** bounds of a device login (the same on the device: `crates/hive5-core/src/provider_login.rs`) */
+export const DEVICE_PROVIDER_LOGIN_LIMITS = {
+  /** a started login stays valid this long */
+  ttlMs: 10 * 60_000,
+  /** the device has this long to hand out the sign-in URL */
+  urlTimeoutMs: 30_000,
+  /** after the code was typed, the CLI has this long to confirm */
+  confirmTimeoutMs: 90_000,
+  /** longest code accepted */
+  codeChars: 2048,
+} as const;
+
+/** why a device login did not finish (`provider.login.done.code`); `offline` / `outdated` are the server's own */
+export const DEVICE_PROVIDER_LOGIN_ERROR_CODES = [
+  'invalid',
+  'unsupported',
+  'unavailable',
+  'no_link',
+  'not_waiting',
+  'expired',
+  'refused',
+  'cancelled',
+  'failed',
+  'offline',
+  'outdated',
+  'timeout',
+] as const;
+export type DeviceProviderLoginErrorCode = (typeof DEVICE_PROVIDER_LOGIN_ERROR_CODES)[number];
+
+/**
+ * Hosts a sign-in URL from a device may point to. The device's answer is untrusted: the owner's
+ * browser opens only an https URL of the provider's own sign-in pages (no credentials in it).
+ */
+export const DEVICE_PROVIDER_LOGIN_HOSTS: Record<DeviceProviderLoginProvider, readonly string[]> = {
+  claude: ['claude.ai', 'claude.com', 'anthropic.com'],
+};
+
+/** Whether `raw` is a sign-in URL of `provider` the owner's browser may open (https, the provider's own domains, no credentials). */
+export function isDeviceProviderLoginUrl(provider: DeviceProviderLoginProvider, raw: string): boolean {
+  if (raw.length > 4000) return false;
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== 'https:' || url.username || url.password || url.port) return false;
+  const host = url.hostname.toLowerCase();
+  return DEVICE_PROVIDER_LOGIN_HOSTS[provider].some((d) => host === d || host.endsWith(`.${d}`));
+}
+
+/**
+ * What the person pasted from the provider's page: the code (`code#state`) with whitespace removed;
+ * a pasted callback URL (`…?code=X&state=Y`) becomes `X#Y`. `null` when it cannot be a code.
+ */
+export function normalizeDeviceLoginCode(input: string): string | null {
+  let value = input.trim();
+  if (/^https?:\/\//i.test(value)) {
+    try {
+      const url = new URL(value);
+      const code = url.searchParams.get('code');
+      const state = url.searchParams.get('state');
+      if (code) value = state ? `${code}#${state}` : code;
+    } catch {
+      // not a URL after all: checked as a code below
+    }
+  }
+  value = value.replace(/\s+/g, '');
+  if (!value || [...value].length > DEVICE_PROVIDER_LOGIN_LIMITS.codeChars) return null;
+  for (const ch of value) {
+    const c = ch.charCodeAt(0);
+    if (c < 0x20 || c === 0x7f) return null;
+  }
+  return value;
+}
+
+export const deviceProviderLoginStartBodySchema = z.object({ provider: z.enum(DEVICE_PROVIDER_LOGIN_PROVIDERS).default('claude') });
+export const deviceProviderLoginCompleteBodySchema = z.object({ code: z.string().min(1).max(4000) });
+
+/** `POST /api/runners/devices/:id/provider-login`: open the URL, sign in, paste the code shown there */
+export interface DeviceProviderLoginStartResponse {
+  loginId: string;
+  provider: DeviceProviderLoginProvider;
+  /** the provider's sign-in page (https, its own domain) */
+  url: string;
+  expiresAt: IsoDate;
+}
+
+/** `POST /api/runners/devices/:id/provider-login/:loginId/complete` */
+export interface DeviceProviderLoginCompleteResponse {
+  ok: true;
+}
 
 /** How long the server keeps a device run alive after the device disconnected (it may resume). */
 export const RUNNER_RESUME_GRACE_MS = 120_000;
@@ -914,6 +1022,15 @@ export type RunnerServerMessage =
    * provider login (no workspace, no tools, bounds in `RUNNER_JUDGE_LIMITS`); answered with `judge.result`
    */
   | { t: 'judge.start'; requestId: string; provider: 'claude'; model?: string; system: string; prompt: string; timeoutMs: number }
+  /**
+   * feature `provider_login` (PLQ-589, D64 f1 4a): the owner signs the device in to a provider.
+   * `start` runs the CLI's login in a PTY on the device (answered with `provider.login.url`, or
+   * `provider.login.done` when it cannot); `complete` types the code the owner pasted; `cancel`
+   * stops it. Every started login ends with one `provider.login.done`.
+   */
+  | { t: 'provider.login.start'; loginId: string; provider: DeviceProviderLoginProvider }
+  | { t: 'provider.login.complete'; loginId: string; code: string }
+  | { t: 'provider.login.cancel'; loginId: string }
   /** feature `result_snapshots` (PLQ-572): a git operation of a result review in a mapped repository; answered with `review.git.result` */
   | ({ t: 'review.git'; requestId: string } & DeviceReviewRequest)
   | { t: 'pong'; id?: string }
@@ -1078,6 +1195,21 @@ export const runnerClientMessageSchema = z.discriminatedUnion('t', [
   z.object({
     t: z.literal('device.providers'),
     providers: z.array(deviceProviderReportSchema).max(10),
+  }),
+  /** feature `provider_login` (PLQ-589): the provider's sign-in URL for the owner's browser (checked by the server, never logged) */
+  z.object({
+    t: z.literal('provider.login.url'),
+    loginId: z.string().min(1).max(100),
+    url: z.string().min(1).max(4000),
+    expiresAt: z.string().max(40),
+  }),
+  /** feature `provider_login`: how a login ended (`ok`), or why it did not (`code`, `error`; an unknown code counts as `failed`) */
+  z.object({
+    t: z.literal('provider.login.done'),
+    loginId: z.string().min(1).max(100),
+    ok: z.boolean(),
+    code: z.string().max(40).optional(),
+    error: z.string().max(2000).optional(),
   }),
 ]);
 export type RunnerClientMessage = z.infer<typeof runnerClientMessageSchema>;

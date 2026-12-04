@@ -52,6 +52,8 @@ export const CORE_CAPABILITIES = [
   'judge',
   /** `review.git`: result review snapshots, bounded diffs and the accepted commit in a repository on the device (PLQ-572) */
   'review-git',
+  /** the runner's `provider.login.*`: the owner signs the device in to Claude from Hive5; credentials stay on the device (PLQ-589) */
+  'provider-login',
 ] as const;
 export type CoreCapability = (typeof CORE_CAPABILITIES)[number];
 
