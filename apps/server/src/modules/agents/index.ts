@@ -1,7 +1,7 @@
 import { RUNNER_RESUME_GRACE_MS } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import { createRunAccess } from './access.ts';
-import { ApprovalCenter } from './approvals.ts';
+import { ApprovalCenter, createApprovalAudience } from './approvals.ts';
 import { registerToolRefusalRoutes } from './refuse-and-continue.ts';
 import { createChainBrakes } from './chain-brake.ts';
 import { createFlowBudgets } from './flow-budget.ts';
@@ -47,7 +47,7 @@ const PAUSE_SWEEP_MS = 30_000;
 export async function register(ctx: ModuleContext): Promise<void> {
   let pauseTimer: NodeJS.Timeout | null = null;
   const providers = createProvidersService(ctx);
-  const approvals = new ApprovalCenter(ctx.db, ctx.bus);
+  const approvals = new ApprovalCenter(ctx.db, ctx.bus, createApprovalAudience(ctx));
   const workspaces = new WorkspaceManager({ dataDir: ctx.config.dataDir });
   // PLAN §4b: server runs execute in the hive5-core daemon (HIVE_AGENT_RUNTIME=core|sdk|auto), but only
   // in the transitional server mode (D60 h2, HIVE_LEGACY_SERVER_RUNTIME=1). PLQ-575: off (the default),
