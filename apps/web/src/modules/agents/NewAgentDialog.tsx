@@ -259,7 +259,7 @@ function CustomizeStep({
           <Button variant="ghost" className="mr-auto max-sm:order-last max-sm:mr-0 max-sm:w-full" icon={<SlidersHorizontal className="size-4" />} onClick={allSettings} disabled={busy}>
             {tr('allSettings')}
           </Button>
-          <Button variant="outline" className="max-sm:flex-1" onClick={onBack} disabled={busy}>
+          <Button variant="ghost" className="max-sm:flex-1" onClick={onBack} disabled={busy}>
             {tr('back')}
           </Button>
           <Button type="submit" form={formId} variant="primary" className="max-sm:flex-1" icon={<MessageSquare className="size-4" />} loading={busy}>
@@ -388,7 +388,7 @@ function TeamStep({
               {tr('dialog.creating', { current: Math.min(progress.done + 1, progress.total), total: progress.total })}
             </p>
           )}
-          <Button variant="outline" onClick={onBack} disabled={busy}>
+          <Button variant="ghost" onClick={onBack} disabled={busy}>
             {tr('back')}
           </Button>
           <Button variant="primary" icon={<Users className="size-4" />} loading={busy} disabled={!ready || chosen.length === 0} onClick={() => void onCreate(chosen.map((d) => valuesFromTemplate(d)))}>

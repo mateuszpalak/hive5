@@ -15,6 +15,7 @@ export { celebrate, type CelebrateOptions } from './celebrate';
 export { Toaster, toast, type ToastItem, type ToastTone } from './Toast';
 export { Spinner, FullPageSpinner } from './Spinner';
 export { Card, CardHeader, PageHeader, Kbd } from './Card';
+export { FormHeader, shortcutTooltip, type FormHeaderProps, type FormPrimaryAction } from './FormHeader';
 export { LimitMeter, type LimitMeterProps } from './LimitMeter';
 export { formatRenewsAt, formatRenewsIn, LIMIT_LEVEL_LABEL, LIMIT_THRESHOLDS, limitLevel, remainingPercent, type LimitLevel } from './limit-meter';
 export { HoldButton, HOLD_MS, type HoldButtonProps } from './HoldButton';

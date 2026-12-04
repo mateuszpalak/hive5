@@ -3,7 +3,7 @@ import { Link } from '@tanstack/react-router';
 import { BookOpenCheck, Columns2, Eye, FileText, History, Pencil, Save, TriangleAlert, X } from 'lucide-react';
 import { CANVAS_CONFLICT_CODE, CANVAS_MAX_BYTES, type CanvasConflictDetails, type CanvasDocument, type Id } from '@hive/contracts';
 import { ApiError, useWsTopic } from '@/shell';
-import { Badge, Button, ConfirmDialog, EmptyState, Input, Markdown, Spinner, Tabs, Textarea, cn, toast } from '@/ui';
+import { Badge, Button, ConfirmDialog, EmptyState, Input, Markdown, shortcutTooltip, Spinner, Tabs, Textarea, cn, toast } from '@/ui';
 import { canvasApi, useActorName, useCanvas, useStoreCanvas } from './api';
 import { ConflictDialog, type ConflictChoice } from './ConflictDialog';
 import { DiffView } from './DiffView';
@@ -180,7 +180,7 @@ export function ChannelCanvas({ channelId, channelName, layout, onClose }: { cha
           icon={<Save className="size-4" />}
           loading={saving}
           disabled={markers || tooLarge}
-          title={markers ? t('resolveFirst') : t('saveShortcut')}
+          title={markers ? t('resolveFirst') : shortcutTooltip(t('save'), 'mod+s')}
           onClick={() => void save(draft)}
         >
           {t('save')}
@@ -293,7 +293,6 @@ export function ChannelCanvas({ channelId, channelName, layout, onClose }: { cha
               value={editorView}
               onChange={setEditorView}
             />
-            <span className="ml-auto hidden text-xs text-subtle sm:inline">{t('editorHint')}</span>
           </div>
           <div className={cn('grid min-h-0 flex-1 gap-3', editorView === 'split' && 'md:grid-cols-2')}>
             {editorView !== 'preview' && (
