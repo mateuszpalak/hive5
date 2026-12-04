@@ -191,7 +191,7 @@ enable --now hive5-core`, `loginctl enable-linger` on headless machines). Stop d
 | -32700 | parse error | `parse_error` |
 | -32600 | invalid request | `invalid_request`, `line_too_long`, `batch_unsupported` |
 | -32601 | method not found | `method_not_found` |
-| -32602 | invalid params | `invalid_params`, `invalid_env`, `invalid_cwd`, `invalid_kind`, `invalid_config_dir`, `config_dir_forbidden` |
+| -32602 | invalid params | `invalid_params`, `invalid_env`, `invalid_cwd`, `invalid_kind`, `invalid_config_dir`, `config_dir_forbidden`, `invalid_provider` |
 | -32603 | internal | `internal` |
 | -32001 | not found | `session_not_found`, `approval_not_found`, `subscription_not_found`, `attachment_not_found` |
 | -32002 | invalid state | `session_exited`, `already_decided`, `not_controller`, `not_terminal`, `shutting_down`, `runner_not_configured`, `herdr_unavailable`, `claude_unavailable` |
@@ -221,7 +221,7 @@ enable --now hive5-core`, `loginctl enable-linger` on headless machines). Stop d
 - `capabilities` are stable ids of what the daemon build understands (`json-schema`,
   `session-update`, `agent-guards`, `setting-sources`, `plugin-dirs`, `herdr`, `herdr-live`,
   `claude-sessions`, `egress-proxy`, `cgroup-limits`, `sandbox-network`, `seatbelt`, `egress-mcp`,
-  `review-git`);
+  `review-git`, `judge`);
   never renamed.
   `features` stays what is usable on this machine (bwrap, seatbelt, seccomp, cgroup, run_as …).
 - The TS client (`@hive/hive5-core-client`) sends its revision in the hello and checks the answer
@@ -1107,9 +1107,9 @@ the server runtime **as it is today**; it is transitional:
 
 | part | lands in |
 |---|---|
-| runner choice (`resolveRunRunner`), a device runs only its owner's runs, no "Move to the server", `server` targets migrated to `my-device` | PLQ-570, PLQ-573 |
+| runner choice (`resolveRunRunner`), a device runs only its owner's runs, no "Move to the server", new defaults `my-device` (stored `server` values are kept and mean "no choice" while the transitional mode is off) | PLQ-570, PLQ-573 |
 | unattended starts on the author's runner with a required sandbox (no forced `server`) | PLQ-574 |
-| judge calls and result snapshots on the device (protocol additions, §11) | PLQ-571, PLQ-572 |
+| judge calls and result snapshots on the device (landed: protocol additions §10.7, §10.8) | PLQ-571, PLQ-572 |
 | server runtime off by default behind the transitional opt-in `HIVE_LEGACY_SERVER_RUNTIME=1` (done: no session daemon in the entrypoint, no `HIVE5_CORE_SANDBOX` in compose, no server option and no "No sandbox" chip for the server while it is off, an admin strip while it is on) | PLQ-575 |
 | no provider logins on the server (landed: §10.9; the server login stays only in the transitional mode) | PLQ-576 |
 
@@ -1129,8 +1129,8 @@ compose override, `docs/SELF-HOSTING.md`).
 **Target role.** The central server (the `hive-server` container) **coordinates** runs: it keeps
 the database, the run pages, approvals, chat and the `/ws/runner` hub, and hands agent turns to
 **runners** that have a sandbox: a VPS runner (`runner.sh`, bwrap `auto`, delegated cgroups) or a
-desktop runner (PLQ-553, PLQ-554). Running agents on the server itself stays possible (the runner
-target `server`, the default of a new agent) as the **unsandboxed mode**: the session gets the
+desktop runner (PLQ-553, PLQ-554). Running agents on the server itself stays possible only in the
+transitional mode (the runner target `server`; a new agent's default is `my-device` since PLQ-573) as the **unsandboxed mode**: the session gets the
 per-user uid, the clean environment and the confined `cwd` (§9.2, §9.3), but no bubblewrap, no
 seccomp filter of its own, no cgroup limits and hive-server's network namespace (it can reach
 Postgres and the Hive5 API on loopback).
@@ -1360,11 +1360,14 @@ server sends depends on the device (`agents/runner.ts`, `#dispatch`):
 | `claude.list {requestId, limit?}` (feature `claude_sessions`) | `claude.list.result {requestId, sessions \| error}`: the device's Claude Code CLI conversations (§18) |
 | `claude.read {requestId, sessionId}` (feature `claude_sessions`) | `claude.read.result {requestId, transcript \| error}`: one conversation's bounded transcript (§18) |
 | `judge.start {requestId, provider, model?, system, prompt, timeoutMs}` (feature `judge`, PLQ-571) | `judge.result {requestId, text, model, truncated, durationMs}` or `judge.result {requestId, code, error}`: one tool-less model turn on the device user's login (§10.7) |
+| `review.git {requestId, cwd, op, …}` (feature `result_snapshots`, PLQ-572) | `review.git.result {requestId, result \| error}`: a result review git operation in a mapped repository (§10.8) |
 
 | session event | device → server |
 |---|---|
 | `agent.event {event}` | `run.event {runId, seq, event}` (text deltas coalesced ≤ 50 ms) |
 | `approval.requested {approval}` | `run.approval.request {runId, seq, requestId, tool, input, title, detail}` (the server creates the `AgentApproval`, emits `approval_request` itself and sets the run `blocked`) |
+| session accepted in a mapped repository (feature `result_snapshots`) | `run.snapshot {runId, cwd, commit, head, branch}` right after `run.accepted` (§10.8) |
+| connected, then every 15 minutes (feature `provider_status`) | `device.providers {providers: [{id, loggedIn, email?, plan?, error?}]}` (§10.9) |
 | `agent.turn.finished` | `run.done {runId, seq, status (succeeded/failed/cancelled; interrupted → failed unless recovered), result, error, providerSessionId: claudeSessionId, usage, reason?: 'restart' (interrupted, not recovered; PLQ-436: the server waits for "Continue")}`; the session is then killed (state kept for the transcript) |
 
 `job.provider = "codex"` starts the session with `agent.provider: "codex"` (§6.7) and the device
@@ -1482,7 +1485,8 @@ run's own device can report it. A failing snapshot only logs a warning (the run 
 |---|---|---|
 | `snapshot` | | `{head, tree}` (objects only, nothing else is written) |
 | `commit` | `tree, parent, message, ref` | `{sha}`: a commit pinned by the hidden `ref` |
-| `updateRef` / `deleteRef` | `ref`, `sha` | `{}` |
+| `updateRef` | `ref`, `sha` | `{}` |
+| `deleteRef` | `ref` | `{}` |
 | `branch` | | `{branch?}` (absent when HEAD is detached) |
 | `tree` | `commit` | `{tree}` |
 | `hasCommit` | `sha` | `{exists}` |
@@ -1543,18 +1547,16 @@ device, and never grants anything.
 transitional: off by default behind an opt-in in PLQ-575 and removed one release later (§9.9).
 What stays on the server is the coordination side: the `/ws/runner` hub (§10), run tokens and
 `POST /mcp/run` for device jobs (§11.4), and the run, approval and review records. Two protocol
-additions for runners are planned so that nothing needs the server runtime; each changes this
-document, `protocol.ts` and the OpenRPC schema in its own PR, and until it lands the behaviour
-below is what runs:
+additions for runners landed so that nothing needs the server runtime:
 
-- **Judge job (PLQ-571, f2):** a short tool-less model call (router judge D18, workflow draft
+- **Judge job (PLQ-571, f2, §10.7):** a short tool-less model call (router judge D18, workflow draft
   PLQ-528, multi-review judge D52) runs on the payer's device instead of `agents.quickJudge` in
   the server process. Without an online device the router does not answer, multi-review uses its
   heuristic, the draft asks for a device.
-- **Result snapshots (PLQ-572, i1):** the device snapshots the run's worktree (hidden refs, as
-  the server's review code does today) and sends a bounded diff (300 files, 2 MB) for result
-  review (D28, D52, D57); commit and push after acceptance run on the device. Today
-  `reviews.beginRun` is called only for server runs.
+- **Result snapshots (PLQ-572, i1, §10.8):** the device snapshots the run's worktree (hidden refs, as
+  the server's review code does) and sends a bounded diff (300 files, 2 MB) for result
+  review (D28, D52, D57); commit and push after acceptance run on the device
+  (`ResultReviews.beginDeviceRun`; `reviews.beginRun` stays for server runs).
 
 Provider logins (`claudeConfigDir: providers.configDir(user)` in §11.2) are used only in the
 transitional server mode (`HIVE_LEGACY_SERVER_RUNTIME=1`); otherwise the server keeps none and

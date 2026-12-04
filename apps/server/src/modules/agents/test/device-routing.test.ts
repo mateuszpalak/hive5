@@ -240,6 +240,8 @@ describe('server mode off (D60)', () => {
     expect(start.job.network).toMatchObject({ mode: 'proxy', includeDefaults: true });
     ws2.send(JSON.stringify({ t: 'run.done', runId: ran.runId, status: 'succeeded', result: 'ok', error: null }));
     expect((await ran.done).status).toBe('succeeded');
+    // PLQ-577: the run page's chip shows the forced restriction, not the open org setting
+    expect((await runOf(ran.runId, zofia.token)).run.network).toMatchObject({ access: 'allowlist', restricted: true, forced: true });
 
     // the same person's attended run in an unrestricted org: no restriction forced
     const attended = await agents.runAgent(agent.id, { prompt: 'me', actingUserId: zofia.user.id, runnerTarget: `device:${boxed.device.id}` });
@@ -247,6 +249,8 @@ describe('server mode off (D60)', () => {
     expect(start2.job.network ?? null).toBeNull();
     ws2.send(JSON.stringify({ t: 'run.done', runId: attended.runId, status: 'succeeded', result: 'ok', error: null }));
     await attended.done;
+    expect((await runOf(attended.runId, zofia.token)).run.network).toMatchObject({ restricted: false });
+    expect((await runOf(attended.runId, zofia.token)).run.network).not.toHaveProperty('forced');
     ws2.close();
   });
 });

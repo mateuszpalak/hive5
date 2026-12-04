@@ -10,9 +10,10 @@ import { vpsMessages } from './vps.messages';
 const { t, rich } = vpsMessages;
 
 /** Settings → Devices header button (PLQ-534): admins get the dialog, members are told to ask one. */
-export function AddVpsButton() {
+/** `initialOpen`: opened from a link (PLQ-577: "Add server (VPS)" in the "Add a device" card, `?addVps=1`). */
+export function AddVpsButton({ initialOpen = false }: { initialOpen?: boolean } = {}) {
   const { admin, supported } = useCanAddVps();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(initialOpen);
   if (supported === false) return null;
   return (
     <>

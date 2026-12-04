@@ -82,4 +82,16 @@ describe('agent network setting (PLQ-562)', () => {
     expect(agentRunNetwork(eff)).toEqual({ requested: 'full', access: 'allowlist', restricted: true, entries: EGRESS_DEFAULT_ALLOWLIST.length + 1, downgraded: 'full_access_not_permitted' });
     expect(agentRunNetwork(eff, false)).toMatchObject({ restricted: false, entries: 0 });
   });
+
+  it('records the forced restriction of an unattended start (D60, b1)', () => {
+    // "Full access" permitted: an attended run is open, an unattended one gets the allowlist
+    const full = effectiveAgentEgress(org({ agentFullAccess: true }), null, agent('full'));
+    expect(agentRunNetwork(full)).toMatchObject({ access: 'full', restricted: false });
+    expect(agentRunNetwork(full, true, true)).toEqual({ requested: 'full', access: 'allowlist', restricted: true, entries: full.entries.length, downgraded: null, forced: true });
+    // "No network" stays what it is, only marked as forced
+    const none = effectiveAgentEgress(org(), null, agent('none'));
+    expect(agentRunNetwork(none, true, true)).toMatchObject({ access: 'none', restricted: true, forced: true });
+    // not applied (no proxy): nothing is forced
+    expect(agentRunNetwork(full, false, true)).not.toHaveProperty('forced');
+  });
 });
