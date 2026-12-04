@@ -76,9 +76,9 @@ const MAX_LINES: usize = 5000;
 /// lines kept for the result / error message
 const TAIL_LINES: usize = 20;
 /// exit codes of the remote script (before runner.sh runs)
-const EXIT_SUDO_PASSWORD: i32 = 90;
+pub(crate) const EXIT_SUDO_PASSWORD: i32 = 90;
 const EXIT_CURL_MISSING: i32 = 92;
-const EXIT_SUDO_MISSING: i32 = 93;
+pub(crate) const EXIT_SUDO_MISSING: i32 = 93;
 /// runner.sh could not be downloaded (PLQ-584: hive5.run does not serve it yet, or is unreachable)
 const EXIT_INSTALLER_UNAVAILABLE: i32 = 94;
 /// runner.sh: the server rejected the pairing token
@@ -86,9 +86,9 @@ const EXIT_TOKEN_REJECTED: i32 = 4;
 /// runner.sh: joining the tailnet failed (PLQ-532)
 const EXIT_TAILSCALE_FAILED: i32 = 5;
 /// prefix of the remote script's own status lines (`hive5-desktop: step:download`)
-const MARKER: &str = "hive5-desktop: ";
+pub(crate) const MARKER: &str = "hive5-desktop: ";
 
-fn vps_err(code: VpsErrorCode, message: impl Into<String>) -> CommandError {
+pub(crate) fn vps_err(code: VpsErrorCode, message: impl Into<String>) -> CommandError {
     CommandError::vps(code, message)
 }
 
@@ -181,13 +181,13 @@ pub async fn run_capture(bin: &Path, args: &[OsString], stdin: Option<Vec<u8>>, 
 // redaction
 // ---------------------------------------------------------------------------------------------
 
-/// Mask every secret (8+ characters) and any `hive_rpt_...` / `tskey-...` value in `text`.
+/// Mask every secret (8+ characters) and any `hive_rpt_...` / `tskey-...` / `hive_setup_...` value in `text`.
 pub fn redact(text: &str, secrets: &[&str]) -> String {
     let mut out = text.to_string();
     for s in secrets.iter().filter(|s| s.len() >= 8) {
         out = out.replace(s, "***");
     }
-    for prefix in ["hive_rpt_", "tskey-"] {
+    for prefix in ["hive_rpt_", "tskey-", "hive_setup_"] {
         let mut result = String::with_capacity(out.len());
         let mut rest = out.as_str();
         while let Some(i) = rest.find(prefix) {
@@ -488,7 +488,7 @@ async fn user_file_keys(pattern: &str) -> Vec<HostKey> {
 // ssh
 // ---------------------------------------------------------------------------------------------
 
-fn ssh_bin() -> CommandResult<PathBuf> {
+pub(crate) fn ssh_bin() -> CommandResult<PathBuf> {
     find_bin("ssh", &[]).ok_or_else(|| vps_err(VpsErrorCode::SshMissing, "ssh (OpenSSH client) was not found on this computer"))
 }
 
@@ -795,7 +795,7 @@ say step:done
 
 /// `\n` inside printf's format: the only backslash in the script (fish's single quotes keep it
 /// as is, like POSIX sh).
-const NEWLINE_ESCAPE: &str = "\\n";
+pub(crate) const NEWLINE_ESCAPE: &str = "\\n";
 
 /// POSIX single quotes: `'` + text with every `'` as `'\''` + `'`.
 pub fn shell_quote(s: &str) -> String {
