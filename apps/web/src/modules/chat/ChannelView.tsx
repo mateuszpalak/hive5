@@ -561,7 +561,8 @@ function ChannelView({ channelId }: { channelId: Id }) {
           />
         )}
 
-        <div className="shrink-0 px-3 pb-3 md:px-5" style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}>
+        {/* phones: the bottom tab bar under it already clears the home indicator, so no second safe-area gap */}
+        <div className="shrink-0 px-3 pb-3 md:px-5 md:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           {channel.archivedAt ? (
             <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-border bg-surface-2 px-4 py-3 text-center text-sm text-muted sm:flex-row">
               <span className="flex items-center gap-2">

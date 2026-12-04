@@ -77,13 +77,33 @@ export function filesFromDataTransfer(dt: DataTransfer | null, now = new Date())
       out.push(f);
       continue;
     }
-    const ext =
-      f.type
-        .split('/')[1]
-        ?.replace('jpeg', 'jpg')
-        .replace(/[^a-z0-9]/g, '') || 'png';
-    const stamp = now.toISOString().slice(0, 19).replace('T', ' ').replace(/:/g, '.');
-    out.push(new File([f], `${tr('pasted', { stamp })}${out.length ? ` (${out.length + 1})` : ''}.${ext}`, { type: f.type, lastModified: f.lastModified }));
+    out.push(pastedFile(f, out.length, now));
+  }
+  return out;
+}
+
+/** A pasted image without a real name ("image.png", a clipboard blob) gets "Pasted image <time>". */
+export function pastedFile(blob: Blob, index: number, now = new Date()): File {
+  const ext =
+    blob.type
+      .split('/')[1]
+      ?.replace('jpeg', 'jpg')
+      .replace(/[^a-z0-9]/g, '') || 'png';
+  const stamp = now.toISOString().slice(0, 19).replace('T', ' ').replace(/:/g, '.');
+  return new File([blob], `${tr('pasted', { stamp })}${index ? ` (${index + 1})` : ''}.${ext}`, { type: blob.type, lastModified: blob instanceof File ? blob.lastModified : now.getTime() });
+}
+
+/** "Attach, Image from the clipboard": only where the async clipboard can read images. */
+export function canReadClipboardImages(): boolean {
+  return typeof navigator !== 'undefined' && typeof navigator.clipboard?.read === 'function' && typeof ClipboardItem !== 'undefined';
+}
+
+/** The images on the clipboard (asks for permission where the browser does); [] when there are none. */
+export async function clipboardImages(now = new Date()): Promise<File[]> {
+  const out: File[] = [];
+  for (const item of await navigator.clipboard.read()) {
+    const type = item.types.find((t) => t.startsWith('image/'));
+    if (type) out.push(pastedFile(await item.getType(type), out.length, now));
   }
   return out;
 }
