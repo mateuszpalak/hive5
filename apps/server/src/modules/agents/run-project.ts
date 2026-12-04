@@ -9,8 +9,8 @@ import { isUuid } from './repo-routing.ts';
  * belongs to the run's organization wins. null = the run has no project (a DM, an agent page
  * start without a project).
  *
- * It only records where the run belongs: it does not change the run's context, its tools or who
- * may read it (migration 284 backfills existing runs in the same order).
+ * It does not change the run's context or who may read it (migration 284 backfills existing runs
+ * in the same order); the Hive5 task and chat tools stay inside it (`tool-project.ts`, PLQ-614).
  */
 export async function resolveRunProject(ctx: ModuleContext, orgId: Id, context: AgentRunContext): Promise<Id | null> {
   const inOrg = async (projectId: Id | null | undefined): Promise<Id | null> => {

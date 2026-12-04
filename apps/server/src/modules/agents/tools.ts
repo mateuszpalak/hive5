@@ -30,6 +30,7 @@ import { defineTool, type ToolDefinition, type ToolResult } from '@hive/plugin-s
 import type { ServiceRegistry } from '../../sdk.ts';
 import type { ApprovalOutcome } from './approvals.ts';
 import { FULL_CAPABILITIES, type RunCapabilities } from './policy.ts';
+import { channelInProject, channelOutsideProject, createOutsideProject, taskOutsideProject, type RunProjectRef } from './tool-project.ts';
 import type { AgentDetails } from './types.ts';
 
 /**
@@ -63,6 +64,11 @@ export interface HiveToolsContext {
   decisionMode?: DecisionMode;
   /** PLQ-561: record an agent decision of this run (absent: the mode is unavailable, the tools ask) */
   recordDecision?(decision: AgentDecisionInput): Promise<AgentDecision>;
+  /**
+   * PLQ-614 (D66 e2): the run's project (`agent_runs.project_id`); the task tools and
+   * `post_message` stay inside it. Absent or null: the run has no project, no boundary.
+   */
+  runProject?(): Promise<RunProjectRef | null>;
 }
 
 /** PLQ-561 (D57): what the agent hands over when it decides on its own (agent output: bounded data) */
@@ -173,6 +179,8 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
   const memoryRefusal = (about: 'user' | 'agent'): string | null => (about === 'user' && !caps.personalMemory ? NO_PERSONAL_MEMORY : about === 'agent' && !caps.agentMemory ? NO_AGENT_MEMORY : null);
   const docAllowed = (doc: KnowledgeDoc): boolean => scopeRefusal(doc.scope.kind as 'org') === null;
   const defaultProjectId = c.context.projectId ?? (c.agent.knowledgeScope.kind === 'project' ? c.agent.knowledgeScope.projectId : undefined);
+  /** PLQ-614: the project the run works in (null = none: the task and chat tools are not limited) */
+  const runProject = async (): Promise<RunProjectRef | null> => (c.runProject ? await c.runProject() : null);
 
   const scopeFor = (kind: 'org' | 'project' | 'user' | 'agent', projectId?: Id): KnowledgeScope | string => {
     switch (kind) {
@@ -470,6 +478,8 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
         if (!tasks) return unavailable('tasks');
         const task = await tasks.getTask(taskId);
         if (!task || task.orgId !== c.orgId) return fail('Task not found.');
+        const project = await runProject();
+        if (project && task.projectId !== project.id) return fail(taskOutsideProject(project));
         return ok({ task });
       },
     }),
@@ -479,7 +489,7 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
       inputSchema: z.object({
         title: z.string().min(1).max(300),
         description: z.string().max(50_000).default(''),
-        projectId: z.string().uuid().optional().describe('by default the project of the current request'),
+        projectId: z.string().uuid().optional().describe('by default the project of the current request; a run in a project creates tasks only there'),
         status: z.string().max(40).optional(),
         priority: z.enum(PRIORITIES).default('none'),
         labels: z.array(z.string().max(40)).max(20).default([]),
@@ -488,7 +498,9 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
       handler: async (input) => {
         const tasks = c.services.optional('tasks');
         if (!tasks) return unavailable('tasks');
-        const projectId = input.projectId ?? defaultProjectId;
+        const project = await runProject();
+        if (project && input.projectId && input.projectId !== project.id) return fail(createOutsideProject(project));
+        const projectId = input.projectId ?? project?.id ?? defaultProjectId;
         if (!projectId) return fail('No project; give projectId.');
         const task = await tasks.createTask(
           {
@@ -528,6 +540,8 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
         if (!taskId) return fail('Give taskId.');
         const existing = await tasks.getTask(taskId);
         if (!existing || existing.orgId !== c.orgId) return fail('Task not found.');
+        const project = await runProject();
+        if (project && existing.projectId !== project.id) return fail(taskOutsideProject(project));
         const patch: UpdateTaskInput = {};
         if (input.title !== undefined) patch.title = input.title;
         if (input.description !== undefined) patch.description = input.description;
@@ -542,7 +556,8 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
     }),
     defineTool({
       name: 'post_message',
-      description: 'Send a message in the team chat (by default to the conversation the request comes from). Markdown, @mentions.',
+      description:
+        'Send a message in the team chat (by default to the conversation the request comes from). Markdown, @mentions. A run in a project writes only in its own conversation, in channels of that project and in channels without a project.',
       inputSchema: z.object({
         body: z.string().min(1).max(40_000),
         channelId: z.string().uuid().optional(),
@@ -558,6 +573,15 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
           const channel = await chat.getChannel(channelId).catch(() => null);
           if (!channel || channel.kind !== 'public' || channel.orgId !== c.orgId) {
             return fail('This run can write only in the conversation the request comes from and in public channels; it was started by a webhook, an event or someone other than the owner.');
+          }
+        }
+        // PLQ-614 (D66 e2): a project run writes only in its own conversation and in channels of its project or without one
+        if (channelId !== c.context.channelId) {
+          const project = await runProject();
+          if (project) {
+            const channel = await chat.getChannel(channelId).catch(() => null);
+            if (!channel || channel.orgId !== c.orgId) return fail('Channel not found.');
+            if (!channelInProject(channel.projectId, project)) return fail(channelOutsideProject(project));
           }
         }
         const threadId = input.threadId ?? (input.channelId ? undefined : c.context.threadId);

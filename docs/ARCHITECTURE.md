@@ -151,7 +151,7 @@ content: prompt, transcript, events, tool calls and output, result, diffs and re
 | `agent_runs.project_id` and the project filter on every list | planned; today the project is only in `context` | PLQ-609 |
 | memories with project and source run, DM confirmation | done (migration 708) | PLQ-610 |
 | sharing a run (migration 285) | planned | later PR |
-| project boundary in agent tools | planned | later PR |
+| project boundary in agent tools (`get_task`, `create_task`, `update_task`, `post_message`) | done | PLQ-614 |
 | post-merge verification with PLQ-605 (D21) | planned | later PR |
 
 ### Runner per run (PLAN §4a)
