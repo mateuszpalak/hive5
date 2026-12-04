@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, GraduationCap, Lock, Share2, Trash2, Users } from 'lucide-react';
-import { LESSON_SUGGESTION_TAG, LESSON_TAG, type Id, type MemoryItem } from '@hive/contracts';
+import { Check, GraduationCap, Lock, Share2, Trash2, User, Users } from 'lucide-react';
+import { LESSON_SUGGESTION_TAG, LESSON_TAG, type Id, type MemoryItem, type PendingMemoryChoice } from '@hive/contracts';
 import { api } from '@/shell';
 import { Badge, Button, Card, CardHeader, Spinner, toast } from '@/ui';
 import { relativeTime } from './format';
@@ -16,9 +16,10 @@ interface AgentMemoriesResponse {
 
 const memoryKey = (agentId: Id) => ['agents', 'memory', agentId] as const;
 
-/** owner-only memories first (they need a decision), newest first within each group */
+/** entries waiting for the viewer's decision first (PLQ-610), then owner-only ones, newest first within each group */
 export function sortAgentMemories(memories: MemoryItem[]): MemoryItem[] {
-  return [...memories].sort((a, b) => Number(b.visibility === 'owner') - Number(a.visibility === 'owner') || b.createdAt.localeCompare(a.createdAt));
+  const rank = (m: MemoryItem) => (m.visibility === 'pending' ? 0 : m.visibility === 'owner' ? 1 : 2);
+  return [...memories].sort((a, b) => rank(a) - rank(b) || b.createdAt.localeCompare(a.createdAt));
 }
 
 /**
@@ -50,11 +51,22 @@ export function AgentMemoryCard({ agentId }: { agentId: Id }) {
     },
     onError: (err) => toast.error(t('memory.dropFailed'), { description: (err as Error).message }),
   });
+  // PLQ-610 (D66): an entry the agent kept from my private conversation; only I see it and decide
+  const resolve = useMutation({
+    mutationFn: ({ id, choice }: { id: Id; choice: PendingMemoryChoice }) => api.post<{ memory: MemoryItem | null }>(`/api/knowledge/memories/${id}/resolve`, { choice }),
+    onSuccess: (_res, { choice }) => {
+      toast.success(t(`memory.resolved.${choice}`));
+      void qc.invalidateQueries({ queryKey: memoryKey(agentId) });
+    },
+    onError: (err) => toast.error(t('memory.resolveFailed'), { description: (err as Error).message }),
+  });
+  const resolving = (id: Id, choice: PendingMemoryChoice) => resolve.isPending && resolve.variables.id === id && resolve.variables.choice === choice;
   const data = query.data;
   const memories = sortAgentMemories(data?.memories ?? []);
   const isSuggestion = (m: MemoryItem) => m.visibility === 'owner' && m.tags.includes(LESSON_SUGGESTION_TAG);
   const suggestions = memories.filter(isSuggestion).length;
   const privateCount = memories.filter((m) => m.visibility === 'owner' && !isSuggestion(m)).length;
+  const pendingCount = memories.filter((m) => m.visibility === 'pending').length;
 
   return (
     <Card>
@@ -68,6 +80,7 @@ export function AgentMemoryCard({ agentId }: { agentId: Id }) {
           <p className="text-sm text-muted">{t('memory.empty')}</p>
         ) : (
           <>
+            {pendingCount > 0 && <p className="mb-2 text-xs text-muted">{t('memory.pending', { count: pendingCount })}</p>}
             {data?.canShare && suggestions > 0 && <p className="mb-2 text-xs text-muted">{t('memory.suggestions', { count: suggestions })}</p>}
             {data?.canShare && privateCount > 0 && <p className="mb-2 text-xs text-muted">{t('memory.private', { count: privateCount })}</p>}
             <ul className="divide-y divide-border">
@@ -82,7 +95,9 @@ export function AgentMemoryCard({ agentId }: { agentId: Id }) {
                         {t('memory.lesson')}
                       </Badge>
                     )}
-                    {isSuggestion(m) ? (
+                    {m.visibility === 'pending' ? (
+                      <Badge tone="waiting">{t('memory.pendingBadge')}</Badge>
+                    ) : isSuggestion(m) ? (
                       <Badge tone="waiting">{t('memory.suggestion')}</Badge>
                     ) : m.visibility === 'owner' ? (
                       <Badge tone="warning" dot={false}>
@@ -94,6 +109,40 @@ export function AgentMemoryCard({ agentId }: { agentId: Id }) {
                         <Users className="size-3" aria-hidden />
                         {t('memory.team')}
                       </Badge>
+                    )}
+                    {m.visibility === 'pending' && (
+                      <span className="ml-auto flex flex-wrap gap-1">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          icon={<Trash2 className="size-3.5" />}
+                          loading={resolving(m.id, 'discard')}
+                          disabled={resolve.isPending}
+                          onClick={() => resolve.mutate({ id: m.id, choice: 'discard' })}
+                        >
+                          {t('memory.discard')}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          icon={<User className="size-3.5" />}
+                          loading={resolving(m.id, 'personal')}
+                          disabled={resolve.isPending}
+                          onClick={() => resolve.mutate({ id: m.id, choice: 'personal' })}
+                        >
+                          {t('memory.keepPersonal')}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          icon={<Users className="size-3.5" />}
+                          loading={resolving(m.id, 'team')}
+                          disabled={resolve.isPending}
+                          onClick={() => resolve.mutate({ id: m.id, choice: 'team' })}
+                        >
+                          {t('memory.saveForTeam')}
+                        </Button>
+                      </span>
                     )}
                     {data?.canShare && isSuggestion(m) && (
                       <span className="ml-auto flex gap-1">

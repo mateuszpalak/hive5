@@ -554,6 +554,7 @@ export const SERVER_MESSAGES_EN = {
   taskMarkedAssigneePersonWhoStarted: 'The task can be marked by the assignee, the person who started the run or an admin',
   stepReviewedPersonWhoStartedRun: 'The step can be reviewed by the person who started the run or an admin',
   onlyStarterOrAdminCancels: 'Only the person who started the run or an admin can cancel',
+  runPrivateParticipantsOnly: 'Only the people taking part in this run can add to it',
   onlyStarterOrAdminRetries: 'Only the person who started the run or an admin can retry',
   onlyStarterOrAdminSkipsReviewer: 'Only the person who started the run or an admin can skip a reviewer',
   reviewerSkippedInApp: 'A reviewer is skipped by a person in the Hive5 app, not through an API token',

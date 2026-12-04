@@ -206,6 +206,16 @@ describe('agents through the service', () => {
 });
 
 describe('memories', () => {
+  /** fake agents service: agent id -> owner (PLQ-414 / PLQ-610 tests) */
+  const agentOwners = new Map<string, string>();
+  beforeAll(() => {
+    t.services.provide('agents', {
+      getAgent: async (id: string) => {
+        const ownerId = agentOwners.get(id);
+        return ownerId ? { id, orgId, ownerId, authorId: ownerId } : null;
+      },
+    } as never);
+  });
   it('remember / recall / forget for users via REST and agents via service', async () => {
     const created = await call<{ memory: MemoryItem }>(owner.token, 'POST', '/memories', { content: 'I prefer replies in Polish, short.', tags: ['style'] });
     expect(created.status).toBe(201);
@@ -234,7 +244,7 @@ describe('memories', () => {
   it('PLQ-414: agent memories from before the change stay owner-only until the owner shares them', async () => {
     // an agent owned by Bob (a member, not an admin); Ala is an admin
     const agentId = crypto.randomUUID();
-    t.services.provide('agents', { getAgent: async (id: string) => (id === agentId ? { id, orgId, ownerId: bob.id, authorId: bob.id } : null) } as never);
+    agentOwners.set(agentId, bob.id);
     // a memory written before the migration: the column default marks it owner-only
     const [old] = await t.db<{ id: string; visibility: string }[]>`
       INSERT INTO knowledge_memories (org_id, owner_kind, owner_id, content) VALUES (${orgId}, 'agent', ${agentId}, 'Bob private note from before the change')
@@ -267,6 +277,79 @@ describe('memories', () => {
     expect(shared.status).toBe(200);
     expect(shared.body.memory.visibility).toBe('team');
     expect((await call<List>(owner.token, 'GET', `/memories?agentId=${agentId}`)).body.memories).toHaveLength(2);
+  });
+
+  it('PLQ-610: a memory remembers its project and run; recall ranks the current project first', async () => {
+    const kb = t.services.knowledge;
+    const agentId = crypto.randomUUID();
+    const runId = crypto.randomUUID();
+    const otherProject = crypto.randomUUID();
+    const a = await kb.remember({ orgId, owner: { kind: 'agent', id: agentId }, content: 'deploy note for another project', projectId: otherProject, sourceRunId: runId });
+    expect(a.projectId).toBe(otherProject);
+    expect(a.sourceRunId).toBe(runId);
+    expect(a.visibility).toBe('team');
+    await kb.remember({ orgId, owner: { kind: 'agent', id: agentId }, content: 'deploy note without a project' });
+    await kb.remember({ orgId, owner: { kind: 'agent', id: agentId }, content: 'deploy note for this project', projectId: project.id });
+    const order = (r: MemoryItem[]) => r.map((m) => m.content);
+    // newest first without a project; the current project first (then no project, then others) with one
+    expect(order(await kb.recall({ orgId, owner: { kind: 'agent', id: agentId } }))).toEqual(['deploy note for this project', 'deploy note without a project', 'deploy note for another project']);
+    expect(order(await kb.recall({ orgId, owner: { kind: 'agent', id: agentId }, projectId: otherProject }))).toEqual([
+      'deploy note for another project',
+      'deploy note without a project',
+      'deploy note for this project',
+    ]);
+    // no filter: every project's memories still come back, also for a query
+    expect(order(await kb.recall({ orgId, owner: { kind: 'agent', id: agentId }, query: 'deploy', projectId: otherProject }))[0]).toBe('deploy note for another project');
+    expect(await kb.recall({ orgId, owner: { kind: 'agent', id: agentId }, query: 'deploy', projectId: otherProject })).toHaveLength(3);
+  });
+
+  it('PLQ-610: an agent memory from a private conversation waits for the person who asked', async () => {
+    const kb = t.services.knowledge;
+    const agentId = crypto.randomUUID();
+    // the agent is Ala's; Bob talked to it in a DM
+    agentOwners.set(agentId, owner.id);
+    const pending = await kb.remember({ orgId, owner: { kind: 'agent', id: agentId }, content: 'Bob is moving to the Berlin office', pendingFor: bob.id, sourceRunId: crypto.randomUUID() });
+    expect(pending.visibility).toBe('pending');
+    expect(pending.pendingFor).toBe(bob.id);
+    // a person's own memory is never pending
+    expect((await kb.remember({ orgId, owner: { kind: 'user', id: bob.id }, content: 'moje', pendingFor: bob.id })).visibility).toBe('owner');
+
+    // no run recalls it: not the owner's, not the team's
+    expect(await kb.recall({ orgId, owner: { kind: 'agent', id: agentId } })).toHaveLength(0);
+    expect(await kb.recall({ orgId, owner: { kind: 'agent', id: agentId }, sharedOnly: true, query: 'Berlin' })).toHaveLength(0);
+    expect(await kb.recall({ orgId, owner: { kind: 'agent', id: agentId }, pendingFor: owner.id })).toHaveLength(0);
+
+    type List = { memories: MemoryItem[]; canShare?: boolean };
+    // only Bob sees it in the list; the agent's owner (an admin) does not
+    expect((await call<List>(bob.token, 'GET', `/memories?agentId=${agentId}`)).body.memories.map((m) => m.id)).toEqual([pending.id]);
+    expect((await call<List>(owner.token, 'GET', `/memories?agentId=${agentId}`)).body.memories).toHaveLength(0);
+    // the agent's owner can neither change, delete, share nor decide it
+    expect((await call(owner.token, 'PATCH', `/memories/${pending.id}?agentId=${agentId}`, { visibility: 'team' })).status).toBe(404);
+    expect((await call(owner.token, 'DELETE', `/memories/${pending.id}?agentId=${agentId}`)).status).toBe(404);
+    expect((await call(owner.token, 'POST', `/memories/${pending.id}/resolve`, { choice: 'team' })).status).toBe(404);
+    expect((await call(bob.token, 'POST', `/memories/${pending.id}/resolve`, { choice: 'maybe' })).status).toBe(400);
+
+    // "Save for the team"
+    const saved = await call<{ memory: MemoryItem }>(bob.token, 'POST', `/memories/${pending.id}/resolve`, { choice: 'team' });
+    expect(saved.status).toBe(200);
+    expect(saved.body.memory).toMatchObject({ visibility: 'team', pendingFor: null, owner: { kind: 'agent', id: agentId } });
+    expect((await kb.recall({ orgId, owner: { kind: 'agent', id: agentId }, sharedOnly: true })).map((m) => m.id)).toEqual([pending.id]);
+    // decided once
+    expect((await call(bob.token, 'POST', `/memories/${pending.id}/resolve`, { choice: 'discard' })).status).toBe(404);
+
+    // "Keep personal": it moves into Bob's own memory
+    const second = await kb.remember({ orgId, owner: { kind: 'agent', id: agentId }, content: 'Bob prefers calls after 10', pendingFor: bob.id });
+    const kept = await call<{ memory: MemoryItem }>(bob.token, 'POST', `/memories/${second.id}/resolve`, { choice: 'personal' });
+    expect(kept.body.memory).toMatchObject({ visibility: 'owner', pendingFor: null, owner: { kind: 'user', id: bob.id } });
+    expect((await kb.recall({ orgId, owner: { kind: 'user', id: bob.id }, query: 'calls' })).map((m) => m.id)).toEqual([second.id]);
+    expect((await kb.recall({ orgId, owner: { kind: 'agent', id: agentId }, query: 'calls' })).length).toBe(0);
+
+    // "Discard"
+    const third = await kb.remember({ orgId, owner: { kind: 'agent', id: agentId }, content: 'something to drop', pendingFor: bob.id });
+    const dropped = await call<{ memory: MemoryItem | null }>(bob.token, 'POST', `/memories/${third.id}/resolve`, { choice: 'discard' });
+    expect(dropped.body.memory).toBeNull();
+    const [row] = await t.db<{ count: number }[]>`SELECT count(*)::int AS count FROM knowledge_memories WHERE id = ${third.id}`;
+    expect(row!.count).toBe(0);
   });
 });
 

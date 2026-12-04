@@ -1,5 +1,6 @@
 import type {
   Actor,
+  HiveEventMap,
   Id,
   LongFlowRefusal,
   RunProvenance,
@@ -16,6 +17,7 @@ import type {
   WorkflowRunRevision,
   WorkflowRunRunningDetails,
   WorkflowStepReview,
+  WsServerMessage,
 } from '@hive/contracts';
 import { expiredRunnerHold, parseRunnerHold, toJson, toJsonObject, workflowStepIdempotencyKey, type RunnerHold } from '@hive/contracts';
 import type { ModuleContext, Queryable } from '../../sdk.ts';
@@ -29,6 +31,7 @@ import { CiStatusCache, TRUSTED_CI_KEY, ciTargetOfTask, evaluateStored, gateAuth
 import { describeLongFlowNote, resolveRunLongFlow, type WorkflowStartKind } from './long-flow.ts';
 import { flowIdOf, revisionContext, revisionIdempotencyKey, revisionPlan } from './revision.ts';
 import { runLongFlowOf } from './store.ts';
+import { restrictRunView } from './participants.ts';
 import type { ApprovalDecisionEntry, EdgeStateMap, RunRow, StepOutcome, StepRow, WorkflowApproval, WorkflowArtifact, WorkflowRunView } from './types.ts';
 
 const TERMINAL = new Set<WorkflowRun['status']>(['succeeded', 'failed', 'cancelled']);
@@ -225,8 +228,20 @@ export class WorkflowEngine {
     }
     if (events.run) {
       const view = await this.view(run.id, workflowName);
-      if (view) await this.#ctx.bus.emit('workflow.run.updated', { run: view }, { audience: [{ topic }, { org: run.orgId }] });
+      if (view) {
+        // PLQ-608 (D66): the org hears the run's status only; its participants (topic) the full view
+        await this.#toOrg(run.orgId, 'workflow.run.updated', { run: restrictRunView(view, { showError: false }) });
+        await this.#ctx.bus.emit('workflow.run.updated', { run: view }, { audience: { topic } });
+      }
     }
+  }
+
+  /**
+   * PLQ-608 (D66): a WebSocket-only copy of an event for the whole org (lists, dashboard refresh),
+   * without content; in-process listeners and the run's topic get the full event from `emit`.
+   */
+  async #toOrg<K extends 'workflow.run.updated' | 'workflow.approval.decided' | 'workflow.review.decided'>(orgId: Id, type: K, payload: HiveEventMap[K]): Promise<void> {
+    await this.#ctx.bus.deliver({ org: orgId }, { t: 'event', type, payload, ts: new Date().toISOString() } as WsServerMessage);
   }
 
   // -------------------------------------------------------------------------------------------
@@ -1214,10 +1229,12 @@ export class WorkflowEngine {
       }),
     );
     if (emitted) await this.#emitCard((emitted as { run: RunRow }).run, input.nodeId, (emitted as { card: GateCard }).card);
+    // PLQ-608 (D66): the comment only to the run's participants
+    await this.#toOrg(decided.run.orgId, 'workflow.approval.decided', { runId: input.runId, nodeId: input.nodeId, decision: input.decision, userId: input.actingUserId });
     await this.#ctx.bus.emit(
       'workflow.approval.decided',
       { runId: input.runId, nodeId: input.nodeId, decision: input.decision, userId: input.actingUserId, ...(comment ? { comment } : {}) },
-      { audience: [{ topic: `workflow.run:${input.runId}` }, { org: decided.run.orgId }] },
+      { audience: { topic: `workflow.run:${input.runId}` } },
     );
     await this.#ctx.audit({
       orgId: decided.run.orgId,
@@ -1581,10 +1598,11 @@ export class WorkflowEngine {
         return prepared.run.orgId;
       }),
     );
+    await this.#toOrg(orgId, 'workflow.review.decided', { runId: input.runId, nodeId: input.nodeId, decision: input.decision, userId: input.actingUserId });
     await this.#ctx.bus.emit(
       'workflow.review.decided',
       { runId: input.runId, nodeId: input.nodeId, decision: input.decision, userId: input.actingUserId, ...(comment ? { comment } : {}) },
-      { audience: [{ topic: `workflow.run:${input.runId}` }, { org: orgId }] },
+      { audience: { topic: `workflow.run:${input.runId}` } },
     );
     await this.#ctx.audit({
       orgId,

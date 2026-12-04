@@ -94,11 +94,15 @@ for everyone else; REST `GET /api/knowledge/memories?agentId` filters them for n
 included, and returns `canShare`; `PATCH … { visibility: 'team' }` ("Share with team")
 only by the owner). The agent's `agent` knowledge scope stays owner-only. User memories are always
 `owner`.
-Planned (D66 f1, PLQ-610, migration 708): a memory records its project and source run
-(`knowledge_memories.project_id`, `source_run_id`, plain uuids), `recall` ranks the current project
-higher without filtering, and a `remember about=agent` from a DM / group DM waits for the
-requester's "Save for the team" instead of becoming `team` directly. Knowledge documents, rules and
-the code index stay org-wide.
+Since D66 f1 (PLQ-610, migration 708) a memory records its project and source run
+(`knowledge_memories.project_id`, `source_run_id`, plain uuids; older rows NULL), and `recall({
+projectId })` ranks the current project first, then memories without a project, then other
+projects, without filtering. A `remember about=agent` from a DM / group DM is stored as `pending`
+with `pending_user_id` = the requester: only that person sees it (list and WS events), no run
+recalls it, and the agent's owner and admins can't edit or delete it. The requester decides on the
+agent's Memory card (`POST /api/knowledge/memories/:id/resolve`): "Save for the team" (`team`),
+"Keep personal" (moved into their own memory) or "Discard". Knowledge documents, rules and the
+code index stay org-wide.
 
 **Private conversations.** A 1:1 DM with the agent is its own channel per person (`dm_key`). Run
 content (detail, events, activity, live stream) from a DM / group DM is readable only by its
@@ -143,9 +147,9 @@ content: prompt, transcript, events, tool calls and output, result, diffs and re
 |---|---|---|
 | decision and docs | done | PLQ-606 |
 | participant rule (no admin or org-level access), `agent.run.finished`, status line, Dashboard / chat summaries, automation trigger, "Private: you see usage and cost" in the web | planned; today `access.ts` still lets channel readers, admins and (for task, workflow and automation runs) every org member read content | PLQ-607 |
-| workflow run list per project, run page and live topic for participants | planned; today every org member | PLQ-608 |
+| workflow run list per project, run page and live topic for participants | done (status-only view and "Private" chip for everyone else; admins also see the error) | PLQ-608 |
 | `agent_runs.project_id` and the project filter on every list | planned; today the project is only in `context` | PLQ-609 |
-| memories with project and source run, DM confirmation | planned | PLQ-610 |
+| memories with project and source run, DM confirmation | done (migration 708) | PLQ-610 |
 | sharing a run (migration 285) | planned | later PR |
 | project boundary in agent tools | planned | later PR |
 | post-merge verification with PLQ-605 (D21) | planned | later PR |
