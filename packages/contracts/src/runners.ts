@@ -1023,7 +1023,7 @@ export const runnerClientMessageSchema = z.discriminatedUnion('t', [
   }),
   /**
    * feature `provider_status` (PLQ-576, D60): the device's own provider logins (after the hello and
-   * again when they may have changed). Untrusted: it only says whether the person can run on this
+   * every 15 minutes while connected, docs/HIVE5-CORE.md §10.9). Untrusted: it only says whether the person can run on this
    * device; it never grants anything.
    */
   z.object({

@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { CornerDownRight, Gauge, ListChecks, MessageSquareReply, MoreHorizontal, PauseCircle, SmilePlus } from 'lucide-react';
 import type { Id } from '@hive/contracts';
-import { HandoffButton, markdownToPlain, ModuleSlot, systemMessageBody, useServerCapability, useSession } from '@/shell';
+import { DeviceWaitNotice, HandoffButton, markdownToPlain, ModuleSlot, systemMessageBody, useServerCapability, useSession } from '@/shell';
 import { ChatProfileLink } from './ProfileLink';
 import { Avatar, Button, cn, Menu, toast } from '@/ui';
 import { fullDateLabel, replyLabel, timeLabel, type NameLookup } from '../format';
@@ -170,15 +170,24 @@ function PayerBlocked({ m, payerId, lookup, me }: { m: ChatMessage; payerId: Id 
   const runId = m.metadata?.['runId'];
   if ((reason !== 'limit' && reason !== 'no_account' && reason !== 'no_runner') || typeof runId !== 'string') return null;
   const mine = payerId === me;
-  // D60 (PLQ-573): agents run only on the devices of the person who pays
-  const what = reason === 'limit' ? tr('message.limitExhausted') : reason === 'no_runner' ? tr('message.noRunner') : tr('message.noAccount');
+  const handoff = mine ? (
+    <HandoffButton size="sm" variant="outline" target={{ kind: 'run', id: runId, title: tr('message.handoffTitle', { name: lookup.actorName(m.author) }) }} agentId={m.author.id ?? null} />
+  ) : null;
+  // PLQ-577 (D60, a1): agents run only on the devices of the person who pays; the same "no device"
+  // notice as the run page, workflow steps and automations
+  if (reason === 'no_runner')
+    return (
+      <DeviceWaitNotice state="blocked" compact noDevice={mine} actions={handoff} className="mt-1.5 max-w-2xl" data-testid="chat-no-device">
+        {mine ? tr('message.noRunnerMine') : tr('message.noRunnerOther', { name: payerId ? lookup.userName(payerId) : tr('message.unknownPerson') })}
+      </DeviceWaitNotice>
+    );
+  const what = reason === 'limit' ? tr('message.limitExhausted') : tr('message.noAccount');
+  const text = mine ? tr('message.blockedMine', { what }) : tr('message.blockedOther', { name: payerId ? lookup.userName(payerId) : tr('message.unknownPerson'), what });
   return (
     <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
       <Gauge className="size-4 shrink-0 text-warning" aria-hidden />
-      <span className="min-w-0 flex-1 text-fg">
-        {mine ? tr('message.blockedMine', { what }) : tr('message.blockedOther', { name: payerId ? lookup.userName(payerId) : tr('message.unknownPerson'), what })}
-      </span>
-      {mine && <HandoffButton size="sm" variant="outline" target={{ kind: 'run', id: runId, title: tr('message.handoffTitle', { name: lookup.actorName(m.author) }) }} agentId={m.author.id ?? null} />}
+      <span className="min-w-0 flex-1 text-fg">{text}</span>
+      {handoff}
     </div>
   );
 }
