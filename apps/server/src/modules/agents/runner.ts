@@ -2904,7 +2904,7 @@ export class RunManager {
       try {
         const h = await this.#rehydrate(runId);
         if (!h || h.run.status !== 'waiting_for_runner' || h.live.finished) continue;
-        const error = runnerBlockedError('wait_expired', runQueue(h.run.context));
+        const error = runnerBlockedError('wait_expired', runQueue(h.run.context), { continuation: h.run.context.continuation?.session === 'same' });
         h.io.emit({ type: 'error', message: error });
         await this.#finalize(h.live, h.agent, h.io, { status: 'failed', result: null, error, usage: null }, { actingUserId: h.run.actingUserId, context: h.run.context });
         blocked++;
