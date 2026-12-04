@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { ProviderDeviceLogin, RunnerInstallCommandResponse, RunnerPairingTokenInfo } from '@hive/contracts';
+import type { HostRunnerInfo, ProviderDeviceLogin, RunnerInstallCommandResponse, RunnerPairingTokenInfo } from '@hive/contracts';
 import { setLocalePreference } from '@/lib/i18n';
 import type { VpsInstallEvent, VpsProbe } from '@/shell';
 
@@ -56,8 +56,26 @@ const minted = (expiresInMs = 15 * 60_000): RunnerInstallCommandResponse => {
 let token: Partial<RunnerPairingTokenInfo> | null = null;
 let device: { online: boolean } | null = null;
 let login: Partial<ProviderDeviceLogin> | null = null;
+let host: HostRunnerInfo | null = null;
+const hostInfo = (over: Partial<HostRunnerInfo> = {}): HostRunnerInfo => ({
+  state: 'unclaimed',
+  online: true,
+  name: 'minipc',
+  os: 'Linux',
+  runnerVersion: '0.3.0',
+  lastSeenAt: new Date().toISOString(),
+  canClaim: true,
+  claimedBy: null,
+  claimedAt: null,
+  deviceId: null,
+  ...over,
+});
 
 function routes(path: string): unknown {
+  if (path === '/api/runners/host') {
+    if (!host) throw new Error('404');
+    return host;
+  }
   if (path === '/api/runners/pairings/KQ7M-4XPD')
     return {
       pairing: {
@@ -89,11 +107,15 @@ function routes(path: string): unknown {
   throw new Error(`unexpected GET ${path}`);
 }
 
-const wrap = (desktop = false) =>
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{<HostRunnerSteps desktop={desktop} />}</QueryClientProvider>);
+// PLQ-590: the card first asks whether the installer left a host runner to claim
+const wrap = async (desktop = false) => {
+  const r = render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{<HostRunnerSteps desktop={desktop} />}</QueryClientProvider>);
+  await waitFor(() => expect(screen.queryByText('Checking this host…')).toBeNull());
+  return r;
+};
 /** PLQ-586: the token variant is an explicit choice */
 const wrapToken = async () => {
-  wrap();
+  await wrap();
   fireEvent.click(await screen.findByRole('button', { name: 'Use a one-time token instead' }));
 };
 
@@ -103,6 +125,7 @@ beforeEach(() => {
   token = null;
   device = null;
   login = null;
+  host = null;
   get.mockReset().mockImplementation(async (path: string) => routes(path));
   post.mockReset().mockImplementation(async () => minted());
   serverUrl = 'https://hive.example.com';
@@ -117,7 +140,7 @@ afterEach(() => {
 
 describe('This host as a runner (PLQ-580, D60 h3)', () => {
   it('PLQ-586: first shows a command without any secret and mints no token', async () => {
-    wrap();
+    await wrap();
     const cmd = await screen.findByTestId('pair-command');
     expect(cmd.textContent).toBe('curl -fsSL https://hive5.run/runner.sh | sudo sh -s -- --server https://hive.example.com --install-deps');
     expect(hostPairCommand('https://hive.example.com')).toBe(cmd.textContent);
@@ -127,7 +150,7 @@ describe('This host as a runner (PLQ-580, D60 h3)', () => {
   });
 
   it('PLQ-586: the code typed into the card is approved as the admin\'s own "My device"', async () => {
-    wrap();
+    await wrap();
     fireEvent.change(await screen.findByLabelText('Code shown on the machine'), { target: { value: 'kq7m4xpd' } });
     fireEvent.click(screen.getByRole('button', { name: 'Check the request' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Pair with my account' }));
@@ -135,7 +158,7 @@ describe('This host as a runner (PLQ-580, D60 h3)', () => {
   });
 
   it('PLQ-586: a device approved by code continues with the provider login', async () => {
-    wrap();
+    await wrap();
     expect(await screen.findByTestId('pair-command')).toBeTruthy();
     // the person approves the link in another tab; the device list shows the new, online device
     device = { online: true };
@@ -245,7 +268,7 @@ describe('This host as a runner over SSH on the desktop (PLQ-584, D64 b1)', () =
     vps.installRunner.mockImplementation(() => new Promise((resolve) => (finish = () => resolve({ installId: 'x', tail: [] }))));
     vps.probe.mockResolvedValueOnce(probe()).mockResolvedValueOnce(probe({ trusted: true, login: { state: 'ok' } }));
     vps.trustHost.mockResolvedValue({ keyType: 'ssh-ed25519', fingerprint: FP });
-    wrap(true);
+    await wrap(true);
     const input = screen.getByTestId<HTMLInputElement>('host-runner-ssh-host');
     expect(input.value).toBe('hive.example.com');
     expect(post).not.toHaveBeenCalled();
@@ -280,7 +303,7 @@ describe('This host as a runner over SSH on the desktop (PLQ-584, D64 b1)', () =
   it('sudo with a password (no sudo passwords, D64 e1): the reason and the copy-paste command with the same unused token', async () => {
     vps.probe.mockResolvedValue(probe({ trusted: true, login: { state: 'ok' } }));
     vps.installRunner.mockRejectedValue(new PlatformCommandError({ kind: 'Vps', code: 'sudoPasswordRequired', message: 'sudo: a password is required' }));
-    wrap(true);
+    await wrap(true);
     fireEvent.click(screen.getByRole('button', { name: 'Install over SSH' }));
     expect(await screen.findByText('The runner was not installed')).toBeTruthy();
     expect(screen.getByText('sudo on the server needs a password. Run the install command on the server yourself')).toBeTruthy();
@@ -296,7 +319,7 @@ describe('This host as a runner over SSH on the desktop (PLQ-584, D64 b1)', () =
   it('hive5.run does not serve the installer yet (PLQ-579): a clear error, nothing installed, the token unused', async () => {
     vps.probe.mockResolvedValue(probe({ trusted: true, login: { state: 'ok' } }));
     vps.installRunner.mockRejectedValue(new PlatformCommandError({ kind: 'Vps', code: 'installerUnavailable', message: 'curl: (22) The requested URL returned error: 404' }));
-    wrap(true);
+    await wrap(true);
     fireEvent.click(screen.getByRole('button', { name: 'Install over SSH' }));
     expect(await screen.findByText(/could not download the runner installer or hive5-core from hive5.run: it is not published there yet/)).toBeTruthy();
     expect(screen.getByText(/returned error: 404/)).toBeTruthy();
@@ -309,7 +332,7 @@ describe('This host as a runner over SSH on the desktop (PLQ-584, D64 b1)', () =
 
   it('a refused SSH login is explained before anything is minted', async () => {
     vps.probe.mockResolvedValue(probe({ trusted: true, login: { state: 'failed', code: 'authFailed', message: 'Permission denied (publickey)' } }));
-    wrap(true);
+    await wrap(true);
     fireEvent.click(screen.getByRole('button', { name: 'Install over SSH' }));
     expect(await screen.findByText(/SSH key login was refused/)).toBeTruthy();
     expect(post).not.toHaveBeenCalled();
@@ -318,7 +341,7 @@ describe('This host as a runner over SSH on the desktop (PLQ-584, D64 b1)', () =
 
   it('a loopback server leaves the address empty and an invalid one is refused', async () => {
     serverUrl = 'http://localhost:3560';
-    wrap(true);
+    await wrap(true);
     const input = screen.getByTestId<HTMLInputElement>('host-runner-ssh-host');
     expect(input.value).toBe('');
     fireEvent.click(screen.getByRole('button', { name: 'Install over SSH' }));
@@ -327,7 +350,7 @@ describe('This host as a runner over SSH on the desktop (PLQ-584, D64 b1)', () =
   });
 
   it('"Show the command instead" shows the command without a secret (PLQ-586); the token stays one click away', async () => {
-    wrap(true);
+    await wrap(true);
     fireEvent.click(screen.getByRole('button', { name: 'Show the command instead' }));
     expect((await screen.findByTestId('pair-command')).textContent).toBe('curl -fsSL https://hive5.run/runner.sh | sudo sh -s -- --server https://hive.example.com --install-deps');
     expect(post).not.toHaveBeenCalled();
@@ -339,5 +362,65 @@ describe('This host as a runner over SSH on the desktop (PLQ-584, D64 b1)', () =
     fireEvent.click(screen.getByRole('button', { name: 'Use the command without a secret' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Install over SSH instead' }));
     expect(await screen.findByTestId('host-runner-ssh-host')).toBeTruthy();
+  });
+});
+
+describe('the host runner the installer set up (PLQ-590, D64 2b)', () => {
+  it('the first admin sees "Run my agents on this host" instead of the install paths, and no token is minted', async () => {
+    host = hostInfo();
+    await wrap();
+    expect(screen.getByTestId('host-runner-claim')).toBeTruthy();
+    expect(screen.getByText('minipc')).toBeTruthy();
+    expect(screen.queryByTestId('host-runner-command')).toBeNull();
+    expect(post).not.toHaveBeenCalled();
+    post.mockImplementation(async (path: string) => {
+      expect(path).toBe('/api/runners/host/claim');
+      return hostInfo({ state: 'connecting', claimedBy: 'u1' });
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Run my agents on this host' }));
+    expect(await screen.findByText('Claimed. The host pairs as your device within a few seconds…')).toBeTruthy();
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
+  it('once paired and online it goes on with the provider login', async () => {
+    host = hostInfo({ state: 'claimed', online: false, claimedBy: 'u1', deviceId: 'dev-1' });
+    device = { online: true };
+    await wrap();
+    expect(await screen.findByTestId('host-runner-connected')).toBeTruthy();
+  });
+
+  it('remove asks first, then falls back to the install paths', async () => {
+    host = hostInfo();
+    await wrap(true);
+    post.mockImplementation(async (path: string) => {
+      expect(path).toBe('/api/runners/host/remove');
+      return hostInfo({ state: 'removed', online: false });
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Remove the host runner' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog.textContent).toContain('Remove the runner on this host?');
+    expect(post).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Remove the host runner' }));
+    expect(await screen.findByTestId('host-runner-ssh-host')).toBeTruthy();
+    expect(screen.queryByTestId('host-runner-claim')).toBeNull();
+  });
+
+  it('"Install another way" shows the usual paths', async () => {
+    host = hostInfo();
+    await wrap(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Install another way' }));
+    expect(screen.getByTestId('host-runner-ssh-host')).toBeTruthy();
+  });
+
+  it('another admin gets the install paths and a note; a runner that is not connected is not offered', async () => {
+    host = hostInfo({ canClaim: false });
+    await wrap(true);
+    expect(screen.queryByTestId('host-runner-claim')).toBeNull();
+    expect(screen.getByText(/Only the server's first admin can claim it/)).toBeTruthy();
+    cleanup();
+    host = hostInfo({ online: false });
+    await wrap(true);
+    expect(screen.queryByTestId('host-runner-claim')).toBeNull();
+    expect(screen.queryByText(/Only the server's first admin/)).toBeNull();
   });
 });

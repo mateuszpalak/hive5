@@ -20,6 +20,16 @@
 #   --timeout SEC    how long to wait for the server to become healthy (default 300)
 #   --install-docker when Docker or its compose plugin is missing, install them from the Linux
 #                    distribution's packages (apt, dnf or pacman) first; needs root
+#   --no-host-runner do not set up the runner on this host (see below)
+#   --host-runner    set up the host runner on an existing install too (a new host secret)
+#
+# Host runner (PLQ-590, D64): on a new install (as root) the installer also installs the Hive5
+# runner on this host, outside Docker (https://hive5.run/runner.sh: user hive5, a hardened systemd
+# unit, sandboxed sessions, never root), unpaired. Its host secret is generated here, kept only in
+# the runner's state (0600) and never printed; the server's .env gets only its SHA-256. The runner
+# waits until the server's first admin clicks "Run my agents on this host" in Hive5, then it is
+# that admin's own device. Until then it has no device and gets no runs; the admin can also remove
+# it there.
 #
 # Setup token of a server that is already installed (PLQ-585, used by the desktop app over SSH):
 #   sh server.sh --print-setup-token [--dir DIR]
@@ -155,6 +165,7 @@ main() {
   pull=1
   timeout=300
   install_docker=0
+  host_runner=auto
   while [ $# -gt 0 ]; do
     case $1 in
       --dir) [ $# -ge 2 ] || usage "--dir needs a directory"; dir=$2; shift 2 ;;
@@ -171,6 +182,8 @@ main() {
       --timeout) [ $# -ge 2 ] || usage "--timeout needs seconds"; timeout=$2; shift 2 ;;
       --timeout=*) timeout=${1#*=}; shift ;;
       --install-docker) install_docker=1; shift ;;
+      --no-host-runner) host_runner=0; shift ;;
+      --host-runner) host_runner=1; shift ;;
       -h | --help) awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0" 2>/dev/null || say "See https://hive5.run/server.sh"; exit 0 ;;
       *) usage "unknown option $1" ;;
     esac
@@ -311,7 +324,7 @@ main() {
   compose_file=$dir/compose.yml
   env_file=$dir/.env
   tmp=$dir/.compose.yml.download
-  trap 'rm -f "$tmp" "$env_file.new"' EXIT
+  trap 'rm -f "$tmp" "$env_file.new" "$dir/.runner.sh.download"' EXIT
   fetch "$base_url/compose.yml" "$tmp" || fail "could not download $base_url/compose.yml"
   grep -q 'ghcr.io/mateuszpalak/hive5-server' "$tmp" || fail "$base_url/compose.yml is not a Hive5 compose file"
   if [ -f "$compose_file" ]; then
@@ -355,6 +368,7 @@ main() {
     chmod 600 "$env_file"
   }
 
+  fresh_env=0
   if [ -f "$env_file" ]; then
     say "Keeping the existing $env_file (secrets and data are not touched)"
     chmod 600 "$env_file"
@@ -394,6 +408,7 @@ EOF
     mv "$env_file.new" "$env_file"
     chmod 600 "$env_file"
     unset pg_password session_secret
+    fresh_env=1
     say "Wrote $env_file (random database password, session secret and setup token)"
   fi
   port=$(env_get HIVE_PORT)
@@ -401,6 +416,54 @@ EOF
   bind=$(env_get HIVE_BIND)
   bind=${bind:-127.0.0.1}
   url=$(env_get HIVE_PUBLIC_URL)
+
+  # --- host runner (PLQ-590, D64 2b) ------------------------------------------------------------
+  # A new install also gets a runner on this host, unpaired, which the first admin claims with one
+  # click. The host secret is generated here, piped to runner.sh (stdin, never an argv), kept only
+  # in the runner's state (0600) and never printed; .env gets only its SHA-256. A failure here is
+  # a warning: the server works without it, and "Run agents on this server's host" in Hive5 offers
+  # the other ways. Before `compose up`, so the server starts with the hash.
+  setup_host_runner() {
+    if [ "$host_runner" = 0 ]; then return 0; fi
+    if [ "$host_runner" = auto ] && [ "$fresh_env" = 0 ]; then return 0; fi
+    if [ "$(id -u)" != 0 ] || [ "$(uname -s)" != Linux ]; then
+      warn "the runner on this host needs root on Linux: skipped (run this installer with sudo and --host-runner to add it)"
+      return 0
+    fi
+    if [ -s /var/lib/hive5/core/runner.token ]; then
+      say "A Hive5 runner is already paired on this host: the host runner is left as it is"
+      return 0
+    fi
+    command -v curl >/dev/null 2>&1 || { warn "the runner on this host needs curl: skipped (install curl, then run again with --host-runner)"; return 0; }
+    command -v sha256sum >/dev/null 2>&1 || { warn "the runner on this host needs sha256sum: skipped"; return 0; }
+    hr_script=$dir/.runner.sh.download
+    if ! fetch "$base_url/runner.sh" "$hr_script" || ! grep -q 'Hive5 runner installer' "$hr_script"; then
+      rm -f "$hr_script"
+      warn "could not download $base_url/runner.sh: no runner on this host (run this installer again with --host-runner later)"
+      return 0
+    fi
+    case $bind in
+      0.0.0.0 | ::) hr_server="http://127.0.0.1:$port" ;;
+      *:*) hr_server="http://[$bind]:$port" ;;
+      *) hr_server="http://$bind:$port" ;;
+    esac
+    hr_secret="hive_host_$(random_hex 32)"
+    [ ${#hr_secret} -eq 74 ] || fail "could not generate the host secret"
+    hr_hash=$(printf '%s' "$hr_secret" | sha256sum | cut -c1-64)
+    say "Setting up the Hive5 runner on this host (unpaired; the first admin claims it in Hive5) ..."
+    hr_status=0
+    printf '%s\n' "$hr_secret" | sh "$hr_script" --server "$hr_server" --host-secret-stdin --install-deps || hr_status=$?
+    unset hr_secret
+    rm -f "$hr_script"
+    if [ "$hr_status" != 0 ]; then
+      warn "the runner on this host was not set up (runner.sh exit $hr_status; see above). Hive5 works without it; run this installer again with --host-runner, or use \"Run agents on this server's host\" in Hive5"
+      return 0
+    fi
+    env_set HIVE_HOST_RUNNER_SECRET_HASH "$hr_hash"
+    host_runner_ready=1
+  }
+  host_runner_ready=0
+  setup_host_runner
 
   # --- start -----------------------------------------------------------------------------------
   dc() { docker compose -f "$compose_file" "$@"; }
@@ -451,6 +514,10 @@ EOF
     say "  2. Open the setup link in a browser, or the desktop app link in the Hive5 app. Either"
     say "     opens the form for the first admin with the token already filled in."
     say "  3. Create the first admin account."
+    if [ "$host_runner_ready" = 1 ]; then
+      say "  4. Click \"Run my agents on this host\" on the first screen: the runner on this host becomes"
+      say "     your own device. Or remove it there; until one of the two it gets no runs."
+    fi
     say "  The token works once, only until the first admin exists. It is also in $env_file."
     say "  Keep the links private: whoever opens one first can create the admin account."
   }
@@ -467,10 +534,16 @@ EOF
   say "Hive5 is running in $dir"
   say "  listening on: $local_url"
   say "  server URL:   $server_url"
+  if [ "$host_runner_ready" = 1 ]; then
+    say "  host runner:  installed, waiting for the first admin to claim it (systemctl status hive5-runner)"
+  fi
   if [ "$needs_setup" = yes ]; then
     print_setup_links "$server_url"
   elif [ "$needs_setup" = no ]; then
     say "  The first admin already exists: sign in from the Hive5 app with the server URL."
+    if [ "$host_runner_ready" = 1 ]; then
+      say "  The first admin claims the runner on this host with \"Run my agents on this host\" (Dashboard)."
+    fi
   else
     warn "could not ask the server whether it still needs its first admin; the setup token is HIVE_SETUP_TOKEN in $env_file"
   fi

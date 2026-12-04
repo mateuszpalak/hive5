@@ -13,6 +13,7 @@ import { RexToggles } from './RexSettings';
 import { DeviceSandboxSummary } from './SandboxSettings';
 import { formatUserCode, pairCodeFromUrl } from './pairing';
 import { ThisDeviceCard } from './ThisDevice';
+import { HostClaimCard } from './HostRunner';
 import { runnersMessages } from './messages';
 
 const { t, rich } = runnersMessages;
@@ -57,6 +58,7 @@ export function DevicesPanel() {
   return (
     <div className="space-y-4">
       <ThisDeviceCard devices={devices.data ?? []} />
+      <HostClaimCard />
       <Card>
         <CardHeader
           title={t('devices.title')}

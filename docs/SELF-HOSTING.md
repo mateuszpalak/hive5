@@ -66,6 +66,21 @@ never printed.
 | `--no-pull` | | use images already on the machine |
 | `--timeout SEC` | `300` | how long to wait for the healthcheck |
 | `--install-docker` | | when Docker or the compose plugin is missing, install them from the distribution's packages (apt: `docker.io` + `docker-compose-v2` or Compose 2.x `docker-compose`; dnf: `moby-engine docker-compose`; pacman: `docker docker-compose`) and start the service; needs root. Never Docker's convenience script |
+| `--no-host-runner` | | do not set up the runner on this host ([below](#agents-on-this-host)) |
+| `--host-runner` | | set up the host runner on an existing install too (a new host secret; re-enables one that was removed) |
+
+**Host runner (PLQ-590, D64).** On a new install, as root, the installer also installs the Hive5
+runner on this host, outside Docker, **unpaired**: it downloads `https://hive5.run/runner.sh` and
+runs it with `--host-secret-stdin --install-deps --server http://<bind>:<port>` (user `hive5`, the
+hardened systemd unit, sandboxed sessions, never root; `--install-deps` adds git, bubblewrap and
+the Claude Code CLI as on the "this host" card). It generates a **host secret** (`hive_host_…`)
+that is only ever piped (to `runner.sh` and `sha256sum`), kept in the runner's state
+(`/var/lib/hive5/core/host.secret`, mode 0600, user `hive5`) and never printed; `.env` gets only
+its SHA-256 as `HIVE_HOST_RUNNER_SECRET_HASH`. The runner waits as "this server's host, not
+claimed": it has no device and gets no runs. The server's first admin then sees **"Run my agents
+on this host"** (see [Agents on this host](#agents-on-this-host)). If `runner.sh` or `hive5-core`
+cannot be downloaded, the installer warns and goes on without it. A re-run (the upgrade) leaves the
+host runner as it is.
 
 It needs root (`sudo`) or a user in the `docker` group who can write to `--dir`. `HIVE5_BASE_URL`
 points it at another copy of `compose.yml` (testing).
@@ -114,7 +129,7 @@ these steps clicks; each part lands in its own PR, and until then the steps abov
 | first admin from the desktop app | "Set up over SSH": the app confirms the host key, runs `server.sh --print-setup-token` (works only while the server has no admin) and puts the token straight into the form, never on screen or the clipboard | PLQ-585 |
 | this host as a runner | the desktop app installs `runner.sh` over the same SSH session, the pairing token on stdin | PLQ-584 |
 | the whole install from the desktop app | "Set up on your own server (VPS)" runs `server.sh` over SSH, then the first admin and the host runner, in one pass | PLQ-588 |
-| host runner from a browser | `server.sh` also installs the host runner unpaired, with a host secret that never leaves the host; the first admin claims it with one click | PLQ-590 |
+| host runner from a browser | **done** (see [Agents on this host](#agents-on-this-host)): `server.sh` also installs the host runner unpaired, with a host secret that never leaves the host; the first admin claims it with one click | PLQ-590 |
 
 SSH from the desktop app uses keys only and root only through `sudo -n`; the app never asks for
 a sudo password. Without a key or with a password-protected sudo, the one step in a terminal stays
@@ -203,10 +218,28 @@ server's address; PLQ-577). It stays there for every admin without a device of t
 screen mints a one-time pairing token that pairs the host as the admin's own device; the command
 asks for the token on the terminal, so it stays out of the shell history (PLQ-580). After the host
 connects, the screen shows the provider login step and when the host reports the login.
-Planned (D64): in the desktop app the card installs the runner over SSH instead (PLQ-584), and
-later the installer sets up the host runner itself for the first admin to claim with one click
-(PLQ-590); the copy-paste command stays as the fallback. See
+In the desktop app the card installs the runner over SSH instead (PLQ-584, D64); the copy-paste
+command stays as the fallback. See
 [Setup without copying secrets](#setup-without-copying-secrets-d64-planned).
+
+**Claimed with one click (PLQ-590, D64 2b).** When `server.sh` set up the host runner (above), the
+card shows **"Run my agents on this host"** instead of the install paths, to the server's **first
+admin** only (an owner or admin of the server's first org, the earliest account first: on a fresh
+install the account created with the setup token or setup link). One click, once, audited
+(`runner.host.claimed`): the server mints a one-time pairing token for that admin
+(`useAsMyDevice`), the runner picks it up within about 10 seconds, pairs and becomes the admin's
+own device; the card goes on with the provider login. **"Remove the host runner"** stops it
+instead (audited `runner.host.removed`; it can no longer be claimed; `server.sh --host-runner`
+sets up a new one). "Install another way" shows the SSH and command paths. Other admins see those
+paths with a note. The offer is also in Settings → Devices, for a first admin who already has a
+device (the desktop app pairs itself). If nobody claims it, nothing happens: it keeps waiting,
+with no device and no runs. The server gets no new way to run anything on its host (D60): it can
+only hand the waiting runner a one-time pairing token, as any admin can for any VPS (D48).
+
+How it fits with the other D64 paths: the setup link (PLQ-583) creates the first admin, who then
+sees the claim on the first screen; the SSH card (PLQ-584) is what "Install another way" leads to,
+and it is the path when the host runner was not set up (`--no-host-runner`, an older install, or
+the download failed). An install that already has a paired runner on the host is left alone.
 
 **The server runtime is transitional (D60, PLQ-575).** By default the `hive-server` container
 runs no agents: its entrypoint does not start the Hive5 Core session daemon and hive-server

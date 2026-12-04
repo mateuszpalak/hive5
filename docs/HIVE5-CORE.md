@@ -1344,6 +1344,17 @@ server sends depends on the device (`agents/runner.ts`, `#dispatch`):
   3. The CLI stores the device token in `runner.token` (0600), enables the runner and stores the
      mappings. `hive5-core runner --no-start [--project …] [--repo …]` changes the mappings later
      without starting the daemon (for a service manager that runs `daemon --foreground --runner`).
+- **The server's own host, claimed by the first admin** (PLQ-590, D64 2b, extends D48): `server.sh`
+  installs the runner unpaired with a host secret (`hive_host_…`, only on the host, 0600; the
+  server's `.env` has its SHA-256). Until it is paired, the systemd unit runs
+  `/usr/local/lib/hive5/hive5-host-claim` (written by `runner.sh --host-secret-stdin`) instead of
+  the daemon: it polls `POST /api/runners/host/poll {name, os, runnerVersion}` with
+  `Authorization: Bearer hive_host_…` (sent in curl's config on stdin). When the first admin
+  clicks "Run my agents on this host", the server mints a one-time pairing token for them
+  (`useAsMyDevice`) and the next poll returns it once; the helper redeems it with
+  `hive5-core pair --token-file -` (the flow above), deletes the secret and `exec`s
+  `hive5-core daemon --foreground --runner`. `410` (removed in Hive5) deletes the secret and exits
+  4 (no restart). No change to `hive5-core` itself.
 
 ### 10.3 Session mapping
 
