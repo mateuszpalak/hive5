@@ -1292,6 +1292,27 @@
       "errors": []
     },
     {
+      "name": "providers.report",
+      "summary": "Send this device's provider logins (`device.providers`, §10.9) to the server now instead of at the next 15-minute tick, e.g. right after the desktop app signed in to Claude (PLQ-587). `requested` is false when no runner connection is running; nothing else is sent.",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "requested": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "requested"
+          ]
+        }
+      },
+      "errors": []
+    },
+    {
       "name": "herdr.status",
       "summary": "herdr integration state (§17): opt-in, reachable herdr servers, exported / imported counts.",
       "paramStructure": "by-name",

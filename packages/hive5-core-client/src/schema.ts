@@ -368,6 +368,7 @@ export const CORE_RESULT_SCHEMAS = {
   'runner.status': runnerResult,
   'runner.configure': runnerResult,
   'runner.disable': runnerResult,
+  'providers.report': z.looseObject({ requested: z.boolean() }),
   'herdr.status': herdrResult,
   'herdr.configure': herdrResult,
   'herdr.sessions': herdrSessionsSchema,

@@ -66,11 +66,12 @@ pub enum Method {
     RunnerDisable,
     HerdrStatus,
     HerdrConfigure,
+    ProvidersReport,
 }
 
 impl Method {
     #[cfg(test)]
-    pub const ALL: [Method; 16] = [
+    pub const ALL: [Method; 17] = [
         Method::ServerHello,
         Method::ServerStop,
         Method::EventsSubscribe,
@@ -87,6 +88,7 @@ impl Method {
         Method::RunnerDisable,
         Method::HerdrStatus,
         Method::HerdrConfigure,
+        Method::ProvidersReport,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -107,6 +109,7 @@ impl Method {
             Method::RunnerDisable => "runner.disable",
             Method::HerdrStatus => "herdr.status",
             Method::HerdrConfigure => "herdr.configure",
+            Method::ProvidersReport => "providers.report",
         }
     }
 
@@ -607,6 +610,134 @@ pub async fn claude_status() -> LocalClaudeStatus {
 }
 
 // ---------------------------------------------------------------------------------------------
+// "Log in to Claude" on this computer (PLQ-587, PLQ-581 4b)
+// ---------------------------------------------------------------------------------------------
+
+/// The only argv `claude_login` runs: the webview passes nothing (no generic shell channel).
+pub const CLAUDE_LOGIN_ARGS: [&str; 2] = ["auth", "login"];
+/// How long the browser sign-in may take before the CLI is stopped.
+pub const CLAUDE_LOGIN_TIMEOUT: Duration = Duration::from_secs(5 * 60);
+pub const CLAUDE_MISSING: &str = "Claude Code CLI (claude) not found: install it with npm install -g @anthropic-ai/claude-code";
+/// Output kept for an error message (the tail of stdout + stderr).
+const LOGIN_OUTPUT_TAIL: usize = 4096;
+
+/// Stops the running login (`claude_login_cancel`); `Some` while one runs, so there is at most one.
+static CLAUDE_LOGIN: std::sync::Mutex<Option<(u64, oneshot::Sender<()>)>> = std::sync::Mutex::new(None);
+static CLAUDE_LOGIN_ID: AtomicU64 = AtomicU64::new(0);
+
+/// Run `claude auth login` of this computer: the CLI opens the system browser and waits for the
+/// sign-in. Credentials stay where the CLI keeps them (D60); nothing of them passes through here.
+pub async fn claude_login() -> CommandResult<()> {
+    let bin = claude_path().ok_or_else(|| CommandError::io(CLAUDE_MISSING))?;
+    let (tx, rx) = oneshot::channel();
+    let id = CLAUDE_LOGIN_ID.fetch_add(1, Ordering::SeqCst);
+    {
+        let mut slot = CLAUDE_LOGIN.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if slot.as_ref().is_some_and(|(_, s)| !s.is_closed()) {
+            return Err(CommandError::not_allowed("A Claude login is already running"));
+        }
+        *slot = Some((id, tx));
+    }
+    let result = run_claude_login(&bin, CLAUDE_LOGIN_TIMEOUT, rx).await;
+    let mut slot = CLAUDE_LOGIN.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if slot.as_ref().is_some_and(|(mine, _)| *mine == id) {
+        *slot = None;
+    }
+    result
+}
+
+/// Stop a running `claude_login` (the CLI is killed); false when none runs.
+pub fn claude_login_cancel() -> bool {
+    match CLAUDE_LOGIN.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take() {
+        Some((_, tx)) => tx.send(()).is_ok(),
+        None => false,
+    }
+}
+
+/// One `claude auth login` with a deadline and a cancel signal; the child is killed when either
+/// fires. Output is read only for the error message (its last line, without URLs).
+pub async fn run_claude_login(bin: &Path, limit: Duration, cancel: oneshot::Receiver<()>) -> CommandResult<()> {
+    use std::process::Stdio;
+    use tokio::io::AsyncReadExt;
+    let mut cmd = tokio::process::Command::new(bin);
+    cmd.args(CLAUDE_LOGIN_ARGS).env("PATH", augmented_path()).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
+    let mut child = cmd.spawn().map_err(|e| CommandError::io(format!("Could not start claude auth login: {e}")))?;
+    // read both pipes in the background: the browser the CLI opens may inherit them and keep them
+    // open, so the exit of the CLI, not the end of its output, ends the wait
+    let tail = Arc::new(std::sync::Mutex::new(Vec::<u8>::new()));
+    let readers: Vec<_> =
+        [child.stdout.take().map(|o| Box::new(o) as Box<dyn tokio::io::AsyncRead + Unpin + Send>), child.stderr.take().map(|e| Box::new(e) as _)]
+            .into_iter()
+            .flatten()
+            .map(|mut pipe| {
+                let tail = tail.clone();
+                tokio::spawn(async move {
+                    let mut buf = [0u8; 1024];
+                    while let Ok(n) = pipe.read(&mut buf).await {
+                        if n == 0 {
+                            break;
+                        }
+                        let mut t = tail.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+                        t.extend_from_slice(&buf[..n]);
+                        let excess = t.len().saturating_sub(LOGIN_OUTPUT_TAIL);
+                        t.drain(..excess);
+                    }
+                })
+            })
+            .collect();
+    let outcome = tokio::select! {
+        r = tokio::time::timeout(limit, child.wait()) => match r {
+            Ok(Ok(status)) if status.success() => Ok(()),
+            Ok(Ok(status)) => Err(status.code()),
+            Ok(Err(e)) => return Err(CommandError::io(format!("claude auth login failed: {e}"))),
+            Err(_) => {
+                let _ = child.kill().await;
+                return Err(CommandError::timeout(format!("claude auth login did not finish within {} minutes", limit.as_secs() / 60)));
+            }
+        },
+        Ok(()) = cancel => {
+            let _ = child.kill().await;
+            return Err(CommandError::io("Claude login cancelled"));
+        }
+    };
+    // give the readers a moment for the last lines, then stop them
+    for r in readers {
+        let _ = tokio::time::timeout(Duration::from_millis(500), r).await;
+    }
+    outcome.map_err(|code| {
+        let raw = tail.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
+        let detail = login_error_detail(&String::from_utf8_lossy(&raw));
+        let code = code.map_or_else(|| "killed by a signal".to_string(), |c| format!("exit code {c}"));
+        CommandError::io(match detail {
+            Some(d) => format!("claude auth login failed ({code}): {d}"),
+            None => format!("claude auth login failed ({code})"),
+        })
+    })
+}
+
+/// The last non-empty output line for an error message: at most 200 characters, control
+/// characters removed, and nothing with a URL in it (an OAuth URL carries its state).
+fn login_error_detail(output: &str) -> Option<String> {
+    let line = output.lines().map(str::trim).rfind(|l| !l.is_empty())?;
+    if line.contains("://") {
+        return None;
+    }
+    let clean: String = line.chars().filter(|c| !c.is_control()).take(200).collect();
+    (!clean.is_empty()).then_some(clean)
+}
+
+/// Ask a running Hive5 Core to report this device's provider logins to the server now
+/// (`providers.report`). Best effort: no daemon connection, or a daemon older than the method,
+/// means the next regular report (at most 15 minutes) carries the new login.
+pub async fn report_providers(mgr: &CoreManager) {
+    if let Some(conn) = mgr.current().await {
+        if let Err(e) = conn.call(Method::ProvidersReport, Value::Null).await {
+            log::debug!("providers.report: {}", e.message());
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
 // typed daemon calls (one per method the web UI uses)
 // ---------------------------------------------------------------------------------------------
 
@@ -881,6 +1012,93 @@ mod tests {
         assert!(parse_claude_status("Not logged in").is_err());
     }
 
+    /// A fake `claude` CLI (PLQ-587): a shell script that records its argv and runs `body`.
+    #[cfg(unix)]
+    fn fake_claude(dir: &Path, body: &str) -> PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+        let bin = dir.join("claude");
+        std::fs::write(&bin, format!("#!/bin/sh\necho \"$@\" > \"{}\"\n{body}\n", dir.join("argv").display())).unwrap();
+        std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+        bin
+    }
+
+    #[cfg(unix)]
+    fn temp_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("hive-claude-login-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn claude_login_runs_the_fixed_argv() {
+        let dir = temp_dir("ok");
+        let bin = fake_claude(&dir, "echo 'Login successful.'\nexit 0");
+        let (_tx, rx) = oneshot::channel();
+        run_claude_login(&bin, Duration::from_secs(10), rx).await.unwrap();
+        assert_eq!(std::fs::read_to_string(dir.join("argv")).unwrap().trim(), "auth login");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn claude_login_failure_reports_the_last_line_without_urls() {
+        let dir = temp_dir("fail");
+        let bin = fake_claude(&dir, "echo 'Open https://claude.ai/oauth/authorize?state=abc'\necho 'OAuth error: access denied' >&2\nexit 3");
+        let (_tx, rx) = oneshot::channel();
+        let err = run_claude_login(&bin, Duration::from_secs(10), rx).await.unwrap_err();
+        assert!(matches!(err, CommandError::Io { .. }), "{err:?}");
+        assert_eq!(err.message(), "claude auth login failed (exit code 3): OAuth error: access denied");
+
+        let bin = fake_claude(&dir, "echo 'Visit https://claude.ai/oauth/authorize?state=abc'\nexit 1");
+        let (_tx, rx) = oneshot::channel();
+        let err = run_claude_login(&bin, Duration::from_secs(10), rx).await.unwrap_err();
+        assert_eq!(err.message(), "claude auth login failed (exit code 1)");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn claude_login_times_out_and_can_be_cancelled() {
+        let dir = temp_dir("slow");
+        let bin = fake_claude(&dir, "exec sleep 30");
+        let (_tx, rx) = oneshot::channel();
+        let started = std::time::Instant::now();
+        let err = run_claude_login(&bin, Duration::from_millis(300), rx).await.unwrap_err();
+        assert!(matches!(err, CommandError::Timeout { .. }), "{err:?}");
+        assert!(started.elapsed() < Duration::from_secs(5));
+
+        let (tx, rx) = oneshot::channel();
+        let started = std::time::Instant::now();
+        let login = tokio::spawn(async move { run_claude_login(&bin, Duration::from_secs(30), rx).await });
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        tx.send(()).unwrap();
+        let err = login.await.unwrap().unwrap_err();
+        assert_eq!(err.message(), "Claude login cancelled");
+        assert!(started.elapsed() < Duration::from_secs(5));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A browser the CLI starts may keep its output pipes open: the exit of the CLI ends the wait.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn claude_login_does_not_wait_for_inherited_pipes() {
+        let dir = temp_dir("pipes");
+        let bin = fake_claude(&dir, "sleep 20 &\nexit 0");
+        let (_tx, rx) = oneshot::channel();
+        let started = std::time::Instant::now();
+        run_claude_login(&bin, Duration::from_secs(10), rx).await.unwrap();
+        assert!(started.elapsed() < Duration::from_secs(5));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn claude_login_reports_a_missing_cli() {
+        let err = run_claude_login(Path::new("/nonexistent/hive-test/claude"), Duration::from_secs(5), oneshot::channel().1).await.unwrap_err();
+        assert!(err.message().starts_with("Could not start claude auth login"), "{err:?}");
+    }
+
     /// The complete list of daemon methods this app can send. Adding one is a security decision
     /// (HIVE5-CORE.md §12): it must come with its own typed command in `commands.rs`.
     #[test]
@@ -905,6 +1123,7 @@ mod tests {
                 "runner.disable",
                 "herdr.status",
                 "herdr.configure",
+                "providers.report",
             ]
         );
         // herdr screens reach the web UI only through the owner's server; arbitrary input and

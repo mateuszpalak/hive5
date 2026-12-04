@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   agentsResponseSchema,
@@ -151,6 +151,62 @@ export function useLocalRunner(enabled: boolean) {
 
 export function useLocalClaude() {
   return useQuery({ queryKey: runnerKeys.localClaude, enabled: platform.core.available, queryFn: () => platform.core.claudeStatus(), staleTime: 60_000 });
+}
+
+/** how long after a login the server's view of this device's login is read again (the device reports it within seconds) */
+const PROVIDERS_RECHECK_MS = 10_000;
+
+/**
+ * "Log in to Claude" on this computer (PLQ-587, desktop only): `claude auth login` runs in the
+ * desktop app (`platform.core.claudeLogin`) and opens the system browser. When it is done the local
+ * status is replaced and the server's view of the device login (`device.providers`, reported by
+ * Hive5 Core) is read again.
+ */
+export function useClaudeLogin() {
+  const qc = useQueryClient();
+  const [running, setRunning] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const cancelled = useRef(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
+    [],
+  );
+  const refreshServerView = () => {
+    // what the server knows: devices and host logins (runners module; this computer's own
+    // queries under ['runners', 'local'] are fresh already) and the provider account status
+    // (Settings → AI accounts)
+    void qc.invalidateQueries({ queryKey: ['runners'], predicate: (q) => q.queryKey[1] !== 'local' });
+    void qc.invalidateQueries({ queryKey: ['agents', 'provider-status'] });
+  };
+  const start = () => {
+    if (running) return;
+    cancelled.current = false;
+    setRunning(true);
+    setError(null);
+    platform.core
+      .claudeLogin()
+      .then(
+        (status) => {
+          qc.setQueryData(runnerKeys.localClaude, status);
+          refreshServerView();
+          if (timer.current) clearTimeout(timer.current);
+          timer.current = setTimeout(refreshServerView, PROVIDERS_RECHECK_MS);
+        },
+        (err: Error) => {
+          if (!cancelled.current) setError(err.message);
+          void qc.invalidateQueries({ queryKey: runnerKeys.localClaude });
+        },
+      )
+      .finally(() => setRunning(false));
+  };
+  const cancel = () => {
+    cancelled.current = true;
+    void platform.core.cancelClaudeLogin().catch(() => undefined);
+  };
+  return { running, error, start, cancel };
 }
 
 export function useDevices() {

@@ -325,6 +325,7 @@ Params/results exactly as `CoreMethods` in `protocol.ts`. Summary and semantics:
 | `terminal.resize {sessionId, cols, rows}` | resize the PTY (controller) |
 | `events.subscribe` / `events.unsubscribe` | §4.4 |
 | `runner.status` / `runner.configure` / `runner.disable` | runner mode config (§10.1) |
+| `providers.report` → `{requested}` | send `device.providers` (§10.9) now instead of at the next 15-minute tick (PLQ-587); `requested: false` when no runner connection is running |
 | `herdr.status` / `herdr.sessions` / `herdr.read {sessionId, lines?}` / `herdr.configure {export?, import?}` | herdr integration (§17) |
 | `herdr.attach {sessionId, mode?, cols?, rows?, keepSize?}` / `herdr.input {attachmentId, data? \| dataBase64? \| keys?}` / `herdr.resize {attachmentId, cols, rows}` / `herdr.detach {attachmentId}` | live view of / typing into an imported herdr session (§17.8, capability `herdr-live`); output as `terminal.output`, the end as `session.detached` (`lost` = herdr went away) |
 | `claude.sessions {limit?}` / `claude.read {sessionId}` | Claude Code CLI conversations on this device, read-only (§18) |
@@ -1532,7 +1533,10 @@ with one entry per provider it can run (today `claude`, from `claude auth status
 daemon user's clean environment, §9.2; at most 20 s). `loggedIn: null` means the device could not
 tell (the CLI is missing or did not answer; `error` says why). A daemon running as root serves
 other uids (§9.3), has no login of its own and sends nothing. Nothing secret leaves the device:
-the login state, the account email and the plan name.
+the login state, the account email and the plan name. The local method `providers.report` (§4)
+makes a connected runner send the report at once: the desktop app calls it right after "Log in to
+Claude" on this computer finished (PLQ-587), so the server sees the new login without waiting up
+to 15 minutes. Offline, nothing is sent until the next connection, which reports on its first tick.
 
 The server stores the last report per device (`runner_devices.provider_logins`) and answers "has
 an account" for a payer from it (`RunnersService.providerLogins`, `ProvidersService.status`): a
@@ -1665,7 +1669,9 @@ URL (`http://hive-server:3560/mcp/run`).
   {drain:true}` on quit). One typed Tauri command per daemon method the UI uses (PLQ-423,
   `src-tauri/src/commands.rs`): `core_session_list|transcript|approve|attach|detach`,
   `core_terminal_start|input|resize`, `core_runner_status|configure|disable`,
-  `core_herdr_status|configure`; there is no generic passthrough, and the connection only sends
+  `core_herdr_status|configure`, `claude_login` (PLQ-587: runs the fixed argv `claude auth
+  login` of the local Claude Code CLI, at most one at a time, 5 minutes at most, `claude_login_cancel`
+  stops it; then `providers.report`); there is no generic passthrough, and the connection only sends
   the methods of `core::Method` (the allow-list). Errors reach the UI as the tagged
   `CommandError` (`kind`, daemon errors keep `code` and `reason`). An event channel `core://event`
   / `core://terminal-output` is forwarded from one subscription. The web app reaches it only via

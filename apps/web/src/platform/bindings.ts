@@ -84,6 +84,16 @@ export const commands = {
 	coreTerminalResize: (sessionId: string, cols: number, rows: number, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("core_terminal_resize", { sessionId, cols, rows }, options)),
 	/**  Local Claude Code login of this computer (`claude auth status --json`). */
 	claudeStatus: (options?: InvokeOptions) => typedError<LocalClaudeStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("claude_status", undefined, options)),
+	/**
+	 *  "Log in to Claude" on this computer (PLQ-587): runs the fixed argv `claude auth login` of the
+	 *  local Claude Code CLI (found like `claude_status`), which opens the system browser. Resolves
+	 *  when the CLI exits (5 minutes at most) with the fresh `claude auth status`, after asking a
+	 *  running Hive5 Core to report the login to the server (`providers.report`). The webview passes
+	 *  no argument: this is not a shell channel.
+	 */
+	claudeLogin: (options?: InvokeOptions) => typedError<LocalClaudeStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("claude_login", undefined, options)),
+	/**  Stop a running `claude_login`; false when none runs. */
+	claudeLoginCancel: (options?: InvokeOptions) => typedError<boolean, CommandError_Serialize>(__TAURI_INVOKE("claude_login_cancel", undefined, options)),
 	/**  Folder picker (project → local repository). Returns null when cancelled. */
 	pickFolder: (title: string | null, options?: InvokeOptions) => typedError<string | null, CommandError_Serialize>(__TAURI_INVOKE("pick_folder", { title }, options)),
 	/**  Check that a path is a local git repository (project mapping). */
