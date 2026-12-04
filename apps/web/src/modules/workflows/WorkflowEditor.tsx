@@ -4,8 +4,8 @@ import { Link, useBlocker, useNavigate, useParams, useSearch } from '@tanstack/r
 import { Background, BackgroundVariant, ReactFlow, ReactFlowProvider, useEdgesState, useNodesState, useReactFlow, type Connection } from '@xyflow/react';
 import { AlertTriangle, ArrowLeft, CheckCircle2, Gauge, History, Laptop, Play, Save, Sparkles, Store } from 'lucide-react';
 import type { Id, JsonObject, WorkflowDraftResponse, WorkflowGraph, WorkflowNodeKind } from '@hive/contracts';
-import { api, useServerCapability, useSession } from '@/shell';
-import { Badge, Button, cn, ConfirmDialog, Dialog, EmptyState, FullPageSpinner, Input, Menu, toast, usePresence } from '@/ui';
+import { api, useLeaveGuard, useServerCapability, useSession } from '@/shell';
+import { Badge, Button, cn, ConfirmDialog, Dialog, EmptyState, FullPageSpinner, Input, Menu, shortcutTooltip, toast, usePresence } from '@/ui';
 import { useCatalog, useCreateWorkflow, useSaveWorkflow, useWorkflow, validateGraph, wfKeys } from './api';
 import { draftStore, keepNodePositions, mergeGateChanges, useDraftSession, type DraftSession } from './draft';
 import { DraftPanel, GateChangeList, type DraftView } from './DraftPanel';
@@ -243,6 +243,8 @@ function Editor({ detail, catalog, draft }: { detail: WorkflowDetail; catalog: C
 
   // a draft: leaving inside the app asks first (the browser's own prompt covers reload / close)
   const blocker = useBlocker({ shouldBlockFn: () => isDraft && !leaving.current, enableBeforeUnload: false, withResolver: true });
+  // a saved workflow with unsaved edits: leaving inside the app asks too (D63)
+  const guard = useLeaveGuard(!isDraft && dirty);
 
   const saveDraft = useCallback(async () => {
     try {
@@ -571,7 +573,15 @@ function Editor({ detail, catalog, draft }: { detail: WorkflowDetail; catalog: C
               </Button>
             </>
           )}
-          <Button variant="primary" size="sm" icon={<Save className="size-4" />} disabled={!dirty} loading={save.isPending || create.isPending} onClick={() => void doSave()}>
+          <Button
+            variant="primary"
+            size="sm"
+            icon={<Save className="size-4" />}
+            disabled={!dirty}
+            loading={save.isPending || create.isPending}
+            onClick={() => void doSave()}
+            title={shortcutTooltip(tr('save'), 'mod+s')}
+          >
             {tr('save')}
           </Button>
         </div>
@@ -700,6 +710,7 @@ function Editor({ detail, catalog, draft }: { detail: WorkflowDetail; catalog: C
           initialTaskId={search.taskId}
         />
       )}
+      {guard.dialog}
       {isDraft && (
         <>
           <ConfirmDialog

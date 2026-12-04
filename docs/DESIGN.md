@@ -149,3 +149,46 @@ One set of tokens in `styles.css`, used everywhere:
 - Esc collapses and returns focus; each arrival is announced once (polite). Motion: the pill drops
   out of the title bar, the card unrolls downward and rolls back up on collapse, the pill rises away
   when the last notice leaves; reduced motion: a plain fade.
+
+## Forms: one pattern (D63)
+
+Every create / edit form puts the same actions in the same places.
+
+**Full-page forms** (new / edit agent, new / edit automation, knowledge document, marketplace item,
+new channel from a template) use `<FormHeader>` from `@/ui`:
+
+- Left: a back arrow, then the title (and a status chip, e.g. "Draft").
+- Right, always in this order: `[…]` (if there is anything for it) `[Cancel]` `[Secondary]` `[Primary]`.
+  The primary says what happens: "Create …" for a new item, "Save" for an edit.
+- **Exactly one primary per form**, in the header. No second submit under the form, no sticky bar:
+  the header sits above the scrolling body, so it never scrolls away. The header button submits
+  the form with `form={formId}`, so Enter in a field still submits.
+- The primary is off while saving and, on an edit, until something changed. Short forms (one or two
+  required fields, most dialogs) also keep it off until the required fields are filled. Long forms
+  keep it on: pressing it marks the fields that need fixing (a disabled button can't say why).
+- **Destructive actions** (Delete, Delete draft) live in the header's `…` menu, marked `danger`,
+  and confirm with `ConfirmDialog`. Never next to Save.
+- On phones the back arrow is the way out and the Cancel label is hidden to give the title room.
+- Leaving with unsaved changes (back arrow, Cancel, a sidebar link, browser back) asks
+  "Discard unsaved changes?": `useLeaveGuard(dirty)` from `@/shell` (it also covers reload and
+  closing the window). Call `allowLeave()` right before navigating away after a successful save.
+- A form whose actions change with its step (the channel template picker, then its form) draws
+  them itself and portals them into `FormHeader`'s `actionsSlot` (or the dialog footer).
+
+**Dialog forms** use the `Dialog` footer: `[Cancel]` (ghost) `[Primary]`, right-aligned. A
+secondary or destructive action that belongs to the dialog (Archive, "All settings") sits at the
+far left of the footer (`mr-auto`), apart from the pair. A stepped dialog's "Back" is ghost too.
+
+**Settings cards** (profile, integrations, egress policy, repositories) keep their actions in the
+card's footer row, right-aligned: `[Undo / Reset / Cancel]` (ghost) `[other]` (outline)
+`[Save]` (primary); a destructive one (Disconnect) at the far left of that row.
+
+**Shortcuts**: ⌘/Ctrl+S saves the knowledge document, the workflow and the channel document;
+⌘/Ctrl+Enter submits the agent run prompt and a task comment. They are **not** written on the
+form (no "Ctrl+S" hints, no shortcut in a placeholder): they are listed in the shortcuts help
+(⌘/) and shown in the primary button's tooltip with `shortcutTooltip(label, 'mod+s')`, which
+says ⌘ on macOS and Ctrl elsewhere.
+
+Editors that are tools rather than forms (the workflow graph editor, the channel document) keep
+their own toolbar, but follow the same rules: Save is the rightmost primary, leaving with unsaved
+changes asks first, shortcuts live in tooltips.

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
 import { Bot, ExternalLink, History, Link2, MessageSquare, MessageSquareText, MoreHorizontal, Pencil, Trash2, Workflow, X } from 'lucide-react';
 import { HandoffButton, ModuleSlot, platform, useSession } from '@/shell';
-import { Avatar, Badge, Button, ConfirmDialog, EmptyState, Markdown, Menu, Select, Spinner, Tabs, Textarea, toast, type PresenceState } from '@/ui';
+import { Avatar, Badge, Button, ConfirmDialog, EmptyState, Markdown, Menu, Select, shortcutTooltip, Spinner, Tabs, Textarea, toast, type PresenceState } from '@/ui';
 import { useCommentMutations, useDeleteTask, useTaskDetail, useUpdateTask } from './api';
 import { CommentBody } from './CommentBody';
 import { AssignAgentDialog, RunWorkflowDialog } from './dialogs';
@@ -451,11 +451,11 @@ function Comments({ taskId, comments }: { taskId: string; comments: TaskComment[
             }
           }}
           rows={3}
-          placeholder={t('writeACommentCtrlEnter')}
+          placeholder={t('writeAComment')}
           aria-label={t('newComment')}
         />
         <div className="flex justify-end">
-          <Button variant="primary" size="sm" onClick={submit} loading={add.isPending} disabled={!body.trim()}>
+          <Button variant="primary" size="sm" onClick={submit} loading={add.isPending} disabled={!body.trim()} title={shortcutTooltip(t('comment'), 'mod+enter')}>
             {t('comment')}
           </Button>
         </div>
