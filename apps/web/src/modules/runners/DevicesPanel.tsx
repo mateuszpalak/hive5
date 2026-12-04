@@ -151,6 +151,8 @@ export function DevicesPanel() {
             })}
           </ul>
         )}
+        {/* PLQ-595 (D11, D67 c1): what a device keeps of a DM run */}
+        <p className="border-t border-border px-4 py-3 text-xs text-muted">{t('devices.privateRetention')}</p>
       </Card>
       {registering && <RegisterDialog onClose={() => setRegistering(false)} />}
       {enteringCode && (

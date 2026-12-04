@@ -81,6 +81,8 @@ export const SERVER_RUNNER_FEATURES: RunnerFeature[] = [
   'provider_login',
   // PLQ-617 (D67 c1): jobs carry the resume window; "End" sends `run.release`
   'resume_window',
+  // PLQ-595 (D11): DM / group DM jobs carry `privateConversation`; their content goes with the window
+  'private_retention',
 ];
 
 /** how long a `local.read` waits for the device */

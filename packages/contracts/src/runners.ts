@@ -105,6 +105,13 @@ export interface RunnerJob {
    * works in the worktree the run kept, when it still has it.
    */
   continuesRunId?: Id | null;
+  /**
+   * PLQ-595 (D11, D67 c1, feature `private_retention`): the run belongs to a private conversation
+   * (DM / group DM). The device runs it in that conversation's own scratch folder and removes its
+   * content (hive5-core session, scratch folder, kept worktree) when the resume window ends or on
+   * `run.release`; without a window at once. Absent: today's retention (older runners never get it).
+   */
+  privateConversation?: { channelId: Id } | null;
 }
 
 /** `RunnerJob.sandbox`: the owner's switch and extra paths, split by access (`~/` is the device user's home). */
@@ -823,6 +830,8 @@ export const RUNNER_FEATURES = [
   'provider_login',
   /** PLQ-617 (D67 c1): a parallel run's worktree stays for the resume window (`job.resumeWindowMs`, `job.continuesRunId`, `run.release`) */
   'resume_window',
+  /** PLQ-595 (D11): a DM / group DM run's content on the device goes when its resume window ends (`job.privateConversation`) */
+  'private_retention',
 ] as const;
 export type RunnerFeature = (typeof RUNNER_FEATURES)[number];
 
