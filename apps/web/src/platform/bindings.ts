@@ -142,6 +142,15 @@ export const commands = {
 	/**  Cancel the running install `install_id` (kills the local ssh); false when it is not running. */
 	vpsInstallCancel: (installId: string, options?: InvokeOptions) => typedError<boolean, CommandError_Serialize>(__TAURI_INVOKE("vps_install_cancel", { installId }, options)),
 	/**
+	 *  Read the one-time setup token of the Hive5 server on `host` over ssh (PLQ-585): its host key
+	 *  must be trusted already (`vps_probe` / `vps_trust_host`). Runs the fixed `server.sh
+	 *  --print-setup-token` (the copy bundled with the app, sent on stdin), optionally `--dir` an install
+	 *  directory. Resolves with the token only while the server still needs its first admin; the token
+	 *  is for the first-admin form only (never shown, copied or logged). Failures are
+	 *  `CommandError::Vps` (`alreadySetUp`, `noHive5Server`, `severalServers`, `sudoPasswordRequired`, ...).
+	 */
+	vpsReadSetupToken: (host: string, dir: string | null, options?: InvokeOptions) => typedError<string, CommandError_Serialize>(__TAURI_INVOKE("vps_read_setup_token", { host, dir }, options)),
+	/**
 	 *  Check for an app update through the configured Hive5 server (or the build-time endpoint).
 	 *  Returns null when the app is up to date. `channel` (PLQ-436): `stable` (default) or `preview`.
 	 */
@@ -196,9 +205,10 @@ export type CommandError_Deserialize =
 /**  The feature does not exist on this platform (mobile). */
 { kind: "Unsupported"; message: string } | 
 /**
- *  Probing a VPS, trusting its host key or installing the runner over SSH failed (PLQ-533,
- *  `vps.rs`). `code` is a closed set the UI branches on; `message` is English detail with the
- *  pairing token and the Tailscale auth key masked.
+ *  Probing a VPS, trusting its host key, installing the runner or reading a server's setup
+ *  token over SSH failed (PLQ-533, `vps.rs`; PLQ-585, `setup_token_ssh.rs`). `code` is a closed
+ *  set the UI branches on; `message` is English detail with the pairing token, the Tailscale
+ *  auth key and any setup token masked.
  */
 { kind: "Vps"; code: VpsErrorCode; message: string };
 
@@ -230,9 +240,10 @@ export type CommandError_Serialize =
 /**  The feature does not exist on this platform (mobile). */
 { kind: "Unsupported"; message: string } | 
 /**
- *  Probing a VPS, trusting its host key or installing the runner over SSH failed (PLQ-533,
- *  `vps.rs`). `code` is a closed set the UI branches on; `message` is English detail with the
- *  pairing token and the Tailscale auth key masked.
+ *  Probing a VPS, trusting its host key, installing the runner or reading a server's setup
+ *  token over SSH failed (PLQ-533, `vps.rs`; PLQ-585, `setup_token_ssh.rs`). `code` is a closed
+ *  set the UI branches on; `message` is English detail with the pairing token, the Tailscale
+ *  auth key and any setup token masked.
  */
 { kind: "Vps"; code: VpsErrorCode; message: string };
 
@@ -865,7 +876,20 @@ export type VpsErrorCode =
 /**  ssh failed for another reason (see `message`). */
 "sshFailed" | 
 /**  The installer on the VPS failed (see `message`: its last lines, secrets masked). */
-"installFailed";
+"installFailed" | 
+/**
+ *  Reading the setup token over SSH (PLQ-585): no running Hive5 server on that host (in that
+ *  directory, when one was given).
+ */
+"noHive5Server" | 
+/**  Reading the setup token: the server already has its first admin, so there is no token to read. */
+"alreadySetUp" | 
+/**  Reading the setup token: neither the server's settings nor its log have one. */
+"setupTokenNotFound" | 
+/**  Reading the setup token: several Hive5 servers run on that host; name the install directory. */
+"severalServers" | 
+/**  Reading the setup token: the Hive5 server is stopped or not answering yet. */
+"serverNotReady";
 
 /**  One host key the VPS offers (`ssh-keyscan`). */
 export type VpsHostKey = {
