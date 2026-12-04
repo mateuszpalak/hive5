@@ -34,8 +34,8 @@ Agents (PLAN §4) and users' AI accounts (PLAN §5): agent definitions, working/
   (resume the provider session of the previous run with the same key, agent and user), `runnerTarget` (`server` | `my-device` | `device:<id>`).
 - **Run project** (PLQ-609, migration 284): `agent_runs.project_id` is set when a run starts (`run-project.ts`
   `resolveRunProject`): the run's own `projectId`, else the task's, the workflow run's or the chat channel's project
-  (only a project of the run's organization; null = no project). It only records where the run belongs: the context,
-  tools and read access stay as they are. `GET /api/agents/runs` and `GET /api/agents/:id/runs` take
+  (only a project of the run's organization; null = no project). The context and read access stay as they are; the
+  Hive5 tools stay inside the project (PLQ-614, below). `GET /api/agents/runs` and `GET /api/agents/:id/runs` take
   `?projectId=<id>` or `?projectId=none`; the web lists default to the top bar project (`useProjectScope` in the shell).
 - **Provider and model per run** (PLQ-539): `runAgent({ provider?, model? })` runs one run on another provider / model
   than the agent's settings (`run-model.ts`). An override is checked against the provider's manifest (unknown or
@@ -219,8 +219,12 @@ trigger "agent run finished", other modules). Rule table: `docs/ARCHITECTURE.md`
 - `runSharedWith(db, run, userId)` is the one hook for explicit shares (later PR, migration 285).
 - Later PR: sharing a run with a person or a channel (migration 285) through that hook.
 - PLQ-609: `agent_runs.project_id` (migration 284, backfilled) and `listRuns` filtered by project.
-- Later PR: in a project run the task tools act only in that project and `post_message` only in
-  the run's conversation and channels of that project or without one.
+- PLQ-614: in a project run (`agent_runs.project_id`, read once per run by `tool-project.ts`
+  `runProjectLoader`) `get_task`, `create_task` and `update_task` act only on tasks of that project
+  (`create_task` defaults to it), and `post_message` writes only in the run's own conversation, in
+  channels of that project and in channels without a project. A refusal is a tool error naming the
+  project. A run without a project keeps the old behaviour; knowledge, memories and the code index
+  stay org-wide (D66 f1).
 - PLQ-610: `remember` / `recall` store and rank by project and source run; a `remember about=agent`
   from a DM waits for the requester's confirmation (amends D10).
 
