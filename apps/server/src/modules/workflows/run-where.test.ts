@@ -52,6 +52,9 @@ async function waitFor(runId: Id, pred: (r: WorkflowRunView) => boolean): Promis
 const work = (run: WorkflowRunView) => run.steps.filter((s) => s.nodeId === 'work').sort((a, b) => b.attempt - a.attempt)[0]!;
 const hold = (run: WorkflowRunView) => (work(run).output ?? {})['runnerHold'] as Record<string, unknown> | undefined;
 const blocked = (r: WorkflowRunView) => r.status === 'blocked';
+/** the run as `GET /api/workflows/runs` lists it (no steps there) */
+const listed = async (runId: Id) =>
+  ((await t.app.inject({ method: 'GET', url: '/api/workflows/runs?status=blocked', headers: t.bearer(author.token) })).json() as { runs: WorkflowRunView[] }).runs.find((r) => r.id === runId);
 const succeeded = (r: WorkflowRunView) => r.status === 'succeeded';
 
 /** a webhook start, as an automation passes it (the author pays, no owner authority) */
@@ -113,6 +116,9 @@ describe('where unattended workflow steps run (PLQ-574, D60)', () => {
   it('no device at all: blocked at once (a1), never the server', async () => {
     const run = await waitFor((await webhookStart(await createWorkflow(graph('sandboxed')))).id, blocked);
     expect(hold(run)).toMatchObject({ state: 'blocked', reason: 'no_device' });
+    // PLQ-578 (D15): nobody has to decide anything, so the run chip is not "Waiting for a decision"
+    expect(run.deviceHold).toBe('blocked');
+    expect((await listed(run.id))?.deviceHold).toBe('blocked');
   });
 
   it('offline: the step waits up to 24 h and starts on the device once it is online', async () => {
@@ -128,10 +134,13 @@ describe('where unattended workflow steps run (PLQ-574, D60)', () => {
     expect(agents.callsFor('offline')).toHaveLength(0);
     // a waiting step tells nobody yet (only blocked does)
     expect(notifications.filter((x) => x.n.link === `/workflows/runs/${run.id}`)).toHaveLength(0);
+    expect(run.deviceHold).toBe('waiting');
+    expect((await listed(run.id))?.deviceHold).toBe('waiting');
 
     await runners.online(t.bus, device.id);
     run = await waitFor(started.id, succeeded);
     expect(agents.callsFor('offline').at(-1)!.options.runnerTarget).toBe(`device:${device.id}`);
+    expect(run.deviceHold ?? null).toBeNull();
   });
 
   it('a device that comes online without a sandbox does not take the waiting step', async () => {
