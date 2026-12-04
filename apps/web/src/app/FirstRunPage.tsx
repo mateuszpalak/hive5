@@ -47,7 +47,7 @@ export function FirstRunPage({ onDone, onCancel, initial, pollMs = 3000 }: { onD
   const back = () => setStep('choice');
 
   return (
-    <div className="grid min-h-full place-items-center p-4 safe-area-pad">
+    <div className="grid min-h-full place-items-center bg-honeycomb p-4 safe-area-pad">
       <div className="w-full max-w-lg min-w-0 space-y-6 rounded-2xl border border-border bg-surface p-5 shadow-pop sm:p-8">
         {step === 'choice' && (
           <>

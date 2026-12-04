@@ -35,7 +35,6 @@ export function AgentsPage() {
       <PageHeader
         title={t('list.title')}
         description={t('list.description')}
-        icon={<Bot />}
         actions={
           <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => openNewAgent()}>
             {t('newAgent')}

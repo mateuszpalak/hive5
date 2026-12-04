@@ -21,7 +21,7 @@ export function SidebarItem({ active, icon, label, trailing, onClick, muted }: {
       onClick={onClick}
       className={cn(
         'flex w-full items-center gap-2 rounded-md px-2 py-[3px] text-left text-sm transition-colors',
-        active ? 'bg-sidebar-active text-white' : 'hover:bg-sidebar-hover',
+        active ? 'bg-selected text-sidebar-ink' : 'hover:bg-hover',
         muted && !active && 'text-sidebar-muted',
       )}
     >
@@ -62,7 +62,7 @@ export function SidebarLink({
       aria-current={active ? 'page' : undefined}
       className={cn(
         'flex w-full items-center gap-2 rounded-md px-2 py-[3px] text-left text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-        active ? 'bg-sidebar-active text-white' : 'hover:bg-sidebar-hover',
+        active ? 'bg-selected text-sidebar-ink' : 'hover:bg-hover',
       )}
     >
       {icon && <span className="flex size-5 shrink-0 items-center justify-center text-sidebar-muted [&>svg]:size-4">{icon}</span>}
@@ -84,7 +84,7 @@ export function SidebarNavGroup({ label, children }: { label?: ReactNode; childr
 
 export function SidebarAddButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
-    <Button variant="ghost" size="icon-sm" aria-label={label} title={label} onClick={onClick} className="size-6 text-sidebar-muted hover:bg-sidebar-hover hover:text-white">
+    <Button variant="ghost" size="icon-sm" aria-label={label} title={label} onClick={onClick} className="size-6 text-sidebar-muted hover:bg-hover hover:text-sidebar-ink">
       <Plus className="size-3.5" />
     </Button>
   );
@@ -162,7 +162,7 @@ export function SidebarMore({ hidden, expanded, onToggle }: { hidden: number; ex
       type="button"
       aria-expanded={expanded}
       onClick={onToggle}
-      className="flex w-full items-center gap-2 rounded-md px-2 py-[3px] text-left text-sm text-sidebar-muted transition-colors hover:bg-sidebar-hover hover:text-sidebar-fg"
+      className="flex w-full items-center gap-2 rounded-md px-2 py-[3px] text-left text-sm text-sidebar-muted transition-colors hover:bg-hover hover:text-sidebar-fg"
     >
       <span className="flex size-5 shrink-0 items-center justify-center">
         <ChevronDown className={cn('size-4 transition-transform', expanded && 'rotate-180')} />

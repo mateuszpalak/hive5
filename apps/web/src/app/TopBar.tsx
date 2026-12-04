@@ -22,7 +22,7 @@ const actionsRef = registerTopBarSlot('actions');
 export function TopBar({ collapsed, onToggleSidebar }: { collapsed: boolean; onToggleSidebar: () => void }) {
   const label = collapsed ? shellMessages.t('sidebar.expand') : shellMessages.t('sidebar.collapse');
   return (
-    <header className="chrome titlebar-pad hidden h-10 shrink-0 items-center gap-3 pr-2 pl-3.5 md:flex">
+    <header className="titlebar-pad hidden h-10 shrink-0 items-center gap-3 pr-2 pl-3.5 md:flex">
       <div className="flex min-w-0 shrink items-center gap-2">
         <TopBarButton
           aria-label={label}

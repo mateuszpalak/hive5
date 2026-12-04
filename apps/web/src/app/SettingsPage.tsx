@@ -645,8 +645,8 @@ export function SettingsPage() {
   const panelTabs: NavTabItem[] = inGroup.map((p) => ({ id: p.id, label: p.label, icon: <p.icon />, to: '/settings', search: { tab: p.id } }));
   return (
     <div className="flex h-full flex-col">
-      <PageHeader title={settingsMessages.t('title')} />
-      <NavTabs<PanelGroup> label={settingsMessages.t('title')} value={current.group} items={groupTabs} />
+      <PageHeader width="narrow" title={settingsMessages.t('title')} />
+      <NavTabs<PanelGroup> width="narrow" label={settingsMessages.t('title')} value={current.group} items={groupTabs} />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-3xl p-4 sm:p-6">
           {panelTabs.length > 1 ? (

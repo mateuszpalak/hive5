@@ -144,8 +144,9 @@ function Detail({ automation: a }: { automation: AutomationDef }) {
   return (
     <div className="flex h-full flex-col">
       <PageHeader
-        icon={
-          <Link to="/automations" aria-label={t('backToTheList')}>
+        width="medium"
+        back={
+          <Link to="/automations" aria-label={t('backToTheList')} title={t('backToTheList')}>
             <ArrowLeft />
           </Link>
         }

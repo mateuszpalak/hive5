@@ -3,6 +3,7 @@ import { Search, X } from 'lucide-react';
 import { cn } from './cn';
 import { Input } from './Input';
 import { uiMessages } from './messages';
+import { PAGE_WIDTH, type PageWidth } from './page-width';
 
 export interface SearchFieldProps {
   value: string;
@@ -70,14 +71,9 @@ export function SearchField({ value, onChange, placeholder, label, hint, disable
   );
 }
 
-/** how far the toolbar's row reaches: the same max width as the list below it */
-export type SectionToolbarWidth = 'narrow' | 'medium' | 'wide' | 'full';
-const WIDTH: Record<SectionToolbarWidth, string> = {
-  narrow: 'max-w-3xl',
-  medium: 'max-w-5xl',
-  wide: 'max-w-6xl',
-  full: '',
-};
+/** how far the toolbar's row reaches: the same max width as the list below it and the page header */
+export type SectionToolbarWidth = PageWidth;
+const WIDTH = PAGE_WIDTH;
 
 export interface SectionToolbarProps {
   /** the search field on the left (omit on a view that only filters) */
@@ -95,20 +91,21 @@ export interface SectionToolbarProps {
 
 /**
  * The search / filter / actions row of a list view, right under the section's tabs (`NavTabs`),
- * the same on every screen: a surface band with a bottom border that stays at the top while the
- * list scrolls (`sticky`; on a screen whose list scrolls in its own box it simply sits above it).
+ * the same on every screen: a band on the content plane (no frame of its own, the tabs' hairline sits
+ * above it) that stays at the top while the list scrolls (`sticky`; on a screen whose list scrolls
+ * in its own box it simply sits above it).
  * The search is on the left (full width on a phone), filters follow it, actions sit on the right;
  * everything wraps at narrow widths, nothing scrolls sideways. See docs/DESIGN.md.
  */
 export function SectionToolbar({ search, filters, actions, below, width = 'wide', className }: SectionToolbarProps) {
   return (
-    <div data-section-toolbar className={cn('sticky top-0 z-10 shrink-0 border-b border-border bg-surface/95 px-4 py-2.5 backdrop-blur sm:px-6', className)}>
-      <div className={cn('mx-auto flex w-full flex-wrap items-center gap-2', WIDTH[width])}>
+    <div data-section-toolbar className={cn('sticky top-0 z-10 shrink-0 bg-bg/95 py-3 backdrop-blur', className)}>
+      <div className={cn('mx-auto flex w-full flex-wrap items-center gap-2 px-4 sm:px-6', WIDTH[width])}>
         {search && <SearchField {...search} className={cn('flex-1 basis-48 sm:max-w-xs', search.className)} />}
         {filters && <div className="flex min-w-0 flex-wrap items-center gap-2">{filters}</div>}
         {actions && <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-2">{actions}</div>}
       </div>
-      {below && <div className={cn('mx-auto mt-2 w-full empty:hidden', WIDTH[width])}>{below}</div>}
+      {below && <div className={cn('mx-auto mt-2 w-full px-4 empty:hidden sm:px-6', WIDTH[width])}>{below}</div>}
     </div>
   );
 }

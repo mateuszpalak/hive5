@@ -15,7 +15,8 @@ export { EmptyState, HiveScene, ILLUSTRATIONS, PlushArt, type EmptyStateProps } 
 export { celebrate, type CelebrateOptions } from './celebrate';
 export { Toaster, toast, type ToastItem, type ToastTone } from './Toast';
 export { Spinner, FullPageSpinner } from './Spinner';
-export { Card, CardHeader, PageHeader, Kbd } from './Card';
+export { Card, CardHeader, PageHeader, Kbd, type PageHeaderProps } from './Card';
+export { PAGE_WIDTH, type PageWidth } from './page-width';
 export { FormHeader, shortcutTooltip, type FormHeaderProps, type FormPrimaryAction } from './FormHeader';
 export { LimitMeter, type LimitMeterProps } from './LimitMeter';
 export { formatRenewsAt, formatRenewsIn, LIMIT_LEVEL_LABEL, LIMIT_THRESHOLDS, limitLevel, remainingPercent, type LimitLevel } from './limit-meter';

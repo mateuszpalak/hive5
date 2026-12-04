@@ -44,7 +44,7 @@ export function SidebarFilters() {
 
   return (
     <div className="px-2 pt-2">
-      <div role="tablist" aria-label={shellMessages.t('sidebar.filterLabel')} className="flex gap-px rounded-lg bg-white/5 p-0.5">
+      <div role="tablist" aria-label={shellMessages.t('sidebar.filterLabel')} className="flex gap-px rounded-lg bg-sidebar-ink/5 p-0.5">
         {SIDEBAR_FILTERS.map((f, i) => {
           const Icon = ICON[f];
           const selected = f === filter;
@@ -67,7 +67,7 @@ export function SidebarFilters() {
               className={cn(
                 'relative flex h-7 min-w-7 basis-7 items-center justify-center gap-1 rounded-md px-1 text-xs font-medium',
                 'transition-[flex-grow,background-color,color] duration-200 ease-out motion-reduce:transition-none',
-                selected ? 'grow bg-sidebar-active text-white shadow-[0_1px_2px_rgb(0_0_0/0.35)]' : 'grow-0 text-sidebar-muted hover:bg-sidebar-hover hover:text-sidebar-fg',
+                selected ? 'grow bg-sidebar-active text-sidebar-ink shadow-[0_1px_2px_rgb(0_0_0/0.35)]' : 'grow-0 text-sidebar-muted hover:bg-sidebar-hover hover:text-sidebar-fg',
               )}
             >
               <Icon className="size-3.5 shrink-0" aria-hidden />

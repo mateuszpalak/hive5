@@ -3,7 +3,7 @@ import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { BookOpen, Brain, Building2, Code2, FolderKanban, Lock, Plug, ScrollText, Search, X } from 'lucide-react';
 import type { KnowledgeDocType, KnowledgeScope } from '@hive/contracts';
 import { useSession } from '@/shell';
-import { Badge, Dialog, Input, NavTabs, PageHeader, Spinner, cn, type NavTabItem } from '@/ui';
+import { Badge, Dialog, Input, NavTabs, PageHeader, Spinner, cn, type NavTabItem, type PageWidth } from '@/ui';
 import { useSearch } from './api';
 import { highlightSegments, parseTags } from './diff';
 import { SCOPE_LABEL, TYPE_ICON, TYPE_LABEL, TYPE_SHORT } from './labels';
@@ -33,13 +33,16 @@ export const SECTIONS: { id: Section; to: string; label: string; icon: ReactNode
   section('mcp', '/knowledge/mcp', <Plug />),
 ];
 
+/** each section's content width (the header and tabs line up with it) */
+const SECTION_WIDTH: Record<Section, PageWidth> = { docs: 'full', code: 'medium', memory: 'narrow', rules: 'narrow', mcp: 'narrow' };
+
 /** Header + the section's tabs (Documents, Code, My memory, Project rules, MCP; D59), shared by every knowledge page. */
 export function KnowledgeHeader({ section, title, description, actions }: { section: Section; title?: ReactNode; description?: ReactNode; actions?: ReactNode }) {
   const items: NavTabItem<Section>[] = SECTIONS.map((s) => ({ id: s.id, label: s.label, icon: s.icon, to: s.to }));
   return (
     <div className="shrink-0">
-      <PageHeader title={title ?? tr('knowledge')} description={description} icon={<BookOpen />} actions={actions} />
-      <NavTabs<Section> label={tr('knowledge')} value={section} items={items} />
+      <PageHeader width={SECTION_WIDTH[section]} title={title ?? tr('knowledge')} description={description} actions={actions} />
+      <NavTabs<Section> width={SECTION_WIDTH[section]} label={tr('knowledge')} value={section} items={items} />
     </div>
   );
 }

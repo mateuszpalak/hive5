@@ -120,7 +120,7 @@ export function LoginPage({ onChangeServer }: { onChangeServer?: () => void }) {
   }
 
   return (
-    <div className="grid min-h-full place-items-center bg-[radial-gradient(ellipse_at_top,var(--color-accent-soft),transparent_60%)] p-4 safe-area-pad">
+    <div className="grid min-h-full place-items-center bg-honeycomb p-4 safe-area-pad">
       <div className="w-full max-w-sm space-y-6">
         <div className="flex flex-col items-center gap-3 text-center">
           <Logo className="size-14" />
