@@ -140,23 +140,23 @@ Pick one:
 - `--bind 0.0.0.0` only on a private network or behind a firewall: it is plain HTTP, and until the
   first admin exists anyone who reaches the port can try the setup token.
 
-Until the app's wizard is available, the first admin can also be created with the API:
-`POST /api/setup/admin` with `{ "token", "email", "name", "password" }` (PLQ-523).
+The first admin can also be created with the API: `POST /api/setup/admin` with
+`{ "token", "email", "name", "password" }` (PLQ-523).
 
-### Setup without copying secrets (D64, planned)
+### Setup without copying secrets (D64)
 
-Today the setup token above is copied from the installer output (or `.env` / the server log) into
-the first-admin form, and the host runner needs a pairing token pasted into a terminal. D64 makes
-these steps clicks; each part lands in its own PR, and until then the steps above are current:
+No step of the setup asks you to copy a secret (D64, PLQ-581). What each step does now:
 
-| step | planned | PR |
+| step | how | PR |
 |---|---|---|
-| setup token | `server.sh` prints a **setup link** instead of the bare token: `https://<server>/#setup=…` and `hive5://setup?server=…#token=…`. The token is in the fragment (never sent to the server or a proxy) and the app removes it from the address at once | PLQ-583 |
-| Docker on a clean VPS | `server.sh --install-docker` installs Docker and Compose from the distribution's packages, only when asked; without it the installer still never installs Docker | PLQ-583 |
-| first admin from the desktop app | "Set up over SSH": the app confirms the host key, runs `server.sh --print-setup-token` (works only while the server has no admin) and puts the token straight into the form, never on screen or the clipboard | PLQ-585 |
-| this host as a runner | the desktop app installs `runner.sh` over the same SSH session, the pairing token on stdin | PLQ-584 |
-| the whole install from the desktop app | **done**: "From the desktop app over SSH" above (the server over SSH, the setup token, the address, the first admin, then the host runner claim or an SSH install) | PLQ-588 |
-| host runner from a browser | **done** (see [Agents on this host](#agents-on-this-host)): `server.sh` also installs the host runner unpaired, with a host secret that never leaves the host; the first admin claims it with one click | PLQ-590 |
+| setup token | `server.sh` prints a **setup link**: `https://<server>/#setup=…` and `hive5://setup?server=…#token=…`. The token is in the fragment (never sent to the server or a proxy) and the app removes it from the address at once; the bare token is printed too, as a fallback | PLQ-583 |
+| Docker on a clean VPS | `server.sh --install-docker` installs Docker and Compose from the distribution's packages, only when asked; without it the installer never installs Docker | PLQ-583 |
+| first admin from the desktop app | "Read the token over SSH" on the first-admin form: the app confirms the host key, runs `server.sh --print-setup-token` (works only while the server has no admin) and puts the token straight into the form, never on screen or the clipboard | PLQ-585 |
+| this host as a runner, desktop app | the host card installs `runner.sh` over SSH, the pairing token on ssh's stdin | PLQ-584 |
+| this host as a runner, any browser | `server.sh` also installs the host runner unpaired, with a host secret that never leaves the host; the first admin claims it with one click (see [Agents on this host](#agents-on-this-host)) | PLQ-590 |
+| another machine from a browser | "Add server (VPS)" and the host card give a command with **no secret**; the machine prints an "Approve in Hive5" link and a code, approved by a signed-in person ([`RUNNER-VPS.md`](RUNNER-VPS.md)) | PLQ-586 |
+| Claude login on a device | the desktop app signs this computer in with one click (PLQ-587); Hive5 signs a remote device in through the runner (`provider.login.*`, hive5-core 0.4.0): you open claude.ai and paste the code it shows into Hive5, the credentials stay on the device | PLQ-587, PLQ-589 |
+| the whole install from the desktop app | "From the desktop app over SSH" above: the server over SSH, the setup token, the address, the first admin, then the host runner claim or an SSH install | PLQ-588 |
 
 SSH from the desktop app uses keys only and root only through `sudo -n`; the app never asks for
 a sudo password. Without a key or with a password-protected sudo, the one step in a terminal stays
@@ -247,7 +247,7 @@ asks for the token on the terminal, so it stays out of the shell history (PLQ-58
 connects, the screen shows the provider login step and when the host reports the login.
 In the desktop app the card installs the runner over SSH instead (PLQ-584, D64); the copy-paste
 command stays as the fallback. See
-[Setup without copying secrets](#setup-without-copying-secrets-d64-planned).
+[Setup without copying secrets](#setup-without-copying-secrets-d64).
 
 **Claimed with one click (PLQ-590, D64 2b).** When `server.sh` set up the host runner (above), the
 card shows **"Run my agents on this host"** instead of the install paths, to the server's **first
@@ -299,8 +299,8 @@ Why the container itself does not get user namespaces:
 [`HIVE5-CORE.md` §9.9](HIVE5-CORE.md#99-production-server-coordinate-runners-plq-556-d53). With the
 mode off again, a run recorded on the server before (for example one interrupted by the restart)
 is blocked with "Hand off..." when someone continues it. Provider logins left the server in
-PLQ-576: sign in on your runner (in a terminal: `claude`; D64 plans signing in from the app:
-this computer from the desktop app in PLQ-587, remote runners through a runner job in PLQ-589);
+PLQ-576: sign in on your runner (D64: "Log in to Claude" in the desktop app for this computer,
+PLQ-587; in Hive5 for a remote runner through a runner job, PLQ-589; or `claude` in a terminal);
 outside the transitional mode the server offers no sign-in and reads limits only from your devices. Logins stored on the server earlier stay
 until someone removes them (Settings → AI accounts → "Remove server login"; admins can remove every
 member's).

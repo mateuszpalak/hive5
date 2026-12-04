@@ -214,7 +214,8 @@ pub async fn run_server_install(
     timeout: std::time::Duration,
     emit: &(dyn Fn(InstallEvent) + Send + Sync),
 ) -> CommandResult<VpsServerInstallResult> {
-    let done = vps::run_install(bin, args, server_sh.as_bytes().to_vec(), &[], install_id, cancel, timeout, emit).await?;
+    // runner.sh lines are server.sh's host runner (PLQ-590): a warning there, not a failed install
+    let done = vps::run_install_with(bin, args, server_sh.as_bytes().to_vec(), &[], install_id, cancel, timeout, false, emit).await?;
     let server_url = plan.server_url(&done.tail)?;
     Ok(VpsServerInstallResult { install_id: done.install_id, server_url, tail: done.tail })
 }
@@ -349,8 +350,12 @@ mod tests {
                 log = log.display()
             ),
         );
-        let fake_server_sh =
-            format!("echo \"server.sh $*\" >>{}\necho '  setup link:   https://x/#setup=hive_setup_0123456789abcdef0123456789abcdef'\n", log.display());
+        // like server.sh when the host runner's hive5-core download fails (PLQ-591): runner.sh's
+        // error, then server.sh's warning, and still exit 0 with the server running
+        let fake_server_sh = format!(
+            "echo \"server.sh $*\" >>{}\necho 'hive5: could not read https://hive5.run/download/core/LATEST' >&2\necho 'hive5: warning: the runner on this host was not set up (runner.sh exit 1; see above).' >&2\necho '  setup link:   https://x/#setup=hive_setup_0123456789abcdef0123456789abcdef'\n",
+            log.display()
+        );
         let path = format!("{}:{}", dir.display(), std::env::var("PATH").unwrap_or_default());
         let run = |p: ServerPlan, env: Vec<(&'static str, &'static str)>| {
             let path = path.clone();

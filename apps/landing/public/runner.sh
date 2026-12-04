@@ -86,7 +86,9 @@ main() {
   # the unit runs $claim_helper, which presents the secret to the server and waits for the claim.
   claim_helper=/usr/local/lib/hive5/hive5-host-claim
   read_host_secret() {
-    [ "$token_stdin" = 0 ] && [ "$ts_key_stdin" = 0 ] || usage "--host-secret-stdin cannot be combined with another -stdin option"
+    if [ "$token_stdin" != 0 ] || [ "$ts_key_stdin" != 0 ]; then
+      usage "--host-secret-stdin cannot be combined with another -stdin option"
+    fi
     [ -z "$token" ] || usage "--host-secret-stdin pairs without a pairing token: leave the token out"
     [ "$mode" = install ] || usage "--host-secret-stdin goes only with an installation"
     host_secret=$(head -c 4096 | sed -n 1p | tr -d ' \t\r\n')
