@@ -48,7 +48,7 @@ export function FirstRunPage({ onDone, onCancel, initial, pollMs = 3000 }: { onD
 
   return (
     <div className="grid min-h-full place-items-center p-4 safe-area-pad">
-      <div className="w-full max-w-lg space-y-6 rounded-2xl border border-border bg-surface p-5 shadow-pop sm:p-8">
+      <div className="w-full max-w-lg min-w-0 space-y-6 rounded-2xl border border-border bg-surface p-5 shadow-pop sm:p-8">
         {step === 'choice' && (
           <>
             <div className="flex items-center gap-3">

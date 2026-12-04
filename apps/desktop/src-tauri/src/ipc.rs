@@ -246,6 +246,34 @@ pub struct VpsInstallResult {
     pub tail: Vec<String>,
 }
 
+/// What "Set up on your own server (VPS)" installs over SSH (PLQ-588, D64): `server.sh` on the
+/// host, and how this computer reaches the new server. Validated again in Rust before anything
+/// reaches a shell (`server_ssh::ServerPlan`).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct VpsServerInstallArgs {
+    /// the server's own `https://` address (a reverse proxy the person runs in front of
+    /// 127.0.0.1:3000); null: publish it on the tailnet with `tailscale serve` (HTTPS)
+    #[serde(default)]
+    #[specta(optional)]
+    pub public_url: Option<String>,
+    /// pass `--install-docker` to server.sh (only when the person ticked it, D64 d1)
+    #[serde(default)]
+    #[specta(optional)]
+    pub install_docker: Option<bool>,
+}
+
+/// A finished server install (`vps_install_server`); failures are `CommandError::Vps`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct VpsServerInstallResult {
+    pub install_id: String,
+    /// the address the app connects to: the public URL given, or `https://<host>.<tailnet>.ts.net`
+    pub server_url: String,
+    /// the last lines of the installer's output (any setup token masked)
+    pub tail: Vec<String>,
+}
+
 // ---------------------------------------------------------------------------------------------
 // Hive5 Core: app-side state
 // ---------------------------------------------------------------------------------------------

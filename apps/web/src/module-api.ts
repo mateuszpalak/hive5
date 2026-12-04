@@ -303,6 +303,8 @@ export interface NoticeSlotProps {
  */
 export interface HostRunnerSlotProps {
   className?: string;
+  /** the SSH host of this server's host when the app knows it (PLQ-588: the VPS wizard installed the server there) */
+  sshHost?: string;
 }
 
 export interface ModuleSlotProps {

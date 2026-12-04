@@ -145,8 +145,11 @@ export function addVpsReducer(state: AddVpsState, event: AddVpsEvent): AddVpsSta
   }
 }
 
+/** the steps of a runner install (`server` and `publish` belong to the server install, PLQ-588) */
+export type RunnerInstallStep = Exclude<VpsInstallStep, 'server' | 'publish'>;
+
 /** the steps shown while installing (Tailscale only when a key goes along) */
-export function installSteps(withTailscale: boolean): VpsInstallStep[] {
+export function installSteps(withTailscale: boolean): RunnerInstallStep[] {
   return withTailscale ? ['connect', 'check', 'download', 'tailscale', 'runner', 'done'] : ['connect', 'check', 'download', 'runner', 'done'];
 }
 
