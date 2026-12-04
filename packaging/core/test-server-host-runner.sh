@@ -53,7 +53,7 @@ step "host image"
 cat >"$work/Dockerfile.host" <<'EOF'
 FROM debian:trixie
 RUN apt-get update -q && DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends \
-      systemd systemd-sysv dbus curl ca-certificates git bubblewrap procps python3 docker.io docker-compose >/dev/null \
+      systemd systemd-sysv dbus curl ca-certificates git bubblewrap procps python3 docker.io docker-cli docker-compose >/dev/null \
     && rm -rf /var/lib/apt/lists/* \
     && systemctl mask systemd-logind.service getty.target console-getty.service
 # a stand-in Claude Code CLI (the real one needs a login); hive5-core only resolves it here
@@ -62,13 +62,13 @@ STOPSIGNAL SIGRTMIN+3
 CMD ["/sbin/init"]
 EOF
 $docker build -q -t hive5-host-e2e -f "$work/Dockerfile.host" "$work" >/dev/null
-ok "debian:trixie with systemd, docker.io and docker-compose"
+ok "debian:trixie with systemd, docker.io, docker-cli and docker-compose"
 
 $docker run -d --name "$host" --privileged --cgroupns=host --tmpfs /run --tmpfs /run/lock -v /var/lib/docker \
   --network "$net" -v "$repo/apps/landing/public/server.sh:/server.sh:ro" -v "$repo/apps/landing/public/runner.sh:/runner.sh:ro" hive5-host-e2e >/dev/null
 in_h() { $docker exec -i "$host" "$@"; }
-for _ in $(seq 1 60); do
-  in_h systemctl is-active --quiet docker 2>/dev/null && break
+for _ in $(seq 1 90); do
+  in_h docker info >/dev/null 2>&1 && break
   sleep 1
 done
 in_h docker info >/dev/null 2>&1 || die "the host's Docker daemon did not start"
