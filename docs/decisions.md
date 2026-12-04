@@ -77,6 +77,7 @@ follows in code and product), **links**.
 | [D60](#d60) | 2026-12-03 | Agents run only on the payer's own runners; the server coordinates and syncs |
 | [D61](#d61) | 2026-12-03 | No right sidebar: secondary content lives on the page, in a "…" menu or a dialog; the workflow editor keeps its own panel |
 | [D62](#d62) | 2026-12-03 | The Dashboard's Inbox tab counts unread items plus the ones still waiting for me |
+| [D63](#d63) | 2026-12-04 | One form pattern: actions in the header, one primary, Delete in "…", a leave guard, no shortcut hints |
 
 ---
 
@@ -1593,7 +1594,8 @@ follows in code and product), **links**.
   action" counts every item that needs action; the tab's number is the union of the two.
 - **Links:** D59, D15 (honey for unread counters).
 
-## D62 (2026-12-04) One form pattern: actions in the header, one primary, Delete in "…", a leave guard, no shortcut hints
+<a id="d63"></a>
+## D63 (2026-12-04) One form pattern: actions in the header, one primary, Delete in "…", a leave guard, no shortcut hints
 
 - **Context:** the owner, 2026-12-03 (chat, no Linear issue: the workspace hit its issue limit):
   "When editing an agent there is no back / cancel, only Delete, and 'Save changes' is pinned at

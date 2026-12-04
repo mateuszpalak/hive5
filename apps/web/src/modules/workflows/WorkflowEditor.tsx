@@ -243,7 +243,7 @@ function Editor({ detail, catalog, draft }: { detail: WorkflowDetail; catalog: C
 
   // a draft: leaving inside the app asks first (the browser's own prompt covers reload / close)
   const blocker = useBlocker({ shouldBlockFn: () => isDraft && !leaving.current, enableBeforeUnload: false, withResolver: true });
-  // a saved workflow with unsaved edits: leaving inside the app asks too (D62)
+  // a saved workflow with unsaved edits: leaving inside the app asks too (D63)
   const guard = useLeaveGuard(!isDraft && dirty);
 
   const saveDraft = useCallback(async () => {
