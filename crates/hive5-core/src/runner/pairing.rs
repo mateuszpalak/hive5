@@ -84,6 +84,12 @@ fn store_pairing(paths: &Paths, base: &str, token: &str, device_id: &str, name: 
     Ok(())
 }
 
+/// What `pair` prints (PLQ-586): the "Approve in Hive5" link and the code to type on the approve
+/// screen. Neither is a secret: approving needs a signed-in person, and the device becomes theirs.
+pub fn approve_prompt(verification_url: &str, user_code: &str) -> String {
+    format!("Approve in Hive5: {verification_url}\n  Open the link signed in to Hive5, check the name and address, and type this code: {user_code}\n")
+}
+
 /// Run the pairing flow; stores the token and enables the runner. Returns the device id.
 pub async fn pair(paths: &Paths, server: &str, name: &str) -> anyhow::Result<String> {
     let base = server.trim().trim_end_matches('/').to_string();
@@ -93,7 +99,7 @@ pub async fn pair(paths: &Paths, server: &str, name: &str) -> anyhow::Result<Str
         anyhow::bail!("the server rejected the pairing ({})", resp.status());
     }
     let start: StartResponse = resp.json().await?;
-    println!("To pair this device, open:\n  {}\nand confirm the code: {}\n", start.verification_url, start.user_code);
+    println!("{}", approve_prompt(&start.verification_url, &start.user_code));
     let interval = Duration::from_secs(start.interval_seconds.unwrap_or(5).clamp(1, 60));
     loop {
         tokio::time::sleep(interval).await;
@@ -114,5 +120,17 @@ pub async fn pair(paths: &Paths, server: &str, name: &str) -> anyhow::Result<Str
             Some("expired") => anyhow::bail!("the pairing code has expired: run hive5-core pair again"),
             _ => anyhow::bail!("unexpected server response"),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn approve_prompt_names_the_link_and_the_code() {
+        let text = approve_prompt("https://hive.example.com/settings?tab=devices&pair=KQ7M-4XPD", "KQ7M-4XPD");
+        assert!(text.starts_with("Approve in Hive5: https://hive.example.com/settings?tab=devices&pair=KQ7M-4XPD\n"));
+        assert!(text.contains("type this code: KQ7M-4XPD"));
     }
 }

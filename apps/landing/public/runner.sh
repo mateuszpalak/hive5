@@ -8,7 +8,8 @@
 #   curl -fsSL https://hive5.run/runner.sh -o runner.sh
 #   printf '%s' "$TOKEN" | sudo sh runner.sh --server https://hive.example.com --token-stdin
 #
-#   # or interactively (device code, confirm it in the app):
+#   # or without any secret (device code, PLQ-586): it prints an "Approve in Hive5" link and a
+#   # code; a person signed in to Hive5 approves it and the machine becomes their device:
 #   curl -fsSL https://hive5.run/runner.sh | sudo sh -s -- --server https://hive.example.com
 #
 #   # join a tailnet first with a one-time Tailscale auth key, then pair (PLQ-532):
@@ -210,6 +211,15 @@ $2
       su -s /bin/sh "$svc_user" -c 'h=$0 u=$1 p=$2 s=$3; shift 3; cd "$h" 2>/dev/null; exec env -i HOME="$h" USER="$u" LOGNAME="$u" PATH="$p" HIVE5_CORE_STATE_DIR="$s" LANG=C.UTF-8 "$@"' \
         "$home" "$svc_user" "$user_path" "$state" "$@"
     fi
+  }
+  # PLQ-586 (D64 c1): pairing without any secret. hive5-core asks the server for a device code and
+  # prints an "Approve in Hive5" link and the code; a person signed in to Hive5 approves it there and
+  # the machine becomes their device. Neither the link nor the code grants anything on its own.
+  pair_by_code() {
+    say "Hive5: pairing with $server without a token: approve this machine in Hive5."
+    say "  Open the \"Approve in Hive5\" link below while signed in, check the name and address,"
+    say "  and type the code shown here. Waiting up to 10 minutes ..."
+    as_user "$bin" pair "$@" </dev/null || fail "pairing failed (not approved in time, or rejected): run the command again"
   }
   systemctl_() { if [ "$have_systemd" = 1 ]; then systemctl "$@"; fi; }
 
@@ -419,8 +429,7 @@ $2
         fi
         [ "$status" = 0 ] || fail "pairing failed (exit $status)"
       else
-        say "Hive5: pairing with $server: confirm the code below in the Hive5 app (Settings -> Devices) ..."
-        as_user "$bin" pair "$@" </dev/null || fail "pairing failed"
+        pair_by_code "$@"
       fi
       changed=1
     fi

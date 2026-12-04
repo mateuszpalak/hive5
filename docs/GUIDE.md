@@ -483,13 +483,13 @@ covers their agents (a run always works on behalf of a person).
 
 Pairing with a code/link shows the IP address and the time of the request plus a new device warning; from
 the link you have to retype the code shown on the device. A device paired this way gets
-"My device" runs only after "This is my computer" is ticked (or toggled in the device
+"My device" runs only after "Use it as my device" is ticked (or toggled in the device
 list). On a device two parallel runs of the same project do not edit one copy:
 the second one gets its own git worktree (`<state>/worktrees/<run>`).
 
 Setting up devices without copying secrets (D64): the desktop app pairs itself and adds a VPS
-over SSH; from a browser, adding a VPS is planned to be a command without a secret plus an
-"Approve in Hive5" link (PLQ-586). Details: [`RUNNER-VPS.md`](RUNNER-VPS.md).
+over SSH; from a browser, "Add server (VPS)" shows a command without a secret, and the
+machine prints an "Approve in Hive5" link and a code you approve while signed in (PLQ-586). Details: [`RUNNER-VPS.md`](RUNNER-VPS.md).
 
 **Without the app (server, second computer, CI):**
 

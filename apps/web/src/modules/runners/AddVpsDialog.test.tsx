@@ -177,18 +177,40 @@ describe('AddVpsDialog (PLQ-534)', () => {
     expect(post).not.toHaveBeenCalled();
   });
 
-  it('browser: one command with a copy button and the single-use note', async () => {
+  it('browser (PLQ-586): a command without any secret, approved by code; no token is minted', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    wrap(<AddVpsDialog onClose={() => {}} desktop={false} />);
+    expect(screen.queryByLabelText('SSH address')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Device name (optional)'), { target: { value: 'Build VPS' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create the command' }));
+    const cmd = (await screen.findByTestId('pair-command')).textContent;
+    expect(cmd).toBe("curl -fsSL https://hive5.run/runner.sh | sudo sh -s -- --server https://hive.example.com --name 'Build VPS'");
+    expect(cmd).not.toMatch(/hive_rpt_|TOKEN/);
+    expect(post).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+    expect(writeText).toHaveBeenCalledWith(cmd);
+    expect(screen.getByText('Waiting for you to approve the machine…')).toBeTruthy();
+    // the approval happened (here or in another tab): the new device is online
+    tokenDevice = 'dev-9';
+    expect(await screen.findByText('Server added', { exact: false }, { timeout: 7_000 })).toBeTruthy();
+  }, 10_000);
+
+  it('browser: the one-time token command stays as an explicit fallback', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     post.mockResolvedValue(minted());
     wrap(<AddVpsDialog onClose={() => {}} desktop={false} />);
-    expect(screen.queryByLabelText('SSH address')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Create the command' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Use a one-time token instead' }));
     expect((await screen.findByTestId('install-command')).textContent).toBe(minted().command);
     expect(screen.getByText(/works once and expires at/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Copy the command' }));
     expect(writeText).toHaveBeenCalledWith(minted().command);
     expect(screen.getByText('Waiting for the server to connect…')).toBeTruthy();
+    // and back to the command without a secret
+    fireEvent.click(screen.getByRole('button', { name: 'Use the command without a secret' }));
+    expect(await screen.findByTestId('pair-command')).toBeTruthy();
   });
 
   it('offers joining the tailnet only when the integration can create auth keys', async () => {
