@@ -26,17 +26,8 @@ export function TypingLine({ entries, lookup, waiting = [] }: { entries: readonl
   const text = typingText(entries.map((e) => lookup.userName(e.userId)));
   const wait = batchingText(waiting.map((w) => lookup.agentName(w.agentId)));
   return (
-    <div className="flex h-5 min-w-0 items-center gap-3 truncate px-1 text-xs text-muted" aria-live="polite">
-      {text && (
-        <span className="inline-flex min-w-0 items-center gap-1.5">
-          <span className="inline-flex gap-0.5" aria-hidden>
-            <span className="size-1 animate-bounce rounded-full bg-current [animation-delay:-0.3s]" />
-            <span className="size-1 animate-bounce rounded-full bg-current [animation-delay:-0.15s]" />
-            <span className="size-1 animate-bounce rounded-full bg-current" />
-          </span>
-          <span className="truncate">{text}</span>
-        </span>
-      )}
+    <div className="flex h-5 min-w-0 items-center gap-3 truncate px-3 text-xs text-muted" aria-live="polite">
+      {text && <span className="text-shimmer min-w-0 truncate">{text}</span>}
       {wait && (
         <span className="inline-flex min-w-0 items-center gap-1.5" title={tr('batching.title')}>
           <Hourglass className="size-3 shrink-0" aria-hidden />

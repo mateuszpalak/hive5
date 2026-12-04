@@ -395,18 +395,18 @@ export function ChannelPlanFirstToggle({ channelId, canWrite, archived }: Channe
   const on = q.data.planFirst;
   if (!on && (!canWrite || archived)) return null;
   return (
+    // D70: a quiet icon in the conversation header; the tooltip says what it does, the honey tint that it is on
     <Button
-      size="sm"
+      size="icon"
       variant="ghost"
       aria-pressed={on}
       disabled={!canWrite || archived || save.isPending}
-      icon={<ListChecks className={cn('size-4', on && 'text-accent-hover')} />}
       aria-label={t('plan.channelLabel')}
       title={on ? t('plan.channelOnTitle') : t('plan.channelOffTitle')}
-      className={cn('px-2 @2xl:px-3', on && 'bg-accent-soft text-fg hover:bg-accent-soft')}
+      className={cn(on ? 'bg-accent-soft text-fg hover:bg-accent-soft' : 'text-muted')}
       onClick={() => save.mutate(!on)}
     >
-      <span className="hidden @2xl:inline">{on ? t('plan.channelOnShort') : t('plan.first')}</span>
+      <ListChecks className={cn('size-4', on && 'text-accent-hover')} />
     </Button>
   );
 }

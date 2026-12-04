@@ -78,7 +78,14 @@ export function NotificationMenu({ channel }: { channel: ChannelSummary }) {
       align="end"
       items={items}
       trigger={(p) => (
-        <Button {...p} variant="ghost" size="icon-sm" aria-label={tr('notify.current', { level: LEVEL_LABELS[current] })} title={tr('notify.current', { level: LEVEL_LABELS[current] })}>
+        <Button
+          {...p}
+          variant="ghost"
+          size="icon"
+          className="text-muted"
+          aria-label={tr('notify.current', { level: LEVEL_LABELS[current] })}
+          title={tr('notify.current', { level: LEVEL_LABELS[current] })}
+        >
           {levelIcon(current)}
         </Button>
       )}

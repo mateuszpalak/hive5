@@ -277,21 +277,56 @@ One set of tokens in `styles.css`, used everywhere (D68). Durations: `--motion-i
   and typing flutter a wing (typing also narrows the eyes), waiting leans in with a honey hand cue,
   done hops once.
 - Only the avatar **in focus** moves (agent page header, run page, profile card: `AgentAvatar live`
-  or `Avatar mood`). Lists show a still bee and, at most, a status dot.
+  or `Avatar mood`; in chat, the agent of a reply that is still being written). Lists show a still bee
+  and, at most, a status dot.
 - It is drawn over the raster art with CSS: eyelids and a wing placed by each mascot's rig in
   `ui/mascots.ts`. Under `prefers-reduced-motion` nothing moves; the waiting cue stays as a still badge.
 
 ## Chat appearance (per person)
 
-- Settings → Appearance (and "Conversation appearance" in the conversation's details dialog) set the layout (Flat / Bubbles),
-  text size (S / M / L), density and wallpaper. Stored in `UserSettings.chatAppearance`, read with
-  `chatAppearanceOf()`; it changes only what this person sees, on every device.
-- `MessageList` puts the choice on its box as `data-chat-*`; `MessageItem` marks its parts
-  (`data-chat-part="avatar|content|header|bubble|tools"`, `data-mine`, `data-grouped`). The look lives in
-  `modules/chat/appearance/appearance.css`, so new message parts get it for free: put text in the bubble,
-  cards (choices, approvals, work block, guest notes, attachments, reactions) under it.
-- Text size scales message text only, never the rest of the app. My bubbles are honey (`accent-soft`),
-  everyone else's are neutral paper; no state colours in bubbles.
+The conversation pane (DMs with people and agents, channels, threads) follows a chat app (D70).
+
+- **Per person.** Settings → Appearance (and "Conversation appearance" in the conversation's details
+  dialog) set the layout (Bubbles, the default, or Flat), text size (S / M / L), density and wallpaper
+  (none by default: the flat plane). Stored in `UserSettings.chatAppearance`, read with
+  `chatAppearanceOf()`; it changes only what this person sees, on every device. Every option keeps
+  working with the rules below.
+- **Markup.** `MessageList` puts the choice on its box as `data-chat-*`; `MessageItem` marks its parts
+  (`data-chat-part="avatar|content|header|bubble|tools|hover-time"`, `data-mine`, `data-grouped`). The look
+  lives in `modules/chat/appearance/appearance.css`, so new message parts get it for free: put text in the
+  bubble, cards (choices, approvals, work block, guest notes, attachments, reactions) under it.
+- **The column.** Messages, the typing line, the composer and the cards pinned above the messages sit in one
+  centred column (`CHAT_COLUMN`, ~736 px) on the flat content plane: no fill of its own, no header bar.
+  Date separators are small muted text in the middle (a pill of the plane's tone while it sticks).
+- **Bubbles.** Radius 18, 8 / 14 px padding, no stroke, no shadow. Everyone else's bubble is the ink at
+  ~6 %, mine a step stronger (~10 %, so lighter in the dark theme), right-aligned without avatar or name.
+  Honey is for mentions, links, my reactions and selection, **never a bubble fill**; no state colours in
+  bubbles. On a wallpaper bubbles are opaque paper. Up to 85 % of the row wide (the phone too).
+- **Text.** Message prose is 15 px on a 23 px line (S 14 / 21, L 17 / 25; compact density takes 2 px off
+  the line). Text size scales message text only, never the rest of the app.
+- **Grouping.** Consecutive messages from the same sender within 5 minutes form a group: avatar, name and
+  time only on the first; the rest show their time on hover (in the avatar column, or beside my bubble).
+- **Actions.** With a mouse, react / reply in thread / "…" reveal on hover or focus as a small floating
+  toolbar at the bubble's top corner (right for others, left for mine), raised so it never covers the
+  text. On touch screens there is no toolbar: a long press opens `MessageActionsSheet` (and a focusable
+  "…" for keyboards). Reactions are small pills under the bubble (24 px, a 40 px hit area on touch).
+- **Header.** A centred pill: the avatar (the profile) or #, the name and the status in small muted type;
+  the pill opens the details dialog (D61). Search, notifications, "…" and the module buttons ("Plan
+  first", the channel document) are quiet 28 px icons on the right; the autonomy chip keeps its label.
+- **Composer.** One rounded field (radius 20, `min-h-control-field`, faint stroke, `bg-surface` a step
+  lighter than the plane). "+" on the left opens the attach menu, which ends with the keyboard keys
+  (Enter, Shift+Enter, @, /); there is no hint line under the field (screen readers get the keys with the
+  field). The send button is round: honey with something to send, muted when empty; "Stop · Esc" while
+  an agent works on my turn. Placeholders: "Message <name>…", "Write in #channel…".
+- **Working.** A reply being written shows a shimmering status word ("Working…" before the first word,
+  "Drafting…" while the text streams; `text-shimmer`: a brighter band moves across the muted text in a
+  2 s loop, plain muted text under reduced motion). The agent's bee in that row moves (see "The living
+  mascot"); a grouped row without its avatar puts the small bee next to the word. The typing line uses
+  the same shimmer.
+- **Work blocks** (an agent's steps under its reply) are quiet cards: the faint stroke, radius 12,
+  13 px, no shadow; the summary line folds the steps.
+- **Empty conversation.** The intro stays: a big avatar (an agent's bee) or #, the name, one line;
+  a brand-new conversation gets the plush welcome.
 - Wallpapers stay faint enough that `subtle` text keeps ≥4.5:1 on their darkest pixel in both themes; check
   that before making one stronger.
 
