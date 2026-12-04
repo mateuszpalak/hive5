@@ -138,9 +138,9 @@ count per real client address.
 is off in the container). Create the OAuth client (section below), fill in `.env` and run
 `sg docker -c 'docker compose -p hive up -d'`.
 Without Google, the first admin is created with an e-mail and a password and the one-time setup
-token (D50; [`SELF-HOSTING.md`](SELF-HOSTING.md#one-command-on-a-vps)). D64 plans to deliver that
-token without copying: read over SSH by the desktop app, or through a setup link printed by the
-installer ([Setup without copying secrets](SELF-HOSTING.md#setup-without-copying-secrets-d64-planned)).
+token (D50; [`SELF-HOSTING.md`](SELF-HOSTING.md#one-command-on-a-vps)). Under D64 that token is
+not copied: the desktop app reads it over SSH, or the installer prints a setup link
+([Setup without copying secrets](SELF-HOSTING.md#setup-without-copying-secrets-d64)).
 
 Update: `git pull && sg docker -c 'docker compose -p hive up -d --build'`. Logs:
 `sg docker -c 'docker logs -f hive-server'`. Data backup: the volumes `hive_hive-pg` and `hive_hive-data`.
@@ -319,10 +319,10 @@ Logout: user menu → Log out (the token is revoked on the server).
 ## Connecting a Claude account
 
 Under D60 provider logins live on your runners, not on the server (PLQ-576); the steps below are
-the transitional server mode. On a runner you log in today with `claude` in a terminal. Planned
-(D64): the desktop app logs in on this computer with one click (PLQ-587), and Hive5 starts the
-login on a remote runner through a runner job, where you only paste the code claude.ai shows
-(PLQ-589).
+the transitional server mode. On a runner (D64): the desktop app logs in on this computer with
+one click (PLQ-587), and Hive5 starts the login on a remote runner through a runner job, where you
+only paste the code claude.ai shows (PLQ-589; the device needs hive5-core 0.4.0). `claude` in a
+terminal on the runner works too.
 
 Agents run on the **Claude account of the person on whose behalf they work** (the caller or the
 automation owner): every team member connects their own subscription (Pro/Max):

@@ -26,7 +26,8 @@ export function AdminSetupForm({
   sshAvailable = platform.vps.available,
 }: {
   knownToken: KnownSetupToken | null;
-  onDone: () => Promise<void> | void;
+  /** `sshHost`: the SSH host the token was read from (PLQ-585 dialog or the VPS wizard), if any */
+  onDone: (sshHost?: string) => Promise<void> | void;
   onAlreadySetUp: () => void;
   sshAvailable?: boolean;
 }) {
@@ -72,7 +73,8 @@ export function AdminSetupForm({
     try {
       await setupFirstAdmin({ token: token.trim(), email: email.trim(), name: name.trim(), password });
       clearPendingSetupToken();
-      await onDone();
+      // PLQ-591: the host card after setup offers the SSH host the token came from
+      await onDone(sshHost || undefined);
     } catch (err) {
       const text = setupErrorText(err);
       const code = err instanceof ApiError ? err.code : null;

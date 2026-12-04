@@ -133,6 +133,8 @@ describe('first-admin form: the setup token over SSH (PLQ-585)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Utwórz konto i zaloguj' }));
     await waitFor(() => expect(bodies).toHaveLength(1));
     expect(bodies[0]).toMatchObject({ token: TOKEN, email: 'ada@example.com' });
+    // PLQ-591: the host card after setup is prefilled with the SSH host the token came from
+    await waitFor(() => expect(sessionStorage.getItem('hive5.offerHostRunner')).toBe('admin@hive.example.ts.net'));
   });
 
   it('"Use another token" clears a token read over SSH instead of revealing it', async () => {
