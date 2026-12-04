@@ -97,6 +97,22 @@ export interface ReminderList {
   summary: ReminderSummary;
 }
 
+/** One file of `GET /api/chat/attachments` (the chat server module's `AttachmentListItem`). */
+export interface SharedFile {
+  attachment: Attachment;
+  kind: 'image' | 'media' | 'document' | 'other';
+  messageId: Id;
+  threadId: Id | null;
+  channel: { id: Id; name: string; kind: ChannelSummary['kind'] };
+  author: Actor;
+  postedAt: string;
+}
+
+export interface SharedFilesPage {
+  attachments: SharedFile[];
+  hasMore: boolean;
+}
+
 export interface SearchHit {
   message: ChatMessage;
   channel: { id: Id; name: string; kind: Channel['kind'] };
