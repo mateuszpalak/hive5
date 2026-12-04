@@ -76,6 +76,8 @@ const TOKEN_UNTOUCHED: ReadonlySet<VpsErrorCode> = new Set<VpsErrorCode>([
   'sudoPasswordRequired',
   'sudoMissing',
   'curlMissing',
+  // PLQ-584: runner.sh or hive5-core could not be downloaded; runner.sh pairs only after both
+  'installerUnavailable',
   'alreadyRunning',
 ]);
 

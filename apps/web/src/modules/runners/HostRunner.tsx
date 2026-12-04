@@ -3,12 +3,14 @@ import { useNavigate } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Copy, RefreshCw } from 'lucide-react';
 import { buildRunnerInstallPromptCommand, type ProviderAccountStatus, type RunnerInstallCommandResponse } from '@hive/contracts';
-import { api, formatTime, useSession, type HostRunnerSlotProps } from '@/shell';
-import { Badge, Button, cn, Spinner, toast } from '@/ui';
+import { api, formatTime, platform, useSession, vpsHostSchema, type HostRunnerSlotProps } from '@/shell';
+import { Badge, Button, cn, Field, Input, Spinner, toast } from '@/ui';
 import { addVpsReducer, pairedDevice, tokenProblem, type AddVpsState } from './add-vps';
 import { useDevices } from './api';
 import { hostRunnerMessages } from './host-runner.messages';
+import { HostKeyChoice, InstallProgress, ProblemBox, problemText, sshHostFromServerUrl, useSshInstall } from './ssh-install';
 import { mintInstallCommand, usePairingTokens } from './vps-api';
+import { vpsMessages as vps } from './vps.messages';
 
 const { t, rich } = hostRunnerMessages;
 
@@ -28,39 +30,48 @@ export function hostRunnerCommand(install: Pick<RunnerInstallCommandResponse, 'a
 const installKey = (orgId: string, userId: string) => ['runners', 'host-install', orgId, userId] as const;
 
 /**
- * D60 (h3), PLQ-577, PLQ-580: register this server's host as the signed-in admin's own runner.
- * The same one-time pairing token and state machine as "Add server (VPS)" (`addVpsReducer`, the
- * copy-paste branch): the token pairs the host as the admin's device (`useAsMyDevice`), no code
- * to confirm. Then the provider login as the runner user, until the device reports it
+ * D60 (h3), PLQ-577, PLQ-580, PLQ-584: register this server's host as the signed-in admin's own
+ * runner. The same one-time pairing token and state machine as "Add server (VPS)"
+ * (`addVpsReducer`): the token pairs the host as the admin's device (`useAsMyDevice`), no code to
+ * confirm. Then the provider login as the runner user, until the device reports it
  * (`device.providers`, D60).
+ *
+ * Desktop (PLQ-584, D64 b1): the SSH install of "Add server (VPS)" (`useSshInstall`), with the host
+ * filled in from the server address. The person confirms the host key; the token goes over ssh's
+ * stdin to `runner.sh --token-stdin --install-deps` and is never shown. Browser, or when SSH or
+ * passwordless sudo is not there (D64 e1: no sudo passwords): the copy-paste command (PLQ-580).
  */
-export function HostRunnerSteps({ className }: HostRunnerSlotProps) {
+export function HostRunnerSteps({ className, desktop = platform.vps.available }: HostRunnerSlotProps & { desktop?: boolean }) {
   const { org, user } = useSession();
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const [state, dispatch] = useReducer(addVpsReducer, undefined, (): AddVpsState => {
+  const cachedCommand = (): RunnerInstallCommandResponse | null => {
     const cached = qc.getQueryData<RunnerInstallCommandResponse>(installKey(org.id, user.id));
-    return cached && tokenProblem(cached, null) === null ? { kind: 'command', install: cached, reason: null } : { kind: 'minting', host: null };
+    return cached && tokenProblem(cached, null) === null ? cached : null;
+  };
+  const [state, dispatch] = useReducer(addVpsReducer, undefined, (): AddVpsState => {
+    if (desktop) return { kind: 'pick' };
+    const cached = cachedCommand();
+    return cached ? { kind: 'command', install: cached, reason: null } : { kind: 'minting', host: null };
+  });
+  const [host, setHost] = useState(() => sshHostFromServerUrl(platform.serverUrl() || window.location.origin));
+  const [touched, setTouched] = useState(false);
+  const hostOk = vpsHostSchema.safeParse(host.trim()).success;
+
+  // the one-time token (same server call as "Add server (VPS)"); a command still unused is shown
+  // again, one for SSH is never kept (it goes to the installer only)
+  const cancelInstall = useSshInstall(state, dispatch, {
+    installDeps: true,
+    mint: async (ssh) => {
+      const cached = ssh ? null : cachedCommand();
+      if (cached) return cached;
+      const install = await mintInstallCommand({ useAsMyDevice: true });
+      if (!ssh) qc.setQueryData(installKey(org.id, user.id), install);
+      return install;
+    },
   });
 
-  // the one-time token and command (same server call as "Add server (VPS)")
-  useEffect(() => {
-    if (state.kind !== 'minting') return;
-    let live = true;
-    mintInstallCommand({ useAsMyDevice: true }).then(
-      (install) => {
-        if (!live) return;
-        qc.setQueryData(installKey(org.id, user.id), install);
-        dispatch({ type: 'minted', install, installId: install.pairingToken.id });
-      },
-      (err: unknown) => live && dispatch({ type: 'failed', problem: { code: null, message: err instanceof Error ? err.message : String(err) } }),
-    );
-    return () => {
-      live = false;
-    };
-  }, [state, qc, org.id, user.id]);
-
-  const install = state.kind === 'command' ? state.install : null;
+  const install = state.kind === 'command' || state.kind === 'waiting' ? state.install : null;
   const devices = useDevices();
   const tokens = usePairingTokens(install !== null);
   const token = install ? tokens.data?.find((x) => x.id === install.pairingToken.id) : null;
@@ -82,25 +93,113 @@ export function HostRunnerSteps({ className }: HostRunnerSlotProps) {
   }, [expiresAt, device]);
   const problem = install ? tokenProblem(install, token, now) : null;
 
+  const connect = () => {
+    setTouched(true);
+    if (hostOk) dispatch({ type: 'connect', host: host.trim() });
+  };
+  const sshInstead = desktop && (
+    <Button size="sm" variant="ghost" onClick={() => dispatch({ type: 'back' })}>
+      {t('ssh.instead')}
+    </Button>
+  );
+
   let body: React.ReactNode;
-  if (state.kind === 'minting') {
-    body = <StatusLine text={t('mint.working')} />;
-  } else if (state.kind === 'problem') {
+  if (install && device?.online) {
+    body = <Connected deviceId={device.id} name={device.name} os={device.os} />;
+  } else if (state.kind === 'pick') {
+    body = (
+      <div className="space-y-3">
+        <p>{t('ssh.intro')}</p>
+        <Field label={t('ssh.host')} help={t('ssh.hostHelp')} error={touched && !hostOk ? t('ssh.hostInvalid') : undefined}>
+          {(p) => (
+            <Input
+              {...p}
+              value={host}
+              onChange={(e) => setHost(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') connect();
+              }}
+              placeholder="root@203.0.113.10"
+              autoComplete="off"
+              spellCheck={false}
+              className="font-mono"
+              data-testid="host-runner-ssh-host"
+            />
+          )}
+        </Field>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" variant="primary" onClick={connect} disabled={touched && !hostOk}>
+            {t('ssh.install')}
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => dispatch({ type: 'wantCommand' })}>
+            {t('ssh.command')}
+          </Button>
+        </div>
+      </div>
+    );
+  } else if (state.kind === 'probing' || state.kind === 'trusting' || state.kind === 'minting') {
+    const text =
+      state.kind === 'probing'
+        ? vps.t(state.afterTrust ? 'probe.login' : 'probe.scanning', { host: state.host })
+        : state.kind === 'trusting'
+          ? vps.t('key.trusting')
+          : state.host === null
+            ? t('mint.working')
+            : vps.t('mint.working');
+    body = <StatusLine text={text} />;
+  } else if (state.kind === 'confirmKey') {
     body = (
       <div className="space-y-2">
-        <p className="text-danger" role="alert">
-          {t('mint.failed', { error: state.problem.message })}
-        </p>
-        <Button size="sm" variant="outline" icon={<RefreshCw className="size-4" />} onClick={() => dispatch({ type: 'wantCommand' })}>
-          {t('retry')}
+        <HostKeyChoice state={state} dispatch={dispatch} />
+        <Button size="sm" variant="ghost" onClick={() => dispatch({ type: 'back' })}>
+          {vps.t('back')}
         </Button>
       </div>
     );
-  } else if (install && device?.online) {
-    body = <Connected deviceId={device.id} name={device.name} os={device.os} />;
+  } else if (state.kind === 'installing') {
+    body = (
+      <div className="space-y-2">
+        <InstallProgress state={state} />
+        <Button size="sm" variant="outline" loading={state.cancelling} onClick={cancelInstall}>
+          {vps.t('install.cancel')}
+        </Button>
+      </div>
+    );
+  } else if (state.kind === 'problem') {
+    body =
+      state.host === null && !desktop ? (
+        <div className="space-y-2">
+          <p className="text-danger" role="alert">
+            {t('mint.failed', { error: state.problem.message })}
+          </p>
+          <Button size="sm" variant="outline" icon={<RefreshCw className="size-4" />} onClick={() => dispatch({ type: 'wantCommand' })}>
+            {t('retry')}
+          </Button>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          <ProblemBox problem={state.problem} />
+          <div className="flex flex-wrap items-center gap-2">
+            <Button size="sm" variant="ghost" onClick={() => dispatch({ type: 'back' })}>
+              {vps.t('back')}
+            </Button>
+            {state.host && (
+              <Button size="sm" variant="outline" icon={<RefreshCw className="size-4" />} onClick={() => state.host && dispatch({ type: 'connect', host: state.host })}>
+                {t('retry')}
+              </Button>
+            )}
+            <Button size="sm" variant="primary" onClick={() => dispatch({ type: 'wantCommand' })}>
+              {vps.t('problem.showCommand')}
+            </Button>
+          </div>
+        </div>
+      );
+  } else if (state.kind === 'waiting') {
+    body = <StatusLine text={device ? t('wait.online', { name: device.name }) : t('ssh.installed')} />;
   } else if (install) {
     body = (
       <>
+        {state.kind === 'command' && state.reason && <p className="text-muted">{problemText(state.reason)}</p>}
         <ol className="list-decimal space-y-3 pl-5">
           <li className="space-y-1.5">
             <p>{t('step.install')}</p>
@@ -113,7 +212,16 @@ export function HostRunnerSteps({ className }: HostRunnerSlotProps) {
                 <p className="flex flex-wrap items-center gap-2">
                   <Badge tone="warning">{t(`token.${problem}`)}</Badge>
                 </p>
-                <Button size="sm" variant="primary" icon={<RefreshCw className="size-4" />} onClick={() => dispatch({ type: 'wantCommand' })}>
+                <Button
+                  size="sm"
+                  variant="primary"
+                  icon={<RefreshCw className="size-4" />}
+                  onClick={() => {
+                    // this one cannot pair any more: never show it again
+                    qc.removeQueries({ queryKey: installKey(org.id, user.id), exact: true });
+                    dispatch({ type: 'wantCommand' });
+                  }}
+                >
                   {t('command.new')}
                 </Button>
               </div>
@@ -126,6 +234,7 @@ export function HostRunnerSteps({ className }: HostRunnerSlotProps) {
           </li>
         </ol>
         {!problem && <StatusLine text={device ? t('wait.online', { name: device.name }) : t('wait.device')} />}
+        {sshInstead}
       </>
     );
   } else {

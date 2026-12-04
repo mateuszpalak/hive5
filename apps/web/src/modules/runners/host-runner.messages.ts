@@ -1,11 +1,20 @@
 import { defineMessages } from '@/shell';
 
-/** PLQ-580 (D60 h3): "Register this host as your runner" with a one-time pairing token. */
+/** PLQ-580 (D60 h3), PLQ-584: "Register this host as your runner" over SSH (desktop) or with a one-time pairing token. */
 export const hostRunnerMessages = defineMessages(
   'runners.host',
   {
     intro:
       'The runner is installed on the host itself, outside Docker, where the sandbox (bubblewrap) works. It runs only your runs, with your own AI provider login. On a team server every member adds their own device.',
+    'ssh.intro':
+      'This app installs the runner over SSH: it logs in with your SSH key, you confirm the host key, and it runs the installer with sudo. The one-time pairing token goes over the SSH connection and is never shown. No passwords: the SSH user needs key login and root or passwordless sudo.',
+    'ssh.host': 'SSH address of this host',
+    'ssh.hostHelp': 'Filled in from the server address. Add the user if it differs from yours, e.g. root@host or ubuntu@host:2222.',
+    'ssh.hostInvalid': 'Enter the host as host, user@host or user@host:port',
+    'ssh.install': 'Install over SSH',
+    'ssh.command': 'Show the command instead',
+    'ssh.instead': 'Install over SSH instead',
+    'ssh.installed': 'Installed. Waiting for the host to connect…',
     'step.install': 'On the host, as a user with sudo, run:',
     'step.token': 'It asks for the pairing token. Paste this one:',
     'token.note': 'It pairs the host as your own device, works once and expires at {time}. It is not part of the command, so it stays out of the shell history.',
@@ -37,6 +46,15 @@ export const hostRunnerMessages = defineMessages(
   {
     intro:
       'Runner instaluje się na samym hoście, poza Dockerem, gdzie działa sandbox (bubblewrap). Uruchamia tylko Twoje przebiegi, na Twoim własnym loginie dostawcy AI. Na serwerze zespołu każdy członek dodaje własne urządzenie.',
+    'ssh.intro':
+      'Aplikacja instaluje runnera po SSH: loguje się Twoim kluczem SSH, Ty potwierdzasz klucz hosta, a ona uruchamia instalator przez sudo. Jednorazowy token parowania idzie połączeniem SSH i nigdy nie jest pokazywany. Bez haseł: użytkownik SSH potrzebuje logowania kluczem oraz roota albo sudo bez hasła.',
+    'ssh.host': 'Adres SSH tego hosta',
+    'ssh.hostHelp': 'Uzupełniony z adresu serwera. Dodaj użytkownika, jeśli jest inny niż Twój, np. root@host albo ubuntu@host:2222.',
+    'ssh.hostInvalid': 'Podaj host jako host, użytkownik@host albo użytkownik@host:port',
+    'ssh.install': 'Zainstaluj po SSH',
+    'ssh.command': 'Pokaż polecenie',
+    'ssh.instead': 'Zainstaluj po SSH',
+    'ssh.installed': 'Zainstalowano. Czekam, aż host się połączy…',
     'step.install': 'Na hoście, jako użytkownik z sudo, uruchom:',
     'step.token': 'Polecenie zapyta o token parowania. Wklej ten:',
     'token.note': 'Paruje host jako Twoje urządzenie, działa raz i wygasa o {time}. Nie jest częścią polecenia, więc nie trafia do historii powłoki.',

@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useReducer, useState } from 'react';
-import { Circle, CircleCheck, Copy, Server } from 'lucide-react';
-import { commandErrorMessage, formatTime, platform, vpsErrorCode } from '@/shell';
+import { Copy, Server } from 'lucide-react';
+import { formatTime, platform } from '@/shell';
 import { Badge, Button, cn, Dialog, Disclosure, Field, Input, Spinner, Switch, toast } from '@/ui';
-import { addVpsReducer, deviceNameFrom, installCommandBody, installSteps, pairedDevice, sshAddressFor, stepState, validatePick, vpsCandidates, type PickForm, type Problem } from './add-vps';
+import { addVpsReducer, deviceNameFrom, installCommandBody, pairedDevice, sshAddressFor, validatePick, vpsCandidates, type PickForm } from './add-vps';
+import { HostKeyChoice, InstallProgress, ProblemBox, problemText, useSshInstall } from './ssh-install';
 import { useDevices, useMembers } from './api';
 import { mintInstallCommand, useCanAddVps, useLocalTailscale, usePairingTokens, useTailscaleDevices, useTailscaleIntegration } from './vps-api';
 import { vpsMessages } from './vps.messages';
@@ -48,18 +49,6 @@ function AskAdminDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-function toProblem(err: unknown): Problem {
-  return { code: vpsErrorCode(err) ?? null, message: err instanceof Error ? err.message : String(err) };
-}
-
-function problemText(p: Problem): string {
-  if (p.code === 'hostKeyMismatch' && !p.message) return t('problem.hostKeyChanged');
-  // a login check reports a code and ssh's detail; a rejected call already has a translated message
-  return p.raw && p.code ? commandErrorMessage({ kind: 'Vps', code: p.code, message: p.message }) : p.message;
-}
-
-const newInstallId = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `i${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`);
-
 /**
  * "Add server (VPS)" (PLQ-534, PLQ-507). Desktop: SSH install with an explicit host key check and
  * live progress (`platform.vps`, PLQ-533). Browser, or when SSH cannot do it: the one-time
@@ -95,77 +84,7 @@ export function AddVpsDialog({ onClose, desktop = platform.vps.available }: { on
   const formOk = Object.keys(errors).length === 0;
   const defaultServer = platform.serverUrl() || window.location.origin;
 
-  // probe (host keys, then the login check after trusting one)
-  useEffect(() => {
-    if (state.kind !== 'probing') return;
-    let live = true;
-    platform.vps.probe(state.host).then(
-      (probe) => live && dispatch({ type: 'probed', probe }),
-      (err: unknown) => live && dispatch({ type: 'failed', problem: toProblem(err) }),
-    );
-    return () => {
-      live = false;
-    };
-  }, [state]);
-
-  // trust exactly the key the person picked
-  useEffect(() => {
-    if (state.kind !== 'trusting') return;
-    let live = true;
-    platform.vps.trustHost(state.host, state.fingerprint).then(
-      () => live && dispatch({ type: 'trusted' }),
-      (err: unknown) => live && dispatch({ type: 'failed', problem: toProblem(err) }),
-    );
-    return () => {
-      live = false;
-    };
-  }, [state]);
-
-  // the one-time install command (token + optional auth key), shown or used once
-  useEffect(() => {
-    if (state.kind !== 'minting') return;
-    let live = true;
-    mintInstallCommand(installCommandBody(form, allowTailnet)).then(
-      (res) => live && dispatch({ type: 'minted', install: res, installId: newInstallId() }),
-      (err: unknown) => live && dispatch({ type: 'failed', problem: { code: null, message: err instanceof Error ? err.message : String(err) } }),
-    );
-    return () => {
-      live = false;
-    };
-    // the form is read once, when minting starts
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state]);
-
-  // the SSH install: subscribe to progress first, then run; once per install id
-  const installId = state.kind === 'installing' ? state.installId : null;
-  const installHost = state.kind === 'installing' ? state.host : null;
-  const installArgs = state.kind === 'installing' ? state.install.args : null;
-  useEffect(() => {
-    if (!installId || !installHost || !installArgs) return;
-    let off: (() => void) | null = null;
-    let live = true;
-    void (async () => {
-      const unlisten = await platform.vps.onInstallEvent((event) => dispatch({ type: 'installEvent', event }));
-      if (!live) return unlisten();
-      off = unlisten;
-      try {
-        await platform.vps.installRunner(installHost, installId, installArgs);
-        if (live) dispatch({ type: 'installed' });
-      } catch (err) {
-        if (live) dispatch({ type: 'failed', problem: toProblem(err) });
-      }
-    })();
-    return () => {
-      live = false;
-      off?.();
-    };
-  }, [installId, installHost, installArgs]);
-
-  const cancelInstall = () => {
-    if (state.kind !== 'installing') return;
-    dispatch({ type: 'cancel' });
-    void platform.vps.cancelInstall(state.installId).catch(() => undefined);
-  };
+  const cancelInstall = useSshInstall(state, dispatch, { mint: () => mintInstallCommand(installCommandBody(form, allowTailnet)) });
 
   const pick = (key: string, host: string, name: string) => {
     setPicked(key);
@@ -303,77 +222,21 @@ export function AddVpsDialog({ onClose, desktop = platform.vps.available }: { on
     );
     footer = null;
   } else if (state.kind === 'confirmKey') {
-    body = (
-      <div className="space-y-3 text-sm">
-        <p className="font-medium">{t('key.title')}</p>
-        <p className="text-muted">{rich('key.body', { command: <code className="font-mono text-xs">ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</code> })}</p>
-        {state.probe.keyChanged && (
-          <div className="space-y-1 rounded-lg border border-danger/30 bg-danger/5 p-3" role="alert">
-            <Badge tone="danger">{t('key.changed')}</Badge>
-            <p className="text-xs text-muted">{t('key.changedBody')}</p>
-          </div>
-        )}
-        <ul className="divide-y divide-border rounded-lg border border-border">
-          {state.probe.keys.map((k) => (
-            <li key={k.fingerprint} className="flex flex-wrap items-center gap-2 px-3 py-2">
-              <span className="min-w-0 flex-1">
-                <span className="block text-xs text-muted">{k.keyType}</span>
-                <code className="block font-mono text-xs break-all">{k.fingerprint}</code>
-              </span>
-              <Button size="sm" variant="outline" onClick={() => dispatch({ type: 'confirmKey', fingerprint: k.fingerprint })}>
-                {t('key.trust')}
-              </Button>
-            </li>
-          ))}
-        </ul>
-      </div>
-    );
+    body = <HostKeyChoice state={state} dispatch={dispatch} />;
     footer = (
       <Button variant="ghost" onClick={() => dispatch({ type: 'back' })}>
         {t('back')}
       </Button>
     );
   } else if (state.kind === 'installing') {
-    const steps = installSteps(Boolean(state.install.args.tailscaleAuthKey));
-    body = (
-      <div className="space-y-3 text-sm">
-        <p className="font-medium">{t('install.title')}</p>
-        <ol className="space-y-1.5" aria-label={t('install.title')}>
-          {steps.map((s) => {
-            const st = stepState(steps, s, state.step);
-            return (
-              <li key={s} className="flex items-center gap-2" data-step={s} data-state={st}>
-                {st === 'done' ? (
-                  <CircleCheck aria-hidden className="size-4 text-success" />
-                ) : st === 'current' ? (
-                  <Spinner className="size-4" />
-                ) : (
-                  <Circle aria-hidden className="size-4 text-subtle" />
-                )}
-                <span className={cn(st === 'pending' && 'text-muted')}>{t(`step.${s}`)}</span>
-                <span className="sr-only">{t(st === 'done' ? 'step.stateDone' : st === 'current' ? 'step.stateCurrent' : 'step.statePending')}</span>
-              </li>
-            );
-          })}
-        </ol>
-        {state.lines.length > 0 && <LogTail lines={state.lines} />}
-      </div>
-    );
+    body = <InstallProgress state={state} />;
     footer = (
       <Button variant="outline" loading={state.cancelling} onClick={cancelInstall}>
         {t('install.cancel')}
       </Button>
     );
   } else if (state.kind === 'problem') {
-    body = (
-      <div className="space-y-3 text-sm">
-        <div className="space-y-1 rounded-lg border border-danger/30 bg-danger/5 p-3" role="alert">
-          <p className="font-medium text-danger">{t('problem.title')}</p>
-          <p className="break-words text-fg">{problemText(state.problem)}</p>
-        </div>
-        {state.problem.code !== 'cancelled' && <p className="text-muted">{t('problem.fallback')}</p>}
-      </div>
-    );
+    body = <ProblemBox problem={state.problem} />;
     footer = (
       <>
         <Button variant="ghost" onClick={() => dispatch({ type: 'back' })}>
@@ -426,17 +289,6 @@ export function AddVpsDialog({ onClose, desktop = platform.vps.available }: { on
     <Dialog open onClose={onClose} persistent={busy} size="md" title={t('title')} footer={footer}>
       {body}
     </Dialog>
-  );
-}
-
-function LogTail({ lines }: { lines: string[] }) {
-  return (
-    <div className="space-y-1">
-      <p className="text-xs font-medium text-muted">{t('install.log')}</p>
-      <pre className="max-h-48 overflow-auto rounded-lg border border-border bg-surface-2 p-2 font-mono text-xs whitespace-pre-wrap break-all" aria-live="polite">
-        {lines.slice(-12).join('\n')}
-      </pre>
-    </div>
   );
 }
 
