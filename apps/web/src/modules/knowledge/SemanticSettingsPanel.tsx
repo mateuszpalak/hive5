@@ -135,17 +135,19 @@ export function SemanticSettingsPanel() {
         />
       </Card>
       <Card>
-        <CardHeader
-          title={t('whatIsIndexed')}
-          description={t('theScopeOfTheKnowledge')}
-          actions={
-            <Link to="/knowledge/code" className="inline-flex items-center gap-1 text-sm font-medium text-muted hover:text-fg">
-              <Code2 className="size-4" /> {t('knowledgeCode')}
-            </Link>
-          }
-        />
+        <CardHeader title={t('whatIsIndexed')} description={t('theScopeOfTheKnowledge')} />
         <div className="px-4">
           <CoverageList overview={code.data} />
+        </div>
+        {/* PLQ-598: the code index switch is per repository and lives on Knowledge → Code */}
+        <div className="flex flex-wrap items-center gap-3 border-t border-border px-4 py-3">
+          <p className="min-w-0 flex-1 text-sm text-muted">{t('codeIndexPerRepository')}</p>
+          <Link
+            to="/knowledge/code"
+            className="inline-flex h-control-md items-center gap-1.5 rounded-lg border border-border px-3 text-sm hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            <Code2 className="size-4" aria-hidden /> {t('manageCodeIndexing')}
+          </Link>
         </div>
       </Card>
     </div>

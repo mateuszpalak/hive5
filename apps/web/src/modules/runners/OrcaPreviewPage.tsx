@@ -1,7 +1,7 @@
 import { lazy, Suspense } from 'react';
 import { Link, useParams } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, FlaskConical, RefreshCw, SquareTerminal } from 'lucide-react';
+import { ArrowLeft, RefreshCw, SquareTerminal } from 'lucide-react';
 import { PREVIEW_FEATURE_IDS, type DeviceLocalSessions, type LocalSession, type LocalSessionScreenResponse } from '@hive/contracts';
 import { api, isFeatureOn, useFeatures, useServerCapability } from '@/shell';
 import { Badge, Button, EmptyState, FullPageSpinner, PageHeader, Spinner } from '@/ui';
@@ -9,6 +9,7 @@ import { findLocalSession, STATUS_WORD, statusTone } from './herdr-live';
 import type { LiveTexts } from './HerdrLiveView';
 import { orcaMessages } from './orca.messages';
 import { useOrcaSessions } from './orca';
+import { ExperimentOff } from './ExperimentOff';
 
 const { t } = orcaMessages;
 
@@ -92,24 +93,7 @@ export function OrcaPreviewPage() {
 
 /** the experimental Orca feature is off: no session, no request to the device */
 function OrcaOff() {
-  return (
-    <div className="flex h-full min-h-0 flex-col bg-surface">
-      <EmptyState
-        icon={<FlaskConical />}
-        title={t('off.title')}
-        description={t('off.hint')}
-        action={
-          <Link
-            to="/settings"
-            search={{ tab: 'experimental' } as never}
-            className="inline-flex h-control-md items-center gap-1.5 rounded-lg border border-border px-3 text-sm hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent"
-          >
-            {t('off.open')}
-          </Link>
-        }
-      />
-    </div>
-  );
+  return <ExperimentOff title={t('off.title')} hint={t('off.hint')} openExperimental={t('off.open')} openDevices={t('off.devices')} />;
 }
 
 /** the terminal's screen, read on the device (every 5 s while the agent works) */
