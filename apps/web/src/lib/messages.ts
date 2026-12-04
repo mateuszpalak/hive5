@@ -151,6 +151,7 @@ export const libMessages = defineMessages(
     'capability.decide-and-report': '"Decide and report" for long runs',
     'capability.workflow-decide-and-report': 'decision points and "Decide and report" in workflows',
     'capability.run-continue': 'continuing a finished agent run',
+    'capability.run-resume-window': '"Wait for me" and the resume window of agent runs',
     'contract.serverOutdated': 'The server needs an update (version {server}, required {required})',
     'contract.clientOutdated': 'Update the app (server: version {server}, app: {client})',
     // shortcuts.ts
@@ -372,6 +373,7 @@ export const libMessages = defineMessages(
     'capability.decide-and-report': 'tryb „Decyduj i raportuj” dla długich przebiegów',
     'capability.workflow-decide-and-report': 'punkty decyzji i tryb „Decyduj i raportuj” w workflow',
     'capability.run-continue': 'kontynuacja zakończonego przebiegu agenta',
+    'capability.run-resume-window': '„Czekaj na mnie” i okno wznowienia przebiegów agentów',
     'contract.serverOutdated': 'Serwer wymaga aktualizacji (wersja {server}, potrzebna {required})',
     'contract.clientOutdated': 'Zaktualizuj aplikację (serwer: wersja {server}, aplikacja: {client})',
     'shortcut.group.navigation': 'Nawigacja',

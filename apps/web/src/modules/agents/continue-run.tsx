@@ -1,9 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from '@tanstack/react-router';
-import { useMutation, useQuery } from '@tanstack/react-query';
-import { CheckCircle2, CornerDownRight, MessageSquarePlus, RotateCcw, Send } from 'lucide-react';
-import { CONTINUABLE_RUN_STATUSES, MAX_CONTINUE_TEXT, payerBlockReason, type ContinueRunPreview, type ContinueRunRequest, type ContinueRunResponse, type Id, type RunStatus } from '@hive/contracts';
-import { api, useServerCapability, useSession } from '@/shell';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { CheckCircle2, CircleStop, CornerDownRight, Hourglass, MessageSquarePlus, RotateCcw, Send } from 'lucide-react';
+import {
+  CONTINUABLE_RUN_STATUSES,
+  MAX_CONTINUE_TEXT,
+  payerBlockReason,
+  type ContinueRunPreview,
+  type ContinueRunRequest,
+  type ContinueRunResponse,
+  type Id,
+  type ReleaseRunResponse,
+  type RunStatus,
+} from '@hive/contracts';
+import { api, formatDateParts, formatTime, useServerCapability, useSession } from '@/shell';
 import { Badge, Button, Input, Switch, toast } from '@/ui';
 import type { AgentRunDetails } from './types';
 import { continueMessages } from './continue.messages';
@@ -122,9 +132,29 @@ function ContinueForm({ runId, preview, autoFocus = false, compact = false, onCa
   );
 }
 
-/** what the continuation will be, in one line */
+/** PLQ-617: "18:40" today, else "5 Dec, 18:40" (in the person's language) */
+export function windowEndLabel(iso: string, now: Date = new Date()): string {
+  const end = new Date(iso);
+  return end.toDateString() === now.toDateString() ? formatTime(end) : formatDateParts(end, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+}
+
+/** what the continuation will be, in one line (PLQ-617: with the end of the resume window) */
 function modeLine(preview: ContinueRunPreview): string {
+  if (preview.mode === 'same_session' && preview.windowEndsAt) return t('mode.same_session_until', { time: windowEndLabel(preview.windowEndsAt) });
   return preview.mode ? t(`mode.${preview.mode}`) : '';
+}
+
+/** PLQ-617 (D67 c1): "End": the session's window ends now (the device saves and removes a kept worktree) */
+function useEndRun(runId: Id) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.post<ReleaseRunResponse>(`/api/agents/runs/${runId}/release`, {}),
+    onSuccess: () => {
+      toast.success(t('end.done'));
+      void qc.invalidateQueries({ queryKey: continueKeys.preview(runId) });
+    },
+    onError: (err) => toast.error(t('end.failed'), { description: (err as Error).message }),
+  });
 }
 
 /**
@@ -142,6 +172,7 @@ export function RunContinueBox({ run, status }: { run: AgentRunDetails; status: 
   const restart = useContinueRun();
   const blocked = status === 'failed' && continuation?.session === 'same' && run.actingUserId === user.id && payerBlockReason(run.error) === 'no_runner';
   const p = preview.data;
+  const end = useEndRun(run.id);
   if (!ended || !p?.mode) return null;
   return (
     <section className="space-y-2 border-t border-border bg-surface px-3 py-2.5 sm:px-6" aria-label={t('action')} data-testid="run-continue">
@@ -161,12 +192,18 @@ export function RunContinueBox({ run, status }: { run: AgentRunDetails; status: 
         </div>
       )}
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
-        <Badge tone="neutral">
-          <CheckCircle2 aria-hidden />
-          {t(status === 'succeeded' ? 'chip.done' : 'chip.ended')}
+        {/* PLQ-617: "Wait for me" is a neutral chip (the issue's choice; nothing waits for an approval) */}
+        <Badge tone="neutral" data-testid={p.waiting ? 'run-waiting' : undefined}>
+          {p.waiting ? <Hourglass aria-hidden /> : <CheckCircle2 aria-hidden />}
+          {p.waiting ? t('chip.waiting') : t(status === 'succeeded' ? 'chip.done' : 'chip.ended')}
         </Badge>
-        <span className="min-w-0">{modeLine(p)}</span>
+        <span className="min-w-0 flex-1">{modeLine(p)}</span>
         {p.outsideWorkflow && <span className="min-w-0">{t('outsideWorkflow')}</span>}
+        {p.waiting && p.canEnd && (
+          <Button size="sm" variant="outline" icon={<CircleStop className="size-3.5" />} loading={end.isPending} onClick={() => end.mutate()} title={t('end.hint')} data-testid="run-end">
+            {t('end.action')}
+          </Button>
+        )}
       </div>
       <ContinueForm runId={run.id} preview={p} autoFocus={focus} />
     </section>

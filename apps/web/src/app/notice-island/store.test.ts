@@ -37,6 +37,10 @@ describe('noticeFromNotification', () => {
     for (const kind of ['task', 'workflow', 'agent', 'system', 'reminder'] as const) expect(noticeFromNotification(n(kind, '/tasks'))).toBeNull();
   });
 
+  it('PLQ-617: a "Wait for me" run that finished is a plain notice (never sticky), one per run', () => {
+    expect(noticeFromNotification(n('agent', '/agents/runs/r1#waiting'))).toMatchObject({ key: 'waiting:/agents/runs/r1', kind: 'agent_waiting', sticky: false });
+  });
+
   it('PLQ-561: "N agent decisions to review" is a plain notice (never sticky), one per flow', () => {
     expect(noticeFromNotification(n('agent', '/agents/runs/r1#agent-decisions'))).toMatchObject({ key: 'agent-decisions:/agents/runs/r1', kind: 'agent_decisions', sticky: false });
     const wf = noticeFromNotification(n('agent', '/dashboard?tab=inbox&filter=agent_decisions&item=flow%3Aw1#agent-decisions'));

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams, useRouterState } from '@tanstack/react-router';
 import { Bot, ChevronRight, Laptop, Pencil, Play, Plug, Power, PowerOff, Server, ShieldCheck, Sparkles, UserCheck } from 'lucide-react';
-import { DEFAULT_AGENT_INVOCATION_POLICY } from '@hive/contracts';
+import { DEFAULT_AGENT_INVOCATION_POLICY, runEndOf } from '@hive/contracts';
 import {
   checkDecideAndReport,
   decideAndReportDraft,
@@ -112,7 +112,10 @@ function RunRow({ run }: { run: AgentRunDetails }) {
 }
 
 function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; /** bumped to put the cursor in the prompt (setup checklist "First task") */ focusSignal?: number }) {
-  const { project, projects } = useSession();
+  const { project, projects, settings } = useSession();
+  // PLQ-617 (D67 b1): "Wait for me" for this run; the person's default from Settings → Agents
+  const resumeServer = useServerCapability('run-resume-window') === true;
+  const [waitForMe, setWaitForMe] = useState(() => runEndOf(settings).mode === 'wait');
   const navigate = useNavigate();
   const start = useStartRun(agent.id);
   const [prompt, setPrompt] = useState('');
@@ -164,6 +167,7 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; /** bumped 
         // with "Decide and report" the plan question of the mode decides (`planFirstAtStart`)
         ...(!decideOn && planFirst && !agent.planFirst ? { planFirst: true } : {}),
         ...(decideOn && decideCheck.settings ? { longFlow: decideCheck.settings } : {}),
+        ...(resumeServer && waitForMe ? { waitForMe: true } : {}),
       },
       {
         onSuccess: (run) => {
@@ -252,6 +256,12 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; /** bumped 
                 onChange={(e) => setPlanFirst(e.target.checked)}
               />
               {tr('start.planFirst')}
+            </label>
+          )}
+          {resumeServer && (
+            <label className="inline-flex h-control-md items-center gap-2 rounded-lg px-1 text-sm" title={tr('start.waitForMeHint')}>
+              <input type="checkbox" className="size-4 accent-accent" checked={waitForMe} onChange={(e) => setWaitForMe(e.target.checked)} data-testid="start-wait-for-me" />
+              {tr('start.waitForMe')}
             </label>
           )}
           {autonomy === 'full' ? (
