@@ -272,7 +272,7 @@ export interface DecisionSlotProps {
  * `agent_decisions`: a "Decide and report" flow ended or parked with agent decisions to review
  * (PLQ-561, D57); nothing waits on them, so it is never sticky and makes no decision sound.
  */
-export type NoticeKind = 'mention' | 'dm' | 'thread' | 'approval' | 'handoff' | 'decision' | 'choice' | 'herdr' | 'orca' | 'rex' | 'agent_decisions';
+export type NoticeKind = 'mention' | 'dm' | 'thread' | 'approval' | 'handoff' | 'decision' | 'choice' | 'herdr' | 'orca' | 'rex' | 'agent_decisions' | 'agent_waiting';
 
 export interface IslandNotice {
   /** dedupe key: `chat:<messageId>`, `run:<runId>`, `handoff:<id>`, `n:<notification id>`, `herdr:<device>:<session>`, `orca:<device>:<session>`, `rex:<device>:<session>` */

@@ -1,7 +1,25 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
-import { AlarmClock, ArrowLeft, Bot, CheckCheck, CheckCircle2, Clock, ExternalLink, FileText, GitBranch, Keyboard, MailOpen, Mail, MessageSquare, Send, ShieldAlert, Signpost } from 'lucide-react';
+import {
+  AlarmClock,
+  ArrowLeft,
+  Bot,
+  CheckCheck,
+  CheckCircle2,
+  Clock,
+  ExternalLink,
+  FileText,
+  GitBranch,
+  Keyboard,
+  MailOpen,
+  Mail,
+  MessageSquare,
+  Send,
+  ShieldAlert,
+  Signpost,
+  Hourglass,
+} from 'lucide-react';
 import { riskFromRef, type InboxFilter, type InboxItem, type InboxResponse } from '@hive/contracts';
 import { api, isTypingEvent, ModuleSlot, useSession, useWsEvent } from '@/shell';
 import { Badge, Button, Dialog, EmptyState, HoldButton, ILLUSTRATIONS, Input, Kbd, Markdown, Menu, RiskChips, SectionToolbar, Spinner, Tabs, Textarea, cn, toast } from '@/ui';
@@ -312,6 +330,13 @@ function InboxRow({ item, selected, onSelect }: { item: InboxItem; selected: boo
               {item.kind === 'agent_decision' && <Signpost aria-hidden />}
               {item.needsAction ? t('inbox.needsDecision') : KIND_LABEL[item.kind]}
             </Badge>
+            {/* PLQ-617 (D67 e1): a "Wait for me" run: a neutral chip, not "needs a decision" */}
+            {item.ref?.['waiting'] === '1' && (
+              <Badge tone="neutral" data-testid="inbox-waiting">
+                <Hourglass aria-hidden />
+                {t('inbox.waitingForYou')}
+              </Badge>
+            )}
             {item.from && <span className="truncate">{item.from.name}</span>}
             <span>· {relativeTime(item.at)}</span>
           </span>

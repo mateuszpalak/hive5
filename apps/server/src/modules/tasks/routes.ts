@@ -419,6 +419,8 @@ export function registerRoutes(ctx: ModuleContext, service: TasksServiceImpl, li
           .regex(/^(server|my-device|device:[A-Za-z0-9_-]{1,80})$/, 'runner: server, my-device or device:<id>')
           .optional(),
         repoId: uuid.optional(),
+        /** PLQ-617 (D67 b1): "Wait for me" after the run ends */
+        waitForMe: z.boolean().optional(),
       })
       .parse(req.body);
     const user = auth.user(req);

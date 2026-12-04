@@ -68,6 +68,9 @@ pub const CAPABILITIES: &[&str] = &[
     // the runner's provider.login.*: the owner signs the device in to Claude from Hive5; only the
     // sign-in URL and the pasted code pass the server, the credentials stay here (§10.10, PLQ-589)
     "provider-login",
+    // the runner's resume window: a parallel run's worktree stays after the run for a same-session
+    // continuation (`job.resumeWindowMs`, `job.continuesRunId`, `run.release`) (§10.3, PLQ-617)
+    "resume-window",
 ];
 
 /// The Hive5 server REST/WS contract revision this build was written against

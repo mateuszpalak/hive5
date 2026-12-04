@@ -1,6 +1,22 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { useRouter, useRouterState } from '@tanstack/react-router';
-import { AtSign, ChevronLeft, ChevronRight, ChevronUp, ExternalLink, Hand, Handshake, ListChecks, MessageCircle, MessagesSquare, Signpost, SquareTerminal, X, type LucideIcon } from 'lucide-react';
+import {
+  AtSign,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
+  ExternalLink,
+  Hand,
+  Handshake,
+  Hourglass,
+  ListChecks,
+  MessageCircle,
+  MessagesSquare,
+  Signpost,
+  SquareTerminal,
+  X,
+  type LucideIcon,
+} from 'lucide-react';
 import { isLinkOnScreen } from '@/lib/links';
 import { detectMac, isEditableTarget, matchesShortcut } from '@/lib/shortcuts';
 import { ModuleSlot } from '@/lib/slots';
@@ -26,10 +42,12 @@ const ICON: Record<NoticeKind, LucideIcon> = {
   orca: SquareTerminal,
   rex: SquareTerminal,
   agent_decisions: Signpost,
+  agent_waiting: Hourglass,
 };
 
-const KIND_LABEL: Readonly<Record<NoticeKind, string>> = lazyRecord(['mention', 'dm', 'thread', 'approval', 'handoff', 'decision', 'choice', 'herdr', 'orca', 'rex', 'agent_decisions'], (k) =>
-  noticeMessages.t(`kind.${k}`),
+const KIND_LABEL: Readonly<Record<NoticeKind, string>> = lazyRecord(
+  ['mention', 'dm', 'thread', 'approval', 'handoff', 'decision', 'choice', 'herdr', 'orca', 'rex', 'agent_decisions', 'agent_waiting'],
+  (k) => noticeMessages.t(`kind.${k}`),
 );
 
 type Mode = 'collapsed' | 'hover' | 'open';

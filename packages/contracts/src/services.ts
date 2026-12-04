@@ -232,6 +232,12 @@ export interface RunAgentOptions {
    * (only when that person claimed it), and exactly that call is then allowed once in the run.
    */
   approveOnce?: Id;
+  /**
+   * PLQ-617 (D67 b1): a person's start by hand asked the run to "Wait for me" after it ends. Set
+   * only by routes from the authenticated person; ignored for workflow and automation starts
+   * (they always end by themselves).
+   */
+  waitForMe?: boolean;
 }
 
 export interface AgentRunResult {
@@ -725,6 +731,11 @@ export interface RunnersService {
    * rejects when the device is offline, too old, does not answer in `timeoutMs` or reports an error.
    */
   reviewGit?<T extends DeviceReviewOp>(deviceId: Id, request: T & { cwd: string }, timeoutMs?: number): Promise<DeviceReviewResult<T['op']>>;
+  /**
+   * PLQ-617 (feature `resume_window`): "End": the run's resume window on the device ends now
+   * (`run.release`). False when the device is offline or too old: the window then ends by itself.
+   */
+  releaseRun?(deviceId: Id, runId: Id): boolean;
 }
 
 // ---------------------------------------------------------------------------------------------

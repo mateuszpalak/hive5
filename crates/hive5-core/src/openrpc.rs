@@ -626,7 +626,7 @@ pub fn document() -> Value {
             &["ReplayGap"],
         ),
         method("events.unsubscribe", "End a subscription.", vec![param("subscriptionId", s("string"), true)], ok.clone(), &["NotFound"]),
-        method("runner.status", "Runner mode state.", vec![], obj(&[("runner", r("RunnerInfo"))], &["runner"]), &[]),
+        method("runner.status", "Runner mode state. The /ws/runner protocol itself (jobs, run.release and the resume window, capability resume-window, §10.3) is described in docs/HIVE5-CORE.md §10.", vec![], obj(&[("runner", r("RunnerInfo"))], &["runner"]), &[]),
         method(
             "runner.configure",
             "Store the server + device token (+ project and repository mapping) and start the runner.",

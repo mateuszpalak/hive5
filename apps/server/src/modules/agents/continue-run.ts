@@ -5,12 +5,14 @@ import {
   continueRunMode,
   parseDeviceWorkspace,
   resolveRunPayer,
+  resumeWindowEndsAt,
   type AgentRunContext,
   type ContinueRunMode,
   type ContinueRunPreview,
   type ContinueRunRequest,
   type ContinueRunResponse,
   type Id,
+  type ReleaseRunResponse,
   type RunContinuation,
 } from '@hive/contracts';
 import { z } from 'zod';
@@ -18,7 +20,7 @@ import { conflict, forbidden, notFound, sm, type ModuleContext } from '../../sdk
 import { createRunAccess } from './access.ts';
 import { activityFromEvents, type ActivityEvent } from './activity.ts';
 import * as repo from './repo.ts';
-import { followUpContext, type ResultReviews, type ReviewActor } from './reviews.ts';
+import { followUpContext, type ResultReviews, type ReviewActor, type ReviseRequest } from './reviews.ts';
 import type { AgentRunDetails } from './types.ts';
 
 /**
@@ -35,7 +37,7 @@ const MAX_CHANGED_FILES = 30;
 const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 
 export interface ContinueRunDeps {
-  start(request: { agentId: Id; actingUserId: Id; prompt: string; context: AgentRunContext; idempotencyKey: string }): Promise<{ runId: Id }>;
+  start(request: ReviseRequest): Promise<{ runId: Id }>;
   reviews: Pick<ResultReviews, 'openFor' | 'revise'>;
 }
 
@@ -90,8 +92,22 @@ export function createRunContinuation(ctx: ModuleContext, deps: ContinueRunDeps)
   const { db } = ctx;
   const access = createRunAccess(ctx);
 
+  /**
+   * PLQ-617 (D67 c1): until when the session stays (null: no window recorded, i.e. an older device
+   * or a server run, where the old rule applies); a past end means it is over.
+   */
+  async function windowOf(run: AgentRunDetails): Promise<{ recorded: boolean; endsAt: Date | null }> {
+    const w = await repo.getResumeWindow(db, run.id);
+    if (!w?.windowMs) return { recorded: false, endsAt: null };
+    const end = resumeWindowEndsAt(w);
+    return { recorded: true, endsAt: end && end.getTime() > Date.now() ? end : null };
+  }
+
   /** the payer's provider session of the source, as the run manager would resume it */
   async function sessionExists(run: AgentRunDetails, payerId: Id): Promise<boolean> {
+    // PLQ-617: a run with a resume window keeps its session only until the window ends ("End")
+    const window = await windowOf(run);
+    if (window.recorded && !window.endsAt) return false;
     const provider = run.provider || 'claude';
     const key = run.context['conversationKey'];
     if (typeof key === 'string' && (await repo.findConversationSession(db, run.agentId, payerId, key, provider))) return true;
@@ -125,6 +141,7 @@ export function createRunContinuation(ctx: ModuleContext, deps: ContinueRunDeps)
   /** PLQ-613: what "Add an instruction" would do now, for the run page (nothing is started) */
   async function preview(runId: Id, actor: ReviewActor): Promise<ContinueRunPreview> {
     const { source, isPayer, mode } = await plan(runId, actor, false);
+    const open = mode ? (await windowOf(source)).endsAt : null;
     const channelId = source.context['channelId'];
     const channel =
       typeof channelId === 'string' && channelId
@@ -139,7 +156,29 @@ export function createRunContinuation(ctx: ModuleContext, deps: ContinueRunDeps)
       payer: isPayer,
       outsideWorkflow: typeof source.context['workflowRunId'] === 'string',
       direct: channel?.kind === 'dm' || channel?.kind === 'group_dm',
+      // PLQ-617: the window matters for the payer's same session; others always get a new one
+      windowEndsAt: isPayer && open ? open.toISOString() : null,
+      waiting: Boolean(open && source.context.waitForMe),
+      canEnd: isPayer && Boolean(open),
     };
+  }
+
+  /**
+   * PLQ-617 (D67 c1): "End": the run's resume window ends now. Only its payer (the session runs on
+   * their device and account); the device saves a kept worktree on its ref and removes it. "End"
+   * never accepts a result review (f1).
+   */
+  async function release(runId: Id, actor: ReviewActor): Promise<ReleaseRunResponse> {
+    if (actor.client === 'api') throw forbidden(sm('runContinueAppOnly'));
+    const source = await repo.getRun(db, runId);
+    if (!source || !(await access.canRead(actor.id, source))) throw notFound(sm('runNotFound'));
+    if (resolveRunPayer(source).userId !== actor.id) throw forbidden(sm('runEndOnlyPayer'));
+    if (!(CONTINUABLE_RUN_STATUSES as readonly string[]).includes(source.status) || !(await windowOf(source)).endsAt) throw conflict(sm('runEndNoWindow'));
+    if (!(await repo.releaseResumeWindow(db, source.id))) throw conflict(sm('runEndNoWindow'));
+    const deviceId = source.runner.startsWith('device:') ? source.runner.slice('device:'.length) : null;
+    const deviceNotified = deviceId ? (ctx.services.optional('runners')?.releaseRun?.(deviceId, source.id) ?? false) : false;
+    await ctx.audit({ orgId: source.orgId, actor: { kind: 'user', id: actor.id }, action: 'agent.run.released', target: source.id, data: { deviceNotified } });
+    return { runId: source.id, deviceNotified };
   }
 
   async function continueRun(runId: Id, actor: ReviewActor, body: ContinueRunRequest): Promise<ContinueRunResponse> {
@@ -168,7 +207,11 @@ export function createRunContinuation(ctx: ModuleContext, deps: ContinueRunDeps)
         prompt: continuationPrompt({ text: body.text, by: actor.name, source, files: changedFiles(rows), sameSession }),
         context: continuationContext(source, { keepPlace: isPayer && !fresh, continuation: { runId: source.id, session: sameSession ? 'same' : 'new' } }),
         idempotencyKey: `run-continue:${source.id}:${actor.id}:${requestId}`,
+        // PLQ-617: the continuation waits for the person like the run it continues
+        ...(source.context.waitForMe ? { waitForMe: true } : {}),
       }));
+      // PLQ-617: the continuation took the session (and a kept worktree) over: the source no longer waits
+      if (sameSession) await repo.releaseResumeWindow(db, source.id);
     }
     await ctx.audit({ orgId: source.orgId, actor: { kind: 'user', id: actor.id }, action: 'agent.run.continued', target: source.id, data: { runId: newRunId, mode } });
     const run = await repo.getRun(db, newRunId);
@@ -176,7 +219,7 @@ export function createRunContinuation(ctx: ModuleContext, deps: ContinueRunDeps)
     return { run, mode, continuesRunId: source.id };
   }
 
-  return { continueRun, preview };
+  return { continueRun, preview, release };
 }
 
 /**
@@ -190,6 +233,13 @@ export function registerContinueRunRoutes(ctx: ModuleContext, continuation: Retu
     const user = auth.user(req);
     if (user.client === 'api') throw forbidden(sm('runContinueAppOnly'));
     return continuation.preview(runId, { id: user.id, name: user.name || user.email, client: user.client });
+  });
+  // PLQ-617 (D67 c1): "End": the run's resume window ends now
+  app.post('/runs/:runId/release', { preHandler: auth.requireUser }, async (req) => {
+    const { runId } = z.object({ runId: z.string().uuid('Invalid identifier') }).parse(req.params);
+    const user = auth.user(req);
+    if (user.client === 'api') throw forbidden(sm('runContinueAppOnly'));
+    return continuation.release(runId, { id: user.id, name: user.name || user.email, client: user.client });
   });
   app.post('/runs/:runId/continue', { preHandler: auth.requireUser }, async (req, reply) => {
     const { runId } = z.object({ runId: z.string().uuid('Invalid identifier') }).parse(req.params);

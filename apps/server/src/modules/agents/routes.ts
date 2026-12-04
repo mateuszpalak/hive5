@@ -256,6 +256,7 @@ export function registerRoutes(
       ...(body.runnerTarget ? { runnerTarget: body.runnerTarget } : {}),
       // PLQ-561 (D57): the run manager checks who may switch it on (payer or admin, app session)
       ...(body.longFlow ? { longFlow: { settings: body.longFlow, enabledBy: user.id, via: user.client === 'api' ? ('api' as const) : ('app' as const) } } : {}),
+      ...(body.waitForMe ? { waitForMe: true } : {}),
     });
     const run = await repo.getRun(db, handle.runId);
     if (!run) throw notFound(sm('runNotFound'));

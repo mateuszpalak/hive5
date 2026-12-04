@@ -118,6 +118,8 @@ export const SERVER_CAPABILITIES = [
   'workflow-decide-and-report',
   /** PLQ-612 (D67): continue a finished run (`POST /api/agents/runs/:id/continue`, `context.continuation` on the new run) */
   'run-continue',
+  /** PLQ-617 (D67 b1 c1): "Wait for me" at the start (`waitForMe`), the person's `runEnd` settings, the resume window in `GET …/continue`, "End" (`POST /api/agents/runs/:id/release`) */
+  'run-resume-window',
 ] as const;
 
 export const serverCapabilitySchema = z.enum(SERVER_CAPABILITIES);

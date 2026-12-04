@@ -169,6 +169,12 @@ export interface UserSettings {
   chatAppearance?: Partial<ChatAppearance>;
   /** D36: Tasks screen; `lastBoard` = the last board this person opened per project (board id or 'all' for "All boards") */
   tasks?: { lastBoard?: Record<Id, Id | 'all'> };
+  /**
+   * PLQ-617 (D67 b1 c1): what happens when this person's run ends: `mode` is the default of the
+   * "Wait for me" switch at the start (`end` = ends by itself), `window` how long its session and
+   * folder stay for "Add an instruction". Read it with `runEndOf()` (run-continue.ts).
+   */
+  runEnd?: { mode?: 'end' | 'wait'; window?: '1h' | '24h' | '7d' };
   [key: string]: unknown;
 }
 
@@ -549,6 +555,12 @@ export interface AgentRunContext {
   repoId?: Id;
   /** PLQ-612 (D67): this run continues a finished run (set by the server only, `RunContinuation`) */
   continuation?: { runId: Id; session: 'same' | 'new' };
+  /**
+   * PLQ-617 (D67 b1): the person who started the run asked it to "Wait for me" after it ends (Inbox
+   * item and Notice Island until the resume window ends, "End" on the run page). Set by the run
+   * manager only, never for workflow or unattended starts.
+   */
+  waitForMe?: boolean;
   [key: string]: unknown;
 }
 
