@@ -93,6 +93,8 @@ export const projectMessages = defineMessages(
     'repos.saveRepo': 'Save repository',
     'repos.addRepo': 'Add repository',
     'edit.githubRepoPlaceholder': 'acme/shop',
+    'overrides.change': 'Change in {place}',
+    'overrides.loadFailed': 'Could not load',
   },
   {
     'create.done': 'Utworzono projekt {name}',
@@ -184,5 +186,7 @@ export const projectMessages = defineMessages(
     'repos.saveRepo': 'Zapisz repozytorium',
     'repos.addRepo': 'Dodaj repozytorium',
     'edit.githubRepoPlaceholder': 'acme/sklep',
+    'overrides.change': 'Zmień w: {place}',
+    'overrides.loadFailed': 'Nie udało się wczytać',
   },
 );

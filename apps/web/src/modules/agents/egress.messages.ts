@@ -63,6 +63,7 @@ export const egressMessages = defineMessages(
     unmatched: 'Not on the organization’s list: {entries}',
     effectiveTitle: 'What this project’s runs may reach',
     effectiveOff: 'Not restricted: the project’s runs use the network of the machine they run on.',
+    projectNoOverride: 'No override: the organization’s list applies.',
   },
   {
     panel: 'Sieć agentów',
@@ -124,5 +125,6 @@ export const egressMessages = defineMessages(
     unmatched: 'Nie ma na liście organizacji: {entries}',
     effectiveTitle: 'Dokąd mogą się łączyć przebiegi tego projektu',
     effectiveOff: 'Bez ograniczeń: przebiegi projektu korzystają z sieci maszyny, na której działają.',
+    projectNoOverride: 'Bez nadpisania: obowiązuje lista organizacji.',
   },
 );
