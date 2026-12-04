@@ -208,7 +208,7 @@ export function AutonomyPicker({ place, className }: { place: AutonomyPlaceQuery
   );
 }
 
-/** A card with the picker (agent page, project settings, Settings › Agent autonomy). */
+/** A card with the picker (agent page, project settings, Settings › Autonomy). */
 export function AutonomyCard({ place, title = t('autonomy.title'), description }: { place: AutonomyPlaceQuery; title?: string; description?: string }) {
   if (!useAutonomySupported()) return null;
   return (
@@ -243,7 +243,7 @@ export function AutonomyButton({ place, title }: { place: AutonomyPlaceQuery; ti
   );
 }
 
-/** Settings › Agent autonomy: the org default (admins; Ask or Auto). */
+/** Settings › Autonomy: the org default (admins; Ask or Auto). */
 export function OrgAutonomyCard() {
   const { org } = useSession();
   if (!useAutonomySupported()) return null;
