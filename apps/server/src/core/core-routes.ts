@@ -11,6 +11,7 @@ import {
   updateProjectBodySchema,
   updateProjectRepoBodySchema,
   updateSettingsBodySchema,
+  pinnedAgentsSchema,
   serverContractInfo,
   type ApiTokenInfo,
   type OrgInviteResponse,
@@ -83,6 +84,8 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: CoreRoutesD
   app.patch('/api/me/settings', { preHandler: auth.requireUser }, async (req) => {
     const user = auth.user(req);
     const patch = updateSettingsBodySchema.parse(req.body);
+    // D71: the pinned agents of the chat sidebar (org id → agent ids); a malformed value is refused, null removes it
+    if (patch['pinnedAgents'] != null) pinnedAgentsSchema.parse(patch['pinnedAgents']);
     const settings = await identity.updateSettings(user.id, patch);
     await bus.emit('user.settings.changed', { userId: user.id, settings }, { audience: { users: [user.id] } });
     return { settings };
