@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type Ref } from 'react';
-import { AtSign, MessageSquareCode, Paperclip, SendHorizontal, Square, X } from 'lucide-react';
+import { MessageSquareCode, SendHorizontal, Square, X } from 'lucide-react';
 import type { Attachment, Id } from '@hive/contracts';
 import { composerTokens, useComposerTokens, withTokens, ws, type ComposerToken } from '@/shell';
 import { Avatar, Button, cn, Kbd, StatusMark } from '@/ui';
@@ -9,6 +9,7 @@ import { PendingAttachments } from '../attachments/PendingAttachments';
 import { usePendingUploads } from '../attachments/usePendingUploads';
 import { activeMentionQuery, filterCandidates, insertMention, MENTION_GROUP_LABEL, toMarkup, type MentionCandidate, type PickedMention } from '../mentions';
 import { activeSlashQuery, filterCommands, parseSlash, type SlashCommand } from '../slash';
+import { AttachMenu } from './AttachMenu';
 import { SlashMenu } from './SlashMenu';
 import { chatComponentMessages } from './messages';
 
@@ -50,7 +51,7 @@ type SubmitResult = void | boolean | { messageId: Id };
 const DRAFTS = new Map<string, { text: string; mentions: PickedMention[] }>();
 const TYPING_EVERY_MS = 2500;
 
-/** Message composer: autosizing textarea, Enter to send, @mention autocomplete, typing signal, drafts per conversation, file attachments (button, paste, drag & drop). */
+/** Message composer: autosizing textarea, Enter to send, @mention autocomplete, typing signal, drafts per conversation, file attachments (the attach menu, paste, drag & drop). */
 export function Composer({
   channelId,
   threadId = null,
@@ -82,7 +83,6 @@ export function Composer({
   const candidates = useMentionCandidates();
   const withFiles = !initial;
   const uploads = usePendingUploads(channelId, draftKey);
-  const fileInput = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
 
   // eslint-disable-next-line react-hooks/exhaustive-deps -- uploads.add is the stable part of the uploads object
@@ -104,11 +104,14 @@ export function Composer({
     else DRAFTS.delete(draftKey);
   }, [draftKey, text, picked]);
 
+  // grows with the text up to its CSS max-height (a share of the visible height, so an open phone keyboard keeps the conversation in view), then scrolls
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
     el.style.height = 'auto';
-    el.style.height = `${Math.min(el.scrollHeight, 240)}px`;
+    const max = parseFloat(getComputedStyle(el).maxHeight) || 240;
+    el.style.height = `${Math.min(el.scrollHeight, max)}px`;
+    el.style.overflowY = el.scrollHeight > max ? 'auto' : 'hidden';
   }, [text]);
 
   useEffect(() => {
@@ -274,22 +277,6 @@ export function Composer({
     ws.sendTyping(channelId, threadId);
   };
 
-  const startMention = () => {
-    const el = ref.current;
-    if (!el) return;
-    const pos = el.selectionStart ?? text.length;
-    const needsSpace = pos > 0 && !/\s/.test(text[pos - 1] ?? '');
-    const next = `${text.slice(0, pos)}${needsSpace ? ' ' : ''}@${text.slice(pos)}`;
-    const c = pos + (needsSpace ? 2 : 1);
-    setText(next);
-    setDismissedAt(null);
-    requestAnimationFrame(() => {
-      el.focus();
-      el.setSelectionRange(c, c);
-      setCaret(c);
-    });
-  };
-
   const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
     if (!withFiles || disabled) return;
     const pasted = filesFromDataTransfer(e.clipboardData);
@@ -352,8 +339,9 @@ export function Composer({
       )}
       <div
         className={cn(
-          'min-h-control-lg rounded-xl border border-border bg-surface px-2 py-[7px] shadow-sm transition-colors focus-within:border-accent focus-within:ring-2 focus-within:ring-ring/25',
-          disabled && 'opacity-60',
+          // 7 px inset on every side: a 32 px button row makes the 48 px (control-lg) field, buttons sit square in its corners
+          'min-h-control-lg rounded-xl border border-border bg-surface p-[7px] shadow-raised transition-[border-color,box-shadow] duration-150 focus-within:border-accent focus-within:ring-[3px] focus-within:ring-ring/15',
+          disabled ? 'opacity-60' : 'hover:border-subtle/50',
           dragging && 'border-accent bg-accent-soft/40 ring-2 ring-ring/25',
         )}
       >
@@ -369,37 +357,7 @@ export function Composer({
           />
         )}
         <div className="flex items-end gap-1">
-          {withFiles && (
-            <>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={tr('composer.addFiles')}
-                title={tr('composer.addFilesTitle')}
-                onClick={() => fileInput.current?.click()}
-                disabled={disabled}
-                className="shrink-0"
-              >
-                <Paperclip className="size-4" />
-              </Button>
-              <input
-                ref={fileInput}
-                type="file"
-                multiple
-                hidden
-                tabIndex={-1}
-                aria-hidden
-                data-testid="composer-file-input"
-                onChange={(e) => {
-                  uploads.add(Array.from(e.target.files ?? []));
-                  e.target.value = '';
-                }}
-              />
-            </>
-          )}
-          <Button variant="ghost" size="icon-sm" aria-label={tr('composer.mention')} title={tr('composer.mentionTitle')} onClick={startMention} disabled={disabled} className="shrink-0">
-            <AtSign className="size-4" />
-          </Button>
+          {withFiles && <AttachMenu disabled={disabled} onFiles={uploads.add} />}
           <textarea
             ref={ref}
             value={text}
@@ -417,7 +375,7 @@ export function Composer({
             onSelect={(e) => setCaret((e.target as HTMLTextAreaElement).selectionStart ?? 0)}
             onKeyDown={onKeyDown}
             onPaste={onPaste}
-            className="max-h-60 min-h-control-sm flex-1 resize-none bg-transparent px-1 py-1 text-[15px] leading-6 text-fg outline-none placeholder:text-subtle pointer-coarse:min-h-control-md pointer-coarse:py-2"
+            className="max-h-[min(15rem,38dvh)] min-h-control-sm min-w-0 flex-1 resize-none bg-transparent px-1.5 py-1 text-[15px] leading-6 text-fg caret-ring outline-none placeholder:truncate placeholder:text-subtle disabled:cursor-not-allowed pointer-coarse:min-h-control-md pointer-coarse:py-2 pointer-coarse:text-base"
           />
           {initial ? (
             <div className="flex shrink-0 gap-1">
@@ -429,15 +387,7 @@ export function Composer({
               </Button>
             </div>
           ) : stopping ? (
-            <Button
-              variant="outline"
-              size="sm"
-              aria-label={tr('composer.stop')}
-              title={stop!.title}
-              onClick={stop!.onStop}
-              data-testid="composer-stop"
-              className="mb-0.5 h-7 shrink-0 gap-1.5 rounded-md px-2 text-[13px]"
-            >
+            <Button variant="outline" size="sm" aria-label={tr('composer.stop')} title={stop!.title} onClick={stop!.onStop} data-testid="composer-stop" className="shrink-0 px-2.5">
               <Square className="size-3 fill-current" aria-hidden />
               {tr('composer.stopShort')}
               <kbd className="hidden rounded border border-border bg-surface-2 px-1 font-mono text-[10px] leading-4 text-muted sm:inline">Esc</kbd>

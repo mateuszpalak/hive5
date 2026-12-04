@@ -34,6 +34,7 @@ import type {
   ReminderListStatus,
   ReminderSummary,
   SearchHit,
+  SharedFilesPage,
   TaskBoardsResponse,
   TaskOptions,
   ThreadData,
@@ -66,6 +67,8 @@ export const chatKeys = {
   taskBoards: (orgId: Id, projectId: Id) => ['chat', 'task-boards', orgId, 'project', projectId] as const,
   channelBoard: (orgId: Id, channelId: Id) => ['chat', 'task-boards', orgId, 'channel', channelId] as const,
   attachmentConfig: () => ['chat', 'attachments', 'config'] as const,
+  /** "Attach → From Files": files shared in my conversations, searched by name and content */
+  sharedFiles: (orgId: Id, q: string) => ['chat', 'attachments', 'shared', orgId, q] as const,
   /** v3: reminders (private to me) */
   reminders: (orgId: Id, status: ReminderListStatus) => ['chat', 'reminders', orgId, status] as const,
   remindersAll: (orgId: Id) => ['chat', 'reminders', orgId] as const,
@@ -126,6 +129,7 @@ export const chatApi = {
   taskBoards: (q: { projectId?: Id; channelId?: Id }) => api.get<TaskBoardsResponse>(`${B}/task-boards`, { query: q }),
   attachmentConfig: () => api.get<{ maxBytes: number; perMessage: number }>(`${B}/attachments/config`),
   discardAttachment: (id: Id) => api.delete<void>(`${B}/attachments/${id}`),
+  sharedFiles: (q: string, limit = 30) => api.get<SharedFilesPage>(`${B}/attachments`, { query: { q: q || undefined, limit } }),
   attachmentLink: (id: Id, opts: { download?: boolean; thumb?: boolean }) => api.post<{ url: string; expiresAt: string }>(`${B}/attachments/${id}/link`, opts),
   createTask: (
     messageId: Id,
