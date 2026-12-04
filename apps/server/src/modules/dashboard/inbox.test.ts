@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DashboardDecision, InboxItem, Reminder } from '@hive/contracts';
-import { applyState, buildResponse, collapseItems, countUnread, decisionToItem, reminderToItem, type InboxItemState } from './inbox.ts';
+import { applyState, buildResponse, collapseItems, countBadge, countUnread, decisionToItem, reminderToItem, type InboxItemState } from './inbox.ts';
 import { plainText } from './inbox-sources.ts';
 import { buildUsageResponse, lastDays, localMidnight, type UsageBucket } from './usage.ts';
 
@@ -297,6 +297,21 @@ describe('collapse, state, response', () => {
         unavailable: [],
       }).items.map((i) => i.id),
     ).toEqual(['m', 't']);
+  });
+
+  it('the Inbox tab counter: unread or needs action, each item once, in the project scope', () => {
+    const items = [
+      item('m', '2026-11-26T12:00:00.000Z', { kind: 'mention', projectId: 'p1' }),
+      // opened but still waiting: stays counted
+      item('d', '2026-11-26T11:00:00.000Z', { kind: 'decision', needsAction: true, unread: false }),
+      // unread and waiting: counted once
+      item('g', '2026-11-26T10:30:00.000Z', { kind: 'decision', needsAction: true, unread: true, projectId: 'p2' }),
+      // read conversation: not counted
+      item('t', '2026-11-26T10:00:00.000Z', { unread: false }),
+    ];
+    expect(countBadge(items, null)).toEqual({ count: 3, unread: 2, needsAction: 2 });
+    expect(countBadge(items, 'p1')).toEqual({ count: 2, unread: 1, needsAction: 1 });
+    expect(countBadge([], null)).toEqual({ count: 0, unread: 0, needsAction: 0 });
   });
 
   it('renders mention markup as plain text', () => {

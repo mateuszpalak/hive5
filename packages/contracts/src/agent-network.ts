@@ -130,8 +130,23 @@ export interface AgentRunNetwork {
   /** allowed domain entries (defaults included) when restricted */
   entries: number;
   downgraded: AgentNetworkDowngrade | null;
+  /**
+   * D60 (b1, PLQ-577): an unattended start (schedule, webhook, event) on a device runs with the
+   * network restriction whatever the agent's "Network access" says; an agent asking for `full`
+   * (or an org without a restriction) gets the allowlist. Absent on runs before PLQ-577.
+   */
+  forced?: boolean;
 }
 
-export function agentRunNetwork(eff: AgentEffectiveEgress, applied: boolean = eff.restricted): AgentRunNetwork {
+/**
+ * The record of what a run got. `forced` (D60, b1): the run was restricted because it started
+ * unattended; a mode that would not restrict it (`full`, or a list the org does not enforce) is
+ * recorded as the allowlist it really got.
+ */
+export function agentRunNetwork(eff: AgentEffectiveEgress, applied: boolean = eff.restricted, forced = false): AgentRunNetwork {
+  if (forced && applied) {
+    const access: AgentNetworkMode = eff.restricted && eff.access !== 'full' ? eff.access : 'allowlist';
+    return { requested: eff.requested, access, restricted: true, entries: eff.entries.length, downgraded: eff.downgraded, forced: true };
+  }
   return { requested: eff.requested, access: eff.access, restricted: applied, entries: applied ? eff.entries.length : 0, downgraded: eff.downgraded };
 }

@@ -8,6 +8,7 @@ import {
   type DashboardContributor,
   type Id,
   type InboxContributor,
+  type InboxCountResponse,
   type InboxItem,
   type InboxQuery,
   type InboxResponse,
@@ -21,7 +22,7 @@ import type { FastifyRequest } from 'fastify';
 import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, notFound, renderServerMessage, sm } from '../../sdk.ts';
 import { CONTRIBUTOR_TIMEOUT_MS, withTimeout } from './aggregate.ts';
-import { applyState, buildResponse, collapseItems } from './inbox.ts';
+import { applyState, buildResponse, collapseItems, countBadge } from './inbox.ts';
 import { createInboxRepo, type InboxDraft } from './inbox-repo.ts';
 import { agentActivitySource, decisionsSource, draftsSource, listReminders, remindersSource, threadsSource } from './inbox-sources.ts';
 import { remindersService, usageService } from './shims.ts';
@@ -34,6 +35,7 @@ import { messageBody } from './text.ts';
  * dashboard widgets. All routes live under /api/dashboard:
  *
  *   GET  /inbox?filter=&projectId=&before=&limit=     items + unread counts per filter
+ *   GET  /inbox/count?projectId=                      the Inbox tab's counter (unread or needs action)
  *   POST /inbox/state        { items: [{ id, conversationId }], read?, done?, snoozedUntil? }
  *   POST /inbox/read-all     { filter, projectId? }
  *   GET  /inbox/conversation?channelId=&threadId=     messages for the details panel
@@ -214,6 +216,14 @@ export function registerInbox(ctx: ModuleContext, dashboardContributors: () => D
       limit: q.limit,
       unavailable,
     });
+  });
+
+  ctx.app.get('/inbox/count', member, async (req): Promise<InboxCountResponse> => {
+    const who = await requireInbox(req);
+    const q = z.object({ projectId: uuid.optional() }).parse(req.query);
+    await checkProject(who.orgId, q.projectId);
+    const { items } = await collect({ ...who, projectId: q.projectId ?? null });
+    return countBadge(items, q.projectId ?? null);
   });
 
   ctx.app.post('/inbox/state', member, async (req) => {
