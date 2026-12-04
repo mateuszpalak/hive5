@@ -94,13 +94,61 @@ for everyone else; REST `GET /api/knowledge/memories?agentId` filters them for n
 included, and returns `canShare`; `PATCH … { visibility: 'team' }` ("Share with team")
 only by the owner). The agent's `agent` knowledge scope stays owner-only. User memories are always
 `owner`.
+Planned (D66 f1, PLQ-610, migration 708): a memory records its project and source run
+(`knowledge_memories.project_id`, `source_run_id`, plain uuids), `recall` ranks the current project
+higher without filtering, and a `remember about=agent` from a DM / group DM waits for the
+requester's "Save for the team" instead of becoming `team` directly. Knowledge documents, rules and
+the code index stay org-wide.
 
 **Private conversations.** A 1:1 DM with the agent is its own channel per person (`dm_key`). Run
 content (detail, events, activity, live stream) from a DM / group DM is readable only by its
 members, not by org admins (`access.ts`); `agent.run.finished` for such runs goes only to the
 acting user and the executor. Admins keep usage and cost: `GET /api/agents/runs/:id/usage` (no
-content) and the per-run / per-person usage reports (prompt hidden, `private: true`). Channel runs
-and org-level runs stay readable for admins.
+content) and the per-run / per-person usage reports (prompt hidden, `private: true`). Today channel
+runs and org-level runs are still readable for admins; D66 removes that (next section).
+
+### Who reads a run (D66, PLQ-604)
+
+Target rule (D66, supersedes in part D11). One rule in `agents/access.ts` decides every view of run
+content: prompt, transcript, events, tool calls and output, result, diffs and review versions
+(D28), plans, decisions, activity, the live topic `agent.run:<id>` and summaries.
+
+| who | content | usage, cost, status, error |
+|---|---|---|
+| the acting user (started or triggered the run; the payer for a human start, D9) | yes | yes |
+| the executor of an accepted handoff | yes | yes |
+| members of the DM / group DM of a DM run (D11, D14) | yes | yes |
+| people or channels the run is shared with ("Share") | yes | yes |
+| the agent's owner | only when shared | yes |
+| org admins | never | yes, every run |
+| members of the channel the agent answered in | the agent's message only; the work block says "Worked 12 s" | no |
+| anyone else in the org | no; a project's lists show that the run exists and its status | no |
+
+- Workflow runs: the run page (step outputs, artifacts) and `workflow.run:<id>` are for the
+  starter, the workflow author, people with a gate role on that run (D17) and step executors; a
+  step's transcript follows the table above. Task runs: comments as today, the transcript for the
+  requester. Automation runs: the automation owner.
+- Nothing bypasses the rule: `agent.run.finished` and the agent status line go only to
+  participants, the Dashboard and chat summaries show no result of someone else's run, and the
+  automation trigger "agent run finished" fires only on runs the automation owner may read.
+- Existing runs follow the rule at once (D66 g1); no run content changes.
+- Projects (D66 e2): a run has `agent_runs.project_id` (migration 284, backfilled from the run's
+  context, channel, task or workflow run). Lists of runs, tasks, workflows, workflow runs,
+  automations and the Inbox follow the current project with "All projects" and "No project". In
+  a project run the agent's task tools act only in that project and it posts only in the run's
+  conversation and in channels of that project or without one. People keep seeing every project
+  (no project membership).
+
+| part | status | PR |
+|---|---|---|
+| decision and docs | done | PLQ-606 |
+| participant rule (no admin or org-level access), `agent.run.finished`, status line, Dashboard / chat summaries, automation trigger, "Private: you see usage and cost" in the web | planned; today `access.ts` still lets channel readers, admins and (for task, workflow and automation runs) every org member read content | PLQ-607 |
+| workflow run list per project, run page and live topic for participants | planned; today every org member | PLQ-608 |
+| `agent_runs.project_id` and the project filter on every list | planned; today the project is only in `context` | PLQ-609 |
+| memories with project and source run, DM confirmation | planned | PLQ-610 |
+| sharing a run (migration 285) | planned | later PR |
+| project boundary in agent tools | planned | later PR |
+| post-merge verification with PLQ-605 (D21) | planned | later PR |
 
 ### Runner per run (PLAN §4a)
 
