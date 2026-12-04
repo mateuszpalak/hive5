@@ -10,7 +10,7 @@ export function StepHeader({ title, onBack, disabled }: { title: string; onBack:
       <Button variant="ghost" size="icon" aria-label={t('back')} onClick={onBack} disabled={disabled} className="-ml-2">
         <ArrowLeft className="size-4" />
       </Button>
-      <h2 className="text-lg font-semibold">{title}</h2>
+      <h2 className="font-display text-lg font-bold">{title}</h2>
     </div>
   );
 }

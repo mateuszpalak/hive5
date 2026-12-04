@@ -1896,3 +1896,40 @@ follows in code and product), **links**.
 - Extends D28 (Revise) and D57 (continuations through `followUpContext`); D9 and D60 c1 are
   unchanged; who may read (and so continue) a run is D11 as amended by D66.
 - **Links:** PLQ-605, PLQ-611, PLQ-612, D9, D11, D28, D57, D60, D66.
+
+<a id="d68"></a>
+## D68 (2026-12-04) a code editor / a chat app density and type: system UI font, Nunito only for brand moments, a theme-following sidebar, flat surfaces with alpha strokes, colours unchanged
+
+- **Context:** the owner, 2026-12-04 (chat, no Linear issue: the workspace hit its issue limit):
+  move the web and desktop UI toward the look of a code editor (example.com) and a chat app
+  (a code editor maker's desktop app): denser, calmer, closer to a native tool. Reference values were taken
+  from a chat app's shipped CSS and measured on example.com. Delivered in five PRs; the first one
+  changes only the shared design layer (tokens and `ui/*` defaults).
+- **Decision:**
+  - **Density.** code-editor-like on desktop: with a mouse (`pointer: fine`) the control heights are
+    24 / 28 / 32 px (sm / md default / lg), menu rows 32 px. On touch screens (`pointer: coarse`)
+    nothing tappable is under 40 px: sm and md are 40, lg 48. The chat composer and the command
+    palette stay big input boxes (`--control-field`, 44 px, 48 on touch). Supersedes the 32 / 40 / 48
+    values of W4 in `docs/DESIGN.md` and `AGENTS.md` §7 (the three-height rule itself stays).
+  - **Type.** UI text uses the system face (`-apple-system`, SF Pro, Segoe UI Variable, system-ui);
+    Inter is dropped. Nunito (`font-display`) stays only for brand moments: the splash, login and
+    first run, empty states, mascot moments. The scale: 11 / 14 meta (`text-xs`), 13 / 18 UI body
+    (`text-sm`, the page default), 15 / 22 reading text (`text-base`), then 17, 19, 22, 26; chat
+    message text stays 15 px. Headings are the UI face, semibold.
+  - **The sidebar follows the theme.** Light sidebar in light mode (one step darker than the
+    page), dark in dark mode, no border between it and the content. The Notice Island stays a dark
+    pill in both themes.
+  - **Surfaces.** Resting cards and lists are flat (no shadow); strokes and hover / selected
+    backgrounds are the ink colour at a low alpha (`color-mix`), so they stay warm. Floating layers
+    (menus, popovers, dialogs) keep a soft shadow. Radii: 6 / 8 / 12 for md / lg / xl, menus 16.
+  - **Motion.** Durations 50 / 100 / 150 / 200 / 300 / 500 ms and the curves `ease-sharp`,
+    `ease-drawer`, `ease-heavy`; enter 200 ms, exit 150 ms, layout 200 ms, drawers 500 ms; a pressed
+    button scales to 0.98; reduced motion is respected.
+  - **Colours are unchanged:** the palette, honey accent and warm neutrals stay as they are; only
+    the light sidebar gets its own neutral, derived from the existing ink and page colours.
+- **Consequences:** the rules are in `docs/DESIGN.md` ("Type", "Surfaces and strokes", "Three
+  control heights", "Motion") and `AGENTS.md` §7. Existing Tailwind classes shift with the tokens,
+  so the whole app gets denser at once. The later PRs of this series: the shell and page header;
+  lists with pill filters and tabs, which also settles the "pills are non-clickable" rule of
+  `docs/DESIGN.md` (clickable filters may become pills); the chat; the agent sidebar with mascots.
+- **Links:** D15 (W3 / W4 design rules), D59, D61.

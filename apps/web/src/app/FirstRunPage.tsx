@@ -54,7 +54,7 @@ export function FirstRunPage({ onDone, onCancel, initial, pollMs = 3000 }: { onD
             <div className="flex items-center gap-3">
               <Logo className="size-10 shrink-0" />
               <div>
-                <h1 className="text-xl font-semibold">{t('title')}</h1>
+                <h1 className="font-display text-xl font-extrabold">{t('title')}</h1>
                 <p className="text-sm text-muted">{t('body')}</p>
               </div>
             </div>

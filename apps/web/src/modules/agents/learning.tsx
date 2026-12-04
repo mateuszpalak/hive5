@@ -96,7 +96,7 @@ export function ProposalCard({ proposal: p, highlighted, onDecided }: { proposal
           <FileDiff className="size-[18px]" />
         </span>
         <div className="min-w-0 flex-1">
-          <h3 id={`proposal-${p.id}`} className="font-display text-[15px] leading-snug font-bold text-balance">
+          <h3 id={`proposal-${p.id}`} className="text-[15px] leading-snug font-semibold text-balance">
             {t('learn.proposes', { agent: p.agentName })}
           </h3>
           <p className="mt-0.5 text-xs text-muted">

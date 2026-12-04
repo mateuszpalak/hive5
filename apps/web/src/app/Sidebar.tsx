@@ -337,7 +337,7 @@ export function DrawerSidebar({ item, chat, state, className }: { item: NavItem 
   const own = sectionBlocks(item?.to);
   const [shownItem, blocks] = item && own.length ? [item, own] : chat ? [chat, sectionBlocks(chat.to)] : [null, []];
   return (
-    <aside aria-label={shellMessages.t('sidebar.panel')} data-state={state} className={cn('flex h-full w-64 flex-col bg-sidebar text-sidebar-fg', className)}>
+    <aside aria-label={shellMessages.t('sidebar.panel')} data-state={state} className={cn('chrome flex h-full w-64 flex-col bg-sidebar text-sidebar-fg', className)}>
       {/* macOS phone-width window: room for the traffic lights */}
       <div className="titlebar-inset" data-tauri-drag-region />
       <OrgProjectSwitcher variant="panel" />
