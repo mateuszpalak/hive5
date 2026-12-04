@@ -1,7 +1,7 @@
 import { Sparkles, Type } from 'lucide-react';
 import type { SearchRetriever } from '@hive/contracts';
 import { lazyRecord } from '@/shell';
-import { Badge, Select, cn } from '@/ui';
+import { Badge, Select, cn, type ControlSize } from '@/ui';
 import type { EmbedderPhase, SearchMode, SemanticFallback, SemanticStatus } from './types';
 import { knowledgeMessages } from './messages';
 
@@ -29,9 +29,20 @@ export function indexProgress(s: Pick<SemanticStatus, 'indexed' | 'total'>): num
 }
 
 /** Search mode picker shown next to the search box ('' = organization default). */
-export function SearchModeSelect({ value, onChange, className }: { value: SearchMode | undefined; onChange: (mode: SearchMode | undefined) => void; className?: string }) {
+export function SearchModeSelect({
+  value,
+  onChange,
+  className,
+  controlSize,
+}: {
+  value: SearchMode | undefined;
+  onChange: (mode: SearchMode | undefined) => void;
+  className?: string;
+  controlSize?: ControlSize;
+}) {
   return (
     <Select
+      controlSize={controlSize}
       value={value ?? ''}
       onChange={(e) => onChange(parseMode(e.target.value))}
       aria-label={t('searchMode')}

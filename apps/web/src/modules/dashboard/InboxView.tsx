@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import { AlarmClock, ArrowLeft, Bot, CheckCheck, CheckCircle2, Clock, ExternalLink, FileText, GitBranch, Keyboard, MailOpen, Mail, MessageSquare, Send, ShieldAlert, Signpost } from 'lucide-react';
 import { riskFromRef, type InboxFilter, type InboxItem, type InboxResponse } from '@hive/contracts';
 import { api, isTypingEvent, ModuleSlot, useSession, useWsEvent } from '@/shell';
-import { Badge, Button, Dialog, EmptyState, HoldButton, ILLUSTRATIONS, Input, Kbd, Markdown, Menu, RiskChips, Spinner, Tabs, Textarea, cn, toast } from '@/ui';
+import { Badge, Button, Dialog, EmptyState, HoldButton, ILLUSTRATIONS, Input, Kbd, Markdown, Menu, RiskChips, SectionToolbar, Spinner, Tabs, Textarea, cn, toast } from '@/ui';
 import { actionRequest, DECIDED_IN_SLOT, decisionActions, gateDecisionLink, type DecisionAction } from './logic';
 import {
   INBOX_SHORTCUTS,
@@ -78,7 +78,8 @@ function useInboxState() {
  * The project comes only from the app's context (top bar). "Project" narrows the list to that
  * project's own items and is offered only while a project is chosen there.
  */
-export function InboxView() {
+/** `lead`: shown above the list in the scrolling area (the onboarding bar, the add-device card) */
+export function InboxView({ lead }: { lead?: ReactNode } = {}) {
   const { t } = dashboardMessages.useT();
   const { org, project } = useSession();
   const projectId = project?.id ?? null;
@@ -191,80 +192,91 @@ export function InboxView() {
   });
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <Tabs
-          variant="pill"
-          className="min-w-0 basis-full"
-          value={filter}
-          onChange={(f) => {
-            setFilter(f);
-            setSelectedId(null);
-            setDetailOpen(false);
-          }}
-          items={INBOX_TABS.filter((f) => f !== 'project' || projectId !== null).map((f) => ({
-            id: f,
-            label: tabLabel(f),
-            badge: counts[f] ? <span className="rounded-full bg-accent/15 px-1.5 text-xs text-accent-hover">{counts[f]}</span> : undefined,
-          }))}
-        />
-        <Button size="sm" variant="ghost" className="ml-auto" icon={<CheckCheck className="size-4" />} loading={readAll.isPending} onClick={() => readAll.mutate()}>
-          {t('inbox.markAllRead')}
-        </Button>
-        <Button size="icon-sm" variant="ghost" aria-label={t('inbox.shortcuts')} onClick={() => setShortcuts(true)}>
-          <Keyboard className="size-4" />
-        </Button>
-      </div>
+    <>
+      <SectionToolbar
+        filters={
+          <Tabs
+            variant="pill"
+            className="min-w-0 max-w-full"
+            value={filter}
+            onChange={(f) => {
+              setFilter(f);
+              setSelectedId(null);
+              setDetailOpen(false);
+            }}
+            items={INBOX_TABS.filter((f) => f !== 'project' || projectId !== null).map((f) => ({
+              id: f,
+              label: tabLabel(f),
+              badge: counts[f] ? <span className="rounded-full bg-accent/15 px-1.5 text-xs text-accent-hover">{counts[f]}</span> : undefined,
+            }))}
+          />
+        }
+        actions={
+          <>
+            <Button size="sm" variant="ghost" icon={<CheckCheck className="size-4" />} loading={readAll.isPending} onClick={() => readAll.mutate()}>
+              {t('inbox.markAllRead')}
+            </Button>
+            <Button size="icon-sm" variant="ghost" aria-label={t('inbox.shortcuts')} onClick={() => setShortcuts(true)}>
+              <Keyboard className="size-4" />
+            </Button>
+          </>
+        }
+      />
+      <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
+        <div className="mx-auto flex max-w-6xl flex-col gap-3">
+          {lead}
 
-      {query.isLoading ? (
-        <div className="flex justify-center p-10">
-          <Spinner />
-        </div>
-      ) : query.error ? (
-        <EmptyState icon={<ShieldAlert />} title={t('inbox.loadFailed')} description={(query.error as Error).message} action={<Button onClick={() => void query.refetch()}>{t('retry')}</Button>} />
-      ) : (
-        <div className="grid min-h-[60vh] gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-          <section aria-label={t('inbox.list')} className={cn('min-w-0 rounded-xl border border-border bg-surface', detailOpen && selected ? 'hidden lg:block' : '')}>
-            {items.length === 0 ? (
-              <EmptyState illustration={ILLUSTRATIONS.bee} title={t('inbox.emptyTitle')} description={t('inbox.emptyHint')} />
-            ) : (
-              <ul ref={listRef} role="listbox" aria-label={t('inbox.items')} className="divide-y divide-border">
-                {items.map((it) => (
-                  <InboxRow key={it.id} item={it} selected={it.id === selectedId} onSelect={() => select(it.id)} />
+          {query.isLoading ? (
+            <div className="flex justify-center p-10">
+              <Spinner />
+            </div>
+          ) : query.error ? (
+            <EmptyState icon={<ShieldAlert />} title={t('inbox.loadFailed')} description={(query.error as Error).message} action={<Button onClick={() => void query.refetch()}>{t('retry')}</Button>} />
+          ) : (
+            <div className="grid min-h-[60vh] gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+              <section aria-label={t('inbox.list')} className={cn('min-w-0 rounded-xl border border-border bg-surface', detailOpen && selected ? 'hidden lg:block' : '')}>
+                {items.length === 0 ? (
+                  <EmptyState illustration={ILLUSTRATIONS.bee} title={t('inbox.emptyTitle')} description={t('inbox.emptyHint')} />
+                ) : (
+                  <ul ref={listRef} role="listbox" aria-label={t('inbox.items')} className="divide-y divide-border">
+                    {items.map((it) => (
+                      <InboxRow key={it.id} item={it} selected={it.id === selectedId} onSelect={() => select(it.id)} />
+                    ))}
+                  </ul>
+                )}
+                {query.hasNextPage && (
+                  <div className="p-2 text-center">
+                    <Button size="sm" variant="ghost" loading={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>
+                      {t('inbox.older')}
+                    </Button>
+                  </div>
+                )}
+                {first && first.unavailable.length > 0 && <p className="px-4 py-2 text-xs text-muted">{t('inbox.unavailable', { list: first.unavailable.join(', ') })}</p>}
+              </section>
+              <section aria-label={t('inbox.details')} className={cn('min-w-0 rounded-xl border border-border bg-surface', !(detailOpen && selected) ? 'hidden lg:block' : '')}>
+                {selected ? (
+                  <InboxDetail key={selected.id} item={selected} replyRef={replyRef} onBack={() => setDetailOpen(false)} onState={(patch) => setState.mutate({ items: [selected], patch })} />
+                ) : (
+                  <EmptyState icon={<MailOpen />} title={t('inbox.pick')} description={t('inbox.pickHint')} />
+                )}
+              </section>
+            </div>
+          )}
+          {shortcuts && (
+            <Dialog open onClose={() => setShortcuts(false)} title={t('inbox.shortcutsTitle')}>
+              <ul className="space-y-2 text-sm">
+                {INBOX_SHORTCUTS.map((s) => (
+                  <li key={s.keys} className="flex items-center justify-between gap-4">
+                    <span>{s.label}</span>
+                    <Kbd>{s.keys}</Kbd>
+                  </li>
                 ))}
               </ul>
-            )}
-            {query.hasNextPage && (
-              <div className="p-2 text-center">
-                <Button size="sm" variant="ghost" loading={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>
-                  {t('inbox.older')}
-                </Button>
-              </div>
-            )}
-            {first && first.unavailable.length > 0 && <p className="px-4 py-2 text-xs text-muted">{t('inbox.unavailable', { list: first.unavailable.join(', ') })}</p>}
-          </section>
-          <section aria-label={t('inbox.details')} className={cn('min-w-0 rounded-xl border border-border bg-surface', !(detailOpen && selected) ? 'hidden lg:block' : '')}>
-            {selected ? (
-              <InboxDetail key={selected.id} item={selected} replyRef={replyRef} onBack={() => setDetailOpen(false)} onState={(patch) => setState.mutate({ items: [selected], patch })} />
-            ) : (
-              <EmptyState icon={<MailOpen />} title={t('inbox.pick')} description={t('inbox.pickHint')} />
-            )}
-          </section>
+            </Dialog>
+          )}
         </div>
-      )}
-      {shortcuts && (
-        <Dialog open onClose={() => setShortcuts(false)} title={t('inbox.shortcutsTitle')}>
-          <ul className="space-y-2 text-sm">
-            {INBOX_SHORTCUTS.map((s) => (
-              <li key={s.keys} className="flex items-center justify-between gap-4">
-                <span>{s.label}</span>
-                <Kbd>{s.keys}</Kbd>
-              </li>
-            ))}
-          </ul>
-        </Dialog>
-      )}
-    </div>
+      </div>
+    </>
   );
 }
 

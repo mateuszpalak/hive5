@@ -169,14 +169,15 @@ describe('Chat → People page (PLQ-498)', () => {
   it('filters both groups by the search box and offers to clear a search with no match', () => {
     seed();
     renderPage();
-    const search = screen.getByRole('searchbox', { name: 'Szukaj po nazwie, e-mailu lub @nazwie' });
+    const search = screen.getByRole('searchbox', { name: 'Szukaj osób i agentów' });
     fireEvent.change(search, { target: { value: 'ala' } });
     expect(screen.getByRole('button', { name: 'Profil: Ala' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Profil: Bartek' })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Agenty' })).toBeNull();
     fireEvent.change(search, { target: { value: 'zzz' } });
     expect(screen.getByText('Nikt nie pasuje do „zzz”')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Wyczyść wyszukiwanie' }));
+    // the field's own clear button and the empty state's one: the latter
+    fireEvent.click(screen.getAllByRole('button', { name: 'Wyczyść wyszukiwanie' }).at(-1)!);
     expect(screen.getByRole('button', { name: 'Profil: Bartek' })).toBeTruthy();
   });
 

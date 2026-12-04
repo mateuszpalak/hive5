@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
-import { Bug, CircleAlert, GitPullRequest, ListChecks, Newspaper, Plus, Power, Search, Settings2, Zap } from 'lucide-react';
+import { Bug, CircleAlert, GitPullRequest, ListChecks, Newspaper, Plus, Power, Settings2, Zap } from 'lucide-react';
 import { useSession } from '@/shell';
-import { Avatar, Badge, Button, EmptyState, ILLUSTRATIONS, Input, NavTabs, PageHeader, Spinner, Switch, cn, toast } from '@/ui';
+import { Avatar, Badge, Button, EmptyState, ILLUSTRATIONS, NavTabs, PageHeader, SectionToolbar, Spinner, Switch, cn, toast } from '@/ui';
 import { useAutomations, useOptions, useSaveAutomation } from './api';
 import { NextRun, RunStatusIcon, TriggerIcon } from './components';
 import { RUN_STATUS, TEMPLATES, describeTrigger, timeAgo, type TemplateId } from './logic';
@@ -69,6 +69,12 @@ export function AutomationsPage() {
           { id: 'failing', label: tr('failing', { value: failing ? ` (${failing})` : '' }), icon: <CircleAlert />, to: '/automations', search: { filter: 'failing' } },
         ]}
       />
+      {(automations.data ?? []).length > 0 && (
+        <SectionToolbar
+          search={{ value: query, onChange: setQuery, placeholder: tr('searchAutomations'), label: tr('search') }}
+          below={project && <p className="text-xs text-muted">{tr('showingAutomationsOfTheProject', { name: project.name })}</p>}
+        />
+      )}
 
       <div className="flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-6xl space-y-4 p-4 sm:p-6">
@@ -90,14 +96,6 @@ export function AutomationsPage() {
             </>
           ) : (
             <>
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="relative min-w-48 flex-1">
-                  <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-subtle" aria-hidden />
-                  <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tr('searchAutomations')} className="pl-9" aria-label={tr('search')} />
-                </div>
-              </div>
-              {project && <p className="text-xs text-muted">{tr('showingAutomationsOfTheProject', { name: project.name })}</p>}
-
               {visible.length === 0 ? (
                 <p className="rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted">{tr('nothingMatchesTheFilters')}</p>
               ) : (

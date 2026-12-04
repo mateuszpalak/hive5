@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
-import { ArrowUpCircle, PackageCheck, Pencil, Plus, Search, Store, Trash2, Users, X } from 'lucide-react';
+import { ArrowUpCircle, PackageCheck, Pencil, Plus, Search, Store, Trash2, Users } from 'lucide-react';
 import { useSession } from '@/shell';
-import { Badge, Button, ConfirmDialog, EmptyState, HiveScene, Input, Menu, NavTabs, PageHeader, Spinner, Switch, toast, type NavTabItem } from '@/ui';
+import { Badge, Button, ConfirmDialog, EmptyState, HiveScene, Menu, NavTabs, PageHeader, SectionToolbar, Spinner, Switch, toast, type NavTabItem } from '@/ui';
 import { useDeleteOrgItem, useInstallations, useItems, useNewOrgItemVersion, useOrgItems, usePatchInstallation } from './api';
 import { ItemCard, ItemIcon, SectionTitle } from './components';
 import { InstallDialog } from './InstallDialog';
@@ -60,17 +60,7 @@ export function MarketplacePage() {
     <div className="flex min-h-full flex-col">
       <PageHeader icon={<Store />} title="Marketplace" description={tr('agentsSkillsAppsWorkflowsAutomations')} actions={<CreateMenu />} />
       <NavTabs<MarketplaceTab> label={tr('categories')} value={tab} items={tabs} />
-      <div className="sticky top-0 z-10 border-b border-border bg-bg/95 px-4 py-3 backdrop-blur sm:px-6">
-        <div className="relative max-w-xl">
-          <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-subtle" />
-          <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tr('searchByNameDescriptionOr')} aria-label={tr('searchTheMarketplace')} className="pr-9 pl-9" />
-          {query && (
-            <button type="button" aria-label={tr('clear')} onClick={() => setQuery('')} className="absolute top-2 right-2 rounded p-0.5 text-muted hover:text-fg">
-              <X className="size-4" />
-            </button>
-          )}
-        </div>
-      </div>
+      <SectionToolbar search={{ value: query, onChange: setQuery, placeholder: tr('searchTheMarketplace2'), label: tr('searchTheMarketplace'), hint: tr('searchByNameDescriptionOr') }} />
       <div className="mx-auto w-full max-w-6xl flex-1 px-4 py-5 sm:px-6">
         {tab === 'installed' ? (
           <InstalledTab query={debounced} installations={installations.data} loading={installations.isLoading} />
