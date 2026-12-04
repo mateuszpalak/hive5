@@ -81,6 +81,7 @@ follows in code and product), **links**.
 | [D64](#d64) | 2026-12-04 | Setup without copying secrets: SSH from the desktop app is the trust anchor, a setup link as fallback, pairing and provider login without a pasted secret |
 | [D65](#d65) | 2026-12-04 | One default for where a person's runs go: the preferred device; a device is chosen only per start |
 | [D66](#d66) | 2026-12-04 | Run content belongs to its participants; work is split by project, knowledge stays shared |
+| [D70](#d70) | 2026-12-04 | The conversation looks like a chat app: bubbles by default, neutral fills, a header pill, one composer field |
 
 ---
 
@@ -1970,3 +1971,34 @@ follows in code and product), **links**.
   states"). The underline variant stays only for in-page `Tabs`. Remaining D68 PRs: the chat; the
   agent sidebar with mascot tiles.
 - **Links:** D15, D59, D62, D68.
+
+<a id="d70"></a>
+## D70 (2026-12-04) The conversation looks like a chat app: bubbles by default, neutral fills, a header pill, one composer field
+
+- **Context:** the owner, 2026-12-04 (chat, no Linear issue: the workspace hit its issue limit):
+  PR 4 of the D68 series moves the conversation pane (DMs with people and agents, channels) toward
+  a chat app, where people chat with AI "Bots": bubbles in a centred column, a minimal header, one
+  rounded composer field, a shimmering "Working…" line. `docs/DESIGN.md` ("Chat appearance") had the
+  flat rows as the default look and honey bubbles for my own messages.
+- **Decision:**
+  - **Bubbles are the default** chat layout (`CHAT_APPEARANCE_DEFAULTS.layout = 'bubbles'`); Flat,
+    text size, density and wallpaper stay per person (Settings → Appearance) and keep working.
+    A person who saved the appearance before keeps what is stored.
+  - **Bubble fills are neutral**: everyone else's is the ink at ~6 %, mine a step stronger (~10 %),
+    right-aligned. Honey stays for mentions, links, reactions I made and selection, **not** for a
+    bubble fill. Radius 18, no stroke, no shadow; on a wallpaper the bubbles are opaque paper.
+  - The conversation sits in a **centred readable column** (~736 px) on the flat content plane;
+    the header is a **centred pill** (avatar or #, name, small muted status; it opens the details,
+    D61) with quiet 28 px icon buttons on the right, no bar and no border.
+  - The **composer** is one rounded field (radius 20, faint stroke, a step lighter than the plane)
+    with "+" on the left (the attach menu, which now also lists the keyboard keys) and a round send
+    button that turns honey once there is something to send. The always-visible hint line under it
+    is gone; the keys themselves are unchanged.
+  - A reply being written shows a **shimmering status word** ("Working…", "Drafting…"; plain text
+    under reduced motion) and the agent's bee moves while it streams: it is the agent in focus.
+- **Consequences:** the rules are in `docs/DESIGN.md` ("Chat appearance"). Supersedes the "my bubbles
+  are honey (`accent-soft`)" line of that section and the flat default of PLQ-478 (W5). Agent work
+  blocks in the transcript are quiet cards (faint stroke, radius 12, 13 px). The "Plan first"
+  header toggle is an icon (its state in the tooltip and a honey tint); the autonomy chip keeps its
+  label, since the level must stay visible.
+- **Links:** D68, D61, D15.
