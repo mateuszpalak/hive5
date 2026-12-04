@@ -51,7 +51,7 @@ describe('server.sh served by the landing page', () => {
   it('prints its options with --help', () => {
     const r = run('--help');
     expect(r.status).toBe(0);
-    for (const flag of ['--dir', '--url', '--port', '--bind', '--tag', '--no-pull', '--timeout', '--install-docker', '--print-setup-token', '--no-host-runner', '--host-runner'])
+    for (const flag of ['--dir', '--url', '--port', '--bind', '--tag', '--no-pull', '--timeout', '--install-docker', '--compose-file', '--print-setup-token', '--no-host-runner', '--host-runner'])
       expect(r.stdout).toContain(flag);
   });
 
@@ -84,6 +84,16 @@ describe('server.sh served by the landing page', () => {
     }
   });
 
+  // PLQ-588: the desktop app sends the compose file it was built with (no download from hive5.run)
+  it('takes a local compose file with --compose-file instead of downloading one', () => {
+    const body = script.slice(script.indexOf('get_compose() {'), script.indexOf('# --- install directory and compose.yml'));
+    expect(body).toContain('cp "$compose_src" "$1"');
+    expect(body).toContain('fetch "$base_url/compose.yml" "$1"');
+    expect(script).toContain('get_compose "$tmp"');
+    // the copy is checked like a download: it must be a Hive5 compose file
+    expect(script).toContain(`grep -q 'ghcr.io/mateuszpalak/hive5-server' "$tmp"`);
+  });
+
   it('installs Docker only with --install-docker, from distribution packages', () => {
     expect(script).toContain('if [ "$install_docker" = 1 ]; then install_docker_packages; fi');
     const body = script.slice(script.indexOf('install_docker_packages() {'), script.indexOf('if [ "$install_docker" = 1 ]'));
@@ -101,6 +111,7 @@ describe('server.sh served by the landing page', () => {
     [['--bind', 'all'], 'IP address'],
     [['--tag', 'latest;rm'], 'image tag'],
     [['--timeout', 'soon'], 'seconds'],
+    [['--compose-file'], 'needs a file'],
   ])('rejects %j with exit code 2', (args, message) => {
     const r = run(...args);
     expect(r.status).toBe(2);

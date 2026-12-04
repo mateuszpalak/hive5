@@ -36,9 +36,19 @@ function writeStorage(store: 'local' | 'session', key: string, value: string | n
   }
 }
 
-/** The first admin was just created: the next screen offers registering this host as their runner (h3). */
-export function markOfferHostRunner(): void {
-  writeStorage('session', OFFER_HOST_KEY, '1');
+/**
+ * The first admin was just created: the next screen offers registering this host as their runner
+ * (h3). `sshHost`: the SSH host the desktop's VPS wizard installed the server on (PLQ-588), which
+ * the host card then uses instead of guessing it from the server address.
+ */
+export function markOfferHostRunner(sshHost?: string): void {
+  writeStorage('session', OFFER_HOST_KEY, sshHost || '1');
+}
+
+/** the SSH host stored with the offer, if any */
+function offeredSshHost(): string | undefined {
+  const value = readStorage('session', OFFER_HOST_KEY);
+  return value && value !== '1' ? value : undefined;
 }
 
 /** Own devices that are not revoked (c1: only these run the person's agents). */
@@ -128,7 +138,8 @@ export function AddDeviceCard({ className }: { className?: string }) {
   const mine = useMyDevices();
   const navigate = useNavigate();
   const admin = hasRole('admin');
-  const [fresh] = useState(() => readStorage('session', OFFER_HOST_KEY) === '1');
+  const [fresh] = useState(() => readStorage('session', OFFER_HOST_KEY) !== null);
+  const [sshHost] = useState(offeredSshHost);
   const [hidden, setHidden] = useState(() => readStorage('local', hiddenKey(org.id, user.id)) === '1');
   const [hostOpen, setHostOpen] = useState(fresh && admin);
   const hasDevice = Boolean(mine && mine.length > 0);
@@ -151,7 +162,7 @@ export function AddDeviceCard({ className }: { className?: string }) {
             <h2 className="min-w-0 flex-1 font-display text-[15px] font-bold">{t('host.title')}</h2>
             <Button size="icon-sm" variant="ghost" aria-label={t('card.hideLabel')} title={t('card.hide')} icon={<X className="size-4" />} onClick={() => setKeepHost(false)} />
           </div>
-          <ModuleSlot name="devices.hostRunner" props={{}} />
+          <ModuleSlot name="devices.hostRunner" props={sshHost ? { sshHost } : {}} />
         </div>
       </Card>
     );
@@ -234,7 +245,7 @@ export function AddDeviceCard({ className }: { className?: string }) {
           <Collapse open={hostOpen}>
             <div id="host-runner" className="rounded-lg border border-border p-3">
               <h3 className="mb-2 text-sm font-semibold">{t('host.title')}</h3>
-              <ModuleSlot name="devices.hostRunner" props={{}} />
+              <ModuleSlot name="devices.hostRunner" props={sshHost ? { sshHost } : {}} />
             </div>
           </Collapse>
         )}

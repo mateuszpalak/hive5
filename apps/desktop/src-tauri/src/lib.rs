@@ -1,6 +1,6 @@
 //! Hive5 desktop shell. The UI is the `apps/web` build; this crate only adds native glue:
 //! deep links (`hive5://`), loopback login listener, OS keychain for the session token,
-//! notifications, tray with unread badge, native strings in the app language (`i18n.rs`), single instance, auto-update through the server (`updates.rs`), a Hive5 server on this computer through Docker (`local_server.rs`), runner installs on a VPS over SSH, a server's setup token read over SSH and the local Tailscale status (`vps.rs`, `setup_token_ssh.rs`, `tailscale.rs`), and the Hive5 Core sidecar
+//! notifications, tray with unread badge, native strings in the app language (`i18n.rs`), single instance, auto-update through the server (`updates.rs`), a Hive5 server on this computer through Docker (`local_server.rs`), runner installs on a VPS over SSH, a server's setup token read over SSH, the Hive5 server installed over SSH and the local Tailscale status (`vps.rs`, `setup_token_ssh.rs`, `server_ssh.rs`, `tailscale.rs`), and the Hive5 Core sidecar
 //! (local agent runtime + device runner, see `core.rs`). The webview reaches Rust only through the
 //! typed commands in `commands.rs` (PLQ-423).
 
@@ -20,6 +20,8 @@ mod ipc;
 mod local_server;
 #[cfg(desktop)]
 mod secure;
+#[cfg(desktop)]
+mod server_ssh;
 #[cfg(desktop)]
 mod setup_token_ssh;
 mod startup;

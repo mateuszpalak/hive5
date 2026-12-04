@@ -25,6 +25,8 @@ import type {
   VpsInstallArgs_Deserialize,
   VpsInstallResult as NativeVpsInstallResult,
   VpsProbe as NativeVpsProbe,
+  VpsServerInstallArgs_Deserialize,
+  VpsServerInstallResult as NativeVpsServerInstallResult,
 } from './bindings';
 import { desktopCommands, PlatformCommandError, run, type DesktopCommands } from './commands';
 import { platformMessages } from './messages';
@@ -56,6 +58,12 @@ export const VPS_ERROR_CODES = [
   'setupTokenNotFound',
   'severalServers',
   'serverNotReady',
+  // installing the server over SSH (PLQ-588)
+  'dockerMissing',
+  'tailscaleUnavailable',
+  'tailscaleHttpsDisabled',
+  'tailscaleServeBusy',
+  'tailscaleServeFailed',
 ] as const;
 export const vpsErrorCodeSchema = z.enum(VPS_ERROR_CODES);
 export type VpsErrorCode = z.infer<typeof vpsErrorCodeSchema>;
@@ -105,7 +113,8 @@ export const vpsProbeSchema = z.object({
 
 export const vpsInstallResultSchema = z.object({ installId: z.string(), tail: z.array(z.string()) });
 
-export const VPS_INSTALL_STEPS = ['connect', 'check', 'download', 'tailscale', 'runner', 'done'] as const;
+/** `server` and `publish` belong to the server install (PLQ-588), the others to a runner install */
+export const VPS_INSTALL_STEPS = ['connect', 'check', 'download', 'tailscale', 'runner', 'server', 'publish', 'done'] as const;
 
 /** payload of the `vps://install` event (`InstallEvent` in vps.rs) */
 export const vpsInstallEventSchema = z.discriminatedUnion('type', [
@@ -120,6 +129,25 @@ export const vpsInstallEventSchema = z.discriminatedUnion('type', [
  * refuses plain `http://` to a public host.
  */
 export const vpsInstallArgsSchema = runnerInstallArgsSchema.extend({ installDeps: z.boolean().optional() });
+
+/**
+ * PLQ-588: what "Set up on your own server (VPS)" installs over SSH. `publicUrl`: the server's own
+ * `https://` address (the person's proxy in front of 127.0.0.1:3000); without it the server is
+ * published on the tailnet with `tailscale serve`. `installDocker`: `server.sh --install-docker`,
+ * only when the person ticked it (D64 d1). Rust checks them again (`ServerPlan` in server_ssh.rs).
+ */
+export const vpsServerInstallArgsSchema = z
+  .object({
+    publicUrl: z
+      .string()
+      .max(300)
+      .regex(/^https:\/\/[^\s/?#@]+\/?$/)
+      .optional(),
+    installDocker: z.boolean().optional(),
+  })
+  .strict();
+
+export const vpsServerInstallResultSchema = z.object({ installId: z.string(), serverUrl: z.string().regex(/^https:\/\/[^\s/?#@]+$/), tail: z.array(z.string()) });
 
 /** `[user@]host[:port]` as Rust accepts it (the Rust check is the one that counts) */
 export const vpsHostSchema = z
@@ -147,6 +175,8 @@ export type VpsInstallArgs = RunnerInstallArgs & { installDeps?: boolean };
 export type VpsInstallResult = z.infer<typeof vpsInstallResultSchema>;
 export type VpsInstallEvent = z.infer<typeof vpsInstallEventSchema>;
 export type VpsInstallStep = (typeof VPS_INSTALL_STEPS)[number];
+export type VpsServerInstallArgs = z.infer<typeof vpsServerInstallArgsSchema>;
+export type VpsServerInstallResult = z.infer<typeof vpsServerInstallResultSchema>;
 
 // The schemas and the generated bindings describe the same shapes: drift fails typecheck here.
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
@@ -156,8 +186,10 @@ const sameShapes: [
   Same<VpsHostKey, NativeVpsHostKey>,
   Same<VpsProbe, NativeVpsProbe>,
   Same<VpsInstallResult, NativeVpsInstallResult>,
+  Same<VpsServerInstallResult, NativeVpsServerInstallResult>,
+  Same<Required<VpsServerInstallArgs>, Required<{ [K in keyof VpsServerInstallArgs_Deserialize]: Exclude<VpsServerInstallArgs_Deserialize[K], null> }>>,
   Same<Required<VpsInstallArgs>, Required<{ [K in keyof VpsInstallArgs_Deserialize]: Exclude<VpsInstallArgs_Deserialize[K], null> }>>,
-] = [true, true, true, true, true, true];
+] = [true, true, true, true, true, true, true, true];
 void sameShapes;
 
 /** The VPS error code of a rejection from `platform.vps`, if it is one. */
@@ -167,7 +199,7 @@ export function vpsErrorCode(error: unknown): VpsErrorCode | undefined {
 
 type LoadCommands = () => Promise<Partial<DesktopCommands>>;
 type Listen = <T>(event: string, handler: (payload: T) => void) => Promise<UnlistenFn>;
-type VpsCommand = 'tailscaleStatus' | 'vpsProbe' | 'vpsTrustHost' | 'vpsInstallRunner' | 'vpsInstallCancel' | 'vpsReadSetupToken';
+type VpsCommand = 'tailscaleStatus' | 'vpsProbe' | 'vpsTrustHost' | 'vpsInstallRunner' | 'vpsInstallCancel' | 'vpsReadSetupToken' | 'vpsInstallServer';
 
 const defaultListen: Listen = async (event, handler) => (await import('@tauri-apps/api/event')).listen(event, (e) => handler(e.payload as never));
 
@@ -234,6 +266,21 @@ export class PlatformVps {
     if (!parsed.success) throw new PlatformCommandError({ kind: 'Vps', code: 'invalidArgs', message: parsed.error.issues[0]?.message ?? 'invalid' });
     const wire: VpsInstallArgs_Deserialize = parsed.data;
     return parseReply(vpsInstallResultSchema, await this.#call('vpsInstallRunner', host, installId, wire), 'vpsInstallRunner');
+  }
+
+  /**
+   * PLQ-588 (D64): install the Hive5 server on `host` (its key trusted with `trustHost` first) with
+   * the app's own `server.sh` and `compose.yml`, published at `args.publicUrl` or on the tailnet.
+   * Progress goes to `onInstallEvent` like a runner install; `cancelInstall(installId)` stops it.
+   * Resolves with the address to connect to. No secret is passed either way: read the setup token
+   * afterwards with `readSetupToken`.
+   */
+  async installServer(host: string, installId: string, args: VpsServerInstallArgs): Promise<VpsServerInstallResult> {
+    if (!vpsHostSchema.safeParse(host).success) throw invalidArgument(platformMessages.t('vps.invalidHost'));
+    const parsed = vpsServerInstallArgsSchema.safeParse(args);
+    if (!parsed.success) throw new PlatformCommandError({ kind: 'Vps', code: 'invalidArgs', message: parsed.error.issues[0]?.message ?? 'invalid' });
+    const wire: VpsServerInstallArgs_Deserialize = parsed.data;
+    return parseReply(vpsServerInstallResultSchema, await this.#call('vpsInstallServer', host, installId, wire), 'vpsInstallServer');
   }
 
   /** Cancel a running install; false when it is not running (any more). */

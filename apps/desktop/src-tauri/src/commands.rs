@@ -19,7 +19,7 @@ use crate::error::{CommandError, CommandResult};
 use crate::ipc::{
     AppUpdateInfo, ApprovalDecision, AttachMode, CoreAttachment, CoreInfo, CoreRunnerInfo, DeviceHerdrSettings, HostMetrics, LocalClaudeStatus,
     LocalCoreSession, LocalDeviceInfo, LocalHerdrStatus, LocalServerStatus, RunnerConfigureInput, SecureKey, TailscaleStatus, TerminalStartInput,
-    UpdateChannel, VpsHostKey, VpsInstallArgs, VpsInstallResult, VpsProbe,
+    UpdateChannel, VpsHostKey, VpsInstallArgs, VpsInstallResult, VpsProbe, VpsServerInstallArgs, VpsServerInstallResult,
 };
 
 #[cfg(desktop)]
@@ -693,6 +693,34 @@ pub async fn vps_read_setup_token(app: AppHandle, host: String, dir: Option<Stri
     }
 }
 
+/// Install the Hive5 server on `host` over ssh (PLQ-588, D64): its host key must be trusted
+/// already (`vps_probe` / `vps_trust_host`). Runs the bundled `server.sh` with the bundled
+/// `compose.yml` (sent over ssh, nothing downloaded from hive5.run) and publishes the server at
+/// `args.publicUrl`, or on the tailnet with `tailscale serve` when there is none. Progress goes to
+/// the `vps://install` event like a runner install (`vps_install_cancel` stops it). Resolves with
+/// the address the app connects to; the setup token stays on the host (read it with
+/// `vps_read_setup_token`). Failures are `CommandError::Vps` (`sudoPasswordRequired`,
+/// `dockerMissing`, `tailscaleHttpsDisabled`, ...).
+#[tauri::command]
+#[specta::specta]
+pub async fn vps_install_server(app: AppHandle, host: String, install_id: String, args: VpsServerInstallArgs) -> CommandResult<VpsServerInstallResult> {
+    #[cfg(desktop)]
+    {
+        use tauri::Emitter;
+        let known_hosts = crate::vps::known_hosts_path(&app)?;
+        let emitter = app.clone();
+        let emit = move |event: crate::vps::InstallEvent| {
+            let _ = emitter.emit(crate::vps::INSTALL_EVENT, event);
+        };
+        crate::server_ssh::install_server(&app.state::<crate::vps::VpsManager>(), &host, &install_id, args, &known_hosts, &emit).await
+    }
+    #[cfg(mobile)]
+    {
+        let _ = (app, host, install_id, args);
+        unsupported("Installing the server over SSH")
+    }
+}
+
 // ---- app updates (D23) --------------------------------------------------------------------------------
 
 /// Check for an app update through the configured Hive5 server (or the build-time endpoint).
@@ -773,6 +801,7 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             vps_install_runner,
             vps_install_cancel,
             vps_read_setup_token,
+            vps_install_server,
             app_update_check,
             app_update_install,
         ])

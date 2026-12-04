@@ -16,7 +16,8 @@ import { SshSetupTokenDialog } from './SshSetupTokenDialog';
  * one-time setup token (prefilled and hidden when the app already knows it, e.g. from the
  * installer's setup link, PLQ-583), then signed in.
  * PLQ-585: in the desktop app the token can also be read over SSH (`sshAvailable`); a token read
- * that way is never shown: "Use another token" clears it instead of revealing it.
+ * that way is never shown: "Use another token" clears it instead of revealing it. PLQ-588: the
+ * same for a token the VPS wizard read over SSH before connecting (`knownToken.from === 'ssh'`).
  */
 export function AdminSetupForm({
   knownToken,
@@ -40,7 +41,7 @@ export function AdminSetupForm({
   const [tokenError, setTokenError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   /** the host the token was read from over SSH; such a token is never revealed */
-  const [sshHost, setSshHost] = useState<string | null>(null);
+  const [sshHost, setSshHost] = useState<string | null>(knownToken?.from === 'ssh' ? (knownToken.host ?? '') : null);
   const [sshOpen, setSshOpen] = useState(false);
 
   const fromSsh = (value: string, host: string) => {

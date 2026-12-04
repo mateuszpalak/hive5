@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { Copy, Radar } from 'lucide-react';
+import { Copy, Radar, TerminalSquare } from 'lucide-react';
 import { normalizeServerUrl, platform } from '@/platform';
 import { Button, Field, Input, Spinner, toast } from '@/ui';
 import { firstRunMessages } from './messages';
 import { SecretInput } from './SecretInput';
 import { StepHeader } from './StepHeader';
 import { clearPendingSetupToken, looksLikeSetupToken, savePendingSetupToken } from './setup-token';
+import { VpsSshInstall } from './VpsSshInstall';
 
 /** PLQ-525: the VPS installer (docs/SELF-HOSTING.md); it needs root (PLQ-583: as the docs say) */
 export const VPS_INSTALL_COMMAND = 'curl -fsSL https://hive5.run/server.sh | sudo sh';
@@ -13,12 +14,24 @@ export const VPS_INSTALL_COMMAND = 'curl -fsSL https://hive5.run/server.sh | sud
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /**
- * PLQ-527: set Hive5 up on a VPS. Shows the installer command, takes the address and setup token
- * it printed, and checks the address until the server answers (the installer may still be
- * starting it). Then switches the app to the server; the sign-in page asks for the first admin
- * (with this token) or, on a server that already has one, for a normal sign-in.
+ * PLQ-527, PLQ-588 (D64): set Hive5 up on a VPS. In the desktop app (`platform.vps`) the server is
+ * installed over SSH without a terminal (`VpsSshInstall`); the one command in a terminal stays as
+ * the fallback (no SSH key login, sudo with a password: D64 e1) and is the only way elsewhere.
  */
-export function VpsStep({ onBack, onConnected, pollMs }: { onBack: () => void; onConnected: () => void; pollMs: number }) {
+export function VpsStep({ onBack, onConnected, pollMs, ssh = platform.vps.available }: { onBack: () => void; onConnected: () => void; pollMs: number; ssh?: boolean }) {
+  const [mode, setMode] = useState<'ssh' | 'terminal'>(ssh ? 'ssh' : 'terminal');
+  if (mode === 'ssh') return <VpsSshInstall onBack={onBack} onConnected={onConnected} onTerminal={() => setMode('terminal')} pollMs={pollMs} />;
+  return <VpsTerminalSteps onBack={onBack} onConnected={onConnected} pollMs={pollMs} onSsh={ssh ? () => setMode('ssh') : undefined} />;
+}
+
+/**
+ * PLQ-527: shows the installer command, takes the address and setup token it printed, and checks
+ * the address until the server answers (the installer may still be starting it). Then switches the
+ * app to the server; the sign-in page asks for the first admin (with this token) or, on a server
+ * that already has one, for a normal sign-in. On the desktop (`onSsh`) it is "the only step in a
+ * terminal" after the SSH install could not do it.
+ */
+function VpsTerminalSteps({ onBack, onConnected, pollMs, onSsh }: { onBack: () => void; onConnected: () => void; pollMs: number; onSsh?: () => void }) {
   const { t } = firstRunMessages.useT();
   const [url, setUrl] = useState('');
   const [token, setToken] = useState('');
@@ -85,7 +98,7 @@ export function VpsStep({ onBack, onConnected, pollMs }: { onBack: () => void; o
 
   return (
     <form onSubmit={check} className="space-y-5">
-      <StepHeader title={t('vps.title')} onBack={onBack} disabled={Boolean(checking)} />
+      <StepHeader title={onSsh ? t('vpsSsh.manualTitle') : t('vps.title')} onBack={onBack} disabled={Boolean(checking)} />
       <ol className="list-decimal space-y-4 pl-5 text-sm marker:text-muted">
         <li className="space-y-2">
           <p>{t('vps.step1')}</p>
@@ -137,9 +150,16 @@ export function VpsStep({ onBack, onConnected, pollMs }: { onBack: () => void; o
           </Button>
         </div>
       ) : (
-        <Button type="submit" variant="primary" size="lg" className="w-full" icon={<Radar className="size-4" />}>
-          {t('vps.check')}
-        </Button>
+        <div className="space-y-2">
+          <Button type="submit" variant="primary" size="lg" className="w-full" icon={<Radar className="size-4" />}>
+            {t('vps.check')}
+          </Button>
+          {onSsh && (
+            <Button variant="ghost" className="w-full" icon={<TerminalSquare className="size-4" />} onClick={onSsh}>
+              {t('vpsSsh.backToSsh')}
+            </Button>
+          )}
+        </div>
       )}
     </form>
   );
