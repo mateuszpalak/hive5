@@ -240,8 +240,8 @@ export function InboxView({ lead }: { lead?: ReactNode } = {}) {
           </>
         }
       />
-      <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
-        <div className="mx-auto flex max-w-6xl flex-col gap-3">
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto flex max-w-6xl flex-col gap-3 p-4 sm:p-6">
           {lead}
 
           {query.isLoading ? (

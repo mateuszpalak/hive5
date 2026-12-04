@@ -119,7 +119,7 @@ export function Shell() {
       </a>
       <TopBar collapsed={collapsed} onToggleSidebar={toggleCollapsed} />
       <div className="flex min-h-0 flex-1">
-        <div className="chrome hidden h-full text-sidebar-fg md:flex">
+        <div className="hidden h-full text-sidebar-fg md:flex">
           <Sidebar active={active} collapsed={collapsed} />
         </div>
         {drawerPresence.mounted && (
@@ -128,14 +128,14 @@ export function Shell() {
             <DrawerSidebar item={active} chat={CHAT_ITEM} state={drawerPresence.state} className="relative z-10 motion-drawer-left shadow-pop safe-area-pad" />
           </div>
         )}
-        {/* the content sheet: opaque, its top-left corner rounded against the chrome */}
-        <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-bg md:rounded-tl-xl md:border-t md:border-l md:border-border/60">
+        {/* the content plane: flat and opaque, one tone lighter than the chrome; that tone is the only separation (no frame, no shadow) */}
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-bg">
           <TopNav onOpenSidebar={() => setDrawer(true)} />
           <ServerContractBanner />
           <ServerModeBanner />
           <div className="relative flex min-h-0 flex-1 overflow-hidden">
             {/* no permanent view-transition-name: styles.css names it `hive-page` only during a route transition */}
-            <main id="main" tabIndex={-1} className="min-w-0 flex-1 overflow-auto bg-honeycomb outline-none">
+            <main id="main" tabIndex={-1} className="min-w-0 flex-1 overflow-auto bg-bg outline-none">
               <Outlet />
             </main>
           </div>

@@ -105,8 +105,13 @@ export function FilesPage() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <PageHeader icon={<Paperclip />} title={t('nav')} description={t('page.description')} />
-      <NavTabs<FilesTab> label={t('tabs.label')} value={tab} items={FILE_TABS.map(({ id, label, icon }) => ({ id, label, icon, to: '/files', ...(id === 'all' ? {} : { search: { kind: id } }) }))} />
+      <PageHeader width="full" title={t('nav')} description={t('page.description')} />
+      <NavTabs<FilesTab>
+        width="full"
+        label={t('tabs.label')}
+        value={tab}
+        items={FILE_TABS.map(({ id, label, icon }) => ({ id, label, icon, to: '/files', ...(id === 'all' ? {} : { search: { kind: id } }) }))}
+      />
       <SectionToolbar width="full" search={{ value: text, onChange: setText, placeholder: t('search.placeholder'), label: t('search.label'), hint: t('search.hint') }} />
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
         {list.isLoading ? (

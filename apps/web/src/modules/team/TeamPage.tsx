@@ -25,12 +25,12 @@ export function TeamPage() {
   return (
     <div className="flex h-full flex-col">
       <PageHeader
-        icon={<Users />}
+        width="full"
         title={t('teamLimits')}
         description={t('page.description')}
         actions={
           <a href="/settings?tab=team">
-            <Button size="sm" variant="ghost" icon={<Settings className="size-4" />}>
+            <Button variant="ghost" icon={<Settings className="size-4" />}>
               {t('page.mySharing')}
             </Button>
           </a>

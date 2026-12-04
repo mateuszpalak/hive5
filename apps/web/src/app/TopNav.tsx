@@ -66,7 +66,7 @@ function Badge({ item }: { item: NavItem }) {
 /** Phone-only header with the drawer button (desktop: the sidebar and the top bar). */
 export function TopNav({ onOpenSidebar }: { onOpenSidebar: () => void }) {
   return (
-    <header className="titlebar-pad flex h-12 shrink-0 items-center gap-1 border-b border-border bg-surface px-2 safe-area-pad md:hidden">
+    <header className="titlebar-pad flex h-12 shrink-0 items-center gap-1 bg-sidebar px-2 text-sidebar-fg safe-area-pad md:hidden">
       <Button variant="ghost" size="icon" aria-label={shellMessages.t('nav.menu')} onClick={onOpenSidebar}>
         <MenuIcon className="size-5" />
       </Button>
@@ -189,7 +189,7 @@ export function BottomNav() {
   useEffect(() => setOpen(false), [pathname]);
   return (
     <>
-      <nav className="flex shrink-0 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] md:hidden">
+      <nav className="flex shrink-0 bg-sidebar pb-[env(safe-area-inset-bottom)] md:hidden">
         {primary.map((item) => (
           <BottomNavLink key={item.to} item={item} />
         ))}

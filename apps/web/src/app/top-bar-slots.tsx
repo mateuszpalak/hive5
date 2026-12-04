@@ -43,7 +43,7 @@ export function TopBarSlot({ name, children }: { name: TopBarSlotName; children:
   return target ? createPortal(children, target) : null;
 }
 
-/** Icon button styled for the top bar (dark window chrome). Give it an `aria-label`. */
+/** Icon button styled for the top bar (the theme-following window chrome). Give it an `aria-label`. */
 export const TopBarButton = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLButtonElement> & { active?: boolean }>(function TopBarButton({ className, active, type = 'button', ...rest }, ref) {
   return (
     <button
@@ -51,10 +51,10 @@ export const TopBarButton = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<H
       type={type}
       {...rest}
       className={cn(
-        'grid size-7 shrink-0 place-items-center rounded-md text-sidebar-muted transition-colors [&>svg]:size-4',
-        'hover:bg-sidebar-hover hover:text-sidebar-fg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+        'grid size-control-md shrink-0 place-items-center rounded-md text-sidebar-muted transition-colors [&>svg]:size-4',
+        'hover:bg-hover hover:text-sidebar-fg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
         'disabled:pointer-events-none disabled:opacity-40',
-        active && 'bg-sidebar-active text-white',
+        active && 'bg-selected text-sidebar-ink',
         className,
       )}
     />

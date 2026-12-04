@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
-import { ArrowUpCircle, PackageCheck, Pencil, Plus, Search, Store, Trash2, Users } from 'lucide-react';
+import { ArrowUpCircle, PackageCheck, Pencil, Plus, Search, Trash2, Users } from 'lucide-react';
 import { useSession } from '@/shell';
 import { Badge, Button, ConfirmDialog, EmptyState, HiveScene, Menu, NavTabs, PageHeader, SectionToolbar, Spinner, Switch, toast, type NavTabItem } from '@/ui';
 import { useDeleteOrgItem, useInstallations, useItems, useNewOrgItemVersion, useOrgItems, usePatchInstallation } from './api';
@@ -58,7 +58,7 @@ export function MarketplacePage() {
 
   return (
     <div className="flex min-h-full flex-col">
-      <PageHeader icon={<Store />} title="Marketplace" description={tr('agentsSkillsAppsWorkflowsAutomations')} actions={<CreateMenu />} />
+      <PageHeader title="Marketplace" description={tr('agentsSkillsAppsWorkflowsAutomations')} actions={<CreateMenu />} />
       <NavTabs<MarketplaceTab> label={tr('categories')} value={tab} items={tabs} />
       <SectionToolbar search={{ value: query, onChange: setQuery, placeholder: tr('searchTheMarketplace2'), label: tr('searchTheMarketplace'), hint: tr('searchByNameDescriptionOr') }} />
       <div className="mx-auto w-full max-w-6xl flex-1 px-4 py-5 sm:px-6">

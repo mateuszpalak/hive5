@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { CountBadge } from './Badge';
 import { cn } from './cn';
+import { PAGE_WIDTH, type PageWidth } from './page-width';
 
 /** the scroll-edge fade with its chevron: fades in / out (visibility follows, so a hidden one takes no clicks) */
 const EDGE = 'pointer-events-none absolute inset-y-0 flex items-center from-50% to-transparent transition-[opacity,visibility] duration-(--motion-exit) ease-enter';
@@ -33,7 +34,8 @@ export interface NavTabItem<T extends string = string> {
  * Motion (`bar`): the honey underline slides from the old tab to the new one (layout token; placed
  * without animation on first render); the edge fades come and go with an opacity change.
  *
- * `bar` (default): the full-width strip right under the `PageHeader` (surface, bottom border);
+ * `bar` (default): underline tabs flush under the `PageHeader`, flat on the content plane, with a
+ * hairline at the content's max width (`width`, the same as the header's);
  * `pill`: a compact segmented row inside a page (second level, e.g. a settings group's panels).
  */
 export function NavTabs<T extends string>({
@@ -41,12 +43,15 @@ export function NavTabs<T extends string>({
   value,
   label,
   variant = 'bar',
+  width = 'wide',
   className,
 }: {
   items: NavTabItem<T>[];
   value: T | null;
   label: string;
   variant?: 'bar' | 'pill';
+  /** `bar`: the max width of the content below, the same as the `PageHeader`'s (default `wide`) */
+  width?: PageWidth;
   className?: string;
 }) {
   const listRef = useRef<HTMLDivElement>(null);
@@ -115,15 +120,25 @@ export function NavTabs<T extends string>({
   };
   const nudge = (dir: 1 | -1) => listRef.current?.scrollBy({ left: dir * 240, behavior: 'smooth' });
   const bar = variant === 'bar';
-  const fade = bar ? 'from-surface' : 'from-surface-2';
+  const fade = bar ? 'from-bg' : 'from-surface-2';
+  // `bar` sits flat on the content plane, inside the content's max width (its hairline too), so the
+  // first tab's label starts at the page title's left edge
+  const frame = (children: ReactNode) =>
+    bar ? (
+      <div className={cn('mx-auto w-full shrink-0 px-4 sm:px-6', PAGE_WIDTH[width], className)}>
+        <div className="relative border-b border-border">{children}</div>
+      </div>
+    ) : (
+      <div className={cn('relative', className)}>{children}</div>
+    );
 
-  return (
-    <div className={cn('relative', bar && 'shrink-0 border-b border-border bg-surface px-2 sm:px-4', className)}>
+  return frame(
+    <>
       <div
         ref={listRef}
         role="tablist"
         aria-label={label}
-        className={cn('relative flex overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden', bar ? 'gap-1' : 'gap-1 rounded-lg bg-surface-2 p-1')}
+        className={cn('relative flex overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden', bar ? 'gap-5' : 'gap-1 rounded-lg bg-surface-2 p-1')}
       >
         {bar && line && (
           <span
@@ -154,7 +169,7 @@ export function NavTabs<T extends string>({
                 'flex shrink-0 items-center gap-1.5 text-sm font-medium whitespace-nowrap transition-colors duration-(--motion-exit) focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none [&>svg]:size-4',
                 bar
                   ? cn(
-                      'h-control-lg border-b-2 px-3 focus-visible:rounded-md pointer-coarse:h-control-md',
+                      'h-control-lg border-b-2 focus-visible:rounded-md pointer-coarse:h-control-md',
                       selected ? cn(line ? 'border-transparent' : 'border-accent', 'text-fg') : 'border-transparent text-muted hover:text-fg',
                     )
                   : cn('h-control-md rounded-md px-2.5', selected ? 'bg-surface text-fg ring-1 ring-border' : 'text-muted hover:bg-hover hover:text-fg'),
@@ -162,7 +177,7 @@ export function NavTabs<T extends string>({
             >
               {it.icon}
               {it.label}
-              {it.count ? <CountBadge count={it.count} /> : null}
+              {it.count ? <CountBadge count={it.count} tone="quiet" /> : null}
             </Link>
           );
         })}
@@ -190,6 +205,6 @@ export function NavTabs<T extends string>({
           <ChevronRight className="size-4" />
         </button>
       </div>
-    </div>
+    </>,
   );
 }

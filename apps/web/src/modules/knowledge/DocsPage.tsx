@@ -57,7 +57,7 @@ export function DocsPage() {
         section="docs"
         description={t('notesRequirementsDecisionsAndRules')}
         actions={
-          <Button variant="primary" size="sm" icon={<Plus className="size-4" />} onClick={() => void navigate({ to: '/knowledge/new', search: newDocSearch as never })}>
+          <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => void navigate({ to: '/knowledge/new', search: newDocSearch as never })}>
             {t('newDocument')}
           </Button>
         }

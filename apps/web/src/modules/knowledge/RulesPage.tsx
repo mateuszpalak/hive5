@@ -42,7 +42,7 @@ export function RulesPage() {
         {rules.isLoading || !rules.data ? (
           <Spinner className="mx-auto my-10 size-5" />
         ) : (
-          <div className="mx-auto w-full max-w-4xl space-y-4 p-4 sm:p-6">
+          <div className="mx-auto w-full max-w-3xl space-y-4 p-4 sm:p-6">
             <Card>
               <CardHeader
                 title={

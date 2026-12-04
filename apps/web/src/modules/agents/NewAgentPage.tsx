@@ -69,7 +69,7 @@ export function NewAgentPage() {
           primary={{ label: tr('save.create'), form: AGENT_FORM_ID, loading: !!status?.pending, disabled: !status }}
         />
       ) : (
-        <PageHeader title={tr('newAgent')} description={STEP_TEXT[step]} icon={<Bot />} />
+        <PageHeader width={step === 'gallery' ? 'medium' : 'narrow'} title={tr('newAgent')} description={STEP_TEXT[step]} />
       )}
       <div className="flex-1 overflow-y-auto">
         <div className={cn('mx-auto w-full px-4 pt-4 pb-6 sm:px-6 sm:pt-6', step === 'gallery' ? 'max-w-5xl' : 'max-w-3xl')}>

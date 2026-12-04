@@ -46,7 +46,7 @@ function useActiveChannelId(): string | null {
 }
 
 function Label({ text, unread }: { text: string; unread: boolean }) {
-  return <span className={cn(unread && 'font-semibold text-white')}>{text}</span>;
+  return <span className={cn(unread && 'font-semibold text-sidebar-ink')}>{text}</span>;
 }
 
 /** how many rows a list shows before "+N more": keeps the DM and agent headers in view at 900 px */
@@ -104,7 +104,7 @@ function EmptyFilter({ filter }: { filter: SidebarFilter }) {
     <div className="flex flex-col items-center gap-2 px-3 pt-4 pb-2 text-center">
       <img src={DEFAULT_MASCOT} alt="" draggable={false} className="h-10 w-auto select-none" />
       <p className="text-sm text-balance text-sidebar-fg">{EMPTY[filter]?.()}</p>
-      <button type="button" onClick={() => setFilter('all')} className="rounded-md px-2 py-0.5 text-sm text-sidebar-muted underline underline-offset-2 hover:text-white">
+      <button type="button" onClick={() => setFilter('all')} className="rounded-md px-2 py-0.5 text-sm text-sidebar-muted underline underline-offset-2 hover:text-sidebar-ink">
         {t('showAll')}
       </button>
     </div>
@@ -184,7 +184,15 @@ function AddChannelMenu() {
         { label: t('reminders'), icon: <BellRing />, onSelect: () => void navigate({ to: '/chat/reminders' }) },
       ]}
       trigger={(p) => (
-        <Button {...p} tabIndex={-1} variant="ghost" size="icon-sm" aria-label={t('addChannel')} title={t('addChannel')} className="size-6 text-sidebar-muted hover:bg-sidebar-hover hover:text-white">
+        <Button
+          {...p}
+          tabIndex={-1}
+          variant="ghost"
+          size="icon-sm"
+          aria-label={t('addChannel')}
+          title={t('addChannel')}
+          className="size-6 text-sidebar-muted hover:bg-sidebar-hover hover:text-sidebar-ink"
+        >
           <Plus className="size-3.5" />
         </Button>
       )}

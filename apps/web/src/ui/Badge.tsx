@@ -61,11 +61,20 @@ export function Badge({ tone = 'neutral', dot, className, children, ...rest }: B
   );
 }
 
-/** Unread counter pill (honey: unread is attention, not an error). */
-export function CountBadge({ count, className }: { count: number; className?: string }) {
+/**
+ * Unread counter pill (honey: unread is attention, not an error). `quiet`: the small soft-honey
+ * counter of sidebar rows and tabs (D68 shell), honey ink on honey-soft, ≥4.5:1 in both themes.
+ */
+export function CountBadge({ count, tone = 'solid', className }: { count: number; tone?: 'solid' | 'quiet'; className?: string }) {
   if (count <= 0) return null;
   return (
-    <span className={cn('inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1.5 text-xs leading-none font-semibold text-accent-fg tabular-nums shadow-sm', className)}>
+    <span
+      className={cn(
+        'inline-flex items-center justify-center rounded-full leading-none tabular-nums',
+        tone === 'quiet' ? 'h-4 min-w-4 bg-accent-soft px-1 text-xs font-medium text-accent-hover' : 'h-5 min-w-5 bg-accent px-1.5 text-xs font-semibold text-accent-fg shadow-sm',
+        className,
+      )}
+    >
       {count > 99 ? '99+' : count}
     </span>
   );

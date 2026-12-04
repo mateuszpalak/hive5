@@ -301,7 +301,6 @@ export function WorkflowsPage() {
   return (
     <div className="flex min-h-full flex-col">
       <PageHeader
-        icon={<Workflow />}
         title="Workflow"
         description={tr('processesWithAgentsAndApproval')}
         actions={

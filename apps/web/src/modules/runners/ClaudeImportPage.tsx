@@ -85,7 +85,7 @@ export function ClaudeImportPage() {
   return (
     <div className="flex h-full min-h-0 flex-col bg-surface">
       <PageHeader
-        icon={<SquareTerminal />}
+        width="narrow"
         title={tr('import.title')}
         description={tr('import.description')}
         actions={
@@ -112,8 +112,8 @@ export function ClaudeImportPage() {
           }
         />
       ) : (
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
-          <div className="mx-auto max-w-3xl space-y-4">
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="mx-auto max-w-3xl space-y-4 p-4 sm:px-6">
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label={tr('import.device')}>
                 {(p) => (
