@@ -163,6 +163,8 @@ export interface RunDetail {
   workflow: { id: Id; name: string; version: number; slug: string } | null;
   /** v3: per open gate (approval id): whether the viewer may decide, and why not */
   gateAccess?: Record<Id, GateAccess>;
+  /** PLQ-608 (D66): the viewer does not take part in the run: status only, no approvals or artifacts */
+  restricted?: boolean;
 }
 
 export interface CatalogAgent {

@@ -34,6 +34,8 @@ export const wfKeys = {
 
 export interface RunsFilter {
   workflowId?: Id;
+  /** a project id, or `none` = runs without a project */
+  projectId?: Id | 'none';
   taskId?: Id;
   status?: string;
   limit?: number;
@@ -87,7 +89,7 @@ export function useRuns(filter: RunsFilter = {}) {
     queryFn: () =>
       api
         .get<{ runs: RunView[] }>(`${BASE}/runs`, {
-          query: { workflowId: filter.workflowId, taskId: filter.taskId, status: filter.status, limit: filter.limit ?? 50 },
+          query: { workflowId: filter.workflowId, taskId: filter.taskId, projectId: filter.projectId, status: filter.status, limit: filter.limit ?? 50 },
         })
         .then((r) => r.runs),
   });
@@ -117,6 +119,16 @@ export function mergeStep(detail: RunDetail, step: RunStep): RunDetail {
   return { ...detail, run: { ...detail.run, steps } };
 }
 
+/** Merge a `workflow.run.updated` view into a run detail. */
+export function mergeRunUpdate(prev: RunDetail, view: RunView): RunDetail {
+  // PLQ-608 (D66): the org gets a status-only copy; it never blanks a participant's page
+  if (view.restricted && !prev.restricted) {
+    return { ...prev, run: { ...prev.run, status: view.status, finishedAt: view.finishedAt, updatedAt: view.updatedAt, deviceHold: view.deviceHold ?? null } };
+  }
+  // events carry the full step history; keep local steps when missing
+  return { ...prev, run: { ...prev.run, ...view, steps: view.steps?.length ? view.steps : prev.run.steps } };
+}
+
 /** Live run detail: REST snapshot + WS topic `workflow.run:<id>` patches. */
 export function useRunDetail(runId: Id) {
   const qc = useQueryClient();
@@ -128,13 +140,8 @@ export function useRunDetail(runId: Id) {
   });
   useWsEvent('workflow.run.updated', ({ run }) => {
     if (run.id !== runId) return;
-    qc.setQueryData<RunDetail>(key, (prev) => {
-      if (!prev) return prev;
-      // the server emits its run view (workflowName, edgeStates, step meta); the event contract types the narrower WorkflowRun
-      const view = run as RunView;
-      // events carry the full step history; keep local steps when missing
-      return { ...prev, run: { ...prev.run, ...view, steps: view.steps?.length ? view.steps : prev.run.steps } };
-    });
+    // the server emits its run view (workflowName, edgeStates, step meta); the event contract types the narrower WorkflowRun
+    qc.setQueryData<RunDetail>(key, (prev) => (prev ? mergeRunUpdate(prev, run as RunView) : prev));
   });
   const refresh = (p: { runId: Id }) => {
     if (p.runId === runId) void qc.invalidateQueries({ queryKey: key });

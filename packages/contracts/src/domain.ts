@@ -971,6 +971,11 @@ export interface WorkflowRun {
    * (`runDeviceHold`). Absent / null: not blocked, or a person is needed.
    */
   deviceHold?: 'waiting' | 'blocked' | null;
+  /**
+   * PLQ-608 (D66): the viewer does not take part in the run, so it carries only its existence and
+   * status: no context, no step input / output / log (error only for admins).
+   */
+  restricted?: boolean;
 }
 
 /**

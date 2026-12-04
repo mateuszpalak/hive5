@@ -18,6 +18,7 @@ import { nodeTypes } from './FlowNode';
 import { deviceHoldOf, graphToFlow, latestSteps, type HiveFlowNode } from './graph-utils';
 import { formatDateTime, formatDuration, localizeLog, NODE_KIND_META, STEP_STATUS_META, stepStatusMeta } from './meta';
 import { RunStatusBadge } from './RunsList';
+import { RestrictedRunView } from './RunPrivate';
 import { GraphControls, GRAPH_MIN_ZOOM, useFitGraph } from './graph-view';
 import type { Artifact, Catalog, RunDetail, RunStep } from './types';
 import { workflowsMessages } from './messages';
@@ -46,6 +47,8 @@ export function RunPage() {
       />
     );
   }
+  // PLQ-608 (D66): not a participant: existence and status only
+  if (q.data.restricted) return <RestrictedRunView detail={q.data} />;
   return (
     <ReactFlowProvider>
       <RunView detail={q.data} catalog={catalog.data} initialNode={search.gate} />

@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router';
-import { ChevronRight, History } from 'lucide-react';
+import { ChevronRight, History, Lock } from 'lucide-react';
 import { Badge, EmptyState, Spinner } from '@/ui';
 import { useRuns, type RunsFilter } from './api';
 import { provenanceView } from './gate-logic';
@@ -29,6 +29,16 @@ export function RunStatusBadge({ status, deviceHold }: { status: RunView['status
     <Badge tone={meta.tone} className="whitespace-nowrap">
       {(status === 'running' || status === 'blocked') && <span className={`size-1.5 rounded-full ${status === 'running' ? 'bg-status-working' : 'bg-status-blocked'} animate-pulse`} />}
       {meta.label}
+    </Badge>
+  );
+}
+
+/** PLQ-608 (D66): the "Private" chip of a run the viewer does not take part in. */
+export function PrivateRunChip() {
+  return (
+    <Badge className="whitespace-nowrap" title={t('privateRunHint')}>
+      <Lock className="size-3" aria-hidden />
+      {t('privateRun')}
     </Badge>
   );
 }
@@ -68,6 +78,7 @@ export function RunsList({ filter, showWorkflow = true, emptyText }: { filter: R
                 <div className="flex flex-wrap items-center gap-2">
                   {showWorkflow && <span className="truncate font-medium">{run.workflowName}</span>}
                   <RunStatusBadge status={run.status} deviceHold={run.deviceHold} />
+                  {run.restricted && <PrivateRunChip />}
                   {typeof run.context['task'] === 'object' && run.context['task'] && (
                     <span className="truncate text-sm text-muted">· {String((run.context['task'] as Record<string, unknown>)['title'] ?? '')}</span>
                   )}

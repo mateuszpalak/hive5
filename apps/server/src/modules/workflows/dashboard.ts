@@ -93,15 +93,19 @@ export function workflowsDashboard(ctx: ModuleContext): DashboardContributor {
                count(*) FILTER (WHERE status = 'failed' AND finished_at > now() - interval '7 days')::int AS failed
         FROM workflow_runs WHERE org_id = ${q.orgId} ${q.projectId ? db`AND project_id = ${q.projectId}` : db``}`;
 
+      // PLQ-608 (D66): every member sees that a run finished; its error only participants and admins
       const finished = await db<{ id: Id; status: string; name: string; finishedAt: string; projectId: Id | null; error: string | null }[]>`
-        SELECT r.id, r.status, w.name, r.finished_at, r.project_id, left(r.error, 200) AS error
+        SELECT r.id, r.status, w.name, r.finished_at, r.project_id,
+               CASE WHEN ${admin}::boolean OR ${store.participantSql(db, q.userId)} THEN left(r.error, 200) END AS error
         FROM workflow_runs r JOIN workflows w ON w.id = r.workflow_id
         WHERE r.org_id = ${q.orgId} AND r.finished_at > now() - interval '3 days' ${q.projectId ? db`AND r.project_id = ${q.projectId}` : db``}
         ORDER BY r.finished_at DESC LIMIT 20`;
+      // PLQ-608 (D66): what a run produced (artifacts) only for its participants
       const artifacts = await db<{ id: Id; runId: Id; title: string; createdAt: string; projectId: Id | null; workflowName: string }[]>`
         SELECT a.id, a.run_id, a.title, a.created_at, r.project_id, w.name AS workflow_name
         FROM workflow_artifacts a JOIN workflow_runs r ON r.id = a.run_id JOIN workflows w ON w.id = r.workflow_id
         WHERE r.org_id = ${q.orgId} AND a.created_at > now() - interval '3 days' ${q.projectId ? db`AND r.project_id = ${q.projectId}` : db``}
+          AND ${store.participantSql(db, q.userId)}
         ORDER BY a.created_at DESC LIMIT 20`;
       const activity: DashboardActivityItem[] = [
         ...finished.map((r) => ({
