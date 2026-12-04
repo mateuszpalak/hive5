@@ -10,6 +10,7 @@ export { REST_GROUP, arrangeGroups, createGroup, deleteGroup, groupOf, moveGroup
 export { SidebarTree, SidebarTreeGroup, SidebarTreeItem, SidebarTreeMore, SidebarTreeOverlay, itemMoveMenu, useGroupActions, type GroupCopy, type TreeContainer } from './app/SidebarTree';
 export { TopBarSlot, TopBarButton, type TopBarSlotName } from './app/top-bar-slots';
 export { CreateProjectDialog } from './app/CreateProjectDialog';
+export { ProjectOverrideRow } from './app/ProjectOverrideRow';
 export { PickProjectState } from './app/PickProjectState';
 export { useProjectRepos } from './app/use-project-repos';
 export { ComingSoon } from './app/ComingSoon';
