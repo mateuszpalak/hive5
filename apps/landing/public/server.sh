@@ -21,6 +21,15 @@
 #   --install-docker when Docker or its compose plugin is missing, install them from the Linux
 #                    distribution's packages (apt, dnf or pacman) first; needs root
 #
+# Setup token of a server that is already installed (PLQ-585, used by the desktop app over SSH):
+#   sh server.sh --print-setup-token [--dir DIR]
+#   prints only the one-time setup token on stdout, and only while the server still waits for its
+#   first admin. It finds the running Hive5 server container (any docker compose install: this
+#   installer's /opt/hive5 or a repository checkout); --dir picks one when there are several.
+#   Exit codes: 0 printed, 2 usage, 3 no Hive5 server here, 4 the first admin already exists,
+#   5 no setup token found, 6 several servers (pass --dir), 7 the server is not running or not
+#   answering, 1 other errors.
+#
 # Environment:
 #   HIVE5_BASE_URL   where to download compose.yml from (default https://hive5.run), for testing
 #
@@ -35,7 +44,94 @@
 
 set -eu
 
+# --print-setup-token (PLQ-585): the setup token of the Hive5 server running on this machine, read
+# the way the server itself gets it: HIVE_SETUP_TOKEN in the container's environment, else in its
+# secrets file (the mounted .env, HIVE_SECRETS_FILE), else the last one the server logged (it makes
+# a new one on every start when none is configured). Nothing but the token goes to stdout.
+print_setup_token() {
+  pst_dir=''
+  pst_err() { printf 'hive5: %s\n' "$2" >&2; exit "$1"; }
+  while [ $# -gt 0 ]; do
+    case $1 in
+      --print-setup-token) shift ;;
+      --dir) [ $# -ge 2 ] || pst_err 2 "--dir needs a directory"; pst_dir=$2; shift 2 ;;
+      --dir=*) pst_dir=${1#*=}; shift ;;
+      *) pst_err 2 "--print-setup-token takes only --dir (got $1)" ;;
+    esac
+  done
+  if [ -n "$pst_dir" ]; then
+    case $pst_dir in
+      /*) ;;
+      *) pst_err 2 "--dir expects an absolute path (got '$pst_dir')" ;;
+    esac
+    case $pst_dir in
+      *[!A-Za-z0-9/._+@-]*) pst_err 2 "--dir contains characters that do not belong in a directory name" ;;
+    esac
+    [ "$pst_dir" = / ] || pst_dir=${pst_dir%/}
+  fi
+  command -v docker >/dev/null 2>&1 || pst_err 3 "Docker is not installed, so no Hive5 server runs here"
+  docker info >/dev/null 2>&1 || pst_err 1 "cannot reach the Docker daemon as $(id -un) (run with sudo, or as a user in the docker group)"
+
+  # every running hive-server of a docker compose project (server.sh and the repository's compose
+  # file both name the service hive-server); with --dir only the project in that directory
+  if [ -n "$pst_dir" ]; then
+    pst_ids=$(docker ps -q --filter label=com.docker.compose.service=hive-server --filter "label=com.docker.compose.project.working_dir=$pst_dir")
+  else
+    pst_ids=$(docker ps -q --filter label=com.docker.compose.service=hive-server)
+  fi
+  pst_count=$(printf '%s\n' "$pst_ids" | grep -c . || true)
+  if [ "$pst_count" -eq 0 ]; then
+    pst_where=${pst_dir:-/opt/hive5}
+    if [ -f "$pst_where/compose.yml" ] || [ -f "$pst_where/docker-compose.yml" ] || [ -f "$pst_where/.env" ]; then
+      pst_err 7 "the Hive5 server in $pst_where is not running (start it: docker compose up -d in $pst_where)"
+    fi
+    if [ -n "$pst_dir" ]; then pst_err 3 "no running Hive5 server was installed from $pst_dir"; fi
+    pst_err 3 "no running Hive5 server found on this machine"
+  fi
+  if [ "$pst_count" -gt 1 ]; then
+    printf 'hive5: several Hive5 servers run on this machine; pass --dir with one of:\n' >&2
+    for pst_id in $pst_ids; do
+      printf '  %s\n' "$(docker inspect --format '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' "$pst_id" 2>/dev/null)" >&2
+    done
+    exit 6
+  fi
+  pst_id=$pst_ids
+
+  # only while the server has no users yet (asked inside the container, on its own port)
+  pst_needs=$(docker exec "$pst_id" node -e "fetch('http://127.0.0.1:'+(process.env.PORT||3560)+'/api/setup').then(r=>r.json()).then(j=>console.log(j.needsSetup===true?'yes':'no')).catch(()=>console.log('unknown'))" 2>/dev/null || true)
+  case $pst_needs in
+    yes) ;;
+    no) pst_err 4 "this Hive5 server already has its first admin: the setup token is not needed (and no longer works)" ;;
+    *) pst_err 7 "the Hive5 server is not answering yet; wait until it is healthy and try again" ;;
+  esac
+
+  pst_token=$(docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$pst_id" | sed -n 's/^HIVE_SETUP_TOKEN=//p' | tail -n 1)
+  if [ -z "$pst_token" ]; then
+    # shellcheck disable=SC2016 # expanded inside the container
+    pst_token=$(docker exec "$pst_id" sh -c 'f=${HIVE_SECRETS_FILE:-}; if [ -n "$f" ] && [ -r "$f" ]; then sed -n "s/^HIVE_SETUP_TOKEN=//p" "$f" | tail -n 1; fi' 2>/dev/null || true)
+  fi
+  if [ -z "$pst_token" ]; then
+    pst_token=$(docker logs "$pst_id" 2>&1 | grep -o 'hive_setup_[A-Za-z0-9_-]*' | tail -n 1 || true)
+  fi
+  case $pst_token in
+    hive_setup_*) ;;
+    *) pst_err 5 "no setup token found: neither HIVE_SETUP_TOKEN nor the server log has one (restart the server to log a new one)" ;;
+  esac
+  pst_rest=${pst_token#hive_setup_}
+  case $pst_rest in
+    *[!A-Za-z0-9_-]*) pst_err 5 "the setup token found does not look like hive_setup_ followed by letters and digits" ;;
+  esac
+  if [ ${#pst_rest} -lt 22 ] || [ ${#pst_rest} -gt 189 ]; then pst_err 5 "the setup token found has an unexpected length"; fi
+  printf '%s\n' "$pst_token"
+}
+
 main() {
+  for arg in "$@"; do
+    if [ "$arg" = --print-setup-token ]; then
+      print_setup_token "$@"
+      exit 0
+    fi
+  done
   base_url=${HIVE5_BASE_URL:-https://hive5.run}
   base_url=${base_url%/}
 

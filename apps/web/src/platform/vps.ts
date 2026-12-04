@@ -50,6 +50,12 @@ export const VPS_ERROR_CODES = [
   'timeout',
   'sshFailed',
   'installFailed',
+  // reading a server's setup token over SSH (PLQ-585)
+  'noHive5Server',
+  'alreadySetUp',
+  'setupTokenNotFound',
+  'severalServers',
+  'serverNotReady',
 ] as const;
 export const vpsErrorCodeSchema = z.enum(VPS_ERROR_CODES);
 export type VpsErrorCode = z.infer<typeof vpsErrorCodeSchema>;
@@ -122,6 +128,16 @@ export const vpsHostSchema = z
   .max(300)
   .regex(/^(?!-)[A-Za-z0-9._@:[\]-]+$/);
 
+/** `--dir` of `server.sh --print-setup-token`: an absolute path (the Rust check is the one that counts) */
+export const setupTokenDirSchema = z
+  .string()
+  .max(255)
+  .regex(/^\/[A-Za-z0-9/._+@-]*$/)
+  .refine((d) => !d.split('/').includes('..'));
+
+/** a setup token as the server accepts it (`hive_setup_` + 22-189 characters) */
+export const sshSetupTokenSchema = z.string().regex(/^hive_setup_[A-Za-z0-9_-]{22,189}$/);
+
 export type TailscaleStatus = z.infer<typeof tailscaleStatusSchema>;
 export type TailscalePeer = TailscaleStatus['peers'][number];
 export type VpsHostKey = z.infer<typeof vpsHostKeySchema>;
@@ -151,7 +167,7 @@ export function vpsErrorCode(error: unknown): VpsErrorCode | undefined {
 
 type LoadCommands = () => Promise<Partial<DesktopCommands>>;
 type Listen = <T>(event: string, handler: (payload: T) => void) => Promise<UnlistenFn>;
-type VpsCommand = 'tailscaleStatus' | 'vpsProbe' | 'vpsTrustHost' | 'vpsInstallRunner' | 'vpsInstallCancel';
+type VpsCommand = 'tailscaleStatus' | 'vpsProbe' | 'vpsTrustHost' | 'vpsInstallRunner' | 'vpsInstallCancel' | 'vpsReadSetupToken';
 
 const defaultListen: Listen = async (event, handler) => (await import('@tauri-apps/api/event')).listen(event, (e) => handler(e.payload as never));
 
@@ -180,7 +196,10 @@ export class PlatformVps {
   }
 
   async #call(name: VpsCommand, ...args: unknown[]): Promise<unknown> {
-    if (!this.available) throw new PlatformCommandError({ kind: 'Unsupported', message: platformMessages.t('error.vpsUnavailable') });
+    if (!this.available) {
+      const message = platformMessages.t(name === 'vpsReadSetupToken' ? 'vps.readSetupTokenUnavailable' : 'error.vpsUnavailable');
+      throw new PlatformCommandError({ kind: 'Unsupported', message });
+    }
     const fn = (await this.#commands())[name] as ((...a: unknown[]) => Promise<never>) | undefined;
     if (!fn) throw new Error(platformMessages.t('error.noCommand', { name }));
     return run<unknown>(fn(...args));
@@ -220,6 +239,25 @@ export class PlatformVps {
   /** Cancel a running install; false when it is not running (any more). */
   async cancelInstall(installId: string): Promise<boolean> {
     return parseReply(z.boolean(), await this.#call('vpsInstallCancel', installId), 'vpsInstallCancel');
+  }
+
+  /**
+   * PLQ-585: the one-time setup token of the Hive5 server on `host` (its key trusted with
+   * `trustHost` first), read over SSH with the fixed `server.sh --print-setup-token`. `dir` names
+   * the install directory when the host runs several servers. Only while the server still needs
+   * its first admin (else `alreadySetUp`). The token is for the first-admin form only: never show
+   * it, copy it or log it.
+   */
+  async readSetupToken(host: string, dir?: string | null): Promise<string> {
+    if (!vpsHostSchema.safeParse(host).success) throw invalidArgument(platformMessages.t('vps.invalidHost'));
+    const wantDir = dir?.trim() || null;
+    if (wantDir !== null && !setupTokenDirSchema.safeParse(wantDir).success)
+      throw new PlatformCommandError({ kind: 'Vps', code: 'invalidArgs', message: 'the install directory must be an absolute path' });
+    const reply = await this.#call('vpsReadSetupToken', host, wantDir);
+    const parsed = sshSetupTokenSchema.safeParse(reply);
+    // never echo the reply: it may be a token of another shape
+    if (!parsed.success) throw new PlatformCommandError({ kind: 'Protocol', message: 'vpsReadSetupToken: unexpected reply' });
+    return parsed.data;
   }
 
   /** Progress of installs (steps and output lines, secrets already masked). */

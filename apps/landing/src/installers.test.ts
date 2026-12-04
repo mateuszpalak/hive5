@@ -1,8 +1,9 @@
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import { buildRunnerInstallCommand, runnerInstallArgsSchema, runnerInstallEnv, runnerInstallFlags, runnerInstallStdin, runnerInstallStdinFlags, shellQuote } from '@hive/contracts';
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -50,7 +51,7 @@ describe('server.sh served by the landing page', () => {
   it('prints its options with --help', () => {
     const r = run('--help');
     expect(r.status).toBe(0);
-    for (const flag of ['--dir', '--url', '--port', '--bind', '--tag', '--no-pull', '--timeout', '--install-docker']) expect(r.stdout).toContain(flag);
+    for (const flag of ['--dir', '--url', '--port', '--bind', '--tag', '--no-pull', '--timeout', '--install-docker', '--print-setup-token']) expect(r.stdout).toContain(flag);
   });
 
   // PLQ-583 (D64): a setup link with the token in the #fragment, plus the bare token as a fallback
@@ -59,8 +60,8 @@ describe('server.sh served by the landing page', () => {
     expect(script).toContain(`printf '  desktop app:  hive5://setup?server=%s#token=%s\\n' "$(url_encode "$1")" "$setup_token"`);
     expect(script).toMatch(/printf ' {2}setup token: {2}%s/);
     // the token is read from .env by sed (file argument) and handed only to printf, a shell builtin:
-    // it never lands in the argv of another program
-    for (const line of script.split('\n').filter((l) => l.includes('setup_token') && !l.trimStart().startsWith('#'))) {
+    // it never lands in the argv of another program (--print-setup-token, PLQ-585, is tested below)
+    for (const line of script.split('\n').filter((l) => l.includes('setup_token') && !l.includes('print_setup_token') && !l.trimStart().startsWith('#'))) {
       expect(line, line).toMatch(/setup_token=|printf '|unset setup_token|\[ \$\{#setup_token\}|HIVE_SETUP_TOKEN=\$setup_token/);
     }
   });
@@ -86,6 +87,104 @@ describe('server.sh served by the landing page', () => {
     const r = run(...args);
     expect(r.status).toBe(2);
     expect(r.stderr).toContain(message);
+  });
+});
+
+// PLQ-585: `server.sh --print-setup-token` (the desktop app runs it over SSH) against a fake
+// `docker` that plays the running containers. Nothing but the token may reach stdout.
+describe('server.sh --print-setup-token', () => {
+  const bin = mkdtempSync(join(tmpdir(), 'hive5-fake-docker-'));
+  afterAll(() => rmSync(bin, { recursive: true, force: true }));
+  // FAKE_IDS: running hive-server containers (one per line); FAKE_WORKDIR: their compose project
+  // directory; FAKE_NEEDS: what /api/setup says; FAKE_ENV / FAKE_SECRET / FAKE_LOGS: token sources
+  writeFileSync(
+    join(bin, 'docker'),
+    `#!/bin/sh
+printf '%s\\n' "$*" >>"$FAKE_CALLS"
+case $1 in
+  info) exit \${FAKE_INFO:-0} ;;
+  ps)
+    for a; do
+      case $a in
+        label=com.docker.compose.project.working_dir=*) [ "\${a#label=com.docker.compose.project.working_dir=}" = "$FAKE_WORKDIR" ] || exit 0 ;;
+      esac
+    done
+    [ -n "$FAKE_IDS" ] && printf '%s\\n' "$FAKE_IDS"
+    exit 0 ;;
+  inspect)
+    case $3 in
+      *Labels*) printf '%s\\n' "$FAKE_WORKDIR" ;;
+      *Config.Env*) printf 'PORT=3560\\n%s\\n' "$FAKE_ENV" ;;
+    esac ;;
+  exec)
+    case $3 in
+      node) printf '%s\\n' "\${FAKE_NEEDS:-yes}" ;;
+      sh) [ -n "$FAKE_SECRET" ] && printf '%s\\n' "$FAKE_SECRET" ;;
+    esac
+    exit 0 ;;
+  logs) printf '%s\\n' "$FAKE_LOGS" ;;
+esac
+exit 0
+`,
+  );
+  chmodSync(join(bin, 'docker'), 0o755);
+  const calls = join(bin, 'calls.log');
+  const TOKEN = `hive_setup_${'a1'.repeat(32)}`;
+  const LOGGED = 'hive_setup_Zm9vYmFyLWJhei1xdXV4LTEyMzQ1Njc4OTAtX2Fi';
+  const token = (args: string[], fake: Record<string, string>) => {
+    writeFileSync(calls, '');
+    return spawnSync('sh', [serverSh, '--print-setup-token', ...args], {
+      encoding: 'utf8',
+      env: { PATH: `${bin}:${process.env.PATH ?? '/usr/bin:/bin'}`, FAKE_CALLS: calls, FAKE_IDS: 'c1', FAKE_WORKDIR: '/opt/hive5', FAKE_ENV: '', FAKE_SECRET: '', FAKE_LOGS: '', ...fake },
+    });
+  };
+
+  it('prints the token from the container environment, and only the token', () => {
+    const r = token([], { FAKE_ENV: `HIVE_SETUP_TOKEN=${TOKEN}`, FAKE_LOGS: `setup token ${LOGGED}` });
+    expect(r.status).toBe(0);
+    expect(r.stdout).toBe(`${TOKEN}\n`);
+  });
+
+  it('falls back to the secrets file, then to the last token the server logged', () => {
+    expect(token([], { FAKE_SECRET: TOKEN }).stdout).toBe(`${TOKEN}\n`);
+    const old = 'hive_setup_b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2';
+    const r = token([], { FAKE_LOGS: `{"msg":"... first admin: ${old}"}\n{"msg":"... first admin: ${LOGGED}"}` });
+    expect(r.status).toBe(0);
+    expect(r.stdout).toBe(`${LOGGED}\n`);
+  });
+
+  it('finds a repository / compose install anywhere, and --dir picks the project directory', () => {
+    expect(token([], { FAKE_WORKDIR: '/home/alice/hive5', FAKE_ENV: `HIVE_SETUP_TOKEN=${TOKEN}` }).stdout).toBe(`${TOKEN}\n`);
+    const r = token(['--dir', '/home/alice/hive5/'], { FAKE_WORKDIR: '/home/alice/hive5', FAKE_ENV: `HIVE_SETUP_TOKEN=${TOKEN}` });
+    expect(r.stdout).toBe(`${TOKEN}\n`);
+    expect(readFileSync(calls, 'utf8')).toContain('label=com.docker.compose.project.working_dir=/home/alice/hive5');
+    const other = token(['--dir', '/srv/other'], { FAKE_WORKDIR: '/home/alice/hive5', FAKE_ENV: `HIVE_SETUP_TOKEN=${TOKEN}` });
+    expect(other.status).toBe(3);
+    expect(other.stdout).toBe('');
+  });
+
+  it.each([
+    ['the first admin exists', { FAKE_NEEDS: 'no', FAKE_ENV: `HIVE_SETUP_TOKEN=${TOKEN}` }, 4, 'already has its first admin'],
+    ['the server does not answer', { FAKE_NEEDS: 'unknown', FAKE_ENV: `HIVE_SETUP_TOKEN=${TOKEN}` }, 7, 'not answering'],
+    ['no server runs', { FAKE_IDS: '' }, 3, 'no running Hive5 server'],
+    ['several servers run', { FAKE_IDS: 'c1\nc2', FAKE_ENV: `HIVE_SETUP_TOKEN=${TOKEN}` }, 6, 'pass --dir'],
+    ['no token anywhere', { FAKE_LOGS: 'nothing here' }, 5, 'no setup token found'],
+    ['a malformed token', { FAKE_ENV: 'HIVE_SETUP_TOKEN=hive_setup_short' }, 5, 'unexpected length'],
+    ['Docker is unreachable', { FAKE_INFO: '1' }, 1, 'cannot reach the Docker daemon'],
+  ])('prints nothing on stdout when %s', (_name, fake, status, message) => {
+    const r = token([], fake);
+    expect(r.status).toBe(status);
+    expect(r.stdout).toBe('');
+    expect(r.stderr).toContain(message);
+    expect(r.stderr).not.toContain(TOKEN);
+  });
+
+  it('rejects other options and unsafe directories with exit code 2', () => {
+    for (const args of [['--url', 'https://x'], ['--dir', 'relative'], ['--dir', '/opt/$(id)'], ['--dir']]) {
+      const r = token(args, {});
+      expect(r.status, args.join(' ')).toBe(2);
+      expect(r.stdout).toBe('');
+    }
   });
 });
 
