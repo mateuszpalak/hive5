@@ -6,6 +6,7 @@ import { buildRunnerInstallPromptCommand, buildRunnerPairCommand, type Device, t
 import { api, formatTime, platform, useSession, vpsHostSchema, type HostRunnerSlotProps } from '@/shell';
 import { Badge, Button, Card, cn, ConfirmDialog, Field, Input, Spinner, toast } from '@/ui';
 import { addVpsReducer, pairedDevice, tokenProblem, type AddVpsState } from './add-vps';
+import { DeviceClaudeLogin } from './ProviderLogin';
 import { useDevices } from './api';
 import { hostRunnerMessages } from './host-runner.messages';
 import { pairCodeMessages } from './pair-code.messages';
@@ -134,7 +135,7 @@ function ClaimHost({ info, className, onOther }: { info: HostRunnerInfo; classNa
 
   let body: React.ReactNode;
   if (device?.online) {
-    body = <Connected deviceId={device.id} name={device.name} os={device.os} />;
+    body = <Connected device={device} />;
   } else if (info.state === 'claimed') {
     body = <StatusLine text={t('wait.online', { name: device?.name ?? info.name ?? '' })} />;
   } else if (info.state === 'connecting') {
@@ -289,9 +290,10 @@ function HostRunnerInstall({ className, desktop = platform.vps.available, note }
 
   let body: React.ReactNode;
   if (codeDevice) {
-    body = <Connected deviceId={codeDevice.id} name={codeDevice.name} os={codeDevice.os} />;
+    // the live row (online state, `providerLogin`) once the device list has it
+    body = <Connected device={devices.data?.find((d) => d.id === codeDevice.id) ?? codeDevice} />;
   } else if (install && device?.online) {
-    body = <Connected deviceId={device.id} name={device.name} os={device.os} />;
+    body = <Connected device={device} />;
   } else if (byCode) {
     let command: string | null = null;
     try {
@@ -475,8 +477,13 @@ function HostRunnerInstall({ className, desktop = platform.vps.available, note }
   );
 }
 
-/** the host is online: the provider login as the runner user, until the device reports it */
-function Connected({ deviceId, name, os }: { deviceId: string; name: string; os: string }) {
+/**
+ * the host is online: the provider login as the runner user, until the device reports it. A host
+ * whose hive5-core drives the login from Hive5 (PLQ-589) gets the button; the terminal command
+ * stays as the fallback.
+ */
+function Connected({ device }: { device: Pick<Device, 'id' | 'name' | 'os' | 'online' | 'providerLogin'> }) {
+  const { id: deviceId, name, os } = device;
   const { user } = useSession();
   const status = useQuery({
     queryKey: ['runners', 'host-login', user.id, deviceId] as const,
@@ -497,8 +504,13 @@ function Connected({ deviceId, name, os }: { deviceId: string; name: string; os:
       </p>
       <ol className="list-decimal space-y-3 pl-5">
         <li className="space-y-1.5">
-          <p>{t('step.login')}</p>
-          <CopyField text={HOST_LOGIN_COMMAND} />
+          <p>{device.providerLogin ? t('step.loginRemote') : t('step.login')}</p>
+          <DeviceClaudeLogin device={device} signedIn={signedIn} />
+          {device.providerLogin ? (
+            <p className="text-xs text-muted">{rich('login.terminal', { command: <code className="font-mono">{HOST_LOGIN_COMMAND}</code> })}</p>
+          ) : (
+            <CopyField text={HOST_LOGIN_COMMAND} />
+          )}
           <p className="flex flex-wrap items-center gap-2" role="status">
             {signedIn ? (
               <Badge tone="success">
@@ -512,7 +524,7 @@ function Connected({ deviceId, name, os }: { deviceId: string; name: string; os:
             )}
             {!signedIn && login?.error && <span className="text-xs text-muted">{login.error}</span>}
           </p>
-          {!signedIn && <p className="text-xs text-muted">{rich('login.help', { command: <code className="font-mono">{HOST_RESTART_COMMAND}</code> })}</p>}
+          {!signedIn && !device.providerLogin && <p className="text-xs text-muted">{rich('login.help', { command: <code className="font-mono">{HOST_RESTART_COMMAND}</code> })}</p>}
         </li>
         <li>{t('step.repos')}</li>
       </ol>

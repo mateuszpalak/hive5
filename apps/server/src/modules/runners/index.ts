@@ -7,6 +7,11 @@ import {
   CLAUDE_SESSION_ID_RE,
   DEVICE_TOKEN_PREFIX,
   importClaudeSessionBodySchema,
+  deviceProviderLoginCompleteBodySchema,
+  deviceProviderLoginStartBodySchema,
+  normalizeDeviceLoginCode,
+  type DeviceProviderLoginCompleteResponse,
+  type DeviceProviderLoginStartResponse,
   localLiveAttachRequestSchema,
   localSessionScreenQuerySchema,
   localSessionsQuerySchema,
@@ -89,6 +94,8 @@ export type RunnersServiceImpl = RunnersService & Required<Pick<RunnersService, 
  *   POST   /api/runners/local-sessions/:id/live/:attachId/input|resize|keepalive, DELETE …/live/:attachId
  *   GET    /api/runners/devices/:id/claude-sessions                 Claude Code CLI conversations on the caller's own device (PLQ-436)
  *   POST   /api/runners/devices/:id/claude-sessions/:sessionId/import { agentId } → a read-only DM tab with the agent
+ *   POST   /api/runners/devices/:id/provider-login { provider } → { loginId, url, expiresAt }: sign the caller's own device in to Claude (PLQ-589)
+ *   POST   /api/runners/devices/:id/provider-login/:loginId/complete { code }, DELETE …/provider-login/:loginId (cancel)
  *   POST   /api/runners/pairings                   device-code pairing: runner asks (no auth, rate limited)
  *   GET    /api/runners/pairings/:userCode         what is being paired (for the confirmation)
  *   POST   /api/runners/pairings/approve|deny      the logged-in user decides { userCode, name? }
@@ -110,7 +117,11 @@ export async function register(ctx: ModuleContext): Promise<void> {
   const repo = new DevicesRepo(ctx.db);
   const hashToken = (token: string) => hmac(ctx.config.sessionSecret, `device:${token}`);
 
-  const view = (d: DeviceRecord): Device => ({ ...d, online: hub.isOnline(d.id), sandboxStatus: hub.sandboxStatusOf(d.id) });
+  const view = (d: DeviceRecord): Device => {
+    const online = hub.isOnline(d.id);
+    // PLQ-589: whether the owner can sign the device in from Hive5 (known only while it is online)
+    return { ...d, online, sandboxStatus: hub.sandboxStatusOf(d.id), providerLogin: online ? hub.supportsFeature(d.id, 'provider_login') : null };
+  };
 
   async function audienceOf(d: DeviceRecord): Promise<Id[]> {
     const admins = (await ctx.identity.listMembers(d.orgId)).filter((m) => m.role !== 'member').map((m) => m.userId);
@@ -559,6 +570,63 @@ export async function register(ctx: ModuleContext): Promise<void> {
       return { ...out, truncated: transcript.truncated };
     },
   );
+
+  // PLQ-589 (D64 f1 4a, D60): the owner signs their own device in to Claude from Hive5. The CLI
+  // runs on the device as its user; only the sign-in URL and the pasted code pass through here
+  // (neither is logged or stored), the credentials stay on the device. The device then reports
+  // its login (`device.providers`).
+  const loginParams = z.object({ id: z.string().uuid(), loginId: z.string().uuid() });
+  async function ownLoginDevice(req: FastifyRequest, id: Id, online = true): Promise<{ device: DeviceRecord; userId: Id; orgId: Id }> {
+    const org = ctx.auth.org(req);
+    const user = ctx.auth.user(req);
+    const device = await loadDevice(org.id, id);
+    if (device.ownerId !== user.id) throw forbidden(sm('onlyDeviceOwnerSignsIn'));
+    if (online && !hub.isOnline(id)) throw badRequest(sm('deviceOfflineLogin'), { reason: 'offline' });
+    if (online && !hub.supportsFeature(id, 'provider_login')) throw badRequest(sm('deviceCoreOutdatedLogin'), { reason: 'outdated' });
+    return { device, userId: user.id, orgId: org.id };
+  }
+
+  ctx.app.post('/devices/:id/provider-login', { ...member, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req): Promise<DeviceProviderLoginStartResponse> => {
+    const { id } = idParams.parse(req.params);
+    const { provider } = deviceProviderLoginStartBodySchema.parse(req.body ?? {});
+    const { device, userId, orgId } = await ownLoginDevice(req, id);
+    const step = await hub.loginStart(device.id, userId, provider);
+    if (!step.ok) {
+      if (step.code === 'offline') throw badRequest(sm('deviceOfflineLogin'), { reason: step.code });
+      if (step.code === 'outdated') throw badRequest(sm('deviceCoreOutdatedLogin'), { reason: step.code });
+      throw badRequest(step.error, { reason: step.code });
+    }
+    await ctx.audit({ orgId, actor: { kind: 'user', id: userId }, action: 'runner.device.provider_login.started', target: device.id, data: { provider } });
+    return { loginId: step.loginId, provider, url: step.url, expiresAt: step.expiresAt };
+  });
+
+  ctx.app.post(
+    '/devices/:id/provider-login/:loginId/complete',
+    { ...member, config: { rateLimit: { max: 20, timeWindow: '1 minute' } } },
+    async (req): Promise<DeviceProviderLoginCompleteResponse> => {
+      const { id, loginId } = loginParams.parse(req.params);
+      const body = deviceProviderLoginCompleteBodySchema.parse(req.body ?? {});
+      const code = normalizeDeviceLoginCode(body.code);
+      if (!code) throw badRequest(sm('deviceLoginBadCode'), { reason: 'invalid' });
+      const { device, userId, orgId } = await ownLoginDevice(req, id);
+      const step = await hub.loginComplete(device.id, userId, loginId, code);
+      await ctx.audit({
+        orgId,
+        actor: { kind: 'user', id: userId },
+        action: step.ok ? 'runner.device.provider_login.completed' : 'runner.device.provider_login.failed',
+        target: device.id,
+        data: step.ok ? {} : { reason: step.code },
+      });
+      if (!step.ok) throw badRequest(step.code === 'offline' ? sm('deviceOfflineLogin') : step.error, { reason: step.code });
+      return { ok: true };
+    },
+  );
+
+  ctx.app.delete('/devices/:id/provider-login/:loginId', member, async (req) => {
+    const { id, loginId } = loginParams.parse(req.params);
+    const { device, userId } = await ownLoginDevice(req, id, false);
+    return { cancelled: hub.loginCancel(device.id, userId, loginId) };
+  });
 
   // D60 (c1): a device runs only its owner's runs, so sharing one is no longer offered. Existing
   // shares grant nothing; the owner (or the person) can still remove them.
