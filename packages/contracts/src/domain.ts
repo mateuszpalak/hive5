@@ -610,7 +610,7 @@ export interface AgentRun {
    */
   projectId?: Id | null;
   /**
-   * PLQ-607 (D11, PLQ-604): the viewer is not a participant of the run and sees it without its
+   * PLQ-607 (D66): the viewer is not a participant of the run and sees it without its
    * content (empty prompt, no result, no title). Absent = the viewer reads the whole run.
    */
   privateView?: RunPrivateView;

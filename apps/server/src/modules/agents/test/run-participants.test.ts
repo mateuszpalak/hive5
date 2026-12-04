@@ -6,7 +6,7 @@ import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 import { redactRun, runAccessLevelWith, type RunAccessDeps, type RunAccessTarget } from '../access.ts';
 
 /**
- * PLQ-607 (PLQ-604 a2, b1, c1, d1; D11 generalised): the content of a run is for its participants
+ * PLQ-607 (D66 a2, b1, c1, d1): the content of a run is for its participants
  * (the person who started it, the executor, the members of the DM it ran in); admins and the
  * agent's owner see status, error, usage and cost; readers of the channel and org members (for
  * task / workflow / automation runs) see that it ran; nobody else sees anything.

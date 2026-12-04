@@ -1365,7 +1365,7 @@ export class RunManager {
     await this.refreshAgentStatus(agent.id, { runId, finishedTurn: true, reason: status === 'succeeded' ? null : status });
     // PLQ-429: a turn that changed the task worktree becomes the next version of its result review
     await this.#d.reviews?.completeRun(runId).catch((err: unknown) => ctx.log.warn({ err, runId }, 'result review failed'));
-    // PLQ-607 (D11, PLQ-604): the result reaches the run's participants only, never the whole org
+    // PLQ-607 (D66): the result reaches the run's participants only, never the whole org
     // (others see the agent's status change: `agent.status.changed` carries no content)
     const channelId = typeof options.context.channelId === 'string' ? options.context.channelId : null;
     await ctx.bus.emit('agent.run.finished', { runId, agentId: agent.id, status, result, error }, { audience: { users: participants } });
