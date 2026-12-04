@@ -55,8 +55,8 @@ export function ChatReviewCard({ runId }: AgentReplySlotProps) {
 }
 
 /** The run page's review: a summary line above the tabs and the panel itself. */
-export function useRunPageReview(runId: string): ResultReview | null {
-  return useRunReview(runId).data ?? null;
+export function useRunPageReview(runId: string, enabled = true): ResultReview | null {
+  return useRunReview(runId, enabled).data ?? null;
 }
 
 export function RunReviewSummary({ review, onOpen }: { review: ResultReview; onOpen: () => void }) {

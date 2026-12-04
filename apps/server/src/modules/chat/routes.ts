@@ -112,7 +112,11 @@ export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunn
 
   app.get('/directory', member, async (req) => {
     const org = auth.org(req);
-    const [users, agents] = await Promise.all([chat.listUsers(org.id), chat.listAgents(org.id, { fresh: true })]);
+    const [users, all] = await Promise.all([chat.listUsers(org.id), chat.listAgents(org.id, { fresh: true })]);
+    // PLQ-607: a status line set by a run is shown only to those who may read that run
+    const runs = ctx.services.optional('agents');
+    const userId = auth.user(req).id;
+    const agents = await Promise.all(all.map(async (a) => (a.statusLine?.runId && !(runs && (await runs.canReadRun(userId, a.statusLine.runId).catch(() => false))) ? { ...a, statusLine: null } : a)));
     return { users, agents };
   });
 

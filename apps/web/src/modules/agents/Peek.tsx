@@ -6,7 +6,7 @@ import { useWsEvent, useWsTopic } from '@/shell';
 import { Button, Markdown, Spinner, StatusText, agentStatus, usePresence } from '@/ui';
 import { useAgentRuns, useMarkSeen } from './api';
 import { RunStatusBadge } from './components';
-import { relativeTime } from './format';
+import { relativeTime, runTitle } from './format';
 import type { AgentDetails } from './types';
 import { agentsMessages } from './messages';
 
@@ -124,7 +124,8 @@ function PeekBody({ agent, onClose }: { agent: AgentDetails; onClose: () => void
   const live = latest && !latest.finishedAt ? latest.id : null;
   const [streamed, setStreamed] = useState('');
   useEffect(() => setStreamed(''), [live]);
-  useWsTopic(live ? `agent.run:${live}` : null);
+  // PLQ-607: the live stream of a run is for its participants only
+  useWsTopic(live && !latest?.privateView ? `agent.run:${live}` : null);
   useWsEvent(
     'agent.run.event',
     (p) => {
@@ -156,7 +157,7 @@ function PeekBody({ agent, onClose }: { agent: AgentDetails; onClose: () => void
         </p>
       )}
       <p className="line-clamp-2 text-xs text-muted">
-        {relativeTime(latest.startedAt)} · {latest.prompt}
+        {relativeTime(latest.startedAt)} · {runTitle(latest, 300)}
       </p>
       <div className="max-h-56 overflow-y-auto rounded-lg bg-surface-2 px-3 py-2 text-sm">
         {text ? <Markdown>{tail(text)}</Markdown> : <p className="text-muted">{live ? t('peek.working') : t('peek.noResult')}</p>}
