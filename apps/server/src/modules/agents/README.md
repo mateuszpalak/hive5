@@ -34,8 +34,8 @@ Agents (PLAN §4) and users' AI accounts (PLAN §5): agent definitions, working/
   (resume the provider session of the previous run with the same key, agent and user), `runnerTarget` (`server` | `my-device` | `device:<id>`).
 - **Run project** (PLQ-609, migration 284): `agent_runs.project_id` is set when a run starts (`run-project.ts`
   `resolveRunProject`): the run's own `projectId`, else the task's, the workflow run's or the chat channel's project
-  (only a project of the run's organization; null = no project). It only records where the run belongs: the context,
-  tools and read access stay as they are. `GET /api/agents/runs` and `GET /api/agents/:id/runs` take
+  (only a project of the run's organization; null = no project). The context and read access stay as they are; the
+  Hive5 tools stay inside the project (PLQ-614, below). `GET /api/agents/runs` and `GET /api/agents/:id/runs` take
   `?projectId=<id>` or `?projectId=none`; the web lists default to the top bar project (`useProjectScope` in the shell).
 - **Provider and model per run** (PLQ-539): `runAgent({ provider?, model? })` runs one run on another provider / model
   than the agent's settings (`run-model.ts`). An override is checked against the provider's manifest (unknown or
@@ -216,11 +216,30 @@ trigger "agent run finished", other modules). Rule table: `docs/ARCHITECTURE.md`
   only (`agent.status.changed` carries no content and still goes to the org). A status line set by
   a run is shown in the agent list, agent page and chat directory only to who may read that run.
 - `dashboard.ts`: the result / error snippet of a finished run only for its participants.
-- `runSharedWith(db, run, userId)` is the one hook for explicit shares (later PR, migration 285).
-- Later PR: sharing a run with a person or a channel (migration 285) through that hook.
+- Tool approvals (PLQ-616): `agent.approval.requested` / `.decided` with the tool input go to
+  `runParticipants` only; org admins (who may decide, D5 / D17 unchanged) and the members of the
+  conversation the run answered in get the same event through `redactApproval` (tool, title, risk
+  chips; no `input`, no `detail`); nobody else in the org hears about it. `GET /approvals?all=1`,
+  `GET /approvals/channel/:id` and the answer of `POST /approvals/:id` show the input only to who
+  may read the run's content.
+- `runSharedWith` is the one hook for explicit shares. PLQ-615 (migration 285, `run-shares.ts`):
+  `agent_run_shares` holds one row per target, a person (`shared_with_user_id`) or a channel
+  (`channel_id`). A person share grants that person the content; a channel share grants whoever
+  reads that channel at the time of the check (leaving the channel ends it). A run from a DM /
+  group DM is never shared: the routes refuse it and `runAccessLevelWith` ignores a share there
+  (D11). Lists load the shares of a page in one query. Routes: `GET /runs/:id/shares` (anyone with
+  the content; `canShare`, `blocked: 'direct'`, the run's own channel for "Share with #channel"),
+  `POST /runs/:id/shares {userId} | {channelId}` (a person of the org, or a channel of the org the
+  sharer reads; idempotent per target) and `DELETE /runs/:id/shares/:shareId`, both only for the
+  acting user or the executor, audited as `agent.run.shared` / `agent.run.unshared`. Web:
+  `run-share.tsx`, "Share" in the run page header.
 - PLQ-609: `agent_runs.project_id` (migration 284, backfilled) and `listRuns` filtered by project.
-- Later PR: in a project run the task tools act only in that project and `post_message` only in
-  the run's conversation and channels of that project or without one.
+- PLQ-614: in a project run (`agent_runs.project_id`, read once per run by `tool-project.ts`
+  `runProjectLoader`) `get_task`, `create_task` and `update_task` act only on tasks of that project
+  (`create_task` defaults to it), and `post_message` writes only in the run's own conversation, in
+  channels of that project and in channels without a project. A refusal is a tool error naming the
+  project. A run without a project keeps the old behaviour; knowledge, memories and the code index
+  stay org-wide (D66 f1).
 - PLQ-610: `remember` / `recall` store and rank by project and source run; a `remember about=agent`
   from a DM waits for the requester's confirmation (amends D10).
 
@@ -318,8 +337,8 @@ and agent pages and in the agents overview; Dashboard and Inbox show the same ri
 - **In the chat**: `GET /api/agents/approvals/channel/:channelId` lists the approvals (pending and decided, newest
   100) of runs whose `context.channelId` is the channel, with `chat: {threadId, triggerMessageId, conversationId}`.
   The web slot `chat.message.after` renders them under the agent's reply to that trigger. Every reader of the
-  channel sees the card and its outcome; `input` and `detail` are withheld from people who may not decide (the run
-  may have used the acting user's private memory). Decided cards collapse to a one-line outcome.
+  channel sees the card and its outcome; `input` and `detail` are withheld from people who may not read the run's
+  content, admins included (PLQ-616, D66). Decided cards collapse to a one-line outcome.
 - **Workflow gates** posted into a chat (`metadata.kind = 'workflow_approval'`) get only a summary card with
   "Open and decide": gates are decided on their run page (rules, checklist, other approvers).
 - **Risk traits** (`@hive/contracts` `approvalRisk`, computed by the server for chat cards and dashboard refs):
