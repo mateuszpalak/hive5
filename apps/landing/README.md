@@ -141,7 +141,9 @@ The full release steps (who builds, versions, the desktop sidecar, the checksum)
 End-to-end test of `runner.sh` against a throwaway server (never a real one; ALLOW_DEV_LOGIN=1, fresh
 database, a spare port): `HIVE5_TEST_SERVER=http://127.0.0.1:3591 packaging/core/test-runner-sh.sh ~/plq/hive-dist/core`
 (systemd in a Debian container, an Ubuntu container without systemd on the other architecture, a
-tampered download).
+tampered download). On a Linux host whose firewall drops container -> host traffic, run the
+throwaway server in a container on a docker network and pass it with
+`HIVE5_TEST_DOCKER_NETWORK=<net> HIVE5_TEST_SERVER_IN_DOCKER=http://<server container>:<port>`.
 
 Manual upload (what `--upload-only` runs, from `apps/landing`, for `F=hive5-<ver>-<rel>-x86_64.pkg.tar.zst`):
 
