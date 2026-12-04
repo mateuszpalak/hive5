@@ -7,6 +7,7 @@ import { activityTool, summarizeActivity, type AgentActivityRow, type AgentRunWo
 /** Idea W1: "N steps · tools · time" under an agent's reply in chat. */
 
 const get = vi.fn();
+let continueCapability: boolean | null = null;
 const handlers = new Map<string, (p: unknown) => void>();
 const topics: (string | null | undefined)[] = [];
 vi.mock('@/shell', async () => ({
@@ -16,8 +17,8 @@ vi.mock('@/shell', async () => ({
   useSession: () => ({ user: { id: 'u1' }, org: { id: 'o1' }, hasRole: () => false }),
   useWsEvent: (name: string, fn: (p: unknown) => void) => void handlers.set(name, fn),
   useWsTopic: (topic: string | null | undefined) => void topics.push(topic),
-  // PLQ-613: "Add instruction" (continue-run.test.tsx) stays off here
-  useServerCapability: () => null,
+  // PLQ-613: "Add instruction" (continue-run.test.tsx) stays off here unless a test turns it on
+  useServerCapability: () => continueCapability,
 }));
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children, to, params, ...rest }: { children: ReactNode; to: string; params: { runId: string } }) => (
@@ -214,5 +215,17 @@ describe('AgentWorkBlock', () => {
     expect(screen.queryByRole('button')).toBeNull();
     expect(topics.filter(Boolean)).toEqual([]);
     expect(get.mock.calls.some(([url]) => String(url).endsWith('/activity'))).toBe(false);
+  });
+  it('PLQ-613: the private view offers no "Add instruction" and never asks how a continuation would go', async () => {
+    continueCapability = true;
+    try {
+      summaries = { priv2: { ...summary('priv2', []), private: true } };
+      render(wrap(<AgentWorkBlock {...props('priv2')} />));
+      await screen.findByTestId('agent-work-private');
+      expect(screen.queryByText('Dodaj polecenie')).toBeNull();
+      expect(get.mock.calls.some(([url]) => String(url).endsWith('/continue'))).toBe(false);
+    } finally {
+      continueCapability = null;
+    }
   });
 });
