@@ -46,6 +46,12 @@ Per-person state lives in `dashboard_inbox_state` (migration 880): read / done /
 read items come back when they have newer activity; a snooze that ran out brings the item back
 unread.
 
+`GET /inbox/count?projectId=` is the counter on the Dashboard's Inbox tab (`InboxCountResponse`):
+the visible items (same sources, state and project scope as the list) that are unread **or** need
+action, each counted once. A decision waiting for the person stays counted after it was opened,
+until it is decided, done or snoozed; a read conversation drops out. `unread` and `needsAction` are
+the two parts. The web refetches it on `inbox.changed` and the dashboard's live events.
+
 Other routes: `POST /inbox/state`, `POST /inbox/read-all`, `GET /inbox/conversation` (messages
 for the details panel), `GET|PUT /inbox/drafts`, `POST /inbox/reminders/:id/snooze|done`.
 Replies are posted by the web straight to `POST /api/chat/channels/:id/messages`.
