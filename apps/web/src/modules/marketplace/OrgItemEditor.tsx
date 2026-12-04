@@ -1,10 +1,9 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { ArrowLeft, Columns2, Eye, PenLine, Plus, Save, Trash2, TriangleAlert, Upload } from 'lucide-react';
-import { useSession } from '@/shell';
-import { Badge, Button, ConfirmDialog, Dialog, EmptyState, Field, FullPageSpinner, Input, Markdown, Select, Tabs, Textarea, cn, toast } from '@/ui';
+import { useLeaveGuard, useSession } from '@/shell';
+import { Badge, Button, ConfirmDialog, Dialog, EmptyState, Field, FormHeader, FullPageSpinner, Input, Markdown, PageHeader, Select, Tabs, Textarea, cn, toast } from '@/ui';
 import { useDeleteOrgItem, useNewOrgItemVersion, useOrgItem, usePublishOrgItem, useSaveOrgItem } from './api';
-import { ItemIcon } from './components';
 import { CHANNEL_TEMPLATE_TYPES } from '@hive/contracts';
 import { channelTemplateCanvas, guidelineTemplate, isEditableKind, KIND_META, skillTemplate, slugify, TEMPLATE_TYPE_LABEL, type EditableKind } from './lib';
 import type { OrgItemEditable, OrgItemInput } from './types';
@@ -230,6 +229,9 @@ function Editor({ kind, item }: { kind: EditableKind; item?: OrgItemEditable }) 
   const dirty = useMemo(() => JSON.stringify(state) !== JSON.stringify(initialEditorState(kind, item)), [state, kind, item]);
   const set = <K extends keyof EditorState>(key: K, value: EditorState[K]) => setState((s) => ({ ...s, [key]: value }));
   const meta = KIND_META[kind];
+  // D63: leaving with unsaved changes asks first
+  const guard = useLeaveGuard(!readOnly && canEdit && dirty);
+  const leave = () => void navigate({ to: '/marketplace', search: { tab: 'mine' } });
 
   const persist = async (): Promise<OrgItemEditable | null> => {
     setShowErrors(true);
@@ -250,7 +252,10 @@ function Editor({ kind, item }: { kind: EditableKind; item?: OrgItemEditable }) 
     const saved = await persist();
     if (!saved) return;
     toast.success(tr('draftSaved'), { description: `${saved.slug}@${saved.version}` });
-    if (!item) void navigate({ to: '/marketplace/edit/$id', params: { id: saved.id }, replace: true });
+    if (!item) {
+      guard.allowLeave();
+      void navigate({ to: '/marketplace/edit/$id', params: { id: saved.id }, replace: true });
+    }
   };
 
   const onPublish = async () => {
@@ -260,6 +265,7 @@ function Editor({ kind, item }: { kind: EditableKind; item?: OrgItemEditable }) 
       const published = await publish.mutateAsync({ id: saved.id, notes });
       toast.success(tr('publishedToTheOrganizationS'), { description: tr('anAdminCanInstallIt', { name: published.name, version: published.version }) });
       setPublishOpen(false);
+      guard.allowLeave();
       void navigate({ to: '/marketplace/item/$kind/$slug', params: { kind, slug: published.slug } });
     } catch (err) {
       toast.error(tr('couldNotPublish'), { description: (err as Error).message });
@@ -289,32 +295,63 @@ function Editor({ kind, item }: { kind: EditableKind; item?: OrgItemEditable }) 
     />
   );
 
-  return (
-    <div className="mx-auto w-full max-w-6xl px-4 py-4 sm:px-6 sm:py-6">
-      <Link to="/marketplace" search={{ tab: 'mine' }} className="mb-4 inline-flex items-center gap-1 text-sm text-muted hover:text-fg">
-        <ArrowLeft className="size-4" />
-        {tr('myItems')}
-      </Link>
+  const title = item ? state.name || item.name : kind === 'skill' ? tr('newSkill') : kind === 'channel-template' ? tr('newChannelTemplate') : tr('newRules');
+  const subtitle = (
+    <>
+      {meta.label} · <span className="font-mono">{slug || '…'}</span>
+      {item && (
+        <>
+          {' '}
+          · {tr('versionWord')} <span className="font-mono">{item.version}</span>
+        </>
+      )}
+    </>
+  );
+  const statusChip = item && <Badge tone={item.status === 'draft' ? 'info' : 'success'}>{item.status === 'draft' ? tr('draft') : tr('published')}</Badge>;
+  const editable = !readOnly && canEdit;
 
-      <div className="mb-5 flex flex-wrap items-center gap-3">
-        <ItemIcon kind={kind} icon={state.icon || null} />
-        <div className="min-w-0 flex-1">
-          <h1 className="truncate text-xl font-semibold">
-            {item ? state.name || item.name : kind === 'skill' ? tr('newSkill') : kind === 'channel-template' ? tr('newChannelTemplate') : tr('newRules')}
-          </h1>
-          <p className="text-xs text-muted">
-            {meta.label} · <span className="font-mono">{slug || '…'}</span>
-            {item && (
-              <>
-                {' '}
-                · {tr('versionWord')} <span className="font-mono">{item.version}</span>
-              </>
-            )}
-          </p>
-        </div>
-        {item && <Badge tone={item.status === 'draft' ? 'info' : 'success'}>{item.status === 'draft' ? tr('draft') : tr('published')}</Badge>}
-        {readOnly
-          ? canEdit && (
+  return (
+    <div className="flex h-full flex-col">
+      {editable ? (
+        <FormHeader
+          title={title}
+          description={subtitle}
+          status={statusChip}
+          backLabel={tr('myItems')}
+          onCancel={leave}
+          secondary={
+            <Button variant="outline" icon={<Save className="size-4" />} onClick={() => void onSave()} loading={save.isPending && !publishOpen} disabled={!!item && !dirty}>
+              <span className="max-sm:sr-only">{tr('saveDraft')}</span>
+            </Button>
+          }
+          primary={{
+            label: tr('publishEllipsis'),
+            icon: <Upload className="size-4" />,
+            onClick: () => {
+              setShowErrors(true);
+              if (valid) setPublishOpen(true);
+              else toast.error(tr('fixTheErrorsInThe'));
+            },
+          }}
+          more={item ? [{ label: tr('deleteDraft'), icon: <Trash2 className="size-4" />, danger: true, onSelect: () => setDeleteOpen(true) }] : undefined}
+        />
+      ) : (
+        <PageHeader
+          icon={
+            <Link to="/marketplace" search={{ tab: 'mine' }} aria-label={tr('myItems')} title={tr('myItems')}>
+              <ArrowLeft />
+            </Link>
+          }
+          title={
+            <span className="flex min-w-0 items-center gap-2">
+              <span className="truncate">{title}</span>
+              {statusChip}
+            </span>
+          }
+          description={subtitle}
+          actions={
+            readOnly &&
+            canEdit && (
               <Button
                 variant="primary"
                 icon={<Plus className="size-4" />}
@@ -332,101 +369,83 @@ function Editor({ kind, item }: { kind: EditableKind; item?: OrgItemEditable }) 
                 {tr('newVersion')}
               </Button>
             )
-          : canEdit && (
-              <div className="flex flex-wrap gap-2">
-                {item && (
-                  <Button variant="ghost" icon={<Trash2 className="size-4" />} onClick={() => setDeleteOpen(true)} aria-label={tr('deleteDraft')}>
-                    <span className="hidden sm:inline">{tr('deleteDraft')}</span>
-                  </Button>
+          }
+        />
+      )}
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto w-full max-w-6xl px-4 py-4 sm:px-6 sm:py-6">
+          {readOnly && <p className="mb-4 rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm text-muted">{tr('aPublishedVersionIsImmutable')}</p>}
+
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
+            <fieldset disabled={readOnly || !canEdit} className="space-y-4">
+              <Field label={tr('name')} error={showErrors ? errors.name : undefined}>
+                {(p) => (
+                  <Input
+                    {...p}
+                    value={state.name}
+                    onChange={(e) => set('name', e.target.value)}
+                    placeholder={kind === 'skill' ? tr('namePlaceholder.skill') : kind === 'channel-template' ? tr('namePlaceholder.template') : tr('namePlaceholder.guideline')}
+                  />
                 )}
-                <Button variant="outline" icon={<Save className="size-4" />} onClick={() => void onSave()} loading={save.isPending && !publishOpen} disabled={!!item && !dirty}>
-                  {tr('saveDraft')}
-                </Button>
-                <Button
-                  variant="primary"
-                  icon={<Upload className="size-4" />}
-                  onClick={() => {
-                    setShowErrors(true);
-                    if (valid) setPublishOpen(true);
-                    else toast.error(tr('fixTheErrorsInThe'));
-                  }}
-                >
-                  {tr('publishToTheOrganizationS')}
-                </Button>
+              </Field>
+              <Field label={tr('slug')} help={item ? tr('theSlugDoesNotChange') : tr('theIdentifierUsedByAgents')} error={showErrors ? errors.slug : undefined}>
+                {(p) => <Input {...p} className="font-mono" value={slug} disabled={!!item} onChange={(e) => setState((s) => ({ ...s, slug: e.target.value.toLowerCase(), slugTouched: true }))} />}
+              </Field>
+              <Field
+                label={kind === 'skill' ? tr('descriptionWhenToUse') : tr('description')}
+                help={kind === 'skill' ? tr('goesIntoTheSkillMd') : undefined}
+                error={showErrors ? errors.description : undefined}
+              >
+                {(p) => <Textarea {...p} rows={4} value={state.description} onChange={(e) => set('description', e.target.value)} />}
+              </Field>
+              <div className="grid grid-cols-[1fr_5rem] gap-3">
+                <Field label={tr('category')}>
+                  {(p) => (
+                    <Select {...p} value={state.category} onChange={(e) => set('category', e.target.value)}>
+                      {['engineering', 'product', 'quality', 'security', 'team', 'guidelines', 'general'].map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </Select>
+                  )}
+                </Field>
+                <Field label={tr('icon')}>{(p) => <Input {...p} value={state.icon} maxLength={8} placeholder="🧩" onChange={(e) => set('icon', e.target.value)} />}</Field>
               </div>
-            )}
-      </div>
-
-      {readOnly && <p className="mb-4 rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm text-muted">{tr('aPublishedVersionIsImmutable')}</p>}
-
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
-        <fieldset disabled={readOnly || !canEdit} className="space-y-4">
-          <Field label={tr('name')} error={showErrors ? errors.name : undefined}>
-            {(p) => (
-              <Input
-                {...p}
-                value={state.name}
-                onChange={(e) => set('name', e.target.value)}
-                placeholder={kind === 'skill' ? tr('namePlaceholder.skill') : kind === 'channel-template' ? tr('namePlaceholder.template') : tr('namePlaceholder.guideline')}
-              />
-            )}
-          </Field>
-          <Field label={tr('slug')} help={item ? tr('theSlugDoesNotChange') : tr('theIdentifierUsedByAgents')} error={showErrors ? errors.slug : undefined}>
-            {(p) => <Input {...p} className="font-mono" value={slug} disabled={!!item} onChange={(e) => setState((s) => ({ ...s, slug: e.target.value.toLowerCase(), slugTouched: true }))} />}
-          </Field>
-          <Field
-            label={kind === 'skill' ? tr('descriptionWhenToUse') : tr('description')}
-            help={kind === 'skill' ? tr('goesIntoTheSkillMd') : undefined}
-            error={showErrors ? errors.description : undefined}
-          >
-            {(p) => <Textarea {...p} rows={4} value={state.description} onChange={(e) => set('description', e.target.value)} />}
-          </Field>
-          <div className="grid grid-cols-[1fr_5rem] gap-3">
-            <Field label={tr('category')}>
-              {(p) => (
-                <Select {...p} value={state.category} onChange={(e) => set('category', e.target.value)}>
-                  {['engineering', 'product', 'quality', 'security', 'team', 'guidelines', 'general'].map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </Select>
+              <Field label={tr('tags')} help={tr('commaSeparated')}>
+                {(p) => <Input {...p} value={state.tags} onChange={(e) => set('tags', e.target.value)} placeholder="review, sql" />}
+              </Field>
+              {kind === 'guideline' && (
+                <Field label={tr('appliesTo')} help={tr('languagesOrAreasEG')}>
+                  {(p) => <Input {...p} value={state.appliesTo} onChange={(e) => set('appliesTo', e.target.value)} />}
+                </Field>
               )}
-            </Field>
-            <Field label={tr('icon')}>{(p) => <Input {...p} value={state.icon} maxLength={8} placeholder="🧩" onChange={(e) => set('icon', e.target.value)} />}</Field>
-          </div>
-          <Field label={tr('tags')} help={tr('commaSeparated')}>
-            {(p) => <Input {...p} value={state.tags} onChange={(e) => set('tags', e.target.value)} placeholder="review, sql" />}
-          </Field>
-          {kind === 'guideline' && (
-            <Field label={tr('appliesTo')} help={tr('languagesOrAreasEG')}>
-              {(p) => <Input {...p} value={state.appliesTo} onChange={(e) => set('appliesTo', e.target.value)} />}
-            </Field>
-          )}
-          {kind === 'channel-template' && <TemplateFieldsForm tpl={state.tpl} errors={showErrors ? errors : {}} onChange={(tpl) => set('tpl', tpl)} />}
-        </fieldset>
+              {kind === 'channel-template' && <TemplateFieldsForm tpl={state.tpl} errors={showErrors ? errors : {}} onChange={(tpl) => set('tpl', tpl)} />}
+            </fieldset>
 
-        <div className="min-w-0 space-y-2">
-          <div className="flex items-center gap-2">
-            <span className="text-sm font-medium">{kind === 'skill' ? 'SKILL.md' : kind === 'channel-template' ? tr('canvasMdTheStartingDocument') : 'GUIDELINE.md'}</span>
-            <Tabs
-              className="ml-auto"
-              variant="pill"
-              value={mode}
-              onChange={setMode}
-              items={[
-                { id: 'write', label: tr('edit2'), icon: <PenLine /> },
-                { id: 'preview', label: tr('preview'), icon: <Eye /> },
-                { id: 'split', label: tr('sideBySide'), icon: <Columns2 /> },
-              ]}
-            />
+            <div className="min-w-0 space-y-2">
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-medium">{kind === 'skill' ? 'SKILL.md' : kind === 'channel-template' ? tr('canvasMdTheStartingDocument') : 'GUIDELINE.md'}</span>
+                <Tabs
+                  className="ml-auto"
+                  variant="pill"
+                  value={mode}
+                  onChange={setMode}
+                  items={[
+                    { id: 'write', label: tr('edit2'), icon: <PenLine /> },
+                    { id: 'preview', label: tr('preview'), icon: <Eye /> },
+                    { id: 'split', label: tr('sideBySide'), icon: <Columns2 /> },
+                  ]}
+                />
+              </div>
+              {showErrors && errors.content && <p className="text-xs text-danger">{errors.content}</p>}
+              <div className={cn('grid gap-3', mode === 'split' && 'xl:grid-cols-2')}>
+                {mode !== 'preview' && editor}
+                {mode !== 'write' && <div className={cn(mode === 'split' && 'hidden xl:block')}>{preview}</div>}
+              </div>
+              {kind === 'skill' && <p className="text-xs text-muted">{tr('theFrontmatterNameDescriptionIs')}</p>}
+            </div>
           </div>
-          {showErrors && errors.content && <p className="text-xs text-danger">{errors.content}</p>}
-          <div className={cn('grid gap-3', mode === 'split' && 'xl:grid-cols-2')}>
-            {mode !== 'preview' && editor}
-            {mode !== 'write' && <div className={cn(mode === 'split' && 'hidden xl:block')}>{preview}</div>}
-          </div>
-          {kind === 'skill' && <p className="text-xs text-muted">{tr('theFrontmatterNameDescriptionIs')}</p>}
         </div>
       </div>
 
@@ -466,6 +485,7 @@ function Editor({ kind, item }: { kind: EditableKind; item?: OrgItemEditable }) 
             {
               onSuccess: () => {
                 toast.success(tr('draftDeleted'));
+                guard.allowLeave();
                 void navigate({ to: '/marketplace', search: { tab: 'mine' } });
               },
               onError: (err) => toast.error(tr('couldNotDelete'), { description: (err as Error).message }),
@@ -473,6 +493,7 @@ function Editor({ kind, item }: { kind: EditableKind; item?: OrgItemEditable }) 
           )
         }
       />
+      {guard.dialog}
     </div>
   );
 }

@@ -231,7 +231,7 @@ export function AgentSetupEditor({ agent, step, onClose, onSaved }: { agent: Age
           >
             {tr('allSettings')}
           </Button>
-          <Button variant="outline" onClick={onClose}>
+          <Button variant="ghost" onClick={onClose}>
             {tr('cancel')}
           </Button>
           <Button variant="primary" loading={save.isPending} onClick={submit}>
