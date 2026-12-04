@@ -100,3 +100,24 @@ export function buildRunnerInstallCommand(args: RunnerInstallArgs, scriptUrl: st
   const env = Object.entries(runnerInstallEnv(args)).map(([k, v]) => `${k}=${shellQuote(v)}`);
   return [`curl -fsSL ${shellQuote(scriptUrl)} | sudo`, ...env, 'sh -s --', ...runnerInstallFlags(args).map(shellQuote)].join(' ');
 }
+
+/**
+ * PLQ-580: a copy-paste command that contains **no secret**: it downloads runner.sh, asks for the
+ * pairing token on the terminal with the shell's `read` builtin and pipes it to `--token-stdin`
+ * with the `printf` builtin. The token therefore lands in neither the shell history nor any
+ * process's arguments (`curl | sh` cannot take the token on stdin: there stdin is the script).
+ * Works in sh, bash and zsh. The person pastes the token from the screen when asked.
+ */
+export function buildRunnerInstallPromptCommand(
+  args: Omit<RunnerInstallArgs, 'pairingToken' | 'tailscaleAuthKey'>,
+  extraFlags: readonly string[] = [],
+  scriptUrl: string = RUNNER_INSTALL_SCRIPT_URL,
+): string {
+  const flags = [...runnerInstallFlags({ ...args, pairingToken: '' }), ...extraFlags].map(shellQuote).join(' ');
+  return [
+    `curl -fsSL ${shellQuote(scriptUrl)} -o runner.sh`,
+    `printf 'Pairing token: '`,
+    'read -r HIVE5_TOKEN',
+    `printf '%s\\n' "$HIVE5_TOKEN" | sudo sh runner.sh --token-stdin ${flags}; unset HIVE5_TOKEN`,
+  ].join(' && ');
+}

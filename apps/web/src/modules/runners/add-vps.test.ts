@@ -7,7 +7,8 @@ vi.mock('@/shell', async () => {
   return { vpsHostSchema: platform.vpsHostSchema };
 });
 
-const { addVpsReducer, commandReusable, deviceNameFrom, installCommandBody, installSteps, LOG_LINES, pairedDevice, sshAddressFor, stepState, validatePick, vpsCandidates } = await import('./add-vps');
+const { addVpsReducer, commandReusable, deviceNameFrom, installCommandBody, installSteps, LOG_LINES, pairedDevice, sshAddressFor, stepState, tokenProblem, validatePick, vpsCandidates } =
+  await import('./add-vps');
 type State = import('./add-vps').AddVpsState;
 
 const FP = `SHA256:${'A'.repeat(43)}`;
@@ -144,9 +145,9 @@ describe('Add VPS helpers', () => {
     expect(deviceNameFrom('vps 1 (prod)')).toBe('vps 1 -prod-');
     expect(deviceNameFrom('    ')).toBe('');
     const form = { host: 'root@vps-1', name: ' vps 1 ', serverUrl: 'http://hive:3560/', joinTailnet: true };
-    expect(installCommandBody(form, true)).toEqual({ name: 'vps 1', serverUrl: 'http://hive:3560', tailscale: {} });
-    expect(installCommandBody(form, false)).toEqual({ name: 'vps 1', serverUrl: 'http://hive:3560' });
-    expect(installCommandBody({ host: '', name: '', serverUrl: '', joinTailnet: false }, true)).toEqual({});
+    expect(installCommandBody(form, true)).toEqual({ useAsMyDevice: true, name: 'vps 1', serverUrl: 'http://hive:3560', tailscale: {} });
+    expect(installCommandBody(form, false)).toEqual({ useAsMyDevice: true, name: 'vps 1', serverUrl: 'http://hive:3560' });
+    expect(installCommandBody({ host: '', name: '', serverUrl: '', joinTailnet: false }, true)).toEqual({ useAsMyDevice: true });
   });
 
   it('validates the first step like the contract and Rust', () => {
@@ -170,5 +171,19 @@ describe('Add VPS helpers', () => {
     expect(pairedDevice({ deviceId: 'd1' } as never, [d])).toBe(d);
     expect(pairedDevice({ deviceId: null } as never, [d])).toBeNull();
     expect(pairedDevice(undefined, [d])).toBeNull();
+  });
+});
+
+describe('one-time token of a shown command (PLQ-580)', () => {
+  const info = (over: Partial<RunnerInstallCommandResponse['pairingToken']>) => ({ ...install().pairingToken, ...over });
+  it('active until it expires, used, or revoked; never a problem once it paired a device', () => {
+    const cmd = install();
+    expect(tokenProblem(cmd, undefined)).toBeNull();
+    expect(tokenProblem(cmd, info({}))).toBeNull();
+    expect(tokenProblem(cmd, undefined, Date.parse(cmd.pairingToken.expiresAt) + 1)).toBe('expired');
+    expect(tokenProblem(cmd, info({ status: 'expired' }))).toBe('expired');
+    expect(tokenProblem(cmd, info({ status: 'revoked' }))).toBe('revoked');
+    expect(tokenProblem(cmd, info({ status: 'used', deviceId: null }))).toBe('used');
+    expect(tokenProblem(cmd, info({ status: 'used', deviceId: 'd-1' }), Date.parse(cmd.pairingToken.expiresAt) + 1)).toBeNull();
   });
 });
