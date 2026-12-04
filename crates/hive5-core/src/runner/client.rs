@@ -1454,18 +1454,20 @@ impl Runner {
         });
     }
 
-    /// Remove what a finished run left on disk: downloaded attachments and its git worktree.
+    /// Remove what a finished run left on disk: downloaded attachments and its git worktree (whose
+    /// state is kept on a hidden ref first, PLQ-611).
     fn cleanup_run(&self, run_id: &str, kill_session: Option<String>) {
         let d = self.d.clone();
         let downloads = d.paths.downloads().join(sanitize_name(run_id));
         let worktree = self.runs.runs.get(run_id).and_then(|r| r.worktree.clone().zip(r.project_path.clone()));
+        let run_id = run_id.to_string();
         tokio::spawn(async move {
             if let Some(sid) = kill_session {
                 let _ = d.kill(&sid, None, false).await;
             }
             let _ = tokio::fs::remove_dir_all(&downloads).await;
             if let Some((wt, repo)) = worktree {
-                remove_worktree(std::path::Path::new(&repo), std::path::Path::new(&wt)).await;
+                finish_worktree(std::path::Path::new(&repo), std::path::Path::new(&wt), &run_id).await;
             }
         });
     }
@@ -1712,6 +1714,31 @@ async fn add_worktree(repo: &std::path::Path, wt: &std::path::Path) -> anyhow::R
     Ok(())
 }
 
+/// The end of a parallel run's temporary worktree (PLQ-611, §10.3): what it holds (commits on its
+/// detached HEAD, uncommitted and untracked files) goes on `refs/hive/runs/<runId>` in the shared
+/// repository, then the worktree is removed. When that cannot be saved the worktree stays on disk
+/// (a warning names it): nothing the agent wrote is deleted unsaved. Returns the saved commit.
+async fn finish_worktree(repo: &std::path::Path, wt: &std::path::Path, run_id: &str) -> Option<String> {
+    if !wt.exists() {
+        // never created (`git worktree add` failed): only the registration may need pruning
+        remove_worktree(repo, wt).await;
+        return None;
+    }
+    match crate::review_git::keep_worktree_state(wt, run_id).await {
+        Ok(saved) => {
+            if let Some(sha) = &saved {
+                tracing::info!(run = %run_id, commit = %sha, "runner: a parallel run's worktree is kept on refs/hive/runs/{run_id}");
+            }
+            remove_worktree(repo, wt).await;
+            saved
+        }
+        Err(e) => {
+            tracing::warn!(error = %e, run = %run_id, worktree = %wt.display(), "runner: could not save a parallel run's worktree; it stays on disk");
+            None
+        }
+    }
+}
+
 async fn remove_worktree(repo: &std::path::Path, wt: &std::path::Path) {
     let ok = tokio::process::Command::new("git")
         .arg("-C")
@@ -1734,10 +1761,68 @@ fn hex(bytes: &[u8]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{attachment_url, device_settings_for, github_slug, job_isolation, mapped_path, session_idempotency_key, Job, JobRepo};
+    use super::{
+        add_worktree, attachment_url, device_settings_for, finish_worktree, github_slug, job_isolation, mapped_path, session_idempotency_key, Job, JobRepo,
+    };
     use crate::workspace::IntegrationSettings;
     use serde_json::json;
     use std::collections::BTreeMap;
+
+    fn git(cwd: &std::path::Path, args: &[&str]) -> String {
+        let out = std::process::Command::new("git")
+            .arg("-C")
+            .arg(cwd)
+            .args(args)
+            .env("GIT_AUTHOR_NAME", "t")
+            .env("GIT_AUTHOR_EMAIL", "t@t")
+            .env("GIT_COMMITTER_NAME", "t")
+            .env("GIT_COMMITTER_EMAIL", "t@t")
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    }
+
+    /// PLQ-611: a parallel run's worktree is removed only after its changes are on a hidden ref
+    #[tokio::test]
+    async fn a_parallel_run_worktree_is_removed_only_after_its_changes_are_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = dir.path().join("repo");
+        std::fs::create_dir_all(&repo).unwrap();
+        git(&repo, &["init", "-q", "-b", "main"]);
+        std::fs::write(repo.join("a.txt"), "one\n").unwrap();
+        git(&repo, &["add", "."]);
+        git(&repo, &["commit", "-q", "-m", "init"]);
+
+        let wt = dir.path().join("worktrees").join("run-1");
+        add_worktree(&repo, &wt).await.unwrap();
+        std::fs::write(wt.join("a.txt"), "two\n").unwrap();
+        std::fs::write(wt.join("b.txt"), "untracked\n").unwrap();
+        let saved = finish_worktree(&repo, &wt, "run-1").await;
+        assert!(saved.is_some());
+        assert!(!wt.exists(), "the worktree is removed");
+        assert!(!git(&repo, &["worktree", "list"]).contains("run-1"));
+        assert_eq!(git(&repo, &["show", "refs/hive/runs/run-1:a.txt"]), "two");
+        assert_eq!(git(&repo, &["show", "refs/hive/runs/run-1:b.txt"]), "untracked");
+
+        // an untouched worktree leaves no ref behind
+        let clean = dir.path().join("worktrees").join("run-2");
+        add_worktree(&repo, &clean).await.unwrap();
+        assert_eq!(finish_worktree(&repo, &clean, "run-2").await, None);
+        assert!(!clean.exists());
+        assert!(git(&repo, &["for-each-ref", "refs/hive/runs/run-2"]).is_empty());
+
+        // what cannot be saved is not deleted
+        let broken = dir.path().join("worktrees").join("run-3");
+        add_worktree(&repo, &broken).await.unwrap();
+        std::fs::write(broken.join("c.txt"), "unsaved work\n").unwrap();
+        std::fs::remove_file(broken.join(".git")).unwrap();
+        assert_eq!(finish_worktree(&repo, &broken, "run-3").await, None);
+        assert!(broken.join("c.txt").exists(), "the worktree stays on disk");
+
+        // a worktree that was never created is only pruned
+        assert_eq!(finish_worktree(&repo, &dir.path().join("worktrees").join("run-4"), "run-4").await, None);
+    }
 
     #[test]
     fn device_settings_prefer_integrations_and_fall_back_to_the_old_field() {
