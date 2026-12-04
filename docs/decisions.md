@@ -1933,3 +1933,40 @@ follows in code and product), **links**.
   lists with pill filters and tabs, which also settles the "pills are non-clickable" rule of
   `docs/DESIGN.md` (clickable filters may become pills); the chat; the agent sidebar with mascots.
 - **Links:** D15 (W3 / W4 design rules), D59, D61.
+
+<a id="d69"></a>
+## D69 (2026-12-04) Section tabs and filter choices are pills; row-shaped data is a grouped list; a section's header keeps one width on every tab
+
+- **Context:** the owner, 2026-12-04 (chat, no Linear issue: the workspace hit its issue limit),
+  PR 3 of the five D68 PRs moving the UI toward a code editor (example.com: its Automations and
+  Customize screens) and a chat app. The underline tabs of D59, the 24 px search row and one card per
+  item made list screens busy and unlike the reference; the page title also jumped sideways when a
+  section's tabs had different content widths (Agents, Knowledge). In dark mode the sidebar and the
+  content plane were nearly the same tone.
+- **Decision:**
+  - **Section tabs are pills.** `NavTabs` (D59) draws each tab as a pill: 28 px (40 on touch), fully
+    rounded, 13 px label, a hairline; the active tab has the `selected` fill, the primary text and
+    the stronger stroke. Counters stay quiet inside the pill (the Inbox badge of D62 included). The
+    behaviour is unchanged: links per tab, `role="tablist"`, roving focus, the URL holds the state.
+    The pill `Tabs` uses the same pill, so the app has one pill style. Supersedes the "pills are for
+    non-clickable labels" rule of `docs/DESIGN.md`: pills are section tabs and filter choices; static
+    labels stay chips with an icon (D15).
+  - **One-height filter row.** The `SectionToolbar` search field is 28 px (40 on touch) with a faint
+    fill; selects, filter pills and actions in the row use the same default height.
+  - **Grouped lists for row-shaped data.** Lists of rows (workflow definitions and runs,
+    automations, documents, files, installed items, inbox items, devices, tokens, members, people)
+    are one `ListGroup` (radius 12, the ink at ~3 % as a fill, hairlines between rows, no shadow)
+    of `ListRow`s (a 32 px leading tile, title, muted second line, trailing meta; actions shown on
+    hover / focus with a mouse, always on touch; the whole row is the link). Card grids stay where
+    the picture is the point (the Agents overview with its mascots, the Marketplace browse tiles),
+    restyled flat (faint stroke, radius 12, no shadow). Empty lists show one sentence and one button
+    in the same faint well; Nunito only for big first-run empties (D68).
+  - **One header width per section.** The page header and the tab row keep the section's width on
+    every tab (its widest); a tab with narrower content left-aligns that column under the title.
+  - **Dark chrome.** The dark sidebar / chrome is one clear step darker than the content (OKLCH L
+    ~0.12 against ~0.16), warm hue kept, its text AA. Colours otherwise unchanged (D68).
+- **Consequences:** the rules are in `docs/DESIGN.md` ("Page header", "Tabs and filters are
+  pills", "The search and filter row of a list view", "Grouped lists for row-shaped data", "Empty
+  states"). The underline variant stays only for in-page `Tabs`. Remaining D68 PRs: the chat; the
+  agent sidebar with mascot tiles.
+- **Links:** D15, D59, D62, D68.

@@ -64,6 +64,64 @@ describe('<NavTabs> (D59)', () => {
     expect(opened.list).toEqual([{ to: '/workflows', search: { tab: 'runs' } }]);
   });
 
+  it('draws every tab as a pill: the selected one filled with the stronger stroke, the others quiet (D69)', () => {
+    render(<NavTabs label="Workflow" value="runs" items={items} />);
+    const [defs, runs, approvals] = screen.getAllByRole('tab');
+    for (const tab of [defs!, runs!, approvals!]) expect(tab.className).toMatch(/\brounded-full\b.*\bh-control-md\b|\bh-control-md\b.*\brounded-full\b/);
+    expect(runs!.className).toContain('bg-selected');
+    expect(runs!.className).toContain('border-border-strong');
+    expect(runs!.className).toContain('text-fg');
+    expect(defs!.className).not.toContain('bg-selected');
+    expect(defs!.className).toContain('text-muted');
+    // no underline any more
+    expect(document.querySelector('.bg-accent')).toBeNull();
+  });
+
+  it('keeps the counter visible inside the pill, quiet, and hides it at 0 (Inbox badge, D62)', () => {
+    const { rerender } = render(
+      <NavTabs
+        label="Dashboard"
+        value="overview"
+        items={[
+          { id: 'overview', label: 'Overview', to: '/dashboard' },
+          { id: 'inbox', label: 'Inbox', to: '/dashboard', search: { tab: 'inbox' }, count: 120 },
+        ]}
+      />,
+    );
+    const inbox = screen.getByRole('tab', { name: /Inbox/ });
+    expect(inbox.textContent).toBe('Inbox99+');
+    expect(inbox.querySelector('.bg-accent-soft')).toBeTruthy();
+    rerender(
+      <NavTabs
+        label="Dashboard"
+        value="overview"
+        items={[
+          { id: 'overview', label: 'Overview', to: '/dashboard' },
+          { id: 'inbox', label: 'Inbox', to: '/dashboard', search: { tab: 'inbox' }, count: 0 },
+        ]}
+      />,
+    );
+    expect(screen.getByRole('tab', { name: /Inbox/ }).textContent).toBe('Inbox');
+  });
+
+  it('renders the in-page pill variant with the same pill', () => {
+    render(
+      <NavTabs
+        variant="pill"
+        label="Team"
+        value="org"
+        items={[
+          { id: 'org', label: 'Organization', to: '/settings', search: { tab: 'org' } },
+          { id: 'team', label: 'Members', to: '/settings', search: { tab: 'team' } },
+        ]}
+      />,
+    );
+    const [org, team] = screen.getAllByRole('tab');
+    expect(org!.getAttribute('aria-selected')).toBe('true');
+    expect(org!.className).toContain('rounded-full');
+    expect(team!.className).toContain('rounded-full');
+  });
+
   it('keeps a tab stop when no tab is the current one', () => {
     render(<NavTabs label="Workflow" value={null} items={items} />);
     expect(screen.getAllByRole('tab').map((t) => t.tabIndex)).toEqual([0, -1, -1]);
