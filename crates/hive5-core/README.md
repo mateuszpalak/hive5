@@ -30,7 +30,7 @@ hive5-core pair --server URL [--name N] [--token-file F|-] [--project ID=/path]â
 hive5-core mcp-permission --socket P     # (alias mcp-approve) stdio MCP server used by Claude Code
 hive5-core hook --config F --state F     # guard hook command (started by Claude Code from the session's settings)
 hive5-core schema                        # OpenRPC document
-hive5-core --version                     # "hive5-core 0.5.0 (protocol 1)"
+hive5-core --version                     # "hive5-core 0.6.0 (protocol 1)"
 ```
 
 Exit codes: 0 ok, 1 runtime error, 2 usage, 3 daemon not reachable, 4 unauthorized.

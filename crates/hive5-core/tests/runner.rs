@@ -1314,3 +1314,130 @@ async fn no_resume_window_for_older_servers() {
     send(&mut ws, json!({"t": "run.interrupt", "runId": busy, "reason": "user"})).await;
     recv_until(&mut ws, |m| m["t"] == "run.done" && m["runId"] == busy.as_str()).await;
 }
+
+/// The sessions of a run (exited ones too): empty once the session was removed.
+async fn run_sessions(c: &mut hive5_core::client::Client, run: &str) -> usize {
+    c.call("session.list", json!({"labels": {"hive.runId": run}, "includeExited": true})).await.unwrap()["sessions"].as_array().unwrap().len()
+}
+
+/// A connection announcing `features`; returns the socket and a client of the daemon.
+async fn private_setup(d: &TestDaemon, server: &Server, features: Value) -> (Ws, hive5_core::client::Client) {
+    let c = configure(d, server, json!({"maxConcurrentRuns": 3})).await;
+    let (mut ws, _) = server.accept().await;
+    send(&mut ws, json!({"t": "hello", "deviceId": "dev-1", "protocol": 2, "features": features})).await;
+    let hello = recv(&mut ws).await;
+    assert!(hello["features"].as_array().unwrap().contains(&json!("private_retention")));
+    (ws, c)
+}
+
+/// A DM job (`privateConversation`) with a resume window, run to its end.
+async fn private_run(ws: &mut Ws, server: &Server, channel: &str, prompt: &str, window_ms: u64) -> String {
+    let id = uuid();
+    let mut j = job(&id, prompt, None, "full", server.port);
+    j["resumeWindowMs"] = json!(window_ms);
+    j["privateConversation"] = json!({"channelId": channel});
+    send(ws, json!({"t": "run.start", "job": j})).await;
+    let done = recv_until(ws, |m| (m["t"] == "run.done" || m["t"] == "run.rejected") && m["runId"] == id.as_str()).await;
+    assert_eq!(done.last().unwrap()["status"], "succeeded", "{done:?}");
+    id
+}
+
+/// PLQ-595 (D11, D67 c1): a DM run works in its conversation's own scratch folder; its session
+/// (state, transcript, logs) and that folder stay for the resume window and go on `run.release`
+/// or when the window ends; a folder another run of the conversation still keeps stays until the
+/// last one goes. A run outside a private conversation keeps today's retention.
+#[tokio::test]
+async fn a_private_conversation_run_leaves_nothing_after_its_window() {
+    let d = TestDaemon::start().await;
+    let server = Server::new().await;
+    let (mut ws, mut c) = private_setup(&d, &server, json!(["seq", "resume", "approvals", "resume_window", "private_retention"])).await;
+    let own = d.state.join("scratch").join("private").join("ch-dm").join("a1");
+
+    // the run's window is open: session and folder stay ("Add an instruction" in the same session)
+    let first = private_run(&mut ws, &server, "ch-dm", "write:plan.md \"monday\"", 3_600_000).await;
+    assert_eq!(session_cwd(&mut c, &first).await, json!(std::fs::canonicalize(&own).unwrap()));
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(own.join("plan.md").is_file(), "the folder stays for the window");
+    assert_eq!(run_sessions(&mut c, &first).await, 1, "the session stays for the window");
+    assert!(!d.state.join("scratch").join("a1").join("plan.md").exists(), "never in the agent's shared folder");
+
+    // "End": the session and the folder go at once
+    send(&mut ws, json!({"t": "run.release", "runId": first})).await;
+    wait_until("the released DM folder is removed", || !own.exists()).await;
+    for _ in 0..50 {
+        if run_sessions(&mut c, &first).await == 0 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert_eq!(run_sessions(&mut c, &first).await, 0, "the released DM session is removed");
+
+    // two runs of one conversation: the later window ends while the earlier still keeps the folder
+    let long = private_run(&mut ws, &server, "ch-dm", "write:b.md \"b\"", 3_600_000).await;
+    let short = private_run(&mut ws, &server, "ch-dm", "write:a.md \"a\"", 1).await;
+    for _ in 0..80 {
+        if run_sessions(&mut c, &short).await == 0 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert_eq!(run_sessions(&mut c, &short).await, 0, "the expired DM session is removed");
+    assert!(own.join("a.md").is_file() && own.join("b.md").is_file(), "the folder stays while another run keeps it");
+    assert_eq!(run_sessions(&mut c, &long).await, 1);
+    send(&mut ws, json!({"t": "run.release", "runId": long})).await;
+    wait_until("the last run's folder is removed", || !own.exists()).await;
+
+    // a window that ends by itself, with nothing else in the conversation
+    let alone = private_run(&mut ws, &server, "ch-solo", "write:c.md \"c\"", 1).await;
+    let solo = d.state.join("scratch").join("private").join("ch-solo").join("a1");
+    wait_until("the expired DM folder is removed", || !solo.exists()).await;
+    for _ in 0..50 {
+        if run_sessions(&mut c, &alone).await == 0 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert_eq!(run_sessions(&mut c, &alone).await, 0);
+
+    // a run outside a private conversation: today's retention (session kept, shared folder kept)
+    let open = uuid();
+    let mut j = job(&open, "write:team.md \"x\"", None, "full", server.port);
+    j["resumeWindowMs"] = json!(1);
+    send(&mut ws, json!({"t": "run.start", "job": j})).await;
+    recv_until(&mut ws, |m| m["t"] == "run.done" && m["runId"] == open.as_str()).await;
+    tokio::time::sleep(Duration::from_secs(6)).await; // past a sweep
+    assert_eq!(run_sessions(&mut c, &open).await, 1);
+    assert!(d.state.join("scratch").join("a1").join("team.md").is_file());
+}
+
+/// PLQ-595: a private conversation's run without a window (none asked) removes its session and
+/// folder at once; a server without `private_retention` keeps today's behaviour.
+#[tokio::test]
+async fn private_retention_without_a_window_and_for_older_servers() {
+    let d = TestDaemon::start().await;
+    let server = Server::new().await;
+    let (mut ws, mut c) = private_setup(&d, &server, json!(["seq", "resume", "approvals", "private_retention"])).await;
+    let id = private_run(&mut ws, &server, "ch-now", "write:x.md \"x\"", 3_600_000).await;
+    let own = d.state.join("scratch").join("private").join("ch-now").join("a1");
+    wait_until("the folder of a run without a window is removed", || !own.exists()).await;
+    for _ in 0..50 {
+        if run_sessions(&mut c, &id).await == 0 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert_eq!(run_sessions(&mut c, &id).await, 0);
+    drop(ws);
+
+    let d = TestDaemon::start().await;
+    let server = Server::new().await;
+    let mut c = configure(&d, &server, json!({})).await;
+    let (mut ws, _) = server.accept().await;
+    send(&mut ws, json!({"t": "hello", "deviceId": "dev-1", "protocol": 2, "features": ["seq", "resume", "approvals", "resume_window"]})).await;
+    recv(&mut ws).await;
+    let id = private_run(&mut ws, &server, "ch-old", "write:y.md \"y\"", 1).await;
+    tokio::time::sleep(Duration::from_secs(6)).await; // past a sweep
+    assert_eq!(run_sessions(&mut c, &id).await, 1, "the session follows today's retention");
+    assert!(d.state.join("scratch").join("a1").join("y.md").is_file(), "the agent's folder as before");
+    assert!(!d.state.join("scratch").join("private").exists());
+}
