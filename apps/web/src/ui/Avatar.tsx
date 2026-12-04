@@ -87,7 +87,7 @@ export function Avatar({ name, src, slug, size = 'md', kind = 'user', status, mo
   const dot = status && <StatusDot status={status} className="absolute -right-0.5 -bottom-0.5 size-2.5 ring-2 ring-surface" />;
 
   if (kind === 'agent') {
-    const r = resolveAgentAvatar(src, slug);
+    const r = resolveAgentAvatar(src, slug, slug || name);
     const image = r.image && r.image !== broken ? r.image : null;
     const emoji = r.emoji;
     const mascot = !!image && image.startsWith('/mascots/');

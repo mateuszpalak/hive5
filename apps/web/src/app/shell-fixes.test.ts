@@ -94,7 +94,7 @@ describe('section sub-items', () => {
   });
 
   it('nests entity lists only under Chat and Tasks; every other section has tabs on its screen (D59)', () => {
-    expect(sectionBlocks('/chat').map((b) => b.id)).toEqual(['chat.people', 'chat.unread', 'chat.channels', 'chat.dms']);
+    expect(sectionBlocks('/chat').map((b) => b.id)).toEqual(['chat.pinned', 'chat.people', 'chat.unread', 'chat.channels', 'chat.dms']);
     expect(sectionBlocks('/tasks').map((b) => b.id)).toEqual(['tasks.boards']);
     for (const item of allNavItems.filter((i) => i.to !== '/chat' && i.to !== '/tasks')) expect(sectionBlocks(item.to), item.to).toEqual([]);
     // pages outside every section have none: the sidebar lists every section anyway
