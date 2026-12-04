@@ -284,8 +284,12 @@ on held steps.
 - **Author changes** do not move the device: a chosen device of the old author no longer
   resolves (`device_unavailable`, c1) until someone picks again (`PUT /:id/run-where`, author or
   admin, a device of the author only).
-- **Known gap.** The device must support the network restriction; whether the job applies one
-  still follows the agent's "Network access" (PLQ-555 / PLQ-562), not this module.
+- **Network restriction.** The device must support it, and since PLQ-573 the device job of an
+  unattended start always carries it, whatever the agent's "Network access" says
+  (`AgentRunNetwork.forced`; `npm run smoke` checks it on a real device, PLQ-578).
+- **Run chip (PLQ-578, D15).** A `blocked` run whose only open steps hold on a device has
+  `deviceHold` (`waiting` / `blocked`, `runDeviceHold` in contracts; run lists compute it from
+  `openStepsOfRuns`): the chip shows the device state, never the amber "Waiting for a decision".
 
 ## Decision points and "Decide and report" per workflow (PLQ-561 part 5, D57)
 
