@@ -17,7 +17,7 @@ import {
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 import { parseHunks, ReviewGit } from '../review-git.ts';
-import { pullRequestUrl, revisionContext, revisionPrompt } from '../reviews.ts';
+import { isReviewStarter, pullRequestUrl, revisionContext, revisionPrompt } from '../reviews.ts';
 import type { AgentDetails, AgentRunDetails } from '../types.ts';
 
 /** PLQ-429: versions of an agent's result in a task worktree, accept / revise / commit. */
@@ -277,6 +277,78 @@ describe('result review: versions, accept gate, revise, commit', () => {
     expect((await api('GET', `/api/agents/runs/${handle.runId}/review`, member.token)).status).toBe(404);
     expect((await api('POST', `/api/agents/reviews/${review.id}/accept`, member.token, { version: 1 })).status).toBe(404);
     expect((await api('GET', `/api/agents/reviews/${review.id}/diff?version=1`, member.token)).status).toBe(404);
+  });
+});
+
+describe("PLQ-618: accepting and committing stay with the run's starter and executor", () => {
+  const review = async (runId: string, token: string) => (await api<{ review: ResultReview }>('GET', `/api/agents/runs/${runId}/review`, token)).body.review;
+  const decide = (action: 'accept' | 'merge', reviewId: string, token: string, version: number) =>
+    api<{ error?: { message: string } }>('POST', `/api/agents/reviews/${reviewId}/${action}`, token, { version });
+  const refusal = 'Only the person who started this run, or took it over, can accept its result or create the commit';
+
+  it('counts the starter and the executor, never a "Revise" turn (pure)', () => {
+    const runs = [
+      { actingUserId: 'a', executorUserId: 'e', context: {} },
+      { actingUserId: 'r', executorUserId: null, context: { review: { reviewId: 'x', version: 1, feedback: '' } } },
+    ];
+    expect(['a', 'e', 'r', 'z'].map((u) => isReviewStarter(runs, u))).toEqual([true, true, false, false]);
+  });
+
+  it('a DM member reads, comments and revises, but accept and commit answer 403 until the starter decides', async () => {
+    const agent = await createAgent();
+    const task = newTask(31);
+    const dm = groupDmOfOwnerAndReviewer();
+    const run1 = await runOnTask(agent, task, write('src/pay.ts', 'export const a = 1;\nexport const b = 5;\n'), owner, dm);
+    const asMember = await review(run1, member.token);
+    expect(asMember).toMatchObject({ canDecide: true, canAccept: false });
+    expect((await review(run1, owner.token)).canAccept).toBe(true);
+    const refused = await decide('accept', asMember.id, member.token, 1);
+    expect(refused.status).toBe(403);
+    expect(refused.body.error?.message).toBe(refusal);
+
+    // line comments and "Revise" stay open to the member (D67 f1: "Add an instruction" with an open review)
+    const comment = await api('POST', `/api/agents/reviews/${asMember.id}/comments`, member.token, { version: 1, path: 'src/pay.ts', side: 'new', start: 2, end: 2, body: 'Why 5?' });
+    expect(comment.status).toBe(201);
+    const revise = await api<{ runId: string }>('POST', `/api/agents/reviews/${asMember.id}/revise`, member.token, {
+      version: 1,
+      feedback: write('src/pay.ts', 'export const a = 1;\nexport const b = 6;\n'),
+    });
+    expect(revise.status).toBe(201);
+    await finish(revise.body.runId);
+    // the member's "Revise" turn made v2, but it does not make them a starter
+    const v2 = await review(run1, member.token);
+    expect(v2).toMatchObject({ latestVersion: 2, canAccept: false });
+    expect((await decide('accept', v2.id, member.token, 2)).status).toBe(403);
+
+    expect((await decide('accept', v2.id, owner.token, 2)).status).toBe(200);
+    const merge = await decide('merge', v2.id, member.token, 2);
+    expect(merge.status).toBe(403);
+    expect(merge.body.error?.message).toBe(refusal);
+    expect((await review(run1, owner.token)).status).toBe('accepted');
+    expect((await decide('merge', v2.id, owner.token, 2)).status).toBe(200);
+  });
+
+  it('a person the run is shared with reads but does not decide; the handoff executor accepts and commits', async () => {
+    const agent = await createAgent();
+    const task = newTask(32);
+    const executor = await t.login('ewa@example.com', 'Ewa Executor');
+    const shared = await t.login('sam@example.com', 'Sam Shared');
+    const handle = await t.services.agents.runAgent(agent.id, {
+      prompt: write('src/pay.ts', 'export const a = 7;\n'),
+      actingUserId: owner.user.id,
+      executorUserId: executor.user.id,
+      context: { taskId: task.id, projectId },
+    });
+    await finish(handle.runId);
+    expect((await api('POST', `/api/agents/runs/${handle.runId}/shares`, owner.token, { userId: shared.user.id })).status).toBe(200);
+
+    const asShared = await review(handle.runId, shared.token);
+    expect(asShared).toMatchObject({ latestVersion: 1, canDecide: true, canAccept: false });
+    expect((await decide('accept', asShared.id, shared.token, 1)).status).toBe(403);
+    expect((await review(handle.runId, executor.token)).canAccept).toBe(true);
+    expect((await decide('accept', asShared.id, executor.token, 1)).status).toBe(200);
+    expect((await decide('merge', asShared.id, shared.token, 1)).status).toBe(403);
+    expect((await decide('merge', asShared.id, executor.token, 1)).status).toBe(200);
   });
 });
 

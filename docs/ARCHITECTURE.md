@@ -135,6 +135,10 @@ content: prompt, transcript, events, tool calls and output, result, diffs and re
 - Nothing bypasses the rule: `agent.run.finished` and the agent status line go only to
   participants, the Dashboard and chat summaries show no result of someone else's run, and the
   automation trigger "agent run finished" fires only on runs the automation owner may read.
+- Result reviews (D28): whoever reads every run of a review reads it, comments on lines and
+  uses "Revise". Accepting a version and "Create commit and PR" write to the payer's repository
+  and branch: only the acting user or the handoff executor of a run that worked in the worktree
+  does them (PLQ-618); DM members and people or channels the run is shared with get 403.
 - Existing runs follow the rule at once (D66 g1); no run content changes.
 - Projects (D66 e2): a run has `agent_runs.project_id` (migration 284, backfilled from the run's
   context, channel, task or workflow run). Lists of runs, tasks, workflows, workflow runs,

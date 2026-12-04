@@ -542,8 +542,13 @@ git plumbing in `review-git.ts`, service in `reviews.ts`, routes in `review-rout
   already dirty are not attributed to the agent. A run continued after a limit pause keeps its
   first start snapshot. Device runs: see below (PLQ-572).
 - **Decisions** (`POST /reviews/:id/accept|revise|merge {version}`) name the version; anything but
-  the latest one is a 409. Accepting needs an app session (`client !== 'api'`: personal API tokens
-  are refused) and read access to every run of the review. "Revise" (`revise {version, feedback,
+  the latest one is a 409. Every decision needs an app session (`client !== 'api'`: personal API
+  tokens are refused) and read access to every run of the review. Accepting and `merge` write to
+  the payer's repository and branch, so (PLQ-618, D28 within D66 a2) only the acting user or the
+  handoff executor of a run that worked in the worktree may do them (`isReviewStarter`; a "Revise"
+  turn, `context.review`, does not count); anyone else who reads the review (DM / group DM members,
+  people or channels it is shared with) gets 403 `resultAcceptStarterOnly` and `canAccept: false`,
+  and keeps line comments and "Revise" (D67 f1: their "Add an instruction"). "Revise" (`revise {version, feedback,
   requestId?}`) withdraws an acceptance, starts the agent's next turn through `RunManager.start` as
   the caller (the caller pays) with the version's context (`taskId`, `projectId`, conversation,
   runner) plus `context.review` and `context.resumeRunId`: `#resumeSession` resumes that run's

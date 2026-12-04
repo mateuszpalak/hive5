@@ -155,6 +155,7 @@ export const SERVER_MESSAGES_PL: ServerTranslation<typeof SERVER_MESSAGES_EN> = 
   couldNotLoadPlugin: 'Nie udało się wczytać wtyczki "{provider}"',
   couldNotActivateVersion: 'Nie udało się aktywować wersji {latest}',
   versionAcceptedApprovedPersonHive5App: 'Wersję przyjmuje i zatwierdza osoba w aplikacji Hive5; token API (skrypt, MCP, agent) nie może podjąć tej decyzji',
+  resultAcceptStarterOnly: 'Wynik przyjmuje i commit tworzy tylko osoba, która uruchomiła ten przebieg lub go przejęła',
   reviewNoVersionYet: 'Ten przegląd nie ma jeszcze wersji',
   runVersionNotFound: 'Nie znaleziono przebiegu tej wersji',
   workingDirectoryGoneNoDiff: 'Katalog roboczy tego zadania już nie istnieje; różnice są niedostępne',
