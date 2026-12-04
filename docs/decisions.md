@@ -78,6 +78,7 @@ follows in code and product), **links**.
 | [D61](#d61) | 2026-12-03 | No right sidebar: secondary content lives on the page, in a "…" menu or a dialog; the workflow editor keeps its own panel |
 | [D62](#d62) | 2026-12-03 | The Dashboard's Inbox tab counts unread items plus the ones still waiting for me |
 | [D63](#d63) | 2026-12-04 | One form pattern: actions in the header, one primary, Delete in "…", a leave guard, no shortcut hints |
+| [D64](#d64) | 2026-12-04 | Setup without copying secrets: SSH from the desktop app is the trust anchor, a setup link as fallback, pairing and provider login without a pasted secret |
 
 ---
 
@@ -1056,6 +1057,7 @@ follows in code and product), **links**.
   `hive5` user's own). Leaked tokens are worthless after one use or 15 minutes.
 - **Links:** PLQ-506, PLQ-507, `docs/RUNNER-VPS.md`.
 - Superseded in part by D60 (a VPS runs only its owner's runs; sharing a device no longer lets other people run on it).
+- Extended by D64 (a host runner set up by the server installer and claimed by the first admin, without an admin-minted token).
 
 <a id="d49"></a>
 ## D49 (2026-12-01) Landing page languages are separate URLs, no automatic language redirect
@@ -1095,6 +1097,7 @@ follows in code and product), **links**.
   easier to start one. Letting invited people set a password (and resetting one) needs a follow-up.
 - **Links:** PLQ-522, PLQ-523 (server), PLQ-525 (VPS installer), PLQ-526 (desktop local server),
   PLQ-527 (web wizard).
+- Extended by D64 (the setup token reaches the first-admin form over SSH from the desktop app or through a setup link, not by copying).
 
 <a id="d51"></a>
 ## D51 (2026-12-01) Tailscale integration for "Add VPS": opt-in per org, admin only, secret sealed on the server, one-time short-lived tagged auth keys
@@ -1624,3 +1627,104 @@ follows in code and product), **links**.
   template" puts its actions in the dialog footer or the page header. The workflow editor now
   also asks before leaving a saved workflow with unsaved edits.
 - **Links:** D44, D61.
+
+<a id="d64"></a>
+## D64 (2026-12-04) Setup without copying secrets: SSH from the desktop app is the trust anchor, a setup link as fallback, pairing and provider login without a pasted secret
+
+- **Context:** PLQ-581, owner request (2026-12-04), after resetting a self-hosted install and
+  starting over in the desktop app: "I want everything to be doable by clicking, not by copying
+  secrets." Creating the first admin on an existing server ("Connect to a server", and the VPS
+  step of the wizard) asked for the setup token (`hive_setup_…`, D50) from the installer output,
+  `/opt/hive5/.env` or the server log. Registering the server's own host as a runner (PLQ-580)
+  asked to copy a pairing token (`hive_rpt_…`, D48) and run a sudo command; so did adding a VPS
+  from a browser. The provider login (`claude`) on a runner and on the desktop needed a terminal.
+  Only "Run on this computer" read its setup token itself, and only "Add VPS" from the desktop
+  (PLQ-533) installed a runner without pasting. The research proposal (gaps 1 to 4, options a to
+  g) is in the PLQ-581 comments; the owner accepted the recommendation ("według rekomendacji",
+  2026-12-04): a1, b1, c1, d1, e1, f1, g1.
+- **Decision:**
+  - **Goal.** Setting up Hive5, the first admin, a runner on the server's host and further
+    devices is done by clicking in the app. On the default paths no Hive5 secret (setup token,
+    pairing token, device token, host secret) is shown for copying, typed by hand, put on a
+    command line, written to a log or put on the clipboard. Copy-paste stays only as a fallback.
+  - **SSH from the desktop app is the trust anchor.** Key-based SSH access with root (`sudo -n`)
+    on the server's host is a stronger proof of owning the server than any token. The desktop app
+    reuses the "Add VPS" SSH path (PLQ-533): the person confirms the host key fingerprint, keys
+    only (`BatchMode=yes`, `StrictHostKeyChecking=yes`), root only through `sudo -n`, secrets only
+    on ssh's stdin and stdout, never in an argv. The desktop app connects; the server never gets
+    SSH or root access to its host or to any device (D60).
+  - **First admin (a1).** While the server reports `needsSetup`, the desktop app offers "Set up
+    over SSH": it runs `server.sh --print-setup-token` on the host over SSH (prints the token only
+    while the server has no admin) and the token goes from ssh's stdout straight into the
+    first-admin form, never onto the screen or the clipboard. **Fallback (1b):** the installer
+    prints a clickable setup link instead of the bare token, with the token in the URL fragment
+    (`https://<server>/#setup=…` for the browser, `hive5://setup?server=…#token=…` for the desktop
+    app); the fragment never reaches the server or a proxy, and the app removes it from the address
+    at once. What remains (the fragment in the browser history until cleared, a deep link briefly
+    in a second instance's argv on Linux and Windows) is accepted: the token is single use and
+    stops working with the first admin. Pasting the token stays as the last fallback.
+  - **This host as a runner (b1).** Now (2a): on the desktop, the "Run agents on this server's
+    host" card installs `runner.sh` over the same SSH session (a one-time pairing token with
+    `useAsMyDevice`, minted by the admin, on stdin), with the copy-paste command as the fallback.
+    Later (2b): `server.sh`, which runs as root anyway, also installs the host runner (user
+    `hive5`, the hardened systemd unit, sandboxed sessions, never root) **unpaired**, with a host
+    secret that never leaves the host (root-only `.env` and the runner's state, mode 0600). The
+    runner announces itself as "this server's host, not claimed"; the first admin claims it with
+    one click ("Run my agents on this host"), once and audited, and it is then an ordinary device
+    of that admin (D48, D60). This is the only way to pair a device without an admin-minted token
+    or a confirmed device code; it extends D48. Its race is the one the setup token already
+    guards (whoever creates the first admin also gets the host).
+  - **Further devices (c1).** The desktop app pairs itself without a code and adds a VPS over SSH
+    (PLQ-533), as today. From a browser, "Add VPS" by default shows a command **without a
+    secret**: `runner.sh --server <url>` starts device-code pairing (`HIVE5-CORE.md` §10.2) and
+    prints an "Approve in Hive5" link; the person opens it and confirms. The code is not a
+    secret: it grants nothing without a signed-in approval. The command with a pairing token on
+    stdin stays as an option for automation.
+  - **Docker (d1).** `server.sh --install-docker` installs Docker and the Compose plugin from the
+    distribution's packages, only when asked; the desktop SSH wizard ticks it on a clean VPS.
+    Without the flag the installer still never installs Docker.
+  - **No sudo passwords (e1).** The app never asks for, stores or passes a sudo password. When
+    `sudo -n` needs one (or there is no SSH key), the wizard falls back to one command in a
+    terminal on the server (`curl -fsSL https://hive5.run/server.sh | sudo sh`), shown as "the only
+    step in a terminal" with live status, which ends with the setup link.
+  - **Provider login on the device (f1).** Provider credentials are created and stay on the
+    device (D60). First (4b): the desktop app logs in to Claude on this computer through a Tauri
+    command with a fixed argv (`claude auth login`), which opens the system browser. Then (4a): a
+    runner job `provider.login.*` (protocol in the three places of `AGENTS.md` §3) runs
+    `claude auth login` in a PTY on a remote device as the device's user and returns only the
+    login URL; the code that claude.ai shows is pasted into Hive5 and passed to the device. That
+    code is a short-lived OAuth code bound to the device's PKCE verifier, useless on its own, and
+    not a Hive5 secret. Only the device's owner can start it.
+  - **Rejected.** Trusting localhost or tailnet identity instead of the setup token (1c: behind a
+    reverse proxy, `tailscale serve` or the Docker bridge every request looks local, and identity
+    headers can be forged when the port is reachable another way). A privileged root helper on
+    the host driven by the server (2c: a compromised server would get a path to root on the host,
+    against D60). The server connecting to devices over SSH (3c). A code confirmed on the server
+    (1d: still a terminal).
+  - **What still needs a terminal.** With key-based SSH and passwordless sudo from the desktop:
+    nothing. Otherwise the first server install is one command without a secret; from a browser
+    only, each further VPS is one command without a secret plus a click. Until 4a lands, the
+    provider login on a remote runner is one command.
+- **Consequences:** the D50 setup token and the D48 pairing tokens keep their rules (single use,
+  short-lived, only hashes stored); only how they travel changes. A secret is never in an argv,
+  a log, the UI as plain text, the clipboard or a PR. Desktop features use the platform adapter
+  and allowlisted Tauri commands with fixed scripts (`AGENTS.md` §6), no generic shell channel.
+  Delivered in parts, each its own PR; until a part lands, the docs describe today's behaviour as
+  current and the part as planned:
+  - PLQ-582: this entry and the docs.
+  - PLQ-583: the setup link from `server.sh` (1b), the web and `hive5://setup` handling, and
+    `server.sh --install-docker` (d1) with the Docker text fix.
+  - PLQ-584: desktop "this host as a runner" over SSH (2a).
+  - PLQ-585: desktop first admin with the setup token read over SSH (1a,
+    `server.sh --print-setup-token`).
+  - PLQ-586: browser "Add VPS" with a command without a secret and an approval link (3a).
+  - PLQ-587: desktop log in to Claude on this computer (4b).
+  - PLQ-588: desktop "Set up on your own server (VPS)" installs the server over SSH.
+  - PLQ-589: provider login on remote devices through a runner job (4a).
+  - PLQ-590: host runner set up at install time and claimed by the first admin (2b).
+  - PLQ-591: post-merge verification on a clean VPS and an existing install, desktop and browser
+    (D21).
+- Extends D48 (claiming the install-time host runner) and D50 (how the setup token reaches the
+  form). D60 is unchanged: the server gets no access to its host beyond what any runner gives.
+- **Links:** PLQ-581, PLQ-582 to PLQ-591, PLQ-533, PLQ-580, D9, D21, D48, D50, D51, D53, D60;
+  `docs/SELF-HOSTING.md`, `docs/RUNNER-VPS.md`, `docs/HIVE5-CORE.md` §10.2.
