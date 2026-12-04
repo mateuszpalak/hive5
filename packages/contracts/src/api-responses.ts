@@ -239,6 +239,8 @@ const runNetworkWireSchema = conforms<AgentRunNetwork>()(
     entries: z.number().int().nonnegative(),
     /** an unknown reason → the generic one (the UI still says the run got less) */
     downgraded: tolerantEnum(['extra_domains_not_permitted', 'full_access_not_permitted'], 'extra_domains_not_permitted').nullable(),
+    /** PLQ-577 (D60, b1): restricted because the run started unattended */
+    forced: z.boolean().optional(),
   }),
 );
 

@@ -7,6 +7,7 @@ import { devLogin, fetchSetupStatus, loginWithGoogle, watchLateNativeLogin } fro
 import { coreKeys } from '@/lib/query';
 import { platform } from '@/platform';
 import { Button, Field, Input, Spinner, toast } from '@/ui';
+import { markOfferHostRunner } from './AddDevice';
 import { AdminSetupForm } from './first-run/AdminSetupForm';
 import { firstRunMessages } from './first-run/messages';
 import { PasswordLoginForm } from './first-run/PasswordLoginForm';
@@ -54,6 +55,8 @@ export function LoginPage({ onChangeServer }: { onChangeServer?: () => void }) {
     await qc.invalidateQueries({ queryKey: coreKeys.me });
   };
   const afterSetup = async () => {
+    // PLQ-577 (D60, h3): the first screen after setup offers this server's host as the admin's runner
+    markOfferHostRunner();
     await qc.invalidateQueries({ queryKey: coreKeys.setupStatus });
     await qc.invalidateQueries({ queryKey: coreKeys.authConfig });
     await afterLogin();

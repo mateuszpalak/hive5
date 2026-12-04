@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Laptop, Send, Server, ShieldAlert, ShieldCheck } from 'lucide-react';
-import type { AgentRunSandbox, Device } from '@hive/contracts';
+import { payerBlockReason, type AgentRunSandbox, type Device } from '@hive/contracts';
 import { api, NoSandboxBadge, SandboxBadge, useServerSandbox } from '@/shell';
 import { Badge, Button, Input, toast } from '@/ui';
 import { useRunnerDevices } from './api';
@@ -17,7 +17,9 @@ export interface RunLocation {
   online: boolean | null;
 }
 
-export function describeRunLocation(run: Pick<AgentRunDetails, 'runner' | 'context' | 'runtime'>, devices: Device[]): RunLocation {
+export function describeRunLocation(run: Pick<AgentRunDetails, 'runner' | 'context' | 'runtime'> & { error?: string | null }, devices: Device[]): RunLocation {
+  // PLQ-577 (D60, a1): no device of the payer could take it; it never ran anywhere (not "the server")
+  if (!run.runner.startsWith('device:') && payerBlockReason(run.error) === 'no_runner') return { kind: 'device', label: tr('where.noDevice'), detail: '', online: null };
   if (!run.runner.startsWith('device:')) {
     return run.runtime === 'core'
       ? { kind: 'server', label: tr('where.server'), detail: tr('where.core'), online: null }

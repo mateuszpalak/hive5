@@ -33,6 +33,19 @@ Every clickable control is one of three heights, defined once in `styles.css`:
 - On touch screens (`pointer: coarse`) `sm` grows to 40 px, so nothing tappable is under 40 px.
 - Pills (`rounded-full`) are for non-clickable labels; clickable chips use `h-control-sm`.
 
+## Cursors: the hand means "clickable"
+
+- A base rule in `styles.css` gives the pointer (hand) cursor to links, buttons, `summary`, `select`,
+  checkbox / radio / file / range inputs, labels that wrap a checkbox, radio or switch, and the
+  roles `button`, `link`, `tab`, `menuitem*`, `option`, `treeitem`, `switch`, `checkbox`, `radio`.
+  Tailwind 4 no longer does this for `button`, so don't rely on the browser default.
+- Make a clickable thing a `<button>` or a link (or give it the matching role); then the cursor
+  comes for free. A plain `div` / `span` with `onClick` needs a role and keyboard handling, or at
+  least `cursor-pointer`.
+- Disabled controls (`:disabled`, `aria-disabled="true"`) show `not-allowed`. Text inputs, textareas
+  and `contenteditable` keep the text cursor; drag handles use `cursor-grab` / `active:cursor-grabbing`.
+  The rule has zero specificity, so a `cursor-*` utility on the element always wins.
+
 ## Motion: everything that opens also closes smoothly
 
 One set of tokens in `styles.css`, used everywhere:

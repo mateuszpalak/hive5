@@ -60,6 +60,7 @@ afterAll(() => t?.close());
 describe('feature flag', () => {
   it('is off by default and on after the own toggle', async () => {
     expect((await inbox(ala.token)).status).toBe(404);
+    expect((await api('GET', '/api/dashboard/inbox/count', ala.token)).status).toBe(404);
     expect((await api('PUT', '/api/me/features/inbox', ala.token, { enabled: true })).status).toBe(200);
     expect((await api('PUT', '/api/me/features/inbox', bob.token, { enabled: true })).status).toBe(200);
     const res = await inbox(ala.token);
@@ -170,9 +171,12 @@ describe('mentions, threads, state', () => {
     await post(bob.token, channelId, `${mention(ala, 'Ala')} another thing`);
     const before = await inbox(ala.token);
     expect(before.body.counts.all).toBeGreaterThan(0);
+    // the Inbox tab counter (no decisions waiting here: just the unread items)
+    expect((await api('GET', '/api/dashboard/inbox/count', ala.token)).body).toEqual({ count: before.body.counts.all, unread: before.body.counts.all, needsAction: 0 });
     const res = await api<{ marked: number }>('POST', '/api/dashboard/inbox/read-all', ala.token, { filter: 'all' });
     expect(res.body.marked).toBe(before.body.counts.all);
     expect((await inbox(ala.token)).body.counts.all).toBe(0);
+    expect((await api('GET', '/api/dashboard/inbox/count', ala.token)).body.count).toBe(0);
   });
 
   it('DMs land in their channel conversation', async () => {
@@ -194,6 +198,8 @@ describe('mentions, threads, state', () => {
     expect(res.body.items.length).toBe(1);
     expect(res.body.items[0]!.projectId).toBe(projectId);
     expect(res.body.counts.project).toBe(1);
+    expect((await api('GET', `/api/dashboard/inbox/count?projectId=${projectId}`, ala.token)).body.count).toBeGreaterThanOrEqual(1);
+    expect((await api('GET', `/api/dashboard/inbox/count?projectId=${crypto.randomUUID()}`, ala.token)).status).toBe(400);
     expect((await inbox(ala.token, '?filter=project')).status).toBe(400);
     expect((await inbox(ala.token, `?projectId=${crypto.randomUUID()}`)).status).toBe(400);
   });

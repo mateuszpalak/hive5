@@ -235,15 +235,23 @@ export function AgentNetworkSummary({ agent, target }: { agent: Pick<AgentDetail
   );
 }
 
-/** The run page: the network the run got, as recorded when it started (nothing before PLQ-562). */
-export function RunNetworkNote({ network }: { network: AgentRunNetwork | null | undefined }) {
+/**
+ * The run page: the network the run got, as recorded when it started (nothing before PLQ-562).
+ * D60 (b1, PLQ-577): an unattended start on a device is restricted whatever the agent asks for;
+ * `forced` says so (recorded since PLQ-577; for older records `unattended` = the run started
+ * unattended and was restricted). A forced run never shows "Full access".
+ */
+export function RunNetworkNote({ network, unattended = false }: { network: AgentRunNetwork | null | undefined; unattended?: boolean }) {
   const { t } = networkMessages.useT();
   if (!network) return null;
+  const forced = network.restricted && (network.forced === true || unattended);
+  const access: AgentNetworkMode = forced && network.access === 'full' ? 'allowlist' : network.access;
   return (
     <div className="flex min-w-0 flex-col gap-1 text-xs text-muted sm:flex-row sm:items-center sm:gap-2" data-testid="run-network">
-      <NetworkChip access={network.access} restricted={network.restricted} downgraded={network.downgraded !== null} />
+      <NetworkChip access={access} restricted={network.restricted} downgraded={network.downgraded !== null} />
       <span className="min-w-0 [overflow-wrap:anywhere]">
-        {lineOf(t, network.access, network.restricted, network.entries)} {network.downgraded ? t('line.downgraded', { mode: t(`mode.${network.requested}`) }) : ''}
+        {lineOf(t, access, network.restricted, network.entries)} {network.downgraded ? t('line.downgraded', { mode: t(`mode.${network.requested}`) }) : ''}
+        {forced && <span data-testid="run-network-forced">{` ${t('line.forced')}`}</span>}
       </span>
     </div>
   );
