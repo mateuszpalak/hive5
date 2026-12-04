@@ -39,3 +39,15 @@ export async function openAttachment(a: Attachment): Promise<void> {
     toast.error(tr('openFailed'), { description: (err as Error).message });
   }
 }
+
+/**
+ * The bytes of a file already shared in a conversation, as a `File` the composer uploads again
+ * ("Attach, From Files"): a sent attachment belongs to its message, so the new message gets a copy.
+ */
+export async function fetchAttachmentFile(a: Pick<Attachment, 'url' | 'name' | 'mimeType'>, signal?: AbortSignal): Promise<File> {
+  const token = platform.token();
+  const res = await fetch(apiUrl(a.url), { headers: token ? { authorization: `Bearer ${token}` } : {}, credentials: platform.isNative ? 'omit' : 'include', ...(signal ? { signal } : {}) });
+  if (!res.ok) throw new Error(tr('fetchFailed', { status: res.status }));
+  const blob = await res.blob();
+  return new File([blob], a.name, { type: a.mimeType || blob.type });
+}
