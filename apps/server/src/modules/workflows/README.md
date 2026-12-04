@@ -259,8 +259,8 @@ on held steps.
 
 - **Which runs.** A run started by a schedule, a webhook or an event, or without the owner's
   authority (`isUnattendedRun`: `isUnattendedProvenance` or `startedByKind = 'system'`). A run started
-  by hand with the owner's authority keeps the step's runner / the agent's default; a handed-off
-  step uses the executor's choice.
+  by hand with the owner's authority runs on the payer's preferred device (D65: a step names no
+  device; a stored `config.runner` is ignored); a handed-off step uses the executor's choice.
 - **Where.** `stepRunner` (executors.ts) passes the workflow's "Where to run" as `choice` to
   `resolveRunRunner` (through `unattendedRunnerOf`, contracts `run-where.ts`) with start
   `unattended`, queue `workflow`, the author's devices (`RunnersService.runRunnerDevices`) and

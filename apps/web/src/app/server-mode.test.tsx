@@ -61,12 +61,12 @@ describe('server mode off (the default)', () => {
     runtime({ server: 'off', sandbox: 'none', serverAgents: false });
     wrap(<RunnerSelect value="my-device" onChange={() => {}} />);
     await screen.findByRole('option', { name: /Desk/ });
-    expect(options()).toEqual(['my-device', 'device:d1']);
+    expect(options()).toEqual(['', 'device:d1']);
     cleanup();
 
     wrap(<RunnerSelect value="server" onChange={() => {}} />);
     await screen.findByRole('option', { name: /Desk/ });
-    expect(options()).toEqual(['server', 'my-device', 'device:d1']);
+    expect(options()).toEqual(['', 'server', 'device:d1']);
     expect(screen.getByRole('option', { name: 'Hive5 server (off: runs on your device instead)' })).toBeTruthy();
   });
 
@@ -89,7 +89,7 @@ describe('server mode on (HIVE_LEGACY_SERVER_RUNTIME=1)', () => {
       </>,
     );
     expect(await screen.findByTestId('server-sandbox-warning')).toBeTruthy();
-    expect(options()).toEqual(['server', 'my-device', 'device:d1']);
+    expect(options()).toEqual(['', 'server', 'device:d1']);
     expect(screen.getByRole('option', { name: 'Serwer Hive5' })).toBeTruthy();
   });
 

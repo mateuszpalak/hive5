@@ -1,9 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
 import type { Device, DevicesResponse } from '@hive/contracts';
 import { api } from '@/lib/api';
 import { Field, Select } from '@/ui';
 import { useSession } from './session';
-import { useServerAgents } from './ServerSandbox';
+import { ServerSandboxWarning, useServerAgents } from './ServerSandbox';
 import { shellMessages } from './messages';
 
 /** same key as the runners module (shared cache of GET /api/runners/devices) */
@@ -26,23 +27,38 @@ export function useRunnerDeviceList() {
 
 export function runnerLabel(target: string | null | undefined, devices: Device[] = []): string {
   const { t } = shellMessages;
-  if (!target) return t('runner.default');
+  if (!target || target === 'my-device') return t('runner.default');
   if (target === 'server') return t('runner.server');
-  if (target === 'my-device') return t('runner.myDevice');
   const id = target.startsWith('device:') ? target.slice('device:'.length) : target;
   return t('runner.device', { name: devices.find((d) => d.id === id)?.name ?? t('runner.unknownName') });
 }
 
+/** Settings → Devices, where the preferred device (the only default, D65) is set. */
+const DEVICES_SETTINGS = { to: '/settings', search: { tab: 'devices' } as never } as const;
+
 /**
- * Where an agent run executes (PLAN §4a): server | my-device | device:<id>. With `defaultLabel`
- * the empty value means "the agent's / step's default". The server is offered only in the
- * transitional server mode (D60 h2, PLQ-575); a stored `server` value then shows as such and
- * means "no choice" (the payer's device runs it).
+ * D65: the one link from every per-start device choice to the only default ("Preferred" in
+ * Settings → Devices).
+ */
+export function RunnerSettingsLink({ className }: { className?: string }) {
+  return (
+    <Link {...DEVICES_SETTINGS} className={className ?? 'font-medium text-link hover:text-link-hover hover:underline'}>
+      {shellMessages.t('runner.settingsLink')}
+    </Link>
+  );
+}
+
+/**
+ * Where one run executes (D60, D65): empty = "Default: your preferred device" (Settings → Devices,
+ * the only default), or one of the viewer's own devices. Only the viewer's devices are offered:
+ * the viewer pays for the run and a device runs only its owner's runs (D60 c1). `my-device`
+ * means the same as empty (`resolveRunRunner`) and shows as the default. The server is offered
+ * only in the transitional server mode (D60 h2, PLQ-575); a stored `server` value then shows as
+ * such and means "no choice" (the payer's device runs it).
  */
 export function RunnerSelect({
   value,
   onChange,
-  defaultLabel,
   id,
   className,
   'aria-label': ariaLabel,
@@ -51,42 +67,64 @@ export function RunnerSelect({
 }: {
   value: string | null | undefined;
   onChange: (value: string | null) => void;
-  /** offer an empty option (e.g. "The agent's default runner") */
-  defaultLabel?: string;
   id?: string;
   className?: string;
   'aria-label'?: string;
   'aria-describedby'?: string;
   autoFocus?: boolean;
 }) {
+  const { t } = shellMessages;
+  const { user } = useSession();
   const devices = useRunnerDeviceList();
   const serverAgents = useServerAgents();
-  const list = devices.data ?? [];
-  const v = value ?? '';
-  const unknown = v.startsWith('device:') && !list.some((d) => `device:${d.id}` === v);
+  const own = (devices.data ?? []).filter((d) => !d.revokedAt && d.ownerId === user.id);
+  const v = value && value !== 'my-device' ? value : '';
+  const unknown = v.startsWith('device:') && !own.some((d) => `device:${d.id}` === v);
   return (
     <Select
       id={id}
       className={className}
       // a <Field> label names it; the fallback is for bare selects
-      aria-label={id ? ariaLabel : (ariaLabel ?? shellMessages.t('runner.where'))}
+      aria-label={id ? ariaLabel : (ariaLabel ?? t('runner.where'))}
       aria-describedby={describedBy}
       autoFocus={autoFocus}
       value={v}
       onChange={(e) => onChange(e.target.value || null)}
     >
-      {defaultLabel !== undefined && <option value="">{defaultLabel}</option>}
-      {(serverAgents || v === 'server') && <option value="server">{shellMessages.t(serverAgents ? 'runner.server' : 'runner.serverOff')}</option>}
-      <option value="my-device">{shellMessages.t('runner.myDeviceAny')}</option>
-      {list.map((d) => (
+      <option value="">{t('runner.default')}</option>
+      {(serverAgents || v === 'server') && <option value="server">{t(serverAgents ? 'runner.server' : 'runner.serverOff')}</option>}
+      {own.map((d) => (
         <option key={d.id} value={`device:${d.id}`}>
-          {d.name}
-          {d.online ? ' · online' : ' · offline'}
-          {d.ownerName ? ` · ${d.ownerName}` : ''}
+          {d.name} · {d.online ? t('runWhere.online') : t('runWhere.offline')}
         </option>
       ))}
-      {unknown && <option value={v}>{shellMessages.t('runner.unknownDevice')}</option>}
+      {unknown && <option value={v}>{t('runner.unknownDevice')}</option>}
     </Select>
+  );
+}
+
+/**
+ * D65: `RunnerSelect` with its label and the one help line ("Default: your preferred device" is set
+ * in Settings → Devices) plus the server sandbox warning. For per-start choices in forms.
+ */
+export function RunnerField({ label, value, onChange, autoFocus }: { label: string; value: string | null | undefined; onChange: (value: string | null) => void; autoFocus?: boolean }) {
+  const { t } = shellMessages;
+  return (
+    <Field
+      label={label}
+      help={
+        <>
+          {t('runner.help')} <RunnerSettingsLink />.
+        </>
+      }
+    >
+      {(p) => (
+        <>
+          <RunnerSelect {...p} value={value} onChange={onChange} {...(autoFocus ? { autoFocus } : {})} />
+          <ServerSandboxWarning target={value ?? null} />
+        </>
+      )}
+    </Field>
   );
 }
 

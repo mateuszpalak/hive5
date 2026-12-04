@@ -410,7 +410,7 @@ describe('run provenance (p.3b)', () => {
     const mine = await waitFor((await start(id)).id, (r) => r.status === 'succeeded');
     expect(mine.provenance).toEqual({ kind: 'user', actorId: owner.id, onBehalfOfOwner: true });
     const trusted = agents.callsFor('worker').at(-1)!.options;
-    expect(trusted.runnerTarget).toBe('my-device');
+    expect(trusted.runnerTarget).toBeUndefined(); // D65: the step's runner is ignored
     expect(trusted.context?.provenance).toEqual({ kind: 'workflow', sourceId: mine.id, onBehalfOfOwner: true });
 
     // started for a webhook (e.g. by an automation): no owner authority; PLQ-574 (D60): on the

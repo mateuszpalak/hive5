@@ -653,7 +653,7 @@ describe('engine', () => {
     expect(errors({ authorStep: 'missing' })).toHaveLength(1);
   });
 
-  it('passes the step runner; a step blocked on the payer waits and runs on the executor after a handoff', async () => {
+  it('ignores the step runner (D65); a step blocked on the payer waits and runs on the executor after a handoff', async () => {
     const limited = agents.add(agentFixture(orgId, 'limited'), (_o, call) => (call === 0 ? { error: 'The Claude account usage limit is used up' } : { result: 'done' }));
     const id = await createWorkflow({
       nodes: [n('start', 'start'), n('work', 'agent', { agentId: limited.id, instruction: 'x', runner: 'my-device', retries: 2 }, 'Work'), n('end', 'end')],
@@ -664,7 +664,7 @@ describe('engine', () => {
     let run = await waitFor(r.id, (x) => x.status === 'blocked');
     expect(current(run)['work']).toMatchObject({ status: 'blocked', output: expect.objectContaining({ payerBlocked: 'limit', payerId: owner.id }) });
     expect(agents.callsFor('limited')).toHaveLength(1);
-    expect(agents.callsFor('limited')[0]!.options.runnerTarget).toBe('my-device');
+    expect(agents.callsFor('limited')[0]!.options.runnerTarget).toBeUndefined();
     // accepted handoff (team module) → the waiting step starts again with the executor
     await t.services.workflows.handoffStep!({ runId: r.id, nodeId: 'work', executorUserId: member.id, runnerTarget: 'server', maxTurns: 4, actingUserId: owner.id });
     run = await waitFor(r.id, settled);

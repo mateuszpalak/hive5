@@ -1,16 +1,12 @@
 import { useRouter } from '@tanstack/react-router';
-import { useQueryClient } from '@tanstack/react-query';
 import { UserMinus } from 'lucide-react';
 import { CHANNEL_NOTIFICATION_LEVELS, defaultNotificationLevel, type ChannelNotificationLevel } from '@hive/contracts';
-import { RunnerSelect, ServerSandboxWarning, usePresence, useSession } from '@/shell';
-import { Avatar, Badge, Button, Field, Select, StatusText, agentStatus, personStatus, toast } from '@/ui';
-import { chatApi } from '../api';
+import { usePresence } from '@/shell';
+import { Avatar, Badge, Button, Field, Select, StatusText, agentStatus, personStatus } from '@/ui';
 import { AppearanceControls } from '../appearance/AppearanceControls';
 import { useChatAppearance } from '../appearance/appearance';
 import { ChatProfileLink } from '../components/ProfileLink';
-import { patchChannel } from '../cache';
 import { effectiveLevel, LEVEL_HINTS, useSetNotificationLevel, LEVEL_LABELS } from '../components/NotificationMenu';
-import { isDirect } from '../format';
 import { useDirectory } from '../hooks';
 import { afterDaysLabel } from '../ttl';
 import type { ChannelMemberInfo, ChannelSummary } from '../types';
@@ -94,37 +90,6 @@ export function NotificationLevelField({ channel, label = tr('myNotifications') 
             </option>
           ))}
         </Select>
-      )}
-    </Field>
-  );
-}
-
-/** "Where the agents work": the computer the conversation's agents run on (saved at once). */
-export function RunnerField({ channel, autoFocus, label = tr('whereAgentsWork') }: { channel: ChannelSummary; autoFocus?: boolean; label?: string }) {
-  const { org } = useSession();
-  const qc = useQueryClient();
-  const direct = isDirect(channel);
-  return (
-    <Field label={label} help={direct ? tr('runner.dmHint') : tr('runner.channelHint')}>
-      {(p) => (
-        <>
-          <RunnerSelect
-            {...p}
-            autoFocus={autoFocus}
-            value={channel.agentRunner ?? null}
-            defaultLabel={tr('runner.default')}
-            onChange={(runner) =>
-              void chatApi
-                .setAgentRunner(channel.id, runner)
-                .then((c) => {
-                  patchChannel(qc, org.id, channel.id, (x) => ({ ...x, agentRunner: c.agentRunner ?? null }));
-                  toast.success(tr('runner.saved'));
-                })
-                .catch((err: Error) => toast.error(tr('saveFailed'), { description: err.message }))
-            }
-          />
-          <ServerSandboxWarning target={channel.agentRunner ?? null} />
-        </>
       )}
     </Field>
   );

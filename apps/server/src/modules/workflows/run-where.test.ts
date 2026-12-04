@@ -238,13 +238,13 @@ describe('where unattended workflow steps run (PLQ-574, D60)', () => {
     expect(agents.callsFor('handoff').at(-1)!.options).toMatchObject({ executorUserId: other.id, runnerTarget: 'my-device' });
   });
 
-  it('a start by hand with the owner authority keeps the step runner (attended, unchanged)', async () => {
+  it('a start by hand with the owner authority ignores the step runner (D65): the preferred device decides', async () => {
     runners.add(author.id, orgId, { sandboxKind: 'none' });
     const id = await createWorkflow(graph('manual', { runner: 'my-device' }));
     const res = await t.app.inject({ method: 'POST', url: `/api/workflows/${id}/runs`, headers: t.bearer(author.token), payload: {} });
     expect(res.statusCode, res.body).toBe(201);
     await waitFor((res.json() as { run: { id: Id } }).run.id, succeeded);
-    expect(agents.callsFor('manual').at(-1)!.options.runnerTarget).toBe('my-device');
+    expect(agents.callsFor('manual').at(-1)!.options.runnerTarget).toBeUndefined();
   });
 
   it("a decision point without the author's device waits for a person instead of asking the agent", async () => {

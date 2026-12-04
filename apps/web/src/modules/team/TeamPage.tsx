@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useRouter } from '@tanstack/react-router';
 import { Check, Forward, Laptop, Settings, Users, X } from 'lucide-react';
 import type { Handoff, TeamMemberLimits } from '@hive/contracts';
-import { formatDateParts, formatNumber, HandoffDialog, RunnerSelect, ServerSandboxWarning, useSession, useTeamLimits } from '@/shell';
+import { formatDateParts, formatNumber, HandoffDialog, RunnerField, useSession, useTeamLimits } from '@/shell';
 import { Avatar, Badge, Button, Card, CardHeader, Dialog, EmptyState, Field, Input, LimitMeter, PageHeader, Spinner, StatusDot, Textarea, toast } from '@/ui';
 import { HANDOFF_STATUS, useCancelHandoff, useDecideHandoff, useHandoff, useHandoffs, useTeamSettings } from './api';
 import { memberLimitState, memberWindows } from './limits';
@@ -301,14 +301,7 @@ function HandoffDetailDialog({ id, onClose }: { id: string; onClose: () => void 
           {mine && pending && (
             <>
               <p className="rounded-md bg-accent-soft px-3 py-2 text-xs text-muted">{t('detail.note', { when: when(h.expiresAt) })}</p>
-              <Field label={t('detail.where')}>
-                {(p) => (
-                  <>
-                    <RunnerSelect {...p} value={runner} onChange={(v) => setRunner(v ?? 'my-device')} />
-                    <ServerSandboxWarning target={runner} />
-                  </>
-                )}
-              </Field>
+              <RunnerField label={t('detail.where')} value={runner} onChange={(v) => setRunner(v ?? 'my-device')} />
               <Field label={t('detail.maxTurns')}>
                 {(p) => <Input {...p} type="number" min={1} max={200} value={maxTurns} onChange={(e) => setMaxTurns(e.target.value)} placeholder={t('byDefault')} />}
               </Field>

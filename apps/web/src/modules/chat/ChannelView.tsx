@@ -382,8 +382,6 @@ function ChannelView({ channelId }: { channelId: Id }) {
   const tabImport = currentTab?.import ?? null;
   const stop = runs.length ? { title: stopTitle(runs, lookup), onStop: stopRuns } : null;
   const canAttach = canWrite && isMember && !channel.archivedAt;
-  // where the agents of this conversation run: lives in the details dialog, not the header
-  const showRunner = isMember && !channel.archivedAt && (!direct || Boolean(agentPeer));
   const tabsProps = {
     list: tabList,
     activeId: conversationId,
@@ -646,7 +644,6 @@ function ChannelView({ channelId }: { channelId: Id }) {
             channel={channel}
             title={title}
             agentId={agentPeer?.id ?? null}
-            showRunner={showRunner}
             tabs={
               tabsEnabled
                 ? {
@@ -675,7 +672,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
             }
           />
         ) : (
-          <ChannelOptions channel={channel} canManage={canManage} showRunner={showRunner} canWrite={canWrite && isMember} />
+          <ChannelOptions channel={channel} canManage={canManage} canWrite={canWrite && isMember} />
         )}
       </Dialog>
       {/* the profile clicked in the conversation (PLQ-463) */}

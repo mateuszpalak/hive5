@@ -312,7 +312,6 @@ export const SERVER_MESSAGES_EN = {
   defaultChannelCannotTemporary: 'The default channel cannot be temporary',
   defaultChannelCannotArchived: 'The default channel cannot be archived',
   noAccessChosenDevice: 'You have no access to the chosen device',
-  joinConversationChooseWhereAgentsRun: 'Join the conversation to choose where agents run',
   channelArchivedChannelOwnerAdminRestore: 'The channel is archived; the channel owner or an admin can restore it',
   notTemporaryChannel: 'This is not a temporary channel',
   joinChannelExtend: 'Join the channel to extend it',

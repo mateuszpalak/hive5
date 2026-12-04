@@ -162,8 +162,6 @@ export interface ChatChannelView extends Channel {
   mentions: number;
   lastMessageAt: string | null;
   memberCount: number;
-  /** v2: where agents run for me in this conversation (null = each agent's default runner) */
-  agentRunner?: string | null;
   /** all members, only for dm / group_dm (used to render the conversation name) */
   members?: Mention[];
   /** v3 (PLAN §15.1 p.6): my effective notification level (explicit or the default for the kind) */
@@ -201,7 +199,6 @@ export const chatChannelSchema = conforms<ChatChannelView>()(
     mentions: z.number().int().nonnegative(),
     lastMessageAt: nullableDate,
     memberCount: z.number().int().nonnegative(),
-    agentRunner: z.string().max(200).nullable().optional(),
     members: z.array(mentionSchema).optional(),
     /** unknown level → mentions (the default for channels) */
     notificationLevel: tolerantEnum(['all', 'mentions', 'none'], 'mentions').optional(),

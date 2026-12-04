@@ -104,12 +104,16 @@ and org-level runs stay readable for admins.
 
 ### Runner per run (PLAN §4a)
 
-`RunAgentOptions.runnerTarget` overrides the agent's default per run: the agent page run form,
-workflow agent nodes (`config.runner`), automations (`run_agent.runner`), tasks (assign-agent
-`runnerTarget`) and chat (a per-member override per conversation
-(`chat_channel_members.agent_runner`, `PUT /api/chat/channels/:id/agent-runner`). Fixed devices
-are validated when saved (agent, conversation, team settings) and when a run starts: a fixed device
-must be the person's own (D60, c1; device shares no longer grant runs and new shares are refused).
+`RunAgentOptions.runnerTarget` is the choice for one start (D65): the agent page run form, tasks
+(assign-agent `runnerTarget`) and accepting a handoff (with the executor's default handoff runner in
+Settings → Team). Without a choice the payer's preferred device (Settings → Devices) decides: it is
+the only default for where a person's runs go. Conversations, workflow agent nodes and automation
+actions name no device: the chat module no longer reads `chat_channel_members.agent_runner` (the
+column stays, unused; `PUT /api/chat/channels/:id/agent-runner` is gone), and a stored
+`config.runner` / `run_agent.runner` is accepted but ignored. Unattended starts use the workflow's
+or automation's "Where to run" (PLQ-574). The web pickers list only the viewer's own devices. Fixed
+devices are validated when saved (team settings) and when a run starts: a fixed device must be the
+person's own (D60, c1; device shares no longer grant runs and new shares are refused).
 Every start path (manual run, chat mentions / DMs / D14 guests, D19 chains, tasks, handoffs, A2A
 inbound, marketplace template channels, reviews) goes through `runAgent`, which decides the runner
 with `resolveRunRunner` (below, PLQ-573).

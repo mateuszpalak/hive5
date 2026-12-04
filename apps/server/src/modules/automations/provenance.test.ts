@@ -230,7 +230,8 @@ describe('provenance of automation runs (integration)', () => {
     expect(mine.statusCode, mine.body).toBeLessThan(300);
     let run = await lastRun(automation.id);
     expect(run.provenance).toMatchObject({ kind: 'user', actorId: owner.id, onBehalfOfOwner: true });
-    expect(agentCalls.at(-1)!.runnerTarget).toBe('my-device');
+    // D65: the action's runner is ignored; no choice = the owner's preferred device
+    expect(agentCalls.at(-1)!.runnerTarget).toBeUndefined();
     const theirs = await t.app.inject({ method: 'POST', url: `/api/automations/${automation.id}/run`, headers: t.bearer(admin.token), payload: {} });
     expect(theirs.statusCode, theirs.body).toBeLessThan(300);
     run = await lastRun(automation.id);
