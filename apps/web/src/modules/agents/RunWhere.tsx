@@ -19,7 +19,7 @@ export interface RunLocation {
 
 export function describeRunLocation(run: Pick<AgentRunDetails, 'runner' | 'context' | 'runtime'> & { error?: string | null }, devices: Device[]): RunLocation {
   // PLQ-577 (D60, a1): no device of the payer could take it; it never ran anywhere (not "the server")
-  if (!run.runtime && payerBlockReason(run.error) === 'no_runner') return { kind: 'device', label: tr('where.noDevice'), detail: '', online: null };
+  if (!run.runner.startsWith('device:') && payerBlockReason(run.error) === 'no_runner') return { kind: 'device', label: tr('where.noDevice'), detail: '', online: null };
   if (!run.runner.startsWith('device:')) {
     return run.runtime === 'core'
       ? { kind: 'server', label: tr('where.server'), detail: tr('where.core'), online: null }
