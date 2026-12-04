@@ -65,6 +65,9 @@ pub const CAPABILITIES: &[&str] = &[
     // review.git: result review snapshots, bounded diffs and the accepted commit in a repository
     // on this device (§10.8, PLQ-572)
     "review-git",
+    // the runner's provider.login.*: the owner signs the device in to Claude from Hive5; only the
+    // sign-in URL and the pasted code pass the server, the credentials stay here (§10.10, PLQ-589)
+    "provider-login",
 ];
 
 /// The Hive5 server REST/WS contract revision this build was written against
