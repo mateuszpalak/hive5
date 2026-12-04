@@ -43,13 +43,18 @@ curl -fsSL https://hive5.run/server.sh | sudo sh -s -- --url https://hive.exampl
 ```
 
 The installer ([`apps/landing/public/server.sh`](../apps/landing/public/server.sh)) checks that
-Docker, Compose 2.24+ and the daemon are there (if not, it says how to install them and stops; it
-never installs Docker itself), downloads `compose.yml` into `/opt/hive5`, writes `.env` (`chmod 600`)
-with a random `POSTGRES_PASSWORD`, `SESSION_SECRET` and `HIVE_SETUP_TOKEN`, runs
-`docker compose pull` and `up -d`, and waits until the server is healthy. At the end it prints the
-server URL and, while the server has no admin yet, the setup token: open the Hive5 app, choose
-"Set up on your server", paste both and create the first admin. The database password and the
-session secret are never printed.
+Docker, Compose 2.24+ and the daemon are there (if not, it says how to install them and stops;
+with `--install-docker` it installs them from the distribution's packages first), downloads
+`compose.yml` into `/opt/hive5`, writes `.env` (`chmod 600`) with a random `POSTGRES_PASSWORD`,
+`SESSION_SECRET` and `HIVE_SETUP_TOKEN`, runs `docker compose pull` and `up -d`, and waits until
+the server is healthy. At the end it prints the server URL and, while the server has no admin yet,
+a **setup link** (PLQ-583, D64): `https://<server>/#setup=hive_setup_…` for the browser and
+`hive5://setup?server=<server>#token=hive_setup_…` for the desktop app. Opening either shows the
+first-admin form with the token filled in. The token rides in the URL fragment, which is never sent
+to the server or a proxy, and the app removes it from the address bar and the history entry as soon
+as it has read it (the desktop app only fills in the server; you still press "Connect"). The bare
+token is printed too, as a fallback to paste. The database password and the session secret are
+never printed.
 
 | option | default | meaning |
 |---|---|---|
@@ -60,6 +65,7 @@ session secret are never printed.
 | `--tag TAG` | `latest` | `HIVE_IMAGE_TAG`, e.g. a release version `0.1.0` |
 | `--no-pull` | | use images already on the machine |
 | `--timeout SEC` | `300` | how long to wait for the healthcheck |
+| `--install-docker` | | when Docker or the compose plugin is missing, install them from the distribution's packages (apt: `docker.io` + `docker-compose-v2` or Compose 2.x `docker-compose`; dnf: `moby-engine docker-compose`; pacman: `docker docker-compose`) and start the service; needs root. Never Docker's convenience script |
 
 It needs root (`sudo`) or a user in the `docker` group who can write to `--dir`. `HIVE5_BASE_URL`
 points it at another copy of `compose.yml` (testing).

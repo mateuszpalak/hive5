@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { isTauri, normalizeServerUrl, parseJoinUrl, platform } from './index';
+import { isTauri, normalizeServerUrl, parseJoinUrl, parseSetupUrl, platform } from './index';
 
 describe('platform adapter (browser)', () => {
   it('detects the browser and uses same-origin URLs', () => {
@@ -113,6 +113,25 @@ describe('parseJoinUrl (PLQ-477 invite links)', () => {
     expect(parseJoinUrl('hive5://auth?code=x')).toBeNull();
     expect(parseJoinUrl('hive5://join')).toBeNull();
     expect(parseJoinUrl('https://evil.example/join?server=x')).toBeNull();
+  });
+});
+
+describe('parseSetupUrl (PLQ-583 setup links from the server installer)', () => {
+  const TOKEN = 'hive_setup_0123456789abcdef0123456789abcdef';
+  it('reads the server from the query and the token from the fragment', () => {
+    // exactly as server.sh prints it (the address percent-encoded)
+    expect(parseSetupUrl(`hive5://setup?server=https%3A%2F%2Fhive.example.com%3A8443#token=${TOKEN}`)).toEqual({ serverUrl: 'https://hive.example.com:8443', token: TOKEN });
+    expect(parseSetupUrl(`hive5://setup?server=http://127.0.0.1:3000#token=${TOKEN}`)).toEqual({ serverUrl: 'http://127.0.0.1:3000', token: TOKEN });
+  });
+  it('ignores other links, a missing server and anything that is not a setup token', () => {
+    expect(parseSetupUrl(`hive5://join?server=https%3A%2F%2Fhive.example.com#token=${TOKEN}`)).toBeNull();
+    expect(parseSetupUrl(`hive5://setup#token=${TOKEN}`)).toBeNull();
+    expect(parseSetupUrl('hive5://setup?server=https%3A%2F%2Fhive.example.com')).toBeNull();
+    expect(parseSetupUrl('hive5://setup?server=https%3A%2F%2Fhive.example.com#token=hive_setup_')).toBeNull();
+    expect(parseSetupUrl('hive5://setup?server=https%3A%2F%2Fhive.example.com#token=hive_rpt_abcdef')).toBeNull();
+    // the token never comes from the query string (it would reach logs on the way)
+    expect(parseSetupUrl(`hive5://setup?server=https%3A%2F%2Fhive.example.com&token=${TOKEN}`)).toBeNull();
+    expect(parseJoinUrl(`hive5://setup?server=https%3A%2F%2Fhive.example.com#token=${TOKEN}`)).toBeNull();
   });
 });
 

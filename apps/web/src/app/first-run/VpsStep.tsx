@@ -7,8 +7,8 @@ import { SecretInput } from './SecretInput';
 import { StepHeader } from './StepHeader';
 import { clearPendingSetupToken, looksLikeSetupToken, savePendingSetupToken } from './setup-token';
 
-/** PLQ-525: the VPS installer (docs/SELF-HOSTING.md) */
-export const VPS_INSTALL_COMMAND = 'curl -fsSL https://hive5.run/server.sh | sh';
+/** PLQ-525: the VPS installer (docs/SELF-HOSTING.md); it needs root (PLQ-583: as the docs say) */
+export const VPS_INSTALL_COMMAND = 'curl -fsSL https://hive5.run/server.sh | sudo sh';
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
