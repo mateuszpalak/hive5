@@ -341,7 +341,7 @@ describe('admins and private conversations (PLQ-414)', () => {
     expect((await api('GET', `/api/agents/runs/${inDm.runId}`, cezary.token)).status).toBe(404);
     expect((await api('GET', `/api/agents/runs/${inDm.runId}/usage`, cezary.token)).status).toBe(404);
 
-    // PLQ-607 (D11 generalised): channel runs the same: an admin sees status and usage, not content
+    // PLQ-607 (D66): channel runs the same: an admin sees status and usage, not content
     const priv = channel('private', [bartek.user.id]);
     const inChannel = await chatTurn(priv, bartek.user.id, 'hey');
     await inChannel.done;

@@ -2,7 +2,7 @@ import { roleAtLeast, type AgentRun, type AgentRunContext, type ChatService, typ
 import type { ModuleContext, Queryable } from '../../sdk.ts';
 
 /**
- * Who may see an agent run? (D11; PLQ-604 / PLQ-607: run content only for its participants)
+ * Who may see an agent run? (D66, PLQ-607: run content only for its participants; D11 for DMs)
  *
  * The **content** of a run (prompt, transcript, tool calls and results, result, activity, diffs,
  * reviews, decisions, plans, the live `agent.run:<id>` stream) is readable only by:

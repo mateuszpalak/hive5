@@ -19,31 +19,6 @@ Agents (PLAN §4) and users' AI accounts (PLAN §5): agent definitions, working/
 - Tests: `*.test.ts` next to the code, using `createTestApp({ modules: ['agents'] })` from
   `apps/server/test/helpers.ts`.
 
-## Who sees a run (PLQ-607, PLQ-604; D11 generalised)
-
-One rule in `access.ts` (`runAccessLevelWith`), used by every route, the live topic, summaries and
-`AgentsService.canReadRun` (automation trigger "agent finished", other modules):
-
-| viewer | level | what they get |
-|---|---|---|
-| acting user, executor, members of the DM / group DM it ran in, `runSharedWith` | `content` | everything |
-| org admins, the agent's owner | `usage` | the run without content (`privateView: 'usage'`): status, error, usage, cost |
-| readers of the (non-private) channel it answered in; org members for task / workflow / automation runs | `status` | `privateView: 'status'`: that it ran and its status |
-| anyone else | `none` | 404 |
-
-- Content = prompt, title, result, events, activity, tool calls, approvals on the run page, diffs,
-  result reviews, line comments, decisions, plans, tool refusals, the `agent.run:<id>` topic.
-  These routes answer 404 below `content`. `GET /runs/:id` and the run lists return a redacted run
-  (`redactRun`: empty prompt, no result, context reduced to where it belongs, no `cwd`; the error
-  only for `usage`). `GET /runs/summaries` returns `private: true` summaries without steps
-  ("Worked 12 s" under a channel reply). Limit pauses (`/runs/:id/limit-pause`) and cancelling
-  (admins) need only some access; usage (`/runs/:id/usage`) stays for the participant, admins and
-  the agent's owner.
-- `agent.run.finished` (with the result) and the status line a run sets go to `runParticipants`
-  only; `agent.status.changed` (no content) still goes to the org.
-- The dashboard's "agent finished" items carry the result snippet only for the run's participants.
-- `runSharedWith(db, run, userId)` is the one hook for explicit shares (PLQ-604 PR 3, migration 285).
-
 ## Implementation notes (v1)
 
 - **Services**: `agents` (base `AgentsService` + module extras in `AgentsServiceImpl`: `getAgentDetails`, `createAgent`, `updateAgent`,
@@ -219,18 +194,29 @@ admin; `PATCH /:agentId` compares with the stored values, so the form may re-sen
 Usage is visible to the owner and admins; `GET /:agentId/usage` → `perRun` withholds the prompt
 (`private: true`, cost only) of runs the viewer may not open (another member's DM or manual run).
 
-**Who reads a run (D66, planned).** Today `access.ts` lets DM / group DM members read DM runs (D11),
-people who read the channel and admins read channel runs, every org member read task, workflow and
-automation runs (`isOrgLevelRun`), and the acting user, the executor and admins read the rest. D66
-changes this (rule table in `docs/ARCHITECTURE.md` "Who reads a run"):
-- PLQ-607: run content (prompt, events, result, tools, diffs, reviews, decisions, plans, activity,
-  the `agent.run:<id>` topic) only for the acting user, the handoff executor and DM members; no
-  admin override and no `isOrgLevelRun`. Usage, cost, status and error for the acting user, the
-  executor, the agent owner and admins; others who see the run in a list get a metadata-only view
-  ("Private: you see usage and cost"). `agent.run.finished` and the status line go only to
-  participants; `dashboard.ts` and chat summaries carry no result of someone else's run; the
-  automation trigger "agent run finished" uses the same rule for the automation owner. One shared
-  hook in `access.ts` so sharing can be added.
+**Who reads a run (D66, PLQ-607).** One rule in `access.ts` (`runAccessLevelWith`), used by every
+route, the `agent.run:<id>` topic, chat summaries and `AgentsService.canReadRun` (the automation
+trigger "agent run finished", other modules). Rule table: `docs/ARCHITECTURE.md` "Who reads a run".
+
+| viewer | level | what they get |
+|---|---|---|
+| acting user, handoff executor, members of the DM / group DM it ran in, `runSharedWith` | `content` | everything |
+| org admins, the agent's owner | `usage` | the run without content (`privateView: 'usage'`): status, error, usage, cost |
+| readers of the (non-DM) channel it answered in; org members for task, workflow and automation runs | `status` | `privateView: 'status'`: that it ran and its status |
+| anyone else | `none` | 404 |
+
+- Content = prompt, title, result, events, activity, tool calls, approvals on the run page, diffs,
+  result reviews and line comments, decisions, plans, tool refusals, the live topic. Those routes
+  answer 404 below `content`. `GET /runs/:id` and the run lists return a redacted run (`redactRun`:
+  empty prompt, no result, `context` reduced to where the run belongs, no `cwd`; the error only for
+  `usage`); `GET /runs/summaries` returns `private: true` summaries without steps ("Worked 12 s"
+  under a channel reply). Limit pauses need only some access; cancelling a run stays with the
+  acting user, the executor and admins (no content needed); `/runs/:id/usage` is unchanged.
+- `agent.run.finished` (with the result) and the status line a run sets go to `runParticipants`
+  only (`agent.status.changed` carries no content and still goes to the org). A status line set by
+  a run is shown in the agent list, agent page and chat directory only to who may read that run.
+- `dashboard.ts`: the result / error snippet of a finished run only for its participants.
+- `runSharedWith(db, run, userId)` is the one hook for explicit shares (later PR, migration 285).
 - Later PR: sharing a run with a person or a channel (migration 285) through that hook.
 - PLQ-609: `agent_runs.project_id` (migration 284, backfilled) and `listRuns` filtered by project.
 - Later PR: in a project run the task tools act only in that project and `post_message` only in

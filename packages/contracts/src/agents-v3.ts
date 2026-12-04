@@ -356,7 +356,7 @@ export interface AgentRunWorkSummary {
   /** PLQ-542 (D52): the run is a code review: its models and findings count (chat card) */
   review?: RunReviewLine | null;
   /**
-   * PLQ-607 (D11, PLQ-604 b1): the viewer is not a participant of the run: only its status and
+   * PLQ-607 (D66 b1): the viewer is not a participant of the run: only its status and
    * time ("Worked 12 s"), no steps, tools or rows (`steps` 0, `tools` empty)
    */
   private?: boolean;

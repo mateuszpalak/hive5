@@ -467,7 +467,7 @@ export function RunPage() {
 }
 
 /**
- * PLQ-607 (D11, PLQ-604 d1): the run page of someone who is not a participant of the run: who
+ * PLQ-607 (D66 d1): the run page of someone who is not a participant of the run: who
  * worked, when, how long and the status; admins and the agent's owner also the error, usage and
  * cost. No prompt, steps, result or decisions.
  */
