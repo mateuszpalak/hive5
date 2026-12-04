@@ -11,7 +11,7 @@ import { markOfferHostRunner } from './AddDevice';
 import { AdminSetupForm } from './first-run/AdminSetupForm';
 import { firstRunMessages } from './first-run/messages';
 import { PasswordLoginForm } from './first-run/PasswordLoginForm';
-import { knownSetupToken } from './first-run/setup-token';
+import { knownSetupToken, savePendingSetupToken } from './first-run/setup-token';
 import { Logo } from './Logo';
 import { shellMessages } from './messages';
 
@@ -70,6 +70,18 @@ export function LoginPage({ onChangeServer }: { onChangeServer?: () => void }) {
   // D50: Google is optional; with password sign-in available an unconfigured Google button is noise
   const showGoogle = Boolean(config.data?.google) || !password;
 
+  // PLQ-583 (D64), desktop: a hive5://setup link for this server fills the admin form's token; one
+  // for another server is kept for that server and the person is told where it belongs
+  useEffect(
+    () =>
+      platform.onSetupLink((link) => {
+        savePendingSetupToken(link.serverUrl, link.token, 'link');
+        if (link.serverUrl === platform.serverUrl()) void qc.invalidateQueries({ queryKey: coreKeys.setupStatus });
+        else toast.info(firstRunMessages.t('setupLink.otherServer', { url: link.serverUrl }));
+      }),
+    [qc],
+  );
+
   // desktop: a hive5://auth code delivered after a relaunch / outside the waiting login
   useEffect(
     () =>
@@ -122,7 +134,7 @@ export function LoginPage({ onChangeServer }: { onChangeServer?: () => void }) {
               <Spinner className="size-5 text-accent" />
             </div>
           ) : needsSetup ? (
-            <AdminSetupForm knownToken={token.data ?? null} onDone={afterSetup} onAlreadySetUp={alreadySetUp} />
+            <AdminSetupForm key={token.dataUpdatedAt} knownToken={token.data ?? null} onDone={afterSetup} onAlreadySetUp={alreadySetUp} />
           ) : config.isError ? (
             <p className="text-center text-sm text-danger">{t('login.cannotConnect')}</p>
           ) : (

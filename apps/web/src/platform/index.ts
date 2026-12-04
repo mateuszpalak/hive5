@@ -5,6 +5,7 @@
  * storage, server URL). In a plain browser every call has a sensible fallback, so the same UI runs
  * in the browser (dev, e2e), in the Tauri desktop app, and later in Tauri mobile.
  */
+import { SETUP_TOKEN_PREFIX } from '@hive/contracts';
 import type { UnlistenFn } from '@tauri-apps/api/event';
 import type { HostMetrics_Serialize, SecureKey } from './bindings';
 import { getLocale, subscribeLocale, type Locale } from '@/lib/i18n';
@@ -166,6 +167,45 @@ export function parseJoinUrl(raw: string): string | null {
   }
 }
 
+/** PLQ-583: a setup link for the desktop app, `hive5://setup?server=<url>#token=<hive_setup_…>` */
+export interface SetupLink {
+  serverUrl: string;
+  token: string;
+}
+
+/**
+ * PLQ-583 (D64): `hive5://setup?server=…#token=…`, printed by the server installer → the
+ * normalized server address and the one-time setup token (null for other or malformed URLs). It
+ * only fills the forms in; the person still presses „Connect” and „Create account”.
+ */
+export function parseSetupUrl(raw: string): SetupLink | null {
+  if (!raw.startsWith('hive5://setup')) return null;
+  try {
+    const url = new URL(raw);
+    const server = url.searchParams.get('server');
+    const token = new URLSearchParams(url.hash.slice(1)).get('token')?.trim();
+    if (!server || !token || !token.startsWith(SETUP_TOKEN_PREFIX) || token.length <= SETUP_TOKEN_PREFIX.length || /\s/.test(token)) return null;
+    const serverUrl = normalizeServerUrl(server);
+    return /^https?:\/\//.test(serverUrl) ? { serverUrl, token } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** sessionStorage flag: the setup link that launched the app was handled (survives the reload after connecting) */
+const LAUNCH_SETUP_LINK_SEEN = 'hive5.launchSetupLinkSeen';
+
+/** true the first time in this window session (the flag holds no part of the link) */
+function markLaunchSetupLinkSeen(): boolean {
+  try {
+    if (sessionStorage.getItem(LAUNCH_SETUP_LINK_SEEN)) return false;
+    sessionStorage.setItem(LAUNCH_SETUP_LINK_SEEN, '1');
+  } catch {
+    /* storage blocked: hand it over (the token form is only prefilled) */
+  }
+  return true;
+}
+
 /** this desktop app's device registration on a server (paired with `platform.core`) */
 export interface LocalDeviceBinding {
   serverUrl: string;
@@ -204,6 +244,8 @@ class Platform {
   readonly #lateAuth = new Set<(cb: AuthCallback) => void>();
   readonly #joinListeners = new Set<(serverUrl: string) => void>();
   #joinQueue: string | null = null;
+  readonly #setupListeners = new Set<(link: SetupLink) => void>();
+  #setupQueue: SetupLink | null = null;
   #lateAuthQueue: AuthCallback[] = [];
 
   get isNative(): boolean {
@@ -231,7 +273,16 @@ class Platform {
   async #watchDeepLinks(): Promise<void> {
     try {
       const dl = await import('@tauri-apps/plugin-deep-link');
-      const route = (raw: string) => {
+      const route = (raw: string, atLaunch = false) => {
+        const setup = parseSetupUrl(raw);
+        if (setup) {
+          // the launch URL is reported again after every page load; hand it over only once
+          if (atLaunch && !markLaunchSetupLinkSeen()) return;
+          if (this.#setupListeners.size) for (const l of this.#setupListeners) l(setup);
+          else this.#setupQueue = setup;
+          return;
+        }
+        if (raw.startsWith('hive5://setup')) return;
         const join = parseJoinUrl(raw);
         if (join) {
           if (this.#joinListeners.size) for (const l of this.#joinListeners) l(join);
@@ -244,9 +295,9 @@ class Platform {
         if (this.#lateAuth.size) for (const l of this.#lateAuth) l(cb);
         else this.#lateAuthQueue.push(cb);
       };
-      await dl.onOpenUrl((urls) => urls.forEach(route));
+      await dl.onOpenUrl((urls) => urls.forEach((raw) => route(raw)));
       const initial = await dl.getCurrent().catch(() => null);
-      for (const raw of initial ?? []) route(raw);
+      for (const raw of initial ?? []) route(raw, true);
     } catch {
       /* deep links unavailable (browser / unsupported platform) */
     }
@@ -269,6 +320,17 @@ class Platform {
       this.#joinQueue = null;
     }
     return () => this.#joinListeners.delete(listener);
+  }
+
+  /** PLQ-583: subscribe to setup links (`hive5://setup?server=…#token=…`); one that opened the app is replayed once. */
+  onSetupLink(listener: (link: SetupLink) => void): () => void {
+    this.#setupListeners.add(listener);
+    if (this.#setupQueue) {
+      const queued = this.#setupQueue;
+      this.#setupQueue = null;
+      listener(queued);
+    }
+    return () => this.#setupListeners.delete(listener);
   }
 
   /** Remember the PKCE verifier of a native login so a late/cold-start code can still be exchanged. */

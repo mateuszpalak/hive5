@@ -1,3 +1,5 @@
+// PLQ-583: first, before the router reads the address: a setup link's token leaves the address bar
+import '@/app/first-run/consume-setup-link';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClientProvider } from '@tanstack/react-query';

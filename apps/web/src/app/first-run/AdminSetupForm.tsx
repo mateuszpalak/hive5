@@ -7,18 +7,19 @@ import { Button, Field, Input } from '@/ui';
 import { setupErrorText } from './errors';
 import { firstRunMessages } from './messages';
 import { SecretInput } from './SecretInput';
-import { clearPendingSetupToken } from './setup-token';
+import { clearPendingSetupToken, type KnownSetupToken } from './setup-token';
 
 /**
  * PLQ-527 (D50): the first admin of a server without users: name, e-mail, password and the
- * one-time setup token (prefilled and hidden when the app already knows it), then signed in.
+ * one-time setup token (prefilled and hidden when the app already knows it, e.g. from the
+ * installer's setup link, PLQ-583), then signed in.
  */
-export function AdminSetupForm({ knownToken, onDone, onAlreadySetUp }: { knownToken: string | null; onDone: () => Promise<void> | void; onAlreadySetUp: () => void }) {
+export function AdminSetupForm({ knownToken, onDone, onAlreadySetUp }: { knownToken: KnownSetupToken | null; onDone: () => Promise<void> | void; onAlreadySetUp: () => void }) {
   const { t } = firstRunMessages.useT();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [token, setToken] = useState(knownToken ?? '');
+  const [token, setToken] = useState(knownToken?.token ?? '');
   const [editToken, setEditToken] = useState(!knownToken);
   const [error, setError] = useState<string | null>(null);
   const [passwordError, setPasswordError] = useState<string | null>(null);
@@ -79,7 +80,7 @@ export function AdminSetupForm({ knownToken, onDone, onAlreadySetUp }: { knownTo
       ) : (
         <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
           <KeyRound className="size-4 shrink-0" aria-hidden />
-          <span className="min-w-0 flex-1">{t('admin.tokenFilled')}</span>
+          <span className="min-w-0 flex-1">{t(knownToken?.from === 'link' ? 'admin.tokenFromLink' : 'admin.tokenFilled')}</span>
           <Button variant="ghost" size="sm" onClick={() => setEditToken(true)}>
             {t('admin.tokenChange')}
           </Button>

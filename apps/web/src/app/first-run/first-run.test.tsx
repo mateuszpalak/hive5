@@ -6,6 +6,7 @@ import { platform, type LocalServerStatus } from '@/platform';
 import { FirstRunPage } from '../FirstRunPage';
 import { LoginPage } from '../LoginPage';
 import { VPS_INSTALL_COMMAND } from './VpsStep';
+import { consumeSetupLinkFromLocation, readSetupFragment } from './setup-token';
 
 /** PLQ-527: first-run wizard steps and the sign-in page's first-admin / password forms (fake platform and fetch). */
 
@@ -251,5 +252,67 @@ describe('sign-in page: first admin and password sign-in (PLQ-527)', () => {
     wrap(<LoginPage />);
     expect(await screen.findByRole('button', { name: 'Zaloguj przez Google' })).toBeTruthy();
     expect(screen.queryByRole('form', { name: 'E-mail i hasło' })).toBeNull();
+  });
+});
+
+describe('setup link from the server installer (PLQ-583)', () => {
+  afterEach(() => {
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('reads only a well-formed token from the fragment', () => {
+    expect(readSetupFragment(`#setup=${TOKEN}`)).toBe(TOKEN);
+    expect(readSetupFragment(`setup=${TOKEN}`)).toBe(TOKEN);
+    expect(readSetupFragment('#setup=hive_setup_')).toBeNull();
+    expect(readSetupFragment('#setup=hive_rpt_abc')).toBeNull();
+    expect(readSetupFragment('#other=1')).toBeNull();
+    expect(readSetupFragment('')).toBeNull();
+  });
+
+  it('browser: takes the token out of the address and history entry, and the admin form has it', async () => {
+    window.history.pushState({ keep: 1 }, '', `/?x=1#setup=${TOKEN}`);
+    expect(consumeSetupLinkFromLocation()).toBe(true);
+    expect(window.location.hash).toBe('');
+    expect(window.location.search).toBe('?x=1');
+    expect(window.location.href).not.toContain(TOKEN);
+    expect(window.history.state).toEqual({ keep: 1 });
+    expect(JSON.parse(sessionStorage.getItem('hive5.pendingSetupToken') ?? '{}')).toEqual({ serverUrl: '', token: TOKEN, from: 'link' });
+
+    const calls = fakeServer({
+      'GET /auth/config': () => json({ google: false, devLogin: false, password: true, version: '1.0.0' }),
+      'GET /api/setup': () => json({ needsSetup: true }),
+      'POST /api/setup/admin': authOk,
+    });
+    wrap(<LoginPage />);
+    expect(await screen.findByText('Token konfiguracji przyszedł z linkiem konfiguracji.')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Imię i nazwisko'), { target: { value: 'Ada' } });
+    fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'ada@example.com' } });
+    fireEvent.change(screen.getByLabelText('Hasło'), { target: { value: 'correct horse battery' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Utwórz konto i zaloguj' }));
+    await waitFor(() => expect(calls.some((c) => c.key === 'POST /api/setup/admin')).toBe(true));
+    expect(calls.find((c) => c.key === 'POST /api/setup/admin')?.body).toMatchObject({ token: TOKEN, email: 'ada@example.com' });
+    await waitFor(() => expect(sessionStorage.getItem('hive5.pendingSetupToken')).toBeNull());
+  });
+
+  it('browser: a malformed setup fragment is cleared too, other fragments are left alone', () => {
+    window.history.replaceState(null, '', '/#setup=not-a-token');
+    expect(consumeSetupLinkFromLocation()).toBe(false);
+    expect(window.location.hash).toBe('');
+    expect(sessionStorage.getItem('hive5.pendingSetupToken')).toBeNull();
+    window.history.replaceState(null, '', '/#section');
+    expect(consumeSetupLinkFromLocation()).toBe(false);
+    expect(window.location.hash).toBe('#section');
+  });
+
+  it('desktop: a hive5://setup link fills in the server and keeps the token for that server only', async () => {
+    const url = 'https://hive.example.com';
+    vi.spyOn(platform, 'onSetupLink').mockImplementation((listener) => {
+      listener({ serverUrl: url, token: TOKEN });
+      return () => undefined;
+    });
+    wrap(<FirstRunPage onDone={vi.fn()} />);
+    const address = (await screen.findByLabelText('Adres serwera')) as HTMLInputElement;
+    expect(address.value).toBe(url);
+    expect(JSON.parse(sessionStorage.getItem('hive5.pendingSetupToken') ?? '{}')).toEqual({ serverUrl: url, token: TOKEN, from: 'link' });
   });
 });

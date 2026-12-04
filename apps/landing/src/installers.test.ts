@@ -50,7 +50,26 @@ describe('server.sh served by the landing page', () => {
   it('prints its options with --help', () => {
     const r = run('--help');
     expect(r.status).toBe(0);
-    for (const flag of ['--dir', '--url', '--port', '--bind', '--tag', '--no-pull', '--timeout']) expect(r.stdout).toContain(flag);
+    for (const flag of ['--dir', '--url', '--port', '--bind', '--tag', '--no-pull', '--timeout', '--install-docker']) expect(r.stdout).toContain(flag);
+  });
+
+  // PLQ-583 (D64): a setup link with the token in the #fragment, plus the bare token as a fallback
+  it('prints the setup links with the token only in the fragment', () => {
+    expect(script).toContain(`printf '  setup link:   %s/#setup=%s\\n' "$1" "$setup_token"`);
+    expect(script).toContain(`printf '  desktop app:  hive5://setup?server=%s#token=%s\\n' "$(url_encode "$1")" "$setup_token"`);
+    expect(script).toMatch(/printf ' {2}setup token: {2}%s/);
+    // the token is read from .env by sed (file argument) and handed only to printf, a shell builtin:
+    // it never lands in the argv of another program
+    for (const line of script.split('\n').filter((l) => l.includes('setup_token') && !l.trimStart().startsWith('#'))) {
+      expect(line, line).toMatch(/setup_token=|printf '|unset setup_token|\[ \$\{#setup_token\}|HIVE_SETUP_TOKEN=\$setup_token/);
+    }
+  });
+
+  it('installs Docker only with --install-docker, from distribution packages', () => {
+    expect(script).toContain('if [ "$install_docker" = 1 ]; then install_docker_packages; fi');
+    const body = script.slice(script.indexOf('install_docker_packages() {'), script.indexOf('if [ "$install_docker" = 1 ]'));
+    for (const manager of ['apt-get install', 'dnf install', 'pacman -S']) expect(body).toContain(manager);
+    expect(body).not.toContain('get.docker.com');
   });
 
   it.each([
