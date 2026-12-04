@@ -31,6 +31,7 @@ import { agentKeys, useRun, useRunActivity, useWorkSummary } from './api';
 import { ACTIVITY_VERB_LABEL, activityObject, activityOutcome, activityVerbText, clockTime, pretty, runTitle, shortDuration, spanMs, workToolLabel } from './format';
 import { buildTranscript } from './transcript';
 import { runMessages } from './run.messages';
+import { WorkBlockContinueButton, WorkBlockContinueForm } from './continue-run';
 
 const { t: tr } = runMessages;
 
@@ -88,6 +89,7 @@ function WorkBlock({ runId, streaming }: { runId: string; streaming: boolean }) 
   const qc = useQueryClient();
   const panelId = useId();
   const [open, setOpen] = useState(false);
+  const [continuing, setContinuing] = useState(false);
   const summaryQ = useWorkSummary(runId);
   const base = summaryQ.data ?? null;
   const [liveRows, setLiveRows] = useState<ReadonlyMap<string, AgentActivityRow>>(new Map());
@@ -165,8 +167,11 @@ function WorkBlock({ runId, streaming }: { runId: string; streaming: boolean }) 
                 {tr('work.fullRun')}
                 <ArrowUpRight className="size-3.5" aria-hidden />
               </Link>
+              {/* PLQ-613 (D67 e1): continue the finished run from the channel */}
+              {!active && !continuing && <WorkBlockContinueButton runId={runId} status={summary.status} onOpen={() => setContinuing(true)} />}
             </span>
           </div>
+          {!active && continuing && <WorkBlockContinueForm runId={runId} status={summary.status} onClose={() => setContinuing(false)} />}
         </div>
       </Collapse>
     </div>

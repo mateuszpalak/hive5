@@ -25,6 +25,7 @@ import { ResultReviewPanel, RunReviewSummary, useRunPageReview } from './review/
 import { WorktreePanel } from './review/WorktreePanel';
 import { RunCodeReview } from './review/CodeReview';
 import { runMessages } from './run.messages';
+import { ContinuationNote, RunContinueBox } from './continue-run';
 
 const { t, rich } = runMessages;
 
@@ -273,6 +274,7 @@ export function RunPage() {
   const runDetails = (
     <>
       <RunWhereBadge run={run} />
+      <ContinuationNote run={run} />
       {run.provenance && <p className="truncate text-xs text-muted">{t('page.startedBy', { who: RUN_TRIGGER_LABEL[run.provenance.kind] })}</p>}
       {run.payer && (
         <p className="truncate text-xs text-muted" title={t('page.whoPays', { rule: PAYER_RULE_LABEL[run.payer.rule] })}>
@@ -437,6 +439,8 @@ export function RunPage() {
         </div>
       </div>
       {(status === 'running' || status === 'blocked') && run.actingUserId === user.id && (run.runner.startsWith('device:') || run.runtime === 'core') && <SteerBox runId={run.id} />}
+      {/* PLQ-613 (D67): after the end, "Add an instruction" where the correction field was */}
+      <RunContinueBox run={run} status={status} />
     </div>
   );
 }

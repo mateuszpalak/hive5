@@ -16,3 +16,11 @@ agent page: "Turn off / Turn on" (`!off` / `!on`), card "Usage and cost" (per da
 admins), run page: "Work log" (readable activity rows, live `agent.activity.row`, folded reads /
 searches, failures highlighted) with the "Raw log" tab (previous transcript), per-turn usage,
 provenance ("Started by") and the owner-only capabilities the run did not get.
+
+"Add an instruction" (PLQ-613, D67, `continue-run.tsx`, gated on capability `run-continue`): after a
+run ends, the run page shows it where the correction field (`SteerBox`) was, with a neutral chip
+"Done, can continue", what the server says it will be (`GET /api/agents/runs/:id/continue`: same
+session / new session with context / "Revise"), "Start fresh" for the payer and "Runs outside the
+workflow" for a workflow step; the new run opens after sending. A same-session continuation whose
+device never came online offers "Start fresh on another device" (`fresh: true` on the source run).
+The chat work block (channels, not DMs) and the task's agent runs (link with `#continue`) lead to it.

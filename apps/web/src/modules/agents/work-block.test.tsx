@@ -16,6 +16,8 @@ vi.mock('@/shell', async () => ({
   useSession: () => ({ user: { id: 'u1' }, org: { id: 'o1' }, hasRole: () => false }),
   useWsEvent: (name: string, fn: (p: unknown) => void) => void handlers.set(name, fn),
   useWsTopic: (topic: string | null | undefined) => void topics.push(topic),
+  // PLQ-613: "Add instruction" (continue-run.test.tsx) stays off here
+  useServerCapability: () => null,
 }));
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children, to, params, ...rest }: { children: ReactNode; to: string; params: { runId: string } }) => (
