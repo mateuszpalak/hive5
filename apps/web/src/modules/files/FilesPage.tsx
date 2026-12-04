@@ -4,7 +4,7 @@ import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-quer
 import { Download, ExternalLink, File, FileArchive, FileAudio, FileCode, FileImage, FileSpreadsheet, FileText, FileVideo, MessageSquare, Paperclip } from 'lucide-react';
 import type { Attachment } from '@hive/contracts';
 import { apiUrl, platform, useSession, useWsEvent } from '@/shell';
-import { Button, cn, Dialog, EmptyState, NavTabs, PageHeader, SectionToolbar, Spinner, toast } from '@/ui';
+import { Button, cn, Dialog, EmptyState, ListEmpty, ListGroup, ListRow, NavTabs, PageHeader, SectionToolbar, Spinner, toast } from '@/ui';
 import { filesApi, filesKeys, type FilesFilter } from './api';
 import { formatBytes, isImage, messageSearch, placeLabel, postedLabel } from './format';
 import { filesMessages } from './messages';
@@ -119,16 +119,30 @@ export function FilesPage() {
             <Spinner />
           </div>
         ) : list.isError ? (
-          <EmptyState icon={<Paperclip />} title={t('loadFailed')} description={(list.error as Error).message} action={<Button onClick={() => void list.refetch()}>{t('retry')}</Button>} />
+          <ListEmpty action={<Button onClick={() => void list.refetch()}>{t('retry')}</Button>}>{t('loadFailed')}</ListEmpty>
         ) : items.length === 0 ? (
-          <EmptyState icon={<Paperclip />} title={q || tab !== 'all' ? t('noResults') : t('empty')} description={q || tab !== 'all' ? t('noResultsHint') : t('emptyHint')} />
+          q || tab !== 'all' ? (
+            <ListEmpty>{t('noResultsHint')}</ListEmpty>
+          ) : (
+            // the very first visit, nothing shared yet: a brand moment (D68 / D69)
+            <EmptyState icon={<Paperclip />} title={t('empty')} description={t('emptyHint')} />
+          )
         ) : (
           <>
-            <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] gap-3" aria-label={t('list.label')}>
-              {items.map((item) => (
-                <FileTile key={item.attachment.id} item={item} author={nameOf(item)} onPreview={() => setPreview(item)} />
-              ))}
-            </ul>
+            {/* D69: images are a picture grid (the thumbnails are the point); every other view is a grouped list */}
+            {tab === 'image' ? (
+              <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] gap-3" aria-label={t('list.label')}>
+                {items.map((item) => (
+                  <FileTile key={item.attachment.id} item={item} author={nameOf(item)} onPreview={() => setPreview(item)} />
+                ))}
+              </ul>
+            ) : (
+              <ListGroup aria-label={t('list.label')}>
+                {items.map((item) => (
+                  <FileRow key={item.attachment.id} item={item} author={nameOf(item)} onPreview={() => setPreview(item)} />
+                ))}
+              </ListGroup>
+            )}
             {list.hasNextPage && (
               <div className="mt-4 flex justify-center">
                 <Button variant="outline" loading={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>
@@ -150,7 +164,7 @@ function FileTile({ item, author, onPreview }: { item: FileItem; author: string;
   const image = isImage(a);
   const thumb = useFileSrc(image ? (a.thumbnailUrl ?? a.url) : null);
   return (
-    <li className="group flex min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-surface shadow-sm">
+    <li className="group flex min-w-0 flex-col overflow-hidden rounded-xl border border-border-faint bg-surface transition-colors hover:border-border">
       <button
         type="button"
         onClick={image ? onPreview : () => void openOriginal(a)}
@@ -170,20 +184,64 @@ function FileTile({ item, author, onPreview }: { item: FileItem; author: string;
           {author} · {placeLabel(item)}
         </span>
         <div className="mt-2 flex items-center gap-1">
-          <Link
-            to="/chat/$channelId"
-            params={{ channelId: item.channel.id }}
-            search={messageSearch(item) as never}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-info hover:bg-info-soft"
-          >
+          <Link to="/chat/$channelId" params={{ channelId: item.channel.id }} search={messageSearch(item) as never} className={CONVERSATION_LINK}>
             <MessageSquare className="size-3.5" /> {t('showInConversation')}
           </Link>
-          <Button variant="ghost" size="icon-sm" className="ml-auto" aria-label={t('downloadName', { name: a.name })} title={t('download')} onClick={() => void download(a)}>
+          <Button variant="ghost" size="icon" className="ml-auto" aria-label={t('downloadName', { name: a.name })} title={t('download')} onClick={() => void download(a)}>
             <Download className="size-4" />
           </Button>
         </div>
       </div>
     </li>
+  );
+}
+
+/** the "Show in the conversation" link of a tile or a row: a ghost control, 28 px (40 on touch) */
+const CONVERSATION_LINK =
+  'inline-flex h-control-md items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-muted transition-colors hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none';
+
+/** D69: one file as a row of the grouped list; the row opens the preview (images) or the original */
+function FileRow({ item, author, onPreview }: { item: FileItem; author: string; onPreview: () => void }) {
+  const { t } = filesMessages.useT();
+  const a = item.attachment;
+  const image = isImage(a);
+  const thumb = useFileSrc(image ? (a.thumbnailUrl ?? a.url) : null);
+  return (
+    <ListRow
+      onClick={image ? onPreview : () => void openOriginal(a)}
+      label={image ? t('preview', { name: a.name }) : t('open', { name: a.name })}
+      leading={
+        image && thumb ? (
+          <img src={thumb} alt={a.name} loading="lazy" className="size-8 overflow-hidden rounded-md bg-surface-2 object-cover text-transparent" />
+        ) : (
+          <span className="grid size-8 place-items-center rounded-md bg-surface-2 text-muted">
+            <KindIcon a={a} className="size-4" />
+          </span>
+        )
+      }
+      title={<span title={a.name}>{a.name}</span>}
+      description={
+        <>
+          <span>
+            {formatBytes(a.size)} · {postedLabel(item.postedAt)}
+          </span>
+          {' · '}
+          <span title={t('authorIn', { author, place: placeLabel(item) })}>
+            {author} · {placeLabel(item)}
+          </span>
+        </>
+      }
+      actions={
+        <>
+          <Link to="/chat/$channelId" params={{ channelId: item.channel.id }} search={messageSearch(item) as never} aria-label={t('showInConversation')} className={CONVERSATION_LINK}>
+            <MessageSquare className="size-3.5" /> <span className="hidden sm:inline">{t('showInConversation')}</span>
+          </Link>
+          <Button variant="ghost" size="icon" aria-label={t('downloadName', { name: a.name })} title={t('download')} onClick={() => void download(a)}>
+            <Download className="size-4" />
+          </Button>
+        </>
+      }
+    />
   );
 }
 

@@ -28,11 +28,31 @@ export function ListGroup({
   if (!label && !actions) return list;
   return (
     <section className={cn('space-y-2', className)}>
-      <div className="flex min-h-control-sm items-center gap-2 px-1">
+      <div className="flex min-h-control-sm items-center gap-2">
         {label && <h2 className="min-w-0 flex-1 truncate text-xs font-medium text-muted">{label}</h2>}
         {actions && <div className="ml-auto flex shrink-0 items-center gap-1">{actions}</div>}
       </div>
       {list}
+    </section>
+  );
+}
+
+/**
+ * A titled block around a grouped list (D69): the title (an icon may lead it), one muted line and
+ * small actions above the `ListGroup` / `ListEmpty` it wraps, instead of a card header. The heading
+ * starts at the list's left edge.
+ */
+export function ListSection({ title, description, actions, children, className }: { title: ReactNode; description?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string }) {
+  return (
+    <section className={cn('space-y-3', className)}>
+      <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
+        <div className="min-w-0 flex-1">
+          <h2 className="flex items-center gap-2 text-sm font-semibold [&>svg]:size-4 [&>svg]:text-muted">{title}</h2>
+          {description && <p className="mt-0.5 text-sm text-muted">{description}</p>}
+        </div>
+        {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+      </div>
+      {children}
     </section>
   );
 }

@@ -91,8 +91,11 @@ describe('FilesPage', () => {
     const links = screen.getAllByText('Pokaż w rozmowie').map((el) => el.closest('a')!.getAttribute('href'));
     expect(links).toContain('/chat/c2?message=m-d1&thread=t1');
     expect((screen.getByAltText('ekran.png') as HTMLImageElement).src).toBe('http://hive.test/api/chat/attachments/i1/ekran.png?thumb=1');
+    // D69: every view but Images is one grouped list; Images keeps the picture grid
+    expect(screen.getByRole('list', { name: 'Pliki' }).hasAttribute('data-list-group')).toBe(true);
     fireEvent.click(screen.getByRole('tab', { name: 'Obrazy' }));
     await vi.waitFor(() => expect(screen.queryByText('raport.pdf')).toBeNull());
+    expect(screen.getByRole('list', { name: 'Pliki' }).hasAttribute('data-list-group')).toBe(false);
     expect(get).toHaveBeenCalledWith('/api/chat/attachments', { query: { q: undefined, kind: 'image', before: undefined, limit: 40 } });
   });
 

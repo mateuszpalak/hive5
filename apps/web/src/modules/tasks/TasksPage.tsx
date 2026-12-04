@@ -245,7 +245,6 @@ function FilterBar({ filters, onChange, labels, shown, total }: { filters: TaskF
           <Select
             value={filters.assignee}
             onChange={(e) => set({ assignee: e.target.value })}
-            controlSize="sm"
             className={cn('w-auto max-w-full shrink', filters.assignee !== 'all' && 'border-accent')}
             aria-label={tr('filterAssignee')}
           >
@@ -274,7 +273,6 @@ function FilterBar({ filters, onChange, labels, shown, total }: { filters: TaskF
           <Select
             value={filters.label}
             onChange={(e) => set({ label: e.target.value })}
-            controlSize="sm"
             className={cn('w-auto max-w-full shrink', filters.label !== 'all' && 'border-accent')}
             aria-label={tr('filterLabel')}
           >
@@ -288,7 +286,6 @@ function FilterBar({ filters, onChange, labels, shown, total }: { filters: TaskF
           <Select
             value={filters.source}
             onChange={(e) => set({ source: e.target.value as TaskFilters['source'] })}
-            controlSize="sm"
             className={cn('w-auto max-w-full shrink', filters.source !== 'all' && 'border-accent')}
             aria-label={tr('filterSource')}
           >
@@ -305,7 +302,7 @@ function FilterBar({ filters, onChange, labels, shown, total }: { filters: TaskF
         active && (
           <>
             <span className="shrink-0 text-xs text-muted tabular-nums">{tr('of', { shown, total })}</span>
-            <Button variant="ghost" size="sm" icon={<X className="size-3.5" />} onClick={() => onChange(EMPTY_FILTERS)}>
+            <Button variant="ghost" icon={<X className="size-3.5" />} onClick={() => onChange(EMPTY_FILTERS)}>
               {tr('clear')}
             </Button>
           </>

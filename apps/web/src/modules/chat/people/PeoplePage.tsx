@@ -3,7 +3,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { AlertCircle, MessageSquare, Search, UserPlus, Users } from 'lucide-react';
 import type { Id } from '@hive/contracts';
 import { InviteDialog, ORG_ROLE_LABEL, compareText, useOnlineUsers, useOrgMembers, useServerCapability, useSession, type ProfileTarget } from '@/shell';
-import { Avatar, Button, EmptyState, FullPageSpinner, PageHeader, SectionToolbar, STATUS_LABEL, cn } from '@/ui';
+import { Avatar, Button, EmptyState, FullPageSpinner, ListEmpty, PageHeader, SectionToolbar, STATUS_LABEL, cn } from '@/ui';
 import { ChatProfileDialog } from '../components/ChatProfileDialog';
 import { useOpenDm } from '../dm';
 import { useChannels, useDirectory } from '../hooks';
@@ -13,6 +13,10 @@ import { chatPeopleMessages } from './messages';
 
 const { t } = chatPeopleMessages;
 
+/**
+ * The rows are a grouped list (D69, `ListGroup`'s look): the row button carries `aria-current` for
+ * the open profile, so the row markup stays local instead of `ListRow`.
+ */
 /** the profile dialog's reset key on this page (a channel id elsewhere) */
 const PANEL_KEY = 'people';
 
@@ -67,16 +71,18 @@ export function PeoplePage() {
     );
   else if (searching && shown.people.length === 0 && shown.agents.length === 0)
     body = (
-      <EmptyState
-        icon={<Search />}
-        title={t('noMatches', { query: query.trim() })}
-        description={t('noMatchesHint')}
-        action={
-          <Button variant="outline" onClick={() => setQuery('')}>
-            {t('clearSearch')}
-          </Button>
-        }
-      />
+      <div className="mx-auto max-w-3xl px-4 sm:px-6">
+        <ListEmpty
+          icon={<Search />}
+          action={
+            <Button variant="outline" onClick={() => setQuery('')}>
+              {t('clearSearch')}
+            </Button>
+          }
+        >
+          {t('noMatches', { query: query.trim() })}
+        </ListEmpty>
+      </div>
     );
   else
     body = (
@@ -84,19 +90,18 @@ export function PeoplePage() {
         {(shown.people.length > 0 || !searching) && (
           <Group title={t('people')} count={all.people.length ? t('peopleCount', { count: shown.people.length }) : null}>
             {all.people.length === 0 ? (
-              <EmptyState
-                size="sm"
+              <ListEmpty
                 icon={<Users />}
-                title={t('alone.title')}
-                description={canInvite ? t('alone.admin') : t('alone.member')}
                 action={
                   canInvite && (
-                    <Button variant="primary" size="sm" icon={<UserPlus className="size-4" />} onClick={() => setInviting(true)}>
+                    <Button variant="primary" icon={<UserPlus className="size-4" />} onClick={() => setInviting(true)}>
                       {t('invite')}
                     </Button>
                   )
                 }
-              />
+              >
+                {canInvite ? t('alone.admin') : t('alone.member')}
+              </ListEmpty>
             ) : (
               <RowList rows={shown.people} />
             )}
@@ -104,7 +109,7 @@ export function PeoplePage() {
         )}
         {(shown.agents.length > 0 || !searching) && (
           <Group title={t('agents')} count={all.agents.length ? t('agentsCount', { count: shown.agents.length }) : null}>
-            {all.agents.length === 0 ? <p className="px-4 py-3 text-sm text-muted">{t('noAgents')}</p> : <RowList rows={shown.agents} />}
+            {all.agents.length === 0 ? <ListEmpty>{t('noAgents')}</ListEmpty> : <RowList rows={shown.agents} />}
           </Group>
         )}
       </div>
@@ -137,18 +142,18 @@ export function PeoplePage() {
 function Group({ title, count, children }: { title: string; count: string | null; children: ReactNode }) {
   return (
     <section aria-label={title}>
-      <h2 className="mb-2 flex items-baseline gap-2 px-1 text-sm font-semibold">
+      <h2 className="mb-2 flex items-baseline gap-2 text-xs font-medium text-muted">
         {title}
-        {count && <span className="text-xs font-normal text-muted">{count}</span>}
+        {count && <span className="font-normal text-subtle">{count}</span>}
       </h2>
-      <div className="overflow-hidden rounded-xl border border-border bg-surface">{children}</div>
+      {children}
     </section>
   );
 }
 
 function RowList({ rows }: { rows: readonly PeopleRow[] }) {
   return (
-    <ul className="divide-y divide-border">
+    <ul role="list" className="divide-y divide-border-faint overflow-hidden rounded-xl bg-fill">
       {rows.map((r) => (
         <PeopleRowItem key={`${r.kind}:${r.id}`} row={r} />
       ))}
@@ -163,7 +168,7 @@ function PeopleRowItem({ row }: { row: PeopleRow }) {
   const status = row.kind === 'user' ? row.presence : row.status;
   const secondary = row.kind === 'user' ? row.title || ORG_ROLE_LABEL[row.role] : [`@${row.slug}`, row.title].filter(Boolean).join(' · ');
   return (
-    <li className={cn('flex items-center gap-2 pr-3 transition-colors', current ? 'bg-surface-2' : 'hover:bg-surface-2/60')}>
+    <li className={cn('flex items-center gap-2 pr-3 transition-colors duration-(--motion-exit) motion-reduce:transition-none', current ? 'bg-selected' : 'hover:bg-hover')}>
       <button
         type="button"
         aria-label={t('profileOf', { name: row.name })}
@@ -172,7 +177,7 @@ function PeopleRowItem({ row }: { row: PeopleRow }) {
         onClick={(e) => {
           showChatProfile(target, e.currentTarget);
         }}
-        className="flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-lg py-2 pl-3 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        className="flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-lg py-2 pl-4 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
       >
         <Avatar name={row.name} src={row.avatar} {...(row.kind === 'agent' ? { slug: row.slug, kind: 'agent' as const } : {})} size="md" status={status} />
         <span className="min-w-0 flex-1">
@@ -193,7 +198,7 @@ function MessageButton({ target, name }: { target: { kind: 'user' | 'agent'; id:
   const open = useOpenDm();
   return (
     <Button
-      variant="outline"
+      variant="ghost"
       size="sm"
       icon={<MessageSquare className="size-4" />}
       aria-label={t('messageTo', { name })}

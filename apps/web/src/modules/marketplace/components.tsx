@@ -71,7 +71,7 @@ export function ItemCard({ item, showKind }: { item: CatalogItemView; showKind?:
     <Link
       to="/marketplace/item/$kind/$slug"
       params={{ kind: item.kind, slug: item.slug }}
-      className="group flex min-h-40 flex-col gap-3 rounded-xl border border-border bg-surface p-4 transition-colors hover:border-accent/60 hover:bg-surface-2/40 focus-visible:ring-2 focus-visible:ring-accent/40 focus-visible:outline-none"
+      className="group flex min-h-40 flex-col gap-3 rounded-xl border border-border-faint bg-surface p-4 transition-colors hover:border-border hover:bg-hover focus-visible:ring-2 focus-visible:ring-accent/40 focus-visible:outline-none"
     >
       <div className="flex items-start gap-3">
         <ItemIcon kind={item.kind} icon={item.icon} slug={item.slug} />

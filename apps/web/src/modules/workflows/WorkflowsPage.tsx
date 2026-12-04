@@ -3,7 +3,28 @@ import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { ArrowRight, CircleDashed, History, ListChecks, Copy, MoreHorizontal, Pencil, Play, Plus, ShieldCheck, Store, Trash2, Workflow } from 'lucide-react';
 import type { Id, WorkflowNodeKind } from '@hive/contracts';
 import { ProjectScopeSelect, useProjectScope, useSession } from '@/shell';
-import { Badge, Button, Card, cn, ConfirmDialog, Dialog, EmptyState, HiveScene, ILLUSTRATIONS, Field, Input, Menu, NavTabs, PageHeader, SectionToolbar, Select, Spinner, Textarea, toast } from '@/ui';
+import {
+  Badge,
+  Button,
+  cn,
+  ConfirmDialog,
+  Dialog,
+  EmptyState,
+  HiveScene,
+  Field,
+  Input,
+  ListEmpty,
+  ListGroup,
+  ListRow,
+  Menu,
+  NavTabs,
+  PageHeader,
+  SectionToolbar,
+  Select,
+  Spinner,
+  Textarea,
+  toast,
+} from '@/ui';
 import { useCatalog, useCreateWorkflow, useDeleteWorkflow, useDuplicateWorkflow, usePendingApprovals, useTemplates, useWorkflows } from './api';
 import { DescribeWorkflowButton } from './DescribeWorkflowDialog';
 import { gateSummary } from './gate-decision';
@@ -46,84 +67,100 @@ function KindStrip({ workflow }: { workflow: WorkflowListItem }) {
   );
 }
 
-function WorkflowCard({ workflow, onRun }: { workflow: WorkflowListItem; onRun: () => void }) {
+/** A workflow definition as a row of the grouped list (D69): the whole row opens the editor, "Run" stays visible, "…" reveals on hover. */
+function WorkflowRow({ workflow, onRun }: { workflow: WorkflowListItem; onRun: () => void }) {
   const navigate = useNavigate();
   const { user, hasRole } = useSession();
   const duplicate = useDuplicateWorkflow();
   const remove = useDeleteWorkflow();
   const [confirm, setConfirm] = useState(false);
   const canDelete = workflow.createdBy === user.id || hasRole('admin');
+  const runs = workflow.stats.total ? tr('runsLast', { runs: tr('runsCount', { count: workflow.stats.total }), last: relativeTime(workflow.stats.lastRunAt) }) : tr('notRunYet');
   return (
-    <Card className="flex flex-col gap-3 p-4 transition-shadow hover:shadow-pop">
-      <div className="flex items-start gap-3">
-        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent-soft text-warning">
-          <Workflow className="size-5" />
+    <ListRow
+      to="/workflows/$workflowId"
+      params={{ workflowId: workflow.id }}
+      leading={
+        <span className="grid size-8 place-items-center rounded-lg bg-accent-soft text-accent-hover">
+          <Workflow className="size-4" aria-hidden />
         </span>
-        <div className="min-w-0 flex-1">
-          <Link to="/workflows/$workflowId" params={{ workflowId: workflow.id }} className="block truncate font-semibold hover:underline">
-            {workflow.name}
-          </Link>
-          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted">
-            <span>v{workflow.version}</span>
-            {workflow.source === 'marketplace' && (
-              <Badge>
-                <Store className="size-3" /> Marketplace
-              </Badge>
-            )}
-            {workflow.stats.active > 0 && <Badge tone="info">{tr('activeCount', { count: workflow.stats.active })}</Badge>}
-          </div>
-        </div>
-        <Menu
-          align="end"
-          trigger={(p) => (
-            <Button {...p} variant="ghost" size="icon-sm" aria-label={tr('moreActions')}>
-              <MoreHorizontal className="size-4" />
-            </Button>
+      }
+      title={workflow.name}
+      titleExtra={
+        <>
+          <span className="max-sm:hidden">v{workflow.version}</span>
+          {workflow.source === 'marketplace' && (
+            <Badge className="max-sm:hidden">
+              <Store className="size-3" /> Marketplace
+            </Badge>
           )}
-          items={[
-            { label: tr('edit'), icon: <Pencil />, onSelect: () => void navigate({ to: '/workflows/$workflowId', params: { workflowId: workflow.id } }) },
-            {
-              label: tr('duplicate'),
-              icon: <Copy />,
-              onSelect: () =>
-                void duplicate.mutateAsync(workflow.id).then(
-                  (wf) => toast.success(tr('copyCreated'), { description: wf.name }),
-                  (err: Error) => toast.error(tr('couldNotDuplicate'), { description: err.message }),
-                ),
-            },
-            ...(canDelete ? [{ label: tr('delete'), icon: <Trash2 />, danger: true, onSelect: () => setConfirm(true) }] : []),
-          ]}
-        />
-      </div>
-      {workflow.description && <p className="line-clamp-2 text-sm text-muted">{workflow.description}</p>}
-      <KindStrip workflow={workflow} />
-      <div className="mt-auto flex items-center justify-between gap-2 border-t border-border pt-3">
-        <span className="text-xs text-subtle">
-          {workflow.stats.total ? tr('runsLast', { runs: tr('runsCount', { count: workflow.stats.total }), last: relativeTime(workflow.stats.lastRunAt) }) : tr('notRunYet')}
-        </span>
-        <Button size="sm" variant="primary" icon={<Play className="size-3.5" />} onClick={onRun}>
-          {tr('run2')}
-        </Button>
-      </div>
-      <ConfirmDialog
-        open={confirm}
-        onClose={() => setConfirm(false)}
-        title={tr('deleteTheWorkflow')}
-        description={tr('willBeArchivedTheRun', { name: workflow.name })}
-        confirmLabel={tr('delete')}
-        danger
-        loading={remove.isPending}
-        onConfirm={() =>
-          void remove.mutateAsync(workflow.id).then(
-            () => {
-              setConfirm(false);
-              toast.success(tr('workflowDeleted'));
-            },
-            (err: Error) => toast.error(tr('couldNotDelete'), { description: err.message }),
-          )
-        }
-      />
-    </Card>
+          {workflow.stats.active > 0 && (
+            <Badge tone="info" className="max-sm:hidden">
+              {tr('activeCount', { count: workflow.stats.active })}
+            </Badge>
+          )}
+        </>
+      }
+      description={
+        <>
+          {runs}
+          {workflow.description && <> · {workflow.description}</>}
+        </>
+      }
+      meta={
+        <>
+          <span className="hidden lg:flex">
+            <KindStrip workflow={workflow} />
+          </span>
+          <Button size="sm" variant="primary" icon={<Play className="size-3.5" />} onClick={onRun}>
+            {tr('run2')}
+          </Button>
+        </>
+      }
+      actions={
+        <>
+          <Menu
+            align="end"
+            trigger={(p) => (
+              <Button {...p} variant="ghost" size="icon-sm" aria-label={tr('moreActions')}>
+                <MoreHorizontal className="size-4" />
+              </Button>
+            )}
+            items={[
+              { label: tr('edit'), icon: <Pencil />, onSelect: () => void navigate({ to: '/workflows/$workflowId', params: { workflowId: workflow.id } }) },
+              {
+                label: tr('duplicate'),
+                icon: <Copy />,
+                onSelect: () =>
+                  void duplicate.mutateAsync(workflow.id).then(
+                    (wf) => toast.success(tr('copyCreated'), { description: wf.name }),
+                    (err: Error) => toast.error(tr('couldNotDuplicate'), { description: err.message }),
+                  ),
+              },
+              ...(canDelete ? [{ label: tr('delete'), icon: <Trash2 />, danger: true, onSelect: () => setConfirm(true) }] : []),
+            ]}
+          />
+          <ConfirmDialog
+            open={confirm}
+            onClose={() => setConfirm(false)}
+            title={tr('deleteTheWorkflow')}
+            description={tr('willBeArchivedTheRun', { name: workflow.name })}
+            confirmLabel={tr('delete')}
+            danger
+            loading={remove.isPending}
+            onConfirm={() =>
+              void remove.mutateAsync(workflow.id).then(
+                () => {
+                  setConfirm(false);
+                  toast.success(tr('workflowDeleted'));
+                },
+                (err: Error) => toast.error(tr('couldNotDelete'), { description: err.message }),
+              )
+            }
+          />
+        </>
+      }
+    />
   );
 }
 
@@ -229,54 +266,53 @@ export function ApprovalCard({ approval, memberName, viewerId }: { approval: Pen
   const satisfied = approval.card?.satisfied === true;
   // the approvers rule is the "waiting for" line; list what else is still open
   const missing = approval.card ? approval.card.requirements.filter((r) => r.state !== 'met' && r.id !== 'approvers') : [];
+  // a row of the "To approve" grouped list (D69): the summary on the left, "Open and decide" on the right
   return (
-    <Card className="flex flex-col gap-3 p-4" data-testid="approval-card">
-      <div className="flex items-start gap-3">
-        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent-soft text-warning">
-          <ShieldCheck className="size-4" aria-hidden />
-        </span>
-        <div className="min-w-0 flex-1">
-          <div className="font-semibold">{approval.title}</div>
+    <li className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-start" data-testid="approval-card">
+      <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-waiting-soft text-waiting-ink max-sm:hidden">
+        <ShieldCheck className="size-4" aria-hidden />
+      </span>
+      <div className="min-w-0 flex-1 space-y-1.5">
+        <div>
+          <div className="text-sm font-medium">{approval.title}</div>
           <div className="text-xs text-muted">
             {approval.workflowName} · {relativeTime(approval.createdAt)}
           </div>
         </div>
+        {(progress || waiting) && (
+          <p className="flex flex-wrap items-center gap-x-1.5 text-sm">
+            {progress && <span className={cn('font-medium', satisfied ? 'text-success' : 'text-fg')}>{progress}</span>}
+            {progress && waiting && (
+              <span className="text-subtle" aria-hidden>
+                ·
+              </span>
+            )}
+            {waiting && <span className="text-muted">{waiting}</span>}
+          </p>
+        )}
+        {missing.length > 0 && (
+          <ul className="space-y-1 text-sm text-muted">
+            {missing.slice(0, 3).map((r) => (
+              <li key={r.id} className="flex items-start gap-1.5">
+                <CircleDashed className={cn('mt-0.5 size-3.5 shrink-0', r.state === 'failed' ? 'text-danger' : 'text-warning')} aria-hidden />
+                <span className="min-w-0">{r.kind === 'criteria' ? tr('criterion', { label: r.label }) : r.label}</span>
+              </li>
+            ))}
+            {missing.length > 3 && <li className="pl-5 text-xs text-subtle">{tr('moreOnCard', { count: missing.length - 3 })}</li>}
+          </ul>
+        )}
+        {!approval.card && approval.criteria && <p className="line-clamp-3 whitespace-pre-wrap text-sm text-muted">{approval.criteria}</p>}
       </div>
-      {(progress || waiting) && (
-        <p className="flex flex-wrap items-center gap-x-1.5 text-sm">
-          {progress && <span className={cn('font-medium', satisfied ? 'text-success' : 'text-fg')}>{progress}</span>}
-          {progress && waiting && (
-            <span className="text-subtle" aria-hidden>
-              ·
-            </span>
-          )}
-          {waiting && <span className="text-muted">{waiting}</span>}
-        </p>
-      )}
-      {missing.length > 0 && (
-        <ul className="space-y-1 text-sm text-muted">
-          {missing.slice(0, 3).map((r) => (
-            <li key={r.id} className="flex items-start gap-1.5">
-              <CircleDashed className={cn('mt-0.5 size-3.5 shrink-0', r.state === 'failed' ? 'text-danger' : 'text-warning')} aria-hidden />
-              <span className="min-w-0">{r.kind === 'criteria' ? tr('criterion', { label: r.label }) : r.label}</span>
-            </li>
-          ))}
-          {missing.length > 3 && <li className="pl-5 text-xs text-subtle">{tr('moreOnCard', { count: missing.length - 3 })}</li>}
-        </ul>
-      )}
-      {!approval.card && approval.criteria && <p className="line-clamp-3 whitespace-pre-wrap text-sm text-muted">{approval.criteria}</p>}
-      <div className="mt-auto flex justify-end border-t border-border pt-3">
-        <Link
-          to="/workflows/runs/$runId"
-          params={{ runId: approval.runId }}
-          search={{ gate: approval.nodeId } as never}
-          className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-accent bg-linear-to-b from-[#fbbf24] to-accent px-3 text-sm font-medium text-accent-fg shadow-accent hover:brightness-[1.04] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-        >
-          {tr('openAndDecide')}
-          <ArrowRight className="size-3.5" aria-hidden />
-        </Link>
-      </div>
-    </Card>
+      <Link
+        to="/workflows/runs/$runId"
+        params={{ runId: approval.runId }}
+        search={{ gate: approval.nodeId } as never}
+        className="btn-felt inline-flex h-control-md shrink-0 items-center justify-center gap-1.5 self-start rounded-lg px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring max-sm:self-stretch"
+      >
+        {tr('openAndDecide')}
+        <ArrowRight className="size-3.5" aria-hidden />
+      </Link>
+    </li>
   );
 }
 
@@ -330,7 +366,7 @@ export function WorkflowsPage() {
           filters={
             <>
               <ProjectScopeSelect state={scope} />
-              <Select aria-label={tr('filterStatus')} controlSize="sm" className="w-auto" value={status} onChange={(e) => setStatus(e.target.value)}>
+              <Select aria-label={tr('filterStatus')} className="w-auto" value={status} onChange={(e) => setStatus(e.target.value)}>
                 <option value="">{tr('allStatuses')}</option>
                 <option value="active">{tr('active')}</option>
                 <option value="blocked">{tr('waitingForADecision3')}</option>
@@ -349,14 +385,15 @@ export function WorkflowsPage() {
               <Spinner />
             </div>
           ) : workflows.data?.length ? (
-            <div className="space-y-4">
-              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            filtered.length ? (
+              <ListGroup aria-label={tr('definitions')}>
                 {filtered.map((w) => (
-                  <WorkflowCard key={w.id} workflow={w} onRun={() => setRunning(w)} />
+                  <WorkflowRow key={w.id} workflow={w} onRun={() => setRunning(w)} />
                 ))}
-              </div>
-              {filtered.length === 0 && <p className="text-sm text-muted">{query ? tr('noWorkflowsMatch', { query }) : tr('noWorkflowsInScope')}</p>}
-            </div>
+              </ListGroup>
+            ) : (
+              <ListEmpty>{query ? tr('noWorkflowsMatch', { query }) : tr('noWorkflowsInScope')}</ListEmpty>
+            )
           ) : (
             <EmptyState
               icon={<Workflow />}
@@ -386,14 +423,14 @@ export function WorkflowsPage() {
           ) : approvals.data?.length ? (
             <div className="space-y-4">
               <GateHelp />
-              <div className="grid gap-3 md:grid-cols-2">
+              <ListGroup aria-label={tr('toApprove')}>
                 {approvals.data.map((a) => (
                   <ApprovalCard key={a.id} approval={a} memberName={memberName} viewerId={user.id} />
                 ))}
-              </div>
+              </ListGroup>
             </div>
           ) : (
-            <EmptyState illustration={ILLUSTRATIONS.bee} title={tr('nothingToApprove')} description={tr('everyGatePassedWhenA')} />
+            <ListEmpty>{tr('everyGatePassedWhenA')}</ListEmpty>
           ))}
       </div>
       <NewWorkflowDialog open={creating} onClose={() => setCreating(false)} />

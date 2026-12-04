@@ -103,8 +103,8 @@ agent page with its live avatar) follow the same rules:
 - **Tabs** (`NavTabs`, D59) sit flush under the header as a row of **pills** (D69, see "Tabs and
   filters are pills"): the first pill starts at the title's edge, no hairline under the row, a quiet
   counter inside the pill (`CountBadge tone="quiet"`, e.g. the Inbox badge, D62). On a phone a row
-  wider than the screen scrolls sideways with a fade and a chevron at the clipped edge; on desktop
-  widths it fits.
+  wider than the screen scrolls sideways with a fade and a chevron at the clipped edge; from `sm` up
+  the pills wrap, nothing scrolls sideways.
 
 ## State lives in a chip, never in the card
 
@@ -201,6 +201,9 @@ items, inbox items, devices, tokens, members, people) is **one grouped list**, n
 - **The group:** one container, radius 12 (`rounded-xl`), a very faint fill (`bg-fill`, the ink at
   ~3 %), no shadow, no outer stroke; rows are separated by hairlines (`border-border-faint`). An
   optional small muted heading above it (`label`, e.g. "Installed", a date) with small actions.
+  A list that needs a real title and an explanation (a settings list, "Your tokens") goes in
+  `<ListSection title description actions>`: the heading starts at the list's left edge, no card
+  header around it.
 - **A row:** at least 48 px (`min-h-12`), 16 px side padding: an optional 32 px leading tile (icon,
   avatar, a still mascot), the title (13 px, medium) with small extras after it (`titleExtra`: a
   version, a chip), one muted second line (`description`, truncated), then trailing `meta` (chips,
