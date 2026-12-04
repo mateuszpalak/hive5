@@ -29,6 +29,7 @@ const empty = (): Registry => ({
   'dashboard.decision': [],
   'dashboard.limits': [],
   'workflow.run.decisions': [],
+  'devices.hostRunner': [],
 });
 let registry: Registry = empty();
 let menus: Record<ModuleMenuName, ModuleMenuItem[]> = { 'channel.create': [] };

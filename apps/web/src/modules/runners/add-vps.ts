@@ -233,11 +233,16 @@ export function validatePick(form: PickForm, needHost: boolean): PickErrors {
   return errors;
 }
 
-/** `POST /api/runners/install-command` body from the form */
+/**
+ * `POST /api/runners/install-command` body from the form. PLQ-580 (D60 c1): the admin adds the
+ * server as their own device, so it takes their `my-device` runs (`useAsMyDevice`); without it the
+ * device got only runs assigned to it by id and the person saw "You have no device".
+ */
 export function installCommandBody(form: PickForm, allowTailnet: boolean): RunnerInstallCommandBody {
   const name = form.name.trim();
   const serverUrl = form.serverUrl.trim().replace(/\/+$/, '');
   return {
+    useAsMyDevice: true,
     ...(name ? { name } : {}),
     ...(serverUrl ? { serverUrl } : {}),
     ...(allowTailnet && form.joinTailnet ? { tailscale: {} } : {}),
@@ -248,4 +253,15 @@ export function installCommandBody(form: PickForm, allowTailnet: boolean): Runne
 export function pairedDevice(token: RunnerPairingTokenInfo | null | undefined, devices: readonly Device[] | null | undefined): Device | null {
   if (!token?.deviceId) return null;
   return (devices ?? []).find((d) => d.id === token.deviceId) ?? null;
+}
+
+/**
+ * PLQ-580: why the one-time token of `install` can no longer pair a device, or null while it can
+ * (or it already paired one: then the device is the next thing to wait for). From the server's
+ * view of the token when there is one, else from its expiry.
+ */
+export function tokenProblem(install: RunnerInstallCommandResponse, token: RunnerPairingTokenInfo | null | undefined, now = Date.now()): 'expired' | 'used' | 'revoked' | null {
+  if (token?.deviceId) return null;
+  if (token?.status === 'used' || token?.status === 'revoked' || token?.status === 'expired') return token.status;
+  return Date.parse(install.pairingToken.expiresAt) <= now ? 'expired' : null;
 }

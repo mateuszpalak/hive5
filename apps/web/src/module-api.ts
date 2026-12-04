@@ -297,6 +297,14 @@ export interface NoticeSlotProps {
   onResolved: () => void;
 }
 
+/**
+ * Props of `devices.hostRunner` (PLQ-580, D60 h3): the steps that register this server's host as
+ * the signed-in admin's own runner, inside the "Add a device" card. The runners module fills it.
+ */
+export interface HostRunnerSlotProps {
+  className?: string;
+}
+
 export interface ModuleSlotProps {
   'notice.avatar': NoticeSlotProps;
   'notice.actions': NoticeSlotProps;
@@ -313,6 +321,7 @@ export interface ModuleSlotProps {
   'dashboard.decision': DecisionSlotProps;
   'dashboard.limits': DashboardLimitsSlotProps;
   'workflow.run.decisions': WorkflowRunDecisionsSlotProps;
+  'devices.hostRunner': HostRunnerSlotProps;
 }
 export type ModuleSlotName = keyof ModuleSlotProps;
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildRunnerInstallCommand,
+  buildRunnerInstallPromptCommand,
   runnerInstallArgsSchema,
   runnerInstallCommandBodySchema,
   runnerInstallEnv,
@@ -83,5 +84,16 @@ describe('Tailscale contracts (PLQ-532)', () => {
       expect(tailscaleAuthKeyBodySchema.safeParse({ tags }).success, JSON.stringify(tags)).toBe(false);
     }
     expect(tailscaleAuthKeyBodySchema.safeParse({ expiryMinutes: 4 }).success).toBe(false);
+  });
+});
+
+describe('runner install command without the secret (PLQ-580)', () => {
+  it('downloads runner.sh, reads the token on the terminal and pipes it to --token-stdin', () => {
+    const cmd = buildRunnerInstallPromptCommand({ serverUrl: 'https://hive.example.com', name: 'my host' }, ['--install-deps']);
+    expect(cmd).toBe(
+      "curl -fsSL https://hive5.run/runner.sh -o runner.sh && printf 'Pairing token: ' && read -r HIVE5_TOKEN && printf '%s\\n' \"$HIVE5_TOKEN\" | sudo sh runner.sh --token-stdin --server https://hive.example.com --name 'my host' --install-deps; unset HIVE5_TOKEN",
+    );
+    expect(cmd).not.toContain('hive_rpt_');
+    expect(cmd).not.toContain('HIVE5_PAIRING_TOKEN');
   });
 });

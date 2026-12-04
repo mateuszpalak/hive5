@@ -31,6 +31,7 @@ export {
   type CatalogIconSlotProps,
   type DecisionSlotProps,
   type WorkflowRunDecisionsSlotProps,
+  type HostRunnerSlotProps,
   type IslandNotice,
   type NoticeKind,
   type NoticeSlotProps,
@@ -65,7 +66,7 @@ export { InviteDialog } from './app/OrgInvites';
 export type { PublishPayload } from './lib/publish';
 export { RunnerSelect, RunWhereField, RunWhereSelect, runnerLabel, useRunnerDeviceList } from './app/RunnerSelect';
 /** PLQ-577 (D60): "Add a device", this host as a runner (h3) and the "waiting for a device" notice (a1) */
-export { AddDeviceActions, AddDeviceCard, HostRunnerSteps, NoDeviceHint, useMyDevices } from './app/AddDevice';
+export { AddDeviceActions, AddDeviceCard, NoDeviceHint, useMyDevices } from './app/AddDevice';
 export { DeviceWaitNotice, formatTimeLeft, useTimeLeft, WaitCountdown } from './app/DeviceWait';
 export { NoSandboxBadge, SandboxBadge, ServerSandboxWarning, useServerAgents, useServerSandbox } from './app/ServerSandbox';
 export { HandoffButton, HandoffDialog, availableLabel, teamKeys, useTeamLimits, type HandoffTarget } from './app/HandoffDialog';
