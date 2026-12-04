@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
-import { Bot, ExternalLink, History, Link2, MessageSquare, MessageSquareText, MoreHorizontal, Pencil, Trash2, Workflow, X } from 'lucide-react';
-import { HandoffButton, ModuleSlot, platform, useSession } from '@/shell';
+import { CONTINUABLE_RUN_STATUSES } from '@hive/contracts';
+import { Bot, ExternalLink, History, Link2, MessageSquare, MessageSquarePlus, MessageSquareText, MoreHorizontal, Pencil, Trash2, Workflow, X } from 'lucide-react';
+import { HandoffButton, ModuleSlot, platform, useServerCapability, useSession } from '@/shell';
 import { Avatar, Badge, Button, ConfirmDialog, EmptyState, Markdown, Menu, Select, shortcutTooltip, Spinner, Tabs, Textarea, toast, type PresenceState } from '@/ui';
 import { useCommentMutations, useDeleteTask, useTaskDetail, useUpdateTask } from './api';
 import { CommentBody } from './CommentBody';
@@ -15,6 +16,9 @@ import type { TaskAgentRun, TaskComment, TaskDetailResponse } from './types';
 import { tasksMessages } from './messages';
 
 const { t } = tasksMessages;
+
+/** PLQ-613 (D67): run statuses that can take "Add instruction" (`CONTINUABLE_RUN_STATUSES`) */
+const FINISHED_RUN: readonly TaskAgentRun['status'][] = CONTINUABLE_RUN_STATUSES;
 
 /**
  * The task's details and editing: the board's own panel beside its columns (full screen on phones,
@@ -73,6 +77,7 @@ function DrawerContent({ detail, onClose, labelSuggestions }: { detail: TaskDeta
   const [agentOpen, setAgentOpen] = useState(false);
   const [workflowOpen, setWorkflowOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const canContinue = useServerCapability('run-continue') === true;
   const agentRuns = ((task.context['agentRuns'] as TaskAgentRun[] | undefined) ?? []).slice().reverse();
   const conversation = task.context.conversation;
   const linearIdentifier = (task.context['linear'] as { identifier?: string } | undefined)?.identifier;
@@ -212,6 +217,18 @@ function DrawerContent({ detail, onClose, labelSuggestions }: { detail: TaskDeta
                     <span className="min-w-0 flex-1 truncate">{r.agentName}</span>
                     <Badge tone={r.status === 'succeeded' ? 'success' : r.status === 'failed' ? 'danger' : r.status === 'running' ? 'info' : 'neutral'}>{RUN_STATUS_LABEL[r.status]}</Badge>
                     <span className="text-xs text-subtle">{relativeTime(r.startedAt)}</span>
+                    {canContinue && FINISHED_RUN.includes(r.status) && (
+                      <Link
+                        to="/agents/runs/$runId"
+                        params={{ runId: r.runId }}
+                        hash="continue"
+                        className="inline-flex min-h-10 items-center gap-1 text-xs font-medium text-link hover:text-link-hover hover:underline sm:min-h-0"
+                        data-testid="task-run-continue"
+                      >
+                        <MessageSquarePlus className="size-3.5" aria-hidden />
+                        {t('agentRuns.continue')}
+                      </Link>
+                    )}
                   </li>
                 ))}
               </ul>

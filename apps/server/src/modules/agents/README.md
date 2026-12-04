@@ -605,6 +605,10 @@ continuesRunId}` (capability `run-continue`). A continuation is a **new run** li
   is blocked with "Hand off…" and the hint to start it fresh on another device (`fresh: true`).
 - A continued workflow step runs outside the workflow (`workflowRunId` is not carried).
 - Audit: `agent.run.continued` (target: the source run, data: the new run and the mode).
+- `GET /runs/:runId/continue` (PLQ-613) → `ContinueRunPreview {runId, mode, payer, outsideWorkflow,
+  direct}`: how "Add an instruction" would go for the caller now (`mode: null` while the run still
+  works), with the same access rules; nothing is started. The run page uses it for "same session" /
+  "new session with context" and "Start fresh" (payer only).
 
 ## Plan first: plan-first runs (PLQ-433, D35)
 
