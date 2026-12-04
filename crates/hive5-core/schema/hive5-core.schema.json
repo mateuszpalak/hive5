@@ -19,7 +19,8 @@
     "seatbelt",
     "egress-mcp",
     "judge",
-    "review-git"
+    "review-git",
+    "provider-login"
   ],
   "x-results": {
     "server.hello": {
