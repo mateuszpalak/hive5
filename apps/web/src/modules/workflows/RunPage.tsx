@@ -4,7 +4,7 @@ import { Link, useParams, useSearch } from '@tanstack/react-router';
 import { Background, BackgroundVariant, ReactFlow, ReactFlowProvider, useNodesState, useReactFlow, useViewportStore } from '@xyflow/react';
 import { ArrowLeft, Ban, CheckCircle2, ClipboardCheck, ExternalLink, FileText, Pencil, Plus, RotateCcw, SearchCheck, ShieldCheck, XCircle } from 'lucide-react';
 import { parseRunnerHold, reviewViewOfStepOutput, type Id, type RunnerHold } from '@hive/contracts';
-import { HandoffButton, ModelChip, ModuleSlot, ReviewFindingsPanel, slotEntries, useProviderNames, useSession } from '@/shell';
+import { DeviceWaitNotice, HandoffButton, ModelChip, ModuleSlot, ReviewFindingsPanel, slotEntries, useProviderNames, useSession } from '@/shell';
 import { Badge, Button, Card, cn, ConfirmDialog, Dialog, EmptyState, Field, FullPageSpinner, Input, Markdown, Tabs, Textarea, toast } from '@/ui';
 import { celebrate } from '@/ui/celebrate';
 import { useAddArtifact, useCancelRun, useCatalog, useCompleteHumanTask, useRetryRun, useRetryRunnerHold, useReviewStep, useRunDetail, useSkipReviewer } from './api';
@@ -15,8 +15,8 @@ import { AUTHORITY_TEXT, provenanceView } from './gate-logic';
 import { GateDecisionCard } from './GateDecision';
 import { defaultEdgeOptions, edgeTypes } from './FlowEdge';
 import { nodeTypes } from './FlowNode';
-import { graphToFlow, latestSteps, type HiveFlowNode } from './graph-utils';
-import { formatDateTime, formatDuration, localizeLog, NODE_KIND_META, STEP_STATUS_META } from './meta';
+import { deviceHoldOf, graphToFlow, latestSteps, type HiveFlowNode } from './graph-utils';
+import { formatDateTime, formatDuration, localizeLog, NODE_KIND_META, STEP_STATUS_META, stepStatusMeta } from './meta';
 import { RunStatusBadge } from './RunsList';
 import { GraphControls, GRAPH_MIN_ZOOM, useFitGraph } from './graph-view';
 import type { Artifact, Catalog, RunDetail, RunStep } from './types';
@@ -423,7 +423,8 @@ function StepDetails({ detail, nodeId, catalog }: { detail: RunDetail; nodeId: s
   if (!node) return <p className="text-sm text-muted">{tr('theNodeDoesNotExist')}</p>;
   const meta = NODE_KIND_META[node.kind];
   const Icon = meta.icon;
-  const status = step ? STEP_STATUS_META[step.status] : STEP_STATUS_META.pending;
+  // PLQ-577: a step waiting for a device is not waiting for a person (no amber hand)
+  const status = step ? stepStatusMeta(step.status, deviceHoldOf(step).deviceHold) : STEP_STATUS_META.pending;
   const approval = step ? detail.approvals.filter((a) => a.stepId === step.id).at(-1) : undefined;
   const output = step?.output ?? null;
   const result = output && typeof output['result'] === 'string' ? output['result'] : null;
@@ -866,36 +867,43 @@ function BlockedReviewers({ runId, nodeId, reviewers }: { runId: Id; nodeId: str
   );
 }
 
-/** PLQ-574 (D60, a1): the step has no runner: waiting for the author's device (until the deadline) or blocked. */
+/**
+ * PLQ-574 (D60, a1): the step has no runner: waiting for the author's device (until the deadline) or
+ * blocked. PLQ-577: the shared notice (chat, run page, automations), with the countdown.
+ */
 function RunnerHoldBox({ runId, nodeId, hold, handoff }: { runId: Id; nodeId: string; hold: RunnerHold; handoff: ReactNode }) {
   const retry = useRetryRunnerHold(runId);
-  const text = hold.state === 'waiting' ? tr('runnerHold.waiting', { deadline: formatDateTime(hold.deadline) }) : tr(`runnerHold.${hold.reason}`);
+  const text = hold.state === 'waiting' ? tr('runnerHold.waitingShort') : tr(`runnerHold.${hold.reason}`);
   return (
-    <div role="status" className="space-y-2 rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm" data-testid="runner-hold">
-      <div className="flex flex-wrap items-center gap-2">
-        <Badge tone={hold.state === 'waiting' ? 'info' : 'warning'}>{hold.state === 'waiting' ? tr('runnerHold.chipWaiting') : tr('runnerHold.chipBlocked')}</Badge>
-        <span className="min-w-0 flex-1">{text}</span>
-      </div>
-      {hold.state === 'waiting' && hold.coalesced ? <p className="text-xs text-muted">{tr('runnerHold.coalesced', { count: hold.coalesced })}</p> : null}
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        {hold.state === 'blocked' && (
-          <Button
-            variant="ghost"
-            size="sm"
-            icon={<RotateCcw className="size-4" />}
-            loading={retry.isPending}
-            onClick={() =>
-              retry.mutate(nodeId, {
-                onSuccess: () => toast.success(tr('runnerHold.retried')),
-                onError: (err) => toast.error((err as Error).message),
-              })
-            }
-          >
-            {tr('runnerHold.retry')}
-          </Button>
-        )}
-        {handoff}
-      </div>
-    </div>
+    <DeviceWaitNotice
+      state={hold.state}
+      deadline={hold.state === 'waiting' ? hold.deadline : null}
+      noDevice={hold.state === 'blocked' && hold.reason === 'no_device'}
+      data-testid="runner-hold"
+      actions={
+        <>
+          {hold.state === 'blocked' && (
+            <Button
+              variant="ghost"
+              size="sm"
+              icon={<RotateCcw className="size-4" />}
+              loading={retry.isPending}
+              onClick={() =>
+                retry.mutate(nodeId, {
+                  onSuccess: () => toast.success(tr('runnerHold.retried')),
+                  onError: (err) => toast.error((err as Error).message),
+                })
+              }
+            >
+              {tr('runnerHold.retry')}
+            </Button>
+          )}
+          {handoff}
+        </>
+      }
+    >
+      {text}
+      {hold.state === 'waiting' && hold.coalesced ? <span className="block text-xs text-muted">{tr('runnerHold.coalesced', { count: hold.coalesced })}</span> : null}
+    </DeviceWaitNotice>
   );
 }

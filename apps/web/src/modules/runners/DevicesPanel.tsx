@@ -35,6 +35,8 @@ export function DevicesPanel() {
   /** the code came from a link (not typed): the user must retype what the device shows */
   const [codeFromLink, setCodeFromLink] = useState(() => pairCodeFromUrl(window.location.search) !== null);
   const [enteringCode, setEnteringCode] = useState(false);
+  // PLQ-577: "Add server (VPS)" from the "Add a device" card links here with ?addVps=1
+  const [addVpsFromLink] = useState(() => new URLSearchParams(window.location.search).has('addVps'));
   const setMyDevice = useSetMyDevice();
   // D60 (PLQ-573, d1): runs without a device choice go to the preferred device first
   const preferred = usePreferredDevice();
@@ -60,7 +62,7 @@ export function DevicesPanel() {
           description={t('devices.description')}
           actions={
             <div className="flex flex-wrap gap-2">
-              <AddVpsButton />
+              <AddVpsButton initialOpen={addVpsFromLink} />
               <Button size="sm" variant="outline" icon={<KeyRound className="size-4" />} onClick={() => setEnteringCode(true)}>
                 {t('devices.pairCode')}
               </Button>
