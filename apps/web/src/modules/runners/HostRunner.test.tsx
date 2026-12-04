@@ -31,7 +31,7 @@ vi.mock('@/shell', async () => {
     useServerCapability: () => true,
     useSession: () => session,
     useWsEvent: vi.fn(),
-    api: { get: (...a: unknown[]) => get(...a), post: (...a: unknown[]) => post(...a) },
+    api: { get: (...a: unknown[]) => get(...a), post: (...a: unknown[]) => post(...a), delete: async () => ({ cancelled: true }) },
     platform: { kind: 'web', serverUrl: () => serverUrl, vps },
   };
 });
@@ -54,7 +54,7 @@ const minted = (expiresInMs = 15 * 60_000): RunnerInstallCommandResponse => {
 };
 
 let token: Partial<RunnerPairingTokenInfo> | null = null;
-let device: { online: boolean } | null = null;
+let device: { online: boolean; providerLogin?: boolean | null } | null = null;
 let login: Partial<ProviderDeviceLogin> | null = null;
 let host: HostRunnerInfo | null = null;
 const hostInfo = (over: Partial<HostRunnerInfo> = {}): HostRunnerInfo => ({
@@ -230,6 +230,28 @@ describe('This host as a runner (PLQ-580, D60 h3)', () => {
     expect(screen.getByText('This host runs your agents now.')).toBeTruthy();
   }, 10_000);
 
+  it('a host with hive5-core 0.4 is logged in to Claude from here; an older one says "update" (PLQ-589)', async () => {
+    token = { status: 'used', deviceId: 'dev-1' };
+    device = { online: true, providerLogin: true };
+    login = { loggedIn: false };
+    post.mockImplementation(async (path: string) =>
+      path === '/api/runners/devices/dev-1/provider-login' ? { loginId: 'l1', provider: 'claude', url: 'https://claude.ai/oauth/authorize?x', expiresAt: '2030-01-01T10:00:00.000Z' } : minted(),
+    );
+    await wrapToken();
+    fireEvent.click(await screen.findByRole('button', { name: 'Log in to Claude' }));
+    expect(await screen.findByRole('button', { name: 'Open claude.ai' })).toBeTruthy();
+    expect(post).toHaveBeenCalledWith('/api/runners/devices/dev-1/provider-login', { provider: 'claude' });
+    // the terminal stays as a fallback; no "restart the runner" (the device reports the login at once)
+    expect(screen.getByText('sudo -iu hive5 claude')).toBeTruthy();
+    expect(screen.queryByText('sudo systemctl restart hive5-runner')).toBeNull();
+    cleanup();
+    device = { online: true, providerLogin: false };
+    await wrapToken();
+    expect(await screen.findByText('Update needed')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Log in to Claude' })).toBeNull();
+    expect(screen.getByText('sudo -iu hive5 claude')).toBeTruthy();
+  });
+
   it('paired but not online yet: waits for it by name', async () => {
     token = { status: 'used', deviceId: 'dev-1' };
     device = { online: false };
@@ -384,9 +406,16 @@ describe('the host runner the installer set up (PLQ-590, D64 2b)', () => {
 
   it('once paired and online it goes on with the provider login', async () => {
     host = hostInfo({ state: 'claimed', online: false, claimedBy: 'u1', deviceId: 'dev-1' });
-    device = { online: true };
+    device = { online: true, providerLogin: true };
     await wrap();
     expect(await screen.findByTestId('host-runner-connected')).toBeTruthy();
+    // PLQ-589: the claimed host gets the same remote Claude login as the other host paths
+    post.mockImplementation(async (path: string) => {
+      expect(path).toBe('/api/runners/devices/dev-1/provider-login');
+      return { loginId: 'l1', provider: 'claude', url: 'https://claude.ai/oauth/authorize?x', expiresAt: '2030-01-01T10:00:00.000Z' };
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Log in to Claude' }));
+    expect(await screen.findByRole('button', { name: 'Open claude.ai' })).toBeTruthy();
   });
 
   it('remove asks first, then falls back to the install paths', async () => {

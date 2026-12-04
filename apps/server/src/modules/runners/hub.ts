@@ -1,8 +1,12 @@
+import { randomUUID } from 'node:crypto';
 import type { WebSocket } from 'ws';
 import {
   agentRunEventSchema,
   agentRunSandbox,
   contractIssues,
+  DEVICE_PROVIDER_LOGIN_ERROR_CODES,
+  DEVICE_PROVIDER_LOGIN_LIMITS,
+  isDeviceProviderLoginUrl,
   RUNNER_FEATURES,
   RUNNER_JUDGE_ERROR_CODES,
   RUNNER_PROTOCOL_VERSION,
@@ -14,6 +18,8 @@ import {
   type DeviceReviewRequest,
   type DeviceIntegrationSettings,
   type DeviceSandboxStatus,
+  type DeviceProviderLoginErrorCode,
+  type DeviceProviderLoginProvider,
   type DeviceProviderReport,
   type ExternalWorkspaceSource,
   type Id,
@@ -71,6 +77,8 @@ export const SERVER_RUNNER_FEATURES: RunnerFeature[] = [
   'result_snapshots',
   // PLQ-576 (D60): the device reports its own provider logins (`device.providers`)
   'provider_status',
+  // PLQ-589 (D64 f1 4a): the owner signs the device in to a provider from Hive5 (`provider.login.*`)
+  'provider_login',
 ];
 
 /** how long a `local.read` waits for the device */
@@ -136,6 +144,26 @@ interface PendingJudge {
   timer: NodeJS.Timeout;
   cleanup: () => void;
 }
+
+/** PLQ-589: a provider login on a device, driven by its owner (at most one per device) */
+interface DeviceLogin {
+  deviceId: Id;
+  loginId: string;
+  userId: Id;
+  provider: DeviceProviderLoginProvider;
+  /** `starting`: waiting for the URL; `waiting`: for the person's code; `completing`: for the CLI */
+  state: 'starting' | 'waiting' | 'completing';
+  /** the step being waited for */
+  waiter: ((step: DeviceLoginStep) => void) | null;
+  /** forgets the login after its lifetime (the device ends it itself, this is the server's bound) */
+  expiry: NodeJS.Timeout;
+}
+
+/** one step of a device login: the URL (`start`), the outcome (`complete`), or why not */
+export type DeviceLoginStep = { ok: true; url?: string; expiresAt?: string } | { ok: false; code: DeviceProviderLoginErrorCode; error: string };
+
+/** what the server waits beyond the device's own bounds */
+const LOGIN_GRACE_MS = 15_000;
 
 /** what the server waits beyond the job's own timeout (the device answers `timeout` itself) */
 const JUDGE_GRACE_MS = 5_000;
@@ -209,6 +237,8 @@ export class RunnerHub {
   readonly #claude = new Map<string, PendingClaude>();
   readonly #handoffs = new Map<string, PendingHandoff>();
   readonly #judges = new Map<string, PendingJudge>();
+  /** PLQ-589: the provider login running on a device (device id → login) */
+  readonly #logins = new Map<Id, DeviceLogin>();
   /** PLQ-572: `review.git` requests waiting for their device */
   readonly #reviews = new Map<string, PendingHandoff>();
   /** live herdr views (attach id → device), PLQ-470 */
@@ -512,6 +542,113 @@ export class RunnerHub {
     });
   }
 
+  /**
+   * PLQ-589 (D64 f1 4a, HIVE5-CORE §10.10): start a provider login on the device. A login already
+   * running there is cancelled first (one at a time). Resolves with the sign-in URL (checked: https,
+   * the provider's own domain) or why there is none; never rejects. The URL is never logged.
+   */
+  loginStart(deviceId: Id, userId: Id, provider: DeviceProviderLoginProvider): Promise<{ ok: true; loginId: string; url: string; expiresAt: string } | Extract<DeviceLoginStep, { ok: false }>> {
+    const conn = this.#connections.get(deviceId);
+    if (!conn) return Promise.resolve({ ok: false, code: 'offline', error: 'The device is offline' });
+    if (!conn.features.has('provider_login')) return Promise.resolve({ ok: false, code: 'outdated', error: 'The device has an older hive5-core version; update it' });
+    const previous = this.#logins.get(deviceId);
+    if (previous) {
+      this.#send(conn, { t: 'provider.login.cancel', loginId: previous.loginId });
+      this.#endLogin(previous, { ok: false, code: 'cancelled', error: 'A new login was started' });
+    }
+    const loginId = randomUUID();
+    const expiry = setTimeout(() => {
+      const login = this.#logins.get(deviceId);
+      if (login?.loginId !== loginId) return;
+      const c = this.#connections.get(deviceId);
+      if (c) this.#send(c, { t: 'provider.login.cancel', loginId });
+      this.#endLogin(login, { ok: false, code: 'expired', error: 'The login has expired. Start it again.' });
+    }, DEVICE_PROVIDER_LOGIN_LIMITS.ttlMs + LOGIN_GRACE_MS);
+    expiry.unref?.();
+    const login: DeviceLogin = { deviceId, loginId, userId, provider, state: 'starting', waiter: null, expiry };
+    this.#logins.set(deviceId, login);
+    return this.#loginStep(login, DEVICE_PROVIDER_LOGIN_LIMITS.urlTimeoutMs + LOGIN_GRACE_MS, () => this.#send(conn, { t: 'provider.login.start', loginId, provider })).then((step) => {
+      if (!step.ok) return step;
+      if (!step.url || !isDeviceProviderLoginUrl(provider, step.url)) {
+        this.#send(conn, { t: 'provider.login.cancel', loginId });
+        this.#endLogin(login, { ok: false, code: 'failed', error: 'The device sent a sign-in link that is not a Claude page' });
+        return { ok: false, code: 'failed', error: 'The device sent a sign-in link that is not a Claude page' };
+      }
+      return { ok: true, loginId, url: step.url, expiresAt: step.expiresAt ?? new Date(Date.now() + DEVICE_PROVIDER_LOGIN_LIMITS.ttlMs).toISOString() };
+    });
+  }
+
+  /** PLQ-589: type the person's code into the device's login; resolves when the CLI confirmed it (or why not). */
+  loginComplete(deviceId: Id, userId: Id, loginId: string, code: string): Promise<DeviceLoginStep> {
+    const conn = this.#connections.get(deviceId);
+    const login = this.#logins.get(deviceId);
+    if (!conn) return Promise.resolve({ ok: false, code: 'offline', error: 'The device is offline' });
+    if (!login || login.loginId !== loginId || login.userId !== userId || login.state !== 'waiting') {
+      return Promise.resolve({ ok: false, code: 'not_waiting', error: 'This login has expired or was cancelled. Start it again.' });
+    }
+    login.state = 'completing';
+    return this.#loginStep(login, DEVICE_PROVIDER_LOGIN_LIMITS.confirmTimeoutMs + LOGIN_GRACE_MS, () => this.#send(conn, { t: 'provider.login.complete', loginId, code }));
+  }
+
+  /** PLQ-589: stop the device's login; false when no such login runs. */
+  loginCancel(deviceId: Id, userId: Id, loginId: string): boolean {
+    const login = this.#logins.get(deviceId);
+    if (!login || login.loginId !== loginId || login.userId !== userId) return false;
+    const conn = this.#connections.get(deviceId);
+    if (conn) this.#send(conn, { t: 'provider.login.cancel', loginId });
+    this.#endLogin(login, { ok: false, code: 'cancelled', error: 'The login was cancelled.' });
+    return true;
+  }
+
+  /** wait for the device's answer to one step (sent by `send`), bounded by `timeoutMs` */
+  #loginStep(login: DeviceLogin, timeoutMs: number, send: () => boolean): Promise<DeviceLoginStep> {
+    return new Promise<DeviceLoginStep>((resolve) => {
+      const timer = setTimeout(() => {
+        if (login.waiter !== settle) return;
+        const c = this.#connections.get(login.deviceId);
+        if (c) this.#send(c, { t: 'provider.login.cancel', loginId: login.loginId });
+        this.#endLogin(login, { ok: false, code: 'timeout', error: 'The device did not answer in time. Try again.' });
+      }, timeoutMs);
+      timer.unref?.();
+      const settle = (step: DeviceLoginStep) => {
+        clearTimeout(timer);
+        if (login.waiter === settle) login.waiter = null;
+        resolve(step);
+      };
+      login.waiter = settle;
+      if (!send()) this.#endLogin(login, { ok: false, code: 'offline', error: 'Could not reach the device' });
+    });
+  }
+
+  /** the login is over: answer whoever waits and forget it */
+  #endLogin(login: DeviceLogin, step: DeviceLoginStep): void {
+    if (this.#logins.get(login.deviceId) === login) this.#logins.delete(login.deviceId);
+    clearTimeout(login.expiry);
+    const waiter = login.waiter;
+    login.waiter = null;
+    waiter?.(step);
+  }
+
+  #onLoginMessage(conn: Connection, msg: Extract<RunnerClientMessage, { t: 'provider.login.url' | 'provider.login.done' }>): void {
+    const login = this.#logins.get(conn.deviceId);
+    // only the device's own current login; a late answer for a replaced one is dropped
+    if (!login || login.loginId !== msg.loginId || !conn.features.has('provider_login')) return;
+    if (msg.t === 'provider.login.url') {
+      if (login.state !== 'starting') return;
+      login.state = 'waiting';
+      const waiter = login.waiter;
+      login.waiter = null;
+      waiter?.({ ok: true, url: msg.url, expiresAt: msg.expiresAt });
+      return;
+    }
+    if (msg.ok) {
+      this.#endLogin(login, login.state === 'completing' ? { ok: true } : { ok: false, code: 'failed', error: 'The device ended the login unexpectedly' });
+      return;
+    }
+    const code = (DEVICE_PROVIDER_LOGIN_ERROR_CODES as readonly string[]).includes(msg.code ?? '') ? (msg.code as DeviceProviderLoginErrorCode) : 'failed';
+    this.#endLogin(login, { ok: false, code, error: msg.error ?? 'The login failed.' });
+  }
+
   /** PLQ-436: the device's Claude Code CLI conversations (asked when the person opens the import) */
   async claudeSessions(deviceId: Id): Promise<ClaudeCliSession[]> {
     const answer = await this.#askClaude(deviceId, { kind: 'list' });
@@ -575,6 +712,9 @@ export class RunnerHub {
       previous.socket.close(RUNNER_CLOSE.replaced, 'replaced by a new connection');
       // live views belonged to the old connection's runner session
       this.#dropLive(deviceId);
+      // so did a provider login (the device stops it with that connection, PLQ-589)
+      const login = this.#logins.get(deviceId);
+      if (login) this.#endLogin(login, { ok: false, code: 'offline', error: 'The device reconnected; start the login again' });
     }
     const conn: Connection = { deviceId, socket, alive: true, protocol: 1, features: new Set(), helloReceived: false, sandbox: null };
     this.#connections.set(deviceId, conn);
@@ -695,6 +835,10 @@ export class RunnerHub {
         else pending.resolve({ ok: false, code: judgeCode(msg.code), error: msg.error ?? 'The device returned no answer' });
         return;
       }
+      case 'provider.login.url':
+      case 'provider.login.done':
+        this.#onLoginMessage(conn, msg);
+        return;
       case 'run.rejected': {
         const run = this.#own(conn, msg.runId);
         if (!run) return;
@@ -880,6 +1024,9 @@ export class RunnerHub {
     for (const pending of [...this.#judges.values()]) {
       if (pending.deviceId === conn.deviceId) pending.resolve({ ok: false, code: 'offline', error: 'The device disconnected' });
     }
+    // the device stops its login with the connection (PLQ-589)
+    const login = this.#logins.get(conn.deviceId);
+    if (login) this.#endLogin(login, { ok: false, code: 'offline', error: 'The device disconnected' });
     for (const [id, pending] of [...this.#reviews]) {
       if (pending.deviceId !== conn.deviceId) continue;
       this.#reviews.delete(id);
@@ -966,6 +1113,7 @@ export class RunnerHub {
     for (const pending of this.#reads.values()) clearTimeout(pending.timer);
     this.#reads.clear();
     for (const pending of [...this.#judges.values()]) pending.resolve({ ok: false, code: 'offline', error: 'The server is shutting down' });
+    for (const login of [...this.#logins.values()]) this.#endLogin(login, { ok: false, code: 'offline', error: 'The server is shutting down' });
     for (const link of this.#live.values()) if (link.pending) clearTimeout(link.pending.timer);
     this.#live.clear();
     for (const run of this.#runs.values()) {
