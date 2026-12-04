@@ -19,10 +19,10 @@ import { AgentProfileSlot } from './AgentProfileSlot';
 import { PermissionRulesPanel } from './permission-rules';
 import { ChannelPlanFirstToggle, ChatPlanCards, PlanDecisionSlot, PlanNoticeActions, PlanRealtime } from './plan-first';
 import { ChannelAutonomyOptions, ChannelAutonomySlot, ProjectAutonomySlot } from './autonomy';
-import { StopRulesPanel } from './stop-rules';
+import { ProjectStopRulesSummary, StopRulesPanel } from './stop-rules';
 import { AgentDecisionsSlot, DecisionsRealtime, WorkflowRunDecisionsSlot } from './agent-decisions';
 import { WorktreeCleanupPanel } from './worktree-cleanup';
-import { AgentNetworkPanel } from './egress';
+import { AgentNetworkPanel, ProjectNetworkSummary } from './egress';
 import { egressMessages } from './egress.messages';
 import './types';
 import { agentsMessages } from './messages';
@@ -203,7 +203,12 @@ export default defineWebModule({
     ],
     // PLQ-464: the same level with its picker in the channel's options (the "Channel details" dialog, D61)
     'channel.options': [{ id: 'agents.autonomy', order: 10, component: ChannelAutonomyOptions }],
-    'project.settings': [{ id: 'agents.autonomy', order: 10, component: ProjectAutonomySlot }],
+    // PLQ-602: the project's network override and stop rules, read only (edited in their Settings tabs)
+    'project.settings': [
+      { id: 'agents.autonomy', order: 10, component: ProjectAutonomySlot },
+      { id: 'agents.network', order: 20, component: ProjectNetworkSummary },
+      { id: 'agents.stop-rules', order: 30, component: ProjectStopRulesSummary },
+    ],
     // F8: the diff of an agent's instruction proposal in Skrzynka
     // PLQ-438: a "Plan first" plan, decided in place (approve / revise / reject)
     'dashboard.decision': [

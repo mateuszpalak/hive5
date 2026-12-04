@@ -142,7 +142,8 @@ export function EditProjectDialog({ project, onClose }: { project: Project | nul
           </div>
           {linearBoards && <p className="text-xs text-muted">{t('edit.linearBoardsNote')}</p>}
           <p className="text-xs text-muted">{t('edit.githubTokenNote')}</p>
-          {/* module sections (agents: the project's autonomy level, PLQ-430): saved on their own, not with "Save" */}
+          {/* module sections (agents: the project's autonomy level, PLQ-430, saved on their own, not with "Save"; PLQ-602: read-only
+              summaries of the project's network override, stop rules and gate rules, each linking to its settings tab) */}
           <ModuleSlot name="project.settings" props={{ projectId: project.id, projectName: project.name }} />
         </div>
       </Dialog>
