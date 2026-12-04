@@ -23,7 +23,9 @@ Behaviour is chosen by the user text:
                         line `wait:<sec>` then works like slow:<sec> (interruptible)
   ...reply:<text>...  → a line `reply:<text>` anywhere in the text: answers <text> (`\\n` = newline)
 
-`auth status --json` answers a signed-in account (PLQ-576).
+`auth status --json` answers a signed-in account (PLQ-576). `auth login --claudeai` prints the
+sign-in URL and the paste prompt, needs a TTY and saves fake credentials into FAKE_CLAUDE_STATE for
+the code `good-code#state` (PLQ-589).
 
 Hooks: command hooks of `--settings <file>` (UserPromptSubmit, PostToolUse, Stop, SessionStart)
 are run like the real CLI does (JSON on stdin, JSON answer on stdout).
@@ -46,6 +48,31 @@ ARGS = sys.argv[1:]
 if ARGS[:2] == ["auth", "status"]:
     print(json.dumps({"loggedIn": True, "authMethod": "claude.ai", "email": "fake@example.com", "subscriptionType": "max"}))
     sys.exit(0)
+
+# `claude auth login --claudeai` (PLQ-589: a login driven from Hive5 runs in a PTY on the device)
+if ARGS[:2] == ["auth", "login"]:
+    if ARGS[2:] != ["--claudeai"]:
+        sys.exit(2)
+    if not sys.stdin.isatty():
+        print("The paste prompt needs a terminal")
+        sys.exit(3)
+    if os.environ.get("BROWSER"):
+        # the real CLI hands its localhost-callback URL to $BROWSER first
+        subprocess.run([os.environ["BROWSER"], "https://claude.com/cai/oauth/authorize?redirect_uri=http%3A%2F%2Flocalhost%3A4242%2Fcallback&state=s"], check=False)
+    url = "https://claude.ai/oauth/authorize?code=true&client_id=fake&state=FAKESTATE"
+    sys.stdout.write(f"Opening browser to sign in\r\nIf the browser didn't open, visit:\r\n\x1b]8;;{url}\x07\x1b[94m{url}\x1b[39m\x1b]8;;\x07\r\nPaste code here if prompted > ")
+    sys.stdout.flush()
+    line = sys.stdin.readline().strip()
+    if line == "good-code#state":
+        state = os.environ.get("FAKE_CLAUDE_STATE")
+        if state:
+            os.makedirs(state, exist_ok=True)
+            with open(os.path.join(state, "credentials.json"), "w") as f:
+                json.dump({"claudeAiOauth": {"accessToken": "FAKE-SECRET-ACCESS", "refreshToken": "FAKE-SECRET-REFRESH"}}, f)
+        print("\nLogin successful.")
+        sys.exit(0)
+    print("\nOAuth error: Invalid code")
+    sys.exit(1)
 
 
 def arg(name):

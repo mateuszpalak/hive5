@@ -1038,6 +1038,89 @@ async fn provider_logins_reported_to_the_server() {
     assert_eq!(again["providers"], report["providers"]);
 }
 
+/// PLQ-589 (§10.10, D64 f1 4a): the owner signs the device in from Hive5. The CLI runs in a PTY on
+/// the device; only the sign-in URL goes out and only the code comes in; one login at a time,
+/// cancel, a wrong code; the credentials stay on the device and the new login is reported.
+#[tokio::test]
+async fn provider_login_driven_by_the_server() {
+    let d = TestDaemon::start().await;
+    let server = Server::new().await;
+    let _c = configure(&d, &server, json!({})).await;
+    let (mut ws, _) = server.accept().await;
+    send(&mut ws, json!({"t": "hello", "deviceId": "dev-1", "protocol": 2, "features": ["seq", "resume", "provider_status", "provider_login"]})).await;
+    let hello = recv(&mut ws).await;
+    assert!(hello["features"].as_array().unwrap().contains(&json!("provider_login")), "{hello}");
+    recv_until(&mut ws, |m| m["t"] == "device.providers").await;
+    let mut seen: Vec<Value> = vec![];
+    let fake_url = "https://claude.ai/oauth/authorize?code=true&client_id=fake&state=FAKESTATE";
+
+    // a start hands out the manual sign-in URL (never the localhost callback given to $BROWSER)
+    send(&mut ws, json!({"t": "provider.login.start", "loginId": "l1", "provider": "claude"})).await;
+    let url = recv_until(&mut ws, |m| m["t"] == "provider.login.url").await.pop().unwrap();
+    assert_eq!(url["loginId"], "l1");
+    assert_eq!(url["url"], fake_url);
+    assert!(url["expiresAt"].as_str().unwrap().ends_with('Z'));
+
+    // one login at a time: a new start cancels the waiting one
+    send(&mut ws, json!({"t": "provider.login.start", "loginId": "l2", "provider": "claude"})).await;
+    let msgs = recv_until(&mut ws, |m| m["t"] == "provider.login.url").await;
+    let first = msgs.iter().find(|m| m["t"] == "provider.login.done" && m["loginId"] == "l1").cloned();
+    seen.extend(msgs);
+    let first = match first {
+        Some(m) => m,
+        None => recv_until(&mut ws, |m| m["t"] == "provider.login.done" && m["loginId"] == "l1").await.pop().unwrap(),
+    };
+    assert_eq!(first["code"], "cancelled", "{first}");
+
+    // a wrong code: the CLI refuses it and the login ends
+    send(&mut ws, json!({"t": "provider.login.complete", "loginId": "l2", "code": "bad-code"})).await;
+    let refused = recv_until(&mut ws, |m| m["t"] == "provider.login.done" && m["loginId"] == "l2").await.pop().unwrap();
+    assert_eq!(refused["ok"], false);
+    assert_eq!(refused["code"], "refused", "{refused}");
+
+    // the right code (as pasted, with whitespace): done, then the provider report right away
+    send(&mut ws, json!({"t": "provider.login.start", "loginId": "l3", "provider": "claude"})).await;
+    seen.extend(recv_until(&mut ws, |m| m["t"] == "provider.login.url").await);
+    send(&mut ws, json!({"t": "provider.login.complete", "loginId": "l3", "code": "  good-code#state \n"})).await;
+    let msgs = recv_until(&mut ws, |m| m["t"] == "provider.login.done" && m["loginId"] == "l3").await;
+    assert_eq!(msgs.last().unwrap()["ok"], true, "{msgs:?}");
+    seen.extend(msgs);
+    seen.extend(recv_until(&mut ws, |m| m["t"] == "device.providers").await);
+    let creds = std::fs::read_to_string(d.fake_state.join("credentials.json")).unwrap();
+    assert!(creds.contains("FAKE-SECRET-ACCESS"));
+    // the credentials never left the device
+    assert!(seen.iter().all(|m| !m.to_string().contains("FAKE-SECRET")), "{seen:?}");
+
+    // cancel, and messages for a login that is not running
+    send(&mut ws, json!({"t": "provider.login.start", "loginId": "l4", "provider": "claude"})).await;
+    recv_until(&mut ws, |m| m["t"] == "provider.login.url").await;
+    send(&mut ws, json!({"t": "provider.login.cancel", "loginId": "l4"})).await;
+    let cancelled = recv_until(&mut ws, |m| m["t"] == "provider.login.done" && m["loginId"] == "l4").await.pop().unwrap();
+    assert_eq!(cancelled["code"], "cancelled");
+    send(&mut ws, json!({"t": "provider.login.complete", "loginId": "nope", "code": "good-code#state"})).await;
+    let none = recv_until(&mut ws, |m| m["t"] == "provider.login.done" && m["loginId"] == "nope").await.pop().unwrap();
+    assert_eq!(none["code"], "not_waiting");
+    send(&mut ws, json!({"t": "provider.login.start", "loginId": "l5", "provider": "codex"})).await;
+    let unsupported = recv_until(&mut ws, |m| m["t"] == "provider.login.done" && m["loginId"] == "l5").await.pop().unwrap();
+    assert_eq!(unsupported["code"], "unsupported");
+    // nothing of a login is left in the state dir
+    let left = std::fs::read_dir(d.state.join("login")).map(|r| r.count()).unwrap_or(0);
+    assert_eq!(left, 0);
+}
+
+/// A server without `provider_login` cannot start one (an older server never sends it; a message
+/// anyway is ignored).
+#[tokio::test]
+async fn no_provider_login_without_the_feature() {
+    let d = TestDaemon::start().await;
+    let server = Server::new().await;
+    let _c = configure(&d, &server, json!({})).await;
+    let (mut ws, _) = handshake(&server, 2).await;
+    send(&mut ws, json!({"t": "provider.login.start", "loginId": "l1", "provider": "claude"})).await;
+    let answer = tokio::time::timeout(Duration::from_secs(3), recv_until(&mut ws, |m| m["t"].as_str().is_some_and(|t| t.starts_with("provider.login")))).await;
+    assert!(answer.is_err(), "{answer:?}");
+}
+
 /// PLQ-572 (§10.8, D60 i1): a server announcing `result_snapshots` gets the worktree snapshot taken
 /// before the run (`run.snapshot`, after `run.accepted`), drives versions, bounded diffs and the
 /// accepted commit with `review.git` in the mapped repository, and never in any other directory.

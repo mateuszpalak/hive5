@@ -98,7 +98,7 @@ hive5-core egress-bridge --socket S --listen A -- PROG …   # internal: in-sand
 hive5-core status | ls | read <id> | attach <id> [--control] | kill <id> | approve <id> <req> allow|deny
 hive5-core herdr status | ls | read <id> | set [--export on|off] [--import on|off]   # §17
 hive5-core schema [--json-schema]               # prints the OpenRPC document (or the frame JSON Schema)
-hive5-core --version                            # "hive5-core 0.3.0 (protocol 1)"
+hive5-core --version                            # "hive5-core 0.4.0 (protocol 1)"
 ```
 
 - `daemon` without `--foreground` daemonizes (unix: double fork + `setsid`, stdio to
@@ -221,7 +221,7 @@ enable --now hive5-core`, `loginctl enable-linger` on headless machines). Stop d
 - `capabilities` are stable ids of what the daemon build understands (`json-schema`,
   `session-update`, `agent-guards`, `setting-sources`, `plugin-dirs`, `herdr`, `herdr-live`,
   `claude-sessions`, `egress-proxy`, `cgroup-limits`, `sandbox-network`, `seatbelt`, `egress-mcp`,
-  `review-git`, `judge`);
+  `review-git`, `judge`, `provider-login`);
   never renamed.
   `features` stays what is usable on this machine (bwrap, seatbelt, seccomp, cgroup, run_as …).
 - The TS client (`@hive/hive5-core-client`) sends its revision in the hello and checks the answer
@@ -1375,6 +1375,7 @@ server sends depends on the device (`agents/runner.ts`, `#dispatch`):
 | `claude.read {requestId, sessionId}` (feature `claude_sessions`) | `claude.read.result {requestId, transcript \| error}`: one conversation's bounded transcript (§18) |
 | `judge.start {requestId, provider, model?, system, prompt, timeoutMs}` (feature `judge`, PLQ-571) | `judge.result {requestId, text, model, truncated, durationMs}` or `judge.result {requestId, code, error}`: one tool-less model turn on the device user's login (§10.7) |
 | `review.git {requestId, cwd, op, …}` (feature `result_snapshots`, PLQ-572) | `review.git.result {requestId, result \| error}`: a result review git operation in a mapped repository (§10.8) |
+| `provider.login.start {loginId, provider}` / `provider.login.complete {loginId, code}` / `provider.login.cancel {loginId}` (feature `provider_login`, PLQ-589) | `provider.login.url {loginId, url, expiresAt}`, then one `provider.login.done {loginId, ok, code?, error?}`: the owner signs the device in to Claude from Hive5 (§10.10) |
 
 | session event | device → server |
 |---|---|
@@ -1558,6 +1559,42 @@ device of the payer that reports `loggedIn: true` counts, and so does a device t
 untrusted: it only decides whether a run is offered "Hand off…" up front instead of failing on the
 device, and never grants anything.
 
+### 10.10 Provider login from Hive5 (PLQ-589, D64 f1 step 4a, D60)
+
+A device the person cannot easily reach with a terminal (a VPS, the server's own host) is signed in
+to Claude from Hive5. The CLI runs **on the device, as the daemon user, in a pseudo terminal**; only
+the sign-in URL and the code the person pastes from claude.ai pass through the server, and the
+credentials the CLI saves stay on the device (D60). Both sides announce feature `provider_login`
+(hive5-core 0.4.0; capability `provider-login` in the local `server.hello`). A device without it is
+shown as "update Hive5 Core on this device" and keeps the terminal command
+(`sudo -iu hive5 claude` on a host runner).
+
+| step | server → device | device |
+|---|---|---|
+| start | `provider.login.start {loginId, provider: 'claude'}` | a login already running is cancelled (one at a time, it ends with `cancelled`). `claude auth login --claudeai` (fixed argv; the binary as for sessions, §9.2 environment plus `TERM`, `COLUMNS=500` so the URL is never wrapped, and `BROWSER` pointing at a script in `<state>/login/<id>/` that only records what the CLI wanted to open, so no browser opens on the device) runs in a PTY with cwd `<state>/login/<id>` (0700, removed afterwards). Once the CLI shows its "Paste code" prompt the manual sign-in URL (https, no credentials, never the CLI's localhost callback; the recorded `BROWSER` URL only as a fallback with the same checks) goes back as `provider.login.url {loginId, url, expiresAt}`. No URL within 30 s: `provider.login.done {code: no_link}` |
+| complete | `provider.login.complete {loginId, code}` | the code (whitespace removed; a pasted callback URL `…?code=X&state=Y` becomes `X#Y`; at most 2048 characters, no control characters) is typed into the PTY. The CLI exits 0: `provider.login.done {ok: true}`, then `device.providers` (§10.9) at once. Otherwise `provider.login.done {ok: false, code: refused \| failed, error}` |
+| cancel | `provider.login.cancel {loginId}` | the CLI's process group is killed: `provider.login.done {code: cancelled}` |
+
+Bounds and codes: a login lives at most **10 minutes** (`expired`), the CLI has 90 s to confirm a
+typed code (`refused`), a login ends with the runner connection (the server forgets it as well).
+Codes: `invalid`, `unsupported` (a provider other than `claude`), `unavailable` (no `claude` binary;
+a daemon running as root, which has no login of its own, §9.3), `no_link`, `not_waiting`,
+`expired`, `refused`, `cancelled`, `failed`; an unknown code counts as `failed`. Error texts are
+the CLI's last lines without any line that holds a URL or `state=`; neither the URL nor the code is
+logged on the device or the server.
+
+Server side (runners module): `POST /api/runners/devices/:id/provider-login {provider}` →
+`{loginId, url, expiresAt}`, `POST …/provider-login/:loginId/complete {code}` → `{ok: true}` or 400
+with `details.reason` (the code above, or `offline` / `outdated` / `timeout`), `DELETE
+…/provider-login/:loginId`. Only the device's owner (not an admin), only an online device with the
+feature, one login per device (a new start cancels the old one), rate limited. The device's URL is
+untrusted: the server (and the web UI again) accepts only an https URL on `claude.ai`, `claude.com`
+or `anthropic.com` (and their subdomains) without credentials or a port. Audited:
+`runner.device.provider_login.started|completed|failed` (never the URL or the code). The device
+list says per device `providerLogin: true | false | null` (supported / older hive5-core / offline).
+UI: the host card (after the host connects) and Settings → Devices (each of the person's own
+online devices other than this computer, which has its own button, PLQ-587).
+
 ## 11. Server integration
 
 **D60 (PLQ-568).** §11.1 to §11.3 describe the **server runtime as built today**; it is
@@ -1663,7 +1700,7 @@ URL (`http://hive-server:3560/mcp/run`).
 - Version: the sidecar is built from `crates/hive5-core` at the desktop build's commit, so it has
   that commit's crate version. Because a running daemon with the same or a newer version is reused
   (below, and `process.rs` `take_over`), the crate's minor version is bumped with every protocol
-  change (0.3.0: D60, PLQ-579). Headless runners get the same crate as static musl binaries from
+  change (0.3.0: D60, PLQ-579; 0.4.0: `provider_login`, PLQ-589). Headless runners get the same crate as static musl binaries from
   `packaging/core/release.sh` (`docs/RUNNER-VPS.md`, "Releasing hive5-core").
 - `scripts/build-core-sidecar.ts [--target <triple>] [--debug]` (`npm run core:sidecar`, release by
   default; the desktop wrapper `apps/desktop/scripts/tauri.ts` does the same for `desktop:dev|build`): `cargo build --manifest-path
