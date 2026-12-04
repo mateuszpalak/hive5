@@ -102,6 +102,7 @@ async function cancelPendingApprovals(ctx: ModuleContext, runId: Id): Promise<vo
 import { buildSystemPrompt, replyLanguageOf, type PromptInput } from './prompt.ts';
 import type { ProvidersServiceImpl } from './providers.ts';
 import * as repo from './repo.ts';
+import { runParticipants } from './access.ts';
 import { materializeSkills, prepareSkillsPlugin, resolveSkills } from './skills.ts';
 import type { Egress } from './egress.ts';
 import { coreIsolation, coreIsolationConfig, HIVE_MCP_SERVER, readOnlyToolNames, sessionEnv } from './sandbox-policy.ts';
@@ -1356,26 +1357,18 @@ export class RunManager {
       if (core.sessionId) void core.client.kill({ sessionId: core.sessionId }).catch(() => {});
     }
     // F11: a status line without its own expiry lasts only as long as the run that set it
+    // PLQ-607: the line came from the run, so it went only to the run's participants
+    const participants = runParticipants({ actingUserId: live.actingUserId, executorUserId: live.executorUserId });
     if (await repo.clearRunStatusLine(ctx.db, agent.id, runId).catch(() => false)) {
-      await ctx.bus.emit('agent.status_line.changed', { agentId: agent.id, orgId: agent.orgId, statusLine: null }, { audience: { org: agent.orgId } });
+      await ctx.bus.emit('agent.status_line.changed', { agentId: agent.id, orgId: agent.orgId, statusLine: null }, { audience: { users: participants } });
     }
     await this.refreshAgentStatus(agent.id, { runId, finishedTurn: true, reason: status === 'succeeded' ? null : status });
     // PLQ-429: a turn that changed the task worktree becomes the next version of its result review
     await this.#d.reviews?.completeRun(runId).catch((err: unknown) => ctx.log.warn({ err, runId }, 'result review failed'));
-    // PLQ-414: the result of a run from a private conversation (DM) reaches only its people, not the org
+    // PLQ-607 (D66): the result reaches the run's participants only, never the whole org
+    // (others see the agent's status change: `agent.status.changed` carries no content)
     const channelId = typeof options.context.channelId === 'string' ? options.context.channelId : null;
-    const channel = channelId
-      ? await ctx.services
-          .optional('chat')
-          ?.getChannel(channelId)
-          .catch(() => null)
-      : null;
-    const direct = channel?.kind === 'dm' || channel?.kind === 'group_dm';
-    await ctx.bus.emit(
-      'agent.run.finished',
-      { runId, agentId: agent.id, status, result, error },
-      { audience: direct ? { users: [...new Set([live.actingUserId, live.executorUserId])] } : { org: agent.orgId } },
-    );
+    await ctx.bus.emit('agent.run.finished', { runId, agentId: agent.id, status, result, error }, { audience: { users: participants } });
     live.finish({ runId, status, result, error });
 
     // F7: long work keeps going when the person closes the app: they hear about the end of it
@@ -2081,7 +2074,10 @@ export class RunManager {
     return {
       setStatusLine: async (input) => {
         const line = await repo.setStatusLine(ctx.db, agent.id, { ...input, runId });
-        await ctx.bus.emit('agent.status_line.changed', { agentId: agent.id, orgId: agent.orgId, statusLine: line }, { audience: { org: agent.orgId } });
+        // PLQ-607: a line set by a run is part of its work: only its participants hear it
+        const run = await repo.getRun(ctx.db, runId);
+        const users = runParticipants(run ?? { actingUserId: options.actingUserId });
+        await ctx.bus.emit('agent.status_line.changed', { agentId: agent.id, orgId: agent.orgId, statusLine: line }, { audience: { users } });
         return line;
       },
       listOpenQuestions: async (person) => {

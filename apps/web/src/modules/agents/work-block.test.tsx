@@ -205,4 +205,14 @@ describe('AgentWorkBlock', () => {
     act(() => handlers.get('agent.run.event')!({ runId: 'live', agentId: 'ag1', event: { type: 'status', status: 'blocked' } }));
     expect(await screen.findByRole('button', { name: /Czeka na decyzję/ })).toBeTruthy();
   });
+  it('PLQ-607: a run the viewer is not a participant of: "worked 12 s", no steps, no stream, nothing to open', async () => {
+    summaries = { priv: { ...summary('priv', []), private: true } };
+    render(wrap(<AgentWorkBlock {...props('priv')} />));
+    const line = await screen.findByTestId('agent-work-private');
+    expect(line.textContent).toContain('Pracował 12 s');
+    expect(line.textContent).toContain('prywatne');
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(topics.filter(Boolean)).toEqual([]);
+    expect(get.mock.calls.some(([url]) => String(url).endsWith('/activity'))).toBe(false);
+  });
 });

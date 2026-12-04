@@ -62,8 +62,11 @@ export function agentsDashboard(
         WHERE org_id = ${q.orgId} AND archived_at IS NULL AND status IN ('working', 'blocked')
         ORDER BY status = 'blocked' DESC, last_run_at DESC NULLS LAST LIMIT 30`;
 
-      const finished = await db<{ id: Id; status: string; result: string | null; error: string | null; finishedAt: string; agentName: string; projectId: Id | null }[]>`
-        SELECT r.id, r.status, left(r.result, 200) AS result, left(r.error, 200) AS error, r.finished_at, a.name AS agent_name, r.context ->> 'projectId' AS project_id
+      // PLQ-607 (D66 c1): runs of tasks, workflows and automations show that they ended;
+      // the result (or error) snippet only to the run's participants
+      const finished = await db<{ id: Id; status: string; result: string | null; error: string | null; finishedAt: string; agentName: string; projectId: Id | null; mine: boolean }[]>`
+        SELECT r.id, r.status, left(r.result, 200) AS result, left(r.error, 200) AS error, r.finished_at, a.name AS agent_name, r.context ->> 'projectId' AS project_id,
+               (r.acting_user_id = ${q.userId} OR r.executor_user_id IS NOT DISTINCT FROM ${q.userId}::uuid) AS mine
         FROM agent_runs r JOIN agents a ON a.id = r.agent_id
         WHERE r.org_id = ${q.orgId} AND r.finished_at > now() - interval '3 days' AND NOT (r.context ? 'ownerCommand')
           AND (r.acting_user_id = ${q.userId} OR r.executor_user_id = ${q.userId}
@@ -81,7 +84,7 @@ export function agentsDashboard(
               ? sm('card.agentStopped', { agent: r.agentName })
               : sm('card.agentError', { agent: r.agentName }),
         ),
-        ...((r.status === 'succeeded' ? r.result : r.error) ? { detail: (r.status === 'succeeded' ? r.result : r.error)! } : {}),
+        ...(r.mine && (r.status === 'succeeded' ? r.result : r.error) ? { detail: (r.status === 'succeeded' ? r.result : r.error)! } : {}),
         link: `/agents/runs/${r.id}`,
         at: r.finishedAt,
         status: r.status === 'succeeded' ? 'succeeded' : r.status === 'cancelled' ? 'cancelled' : 'failed',

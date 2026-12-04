@@ -108,12 +108,12 @@ code index stay org-wide.
 content (detail, events, activity, live stream) from a DM / group DM is readable only by its
 members, not by org admins (`access.ts`); `agent.run.finished` for such runs goes only to the
 acting user and the executor. Admins keep usage and cost: `GET /api/agents/runs/:id/usage` (no
-content) and the per-run / per-person usage reports (prompt hidden, `private: true`). Today channel
-runs and org-level runs are still readable for admins; D66 removes that (next section).
+content) and the per-run / per-person usage reports (prompt hidden, `private: true`). Since D66
+(PLQ-607) the same holds for every run (next section).
 
 ### Who reads a run (D66, PLQ-604)
 
-Target rule (D66, supersedes in part D11). One rule in `agents/access.ts` decides every view of run
+The rule (D66, supersedes in part D11; server and web since PLQ-607, sharing still planned). One rule in `agents/access.ts` decides every view of run
 content: prompt, transcript, events, tool calls and output, result, diffs and review versions
 (D28), plans, decisions, activity, the live topic `agent.run:<id>` and summaries.
 
@@ -146,7 +146,7 @@ content: prompt, transcript, events, tool calls and output, result, diffs and re
 | part | status | PR |
 |---|---|---|
 | decision and docs | done | PLQ-606 |
-| participant rule (no admin or org-level access), `agent.run.finished`, status line, Dashboard / chat summaries, automation trigger, "Private: you see usage and cost" in the web | planned; today `access.ts` still lets channel readers, admins and (for task, workflow and automation runs) every org member read content | PLQ-607 |
+| participant rule (no admin or org-level access), `agent.run.finished`, status line, Dashboard / chat summaries, automation trigger, "Private: you see usage and cost" in the web | done (`access.ts` levels content / usage / status, `privateView` on runs, `private` summaries; the `runSharedWith` hook waits for sharing) | PLQ-607 |
 | workflow run list per project, run page and live topic for participants | done (status-only view and "Private" chip for everyone else; admins also see the error) | PLQ-608 |
 | `agent_runs.project_id` and the project filter on every list | planned; today the project is only in `context` | PLQ-609 |
 | memories with project and source run, DM confirmation | done (migration 708) | PLQ-610 |

@@ -194,18 +194,29 @@ admin; `PATCH /:agentId` compares with the stored values, so the form may re-sen
 Usage is visible to the owner and admins; `GET /:agentId/usage` → `perRun` withholds the prompt
 (`private: true`, cost only) of runs the viewer may not open (another member's DM or manual run).
 
-**Who reads a run (D66, planned).** Today `access.ts` lets DM / group DM members read DM runs (D11),
-people who read the channel and admins read channel runs, every org member read task, workflow and
-automation runs (`isOrgLevelRun`), and the acting user, the executor and admins read the rest. D66
-changes this (rule table in `docs/ARCHITECTURE.md` "Who reads a run"):
-- PLQ-607: run content (prompt, events, result, tools, diffs, reviews, decisions, plans, activity,
-  the `agent.run:<id>` topic) only for the acting user, the handoff executor and DM members; no
-  admin override and no `isOrgLevelRun`. Usage, cost, status and error for the acting user, the
-  executor, the agent owner and admins; others who see the run in a list get a metadata-only view
-  ("Private: you see usage and cost"). `agent.run.finished` and the status line go only to
-  participants; `dashboard.ts` and chat summaries carry no result of someone else's run; the
-  automation trigger "agent run finished" uses the same rule for the automation owner. One shared
-  hook in `access.ts` so sharing can be added.
+**Who reads a run (D66, PLQ-607).** One rule in `access.ts` (`runAccessLevelWith`), used by every
+route, the `agent.run:<id>` topic, chat summaries and `AgentsService.canReadRun` (the automation
+trigger "agent run finished", other modules). Rule table: `docs/ARCHITECTURE.md` "Who reads a run".
+
+| viewer | level | what they get |
+|---|---|---|
+| acting user, handoff executor, members of the DM / group DM it ran in, `runSharedWith` | `content` | everything |
+| org admins, the agent's owner | `usage` | the run without content (`privateView: 'usage'`): status, error, usage, cost |
+| readers of the (non-DM) channel it answered in; org members for task, workflow and automation runs | `status` | `privateView: 'status'`: that it ran and its status |
+| anyone else | `none` | 404 |
+
+- Content = prompt, title, result, events, activity, tool calls, approvals on the run page, diffs,
+  result reviews and line comments, decisions, plans, tool refusals, the live topic. Those routes
+  answer 404 below `content`. `GET /runs/:id` and the run lists return a redacted run (`redactRun`:
+  empty prompt, no result, `context` reduced to where the run belongs, no `cwd`; the error only for
+  `usage`); `GET /runs/summaries` returns `private: true` summaries without steps ("Worked 12 s"
+  under a channel reply). Limit pauses need only some access; cancelling a run stays with the
+  acting user, the executor and admins (no content needed); `/runs/:id/usage` is unchanged.
+- `agent.run.finished` (with the result) and the status line a run sets go to `runParticipants`
+  only (`agent.status.changed` carries no content and still goes to the org). A status line set by
+  a run is shown in the agent list, agent page and chat directory only to who may read that run.
+- `dashboard.ts`: the result / error snippet of a finished run only for its participants.
+- `runSharedWith(db, run, userId)` is the one hook for explicit shares (later PR, migration 285).
 - Later PR: sharing a run with a person or a channel (migration 285) through that hook.
 - PLQ-609: `agent_runs.project_id` (migration 284, backfilled) and `listRuns` filtered by project.
 - Later PR: in a project run the task tools act only in that project and `post_message` only in
@@ -371,7 +382,8 @@ Migration `215_agents_limit_pause_chain_brake.sql`; contracts in `packages/contr
 
 - **`set_status`** (hive tool, read-only): `{text, emoji?, expiresInMinutes?}` sets the agent's one-line
   status (`agents.line_*`, migration `214_agents_status_line.sql`) → `Agent.statusLine`, chat directory,
-  WS `agent.status_line.changed` (org). Without an expiry the line belongs to the run that set it and
+  WS `agent.status_line.changed` (PLQ-607: to the run's participants; the agent list, agent page and
+  chat directory show a line set by a run only to who may read that run). Without an expiry the line belongs to the run that set it and
   `#finalize` clears it; with one it stays until then. Expired lines read as none (`statusLineOf`).
   People's statuses expire too: `users.status_expires_at` (core `004_core_status_expiry.sql`), masked on read.
 - **Open questions** (`open-questions.ts`): choice cards and "?" messages agents addressed to a person

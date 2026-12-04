@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate, useParams } from '@tanstack/react-router';
-import { AlertTriangle, ArrowLeft, Brain, CheckCircle2, ChevronDown, CircleSlash, Hand, Server, ShieldAlert, ShieldCheck, Sparkles, Square, Wrench } from 'lucide-react';
-import { payerBlockReason, type AgentActivityRow, type AgentRunEvent } from '@hive/contracts';
+import { AlertTriangle, ArrowLeft, Brain, CheckCircle2, ChevronDown, CircleSlash, Hand, Lock, Server, ShieldAlert, ShieldCheck, Sparkles, Square, Wrench } from 'lucide-react';
+import { payerBlockReason, type AgentActivityRow, type AgentDetails, type AgentRunDetails, type AgentRunEvent, type RunStatus } from '@hive/contracts';
 import { DeviceWaitNotice, HandoffButton, useServerAgents, useSession, useWsEvent, useWsTopic } from '@/shell';
 import { Avatar, Badge, Button, cn, Collapse, EmptyState, Markdown, Spinner, Tabs, toast } from '@/ui';
 import { mergeActivity } from './activity';
@@ -180,8 +180,10 @@ export function RunPage() {
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   const qc = useQueryClient();
-  const activity = useRunActivity(runId);
-  const review = useRunPageReview(runId);
+  // PLQ-607: the steps and the result review of a run only for its participants (a private view has none to fetch)
+  const participant = query.data !== undefined && !query.data.run.privateView;
+  const activity = useRunActivity(runId, participant);
+  const review = useRunPageReview(runId, participant);
   const [liveRows, setLiveRows] = useState<ReadonlyMap<string, AgentActivityRow>>(new Map());
   const [view, setView] = useState<RunView>(initialView);
   // a link to #przeglad / #zmiany of the run already on screen switches the view
@@ -264,6 +266,29 @@ export function RunPage() {
   const { run, agent } = data;
   // the executor of a handed-off run may stop work on their account too (PLAN §5a)
   const canCancel = active && (run.actingUserId === user.id || run.executorUserId === user.id || hasRole('admin'));
+  if (run.privateView)
+    return (
+      <PrivateRun
+        run={run}
+        agent={agent}
+        status={status}
+        active={active}
+        onBack={() => (agent ? void navigate({ to: '/agents/$agentId', params: { agentId: agent.id } }) : void navigate({ to: '/agents' }))}
+        stop={
+          canCancel ? (
+            <Button
+              variant="outline"
+              size="sm"
+              icon={<Square className="size-3.5" />}
+              loading={cancel.isPending}
+              onClick={() => cancel.mutate(run.id, { onError: (err) => toast.error(t('page.cancelFailed'), { description: (err as Error).message }) })}
+            >
+              {t('page.stop')}
+            </Button>
+          ) : null
+        }
+      />
+    );
   const restrictions = data.restrictions ?? [];
   const lastTextKey = transcript.items.findLast((i) => i.kind === 'text')?.key ?? null;
   const usage = transcript.usage ?? run.usage;
@@ -441,6 +466,48 @@ export function RunPage() {
       {(status === 'running' || status === 'blocked') && run.actingUserId === user.id && (run.runner.startsWith('device:') || run.runtime === 'core') && <SteerBox runId={run.id} />}
       {/* PLQ-613 (D67): after the end, "Add an instruction" where the correction field was */}
       <RunContinueBox run={run} status={status} />
+    </div>
+  );
+}
+
+/**
+ * PLQ-607 (D66 d1): the run page of someone who is not a participant of the run: who
+ * worked, when, how long and the status; admins and the agent's owner also the error, usage and
+ * cost. No prompt, steps, result or decisions.
+ */
+function PrivateRun({ run, agent, status, active, onBack, stop }: { run: AgentRunDetails; agent: AgentDetails | null; status: RunStatus; active: boolean; onBack: () => void; stop: ReactNode }) {
+  const usageView = run.privateView === 'usage';
+  return (
+    <div className="flex h-full flex-col" data-testid="run-private">
+      <div className="flex flex-wrap items-center gap-3 border-b border-border bg-surface px-3 py-2.5 sm:px-6">
+        <Button variant="ghost" size="icon" aria-label={t('page.back')} onClick={onBack}>
+          <ArrowLeft className="size-4" />
+        </Button>
+        {agent && <AgentAvatar agent={agent} size="md" withStatus />}
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-semibold">{agent?.name ?? t('agent')}</p>
+          <p className="truncate text-xs text-muted">
+            {relativeTime(run.startedAt)} · {duration(run.startedAt, run.finishedAt)}
+            {usageView && run.usage ? ` · ${formatUsage(run.usage)}` : ''}
+          </p>
+          {run.provenance && <p className="truncate text-xs text-muted">{t('page.startedBy', { who: RUN_TRIGGER_LABEL[run.provenance.kind] })}</p>}
+        </div>
+        <RunStatusBadge status={status} />
+        {stop}
+      </div>
+      <div className="flex-1 overflow-y-auto">
+        <div className="mx-auto w-full max-w-3xl space-y-3 p-4 sm:p-6">
+          <div className="flex items-start gap-3 rounded-lg border border-border bg-surface px-4 py-3 text-sm">
+            <Lock className="mt-0.5 size-4 shrink-0 text-muted" aria-hidden />
+            <div className="min-w-0 space-y-1">
+              <p className="font-medium">{runTitle(run)}</p>
+              <p className="text-muted">{usageView ? t('page.privateUsage') : t('page.privateStatus')}</p>
+            </div>
+          </div>
+          {usageView && <RunUsageSummary runId={run.id} />}
+          {usageView && run.error && !active && <Item item={{ kind: 'error', key: 'run-error', message: run.error }} pending={new Map()} />}
+        </div>
+      </div>
     </div>
   );
 }

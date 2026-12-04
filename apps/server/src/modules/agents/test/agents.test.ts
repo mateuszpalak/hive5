@@ -351,10 +351,11 @@ describe('runs', () => {
     expect((await api('POST', `/api/agents/runs/${started.body.run.id}/cancel`, member.token)).status).toBe(400);
   });
 
-  it('authorises live run topics for org members only', async () => {
+  it("authorises live run topics for the run's participants only (PLQ-607: not admins)", async () => {
     const agent = await createAgent(member.token, { name: 'Topics' });
     const { run } = await runAndWait(member.token, agent.id, 'x');
-    expect(await t.bus.authorizeTopic(owner.user.id, `agent.run:${run.id}`)).toBe(true);
+    expect(await t.bus.authorizeTopic(member.user.id, `agent.run:${run.id}`)).toBe(true);
+    expect(await t.bus.authorizeTopic(owner.user.id, `agent.run:${run.id}`)).toBe(false);
     expect(await t.bus.authorizeTopic(owner.user.id, 'agent.run:nope')).toBe(false);
   });
 
