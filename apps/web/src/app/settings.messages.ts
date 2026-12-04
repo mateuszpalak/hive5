@@ -123,6 +123,7 @@ export const settingsMessages = defineMessages(
     'overview.title': 'Key settings',
     'org.roleFailed': 'Could not change the role',
     'org.description': 'Organization members. New people join from an invite or from the allow list on the server.',
+    'org.members': 'Members',
     'org.descriptionInvite':
       'Organization members. Invite new people with the "Invite" button. The server administrator can also let in addresses from the allow list (HIVE_ALLOWED_EMAILS / HIVE_ALLOWED_DOMAINS).',
     'org.invite': 'Invite',
@@ -339,6 +340,7 @@ export const settingsMessages = defineMessages(
     'overview.title': 'Najważniejsze ustawienia',
     'org.roleFailed': 'Nie udało się zmienić roli',
     'org.description': 'Członkowie organizacji. Nowe osoby dołączają z zaproszenia albo z listy dozwolonych na serwerze.',
+    'org.members': 'Członkowie',
     'org.descriptionInvite':
       'Członkowie organizacji. Zaproś nowe osoby przyciskiem „Zaproś”. Administrator serwera może też wpuścić adresy z listy dozwolonych (HIVE_ALLOWED_EMAILS / HIVE_ALLOWED_DOMAINS).',
     'org.invite': 'Zaproś',

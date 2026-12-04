@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useRouter } from '@tanstack/react-router';
 import { Check, Forward, Laptop, Settings, Users, X } from 'lucide-react';
 import type { Handoff, TeamMemberLimits } from '@hive/contracts';
 import { formatDateParts, formatNumber, HandoffDialog, RunnerField, useSession, useTeamLimits } from '@/shell';
-import { Avatar, Badge, Button, Card, CardHeader, Dialog, EmptyState, Field, Input, LimitMeter, PageHeader, Spinner, StatusDot, Textarea, toast } from '@/ui';
+import { Avatar, Badge, Button, Dialog, Field, Input, LimitMeter, ListEmpty, ListGroup, ListRow, PageHeader, Spinner, StatusDot, Textarea, toast } from '@/ui';
 import { HANDOFF_STATUS, useCancelHandoff, useDecideHandoff, useHandoff, useHandoffs, useTeamSettings } from './api';
 import { memberLimitState, memberWindows } from './limits';
 import { teamMessages } from './messages';
@@ -36,7 +36,7 @@ export function TeamPage() {
           </a>
         }
       />
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 sm:p-6">
+      <div className="min-h-0 flex-1 space-y-8 overflow-y-auto p-4 sm:p-6">
         {settings.data && settings.data.visibility === 'nobody' && (
           <p className="rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm text-muted">
             {rich('page.notSharing', {
@@ -50,63 +50,72 @@ export function TeamPage() {
         )}
 
         {pendingIn.length > 0 && (
-          <Card>
-            <CardHeader title={t('page.incoming', { count: pendingIn.length })} description={t('page.incomingDescription')} />
-            <ul className="divide-y divide-border">
+          <Section title={t('page.incoming', { count: pendingIn.length })} description={t('page.incomingDescription')}>
+            <ListGroup>
               {pendingIn.map((h) => (
                 <HandoffRow key={h.id} h={h} incoming onOpen={() => setOpenId(h.id)} />
               ))}
-            </ul>
-          </Card>
+            </ListGroup>
+          </Section>
         )}
 
-        <Card>
-          <CardHeader title={t('page.team')} description={t('page.teamDescription')} />
+        <Section title={t('page.team')} description={t('page.teamDescription')}>
           {limits.isLoading ? (
-            <div className="flex justify-center p-6">
+            <div className="flex justify-center rounded-xl bg-fill p-6">
               <Spinner />
             </div>
           ) : members.length <= 1 ? (
-            <EmptyState className="py-8" icon={<Users />} title={t('page.noneSharing')} description={t('page.noneSharingHint')} />
+            <ListEmpty icon={<Users />}>{t('page.noneSharingHint')}</ListEmpty>
           ) : null}
           {members.length > 0 && (
-            <ul className="divide-y divide-border">
+            <ListGroup>
               {members.map((m) => (
                 <MemberRow key={m.userId} m={m} suggested={limits.data?.suggestedUserId === m.userId} onAsk={() => setAskingFor(m)} />
               ))}
-            </ul>
+            </ListGroup>
           )}
-        </Card>
+        </Section>
 
-        <Card>
-          <CardHeader title={t('page.mine')} description={t('page.mineDescription')} />
+        <Section title={t('page.mine')} description={t('page.mineDescription')}>
           {(outgoing.data ?? []).length === 0 ? (
-            <p className="p-4 text-sm text-muted">{t('page.mineEmpty')}</p>
+            <ListEmpty>{t('page.mineEmpty')}</ListEmpty>
           ) : (
-            <ul className="divide-y divide-border">
+            <ListGroup>
               {(outgoing.data ?? []).map((h) => (
                 <HandoffRow key={h.id} h={h} onOpen={() => setOpenId(h.id)} />
               ))}
-            </ul>
+            </ListGroup>
           )}
-        </Card>
+        </Section>
 
         {(incoming.data ?? []).some((h) => h.status !== 'pending') && (
-          <Card>
-            <CardHeader title={t('page.doneForOthers')} description={t('page.doneForOthersDescription')} />
-            <ul className="divide-y divide-border">
+          <Section title={t('page.doneForOthers')} description={t('page.doneForOthersDescription')}>
+            <ListGroup>
               {(incoming.data ?? [])
                 .filter((h) => h.status !== 'pending')
                 .map((h) => (
                   <HandoffRow key={h.id} h={h} incoming onOpen={() => setOpenId(h.id)} />
                 ))}
-            </ul>
-          </Card>
+            </ListGroup>
+          </Section>
         )}
       </div>
       {askingFor && <HandoffDialog target={{ kind: 'manual', title: t('page.handoffFor', { name: askingFor.name }) }} needsPrompt executorId={askingFor.userId} onClose={() => setAskingFor(null)} />}
       {openId && <HandoffDetailDialog id={openId} onClose={() => setOpenId(null)} />}
     </div>
+  );
+}
+
+/** A list section of the page (D69): a heading with its muted line, then a grouped list. */
+function Section({ title, description, children }: { title: ReactNode; description: ReactNode; children: ReactNode }) {
+  return (
+    <section className="space-y-3">
+      <div>
+        <h2 className="text-sm font-semibold">{title}</h2>
+        <p className="mt-0.5 text-sm text-muted">{description}</p>
+      </div>
+      {children}
+    </section>
   );
 }
 
@@ -116,10 +125,10 @@ export function MemberRow({ m, suggested, onAsk }: { m: TeamMemberLimits; sugges
   const windows = memberWindows(m);
   const state = memberLimitState(windows);
   return (
-    <li className="space-y-3 px-4 py-4" data-testid="team-member">
+    <li className="space-y-3 px-4 py-3" data-testid="team-member">
       <div className="flex items-start gap-3">
         <span className="relative mt-0.5 shrink-0">
-          <Avatar name={m.name} src={m.avatarUrl} size="sm" />
+          <Avatar name={m.name} src={m.avatarUrl} size="md" />
           <StatusDot status={m.online ? 'online' : 'offline'} className="absolute -right-0.5 -bottom-0.5" />
         </span>
         <div className="min-w-0 flex-1 space-y-1">
@@ -173,20 +182,23 @@ function HandoffRow({ h, incoming, onOpen }: { h: Handoff; incoming?: boolean; o
   const { t } = teamMessages.useT();
   const st = HANDOFF_STATUS[h.status];
   return (
-    <li>
-      <button type="button" onClick={onOpen} className="flex w-full flex-wrap items-center gap-2 px-4 py-3 text-left hover:bg-surface-2">
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium">{h.source.title}</p>
-          <p className="truncate text-xs text-muted">
-            {incoming ? t('row.from', { name: h.requesterName }) : t('row.to', { name: h.executorName })}
-            {h.agentName ? t('row.agent', { name: h.agentName }) : ''} · {when(h.createdAt)}
-            {usageText(h) ? ` · ${usageText(h)}` : ''}
-          </p>
-        </div>
-        {h.autoAccepted && <Badge>{t('row.auto')}</Badge>}
-        <Badge tone={st.tone}>{st.label}</Badge>
-      </button>
-    </li>
+    <ListRow
+      onClick={onOpen}
+      title={h.source.title}
+      description={
+        <>
+          {incoming ? t('row.from', { name: h.requesterName }) : t('row.to', { name: h.executorName })}
+          {h.agentName ? t('row.agent', { name: h.agentName }) : ''} · {when(h.createdAt)}
+          {usageText(h) ? ` · ${usageText(h)}` : ''}
+        </>
+      }
+      meta={
+        <>
+          {h.autoAccepted && <Badge>{t('row.auto')}</Badge>}
+          <Badge tone={st.tone}>{st.label}</Badge>
+        </>
+      }
+    />
   );
 }
 

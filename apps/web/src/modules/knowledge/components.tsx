@@ -33,16 +33,22 @@ export const SECTIONS: { id: Section; to: string; label: string; icon: ReactNode
   section('mcp', '/knowledge/mcp', <Plug />),
 ];
 
-/** each section's content width (the header and tabs line up with it) */
-const SECTION_WIDTH: Record<Section, PageWidth> = { docs: 'full', code: 'medium', memory: 'narrow', rules: 'narrow', mcp: 'narrow' };
+/**
+ * The Knowledge section's one width (D69): the header and the tabs keep it on every tab, so the title
+ * never jumps; Documents needs the full width (tree pane + list), the narrower tabs left-align their
+ * column inside it (`KNOWLEDGE_CONTENT` + a max width).
+ */
+export const KNOWLEDGE_WIDTH: PageWidth = 'full';
+/** the frame of a narrower tab's content: the section's width and padding; put a `max-w-*` column inside */
+export const KNOWLEDGE_CONTENT = 'mx-auto w-full p-4 sm:p-6';
 
 /** Header + the section's tabs (Documents, Code, My memory, Project rules, MCP; D59), shared by every knowledge page. */
 export function KnowledgeHeader({ section, title, description, actions }: { section: Section; title?: ReactNode; description?: ReactNode; actions?: ReactNode }) {
   const items: NavTabItem<Section>[] = SECTIONS.map((s) => ({ id: s.id, label: s.label, icon: s.icon, to: s.to }));
   return (
     <div className="shrink-0">
-      <PageHeader width={SECTION_WIDTH[section]} title={title ?? tr('knowledge')} description={description} actions={actions} />
-      <NavTabs<Section> width={SECTION_WIDTH[section]} label={tr('knowledge')} value={section} items={items} />
+      <PageHeader width={KNOWLEDGE_WIDTH} title={title ?? tr('knowledge')} description={description} actions={actions} />
+      <NavTabs<Section> width={KNOWLEDGE_WIDTH} label={tr('knowledge')} value={section} items={items} />
     </div>
   );
 }
@@ -262,6 +268,8 @@ export function DocMiniList({ docs, empty, onOpen }: { docs: DocSummary[]; empty
 export function SectionTitle({ children, className }: { children: ReactNode; className?: string }) {
   return <h2 className={cn('px-1 pb-2 text-xs font-semibold tracking-wide text-subtle uppercase', className)}>{children}</h2>;
 }
+
+export { ListSection } from '@/ui';
 
 /** Autosizing textarea ref helper. */
 export function useAutosize(value: string) {

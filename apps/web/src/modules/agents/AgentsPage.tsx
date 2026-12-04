@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Bot, Plus } from 'lucide-react';
-import { Button, Card, EmptyState, ILLUSTRATIONS, PageHeader, Spinner } from '@/ui';
+import { Button, Card, EmptyState, ILLUSTRATIONS, ListEmpty, PageHeader, Spinner } from '@/ui';
 import { useAgents, useApprovals } from './api';
 import { ApprovalCard } from './ApprovalCard';
 import { AgentGroups } from './AgentGroups';
@@ -49,7 +49,7 @@ export function AgentsPage() {
           query={query}
           onQueryChange={setQuery}
           lead={waiting}
-          noMatch={<EmptyState icon={<Bot />} title={t('list.noMatch')} description={t('list.noMatchHint')} />}
+          noMatch={<ListEmpty icon={<Bot />}>{`${t('list.noMatch')}. ${t('list.noMatchHint')}`}</ListEmpty>}
         />
       ) : (
         <div className="flex-1 overflow-y-auto">

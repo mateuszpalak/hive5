@@ -5,7 +5,7 @@ import { inviteJoinLink, type InviteRole, type OrgInvite, type OrgInviteResponse
 import { api } from '@/lib/api';
 import { coreKeys } from '@/lib/query';
 import { formatDate, lazyRecord } from '@/lib/i18n';
-import { Badge, Button, ConfirmDialog, Dialog, Field, Input, Select, toast } from '@/ui';
+import { Badge, Button, ConfirmDialog, Dialog, Field, Input, ListGroup, ListRow, Select, toast } from '@/ui';
 import { settingsMessages } from './settings.messages';
 
 const { t } = settingsMessages;
@@ -156,55 +156,55 @@ export function PendingInvites({ orgId, orgName }: { orgId: string; orgName: str
   if (list.length === 0) return null;
   const serverUrl = invites.data?.serverUrl ?? '';
   return (
-    <section className="border-t border-border">
-      <h3 className="px-4 pt-3 pb-1 text-xs font-semibold tracking-wide text-muted uppercase">{t('invite.pending')}</h3>
-      <ul className="divide-y divide-border">
+    <>
+      <ListGroup label={t('invite.pending')}>
         {list.map((inv) => (
-          <li key={inv.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5">
-            <Mail className="size-4 shrink-0 text-muted" aria-hidden />
-            <div className="min-w-0 flex-1">
-              <p className="flex min-w-0 flex-wrap items-center gap-1.5 text-sm font-medium">
-                <span className="min-w-0 truncate">{inv.email}</span>
+          <ListRow
+            key={inv.id}
+            leading={<Mail className="text-muted" aria-hidden />}
+            title={inv.email}
+            titleExtra={
+              <>
                 <Badge>{INVITE_ROLE_LABEL[inv.role]}</Badge>
                 {inv.expired && <Badge tone="warning">{t('invite.expired')}</Badge>}
-              </p>
-              <p className="truncate text-xs text-muted">
-                {[
-                  inv.invitedBy ? t('invite.invitedBy', { name: inv.invitedBy.name }) : null,
-                  inv.expired ? t('invite.expiredOn', { date: fmtDate(inv.expiresAt) }) : t('invite.validUntil', { date: fmtDate(inv.expiresAt) }),
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </p>
-            </div>
-            <div className="flex items-center gap-1">
-              {!inv.expired && (
+              </>
+            }
+            description={[
+              inv.invitedBy ? t('invite.invitedBy', { name: inv.invitedBy.name }) : null,
+              inv.expired ? t('invite.expiredOn', { date: fmtDate(inv.expiresAt) }) : t('invite.validUntil', { date: fmtDate(inv.expiresAt) }),
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+            actions={
+              <>
+                {!inv.expired && (
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={t('invite.copy')}
+                    title={t('invite.copy')}
+                    onClick={() => copy(inviteMessage({ orgName, email: inv.email, serverUrl, expiresAt: inv.expiresAt }))}
+                  >
+                    <Copy className="size-4" />
+                  </Button>
+                )}
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  aria-label={t('invite.copy')}
-                  title={t('invite.copy')}
-                  onClick={() => copy(inviteMessage({ orgName, email: inv.email, serverUrl, expiresAt: inv.expiresAt }))}
-                >
-                  <Copy className="size-4" />
+                  aria-label={t('invite.resend')}
+                  title={t('invite.resendHint')}
+                  loading={resend.isPending && resend.variables === inv.id}
+                  icon={<RotateCw className="size-4" />}
+                  onClick={() => resend.mutate(inv.id)}
+                />
+                <Button variant="ghost" size="icon-sm" aria-label={t('invite.revoke')} title={t('invite.revoke')} onClick={() => setRevoking(inv)}>
+                  <X className="size-4" />
                 </Button>
-              )}
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={t('invite.resend')}
-                title={t('invite.resendHint')}
-                loading={resend.isPending && resend.variables === inv.id}
-                icon={<RotateCw className="size-4" />}
-                onClick={() => resend.mutate(inv.id)}
-              />
-              <Button variant="ghost" size="icon-sm" aria-label={t('invite.revoke')} title={t('invite.revoke')} onClick={() => setRevoking(inv)}>
-                <X className="size-4" />
-              </Button>
-            </div>
-          </li>
+              </>
+            }
+          />
         ))}
-      </ul>
+      </ListGroup>
       <ConfirmDialog
         open={revoking !== null}
         onClose={() => setRevoking(null)}
@@ -215,6 +215,6 @@ export function PendingInvites({ orgId, orgName }: { orgId: string; orgName: str
         description={t('invite.revokeDescription', { email: revoking?.email ?? '' })}
         confirmLabel={t('invite.revoke')}
       />
-    </section>
+    </>
   );
 }

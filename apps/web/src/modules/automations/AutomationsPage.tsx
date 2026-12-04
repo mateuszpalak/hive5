@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { Bug, CircleAlert, GitPullRequest, ListChecks, Newspaper, Plus, Power, Settings2, Zap } from 'lucide-react';
 import { ProjectScopeSelect, useProjectScope, useSession } from '@/shell';
-import { Avatar, Badge, Button, EmptyState, ILLUSTRATIONS, NavTabs, PageHeader, SectionToolbar, Spinner, Switch, cn, toast } from '@/ui';
+import { Avatar, Badge, Button, ListEmpty, ListGroup, ListRow, NavTabs, PageHeader, SectionToolbar, Spinner, Switch, cn, toast } from '@/ui';
 import { useAutomations, useOptions, useSaveAutomation } from './api';
 import { NextRun, RunStatusIcon, TriggerIcon } from './components';
 import { RUN_STATUS, TEMPLATES, describeTrigger, timeAgo, type TemplateId } from './logic';
@@ -85,23 +85,29 @@ export function AutomationsPage() {
               <Spinner />
             </div>
           ) : automations.isError ? (
-            <EmptyState
-              icon={<Zap />}
-              title={tr('couldNotLoadTheAutomations')}
-              description={(automations.error as Error).message}
-              action={<Button onClick={() => void automations.refetch()}>{tr('tryAgain')}</Button>}
-            />
+            <ListEmpty icon={<Zap />} action={<Button onClick={() => void automations.refetch()}>{tr('tryAgain')}</Button>}>
+              {tr('couldNotLoadTheAutomations')}: {(automations.error as Error).message}
+            </ListEmpty>
           ) : (automations.data ?? []).length === 0 ? (
             <>
-              <EmptyState illustration={ILLUSTRATIONS.bee} title={tr('noAutomations')} description={tr('startFromAReadyTemplate')} />
+              <ListEmpty
+                icon={<Zap />}
+                action={
+                  <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => void navigate({ to: '/automations/new' })}>
+                    {tr('newAutomation')}
+                  </Button>
+                }
+              >
+                {tr('startFromAReadyTemplate')}
+              </ListEmpty>
               <Templates />
             </>
           ) : (
             <>
               {visible.length === 0 ? (
-                <p className="rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted">{tr('nothingMatchesTheFilters')}</p>
+                <ListEmpty>{tr('nothingMatchesTheFilters')}</ListEmpty>
               ) : (
-                <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface">
+                <ListGroup aria-label={tr('automations')}>
                   {visible.map((a) => (
                     <AutomationRow
                       key={a.id}
@@ -112,7 +118,7 @@ export function AutomationsPage() {
                       canEdit={a.ownerId === user.id || a.createdBy === user.id || hasRole('admin')}
                     />
                   ))}
-                </ul>
+                </ListGroup>
               )}
               <Templates compact />
             </>
@@ -137,74 +143,86 @@ function AutomationRow({
   canEdit: boolean;
 }) {
   const save = useSaveAutomation();
+  // a row of the grouped list (D69): the whole row opens the automation, the switch sits above it
   return (
-    <li className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-surface-2/60">
-      <span className={cn('grid size-9 shrink-0 place-items-center rounded-lg', a.enabled ? 'bg-accent-soft text-accent-hover dark:text-accent' : 'bg-surface-2 text-subtle')}>
-        <TriggerIcon kind={a.trigger.kind} />
-      </span>
-      <Link to="/automations/$automationId" params={{ automationId: a.id }} className="min-w-0 flex-1 rounded focus-visible:outline-2 focus-visible:outline-accent">
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-          <span className={cn('truncate font-medium', !a.enabled && 'text-muted')}>{a.name}</span>
-          {projectName && <Badge>{projectName}</Badge>}
-          {a.catalogSlug && <Badge>Marketplace</Badge>}
+    <ListRow
+      to="/automations/$automationId"
+      params={{ automationId: a.id }}
+      label={a.name}
+      leading={
+        <span className={cn('grid size-8 place-items-center rounded-lg', a.enabled ? 'bg-accent-soft text-accent-hover dark:text-accent' : 'bg-surface-2 text-subtle')}>
+          <TriggerIcon kind={a.trigger.kind} />
+        </span>
+      }
+      title={<span className={cn(!a.enabled && 'text-muted')}>{a.name}</span>}
+      titleExtra={
+        <>
+          {projectName && <Badge className="max-sm:hidden">{projectName}</Badge>}
+          {a.catalogSlug && <Badge className="max-sm:hidden">Marketplace</Badge>}
           {a.catalogSlug && (a.configMissing?.length ?? 0) > 0 && <Badge tone="warning">{tr('needsSetup')}</Badge>}
-        </div>
-        <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted">
+        </>
+      }
+      description={
+        <span className="inline-flex max-w-full items-center gap-x-3">
           <span className="truncate">{triggerLabel}</span>
-          <span className="inline-flex items-center gap-1">
+          <span className="inline-flex shrink-0 items-center gap-1">
             <RunStatusIcon status={a.lastStatus} className="size-3" />
             {a.lastRunAt ? `${a.lastStatus ? RUN_STATUS[a.lastStatus].label : ''} · ${timeAgo(a.lastRunAt)}` : tr('notRunYet')}
           </span>
-          {a.enabled && <NextRun iso={a.nextRunAt} />}
-        </div>
-      </Link>
-      {ownerName && (
-        <span className="hidden md:block" title={tr('runsOnBehalfOf2', { ownerName })}>
-          <Avatar name={ownerName} size="sm" />
+          {a.enabled && (
+            <span className="shrink-0 max-sm:hidden">
+              <NextRun iso={a.nextRunAt} />
+            </span>
+          )}
         </span>
-      )}
-      <Switch
-        checked={a.enabled}
-        disabled={!canEdit || save.isPending}
-        label={a.enabled ? tr('turnTheAutomationOff') : tr('turnTheAutomationOn')}
-        onChange={(enabled) =>
-          save.mutate(
-            { id: a.id, input: { enabled } },
-            { onSuccess: () => toast.success(enabled ? tr('turnedOn') : tr('turnedOff')), onError: (err) => toast.error(tr('couldNotChange'), { description: (err as Error).message }) },
-          )
-        }
-      />
-    </li>
+      }
+      meta={
+        <>
+          {ownerName && (
+            <span className="hidden md:block" title={tr('runsOnBehalfOf2', { ownerName })}>
+              <Avatar name={ownerName} size="sm" />
+            </span>
+          )}
+          <Switch
+            checked={a.enabled}
+            disabled={!canEdit || save.isPending}
+            label={a.enabled ? tr('turnTheAutomationOff') : tr('turnTheAutomationOn')}
+            onChange={(enabled) =>
+              save.mutate(
+                { id: a.id, input: { enabled } },
+                { onSuccess: () => toast.success(enabled ? tr('turnedOn') : tr('turnedOff')), onError: (err) => toast.error(tr('couldNotChange'), { description: (err as Error).message }) },
+              )
+            }
+          />
+        </>
+      }
+    />
   );
 }
 
 function Templates({ compact }: { compact?: boolean }) {
-  const navigate = useNavigate();
+  // the quick-start templates: a short grouped list (D69); each row opens the editor with the template
   return (
-    <div className="space-y-2">
-      <h2 className={cn('font-semibold', compact ? 'text-sm text-muted' : 'text-base')}>{tr('templates')}</h2>
-      <div className="grid gap-3 sm:grid-cols-3">
-        {(Object.keys(TEMPLATES) as TemplateId[]).map((id) => {
-          const t = TEMPLATES[id];
-          const Icon = TEMPLATE_ICONS[id];
-          return (
-            <button
-              key={id}
-              type="button"
-              onClick={() => void navigate({ to: '/automations/new', search: { template: id } as never })}
-              className="group flex gap-3 rounded-xl border border-border bg-surface p-3 text-left transition-colors hover:border-accent"
-            >
-              <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-surface-2 text-muted group-hover:text-accent">
+    <ListGroup label={tr('templates')} className="pt-2">
+      {(Object.keys(TEMPLATES) as TemplateId[]).map((id) => {
+        const t = TEMPLATES[id];
+        const Icon = TEMPLATE_ICONS[id];
+        return (
+          <ListRow
+            key={id}
+            to="/automations/new"
+            search={{ template: id }}
+            leading={
+              <span className="grid size-8 place-items-center rounded-lg bg-surface-2 text-muted">
                 <Icon className="size-4" aria-hidden />
               </span>
-              <span className="min-w-0">
-                <span className="block text-sm font-medium">{t.title}</span>
-                {!compact && <span className="mt-0.5 block text-xs text-muted">{t.description}</span>}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-    </div>
+            }
+            title={t.title}
+            {...(compact ? {} : { description: t.description })}
+            meta={<Plus className="size-4 text-subtle" aria-hidden />}
+          />
+        );
+      })}
+    </ListGroup>
   );
 }

@@ -154,7 +154,8 @@ describe('settings page', () => {
     const { rerender } = renderPage();
     expect(screen.queryByRole('radiogroup', { name: 'Motyw' })).toBeNull();
     const link = screen.getAllByRole('button').find((el) => !el.closest('nav') && el.textContent?.includes('Wygląd'))!;
-    expect(link.textContent).toContain('Motyw: systemowy');
+    // a grouped-list row (D69): the meta sits next to the row's stretched button, in the same row
+    expect(link.closest('li')!.textContent).toContain('Motyw: systemowy');
     fireEvent.click(link);
     expect(nav.search).toEqual({ tab: 'appearance' });
     rerender(
