@@ -2,9 +2,9 @@ import { useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Archive, ArchiveRestore, Forward, LogOut, Play, Plus, RotateCcw, ShieldCheck, SquareTerminal, X } from 'lucide-react';
-import { AGENT_REPLY_STYLES, agentReplyStyleOf, type AgentReplyStyle, type ChatConversationImport, type ChatConversationSummary, type Id } from '@hive/contracts';
+import type { ChatConversationImport, ChatConversationSummary, Id } from '@hive/contracts';
 import { useSession } from '@/shell';
-import { Badge, Button, ConfirmDialog, Disclosure, Field, Select, Spinner, toast } from '@/ui';
+import { Badge, Button, ConfirmDialog, Disclosure, Spinner, toast } from '@/ui';
 import { chatApi, chatKeys } from '../api';
 import { importDetails } from '../components/ImportedConversationBar';
 import { effectiveLevel, LEVEL_LABELS } from '../components/NotificationMenu';
@@ -12,7 +12,7 @@ import { conversationLabel, mainTabLabel } from '../conversations';
 import { fullDateLabel } from '../format';
 import { useLookup } from '../hooks';
 import type { ChannelSummary, ConversationList } from '../types';
-import { AppearanceSection, kindSentence, MemberRow, NotificationLevelField } from './fields';
+import { AppearanceRow, kindSentence, MemberRow, NotificationLevelField, ReplyStyleRow } from './fields';
 import { chatPanelMessages } from './messages';
 
 const { t: tr, rich } = chatPanelMessages;
@@ -37,31 +37,6 @@ export interface DmImportOptions {
   mine: boolean;
   busy: boolean;
   onContinue(): void;
-}
-
-/** F10: "Simple / Technical": the person's own setting for every agent (Settings → profile) */
-function ReplyStyleField() {
-  const { settings, updateSettings } = useSession();
-  const value = agentReplyStyleOf(settings);
-  const set = (s: AgentReplyStyle | null) =>
-    void updateSettings({ agentReplyStyle: s } as Record<string, unknown>).then(
-      () => toast.success(s ? tr('dm.replyStyleSaved', { style: tr(`dm.style.${s}`).toLowerCase() }) : tr('dm.replyStyleDefault')),
-      (err: unknown) => toast.error(tr('dm.replyStyleFailed'), { description: err instanceof Error ? err.message : String(err) }),
-    );
-  return (
-    <Field label={tr('dm.replyStyle')} help={tr('dm.replyStyleHint')}>
-      {(p) => (
-        <Select {...p} value={value ?? ''} onChange={(e) => set((e.target.value || null) as AgentReplyStyle | null)}>
-          <option value="">{tr('dm.replyStyleAuto')}</option>
-          {AGENT_REPLY_STYLES.map((s) => (
-            <option key={s} value={s}>
-              {tr(`dm.style.${s}`)}
-            </option>
-          ))}
-        </Select>
-      )}
-    </Field>
-  );
 }
 
 function ImportSection({ meta, mine, busy, onContinue }: DmImportOptions) {
@@ -272,15 +247,10 @@ export function DmOptions({
           </Disclosure>
         )}
 
-        {agentId && (
-          <Disclosure title={tr('dm.howReply')} storageKey="chat.dm-options.reply-style">
-            <ReplyStyleField />
-          </Disclosure>
-        )}
+        {/* PLQ-603 (g1): settings of the person for every conversation, read-only here; changed in Settings */}
+        {agentId && <ReplyStyleRow />}
 
-        <Disclosure title={tr('appearance')} storageKey="chat.options.appearance">
-          <AppearanceSection />
-        </Disclosure>
+        <AppearanceRow />
       </div>
 
       {group && channel.isMember && (

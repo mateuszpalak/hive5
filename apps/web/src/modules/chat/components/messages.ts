@@ -190,7 +190,6 @@ export const chatComponentMessages = defineMessages(
     'notify.default': ' (default)',
     'notify.current': 'Notifications: {level}',
     'notify.channelSelect': 'Notifications from the channel {name}',
-    'notify.defaultOption': 'Default ({level})',
     'notify.cardTitle': 'Channels',
     'notify.cardDescription':
       'By default channels notify only about mentions and followed threads, and private conversations about every message. "{all}": {hint}. You follow or mute threads in the thread panel.',
@@ -419,7 +418,6 @@ export const chatComponentMessages = defineMessages(
     'notify.default': ' (domyślnie)',
     'notify.current': 'Powiadomienia: {level}',
     'notify.channelSelect': 'Powiadomienia z kanału {name}',
-    'notify.defaultOption': 'Domyślnie ({level})',
     'notify.cardTitle': 'Kanały',
     'notify.cardDescription':
       'Domyślnie kanały powiadamiają tylko o wzmiankach i obserwowanych wątkach, a rozmowy prywatne o każdej wiadomości. „{all}”: {hint}. Wątki obserwujesz lub wyciszasz w panelu wątku.',

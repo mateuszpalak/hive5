@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { ReactElement } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import type { ChatConversationImport, ChatConversationSummary } from '@hive/contracts';
 import type { ChannelMemberInfo, ChannelSummary, ConversationList } from '../types';
 import { DmOptions, type DmTabsOptions } from './DmOptions';
@@ -10,15 +10,24 @@ const CH = '11111111-1111-4111-8111-111111111111';
 const leave = vi.fn(async () => ({}));
 const navigate = vi.fn();
 const updateSettings = vi.fn(async () => ({}));
+let settings: Record<string, unknown> = {};
 const members: ChannelMemberInfo[] = [
   { kind: 'user', id: 'u-me', name: 'Ala', avatarUrl: null, role: 'member', joinedAt: '' },
   { kind: 'agent', id: 'a1', name: 'Tester', avatarUrl: null, role: 'member', joinedAt: '' },
 ];
 
-vi.mock('@tanstack/react-router', () => ({ useNavigate: () => navigate, useRouter: () => ({ history: { push: vi.fn() } }) }));
+vi.mock('@tanstack/react-router', () => ({
+  useNavigate: () => navigate,
+  useRouter: () => ({ history: { push: vi.fn() } }),
+  Link: ({ to, search, children, className }: { to: string; search?: { tab?: string }; children: ReactNode; className?: string }) => (
+    <a href={search?.tab ? `${to}?tab=${search.tab}` : to} className={className}>
+      {children}
+    </a>
+  ),
+}));
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
-  useSession: () => ({ user: { id: 'u-me' }, org: { id: 'o1' }, projects: [], settings: {}, updateSettings }),
+  useSession: () => ({ user: { id: 'u-me' }, org: { id: 'o1' }, projects: [], settings, updateSettings }),
   useServerCapability: () => true,
   usePresence: () => null,
 }));
@@ -59,6 +68,7 @@ const base = { title: 'Tester', agentId: null, tabs: null, imported: null, onHan
 beforeEach(() => {
   localStorage.clear();
   leave.mockClear();
+  settings = {};
 });
 afterEach(cleanup);
 
@@ -74,7 +84,7 @@ describe('DmOptions (PLQ-465)', () => {
     expect(screen.queryByRole('button', { name: /Usuń/ })).toBeNull();
     expect(screen.getByText(/odpowiada tu jako gość/)).toBeTruthy();
     expect(screen.getByText(/Administratorzy widzą wyłącznie użycie i koszt/)).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Jak agent ma Ci odpowiadać/ })).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Jak agent ma Ci odpowiadać' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Gdzie pracuje agent/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Opuść rozmowę' })).toBeNull();
   });
@@ -82,8 +92,23 @@ describe('DmOptions (PLQ-465)', () => {
   it('a person DM has no agent sections', () => {
     wrap(<DmOptions {...base} channel={channel()} />);
     expect(screen.queryByRole('button', { name: 'Zleć wykonanie…' })).toBeNull();
-    expect(screen.queryByRole('button', { name: /Jak agent ma Ci odpowiadać/ })).toBeNull();
-    expect(screen.getByRole('button', { name: /Wygląd rozmowy/ })).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Jak agent ma Ci odpowiadać' })).toBeNull();
+    expect(screen.getByRole('region', { name: 'Wygląd rozmowy' })).toBeTruthy();
+  });
+
+  it("reply style and appearance are the person's settings for every conversation: read-only with links to Settings (PLQ-603)", () => {
+    settings = { agentReplyStyle: 'technical' };
+    wrap(<DmOptions {...base} channel={channel()} agentId="a1" />);
+    const reply = screen.getByRole('region', { name: 'Jak agent ma Ci odpowiadać' });
+    expect(within(reply).getByText('Technicznie')).toBeTruthy();
+    expect(within(reply).getByRole('link', { name: 'Zmień w Ustawieniach → Przegląd i profil' }).getAttribute('href')).toBe('/settings?tab=profile');
+    expect(within(reply).queryByRole('combobox')).toBeNull();
+    const look = screen.getByRole('region', { name: 'Wygląd rozmowy' });
+    // the defaults when nothing is set
+    expect(within(look).getByText('Płasko · Średni tekst · Komfortowo · Brak')).toBeTruthy();
+    expect(within(look).getByRole('link', { name: 'Zmień w Ustawieniach → Wygląd' }).getAttribute('href')).toBe('/settings?tab=appearance');
+    expect(screen.queryByRole('radiogroup')).toBeNull();
+    expect(updateSettings).not.toHaveBeenCalled();
   });
 
   it('a group DM is left only after a confirmation', async () => {
