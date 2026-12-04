@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ProjectRepo } from '@hive/contracts';
-import { buildSettingsPatch, githubRepoRows, mappingRows } from './integration-logic';
+import { buildSettingsPatch, githubRepoRows, legacySentryRows, sentryMappingRows } from './integration-logic';
 import {
   TEMPLATES,
   describeAction,
@@ -183,17 +183,13 @@ describe('integration settings patch', () => {
   };
   it('sends typed secrets, clears removed ones and keeps untouched', () => {
     // PLQ-451: GitHub has no project mapping of its own any more (repositories live in the projects)
-    const patch = buildSettingsPatch(integration, { token: ' ghp_new ', defaultRepo: 'a/b', webhookSecret: '' }, new Set(), [{ projectId: PROJECT, value: 'acme/web' }]);
+    const patch = buildSettingsPatch(integration, { token: ' ghp_new ', defaultRepo: 'a/b', webhookSecret: '' }, new Set());
     expect(patch).toEqual({ token: 'ghp_new', defaultRepo: 'a/b' });
-    expect(buildSettingsPatch(integration, {}, new Set(['webhookSecret']), [])).toEqual({ webhookSecret: null });
+    expect(buildSettingsPatch(integration, {}, new Set(['webhookSecret']))).toEqual({ webhookSecret: null });
   });
-  it('sends the Sentry project mapping without empty rows', () => {
+  it('PLQ-599: never sends a Sentry project mapping (it is set in Projects)', () => {
     const sentry = { slug: 'sentry', fields: [{ key: 'token', label: 'Token', type: 'secret' as const, required: true }] };
-    const rows = [
-      { projectId: PROJECT, value: ' backend ' },
-      { projectId: '', value: 'x' },
-    ];
-    expect(buildSettingsPatch(sentry, {}, new Set(), rows)).toEqual({ projects: [{ projectId: PROJECT, sentryProject: 'backend' }] });
+    expect(buildSettingsPatch(sentry, {}, new Set())).toEqual({});
   });
   it('lists project repositories with a GitHub name for Integracje → GitHub', () => {
     const repo = (over: Partial<ProjectRepo>): ProjectRepo => ({
@@ -223,8 +219,31 @@ describe('integration settings patch', () => {
       ['acme/z', 'Sklep', false],
     ]);
   });
-  it('reads mapping rows from settings', () => {
-    expect(mappingRows('sentry', { projects: [{ projectId: PROJECT, sentryProject: 'backend' }, { bad: true }] })).toEqual([{ projectId: PROJECT, value: 'backend' }]);
-    expect(mappingRows('unknown', {})).toEqual([]);
+  it('reads older Sentry rows from settings', () => {
+    expect(legacySentryRows({ projects: [{ projectId: PROJECT, sentryProject: ' backend ' }, { bad: true }, { projectId: PROJECT, sentryProject: '' }] })).toEqual([
+      { projectId: PROJECT, sentryProject: 'backend' },
+    ]);
+    expect(legacySentryRows({})).toEqual([]);
+  });
+  it('PLQ-599: lists the Sentry mapping in the server order (older row, repository, project)', () => {
+    const OTHER = '22222222-2222-4222-8222-222222222222';
+    const projects = [
+      { id: OTHER, name: 'Admin', createdAt: '2026-02-01T00:00:00.000Z', settings: { sentryProject: 'admin' } },
+      { id: PROJECT, name: 'Sklep', createdAt: '2026-01-01T00:00:00.000Z', settings: { sentryProject: 'web' } },
+    ];
+    const repos = [
+      { projectId: OTHER, name: 'panel', primary: false, sentryProject: 'web' },
+      { projectId: PROJECT, name: 'api', primary: true, sentryProject: 'shop-api' },
+      { projectId: PROJECT, name: 'docs', primary: false, sentryProject: null },
+      { projectId: 'gone', name: 'x', primary: true, sentryProject: 'x' },
+    ];
+    const rows = sentryMappingRows([{ projectId: OTHER, sentryProject: 'Shop-API' }], repos, projects);
+    expect(rows.map((r) => [r.sentryProject, r.projectName, r.repoName, r.source, r.used])).toEqual([
+      ['Shop-API', 'Admin', null, 'older', true],
+      ['shop-api', 'Sklep', 'api', 'repository', false],
+      ['web', 'Admin', 'panel', 'repository', true],
+      ['web', 'Sklep', null, 'project', false],
+      ['admin', 'Admin', null, 'project', true],
+    ]);
   });
 });
