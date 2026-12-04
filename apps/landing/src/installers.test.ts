@@ -51,7 +51,25 @@ describe('server.sh served by the landing page', () => {
   it('prints its options with --help', () => {
     const r = run('--help');
     expect(r.status).toBe(0);
-    for (const flag of ['--dir', '--url', '--port', '--bind', '--tag', '--no-pull', '--timeout', '--install-docker', '--print-setup-token']) expect(r.stdout).toContain(flag);
+    for (const flag of ['--dir', '--url', '--port', '--bind', '--tag', '--no-pull', '--timeout', '--install-docker', '--print-setup-token', '--no-host-runner', '--host-runner'])
+      expect(r.stdout).toContain(flag);
+  });
+
+  // PLQ-590 (D64 2b): the host runner's secret is made here and only ever piped (printf is a shell
+  // builtin) to runner.sh's stdin and to sha256sum; .env gets only the hash; it is never printed
+  it('keeps the host secret out of argv, .env and the output', () => {
+    const lines = script.split('\n').filter((l) => l.includes('hr_secret') && !l.trimStart().startsWith('#'));
+    expect(lines.length).toBeGreaterThan(0);
+    for (const line of lines) {
+      expect(line, line).toMatch(
+        /^\s*(hr_secret="hive_host_\$\(random_hex 32\)"|\[ \$\{#hr_secret\} -eq 74 \]|hr_hash=\$\(printf '%s' "\$hr_secret" \| sha256sum|printf '%s\\n' "\$hr_secret" \| sh "\$hr_script" --server "\$hr_server" --host-secret-stdin|unset hr_secret)/,
+      );
+    }
+    expect(script).toContain('env_set HIVE_HOST_RUNNER_SECRET_HASH "$hr_hash"');
+    expect(script).not.toMatch(/env_set HIVE_HOST_RUNNER_SECRET_HASH "\$hr_secret"/);
+    // only on a new install unless asked, and opt-out with --no-host-runner
+    expect(script).toContain('if [ "$host_runner" = auto ] && [ "$fresh_env" = 0 ]; then return 0; fi');
+    expect(script).toContain('--no-host-runner) host_runner=0; shift ;;');
   });
 
   // PLQ-583 (D64): a setup link with the token in the #fragment, plus the bare token as a fallback
@@ -263,6 +281,39 @@ describe('runner.sh option parsing', () => {
     for (const value of ['plain', 'with space', "it's", '$(id)', 'a;b', '`x`']) {
       expect(spawnSync('sh', ['-c', `printf '%s' ${shellQuote(value)}`], { encoding: 'utf8' }).stdout).toBe(value);
     }
+  });
+
+  // PLQ-590 (D64 2b): server.sh pipes the host secret; the runner keeps it 0600 and waits to be claimed
+  const hostSecret = `hive_host_${'0123456789abcdef'.repeat(4)}`;
+  it('reads the host secret from stdin and never echoes it', () => {
+    const r = runRunner(['--server', 'http://127.0.0.1:3000', '--host-secret-stdin', '--purge'], `${hostSecret}\n`);
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain('--purge only goes with --uninstall');
+    expect(r.stdout + r.stderr).not.toContain(hostSecret);
+  });
+
+  it.each([
+    [['--host-secret-stdin'], '', 'no host secret on stdin'],
+    [['--host-secret-stdin'], 'hive_rpt_abcdefghijklmnopqrstuvwxyz\n', 'hive_host_'],
+    [['--host-secret-stdin', '--token-stdin'], `${hostSecret}\n`, 'cannot be combined'],
+    [['--host-secret-stdin', '--uninstall'], `${hostSecret}\n`, 'only with an installation'],
+  ])('rejects host secret usage %j with exit code 2', (args, input, message) => {
+    const r = runRunner(['--server', 'http://127.0.0.1:3000', ...args], input);
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain(message);
+    expect(r.stdout + r.stderr).not.toContain(hostSecret);
+  });
+
+  it('the claim helper sends the host secret only in curl config on stdin', () => {
+    const helper = script.slice(script.indexOf("cat <<'HELPER'"), script.indexOf('\nHELPER\n'));
+    const uses = helper.split('\n').filter((l) => /\$secret(?![_A-Za-z])/.test(l) && !l.trimStart().startsWith('#'));
+    expect(uses).toHaveLength(1);
+    expect(uses[0]).toContain(`printf 'header = "Authorization: Bearer %s"\\n' "$secret" | curl -sS --max-time 20 -K -`);
+    // the one-time pairing token it receives goes to hive5-core on stdin too
+    expect(helper).toContain(`printf '%s\\n' "$token" | "$bin" pair --server "$server" --token-file -`);
+    // 410 (removed in Hive5) stops it for good: exit 4 is in RestartPreventExitStatus
+    expect(helper).toMatch(/410\)\n\s+rm -f "\$secret_file" "\$conf"/);
+    expect(script).toContain('RestartPreventExitStatus=2 3 4');
   });
 
   it('never passes the auth key in an argument to tailscale', () => {

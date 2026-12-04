@@ -217,6 +217,9 @@ export const MODULE_ENV_KEYS = [
   'HIVE5_CORE_MCP_URL',
   'HIVE5_CORE_SANDBOX',
   'HIVE5_CORE_REQUIRE_ISOLATION',
+  // runners: SHA-256 (hex) of the host runner's secret written by server.sh (modules/runners/host-runner.ts,
+  // PLQ-590); a hash, not the secret, which never leaves the host
+  'HIVE_HOST_RUNNER_SECRET_HASH',
 ] as const;
 
 export type ModuleEnvKey = (typeof MODULE_ENV_KEYS)[number];

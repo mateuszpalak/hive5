@@ -31,6 +31,23 @@ Device registry and the `/ws/runner` endpoint (PLAN §4a, docs/HIVE5-CORE.md §1
   once at `POST /pairing-tokens/redeem` (Bearer token, no session, 10/min) for a device owned by the
   admin who minted it. Unknown / used / expired / revoked / creator no longer admin: the same 401.
   `GET /pairing-tokens` lists the last 7 days without secrets, `DELETE /pairing-tokens/:id` revokes.
+- **Host runner from the installer** (PLQ-590, D64 2b, extends D48; migration 825, `host-runner.ts`,
+  `test/runners-host-claim.test.ts`): `server.sh` installs `runner.sh` on its host unpaired with a
+  host secret (`hive_host_…`) that stays on the host (the runner's state, 0600); `.env` holds only
+  its SHA-256 (`HIVE_HOST_RUNNER_SECRET_HASH`, a `MODULE_ENV_KEYS` entry). The runner's claim helper
+  polls `POST /host/poll` (Bearer secret, no session, 30/min) every 10 s: unknown secret 401,
+  removed or already paired 410 (it stops), else `unclaimed` (liveness kept in memory). `GET /host`
+  (admins of the server's first org) says `none | unclaimed | connecting | claimed | removed`,
+  `online` and `canClaim`. Only the **first admin** (an owner or admin of the oldest org, earliest
+  account first: the account created with the setup token) may `POST /host/claim` (runner online,
+  once: the row's primary key is the secret hash) or `POST /host/remove`. The claim mints an
+  ordinary one-time pairing token for the claimant (`useAsMyDevice`, 15 min, `via: host_claim`),
+  sealed in `runner_host_claims` until the next poll hands it out once; the runner redeems it with
+  `hive5-core pair --token-file -`, so the device is the claimant's like any D48 pairing. A claim
+  whose token lapses unused goes back to `unclaimed`. Audited: `runner.host.claimed`,
+  `runner.host.removed` (plus the token's own `runner.pairing_token.created` / `runner.device.paired`).
+  An unclaimed host runner has no device and gets no runs; the server gets no new way to run
+  anything on its host (D60).
 - **Install command** (PLQ-532, `test/runners-tailscale.test.ts`): `POST /install-command {name?,
   ttlMinutes?, useAsMyDevice?, serverUrl? (default: base URL), tailscale?: {tags?, expiryMinutes?}}`
   (admin) mints the same one-time pairing token (audited with `via: install_command`) and, with
