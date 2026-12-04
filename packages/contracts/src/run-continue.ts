@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { Id } from './domain.ts';
+import type { Id, IsoDate, UserSettings } from './domain.ts';
 import type { AgentRunDetails } from './modules.ts';
 
 /**
@@ -67,6 +67,49 @@ export interface ContinueRunPreview {
   outsideWorkflow: boolean;
   /** the run started in a DM / group DM: the conversation goes on there (people write on) */
   direct: boolean;
+  /**
+   * PLQ-617 (D67 c1): until when the same session stays for its payer ("same session (until
+   * 18:40)"); null when the run has no resume window (an older device, a server run) or it ended.
+   */
+  windowEndsAt: IsoDate | null;
+  /** PLQ-617 (D67 b1): the run was started with "Wait for me" and its window is still open */
+  waiting: boolean;
+  /** PLQ-617: the caller may "End" the window now (the payer, while it is open) */
+  canEnd: boolean;
+}
+
+/** PLQ-617: `POST /api/agents/runs/:id/release` ("End") */
+export interface ReleaseRunResponse {
+  runId: Id;
+  /** the device got `run.release` now; false when it is offline (the window then ends by itself there) */
+  deviceNotified: boolean;
+}
+
+/** PLQ-617: the link fragment of the "waiting for you" notice (the Notice Island shows it, D67 e1) */
+export const RUN_WAITING_HASH = '#waiting';
+
+/** PLQ-617 (D67 b1 c1): how long a run's session and folder stay for "Add an instruction". */
+export type ResumeWindow = '1h' | '24h' | '7d';
+export const RESUME_WINDOWS = ['1h', '24h', '7d'] as const satisfies readonly ResumeWindow[];
+export const RESUME_WINDOW_MS: Readonly<Record<ResumeWindow, number>> = { '1h': 3_600_000, '24h': 86_400_000, '7d': 604_800_000 };
+export const DEFAULT_RESUME_WINDOW: ResumeWindow = '24h';
+export type RunEndMode = 'end' | 'wait';
+
+/** The person's run-end settings with defaults: ends by itself, a 24 h window (D67 b1 c1). */
+export function runEndOf(settings: Pick<UserSettings, 'runEnd'> | null | undefined): { mode: RunEndMode; window: ResumeWindow } {
+  const v = settings?.runEnd;
+  const window = v?.window && (RESUME_WINDOWS as readonly string[]).includes(v.window) ? v.window : DEFAULT_RESUME_WINDOW;
+  return { mode: v?.mode === 'wait' ? 'wait' : 'end', window };
+}
+
+/**
+ * When a run's resume window ends: `finishedAt + windowMs`, unless it was released ("End", or a
+ * same-session continuation took the session over). Null: no window, not finished, or released.
+ */
+export function resumeWindowEndsAt(run: { finishedAt: IsoDate | null; windowMs: number | null; releasedAt: IsoDate | null }): Date | null {
+  if (!run.finishedAt || !run.windowMs || run.releasedAt) return null;
+  const end = new Date(new Date(run.finishedAt).getTime() + run.windowMs);
+  return Number.isNaN(end.getTime()) ? null : end;
 }
 
 /**

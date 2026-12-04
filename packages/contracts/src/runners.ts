@@ -94,6 +94,17 @@ export interface RunnerJob {
    * Absent: a device with the feature applies its default (on, no extra paths); older runners ignore it.
    */
   sandbox?: RunnerJobSandbox | null;
+  /**
+   * PLQ-617 (D67 c1, feature `resume_window`): how long the device keeps the run's temporary
+   * worktree (a parallel run) after the run ends, for a continuation in the same session: the
+   * payer's resume window. Absent or 0: removed at once (older runners ignore it).
+   */
+  resumeWindowMs?: number | null;
+  /**
+   * PLQ-617 (feature `resume_window`): this job continues that run in the same session; the device
+   * works in the worktree the run kept, when it still has it.
+   */
+  continuesRunId?: Id | null;
 }
 
 /** `RunnerJob.sandbox`: the owner's switch and extra paths, split by access (`~/` is the device user's home). */
@@ -810,6 +821,8 @@ export const RUNNER_FEATURES = [
   'provider_status',
   /** PLQ-589 (D64 f1, 4a): the owner signs the device in to a provider from Hive5 (`provider.login.*`); credentials stay on the device */
   'provider_login',
+  /** PLQ-617 (D67 c1): a parallel run's worktree stays for the resume window (`job.resumeWindowMs`, `job.continuesRunId`, `run.release`) */
+  'resume_window',
 ] as const;
 export type RunnerFeature = (typeof RUNNER_FEATURES)[number];
 
@@ -983,6 +996,8 @@ export type RunnerServerMessage =
   | { t: 'run.start'; job: RunnerJob }
   | { t: 'run.steer'; runId: Id; text: string }
   | { t: 'run.interrupt'; runId: Id; reason?: string }
+  /** feature `resume_window` (PLQ-617): "End": the ended run's resume window ends now (its kept worktree is saved on its ref and removed) */
+  | { t: 'run.release'; runId: Id }
   /** v2: the user decided a tool approval the runner asked for */
   | { t: 'run.approval.decision'; runId: Id; requestId: string; decision: 'allow' | 'deny'; message?: string }
   /** v2: events up to and including `seq` are persisted; the runner may drop them from its outbox */

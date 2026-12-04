@@ -75,6 +75,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
       context: request.context,
       idempotencyKey: request.idempotencyKey,
       ...(request.longFlow ? { longFlow: request.longFlow } : {}),
+      ...(request.waitForMe ? { waitForMe: true } : {}),
     });
     return { runId: live.runId };
   };
