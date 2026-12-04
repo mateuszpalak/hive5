@@ -25,6 +25,8 @@ import { ResultReviewPanel, RunReviewSummary, useRunPageReview } from './review/
 import { WorktreePanel } from './review/WorktreePanel';
 import { RunCodeReview } from './review/CodeReview';
 import { runMessages } from './run.messages';
+import { ContinuationNote, RunContinueBox } from './continue-run';
+import { RunShareButton } from './run-share';
 
 const { t, rich } = runMessages;
 
@@ -298,6 +300,7 @@ export function RunPage() {
   const runDetails = (
     <>
       <RunWhereBadge run={run} />
+      <ContinuationNote run={run} />
       {run.provenance && <p className="truncate text-xs text-muted">{t('page.startedBy', { who: RUN_TRIGGER_LABEL[run.provenance.kind] })}</p>}
       {run.payer && (
         <p className="truncate text-xs text-muted" title={t('page.whoPays', { rule: PAYER_RULE_LABEL[run.payer.rule] })}>
@@ -336,6 +339,8 @@ export function RunPage() {
         {(run.actingUserId === user.id || hasRole('admin')) && <AutonomyButton place={{ runId: run.id }} title={t('page.autonomy')} />}
         {/* PLQ-561 (D57): "Decide and report": the agent picks its recommended option and reports it */}
         <DecidesAloneChip runId={run.id} />
+        {/* PLQ-615 (D66 a2): share the run with a person or a channel */}
+        <RunShareButton run={run} />
         <RunStatusBadge status={status} />
         {/* PLAN §5a: work that did not run (e.g. exhausted limits) can go to someone with free limits */}
         {!active && run.actingUserId === user.id && !run.executorUserId && (status === 'failed' || status === 'cancelled') && (
@@ -462,6 +467,8 @@ export function RunPage() {
         </div>
       </div>
       {(status === 'running' || status === 'blocked') && run.actingUserId === user.id && (run.runner.startsWith('device:') || run.runtime === 'core') && <SteerBox runId={run.id} />}
+      {/* PLQ-613 (D67): after the end, "Add an instruction" where the correction field was */}
+      <RunContinueBox run={run} status={status} />
     </div>
   );
 }

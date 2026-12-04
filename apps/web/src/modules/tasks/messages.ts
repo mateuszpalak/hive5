@@ -53,6 +53,8 @@ export const tasksMessages = defineMessages(
     contextConversation: 'Context: conversation',
     openInChat: 'Open in chat',
     agentRuns: 'Agent runs',
+    // PLQ-613 (D67): a finished run opens on its page with the instruction field
+    'agentRuns.continue': 'Add instruction',
     related: 'Related',
     comments: 'Comments',
     activity: 'Activity',
@@ -333,6 +335,7 @@ export const tasksMessages = defineMessages(
     contextConversation: 'Kontekst: rozmowa',
     openInChat: 'Otwórz w czacie',
     agentRuns: 'Przebiegi agentów',
+    'agentRuns.continue': 'Dodaj polecenie',
     related: 'Powiązane',
     comments: 'Komentarze',
     activity: 'Aktywność',

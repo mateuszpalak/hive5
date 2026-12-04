@@ -53,6 +53,23 @@ export interface ContinueRunResponse {
 }
 
 /**
+ * PLQ-613: `GET /api/agents/runs/:id/continue`: how "Add an instruction" would go for the caller
+ * right now, so the run page can say "same session" or "new session with context" before sending.
+ * Same rules as the `POST` (app sessions only; whoever may read the run).
+ */
+export interface ContinueRunPreview {
+  runId: Id;
+  /** `null` while the run still works (it takes a correction instead) */
+  mode: ContinueRunMode | null;
+  /** the caller is the run's payer: only they may ask for `fresh` (the same session otherwise stays theirs) */
+  payer: boolean;
+  /** the run was a workflow step: a continuation runs outside the workflow (the flow has moved on) */
+  outsideWorkflow: boolean;
+  /** the run started in a DM / group DM: the conversation goes on there (people write on) */
+  direct: boolean;
+}
+
+/**
  * Which way a continuation goes (pure). `sessionExists` is asked only for the payer: another
  * person never resumes the payer's session.
  */
