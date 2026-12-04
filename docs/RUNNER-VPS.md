@@ -128,12 +128,20 @@ and turns to "Signed in" when the host reports its Claude login (on connect and 
 `sudo systemctl restart hive5-runner` reports it at once). An expired or used token gets a new
 command.
 
-Planned (D64): in the desktop app the card does this over SSH like "Add VPS" (confirm the host
-key, the pairing token on stdin, nothing to paste; PLQ-584), and the desktop app can read the
-setup token for the first admin over the same session (PLQ-585). Later the server installer sets
-up this host's runner itself, unpaired, with a host secret that never leaves the host, and the
-first admin claims it with one click (PLQ-590, extends D48). The command above stays as the
-fallback (for example when `sudo` asks for a password: the app never takes sudo passwords).
+In the **desktop app** the card installs over SSH instead (PLQ-584, D64 b1), with the same path as
+"Add server (VPS)": the SSH address is filled in from the server address (the host name, without
+the web port; empty for a server on this computer), you confirm the host key fingerprint, and the
+app runs `runner.sh --token-stdin --install-deps` with the one-time token on ssh's stdin. Nothing to
+copy, and the token is never shown. It needs key login and root or passwordless sudo; when sudo
+wants a password, or SSH does not work, the card offers the command above (D64 e1: the app never
+asks for a sudo password). While hive5.run does not serve `runner.sh` or `hive5-core` yet
+(PLQ-579), the install stops with "could not download the runner installer" before the token is
+used; the command fails the same way, so try again once they are published.
+
+Planned (D64): the desktop app can read the setup token for the first admin over the same SSH
+session (PLQ-585). Later the server installer sets up this host's runner itself, unpaired, with a
+host secret that never leaves the host, and the first admin claims it with one click (PLQ-590,
+extends D48).
 
 ## Upgrade, re-run, uninstall
 

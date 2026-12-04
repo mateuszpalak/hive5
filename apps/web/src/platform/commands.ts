@@ -68,6 +68,8 @@ function vpsErrorMessage(code: Extract<CommandError, { kind: 'Vps' }>['code'], m
       return platformMessages.t('vps.code.sudoMissing');
     case 'curlMissing':
       return platformMessages.t('vps.code.curlMissing');
+    case 'installerUnavailable':
+      return platformMessages.t('vps.code.installerUnavailable', { message });
     case 'pairingTokenRejected':
       return platformMessages.t('vps.code.pairingTokenRejected');
     case 'tailscaleJoinFailed':
