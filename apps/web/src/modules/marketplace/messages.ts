@@ -7,6 +7,7 @@ export const marketplaceMessages = defineMessages(
     agentsSkillsAppsWorkflowsAutomations: 'Agents, skills, apps, workflows, automations and rules for your organization',
     searchByNameDescriptionOr: 'Search by name, description or tag…',
     searchTheMarketplace: 'Search the marketplace',
+    searchTheMarketplace2: 'Search the marketplace…',
     clear: 'Clear',
     newSkillOrRules: 'New skill or rules',
     rulesGuideline: 'Rules (guideline)',
@@ -321,7 +322,8 @@ export const marketplaceMessages = defineMessages(
   {
     agentsSkillsAppsWorkflowsAutomations: 'Agenty, skille, aplikacje, workflow, automatyzacje i zasady dla Twojej organizacji',
     searchByNameDescriptionOr: 'Szukaj po nazwie, opisie lub tagu…',
-    searchTheMarketplace: 'Szukaj w marketplace',
+    searchTheMarketplace: 'Szukaj w Marketplace',
+    searchTheMarketplace2: 'Szukaj w Marketplace…',
     clear: 'Wyczyść',
     newSkillOrRules: 'Nowy skill lub zasady',
     rulesGuideline: 'Zasady (guideline)',

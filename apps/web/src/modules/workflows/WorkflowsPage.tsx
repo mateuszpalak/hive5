@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { ArrowRight, CircleDashed, History, ListChecks, Copy, MoreHorizontal, Pencil, Play, Plus, ShieldCheck, Store, Trash2, Workflow } from 'lucide-react';
 import type { Id, WorkflowNodeKind } from '@hive/contracts';
 import { useSession } from '@/shell';
-import { Badge, Button, Card, cn, ConfirmDialog, Dialog, EmptyState, HiveScene, ILLUSTRATIONS, Field, Input, Menu, NavTabs, PageHeader, Select, Spinner, Textarea, toast } from '@/ui';
+import { Badge, Button, Card, cn, ConfirmDialog, Dialog, EmptyState, HiveScene, ILLUSTRATIONS, Field, Input, Menu, NavTabs, PageHeader, SectionToolbar, Select, Spinner, Textarea, toast } from '@/ui';
 import { useCatalog, useCreateWorkflow, useDeleteWorkflow, useDuplicateWorkflow, usePendingApprovals, useTemplates, useWorkflows } from './api';
 import { DescribeWorkflowButton } from './DescribeWorkflowDialog';
 import { gateSummary } from './gate-decision';
@@ -319,6 +319,21 @@ export function WorkflowsPage() {
           { id: 'approvals', label: tr('toApprove'), icon: <ListChecks />, to: '/workflows', search: { tab: 'approvals' }, count: approvals.data?.length ?? 0 },
         ]}
       />
+      {tab === 'workflows' && !!workflows.data?.length && <SectionToolbar search={{ value: query, onChange: setQuery, placeholder: tr('searchWorkflows'), label: tr('searchWorkflows2') }} />}
+      {tab === 'runs' && (
+        <SectionToolbar
+          filters={
+            <Select aria-label={tr('filterStatus')} controlSize="sm" className="w-auto" value={status} onChange={(e) => setStatus(e.target.value)}>
+              <option value="">{tr('allStatuses')}</option>
+              <option value="active">{tr('active')}</option>
+              <option value="blocked">{tr('waitingForADecision3')}</option>
+              <option value="succeeded">{tr('finished')}</option>
+              <option value="failed">{tr('error')}</option>
+              <option value="cancelled">{tr('cancelled')}</option>
+            </Select>
+          }
+        />
+      )}
       <div className="mx-auto w-full max-w-6xl flex-1 p-4 sm:p-6">
         {tab === 'workflows' &&
           (workflows.isLoading ? (
@@ -327,7 +342,6 @@ export function WorkflowsPage() {
             </div>
           ) : workflows.data?.length ? (
             <div className="space-y-4">
-              <Input placeholder={tr('searchWorkflows')} value={query} onChange={(e) => setQuery(e.target.value)} className="max-w-sm" aria-label={tr('searchWorkflows2')} />
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                 {filtered.map((w) => (
                   <WorkflowCard key={w.id} workflow={w} onRun={() => setRunning(w)} />
@@ -353,14 +367,6 @@ export function WorkflowsPage() {
           ))}
         {tab === 'runs' && (
           <div className="space-y-4">
-            <Select aria-label="Status" className="max-w-xs" value={status} onChange={(e) => setStatus(e.target.value)}>
-              <option value="">{tr('allStatuses')}</option>
-              <option value="active">{tr('active')}</option>
-              <option value="blocked">{tr('waitingForADecision3')}</option>
-              <option value="succeeded">{tr('finished')}</option>
-              <option value="failed">{tr('error')}</option>
-              <option value="cancelled">{tr('cancelled')}</option>
-            </Select>
             <RunsList filter={status ? { status } : {}} />
           </div>
         )}

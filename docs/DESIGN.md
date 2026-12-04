@@ -33,6 +33,32 @@ Every clickable control is one of three heights, defined once in `styles.css`:
 - On touch screens (`pointer: coarse`) `sm` grows to 40 px, so nothing tappable is under 40 px.
 - Pills (`rounded-full`) are for non-clickable labels; clickable chips use `h-control-sm`.
 
+## The search and filter row of a list view
+
+Every list view under a section's tab bar (`NavTabs`, D59) has the same row for search, filters and
+actions: `<SectionToolbar>` from `@/ui` (`ui/SectionToolbar.tsx`). Don't build a search field by hand.
+
+- **Place:** directly under the tabs, a full-width band (`bg-surface/95`, bottom border, `px-4 py-2.5
+  sm:px-6`). It is `sticky top-0`, so it stays visible while the list scrolls on every screen; a screen
+  whose list scrolls in its own box puts the toolbar above that box. The row's max width matches the
+  list below it (`width`: `narrow` 3xl, `medium` 5xl, `wide` 6xl by default, `full`).
+- **Search on the left:** `search={{ value, onChange, placeholder, label, hint? }}` renders
+  `SearchField`: `h-control-sm` (40 px on touch), a magnifier, the placeholder **"Search
+  &lt;things&gt;…"** (`Search agents…`, PL `Szukaj agentów…`), a clear button while there is text, and
+  Esc clears it (a second Esc on the empty field goes on to the dialog or page). A longer explanation
+  of what the search looks at goes into `hint` (the tooltip), not the placeholder. It is 20 rem wide
+  at most on sm+ and takes the row on a phone.
+- **Filters after it, actions on the right:** `filters` (`Select controlSize="sm"`, pill `Tabs`, a
+  search mode) and `actions` (`Button size="sm"` / `icon-sm`, a "…" `Menu`, a result count).
+  Everything is 32 px (40 on touch) and wraps at narrow widths; nothing scrolls sideways.
+- **A second row:** `below` for active filter chips or a note about the search; it disappears when
+  it renders nothing.
+- The view keeps its own behaviour: what the text filters, the debounce, the URL params (`?q=`,
+  `?mode=`). The toolbar only reports the text. A view that only filters (no search) leaves out
+  `search`.
+- The page header keeps the screen's main action ("New agent"); the toolbar holds the list's own
+  actions ("New group", layout "…").
+
 ## Cursors: the hand means "clickable"
 
 - A base rule in `styles.css` gives the pointer (hand) cursor to links, buttons, `summary`, `select`,

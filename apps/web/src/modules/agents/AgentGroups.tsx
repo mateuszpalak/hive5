@@ -21,7 +21,7 @@ import { CSS } from '@dnd-kit/utilities';
 import { Bot, ChevronRight, Ellipsis, FolderPlus, ShieldCheck, Sparkles } from 'lucide-react';
 import type { SidebarGroup } from '@hive/contracts';
 import { REST_GROUP, arrangeGroups, compareText, moveGroup, moveItem, nudgeItem, useGroupActions, useSidebarGroups, type GroupCopy } from '@/shell';
-import { Badge, Button, Collapse, CountBadge, Menu, StatusText, agentStatus, cn, type MenuItem } from '@/ui';
+import { Badge, Button, Collapse, CountBadge, Menu, SectionToolbar, StatusText, agentStatus, cn, type MenuItem } from '@/ui';
 import { AgentAvatar, AgentStatusBadge } from './components';
 import { PERMISSIONS, relativeTime } from './format';
 import type { AgentDetails } from './types';
@@ -129,13 +129,15 @@ export interface AgentGroupsProps {
   agents: AgentDetails[];
   pending: ReadonlyMap<string, number>;
   query: string;
-  /** the start of the toolbar row (the search field) */
-  toolbar?: ReactNode;
+  /** set: the toolbar shows the search field (the page owns the text) */
+  onQueryChange?: (query: string) => void;
+  /** shown above the groups in the scrolling list (the approvals waiting for me) */
+  lead?: ReactNode;
   /** shown instead of the groups when the search matches nothing */
   noMatch?: ReactNode;
 }
 
-export function AgentGroups({ agents, pending, query, toolbar, noMatch }: AgentGroupsProps) {
+export function AgentGroups({ agents, pending, query, onQueryChange, lead, noMatch }: AgentGroupsProps) {
   const navigate = useNavigate();
   const sg = useSidebarGroups('agents');
   const actions = useGroupActions(sg, GROUP_COPY);
@@ -257,102 +259,113 @@ export function AgentGroups({ agents, pending, query, toolbar, noMatch }: AgentG
   const draggedAgent = active?.type === 'item' ? byId.get(active.id) : undefined;
 
   return (
-    <section aria-label={t('group.label')} className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="min-w-0 flex-1">{toolbar}</div>
-        <Button size="sm" icon={<FolderPlus className="size-4" />} onClick={() => actions.create()}>
-          {t('group.create')}
-        </Button>
-        {layoutMenu.length > 1 && (
-          <Menu
-            align="end"
-            items={layoutMenu.slice(1).filter((it, i) => i > 0 || it.type !== 'separator')}
-            trigger={(p) => (
-              <Button {...p} size="icon-sm" variant="ghost" aria-label={t('group.layout')} title={t('group.layout')}>
-                <Ellipsis className="size-4" />
-              </Button>
+    <>
+      <SectionToolbar
+        {...(onQueryChange ? { search: { value: query, onChange: onQueryChange, placeholder: t('list.search'), label: t('list.searchLabel') } } : {})}
+        actions={
+          <>
+            <Button size="sm" icon={<FolderPlus className="size-4" />} onClick={() => actions.create()}>
+              {t('group.create')}
+            </Button>
+            {layoutMenu.length > 1 && (
+              <Menu
+                align="end"
+                items={layoutMenu.slice(1).filter((it, i) => i > 0 || it.type !== 'separator')}
+                trigger={(p) => (
+                  <Button {...p} size="icon-sm" variant="ghost" aria-label={t('group.layout')} title={t('group.layout')}>
+                    <Ellipsis className="size-4" />
+                  </Button>
+                )}
+              />
             )}
-          />
-        )}
+          </>
+        }
+      />
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto w-full max-w-6xl space-y-6 p-4 sm:p-6">
+          {lead}
+          <section aria-label={t('group.label')} className="space-y-4">
+            {query.trim() && blocks.length === 0 ? (
+              noMatch
+            ) : (
+              <DndContext
+                sensors={sensors}
+                collisionDetection={collision}
+                measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
+                onDragStart={onDragStart}
+                onDragOver={onDragOver}
+                onDragEnd={onDragEnd}
+                onDragCancel={reset}
+                accessibility={{ announcements, screenReaderInstructions: { draggable: t('group.dragHelp') } }}
+              >
+                <div className="space-y-5" data-dragging={active ? active.type : undefined}>
+                  <SortableContext items={groups.map((g) => GROUP + g.id)} strategy={verticalListSortingStrategy}>
+                    {blocks.map((b) => {
+                      // with groups, an empty "Other agents" only matters as a drop target while dragging
+                      if (b.kind === 'rest' && b.members.length === 0 && groups.length > 0 && !active) return null;
+                      const ids = order(b.id);
+                      const items = ids.map((id) => byId.get(id)).filter((a): a is AgentDetails => !!a);
+                      return (
+                        <GroupSection
+                          key={b.id}
+                          block={b}
+                          ids={ids}
+                          dragging={active?.type === 'item'}
+                          onCollapsedChange={(v) => sg.setCollapsed(b.id, v)}
+                          {...(b.kind === 'custom'
+                            ? {
+                                menu: actions.groupMenu(b.group!),
+                                renaming: actions.renaming === b.id,
+                                onRename: actions.rename(b.id),
+                                onStartRename: () => actions.setRenaming(b.id),
+                                onMove: actions.move(b.id),
+                              }
+                            : b.kind === 'rest'
+                              ? { menu: layoutMenu }
+                              : {})}
+                        >
+                          {b.collapsed
+                            ? // folding away (Collapse keeps it mounted while it moves): still cards, not drop targets
+                              b.members.map((agent) => (
+                                <li key={agent.id} className="min-w-0">
+                                  <AgentCard agent={agent} pending={pending.get(agent.id) ?? 0} />
+                                </li>
+                              ))
+                            : items.map((agent) => (
+                                <SortableAgentCard
+                                  key={agent.id}
+                                  agent={agent}
+                                  groupId={b.id}
+                                  kind={b.kind}
+                                  pending={pending.get(agent.id) ?? 0}
+                                  onOpen={() => open(agent.id)}
+                                  menu={actions.itemMenu(agent.id, [{ label: t('open'), icon: <Bot />, onSelect: () => open(agent.id) }])}
+                                  {...(b.kind === 'custom' ? { onMove: (delta: -1 | 1) => sg.setGroups((cur) => nudgeItem(cur, agent.id, delta)) } : {})}
+                                />
+                              ))}
+                        </GroupSection>
+                      );
+                    })}
+                  </SortableContext>
+                </div>
+                <DragOverlay dropAnimation={{ duration: 160, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1)' }}>
+                  {draggedAgent ? (
+                    <div className="w-72 cursor-grabbing rounded-xl shadow-pop">
+                      <AgentCard agent={draggedAgent} pending={pending.get(draggedAgent.id) ?? 0} />
+                    </div>
+                  ) : active?.type === 'group' ? (
+                    <div className="flex h-control-sm w-60 cursor-grabbing items-center gap-1.5 rounded-lg border border-border bg-surface px-2 text-sm font-semibold text-fg uppercase shadow-pop">
+                      <ChevronRight aria-hidden className="size-4 rotate-90 text-subtle" />
+                      <span className="min-w-0 truncate">{groupName(active.id)}</span>
+                    </div>
+                  ) : null}
+                </DragOverlay>
+              </DndContext>
+            )}
+          </section>
+        </div>
       </div>
-      {query.trim() && blocks.length === 0 ? (
-        noMatch
-      ) : (
-        <DndContext
-          sensors={sensors}
-          collisionDetection={collision}
-          measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
-          onDragStart={onDragStart}
-          onDragOver={onDragOver}
-          onDragEnd={onDragEnd}
-          onDragCancel={reset}
-          accessibility={{ announcements, screenReaderInstructions: { draggable: t('group.dragHelp') } }}
-        >
-          <div className="space-y-5" data-dragging={active ? active.type : undefined}>
-            <SortableContext items={groups.map((g) => GROUP + g.id)} strategy={verticalListSortingStrategy}>
-              {blocks.map((b) => {
-                // with groups, an empty "Other agents" only matters as a drop target while dragging
-                if (b.kind === 'rest' && b.members.length === 0 && groups.length > 0 && !active) return null;
-                const ids = order(b.id);
-                const items = ids.map((id) => byId.get(id)).filter((a): a is AgentDetails => !!a);
-                return (
-                  <GroupSection
-                    key={b.id}
-                    block={b}
-                    ids={ids}
-                    dragging={active?.type === 'item'}
-                    onCollapsedChange={(v) => sg.setCollapsed(b.id, v)}
-                    {...(b.kind === 'custom'
-                      ? {
-                          menu: actions.groupMenu(b.group!),
-                          renaming: actions.renaming === b.id,
-                          onRename: actions.rename(b.id),
-                          onStartRename: () => actions.setRenaming(b.id),
-                          onMove: actions.move(b.id),
-                        }
-                      : b.kind === 'rest'
-                        ? { menu: layoutMenu }
-                        : {})}
-                  >
-                    {b.collapsed
-                      ? // folding away (Collapse keeps it mounted while it moves): still cards, not drop targets
-                        b.members.map((agent) => (
-                          <li key={agent.id} className="min-w-0">
-                            <AgentCard agent={agent} pending={pending.get(agent.id) ?? 0} />
-                          </li>
-                        ))
-                      : items.map((agent) => (
-                          <SortableAgentCard
-                            key={agent.id}
-                            agent={agent}
-                            groupId={b.id}
-                            kind={b.kind}
-                            pending={pending.get(agent.id) ?? 0}
-                            onOpen={() => open(agent.id)}
-                            menu={actions.itemMenu(agent.id, [{ label: t('open'), icon: <Bot />, onSelect: () => open(agent.id) }])}
-                            {...(b.kind === 'custom' ? { onMove: (delta: -1 | 1) => sg.setGroups((cur) => nudgeItem(cur, agent.id, delta)) } : {})}
-                          />
-                        ))}
-                  </GroupSection>
-                );
-              })}
-            </SortableContext>
-          </div>
-          <DragOverlay dropAnimation={{ duration: 160, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1)' }}>
-            {draggedAgent ? (
-              <div className="w-72 cursor-grabbing rounded-xl shadow-pop">
-                <AgentCard agent={draggedAgent} pending={pending.get(draggedAgent.id) ?? 0} />
-              </div>
-            ) : active?.type === 'group' ? (
-              <div className="flex h-control-sm w-60 cursor-grabbing items-center gap-1.5 rounded-lg border border-border bg-surface px-2 text-sm font-semibold text-fg uppercase shadow-pop">
-                <ChevronRight aria-hidden className="size-4 rotate-90 text-subtle" />
-                <span className="min-w-0 truncate">{groupName(active.id)}</span>
-              </div>
-            ) : null}
-          </DragOverlay>
-        </DndContext>
-      )}
-    </section>
+    </>
   );
 }
 

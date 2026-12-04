@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from '@tanstack/react-router';
-import { Columns3, FolderKanban, KanbanSquare, Layers, Plus, RefreshCw, Search, X } from 'lucide-react';
+import { Columns3, FolderKanban, KanbanSquare, Layers, Plus, RefreshCw, X } from 'lucide-react';
 import type { Id, Task } from '@hive/contracts';
 import { ApiError, PickProjectState, useSession } from '@/shell';
-import { Button, EmptyState, HiveScene, Input, Select, Spinner, celebrate, cn, toast, usePresence } from '@/ui';
+import { Button, EmptyState, HiveScene, SectionToolbar, Select, Spinner, celebrate, cn, toast, usePresence } from '@/ui';
 import { useBoard, useLinearStatus, useLinearSync, useMoveTask, useTaskDetail, useTasksRealtime } from './api';
 import { Board } from './Board';
 import { BoardsDialog, BoardSwitcher } from './boards';
@@ -145,8 +145,8 @@ export function TasksPage() {
           </Button>
         </div>
         {boards && <BoardSwitcher boards={boards} value={allBoards ? 'all' : (shownBoard?.id ?? view)} onChange={(v) => setView(v)} className="-mx-1 px-1" />}
-        <FilterBar filters={filters} onChange={setFilters} labels={labels} shown={visible.length} total={allTasks.length} />
       </header>
+      <FilterBar filters={filters} onChange={setFilters} labels={labels} shown={visible.length} total={allTasks.length} />
 
       <div className="flex min-h-0 flex-1">
         <div className="min-w-0 flex-1">
@@ -238,77 +238,81 @@ function FilterBar({ filters, onChange, labels, shown, total }: { filters: TaskF
   const set = (patch: Partial<TaskFilters>) => onChange({ ...filters, ...patch });
   const active = hasActiveFilters(filters);
   return (
-    <div className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-0.5 scrollbar-thin sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
-      <div className="relative w-44 shrink-0 sm:w-64">
-        <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-subtle" aria-hidden />
-        <Input value={filters.q} onChange={(e) => set({ q: e.target.value })} placeholder={tr('searchTasks')} controlSize="sm" className="pl-8" aria-label={tr('searchTasks2')} />
-      </div>
-      <Select
-        value={filters.assignee}
-        onChange={(e) => set({ assignee: e.target.value })}
-        controlSize="sm"
-        className={cn('w-auto shrink-0', filters.assignee !== 'all' && 'border-accent')}
-        aria-label={tr('filterAssignee')}
-      >
-        <option value="all">{tr('everyone')}</option>
-        <option value="me">{tr('assignedToMe')}</option>
-        <option value="none">{tr('unassigned')}</option>
-        {(options?.users.length ?? 0) > 0 && (
-          <optgroup label={tr('people')}>
-            {options!.users.map((u) => (
-              <option key={u.id} value={`user:${u.id}`}>
-                {u.name}
-              </option>
-            ))}
-          </optgroup>
-        )}
-        {(options?.agents.length ?? 0) > 0 && (
-          <optgroup label={tr('agents')}>
-            {options!.agents.map((a) => (
-              <option key={a.id} value={`agent:${a.id}`}>
-                {a.name}
-              </option>
-            ))}
-          </optgroup>
-        )}
-      </Select>
-      <Select
-        value={filters.label}
-        onChange={(e) => set({ label: e.target.value })}
-        controlSize="sm"
-        className={cn('w-auto shrink-0', filters.label !== 'all' && 'border-accent')}
-        aria-label={tr('filterLabel')}
-      >
-        <option value="all">{tr('allLabels')}</option>
-        {labels.map((l) => (
-          <option key={l} value={l}>
-            {l}
-          </option>
-        ))}
-      </Select>
-      <Select
-        value={filters.source}
-        onChange={(e) => set({ source: e.target.value as TaskFilters['source'] })}
-        controlSize="sm"
-        className={cn('w-auto shrink-0', filters.source !== 'all' && 'border-accent')}
-        aria-label={tr('filterSource')}
-      >
-        <option value="all">{tr('anySource')}</option>
-        {(Object.keys(SOURCE_LABEL) as (keyof typeof SOURCE_LABEL)[]).map((k) => (
-          <option key={k} value={k}>
-            {SOURCE_LABEL[k]}
-          </option>
-        ))}
-      </Select>
-      {active && (
+    <SectionToolbar
+      width="full"
+      search={{ value: filters.q, onChange: (q) => set({ q }), placeholder: tr('searchTasks'), label: tr('searchTasks2') }}
+      filters={
         <>
-          <span className="shrink-0 text-xs text-muted tabular-nums">{tr('of', { shown, total })}</span>
-          <Button variant="ghost" size="sm" icon={<X className="size-3.5" />} onClick={() => onChange(EMPTY_FILTERS)}>
-            {tr('clear')}
-          </Button>
+          <Select
+            value={filters.assignee}
+            onChange={(e) => set({ assignee: e.target.value })}
+            controlSize="sm"
+            className={cn('w-auto max-w-full shrink', filters.assignee !== 'all' && 'border-accent')}
+            aria-label={tr('filterAssignee')}
+          >
+            <option value="all">{tr('everyone')}</option>
+            <option value="me">{tr('assignedToMe')}</option>
+            <option value="none">{tr('unassigned')}</option>
+            {(options?.users.length ?? 0) > 0 && (
+              <optgroup label={tr('people')}>
+                {options!.users.map((u) => (
+                  <option key={u.id} value={`user:${u.id}`}>
+                    {u.name}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            {(options?.agents.length ?? 0) > 0 && (
+              <optgroup label={tr('agents')}>
+                {options!.agents.map((a) => (
+                  <option key={a.id} value={`agent:${a.id}`}>
+                    {a.name}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+          </Select>
+          <Select
+            value={filters.label}
+            onChange={(e) => set({ label: e.target.value })}
+            controlSize="sm"
+            className={cn('w-auto max-w-full shrink', filters.label !== 'all' && 'border-accent')}
+            aria-label={tr('filterLabel')}
+          >
+            <option value="all">{tr('allLabels')}</option>
+            {labels.map((l) => (
+              <option key={l} value={l}>
+                {l}
+              </option>
+            ))}
+          </Select>
+          <Select
+            value={filters.source}
+            onChange={(e) => set({ source: e.target.value as TaskFilters['source'] })}
+            controlSize="sm"
+            className={cn('w-auto max-w-full shrink', filters.source !== 'all' && 'border-accent')}
+            aria-label={tr('filterSource')}
+          >
+            <option value="all">{tr('anySource')}</option>
+            {(Object.keys(SOURCE_LABEL) as (keyof typeof SOURCE_LABEL)[]).map((k) => (
+              <option key={k} value={k}>
+                {SOURCE_LABEL[k]}
+              </option>
+            ))}
+          </Select>
         </>
-      )}
-    </div>
+      }
+      actions={
+        active && (
+          <>
+            <span className="shrink-0 text-xs text-muted tabular-nums">{tr('of', { shown, total })}</span>
+            <Button variant="ghost" size="sm" icon={<X className="size-3.5" />} onClick={() => onChange(EMPTY_FILTERS)}>
+              {tr('clear')}
+            </Button>
+          </>
+        )
+      }
+    />
   );
 }
 

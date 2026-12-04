@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearch } from '@tanstack/react-router';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Download, ExternalLink, File, FileArchive, FileAudio, FileCode, FileImage, FileSpreadsheet, FileText, FileVideo, MessageSquare, Paperclip, Search } from 'lucide-react';
+import { Download, ExternalLink, File, FileArchive, FileAudio, FileCode, FileImage, FileSpreadsheet, FileText, FileVideo, MessageSquare, Paperclip } from 'lucide-react';
 import type { Attachment } from '@hive/contracts';
 import { apiUrl, platform, useSession, useWsEvent } from '@/shell';
-import { Button, cn, Dialog, EmptyState, Input, NavTabs, PageHeader, Spinner, toast } from '@/ui';
+import { Button, cn, Dialog, EmptyState, NavTabs, PageHeader, SectionToolbar, Spinner, toast } from '@/ui';
 import { filesApi, filesKeys, type FilesFilter } from './api';
 import { formatBytes, isImage, messageSearch, placeLabel, postedLabel } from './format';
 import { filesMessages } from './messages';
@@ -107,12 +107,7 @@ export function FilesPage() {
     <div className="flex h-full min-h-0 flex-col">
       <PageHeader icon={<Paperclip />} title={t('nav')} description={t('page.description')} />
       <NavTabs<FilesTab> label={t('tabs.label')} value={tab} items={FILE_TABS.map(({ id, label, icon }) => ({ id, label, icon, to: '/files', ...(id === 'all' ? {} : { search: { kind: id } }) }))} />
-      <div className="space-y-3 border-b border-border bg-surface px-4 py-3 sm:px-6">
-        <div className="relative max-w-xl">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-subtle" />
-          <Input value={text} onChange={(e) => setText(e.target.value)} placeholder={t('search.placeholder')} className="pl-9" aria-label={t('search.label')} />
-        </div>
-      </div>
+      <SectionToolbar width="full" search={{ value: text, onChange: setText, placeholder: t('search.placeholder'), label: t('search.label'), hint: t('search.hint') }} />
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
         {list.isLoading ? (
           <div className="grid place-items-center py-16">
