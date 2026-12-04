@@ -711,6 +711,55 @@ export interface RunnerPairingTokensResponse {
 /** redeem body: what the machine says about itself (same shape as a device-code pairing start) */
 export const redeemRunnerPairingTokenBodySchema = pairingStartBodySchema;
 
+/**
+ * PLQ-590 (D64 2b, extends D48): the host runner `server.sh` sets up at install time, unpaired.
+ * `server.sh` (root) generates a host secret (`hive_host_…`), keeps it only on the host (the
+ * runner's state, mode 0600) and puts only its SHA-256 into the server's `.env`
+ * (`HIVE_HOST_RUNNER_SECRET_HASH`). The runner presents it and waits as "this server's host, not
+ * claimed"; it has no device and gets no runs.
+ *   1. runner:  POST /api/runners/host/poll {name, os, runnerVersion?} with
+ *               `Authorization: Bearer hive_host_…` (no session) every `intervalSeconds`
+ *               → HostRunnerPollResponse; 401 unknown secret, 410 removed (the runner stops)
+ *   2. admin:   GET /api/runners/host → HostRunnerInfo; POST /api/runners/host/claim (only the
+ *               first admin, once, audited) mints a one-time pairing token (D48, `useAsMyDevice`)
+ *               for the claimant; the runner's next poll receives it once and redeems it
+ *               (`hive5-core pair --token-file -`), so the host becomes the claimant's own device.
+ *               POST /api/runners/host/remove: the runner stops at its next poll (audited).
+ */
+export const HOST_RUNNER_SECRET_PREFIX = 'hive_host_';
+/** how often the unclaimed host runner asks */
+export const HOST_RUNNER_POLL_INTERVAL_S = 10;
+/** the claim's pairing token: the runner picks it up within one poll interval */
+export const HOST_RUNNER_CLAIM_TTL_MIN = 15;
+
+export const hostRunnerPollBodySchema = pairingStartBodySchema;
+
+export type HostRunnerPollResponse = { status: 'unclaimed'; intervalSeconds: number } | { status: 'claimed'; pairingToken: string };
+
+/**
+ * `none`: the installer set up no host runner (or the person is not in the server's first org);
+ * `unclaimed`: waiting for the first admin; `connecting`: claimed, the runner has not paired yet;
+ * `claimed`: a device of `claimedBy`; `removed`: an admin removed it, the runner stopped.
+ */
+export type HostRunnerState = 'none' | 'unclaimed' | 'connecting' | 'claimed' | 'removed';
+
+export interface HostRunnerInfo {
+  state: HostRunnerState;
+  /** the runner asked within the last few poll intervals */
+  online: boolean;
+  /** what the runner says about itself (host name, OS, hive5-core version) */
+  name: string | null;
+  os: string | null;
+  runnerVersion: string | null;
+  lastSeenAt: IsoDate | null;
+  /** the signed-in person may claim or remove it (the server's first admin) */
+  canClaim: boolean;
+  claimedBy: Id | null;
+  claimedAt: IsoDate | null;
+  /** the device it became, once the runner paired */
+  deviceId: Id | null;
+}
+
 // ---------------------------------------------------------------------------------------------
 // /ws/runner protocol
 // ---------------------------------------------------------------------------------------------

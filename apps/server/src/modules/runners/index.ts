@@ -63,6 +63,7 @@ import { generateUserCode, PAIRING_POLL_INTERVAL_S, PAIRING_TTL_MS, pairingToken
 import { DevicesRepo, type DeviceRecord } from './repo.ts';
 import { registerOrcaHandoffs } from './orca-handoff.ts';
 import { registerTailscale } from './tailscale-routes.ts';
+import { registerHostRunner } from './host-runner.ts';
 
 /** PLQ-572: how long a `review.git` request waits for the device (a snapshot of a large repository, a push) */
 const REVIEW_GIT_TIMEOUT_MS = 120_000;
@@ -96,6 +97,8 @@ export type RunnersServiceImpl = RunnersService & Required<Pick<RunnersService, 
  *   GET    /api/runners/pairing-tokens             admin: recent tokens (no secrets)
  *   DELETE /api/runners/pairing-tokens/:id         admin: revoke an unused token
  *   POST   /api/runners/pairing-tokens/redeem      runner: Authorization: Bearer hive_rpt_… → { device, token } once
+ *   POST   /api/runners/host/poll                  host runner set up by server.sh: Bearer hive_host_… → unclaimed | claimed (PLQ-590, host-runner.ts)
+ *   GET    /api/runners/host, POST /host/claim|remove  the server's first admin claims or removes that host runner (one click, audited)
  *   POST   /api/runners/install-command            admin: pairing token (+ Tailscale auth key) → runner.sh command and args (PLQ-532)
  *   GET|POST /api/runners/orca/handoffs, GET /orca/devices/:id/options, DELETE /orca/handoffs/:id  "Open in Orca" (PLQ-546, orca-handoff.ts)
  *   GET|PUT|DELETE /api/runners/tailscale          admin: the org's Tailscale integration (PLQ-532, D51, tailscale-routes.ts)
@@ -765,7 +768,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
     name: string | null;
     ttlMinutes: number;
     useAsMyDevice: boolean;
-    via?: 'install_command';
+    via?: 'install_command' | 'host_claim';
   }): Promise<RunnerPairingTokenCreated> {
     const token = randomToken(32, RUNNER_PAIRING_TOKEN_PREFIX);
     const row = await pairingTokens.create({
@@ -796,6 +799,10 @@ export async function register(ctx: ModuleContext): Promise<void> {
     reply.status(201);
     return created;
   });
+
+  // ---- the host runner server.sh set up at install time, claimed by the first admin (PLQ-590, D64 2b) ----
+
+  registerHostRunner(ctx, { box, pairingTokens, mintPairingToken });
 
   // ---- Tailscale (PLQ-532, D51) and the install command for "Add VPS" ----
 

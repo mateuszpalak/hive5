@@ -1,11 +1,26 @@
 import { defineMessages } from '@/shell';
 
-/** PLQ-580 (D60 h3), PLQ-584: "Register this host as your runner" over SSH (desktop) or with a one-time pairing token. */
+/** PLQ-580 (D60 h3), PLQ-584, PLQ-590: "Register this host as your runner": claim the installer's host runner, over SSH (desktop) or with a one-time pairing token. */
 export const hostRunnerMessages = defineMessages(
   'runners.host',
   {
     intro:
       'The runner is installed on the host itself, outside Docker, where the sandbox (bubblewrap) works. It runs only your runs, with your own AI provider login. On a team server every member adds their own device.',
+    'claim.checking': 'Checking this host…',
+    'claim.cardTitle': "This server's host is ready to run your agents",
+    'claim.intro':
+      'The server installer already set up a runner on this host. It waits for you and runs nothing until you claim it. One click makes it your own device: it runs only your runs, in the sandbox, as the user hive5, never as root.',
+    'claim.unnamed': "This server's host",
+    'claim.unclaimed': 'Not claimed',
+    'claim.button': 'Run my agents on this host',
+    'claim.remove': 'Remove the host runner',
+    'claim.other': 'Install another way',
+    'claim.removeTitle': 'Remove the runner on this host?',
+    'claim.removeBody': 'It stops at its next check and cannot be claimed any more. To set it up again later, run the server installer with --host-runner, or install it another way here.',
+    'claim.removed': 'The host runner was removed. It stops within a few seconds.',
+    'claim.failed': 'Could not do that: {error}',
+    'claim.connecting': 'Claimed. The host pairs as your device within a few seconds…',
+    'claim.otherAdmin': "The server installer set up a runner on this host. Only the server's first admin can claim it with one click; you can add the host as your runner below.",
     'ssh.intro':
       'This app installs the runner over SSH: it logs in with your SSH key, you confirm the host key, and it runs the installer with sudo. The one-time pairing token goes over the SSH connection and is never shown. No passwords: the SSH user needs key login and root or passwordless sudo.',
     'ssh.host': 'SSH address of this host',
@@ -46,6 +61,22 @@ export const hostRunnerMessages = defineMessages(
   {
     intro:
       'Runner instaluje się na samym hoście, poza Dockerem, gdzie działa sandbox (bubblewrap). Uruchamia tylko Twoje przebiegi, na Twoim własnym loginie dostawcy AI. Na serwerze zespołu każdy członek dodaje własne urządzenie.',
+    'claim.checking': 'Sprawdzam ten host…',
+    'claim.cardTitle': 'Host tego serwera jest gotowy na Twoje agenty',
+    'claim.intro':
+      'Instalator serwera przygotował już runnera na tym hoście. Czeka na Ciebie i niczego nie uruchamia, dopóki go nie przejmiesz. Jedno kliknięcie i jest Twoim urządzeniem: uruchamia tylko Twoje przebiegi, w sandboksie, jako użytkownik hive5, nigdy jako root.',
+    'claim.unnamed': 'Host tego serwera',
+    'claim.unclaimed': 'Nieprzejęty',
+    'claim.button': 'Uruchamiaj moje agenty na tym hoście',
+    'claim.remove': 'Usuń runnera hosta',
+    'claim.other': 'Zainstaluj inaczej',
+    'claim.removeTitle': 'Usunąć runnera na tym hoście?',
+    'claim.removeBody':
+      'Zatrzyma się przy najbliższym sprawdzeniu i nie da się go już przejąć. Aby przygotować go ponownie, uruchom instalator serwera z --host-runner albo zainstaluj go tutaj inaczej.',
+    'claim.removed': 'Runner hosta został usunięty. Zatrzyma się w ciągu kilku sekund.',
+    'claim.failed': 'Nie udało się: {error}',
+    'claim.connecting': 'Przejęto. Host sparuje się jako Twoje urządzenie w ciągu kilku sekund…',
+    'claim.otherAdmin': 'Instalator serwera przygotował runnera na tym hoście. Jednym kliknięciem może go przejąć tylko pierwszy admin serwera; poniżej możesz dodać ten host jako swojego runnera.',
     'ssh.intro':
       'Aplikacja instaluje runnera po SSH: loguje się Twoim kluczem SSH, Ty potwierdzasz klucz hosta, a ona uruchamia instalator przez sudo. Jednorazowy token parowania idzie połączeniem SSH i nigdy nie jest pokazywany. Bez haseł: użytkownik SSH potrzebuje logowania kluczem oraz roota albo sudo bez hasła.',
     'ssh.host': 'Adres SSH tego hosta',
