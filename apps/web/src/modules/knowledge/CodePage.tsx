@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { AlertTriangle, Code2, ExternalLink, FolderKanban, GitBranch, RefreshCw, Search, Settings, Star } from 'lucide-react';
+import { AlertTriangle, Code2, ExternalLink, FolderKanban, GitBranch, RefreshCw, Search, Settings, Sparkles, Star } from 'lucide-react';
 import { compareText } from '@/shell';
 import { Badge, Button, Card, Dialog, EmptyState, SectionToolbar, Select, Spinner, Switch, toast } from '@/ui';
 import { codeRepoKey, useCodeFile, useCodeIndex, useCodeMutations, useCodeSearch } from './api';
@@ -109,7 +109,13 @@ export function CodePage() {
               {indexedRepos.length === 0 && <NothingIndexed overview={overview.data} />}
               <Repositories overview={overview.data} />
               <section>
-                <SectionTitle>{t('whatTheKnowledgeSearchCovers')}</SectionTitle>
+                <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+                  <SectionTitle className="pb-0">{t('whatTheKnowledgeSearchCovers')}</SectionTitle>
+                  {/* PLQ-598: back to Settings → Knowledge, which links here for the per-repository switch */}
+                  <Link to="/settings" search={{ tab: 'knowledge-search' } as never} className="inline-flex items-center gap-1 text-xs text-muted hover:text-fg">
+                    <Sparkles className="size-3.5" aria-hidden /> {t('knowledgeSearchSettings')}
+                  </Link>
+                </div>
                 <Card className="px-4">
                   <CoverageList overview={overview.data} />
                 </Card>

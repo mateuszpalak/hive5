@@ -27,13 +27,12 @@ import type { ApiTokenInfo, OrgMembersResponse, OrgRole, Project, ProjectsRespon
 import { api } from '@/lib/api';
 import { usePresence } from '@/lib/hooks';
 import { coreKeys } from '@/lib/query';
-import { useSplashSound } from '@/lib/splash-sound';
 import { useTheme } from '@/lib/theme';
 import { parseUpdateChannel, UPDATE_CHANNEL_LABEL, UPDATE_CHANNELS, useUpdateChannel } from '@/lib/update-channel';
 import { useServerCapability } from '@/lib/server-contract';
 import { platform } from '@/platform';
 import type { SettingsCardSlot } from '@/module-api';
-import { Avatar, Badge, Button, Card, CardHeader, ConfirmDialog, Dialog, Input, NavTabs, PageHeader, Select, StatusMark, Switch, cn, personStatus, toast, type NavTabItem } from '@/ui';
+import { Avatar, Badge, Button, Card, CardHeader, ConfirmDialog, Dialog, Input, NavTabs, PageHeader, Select, StatusMark, cn, personStatus, toast, type NavTabItem } from '@/ui';
 import { settingsPanels } from './modules';
 import { settingsCardsFor } from './settings-cards';
 import { DeviceNotificationsCard, NotificationKindsCard, NotificationSoundCard } from './NotificationsSettings';
@@ -452,7 +451,6 @@ function TokensPanel() {
 function AppPanel() {
   const [changing, setChanging] = useState(false);
   const [checking, setChecking] = useState(false);
-  const [splashSound, setSplashSound] = useSplashSound();
   const [channel, setChannel] = useUpdateChannel();
   const channelId = useId();
   const { t } = settingsMessages.useT();
@@ -494,13 +492,6 @@ function AppPanel() {
               </div>
               {platform.kind === 'desktop' && (
                 <>
-                  <div className="flex items-start gap-3">
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-medium">{t('app.splashSound')}</p>
-                      <p className="text-sm text-muted">{t('app.splashSoundBody')}</p>
-                    </div>
-                    <Switch checked={splashSound} label={t('app.splashSoundToggle', { action: splashSound ? t('turnOff') : t('turnOn') })} onChange={setSplashSound} />
-                  </div>
                   <div className="flex flex-wrap items-start gap-3">
                     <div className="min-w-0 flex-1">
                       <label htmlFor={channelId} className="text-sm font-medium">
