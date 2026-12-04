@@ -1,5 +1,5 @@
 /*
- * W5. The person's chat look. `.chat-frame` (MessageList, the settings preview) carries
+ * W5 / D70. The person's chat look. `.chat-frame` (MessageList, the settings preview) carries
  * data-chat-layout / -text / -density / -wallpaper; MessageItem marks its parts with data-chat-*.
  * Plain (unlayered) CSS on purpose: it has to win over the Tailwind utilities on those parts.
  */
@@ -7,20 +7,20 @@
 /* ---- text size: message text only, never the rest of the app ------------------------------ */
 .chat-frame {
   --chat-text-size: 15px;
-  --chat-leading: 1.625;
-  --chat-leading-tighten: 0;
+  --chat-line: 23px;
+  --chat-line-tighten: 0px;
 }
 .chat-frame[data-chat-text='s'] {
   --chat-text-size: 14px;
-  --chat-leading: 1.55;
+  --chat-line: 21px;
 }
 .chat-frame[data-chat-text='l'] {
   --chat-text-size: 17px;
-  --chat-leading: 1.6;
+  --chat-line: 25px;
 }
 .chat-frame .chat-msg-text {
   font-size: var(--chat-text-size);
-  line-height: calc(var(--chat-leading) - var(--chat-leading-tighten));
+  line-height: calc(var(--chat-line) - var(--chat-line-tighten));
 }
 .chat-frame .chat-msg-text p {
   line-height: inherit;
@@ -30,12 +30,17 @@
   font-size: calc(var(--chat-text-size) + 1px);
 }
 
+/* the time of a grouped message of mine sits beside its bubble (bubbles only, see below) */
+.chat-frame [data-chat-part='hover-time'] {
+  display: none;
+}
+
 /* ---- density ---------------------------------------------------------------------------- */
 .chat-frame[data-chat-density='compact'] {
-  --chat-leading-tighten: 0.1;
+  --chat-line-tighten: 2px;
 }
 .chat-frame[data-chat-density='compact'] [data-chat-row] {
-  padding-top: 0.125rem;
+  padding-top: 0.0625rem;
   padding-bottom: 0;
 }
 .chat-frame[data-chat-density='compact'] [data-chat-row]:not([data-grouped]) {
@@ -64,17 +69,22 @@
   background-size: 15.01px 26px;
 }
 
-/* ---- bubbles ----------------------------------------------------------------------------- */
+/* ---- bubbles (the default look, D70) ----------------------------------------------------- */
+/*
+ * Neutral fills from the ink, like the hover / selected overlays: everyone else's bubble is the ink
+ * at ~6 %, mine a step stronger (and lighter in the dark theme). Honey stays for mentions, links and
+ * selection, never a bubble fill. No stroke, no shadow, radius 18.
+ */
 .chat-frame[data-chat-layout='bubbles'] {
-  --chat-bubble: var(--color-surface-2);
-  --chat-bubble-mine: var(--color-accent-soft);
-  --chat-bubble-mine-border: color-mix(in srgb, var(--color-accent) 28%, var(--color-border));
+  --chat-bubble: color-mix(in srgb, var(--color-fg) 6%, transparent);
+  --chat-bubble-mine: color-mix(in srgb, var(--color-fg) 10%, transparent);
   --chat-bubble-pad-y: 0.5rem;
   --chat-bubble-pad-x: 0.875rem;
 }
-/* on a wallpaper the other side's bubbles are paper-white so they lift off it */
+/* on a wallpaper the bubbles are opaque paper, so the text never sits on the pattern */
 .chat-frame[data-chat-layout='bubbles']:not([data-chat-wallpaper='none']) {
   --chat-bubble: var(--color-surface);
+  --chat-bubble-mine: color-mix(in srgb, var(--color-fg) 9%, var(--color-surface));
 }
 .chat-frame[data-chat-layout='bubbles'][data-chat-density='compact'] {
   --chat-bubble-pad-y: 0.3125rem;
@@ -88,24 +98,23 @@
 
 .chat-frame[data-chat-layout='bubbles'] [data-chat-part='content'] {
   flex: 1 1 auto;
-  max-width: min(44rem, 100%);
+  max-width: 85%;
+}
+.chat-frame[data-chat-layout='bubbles'] [data-chat-part='header'] {
+  padding-left: 0.25rem;
+  margin-bottom: 0.125rem;
 }
 .chat-frame[data-chat-layout='bubbles'] [data-chat-part='bubble'] {
   width: fit-content;
   max-width: 100%;
-  margin-top: 0.125rem;
   padding: var(--chat-bubble-pad-y) var(--chat-bubble-pad-x);
-  border: 1px solid var(--color-border);
   border-radius: 1.125rem;
   background-color: var(--chat-bubble);
-  box-shadow: var(--shadow-raised);
-}
-/* the first bubble of a group points at its author */
-.chat-frame[data-chat-layout='bubbles'] [data-chat-row]:not([data-grouped]) [data-chat-part='bubble'] {
-  border-top-left-radius: 0.375rem;
+  /* subtle ink would fall under 4.5:1 on the fill */
+  --color-subtle: var(--color-muted);
 }
 
-/* mine: right-aligned honey bubbles, no avatar or name (the time stays) */
+/* mine: right-aligned, no avatar or name (the time stays) */
 .chat-frame[data-chat-layout='bubbles'] [data-mine] > [data-chat-part='layout'] {
   flex-direction: row-reverse;
 }
@@ -114,7 +123,10 @@
   flex: 0 1 auto;
   flex-direction: column;
   align-items: flex-end;
-  max-width: min(44rem, 85%);
+}
+.chat-frame[data-chat-layout='bubbles'] [data-mine] [data-chat-part='header'] {
+  padding-right: 0.25rem;
+  padding-left: 0;
 }
 .chat-frame[data-chat-layout='bubbles'] [data-mine][data-editing] [data-chat-part='content'] {
   flex: 1 1 auto;
@@ -131,17 +143,14 @@
 }
 .chat-frame[data-chat-layout='bubbles'] [data-mine] [data-chat-part='bubble'] {
   background-color: var(--chat-bubble-mine);
-  border-color: var(--chat-bubble-mine-border);
-  /* subtle ink would fall under 4.5:1 on the dark honey tint */
-  --color-subtle: var(--color-muted);
 }
-.chat-frame[data-chat-layout='bubbles'] [data-mine]:not([data-grouped]) [data-chat-part='bubble'] {
-  border-top-left-radius: 1.125rem;
-  border-top-right-radius: 0.375rem;
+.chat-frame[data-chat-layout='bubbles'] [data-mine][data-grouped] [data-chat-part='hover-time'] {
+  display: block;
 }
+/* the actions float at the bubble's top corner: the right one for others, the left one for mine */
 .chat-frame[data-chat-layout='bubbles'] [data-mine] [data-chat-part='tools'] {
   right: auto;
-  left: 0.75rem;
+  left: -0.5rem;
 }
 .chat-frame[data-chat-layout='bubbles'] [data-mine][data-deleted] > div {
   justify-content: flex-end;

@@ -7,7 +7,7 @@ import { buildRows, firstUnreadId, type NameLookup } from '../format';
 import type { ChatMessage, Directory } from '../types';
 import { MessageItem, type MessageActions } from './MessageItem';
 import { jumpLabel, summarizeUnseen } from '../unseen';
-import { chatFrameProps, useChatAppearance } from '../appearance/appearance';
+import { CHAT_COLUMN, chatFrameProps, useChatAppearance } from '../appearance/appearance';
 import { chatComponentMessages } from './messages';
 
 const { t: tr } = chatComponentMessages;
@@ -195,7 +195,7 @@ export function MessageList(props: MessageListProps) {
   return (
     <div {...frame} className={cn('relative min-h-0 flex-1', frame.className)}>
       <div ref={scroller} onScroll={onScroll} className="h-full overflow-y-auto overscroll-contain scrollbar-thin" role="log" aria-live="polite" aria-label={tr('list.label')}>
-        <div className="flex min-h-full flex-col justify-end pb-2">
+        <div className={cn('flex min-h-full flex-col justify-end pb-2', inThread ? 'w-full' : CHAT_COLUMN)}>
           {hasMore ? (
             <div className="flex justify-center py-3">
               {loadingMore ? (
@@ -213,10 +213,9 @@ export function MessageList(props: MessageListProps) {
           {rows.map((row) => {
             if (row.type === 'day')
               return (
-                <div key={row.key} className="sticky top-0 z-10 flex items-center gap-3 px-4 py-2 md:px-5">
-                  <div className="h-px flex-1 bg-border" />
-                  <span className="rounded-full border border-border bg-surface px-3 py-0.5 text-xs font-medium text-muted first-letter:uppercase">{row.label}</span>
-                  <div className="h-px flex-1 bg-border" />
+                // D70: small muted text in the middle; a pill of the plane's own tone keeps it readable while it sticks
+                <div key={row.key} className="sticky top-0 z-10 flex justify-center px-4 pt-3 pb-1 md:px-5" data-chat-day="">
+                  <span className="rounded-full bg-bg px-2.5 py-0.5 text-xs font-medium text-muted first-letter:uppercase">{row.label}</span>
                 </div>
               );
             if (row.type === 'unread')

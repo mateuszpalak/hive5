@@ -325,7 +325,7 @@ function Tab(props: {
         onKeyDown={onKeyDown}
         onDoubleClick={onRename}
         className={cn(
-          'flex h-8 max-w-[11rem] items-center gap-1.5 rounded-lg px-2.5 text-[13px] whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-accent/60 md:max-w-[14rem]',
+          'flex h-8 max-w-[11rem] pointer-coarse:h-control-md items-center gap-1.5 rounded-lg px-2.5 text-[13px] whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-accent/60 md:max-w-[14rem]',
           // the active tab keeps room for its close button; other tabs show it over their end on hover
           onClose && selected && 'pr-8',
           selected ? 'font-semibold text-fg' : showUnread ? 'font-semibold text-fg' : 'font-medium text-muted hover:text-fg',

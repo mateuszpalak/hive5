@@ -1,8 +1,8 @@
-import { Fragment, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type Ref } from 'react';
-import { MessageSquareCode, SendHorizontal, Square, X } from 'lucide-react';
+import { Fragment, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type Ref } from 'react';
+import { ArrowUp, MessageSquareCode, Square, X } from 'lucide-react';
 import type { Attachment, Id } from '@hive/contracts';
 import { composerTokens, useComposerTokens, withTokens, ws, type ComposerToken } from '@/shell';
-import { Avatar, Button, cn, Kbd, StatusMark } from '@/ui';
+import { Avatar, Button, cn, StatusMark } from '@/ui';
 import { useMentionCandidates } from '../hooks';
 import { filesFromDataTransfer, hasFiles } from '../attachments/files';
 import { PendingAttachments } from '../attachments/PendingAttachments';
@@ -10,10 +10,11 @@ import { usePendingUploads } from '../attachments/usePendingUploads';
 import { activeMentionQuery, filterCandidates, insertMention, MENTION_GROUP_LABEL, toMarkup, type MentionCandidate, type PickedMention } from '../mentions';
 import { activeSlashQuery, filterCommands, parseSlash, type SlashCommand } from '../slash';
 import { AttachMenu } from './AttachMenu';
+import { ComposerHints } from './ComposerHints';
 import { SlashMenu } from './SlashMenu';
 import { chatComponentMessages } from './messages';
 
-const { t: tr, rich } = chatComponentMessages;
+const { t: tr } = chatComponentMessages;
 
 export interface ComposerProps {
   channelId: Id;
@@ -84,6 +85,7 @@ export function Composer({
   const withFiles = !initial;
   const uploads = usePendingUploads(channelId, draftKey);
   const [dragging, setDragging] = useState(false);
+  const hintId = useId();
 
   // eslint-disable-next-line react-hooks/exhaustive-deps -- uploads.add is the stable part of the uploads object
   useImperativeHandle(handleRef, () => ({ addFiles: (files) => withFiles && !disabled && uploads.add(files), focus: () => ref.current?.focus() }), [withFiles, disabled, uploads.add]);
@@ -339,9 +341,10 @@ export function Composer({
       )}
       <div
         className={cn(
-          // 7 px inset on every side around the button row makes the big input box (control-field: 44 px, 48 on touch)
-          'min-h-control-field rounded-xl border border-border-strong bg-surface p-[7px] shadow-raised transition-[border-color,box-shadow] duration-150 focus-within:border-accent focus-within:ring-[3px] focus-within:ring-ring/15',
-          disabled ? 'opacity-60' : 'hover:border-subtle/50',
+          // D70: one rounded field on the plane, a step lighter, with a faint stroke. The 7 px inset on every
+          // side around the button row makes the big input box (control-field: 44 px, 48 on touch)
+          'min-h-control-field rounded-4xl border border-border bg-surface p-[7px] transition-[border-color,box-shadow] duration-150 focus-within:border-border-strong focus-within:ring-[3px] focus-within:ring-ring/15',
+          disabled ? 'opacity-60' : 'hover:border-border-strong',
           dragging && 'border-accent bg-accent-soft/40 ring-2 ring-ring/25',
         )}
       >
@@ -357,7 +360,7 @@ export function Composer({
           />
         )}
         <div className="flex items-end gap-1">
-          {withFiles && <AttachMenu disabled={disabled} onFiles={uploads.add} />}
+          {withFiles && <AttachMenu disabled={disabled} onFiles={uploads.add} hints={<ComposerHints commands={!!commands?.length} files />} />}
           <textarea
             ref={ref}
             value={text}
@@ -365,6 +368,7 @@ export function Composer({
             disabled={disabled}
             placeholder={placeholder ?? tr('composer.placeholder')}
             aria-label={placeholder ?? tr('composer.field')}
+            {...(compact ? {} : { 'aria-describedby': hintId })}
             {...(slashOpen && slashOptions.length ? { 'aria-controls': 'composer-slash-menu', 'aria-activedescendant': `composer-slash-${activeIdx}` } : {})}
             onChange={(e) => {
               setText(e.target.value);
@@ -387,23 +391,25 @@ export function Composer({
               </Button>
             </div>
           ) : stopping ? (
-            <Button variant="outline" size="sm" aria-label={tr('composer.stop')} title={stop!.title} onClick={stop!.onStop} data-testid="composer-stop" className="shrink-0 px-2.5">
+            <Button variant="outline" size="sm" aria-label={tr('composer.stop')} title={stop!.title} onClick={stop!.onStop} data-testid="composer-stop" className="shrink-0 rounded-full px-2.5">
               <Square className="size-3 fill-current" aria-hidden />
               {tr('composer.stopShort')}
               <kbd className="hidden rounded border border-border bg-surface-2 px-1 font-mono text-[10px] leading-4 text-muted sm:inline">Esc</kbd>
             </Button>
           ) : (
+            // D70: a round send button, honey once there is something to send, muted until then
             <Button
               variant={canSend ? 'primary' : 'ghost'}
-              size="icon-sm"
+              size="icon"
               aria-label={tr('composer.send')}
               title={withFiles && uploads.uploading ? tr('composer.waitForFiles') : tr('composer.sendTitle')}
               loading={sending}
               disabled={!canSend}
               onClick={() => void submit()}
-              className="shrink-0"
+              data-testid="composer-send"
+              className={cn('shrink-0 rounded-full', !canSend && 'bg-hover text-subtle disabled:opacity-100')}
             >
-              <SendHorizontal className="size-4" />
+              <ArrowUp className="size-4" strokeWidth={2.25} />
             </Button>
           )}
         </div>
@@ -413,12 +419,10 @@ export function Composer({
           {tr('composer.drop')}
         </div>
       )}
+      {/* D70: the keyboard hints live in the "+" menu; screen readers get them with the field */}
       {!compact && (
-        <p className="mt-1 hidden px-1 text-[11px] text-subtle md:block">
-          {rich('composer.hint', { enter: <Kbd>Enter</Kbd>, shift: <Kbd>Shift</Kbd>, enter2: <Kbd>Enter</Kbd>, at: <Kbd>@</Kbd> })}
-          {commands?.length ? rich('composer.hintCommands', { slash: <Kbd>/</Kbd> }) : null}
-          {tr('composer.hintMarkdown')}
-          {withFiles ? tr('composer.hintFiles') : ''}
+        <p id={hintId} className="sr-only">
+          {tr('composer.hintSpoken')}
         </p>
       )}
     </div>

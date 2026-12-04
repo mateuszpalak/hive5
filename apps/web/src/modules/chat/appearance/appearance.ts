@@ -25,6 +25,12 @@ export function useChatAppearance(): [ChatAppearance, (patch: Partial<ChatAppear
 }
 
 /**
+ * D70: the readable column the conversation sits in (messages, the typing line, the composer, the
+ * cards pinned above the messages): ~736 px, centred on the content plane.
+ */
+export const CHAT_COLUMN = 'mx-auto w-full max-w-[46rem]';
+
+/**
  * Attributes of the box that holds the messages: appearance.css reads them (layout, text size,
  * density) and the wallpaper is painted on the box itself, so it stays put while messages scroll.
  */

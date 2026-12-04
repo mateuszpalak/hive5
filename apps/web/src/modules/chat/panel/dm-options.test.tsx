@@ -105,7 +105,7 @@ describe('DmOptions (PLQ-465)', () => {
     expect(within(reply).queryByRole('combobox')).toBeNull();
     const look = screen.getByRole('region', { name: 'Wygląd rozmowy' });
     // the defaults when nothing is set
-    expect(within(look).getByText('Płasko · Średni tekst · Komfortowo · Brak')).toBeTruthy();
+    expect(within(look).getByText('Dymki · Średni tekst · Komfortowo · Brak')).toBeTruthy();
     expect(within(look).getByRole('link', { name: 'Zmień w Ustawieniach → Wygląd' }).getAttribute('href')).toBe('/settings?tab=appearance');
     expect(screen.queryByRole('radiogroup')).toBeNull();
     expect(updateSettings).not.toHaveBeenCalled();

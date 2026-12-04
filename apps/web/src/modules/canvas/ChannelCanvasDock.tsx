@@ -26,11 +26,11 @@ export function ChannelCanvasButton({ channelId, className }: { channelId: Id; c
   return (
     <Button
       variant={open ? 'secondary' : 'ghost'}
-      size="icon-sm"
+      size="icon"
       aria-label={open ? t('closeChannelDocument') : t('openChannelDocument')}
       aria-pressed={open}
       title={t('channelDocument')}
-      className={cn('relative', className)}
+      className={cn('relative', !open && 'text-muted', className)}
       onClick={() => canvasPanel.toggle(channelId)}
     >
       <FileText className="size-4" />

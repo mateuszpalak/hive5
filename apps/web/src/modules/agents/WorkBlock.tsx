@@ -134,11 +134,12 @@ function WorkBlock({ runId, streaming }: { runId: string; streaming: boolean }) 
   if (summary.steps === 0) return null;
 
   return (
-    <div className="mt-1 max-w-2xl" data-testid="agent-work-block">
+    // D70: a quiet card in the transcript: the faint stroke, radius 12, 13 px, no shadow; the summary line folds the steps
+    <div className="mt-1.5 w-full max-w-2xl overflow-hidden rounded-xl border border-border-faint text-[13px]" data-testid="agent-work-block">
       <SummaryLine summary={summary} active={active} open={open} now={now} panelId={panelId} onToggle={() => setOpen((o) => !o)} />
       <Announcer summary={summary} active={active} />
       <Collapse open={open}>
-        <div id={panelId} className="mt-1 rounded-lg border border-border bg-surface px-1 py-1 shadow-sm">
+        <div id={panelId} className="border-t border-border-faint px-1 py-1">
           {activityQ.isLoading && !rows.length ? (
             <p className="flex items-center gap-2 px-2 py-1.5 text-xs text-muted">
               <Spinner className="size-3.5" label={tr('work.loadingSteps')} /> {tr('work.loadingSteps')}…
@@ -153,7 +154,7 @@ function WorkBlock({ runId, streaming }: { runId: string; streaming: boolean }) 
           ) : (
             <Steps runId={runId} rows={rows} now={now} />
           )}
-          <div className="flex items-center justify-between gap-3 border-t border-border px-2 pt-1.5 pb-1 text-xs">
+          <div className="flex items-center justify-between gap-3 border-t border-border-faint px-2 pt-1.5 pb-1 text-xs">
             <span className="text-subtle tabular-nums">{tr('work.start', { time: clockTime(summary.startedAt) })}</span>
             <span className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
               {/* PLQ-431: the live changes of the worktree, with line comments for the agent */}
@@ -212,15 +213,15 @@ function SummaryLine({ summary: s, active, open, now, panelId, onToggle }: { sum
       onClick={onToggle}
       title={open ? tr('work.collapse') : tr('work.expand')}
       className={cn(
-        '-ml-1.5 inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-md px-1.5 py-0.5 text-left text-xs text-muted transition-colors',
-        'hover:bg-surface-2 hover:text-fg aria-expanded:bg-surface-2 aria-expanded:text-fg',
+        'flex w-full min-w-0 items-center gap-1.5 px-3 py-2 text-left text-[13px] text-muted transition-colors duration-150 pointer-coarse:min-h-control-md',
+        'hover:bg-hover hover:text-fg aria-expanded:text-fg',
       )}
     >
       <StateIcon active={active} blocked={blocked} failed={failed} cancelled={cancelled} errors={s.errors} />
       {lead ? (
         <span className="min-w-0 truncate">
           <span className="font-medium text-fg">{lead.verb}</span>
-          {lead.object && <span className="font-mono text-[11.5px]"> {lead.object}</span>}
+          {lead.object && <span className="font-mono text-xs"> {lead.object}</span>}
         </span>
       ) : (
         <span className="min-w-0 truncate font-medium text-fg">{headline}</span>
@@ -237,7 +238,7 @@ function SummaryLine({ summary: s, active, open, now, panelId, onToggle }: { sum
       {failed && <Sep className="text-danger">{tr('work.failed')}</Sep>}
       {cancelled && <Sep>{tr('work.cancelled')}</Sep>}
       {time && <Sep className="tabular-nums">{time}</Sep>}
-      <ChevronRight className={cn('size-3.5 shrink-0 text-subtle transition-transform duration-150', open && 'rotate-90')} aria-hidden />
+      <ChevronRight className={cn('ml-auto size-3.5 shrink-0 text-subtle transition-transform duration-150', open && 'rotate-90')} aria-hidden />
     </button>
   );
 }
@@ -248,8 +249,8 @@ function PrivateWorkLine({ summary: s, active, now }: { summary: AgentRunWorkSum
   const cancelled = !active && s.status === 'cancelled';
   const time = shortDuration(spanMs(s.startedAt, active ? null : s.finishedAt, now));
   return (
-    <div className="mt-1 max-w-2xl" data-testid="agent-work-private">
-      <p className="-ml-1.5 inline-flex max-w-full min-w-0 items-center gap-1.5 px-1.5 py-0.5 text-xs text-muted" title={tr('work.privateHint')}>
+    <div className="mt-1.5 w-full max-w-2xl" data-testid="agent-work-private">
+      <p className="flex min-w-0 items-center gap-1.5 rounded-xl border border-border-faint px-3 py-2 text-[13px] text-muted" title={tr('work.privateHint')}>
         <StateIcon active={active} blocked={false} failed={failed} cancelled={cancelled} errors={0} />
         <span className="min-w-0 truncate font-medium text-fg">{active ? tr('work.working') : time ? tr('work.worked', { time }) : tr('work.workedNoTime')}</span>
         {failed && <Sep className="text-danger">{tr('work.failed')}</Sep>}
