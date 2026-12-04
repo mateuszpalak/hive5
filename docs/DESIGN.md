@@ -2,6 +2,51 @@
 
 Short, enforceable rules for the shared design layer (`apps/web/src/styles.css`, `apps/web/src/ui/*`).
 The look itself is honey gold, plush felt bees, warm paper neutrals; these rules keep it calm.
+Density, type, surfaces and motion follow a code editor / a chat app (D68): compact on desktop, touch-sized on
+touch screens, flat surfaces with hairline strokes.
+
+## Type
+
+- UI text is the **system face** (`font-sans`: SF Pro on Apple, Segoe UI Variable on Windows), nothing
+  to load. **Nunito** (`font-display`) is the brand face, only for brand moments: the splash, login
+  and first run, empty states, mascot moments (profile cards). Page titles, section and card headings
+  are `font-sans`, semibold.
+- The scale (size / line height, set in `styles.css`, so the Tailwind classes already use it):
+
+  | Class | Size | Use |
+  | --- | --- | --- |
+  | `text-2xs` | 10 / 12 | tiny counters |
+  | `text-xs` | 11 / 14 | meta: times, counts, hints, chips |
+  | `text-sm` | 13 / 18 | **UI body** (the page default) |
+  | `text-base` | 15 / 22 | reading text |
+  | `text-lg` | 17 / 22 | card / dialog titles that need weight |
+  | `text-xl` | 19 / 26 | page titles |
+  | `text-2xl` / `text-3xl` | 22 / 28, 26 / 32 | rare large titles |
+
+- Tracking tightens slightly with size (-0.005 em at 13 px to -0.022 em at 26 px); don't add `tracking-*`
+  to body text. Chat message text has its own size (15 px by default, S / M / L in Appearance).
+- Weights: 400 body, 500 labels and buttons, 600 headings. `tabular-nums` wherever numbers tick.
+
+## Surfaces and strokes
+
+- **No shadows on resting surfaces.** Cards, rows and lists are flat: `bg-surface` + a hairline
+  `border-border`. `shadow-raised` is `none`; only floating layers keep a shadow (`shadow-lifted` for
+  drag overlays and popovers, `shadow-pop` for menus, dialogs and the palette).
+- **Strokes are the ink at a low alpha** (`color-mix` with `--color-fg`), so they stay warm and sit
+  right on every surface: `border-border-faint` (~5 %), `border-border` (~9 %, the default),
+  `border-border-strong` (~16 %, inputs and outline buttons).
+- **Hover and selection are overlays of the ink**: `bg-hover` (~6 %) for a row or a ghost control
+  under the pointer, `bg-selected` (~8 %) for the selected row. A clickable card answers with a
+  stronger stroke and the hover overlay, and presses in slightly; it does not lift.
+- **The sidebar follows the theme.** In light mode it is one step darker than the page (the ink at
+  ~4.5 % over `bg`), in dark mode it stays near-black; there is no border between it and the content.
+  The sidebar, the phone drawer and the top bar carry `.chrome`: there `text-white`, `bg-white/5`,
+  `border-white/10` mean "the chrome's strongest ink" (`--color-sidebar-ink`) and its overlays, so the
+  same markup works on both. The Notice Island stays a dark pill in both themes.
+- **Radii:** `rounded-xs` 2, `sm` 4, `md` 6, `lg` 8 (controls), `xl` 12 (cards, grouped lists),
+  `2xl` 14 (dialogs), `3xl` 16 (menus, whose rows are 32 px with a 10 px radius), `4xl` 20; chat
+  bubbles 18.
+- Colours are unchanged by this (D68): the palette, honey and the warm neutrals stay as they are.
 
 ## State lives in a chip, never in the card
 
@@ -20,18 +65,25 @@ The look itself is honey gold, plush felt bees, warm paper neutrals; these rules
 
 ## Three control heights
 
-Every clickable control is one of three heights, defined once in `styles.css`:
+Every clickable control is one of three heights, defined once in `styles.css` (D68). The values
+depend on the pointer: compact with a mouse (`pointer: fine`), touch-sized on touch screens
+(`pointer: coarse`), so nothing tappable is under 40 px there.
 
-| Token | Height | Use |
-| --- | --- | --- |
-| `--control-sm` (`h-control-sm`) | 32 px | dense toolbars, filters, secondary actions in rows |
-| `--control-md` (`h-control-md`) | 40 px | the default: buttons, inputs, selects, tabs |
-| `--control-lg` (`h-control-lg`) | 48 px | the screen's main action, the chat composer, the command palette |
+| Token | Mouse | Touch | Use |
+| --- | --- | --- | --- |
+| `--control-sm` (`h-control-sm`) | 24 px | 40 px | dense toolbars, filters, secondary actions in rows |
+| `--control-md` (`h-control-md`) | 28 px | 40 px | the default: buttons, inputs, selects, pill tabs and filters |
+| `--control-lg` (`h-control-lg`) | 32 px | 48 px | the screen's main action, underline tab bars |
+| `--control-field` (`min-h-control-field`) | 44 px | 48 px | the big input boxes: the chat composer, the command palette |
 
-- `Button` (`sm` / `md` / `lg`, `icon-sm` / `icon`), `Input` / `Select` (`controlSize`) and `Tabs`
-  (underline = md, pill = sm) already follow it. Don't set `h-7` / `h-8` / `h-9` on them; pick a size.
-- On touch screens (`pointer: coarse`) `sm` grows to 40 px, so nothing tappable is under 40 px.
-- Pills (`rounded-full`) are for non-clickable labels; clickable chips use `h-control-sm`.
+- `Button` (`sm` / `md` / `lg`, `icon-sm` / `icon`), `Input` / `Select` (`controlSize`) and `Tabs` /
+  `NavTabs` (underline = lg on a mouse and md on touch, pill = md) already follow it. Don't set
+  `h-7` / `h-8` / `h-9` on them; pick a size. Icons in controls are 14 to 16 px (`size-3.5` / `size-4`).
+- The touch values come from the tokens themselves (a `pointer: coarse` media query in `styles.css`),
+  so a component needs no `pointer-coarse:` override to stay tappable.
+- Menu rows are 32 px (40 on touch).
+- Pills (`rounded-full`) are for non-clickable labels; clickable chips use `h-control-sm`. (A later
+  PR of D68 revisits pill filters and tabs.)
 
 ## The search and filter row of a list view
 
@@ -43,14 +95,14 @@ actions: `<SectionToolbar>` from `@/ui` (`ui/SectionToolbar.tsx`). Don't build a
   whose list scrolls in its own box puts the toolbar above that box. The row's max width matches the
   list below it (`width`: `narrow` 3xl, `medium` 5xl, `wide` 6xl by default, `full`).
 - **Search on the left:** `search={{ value, onChange, placeholder, label, hint? }}` renders
-  `SearchField`: `h-control-sm` (40 px on touch), a magnifier, the placeholder **"Search
+  `SearchField`: `h-control-sm` (24 px, 40 on touch), a magnifier, the placeholder **"Search
   &lt;things&gt;…"** (`Search agents…`, PL `Szukaj agentów…`), a clear button while there is text, and
   Esc clears it (a second Esc on the empty field goes on to the dialog or page). A longer explanation
   of what the search looks at goes into `hint` (the tooltip), not the placeholder. It is 20 rem wide
   at most on sm+ and takes the row on a phone.
 - **Filters after it, actions on the right:** `filters` (`Select controlSize="sm"`, pill `Tabs`, a
   search mode) and `actions` (`Button size="sm"` / `icon-sm`, a "…" `Menu`, a result count).
-  Everything is 32 px (40 on touch) and wraps at narrow widths; nothing scrolls sideways.
+  Everything is `h-control-sm` (24 px, 40 on touch) and wraps at narrow widths; nothing scrolls sideways.
 - **A second row:** `below` for active filter chips or a note about the search; it disappears when
   it renders nothing.
 - The view keeps its own behaviour: what the text filters, the debounce, the URL params (`?q=`,
@@ -74,13 +126,20 @@ actions: `<SectionToolbar>` from `@/ui` (`ui/SectionToolbar.tsx`). Don't build a
 
 ## Motion: everything that opens also closes smoothly
 
-One set of tokens in `styles.css`, used everywhere:
+One set of tokens in `styles.css`, used everywhere (D68). Durations: `--motion-instant` 50 ms,
+`--motion-fast` 100, `--motion-normal` 150, `--motion-slow` 200, `--motion-slower` 300,
+`--motion-drawer` 500. Curves: `ease-sharp` `cubic-bezier(.165, .84, .44, 1)` (most UI),
+`ease-drawer` `cubic-bezier(.32, .72, 0, 1)` (sheets and drawers), `ease-heavy`
+`cubic-bezier(.645, .045, .355, 1)` (symmetric, large moves).
 
 | Token | Value | Use |
 | --- | --- | --- |
-| `--motion-enter` + `ease-enter` | 200 ms, decelerating (`--ease-out-pop`) | something arrives: dialog, menu, popover, sheet, toast, tooltip |
-| `--motion-exit` + `ease-exit` | 140 ms, accelerating (`cubic-bezier(0.4, 0, 1, 1)`) | it leaves: faster than it came |
-| `--motion-layout` + `ease-layout` | 220 ms (`--ease-out-soft`) | a size changes: sidebar width, folds |
+| `--motion-enter` + `ease-enter` | 200 ms (slow), `ease-sharp` | something arrives: dialog, menu, popover, toast, tooltip |
+| `--motion-exit` + `ease-exit` | 150 ms (normal), accelerating (`cubic-bezier(0.4, 0, 1, 1)`) | it leaves: faster than it came |
+| `--motion-layout` + `ease-layout` | 200 ms (slow), `ease-sharp` | a size changes: sidebar width, folds |
+| `--motion-drawer` + `ease-drawer` | 500 ms | a phone sheet or a drawer comes in from an edge |
+
+- A pressed `Button` scales to 0.98 (not under reduced motion); a pressed clickable card to 0.995.
 
 - Overlays use `usePresence(open)` from `@/ui` (it keeps the element mounted until its exit
   animation ends) plus a `motion-*` utility with `data-state`: `motion-fade` (backdrops,

@@ -4,27 +4,11 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
- * Fonts: self-hosted (the desktop app must work offline), latin + latin-ext only (Polish).
- * Inter (UI text) and Nunito (display: page titles, section headings, wordmark), both variable
- * weight, SIL Open Font License 1.1; see src/assets/fonts/*-OFL.txt.
+ * Fonts (D68): UI text uses the platform's system face (SF Pro on Apple, Segoe UI Variable on
+ * Windows), so nothing to load. Nunito is self-hosted (the desktop app must work offline), latin +
+ * latin-ext only (Polish), variable weight, SIL Open Font License 1.1 (src/assets/fonts/Nunito-OFL.txt);
+ * it is the brand face, only for brand moments (`font-display`).
  */
-@font-face {
-  font-family: 'Inter';
-  font-style: normal;
-  font-display: swap;
-  font-weight: 100 900;
-  src: url('./assets/fonts/inter-latin-ext-wght-normal.woff2') format('woff2-variations');
-  unicode-range:
-    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
-}
-@font-face {
-  font-family: 'Inter';
-  font-style: normal;
-  font-display: swap;
-  font-weight: 100 900;
-  src: url('./assets/fonts/inter-latin-wght-normal.woff2') format('woff2-variations');
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
 @font-face {
   font-family: 'Nunito';
   font-style: normal;
@@ -47,13 +31,15 @@
  * Design tokens. Use semantic utilities in modules: bg-surface, bg-surface-2, text-fg, text-muted,
  * border-border, bg-accent, text-accent-fg, ring-ring … (they switch automatically in dark mode).
  *
- * Elevation: shadow-raised (resting cards) < shadow-lifted (hover) < shadow-pop (menus, dialogs).
- * Type: font-sans (Inter) for everything; font-display (Nunito) only for page titles, section
- * headings and the wordmark. `tabular-nums` wherever numbers are compared or tick (counters, stats, times).
+ * Elevation (D68): resting cards and lists are flat (shadow-raised is none); only floating layers
+ * keep a shadow: shadow-lifted (drag overlays, popovers) < shadow-pop (menus, dialogs, palette).
+ * Type (D68): font-sans (the system UI face) for everything; font-display (Nunito) only for brand
+ * moments (first run, login, empty states, mascot moments). `tabular-nums` wherever numbers are
+ * compared or tick (counters, stats, times).
  */
 @theme {
-  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --font-display: 'Nunito', 'Inter', ui-rounded, ui-sans-serif, system-ui, sans-serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --font-display: 'Nunito', ui-rounded, -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 
   /* warm paper neutrals (light) */
@@ -61,15 +47,32 @@
   --color-surface: #ffffff;
   --color-surface-2: #f4f1ea;
   --color-surface-3: #e9e4da;
-  --color-sidebar: #18160f;
-  --color-sidebar-fg: #d3cec3;
-  --color-sidebar-muted: #979082;
-  --color-sidebar-hover: #24211a;
-  --color-sidebar-active: #302c23;
+  /*
+   * The sidebar and the window chrome follow the theme (D68): in light mode one step darker than
+   * the page (the page ink at 4 % over bg), with no border between them and the content; hover and
+   * the selected row are the ink at ~6 % / ~9 %, mixed solid so drag overlays stay opaque.
+   * `sidebar-ink` is the strongest text on it (white in dark mode); inside `.chrome` the white /
+   * black utilities the sidebar markup uses (text-white, bg-white/5, border-white/10) resolve to it.
+   */
+  --color-sidebar: color-mix(in srgb, #1c1914 4.5%, #f7f5f0);
+  --color-sidebar-fg: color-mix(in srgb, #1c1914 86%, #f7f5f0);
+  --color-sidebar-muted: #625b4f;
+  --color-sidebar-hover: color-mix(in srgb, #1c1914 6%, var(--color-sidebar));
+  --color-sidebar-active: color-mix(in srgb, #1c1914 9%, var(--color-sidebar));
+  --color-sidebar-ink: #1c1914;
   --color-fg: #1c1914;
   --color-muted: #625b4f;
   --color-subtle: #736b5e;
-  --color-border: #e6e0d4;
+  /*
+   * Strokes and overlays (D68): the page ink at a low alpha, so they stay warm and sit right on
+   * every surface. border = the default stroke; border-strong for inputs that need an edge;
+   * hover / selected for row and ghost-control backgrounds.
+   */
+  --color-border: color-mix(in srgb, var(--color-fg) 9%, transparent);
+  --color-border-faint: color-mix(in srgb, var(--color-fg) 5%, transparent);
+  --color-border-strong: color-mix(in srgb, var(--color-fg) 16%, transparent);
+  --color-hover: color-mix(in srgb, var(--color-fg) 6%, transparent);
+  --color-selected: color-mix(in srgb, var(--color-fg) 8%, transparent);
   --color-ring: #c97a08;
   --color-accent: #f59e0b;
   --color-accent-hover: #a14a06;
@@ -109,22 +112,62 @@
   --color-waiting-ink: #8a4306;
 
   /*
-   * W4. The control ruler: every clickable control is one of three heights. sm (32) dense toolbars,
-   * filters and secondary actions; md (40) the default for buttons, inputs, selects and tabs; lg (48)
-   * the screen's main action and the chat composer. On touch screens (pointer: coarse) sm grows to
-   * md so nothing tappable is under 40 px. Use `h-control-*`, `size-control-*`, `min-h-control-*`.
+   * W4 / D68. The control ruler: every clickable control is one of three heights. With a mouse
+   * (pointer: fine): sm 24 (dense toolbars, filters, actions in rows), md 28 (the default for buttons,
+   * inputs, selects and tabs), lg 32 (the screen's main action). On touch screens (pointer: coarse,
+   * see the media query under @theme) sm and md are 40 and lg 48, so nothing tappable is under 40 px.
+   * `field` is the big input box (chat composer, command palette): 44, 48 on touch.
+   * Use `h-control-*`, `size-control-*`, `min-h-control-*`.
    */
-  --control-sm: 2rem;
-  --control-md: 2.5rem;
-  --control-lg: 3rem;
+  --control-sm: 1.5rem;
+  --control-md: 1.75rem;
+  --control-lg: 2rem;
+  --control-field: 2.75rem;
   --spacing-control-sm: var(--control-sm);
   --spacing-control-md: var(--control-md);
   --spacing-control-lg: var(--control-lg);
+  --spacing-control-field: var(--control-field);
 
-  --radius-xl: 0.875rem;
+  /*
+   * Type scale (D68, size / line height): 2xs 10/12, xs 11/14 (meta), sm 13/18 (UI body, the
+   * default), base 15/22 (reading text), lg 17/22, xl 19/26, 2xl 22/28, 3xl 26/32. Slightly
+   * negative tracking that grows with the size, as the system face expects.
+   */
+  --text-2xs: 0.625rem;
+  --text-2xs--line-height: 0.75rem;
+  --text-xs: 0.6875rem;
+  --text-xs--line-height: 0.875rem;
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.125rem;
+  --text-sm--letter-spacing: -0.005em;
+  --text-base: 0.9375rem;
+  --text-base--line-height: 1.375rem;
+  --text-base--letter-spacing: -0.01em;
+  --text-lg: 1.0625rem;
+  --text-lg--line-height: 1.375rem;
+  --text-lg--letter-spacing: -0.014em;
+  --text-xl: 1.1875rem;
+  --text-xl--line-height: 1.625rem;
+  --text-xl--letter-spacing: -0.018em;
+  --text-2xl: 1.375rem;
+  --text-2xl--line-height: 1.75rem;
+  --text-2xl--letter-spacing: -0.021em;
+  --text-3xl: 1.625rem;
+  --text-3xl--line-height: 2rem;
+  --text-3xl--letter-spacing: -0.022em;
 
-  /* elevation: warm-tinted shadows so light mode doesn't read as clinical grey */
-  --shadow-raised: 0 1px 2px rgb(60 42 10 / 0.05), 0 1px 1px rgb(60 42 10 / 0.03);
+  /* radii (D68): rounded-xs 2, sm 4, md 6, lg 8, xl 12, 2xl 14, 3xl 16 (menus), 4xl 20 */
+  --radius-xs: 0.125rem;
+  --radius-sm: 0.25rem;
+  --radius-md: 0.375rem;
+  --radius-lg: 0.5rem;
+  --radius-xl: 0.75rem;
+  --radius-2xl: 0.875rem;
+  --radius-3xl: 1rem;
+  --radius-4xl: 1.25rem;
+
+  /* elevation: warm-tinted shadows for floating layers only; resting cards are flat (D68) */
+  --shadow-raised: none;
   --shadow-lifted: 0 10px 24px -12px rgb(60 42 10 / 0.22), 0 2px 6px rgb(60 42 10 / 0.06);
   --shadow-pop: 0 18px 40px -12px rgb(60 42 10 / 0.25), 0 3px 8px rgb(60 42 10 / 0.07);
   /*
@@ -139,22 +182,28 @@
   --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
   /* quick settle for popovers: decelerates, never overshoots */
   --ease-out-pop: cubic-bezier(0.16, 1, 0.3, 1);
+  /* D68 curves: sharp (most UI), drawer (sheets and drawers sliding in), heavy (symmetric, big moves) */
+  --ease-sharp: cubic-bezier(0.165, 0.84, 0.44, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-heavy: cubic-bezier(0.645, 0.045, 0.355, 1);
 
   /*
-   * Motion tokens (one set for the whole app; utilities below and `ui/motion.tsx`):
-   *   enter  ~200 ms, decelerating (things arrive and settle);
-   *   exit   ~140 ms, accelerating (things get out of the way faster than they came);
-   *   layout ~220 ms for size changes (sidebar width, folds), same curve both ways.
+   * Motion tokens (one set for the whole app; utilities below and `ui/motion.tsx`). Durations live
+   * in :root below (instant 50, fast 100, normal 150, slow 200, slower 300, drawer 500 ms):
+   *   enter  200 ms (slow), ease-sharp (things arrive and settle);
+   *   exit   150 ms (normal), accelerating (things get out of the way faster than they came);
+   *   layout 200 ms (slow), ease-sharp, for size changes (sidebar width, folds), same curve both ways;
+   *   drawer 500 ms, ease-drawer, for sheets and drawers coming in from an edge.
    * Reduced motion: the global rule at the end of this file cuts every animation and transition
    * to 1 ms, and the `motion-*` utilities drop their movement, so state changes are instant.
    */
-  --ease-enter: var(--ease-out-pop);
+  --ease-enter: var(--ease-sharp);
   --ease-exit: cubic-bezier(0.4, 0, 1, 1);
-  --ease-layout: var(--ease-out-soft);
+  --ease-layout: var(--ease-sharp);
 
   --animate-fade-in: fade-in var(--motion-enter) var(--ease-enter);
   --animate-pop-in: pop-in var(--motion-enter) var(--ease-enter);
-  --animate-rise-in: rise-in 320ms var(--ease-out-soft) backwards;
+  --animate-rise-in: rise-in var(--motion-slower) var(--ease-sharp) backwards;
   @keyframes fade-in {
     from {
       opacity: 0;
@@ -197,10 +246,15 @@
   --color-sidebar-muted: #8a8377;
   --color-sidebar-hover: #1b1915;
   --color-sidebar-active: #27241e;
+  --color-sidebar-ink: #ffffff;
   --color-fg: #eeeae3;
   --color-muted: #a59e92;
   --color-subtle: #8c8579;
-  --color-border: #2b2823;
+  --color-border: color-mix(in srgb, var(--color-fg) 11%, transparent);
+  --color-border-faint: color-mix(in srgb, var(--color-fg) 6%, transparent);
+  --color-border-strong: color-mix(in srgb, var(--color-fg) 18%, transparent);
+  --color-hover: color-mix(in srgb, var(--color-fg) 7%, transparent);
+  --color-selected: color-mix(in srgb, var(--color-fg) 10%, transparent);
   --color-ring: #fbbf24;
   --color-accent-hover: #fbbf24;
   --color-accent-soft: #33260b;
@@ -221,7 +275,7 @@
   --color-status-idle: #6f695f;
   --color-waiting-soft: #3a2a0c;
   --color-waiting-ink: #f6c35e;
-  --shadow-raised: 0 1px 0 rgb(255 255 255 / 0.035) inset, 0 1px 2px rgb(0 0 0 / 0.4);
+  --shadow-raised: none;
   --shadow-lifted: 0 1px 0 rgb(255 255 255 / 0.05) inset, 0 14px 30px -12px rgb(0 0 0 / 0.75), 0 2px 6px rgb(0 0 0 / 0.35);
   --shadow-pop: 0 1px 0 rgb(255 255 255 / 0.05) inset, 0 24px 48px -12px rgb(0 0 0 / 0.75), 0 4px 12px rgb(0 0 0 / 0.45);
   --color-accent-felt: #e9a032;
@@ -231,17 +285,55 @@
   color-scheme: dark;
 }
 
+/* W4 / D68: on touch screens nothing tappable is under 40 px */
+@media (pointer: coarse) {
+  :root {
+    --control-sm: 2.5rem;
+    --control-md: 2.5rem;
+    --control-lg: 3rem;
+    --control-field: 3rem;
+  }
+}
+
+/*
+ * The theme-following window chrome (D68): the docked sidebar, the phone drawer and the top bar
+ * carry `.chrome`. Their markup uses white / black for "the strongest ink" and its alpha overlays
+ * (text-white, bg-white/5, border-white/10, bg-black/20); here those resolve to the chrome's ink,
+ * so the same markup works on the light and the dark sidebar.
+ */
+.chrome {
+  --color-white: var(--color-sidebar-ink);
+  --color-black: var(--color-surface);
+}
+/*
+ * The Notice Island stays a dark pill in both themes (DESIGN.md "Notice Island"): in light mode
+ * it gets the dark chrome palette back.
+ */
+:root:not(.dark) .notice-island {
+  --color-sidebar: #18160f;
+  --color-sidebar-fg: #d3cec3;
+  --color-sidebar-muted: #979082;
+  --color-sidebar-hover: #24211a;
+  --color-sidebar-active: #302c23;
+  --color-sidebar-ink: #ffffff;
+}
+
 /*
  * Page atmosphere behind routed pages ("the hive comes alive"): large, soft felt-like honeycomb cells
  * (a faint warm fill per cell + a soft seam), strongest at the edges and in empty space, veiled to
  * almost nothing in the reading area so text contrast never depends on it. Plus two warm glows.
  */
 :root {
-  /* motion durations (see the motion tokens in @theme) */
-  --motion-enter: 200ms;
-  --motion-exit: 140ms;
-  --motion-layout: 220ms;
-  --surface-sheen: linear-gradient(180deg, rgb(255 255 255 / 0.6), rgb(255 255 255 / 0) 48px);
+  /* motion durations (D68; curves in @theme) */
+  --motion-instant: 50ms;
+  --motion-fast: 100ms;
+  --motion-normal: 150ms;
+  --motion-slow: 200ms;
+  --motion-slower: 300ms;
+  --motion-drawer: 500ms;
+  --motion-enter: var(--motion-slow);
+  --motion-exit: var(--motion-normal);
+  --motion-layout: var(--motion-slow);
   --honeycomb: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='45.033' height='78' viewBox='0 0 45.033 78'%3E%3Cpath d='M22.517 1.5 43.733 13.75v24.5L22.517 50.5 1.3 38.25v-24.5z' fill='rgba(214,150,40,0.045)'/%3E%3Cpath d='M22.517 0 45.033 13v26L22.517 52 0 39V13zM22.517 52v26' fill='none' stroke='rgba(166,104,14,0.16)' stroke-width='1.5' stroke-linejoin='round'/%3E%3C/svg%3E");
   --page-glow: radial-gradient(1100px 420px at 88% -140px, rgb(251 191 36 / 0.16), transparent 70%), radial-gradient(900px 520px at -8% 112%, rgb(234 150 30 / 0.1), transparent 70%);
   /* reading veil: the comb fades out where content lives (centre-top) and breathes at the edges */
@@ -251,7 +343,6 @@
   --honeycomb-veil: radial-gradient(ellipse 62% 58% at 50% 34%, var(--color-bg) 0%, color-mix(in srgb, var(--color-bg) 82%, transparent) 46%, transparent 100%);
 }
 .dark {
-  --surface-sheen: linear-gradient(180deg, rgb(255 255 255 / 0.03), rgb(255 255 255 / 0) 64px);
   --honeycomb: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='45.033' height='78' viewBox='0 0 45.033 78'%3E%3Cpath d='M22.517 1.5 43.733 13.75v24.5L22.517 50.5 1.3 38.25v-24.5z' fill='rgba(251,191,36,0.022)'/%3E%3Cpath d='M22.517 0 45.033 13v26L22.517 52 0 39V13zM22.517 52v26' fill='none' stroke='rgba(251,191,36,0.085)' stroke-width='1.5' stroke-linejoin='round'/%3E%3C/svg%3E");
   --page-glow: radial-gradient(1100px 420px at 88% -140px, rgb(251 191 36 / 0.09), transparent 70%), radial-gradient(900px 520px at -8% 112%, rgb(234 150 30 / 0.06), transparent 70%);
 }
@@ -264,23 +355,20 @@
   }
   body {
     @apply bg-bg text-fg font-sans antialiased;
+    /* D68: 13 px UI body (text-sm), the system face's own tracking */
+    font-size: var(--text-sm);
+    line-height: var(--text-sm--line-height);
+    letter-spacing: var(--text-sm--letter-spacing);
     -webkit-tap-highlight-color: transparent;
-    /* Inter: tailed `l` (tells l / I / 1 apart in ids and channel names) + rounded quotes & commas */
-    font-feature-settings: 'cv05', 'ss03';
     text-rendering: optimizeLegibility;
   }
   /*
-   * Display face for page titles (h1) and section headings (h2) everywhere; other headings opt in with
-   * `font-display`. Plain selectors (not :where) so h1 beats preflight's `font-weight: inherit`;
-   * utilities on the element still win (Markdown headings stay font-sans).
+   * Page titles (h1) and section headings (h2) are the UI face, semibold (D68); brand moments opt in
+   * to Nunito with `font-display`. Plain selectors (not :where) so h1 beats preflight's
+   * `font-weight: inherit`; utilities on the element still win.
    */
   h1 {
-    font-family: var(--font-display);
-    font-weight: 750;
-    letter-spacing: -0.01em;
-  }
-  h2 {
-    font-family: var(--font-display);
+    font-weight: 600;
   }
   :where(time, kbd) {
     font-variant-numeric: tabular-nums;
@@ -333,30 +421,23 @@
   }
 
   /*
-   * Elevated surface convention: any `rounded-xl|2xl border bg-surface` panel (Card and the many
-   * hand-rolled cards in modules) gets the sheen + resting elevation. :where() keeps specificity at 0,
-   * so explicit shadow-* / bg-* utilities on the element still win.
+   * Surface convention (D68): any `rounded-xl|2xl border bg-surface` panel (Card and the many
+   * hand-rolled cards in modules) is flat: a hairline stroke, no shadow. A clickable one answers the
+   * pointer with a stronger stroke and the hover overlay, and presses in slightly. :where() keeps
+   * specificity at 0, so explicit shadow-* / bg-* utilities on the element still win.
    */
-  :where(.rounded-xl, .rounded-2xl):where(.border.bg-surface) {
-    background-image: var(--surface-sheen);
-    box-shadow: var(--shadow-raised);
-  }
-  /* clickable cards: gentle lift on hover, settle on press */
   :where(a, button):where(.rounded-xl, .rounded-2xl):where(.border.bg-surface) {
     transition:
-      translate 180ms var(--ease-out-soft),
-      box-shadow 180ms var(--ease-out-soft),
-      border-color 150ms ease,
-      background-color 150ms ease;
+      border-color var(--motion-normal) var(--ease-sharp),
+      background-color var(--motion-normal) var(--ease-sharp),
+      scale var(--motion-fast) var(--ease-sharp);
   }
   :where(a, button):where(.rounded-xl, .rounded-2xl):where(.border.bg-surface):hover {
-    translate: 0 -1px;
-    box-shadow: var(--shadow-lifted);
+    border-color: var(--color-border-strong);
+    background-image: linear-gradient(var(--color-hover), var(--color-hover));
   }
   :where(a, button):where(.rounded-xl, .rounded-2xl):where(.border.bg-surface):active {
-    translate: 0 0;
-    box-shadow: var(--shadow-raised);
-    transition-duration: 60ms;
+    scale: 0.995;
   }
 
   /* staggered entrance for card grids and lists inside the routed page */
@@ -682,13 +763,13 @@
     animation-duration: 120ms !important;
   }
 }
-/* a phone sheet from the bottom edge */
+/* a phone sheet from the bottom edge (drawer timing, D68) */
 @utility motion-sheet {
   --motion-x: 0px;
   --motion-y: 100%;
   --motion-scale: 1;
   &:not([data-state='closed']) {
-    animation: motion-in var(--motion-enter) var(--ease-enter) both;
+    animation: motion-in var(--motion-drawer) var(--ease-drawer) both;
   }
   &[data-state='closed'] {
     animation: motion-out var(--motion-exit) var(--ease-exit) both;
@@ -707,7 +788,7 @@
   --motion-y: 0px;
   --motion-scale: 1;
   &:not([data-state='closed']) {
-    animation: motion-in var(--motion-enter) var(--ease-enter) both;
+    animation: motion-in var(--motion-drawer) var(--ease-drawer) both;
   }
   &[data-state='closed'] {
     animation: motion-out var(--motion-exit) var(--ease-exit) both;
@@ -726,7 +807,7 @@
   --motion-y: 0px;
   --motion-scale: 1;
   &:not([data-state='closed']) {
-    animation: motion-in var(--motion-enter) var(--ease-enter) both;
+    animation: motion-in var(--motion-drawer) var(--ease-drawer) both;
   }
   &[data-state='closed'] {
     animation: motion-out var(--motion-exit) var(--ease-exit) both;
@@ -801,10 +882,10 @@ details[open] > :not(summary) {
   animation: none;
 }
 ::view-transition-old(hive-page) {
-  animation: 120ms ease-out both vt-fade-out;
+  animation: var(--motion-fast) ease-out both vt-fade-out;
 }
 ::view-transition-new(hive-page) {
-  animation: 220ms var(--ease-out-soft) 40ms both vt-rise-in;
+  animation: var(--motion-slow) var(--ease-sharp) 40ms both vt-rise-in;
 }
 @keyframes vt-fade-out {
   to {
@@ -833,8 +914,8 @@ details[open] > :not(summary) {
   ::view-transition-new(*) {
     animation: none !important;
   }
-  :where(a, button):where(.rounded-xl, .rounded-2xl):where(.border.bg-surface):hover {
-    translate: none;
+  :where(a, button):where(.rounded-xl, .rounded-2xl):where(.border.bg-surface):active {
+    scale: none;
   }
 }
 
@@ -887,6 +968,8 @@ details[open] > :not(summary) {
  */
 .on-chrome {
   --color-fg: #ffffff;
+  --color-border: rgb(255 255 255 / 0.12);
+  --color-hover: rgb(255 255 255 / 0.08);
   --color-muted: var(--color-sidebar-fg);
   --color-subtle: var(--color-sidebar-muted);
   --color-surface-2: var(--color-sidebar-hover);

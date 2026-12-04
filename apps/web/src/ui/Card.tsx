@@ -9,7 +9,7 @@ export function CardHeader({ title, description, actions, className }: { title: 
   return (
     <div className={cn('flex flex-wrap items-start gap-3 border-b border-border px-4 py-3', className)}>
       <div className="min-w-0 flex-1">
-        <h3 className="font-display text-[15px] font-bold">{title}</h3>
+        <h3 className="text-sm font-semibold">{title}</h3>
         {description && <p className="mt-0.5 text-sm text-muted">{description}</p>}
       </div>
       {actions}

@@ -119,7 +119,7 @@ export function Shell() {
       </a>
       <TopBar collapsed={collapsed} onToggleSidebar={toggleCollapsed} />
       <div className="flex min-h-0 flex-1">
-        <div className="hidden h-full text-sidebar-fg md:flex">
+        <div className="chrome hidden h-full text-sidebar-fg md:flex">
           <Sidebar active={active} collapsed={collapsed} />
         </div>
         {drawerPresence.mounted && (

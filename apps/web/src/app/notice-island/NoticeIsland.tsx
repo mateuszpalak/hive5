@@ -284,7 +284,7 @@ export function NoticeIsland() {
               open ? 'md:w-[min(28rem,calc(100vw-2rem))]' : 'md:w-auto md:max-w-[min(26rem,calc(100vw-2rem))]',
             )}
           >
-            <div className="on-chrome flex h-control-md shrink-0 items-center gap-1 pr-1">
+            <div className="on-chrome flex h-10 shrink-0 items-center gap-1 pr-1">
               <button
                 ref={pillRef}
                 type="button"

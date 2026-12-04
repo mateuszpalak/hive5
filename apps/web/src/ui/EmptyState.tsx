@@ -51,7 +51,7 @@ export function EmptyState({ icon, illustration, illustrationAlt, size = 'md', t
     <div className={cn('flex flex-col items-center justify-center gap-3 px-6 py-12 text-center', illustration != null && size !== 'sm' && 'gap-4', size === 'sm' && 'gap-2 py-6', className)}>
       {art ? <div className="mb-1">{art}</div> : icon && <div className="grid size-12 place-items-center rounded-2xl bg-surface-2 text-muted [&>svg]:size-6">{icon}</div>}
       <div className="space-y-1">
-        <h3 className={cn('font-semibold text-balance', size === 'sm' ? 'text-sm' : 'text-base')}>{title}</h3>
+        <h3 className={cn('font-display font-bold text-balance', size === 'sm' ? 'text-sm' : 'text-base')}>{title}</h3>
         {description && <p className={cn('mx-auto max-w-sm text-pretty text-muted', size === 'sm' ? 'text-xs' : 'text-sm')}>{description}</p>}
       </div>
       {action}

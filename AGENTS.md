@@ -156,9 +156,9 @@ These are decided (see `docs/decisions.md`). Code that touches them keeps them t
 - **Amber means only "waiting for a person"**: `tone="waiting"` and the `waiting-*` tokens.
   Everything else that needs attention is `tone="warning"` (neutral chip, caution icon).
 - Honey (`accent`) is the brand: primary button, selection, unread counters, focus rings.
-- **Three control heights**: `h-control-sm` 32 px, `h-control-md` 40 px (default),
-  `h-control-lg` 48 px. Use the `Button` / `Input` / `Select` / `Tabs` sizes; no `h-7/h-8/h-9`.
-  On touch screens nothing tappable is under 40 px.
+- **Three control heights** (D68): with a mouse `h-control-sm` 24 px, `h-control-md` 28 px
+  (default), `h-control-lg` 32 px; on touch screens 40 / 40 / 48, so nothing tappable is under
+  40 px. Use the `Button` / `Input` / `Select` / `Tabs` sizes; no `h-7/h-8/h-9`.
 - Use `@/ui` components and Tailwind tokens from `styles.css`; no hard-coded hex colours. Light and
   dark themes both work; every page works at phone width; respect `prefers-reduced-motion`.
 - Things that need me while I'm elsewhere go to the Notice Island, not to a toast.
