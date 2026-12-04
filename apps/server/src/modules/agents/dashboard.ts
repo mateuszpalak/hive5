@@ -31,7 +31,7 @@ export function agentsDashboard(
       const approvals = await db<
         { id: Id; runId: Id; kind: 'tool' | 'request'; tool: string | null; input: unknown; title: string; detail: string; createdAt: string; agentName: string; projectId: Id | null }[]
       >`
-        SELECT ap.id, ap.run_id, ap.kind, ap.tool, ap.input, ap.title, ap.detail, ap.created_at, a.name AS agent_name, r.context ->> 'projectId' AS project_id
+        SELECT ap.id, ap.run_id, ap.kind, ap.tool, ap.input, ap.title, ap.detail, ap.created_at, a.name AS agent_name, r.project_id
         FROM agent_approvals ap JOIN agents a ON a.id = ap.agent_id JOIN agent_runs r ON r.id = ap.run_id
         WHERE ap.org_id = ${q.orgId} AND ap.status = 'pending' AND ap.acting_user_id = ${q.userId}
         ORDER BY ap.created_at DESC LIMIT 50`;
@@ -65,13 +65,13 @@ export function agentsDashboard(
       // PLQ-607 (D66 c1): runs of tasks, workflows and automations show that they ended;
       // the result (or error) snippet only to the run's participants
       const finished = await db<{ id: Id; status: string; result: string | null; error: string | null; finishedAt: string; agentName: string; projectId: Id | null; mine: boolean }[]>`
-        SELECT r.id, r.status, left(r.result, 200) AS result, left(r.error, 200) AS error, r.finished_at, a.name AS agent_name, r.context ->> 'projectId' AS project_id,
+        SELECT r.id, r.status, left(r.result, 200) AS result, left(r.error, 200) AS error, r.finished_at, a.name AS agent_name, r.project_id,
                (r.acting_user_id = ${q.userId} OR r.executor_user_id IS NOT DISTINCT FROM ${q.userId}::uuid) AS mine
         FROM agent_runs r JOIN agents a ON a.id = r.agent_id
         WHERE r.org_id = ${q.orgId} AND r.finished_at > now() - interval '3 days' AND NOT (r.context ? 'ownerCommand')
           AND (r.acting_user_id = ${q.userId} OR r.executor_user_id = ${q.userId}
                OR r.context ? 'workflowRunId' OR r.context ? 'automationId' OR r.context ? 'taskId')
-          ${q.projectId ? db`AND r.context ->> 'projectId' = ${q.projectId}` : db``}
+          ${q.projectId ? db`AND r.project_id = ${q.projectId}` : db``}
         ORDER BY r.finished_at DESC LIMIT 20`;
       const activity: DashboardActivityItem[] = finished.map((r) => ({
         key: `agent_run:${r.id}`,

@@ -9,7 +9,8 @@ import type { ModuleContext, Queryable } from '../../sdk.ts';
  * - the acting user (it ran on their account, with their private memories; the payer, D9);
  * - the executor of a handed-off run (PLAN §5a);
  * - for a run from a private conversation (DM / group DM): the conversation's members (D11);
- * - anyone `runSharedWith` grants (the run sharing of PLQ-604 PR 3 extends that one hook).
+ * - anyone the run is shared with (`runSharedWith`, PLQ-615): a person, or the readers of a channel;
+ *   never for a DM / group DM run.
  *
  * Nobody else reads it: not org admins, not the agent's owner, not the readers of the channel the
  * agent answered in (its reply stays a channel message, the work behind it does not), and no
@@ -51,14 +52,45 @@ export function runParticipants(run: { actingUserId: Id; executorUserId?: Id | n
   return [...new Set([run.actingUserId, ...(run.executorUserId ? [run.executorUserId] : [])])];
 }
 
-/**
- * THE hook for explicit grants of a run's content beyond its participants. PLQ-604 PR 3 ("Share"
- * a run with a person or a channel, migration 285) answers it from its table; until then nobody is
- * granted anything. Every content check goes through it (routes, live topic, summaries,
- * automation triggers), so extending this one function is enough.
- */
-export async function runSharedWith(_db: Queryable, _run: RunAccessTarget, _userId: Id): Promise<boolean> {
+/** who a run is shared with (PLQ-615, `agent_run_shares`): people, and channels whose readers read it */
+export interface RunShareTargets {
+  userIds: Set<Id>;
+  channelIds: Id[];
+}
+
+/** the share targets of several runs in one query (runs without a share are absent) */
+export async function loadRunShareTargets(db: Queryable, runIds: Id[]): Promise<Map<Id, RunShareTargets>> {
+  const out = new Map<Id, RunShareTargets>();
+  if (runIds.length === 0) return out;
+  const rows = await db<{ runId: Id; sharedWithUserId: Id | null; channelId: Id | null }[]>`
+    SELECT run_id, shared_with_user_id, channel_id FROM agent_run_shares WHERE run_id = ANY(${[...new Set(runIds)]}::uuid[])`;
+  for (const r of rows) {
+    let t = out.get(r.runId);
+    if (!t) out.set(r.runId, (t = { userIds: new Set(), channelIds: [] }));
+    if (r.sharedWithUserId) t.userIds.add(r.sharedWithUserId);
+    if (r.channelId) t.channelIds.push(r.channelId);
+  }
+  return out;
+}
+
+/** does a share grant the user the run's content: a share with them, or with a channel they read now */
+export async function sharesGrant(targets: RunShareTargets | undefined, userId: Id, readsChannel: (channelId: Id) => Promise<boolean>): Promise<boolean> {
+  if (!targets) return false;
+  if (targets.userIds.has(userId)) return true;
+  for (const channelId of targets.channelIds) if (await readsChannel(channelId).catch(() => false)) return true;
   return false;
+}
+
+/**
+ * THE hook for explicit grants of a run's content beyond its participants (PLQ-615, "Share" a run
+ * with a person or a channel, migration 285). A person share grants that person; a channel share
+ * grants whoever reads that channel at the time of the check (so leaving the channel ends it).
+ * Every content check goes through it (routes, live topic, summaries, automation triggers). A run
+ * from a DM / group DM is never granted to anyone through it (D11, see `runAccessLevelWith`).
+ */
+export async function runSharedWith(db: Queryable, run: RunAccessTarget, userId: Id, readsChannel: (channelId: Id) => Promise<boolean> = async () => false): Promise<boolean> {
+  if (!run.id) return false;
+  return sharesGrant((await loadRunShareTargets(db, [run.id])).get(run.id), userId, readsChannel);
 }
 
 /** Can the user read the channel, and is it a private conversation (DM / group DM)? */
@@ -78,7 +110,8 @@ export async function runAccessLevelWith(run: RunAccessTarget, viewer: { userId:
   const ch = channelId ? await deps.checkChannel(viewer.userId, channelId).catch(() => ({ canRead: false, direct: true })) : null;
   // D11: the members of a private conversation read its runs
   if (ch?.direct && ch.canRead) return 'content';
-  if (deps.shared && (await deps.shared(run, viewer.userId).catch(() => false))) return 'content';
+  // PLQ-615: a share grants the content, never of a DM run (its content stays with its members, D11)
+  if (!ch?.direct && deps.shared && (await deps.shared(run, viewer.userId).catch(() => false))) return 'content';
   if (roleAtLeast(viewer.role, 'admin')) return 'usage';
   if (run.agentId && deps.agentOwner && (await deps.agentOwner(run.agentId).catch(() => null)) === viewer.userId) return 'usage';
   if (ch && !ch.direct && ch.canRead) return 'status';
@@ -115,20 +148,23 @@ async function channelAccess(chat: ChatService, userId: Id, channelId: Id): Prom
 
 /** Bound helper for one module context; caches channel and owner checks per call. */
 export function createRunAccess(ctx: Pick<ModuleContext, 'auth' | 'services' | 'db'>) {
-  const deps = (): RunAccessDeps => {
+  /** `runIds`: the runs of one check, whose shares are loaded in one query (lists) */
+  const deps = (runIds: Id[] = []): RunAccessDeps => {
     const channels = new Map<string, Promise<{ canRead: boolean; direct: boolean }>>();
     const owners = new Map<Id, Promise<Id | null>>();
+    let shares: Promise<Map<Id, RunShareTargets>> | null = null;
+    const checkChannel: ChannelReadCheck = (userId, channelId) => {
+      const key = `${userId}:${channelId}`;
+      let p = channels.get(key);
+      if (!p) {
+        const chat = ctx.services.optional('chat');
+        p = chat ? channelAccess(chat, userId, channelId) : Promise.resolve({ canRead: false, direct: true });
+        channels.set(key, p);
+      }
+      return p;
+    };
     return {
-      checkChannel: (userId, channelId) => {
-        const key = `${userId}:${channelId}`;
-        let p = channels.get(key);
-        if (!p) {
-          const chat = ctx.services.optional('chat');
-          p = chat ? channelAccess(chat, userId, channelId) : Promise.resolve({ canRead: false, direct: true });
-          channels.set(key, p);
-        }
-        return p;
-      },
+      checkChannel,
       agentOwner: (agentId) => {
         let p = owners.get(agentId);
         if (!p) {
@@ -137,9 +173,17 @@ export function createRunAccess(ctx: Pick<ModuleContext, 'auth' | 'services' | '
         }
         return p;
       },
-      shared: (run, userId) => runSharedWith(ctx.db, run, userId),
+      shared: async (run, userId) => {
+        if (!run.id) return false;
+        shares ??= loadRunShareTargets(ctx.db, runIds.includes(run.id) ? runIds : [...runIds, run.id]);
+        let targets = (await shares).get(run.id);
+        // a run outside the prefetched set (a single check): its own query
+        if (!targets && !runIds.includes(run.id)) targets = (await loadRunShareTargets(ctx.db, [run.id])).get(run.id);
+        return sharesGrant(targets, userId, async (channelId) => (await checkChannel(userId, channelId)).canRead);
+      },
     };
   };
+  const runIds = (runs: RunAccessTarget[]): Id[] => runs.flatMap((r) => (r.id ? [r.id] : []));
   const roleOf = async (userId: Id, orgId: Id, role: OrgRole | null | undefined) => (role === undefined ? await ctx.auth.getOrgRole(userId, orgId) : role);
 
   return {
@@ -153,13 +197,13 @@ export function createRunAccess(ctx: Pick<ModuleContext, 'auth' | 'services' | '
     },
     /** keep only the runs whose content the viewer may read (order preserved) */
     async filter<T extends RunAccessTarget>(userId: Id, runs: T[], role: OrgRole | null): Promise<T[]> {
-      const d = deps();
+      const d = deps(runIds(runs));
       const levels = await Promise.all(runs.map((r) => runAccessLevelWith(r, { userId, role }, d)));
       return runs.filter((_, i) => levels[i] === 'content');
     },
     /** each run the viewer may see at all, with what they may see of it (order preserved) */
     async levels<T extends RunAccessTarget>(userId: Id, runs: T[], role: OrgRole | null): Promise<{ run: T; level: Exclude<RunAccessLevel, 'none'> }[]> {
-      const d = deps();
+      const d = deps(runIds(runs));
       const levels = await Promise.all(runs.map((r) => runAccessLevelWith(r, { userId, role }, d)));
       return runs.flatMap((run, i) => {
         const level = levels[i]!;

@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { continueRunMode, type AuthTokenResponse, type Channel, type ChatService, type ContinueRunResponse, type Id, type Message } from '@hive/contracts';
+import { continueRunMode, type AuthTokenResponse, type Channel, type ChatService, type ContinueRunPreview, type ContinueRunResponse, type Id, type Message } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 import { changedFiles, continuationContext, continuationPrompt } from '../continue-run.ts';
@@ -242,6 +242,42 @@ describe('how a continuation runs', () => {
     const [after] = await t.db<{ status: string; revisionRunId: Id | null }[]>`SELECT status, revision_run_id FROM agent_result_reviews WHERE id = ${rev!.id}`;
     expect(after).toEqual({ status: 'revising', revisionRunId: res.body.run.id });
     await settled(agents().getHandle(res.body.run.id));
+  });
+});
+
+describe('how a continuation would go (GET, PLQ-613)', () => {
+  type PreviewReply = ContinueRunPreview & { error?: { code: string; key?: string } };
+  const preview = (token: string, runId: Id) => api<PreviewReply>('GET', `/api/agents/runs/${runId}/continue`, token);
+
+  it('tells the payer "same session", another reader "new session", a DM, a workflow step and a working run; refuses tokens and outsiders', async () => {
+    const runId = await finishedRun('Draft the release notes', bartek);
+    expect((await preview(bartek.token, runId)).body).toEqual({ runId, mode: 'same_session', payer: true, outsideWorkflow: false, direct: false });
+
+    // D66 (PLQ-607): another participant (a group DM member) gets a new session; a public channel
+    // reader who is no participant sees the status only, so cannot continue (404)
+    const group = channel('group_dm', [bartek.user.id, cezary.user.id]);
+    const inGroup = await finishedRun('Sum up the thread', bartek, group);
+    expect((await preview(cezary.token, inGroup)).body).toMatchObject({ mode: 'new_session', payer: false, direct: true });
+    const pub = channel('public', [bartek.user.id, cezary.user.id]);
+    const inChannel = await finishedRun('Sum up the channel', bartek, pub);
+    expect((await preview(cezary.token, inChannel)).status).toBe(404);
+
+    const dm = channel('dm', [bartek.user.id, cezary.user.id]);
+    const inDm = await finishedRun('hello', bartek, dm);
+    expect((await preview(bartek.token, inDm)).body).toMatchObject({ direct: true, payer: true });
+    expect((await preview(ala.token, inDm)).status).toBe(404);
+    expect((await preview(dorota.token, inDm)).status).toBe(404);
+
+    await t.db`UPDATE agent_runs SET context = context || ${t.db.json({ workflowRunId: crypto.randomUUID() })} WHERE id = ${runId}`;
+    expect((await preview(bartek.token, runId)).body.outsideWorkflow).toBe(true);
+    await t.db`UPDATE agent_runs SET status = 'running' WHERE id = ${runId}`;
+    expect((await preview(bartek.token, runId)).body.mode).toBeNull();
+    await t.db`UPDATE agent_runs SET status = 'succeeded' WHERE id = ${runId}`;
+
+    const token = await t.auth.createApiToken(bartek.user.id, 'script');
+    const byToken = await preview(token.token, runId);
+    expect(byToken.status).toBe(403);
+    expect(byToken.body.error?.key).toBe('runContinueAppOnly');
   });
 });
 

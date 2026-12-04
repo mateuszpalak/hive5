@@ -12,6 +12,7 @@ import { createLearning, registerLearningRoutes } from './learning.ts';
 import { pauseDecisions, pausedRunIds } from './limit-pause.ts';
 import { registerLimitRoutes } from './limit-routes.ts';
 import { registerPlanRoutes } from './plan-routes.ts';
+import { registerRunShareRoutes } from './run-shares.ts';
 import { planDecisions, planWaitingRunIds } from './plans.ts';
 import { createAutonomy } from './autonomy.ts';
 import { registerAutonomyRoutes } from './autonomy-routes.ts';
@@ -156,6 +157,8 @@ export async function register(ctx: ModuleContext): Promise<void> {
   registerLearningRoutes(ctx, learning);
   registerLimitRoutes(ctx, { runs, chains, flows: flowBudgets });
   registerPlanRoutes(ctx, { runs });
+  // PLQ-615 (D66 a2): "Share" a run with a person or a channel
+  registerRunShareRoutes(ctx);
   // PLQ-561 part 8: refused tool calls and "Approve and finish" (the clicker runs and pays, D9)
   registerToolRefusalRoutes(ctx, {
     start: async (agentId, o) => ({ runId: (await runs.start(agentId, o)).runId }),
