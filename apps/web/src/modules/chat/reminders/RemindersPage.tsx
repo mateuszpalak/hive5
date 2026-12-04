@@ -24,18 +24,18 @@ export function RemindersPage() {
   const actions = useReminderActions();
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-surface">
+    <div className="flex h-full min-h-0 flex-col">
       <PageHeader
-        icon={<BellRing />}
+        width="narrow"
         title={tr('page.title')}
         description={summary?.next ? tr('page.next', { when: formatRemindAt(summary.next) }) : tr('page.private')}
         actions={
-          <Button variant="primary" size="sm" icon={<Plus className="size-4" />} onClick={() => openReminderDialog({ mode: 'note' })}>
+          <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => openReminderDialog({ mode: 'note' })}>
             {tr('page.new')}
           </Button>
         }
       />
-      <div className="px-4 pt-3 sm:px-6">
+      <div className="mx-auto w-full max-w-3xl px-4 sm:px-6">
         <Tabs<Tab>
           value={current}
           onChange={setTab}
@@ -46,7 +46,7 @@ export function RemindersPage() {
           ]}
         />
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3 sm:px-6">
+      <div className="mx-auto min-h-0 w-full max-w-3xl flex-1 overflow-y-auto px-4 py-3 sm:px-6">
         {list.isLoading ? (
           <FullPageSpinner />
         ) : list.isError ? (
@@ -54,7 +54,7 @@ export function RemindersPage() {
         ) : !list.data?.reminders.length ? (
           <EmptyState icon={<AlarmClock />} {...empty(current)} />
         ) : (
-          <ul className="mx-auto max-w-3xl divide-y divide-border rounded-xl border border-border">
+          <ul className="divide-y divide-border rounded-xl border border-border">
             {list.data.reminders.map((r) => (
               <ReminderRow key={r.id} reminder={r} actions={actions} onDelete={() => setDeleting(r)} />
             ))}

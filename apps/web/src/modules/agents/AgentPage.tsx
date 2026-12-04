@@ -450,35 +450,38 @@ export function AgentPage() {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex flex-wrap items-center gap-3 border-b border-border bg-surface px-4 py-3 sm:px-6">
-        <AgentAvatar agent={agent} size="lg" withStatus live runId={activeRunId} />
-        {/* phones: the name keeps its room, the actions wrap to the next row */}
-        <div className="min-w-[min(12rem,60%)] flex-1">
-          <h1 className="truncate text-lg font-semibold">{agent.name}</h1>
-          {agentStatus(agent) ? (
-            <p className="flex text-sm text-fg">
-              <StatusText status={agentStatus(agent)} until />
-            </p>
-          ) : (
-            <p className="truncate text-sm text-muted">{agent.role || tr('agent')}</p>
+      {/* the page header pattern (flat, aligned with the content's max width); the live avatar is the mascot moment */}
+      <div data-page-header className="w-full shrink-0">
+        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-3 px-4 pt-4 sm:px-6 sm:pt-6">
+          <AgentAvatar agent={agent} size="lg" withStatus live runId={activeRunId} />
+          {/* phones: the name keeps its room, the actions wrap to the next row */}
+          <div className="min-w-[min(12rem,60%)] flex-1">
+            <h1 className="truncate text-lg sm:text-xl">{agent.name}</h1>
+            {agentStatus(agent) ? (
+              <p className="flex text-sm text-fg">
+                <StatusText status={agentStatus(agent)} until />
+              </p>
+            ) : (
+              <p className="truncate text-sm text-muted">{agent.role || tr('agent')}</p>
+            )}
+          </div>
+          {agent.disabledAt ? <Badge tone="danger">{tr('disabled')}</Badge> : <AgentStatusBadge status={agent.status} />}
+          {canManage && !agent.disabledAt && (
+            <Button variant="ghost" icon={<PowerOff className="size-4" />} loading={toggle.isPending} onClick={() => setDisabled(true)} title={tr('page.disableTitle')}>
+              <span className="hidden sm:inline">{tr('page.disable')}</span>
+            </Button>
           )}
-        </div>
-        {agent.disabledAt ? <Badge tone="danger">{tr('disabled')}</Badge> : <AgentStatusBadge status={agent.status} />}
-        {canManage && !agent.disabledAt && (
-          <Button variant="ghost" icon={<PowerOff className="size-4" />} loading={toggle.isPending} onClick={() => setDisabled(true)} title={tr('page.disableTitle')}>
-            <span className="hidden sm:inline">{tr('page.disable')}</span>
+          <PublishButton
+            kind="agent"
+            slug={agent.slug}
+            name={agent.name}
+            disabledReason={agent.source === 'marketplace' ? tr('page.fromMarketplace') : undefined}
+            build={() => agentPublishPayload(agent)}
+          />
+          <Button variant="outline" icon={<Pencil className="size-4" />} onClick={() => void navigate({ to: '/agents/$agentId/edit', params: { agentId: agent.id } })}>
+            <span className="hidden sm:inline">{tr('edit')}</span>
           </Button>
-        )}
-        <PublishButton
-          kind="agent"
-          slug={agent.slug}
-          name={agent.name}
-          disabledReason={agent.source === 'marketplace' ? tr('page.fromMarketplace') : undefined}
-          build={() => agentPublishPayload(agent)}
-        />
-        <Button variant="outline" icon={<Pencil className="size-4" />} onClick={() => void navigate({ to: '/agents/$agentId/edit', params: { agentId: agent.id } })}>
-          <span className="hidden sm:inline">{tr('edit')}</span>
-        </Button>
+        </div>
       </div>
       {agent.disabledAt && (
         <div role="status" className="flex flex-wrap items-center gap-3 border-b border-danger/30 bg-danger-soft/30 px-4 py-2.5 text-sm sm:px-6">

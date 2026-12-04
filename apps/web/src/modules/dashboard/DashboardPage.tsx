@@ -118,7 +118,6 @@ export function DashboardPage() {
   return (
     <div className="flex h-full flex-col">
       <PageHeader
-        icon={<LayoutDashboard />}
         title={t('page.title', { name: user.name.split(' ')[0] || user.email })}
         description={t('page.description')}
         actions={
@@ -150,9 +149,10 @@ export function DashboardPage() {
         // the Inbox draws its filter row under the tabs (SectionToolbar) and scrolls its own list
         <InboxView lead={lead} />
       ) : (
-        <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
-          {lead}
-          <>
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          {/* the padding sits inside the max width, so the cards line up with the page header */}
+          <div className="mx-auto w-full max-w-6xl p-4 sm:p-6">
+            {lead}
             {q.isLoading ? (
               <div className="flex justify-center p-10">
                 <Spinner />
@@ -181,7 +181,7 @@ export function DashboardPage() {
                 }
               />
             )}
-          </>
+          </div>
         </div>
       )}
     </div>

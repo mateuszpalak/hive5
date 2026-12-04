@@ -44,19 +44,18 @@ export function AutomationsPage() {
   return (
     <div className="flex h-full flex-col">
       <PageHeader
-        icon={<Zap />}
         title={tr('automations')}
         description={tr('routinesRunByASchedule')}
         actions={
           <>
             {hasRole('admin') && (
               <Link to="/settings" search={{ tab: 'automations-integrations' } as never} className="hidden sm:block">
-                <Button variant="ghost" size="sm" icon={<Settings2 className="size-4" />}>
+                <Button variant="ghost" icon={<Settings2 className="size-4" />}>
                   {tr('integrations')}
                 </Button>
               </Link>
             )}
-            <Button variant="primary" size="sm" icon={<Plus className="size-4" />} onClick={() => void navigate({ to: '/automations/new' })}>
+            <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => void navigate({ to: '/automations/new' })}>
               {tr('newAutomation')}
             </Button>
           </>

@@ -49,18 +49,18 @@ export function OrgProjectSwitcher({ variant }: { variant: 'bar' | 'panel' }) {
             type="button"
             aria-label={shellMessages.t('sidebar.org', { name: org.name })}
             className={cn(
-              'flex min-w-0 items-center text-left hover:bg-sidebar-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+              'flex min-w-0 items-center text-left hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
               bar ? 'h-7 gap-1.5 rounded-md px-1.5' : 'w-full gap-2.5 rounded-lg px-2 py-1.5',
             )}
           >
             <Logo className={bar ? 'size-5 shrink-0' : 'size-7 shrink-0'} />
-            <span className={cn('min-w-0 truncate font-display font-extrabold tracking-[-0.01em] text-white', bar ? 'max-w-40 text-sm' : 'flex-1 text-base')}>{org.name}</span>
+            <span className={cn('min-w-0 truncate font-display font-extrabold tracking-[-0.01em] text-sidebar-ink', bar ? 'max-w-40 text-sm' : 'flex-1 text-base')}>{org.name}</span>
             <ChevronsUpDown className={cn('shrink-0 text-sidebar-muted', bar ? 'size-3.5' : 'size-4')} aria-hidden />
           </button>
         )}
       />
       {bar && (
-        <span aria-hidden className="px-0.5 text-sm text-white/20">
+        <span aria-hidden className="px-0.5 text-sm text-sidebar-ink/20">
           /
         </span>
       )}
@@ -77,7 +77,7 @@ export function OrgProjectSwitcher({ variant }: { variant: 'bar' | 'panel' }) {
             type="button"
             aria-label={shellMessages.t('sidebar.project', { name: project?.name ?? shellMessages.t('sidebar.allProjects') })}
             className={cn(
-              'flex min-w-0 items-center gap-2 text-left text-sm text-sidebar-fg hover:bg-sidebar-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+              'flex min-w-0 items-center gap-2 text-left text-sm text-sidebar-fg hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
               bar ? 'h-7 rounded-md px-1.5' : 'w-full rounded-lg px-2 py-1',
             )}
           >
@@ -104,7 +104,7 @@ export function SearchButton({ variant }: { variant: 'bar' | 'panel' }) {
         aria-label={shellMessages.t('sidebar.search')}
         onClick={() => openCommandPalette('search')}
         className={cn(
-          'flex items-center gap-2 rounded-lg bg-white/5 text-left text-sm text-sidebar-muted transition-colors hover:bg-sidebar-hover hover:text-sidebar-fg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+          'flex items-center gap-2 rounded-lg bg-sidebar-ink/5 text-left text-sm text-sidebar-muted transition-colors hover:bg-hover hover:text-sidebar-fg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
           bar ? 'h-7 px-2 lg:w-56' : 'w-full px-2 py-1.5',
         )}
       >
@@ -183,17 +183,18 @@ function SectionRow({ item, active, open, collapsed, count }: SectionRowProps & 
         data-nav-item
         className={cn(
           ROW,
-          collapsed ? 'relative size-10 shrink-0 justify-center' : 'h-control-sm w-full gap-2.5 px-2',
+          collapsed ? 'relative size-control-lg shrink-0 justify-center' : 'h-control-md w-full gap-2 px-2',
           // an open section's own row stays light: its sub-item carries the selection
-          active ? (open ? 'font-semibold text-white hover:bg-sidebar-hover' : 'bg-sidebar-active font-semibold text-white') : 'text-sidebar-fg hover:bg-sidebar-hover hover:text-white',
+          active ? (open ? 'font-medium text-sidebar-ink hover:bg-hover' : 'bg-selected font-medium text-sidebar-ink') : 'text-sidebar-fg hover:bg-hover hover:text-sidebar-ink',
         )}
       >
-        <Icon className={cn('size-[18px] shrink-0', active ? 'text-accent' : 'text-sidebar-muted')} strokeWidth={active ? 2.25 : 2} aria-hidden />
+        {/* the active icon is honey ink (accent-hover, >=4.5:1 on the selected row in both themes), not the bright fill */}
+        <Icon className={cn('size-4 shrink-0', active ? 'text-accent-hover' : 'text-sidebar-muted')} aria-hidden />
         {collapsed ? (
           count > 0 && (
             <span
               aria-hidden
-              className="absolute -top-0.5 -right-0.5 h-4 min-w-4 rounded-full bg-accent px-1 text-center text-[10px] leading-4 font-semibold text-accent-fg tabular-nums ring-2 ring-sidebar"
+              className="absolute -top-1 -right-1 h-3.5 min-w-3.5 rounded-full bg-accent px-0.5 text-center text-2xs leading-3.5 font-semibold text-accent-fg tabular-nums ring-2 ring-sidebar"
             >
               {count > 99 ? '99+' : count}
             </span>
@@ -201,7 +202,7 @@ function SectionRow({ item, active, open, collapsed, count }: SectionRowProps & 
         ) : (
           <>
             <span className="min-w-0 flex-1 truncate">{item.label}</span>
-            <CountBadge count={count} className="h-[18px] min-w-[18px] px-1" />
+            <CountBadge count={count} tone="quiet" />
           </>
         )}
       </Link>
@@ -230,7 +231,7 @@ function SectionEntry({ item, active, collapsed }: { item: NavItem; active: bool
   return (
     <div>
       {row}
-      <div role="group" aria-label={item.label} className="mt-1 mb-3 ml-[17px] border-l border-white/10 pl-1.5">
+      <div role="group" aria-label={item.label} className="mt-1 mb-3 ml-4 border-l border-sidebar-ink/10 pl-1.5">
         <SectionBlocks blocks={blocks} />
       </div>
     </div>
@@ -243,7 +244,7 @@ function ConnectionWarning({ collapsed }: { collapsed: boolean }) {
   const label = shellMessages.t('sidebar.reconnecting');
   return (
     <NavTip tip={collapsed ? label : null}>
-      <span role="status" aria-label={label} className={cn('flex items-center text-sm text-warning', collapsed ? 'size-10 justify-center' : 'h-control-sm w-full gap-2.5 px-2')}>
+      <span role="status" aria-label={label} className={cn('flex items-center text-sm text-warning', collapsed ? 'size-control-lg justify-center' : 'h-control-md w-full gap-2 px-2')}>
         <WifiOff className="size-4 shrink-0 animate-pulse motion-reduce:animate-none" aria-hidden />
         {!collapsed && <span className="min-w-0 flex-1 truncate">{label}</span>}
       </span>
@@ -293,7 +294,7 @@ export function Sidebar({ active, collapsed }: { active: NavItem | null; collaps
   }, [active?.to, listRef]);
   const entry = (item: NavItem) => <SectionEntry key={item.to} item={item} active={active?.to === item.to} collapsed={iconsOnly} />;
   // full-width content while the column is (or is becoming) wide: clipped by the moving edge
-  const fixedWidth = !iconsOnly && 'w-68 shrink-0';
+  const fixedWidth = !iconsOnly && 'w-65 shrink-0';
   return (
     <div
       ref={rootRef}
@@ -302,7 +303,7 @@ export function Sidebar({ active, collapsed }: { active: NavItem | null; collaps
       onKeyDown={onNavKeyDown}
       className={cn(
         'flex h-full shrink-0 flex-col overflow-hidden text-sidebar-fg transition-[width] duration-(--motion-layout) ease-layout motion-reduce:transition-none',
-        collapsed ? 'w-14' : 'w-68',
+        collapsed ? 'w-14' : 'w-65',
       )}
     >
       <nav
@@ -314,10 +315,10 @@ export function Sidebar({ active, collapsed }: { active: NavItem | null; collaps
         <div className={cn('flex min-h-full flex-col', iconsOnly ? 'items-center gap-1' : 'gap-0.5')}>
           {MAIN_ITEMS.map(entry)}
           {/* Marketplace, Support, Settings: at the bottom while there is room, scrolled to otherwise */}
-          <div className={cn('mt-auto flex w-full flex-col border-t border-white/10 pt-2', iconsOnly ? 'items-center gap-1' : 'gap-0.5')}>{FOOTER_ITEMS.map(entry)}</div>
+          <div className={cn('mt-auto flex w-full flex-col pt-4', iconsOnly ? 'items-center gap-1' : 'gap-0.5')}>{FOOTER_ITEMS.map(entry)}</div>
         </div>
       </nav>
-      <div className={cn('flex shrink-0 flex-col gap-1 border-t border-white/10 p-2', fixedWidth, iconsOnly && 'items-center')}>
+      <div className={cn('flex shrink-0 flex-col gap-1 border-t border-sidebar-ink/8 p-2', fixedWidth, iconsOnly && 'items-center')}>
         <ConnectionWarning collapsed={iconsOnly} />
         <UserMenu collapsed={iconsOnly} />
       </div>
@@ -337,14 +338,14 @@ export function DrawerSidebar({ item, chat, state, className }: { item: NavItem 
   const own = sectionBlocks(item?.to);
   const [shownItem, blocks] = item && own.length ? [item, own] : chat ? [chat, sectionBlocks(chat.to)] : [null, []];
   return (
-    <aside aria-label={shellMessages.t('sidebar.panel')} data-state={state} className={cn('chrome flex h-full w-64 flex-col bg-sidebar text-sidebar-fg', className)}>
+    <aside aria-label={shellMessages.t('sidebar.panel')} data-state={state} className={cn('flex h-full w-64 flex-col bg-sidebar text-sidebar-fg', className)}>
       {/* macOS phone-width window: room for the traffic lights */}
       <div className="titlebar-inset" data-tauri-drag-region />
       <OrgProjectSwitcher variant="panel" />
       <SearchButton variant="panel" />
       {shownItem && blocks.length > 0 && (
         <>
-          <h2 className="truncate px-4 pt-3 pb-1 font-display text-[15px] font-extrabold tracking-[-0.01em] text-white">{shownItem.label}</h2>
+          <h2 className="truncate px-4 pt-3 pb-1 font-display text-[15px] font-extrabold tracking-[-0.01em] text-sidebar-ink">{shownItem.label}</h2>
           <nav
             ref={listRef}
             aria-label={shownItem.label}

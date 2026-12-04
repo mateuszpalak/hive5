@@ -87,7 +87,7 @@ function BarItem({
   const router = useRouter();
   const tipId = useId();
   const cls = cn(
-    'group/item relative inline-flex h-full shrink-0 items-center gap-1.5 px-2 whitespace-nowrap transition-colors duration-150 hover:bg-surface-2 hover:text-fg focus-visible:bg-surface-2 focus-visible:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [&_svg]:size-3.5 [&_svg]:shrink-0',
+    'group/item relative inline-flex h-full shrink-0 items-center gap-1.5 px-2 whitespace-nowrap transition-colors duration-150 hover:bg-hover hover:text-sidebar-fg focus-visible:bg-hover focus-visible:text-sidebar-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [&_svg]:size-3.5 [&_svg]:shrink-0',
     className,
   );
   const tipEl = (
@@ -128,7 +128,7 @@ function BarItem({
   );
 }
 
-const Divider = () => <span aria-hidden className="mx-0.5 h-3.5 w-px shrink-0 bg-border" />;
+const Divider = () => <span aria-hidden className="mx-0.5 h-3 w-px shrink-0 bg-border-faint" />;
 
 // ---- items -----------------------------------------------------------------------------------------
 
@@ -282,7 +282,7 @@ function ConnectionItem({
     >
       <span aria-hidden className={cn('size-2 shrink-0 rounded-full', DOT[state])} />
       <span>{CONNECTION_LABEL[state]}</span>
-      {state === 'online' && latencyMs !== null && <span className="text-subtle tabular-nums @max-3xl:hidden">{latencyMs} ms</span>}
+      {state === 'online' && latencyMs !== null && <span className="tabular-nums @max-3xl:hidden">{latencyMs} ms</span>}
       {syncing.length > 0 && (
         <span className="inline-flex items-center gap-1 text-status-working">
           <RefreshCw aria-hidden className="motion-safe:animate-spin [animation-duration:2.4s]" />
@@ -297,7 +297,7 @@ function ConnectionItem({
           </span>
         </span>
       )}
-      {serverVersion && <span className="text-subtle tabular-nums @max-4xl:hidden">v{serverVersion}</span>}
+      {serverVersion && <span className="tabular-nums @max-4xl:hidden">v{serverVersion}</span>}
       {summary.short && (
         <span data-testid="contract-mismatch" className={cn('inline-flex items-center gap-1', WARN_INK)}>
           <AlertTriangle aria-hidden />
@@ -509,7 +509,7 @@ export function StatusBar() {
       aria-label={statusBarMessages.t('menu.label')}
       data-status-bar
       onContextMenu={onContextMenu}
-      className="@container hidden h-6.5 shrink-0 items-stretch border-t border-border bg-surface px-1 text-xs text-muted select-none md:flex"
+      className="@container hidden h-6 shrink-0 items-stretch bg-sidebar px-1 text-xs text-sidebar-muted select-none md:flex"
     >
       <div className="flex min-w-0 items-center">{withDividers(left)}</div>
       <div className="ml-auto flex min-w-0 items-center">{withDividers(right)}</div>

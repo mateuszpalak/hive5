@@ -1,7 +1,7 @@
 import { useEffect, useId, useState, type MouseEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useRouterState } from '@tanstack/react-router';
-import { Bug, Copy, ExternalLink, Keyboard, LifeBuoy, Mail, RotateCcw } from 'lucide-react';
+import { Bug, Copy, ExternalLink, Keyboard, Mail, RotateCcw } from 'lucide-react';
 import type { SupportContact } from '@hive/contracts';
 import { openShortcutsHelp } from '@/lib/commands';
 import { useWsStatus } from '@/lib/hooks';
@@ -191,8 +191,9 @@ export function SupportPage() {
   const tab: SupportTab = useRouterState({ select: (s) => ((s.location.search as Record<string, unknown>)['tab'] === 'report' || s.location.hash === REPORT_ID ? 'report' : 'help') });
   return (
     <div className="flex h-full min-h-0 flex-col bg-surface">
-      <PageHeader icon={<LifeBuoy />} title={supportMessages.t('page.title')} description={supportMessages.t('page.description')} />
+      <PageHeader width="narrow" title={supportMessages.t('page.title')} description={supportMessages.t('page.description')} />
       <NavTabs<SupportTab>
+        width="narrow"
         label={supportMessages.t('page.title')}
         value={tab}
         items={[
@@ -200,8 +201,8 @@ export function SupportPage() {
           { id: 'report', label: supportMessages.t('nav.report'), icon: <Bug />, to: '/support', search: { tab: 'report' } },
         ]}
       />
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
-        <div className="mx-auto max-w-3xl space-y-4">
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto max-w-3xl space-y-4 p-4 sm:px-6">
           {tab === 'report' ? (
             <ReportCard serverVersion={health.data?.version ?? null} email={support?.email ?? null} />
           ) : (

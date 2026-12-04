@@ -49,9 +49,9 @@ export function HerdrLivePage() {
   const device = found?.device ?? null;
   const live = serverLive && device?.live === true;
   return (
-    <div className="flex h-full min-h-0 flex-col bg-surface">
+    <div className="flex h-full min-h-0 flex-col">
       <PageHeader
-        icon={<SquareTerminal />}
+        width="full"
         title={session ? sessionName(session) : t('session')}
         description={[session?.agent, session?.cwd, device?.deviceName].filter(Boolean).join(' · ') || undefined}
         actions={

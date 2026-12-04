@@ -53,13 +53,13 @@ export function shortcutTooltip(label: string, keys: string | undefined, isMac =
  */
 export function FormHeader({ title, description, status, onCancel, backLabel, cancelLabel, secondary, primary, actionsSlot, more }: FormHeaderProps) {
   return (
-    <div data-page-header data-form-header className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border bg-surface/85 px-3 py-3 backdrop-blur-md sm:gap-3 sm:px-6">
+    <div data-page-header data-form-header className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-3 py-3 sm:gap-3 sm:px-6">
       <Button variant="ghost" size="icon-sm" className="-ml-1" onClick={onCancel} aria-label={backLabel ?? uiMessages.t('form.back')} title={backLabel ?? uiMessages.t('form.back')}>
         <ArrowLeft className="size-4" />
       </Button>
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-2">
-          <h1 className="truncate text-xl leading-tight">{title}</h1>
+          <h1 className="truncate text-lg sm:text-xl">{title}</h1>
           {status}
         </div>
         {description && <p className="truncate text-sm text-muted">{description}</p>}
