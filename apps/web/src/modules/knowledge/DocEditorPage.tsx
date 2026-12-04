@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from '@tanstack/react-router';
-import { AlertTriangle, ArrowLeft, Columns2, Eye, Link2, PenLine, Save } from 'lucide-react';
+import { AlertTriangle, Columns2, Eye, Link2, PenLine, Save } from 'lucide-react';
 import type { KnowledgeDocType, KnowledgeScope } from '@hive/contracts';
-import { ApiError, useSession, useWsEvent } from '@/shell';
-import { Button, EmptyState, Field, FullPageSpinner, Input, Kbd, Markdown, Select, Tabs, cn, toast } from '@/ui';
+import { ApiError, useLeaveGuard, useSession, useWsEvent } from '@/shell';
+import { Button, EmptyState, Field, FormHeader, FullPageSpinner, Input, Markdown, Select, Tabs, cn, toast } from '@/ui';
 import { useDoc, useSaveDoc } from './api';
 import { DocPickerDialog, TagsInput, useSearchParams } from './components';
 import { TYPE_LABEL } from './labels';
@@ -83,13 +83,8 @@ function Editor({ existing }: { existing: DocDetail | undefined }) {
     [doc, title, body, type, scope, tags],
   );
 
-  // warn before closing the window with unsaved changes
-  useEffect(() => {
-    if (!dirty) return;
-    const onUnload = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener('beforeunload', onUnload);
-    return () => window.removeEventListener('beforeunload', onUnload);
-  }, [dirty]);
+  // leaving with unsaved changes asks first (D62)
+  const guard = useLeaveGuard(dirty);
 
   // someone else saved the doc while we are editing
   useWsEvent('knowledge.doc.changed', ({ doc: changed, change }) => {
@@ -122,6 +117,7 @@ function Editor({ existing }: { existing: DocDetail | undefined }) {
       {
         onSuccess: (saved) => {
           toast.success(doc ? tr('versionSaved', { version: saved.version }) : tr('documentCreated'));
+          guard.allowLeave();
           void navigate({ to: '/knowledge/doc/$docId', params: { docId: saved.id } as never, replace: !doc });
         },
         onError: (err) => {
@@ -136,7 +132,7 @@ function Editor({ existing }: { existing: DocDetail | undefined }) {
     );
   }
 
-  // Ctrl/Cmd+S saves
+  // Ctrl/Cmd+S saves (listed in the shortcuts help and the Save button's tooltip, D62)
   const submitRef = useRef(submit);
   submitRef.current = submit;
   useEffect(() => {
@@ -167,7 +163,6 @@ function Editor({ existing }: { existing: DocDetail | undefined }) {
   }
 
   const cancel = () => {
-    if (dirty && !window.confirm(tr('discardUnsavedChanges'))) return;
     if (doc) void navigate({ to: '/knowledge/doc/$docId', params: { docId: doc.id } as never });
     else void navigate({ to: '/knowledge' });
   };
@@ -191,21 +186,11 @@ function Editor({ existing }: { existing: DocDetail | undefined }) {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex shrink-0 items-center gap-2 border-b border-border bg-surface px-3 py-2 sm:px-6">
-        <Button variant="ghost" size="icon-sm" aria-label={tr('cancel')} onClick={cancel}>
-          <ArrowLeft className="size-4" />
-        </Button>
-        <h1 className="min-w-0 flex-1 truncate font-semibold">{doc ? tr('editDocument') : tr('newDocument')}</h1>
-        <span className="hidden text-xs text-subtle sm:inline">
-          <Kbd>Ctrl</Kbd> + <Kbd>S</Kbd>
-        </span>
-        <Button variant="ghost" onClick={cancel} className="hidden sm:inline-flex">
-          {tr('cancel')}
-        </Button>
-        <Button variant="primary" icon={<Save className="size-4" />} loading={save.isPending} disabled={!canSave} onClick={submit}>
-          {tr('save')}
-        </Button>
-      </header>
+      <FormHeader
+        title={doc ? tr('editDocument') : tr('newDocument')}
+        onCancel={cancel}
+        primary={{ label: doc ? tr('save') : tr('createDocument'), icon: <Save className="size-4" />, loading: save.isPending, disabled: !canSave, onClick: submit, shortcut: 'mod+s' }}
+      />
 
       {remoteVersion !== null && (
         <div role="alert" className="flex flex-wrap items-center gap-2 border-b border-border bg-accent-soft px-4 py-2 text-sm sm:px-6">
@@ -296,6 +281,7 @@ function Editor({ existing }: { existing: DocDetail | undefined }) {
         {...(doc ? { excludeId: doc.id } : {})}
         onPick={(d) => insertAtCursor(`[${d.title.replace(/[[\]]/g, '')}](/knowledge/doc/${d.id})`)}
       />
+      {guard.dialog}
     </div>
   );
 }

@@ -61,6 +61,7 @@ const detail = (over: Partial<CatalogItemDetail> = {}): CatalogItemDetail => ({
 });
 
 let search: Record<string, string> = {};
+let params: Record<string, string> = {};
 let admin = false;
 const navigate = vi.fn();
 const post = vi.fn();
@@ -88,13 +89,14 @@ const get = vi.fn(async (url: string): Promise<unknown> => {
     };
   }
   if (url === '/api/runners/devices') return { devices: [] };
+  if (url === '/api/agents/a1') return { agent: { id: 'a1', name: 'Ada', avatar: '🤖', role: 'Recenzent', ownerId: 'u1', authorId: 'u1', status: 'idle' } };
   throw new Error(`unexpected GET ${url}`);
 });
 
 vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => navigate,
   useSearch: () => search,
-  useParams: () => ({}),
+  useParams: () => params,
   Link: ({ children, to }: { children: unknown; to: string }) => <a href={to}>{children as never}</a>,
 }));
 vi.mock('@/shell', async () => ({
@@ -114,9 +116,11 @@ vi.mock('@/shell', async () => ({
   // PLQ-575: the transitional server mode is off (the default); the server is not offered
   useServerAgents: () => false,
   api: { get: (url: string) => get(url), post: (...args: unknown[]) => post(...args) },
+  useLeaveGuard: () => ({ allowLeave: () => {}, dialog: null }),
 }));
 
 const { NewAgentPage } = await import('./NewAgentPage');
+const { AgentEditorPage } = await import('./AgentForm');
 const { missingDependencies, newAgentStep, previousSearch, searchFor, validateNewAgentSearch, valuesFromTemplate } = await import('./new-agent');
 
 function renderPage() {
@@ -130,6 +134,7 @@ function renderPage() {
 
 beforeEach(() => {
   search = {};
+  params = {};
   admin = false;
   navigate.mockReset();
   post.mockReset();
@@ -270,5 +275,52 @@ describe('NewAgentPage (full form, „Wszystkie ustawienia”)', () => {
     await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents', expect.objectContaining({ name: 'Nowy', skills: [], apps: [], permissions: 'ask_first' }), agentResponseSchema));
     fireEvent.click(screen.getByRole('button', { name: /Wstecz/ }));
     expect(navigate).toHaveBeenLastCalledWith({ to: '/agents/new', search: { full: true } });
+  });
+});
+
+/** D62: one form pattern. The header holds back / Cancel and the one primary; Delete sits in the "…" menu. */
+describe('AgentEditorPage (D62 form header)', () => {
+  const renderEditor = () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    return render(
+      <QueryClientProvider client={qc}>
+        <AgentEditorPage />
+      </QueryClientProvider>,
+    );
+  };
+
+  it('edit: back and Cancel, one Save in the header (off until something changes), Delete only in the "…" menu', async () => {
+    params = { agentId: 'a1' };
+    renderEditor();
+    const name = (await screen.findByLabelText('Nazwa')) as HTMLInputElement;
+    expect(name.value).toBe('Ada');
+    const header = document.querySelector('[data-form-header]') as HTMLElement;
+    expect(within(header).getByRole('button', { name: 'Wstecz' })).toBeTruthy();
+    expect(within(header).getByRole('button', { name: 'Anuluj' })).toBeTruthy();
+    // exactly one submit for the form, and it is the header's
+    const saves = screen.getAllByRole('button', { name: 'Zapisz' });
+    expect(saves).toHaveLength(1);
+    expect(header.contains(saves[0]!)).toBe(true);
+    expect(document.querySelectorAll('button[type="submit"]')).toHaveLength(1);
+    expect((saves[0] as HTMLButtonElement).disabled).toBe(true);
+    // Delete is not a button next to Save
+    expect(screen.queryByRole('button', { name: /Usuń/ })).toBeNull();
+    fireEvent.click(within(header).getByRole('button', { name: 'Więcej akcji' }));
+    expect(await screen.findByRole('menuitem', { name: /Usuń/ })).toBeTruthy();
+
+    fireEvent.change(name, { target: { value: 'Ada 2' } });
+    expect((screen.getByRole('button', { name: 'Zapisz' }) as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(within(header).getByRole('button', { name: 'Anuluj' }));
+    expect(navigate).toHaveBeenLastCalledWith({ to: '/agents/$agentId', params: { agentId: 'a1' } });
+  });
+
+  it('new: one "Create the agent" in the header, no second button under the form', async () => {
+    renderEditor();
+    await screen.findByLabelText('Nazwa');
+    const creates = screen.getAllByRole('button', { name: 'Utwórz agenta' });
+    expect(creates).toHaveLength(1);
+    expect((document.querySelector('[data-form-header]') as HTMLElement).contains(creates[0]!)).toBe(true);
+    expect(document.querySelectorAll('button[type="submit"]')).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: 'Więcej akcji' })).toBeNull();
   });
 });

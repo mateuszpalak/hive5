@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { ArrowLeft, Bot, Clock, FileText, FlaskConical, Hash, LayoutTemplate, Lock, Pin, Plus } from 'lucide-react';
 import { PREVIEW_FEATURE_IDS, type Id } from '@hive/contracts';
 import { useFeature, useFeatureState, useSession } from '@/shell';
-import { Badge, Button, Dialog, EmptyState, Field, Input, Markdown, Select, Spinner, cn, toast } from '@/ui';
+import { Badge, Button, Dialog, EmptyState, Field, Input, FormHeader, Markdown, Select, Spinner, cn, toast } from '@/ui';
 import { isEmojiIcon, TEMPLATE_TYPE_LABEL } from '../lib';
 import { useChannelTemplates, useCreateFromTemplate, useTemplatePreview, type ChannelTemplateView, type CreateFromTemplateInput } from './api';
 import { marketplaceMessages } from '../messages';
@@ -55,18 +56,43 @@ export function missingRequired(t: ChannelTemplateView, values: Record<string, s
  * "New channel from a template" (PLAN §15.1 p.10): pick a template → fill in its variables → preview →
  * create. Creates the channel with its canvas, agents, pinned workflows and TTL.
  */
-export function NewChannelFromTemplate({ initialSlug, onDone, onCancel }: { initialSlug?: string | undefined; onDone?: (channelId: Id) => void; onCancel?: () => void }) {
+export function NewChannelFromTemplate({
+  initialSlug,
+  onDone,
+  onCancel,
+  actionsTarget,
+}: {
+  initialSlug?: string | undefined;
+  onDone?: (channelId: Id) => void;
+  onCancel?: () => void;
+  /**
+   * D62: where [Cancel] [Create channel] go: the dialog footer or the page header (a portal). Left out,
+   * they follow the form; `null` while the target is not mounted yet.
+   */
+  actionsTarget?: HTMLElement | null;
+}) {
   const templates = useChannelTemplates();
   const [slug, setSlug] = useState<string | null>(initialSlug ?? null);
   const selected = templates.data?.find((t) => t.slug === slug) ?? null;
+  const actions = (content: ReactNode) => (actionsTarget === undefined ? <div className="flex justify-end gap-2">{content}</div> : actionsTarget ? createPortal(content, actionsTarget) : null);
+  const cancel = onCancel && (
+    <Button variant="ghost" onClick={onCancel}>
+      {tr('cancel')}
+    </Button>
+  );
 
   if (templates.isLoading) return <Spinner className="mx-auto my-10 size-5" />;
   if (templates.isError) return <EmptyState icon={<LayoutTemplate />} title={tr('couldNotLoadTheTemplates')} description={(templates.error as Error).message} />;
-  if (selected) return <TemplateForm key={selected.slug} template={selected} onBack={() => setSlug(null)} {...(onDone ? { onDone } : {})} />;
-  return <TemplatePicker templates={templates.data ?? []} onPick={setSlug} {...(onCancel ? { onCancel } : {})} />;
+  if (selected) return <TemplateForm key={selected.slug} template={selected} onBack={() => setSlug(null)} actions={actions} cancel={cancel} {...(onDone ? { onDone } : {})} />;
+  return (
+    <>
+      <TemplatePicker templates={templates.data ?? []} onPick={setSlug} />
+      {cancel && actions(cancel)}
+    </>
+  );
 }
 
-function TemplatePicker({ templates, onPick, onCancel }: { templates: ChannelTemplateView[]; onPick: (slug: string) => void; onCancel?: () => void }) {
+function TemplatePicker({ templates, onPick }: { templates: ChannelTemplateView[]; onPick: (slug: string) => void }) {
   const { hasRole } = useSession();
   const isAdmin = hasRole('admin');
   if (!templates.length) {
@@ -125,18 +151,23 @@ function TemplatePicker({ templates, onPick, onCancel }: { templates: ChannelTem
         })}
       </ul>
       {!isAdmin && templates.some((t) => t.installedVersion === null) && <p className="text-xs text-muted">{tr('anOrganizationAdminCanAdd')}</p>}
-      {onCancel && (
-        <div className="flex justify-end">
-          <Button variant="ghost" onClick={onCancel}>
-            {tr('cancel')}
-          </Button>
-        </div>
-      )}
     </div>
   );
 }
 
-function TemplateForm({ template: t, onBack, onDone }: { template: ChannelTemplateView; onBack: () => void; onDone?: (channelId: Id) => void }) {
+function TemplateForm({
+  template: t,
+  onBack,
+  onDone,
+  actions,
+  cancel,
+}: {
+  template: ChannelTemplateView;
+  onBack: () => void;
+  onDone?: (channelId: Id) => void;
+  actions: (content: ReactNode) => ReactNode;
+  cancel: ReactNode;
+}) {
   const { projects, project } = useSession();
   const navigate = useNavigate();
   const create = useCreateFromTemplate();
@@ -180,6 +211,7 @@ function TemplateForm({ template: t, onBack, onDone }: { template: ChannelTempla
 
   return (
     <form
+      id={TEMPLATE_FORM_ID}
       className="space-y-4"
       onSubmit={(e) => {
         e.preventDefault();
@@ -290,23 +322,30 @@ function TemplateForm({ template: t, onBack, onDone }: { template: ChannelTempla
         </div>
       )}
 
-      <div className="flex justify-end gap-2">
-        <Button type="submit" variant="primary" icon={<Plus className="size-4" />} loading={create.isPending}>
-          {tr('createChannel')}
-        </Button>
-      </div>
+      {actions(
+        <>
+          {cancel}
+          <Button type="submit" form={TEMPLATE_FORM_ID} variant="primary" icon={<Plus className="size-4" />} loading={create.isPending}>
+            {tr('createChannel')}
+          </Button>
+        </>,
+      )}
     </form>
   );
 }
 
+const TEMPLATE_FORM_ID = 'channel-template-form';
+
 /** Dialog version (chat sidebar "+" menu, marketplace). */
 export function NewChannelFromTemplateDialog({ open, onClose, initialSlug }: { open: boolean; onClose: () => void; initialSlug?: string }) {
   const navigate = useNavigate();
+  const [footer, setFooter] = useState<HTMLElement | null>(null);
   return (
-    <Dialog open={open} onClose={onClose} size="lg" title={tr('newChannelFromATemplate')} description={tr('theTemplatePreparesTheChannel')}>
+    <Dialog open={open} onClose={onClose} size="lg" title={tr('newChannelFromATemplate')} description={tr('theTemplatePreparesTheChannel')} footer={<div ref={setFooter} className="contents" />}>
       {open && (
         <NewChannelFromTemplate
           initialSlug={initialSlug}
+          actionsTarget={footer}
           onCancel={onClose}
           onDone={(channelId) => {
             onClose();
@@ -334,11 +373,18 @@ export function NewChannelFromTemplateButton({ className, label = tr('newChannel
 /** /channels/new: page version (?template=<slug> preselects a template). */
 export function NewChannelFromTemplatePage() {
   const search = useSearch({ strict: false }) as { template?: string };
+  const navigate = useNavigate();
+  const [actions, setActions] = useState<HTMLElement | null>(null);
+  const leave = () => void navigate({ to: '/chat' });
+  // D62: a full-page form: back and the actions in the header
   return (
-    <div className="mx-auto w-full max-w-2xl px-4 py-6 sm:px-6">
-      <h1 className="mb-1 text-xl font-semibold">{tr('newChannelFromATemplate')}</h1>
-      <p className="mb-5 text-sm text-muted">{tr('theTemplatePreparesTheChannel')}</p>
-      <NewChannelFromTemplate initialSlug={search.template} />
+    <div className="flex h-full flex-col">
+      <FormHeader title={tr('newChannelFromATemplate')} description={tr('theTemplatePreparesTheChannel')} onCancel={leave} actionsSlot={setActions} />
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto w-full max-w-2xl px-4 py-6 sm:px-6">
+          <NewChannelFromTemplate initialSlug={search.template} actionsTarget={actions} onCancel={leave} />
+        </div>
+      </div>
     </div>
   );
 }
