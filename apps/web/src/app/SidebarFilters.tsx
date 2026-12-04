@@ -75,7 +75,14 @@ export function SidebarFilters() {
               {count > 0 && <span className="sr-only">, {count}</span>}
               {/* the selected filter's list shows its own counts; the pill keeps the room for its name */}
               {count > 0 && !selected && (
-                <span aria-hidden className="absolute -top-1 -right-0.5 min-w-3.5 rounded-full bg-accent px-1 text-center text-[10px] leading-3.5 font-semibold text-accent-fg tabular-nums">
+                <span
+                  aria-hidden
+                  className={cn(
+                    'absolute -top-1 -right-0.5 min-w-3.5 rounded-full px-1 text-center text-2xs leading-3.5 font-semibold tabular-nums',
+                    // D71: honey only where it is addressed to me (mentions); everything else is the quiet counter
+                    f === 'mentions' ? 'bg-accent text-accent-fg' : 'bg-accent-soft text-accent-hover ring-1 ring-sidebar',
+                  )}
+                >
                   {count > 99 ? '99+' : count}
                 </span>
               )}

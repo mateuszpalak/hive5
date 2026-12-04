@@ -8,11 +8,12 @@ import { StatusDot } from './Badge';
 import { isImageAvatar, mascotRig, resolveAgentAvatar, type AgentMood, type MascotRig } from './mascots';
 import './mascot-mood.css';
 
-type Size = 'xs' | 'sm' | 'md' | 'lg' | 'xl';
-const sizes: Record<Size, string> = { xs: 'size-5 text-[11px]', sm: 'size-7 text-xs', md: 'size-9 text-sm', lg: 'size-12 text-base', xl: 'size-16 text-xl' };
-const EMOJI: Record<Size, string> = { xs: 'text-[11px]', sm: 'text-[15px]', md: 'text-lg', lg: 'text-2xl', xl: 'text-[2rem]' };
+/** `tile`: 56 px, the pinned agent tiles of the chat sidebar (D71) */
+type Size = 'xs' | 'sm' | 'md' | 'lg' | 'tile' | 'xl';
+const sizes: Record<Size, string> = { xs: 'size-5 text-[11px]', sm: 'size-7 text-xs', md: 'size-9 text-sm', lg: 'size-12 text-base', tile: 'size-14 text-lg', xl: 'size-16 text-xl' };
+const EMOJI: Record<Size, string> = { xs: 'text-[11px]', sm: 'text-[15px]', md: 'text-lg', lg: 'text-2xl', tile: 'text-[1.75rem]', xl: 'text-[2rem]' };
 /** the role emoji riding along with the placeholder bee ("prop" badge) */
-const PROP: Record<Size, string | null> = { xs: null, sm: null, md: 'size-[18px] text-[11px]', lg: 'size-6 text-[13px]', xl: 'size-7 text-base' };
+const PROP: Record<Size, string | null> = { xs: null, sm: null, md: 'size-[18px] text-[11px]', lg: 'size-6 text-[13px]', tile: 'size-6 text-sm', xl: 'size-7 text-base' };
 /** brand-harmonious tones defined in styles.css (.avatar-tone-N sets --av-bg/--av-fg for light and dark) */
 const TONES = 8;
 
@@ -62,7 +63,7 @@ export interface AvatarProps {
 }
 
 /** a mood animates only where the bee is big enough to read it */
-const LIVE_SIZES: ReadonlySet<Size> = new Set(['md', 'lg', 'xl']);
+const LIVE_SIZES: ReadonlySet<Size> = new Set(['md', 'lg', 'tile', 'xl']);
 
 const MOOD_LABEL: Readonly<Record<AgentMood, string>> = lazyRecord(['idle', 'thinking', 'working', 'typing', 'waiting', 'done'], (m) => uiMessages.t(`mood.${m}`));
 
@@ -119,7 +120,7 @@ export function Avatar({ name, src, slug, size = 'md', kind = 'user', status, mo
             sizes[size],
             'relative inline-flex items-center justify-center overflow-hidden',
             image || emoji ? PLUSH : cn('rounded-[32%] font-semibold', colorFor(name)),
-            (size === 'lg' || size === 'xl') && (image || emoji) && STITCH,
+            (size === 'lg' || size === 'tile' || size === 'xl') && (image || emoji) && STITCH,
           )}
         >
           {live ? (
