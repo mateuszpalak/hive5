@@ -3,7 +3,8 @@
 #
 # Sets up the self-hosted stack from docs/SELF-HOSTING.md: downloads compose.yml, writes a .env
 # with random secrets and a one-time setup token, starts the containers, waits until the server is
-# healthy and prints the server address and the setup token for the Hive5 app.
+# healthy and prints the server address and, while there is no admin yet, a setup link for the
+# Hive5 app (the one-time token rides in the link's #fragment, which browsers never send).
 #
 #   curl -fsSL https://hive5.run/server.sh | sudo sh
 #   curl -fsSL https://hive5.run/server.sh | sudo sh -s -- --url https://hive.example.com
@@ -17,12 +18,14 @@
 #   --tag TAG        image tag: latest (default) or a release version such as 0.1.0, HIVE_IMAGE_TAG
 #   --no-pull        do not pull images (use the ones already on this machine)
 #   --timeout SEC    how long to wait for the server to become healthy (default 300)
+#   --install-docker when Docker or its compose plugin is missing, install them from the Linux
+#                    distribution's packages (apt, dnf or pacman) first; needs root
 #
 # Environment:
 #   HIVE5_BASE_URL   where to download compose.yml from (default https://hive5.run), for testing
 #
-# Needs Docker with the compose plugin (it never installs Docker), and root or a user in the docker
-# group. Safe to run again: an existing .env and the data volumes are kept (--url, --port, --bind
+# Needs Docker with the compose plugin (installed only when you pass --install-docker), and root or
+# a user in the docker group. Safe to run again: an existing .env and the data volumes are kept (--url, --port, --bind
 # and --tag passed again change only those keys), compose.yml is updated and the images are pulled
 # and restarted, so a re-run is also the upgrade. The Postgres password and the session secret are
 # never printed; the setup token is printed only while the server still waits for its first admin.
@@ -55,6 +58,7 @@ main() {
   tag=''
   pull=1
   timeout=300
+  install_docker=0
   while [ $# -gt 0 ]; do
     case $1 in
       --dir) [ $# -ge 2 ] || usage "--dir needs a directory"; dir=$2; shift 2 ;;
@@ -70,7 +74,8 @@ main() {
       --no-pull) pull=0; shift ;;
       --timeout) [ $# -ge 2 ] || usage "--timeout needs seconds"; timeout=$2; shift 2 ;;
       --timeout=*) timeout=${1#*=}; shift ;;
-      -h | --help) sed -n '2,31p' "$0" 2>/dev/null || say "See https://hive5.run/server.sh"; exit 0 ;;
+      --install-docker) install_docker=1; shift ;;
+      -h | --help) awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0" 2>/dev/null || say "See https://hive5.run/server.sh"; exit 0 ;;
       *) usage "unknown option $1" ;;
     esac
   done
@@ -118,8 +123,52 @@ main() {
     say "Install Docker Engine with the compose plugin first:"
     say "  https://docs.docker.com/engine/install/  (packages for Debian, Ubuntu, Fedora and others)"
     say "  or the convenience script: curl -fsSL https://get.docker.com | sudo sh"
-    say "then run this installer again. It never installs Docker on its own."
+    say "then run this installer again, or run it with --install-docker to install Docker from your"
+    say "Linux distribution's packages."
   }
+  # --install-docker (PLQ-583, D64): only on request, only from the distribution's own packages
+  install_docker_packages() {
+    if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
+      say "Docker and the compose plugin are already installed"
+      return 0
+    fi
+    [ "$(id -u)" = 0 ] || fail "--install-docker needs root: run this installer with sudo"
+    if command -v apt-get >/dev/null 2>&1; then
+      say "Installing Docker from the distribution's packages (apt-get)..."
+      DEBIAN_FRONTEND=noninteractive apt-get update -q || fail "apt-get update failed; see the output above"
+      # Compose v2 as a docker plugin: docker-compose-v2 (Ubuntu) or docker-compose 2.x (Debian 13+);
+      # checked before installing anything, so a release without one is not left half done
+      compose_pkg=''
+      if ! docker compose version >/dev/null 2>&1; then
+        if apt-cache show docker-compose-v2 >/dev/null 2>&1; then
+          compose_pkg=docker-compose-v2
+        elif apt-cache policy docker-compose 2>/dev/null | grep -q 'Candidate: 2\.'; then
+          compose_pkg=docker-compose
+        else
+          fail "this release has no Docker Compose v2 package (Debian 12 and older): install Docker from Docker's repository instead, https://docs.docker.com/engine/install/ , then run this installer again without --install-docker"
+        fi
+      fi
+      docker_pkg=''
+      command -v docker >/dev/null 2>&1 || docker_pkg=docker.io
+      # shellcheck disable=SC2086 # empty package names drop out on purpose
+      DEBIAN_FRONTEND=noninteractive apt-get install -y -q $docker_pkg $compose_pkg || fail "apt-get install $docker_pkg $compose_pkg failed; see the output above"
+    elif command -v dnf >/dev/null 2>&1; then
+      say "Installing Docker from the distribution's packages (dnf)..."
+      dnf install -y moby-engine docker-compose || fail "dnf install moby-engine docker-compose failed (RHEL and its clones do not package Docker; use Docker's repository)"
+    elif command -v pacman >/dev/null 2>&1; then
+      say "Installing Docker from the distribution's packages (pacman)..."
+      pacman -S --needed --noconfirm docker docker-compose || fail "pacman -S docker docker-compose failed; see the output above"
+    else
+      printf 'hive5: --install-docker knows apt, dnf and pacman; none of them is on this machine.\n' >&2
+      docker_help >&2
+      exit 1
+    fi
+    if command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
+      systemctl enable --now docker >/dev/null 2>&1 || warn "could not start the Docker service (systemctl enable --now docker)"
+    fi
+    docker compose version >/dev/null 2>&1 || fail "Docker was installed but its compose plugin (Compose v2) is still missing; install it from Docker's repository, https://docs.docker.com/engine/install/"
+  }
+  if [ "$install_docker" = 1 ]; then install_docker_packages; fi
   if ! command -v docker >/dev/null 2>&1; then
     printf 'hive5: Docker is not installed.\n' >&2
     docker_help >&2
@@ -129,6 +178,7 @@ main() {
     printf 'hive5: the docker compose plugin (Compose v2) is missing.\n' >&2
     say "  Debian / Ubuntu with Docker's repository: apt-get install docker-compose-plugin" >&2
     say "  Fedora / RHEL: dnf install docker-compose-plugin" >&2
+    say "  or run this installer with --install-docker (distribution packages)" >&2
     docker_help >&2
     exit 1
   fi
@@ -285,6 +335,30 @@ EOF
   # asked inside the container, so it works whatever address the port is published on
   needs_setup=$(dc exec -T hive-server node -e "fetch('http://127.0.0.1:3560/api/setup').then(r=>r.json()).then(j=>console.log(j.needsSetup===true?'yes':'no')).catch(()=>console.log('unknown'))" 2>/dev/null || true)
 
+  # --- setup link (PLQ-583, D64) ----------------------------------------------------------------
+  # The one-time setup token goes into the #fragment of the link: browsers and the desktop app
+  # never send a fragment to the server or a proxy, and the app removes it from the address bar
+  # and history as soon as it has read it. The token is only ever passed to shell builtins
+  # (printf), never in the argv of another program. The bare token stays as a fallback line.
+  url_encode() {
+    printf '%s' "$1" | sed -e 's/%/%25/g' -e 's/+/%2B/g' -e 's/:/%3A/g' -e 's#/#%2F#g' -e 's/@/%40/g' -e 's/~/%7E/g'
+  }
+  print_setup_links() {
+    setup_token=$(env_get HIVE_SETUP_TOKEN)
+    printf '  setup link:   %s/#setup=%s\n' "$1" "$setup_token"
+    printf '  desktop app:  hive5://setup?server=%s#token=%s\n' "$(url_encode "$1")" "$setup_token"
+    printf '  setup token:  %s   (if a link does not open: paste it in the app)\n' "$setup_token"
+    unset setup_token
+    say ""
+    say "Next steps:"
+    say "  1. Make the server reachable from your computer (below)."
+    say "  2. Open the setup link in a browser, or the desktop app link in the Hive5 app. Either"
+    say "     opens the form for the first admin with the token already filled in."
+    say "  3. Create the first admin account."
+    say "  The token works once, only until the first admin exists. It is also in $env_file."
+    say "  Keep the links private: whoever opens one first can create the admin account."
+  }
+
   # --- summary ---------------------------------------------------------------------------------
   case $bind in
     0.0.0.0 | ::) local_url="http://<this-server-address>:$port" ;;
@@ -298,13 +372,7 @@ EOF
   say "  listening on: $local_url"
   say "  server URL:   $server_url"
   if [ "$needs_setup" = yes ]; then
-    say "  setup token:  $(env_get HIVE_SETUP_TOKEN)"
-    say ""
-    say "Next steps:"
-    say "  1. Make the server reachable from your computer (below)."
-    say "  2. Open the Hive5 app and choose \"Set up on your server\"."
-    say "  3. Paste the server URL and the setup token, then create the first admin account."
-    say "  The token works once, only until the first admin exists. It is also in $env_file."
+    print_setup_links "$server_url"
   elif [ "$needs_setup" = no ]; then
     say "  The first admin already exists: sign in from the Hive5 app with the server URL."
   else
