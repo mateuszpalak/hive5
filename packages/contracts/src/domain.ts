@@ -965,6 +965,12 @@ export interface WorkflowRun {
   revisionOf?: WorkflowRunRevision | null;
   /** PLQ-561 part 6: the runs that revise this one, oldest first */
   revisions?: WorkflowRunRevisionRef[];
+  /**
+   * PLQ-578 (D60, D15): set on a `blocked` run whose only open steps wait for (`waiting`), or have no
+   * (`blocked`), device of the author: nobody has to decide anything, so the run chip is not amber
+   * (`runDeviceHold`). Absent / null: not blocked, or a person is needed.
+   */
+  deviceHold?: 'waiting' | 'blocked' | null;
 }
 
 /**

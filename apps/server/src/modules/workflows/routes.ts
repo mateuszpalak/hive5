@@ -335,7 +335,11 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
       ...(q.limit ? { limit: q.limit } : {}),
       ...(q.before ? { before: q.before } : {}),
     });
-    return { runs: rows.map((r) => store.toRunView(r, [], r.workflowName)) };
+    const open = await store.openStepsOfRuns(
+      ctx.db,
+      rows.filter((r) => r.status === 'blocked').map((r) => r.id),
+    );
+    return { runs: rows.map((r) => store.toRunView(r, [], r.workflowName, [], open.get(r.id) ?? [])) };
   });
 
   app.get('/runs/:runId', member, async (req) => {

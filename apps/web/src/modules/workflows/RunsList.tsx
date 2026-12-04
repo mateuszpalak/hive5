@@ -3,13 +3,27 @@ import { ChevronRight, History } from 'lucide-react';
 import { Badge, EmptyState, Spinner } from '@/ui';
 import { useRuns, type RunsFilter } from './api';
 import { provenanceView } from './gate-logic';
-import { formatDateTime, formatDuration, relativeTime, RUN_STATUS_META } from './meta';
+import { formatDateTime, formatDuration, relativeTime, RUN_STATUS_META, STEP_DEVICE_HOLD_META } from './meta';
 import type { RunView } from './types';
 import { workflowsMessages } from './messages';
 
 const { t } = workflowsMessages;
 
-export function RunStatusBadge({ status }: { status: RunView['status'] }) {
+/**
+ * PLQ-578 (D60, D15): a blocked run whose only open steps wait for, or have no, device of the author
+ * (`deviceHold`) is not waiting for a person: the step's device look (laptop / caution), never amber.
+ */
+export function RunStatusBadge({ status, deviceHold }: { status: RunView['status']; deviceHold?: RunView['deviceHold'] }) {
+  if (status === 'blocked' && deviceHold) {
+    const hold = STEP_DEVICE_HOLD_META[deviceHold];
+    const Icon = hold.icon;
+    return (
+      <Badge tone={hold.tone} className="whitespace-nowrap">
+        <Icon className="size-3" aria-hidden />
+        {hold.label}
+      </Badge>
+    );
+  }
   const meta = RUN_STATUS_META[status];
   return (
     <Badge tone={meta.tone} className="whitespace-nowrap">
@@ -53,7 +67,7 @@ export function RunsList({ filter, showWorkflow = true, emptyText }: { filter: R
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   {showWorkflow && <span className="truncate font-medium">{run.workflowName}</span>}
-                  <RunStatusBadge status={run.status} />
+                  <RunStatusBadge status={run.status} deviceHold={run.deviceHold} />
                   {typeof run.context['task'] === 'object' && run.context['task'] && (
                     <span className="truncate text-sm text-muted">· {String((run.context['task'] as Record<string, unknown>)['title'] ?? '')}</span>
                   )}

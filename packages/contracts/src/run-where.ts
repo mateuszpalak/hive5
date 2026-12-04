@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { Id, IsoDate, RunProvenance } from './domain.ts';
+import type { Id, IsoDate, JsonObject, RunProvenance, WorkflowRunStatus, WorkflowStepStatus } from './domain.ts';
 import type { RunRunnerBlockReason, RunRunnerDevice, RunRunnerServerMode } from './run-runner.ts';
 import { RUN_RUNNER_BLOCK_REASONS, resolveRunRunner } from './run-runner.ts';
 
@@ -91,6 +91,29 @@ export const runnerHoldSchema = z.discriminatedUnion('state', [
 export function parseRunnerHold(raw: unknown): RunnerHold | null {
   const parsed = runnerHoldSchema.safeParse(raw);
   return parsed.success ? parsed.data : null;
+}
+
+/**
+ * PLQ-578 (D60, D15): a `blocked` workflow run whose only open steps wait for, or have no, device of
+ * the author is not waiting for a person: the run-level chip must not be amber. `waiting` when any of
+ * those steps still waits for a device, `blocked` when all of them are blocked; null when the run is
+ * not blocked or any open step (a gate, a review, a payer block) waits for a person. Only the latest
+ * attempt of each node counts.
+ */
+export type RunDeviceHold = RunnerHold['state'];
+
+export function runDeviceHold(status: WorkflowRunStatus, steps: readonly { nodeId: string; attempt: number; status: WorkflowStepStatus; output: JsonObject | null }[]): RunDeviceHold | null {
+  if (status !== 'blocked') return null;
+  const latest = new Map<string, (typeof steps)[number]>();
+  for (const s of steps) {
+    const seen = latest.get(s.nodeId);
+    if (!seen || s.attempt >= seen.attempt) latest.set(s.nodeId, s);
+  }
+  const open = [...latest.values()].filter((s) => s.status === 'blocked' || s.status === 'needs_review');
+  if (!open.length) return null;
+  const holds = open.map((s) => (s.status === 'blocked' ? parseRunnerHold(s.output?.['runnerHold']) : null));
+  if (holds.some((h) => !h)) return null;
+  return holds.some((h) => h!.state === 'waiting') ? 'waiting' : 'blocked';
 }
 
 /** English sentence for logs and errors (the UI uses its own translated texts). */

@@ -105,7 +105,9 @@ host bubblewrap, the seccomp filter and the delegated cgroups work, which they d
 4. Pick the device as the runner (or `my-device`). Until PLQ-575 the server runtime still runs
    agents whose target is `server`; from then it is an opt-in, off by default, for one release.
 
-The setup wizard will offer this step itself (PLQ-577).
+Hive5 offers this step itself (PLQ-577): right after the first admin is created, and for every admin
+without a device of their own, the Dashboard's "Add a device" card has "Run agents on this server's
+host" with the command for this server's address.
 
 ## Upgrade, re-run, uninstall
 
