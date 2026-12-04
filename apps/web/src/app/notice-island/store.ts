@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import type { HiveNotification } from '@hive/contracts';
+import { RUN_WAITING_HASH, type HiveNotification } from '@hive/contracts';
 import type { IslandNotice, NoticeKind } from '../../module-api';
 
 /**
@@ -59,6 +59,8 @@ export function noticeFromNotification(n: Pick<HiveNotification, 'id' | 'kind' |
     return { ...base, key: messageId ? `chat:${messageId}` : `n:${n.id}`, kind: n.kind, sticky: false };
   }
   // PLQ-561 (D57): a "Decide and report" flow ended or parked with decisions to review: a plain notice
+  // PLQ-617 (D67 e1): a "Wait for me" run finished and waits for the person: a plain notice
+  if (n.kind === 'agent' && link?.endsWith(RUN_WAITING_HASH)) return { ...base, key: `waiting:${path}`, kind: 'agent_waiting', sticky: false };
   if (n.kind === 'agent' && link?.endsWith(AGENT_DECISIONS_HASH)) return { ...base, key: `agent-decisions:${path}${query(link).get('item') ?? ''}`, kind: 'agent_decisions', sticky: false };
   if (n.kind !== 'approval') return null;
   // PLQ-432: a choice card / decision request waiting for me: the same key as the chat watcher's notice

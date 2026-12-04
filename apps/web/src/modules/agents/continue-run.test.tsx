@@ -29,7 +29,7 @@ vi.mock('@tanstack/react-router', () => ({
   useLocation: ({ select }: { select: (l: { hash: string }) => string }) => select({ hash }),
 }));
 
-const { ContinuationNote, RunContinueBox, WorkBlockContinueButton, WorkBlockContinueForm, runContinuation } = await import('./continue-run');
+const { ContinuationNote, RunContinueBox, WorkBlockContinueButton, WorkBlockContinueForm, runContinuation, windowEndLabel } = await import('./continue-run');
 
 afterEach(() => {
   cleanup();
@@ -41,7 +41,17 @@ afterEach(() => {
   setLocalePreference('pl');
 });
 
-const preview = (over: Partial<ContinueRunPreview> = {}): ContinueRunPreview => ({ runId: 'r1', mode: 'same_session', payer: true, outsideWorkflow: false, direct: false, ...over });
+const preview = (over: Partial<ContinueRunPreview> = {}): ContinueRunPreview => ({
+  runId: 'r1',
+  mode: 'same_session',
+  payer: true,
+  outsideWorkflow: false,
+  direct: false,
+  windowEndsAt: null,
+  waiting: false,
+  canEnd: false,
+  ...over,
+});
 const run = (over: Partial<AgentRunDetails> = {}) => ({ id: 'r1', actingUserId: 'u1', prompt: 'Write the docs', error: null, context: {}, ...over }) as AgentRunDetails;
 
 function wrap(ui: ReactNode) {
@@ -64,6 +74,38 @@ describe('run page: Add an instruction', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     await waitFor(() => expect(navigate).toHaveBeenCalledWith({ to: '/agents/runs/$runId', params: { runId: 'r2' } }));
     expect(post).toHaveBeenCalledWith('/api/agents/runs/r1/continue', expect.objectContaining({ text: 'now the tests', fresh: true, requestId: expect.any(String) }));
+  });
+
+  it('PLQ-617 "Wait for me": a neutral "Waiting for you" chip, the window end, and "End" for the payer', async () => {
+    setLocalePreference('en');
+    const end = new Date(Date.now() + 30 * 60_000);
+    end.setSeconds(0, 0);
+    get.mockResolvedValue(preview({ windowEndsAt: end.toISOString(), waiting: true, canEnd: true }));
+    post.mockResolvedValue({ runId: 'r1', deviceNotified: true });
+    wrap(<RunContinueBox run={run()} status="succeeded" />);
+    const chip = await screen.findByText('Waiting for you');
+    expect(chip.closest('[data-tone]')?.getAttribute('data-tone')).toBe('neutral');
+    expect(screen.getByText(`Same session (until ${windowEndLabel(end.toISOString())}): the agent picks up where it stopped, in the same folder.`)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'End' }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents/runs/r1/release', {}));
+    // the form stays: "Add instruction" still works (then in a new session with context)
+    expect(screen.getByLabelText('Instruction for the agent')).toBeTruthy();
+  });
+
+  it('PLQ-617 "End by itself": the window end is shown, nothing waits, no "End"', async () => {
+    setLocalePreference('en');
+    get.mockResolvedValue(preview({ windowEndsAt: new Date(Date.now() + 3 * 86_400_000).toISOString(), waiting: false, canEnd: true }));
+    wrap(<RunContinueBox run={run()} status="succeeded" />);
+    expect(await screen.findByText('Done, can continue')).toBeTruthy();
+    expect(screen.getByText(/^Same session \(until /)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'End' })).toBeNull();
+  });
+
+  it('windowEndLabel: the time today, the day and time later', () => {
+    setLocalePreference('en');
+    const now = new Date('2026-12-04T10:00:00');
+    expect(windowEndLabel(new Date('2026-12-04T18:40:00').toISOString(), now)).toMatch(/18:40|6:40/);
+    expect(windowEndLabel(new Date('2026-12-07T09:05:00').toISOString(), now)).toMatch(/Dec/);
   });
 
   it('another reader: "new session with context", no Start fresh; a workflow step says it runs outside the workflow', async () => {

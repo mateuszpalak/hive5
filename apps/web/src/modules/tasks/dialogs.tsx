@@ -1,8 +1,8 @@
-import { RunnerField } from '@/shell';
+import { RunnerField, useServerCapability, useSession } from '@/shell';
 import { DueDateField } from './DueDateField';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { ArrowDown, ArrowUp, Bot, Plus, Trash2, Workflow } from 'lucide-react';
-import type { Actor, Id, Task, TaskPriority } from '@hive/contracts';
+import { runEndOf, type Actor, type Id, type Task, type TaskPriority } from '@hive/contracts';
 import { Button, Dialog, EmptyState, Field, Input, Select, Spinner, Switch, Textarea, cn } from '@/ui';
 import { useAssignAgent, useAssignees, useCreateTask, useRunWorkflow, useSetColumns, useWorkflowOptions } from './api';
 import { dateFromInput } from './format';
@@ -345,6 +345,11 @@ export function AssignAgentDialog({ open, onClose, task, board }: { open: boolea
   const [instruction, setInstruction] = useState('');
   const [run, setRun] = useState(true);
   const [runner, setRunner] = useState<string | null>(null);
+  // PLQ-617 (D67 b1): "Wait for me" for this run; the person's default from Settings → Agents
+  const { settings } = useSession();
+  const resumeServer = useServerCapability('run-resume-window') === true;
+  const waitDefault = runEndOf(settings).mode === 'wait';
+  const [waitForMe, setWaitForMe] = useState(waitDefault);
 
   useEffect(() => {
     if (open) {
@@ -352,8 +357,9 @@ export function AssignAgentDialog({ open, onClose, task, board }: { open: boolea
       setInstruction('');
       setRun(true);
       setRepoId(null);
+      setWaitForMe(waitDefault);
     }
-  }, [open, task.assignee, data?.agents]);
+  }, [open, task.assignee, data?.agents, waitDefault]);
   const needsRepo = run && route.kind === 'ambiguous' && !repoChoice;
   const candidates = route.kind === 'ambiguous' ? route.candidates : repos;
 
@@ -383,6 +389,7 @@ export function AssignAgentDialog({ open, onClose, task, board }: { open: boolea
                     run,
                     ...(instruction.trim() ? { instruction: instruction.trim() } : {}),
                     ...(run && runner ? { runnerTarget: runner } : {}),
+                    ...(run && resumeServer && waitForMe ? { waitForMe: true } : {}),
                     // only a choice made here; the routed repository needs no override
                     ...(repoId && repoId !== routedId ? { repoId } : {}),
                   },
@@ -427,6 +434,15 @@ export function AssignAgentDialog({ open, onClose, task, board }: { open: boolea
             </Field>
           )}
           {run && <RunnerField label={tr('whereToRun')} value={runner} onChange={setRunner} />}
+          {run && resumeServer && (
+            <label className="flex items-center gap-3 text-sm" title={tr('waitForMeHelp')}>
+              <Switch checked={waitForMe} onChange={setWaitForMe} label={tr('waitForMe')} />
+              <span>
+                {tr('waitForMe')}
+                <span className="block text-xs text-muted">{tr('waitForMeHelp')}</span>
+              </span>
+            </label>
+          )}
         </div>
       )}
     </Dialog>
