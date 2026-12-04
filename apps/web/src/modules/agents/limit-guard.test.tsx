@@ -11,6 +11,7 @@ vi.mock('@/shell', async () => ({
   api: { post: (...a: unknown[]) => post(...a), get: (...a: unknown[]) => get(...a) },
   useSession: () => ({ user: session.user, org: session.org, hasRole: (r: string) => r === 'admin' && session.admin }),
   useWsEvent: () => {},
+  useServerCapability: () => undefined,
   HandoffDialog: ({ onSent }: { onSent?: (h: { id: string }) => void }) => (
     <button type="button" onClick={() => onSent?.({ id: '33333333-3333-4333-8333-333333333333' })}>
       wyślij zlecenie
@@ -18,7 +19,15 @@ vi.mock('@/shell', async () => ({
   ),
 }));
 
-import { chainCostLine, ChainBrakeCard, limitCardsFor, limitNoticeRef, LimitPauseCard, pauseLimitLine } from './limit-guard';
+vi.mock('@tanstack/react-router', () => ({
+  Link: ({ children, search, className }: { children: React.ReactNode; search?: { tab?: string }; className?: string }) => (
+    <a href={`/settings?tab=${search?.tab ?? ''}`} className={className}>
+      {children}
+    </a>
+  ),
+}));
+
+import { chainCostLine, ChainBrakeCard, ChannelChainBrakeRow, limitCardsFor, limitNoticeRef, LimitPauseCard, pauseLimitLine } from './limit-guard';
 
 const now = Date.parse('2026-11-28T12:00:00Z');
 const pause: LimitPause = {
@@ -223,5 +232,44 @@ describe('ChainBrakeCard', () => {
     expect(chain.textContent).toContain('czeka');
     fireEvent.click(screen.getByRole('button', { name: 'Kontynuuj (+6)' }));
     await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents/chain-brakes/b1/decide', { action: 'continue' }));
+  });
+});
+
+describe('ChannelChainBrakeRow (PLQ-601)', () => {
+  const settings = {
+    org: { maxRuns: 6, maxFiveHourPercent: 15 },
+    orgIsDefault: true,
+    channels: [{ channelId: 'c2', channelName: 'nocne', limits: { maxRuns: 3, maxFiveHourPercent: 5 } }],
+  };
+  beforeEach(() => get.mockResolvedValue({ settings }));
+  afterEach(() => {
+    cleanup();
+    get.mockReset();
+    session = { ...session, admin: false };
+  });
+
+  it('shows the organization setting read-only; admins get the link to Settings → Chain brake', async () => {
+    session = { ...session, admin: true };
+    wrap(<ChannelChainBrakeRow channelId="c1" channelName="ogolny" canWrite archived={false} />);
+    expect(await screen.findByText('Ustawienie organizacji')).toBeTruthy();
+    expect(screen.getByText('6 przebiegów · 15% okna 5 h')).toBeTruthy();
+    expect(get).toHaveBeenCalledWith('/api/agents/chain-settings');
+    expect(screen.getByRole('link', { name: 'Zmień w Ustawieniach → Hamulec łańcucha agentów' }).getAttribute('href')).toBe('/settings?tab=agents-chain-brake');
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.queryByRole('spinbutton')).toBeNull();
+  });
+
+  it("shows the channel's exception; members see who changes it, without a link", async () => {
+    wrap(<ChannelChainBrakeRow channelId="c2" channelName="nocne" canWrite archived={false} />);
+    expect(await screen.findByText('Wyjątek kanału')).toBeTruthy();
+    expect(screen.getByText('3 przebiegów · 5% okna 5 h')).toBeTruthy();
+    expect(screen.queryByRole('link')).toBeNull();
+    expect(screen.getByRole('region', { name: 'Hamulec łańcucha agentów' }).textContent).toContain('Zmienia to administrator w Ustawieniach → Hamulec łańcucha agentów.');
+  });
+
+  it('renders nothing for an archived channel', () => {
+    const { container } = wrap(<ChannelChainBrakeRow channelId="c1" channelName="ogolny" canWrite={false} archived />);
+    expect(container.textContent).toBe('');
+    expect(get).not.toHaveBeenCalled();
   });
 });

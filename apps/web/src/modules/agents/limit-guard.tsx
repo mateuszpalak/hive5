@@ -1,9 +1,10 @@
 import { chatChannelsResponseSchema } from '@hive/contracts';
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, CircleCheck, CircleSlash, Forward, PauseCircle, Play, RotateCcw, Timer, Waypoints, X } from 'lucide-react';
+import { ArrowRight, CircleCheck, CircleSlash, Forward, Gauge, PauseCircle, Play, RotateCcw, Timer, Waypoints, X } from 'lucide-react';
 import { DEFAULT_AGENT_CHAIN_LIMITS, LIMIT_PAUSE_PERCENT, type AgentChainLimits, type AgentChainSettings, type ChainBrake, type Id, type LimitPause, type LimitPauseAction } from '@hive/contracts';
-import { api, HandoffDialog, lazyRecord, useServerCapability, useSession, useWsEvent, type ChatMessageSlotProps, type NoticeSlotProps } from '@/shell';
+import { Link } from '@tanstack/react-router';
+import { api, HandoffDialog, lazyRecord, useServerCapability, useSession, useWsEvent, type ChannelSlotProps, type ChatMessageSlotProps, type NoticeSlotProps } from '@/shell';
 import { Badge, Button, Card, CardHeader, cn, Field, formatRenewsAt, formatRenewsIn, Input, Select, Spinner, toast } from '@/ui';
 import { formatCost, relativeTime } from './format';
 import { OrgAutonomyCard } from './autonomy';
@@ -16,7 +17,8 @@ const { t } = guardMessages;
  * F7: the pause card ("Paused at 95% of the limit") and F12: the chain brake card ("Agents
  * have been talking to each other for N steps"). Both wait for a person: a neutral card with the amber
  * `waiting` chip (docs/DESIGN.md), shown under the agent's reply in the conversation, on the run
- * page and as decisions on the Dashboard. Settings: Settings → Agents → "Agent autonomy" (admins).
+ * page and as decisions on the Dashboard. Settings: Settings → Agents → "Chain brake" (admins, PLQ-601);
+ * the channel's options show its brake read-only (`ChannelChainBrakeRow`).
  */
 
 export const limitKeys = {
@@ -567,12 +569,13 @@ export function RunLimitPause({ runId, blocked, className }: { runId: Id; blocke
   );
 }
 
-// ---- Settings → Agents → Agent autonomy (admins) ---------------------------------------------------
+// ---- Settings → Agents → Autonomy and Chain brake (admins, PLQ-601) ---------------------------------
 
-function useChainSettings() {
+function useChainSettings(enabled = true) {
   const { org } = useSession();
   return useQuery({
     queryKey: limitKeys.chainSettings(org.id),
+    enabled,
     queryFn: async () => (await api.get<{ settings: AgentChainSettings }>('/api/agents/chain-settings')).settings,
   });
 }
@@ -611,24 +614,73 @@ const fromForm = (f: { runs: string; percent: string }): AgentChainLimits | null
   return maxRuns !== null && maxFiveHourPercent !== null ? { maxRuns, maxFiveHourPercent } : null;
 };
 
+/** The Settings tab of the chain brake (PLQ-601: split from "Agent autonomy"). */
+export const CHAIN_BRAKE_TAB = 'agents-chain-brake';
+const CHAIN_BRAKE_SETTINGS = { to: '/settings', search: { tab: CHAIN_BRAKE_TAB } as never };
+
+/** Settings → Autonomy: the org default level (PLQ-430: Ask / Auto; no org-wide Full). */
 export function AgentAutonomyPanel() {
-  const brake = useServerCapability('chain-brake') !== false;
   return (
     <div className="space-y-4">
-      {/* PLQ-430: the org default level (Ask / Auto; no org-wide Full) */}
       <OrgAutonomyCard />
-      {brake ? (
-        <AgentAutonomyForm />
-      ) : (
-        <Card>
-          <CardHeader title={t('settings.brake')} description={t('settings.unsupported')} />
-        </Card>
-      )}
+      {/* PLQ-601: old links to this tab (`?tab=agents-autonomy`) still land here; the brake has its own tab */}
+      <p className="max-w-prose px-1 text-sm text-muted">
+        {t('settings.brakeMoved')}{' '}
+        <Link {...CHAIN_BRAKE_SETTINGS} className="font-medium text-link hover:text-link-hover hover:underline">
+          {t('settings.openBrake')}
+        </Link>
+      </p>
     </div>
   );
 }
 
-function AgentAutonomyForm() {
+/** Settings → Chain brake: the org limits, the channel exceptions and the note on the limit pause. */
+export function ChainBrakePanel() {
+  const brake = useServerCapability('chain-brake') !== false;
+  return brake ? (
+    <ChainBrakeForm />
+  ) : (
+    <Card>
+      <CardHeader title={t('settings.brake')} description={t('settings.unsupported')} />
+    </Card>
+  );
+}
+
+/**
+ * `channel.options`: the channel's chain brake, read-only (PLQ-601, f1 of PLQ-596). One row: the
+ * limits in force and where they come from; admins get the link to Settings → Chain brake.
+ */
+export function ChannelChainBrakeRow({ channelId, archived }: ChannelSlotProps) {
+  const supported = useServerCapability('chain-brake') !== false;
+  const { hasRole } = useSession();
+  const settingsQ = useChainSettings(supported && !archived);
+  const settings = settingsQ.data;
+  if (!supported || archived || !settings) return null;
+  const exception = settings.channels.find((c) => c.channelId === channelId);
+  const limits = exception?.limits ?? settings.org;
+  return (
+    <section aria-label={t('channel.title')} className="pb-3 text-sm">
+      <h3 className="flex min-h-control-md items-center gap-2 font-semibold text-fg">
+        <Gauge aria-hidden className="size-4 shrink-0 text-subtle" />
+        <span className="min-w-0 flex-1 truncate">{t('channel.title')}</span>
+        <span className="shrink-0 text-xs font-normal text-muted">{t(exception ? 'channel.sourceException' : 'channel.sourceOrg')}</span>
+      </h3>
+      <p className="pl-6 text-xs text-muted">
+        <span className="tabular-nums">{t('settings.exceptionLimits', { runs: limits.maxRuns, percent: limits.maxFiveHourPercent })}</span>
+        {'. '}
+        {hasRole('admin') ? (
+          <Link {...CHAIN_BRAKE_SETTINGS} className="font-medium text-link hover:text-link-hover hover:underline">
+            {t('channel.change')}
+          </Link>
+        ) : (
+          t('channel.adminChanges')
+        )}
+      </p>
+    </section>
+  );
+}
+
+function ChainBrakeForm() {
   const { org } = useSession();
   const qc = useQueryClient();
   const settingsQ = useChainSettings();

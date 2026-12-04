@@ -6,7 +6,8 @@ export const agentsMessages = defineMessages(
   {
     nav: 'Agents',
     'settings.aiAccounts': 'AI accounts',
-    'settings.autonomy': 'Agent autonomy',
+    'settings.autonomy': 'Autonomy',
+    'settings.chainBrake': 'Chain brake',
     'settings.permissionRules': 'Approval rules',
     'settings.stopRules': 'Stop rules',
     'settings.worktrees': 'Agent worktrees',
@@ -150,7 +151,8 @@ export const agentsMessages = defineMessages(
   {
     nav: 'Agenty',
     'settings.aiAccounts': 'Konta AI',
-    'settings.autonomy': 'Autonomia agentów',
+    'settings.autonomy': 'Autonomia',
+    'settings.chainBrake': 'Hamulec łańcucha agentów',
     'settings.permissionRules': 'Reguły zgód',
     'settings.stopRules': 'Reguły zatrzymania',
     'settings.worktrees': 'Worktree agentów',

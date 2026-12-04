@@ -342,7 +342,7 @@ Migration `215_agents_limit_pause_chain_brake.sql`; contracts in `packages/contr
   (payer or admin): continue grants `maxRuns` more runs (and the same share of each provider's window again) and emits
   `agent.chain.continued`: the chat starts the waiting runs; stop ends the chain. Settings: `GET/PUT
   /api/agents/chain-settings` (org default + per-channel overrides; PUT for admins): Settings → Agents →
-  "Agent autonomy".
+  "Chain brake" (PLQ-601; the channel's options show its brake read-only with a link there).
 ## Status lines and open questions (F11, U5)
 
 - **`set_status`** (hive tool, read-only): `{text, emoji?, expiresInMinutes?}` sets the agent's one-line
@@ -427,7 +427,7 @@ Migration `215_agents_limit_pause_chain_brake.sql`; contracts in `packages/contr
   automations and runs live in other modules), `user_id` (NULL = everyone), `level`, `set_by`.
 - **UI:** picker on the agent page (Agent profile), in Settings › Projects (slot
   `project.settings`), the channel header (slot `channel.header`), the run page header, the org
-  default in Settings › Agent autonomy; the level of one run in "Assign task"; the log at
+  default in Settings › Autonomy; the level of one run in "Assign task"; the log at
   `/agents/decided`; the counter on Dashboard and in the status bar. Full is press-and-hold and a
   `warning` chip.
 - **Known gaps:** no UI yet for an automation's level (API only); workflow runs have no level of
