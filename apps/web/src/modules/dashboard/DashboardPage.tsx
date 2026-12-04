@@ -108,6 +108,13 @@ export function DashboardPage() {
     }
   };
 
+  const lead = (
+    <>
+      <OnboardingBar />
+      {/* PLQ-577 (D60): agents run only on the person's own devices; without one, say how to add one */}
+      <AddDeviceCard />
+    </>
+  );
   return (
     <div className="flex h-full flex-col">
       <PageHeader
@@ -139,13 +146,12 @@ export function DashboardPage() {
           ]}
         />
       )}
-      <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
-        <OnboardingBar />
-        {/* PLQ-577 (D60): agents run only on the person's own devices; without one, say how to add one */}
-        <AddDeviceCard />
-        {tab === 'inbox' ? (
-          <InboxView />
-        ) : (
+      {tab === 'inbox' ? (
+        // the Inbox draws its filter row under the tabs (SectionToolbar) and scrolls its own list
+        <InboxView lead={lead} />
+      ) : (
+        <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
+          {lead}
           <>
             {q.isLoading ? (
               <div className="flex justify-center p-10">
@@ -176,8 +182,8 @@ export function DashboardPage() {
               />
             )}
           </>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }
