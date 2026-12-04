@@ -32,6 +32,11 @@ Agents (PLAN §4) and users' AI accounts (PLAN §5): agent definitions, working/
   `project.settings.repoPath | repoUrl | githubRepo`. `channelId/threadId` (default target of
   `post_message`), `transcript` (added to the system prompt unless already in the prompt), `conversationKey`
   (resume the provider session of the previous run with the same key, agent and user), `runnerTarget` (`server` | `my-device` | `device:<id>`).
+- **Run project** (PLQ-609, migration 284): `agent_runs.project_id` is set when a run starts (`run-project.ts`
+  `resolveRunProject`): the run's own `projectId`, else the task's, the workflow run's or the chat channel's project
+  (only a project of the run's organization; null = no project). It only records where the run belongs: the context,
+  tools and read access stay as they are. `GET /api/agents/runs` and `GET /api/agents/:id/runs` take
+  `?projectId=<id>` or `?projectId=none`; the web lists default to the top bar project (`useProjectScope` in the shell).
 - **Provider and model per run** (PLQ-539): `runAgent({ provider?, model? })` runs one run on another provider / model
   than the agent's settings (`run-model.ts`). An override is checked against the provider's manifest (unknown or
   coming-soon provider, or a model the provider does not list: HTTP 400, no run row); a provider override without a

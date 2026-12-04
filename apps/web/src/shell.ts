@@ -12,6 +12,7 @@ export { TopBarSlot, TopBarButton, type TopBarSlotName } from './app/top-bar-slo
 export { CreateProjectDialog } from './app/CreateProjectDialog';
 export { ProjectOverrideRow } from './app/ProjectOverrideRow';
 export { PickProjectState } from './app/PickProjectState';
+export { ProjectScopeSelect, useProjectScope, projectScopeState, type ProjectScope, type ProjectScopeState } from './app/project-scope';
 export { useProjectRepos } from './app/use-project-repos';
 export { ComingSoon } from './app/ComingSoon';
 export {

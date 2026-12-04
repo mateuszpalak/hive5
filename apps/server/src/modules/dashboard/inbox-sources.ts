@@ -193,14 +193,15 @@ export function agentActivitySource(db: Queryable): InboxContributor {
           threadId: Id | null;
         }[]
       >`
+        -- PLQ-609: the run's project column (its own, task's, workflow run's or channel's project)
         SELECT r.id, r.agent_id, a.name AS agent_name, r.status, left(r.result, 400) AS result, left(r.error, 400) AS error, left(coalesce(r.context ->> 'runTitle', r.prompt), 200) AS prompt,
-               coalesce(r.finished_at, r.started_at) AS at, r.context ->> 'projectId' AS project_id,
+               coalesce(r.finished_at, r.started_at) AS at, r.project_id::text AS project_id,
                r.context ->> 'channelId' AS channel_id, r.context ->> 'threadId' AS thread_id
         FROM agent_runs r JOIN agents a ON a.id = r.agent_id
         WHERE r.org_id = ${q.orgId} AND (r.acting_user_id = ${q.userId} OR r.executor_user_id = ${q.userId})
           AND NOT (r.context ? 'ownerCommand')
           AND (r.status = 'blocked' OR r.finished_at > now() - interval '7 days')
-          ${q.projectId ? db`AND (r.context ->> 'projectId' IS NULL OR r.context ->> 'projectId' = ${q.projectId})` : db``}
+          ${q.projectId ? db`AND (r.project_id IS NULL OR r.project_id = ${q.projectId})` : db``}
         ORDER BY coalesce(r.finished_at, r.started_at) DESC
         LIMIT 60`;
       const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

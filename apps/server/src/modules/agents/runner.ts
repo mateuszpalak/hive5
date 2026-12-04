@@ -120,6 +120,7 @@ import { flowHitMessage } from './flow-budget.ts';
 import { exitPlanModeText, guardToolsWhilePlanning, PLAN_READ_ONLY_REFUSAL, PLAN_SUBMITTED_MESSAGE, submitPlanTool } from './plan-tools.ts';
 import type { WorkspaceInfo, WorkspaceManager } from './workspace.ts';
 import { askForRepo, deviceCannotRunRepo, isUuid, planRunRepo, runnerJobRepo, type RunRepoPlan } from './repo-routing.ts';
+import { resolveRunProject } from './run-project.ts';
 import type { ResultReviews } from './reviews.ts';
 
 /**
@@ -670,6 +671,7 @@ export class RunManager {
       idempotencyKey,
       provenance: context.provenance,
       planPhase: planFirst ? 'planning' : null,
+      projectId: await resolveRunProject(ctx, agent.orgId, context),
     });
     if (!run.created) {
       // a concurrent start with the same key won the insert
@@ -1008,6 +1010,7 @@ export class RunManager {
       runner: RUNNER_SERVER,
       runtime: 'sdk',
       provenance: context.provenance ?? null,
+      projectId: await resolveRunProject(ctx, agent.orgId, context),
     });
     await repo.insertRunEvent(ctx.db, run.id, 0, { type: 'message', text: reply });
     await repo.insertRunEvent(ctx.db, run.id, 1, { type: 'done', result: reply, status: 'succeeded' });
