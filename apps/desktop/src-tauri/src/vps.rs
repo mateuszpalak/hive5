@@ -811,6 +811,10 @@ pub enum InstallStep {
     Download,
     Tailscale,
     Runner,
+    /// the server install over SSH (PLQ-588, `server_ssh.rs`): `server.sh` runs
+    Server,
+    /// the server install: `tailscale serve` publishes it on the tailnet over HTTPS
+    Publish,
     Done,
 }
 
@@ -848,11 +852,19 @@ fn parse_marker(line: &str) -> Option<Result<InstallStep, VpsErrorCode>> {
         "step:download" => Ok(InstallStep::Download),
         "step:tailscale" => Ok(InstallStep::Tailscale),
         "step:runner" => Ok(InstallStep::Runner),
+        "step:server" => Ok(InstallStep::Server),
+        "step:publish" => Ok(InstallStep::Publish),
         "step:done" => Ok(InstallStep::Done),
         "error:sudoPasswordRequired" => Err(VpsErrorCode::SudoPasswordRequired),
         "error:sudoMissing" => Err(VpsErrorCode::SudoMissing),
         "error:curlMissing" => Err(VpsErrorCode::CurlMissing),
         "error:installerUnavailable" => Err(VpsErrorCode::InstallerUnavailable),
+        // the server install over SSH (PLQ-588, `server_ssh.rs`)
+        "error:dockerMissing" => Err(VpsErrorCode::DockerMissing),
+        "error:tailscaleUnavailable" => Err(VpsErrorCode::TailscaleUnavailable),
+        "error:tailscaleHttpsDisabled" => Err(VpsErrorCode::TailscaleHttpsDisabled),
+        "error:tailscaleServeBusy" => Err(VpsErrorCode::TailscaleServeBusy),
+        "error:tailscaleServeFailed" => Err(VpsErrorCode::TailscaleServeFailed),
         _ => return None,
     })
 }
@@ -884,7 +896,7 @@ pub struct VpsManager {
     current: std::sync::Mutex<Option<(String, Arc<tokio::sync::Notify>)>>,
 }
 
-struct Running<'a>(&'a VpsManager);
+pub(crate) struct Running<'a>(&'a VpsManager);
 
 impl Drop for Running<'_> {
     fn drop(&mut self) {
@@ -895,10 +907,10 @@ impl Drop for Running<'_> {
 }
 
 impl VpsManager {
-    fn begin(&self, id: &str) -> CommandResult<(Running<'_>, Arc<tokio::sync::Notify>)> {
+    pub(crate) fn begin(&self, id: &str) -> CommandResult<(Running<'_>, Arc<tokio::sync::Notify>)> {
         let mut current = self.current.lock().map_err(|_| CommandError::io("install state is poisoned"))?;
         if current.is_some() {
-            return Err(vps_err(VpsErrorCode::AlreadyRunning, "another runner install is still running"));
+            return Err(vps_err(VpsErrorCode::AlreadyRunning, "another install is still running"));
         }
         let notify = Arc::new(tokio::sync::Notify::new());
         *current = Some((id.to_string(), notify.clone()));

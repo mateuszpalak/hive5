@@ -9,20 +9,26 @@ import { platform } from '@/platform';
  */
 const KEY = 'hive5.pendingSetupToken';
 
-/** Where a known setup token came from: a setup link from the installer, or the app itself. */
-export type SetupTokenSource = 'link' | 'app';
+/**
+ * Where a known setup token came from: a setup link from the installer, the app itself, or read
+ * over SSH by the VPS wizard (PLQ-588; never revealed in the form, like one read there, PLQ-585).
+ */
+export type SetupTokenSource = 'link' | 'app' | 'ssh';
 export interface KnownSetupToken {
   token: string;
   from: SetupTokenSource;
+  /** `ssh`: the SSH host it was read from (the host runner offer after setup uses it too) */
+  host?: string;
 }
 
 export function looksLikeSetupToken(token: string): boolean {
   return token.startsWith(SETUP_TOKEN_PREFIX) && token.length > SETUP_TOKEN_PREFIX.length;
 }
 
-export function savePendingSetupToken(serverUrl: string, token: string, from: SetupTokenSource = 'app'): void {
+export function savePendingSetupToken(serverUrl: string, token: string, from: SetupTokenSource = 'app', host?: string): void {
   try {
-    sessionStorage.setItem(KEY, JSON.stringify(from === 'link' ? { serverUrl, token, from } : { serverUrl, token }));
+    const value = from === 'app' ? { serverUrl, token } : from === 'ssh' ? { serverUrl, token, from, host } : { serverUrl, token, from };
+    sessionStorage.setItem(KEY, JSON.stringify(value));
   } catch {
     // storage blocked: the admin step asks for the token again
   }
@@ -40,8 +46,9 @@ function pendingSetupToken(serverUrl: string): KnownSetupToken | null {
   try {
     const raw = sessionStorage.getItem(KEY);
     if (!raw) return null;
-    const value = JSON.parse(raw) as { serverUrl?: unknown; token?: unknown; from?: unknown };
+    const value = JSON.parse(raw) as { serverUrl?: unknown; token?: unknown; from?: unknown; host?: unknown };
     if (value.serverUrl !== serverUrl || typeof value.token !== 'string') return null;
+    if (value.from === 'ssh' && typeof value.host === 'string') return { token: value.token, from: 'ssh', host: value.host };
     return { token: value.token, from: value.from === 'link' ? 'link' : 'app' };
   } catch {
     return null;

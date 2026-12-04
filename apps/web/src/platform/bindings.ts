@@ -151,6 +151,17 @@ export const commands = {
 	 */
 	vpsReadSetupToken: (host: string, dir: string | null, options?: InvokeOptions) => typedError<string, CommandError_Serialize>(__TAURI_INVOKE("vps_read_setup_token", { host, dir }, options)),
 	/**
+	 *  Install the Hive5 server on `host` over ssh (PLQ-588, D64): its host key must be trusted
+	 *  already (`vps_probe` / `vps_trust_host`). Runs the bundled `server.sh` with the bundled
+	 *  `compose.yml` (sent over ssh, nothing downloaded from hive5.run) and publishes the server at
+	 *  `args.publicUrl`, or on the tailnet with `tailscale serve` when there is none. Progress goes to
+	 *  the `vps://install` event like a runner install (`vps_install_cancel` stops it). Resolves with
+	 *  the address the app connects to; the setup token stays on the host (read it with
+	 *  `vps_read_setup_token`). Failures are `CommandError::Vps` (`sudoPasswordRequired`,
+	 *  `dockerMissing`, `tailscaleHttpsDisabled`, ...).
+	 */
+	vpsInstallServer: (host: string, installId: string, args: VpsServerInstallArgs_Deserialize, options?: InvokeOptions) => typedError<VpsServerInstallResult, CommandError_Serialize>(__TAURI_INVOKE("vps_install_server", { host, installId, args }, options)),
+	/**
 	 *  Check for an app update through the configured Hive5 server (or the build-time endpoint).
 	 *  Returns null when the app is up to date. `channel` (PLQ-436): `stable` (default) or `preview`.
 	 */
@@ -889,7 +900,29 @@ export type VpsErrorCode =
 /**  Reading the setup token: several Hive5 servers run on that host; name the install directory. */
 "severalServers" | 
 /**  Reading the setup token: the Hive5 server is stopped or not answering yet. */
-"serverNotReady";
+"serverNotReady" | 
+/**
+ *  Installing the server over SSH (PLQ-588): Docker or its compose plugin is missing and
+ *  "Install Docker" was not ticked (`server.sh --install-docker` runs only when asked, D64 d1).
+ */
+"dockerMissing" | 
+/**
+ *  Installing the server with a tailnet address: Tailscale is not installed, not running or
+ *  not logged in on the host.
+ */
+"tailscaleUnavailable" | 
+/**
+ *  Installing the server with a tailnet address: the tailnet has no HTTPS certificates
+ *  (enable HTTPS in the Tailscale admin console, DNS page).
+ */
+"tailscaleHttpsDisabled" | 
+/**
+ *  Installing the server with a tailnet address: `tailscale serve` on the host already
+ *  publishes something else; the app does not replace it.
+ */
+"tailscaleServeBusy" | 
+/**  Installing the server with a tailnet address: `tailscale serve` failed (see `message`). */
+"tailscaleServeFailed";
 
 /**  One host key the VPS offers (`ssh-keyscan`). */
 export type VpsHostKey = {
@@ -982,6 +1015,52 @@ export type VpsProbe = {
 	/**  the app's known_hosts has keys for this host, but none of the ones it offers now */
 	keyChanged: boolean,
 	login: VpsLoginCheck,
+};
+
+/**
+ *  What "Set up on your own server (VPS)" installs over SSH (PLQ-588, D64): `server.sh` on the
+ *  host, and how this computer reaches the new server. Validated again in Rust before anything
+ *  reaches a shell (`server_ssh::ServerPlan`).
+ */
+export type VpsServerInstallArgs = VpsServerInstallArgs_Serialize | VpsServerInstallArgs_Deserialize;
+
+/**
+ *  What "Set up on your own server (VPS)" installs over SSH (PLQ-588, D64): `server.sh` on the
+ *  host, and how this computer reaches the new server. Validated again in Rust before anything
+ *  reaches a shell (`server_ssh::ServerPlan`).
+ */
+export type VpsServerInstallArgs_Deserialize = {
+	/**
+	 *  the server's own `https://` address (a reverse proxy the person runs in front of
+	 *  127.0.0.1:3000); null: publish it on the tailnet with `tailscale serve` (HTTPS)
+	 */
+	publicUrl?: string | null,
+	/**  pass `--install-docker` to server.sh (only when the person ticked it, D64 d1) */
+	installDocker?: boolean | null,
+};
+
+/**
+ *  What "Set up on your own server (VPS)" installs over SSH (PLQ-588, D64): `server.sh` on the
+ *  host, and how this computer reaches the new server. Validated again in Rust before anything
+ *  reaches a shell (`server_ssh::ServerPlan`).
+ */
+export type VpsServerInstallArgs_Serialize = {
+	/**
+	 *  the server's own `https://` address (a reverse proxy the person runs in front of
+	 *  127.0.0.1:3000); null: publish it on the tailnet with `tailscale serve` (HTTPS)
+	 */
+	publicUrl?: string | null,
+	/**  pass `--install-docker` to server.sh (only when the person ticked it, D64 d1) */
+	installDocker?: boolean | null,
+};
+
+/**  A finished server install (`vps_install_server`); failures are `CommandError::Vps`. */
+export type VpsServerInstallResult = {
+	installId: string,
+	/**  the address the app connects to: the public URL given, or `https://<host>.<tailnet>.ts.net` */
+	serverUrl: string,
+	/**  the last lines of the installer's output (any setup token masked) */
+	tail: string[],
 };
 
 /* Tauri Specta runtime */

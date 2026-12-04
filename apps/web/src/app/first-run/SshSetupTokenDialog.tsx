@@ -1,6 +1,7 @@
 import { useEffect, useReducer, useState } from 'react';
 import { commandErrorMessage, platform, setupTokenDirSchema, vpsErrorCode, vpsHostSchema } from '@/platform';
 import { Badge, Button, Dialog, Disclosure, Field, Input, Spinner } from '@/ui';
+import { SshHostKeyChoice } from './SshHostKeyChoice';
 import { firstRunMessages } from './messages';
 import { sshHostFromServerUrl, sshTokenBusy, sshTokenReducer, type SshProblem } from './ssh-setup-token';
 
@@ -139,31 +140,7 @@ export function SshSetupTokenDialog({ onToken, onAlreadySetUp, onClose }: { onTo
       </>
     );
   } else if (state.kind === 'confirmKey') {
-    body = (
-      <div className="space-y-3 text-sm">
-        <p className="font-medium">{t('ssh.keyTitle')}</p>
-        <p className="text-muted">{rich('ssh.keyBody', { command: <code className="font-mono text-xs">ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</code> })}</p>
-        {state.probe.keyChanged && (
-          <div className="space-y-1" role="alert">
-            <Badge tone="danger">{t('ssh.keyChanged')}</Badge>
-            <p className="text-xs text-muted">{t('ssh.keyChangedBody')}</p>
-          </div>
-        )}
-        <ul className="divide-y divide-border rounded-lg border border-border bg-surface">
-          {state.probe.keys.map((k) => (
-            <li key={k.fingerprint} className="flex flex-wrap items-center gap-2 px-3 py-2">
-              <span className="min-w-0 flex-1">
-                <span className="block text-xs text-muted">{k.keyType}</span>
-                <code className="block font-mono text-xs break-all">{k.fingerprint}</code>
-              </span>
-              <Button size="sm" variant="outline" onClick={() => dispatch({ type: 'confirmKey', fingerprint: k.fingerprint })}>
-                {t('ssh.trust')}
-              </Button>
-            </li>
-          ))}
-        </ul>
-      </div>
-    );
+    body = <SshHostKeyChoice probe={state.probe} onTrust={(fingerprint) => dispatch({ type: 'confirmKey', fingerprint })} />;
     footer = (
       <Button variant="ghost" onClick={() => dispatch({ type: 'back' })}>
         {t('back')}
