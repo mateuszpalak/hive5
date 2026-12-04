@@ -58,10 +58,11 @@ paragraph below says what works today. A self-hosted server registers its own ho
    after 10 minutes, and runner.sh waits for the approval. The one-time token stays as an explicit
    fallback ("Use a one-time token instead") for a machine where nobody can open the link, and for
    joining a tailnet (the auth key must travel with the token).
-3. Log in to Claude Code as the service user, once: `sudo -iu hive5 claude` (then `/login`).
-   Planned (D64, PLQ-589): "Log in to Claude" in Hive5 starts the login on the device through a
-   runner job; you open claude.ai and paste the code it shows into Hive5. The credentials are
-   created and stay on the device (D60).
+3. Log in to Claude Code on the device, once: "Log in to Claude" in Hive5 (the host card, or
+   Settings → Devices for your own online device; D64, PLQ-589, hive5-core 0.4.0) starts the login
+   on the device through a runner job; you open claude.ai and paste the code it shows into Hive5.
+   The credentials are created and stay on the device (D60). In a terminal instead:
+   `sudo -iu hive5 claude` (then `/login`).
 4. Clone the repositories the agents should work in as `hive5` (for example into
    `/var/lib/hive5/repos/`, with the user's own git credentials or a deploy key) and map them to
    Hive5 projects: `--project <projectId>=/path` (or `--repo <repoId>=/path` for a project's other
@@ -147,8 +148,8 @@ asks for a sudo password). While hive5.run does not serve `runner.sh` or `hive5-
 (PLQ-579), the install stops with "could not download the runner installer" before the token is
 used; the command fails the same way, so try again once they are published.
 
-Planned (D64): the desktop app can read the setup token for the first admin over the same SSH
-session (PLQ-585).
+The desktop app reads the setup token for the first admin over SSH the same way (PLQ-585,
+[`SELF-HOSTING.md`](SELF-HOSTING.md#one-command-on-a-vps)).
 
 **Set up by the server installer, claimed with one click (PLQ-590, D64 2b, extends D48).** On a new
 install `server.sh` runs this installer itself with the host secret on stdin:
