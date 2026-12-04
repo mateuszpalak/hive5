@@ -69,6 +69,7 @@ export const reviewMessages = defineMessages(
     'panel.sent': 'Revision sent to the agent',
     'panel.sendFailed': 'Could not send the revision',
     'panel.humanDecides': 'A person decides in the Hive5 app.',
+    'panel.starterAccepts': 'The person who started this run accepts the result and creates the commit. You can comment on lines and use Revise.',
     'comments.howTo': 'Click a line number (Shift+click or dragging selects a range) to write a comment for the agent. Keyboard: Enter on a line number, Shift+↓/↑ extends, Tab goes to the comment.',
     'comments.gone': 'Comments on lines no longer in the changes',
     'comments.goneTitle': 'These lines are no longer in the changes:',
@@ -197,6 +198,7 @@ export const reviewMessages = defineMessages(
     'panel.sent': 'Wysłano poprawkę agentowi',
     'panel.sendFailed': 'Nie udało się wysłać poprawki',
     'panel.humanDecides': 'Decyzję podejmuje człowiek w aplikacji Hive5.',
+    'panel.starterAccepts': 'Wynik przyjmuje i commit tworzy osoba, która uruchomiła ten przebieg. Możesz komentować linie i użyć „Popraw”.',
     'comments.howTo':
       'Kliknij numer linii (Shift+klik albo przeciągnięcie zaznacza zakres), żeby napisać komentarz dla agenta. Z klawiatury: Enter na numerze linii, Shift+↓/↑ rozszerza, Tab przechodzi do komentarza.',
     'comments.gone': 'Komentarze do linii, których nie ma już w zmianach',
