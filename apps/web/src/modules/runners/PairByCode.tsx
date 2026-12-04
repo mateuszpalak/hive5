@@ -102,6 +102,8 @@ export function PairByCodeSteps({ command, onOnline }: { command: string; onOnli
           code={checking}
           // typed by the person from the machine's screen: no retyping
           requireRetype={false}
+          // the person started this flow and ran the command on their own machine
+          ownMachine
           onClose={() => setChecking(null)}
           onApproved={(d) => {
             setApprovedId(d.id);

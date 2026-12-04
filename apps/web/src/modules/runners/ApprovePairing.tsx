@@ -15,15 +15,34 @@ const { t, rich } = runnersMessages;
  * it shows what asked (name, system, runner version, the requesting address and time) and, when
  * the code came in a link, the person retypes the code the machine in front of them shows.
  */
-export function ApprovePairingDialog({ code, requireRetype, onClose, onApproved }: { code: string; requireRetype: boolean; onClose: () => void; onApproved?: (device: Device) => void }) {
+export function ApprovePairingDialog({
+  code,
+  requireRetype,
+  onClose,
+  onApproved,
+  ownMachine = false,
+}: {
+  code: string;
+  requireRetype: boolean;
+  onClose: () => void;
+  onApproved?: (device: Device) => void;
+  /**
+   * The approval comes from a flow the person started to add their own machine ("Add server
+   * (VPS)", the host card): they just ran the command, so the device also takes their "My device"
+   * runs. Off for the standalone screen (the `?pair=` link, "Pair with a code").
+   */
+  ownMachine?: boolean;
+}) {
   const { user } = useSession();
   const pairing = usePairing(code);
   const decide = useDecidePairing();
   const [name, setName] = useState('');
   const [typed, setTyped] = useState('');
-  // PLQ-586 (as PLQ-580 for "Add server (VPS)"): a machine you approve yourself is your own device
-  // and takes your "My device" runs; the person can untick it
-  const [myDevice, setMyDevice] = useState(true);
+  // Off on the standalone screen (PLQ-580): a person can be talked into typing someone else's code,
+  // and "My device" would send all their default runs (prompts, repository context, run tool
+  // tokens) to that machine. Retyping the code stops link phishing, not "type this code" phishing.
+  // On inside "Add server (VPS)" / the host card, where the person just ran the command (PLQ-586).
+  const [myDevice, setMyDevice] = useState(ownMachine);
   useEffect(() => {
     if (pairing.data) setName(pairing.data.name);
   }, [pairing.data]);
