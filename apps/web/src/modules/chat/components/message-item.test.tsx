@@ -53,8 +53,8 @@ const msg = (id: string, author: ChatMessage['author'], body: string, min: numbe
   ...extra,
 });
 
-function renderList(messages: ChatMessage[]) {
-  const frame = chatFrameProps({ layout: 'bubbles', textSize: 'm', density: 'comfortable', wallpaper: 'none' });
+function renderList(messages: ChatMessage[], layout: 'bubbles' | 'flat' = 'bubbles') {
+  const frame = chatFrameProps({ layout, textSize: 'm', density: 'comfortable', wallpaper: 'none' });
   const rows = buildRows(messages, { now: new Date(at(30)) });
   return render(
     <QueryClientProvider client={new QueryClient()}>
@@ -160,6 +160,37 @@ describe('MessageItem grouping (D70)', () => {
       fireEvent.focus(row(container, 'o2'));
       expect(placement(container, 'o1')).toBe('above');
       expect(placement(container, 'o2')).toBe('below');
+    });
+
+    it('a long bubble between two long ones keeps the toolbar inside itself, mine and others', () => {
+      const { container } = renderList([
+        msg('o1', { kind: 'user', id: 'ola' }, long, 0),
+        msg('o2', { kind: 'user', id: 'ola' }, long, 1),
+        msg('o3', { kind: 'user', id: 'ola' }, long, 2),
+        msg('m1', { kind: 'user', id: 'me' }, long, 3),
+        msg('m2', { kind: 'user', id: 'me' }, long, 3),
+        msg('m3', { kind: 'user', id: 'me' }, long, 3),
+      ]);
+      layout(container);
+      for (const id of ['o2', 'm2']) fireEvent.pointerEnter(row(container, id));
+      expect(placement(container, 'o2')).toBe('inside');
+      expect(placement(container, 'm2')).toBe('inside');
+    });
+
+    it('the flat layout keeps its corner, inside its own text only under a long message', () => {
+      const { container } = renderList(
+        [
+          msg('o1', { kind: 'user', id: 'ola' }, 'ok', 0),
+          msg('o2', { kind: 'user', id: 'ola' }, long, 1),
+          msg('o3', { kind: 'user', id: 'ola' }, long, 2),
+          msg('o4', { kind: 'user', id: 'ola' }, long, 3),
+        ],
+        'flat',
+      );
+      layout(container);
+      for (const id of ['o2', 'o3']) fireEvent.pointerEnter(row(container, id));
+      expect(placement(container, 'o2')).toBe('corner');
+      expect(placement(container, 'o3')).toBe('inside');
     });
   });
 

@@ -330,8 +330,8 @@ export const MessageItem = memo(function MessageItem({
         style={{ '--chat-tools-offset': `${toolsAt.offset}px` } as CSSProperties}
         className={cn(
           // D70: a small floating toolbar; on a bubble it floats beside it, away from the name, or over its far
-          // corner (data-placement, appearance.css), so it never covers the name, the time or the text.
-          // The classes below are the flat layout's corner toolbar.
+          // corner (data-placement, appearance.css), so it never covers the name, the time or the text; between
+          // wide neighbours it sits inside its own bubble. The classes below are the flat layout's corner toolbar.
           'absolute -top-[1.375rem] -right-2 z-10 flex items-center gap-0.5 rounded-xl border border-border bg-surface p-0.5 shadow-lifted transition-opacity duration-150',
           // touch screens have no hover: the toolbar would sit on the text, so they use the sheet below
           'opacity-0 group-hover:opacity-100 focus-within:opacity-100 pointer-coarse:hidden',

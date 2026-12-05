@@ -362,7 +362,10 @@ The conversation pane (DMs with people and agents, channels, threads) follows a 
   as it appears): beside the bubble on the side away from the name (right of others' bubbles, left of mine,
   past my hover time) when the row has room; otherwise over the bubble's far top corner with only its padding
   under the toolbar's edge, or under its far bottom corner when the name line, the message above or the top of
-  the scroll viewport is in the way. The flat layout keeps the toolbar at the row's top right. On touch screens there is no toolbar: a long press opens `MessageActionsSheet` (and a focusable
+  the scroll viewport is in the way. Sandwiched between wide bubbles (neither edge clear) it sits inside its own
+  bubble's far top corner, on its own padding and text only, so it never covers a neighbour. The flat layout
+  keeps the toolbar at the row's top right, or inside its own text's top right when the message above reaches
+  that corner. On touch screens there is no toolbar: a long press opens `MessageActionsSheet` (and a focusable
   "…" for keyboards). Reactions are small pills under the bubble (24 px, a 40 px hit area on touch).
 - **Header.** A centred pill: the avatar (the profile) or #, the name and the status in small muted type;
   the pill opens the details dialog (D61). Search, notifications, "…" and the module buttons ("Plan
