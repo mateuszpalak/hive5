@@ -83,6 +83,7 @@ follows in code and product), **links**.
 | [D66](#d66) | 2026-12-04 | Run content belongs to its participants; work is split by project, knowledge stays shared |
 | [D70](#d70) | 2026-12-04 | The conversation looks like a chat app: bubbles by default, neutral fills, a header pill, one composer field |
 | [D72](#d72) | 2026-12-05 | A chat layout saved as Flat before the appearance had a version moves to Bubbles once |
+| [D73](#d73) | 2026-12-05 | The landing page follows the app's design language |
 
 ---
 
@@ -2063,3 +2064,35 @@ follows in code and product), **links**.
   back in Settings → Appearance. `chatAppearanceOf()` ignores the version; `StoredChatAppearance`
   is the stored shape.
 - **Links:** D70, W5 (PLQ-478).
+
+<a id="d73"></a>
+## D73 (2026-12-05) The landing page follows the app's design language
+
+- **Context:** the owner, 2026-12-05 (chat, no Linear issue: the workspace hit its issue limit). The
+  web app was redesigned in the calm a code editor / a chat app style (D68-D71), but the landing page
+  (`apps/landing`) predated it: its own fonts (Bricolage Grotesque, Instrument Sans, JetBrains Mono),
+  a cold blue-grey palette, its own spacing, and text with poor contrast over the hero video (the
+  trust line and the download note sat on the glowing hive at about 1.5-3:1).
+- **Decision:**
+  - The landing page uses the **app's design language**, dark only (D47 stays): the app's dark
+    tokens (planes, surfaces, text levels, hairlines mixed from the text colour, honey accent and
+    felt primary button, radii, control heights, durations and curves) are **mirrored as CSS
+    variables** in `src/page.html` (copied values, the app CSS is not imported). Buttons, pill nav,
+    the language switch (pill Tabs), chips, quiet cards and grouped lists look like the app's;
+    resting surfaces are flat, no decorative gradients or glows; only the app window and the hero
+    download panel float.
+  - **Type as in D68:** the system UI face for text, Nunito for brand moments (hero headline,
+    section titles, the wordmark), the app's mono stack for commands. Nunito is the app's own file,
+    self-hosted, loaded after the hero poster (LCP) with a metric-matched fallback, no third-party
+    request.
+  - **Contrast:** all text meets WCAG AA (4.5:1, 3:1 for large text) on the pixels actually behind
+    it, including over the hero poster and the frames of the loop: a soft scrim behind the hero copy,
+    the downloads in a panel, the trust line as pills.
+  - The content, copy, both languages, URLs, SEO, the hero loop, the art (plush bees, pentagon,
+    the honey drip) and the download / install flow stay as they are.
+- **Consequences:** Bricolage Grotesque, Instrument Sans and JetBrains Mono (and their OFL files)
+  are gone from `apps/landing/public/fonts`; Nunito 3.602 (OFL) replaces them, so a page loads one
+  font file instead of three (two instead of six on `/pl/`). The link preview card (`og/card.html`,
+  `public/img/og.jpg`) uses Nunito. A change of the app's dark palette or density is copied to the
+  landing page by hand (`apps/landing/README.md`, "Design").
+- **Links:** D47, D49, D68, D69, D70, D71.

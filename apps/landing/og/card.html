@@ -1,28 +1,27 @@
 <!doctype html>
 <!-- The link-sharing card (og:image), 1200x630. Rendered by render.mjs into ../public/img/og.jpg.
      Background: the first frame of the hero loop (../public/video/hero-poster.webp, from video/render.mjs).
-     Lockup and type follow the landing header (pentagon + "Hive5", Bricolage Grotesque). -->
+     Lockup and type follow the landing header (pentagon + "Hive5", Nunito like the app's brand moments, D73). -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <title>Hive5 card</title>
 <style>
-/* The landing page's self-hosted fonts (../public/fonts, PLQ-518), latin only: the card is English. No network needed. */
-@font-face { font-family: "Bricolage Grotesque"; font-weight: 200 800; src: url(../public/fonts/bricolage-grotesque-v9-latin.woff2) format("woff2"); }
-@font-face { font-family: "Instrument Sans"; font-weight: 400 700; src: url(../public/fonts/instrument-sans-v4-latin.woff2) format("woff2"); }
-html, body { margin: 0; background: #0c0e13; }
-.card { position: relative; width: 1200px; height: 630px; overflow: hidden; font-family: "Bricolage Grotesque", system-ui, sans-serif; color: #fffaf0; }
+/* The landing page's self-hosted brand font (../public/fonts, PLQ-518, D73), latin only: the card is English. No network needed. */
+@font-face { font-family: "Nunito"; font-weight: 200 1000; src: url(../public/fonts/nunito-v3.602-latin.woff2) format("woff2"); }
+html, body { margin: 0; background: #0f0e0c; }
+.card { position: relative; width: 1200px; height: 630px; overflow: hidden; font-family: "Nunito", system-ui, sans-serif; color: #fbf8f2; }
 /* 1920x1080 scaled to 1200x675; the 45 px cut comes off the bottom (foreground flowers), the sky stays for the type. */
 .bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 0%; }
 /* darken the sky behind the type a little more than the hero does, small previews are read at a glance */
 .shade { position: absolute; inset: 0; background: radial-gradient(70% 55% at 50% 22%, rgba(4, 6, 14, .55), rgba(4, 6, 14, 0) 75%); }
 .copy { position: absolute; left: 0; right: 0; top: 64px; display: grid; justify-items: center; gap: 22px; text-align: center; }
-.brand { display: flex; align-items: center; gap: 18px; font-weight: 800; font-size: 76px; line-height: 1; letter-spacing: -.03em; text-shadow: 0 2px 24px rgba(2, 4, 12, .6); }
+.brand { display: flex; align-items: center; gap: 18px; font-weight: 800; font-size: 76px; line-height: 1; letter-spacing: -.01em; text-shadow: 0 2px 24px rgba(2, 4, 12, .6); }
 .brand svg { width: 82px; height: 82px; filter: drop-shadow(0 4px 18px rgba(120, 60, 0, .45)); }
-.brand b { color: #fbbf24; font-weight: 800; }
-h1 { margin: 0; max-width: 980px; font-weight: 800; font-size: 54px; line-height: 1.08; letter-spacing: -.035em; text-shadow: 0 2px 24px rgba(2, 4, 12, .7); }
-h1 em { font-style: normal; color: #ffc93c; text-shadow: 0 2px 0 #b45309, 0 4px 22px rgba(120, 60, 0, .55); }
-.url { position: absolute; right: 36px; bottom: 28px; font: 600 24px/1 "Instrument Sans", system-ui, sans-serif; color: #fff3dc; letter-spacing: .01em; text-shadow: 0 1px 10px rgba(2, 4, 12, .9); }
+.brand b { color: #f59e0b; font-weight: 800; }
+h1 { margin: 0; max-width: 980px; font-weight: 900; font-size: 56px; line-height: 1.05; letter-spacing: -.02em; text-shadow: 0 2px 24px rgba(2, 4, 12, .7); }
+h1 em { font-style: normal; color: #fbbf24; }
+.url { position: absolute; right: 36px; bottom: 28px; font: 600 24px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; color: #eeeae3; letter-spacing: .01em; text-shadow: 0 1px 10px rgba(2, 4, 12, .9); }
 </style>
 </head>
 <body>
@@ -31,7 +30,7 @@ h1 em { font-style: normal; color: #ffc93c; text-shadow: 0 2px 0 #b45309, 0 4px 
   <div class="shade"></div>
   <div class="copy">
     <div class="brand">
-      <svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fbbf24"/><stop offset="1" stop-color="#f59e0b"/></linearGradient></defs><polygon points="32,7.6 57.7,26.3 47.9,56.4 16.1,56.4 6.3,26.3" fill="url(#lg)"/><polygon points="32,21.9 44.1,30.7 39.5,44.9 24.5,44.9 19.9,30.7" fill="#16181d"/></svg>
+      <svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fbbf24"/><stop offset="1" stop-color="#f59e0b"/></linearGradient></defs><polygon points="32,7.6 57.7,26.3 47.9,56.4 16.1,56.4 6.3,26.3" fill="url(#lg)"/><polygon points="32,21.9 44.1,30.7 39.5,44.9 24.5,44.9 19.9,30.7" fill="#0f0e0c"/></svg>
       <span>Hive<b>5</b></span>
     </div>
     <h1>People and AI agents in&nbsp;one&nbsp;<em>hive</em>.</h1>
