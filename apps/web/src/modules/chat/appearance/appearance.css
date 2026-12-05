@@ -69,6 +69,16 @@
   background-size: 15.01px 26px;
 }
 
+/*
+ * Flat layout: the hover toolbar sits raised at the text's top right (MessageItem classes). When the
+ * message above has ink there (tools-placement.ts), it drops inside its own text block instead, so it
+ * covers only its own message, never a neighbour's name, time or text.
+ */
+.chat-frame:not([data-chat-layout='bubbles']) [data-chat-part='bubble'] > [data-chat-part='tools'][data-placement='inside'] {
+  top: 0;
+  right: 0;
+}
+
 /* ---- bubbles (the default look, D70) ----------------------------------------------------- */
 /*
  * Neutral fills from the ink, like the hover / selected overlays: everyone else's bubble is the ink
@@ -193,6 +203,26 @@
 .chat-frame[data-chat-layout='bubbles'] [data-chat-part='bubble'] > [data-chat-part='tools'][data-placement='below'] {
   top: calc(100% - var(--chat-tools-overlap));
   bottom: auto;
+}
+/*
+ * Sandwiched between wide bubbles (neither edge clear): inside its own bubble's far corner, on its own
+ * padding and text only, never on a neighbour. The toolbar keeps its solid surface and border.
+ */
+.chat-frame[data-chat-layout='bubbles'] [data-chat-part='bubble'] > [data-chat-part='tools']:is([data-placement='inside'], [data-placement='inside-low']) {
+  right: var(--chat-tools-inset);
+  left: auto;
+}
+.chat-frame[data-chat-layout='bubbles'] [data-mine] [data-chat-part='bubble'] > [data-chat-part='tools']:is([data-placement='inside'], [data-placement='inside-low']) {
+  right: auto;
+  left: var(--chat-tools-inset);
+}
+.chat-frame[data-chat-layout='bubbles'] [data-chat-part='bubble'] > [data-chat-part='tools'][data-placement='inside'] {
+  top: var(--chat-tools-inset);
+  bottom: auto;
+}
+.chat-frame[data-chat-layout='bubbles'] [data-chat-part='bubble'] > [data-chat-part='tools'][data-placement='inside-low'] {
+  top: auto;
+  bottom: var(--chat-tools-inset);
 }
 .chat-frame[data-chat-layout='bubbles'] [data-mine][data-deleted] > div {
   justify-content: flex-end;
